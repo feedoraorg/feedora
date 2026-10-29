@@ -26,6 +26,16 @@ Feedora collects RSS and Atom feeds, Hacker News and Reddit, keeps the readable 
 | 0.4 | Audio: Listen and audio digests |
 | 1.0 | Public release |
 
+## Development
+
+The backend needs Python 3.13 and [uv](https://docs.astral.sh/uv/). From `backend/`:
+
+```sh
+uv sync
+uv run feedora dev   # API on 127.0.0.1:8080, auto-reload, data in ./data
+uv run pytest
+```
+
 ## License
 
 Feedora is free software under the [GNU Affero General Public License v3.0](LICENSE).

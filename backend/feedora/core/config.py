@@ -1,0 +1,99 @@
+"""Deployment configuration read from environment variables.
+
+Everything else is a setting stored in the database.
+"""
+
+import logging
+from collections.abc import Mapping
+from dataclasses import dataclass
+from pathlib import Path
+from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+DEFAULT_PORTS = {"http": 80, "https": 443}
+LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")
+
+
+class ConfigError(Exception):
+    """An environment variable is missing or invalid."""
+
+
+@dataclass(frozen=True)
+class Config:
+    public_url: str
+    data_dir: Path
+    host: str
+    port: int
+    log_level: int
+    tz: ZoneInfo
+
+
+def load_config(env: Mapping[str, str]) -> Config:
+    return Config(
+        public_url=_public_url(env.get("FEEDORA_PUBLIC_URL", "")),
+        data_dir=Path(env.get("FEEDORA_DATA_DIR") or "/data"),
+        host=env.get("FEEDORA_HOST") or "0.0.0.0",
+        port=_port(env.get("FEEDORA_PORT") or "8080"),
+        log_level=_log_level(env.get("FEEDORA_LOG_LEVEL") or "INFO"),
+        tz=_tz(env.get("TZ") or "UTC"),
+    )
+
+
+def _public_url(value: str) -> str:
+    if not value:
+        raise ConfigError(
+            "FEEDORA_PUBLIC_URL is required: the URL you open Feedora at, "
+            "e.g. https://feedora.example.com"
+        )
+    try:
+        url = urlsplit(value)
+        url.port  # noqa: B018  (raises ValueError on an invalid port)
+    except ValueError as e:
+        raise ConfigError(f"FEEDORA_PUBLIC_URL is not a valid URL: {e}") from e
+    if url.scheme not in ("http", "https") or not url.hostname:
+        raise ConfigError(
+            f"FEEDORA_PUBLIC_URL must start with https:// or http:// and name a host, "
+            f"got {value!r}"
+        )
+    if (
+        url.username
+        or url.password
+        or url.path not in ("", "/")
+        or url.query
+        or url.fragment
+    ):
+        raise ConfigError(
+            f"FEEDORA_PUBLIC_URL must be only a scheme and host, like "
+            f"https://feedora.example.com, got {value!r}"
+        )
+    # Normalized the way browsers send the Origin header.
+    host = f"[{url.hostname}]" if ":" in url.hostname else url.hostname
+    if url.port not in (None, DEFAULT_PORTS[url.scheme]):
+        host += f":{url.port}"
+    return f"{url.scheme}://{host}"
+
+
+def _port(value: str) -> int:
+    if not (value.isascii() and value.isdecimal()) or not 1 <= int(value) <= 65535:
+        raise ConfigError(
+            f"FEEDORA_PORT must be a number from 1 to 65535, got {value!r}"
+        )
+    return int(value)
+
+
+def _log_level(value: str) -> int:
+    name = value.upper()
+    if name not in LOG_LEVELS:
+        raise ConfigError(
+            f"FEEDORA_LOG_LEVEL must be one of {', '.join(LOG_LEVELS)}, got {value!r}"
+        )
+    return logging.getLevelNamesMapping()[name]
+
+
+def _tz(value: str) -> ZoneInfo:
+    try:
+        return ZoneInfo(value)
+    except (ZoneInfoNotFoundError, ValueError) as e:
+        raise ConfigError(
+            f"TZ must be an IANA time zone name like Europe/Paris, got {value!r}"
+        ) from e

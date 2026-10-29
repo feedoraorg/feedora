@@ -1,0 +1,96 @@
+import logging
+from pathlib import Path
+
+import pytest
+
+from feedora.core.config import ConfigError, load_config
+
+PUBLIC_URL = {"FEEDORA_PUBLIC_URL": "https://feedora.example.com"}
+
+
+def test_defaults():
+    config = load_config(PUBLIC_URL)
+    assert config.public_url == "https://feedora.example.com"
+    assert config.data_dir == Path("/data")
+    assert config.host == "0.0.0.0"
+    assert config.port == 8080
+    assert config.log_level == logging.INFO
+    assert config.tz.key == "UTC"
+
+
+def test_all_variables():
+    config = load_config(
+        {
+            "FEEDORA_PUBLIC_URL": "http://192.168.1.10:8080/",
+            "FEEDORA_DATA_DIR": "/srv/feedora",
+            "FEEDORA_HOST": "127.0.0.1",
+            "FEEDORA_PORT": "9000",
+            "FEEDORA_LOG_LEVEL": "debug",
+            "TZ": "Europe/Paris",
+        }
+    )
+    assert config.public_url == "http://192.168.1.10:8080"
+    assert config.data_dir == Path("/srv/feedora")
+    assert config.host == "127.0.0.1"
+    assert config.port == 9000
+    assert config.log_level == logging.DEBUG
+    assert config.tz.key == "Europe/Paris"
+
+
+def test_empty_values_use_defaults():
+    env = {name: "" for name in ("FEEDORA_DATA_DIR", "FEEDORA_HOST", "FEEDORA_PORT")}
+    config = load_config({**PUBLIC_URL, **env, "FEEDORA_LOG_LEVEL": "", "TZ": ""})
+    assert (config.port, config.log_level, config.tz.key) == (8080, logging.INFO, "UTC")
+
+
+@pytest.mark.parametrize(
+    ("url", "origin"),
+    [
+        ("HTTPS://Feedora.Example.com:443/", "https://feedora.example.com"),
+        ("http://feedora.example.com:80", "http://feedora.example.com"),
+        ("https://feedora.example.com:8443", "https://feedora.example.com:8443"),
+        ("http://[FD00::1]:8080", "http://[fd00::1]:8080"),
+    ],
+)
+def test_public_url_is_normalized_like_an_origin(url, origin):
+    assert load_config({"FEEDORA_PUBLIC_URL": url}).public_url == origin
+
+
+@pytest.mark.parametrize("env", [{}, {"FEEDORA_PUBLIC_URL": ""}])
+def test_public_url_is_required(env):
+    with pytest.raises(ConfigError, match="FEEDORA_PUBLIC_URL is required"):
+        load_config(env)
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "feedora.example.com",
+        "ftp://feedora.example.com",
+        "https://",
+        "https://feedora.example.com:99999",
+        "https://feedora.example.com/feedora",
+        "https://feedora.example.com/?a=1",
+        "https://user:pass@feedora.example.com",
+    ],
+)
+def test_invalid_public_url(url):
+    with pytest.raises(ConfigError, match="FEEDORA_PUBLIC_URL"):
+        load_config({"FEEDORA_PUBLIC_URL": url})
+
+
+@pytest.mark.parametrize("tz", ["Europe", "Mars/Olympus", "/etc/localtime", "../UTC"])
+def test_invalid_tz(tz):
+    with pytest.raises(ConfigError, match="TZ must be an IANA time zone name"):
+        load_config({**PUBLIC_URL, "TZ": tz})
+
+
+@pytest.mark.parametrize("port", ["0", "65536", "-1", "http", "80.5", "²"])
+def test_invalid_port(port):
+    with pytest.raises(ConfigError, match="FEEDORA_PORT"):
+        load_config({**PUBLIC_URL, "FEEDORA_PORT": port})
+
+
+def test_invalid_log_level():
+    with pytest.raises(ConfigError, match="FEEDORA_LOG_LEVEL"):
+        load_config({**PUBLIC_URL, "FEEDORA_LOG_LEVEL": "VERBOSE"})
