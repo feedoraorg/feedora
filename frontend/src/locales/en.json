@@ -1,0 +1,13 @@
+{
+	"app.name": "Feedora",
+	"pane.sidebar": "Sources and views",
+	"pane.list": "Articles",
+	"pane.reader": "Article",
+	"reader.empty": "Select an article to read it here.",
+	"view.audio": "Audio",
+	"view.settings": "Settings",
+	"view.system": "System",
+	"view.login": "Sign in",
+	"view.setup": "Set up Feedora",
+	"view.notFound": "Page not found"
+}

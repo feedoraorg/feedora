@@ -32,9 +32,28 @@ jobs:
       - run: uv run ty check
       - run: uv run pytest
 
+  frontend:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npx biome ci .
+      - run: npx tsc --noEmit
+      - run: npx vitest run
+      - run: npm run build
+
   ci:
     if: ${{ !cancelled() && !github.event.pull_request.draft }}
-    needs: [backend]
+    needs: [backend, frontend]
     runs-on: ubuntu-latest
     steps:
       - if: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped') }}

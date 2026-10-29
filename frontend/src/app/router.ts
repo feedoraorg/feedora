@@ -1,0 +1,82 @@
+import { useMemo, useSyncExternalStore } from "react";
+
+/** Views that list articles; an open article appends `/item/:id` to their path. */
+export type ListRoute = { itemId: number | null } & (
+	| { view: "stream" }
+	| { view: "source"; id: number }
+	| { view: "topic"; id: number }
+	| { view: "starred" }
+	| { view: "search"; q: string }
+);
+
+export type Route =
+	| ListRoute
+	| { view: "settings"; section: string }
+	| { view: "audio" | "system" | "login" | "setup" | "notFound" };
+
+const pages = ["audio", "system", "login", "setup"] as const;
+
+export function parseRoute(url: string): Route {
+	const { pathname, searchParams, hash } = new URL(url, "http://localhost");
+	const [, base = "", item] =
+		pathname.match(/^(.*?)(?:\/item\/(\d+))?\/?$/) ?? [];
+	const [, view = "", id] = base.match(/^\/([a-z]+)(?:\/(\d+))?$/) ?? [];
+	if ([id, item].some((n) => n && !Number.isSafeInteger(Number(n))))
+		return { view: "notFound" };
+	const itemId = item ? Number(item) : null;
+	if (base === "") return { view: "stream", itemId };
+	if ((view === "source" || view === "topic") && id)
+		return { view, id: Number(id), itemId };
+	if (id) return { view: "notFound" };
+	if (view === "starred") return { view, itemId };
+	if (view === "search")
+		return { view, q: searchParams.get("q") ?? "", itemId };
+	// Settings sections are fixed slugs, so the hash needs no decoding.
+	if (view === "settings" && !item) return { view, section: hash.slice(1) };
+	const page = pages.find((name) => name === view);
+	return page && !item ? { view: page } : { view: "notFound" };
+}
+
+export function routeUrl(route: Route): string {
+	if (route.view === "settings")
+		return route.section ? `/settings#${route.section}` : "/settings";
+	if (!("itemId" in route))
+		return route.view === "notFound" ? "/" : `/${route.view}`;
+	const base =
+		route.view === "stream"
+			? ""
+			: "id" in route
+				? `/${route.view}/${route.id}`
+				: `/${route.view}`;
+	const item = route.itemId === null ? "" : `/item/${route.itemId}`;
+	const path = `${base}${item}` || "/";
+	return route.view === "search"
+		? `${path}?${new URLSearchParams({ q: route.q })}`
+		: path;
+}
+
+const listeners = new Set<() => void>();
+
+function subscribe(listener: () => void) {
+	listeners.add(listener);
+	addEventListener("popstate", listener);
+	return () => {
+		listeners.delete(listener);
+		removeEventListener("popstate", listener);
+	};
+}
+
+/** Opens `route`; going to the current URL replaces it, so Back never repeats it. */
+export function navigate(route: Route, { replace = false } = {}) {
+	const url = routeUrl(route);
+	const current = location.pathname + location.search + location.hash;
+	const method = replace || url === current ? "replaceState" : "pushState";
+	history[method](null, "", url);
+	for (const listener of listeners) listener();
+}
+
+/** The current route; re-renders on navigate() and on Back and Forward. */
+export function useRoute(): Route {
+	const url = useSyncExternalStore(subscribe, () => location.href);
+	return useMemo(() => parseRoute(url), [url]);
+}

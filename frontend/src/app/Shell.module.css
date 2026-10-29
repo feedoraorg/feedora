@@ -1,0 +1,84 @@
+/* Pane layout: three panes from 1200 px, list and reader from 768 px (the
+   sidebar becomes a drawer), one pane at a time below. */
+
+.shell {
+	display: grid;
+	grid-template-columns: 240px minmax(0, 1fr);
+	block-size: 100dvh;
+}
+
+.sidebar,
+.list,
+.reader,
+.page {
+	min-block-size: 0;
+	overflow-y: auto;
+}
+
+.sidebar {
+	border-inline-end: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+	padding: 1rem;
+}
+
+.appName {
+	font-weight: 600;
+}
+
+.panes {
+	display: grid;
+	grid-template-columns: 380px minmax(0, 1fr);
+	min-block-size: 0;
+}
+
+.list {
+	border-inline-end: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+}
+
+.reader {
+	padding: 1rem 2rem;
+}
+
+.empty {
+	opacity: 0.7;
+}
+
+.page {
+	padding: 1rem 2rem;
+}
+
+.single {
+	display: grid;
+	place-content: center;
+	min-block-size: 100dvh;
+	padding: 1rem;
+}
+
+@media (width < 1200px) {
+	.shell {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.sidebar {
+		display: none;
+	}
+}
+
+@media (width < 768px) {
+	.panes {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.list {
+		border-inline-end: none;
+	}
+
+	.reader,
+	.page {
+		padding: 1rem;
+	}
+
+	.panes[data-reader="open"] .list,
+	.panes[data-reader="closed"] .reader {
+		display: none;
+	}
+}
