@@ -36,6 +36,15 @@ uv run feedora dev   # API on 127.0.0.1:8080, auto-reload, data in ./data
 uv run pytest
 ```
 
+The frontend needs Node 22. From `frontend/`:
+
+```sh
+npm ci
+npm run dev           # the app on localhost:5173, proxying /api to the backend
+npx playwright install chromium   # once, the browser for the end-to-end tests
+npx playwright test   # end-to-end tests: builds the app and starts the backend serving it
+```
+
 ## License
 
 Feedora is free software under the [GNU Affero General Public License v3.0](LICENSE).
