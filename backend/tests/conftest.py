@@ -33,6 +33,7 @@ def asgi_get():
 async def _asgi_get(
     app, path: str, headers: Mapping[str, str] | None = None, method: str = "GET"
 ) -> Reply:
+    path, _, query = path.partition("?")
     scope = {
         "type": "http",
         "asgi": {"version": "3.0"},
@@ -41,7 +42,7 @@ async def _asgi_get(
         "scheme": "http",
         "path": path,
         "raw_path": path.encode(),
-        "query_string": b"",
+        "query_string": query.encode(),
         "root_path": "",
         "headers": [
             (b"host", b"feedora.example.com"),

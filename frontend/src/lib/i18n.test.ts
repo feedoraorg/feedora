@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { format, t } from "./i18n";
+import { format, hasMessage, t } from "./i18n";
 
 test("t returns the English string", () => {
 	expect(t("app.name")).toBe("Feedora");
@@ -18,4 +18,10 @@ test("format leaves a placeholder without a value visible", () => {
 
 test("format ignores inherited properties", () => {
 	expect(format("{toString}", {})).toBe("{toString}");
+});
+
+test("hasMessage tells catalog keys from other strings", () => {
+	expect(hasMessage("app.name")).toBe(true);
+	expect(hasMessage("error.source_exists")).toBe(false);
+	expect(hasMessage("toString")).toBe(false);
 });

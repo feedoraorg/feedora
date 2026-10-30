@@ -13,10 +13,11 @@ from starlette.datastructures import MutableHeaders
 from starlette.middleware.gzip import GZipMiddleware
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from feedora.core import problems
 from feedora.core.config import Config, load_config
 from feedora.core.db import open_database
 from feedora.core.logging import setup_logging
-from feedora.system import health
+from feedora.system import health, status
 
 log = logging.getLogger(__name__)
 
@@ -41,11 +42,20 @@ def create_app(config: Config | None = None, static_dir: Path = STATIC_DIR) -> F
     if config is None:
         config = load_config(os.environ)
         setup_logging(config.log_level)
-    app = FastAPI(title="Feedora", lifespan=_lifespan)
+    # The OpenAPI document is generated offline for the frontend's types, so the
+    # server publishes neither it nor the docs pages, which the CSP would break.
+    app = FastAPI(
+        title="Feedora",
+        openapi_url=None,
+        responses=problems.RESPONSES,
+        lifespan=_lifespan,
+    )
     app.state.config = config
+    problems.install(app, {**SECURITY_HEADERS, "Cache-Control": "no-store"})
     app.add_middleware(_ResponseHeaders)
     app.add_middleware(GZipMiddleware, minimum_size=GZIP_MINIMUM_BYTES)
     app.include_router(health.router)
+    app.include_router(status.router, prefix="/api")
     # Last, since its fallback answers every path the routes above don't.
     if static_dir.is_dir():
         _serve_frontend(app, static_dir)

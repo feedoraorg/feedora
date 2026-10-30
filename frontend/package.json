@@ -6,7 +6,8 @@
 		"dev": "vite",
 		"build": "vite build",
 		"budgets": "node scripts/budgets.ts",
-		"preview": "vite preview"
+		"preview": "vite preview",
+		"api-types": "uv run --locked --project ../backend python -m feedora.core.api_types src/lib/apiTypes.d.ts"
 	},
 	"dependencies": {
 		"@tanstack/react-query": "5.105.0",

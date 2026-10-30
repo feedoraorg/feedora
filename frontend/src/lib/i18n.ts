@@ -13,6 +13,10 @@ export function format(message: string, values: Values): string {
 	);
 }
 
+export function hasMessage(key: string): key is MessageKey {
+	return Object.hasOwn(messages, key);
+}
+
 /** The UI string for `key`, with its placeholders filled from `values`. */
 export function t(key: MessageKey, values: Values = {}): string {
 	return format(messages[key], values);

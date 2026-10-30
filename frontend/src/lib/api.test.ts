@@ -1,0 +1,90 @@
+import { afterEach, expect, expectTypeOf, test, vi } from "vitest";
+import { ApiError, api } from "./api";
+import type { Status } from "./apiTypes";
+
+const PROBLEM = { "Content-Type": "application/problem+json" };
+
+function reply(response: Response | Error) {
+	const fetch = vi.fn(async () => {
+		if (response instanceof Error) throw response;
+		return response;
+	});
+	vi.stubGlobal("fetch", fetch);
+	return fetch;
+}
+
+async function failure(promise: Promise<unknown>): Promise<ApiError> {
+	const error = await promise.catch((e: unknown) => e);
+	expect(error).toBeInstanceOf(ApiError);
+	return error as ApiError;
+}
+
+afterEach(() => {
+	vi.unstubAllGlobals();
+});
+
+test("returns the typed JSON response", async () => {
+	const status = { version: "0.1.0", time_zone: "Europe/Paris" };
+	const fetch = reply(Response.json(status));
+	const result = await api("get", "/api/status");
+	expectTypeOf(result).toEqualTypeOf<Status>();
+	expect(result).toEqual(status);
+	expect(fetch).toHaveBeenCalledWith("/api/status", {
+		method: "GET",
+		signal: undefined,
+	});
+});
+
+test("a 204 resolves to null", async () => {
+	reply(new Response(null, { status: 204 }));
+	expect(await api("get", "/api/status")).toBeNull();
+});
+
+test("a success that is not JSON is an unknown error", async () => {
+	reply(new Response("<!doctype html>", { status: 200 }));
+	const error = await failure(api("get", "/api/status"));
+	expect([error.status, error.code]).toEqual([200, "unknown"]);
+});
+
+test("maps a known problem code to its UI string", async () => {
+	const problem = { code: "not_found", detail: "Not Found" };
+	reply(Response.json(problem, { status: 404, headers: PROBLEM }));
+	const error = await failure(api("get", "/api/status"));
+	expect([error.status, error.code]).toEqual([404, "not_found"]);
+	expect(error.message).toBe("This no longer exists.");
+});
+
+test("falls back to the detail for a code without a UI string", async () => {
+	const problem = { code: "validation_error", detail: "query.limit: too big" };
+	reply(Response.json(problem, { status: 422, headers: PROBLEM }));
+	const error = await failure(api("get", "/api/status"));
+	expect([error.status, error.code]).toEqual([422, "validation_error"]);
+	expect(error.message).toBe("query.limit: too big");
+});
+
+test("a response that is not a problem is an unknown error", async () => {
+	reply(new Response("<h1>Bad Gateway</h1>", { status: 502 }));
+	const error = await failure(api("get", "/api/status"));
+	expect([error.status, error.code]).toEqual([502, "unknown"]);
+	expect(error.message).toBe("Something went wrong. Try again.");
+});
+
+test("an unreachable server is a network error", async () => {
+	reply(new TypeError("Failed to fetch"));
+	const error = await failure(api("get", "/api/status"));
+	expect([error.status, error.code]).toEqual([0, "network_error"]);
+	expect(error.message).toBe(
+		"Feedora can't be reached. Check your connection and try again.",
+	);
+});
+
+test("an aborted request rejects with the abort, not an ApiError", async () => {
+	const controller = new AbortController();
+	controller.abort();
+	const abort = new DOMException("Aborted", "AbortError");
+	reply(abort);
+	const error = await api("get", "/api/status", {
+		signal: controller.signal,
+	}).catch((e: unknown) => e);
+	expect(error).toBe(abort);
+});

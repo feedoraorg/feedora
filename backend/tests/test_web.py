@@ -136,7 +136,7 @@ def test_without_a_build_only_the_api_is_served(tmp_path, asgi_get):
 
 
 def test_static_routes_are_not_in_the_api_schema(app):
-    assert app.openapi()["paths"] == {}
+    assert all(path.startswith("/api/") for path in app.openapi()["paths"])
 
 
 def test_event_streams_are_not_gzipped(app, get):
