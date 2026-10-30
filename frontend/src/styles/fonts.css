@@ -1,0 +1,76 @@
+/*
+ * Noto Sans, bundled: Noto Sans (Latin, Greek, Cyrillic, Vietnamese,
+ * Devanagari) and one family per other script. The Fontsource files are
+ * copied and hashed by the build. Each script is split by unicode-range, so
+ * the browser downloads only the slices a page uses. Faces use
+ * font-display: swap and are not preloaded.
+ */
+
+@import "@fontsource-variable/noto-sans/wght.css";
+@import "@fontsource-variable/noto-sans/wght-italic.css";
+@import "@fontsource-variable/noto-sans-arabic/wght.css";
+@import "@fontsource-variable/noto-sans-hebrew/wght.css";
+@import "@fontsource-variable/noto-sans-thai/wght.css";
+@import "@fontsource-variable/noto-sans-bengali/wght.css";
+@import "@fontsource-variable/noto-sans-tamil/wght.css";
+@import "@fontsource-variable/noto-sans-telugu/wght.css";
+@import "@fontsource-variable/noto-sans-gujarati/wght.css";
+@import "@fontsource-variable/noto-sans-gurmukhi/wght.css";
+@import "@fontsource-variable/noto-sans-kannada/wght.css";
+@import "@fontsource-variable/noto-sans-malayalam/wght.css";
+@import "@fontsource-variable/noto-sans-sinhala/wght.css";
+@import "@fontsource-variable/noto-sans-georgian/wght.css";
+@import "@fontsource-variable/noto-sans-armenian/wght.css";
+@import "@fontsource-variable/noto-sans-ethiopic/wght.css";
+@import "@fontsource-variable/noto-sans-khmer/wght.css";
+@import "@fontsource-variable/noto-sans-lao/wght.css";
+@import "@fontsource-variable/noto-sans-myanmar/wght.css";
+
+/*
+ * Until Noto Sans arrives, text uses a local font scaled to Noto Sans's
+ * widths and vertical metrics, so the swap moves almost no text. Noto Sans
+ * has ascent 1.069 em, descent 0.293 em and no line gap; the overrides are
+ * those values divided by size-adjust. size-adjust makes long English and
+ * French paragraphs as wide as in Noto Sans to within 0.6%, regular against
+ * regular and bold against semibold (Arial measured through its metric clone
+ * Liberation Sans, Roboto from its Fontsource build). Arial covers Windows,
+ * macOS and iOS, Roboto Android and ChromeOS.
+ */
+
+@font-face {
+	font-family: "Noto Sans Fallback Arial";
+	src: local("Arial"), local("ArialMT");
+	size-adjust: 105.9%;
+	ascent-override: 100.94%;
+	descent-override: 27.67%;
+	line-gap-override: 0%;
+}
+
+@font-face {
+	font-family: "Noto Sans Fallback Arial";
+	font-weight: 600 900;
+	src: local("Arial Bold"), local("Arial-BoldMT");
+	size-adjust: 102%;
+	ascent-override: 104.8%;
+	descent-override: 28.73%;
+	line-gap-override: 0%;
+}
+
+@font-face {
+	font-family: "Noto Sans Fallback Roboto";
+	src: local("Roboto"), local("Roboto-Regular");
+	size-adjust: 106.55%;
+	ascent-override: 100.33%;
+	descent-override: 27.5%;
+	line-gap-override: 0%;
+}
+
+@font-face {
+	font-family: "Noto Sans Fallback Roboto";
+	font-weight: 600 900;
+	src: local("Roboto Bold"), local("Roboto-Bold");
+	size-adjust: 108.6%;
+	ascent-override: 98.43%;
+	descent-override: 26.98%;
+	line-gap-override: 0%;
+}

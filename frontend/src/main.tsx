@@ -3,6 +3,8 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { queryClient } from "./app/queryClient";
 import { Shell } from "./app/Shell";
+import "./styles/tokens.css";
+import "./styles/fonts.css";
 import "./styles/global.css";
 
 const root = document.getElementById("root");

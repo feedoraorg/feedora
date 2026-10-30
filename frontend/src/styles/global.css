@@ -5,19 +5,47 @@
 }
 
 html {
-	color-scheme: light dark;
-	font-family: system-ui, sans-serif;
-	line-height: 1.5;
 	-webkit-text-size-adjust: 100%;
 	text-size-adjust: 100%;
 }
 
 body {
 	margin: 0;
+	font-family: var(--font-sans);
+	font-size: var(--text-md);
+	line-height: var(--leading-snug);
+	color: var(--color-text);
+	background: var(--color-bg);
 }
 
 h1,
 h2,
 p {
 	margin: 0;
+}
+
+button,
+input,
+select,
+textarea {
+	font: inherit;
+	color: inherit;
+}
+
+a {
+	color: var(--color-accent);
+}
+
+code,
+kbd,
+pre {
+	font-family: var(--font-mono);
+}
+
+/* The ring is a shadow; the transparent outline shows in forced-colors mode,
+   which drops shadows. */
+:focus-visible {
+	outline: 2px solid transparent;
+	outline-offset: 2px;
+	box-shadow: var(--focus-ring);
 }
