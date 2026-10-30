@@ -62,3 +62,18 @@ def test_setup_logging_writes_to_stdout(capsys):
         r"\d{4}-\d\d-\d\dT[\d:]{8}\.\d{3}Z INFO feedora\.test Started port=8080\n",
         out,
     )
+
+
+def test_health_checks_stay_out_of_the_access_log(capsys):
+    setup_logging(logging.INFO)
+    access = logging.getLogger("uvicorn.access")
+    line = '%s - "%s %s HTTP/%s" %d'
+    access.info(line, "127.0.0.1:5000", "GET", "/healthz", "1.1", 200)
+    access.info(line, "127.0.0.1:5000", "GET", "/healthz?probe=1", "1.1", 503)
+    access.info(line, "127.0.0.1:5000", "GET", "/healthzx", "1.1", 404)
+    access.info(line, "127.0.0.1:5000", "GET", "/api/status", "1.1", 200)
+    lines = capsys.readouterr().out.splitlines()
+    assert [line.split('"')[1] for line in lines] == [
+        "GET /healthzx HTTP/1.1",
+        "GET /api/status HTTP/1.1",
+    ]

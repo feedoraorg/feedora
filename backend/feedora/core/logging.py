@@ -42,8 +42,23 @@ def _one_line(text: str) -> str:
     return text.replace("\r", "\\r").replace("\n", "\\n")
 
 
+class _SkipHealthChecks(logging.Filter):
+    """Keeps the container's periodic `GET /healthz` out of uvicorn's access log."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        # uvicorn logs (client, method, path with query, HTTP version, status).
+        args = record.args
+        if isinstance(args, tuple) and len(args) == 5:
+            return str(args[2]).partition("?")[0] != "/healthz"
+        return True
+
+
+_skip_health_checks = _SkipHealthChecks()
+
+
 def setup_logging(level: int) -> None:
     """Send every logger, uvicorn's included, to stdout in the line format."""
+    logging.getLogger("uvicorn.access").addFilter(_skip_health_checks)
     handler = logging.StreamHandler(sys.stdout)
     handler.setFormatter(LineFormatter())
     root = logging.getLogger()

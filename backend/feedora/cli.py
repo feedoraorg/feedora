@@ -1,14 +1,16 @@
 """The `feedora` command."""
 
 import argparse
+import http.client
 import os
 import sys
+import urllib.request
 from pathlib import Path
 
 import uvicorn
 
 from feedora.app import create_app
-from feedora.core.config import ConfigError, load_config
+from feedora.core.config import Config, ConfigError, load_config
 from feedora.core.logging import setup_logging
 
 # `feedora dev` runs next to the Vite dev server, which serves the app and proxies /api.
@@ -17,6 +19,9 @@ DEV_DEFAULTS = {
     "FEEDORA_DATA_DIR": "./data",
     "FEEDORA_HOST": "127.0.0.1",
 }
+# `feedora healthcheck` reaches a server listening on all addresses via loopback.
+LOOPBACK = {"0.0.0.0": "127.0.0.1", "::": "::1"}
+HEALTHCHECK_TIMEOUT_SECONDS = 5
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -24,6 +29,9 @@ def main(argv: list[str] | None = None) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("serve", help="run the server")
     commands.add_parser("dev", help="run the server with auto-reload, data in ./data")
+    commands.add_parser(
+        "healthcheck", help="exit with 0 if the running server is healthy, else 1"
+    )
     args = parser.parse_args(argv)
 
     if args.command == "dev":
@@ -33,7 +41,10 @@ def main(argv: list[str] | None = None) -> int:
         config = load_config(os.environ)
     except ConfigError as e:
         print(f"feedora: {e}", file=sys.stderr)
-        return 2
+        # Docker reads 1 as unhealthy and reserves 2.
+        return 1 if args.command == "healthcheck" else 2
+    if args.command == "healthcheck":
+        return _healthcheck(config)
     setup_logging(config.log_level)
 
     if args.command == "serve":
@@ -51,3 +62,21 @@ def main(argv: list[str] | None = None) -> int:
             log_config=None,
         )
     return 0
+
+
+def _healthcheck(config: Config) -> int:
+    """Call `/healthz` for the image's HEALTHCHECK with urllib: there is no curl."""
+    host = LOOPBACK.get(config.host, config.host)
+    if ":" in host:
+        host = f"[{host}]"
+    # The server is local: an outbound proxy set in the environment must not apply.
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    try:
+        with opener.open(
+            f"http://{host}:{config.port}/healthz", timeout=HEALTHCHECK_TIMEOUT_SECONDS
+        ):
+            return 0
+    # Refused, timed out, an error status such as 503, or not an HTTP server at all.
+    except (OSError, http.client.HTTPException) as e:
+        print(f"feedora: health check failed: {e}", file=sys.stderr)
+        return 1

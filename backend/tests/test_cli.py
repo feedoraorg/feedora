@@ -1,4 +1,7 @@
 import os
+import socket
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 from fastapi import FastAPI
@@ -62,4 +65,91 @@ def test_invalid_config_stops_startup(monkeypatch, uvicorn_run, capsys):
 
 def test_missing_public_url_stops_startup(uvicorn_run, capsys):
     assert cli.main(["serve"]) == 2
+    assert "FEEDORA_PUBLIC_URL is required" in capsys.readouterr().err
+
+
+@pytest.fixture
+def server(monkeypatch):
+    """A stand-in for a running Feedora whose /healthz answers with `server.status`."""
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(httpd.status if self.path == "/healthz" else 404)
+            self.end_headers()
+
+        def log_message(self, format, *args):
+            pass
+
+    class Server(ThreadingHTTPServer):
+        status = 200
+
+    httpd = Server(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=httpd.serve_forever)
+    thread.start()
+    env = {k: v for k, v in os.environ.items() if k not in CONFIG_VARIABLES}
+    monkeypatch.setattr(os, "environ", env)
+    monkeypatch.setenv("FEEDORA_PUBLIC_URL", "https://feedora.example.com")
+    monkeypatch.setenv("FEEDORA_PORT", str(httpd.server_port))
+    yield httpd
+    httpd.shutdown()
+    thread.join()
+    httpd.server_close()
+
+
+def test_healthcheck_passes_on_200(server):
+    assert cli.main(["healthcheck"]) == 0
+
+
+def test_healthcheck_reaches_a_server_on_all_addresses_via_loopback(
+    monkeypatch, server
+):
+    monkeypatch.setenv("FEEDORA_HOST", "0.0.0.0")
+    assert cli.main(["healthcheck"]) == 0
+
+
+def test_healthcheck_ignores_the_outbound_proxy(monkeypatch, server):
+    for name in list(os.environ):
+        if name.lower() == "no_proxy":
+            monkeypatch.delenv(name)
+    monkeypatch.setenv("http_proxy", "http://127.0.0.1:9")
+    assert cli.main(["healthcheck"]) == 0
+
+
+def test_healthcheck_fails_on_503(server, capsys):
+    server.status = 503
+    assert cli.main(["healthcheck"]) == 1
+    assert "health check failed: HTTP Error 503" in capsys.readouterr().err
+
+
+def test_healthcheck_fails_when_nothing_listens(monkeypatch, server, capsys):
+    # A bound socket that never listens keeps its port refusing connections.
+    with socket.socket() as unused:
+        unused.bind(("127.0.0.1", 0))
+        monkeypatch.setenv("FEEDORA_PORT", str(unused.getsockname()[1]))
+        assert cli.main(["healthcheck"]) == 1
+    assert "health check failed" in capsys.readouterr().err
+
+
+def test_healthcheck_fails_when_the_server_does_not_speak_http(monkeypatch, capsys):
+    with socket.create_server(("127.0.0.1", 0)) as listener:
+        monkeypatch.setenv("FEEDORA_PUBLIC_URL", "https://feedora.example.com")
+        monkeypatch.setenv("FEEDORA_HOST", "127.0.0.1")
+        monkeypatch.setenv("FEEDORA_PORT", str(listener.getsockname()[1]))
+
+        def answer_garbage():
+            connection, _ = listener.accept()
+            with connection:
+                connection.recv(1024)
+                connection.sendall(b"garbage\r\n\r\n")
+
+        thread = threading.Thread(target=answer_garbage)
+        thread.start()
+        assert cli.main(["healthcheck"]) == 1
+        thread.join()
+    assert "health check failed" in capsys.readouterr().err
+
+
+def test_healthcheck_fails_with_1_on_invalid_config(monkeypatch, server, capsys):
+    monkeypatch.delenv("FEEDORA_PUBLIC_URL")
+    assert cli.main(["healthcheck"]) == 1
     assert "FEEDORA_PUBLIC_URL is required" in capsys.readouterr().err
