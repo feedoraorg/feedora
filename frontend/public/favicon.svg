@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <title>Feedora</title>
+  <!-- Feedora logo: the feed symbol with a stem down its left side, so its two
+       arcs are the arms of an F and its dot is the foot. The PNGs and
+       favicon.ico are renders of this file; the maskable and apple-touch PNGs
+       use the same art with rx="0" (the mark fits the 80% safe zone). -->
+  <rect width="32" height="32" rx="7" fill="#EE802F"/>
+  <path d="M10.8 7.5A16 16 0 0 1 23.91 14.32M10.8 14.0A9.5 9.5 0 0 1 18.58 18.05M10.8 7.5V23.5" fill="none" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="10.8" cy="23.5" r="3" fill="#FFFFFF"/>
+</svg>
