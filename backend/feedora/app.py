@@ -1,25 +1,59 @@
 """The FastAPI app."""
 
+import logging
 import os
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from starlette.datastructures import MutableHeaders
+from starlette.middleware.gzip import GZipMiddleware
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from feedora.core.config import Config, load_config
 from feedora.core.db import open_database
 from feedora.core.logging import setup_logging
 from feedora.system import health
 
+log = logging.getLogger(__name__)
 
-def create_app(config: Config | None = None) -> FastAPI:
+# The image copies the frontend build here. In development Vite serves it instead.
+STATIC_DIR = Path(__file__).parent / "static"
+SECURITY_HEADERS = {
+    "Content-Security-Policy": (
+        "default-src 'self'; img-src 'self' https: data:; media-src 'self' blob:; "
+        "font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+    ),
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+}
+# Vite puts a content hash in every file name under assets/.
+IMMUTABLE = "public, max-age=31536000, immutable"
+# Starlette's defaults already leave out event streams and compressed formats.
+GZIP_MINIMUM_BYTES = 1024
+
+
+def create_app(config: Config | None = None, static_dir: Path = STATIC_DIR) -> FastAPI:
     # `feedora dev`'s reloaded worker passes no config: it comes from the environment.
     if config is None:
         config = load_config(os.environ)
         setup_logging(config.log_level)
     app = FastAPI(title="Feedora", lifespan=_lifespan)
     app.state.config = config
+    app.add_middleware(_ResponseHeaders)
+    app.add_middleware(GZipMiddleware, minimum_size=GZIP_MINIMUM_BYTES)
     app.include_router(health.router)
+    # Last, since its fallback answers every path the routes above don't.
+    if static_dir.is_dir():
+        _serve_frontend(app, static_dir)
+    else:
+        log.info(
+            "No frontend build, serving the API only",
+            extra={"fields": {"path": static_dir}},
+        )
     return app
 
 
@@ -30,3 +64,52 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
         yield
     finally:
         app.state.db.close()
+
+
+class _ResponseHeaders:
+    """Adds the security headers to every response, and `no-store` to those that
+    set no caching of their own (the API, errors)."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        async def send_with_headers(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                headers = MutableHeaders(scope=message)
+                headers.update(SECURITY_HEADERS)
+                headers.setdefault("Cache-Control", "no-store")
+            await send(message)
+
+        await self.app(scope, receive, send_with_headers)
+
+
+class _HashedAssets(StaticFiles):
+    def file_response(self, *args, **kwargs):
+        response = super().file_response(*args, **kwargs)
+        response.headers["Cache-Control"] = IMMUTABLE
+        return response
+
+
+def _serve_frontend(app: FastAPI, static_dir: Path) -> None:
+    """Hashed assets, the build's top-level files (index.html, the manifest,
+    icons), and index.html for every other path except the API's."""
+    app.mount(
+        "/assets", _HashedAssets(directory=static_dir / "assets", check_dir=False)
+    )
+    # Listed once: a request path is only ever looked up, never joined to a folder.
+    # Vite copies public/ to the top level; files in its subfolders are not served.
+    files = {path.name: path for path in static_dir.iterdir() if path.is_file()}
+    index = static_dir / "index.html"
+
+    @app.api_route("/{path:path}", methods=["GET", "HEAD"], include_in_schema=False)
+    async def frontend(path: str) -> FileResponse:
+        if path == "api" or path.startswith("api/"):
+            raise HTTPException(status_code=404)
+        return FileResponse(
+            files.get(path, index), headers={"Cache-Control": "no-cache"}
+        )

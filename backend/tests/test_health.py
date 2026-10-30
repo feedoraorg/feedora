@@ -19,7 +19,8 @@ def test_healthy_database_answers_200_without_details(tmp_path, asgi_get):
         async with app.router.lifespan_context(app):
             return await asgi_get(app, "/healthz")
 
-    assert asyncio.run(run()) == (200, b"")
+    reply = asyncio.run(run())
+    assert (reply.status, reply.body) == (200, b"")
 
 
 def test_broken_database_answers_503_without_details(tmp_path, asgi_get, caplog):
@@ -31,7 +32,8 @@ def test_broken_database_answers_503_without_details(tmp_path, asgi_get, caplog)
             app.state.db.reader.close()
             return await asgi_get(app, "/healthz")
 
-    assert asyncio.run(run()) == (503, b"")
+    reply = asyncio.run(run())
+    assert (reply.status, reply.body) == (503, b"")
     assert "Health check failed" in caplog.text
 
 
