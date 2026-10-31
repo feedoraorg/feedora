@@ -69,9 +69,10 @@ def test_hashed_asset_is_cached_for_a_year(get):
     assert reply.body == SCRIPT
 
 
-def test_manifest_is_revalidated_on_each_load(get):
+def test_manifest_is_served_as_a_manifest_revalidated_on_each_load(get):
     reply = get("/manifest.webmanifest")
     assert reply.status == 200
+    assert reply.headers["content-type"] == "application/manifest+json"
     assert reply.headers["cache-control"] == "no-cache"
     assert reply.body == b'{"name": "Feedora"}'
 

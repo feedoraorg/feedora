@@ -1,8 +1,10 @@
 /// <reference types="node" />
-// Checks the icon files in public/ and the links to them in index.html.
+// Checks the icon files in public/, the web app manifest and the links to them
+// in index.html.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
+import tokens from "../styles/tokens.css?raw";
 
 const frontend = join(import.meta.dirname, "..", "..");
 const publicDir = join(frontend, "public");
@@ -63,4 +65,75 @@ describe("app icons", () => {
 		const files = readdirSync(publicDir);
 		for (const href of hrefs) expect(files).toContain(href);
 	});
+});
+
+type ManifestIcon = {
+	src: string;
+	sizes: string;
+	type: string;
+	purpose: string;
+};
+
+const manifest = JSON.parse(
+	readFileSync(join(publicDir, "manifest.webmanifest"), "utf8"),
+);
+
+// The light and dark values of --color-bg, the color behind the whole app.
+const [, lightBg, darkBg] =
+	/--color-bg:\s*light-dark\((#[0-9a-f]{6}),\s*(#[0-9a-f]{6})\);/.exec(
+		tokens,
+	) ?? [];
+
+describe("web app manifest", () => {
+	test("is linked from index.html", () => {
+		expect(indexHtml).toContain(
+			'<link rel="manifest" href="/manifest.webmanifest" />',
+		);
+	});
+
+	test("opens the app standalone at the URL it is served from", () => {
+		expect(manifest).toMatchObject({
+			name: "Feedora",
+			short_name: "Feedora",
+			start_url: "/",
+			scope: "/",
+			display: "standalone",
+		});
+	});
+
+	test("takes its colors from the light theme's background", () => {
+		expect(manifest.background_color).toBe(lightBg);
+		expect(manifest.theme_color).toBe(lightBg);
+	});
+
+	test("index.html sets the theme color of both themes", () => {
+		for (const [scheme, color] of [
+			["light", lightBg],
+			["dark", darkBg],
+		]) {
+			expect(indexHtml).toContain(
+				`<meta name="theme-color" media="(prefers-color-scheme: ${scheme})" content="${color}" />`,
+			);
+		}
+	});
+
+	test("lists the any and maskable icons", () => {
+		expect(
+			manifest.icons.map((icon: ManifestIcon) => [icon.src, icon.purpose]),
+		).toEqual([
+			["/icon-192.png", "any"],
+			["/icon-512.png", "any"],
+			["/icon-maskable-512.png", "maskable"],
+		]);
+	});
+
+	test.each(manifest.icons as ManifestIcon[])(
+		"$src exists with the size it declares",
+		({ src, sizes, type }) => {
+			expect(type).toBe("image/png");
+			const [square] = /^(\d+)x\1$/.exec(sizes) ?? [];
+			const bytes = readFileSync(join(publicDir, src));
+			expect(pngSize(bytes).join("x")).toBe(square);
+		},
+	);
 });
