@@ -2,7 +2,8 @@
 
 FROM ghcr.io/astral-sh/uv:0.13.6 AS uv
 
-FROM node:22-trixie-slim AS frontend
+# Built once, on the build machine: its output is the same for every platform.
+FROM --platform=$BUILDPLATFORM node:22-trixie-slim AS frontend
 WORKDIR /frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund

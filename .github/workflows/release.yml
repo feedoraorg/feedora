@@ -1,0 +1,89 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  # A change to the build is checked for both platforms, without pushing.
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths: [Dockerfile, .dockerignore, .github/workflows/release.yml]
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # main and the tags, for the checks below.
+          fetch-depth: 0
+      - name: Image tags
+        id: tags
+        if: ${{ github.event_name == 'push' }}
+        env:
+          TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+          IMAGE: ghcr.io/feedoraorg/feedora
+        run: |
+          if [[ ! $TAG =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::$TAG is not a vX.Y.Z version tag"
+            exit 1
+          fi
+          version=${TAG#v}
+          minor=${BASH_REMATCH[1]}.${BASH_REMATCH[2]}
+          prerelease=${BASH_REMATCH[4]}
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::$TAG is not on main"
+            exit 1
+          fi
+          passed=$(gh api "repos/$GITHUB_REPOSITORY/commits/$(git rev-parse HEAD)/check-runs?check_name=ci" \
+            --jq 'any(.check_runs[]; .conclusion == "success")')
+          if [[ $passed != true ]]; then
+            echo "::error::ci has not passed on $TAG"
+            exit 1
+          fi
+          project=$(python3 -c 'import tomllib; print(tomllib.load(open("backend/pyproject.toml", "rb"))["project"]["version"])')
+          if [[ $project != "$version" ]]; then
+            echo "::error::backend/pyproject.toml has version $project, not $version"
+            exit 1
+          fi
+          tags=$IMAGE:$version
+          # A pre-release such as v0.1.0-rc.1 gets only its own tag.
+          if [[ -z $prerelease ]]; then
+            tags+=,$IMAGE:$minor
+            newest=$(git tag --list 'v*' --sort=-version:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1)
+            if [[ $newest == "$TAG" ]]; then
+              tags+=,$IMAGE:latest
+            fi
+          fi
+          echo "Tags: $tags"
+          echo "tags=$tags" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+      - if: ${{ github.event_name == 'push' }}
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: ${{ github.event_name == 'push' }}
+          tags: ${{ steps.tags.outputs.tags }}
+          labels: org.opencontainers.image.revision=${{ github.sha }}
+          # CI's amd64 cache from main. Nothing is written: a cache saved on a tag
+          # can't be read by the next one.
+          cache-from: type=gha

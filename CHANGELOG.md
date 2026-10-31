@@ -7,6 +7,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 ### Added
 
 - A Docker image and a `compose.yaml` that runs it hardened: a non-root user, a read-only root filesystem, no capabilities, and a health check.
+- Images published to `ghcr.io/feedoraorg/feedora`: each release for amd64 and arm64 as its version and minor version, `latest` for the newest stable release, and `edge`, amd64 only, for the newest commit that passed the tests.
 - Light and dark themes that follow the system setting.
 - The bundled Noto Sans font for the scripts of nearly all living languages except Chinese, Japanese and Korean, with no external font service. A page downloads only the scripts it shows.
 - The Feedora logo as the browser tab icon and the home-screen icon on iPhone and iPad.

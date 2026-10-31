@@ -39,6 +39,19 @@ Everything Feedora keeps is in `/data`, the `data` volume in `compose.yaml` (Doc
 
 To keep `/data` in a folder of your own instead of a volume, replace `data:/data` with `./data:/data` in `compose.yaml` and give the folder to the user the container runs as: `mkdir data && sudo chown 1000:1000 data`.
 
+### Image tags
+
+Images are published to `ghcr.io/feedoraorg/feedora` for amd64 and arm64:
+
+| Tag | Points to |
+|---|---|
+| `0.1.2` | That exact release |
+| `0.1` | The newest release of 0.1 |
+| `latest` | The newest stable release |
+| `edge` | The newest commit on `main` that passed CI, amd64 only. For testing, never for normal use |
+
+Pin a minor version such as `0.1` in `compose.yaml` to get fixes without unplanned upgrades. Pre-releases such as `0.2.0-rc.1` get only their own tag.
+
 ## Roadmap
 
 | Release | Scope |
