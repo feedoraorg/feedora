@@ -1,0 +1,47 @@
+# syntax=docker/dockerfile:1
+
+FROM ghcr.io/astral-sh/uv:0.13.6 AS uv
+
+FROM node:22-trixie-slim AS frontend
+WORKDIR /frontend
+COPY frontend/package.json frontend/package-lock.json ./
+RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
+COPY frontend/ ./
+RUN npm run build
+
+FROM python:3.13-slim-trixie AS backend
+COPY --from=uv /uv /usr/local/bin/uv
+ENV UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy \
+    UV_PYTHON_DOWNLOADS=never \
+    UV_PROJECT_ENVIRONMENT=/app/.venv
+WORKDIR /src
+# The dependencies first, so a code change reuses their layer.
+RUN --mount=type=cache,target=/root/.cache/uv \
+    --mount=type=bind,source=backend/pyproject.toml,target=pyproject.toml \
+    --mount=type=bind,source=backend/uv.lock,target=uv.lock \
+    uv sync --locked --no-dev --no-install-project
+COPY backend/ ./
+# Inside the package, where the app looks for it, so the wheel carries it.
+COPY --from=frontend /frontend/dist feedora/static
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --locked --no-dev --no-editable
+
+FROM python:3.13-slim-trixie
+LABEL org.opencontainers.image.source="https://github.com/feedoraorg/feedora" \
+      org.opencontainers.image.licenses="AGPL-3.0-only"
+# A fixed ID, so a bind-mounted /data can be given to it: chown 1000:1000.
+RUN useradd --uid 1000 --user-group --no-create-home --shell /usr/sbin/nologin feedora \
+    && mkdir /data \
+    && chown feedora:feedora /data
+COPY --from=backend /app/.venv /app/.venv
+# The bytecode is compiled at build time and the root filesystem is read-only.
+ENV PATH=/app/.venv/bin:$PATH \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+USER feedora
+EXPOSE 8080
+# The start period leaves time for migrations; checks run every 2 s during it.
+HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --start-interval=2s \
+    CMD ["feedora", "healthcheck"]
+CMD ["feedora", "serve"]

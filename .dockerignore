@@ -1,0 +1,15 @@
+# Only what the image's stages copy.
+*
+!backend/pyproject.toml
+!backend/uv.lock
+!backend/feedora/
+!frontend/package.json
+!frontend/package-lock.json
+!frontend/index.html
+!frontend/tsconfig.json
+!frontend/vite.config.ts
+!frontend/public/
+!frontend/src/
+**/__pycache__/
+backend/feedora/static/
+**/*.test.ts

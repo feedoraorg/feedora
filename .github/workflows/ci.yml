@@ -82,6 +82,37 @@ jobs:
       - run: npx playwright install --with-deps chromium
       # Builds the frontend and starts the backend serving it (playwright.config.ts).
       - run: npx playwright test
+      # amd64 only, the runner's platform; release images are built for arm64 too.
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          load: true
+          # The name compose.yaml runs.
+          tags: ghcr.io/feedoraorg/feedora:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: The image has SQLite 3.43 or later and the tz database
+        run: >-
+          docker run --rm ghcr.io/feedoraorg/feedora:latest python -c
+          "import sqlite3, zoneinfo;
+          print('SQLite', sqlite3.sqlite_version);
+          assert sqlite3.sqlite_version_info >= (3, 43), 'SQLite is older than 3.43';
+          print(len(zoneinfo.available_timezones()), 'time zones');
+          zoneinfo.ZoneInfo('Europe/Paris')"
+      - name: The image starts healthy with compose.yaml
+        working-directory: .
+        env:
+          FEEDORA_PUBLIC_URL: http://localhost:8080
+        run: |
+          docker compose up --no-build --wait --wait-timeout 90
+          # The frontend build is in the image.
+          curl --fail --silent --show-error http://localhost:8080/ | grep --quiet '<div id="root">'
+      - if: ${{ failure() }}
+        working-directory: .
+        run: docker compose logs
+        env:
+          FEEDORA_PUBLIC_URL: http://localhost:8080
 
   ci:
     if: ${{ !cancelled() && !github.event.pull_request.draft }}

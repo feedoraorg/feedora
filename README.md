@@ -4,7 +4,7 @@ A self-hosted, AI-powered news reader for one person.
 
 Feedora collects RSS and Atom feeds, Hacker News and Reddit, keeps the readable text of every article, and uses AI to rank, summarize, discuss and read aloud what it collects, so you stay informed without reading everything. It runs as a single Docker container on your own server, and your data stays there.
 
-> **Status:** early development. There is no release yet and nothing to install.
+> **Status:** early development. There is no release yet: the image runs, but the app does nothing useful so far.
 
 ## What it will do
 
@@ -15,6 +15,29 @@ Feedora collects RSS and Atom feeds, Hacker News and Reddit, keeps the readable 
 - **Local intelligence:** duplicate stories merged, your own topics, and a personal ranking learned from your 👍 and 👎, all computed on your server.
 - **Audio:** listen to an article or its summary, or to an audio digest of the top stories.
 - **Fast on phone and desktop:** an installable web app with keyboard shortcuts and light and dark themes.
+
+## Quick start
+
+Feedora runs as one Docker container with Docker Compose, on Docker Engine 25 or later. Until the first release, build the image from a checkout:
+
+```sh
+git clone https://github.com/feedoraorg/feedora.git
+cd feedora
+cp .env.example .env    # then set FEEDORA_PUBLIC_URL
+docker compose up -d --build
+```
+
+Feedora listens on port 8080. `compose.yaml` runs it as a non-root user on a read-only root filesystem with no capabilities; it writes only to `/data` and a temporary `/tmp` in memory.
+
+### Reverse proxy
+
+Put Feedora behind your reverse proxy, which terminates TLS and forwards to port 8080, and set `FEEDORA_PUBLIC_URL` to the URL you open it at, such as `https://feedora.example.com`. Until the 1.0 security review, keep it on a private network, for example behind a VPN. Docker publishes port 8080 on every interface of the host, past its firewall: if the proxy runs on the same host, outside Docker, change the port line to `"127.0.0.1:8080:8080"`.
+
+### Data and backups
+
+Everything Feedora keeps is in `/data`, the `data` volume in `compose.yaml` (Docker names it `feedora_data` when the folder is `feedora`): the database `feedora.db` and, later, downloaded models and audio. To back it up, stop the container and copy the volume, or take a snapshot of the filesystem it lives on, then start the container again. To restore, stop the container, put the database back at `/data/feedora.db` and start it.
+
+To keep `/data` in a folder of your own instead of a volume, replace `data:/data` with `./data:/data` in `compose.yaml` and give the folder to the user the container runs as: `mkdir data && sudo chown 1000:1000 data`.
 
 ## Roadmap
 

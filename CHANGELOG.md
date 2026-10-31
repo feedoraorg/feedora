@@ -6,6 +6,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 ### Added
 
+- A Docker image and a `compose.yaml` that runs it hardened: a non-root user, a read-only root filesystem, no capabilities, and a health check.
 - Light and dark themes that follow the system setting.
 - The bundled Noto Sans font for the scripts of nearly all living languages except Chinese, Japanese and Korean, with no external font service. A page downloads only the scripts it shows.
 - The Feedora logo as the browser tab icon and the home-screen icon on iPhone and iPad.
