@@ -10,8 +10,23 @@ export default defineConfig({
 	reporter: process.env.CI ? "github" : "list",
 	use: { baseURL: URL },
 	projects: [
-		{ name: "desktop", use: { ...devices["Desktop Chrome"] } },
-		{ name: "phone", use: { ...devices["Pixel 7"] } },
+		{
+			name: "desktop",
+			use: { ...devices["Desktop Chrome"] },
+			testIgnore: "lighthouse.spec.ts",
+		},
+		{
+			name: "phone",
+			use: { ...devices["Pixel 7"] },
+			testIgnore: "lighthouse.spec.ts",
+		},
+		// Lighthouse emulates the devices itself, and runs after the other
+		// projects so that no other test competes for the CPU.
+		{
+			name: "lighthouse",
+			testMatch: "lighthouse.spec.ts",
+			dependencies: ["desktop", "phone"],
+		},
 	],
 	// The tests run against the backend serving a fresh build, as the image does,
 	// so they see the real headers (the CSP) and routes. Each run starts on an
