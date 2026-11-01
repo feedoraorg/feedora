@@ -15,7 +15,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from feedora.core import problems
 from feedora.core.config import Config, load_config
-from feedora.core.db import open_database
+from feedora.core.db import DatabaseError, start_database
 from feedora.core.logging import setup_logging
 from feedora.system import health, status
 
@@ -77,7 +77,13 @@ def create_app(config: Config | None = None, static_dir: Path = STATIC_DIR) -> F
 
 @asynccontextmanager
 async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
-    app.state.db = open_database(app.state.config.data_dir)
+    try:
+        app.state.db = start_database(app.state.config.data_dir)
+    except DatabaseError as e:
+        log.critical(
+            "Database not usable, Feedora stops", extra={"fields": {"error": e}}
+        )
+        raise
     try:
         yield
     finally:

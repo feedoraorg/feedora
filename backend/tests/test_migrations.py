@@ -1,0 +1,242 @@
+import asyncio
+import sqlite3
+
+import pytest
+
+from feedora.app import create_app
+from feedora.core.config import load_config
+from feedora.core.db import (
+    MIGRATIONS_DIR,
+    DatabaseError,
+    migrate,
+    open_database,
+    start_database,
+)
+
+
+@pytest.fixture
+def migrations(tmp_path):
+    folder = tmp_path / "migrations"
+    folder.mkdir()
+    return folder
+
+
+@pytest.fixture
+def db(tmp_path):
+    db = open_database(tmp_path / "data")
+    yield db
+    db.close()
+
+
+def add(folder, name, sql):
+    (folder / name).write_text(sql)
+
+
+def version(connection: sqlite3.Connection) -> int:
+    return connection.execute("PRAGMA user_version").fetchone()[0]
+
+
+def tables(connection: sqlite3.Connection) -> set[str]:
+    rows = connection.execute("SELECT name FROM sqlite_schema WHERE type = 'table'")
+    return {name for [name] in rows}
+
+
+def test_a_new_database_gets_the_whole_schema_and_no_copy(tmp_path):
+    db = start_database(tmp_path)
+    try:
+        assert version(db.writer) == len(list(MIGRATIONS_DIR.glob("*.sql")))
+        assert {"users", "sessions", "settings"} <= tables(db.reader)
+        assert db.writer.execute("PRAGMA auto_vacuum").fetchone() == (2,)
+        assert db.writer.execute("PRAGMA foreign_key_check").fetchall() == []
+    finally:
+        db.close()
+    assert not (tmp_path / "backups").exists()
+
+
+def test_an_up_to_date_database_is_left_alone(tmp_path):
+    start_database(tmp_path).close()
+    db = start_database(tmp_path)
+    db.close()
+    assert not (tmp_path / "backups").exists()
+
+
+def test_upgrade_copies_the_database_first_and_keeps_only_that_copy(
+    tmp_path, db, migrations
+):
+    backups = tmp_path / "backups"
+    add(migrations, "0001_first.sql", "CREATE TABLE a (x); INSERT INTO a VALUES (1);")
+    migrate(db.writer, backups, migrations)
+    backups.mkdir()
+    (backups / "pre-0001.db").write_bytes(b"an older copy")
+
+    add(migrations, "0002_second.sql", "CREATE TABLE b (y);")
+    add(migrations, "0003_third.sql", "INSERT INTO b SELECT x FROM a;")
+    migrate(db.writer, backups, migrations)
+
+    assert version(db.writer) == 3
+    assert db.reader.execute("SELECT y FROM b").fetchall() == [(1,)]
+    assert [path.name for path in backups.iterdir()] == ["pre-0003.db"]
+    copy = sqlite3.connect(backups / "pre-0003.db")
+    assert (version(copy), tables(copy)) == (1, {"a"})
+    copy.close()
+
+
+def test_a_failing_migration_rolls_back_and_keeps_the_copy(tmp_path, db, migrations):
+    backups = tmp_path / "backups"
+    add(migrations, "0001_first.sql", "CREATE TABLE a (x);")
+    migrate(db.writer, backups, migrations)
+    add(migrations, "0002_second.sql", "CREATE TABLE b (y);")
+    add(
+        migrations,
+        "0003_third.sql",
+        "CREATE TABLE c (z); INSERT INTO nowhere VALUES (1);",
+    )
+
+    with pytest.raises(DatabaseError, match=r"0003_third\.sql failed: no such table"):
+        migrate(db.writer, backups, migrations)
+    assert not db.writer.in_transaction
+    # Each migration commits on its own: 0002 stays applied, 0003 left nothing.
+    assert (version(db.writer), tables(db.reader)) == (2, {"a", "b"})
+
+    # A restart tries again, and keeps the copy of the schema it started from.
+    with pytest.raises(DatabaseError, match=r"pre-0003\.db"):
+        migrate(db.writer, backups, migrations)
+    assert [path.name for path in backups.iterdir()] == ["pre-0003.db"]
+    copy = sqlite3.connect(backups / "pre-0003.db")
+    assert (version(copy), tables(copy)) == (1, {"a"})
+    copy.close()
+
+
+def test_a_database_newer_than_the_app_is_refused(tmp_path, db, migrations):
+    add(migrations, "0001_first.sql", "CREATE TABLE a (x);")
+    db.writer.execute("PRAGMA user_version = 2")
+    with pytest.raises(DatabaseError, match="version 2, newer than this Feedora's 1"):
+        migrate(db.writer, tmp_path / "backups", migrations)
+    assert tables(db.reader) == set()
+
+
+def test_misnumbered_migrations_are_refused(tmp_path, db, migrations):
+    add(migrations, "0001_first.sql", "CREATE TABLE a (x);")
+    add(migrations, "0003_third.sql", "CREATE TABLE c (x);")
+    with pytest.raises(DatabaseError, match=r"0003_third\.sql should be numbered 0002"):
+        migrate(db.writer, tmp_path / "backups", migrations)
+    assert version(db.writer) == 0
+
+
+def test_startup_stops_with_one_clear_line_and_closes_the_database(tmp_path, caplog):
+    start_database(tmp_path).close()
+    connection = sqlite3.connect(tmp_path / "feedora.db")
+    connection.execute("PRAGMA user_version = 999")
+    connection.close()
+    config = load_config(
+        {
+            "FEEDORA_PUBLIC_URL": "https://feedora.example.com",
+            "FEEDORA_DATA_DIR": str(tmp_path),
+        }
+    )
+    app = create_app(config)
+
+    async def run():
+        async with app.router.lifespan_context(app):
+            pass
+
+    with pytest.raises(DatabaseError):
+        asyncio.run(run())
+    [record] = [r for r in caplog.records if r.levelname == "CRITICAL"]
+    assert "newer than this Feedora" in str(record.fields["error"])
+    # Closed: the WAL was folded back into the database file.
+    assert not (tmp_path / "feedora.db-wal").exists()
+
+
+class TestAccountsSchema:
+    @pytest.fixture
+    def db(self, tmp_path):
+        db = start_database(tmp_path)
+        db.writer.execute(
+            "INSERT INTO users (id, username, password_hash, role, created_at)"
+            " VALUES (1, 'admin', 'hash', 'admin', '2026-10-31T00:00:00Z')"
+        )
+        yield db
+        db.close()
+
+    def test_a_setting_has_one_value_per_user_and_one_instance_wide(self, db):
+        upsert = (
+            "INSERT INTO settings (user_id, key, value_json) VALUES (?, ?, ?)"
+            " ON CONFLICT (ifnull(user_id, 0), key)"
+            " DO UPDATE SET value_json = excluded.value_json"
+        )
+        for user_id, value in [(None, "1"), (None, "2"), (1, "3"), (1, "4")]:
+            db.writer.execute(upsert, (user_id, "theme", value))
+        rows = db.reader.execute(
+            "SELECT user_id, value_json FROM settings ORDER BY user_id"
+        ).fetchall()
+        assert rows == [(None, "2"), (1, "4")]
+
+    def test_a_setting_value_must_be_json(self, db):
+        with pytest.raises(sqlite3.IntegrityError, match="CHECK"):
+            db.writer.execute(
+                "INSERT INTO settings (key, value_json) VALUES ('k', 'not json')"
+            )
+
+    def test_deleting_a_user_deletes_their_sessions_and_settings(self, db):
+        db.writer.execute(
+            "INSERT INTO sessions VALUES (?, 1, 'a', 'b', 'c')", (bytes(32),)
+        )
+        db.writer.execute("INSERT INTO settings VALUES (1, 'theme', '\"dark\"')")
+        db.writer.execute("INSERT INTO settings VALUES (NULL, 'interval', '30')")
+        db.writer.execute("DELETE FROM users")
+        assert db.reader.execute("SELECT count(*) FROM sessions").fetchone() == (0,)
+        assert db.reader.execute("SELECT key FROM settings").fetchall() == [
+            ("interval",)
+        ]
+
+    def test_roles_and_types_are_checked(self, db):
+        insert = (
+            "INSERT INTO users (username, password_hash, role, created_at)"
+            " VALUES (?, 'hash', ?, 'now')"
+        )
+        with pytest.raises(sqlite3.IntegrityError, match="CHECK"):
+            db.writer.execute(insert, ("other", "owner"))
+        with pytest.raises(sqlite3.IntegrityError, match="UNIQUE"):
+            db.writer.execute(insert, ("admin", "user"))
+        with pytest.raises(sqlite3.IntegrityError, match="cannot store"):
+            db.writer.execute("INSERT INTO sessions VALUES ('text', 1, 'a', 'b', 'c')")
+
+
+def test_a_copy_left_by_an_earlier_successful_upgrade_is_replaced(
+    tmp_path, db, migrations
+):
+    backups = tmp_path / "backups"
+    add(migrations, "0001_first.sql", "CREATE TABLE a (x);")
+    migrate(db.writer, backups, migrations)
+    add(migrations, "0002_second.sql", "CREATE TABLE b (y);")
+    migrate(db.writer, backups, migrations)
+    # The copy is restored, used for a while with the older version, then upgraded.
+    db.writer.execute("DROP TABLE b")
+    db.writer.execute("PRAGMA user_version = 1")
+    db.writer.execute("INSERT INTO a VALUES ('new')")
+    migrate(db.writer, backups, migrations)
+
+    copy = sqlite3.connect(backups / "pre-0002.db")
+    assert copy.execute("SELECT x FROM a").fetchall() == [("new",)]
+    copy.close()
+
+
+def test_a_failed_copy_stops_before_any_migration(tmp_path, db, migrations):
+    add(migrations, "0001_first.sql", "CREATE TABLE a (x);")
+    migrate(db.writer, tmp_path / "backups", migrations)
+    add(migrations, "0002_second.sql", "CREATE TABLE b (y);")
+    not_a_folder = tmp_path / "file"
+    not_a_folder.write_text("")
+    with pytest.raises(DatabaseError, match="Copy before migrating"):
+        migrate(db.writer, not_a_folder / "backups", migrations)
+    assert version(db.writer) == 1
+
+
+def test_an_unreadable_migration_rolls_back_as_a_failure(tmp_path, db, migrations):
+    add(migrations, "0001_first.sql", "CREATE TABLE a (x);")
+    (migrations / "0002_second.sql").write_bytes(b"\xff\xfe")
+    with pytest.raises(DatabaseError, match=r"0002_second\.sql failed"):
+        migrate(db.writer, tmp_path / "backups", migrations)
+    assert not db.writer.in_transaction
+    assert version(db.writer) == 1

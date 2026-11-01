@@ -6,6 +6,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 ### Added
 
+- Feedora keeps a copy of the database in `/data/backups` before it upgrades it, refuses to start if an upgrade fails, and refuses a database made by a newer version.
 - A Docker image and a `compose.yaml` that runs it hardened: a non-root user, a read-only root filesystem, no capabilities, and a health check.
 - Images published to `ghcr.io/feedoraorg/feedora`: each release for amd64 and arm64 as its version and minor version, `latest` for the newest stable release, and `edge`, amd64 only, for the newest commit that passed the tests.
 - Light and dark themes that follow the system setting.

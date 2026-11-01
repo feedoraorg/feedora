@@ -3,15 +3,23 @@
 Both connections run in autocommit mode: each read sees the latest committed
 snapshot, and writes open their transactions explicitly. They stay on the event
 loop's thread (`check_same_thread`), since threads never touch the database.
+
+The schema is built by the numbered SQL files in `migrations/`, forward only.
+`PRAGMA user_version` holds the number of the last one applied. Each file runs
+inside a transaction, so it cannot hold BEGIN, COMMIT or VACUUM.
 """
 
 import logging
+import re
 import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
 
 FILE_NAME = "feedora.db"
 BUSY_TIMEOUT_MS = 5000
+MIGRATIONS_DIR = Path(__file__).parent / "migrations"
+BACKUPS_DIR_NAME = "backups"
+_MIGRATION_NAME = re.compile(r"(\d{4})_\w+\.sql")
 
 log = logging.getLogger(__name__)
 
@@ -32,6 +40,17 @@ class Database:
         if busy:
             log.warning("Database WAL not checkpointed: another connection is open")
         self.writer.close()
+
+
+def start_database(data_dir: Path) -> Database:
+    """Open the database and bring its schema up to date."""
+    db = open_database(data_dir)
+    try:
+        migrate(db.writer, data_dir / BACKUPS_DIR_NAME)
+    except BaseException:
+        db.close()
+        raise
+    return db
 
 
 def open_database(data_dir: Path) -> Database:
@@ -57,3 +76,115 @@ def _connect(database: str) -> sqlite3.Connection:
     connection = sqlite3.connect(database, autocommit=True, uri=True)
     connection.execute(f"PRAGMA busy_timeout = {BUSY_TIMEOUT_MS}")
     return connection
+
+
+def migrate(
+    connection: sqlite3.Connection,
+    backups_dir: Path,
+    migrations_dir: Path = MIGRATIONS_DIR,
+) -> None:
+    """Apply the pending migrations, each in its own transaction.
+
+    A copy of an existing database is taken first. It is the only copy kept once
+    every migration succeeds, and it stays after a failure, for recovery.
+    """
+    migrations = _migrations(migrations_dir)
+    latest = len(migrations)
+    [current] = connection.execute("PRAGMA user_version").fetchone()
+    if current > latest:
+        raise DatabaseError(
+            f"The database schema is version {current}, newer than this Feedora's"
+            f" {latest}: run a newer Feedora or restore an older copy"
+        )
+    pending = migrations[current:]
+    if not pending:
+        return
+    # A new database has nothing to lose.
+    backup = _back_up(connection, backups_dir, current, latest) if current else None
+    for number, path in enumerate(pending, start=current + 1):
+        try:
+            script = path.read_text(encoding="utf-8")
+            connection.execute("BEGIN")
+            connection.executescript(script)
+            connection.execute(f"PRAGMA user_version = {number}")
+            connection.execute("COMMIT")
+        except (sqlite3.Error, OSError, UnicodeError) as e:
+            if connection.in_transaction:
+                connection.execute("ROLLBACK")
+            kept = f", the copy before migrating is {backup}" if backup else ""
+            raise DatabaseError(f"Migration {path.name} failed: {e}{kept}") from e
+        log.info("Database migrated", extra={"fields": {"migration": path.name}})
+    if backup:
+        _delete_older_copies(backups_dir, keep=backup)
+
+
+def _migrations(migrations_dir: Path) -> list[Path]:
+    """The migration files in order, checked to be numbered 0001, 0002… with no gap."""
+    paths = sorted(migrations_dir.glob("*.sql"))
+    for number, path in enumerate(paths, start=1):
+        match = _MIGRATION_NAME.fullmatch(path.name)
+        if not match or int(match[1]) != number:
+            raise DatabaseError(
+                f"Migration {path.name} should be numbered {number:04d}"
+            )
+    return paths
+
+
+def _back_up(
+    connection: sqlite3.Connection, backups_dir: Path, current: int, target: int
+) -> Path:
+    """Copy the database to `pre-<target>.db`, named after the schema version it is
+    migrated to.
+
+    An earlier attempt that failed after committing some migrations left a copy
+    older than the database: that copy is kept, since it matches the previous
+    Feedora. Any other copy under that name is replaced.
+    """
+    path = backups_dir / f"pre-{target:04d}.db"
+    if 0 < _version_of(path) < current:
+        log.info(
+            "Keeping the earlier pre-migration copy", extra={"fields": {"path": path}}
+        )
+        return path
+    # Under another name until complete, so a crash leaves no partial copy as `path`.
+    partial = path.with_suffix(".partial")
+    try:
+        backups_dir.mkdir(parents=True, exist_ok=True)
+        path.unlink(missing_ok=True)
+        partial.unlink(missing_ok=True)
+        connection.execute("VACUUM INTO ?", (str(partial),))
+        partial.rename(path)
+    except (sqlite3.Error, OSError) as e:
+        raise DatabaseError(f"Copy before migrating to {path} failed: {e}") from e
+    log.info("Database copied before migrating", extra={"fields": {"path": path}})
+    return path
+
+
+def _version_of(path: Path) -> int:
+    """The schema version of a database copy, 0 if missing or unreadable."""
+    if not path.is_file():
+        return 0
+    try:
+        copy = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)
+        try:
+            [version] = copy.execute("PRAGMA user_version").fetchone()
+        finally:
+            copy.close()
+    except sqlite3.Error:
+        return 0
+    return version
+
+
+def _delete_older_copies(backups_dir: Path, keep: Path) -> None:
+    """Delete every pre-migration copy but `keep`, and partial ones. The migrations
+    succeeded, so a file that cannot be deleted only earns a warning."""
+    for path in [*backups_dir.glob("pre-*.db"), *backups_dir.glob("pre-*.partial")]:
+        if path == keep:
+            continue
+        try:
+            path.unlink(missing_ok=True)
+        except OSError as e:
+            log.warning(
+                "Older pre-migration copy not deleted",
+                extra={"fields": {"path": path, "error": e}},
+            )
