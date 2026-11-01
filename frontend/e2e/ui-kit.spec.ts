@@ -27,6 +27,10 @@ const states: Record<string, (page: Page) => Promise<void>> = {
 			page.getByRole("alertdialog", { name: "Delete this source?" }),
 		).toBeVisible();
 	},
+	select: async (page) => {
+		await page.getByRole("button", { name: /Check for new articles/ }).click();
+		await expect(page.getByRole("listbox")).toBeVisible();
+	},
 };
 
 for (const colorScheme of ["light", "dark"] as const) {
@@ -71,4 +75,17 @@ test("a dialog keeps focus inside and returns it to its trigger", async ({
 	await page.keyboard.press("Escape");
 	await expect(dialog).toBeHidden();
 	await expect(trigger).toBeFocused();
+});
+
+test("a select changes its value from the keyboard", async ({ page }) => {
+	await page.goto("/ui-kit.html");
+	const select = page.getByRole("button", { name: /Check for new articles/ });
+	await select.focus();
+	await page.keyboard.press("Enter");
+	await page.keyboard.press("ArrowDown");
+	await page.keyboard.press("Enter");
+	await expect(page.getByRole("listbox")).toBeHidden();
+	await expect(select).toHaveText("Every hour");
+	// The chevron only: the option's check mark stays in the list.
+	await expect(select.locator("svg")).toHaveCount(1);
 });

@@ -1,4 +1,4 @@
-/* The floating surface of popovers and menus. */
+/* The floating surface of popovers, menus and select lists. */
 .popover {
 	max-inline-size: calc(100vw - 2 * var(--space-4));
 	overflow-y: auto;

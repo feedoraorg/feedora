@@ -1,0 +1,17 @@
+.input {
+	&::placeholder {
+		color: var(--color-text-muted);
+	}
+
+	/* Focus shows on the border, like the browser's own text fields. */
+	&[data-focused] {
+		border-color: var(--color-accent);
+		box-shadow: 0 0 0 1px var(--color-accent);
+		outline: 2px solid transparent;
+	}
+
+	&[data-focused][data-invalid] {
+		border-color: var(--color-danger);
+		box-shadow: 0 0 0 1px var(--color-danger);
+	}
+}

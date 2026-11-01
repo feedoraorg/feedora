@@ -1,0 +1,19 @@
+import {
+	Switch as AriaSwitch,
+	type SwitchProps as AriaSwitchProps,
+} from "react-aria-components";
+import styles from "./Switch.module.css";
+
+export type SwitchProps = Omit<AriaSwitchProps, "className" | "style"> & {
+	/** The visible label, before the switch. */
+	children: string;
+};
+
+export function Switch({ children, ...props }: SwitchProps) {
+	return (
+		<AriaSwitch {...props} className={styles.switch}>
+			{children}
+			<span className={styles.track} />
+		</AriaSwitch>
+	);
+}

@@ -1,0 +1,67 @@
+.options {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1) var(--space-4);
+
+	.group[data-orientation="horizontal"] & {
+		flex-flow: row wrap;
+	}
+}
+
+.radio {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	min-block-size: 32px;
+	font-size: var(--text-sm);
+	cursor: pointer;
+
+	/* The circle: its ring stays at 3:1 against the page. */
+	&::before {
+		content: "";
+		box-sizing: border-box;
+		inline-size: 18px;
+		block-size: 18px;
+		flex: none;
+		border: 2px solid var(--color-text-read);
+		border-radius: 50%;
+		background: var(--color-bg);
+		transition: border-width var(--duration-fast) var(--ease-out);
+	}
+
+	&[data-selected]::before {
+		border: 5px solid var(--color-accent);
+	}
+
+	/* Focus is on a hidden input, so the circle shows the ring. */
+	&[data-focus-visible]::before {
+		box-shadow: var(--focus-ring);
+		outline: 2px solid transparent;
+		outline-offset: 2px;
+	}
+
+	&[data-invalid]::before {
+		border-color: var(--color-danger);
+	}
+
+	&[data-disabled] {
+		opacity: 0.5;
+		cursor: default;
+	}
+}
+
+@media (pointer: coarse) {
+	.radio {
+		min-block-size: var(--hit-target);
+	}
+}
+
+@media (forced-colors: active) {
+	.radio::before {
+		border-color: CanvasText;
+	}
+
+	.radio[data-selected]::before {
+		border-color: Highlight;
+	}
+}

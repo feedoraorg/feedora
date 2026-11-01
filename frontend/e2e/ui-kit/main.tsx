@@ -1,6 +1,6 @@
 // Every ui/ component in its main states, for the accessibility checks of
 // ui-kit.spec.ts. Its text is test data, so it doesn't go through t().
-import { StrictMode } from "react";
+import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "../../src/styles/tokens.css";
 import "../../src/styles/fonts.css";
@@ -12,9 +12,31 @@ import { EllipsisIcon } from "../../src/ui/icons/icons";
 import { Menu, MenuItem, MenuSeparator, MenuTrigger } from "../../src/ui/Menu";
 import { Popover } from "../../src/ui/Popover";
 import { UiProvider } from "../../src/ui/Provider";
+import { RadioGroup } from "../../src/ui/RadioGroup";
+import { Select } from "../../src/ui/Select";
+import { Switch } from "../../src/ui/Switch";
+import { TextField } from "../../src/ui/TextField";
 import styles from "./UiKit.module.css";
 
+const themes = [
+	{ id: "system", label: "System" },
+	{ id: "light", label: "Light" },
+	{ id: "dark", label: "Dark" },
+] as const;
+
+const languages = [
+	{ id: "en", label: "English" },
+	{ id: "fr", label: "French" },
+] as const;
+
+const intervals = [
+	{ id: "15", label: "Every 15 minutes" },
+	{ id: "30", label: "Every 30 minutes" },
+	{ id: "60", label: "Every hour" },
+] as const;
+
 function UiKit() {
+	const [theme, setTheme] = useState<(typeof themes)[number]["id"]>("system");
 	return (
 		<main className={styles.page}>
 			<h1>UI kit</h1>
@@ -54,6 +76,37 @@ function UiKit() {
 						)}
 					</Dialog>
 				</DialogTrigger>
+			</section>
+
+			<section className={styles.fields} aria-label="Fields">
+				<TextField label="Username" autoComplete="username" />
+				<TextField
+					label="Feed URL"
+					placeholder="https://feedora.example.com/feed.xml"
+					description="A feed, a website or a Hacker News link."
+				/>
+				<TextField
+					label="Password"
+					type="password"
+					defaultValue="short"
+					isInvalid
+					errorMessage="At least 8 characters."
+				/>
+				<Select
+					label="Check for new articles"
+					options={intervals}
+					defaultValue="30"
+				/>
+				<Select label="Summary language" options={languages} />
+				<RadioGroup
+					label="Theme"
+					options={themes}
+					value={theme}
+					onChange={setTheme}
+					orientation="horizontal"
+				/>
+				<Switch defaultSelected>Hide articles older than 14 days</Switch>
+				<Switch>Show unread counts</Switch>
 			</section>
 		</main>
 	);

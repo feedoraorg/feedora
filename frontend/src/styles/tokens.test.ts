@@ -55,8 +55,8 @@ const textPairs = [
 	["color-toast-action", "color-toast-bg"],
 ] as const;
 
-// Icons, pressed and active icons, the focus ring, the star and the unread
-// dot on a selected row.
+// Icons, pressed and active icons, the focus ring, the star, the unread dot on
+// a selected row, and the off switch track and radio ring.
 const nonTextPairs = [
 	["color-icon", "color-bg"],
 	["color-icon", "color-bg-subtle"],
@@ -66,6 +66,8 @@ const nonTextPairs = [
 	["color-accent", "color-bg-hover"],
 	["color-accent", "color-bg-active"],
 	["color-accent", "color-bg-selected"],
+	["color-text-read", "color-bg"],
+	["color-text-read", "color-bg-subtle"],
 ] as const;
 
 describe.each(["light", "dark"] as const)("%s theme", (theme) => {

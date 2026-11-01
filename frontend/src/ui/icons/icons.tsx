@@ -17,6 +17,22 @@ function Svg({ children }: { children: ReactNode }) {
 	);
 }
 
+export function CheckIcon() {
+	return (
+		<Svg>
+			<path d="M20 6 9 17l-5-5" />
+		</Svg>
+	);
+}
+
+export function ChevronDownIcon() {
+	return (
+		<Svg>
+			<path d="m6 9 6 6 6-6" />
+		</Svg>
+	);
+}
+
 export function EllipsisIcon() {
 	return (
 		<Svg>

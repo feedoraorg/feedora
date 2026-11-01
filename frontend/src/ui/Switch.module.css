@@ -1,0 +1,71 @@
+.switch {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-3);
+	min-block-size: 32px;
+	cursor: pointer;
+
+	&[data-disabled] {
+		opacity: 0.5;
+		cursor: default;
+	}
+}
+
+/* The track stays at 3:1 against the page when off. */
+.track {
+	position: relative;
+	inline-size: 40px;
+	block-size: 24px;
+	flex: none;
+	border-radius: var(--radius-full);
+	background: var(--color-text-read);
+	transition: background var(--duration-fast) var(--ease-out);
+
+	&::before {
+		content: "";
+		position: absolute;
+		inset-block-start: 3px;
+		inset-inline-start: 3px;
+		inline-size: 18px;
+		block-size: 18px;
+		border-radius: 50%;
+		background: var(--color-bg);
+		transition: inset-inline-start var(--duration-fast) var(--ease-out);
+	}
+
+	.switch[data-selected] & {
+		background: var(--color-accent);
+	}
+
+	.switch[data-selected] &::before {
+		inset-inline-start: 19px;
+	}
+
+	/* Focus is on a hidden checkbox, so the track shows the ring. */
+	.switch[data-focus-visible] & {
+		box-shadow: var(--focus-ring);
+	}
+}
+
+/* Forced colors drop backgrounds, so the track is outlined and the thumb drawn
+   in system colors. */
+@media (forced-colors: active) {
+	.track {
+		forced-color-adjust: none;
+		background: Canvas;
+		outline: 1px solid CanvasText;
+	}
+
+	.track::before {
+		background: CanvasText;
+	}
+
+	.switch[data-selected] .track {
+		background: Highlight;
+	}
+
+	.switch[data-selected] .track::before {
+		background: HighlightText;
+	}
+}
