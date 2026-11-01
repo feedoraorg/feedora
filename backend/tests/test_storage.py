@@ -1,0 +1,224 @@
+from datetime import UTC, datetime, timedelta
+
+import pytest
+
+from feedora.core.db import start_database
+from feedora.items.storage import Entry, Outcome, decompress, store_entry
+
+NOW = datetime(2026, 11, 1, 10, 0, tzinfo=UTC)
+LATER = NOW + timedelta(minutes=30)
+
+
+@pytest.fixture
+def db(tmp_path):
+    db = start_database(tmp_path)
+    yield db
+    db.close()
+
+
+def add_source(db, kind="rss", url="https://example.com/feed") -> int:
+    [source_id] = db.writer.execute(
+        "INSERT INTO sources (kind, url, title, created_at)"
+        " VALUES (?, ?, 'A source', '2026-11-01T09:00:00Z') RETURNING id",
+        (kind, url),
+    ).fetchone()
+    return source_id
+
+
+def item(db, item_id):
+    return db.reader.execute(
+        "SELECT url, url_key, title, author, published_at, first_seen_at,"
+        " feed_content_z FROM items WHERE id = ?",
+        (item_id,),
+    ).fetchone()
+
+
+def appearances(db):
+    return db.reader.execute(
+        "SELECT item_id, source_id, guid, comments_url, first_seen_at"
+        " FROM item_sources ORDER BY first_seen_at, source_id"
+    ).fetchall()
+
+
+def count(db, table):
+    return db.reader.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
+
+
+def search(db, query):
+    rows = db.reader.execute(
+        "SELECT rowid FROM items_fts WHERE items_fts MATCH ?", (query,)
+    )
+    return [rowid for [rowid] in rows]
+
+
+ENTRY = Entry(
+    guid="post-1",
+    url="https://www.example.com/2026/11/post/?utm_source=rss",
+    title="Éléphants à Paris",
+    author="Ada",
+    published_at=datetime(2026, 11, 1, 12, 0, tzinfo=UTC),
+    content="<p>The feed text</p>",
+)
+
+
+def test_a_new_entry_becomes_an_item_with_one_appearance(db):
+    source = add_source(db)
+    stored = store_entry(db.writer, source, ENTRY, NOW)
+
+    assert stored.outcome is Outcome.NEW
+    url, key, title, author, published, first_seen, content = item(db, stored.item_id)
+    assert (url, key) == (ENTRY.url, "https://example.com/2026/11/post")
+    assert (title, author) == ("Éléphants à Paris", "Ada")
+    assert (published, first_seen) == ("2026-11-01T12:00:00Z", "2026-11-01T10:00:00Z")
+    assert decompress(content) == "<p>The feed text</p>"
+    assert appearances(db) == [
+        (stored.item_id, source, "post-1", None, "2026-11-01T10:00:00Z")
+    ]
+    # The title is searchable at once, diacritics folded.
+    assert search(db, "elephants paris") == [stored.item_id]
+
+
+def test_two_sources_carrying_the_same_link_make_one_item(db):
+    blog = add_source(db)
+    hn = add_source(db, "hn", "https://news.ycombinator.com/")
+    first = store_entry(db.writer, blog, ENTRY, NOW)
+    second = store_entry(
+        db.writer,
+        hn,
+        Entry(
+            guid="hn-42",
+            url="http://example.com/2026/11/post#top",
+            title="Elephants in Paris (example.com)",
+            comments_url="https://news.ycombinator.com/item?id=42",
+        ),
+        LATER,
+    )
+
+    assert (second.item_id, second.outcome) == (first.item_id, Outcome.ATTACHED)
+    assert count(db, "items") == 1
+    assert appearances(db) == [
+        (first.item_id, blog, "post-1", None, "2026-11-01T10:00:00Z"),
+        (
+            first.item_id,
+            hn,
+            "hn-42",
+            "https://news.ycombinator.com/item?id=42",
+            "2026-11-01T10:30:00Z",
+        ),
+    ]
+    # The item keeps what the first source said.
+    assert item(db, first.item_id)[2] == "Éléphants à Paris"
+    assert search(db, "elephants") == [first.item_id]
+
+
+def test_an_edited_entry_is_ignored(db):
+    source = add_source(db)
+    first = store_entry(db.writer, source, ENTRY, NOW)
+    edited = Entry(
+        guid="post-1",
+        url="https://example.com/2026/11/post-renamed",
+        title="A new title",
+        author="Someone else",
+        published_at=NOW + timedelta(days=1),
+        content="<p>Rewritten</p>",
+    )
+    stored = store_entry(db.writer, source, edited, LATER)
+
+    assert (stored.item_id, stored.outcome) == (first.item_id, Outcome.KNOWN)
+    assert count(db, "items") == count(db, "item_sources") == 1
+    assert item(db, first.item_id)[:6] == (
+        ENTRY.url,
+        "https://example.com/2026/11/post",
+        "Éléphants à Paris",
+        "Ada",
+        "2026-11-01T12:00:00Z",
+        "2026-11-01T10:00:00Z",
+    )
+    assert decompress(item(db, first.item_id)[6]) == "<p>The feed text</p>"
+    assert search(db, "new") == []
+
+
+def test_a_later_entry_fills_only_the_gaps(db):
+    blog = add_source(db)
+    hn = add_source(db, "hn", "https://news.ycombinator.com/")
+    bare = Entry(guid="hn-42", url=ENTRY.url, title="Elephants")
+    first = store_entry(db.writer, hn, bare, NOW)
+    store_entry(
+        db.writer,
+        hn,
+        Entry(
+            guid="hn-42",
+            url=ENTRY.url,
+            title="Ignored",
+            content="<p>Story text</p>",
+            comments_url="https://news.ycombinator.com/item?id=42",
+        ),
+        LATER,
+    )
+    store_entry(db.writer, blog, ENTRY, LATER)
+
+    _, _, title, author, published, _, content = item(db, first.item_id)
+    assert (title, author, published) == ("Elephants", "Ada", "2026-11-01T12:00:00Z")
+    assert decompress(content) == "<p>Story text</p>"
+    assert appearances(db)[0][3] == "https://news.ycombinator.com/item?id=42"
+
+
+def test_the_same_guid_in_two_sources_is_two_appearances(db):
+    one, two = add_source(db), add_source(db, url="https://example.org/feed")
+    store_entry(db.writer, one, ENTRY, NOW)
+    other = store_entry(
+        db.writer,
+        two,
+        Entry(guid="post-1", url="https://example.org/a", title="B"),
+        NOW,
+    )
+    assert other.outcome is Outcome.NEW
+    assert count(db, "items") == count(db, "item_sources") == 2
+
+
+def test_an_entry_without_an_http_url_stores_nothing(db):
+    source = add_source(db)
+    with pytest.raises(ValueError):
+        store_entry(
+            db.writer,
+            source,
+            Entry(guid="x", url="mailto:a@example.com", title="A"),
+            NOW,
+        )
+    assert count(db, "items") == count(db, "item_sources") == 0
+
+
+def test_a_failed_write_leaves_nothing_behind(db):
+    with pytest.raises(Exception, match="FOREIGN KEY"):
+        store_entry(db.writer, 999, ENTRY, NOW)
+    assert not db.writer.in_transaction
+    assert count(db, "items") == count(db, "item_sources") == 0
+    assert search(db, "elephants") == []
+
+
+def test_deleting_a_source_cascades_to_its_appearances(db):
+    source = add_source(db)
+    stored = store_entry(db.writer, source, ENTRY, NOW)
+    db.writer.execute(
+        "INSERT INTO users (id, username, password_hash, role, created_at)"
+        " VALUES (1, 'admin', 'x', 'admin', '2026-11-01T09:00:00Z')"
+    )
+    db.writer.execute(
+        "INSERT INTO item_state (user_id, item_id, read_at, read_via)"
+        " VALUES (1, ?, '2026-11-01T10:05:00Z', 'open')",
+        (stored.item_id,),
+    )
+    db.writer.execute("DELETE FROM sources WHERE id = ?", (source,))
+    assert count(db, "item_sources") == 0
+    db.writer.execute("DELETE FROM items WHERE id = ?", (stored.item_id,))
+    db.writer.execute("DELETE FROM items_fts WHERE rowid = ?", (stored.item_id,))
+    assert count(db, "item_state") == 0
+    assert search(db, "elephants") == []
+
+
+def test_a_repost_in_the_same_source_is_one_more_appearance(db):
+    hn = add_source(db, "hn", "https://news.ycombinator.com/")
+    first = store_entry(db.writer, hn, Entry("hn-1", ENTRY.url, "A"), NOW)
+    again = store_entry(db.writer, hn, Entry("hn-2", ENTRY.url, "A"), LATER)
+    assert (again.item_id, again.outcome) == (first.item_id, Outcome.ATTACHED)
+    assert [row[2] for row in appearances(db)] == ["hn-1", "hn-2"]

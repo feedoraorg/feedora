@@ -1,9 +1,10 @@
 import sqlite3
+from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
 from feedora.core import db as db_module
-from feedora.core.db import DatabaseError, open_database
+from feedora.core.db import DatabaseError, db_time, open_database, transaction
 
 
 @pytest.fixture
@@ -80,3 +81,42 @@ def test_refuses_a_journal_mode_other_than_wal(tmp_path, monkeypatch):
         open_database(tmp_path)
     with pytest.raises(sqlite3.ProgrammingError, match="closed"):
         writer.execute("SELECT 1")
+
+
+def test_a_transaction_commits_its_writes(db):
+    db.writer.execute("CREATE TABLE t (x)")
+    with transaction(db.writer):
+        db.writer.execute("INSERT INTO t VALUES (1)")
+        db.writer.execute("INSERT INTO t VALUES (2)")
+    assert not db.writer.in_transaction
+    assert db.reader.execute("SELECT count(*) FROM t").fetchone() == (2,)
+
+
+def test_a_failed_transaction_rolls_back_and_reraises(db):
+    db.writer.execute("CREATE TABLE t (x UNIQUE)")
+    with pytest.raises(sqlite3.IntegrityError), transaction(db.writer):
+        db.writer.execute("INSERT INTO t VALUES (1)")
+        db.writer.execute("INSERT INTO t VALUES (1)")
+    assert not db.writer.in_transaction
+    assert db.reader.execute("SELECT count(*) FROM t").fetchone() == (0,)
+
+
+def test_stored_times_are_utc_to_the_second():
+    paris = timezone(timedelta(hours=1))
+    assert db_time(datetime(2026, 11, 1, 11, 0, 5, 999, tzinfo=paris)) == (
+        "2026-11-01T10:00:05Z"
+    )
+    assert db_time(datetime(2026, 11, 1, tzinfo=UTC)) == "2026-11-01T00:00:00Z"
+    with pytest.raises(ValueError):
+        db_time(datetime(2026, 11, 1))
+
+
+def test_a_failed_commit_leaves_no_transaction_open(db):
+    db.writer.execute("CREATE TABLE p (id INTEGER PRIMARY KEY)")
+    db.writer.execute(
+        "CREATE TABLE c (p REFERENCES p (id) DEFERRABLE INITIALLY DEFERRED)"
+    )
+    with pytest.raises(sqlite3.IntegrityError), transaction(db.writer):
+        db.writer.execute("INSERT INTO c VALUES (1)")
+    assert not db.writer.in_transaction
+    assert db.reader.execute("SELECT count(*) FROM c").fetchone() == (0,)

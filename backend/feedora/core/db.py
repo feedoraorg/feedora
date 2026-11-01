@@ -12,7 +12,10 @@ inside a transaction, so it cannot hold BEGIN, COMMIT or VACUUM.
 import logging
 import re
 import sqlite3
+from collections.abc import Generator
+from contextlib import contextmanager
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 
 FILE_NAME = "feedora.db"
@@ -76,6 +79,30 @@ def _connect(database: str) -> sqlite3.Connection:
     connection = sqlite3.connect(database, autocommit=True, uri=True)
     connection.execute(f"PRAGMA busy_timeout = {BUSY_TIMEOUT_MS}")
     return connection
+
+
+@contextmanager
+def transaction(connection: sqlite3.Connection) -> Generator[None]:
+    """Run the block's statements as one write transaction, rolled back on error.
+
+    IMMEDIATE takes the write lock up front, so reads in the block see the data
+    the writes then rely on.
+    """
+    connection.execute("BEGIN IMMEDIATE")
+    try:
+        yield
+        connection.execute("COMMIT")
+    finally:
+        # Left open by an error in the block or a failed COMMIT.
+        if connection.in_transaction:
+            connection.execute("ROLLBACK")
+
+
+def db_time(moment: datetime) -> str:
+    """A time as stored: UTC ISO 8601 to the second, such as 2026-11-01T10:00:00Z."""
+    if moment.tzinfo is None:
+        raise ValueError("A stored time needs a time zone")
+    return moment.astimezone(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
 
 
 def migrate(

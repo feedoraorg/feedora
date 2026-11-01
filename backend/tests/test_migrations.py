@@ -45,7 +45,9 @@ def test_a_new_database_gets_the_whole_schema_and_no_copy(tmp_path):
     db = start_database(tmp_path)
     try:
         assert version(db.writer) == len(list(MIGRATIONS_DIR.glob("*.sql")))
-        assert {"users", "sessions", "settings"} <= tables(db.reader)
+        assert {"users", "settings", "sources", "items", "items_fts"} <= tables(
+            db.reader
+        )
         assert db.writer.execute("PRAGMA auto_vacuum").fetchone() == (2,)
         assert db.writer.execute("PRAGMA foreign_key_check").fetchall() == []
     finally:
