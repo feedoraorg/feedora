@@ -13,6 +13,7 @@ from starlette.datastructures import MutableHeaders
 from starlette.middleware.gzip import GZipMiddleware
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from feedora.auth import setup
 from feedora.core import problems
 from feedora.core.config import Config, load_config
 from feedora.core.db import DatabaseError, start_database
@@ -64,6 +65,7 @@ def create_app(config: Config | None = None, static_dir: Path = STATIC_DIR) -> F
     app.add_middleware(GZipMiddleware, minimum_size=GZIP_MINIMUM_BYTES)
     app.include_router(health.router)
     app.include_router(status.router, prefix="/api")
+    app.include_router(setup.router, prefix="/api")
     # Last, since its fallback answers every path the routes above don't.
     if static_dir.is_dir():
         _serve_frontend(app, static_dir)
@@ -84,6 +86,9 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
             "Database not usable, Feedora stops", extra={"fields": {"error": e}}
         )
         raise
+    app.state.setup_code = setup.issue_setup_code(
+        app.state.db, app.state.config.public_url
+    )
     try:
         yield
     finally:

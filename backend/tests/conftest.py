@@ -31,7 +31,11 @@ def asgi_get():
 
 
 async def _asgi_get(
-    app, path: str, headers: Mapping[str, str] | None = None, method: str = "GET"
+    app,
+    path: str,
+    headers: Mapping[str, str] | None = None,
+    method: str = "GET",
+    content: bytes = b"",
 ) -> Reply:
     path, _, query = path.partition("?")
     scope = {
@@ -56,12 +60,12 @@ async def _asgi_get(
     requested = False
 
     async def receive():
-        # The request has no body; after it, the client stays connected.
+        # The body comes in one message; after it, the client stays connected.
         nonlocal requested
         if requested:
             await asyncio.Future()
         requested = True
-        return {"type": "http.request", "body": b"", "more_body": False}
+        return {"type": "http.request", "body": content, "more_body": False}
 
     async def send(message):
         sent.append(message)
