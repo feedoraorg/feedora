@@ -74,6 +74,7 @@ version = "0.0.0"
 source = { editable = "." }
 dependencies = [
     { name = "fastapi" },
+    { name = "httpcore2" },
     { name = "httpx2" },
     { name = "uvicorn" },
 ]
@@ -88,6 +89,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "fastapi", specifier = ">=0.162.0" },
+    { name = "httpcore2", specifier = ">=2.16.0" },
     { name = "httpx2", specifier = ">=2.16.0" },
     { name = "uvicorn", specifier = ">=0.54.0" },
 ]

@@ -14,4 +14,5 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 - The bundled Noto Sans font for the scripts of nearly all living languages except Chinese, Japanese and Korean, with no external font service. A page downloads only the scripts it shows.
 - The Feedora logo as the browser tab icon and the home-screen icon on iPhone and iPad.
 - Feedora can be installed as an app from Chrome, Edge and Android, opening in its own window with the Feedora icon, and the browser's toolbar follows the light or dark theme.
+- Feedora refuses to fetch feeds, pages and icons from private, loopback or other local network addresses, including through redirects or DNS answers that change, so feeds on the local network can't be added. Behind an outbound proxy, which resolves names itself, only addresses written in the URL and `localhost` names are refused.
 - The server serves the web app itself, compressed and with long-lived caching of its files, and sends a strict Content Security Policy that also forbids embedding Feedora in other sites.

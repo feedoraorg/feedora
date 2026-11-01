@@ -1,0 +1,420 @@
+import asyncio
+
+import httpcore2
+import httpx2
+import pytest
+
+from feedora.core import http
+from feedora.core.http import (
+    BlockedAddress,
+    Fetcher,
+    FetchError,
+    PinnedTransport,
+    Purpose,
+    blocked_reason,
+    mask_url,
+)
+
+PUBLIC = "93.184.215.14"
+OK = b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok"
+
+
+def redirect(location: str) -> bytes:
+    head = f"HTTP/1.1 302 Found\r\nLocation: {location}\r\nContent-Length: 0"
+    return f"{head}\r\n\r\n".encode()
+
+
+class Stream(httpcore2.AsyncNetworkStream):
+    def __init__(self, network: "Network", reply: bytes) -> None:
+        self._network = network
+        self._reply = reply
+
+    async def read(self, max_bytes: int, timeout: float | None = None) -> bytes:
+        reply, self._reply = self._reply, b""
+        return reply
+
+    async def write(self, buffer: bytes, timeout: float | None = None) -> None:
+        self._network.sent += buffer
+
+    async def aclose(self) -> None:
+        pass
+
+    async def start_tls(self, ssl_context, server_hostname=None, timeout=None):
+        self._network.tls.append(server_hostname)
+        return self
+
+
+class Network(httpcore2.AsyncNetworkBackend):
+    """Replies per address, and records where connections went."""
+
+    def __init__(self, replies: dict[str, bytes]) -> None:
+        self.replies = replies
+        self.connects: list[tuple[str, int]] = []
+        self.tls: list[str | None] = []
+        self.sent = b""
+
+    async def connect_tcp(
+        self, host, port, timeout=None, local_address=None, socket_options=None
+    ):
+        self.connects.append((host, port))
+        if host not in self.replies:
+            raise httpcore2.ConnectError("Connection refused")
+        return Stream(self, self.replies[host])
+
+
+class Resolver:
+    """DNS answers per host; each lookup takes the next answer, then the last."""
+
+    def __init__(self, answers: dict[str, list[list[str]]]) -> None:
+        self.answers = answers
+        self.lookups: list[str] = []
+
+    async def __call__(self, host: str, port: int) -> list[str]:
+        self.lookups.append(host)
+        answers = self.answers.get(host)
+        if answers is None:
+            raise OSError("Name or service not known")
+        return answers.pop(0) if len(answers) > 1 else answers[0]
+
+
+def fetch(url: str, resolver: http.Resolver, network: Network, times: int = 1):
+    async def run():
+        fetcher = Fetcher(transport=PinnedTransport(resolver, network))
+        try:
+            return [await fetcher.fetch(url, Purpose.FEED) for _ in range(times)]
+        finally:
+            await fetcher.aclose()
+
+    return asyncio.run(run())
+
+
+@pytest.mark.parametrize(
+    ("address", "reason"),
+    [
+        ("10.1.2.3", "private"),
+        ("172.16.0.1", "private"),
+        ("192.168.1.10", "private"),
+        ("100.64.0.1", "private"),  # shared address space (CGNAT, VPNs)
+        ("192.0.2.1", "private"),  # documentation
+        ("198.18.0.1", "private"),  # benchmarking
+        ("127.0.0.1", "loopback"),
+        ("127.255.0.9", "loopback"),
+        ("169.254.169.254", "link-local"),  # cloud metadata
+        ("224.0.0.1", "multicast"),
+        ("239.1.1.1", "multicast"),
+        ("0.0.0.0", "unspecified"),
+        ("240.0.0.1", "reserved"),
+        ("255.255.255.255", "reserved"),
+        ("::1", "loopback"),
+        ("::", "unspecified"),
+        ("fe80::1", "link-local"),
+        ("fe80::1%eth0", "link-local"),
+        ("fc00::1", "private"),
+        ("fd12:3456::1", "private"),
+        ("ff02::1", "multicast"),
+        ("2001:db8::1", "private"),
+        ("2002:a00:1::", "private"),  # 6to4
+        ("::ffff:127.0.0.1", "loopback"),
+        ("::ffff:10.0.0.1", "private"),
+        ("::ffff:a9fe:a9fe", "link-local"),
+        ("::127.0.0.1", "reserved"),  # IPv4-compatible
+        ("64:ff9b::a00:1", "private"),  # NAT64 of 10.0.0.1
+        ("64:ff9b::7f00:1", "loopback"),
+        ("fec0::1", "private"),  # deprecated site-local
+    ],
+)
+def test_refused_addresses(address, reason):
+    assert blocked_reason(address) == reason
+
+
+@pytest.mark.parametrize(
+    "address",
+    [
+        "93.184.215.14",
+        "8.8.8.8",
+        "2606:4700::6810:84e5",
+        "::ffff:8.8.8.8",
+        "64:ff9b::808:808",
+    ],
+)
+def test_public_addresses(address):
+    assert blocked_reason(address) is None
+
+
+def test_connects_to_the_checked_address_with_the_hostname_kept():
+    resolver = Resolver({"feed.example.com": [[PUBLIC]]})
+    network = Network({PUBLIC: OK})
+
+    [fetched] = fetch("https://feed.example.com/feed", resolver, network)
+
+    assert fetched.body == b"ok"
+    assert network.connects == [(PUBLIC, 443)]
+    assert network.tls == ["feed.example.com"]
+    assert b"\r\nHost: feed.example.com\r\n" in network.sent
+
+
+def test_dns_rebinding_after_the_check_is_never_followed():
+    # The second answer would point at the host itself.
+    resolver = Resolver({"feed.example.com": [[PUBLIC], ["127.0.0.1"]]})
+    network = Network({PUBLIC: OK, "127.0.0.1": b"secret"})
+
+    fetch("http://feed.example.com/feed", resolver, network)
+
+    assert resolver.lookups == ["feed.example.com"]
+    assert network.connects == [(PUBLIC, 80)]
+
+
+def test_rebinding_between_fetches_is_checked_again():
+    resolver = Resolver({"feed.example.com": [[PUBLIC], ["127.0.0.1"]]})
+    # Each connection is closed after its response, so the second fetch resolves again.
+    network = Network(
+        {PUBLIC: OK.replace(b"\r\n\r\n", b"\r\nConnection: close\r\n\r\n")}
+    )
+
+    with pytest.raises(BlockedAddress, match=r"loopback address \(127\.0\.0\.1\)"):
+        fetch("http://feed.example.com/feed", resolver, network, times=2)
+
+    assert network.connects == [(PUBLIC, 80)]
+
+
+def test_one_private_address_refuses_the_host():
+    resolver = Resolver({"feed.example.com": [[PUBLIC, "10.0.0.5"]]})
+    network = Network({PUBLIC: OK})
+
+    with pytest.raises(
+        BlockedAddress, match=r"feed\.example\.com is a private address"
+    ):
+        fetch("https://feed.example.com/feed", resolver, network)
+
+    assert network.connects == []
+
+
+def test_tries_the_next_checked_address():
+    resolver = Resolver({"feed.example.com": [["2606:4700::1", PUBLIC]]})
+    network = Network({PUBLIC: OK})
+
+    [fetched] = fetch("https://feed.example.com/feed", resolver, network)
+
+    assert fetched.body == b"ok"
+    assert network.connects == [("2606:4700::1", 443), (PUBLIC, 443)]
+
+
+@pytest.mark.parametrize(
+    "location",
+    [
+        "http://10.0.0.1/admin",
+        "http://[::ffff:7f00:1]/",
+        "http://intranet.example.com/",
+    ],
+)
+def test_redirect_to_a_private_address_is_refused(location):
+    resolver = Resolver(
+        {"feed.example.com": [[PUBLIC]], "intranet.example.com": [["192.168.1.1"]]}
+    )
+    network = Network({PUBLIC: redirect(location), "10.0.0.1": OK, "192.168.1.1": OK})
+
+    with pytest.raises(BlockedAddress):
+        fetch("https://feed.example.com/feed", resolver, network)
+
+    assert network.connects == [(PUBLIC, 443)]
+
+
+def test_redirect_to_a_public_host_is_checked_and_followed():
+    other = "151.101.1.69"
+    resolver = Resolver({"feed.example.com": [[PUBLIC]], "cdn.example.net": [[other]]})
+    network = Network({PUBLIC: redirect("https://cdn.example.net/feed"), other: OK})
+
+    [fetched] = fetch("https://feed.example.com/feed", resolver, network)
+
+    assert fetched.url == "https://cdn.example.net/feed"
+    assert resolver.lookups == ["feed.example.com", "cdn.example.net"]
+    assert network.tls == ["feed.example.com", "cdn.example.net"]
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://127.0.0.1/",
+        "http://[::1]:8080/",
+        "http://[::ffff:127.0.0.1]/",
+        "http://localhost/",
+        "http://LOCALHOST./",
+        "http://app.localhost/",
+        "http://2130706433/",
+        "http://0x7f.1/",
+        "http://127.1/",
+        "http://[fe80::1%25eth0]/",
+    ],
+)
+def test_local_hosts_are_refused_before_any_lookup(url):
+    resolver = Resolver({})
+    network = Network({})
+
+    with pytest.raises(BlockedAddress):
+        fetch(url, resolver, network)
+
+    assert (resolver.lookups, network.connects) == ([], [])
+
+
+def test_unknown_host_is_a_fetch_error():
+    with pytest.raises(FetchError, match=r"Could not resolve nowhere\.example\.com"):
+        fetch("https://nowhere.example.com/", Resolver({}), Network({}))
+
+
+@pytest.mark.parametrize(
+    "url", [f"http://{'b' * 64}.example.com/", "http://a..example.com/"]
+)
+def test_unencodable_host_is_a_fetch_error(url):
+    with pytest.raises(FetchError, match="Could not resolve"):
+        fetch(url, http._resolve, Network({}))
+
+
+def test_one_connect_timeout_covers_lookup_and_every_address(monkeypatch):
+    monkeypatch.setattr(http, "CONNECT_TIMEOUT", 0.2)
+    resolver = Resolver(
+        {"feed.example.com": [["2606:4700::1", "2606:4700::2", PUBLIC]]}
+    )
+
+    class Slow(Network):
+        async def connect_tcp(
+            self, host, port, timeout=None, local_address=None, socket_options=None
+        ):
+            self.connects.append((host, port))
+            await asyncio.sleep(0.15)
+            raise httpcore2.ConnectError("Network unreachable")
+
+    network = Slow({})
+    with pytest.raises(FetchError):
+        fetch("https://feed.example.com/", resolver, network)
+
+    # 0.2 s allow two slow attempts, not three.
+    assert len(network.connects) == 2
+
+
+def test_redirect_to_another_scheme_is_refused():
+    resolver = Resolver({"feed.example.com": [[PUBLIC]]})
+    network = Network({PUBLIC: redirect("file:///etc/passwd")})
+
+    with pytest.raises(FetchError):
+        fetch("https://feed.example.com/feed", resolver, network)
+
+    assert network.connects == [(PUBLIC, 443)]
+
+
+@pytest.fixture
+def proxy_env(monkeypatch):
+    for name in ("https_proxy", "http_proxy", "all_proxy", "no_proxy"):
+        monkeypatch.delenv(name, raising=False)
+        monkeypatch.delenv(name.upper(), raising=False)
+    # A proxy on the local network is the admin's choice, so it is allowed.
+    monkeypatch.setenv("HTTPS_PROXY", "http://127.0.0.1:9")
+    monkeypatch.setenv("NO_PROXY", "direct.example.com")
+
+
+def fetch_with_env(url: str):
+    async def run():
+        fetcher = Fetcher()
+        try:
+            return await fetcher.fetch(url, Purpose.FEED)
+        finally:
+            await fetcher.aclose()
+
+    return asyncio.run(run())
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://10.0.0.1/",
+        "https://[fe80::1]/",
+        "https://localhost/",
+        "https://2130706433/",
+    ],
+)
+def test_behind_a_proxy_the_hostname_is_checked(proxy_env, url):
+    with pytest.raises(BlockedAddress):
+        fetch_with_env(url)
+
+
+def test_behind_a_proxy_names_are_left_to_the_proxy():
+    seen = []
+
+    def proxy(request):
+        seen.append(request.url.host)
+        return httpx2.Response(200, text="ok")
+
+    async def run():
+        transport = http._HostnameChecked(httpx2.MockTransport(proxy))
+        fetcher = Fetcher(transport=transport)
+        try:
+            return await fetcher.fetch("https://feed.example.com/", Purpose.FEED)
+        finally:
+            await fetcher.aclose()
+
+    # No lookup and no address check: the proxy resolves the name.
+    assert asyncio.run(run()).body == b"ok"
+    assert seen == ["feed.example.com"]
+
+
+def test_the_proxy_itself_may_be_local(proxy_env):
+    fetcher = Fetcher()
+    client = fetcher._client
+    try:
+        transport = client._transport_for_url(httpx2.URL("https://feed.example.com/"))
+        assert isinstance(transport, http._HostnameChecked)
+    finally:
+        asyncio.run(fetcher.aclose())
+
+
+def test_hosts_not_proxied_get_the_full_guard(proxy_env):
+    fetcher = Fetcher()
+    client = fetcher._client
+    try:
+        for url in ("https://direct.example.com/", "http://feed.example.com/"):
+            transport = client._transport_for_url(httpx2.URL(url))
+            assert isinstance(transport, PinnedTransport)
+    finally:
+        asyncio.run(fetcher.aclose())
+
+
+@pytest.mark.parametrize(
+    ("url", "masked"),
+    [
+        ("https://feed.example.com/rss", "https://feed.example.com/rss"),
+        ("https://user:pa55@feed.example.com/rss", "https://***@feed.example.com/rss"),
+        ("https://user@feed.example.com/rss", "https://***@feed.example.com/rss"),
+        ("https://a:b@c@feed.example.com/x?y=1", "https://***@feed.example.com/x?y=1"),
+        (
+            "https://feed.example.com/rss?token=abc&page=2",
+            "https://feed.example.com/rss?token=***&page=2",
+        ),
+        (
+            "https://f.example.com/?Access_Token=a&api_key=b&APIKEY=c&auth=d&client_secret=e"
+            "&password=f&sig=g&X-Amz-Signature=h",
+            "https://f.example.com/?Access_Token=***&api_key=***&APIKEY=***&auth=***"
+            "&client_secret=***&password=***&sig=***&X-Amz-Signature=***",
+        ),
+        ("https://f.example.com/?to%6Ben=a%20b", "https://f.example.com/?to%6Ben=***"),
+        (
+            "https://f.example.com/?token=&q=caf%C3%A9",
+            "https://f.example.com/?token=&q=caf%C3%A9",
+        ),
+        (
+            "https://f.example.com/p@th?key=1#key=2",
+            "https://f.example.com/p@th?key=***#key=2",
+        ),
+        ("https://f.example.com/?key", "https://f.example.com/?key"),
+        ("https://u:p#s?s@f.example.com/x", "https://***@f.example.com/x"),
+        ("//u:p@f.example.com/x", "//***@f.example.com/x"),
+        (
+            "https://f.example.com/?accessToken=a&sigv=b",
+            "https://f.example.com/?accessToken=***&sigv=***",
+        ),
+        (
+            "https://f.example.com/?author=jane&keyword=ai&monkey=1&design=x",
+            "https://f.example.com/?author=jane&keyword=ai&monkey=1&design=x",
+        ),
+    ],
+)
+def test_mask_url(url, masked):
+    assert mask_url(url) == masked

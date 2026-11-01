@@ -5,18 +5,32 @@ redirects, body size per purpose, page content types and concurrency. It
 honors `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY`. robots.txt is not consulted:
 politeness comes from the honest User-Agent, conditional requests, the per-host
 limit and server hints.
+
+The SSRF guard refuses private and local addresses, with no allowlist. A host is
+resolved once, every address is checked, and the connection goes to a checked
+address while TLS and the Host header keep the hostname, so DNS rebinding between
+the check and the connection can't happen. Each redirect is a new request and is
+checked the same way. Behind a proxy, which resolves the host itself, only the
+hostname is checked.
 """
 
 import asyncio
+import ipaddress
 import platform
-from collections.abc import AsyncGenerator, Mapping
+import re
+import socket
+from collections.abc import AsyncGenerator, Awaitable, Callable, Iterable, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
 from enum import Enum
 from http.cookiejar import CookieJar, DefaultCookiePolicy
 from importlib.metadata import version
+from urllib.parse import unquote
 
+import httpcore2
 import httpx2
+from httpcore2._backends.anyio import AnyIOBackend
+from httpx2._utils import get_environment_proxies
 
 # The project URL joins the comment once Feedora has a public one.
 USER_AGENT = f"Feedora/{version('feedora')} ({platform.system()})"
@@ -52,6 +66,10 @@ class UnsupportedContentType(FetchError):
     pass
 
 
+class BlockedAddress(FetchError):
+    """The URL leads to a private or local address."""
+
+
 @dataclass(frozen=True)
 class Fetched:
     url: str
@@ -66,7 +84,17 @@ class Fetched:
 
 class Fetcher:
     def __init__(self, transport: httpx2.AsyncBaseTransport | None = None) -> None:
-        # With a transport given (tests), httpx2 ignores the proxy variables.
+        # With a transport given (tests), proxies are not used.
+        mounts = None
+        if transport is None:
+            transport = PinnedTransport()
+            # Hosts in NO_PROXY map to None: the client then uses `transport`.
+            mounts = {
+                pattern: None
+                if proxy is None
+                else _HostnameChecked(httpx2.AsyncHTTPTransport(proxy=proxy))
+                for pattern, proxy in get_environment_proxies().items()
+            }
         self._client = httpx2.AsyncClient(
             headers={"User-Agent": USER_AGENT},
             timeout=httpx2.Timeout(TOTAL_TIMEOUT, connect=CONNECT_TIMEOUT),
@@ -76,6 +104,7 @@ class Fetcher:
             cookies=CookieJar(DefaultCookiePolicy(allowed_domains=[])),
             trust_env=True,
             transport=transport,
+            mounts=mounts,
         )
         self._limiter = _Limiter()
 
@@ -160,6 +189,209 @@ def _is_page_type(media_type: str) -> bool:
         or media_type in ("application/xml", "application/json")
         or media_type.endswith(("+xml", "+json"))
     )
+
+
+Resolver = Callable[[str, int], Awaitable[list[str]]]
+
+# DNS64 maps IPv4 addresses into this prefix on IPv6-only networks. A network's
+# own NAT64 prefix can't be recognized.
+_NAT64 = ipaddress.IPv6Network("64:ff9b::/96")
+
+
+def blocked_reason(address: str) -> str | None:
+    """Why an IP address is refused, or None when it is public."""
+    ip = ipaddress.ip_address(address)
+    if isinstance(ip, ipaddress.IPv6Address):
+        if ip.ipv4_mapped:
+            ip = ip.ipv4_mapped
+        elif ip in _NAT64:
+            ip = ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF)
+    if ip.is_multicast:
+        return "multicast"
+    if ip.is_loopback:
+        return "loopback"
+    if ip.is_link_local:
+        return "link-local"
+    if ip.is_unspecified:
+        return "unspecified"
+    if ip.is_reserved:
+        return "reserved"
+    # Deprecated, but Python counts it as global.
+    if not ip.is_global or (isinstance(ip, ipaddress.IPv6Address) and ip.is_site_local):
+        # Private networks, shared address space, documentation and the like.
+        return "private"
+    return None
+
+
+def _check_address(host: str, address: str) -> None:
+    if reason := blocked_reason(address):
+        raise BlockedAddress(f"{host} is a {reason} address ({address})")
+
+
+def _check_hostname(host: str) -> None:
+    """The check that needs no DNS: IP literals, localhost and numeric IP forms."""
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        name = host.rstrip(".").lower()
+        if name == "localhost" or name.endswith(".localhost"):
+            raise BlockedAddress(f"{host} is a loopback address") from None
+        # No top-level domain is numeric, so this is an IP in another form
+        # (2130706433, 0x7f.1), which resolvers would accept.
+        last = name.rpartition(".")[2]
+        if last.isdigit() or last.startswith("0x"):
+            raise BlockedAddress(f"{host} is a numeric address") from None
+    else:
+        _check_address(host, host)
+
+
+async def _resolve(host: str, port: int) -> list[str]:
+    # AI_ADDRCONFIG: no IPv6 addresses on a host without IPv6, and the reverse.
+    infos = await asyncio.get_running_loop().getaddrinfo(
+        host, port, type=socket.SOCK_STREAM, flags=socket.AI_ADDRCONFIG
+    )
+    return list(dict.fromkeys(str(info[4][0]) for info in infos))
+
+
+class _PinnedBackend(httpcore2.AsyncNetworkBackend):
+    """Resolves once, checks every address, then connects to a checked one."""
+
+    def __init__(self, resolve: Resolver, network: httpcore2.AsyncNetworkBackend):
+        self._resolve = resolve
+        self._network = network
+
+    async def connect_tcp(
+        self,
+        host: str,
+        port: int,
+        timeout: float | None = None,
+        local_address: str | None = None,
+        socket_options: Iterable[httpcore2.SOCKET_OPTION] | None = None,
+    ) -> httpcore2.AsyncNetworkStream:
+        _check_hostname(host)
+        # One connect timeout covers the lookup and every attempt.
+        try:
+            async with asyncio.timeout(timeout):
+                return await self._connect(host, port, local_address, socket_options)
+        except TimeoutError:
+            raise httpcore2.ConnectTimeout(f"Connecting to {host} timed out") from None
+
+    async def _connect(
+        self,
+        host: str,
+        port: int,
+        local_address: str | None,
+        socket_options: Iterable[httpcore2.SOCKET_OPTION] | None,
+    ) -> httpcore2.AsyncNetworkStream:
+        try:
+            addresses = await self._resolve(host, port)
+        # UnicodeError: a name the IDNA codec refuses (empty or too long label).
+        except (OSError, UnicodeError) as error:
+            raise httpcore2.ConnectError(f"Could not resolve {host}: {error}") from None
+        if not addresses:
+            raise httpcore2.ConnectError(f"Could not resolve {host}")
+        # One bad address refuses the host, whichever one would be used.
+        for address in addresses:
+            _check_address(host, address)
+        failure = None
+        for address in addresses:
+            try:
+                return await self._network.connect_tcp(
+                    address,
+                    port,
+                    local_address=local_address,
+                    socket_options=socket_options,
+                )
+            except httpcore2.ConnectError as error:
+                failure = error
+        assert failure is not None
+        raise failure
+
+    async def connect_unix_socket(
+        self,
+        path: str,
+        timeout: float | None = None,
+        socket_options: Iterable[httpcore2.SOCKET_OPTION] | None = None,
+    ) -> httpcore2.AsyncNetworkStream:
+        raise httpcore2.ConnectError("Unix sockets are not fetched")
+
+    async def sleep(self, seconds: float) -> None:
+        await self._network.sleep(seconds)
+
+
+class PinnedTransport(httpx2.AsyncHTTPTransport):
+    """The direct transport, with connections made through `_PinnedBackend`."""
+
+    def __init__(
+        self,
+        resolve: Resolver = _resolve,
+        network: httpcore2.AsyncNetworkBackend | None = None,
+    ) -> None:
+        super().__init__()
+        # The parent's default pool settings, with the guarded network backend.
+        # (`httpcore2.AnyIOBackend` is the same class, but typed as a fallback stub.)
+        limits = httpx2.Limits(max_connections=100, max_keepalive_connections=20)
+        self._pool = httpcore2.AsyncConnectionPool(
+            ssl_context=httpx2.create_ssl_context(),
+            max_connections=limits.max_connections,
+            max_keepalive_connections=limits.max_keepalive_connections,
+            keepalive_expiry=limits.keepalive_expiry,
+            network_backend=_PinnedBackend(resolve, network or AnyIOBackend()),
+        )
+
+
+class _HostnameChecked(httpx2.AsyncBaseTransport):
+    """A proxy transport: the proxy resolves the host, so only its name is checked."""
+
+    def __init__(self, transport: httpx2.AsyncBaseTransport) -> None:
+        self._transport = transport
+
+    async def handle_async_request(self, request: httpx2.Request) -> httpx2.Response:
+        _check_hostname(request.url.host)
+        return await self._transport.handle_async_request(request)
+
+    async def aclose(self) -> None:
+        await self._transport.aclose()
+
+
+MASK = "***"
+
+
+def _is_secret(name: str) -> bool:
+    """Whether a query parameter name looks like it holds a secret: one of its
+    words (split on punctuation, case kept for camelCase) is or ends like one."""
+    words = re.findall(
+        r"[A-Z]+(?![a-z])|[A-Z]?[a-z0-9]+", unquote(name.replace("+", " "))
+    )
+    for word in (w.lower() for w in words):
+        if word in ("key", "auth", "sig") or word.startswith("sig"):
+            return True
+        if word.endswith(("token", "secret", "password", "apikey")):
+            return True
+    return False
+
+
+def mask_url(url: str) -> str:
+    """`url` fit for logs and display: userinfo and the values of secret-looking
+    query parameters hidden. The rest of the URL is kept as written."""
+    scheme, sep, after = url.partition("//")
+    if sep:
+        # The authority runs to the first "/": a "#" or "?" in a password stays in.
+        authority, slash, after = after.partition("/")
+        if "@" in authority:
+            authority = f"{MASK}@{authority.rpartition('@')[2]}"
+        scheme = f"{scheme}{sep}{authority}{slash}"
+    rest, hash_, fragment = after.partition("#")
+    path, question, query = rest.partition("?")
+    if query:
+        parts = []
+        for part in query.split("&"):
+            name, equals, value = part.partition("=")
+            if value and _is_secret(name):
+                value = MASK
+            parts.append(f"{name}{equals}{value}")
+        query = "&".join(parts)
+    return f"{scheme}{path}{question}{query}{hash_}{fragment}"
 
 
 class _Limiter:
