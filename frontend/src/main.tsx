@@ -6,6 +6,7 @@ import { Shell } from "./app/Shell";
 import "./styles/tokens.css";
 import "./styles/fonts.css";
 import "./styles/global.css";
+import { UiProvider } from "./ui/Provider";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("#root is missing from index.html");
@@ -13,7 +14,9 @@ if (!root) throw new Error("#root is missing from index.html");
 createRoot(root).render(
 	<StrictMode>
 		<QueryClientProvider client={queryClient}>
-			<Shell />
+			<UiProvider>
+				<Shell />
+			</UiProvider>
 		</QueryClientProvider>
 	</StrictMode>,
 );

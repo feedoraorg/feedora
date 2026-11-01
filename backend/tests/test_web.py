@@ -9,7 +9,10 @@ from feedora.app import create_app
 from feedora.core.config import load_config
 
 CSP = (
-    "default-src 'self'; img-src 'self' https: data:; media-src 'self' blob:; "
+    "default-src 'self'; style-src 'self' "
+    "'sha256-38RhXrc7EdReTKsOm23ZPOCUgniTUUcjky8QOOrQx6o=' "
+    "'sha256-gYiS/BvZvRcK27JIXTuwhZ3hs2+VJ1X+2gUlE+farlg='; "
+    "img-src 'self' https: data:; media-src 'self' blob:; "
     "font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 )
 INDEX = b"<!doctype html><title>Feedora</title>" + b" " * 2000

@@ -36,6 +36,8 @@ export default defineConfig({
 			"npm run build",
 			"rm -rf ../backend/feedora/static",
 			"cp -R dist ../backend/feedora/static",
+			// The UI kit test page (ui-kit.spec.ts), added next to the app.
+			"npx vite build --config e2e/ui-kit/vite.config.ts --outDir $PWD/../backend/feedora/static --emptyOutDir false",
 			"cd ../backend",
 			"FEEDORA_DATA_DIR=$(mktemp -d) exec uv run feedora serve",
 		].join(" && "),

@@ -1,0 +1,14 @@
+// Builds the UI kit test page (ui-kit.html) next to the app's build, so the
+// backend serves it with the app's headers. Only the e2e tests build it; it
+// is never part of the image.
+import { fileURLToPath } from "node:url";
+import { mergeConfig } from "vite";
+import app from "../../vite.config";
+
+export default mergeConfig(app, {
+	root: fileURLToPath(new URL(".", import.meta.url)),
+	build: {
+		manifest: false,
+		rolldownOptions: { input: "ui-kit.html" },
+	},
+});

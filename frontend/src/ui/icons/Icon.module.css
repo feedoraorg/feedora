@@ -1,0 +1,12 @@
+/* Lucide icons are drawn on a 24 px grid with 2 px strokes; at 18 px a 1.75
+   stroke keeps them as light as the text next to them. */
+.icon {
+	inline-size: 18px;
+	block-size: 18px;
+	flex: none;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.75;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}

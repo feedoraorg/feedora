@@ -111,6 +111,7 @@
 	--color-accent-subtle: light-dark(#fbf0e8, #2b1f15);
 
 	--color-danger: light-dark(#b42318, #f97066);
+	--color-danger-hover: light-dark(#931d14, #fb958e);
 	--color-danger-subtle: light-dark(#fdecea, #3a1a17);
 
 	--color-code-bg: light-dark(#f5f5f5, #1f1f1f);

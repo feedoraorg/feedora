@@ -1,0 +1,49 @@
+.overlay {
+	position: fixed;
+	inset: 0 0 auto;
+	/* React Aria sets this, so the dialog stays above a phone's keyboard. */
+	block-size: var(--visual-viewport-height, 100dvh);
+	z-index: 50;
+	display: grid;
+	place-items: center;
+	padding: var(--space-4);
+	background: var(--color-scrim);
+}
+
+.modal {
+	inline-size: min(420px, 100%);
+	max-block-size: 100%;
+	overflow-y: auto;
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius-lg);
+	background: var(--color-bg);
+	box-shadow: var(--shadow-overlay);
+	outline: 1px solid transparent;
+}
+
+.dialog {
+	display: grid;
+	gap: var(--space-2);
+	padding: var(--space-6);
+
+	/* The dialog takes focus when it opens; its edge is the modal's. */
+	&:focus-visible {
+		outline: none;
+		box-shadow: none;
+	}
+}
+
+.title {
+	margin: 0;
+	font-size: var(--text-xl);
+	font-weight: var(--weight-semibold);
+	line-height: var(--leading-tight);
+}
+
+.actions {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: var(--space-2);
+	margin-block-start: var(--space-4);
+}

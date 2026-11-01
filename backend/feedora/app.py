@@ -23,9 +23,17 @@ log = logging.getLogger(__name__)
 
 # The image copies the frontend build here. In development Vite serves it instead.
 STATIC_DIR = Path(__file__).parent / "static"
+# React Aria injects two fixed <style> blocks (touch scrolling on pressable
+# elements; the iOS scroll lock under dialogs), allowed by their hashes. The
+# frontend's csp.test.ts checks them against the installed React Aria.
+STYLE_HASHES = (
+    "'sha256-38RhXrc7EdReTKsOm23ZPOCUgniTUUcjky8QOOrQx6o='",
+    "'sha256-gYiS/BvZvRcK27JIXTuwhZ3hs2+VJ1X+2gUlE+farlg='",
+)
 SECURITY_HEADERS = {
     "Content-Security-Policy": (
-        "default-src 'self'; img-src 'self' https: data:; media-src 'self' blob:; "
+        f"default-src 'self'; style-src 'self' {' '.join(STYLE_HASHES)}; "
+        "img-src 'self' https: data:; media-src 'self' blob:; "
         "font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
     ),
     "X-Content-Type-Options": "nosniff",

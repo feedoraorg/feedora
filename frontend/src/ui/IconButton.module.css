@@ -1,0 +1,43 @@
+.button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	inline-size: 34px;
+	block-size: 34px;
+	flex: none;
+	padding: 0;
+	border: 0;
+	border-radius: var(--radius-sm);
+	background: transparent;
+	color: var(--color-icon);
+	cursor: pointer;
+
+	&[data-hovered],
+	&[data-pressed] {
+		background: var(--color-bg-hover);
+		color: var(--color-text);
+	}
+
+	&[data-disabled] {
+		opacity: 0.5;
+		cursor: default;
+	}
+}
+
+@media (pointer: coarse) {
+	.button {
+		inline-size: var(--hit-target);
+		block-size: var(--hit-target);
+	}
+}
+
+.tooltip {
+	padding: 6px var(--space-2);
+	border-radius: var(--radius-sm);
+	background: var(--color-toast-bg);
+	color: var(--color-toast-text);
+	font-size: var(--text-xs);
+	font-weight: var(--weight-medium);
+	line-height: 1;
+	white-space: nowrap;
+}
