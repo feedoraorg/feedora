@@ -1,7 +1,8 @@
 """The SQLite database: one writer connection and one read connection.
 
 Both connections run in autocommit mode: each read sees the latest committed
-snapshot, and writes open their transactions explicitly. They stay on the event
+snapshot, unless a `snapshot` block groups reads, and writes open their
+transactions explicitly. They stay on the event
 loop's thread (`check_same_thread`), since threads never touch the database.
 
 The schema is built by the numbered SQL files in `migrations/`, forward only.
@@ -97,6 +98,21 @@ def transaction(connection: sqlite3.Connection) -> Generator[None]:
         # Left open by an error in the block or a failed COMMIT.
         if connection.in_transaction:
             connection.execute("ROLLBACK")
+
+
+@contextmanager
+def snapshot(connection: sqlite3.Connection) -> Generator[None]:
+    """Run the block's reads on one snapshot, taken by the first of them, so a
+    write committed after it shows in none of them.
+
+    Never await inside the block: the connection is shared, so another request's
+    reads would join the old snapshot, and its own block would fail to BEGIN.
+    """
+    connection.execute("BEGIN")
+    try:
+        yield
+    finally:
+        connection.execute("ROLLBACK")
 
 
 def db_time(moment: datetime) -> str:

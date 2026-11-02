@@ -1,0 +1,73 @@
+"""Sources, articles and their state, written straight to the database."""
+
+from datetime import UTC, datetime, timedelta
+
+from feedora.core.db import db_time, transaction
+from feedora.items.storage import Entry, store_entry
+
+NOW = datetime(2026, 11, 1, 10, 0, tzinfo=UTC)
+# The size of the database the time bounds hold on.
+LARGE = 50_000
+
+
+def add_source(db, title="A source", custom_title=None) -> int:
+    [source_id] = db.execute(
+        "INSERT INTO sources (kind, url, title, custom_title, created_at)"
+        " VALUES ('rss', 'https://example.com/feed', ?, ?, '2026-11-01T09:00:00Z')"
+        " RETURNING id",
+        (title, custom_title),
+    ).fetchone()
+    return source_id
+
+
+def add_item(db, source_id, n, seen=NOW, url=None) -> int:
+    entry = Entry(guid=f"g{n}", url=url or f"https://example.com/{n}", title=f"A{n}")
+    return store_entry(db, source_id, entry, seen).item_id
+
+
+def set_state(db, item_id, read_at=None, starred_at=None, user_id=1):
+    db.execute(
+        "INSERT INTO item_state (user_id, item_id, read_at, starred_at)"
+        " VALUES (?, ?, ?, ?)",
+        (
+            user_id,
+            item_id,
+            read_at and db_time(read_at),
+            starred_at and db_time(starred_at),
+        ),
+    )
+
+
+def fill_large(db, big: int, sparse: int) -> None:
+    """LARGE articles, a minute apart: one in 500 in `sparse`, the others in
+    `big`. The usual reader: everything read but the newest 100, one in 100
+    starred."""
+    with transaction(db):
+        db.executemany(
+            "INSERT INTO items (id, url, url_key, title, first_seen_at)"
+            " VALUES (?, ?, ?, ?, ?)",
+            (
+                (
+                    n,
+                    f"https://e.com/{n}",
+                    f"e.com/{n}",
+                    f"Title {n}",
+                    db_time(NOW + timedelta(seconds=n * 60)),
+                )
+                for n in range(1, LARGE + 1)
+            ),
+        )
+        db.execute(
+            "INSERT INTO item_sources (item_id, source_id, guid, first_seen_at)"
+            " SELECT id, CASE WHEN id % 500 = 0 THEN :sparse ELSE :big END, id,"
+            " first_seen_at FROM items",
+            {"big": big, "sparse": sparse},
+        )
+        db.execute(
+            "INSERT INTO item_state (user_id, item_id, read_at, starred_at)"
+            " SELECT 1, id, first_seen_at,"
+            " CASE WHEN id % 100 = 0 THEN first_seen_at END"
+            " FROM items WHERE id <= :read",
+            {"read": LARGE - 100},
+        )
+    db.execute("PRAGMA optimize")

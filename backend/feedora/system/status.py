@@ -1,13 +1,25 @@
-"""`GET /api/status`, polled by the frontend every 60 s. Unread counts, jobs and
-notices join it with their features."""
+"""`GET /api/status`, polled by the frontend every 60 s. Notices join it with
+their features."""
 
 from importlib.metadata import version
+from typing import Annotated
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel
+
+from feedora.auth.sessions import Session, require_session
+from feedora.core.db import snapshot
+from feedora.items import counts
+from feedora.items.listing import decode_key, newest_marker
 
 router = APIRouter()
 VERSION = version("feedora")
+
+
+class JobProgress(BaseModel):
+    name: str
+    # Items the loop still has to do, as of its last pass.
+    backlog: int
 
 
 class Status(BaseModel):
@@ -15,8 +27,39 @@ class Status(BaseModel):
     version: str
     # An IANA name, e.g. Europe/Paris; the server never formats dates itself.
     time_zone: str
+    unread: counts.Counts
+    # Every starred article, read or not, as the Starred view lists them.
+    starred: int
+    # Marks the newest article, null before the first one; the list pages carry
+    # it too. A list passes back the one it was loaded with as `since`.
+    newest: str | None
+    # The articles newer than `since`, for the "N new" banner; null without it.
+    new: counts.Counts | None
+    jobs: list[JobProgress]
 
 
 @router.get("/status")
-async def status(request: Request) -> Status:
-    return Status(version=VERSION, time_zone=request.app.state.config.tz.key)
+async def status(
+    request: Request,
+    session: Annotated[Session, Depends(require_session)],
+    since: Annotated[str | None, Query(max_length=200)] = None,
+) -> Status:
+    db = request.app.state.db.reader
+    after = decode_key(since, "since") if since else None
+    with snapshot(db):
+        unread = counts.unread_counts(db, session.user_id)
+        starred = counts.starred_count(db, session.user_id)
+        newest = newest_marker(db)
+        new = counts.new_counts(db, after) if after else None
+    return Status(
+        version=VERSION,
+        time_zone=request.app.state.config.tz.key,
+        unread=unread,
+        starred=starred,
+        newest=newest,
+        new=new,
+        jobs=[
+            JobProgress(name=job.name, backlog=job.backlog)
+            for job in request.app.state.jobs.jobs
+        ],
+    )

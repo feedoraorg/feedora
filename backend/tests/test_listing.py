@@ -2,16 +2,15 @@ import asyncio
 import json
 import statistics
 import time
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
+from unittest.mock import ANY
 
 import pytest
+from articles import NOW, add_item, add_source, fill_large, set_state
 
 from feedora.app import create_app
 from feedora.core.config import load_config
-from feedora.core.db import db_time, transaction
-from feedora.items.storage import Entry, store_entry
-
-NOW = datetime(2026, 11, 1, 10, 0, tzinfo=UTC)
+from feedora.core.db import db_time
 
 
 @pytest.fixture
@@ -36,34 +35,6 @@ def run(app, sign_in):
         return asyncio.run(started())
 
     return run
-
-
-def add_source(db, title="A source", custom_title=None) -> int:
-    [source_id] = db.execute(
-        "INSERT INTO sources (kind, url, title, custom_title, created_at)"
-        " VALUES ('rss', 'https://example.com/feed', ?, ?, '2026-11-01T09:00:00Z')"
-        " RETURNING id",
-        (title, custom_title),
-    ).fetchone()
-    return source_id
-
-
-def add_item(db, source_id, n, seen=NOW, url=None) -> int:
-    entry = Entry(guid=f"g{n}", url=url or f"https://example.com/{n}", title=f"A{n}")
-    return store_entry(db, source_id, entry, seen).item_id
-
-
-def set_state(db, item_id, read_at=None, starred_at=None, user_id=1):
-    db.execute(
-        "INSERT INTO item_state (user_id, item_id, read_at, starred_at)"
-        " VALUES (?, ?, ?, ?)",
-        (
-            user_id,
-            item_id,
-            read_at and db_time(read_at),
-            starred_at and db_time(starred_at),
-        ),
-    )
 
 
 async def get(app, asgi_get, headers, query):
@@ -142,6 +113,7 @@ def test_the_stream_lists_every_article_newest_first_with_its_row(run, app, asgi
             },
         ],
         "next_cursor": None,
+        "newest": ANY,
     }
 
 
@@ -313,35 +285,7 @@ def test_each_view_answers_within_100_ms_on_50k_articles(run, app, asgi_get):
 
     async def body(db, headers):
         big, sparse = add_source(db), add_source(db)
-        with transaction(db):
-            db.executemany(
-                "INSERT INTO items (id, url, url_key, title, first_seen_at)"
-                " VALUES (?, ?, ?, ?, ?)",
-                (
-                    (
-                        n,
-                        f"https://e.com/{n}",
-                        f"e.com/{n}",
-                        f"Title {n}",
-                        db_time(NOW + timedelta(seconds=n * 60)),
-                    )
-                    for n in range(1, 50_001)
-                ),
-            )
-            db.execute(
-                "INSERT INTO item_sources (item_id, source_id, guid, first_seen_at)"
-                " SELECT id, CASE WHEN id % 500 = 0 THEN :sparse ELSE :big END, id,"
-                " first_seen_at FROM items",
-                {"big": big, "sparse": sparse},
-            )
-            # The usual reader: everything read but the newest, a few starred.
-            db.execute(
-                "INSERT INTO item_state (user_id, item_id, read_at, starred_at)"
-                " SELECT 1, id, first_seen_at,"
-                " CASE WHEN id % 100 = 0 THEN first_seen_at END"
-                " FROM items WHERE id <= 49_900"
-            )
-        db.execute("PRAGMA optimize")
+        fill_large(db, big, sparse)
         timings = {}
         for view in (
             "view=stream",

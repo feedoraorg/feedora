@@ -4,7 +4,13 @@ from datetime import UTC, datetime, timedelta, timezone
 import pytest
 
 from feedora.core import db as db_module
-from feedora.core.db import DatabaseError, db_time, open_database, transaction
+from feedora.core.db import (
+    DatabaseError,
+    db_time,
+    open_database,
+    snapshot,
+    transaction,
+)
 
 
 @pytest.fixture
@@ -120,3 +126,21 @@ def test_a_failed_commit_leaves_no_transaction_open(db):
         db.writer.execute("INSERT INTO c VALUES (1)")
     assert not db.writer.in_transaction
     assert db.reader.execute("SELECT count(*) FROM c").fetchone() == (0,)
+
+
+def test_a_snapshot_sees_no_write_committed_during_it(db):
+    db.writer.execute("CREATE TABLE t (x INTEGER)")
+    with snapshot(db.reader):
+        [before] = db.reader.execute("SELECT count(*) FROM t").fetchone()
+        db.writer.execute("INSERT INTO t VALUES (1)")
+        [during] = db.reader.execute("SELECT count(*) FROM t").fetchone()
+    [after] = db.reader.execute("SELECT count(*) FROM t").fetchone()
+    assert (before, during, after) == (0, 0, 1)
+    assert not db.reader.in_transaction
+
+
+def test_a_snapshot_ends_when_its_block_fails(db):
+    with pytest.raises(RuntimeError), snapshot(db.reader):
+        db.reader.execute("SELECT 1").fetchone()
+        raise RuntimeError
+    assert not db.reader.in_transaction

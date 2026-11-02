@@ -1,6 +1,11 @@
 // Generated from the backend's OpenAPI document by `npm run api-types`.
 // Do not edit: CI fails when this file is stale.
 
+export type Counts = {
+	stream: number;
+	sources: SourceCount[];
+};
+
 export type FeedChoice = {
 	url: string;
 	title: string | null;
@@ -15,6 +20,7 @@ export type Headline = {
 export type ItemPage = {
 	items: ItemRow[];
 	next_cursor: string | null;
+	newest: string | null;
 };
 
 export type ItemRow = {
@@ -26,6 +32,11 @@ export type ItemRow = {
 	read: boolean;
 	starred: boolean;
 	label: "title_only" | "pdf" | null;
+};
+
+export type JobProgress = {
+	name: string;
+	backlog: number;
 };
 
 export type Login = {
@@ -64,6 +75,11 @@ export type Source = {
 	last_error: string | null;
 };
 
+export type SourceCount = {
+	id: number;
+	count: number;
+};
+
 export type SourcePreview = {
 	kind: "rss" | "hn";
 	url: string;
@@ -76,6 +92,11 @@ export type SourcePreview = {
 export type Status = {
 	version: string;
 	time_zone: string;
+	unread: Counts;
+	starred: number;
+	newest: string | null;
+	new: Counts | null;
+	jobs: JobProgress[];
 };
 
 export type View = "stream" | "source" | "starred";
@@ -116,7 +137,9 @@ export interface paths {
 	"/api/status": {
 		get: {
 			path: never;
-			query: never;
+			query: {
+				since?: string | null;
+			};
 			body: never;
 			response: Status;
 		};

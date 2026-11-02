@@ -1,30 +1,212 @@
 import asyncio
 import json
+import statistics
+import time
+from datetime import timedelta
 from importlib.metadata import version
+
+import pytest
+from articles import LARGE, NOW, add_item, add_source, fill_large, set_state
 
 from feedora.app import create_app
 from feedora.core.config import load_config
+from feedora.core.db import db_time
+from feedora.core.jobs import Job, Pass
+from feedora.items.listing import encode_key
 
 
-def test_status_returns_the_server_version_and_the_app_time_zone(
-    tmp_path, asgi_get, sign_in
-):
+@pytest.fixture
+def app(tmp_path):
     env = {
         "FEEDORA_PUBLIC_URL": "https://feedora.example.com",
         "FEEDORA_DATA_DIR": str(tmp_path),
         "TZ": "Europe/Paris",
     }
-    app = create_app(load_config(env))
+    return create_app(load_config(env))
 
-    async def run():
-        async with app.router.lifespan_context(app):
-            return await asgi_get(app, "/api/status", sign_in(app))
 
-    reply = asyncio.run(run())
-    assert reply.status == 200
+@pytest.fixture
+def run(app, sign_in):
+    """Runs a test body in the started app, with the writer connection and the
+    headers of a signed-in browser."""
+
+    def run(body):
+        async def started():
+            async with app.router.lifespan_context(app):
+                return await body(app.state.db.writer, sign_in(app))
+
+        return asyncio.run(started())
+
+    return run
+
+
+async def get(app, asgi_get, headers, query=""):
+    reply = await asgi_get(app, f"/api/status?{query}", headers)
+    assert reply.status == 200, reply.body
+    return json.loads(reply.body)
+
+
+def test_status_returns_the_version_the_time_zone_and_empty_counts(run, app, asgi_get):
+    async def body(db, headers):
+        reply = await asgi_get(app, "/api/status", headers)
+        return reply, json.loads(reply.body)
+
+    reply, status = run(body)
     assert reply.headers["content-type"] == "application/json"
     assert reply.headers["cache-control"] == "no-store"
-    assert json.loads(reply.body) == {
+    assert status == {
         "version": version("feedora"),
         "time_zone": "Europe/Paris",
+        "unread": {"stream": 0, "sources": []},
+        "starred": 0,
+        "newest": None,
+        "new": None,
+        "jobs": [],
     }
+
+
+def test_unread_counts_each_article_once_per_view(run, app, asgi_get):
+    async def body(db, headers):
+        one, two, quiet = add_source(db), add_source(db), add_source(db)
+        only_one = add_item(db, one, 1)
+        add_item(db, two, 2)
+        # In both sources, and twice in `one` under another guid.
+        add_item(db, one, 3, url="https://example.com/shared")
+        add_item(db, two, 4, url="https://example.com/shared")
+        add_item(db, one, 5, url="https://example.com/shared")
+        read = add_item(db, one, 6)
+        read_starred = add_item(db, quiet, 7)
+        unread_starred = add_item(db, two, 8)
+        set_state(db, read, read_at=NOW)
+        set_state(db, read_starred, read_at=NOW, starred_at=NOW)
+        set_state(db, unread_starred, starred_at=NOW)
+        # Another user's state changes nothing.
+        other = db.execute(
+            "INSERT INTO users (username, password_hash, role, created_at)"
+            " VALUES ('other', 'x', 'admin', '2026-11-01T09:00:00Z') RETURNING id"
+        ).fetchone()[0]
+        set_state(db, only_one, read_at=NOW, starred_at=NOW, user_id=other)
+        return (one, two), await get(app, asgi_get, headers)
+
+    (one, two), status = run(body)
+    assert status["unread"] == {
+        "stream": 4,
+        "sources": [{"id": one, "count": 2}, {"id": two, "count": 3}],
+    }
+    assert status["starred"] == 2
+
+
+def test_new_counts_the_articles_after_the_marker(run, app, asgi_get):
+    async def body(db, headers):
+        one, two = add_source(db), add_source(db)
+        add_item(db, one, 1)
+        first = await get(app, asgi_get, headers)
+        marker = first["newest"]
+        read = add_item(db, one, 2)
+        set_state(db, read, read_at=NOW)
+        add_item(db, two, 3, url="https://example.com/shared")
+        add_item(db, one, 4, url="https://example.com/shared")
+        # An older article that appears in another source isn't new.
+        add_item(db, two, 5, url="https://example.com/1")
+        later = await get(app, asgi_get, headers, f"since={marker}")
+        latest = await get(app, asgi_get, headers, f"since={later['newest']}")
+        return (one, two), first, later, latest
+
+    (one, two), first, later, latest = run(body)
+    assert first["new"] is None
+    # Read or not: the banner counts what the list doesn't show yet.
+    assert later["new"] == {
+        "stream": 2,
+        "sources": [{"id": one, "count": 2}, {"id": two, "count": 1}],
+    }
+    assert later["newest"] != first["newest"]
+    assert latest["new"] == {"stream": 0, "sources": []}
+
+
+def test_jobs_show_their_backlog(run, app, asgi_get):
+    async def body(db, headers):
+        async def run_pass():
+            return Pass()
+
+        job = Job("fetch", run_pass)
+        job.backlog = 3
+        app.state.jobs.jobs.append(job)
+        return await get(app, asgi_get, headers)
+
+    assert run(body)["jobs"] == [{"name": "fetch", "backlog": 3}]
+
+
+def test_an_article_that_takes_a_deleted_ones_id_is_new(run, app, asgi_get):
+    async def body(db, headers):
+        source = add_source(db)
+        add_item(db, source, 1)
+        deleted = add_item(db, source, 2)
+        marker = (await get(app, asgi_get, headers))["newest"]
+        db.execute("DELETE FROM items WHERE id = ?", (deleted,))
+        later = add_item(db, source, 3, NOW + timedelta(minutes=1))
+        status = await get(app, asgi_get, headers, f"since={marker}")
+        return source, deleted, later, status
+
+    source, deleted, later, status = run(body)
+    # SQLite reuses the id of a deleted newest row.
+    assert later == deleted
+    assert status["new"] == {"stream": 1, "sources": [{"id": source, "count": 1}]}
+
+
+def test_a_list_page_carries_the_newest_article_of_any_view(run, app, asgi_get):
+    async def body(db, headers):
+        one, two = add_source(db), add_source(db)
+        add_item(db, one, 1)
+        newest = add_item(db, two, 2, NOW + timedelta(minutes=1))
+        set_state(db, newest, read_at=NOW)
+        reply = await asgi_get(
+            app, f"/api/items?view=source&id={one}&unread=true", headers
+        )
+        page = json.loads(reply.body)
+        return page, await get(app, asgi_get, headers, f"since={page['newest']}")
+
+    page, status = run(body)
+    assert page["newest"] == status["newest"]
+    assert status["new"] == {"stream": 0, "sources": []}
+
+
+@pytest.mark.parametrize("since", ["-1", "x", "WzEsMV0", "a" * 201])
+def test_a_wrong_marker_is_refused(run, app, asgi_get, since):
+    async def body(db, headers):
+        reply = await asgi_get(app, f"/api/status?since={since}", headers)
+        return reply.status, json.loads(reply.body)
+
+    status, problem = run(body)
+    assert (status, problem["code"]) == (422, "validation_error")
+
+
+def test_the_status_needs_a_session(run, app, asgi_get):
+    async def body(db, headers):
+        return await asgi_get(app, "/api/status", {"origin": headers["origin"]})
+
+    assert run(body).status == 401
+
+
+@pytest.mark.parametrize("read", ["usual", "nothing"])
+def test_the_status_answers_within_100_ms_on_50k_articles(run, app, asgi_get, read):
+    """The acceptance bound for the usual reader, and for one who has read
+    nothing, where every article is unread."""
+
+    async def body(db, headers):
+        big, sparse = add_source(db), add_source(db)
+        fill_large(db, big, sparse)
+        if read == "nothing":
+            db.execute("UPDATE item_state SET read_at = NULL")
+        samples = []
+        for n in range(40):
+            started = time.perf_counter()
+            marker = encode_key(db_time(NOW + timedelta(minutes=LARGE - n)), LARGE - n)
+            status = await get(app, asgi_get, headers, f"since={marker}")
+            samples.append(time.perf_counter() - started)
+        return status, statistics.quantiles(samples, n=20)[-1]
+
+    status, p95 = run(body)
+    print(f"{read}: {p95 * 1000:.1f} ms")
+    assert status["unread"]["stream"] == (100 if read == "usual" else LARGE)
+    assert status["new"]["stream"] == 39
+    assert p95 <= 0.1

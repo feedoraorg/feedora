@@ -16,6 +16,7 @@ from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel
 
 from feedora.auth.sessions import Session, require_session
+from feedora.core.db import snapshot
 from feedora.core.problems import Problem
 
 router = APIRouter()
@@ -55,6 +56,9 @@ class ItemPage(BaseModel):
     items: list[ItemRow]
     # Passed back as `cursor` for the next page; null on the last page.
     next_cursor: str | None
+    # The newest article when the page was read, in any view: passed back as
+    # `since` to the status poll, which counts what arrived after it.
+    newest: str | None
 
 
 _LABELS: dict[str | None, Label] = {"none": "title_only", "pdf": "pdf"}
@@ -78,8 +82,9 @@ async def list_items(
         )
     if view is View.SOURCE and not _source_exists(db, id):
         raise Problem(404, "not_found", "This source doesn't exist.")
-    after = _decode(cursor) if cursor else None
-    return find_page(db, session.user_id, view, id, unread, after)
+    after = decode_key(cursor, "cursor") if cursor else None
+    with snapshot(db):
+        return find_page(db, session.user_id, view, id, unread, after)
 
 
 def find_page(
@@ -130,8 +135,20 @@ def find_page(
     last = page[-1] if len(rows) > PAGE_SIZE else None
     return ItemPage(
         items=[_row(row, sources.get(row[0], [])) for row in page],
-        next_cursor=_encode(last[7], last[0]) if last else None,
+        next_cursor=encode_key(last[7], last[0]) if last else None,
+        newest=newest_marker(db),
     )
+
+
+def newest_marker(db: sqlite3.Connection) -> str | None:
+    """The newest article's place in the Latest order, (first_seen_at, id).
+    Ids alone can't mark it: SQLite gives the id of a deleted newest article to
+    the next one."""
+    row = db.execute(
+        "SELECT first_seen_at, id FROM items ORDER BY first_seen_at DESC, id DESC"
+        " LIMIT 1"
+    ).fetchone()
+    return encode_key(*row) if row else None
 
 
 def _row(row: tuple, sources: list[RowSource]) -> ItemRow:
@@ -169,15 +186,17 @@ def _source_exists(db: sqlite3.Connection, source_id: int | None) -> bool:
     return row is not None
 
 
-def _encode(key: str, item_id: int) -> str:
-    """Opaque to the client: the sort key and id of the last row sent."""
+def encode_key(key: str, item_id: int) -> str:
+    """A row's sort key and id, opaque to the client: a cursor gives the last row
+    of a page, the status marker the newest article."""
     data = json.dumps([key, item_id], separators=(",", ":")).encode()
     return base64.urlsafe_b64encode(data).decode().rstrip("=")
 
 
-def _decode(cursor: str) -> tuple[str, int]:
+def decode_key(token: str, name: str) -> tuple[str, int]:
+    """The sort key and id of `encode_key`; parameter `name` sent the token."""
     try:
-        data = base64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4))
+        data = base64.urlsafe_b64decode(token + "=" * (-len(token) % 4))
         match json.loads(data):
             case [str(key), int(item_id)] if (
                 not isinstance(item_id, bool) and 0 < item_id <= MAX_ID
@@ -185,4 +204,4 @@ def _decode(cursor: str) -> tuple[str, int]:
                 return key, item_id
     except (binascii.Error, ValueError):
         pass
-    raise Problem(422, "validation_error", "cursor: not one this list gave")
+    raise Problem(422, "validation_error", f"{name}: not one Feedora gave")
