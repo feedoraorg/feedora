@@ -1,6 +1,17 @@
 // Generated from the backend's OpenAPI document by `npm run api-types`.
 // Do not edit: CI fails when this file is stale.
 
+export type FeedChoice = {
+	url: string;
+	title: string | null;
+};
+
+export type Headline = {
+	title: string;
+	url: string;
+	published_at: string | null;
+};
+
 export type ItemPage = {
 	items: ItemRow[];
 	next_cursor: string | null;
@@ -22,6 +33,15 @@ export type Login = {
 	password: string;
 };
 
+export type Pasted = {
+	url: string;
+};
+
+export type Preview = {
+	source: SourcePreview | null;
+	feeds: FeedChoice[];
+};
+
 export type RowSource = {
 	id: number;
 	title: string;
@@ -31,6 +51,26 @@ export type Setup = {
 	code: string;
 	username: string;
 	password: string;
+};
+
+export type Source = {
+	id: number;
+	kind: "rss" | "hn";
+	url: string;
+	title: string;
+	status: "active" | "paused" | "gone";
+	unread: number;
+	error_since: string | null;
+	last_error: string | null;
+};
+
+export type SourcePreview = {
+	kind: "rss" | "hn";
+	url: string;
+	title: string;
+	icon_url: string | null;
+	default_icon: string;
+	headlines: Headline[];
 };
 
 export type Status = {
@@ -92,6 +132,28 @@ export interface paths {
 			};
 			body: never;
 			response: ItemPage;
+		};
+	};
+	"/api/sources/preview": {
+		post: {
+			path: never;
+			query: never;
+			body: Pasted;
+			response: Preview;
+		};
+	};
+	"/api/sources": {
+		get: {
+			path: never;
+			query: never;
+			body: never;
+			response: Source[];
+		};
+		post: {
+			path: never;
+			query: never;
+			body: Pasted;
+			response: Source;
 		};
 	};
 }

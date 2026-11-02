@@ -336,3 +336,34 @@ def test_opml_export_writes_the_pasted_url():
     assert HN.opml_url(url) == url
     assert HN.name == "hn"
     assert HN.default_icon == "hn"
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "same"),
+    [
+        ("https://news.ycombinator.com/", "https://news.ycombinator.com/news", True),
+        (
+            "https://news.ycombinator.com/show/",
+            "https://news.ycombinator.com/show",
+            True,
+        ),
+        (
+            "https://hn.algolia.com/?query=rust&page=0",
+            "https://hn.algolia.com/?page=3&query=%20rust",
+            True,
+        ),
+        ("https://news.ycombinator.com/", "https://news.ycombinator.com/best", False),
+        (
+            "https://hn.algolia.com/?query=rust",
+            "https://hn.algolia.com/?query=go",
+            False,
+        ),
+    ],
+)
+def test_urls_of_one_search_are_one_source(first, second, same):
+    assert (HN.source_key(first) == HN.source_key(second)) is same
+
+
+def test_a_source_key_needs_a_supported_url():
+    with pytest.raises(UnsupportedUrl):
+        HN.source_key("https://news.ycombinator.com/item?id=1")

@@ -21,13 +21,16 @@ import feedparser
 from feedora.core.http import Fetched, Fetcher, FetchError, Purpose, mask_url
 from feedora.core.threads import on_parsing_thread
 from feedora.items.storage import Entry
+from feedora.items.urls import url_key
 from feedora.sources.kinds import (
     Feed,
     FeedLink,
+    Kind,
     NoFeedFound,
     NotAFeed,
     Polled,
     SourceUnreachable,
+    UnsupportedUrl,
     is_web,
 )
 
@@ -37,10 +40,14 @@ GUESSED_PATHS = ("/feed", "/rss.xml", "/atom.xml")
 # A feed keeps its newest entries past this, so a huge or hostile feed can't
 # flood the database. News feeds carry far fewer.
 MAX_ENTRIES = 200
+# Bounds on what a hostile page or feed can make Feedora store or send: longer
+# titles are cut, further feed links on a page ignored.
+MAX_TITLE = 300
+MAX_FEED_LINKS = 20
 
 
 class Rss:
-    name = "rss"
+    name: Kind = "rss"
     default_icon = "rss"
 
     def accepts(self, url: str) -> bool:
@@ -79,6 +86,15 @@ class Rss:
 
     def opml_url(self, url: str) -> str:
         return url
+
+    def source_key(self, url: str) -> str:
+        """The URL normalized as an article's is: the same feed over http or
+        https, with or without `www.` or a trailing slash, is one source. So is
+        the same feed with other credentials or tracking parameters."""
+        try:
+            return url_key(url)
+        except ValueError as error:
+            raise UnsupportedUrl(f"{mask_url(url)} is not a web address") from error
 
 
 RSS = Rss()
@@ -137,7 +153,18 @@ def parse(fetched: Fetched, url: str) -> Feed | None:
         url=url,
         title=_text(channel, "title") or urlsplit(url).hostname or url,
         entries=tuple(entries[:MAX_ENTRIES]),
+        icon_url=_icon_url(channel),
     )
+
+
+def _icon_url(channel: Mapping[str, Any]) -> str | None:
+    """Atom's square `<icon>` first, then its `<logo>` or RSS's `<image>`. Only
+    https ones: the page's CSP shows no other."""
+    image = channel.get("image") or {}
+    for value in (channel.get("icon"), channel.get("logo"), image.get("href")):
+        if isinstance(value, str) and urlsplit(value.strip()).scheme == "https":
+            return value.strip()
+    return None
 
 
 _UNDATED = datetime.min.replace(tzinfo=UTC)
@@ -173,7 +200,7 @@ def _text(element: Mapping[str, Any], name: str) -> str:
     detail = element.get(f"{name}_detail") or {}
     if "html" in detail.get("type", ""):
         value = html.unescape(re.sub(r"<[^>]*>", "", value))
-    return " ".join(value.split())
+    return " ".join(value.split())[:MAX_TITLE]
 
 
 def _time(value: struct_time | None) -> datetime | None:
@@ -204,8 +231,8 @@ def feed_links(fetched: Fetched) -> list[FeedLink]:
         except ValueError:  # such as a broken IPv6 address
             continue
         if is_web(url) and url not in links:
-            links[url] = FeedLink(url, " ".join(title.split()) or None)
-    return list(links.values())
+            links[url] = FeedLink(url, " ".join(title.split())[:MAX_TITLE] or None)
+    return list(links.values())[:MAX_FEED_LINKS]
 
 
 _BOMS = (

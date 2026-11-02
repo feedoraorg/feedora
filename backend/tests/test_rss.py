@@ -16,8 +16,9 @@ from feedora.sources.kinds import (
     NoFeedFound,
     NotAFeed,
     SourceUnreachable,
+    UnsupportedUrl,
 )
-from feedora.sources.rss import RSS, parse, primary_subtag
+from feedora.sources.rss import RSS, feed_links, parse, primary_subtag
 
 FEEDS = Path(__file__).parent / "fixtures" / "feeds"
 XML = {"Content-Type": "application/rss+xml; charset=utf-8"}
@@ -512,3 +513,88 @@ def test_opml_writes_the_feed_url():
     assert RSS.opml_url("https://user:pass@example.com/feed") == (
         "https://user:pass@example.com/feed"
     )
+
+
+def atom(head: str) -> Fetched:
+    body = (
+        '<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom">'
+        f"<title>T</title>{head}</feed>"
+    ).encode()
+    return fetched(body, "https://notes.example.com/atom.xml")
+
+
+@pytest.mark.parametrize(
+    ("head", "icon"),
+    [
+        (
+            "<logo>https://e.example/logo.png</logo><icon>https://e.example/i.png</icon>",
+            "https://e.example/i.png",
+        ),
+        ("<logo>https://e.example/logo.png</logo>", "https://e.example/logo.png"),
+        ("<icon>/icon.png</icon>", "https://notes.example.com/icon.png"),
+        # The page's CSP would block it.
+        ("<icon>http://e.example/i.png</icon>", None),
+        ("<icon>javascript:alert(1)</icon>", None),
+        ("", None),
+    ],
+)
+def test_a_feed_declares_its_https_icon(head, icon):
+    feed = parse(atom(head), "u")
+
+    assert feed is not None
+    assert feed.icon_url == icon
+
+
+def test_an_rss_feed_declares_its_image():
+    body = (
+        b'<?xml version="1.0"?><rss version="2.0"><channel><title>T</title>'
+        b"<image><url>https://e.example/i.png</url></image></channel></rss>"
+    )
+    feed = parse(fetched(body, "https://e.example/feed"), "u")
+
+    assert feed is not None
+    assert feed.icon_url == "https://e.example/i.png"
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "same"),
+    [
+        ("https://example.com/feed/", "http://www.example.com/feed", True),
+        ("https://example.com/feed?utm_source=x", "https://example.com/feed", True),
+        ("https://example.com/feed?token=a", "https://example.com/feed?token=b", False),
+        ("https://example.com/feed", "https://example.com/rss", False),
+    ],
+)
+def test_one_feed_at_equivalent_urls_is_one_source(first, second, same):
+    assert (RSS.source_key(first) == RSS.source_key(second)) is same
+
+
+def test_a_source_key_needs_a_web_address():
+    with pytest.raises(UnsupportedUrl):
+        RSS.source_key("ftp://example.com/feed")
+
+
+def test_titles_are_cut_to_a_bound():
+    long = "word " * 1000
+    body = (
+        f'<?xml version="1.0"?><rss version="2.0"><channel><title>{long}</title>'
+        f"<item><title>{long}</title><link>https://e.example/1</link></item>"
+        "</channel></rss>"
+    ).encode()
+    feed = parse(fetched(body, "https://e.example/feed"), "u")
+
+    assert feed is not None
+    assert len(feed.title) == rss.MAX_TITLE
+    assert len(feed.entries[0].title) == rss.MAX_TITLE
+
+
+def test_a_page_offers_a_bounded_number_of_feed_links():
+    head = "".join(
+        f'<link rel="alternate" type="application/rss+xml" href="/f{n}"'
+        f' title="{"t" * 1000}">'
+        for n in range(100)
+    )
+    links = feed_links(fetched(page(head), "https://e.example/", HTML))
+
+    assert len(links) == rss.MAX_FEED_LINKS
+    assert all(len(link.title or "") == rss.MAX_TITLE for link in links)

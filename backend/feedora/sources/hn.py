@@ -8,7 +8,7 @@ last 48 hours of `/best` moves with it. Points and comment counts are not read.
 import json
 import time
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import parse_qs, urlencode, urlsplit
@@ -19,6 +19,7 @@ from feedora.items.storage import Entry
 from feedora.sources.kinds import (
     Feed,
     FeedLink,
+    Kind,
     NotAFeed,
     Polled,
     SourceUnreachable,
@@ -154,7 +155,7 @@ def _second(value: str) -> int | None:
 
 
 class HackerNews:
-    name = "hn"
+    name: Kind = "hn"
     default_icon = "hn"
 
     def accepts(self, url: str) -> bool:
@@ -188,6 +189,11 @@ class HackerNews:
     def opml_url(self, url: str) -> str:
         """The pasted URL: Feedora reads it back as an HN source."""
         return url
+
+    def source_key(self, url: str) -> str:
+        """The Algolia search: `/` and `/news`, or a search pasted from page 2,
+        are one source."""
+        return f"hn {replace(query(url), title='')!r}"
 
 
 HN = HackerNews()

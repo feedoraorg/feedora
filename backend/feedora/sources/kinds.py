@@ -2,7 +2,7 @@
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Literal, Protocol
 from urllib.parse import urlsplit
 
 from feedora.core.http import Fetched, Fetcher
@@ -17,6 +17,8 @@ class Feed:
     """The URL to store for the source: the one requested, before redirects."""
     title: str
     entries: tuple[Entry, ...]
+    icon_url: str | None = None
+    """The https icon or logo the feed declares, if any."""
 
 
 @dataclass(frozen=True)
@@ -56,8 +58,12 @@ class UnsupportedUrl(SourceError):
     that do."""
 
 
+# The values of `sources.kind`.
+Kind = Literal["rss", "hn"]
+
+
 class SourceKind(Protocol):
-    name: str
+    name: Kind
     """The value of `sources.kind`."""
     default_icon: str
     """The frontend icon shown for a source of this kind that has none."""
@@ -80,6 +86,11 @@ class SourceKind(Protocol):
 
     def opml_url(self, url: str) -> str:
         """The `xmlUrl` that OPML export writes for a source's stored URL."""
+        ...
+
+    def source_key(self, url: str) -> str:
+        """Equal for the URLs of this kind that read the same source, so a source
+        is added only once. Raises SourceError for a URL that maps to none."""
         ...
 
 

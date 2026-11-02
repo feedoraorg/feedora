@@ -20,9 +20,11 @@ from feedora.auth.sessions import RenewSessionCookie, require_session
 from feedora.core import problems
 from feedora.core.config import Config, load_config
 from feedora.core.db import DatabaseError, start_database
+from feedora.core.http import Fetcher
 from feedora.core.jobs import Runner
 from feedora.core.logging import setup_logging
 from feedora.items import listing
+from feedora.sources import routes as sources
 from feedora.system import health, status
 
 log = logging.getLogger(__name__)
@@ -78,6 +80,7 @@ def create_app(config: Config | None = None, static_dir: Path = STATIC_DIR) -> F
     signed_in.include_router(login.signed_in_router)
     signed_in.include_router(status.router)
     signed_in.include_router(listing.router)
+    signed_in.include_router(sources.router)
     app.include_router(signed_in)
     # Last, since its fallback answers every path the routes above don't.
     if static_dir.is_dir():
@@ -104,6 +107,8 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
     app.state.setup_code = setup.issue_setup_code(
         app.state.db, app.state.config.public_url
     )
+    # Feeds, pages and icons, for requests and loops alike.
+    app.state.fetcher = Fetcher()
     # Features add their loops here, once they exist.
     app.state.jobs = Runner()
     app.state.jobs.start()
@@ -112,6 +117,7 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
     finally:
         # Before the WAL checkpoint, so no loop writes to a closing database.
         await app.state.jobs.stop()
+        await app.state.fetcher.aclose()
         app.state.db.close()
 
 
