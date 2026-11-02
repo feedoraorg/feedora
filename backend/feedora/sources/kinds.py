@@ -3,6 +3,7 @@
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Protocol
+from urllib.parse import urlsplit
 
 from feedora.core.http import Fetched, Fetcher
 from feedora.items.storage import Entry
@@ -50,6 +51,11 @@ class SourceUnreachable(SourceError):
     """The URL could not be fetched, or answered with an error status."""
 
 
+class UnsupportedUrl(SourceError):
+    """A URL of a known site that maps to no source; the message lists the forms
+    that do."""
+
+
 class SourceKind(Protocol):
     name: str
     """The value of `sources.kind`."""
@@ -75,3 +81,12 @@ class SourceKind(Protocol):
     def opml_url(self, url: str) -> str:
         """The `xmlUrl` that OPML export writes for a source's stored URL."""
         ...
+
+
+def is_web(url: str) -> bool:
+    """Whether a URL is an http(s) URL with a host."""
+    try:
+        parts = urlsplit(url)
+    except ValueError:  # such as a broken IPv6 address
+        return False
+    return parts.scheme in ("http", "https") and bool(parts.hostname)

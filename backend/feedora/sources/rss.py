@@ -28,6 +28,7 @@ from feedora.sources.kinds import (
     NotAFeed,
     Polled,
     SourceUnreachable,
+    is_web,
 )
 
 FEED_TYPES = ("application/rss+xml", "application/atom+xml", "application/rdf+xml")
@@ -44,7 +45,7 @@ class Rss:
 
     def accepts(self, url: str) -> bool:
         """Any http(s) URL: the kinds with their own sites are asked first."""
-        return _is_web(url)
+        return is_web(url)
 
     async def discover(self, fetcher: Fetcher, url: str) -> Feed | list[FeedLink]:
         fetched = await _get(fetcher, url)
@@ -145,7 +146,7 @@ _UNDATED = datetime.min.replace(tzinfo=UTC)
 def _entry(raw: Mapping[str, Any], lang: str | None) -> Entry | None:
     url: str = raw.get("link") or ""
     # An entry without a web page is not an article.
-    if not _is_web(url):
+    if not is_web(url):
         return None
     # The full content when the feed has it, else the summary; HTML first.
     contents = raw.get("content") or [raw.get("summary_detail") or {}]
@@ -161,17 +162,9 @@ def _entry(raw: Mapping[str, Any], lang: str | None) -> Entry | None:
         author=raw.get("author") or None,
         published_at=_time(raw.get("published_parsed")) or _time(updated),
         content=content.get("value") or None,
-        comments_url=comments if _is_web(comments) else None,
+        comments_url=comments if is_web(comments) else None,
         lang=lang,
     )
-
-
-def _is_web(url: str) -> bool:
-    try:
-        parts = urlsplit(url)
-    except ValueError:  # such as a broken IPv6 address
-        return False
-    return parts.scheme in ("http", "https") and bool(parts.hostname)
 
 
 def _text(element: Mapping[str, Any], name: str) -> str:
@@ -210,7 +203,7 @@ def feed_links(fetched: Fetched) -> list[FeedLink]:
             url = urljoin(fetched.url, href.strip())
         except ValueError:  # such as a broken IPv6 address
             continue
-        if _is_web(url) and url not in links:
+        if is_web(url) and url not in links:
             links[url] = FeedLink(url, " ".join(title.split()) or None)
     return list(links.values())
 

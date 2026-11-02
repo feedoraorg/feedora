@@ -1,0 +1,245 @@
+"""Hacker News, read through the Algolia search API.
+
+A pasted Hacker News page or hn.algolia.com search URL maps to one Algolia
+query. The query is built again at each fetch, so a time window such as the
+last 48 hours of `/best` moves with it. Points and comment counts are not read.
+"""
+
+import json
+import time
+from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Any
+from urllib.parse import parse_qs, urlencode, urlsplit
+
+from feedora.core.http import Fetched, Fetcher, FetchError, Purpose
+from feedora.core.threads import on_parsing_thread
+from feedora.items.storage import Entry
+from feedora.sources.kinds import (
+    Feed,
+    FeedLink,
+    NotAFeed,
+    Polled,
+    SourceUnreachable,
+    UnsupportedUrl,
+    is_web,
+)
+
+SITE = "news.ycombinator.com"
+SEARCH = "hn.algolia.com"
+API = "https://hn.algolia.com/api/v1"
+# One page of hits per fetch. HN's own pages show 30 stories; the newest
+# stories of a busy half hour fit too.
+HITS = 50
+HOUR = 3600
+DAY = 24 * HOUR
+SUPPORTED = (
+    "Feedora reads these Hacker News URLs: news.ycombinator.com/ (or /news), "
+    "/newest, /show, /ask, /best, and searches on hn.algolia.com."
+)
+
+
+@dataclass(frozen=True)
+class Query:
+    """One Algolia search, and the title of the source it reads."""
+
+    title: str
+    by_date: bool
+    tags: str
+    query: str = ""
+    # The oldest creation time, as seconds back from now.
+    max_age: int | None = None
+    # Absolute creation times, for a custom date range.
+    start: int | None = None
+    end: int | None = None
+
+    def url(self, now: float) -> str:
+        filters = []
+        if self.max_age is not None:
+            filters.append(f"created_at_i>{int(now) - self.max_age}")
+        if self.start is not None:
+            filters.append(f"created_at_i>={self.start}")
+        if self.end is not None:
+            filters.append(f"created_at_i<={self.end}")
+        params = {"tags": self.tags, "hitsPerPage": HITS}
+        if self.query:
+            params["query"] = self.query
+        if filters:
+            params["numericFilters"] = ",".join(filters)
+        endpoint = "search_by_date" if self.by_date else "search"
+        return f"{API}/{endpoint}?{urlencode(params)}"
+
+
+# HN's pages, by path. Algolia's `search` without a query orders by points, so
+# the front page keeps HN's order, Show and Ask take their newest posts, and
+# Best takes the most-voted stories of the last 48 hours.
+PAGES = {
+    "/": Query("Hacker News", by_date=False, tags="front_page"),
+    "/news": Query("Hacker News", by_date=False, tags="front_page"),
+    "/newest": Query("Hacker News: newest", by_date=True, tags="story"),
+    "/show": Query("Show HN", by_date=True, tags="show_hn"),
+    "/ask": Query("Ask HN", by_date=True, tags="ask_hn"),
+    "/best": Query("Hacker News: best", by_date=False, tags="story", max_age=2 * DAY),
+}
+# hn.algolia.com's `type` values that are stories. "all" also finds comments,
+# which are no articles, so it reads stories only.
+TYPES = {
+    "story": "story",
+    "all": "story",
+    "show_hn": "show_hn",
+    "ask_hn": "ask_hn",
+    "launch_hn": "launch_hn",
+    "job": "job",
+    "poll": "poll",
+}
+DATE_RANGES = {
+    "last24h": DAY,
+    "pastWeek": 7 * DAY,
+    "pastMonth": 30 * DAY,
+    "pastYear": 365 * DAY,
+}
+
+
+def query(url: str) -> Query:
+    """The Algolia search a pasted URL stands for. Raises UnsupportedUrl."""
+    if not is_web(url):
+        raise UnsupportedUrl(SUPPORTED)
+    parts = urlsplit(url)
+    host = (parts.hostname or "").lower()
+    # HN's own links have no trailing slash; a pasted one is forgiven.
+    path = parts.path.rstrip("/") or "/"
+    if host == SITE and path in PAGES:
+        return PAGES[path]
+    if host == SEARCH and path == "/":
+        return _search(parse_qs(parts.query))
+    raise UnsupportedUrl(SUPPORTED)
+
+
+def _search(params: Mapping[str, list[str]]) -> Query:
+    """The hn.algolia.com page's own parameters; the page number is ignored."""
+
+    def param(name: str, default: str = "") -> str:
+        return params.get(name, [default])[0].strip()
+
+    kind = param("type", "story")
+    if kind == "comment":
+        raise UnsupportedUrl(f"Feedora reads stories, not comments. {SUPPORTED}")
+    tags = TYPES.get(kind)
+    if tags is None:
+        raise UnsupportedUrl(f"Unknown search type {kind!r}. {SUPPORTED}")
+    text = " ".join(param("query").split())
+    date_range = param("dateRange", "all")
+    start = end = None
+    if date_range == "custom":
+        start, end = _second(param("dateStart")), _second(param("dateEnd"))
+        if start is None or end is None:
+            raise UnsupportedUrl(f"A custom date range needs its dates. {SUPPORTED}")
+    elif date_range != "all" and date_range not in DATE_RANGES:
+        raise UnsupportedUrl(f"Unknown date range {date_range!r}. {SUPPORTED}")
+    return Query(
+        title=f"HN search: {text}" if text else "HN search",
+        by_date=param("sort") == "byDate",
+        tags=tags,
+        query=text,
+        max_age=DATE_RANGES.get(date_range),
+        start=start,
+        end=end,
+    )
+
+
+def _second(value: str) -> int | None:
+    """A Unix time written as plain digits."""
+    return int(value) if value.isascii() and value.isdigit() else None
+
+
+class HackerNews:
+    name = "hn"
+    default_icon = "hn"
+
+    def accepts(self, url: str) -> bool:
+        """Any http(s) URL on HN or its search: those that map to no query are
+        refused by `discover`, with the supported forms."""
+        if not is_web(url):
+            return False
+        return (urlsplit(url).hostname or "").lower() in (SITE, SEARCH)
+
+    async def discover(self, fetcher: Fetcher, url: str) -> Feed | list[FeedLink]:
+        search = query(url)
+        try:
+            fetched = await fetcher.fetch(search.url(time.time()), Purpose.FEED)
+        except FetchError as error:
+            raise SourceUnreachable(f"Could not reach Hacker News: {error}") from error
+        if not 200 <= fetched.status < 300:
+            raise SourceUnreachable(f"Hacker News search answered {fetched.status}")
+        return await on_parsing_thread(parse, fetched, url, search.title)
+
+    async def fetch(
+        self, fetcher: Fetcher, url: str, headers: Mapping[str, str] | None = None
+    ) -> Polled:
+        search = query(url)
+        fetched = await fetcher.fetch(search.url(time.time()), Purpose.FEED, headers)
+        if not 200 <= fetched.status < 300:
+            return Polled(fetched, None)
+        return Polled(
+            fetched, await on_parsing_thread(parse, fetched, url, search.title)
+        )
+
+    def opml_url(self, url: str) -> str:
+        """The pasted URL: Feedora reads it back as an HN source."""
+        return url
+
+
+HN = HackerNews()
+
+
+def parse(fetched: Fetched, url: str, title: str) -> Feed:
+    """An Algolia answer as a feed. Raises NotAFeed when it is none."""
+    try:
+        answer = json.loads(fetched.body)
+    except (ValueError, UnicodeDecodeError) as error:
+        raise NotAFeed(
+            "Hacker News search answered something other than JSON"
+        ) from error
+    hits = answer.get("hits") if isinstance(answer, dict) else None
+    if not isinstance(hits, list):
+        raise NotAFeed("Hacker News search answered without hits")
+    entries = tuple(e for hit in hits if isinstance(hit, dict) and (e := _entry(hit)))
+    return Feed(url=url, title=title, entries=entries)
+
+
+def _entry(hit: Mapping[str, Any]) -> Entry | None:
+    item_id = _string(hit, "objectID")
+    title = " ".join(_string(hit, "title").split())
+    # Comments have no title; they are no articles.
+    if not (item_id.isascii() and item_id.isdigit()) or not title:
+        return None
+    discussion = f"https://{SITE}/item?id={item_id}"
+    link = _string(hit, "url")
+    # Ask and Show posts without a link are read on HN, from their text.
+    url = link if is_web(link) else discussion
+    text = _string(hit, "story_text")
+    return Entry(
+        guid=item_id,
+        url=url,
+        title=title,
+        author=_string(hit, "author") or None,
+        published_at=_time(hit.get("created_at_i")),
+        content=text if text.strip() else None,
+        comments_url=discussion,
+    )
+
+
+def _string(hit: Mapping[str, Any], name: str) -> str:
+    """A text field; any other value counts as missing."""
+    value = hit.get(name)
+    return value if isinstance(value, str) else ""
+
+
+def _time(value: object) -> datetime | None:
+    if not isinstance(value, int) or isinstance(value, bool):
+        return None
+    try:
+        return datetime.fromtimestamp(value, UTC)
+    except (OverflowError, OSError, ValueError):
+        return None
