@@ -20,6 +20,7 @@ from feedora.auth.sessions import RenewSessionCookie, require_session
 from feedora.core import problems
 from feedora.core.config import Config, load_config
 from feedora.core.db import DatabaseError, start_database
+from feedora.core.jobs import Runner
 from feedora.core.logging import setup_logging
 from feedora.system import health, status
 
@@ -101,9 +102,14 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
     app.state.setup_code = setup.issue_setup_code(
         app.state.db, app.state.config.public_url
     )
+    # Features add their loops here, once they exist.
+    app.state.jobs = Runner()
+    app.state.jobs.start()
     try:
         yield
     finally:
+        # Before the WAL checkpoint, so no loop writes to a closing database.
+        await app.state.jobs.stop()
         app.state.db.close()
 
 

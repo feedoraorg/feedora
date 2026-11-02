@@ -1,0 +1,156 @@
+"""Background loops, and the two threads that do their CPU-bound work.
+
+A loop is an asyncio task that repeats one pass: the pass selects what is
+missing in the database, does it, and says how much is left and when to check
+again. Between passes the loop sleeps until that check or until something wakes
+it, such as a new source or a changed setting. Each loop keeps its last run,
+last error and backlog in memory for the System page.
+
+CPU-bound work runs in one of two single-thread executors: `embedding` (the
+embedding model, ranking retrain and rescoring) and `parsing` (feed parsing and
+extraction). Threads never touch the database: a pass reads their inputs and
+writes their results on the event loop.
+"""
+
+import asyncio
+import logging
+from collections.abc import Awaitable, Callable
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+from datetime import UTC, datetime
+
+# Until woken, a pass that failed is retried after this many seconds.
+RETRY_AFTER_ERROR_SECONDS = 60.0
+
+log = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class Pass:
+    """What a pass left: `backlog` items still to do, and the seconds until the
+    next check (0 to go on at once, None to wait until woken). A pass that stops
+    with work left, to keep each pass short, returns 0.
+
+    A pass handles the failure of one item itself, such as one source: an
+    exception means the whole pass failed, and the loop retries it later.
+    """
+
+    backlog: int = 0
+    next_check: float | None = None
+
+
+@dataclass(frozen=True)
+class JobError:
+    at: datetime
+    message: str
+
+
+class Job:
+    """One loop. Its state is read by the System page and the status endpoint:
+    `last_run` is when a pass last succeeded, even one that found nothing to do.
+    """
+
+    def __init__(
+        self,
+        name: str,
+        run_pass: Callable[[], Awaitable[Pass]],
+        retry_after_error: float = RETRY_AFTER_ERROR_SECONDS,
+    ) -> None:
+        self.name = name
+        self.last_run: datetime | None = None
+        self.last_error: JobError | None = None
+        self.backlog = 0
+        self._run_pass = run_pass
+        self._retry_after_error = retry_after_error
+        self._woken = asyncio.Event()
+
+    def wake(self) -> None:
+        """Run a pass now, or right after the one running, which may have missed
+        the change. Called on the event loop only."""
+        self._woken.set()
+
+    async def run(self) -> None:
+        while True:
+            next_check = await self._one_pass()
+            try:
+                async with asyncio.timeout(next_check):
+                    await self._woken.wait()
+            except TimeoutError:
+                pass
+            self._woken.clear()
+
+    async def _one_pass(self) -> float | None:
+        try:
+            done = await self._run_pass()
+        except asyncio.CancelledError as e:
+            # Only `Runner.stop` ends a loop; a cancellation from inside the pass,
+            # such as an inner task's, is one more failure.
+            task = asyncio.current_task()
+            if task is None or task.cancelling():
+                raise
+            return self._failed(e)
+        except Exception as e:
+            return self._failed(e)
+        self.last_run = datetime.now(UTC)
+        self.backlog = done.backlog
+        return done.next_check
+
+    def _failed(self, e: BaseException) -> float:
+        # The error stays shown after later successful passes, with its time.
+        self.last_error = JobError(datetime.now(UTC), str(e) or type(e).__name__)
+        log.error("Job pass failed", exc_info=e, extra={"fields": {"job": self.name}})
+        return self._retry_after_error
+
+
+class Runner:
+    """The app's loops and threads. Features add their loops at startup, before
+    `start`, which comes after every other startup step."""
+
+    def __init__(self) -> None:
+        self.jobs: list[Job] = []
+        self.embedding = ThreadPoolExecutor(1, thread_name_prefix="feedora-embedding")
+        self.parsing = ThreadPoolExecutor(1, thread_name_prefix="feedora-parsing")
+        self._tasks: list[asyncio.Task[None]] = []
+        self._started = False
+
+    def add(
+        self,
+        name: str,
+        run_pass: Callable[[], Awaitable[Pass]],
+        retry_after_error: float = RETRY_AFTER_ERROR_SECONDS,
+    ) -> Job:
+        if self._started:
+            raise RuntimeError(f"Job {name} added after the loops started")
+        job = Job(name, run_pass, retry_after_error)
+        self.jobs.append(job)
+        return job
+
+    def start(self) -> None:
+        if self._started:
+            raise RuntimeError("The loops are already started")
+        self._started = True
+        self._tasks = [
+            asyncio.create_task(job.run(), name=f"job-{job.name}") for job in self.jobs
+        ]
+
+    async def stop(self) -> None:
+        """Cancel the loops and wait until they have ended, so nothing writes to
+        the database after this returns. A pass must let the cancellation through.
+
+        Work queued for the threads is dropped. A call already running finishes,
+        and the process exits after it, so each call stays short.
+        """
+        for task in self._tasks:
+            task.cancel()
+        await asyncio.gather(*self._tasks, return_exceptions=True)
+        self._tasks = []
+        for executor in (self.embedding, self.parsing):
+            executor.shutdown(wait=False, cancel_futures=True)
+
+    async def in_thread[T](
+        self, executor: ThreadPoolExecutor, function: Callable[..., T], *args: object
+    ) -> T:
+        """Run `function(*args)` in `self.embedding` or `self.parsing`."""
+        return await asyncio.get_running_loop().run_in_executor(
+            executor, function, *args
+        )
