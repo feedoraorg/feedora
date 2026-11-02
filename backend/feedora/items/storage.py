@@ -23,6 +23,8 @@ class Entry:
     # The entry's content as the feed gives it.
     content: str | None = None
     comments_url: str | None = None
+    # The declared language, as a primary subtag such as "fr".
+    lang: str | None = None
 
 
 class Outcome(StrEnum):
@@ -76,7 +78,8 @@ def store_entry(
             else:
                 [item_id] = connection.execute(
                     "INSERT INTO items (url, url_key, title, author, published_at,"
-                    " first_seen_at, feed_content_z) VALUES (?, ?, ?, ?, ?, ?, ?)"
+                    " first_seen_at, feed_content_z, lang)"
+                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
                     " RETURNING id",
                     (
                         entry.url,
@@ -86,6 +89,7 @@ def store_entry(
                         published_at,
                         seen_at,
                         content,
+                        entry.lang,
                     ),
                 ).fetchone()
                 connection.execute(
@@ -102,8 +106,9 @@ def store_entry(
             connection.execute(
                 "UPDATE items SET author = coalesce(author, ?),"
                 " published_at = coalesce(published_at, ?),"
-                " feed_content_z = coalesce(feed_content_z, ?) WHERE id = ?",
-                (entry.author, published_at, content, item_id),
+                " feed_content_z = coalesce(feed_content_z, ?),"
+                " lang = coalesce(lang, ?) WHERE id = ?",
+                (entry.author, published_at, content, entry.lang, item_id),
             )
     return Stored(item_id, outcome)
 

@@ -1,0 +1,514 @@
+import asyncio
+import codecs
+import threading
+from datetime import UTC, datetime
+from pathlib import Path
+
+import httpx2
+import pytest
+
+from feedora.core.http import Fetched, Fetcher, FetchError
+from feedora.items.storage import Entry
+from feedora.sources import rss
+from feedora.sources.kinds import (
+    Feed,
+    FeedLink,
+    NoFeedFound,
+    NotAFeed,
+    SourceUnreachable,
+)
+from feedora.sources.rss import RSS, parse, primary_subtag
+
+FEEDS = Path(__file__).parent / "fixtures" / "feeds"
+XML = {"Content-Type": "application/rss+xml; charset=utf-8"}
+HTML = {"Content-Type": "text/html; charset=utf-8"}
+
+
+def feed_file(name: str) -> bytes:
+    return (FEEDS / name).read_bytes()
+
+
+def fetched(body: bytes, url: str, headers=XML) -> Fetched:
+    return Fetched(url, 200, httpx2.Headers(headers), body)
+
+
+def page(head: str, body: str = "") -> bytes:
+    return (
+        f"<!doctype html><html><head>{head}</head><body>{body}</body></html>".encode()
+    )
+
+
+class Site:
+    """Answers each URL from a table, and records the URLs asked for."""
+
+    def __init__(self, answers):
+        self.answers = answers
+        self.asked: list[str] = []
+        self.headers: list[httpx2.Headers] = []
+
+    def __call__(self, request: httpx2.Request) -> httpx2.Response:
+        url = str(request.url)
+        self.asked.append(url)
+        self.headers.append(request.headers)
+        answer = self.answers.get(url, httpx2.Response(404))
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+
+def run(site: Site, call):
+    async def main():
+        fetcher = Fetcher(transport=httpx2.MockTransport(site))
+        try:
+            return await call(fetcher)
+        finally:
+            await fetcher.aclose()
+
+    return asyncio.run(main())
+
+
+def discover(site: Site, url: str):
+    return run(site, lambda fetcher: RSS.discover(fetcher, url))
+
+
+# Parsing
+
+
+def test_reads_an_rss_feed_into_plain_entries():
+    feed = parse(fetched(feed_file("rss.xml"), "https://blog.example.com/feed/"), "u")
+
+    assert feed is not None
+    assert feed.title == "Le Journal d'exemple"
+    [first, second] = feed.entries
+    assert first == Entry(
+        guid="post-1",
+        url="https://blog.example.com/2026/11/elephants",
+        title="Éléphants & girafes",
+        author="Ada",
+        published_at=datetime(2026, 11, 1, 8, 30, tzinfo=UTC),
+        # The full content over the summary, kept as given: iframes included,
+        # relative URLs made absolute.
+        content='<p>The full text</p><iframe src="https://www.youtube.com/embed/abc">'
+        '</iframe><img src="https://blog.example.com/images/elephant.jpg" />',
+        comments_url="https://blog.example.com/2026/11/elephants#comments",
+        lang="fr",
+    )
+    # A relative link resolves against the feed's URL; without a guid, the link is
+    # one. A comments link that isn't http(s) is dropped. Entries without a web
+    # page are skipped.
+    assert second == Entry(
+        guid="https://blog.example.com/2026/10/relative",
+        url="https://blog.example.com/2026/10/relative",
+        title="Relative link, no guid",
+        content="<p>Only a summary</p>",
+        lang="fr",
+    )
+
+
+def test_reads_an_atom_feed():
+    feed = parse(fetched(feed_file("atom.xml"), "https://notes.example.com/a"), "u")
+
+    assert feed is not None
+    # HTML titles lose their tags and entities; plain ones are kept as written.
+    assert feed.title == "Notes & links"
+    [first, second] = feed.entries
+    assert first == Entry(
+        guid="urn:example:notes:2",
+        url="https://notes.example.com/deux",
+        title="Deux & trois",
+        author="Grace",
+        published_at=datetime(2026, 10, 31, 22, 15, tzinfo=UTC),
+        content="<p>Le texte</p>",
+        # The feed's declared language: the page's, if any, comes at extraction.
+        lang="en",
+    )
+    assert second == Entry(
+        guid="urn:example:notes:1",
+        url="https://notes.example.com/one",
+        title="Plain <title>",
+        published_at=datetime(2026, 10, 30, 8, 0, tzinfo=UTC),
+        content="Summary only",
+        lang="en",
+    )
+
+
+def test_tolerates_a_malformed_feed():
+    url = "https://broken.example.com/rss"
+    feed = parse(fetched(feed_file("malformed.xml"), url), url)
+
+    assert feed is not None
+    assert feed.title == "Broken & unescaped"
+    assert [(e.url, e.title, e.published_at) for e in feed.entries] == [
+        ("https://broken.example.com/first", "First post", None),
+        ("https://broken.example.com/second", "Second post", None),
+    ]
+
+
+def test_a_feed_without_a_title_is_named_after_its_host():
+    body = b'<rss version="2.0"><channel><item><link>https://x.example.com/a</link>'
+    body += b"</item></channel></rss>"
+    url = "https://x.example.com/feed"
+    feed = parse(fetched(body, url), url)
+
+    assert feed is not None
+    assert feed.title == "x.example.com"
+    assert [e.title for e in feed.entries] == [""]
+
+
+def test_a_feed_keeps_only_its_newest_entries(monkeypatch):
+    monkeypatch.setattr(rss, "MAX_ENTRIES", 3)
+    items = "".join(
+        f"<item><link>https://x.example.com/{n}</link>{date}</item>"
+        for n, date in [
+            (1, "<pubDate>Sat, 31 Oct 2026 10:00:00 GMT</pubDate>"),
+            (2, ""),
+            (3, "<pubDate>Sun, 01 Nov 2026 10:00:00 GMT</pubDate>"),
+            (4, "<pubDate>Thu, 29 Oct 2026 10:00:00 GMT</pubDate>"),
+            (5, "<pubDate>Fri, 30 Oct 2026 10:00:00 GMT</pubDate>"),
+        ]
+    )
+    body = f'<rss version="2.0"><channel>{items}</channel></rss>'.encode()
+    feed = parse(fetched(body, "https://x.example.com/feed"), "u")
+
+    assert feed is not None
+    assert [e.url.rpartition("/")[2] for e in feed.entries] == ["3", "1", "5"]
+
+
+def test_a_feed_within_the_cap_keeps_its_order():
+    feed = parse(fetched(feed_file("atom.xml"), "https://notes.example.com/a"), "u")
+
+    assert feed is not None
+    assert rss.MAX_ENTRIES == 200
+    assert [e.guid for e in feed.entries] == [
+        "urn:example:notes:2",
+        "urn:example:notes:1",
+    ]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [page("<title>A page</title>"), b"", b"not xml at all", b'{"items": []}'],
+)
+def test_a_document_that_is_no_feed_parses_to_none(body):
+    assert parse(fetched(body, "https://example.com/"), "u") is None
+
+
+def test_a_body_is_never_read_as_a_file_name(tmp_path):
+    feed = tmp_path / "feed.xml"
+    feed.write_bytes(feed_file("rss.xml"))
+
+    assert parse(fetched(str(feed).encode(), "https://example.com/"), "u") is None
+
+
+@pytest.mark.parametrize(
+    ("tag", "primary"),
+    [
+        ("fr-FR", "fr"),
+        ("en_US", "en"),
+        (" DE ", "de"),
+        ("fil", "fil"),
+        ("x-klingon", None),
+        ("english", None),
+        ("", None),
+        (None, None),
+    ],
+)
+def test_languages_are_reduced_to_their_primary_subtag(tag, primary):
+    assert primary_subtag(tag) == primary
+
+
+def test_parsing_runs_on_the_parsing_thread(monkeypatch):
+    threads = []
+    real = rss.feedparser.parse
+
+    def recording(*args, **kwargs):
+        threads.append(threading.current_thread().name)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(rss.feedparser, "parse", recording)
+    url = "https://blog.example.com/feed/"
+    site = Site({url: httpx2.Response(200, headers=XML, content=feed_file("rss.xml"))})
+
+    run(site, lambda fetcher: RSS.fetch(fetcher, url))
+
+    assert len(threads) == 1
+    assert threads[0].startswith("parsing")
+    assert threads[0] != threading.main_thread().name
+
+
+# Autodiscovery
+
+
+def test_a_feed_url_is_the_source():
+    url = "https://blog.example.com/feed/"
+    site = Site({url: httpx2.Response(200, headers=XML, content=feed_file("rss.xml"))})
+
+    found = discover(site, url)
+
+    assert isinstance(found, Feed)
+    assert (found.url, found.title, len(found.entries)) == (
+        url,
+        "Le Journal d'exemple",
+        2,
+    )
+    assert site.asked == [url]
+
+
+def test_a_redirected_feed_keeps_the_url_asked_for():
+    # The fetch loop, not discovery, decides when a redirect rewrites the URL.
+    url = "https://blog.example.com/feed"
+    site = Site(
+        {
+            url: httpx2.Response(302, headers={"Location": "/feed/?v=2"}),
+            "https://blog.example.com/feed/?v=2": httpx2.Response(
+                200, headers=XML, content=feed_file("rss.xml")
+            ),
+        }
+    )
+
+    found = discover(site, url)
+
+    assert isinstance(found, Feed)
+    assert found.url == url
+
+
+def test_a_page_with_one_feed_link_leads_to_that_feed():
+    site = Site(
+        {
+            "https://blog.example.com/2026/post": httpx2.Response(
+                200,
+                headers=HTML,
+                content=page(
+                    '<link rel="alternate" type="application/rss+xml" href="../feed/">'
+                ),
+            ),
+            "https://blog.example.com/feed/": httpx2.Response(
+                200, headers=XML, content=feed_file("rss.xml")
+            ),
+        }
+    )
+
+    found = discover(site, "https://blog.example.com/2026/post")
+
+    assert isinstance(found, Feed)
+    assert found.url == "https://blog.example.com/feed/"
+    assert found.title == "Le Journal d'exemple"
+
+
+def test_a_page_with_several_feed_links_offers_them_all():
+    head = (
+        '<link rel="alternate" type="application/rss+xml" title="Posts" href="/feed">'
+        '<link rel="stylesheet" type="text/css" href="/style.css">'
+        '<link rel="Alternate home" type="application/atom+xml; charset=utf-8"'
+        ' title=" All  comments " href="https://blog.example.com/comments.atom"/>'
+        '<link rel="alternate" type="application/rss+xml" title="Again" href="/feed">'
+        '<link rel="alternate" type="application/feed+json" href="/feed.json">'
+        '<link rel="alternate" type="application/rss+xml" href="javascript:alert(1)">'
+        '<link rel="alternate" type="application/rss+xml">'
+        '<link rel="alternate" hreflang="de" href="/de/">'
+    )
+    body = '<link rel="alternate" type="application/rss+xml" href="/body-feed">'
+    site = Site(
+        {
+            "https://blog.example.com/": httpx2.Response(
+                200, headers=HTML, content=page(head, body)
+            )
+        }
+    )
+
+    found = discover(site, "https://blog.example.com/")
+
+    assert found == [
+        FeedLink("https://blog.example.com/feed", "Posts"),
+        FeedLink("https://blog.example.com/comments.atom", "All comments"),
+    ]
+    # Nothing beyond the page is fetched before the user picks one.
+    assert site.asked == ["https://blog.example.com/"]
+
+
+def test_a_page_in_another_charset_is_decoded_by_its_header():
+    head = '<link rel="alternate" type="application/rss+xml" title="Été" href="/f">'
+    site = Site(
+        {
+            "https://example.com/": httpx2.Response(
+                200,
+                headers={"Content-Type": "text/html; charset=ISO-8859-1"},
+                content=page(head + head.replace("/f", "/g"))
+                .decode()
+                .encode("latin-1"),
+            )
+        }
+    )
+
+    found = discover(site, "https://example.com/")
+
+    assert found == [
+        FeedLink("https://example.com/f", "Été"),
+        FeedLink("https://example.com/g", "Été"),
+    ]
+
+
+def test_a_page_with_a_byte_order_mark_is_decoded_by_it():
+    head = '<link rel="alternate" type="application/rss+xml" title="Été" href="/f">'
+    body = codecs.BOM_UTF16_LE + page(head).decode().encode("utf-16-le")
+    site = Site(
+        {
+            "https://example.com/": httpx2.Response(
+                200, headers={"Content-Type": "text/html"}, content=body
+            ),
+            "https://example.com/f": httpx2.Response(200, content=page("")),
+        }
+    )
+
+    # The one link found is fetched, and turns out to be no feed.
+    with pytest.raises(NotAFeed):
+        discover(site, "https://example.com/")
+    assert site.asked == ["https://example.com/", "https://example.com/f"]
+
+
+def test_without_feed_links_the_usual_paths_are_tried_in_order():
+    atom = feed_file("atom.xml")
+    site = Site(
+        {
+            "https://notes.example.com/about": httpx2.Response(
+                200, headers=HTML, content=page("<title>About</title>")
+            ),
+            # /feed is missing, and /rss.xml is a page.
+            "https://notes.example.com/rss.xml": httpx2.Response(
+                200, headers=HTML, content=page("")
+            ),
+            "https://notes.example.com/atom.xml": httpx2.Response(200, content=atom),
+        }
+    )
+
+    found = discover(site, "https://notes.example.com/about")
+
+    assert isinstance(found, Feed)
+    assert found.url == "https://notes.example.com/atom.xml"
+    assert site.asked == [
+        "https://notes.example.com/about",
+        "https://notes.example.com/feed",
+        "https://notes.example.com/rss.xml",
+        "https://notes.example.com/atom.xml",
+    ]
+
+
+def test_no_feed_found_names_the_url_masked():
+    site = Site(
+        {
+            "https://example.com/?token=s3cret": httpx2.Response(
+                200, headers=HTML, content=page("")
+            ),
+            "https://example.com/feed": httpx2.ConnectError("refused"),
+        }
+    )
+
+    with pytest.raises(NoFeedFound) as raised:
+        discover(site, "https://example.com/?token=s3cret")
+
+    assert str(raised.value) == "No feed found at https://example.com/?token=***"
+    assert len(site.asked) == 4
+
+
+def test_a_single_feed_link_that_is_no_feed_is_reported():
+    site = Site(
+        {
+            "https://example.com/": httpx2.Response(
+                200,
+                headers=HTML,
+                content=page(
+                    '<link rel="alternate" type="application/rss+xml" href="/f">'
+                ),
+            ),
+            "https://example.com/f": httpx2.Response(200, content=page("")),
+        }
+    )
+
+    with pytest.raises(NotAFeed):
+        discover(site, "https://example.com/")
+
+
+@pytest.mark.parametrize(
+    ("answer", "message"),
+    [
+        (httpx2.Response(404), "https://***@example.com/feed answered 404"),
+        (
+            httpx2.ConnectError("refused"),
+            "Could not fetch https://***@example.com/feed: refused",
+        ),
+    ],
+)
+def test_an_unreachable_url_is_reported(answer, message):
+    url = "https://user:pass@example.com/feed"
+    site = Site({url: answer})
+
+    with pytest.raises(SourceUnreachable) as raised:
+        discover(site, url)
+
+    assert str(raised.value) == message
+    assert isinstance(raised.value.__cause__, FetchError | None)
+
+
+# Fetching a stored source
+
+
+def test_a_fetch_sends_the_given_headers_and_parses_a_2xx_answer():
+    url = "https://blog.example.com/feed/"
+    site = Site({url: httpx2.Response(200, headers=XML, content=feed_file("rss.xml"))})
+
+    polled = run(site, lambda f: RSS.fetch(f, url, {"If-None-Match": '"v1"'}))
+
+    assert site.headers[0]["if-none-match"] == '"v1"'
+    assert polled.fetched.status == 200
+    assert polled.feed is not None
+    assert len(polled.feed.entries) == 2
+
+
+@pytest.mark.parametrize("status", [304, 410, 429, 500])
+def test_a_fetch_returns_other_statuses_unparsed(status):
+    url = "https://blog.example.com/feed/"
+    site = Site({url: httpx2.Response(status)})
+
+    polled = run(site, lambda f: RSS.fetch(f, url))
+
+    assert (polled.fetched.status, polled.feed) == (status, None)
+
+
+def test_a_fetch_of_something_else_than_a_feed_fails():
+    url = "https://blog.example.com/feed/"
+    site = Site({url: httpx2.Response(200, headers=HTML, content=page(""))})
+
+    with pytest.raises(NotAFeed):
+        run(site, lambda f: RSS.fetch(f, url))
+
+
+def test_a_fetch_without_an_answer_raises_the_fetch_error():
+    url = "https://blog.example.com/feed/"
+    site = Site({url: httpx2.ConnectError("refused")})
+
+    with pytest.raises(FetchError):
+        run(site, lambda f: RSS.fetch(f, url))
+
+
+# The kind
+
+
+@pytest.mark.parametrize(
+    ("url", "accepted"),
+    [
+        ("https://blog.example.com/", True),
+        ("http://blog.example.com/feed.xml", True),
+        ("blog.example.com/feed", False),
+        ("ftp://blog.example.com/feed", False),
+        ("https:///feed", False),
+    ],
+)
+def test_accepts_any_http_url(url, accepted):
+    assert RSS.accepts(url) is accepted
+
+
+def test_opml_writes_the_feed_url():
+    assert RSS.name == "rss"
+    assert RSS.opml_url("https://user:pass@example.com/feed") == (
+        "https://user:pass@example.com/feed"
+    )

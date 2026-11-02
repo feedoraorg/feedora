@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xml:lang="en-GB">
+  <title type="html">Notes &amp;amp; &lt;b&gt;links&lt;/b&gt;</title>
+  <id>urn:example:notes</id>
+  <updated>2026-11-01T10:00:00Z</updated>
+  <link rel="self" href="https://notes.example.com/atom.xml"/>
+  <entry>
+    <id>urn:example:notes:2</id>
+    <title type="html">&lt;em&gt;Deux&lt;/em&gt; &amp;amp; trois</title>
+    <link rel="alternate" href="https://notes.example.com/deux"/>
+    <link rel="replies" href="https://notes.example.com/deux/comments"/>
+    <author><name>Grace</name></author>
+    <updated>2026-10-31T23:15:00+01:00</updated>
+    <content type="html" xml:lang="fr">&lt;p&gt;Le texte&lt;/p&gt;</content>
+  </entry>
+  <entry>
+    <id>urn:example:notes:1</id>
+    <title>Plain &lt;title&gt;</title>
+    <link href="https://notes.example.com/one"/>
+    <published>2026-10-30T08:00:00Z</published>
+    <updated>2026-10-30T09:00:00Z</updated>
+    <summary>Summary only</summary>
+  </entry>
+</feed>

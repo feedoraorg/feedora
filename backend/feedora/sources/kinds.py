@@ -1,0 +1,77 @@
+"""The `SourceKind` protocol: what each kind of source provides."""
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from typing import Protocol
+
+from feedora.core.http import Fetched, Fetcher
+from feedora.items.storage import Entry
+
+
+@dataclass(frozen=True)
+class Feed:
+    """A source's feed, parsed."""
+
+    url: str
+    """The URL to store for the source: the one requested, before redirects."""
+    title: str
+    entries: tuple[Entry, ...]
+
+
+@dataclass(frozen=True)
+class FeedLink:
+    """One of several feeds found on a page, for the user to pick from."""
+
+    url: str
+    title: str | None
+
+
+@dataclass(frozen=True)
+class Polled:
+    """The answer to a fetch of a source: parsed when its status is 2xx."""
+
+    fetched: Fetched
+    feed: Feed | None
+
+
+class SourceError(Exception):
+    """The URL gives no usable source. The message can be shown to the user."""
+
+
+class NoFeedFound(SourceError):
+    pass
+
+
+class NotAFeed(SourceError):
+    """A source's URL answered with something that isn't its feed."""
+
+
+class SourceUnreachable(SourceError):
+    """The URL could not be fetched, or answered with an error status."""
+
+
+class SourceKind(Protocol):
+    name: str
+    """The value of `sources.kind`."""
+    default_icon: str
+    """The frontend icon shown for a source of this kind that has none."""
+
+    def accepts(self, url: str) -> bool:
+        """Whether a pasted URL is for this kind."""
+        ...
+
+    async def discover(self, fetcher: Fetcher, url: str) -> Feed | list[FeedLink]:
+        """The source a pasted URL leads to, or the feeds to choose from when there
+        are several. Raises SourceError."""
+        ...
+
+    async def fetch(
+        self, fetcher: Fetcher, url: str, headers: Mapping[str, str] | None = None
+    ) -> Polled:
+        """One fetch of a source's stored URL. Raises FetchError when no response
+        came, NotAFeed when a 2xx response can't be parsed."""
+        ...
+
+    def opml_url(self, url: str) -> str:
+        """The `xmlUrl` that OPML export writes for a source's stored URL."""
+        ...

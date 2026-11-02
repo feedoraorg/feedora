@@ -28,7 +28,7 @@ def add_source(db, kind="rss", url="https://example.com/feed") -> int:
 def item(db, item_id):
     return db.reader.execute(
         "SELECT url, url_key, title, author, published_at, first_seen_at,"
-        " feed_content_z FROM items WHERE id = ?",
+        " feed_content_z, lang FROM items WHERE id = ?",
         (item_id,),
     ).fetchone()
 
@@ -58,6 +58,7 @@ ENTRY = Entry(
     author="Ada",
     published_at=datetime(2026, 11, 1, 12, 0, tzinfo=UTC),
     content="<p>The feed text</p>",
+    lang="fr",
 )
 
 
@@ -66,11 +67,14 @@ def test_a_new_entry_becomes_an_item_with_one_appearance(db):
     stored = store_entry(db.writer, source, ENTRY, NOW)
 
     assert stored.outcome is Outcome.NEW
-    url, key, title, author, published, first_seen, content = item(db, stored.item_id)
+    url, key, title, author, published, first_seen, content, lang = item(
+        db, stored.item_id
+    )
     assert (url, key) == (ENTRY.url, "https://example.com/2026/11/post")
     assert (title, author) == ("Éléphants à Paris", "Ada")
     assert (published, first_seen) == ("2026-11-01T12:00:00Z", "2026-11-01T10:00:00Z")
     assert decompress(content) == "<p>The feed text</p>"
+    assert lang == "fr"
     assert appearances(db) == [
         (stored.item_id, source, "post-1", None, "2026-11-01T10:00:00Z")
     ]
@@ -157,8 +161,9 @@ def test_a_later_entry_fills_only_the_gaps(db):
     )
     store_entry(db.writer, blog, ENTRY, LATER)
 
-    _, _, title, author, published, _, content = item(db, first.item_id)
+    _, _, title, author, published, _, content, lang = item(db, first.item_id)
     assert (title, author, published) == ("Elephants", "Ada", "2026-11-01T12:00:00Z")
+    assert lang == "fr"
     assert decompress(content) == "<p>Story text</p>"
     assert appearances(db)[0][3] == "https://news.ycombinator.com/item?id=42"
 

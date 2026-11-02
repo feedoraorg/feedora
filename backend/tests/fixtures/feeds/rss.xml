@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/"
+     xmlns:dc="http://purl.org/dc/elements/1.1/">
+  <channel>
+    <title>Le  Journal
+      d'exemple</title>
+    <link>https://blog.example.com/</link>
+    <language>fr-FR</language>
+    <item>
+      <title>Éléphants &amp; girafes</title>
+      <link>https://blog.example.com/2026/11/elephants</link>
+      <guid isPermaLink="false">post-1</guid>
+      <dc:creator>Ada</dc:creator>
+      <pubDate>Sun, 01 Nov 2026 09:30:00 +0100</pubDate>
+      <description>A short summary</description>
+      <content:encoded><![CDATA[<p>The full text</p><iframe src="https://www.youtube.com/embed/abc"></iframe><img src="/images/elephant.jpg">]]></content:encoded>
+      <comments>https://blog.example.com/2026/11/elephants#comments</comments>
+    </item>
+    <item>
+      <title>Relative link, no guid</title>
+      <link>/2026/10/relative</link>
+      <description>&lt;p&gt;Only a summary&lt;/p&gt;</description>
+      <comments>javascript:alert(1)</comments>
+    </item>
+    <item>
+      <title>No link: not an article</title>
+      <description>Nothing to open</description>
+    </item>
+    <item>
+      <title>A broken link</title>
+      <link>https://[broken/post</link>
+    </item>
+    <item>
+      <title>Not a web page</title>
+      <link>mailto:ada@example.com</link>
+    </item>
+  </channel>
+</rss>

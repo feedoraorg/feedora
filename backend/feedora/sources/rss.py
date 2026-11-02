@@ -1,0 +1,253 @@
+"""RSS and Atom feeds, given directly or found from a page URL.
+
+A page is searched for `<link rel="alternate">` feed links in its head, then the
+site's `/feed`, `/rss.xml` and `/atom.xml` are tried. Parsing runs on the parsing
+thread and turns each entry into a plain `Entry`.
+"""
+
+import codecs
+import html
+import io
+import re
+from collections.abc import Mapping
+from datetime import UTC, datetime
+from html.parser import HTMLParser
+from time import struct_time
+from typing import Any
+from urllib.parse import urljoin, urlsplit
+
+import feedparser
+
+from feedora.core.http import Fetched, Fetcher, FetchError, Purpose, mask_url
+from feedora.core.threads import on_parsing_thread
+from feedora.items.storage import Entry
+from feedora.sources.kinds import (
+    Feed,
+    FeedLink,
+    NoFeedFound,
+    NotAFeed,
+    Polled,
+    SourceUnreachable,
+)
+
+FEED_TYPES = ("application/rss+xml", "application/atom+xml", "application/rdf+xml")
+# Tried in this order at the site's root when a page links to no feed.
+GUESSED_PATHS = ("/feed", "/rss.xml", "/atom.xml")
+# A feed keeps its newest entries past this, so a huge or hostile feed can't
+# flood the database. News feeds carry far fewer.
+MAX_ENTRIES = 200
+
+
+class Rss:
+    name = "rss"
+    default_icon = "rss"
+
+    def accepts(self, url: str) -> bool:
+        """Any http(s) URL: the kinds with their own sites are asked first."""
+        return _is_web(url)
+
+    async def discover(self, fetcher: Fetcher, url: str) -> Feed | list[FeedLink]:
+        fetched = await _get(fetcher, url)
+        found = await on_parsing_thread(_read, fetched, url)
+        if isinstance(found, Feed):
+            return found
+        if len(found) > 1:
+            return found
+        if found:
+            [link] = found
+            return await self._feed_at(fetcher, link.url)
+        for path in GUESSED_PATHS:
+            guess = urljoin(fetched.url, path)
+            try:
+                return await self._feed_at(fetcher, guess)
+            except (SourceUnreachable, NotAFeed):
+                continue
+        raise NoFeedFound(f"No feed found at {mask_url(url)}")
+
+    async def _feed_at(self, fetcher: Fetcher, url: str) -> Feed:
+        fetched = await _get(fetcher, url)
+        return await on_parsing_thread(_parse_or_raise, fetched, url)
+
+    async def fetch(
+        self, fetcher: Fetcher, url: str, headers: Mapping[str, str] | None = None
+    ) -> Polled:
+        fetched = await fetcher.fetch(url, Purpose.FEED, headers)
+        if not 200 <= fetched.status < 300:
+            return Polled(fetched, None)
+        return Polled(fetched, await on_parsing_thread(_parse_or_raise, fetched, url))
+
+    def opml_url(self, url: str) -> str:
+        return url
+
+
+RSS = Rss()
+
+
+async def _get(fetcher: Fetcher, url: str) -> Fetched:
+    try:
+        fetched = await fetcher.fetch(url, Purpose.FEED)
+    except FetchError as error:
+        raise SourceUnreachable(f"Could not fetch {mask_url(url)}: {error}") from error
+    if not 200 <= fetched.status < 300:
+        raise SourceUnreachable(f"{mask_url(url)} answered {fetched.status}")
+    return fetched
+
+
+def _read(fetched: Fetched, url: str) -> Feed | list[FeedLink]:
+    """The feed `fetched` is, else the feed links of the page it is."""
+    return parse(fetched, url) or feed_links(fetched)
+
+
+def _parse_or_raise(fetched: Fetched, url: str) -> Feed:
+    feed = parse(fetched, url)
+    if feed is None:
+        raise NotAFeed(f"{mask_url(url)} is not an RSS or Atom feed")
+    return feed
+
+
+def parse(fetched: Fetched, url: str) -> Feed | None:
+    """The feed in a response's body, or None when the body is no feed.
+
+    feedparser tolerates malformed feeds. Its HTML sanitizer is off: the feed
+    content is stored as given, and the extractor later reads it, iframes
+    included, as untrusted HTML.
+    """
+    parsed = feedparser.parse(
+        # A stream: bytes or a string would be tried as a file name, and a
+        # string as a URL to fetch.
+        io.BytesIO(fetched.body),
+        response_headers={
+            # The charset, and the base for relative links.
+            "content-type": fetched.headers.get("Content-Type", ""),
+            "content-location": fetched.url,
+        },
+        sanitize_html=False,
+    )
+    # No version: HTML or another document that holds no feed.
+    if not parsed.get("version"):
+        return None
+    channel = parsed.feed
+    feed_lang = primary_subtag(channel.get("language"))
+    entries = [e for raw in parsed.entries if (e := _entry(raw, feed_lang))]
+    if len(entries) > MAX_ENTRIES:
+        # Newest first; undated entries keep their place in the feed, after them.
+        entries.sort(key=lambda e: e.published_at or _UNDATED, reverse=True)
+    return Feed(
+        url=url,
+        title=_text(channel, "title") or urlsplit(url).hostname or url,
+        entries=tuple(entries[:MAX_ENTRIES]),
+    )
+
+
+_UNDATED = datetime.min.replace(tzinfo=UTC)
+
+
+def _entry(raw: Mapping[str, Any], lang: str | None) -> Entry | None:
+    url: str = raw.get("link") or ""
+    # An entry without a web page is not an article.
+    if not _is_web(url):
+        return None
+    # The full content when the feed has it, else the summary; HTML first.
+    contents = raw.get("content") or [raw.get("summary_detail") or {}]
+    content = next((c for c in contents if "html" in c.get("type", "")), contents[0])
+    comments: str = raw.get("comments") or ""
+    # Asked with `in` first: a missing `updated_parsed` is otherwise mapped to
+    # `published_parsed`, with a deprecation warning.
+    updated = raw.get("updated_parsed") if "updated_parsed" in raw else None
+    return Entry(
+        guid=raw.get("id") or url,
+        url=url,
+        title=_text(raw, "title"),
+        author=raw.get("author") or None,
+        published_at=_time(raw.get("published_parsed")) or _time(updated),
+        content=content.get("value") or None,
+        comments_url=comments if _is_web(comments) else None,
+        lang=lang,
+    )
+
+
+def _is_web(url: str) -> bool:
+    try:
+        parts = urlsplit(url)
+    except ValueError:  # such as a broken IPv6 address
+        return False
+    return parts.scheme in ("http", "https") and bool(parts.hostname)
+
+
+def _text(element: Mapping[str, Any], name: str) -> str:
+    """A title as plain text: an HTML one loses its tags and entities."""
+    value = element.get(name) or ""
+    detail = element.get(f"{name}_detail") or {}
+    if "html" in detail.get("type", ""):
+        value = html.unescape(re.sub(r"<[^>]*>", "", value))
+    return " ".join(value.split())
+
+
+def _time(value: struct_time | None) -> datetime | None:
+    """feedparser's times are UTC."""
+    if value is None:
+        return None
+    try:
+        return datetime(*value[:6], tzinfo=UTC)
+    except ValueError:
+        return None
+
+
+def primary_subtag(tag: str | None) -> str | None:
+    """`fr` for `fr-FR` or `fr_FR`; None for anything that is no language tag."""
+    primary = re.split(r"[-_]", (tag or "").strip(), maxsplit=1)[0].lower()
+    return primary if re.fullmatch(r"[a-z]{2,3}", primary) else None
+
+
+def feed_links(fetched: Fetched) -> list[FeedLink]:
+    """The RSS and Atom links in a page's head, in order and without repeats."""
+    finder = _LinkFinder()
+    finder.feed(_decode(fetched))
+    finder.close()
+    links: dict[str, FeedLink] = {}
+    for href, title in finder.found:
+        try:
+            url = urljoin(fetched.url, href.strip())
+        except ValueError:  # such as a broken IPv6 address
+            continue
+        if _is_web(url) and url not in links:
+            links[url] = FeedLink(url, " ".join(title.split()) or None)
+    return list(links.values())
+
+
+_BOMS = (
+    (codecs.BOM_UTF8, "utf-8"),
+    (codecs.BOM_UTF16_LE, "utf-16-le"),
+    (codecs.BOM_UTF16_BE, "utf-16-be"),
+)
+
+
+def _decode(fetched: Fetched) -> str:
+    """A page's text: its byte-order mark wins, then its header's charset."""
+    for bom, encoding in _BOMS:
+        if fetched.body.startswith(bom):
+            return fetched.body[len(bom) :].decode(encoding, "replace")
+    content_type = fetched.headers.get("Content-Type", "")
+    charset = re.search(r"charset=[\"']?([\w.:-]+)", content_type, re.IGNORECASE)
+    try:
+        return fetched.body.decode(charset[1] if charset else "utf-8", "replace")
+    except LookupError:
+        return fetched.body.decode("utf-8", "replace")
+
+
+class _LinkFinder(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self.found: list[tuple[str, str]] = []
+        self._in_body = False
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag == "body":
+            self._in_body = True
+        if tag != "link" or self._in_body:
+            return
+        values = {name: value or "" for name, value in attrs}
+        rel = values.get("rel", "").lower().split()
+        kind = values.get("type", "").partition(";")[0].strip().lower()
+        if "alternate" in rel and kind in FEED_TYPES and values.get("href"):
+            self.found.append((values["href"], values.get("title", "")))
