@@ -1,0 +1,11 @@
+/* Over the content, so a banner never moves what the user is reading. */
+.region {
+	position: fixed;
+	inset-inline: 0;
+	inset-block-start: calc(var(--space-2) + env(safe-area-inset-top));
+	z-index: 60;
+	display: flex;
+	justify-content: center;
+	padding-inline: var(--space-4);
+	pointer-events: none;
+}

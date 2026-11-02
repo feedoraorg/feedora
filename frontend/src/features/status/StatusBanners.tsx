@@ -1,0 +1,51 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
+import { t } from "../../lib/i18n";
+import { Banner } from "../../ui/Banner";
+import styles from "./StatusBanners.module.css";
+import { isNewVersion, STATUS_KEY } from "./status";
+import { useStatus } from "./useStatus";
+
+/** The connection and new-version banners, top center over the content. Runs
+    the status poll. */
+export function StatusBanners() {
+	const { data, isUnreachable } = useStatus();
+	useRefreshOnReconnect(isUnreachable);
+
+	let banner = null;
+	if (isUnreachable) {
+		banner = <Banner>{t("banner.unreachable")}</Banner>;
+	} else if (isNewVersion(data?.version, import.meta.env.FEEDORA_VERSION)) {
+		// Never reloads by itself: the user may be reading or typing.
+		banner = (
+			<Banner
+				action={{
+					label: t("banner.reload"),
+					onPress: () => window.location.reload(),
+				}}
+			>
+				{t("banner.newVersion")}
+			</Banner>
+		);
+	}
+	// Always mounted, so that screen readers announce what appears in it.
+	return (
+		<div role="status" className={styles.region}>
+			{banner}
+		</div>
+	);
+}
+
+/** Refetches every other query once Feedora answers again. */
+function useRefreshOnReconnect(isUnreachable: boolean) {
+	const queryClient = useQueryClient();
+	const wasUnreachable = useRef(false);
+	useEffect(() => {
+		if (wasUnreachable.current && !isUnreachable) {
+			void queryClient.invalidateQueries({
+				predicate: (query) => query.queryKey[0] !== STATUS_KEY[0],
+			});
+		}
+		wasUnreachable.current = isUnreachable;
+	}, [isUnreachable, queryClient]);
+}

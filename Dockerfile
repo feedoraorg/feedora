@@ -8,6 +8,8 @@ WORKDIR /frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
 COPY frontend/ ./
+# The build reads the version from it (vite.config.ts).
+COPY backend/pyproject.toml /backend/
 RUN npm run build
 
 FROM python:3.13-slim-trixie AS backend

@@ -17,4 +17,6 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 - The Feedora logo as the browser tab icon and the home-screen icon on iPhone and iPad.
 - Feedora can be installed as an app from Chrome, Edge and Android, opening in its own window with the Feedora icon, and the browser's toolbar follows the light or dark theme.
 - Feedora refuses to fetch feeds, pages and icons from private, loopback or other local network addresses, including through redirects or DNS answers that change, so feeds on the local network can't be added. Behind an outbound proxy, which resolves names itself, only addresses written in the URL and `localhost` names are refused.
+- When Feedora can't be reached, a "Can't reach Feedora, retrying…" banner shows until it answers again, then the open views refresh. After a server update, a "New version available" banner offers to reload; the page never reloads by itself.
+- Short notices appear at the bottom, one at a time, for 6 seconds; when they offer Undo, `z` undoes too.
 - The server serves the web app itself, compressed and with long-lived caching of its files, and sends a strict Content Security Policy that also forbids embedding Feedora in other sites.

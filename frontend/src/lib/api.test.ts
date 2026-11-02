@@ -63,10 +63,26 @@ test("falls back to the detail for a code without a UI string", async () => {
 });
 
 test("a response that is not a problem is an unknown error", async () => {
-	reply(new Response("<h1>Bad Gateway</h1>", { status: 502 }));
+	reply(new Response("<h1>Internal Server Error</h1>", { status: 500 }));
 	const error = await failure(api("get", "/api/status"));
-	expect([error.status, error.code]).toEqual([502, "unknown"]);
+	expect([error.status, error.code]).toEqual([500, "unknown"]);
 	expect(error.message).toBe("Something went wrong. Try again.");
+});
+
+test.each([502, 503, 504])(
+	"a proxy's %i while Feedora is down is a network error",
+	async (status) => {
+		reply(new Response("<h1>Bad Gateway</h1>", { status }));
+		const error = await failure(api("get", "/api/status"));
+		expect([error.status, error.code]).toEqual([status, "network_error"]);
+	},
+);
+
+test("a gateway status from Feedora itself keeps its problem code", async () => {
+	const problem = { code: "provider_unavailable", detail: "Try later." };
+	reply(Response.json(problem, { status: 503, headers: PROBLEM }));
+	const error = await failure(api("get", "/api/status"));
+	expect([error.status, error.code]).toEqual([503, "provider_unavailable"]);
 });
 
 test("an unreachable server is a network error", async () => {

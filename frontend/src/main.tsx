@@ -7,6 +7,7 @@ import "./styles/tokens.css";
 import "./styles/fonts.css";
 import "./styles/global.css";
 import { UiProvider } from "./ui/Provider";
+import { Toasts } from "./ui/Toast";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("#root is missing from index.html");
@@ -16,6 +17,7 @@ createRoot(root).render(
 		<QueryClientProvider client={queryClient}>
 			<UiProvider>
 				<Shell />
+				<Toasts />
 			</UiProvider>
 		</QueryClientProvider>
 	</StrictMode>,

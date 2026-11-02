@@ -5,6 +5,7 @@ import { createRoot } from "react-dom/client";
 import "../../src/styles/tokens.css";
 import "../../src/styles/fonts.css";
 import "../../src/styles/global.css";
+import { Banner } from "../../src/ui/Banner";
 import { Button } from "../../src/ui/Button";
 import { Dialog, DialogActions, DialogTrigger } from "../../src/ui/Dialog";
 import { IconButton } from "../../src/ui/IconButton";
@@ -16,6 +17,8 @@ import { RadioGroup } from "../../src/ui/RadioGroup";
 import { Select } from "../../src/ui/Select";
 import { Switch } from "../../src/ui/Switch";
 import { TextField } from "../../src/ui/TextField";
+import { Toasts } from "../../src/ui/Toast";
+import { showToast } from "../../src/ui/toasts";
 import styles from "./UiKit.module.css";
 
 const themes = [
@@ -37,6 +40,7 @@ const intervals = [
 
 function UiKit() {
 	const [theme, setTheme] = useState<(typeof themes)[number]["id"]>("system");
+	const [unread, setUnread] = useState(12);
 	return (
 		<main className={styles.page}>
 			<h1>UI kit</h1>
@@ -76,6 +80,27 @@ function UiKit() {
 						)}
 					</Dialog>
 				</DialogTrigger>
+			</section>
+
+			<section className={styles.row} aria-label="Notices">
+				<div role="status">
+					<Banner action={{ label: "Reload", onPress: () => {} }}>
+						New version available
+					</Banner>
+				</div>
+				<p>{unread} unread</p>
+				<Button
+					onPress={() => {
+						const before = unread;
+						setUnread(0);
+						showToast(`Marked ${before} articles as read`, {
+							onUndo: () => setUnread(before),
+						});
+					}}
+				>
+					Mark all as read
+				</Button>
+				<Button onPress={() => showToast("Link copied")}>Copy link</Button>
 			</section>
 
 			<section className={styles.fields} aria-label="Fields">
@@ -119,6 +144,7 @@ createRoot(root).render(
 	<StrictMode>
 		<UiProvider>
 			<UiKit />
+			<Toasts />
 		</UiProvider>
 	</StrictMode>,
 );

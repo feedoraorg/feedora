@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { StatusBanners } from "../features/status/StatusBanners";
 import { t } from "../lib/i18n";
 import { useRoute } from "./router";
 import styles from "./Shell.module.css";
@@ -40,6 +41,7 @@ function WithSidebar({ children }: { children: ReactNode }) {
 				<p className={styles.appName}>{t("app.name")}</p>
 			</nav>
 			{children}
+			<StatusBanners />
 		</div>
 	);
 }

@@ -27,6 +27,12 @@ const states: Record<string, (page: Page) => Promise<void>> = {
 			page.getByRole("alertdialog", { name: "Delete this source?" }),
 		).toBeVisible();
 	},
+	toast: async (page) => {
+		await page.getByRole("button", { name: "Mark all as read" }).click();
+		await expect(page.getByRole("alertdialog")).toContainText(
+			"Marked 12 articles as read",
+		);
+	},
 	select: async (page) => {
 		await page.getByRole("button", { name: /Check for new articles/ }).click();
 		await expect(page.getByRole("listbox")).toBeVisible();
@@ -88,4 +94,40 @@ test("a select changes its value from the keyboard", async ({ page }) => {
 	await expect(select).toHaveText("Every hour");
 	// The chevron only: the option's check mark stays in the list.
 	await expect(select.locator("svg")).toHaveCount(1);
+});
+
+test("a toast's Undo reverts its action, also with z", async ({ page }) => {
+	await page.goto("/ui-kit.html");
+	const markAll = page.getByRole("button", { name: "Mark all as read" });
+	const toast = page.getByRole("alertdialog");
+
+	await markAll.click();
+	await expect(page.getByText("0 unread")).toBeVisible();
+	await toast.getByRole("button", { name: "Undo" }).click();
+	await expect(page.getByText("12 unread")).toBeVisible();
+	await expect(toast).toBeHidden();
+
+	await markAll.click();
+	await page.keyboard.press("z");
+	await expect(page.getByText("12 unread")).toBeVisible();
+	await expect(toast).toBeHidden();
+	// Without a toast, z does nothing.
+	await page.keyboard.press("z");
+	await expect(page.getByText("12 unread")).toBeVisible();
+});
+
+test("one toast shows at a time, for 6 s", async ({ page }) => {
+	await page.clock.install();
+	await page.goto("/ui-kit.html");
+	const toast = page.getByRole("alertdialog");
+	await page.getByRole("button", { name: "Mark all as read" }).click();
+	await page.getByRole("button", { name: "Copy link" }).click();
+	await expect(toast).toHaveCount(1);
+	await expect(toast).toContainText("Link copied");
+	// The pointer stays off the toast, which would pause its timer.
+	await page.mouse.move(0, 0);
+	await page.clock.runFor(5900);
+	await expect(toast).toBeVisible();
+	await page.clock.runFor(200);
+	await expect(toast).toBeHidden();
 });

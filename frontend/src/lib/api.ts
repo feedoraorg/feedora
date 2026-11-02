@@ -7,8 +7,8 @@ type Result<P extends keyof paths, M> = (paths[P][M & keyof paths[P]] & {
 })["response"];
 
 /** A failed request; `message` is the UI string for `code`, else the server's
- * English `detail`. Path and query parameters and request bodies join with their
- * first route. */
+ * English `detail`. `network_error` means Feedora can't be reached. Path and
+ * query parameters and request bodies join with their first route. */
 export class ApiError extends Error {
 	constructor(
 		readonly status: number,
@@ -18,6 +18,8 @@ export class ApiError extends Error {
 		super(message);
 	}
 }
+
+const GATEWAY_ERRORS = new Set([502, 503, 504]);
 
 export async function api<
 	P extends keyof paths,
@@ -44,6 +46,14 @@ export async function api<
 	}
 	const isProblem =
 		response.headers.get("Content-Type") === "application/problem+json";
+	// A reverse proxy answers so while Feedora is down or restarting.
+	if (!isProblem && GATEWAY_ERRORS.has(response.status)) {
+		throw new ApiError(
+			response.status,
+			"network_error",
+			t("error.network_error"),
+		);
+	}
 	const problem =
 		(isProblem && (await response.json().catch(() => null))) || {};
 	const code = typeof problem.code === "string" ? problem.code : "unknown";

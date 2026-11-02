@@ -1,8 +1,19 @@
+import { readFileSync } from "node:fs";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
+// The backend's version, which the status poll reports: the app offers a
+// reload once the two differ.
+const pyproject = readFileSync(
+	new URL("../backend/pyproject.toml", import.meta.url),
+	"utf8",
+);
+const version = /^version = "([^"]+)"$/m.exec(pyproject)?.[1];
+if (!version) throw new Error("backend/pyproject.toml has no version");
+
 export default defineConfig({
 	plugins: [react()],
+	define: { "import.meta.env.FEEDORA_VERSION": JSON.stringify(version) },
 	server: {
 		// The backend's default listen port (FEEDORA_PORT).
 		proxy: { "/api": "http://127.0.0.1:8080" },
