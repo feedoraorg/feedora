@@ -8,9 +8,11 @@ from datetime import UTC, datetime
 import pytest
 from starlette.datastructures import Headers
 
+from feedora.app import create_app
 from feedora.auth.accounts import create_account
 from feedora.auth.passwords import hash_password
 from feedora.auth.sessions import COOKIE_NAME, create_session
+from feedora.core.config import load_config
 from feedora.core.db import transaction
 
 PASSWORD = "Feedora1"
@@ -111,3 +113,27 @@ def _sign_in(app) -> dict[str, str]:
 def _password_hash() -> str:
     # scrypt takes about 0.1 s: once for the whole run.
     return hash_password(PASSWORD)
+
+
+@pytest.fixture
+def app(tmp_path):
+    env = {
+        "FEEDORA_PUBLIC_URL": "https://feedora.example.com",
+        "FEEDORA_DATA_DIR": str(tmp_path),
+    }
+    return create_app(load_config(env))
+
+
+@pytest.fixture
+def run(app, sign_in):
+    """Runs a test body in the started app, with the writer connection and the
+    headers of a signed-in browser."""
+
+    def run(body):
+        async def started():
+            async with app.router.lifespan_context(app):
+                return await body(app.state.db.writer, sign_in(app))
+
+        return asyncio.run(started())
+
+    return run

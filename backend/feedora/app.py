@@ -23,7 +23,7 @@ from feedora.core.db import DatabaseError, start_database
 from feedora.core.http import Fetcher
 from feedora.core.jobs import Runner
 from feedora.core.logging import setup_logging
-from feedora.items import listing
+from feedora.items import listing, reader, state
 from feedora.sources import routes as sources
 from feedora.system import health, status
 
@@ -80,6 +80,8 @@ def create_app(config: Config | None = None, static_dir: Path = STATIC_DIR) -> F
     signed_in.include_router(login.signed_in_router)
     signed_in.include_router(status.router)
     signed_in.include_router(listing.router)
+    signed_in.include_router(reader.router)
+    signed_in.include_router(state.router)
     signed_in.include_router(sources.router)
     app.include_router(signed_in)
     # Last, since its fallback answers every path the routes above don't.

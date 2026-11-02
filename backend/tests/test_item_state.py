@@ -1,0 +1,479 @@
+import json
+from datetime import timedelta
+
+import pytest
+from articles import NOW, add_item, add_source, set_state
+
+from feedora.core.db import db_time
+
+ORIGIN = "https://feedora.example.com"
+
+
+async def send(app, asgi_get, headers, method, path, body):
+    reply = await asgi_get(
+        app,
+        path,
+        {**headers, "content-type": "application/json"},
+        method=method,
+        content=json.dumps(body).encode(),
+    )
+    return reply.status, json.loads(reply.body) if reply.body else None
+
+
+def state_of(db, item_id):
+    row = db.execute(
+        "SELECT read_at, read_via, starred_at, feedback, feedback_at, read_seconds,"
+        " read_seconds_at FROM item_state WHERE item_id = ?",
+        (item_id,),
+    ).fetchone()
+    names = "read_at read_via starred_at feedback feedback_at read_seconds"
+    return (
+        dict(zip([*names.split(), "read_seconds_at"], row, strict=True))
+        if row
+        else None
+    )
+
+
+def change(run, app, asgi_get, *bodies, before=None):
+    """Sends each state change to one article in turn. Returns each answer and
+    the stored state after each."""
+
+    async def body(db, headers):
+        item_id = add_item(db, add_source(db), 1)
+        if before:
+            before(db, item_id)
+        results = []
+        for change in bodies:
+            reply = await send(
+                app, asgi_get, headers, "PUT", f"/api/items/{item_id}/state", change
+            )
+            results.append((*reply, state_of(db, item_id)))
+        return results
+
+    return run(body)
+
+
+def test_opening_marks_an_article_read(run, app, asgi_get):
+    [(status, answer, state)] = change(
+        run, app, asgi_get, {"read": True, "read_via": "open"}
+    )
+    assert status == 200
+    assert answer == {"read": True, "starred": False, "feedback": None}
+    assert state["read_via"] == "open"
+    assert state["read_at"] is not None
+
+
+def test_marking_read_twice_keeps_the_first_time_and_an_open_wins(run, app, asgi_get):
+    [manual, again, opened, manual_after] = change(
+        run,
+        app,
+        asgi_get,
+        {"read": True},
+        {"read": True},
+        {"read": True, "read_via": "open"},
+        {"read": True, "read_via": "manual"},
+    )
+    assert manual[2]["read_via"] == "manual"
+    assert again[2] == manual[2]
+    assert opened[2] == {**manual[2], "read_via": "open"}
+    assert manual_after[2] == opened[2]
+
+
+def test_marking_read_by_hand_keeps_it_read_through_an_undo(run, app, asgi_get):
+    def before(db, item_id):
+        set_state(db, item_id, read_at=NOW)
+        db.execute("UPDATE item_state SET read_via = 'bulk'")
+
+    [(_, _, state)] = change(run, app, asgi_get, {"read": True}, before=before)
+    assert (state["read_at"], state["read_via"]) == (db_time(NOW), "manual")
+
+
+def test_marking_unread_clears_the_read_state_only(run, app, asgi_get):
+    def before(db, item_id):
+        set_state(db, item_id, read_at=NOW, starred_at=NOW)
+        db.execute("UPDATE item_state SET read_via = 'open', read_seconds = 40")
+
+    [(status, answer, state)] = change(
+        run, app, asgi_get, {"read": False}, before=before
+    )
+    assert status == 200
+    assert answer == {"read": False, "starred": True, "feedback": None}
+    assert (state["read_at"], state["read_via"]) == (None, None)
+    assert (state["starred_at"], state["read_seconds"]) == (db_time(NOW), 40)
+
+
+def test_starring_keeps_the_first_star_time_and_unstarring_clears_it(
+    run, app, asgi_get
+):
+    [star, again, unstar] = change(
+        run, app, asgi_get, {"starred": True}, {"starred": True}, {"starred": False}
+    )
+    assert star[1] == {"read": False, "starred": True, "feedback": None}
+    assert star[2]["starred_at"] is not None
+    assert again[2] == star[2]
+    assert unstar[1]["starred"] is False
+    assert unstar[2]["starred_at"] is None
+
+
+def test_a_star_never_marks_read(run, app, asgi_get):
+    [(_, answer, state)] = change(run, app, asgi_get, {"starred": True})
+    assert answer["read"] is False
+    assert state["read_at"] is None
+
+
+def test_a_thumbs_up_leaves_an_unread_article_unread(run, app, asgi_get):
+    [(_, answer, state)] = change(run, app, asgi_get, {"feedback": 1})
+    assert answer == {"read": False, "starred": False, "feedback": 1}
+    assert state["feedback_at"] is not None
+    assert state["read_at"] is None
+
+
+def test_a_thumbs_down_also_marks_an_unread_article_read(run, app, asgi_get):
+    [(_, answer, state)] = change(run, app, asgi_get, {"feedback": -1})
+    assert answer == {"read": True, "starred": False, "feedback": -1}
+    assert state["read_via"] == "manual"
+    assert state["read_at"] == state["feedback_at"]
+
+
+def test_a_thumbs_down_keeps_how_a_read_article_was_read(run, app, asgi_get):
+    def before(db, item_id):
+        set_state(db, item_id, read_at=NOW - timedelta(minutes=5))
+        db.execute("UPDATE item_state SET read_via = 'open'")
+
+    [(_, _, state)] = change(run, app, asgi_get, {"feedback": -1}, before=before)
+    assert (state["read_at"], state["read_via"]) == (
+        db_time(NOW - timedelta(minutes=5)),
+        "open",
+    )
+
+
+def test_undoing_a_thumbs_down_with_mark_unread(run, app, asgi_get):
+    [_, (_, answer, state)] = change(
+        run, app, asgi_get, {"feedback": -1}, {"feedback": None, "read": False}
+    )
+    assert answer == {"read": False, "starred": False, "feedback": None}
+    assert (state["read_at"], state["feedback"], state["feedback_at"]) == (
+        None,
+        None,
+        None,
+    )
+
+
+def test_feedback_switches_and_keeps_its_time_when_unchanged(run, app, asgi_get):
+    [down, same, up, back] = change(
+        run,
+        app,
+        asgi_get,
+        {"feedback": -1},
+        {"feedback": -1},
+        {"feedback": 1},
+        {"feedback": None},
+    )
+    assert same[2] == down[2]
+    assert up[1] == {"read": True, "starred": False, "feedback": 1}
+    assert back[1]["feedback"] is None
+    assert back[2]["feedback_at"] is None
+    # Taking 👍 back leaves the article read.
+    assert back[2]["read_at"] == down[2]["read_at"]
+
+
+def test_a_change_that_changes_nothing_writes_no_row(run, app, asgi_get):
+    [(status, answer, state)] = change(
+        run, app, asgi_get, {"read": False, "starred": False, "feedback": None}
+    )
+    assert status == 200
+    assert answer == {"read": False, "starred": False, "feedback": None}
+    assert state is None
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"read": "yes"},
+        {"starred": 1},
+        {"feedback": 0},
+        {"feedback": "1"},
+        {"read_via": "bulk", "read": True},
+        {"read_via": "open"},
+        {"read_via": "open", "read": False},
+        {"starred": True, "extra": 1},
+    ],
+)
+def test_a_wrong_change_is_refused(run, app, asgi_get, body):
+    [(status, problem, state)] = change(run, app, asgi_get, body)
+    assert (status, problem["code"]) == (422, "validation_error")
+    assert state is None
+
+
+def test_the_state_of_an_unknown_article_is_not_found(run, app, asgi_get):
+    async def body(db, headers):
+        return await send(
+            app, asgi_get, headers, "PUT", "/api/items/9/state", {"read": True}
+        )
+
+    status, problem = run(body)
+    assert (status, problem["code"]) == (404, "not_found")
+
+
+def test_state_changes_need_feedoras_origin(run, app, asgi_get):
+    async def body(db, headers):
+        item_id = add_item(db, add_source(db), 1)
+        return await send(
+            app,
+            asgi_get,
+            {**headers, "origin": "https://evil.example.com"},
+            "PUT",
+            f"/api/items/{item_id}/state",
+            {"read": True},
+        )
+
+    status, problem = run(body)
+    assert (status, problem["code"]) == (403, "origin_refused")
+
+
+def test_state_is_kept_per_user(run, app, asgi_get):
+    async def body(db, headers):
+        item_id = add_item(db, add_source(db), 1)
+        [other] = db.execute(
+            "INSERT INTO users (username, password_hash, role, created_at)"
+            " VALUES ('other', 'x', 'admin', '2026-11-01T09:00:00Z') RETURNING id"
+        ).fetchone()
+        set_state(db, item_id, read_at=NOW, starred_at=NOW, user_id=other)
+        reply = await send(
+            app,
+            asgi_get,
+            headers,
+            "PUT",
+            f"/api/items/{item_id}/state",
+            {"feedback": 1},
+        )
+        rows = db.execute(
+            "SELECT user_id, read_at IS NOT NULL, starred_at IS NOT NULL, feedback"
+            " FROM item_state ORDER BY user_id"
+        ).fetchall()
+        return reply, rows
+
+    (_, answer), rows = run(body)
+    assert answer == {"read": False, "starred": False, "feedback": 1}
+    assert rows == [(1, 0, 0, 1), (2, 1, 1, None)]
+
+
+# Mark all as read and its Undo
+
+
+async def mark_read(app, asgi_get, headers, **body):
+    return await send(app, asgi_get, headers, "POST", "/api/items/mark-read", body)
+
+
+def read_items(db):
+    rows = db.execute(
+        "SELECT item_id, read_via FROM item_state WHERE read_at IS NOT NULL"
+        " ORDER BY item_id"
+    )
+    return dict(rows.fetchall())
+
+
+def test_mark_all_read_marks_the_unread_articles_up_to_the_marker(run, app, asgi_get):
+    async def body(db, headers):
+        source = add_source(db)
+        items = [add_item(db, source, n, NOW + timedelta(seconds=n)) for n in range(6)]
+        set_state(db, items[1], read_at=NOW)
+        db.execute("UPDATE item_state SET read_via = 'open'")
+        # Starred but unread: marked too.
+        set_state(db, items[2], starred_at=NOW)
+        # items[4] and items[5] arrived after the user's view was loaded.
+        reply = await mark_read(app, asgi_get, headers, view="stream", up_to=items[3])
+        return items, reply, read_items(db)
+
+    items, (status, answer), read = run(body)
+    assert status == 200
+    assert answer == {"ids": [items[0], items[2], items[3]]}
+    assert read == {
+        items[0]: "bulk",
+        items[1]: "open",
+        items[2]: "bulk",
+        items[3]: "bulk",
+    }
+
+
+def test_mark_all_read_in_a_source_leaves_other_sources_unread(run, app, asgi_get):
+    async def body(db, headers):
+        one, other = add_source(db), add_source(db)
+        mine = add_item(db, one, 1)
+        shared = add_item(db, one, 2)
+        add_item(db, other, 3, url="https://example.com/2")
+        add_item(db, other, 4)
+        reply = await mark_read(
+            app, asgi_get, headers, view="source", id=one, up_to=shared
+        )
+        return [mine, shared], reply, read_items(db)
+
+    mine, (_, answer), read = run(body)
+    assert answer == {"ids": mine}
+    assert sorted(read) == mine
+
+
+def test_mark_all_read_in_starred_follows_the_star_order(run, app, asgi_get):
+    async def body(db, headers):
+        source = add_source(db)
+        items = [add_item(db, source, n) for n in range(5)]
+        # Starred in another order than they arrived: listed 3, 0, 4, then 2,
+        # starred after the user's view was loaded.
+        for item_id, minutes in [(items[4], 1), (items[0], 2), (items[3], 3)]:
+            set_state(db, item_id, starred_at=NOW + timedelta(minutes=minutes))
+        set_state(db, items[2], starred_at=NOW + timedelta(minutes=9))
+        reply = await mark_read(app, asgi_get, headers, view="starred", up_to=items[3])
+        return items, reply, read_items(db)
+
+    items, (_, answer), read = run(body)
+    assert answer == {"ids": [items[0], items[3], items[4]]}
+    assert read == dict.fromkeys(answer["ids"], "bulk")
+
+
+def test_mark_all_read_up_to_an_article_not_in_the_view_is_not_found(
+    run, app, asgi_get
+):
+    async def body(db, headers):
+        source = add_source(db)
+        plain = add_item(db, source, 1)
+        return await mark_read(
+            app, asgi_get, headers, view="starred", up_to=plain
+        ), read_items(db)
+
+    (status, problem), read = run(body)
+    assert (status, problem["code"]) == (404, "not_found")
+    assert read == {}
+
+
+def test_mark_all_read_with_nothing_unread_marks_nothing(run, app, asgi_get):
+    async def body(db, headers):
+        item_id = add_item(db, add_source(db), 1)
+        set_state(db, item_id, read_at=NOW)
+        return await mark_read(app, asgi_get, headers, view="stream", up_to=item_id)
+
+    assert run(body) == (200, {"ids": []})
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"view": "source", "up_to": 1},
+        {"view": "stream", "id": 1, "up_to": 1},
+        {"view": "stream"},
+        {"view": "stream", "up_to": 0},
+    ],
+)
+def test_a_wrong_mark_all_read_is_refused(run, app, asgi_get, body):
+    async def body_(db, headers):
+        add_item(db, add_source(db), 1)
+        reply = await mark_read(app, asgi_get, headers, **body)
+        return reply, read_items(db)
+
+    (status, problem), read = run(body_)
+    assert (status, problem["code"]) == (422, "validation_error")
+    assert read == {}
+
+
+def test_mark_all_read_in_an_unknown_source_is_not_found(run, app, asgi_get):
+    async def body(db, headers):
+        return await mark_read(app, asgi_get, headers, view="source", id=9, up_to=1)
+
+    status, problem = run(body)
+    assert (status, problem["code"]) == (404, "not_found")
+
+
+def test_undo_marks_unread_what_mark_all_read_marked(run, app, asgi_get):
+    async def body(db, headers):
+        source = add_source(db)
+        items = [add_item(db, source, n) for n in range(4)]
+        set_state(db, items[0], read_at=NOW)
+        db.execute("UPDATE item_state SET read_via = 'manual'")
+        _, marked = await mark_read(
+            app, asgi_get, headers, view="stream", up_to=items[-1]
+        )
+        # Opened before the Undo: stays read.
+        await send(
+            app,
+            asgi_get,
+            headers,
+            "PUT",
+            f"/api/items/{items[1]}/state",
+            {"read": True, "read_via": "open"},
+        )
+        # Ids Mark all as read didn't mark are left alone.
+        undo = await send(
+            app,
+            asgi_get,
+            headers,
+            "POST",
+            "/api/items/mark-unread",
+            {"ids": [*marked["ids"], items[0], 999]},
+        )
+        return items, marked, undo, read_items(db)
+
+    items, marked, (status, answer), read = run(body)
+    assert marked == {"ids": items[1:]}
+    assert status == 200
+    assert answer == {"ids": items[2:]}
+    assert read == {items[0]: "manual", items[1]: "open"}
+
+
+# Reading time
+
+
+async def add_time(app, asgi_get, headers, item_id, seconds):
+    return await send(
+        app,
+        asgi_get,
+        headers,
+        "POST",
+        f"/api/items/{item_id}/reading-time",
+        {"seconds": seconds},
+    )
+
+
+def test_reading_time_adds_up_without_marking_read(run, app, asgi_get):
+    async def body(db, headers):
+        item_id = add_item(db, add_source(db), 1)
+        first = await add_time(app, asgi_get, headers, item_id, 25)
+        second = await add_time(app, asgi_get, headers, item_id, 40)
+        return first, second, state_of(db, item_id)
+
+    first, second, state = run(body)
+    assert first == second == (204, None)
+    assert state["read_seconds"] == 65
+    assert state["read_seconds_at"] is not None
+    assert state["read_at"] is None
+
+
+def test_reading_time_keeps_the_rest_of_the_state(run, app, asgi_get):
+    async def body(db, headers):
+        item_id = add_item(db, add_source(db), 1)
+        set_state(db, item_id, read_at=NOW, starred_at=NOW)
+        await add_time(app, asgi_get, headers, item_id, 30)
+        return state_of(db, item_id)
+
+    state = run(body)
+    assert (state["read_at"], state["starred_at"]) == (db_time(NOW), db_time(NOW))
+    assert state["read_seconds"] == 30
+
+
+@pytest.mark.parametrize("seconds", [0, -5, 86_401, 1.5])
+def test_a_wrong_reading_time_is_refused(run, app, asgi_get, seconds):
+    async def body(db, headers):
+        item_id = add_item(db, add_source(db), 1)
+        return await add_time(app, asgi_get, headers, item_id, seconds), state_of(
+            db, item_id
+        )
+
+    (status, problem), state = run(body)
+    assert (status, problem["code"]) == (422, "validation_error")
+    assert state is None
+
+
+def test_reading_time_for_an_unknown_article_is_not_found(run, app, asgi_get):
+    async def body(db, headers):
+        return await add_time(app, asgi_get, headers, 9, 30)
+
+    status, problem = run(body)
+    assert (status, problem["code"]) == (404, "not_found")

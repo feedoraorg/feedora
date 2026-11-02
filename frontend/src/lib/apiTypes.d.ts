@@ -17,6 +17,23 @@ export type Headline = {
 	published_at: string | null;
 };
 
+export type Item = {
+	id: number;
+	title: string;
+	url: string;
+	author: string | null;
+	published_at: string | null;
+	first_seen_at: string;
+	sources: ItemSource[];
+	text: string | null;
+	content_from: "page" | "feed" | "fallback" | "none" | "pdf" | null;
+	lang: string | null;
+	word_count: number;
+	read: boolean;
+	starred: boolean;
+	feedback: -1 | 1 | null;
+};
+
 export type ItemPage = {
 	items: ItemRow[];
 	next_cursor: string | null;
@@ -34,6 +51,18 @@ export type ItemRow = {
 	label: "title_only" | "pdf" | null;
 };
 
+export type ItemSource = {
+	id: number;
+	title: string;
+	comments_url: string | null;
+};
+
+export type ItemState = {
+	read: boolean;
+	starred: boolean;
+	feedback: -1 | 1 | null;
+};
+
 export type JobProgress = {
 	name: string;
 	backlog: number;
@@ -44,6 +73,20 @@ export type Login = {
 	password: string;
 };
 
+export type MarkRead = {
+	view: View;
+	id?: number | null;
+	up_to: number;
+};
+
+export type MarkUnread = {
+	ids: number[];
+};
+
+export type MarkedItems = {
+	ids: number[];
+};
+
 export type Pasted = {
 	url: string;
 };
@@ -51,6 +94,10 @@ export type Pasted = {
 export type Preview = {
 	source: SourcePreview | null;
 	feeds: FeedChoice[];
+};
+
+export type ReadingTime = {
+	seconds: number;
 };
 
 export type RowSource = {
@@ -87,6 +134,13 @@ export type SourcePreview = {
 	icon_url: string | null;
 	default_icon: string;
 	headlines: Headline[];
+};
+
+export type StateChange = {
+	read?: boolean | null;
+	read_via?: "open" | "manual";
+	starred?: boolean | null;
+	feedback?: -1 | 1 | null;
 };
 
 export type Status = {
@@ -155,6 +209,52 @@ export interface paths {
 			};
 			body: never;
 			response: ItemPage;
+		};
+	};
+	"/api/items/{item_id}": {
+		get: {
+			path: {
+				item_id: number;
+			};
+			query: never;
+			body: never;
+			response: Item;
+		};
+	};
+	"/api/items/{item_id}/state": {
+		put: {
+			path: {
+				item_id: number;
+			};
+			query: never;
+			body: StateChange;
+			response: ItemState;
+		};
+	};
+	"/api/items/mark-read": {
+		post: {
+			path: never;
+			query: never;
+			body: MarkRead;
+			response: MarkedItems;
+		};
+	};
+	"/api/items/mark-unread": {
+		post: {
+			path: never;
+			query: never;
+			body: MarkUnread;
+			response: MarkedItems;
+		};
+	};
+	"/api/items/{item_id}/reading-time": {
+		post: {
+			path: {
+				item_id: number;
+			};
+			query: never;
+			body: ReadingTime;
+			response: null;
 		};
 	};
 	"/api/sources/preview": {

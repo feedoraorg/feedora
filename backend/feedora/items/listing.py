@@ -76,12 +76,7 @@ async def list_items(
     """One page of a view. `id` names the source of the source view. `unread`
     keeps only unread articles."""
     db = request.app.state.db.reader
-    if (view is View.SOURCE) != (id is not None):
-        raise Problem(
-            422, "validation_error", "id: given with view=source, and only then"
-        )
-    if view is View.SOURCE and not _source_exists(db, id):
-        raise Problem(404, "not_found", "This source doesn't exist.")
+    check_view(db, view, id)
     after = decode_key(cursor, "cursor") if cursor else None
     with snapshot(db):
         return find_page(db, session.user_id, view, id, unread, after)
@@ -96,23 +91,7 @@ def find_page(
     after: tuple[str, int] | None,
 ) -> ItemPage:
     # Only fixed fragments are joined into the SQL; values are bound.
-    if view is View.STARRED:
-        key, item = "s.starred_at", "s.item_id"
-        join = "JOIN item_state s ON s.item_id = i.id AND s.user_id = :user"
-        where = ["s.starred_at IS NOT NULL"]
-    else:
-        key, item = "i.first_seen_at", "i.id"
-        join = "LEFT JOIN item_state s ON s.item_id = i.id AND s.user_id = :user"
-        where = []
-    if source_id is not None:
-        where.append(
-            # EXISTS lets the scan follow the sort order and stop after a page,
-            # however many articles the source has.
-            "EXISTS (SELECT 1 FROM item_sources a"
-            " WHERE a.item_id = i.id AND a.source_id = :source)"
-        )
-    if unread:
-        where.append("s.read_at IS NULL")
+    key, item, join, where = view_sql(view, source_id is not None, unread)
     if after:
         where.append(f"({key}, {item}) < (:key, :id)")
     rows = db.execute(
@@ -138,6 +117,31 @@ def find_page(
         next_cursor=encode_key(last[7], last[0]) if last else None,
         newest=newest_marker(db),
     )
+
+
+def view_sql(
+    view: View, of_source: bool, unread: bool
+) -> tuple[str, str, str, list[str]]:
+    """The sort key, item id, join and conditions that select a view's articles,
+    as fixed SQL fragments. Values are bound as :user and :source."""
+    if view is View.STARRED:
+        key, item = "s.starred_at", "s.item_id"
+        join = "JOIN item_state s ON s.item_id = i.id AND s.user_id = :user"
+        where = ["s.starred_at IS NOT NULL"]
+    else:
+        key, item = "i.first_seen_at", "i.id"
+        join = "LEFT JOIN item_state s ON s.item_id = i.id AND s.user_id = :user"
+        where = []
+    if of_source:
+        where.append(
+            # EXISTS lets the scan follow the sort order and stop after a page,
+            # however many articles the source has.
+            "EXISTS (SELECT 1 FROM item_sources a"
+            " WHERE a.item_id = i.id AND a.source_id = :source)"
+        )
+    if unread:
+        where.append("s.read_at IS NULL")
+    return key, item, join, where
 
 
 def newest_marker(db: sqlite3.Connection) -> str | None:
@@ -181,9 +185,17 @@ def _sources_of(
     return sources
 
 
-def _source_exists(db: sqlite3.Connection, source_id: int | None) -> bool:
-    row = db.execute("SELECT 1 FROM sources WHERE id = ?", (source_id,)).fetchone()
-    return row is not None
+def check_view(db: sqlite3.Connection, view: View, source_id: int | None) -> None:
+    """Refuses a source id without the source view or the reverse, and a source
+    that doesn't exist."""
+    if (view is View.SOURCE) != (source_id is not None):
+        raise Problem(
+            422, "validation_error", "id: given with view=source, and only then"
+        )
+    if view is View.SOURCE:
+        row = db.execute("SELECT 1 FROM sources WHERE id = ?", (source_id,))
+        if row.fetchone() is None:
+            raise Problem(404, "not_found", "This source doesn't exist.")
 
 
 def encode_key(key: str, item_id: int) -> str:
