@@ -35,6 +35,8 @@ class Polled:
 
     fetched: Fetched
     feed: Feed | None
+    moved_to: str | None = None
+    """The URL to store for the source from now on, after a permanent redirect."""
 
 
 class SourceError(Exception):

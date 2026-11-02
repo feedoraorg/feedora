@@ -80,6 +80,10 @@ class Fetched:
     """Read only for 2xx responses; empty for the others and for a PDF."""
     pdf: bool = False
     """A page that is a PDF document: its body is not downloaded."""
+    moved_to: str | None = None
+    """Where the permanent redirects (301, 308) at the start of the chain led,
+    or None when the first answer was no permanent redirect. A temporary one
+    (302, 303, 307) ends the part that counts."""
 
 
 class Fetcher:
@@ -137,12 +141,17 @@ class Fetcher:
         self, url: str, purpose: Purpose, headers: Mapping[str, str] | None
     ) -> Fetched:
         request = self._client.build_request("GET", url, headers=headers)
+        moved_to, permanent = None, True
         for _ in range(MAX_REDIRECTS + 1):
             response = await self._client.send(request, stream=True)
             try:
                 if response.next_request is None:
-                    return await _read(response, purpose)
+                    fetched = await _read(response, purpose)
+                    return replace(fetched, moved_to=moved_to)
                 request = response.next_request
+                permanent = permanent and response.status_code in (301, 308)
+                if permanent:
+                    moved_to = str(request.url)
             finally:
                 await response.aclose()
         raise FetchError(f"More than {MAX_REDIRECTS} redirects")

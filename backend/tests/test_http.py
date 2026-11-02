@@ -372,3 +372,34 @@ def test_honors_proxy_environment(monkeypatch):
         assert not proxied("https://direct.example.com/")
     finally:
         asyncio.run(fetcher.aclose())
+
+
+def chain(*statuses: int):
+    """Redirects with the given statuses, from /0 on, then the feed."""
+
+    def handler(request):
+        hop = int(request.url.path.strip("/"))
+        if hop < len(statuses):
+            location = f"https://feed.example.com/{hop + 1}"
+            return httpx2.Response(statuses[hop], headers={"Location": location})
+        return httpx2.Response(200, text="feed")
+
+    return handler
+
+
+@pytest.mark.parametrize(
+    ("statuses", "moved_to"),
+    [
+        ((), None),
+        ((301,), "https://feed.example.com/1"),
+        ((308, 301), "https://feed.example.com/2"),
+        ((301, 307, 301), "https://feed.example.com/1"),
+        ((302, 301), None),
+        ((303,), None),
+    ],
+)
+def test_tells_where_the_permanent_redirects_led(statuses, moved_to):
+    fetched = fetch(chain(*statuses), url="https://feed.example.com/0")
+
+    assert fetched.moved_to == moved_to
+    assert fetched.url == f"https://feed.example.com/{len(statuses)}"

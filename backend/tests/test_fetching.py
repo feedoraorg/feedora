@@ -1,0 +1,616 @@
+import asyncio
+import random
+import sqlite3
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from email.utils import format_datetime
+from pathlib import Path
+
+import httpx2
+import pytest
+from starlette.datastructures import State
+
+from feedora.core.db import db_time, start_database
+from feedora.core.http import Fetcher
+from feedora.core.jobs import Pass
+from feedora.sources import fetching, rss
+from feedora.sources.fetching import FetchLoop, schedule_now
+
+FIXTURES = Path(__file__).parent / "fixtures"
+HN_SEARCH = (FIXTURES / "hn" / "search.json").read_bytes()
+XML = {"Content-Type": "application/rss+xml; charset=utf-8"}
+NOW = datetime(2026, 11, 2, 10, 0, tzinfo=UTC)
+INTERVAL = timedelta(minutes=30)
+FEED_URL = "https://blog.example.com/feed"
+
+
+def feed(*links: str) -> bytes:
+    items = "".join(
+        f"<item><title>Post {n}</title><link>{url}</link></item>"
+        for n, url in enumerate(links)
+    )
+    return (
+        '<?xml version="1.0"?><rss version="2.0"><channel><title>Blog</title>'
+        f"{items}</channel></rss>"
+    ).encode()
+
+
+POSTS = feed("https://blog.example.com/1", "https://blog.example.com/2")
+
+
+class Clock:
+    def __init__(self) -> None:
+        self.now = NOW
+
+    def __call__(self) -> datetime:
+        return self.now
+
+
+class Jitter(random.Random):
+    """Draws what each test sets: `uniform` returns its bound at `at` (0 low, 1
+    high), `random` returns `at`."""
+
+    at = 0.5
+
+    def uniform(self, a: float, b: float) -> float:
+        return a + (b - a) * self.at
+
+    def random(self) -> float:
+        return self.at
+
+
+class Site:
+    """Answers each URL with the next of its queued responses, the last one
+    repeated, and records the requests."""
+
+    def __init__(self, answers) -> None:
+        self.answers = {url: list(a) for url, a in answers.items()}
+        self.requests: list[httpx2.Request] = []
+
+    def __call__(self, request: httpx2.Request) -> httpx2.Response:
+        self.requests.append(request)
+        queue = self.answers.get(str(request.url).partition("?")[0])
+        if not queue:
+            return httpx2.Response(404)
+        answer = queue.pop(0) if len(queue) > 1 else queue[0]
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+
+@dataclass
+class World:
+    """A database, a clock, the jitter, and a fetch loop on them."""
+
+    db: sqlite3.Connection
+    state: State
+    clock: Clock
+    jitter: Jitter
+    loop: FetchLoop
+
+    def run(self, site: Site, times: int = 1) -> list[Pass]:
+        """Run `times` passes, the fetcher asking `site`."""
+
+        async def passes():
+            self.state.fetcher = Fetcher(transport=httpx2.MockTransport(site))
+            try:
+                return [await self.loop.run_pass() for _ in range(times)]
+            finally:
+                await self.state.fetcher.aclose()
+
+        return asyncio.run(passes())
+
+
+@pytest.fixture
+def world(tmp_path):
+    db = start_database(tmp_path)
+    state = State()
+    state.db = db
+    clock, jitter = Clock(), Jitter()
+    loop = FetchLoop(state, lambda: INTERVAL, now=clock, rng=jitter)
+    yield World(db.writer, state, clock, jitter, loop)
+    db.close()
+
+
+def add_source(db, url=FEED_URL, kind="rss", status="active", due=NOW, **fields):
+    columns = {
+        "kind": kind,
+        "url": url,
+        "title": "Blog",
+        "status": status,
+        "next_fetch_at": due and db_time(due),
+        "created_at": db_time(NOW),
+        **fields,
+    }
+    [source_id] = db.execute(
+        f"INSERT INTO sources ({', '.join(columns)})"
+        f" VALUES ({', '.join('?' * len(columns))}) RETURNING id",
+        tuple(columns.values()),
+    ).fetchone()
+    return source_id
+
+
+def source(db, source_id):
+    row = db.execute(
+        "SELECT url, status, etag, last_modified, next_fetch_at, last_fetch_at,"
+        " error_count, error_since, last_error FROM sources WHERE id = ?",
+        (source_id,),
+    ).fetchone()
+    names = [
+        "url",
+        "status",
+        "etag",
+        "last_modified",
+        "next_fetch_at",
+        "last_fetch_at",
+        "error_count",
+        "error_since",
+        "last_error",
+    ]
+    return dict(zip(names, row, strict=True))
+
+
+def items(db):
+    return [url for [url] in db.execute("SELECT url FROM items ORDER BY id")]
+
+
+def later(delta: timedelta) -> str:
+    return db_time(NOW + delta)
+
+
+# Due sources and the interval
+
+
+def test_a_due_source_is_fetched_and_its_entries_stored(world):
+    source_id = add_source(world.db)
+    site = Site({FEED_URL: [httpx2.Response(200, headers=XML, content=POSTS)]})
+
+    [done] = world.run(site)
+
+    assert items(world.db) == [
+        "https://blog.example.com/1",
+        "https://blog.example.com/2",
+    ]
+    stored = source(world.db, source_id)
+    assert stored["last_fetch_at"] == db_time(NOW)
+    assert stored["next_fetch_at"] == later(INTERVAL)
+    assert done == Pass(backlog=0, next_check=INTERVAL.total_seconds())
+
+
+def test_entries_already_stored_are_not_stored_again(world):
+    add_source(world.db)
+    site = Site({FEED_URL: [httpx2.Response(200, headers=XML, content=POSTS)]})
+    world.run(site)
+    world.clock.now = NOW + INTERVAL
+
+    world.run(site)
+
+    assert len(items(world.db)) == 2
+    assert world.db.execute("SELECT count(*) FROM item_sources").fetchone() == (2,)
+
+
+@pytest.mark.parametrize(("at", "factor"), [(0.0, 0.9), (1.0, 1.1)])
+def test_the_interval_has_ten_percent_jitter(world, at, factor):
+    source_id = add_source(world.db)
+    world.jitter.at = at
+    world.run(Site({FEED_URL: [httpx2.Response(200, headers=XML, content=POSTS)]}))
+
+    assert source(world.db, source_id)["next_fetch_at"] == later(INTERVAL * factor)
+
+
+def test_sources_not_due_paused_or_gone_are_not_fetched(world):
+    add_source(world.db, due=NOW + timedelta(seconds=1))
+    add_source(world.db, url="https://b.example.com/feed", status="paused")
+    add_source(world.db, url="https://c.example.com/feed", status="gone", due=None)
+    site = Site({})
+
+    [done] = world.run(site)
+
+    assert site.requests == []
+    assert done.next_check == 1.0
+
+
+def test_with_no_active_source_the_loop_waits_to_be_woken(world):
+    add_source(world.db, status="paused")
+
+    assert world.run(Site({})) == [Pass(backlog=0, next_check=None)]
+
+
+def test_a_long_backlog_goes_on_in_the_next_pass(world, monkeypatch):
+    monkeypatch.setattr(fetching, "PER_PASS", 2)
+    for n in range(3):
+        add_source(world.db, url=f"https://{n}.example.com/feed")
+    site = Site({})
+
+    first, second = world.run(site, times=2)
+
+    assert first == Pass(backlog=1, next_check=0)
+    assert second.backlog == 0
+    assert len(site.requests) == 3
+
+
+def test_overdue_sources_are_spread_over_five_minutes_at_startup(world):
+    overdue = add_source(world.db, due=NOW - timedelta(hours=3))
+    new = add_source(world.db, url="https://b.example.com/feed")
+    future = add_source(world.db, url="https://c.example.com/feed", due=NOW + INTERVAL)
+    paused = add_source(
+        world.db, url="https://d.example.com/feed", status="paused", due=NOW
+    )
+    world.jitter.at = 0.5
+
+    world.loop.spread_overdue()
+
+    for source_id in (overdue, new):
+        assert source(world.db, source_id)["next_fetch_at"] == later(
+            timedelta(minutes=2, seconds=30)
+        )
+    assert source(world.db, future)["next_fetch_at"] == later(INTERVAL)
+    assert source(world.db, paused)["next_fetch_at"] == db_time(NOW)
+
+
+def test_hacker_news_sources_are_fetched_too(world):
+    add_source(world.db, url="https://news.ycombinator.com/", kind="hn")
+    site = Site(
+        {
+            "https://hn.algolia.com/api/v1/search": [
+                httpx2.Response(
+                    200,
+                    headers={"Content-Type": "application/json"},
+                    content=HN_SEARCH,
+                )
+            ]
+        }
+    )
+
+    world.run(site)
+
+    assert items(world.db)
+
+
+# Conditional requests and server hints
+
+
+def test_requests_are_conditional_and_a_304_changes_nothing(world):
+    source_id = add_source(world.db)
+    validators = {"ETag": '"v1"', "Last-Modified": "Mon, 02 Nov 2026 09:00:00 GMT"}
+    site = Site(
+        {
+            FEED_URL: [
+                httpx2.Response(200, headers={**XML, **validators}, content=POSTS),
+                httpx2.Response(304),
+            ]
+        }
+    )
+    world.run(site)
+    world.clock.now = NOW + INTERVAL
+
+    world.run(site)
+
+    first, second = site.requests
+    assert "if-none-match" not in first.headers
+    assert second.headers["if-none-match"] == '"v1"'
+    assert second.headers["if-modified-since"] == validators["Last-Modified"]
+    stored = source(world.db, source_id)
+    assert (stored["etag"], stored["last_modified"]) == (
+        '"v1"',
+        validators["Last-Modified"],
+    )
+    assert stored["next_fetch_at"] == later(INTERVAL * 2)
+    assert stored["error_count"] == 0
+
+
+def test_a_new_response_without_validators_clears_them(world):
+    source_id = add_source(world.db, etag='"v1"', last_modified="yesterday")
+    world.run(Site({FEED_URL: [httpx2.Response(200, headers=XML, content=POSTS)]}))
+
+    stored = source(world.db, source_id)
+    assert (stored["etag"], stored["last_modified"]) == (None, None)
+
+
+@pytest.mark.parametrize(
+    ("headers", "next_fetch"),
+    [
+        ({"Cache-Control": "public, max-age=3600"}, timedelta(hours=1)),
+        # Shorter than the interval: the interval wins.
+        ({"Cache-Control": "max-age=60"}, INTERVAL),
+        # No answer can stop a source: 12 hours at most.
+        ({"Cache-Control": "max-age=31536000"}, timedelta(hours=12)),
+    ],
+)
+def test_cache_control_max_age_delays_the_next_fetch(world, headers, next_fetch):
+    source_id = add_source(world.db)
+    response = httpx2.Response(200, headers={**XML, **headers}, content=POSTS)
+    world.run(Site({FEED_URL: [response]}))
+
+    assert source(world.db, source_id)["next_fetch_at"] == later(next_fetch)
+
+
+@pytest.mark.parametrize(
+    ("status", "retry_after", "next_fetch"),
+    [
+        (429, "7200", timedelta(hours=2)),
+        (
+            503,
+            format_datetime(NOW + timedelta(hours=3), usegmt=True),
+            timedelta(hours=3),
+        ),
+        (429, "999999", timedelta(hours=12)),
+        # Unreadable: the backoff alone.
+        (503, "soon", INTERVAL),
+    ],
+)
+def test_retry_after_delays_the_next_fetch(world, status, retry_after, next_fetch):
+    source_id = add_source(world.db)
+    response = httpx2.Response(status, headers={"Retry-After": retry_after})
+    world.run(Site({FEED_URL: [response]}))
+
+    stored = source(world.db, source_id)
+    assert stored["next_fetch_at"] == later(next_fetch)
+    assert stored["last_error"] == f"The feed answered {status}"
+
+
+# Errors
+
+
+def test_failures_back_off_exponentially_up_to_twelve_hours(world):
+    source_id = add_source(world.db)
+    site = Site({FEED_URL: [httpx2.Response(500)]})
+    delays = []
+    for _ in range(7):
+        world.run(site)
+        stored = source(world.db, source_id)
+        next_at = datetime.fromisoformat(stored["next_fetch_at"])
+        delays.append(next_at - world.clock.now)
+        world.clock.now = next_at
+
+    hours = [delay / timedelta(hours=1) for delay in delays]
+    assert hours == [0.5, 1, 2, 4, 8, 12, 12]
+    assert stored["error_count"] == 7
+    assert stored["error_since"] == db_time(NOW)
+    assert stored["status"] == "active"
+
+
+def test_a_success_clears_the_errors(world):
+    source_id = add_source(world.db)
+    site = Site(
+        {
+            FEED_URL: [
+                httpx2.Response(500),
+                httpx2.Response(200, headers=XML, content=POSTS),
+            ]
+        }
+    )
+    world.run(site)
+    world.clock.now = NOW + INTERVAL
+
+    world.run(site)
+
+    stored = source(world.db, source_id)
+    assert (stored["error_count"], stored["error_since"], stored["last_error"]) == (
+        0,
+        None,
+        None,
+    )
+    assert stored["next_fetch_at"] == db_time(world.clock.now + INTERVAL)
+
+
+def test_the_last_error_hides_secrets_in_the_url(world):
+    url = "https://blog.example.com/feed?token=s3cret"
+    source_id = add_source(world.db, url=url)
+    site = Site({FEED_URL: [httpx2.Response(200, headers=XML, content=b"<html/>")]})
+
+    world.run(site)
+
+    error = source(world.db, source_id)["last_error"]
+    assert error == "https://blog.example.com/feed?token=*** is not an RSS or Atom feed"
+
+
+def test_a_network_failure_is_recorded(world):
+    source_id = add_source(world.db)
+    world.run(Site({FEED_URL: [httpx2.ConnectError("Connection refused")]}))
+
+    stored = source(world.db, source_id)
+    assert stored["last_error"] == "Connection refused"
+    assert stored["last_fetch_at"] == db_time(NOW)
+    assert stored["next_fetch_at"] == later(INTERVAL)
+
+
+def test_a_crash_on_one_source_spares_the_others(world, monkeypatch):
+    broken = add_source(world.db, url="https://broken.example.com/feed")
+    fine = add_source(world.db)
+    parse = rss.parse
+
+    def crash_on_broken(fetched, url):
+        if "broken" in url:
+            raise RuntimeError("parser crash")
+        return parse(fetched, url)
+
+    monkeypatch.setattr(rss, "parse", crash_on_broken)
+    response = httpx2.Response(200, headers=XML, content=POSTS)
+    site = Site({FEED_URL: [response], "https://broken.example.com/feed": [response]})
+
+    world.run(site)
+
+    error = "Unexpected error while reading the feed"
+    assert source(world.db, broken)["last_error"] == error
+    assert source(world.db, fine)["last_error"] is None
+    assert len(items(world.db)) == 2
+
+
+def test_a_source_deleted_during_its_fetch_is_left_alone(world):
+    source_id = add_source(world.db)
+
+    def delete_then_answer(request):
+        world.db.execute("DELETE FROM sources WHERE id = ?", (source_id,))
+        return httpx2.Response(200, headers=XML, content=POSTS)
+
+    async def one_pass():
+        world.state.fetcher = Fetcher(
+            transport=httpx2.MockTransport(delete_then_answer)
+        )
+        try:
+            return await world.loop.run_pass()
+        finally:
+            await world.state.fetcher.aclose()
+
+    assert asyncio.run(one_pass()) == Pass(backlog=0, next_check=None)
+    assert items(world.db) == []
+
+
+# Redirects and gone feeds
+
+
+def redirect(status: int, to: str) -> httpx2.Response:
+    return httpx2.Response(status, headers={"Location": to})
+
+
+@pytest.mark.parametrize(
+    ("chain", "stored_url"),
+    [
+        ([301], "https://new.example.com/0"),
+        ([308], "https://new.example.com/0"),
+        ([302], FEED_URL),
+        ([307], FEED_URL),
+        # The URL to keep is the last one reached by permanent redirects only.
+        ([301, 301], "https://new.example.com/1"),
+        ([301, 302], "https://new.example.com/0"),
+        ([302, 301], FEED_URL),
+    ],
+)
+def test_permanent_redirects_rewrite_the_url(world, chain, stored_url):
+    source_id = add_source(world.db)
+    hops = [FEED_URL] + [f"https://new.example.com/{n}" for n in range(len(chain))]
+    answers = {
+        url: [redirect(s, to)]
+        for url, s, to in zip(hops[:-1], chain, hops[1:], strict=True)
+    }
+    answers[hops[-1]] = [httpx2.Response(200, headers=XML, content=POSTS)]
+    world.run(Site(answers))
+
+    stored = source(world.db, source_id)
+    assert stored["url"] == stored_url
+    assert stored["last_error"] is None
+
+
+def test_a_hacker_news_source_keeps_its_url_after_a_redirect(world):
+    source_id = add_source(world.db, url="https://news.ycombinator.com/", kind="hn")
+    api = "https://hn.algolia.com/api/v1/search"
+    site = Site(
+        {
+            api: [redirect(301, "https://hn2.example.com/search")],
+            "https://hn2.example.com/search": [
+                httpx2.Response(
+                    200, headers={"Content-Type": "application/json"}, content=HN_SEARCH
+                )
+            ],
+        }
+    )
+
+    world.run(site)
+
+    assert source(world.db, source_id)["url"] == "https://news.ycombinator.com/"
+
+
+def test_a_410_marks_the_source_gone_and_ends_its_polling(world):
+    source_id = add_source(world.db)
+    site = Site({FEED_URL: [httpx2.Response(410)]})
+
+    [done] = world.run(site)
+
+    stored = source(world.db, source_id)
+    assert (stored["status"], stored["next_fetch_at"]) == ("gone", None)
+    assert stored["last_error"] == "Gone: the feed answered 410"
+    assert done.next_check is None
+
+
+# Fetch now and Refresh all
+
+
+def test_schedule_now_skips_sources_fetched_in_the_last_two_minutes(world):
+    db = world.db
+    later_due = NOW + INTERVAL
+    old = add_source(
+        db, due=later_due, last_fetch_at=db_time(NOW - timedelta(minutes=2))
+    )
+    recent = add_source(
+        db, due=later_due, last_fetch_at=db_time(NOW - timedelta(seconds=119))
+    )
+    never = add_source(db, due=later_due)
+    paused = add_source(db, status="paused", due=later_due)
+
+    assert schedule_now(db, NOW) == 2
+
+    due = {s: source(db, s)["next_fetch_at"] for s in (old, recent, never, paused)}
+    assert due == {
+        old: db_time(NOW),
+        recent: db_time(later_due),
+        never: db_time(NOW),
+        paused: db_time(later_due),
+    }
+
+
+def test_schedule_now_can_take_one_source(world):
+    one = add_source(world.db, due=NOW + INTERVAL)
+    other = add_source(world.db, due=NOW + INTERVAL)
+
+    assert schedule_now(world.db, NOW, one) == 1
+    assert source(world.db, other)["next_fetch_at"] == later(INTERVAL)
+
+
+def test_a_move_to_an_error_keeps_the_url(world):
+    source_id = add_source(world.db)
+    moved = "https://new.example.com/feed"
+    world.run(Site({FEED_URL: [redirect(301, moved)], moved: [httpx2.Response(404)]}))
+
+    stored = source(world.db, source_id)
+    assert stored["url"] == FEED_URL
+    assert stored["last_error"] == "The feed answered 404"
+
+
+def test_a_huge_max_age_waits_twelve_hours(world):
+    source_id = add_source(world.db)
+    headers = {**XML, "Cache-Control": "max-age=" + "9" * 5000}
+    world.run(Site({FEED_URL: [httpx2.Response(200, headers=headers, content=POSTS)]}))
+
+    stored = source(world.db, source_id)
+    assert stored["last_error"] is None
+    assert stored["next_fetch_at"] == later(timedelta(hours=12))
+
+
+def test_a_huge_retry_after_waits_twelve_hours(world):
+    source_id = add_source(world.db)
+    response = httpx2.Response(503, headers={"Retry-After": "9" * 5000})
+    world.run(Site({FEED_URL: [response]}))
+
+    assert source(world.db, source_id)["next_fetch_at"] == later(timedelta(hours=12))
+
+
+def test_validators_that_cant_be_sent_back_are_dropped(world):
+    source_id = add_source(world.db)
+    headers = [
+        (b"Content-Type", b"application/rss+xml"),
+        (b"ETag", b'"caf\xe9"'),
+        (b"Last-Modified", b"Mon, 02 Nov 2026 09:00:00 GMT"),
+    ]
+    site = Site({FEED_URL: [httpx2.Response(200, headers=headers, content=POSTS)]})
+    world.run(site)
+    world.clock.now = NOW + INTERVAL
+
+    world.run(site)
+
+    stored = source(world.db, source_id)
+    assert stored["etag"] is None
+    assert stored["last_error"] is None
+    assert "if-none-match" not in site.requests[1].headers
+
+
+def test_urls_in_error_messages_are_masked(world):
+    source_id = add_source(world.db)
+    moved = "https://new.example.com/feed?key=s3cret"
+    error = httpx2.ConnectError(f"Connection to {moved} refused")
+    world.run(
+        Site({FEED_URL: [redirect(302, moved)], moved.partition("?")[0]: [error]})
+    )
+
+    last_error = source(world.db, source_id)["last_error"]
+    assert last_error == "Connection to https://new.example.com/feed?key=*** refused"

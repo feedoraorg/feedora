@@ -279,4 +279,22 @@ export interface paths {
 			response: Source;
 		};
 	};
+	"/api/sources/refresh": {
+		post: {
+			path: never;
+			query: never;
+			body: never;
+			response: null;
+		};
+	};
+	"/api/sources/{source_id}/fetch": {
+		post: {
+			path: {
+				source_id: number;
+			};
+			query: never;
+			body: never;
+			response: null;
+		};
+	};
 }

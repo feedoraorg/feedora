@@ -1,4 +1,5 @@
-"""`/api/sources`: preview a pasted URL, add it as a source, list the sources.
+"""`/api/sources`: preview a pasted URL, add it as a source, list the sources,
+and fetch them now.
 
 Preview and add run the same kind detection and one fetch. Nothing is stored
 before Add, and Add stores no articles: the fetch loop takes a new source first,
@@ -17,6 +18,7 @@ from feedora.core.db import db_time
 from feedora.core.http import mask_url
 from feedora.core.problems import Problem
 from feedora.items.storage import Entry
+from feedora.sources.fetching import schedule_now
 from feedora.sources.kinds import (
     Feed,
     FeedLink,
@@ -131,8 +133,28 @@ async def add(
         " VALUES (?, ?, ?, ?, ?) RETURNING id",
         (kind.name, feed.url, feed.title, now, now),
     ).fetchone()
+    request.app.state.fetch_job.wake()
     [source] = _sources(db, session.user_id, source_id)
     return source
+
+
+@router.post("/refresh", status_code=204)
+async def refresh(request: Request) -> None:
+    """Refresh all: fetch every active source now, except those fetched in the
+    last 2 minutes."""
+    schedule_now(request.app.state.db.writer, datetime.now(UTC))
+    request.app.state.fetch_job.wake()
+
+
+@router.post("/{source_id}/fetch", status_code=204)
+async def fetch_now(source_id: int, request: Request) -> None:
+    """Fetch now: the source is fetched at once, unless it is paused or gone, or
+    was fetched in the last 2 minutes."""
+    db = request.app.state.db.writer
+    if not db.execute("SELECT 1 FROM sources WHERE id = ?", (source_id,)).fetchone():
+        raise Problem(404, "not_found", "This source doesn't exist.")
+    schedule_now(db, datetime.now(UTC), source_id)
+    request.app.state.fetch_job.wake()
 
 
 @router.get("")

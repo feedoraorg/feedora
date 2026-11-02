@@ -1,6 +1,6 @@
 import asyncio
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import httpx2
@@ -8,6 +8,7 @@ import pytest
 
 from feedora.app import create_app
 from feedora.core.config import load_config
+from feedora.core.db import db_time
 from feedora.core.http import Fetcher
 from feedora.items.storage import Entry, store_entry
 
@@ -605,3 +606,90 @@ def test_adding_needs_feedoras_own_origin(run, call, path):
     status, problem = run(site, body)
     assert (status, problem["code"]) == (403, "origin_refused")
     assert site.asked == []
+
+
+# Fetching
+
+
+async def until(condition) -> None:
+    """Let the loops run until `condition()` holds, a second at most."""
+    async with asyncio.timeout(1):
+        while not condition():
+            await asyncio.sleep(0.01)
+
+
+def item_count(db) -> int:
+    return db.execute("SELECT count(*) FROM items").fetchone()[0]
+
+
+def test_the_fetch_loop_imports_a_new_source_at_once(run, call):
+    site = Site({FEED_URL: httpx2.Response(200, headers=XML, content=RSS_FEED)})
+
+    async def body(db, headers):
+        await call(headers, "POST", "/api/sources", {"url": FEED_URL})
+        await until(lambda: item_count(db) > 0)
+        return db.execute("SELECT last_fetch_at, error_count FROM sources").fetchone()
+
+    last_fetch_at, error_count = run(site, body)
+    assert last_fetch_at is not None
+    assert error_count == 0
+    # Add's own fetch, then the loop's.
+    assert site.asked == [FEED_URL, FEED_URL]
+
+
+def add_fetched_source(db, url: str, fetched_ago: timedelta) -> int:
+    now = datetime.now(UTC)
+    [source_id] = db.execute(
+        "INSERT INTO sources (kind, url, title, next_fetch_at, last_fetch_at,"
+        " created_at) VALUES ('rss', ?, 'Blog', ?, ?, ?) RETURNING id",
+        (
+            url,
+            db_time(now + timedelta(hours=1)),
+            db_time(now - fetched_ago),
+            db_time(now),
+        ),
+    ).fetchone()
+    return source_id
+
+
+def test_refresh_all_fetches_the_sources_not_fetched_in_the_last_two_minutes(run, call):
+    stale_url = "https://stale.example.com/feed"
+    site = Site(
+        {
+            stale_url: httpx2.Response(200, headers=XML, content=RSS_FEED),
+            FEED_URL: httpx2.Response(200, headers=XML, content=RSS_FEED),
+        }
+    )
+
+    async def body(db, headers):
+        add_fetched_source(db, stale_url, timedelta(minutes=10))
+        add_fetched_source(db, FEED_URL, timedelta(minutes=1))
+        status, _ = await call(headers, "POST", "/api/sources/refresh")
+        await until(lambda: item_count(db) > 0)
+        return status
+
+    assert run(site, body) == 204
+    assert site.asked == [stale_url]
+
+
+def test_fetch_now_fetches_one_source(run, call):
+    other_url = "https://other.example.com/feed"
+    site = Site({FEED_URL: httpx2.Response(200, headers=XML, content=RSS_FEED)})
+
+    async def body(db, headers):
+        source_id = add_fetched_source(db, FEED_URL, timedelta(minutes=10))
+        add_fetched_source(db, other_url, timedelta(minutes=10))
+        status, _ = await call(headers, "POST", f"/api/sources/{source_id}/fetch")
+        await until(lambda: item_count(db) > 0)
+        return status
+
+    assert run(site, body) == 204
+    assert site.asked == [FEED_URL]
+
+
+def test_fetch_now_of_an_unknown_source_is_not_found(run, call):
+    async def body(db, headers):
+        return await call(headers, "POST", "/api/sources/9/fetch")
+
+    status, problem = run(Site({}), body)
+    assert (status, problem["code"]) == (404, "not_found")

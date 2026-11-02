@@ -25,6 +25,7 @@ from feedora.core.jobs import Runner
 from feedora.core.logging import setup_logging
 from feedora.items import listing, reader, state
 from feedora.sources import routes as sources
+from feedora.sources.fetching import DEFAULT_INTERVAL, FetchLoop
 from feedora.system import health, status
 
 log = logging.getLogger(__name__)
@@ -111,8 +112,10 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
     )
     # Feeds, pages and icons, for requests and loops alike.
     app.state.fetcher = Fetcher()
-    # Features add their loops here, once they exist.
     app.state.jobs = Runner()
+    fetching = FetchLoop(app.state, interval=lambda: DEFAULT_INTERVAL)
+    fetching.spread_overdue()
+    app.state.fetch_job = app.state.jobs.add("fetch", fetching.run_pass)
     app.state.jobs.start()
     try:
         yield

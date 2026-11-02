@@ -80,9 +80,10 @@ class Rss:
         self, fetcher: Fetcher, url: str, headers: Mapping[str, str] | None = None
     ) -> Polled:
         fetched = await fetcher.fetch(url, Purpose.FEED, headers)
-        if not 200 <= fetched.status < 300:
-            return Polled(fetched, None)
-        return Polled(fetched, await on_parsing_thread(_parse_or_raise, fetched, url))
+        feed = None
+        if 200 <= fetched.status < 300:
+            feed = await on_parsing_thread(_parse_or_raise, fetched, url)
+        return Polled(fetched, feed, moved_to=fetched.moved_to)
 
     def opml_url(self, url: str) -> str:
         return url

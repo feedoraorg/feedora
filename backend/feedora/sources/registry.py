@@ -7,6 +7,8 @@ from feedora.sources.rss import RSS
 # Asked in order: RSS accepts any web address, so the kinds with their own sites
 # come first.
 KINDS: tuple[SourceKind, ...] = (HN, RSS)
+# By `sources.kind`.
+BY_NAME = {kind.name: kind for kind in KINDS}
 SUPPORTED = (
     "Paste the address of an RSS or Atom feed, a web page that links to one, or "
     "a Hacker News page."

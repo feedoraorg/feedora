@@ -1,0 +1,292 @@
+"""The fetch loop: each active source is fetched when due, and its new entries
+stored as articles.
+
+A source is due at its `next_fetch_at`. After a fetch that got an answer, the
+next one comes one interval later, ±10%, and never before the server's
+`Cache-Control: max-age` or `Retry-After` allows. Requests are conditional, so an
+unchanged feed costs a 304. A failure backs off: the interval doubles with each
+failure in a row, up to one try every 12 hours. Server hints are bounded by the
+same 12 hours, so no answer can stop a source. A permanent redirect (301, 308)
+rewrites the source's URL; a 410 marks it gone, which ends its polling.
+
+Refresh all and Fetch now make sources due at once, except those fetched in the
+last 2 minutes. At startup, the overdue sources are spread over the first 5
+minutes rather than all fetched together.
+"""
+
+import asyncio
+import logging
+import random
+import re
+import sqlite3
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from email.utils import parsedate_to_datetime
+
+from starlette.datastructures import State
+
+from feedora.core.db import db_time, transaction
+from feedora.core.http import FetchError, mask_url
+from feedora.core.jobs import Pass
+from feedora.items.storage import Outcome, store_entry
+from feedora.sources.kinds import Kind, Polled, SourceError
+from feedora.sources.registry import BY_NAME
+
+DEFAULT_INTERVAL = timedelta(minutes=30)
+JITTER = 0.1
+MAX_DELAY = timedelta(hours=12)
+STARTUP_SPREAD = timedelta(minutes=5)
+RECENT = timedelta(minutes=2)
+# Sources fetched in one pass; the Fetcher's own limits set how many at once.
+# A longer backlog goes on in the next pass, at once.
+PER_PASS = 50
+
+log = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class _Due:
+    id: int
+    kind: Kind
+    url: str
+    etag: str | None
+    last_modified: str | None
+    error_count: int
+
+
+class FetchLoop:
+    """The pass of the `fetch` job, on the app's writer connection and shared
+    fetcher. `interval` gives the global fetch interval as currently set, `now`
+    and `rng` the clock and the jitter."""
+
+    def __init__(
+        self,
+        state: State,
+        interval: Callable[[], timedelta],
+        now: Callable[[], datetime] = lambda: datetime.now(UTC),
+        rng: random.Random | None = None,
+    ) -> None:
+        self._state = state
+        self._interval = interval
+        self._now = now
+        self._rng = rng or random.Random()
+
+    @property
+    def _db(self) -> sqlite3.Connection:
+        return self._state.db.writer
+
+    def spread_overdue(self) -> None:
+        """Make the sources overdue at startup due over the next 5 minutes."""
+        now = self._now()
+        with transaction(self._db):
+            overdue = self._db.execute(
+                "SELECT id FROM sources WHERE status = 'active' AND next_fetch_at <= ?",
+                (db_time(now),),
+            ).fetchall()
+            for [source_id] in overdue:
+                at = now + self._rng.random() * STARTUP_SPREAD
+                self._db.execute(
+                    "UPDATE sources SET next_fetch_at = ? WHERE id = ?",
+                    (db_time(at), source_id),
+                )
+
+    async def run_pass(self) -> Pass:
+        now = db_time(self._now())
+        rows = self._db.execute(
+            "SELECT id, kind, url, etag, last_modified, error_count FROM sources"
+            " WHERE status = 'active' AND next_fetch_at <= ?"
+            " ORDER BY next_fetch_at, id LIMIT ?",
+            (now, PER_PASS + 1),
+        ).fetchall()
+        due = [_Due(*row) for row in rows]
+        async with asyncio.TaskGroup() as group:
+            for source in due[:PER_PASS]:
+                group.create_task(self._fetch(source))
+        if len(due) > PER_PASS:
+            [backlog] = self._db.execute(
+                "SELECT count(*) FROM sources WHERE status = 'active'"
+                " AND next_fetch_at <= ?",
+                (db_time(self._now()),),
+            ).fetchone()
+            return Pass(backlog=backlog, next_check=0)
+        return Pass(next_check=self._until_next())
+
+    def _until_next(self) -> float | None:
+        [next_at] = self._db.execute(
+            "SELECT min(next_fetch_at) FROM sources WHERE status = 'active'"
+        ).fetchone()
+        if next_at is None:
+            return None
+        wait = datetime.fromisoformat(next_at) - self._now()
+        return max(wait.total_seconds(), 0.0)
+
+    async def _fetch(self, source: _Due) -> None:
+        """One source's fetch, whose failure is the source's own: it is recorded
+        on the source and never ends the pass."""
+        headers = {}
+        if source.etag:
+            headers["If-None-Match"] = source.etag
+        if source.last_modified:
+            headers["If-Modified-Since"] = source.last_modified
+        kind = BY_NAME[source.kind]
+        try:
+            polled = await kind.fetch(self._state.fetcher, source.url, headers)
+            self._answered(source, polled)
+        except (FetchError, SourceError) as error:
+            self._failed(source, None, _masked(str(error)))
+        except Exception as error:
+            # A bug, such as a parser crash on one feed: the other sources go on.
+            # Its message may hold anything, so only the log has it.
+            log.error(
+                "Source fetch failed",
+                exc_info=error,
+                extra={"fields": {"source": source.id}},
+            )
+            self._failed(source, None, "Unexpected error while reading the feed")
+
+    def _answered(self, source: _Due, polled: Polled) -> None:
+        fetched = polled.fetched
+        status = fetched.status
+        # The source may have been deleted while it was fetched.
+        if not self._db.execute(
+            "SELECT 1 FROM sources WHERE id = ?", (source.id,)
+        ).fetchone():
+            return
+        answered = 200 <= status < 300 or status == 304
+        # Only once the new URL answers: a move to an error page is a mistake
+        # that the publisher may undo.
+        if polled.moved_to and answered:
+            self._db.execute(
+                "UPDATE sources SET url = ? WHERE id = ?", (polled.moved_to, source.id)
+            )
+            log.info(
+                "Source moved",
+                extra={
+                    "fields": {"source": source.id, "url": mask_url(polled.moved_to)}
+                },
+            )
+        if status == 410:
+            self._failed(source, polled, f"Gone: the feed answered {status}")
+            return
+        if not answered or (status != 304 and polled.feed is None):
+            self._failed(source, polled, f"The feed answered {status}")
+            return
+        now = self._now()
+        new = 0
+        if polled.feed is not None:
+            for entry in polled.feed.entries:
+                try:
+                    stored = store_entry(self._db, source.id, entry, now)
+                except ValueError:
+                    continue  # not an http(s) URL once normalized
+                new += stored.outcome is Outcome.NEW
+        headers = fetched.headers
+        etag, last_modified = source.etag, source.last_modified
+        if status != 304:
+            etag = _validator(headers.get("ETag"))
+            last_modified = _validator(headers.get("Last-Modified"))
+        delay = max(self._jittered(self._interval()), _server_delay(polled, now))
+        self._db.execute(
+            "UPDATE sources SET etag = ?, last_modified = ?, last_fetch_at = ?,"
+            " next_fetch_at = ?, error_count = 0, error_since = NULL,"
+            " last_error = NULL WHERE id = ?",
+            (
+                etag,
+                last_modified,
+                db_time(now),
+                db_time(now + min(delay, MAX_DELAY)),
+                source.id,
+            ),
+        )
+        if new:
+            log.info(
+                "Source fetched", extra={"fields": {"source": source.id, "new": new}}
+            )
+
+    def _failed(self, source: _Due, polled: Polled | None, error: str) -> None:
+        now = self._now()
+        errors = source.error_count + 1
+        backoff = self._interval() * 2 ** min(errors - 1, 16)
+        delay = max(self._jittered(backoff), _server_delay(polled, now))
+        gone = polled is not None and polled.fetched.status == 410
+        self._db.execute(
+            "UPDATE sources SET status = CASE WHEN ? THEN 'gone' ELSE status END,"
+            " last_fetch_at = ?, next_fetch_at = CASE WHEN ? THEN NULL ELSE ? END,"
+            " error_count = ?, error_since = coalesce(error_since, ?),"
+            " last_error = ? WHERE id = ?",
+            (
+                gone,
+                db_time(now),
+                gone,
+                db_time(now + min(delay, MAX_DELAY)),
+                errors,
+                db_time(now),
+                error,
+                source.id,
+            ),
+        )
+        log.info(
+            "Source fetch failed",
+            extra={"fields": {"source": source.id, "error": error, "errors": errors}},
+        )
+
+    def _jittered(self, delay: timedelta) -> timedelta:
+        return delay * self._rng.uniform(1 - JITTER, 1 + JITTER)
+
+
+def schedule_now(
+    db: sqlite3.Connection, now: datetime, source_id: int | None = None
+) -> int:
+    """Make the active sources due at once, or the one given, except those fetched
+    in the last 2 minutes. Returns how many were made due; the caller wakes the
+    loop."""
+    cursor = db.execute(
+        "UPDATE sources SET next_fetch_at = :now WHERE status = 'active'"
+        " AND (:id IS NULL OR id = :id)"
+        " AND (last_fetch_at IS NULL OR last_fetch_at <= :recent)"
+        " AND (next_fetch_at IS NULL OR next_fetch_at > :now)",
+        {"now": db_time(now), "recent": db_time(now - RECENT), "id": source_id},
+    )
+    return cursor.rowcount
+
+
+def _server_delay(polled: Polled | None, now: datetime) -> timedelta:
+    """How long the server asked not to be fetched again: `Retry-After` on a 429
+    or 503, else `Cache-Control: max-age`. Zero when it asked nothing."""
+    if polled is None:
+        return timedelta()
+    headers = polled.fetched.headers
+    if polled.fetched.status in (429, 503):
+        retry = headers.get("Retry-After", "").strip()
+        if re.fullmatch(r"[0-9]+", retry):
+            return _seconds(retry)
+        try:
+            at = parsedate_to_datetime(retry)
+        except (TypeError, ValueError):
+            return timedelta()
+        if at.tzinfo is None:  # "-0000": UTC, as HTTP dates are
+            at = at.replace(tzinfo=UTC)
+        return max(at - now, timedelta())
+    cache = headers.get("Cache-Control", "")
+    if age := re.search(r"(?:^|[,\s])max-age\s*=\s*\"?([0-9]+)", cache, re.I):
+        return _seconds(age[1])
+    return timedelta()
+
+
+def _seconds(digits: str) -> timedelta:
+    """A delay in seconds, at most MAX_DELAY, however many digits it has."""
+    limit = int(MAX_DELAY.total_seconds())
+    return timedelta(seconds=limit if len(digits) > 6 else min(int(digits), limit))
+
+
+def _validator(value: str | None) -> str | None:
+    """An ETag or Last-Modified fit to send back: printable ASCII, else none."""
+    if value and re.fullmatch(r"[\x20-\x7e]{1,1024}", value):
+        return value
+    return None
+
+
+def _masked(message: str) -> str:
+    """An error message with the URLs in it masked, as `last_error` is shown."""
+    return re.sub(r"https?://[^\s'\"<>]+", lambda m: mask_url(m[0]), message)
