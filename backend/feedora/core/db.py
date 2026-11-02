@@ -86,7 +86,8 @@ def transaction(connection: sqlite3.Connection) -> Generator[None]:
     """Run the block's statements as one write transaction, rolled back on error.
 
     IMMEDIATE takes the write lock up front, so reads in the block see the data
-    the writes then rely on.
+    the writes then rely on. Never await inside the block: other requests' writes
+    on the same connection would join the transaction.
     """
     connection.execute("BEGIN IMMEDIATE")
     try:

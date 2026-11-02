@@ -6,6 +6,7 @@ import hashlib
 import hmac
 import logging
 import secrets
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel, Field
@@ -18,9 +19,8 @@ from feedora.auth.accounts import (
     create_account,
 )
 from feedora.auth.sessions import create_session, set_session_cookie
-from feedora.core.db import Database
+from feedora.core.db import Database, transaction
 from feedora.core.problems import Problem
-from feedora.core.time import utc_now
 
 # No 0, 1, I, L, O or U, which are easily misread or mistyped. 12 characters of
 # 30 give about 59 bits, out of reach of guessing over the network.
@@ -96,18 +96,12 @@ async def setup(body: Setup, request: Request, response: Response) -> None:
 
     # Checked again in the transaction: another setup may have finished meanwhile.
     db = state.db.writer
-    now = utc_now()
-    db.execute("BEGIN IMMEDIATE")
-    try:
+    now = datetime.now(UTC)
+    with transaction(db):
         if account_exists(db):
             raise _account_exists()
         user_id = create_account(db, username, password_hash, "admin", now)
         token = create_session(db, user_id, now)
-        db.execute("COMMIT")
-    except BaseException:
-        if db.in_transaction:
-            db.execute("ROLLBACK")
-        raise
     state.setup_code = None
     log.info("Account created")
     set_session_cookie(response, token)

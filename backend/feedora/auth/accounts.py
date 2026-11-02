@@ -5,7 +5,7 @@ import unicodedata
 from datetime import datetime
 from typing import Literal
 
-from feedora.core.time import to_text
+from feedora.core.db import db_time
 
 USERNAME_MAX_LENGTH = 64
 
@@ -36,7 +36,20 @@ def create_account(
     cursor = db.execute(
         "INSERT INTO users (username, password_hash, role, created_at)"
         " VALUES (?, ?, ?, ?)",
-        (username, password_hash, role, to_text(now)),
+        (username, password_hash, role, db_time(now)),
     )
     assert cursor.lastrowid is not None
     return cursor.lastrowid
+
+
+def find_account(db: sqlite3.Connection, username: str) -> tuple[int, str] | None:
+    """The id and password hash of the account with this username, compared like
+    `username_key`. In Python, since SQLite's NOCASE covers ASCII only; there is
+    one account."""
+    key = username_key(username)
+    for user_id, stored, password_hash in db.execute(
+        "SELECT id, username, password_hash FROM users"
+    ):
+        if username_key(stored) == key:
+            return user_id, password_hash
+    return None

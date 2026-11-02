@@ -67,10 +67,25 @@ def _public_url(value: str) -> str:
             f"https://feedora.example.com, got {value!r}"
         )
     # Normalized the way browsers send the Origin header.
-    host = f"[{url.hostname}]" if ":" in url.hostname else url.hostname
-    if url.port not in (None, DEFAULT_PORTS[url.scheme]):
-        host += f":{url.port}"
-    return f"{url.scheme}://{host}"
+    origin = origin_of(value)
+    assert origin is not None
+    return origin
+
+
+def origin_of(url: str) -> str | None:
+    """`scheme://host[:port]` of an http(s) URL as browsers serialize an origin,
+    None if `url` has none."""
+    try:
+        parts = urlsplit(url)
+        port = parts.port
+    except ValueError:
+        return None
+    if parts.scheme not in DEFAULT_PORTS or not parts.hostname:
+        return None
+    host = f"[{parts.hostname}]" if ":" in parts.hostname else parts.hostname
+    if port not in (None, DEFAULT_PORTS[parts.scheme]):
+        host += f":{port}"
+    return f"{parts.scheme}://{host}"
 
 
 def _port(value: str) -> int:

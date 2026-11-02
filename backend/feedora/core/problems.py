@@ -18,11 +18,18 @@ class Problem(Exception):
     """Raised by a route to answer with a problem, e.g.
     `Problem(409, "source_exists", "This feed is already a source.")`."""
 
-    def __init__(self, status: int, code: str, detail: str) -> None:
+    def __init__(
+        self,
+        status: int,
+        code: str,
+        detail: str,
+        headers: Mapping[str, str] | None = None,
+    ) -> None:
         super().__init__(detail)
         self.status = status
         self.code = code
         self.detail = detail
+        self.headers = headers
 
 
 class ProblemDetails(BaseModel):
@@ -58,7 +65,7 @@ def install(app: FastAPI, error_headers: Mapping[str, str]) -> None:
 def _handle(exc: Exception, error_headers: Mapping[str, str]) -> Response:
     headers = None
     if isinstance(exc, Problem):
-        status, code, detail = exc.status, exc.code, exc.detail
+        status, code, detail, headers = exc.status, exc.code, exc.detail, exc.headers
     elif isinstance(exc, HTTPException):
         status, headers = exc.status_code, exc.headers
         if status in NO_BODY:

@@ -1,10 +1,19 @@
 import asyncio
+import functools
 import logging
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import UTC, datetime
 
 import pytest
 from starlette.datastructures import Headers
+
+from feedora.auth.accounts import create_account
+from feedora.auth.passwords import hash_password
+from feedora.auth.sessions import COOKIE_NAME, create_session
+from feedora.core.db import transaction
+
+PASSWORD = "Feedora1"
 
 
 @pytest.fixture(autouse=True)
@@ -77,3 +86,28 @@ async def _asgi_get(
         Headers(raw=start["headers"]),
         b"".join(message.get("body", b"") for message in body),
     )
+
+
+@pytest.fixture
+def sign_in():
+    """Creates the account in a started app. Returns the headers of a signed-in
+    browser on Feedora's own pages."""
+    return _sign_in
+
+
+def _sign_in(app) -> dict[str, str]:
+    db = app.state.db.writer
+    now = datetime.now(UTC)
+    with transaction(db):
+        user_id = create_account(db, "Reader", _password_hash(), "admin", now)
+        token = create_session(db, user_id, now)
+    return {
+        "cookie": f"{COOKIE_NAME}={token}",
+        "origin": "https://feedora.example.com",
+    }
+
+
+@functools.cache
+def _password_hash() -> str:
+    # scrypt takes about 0.1 s: once for the whole run.
+    return hash_password(PASSWORD)

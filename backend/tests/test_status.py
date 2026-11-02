@@ -6,7 +6,9 @@ from feedora.app import create_app
 from feedora.core.config import load_config
 
 
-def test_status_returns_the_server_version_and_the_app_time_zone(tmp_path, asgi_get):
+def test_status_returns_the_server_version_and_the_app_time_zone(
+    tmp_path, asgi_get, sign_in
+):
     env = {
         "FEEDORA_PUBLIC_URL": "https://feedora.example.com",
         "FEEDORA_DATA_DIR": str(tmp_path),
@@ -16,7 +18,7 @@ def test_status_returns_the_server_version_and_the_app_time_zone(tmp_path, asgi_
 
     async def run():
         async with app.router.lifespan_context(app):
-            return await asgi_get(app, "/api/status")
+            return await asgi_get(app, "/api/status", sign_in(app))
 
     reply = asyncio.run(run())
     assert reply.status == 200

@@ -1,19 +1,39 @@
 """Sessions: the cookie holds a random 256-bit token, the database only its
-SHA-256, so a copy of the database cannot be used to sign in."""
+SHA-256, so a copy of the database cannot be used to sign in.
+
+A session lasts 30 days from its last use. To keep requests free of writes, its
+expiry is pushed back at most once an hour, and the cookie renewed with it.
+"""
 
 import base64
 import hashlib
+import re
 import secrets
 import sqlite3
-from datetime import datetime, timedelta
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 
-from fastapi import Response
+from fastapi import Request, Response
+from starlette.datastructures import MutableHeaders
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from feedora.core.time import to_text
+from feedora.core.db import db_time
+from feedora.core.problems import Problem
 
 COOKIE_NAME = "feedora_session"
 LIFETIME = timedelta(days=30)
+EXTEND_AFTER = timedelta(hours=1)
 TOKEN_BYTES = 32
+# 32 bytes in unpadded URL-safe base64.
+_TOKEN = re.compile(r"[A-Za-z0-9_-]{43}")
+# Where `require_session` leaves the token of a cookie to renew.
+_RENEW = "renew_session_cookie"
+
+
+@dataclass(frozen=True)
+class Session:
+    token_hash: bytes
+    user_id: int
 
 
 def create_session(db: sqlite3.Connection, user_id: int, now: datetime) -> str:
@@ -25,12 +45,50 @@ def create_session(db: sqlite3.Connection, user_id: int, now: datetime) -> str:
         (
             hashlib.sha256(token).digest(),
             user_id,
-            to_text(now),
-            to_text(now + LIFETIME),
-            to_text(now),
+            db_time(now),
+            db_time(now + LIFETIME),
+            db_time(now),
         ),
     )
     return base64.urlsafe_b64encode(token).decode().rstrip("=")
+
+
+def find_session(db: sqlite3.Connection, token: str, now: datetime) -> Session | None:
+    """The unexpired session of a cookie's token."""
+    raw = _decode(token)
+    if raw is None:
+        return None
+    token_hash = hashlib.sha256(raw).digest()
+    row = db.execute(
+        "SELECT user_id FROM sessions WHERE token_hash = ? AND expires_at > ?",
+        (token_hash, db_time(now)),
+    ).fetchone()
+    return Session(token_hash, row[0]) if row else None
+
+
+def extend_session(db: sqlite3.Connection, session: Session, now: datetime) -> bool:
+    """Push the expiry back to 30 days from now, unless that was done in the last
+    hour. Whether it was."""
+    cursor = db.execute(
+        "UPDATE sessions SET expires_at = ?, last_seen_at = ?"
+        " WHERE token_hash = ? AND last_seen_at <= ?",
+        (
+            db_time(now + LIFETIME),
+            db_time(now),
+            session.token_hash,
+            db_time(now - EXTEND_AFTER),
+        ),
+    )
+    return cursor.rowcount == 1
+
+
+def delete_session(db: sqlite3.Connection, session: Session) -> None:
+    db.execute("DELETE FROM sessions WHERE token_hash = ?", (session.token_hash,))
+
+
+def delete_user_sessions(db: sqlite3.Connection, user_id: int) -> None:
+    """Sign out everywhere: also run by a password change and `reset-password`."""
+    db.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
 
 
 def set_session_cookie(response: Response, token: str) -> None:
@@ -43,3 +101,56 @@ def set_session_cookie(response: Response, token: str) -> None:
         httponly=True,
         samesite="strict",
     )
+
+
+def clear_session_cookie(request: Request, response: Response) -> None:
+    """At sign-out, instead of any renewal of the cookie."""
+    if hasattr(request.state, _RENEW):
+        delattr(request.state, _RENEW)
+    response.delete_cookie(
+        COOKIE_NAME, path="/", secure=True, httponly=True, samesite="strict"
+    )
+
+
+async def require_session(request: Request) -> Session:
+    """The dependency of every signed-in route: 401 without a valid session."""
+    db = request.app.state.db
+    now = datetime.now(UTC)
+    token = request.cookies.get(COOKIE_NAME)
+    session = find_session(db.reader, token, now) if token else None
+    if token is None or session is None:
+        raise Problem(401, "not_signed_in", "Sign in to continue.")
+    if extend_session(db.writer, session, now):
+        setattr(request.state, _RENEW, token)
+    return session
+
+
+class RenewSessionCookie:
+    """Sends the cookie of a session that `require_session` extended, with the
+    route's answer or its error: the cookie must not expire before the session."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        async def send_with_cookie(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                token = scope.get("state", {}).get(_RENEW)
+                if token:
+                    cookie = Response()
+                    set_session_cookie(cookie, token)
+                    headers = MutableHeaders(scope=message)
+                    headers.append("set-cookie", cookie.headers["set-cookie"])
+            await send(message)
+
+        await self.app(scope, receive, send_with_cookie)
+
+
+def _decode(token: str) -> bytes | None:
+    if not _TOKEN.fullmatch(token):
+        return None
+    return base64.urlsafe_b64decode(token + "=")

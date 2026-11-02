@@ -58,7 +58,10 @@ async def _post(asgi_get, app, body):
     return await asgi_get(
         app,
         "/api/auth/setup",
-        headers={"content-type": "application/json"},
+        headers={
+            "content-type": "application/json",
+            "origin": "https://feedora.example.com",
+        },
         method="POST",
         content=json.dumps(body).encode(),
     )

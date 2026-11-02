@@ -7,6 +7,8 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 ### Added
 
 - On first launch Feedora prints a one-time setup code in its log; it is needed to create the account. Passwords need at least 8 characters with a lowercase letter, an uppercase letter and a digit, and must differ from the username.
+- Sign in with your username, in any letter case, and password. A session lasts 30 days from its last use. Sign out ends it on this device, Sign out everywhere on every device. After 5 failed sign-ins in a row, each further attempt waits longer, from 1 second up to 5 minutes.
+- Feedora refuses requests that would change something unless they come from its own pages at `FEEDORA_PUBLIC_URL`, so other sites can't act on your behalf.
 - Feedora keeps a copy of the database in `/data/backups` before it upgrades it, refuses to start if an upgrade fails, and refuses a database made by a newer version.
 - A Docker image and a `compose.yaml` that runs it hardened: a non-root user, a read-only root filesystem, no capabilities, and a health check.
 - Images published to `ghcr.io/feedoraorg/feedora`: each release for amd64 and arm64 as its version and minor version, `latest` for the newest stable release, and `edge`, amd64 only, for the newest commit that passed the tests.

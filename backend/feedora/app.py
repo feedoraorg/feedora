@@ -6,14 +6,17 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import APIRouter, Depends, FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.datastructures import MutableHeaders
 from starlette.middleware.gzip import GZipMiddleware
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from feedora.auth import setup
+from feedora.auth import login, setup
+from feedora.auth.limiter import LoginLimiter
+from feedora.auth.origin import check_origin
+from feedora.auth.sessions import RenewSessionCookie, require_session
 from feedora.core import problems
 from feedora.core.config import Config, load_config
 from feedora.core.db import DatabaseError, start_database
@@ -58,14 +61,21 @@ def create_app(config: Config | None = None, static_dir: Path = STATIC_DIR) -> F
         openapi_url=None,
         responses=problems.RESPONSES,
         lifespan=_lifespan,
+        dependencies=[Depends(check_origin)],
     )
     app.state.config = config
     problems.install(app, {**SECURITY_HEADERS, "Cache-Control": "no-store"})
     app.add_middleware(_ResponseHeaders)
+    app.add_middleware(RenewSessionCookie)
     app.add_middleware(GZipMiddleware, minimum_size=GZIP_MINIMUM_BYTES)
     app.include_router(health.router)
-    app.include_router(status.router, prefix="/api")
+    # Login and setup are the only API routes open without a session.
     app.include_router(setup.router, prefix="/api")
+    app.include_router(login.router, prefix="/api")
+    signed_in = APIRouter(prefix="/api", dependencies=[Depends(require_session)])
+    signed_in.include_router(login.signed_in_router)
+    signed_in.include_router(status.router)
+    app.include_router(signed_in)
     # Last, since its fallback answers every path the routes above don't.
     if static_dir.is_dir():
         _serve_frontend(app, static_dir)
@@ -86,6 +96,8 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
             "Database not usable, Feedora stops", extra={"fields": {"error": e}}
         )
         raise
+    app.state.login_limiter = LoginLimiter()
+    await login.prepare()
     app.state.setup_code = setup.issue_setup_code(
         app.state.db, app.state.config.public_url
     )
