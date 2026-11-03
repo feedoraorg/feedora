@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { serveStatus, VERSION } from "./status";
+import { serveStatus, status, VERSION } from "./status";
 
 const UNREACHABLE = "Can't reach Feedora, retrying…";
 
@@ -18,7 +18,7 @@ test("a lost connection shows a banner until Feedora answers again", async ({
 	await page.route("/api/status", (route) => {
 		polls++;
 		return up
-			? route.fulfill({ json: { version: VERSION, time_zone: "UTC" } })
+			? route.fulfill({ json: status() })
 			: route.abort("connectionrefused");
 	});
 	await page.goto("/");
@@ -69,7 +69,7 @@ test("a proxy's Bad Gateway while Feedora restarts counts as unreachable", async
 test("a server update offers a reload and never reloads by itself", async ({
 	page,
 }) => {
-	await serveStatus(page, `${VERSION}-next`);
+	await serveStatus(page, { version: `${VERSION}-next` });
 	let loads = 0;
 	page.on("load", () => loads++);
 	await page.goto("/");

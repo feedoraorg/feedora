@@ -1,0 +1,230 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, type Page, test } from "@playwright/test";
+import type { Source } from "../src/lib/apiTypes";
+import { serveStatus } from "./status";
+
+// The app targets WCAG 2.2 AA.
+const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
+
+const DAY = 24 * 60 * 60 * 1000;
+
+function source(id: number, title: string, fields: Partial<Source> = {}) {
+	return {
+		id,
+		kind: "rss",
+		url: `https://feedora.example.com/${id}/feed`,
+		title,
+		status: "active",
+		unread: 0,
+		error_since: null,
+		last_error: null,
+		...fields,
+	} satisfies Source;
+}
+
+const SOURCES = [
+	source(1, "Hacker News: Best", { kind: "hn" }),
+	source(2, "Le Monde"),
+	source(3, "Old blog", { status: "gone" }),
+	source(4, "Quiet weekly", { status: "paused" }),
+	source(5, "Security", {
+		error_since: new Date(Date.now() - 4 * DAY).toISOString(),
+		last_error: "Connection refused",
+	}),
+];
+
+async function open(page: Page, path = "/") {
+	await serveStatus(
+		page,
+		{
+			unread: {
+				stream: 12,
+				sources: [
+					{ id: 1, count: 7 },
+					{ id: 2, count: 5 },
+				],
+			},
+			starred: 3,
+		},
+		SOURCES,
+	);
+	await page.goto(path);
+	await expect(page.getByRole("main")).toBeVisible();
+}
+
+function sidebar(page: Page) {
+	return page.getByRole("navigation", { name: "Sources and views" });
+}
+
+async function expectNoViolations(page: Page) {
+	await page.evaluate(() => document.fonts.ready);
+	const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+	expect(results.violations).toEqual([]);
+}
+
+// The three layouts of architecture §14: three panes, list and reader with a
+// drawer, and one pane at a time.
+const WIDTHS = { desktop: 1280, tablet: 1000, phone: 412 };
+
+for (const [layout, width] of Object.entries(WIDTHS)) {
+	for (const colorScheme of ["light", "dark"] as const) {
+		test(`the ${layout} layout has no accessibility violations (${colorScheme})`, async ({
+			page,
+		}) => {
+			await page.setViewportSize({ width, height: 800 });
+			await page.emulateMedia({ colorScheme });
+			await open(page);
+			await expectNoViolations(page);
+			// The other state: the drawer open, or the pane collapsed.
+			if (layout === "desktop") {
+				await page.keyboard.press("b");
+				await expect(sidebar(page)).toBeHidden();
+			} else {
+				await expect(sidebar(page)).toBeHidden();
+				await page.getByRole("button", { name: "Show sidebar" }).click();
+				await expect(sidebar(page)).toBeVisible();
+			}
+			await expectNoViolations(page);
+		});
+	}
+}
+
+test("the sidebar shows the counts and the sources' states", async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: WIDTHS.desktop, height: 800 });
+	await open(page);
+	const nav = sidebar(page);
+	const links = nav.getByRole("link");
+	await expect(links).toHaveText([
+		"Stream12",
+		"Starred3",
+		"Hacker News: Best7",
+		"Le Monde5",
+		"Old blog",
+		"Quiet weekly",
+		"Security",
+		"Settings",
+		"System",
+	]);
+	await expect(nav.getByRole("link", { name: "Stream" })).toHaveAttribute(
+		"aria-current",
+		"page",
+	);
+	await expect(
+		nav.getByRole("link", { name: "Old blog Feed gone" }),
+	).toBeVisible();
+	await expect(
+		nav.getByRole("link", { name: "Quiet weekly Paused" }),
+	).toBeVisible();
+	await expect(
+		nav.getByRole("link", { name: "Security Can't be fetched" }),
+	).toBeVisible();
+	await expect(page).toHaveTitle("(12) Stream · Feedora");
+});
+
+test("a sidebar link opens its view without reloading", async ({ page }) => {
+	await page.setViewportSize({ width: WIDTHS.desktop, height: 800 });
+	await open(page);
+	let loads = 0;
+	page.on("load", () => loads++);
+	await sidebar(page).getByRole("link", { name: "Le Monde" }).click();
+	await expect(page).toHaveURL("/source/2");
+	await expect(page).toHaveTitle("(5) Le Monde · Feedora");
+	await expect(page.getByRole("heading", { level: 1 })).toHaveText("Le Monde");
+	await sidebar(page).getByRole("link", { name: "Starred" }).click();
+	await expect(page).toHaveTitle("Starred · Feedora");
+	expect(loads).toBe(0);
+});
+
+test("the search box opens the search view", async ({ page }) => {
+	await page.setViewportSize({ width: WIDTHS.desktop, height: 800 });
+	await open(page);
+	const search = page.getByRole("searchbox", { name: "Search articles" });
+	await search.fill("  rust async ");
+	await search.press("Enter");
+	await expect(page).toHaveURL("/search?q=rust+async");
+	await expect(page).toHaveTitle("Search · Feedora");
+	await expect(search).toBeFocused();
+	await expect(search).toHaveValue("rust async");
+});
+
+test("b collapses and restores the sidebar on a wide screen", async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: WIDTHS.desktop, height: 800 });
+	await open(page);
+	const list = page.getByRole("region", { name: "Articles" });
+	const before = await list.boundingBox();
+	await page.keyboard.press("b");
+	await expect(sidebar(page)).toBeHidden();
+	// The panes take the freed width.
+	expect((await list.boundingBox())?.x).toBe(0);
+	await page.keyboard.press("b");
+	await expect(sidebar(page)).toBeVisible();
+	expect(await list.boundingBox()).toEqual(before);
+
+	// Typing in the search box is not a shortcut.
+	await page.getByRole("searchbox").pressSequentially("b");
+	await expect(sidebar(page)).toBeVisible();
+	await page.getByRole("button", { name: "Hide sidebar" }).click();
+	await expect(sidebar(page)).toBeHidden();
+
+	// Focus in the collapsing pane moves to the button that brings it back.
+	await page.getByRole("button", { name: "Show sidebar" }).click();
+	await sidebar(page).getByRole("link", { name: "Starred" }).focus();
+	await page.keyboard.press("b");
+	await expect(
+		page.getByRole("button", { name: "Show sidebar" }),
+	).toBeFocused();
+});
+
+test("below 1200 px the sidebar is a drawer that closes on navigation", async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: WIDTHS.tablet, height: 800 });
+	await open(page);
+	await expect(sidebar(page)).toBeHidden();
+	await page.keyboard.press("b");
+	const drawer = page.getByRole("dialog", { name: "Sources and views" });
+	await expect(drawer).toBeVisible();
+	await page.keyboard.press("Escape");
+	await expect(drawer).toBeHidden();
+	await page.getByRole("button", { name: "Show sidebar" }).click();
+	await expect(drawer).toBeVisible();
+	await page.keyboard.press("Escape");
+	await expect(
+		page.getByRole("button", { name: "Show sidebar" }),
+	).toBeFocused();
+
+	await page.getByRole("button", { name: "Show sidebar" }).click();
+	await drawer.getByRole("link", { name: "Settings" }).click();
+	await expect(page).toHaveURL("/settings");
+	await expect(drawer).toBeHidden();
+	await expect(page.getByRole("heading", { level: 1 })).toHaveText("Settings");
+
+	// Back closes it too.
+	await page.getByRole("button", { name: "Show sidebar" }).click();
+	await expect(drawer).toBeVisible();
+	await page.goBack();
+	await expect(page).toHaveURL("/");
+	await expect(drawer).toBeHidden();
+});
+
+test("list and reader share the width from 768 px, one shows at a time below", async ({
+	page,
+}) => {
+	const list = page.getByRole("region", { name: "Articles" });
+	const reader = page.getByRole("region", { name: "Article", exact: true });
+	await page.setViewportSize({ width: WIDTHS.tablet, height: 800 });
+	await open(page, "/item/5");
+	await expect(list).toBeVisible();
+	await expect(reader).toBeVisible();
+
+	await page.setViewportSize({ width: WIDTHS.phone, height: 800 });
+	await expect(list).toBeHidden();
+	await expect(reader).toBeVisible();
+	await page.goto("/");
+	await expect(list).toBeVisible();
+	await expect(reader).toBeHidden();
+});

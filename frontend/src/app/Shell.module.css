@@ -1,5 +1,6 @@
 /* Pane layout: three panes from 1200 px, list and reader from 768 px (the
-   sidebar becomes a drawer), one pane at a time below. */
+   sidebar becomes a drawer), one pane at a time below. The breakpoint of
+   1200 px is also in useSidebar.ts. */
 
 .shell {
 	display: grid;
@@ -18,11 +19,36 @@
 .sidebar {
 	border-inline-end: 1px solid var(--color-border);
 	background: var(--color-bg-subtle);
-	padding: var(--space-4);
 }
 
-.appName {
+/* Collapsed with `b` or the header's button. */
+.shell[data-sidebar="collapsed"] {
+	grid-template-columns: minmax(0, 1fr);
+}
+
+/* The top of the list pane or the page: the sidebar button and the view's
+   name, at a fixed height so that nothing below moves, staying in view. */
+.header {
+	position: sticky;
+	inset-block-start: 0;
+	z-index: 1;
+	background: var(--color-bg);
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	block-size: var(--bar-height);
+	padding-inline: var(--space-2) var(--space-4);
+	border-block-end: 1px solid var(--color-border);
+}
+
+.title {
+	min-inline-size: 0;
+	overflow: hidden;
+	font-size: var(--text-xl);
 	font-weight: var(--weight-semibold);
+	line-height: var(--leading-tight);
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 .panes {
@@ -43,7 +69,7 @@
 	color: var(--color-text-muted);
 }
 
-.page {
+.page > :not(.header) {
 	padding: var(--space-4) var(--space-8);
 }
 
@@ -58,10 +84,6 @@
 	.shell {
 		grid-template-columns: minmax(0, 1fr);
 	}
-
-	.sidebar {
-		display: none;
-	}
 }
 
 @media (width < 768px) {
@@ -74,7 +96,7 @@
 	}
 
 	.reader,
-	.page {
+	.page > :not(.header) {
 		padding: var(--space-4);
 	}
 

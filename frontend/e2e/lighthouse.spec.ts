@@ -7,11 +7,9 @@ import desktopConfig from "lighthouse/core/config/desktop-config.js";
 // mobile preset.
 const PRESETS = { mobile: undefined, desktop: desktopConfig };
 
-// The pages and the presets each runs in. On a phone, `/` shows only the empty
-// list pane, which paints nothing Lighthouse can measure (NO_FCP), so it gets
-// the mobile run when the list ships. Add the reader as it ships.
+// The pages and the presets each runs in. Add the reader as it ships.
 const RUNS: { path: string; presets: (keyof typeof PRESETS)[] }[] = [
-	{ path: "/", presets: ["desktop"] },
+	{ path: "/", presets: ["mobile", "desktop"] },
 	{ path: "/settings", presets: ["mobile", "desktop"] },
 ];
 

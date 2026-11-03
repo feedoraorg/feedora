@@ -75,6 +75,11 @@ export function navigate(route: Route, { replace = false } = {}) {
 	for (const listener of listeners) listener();
 }
 
+/** Opens an app URL, as links do through React Aria's RouterProvider. */
+export function openUrl(href: string) {
+	navigate(parseRoute(href));
+}
+
 /** The current route; re-renders on navigate() and on Back and Forward. */
 export function useRoute(): Route {
 	const url = useSyncExternalStore(subscribe, () => location.href);
