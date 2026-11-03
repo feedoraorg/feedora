@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import react from "@vitejs/plugin-react";
+import type { Plugin } from "vite";
 import { defineConfig } from "vitest/config";
 
 // The backend's version, which the status poll reports: the app offers a
@@ -11,8 +12,35 @@ const pyproject = readFileSync(
 const version = /^version = "([^"]+)"$/m.exec(pyproject)?.[1];
 if (!version) throw new Error("backend/pyproject.toml has no version");
 
+// app/boot.ts starts the first requests while the main entry's modules load,
+// so it is an entry of its own, first in the page. Vite would merge a second
+// script of index.html into the main entry, so this adds it.
+function bootEntry(): Plugin {
+	return {
+		name: "feedora-boot-entry",
+		transformIndexHtml: {
+			order: "post",
+			handler(_, { path, bundle }) {
+				// Not on the e2e UI kit page.
+				if (path !== "/index.html") return;
+				let src = "/src/app/boot.ts";
+				if (bundle) {
+					const chunk = Object.values(bundle).find(
+						(output) => output.type === "chunk" && output.name === "boot",
+					);
+					if (!chunk) throw new Error("the build has no boot chunk");
+					src = `/${chunk.fileName}`;
+				}
+				// async: it runs once loaded, without waiting for the page.
+				const attrs = { type: "module", async: true, crossorigin: true, src };
+				return [{ tag: "script", attrs, injectTo: "head-prepend" }];
+			},
+		},
+	};
+}
+
 export default defineConfig({
-	plugins: [react()],
+	plugins: [react(), bootEntry()],
 	define: { "import.meta.env.FEEDORA_VERSION": JSON.stringify(version) },
 	server: {
 		// The backend's default listen port (FEEDORA_PORT).
@@ -25,6 +53,7 @@ export default defineConfig({
 		// files instead of being inlined into the CSS.
 		assetsInlineLimit: (file) => (file.endsWith(".woff2") ? false : undefined),
 		rolldownOptions: {
+			input: { index: "index.html", boot: "src/app/boot.ts" },
 			output: {
 				// Libraries change less often than the app, so they get their own
 				// long-cached chunk.

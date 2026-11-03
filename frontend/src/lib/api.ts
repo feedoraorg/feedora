@@ -1,14 +1,22 @@
+import { apiUrl, takeEarly } from "../app/boot";
 import type { paths } from "./apiTypes";
 import { hasMessage, t } from "./i18n";
 
 type Method = "get" | "put" | "post" | "delete" | "patch";
-type Result<P extends keyof paths, M> = (paths[P][M & keyof paths[P]] & {
+type Operation<P extends keyof paths, M> = paths[P][M & keyof paths[P]];
+type Result<P extends keyof paths, M> = (Operation<P, M> & {
 	response: unknown;
 })["response"];
+type QueryOf<P extends keyof paths, M> =
+	Operation<P, M> extends {
+		query: infer Q extends object;
+	}
+		? Q
+		: never;
 
 /** A failed request; `message` is the UI string for `code`, else the server's
- * English `detail`. `network_error` means Feedora can't be reached. Path and
- * query parameters and request bodies join with their first route. */
+ * English `detail`. `network_error` means Feedora can't be reached. Path
+ * parameters and request bodies join with their first route. */
 export class ApiError extends Error {
 	constructor(
 		readonly status: number,
@@ -27,12 +35,14 @@ export async function api<
 >(
 	method: M,
 	route: P,
-	{ signal }: { signal?: AbortSignal } = {},
+	{ signal, query }: { signal?: AbortSignal; query?: QueryOf<P, M> } = {},
 ): Promise<Result<P, M>> {
-	const response = await fetch(route, {
-		method: method.toUpperCase(),
-		signal,
-	}).catch((error) => {
+	const url = apiUrl(route, query);
+	// A request app/boot.ts started for the first screen, if it is this one.
+	const early = method === "get" ? takeEarly(url) : undefined;
+	const response = await (
+		early ?? fetch(url, { method: method.toUpperCase(), signal })
+	).catch((error) => {
 		throw signal?.aborted
 			? error
 			: new ApiError(0, "network_error", t("error.network_error"));

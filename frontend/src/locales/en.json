@@ -30,5 +30,6 @@
 	"toast.undo": "Undo",
 	"error.network_error": "Feedora can't be reached. Check your connection and try again.",
 	"error.not_found": "This no longer exists.",
-	"error.unknown": "Something went wrong. Try again."
+	"error.unknown": "Something went wrong. Try again.",
+	"time.now": "now"
 }

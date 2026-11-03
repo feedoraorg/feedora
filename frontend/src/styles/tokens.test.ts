@@ -39,6 +39,7 @@ const textPairs = [
 	["color-text", "color-bg-selected"],
 	["color-text-muted", "color-bg"],
 	["color-text-muted", "color-bg-subtle"],
+	["color-text-muted", "color-bg-active"],
 	["color-text-read", "color-bg"],
 	["color-text-read", "color-bg-selected"],
 	["color-accent", "color-bg"],

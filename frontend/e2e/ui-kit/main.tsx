@@ -24,6 +24,7 @@ import { Popover } from "../../src/ui/Popover";
 import { UiProvider } from "../../src/ui/Provider";
 import { RadioGroup } from "../../src/ui/RadioGroup";
 import { SearchField } from "../../src/ui/SearchField";
+import { SegmentedControl } from "../../src/ui/SegmentedControl";
 import { Select } from "../../src/ui/Select";
 import { Switch } from "../../src/ui/Switch";
 import { TextField } from "../../src/ui/TextField";
@@ -42,6 +43,11 @@ const languages = [
 	{ id: "fr", label: "French" },
 ] as const;
 
+const filters = [
+	{ id: "unread", label: "Unread" },
+	{ id: "all", label: "All" },
+] as const;
+
 const intervals = [
 	{ id: "15", label: "Every 15 minutes" },
 	{ id: "30", label: "Every 30 minutes" },
@@ -51,6 +57,8 @@ const intervals = [
 function UiKit() {
 	const [theme, setTheme] = useState<(typeof themes)[number]["id"]>("system");
 	const [unread, setUnread] = useState(12);
+	const [filter, setFilter] =
+		useState<(typeof filters)[number]["id"]>("unread");
 	const [isDrawerOpen, setDrawerOpen] = useState(false);
 	const navigation = (
 		<nav aria-label="Views" className={styles.nav}>
@@ -173,6 +181,12 @@ function UiKit() {
 					value={theme}
 					onChange={setTheme}
 					orientation="horizontal"
+				/>
+				<SegmentedControl
+					label="Show"
+					options={filters}
+					value={filter}
+					onChange={setFilter}
 				/>
 				<Switch defaultSelected>Hide articles older than 14 days</Switch>
 				<Switch>Show unread counts</Switch>

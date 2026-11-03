@@ -35,6 +35,17 @@ test("returns the typed JSON response", async () => {
 	});
 });
 
+test("sends the query parameters that have a value", async () => {
+	const fetch = reply(Response.json({ items: [] }));
+	await api("get", "/api/items", {
+		query: { view: "source", id: 12, unread: true, cursor: null },
+	});
+	expect(fetch).toHaveBeenCalledWith(
+		"/api/items?view=source&id=12&unread=true",
+		{ method: "GET", signal: undefined },
+	);
+});
+
 test("a 204 resolves to null", async () => {
 	reply(new Response(null, { status: 204 }));
 	expect(await api("get", "/api/status")).toBeNull();
