@@ -1,29 +1,22 @@
 import { type ReactNode, useState } from "react";
 import { navigate, type Route, routeUrl, useRoute } from "../../app/router";
-import type { Source } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
 import {
 	ActivityIcon,
 	AlertIcon,
 	BanIcon,
-	HackerNewsIcon,
 	InboxIcon,
 	PauseIcon,
-	RssIcon,
 	SettingsIcon,
 	StarIcon,
 } from "../../ui/icons/icons";
 import { NavLink } from "../../ui/NavLink";
 import { SearchField } from "../../ui/SearchField";
+import { KindIcon } from "../sources/KindIcon";
 import { type SourceState, sourceState } from "../sources/sources";
 import { useSources } from "../sources/useSources";
 import { useStatus } from "../status/useStatus";
 import styles from "./Sidebar.module.css";
-
-const KIND_ICONS: Record<Source["kind"], () => ReactNode> = {
-	rss: RssIcon,
-	hn: HackerNewsIcon,
-};
 
 const STATE_ICONS: Record<SourceState, () => ReactNode> = {
 	failing: AlertIcon,
@@ -96,14 +89,13 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
 			<h2 className={styles.heading}>{t("sidebar.sources")}</h2>
 			<ul className={styles.list}>
 				{sources.map((source) => {
-					const KindIcon = KIND_ICONS[source.kind];
 					const state = sourceState(source, now);
 					const StateIcon = state && STATE_ICONS[state];
 					return (
 						<li key={source.id}>
 							<NavLink
 								href={routeUrl({ view: "source", id: source.id, itemId: null })}
-								icon={<KindIcon />}
+								icon={<KindIcon kind={source.kind} />}
 								count={counts.get(source.id)}
 								isCurrent={route.view === "source" && route.id === source.id}
 								onPress={onNavigate}

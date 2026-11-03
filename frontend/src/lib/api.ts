@@ -13,10 +13,19 @@ type QueryOf<P extends keyof paths, M> =
 	}
 		? Q
 		: never;
+type PathOf<P extends keyof paths, M> =
+	Operation<P, M> extends { path: infer T extends object } ? T : never;
+type BodyOf<P extends keyof paths, M> =
+	Operation<P, M> extends { body: infer B } ? B : never;
+type Options<P extends keyof paths, M> = {
+	signal?: AbortSignal;
+	query?: QueryOf<P, M>;
+	path?: PathOf<P, M>;
+	body?: BodyOf<P, M>;
+};
 
 /** A failed request; `message` is the UI string for `code`, else the server's
- * English `detail`. `network_error` means Feedora can't be reached. Path
- * parameters and request bodies join with their first route. */
+ * English `detail`. `network_error` means Feedora can't be reached. */
 export class ApiError extends Error {
 	constructor(
 		readonly status: number,
@@ -35,14 +44,24 @@ export async function api<
 >(
 	method: M,
 	route: P,
-	{ signal, query }: { signal?: AbortSignal; query?: QueryOf<P, M> } = {},
+	{ signal, query, path, body }: Options<P, M> = {},
 ): Promise<Result<P, M>> {
-	const url = apiUrl(route, query);
+	const params: Record<string, unknown> = path ?? {};
+	const url = apiUrl(
+		route.replace(/\{(\w+)\}/g, (_, name: string) => {
+			if (params[name] === undefined) throw new Error(`${route}: no ${name}`);
+			return encodeURIComponent(String(params[name]));
+		}),
+		query,
+	);
+	const init: RequestInit = { method: method.toUpperCase(), signal };
+	if (body !== undefined) {
+		init.headers = { "Content-Type": "application/json" };
+		init.body = JSON.stringify(body);
+	}
 	// A request app/boot.ts started for the first screen, if it is this one.
 	const early = method === "get" ? takeEarly(url) : undefined;
-	const response = await (
-		early ?? fetch(url, { method: method.toUpperCase(), signal })
-	).catch((error) => {
+	const response = await (early ?? fetch(url, init)).catch((error) => {
 		throw signal?.aborted
 			? error
 			: new ApiError(0, "network_error", t("error.network_error"));

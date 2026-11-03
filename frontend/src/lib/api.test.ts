@@ -1,6 +1,6 @@
 import { afterEach, expect, expectTypeOf, test, vi } from "vitest";
 import { ApiError, api } from "./api";
-import type { Status } from "./apiTypes";
+import type { ItemState, Status } from "./apiTypes";
 
 const PROBLEM = { "Content-Type": "application/problem+json" };
 
@@ -114,4 +114,29 @@ test("an aborted request rejects with the abort, not an ApiError", async () => {
 		signal: controller.signal,
 	}).catch((e: unknown) => e);
 	expect(error).toBe(abort);
+});
+
+test("fills the path parameters and sends the body as JSON", async () => {
+	const state = { read: true, starred: false, feedback: null };
+	const fetch = reply(Response.json(state));
+	const result = await api("put", "/api/items/{item_id}/state", {
+		path: { item_id: 12 },
+		body: { read: true, read_via: "open" },
+	});
+	expectTypeOf(result).toEqualTypeOf<ItemState>();
+	expect(result).toEqual(state);
+	expect(fetch).toHaveBeenCalledWith("/api/items/12/state", {
+		method: "PUT",
+		signal: undefined,
+		headers: { "Content-Type": "application/json" },
+		body: '{"read":true,"read_via":"open"}',
+	});
+});
+
+test("a missing path parameter is an error, not a request", async () => {
+	const fetch = reply(Response.json({}));
+	await expect(api("get", "/api/items/{item_id}", {} as never)).rejects.toThrow(
+		"/api/items/{item_id}: no item_id",
+	);
+	expect(fetch).not.toHaveBeenCalled();
 });

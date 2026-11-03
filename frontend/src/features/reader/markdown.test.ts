@@ -1,0 +1,158 @@
+import { expect, test } from "vitest";
+import { renderMarkdown } from "./markdown";
+
+const ARTICLE = "https://blog.example.com/posts/hello";
+const LABELS = { copy: "Copy", video: (host: string) => `Video · ${host}` };
+
+function render(markdown: string): string {
+	return renderMarkdown(markdown, ARTICLE, LABELS).trim();
+}
+
+test("renders Markdown", () => {
+	expect(render("Some *text* and `code`.")).toBe(
+		"<p>Some <em>text</em> and <code>code</code>.</p>",
+	);
+});
+
+test("shows raw HTML as text", () => {
+	expect(render('<script>alert("x")</script>')).toBe(
+		"&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;",
+	);
+	expect(render("Hi <img src=x onerror=alert(1)> there")).toBe(
+		"<p>Hi &lt;img src=x onerror=alert(1)&gt; there</p>",
+	);
+	expect(render('[<b onclick="x">bold</b>](https://example.com)')).toContain(
+		"&lt;b onclick=&quot;x&quot;&gt;bold&lt;/b&gt;</a>",
+	);
+});
+
+test("links open the http(s) or mailto target in a new tab, without referrer", () => {
+	expect(render('[Docs](https://example.com/a?b=1&c=2 "The docs")')).toBe(
+		'<p><a href="https://example.com/a?b=1&amp;c=2" title="The docs" target="_blank" rel="noopener noreferrer">Docs</a></p>',
+	);
+	expect(render("[Mail](mailto:me@example.com)")).toBe(
+		'<p><a href="mailto:me@example.com" target="_blank" rel="noopener noreferrer">Mail</a></p>',
+	);
+	expect(render("See https://example.com/x.")).toContain(
+		'<a href="https://example.com/x" target="_blank" rel="noopener noreferrer">',
+	);
+});
+
+test("relative targets resolve against the article's URL", () => {
+	expect(render("[Next](../next)")).toContain(
+		'href="https://blog.example.com/next"',
+	);
+	expect(render("![A chart](/img/chart.png)")).toContain(
+		'src="https://blog.example.com/img/chart.png"',
+	);
+	expect(renderMarkdown("[Next](../next)", "not a url", LABELS).trim()).toBe(
+		"<p>Next</p>",
+	);
+});
+
+test.each([
+	"javascript:alert(1)",
+	"JavaScript:alert(1)",
+	"java&#115;cript:alert(1)",
+	"&#x6A;avascript:alert(1)",
+	"data:text/html,<script>alert(1)</script>",
+	"vbscript:msgbox(1)",
+	"file:///etc/passwd",
+	"blob:https://example.com/1",
+])("a link to %s keeps only its text", (href) => {
+	const html = render(`[Click](${href}) and <${href}>`);
+	expect(html).not.toMatch(/<a\b/);
+	expect(html).toContain("Click");
+	expect(html).not.toMatch(/href="(?!https:\/\/blog\.example\.com\/)/);
+});
+
+test.each(["%20javascript:alert(1)", "javascript&colon;alert(1)"])(
+	"%s is a path on the article's site",
+	(href) => {
+		expect(render(`[Click](${href})`)).toMatch(
+			/^<p><a href="https:\/\/blog\.example\.com\/posts\/[^"]*alert\(1\)"/,
+		);
+	},
+);
+
+test("images are lazy, without referrer, and only from http(s)", () => {
+	expect(render('![A cat](https://cdn.example.com/cat.jpg "Kitty")')).toBe(
+		'<p><img src="https://cdn.example.com/cat.jpg" alt="A cat" title="Kitty" loading="lazy" decoding="async" referrerpolicy="no-referrer"></p>',
+	);
+	expect(render("![A cat](javascript:alert(1))")).toBe("<p>A cat</p>");
+	expect(render("![A cat](data:image/png;base64,AAAA)")).toBe("<p>A cat</p>");
+	expect(render('![<b>"x"</b>](mailto:a@example.com)')).toBe(
+		"<p>&lt;b&gt;&quot;x&quot;&lt;/b&gt;</p>",
+	);
+});
+
+test("an image takes its declared size and is upgraded to https", () => {
+	expect(
+		render("![A](http://cdn.example.com/a.png?v=2#feedora-size=640x480)"),
+	).toContain(
+		'src="https://cdn.example.com/a.png?v=2" alt="A" width="640" height="480"',
+	);
+	// Any other fragment is the image's own.
+	expect(render("![A](https://cdn.example.com/a.svg#icon)")).toContain(
+		'src="https://cdn.example.com/a.svg#icon" alt="A" loading',
+	);
+});
+
+test("an attribute can't be broken out of", () => {
+	const html = render(
+		'[x](https://example.com/"onmouseover="alert(1) "a\\"b") ![y"z](https://example.com/"x.png)',
+	);
+	expect(html).not.toMatch(/"\s*onmouseover=/);
+	expect(html).not.toMatch(/alt="y"z"/);
+	expect(html).toContain('title="a&quot;b"');
+});
+
+test("code blocks are escaped, unhighlighted, with a Copy button", () => {
+	expect(render("```html\n<p>Hi & bye</p>\n```")).toBe(
+		'<div data-code><pre><code>&lt;p&gt;Hi &amp; bye&lt;/p&gt;</code></pre><button type="button" data-copy>Copy</button></div>',
+	);
+	expect(render("    indented()")).toContain("<pre><code>indented()</code>");
+});
+
+test("a video link is a card naming its host", () => {
+	expect(
+		render("[▶ Video · youtube.com](https://www.youtube.com/watch?v=abc)"),
+	).toBe(
+		'<p><a href="https://www.youtube.com/watch?v=abc" target="_blank" rel="noopener noreferrer" data-video><span aria-hidden="true">▶</span> Video · youtube.com</a></p>',
+	);
+	expect(render("[▶ Video · evil](javascript:alert(1))")).toBe(
+		"<p>▶ Video · evil</p>",
+	);
+});
+
+test("character references in targets, titles and alt texts are resolved once", () => {
+	expect(
+		render('[x](https://example.com/?a=1&amp;b=2 "Tom &amp; Jerry")'),
+	).toContain(
+		'href="https://example.com/?a=1&amp;b=2" title="Tom &amp; Jerry"',
+	);
+	expect(
+		render("![Tom &amp; *Jerry* &#60;3](https://example.com/a.png)"),
+	).toContain('alt="Tom &amp; Jerry &lt;3"');
+	expect(render("![x](https://example.com/a.png?&unknown;)")).toContain(
+		'src="https://example.com/a.png?&amp;unknown;"',
+	);
+});
+
+test("a size of zero is no size", () => {
+	expect(
+		render("![A](https://example.com/a.png#feedora-size=0x480)"),
+	).toContain('alt="A" loading');
+});
+
+test("headings sit below the article's title", () => {
+	expect(render("# One\n\n## *Two*\n\n##### Five")).toBe(
+		"<h3>One</h3>\n<h4><em>Two</em></h4>\n<h6>Five</h6>",
+	);
+});
+
+test("a table scrolls in its own box", () => {
+	expect(render("| a | b |\n|---|---|\n| 1 | <i>2</i> |")).toMatch(
+		/^<div data-table><table>[\s\S]*<td>&lt;i&gt;2&lt;\/i&gt;<\/td>[\s\S]*<\/table>\n<\/div>$/,
+	);
+});

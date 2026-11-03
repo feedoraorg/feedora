@@ -1,7 +1,7 @@
-import { QueryClient } from "@tanstack/react-query";
+import { type InfiniteData, QueryClient } from "@tanstack/react-query";
 import { expect, test } from "vitest";
-import type { Status } from "../../lib/apiTypes";
-import { isLoadedList, itemsKey, newCount } from "./items";
+import type { Item, ItemPage, ItemRow, Status } from "../../lib/apiTypes";
+import { isLoadedList, itemKey, itemsKey, newCount, patchItem } from "./items";
 
 test("only a list with rows is a loaded list", () => {
 	const queryClient = new QueryClient();
@@ -27,4 +27,71 @@ test("counts the new articles of the shown view", () => {
 	expect(newCount({ view: "starred" }, status)).toBe(0);
 	expect(newCount({ view: "stream" }, { ...status, new: null })).toBe(0);
 	expect(newCount({ view: "stream" })).toBe(0);
+});
+
+function row(id: number): ItemRow {
+	return {
+		id,
+		title: `Article ${id}`,
+		url: `https://feedora.example.com/${id}`,
+		sources: [],
+		first_seen_at: "2026-11-03T10:00:00Z",
+		read: false,
+		starred: false,
+		label: null,
+	};
+}
+
+function pages(...ids: number[][]): InfiniteData<ItemPage> {
+	return {
+		pages: ids.map((page) => ({
+			items: page.map(row),
+			next_cursor: null,
+			newest: null,
+		})),
+		pageParams: ids.map(() => null),
+	};
+}
+
+test("patches an article in every loaded list, in place", () => {
+	const queryClient = new QueryClient();
+	const unread = itemsKey({ view: "stream" }, true);
+	const source = itemsKey({ view: "source", id: 1 }, false);
+	const other = itemsKey({ view: "starred" }, false);
+	queryClient.setQueryData(unread, pages([1, 2], [3]));
+	queryClient.setQueryData(source, pages([3, 4]));
+	queryClient.setQueryData(other, pages([5]));
+	const before = {
+		unread: queryClient.getQueryData<InfiniteData<ItemPage>>(unread),
+		other: queryClient.getQueryData(other),
+	};
+
+	patchItem(queryClient, 3, { read: true });
+
+	const after = queryClient.getQueryData<InfiniteData<ItemPage>>(unread);
+	expect(
+		after?.pages.flatMap((p) => p.items.map((i) => [i.id, i.read])),
+	).toEqual([
+		[1, false],
+		[2, false],
+		[3, true],
+	]);
+	// Untouched pages, rows and lists keep their objects.
+	expect(after?.pages[0]).toBe(before.unread?.pages[0]);
+	expect(queryClient.getQueryData(other)).toBe(before.other);
+	const patched = queryClient.getQueryData<InfiniteData<ItemPage>>(source);
+	expect(patched?.pages[0]?.items.map((i) => i.read)).toEqual([true, false]);
+});
+
+test("patches the article the reader shows", () => {
+	const queryClient = new QueryClient();
+	queryClient.setQueryData(itemKey(3), { id: 3, read: false } as Item);
+	patchItem(queryClient, 3, { read: true, starred: true });
+	expect(queryClient.getQueryData(itemKey(3))).toEqual({
+		id: 3,
+		read: true,
+		starred: true,
+	});
+	patchItem(queryClient, 4, { read: true });
+	expect(queryClient.getQueryData(itemKey(4))).toBeUndefined();
 });

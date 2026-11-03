@@ -1,8 +1,50 @@
+import type { InfiniteData, QueryClient } from "@tanstack/react-query";
 import { filterKey, type ListView } from "../../app/boot";
 import type { ListRoute } from "../../app/router";
-import type { Status } from "../../lib/apiTypes";
+import type { Item, ItemPage, Status } from "../../lib/apiTypes";
 
 export const ITEMS_KEY = ["items"] as const;
+
+/** The query key of one article, as the reader shows it. */
+export function itemKey(id: number) {
+	return ["item", id] as const;
+}
+
+export type ItemPatch = Partial<Pick<Item, "read" | "starred">>;
+
+/** Changes an article's state wherever it is loaded: in every list, where its
+    row stays in place (a read row is dimmed until the next refresh), and in
+    the reader. Other rows keep their objects, so only its row re-renders. */
+export function patchItem(
+	queryClient: QueryClient,
+	id: number,
+	patch: ItemPatch,
+) {
+	queryClient.setQueriesData<InfiniteData<ItemPage>>(
+		{ queryKey: ITEMS_KEY },
+		(data) => {
+			if (!data?.pages.some((page) => page.items.some((i) => i.id === id)))
+				return data;
+			return {
+				...data,
+				pages: data.pages.map((page) =>
+					page.items.some((i) => i.id === id)
+						? {
+								...page,
+								items: page.items.map((i) =>
+									i.id === id ? { ...i, ...patch } : i,
+								),
+							}
+						: page,
+				),
+			};
+		},
+	);
+	queryClient.setQueryData<Item>(
+		itemKey(id),
+		(item) => item && { ...item, ...patch },
+	);
+}
 
 /** Whether reloading the query would move rows under the user: a loaded
     list reloads only on Refresh. */

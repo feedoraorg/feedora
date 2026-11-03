@@ -60,3 +60,24 @@ export function timeAgo(
 			}),
 	).format(date);
 }
+
+/** The date and time of `iso` in `timeZone`, such as "Nov 3, 2026, 5:20 PM". */
+export function formatDate(iso: string, timeZone: string, locale: string) {
+	return cached(
+		`${locale} ${timeZone} date`,
+		() =>
+			new Intl.DateTimeFormat(locale, {
+				dateStyle: "medium",
+				timeStyle: "short",
+				timeZone,
+			}),
+	).format(new Date(iso));
+}
+
+// An average adult reading speed in words per minute.
+const WORDS_PER_MINUTE = 230;
+
+/** The minutes it takes to read `words`, at least 1. */
+export function readingMinutes(words: number): number {
+	return Math.max(1, Math.round(words / WORDS_PER_MINUTE));
+}

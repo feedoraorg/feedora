@@ -8,16 +8,26 @@ export type LinkProps = {
 	className?: string;
 	/** Whether the link leads to the current page or item. */
 	isCurrent?: boolean;
+	/** A page outside Feedora: it opens in a new tab, without referrer. */
+	isExternal?: boolean;
 };
 
 /** A link that navigates through the app's router; a middle or modified click
     opens a new tab as usual. */
-export function Link({ href, children, className, isCurrent }: LinkProps) {
+export function Link({
+	href,
+	children,
+	className,
+	isCurrent,
+	isExternal,
+}: LinkProps) {
 	return (
 		<AriaLink
 			href={href}
 			className={className}
 			aria-current={isCurrent ? "page" : undefined}
+			target={isExternal ? "_blank" : undefined}
+			rel={isExternal ? "noopener noreferrer" : undefined}
 		>
 			{children}
 		</AriaLink>

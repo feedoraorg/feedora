@@ -56,9 +56,17 @@ export default defineConfig({
 			input: { index: "index.html", boot: "src/app/boot.ts" },
 			output: {
 				// Libraries change less often than the app, so they get their own
-				// long-cached chunk.
+				// long-cached chunk. A library that only on-demand code uses gets a
+				// chunk of its own, which loads with that code.
 				codeSplitting: {
-					groups: [{ name: "vendor", test: /[\\/]node_modules[\\/]/ }],
+					groups: [
+						{
+							name: "marked",
+							test: /[\\/]node_modules[\\/]marked[\\/]/,
+							priority: 1,
+						},
+						{ name: "vendor", test: /[\\/]node_modules[\\/]/ },
+					],
 				},
 			},
 		},

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { timeAgo } from "./time";
+import { formatDate, readingMinutes, timeAgo } from "./time";
 
 const NOW = Date.parse("2026-11-03T12:00:00Z");
 const ago = (ms: number) => new Date(NOW - ms).toISOString();
@@ -30,4 +30,17 @@ test("after a week, the date in the app's time zone", () => {
 	// Late evening in UTC is the next day in Tokyo.
 	expect(at("2026-10-20T22:00:00Z", "Asia/Tokyo")).toBe("Oct 21");
 	expect(at("2025-12-31T10:00:00Z")).toBe("Dec 31, 2025");
+});
+
+test("a date is absolute, in the app's time zone", () => {
+	const iso = "2026-11-03T23:30:00Z";
+	expect(formatDate(iso, "UTC", "en")).toBe("Nov 3, 2026, 11:30 PM");
+	expect(formatDate(iso, "Europe/Paris", "en")).toBe("Nov 4, 2026, 12:30 AM");
+});
+
+test("reading time counts 230 words a minute, at least one", () => {
+	expect(readingMinutes(0)).toBe(1);
+	expect(readingMinutes(340)).toBe(1);
+	expect(readingMinutes(345)).toBe(2);
+	expect(readingMinutes(2300)).toBe(10);
 });

@@ -1,0 +1,157 @@
+// The article body as HTML: the archived Markdown through `marked`. These
+// renderer settings are the security boundary for article text (the CSP is
+// behind them): raw HTML is shown as text, links go only to http(s) and mailto
+// targets, and images only to http(s) ones. The reader loads this module on
+// demand, so `marked` stays out of the initial bundle.
+
+// It imports only `marked`, so that it can load on its own.
+import { Marked, Renderer } from "marked";
+
+const LINK_PROTOCOLS = new Set(["http:", "https:", "mailto:"]);
+const IMAGE_PROTOCOLS = new Set(["http:", "https:"]);
+// The extraction keeps an image's declared size on its URL (`#feedora-size=WxH`).
+const SIZE = /^#feedora-size=([1-9]\d{0,4})x([1-9]\d{0,4})$/;
+// The text the extraction gives the link that replaces an embedded video.
+const VIDEO = /^▶ Video\b/;
+
+const ESCAPES: Record<string, string> = {
+	"&": "&amp;",
+	"<": "&lt;",
+	">": "&gt;",
+	'"': "&quot;",
+	"'": "&#39;",
+};
+
+const NAMED: Record<string, string> = {
+	amp: "&",
+	lt: "<",
+	gt: ">",
+	quot: '"',
+	apos: "'",
+	nbsp: "\u00a0",
+};
+
+/** `text` with its character references resolved, which marked leaves in link
+    and image targets, titles and alt texts (extracted pages have `&amp;` in
+    URLs). Unknown named references stay as they are. */
+function decodeEntities(text: string): string {
+	return text.replace(
+		/&(?:#(\d{1,7})|#x([\da-f]{1,6})|([a-z]+));/gi,
+		(reference, decimal?: string, hex?: string, name?: string) => {
+			if (name) return NAMED[name.toLowerCase()] ?? reference;
+			const code = decimal ? Number(decimal) : Number.parseInt(hex ?? "", 16);
+			return code > 0 && code <= 0x10ffff && (code < 0xd800 || code > 0xdfff)
+				? String.fromCodePoint(code)
+				: "\ufffd";
+		},
+	);
+}
+
+function escapeHtml(text: string): string {
+	return text.replace(/[&<>"']/g, (c) => ESCAPES[c] ?? c);
+}
+
+/** `href` as an absolute URL, resolved against the article's own URL, if its
+    protocol is one of `protocols`. */
+function safeUrl(
+	href: string,
+	base: string,
+	protocols: Set<string>,
+): URL | null {
+	let url: URL;
+	try {
+		url = new URL(decodeEntities(href), base);
+	} catch {
+		return null;
+	}
+	return protocols.has(url.protocol) ? url : null;
+}
+
+function hostName(url: URL): string {
+	return url.hostname.replace(/^www\./, "");
+}
+
+/** The UI strings the HTML contains. */
+export type Labels = {
+	copy: string;
+	/** A video link card's text, naming the video's site. */
+	video: (host: string) => string;
+};
+
+/** Renders the Markdown of the article at `articleUrl`, which relative link
+    and image targets are resolved against. */
+export function renderMarkdown(
+	markdown: string,
+	articleUrl: string,
+	labels: Labels,
+): string {
+	let base = "";
+	try {
+		base = new URL(articleUrl).href;
+	} catch {
+		// Relative targets are then dropped.
+	}
+	const marked = new Marked({
+		async: false,
+		gfm: true,
+		renderer: {
+			// Raw HTML, a block or an inline tag, is shown as the text it is.
+			html({ text }) {
+				return escapeHtml(text);
+			},
+
+			link({ href, title, tokens }) {
+				const content = this.parser.parseInline(tokens);
+				const url = safeUrl(href, base, LINK_PROTOCOLS);
+				if (!url) return content;
+				const attrs = `href="${escapeHtml(url.href)}"${
+					title ? ` title="${escapeHtml(decodeEntities(title))}"` : ""
+				} target="_blank" rel="noopener noreferrer"`;
+				const text = this.parser.parseInline(tokens, this.parser.textRenderer);
+				if (VIDEO.test(text) && url.protocol !== "mailto:") {
+					// Nothing loads from the video host until the card is clicked.
+					return `<a ${attrs} data-video><span aria-hidden="true">▶</span> ${escapeHtml(
+						labels.video(hostName(url)),
+					)}</a>`;
+				}
+				return `<a ${attrs}>${content}</a>`;
+			},
+
+			image({ href, title, tokens }) {
+				// The alt text is plain text, without Markdown marks or references.
+				const alt = decodeEntities(
+					this.parser.parseInline(tokens, this.parser.textRenderer),
+				);
+				const url = safeUrl(href, base, IMAGE_PROTOCOLS);
+				if (!url) return escapeHtml(alt);
+				// The CSP allows only https images; browsers upgrade them anyway.
+				url.protocol = "https:";
+				const size = SIZE.exec(url.hash);
+				if (size) url.hash = "";
+				return `<img src="${escapeHtml(url.href)}" alt="${escapeHtml(alt)}"${
+					title ? ` title="${escapeHtml(decodeEntities(title))}"` : ""
+				}${
+					size ? ` width="${size[1]}" height="${size[2]}"` : ""
+				} loading="lazy" decoding="async" referrerpolicy="no-referrer">`;
+			},
+
+			// Below the article's title (h2) under the page's (h1).
+			heading({ tokens, depth }) {
+				const level = Math.min(depth + 2, 6);
+				return `<h${level}>${this.parser.parseInline(tokens)}</h${level}>\n`;
+			},
+
+			// Wide tables scroll inside their own box.
+			table(token) {
+				return `<div data-table>${Renderer.prototype.table.call(this, token)}</div>\n`;
+			},
+
+			// Plain monospace, no highlighting, with a Copy button that the
+			// reader handles with one listener.
+			code({ text }) {
+				return `<div data-code><pre><code>${escapeHtml(text)}</code></pre><button type="button" data-copy>${escapeHtml(labels.copy)}</button></div>`;
+			},
+		},
+	});
+	return marked.parse(markdown) as string;
+}
