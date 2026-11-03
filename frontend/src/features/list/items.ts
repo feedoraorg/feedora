@@ -1,5 +1,6 @@
 import { filterKey, type ListView } from "../../app/boot";
 import type { ListRoute } from "../../app/router";
+import type { Status } from "../../lib/apiTypes";
 
 export const ITEMS_KEY = ["items"] as const;
 
@@ -28,4 +29,13 @@ export function listViewOf(route: ListRoute): ListView | null {
 		default:
 			return null;
 	}
+}
+
+/** The articles of the view that arrived after its list was loaded, for the
+    "N new" banner. New articles aren't starred. */
+export function newCount(view: ListView, status?: Status): number {
+	const counts = status?.new;
+	if (!counts || view.view === "starred") return 0;
+	if (view.view === "stream") return counts.stream;
+	return counts.sources.find((s) => s.id === view.id)?.count ?? 0;
 }

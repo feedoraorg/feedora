@@ -31,7 +31,11 @@ export function StatusBanners() {
 	}
 	// Always mounted, so that screen readers announce what appears in it.
 	return (
-		<div role="status" className={styles.region}>
+		<div
+			role="status"
+			aria-label={t("banner.region")}
+			className={styles.region}
+		>
 			{banner}
 		</div>
 	);

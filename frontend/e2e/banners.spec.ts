@@ -1,10 +1,10 @@
 import { expect, type Page, test } from "@playwright/test";
-import { serveStatus, status, VERSION } from "./status";
+import { isStatus, serveStatus, status, VERSION } from "./status";
 
 const UNREACHABLE = "Can't reach Feedora, retrying…";
 
 function banner(page: Page) {
-	return page.getByRole("status");
+	return page.getByRole("status", { name: "Connection and updates" });
 }
 
 test("a lost connection shows a banner until Feedora answers again", async ({
@@ -15,7 +15,7 @@ test("a lost connection shows a banner until Feedora answers again", async ({
 	await page.clock.install();
 	let up = true;
 	let polls = 0;
-	await page.route("/api/status", (route) => {
+	await page.route(isStatus, (route) => {
 		polls++;
 		return up
 			? route.fulfill({ json: status() })
@@ -51,7 +51,7 @@ test("a lost connection shows a banner until Feedora answers again", async ({
 test("a proxy's Bad Gateway while Feedora restarts counts as unreachable", async ({
 	page,
 }) => {
-	await page.route("/api/status", (route) =>
+	await page.route(isStatus, (route) =>
 		route.fulfill({
 			status: 502,
 			contentType: "text/html",
@@ -78,7 +78,7 @@ test("a server update offers a reload and never reloads by itself", async ({
 	await expect(reload).toBeVisible();
 	expect(loads).toBe(1);
 
-	await page.unroute("/api/status");
+	await page.unroute(isStatus);
 	await serveStatus(page);
 	await Promise.all([page.waitForEvent("load"), reload.click()]);
 	await expect(banner(page)).toBeEmpty();

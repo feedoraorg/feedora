@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, type Request, test } from "@playwright/test";
 import type { ItemPage, ItemRow, Source } from "../src/lib/apiTypes";
-import { serveStatus } from "./status";
+import { isStatus, serveStatus, status } from "./status";
 
 // The app targets WCAG 2.2 AA.
 const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
@@ -176,4 +176,49 @@ test("the next 50 articles load near the end of the list", async ({ page }) => {
 		.getByRole("link", { name: /Article 50\b/ })
 		.scrollIntoViewIfNeeded();
 	await expect(list(page).getByRole("link")).toHaveCount(52);
+});
+
+test('"N new" overlays the list until Refresh loads them', async ({ page }) => {
+	await page.clock.install();
+	let newest = "newest-1";
+	let rows = ROWS;
+	await serveList(page, () => itemPage(rows, { newest }));
+	const since: (string | null)[] = [];
+	await page.route(isStatus, (route) => {
+		const query = new URL(route.request().url()).searchParams;
+		since.push(query.get("since"));
+		const arrived = query.get("since") === newest ? 0 : 2;
+		return route.fulfill({
+			json: status({
+				newest,
+				new: query.has("since")
+					? { stream: arrived, sources: [{ id: 1, count: arrived }] }
+					: null,
+			}),
+		});
+	});
+	await page.goto("/");
+	await expect(list(page).getByRole("link")).toHaveCount(4);
+	const banner = page.getByRole("status", { name: "New articles" });
+	await expect(banner).toBeEmpty();
+
+	// Two articles arrive; the next poll counts them, the rows stay.
+	newest = "newest-2";
+	rows = [row(10, { title: "Fresh" }), row(11, { title: "Fresher" }), ...ROWS];
+	const top = await list(page).getByRole("link").first().boundingBox();
+	await page.clock.runFor(60_000);
+	await expect(banner).toHaveText("2 newRefresh");
+	expect(since).toEqual([null, "newest-1"]);
+	expect(await list(page).getByRole("link").first().boundingBox()).toEqual(top);
+
+	const loaded = page.waitForRequest((request: Request) =>
+		request.url().includes("/api/items"),
+	);
+	await banner.getByRole("button", { name: "Refresh" }).click();
+	await loaded;
+	await expect(list(page).getByRole("link")).toHaveCount(6);
+	await expect(banner).toBeEmpty();
+	await page.clock.runFor(60_000);
+	await expect.poll(() => since.at(-1)).toBe("newest-2");
+	await expect(banner).toBeEmpty();
 });

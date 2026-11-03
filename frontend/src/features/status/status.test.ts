@@ -1,7 +1,16 @@
-import { expect, test } from "vitest";
+import { QueryClient } from "@tanstack/react-query";
+import { expect, test, vi } from "vitest";
 import { queryClient } from "../../app/queryClient";
 import { ApiError } from "../../lib/api";
-import { isNetworkError, isNewVersion, retryDelay } from "./status";
+import type { Status } from "../../lib/apiTypes";
+import {
+	isNetworkError,
+	isNewVersion,
+	retryDelay,
+	STATUS_KEY,
+	setStatusSince,
+	statusSince,
+} from "./status";
 
 test("retries wait 2 s, doubling up to the 60 s poll interval", () => {
 	const waits = [0, 1, 2, 3, 4, 5, 6, 20].map(retryDelay);
@@ -38,4 +47,26 @@ test("queries leave network errors to the status poll", () => {
 		true,
 		false,
 	]);
+});
+
+test("another list's marker clears the new counts and polls again", () => {
+	const client = new QueryClient();
+	const refetch = vi.spyOn(client, "refetchQueries").mockResolvedValue();
+	const counted = { new: { stream: 2, sources: [] } } as unknown as Status;
+	client.setQueryData(STATUS_KEY, counted);
+
+	// The first list: the poll had no marker, so it counted nothing.
+	setStatusSince("first", client);
+	expect(statusSince()).toBe("first");
+	expect(refetch).not.toHaveBeenCalled();
+
+	client.setQueryData(STATUS_KEY, counted);
+	setStatusSince("first", client);
+	expect(client.getQueryData<Status>(STATUS_KEY)?.new).toEqual(counted.new);
+
+	setStatusSince("second", client);
+	expect(client.getQueryData<Status>(STATUS_KEY)?.new).toBeNull();
+	expect(refetch).toHaveBeenCalledWith({ queryKey: STATUS_KEY });
+	setStatusSince(null, client);
+	expect(refetch).toHaveBeenCalledTimes(2);
 });

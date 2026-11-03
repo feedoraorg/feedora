@@ -1,12 +1,16 @@
+import { type InfiniteData, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useRef } from "react";
 import type { ListView } from "../../app/boot";
 import type { ListRoute } from "../../app/router";
+import type { ItemPage } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
+import { Banner } from "../../ui/Banner";
 import { SegmentedControl } from "../../ui/SegmentedControl";
 import { useStatus } from "../status/useStatus";
 import { useUnreadOnly } from "./filter";
 import { ItemList } from "./ItemList";
-import { itemsKey } from "./items";
+import styles from "./ItemList.module.css";
+import { itemsKey, newCount } from "./items";
 
 const FILTERS = [
 	{ id: "unread", label: t("list.filter.unread") },
@@ -21,12 +25,29 @@ export type ListPaneProps = {
 	className?: string;
 };
 
-/** The list pane: header with Unread | All (except in Starred) and the
-    articles. */
+/** The list pane: header with Unread | All (except in Starred), the "N new"
+    banner and the articles. */
 export function ListPane({ route, view, header, className }: ListPaneProps) {
+	const queryClient = useQueryClient();
 	const status = useStatus().data;
 	const [unread, setUnread] = useUnreadOnly(view);
 	const pane = useRef<HTMLElement>(null);
+	const count = newCount(view, status);
+
+	const refresh = () => {
+		pane.current?.scrollTo({ top: 0 });
+		const key = itemsKey(view, unread);
+		// Only the first page is fetched again; the rest load on scrolling.
+		queryClient.setQueryData<InfiniteData<ItemPage>>(
+			key,
+			(data) =>
+				data && {
+					pages: data.pages.slice(0, 1),
+					pageParams: data.pageParams.slice(0, 1),
+				},
+		);
+		void queryClient.refetchQueries({ queryKey: key });
+	};
 
 	const controls = view.view !== "starred" && (
 		<SegmentedControl
@@ -43,6 +64,18 @@ export function ListPane({ route, view, header, className }: ListPaneProps) {
 	return (
 		<section ref={pane} className={className} aria-label={t("pane.list")}>
 			{header(controls)}
+			{/* Over the rows, so that it never moves what the user is reading. */}
+			<div
+				role="status"
+				aria-label={t("list.newRegion")}
+				className={styles.newRegion}
+			>
+				{count > 0 && (
+					<Banner action={{ label: t("list.refresh"), onPress: refresh }}>
+						{t("list.new", { count })}
+					</Banner>
+				)}
+			</div>
 			<ItemList
 				// Each view and choice is its own list, starting at the top.
 				key={`${itemsKey(view, unread).join()}`}

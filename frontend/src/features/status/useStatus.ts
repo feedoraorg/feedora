@@ -5,15 +5,18 @@ import {
 	retryDelay,
 	STATUS_INTERVAL,
 	STATUS_KEY,
+	statusSince,
 } from "./status";
 
 /** `GET /api/status` every 60 s while the tab is visible, and again when it
- * becomes visible. While Feedora can't be reached it retries with backoff
- * instead, and `isUnreachable` holds from the first failure until a success. */
+ * becomes visible, with the shown list's newest article as `since`. While
+ * Feedora can't be reached it retries with backoff instead, and
+ * `isUnreachable` holds from the first failure until a success. */
 export function useStatus() {
 	const query = useQuery({
 		queryKey: STATUS_KEY,
-		queryFn: ({ signal }) => api("get", "/api/status", { signal }),
+		queryFn: ({ signal }) =>
+			api("get", "/api/status", { signal, query: { since: statusSince() } }),
 		refetchInterval: STATUS_INTERVAL,
 		// Fetched even when the browser says it's offline, so that the banner
 		// shows and the retries detect the way back.

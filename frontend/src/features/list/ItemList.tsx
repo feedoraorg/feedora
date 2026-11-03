@@ -1,11 +1,11 @@
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { type ListView, listQuery } from "../../app/boot";
 import { type ListRoute, routeUrl } from "../../app/router";
 import { api } from "../../lib/api";
 import { t } from "../../lib/i18n";
 import { Button } from "../../ui/Button";
-import { isNetworkError } from "../status/status";
+import { isNetworkError, setStatusSince } from "../status/status";
 import styles from "./ItemList.module.css";
 import { ItemRow } from "./ItemRow";
 import { itemsKey } from "./items";
@@ -52,6 +52,7 @@ export function ItemList({
 	scrollRoot,
 	onShowAll,
 }: ItemListProps) {
+	const queryClient = useQueryClient();
 	const query = useItems(view, unread);
 	const { data, hasNextPage, isFetching, fetchNextPage } = query;
 	// A failed page waits for Try again. Nothing loads while Refresh reloads
@@ -59,6 +60,12 @@ export function ItemList({
 	const canLoadMore = hasNextPage && !query.isFetchNextPageError && !isFetching;
 	const now = useMinuteClock();
 	const end = useRef<HTMLDivElement>(null);
+
+	const newest = data?.pages[0]?.newest;
+	useEffect(() => {
+		if (newest !== undefined) setStatusSince(newest, queryClient);
+	}, [newest, queryClient]);
+	useEffect(() => () => setStatusSince(null, queryClient), [queryClient]);
 
 	useEffect(() => {
 		const target = end.current;
