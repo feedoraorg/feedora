@@ -110,7 +110,7 @@ def find_page(
         },
     ).fetchall()
     page = rows[:PAGE_SIZE]
-    sources = _sources_of(db, [row[0] for row in page])
+    sources = sources_of(db, [row[0] for row in page])
     last = page[-1] if len(rows) > PAGE_SIZE else None
     return ItemPage(
         items=[_row(row, sources.get(row[0], [])) for row in page],
@@ -170,7 +170,7 @@ def _row(row: tuple, sources: list[RowSource]) -> ItemRow:
     )
 
 
-def _sources_of(
+def sources_of(
     db: sqlite3.Connection, item_ids: list[int]
 ) -> dict[int, list[RowSource]]:
     sources: dict[int, list[RowSource]] = {}

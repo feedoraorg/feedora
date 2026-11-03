@@ -26,6 +26,20 @@ export type Headline = {
 	published_at: string | null;
 };
 
+export type HiddenItem = {
+	id: number;
+	title: string;
+	url: string;
+	sources: RowSource[];
+	hidden_at: string;
+	rule_id: number | null;
+};
+
+export type HiddenPage = {
+	items: HiddenItem[];
+	next_cursor: string | null;
+};
+
 export type Item = {
 	id: number;
 	title: string;
@@ -131,6 +145,7 @@ export type Rule = {
 	params: MaxAge | TitlePattern | Domains;
 	scope: Scope;
 	enabled: boolean;
+	hidden: number;
 };
 
 export type RuleChange = {
@@ -388,6 +403,26 @@ export interface paths {
 			query: never;
 			body: never;
 			response: DeletePreview;
+		};
+	};
+	"/api/filters/hidden": {
+		get: {
+			path: never;
+			query: {
+				cursor?: string | null;
+			};
+			body: never;
+			response: HiddenPage;
+		};
+	};
+	"/api/items/{item_id}/restore": {
+		post: {
+			path: {
+				item_id: number;
+			};
+			query: never;
+			body: never;
+			response: null;
 		};
 	};
 	"/api/filters": {

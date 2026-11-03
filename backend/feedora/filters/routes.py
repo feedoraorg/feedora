@@ -1,7 +1,8 @@
 """`/api/filters`: list, add, change and delete the filter rules.
 
 A change applies to the articles stored after it: rules never hide an article
-already stored. Only deleting a rule with `restore` shows its articles again.
+already stored. Only Restore (filters/hidden.py) and deleting a rule with
+`restore` show its articles again.
 """
 
 import json
@@ -13,6 +14,7 @@ from pydantic import BaseModel, ConfigDict, model_validator
 
 from feedora.core.db import transaction
 from feedora.core.problems import Problem
+from feedora.filters.hidden import hidden_counts, restore_items
 from feedora.filters.rules import PARAMS, Params, RuleKind, Scope, checked, stored
 from feedora.items.extraction import EXTRACT_JOB
 from feedora.items.listing import MAX_ID
@@ -43,6 +45,8 @@ class Rule(BaseModel):
     params: Params
     scope: Scope
     enabled: bool
+    # The articles it hid in the last 30 days, still hidden.
+    hidden: int
 
 
 class RuleChange(BaseModel):
@@ -115,11 +119,7 @@ async def delete_rule(rule_id: RuleId, restore: bool, request: Request) -> None:
     restored = 0
     with transaction(db):
         if restore:
-            restored = db.execute(
-                "UPDATE items SET hidden_by_rule_id = NULL, hidden_at = NULL"
-                " WHERE hidden_by_rule_id = ?",
-                (rule_id,),
-            ).rowcount
+            restored = restore_items(db, "hidden_by_rule_id = ?", (rule_id,))
         if not db.execute("DELETE FROM filter_rules WHERE id = ?", (rule_id,)).rowcount:
             raise _not_found()
     if restored:
@@ -133,6 +133,7 @@ def _rules(db: sqlite3.Connection, rule_id: int | None = None) -> list[Rule]:
         " WHERE ? IS NULL OR id = ? ORDER BY id",
         (rule_id, rule_id),
     )
+    counts = hidden_counts(db)
     return [
         Rule(
             id=row_id,
@@ -140,6 +141,7 @@ def _rules(db: sqlite3.Connection, rule_id: int | None = None) -> list[Rule]:
             params=PARAMS[kind].model_validate_json(params_json),
             scope=Scope.model_validate_json(scope_json),
             enabled=bool(enabled),
+            hidden=counts.get(row_id, 0),
         )
         for row_id, kind, params_json, scope_json, enabled in rows
     ]

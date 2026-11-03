@@ -5,6 +5,7 @@ import pytest
 from articles import NOW
 
 from feedora.core.db import start_database
+from feedora.filters import hidden as hidden_module
 from feedora.filters.rules import source_filters
 from feedora.items.storage import Entry, store_entry
 
@@ -14,7 +15,14 @@ DEFAULT_RULE = {
     "params": {"days": 14},
     "scope": {"kinds": [], "sources": []},
     "enabled": True,
+    "hidden": 0,
 }
+
+
+@pytest.fixture(autouse=True)
+def clock(monkeypatch):
+    """Recently hidden counts from a day after the articles were stored."""
+    monkeypatch.setattr(hidden_module, "now", lambda: NOW + timedelta(days=1))
 
 
 @pytest.fixture
@@ -226,6 +234,7 @@ def test_a_rule_is_added_with_its_parameters_normalized(run, app, asgi_get):
         "params": {"domains": ["youtube.com", "vimeo.com", "xn--bcher-kva.example"]},
         "scope": {"kinds": ["hn"], "sources": [1]},
         "enabled": True,
+        "hidden": 0,
     }
     assert rules == [DEFAULT_RULE, rule]
 
@@ -378,7 +387,7 @@ def test_deleting_a_rule_keeps_or_restores_its_articles(run, app, asgi_get):
         ("restored", None, 0),
         ("A post", 1, 1),
     ]
-    assert listed == (200, [DEFAULT_RULE])
+    assert listed == (200, [{**DEFAULT_RULE, "hidden": 1}])
 
 
 def test_restoring_a_rules_articles_wakes_the_extract_loop(run, app, asgi_get):

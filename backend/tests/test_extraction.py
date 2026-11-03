@@ -11,6 +11,7 @@ from starlette.datastructures import State
 from feedora.core.db import start_database
 from feedora.core.http import Fetcher
 from feedora.core.jobs import Pass
+from feedora.filters.hidden import restore_items
 from feedora.items import extraction
 from feedora.items.extraction import ExtractLoop, plain_text
 from feedora.items.storage import Entry, decompress, store_entry
@@ -414,6 +415,23 @@ def test_hidden_articles_are_no_backlog(world, monkeypatch):
     [first] = world.run(Site())
 
     assert first == Pass(backlog=1, next_check=0)
+
+
+def test_a_restored_article_is_extracted(world):
+    item_id = add_item(world.db, add_source(world.db))
+    world.db.execute(
+        "UPDATE items SET hidden_by_rule_id = 1, hidden_at = first_seen_at"
+        " WHERE id = ?",
+        (item_id,),
+    )
+    site = Site({ARTICLE_URL: httpx2.Response(200, headers=HTML, content=ARTICLE)})
+    world.run(site)
+    restore_items(world.db, "id = ?", (item_id,))
+
+    world.run(site)
+
+    assert site.requests == [ARTICLE_URL]
+    assert stored(world.db, item_id)["content_from"] == "page"
 
 
 def test_an_article_deleted_while_its_page_is_fetched_is_left_out(world):

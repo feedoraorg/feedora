@@ -23,6 +23,7 @@ from feedora.core.db import DatabaseError, start_database
 from feedora.core.http import Fetcher
 from feedora.core.jobs import Runner
 from feedora.core.logging import setup_logging
+from feedora.filters import hidden
 from feedora.filters import routes as filters
 from feedora.items import listing, reader, state
 from feedora.items.extraction import EXTRACT_JOB, ExtractLoop
@@ -86,6 +87,7 @@ def create_app(config: Config | None = None, static_dir: Path = STATIC_DIR) -> F
     signed_in.include_router(reader.router)
     signed_in.include_router(state.router)
     signed_in.include_router(sources.router)
+    signed_in.include_router(hidden.router)
     signed_in.include_router(filters.router)
     signed_in.include_router(settings.router)
     app.include_router(signed_in)
