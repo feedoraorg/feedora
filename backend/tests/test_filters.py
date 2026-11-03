@@ -381,6 +381,27 @@ def test_deleting_a_rule_keeps_or_restores_its_articles(run, app, asgi_get):
     assert listed == (200, [DEFAULT_RULE])
 
 
+def test_restoring_a_rules_articles_wakes_the_extract_loop(run, app, asgi_get):
+    async def body(db, headers):
+        source_id = add_source(db)
+        kept = add_rule(db, "title_pattern", {"terms": ["kept"]})
+        empty = add_rule(db, "title_pattern", {"terms": ["nothing"]})
+        restored = add_rule(db, "title_pattern", {"terms": ["restored"]})
+        store(db, source_id, title="kept")
+        store(db, source_id, title="restored")
+        woken = []
+        app.state.jobs.wake = woken.append
+        await send(app, asgi_get, headers, "DELETE", f"/{kept}?restore=false")
+        await send(app, asgi_get, headers, "DELETE", f"/{empty}?restore=true")
+        before = list(woken)
+        await send(app, asgi_get, headers, "DELETE", f"/{restored}?restore=true")
+        return before, woken
+
+    before, woken = run(body)
+    assert before == []
+    assert woken == ["extract"]
+
+
 def test_deleting_a_rule_needs_the_choice_for_its_articles(run, app, asgi_get):
     async def body(db, headers):
         return await send(app, asgi_get, headers, "DELETE", "/1")

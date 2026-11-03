@@ -384,6 +384,38 @@ def test_the_newest_articles_come_first(world, monkeypatch):
     assert site.requests == [f"{ARTICLE_URL}?new"]
 
 
+def test_a_hidden_article_is_not_extracted(world, monkeypatch):
+    monkeypatch.setattr(extraction, "PER_PASS", 1)
+    source_id = add_source(world.db)
+    visible_id = add_item(world.db, source_id, url=f"{ARTICLE_URL}?old", guid="old")
+    hidden_id = add_item(world.db, source_id, url=f"{ARTICLE_URL}?new", guid="new")
+    world.db.execute(
+        "UPDATE items SET hidden_at = '2026-11-01T09:00:00Z' WHERE id = ?",
+        (hidden_id,),
+    )
+    site = Site()
+
+    passes = world.run(site, times=2)
+
+    # The hidden article neither takes a place in the pass nor counts as backlog.
+    assert site.requests == [f"{ARTICLE_URL}?old"]
+    assert passes == [Pass(), Pass()]
+    assert stored(world.db, visible_id)["content_from"] == "none"
+    assert stored(world.db, hidden_id)["content_from"] is None
+
+
+def test_hidden_articles_are_no_backlog(world, monkeypatch):
+    monkeypatch.setattr(extraction, "PER_PASS", 1)
+    source_id = add_source(world.db)
+    for n in range(3):
+        add_item(world.db, source_id, url=f"{ARTICLE_URL}?n={n}", guid=f"g{n}")
+    world.db.execute("UPDATE items SET hidden_at = '2026-11-01T09:00:00Z' WHERE id = 3")
+
+    [first] = world.run(Site())
+
+    assert first == Pass(backlog=1, next_check=0)
+
+
 def test_an_article_deleted_while_its_page_is_fetched_is_left_out(world):
     item_id = add_item(world.db, add_source(world.db))
 

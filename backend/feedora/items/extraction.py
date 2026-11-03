@@ -174,9 +174,10 @@ class ExtractLoop:
         return self._state.db.writer
 
     async def run_pass(self) -> Pass:
-        # Newest first, as the reader is most likely to open those. Text comes
-        # from the feed when the first source that brought the article is set
-        # to "Feed", or when an appearance's discussion is the article itself.
+        # Visible articles only, newest first, as the reader is most likely to
+        # open those; a restored article is new again. Text comes from the feed
+        # when the first source that brought the article is set to "Feed", or
+        # when an appearance's discussion is the article itself.
         rows = self._db.execute(
             "SELECT i.id, i.url, i.url_key, i.title, i.feed_content_z,"
             " (SELECT s.text_from = 'feed' FROM item_sources a"
@@ -184,7 +185,7 @@ class ExtractLoop:
             "  ORDER BY a.first_seen_at, s.id LIMIT 1),"
             " (SELECT json_group_array(a.comments_url) FROM item_sources a"
             "  WHERE a.item_id = i.id AND a.comments_url IS NOT NULL)"
-            " FROM items i WHERE i.content_from IS NULL"
+            " FROM items i WHERE i.content_from IS NULL AND i.hidden_at IS NULL"
             " ORDER BY i.first_seen_at DESC, i.id DESC LIMIT ?",
             (PER_PASS + 1,),
         ).fetchall()
@@ -203,7 +204,8 @@ class ExtractLoop:
                 group.create_task(self._extract(item))
         if len(pending) > PER_PASS:
             [backlog] = self._db.execute(
-                "SELECT count(*) FROM items WHERE content_from IS NULL"
+                "SELECT count(*) FROM items"
+                " WHERE content_from IS NULL AND hidden_at IS NULL"
             ).fetchone()
             return Pass(backlog=backlog, next_check=0)
         return Pass()

@@ -14,6 +14,7 @@ from pydantic import BaseModel, ConfigDict, model_validator
 from feedora.core.db import transaction
 from feedora.core.problems import Problem
 from feedora.filters.rules import PARAMS, Params, RuleKind, Scope, checked, stored
+from feedora.items.extraction import EXTRACT_JOB
 from feedora.items.listing import MAX_ID
 
 router = APIRouter(prefix="/filters")
@@ -111,15 +112,19 @@ async def delete_rule(rule_id: RuleId, restore: bool, request: Request) -> None:
     Restore shows one; else they stay hidden, with no rule named, until the
     purge. The delete dialog asks which."""
     db = request.app.state.db.writer
+    restored = 0
     with transaction(db):
         if restore:
-            db.execute(
+            restored = db.execute(
                 "UPDATE items SET hidden_by_rule_id = NULL, hidden_at = NULL"
                 " WHERE hidden_by_rule_id = ?",
                 (rule_id,),
-            )
+            ).rowcount
         if not db.execute("DELETE FROM filter_rules WHERE id = ?", (rule_id,)).rowcount:
             raise _not_found()
+    if restored:
+        # Restored articles are new arrivals, never extracted while hidden.
+        request.app.state.jobs.wake(EXTRACT_JOB)
 
 
 def _rules(db: sqlite3.Connection, rule_id: int | None = None) -> list[Rule]:
