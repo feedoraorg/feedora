@@ -24,6 +24,7 @@ from feedora.core.http import Fetcher
 from feedora.core.jobs import Runner
 from feedora.core.logging import setup_logging
 from feedora.items import listing, reader, state
+from feedora.items.extraction import EXTRACT_JOB, ExtractLoop
 from feedora.sources import routes as sources
 from feedora.sources.fetching import FetchLoop
 from feedora.system import health, status
@@ -115,10 +116,13 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
     app.state.fetcher = Fetcher()
     app.state.jobs = Runner()
     fetching = FetchLoop(
-        app.state, interval=lambda: settings.fetch_interval(app.state.db.writer)
+        app.state,
+        interval=lambda: settings.fetch_interval(app.state.db.writer),
+        on_new=lambda: app.state.jobs.wake(EXTRACT_JOB),
     )
     fetching.spread_overdue()
     app.state.fetch_job = app.state.jobs.add(settings.FETCH_JOB, fetching.run_pass)
+    app.state.jobs.add(EXTRACT_JOB, ExtractLoop(app.state).run_pass)
     app.state.jobs.start()
     try:
         yield

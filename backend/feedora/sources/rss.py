@@ -20,7 +20,7 @@ import feedparser
 
 from feedora.core.http import Fetched, Fetcher, FetchError, Purpose, mask_url
 from feedora.core.threads import on_parsing_thread
-from feedora.items.storage import Entry
+from feedora.items.storage import Entry, primary_subtag
 from feedora.items.urls import url_key
 from feedora.sources.kinds import (
     Feed,
@@ -212,12 +212,6 @@ def _time(value: struct_time | None) -> datetime | None:
         return datetime(*value[:6], tzinfo=UTC)
     except ValueError:
         return None
-
-
-def primary_subtag(tag: str | None) -> str | None:
-    """`fr` for `fr-FR` or `fr_FR`; None for anything that is no language tag."""
-    primary = re.split(r"[-_]", (tag or "").strip(), maxsplit=1)[0].lower()
-    return primary if re.fullmatch(r"[a-z]{2,3}", primary) else None
 
 
 def feed_links(fetched: Fetched) -> list[FeedLink]:

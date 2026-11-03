@@ -629,3 +629,23 @@ def test_urls_in_error_messages_are_masked(world):
 
     last_error = source(world.db, source_id)["last_error"]
     assert last_error == "Connection to https://new.example.com/feed?key=*** refused"
+
+
+def test_new_articles_wake_the_extract_loop(world):
+    add_source(world.db)
+    woken = []
+    world.loop = FetchLoop(
+        world.state,
+        lambda: INTERVAL,
+        on_new=lambda: woken.append(True),
+        now=world.clock,
+        rng=world.jitter,
+    )
+    site = Site({FEED_URL: [httpx2.Response(200, headers=XML, content=POSTS)]})
+
+    world.run(site)
+    world.clock.now = NOW + INTERVAL
+    world.run(site)
+
+    # Once for the first fetch; the second stored nothing new.
+    assert woken == [True]

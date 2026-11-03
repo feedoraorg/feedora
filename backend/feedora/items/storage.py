@@ -1,6 +1,7 @@
 """Storing feed entries as articles: one item per normalized URL, with one
 appearance per source that carries it."""
 
+import re
 import sqlite3
 import zlib
 from dataclasses import dataclass
@@ -119,3 +120,9 @@ def compress(text: str) -> bytes:
 
 def decompress(data: bytes) -> str:
     return zlib.decompress(data).decode()
+
+
+def primary_subtag(tag: str | None) -> str | None:
+    """`fr` for `fr-FR` or `fr_FR`; None for anything that is no language tag."""
+    primary = re.split(r"[-_]", (tag or "").strip(), maxsplit=1)[0].lower()
+    return primary if re.fullmatch(r"[a-z]{2,3}", primary) else None

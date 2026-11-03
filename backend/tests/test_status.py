@@ -61,7 +61,7 @@ def test_status_returns_the_version_the_time_zone_and_empty_counts(run, app, asg
         "starred": 0,
         "newest": None,
         "new": None,
-        "jobs": [{"name": "fetch", "backlog": 0}],
+        "jobs": [{"name": "fetch", "backlog": 0}, {"name": "extract", "backlog": 0}],
     }
 
 
@@ -128,14 +128,15 @@ def test_jobs_show_their_backlog(run, app, asgi_get):
         async def run_pass():
             return Pass()
 
-        job = Job("extract", run_pass)
+        job = Job("embed", run_pass)
         job.backlog = 3
         app.state.jobs.jobs.append(job)
         return await get(app, asgi_get, headers)
 
     assert run(body)["jobs"] == [
         {"name": "fetch", "backlog": 0},
-        {"name": "extract", "backlog": 3},
+        {"name": "extract", "backlog": 0},
+        {"name": "embed", "backlog": 3},
     ]
 
 

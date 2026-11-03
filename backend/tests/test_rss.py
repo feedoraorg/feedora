@@ -8,7 +8,7 @@ import httpx2
 import pytest
 
 from feedora.core.http import Fetched, Fetcher, FetchError
-from feedora.items.storage import Entry
+from feedora.items.storage import Entry, primary_subtag
 from feedora.sources import rss
 from feedora.sources.kinds import (
     Feed,
@@ -18,7 +18,7 @@ from feedora.sources.kinds import (
     SourceUnreachable,
     UnsupportedUrl,
 )
-from feedora.sources.rss import RSS, feed_links, parse, primary_subtag
+from feedora.sources.rss import RSS, feed_links, parse
 
 FEEDS = Path(__file__).parent / "fixtures" / "feeds"
 XML = {"Content-Type": "application/rss+xml; charset=utf-8"}

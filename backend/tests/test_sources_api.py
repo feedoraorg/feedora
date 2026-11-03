@@ -60,6 +60,11 @@ class Site:
             raise answer
         return answer
 
+    @property
+    def feeds_asked(self) -> list[str]:
+        """The feeds asked for, without the article pages the extract loop asks."""
+        return [url for url in self.asked if url.rstrip("/").endswith("/feed")]
+
 
 @pytest.fixture
 def app(tmp_path):
@@ -634,7 +639,24 @@ def test_the_fetch_loop_imports_a_new_source_at_once(run, call):
     assert last_fetch_at is not None
     assert error_count == 0
     # Add's own fetch, then the loop's.
-    assert site.asked == [FEED_URL, FEED_URL]
+    assert site.feeds_asked == [FEED_URL, FEED_URL]
+
+
+def test_new_articles_are_extracted(run, call):
+    site = Site({FEED_URL: httpx2.Response(200, headers=XML, content=RSS_FEED)})
+
+    def pending(db) -> int:
+        return db.execute(
+            "SELECT count(*) FROM items WHERE content_from IS NULL"
+        ).fetchone()[0]
+
+    async def body(db, headers):
+        await call(headers, "POST", "/api/sources", {"url": FEED_URL})
+        await until(lambda: item_count(db) > 0 and pending(db) == 0)
+        return db.execute("SELECT DISTINCT content_from FROM items").fetchall()
+
+    # The pages answer 404, so the feed text or the title stands in.
+    assert set(run(site, body)) <= {("fallback",), ("none",)}
 
 
 def add_fetched_source(db, url: str, fetched_ago: timedelta) -> int:
@@ -669,7 +691,7 @@ def test_refresh_all_fetches_the_sources_not_fetched_in_the_last_two_minutes(run
         return status
 
     assert run(site, body) == 204
-    assert site.asked == [stale_url]
+    assert site.feeds_asked == [stale_url]
 
 
 def test_fetch_now_fetches_one_source(run, call):
@@ -684,7 +706,7 @@ def test_fetch_now_fetches_one_source(run, call):
         return status
 
     assert run(site, body) == 204
-    assert site.asked == [FEED_URL]
+    assert site.feeds_asked == [FEED_URL]
 
 
 def test_fetch_now_of_an_unknown_source_is_not_found(run, call):

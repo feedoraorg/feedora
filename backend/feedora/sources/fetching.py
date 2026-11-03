@@ -56,18 +56,21 @@ class _Due:
 
 class FetchLoop:
     """The pass of the `fetch` job, on the app's writer connection and shared
-    fetcher. `interval` gives the global fetch interval as currently set, `now`
-    and `rng` the clock and the jitter."""
+    fetcher. `interval` gives the global fetch interval as currently set,
+    `on_new` is called when a source's fetch stored new articles, `now` and
+    `rng` are the clock and the jitter."""
 
     def __init__(
         self,
         state: State,
         interval: Callable[[], timedelta],
+        on_new: Callable[[], None] = lambda: None,
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
         rng: random.Random | None = None,
     ) -> None:
         self._state = state
         self._interval = interval
+        self._on_new = on_new
         self._now = now
         self._rng = rng or random.Random()
 
@@ -202,6 +205,7 @@ class FetchLoop:
             log.info(
                 "Source fetched", extra={"fields": {"source": source.id, "new": new}}
             )
+            self._on_new()
 
     def _failed(self, source: _Due, polled: Polled | None, error: str) -> None:
         now = self._now()
