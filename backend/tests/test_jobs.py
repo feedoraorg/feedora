@@ -267,3 +267,20 @@ def test_the_app_stops_its_loops_before_the_wal_checkpoint(tmp_path, monkeypatch
 
     asyncio.run(lifespan())
     assert steps == ["start loops", "serving", "stop loops", "checkpoint"]
+
+
+def test_the_runner_wakes_a_loop_by_name_and_ignores_unknown_names():
+    async def test(runner):
+        fetch, other = FakePass(), FakePass()
+        runner.add("fetch", fetch)
+        runner.add("other", other)
+        runner.start()
+        await fetch.next_call()
+        await settle()
+        runner.wake("fetch")
+        runner.wake("no such loop")
+        await fetch.next_call()
+        await settle()
+        assert (fetch.calls, other.calls) == (2, 1)
+
+    run(test)

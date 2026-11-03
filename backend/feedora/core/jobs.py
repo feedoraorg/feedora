@@ -125,6 +125,13 @@ class Runner:
         self.jobs.append(job)
         return job
 
+    def wake(self, name: str) -> None:
+        """Wake the loop of this name, if this Feedora has one, after a change that
+        may concern it, such as a setting."""
+        for job in self.jobs:
+            if job.name == name:
+                job.wake()
+
     def start(self) -> None:
         if self._started:
             raise RuntimeError("The loops are already started")

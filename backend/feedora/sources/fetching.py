@@ -33,7 +33,6 @@ from feedora.items.storage import Outcome, store_entry
 from feedora.sources.kinds import Kind, Polled, SourceError
 from feedora.sources.registry import BY_NAME
 
-DEFAULT_INTERVAL = timedelta(minutes=30)
 JITTER = 0.1
 MAX_DELAY = timedelta(hours=12)
 STARTUP_SPREAD = timedelta(minutes=5)

@@ -105,6 +105,18 @@ export type RowSource = {
 	title: string;
 };
 
+export type Settings = {
+	fetch_interval_minutes: 15 | 30 | 60 | 120 | 360 | 720;
+	theme: "system" | "light" | "dark";
+	reader_size: "s" | "m" | "l";
+};
+
+export type SettingsChange = {
+	fetch_interval_minutes?: 15 | 30 | 60 | 120 | 360 | 720 | null;
+	theme?: "system" | "light" | "dark" | null;
+	reader_size?: "s" | "m" | "l" | null;
+};
+
 export type Setup = {
 	code: string;
 	username: string;
@@ -295,6 +307,20 @@ export interface paths {
 			query: never;
 			body: never;
 			response: null;
+		};
+	};
+	"/api/settings": {
+		get: {
+			path: never;
+			query: never;
+			body: never;
+			response: Settings;
+		};
+		patch: {
+			path: never;
+			query: never;
+			body: SettingsChange;
+			response: Settings;
 		};
 	};
 }

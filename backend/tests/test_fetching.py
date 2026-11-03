@@ -13,6 +13,7 @@ from starlette.datastructures import State
 from feedora.core.db import db_time, start_database
 from feedora.core.http import Fetcher
 from feedora.core.jobs import Pass
+from feedora.core.settings import SettingsChange, fetch_interval, save_settings
 from feedora.sources import fetching, rss
 from feedora.sources.fetching import FetchLoop, schedule_now
 
@@ -187,6 +188,20 @@ def test_entries_already_stored_are_not_stored_again(world):
 
     assert len(items(world.db)) == 2
     assert world.db.execute("SELECT count(*) FROM item_sources").fetchone() == (2,)
+
+
+def test_the_interval_is_the_setting_as_currently_stored(world):
+    world.loop = FetchLoop(
+        world.state,
+        lambda: fetch_interval(world.db),
+        now=world.clock,
+        rng=world.jitter,
+    )
+    source_id = add_source(world.db)
+    save_settings(world.db, 1, SettingsChange(fetch_interval_minutes=120))
+    world.run(Site({FEED_URL: [httpx2.Response(200, headers=XML, content=POSTS)]}))
+
+    assert source(world.db, source_id)["next_fetch_at"] == later(timedelta(hours=2))
 
 
 @pytest.mark.parametrize(("at", "factor"), [(0.0, 0.9), (1.0, 1.1)])

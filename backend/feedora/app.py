@@ -17,7 +17,7 @@ from feedora.auth import login, setup
 from feedora.auth.limiter import LoginLimiter
 from feedora.auth.origin import check_origin
 from feedora.auth.sessions import RenewSessionCookie, require_session
-from feedora.core import problems
+from feedora.core import problems, settings
 from feedora.core.config import Config, load_config
 from feedora.core.db import DatabaseError, start_database
 from feedora.core.http import Fetcher
@@ -25,7 +25,7 @@ from feedora.core.jobs import Runner
 from feedora.core.logging import setup_logging
 from feedora.items import listing, reader, state
 from feedora.sources import routes as sources
-from feedora.sources.fetching import DEFAULT_INTERVAL, FetchLoop
+from feedora.sources.fetching import FetchLoop
 from feedora.system import health, status
 
 log = logging.getLogger(__name__)
@@ -84,6 +84,7 @@ def create_app(config: Config | None = None, static_dir: Path = STATIC_DIR) -> F
     signed_in.include_router(reader.router)
     signed_in.include_router(state.router)
     signed_in.include_router(sources.router)
+    signed_in.include_router(settings.router)
     app.include_router(signed_in)
     # Last, since its fallback answers every path the routes above don't.
     if static_dir.is_dir():
@@ -113,9 +114,11 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
     # Feeds, pages and icons, for requests and loops alike.
     app.state.fetcher = Fetcher()
     app.state.jobs = Runner()
-    fetching = FetchLoop(app.state, interval=lambda: DEFAULT_INTERVAL)
+    fetching = FetchLoop(
+        app.state, interval=lambda: settings.fetch_interval(app.state.db.writer)
+    )
     fetching.spread_overdue()
-    app.state.fetch_job = app.state.jobs.add("fetch", fetching.run_pass)
+    app.state.fetch_job = app.state.jobs.add(settings.FETCH_JOB, fetching.run_pass)
     app.state.jobs.start()
     try:
         yield
