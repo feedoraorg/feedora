@@ -51,6 +51,10 @@
 	white-space: nowrap;
 }
 
+.controls {
+	margin-inline-start: auto;
+}
+
 .panes {
 	display: grid;
 	grid-template-columns: minmax(var(--list-min), 1fr) minmax(0, 2fr);

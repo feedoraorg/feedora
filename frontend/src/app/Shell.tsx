@@ -1,4 +1,6 @@
 import { type ReactNode, useEffect } from "react";
+import { listViewOf } from "../features/list/items";
+import { ListPane } from "../features/list/ListPane";
 import { Sidebar } from "../features/sidebar/Sidebar";
 import { useSources } from "../features/sources/useSources";
 import { StatusBanners } from "../features/status/StatusBanners";
@@ -7,6 +9,7 @@ import { t } from "../lib/i18n";
 import { Drawer } from "../ui/Drawer";
 import { IconButton } from "../ui/IconButton";
 import { PanelLeftIcon } from "../ui/icons/icons";
+import { filterKey } from "./boot";
 import { type Route, routeUrl, useRoute } from "./router";
 import styles from "./Shell.module.css";
 import { documentTitle, unreadCount, viewName } from "./title";
@@ -38,7 +41,7 @@ function Panes({ route }: { route: Route }) {
 	useDocumentTitle(documentTitle(name, unreadCount(route, status)));
 	const sidebar = useSidebar(routeUrl(route));
 
-	const header = (
+	const header = (controls?: ReactNode) => (
 		<header ref={sidebar.headerRef} className={styles.header}>
 			<IconButton
 				label={t(sidebar.isShown ? "sidebar.hide" : "sidebar.show")}
@@ -51,19 +54,32 @@ function Panes({ route }: { route: Route }) {
 					{name}
 				</h1>
 			)}
+			{controls && <div className={styles.controls}>{controls}</div>}
 		</header>
 	);
 
 	let content: ReactNode;
 	if ("itemId" in route) {
+		const view = listViewOf(route);
 		content = (
 			<main
 				className={styles.panes}
 				data-reader={route.itemId === null ? "closed" : "open"}
 			>
-				<section className={styles.list} aria-label={t("pane.list")}>
-					{header}
-				</section>
+				{view ? (
+					<ListPane
+						// Another view starts at the top of a new pane.
+						key={filterKey(view)}
+						route={route}
+						view={view}
+						header={header}
+						className={styles.list}
+					/>
+				) : (
+					<section className={styles.list} aria-label={t("pane.list")}>
+						{header()}
+					</section>
+				)}
 				<section className={styles.reader} aria-label={t("pane.reader")}>
 					{route.itemId === null && (
 						<p className={styles.empty}>{t("reader.empty")}</p>
@@ -72,7 +88,7 @@ function Panes({ route }: { route: Route }) {
 			</main>
 		);
 	} else {
-		content = <main className={styles.page}>{header}</main>;
+		content = <main className={styles.page}>{header()}</main>;
 	}
 
 	return (

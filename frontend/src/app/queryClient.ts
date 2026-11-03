@@ -1,17 +1,20 @@
 import { MutationCache, QueryCache, QueryClient } from "@tanstack/react-query";
+import { isLoadedList } from "../features/list/items";
 import { isNetworkError, STATUS_KEY } from "../features/status/status";
 
 // A request that can't reach Feedora polls the status at once, which shows the
 // connection banner and retries with backoff (features/status), unless it is
 // retrying already. Once the status answers, the queries that failed so
-// refetch, even when the outage was too short for the banner.
+// refetch, even when the outage was too short for the banner. A loaded list
+// isn't reloaded, so that its rows don't move: its next page offers Try again.
 function onError(error: unknown) {
 	if (!isNetworkError(error)) return;
 	void queryClient
 		.refetchQueries({ queryKey: STATUS_KEY }, { cancelRefetch: false })
 		.then(() =>
 			queryClient.invalidateQueries({
-				predicate: (query) => isNetworkError(query.state.error),
+				predicate: (query) =>
+					isNetworkError(query.state.error) && !isLoadedList(query),
 			}),
 		);
 }

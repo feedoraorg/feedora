@@ -1,0 +1,114 @@
+.items {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+/* Rows off screen skip layout and paint, so long lists stay cheap without
+   virtualization. */
+.row {
+	content-visibility: auto;
+	contain-intrinsic-size: auto 76px;
+	border-block-end: 1px solid var(--color-border);
+}
+
+.link {
+	display: grid;
+	grid-template-columns: var(--space-4) minmax(0, 1fr);
+	row-gap: 2px;
+	padding: var(--space-3) var(--space-4) var(--space-3) var(--space-2);
+	color: var(--color-text);
+	text-decoration: none;
+	cursor: pointer;
+
+	&[data-hovered],
+	&[data-pressed] {
+		background: var(--color-bg-hover);
+	}
+
+	&[aria-current="page"] {
+		background: var(--color-bg-selected);
+	}
+
+	&[data-focus-visible] {
+		box-shadow: inset var(--focus-ring);
+	}
+}
+
+.dot {
+	grid-column: 1;
+	align-self: start;
+	justify-self: center;
+	inline-size: 8px;
+	block-size: 8px;
+	/* Centered on the title's first line. */
+	margin-block-start: calc((var(--text-md) * var(--leading-snug) - 8px) / 2);
+	border-radius: var(--radius-full);
+	background: var(--color-accent);
+}
+
+.title {
+	grid-column: 2;
+	font-weight: var(--weight-semibold);
+	overflow-wrap: anywhere;
+}
+
+.read .title {
+	color: var(--color-text-read);
+	font-weight: var(--weight-regular);
+}
+
+.meta {
+	grid-column: 2;
+	display: flex;
+	align-items: center;
+	gap: 0 var(--space-2);
+	min-inline-size: 0;
+	color: var(--color-text-muted);
+	font-size: var(--text-sm);
+	white-space: nowrap;
+}
+
+.source {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.label {
+	padding-inline: var(--space-1);
+	border: 1px solid var(--color-border-strong);
+	border-radius: var(--radius-sm);
+	font-size: var(--text-xs);
+}
+
+.star {
+	display: inline-flex;
+	color: var(--color-accent);
+
+	& svg {
+		inline-size: 14px;
+		block-size: 14px;
+		fill: currentColor;
+	}
+}
+
+.end {
+	display: flex;
+	justify-content: center;
+	padding: var(--space-4);
+}
+
+.empty {
+	display: grid;
+	justify-items: start;
+	gap: var(--space-3);
+	padding: var(--space-8) var(--space-4);
+	color: var(--color-text-muted);
+}
+
+.caughtUp {
+	color: var(--color-text);
+	font-size: var(--text-lg);
+	font-weight: var(--weight-semibold);
+}

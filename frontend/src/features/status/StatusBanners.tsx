@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { t } from "../../lib/i18n";
 import { Banner } from "../../ui/Banner";
+import { isLoadedList } from "../list/items";
 import styles from "./StatusBanners.module.css";
 import { isNewVersion, STATUS_KEY } from "./status";
 import { useStatus } from "./useStatus";
@@ -36,14 +37,16 @@ export function StatusBanners() {
 	);
 }
 
-/** Refetches every other query once Feedora answers again. */
+/** Refetches every other query once Feedora answers again, except loaded
+    lists, whose failed next page waits for Try again. */
 function useRefreshOnReconnect(isUnreachable: boolean) {
 	const queryClient = useQueryClient();
 	const wasUnreachable = useRef(false);
 	useEffect(() => {
 		if (wasUnreachable.current && !isUnreachable) {
 			void queryClient.invalidateQueries({
-				predicate: (query) => query.queryKey[0] !== STATUS_KEY[0],
+				predicate: (query) =>
+					query.queryKey[0] !== STATUS_KEY[0] && !isLoadedList(query),
 			});
 		}
 		wasUnreachable.current = isUnreachable;

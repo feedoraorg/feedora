@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
-import type { Source, Status } from "../src/lib/apiTypes";
+import type { ItemPage, Source, Status } from "../src/lib/apiTypes";
 
 // The version the app was built with (vite.config.ts reads the same file).
 export const VERSION =
@@ -25,15 +25,31 @@ export function status(fields: Partial<Status> = {}): Status {
 	};
 }
 
-/** Answers the status poll and the sources list, which need a session the
-    tests don't have yet. */
+/** The status poll, with or without `since`. */
+export function isStatus(url: URL): boolean {
+	return url.pathname === "/api/status";
+}
+
+export const EMPTY_PAGE: ItemPage = {
+	items: [],
+	next_cursor: null,
+	newest: null,
+};
+
+/** Answers the status poll, the sources and the article list (empty unless
+    given), which need a session the tests don't have yet. */
 export async function serveStatus(
 	page: Page,
 	fields: Partial<Status> = {},
 	sources: Source[] = [],
+	items: ItemPage = EMPTY_PAGE,
 ) {
-	await page.route("/api/status", (route) =>
+	await page.route(isStatus, (route) =>
 		route.fulfill({ json: status(fields) }),
 	);
 	await page.route("/api/sources", (route) => route.fulfill({ json: sources }));
+	await page.route(
+		(url) => url.pathname === "/api/items",
+		(route) => route.fulfill({ json: items }),
+	);
 }
