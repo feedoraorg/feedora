@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
+import { settled } from "./settled";
 
 // The ui/ components on the test page built from e2e/ui-kit, served by the
 // backend with the app's headers. Each state opens one overlay, since axe only
@@ -62,12 +63,7 @@ for (const colorScheme of ["light", "dark"] as const) {
 			await expect(page.getByRole("heading", { name: "UI kit" })).toBeVisible();
 			await page.evaluate(() => document.fonts.ready);
 			await open(page);
-			// An overlay still animating in blends its colors with the page.
-			await page.evaluate(() =>
-				Promise.all(
-					document.getAnimations().map((animation) => animation.finished),
-				),
-			);
+			await settled(page);
 
 			const results = await new AxeBuilder({ page })
 				.withTags(WCAG_TAGS)

@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import type { Source } from "../src/lib/apiTypes";
+import { settled } from "./settled";
 import { serveStatus } from "./status";
 
 // The app targets WCAG 2.2 AA.
@@ -61,12 +62,7 @@ function sidebar(page: Page) {
 
 async function expectNoViolations(page: Page) {
 	await page.evaluate(() => document.fonts.ready);
-	// A drawer still fading in blends its colors with the page behind it.
-	await page.evaluate(() =>
-		Promise.all(
-			document.getAnimations().map((animation) => animation.finished),
-		),
-	);
+	await settled(page);
 	const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
 	expect(results.violations).toEqual([]);
 }
