@@ -135,9 +135,11 @@ class FetchLoop:
         kind = BY_NAME[source.kind]
         try:
             polled = await kind.fetch(self._state.fetcher, source.url, headers)
-            self._answered(source, polled)
+            if self._unchanged(source):
+                self._answered(source, polled)
         except (FetchError, SourceError) as error:
-            self._failed(source, None, _masked(str(error)))
+            if self._unchanged(source):
+                self._failed(source, None, _masked(str(error)))
         except Exception as error:
             # A bug, such as a parser crash on one feed: the other sources go on.
             # Its message may hold anything, so only the log has it.
@@ -146,16 +148,23 @@ class FetchLoop:
                 exc_info=error,
                 extra={"fields": {"source": source.id}},
             )
-            self._failed(source, None, "Unexpected error while reading the feed")
+            if self._unchanged(source):
+                self._failed(source, None, "Unexpected error while reading the feed")
+
+    def _unchanged(self, source: _Due) -> bool:
+        """Whether the source still reads the URL fetched: while it was fetched,
+        it may have been deleted, its id given to a new source, or its URL
+        changed. The answer then belongs to no source."""
+        return bool(
+            self._db.execute(
+                "SELECT 1 FROM sources WHERE id = ? AND url = ?",
+                (source.id, source.url),
+            ).fetchone()
+        )
 
     def _answered(self, source: _Due, polled: Polled) -> None:
         fetched = polled.fetched
         status = fetched.status
-        # The source may have been deleted while it was fetched.
-        if not self._db.execute(
-            "SELECT 1 FROM sources WHERE id = ?", (source.id,)
-        ).fetchone():
-            return
         answered = 200 <= status < 300 or status == 304
         # Only once the new URL answers: a move to an error page is a mistake
         # that the publisher may undo.

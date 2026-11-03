@@ -6,6 +6,11 @@ export type Counts = {
 	sources: SourceCount[];
 };
 
+export type DeletePreview = {
+	articles: number;
+	starred: number;
+};
+
 export type Domains = {
 	domains: string[];
 };
@@ -162,10 +167,20 @@ export type Source = {
 	kind: "rss" | "hn";
 	url: string;
 	title: string;
+	feed_title: string;
+	custom_title: string | null;
+	text_from: "page" | "feed";
 	status: "active" | "paused" | "gone";
 	unread: number;
 	error_since: string | null;
 	last_error: string | null;
+};
+
+export type SourceChange = {
+	custom_title?: string | null;
+	text_from?: "page" | "feed" | null;
+	paused?: boolean | null;
+	url?: string | null;
 };
 
 export type SourceCount = {
@@ -345,6 +360,34 @@ export interface paths {
 			query: never;
 			body: never;
 			response: null;
+		};
+	};
+	"/api/sources/{source_id}": {
+		delete: {
+			path: {
+				source_id: number;
+			};
+			query: never;
+			body: never;
+			response: null;
+		};
+		patch: {
+			path: {
+				source_id: number;
+			};
+			query: never;
+			body: SourceChange;
+			response: Source;
+		};
+	};
+	"/api/sources/{source_id}/delete-preview": {
+		get: {
+			path: {
+				source_id: number;
+			};
+			query: never;
+			body: never;
+			response: DeletePreview;
 		};
 	};
 	"/api/filters": {

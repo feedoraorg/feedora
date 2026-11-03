@@ -18,6 +18,7 @@ HN_SEARCH = (FIXTURES / "hn" / "search.json").read_bytes()
 XML = {"Content-Type": "application/rss+xml; charset=utf-8"}
 HTML = {"Content-Type": "text/html; charset=utf-8"}
 FEED_URL = "https://blog.example.com/feed/"
+NOW = datetime(2026, 11, 1, 10, tzinfo=UTC)
 
 
 def feed(*items: tuple[str, str | None], extra: str = "") -> bytes:
@@ -438,6 +439,9 @@ def test_add_stores_the_source_for_the_fetch_loop(run, call):
         "kind": "rss",
         "url": FEED_URL,
         "title": "Le Journal d'exemple",
+        "feed_title": "Le Journal d'exemple",
+        "custom_title": None,
+        "text_from": "page",
         "status": "active",
         "unread": 0,
         "error_since": None,
@@ -733,3 +737,386 @@ def test_fetch_now_of_an_unknown_source_is_not_found(run, call):
 
     status, problem = run(Site({}), body)
     assert (status, problem["code"]) == (404, "not_found")
+
+
+# Changing
+
+
+OTHER_URL = "https://other.example.com/feed/"
+
+
+def add_stored_source(db, url=FEED_URL, status="active", **fields) -> int:
+    columns = {
+        "kind": "rss",
+        "url": url,
+        "title": "Blog",
+        "status": status,
+        "created_at": "2026-11-01T09:00:00Z",
+        **fields,
+    }
+    [source_id] = db.execute(
+        f"INSERT INTO sources ({', '.join(columns)})"
+        f" VALUES ({', '.join('?' * len(columns))}) RETURNING id",
+        tuple(columns.values()),
+    ).fetchone()
+    return source_id
+
+
+def stored_source(db, source_id):
+    return db.execute(
+        "SELECT kind, url, title, custom_title, text_from, status, etag,"
+        " error_count, error_since, last_error, next_fetch_at"
+        " FROM sources WHERE id = ?",
+        (source_id,),
+    ).fetchone()
+
+
+def test_rename_and_clear_the_name(run, call):
+    async def body(db, headers):
+        source_id = add_stored_source(db)
+        path = f"/api/sources/{source_id}"
+        renamed = await call(headers, "PATCH", path, {"custom_title": "  Mine "})
+        cleared = await call(headers, "PATCH", path, {"custom_title": " "})
+        return renamed, cleared
+
+    (status, renamed), (_, cleared) = run(Site({}), body)
+    assert status == 200, renamed
+    assert (renamed["title"], renamed["custom_title"]) == ("Mine", "Mine")
+    assert renamed["feed_title"] == "Blog"
+    assert (cleared["title"], cleared["custom_title"]) == ("Blog", None)
+
+
+def test_fields_left_out_stay_as_they_are(run, call):
+    async def body(db, headers):
+        source_id = add_stored_source(db, custom_title="Mine", status="paused")
+        status, changed = await call(
+            headers, "PATCH", f"/api/sources/{source_id}", {"text_from": "feed"}
+        )
+        return status, changed
+
+    status, changed = run(Site({}), body)
+    assert status == 200
+    assert (changed["text_from"], changed["title"], changed["status"]) == (
+        "feed",
+        "Mine",
+        "paused",
+    )
+
+
+def test_pause_and_resume(run, call):
+    async def body(db, headers):
+        # Not due: the loop leaves it alone once resumed.
+        later = db_time(datetime.now(UTC) + timedelta(hours=1))
+        source_id = add_stored_source(db, next_fetch_at=later)
+        path = f"/api/sources/{source_id}"
+        paused = await call(headers, "PATCH", path, {"paused": True})
+        resumed = await call(headers, "PATCH", path, {"paused": False})
+        return paused, resumed, stored_source(db, source_id)
+
+    (_, paused), (_, resumed), stored = run(Site({}), body)
+    assert (paused["status"], resumed["status"]) == ("paused", "active")
+    assert stored[-1] is not None
+
+
+def test_a_gone_source_cannot_be_paused(run, call):
+    async def body(db, headers):
+        source_id = add_stored_source(db, status="gone")
+        reply = await call(
+            headers, "PATCH", f"/api/sources/{source_id}", {"paused": True}
+        )
+        return reply, stored_source(db, source_id)
+
+    (status, problem), stored = run(Site({}), body)
+    assert (status, problem["code"]) == (409, "source_gone")
+    assert stored[5] == "gone"
+
+
+def test_a_new_url_is_checked_and_restarts_a_gone_source(run, call):
+    site = Site({OTHER_URL: httpx2.Response(200, headers=XML, content=RSS_FEED)})
+
+    async def body(db, headers):
+        source_id = add_stored_source(
+            db,
+            status="gone",
+            custom_title="Mine",
+            etag='"old"',
+            error_count=3,
+            error_since="2026-10-29T08:00:00Z",
+            last_error="Gone: the feed answered 410",
+        )
+        item_id = store_entry(
+            db, source_id, Entry("g", "https://blog.example.com/1", "Kept"), NOW
+        ).item_id
+        db.execute(
+            "INSERT INTO item_state (user_id, item_id, starred_at)"
+            " VALUES (1, ?, '2026-11-01T10:00:00Z')",
+            (item_id,),
+        )
+        status, changed = await call(
+            headers, "PATCH", f"/api/sources/{source_id}", {"url": OTHER_URL}
+        )
+        await until(lambda: item_count(db) > 1)
+        starred = db.execute("SELECT starred_at FROM item_state").fetchall()
+        return status, changed, stored_source(db, source_id), starred
+
+    status, changed, stored, starred = run(site, body)
+    assert status == 200, changed
+    assert (changed["url"], changed["title"], changed["status"]) == (
+        OTHER_URL,
+        "Mine",
+        "active",
+    )
+    kind, url, title, custom, _, state, etag, errors, since, error, _ = stored
+    assert (kind, url, title, custom, state) == (
+        "rss",
+        OTHER_URL,
+        "Blog",
+        "Mine",
+        "active",
+    )
+    # The new feed's own fetch set them again, from its answer.
+    assert (errors, since, error) == (0, None, None)
+    assert etag != '"old"'
+    assert starred == [("2026-11-01T10:00:00Z",)]
+    # The fetch loop read the new feed at once.
+    assert site.feeds_asked.count(OTHER_URL) == 2
+
+
+def test_a_new_url_may_be_the_sources_own(run, call):
+    site = Site({FEED_URL: httpx2.Response(200, headers=XML, content=RSS_FEED)})
+
+    async def body(db, headers):
+        source_id = add_stored_source(db)
+        return await call(
+            headers, "PATCH", f"/api/sources/{source_id}", {"url": FEED_URL}
+        )
+
+    status, changed = run(site, body)
+    assert (status, changed["url"]) == (200, FEED_URL)
+
+
+@pytest.mark.parametrize(
+    ("answers", "url", "status", "code"),
+    [
+        ({}, FEED_URL, 409, "source_exists"),
+        ({}, "ftp://example.com/feed", 422, "unsupported_url"),
+        ({OTHER_URL: httpx2.Response(500)}, OTHER_URL, 502, "source_unreachable"),
+    ],
+)
+def test_a_new_url_is_refused_like_an_added_one(run, call, answers, url, status, code):
+    async def body(db, headers):
+        add_stored_source(db, url=FEED_URL)
+        source_id = add_stored_source(db, url="https://third.example.com/feed")
+        reply = await call(headers, "PATCH", f"/api/sources/{source_id}", {"url": url})
+        return reply, stored_source(db, source_id)
+
+    (got, problem), stored = run(Site(answers), body)
+    assert (got, problem["code"]) == (status, code)
+    assert stored[1] == "https://third.example.com/feed"
+
+
+def test_the_masked_url_sent_back_keeps_the_credentials(run, call):
+    secret = "https://user:pw@blog.example.com/feed/?token=abc"
+    site = Site({})
+
+    async def body(db, headers):
+        source_id = add_stored_source(db, url=secret)
+        path = f"/api/sources/{source_id}"
+        masked = "https://***@blog.example.com/feed/?token=***"
+        unchanged = await call(headers, "PATCH", path, {"url": masked, "paused": True})
+        edited = await call(headers, "PATCH", path, {"url": masked + "&x=1"})
+        return unchanged, edited, stored_source(db, source_id)
+
+    (status, changed), (got, problem), stored = run(site, body)
+    assert (status, changed["status"]) == (200, "paused")
+    assert (got, problem["code"]) == (422, "masked_url")
+    assert stored[1] == secret
+    assert site.asked == []
+
+
+def test_a_new_url_with_a_pause_applies_both_to_a_gone_source(run, call):
+    site = Site({OTHER_URL: httpx2.Response(200, headers=XML, content=RSS_FEED)})
+
+    async def body(db, headers):
+        source_id = add_stored_source(db, status="gone")
+        return await call(
+            headers,
+            "PATCH",
+            f"/api/sources/{source_id}",
+            {"url": OTHER_URL, "paused": True},
+        )
+
+    status, changed = run(site, body)
+    assert (status, changed["url"], changed["status"]) == (200, OTHER_URL, "paused")
+
+
+def test_a_refused_change_changes_nothing(run, call):
+    async def body(db, headers):
+        source_id = add_stored_source(db, status="gone")
+        reply = await call(
+            headers,
+            "PATCH",
+            f"/api/sources/{source_id}",
+            {"custom_title": "Mine", "paused": True},
+        )
+        return reply, stored_source(db, source_id)
+
+    (status, _), stored = run(Site({}), body)
+    assert status == 409
+    assert stored[3] is None
+
+
+def test_changing_an_unknown_source_is_not_found_without_fetching(run, call):
+    site = Site({})
+
+    async def body(db, headers):
+        return await call(headers, "PATCH", "/api/sources/9", {"url": FEED_URL})
+
+    status, problem = run(site, body)
+    assert (status, problem["code"]) == (404, "not_found")
+    assert site.asked == []
+
+
+@pytest.mark.parametrize(
+    "change",
+    [{"status": "paused"}, {"text_from": "web"}, {"custom_title": "x" * 301}],
+)
+def test_an_invalid_change_is_a_validation_error(run, call, change):
+    async def body(db, headers):
+        source_id = add_stored_source(db)
+        return await call(headers, "PATCH", f"/api/sources/{source_id}", change)
+
+    status, problem = run(Site({}), body)
+    assert (status, problem["code"]) == (422, "validation_error")
+
+
+# Deleting
+
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [("GET", "/api/sources/9/delete-preview"), ("DELETE", "/api/sources/9")],
+)
+def test_deleting_an_unknown_source_is_not_found(run, call, method, path):
+    async def body(db, headers):
+        return await call(headers, method, path)
+
+    status, problem = run(Site({}), body)
+    assert (status, problem["code"]) == (404, "not_found")
+
+
+def test_delete_preview_counts_the_articles_in_no_other_source(run, call):
+    async def body(db, headers):
+        source_id = add_stored_source(db)
+        other = add_stored_source(db, url=OTHER_URL)
+        ids = [
+            store_entry(
+                db, source_id, Entry(f"g{n}", f"https://blog.example.com/{n}", "A"), NOW
+            ).item_id
+            for n in range(4)
+        ]
+        # Shared, and starred: it stays, so it isn't counted.
+        store_entry(db, other, Entry("o", "https://blog.example.com/0", "A"), NOW)
+        hidden = Entry("h", "https://blog.example.com/h", "H")
+        store_entry(db, source_id, hidden, NOW, hide=lambda *_: 1)
+        db.executemany(
+            "INSERT INTO item_state (user_id, item_id, starred_at)"
+            " VALUES (1, ?, '2026-11-01T10:00:00Z')",
+            [(ids[0],), (ids[1],)],
+        )
+        return await call(headers, "GET", f"/api/sources/{source_id}/delete-preview")
+
+    status, preview = run(Site({}), body)
+    assert status == 200
+    # Three of its own and the hidden one; one of them starred.
+    assert preview == {"articles": 4, "starred": 1}
+
+
+def test_delete_removes_the_source_and_its_own_articles(run, call):
+    async def body(db, headers):
+        source_id = add_stored_source(db)
+        other = add_stored_source(db, url=OTHER_URL)
+        own = store_entry(
+            db, source_id, Entry("a", "https://blog.example.com/a", "Own"), NOW
+        ).item_id
+        shared = store_entry(
+            db, source_id, Entry("b", "https://blog.example.com/b", "Shared"), NOW
+        ).item_id
+        store_entry(db, other, Entry("b2", "https://blog.example.com/b", "Shared"), NOW)
+        db.executemany(
+            "INSERT INTO item_state (user_id, item_id, starred_at)"
+            " VALUES (1, ?, '2026-11-01T10:00:00Z')",
+            [(own,), (shared,)],
+        )
+        status, _ = await call(headers, "DELETE", f"/api/sources/{source_id}")
+        tables = {
+            table: db.execute(f"SELECT {column} FROM {table}").fetchall()
+            for table, column in [
+                ("sources", "id"),
+                ("items", "id"),
+                ("item_sources", "source_id"),
+                ("item_state", "item_id"),
+                ("items_fts", "rowid"),
+            ]
+        }
+        gone = await call(headers, "DELETE", f"/api/sources/{source_id}")
+        return status, tables, gone, (other, shared)
+
+    status, tables, (gone, _), (other, shared) = run(Site({}), body)
+    assert status == 204
+    assert tables == {
+        "sources": [(other,)],
+        "items": [(shared,)],
+        # The shared article only lost this appearance.
+        "item_sources": [(other,)],
+        "item_state": [(shared,)],
+        "items_fts": [(shared,)],
+    }
+    assert gone == 404
+
+
+def test_delete_removes_the_source_from_filter_scopes(run, call):
+    async def body(db, headers):
+        source_id = add_stored_source(db)
+        other = add_stored_source(db, url=OTHER_URL)
+
+        def rule(sources, kinds=()):
+            scope = json.dumps({"kinds": list(kinds), "sources": sources})
+            [rule_id] = db.execute(
+                "INSERT INTO filter_rules (kind, params_json, scope_json)"
+                " VALUES ('title_pattern', '{\"terms\":[\"x\"]}', ?) RETURNING id",
+                (scope,),
+            ).fetchone()
+            return rule_id
+
+        both = rule([source_id, other])
+        alone = rule([source_id])
+        by_kind = rule([source_id], kinds=["hn"])
+        await call(headers, "DELETE", f"/api/sources/{source_id}")
+        scopes = db.execute(
+            "SELECT id, scope_json FROM filter_rules WHERE id != 1"
+        ).fetchall()
+        return scopes, (both, alone, by_kind, other)
+
+    scopes, (both, alone, by_kind, other) = run(Site({}), body)
+    # The rule limited to it alone would apply to every source: it goes.
+    assert {rule_id: json.loads(scope) for rule_id, scope in scopes} == {
+        both: {"kinds": [], "sources": [other]},
+        by_kind: {"kinds": ["hn"], "sources": []},
+    }
+    assert alone not in dict(scopes)
+
+
+def test_changing_and_deleting_need_feedoras_own_origin(run, call):
+    async def body(db, headers):
+        source_id = add_stored_source(db)
+        foreign = {**headers, "origin": "https://evil.example.com"}
+        path = f"/api/sources/{source_id}"
+        return [
+            (await call(foreign, "PATCH", path, {"paused": True}))[0],
+            (await call(foreign, "DELETE", path))[0],
+        ], stored_source(db, source_id)
+
+    statuses, stored = run(Site({}), body)
+    assert statuses == [403, 403]
+    assert stored[5] == "active"

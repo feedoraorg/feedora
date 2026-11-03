@@ -493,6 +493,33 @@ def test_a_source_deleted_during_its_fetch_is_left_alone(world):
     assert items(world.db) == []
 
 
+def test_a_source_given_a_new_url_during_its_fetch_keeps_it(world):
+    source_id = add_source(world.db)
+    new_url = "https://other.example.com/feed"
+
+    def move_then_fail(request):
+        world.db.execute(
+            "UPDATE sources SET url = ? WHERE id = ?", (new_url, source_id)
+        )
+        return httpx2.Response(410)
+
+    async def one_pass():
+        world.state.fetcher = Fetcher(transport=httpx2.MockTransport(move_then_fail))
+        try:
+            return await world.loop.run_pass()
+        finally:
+            await world.state.fetcher.aclose()
+
+    asyncio.run(one_pass())
+    # The old feed's answer is dropped: the new URL isn't gone.
+    stored = source(world.db, source_id)
+    assert (stored["url"], stored["status"], stored["error_count"]) == (
+        new_url,
+        "active",
+        0,
+    )
+
+
 # Redirects and gone feeds
 
 

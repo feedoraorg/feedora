@@ -1,22 +1,26 @@
 """`/api/sources`: preview a pasted URL, add it as a source, list the sources,
-and fetch them now.
+fetch them now, change and delete them.
 
 Preview and add run the same kind detection and one fetch. Nothing is stored
 before Add, and Add stores no articles: the fetch loop takes a new source first,
-and its first fetch imports what the feed holds then, through the filters.
+and its first fetch imports what the feed holds then, through the filters. A new
+URL for a source is checked by the same fetch, and keeps its articles and name.
 """
 
+import logging
 import sqlite3
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Request
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, Depends, Path, Request
+from pydantic import BaseModel, ConfigDict, Field
 
 from feedora.auth.sessions import Session, require_session
-from feedora.core.db import db_time
-from feedora.core.http import mask_url
+from feedora.core.db import db_time, snapshot, transaction
+from feedora.core.http import MASK, mask_url
 from feedora.core.problems import Problem
+from feedora.filters.rules import Scope
+from feedora.items.listing import MAX_ID
 from feedora.items.storage import Entry
 from feedora.sources.fetching import schedule_now
 from feedora.sources.kinds import (
@@ -31,11 +35,17 @@ from feedora.sources.kinds import (
 from feedora.sources.registry import kind_for
 
 router = APIRouter(prefix="/sources")
+SourceId = Annotated[int, Path(ge=1, le=MAX_ID)]
 HEADLINES = 5
 # Longer than any feed address; a bound on what is read.
 MAX_URL_LENGTH = 4096
+# As feed titles are cut.
+MAX_TITLE_LENGTH = 300
 
 SourceStatus = Literal["active", "paused", "gone"]
+TextFrom = Literal["page", "feed"]
+
+log = logging.getLogger(__name__)
 
 
 class Pasted(BaseModel):
@@ -80,11 +90,35 @@ class Source(BaseModel):
     url: str
     # The custom name if set, else the feed's title.
     title: str
+    feed_title: str
+    custom_title: str | None
+    # Where article text comes from: the article's page, or the feed alone.
+    text_from: TextFrom
     status: SourceStatus
     unread: int
     # Since when every fetch has failed, and the last failure.
     error_since: str | None
     last_error: str | None
+
+
+class SourceChange(BaseModel):
+    """The fields to change; the others, left out or null, stay as they are."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    # An empty name returns to the feed's title.
+    custom_title: str | None = Field(None, max_length=MAX_TITLE_LENGTH)
+    text_from: TextFrom | None = None
+    paused: bool | None = None
+    # Checked by the same fetch as preview. Articles, stars and name are kept.
+    url: str | None = Field(None, max_length=MAX_URL_LENGTH)
+
+
+class DeletePreview(BaseModel):
+    # The articles deleted with the source, hidden ones included: those in no
+    # other source. Of these, the ones starred.
+    articles: int
+    starred: int
 
 
 @router.post("/preview")
@@ -147,7 +181,7 @@ async def refresh(request: Request) -> None:
 
 
 @router.post("/{source_id}/fetch", status_code=204)
-async def fetch_now(source_id: int, request: Request) -> None:
+async def fetch_now(source_id: SourceId, request: Request) -> None:
     """Fetch now: the source is fetched at once, unless it is paused or gone, or
     was fetched in the last 2 minutes."""
     db = request.app.state.db.writer
@@ -155,6 +189,120 @@ async def fetch_now(source_id: int, request: Request) -> None:
         raise Problem(404, "not_found", "This source doesn't exist.")
     schedule_now(db, datetime.now(UTC), source_id)
     request.app.state.fetch_job.wake()
+
+
+@router.patch("/{source_id}")
+async def change(
+    source_id: SourceId,
+    body: SourceChange,
+    request: Request,
+    session: Annotated[Session, Depends(require_session)],
+) -> Source:
+    """Rename, choose where article text comes from, pause or resume, or give a
+    new URL. A new URL makes the source active again if it was gone, and due at
+    once."""
+    db = request.app.state.db.writer
+    _status_of(db, source_id)
+    found = None
+    url = body.url.strip() if body.url is not None else None
+    if url is not None and url == _masked_url(db, source_id):
+        # The URL as shown, sent back unchanged: the stored one stays.
+        url = None
+    if url is not None:
+        if MASK in url:
+            # Saving it would lose the credentials it hides.
+            raise Problem(
+                422, "masked_url", "Type the full URL again, with its credentials."
+            )
+        found = await _discover(request, url, source_id)
+        if isinstance(found, list):
+            raise Problem(
+                422, "several_feeds", "This page links to several feeds: pick one."
+            )
+    # No await from here: `_discover` checked the feed is no other source.
+    with transaction(db):
+        status = _status_of(db, source_id)
+        if found is not None:
+            kind, feed = found
+            status = "active" if status == "gone" else status
+            # The old feed's validators and errors don't apply to the new one.
+            db.execute(
+                "UPDATE sources SET kind = ?, url = ?, status = ?, etag = NULL,"
+                " last_modified = NULL, next_fetch_at = ?, error_count = 0,"
+                " error_since = NULL, last_error = NULL WHERE id = ?",
+                (kind.name, feed.url, status, db_time(datetime.now(UTC)), source_id),
+            )
+            log.info(
+                "Source URL changed",
+                extra={"fields": {"source": source_id, "url": mask_url(feed.url)}},
+            )
+        if body.custom_title is not None:
+            db.execute(
+                "UPDATE sources SET custom_title = ? WHERE id = ?",
+                (body.custom_title.strip() or None, source_id),
+            )
+        if body.text_from is not None:
+            db.execute(
+                "UPDATE sources SET text_from = ? WHERE id = ?",
+                (body.text_from, source_id),
+            )
+        if body.paused is not None:
+            if status == "gone":
+                raise Problem(
+                    409,
+                    "source_gone",
+                    "This feed is gone: give the source a new URL or delete it.",
+                )
+            db.execute(
+                "UPDATE sources SET status = ? WHERE id = ?",
+                ("paused" if body.paused else "active", source_id),
+            )
+    # A resumed source is due if its time passed while it was paused.
+    request.app.state.fetch_job.wake()
+    [source] = _sources(db, session.user_id, source_id)
+    return source
+
+
+@router.get("/{source_id}/delete-preview")
+async def delete_preview(
+    source_id: SourceId,
+    request: Request,
+    session: Annotated[Session, Depends(require_session)],
+) -> DeletePreview:
+    """What deleting the source deletes, for the confirmation."""
+    db = request.app.state.db.reader
+    with snapshot(db):
+        _status_of(db, source_id)
+        [articles, starred] = db.execute(
+            "SELECT count(*), count(st.starred_at) FROM items i"
+            " LEFT JOIN item_state st ON st.item_id = i.id AND st.user_id = ?"
+            f" WHERE i.id IN ({_ONLY_HERE})",
+            (session.user_id, source_id, source_id),
+        ).fetchone()
+    return DeletePreview(articles=articles, starred=starred)
+
+
+@router.delete("/{source_id}", status_code=204)
+async def delete(source_id: SourceId, request: Request) -> None:
+    """Delete the source and the articles in no other source, with their state
+    and search rows. An article also in another source only loses this
+    appearance."""
+    db = request.app.state.db.writer
+    with transaction(db):
+        _status_of(db, source_id)
+        only_here = (source_id, source_id)
+        # No foreign key reaches the search index.
+        db.execute(f"DELETE FROM items_fts WHERE rowid IN ({_ONLY_HERE})", only_here)
+        # Cascades to their state and appearances.
+        articles = db.execute(
+            f"DELETE FROM items WHERE id IN ({_ONLY_HERE})", only_here
+        ).rowcount
+        # Cascades to the appearances of articles also in other sources.
+        db.execute("DELETE FROM sources WHERE id = ?", (source_id,))
+        _remove_from_scopes(db, source_id)
+    log.info(
+        "Source deleted", extra={"fields": {"source": source_id, "articles": articles}}
+    )
 
 
 @router.get("")
@@ -166,18 +314,19 @@ async def list_sources(
 
 
 async def _discover(
-    request: Request, url: str
+    request: Request, url: str, source_id: int | None = None
 ) -> tuple[SourceKind, Feed] | list[FeedLink]:
     """The source a pasted URL leads to, or the feeds to pick from. Raises the
-    problem the frontend shows."""
+    problem the frontend shows. `source_id`, the source being given this URL,
+    may already read it."""
     db = request.app.state.db.reader
     try:
         kind = kind_for(url)
         # Before fetching: a source already added needs no fetch to be refused.
-        _refuse_existing(db, kind, url)
+        _refuse_existing(db, kind, url, source_id)
         found = await kind.discover(request.app.state.fetcher, url)
         if isinstance(found, Feed):
-            _refuse_existing(db, kind, found.url)
+            _refuse_existing(db, kind, found.url, source_id)
             return kind, found
     except UnsupportedUrl as error:
         raise Problem(422, "unsupported_url", str(error)) from error
@@ -188,11 +337,17 @@ async def _discover(
     return found
 
 
-def _refuse_existing(db: sqlite3.Connection, kind: SourceKind, url: str) -> None:
-    """Raises `source_exists` when a source of this kind reads the same source.
-    Sources are few, so each stored URL's key is computed here."""
+def _refuse_existing(
+    db: sqlite3.Connection, kind: SourceKind, url: str, source_id: int | None
+) -> None:
+    """Raises `source_exists` when a source of this kind, other than
+    `source_id`, reads the same source. Sources are few, so each stored URL's
+    key is computed here."""
     key = kind.source_key(url)
-    rows = db.execute("SELECT url FROM sources WHERE kind = ?", (kind.name,))
+    rows = db.execute(
+        "SELECT url FROM sources WHERE kind = ? AND id IS NOT ?",
+        (kind.name, source_id),
+    )
     for [stored] in rows:
         try:
             same = kind.source_key(stored) == key
@@ -201,6 +356,49 @@ def _refuse_existing(db: sqlite3.Connection, kind: SourceKind, url: str) -> None
             continue
         if same:
             raise Problem(409, "source_exists", "This is already a source.")
+
+
+# The articles of source `?` in no other source `?`.
+_ONLY_HERE = (
+    "SELECT item_id FROM item_sources WHERE source_id = ?"
+    " EXCEPT SELECT item_id FROM item_sources WHERE source_id != ?"
+)
+
+
+def _status_of(db: sqlite3.Connection, source_id: int) -> SourceStatus:
+    row = db.execute("SELECT status FROM sources WHERE id = ?", (source_id,))
+    match row.fetchone():
+        case [status]:
+            return status
+    raise Problem(404, "not_found", "This source doesn't exist.")
+
+
+def _masked_url(db: sqlite3.Connection, source_id: int) -> str:
+    [url] = db.execute("SELECT url FROM sources WHERE id = ?", (source_id,)).fetchone()
+    return mask_url(url)
+
+
+def _remove_from_scopes(db: sqlite3.Connection, source_id: int) -> None:
+    """Removes the source from the filter rules' scopes, since SQLite may give
+    its id to the next source. A rule limited to it alone is deleted: with an
+    empty scope, it would apply to every source."""
+    scoped = db.execute(
+        "SELECT id, scope_json FROM filter_rules WHERE ? IN"
+        " (SELECT value FROM json_each(scope_json, '$.sources'))",
+        (source_id,),
+    ).fetchall()
+    for rule_id, scope_json in scoped:
+        scope = Scope.model_validate_json(scope_json)
+        left = Scope(
+            kinds=scope.kinds, sources=[s for s in scope.sources if s != source_id]
+        )
+        if left.kinds or left.sources:
+            db.execute(
+                "UPDATE filter_rules SET scope_json = ? WHERE id = ?",
+                (left.model_dump_json(), rule_id),
+            )
+        else:
+            db.execute("DELETE FROM filter_rules WHERE id = ?", (rule_id,))
 
 
 def _newest(entries: tuple[Entry, ...]) -> list[Entry]:
@@ -223,7 +421,8 @@ def _sources(
     db: sqlite3.Connection, user_id: int, source_id: int | None = None
 ) -> list[Source]:
     rows = db.execute(
-        "SELECT s.id, s.kind, s.url, coalesce(s.custom_title, s.title), s.status,"
+        "SELECT s.id, s.kind, s.url, coalesce(s.custom_title, s.title), s.title,"
+        " s.custom_title, s.text_from, s.status,"
         " (SELECT count(DISTINCT a.item_id) FROM item_sources a"
         "  LEFT JOIN item_state st ON st.item_id = a.item_id AND st.user_id = :user"
         "  WHERE a.source_id = s.id AND st.read_at IS NULL"
@@ -239,10 +438,25 @@ def _sources(
             kind=kind,
             url=mask_url(url),
             title=title,
+            feed_title=feed_title,
+            custom_title=custom_title,
+            text_from=text_from,
             status=status,
             unread=unread,
             error_since=error_since,
             last_error=last_error,
         )
-        for id, kind, url, title, status, unread, error_since, last_error in rows
+        for (
+            id,
+            kind,
+            url,
+            title,
+            feed_title,
+            custom_title,
+            text_from,
+            status,
+            unread,
+            error_since,
+            last_error,
+        ) in rows
     ]
