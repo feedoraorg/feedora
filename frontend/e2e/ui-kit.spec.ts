@@ -33,6 +33,12 @@ const states: Record<string, (page: Page) => Promise<void>> = {
 			"Marked 12 articles as read",
 		);
 	},
+	drawer: async (page) => {
+		await page.getByRole("button", { name: "Show sidebar" }).click();
+		await expect(
+			page.getByRole("dialog", { name: "Sources and views" }),
+		).toBeVisible();
+	},
 	select: async (page) => {
 		await page.getByRole("button", { name: /Check for new articles/ }).click();
 		await expect(page.getByRole("listbox")).toBeVisible();

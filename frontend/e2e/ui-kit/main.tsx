@@ -8,12 +8,22 @@ import "../../src/styles/global.css";
 import { Banner } from "../../src/ui/Banner";
 import { Button } from "../../src/ui/Button";
 import { Dialog, DialogActions, DialogTrigger } from "../../src/ui/Dialog";
+import { Drawer } from "../../src/ui/Drawer";
 import { IconButton } from "../../src/ui/IconButton";
-import { EllipsisIcon } from "../../src/ui/icons/icons";
+import {
+	EllipsisIcon,
+	InboxIcon,
+	PanelLeftIcon,
+	PauseIcon,
+	RssIcon,
+	StarIcon,
+} from "../../src/ui/icons/icons";
 import { Menu, MenuItem, MenuSeparator, MenuTrigger } from "../../src/ui/Menu";
+import { NavLink } from "../../src/ui/NavLink";
 import { Popover } from "../../src/ui/Popover";
 import { UiProvider } from "../../src/ui/Provider";
 import { RadioGroup } from "../../src/ui/RadioGroup";
+import { SearchField } from "../../src/ui/SearchField";
 import { Select } from "../../src/ui/Select";
 import { Switch } from "../../src/ui/Switch";
 import { TextField } from "../../src/ui/TextField";
@@ -41,6 +51,24 @@ const intervals = [
 function UiKit() {
 	const [theme, setTheme] = useState<(typeof themes)[number]["id"]>("system");
 	const [unread, setUnread] = useState(12);
+	const [isDrawerOpen, setDrawerOpen] = useState(false);
+	const navigation = (
+		<nav aria-label="Views" className={styles.nav}>
+			<SearchField label="Search articles" placeholder="Search" />
+			<NavLink href="#stream" icon={<InboxIcon />} count={12} isCurrent>
+				<span>Stream</span>
+			</NavLink>
+			<NavLink href="#starred" icon={<StarIcon />}>
+				<span>Starred</span>
+			</NavLink>
+			<NavLink href="#weekly" icon={<RssIcon />} count={3}>
+				<span>A weekly newsletter with a long name</span>
+				<span role="img" aria-label="Paused">
+					<PauseIcon />
+				</span>
+			</NavLink>
+		</nav>
+	);
 	return (
 		<main className={styles.page}>
 			<h1>UI kit</h1>
@@ -101,6 +129,22 @@ function UiKit() {
 					Mark all as read
 				</Button>
 				<Button onPress={() => showToast("Link copied")}>Copy link</Button>
+			</section>
+
+			<section className={styles.row} aria-label="Navigation">
+				{navigation}
+				<IconButton
+					label="Show sidebar"
+					icon={<PanelLeftIcon />}
+					onPress={() => setDrawerOpen(true)}
+				/>
+				<Drawer
+					label="Sources and views"
+					isOpen={isDrawerOpen}
+					onOpenChange={setDrawerOpen}
+				>
+					{navigation}
+				</Drawer>
 			</section>
 
 			<section className={styles.fields} aria-label="Fields">

@@ -1,0 +1,22 @@
+.field {
+	position: relative;
+	display: flex;
+	align-items: center;
+
+	& > svg {
+		position: absolute;
+		inset-inline-start: 10px;
+		color: var(--color-icon);
+		pointer-events: none;
+	}
+}
+
+.input {
+	padding-inline-start: 34px;
+
+	/* Escape clears the box; the browser's own clear button would be a second,
+	   unlabeled control. */
+	&::-webkit-search-cancel-button {
+		appearance: none;
+	}
+}

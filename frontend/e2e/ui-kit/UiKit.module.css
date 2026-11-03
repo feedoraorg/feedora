@@ -16,3 +16,10 @@
 	display: grid;
 	gap: var(--space-6);
 }
+
+.nav {
+	display: grid;
+	gap: 2px;
+	inline-size: 15rem;
+	padding: var(--space-3);
+}
