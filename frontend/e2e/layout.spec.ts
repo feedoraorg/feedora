@@ -58,6 +58,12 @@ function sidebar(page: Page) {
 
 async function expectNoViolations(page: Page) {
 	await page.evaluate(() => document.fonts.ready);
+	// A drawer still fading in blends its colors with the page behind it.
+	await page.evaluate(() =>
+		Promise.all(
+			document.getAnimations().map((animation) => animation.finished),
+		),
+	);
 	const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
 	expect(results.violations).toEqual([]);
 }

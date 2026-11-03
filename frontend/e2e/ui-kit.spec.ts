@@ -62,6 +62,12 @@ for (const colorScheme of ["light", "dark"] as const) {
 			await expect(page.getByRole("heading", { name: "UI kit" })).toBeVisible();
 			await page.evaluate(() => document.fonts.ready);
 			await open(page);
+			// An overlay still animating in blends its colors with the page.
+			await page.evaluate(() =>
+				Promise.all(
+					document.getAnimations().map((animation) => animation.finished),
+				),
+			);
 
 			const results = await new AxeBuilder({ page })
 				.withTags(WCAG_TAGS)
