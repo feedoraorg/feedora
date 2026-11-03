@@ -568,6 +568,24 @@ def test_lists_sources_by_name_with_unread_counts_and_masked_urls(run, call):
     assert sources[1]["error_since"] == "2026-10-29T08:00:00Z"
 
 
+def test_hidden_articles_are_not_counted_unread(run, call):
+    async def body(db, headers):
+        [source_id] = db.execute(
+            "INSERT INTO sources (kind, url, title, created_at)"
+            " VALUES ('rss', 'https://a.example.com/feed', 'A',"
+            " '2026-11-01T09:00:00Z') RETURNING id"
+        ).fetchone()
+        now = datetime(2026, 11, 1, 10, tzinfo=UTC)
+        shown = Entry("g0", "https://a.example.com/0", "A0")
+        store_entry(db, source_id, shown, now)
+        hidden = Entry("g1", "https://a.example.com/1", "A1")
+        store_entry(db, source_id, hidden, now, hide=lambda *_: 1)
+        return await call(headers, "GET", "/api/sources")
+
+    status, sources = run(Site({}), body)
+    assert (status, [s["unread"] for s in sources]) == (200, [1])
+
+
 def test_sources_need_a_session(app, asgi_get):
     async def body():
         async with app.router.lifespan_context(app):

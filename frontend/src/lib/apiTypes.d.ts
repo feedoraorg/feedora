@@ -6,6 +6,10 @@ export type Counts = {
 	sources: SourceCount[];
 };
 
+export type Domains = {
+	domains: string[];
+};
+
 export type FeedChoice = {
 	url: string;
 	title: string | null;
@@ -87,6 +91,17 @@ export type MarkedItems = {
 	ids: number[];
 };
 
+export type MaxAge = {
+	days: number;
+};
+
+export type NewRule = {
+	kind: "max_age" | "title_pattern" | "domain";
+	params: MaxAge | TitlePattern | Domains;
+	scope?: Scope;
+	enabled?: boolean;
+};
+
 export type Pasted = {
 	url: string;
 };
@@ -103,6 +118,25 @@ export type ReadingTime = {
 export type RowSource = {
 	id: number;
 	title: string;
+};
+
+export type Rule = {
+	id: number;
+	kind: "max_age" | "title_pattern" | "domain";
+	params: MaxAge | TitlePattern | Domains;
+	scope: Scope;
+	enabled: boolean;
+};
+
+export type RuleChange = {
+	params?: MaxAge | TitlePattern | Domains | null;
+	scope?: Scope | null;
+	enabled?: boolean | null;
+};
+
+export type Scope = {
+	kinds: ("rss" | "hn")[];
+	sources: number[];
 };
 
 export type Settings = {
@@ -163,6 +197,10 @@ export type Status = {
 	newest: string | null;
 	new: Counts | null;
 	jobs: JobProgress[];
+};
+
+export type TitlePattern = {
+	terms: string[];
 };
 
 export type View = "stream" | "source" | "starred";
@@ -307,6 +345,40 @@ export interface paths {
 			query: never;
 			body: never;
 			response: null;
+		};
+	};
+	"/api/filters": {
+		get: {
+			path: never;
+			query: never;
+			body: never;
+			response: Rule[];
+		};
+		post: {
+			path: never;
+			query: never;
+			body: NewRule;
+			response: Rule;
+		};
+	};
+	"/api/filters/{rule_id}": {
+		delete: {
+			path: {
+				rule_id: number;
+			};
+			query: {
+				restore: boolean;
+			};
+			body: never;
+			response: null;
+		};
+		patch: {
+			path: {
+				rule_id: number;
+			};
+			query: never;
+			body: RuleChange;
+			response: Rule;
 		};
 	};
 	"/api/settings": {

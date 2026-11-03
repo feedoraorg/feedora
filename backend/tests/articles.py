@@ -25,6 +25,15 @@ def add_item(db, source_id, n, seen=NOW, url=None) -> int:
     return store_entry(db, source_id, entry, seen).item_id
 
 
+def hide(db, item_id, rule_id=1) -> None:
+    """Hides an item as a filter rule would; rule 1 is the default one."""
+    db.execute(
+        "UPDATE items SET hidden_by_rule_id = ?, hidden_at = first_seen_at"
+        " WHERE id = ?",
+        (rule_id, item_id),
+    )
+
+
 def set_state(db, item_id, read_at=None, starred_at=None, user_id=1):
     db.execute(
         "INSERT INTO item_state (user_id, item_id, read_at, starred_at)"

@@ -6,7 +6,7 @@ from datetime import timedelta
 from unittest.mock import ANY
 
 import pytest
-from articles import NOW, add_item, add_source, fill_large, set_state
+from articles import NOW, add_item, add_source, fill_large, hide, set_state
 
 from feedora.app import create_app
 from feedora.core.config import load_config
@@ -231,6 +231,28 @@ def test_starred_lists_starred_articles_by_star_time(run, app, asgi_get):
     assert first == expected[:50]
     assert rest == expected[50:]
     assert cursor is None
+
+
+def test_hidden_articles_are_in_no_view(run, app, asgi_get):
+    async def body(db, headers):
+        source = add_source(db)
+        shown = add_item(db, source, 1)
+        hidden = add_item(db, source, 2, NOW + timedelta(minutes=1))
+        set_state(db, shown, starred_at=NOW)
+        set_state(db, hidden, starred_at=NOW)
+        hide(db, hidden)
+        return shown, [
+            await ids(app, asgi_get, headers, query)
+            for query in (
+                "view=stream",
+                "view=stream&unread=true",
+                f"view=source&id={source}",
+                "view=starred",
+            )
+        ]
+
+    shown, views = run(body)
+    assert views == [([shown], None)] * 4
 
 
 @pytest.mark.parametrize(

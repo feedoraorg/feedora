@@ -190,6 +190,27 @@ def test_entries_already_stored_are_not_stored_again(world):
     assert world.db.execute("SELECT count(*) FROM item_sources").fetchone() == (2,)
 
 
+def test_entries_go_through_the_filters_of_the_source(world):
+    add_source(world.db)
+    # Rule 1, the default one, hides articles 14 days old when first seen.
+    old = format_datetime(NOW - timedelta(days=20))
+    posts = POSTS.replace(
+        b"<title>Post 1</title>",
+        f"<title>Post 1</title><pubDate>{old}</pubDate>".encode(),
+    )
+    site = Site({FEED_URL: [httpx2.Response(200, headers=XML, content=posts)]})
+
+    world.run(site)
+
+    rows = world.db.execute(
+        "SELECT url, hidden_by_rule_id, hidden_at FROM items ORDER BY id"
+    ).fetchall()
+    assert rows == [
+        ("https://blog.example.com/1", None, None),
+        ("https://blog.example.com/2", 1, db_time(NOW)),
+    ]
+
+
 def test_the_interval_is_the_setting_as_currently_stored(world):
     world.loop = FetchLoop(
         world.state,

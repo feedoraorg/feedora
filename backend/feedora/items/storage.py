@@ -4,6 +4,7 @@ appearance per source that carries it."""
 import re
 import sqlite3
 import zlib
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
@@ -40,8 +41,17 @@ class Stored:
     outcome: Outcome
 
 
+# The id of the filter rule that hides a new item, given its URL's key, the entry
+# and the time it was first seen; None to keep it visible.
+Hide = Callable[[str, Entry, datetime], int | None]
+
+
 def store_entry(
-    connection: sqlite3.Connection, source_id: int, entry: Entry, now: datetime
+    connection: sqlite3.Connection,
+    source_id: int,
+    entry: Entry,
+    now: datetime,
+    hide: Hide = lambda key, entry, now: None,
 ) -> Stored:
     """Insert the entry as a new item, or attach it to the item it already is.
 
@@ -51,6 +61,9 @@ def store_entry(
     comments link. A known entry that changed only fills gaps, such as a missing
     feed text: the rest of a later edit is ignored. Raises ValueError when the URL
     is not an http(s) URL.
+
+    A new item is hidden when `hide` names a rule: the source's filters
+    (filters/rules.py), which never run again on a known item.
     """
     key = url_key(entry.url)
     content = compress(entry.content) if entry.content else None
@@ -77,10 +90,11 @@ def store_entry(
                 [item_id] = row
                 outcome = Outcome.ATTACHED
             else:
+                rule_id = hide(key, entry, now)
                 [item_id] = connection.execute(
                     "INSERT INTO items (url, url_key, title, author, published_at,"
-                    " first_seen_at, feed_content_z, lang)"
-                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+                    " first_seen_at, feed_content_z, lang, hidden_by_rule_id,"
+                    " hidden_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
                     " RETURNING id",
                     (
                         entry.url,
@@ -91,6 +105,8 @@ def store_entry(
                         seen_at,
                         content,
                         entry.lang,
+                        rule_id,
+                        seen_at if rule_id else None,
                     ),
                 ).fetchone()
                 connection.execute(

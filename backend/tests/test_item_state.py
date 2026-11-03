@@ -2,7 +2,7 @@ import json
 from datetime import timedelta
 
 import pytest
-from articles import NOW, add_item, add_source, set_state
+from articles import NOW, add_item, add_source, hide, set_state
 
 from feedora.core.db import db_time
 
@@ -294,6 +294,20 @@ def test_mark_all_read_marks_the_unread_articles_up_to_the_marker(run, app, asgi
         items[2]: "bulk",
         items[3]: "bulk",
     }
+
+
+def test_mark_all_read_leaves_hidden_articles_alone(run, app, asgi_get):
+    async def body(db, headers):
+        source = add_source(db)
+        hidden = add_item(db, source, 1)
+        shown = add_item(db, source, 2, NOW + timedelta(seconds=1))
+        hide(db, hidden)
+        reply = await mark_read(app, asgi_get, headers, view="stream", up_to=shown)
+        return shown, reply, read_items(db)
+
+    shown, (status, answer), read = run(body)
+    assert (status, answer) == (200, {"ids": [shown]})
+    assert read == {shown: "bulk"}
 
 
 def test_mark_all_read_in_a_source_leaves_other_sources_unread(run, app, asgi_get):

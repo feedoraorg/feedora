@@ -226,7 +226,8 @@ def _sources(
         "SELECT s.id, s.kind, s.url, coalesce(s.custom_title, s.title), s.status,"
         " (SELECT count(DISTINCT a.item_id) FROM item_sources a"
         "  LEFT JOIN item_state st ON st.item_id = a.item_id AND st.user_id = :user"
-        "  WHERE a.source_id = s.id AND st.read_at IS NULL),"
+        "  WHERE a.source_id = s.id AND st.read_at IS NULL"
+        "  AND a.item_id NOT IN (SELECT id FROM items WHERE hidden_at IS NOT NULL)),"
         " s.error_since, s.last_error"
         " FROM sources s WHERE :id IS NULL OR s.id = :id"
         " ORDER BY coalesce(s.custom_title, s.title) COLLATE NOCASE, s.id",

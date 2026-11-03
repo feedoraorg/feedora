@@ -6,7 +6,7 @@ from datetime import timedelta
 from importlib.metadata import version
 
 import pytest
-from articles import LARGE, NOW, add_item, add_source, fill_large, set_state
+from articles import LARGE, NOW, add_item, add_source, fill_large, hide, set_state
 
 from feedora.app import create_app
 from feedora.core.config import load_config
@@ -121,6 +121,24 @@ def test_new_counts_the_articles_after_the_marker(run, app, asgi_get):
     }
     assert later["newest"] != first["newest"]
     assert latest["new"] == {"stream": 0, "sources": []}
+
+
+def test_hidden_articles_are_not_counted(run, app, asgi_get):
+    async def body(db, headers):
+        source = add_source(db)
+        add_item(db, source, 1)
+        marker = (await get(app, asgi_get, headers))["newest"]
+        hidden = add_item(db, source, 2, NOW + timedelta(minutes=1))
+        set_state(db, hidden, starred_at=NOW)
+        hide(db, hidden)
+        return marker, await get(app, asgi_get, headers, f"since={marker}")
+
+    marker, status = run(body)
+    assert status["unread"] == {"stream": 1, "sources": [{"id": 1, "count": 1}]}
+    assert status["starred"] == 0
+    # The banner and the marker skip it too.
+    assert status["new"] == {"stream": 0, "sources": []}
+    assert status["newest"] == marker
 
 
 def test_jobs_show_their_backlog(run, app, asgi_get):

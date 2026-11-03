@@ -123,15 +123,16 @@ def view_sql(
     view: View, of_source: bool, unread: bool
 ) -> tuple[str, str, str, list[str]]:
     """The sort key, item id, join and conditions that select a view's articles,
-    as fixed SQL fragments. Values are bound as :user and :source."""
+    as fixed SQL fragments, hidden articles left out. Values are bound as :user
+    and :source."""
     if view is View.STARRED:
         key, item = "s.starred_at", "s.item_id"
         join = "JOIN item_state s ON s.item_id = i.id AND s.user_id = :user"
-        where = ["s.starred_at IS NOT NULL"]
+        where = ["s.starred_at IS NOT NULL", "i.hidden_at IS NULL"]
     else:
         key, item = "i.first_seen_at", "i.id"
         join = "LEFT JOIN item_state s ON s.item_id = i.id AND s.user_id = :user"
-        where = []
+        where = ["i.hidden_at IS NULL"]
     if of_source:
         where.append(
             # EXISTS lets the scan follow the sort order and stop after a page,
@@ -145,12 +146,12 @@ def view_sql(
 
 
 def newest_marker(db: sqlite3.Connection) -> str | None:
-    """The newest article's place in the Latest order, (first_seen_at, id).
+    """The newest visible article's place in the Latest order, (first_seen_at, id).
     Ids alone can't mark it: SQLite gives the id of a deleted newest article to
     the next one."""
     row = db.execute(
-        "SELECT first_seen_at, id FROM items ORDER BY first_seen_at DESC, id DESC"
-        " LIMIT 1"
+        "SELECT first_seen_at, id FROM items WHERE hidden_at IS NULL"
+        " ORDER BY first_seen_at DESC, id DESC LIMIT 1"
     ).fetchone()
     return encode_key(*row) if row else None
 
