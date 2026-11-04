@@ -1,0 +1,105 @@
+/* The menu beside the open section; below 768 px (PHONE in SettingsPage.tsx)
+   one of them at a time. The page scrolls as a whole. */
+
+.body {
+	display: grid;
+	grid-template-columns: 14rem minmax(0, 45rem);
+	gap: var(--space-8);
+	align-items: start;
+}
+
+.nav {
+	position: sticky;
+	inset-block-start: calc(var(--bar-height) + var(--space-4));
+}
+
+.menu {
+	display: grid;
+	gap: 2px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.title {
+	font-size: var(--text-xl);
+	font-weight: var(--weight-semibold);
+	line-height: var(--leading-tight);
+
+	/* Focused only to carry on from the menu on a phone (SettingsPage.tsx). */
+	&:focus-visible {
+		box-shadow: none;
+	}
+}
+
+.group {
+	margin-block-start: var(--space-6);
+}
+
+.card {
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius-lg);
+}
+
+.row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-3) var(--space-4);
+	padding: 14px var(--space-4);
+
+	& + & {
+		border-block-start: 1px solid var(--color-border);
+	}
+}
+
+.text {
+	flex: 1 1 14rem;
+	min-inline-size: 0;
+}
+
+.label {
+	font-size: var(--text-md);
+	font-weight: var(--weight-medium);
+}
+
+.help {
+	margin-block-start: 2px;
+	color: var(--color-text-muted);
+	font-size: var(--text-sm);
+	line-height: var(--leading-snug);
+}
+
+.control {
+	flex: none;
+	max-inline-size: 100%;
+	min-inline-size: 10rem;
+}
+
+.value {
+	color: var(--color-text-muted);
+	font-size: var(--text-sm);
+}
+
+.failed {
+	display: grid;
+	justify-items: start;
+	gap: var(--space-3);
+	margin-block-start: var(--space-6);
+	color: var(--color-text-muted);
+}
+
+@media (width < 768px) {
+	.body {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.nav {
+		position: static;
+	}
+
+	.body[data-open="menu"] .content,
+	.body[data-open="section"] .nav {
+		display: none;
+	}
+}

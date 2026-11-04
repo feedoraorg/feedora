@@ -2,11 +2,13 @@ import { type ReactNode, useEffect } from "react";
 import { listViewOf } from "../features/list/items";
 import { ListPane } from "../features/list/ListPane";
 import { ReaderPane } from "../features/reader/ReaderPane";
+import { loadSections, SettingsPage } from "../features/settings/SettingsPage";
 import { Sidebar } from "../features/sidebar/Sidebar";
 import { useSources } from "../features/sources/useSources";
 import { StatusBanners } from "../features/status/StatusBanners";
 import { useStatus } from "../features/status/useStatus";
 import { t } from "../lib/i18n";
+import { whenIdle } from "../lib/idle";
 import { Drawer } from "../ui/Drawer";
 import { IconButton } from "../ui/IconButton";
 import { PanelLeftIcon } from "../ui/icons/icons";
@@ -41,14 +43,23 @@ function Panes({ route }: { route: Route }) {
 	const name = viewName(route, sources);
 	useDocumentTitle(documentTitle(name, unreadCount(route, status)));
 	const sidebar = useSidebar(routeUrl(route));
+	useEffect(() => whenIdle(() => void loadSections().catch(() => {})), []);
 
-	const header = (controls?: ReactNode) => (
-		<header ref={sidebar.headerRef} className={styles.header}>
-			<IconButton
-				label={t(sidebar.isShown ? "sidebar.hide" : "sidebar.show")}
-				icon={<PanelLeftIcon />}
-				onPress={sidebar.toggle}
-			/>
+	// `back`, on a phone, replaces the sidebar button.
+	const header = (controls?: ReactNode, back?: ReactNode) => (
+		<header
+			ref={sidebar.headerRef}
+			className={styles.header}
+			data-back={back ? "" : undefined}
+		>
+			{back && <span className={styles.back}>{back}</span>}
+			<span className={styles.sidebarButton}>
+				<IconButton
+					label={t(sidebar.isShown ? "sidebar.hide" : "sidebar.show")}
+					icon={<PanelLeftIcon />}
+					onPress={sidebar.toggle}
+				/>
+			</span>
 			{/* A source's name is known once the sources load. */}
 			{name && (
 				<h1 className={styles.title} dir="auto">
@@ -86,6 +97,12 @@ function Panes({ route }: { route: Route }) {
 					timeZone={status?.time_zone ?? "UTC"}
 					className={styles.reader}
 				/>
+			</main>
+		);
+	} else if (route.view === "settings") {
+		content = (
+			<main className={styles.page}>
+				<SettingsPage section={route.section} header={header} />
 			</main>
 		);
 	} else {

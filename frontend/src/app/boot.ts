@@ -105,4 +105,8 @@ if (
 		// Its only import is `marked`.
 		import("../features/reader/markdown").catch(() => {});
 	}
+	// The settings of Settings' sections load on demand.
+	if (/^\/settings\/?$/.test(location.pathname)) {
+		import("../features/settings/SettingsSections").catch(() => {});
+	}
 }

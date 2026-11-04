@@ -55,6 +55,15 @@
 	margin-inline-start: auto;
 }
 
+/* On a phone, `back` replaces the sidebar button (Shell.tsx). */
+.back {
+	display: none;
+}
+
+.sidebarButton {
+	display: contents;
+}
+
 .panes {
 	display: grid;
 	grid-template-columns: minmax(var(--list-min), 1fr) minmax(0, 2fr);
@@ -98,6 +107,14 @@
 
 	.page > :not(.header) {
 		padding: var(--space-4);
+	}
+
+	.back {
+		display: contents;
+	}
+
+	.header[data-back] > .sidebarButton {
+		display: none;
 	}
 
 	.panes[data-reader="open"] .list,

@@ -12,6 +12,7 @@ import type { ListRoute } from "../../app/router";
 import { ApiError, api } from "../../lib/api";
 import type { Item } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
+import { whenIdle } from "../../lib/idle";
 import { useMediaQuery } from "../../lib/media";
 import { formatDate, readingMinutes } from "../../lib/time";
 import { Link } from "../../ui/Link";
@@ -57,15 +58,7 @@ export function ReaderPane({ route, timeZone, className }: ReaderPaneProps) {
 	const shownId = useDeferredValue(itemId);
 
 	// Loaded while the browser is idle, so that the first article opens at once.
-	useEffect(() => {
-		const prefetch = () => void loadMarkdown().catch(() => {});
-		if (typeof requestIdleCallback === "undefined") {
-			const timer = setTimeout(prefetch, 2000);
-			return () => clearTimeout(timer);
-		}
-		const idle = requestIdleCallback(prefetch, { timeout: 5000 });
-		return () => cancelIdleCallback(idle);
-	}, []);
+	useEffect(() => whenIdle(() => void loadMarkdown().catch(() => {})), []);
 	const pane = useRef<HTMLElement>(null);
 
 	return (
