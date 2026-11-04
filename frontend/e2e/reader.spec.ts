@@ -143,6 +143,27 @@ for (const colorScheme of ["light", "dark"] as const) {
 			article.getByRole("link", { name: "Discussion on Hacker News: Best" }),
 		).toHaveAttribute("href", "https://news.ycombinator.com/item?id=1");
 
+		const body = article.locator("[lang=fr][dir=auto]").last();
+		await expect(
+			body.getByRole("heading", { level: 4, name: "Ce qui change" }),
+		).toBeVisible();
+		const notes = body.getByRole("link", { name: "La note de version" });
+		await expect(notes).toHaveAttribute("target", "_blank");
+		await expect(notes).toHaveAttribute("rel", "noopener noreferrer");
+		await expect(body.getByRole("link", { name: "un piège" })).toHaveCount(0);
+		await expect(body).toContainText('<script>alert("x")</script>');
+		const image = body.getByRole("img", { name: "Un graphique" });
+		await expect(image).toHaveAttribute(
+			"src",
+			"https://feedora.example.com/chart.png",
+		);
+		await expect(image).toHaveAttribute("width", "640");
+		await expect(image).toHaveAttribute("loading", "lazy");
+		await expect(image).toHaveAttribute("referrerpolicy", "no-referrer");
+		await expect(
+			body.getByRole("link", { name: "Video · youtube.com" }),
+		).toHaveAttribute("href", "https://www.youtube.com/watch?v=abc");
+
 		await page.evaluate(() => document.fonts.ready);
 		const results = await new AxeBuilder({ page })
 			.include('[aria-label="Article"]')
@@ -206,6 +227,20 @@ test("the reader notes texts that aren't the full article", async ({
 			reader(page).getByRole("link", { name: "Open original" }),
 		).toHaveAttribute("href", `https://feedora.example.com/${id}`);
 	}
+});
+
+test("Copy copies a code block", async ({ page, context }) => {
+	await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+	await serveItems(page, [item(1)]);
+	await page.goto("/item/1");
+	const copy = reader(page).getByRole("button", { name: "Copy" });
+	await copy.click();
+	await expect(
+		reader(page).getByRole("button", { name: "Copied" }),
+	).toBeVisible();
+	expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+		"uname -r",
+	);
 });
 
 test("an article that doesn't exist says so", async ({ page }) => {

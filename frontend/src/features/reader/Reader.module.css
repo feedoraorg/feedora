@@ -69,3 +69,154 @@
 	font-size: var(--text-sm);
 	line-height: var(--leading-snug);
 }
+
+/* The rendered Markdown: plain elements, set by markdown.ts. */
+.body {
+	margin-block-start: var(--space-6);
+	overflow-wrap: break-word;
+	hyphens: auto;
+
+	& > :first-child {
+		margin-block-start: 0;
+	}
+
+	& :is(p, ul, ol, blockquote, figure, hr, [data-code], [data-table]) {
+		margin-block: 0 1.1em;
+	}
+
+	/* Article headings start at h3, below the title (markdown.ts). */
+	& :is(h3, h4, h5, h6) {
+		margin-block: 1.6em 0.5em;
+		font-size: 1.1em;
+		font-weight: var(--weight-semibold);
+		line-height: var(--leading-tight);
+	}
+
+	& h3 {
+		font-size: 1.25em;
+	}
+
+	& :is(ul, ol) {
+		padding-inline-start: 1.5em;
+	}
+
+	& li + li {
+		margin-block-start: 0.3em;
+	}
+
+	& a {
+		color: var(--color-accent);
+		text-underline-offset: 2px;
+	}
+
+	& a:hover {
+		color: var(--color-accent-hover);
+	}
+
+	& blockquote {
+		margin-inline: 0;
+		padding-inline-start: 1em;
+		border-inline-start: 3px solid var(--color-border-strong);
+		color: var(--color-text-muted);
+	}
+
+	& img {
+		max-inline-size: 100%;
+		block-size: auto;
+		border-radius: var(--radius-sm);
+	}
+
+	& code {
+		padding: 0.1em 0.3em;
+		border-radius: var(--radius-sm);
+		background: var(--color-code-bg);
+		font-family: var(--font-mono);
+		font-size: 0.875em;
+	}
+
+	/* Code reads left to right, with the Copy button at its end, in an
+	   article of any direction. */
+	& [data-code] {
+		position: relative;
+		direction: ltr;
+	}
+
+	& pre {
+		margin: 0;
+		overflow-x: auto;
+		padding: var(--space-4);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-md);
+		background: var(--color-code-bg);
+		font-size: 0.875em;
+		line-height: 1.55;
+		/* Room for the Copy button beside the first line. */
+		padding-inline-end: 5.5em;
+		hyphens: manual;
+	}
+
+	& pre code {
+		padding: 0;
+		background: none;
+		font-size: 1em;
+	}
+
+	& [data-copy] {
+		position: absolute;
+		inset-block-start: 6px;
+		inset-inline-end: 6px;
+		padding: var(--space-1) var(--space-2);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-sm);
+		background: var(--color-bg);
+		color: var(--color-text);
+		font-size: var(--text-xs);
+		cursor: pointer;
+	}
+
+	& [data-copy]:hover {
+		background: var(--color-bg-hover);
+	}
+
+	& [data-copy]:focus-visible {
+		box-shadow: var(--focus-ring);
+	}
+
+	& [data-video] {
+		display: flex;
+		align-items: center;
+		gap: var(--space-3);
+		padding: var(--space-3) var(--space-4);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-md);
+		color: var(--color-text);
+		font-size: var(--text-sm);
+		text-decoration: none;
+	}
+
+	& [data-video]:hover {
+		background: var(--color-bg-hover);
+		color: var(--color-text);
+	}
+
+	& [data-table] {
+		max-inline-size: 100%;
+		overflow-x: auto;
+	}
+
+	& table {
+		border-collapse: collapse;
+		font-size: 0.9em;
+	}
+
+	& :is(th, td) {
+		padding: var(--space-1) var(--space-2);
+		border: 1px solid var(--color-border);
+		text-align: start;
+	}
+
+	& hr {
+		border: none;
+		border-block-start: 1px solid var(--color-border);
+	}
+}

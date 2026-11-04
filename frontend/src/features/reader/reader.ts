@@ -1,7 +1,33 @@
 import type { Item } from "../../lib/apiTypes";
 
+type Markdown = typeof import("./markdown");
+
 // Fewer words than this read as an excerpt rather than the article.
 const SHORT_WORDS = 50;
+
+let loaded: Markdown | undefined;
+let loading: Promise<Markdown> | undefined;
+
+/** The Markdown renderer, once loaded. */
+export function markdownModule(): Markdown | undefined {
+	return loaded;
+}
+
+/** Loads the Markdown renderer, once: it isn't part of the initial bundle. */
+export function loadMarkdown(): Promise<Markdown> {
+	loading ??= import("./markdown").then(
+		(module) => {
+			loaded = module;
+			return module;
+		},
+		(error: unknown) => {
+			// Tried again the next time an article opens.
+			loading = undefined;
+			throw error;
+		},
+	);
+	return loading;
+}
 
 /** Whether `url` is a web page, which links may lead to. */
 export function isWebUrl(url: string): boolean {

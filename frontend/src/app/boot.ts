@@ -1,7 +1,8 @@
 // The page's first script (index.html). It has no imports, so it runs as soon
 // as it has loaded, while the main entry's modules are still downloading, and
-// starts the requests the first screen needs: the status poll and the first
-// page of the list. `api()` takes them over once instead of fetching again.
+// starts the requests the first screen needs: the status poll, the first page
+// of the list and an open article with the Markdown renderer. `api()` takes
+// them over once instead of fetching again.
 // What the list requests is defined here, so the two can't differ.
 
 /** The views the list API serves. */
@@ -34,6 +35,12 @@ export function listViewAt(pathname: string): ListView | null {
 	}
 	if (source) return { view: "source", id: Number(source) };
 	return starred ? { view: "starred" } : { view: "stream" };
+}
+
+/** The id of the article an app path opens, if any. */
+export function itemAt(pathname: string): number | null {
+	const id = /\/item\/(\d+)\/?$/.exec(pathname)?.[1];
+	return id && Number.isSafeInteger(Number(id)) ? Number(id) : null;
 }
 
 /** The storage key of a view's Unread | All choice, remembered per device. */
@@ -92,4 +99,10 @@ if (
 	start("/api/status");
 	const view = listViewAt(location.pathname);
 	if (view) start(apiUrl("/api/items", listQuery(view, storedUnread(view))));
+	const item = itemAt(location.pathname);
+	if (item !== null) {
+		start(`/api/items/${item}`);
+		// Its only import is `marked`.
+		import("../features/reader/markdown").catch(() => {});
+	}
 }

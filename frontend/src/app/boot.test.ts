@@ -3,6 +3,7 @@ import { listViewOf } from "../features/list/items";
 import {
 	apiUrl,
 	filterKey,
+	itemAt,
 	listQuery,
 	listViewAt,
 	storedUnread,
@@ -81,4 +82,13 @@ test("blocked storage means Unread", () => {
 
 test("nothing was started outside the browser", () => {
 	expect(takeEarly("/api/status")).toBeUndefined();
+});
+
+test("finds the article an app path opens", () => {
+	expect(itemAt("/item/12")).toBe(12);
+	expect(itemAt("/source/3/item/12/")).toBe(12);
+	expect(itemAt("/search/item/7")).toBe(7);
+	expect(itemAt("/")).toBeNull();
+	expect(itemAt("/source/3")).toBeNull();
+	expect(itemAt("/item/99999999999999999999")).toBeNull();
 });
