@@ -69,6 +69,15 @@ export function EllipsisIcon() {
 	);
 }
 
+export function PlusIcon() {
+	return (
+		<Svg>
+			<path d="M5 12h14" />
+			<path d="M12 5v14" />
+		</Svg>
+	);
+}
+
 export function PanelLeftIcon() {
 	return (
 		<Svg>

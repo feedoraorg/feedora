@@ -12,7 +12,8 @@ import styles from "./RadioGroup.module.css";
 export type RadioGroupProps<K extends string> = {
 	label: string;
 	options: readonly Option<K>[];
-	value?: K;
+	/** null for no choice, which keeps the group controlled. */
+	value?: K | null;
 	defaultValue?: K;
 	onChange?: (value: K) => void;
 	description?: string;

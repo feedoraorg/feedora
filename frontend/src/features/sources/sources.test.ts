@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { hasMessage } from "../../lib/i18n";
 import { sourceState, WARNING_AFTER } from "./sources";
 
 const now = Date.parse("2026-11-02T12:00:00Z");
@@ -19,4 +20,15 @@ test("paused and gone sources show their status, failing or not", () => {
 			status,
 		);
 	}
+});
+
+// The problems of /api/sources/preview and /api/sources (sources/routes.py).
+test.each([
+	"unsupported_url",
+	"no_feed_found",
+	"source_unreachable",
+	"source_exists",
+	"several_feeds",
+])("adding a source shows %s in the app's words", (code) => {
+	expect(hasMessage(`error.${code}`)).toBe(true);
 });

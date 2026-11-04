@@ -12,6 +12,7 @@ import {
 } from "../../ui/icons/icons";
 import { NavLink } from "../../ui/NavLink";
 import { SearchField } from "../../ui/SearchField";
+import { AddSourceButton } from "../sources/AddSourceButton";
 import { KindIcon } from "../sources/KindIcon";
 import { type SourceState, sourceState } from "../sources/sources";
 import { useSources } from "../sources/useSources";
@@ -114,6 +115,14 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
 						</li>
 					);
 				})}
+				<li>
+					<AddSourceButton
+						onAdded={(source) => {
+							navigate({ view: "source", id: source.id, itemId: null });
+							onNavigate?.();
+						}}
+					/>
+				</li>
 			</ul>
 			<ul className={`${styles.list} ${styles.footer}`}>
 				{link(

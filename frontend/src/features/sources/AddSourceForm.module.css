@@ -1,0 +1,87 @@
+/* Its columns shrink to the dialog's width: a long title is cut, not
+   widening it. */
+.form {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	min-inline-size: 0;
+	gap: var(--space-4);
+}
+
+/* The field, with Preview next to its box. */
+.paste {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: start;
+	gap: var(--space-2);
+
+	& > button {
+		/* Level with the box, under the label. */
+		margin-block-start: calc(var(--text-sm) * var(--leading-snug) + 6px);
+	}
+}
+
+.feeds {
+	display: grid;
+	gap: var(--space-2);
+}
+
+.preview {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--space-3);
+	padding: var(--space-3) var(--space-4);
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius-md);
+	background: var(--color-bg-subtle);
+}
+
+.head {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	color: var(--color-icon);
+}
+
+.icon {
+	flex: none;
+	inline-size: 18px;
+	block-size: 18px;
+	object-fit: contain;
+}
+
+.names {
+	min-inline-size: 0;
+}
+
+.title {
+	margin: 0;
+	overflow: hidden;
+	color: var(--color-text);
+	font-weight: var(--weight-semibold);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.meta {
+	margin: 0;
+	color: var(--color-text-muted);
+	font-size: var(--text-xs);
+}
+
+.headlines {
+	display: grid;
+	gap: var(--space-1);
+	margin: 0;
+	padding-inline-start: var(--space-4);
+	font-size: var(--text-sm);
+
+	& > li {
+		overflow-wrap: anywhere;
+	}
+}
+
+.error {
+	margin: 0;
+	color: var(--color-danger);
+	font-size: var(--text-sm);
+}

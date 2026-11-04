@@ -22,6 +22,6 @@ test("format ignores inherited properties", () => {
 
 test("hasMessage tells catalog keys from other strings", () => {
 	expect(hasMessage("app.name")).toBe(true);
-	expect(hasMessage("error.source_exists")).toBe(false);
+	expect(hasMessage("error.not_a_code")).toBe(false);
 	expect(hasMessage("toString")).toBe(false);
 });

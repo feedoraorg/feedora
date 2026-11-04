@@ -1,0 +1,279 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, type Page, test } from "@playwright/test";
+import type { Preview, Source, SourcePreview } from "../src/lib/apiTypes";
+import { settled } from "./settled";
+import { serveStatus } from "./status";
+
+// The app targets WCAG 2.2 AA.
+const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
+
+const FEED = "https://feedora.example.com/feed.xml";
+
+const PREVIEW: SourcePreview = {
+	kind: "rss",
+	url: FEED,
+	// Long, as many feed titles are.
+	title: "Le Monde.fr - Actualités et Infos en France et dans le monde",
+	icon_url: null,
+	default_icon: "rss",
+	headlines: [1, 2, 3, 4, 5].map((n) => ({
+		title: `Headline ${n}`,
+		url: `https://feedora.example.com/${n}`,
+		published_at: null,
+	})),
+};
+
+function source(id: number, title: string, url = FEED): Source {
+	return {
+		id,
+		kind: "rss",
+		url,
+		title,
+		feed_title: title,
+		custom_title: null,
+		text_from: "page",
+		status: "active",
+		unread: 0,
+		error_since: null,
+		last_error: null,
+	};
+}
+
+function problem(status: number, code: string) {
+	return {
+		status,
+		contentType: "application/problem+json",
+		body: JSON.stringify({ status, code, title: "", detail: "English detail" }),
+	};
+}
+
+/** Serves `sources`, the previews from `preview` and adds to `sources`;
+    records the URLs previewed and added. */
+async function serveSources(
+	page: Page,
+	sources: Source[],
+	preview: (url: string) => Preview | ReturnType<typeof problem>,
+) {
+	const previewed: string[] = [];
+	const added: string[] = [];
+	await serveStatus(page, {}, sources);
+	await page.route("/api/sources", (route) => {
+		if (route.request().method() !== "POST") {
+			return route.fulfill({ json: sources });
+		}
+		const { url } = route.request().postDataJSON();
+		added.push(url);
+		const created = source(sources.length + 1, "Le Monde", url);
+		sources.push(created);
+		return route.fulfill({ status: 201, json: created });
+	});
+	await page.route("/api/sources/preview", (route) => {
+		const { url } = route.request().postDataJSON();
+		previewed.push(url);
+		const answer = preview(url);
+		return "source" in answer
+			? route.fulfill({ json: answer })
+			: route.fulfill(answer);
+	});
+	return { previewed, added };
+}
+
+const found = (): Preview => ({ source: PREVIEW, feeds: [] });
+
+async function paste(page: Page, url: string) {
+	await page.getByRole("textbox", { name: "Address" }).fill(url);
+	await page.getByRole("button", { name: "Preview" }).click();
+}
+
+for (const colorScheme of ["light", "dark"] as const) {
+	test(`the first launch adds the first sources (${colorScheme})`, async ({
+		page,
+	}) => {
+		await page.emulateMedia({ colorScheme });
+		const { previewed, added } = await serveSources(page, [], found);
+		await page.goto("/");
+		await expect(
+			page.getByRole("heading", { name: "Add your first sources" }),
+		).toBeVisible();
+		await expect(
+			page.getByRole("button", { name: "Add", exact: true }),
+		).toBeDisabled();
+
+		await paste(page, "  feedora.example.com  ");
+		const preview = page.getByRole("region", { name: "Preview" });
+		await expect(preview).toContainText("Le Monde");
+		await expect(preview).toContainText("RSS feed");
+		await expect(preview.getByRole("listitem")).toHaveText(
+			PREVIEW.headlines.map((h) => h.title),
+		);
+		expect(previewed).toEqual(["feedora.example.com"]);
+		await page.evaluate(() => document.fonts.ready);
+		const results = await new AxeBuilder({ page })
+			.withTags(WCAG_TAGS)
+			.analyze();
+		expect(results.violations).toEqual([]);
+
+		await page.getByRole("button", { name: "Add", exact: true }).click();
+		// The feed found is added, and the form is empty for the next one.
+		await expect(
+			page.getByRole("region", { name: "Added" }).getByRole("listitem"),
+		).toHaveText(["Le Monde"]);
+		expect(added).toEqual([FEED]);
+		await expect(page.getByRole("textbox", { name: "Address" })).toHaveValue(
+			"",
+		);
+		await expect(preview).toBeHidden();
+
+		await page.getByRole("button", { name: "Start reading" }).click();
+		await expect(page.getByRole("heading", { name: "Stream" })).toBeVisible();
+	});
+}
+
+test("a page with several feeds offers them to pick from", async ({ page }) => {
+	const other = "https://feedora.example.com/comments.xml";
+	const { previewed, added } = await serveSources(page, [], (url) =>
+		url === "https://feedora.example.com/"
+			? {
+					source: null,
+					feeds: [
+						{ url: FEED, title: "Articles" },
+						{ url: other, title: null },
+					],
+				}
+			: found(),
+	);
+	await page.goto("/");
+	await paste(page, "https://feedora.example.com/");
+	const feeds = page.getByRole("radiogroup", {
+		name: "This page has several feeds",
+	});
+	// A feed without a title shows its address.
+	await expect(feeds.getByRole("radio")).toHaveCount(2);
+	await expect(feeds.getByText(other)).toBeVisible();
+	await expect(
+		page.getByRole("button", { name: "Add", exact: true }),
+	).toBeDisabled();
+
+	await feeds.getByText("Articles").click();
+	await expect(page.getByRole("region", { name: "Preview" })).toContainText(
+		"Le Monde",
+	);
+	expect(previewed).toEqual(["https://feedora.example.com/", FEED]);
+	await page.getByRole("button", { name: "Add", exact: true }).click();
+	await expect(page.getByRole("region", { name: "Added" })).toBeVisible();
+	expect(added).toEqual([FEED]);
+});
+
+test("a refused address shows why, in the app's words", async ({ page }) => {
+	await serveSources(page, [], (url) =>
+		url.includes("ycombinator")
+			? problem(422, "unsupported_url")
+			: problem(409, "source_exists"),
+	);
+	await page.goto("/");
+	const field = page.getByRole("textbox", { name: "Address" });
+
+	await paste(page, "https://news.ycombinator.com/item?id=1");
+	await expect(field).toHaveAttribute("aria-invalid", "true");
+	await expect(page.getByText("This address isn't supported.")).toBeVisible();
+	await expect(page.getByText("English detail")).toBeHidden();
+
+	await paste(page, FEED);
+	await expect(
+		page.getByText("This is already one of your sources."),
+	).toBeVisible();
+
+	// Editing the address clears the error.
+	await field.fill("https://feedora.example.com/other");
+	await expect(field).not.toHaveAttribute("aria-invalid", "true");
+});
+
+test("Add source in the sidebar adds one and opens it", async ({
+	page,
+	isMobile,
+}) => {
+	const { added } = await serveSources(page, [source(1, "Hacker News")], found);
+	await page.goto("/");
+	await expect(page.getByRole("heading", { name: "Stream" })).toBeVisible();
+	if (isMobile) {
+		await page.getByRole("button", { name: "Show sidebar" }).click();
+	}
+	await page.getByRole("button", { name: "Add source" }).click();
+	const dialog = page.getByRole("dialog", { name: "Add a source" });
+	await expect(dialog.getByRole("textbox", { name: "Address" })).toBeFocused();
+
+	await paste(page, FEED);
+	await expect(dialog.getByRole("region", { name: "Preview" })).toBeVisible();
+	// A long title is cut: the dialog never scrolls sideways, on a phone too.
+	const overflows = await dialog.evaluate(
+		(element) => element.scrollWidth > element.clientWidth,
+	);
+	expect(overflows).toBe(false);
+	await settled(page);
+	const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+	expect(results.violations).toEqual([]);
+
+	await dialog.getByRole("button", { name: "Add", exact: true }).click();
+	await expect(dialog).toBeHidden();
+	expect(added).toEqual([FEED]);
+	await expect(page).toHaveURL("/source/2");
+	await expect(page.getByRole("heading", { name: "Le Monde" })).toBeVisible();
+
+	// Cancel closes the dialog without adding.
+	if (isMobile) {
+		await page.getByRole("button", { name: "Show sidebar" }).click();
+	}
+	await page.getByRole("button", { name: "Add source" }).click();
+	await dialog.getByRole("button", { name: "Cancel" }).click();
+	await expect(dialog).toBeHidden();
+	expect(added).toEqual([FEED]);
+});
+
+test("a feed that fails to preview can be picked again", async ({ page }) => {
+	let failures = 1;
+	await serveSources(page, [], (url) => {
+		if (url === "https://feedora.example.com/") {
+			return { source: null, feeds: [{ url: FEED, title: "Articles" }] };
+		}
+		return failures-- > 0 ? problem(502, "source_unreachable") : found();
+	});
+	await page.goto("/");
+	await paste(page, "https://feedora.example.com/");
+	const feed = page.getByRole("radio", { name: "Articles" });
+	await page.getByText("Articles").click();
+	await expect(page.getByRole("alert")).toHaveText(
+		"This address couldn't be reached. Check it and try again.",
+	);
+	await expect(feed).not.toBeChecked();
+
+	await page.getByText("Articles").click();
+	await expect(page.getByRole("region", { name: "Preview" })).toBeVisible();
+	await expect(page.getByRole("alert")).toBeHidden();
+});
+
+test("a source added from the sidebar ends the first launch", async ({
+	page,
+	isMobile,
+}) => {
+	await serveSources(page, [], found);
+	await page.goto("/");
+	await expect(
+		page.getByRole("heading", { name: "Add your first sources" }),
+	).toBeVisible();
+	if (isMobile) {
+		await page.getByRole("button", { name: "Show sidebar" }).click();
+	}
+	await page.getByRole("button", { name: "Add source" }).click();
+	const dialog = page.getByRole("dialog", { name: "Add a source" });
+	await dialog.getByRole("textbox", { name: "Address" }).fill(FEED);
+	await dialog.getByRole("button", { name: "Preview" }).click();
+	await dialog.getByRole("button", { name: "Add", exact: true }).click();
+	await expect(page).toHaveURL("/source/1");
+
+	// Back to the stream within the app, which keeps its state.
+	if (isMobile) {
+		await page.getByRole("button", { name: "Show sidebar" }).click();
+	}
+	await page.getByRole("link", { name: "Stream" }).click();
+	await expect(page.getByRole("heading", { name: "Stream" })).toBeVisible();
+});

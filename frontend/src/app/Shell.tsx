@@ -1,10 +1,11 @@
-import { type ReactNode, useEffect } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { listViewOf } from "../features/list/items";
 import { ListPane } from "../features/list/ListPane";
 import { ReaderPane } from "../features/reader/ReaderPane";
 import { loadSections, SettingsPage } from "../features/settings/SettingsPage";
 import { useAppearance } from "../features/settings/useSettings";
 import { Sidebar } from "../features/sidebar/Sidebar";
+import { FirstSources } from "../features/sources/FirstSources";
 import { useSources } from "../features/sources/useSources";
 import { StatusBanners } from "../features/status/StatusBanners";
 import { useStatus } from "../features/status/useStatus";
@@ -41,7 +42,19 @@ function SinglePage({ route }: { route: Route }) {
 function Panes({ route }: { route: Route }) {
 	const sources = useSources().data;
 	const status = useStatus().data;
-	const name = viewName(route, sources);
+	// The first launch, decided once the sources first load: with none, the
+	// stream is "Add your first sources" until the user starts reading or
+	// opens another view once there is a source.
+	const [isFirstLaunch, setFirstLaunch] = useState<boolean>();
+	if (isFirstLaunch === undefined && sources) {
+		setFirstLaunch(sources.length === 0);
+	} else if (isFirstLaunch && sources?.length && route.view !== "stream") {
+		// Moving on with a source, such as to one added from the sidebar.
+		setFirstLaunch(false);
+	}
+	const welcome =
+		isFirstLaunch === true && route.view === "stream" && route.itemId === null;
+	const name = welcome ? t("firstSources.title") : viewName(route, sources);
 	useDocumentTitle(documentTitle(name, unreadCount(route, status)));
 	const sidebar = useSidebar(routeUrl(route));
 	useAppearance();
@@ -73,7 +86,14 @@ function Panes({ route }: { route: Route }) {
 	);
 
 	let content: ReactNode;
-	if ("itemId" in route) {
+	if (welcome) {
+		content = (
+			<main className={styles.page}>
+				{header()}
+				<FirstSources onDone={() => setFirstLaunch(false)} />
+			</main>
+		);
+	} else if ("itemId" in route) {
 		const view = listViewOf(route);
 		content = (
 			<main

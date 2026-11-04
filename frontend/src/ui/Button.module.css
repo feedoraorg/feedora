@@ -56,6 +56,22 @@
 	}
 }
 
+/* Shaped like a navigation row (NavLink), its icon first. */
+.quiet {
+	justify-content: flex-start;
+	gap: 10px;
+	min-block-size: 34px;
+	padding: 0 var(--space-2);
+	border-color: transparent;
+	border-radius: var(--radius-sm);
+	background: transparent;
+	font-weight: var(--weight-regular);
+
+	& > svg {
+		color: var(--color-icon);
+	}
+}
+
 @media (pointer: coarse) {
 	.button {
 		min-block-size: var(--hit-target);

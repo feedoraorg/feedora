@@ -5,8 +5,9 @@ import {
 import styles from "./Button.module.css";
 
 export type ButtonProps = Omit<AriaButtonProps, "className" | "style"> & {
-	/** Primary for the main action of a view or dialog, danger for deletions. */
-	variant?: "primary" | "secondary" | "danger";
+	/** Primary for the main action of a view or dialog, danger for deletions,
+	    quiet for an action among a navigation list's rows. */
+	variant?: "primary" | "secondary" | "danger" | "quiet";
 };
 
 export function Button({ variant = "secondary", ...props }: ButtonProps) {
