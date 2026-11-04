@@ -1,15 +1,18 @@
 import { useQuery } from "@tanstack/react-query";
 import {
 	memo,
+	type RefObject,
 	useDeferredValue,
 	useEffect,
 	useMemo,
 	useRef,
 	useState,
 } from "react";
+import type { ListRoute } from "../../app/router";
 import { ApiError, api } from "../../lib/api";
 import type { Item } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
+import { useMediaQuery } from "../../lib/media";
 import { formatDate, readingMinutes } from "../../lib/time";
 import { Link } from "../../ui/Link";
 import { showToast } from "../../ui/toasts";
@@ -18,7 +21,7 @@ import { useChangeState } from "../list/state";
 import { KindIcon } from "../sources/KindIcon";
 import { useSources } from "../sources/useSources";
 import { isNetworkError } from "../status/status";
-import { ArticleToolbar } from "./ArticleToolbar";
+import { ArticleToolbar, PhoneBottomBar, PhoneTopBar } from "./ArticleToolbar";
 import type { Labels } from "./markdown";
 import styles from "./Reader.module.css";
 import {
@@ -34,17 +37,21 @@ const LABELS: Labels = {
 	video: (host) => t("reader.video", { host }),
 };
 const COPIED_FOR = 2000;
+// One pane at a time, as in Shell.module.css: the toolbar is split in two.
+const PHONE = "(width < 768px)";
 // The pending reset of each Copy button that shows "Copied".
 const timers = new WeakMap<Element, ReturnType<typeof setTimeout>>();
 
 export type ReaderPaneProps = {
-	itemId: number | null;
+	/** The view the article opened from: Previous, Next and Back follow it. */
+	route: ListRoute;
 	timeZone: string;
 	className?: string;
 };
 
 /** The reader pane: the open article, or a hint to pick one. */
-export function ReaderPane({ itemId, timeZone, className }: ReaderPaneProps) {
+export function ReaderPane({ route, timeZone, className }: ReaderPaneProps) {
+	const { itemId } = route;
 	// The list's selection paints first; the article renders after it, as a
 	// transition, so that a long article doesn't delay the click's feedback.
 	const shownId = useDeferredValue(itemId);
@@ -59,9 +66,11 @@ export function ReaderPane({ itemId, timeZone, className }: ReaderPaneProps) {
 		const idle = requestIdleCallback(prefetch, { timeout: 5000 });
 		return () => cancelIdleCallback(idle);
 	}, []);
+	const pane = useRef<HTMLElement>(null);
 
 	return (
 		<section
+			ref={pane}
 			// Another article starts at the top.
 			key={shownId ?? "none"}
 			className={className}
@@ -72,7 +81,12 @@ export function ReaderPane({ itemId, timeZone, className }: ReaderPaneProps) {
 					{t("reader.empty")}
 				</p>
 			) : (
-				<Article id={shownId} timeZone={timeZone} />
+				<Article
+					route={{ ...route, itemId: shownId }}
+					id={shownId}
+					timeZone={timeZone}
+					pane={pane}
+				/>
 			)}
 		</section>
 	);
@@ -105,7 +119,15 @@ function useMarkReadOnOpen(item: Item | undefined) {
 	}, [item, changeState]);
 }
 
-function Article({ id, timeZone }: { id: number; timeZone: string }) {
+type ArticleProps = {
+	route: ListRoute;
+	id: number;
+	timeZone: string;
+	pane: RefObject<HTMLElement | null>;
+};
+
+function Article({ route, id, timeZone, pane }: ArticleProps) {
+	const isPhone = useMediaQuery(PHONE);
 	const query = useItem(id);
 	const item = query.data;
 	useMarkReadOnOpen(item);
@@ -129,7 +151,11 @@ function Article({ id, timeZone }: { id: number; timeZone: string }) {
 	const lang = item.lang ?? undefined;
 	return (
 		<>
-			<ArticleToolbar item={item} />
+			{isPhone ? (
+				<PhoneTopBar item={item} route={route} />
+			) : (
+				<ArticleToolbar item={item} />
+			)}
 			<article className={styles.article}>
 				<header>
 					{first && (
@@ -187,6 +213,7 @@ function Article({ id, timeZone }: { id: number; timeZone: string }) {
 					<ArticleBody markdown={item.text} url={item.url} lang={lang} />
 				)}
 			</article>
+			{isPhone && <PhoneBottomBar item={item} route={route} pane={pane} />}
 		</>
 	);
 }

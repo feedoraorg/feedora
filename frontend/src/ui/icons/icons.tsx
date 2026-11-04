@@ -33,6 +33,23 @@ export function ChevronDownIcon() {
 	);
 }
 
+export function ChevronUpIcon() {
+	return (
+		<Svg>
+			<path d="m18 15-6-6-6 6" />
+		</Svg>
+	);
+}
+
+export function ArrowLeftIcon() {
+	return (
+		<Svg>
+			<path d="m12 19-7-7 7-7" />
+			<path d="M19 12H5" />
+		</Svg>
+	);
+}
+
 export function EllipsisIcon() {
 	return (
 		<Svg>

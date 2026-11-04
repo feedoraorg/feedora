@@ -2,7 +2,12 @@
 .region {
 	position: fixed;
 	inset-inline: 0;
-	inset-block-end: calc(var(--space-6) + env(safe-area-inset-bottom));
+	/* Above a bar at the bottom of the screen, such as the phone reader's. */
+	inset-block-end: calc(
+		var(--space-6) +
+		env(safe-area-inset-bottom) +
+		var(--toast-lift, 0px)
+	);
 	z-index: 70;
 	display: flex;
 	justify-content: center;

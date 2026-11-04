@@ -1,8 +1,14 @@
+import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import type { Key } from "react-aria-components";
+import type { ListView } from "../../app/boot";
+import { goBack, type ListRoute, navigate } from "../../app/router";
 import type { Item } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
 import { IconButton, IconLink, IconToggle } from "../../ui/IconButton";
 import {
+	ArrowLeftIcon,
+	ChevronDownIcon,
+	ChevronUpIcon,
 	EllipsisIcon,
 	ExternalLinkIcon,
 	StarIcon,
@@ -12,22 +18,149 @@ import {
 import { Menu, MenuItem, MenuTrigger } from "../../ui/Menu";
 import { Toolbar } from "../../ui/Toolbar";
 import { showToast } from "../../ui/toasts";
+import { useUnreadOnly } from "../list/filter";
+import { useItems } from "../list/ItemList";
+import { listViewOf } from "../list/items";
 import { useChangeState } from "../list/state";
 import styles from "./Reader.module.css";
-import { isWebUrl } from "./reader";
+import { barHidden, isWebUrl, neighbors } from "./reader";
 
-/** The open article's actions. Each shows at once and rolls back with a
-    toast if it fails (features/list/state.ts). */
-export function ArticleToolbar({ item }: { item: Item }) {
+// Within this many articles of the loaded list's end, the next page loads.
+const LOAD_AHEAD = 3;
+
+type ToolbarProps = { item: Item };
+
+/** The open article's actions on a wide screen: one bar at the top. */
+export function ArticleToolbar({ item }: ToolbarProps) {
+	return (
+		<Toolbar label={t("reader.toolbar")} className={styles.toolbar}>
+			<StateButtons item={item} />
+			<EndButtons item={item} />
+		</Toolbar>
+	);
+}
+
+/** The phone's top bar: Back to the list, Open original and ⋯. */
+export function PhoneTopBar({
+	item,
+	route,
+}: ToolbarProps & { route: ListRoute }) {
+	return (
+		<Toolbar label={t("reader.topBar")} className={styles.toolbar}>
+			<IconButton
+				label={t("reader.back")}
+				icon={<ArrowLeftIcon />}
+				onPress={() => goBack({ ...route, itemId: null })}
+			/>
+			<EndButtons item={item} />
+		</Toolbar>
+	);
+}
+
+type BottomBarProps = ToolbarProps & {
+	route: ListRoute;
+	/** The pane that scrolls the article. */
+	pane: RefObject<HTMLElement | null>;
+};
+
+/** The phone's bottom bar: Previous, the state toggles and Next. It hides
+    while the article scrolls on, and comes back on scrolling up. */
+export function PhoneBottomBar(props: BottomBarProps) {
+	const view = listViewOf(props.route);
+	return view ? (
+		<ListBottomBar {...props} view={view} />
+	) : (
+		<BottomBar {...props} previous={null} next={null} />
+	);
+}
+
+function ListBottomBar({
+	view,
+	...props
+}: BottomBarProps & { view: ListView }) {
+	const [unread] = useUnreadOnly(view);
+	// The list pane's own query, so that both see the same rows.
+	const { data, hasNextPage, isFetching, isFetchNextPageError, fetchNextPage } =
+		useItems(view, unread);
+	const ids = useMemo(
+		() => data?.pages.flatMap((page) => page.items.map((i) => i.id)) ?? [],
+		[data],
+	);
+	const index = ids.indexOf(props.item.id);
+	const nearEnd = index >= 0 && index >= ids.length - 1 - LOAD_AHEAD;
+	// A failed page waits, as in the list, for its Try again.
+	const canLoadMore = hasNextPage && !isFetchNextPageError && !isFetching;
+	useEffect(() => {
+		if (nearEnd && canLoadMore) void fetchNextPage();
+	}, [nearEnd, canLoadMore, fetchNextPage]);
+	return <BottomBar {...props} {...neighbors(ids, props.item.id)} />;
+}
+
+function BottomBar({
+	item,
+	route,
+	pane,
+	previous,
+	next,
+}: BottomBarProps & { previous: number | null; next: number | null }) {
+	const hidden = useHiddenOnScroll(pane);
+	// Back still closes the reader: the neighbor takes the article's place.
+	const open = (id: number | null) =>
+		id !== null && navigate({ ...route, itemId: id }, { replace: true });
+	return (
+		// Hidden, it is out of reach of the keyboard and screen readers.
+		<div
+			className={styles.bottomBar}
+			data-hidden={hidden || undefined}
+			inert={hidden}
+		>
+			<Toolbar label={t("reader.toolbar")} className={styles.bottomTools}>
+				<IconButton
+					label={t("reader.previous")}
+					icon={<ChevronUpIcon />}
+					isDisabled={previous === null}
+					onPress={() => open(previous)}
+				/>
+				<StateButtons item={item} />
+				<IconButton
+					label={t("reader.next")}
+					icon={<ChevronDownIcon />}
+					isDisabled={next === null}
+					onPress={() => open(next)}
+				/>
+			</Toolbar>
+		</div>
+	);
+}
+
+/** Whether the bottom bar is hidden by the reader's scrolling. */
+function useHiddenOnScroll(pane: RefObject<HTMLElement | null>): boolean {
+	const [hidden, setHidden] = useState(false);
+	const last = useRef(0);
+	useEffect(() => {
+		const element = pane.current;
+		if (!element) return;
+		last.current = element.scrollTop;
+		const onScroll = () => {
+			const top = element.scrollTop;
+			const atEnd = top + element.clientHeight >= element.scrollHeight - 1;
+			setHidden((was) => barHidden(was, top - last.current, atEnd));
+			last.current = top;
+		};
+		element.addEventListener("scroll", onScroll, { passive: true });
+		return () => element.removeEventListener("scroll", onScroll);
+	}, [pane]);
+	return hidden;
+}
+
+/** Star, 👍 and 👎. Each shows at once and rolls back with a toast if it
+    fails (features/list/state.ts). */
+function StateButtons({ item }: ToolbarProps) {
 	const changeState = useChangeState();
 	const change = (body: Parameters<typeof changeState>[1]) =>
 		changeState(item.id, body);
-	const onAction = (key: Key) => {
-		if (key === "read") change({ read: !item.read });
-		if (key === "share") void share(item);
-	};
 	return (
-		<Toolbar label={t("reader.toolbar")} className={styles.toolbar}>
+		<>
 			<IconToggle
 				label={t("reader.star")}
 				icon={<StarIcon />}
@@ -46,27 +179,38 @@ export function ArticleToolbar({ item }: { item: Item }) {
 				isSelected={item.feedback === -1}
 				onChange={(disliked) => change({ feedback: disliked ? -1 : null })}
 			/>
-			<span className={styles.toolbarEnd}>
-				{isWebUrl(item.url) && (
-					<IconLink
-						label={t("reader.openOriginal")}
-						icon={<ExternalLinkIcon />}
-						href={item.url}
-					/>
-				)}
-				<MenuTrigger>
-					<IconButton label={t("reader.more")} icon={<EllipsisIcon />} />
-					<Menu onAction={onAction}>
-						<MenuItem id="read">
-							{t(item.read ? "reader.markUnread" : "reader.markRead")}
-						</MenuItem>
-						{isWebUrl(item.url) && (
-							<MenuItem id="share">{t("reader.share")}</MenuItem>
-						)}
-					</Menu>
-				</MenuTrigger>
-			</span>
-		</Toolbar>
+		</>
+	);
+}
+
+/** Open original and the ⋯ menu, at the bar's end. */
+function EndButtons({ item }: ToolbarProps) {
+	const changeState = useChangeState();
+	const onAction = (key: Key) => {
+		if (key === "read") changeState(item.id, { read: !item.read });
+		if (key === "share") void share(item);
+	};
+	return (
+		<span className={styles.toolbarEnd}>
+			{isWebUrl(item.url) && (
+				<IconLink
+					label={t("reader.openOriginal")}
+					icon={<ExternalLinkIcon />}
+					href={item.url}
+				/>
+			)}
+			<MenuTrigger>
+				<IconButton label={t("reader.more")} icon={<EllipsisIcon />} />
+				<Menu onAction={onAction}>
+					<MenuItem id="read">
+						{t(item.read ? "reader.markUnread" : "reader.markRead")}
+					</MenuItem>
+					{isWebUrl(item.url) && (
+						<MenuItem id="share">{t("reader.share")}</MenuItem>
+					)}
+				</Menu>
+			</MenuTrigger>
+		</span>
 	);
 }
 

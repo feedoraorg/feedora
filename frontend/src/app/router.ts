@@ -66,13 +66,24 @@ function subscribe(listener: () => void) {
 	};
 }
 
+// Marks the history entries the app added, which Back can return from to the
+// app's previous page.
+const IN_APP = { inApp: true } as const;
+
 /** Opens `route`; going to the current URL replaces it, so Back never repeats it. */
 export function navigate(route: Route, { replace = false } = {}) {
 	const url = routeUrl(route);
 	const current = location.pathname + location.search + location.hash;
-	const method = replace || url === current ? "replaceState" : "pushState";
-	history[method](null, "", url);
+	if (replace || url === current) history.replaceState(history.state, "", url);
+	else history.pushState(IN_APP, "", url);
 	for (const listener of listeners) listener();
+}
+
+/** Goes back to the app's previous page, or opens `fallback` in place of the
+    current one when the app was opened on it, as from a link. */
+export function goBack(fallback: Route) {
+	if (history.state?.inApp === true) history.back();
+	else navigate(fallback, { replace: true });
 }
 
 /** Opens an app URL, as links do through React Aria's RouterProvider. */

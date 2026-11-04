@@ -66,3 +66,31 @@ export function discussion(
 	}
 	return null;
 }
+
+/** The articles before and after `id` in the loaded list, null at either end
+    or when the article isn't in it. */
+export function neighbors(
+	ids: readonly number[],
+	id: number,
+): { previous: number | null; next: number | null } {
+	const index = ids.indexOf(id);
+	if (index < 0) return { previous: null, next: null };
+	return { previous: ids[index - 1] ?? null, next: ids[index + 1] ?? null };
+}
+
+// Scrolling less than this, as a finger's jitter, changes nothing.
+const SCROLL_SLOP = 8;
+
+/** Whether the phone's bottom bar hides after the reader scrolled by `delta`
+    pixels (positive: down): it hides while reading on and comes back on
+    scrolling up, and at the end of the article. */
+export function barHidden(
+	hidden: boolean,
+	delta: number,
+	atEnd: boolean,
+): boolean {
+	if (atEnd) return false;
+	if (delta > SCROLL_SLOP) return true;
+	if (delta < -SCROLL_SLOP) return false;
+	return hidden;
+}

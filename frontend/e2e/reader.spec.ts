@@ -297,7 +297,7 @@ test("the toolbar stars, likes and dislikes the article", async ({
 		await expect(list.getByRole("img", { name: "Starred" })).toBeVisible();
 	}
 	await expect(
-		bar.getByRole("link", { name: "Open original" }),
+		reader(page).getByRole("link", { name: "Open original" }),
 	).toHaveAttribute("href", "https://feedora.example.com/1");
 
 	await page.evaluate(() => document.fonts.ready);
@@ -325,7 +325,7 @@ test("Mark as unread keeps the article open", async ({ page, isMobile }) => {
 	const list = page.getByRole("region", { name: "Articles" });
 	await list.getByRole("link", { name: /Le noyau Linux/ }).click();
 	await expect.poll(() => changes).toHaveLength(1);
-	const more = toolbar(page).getByRole("button", { name: "More actions" });
+	const more = reader(page).getByRole("button", { name: "More actions" });
 	await more.click();
 	await page.getByRole("menuitem", { name: "Mark as unread" }).click();
 	await expect
@@ -375,10 +375,141 @@ test("Share copies the original's link without a share sheet", async ({
 	});
 	await serveItems(page, [item(1, { read: true })]);
 	await page.goto("/item/1");
-	await toolbar(page).getByRole("button", { name: "More actions" }).click();
+	await reader(page).getByRole("button", { name: "More actions" }).click();
 	await page.getByRole("menuitem", { name: "Share" }).click();
 	await expect(page.getByRole("alertdialog")).toContainText("Link copied");
 	expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
 		"https://feedora.example.com/1",
 	);
+});
+
+test.describe("on the phone", () => {
+	test.skip(({ isMobile }) => !isMobile, "the phone's bars");
+
+	test("Previous and Next go through the list, and Back closes the reader", async ({
+		page,
+	}) => {
+		const changes = await serveItems(page, [
+			item(1, { title: "First" }),
+			item(2, { title: "Second" }),
+			item(3, { title: "Third" }),
+		]);
+		await page.goto("/");
+		const list = page.getByRole("region", { name: "Articles" });
+		await list.getByRole("link", { name: /Second/ }).click();
+		const bar = toolbar(page);
+		const heading = reader(page).getByRole("heading", { level: 2 });
+		await expect(heading).toHaveText("Second");
+		await bar.getByRole("button", { name: "Next article" }).click();
+		await expect(heading).toHaveText("Third");
+		await expect(page).toHaveURL(/\/item\/3$/);
+		await expect(
+			bar.getByRole("button", { name: "Next article" }),
+		).toBeDisabled();
+		await bar.getByRole("button", { name: "Previous article" }).click();
+		await bar.getByRole("button", { name: "Previous article" }).click();
+		await expect(heading).toHaveText("First");
+		await expect(
+			bar.getByRole("button", { name: "Previous article" }),
+		).toBeDisabled();
+		// Each opened article is marked read (the stub keeps no state, so the
+		// second article is marked again when it opens again).
+		await expect
+			.poll(() => [
+				...new Set(changes.map((change) => (change as [number])[0])),
+			])
+			.toEqual([2, 3, 1]);
+
+		await reader(page)
+			.getByRole("button", { name: "Back to the list" })
+			.click();
+		await expect(page).toHaveURL(/\/$/);
+		await expect(list.getByRole("link", { name: /First/ })).toBeVisible();
+		// The articles replaced each other, so Back leaves the app's history.
+		await page.goForward();
+		await expect(heading).toHaveText("First");
+	});
+
+	test("Back from an article opened by its link shows the list", async ({
+		page,
+	}) => {
+		await serveItems(page, [item(1, { read: true })]);
+		await page.goto("/item/1");
+		await reader(page)
+			.getByRole("button", { name: "Back to the list" })
+			.click();
+		await expect(page).toHaveURL(/\/$/);
+		await expect(
+			page.getByRole("region", { name: "Articles" }).getByRole("link"),
+		).toBeVisible();
+	});
+
+	test("the bottom bar hides while reading on and comes back", async ({
+		page,
+	}) => {
+		await serveItems(page, [
+			item(1, { read: true, text: TEXT.repeat(8), word_count: 3000 }),
+		]);
+		await page.goto("/item/1");
+		const star = toolbar(page).getByRole("button", { name: "Star" });
+		await expect(star).toBeInViewport();
+		const pane = reader(page);
+		await pane.evaluate((element) => element.scrollBy(0, 400));
+		await expect(star).not.toBeInViewport();
+		// Out of reach of the keyboard and screen readers while hidden.
+		await expect(
+			page.locator("[inert]").getByRole("button", { name: "Star" }),
+		).toHaveCount(1);
+		await pane.evaluate((element) => element.scrollBy(0, -200));
+		await expect(star).toBeInViewport();
+		await expect(page.locator("[inert]")).toHaveCount(0);
+		await pane.evaluate((element) => element.scrollTo(0, element.scrollHeight));
+		await expect(star).toBeInViewport();
+	});
+	test("Next loads more of the list near its end", async ({ page }) => {
+		await serveItems(page, [
+			item(1, { title: "First" }),
+			item(2, { title: "Second" }),
+			item(3, { title: "Third" }),
+		]);
+		await page.route(
+			(url) => url.pathname === "/api/items",
+			(route) => {
+				const cursor = new URL(route.request().url()).searchParams.get(
+					"cursor",
+				);
+				const [first, second, third] = [1, 2, 3].map((id) =>
+					row(item(id, { title: ["First", "Second", "Third"][id - 1] })),
+				);
+				return route.fulfill({
+					json: cursor
+						? { items: [third], next_cursor: null, newest: "newest-1" }
+						: { items: [first, second], next_cursor: "c2", newest: "newest-1" },
+				});
+			},
+		);
+		await page.goto("/item/2");
+		const next = toolbar(page).getByRole("button", { name: "Next article" });
+		await expect(next).toBeEnabled();
+		await next.click();
+		await expect(reader(page).getByRole("heading", { level: 2 })).toHaveText(
+			"Third",
+		);
+	});
+
+	test("a toast shows above the bottom bar", async ({ page }) => {
+		await serveItems(page, [item(1, { read: true })], [1]);
+		await page.goto("/item/1");
+		const bar = toolbar(page);
+		await bar.getByRole("button", { name: "Star" }).click();
+		const toast = page.getByRole("alertdialog");
+		await expect(toast).toBeVisible();
+		const [toastBox, barBox] = await Promise.all([
+			toast.boundingBox(),
+			bar.boundingBox(),
+		]);
+		expect((toastBox?.y ?? 0) + (toastBox?.height ?? 0)).toBeLessThanOrEqual(
+			barBox?.y ?? 0,
+		);
+	});
 });

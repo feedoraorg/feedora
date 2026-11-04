@@ -82,7 +82,7 @@ function Panes({ route }: { route: Route }) {
 					</section>
 				)}
 				<ReaderPane
-					itemId={route.itemId}
+					route={route}
 					timeZone={status?.time_zone ?? "UTC"}
 					className={styles.reader}
 				/>

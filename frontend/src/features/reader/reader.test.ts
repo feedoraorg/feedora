@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { discussion, isWebUrl, textNote } from "./reader";
+import { barHidden, discussion, isWebUrl, neighbors, textNote } from "./reader";
 
 test("notes texts that aren't the full article", () => {
 	const note = (
@@ -42,4 +42,22 @@ test("only http(s) URLs are web pages", () => {
 	expect(isWebUrl("HTTP://example.com/")).toBe(true);
 	expect(isWebUrl("javascript:alert(1)")).toBe(false);
 	expect(isWebUrl("mailto:a@example.com")).toBe(false);
+});
+
+test("finds the articles around the open one", () => {
+	expect(neighbors([4, 7, 9], 7)).toEqual({ previous: 4, next: 9 });
+	expect(neighbors([4, 7, 9], 4)).toEqual({ previous: null, next: 7 });
+	expect(neighbors([4, 7, 9], 9)).toEqual({ previous: 7, next: null });
+	expect(neighbors([4, 7, 9], 5)).toEqual({ previous: null, next: null });
+	expect(neighbors([], 5)).toEqual({ previous: null, next: null });
+});
+
+test("the bottom bar hides on reading on and shows on scrolling back", () => {
+	expect(barHidden(false, 40, false)).toBe(true);
+	expect(barHidden(true, -40, false)).toBe(false);
+	// A finger's jitter keeps it as it is.
+	expect(barHidden(true, -3, false)).toBe(true);
+	expect(barHidden(false, 3, false)).toBe(false);
+	// At the end of the article it shows.
+	expect(barHidden(true, 40, true)).toBe(false);
 });
