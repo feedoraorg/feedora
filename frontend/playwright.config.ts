@@ -1,7 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
+import { DATA_DIR, PORT } from "./e2e/server";
 
-// Not the backend's default (8080), so a running `feedora dev` doesn't clash.
-const PORT = 8081;
 const URL = `http://127.0.0.1:${PORT}`;
 
 export default defineConfig({
@@ -30,7 +29,7 @@ export default defineConfig({
 	],
 	// The tests run against the backend serving a fresh build, as the image does,
 	// so they see the real headers (the CSP) and routes. Each run starts on an
-	// empty data folder.
+	// empty data folder, with no account.
 	webServer: {
 		command: [
 			"npm run build",
@@ -39,7 +38,8 @@ export default defineConfig({
 			// The UI kit test page (ui-kit.spec.ts), added next to the app.
 			"npx vite build --config e2e/ui-kit/vite.config.ts --outDir $PWD/../backend/feedora/static --emptyOutDir false",
 			"cd ../backend",
-			"FEEDORA_DATA_DIR=$(mktemp -d) exec uv run feedora serve",
+			`rm -rf ${DATA_DIR}`,
+			`FEEDORA_DATA_DIR=${DATA_DIR} exec uv run feedora serve`,
 		].join(" && "),
 		url: `${URL}/healthz`,
 		env: {
