@@ -68,7 +68,6 @@
 .reader {
 	/* The article's text grows with the pane (Reader.module.css). */
 	container-type: inline-size;
-	padding: var(--space-8);
 }
 
 .page > :not(.header) {
@@ -97,7 +96,6 @@
 		border-inline-end: none;
 	}
 
-	.reader,
 	.page > :not(.header) {
 		padding: var(--space-4);
 	}

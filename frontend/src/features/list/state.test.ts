@@ -1,0 +1,86 @@
+import { type InfiniteData, QueryClient } from "@tanstack/react-query";
+import { expect, test } from "vitest";
+import type { Item, ItemPage, ItemRow } from "../../lib/apiTypes";
+import { itemKey, itemsKey } from "./items";
+import { knownState, patchOf, revertOf } from "./state";
+
+test("a change shows as the fields it sets", () => {
+	expect(patchOf({ starred: true })).toEqual({ starred: true });
+	expect(patchOf({ read: true, read_via: "open" })).toEqual({ read: true });
+	expect(patchOf({ feedback: null })).toEqual({ feedback: null });
+	expect(patchOf({ feedback: 1 }, { read: false })).toEqual({ feedback: 1 });
+});
+
+test("👎 on an unread article also marks it read", () => {
+	expect(patchOf({ feedback: -1 }, { read: false })).toEqual({
+		feedback: -1,
+		read: true,
+	});
+	expect(patchOf({ feedback: -1 }, { read: true })).toEqual({ feedback: -1 });
+	// Unknown state: the server decides, and the next load shows it.
+	expect(patchOf({ feedback: -1 })).toEqual({ feedback: -1 });
+	expect(patchOf({ feedback: -1, read: false }, { read: false })).toEqual({
+		feedback: -1,
+		read: false,
+	});
+});
+
+test("a failed change reverts only what nothing changed since", () => {
+	const before = { read: false, starred: false, feedback: null };
+	const patch = { feedback: -1, read: true } as const;
+	expect(revertOf(patch, before, { ...before, ...patch })).toEqual({
+		feedback: null,
+		read: false,
+	});
+	// Marked unread again in the meantime: only the feedback goes back.
+	expect(
+		revertOf(patch, before, { read: false, starred: false, feedback: -1 }),
+	).toEqual({ feedback: null });
+	// A row doesn't know the feedback, so there is nothing to put back.
+	expect(revertOf({ feedback: 1 }, { read: true }, { read: true })).toEqual({});
+	expect(revertOf({ starred: true }, undefined, undefined)).toEqual({});
+});
+
+function row(id: number, fields: Partial<ItemRow> = {}): ItemRow {
+	return {
+		id,
+		title: `Article ${id}`,
+		url: `https://feedora.example.com/${id}`,
+		sources: [],
+		first_seen_at: "2026-11-03T10:00:00Z",
+		read: false,
+		starred: false,
+		label: null,
+		...fields,
+	};
+}
+
+test("the known state comes from the reader, else from a list", () => {
+	const queryClient = new QueryClient();
+	queryClient.setQueryData<InfiniteData<ItemPage>>(
+		itemsKey({ view: "stream" }, true),
+		{
+			pages: [
+				{
+					items: [row(1), row(2, { starred: true })],
+					next_cursor: null,
+					newest: null,
+				},
+			],
+			pageParams: [null],
+		},
+	);
+	expect(knownState(queryClient, 2)).toEqual({ read: false, starred: true });
+	queryClient.setQueryData(itemKey(2), {
+		id: 2,
+		read: true,
+		starred: true,
+		feedback: 1,
+	} as Item);
+	expect(knownState(queryClient, 2)).toEqual({
+		read: true,
+		starred: true,
+		feedback: 1,
+	});
+	expect(knownState(queryClient, 3)).toBeUndefined();
+});

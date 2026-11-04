@@ -10,7 +10,7 @@ export function itemKey(id: number) {
 	return ["item", id] as const;
 }
 
-export type ItemPatch = Partial<Pick<Item, "read" | "starred">>;
+export type ItemPatch = Partial<Pick<Item, "read" | "starred" | "feedback">>;
 
 /** Changes an article's state wherever it is loaded: in every list, where its
     row stays in place (a read row is dimmed until the next refresh), and in
@@ -20,6 +20,8 @@ export function patchItem(
 	id: number,
 	patch: ItemPatch,
 ) {
+	// Rows show no feedback.
+	const { feedback: _, ...rowPatch } = patch;
 	queryClient.setQueriesData<InfiniteData<ItemPage>>(
 		{ queryKey: ITEMS_KEY },
 		(data) => {
@@ -32,7 +34,7 @@ export function patchItem(
 						? {
 								...page,
 								items: page.items.map((i) =>
-									i.id === id ? { ...i, ...patch } : i,
+									i.id === id ? { ...i, ...rowPatch } : i,
 								),
 							}
 						: page,

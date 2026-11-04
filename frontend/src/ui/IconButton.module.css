@@ -18,6 +18,15 @@
 		color: var(--color-text);
 	}
 
+	/* A pressed toggle, such as Star: accent color and a filled icon. */
+	&[data-selected] {
+		color: var(--color-accent);
+
+		& svg {
+			fill: currentColor;
+		}
+	}
+
 	&[data-disabled] {
 		opacity: 0.5;
 		cursor: default;
@@ -28,6 +37,14 @@
 	.button {
 		inline-size: var(--hit-target);
 		block-size: var(--hit-target);
+	}
+}
+
+/* Forced colors drop the accent color: the pressed toggle keeps its filled
+   icon in the system's highlight color. */
+@media (forced-colors: active) {
+	.button[data-selected] {
+		color: Highlight;
 	}
 }
 

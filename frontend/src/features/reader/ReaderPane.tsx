@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import {
 	memo,
 	useDeferredValue,
@@ -13,10 +13,12 @@ import { t } from "../../lib/i18n";
 import { formatDate, readingMinutes } from "../../lib/time";
 import { Link } from "../../ui/Link";
 import { showToast } from "../../ui/toasts";
-import { itemKey, patchItem } from "../list/items";
+import { itemKey } from "../list/items";
+import { useChangeState } from "../list/state";
 import { KindIcon } from "../sources/KindIcon";
 import { useSources } from "../sources/useSources";
-import { isNetworkError, STATUS_KEY } from "../status/status";
+import { isNetworkError } from "../status/status";
+import { ArticleToolbar } from "./ArticleToolbar";
 import type { Labels } from "./markdown";
 import styles from "./Reader.module.css";
 import {
@@ -66,7 +68,9 @@ export function ReaderPane({ itemId, timeZone, className }: ReaderPaneProps) {
 			aria-label={t("pane.reader")}
 		>
 			{shownId === null ? (
-				<p className={styles.empty}>{t("reader.empty")}</p>
+				<p className={`${styles.content} ${styles.empty}`}>
+					{t("reader.empty")}
+				</p>
 			) : (
 				<Article id={shownId} timeZone={timeZone} />
 			)}
@@ -88,27 +92,17 @@ function useItem(id: number) {
 
 /** Marks the article read once it is open, at once in every list. */
 function useMarkReadOnOpen(item: Item | undefined) {
-	const queryClient = useQueryClient();
-	const { mutate } = useMutation({
-		mutationFn: (id: number) =>
-			api("put", "/api/items/{item_id}/state", {
-				path: { item_id: id },
-				body: { read: true, read_via: "open" },
-			}),
-		onMutate: (id) => patchItem(queryClient, id, { read: true }),
-		onError: (error, id) => {
-			patchItem(queryClient, id, { read: false });
-			// A lost connection shows its banner instead.
-			if (!isNetworkError(error)) showToast(t("reader.markReadFailed"));
-		},
-		onSuccess: () => queryClient.invalidateQueries({ queryKey: STATUS_KEY }),
-	});
+	const changeState = useChangeState();
 	const marked = useRef(false);
 	useEffect(() => {
 		if (!item || item.read || marked.current) return;
 		marked.current = true;
-		mutate(item.id);
-	}, [item, mutate]);
+		changeState(
+			item.id,
+			{ read: true, read_via: "open" },
+			{ failed: t("reader.markReadFailed") },
+		);
+	}, [item, changeState]);
 }
 
 function Article({ id, timeZone }: { id: number; timeZone: string }) {
@@ -120,10 +114,13 @@ function Article({ id, timeZone }: { id: number; timeZone: string }) {
 	if (!item) {
 		// A lost connection shows its banner and loads the article once back.
 		return query.isError && !isNetworkError(query.error) ? (
-			<p role="alert" className={styles.empty}>
+			<p role="alert" className={`${styles.content} ${styles.empty}`}>
 				{query.error.message}
 			</p>
-		) : null;
+		) : (
+			// The toolbar's place, so that nothing moves once the article loads.
+			<div className={styles.toolbar} />
+		);
 	}
 	const [first, ...others] = item.sources;
 	const kind = sources?.find((source) => source.id === first?.id)?.kind;
@@ -131,63 +128,66 @@ function Article({ id, timeZone }: { id: number; timeZone: string }) {
 	const note = textNote(item);
 	const lang = item.lang ?? undefined;
 	return (
-		<article className={styles.article}>
-			<header>
-				{first && (
-					<p className={styles.sources}>
-						{kind && <KindIcon kind={kind} />}
-						<strong dir="auto">{first.title}</strong>
-						{others.length > 0 && (
+		<>
+			<ArticleToolbar item={item} />
+			<article className={styles.article}>
+				<header>
+					{first && (
+						<p className={styles.sources}>
+							{kind && <KindIcon kind={kind} />}
+							<strong dir="auto">{first.title}</strong>
+							{others.length > 0 && (
+								<span>
+									{t("reader.alsoOn", {
+										sources: others.map((source) => source.title).join(", "),
+									})}
+								</span>
+							)}
+						</p>
+					)}
+					<h2 className={styles.title} lang={lang} dir="auto">
+						{item.title}
+					</h2>
+					<p className={styles.meta}>
+						<time dateTime={item.published_at ?? item.first_seen_at}>
+							{formatDate(
+								item.published_at ?? item.first_seen_at,
+								timeZone,
+								document.documentElement.lang,
+							)}
+						</time>
+						{item.word_count > 0 && (
 							<span>
-								{t("reader.alsoOn", {
-									sources: others.map((source) => source.title).join(", "),
+								{t("reader.minutes", {
+									count: readingMinutes(item.word_count),
 								})}
 							</span>
 						)}
+						{thread && (
+							<Link href={thread.url} isExternal className={styles.link}>
+								{t("reader.discussion", { source: thread.source })}
+							</Link>
+						)}
+					</p>
+				</header>
+				{note && (
+					<p className={styles.note}>
+						{t(`reader.note.${note}`)}
+						{isWebUrl(item.url) && (
+							<>
+								{" · "}
+								<Link href={item.url} isExternal className={styles.link}>
+									{t("reader.openOriginal")}
+								</Link>
+							</>
+						)}
 					</p>
 				)}
-				<h2 className={styles.title} lang={lang} dir="auto">
-					{item.title}
-				</h2>
-				<p className={styles.meta}>
-					<time dateTime={item.published_at ?? item.first_seen_at}>
-						{formatDate(
-							item.published_at ?? item.first_seen_at,
-							timeZone,
-							document.documentElement.lang,
-						)}
-					</time>
-					{item.word_count > 0 && (
-						<span>
-							{t("reader.minutes", {
-								count: readingMinutes(item.word_count),
-							})}
-						</span>
-					)}
-					{thread && (
-						<Link href={thread.url} isExternal className={styles.link}>
-							{t("reader.discussion", { source: thread.source })}
-						</Link>
-					)}
-				</p>
-			</header>
-			{note && (
-				<p className={styles.note}>
-					{t(`reader.note.${note}`)}
-					{isWebUrl(item.url) && (
-						<>
-							{" · "}
-							<Link href={item.url} isExternal className={styles.link}>
-								{t("reader.openOriginal")}
-							</Link>
-						</>
-					)}
-				</p>
-			)}
-			{item.text && (
-				<ArticleBody markdown={item.text} url={item.url} lang={lang} />
-			)}
-		</article>
+				{item.text && (
+					<ArticleBody markdown={item.text} url={item.url} lang={lang} />
+				)}
+			</article>
+		</>
 	);
 }
 

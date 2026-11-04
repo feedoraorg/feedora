@@ -9,14 +9,17 @@ import { Banner } from "../../src/ui/Banner";
 import { Button } from "../../src/ui/Button";
 import { Dialog, DialogActions, DialogTrigger } from "../../src/ui/Dialog";
 import { Drawer } from "../../src/ui/Drawer";
-import { IconButton } from "../../src/ui/IconButton";
+import { IconButton, IconLink, IconToggle } from "../../src/ui/IconButton";
 import {
 	EllipsisIcon,
+	ExternalLinkIcon,
 	InboxIcon,
 	PanelLeftIcon,
 	PauseIcon,
 	RssIcon,
 	StarIcon,
+	ThumbsDownIcon,
+	ThumbsUpIcon,
 } from "../../src/ui/icons/icons";
 import { Menu, MenuItem, MenuSeparator, MenuTrigger } from "../../src/ui/Menu";
 import { NavLink } from "../../src/ui/NavLink";
@@ -29,6 +32,7 @@ import { Select } from "../../src/ui/Select";
 import { Switch } from "../../src/ui/Switch";
 import { TextField } from "../../src/ui/TextField";
 import { Toasts } from "../../src/ui/Toast";
+import { Toolbar } from "../../src/ui/Toolbar";
 import { showToast } from "../../src/ui/toasts";
 import styles from "./UiKit.module.css";
 
@@ -117,6 +121,17 @@ function UiKit() {
 					</Dialog>
 				</DialogTrigger>
 			</section>
+
+			<Toolbar label="Article actions" className={styles.row}>
+				<IconToggle label="Star" icon={<StarIcon />} defaultSelected />
+				<IconToggle label="Like" icon={<ThumbsUpIcon />} />
+				<IconToggle label="Dislike" icon={<ThumbsDownIcon />} isDisabled />
+				<IconLink
+					label="Open original"
+					icon={<ExternalLinkIcon />}
+					href="https://feedora.example.com/article"
+				/>
+			</Toolbar>
 
 			<section className={styles.row} aria-label="Notices">
 				<div role="status">

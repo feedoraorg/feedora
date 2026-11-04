@@ -1,12 +1,48 @@
 /* The reader's text grows with a wide pane, at about 80 characters a line.
    The pane (Shell.module.css) is the size container. */
 
+/* The toolbar stays at the top of the pane, at the height of the list's
+   header. */
+.toolbar {
+	position: sticky;
+	inset-block-start: 0;
+	z-index: 1;
+	display: flex;
+	align-items: center;
+	gap: var(--space-1);
+	block-size: var(--bar-height);
+	padding-inline: var(--space-4);
+	border-block-end: 1px solid var(--color-border);
+	background: var(--color-bg);
+}
+
+.toolbarEnd {
+	display: flex;
+	gap: var(--space-1);
+	margin-inline-start: auto;
+}
+
+/* The article is padded inside its measure, which the padding widens. */
+.content,
+.article {
+	--pad: var(--space-8);
+
+	padding: var(--pad);
+}
+
+@media (width < 768px) {
+	.content,
+	.article {
+		--pad: var(--space-4);
+	}
+}
+
 .empty {
 	color: var(--color-text-muted);
 }
 
 .article {
-	max-inline-size: var(--measure);
+	max-inline-size: calc(var(--measure) + 2 * var(--pad));
 	margin-inline: auto;
 	padding-block-end: var(--space-12);
 	font-size: clamp(

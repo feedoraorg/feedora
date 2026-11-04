@@ -93,8 +93,9 @@ function row({ id, title, url, read, starred }: Item): ItemRow {
 	};
 }
 
-/** Serves the list and the articles of `items`, and records state changes. */
-async function serveItems(page: Page, items: Item[]) {
+/** Serves the list and the articles of `items`, and records state changes.
+    A change to an article listed in `failing` answers 500. */
+async function serveItems(page: Page, items: Item[], failing: number[] = []) {
 	await serveStatus(page, { time_zone: "Europe/Paris" }, SOURCES, {
 		items: items.map(row),
 		next_cursor: null,
@@ -106,6 +107,13 @@ async function serveItems(page: Page, items: Item[]) {
 		const id = Number(/\/items\/(\d+)/.exec(request.url())?.[1]);
 		if (request.method() === "PUT") {
 			changes.push([id, request.postDataJSON()]);
+			if (failing.includes(id)) {
+				return route.fulfill({
+					status: 500,
+					contentType: "application/problem+json",
+					json: { code: "internal", detail: "Internal error" },
+				});
+			}
 			return route.fulfill({
 				json: { read: true, starred: false, feedback: null },
 			});
@@ -222,9 +230,10 @@ test("the reader notes texts that aren't the full article", async ({
 		[3, "Title only · Open original"],
 	] as const) {
 		await page.goto(`/item/${id}`);
-		await expect(reader(page).getByText(note)).toBeVisible();
+		const shown = reader(page).getByText(note);
+		await expect(shown).toBeVisible();
 		await expect(
-			reader(page).getByRole("link", { name: "Open original" }),
+			shown.getByRole("link", { name: "Open original" }),
 		).toHaveAttribute("href", `https://feedora.example.com/${id}`);
 	}
 });
@@ -248,5 +257,128 @@ test("an article that doesn't exist says so", async ({ page }) => {
 	await page.goto("/item/9");
 	await expect(reader(page).getByRole("alert")).toHaveText(
 		"This no longer exists.",
+	);
+});
+
+function toolbar(page: Page) {
+	return page.getByRole("toolbar", { name: "Article actions" });
+}
+
+test("the toolbar stars, likes and dislikes the article", async ({
+	page,
+	isMobile,
+}) => {
+	const changes = await serveItems(page, [item(1, { read: true })]);
+	await page.goto("/item/1");
+	const bar = toolbar(page);
+	const star = bar.getByRole("button", { name: "Star" });
+	const like = bar.getByRole("button", { name: "Like", exact: true });
+	const dislike = bar.getByRole("button", { name: "Dislike" });
+	await star.click();
+	await expect(star).toHaveAttribute("aria-pressed", "true");
+	await like.click();
+	await expect(like).toHaveAttribute("aria-pressed", "true");
+	await dislike.click();
+	await expect(dislike).toHaveAttribute("aria-pressed", "true");
+	await expect(like).toHaveAttribute("aria-pressed", "false");
+	await dislike.click();
+	await expect(dislike).toHaveAttribute("aria-pressed", "false");
+	await expect
+		.poll(() => changes)
+		.toEqual([
+			[1, { starred: true }],
+			[1, { feedback: 1 }],
+			[1, { feedback: -1 }],
+			[1, { feedback: null }],
+		]);
+	if (!isMobile) {
+		// The list's row shows the star at once.
+		const list = page.getByRole("region", { name: "Articles" });
+		await expect(list.getByRole("img", { name: "Starred" })).toBeVisible();
+	}
+	await expect(
+		bar.getByRole("link", { name: "Open original" }),
+	).toHaveAttribute("href", "https://feedora.example.com/1");
+
+	await page.evaluate(() => document.fonts.ready);
+	const results = await new AxeBuilder({ page })
+		.include('[aria-label="Article actions"]')
+		.withTags(WCAG_TAGS)
+		.analyze();
+	expect(results.violations).toEqual([]);
+});
+
+test("a change that fails is rolled back, with a toast", async ({ page }) => {
+	await serveItems(page, [item(1, { read: true })], [1]);
+	await page.goto("/item/1");
+	const star = toolbar(page).getByRole("button", { name: "Star" });
+	await star.click();
+	await expect(page.getByRole("alertdialog")).toContainText(
+		"Couldn't save the change.",
+	);
+	await expect(star).toHaveAttribute("aria-pressed", "false");
+});
+
+test("Mark as unread keeps the article open", async ({ page, isMobile }) => {
+	const changes = await serveItems(page, [item(1)]);
+	await page.goto("/");
+	const list = page.getByRole("region", { name: "Articles" });
+	await list.getByRole("link", { name: /Le noyau Linux/ }).click();
+	await expect.poll(() => changes).toHaveLength(1);
+	const more = toolbar(page).getByRole("button", { name: "More actions" });
+	await more.click();
+	await page.getByRole("menuitem", { name: "Mark as unread" }).click();
+	await expect
+		.poll(() => changes)
+		.toEqual([
+			[1, { read: true, read_via: "open" }],
+			[1, { read: false }],
+		]);
+	await expect(
+		reader(page).getByRole("heading", { name: /Le noyau Linux/ }),
+	).toBeVisible();
+	await more.click();
+	await expect(
+		page.getByRole("menuitem", { name: "Mark as read" }),
+	).toBeVisible();
+	await page.keyboard.press("Escape");
+	// On the phone, the list is behind the reader; going back to it opens the
+	// article again, which marks it read.
+	if (!isMobile) {
+		await expect(list.getByRole("link")).toHaveAccessibleName(/^Unread /);
+	}
+});
+
+test("without a connection, a change is rolled back without a toast", async ({
+	page,
+}) => {
+	const changes = await serveItems(page, [item(1, { read: true })]);
+	await page.route(/\/api\/items\/1\/state$/, (route) => {
+		changes.push("aborted");
+		return route.abort();
+	});
+	await page.goto("/item/1");
+	const star = toolbar(page).getByRole("button", { name: "Star" });
+	await star.click();
+	await expect.poll(() => changes).toEqual(["aborted"]);
+	await expect(star).toHaveAttribute("aria-pressed", "false");
+	await expect(page.getByRole("alertdialog")).toHaveCount(0);
+});
+
+test("Share copies the original's link without a share sheet", async ({
+	page,
+	context,
+}) => {
+	await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+	await page.addInitScript(() => {
+		Object.defineProperty(Navigator.prototype, "share", { value: undefined });
+	});
+	await serveItems(page, [item(1, { read: true })]);
+	await page.goto("/item/1");
+	await toolbar(page).getByRole("button", { name: "More actions" }).click();
+	await page.getByRole("menuitem", { name: "Share" }).click();
+	await expect(page.getByRole("alertdialog")).toContainText("Link copied");
+	expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+		"https://feedora.example.com/1",
 	);
 });
