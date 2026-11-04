@@ -11,6 +11,7 @@ import { useUnreadOnly } from "./filter";
 import { ItemList } from "./ItemList";
 import styles from "./ItemList.module.css";
 import { itemsKey, newCount } from "./items";
+import { MarkAllRead } from "./MarkAllRead";
 
 const FILTERS = [
 	{ id: "unread", label: t("list.filter.unread") },
@@ -20,6 +21,8 @@ const FILTERS = [
 export type ListPaneProps = {
 	route: ListRoute;
 	view: ListView;
+	/** The view's name, once known. */
+	name: string | null;
 	/** The pane's header, with the list's controls at its end. */
 	header: (controls: ReactNode) => ReactNode;
 	className?: string;
@@ -27,7 +30,13 @@ export type ListPaneProps = {
 
 /** The list pane: header with Unread | All (except in Starred), the "N new"
     banner and the articles. */
-export function ListPane({ route, view, header, className }: ListPaneProps) {
+export function ListPane({
+	route,
+	view,
+	name,
+	header,
+	className,
+}: ListPaneProps) {
 	const queryClient = useQueryClient();
 	const status = useStatus().data;
 	const [unread, setUnread] = useUnreadOnly(view);
@@ -49,16 +58,20 @@ export function ListPane({ route, view, header, className }: ListPaneProps) {
 		void queryClient.refetchQueries({ queryKey: key });
 	};
 
+	// Starred has no unread choice, and nothing to mark read.
 	const controls = view.view !== "starred" && (
-		<SegmentedControl
-			label={t("list.filter")}
-			options={FILTERS}
-			value={unread ? "unread" : "all"}
-			onChange={(value) => {
-				pane.current?.scrollTo({ top: 0 });
-				setUnread(value === "unread");
-			}}
-		/>
+		<>
+			<SegmentedControl
+				label={t("list.filter")}
+				options={FILTERS}
+				value={unread ? "unread" : "all"}
+				onChange={(value) => {
+					pane.current?.scrollTo({ top: 0 });
+					setUnread(value === "unread");
+				}}
+			/>
+			<MarkAllRead view={view} unread={unread} name={name ?? ""} />
+		</>
 	);
 
 	return (

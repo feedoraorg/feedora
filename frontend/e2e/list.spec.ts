@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, type Request, test } from "@playwright/test";
 import type { ItemPage, ItemRow, Source } from "../src/lib/apiTypes";
+import { settled } from "./settled";
 import { isStatus, serveStatus, status } from "./status";
 
 // The app targets WCAG 2.2 AA.
@@ -224,4 +225,80 @@ test('"N new" overlays the list until Refresh loads them', async ({ page }) => {
 	await page.clock.runFor(60_000);
 	await expect.poll(() => since.at(-1)).toBe("newest-2");
 	await expect(banner).toBeEmpty();
+});
+
+test("Mark all as read confirms the count, and Undo restores the rows", async ({
+	page,
+}) => {
+	await serveList(page, () => itemPage(ROWS));
+	await page.route(isStatus, (route) =>
+		route.fulfill({
+			json: status({ unread: { stream: 3, sources: [] } }),
+		}),
+	);
+	const posts: unknown[] = [];
+	await page.route(/\/api\/items\/mark-(un)?read$/, (route) => {
+		const body = route.request().postDataJSON();
+		posts.push([new URL(route.request().url()).pathname, body]);
+		return route.fulfill({ json: { ids: body.ids ?? [1, 2, 4] } });
+	});
+	await page.goto("/");
+	const unreadRows = list(page).getByRole("link", { name: /^Unread / });
+	await expect(unreadRows).toHaveCount(3);
+	await page.getByRole("button", { name: "Mark all as read" }).click();
+	const dialog = page.getByRole("alertdialog", { name: "Mark all as read?" });
+	await expect(dialog).toContainText(
+		"3 unread articles in Stream will be marked as read.",
+	);
+	await settled(page);
+	const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+	expect(results.violations).toEqual([]);
+	await dialog.getByRole("button", { name: "Mark as read" }).click();
+	await expect(unreadRows).toHaveCount(0);
+	expect(posts).toEqual([
+		["/api/items/mark-read", { view: "stream", up_to: 1 }],
+	]);
+
+	const toast = page.getByRole("alertdialog").filter({
+		hasText: "Marked 3 articles as read",
+	});
+	await toast.getByRole("button", { name: "Undo" }).click();
+	await expect(unreadRows).toHaveCount(3);
+	expect(posts.at(-1)).toEqual(["/api/items/mark-unread", { ids: [1, 2, 4] }]);
+	// The dialog gave the focus back to the button.
+	await expect(
+		page.getByRole("button", { name: "Mark all as read" }),
+	).toBeFocused();
+});
+
+test("Cancel marks nothing, and Starred has no Mark all as read", async ({
+	page,
+}) => {
+	await serveList(page, () => itemPage(ROWS));
+	await page.route(isStatus, (route) =>
+		route.fulfill({ json: status({ unread: { stream: 3, sources: [] } }) }),
+	);
+	let posted = false;
+	await page.route(/\/api\/items\/mark-read$/, (route) => {
+		posted = true;
+		return route.abort();
+	});
+	await page.goto("/");
+	await page.getByRole("button", { name: "Mark all as read" }).click();
+	await page.getByRole("button", { name: "Cancel" }).click();
+	await expect(page.getByRole("alertdialog")).toBeHidden();
+	expect(posted).toBe(false);
+	// With nothing unread, it says so instead of asking.
+	await page.route(isStatus, (route) => route.fulfill({ json: status() }));
+	await page.reload();
+	await page.getByRole("button", { name: "Mark all as read" }).click();
+	await expect(page.getByRole("alertdialog")).toContainText(
+		"No unread articles to mark as read.",
+	);
+	expect(posted).toBe(false);
+	await page.goto("/starred");
+	await expect(list(page).getByRole("link")).toHaveCount(4);
+	await expect(
+		page.getByRole("button", { name: "Mark all as read" }),
+	).toHaveCount(0);
 });

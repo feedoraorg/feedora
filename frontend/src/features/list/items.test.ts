@@ -1,7 +1,15 @@
 import { type InfiniteData, QueryClient } from "@tanstack/react-query";
 import { expect, test } from "vitest";
 import type { Item, ItemPage, ItemRow, Status } from "../../lib/apiTypes";
-import { isLoadedList, itemKey, itemsKey, newCount, patchItem } from "./items";
+import {
+	isLoadedList,
+	itemKey,
+	itemsKey,
+	markAllCount,
+	newCount,
+	patchItem,
+	patchItems,
+} from "./items";
 
 test("only a list with rows is a loaded list", () => {
 	const queryClient = new QueryClient();
@@ -94,4 +102,33 @@ test("patches the article the reader shows", () => {
 	});
 	patchItem(queryClient, 4, { read: true });
 	expect(queryClient.getQueryData(itemKey(4))).toBeUndefined();
+});
+
+test("patches several articles at once", () => {
+	const queryClient = new QueryClient();
+	const unread = itemsKey({ view: "stream" }, true);
+	queryClient.setQueryData(unread, pages([1, 2], [3]));
+	const before = queryClient.getQueryData<InfiniteData<ItemPage>>(unread);
+	patchItems(queryClient, [1, 3], { read: true });
+	const after = queryClient.getQueryData<InfiniteData<ItemPage>>(unread);
+	expect(
+		after?.pages.flatMap((p) => p.items.map((i) => [i.id, i.read])),
+	).toEqual([
+		[1, true],
+		[2, false],
+		[3, true],
+	]);
+	expect(after?.pages[0]?.items[1]).toBe(before?.pages[0]?.items[1]);
+});
+
+test("Mark all as read counts the view's unread articles listed", () => {
+	const status = {
+		unread: { stream: 12, sources: [{ id: 2, count: 4 }] },
+		new: { stream: 3, sources: [{ id: 2, count: 1 }] },
+	} as Status;
+	expect(markAllCount({ view: "stream" }, status)).toBe(9);
+	expect(markAllCount({ view: "source", id: 2 }, status)).toBe(3);
+	expect(markAllCount({ view: "source", id: 5 }, status)).toBe(0);
+	expect(markAllCount({ view: "starred" }, status)).toBe(0);
+	expect(markAllCount({ view: "stream" })).toBe(0);
 });

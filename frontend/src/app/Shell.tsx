@@ -86,6 +86,7 @@ function Panes({ route }: { route: Route }) {
 						key={filterKey(view)}
 						route={route}
 						view={view}
+						name={name}
 						header={header}
 						className={styles.list}
 					/>

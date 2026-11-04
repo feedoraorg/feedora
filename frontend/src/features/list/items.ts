@@ -20,21 +20,31 @@ export function patchItem(
 	id: number,
 	patch: ItemPatch,
 ) {
+	patchItems(queryClient, [id], patch);
+}
+
+/** patchItem() for several articles at once, such as Mark all as read's. */
+export function patchItems(
+	queryClient: QueryClient,
+	ids: readonly number[],
+	patch: ItemPatch,
+) {
+	const patched = new Set(ids);
+	const has = (page: ItemPage) => page.items.some((i) => patched.has(i.id));
 	// Rows show no feedback.
 	const { feedback: _, ...rowPatch } = patch;
 	queryClient.setQueriesData<InfiniteData<ItemPage>>(
 		{ queryKey: ITEMS_KEY },
 		(data) => {
-			if (!data?.pages.some((page) => page.items.some((i) => i.id === id)))
-				return data;
+			if (!data?.pages.some(has)) return data;
 			return {
 				...data,
 				pages: data.pages.map((page) =>
-					page.items.some((i) => i.id === id)
+					has(page)
 						? {
 								...page,
 								items: page.items.map((i) =>
-									i.id === id ? { ...i, ...rowPatch } : i,
+									patched.has(i.id) ? { ...i, ...rowPatch } : i,
 								),
 							}
 						: page,
@@ -42,10 +52,12 @@ export function patchItem(
 			};
 		},
 	);
-	queryClient.setQueryData<Item>(
-		itemKey(id),
-		(item) => item && { ...item, ...patch },
-	);
+	for (const id of ids) {
+		queryClient.setQueryData<Item>(
+			itemKey(id),
+			(item) => item && { ...item, ...patch },
+		);
+	}
 }
 
 /** Whether reloading the query would move rows under the user: a loaded
@@ -82,4 +94,17 @@ export function newCount(view: ListView, status?: Status): number {
 	if (!counts || view.view === "starred") return 0;
 	if (view.view === "stream") return counts.stream;
 	return counts.sources.find((s) => s.id === view.id)?.count ?? 0;
+}
+
+/** The unread articles Mark all as read marks in the shown list: those of
+    the view, less the ones that arrived after the list was loaded. */
+export function markAllCount(view: ListView, status?: Status): number {
+	if (!status) return 0;
+	const unread =
+		view.view === "stream"
+			? status.unread.stream
+			: view.view === "source"
+				? (status.unread.sources.find((s) => s.id === view.id)?.count ?? 0)
+				: 0;
+	return Math.max(0, unread - newCount(view, status));
 }
