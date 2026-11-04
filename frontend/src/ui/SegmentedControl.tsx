@@ -3,8 +3,11 @@ import type { Option } from "./Option";
 import styles from "./SegmentedControl.module.css";
 
 export type SegmentedControlProps<K extends string> = {
-	/** The name of the choice, for assistive technology. */
-	label: string;
+	/** The name of the choice, for assistive technology; or name it with
+	    `aria-labelledby`, by a visible label. */
+	label?: string;
+	"aria-labelledby"?: string;
+	"aria-describedby"?: string;
 	options: readonly Option<K>[];
 	value: K;
 	onChange: (value: K) => void;
@@ -17,9 +20,11 @@ export function SegmentedControl<K extends string>({
 	options,
 	value,
 	onChange,
+	...props
 }: SegmentedControlProps<K>) {
 	return (
 		<ToggleButtonGroup
+			{...props}
 			aria-label={label}
 			selectionMode="single"
 			disallowEmptySelection

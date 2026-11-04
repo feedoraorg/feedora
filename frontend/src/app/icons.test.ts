@@ -106,13 +106,14 @@ describe("web app manifest", () => {
 		expect(manifest.theme_color).toBe(lightBg);
 	});
 
+	// app/boot.ts finds them by data-scheme when a theme is pinned.
 	test("index.html sets the theme color of both themes", () => {
 		for (const [scheme, color] of [
 			["light", lightBg],
 			["dark", darkBg],
 		]) {
 			expect(indexHtml).toContain(
-				`<meta name="theme-color" media="(prefers-color-scheme: ${scheme})" content="${color}" />`,
+				`<meta name="theme-color" data-scheme="${scheme}" media="(prefers-color-scheme: ${scheme})" content="${color}" />`,
 			);
 		}
 	});

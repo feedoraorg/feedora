@@ -59,7 +59,8 @@
 	--reader-size-s: 1rem;
 	--reader-size-m: 1.0625rem;
 	--reader-size-l: 1.1875rem;
-	--reader-size-max: 1.5rem; /* reader text grows with a wide pane up to this */
+	--reader-size: var(--reader-size-m); /* the chosen size (data-reader-size) */
+	--reader-size-growth: 0.4375rem; /* reader text grows with a wide pane by up to this */
 
 	--leading-tight: 1.25;
 	--leading-snug: 1.4;
@@ -132,6 +133,15 @@
 
 :root[data-theme="dark"] {
 	color-scheme: dark;
+}
+
+/* Settings › Appearance › Reader text size; medium when unset. */
+:root[data-reader-size="s"] {
+	--reader-size: var(--reader-size-s);
+}
+
+:root[data-reader-size="l"] {
+	--reader-size: var(--reader-size-l);
 }
 
 @media (prefers-reduced-motion: reduce) {

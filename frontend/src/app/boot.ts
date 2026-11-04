@@ -3,7 +3,11 @@
 // starts the requests the first screen needs: the status poll, the first page
 // of the list and an open article with the Markdown renderer. `api()` takes
 // them over once instead of fetching again.
-// What the list requests is defined here, so the two can't differ.
+// What the list requests is defined here, so the two can't differ. It also
+// applies the theme and reader size this device last saw, before the settings
+// load.
+
+import type { Settings } from "../lib/apiTypes";
 
 /** The views the list API serves. */
 export type ListView =
@@ -69,6 +73,62 @@ export function listQuery(view: ListView, unread: boolean): Query {
 	};
 }
 
+export type Appearance = Pick<Settings, "theme" | "reader_size">;
+
+/** The storage key of this device's copy of the appearance settings. */
+export const APPEARANCE_KEY = "feedora.appearance";
+
+const THEMES: readonly string[] = ["system", "light", "dark"];
+const READER_SIZES: readonly string[] = ["s", "m", "l"];
+
+/** Pins the theme (tokens.css) unless it follows the system, with the
+    browser's toolbar color (index.html), and sets the reader's text size. */
+export function applyAppearance({ theme, reader_size }: Appearance) {
+	const root = document.documentElement;
+	if (theme === "system") delete root.dataset.theme;
+	else root.dataset.theme = theme;
+	root.dataset.readerSize = reader_size;
+	for (const meta of document.querySelectorAll<HTMLMetaElement>(
+		'meta[name="theme-color"][data-scheme]',
+	)) {
+		const scheme = meta.dataset.scheme;
+		meta.media =
+			theme === "system"
+				? `(prefers-color-scheme: ${scheme})`
+				: theme === scheme
+					? "all"
+					: "not all";
+	}
+}
+
+/** The appearance this device last saw, if it was stored and is valid. */
+export function storedAppearance(): Appearance | null {
+	try {
+		const stored: unknown = JSON.parse(
+			localStorage.getItem(APPEARANCE_KEY) ?? "null",
+		);
+		if (typeof stored !== "object" || stored === null) return null;
+		const { theme, reader_size } = stored as Record<string, unknown>;
+		if (typeof theme !== "string" || !THEMES.includes(theme)) return null;
+		if (typeof reader_size !== "string" || !READER_SIZES.includes(reader_size))
+			return null;
+		return { theme, reader_size } as Appearance;
+	} catch {
+		// Storage can be blocked by the browser, or hold something else.
+		return null;
+	}
+}
+
+/** Applies the appearance and keeps it for the next start on this device. */
+export function keepAppearance(appearance: Appearance) {
+	applyAppearance(appearance);
+	try {
+		localStorage.setItem(APPEARANCE_KEY, JSON.stringify(appearance));
+	} catch {
+		// Storage can be blocked: the next start shows the defaults first.
+	}
+}
+
 // Older requests are left alone: they were meant for the first screen only.
 const EARLY_FOR = 10_000;
 const early = new Map<string, { response: Promise<Response>; at: number }>();
@@ -90,13 +150,19 @@ function start(url: string) {
 	early.set(url, { response, at: performance.now() });
 }
 
-// Only in the browser, where sign-in and setup need no session: tests import
-// the functions above.
+// Only in the browser: tests import the functions above.
+if (typeof location !== "undefined") {
+	const appearance = storedAppearance();
+	if (appearance) applyAppearance(appearance);
+}
+
+// Sign-in and setup need no session.
 if (
 	typeof location !== "undefined" &&
 	!/^\/(login|setup)\/?$/.test(location.pathname)
 ) {
 	start("/api/status");
+	start("/api/settings");
 	const view = listViewAt(location.pathname);
 	if (view) start(apiUrl("/api/items", listQuery(view, storedUnread(view))));
 	const item = itemAt(location.pathname);

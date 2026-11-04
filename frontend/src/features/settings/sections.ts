@@ -1,9 +1,26 @@
+import type { Settings } from "../../lib/apiTypes";
+import { t } from "../../lib/i18n";
+
 /** The sections of Settings, in menu order; `/settings#<id>` opens one. */
-export const SECTIONS = ["reading"] as const;
+export const SECTIONS = ["reading", "sources", "appearance"] as const;
 
 export type Section = (typeof SECTIONS)[number];
 
 /** The section a URL's hash names, or null for none or an unknown one. */
 export function sectionOf(hash: string): Section | null {
 	return SECTIONS.find((section) => section === hash) ?? null;
+}
+
+export type FetchInterval = Settings["fetch_interval_minutes"];
+
+/** The fetch intervals offered, in minutes: every one the API accepts. */
+export const FETCH_INTERVALS = [
+	15, 30, 60, 120, 360, 720,
+] as const satisfies readonly FetchInterval[];
+
+/** "15 min" under an hour, else "2 h". */
+export function intervalLabel(minutes: FetchInterval): string {
+	return minutes < 60
+		? t("settings.minutes", { count: minutes })
+		: t("settings.hours", { count: minutes / 60 });
 }

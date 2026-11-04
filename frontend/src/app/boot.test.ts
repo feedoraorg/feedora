@@ -1,11 +1,13 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { listViewOf } from "../features/list/items";
 import {
+	APPEARANCE_KEY,
 	apiUrl,
 	filterKey,
 	itemAt,
 	listQuery,
 	listViewAt,
+	storedAppearance,
 	storedUnread,
 	takeEarly,
 } from "./boot";
@@ -78,6 +80,39 @@ test("blocked storage means Unread", () => {
 		},
 	});
 	expect(storedUnread({ view: "stream" })).toBe(true);
+});
+
+function storing(value: string | null) {
+	vi.stubGlobal("localStorage", {
+		getItem: (key: string) => (key === APPEARANCE_KEY ? value : null),
+	});
+}
+
+test("reads the appearance this device last saw", () => {
+	storing('{"theme":"dark","reader_size":"l"}');
+	expect(storedAppearance()).toEqual({ theme: "dark", reader_size: "l" });
+});
+
+test("ignores a missing, invalid or blocked stored appearance", () => {
+	for (const value of [
+		null,
+		"",
+		"not json",
+		"[]",
+		'"dark"',
+		'{"theme":"sepia","reader_size":"m"}',
+		'{"theme":"dark","reader_size":"xl"}',
+		'{"theme":"dark"}',
+	]) {
+		storing(value);
+		expect(storedAppearance(), String(value)).toBeNull();
+	}
+	vi.stubGlobal("localStorage", {
+		getItem: () => {
+			throw new DOMException("blocked", "SecurityError");
+		},
+	});
+	expect(storedAppearance()).toBeNull();
 });
 
 test("nothing was started outside the browser", () => {

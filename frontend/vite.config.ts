@@ -56,8 +56,11 @@ export default defineConfig({
 			input: { index: "index.html", boot: "src/app/boot.ts" },
 			output: {
 				// Libraries change less often than the app, so they get their own
-				// long-cached chunk. A library that only on-demand code uses gets a
-				// chunk of its own, which loads with that code.
+				// long-cached chunks. A library that only on-demand code uses gets a
+				// chunk of its own, which loads with that code. Library modules are
+				// split by the code that uses them (entriesAware): in one chunk, the
+				// React Aria parts only Settings uses (Select) added 6 kB gzipped
+				// to the initial JavaScript.
 				codeSplitting: {
 					groups: [
 						{
@@ -65,7 +68,11 @@ export default defineConfig({
 							test: /[\\/]node_modules[\\/]marked[\\/]/,
 							priority: 1,
 						},
-						{ name: "vendor", test: /[\\/]node_modules[\\/]/ },
+						{
+							name: "vendor",
+							test: /[\\/]node_modules[\\/]/,
+							entriesAware: true,
+						},
 					],
 				},
 			},

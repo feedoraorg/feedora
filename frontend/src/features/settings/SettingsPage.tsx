@@ -1,10 +1,22 @@
-import { lazy, type ReactNode, Suspense, useEffect, useRef } from "react";
+import {
+	lazy,
+	type ReactNode,
+	Suspense,
+	useEffect,
+	useRef,
+	useState,
+} from "react";
 import { navigate, routeUrl } from "../../app/router";
 import { t } from "../../lib/i18n";
 import { useMediaQuery } from "../../lib/media";
 import { Button } from "../../ui/Button";
 import { IconButton } from "../../ui/IconButton";
-import { ArrowLeftIcon, InboxIcon } from "../../ui/icons/icons";
+import {
+	ArrowLeftIcon,
+	InboxIcon,
+	PaletteIcon,
+	RssIcon,
+} from "../../ui/icons/icons";
 import { NavLink } from "../../ui/NavLink";
 import styles from "./Settings.module.css";
 import { SECTIONS, type Section, sectionOf } from "./sections";
@@ -43,18 +55,36 @@ export type SettingsPageProps = {
 
 const ICONS: Record<Section, () => ReactNode> = {
 	reading: InboxIcon,
+	sources: RssIcon,
+	appearance: PaletteIcon,
 };
 
 // The width below which the menu and a section replace each other, as in
 // Settings.module.css.
 const PHONE = "(width < 768px)";
+const SAVED_FOR = 1500;
 
 /** Settings: a menu of sections and the open one, which a wide screen shows
     side by side, the first section when none is open. On a phone the menu
-    comes first and a section replaces it. */
+    comes first and a section replaces it. Every change saves at once. */
 export function SettingsPage({ section: hash, header }: SettingsPageProps) {
 	const open = sectionOf(hash);
 	const shown = open ?? SECTIONS[0];
+	// "Saved" shows for a moment after each change, cleared first so that
+	// screen readers announce it again.
+	const [saves, setSaves] = useState(0);
+	const [isSaved, setSaved] = useState(false);
+	useEffect(() => {
+		if (saves === 0) return;
+		setSaved(false);
+		const frame = requestAnimationFrame(() => setSaved(true));
+		const timer = setTimeout(() => setSaved(false), SAVED_FOR);
+		return () => {
+			cancelAnimationFrame(frame);
+			clearTimeout(timer);
+		};
+	}, [saves]);
+
 	// On a phone the menu and the section replace each other, which drops the
 	// focus: it goes to the section's heading, and back to the section's link.
 	const isPhone = useMediaQuery(PHONE);
@@ -72,6 +102,11 @@ export function SettingsPage({ section: hash, header }: SettingsPageProps) {
 				?.focus();
 	}, [open, isPhone]);
 
+	const saved = (
+		<span role="status" className={styles.saved}>
+			{isSaved ? t("settings.saved") : ""}
+		</span>
+	);
 	const back = open && (
 		<IconButton
 			label={t("settings.all")}
@@ -82,7 +117,7 @@ export function SettingsPage({ section: hash, header }: SettingsPageProps) {
 
 	return (
 		<>
-			{header(undefined, back)}
+			{header(saved, back)}
 			<div className={styles.body} data-open={open ? "section" : "menu"}>
 				<nav
 					ref={navRef}
@@ -117,7 +152,10 @@ export function SettingsPage({ section: hash, header }: SettingsPageProps) {
 						{t(`settings.${shown}`)}
 					</h2>
 					<Suspense>
-						<SectionContent section={shown} />
+						<SectionContent
+							section={shown}
+							onSaved={() => setSaves((n) => n + 1)}
+						/>
 					</Suspense>
 				</section>
 			</div>

@@ -90,11 +90,14 @@
 	max-inline-size: calc(var(--measure) + 2 * var(--pad));
 	margin-inline: auto;
 	padding-block-end: var(--end, var(--space-12));
+	/* Medium reaches its own size in a 667 px pane; each size grows alike. */
 	font-size: clamp(
-		var(--reader-size-m),
-		0.75rem +
+		var(--reader-size),
+		var(--reader-size) -
+		0.3125rem +
 		0.75cqi,
-		var(--reader-size-max)
+		var(--reader-size) +
+		var(--reader-size-growth)
 	);
 	line-height: var(--leading-body);
 }

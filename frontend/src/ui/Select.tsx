@@ -16,7 +16,10 @@ import overlay from "./Popover.module.css";
 import styles from "./Select.module.css";
 
 export type SelectProps<K extends string> = {
-	label: string;
+	/** The visible label; or name the select with `aria-labelledby`. */
+	label?: string;
+	"aria-labelledby"?: string;
+	"aria-describedby"?: string;
 	options: readonly Option<K>[];
 	value?: K;
 	defaultValue?: K;
@@ -45,7 +48,7 @@ export function Select<K extends string>({
 			onChange={(key) => key !== null && onChange?.(key as K)}
 			className={field.field}
 		>
-			<Label className={field.label}>{label}</Label>
+			{label && <Label className={field.label}>{label}</Label>}
 			<Button className={`${field.box} ${styles.button}`}>
 				{/* The option's label only, without its check mark. */}
 				<SelectValue className={styles.value}>

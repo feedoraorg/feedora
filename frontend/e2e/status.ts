@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
-import type { ItemPage, Source, Status } from "../src/lib/apiTypes";
+import type { ItemPage, Settings, Source, Status } from "../src/lib/apiTypes";
 
 // The version the app was built with (vite.config.ts reads the same file).
 export const VERSION =
@@ -36,8 +36,16 @@ export const EMPTY_PAGE: ItemPage = {
 	newest: null,
 };
 
-/** Answers the status poll, the sources and the article list (empty unless
-    given), which need a session the tests don't have yet. */
+/** Every setting at its default. */
+export const DEFAULT_SETTINGS: Settings = {
+	fetch_interval_minutes: 30,
+	theme: "system",
+	reader_size: "m",
+};
+
+/** Answers the status poll, the sources, the settings (the defaults) and the
+    article list (empty unless given), which need a session the tests don't
+    have yet. */
 export async function serveStatus(
 	page: Page,
 	fields: Partial<Status> = {},
@@ -48,6 +56,9 @@ export async function serveStatus(
 		route.fulfill({ json: status(fields) }),
 	);
 	await page.route("/api/sources", (route) => route.fulfill({ json: sources }));
+	await page.route("/api/settings", (route) =>
+		route.fulfill({ json: DEFAULT_SETTINGS }),
+	);
 	await page.route(
 		(url) => url.pathname === "/api/items",
 		(route) => route.fulfill({ json: items }),

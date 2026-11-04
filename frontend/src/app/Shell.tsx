@@ -3,6 +3,7 @@ import { listViewOf } from "../features/list/items";
 import { ListPane } from "../features/list/ListPane";
 import { ReaderPane } from "../features/reader/ReaderPane";
 import { loadSections, SettingsPage } from "../features/settings/SettingsPage";
+import { useAppearance } from "../features/settings/useSettings";
 import { Sidebar } from "../features/sidebar/Sidebar";
 import { useSources } from "../features/sources/useSources";
 import { StatusBanners } from "../features/status/StatusBanners";
@@ -43,6 +44,7 @@ function Panes({ route }: { route: Route }) {
 	const name = viewName(route, sources);
 	useDocumentTitle(documentTitle(name, unreadCount(route, status)));
 	const sidebar = useSidebar(routeUrl(route));
+	useAppearance();
 	useEffect(() => whenIdle(() => void loadSections().catch(() => {})), []);
 
 	// `back`, on a phone, replaces the sidebar button.
