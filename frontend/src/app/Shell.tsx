@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect } from "react";
 import { listViewOf } from "../features/list/items";
 import { ListPane } from "../features/list/ListPane";
+import { ReaderPane } from "../features/reader/ReaderPane";
 import { Sidebar } from "../features/sidebar/Sidebar";
 import { useSources } from "../features/sources/useSources";
 import { StatusBanners } from "../features/status/StatusBanners";
@@ -80,11 +81,11 @@ function Panes({ route }: { route: Route }) {
 						{header()}
 					</section>
 				)}
-				<section className={styles.reader} aria-label={t("pane.reader")}>
-					{route.itemId === null && (
-						<p className={styles.empty}>{t("reader.empty")}</p>
-					)}
-				</section>
+				<ReaderPane
+					itemId={route.itemId}
+					timeZone={status?.time_zone ?? "UTC"}
+					className={styles.reader}
+				/>
 			</main>
 		);
 	} else {

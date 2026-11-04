@@ -66,11 +66,9 @@
 }
 
 .reader {
-	padding: var(--space-4) var(--space-8);
-}
-
-.empty {
-	color: var(--color-text-muted);
+	/* The article's text grows with the pane (Reader.module.css). */
+	container-type: inline-size;
+	padding: var(--space-8);
 }
 
 .page > :not(.header) {
