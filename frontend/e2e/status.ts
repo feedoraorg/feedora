@@ -1,6 +1,12 @@
 import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
-import type { ItemPage, Settings, Source, Status } from "../src/lib/apiTypes";
+import type {
+	ItemPage,
+	Rule,
+	Settings,
+	Source,
+	Status,
+} from "../src/lib/apiTypes";
 
 // The version the app was built with (vite.config.ts reads the same file).
 export const VERSION =
@@ -43,8 +49,19 @@ export const DEFAULT_SETTINGS: Settings = {
 	reader_size: "m",
 };
 
-/** Answers the status poll, the sources, the settings (the defaults) and the
-    article list (empty unless given), which need a session the tests don't
+/** The rule a new database starts with. */
+export const DEFAULT_RULE: Rule = {
+	id: 1,
+	kind: "max_age",
+	params: { days: 14 },
+	scope: { kinds: [], sources: [] },
+	enabled: true,
+	hidden: 0,
+};
+
+/** Answers the status poll, the sources, the settings (the defaults), the
+    filter rules (the default one) with no hidden article, and the article list
+    (empty unless given), which need a session the tests don't
     have. Any other API request finds nothing: the server, which has no
     account, would answer `setup_required` and the app would open setup.
     Routes added later take precedence, so call it first. */
@@ -67,6 +84,13 @@ export async function serveStatus(
 	await page.route("/api/sources", (route) => route.fulfill({ json: sources }));
 	await page.route("/api/settings", (route) =>
 		route.fulfill({ json: DEFAULT_SETTINGS }),
+	);
+	await page.route("/api/filters", (route) =>
+		route.fulfill({ json: [DEFAULT_RULE] }),
+	);
+	await page.route(
+		(url) => url.pathname === "/api/filters/hidden",
+		(route) => route.fulfill({ json: { items: [], next_cursor: null } }),
 	);
 	await page.route(
 		(url) => url.pathname === "/api/items",

@@ -6,6 +6,7 @@ import { Button } from "../../ui/Button";
 import { SegmentedControl } from "../../ui/SegmentedControl";
 import { Select } from "../../ui/Select";
 import { showToast } from "../../ui/toasts";
+import { RecentlyHidden } from "../filters/RecentlyHidden";
 import { isNetworkError } from "../status/status";
 import { useStatus } from "../status/useStatus";
 import { AccountSection } from "./AccountSection";
@@ -68,29 +69,34 @@ export function SectionContent({
 
 	if (section === "sources") {
 		return (
-			<Group title={t("settings.fetching")}>
-				<Row
-					label={t("settings.fetchInterval")}
-					help={t("settings.fetchIntervalHelp")}
-				>
-					{(labels) => (
-						<Select
-							{...labels}
-							options={FETCH_INTERVALS.map((minutes) => ({
-								id: String(minutes),
-								label: intervalLabel(minutes),
-							}))}
-							value={String(settings.fetch_interval_minutes)}
-							onChange={(id) =>
-								onChange({
-									// Ids come from FETCH_INTERVALS.
-									fetch_interval_minutes: Number(id) as FetchInterval,
-								})
-							}
-						/>
-					)}
-				</Row>
-			</Group>
+			<>
+				<Group title={t("settings.fetching")}>
+					<Row
+						label={t("settings.fetchInterval")}
+						help={t("settings.fetchIntervalHelp")}
+					>
+						{(labels) => (
+							<Select
+								{...labels}
+								options={FETCH_INTERVALS.map((minutes) => ({
+									id: String(minutes),
+									label: intervalLabel(minutes),
+								}))}
+								value={String(settings.fetch_interval_minutes)}
+								onChange={(id) =>
+									onChange({
+										// Ids come from FETCH_INTERVALS.
+										fetch_interval_minutes: Number(id) as FetchInterval,
+									})
+								}
+							/>
+						)}
+					</Row>
+				</Group>
+				<Group title={t("hidden.title")} description={t("hidden.help")}>
+					<RecentlyHidden />
+				</Group>
+			</>
 		);
 	}
 

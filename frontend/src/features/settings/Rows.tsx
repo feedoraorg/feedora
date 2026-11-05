@@ -1,21 +1,32 @@
 import { type ReactNode, useId } from "react";
 import styles from "./Settings.module.css";
 
-/** A card of settings, with an optional heading. */
+/** A card of settings, with an optional heading and the text under it. */
 export function Group({
 	title,
+	description,
 	children,
 }: {
 	title?: string;
+	description?: string;
 	children: ReactNode;
 }) {
 	const id = useId();
 	return (
-		<section className={styles.group} aria-labelledby={title ? id : undefined}>
+		<section
+			className={styles.group}
+			aria-labelledby={title ? id : undefined}
+			aria-describedby={description ? `${id}-help` : undefined}
+		>
 			{title && (
 				<h3 id={id} className={styles.groupTitle}>
 					{title}
 				</h3>
+			)}
+			{description && (
+				<p id={`${id}-help`} className={styles.groupHelp}>
+					{description}
+				</p>
 			)}
 			<div className={styles.card}>{children}</div>
 		</section>
