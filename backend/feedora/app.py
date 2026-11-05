@@ -30,7 +30,7 @@ from feedora.items.extraction import EXTRACT_JOB, ExtractLoop
 from feedora.sources import routes as sources
 from feedora.sources.fetching import FetchLoop
 from feedora.sources.icons import ICON_JOB, IconLoop
-from feedora.system import database, health, status
+from feedora.system import database, health, reset, status
 
 log = logging.getLogger(__name__)
 
@@ -81,11 +81,15 @@ def create_app(config: Config | None = None, static_dir: Path = STATIC_DIR) -> F
     # Login and setup are the only API routes open without a session.
     app.include_router(setup.router, prefix="/api")
     app.include_router(login.router, prefix="/api")
-    signed_in = APIRouter(prefix="/api", dependencies=[Depends(require_session)])
+    signed_in = APIRouter(
+        prefix="/api",
+        dependencies=[Depends(require_session), Depends(reset.count_request)],
+    )
     signed_in.include_router(login.signed_in_router)
     signed_in.include_router(account.router)
     signed_in.include_router(status.router)
     signed_in.include_router(database.router)
+    signed_in.include_router(reset.router)
     signed_in.include_router(listing.router)
     signed_in.include_router(reader.router)
     signed_in.include_router(state.router)
@@ -116,6 +120,7 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
         raise
     app.state.database_lock = database.start(app.state.config.data_dir)
     app.state.login_limiter = LoginLimiter()
+    app.state.requests = reset.Requests()
     await login.prepare()
     app.state.setup_code = setup.issue_setup_code(
         app.state.db, app.state.config.public_url

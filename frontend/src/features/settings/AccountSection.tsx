@@ -105,7 +105,7 @@ export function AccountSection({ onSaved }: { onSaved: () => void }) {
 }
 
 /** The message of a failed request, unless the connection banner shows it. */
-function messageOf(error: unknown, locale: string): string | null {
+export function messageOf(error: unknown, locale: string): string | null {
 	if (isNetworkError(error)) return null;
 	if (!(error instanceof ApiError)) return t("error.unknown");
 	if (error.code === "login_throttled") {
@@ -189,7 +189,7 @@ function fieldOf(error: unknown): "username" | "password" | null {
 	return error.code.startsWith("username_") ? "username" : null;
 }
 
-function CurrentPassword({
+export function CurrentPassword({
 	value,
 	onChange,
 	error,
@@ -215,7 +215,7 @@ function CurrentPassword({
 	);
 }
 
-function FormError({ children }: { children: string }) {
+export function FormError({ children }: { children: string }) {
 	return (
 		<p role="alert" className={styles.formError}>
 			{children}

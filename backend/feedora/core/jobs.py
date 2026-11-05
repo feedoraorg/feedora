@@ -136,21 +136,38 @@ class Runner:
         if self._started:
             raise RuntimeError("The loops are already started")
         self._started = True
+        self._run_loops()
+
+    async def pause(self) -> None:
+        """Cancel the loops and wait until they have ended, so nothing writes to
+        the database after this returns. A pass must let the cancellation through.
+        A call running in a thread finishes, and its result is dropped."""
+        for task in self._tasks:
+            task.cancel()
+        await asyncio.gather(*self._tasks, return_exceptions=True)
+        self._tasks = []
+
+    def resume(self) -> None:
+        """Start the paused loops again, with no record of earlier passes: after
+        Reset Feedora, they describe a database that is gone."""
+        for job in self.jobs:
+            job.last_run = None
+            job.last_error = None
+            job.backlog = 0
+        self._run_loops()
+
+    def _run_loops(self) -> None:
         self._tasks = [
             asyncio.create_task(job.run(), name=f"job-{job.name}") for job in self.jobs
         ]
 
     async def stop(self) -> None:
-        """Cancel the loops and wait until they have ended, so nothing writes to
-        the database after this returns. A pass must let the cancellation through.
+        """Pause the loops for good, as Feedora stops.
 
         Work queued for the threads is dropped. A call already running finishes,
         and the process exits after it, so each call stays short.
         """
-        for task in self._tasks:
-            task.cancel()
-        await asyncio.gather(*self._tasks, return_exceptions=True)
-        self._tasks = []
+        await self.pause()
         for executor in (self.embedding, self.parsing):
             executor.shutdown(wait=False, cancel_futures=True)
 

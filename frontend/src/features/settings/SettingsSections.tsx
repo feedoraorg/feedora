@@ -9,6 +9,7 @@ import { showToast } from "../../ui/toasts";
 import { isNetworkError } from "../status/status";
 import { useStatus } from "../status/useStatus";
 import { AccountSection } from "./AccountSection";
+import { DangerZoneSection } from "./DangerZoneSection";
 import { Group, Row } from "./Rows";
 import styles from "./Settings.module.css";
 import {
@@ -35,6 +36,7 @@ export function SectionContent({
 	const timeZone = useStatus().data?.time_zone;
 
 	if (section === "account") return <AccountSection onSaved={onSaved} />;
+	if (section === "danger") return <DangerZoneSection />;
 
 	if (section === "reading") {
 		// The status poll, started first, brings the time zone.

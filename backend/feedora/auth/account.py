@@ -71,7 +71,7 @@ async def change_account(
         )
     state = request.app.state
     _, password_hash = get_account(state.db.reader, session.user_id)
-    await _check_current_password(state, body.current_password, password_hash)
+    await check_current_password(state, body.current_password, password_hash)
     if passwords.PasswordRule.NOT_USERNAME in passwords.broken_rules(
         body.current_password, username
     ):
@@ -102,7 +102,7 @@ async def change_password(
     if broken := passwords.broken_rules(body.new_password, username):
         needs = ", ".join(passwords.RULE_TEXT[rule] for rule in broken)
         raise Problem(422, "password_rejected", f"The password needs {needs}.")
-    await _check_current_password(state, body.current_password, password_hash)
+    await check_current_password(state, body.current_password, password_hash)
     new_hash = await asyncio.to_thread(passwords.hash_password, body.new_password)
     db = state.db.writer
     with transaction(db):
@@ -113,7 +113,7 @@ async def change_password(
     replace_session_cookie(request, response, token)
 
 
-async def _check_current_password(
+async def check_current_password(
     state: State, password: str, password_hash: str
 ) -> None:
     """Refuses a wrong current password. Failures count with failed sign-ins, so
@@ -129,7 +129,7 @@ async def _check_current_password(
         if not matches:
             failures = limiter.failed()
             log.warning(
-                "Account change refused: wrong current password",
+                "Change refused: wrong current password",
                 extra={"fields": {"in_a_row": failures}},
             )
             raise Problem(403, "password_wrong", "The current password is wrong.")

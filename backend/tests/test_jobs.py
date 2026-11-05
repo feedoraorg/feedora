@@ -175,6 +175,31 @@ def test_stop_cancels_a_pass_that_is_running_and_ends_every_loop():
     run(test)
 
 
+def test_resume_starts_paused_loops_again_with_no_record_of_earlier_passes():
+    async def test(runner):
+        busy = FakePass(RuntimeError("Before the pause"))
+        busy.release = asyncio.Event()
+        job = runner.add("busy", busy)
+        runner.start()
+        await busy.next_call()
+        await runner.pause()
+        assert not [t for t in asyncio.all_tasks() if t.get_name().startswith("job-")]
+        # The pass cancelled while it ran recorded nothing.
+        assert job.last_run is None
+        job.backlog = 3
+        busy.release.set()
+        runner.resume()
+        await busy.next_call()
+        await settle()
+        # The queued failure belongs to the second pass: the first never ended.
+        assert busy.calls == 2
+        assert job.last_error is not None
+        assert job.last_error.message == "Before the pause"
+        assert job.backlog == 0
+
+    run(test)
+
+
 def test_a_cancellation_from_inside_a_pass_is_a_failure_not_the_end():
     async def test(runner):
         async def cancelled_inside():

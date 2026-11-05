@@ -40,4 +40,5 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 - Refresh all, next to Sources in the sidebar, fetches every source now.
 - Settings › Account shows the username you sign in with and changes it or the password, both with the current password; a new password signs out every other device. Sign out everywhere asks first.
 - Settings › Account › Download database saves a consistent, gzip-compressed copy of the whole database, named `feedora-<date>.db.gz`, while Feedora keeps running. AI provider keys stay encrypted in it with `FEEDORA_SECRET_KEY`.
+- Settings › Danger zone › Reset Feedora deletes everything (articles, sources, settings, the account and the pre-upgrade copies in `/data/backups`) and starts over as on the first launch, with a new setup code in the log. It asks for the password and for "reset" to be typed, and offers Download database first. A downloaded embedding model is kept.
 - The System page shows the database size and how much of it is unused, and Compact database rebuilds it to give that space back; Feedora pauses while it runs.

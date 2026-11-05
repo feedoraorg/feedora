@@ -76,6 +76,30 @@ def open_database(data_dir: Path) -> Database:
     return Database(writer=writer, reader=reader)
 
 
+def empty_database(db: Database) -> None:
+    """Replace the whole database with a new one, as at first launch: an empty
+    schema, built by the migrations in memory, copied over every page.
+
+    Other connections see the new database at their next statement, so this runs
+    outside any transaction, with nothing else reading or writing meanwhile.
+    """
+    new = sqlite3.connect(":memory:", autocommit=True)
+    try:
+        # A backup into a WAL database can't change its page size.
+        [page_size] = db.writer.execute("PRAGMA page_size").fetchone()
+        new.execute(f"PRAGMA page_size = {int(page_size)}")
+        new.execute("PRAGMA auto_vacuum = INCREMENTAL")
+        # A new database has nothing to copy first.
+        migrate(new, backups_dir=Path())
+        new.backup(db.writer)
+    finally:
+        new.close()
+    # The copy went to the WAL: folding it in leaves only the new pages in the file.
+    [busy, _, _] = db.writer.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
+    if busy:
+        log.warning("Emptied database not checkpointed: a reader is still open")
+
+
 def _connect(database: str) -> sqlite3.Connection:
     connection = sqlite3.connect(database, autocommit=True, uri=True)
     connection.execute(f"PRAGMA busy_timeout = {BUSY_TIMEOUT_MS}")

@@ -153,6 +153,10 @@ export type ReadingTime = {
 	seconds: number;
 };
 
+export type Reset = {
+	password: string;
+};
+
 export type RowSource = {
 	id: number;
 	title: string;
@@ -348,6 +352,14 @@ export interface paths {
 			query: never;
 			body: never;
 			response: unknown;
+		};
+	};
+	"/api/reset": {
+		post: {
+			path: never;
+			query: never;
+			body: Reset;
+			response: null;
 		};
 	};
 	"/api/items": {

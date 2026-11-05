@@ -7,6 +7,7 @@ export const SECTIONS = [
 	"sources",
 	"appearance",
 	"account",
+	"danger",
 ] as const;
 
 export type Section = (typeof SECTIONS)[number];
@@ -28,4 +29,10 @@ export function intervalLabel(minutes: FetchInterval): string {
 	return minutes < 60
 		? t("settings.minutes", { count: minutes })
 		: t("settings.hours", { count: minutes / 60 });
+}
+
+/** Whether the word Reset Feedora asks for was typed: unlike a password,
+    nobody types it by habit. Its case and spaces around it don't matter. */
+export function isResetConfirmed(typed: string): boolean {
+	return typed.trim().toLowerCase() === "reset";
 }

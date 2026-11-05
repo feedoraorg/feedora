@@ -99,6 +99,7 @@ test("a wide screen shows the menu beside Reading, with the time zone", async ({
 		"Sources & filters",
 		"Appearance",
 		"Account",
+		"Danger zone",
 	]);
 	await expect(
 		menu(page).getByRole("link", { name: "Reading" }),

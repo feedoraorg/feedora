@@ -1,0 +1,275 @@
+import asyncio
+import json
+import logging
+import sqlite3
+from datetime import UTC, datetime
+
+import pytest
+from articles import add_item, add_source
+
+from feedora.auth.sessions import COOKIE_NAME
+from feedora.core.db import BACKUPS_DIR_NAME, FILE_NAME, transaction
+from feedora.core.jobs import JobError
+from feedora.core.problems import Problem
+from feedora.sources import routes as source_routes
+from feedora.system import reset
+
+PASSWORD = "Feedora1"
+# Text no new database holds, to look for in its files.
+MARK = "Distinctive source title 7f3a"
+
+
+async def send(app, asgi_get, headers, path, body):
+    return await asgi_get(
+        app,
+        path,
+        {**headers, "content-type": "application/json"},
+        method="POST",
+        content=json.dumps(body).encode(),
+    )
+
+
+def count(db, table):
+    [[n]] = db.execute(f"SELECT count(*) FROM {table}").fetchall()
+    return n
+
+
+def problem(reply):
+    assert reply.headers["content-type"] == "application/problem+json"
+    return reply.status, json.loads(reply.body)["code"]
+
+
+@pytest.fixture
+def started(app, sign_in, caplog):
+    """Runs a test body in the started app with a source, an article, a changed
+    setting, a pre-migration copy and a downloaded model."""
+
+    def started(body):
+        data_dir = app.state.config.data_dir
+        (data_dir / BACKUPS_DIR_NAME).mkdir()
+        (data_dir / BACKUPS_DIR_NAME / "pre-0004.db").write_text(MARK)
+        (data_dir / "models").mkdir()
+        (data_dir / "models" / "model.onnx").write_text("weights")
+
+        async def run():
+            async with app.router.lifespan_context(app):
+                db = app.state.db.writer
+                headers = sign_in(app)
+                add_item(db, add_source(db, title=MARK), 1)
+                with transaction(db):
+                    db.execute(
+                        "INSERT INTO settings (key, value_json)"
+                        " VALUES ('fetch_interval_minutes', '60')"
+                    )
+                    db.execute("DELETE FROM filter_rules")
+                return await body(app, db, headers)
+
+        with caplog.at_level(logging.INFO):
+            return asyncio.run(run())
+
+    return started
+
+
+def test_reset_deletes_everything_and_returns_to_first_launch(
+    started, asgi_get, app, caplog
+):
+    async def body(app, db, headers):
+        reply = await send(app, asgi_get, headers, "/api/reset", {"password": PASSWORD})
+        after = await asgi_get(app, "/api/status", headers)
+        return reply, after, {t: count(db, t) for t in ("users", "sessions")}
+
+    reply, after, counts = started(body)
+
+    assert reply.status == 204
+    [cookie] = reply.headers.getlist("set-cookie")
+    assert cookie.startswith(f'{COOKIE_NAME}="";')
+    # The app opens setup.
+    assert problem(after) == (401, "setup_required")
+    assert counts == {"users": 0, "sessions": 0}
+    data_dir = app.state.config.data_dir
+    assert not (data_dir / BACKUPS_DIR_NAME).exists()
+    assert (data_dir / "models" / "model.onnx").read_text() == "weights"
+    # A new setup code, which setup accepts.
+    *_, record = [r for r in caplog.records if r.name == "feedora.auth.setup"]
+    assert app.state.setup_code is not None
+    assert app.state.setup_code.matches(record.fields["code"])
+
+
+def test_the_new_database_is_the_one_of_a_first_launch(started, asgi_get, tmp_path):
+    async def body(app, db, headers):
+        await send(app, asgi_get, headers, "/api/reset", {"password": PASSWORD})
+        return {
+            table: db.execute(f"SELECT * FROM {table}").fetchall()
+            for table in ("sources", "items", "item_state", "settings")
+        }, db.execute("SELECT kind, params_json FROM filter_rules").fetchall()
+
+    tables, rules = started(body)
+
+    assert tables == {"sources": [], "items": [], "item_state": [], "settings": []}
+    # The default rule comes back, as the migrations create it.
+    assert rules == [("max_age", '{"days":14}')]
+    # Once Feedora stops, the file holds nothing of the old database.
+    stored = (tmp_path / FILE_NAME).read_bytes()
+    assert MARK.encode() not in stored
+    new = sqlite3.connect(tmp_path / FILE_NAME)
+    try:
+        assert new.execute("PRAGMA user_version").fetchone() == (4,)
+        assert new.execute("PRAGMA auto_vacuum").fetchone() == (2,)
+        assert new.execute("PRAGMA journal_mode").fetchone() == ("wal",)
+        assert new.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+    finally:
+        new.close()
+
+
+def test_setup_works_again_after_a_reset(started, asgi_get, caplog):
+    async def body(app, db, headers):
+        await send(app, asgi_get, headers, "/api/reset", {"password": PASSWORD})
+        *_, record = [r for r in caplog.records if r.name == "feedora.auth.setup"]
+        setup = {
+            "code": record.fields["code"],
+            "username": "Reader",
+            "password": PASSWORD,
+        }
+        origin = {"origin": "https://feedora.example.com"}
+        reply = await send(app, asgi_get, origin, "/api/auth/setup", setup)
+        return reply.status, count(db, "users")
+
+    assert started(body) == (204, 1)
+
+
+def test_a_wrong_password_deletes_nothing(started, asgi_get, app):
+    async def body(app, db, headers):
+        code = app.state.setup_code
+        reply = await send(
+            app, asgi_get, headers, "/api/reset", {"password": "No1abcdef"}
+        )
+        return problem(reply), count(db, "sources"), app.state.setup_code is code
+
+    assert started(body) == ((403, "password_wrong"), 1, True)
+    assert (app.state.config.data_dir / BACKUPS_DIR_NAME / "pre-0004.db").exists()
+
+
+def test_wrong_passwords_count_with_failed_sign_ins(started, asgi_get):
+    async def body(app, db, headers):
+        for _ in range(5):
+            await send(app, asgi_get, headers, "/api/reset", {"password": "wrong"})
+        reply = await send(app, asgi_get, headers, "/api/reset", {"password": PASSWORD})
+        return problem(reply), count(db, "sources")
+
+    assert started(body) == ((429, "login_throttled"), 1)
+
+
+def test_reset_needs_a_session_and_feedoras_own_origin(started, asgi_get):
+    async def body(app, db, headers):
+        no_session = await send(
+            app,
+            asgi_get,
+            {"origin": headers["origin"]},
+            "/api/reset",
+            {"password": PASSWORD},
+        )
+        elsewhere = await send(
+            app,
+            asgi_get,
+            {**headers, "origin": "https://elsewhere.example"},
+            "/api/reset",
+            {"password": PASSWORD},
+        )
+        return no_session.status, elsewhere.status, count(db, "sources")
+
+    assert started(body) == (401, 403, 1)
+
+
+def test_the_loops_start_again_with_no_record_of_earlier_passes(started, asgi_get):
+    async def body(app, db, headers):
+        jobs = app.state.jobs.jobs
+        jobs[0].last_error = JobError(datetime.now(UTC), "About the old database")
+        jobs[0].backlog = 3
+        await send(app, asgi_get, headers, "/api/reset", {"password": PASSWORD})
+        running = [t for t in asyncio.all_tasks() if t.get_name().startswith("job-")]
+        return len(running), len(jobs), jobs[0].last_error, jobs[0].backlog
+
+    running, jobs, error, backlog = started(body)
+    assert running == jobs > 0
+    assert (error, backlog) == (None, 0)
+
+
+@pytest.fixture
+def held(app, monkeypatch):
+    """Holds Add source at its fetch until released; then it writes a source,
+    as a request paused at an await does once it goes on."""
+    release = asyncio.Event()
+    reached = asyncio.Event()
+
+    async def discover(request, url, source_id=None):
+        reached.set()
+        await release.wait()
+        add_source(request.app.state.db.writer, title="Written after the wait")
+        raise Problem(422, "held", "Held.")
+
+    monkeypatch.setattr(source_routes, "_discover", discover)
+    return reached, release
+
+
+def test_reset_waits_for_running_requests_and_refuses_new_ones(started, asgi_get, held):
+    reached, release = held
+
+    async def body(app, db, headers):
+        url = {"url": "https://example.com/feed"}
+        adding = asyncio.create_task(send(app, asgi_get, headers, "/api/sources", url))
+        await reached.wait()
+        resetting = asyncio.create_task(
+            send(app, asgi_get, headers, "/api/reset", {"password": PASSWORD})
+        )
+        while not app.state.requests.resetting:
+            await asyncio.sleep(0)
+        refused = await asgi_get(app, "/api/status", headers)
+        again = await send(app, asgi_get, headers, "/api/reset", {"password": PASSWORD})
+        release.set()
+        await adding
+        reset = await resetting
+        return problem(refused), problem(again), reset.status, count(db, "sources")
+
+    refused, again, reset, sources = started(body)
+    assert refused == again == (503, "resetting")
+    assert reset == 204
+    # The source written after the wait went with the rest.
+    assert sources == 0
+
+
+def test_a_reset_that_waits_too_long_deletes_nothing(
+    started, asgi_get, held, monkeypatch
+):
+    reached, release = held
+    monkeypatch.setattr(reset, "WAIT_SECONDS", 0.05)
+
+    async def body(app, db, headers):
+        url = {"url": "https://example.com/feed"}
+        adding = asyncio.create_task(send(app, asgi_get, headers, "/api/sources", url))
+        await reached.wait()
+        reply = await send(app, asgi_get, headers, "/api/reset", {"password": PASSWORD})
+        release.set()
+        await adding
+        after = await asgi_get(app, "/api/status", headers)
+        return problem(reply), after.status, count(db, "users")
+
+    assert started(body) == ((503, "reset_waited"), 200, 1)
+
+
+def test_setup_can_follow_even_if_deleting_a_folder_fails(
+    started, asgi_get, app, monkeypatch
+):
+    def fail(data_dir):
+        raise OSError("Read-only file system")
+
+    monkeypatch.setattr(reset, "_delete_dirs", fail)
+
+    async def body(app, db, headers):
+        app.state.setup_code = None
+        with pytest.raises(OSError):
+            await send(app, asgi_get, headers, "/api/reset", {"password": PASSWORD})
+        return count(db, "users"), app.state.setup_code
+
+    users, code = started(body)
+    assert users == 0
+    assert code is not None

@@ -12,6 +12,7 @@ import { useMediaQuery } from "../../lib/media";
 import { Button } from "../../ui/Button";
 import { IconButton } from "../../ui/IconButton";
 import {
+	AlertIcon,
 	ArrowLeftIcon,
 	InboxIcon,
 	PaletteIcon,
@@ -59,6 +60,7 @@ const ICONS: Record<Section, () => ReactNode> = {
 	sources: RssIcon,
 	appearance: PaletteIcon,
 	account: UserIcon,
+	danger: AlertIcon,
 };
 
 // The width below which the menu and a section replace each other, as in

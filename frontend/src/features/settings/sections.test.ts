@@ -3,6 +3,7 @@ import type { Settings } from "../../lib/apiTypes";
 import {
 	FETCH_INTERVALS,
 	intervalLabel,
+	isResetConfirmed,
 	SECTIONS,
 	sectionOf,
 } from "./sections";
@@ -10,7 +11,7 @@ import {
 test("finds the section a hash names", () => {
 	for (const section of SECTIONS) expect(sectionOf(section)).toBe(section);
 	expect(sectionOf("")).toBeNull();
-	expect(sectionOf("danger")).toBeNull();
+	expect(sectionOf("dangerzone")).toBeNull();
 	expect(sectionOf("Reading")).toBeNull();
 });
 
@@ -36,4 +37,12 @@ test("names the fetch intervals", () => {
 		"6 h",
 		"12 h",
 	]);
+});
+
+test("confirms a reset only once the word is typed", () => {
+	expect(isResetConfirmed("reset")).toBe(true);
+	expect(isResetConfirmed(" Reset ")).toBe(true);
+	expect(isResetConfirmed("")).toBe(false);
+	expect(isResetConfirmed("rese")).toBe(false);
+	expect(isResetConfirmed("reset all")).toBe(false);
 });
