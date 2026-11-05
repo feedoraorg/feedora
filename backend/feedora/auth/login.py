@@ -10,7 +10,12 @@ from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, Field
 
 from feedora.auth import passwords
-from feedora.auth.accounts import USERNAME_MAX_LENGTH, clean_username, find_account
+from feedora.auth.accounts import (
+    USERNAME_MAX_LENGTH,
+    account_exists,
+    clean_username,
+    find_account,
+)
 from feedora.auth.sessions import (
     Session,
     clear_session_cookie,
@@ -39,6 +44,9 @@ class Login(BaseModel):
 async def login(body: Login, request: Request, response: Response) -> None:
     """Sign in. A wrong username and a wrong password give the same answer."""
     state = request.app.state
+    if not account_exists(state.db.reader):
+        # As every signed-in route, so that the app opens setup.
+        raise Problem(401, "setup_required", "Create the account to continue.")
     limiter = state.login_limiter
     async with limiter.attempt:
         if wait := limiter.wait_seconds():

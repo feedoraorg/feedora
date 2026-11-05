@@ -15,6 +15,7 @@ test("a lost connection shows a banner until Feedora answers again", async ({
 	await page.clock.install();
 	let up = true;
 	let polls = 0;
+	await serveStatus(page);
 	await page.route(isStatus, (route) => {
 		polls++;
 		return up
@@ -51,6 +52,7 @@ test("a lost connection shows a banner until Feedora answers again", async ({
 test("a proxy's Bad Gateway while Feedora restarts counts as unreachable", async ({
 	page,
 }) => {
+	await serveStatus(page);
 	await page.route(isStatus, (route) =>
 		route.fulfill({
 			status: 502,

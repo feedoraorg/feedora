@@ -135,15 +135,20 @@ def test_wrong_username_or_password_give_the_same_answer(run, post, sign_in, bod
     assert "set-cookie" not in reply.headers
 
 
-def test_login_without_an_account_fails(run, post):
+def test_login_without_an_account_asks_for_setup_and_counts_no_failure(run, post):
     async def scenario(app):
-        return await post(app, "/api/auth/login", _login())
+        replies = [await post(app, "/api/auth/login", _login()) for _ in range(6)]
+        return replies, app.state.login_limiter.wait_seconds()
 
-    _problem(run(scenario), 401, "login_failed")
+    replies, wait = run(scenario)
+    for reply in replies:
+        _problem(reply, 401, "setup_required")
+    assert wait == 0
 
 
-def test_every_api_route_but_login_and_setup_needs_a_session(run, asgi_get):
+def test_every_api_route_but_login_and_setup_needs_a_session(run, asgi_get, sign_in):
     async def scenario(app):
+        sign_in(app)
         routes = [
             (path, method.upper())
             for path, operations in app.openapi()["paths"].items()
@@ -169,13 +174,28 @@ def test_every_api_route_but_login_and_setup_needs_a_session(run, asgi_get):
     "cookie",
     ["", "garbage", "feedora", "A" * 43, "é" * 43],
 )
-def test_an_unknown_or_malformed_cookie_is_not_signed_in(run, asgi_get, cookie):
+def test_an_unknown_or_malformed_cookie_is_not_signed_in(
+    run, asgi_get, sign_in, cookie
+):
     async def scenario(app):
+        sign_in(app)
         return await asgi_get(
             app, "/api/status", {"cookie": f"feedora_session={cookie}"}
         )
 
     _problem(run(scenario), 401, "not_signed_in")
+
+
+def test_without_an_account_every_signed_in_route_asks_for_setup(run, asgi_get):
+    async def scenario(app):
+        without_cookie = await asgi_get(app, "/api/status")
+        with_cookie = await asgi_get(
+            app, "/api/sources", {"cookie": f"feedora_session={'A' * 43}"}
+        )
+        return without_cookie, with_cookie
+
+    for reply in run(scenario):
+        _problem(reply, 401, "setup_required")
 
 
 def _age(env, hours):
@@ -458,4 +478,4 @@ def test_the_origin_includes_a_port_that_is_not_the_default(env, run, asgi_get):
     other_port, same = run(scenario)
     _problem(other_port, 403, "origin_refused")
     # Past the origin check, to the session check.
-    _problem(same, 401, "not_signed_in")
+    _problem(same, 401, "setup_required")

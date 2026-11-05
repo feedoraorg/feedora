@@ -1,0 +1,92 @@
+/* Sign-in and setup: one centered column, no sidebar. */
+.page {
+	display: grid;
+	place-items: center;
+	min-block-size: 100dvh;
+	padding: var(--space-6) var(--space-4);
+}
+
+.column {
+	display: grid;
+	gap: var(--space-6);
+	inline-size: min(100%, 22rem);
+}
+
+.head {
+	display: grid;
+	justify-items: center;
+	gap: var(--space-3);
+	text-align: center;
+}
+
+.title {
+	margin: 0;
+	font-size: var(--text-xl);
+	font-weight: var(--weight-semibold);
+}
+
+.intro {
+	margin: 0;
+	color: var(--color-text-muted);
+	font-size: var(--text-sm);
+}
+
+.form {
+	display: grid;
+	gap: var(--space-4);
+
+	& > button[type="submit"] {
+		justify-self: stretch;
+	}
+}
+
+.error {
+	margin: 0;
+	color: var(--color-danger);
+	font-size: var(--text-sm);
+}
+
+.rules {
+	display: grid;
+	gap: var(--space-1);
+	margin: calc(-1 * var(--space-2)) 0 0;
+	padding: 0;
+	list-style: none;
+	color: var(--color-text-muted);
+	font-size: var(--text-xs);
+
+	& > li {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+	}
+
+	& > li[data-met] {
+		color: var(--color-text);
+	}
+
+	& svg {
+		inline-size: 14px;
+		block-size: 14px;
+		color: var(--color-accent);
+	}
+}
+
+/* An unmet rule's mark: an empty circle where the check goes. */
+.open {
+	flex: none;
+	inline-size: 14px;
+	block-size: 14px;
+	border: 1.5px solid currentcolor;
+	border-radius: var(--radius-full);
+	transform: scale(0.7);
+}
+
+.hidden {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}

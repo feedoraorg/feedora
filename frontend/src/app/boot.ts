@@ -143,6 +143,12 @@ export function takeEarly(url: string): Promise<Response> | undefined {
 		: undefined;
 }
 
+/** Forgets the requests started for the first screen, as once signed in:
+    they were made without the session. */
+export function dropEarly() {
+	early.clear();
+}
+
 function start(url: string) {
 	const response = fetch(url);
 	// Handled when taken over; a request nothing takes over isn't an error.

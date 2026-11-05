@@ -17,6 +17,7 @@ from fastapi import Request, Response
 from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from feedora.auth.accounts import account_exists
 from feedora.core.db import db_time
 from feedora.core.problems import Problem
 
@@ -113,12 +114,15 @@ def clear_session_cookie(request: Request, response: Response) -> None:
 
 
 async def require_session(request: Request) -> Session:
-    """The dependency of every signed-in route: 401 without a valid session."""
+    """The dependency of every signed-in route: 401 without a valid session,
+    `setup_required` while no account exists, so that the app opens setup."""
     db = request.app.state.db
     now = datetime.now(UTC)
     token = request.cookies.get(COOKIE_NAME)
     session = find_session(db.reader, token, now) if token else None
     if token is None or session is None:
+        if not account_exists(db.reader):
+            raise Problem(401, "setup_required", "Create the account to continue.")
         raise Problem(401, "not_signed_in", "Sign in to continue.")
     if extend_session(db.writer, session, now):
         setattr(request.state, _RENEW, token)

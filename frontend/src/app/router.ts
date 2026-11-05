@@ -12,9 +12,11 @@ export type ListRoute = { itemId: number | null } & (
 export type Route =
 	| ListRoute
 	| { view: "settings"; section: string }
-	| { view: "audio" | "system" | "login" | "setup" | "notFound" };
+	/** `next`: the app URL to return to after signing in. */
+	| { view: "login"; next: string }
+	| { view: "audio" | "system" | "setup" | "notFound" };
 
-const pages = ["audio", "system", "login", "setup"] as const;
+const pages = ["audio", "system", "setup"] as const;
 
 export function parseRoute(url: string): Route {
 	const { pathname, searchParams, hash } = new URL(url, "http://localhost");
@@ -33,6 +35,8 @@ export function parseRoute(url: string): Route {
 		return { view, q: searchParams.get("q") ?? "", itemId };
 	// Settings sections are fixed slugs, so the hash needs no decoding.
 	if (view === "settings" && !item) return { view, section: hash.slice(1) };
+	if (view === "login" && !item)
+		return { view, next: returnUrl(searchParams.get("next") ?? "/") };
 	const page = pages.find((name) => name === view);
 	return page && !item ? { view: page } : { view: "notFound" };
 }
@@ -40,6 +44,10 @@ export function parseRoute(url: string): Route {
 export function routeUrl(route: Route): string {
 	if (route.view === "settings")
 		return route.section ? `/settings#${route.section}` : "/settings";
+	if (route.view === "login")
+		return route.next === "/"
+			? "/login"
+			: `/login?${new URLSearchParams({ next: route.next })}`;
 	if (!("itemId" in route))
 		return route.view === "notFound" ? "/" : `/${route.view}`;
 	const base =
@@ -53,6 +61,15 @@ export function routeUrl(route: Route): string {
 	return route.view === "search"
 		? `${path}?${new URLSearchParams({ q: route.q })}`
 		: path;
+}
+
+/** `url` as the app URL of the page it opens: never another site, and never
+    sign-in or setup, which would only lead back there. */
+export function returnUrl(url: string): string {
+	const route = parseRoute(url);
+	return route.view === "login" || route.view === "setup"
+		? "/"
+		: routeUrl(route);
 }
 
 const listeners = new Set<() => void>();

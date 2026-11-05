@@ -25,12 +25,14 @@ type Options<P extends keyof paths, M> = {
 };
 
 /** A failed request; `message` is the UI string for `code`, else the server's
- * English `detail`. `network_error` means Feedora can't be reached. */
+ * English `detail`. `network_error` means Feedora can't be reached.
+ * `retryAfter`: the seconds to wait before trying again, when the server says. */
 export class ApiError extends Error {
 	constructor(
 		readonly status: number,
 		readonly code: string,
 		message: string,
+		readonly retryAfter: number | null = null,
 	) {
 		super(message);
 	}
@@ -89,5 +91,13 @@ export async function api<
 	const detail =
 		typeof problem.detail === "string" ? problem.detail : t("error.unknown");
 	const key = `error.${code}`;
-	throw new ApiError(response.status, code, hasMessage(key) ? t(key) : detail);
+	// Seconds only: Feedora never sends an HTTP date.
+	const wait = response.headers.get("Retry-After") ?? "";
+	const retryAfter = /^\d{1,9}$/.test(wait) ? Number(wait) : null;
+	throw new ApiError(
+		response.status,
+		code,
+		hasMessage(key) ? t(key) : detail,
+		retryAfter,
+	);
 }

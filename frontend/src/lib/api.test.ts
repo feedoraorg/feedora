@@ -73,6 +73,42 @@ test("falls back to the detail for a code without a UI string", async () => {
 	expect(error.message).toBe("query.limit: too big");
 });
 
+test("keeps the wait a refusal asks for", async () => {
+	const problem = { code: "login_throttled", detail: "Wait." };
+	reply(
+		Response.json(problem, {
+			status: 429,
+			headers: { ...PROBLEM, "Retry-After": "16" },
+		}),
+	);
+	const error = await failure(
+		api("post", "/api/auth/login", {
+			body: { username: "Reader", password: "x" },
+		}),
+	);
+	expect([error.status, error.retryAfter]).toEqual([429, 16]);
+});
+
+test("has no wait without a valid Retry-After", async () => {
+	const headers: Record<string, string>[] = [
+		{},
+		{ "Retry-After": "soon" },
+		{ "Retry-After": "" },
+		{ "Retry-After": "1e1" },
+	];
+	for (const header of headers) {
+		const problem = { code: "login_throttled", detail: "Wait." };
+		reply(
+			Response.json(problem, {
+				status: 429,
+				headers: { ...PROBLEM, ...header },
+			}),
+		);
+		const error = await failure(api("get", "/api/status"));
+		expect(error.retryAfter).toBeNull();
+	}
+});
+
 test("a response that is not a problem is an unknown error", async () => {
 	reply(new Response("<h1>Internal Server Error</h1>", { status: 500 }));
 	const error = await failure(api("get", "/api/status"));

@@ -86,13 +86,6 @@
 	padding: var(--space-4) var(--space-8);
 }
 
-.single {
-	display: grid;
-	place-content: center;
-	min-block-size: 100dvh;
-	padding: var(--space-4);
-}
-
 @media (width < 1200px) {
 	.shell {
 		grid-template-columns: minmax(0, 1fr);

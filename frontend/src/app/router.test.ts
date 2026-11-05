@@ -16,7 +16,15 @@ const routes: [string, Route][] = [
 	["/settings", { view: "settings", section: "" }],
 	["/settings#providers", { view: "settings", section: "providers" }],
 	["/system", { view: "system" }],
-	["/login", { view: "login" }],
+	["/login", { view: "login", next: "/" }],
+	[
+		"/login?next=%2Fsource%2F12%2Fitem%2F9",
+		{ view: "login", next: "/source/12/item/9" },
+	],
+	[
+		"/login?next=%2Fsearch%3Fq%3Drust",
+		{ view: "login", next: "/search?q=rust" },
+	],
 	["/setup", { view: "setup" }],
 ];
 
@@ -49,6 +57,25 @@ describe("parseRoute", () => {
 		"/item/99999999999999999999",
 	])("%s is not found", (url) => {
 		expect(parseRoute(url)).toEqual({ view: "notFound" });
+	});
+});
+
+describe("the return URL after login", () => {
+	test.each([
+		["//evil.example/source/1", "/source/1"],
+		["https://evil.example/", "/"],
+		["https://evil.example/starred", "/starred"],
+		["javascript:alert(1)", "/"],
+		["/\\evil.example", "/"],
+		["/nope", "/"],
+		["/login?next=/starred", "/"],
+		["/setup", "/"],
+		["/settings#reading", "/settings#reading"],
+	])("%s leads to %s", (next, url) => {
+		expect(parseRoute(`/login?${new URLSearchParams({ next })}`)).toEqual({
+			view: "login",
+			next: url,
+		});
 	});
 });
 

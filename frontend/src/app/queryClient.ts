@@ -1,4 +1,5 @@
 import { MutationCache, QueryCache, QueryClient } from "@tanstack/react-query";
+import { isSignedOut, toSignIn } from "../features/auth/signIn";
 import { isLoadedList } from "../features/list/items";
 import { isNetworkError, STATUS_KEY } from "../features/status/status";
 
@@ -7,7 +8,9 @@ import { isNetworkError, STATUS_KEY } from "../features/status/status";
 // retrying already. Once the status answers, the queries that failed so
 // refetch, even when the outage was too short for the banner. A loaded list
 // isn't reloaded, so that its rows don't move: its next page offers Try again.
+// A request refused for want of a session opens sign-in, or setup.
 function onError(error: unknown) {
+	toSignIn(error);
 	if (!isNetworkError(error)) return;
 	void queryClient
 		.refetchQueries({ queryKey: STATUS_KEY }, { cancelRefetch: false })
@@ -26,7 +29,8 @@ export const queryClient = new QueryClient({
 		queries: {
 			// The status poll retries for them: a query fails at once when
 			// Feedora can't be reached, and other failures retry as usual.
-			retry: (failures, error) => !isNetworkError(error) && failures < 3,
+			retry: (failures, error) =>
+				!isNetworkError(error) && !isSignedOut(error) && failures < 3,
 		},
 	},
 });

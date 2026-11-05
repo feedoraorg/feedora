@@ -1,4 +1,6 @@
 import { type ReactNode, useEffect, useState } from "react";
+import { LoginPage } from "../features/auth/LoginPage";
+import { SetupPage } from "../features/auth/SetupPage";
 import { listViewOf } from "../features/list/items";
 import { ListPane } from "../features/list/ListPane";
 import { ReaderPane } from "../features/reader/ReaderPane";
@@ -30,12 +32,11 @@ export function Shell() {
 
 /** Sign-in and setup: no sidebar, and no requests that need a session. */
 function SinglePage({ route }: { route: Route }) {
-	const name = viewName(route);
-	useDocumentTitle(documentTitle(name, 0));
-	return (
-		<main className={styles.single}>
-			<h1>{name}</h1>
-		</main>
+	useDocumentTitle(documentTitle(viewName(route), 0));
+	return route.view === "login" ? (
+		<LoginPage next={route.next} />
+	) : (
+		<SetupPage />
 	);
 }
 

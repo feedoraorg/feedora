@@ -45,13 +45,22 @@ export const DEFAULT_SETTINGS: Settings = {
 
 /** Answers the status poll, the sources, the settings (the defaults) and the
     article list (empty unless given), which need a session the tests don't
-    have yet. */
+    have. Any other API request finds nothing: the server, which has no
+    account, would answer `setup_required` and the app would open setup.
+    Routes added later take precedence, so call it first. */
 export async function serveStatus(
 	page: Page,
 	fields: Partial<Status> = {},
 	sources: Source[] = [],
 	items: ItemPage = EMPTY_PAGE,
 ) {
+	await page.route("/api/**", (route) =>
+		route.fulfill({
+			status: 404,
+			contentType: "application/problem+json",
+			json: { code: "not_found", detail: "Not Found" },
+		}),
+	);
 	await page.route(isStatus, (route) =>
 		route.fulfill({ json: status(fields) }),
 	);

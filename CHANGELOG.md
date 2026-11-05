@@ -7,6 +7,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 ### Added
 
 - On first launch Feedora prints a one-time setup code in its log; it is needed to create the account. Passwords need at least 8 characters with a lowercase letter, an uppercase letter and a digit, and must differ from the username.
+- The Set up Feedora page opens by itself on a new install: enter the setup code, then choose a username and a password, with the password rules checked off as you type, and go on to add your first sources. The Sign in page opens whenever the session has ended and returns to the page you were on; after too many failed attempts it says how long to wait.
 - Sign in with your username, in any letter case, and password. A session lasts 30 days from its last use. Sign out ends it on this device, Sign out everywhere on every device. After 5 failed sign-ins in a row, each further attempt waits longer, from 1 second up to 5 minutes.
 - Feedora refuses requests that would change something unless they come from its own pages at `FEEDORA_PUBLIC_URL`, so other sites can't act on your behalf.
 - Feedora keeps a copy of the database in `/data/backups` before it upgrades it, refuses to start if an upgrade fails, and refuses a database made by a newer version.
