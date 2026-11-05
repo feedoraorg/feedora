@@ -5,7 +5,10 @@ import {
 	hiddenBy,
 	hiddenCountLabel,
 	MAX_DAYS,
+	scopeChips,
+	scopeChoices,
 	withoutItem,
+	withScope,
 } from "./filters";
 
 const RULES: Rule[] = [
@@ -69,6 +72,11 @@ test("takes a restored article out of the loaded pages", () => {
 	expect(left.pageParams).toBe(data.pageParams);
 });
 
+const SOURCES = [
+	{ id: 2, title: "Le Monde" },
+	{ id: 3, title: "Korben" },
+];
+
 test("reads a whole number of days the API takes", () => {
 	expect(daysOf("14")).toBe(14);
 	expect(daysOf(" 30 ")).toBe(30);
@@ -82,4 +90,36 @@ test("counts what a rule hid", () => {
 	expect(hiddenCountLabel(0)).toBe("Hid no article in the last 30 days.");
 	expect(hiddenCountLabel(1)).toBe("Hid 1 article in the last 30 days.");
 	expect(hiddenCountLabel(12)).toBe("Hid 12 articles in the last 30 days.");
+});
+
+test("shows a scope's kinds, then its sources, a deleted one named so", () => {
+	expect(scopeChips({ kinds: ["hn"], sources: [3, 9] }, SOURCES)).toEqual([
+		{ id: "kind:hn", label: "Every Hacker News source" },
+		{ id: "source:3", label: "Korben" },
+		{ id: "source:9", label: "A deleted source" },
+	]);
+	expect(scopeChips({ kinds: [], sources: [] }, SOURCES)).toEqual([]);
+});
+
+test("offers what a scope doesn't hold yet", () => {
+	expect(
+		scopeChoices({ kinds: ["hn"], sources: [3] }, SOURCES).map((o) => o.id),
+	).toEqual(["kind:rss", "source:2"]);
+});
+
+test("adds and removes a scope entry, once each", () => {
+	const scope = { kinds: [], sources: [3] };
+	expect(withScope(scope, "kind:rss", true)).toEqual({
+		kinds: ["rss"],
+		sources: [3],
+	});
+	expect(withScope(scope, "source:2", true)).toEqual({
+		kinds: [],
+		sources: [3, 2],
+	});
+	expect(withScope(scope, "source:3", true)).toEqual(scope);
+	expect(withScope(scope, "source:3", false)).toEqual({
+		kinds: [],
+		sources: [],
+	});
 });

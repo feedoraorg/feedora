@@ -13,7 +13,13 @@ import { t } from "../../lib/i18n";
 import { showToast } from "../../ui/toasts";
 import { ITEMS_KEY } from "../list/items";
 import { isNetworkError, STATUS_KEY } from "../status/status";
-import { HIDDEN_KEY, RULES_KEY, withoutItem } from "./filters";
+import {
+	HIDDEN_KEY,
+	NEW_PARAMS,
+	RULES_KEY,
+	type RuleKind,
+	withoutItem,
+} from "./filters";
 
 /** Every filter rule, in the order they are tried. Loaded once per visit:
     only this page changes them, and a reload in the middle of changes would
@@ -146,4 +152,53 @@ export function useChangeRule(id: number, onSaved: () => void) {
 		pending.current += 1;
 		return mutateAsync({ change, previous });
 	};
+}
+
+/** Adds a rule of a kind, on, for every source, with its default
+    parameters. */
+export function useAddRule(onAdded: (rule: Rule) => void) {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: (kind: RuleKind) =>
+			api("post", "/api/filters", {
+				body: { kind, params: NEW_PARAMS[kind] },
+			}),
+		onSuccess: (rule) => {
+			queryClient.setQueryData<Rules>(RULES_KEY, (rules) =>
+				rules ? [...rules, rule] : rules,
+			);
+			onAdded(rule);
+		},
+		onError: (error) => {
+			if (!isNetworkError(error)) showToast(t("filters.addFailed"));
+		},
+	});
+}
+
+/** Deletes the rule `id` once its pending changes are answered; `true` shows
+    the articles it hid again. */
+export function useDeleteRule(id: number, onSaved: () => void) {
+	const queryClient = useQueryClient();
+	return useMutation({
+		scope: { id: `filter-rule-${id}` },
+		mutationFn: (restore: boolean) =>
+			api("delete", "/api/filters/{rule_id}", {
+				path: { rule_id: id },
+				query: { restore },
+			}),
+		onSuccess: (_, restore) => {
+			queryClient.setQueryData<Rules>(RULES_KEY, (rules) =>
+				rules?.filter((r) => r.id !== id),
+			);
+			// Kept hidden, its articles name no rule from now on, and a new rule
+			// can take the same id.
+			void queryClient.invalidateQueries({ queryKey: HIDDEN_KEY });
+			if (restore) {
+				for (const queryKey of [ITEMS_KEY, STATUS_KEY]) {
+					void queryClient.invalidateQueries({ queryKey });
+				}
+			}
+			onSaved();
+		},
+	});
 }

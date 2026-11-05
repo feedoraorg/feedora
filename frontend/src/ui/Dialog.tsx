@@ -20,6 +20,8 @@ export type DialogProps = {
 	onOpenChange?: (isOpen: boolean) => void;
 	/** Room for two columns, such as the keyboard shortcuts. */
 	isWide?: boolean;
+	/** The element that says what an alert dialog asks. */
+	"aria-describedby"?: string;
 };
 
 /** A modal dialog. Escape closes it, and so does a click outside unless it is
@@ -29,6 +31,7 @@ export function Dialog({
 	children,
 	role = "dialog",
 	isWide = false,
+	"aria-describedby": describedBy,
 	...props
 }: DialogProps) {
 	return (
@@ -40,7 +43,11 @@ export function Dialog({
 			<Modal
 				className={isWide ? `${styles.modal} ${styles.wide}` : styles.modal}
 			>
-				<AriaDialog role={role} className={styles.dialog}>
+				<AriaDialog
+					role={role}
+					aria-describedby={describedBy}
+					className={styles.dialog}
+				>
 					{({ close }) => (
 						<>
 							<Heading slot="title" className={styles.title}>

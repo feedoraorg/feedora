@@ -1,6 +1,13 @@
 import type { InfiniteData } from "@tanstack/react-query";
-import type { HiddenPage, Rule } from "../../lib/apiTypes";
+import type {
+	HiddenPage,
+	NewRule,
+	Rule,
+	Scope,
+	Source,
+} from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
+import type { Option } from "../../ui/Option";
 
 export const RULES_KEY = ["filter-rules"] as const;
 export const HIDDEN_KEY = ["hidden"] as const;
@@ -39,6 +46,20 @@ export function withoutItem(
 	};
 }
 
+/** The kinds of rules, in the order Add rule offers them. */
+export const RULE_KINDS = [
+	"max_age",
+	"title_pattern",
+	"domain",
+] as const satisfies readonly RuleKind[];
+
+/** A new rule's parameters: the spec's defaults. */
+export const NEW_PARAMS: { [K in RuleKind]: NewRule["params"] } = {
+	max_age: { days: 14 },
+	title_pattern: { terms: [] },
+	domain: { domains: [] },
+};
+
 /** "Hid 3 articles in the last 30 days". */
 export function hiddenCountLabel(count: number): string {
 	if (count === 0) return t("filters.hidden.none");
@@ -54,4 +75,64 @@ export function daysOf(typed: string): number | null {
 	if (!/^\d{1,4}$/.test(value)) return null;
 	const days = Number(value);
 	return days >= 1 && days <= MAX_DAYS ? days : null;
+}
+
+type SourceKind = Scope["kinds"][number];
+const SOURCE_KINDS = ["rss", "hn"] as const satisfies readonly SourceKind[];
+
+/** A scope entry as a chip id: `kind:hn` or `source:3`. */
+export type ScopeId = `kind:${SourceKind}` | `source:${number}`;
+
+/** A scope's chips: its kinds, then its sources by name. A source deleted
+    meanwhile still shows, as its id still limits the rule. */
+export function scopeChips(
+	scope: Scope,
+	sources: readonly Pick<Source, "id" | "title">[],
+): Option<ScopeId>[] {
+	const titles = new Map(sources.map((s) => [s.id, s.title]));
+	return [
+		...scope.kinds.map((kind) => ({
+			id: `kind:${kind}` as const,
+			label: t(`filters.scope.${kind}`),
+		})),
+		...scope.sources.map((id) => ({
+			id: `source:${id}` as const,
+			label: titles.get(id) ?? t("filters.scope.deleted"),
+		})),
+	];
+}
+
+/** What can still be added to a scope: the other kinds, then the other
+    sources. */
+export function scopeChoices(
+	scope: Scope,
+	sources: readonly Pick<Source, "id" | "title">[],
+): Option<ScopeId>[] {
+	return [
+		...SOURCE_KINDS.filter((kind) => !scope.kinds.includes(kind)).map(
+			(kind) => ({
+				id: `kind:${kind}` as const,
+				label: t(`filters.scope.${kind}`),
+			}),
+		),
+		...sources
+			.filter((source) => !scope.sources.includes(source.id))
+			.map((source) => ({
+				id: `source:${source.id}` as const,
+				label: source.title,
+			})),
+	];
+}
+
+/** The scope with the chip `id` added, or removed. */
+export function withScope(scope: Scope, id: ScopeId, add: boolean): Scope {
+	const [type, value] = id.split(":") as ["kind" | "source", string];
+	if (type === "kind") {
+		const kind = value as SourceKind;
+		const kinds = scope.kinds.filter((k) => k !== kind);
+		return { ...scope, kinds: add ? [...kinds, kind] : kinds };
+	}
+	const source = Number(value);
+	const ids = scope.sources.filter((s) => s !== source);
+	return { ...scope, sources: add ? [...ids, source] : ids };
 }

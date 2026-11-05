@@ -93,6 +93,13 @@ async function serveRules(
 			}
 			const change = body as RuleChange;
 			await new Promise((resolve) => setTimeout(resolve, delay));
+			if (!rules.some((r) => r.id === id)) {
+				return route.fulfill({
+					status: 404,
+					contentType: "application/problem+json",
+					json: { code: "not_found", detail: "Not Found" },
+				});
+			}
 			if (failing) {
 				return route.fulfill({
 					status: 500,
@@ -135,18 +142,24 @@ function rule(page: Page, name: string) {
 	return page.getByRole("region", { name });
 }
 
-test("each rule shows its switch, parameters and count", async ({ page }) => {
+test("each rule shows its switch, parameters, scope and count", async ({
+	page,
+}) => {
 	await serveRules(page, [DEFAULT_RULE, TITLES, DOMAINS]);
 	const old = rule(page, "Too old when first seen");
 	await expect(old.getByRole("switch", { name: "On" })).toBeChecked();
 	await expect(old.getByRole("textbox", { name: "Days" })).toHaveValue("14");
+	await expect(old).toContainText("Every source");
 	await expect(old).toContainText("Hid no article in the last 30 days.");
 	const titles = rule(page, "Title keywords or regex");
 	await expect(titles.getByRole("row", { name: "#sponso" })).toBeVisible();
+	await expect(titles.getByRole("row", { name: "Korben" })).toBeVisible();
 	await expect(titles).toContainText("Hid 4 articles in the last 30 days.");
 	const domains = rule(page, "Blocked domains");
 	await expect(domains.getByRole("switch", { name: "On" })).not.toBeChecked();
-	await expect(domains.getByRole("row", { name: "youtube.com" })).toBeVisible();
+	await expect(
+		domains.getByRole("row", { name: "Every Hacker News source" }),
+	).toBeVisible();
 });
 
 test("the switch and the days save at once", async ({ page }) => {
@@ -240,6 +253,85 @@ test("keywords are added on Enter, refused ones explained, and removed", async (
 		{ params: { terms: ["#sponso", "[hiring]"] } },
 		{ params: { terms: ["[hiring]"] } },
 	]);
+});
+
+test("the scope adds a source picked by search and removes it", async ({
+	page,
+}) => {
+	const requests = await serveRules(page, [DEFAULT_RULE]);
+	const old = rule(page, "Too old when first seen");
+	const picker = old.getByRole("combobox", {
+		name: "Limit to a source kind or source",
+	});
+	await picker.fill("korb");
+	await page.getByRole("option", { name: "Korben" }).click();
+	await expect(old.getByRole("row", { name: "Korben" })).toBeVisible();
+	await expect(picker).toHaveValue("");
+	await old
+		.getByRole("row", { name: "Korben" })
+		.getByRole("button", { name: "Remove" })
+		.click();
+	await expect(old).toContainText("Every source");
+	expect(requests.map((r) => r.body)).toEqual([
+		{ scope: { kinds: [], sources: [3] } },
+		{ scope: { kinds: [], sources: [] } },
+	]);
+});
+
+test("Add rule adds one of the kind chosen and focuses it", async ({
+	page,
+}) => {
+	const requests = await serveRules(page, [DEFAULT_RULE]);
+	await page.getByRole("button", { name: "Add rule" }).click();
+	await page.getByRole("menuitem", { name: "Blocked domains" }).click();
+	const domains = rule(page, "Blocked domains");
+	await expect(domains.getByRole("textbox", { name: "Domains" })).toBeFocused();
+	expect(requests.map((r) => r.body)).toEqual([
+		{ kind: "domain", params: { domains: [] } },
+	]);
+});
+
+test("deleting a rule asks whether to show what it hid", async ({ page }) => {
+	const requests = await serveRules(page, [DEFAULT_RULE, TITLES]);
+	const titles = rule(page, "Title keywords or regex");
+	await titles.getByRole("button", { name: "Delete rule" }).click();
+	const dialog = page.getByRole("alertdialog", { name: "Delete this rule?" });
+	await expect(dialog).toHaveAccessibleDescription(/in the last 30 days: 4/);
+	await expect(
+		dialog.getByRole("button", { name: "Delete, keep hidden" }),
+	).toBeVisible();
+	await dialog.getByRole("button", { name: "Delete and show them" }).click();
+	await expect(titles).toHaveCount(0);
+	await expect(page.getByRole("button", { name: "Add rule" })).toBeFocused();
+	// A rule that hid nothing only asks to confirm.
+	await rule(page, "Too old when first seen")
+		.getByRole("button", { name: "Delete rule" })
+		.click();
+	await expect(dialog).toContainText("It hid no article");
+	await dialog.getByRole("button", { name: "Delete rule" }).click();
+	await expect(rule(page, "Too old when first seen")).toHaveCount(0);
+	expect(
+		requests.map((r) => `${r.method} ${r.url.pathname}${r.url.search}`),
+	).toEqual([
+		"DELETE /api/filters/2?restore=true",
+		"DELETE /api/filters/1?restore=true",
+	]);
+});
+
+test("a delete waits for the rule's change on its way", async ({ page }) => {
+	const requests = await serveRules(page, [DEFAULT_RULE], { delay: 300 });
+	const old = rule(page, "Too old when first seen");
+	const changed = page.waitForResponse((r) => r.request().method() === "PATCH");
+	await old.getByRole("switch").press("Space");
+	await old.getByRole("button", { name: "Delete rule" }).click();
+	await page
+		.getByRole("alertdialog")
+		.getByRole("button", { name: "Delete rule" })
+		.click();
+	await expect(old).toHaveCount(0);
+	expect((await changed).ok()).toBe(true);
+	expect(requests.map((r) => r.method)).toEqual(["PATCH", "DELETE"]);
+	await expect(page.getByText("Couldn't save the setting.")).toHaveCount(0);
 });
 
 for (const [layout, size] of Object.entries({
