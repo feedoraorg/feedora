@@ -13,6 +13,7 @@ const SECTIONS = {
 	reading: "Reading",
 	sources: "Sources & filters",
 	appearance: "Appearance",
+	account: "Account",
 };
 
 /** Serves the settings as a server would keep them, and records each change;
@@ -42,6 +43,9 @@ async function serveSettings(page: Page, { failing = false } = {}) {
 async function open(page: Page, path: string, { failing = false } = {}) {
 	await serveStatus(page, { time_zone: "Europe/Paris" });
 	const changes = await serveSettings(page, { failing });
+	await page.route("/api/account", (route) =>
+		route.fulfill({ json: { username: "Reader" } }),
+	);
 	await page.goto(path);
 	await expect(page.getByRole("main")).toBeVisible();
 	return changes;
@@ -94,6 +98,7 @@ test("a wide screen shows the menu beside Reading, with the time zone", async ({
 		"Reading",
 		"Sources & filters",
 		"Appearance",
+		"Account",
 	]);
 	await expect(
 		menu(page).getByRole("link", { name: "Reading" }),

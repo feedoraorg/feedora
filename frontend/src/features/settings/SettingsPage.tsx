@@ -16,6 +16,7 @@ import {
 	InboxIcon,
 	PaletteIcon,
 	RssIcon,
+	UserIcon,
 } from "../../ui/icons/icons";
 import { NavLink } from "../../ui/NavLink";
 import styles from "./Settings.module.css";
@@ -57,6 +58,7 @@ const ICONS: Record<Section, () => ReactNode> = {
 	reading: InboxIcon,
 	sources: RssIcon,
 	appearance: PaletteIcon,
+	account: UserIcon,
 };
 
 // The width below which the menu and a section replace each other, as in

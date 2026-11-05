@@ -1,6 +1,15 @@
 // Generated from the backend's OpenAPI document by `npm run api-types`.
 // Do not edit: CI fails when this file is stale.
 
+export type Account = {
+	username: string;
+};
+
+export type AccountChange = {
+	username: string;
+	current_password: string;
+};
+
 export type Counts = {
 	stream: number;
 	sources: SourceCount[];
@@ -119,6 +128,11 @@ export type NewRule = {
 	params: MaxAge | TitlePattern | Domains;
 	scope?: Scope;
 	enabled?: boolean;
+};
+
+export type PasswordChange = {
+	current_password: string;
+	new_password: string;
 };
 
 export type Pasted = {
@@ -272,6 +286,28 @@ export interface paths {
 			path: never;
 			query: never;
 			body: never;
+			response: null;
+		};
+	};
+	"/api/account": {
+		get: {
+			path: never;
+			query: never;
+			body: never;
+			response: Account;
+		};
+		patch: {
+			path: never;
+			query: never;
+			body: AccountChange;
+			response: Account;
+		};
+	};
+	"/api/account/password": {
+		post: {
+			path: never;
+			query: never;
+			body: PasswordChange;
 			response: null;
 		};
 	};

@@ -1,5 +1,4 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useId } from "react";
 import { api } from "../../lib/api";
 import type { Settings } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
@@ -9,6 +8,8 @@ import { Select } from "../../ui/Select";
 import { showToast } from "../../ui/toasts";
 import { isNetworkError } from "../status/status";
 import { useStatus } from "../status/useStatus";
+import { AccountSection } from "./AccountSection";
+import { Group, Row } from "./Rows";
 import styles from "./Settings.module.css";
 import {
 	FETCH_INTERVALS,
@@ -32,6 +33,8 @@ export function SectionContent({
 	const onChange = (change: Change) => save.mutate(change);
 	const query = useSettings();
 	const timeZone = useStatus().data?.time_zone;
+
+	if (section === "account") return <AccountSection onSaved={onSaved} />;
 
 	if (section === "reading") {
 		// The status poll, started first, brings the time zone.
@@ -120,57 +123,6 @@ export function SectionContent({
 				)}
 			</Row>
 		</Group>
-	);
-}
-
-/** A card of settings, with an optional heading. */
-function Group({ title, children }: { title?: string; children: ReactNode }) {
-	const id = useId();
-	return (
-		<section className={styles.group} aria-labelledby={title ? id : undefined}>
-			{title && (
-				<h3 id={id} className={styles.groupTitle}>
-					{title}
-				</h3>
-			)}
-			<div className={styles.card}>{children}</div>
-		</section>
-	);
-}
-
-type Labels = { "aria-labelledby": string; "aria-describedby"?: string };
-
-/** One setting: its label and help, and the control, which they name and
-    describe. */
-function Row({
-	label,
-	help,
-	children,
-}: {
-	label: string;
-	help?: string;
-	children: (labels: Labels) => ReactNode;
-}) {
-	const id = useId();
-	return (
-		<div className={styles.row}>
-			<div className={styles.text}>
-				<span id={`${id}-label`} className={styles.label}>
-					{label}
-				</span>
-				{help && (
-					<p id={`${id}-help`} className={styles.help}>
-						{help}
-					</p>
-				)}
-			</div>
-			<div className={styles.control}>
-				{children({
-					"aria-labelledby": `${id}-label`,
-					"aria-describedby": help ? `${id}-help` : undefined,
-				})}
-			</div>
-		</div>
 	);
 }
 

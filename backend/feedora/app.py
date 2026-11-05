@@ -13,7 +13,7 @@ from starlette.datastructures import MutableHeaders
 from starlette.middleware.gzip import GZipMiddleware
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from feedora.auth import login, setup
+from feedora.auth import account, login, setup
 from feedora.auth.limiter import LoginLimiter
 from feedora.auth.origin import check_origin
 from feedora.auth.sessions import RenewSessionCookie, require_session
@@ -83,6 +83,7 @@ def create_app(config: Config | None = None, static_dir: Path = STATIC_DIR) -> F
     app.include_router(login.router, prefix="/api")
     signed_in = APIRouter(prefix="/api", dependencies=[Depends(require_session)])
     signed_in.include_router(login.signed_in_router)
+    signed_in.include_router(account.router)
     signed_in.include_router(status.router)
     signed_in.include_router(listing.router)
     signed_in.include_router(reader.router)

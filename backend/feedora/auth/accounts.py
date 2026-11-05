@@ -53,3 +53,20 @@ def find_account(db: sqlite3.Connection, username: str) -> tuple[int, str] | Non
         if username_key(stored) == key:
             return user_id, password_hash
     return None
+
+
+def get_account(db: sqlite3.Connection, user_id: int) -> tuple[str, str]:
+    """The username and password hash of a signed-in user's account."""
+    return db.execute(
+        "SELECT username, password_hash FROM users WHERE id = ?", (user_id,)
+    ).fetchone()
+
+
+def rename_account(db: sqlite3.Connection, user_id: int, username: str) -> None:
+    db.execute("UPDATE users SET username = ? WHERE id = ?", (username, user_id))
+
+
+def set_password_hash(db: sqlite3.Connection, user_id: int, password_hash: str) -> None:
+    db.execute(
+        "UPDATE users SET password_hash = ? WHERE id = ?", (password_hash, user_id)
+    )

@@ -200,7 +200,7 @@ export function AddSourceForm({
 					isPending={pending === "adding"}
 					onPress={add}
 				>
-					{t(editing ? "addSource.save" : "addSource.add")}
+					{t(editing ? "dialog.save" : "addSource.add")}
 				</Button>
 			</DialogActions>
 		</form>

@@ -50,7 +50,7 @@ async def login(body: Login, request: Request, response: Response) -> None:
     limiter = state.login_limiter
     async with limiter.attempt:
         if wait := limiter.wait_seconds():
-            raise _throttled(wait)
+            raise throttled(wait)
         username = clean_username(body.username)
         account = find_account(state.db.reader, username) if username else None
         matches = await asyncio.to_thread(_verify, body.password, account)
@@ -89,7 +89,7 @@ async def logout_all(
     clear_session_cookie(request, response)
 
 
-def _throttled(wait: int) -> Problem:
+def throttled(wait: int) -> Problem:
     return Problem(
         429,
         "login_throttled",

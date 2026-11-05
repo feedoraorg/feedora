@@ -104,10 +104,16 @@ def set_session_cookie(response: Response, token: str) -> None:
     )
 
 
+def replace_session_cookie(request: Request, response: Response, token: str) -> None:
+    """For a new session of a signed-in browser, instead of any renewal of the
+    old session's cookie."""
+    _drop_renewal(request)
+    set_session_cookie(response, token)
+
+
 def clear_session_cookie(request: Request, response: Response) -> None:
     """At sign-out, instead of any renewal of the cookie."""
-    if hasattr(request.state, _RENEW):
-        delattr(request.state, _RENEW)
+    _drop_renewal(request)
     response.delete_cookie(
         COOKIE_NAME, path="/", secure=True, httponly=True, samesite="strict"
     )
@@ -152,6 +158,11 @@ class RenewSessionCookie:
             await send(message)
 
         await self.app(scope, receive, send_with_cookie)
+
+
+def _drop_renewal(request: Request) -> None:
+    if hasattr(request.state, _RENEW):
+        delattr(request.state, _RENEW)
 
 
 def _decode(token: str) -> bytes | None:

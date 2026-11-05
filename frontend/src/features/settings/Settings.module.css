@@ -117,3 +117,15 @@
 		display: none;
 	}
 }
+
+/* The fields of an account dialog. */
+.form {
+	display: grid;
+	gap: var(--space-4);
+}
+
+.formError {
+	margin: 0;
+	color: var(--color-danger);
+	font-size: var(--text-sm);
+}

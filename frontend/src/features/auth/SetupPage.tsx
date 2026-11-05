@@ -3,12 +3,12 @@ import { type FormEvent, useId, useState } from "react";
 import { ApiError, api } from "../../lib/api";
 import { t } from "../../lib/i18n";
 import { Button } from "../../ui/Button";
-import { CheckIcon } from "../../ui/icons/icons";
 import { Link } from "../../ui/Link";
 import { TextField } from "../../ui/TextField";
 import { AuthPage, FormError } from "./AuthPage";
 import styles from "./AuthPage.module.css";
-import { brokenRules, PASSWORD_RULES } from "./passwordRules";
+import { PasswordRules } from "./PasswordRules";
+import { brokenRules } from "./passwordRules";
 import { signedIn } from "./signIn";
 
 /** First launch: the setup code from the log, then the account's username and
@@ -80,20 +80,7 @@ export function SetupPage() {
 					isInvalid={sent && broken.size > 0}
 					errorMessage={t("error.password_rejected")}
 				/>
-				<ul id={rules} className={styles.rules}>
-					{PASSWORD_RULES.map((rule) => {
-						const met = !broken.has(rule);
-						return (
-							<li key={rule} data-met={met || undefined}>
-								{met ? <CheckIcon /> : <span className={styles.open} />}
-								{t(`setup.rule.${rule}`)}{" "}
-								<span className={styles.hidden}>
-									{t(met ? "setup.ruleMet" : "setup.ruleNotMet")}
-								</span>
-							</li>
-						);
-					})}
-				</ul>
+				<PasswordRules id={rules} broken={broken} />
 				{error && (
 					<FormError>
 						{error.message}
