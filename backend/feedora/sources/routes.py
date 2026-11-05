@@ -105,6 +105,8 @@ class Source(BaseModel):
     # Since when every fetch has failed, and the last failure.
     error_since: str | None
     last_error: str | None
+    # When the source last brought an article it hadn't carried before.
+    last_new_at: str | None
     # Where the site's icon is served, if it has one; without one, the
     # frontend shows the kind's default icon. The URL changes with each fetch
     # of the icon, so that a new icon replaces the one the page shows.
@@ -480,6 +482,7 @@ def _sources(
         "  WHERE a.source_id = s.id AND st.read_at IS NULL"
         "  AND a.item_id NOT IN (SELECT id FROM items WHERE hidden_at IS NOT NULL)),"
         " s.error_since, s.last_error,"
+        " (SELECT max(a.first_seen_at) FROM item_sources a WHERE a.source_id = s.id),"
         " CASE WHEN s.icon IS NOT NULL THEN s.icon_fetched_at END"
         " FROM sources s WHERE :id IS NULL OR s.id = :id"
         " ORDER BY coalesce(s.custom_title, s.title) COLLATE NOCASE, s.id",
@@ -498,6 +501,7 @@ def _sources(
             unread=unread,
             error_since=error_since,
             last_error=last_error,
+            last_new_at=last_new_at,
             icon_url=_icon_url(id, icon_fetched_at),
         )
         for (
@@ -512,6 +516,7 @@ def _sources(
             unread,
             error_since,
             last_error,
+            last_new_at,
             icon_fetched_at,
         ) in rows
     ]

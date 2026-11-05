@@ -1,4 +1,5 @@
 import type { Source } from "../../lib/apiTypes";
+import { t } from "../../lib/i18n";
 
 export const SOURCES_KEY = ["sources"] as const;
 
@@ -16,4 +17,35 @@ export function sourceState(
 	if (source.status !== "active") return source.status;
 	const since = source.error_since && Date.parse(source.error_since);
 	return since && now - since >= WARNING_AFTER ? "failing" : null;
+}
+
+const DAY = 24 * 60 * 60 * 1000;
+
+/** "Last new article: N days ago" at time `now`, for a quiet feed. */
+export function lastNewLabel(lastNewAt: string | null, now: number): string {
+	if (!lastNewAt) return t("sourceDetails.lastNew.none");
+	const days = Math.max(0, Math.floor((now - Date.parse(lastNewAt)) / DAY));
+	if (days === 0) return t("sourceDetails.lastNew.today");
+	if (days === 1) return t("sourceDetails.lastNew.one");
+	return t("sourceDetails.lastNew.many", { count: days });
+}
+
+/** What deleting a source deletes, as the confirmation says it. */
+export function deleteSummary({
+	articles,
+	starred,
+}: {
+	articles: number;
+	starred: number;
+}): string {
+	if (articles === 0) return t("sourceDetails.delete.nothing");
+	const count =
+		articles === 1
+			? t("sourceDetails.delete.one")
+			: t("sourceDetails.delete.many", { count: articles });
+	const what =
+		starred === 0
+			? count
+			: t("sourceDetails.delete.starred", { count, starred });
+	return t("sourceDetails.delete.body", { what });
 }

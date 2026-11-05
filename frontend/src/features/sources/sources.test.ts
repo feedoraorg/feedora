@@ -1,6 +1,11 @@
 import { expect, test } from "vitest";
 import { hasMessage } from "../../lib/i18n";
-import { sourceState, WARNING_AFTER } from "./sources";
+import {
+	deleteSummary,
+	lastNewLabel,
+	sourceState,
+	WARNING_AFTER,
+} from "./sources";
 
 const now = Date.parse("2026-11-02T12:00:00Z");
 const ago = (ms: number) => new Date(now - ms).toISOString();
@@ -31,4 +36,26 @@ test.each([
 	"several_feeds",
 ])("adding a source shows %s in the app's words", (code) => {
 	expect(hasMessage(`error.${code}`)).toBe(true);
+});
+
+test("a source says how many days ago it brought a new article", () => {
+	const day = 24 * 60 * 60 * 1000;
+	expect(lastNewLabel(null, now)).toBe("No articles yet");
+	expect(lastNewLabel(ago(day - 1000), now)).toBe("Last new article: today");
+	expect(lastNewLabel(ago(day), now)).toBe("Last new article: 1 day ago");
+	expect(lastNewLabel(ago(12 * day + 5000), now)).toBe(
+		"Last new article: 12 days ago",
+	);
+});
+
+test("the delete confirmation says what goes", () => {
+	expect(deleteSummary({ articles: 312, starred: 4 })).toBe(
+		"This also deletes the articles found only in this source: 312 articles, 4 starred. Articles also in another source stay.",
+	);
+	expect(deleteSummary({ articles: 1, starred: 0 })).toBe(
+		"This also deletes the articles found only in this source: 1 article. Articles also in another source stay.",
+	);
+	expect(deleteSummary({ articles: 0, starred: 0 })).toBe(
+		"No article is found only in this source, so no article is deleted.",
+	);
 });

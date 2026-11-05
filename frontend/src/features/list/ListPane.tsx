@@ -7,6 +7,7 @@ import { t } from "../../lib/i18n";
 import { useMediaQuery } from "../../lib/media";
 import { Banner } from "../../ui/Banner";
 import { SegmentedControl } from "../../ui/SegmentedControl";
+import { SourceDetailsButton } from "../sources/SourceDetails";
 import { useStatus } from "../status/useStatus";
 import { useUnreadOnly } from "./filter";
 import { ItemList } from "./ItemList";
@@ -79,6 +80,7 @@ export function ListPane({
 				name={name ?? ""}
 				hasShortcut={!isHidden}
 			/>
+			{view.view === "source" && <SourceDetailsButton id={view.id} />}
 		</>
 	);
 

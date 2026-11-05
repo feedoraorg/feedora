@@ -1,0 +1,276 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type FormEvent, useEffect, useRef, useState } from "react";
+import { navigate } from "../../app/router";
+import { api } from "../../lib/api";
+import type { Source, SourceChange } from "../../lib/apiTypes";
+import { t } from "../../lib/i18n";
+import { Button } from "../../ui/Button";
+import { Dialog, DialogActions } from "../../ui/Dialog";
+import { IconButton } from "../../ui/IconButton";
+import { SlidersIcon } from "../../ui/icons/icons";
+import { SegmentedControl } from "../../ui/SegmentedControl";
+import { TextField } from "../../ui/TextField";
+import { showToast } from "../../ui/toasts";
+import { ITEMS_KEY } from "../list/items";
+import { isNetworkError, STATUS_KEY } from "../status/status";
+import styles from "./SourceDetails.module.css";
+import { deleteSummary, lastNewLabel, SOURCES_KEY } from "./sources";
+import { useSources } from "./useSources";
+
+const TEXT_FROM = [
+	{ id: "page", label: t("sourceDetails.textFrom.page") },
+	{ id: "feed", label: t("sourceDetails.textFrom.feed") },
+] as const;
+
+/** A failure toast, unless the connection is lost: its banner shows then. */
+const failed = (message: string) => (error: unknown) => {
+	if (!isNetworkError(error)) showToast(message);
+};
+
+/** The source view's "Source details" button and dialog. */
+export function SourceDetailsButton({ id }: { id: number }) {
+	const [isOpen, setOpen] = useState(false);
+	const source = useSources().data?.find((source) => source.id === id);
+	return (
+		<>
+			<IconButton
+				label={t("sourceDetails.open")}
+				icon={<SlidersIcon />}
+				isDisabled={!source}
+				onPress={() => setOpen(true)}
+			/>
+			{source && (
+				<Dialog
+					title={t("sourceDetails.title")}
+					isOpen={isOpen}
+					onOpenChange={setOpen}
+				>
+					{(close) => <SourceDetails source={source} onClose={close} />}
+				</Dialog>
+			)}
+		</>
+	);
+}
+
+/** Saves a change to the source; the list shows it once saved. */
+export function useChangeSource(id: number) {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: (change: SourceChange) =>
+			api("patch", "/api/sources/{source_id}", {
+				path: { source_id: id },
+				body: change,
+			}),
+		networkMode: "always",
+		onSuccess: (saved) => {
+			queryClient.setQueryData<Source[]>(SOURCES_KEY, (sources) =>
+				sources?.map((source) => (source.id === id ? saved : source)),
+			);
+			// A new name changes the order.
+			void queryClient.invalidateQueries({ queryKey: SOURCES_KEY });
+		},
+	});
+}
+
+/** Rename, Article text Page | Feed, Pause or Resume, Fetch now and Delete;
+    each change saves at once. */
+function SourceDetails({
+	source,
+	onClose,
+}: {
+	source: Source;
+	onClose: () => void;
+}) {
+	// One per field, so that each shows the value it is saving.
+	const renaming = useChangeSource(source.id);
+	const choosing = useChangeSource(source.id);
+	const pausing = useChangeSource(source.id);
+	const onError = { onError: failed(t("sourceDetails.saveFailed")) };
+	const [name, setName] = useState(source.custom_title ?? "");
+	const [isDeleting, setDeleting] = useState(false);
+	const fetchNow = useMutation({
+		mutationFn: () =>
+			api("post", "/api/sources/{source_id}/fetch", {
+				path: { source_id: source.id },
+			}),
+		networkMode: "always",
+		onSuccess: () =>
+			showToast(t("sourceDetails.fetching", { name: source.title })),
+		onError: failed(t("sourceDetails.fetchFailed")),
+	});
+
+	// The name last sent, so that Enter then leaving the field saves once.
+	const sentName = useRef(source.custom_title ?? "");
+	const rename = (event?: FormEvent) => {
+		event?.preventDefault();
+		const custom = name.trim();
+		if (custom === sentName.current) return;
+		const previous = sentName.current;
+		sentName.current = custom;
+		renaming.mutate(
+			{ custom_title: custom },
+			{
+				onError: (error) => {
+					sentName.current = previous;
+					onError.onError(error);
+				},
+			},
+		);
+	};
+	// Closing the dialog while typing keeps the name too: the field may get
+	// no blur as it goes.
+	const renameOnClose = useRef(rename);
+	renameOnClose.current = rename;
+	useEffect(() => () => renameOnClose.current(), []);
+
+	// The value being saved shows at once.
+	const textFrom =
+		(choosing.isPending && choosing.variables.text_from) || source.text_from;
+	const isPaused =
+		(pausing.isPending ? pausing.variables.paused : null) ??
+		source.status === "paused";
+
+	return (
+		<>
+			<p className={styles.meta}>
+				{t(`kind.${source.kind}`)} ·{" "}
+				{lastNewLabel(source.last_new_at, Date.now())}
+			</p>
+			<form className={styles.name} onSubmit={rename}>
+				<TextField
+					label={t("sourceDetails.name")}
+					description={t("sourceDetails.nameHelp", {
+						title: source.feed_title,
+					})}
+					placeholder={source.feed_title}
+					value={name}
+					onChange={setName}
+					onBlur={() => rename()}
+					autoComplete="off"
+				/>
+			</form>
+			<div className={styles.field}>
+				<span className={styles.label}>{t("sourceDetails.address")}</span>
+				<span className={styles.url} dir="ltr">
+					{source.url}
+				</span>
+			</div>
+			<div className={styles.field}>
+				<span id={`text-from-${source.id}`} className={styles.label}>
+					{t("sourceDetails.textFrom")}
+				</span>
+				<SegmentedControl
+					aria-labelledby={`text-from-${source.id}`}
+					aria-describedby={`text-from-help-${source.id}`}
+					options={TEXT_FROM}
+					value={textFrom}
+					onChange={(value) => choosing.mutate({ text_from: value }, onError)}
+				/>
+				<span id={`text-from-help-${source.id}`} className={styles.help}>
+					{t("sourceDetails.textFromHelp")}
+				</span>
+			</div>
+			{isPaused && <p className={styles.meta}>{t("sourceDetails.paused")}</p>}
+			<div className={styles.buttons}>
+				<Button
+					onPress={() => fetchNow.mutate()}
+					isPending={fetchNow.isPending}
+					isDisabled={source.status !== "active" || isPaused}
+				>
+					{t("sourceDetails.fetchNow")}
+				</Button>
+				{/* A gone source is fetched again only with a new address. */}
+				{source.status !== "gone" && (
+					<Button
+						onPress={() => pausing.mutate({ paused: !isPaused }, onError)}
+					>
+						{t(isPaused ? "sourceDetails.resume" : "sourceDetails.pause")}
+					</Button>
+				)}
+				<Button variant="danger" onPress={() => setDeleting(true)}>
+					{t("sourceDetails.delete")}
+				</Button>
+			</div>
+			<DialogActions>
+				<Button variant="primary" onPress={onClose}>
+					{t("sourceDetails.done")}
+				</Button>
+			</DialogActions>
+			{/* Mounted while open only, so that it counts again each time. */}
+			{isDeleting && (
+				<DeleteSource source={source} onClose={() => setDeleting(false)} />
+			)}
+		</>
+	);
+}
+
+/** The confirmation, with what goes ("312 articles, 4 starred"); once
+    deleted, the stream opens. */
+function DeleteSource({
+	source,
+	onClose,
+}: {
+	source: Source;
+	onClose: () => void;
+}) {
+	const queryClient = useQueryClient();
+	const counts = useQuery({
+		queryKey: ["delete-preview", source.id],
+		queryFn: ({ signal }) =>
+			api("get", "/api/sources/{source_id}/delete-preview", {
+				signal,
+				path: { source_id: source.id },
+			}),
+		gcTime: 0,
+	});
+	const remove = useMutation({
+		mutationFn: () =>
+			api("delete", "/api/sources/{source_id}", {
+				path: { source_id: source.id },
+			}),
+		networkMode: "always",
+		onSuccess: () => {
+			navigate({ view: "stream", itemId: null });
+			showToast(t("sourceDetails.deleted", { name: source.title }));
+			// Its articles leave every list and count.
+			void queryClient.invalidateQueries({ queryKey: SOURCES_KEY });
+			void queryClient.invalidateQueries({ queryKey: STATUS_KEY });
+			void queryClient.invalidateQueries({ queryKey: ITEMS_KEY });
+		},
+		onError: failed(t("sourceDetails.deleteFailed")),
+	});
+
+	return (
+		<Dialog
+			title={t("sourceDetails.delete.title", { name: source.title })}
+			role="alertdialog"
+			isOpen
+			onOpenChange={(isOpen) => isOpen || onClose()}
+		>
+			{(close) => (
+				<>
+					<p>
+						{counts.data
+							? deleteSummary(counts.data)
+							: counts.isError
+								? counts.error.message
+								: t("sourceDetails.delete.loading")}
+					</p>
+					<DialogActions>
+						<Button onPress={close} isDisabled={remove.isPending}>
+							{t("dialog.cancel")}
+						</Button>
+						<Button
+							variant="danger"
+							onPress={() => remove.mutate()}
+							isDisabled={!counts.data}
+							isPending={remove.isPending}
+						>
+							{t("sourceDetails.delete.confirm")}
+						</Button>
+					</DialogActions>
+				</>
+			)}
+		</Dialog>
+	);
+}

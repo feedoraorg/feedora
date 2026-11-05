@@ -189,6 +189,7 @@ export type Source = {
 	unread: number;
 	error_since: string | null;
 	last_error: string | null;
+	last_new_at: string | null;
 	icon_url: string | null;
 };
 

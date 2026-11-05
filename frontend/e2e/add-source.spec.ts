@@ -36,6 +36,7 @@ function source(id: number, title: string, url = FEED): Source {
 		unread: 0,
 		error_since: null,
 		last_error: null,
+		last_new_at: null,
 		icon_url: null,
 	};
 }

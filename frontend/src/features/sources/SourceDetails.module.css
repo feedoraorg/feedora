@@ -1,0 +1,44 @@
+.meta {
+	margin: 0;
+	color: var(--color-text-muted);
+	font-size: var(--text-sm);
+}
+
+.name,
+.field {
+	display: grid;
+	gap: 6px;
+	margin-block-start: var(--space-2);
+	justify-items: start;
+}
+
+.name {
+	justify-items: stretch;
+}
+
+/* As ui/Field.module.css, for the fields that aren't text boxes. */
+.label {
+	font-size: var(--text-sm);
+	font-weight: var(--weight-semibold);
+}
+
+.help {
+	color: var(--color-text-muted);
+	font-size: var(--text-xs);
+	line-height: 1.45;
+}
+
+/* A long address wraps anywhere rather than widening the dialog. */
+.url {
+	max-inline-size: 100%;
+	color: var(--color-text-muted);
+	font-size: var(--text-sm);
+	overflow-wrap: anywhere;
+}
+
+.buttons {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-2);
+	margin-block-start: var(--space-4);
+}

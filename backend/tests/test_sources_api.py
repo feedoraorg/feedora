@@ -446,6 +446,7 @@ def test_add_stores_the_source_for_the_fetch_loop(run, call):
         "unread": 0,
         "error_since": None,
         "last_error": None,
+        "last_new_at": None,
         "icon_url": None,
     }
     [(kind, url, title, next_fetch_at)] = stored
@@ -589,6 +590,36 @@ def test_hidden_articles_are_not_counted_unread(run, call):
 
     status, sources = run(Site({}), body)
     assert (status, [s["unread"] for s in sources]) == (200, [1])
+
+
+def test_each_source_says_when_it_last_brought_a_new_article(run, call):
+    async def body(db, headers):
+        def source(name):
+            [source_id] = db.execute(
+                "INSERT INTO sources (kind, url, title, created_at)"
+                " VALUES ('rss', ?, ?, '2026-11-01T09:00:00Z') RETURNING id",
+                (f"https://{name}.example.com/feed", name),
+            ).fetchone()
+            return source_id
+
+        quiet, busy = source("a"), source("b")
+        source("c")  # No article yet.
+        old = datetime(2026, 10, 20, 8, tzinfo=UTC)
+        new = datetime(2026, 11, 1, 10, tzinfo=UTC)
+        store_entry(db, quiet, Entry("q", "https://a.example.com/1", "Q"), old)
+        store_entry(db, busy, Entry("b0", "https://b.example.com/0", "B0"), old)
+        store_entry(db, busy, Entry("b1", "https://b.example.com/1", "B1"), new)
+        # An article the quiet source had: new to the busy one only.
+        store_entry(db, busy, Entry("b2", "https://a.example.com/1", "Q"), new)
+        return await call(headers, "GET", "/api/sources")
+
+    status, sources = run(Site({}), body)
+    assert status == 200
+    assert [s["last_new_at"] for s in sources] == [
+        "2026-10-20T08:00:00Z",
+        "2026-11-01T10:00:00Z",
+        None,
+    ]
 
 
 def test_sources_need_a_session(app, asgi_get):
