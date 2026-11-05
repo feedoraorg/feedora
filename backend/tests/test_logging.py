@@ -3,12 +3,20 @@ import re
 import sys
 from datetime import UTC, datetime
 
-from feedora.core.logging import LineFormatter, setup_logging
+import pytest
+
+from feedora.core.logging import (
+    RECENT_PROBLEMS,
+    LineFormatter,
+    RecentProblems,
+    recent_problems,
+    setup_logging,
+)
 
 
-def make_record(message, fields=None, exc_info=None):
+def make_record(message, fields=None, exc_info=None, level=logging.WARNING):
     record = logging.LogRecord(
-        "feedora.sources", logging.WARNING, __file__, 1, message, None, exc_info
+        "feedora.sources", level, __file__, 1, message, None, exc_info
     )
     record.created = datetime(2026, 10, 29, 11, 34, 34, 500000, UTC).timestamp()
     if fields is not None:
@@ -77,3 +85,65 @@ def test_health_checks_stay_out_of_the_access_log(capsys):
         "GET /healthzx HTTP/1.1",
         "GET /api/status HTTP/1.1",
     ]
+
+
+def collect(handler, record):
+    """Through a logger, which applies the handler's level."""
+    logger = logging.Logger("feedora.sources", logging.DEBUG)
+    logger.addHandler(handler)
+    logger.handle(record)
+
+
+def test_recent_problems_keep_warnings_and_worse():
+    handler = RecentProblems()
+    for level in (logging.DEBUG, logging.INFO, logging.WARNING, logging.ERROR):
+        collect(handler, make_record(logging.getLevelName(level), level=level))
+    assert [p.message for p in handler.problems()] == ["WARNING", "ERROR"]
+
+
+def test_a_recent_problem_keeps_its_fields_as_text_and_the_error():
+    try:
+        raise TimeoutError("https://user:token@feed.example.com/rss")
+    except TimeoutError:
+        exc_info = sys.exc_info()
+    handler = RecentProblems()
+    handler.handle(make_record("Fetch failed", {"source": 3}, exc_info))
+    [problem] = handler.problems()
+    assert problem.time == datetime(2026, 10, 29, 11, 34, 34, 500000, UTC)
+    assert problem.level == "WARNING"
+    assert problem.module == "feedora.sources"
+    assert problem.message == "Fetch failed"
+    assert problem.fields["source"] == "3"
+    # Only the type: the message may hold an unmasked URL.
+    assert problem.error == "TimeoutError"
+
+
+def test_only_the_last_recent_problems_are_kept():
+    handler = RecentProblems()
+    for n in range(RECENT_PROBLEMS + 2):
+        handler.handle(make_record(str(n)))
+    problems = handler.problems()
+    assert len(problems) == RECENT_PROBLEMS == 500
+    assert (problems[0].message, problems[-1].message) == (
+        "2",
+        str(RECENT_PROBLEMS + 1),
+    )
+
+
+def test_stdout_only_records_are_not_kept():
+    handler = RecentProblems()
+    record = make_record("Setup code", {"code": "ABCD-EFGH"})
+    record.stdout_only = True
+    handler.handle(record)
+    assert handler.problems() == []
+
+
+@pytest.mark.parametrize("level", [logging.INFO, logging.ERROR])
+def test_recent_problems_keep_warnings_whatever_the_log_level(level, capsys):
+    setup_logging(level)
+    logging.getLogger("feedora.test").warning("Disk %s", "slow")
+    logging.getLogger("feedora.test").info("Started")
+    assert recent_problems.problems()[-1].message == "Disk slow"
+    assert [p.message for p in recent_problems.problems()].count("Started") == 0
+    out = capsys.readouterr().out
+    assert ("Disk slow" in out) == (level == logging.INFO)

@@ -1,10 +1,12 @@
 """The FastAPI app."""
 
 import logging
+import math
 import os
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from pathlib import Path
+from time import perf_counter
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException
 from fastapi.responses import FileResponse
@@ -56,6 +58,10 @@ SECURITY_HEADERS = {
 IMMUTABLE = "public, max-age=31536000, immutable"
 # Starlette's defaults already leave out event streams and compressed formats.
 GZIP_MINIMUM_BYTES = 1024
+# The list, reader and status answer within this at p95 (§14); slower requests
+# are logged as WARNING, so they show in the recent problems.
+SERVER_TARGET_SECONDS = 0.1
+SERVER_TARGETS = frozenset({listing.list_items, reader.get_item, status.status})
 
 
 def create_app(config: Config | None = None, static_dir: Path = STATIC_DIR) -> FastAPI:
@@ -77,6 +83,8 @@ def create_app(config: Config | None = None, static_dir: Path = STATIC_DIR) -> F
     app.add_middleware(_ResponseHeaders)
     app.add_middleware(RenewSessionCookie)
     app.add_middleware(GZipMiddleware, minimum_size=GZIP_MINIMUM_BYTES)
+    # Last, so that it times what every other layer adds.
+    app.add_middleware(_SlowRequests)
     app.include_router(health.router)
     # Login and setup are the only API routes open without a session.
     app.include_router(setup.router, prefix="/api")
@@ -169,6 +177,48 @@ class _ResponseHeaders:
             await send(message)
 
         await self.app(scope, receive, send_with_headers)
+
+
+class _SlowRequests:
+    """Logs the requests to a route with a server target that took longer, from
+    their arrival to the end of the response."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        start = perf_counter()
+        # None when the app failed or the client left before a response.
+        response_status = None
+
+        async def send_and_note_status(message: Message) -> None:
+            nonlocal response_status
+            if message["type"] == "http.response.start":
+                response_status = message["status"]
+            await send(message)
+
+        try:
+            await self.app(scope, receive, send_and_note_status)
+        finally:
+            self._check(scope, perf_counter() - start, response_status)
+
+    @staticmethod
+    def _check(scope: Scope, seconds: float, response_status: int | None) -> None:
+        # Routing sets it on the same scope, for the matched route.
+        endpoint = getattr(scope.get("route"), "endpoint", None)
+        if seconds > SERVER_TARGET_SECONDS and endpoint in SERVER_TARGETS:
+            # The path without its query, which only ever carries list options.
+            fields = {
+                "method": scope["method"],
+                "path": scope["path"],
+                "status": response_status,
+                # Rounded up: a slow request never shows as 100.
+                "ms": math.ceil(seconds * 1000),
+            }
+            log.warning("Slow request", extra={"fields": fields})
 
 
 class _HashedAssets(StaticFiles):

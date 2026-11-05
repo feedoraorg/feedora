@@ -15,6 +15,7 @@ from feedora.auth.passwords import verify_password
 from feedora.auth.setup import SetupCode
 from feedora.core.config import load_config
 from feedora.core.db import FILE_NAME
+from feedora.core.logging import RecentProblems
 
 LOGGED_CODE = re.compile(
     r"[2-9A-HJKMNP-TV-Z]{4}-[2-9A-HJKMNP-TV-Z]{4}-[2-9A-HJKMNP-TV-Z]{4}"
@@ -216,3 +217,14 @@ def test_of_two_simultaneous_setups_only_one_creates_the_account(env, asgi_get):
     replies = asyncio.run(requests())
     assert sorted(reply.status for reply in replies) == [204, 409]
     assert len(_rows(env, "SELECT * FROM users")) == 1
+
+
+def test_the_setup_code_stays_out_of_the_recent_problems(run):
+    handler = RecentProblems()
+    logging.getLogger().addHandler(handler)
+    try:
+        code, _ = run()
+    finally:
+        logging.getLogger().removeHandler(handler)
+    assert code
+    assert not any(code in str(p) for p in handler.problems())

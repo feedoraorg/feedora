@@ -1,11 +1,15 @@
 """Log lines on stdout: `<UTC ISO time> <LEVEL> <module> <message> key=value…`.
 
 Fields are passed as `log.info("Fetched", extra={"fields": {"source": 3}})`.
+The last WARNING+ records are also kept in memory for the System page, except
+those logged with `extra={"stdout_only": True}`, such as the setup code.
 """
 
 import logging
 import re
 import sys
+from collections import deque
+from dataclasses import dataclass
 from datetime import UTC, datetime
 
 _BARE_VALUE = re.compile(r'[^\s"=\\]+')
@@ -55,12 +59,67 @@ class _SkipHealthChecks(logging.Filter):
 
 _skip_health_checks = _SkipHealthChecks()
 
+RECENT_PROBLEMS = 500
+
+
+@dataclass(frozen=True)
+class Problem:
+    time: datetime
+    level: str
+    module: str
+    message: str
+    # Values as text, as on stdout: a record keeps no object alive.
+    fields: dict[str, str]
+    # The exception's type, e.g. `TimeoutError`. Its message may hold anything,
+    # such as an unmasked URL, so only stdout has it, with the traceback.
+    error: str | None
+
+
+class RecentProblems(logging.Handler):
+    """The last WARNING+ records, oldest first. They are lost on restart."""
+
+    def __init__(self, size: int = RECENT_PROBLEMS) -> None:
+        super().__init__(logging.WARNING)
+        self._problems: deque[Problem] = deque(maxlen=size)
+
+    def emit(self, record: logging.LogRecord) -> None:
+        if getattr(record, "stdout_only", False):
+            return
+        error = None
+        if record.exc_info and record.exc_info[1] is not None:
+            error = type(record.exc_info[1]).__qualname__
+        fields = getattr(record, "fields", None) or {}
+        self._problems.append(
+            Problem(
+                time=datetime.fromtimestamp(record.created, UTC),
+                level=record.levelname,
+                module=record.name,
+                message=record.getMessage(),
+                fields={key: str(value) for key, value in fields.items()},
+                error=error,
+            )
+        )
+
+    def problems(self) -> list[Problem]:
+        # emit() runs under the same lock, so the copy never sees one half done.
+        self.acquire()
+        try:
+            return list(self._problems)
+        finally:
+            self.release()
+
+
+# One per process, like the loggers it collects from.
+recent_problems = RecentProblems()
+
 
 def setup_logging(level: int) -> None:
-    """Send every logger, uvicorn's included, to stdout in the line format."""
+    """Send every logger, uvicorn's included, to stdout in the line format, and
+    keep the recent problems even when stdout shows only errors."""
     logging.getLogger("uvicorn.access").addFilter(_skip_health_checks)
     handler = logging.StreamHandler(sys.stdout)
     handler.setFormatter(LineFormatter())
+    handler.setLevel(level)
     root = logging.getLogger()
-    root.handlers[:] = [handler]
-    root.setLevel(level)
+    root.handlers[:] = [handler, recent_problems]
+    root.setLevel(min(level, logging.WARNING))
