@@ -371,6 +371,29 @@ def test_a_source_already_added_is_refused_without_fetching(run, call, stored, p
     assert site.asked == []
 
 
+def test_preview_for_a_source_accepts_its_own_feed_but_no_other(run, call):
+    site = Site({FEED_URL: httpx2.Response(200, headers=XML, content=RSS_FEED)})
+
+    async def body(db, headers):
+        [own, other] = [
+            db.execute(
+                "INSERT INTO sources (kind, url, title, created_at)"
+                " VALUES ('rss', ?, 'Old', '2026-11-01T09:00:00Z') RETURNING id",
+                (url,),
+            ).fetchone()[0]
+            for url in (FEED_URL, "https://other.example.com/feed")
+        ]
+        url = "/api/sources/preview"
+        return [
+            await call(headers, "POST", url, {"url": FEED_URL, "source_id": own}),
+            await call(headers, "POST", url, {"url": FEED_URL, "source_id": other}),
+        ]
+
+    [(status, preview), (refused, problem)] = run(site, body)
+    assert (status, preview["source"]["url"]) == (200, FEED_URL)
+    assert (refused, problem["code"]) == (409, "source_exists")
+
+
 def test_a_page_whose_feed_is_already_added_is_refused(run, call):
     site = Site(
         {
@@ -921,6 +944,22 @@ def test_a_new_url_is_checked_and_restarts_a_gone_source(run, call):
     assert starred == [("2026-11-01T10:00:00Z",)]
     # The fetch loop read the new feed at once, and so did the icon search.
     assert site.feeds_asked.count(OTHER_URL) == 3
+
+
+def test_a_gone_source_given_its_own_url_again_is_checked_and_restarted(run, call):
+    site = Site({FEED_URL: httpx2.Response(200, headers=XML, content=RSS_FEED)})
+
+    async def body(db, headers):
+        source_id = add_stored_source(
+            db, status="gone", error_since="2026-10-29T08:00:00Z", last_error="410"
+        )
+        return await call(
+            headers, "PATCH", f"/api/sources/{source_id}", {"url": FEED_URL}
+        )
+
+    status, changed = run(site, body)
+    assert (status, changed["status"], changed["last_error"]) == (200, "active", None)
+    assert site.feeds_asked.count(FEED_URL) >= 1
 
 
 def test_a_new_url_may_be_the_sources_own(run, call):

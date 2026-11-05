@@ -59,6 +59,13 @@ async function serveSource(page: Page, initial: Source) {
 			...(change.paused !== undefined && {
 				status: change.paused ? "paused" : "active",
 			}),
+			// A new URL makes a gone source active, with no errors.
+			...(change.url && {
+				url: change.url,
+				status: current.status === "gone" ? "active" : current.status,
+				error_since: null,
+				last_error: null,
+			}),
 		};
 		return route.fulfill({ json: current });
 	});
@@ -69,7 +76,25 @@ async function serveSource(page: Page, initial: Source) {
 	await page.route("/api/sources/2/delete-preview", (route) =>
 		route.fulfill({ json: { articles: 312, starred: 4 } }),
 	);
-	return { requests, changes };
+	const previewed: unknown[] = [];
+	await page.route("/api/sources/preview", (route) => {
+		const asked = route.request().postDataJSON();
+		previewed.push(asked);
+		return route.fulfill({
+			json: {
+				source: {
+					kind: "rss",
+					url: asked.url,
+					title: "Le Monde",
+					icon_url: null,
+					default_icon: "rss",
+					headlines: [],
+				},
+				feeds: [],
+			},
+		});
+	});
+	return { requests, changes, previewed };
 }
 
 async function openDetails(page: Page) {
@@ -185,4 +210,74 @@ test("Delete says what goes, then opens the stream", async ({ page }) => {
 	await expect(page).toHaveURL("/");
 	await expect(page.getByText("Deleted Le Monde.")).toBeVisible();
 	expect(requests).toEqual(["DELETE"]);
+});
+
+test("a source failing for 3 days says why, with Retry now", async ({
+	page,
+}) => {
+	const { requests } = await serveSource(
+		page,
+		source({
+			error_since: new Date(Date.now() - 4 * DAY).toISOString(),
+			last_error: "Connection refused",
+		}),
+	);
+	await page.goto("/source/2");
+	const notice = page.getByRole("region", { name: "Source problem" });
+	await expect(notice).toContainText("Can't be fetched for 4 days.");
+	await expect(notice).toContainText("Connection refused");
+	await page.evaluate(() => document.fonts.ready);
+	await settled(page);
+	const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+	expect(results.violations).toEqual([]);
+	await notice.getByRole("button", { name: "Retry now" }).click();
+	await expect(
+		page.getByText("Checking Le Monde for new articles."),
+	).toBeVisible();
+	expect(requests).toEqual(["fetch"]);
+});
+
+test("a gone source offers a new address, checked by a preview", async ({
+	page,
+}) => {
+	const { changes, previewed } = await serveSource(
+		page,
+		source({ status: "gone" }),
+	);
+	await page.goto("/source/2");
+	const notice = page.getByRole("region", { name: "Source problem" });
+	await expect(notice).toBeVisible();
+	await page.evaluate(() => document.fonts.ready);
+	await settled(page);
+	const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+	expect(results.violations).toEqual([]);
+	await notice.getByRole("button", { name: "Edit URL" }).click();
+	const dialog = page.getByRole("dialog", { name: "Source details" });
+	const address = dialog.getByRole("textbox", { name: "Address" });
+	// The shown URL hides credentials, so it must be typed again.
+	await expect(address).toHaveValue("");
+	await expect(address).toBeFocused();
+	await address.fill("https://feedora.example.com/new.xml");
+	await dialog.getByRole("button", { name: "Preview" }).click();
+	await dialog.getByRole("button", { name: "Save" }).click();
+	await expect(page.getByText("New address saved.")).toBeVisible();
+	// Back on the details, and the source is no longer gone.
+	await expect(dialog.getByRole("button", { name: "Edit URL" })).toBeFocused();
+	await expect(notice).toHaveCount(0);
+	expect(previewed).toEqual([
+		{ url: "https://feedora.example.com/new.xml", source_id: 2 },
+	]);
+	expect(changes).toEqual([{ url: "https://feedora.example.com/new.xml" }]);
+});
+
+test("a gone source's Delete asks first", async ({ page }) => {
+	await serveSource(page, source({ status: "gone" }));
+	await page.goto("/source/2");
+	await page
+		.getByRole("region", { name: "Source problem" })
+		.getByRole("button", { name: "Delete" })
+		.click();
+	await expect(
+		page.getByRole("alertdialog", { name: "Delete Le Monde?" }),
+	).toContainText("312 articles, 4 starred");
 });

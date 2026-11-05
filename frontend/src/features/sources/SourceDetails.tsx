@@ -13,6 +13,7 @@ import { TextField } from "../../ui/TextField";
 import { showToast } from "../../ui/toasts";
 import { ITEMS_KEY } from "../list/items";
 import { isNetworkError, STATUS_KEY } from "../status/status";
+import { AddSourceForm } from "./AddSourceForm";
 import styles from "./SourceDetails.module.css";
 import { deleteSummary, lastNewLabel, SOURCES_KEY } from "./sources";
 import { useSources } from "./useSources";
@@ -27,9 +28,23 @@ const failed = (message: string) => (error: unknown) => {
 	if (!isNetworkError(error)) showToast(message);
 };
 
+/** What the dialog opens on: the details, the address form, or the delete
+    confirmation over the details. */
+export type DetailsMode = "details" | "editUrl" | "delete";
+
+export type SourceDetailsProps = {
+	id: number;
+	/** Open while set; the source's notice opens it too. */
+	mode: DetailsMode | null;
+	onModeChange: (mode: DetailsMode | null) => void;
+};
+
 /** The source view's "Source details" button and dialog. */
-export function SourceDetailsButton({ id }: { id: number }) {
-	const [isOpen, setOpen] = useState(false);
+export function SourceDetailsButton({
+	id,
+	mode,
+	onModeChange,
+}: SourceDetailsProps) {
 	const source = useSources().data?.find((source) => source.id === id);
 	return (
 		<>
@@ -37,15 +52,21 @@ export function SourceDetailsButton({ id }: { id: number }) {
 				label={t("sourceDetails.open")}
 				icon={<SlidersIcon />}
 				isDisabled={!source}
-				onPress={() => setOpen(true)}
+				onPress={() => onModeChange("details")}
 			/>
 			{source && (
 				<Dialog
 					title={t("sourceDetails.title")}
-					isOpen={isOpen}
-					onOpenChange={setOpen}
+					isOpen={mode !== null}
+					onOpenChange={(isOpen) => isOpen || onModeChange(null)}
 				>
-					{(close) => <SourceDetails source={source} onClose={close} />}
+					{(close) => (
+						<SourceDetails
+							source={source}
+							initial={mode ?? "details"}
+							onClose={close}
+						/>
+					)}
 				</Dialog>
 			)}
 		</>
@@ -72,13 +93,15 @@ export function useChangeSource(id: number) {
 	});
 }
 
-/** Rename, Article text Page | Feed, Pause or Resume, Fetch now and Delete;
-    each change saves at once. */
+/** Rename, edit URL, Article text Page | Feed, Pause or Resume, Fetch now
+    and Delete; each change saves at once. */
 function SourceDetails({
 	source,
+	initial,
 	onClose,
 }: {
 	source: Source;
+	initial: DetailsMode;
 	onClose: () => void;
 }) {
 	// One per field, so that each shows the value it is saving.
@@ -87,7 +110,14 @@ function SourceDetails({
 	const pausing = useChangeSource(source.id);
 	const onError = { onError: failed(t("sourceDetails.saveFailed")) };
 	const [name, setName] = useState(source.custom_title ?? "");
-	const [isDeleting, setDeleting] = useState(false);
+	const [isDeleting, setDeleting] = useState(initial === "delete");
+	const [isEditingUrl, setEditingUrl] = useState(initial === "editUrl");
+	// Focus returns to Edit URL once the address form closes.
+	const [wasEditingUrl, setWasEditingUrl] = useState(false);
+	const closeUrlForm = () => {
+		setEditingUrl(false);
+		setWasEditingUrl(true);
+	};
 	const fetchNow = useMutation({
 		mutationFn: () =>
 			api("post", "/api/sources/{source_id}/fetch", {
@@ -130,6 +160,21 @@ function SourceDetails({
 		(pausing.isPending ? pausing.variables.paused : null) ??
 		source.status === "paused";
 
+	if (isEditingUrl) {
+		// The same paste and preview as adding a source.
+		return (
+			<AddSourceForm
+				source={source}
+				autoFocus
+				onCancel={closeUrlForm}
+				onAdded={() => {
+					closeUrlForm();
+					showToast(t("sourceDetails.urlSaved"));
+				}}
+			/>
+		);
+	}
+
 	return (
 		<>
 			<p className={styles.meta}>
@@ -154,6 +199,13 @@ function SourceDetails({
 				<span className={styles.url} dir="ltr">
 					{source.url}
 				</span>
+				<Button
+					variant="quiet"
+					autoFocus={wasEditingUrl}
+					onPress={() => setEditingUrl(true)}
+				>
+					{t("sourceDetails.editUrl")}
+				</Button>
 			</div>
 			<div className={styles.field}>
 				<span id={`text-from-${source.id}`} className={styles.label}>

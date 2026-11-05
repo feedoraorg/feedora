@@ -1,5 +1,5 @@
 import { type InfiniteData, useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useRef } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import type { ListView } from "../../app/boot";
 import type { ListRoute } from "../../app/router";
 import type { ItemPage } from "../../lib/apiTypes";
@@ -7,7 +7,12 @@ import { t } from "../../lib/i18n";
 import { useMediaQuery } from "../../lib/media";
 import { Banner } from "../../ui/Banner";
 import { SegmentedControl } from "../../ui/SegmentedControl";
-import { SourceDetailsButton } from "../sources/SourceDetails";
+import {
+	type DetailsMode,
+	SourceDetailsButton,
+} from "../sources/SourceDetails";
+import { SourceNotice } from "../sources/SourceNotice";
+import { useSources } from "../sources/useSources";
 import { useStatus } from "../status/useStatus";
 import { useUnreadOnly } from "./filter";
 import { ItemList } from "./ItemList";
@@ -44,6 +49,10 @@ export function ListPane({
 	const [unread, setUnread] = useUnreadOnly(view);
 	const pane = useRef<HTMLElement>(null);
 	const count = newCount(view, status);
+	const [details, setDetails] = useState<DetailsMode | null>(null);
+	const source = useSources().data?.find(
+		(source) => view.view === "source" && source.id === view.id,
+	);
 	// On a phone the reader takes the list's place (Shell.module.css).
 	const isHidden = useMediaQuery("(width < 768px)") && route.itemId !== null;
 
@@ -80,13 +89,20 @@ export function ListPane({
 				name={name ?? ""}
 				hasShortcut={!isHidden}
 			/>
-			{view.view === "source" && <SourceDetailsButton id={view.id} />}
+			{view.view === "source" && (
+				<SourceDetailsButton
+					id={view.id}
+					mode={details}
+					onModeChange={setDetails}
+				/>
+			)}
 		</>
 	);
 
 	return (
 		<section ref={pane} className={className} aria-label={t("pane.list")}>
 			{header(controls)}
+			{source && <SourceNotice source={source} onOpen={setDetails} />}
 			{/* Over the rows, so that it never moves what the user is reading. */}
 			<div
 				role="status"

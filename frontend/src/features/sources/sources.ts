@@ -3,9 +3,14 @@ import { t } from "../../lib/i18n";
 
 export const SOURCES_KEY = ["sources"] as const;
 
+/** What replaces the credentials of a URL the server sends (core/http.py). */
+export const MASK = "***";
+
+const DAY = 24 * 60 * 60 * 1000;
+
 /** How long every fetch of a source must have failed before it shows a
     warning. */
-export const WARNING_AFTER = 3 * 24 * 60 * 60 * 1000;
+export const WARNING_AFTER = 3 * DAY;
 
 export type SourceState = "failing" | "paused" | "gone";
 
@@ -19,7 +24,14 @@ export function sourceState(
 	return since && now - since >= WARNING_AFTER ? "failing" : null;
 }
 
-const DAY = 24 * 60 * 60 * 1000;
+/** For how many whole days every fetch of the source has failed. */
+export function failingDays(
+	source: Pick<Source, "error_since">,
+	now: number,
+): number {
+	const since = source.error_since && Date.parse(source.error_since);
+	return since ? Math.max(0, Math.floor((now - since) / DAY)) : 0;
+}
 
 /** "Last new article: N days ago" at time `now`, for a quiet feed. */
 export function lastNewLabel(lastNewAt: string | null, now: number): string {

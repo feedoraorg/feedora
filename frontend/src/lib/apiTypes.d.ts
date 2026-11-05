@@ -235,6 +235,11 @@ export type TitlePattern = {
 	terms: string[];
 };
 
+export type ToPreview = {
+	url: string;
+	source_id?: number | null;
+};
+
 export type View = "stream" | "source" | "starred";
 
 export interface paths {
@@ -343,7 +348,7 @@ export interface paths {
 		post: {
 			path: never;
 			query: never;
-			body: Pasted;
+			body: ToPreview;
 			response: Preview;
 		};
 	};

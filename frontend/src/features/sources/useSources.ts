@@ -2,14 +2,16 @@ import { useIsMutating, useMutation, useQuery } from "@tanstack/react-query";
 import { api } from "../../lib/api";
 import { t } from "../../lib/i18n";
 import { showToast } from "../../ui/toasts";
-import { isNetworkError } from "../status/status";
+import { isNetworkError, STATUS_INTERVAL } from "../status/status";
 import { SOURCES_KEY } from "./sources";
 
-/** Every source, sorted by name. */
-export function useSources() {
+/** Every source, sorted by name. `isWatched`: fetched again with each
+    status poll, while a source's state may change. */
+export function useSources({ isWatched = false } = {}) {
 	return useQuery({
 		queryKey: SOURCES_KEY,
 		queryFn: ({ signal }) => api("get", "/api/sources", { signal }),
+		refetchInterval: isWatched && STATUS_INTERVAL,
 	});
 }
 

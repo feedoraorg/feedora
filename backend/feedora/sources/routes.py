@@ -58,6 +58,11 @@ class Pasted(BaseModel):
     url: str = Field(max_length=MAX_URL_LENGTH)
 
 
+class ToPreview(Pasted):
+    # The source being given a new URL, which may read the same feed already.
+    source_id: int | None = None
+
+
 class Headline(BaseModel):
     title: str
     url: str
@@ -135,10 +140,13 @@ class DeletePreview(BaseModel):
 
 @router.post("/preview")
 async def preview(
-    body: Pasted, request: Request, _: Annotated[Session, Depends(require_session)]
+    body: ToPreview,
+    request: Request,
+    _: Annotated[Session, Depends(require_session)],
 ) -> Preview:
-    """What adding the pasted URL would give. Stores nothing."""
-    found = await _discover(request, body.url.strip())
+    """What adding the pasted URL, or giving it to source `source_id`, would
+    give. Stores nothing."""
+    found = await _discover(request, body.url.strip(), body.source_id)
     if isinstance(found, list):
         return Preview(
             source=None, feeds=[FeedChoice(url=f.url, title=f.title) for f in found]
@@ -215,11 +223,14 @@ async def change(
     new URL. A new URL makes the source active again if it was gone, and due at
     once."""
     db = request.app.state.db.writer
-    _status_of(db, source_id)
+    is_gone = _status_of(db, source_id) == "gone"
     found = None
     url = body.url.strip() if body.url is not None else None
-    if url is not None and url == _masked_url(db, source_id):
-        # The URL as shown, sent back unchanged: the stored one stays.
+    # The URL as shown, sent back unchanged: the stored one stays. Without
+    # credentials, saving a gone source's own URL checks it again, as when its
+    # site is back.
+    unchanged = url is not None and url == _masked_url(db, source_id)
+    if unchanged and (MASK in url or not is_gone):
         url = None
     if url is not None:
         if MASK in url:

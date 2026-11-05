@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 import { hasMessage } from "../../lib/i18n";
 import {
 	deleteSummary,
+	failingDays,
 	lastNewLabel,
 	sourceState,
 	WARNING_AFTER,
@@ -58,4 +59,11 @@ test("the delete confirmation says what goes", () => {
 	expect(deleteSummary({ articles: 0, starred: 0 })).toBe(
 		"No article is found only in this source, so no article is deleted.",
 	);
+});
+
+test("a failing source counts the whole days since its first failure", () => {
+	const day = 24 * 60 * 60 * 1000;
+	expect(failingDays({ error_since: null }, now)).toBe(0);
+	expect(failingDays({ error_since: ago(4 * day - 1000) }, now)).toBe(3);
+	expect(failingDays({ error_since: ago(4 * day) }, now)).toBe(4);
 });

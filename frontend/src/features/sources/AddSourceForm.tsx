@@ -10,7 +10,7 @@ import { TextField } from "../../ui/TextField";
 import { STATUS_KEY } from "../status/status";
 import styles from "./AddSourceForm.module.css";
 import { SourceIcon } from "./SourceIcon";
-import { SOURCES_KEY } from "./sources";
+import { MASK, SOURCES_KEY } from "./sources";
 
 export type AddSourceFormProps = {
 	/** Runs once the source is added; the form is then empty again. */
@@ -18,6 +18,9 @@ export type AddSourceFormProps = {
 	/** Shown before Add, as in a dialog. */
 	onCancel?: () => void;
 	autoFocus?: boolean;
+	/** Gives this source the previewed URL instead of adding one, with Save
+	    in place of Add. */
+	source?: Source;
 };
 
 type Step = "previewing" | "choosing" | "adding" | null;
@@ -28,9 +31,13 @@ export function AddSourceForm({
 	onAdded,
 	onCancel,
 	autoFocus,
+	source: editing,
 }: AddSourceFormProps) {
 	const queryClient = useQueryClient();
-	const [url, setUrl] = useState("");
+	// A URL with hidden credentials must be typed again in full.
+	const [url, setUrl] = useState(
+		editing && !editing.url.includes(MASK) ? editing.url : "",
+	);
 	// The feeds of the pasted page, when it links to several.
 	const [feeds, setFeeds] = useState<FeedChoice[]>([]);
 	const [chosen, setChosen] = useState<string | null>(null);
@@ -67,7 +74,9 @@ export function AddSourceForm({
 	};
 
 	const preview = (pasted: string) =>
-		api("post", "/api/sources/preview", { body: { url: pasted } });
+		api("post", "/api/sources/preview", {
+			body: { url: pasted, source_id: editing?.id },
+		});
 
 	const submit = async (event: FormEvent<HTMLFormElement>) => {
 		event.preventDefault();
@@ -102,9 +111,12 @@ export function AddSourceForm({
 		const added = await run(
 			"adding",
 			async () => {
-				const stored = await api("post", "/api/sources", {
-					body: { url: source.url },
-				});
+				const stored = editing
+					? await api("patch", "/api/sources/{source_id}", {
+							path: { source_id: editing.id },
+							body: { url: source.url },
+						})
+					: await api("post", "/api/sources", { body: { url: source.url } });
 				// Even when the dialog closed meanwhile: the source is stored.
 				void queryClient.invalidateQueries({ queryKey: SOURCES_KEY });
 				void queryClient.invalidateQueries({ queryKey: STATUS_KEY });
@@ -188,7 +200,7 @@ export function AddSourceForm({
 					isPending={pending === "adding"}
 					onPress={add}
 				>
-					{t("addSource.add")}
+					{t(editing ? "addSource.save" : "addSource.add")}
 				</Button>
 			</DialogActions>
 		</form>
