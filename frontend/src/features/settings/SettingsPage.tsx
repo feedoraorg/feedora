@@ -155,12 +155,15 @@ export function SettingsPage({ section: hash, header }: SettingsPageProps) {
 					>
 						{t(`settings.${shown}`)}
 					</h2>
-					<Suspense>
-						<SectionContent
-							section={shown}
-							onSaved={() => setSaves((n) => n + 1)}
-						/>
-					</Suspense>
+					{/* Hidden behind a phone's menu, so not rendered there. */}
+					{(open || !isPhone) && (
+						<Suspense>
+							<SectionContent
+								section={shown}
+								onSaved={() => setSaves((n) => n + 1)}
+							/>
+						</Suspense>
+					)}
 				</section>
 			</div>
 		</>

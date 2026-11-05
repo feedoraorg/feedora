@@ -127,10 +127,14 @@ test("a phone shows the menu, then the section in its place", async ({
 	await expect(
 		page.getByRole("heading", { name: "Appearance", level: 2 }),
 	).toBeFocused();
+	await expect(page.getByText("Reader text size")).toBeVisible();
 	await expect(page.getByRole("button", { name: "Show sidebar" })).toBeHidden();
 
 	await page.getByRole("button", { name: "All settings" }).click();
 	await expect(page).toHaveURL("/settings");
+	// Behind the menu, the first section isn't rendered: it would slow the
+	// page's load.
+	await expect(page.getByText("Time zone")).toHaveCount(0);
 	await expect(
 		menu(page).getByRole("link", { name: "Appearance" }),
 	).toBeFocused();
