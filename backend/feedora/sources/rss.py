@@ -49,6 +49,7 @@ MAX_FEED_LINKS = 20
 class Rss:
     name: Kind = "rss"
     default_icon = "rss"
+    site_icons = True
 
     def accepts(self, url: str) -> bool:
         """Any http(s) URL: the kinds with their own sites are asked first."""
@@ -155,6 +156,7 @@ def parse(fetched: Fetched, url: str) -> Feed | None:
         title=_text(channel, "title") or urlsplit(url).hostname or url,
         entries=tuple(entries[:MAX_ENTRIES]),
         icon_url=_icon_url(channel),
+        site_url=_site_url(channel),
     )
 
 
@@ -166,6 +168,12 @@ def _icon_url(channel: Mapping[str, Any]) -> str | None:
         if isinstance(value, str) and urlsplit(value.strip()).scheme == "https":
             return value.strip()
     return None
+
+
+def _site_url(channel: Mapping[str, Any]) -> str | None:
+    """The site the feed is for: RSS's `<link>`, Atom's alternate link."""
+    link = channel.get("link")
+    return link.strip() if isinstance(link, str) and is_web(link.strip()) else None
 
 
 _UNDATED = datetime.min.replace(tzinfo=UTC)
@@ -217,7 +225,7 @@ def _time(value: struct_time | None) -> datetime | None:
 def feed_links(fetched: Fetched) -> list[FeedLink]:
     """The RSS and Atom links in a page's head, in order and without repeats."""
     finder = _LinkFinder()
-    finder.feed(_decode(fetched))
+    finder.feed(decode(fetched))
     finder.close()
     links: dict[str, FeedLink] = {}
     for href, title in finder.found:
@@ -237,7 +245,7 @@ _BOMS = (
 )
 
 
-def _decode(fetched: Fetched) -> str:
+def decode(fetched: Fetched) -> str:
     """A page's text: its byte-order mark wins, then its header's charset."""
     for bom, encoding in _BOMS:
         if fetched.body.startswith(bom):

@@ -446,6 +446,7 @@ def test_add_stores_the_source_for_the_fetch_loop(run, call):
         "unread": 0,
         "error_since": None,
         "last_error": None,
+        "has_icon": False,
     }
     [(kind, url, title, next_fetch_at)] = stored
     assert (kind, url, title) == ("rss", FEED_URL, "Le Journal d'exemple")
@@ -649,19 +650,25 @@ def item_count(db) -> int:
     return db.execute("SELECT count(*) FROM items").fetchone()[0]
 
 
+def icon_searched(db) -> bool:
+    return db.execute(
+        "SELECT count(*) = count(icon_fetched_at) FROM sources"
+    ).fetchone()[0]
+
+
 def test_the_fetch_loop_imports_a_new_source_at_once(run, call):
     site = Site({FEED_URL: httpx2.Response(200, headers=XML, content=RSS_FEED)})
 
     async def body(db, headers):
         await call(headers, "POST", "/api/sources", {"url": FEED_URL})
-        await until(lambda: item_count(db) > 0)
+        await until(lambda: item_count(db) > 0 and icon_searched(db))
         return db.execute("SELECT last_fetch_at, error_count FROM sources").fetchone()
 
     last_fetch_at, error_count = run(site, body)
     assert last_fetch_at is not None
     assert error_count == 0
-    # Add's own fetch, then the loop's.
-    assert site.feeds_asked == [FEED_URL, FEED_URL]
+    # Add's own fetch, then the loop's and the icon search's.
+    assert site.feeds_asked == [FEED_URL, FEED_URL, FEED_URL]
 
 
 def test_new_articles_are_extracted(run, call):
@@ -685,11 +692,14 @@ def add_fetched_source(db, url: str, fetched_ago: timedelta) -> int:
     now = datetime.now(UTC)
     [source_id] = db.execute(
         "INSERT INTO sources (kind, url, title, next_fetch_at, last_fetch_at,"
-        " created_at) VALUES ('rss', ?, 'Blog', ?, ?, ?) RETURNING id",
+        " icon_fetched_at, created_at) VALUES ('rss', ?, 'Blog', ?, ?, ?, ?)"
+        " RETURNING id",
         (
             url,
             db_time(now + timedelta(hours=1)),
             db_time(now - fetched_ago),
+            # Its icon is searched for no sooner than in 30 days.
+            db_time(now),
             db_time(now),
         ),
     ).fetchone()
@@ -855,7 +865,7 @@ def test_a_new_url_is_checked_and_restarts_a_gone_source(run, call):
         status, changed = await call(
             headers, "PATCH", f"/api/sources/{source_id}", {"url": OTHER_URL}
         )
-        await until(lambda: item_count(db) > 1)
+        await until(lambda: item_count(db) > 1 and icon_searched(db))
         starred = db.execute("SELECT starred_at FROM item_state").fetchall()
         return status, changed, stored_source(db, source_id), starred
 
@@ -878,8 +888,8 @@ def test_a_new_url_is_checked_and_restarts_a_gone_source(run, call):
     assert (errors, since, error) == (0, None, None)
     assert etag != '"old"'
     assert starred == [("2026-11-01T10:00:00Z",)]
-    # The fetch loop read the new feed at once.
-    assert site.feeds_asked.count(OTHER_URL) == 2
+    # The fetch loop read the new feed at once, and so did the icon search.
+    assert site.feeds_asked.count(OTHER_URL) == 3
 
 
 def test_a_new_url_may_be_the_sources_own(run, call):
@@ -1120,3 +1130,20 @@ def test_changing_and_deleting_need_feedoras_own_origin(run, call):
     statuses, stored = run(Site({}), body)
     assert statuses == [403, 403]
     assert stored[5] == "active"
+
+
+def test_a_new_url_drops_the_old_icon(run, call):
+    site = Site({OTHER_URL: httpx2.Response(200, headers=XML, content=RSS_FEED)})
+
+    async def body(db, headers):
+        source_id = add_stored_source(
+            db, icon=b"GIF89a", icon_type="image/gif", icon_fetched_at=db_time(NOW)
+        )
+        await call(headers, "PATCH", f"/api/sources/{source_id}", {"url": OTHER_URL})
+        # Searched again at once, for the new feed's site.
+        await until(lambda: icon_searched(db))
+        return db.execute("SELECT icon, icon_type FROM sources").fetchone()
+
+    assert run(site, body) == (None, None)
+    # The site the new feed names.
+    assert "https://blog.example.com/favicon.ico" in site.asked

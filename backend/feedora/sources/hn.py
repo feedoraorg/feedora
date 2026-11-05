@@ -157,6 +157,8 @@ def _second(value: str) -> int | None:
 class HackerNews:
     name: Kind = "hn"
     default_icon = "hn"
+    # The stories come from every site; the source's icon is the kind's own.
+    site_icons = False
 
     def accepts(self, url: str) -> bool:
         """Any http(s) URL on HN or its search: those that map to no query are

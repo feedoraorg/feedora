@@ -14,6 +14,7 @@ const source: Source = {
 	unread: 5,
 	error_since: null,
 	last_error: null,
+	has_icon: false,
 };
 
 const status: Status = {

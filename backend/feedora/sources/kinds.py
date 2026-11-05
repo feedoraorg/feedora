@@ -19,6 +19,8 @@ class Feed:
     entries: tuple[Entry, ...]
     icon_url: str | None = None
     """The https icon or logo the feed declares, if any."""
+    site_url: str | None = None
+    """The web site the feed is for, whose page declares the site's icons."""
 
 
 @dataclass(frozen=True)
@@ -69,6 +71,8 @@ class SourceKind(Protocol):
     """The value of `sources.kind`."""
     default_icon: str
     """The frontend icon shown for a source of this kind that has none."""
+    site_icons: bool
+    """Whether its sources show their site's icon, else always the default one."""
 
     def accepts(self, url: str) -> bool:
         """Whether a pasted URL is for this kind."""

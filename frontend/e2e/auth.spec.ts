@@ -18,6 +18,7 @@ const SOURCE: Source = {
 	unread: 0,
 	error_since: null,
 	last_error: null,
+	has_icon: false,
 };
 
 const PROBLEM = "application/problem+json";

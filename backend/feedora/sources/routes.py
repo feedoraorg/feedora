@@ -7,12 +7,13 @@ and its first fetch imports what the feed holds then, through the filters. A new
 URL for a source is checked by the same fetch, and keeps its articles and name.
 """
 
+import hashlib
 import logging
 import sqlite3
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Path, Request
+from fastapi import APIRouter, Depends, Path, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from feedora.auth.sessions import Session, require_session
@@ -41,6 +42,11 @@ HEADLINES = 5
 MAX_URL_LENGTH = 4096
 # As feed titles are cut.
 MAX_TITLE_LENGTH = 300
+
+# The policy of a served icon, in place of the app's.
+ICON_POLICY = (
+    "sandbox; default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'"
+)
 
 SourceStatus = Literal["active", "paused", "gone"]
 TextFrom = Literal["page", "feed"]
@@ -99,6 +105,9 @@ class Source(BaseModel):
     # Since when every fetch has failed, and the last failure.
     error_since: str | None
     last_error: str | None
+    # Whether `/api/sources/{id}/icon` has the site's icon; without one, the
+    # frontend shows the kind's default icon.
+    has_icon: bool
 
 
 class SourceChange(BaseModel):
@@ -168,6 +177,7 @@ async def add(
         (kind.name, feed.url, feed.title, now, now),
     ).fetchone()
     request.app.state.fetch_job.wake()
+    request.app.state.icon_job.wake()
     [source] = _sources(db, session.user_id, source_id)
     return source
 
@@ -225,11 +235,12 @@ async def change(
         if found is not None:
             kind, feed = found
             status = "active" if status == "gone" else status
-            # The old feed's validators and errors don't apply to the new one.
+            # The old feed's validators, errors and icon don't apply to the new one.
             db.execute(
                 "UPDATE sources SET kind = ?, url = ?, status = ?, etag = NULL,"
                 " last_modified = NULL, next_fetch_at = ?, error_count = 0,"
-                " error_since = NULL, last_error = NULL WHERE id = ?",
+                " error_since = NULL, last_error = NULL, icon = NULL,"
+                " icon_type = NULL, icon_fetched_at = NULL WHERE id = ?",
                 (kind.name, feed.url, status, db_time(datetime.now(UTC)), source_id),
             )
             log.info(
@@ -259,6 +270,8 @@ async def change(
             )
     # A resumed source is due if its time passed while it was paused.
     request.app.state.fetch_job.wake()
+    if found is not None:
+        request.app.state.icon_job.wake()
     [source] = _sources(db, session.user_id, source_id)
     return source
 
@@ -303,6 +316,44 @@ async def delete(source_id: SourceId, request: Request) -> None:
     log.info(
         "Source deleted", extra={"fields": {"source": source_id, "articles": articles}}
     )
+
+
+@router.get(
+    "/{source_id}/icon",
+    response_class=Response,
+    responses={
+        200: {"content": {"image/*": {}}, "description": "The site's icon."},
+        304: {"description": "The icon the browser has is current."},
+    },
+)
+async def icon(source_id: SourceId, request: Request) -> Response:
+    """The site's icon, as stored, for `<img>` only. Not found when the source
+    has none: the frontend then shows the kind's default icon."""
+    row = request.app.state.db.reader.execute(
+        "SELECT icon, icon_type FROM sources WHERE id = ? AND icon IS NOT NULL",
+        (source_id,),
+    ).fetchone()
+    if row is None:
+        raise Problem(404, "not_found", "This source has no icon.")
+    body, media_type = row
+    etag = f'"{hashlib.sha256(body).hexdigest()[:16]}"'
+    headers = {
+        "ETag": etag,
+        # Asked again each time: the icon changes at most every 30 days, but
+        # the browser can't know when, and a 304 is cheap.
+        "Cache-Control": "private, no-cache",
+        # A fetched file, opened on its own, may be an SVG with scripts: it
+        # runs sandboxed, with no script, origin or loads, and can't be framed.
+        "Content-Security-Policy": ICON_POLICY,
+    }
+    if etag in _etags(request.headers.get("If-None-Match", "")):
+        return Response(status_code=304, headers=headers)
+    return Response(body, media_type=media_type, headers=headers)
+
+
+def _etags(header: str) -> set[str]:
+    """The ETags of an If-None-Match header, weak ones compared as strong."""
+    return {tag.strip().removeprefix("W/") for tag in header.split(",")}
 
 
 @router.get("")
@@ -427,7 +478,7 @@ def _sources(
         "  LEFT JOIN item_state st ON st.item_id = a.item_id AND st.user_id = :user"
         "  WHERE a.source_id = s.id AND st.read_at IS NULL"
         "  AND a.item_id NOT IN (SELECT id FROM items WHERE hidden_at IS NOT NULL)),"
-        " s.error_since, s.last_error"
+        " s.error_since, s.last_error, s.icon IS NOT NULL"
         " FROM sources s WHERE :id IS NULL OR s.id = :id"
         " ORDER BY coalesce(s.custom_title, s.title) COLLATE NOCASE, s.id",
         {"user": user_id, "id": source_id},
@@ -445,6 +496,7 @@ def _sources(
             unread=unread,
             error_since=error_since,
             last_error=last_error,
+            has_icon=bool(has_icon),
         )
         for (
             id,
@@ -458,5 +510,6 @@ def _sources(
             unread,
             error_since,
             last_error,
+            has_icon,
         ) in rows
     ]

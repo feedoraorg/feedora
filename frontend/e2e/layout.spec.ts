@@ -22,6 +22,7 @@ function source(id: number, title: string, fields: Partial<Source> = {}) {
 		unread: 0,
 		error_since: null,
 		last_error: null,
+		has_icon: false,
 		...fields,
 	} satisfies Source;
 }

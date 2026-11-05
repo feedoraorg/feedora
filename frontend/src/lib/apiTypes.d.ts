@@ -189,6 +189,7 @@ export type Source = {
 	unread: number;
 	error_since: string | null;
 	last_error: string | null;
+	has_icon: boolean;
 };
 
 export type SourceChange = {
@@ -403,6 +404,16 @@ export interface paths {
 			query: never;
 			body: never;
 			response: DeletePreview;
+		};
+	};
+	"/api/sources/{source_id}/icon": {
+		get: {
+			path: {
+				source_id: number;
+			};
+			query: never;
+			body: never;
+			response: unknown;
 		};
 	};
 	"/api/filters/hidden": {

@@ -29,6 +29,7 @@ from feedora.items import listing, reader, state
 from feedora.items.extraction import EXTRACT_JOB, ExtractLoop
 from feedora.sources import routes as sources
 from feedora.sources.fetching import FetchLoop
+from feedora.sources.icons import ICON_JOB, IconLoop
 from feedora.system import health, status
 
 log = logging.getLogger(__name__)
@@ -127,6 +128,7 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
     fetching.spread_overdue()
     app.state.fetch_job = app.state.jobs.add(settings.FETCH_JOB, fetching.run_pass)
     app.state.jobs.add(EXTRACT_JOB, ExtractLoop(app.state).run_pass)
+    app.state.icon_job = app.state.jobs.add(ICON_JOB, IconLoop(app.state).run_pass)
     app.state.jobs.start()
     try:
         yield
@@ -138,8 +140,8 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
 
 
 class _ResponseHeaders:
-    """Adds the security headers to every response, and `no-store` to those that
-    set no caching of their own (the API, errors)."""
+    """Adds the security headers to every response that sets none of its own,
+    and `no-store` to those that set no caching of their own (the API, errors)."""
 
     def __init__(self, app: ASGIApp) -> None:
         self.app = app
@@ -152,7 +154,9 @@ class _ResponseHeaders:
         async def send_with_headers(message: Message) -> None:
             if message["type"] == "http.response.start":
                 headers = MutableHeaders(scope=message)
-                headers.update(SECURITY_HEADERS)
+                # A route may set a stricter policy, as the source icons do.
+                for name, value in SECURITY_HEADERS.items():
+                    headers.setdefault(name, value)
                 headers.setdefault("Cache-Control", "no-store")
             await send(message)
 
