@@ -150,7 +150,11 @@ for (const { path, presets } of RUNS) {
 					tbt: audits["total-blocking-time"]?.numericValue ?? Infinity,
 					cls: audits["cumulative-layout-shift"]?.numericValue ?? Infinity,
 				};
-				console.log(`${path} (${preset}): ${JSON.stringify(measured)}`);
+				// The runner's CPU speed, which the simulated slowdown multiplies.
+				const { benchmarkIndex } = result.lhr.environment;
+				console.log(
+					`${path} (${preset}): ${JSON.stringify(measured)}, benchmark ${Math.round(benchmarkIndex)}`,
+				);
 				expect
 					.soft(measured.performance)
 					.toBeGreaterThanOrEqual(LIMITS.performance);
