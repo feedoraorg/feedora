@@ -123,42 +123,76 @@ test.beforeAll(() => {
 	cookie = sessionCookie();
 });
 
+type Metrics = typeof LIMITS;
+
+// One run is noisy on shared CI runners (the phone TBT of one build ranges
+// from 100 to 400 ms), so each check runs RUNS_PER_CHECK times, each in a fresh
+// Chromium, and judges the median of each metric.
+const RUNS_PER_CHECK = 3;
+
+async function measure(
+	url: string,
+	preset: keyof typeof PRESETS,
+	profile: string,
+): Promise<Metrics> {
+	const { port, close } = await launchChromium(profile);
+	try {
+		const result = await lighthouse(
+			url,
+			{
+				port,
+				onlyCategories: ["performance"],
+				logLevel: "error",
+				extraHeaders: { Cookie: cookie },
+			},
+			PRESETS[preset],
+		);
+		if (!result) throw new Error("Lighthouse returned no result");
+		const { categories, audits, runtimeError } = result.lhr;
+		expect(runtimeError).toBeUndefined();
+		return {
+			performance: categories.performance?.score ?? 0,
+			lcp: audits["largest-contentful-paint"]?.numericValue ?? Infinity,
+			tbt: audits["total-blocking-time"]?.numericValue ?? Infinity,
+			cls: audits["cumulative-layout-shift"]?.numericValue ?? Infinity,
+		};
+	} finally {
+		await close();
+	}
+}
+
+// For the messages. Three decimals: enough for the score and CLS, and for
+// times in milliseconds.
+function round(value: number): number {
+	return Math.round(value * 1000) / 1000;
+}
+
+function median(values: number[]): number {
+	const sorted = values.toSorted((a, b) => a - b);
+	return sorted[Math.floor(sorted.length / 2)] ?? Infinity;
+}
+
 for (const { path, presets } of RUNS) {
 	for (const preset of presets) {
 		test(`${path} loads fast (${preset})`, async ({ baseURL }) => {
-			test.setTimeout(120_000);
-			const { port, close } = await launchChromium(
-				test.info().outputPath("chromium-profile"),
-			);
-			try {
-				const result = await lighthouse(
-					new URL(path, baseURL).href,
-					{
-						port,
-						onlyCategories: ["performance"],
-						logLevel: "error",
-						extraHeaders: { Cookie: cookie },
-					},
-					PRESETS[preset],
-				);
-				if (!result) throw new Error("Lighthouse returned no result");
-				const { categories, audits, runtimeError } = result.lhr;
-				expect(runtimeError).toBeUndefined();
-				const measured = {
-					performance: categories.performance?.score ?? 0,
-					lcp: audits["largest-contentful-paint"]?.numericValue ?? Infinity,
-					tbt: audits["total-blocking-time"]?.numericValue ?? Infinity,
-					cls: audits["cumulative-layout-shift"]?.numericValue ?? Infinity,
-				};
-				console.log(`${path} (${preset}): ${JSON.stringify(measured)}`);
-				expect
-					.soft(measured.performance)
-					.toBeGreaterThanOrEqual(LIMITS.performance);
-				expect.soft(measured.lcp).toBeLessThanOrEqual(LIMITS.lcp);
-				expect.soft(measured.tbt).toBeLessThanOrEqual(LIMITS.tbt);
-				expect.soft(measured.cls).toBeLessThanOrEqual(LIMITS.cls);
-			} finally {
-				await close();
+			test.setTimeout(RUNS_PER_CHECK * 90_000);
+			const url = new URL(path, baseURL).href;
+			const runs: Metrics[] = [];
+			for (let run = 1; run <= RUNS_PER_CHECK; run++) {
+				const profile = test.info().outputPath(`chromium-profile-${run}`);
+				runs.push(await measure(url, preset, profile));
+			}
+			for (const metric of Object.keys(LIMITS) as (keyof Metrics)[]) {
+				const readings = runs.map((measured) => measured[metric]);
+				const value = median(readings);
+				const message = `${path} (${preset}) ${metric}: median ${round(value)} of ${readings.map(round).join(", ")}`;
+				console.log(message);
+				// The score is a floor; the times and the layout shift are ceilings.
+				if (metric === "performance") {
+					expect.soft(value, message).toBeGreaterThanOrEqual(LIMITS[metric]);
+				} else {
+					expect.soft(value, message).toBeLessThanOrEqual(LIMITS[metric]);
+				}
 			}
 		});
 	}
