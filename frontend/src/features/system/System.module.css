@@ -1,0 +1,4 @@
+/* As wide as a settings section. */
+.body {
+	max-inline-size: 45rem;
+}

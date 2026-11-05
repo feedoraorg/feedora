@@ -1,0 +1,153 @@
+"""The database file: its size, Compact database and Download database."""
+
+import asyncio
+import logging
+import os
+import sqlite3
+import zlib
+from collections.abc import AsyncGenerator
+from datetime import datetime
+from pathlib import Path
+from tempfile import mkstemp
+from typing import BinaryIO
+
+from fastapi import APIRouter, Request
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel
+
+from feedora.core.db import FILE_NAME
+
+log = logging.getLogger(__name__)
+router = APIRouter(prefix="/database")
+
+TMP_DIR_NAME = "tmp"
+CHUNK_BYTES = 1024 * 1024
+# zlib's window size, plus 16 for a gzip header and trailer.
+_GZIP_WBITS = 16 + zlib.MAX_WBITS
+
+
+class DatabaseSize(BaseModel):
+    # The database file's size in bytes, once the WAL is folded into it.
+    size: int
+    # The bytes of free pages in it, which Compact database gives back.
+    unused: int
+
+
+@router.get("")
+async def database_size(request: Request) -> DatabaseSize:
+    return _size(request.app.state.db.reader)
+
+
+@router.post("/compact")
+async def compact(request: Request) -> DatabaseSize:
+    """Rebuild the database without its free pages and fragmentation. It runs
+    on the writer, on the event loop, so nothing else runs until it is done:
+    seconds for the database of years of reading.
+
+    It waits for a download's copy, whose read transaction would hold up the
+    checkpoint below on the event loop for the whole busy timeout."""
+    writer = request.app.state.db.writer
+    async with request.app.state.database_lock:
+        before = _size(writer)
+        writer.execute("VACUUM")
+        # VACUUM writes the new database to the WAL: folding it in shrinks the file.
+        [busy, _, _] = writer.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
+        after = _size(writer)
+    if busy:
+        log.warning("Compacted database not checkpointed: a reader is still open")
+    log.info(
+        "Database compacted",
+        extra={"fields": {"before": before.size, "after": after.size}},
+    )
+    return after
+
+
+@router.get(
+    "/download",
+    response_class=StreamingResponse,
+    responses={200: {"content": {"application/gzip": {}}}},
+)
+async def download(request: Request) -> StreamingResponse:
+    """A consistent copy of the whole database, gzip-compressed. Provider keys
+    stay encrypted with FEEDORA_SECRET_KEY."""
+    config = request.app.state.config
+    # One copy at a time, and none during Compact database.
+    async with request.app.state.database_lock:
+        copy = await asyncio.to_thread(_copy, config.data_dir)
+    date = datetime.now(config.tz).date().isoformat()
+    return StreamingResponse(
+        _gzipped(copy),
+        media_type="application/gzip",
+        headers={"Content-Disposition": f'attachment; filename="feedora-{date}.db.gz"'},
+    )
+
+
+def start(data_dir: Path) -> asyncio.Lock:
+    """At startup: delete the copies a crash left behind, and return the lock
+    that downloads and Compact database share."""
+    _clear_tmp(data_dir)
+    return asyncio.Lock()
+
+
+def _clear_tmp(data_dir: Path) -> None:
+    for path in (data_dir / TMP_DIR_NAME).glob("*.db"):
+        try:
+            path.unlink()
+        except OSError as e:
+            log.warning(
+                "Database copy not deleted",
+                extra={"fields": {"path": path, "error": e}},
+            )
+
+
+def _size(db: sqlite3.Connection) -> DatabaseSize:
+    [page_size] = db.execute("PRAGMA page_size").fetchone()
+    [pages] = db.execute("PRAGMA page_count").fetchone()
+    [free] = db.execute("PRAGMA freelist_count").fetchone()
+    return DatabaseSize(size=pages * page_size, unused=free * page_size)
+
+
+def _copy(data_dir: Path) -> BinaryIO:
+    """Copy the database into tmp/ and return the copy opened. Its name is
+    already gone, so the space comes back when it is closed, whatever happens.
+
+    It runs on a worker thread, on a read-only connection of its own: a read
+    transaction, so the loop's writes carry on meanwhile.
+    """
+    tmp_dir = data_dir / TMP_DIR_NAME
+    tmp_dir.mkdir(exist_ok=True)
+    source = (data_dir / FILE_NAME).resolve()
+    # An empty file, which VACUUM INTO fills.
+    fd, name = mkstemp(dir=tmp_dir, suffix=".db")
+    os.close(fd)
+    path = Path(name)
+    try:
+        connection = sqlite3.connect(f"{source.as_uri()}?mode=ro", uri=True)
+        try:
+            connection.execute("VACUUM INTO ?", (str(path),))
+        finally:
+            connection.close()
+        copy = path.open("rb")
+    finally:
+        path.unlink(missing_ok=True)
+    return copy
+
+
+async def _gzipped(copy: BinaryIO) -> AsyncGenerator[bytes]:
+    """The copy's bytes as one gzip stream, compressed on a worker thread."""
+    compressor = zlib.compressobj(wbits=_GZIP_WBITS)
+    try:
+        while chunk := await asyncio.to_thread(_compress, copy, compressor):
+            yield chunk
+        yield compressor.flush()
+    finally:
+        copy.close()
+
+
+def _compress(copy: BinaryIO, compressor: "zlib._Compress") -> bytes:
+    """The next compressed bytes, empty at the end of the copy. A chunk can
+    compress to nothing yet, so this reads on until there is output."""
+    while data := copy.read(CHUNK_BYTES):
+        if out := compressor.compress(data):
+            return out
+    return b""

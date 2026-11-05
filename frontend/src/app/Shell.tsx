@@ -1,10 +1,15 @@
-import { type ReactNode, useEffect, useState } from "react";
+import { lazy, type ReactNode, Suspense, useEffect, useState } from "react";
 import { LoginPage } from "../features/auth/LoginPage";
 import { SetupPage } from "../features/auth/SetupPage";
 import { listViewOf } from "../features/list/items";
 import { ListPane } from "../features/list/ListPane";
 import { ReaderPane } from "../features/reader/ReaderPane";
-import { loadSections, SettingsPage } from "../features/settings/SettingsPage";
+import {
+	LoadFailed,
+	loadSections,
+	type PageHeader,
+	SettingsPage,
+} from "../features/settings/SettingsPage";
 import { useAppearance } from "../features/settings/useSettings";
 import { Sidebar } from "../features/sidebar/Sidebar";
 import { FirstSources } from "../features/sources/FirstSources";
@@ -23,6 +28,21 @@ import styles from "./Shell.module.css";
 import { ShortcutsDialog } from "./ShortcutsDialog";
 import { documentTitle, unreadCount, viewName } from "./title";
 import { useSidebar } from "./useSidebar";
+
+// Opened now and then: loaded when it opens.
+const SystemPage = lazy(() =>
+	import("../features/system/SystemPage").then(
+		(module) => ({ default: module.SystemPage }),
+		() => ({
+			default: ({ header }: { header: PageHeader }) => (
+				<>
+					{header()}
+					<LoadFailed />
+				</>
+			),
+		}),
+	),
+);
 
 export function Shell() {
 	const route = useRoute();
@@ -133,6 +153,14 @@ function Panes({ route }: { route: Route }) {
 		content = (
 			<main className={styles.page}>
 				<SettingsPage section={route.section} header={header} />
+			</main>
+		);
+	} else if (route.view === "system") {
+		content = (
+			<main className={styles.page}>
+				<Suspense fallback={header()}>
+					<SystemPage header={header} />
+				</Suspense>
 			</main>
 		);
 	} else {

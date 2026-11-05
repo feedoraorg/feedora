@@ -30,7 +30,7 @@ from feedora.items.extraction import EXTRACT_JOB, ExtractLoop
 from feedora.sources import routes as sources
 from feedora.sources.fetching import FetchLoop
 from feedora.sources.icons import ICON_JOB, IconLoop
-from feedora.system import health, status
+from feedora.system import database, health, status
 
 log = logging.getLogger(__name__)
 
@@ -85,6 +85,7 @@ def create_app(config: Config | None = None, static_dir: Path = STATIC_DIR) -> F
     signed_in.include_router(login.signed_in_router)
     signed_in.include_router(account.router)
     signed_in.include_router(status.router)
+    signed_in.include_router(database.router)
     signed_in.include_router(listing.router)
     signed_in.include_router(reader.router)
     signed_in.include_router(state.router)
@@ -113,6 +114,7 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
             "Database not usable, Feedora stops", extra={"fields": {"error": e}}
         )
         raise
+    app.state.database_lock = database.start(app.state.config.data_dir)
     app.state.login_limiter = LoginLimiter()
     await login.prepare()
     app.state.setup_code = setup.issue_setup_code(

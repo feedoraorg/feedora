@@ -39,3 +39,5 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 - Keyboard shortcuts for reading: `j` and `k` open the next and previous article, `o` or Enter the focused or first one, `v` the original, `m` toggles read, `s` stars, `+` and `-` like and dislike, `Shift+A` marks all as read and `Shift+R` refreshes all sources. The toolbar's tooltips name their keys.
 - Refresh all, next to Sources in the sidebar, fetches every source now.
 - Settings › Account shows the username you sign in with and changes it or the password, both with the current password; a new password signs out every other device. Sign out everywhere asks first.
+- Settings › Account › Download database saves a consistent, gzip-compressed copy of the whole database, named `feedora-<date>.db.gz`, while Feedora keeps running. AI provider keys stay encrypted in it with `FEEDORA_SECRET_KEY`.
+- The System page shows the database size and how much of it is unused, and Compact database rebuilds it to give that space back; Feedora pauses while it runs.

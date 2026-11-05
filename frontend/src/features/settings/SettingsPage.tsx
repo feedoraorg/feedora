@@ -29,12 +29,12 @@ export const loadSections = () => import("./SettingsSections");
 const SectionContent = lazy(() =>
 	loadSections().then(
 		(module) => ({ default: module.SectionContent }),
-		() => ({ default: SectionFailed }),
+		() => ({ default: LoadFailed }),
 	),
 );
 
-/** The sections' code couldn't load: a new version may have replaced it. */
-function SectionFailed() {
+/** A part's code couldn't load: a new version may have replaced it. */
+export function LoadFailed() {
 	return (
 		<div className={styles.failed}>
 			<p>{t("settings.loadFailed")}</p>

@@ -137,3 +137,26 @@ test("Sign out everywhere asks first, then opens sign-in", async ({ page }) => {
 	await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
 	expect(sent).toEqual([{ path: "/api/auth/logout-all", body: null }]);
 });
+
+test("Download database is a download, not a page of the app", async ({
+	page,
+}) => {
+	const { account } = await open(page);
+	await page.route("/api/database/download", (route) =>
+		route.fulfill({
+			contentType: "application/gzip",
+			headers: { "Content-Disposition": 'attachment; filename="f.db.gz"' },
+			body: Buffer.from([0x1f, 0x8b]),
+		}),
+	);
+	const download = page.waitForEvent("download");
+	await account.getByRole("link", { name: "Download database" }).click();
+	// The file name comes from the server (test_database.py): a fulfilled
+	// route's Content-Disposition doesn't name a download in Chromium.
+	expect(new URL((await download).url()).pathname).toBe(
+		"/api/database/download",
+	);
+	// The app's router didn't take the link.
+	await expect(page).toHaveURL("/settings#account");
+	await expect(account).toBeVisible();
+});

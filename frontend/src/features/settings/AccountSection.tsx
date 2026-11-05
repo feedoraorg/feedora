@@ -5,7 +5,7 @@ import { routeUrl } from "../../app/router";
 import { ApiError, api } from "../../lib/api";
 import type { Account } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
-import { Button } from "../../ui/Button";
+import { Button, DownloadButton } from "../../ui/Button";
 import { Dialog, DialogActions, DialogTrigger } from "../../ui/Dialog";
 import { TextField } from "../../ui/TextField";
 import { showToast } from "../../ui/toasts";
@@ -18,7 +18,7 @@ import styles from "./Settings.module.css";
 
 const ACCOUNT_KEY = ["account"] as const;
 
-/** Username, password and Sign out everywhere. */
+/** Username, password, Download database and Sign out everywhere. */
 export function AccountSection({ onSaved }: { onSaved: () => void }) {
 	const account = useQuery({
 		queryKey: ACCOUNT_KEY,
@@ -78,6 +78,13 @@ export function AccountSection({ onSaved }: { onSaved: () => void }) {
 							)}
 						</Dialog>
 					</DialogTrigger>
+				)}
+			</Row>
+			<Row label={t("account.database")} help={t("account.databaseHelp")}>
+				{() => (
+					<DownloadButton href="/api/database/download">
+						{t("account.downloadDatabase")}
+					</DownloadButton>
 				)}
 			</Row>
 			<Row label={t("account.devices")}>

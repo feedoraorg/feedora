@@ -15,6 +15,11 @@ export type Counts = {
 	sources: SourceCount[];
 };
 
+export type DatabaseSize = {
+	size: number;
+	unused: number;
+};
+
 export type DeletePreview = {
 	articles: number;
 	starred: number;
@@ -319,6 +324,30 @@ export interface paths {
 			};
 			body: never;
 			response: Status;
+		};
+	};
+	"/api/database": {
+		get: {
+			path: never;
+			query: never;
+			body: never;
+			response: DatabaseSize;
+		};
+	};
+	"/api/database/compact": {
+		post: {
+			path: never;
+			query: never;
+			body: never;
+			response: DatabaseSize;
+		};
+	};
+	"/api/database/download": {
+		get: {
+			path: never;
+			query: never;
+			body: never;
+			response: unknown;
 		};
 	};
 	"/api/items": {
