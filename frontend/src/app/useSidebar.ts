@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { isShortcutPress } from "../lib/keys";
+import { useCallback, useRef, useState } from "react";
 import { useMediaQuery } from "../lib/media";
+import { useShortcut } from "../lib/shortcuts";
 
 /** The width from which the sidebar is a pane rather than a drawer; the same
     breakpoint as Shell.module.css. */
@@ -34,16 +34,20 @@ export function useSidebar(url: string) {
 		setCollapsed((collapsed) => !collapsed);
 	}, []);
 
-	useEffect(() => {
-		const onKeyDown = (event: KeyboardEvent) => {
-			if (event.key === "b" && isShortcutPress(event)) {
-				event.preventDefault();
-				toggle();
-			}
-		};
-		addEventListener("keydown", onKeyDown);
-		return () => removeEventListener("keydown", onKeyDown);
-	}, [toggle]);
+	useShortcut("sidebar", toggle);
+
+	/** Shows the sidebar if it's hidden, and puts focus in its search box. */
+	const focusSearch = useCallback(() => {
+		if (matchMedia(WIDE).matches) setCollapsed(false);
+		else setDrawerOpen(true);
+		// Once shown, and after the drawer has placed its own focus.
+		requestAnimationFrame(() =>
+			document
+				.querySelector<HTMLInputElement>('nav input[type="search"]')
+				?.focus(),
+		);
+	}, []);
+	useShortcut("search", focusSearch);
 
 	return {
 		/** Whether the sidebar shows as a pane, which the layout sizes. */

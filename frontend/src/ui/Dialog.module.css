@@ -21,6 +21,10 @@
 	outline: 1px solid transparent;
 }
 
+.wide {
+	inline-size: min(640px, 100%);
+}
+
 .dialog {
 	display: grid;
 	gap: var(--space-2);

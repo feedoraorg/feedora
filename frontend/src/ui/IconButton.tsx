@@ -8,26 +8,34 @@ import {
 	Tooltip,
 	TooltipTrigger,
 } from "react-aria-components";
+import { t } from "../lib/i18n";
+import { type ShortcutId, shortcutHint } from "../lib/shortcuts";
 import styles from "./IconButton.module.css";
 
 type IconProps = {
 	/** The control's accessible name, also shown as its tooltip. */
 	label: string;
 	icon: ReactNode;
+	/** The keyboard shortcut doing the same, named in the tooltip. */
+	shortcut?: ShortcutId;
 };
 
 function WithTooltip({
 	label,
+	shortcut,
 	children,
 }: {
 	label: string;
+	shortcut?: ShortcutId;
 	children: ReactNode;
 }) {
 	return (
 		<TooltipTrigger delay={600}>
 			{children}
 			<Tooltip className={styles.tooltip} offset={6}>
-				{label}
+				{shortcut
+					? t("keys.hint", { label, key: shortcutHint(shortcut) })
+					: label}
 			</Tooltip>
 		</TooltipTrigger>
 	);
@@ -41,9 +49,14 @@ export type IconButtonProps = Omit<
 
 /** A button showing only an icon. Its label is the tooltip on hover and
     keyboard focus; touch screens show no tooltips. */
-export function IconButton({ label, icon, ...props }: IconButtonProps) {
+export function IconButton({
+	label,
+	icon,
+	shortcut,
+	...props
+}: IconButtonProps) {
 	return (
-		<WithTooltip label={label}>
+		<WithTooltip label={label} shortcut={shortcut}>
 			<AriaButton {...props} aria-label={label} className={styles.button}>
 				{icon}
 			</AriaButton>
@@ -60,9 +73,14 @@ export type IconToggleProps = Omit<
 /** An icon button that stays pressed while its state is on, such as Star:
     its label names the state, and assistive technology reads it as pressed
     or not. The icon fills while pressed. */
-export function IconToggle({ label, icon, ...props }: IconToggleProps) {
+export function IconToggle({
+	label,
+	icon,
+	shortcut,
+	...props
+}: IconToggleProps) {
 	return (
-		<WithTooltip label={label}>
+		<WithTooltip label={label} shortcut={shortcut}>
 			<AriaToggleButton {...props} aria-label={label} className={styles.button}>
 				{icon}
 			</AriaToggleButton>
@@ -76,9 +94,9 @@ export type IconLinkProps = IconProps & {
 };
 
 /** A link to another site that looks like an icon button. */
-export function IconLink({ label, icon, href }: IconLinkProps) {
+export function IconLink({ label, icon, href, shortcut }: IconLinkProps) {
 	return (
-		<WithTooltip label={label}>
+		<WithTooltip label={label} shortcut={shortcut}>
 			<AriaLink
 				href={href}
 				target="_blank"

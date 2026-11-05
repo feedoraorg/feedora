@@ -13,12 +13,14 @@ import { StatusBanners } from "../features/status/StatusBanners";
 import { useStatus } from "../features/status/useStatus";
 import { t } from "../lib/i18n";
 import { whenIdle } from "../lib/idle";
+import { useShortcut } from "../lib/shortcuts";
 import { Drawer } from "../ui/Drawer";
 import { IconButton } from "../ui/IconButton";
 import { PanelLeftIcon } from "../ui/icons/icons";
 import { filterKey } from "./boot";
 import { type Route, routeUrl, useRoute } from "./router";
 import styles from "./Shell.module.css";
+import { ShortcutsDialog } from "./ShortcutsDialog";
 import { documentTitle, unreadCount, viewName } from "./title";
 import { useSidebar } from "./useSidebar";
 
@@ -58,6 +60,8 @@ function Panes({ route }: { route: Route }) {
 	const name = welcome ? t("firstSources.title") : viewName(route, sources);
 	useDocumentTitle(documentTitle(name, unreadCount(route, status)));
 	const sidebar = useSidebar(routeUrl(route));
+	const [isHelpOpen, setHelpOpen] = useState(false);
+	useShortcut("help", () => setHelpOpen(true));
 	useAppearance();
 	useEffect(() => whenIdle(() => void loadSections().catch(() => {})), []);
 
@@ -73,6 +77,7 @@ function Panes({ route }: { route: Route }) {
 				<IconButton
 					label={t(sidebar.isShown ? "sidebar.hide" : "sidebar.show")}
 					icon={<PanelLeftIcon />}
+					shortcut="sidebar"
 					onPress={sidebar.toggle}
 				/>
 			</span>
@@ -142,7 +147,7 @@ function Panes({ route }: { route: Route }) {
 			    alone made a long task (Lighthouse TBT 70-220 ms, else 20 ms). */}
 			{sidebar.isPane && (
 				<div ref={sidebar.paneRef} className={styles.sidebar}>
-					<Sidebar />
+					<Sidebar onShortcuts={() => setHelpOpen(true)} />
 				</div>
 			)}
 			<Drawer
@@ -150,8 +155,15 @@ function Panes({ route }: { route: Route }) {
 				isOpen={sidebar.isDrawerOpen}
 				onOpenChange={sidebar.setDrawerOpen}
 			>
-				<Sidebar onNavigate={() => sidebar.setDrawerOpen(false)} />
+				<Sidebar
+					onNavigate={() => sidebar.setDrawerOpen(false)}
+					onShortcuts={() => {
+						sidebar.setDrawerOpen(false);
+						setHelpOpen(true);
+					}}
+				/>
 			</Drawer>
+			<ShortcutsDialog isOpen={isHelpOpen} onOpenChange={setHelpOpen} />
 			{content}
 			<StatusBanners />
 		</div>

@@ -24,6 +24,15 @@
 	}
 }
 
+/* The same row as a button. */
+button.link {
+	inline-size: 100%;
+	border: 0;
+	background: transparent;
+	font: inherit;
+	text-align: start;
+}
+
 @media (pointer: coarse) {
 	.link {
 		min-block-size: var(--hit-target);

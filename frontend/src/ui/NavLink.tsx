@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Link } from "react-aria-components";
+import { Button, Link } from "react-aria-components";
 import styles from "./NavLink.module.css";
 
 export type NavLinkProps = {
@@ -35,5 +35,22 @@ export function NavLink({
 			<span className={styles.name}>{children}</span>
 			{count > 0 && <span className={styles.count}>{count}</span>}
 		</Link>
+	);
+}
+
+export type NavButtonProps = {
+	icon: ReactNode;
+	children: ReactNode;
+	onPress: () => void;
+};
+
+/** A row of a navigation list that opens something in place, such as a
+    dialog, instead of a page. */
+export function NavButton({ icon, children, onPress }: NavButtonProps) {
+	return (
+		<Button onPress={onPress} className={styles.link}>
+			{icon}
+			<span className={styles.name}>{children}</span>
+		</Button>
 	);
 }

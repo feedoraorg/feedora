@@ -31,7 +31,19 @@ test.each([
 	expect(isShortcutPress(press({ [flag]: true }))).toBe(false);
 });
 
-test("typing in a text field or a dialog is not a shortcut", () => {
+test.each(["[role=dialog]", "[role=menu]", "[role=listbox]"])(
+	"a press inside %s is not a shortcut",
+	(role) => {
+		const target = {
+			closest: (selector: string) => (selector.includes(role) ? {} : null),
+		};
+		expect(
+			isShortcutPress(press({ target: target as unknown as EventTarget })),
+		).toBe(false);
+	},
+);
+
+test("typing in a text field, dialog, menu or list box is not a shortcut", () => {
 	expect(
 		isShortcutPress(press({ target: inField(true) as unknown as EventTarget })),
 	).toBe(false);

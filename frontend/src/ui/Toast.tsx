@@ -1,4 +1,3 @@
-import { useEffect } from "react";
 import {
 	Button as AriaButton,
 	Text,
@@ -7,22 +6,14 @@ import {
 	UNSTABLE_ToastRegion as ToastRegion,
 } from "react-aria-components";
 import { t } from "../lib/i18n";
-import { isShortcutPress } from "../lib/keys";
+import { useShortcut } from "../lib/shortcuts";
 import styles from "./Toast.module.css";
 import { toastQueue, undoToast } from "./toasts";
 
 /** The toast region, bottom center over the content. Mounted once; toasts
     come from `showToast()`. */
 export function Toasts() {
-	useEffect(() => {
-		const onKeyDown = (event: KeyboardEvent) => {
-			if (event.key === "z" && isShortcutPress(event) && undoToast()) {
-				event.preventDefault();
-			}
-		};
-		document.addEventListener("keydown", onKeyDown);
-		return () => document.removeEventListener("keydown", onKeyDown);
-	}, []);
+	useShortcut("undo", undoToast);
 
 	return (
 		<ToastRegion

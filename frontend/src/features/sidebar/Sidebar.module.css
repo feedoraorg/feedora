@@ -40,3 +40,10 @@
 	padding-block-start: var(--space-3);
 	border-block-start: 1px solid var(--color-border);
 }
+
+/* A touch screen with a trackpad, as an iPad with its keyboard, keeps it. */
+@media not (any-pointer: fine) {
+	.keyboardOnly {
+		display: none;
+	}
+}

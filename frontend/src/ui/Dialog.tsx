@@ -18,6 +18,8 @@ export type DialogProps = {
 	/** Controlled state; inside a DialogTrigger these come from the trigger. */
 	isOpen?: boolean;
 	onOpenChange?: (isOpen: boolean) => void;
+	/** Room for two columns, such as the keyboard shortcuts. */
+	isWide?: boolean;
 };
 
 /** A modal dialog. Escape closes it, and so does a click outside unless it is
@@ -26,6 +28,7 @@ export function Dialog({
 	title,
 	children,
 	role = "dialog",
+	isWide = false,
 	...props
 }: DialogProps) {
 	return (
@@ -34,7 +37,9 @@ export function Dialog({
 			isDismissable={role === "dialog"}
 			className={styles.overlay}
 		>
-			<Modal className={styles.modal}>
+			<Modal
+				className={isWide ? `${styles.modal} ${styles.wide}` : styles.modal}
+			>
 				<AriaDialog role={role} className={styles.dialog}>
 					{({ close }) => (
 						<>

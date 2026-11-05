@@ -6,11 +6,12 @@ import {
 	AlertIcon,
 	BanIcon,
 	InboxIcon,
+	KeyboardIcon,
 	PauseIcon,
 	SettingsIcon,
 	StarIcon,
 } from "../../ui/icons/icons";
-import { NavLink } from "../../ui/NavLink";
+import { NavButton, NavLink } from "../../ui/NavLink";
 import { SearchField } from "../../ui/SearchField";
 import { AddSourceButton } from "../sources/AddSourceButton";
 import { KindIcon } from "../sources/KindIcon";
@@ -25,9 +26,15 @@ const STATE_ICONS: Record<SourceState, () => ReactNode> = {
 	gone: BanIcon,
 };
 
-/** Search, the views with their counts, the sources and the app's pages.
-    `onNavigate` runs when any of them is opened. */
-export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
+export type SidebarProps = {
+	/** Runs when a view or page is opened. */
+	onNavigate?: () => void;
+	/** Opens the keyboard shortcuts. */
+	onShortcuts: () => void;
+};
+
+/** Search, the views with their counts, the sources and the app's pages. */
+export function Sidebar({ onNavigate, onShortcuts }: SidebarProps) {
 	const route = useRoute();
 	const status = useStatus().data;
 	const sources = useSources().data ?? [];
@@ -135,6 +142,12 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
 					<ActivityIcon />,
 					<span>{t("view.system")}</span>,
 				)}
+				{/* Shortcuts need a keyboard, which touch screens rarely have. */}
+				<li className={styles.keyboardOnly}>
+					<NavButton icon={<KeyboardIcon />} onPress={onShortcuts}>
+						<span>{t("shortcuts.title")}</span>
+					</NavButton>
+				</li>
 			</ul>
 		</nav>
 	);
