@@ -69,6 +69,15 @@ export function EllipsisIcon() {
 	);
 }
 
+export function XIcon() {
+	return (
+		<Svg>
+			<path d="M18 6 6 18" />
+			<path d="m6 6 12 12" />
+		</Svg>
+	);
+}
+
 export function PlusIcon() {
 	return (
 		<Svg>

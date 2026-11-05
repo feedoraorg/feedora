@@ -38,3 +38,20 @@ export function withoutItem(
 		),
 	};
 }
+
+/** "Hid 3 articles in the last 30 days". */
+export function hiddenCountLabel(count: number): string {
+	if (count === 0) return t("filters.hidden.none");
+	if (count === 1) return t("filters.hidden.one");
+	return t("filters.hidden.many", { count });
+}
+
+export const MAX_DAYS = 3650;
+
+/** The whole number of days typed, or null when it isn't one the API takes. */
+export function daysOf(typed: string): number | null {
+	const value = typed.trim();
+	if (!/^\d{1,4}$/.test(value)) return null;
+	const days = Number(value);
+	return days >= 1 && days <= MAX_DAYS ? days : null;
+}

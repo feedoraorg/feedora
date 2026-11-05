@@ -6,6 +6,7 @@ import { Button } from "../../ui/Button";
 import { SegmentedControl } from "../../ui/SegmentedControl";
 import { Select } from "../../ui/Select";
 import { showToast } from "../../ui/toasts";
+import { FilterRules } from "../filters/FilterRules";
 import { RecentlyHidden } from "../filters/RecentlyHidden";
 import { isNetworkError } from "../status/status";
 import { useStatus } from "../status/useStatus";
@@ -92,6 +93,13 @@ export function SectionContent({
 							/>
 						)}
 					</Row>
+				</Group>
+				<Group
+					title={t("filters.title")}
+					description={t("filters.description")}
+					isCards
+				>
+					<FilterRules onSaved={onSaved} />
 				</Group>
 				<Group title={t("hidden.title")} description={t("hidden.help")}>
 					<RecentlyHidden />

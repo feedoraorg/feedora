@@ -1,6 +1,12 @@
 import { expect, test } from "vitest";
 import type { HiddenItem, Rule } from "../../lib/apiTypes";
-import { hiddenBy, withoutItem } from "./filters";
+import {
+	daysOf,
+	hiddenBy,
+	hiddenCountLabel,
+	MAX_DAYS,
+	withoutItem,
+} from "./filters";
 
 const RULES: Rule[] = [
 	{
@@ -61,4 +67,19 @@ test("takes a restored article out of the loaded pages", () => {
 	// A page without it stays the same object, and so do the cursors.
 	expect(left.pages[1]).toBe(second);
 	expect(left.pageParams).toBe(data.pageParams);
+});
+
+test("reads a whole number of days the API takes", () => {
+	expect(daysOf("14")).toBe(14);
+	expect(daysOf(" 30 ")).toBe(30);
+	expect(daysOf(String(MAX_DAYS))).toBe(MAX_DAYS);
+	for (const typed of ["", "0", "-1", "1.5", "1e2", "3651", "14 days"]) {
+		expect(daysOf(typed)).toBeNull();
+	}
+});
+
+test("counts what a rule hid", () => {
+	expect(hiddenCountLabel(0)).toBe("Hid no article in the last 30 days.");
+	expect(hiddenCountLabel(1)).toBe("Hid 1 article in the last 30 days.");
+	expect(hiddenCountLabel(12)).toBe("Hid 12 articles in the last 30 days.");
 });

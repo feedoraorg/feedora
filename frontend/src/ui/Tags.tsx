@@ -1,0 +1,59 @@
+import {
+	Button,
+	Tag,
+	TagGroup,
+	type TagGroupProps,
+	TagList,
+} from "react-aria-components";
+import { t } from "../lib/i18n";
+import { XIcon } from "./icons/icons";
+import type { Option } from "./Option";
+import styles from "./Tags.module.css";
+
+export type TagsProps<K extends string> = Pick<
+	TagGroupProps,
+	"aria-label" | "aria-labelledby" | "aria-describedby"
+> & {
+	items: readonly Option<K>[];
+	/** Shown when there are no items. */
+	empty: string;
+	onRemove: (id: K) => void;
+};
+
+/** A list of chips, each removed by its button or by Backspace or Delete. */
+export function Tags<K extends string>({
+	items,
+	empty,
+	onRemove,
+	...props
+}: TagsProps<K>) {
+	return (
+		<TagGroup
+			{...props}
+			// Keys come from `items`, so they are of type K.
+			onRemove={(keys) => {
+				for (const key of keys) onRemove(key as K);
+			}}
+			className={styles.group}
+		>
+			<TagList
+				items={items}
+				className={styles.list}
+				renderEmptyState={() => <span className={styles.empty}>{empty}</span>}
+			>
+				{(item) => (
+					<Tag className={styles.tag} textValue={item.label}>
+						<span dir="auto">{item.label}</span>
+						<Button
+							slot="remove"
+							className={styles.remove}
+							aria-label={t("tags.remove")}
+						>
+							<XIcon />
+						</Button>
+					</Tag>
+				)}
+			</TagList>
+		</TagGroup>
+	);
+}

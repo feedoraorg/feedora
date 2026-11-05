@@ -57,6 +57,17 @@
 	border-radius: var(--radius-lg);
 }
 
+/* Cards of their own, such as the filter rules. */
+.cards {
+	display: grid;
+	gap: var(--space-3);
+	justify-items: start;
+
+	& > * {
+		inline-size: 100%;
+	}
+}
+
 .row {
 	display: flex;
 	flex-wrap: wrap;
