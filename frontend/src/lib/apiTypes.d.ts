@@ -135,6 +135,8 @@ export type NewRule = {
 	enabled?: boolean;
 };
 
+export type Order = "relevance" | "latest";
+
 export type PasswordChange = {
 	current_password: string;
 	new_password: string;
@@ -180,6 +182,28 @@ export type RuleChange = {
 export type Scope = {
 	kinds: ("rss" | "hn")[];
 	sources: number[];
+};
+
+export type SearchPage = {
+	items: SearchRow[];
+	next_cursor: string | null;
+};
+
+export type SearchRow = {
+	id: number;
+	title: string;
+	url: string;
+	sources: RowSource[];
+	first_seen_at: string;
+	read: boolean;
+	starred: boolean;
+	label: "title_only" | "pdf" | null;
+	snippet: Segment[];
+};
+
+export type Segment = {
+	text: string;
+	match: boolean;
 };
 
 export type Settings = {
@@ -419,6 +443,22 @@ export interface paths {
 			query: never;
 			body: ReadingTime;
 			response: null;
+		};
+	};
+	"/api/search": {
+		get: {
+			path: never;
+			query: {
+				q: string;
+				order?: Order;
+				source?: number | null;
+				starred?: boolean;
+				since?: string | null;
+				until?: string | null;
+				cursor?: string | null;
+			};
+			body: never;
+			response: SearchPage;
 		};
 	};
 	"/api/sources/preview": {

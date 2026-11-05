@@ -113,7 +113,7 @@ def find_page(
     sources = sources_of(db, [row[0] for row in page])
     last = page[-1] if len(rows) > PAGE_SIZE else None
     return ItemPage(
-        items=[_row(row, sources.get(row[0], [])) for row in page],
+        items=[item_row(row, sources.get(row[0], [])) for row in page],
         next_cursor=encode_key(last[7], last[0]) if last else None,
         newest=newest_marker(db),
     )
@@ -156,8 +156,10 @@ def newest_marker(db: sqlite3.Connection) -> str | None:
     return encode_key(*row) if row else None
 
 
-def _row(row: tuple, sources: list[RowSource]) -> ItemRow:
-    item_id, title, url, first_seen_at, content_from, read, starred, _ = row
+def item_row(row: tuple, sources: list[RowSource]) -> ItemRow:
+    """An article's row from its id, title, url, first_seen_at, content_from,
+    read and starred, in that order; later columns are ignored."""
+    item_id, title, url, first_seen_at, content_from, read, starred = row[:7]
     return ItemRow(
         id=item_id,
         title=title,
@@ -199,22 +201,42 @@ def check_view(db: sqlite3.Connection, view: View, source_id: int | None) -> Non
             raise Problem(404, "not_found", "This source doesn't exist.")
 
 
-def encode_key(key: str, item_id: int) -> str:
+def encode_key(key: str | float, item_id: int) -> str:
     """A row's sort key and id, opaque to the client: a cursor gives the last row
-    of a page, the status marker the newest article."""
+    of a page, the status marker the newest article. A float key is a search
+    rank, which JSON gives back exactly."""
     data = json.dumps([key, item_id], separators=(",", ":")).encode()
     return base64.urlsafe_b64encode(data).decode().rstrip("=")
 
 
 def decode_key(token: str, name: str) -> tuple[str, int]:
     """The sort key and id of `encode_key`; parameter `name` sent the token."""
+    match _decode(token):
+        case (str(key), item_id):
+            return key, item_id
+    raise _not_ours(name)
+
+
+def decode_rank(token: str, name: str) -> tuple[float, int]:
+    """The search rank and id of `encode_key`."""
+    match _decode(token):
+        case (float(rank), item_id):
+            return rank, item_id
+    raise _not_ours(name)
+
+
+def _decode(token: str) -> tuple[object, int] | None:
     try:
         data = base64.urlsafe_b64decode(token + "=" * (-len(token) % 4))
         match json.loads(data):
-            case [str(key), int(item_id)] if (
+            case [key, int(item_id)] if (
                 not isinstance(item_id, bool) and 0 < item_id <= MAX_ID
             ):
                 return key, item_id
     except (binascii.Error, ValueError):
         pass
-    raise Problem(422, "validation_error", f"{name}: not one Feedora gave")
+    return None
+
+
+def _not_ours(name: str) -> Problem:
+    return Problem(422, "validation_error", f"{name}: not one Feedora gave")
