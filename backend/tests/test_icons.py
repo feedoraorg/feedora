@@ -418,11 +418,23 @@ def test_the_icon_needs_a_session(run, app, asgi_get):
     assert run(body).status == 401
 
 
-def test_the_source_list_says_which_sources_have_an_icon(run, app, asgi_get):
+def test_the_source_list_gives_each_icon_a_url_that_changes_with_it(run, app, asgi_get):
     async def body(db, headers):
-        add_with_icon(db, SVG)
+        with_icon = add_with_icon(db, SVG)
         add_with_icon(db, None, kind="hn")
-        return await asgi_get(app, "/api/sources", headers)
+        first = await asgi_get(app, "/api/sources", headers)
+        db.execute(
+            "UPDATE sources SET icon_fetched_at = ? WHERE id = ?",
+            (db_time(NOW + timedelta(days=30)), with_icon),
+        )
+        again = await asgi_get(app, "/api/sources", headers)
+        return with_icon, first, again
 
-    reply = run(body)
-    assert [s["has_icon"] for s in json.loads(reply.body)] == [True, False]
+    source_id, first, again = run(body)
+    [url, none] = [s["icon_url"] for s in json.loads(first.body)]
+    assert url.startswith(f"/api/sources/{source_id}/icon?v=")
+    assert none is None
+    # A new fetch of the icon, so the page loads it again.
+    [newer, _] = [s["icon_url"] for s in json.loads(again.body)]
+    assert newer.startswith(f"/api/sources/{source_id}/icon?v=")
+    assert newer != url

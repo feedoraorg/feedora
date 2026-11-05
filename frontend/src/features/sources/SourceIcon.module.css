@@ -1,0 +1,7 @@
+/* The size of the icons it stands in for (ui/icons/Icon.module.css). */
+.icon {
+	flex: none;
+	inline-size: 18px;
+	block-size: 18px;
+	object-fit: contain;
+}

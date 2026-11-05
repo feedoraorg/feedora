@@ -189,7 +189,7 @@ export type Source = {
 	unread: number;
 	error_since: string | null;
 	last_error: string | null;
-	has_icon: boolean;
+	icon_url: string | null;
 };
 
 export type SourceChange = {

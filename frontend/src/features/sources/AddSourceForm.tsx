@@ -9,7 +9,7 @@ import { RadioGroup } from "../../ui/RadioGroup";
 import { TextField } from "../../ui/TextField";
 import { STATUS_KEY } from "../status/status";
 import styles from "./AddSourceForm.module.css";
-import { KindIcon } from "./KindIcon";
+import { SourceIcon } from "./SourceIcon";
 import { SOURCES_KEY } from "./sources";
 
 export type AddSourceFormProps = {
@@ -201,7 +201,7 @@ function Preview({ source }: { source: SourcePreview }) {
 	return (
 		<section aria-label={t("addSource.preview")} className={styles.preview}>
 			<div className={styles.head}>
-				<SourceIcon source={source} />
+				<SourceIcon kind={source.kind} src={source.icon_url} />
 				<div className={styles.names}>
 					<p className={styles.title} dir="auto">
 						{source.title}
@@ -221,23 +221,5 @@ function Preview({ source }: { source: SourcePreview }) {
 				<p className={styles.meta}>{t("addSource.noHeadlines")}</p>
 			)}
 		</section>
-	);
-}
-
-/** The feed's own icon, else, or if it doesn't load, its kind's. */
-function SourceIcon({ source }: { source: SourcePreview }) {
-	const [failed, setFailed] = useState<string | null>(null);
-	const icon = source.icon_url;
-	if (!icon || failed === icon) return <KindIcon kind={source.kind} />;
-	return (
-		<img
-			src={icon}
-			alt=""
-			width={18}
-			height={18}
-			referrerPolicy="no-referrer"
-			className={styles.icon}
-			onError={() => setFailed(icon)}
-		/>
 	);
 }

@@ -105,9 +105,10 @@ class Source(BaseModel):
     # Since when every fetch has failed, and the last failure.
     error_since: str | None
     last_error: str | None
-    # Whether `/api/sources/{id}/icon` has the site's icon; without one, the
-    # frontend shows the kind's default icon.
-    has_icon: bool
+    # Where the site's icon is served, if it has one; without one, the
+    # frontend shows the kind's default icon. The URL changes with each fetch
+    # of the icon, so that a new icon replaces the one the page shows.
+    icon_url: str | None
 
 
 class SourceChange(BaseModel):
@@ -478,7 +479,8 @@ def _sources(
         "  LEFT JOIN item_state st ON st.item_id = a.item_id AND st.user_id = :user"
         "  WHERE a.source_id = s.id AND st.read_at IS NULL"
         "  AND a.item_id NOT IN (SELECT id FROM items WHERE hidden_at IS NOT NULL)),"
-        " s.error_since, s.last_error, s.icon IS NOT NULL"
+        " s.error_since, s.last_error,"
+        " CASE WHEN s.icon IS NOT NULL THEN s.icon_fetched_at END"
         " FROM sources s WHERE :id IS NULL OR s.id = :id"
         " ORDER BY coalesce(s.custom_title, s.title) COLLATE NOCASE, s.id",
         {"user": user_id, "id": source_id},
@@ -496,7 +498,7 @@ def _sources(
             unread=unread,
             error_since=error_since,
             last_error=last_error,
-            has_icon=bool(has_icon),
+            icon_url=_icon_url(id, icon_fetched_at),
         )
         for (
             id,
@@ -510,6 +512,13 @@ def _sources(
             unread,
             error_since,
             last_error,
-            has_icon,
+            icon_fetched_at,
         ) in rows
     ]
+
+
+def _icon_url(source_id: int, fetched_at: str | None) -> str | None:
+    if fetched_at is None:
+        return None
+    version = "".join(c for c in fetched_at if c.isdigit())
+    return f"/api/sources/{source_id}/icon?v={version}"

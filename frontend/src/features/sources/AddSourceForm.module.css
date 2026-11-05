@@ -42,13 +42,6 @@
 	color: var(--color-icon);
 }
 
-.icon {
-	flex: none;
-	inline-size: 18px;
-	block-size: 18px;
-	object-fit: contain;
-}
-
 .names {
 	min-inline-size: 0;
 }

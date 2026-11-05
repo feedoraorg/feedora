@@ -16,7 +16,7 @@ import {
 import { NavButton, NavLink } from "../../ui/NavLink";
 import { SearchField } from "../../ui/SearchField";
 import { AddSourceButton } from "../sources/AddSourceButton";
-import { KindIcon } from "../sources/KindIcon";
+import { SourceIcon } from "../sources/SourceIcon";
 import { type SourceState, sourceState } from "../sources/sources";
 import { useRefreshAll, useSources } from "../sources/useSources";
 import { useStatus } from "../status/useStatus";
@@ -114,7 +114,7 @@ export function Sidebar({ onNavigate, onShortcuts }: SidebarProps) {
 						<li key={source.id}>
 							<NavLink
 								href={routeUrl({ view: "source", id: source.id, itemId: null })}
-								icon={<KindIcon kind={source.kind} />}
+								icon={<SourceIcon kind={source.kind} src={source.icon_url} />}
 								count={counts.get(source.id)}
 								isCurrent={route.view === "source" && route.id === source.id}
 								onPress={onNavigate}

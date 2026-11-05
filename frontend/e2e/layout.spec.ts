@@ -22,7 +22,7 @@ function source(id: number, title: string, fields: Partial<Source> = {}) {
 		unread: 0,
 		error_since: null,
 		last_error: null,
-		has_icon: false,
+		icon_url: null,
 		...fields,
 	} satisfies Source;
 }
@@ -127,6 +127,46 @@ test("the sidebar shows the counts and the sources' states", async ({
 		nav.getByRole("link", { name: "Security Can't be fetched" }),
 	).toBeVisible();
 	await expect(page).toHaveTitle("(12) Stream · Feedora");
+});
+
+test("the sidebar shows each site's icon, or its kind's", async ({ page }) => {
+	await page.setViewportSize({ width: WIDTHS.desktop, height: 800 });
+	// A 1x1 PNG for Le Monde; Security's icon is missing (the 404 of
+	// serveStatus), as after a failed fetch.
+	const png = Buffer.from(
+		"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+		"base64",
+	);
+	await serveStatus(
+		page,
+		{},
+		SOURCES.map((s) =>
+			s.id === 2 || s.id === 5
+				? { ...s, icon_url: `/api/sources/${s.id}/icon?v=1` }
+				: s,
+		),
+	);
+	await page.route(
+		(url) => url.pathname === "/api/sources/2/icon",
+		(route) => route.fulfill({ contentType: "image/png", body: png }),
+	);
+	await page.goto("/");
+	const nav = sidebar(page);
+	const icon = (name: string) =>
+		nav.getByRole("link", { name }).locator("img, svg").first();
+	await expect(icon("Le Monde")).toHaveAttribute(
+		"src",
+		"/api/sources/2/icon?v=1",
+	);
+	await expect
+		.poll(() =>
+			icon("Le Monde").evaluate((img: HTMLImageElement) => img.naturalWidth),
+		)
+		.toBe(1);
+	// The kind's icon: no site icon, one that failed to load, and HN's.
+	for (const name of ["Old blog", "Security", "Hacker News: Best"]) {
+		await expect(icon(name)).toHaveJSProperty("tagName", "svg");
+	}
 });
 
 test("a sidebar link opens its view without reloading", async ({ page }) => {

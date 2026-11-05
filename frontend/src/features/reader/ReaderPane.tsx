@@ -19,7 +19,7 @@ import { Link } from "../../ui/Link";
 import { showToast } from "../../ui/toasts";
 import { itemKey } from "../list/items";
 import { useChangeState } from "../list/state";
-import { KindIcon } from "../sources/KindIcon";
+import { SourceIcon } from "../sources/SourceIcon";
 import { useSources } from "../sources/useSources";
 import { isNetworkError } from "../status/status";
 import {
@@ -144,7 +144,7 @@ function Article({ route, id, timeZone, pane }: ArticleProps) {
 		);
 	}
 	const [first, ...others] = item.sources;
-	const kind = sources?.find((source) => source.id === first?.id)?.kind;
+	const firstSource = sources?.find((source) => source.id === first?.id);
 	const thread = discussion(item);
 	const note = textNote(item);
 	const lang = item.lang ?? undefined;
@@ -159,7 +159,12 @@ function Article({ route, id, timeZone, pane }: ArticleProps) {
 				<header>
 					{first && (
 						<p className={styles.sources}>
-							{kind && <KindIcon kind={kind} />}
+							{firstSource && (
+								<SourceIcon
+									kind={firstSource.kind}
+									src={firstSource.icon_url}
+								/>
+							)}
 							<strong dir="auto">{first.title}</strong>
 							{others.length > 0 && (
 								<span>

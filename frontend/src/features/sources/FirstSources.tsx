@@ -4,7 +4,7 @@ import { t } from "../../lib/i18n";
 import { Button } from "../../ui/Button";
 import { AddSourceForm } from "./AddSourceForm";
 import styles from "./FirstSources.module.css";
-import { KindIcon } from "./KindIcon";
+import { SourceIcon } from "./SourceIcon";
 
 /** The first launch's "Add your first sources": one paste box, the sources
     added so far, and a way on to the stream once there is one. */
@@ -26,7 +26,7 @@ export function FirstSources({ onDone }: { onDone: () => void }) {
 					<ul className={styles.added}>
 						{added.map((source) => (
 							<li key={source.id}>
-								<KindIcon kind={source.kind} />
+								<SourceIcon kind={source.kind} src={source.icon_url} />
 								<span dir="auto">{source.title}</span>
 							</li>
 						))}
