@@ -1,9 +1,11 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import type { Key } from "react-aria-components";
 import type { ListView } from "../../app/boot";
 import { goBack, type ListRoute, navigate } from "../../app/router";
-import type { Item } from "../../lib/apiTypes";
+import type { Item, StateChange } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
+import { useShortcut } from "../../lib/shortcuts";
 import { IconButton, IconLink, IconToggle } from "../../ui/IconButton";
 import {
 	ArrowLeftIcon,
@@ -21,7 +23,7 @@ import { showToast } from "../../ui/toasts";
 import { useUnreadOnly } from "../list/filter";
 import { useItems } from "../list/ItemList";
 import { listViewOf } from "../list/items";
-import { useChangeState } from "../list/state";
+import { type KnownState, knownState, useChangeState } from "../list/state";
 import styles from "./Reader.module.css";
 import { barHidden, isWebUrl, neighbors } from "./reader";
 
@@ -153,6 +155,42 @@ function useHiddenOnScroll(pane: RefObject<HTMLElement | null>): boolean {
 	return hidden;
 }
 
+/** The open article's shortcuts: `v` opens the original, `m` toggles read,
+    `s` star, `+` 👍 and `-` 👎, as the toolbar does. */
+export function useArticleShortcuts(item: Item | undefined) {
+	const queryClient = useQueryClient();
+	const changeState = useChangeState();
+	// The state as patched by a key pressed just before, which the article
+	// may not show yet.
+	const on = (run: (state: KnownState) => StateChange) =>
+		item
+			? () =>
+					changeState(item.id, run(knownState(queryClient, item.id) ?? item))
+			: null;
+	useShortcut(
+		"original",
+		item && isWebUrl(item.url)
+			? () => window.open(item.url, "_blank", "noopener,noreferrer")
+			: null,
+	);
+	useShortcut(
+		"toggleRead",
+		on(({ read }) => ({ read: !read })),
+	);
+	useShortcut(
+		"star",
+		on(({ starred }) => ({ starred: !starred })),
+	);
+	useShortcut(
+		"like",
+		on(({ feedback }) => ({ feedback: feedback === 1 ? null : 1 })),
+	);
+	useShortcut(
+		"dislike",
+		on(({ feedback }) => ({ feedback: feedback === -1 ? null : -1 })),
+	);
+}
+
 /** Star, 👍 and 👎. Each shows at once and rolls back with a toast if it
     fails (features/list/state.ts). */
 function StateButtons({ item }: ToolbarProps) {
@@ -164,18 +202,21 @@ function StateButtons({ item }: ToolbarProps) {
 			<IconToggle
 				label={t("reader.star")}
 				icon={<StarIcon />}
+				shortcut="star"
 				isSelected={item.starred}
 				onChange={(starred) => change({ starred })}
 			/>
 			<IconToggle
 				label={t("reader.like")}
 				icon={<ThumbsUpIcon />}
+				shortcut="like"
 				isSelected={item.feedback === 1}
 				onChange={(liked) => change({ feedback: liked ? 1 : null })}
 			/>
 			<IconToggle
 				label={t("reader.dislike")}
 				icon={<ThumbsDownIcon />}
+				shortcut="dislike"
 				isSelected={item.feedback === -1}
 				onChange={(disliked) => change({ feedback: disliked ? -1 : null })}
 			/>
@@ -197,6 +238,7 @@ function EndButtons({ item }: ToolbarProps) {
 					label={t("reader.openOriginal")}
 					icon={<ExternalLinkIcon />}
 					href={item.url}
+					shortcut="original"
 				/>
 			)}
 			<MenuTrigger>

@@ -22,7 +22,12 @@ import { useChangeState } from "../list/state";
 import { KindIcon } from "../sources/KindIcon";
 import { useSources } from "../sources/useSources";
 import { isNetworkError } from "../status/status";
-import { ArticleToolbar, PhoneBottomBar, PhoneTopBar } from "./ArticleToolbar";
+import {
+	ArticleToolbar,
+	PhoneBottomBar,
+	PhoneTopBar,
+	useArticleShortcuts,
+} from "./ArticleToolbar";
 import type { Labels } from "./markdown";
 import styles from "./Reader.module.css";
 import {
@@ -124,6 +129,7 @@ function Article({ route, id, timeZone, pane }: ArticleProps) {
 	const query = useItem(id);
 	const item = query.data;
 	useMarkReadOnOpen(item);
+	useArticleShortcuts(item);
 	const sources = useSources().data;
 
 	if (!item) {

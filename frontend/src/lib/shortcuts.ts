@@ -19,13 +19,31 @@ type Shortcut = {
 /** Every keyboard shortcut, in the help dialog's order. The handlers come
     from `useShortcut()`, so a key only works where its action exists. */
 export const SHORTCUTS = {
+	next: { group: "navigation", label: "shortcuts.next", keys: ["j"] },
+	previous: { group: "navigation", label: "shortcuts.previous", keys: ["k"] },
+	open: { group: "navigation", label: "shortcuts.open", keys: ["o", "Enter"] },
+	original: { group: "navigation", label: "shortcuts.original", keys: ["v"] },
 	sidebar: { group: "navigation", label: "shortcuts.sidebar", keys: ["b"] },
 	search: { group: "navigation", label: "shortcuts.search", keys: ["/"] },
+	refreshAll: {
+		group: "navigation",
+		label: "shortcuts.refreshAll",
+		keys: ["R"],
+	},
 	close: {
 		group: "navigation",
 		label: "shortcuts.close",
 		keys: ["Escape"],
 		isNative: true,
+	},
+	toggleRead: { group: "article", label: "shortcuts.toggleRead", keys: ["m"] },
+	star: { group: "article", label: "shortcuts.star", keys: ["s"] },
+	like: { group: "article", label: "shortcuts.like", keys: ["+"] },
+	dislike: { group: "article", label: "shortcuts.dislike", keys: ["-"] },
+	markAllRead: {
+		group: "article",
+		label: "shortcuts.markAllRead",
+		keys: ["A"],
 	},
 	undo: { group: "article", label: "shortcuts.undo", keys: ["z"] },
 	help: { group: "general", label: "shortcuts.help", keys: ["?"] },
@@ -41,10 +59,15 @@ function typedKey({ key, shiftKey }: KeyboardEvent): string {
 	return shiftKey ? key.toUpperCase() : key.toLowerCase();
 }
 
-/** The shortcut a key press runs, if any. */
+/** The shortcut a key press runs, if any. Enter on a link or button is that
+    control's own. */
 export function shortcutOf(event: KeyboardEvent): ShortcutId | null {
 	if (!isShortcutPress(event)) return null;
 	const key = typedKey(event);
+	if (key === "Enter") {
+		const target = event.target as Partial<Element> | null;
+		if (target?.closest?.("a, button, [role], [tabindex]")) return null;
+	}
 	return (
 		IDS.find((id) => {
 			const shortcut: Shortcut = SHORTCUTS[id];

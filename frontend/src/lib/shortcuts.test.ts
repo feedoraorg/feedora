@@ -19,8 +19,17 @@ function press(key: string, init: Partial<KeyboardEvent> = {}) {
 }
 
 test.each([
+	["j", "next"],
+	["k", "previous"],
+	["o", "open"],
+	["Enter", "open"],
+	["v", "original"],
 	["b", "sidebar"],
 	["/", "search"],
+	["m", "toggleRead"],
+	["s", "star"],
+	["+", "like"],
+	["-", "dislike"],
 	["z", "undo"],
 	["?", "help"],
 ] as const)("%s runs %s", (key, id) => {
@@ -28,28 +37,39 @@ test.each([
 });
 
 test("the typed character counts, whatever Shift took to type it", () => {
-	// On AZERTY `?` and `/` take Shift, on QWERTY `/` doesn't.
+	// On AZERTY, `?` and `/` take Shift, `+` doesn't; on QWERTY `+` does.
 	expect(shortcutOf(press("?", { shiftKey: true }))).toBe("help");
 	expect(shortcutOf(press("/", { shiftKey: true }))).toBe("search");
-	expect(shortcutOf(press("/"))).toBe("search");
+	expect(shortcutOf(press("+", { shiftKey: true }))).toBe("like");
 });
 
-test("a letter follows Shift, not Caps Lock", () => {
+test("a capital letter is Shift and the letter, not Caps Lock", () => {
+	expect(shortcutOf(press("A", { shiftKey: true }))).toBe("markAllRead");
+	expect(shortcutOf(press("R", { shiftKey: true }))).toBe("refreshAll");
 	// Caps Lock on: the letter alone.
-	expect(shortcutOf(press("B"))).toBe("sidebar");
-	expect(shortcutOf(press("b", { shiftKey: true }))).toBe(null);
-	expect(shortcutOf(press("B", { shiftKey: true }))).toBe(null);
+	expect(shortcutOf(press("A"))).toBe(null);
+	expect(shortcutOf(press("J"))).toBe("next");
+	// Shift with Caps Lock still types a lower-case letter.
+	expect(shortcutOf(press("a", { shiftKey: true }))).toBe("markAllRead");
+	expect(shortcutOf(press("j", { shiftKey: true }))).toBe(null);
 });
 
 test("Escape is left to the dialogs and drawers", () => {
 	expect(shortcutOf(press("Escape"))).toBe(null);
 });
 
+test("Enter on a link or button is the control's own", () => {
+	const onControl = target((selector) => selector.includes("button"));
+	expect(shortcutOf(press("Enter", { target: onControl as never }))).toBe(null);
+	// Other keys there are shortcuts.
+	expect(shortcutOf(press("j", { target: onControl as never }))).toBe("next");
+});
+
 test("presses that aren't shortcuts run nothing", () => {
-	expect(shortcutOf(press("b", { ctrlKey: true }))).toBe(null);
+	expect(shortcutOf(press("j", { ctrlKey: true }))).toBe(null);
 	expect(shortcutOf(press("x"))).toBe(null);
 	const inField = target(() => true);
-	expect(shortcutOf(press("b", { target: inField as never }))).toBe(null);
+	expect(shortcutOf(press("j", { target: inField as never }))).toBe(null);
 });
 
 test("each key runs one shortcut and has a label", () => {
@@ -65,7 +85,8 @@ test("keys show as the help writes them", () => {
 	expect(keyName("Escape")).toBe("Esc");
 	expect(keyName("Enter")).toBe("Enter");
 	expect(keyName("?")).toBe("?");
-	expect(shortcutHint("sidebar")).toBe("b");
+	expect(shortcutHint("star")).toBe("s");
+	expect(shortcutHint("markAllRead")).toBe("Shift+A");
 });
 
 test("the help groups the shortcuts in the table's order", () => {

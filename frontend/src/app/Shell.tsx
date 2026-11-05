@@ -8,7 +8,7 @@ import { loadSections, SettingsPage } from "../features/settings/SettingsPage";
 import { useAppearance } from "../features/settings/useSettings";
 import { Sidebar } from "../features/sidebar/Sidebar";
 import { FirstSources } from "../features/sources/FirstSources";
-import { useSources } from "../features/sources/useSources";
+import { useRefreshAll, useSources } from "../features/sources/useSources";
 import { StatusBanners } from "../features/status/StatusBanners";
 import { useStatus } from "../features/status/useStatus";
 import { t } from "../lib/i18n";
@@ -62,6 +62,7 @@ function Panes({ route }: { route: Route }) {
 	const sidebar = useSidebar(routeUrl(route));
 	const [isHelpOpen, setHelpOpen] = useState(false);
 	useShortcut("help", () => setHelpOpen(true));
+	useShortcut("refreshAll", useRefreshAll());
 	useAppearance();
 	useEffect(() => whenIdle(() => void loadSections().catch(() => {})), []);
 

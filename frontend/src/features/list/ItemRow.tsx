@@ -27,7 +27,7 @@ export const ItemRow = memo(function ItemRow({
 	const [source] = item.sources;
 	const more = item.sources.length - 1;
 	return (
-		<li className={styles.row}>
+		<li className={styles.row} data-id={item.id}>
 			<Link
 				href={href}
 				isCurrent={isCurrent}

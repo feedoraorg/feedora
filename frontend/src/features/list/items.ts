@@ -108,3 +108,15 @@ export function markAllCount(view: ListView, status?: Status): number {
 				: 0;
 	return Math.max(0, unread - newCount(view, status));
 }
+
+/** The article `j` (`delta` 1) or `k` (-1) opens from the open one: its
+    neighbor in the loaded list, or the first when none of them is open. */
+export function stepTo(
+	ids: readonly number[],
+	open: number | null,
+	delta: 1 | -1,
+): number | null {
+	const index = open === null ? -1 : ids.indexOf(open);
+	if (index < 0) return ids[0] ?? null;
+	return ids[index + delta] ?? null;
+}

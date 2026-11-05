@@ -8,6 +8,7 @@ import type { ListView } from "../../app/boot";
 import { api } from "../../lib/api";
 import type { ItemPage } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
+import { useShortcut } from "../../lib/shortcuts";
 import { Button } from "../../ui/Button";
 import { Dialog, DialogActions } from "../../ui/Dialog";
 import { IconButton } from "../../ui/IconButton";
@@ -22,12 +23,19 @@ export type MarkAllReadProps = {
 	unread: boolean;
 	/** The view's name, for the confirmation. */
 	name: string;
+	/** Whether Shift+A asks too: not while the list is out of sight. */
+	hasShortcut: boolean;
 };
 
 /** Mark all as read: after a confirmation with the count, every unread
     article of the view up to the top of the shown list is marked read, with
     Undo in the toast. Articles that arrived since stay unread. */
-export function MarkAllRead({ view, unread, name }: MarkAllReadProps) {
+export function MarkAllRead({
+	view,
+	unread,
+	name,
+	hasShortcut,
+}: MarkAllReadProps) {
 	const queryClient = useQueryClient();
 	const count = markAllCount(view, useStatus().data);
 	const [isOpen, setOpen] = useState(false);
@@ -81,18 +89,22 @@ export function MarkAllRead({ view, unread, name }: MarkAllReadProps) {
 		else showToast(t("list.markAll.none"));
 	};
 
+	const ask = () => {
+		if (markAll.isPending) return;
+		if (count === 0) showToast(t("list.markAll.none"));
+		else setOpen(true);
+	};
+	useShortcut("markAllRead", hasShortcut ? ask : null);
+
 	return (
 		<>
 			<IconButton
 				label={t("list.markAll")}
 				icon={<CheckCheckIcon />}
+				shortcut="markAllRead"
 				// Never disabled: the button would lose the focus that the
 				// dialog gives back to it once the count drops to 0.
-				onPress={() => {
-					if (markAll.isPending) return;
-					if (count === 0) showToast(t("list.markAll.none"));
-					else setOpen(true);
-				}}
+				onPress={ask}
 			/>
 			<Dialog
 				title={t("list.markAll.title")}

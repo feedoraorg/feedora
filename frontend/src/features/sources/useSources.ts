@@ -1,5 +1,8 @@
-import { useQuery } from "@tanstack/react-query";
+import { useIsMutating, useMutation, useQuery } from "@tanstack/react-query";
 import { api } from "../../lib/api";
+import { t } from "../../lib/i18n";
+import { showToast } from "../../ui/toasts";
+import { isNetworkError } from "../status/status";
 import { SOURCES_KEY } from "./sources";
 
 /** Every source, sorted by name. */
@@ -8,4 +11,27 @@ export function useSources() {
 		queryKey: SOURCES_KEY,
 		queryFn: ({ signal }) => api("get", "/api/sources", { signal }),
 	});
+}
+
+const REFRESH_KEY = ["refresh-all"];
+
+/** Refresh all: every active source is fetched now, except those fetched in
+    the last 2 minutes. The new articles show as "N new" with the next status
+    poll, so a toast says that it started. */
+export function useRefreshAll(): () => void {
+	// The button and the shortcut share one request at a time.
+	const isPending = useIsMutating({ mutationKey: REFRESH_KEY }) > 0;
+	const { mutate } = useMutation({
+		mutationKey: REFRESH_KEY,
+		mutationFn: () => api("post", "/api/sources/refresh"),
+		networkMode: "always",
+		onSuccess: () => showToast(t("sources.refreshing")),
+		onError: (error) => {
+			// A lost connection shows its banner instead.
+			if (!isNetworkError(error)) showToast(t("sources.refreshFailed"));
+		},
+	});
+	return () => {
+		if (!isPending) mutate();
+	};
 }

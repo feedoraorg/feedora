@@ -1,14 +1,16 @@
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
-import { type RefObject, useEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { type ListView, listQuery } from "../../app/boot";
-import { type ListRoute, routeUrl } from "../../app/router";
+import { type ListRoute, navigate, routeUrl } from "../../app/router";
 import { api } from "../../lib/api";
+import type { ItemPage } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
+import { useShortcut } from "../../lib/shortcuts";
 import { Button } from "../../ui/Button";
 import { isNetworkError, setStatusSince } from "../status/status";
 import styles from "./ItemList.module.css";
 import { ItemRow } from "./ItemRow";
-import { itemsKey } from "./items";
+import { itemsKey, stepTo } from "./items";
 
 /** The articles of a list view, newest first, 50 more each time the end
     comes near. Nothing refetches by itself, so rows never move under the
@@ -60,6 +62,8 @@ export function ItemList({
 	const canLoadMore = hasNextPage && !query.isFetchNextPageError && !isFetching;
 	const now = useMinuteClock();
 	const end = useRef<HTMLDivElement>(null);
+	const rows = useRef<HTMLOListElement>(null);
+	useListShortcuts(route, data?.pages, rows);
 
 	const newest = data?.pages[0]?.newest;
 	useEffect(() => {
@@ -107,7 +111,7 @@ export function ItemList({
 	}
 	return (
 		<>
-			<ol className={styles.items}>
+			<ol ref={rows} className={styles.items}>
 				{items.map((item) => (
 					<ItemRow
 						key={item.id}
@@ -128,6 +132,43 @@ export function ItemList({
 			</div>
 		</>
 	);
+}
+
+/** `j` and `k` open the next and previous article, `o` the focused one,
+    and `o` or Enter the first when none is open. */
+function useListShortcuts(
+	route: ListRoute,
+	pages: readonly ItemPage[] | undefined,
+	rows: RefObject<HTMLOListElement | null>,
+) {
+	const ids = useMemo(
+		() => pages?.flatMap((page) => page.items.map((item) => item.id)) ?? [],
+		[pages],
+	);
+	const open = (id: number | null) => {
+		if (id === null) return;
+		// With an article open, the next takes its place: Back still closes it.
+		navigate({ ...route, itemId: id }, { replace: route.itemId !== null });
+		const link = rows.current?.querySelector<HTMLElement>(
+			`li[data-id="${id}"] a`,
+		);
+		// Focus on a row follows, so that Enter opens what j and k reached.
+		if (rows.current?.contains(document.activeElement)) {
+			link?.focus({ preventScroll: true });
+		}
+		// Scrolling also loads the next page near the end.
+		link?.scrollIntoView({ block: "nearest" });
+	};
+	useShortcut("next", () => open(stepTo(ids, route.itemId, 1)));
+	useShortcut("previous", () => open(stepTo(ids, route.itemId, -1)));
+	useShortcut("open", () => {
+		const focused = document.activeElement?.closest("li[data-id]");
+		if (focused && rows.current?.contains(focused)) {
+			return open(Number(focused.getAttribute("data-id")));
+		}
+		if (route.itemId === null) return open(ids[0] ?? null);
+		return false;
+	});
 }
 
 /** The current time, updated every minute, for relative times. */

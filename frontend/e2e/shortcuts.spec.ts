@@ -87,6 +87,110 @@ function list(page: Page) {
 	return page.getByRole("region", { name: "Articles" });
 }
 
+function reader(page: Page) {
+	return page.getByRole("region", { name: "Article", exact: true });
+}
+
+async function expectOpen(page: Page, id: number) {
+	await expect(page).toHaveURL(new RegExp(`/item/${id}$`));
+	await expect(
+		reader(page).getByRole("heading", { name: `Article ${id}` }),
+	).toBeVisible();
+}
+
+test("j and k open the next and previous article, o and Enter the first", async ({
+	page,
+}) => {
+	await serveItems(page);
+	await page.goto("/");
+	await expect(list(page).getByRole("link")).toHaveCount(3);
+
+	await page.keyboard.press("o");
+	await expectOpen(page, 1);
+	await page.keyboard.press("j");
+	await expectOpen(page, 2);
+	await page.keyboard.press("j");
+	await expectOpen(page, 3);
+	// At the end nothing changes.
+	await page.keyboard.press("j");
+	await expectOpen(page, 3);
+	await page.keyboard.press("k");
+	await expectOpen(page, 2);
+	// Each article took the place of the one before: Back closes the reader.
+	await page.goBack();
+	await expect(page).toHaveURL(/\/$/);
+
+	await page.keyboard.press("Enter");
+	await expectOpen(page, 1);
+});
+
+test("o opens the focused row, and j moves the focus with the article", async ({
+	page,
+	isMobile,
+}) => {
+	await serveItems(page);
+	await page.goto("/");
+	const second = list(page).getByRole("link", { name: /Article 2/ });
+	await second.focus();
+	await page.keyboard.press("o");
+	await expectOpen(page, 2);
+	await page.keyboard.press("j");
+	await expectOpen(page, 3);
+	if (!isMobile) {
+		// The phone shows the reader in place of the list.
+		await expect(
+			list(page).getByRole("link", { name: /Article 3/ }),
+		).toBeFocused();
+	}
+});
+
+test("the open article's keys star, like, dislike and toggle read", async ({
+	page,
+	context,
+}) => {
+	const changes = await serveItems(page);
+	await page.goto("/item/1");
+	await expectOpen(page, 1);
+	await expect
+		.poll(() => changes)
+		.toEqual([[1, { read: true, read_via: "open" }]]);
+
+	await page.keyboard.press("s");
+	await page.keyboard.press("+");
+	await page.keyboard.press("-");
+	await page.keyboard.press("-");
+	await page.keyboard.press("m");
+	await expect
+		.poll(() => changes.slice(1))
+		.toEqual([
+			[1, { starred: true }],
+			[1, { feedback: 1 }],
+			[1, { feedback: -1 }],
+			[1, { feedback: null }],
+			[1, { read: false }],
+		]);
+	await expect(
+		reader(page).getByRole("button", { name: "Star" }),
+	).toHaveAttribute("aria-pressed", "true");
+
+	// v opens the original in a new tab.
+	await context.route("https://feedora.example.com/1", (route) =>
+		route.fulfill({ contentType: "text/html", body: "The original" }),
+	);
+	const popup = context.waitForEvent("page");
+	await page.keyboard.press("v");
+	expect((await popup).url()).toBe("https://feedora.example.com/1");
+});
+
+test("keys typed in a field or with Ctrl do nothing", async ({ page }) => {
+	const changes = await serveItems(page);
+	await page.goto("/item/1");
+	await expectOpen(page, 1);
+	await page.keyboard.press("Control+s");
+	await page.keyboard.press("Alt+m");
+	expect(changes).toEqual([[1, { read: true, read_via: "open" }]]);
+});
+
 test("? and the sidebar link open the shortcuts, ? closes them", async ({
 	page,
 	isMobile,
@@ -102,8 +206,8 @@ test("? and the sidebar link open the shortcuts, ? closes them", async ({
 		"Article",
 		"General",
 	]);
-	await expect(help).toContainText("bToggle sidebar");
-	await expect(help).toContainText("EscClose drawer or dialog");
+	await expect(help).toContainText("o or EnterOpen article");
+	await expect(help).toContainText("Shift+AMark all as read");
 	await settled(page);
 	const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
 	expect(results.violations).toEqual([]);
@@ -148,5 +252,37 @@ test("/ puts the focus in the search box, also from the drawer", async ({
 				.getByRole("dialog", { name: "Sources and views" })
 				.getByRole("searchbox"),
 		).toBeFocused();
+	}
+});
+
+test("Shift+R refreshes all sources, Shift+A asks to mark all read", async ({
+	page,
+	isMobile,
+}) => {
+	await serveItems(page);
+	let refreshes = 0;
+	await page.route("/api/sources/refresh", (route) => {
+		refreshes += 1;
+		return route.fulfill({ status: 204 });
+	});
+	await page.goto("/");
+	await expect(list(page).getByRole("link")).toHaveCount(3);
+	await page.keyboard.press("Shift+R");
+	await expect(page.getByRole("alertdialog")).toContainText(
+		"Checking every source for new articles.",
+	);
+	expect(refreshes).toBe(1);
+
+	await page.keyboard.press("Shift+A");
+	const dialog = page.getByRole("alertdialog", { name: "Mark all as read?" });
+	await expect(dialog).toContainText("3 unread articles in Stream");
+	await dialog.getByRole("button", { name: "Cancel" }).click();
+
+	if (!isMobile) {
+		// The tooltips name the keys.
+		await page.getByRole("button", { name: "Mark all as read" }).hover();
+		await expect(page.getByRole("tooltip")).toHaveText(
+			"Mark all as read · Shift+A",
+		);
 	}
 });

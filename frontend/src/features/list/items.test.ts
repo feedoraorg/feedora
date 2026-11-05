@@ -9,6 +9,7 @@ import {
 	newCount,
 	patchItem,
 	patchItems,
+	stepTo,
 } from "./items";
 
 test("only a list with rows is a loaded list", () => {
@@ -131,4 +132,17 @@ test("Mark all as read counts the view's unread articles listed", () => {
 	expect(markAllCount({ view: "source", id: 5 }, status)).toBe(0);
 	expect(markAllCount({ view: "starred" }, status)).toBe(0);
 	expect(markAllCount({ view: "stream" })).toBe(0);
+});
+
+test("j and k open the next and previous article, else the first", () => {
+	expect(stepTo([4, 7, 9], 7, 1)).toBe(9);
+	expect(stepTo([4, 7, 9], 7, -1)).toBe(4);
+	// At either end nothing opens.
+	expect(stepTo([4, 7, 9], 9, 1)).toBeNull();
+	expect(stepTo([4, 7, 9], 4, -1)).toBeNull();
+	// None open, or one that isn't in the list, such as from a link.
+	expect(stepTo([4, 7, 9], null, 1)).toBe(4);
+	expect(stepTo([4, 7, 9], null, -1)).toBe(4);
+	expect(stepTo([4, 7, 9], 5, 1)).toBe(4);
+	expect(stepTo([], null, 1)).toBeNull();
 });

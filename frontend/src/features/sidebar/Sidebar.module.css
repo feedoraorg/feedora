@@ -22,8 +22,14 @@
 	list-style: none;
 }
 
-.heading {
+.headingRow {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
 	margin-block-start: var(--space-2);
+}
+
+.heading {
 	padding-inline: var(--space-2);
 	color: var(--color-text-muted);
 	font-size: var(--text-xs);

@@ -4,6 +4,7 @@ import type { ListView } from "../../app/boot";
 import type { ListRoute } from "../../app/router";
 import type { ItemPage } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
+import { useMediaQuery } from "../../lib/media";
 import { Banner } from "../../ui/Banner";
 import { SegmentedControl } from "../../ui/SegmentedControl";
 import { useStatus } from "../status/useStatus";
@@ -42,6 +43,8 @@ export function ListPane({
 	const [unread, setUnread] = useUnreadOnly(view);
 	const pane = useRef<HTMLElement>(null);
 	const count = newCount(view, status);
+	// On a phone the reader takes the list's place (Shell.module.css).
+	const isHidden = useMediaQuery("(width < 768px)") && route.itemId !== null;
 
 	const refresh = () => {
 		pane.current?.scrollTo({ top: 0 });
@@ -70,7 +73,12 @@ export function ListPane({
 					setUnread(value === "unread");
 				}}
 			/>
-			<MarkAllRead view={view} unread={unread} name={name ?? ""} />
+			<MarkAllRead
+				view={view}
+				unread={unread}
+				name={name ?? ""}
+				hasShortcut={!isHidden}
+			/>
 		</>
 	);
 

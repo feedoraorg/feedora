@@ -1,6 +1,7 @@
 import { type ReactNode, useState } from "react";
 import { navigate, type Route, routeUrl, useRoute } from "../../app/router";
 import { t } from "../../lib/i18n";
+import { IconButton } from "../../ui/IconButton";
 import {
 	ActivityIcon,
 	AlertIcon,
@@ -8,6 +9,7 @@ import {
 	InboxIcon,
 	KeyboardIcon,
 	PauseIcon,
+	RefreshIcon,
 	SettingsIcon,
 	StarIcon,
 } from "../../ui/icons/icons";
@@ -16,7 +18,7 @@ import { SearchField } from "../../ui/SearchField";
 import { AddSourceButton } from "../sources/AddSourceButton";
 import { KindIcon } from "../sources/KindIcon";
 import { type SourceState, sourceState } from "../sources/sources";
-import { useSources } from "../sources/useSources";
+import { useRefreshAll, useSources } from "../sources/useSources";
 import { useStatus } from "../status/useStatus";
 import styles from "./Sidebar.module.css";
 
@@ -36,6 +38,7 @@ export type SidebarProps = {
 /** Search, the views with their counts, the sources and the app's pages. */
 export function Sidebar({ onNavigate, onShortcuts }: SidebarProps) {
 	const route = useRoute();
+	const refreshAll = useRefreshAll();
 	const status = useStatus().data;
 	const sources = useSources().data ?? [];
 	const counts = new Map(status?.unread.sources.map((s) => [s.id, s.count]));
@@ -94,7 +97,15 @@ export function Sidebar({ onNavigate, onShortcuts }: SidebarProps) {
 					status?.starred,
 				)}
 			</ul>
-			<h2 className={styles.heading}>{t("sidebar.sources")}</h2>
+			<div className={styles.headingRow}>
+				<h2 className={styles.heading}>{t("sidebar.sources")}</h2>
+				<IconButton
+					label={t("sources.refreshAll")}
+					icon={<RefreshIcon />}
+					shortcut="refreshAll"
+					onPress={refreshAll}
+				/>
+			</div>
 			<ul className={styles.list}>
 				{sources.map((source) => {
 					const state = sourceState(source, now);
