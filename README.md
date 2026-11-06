@@ -41,6 +41,16 @@ Before it upgrades an existing database, Feedora copies it to `/data/backups/pre
 
 To keep `/data` in a folder of your own instead of a volume, replace `data:/data` with `./data:/data` in `compose.yaml` and give the folder to the user the container runs as: `mkdir data && sudo chown 1000:1000 data`.
 
+### Forgotten password
+
+Set a new password from the host, while Feedora runs:
+
+```sh
+docker exec -it feedora feedora reset-password
+```
+
+It shows the username, asks for the new password twice without showing it, and signs out every device. If too many failed sign-ins made Feedora wait, the wait still applies; it lasts at most 5 minutes, and a restart ends it.
+
 ### Image tags
 
 Images are published to `ghcr.io/feedoraorg/feedora` for amd64 and arm64:

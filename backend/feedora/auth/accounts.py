@@ -42,6 +42,13 @@ def create_account(
     return cursor.lastrowid
 
 
+def admin_account(db: sqlite3.Connection) -> tuple[int, str] | None:
+    """The id and username of the account made at setup, None before setup."""
+    return db.execute(
+        "SELECT id, username FROM users WHERE role = 'admin' ORDER BY id LIMIT 1"
+    ).fetchone()
+
+
 def find_account(db: sqlite3.Connection, username: str) -> tuple[int, str] | None:
     """The id and password hash of the account with this username, compared like
     `username_key`. In Python, since SQLite's NOCASE covers ASCII only; there is

@@ -10,6 +10,7 @@ from pathlib import Path
 import uvicorn
 
 from feedora.app import create_app
+from feedora.auth.password_reset import reset_password
 from feedora.core.config import Config, ConfigError, load_config
 from feedora.core.logging import setup_logging
 
@@ -30,6 +31,10 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser("serve", help="run the server")
     commands.add_parser("dev", help="run the server with auto-reload, data in ./data")
     commands.add_parser(
+        "reset-password",
+        help="set a new password for the account and sign out every device",
+    )
+    commands.add_parser(
         "healthcheck", help="exit with 0 if the running server is healthy, else 1"
     )
     args = parser.parse_args(argv)
@@ -45,6 +50,8 @@ def main(argv: list[str] | None = None) -> int:
         return 1 if args.command == "healthcheck" else 2
     if args.command == "healthcheck":
         return _healthcheck(config)
+    if args.command == "reset-password":
+        return reset_password(config)
     setup_logging(config.log_level)
 
     if args.command == "serve":

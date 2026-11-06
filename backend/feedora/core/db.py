@@ -76,6 +76,19 @@ def open_database(data_dir: Path) -> Database:
     return Database(writer=writer, reader=reader)
 
 
+def open_existing(data_dir: Path) -> sqlite3.Connection:
+    """A connection to the database, for a command run beside the server or while
+    it is stopped. Never creates the database, and never migrates it: that is
+    the server's job. Raises DatabaseError if there is no database yet."""
+    path = (data_dir / FILE_NAME).resolve()
+    try:
+        connection = _connect(f"{path.as_uri()}?mode=rw")
+    except sqlite3.OperationalError:
+        raise DatabaseError(f"No database at {path}: start Feedora first") from None
+    connection.execute("PRAGMA foreign_keys = ON")
+    return connection
+
+
 def empty_database(db: Database) -> None:
     """Replace the whole database with a new one, as at first launch: an empty
     schema, built by the migrations in memory, copied over every page.
