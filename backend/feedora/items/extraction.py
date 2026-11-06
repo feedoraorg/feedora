@@ -5,7 +5,8 @@ tables and links. Fragment mode converts the feed's own content instead: for a
 source set to "Feed", and for a post that links back to its own platform, such
 as an Ask HN post whose page is its discussion. A page that fails, or yields
 less text than the feed carries when that is too little, falls back to the feed
-text; with neither, the article is title-only. A PDF stays title-only.
+text; with neither, the article is title-only. A PDF stays title-only. Both
+modes first turn embedded videos into links and keep image sizes (`embeds`).
 
 Fetches run on the event loop, the extraction itself on the parsing thread, and
 the results are written back on the event loop.
@@ -30,6 +31,7 @@ from feedora.core.db import transaction
 from feedora.core.http import FetchError, Purpose, mask_url
 from feedora.core.jobs import Pass
 from feedora.core.threads import on_parsing_thread
+from feedora.items.embeds import prepare
 from feedora.items.storage import compress, decompress, primary_subtag
 from feedora.items.urls import url_key
 
@@ -73,9 +75,10 @@ _PAGE_CONFIG = _config(fragment=False)
 _FRAGMENT_CONFIG = _config(fragment=True)
 
 
-def _markdown(html: HtmlElement | str, url: str, fragment: bool) -> str | None:
+def _markdown(tree: HtmlElement, url: str, fragment: bool) -> str | None:
+    embeds = prepare(tree, url)
     text = trafilatura.extract(
-        html,
+        tree,
         url=url,
         output_format="markdown",
         include_images=True,
@@ -85,7 +88,7 @@ def _markdown(html: HtmlElement | str, url: str, fragment: bool) -> str | None:
         favor_recall=fragment,
         config=_FRAGMENT_CONFIG if fragment else _PAGE_CONFIG,
     )
-    return text.strip() or None if text else None
+    return embeds.restore(text).strip() or None if text else None
 
 
 @dataclass(frozen=True)
@@ -111,7 +114,10 @@ def page_text(body: bytes, url: str) -> Page:
 
 def fragment_text(html: str, url: str) -> str | None:
     """A feed's content as Markdown; `url` resolves its relative links."""
-    return _markdown(FRAGMENT_WRAPPER.format(html), url, fragment=True)
+    tree = load_html(FRAGMENT_WRAPPER.format(html))
+    if tree is None:
+        return None
+    return _markdown(tree, url, fragment=True)
 
 
 # The target of a Markdown link or image, which is no text of the article:
