@@ -14,6 +14,7 @@ import type { Item } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
 import { whenIdle } from "../../lib/idle";
 import { useMediaQuery } from "../../lib/media";
+import { sendReadingTime, startReadingTimer } from "../../lib/readingTimer";
 import { formatDate, readingMinutes } from "../../lib/time";
 import { Link } from "../../ui/Link";
 import { showToast } from "../../ui/toasts";
@@ -117,6 +118,17 @@ function useMarkReadOnOpen(item: Item | undefined) {
 	}, [item, changeState]);
 }
 
+/** Records the active reading time while the article is open. */
+function useReadingTime(item: Item | undefined) {
+	const id = item?.id;
+	useEffect(() => {
+		if (id === undefined) return;
+		return startReadingTimer(document, (seconds) =>
+			sendReadingTime(id, seconds),
+		);
+	}, [id]);
+}
+
 type ArticleProps = {
 	route: ListRoute;
 	id: number;
@@ -129,6 +141,7 @@ function Article({ route, id, timeZone, pane }: ArticleProps) {
 	const query = useItem(id);
 	const item = query.data;
 	useMarkReadOnOpen(item);
+	useReadingTime(item);
 	useArticleShortcuts(item);
 	const sources = useSources().data;
 

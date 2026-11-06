@@ -388,6 +388,49 @@ test("Share copies the original's link without a share sheet", async ({
 	);
 });
 
+test("the reader sends the reading time when hidden and when closed", async ({
+	page,
+}) => {
+	await serveItems(page, [item(1)]);
+	const sent: unknown[] = [];
+	await page.route("/api/items/*/reading-time", (route) => {
+		const request = route.request();
+		sent.push([request.url(), request.postDataJSON()]);
+		return route.fulfill({ status: 204 });
+	});
+	await page.clock.install();
+	await page.goto("/");
+	await page
+		.getByRole("region", { name: "Articles" })
+		.getByRole("link", { name: /Le noyau Linux/ })
+		.click();
+	await expect(reader(page).getByRole("heading", { level: 2 })).toBeVisible();
+	await page.clock.runFor(30_000);
+	// Switching tabs or apps.
+	await page.evaluate(() => {
+		for (const state of ["hidden", "visible"]) {
+			Object.defineProperty(document, "visibilityState", {
+				configurable: true,
+				get: () => state,
+			});
+			document.dispatchEvent(new Event("visibilitychange"));
+		}
+	});
+	const url = /\/api\/items\/1\/reading-time$/;
+	await expect
+		.poll(() => sent)
+		.toEqual([[expect.stringMatching(url), { seconds: 30 }]]);
+	await page.clock.runFor(12_000);
+	await page.goBack();
+	await expect(reader(page).getByRole("heading", { level: 2 })).toBeHidden();
+	await expect
+		.poll(() => sent)
+		.toEqual([
+			[expect.stringMatching(url), { seconds: 30 }],
+			[expect.stringMatching(url), { seconds: 12 }],
+		]);
+});
+
 test("Re-fetch article shows the new text, and a failure keeps the old one", async ({
 	page,
 }) => {
