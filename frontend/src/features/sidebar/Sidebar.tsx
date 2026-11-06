@@ -21,6 +21,7 @@ import { SourceIcon } from "../sources/SourceIcon";
 import { type SourceState, sourceState } from "../sources/sources";
 import { useRefreshAll, useSources } from "../sources/useSources";
 import { useStatus } from "../status/useStatus";
+import { deviceTimeZone, systemNeedsAttention } from "../system/notices";
 import styles from "./Sidebar.module.css";
 
 const STATE_ICONS: Record<SourceState, () => ReactNode> = {
@@ -181,7 +182,7 @@ export function Sidebar({
 					<ActivityIcon />,
 					<>
 						<span>{t("view.system")}</span>
-						{status?.jobs.some((job) => job.failing) && (
+						{status && systemNeedsAttention(status, deviceTimeZone(), now) && (
 							<span
 								role="img"
 								aria-label={t("system.needsAttention")}

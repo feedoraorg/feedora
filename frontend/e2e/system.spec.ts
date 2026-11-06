@@ -77,10 +77,15 @@ const OVERVIEW: SystemOverview = {
 	],
 };
 
-async function serveSystem(page: Page, overview: SystemOverview) {
+async function serveSystem(
+	page: Page,
+	overview: SystemOverview,
+	timeZone = "UTC",
+) {
 	await serveStatus(
 		page,
 		{
+			time_zone: timeZone,
 			jobs: overview.loops.map(({ name, backlog, failing }) => ({
 				name,
 				backlog,
@@ -95,7 +100,7 @@ async function serveSystem(page: Page, overview: SystemOverview) {
 	);
 }
 
-test("the System page shows sources, jobs and the version", async ({
+test("the System page shows sources, jobs, problems and the version", async ({
 	page,
 }, testInfo) => {
 	await serveSystem(page, OVERVIEW);
@@ -120,7 +125,16 @@ test("the System page shows sources, jobs and the version", async ({
 		"Last error Nov 6, 2026, 8:00 AM: OperationalError",
 	);
 
+	const problems = page.getByRole("region", { name: "Recent problems" });
+	await expect(problems.getByRole("listitem").first()).toContainText(
+		"Job pass failed (OperationalError)",
+	);
+	await expect(problems.getByRole("listitem").nth(1)).toContainText(
+		"source=2 status=503",
+	);
 	await expect(page.getByText(VERSION, { exact: true })).toBeVisible();
+	// No notice: the device uses the same time zone.
+	await expect(page.getByRole("region", { name: "Notices" })).toHaveCount(0);
 
 	// The phone shows the sidebar in its drawer.
 	if (testInfo.project.name === "desktop") {
@@ -133,6 +147,39 @@ test("the System page shows sources, jobs and the version", async ({
 	await settled(page);
 	const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
 	expect(results.violations).toEqual([]);
+});
+
+test.describe("on a device in another time zone", () => {
+	test.use({ timezoneId: "America/New_York" });
+
+	test("a notice tells, and System shows its dot", async ({
+		page,
+	}, testInfo) => {
+		const working = {
+			...OVERVIEW,
+			loops: OVERVIEW.loops.map((loop) => ({
+				...loop,
+				last_error: null,
+				failing: false,
+			})),
+			problems: [],
+		};
+		await serveSystem(page, working, "Europe/Paris");
+		await page.goto("/system");
+		await expect(page.getByRole("region", { name: "Notices" })).toContainText(
+			"Feedora uses Europe/Paris, this device America/New_York",
+		);
+		await expect(
+			page.getByRole("region", { name: "Recent problems" }),
+		).toContainText("No warnings or errors since Feedora started.");
+		if (testInfo.project.name === "desktop") {
+			await expect(
+				page
+					.getByRole("link", { name: /System/ })
+					.getByRole("img", { name: "Needs attention" }),
+			).toBeVisible();
+		}
+	});
 });
 
 test("System shows no dot while every job works", async ({ page }) => {

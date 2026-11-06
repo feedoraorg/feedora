@@ -1,0 +1,46 @@
+import { describe, expect, it } from "vitest";
+import { systemNeedsAttention, timeZoneDiffers } from "./notices";
+
+const WINTER = Date.parse("2026-01-15T12:00:00Z");
+
+describe("timeZoneDiffers", () => {
+	it("is false for the same zone or another name of it", () => {
+		expect(timeZoneDiffers("Europe/Paris", "Europe/Paris", WINTER)).toBe(false);
+		expect(timeZoneDiffers("UTC", "Etc/UTC", WINTER)).toBe(false);
+		expect(timeZoneDiffers("Europe/Kiev", "Europe/Kyiv", WINTER)).toBe(false);
+	});
+
+	it("is true for another offset", () => {
+		expect(timeZoneDiffers("Europe/Paris", "America/New_York", WINTER)).toBe(
+			true,
+		);
+	});
+
+	it("is true when the offsets match only part of the year", () => {
+		// Both at UTC+1 in winter; Lagos has no summer time.
+		expect(timeZoneDiffers("Europe/Paris", "Africa/Lagos", WINTER)).toBe(true);
+	});
+
+	it("is true for a zone the browser doesn't know", () => {
+		expect(timeZoneDiffers("Mars/Olympus_Mons", "UTC", WINTER)).toBe(true);
+	});
+});
+
+describe("systemNeedsAttention", () => {
+	const job = { name: "fetch", backlog: 0, failing: false };
+
+	it("is false while every loop works and the zones match", () => {
+		const status = { jobs: [job], time_zone: "UTC" };
+		expect(systemNeedsAttention(status, "UTC", WINTER)).toBe(false);
+	});
+
+	it("is true when a loop's last pass failed", () => {
+		const status = { jobs: [job, { ...job, failing: true }], time_zone: "UTC" };
+		expect(systemNeedsAttention(status, "UTC", WINTER)).toBe(true);
+	});
+
+	it("is true when the time zones differ", () => {
+		const status = { jobs: [job], time_zone: "Asia/Tokyo" };
+		expect(systemNeedsAttention(status, "UTC", WINTER)).toBe(true);
+	});
+});

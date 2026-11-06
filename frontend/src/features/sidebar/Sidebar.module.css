@@ -41,7 +41,7 @@
 	color: var(--color-icon);
 }
 
-/* After System, while a background job's last pass failed. */
+/* After System, while a background job fails or a notice asks for something. */
 .dot {
 	flex: none;
 	inline-size: 8px;

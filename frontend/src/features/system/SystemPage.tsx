@@ -1,12 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { useLocale } from "react-aria-components";
 import { routeUrl } from "../../app/router";
 import { api } from "../../lib/api";
 import type {
 	DatabaseSize,
 	Loop,
+	RecentProblem,
 	Source,
 	SourceFetches,
+	Status,
 } from "../../lib/apiTypes";
 import { hasMessage, t } from "../../lib/i18n";
 import { formatDate } from "../../lib/time";
@@ -20,14 +23,18 @@ import { sourceState } from "../sources/sources";
 import { useSources } from "../sources/useSources";
 import { isNetworkError, STATUS_INTERVAL } from "../status/status";
 import { useStatus } from "../status/useStatus";
+import { deviceTimeZone, timeZoneDiffers } from "./notices";
 import styles from "./System.module.css";
 import { formatSize } from "./size";
 
 const DATABASE_KEY = ["database"] as const;
 const SYSTEM_KEY = ["system"] as const;
 
-/** The System page: each source's fetches, the background jobs, the database
-    with Compact database, and the version. */
+/** Recent problems shown before "Show all". */
+const FIRST_PROBLEMS = 50;
+
+/** The System page: notices, each source's fetches, the background jobs, the
+    database with Compact database, the version and the recent problems. */
 export function SystemPage({ header }: { header: PageHeader }) {
 	const status = useStatus().data;
 	const overview = useQuery({
@@ -41,6 +48,7 @@ export function SystemPage({ header }: { header: PageHeader }) {
 		<>
 			{header()}
 			<div className={styles.body}>
+				{status && <Notices status={status} />}
 				{overview.isError && (
 					<p className={styles.failed}>
 						{t("system.loadFailed", { error: overview.error.message })}
@@ -60,8 +68,26 @@ export function SystemPage({ header }: { header: PageHeader }) {
 						</Row>
 					</Group>
 				)}
+				{data && timeZone && (
+					<ProblemsGroup problems={data.problems} timeZone={timeZone} />
+				)}
 			</div>
 		</>
+	);
+}
+
+function Notices({ status }: { status: Status }) {
+	const device = deviceTimeZone();
+	if (!timeZoneDiffers(status.time_zone, device, Date.now())) return null;
+	return (
+		<Group title={t("system.notices")}>
+			<div className={styles.item}>
+				<p className={styles.name}>{t("system.timeZone")}</p>
+				<p className={styles.detail}>
+					{t("system.timeZoneHelp", { app: status.time_zone, device })}
+				</p>
+			</div>
+		</Group>
 	);
 }
 
@@ -188,6 +214,68 @@ function LoopsGroup({ loops, timeZone }: { loops: Loop[]; timeZone: string }) {
 					);
 				})}
 			</ul>
+		</Group>
+	);
+}
+
+function ProblemsGroup({
+	problems,
+	timeZone,
+}: {
+	problems: RecentProblem[];
+	timeZone: string;
+}) {
+	const { locale } = useLocale();
+	const [showAll, setShowAll] = useState(false);
+	const shown = showAll ? problems : problems.slice(0, FIRST_PROBLEMS);
+	return (
+		<Group title={t("system.problems")} description={t("system.problemsHelp")}>
+			{problems.length === 0 ? (
+				<p className={styles.item}>{t("system.noProblems")}</p>
+			) : (
+				<ol className={styles.list}>
+					{shown.map((problem, i) => (
+						// Rows hold no state, so a key that shifts when new problems
+						// come first only re-renders them.
+						// biome-ignore lint/suspicious/noArrayIndexKey: see above
+						<li key={i} className={styles.item}>
+							<p className={styles.problemHead}>
+								<span
+									className={
+										problem.level === "WARNING" ? styles.badge : styles.bad
+									}
+								>
+									{problem.level}
+								</span>
+								<time dateTime={problem.time}>
+									{formatDate(problem.time, timeZone, locale)}
+								</time>
+								<span>{problem.module}</span>
+							</p>
+							<p className={styles.message}>
+								{problem.message}
+								{problem.error && ` (${problem.error})`}
+							</p>
+							{Object.keys(problem.fields).length > 0 && (
+								<p className={styles.fields}>
+									{Object.entries(problem.fields)
+										.map(([key, value]) => `${key}=${value}`)
+										.join(" ")}
+								</p>
+							)}
+						</li>
+					))}
+				</ol>
+			)}
+			{!showAll && problems.length > FIRST_PROBLEMS && (
+				<div className={styles.item}>
+					<Button onPress={() => setShowAll(true)}>
+						{t("system.showAllProblems", {
+							count: problems.length.toLocaleString(locale),
+						})}
+					</Button>
+				</div>
+			)}
 		</Group>
 	);
 }
