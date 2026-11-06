@@ -26,6 +26,7 @@ import { useStatus } from "../status/useStatus";
 import { deviceTimeZone, timeZoneDiffers } from "./notices";
 import styles from "./System.module.css";
 import { formatSize } from "./size";
+import { VitalsGroup } from "./VitalsGroup";
 
 const DATABASE_KEY = ["database"] as const;
 const SYSTEM_KEY = ["system"] as const;
@@ -34,7 +35,8 @@ const SYSTEM_KEY = ["system"] as const;
 const FIRST_PROBLEMS = 50;
 
 /** The System page: notices, each source's fetches, the background jobs, the
-    database with Compact database, the version and the recent problems. */
+    database with Compact database, the Core Web Vitals, the version and the
+    recent problems. */
 export function SystemPage({ header }: { header: PageHeader }) {
 	const status = useStatus().data;
 	const overview = useQuery({
@@ -61,6 +63,7 @@ export function SystemPage({ header }: { header: PageHeader }) {
 					</>
 				)}
 				<DatabaseGroup />
+				<VitalsGroup />
 				{status && (
 					<Group>
 						<Row label={t("system.version")}>

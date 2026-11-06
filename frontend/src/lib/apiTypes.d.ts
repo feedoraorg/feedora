@@ -34,6 +34,16 @@ export type FeedChoice = {
 	title: string | null;
 };
 
+export type FieldVital = {
+	metric: "LCP" | "INP" | "CLS";
+	device: "phone" | "desktop";
+	p75: number;
+};
+
+export type FieldVitals = {
+	vitals: FieldVital[];
+};
+
 export type Headline = {
 	title: string;
 	url: string;
@@ -166,6 +176,14 @@ export type OpmlFile = {
 };
 
 export type Order = "relevance" | "latest";
+
+export type PageView = {
+	page: "list" | "search" | "article" | "settings" | "system" | "audio";
+	device: "phone" | "desktop";
+	LCP?: number | null;
+	INP?: number | null;
+	CLS?: number | null;
+};
 
 export type PasswordChange = {
 	current_password: string;
@@ -678,6 +696,20 @@ export interface paths {
 			query: never;
 			body: SettingsChange;
 			response: Settings;
+		};
+	};
+	"/api/vitals": {
+		get: {
+			path: never;
+			query: never;
+			body: never;
+			response: FieldVitals;
+		};
+		post: {
+			path: never;
+			query: never;
+			body: PageView;
+			response: null;
 		};
 	};
 }

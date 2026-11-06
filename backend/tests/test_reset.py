@@ -8,7 +8,7 @@ import pytest
 from articles import add_item, add_source
 
 from feedora.auth.sessions import COOKIE_NAME
-from feedora.core.db import BACKUPS_DIR_NAME, FILE_NAME, transaction
+from feedora.core.db import BACKUPS_DIR_NAME, FILE_NAME, MIGRATIONS_DIR, transaction
 from feedora.core.jobs import JobError
 from feedora.core.problems import Problem
 from feedora.sources import routes as source_routes
@@ -113,7 +113,8 @@ def test_the_new_database_is_the_one_of_a_first_launch(started, asgi_get, tmp_pa
     assert MARK.encode() not in stored
     new = sqlite3.connect(tmp_path / FILE_NAME)
     try:
-        assert new.execute("PRAGMA user_version").fetchone() == (4,)
+        latest = len(list(MIGRATIONS_DIR.glob("*.sql")))
+        assert new.execute("PRAGMA user_version").fetchone() == (latest,)
         assert new.execute("PRAGMA auto_vacuum").fetchone() == (2,)
         assert new.execute("PRAGMA journal_mode").fetchone() == ("wal",)
         assert new.execute("PRAGMA integrity_check").fetchone() == ("ok",)
