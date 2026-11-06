@@ -524,3 +524,248 @@ def test_comments_on_the_article_page_are_no_back_link(world):
 
     assert site.requests == [ARTICLE_URL]
     assert stored(world.db, item_id)["content_from"] == "page"
+
+
+# Canonical URL
+
+CANONICAL_URL = "https://blog.example.com/2026/a-post"
+
+
+def with_canonical(href: str) -> bytes:
+    return ARTICLE.replace(
+        b"<head>", f'<head><link rel="canonical" href="{href}">'.encode()
+    )
+
+
+def add_user(db) -> None:
+    db.execute(
+        "INSERT INTO users (id, username, password_hash, role, created_at)"
+        " VALUES (1, 'admin', 'x', 'admin', '2026-11-01T09:00:00Z')"
+    )
+
+
+def key_of(db, item_id):
+    return db.execute(
+        "SELECT url, url_key FROM items WHERE id = ?", (item_id,)
+    ).fetchone()
+
+
+def test_the_canonical_url_becomes_the_key(world):
+    item_id = add_item(world.db, add_source(world.db))
+    body = with_canonical("/2026/a-post/?utm_source=rss")
+
+    world.run(Site({ARTICLE_URL: httpx2.Response(200, headers=HTML, content=body)}))
+
+    # The article opens at the page that was read, as it declares itself.
+    assert key_of(world.db, item_id) == (
+        "https://blog.example.com/2026/a-post/?utm_source=rss",
+        CANONICAL_URL,
+    )
+    assert stored(world.db, item_id)["content_from"] == "page"
+
+
+def test_an_entry_with_the_canonical_url_then_joins_the_article(world):
+    source = add_source(world.db)
+    item_id = add_item(world.db, source)
+    body = with_canonical(CANONICAL_URL)
+    world.run(Site({ARTICLE_URL: httpx2.Response(200, headers=HTML, content=body)}))
+
+    assert add_item(world.db, source, url=CANONICAL_URL, guid="g2") == item_id
+
+
+def test_a_canonical_url_another_article_has_merges_into_it(world):
+    add_user(world.db)
+    blog = add_source(world.db)
+    hn = add_source(world.db, kind="hn")
+    known = add_item(world.db, blog, url=CANONICAL_URL)
+    world.db.execute("UPDATE items SET content_from = 'page' WHERE id = ?", (known,))
+    item_id = add_item(
+        world.db, hn, guid="hn1", comments_url="https://news.ycombinator.com/item?id=1"
+    )
+    world.db.execute(
+        "INSERT INTO item_state (user_id, item_id, read_at, read_via)"
+        " VALUES (1, ?, '2026-11-01T10:05:00Z', 'open')",
+        (known,),
+    )
+    world.db.execute(
+        "INSERT INTO item_state (user_id, item_id, read_at, read_via, starred_at,"
+        " feedback, feedback_at, read_seconds)"
+        " VALUES (1, ?, '2026-11-01T10:01:00Z', 'manual', '2026-11-01T10:02:00Z',"
+        " 1, '2026-11-01T10:03:00Z', 40)",
+        (item_id,),
+    )
+    body = with_canonical(CANONICAL_URL)
+
+    world.run(Site({ARTICLE_URL: httpx2.Response(200, headers=HTML, content=body)}))
+
+    assert world.db.execute("SELECT id FROM items").fetchall() == [(known,)]
+    assert world.db.execute(
+        "SELECT source_id, guid, comments_url FROM item_sources"
+        " WHERE item_id = ? ORDER BY source_id",
+        (known,),
+    ).fetchall() == [
+        (blog, "g1", None),
+        (hn, "hn1", "https://news.ycombinator.com/item?id=1"),
+    ]
+    # Read and starred both stay, the known article's own reading first.
+    assert world.db.execute(
+        "SELECT read_at, read_via, starred_at, feedback, read_seconds"
+        " FROM item_state WHERE item_id = ?",
+        (known,),
+    ).fetchone() == ("2026-11-01T10:05:00Z", "open", "2026-11-01T10:02:00Z", 1, 40)
+    assert world.db.execute("SELECT count(*) FROM item_state").fetchone() == (1,)
+    assert found(world.db, "post") == [known]
+
+
+def test_a_merged_article_keeps_its_state_without_a_state_of_its_own(world):
+    add_user(world.db)
+    source = add_source(world.db)
+    known = add_item(world.db, source, url=CANONICAL_URL)
+    item_id = add_item(world.db, source, guid="g2")
+    world.db.execute(
+        "INSERT INTO item_state (user_id, item_id, read_at, read_via, starred_at)"
+        " VALUES (1, ?, '2026-11-01T10:01:00Z', 'manual', '2026-11-01T10:02:00Z')",
+        (item_id,),
+    )
+    body = with_canonical(CANONICAL_URL)
+
+    world.run(Site({ARTICLE_URL: httpx2.Response(200, headers=HTML, content=body)}))
+
+    assert world.db.execute(
+        "SELECT item_id, read_at, starred_at FROM item_state"
+    ).fetchall() == [(known, "2026-11-01T10:01:00Z", "2026-11-01T10:02:00Z")]
+
+
+def test_the_canonical_url_of_a_redirected_page_counts_on_its_host(world):
+    item_id = add_item(
+        world.db, add_source(world.db), url="https://feeds.example.net/x"
+    )
+    site = Site(
+        {
+            "https://feeds.example.net/x": httpx2.Response(
+                301, headers={"Location": ARTICLE_URL}
+            ),
+            ARTICLE_URL: httpx2.Response(
+                200, headers=HTML, content=with_canonical(CANONICAL_URL)
+            ),
+        }
+    )
+
+    world.run(site)
+
+    # Open original leads to the page that was read, not the redirecting link.
+    assert key_of(world.db, item_id) == (CANONICAL_URL, CANONICAL_URL)
+
+
+@pytest.mark.parametrize(
+    "href",
+    [
+        # Another site's article, which the page can't stand for.
+        "https://news.example.org/2026/a-post",
+        # Another host of the site, which may be another user's.
+        "https://example.com/2026/a-post",
+        "https://alice.blog.example.com/2026/a-post",
+        # The home page, which some sites declare on every post.
+        "https://blog.example.com/",
+        "/",
+        "javascript:alert(1)",
+        "",
+    ],
+)
+def test_a_canonical_url_that_can_not_stand_for_the_page_is_ignored(world, href):
+    item_id = add_item(world.db, add_source(world.db))
+
+    world.run(
+        Site(
+            {
+                ARTICLE_URL: httpx2.Response(
+                    200, headers=HTML, content=with_canonical(href)
+                )
+            }
+        )
+    )
+
+    assert key_of(world.db, item_id)[1] == ARTICLE_URL
+    assert stored(world.db, item_id)["content_from"] == "page"
+
+
+def test_a_canonical_url_with_only_a_query_counts(world):
+    item_id = add_item(world.db, add_source(world.db))
+    body = with_canonical("https://blog.example.com/?p=42")
+
+    world.run(Site({ARTICLE_URL: httpx2.Response(200, headers=HTML, content=body)}))
+
+    assert key_of(world.db, item_id)[1] == "https://blog.example.com?p=42"
+
+
+def test_a_canonical_url_with_www_is_on_the_same_host(world):
+    item_id = add_item(world.db, add_source(world.db))
+    body = with_canonical("http://www.blog.example.com/2026/a-post")
+
+    world.run(Site({ARTICLE_URL: httpx2.Response(200, headers=HTML, content=body)}))
+
+    assert key_of(world.db, item_id)[1] == CANONICAL_URL
+
+
+def test_an_article_deleted_while_its_page_is_fetched_merges_nothing(world):
+    source = add_source(world.db)
+    known = add_item(world.db, source, url=CANONICAL_URL)
+    item_id = add_item(world.db, source, guid="g2")
+
+    def delete():
+        world.db.execute("DELETE FROM items WHERE id = ?", (item_id,))
+        world.db.execute("DELETE FROM items_fts WHERE rowid = ?", (item_id,))
+
+    site = Site(
+        {
+            ARTICLE_URL: httpx2.Response(
+                200, headers=HTML, content=with_canonical(CANONICAL_URL)
+            )
+        },
+        on_request=delete,
+    )
+
+    world.run(site)
+
+    assert world.db.execute("SELECT item_id, guid FROM item_sources").fetchall() == [
+        (known, "g1")
+    ]
+
+
+def test_a_hidden_article_with_the_canonical_url_takes_nothing(world):
+    add_user(world.db)
+    source = add_source(world.db)
+    hidden = add_item(world.db, source, url=CANONICAL_URL)
+    world.db.execute(
+        "UPDATE items SET hidden_by_rule_id = 1, hidden_at = first_seen_at"
+        " WHERE id = ?",
+        (hidden,),
+    )
+    item_id = add_item(world.db, source, guid="g2")
+    world.db.execute(
+        "INSERT INTO item_state (user_id, item_id, starred_at)"
+        " VALUES (1, ?, '2026-11-01T10:02:00Z')",
+        (item_id,),
+    )
+    body = with_canonical(CANONICAL_URL)
+
+    world.run(Site({ARTICLE_URL: httpx2.Response(200, headers=HTML, content=body)}))
+
+    # The purge would take the star with a hidden article: this one stays.
+    assert key_of(world.db, item_id) == (ARTICLE_URL, ARTICLE_URL)
+    assert stored(world.db, item_id)["content_from"] == "page"
+    assert world.db.execute("SELECT item_id FROM item_state").fetchall() == [(item_id,)]
+
+
+def test_two_articles_with_one_canonical_url_in_a_pass_become_one(world):
+    source = add_source(world.db)
+    first = add_item(world.db, source)
+    second = add_item(world.db, source, url=ARTICLE_URL + "?id=1", guid="g2")
+    page_ = httpx2.Response(200, headers=HTML, content=with_canonical(CANONICAL_URL))
+
+    world.run(Site({ARTICLE_URL: page_, ARTICLE_URL + "?id=1": page_}))
+
+    [(kept, key)] = world.db.execute("SELECT id, url_key FROM items").fetchall()
+    assert kept in (first, second)
+    assert key == CANONICAL_URL
+    assert world.db.execute("SELECT count(*) FROM item_sources").fetchone() == (2,)

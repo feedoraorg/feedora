@@ -130,6 +130,45 @@ def store_entry(
     return Stored(item_id, outcome)
 
 
+def merge_item(connection: sqlite3.Connection, item_id: int, into: int) -> None:
+    """Moves the item's appearances and each user's state to the item `into`,
+    then deletes it, in the caller's transaction.
+
+    The state merges field by field: read, starred, feedback, AI use and
+    listening that either item has stay, `into`'s own first; reading times add
+    up.
+    """
+    connection.execute(
+        "UPDATE item_sources SET item_id = ? WHERE item_id = ?", (into, item_id)
+    )
+    connection.execute(
+        "INSERT INTO item_state (user_id, item_id, read_at, read_via, starred_at,"
+        " feedback, feedback_at, read_seconds, read_seconds_at, ai_action_at,"
+        " audio_covered_at)"
+        " SELECT user_id, ?, read_at, read_via, starred_at, feedback, feedback_at,"
+        " read_seconds, read_seconds_at, ai_action_at, audio_covered_at"
+        " FROM item_state WHERE item_id = ?"
+        " ON CONFLICT (user_id, item_id) DO UPDATE SET"
+        " read_via = CASE WHEN read_at IS NULL THEN excluded.read_via"
+        "  ELSE read_via END,"
+        " read_at = coalesce(read_at, excluded.read_at),"
+        " starred_at = coalesce(starred_at, excluded.starred_at),"
+        " feedback_at = CASE WHEN feedback IS NULL THEN excluded.feedback_at"
+        "  ELSE feedback_at END,"
+        " feedback = coalesce(feedback, excluded.feedback),"
+        " read_seconds = CASE WHEN read_seconds IS NULL THEN excluded.read_seconds"
+        "  ELSE read_seconds + coalesce(excluded.read_seconds, 0) END,"
+        " read_seconds_at = coalesce("
+        "  max(read_seconds_at, excluded.read_seconds_at),"
+        "  read_seconds_at, excluded.read_seconds_at),"
+        " ai_action_at = coalesce(ai_action_at, excluded.ai_action_at),"
+        " audio_covered_at = coalesce(audio_covered_at, excluded.audio_covered_at)",
+        (into, item_id),
+    )
+    connection.execute("DELETE FROM items_fts WHERE rowid = ?", (item_id,))
+    connection.execute("DELETE FROM items WHERE id = ?", (item_id,))
+
+
 def compress(text: str) -> bytes:
     return zlib.compress(text.encode())
 

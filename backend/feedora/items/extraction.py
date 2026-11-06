@@ -7,6 +7,8 @@ as an Ask HN post whose page is its discussion. A page that fails, or yields
 less text than the feed carries when that is too little, falls back to the feed
 text; with neither, the article is title-only. A PDF stays title-only. Both
 modes first turn embedded videos into links and keep image sizes (`embeds`).
+A fetched page's canonical URL becomes the article's address and key, or merges
+the article into the visible one that already has it.
 
 Fetches run on the event loop, the extraction itself on the parsing thread, and
 the results are written back on the event loop.
@@ -20,6 +22,7 @@ import re
 import sqlite3
 from dataclasses import dataclass
 from typing import Literal
+from urllib.parse import urljoin, urlsplit
 
 import trafilatura
 from lxml.html import HtmlElement
@@ -32,7 +35,7 @@ from feedora.core.http import FetchError, Purpose, mask_url
 from feedora.core.jobs import Pass
 from feedora.core.threads import on_parsing_thread
 from feedora.items.embeds import prepare
-from feedora.items.storage import compress, decompress, primary_subtag
+from feedora.items.storage import compress, decompress, merge_item, primary_subtag
 from feedora.items.urls import url_key
 
 # The job's name, which the fetch loop wakes after storing new articles.
@@ -97,19 +100,46 @@ class Page:
 
     markdown: str | None
     # The page's declared language, as a primary subtag.
-    lang: str | None
+    lang: str | None = None
+    # The page's declared canonical URL, when it may stand for it.
+    canonical: str | None = None
 
 
 def page_text(body: bytes, url: str) -> Page:
-    """The main text of an article page, and its `<html lang>`."""
+    """The main text of an article page at `url`, after its redirects, its
+    `<html lang>` and its canonical URL."""
     tree = load_html(body)
     if tree is None:
-        return Page(None, None)
+        return Page(None)
     # Read first: extraction changes the tree.
     lang = primary_subtag(tree.get("lang"))
+    canonical = canonical_url(tree, url)
     if sum(1 for _ in tree.iter()) > MAX_PAGE_ELEMENTS:
-        return Page(None, lang)
-    return Page(_markdown(tree, url, fragment=False), lang)
+        return Page(None, lang, canonical)
+    return Page(_markdown(tree, url, fragment=False), lang, canonical)
+
+
+def canonical_url(tree: HtmlElement, url: str) -> str | None:
+    """The first `<link rel="canonical">` of the page at `url`, resolved.
+
+    It counts only on the page's own host, `www.` aside, so that a page can't
+    take the place of another site's article, nor of another user's on a shared
+    host such as `user.medium.com`. It never counts when it is the site's root:
+    some sites declare their home page as the canonical URL of every post.
+    """
+    for link in tree.iter("link"):
+        if "canonical" not in (link.get("rel") or "").lower().split():
+            continue
+        canonical = urljoin(url, (link.get("href") or "").strip())
+        try:
+            parts = urlsplit(url_key(canonical))
+            page_host = urlsplit(url_key(url)).netloc
+        except ValueError:
+            return None
+        if not parts.path and not parts.query:
+            return None
+        return canonical if parts.netloc == page_host else None
+    return None
 
 
 def fragment_text(html: str, url: str) -> str | None:
@@ -140,6 +170,7 @@ def text_hash(markdown: str) -> str:
 class _Pending:
     id: int
     url: str
+    key: str
     title: str
     feed_z: bytes | None
     from_feed: bool
@@ -151,6 +182,8 @@ class Text:
     markdown: str | None = None
     # Declared by the page, when one was read.
     lang: str | None = None
+    # The page's canonical URL.
+    canonical: str | None = None
 
 
 def _links_back(key: str, comments_urls: list[str]) -> bool:
@@ -199,6 +232,7 @@ class ExtractLoop:
             _Pending(
                 id=item_id,
                 url=url,
+                key=key,
                 title=title,
                 feed_z=feed_z,
                 from_feed=bool(feed_source) or _links_back(key, json.loads(comments)),
@@ -240,10 +274,10 @@ class ExtractLoop:
         if page.markdown is None or len(plain_text(page.markdown)) < MIN_PAGE_CHARS:
             feed = await self._feed_text(item)
             if feed and len(plain_text(feed)) > len(plain_text(page.markdown or "")):
-                return Text("fallback", feed, page.lang)
+                return Text("fallback", feed, page.lang, page.canonical)
         if page.markdown:
-            return Text("page", page.markdown, page.lang)
-        return Text("none", lang=page.lang)
+            return Text("page", page.markdown, page.lang, page.canonical)
+        return Text("none", lang=page.lang, canonical=page.canonical)
 
     async def _feed_text(self, item: _Pending) -> str | None:
         if item.feed_z is None:
@@ -266,7 +300,7 @@ class ExtractLoop:
             fetched = await self._state.fetcher.fetch(item.url, Purpose.PAGE)
         except FetchError as error:
             log.info("Page not fetched", extra={"fields": {**fields, "error": error}})
-            return Page(None, None)
+            return Page(None)
         if fetched.pdf:
             return None
         if not 200 <= fetched.status < 300:
@@ -274,20 +308,49 @@ class ExtractLoop:
                 "Page not fetched",
                 extra={"fields": {**fields, "status": fetched.status}},
             )
-            return Page(None, None)
+            return Page(None)
         try:
             return await on_parsing_thread(page_text, fetched.body, fetched.url)
         except Exception as error:
             # A bug or a page trafilatura can't read: the feed text stands in.
             log.error("Page not extracted", exc_info=error, extra={"fields": fields})
-            return Page(None, None)
+            return Page(None)
 
     def _store(self, item: _Pending, text: Text) -> None:
         """Writes the text, its search row, length and hash. An article deleted
-        or given a text meanwhile is left as it is."""
+        or given a text meanwhile is left as it is.
+
+        A canonical URL that another visible article already has merges this
+        one into it, which keeps its own text. Else it becomes this article's
+        address and key: the page it names is the one that was read, wherever
+        the feed's link redirected. A hidden article keeps its own: merged,
+        the user's state would go with it at the purge."""
         markdown = text.markdown
         plain = plain_text(markdown) if markdown else ""
         with transaction(self._db):
+            pending = self._db.execute(
+                "SELECT 1 FROM items WHERE id = ? AND content_from IS NULL",
+                (item.id,),
+            ).fetchone()
+            key = url_key(text.canonical) if text.canonical else item.key
+            if pending and key != item.key:
+                row = self._db.execute(
+                    "SELECT id, hidden_at IS NULL FROM items WHERE url_key = ?",
+                    (key,),
+                ).fetchone()
+                if row and row[1]:
+                    [into, _] = row
+                    merge_item(self._db, item.id, into)
+                    log.info(
+                        "Article merged by its canonical URL",
+                        extra={"fields": {"item": item.id, "into": into}},
+                    )
+                    return
+                if row is None:
+                    self._db.execute(
+                        "UPDATE items SET url = ?, url_key = ? WHERE id = ?",
+                        (text.canonical, key, item.id),
+                    )
             cursor = self._db.execute(
                 "UPDATE items SET content_from = ?, content_md_z = ?,"
                 " content_len = ?, text_hash = ?, lang = coalesce(?, lang)"
