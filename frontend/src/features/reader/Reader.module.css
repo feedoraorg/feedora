@@ -210,6 +210,27 @@
 		border-radius: var(--radius-sm);
 	}
 
+	/* An image that opens full size: only the image shows. */
+	& [data-image] {
+		display: inline-block;
+		max-inline-size: 100%;
+		padding: 0;
+		border: 0;
+		border-radius: var(--radius-sm);
+		background: none;
+		font: inherit;
+		vertical-align: bottom;
+		cursor: zoom-in;
+
+		& img {
+			display: block;
+		}
+	}
+
+	& [data-image]:focus-visible {
+		box-shadow: var(--focus-ring);
+	}
+
 	& code {
 		padding: 0.1em 0.3em;
 		border-radius: var(--radius-sm);

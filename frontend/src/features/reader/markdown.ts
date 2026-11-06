@@ -76,6 +76,8 @@ export type Labels = {
 	copy: string;
 	/** A video link card's text, naming the video's site. */
 	video: (host: string) => string;
+	/** The name of a button that opens an image without alt text full size. */
+	image: string;
 };
 
 /** Renders the Markdown of the article at `articleUrl`, which relative link
@@ -91,6 +93,8 @@ export function renderMarkdown(
 	} catch {
 		// Relative targets are then dropped.
 	}
+	// An image inside a link follows the link rather than opening full size.
+	let inLink = false;
 	const marked = new Marked({
 		async: false,
 		gfm: true,
@@ -101,8 +105,10 @@ export function renderMarkdown(
 			},
 
 			link({ href, title, tokens }) {
-				const content = this.parser.parseInline(tokens);
 				const url = safeUrl(href, base, LINK_PROTOCOLS);
+				inLink = url !== null;
+				const content = this.parser.parseInline(tokens);
+				inLink = false;
 				if (!url) return content;
 				const attrs = `href="${escapeHtml(url.href)}"${
 					title ? ` title="${escapeHtml(decodeEntities(title))}"` : ""
@@ -128,11 +134,17 @@ export function renderMarkdown(
 				url.protocol = "https:";
 				const size = SIZE.exec(url.hash);
 				if (size) url.hash = "";
-				return `<img src="${escapeHtml(url.href)}" alt="${escapeHtml(alt)}"${
+				const image = `<img src="${escapeHtml(url.href)}" alt="${escapeHtml(alt)}"${
 					title ? ` title="${escapeHtml(decodeEntities(title))}"` : ""
 				}${
 					size ? ` width="${size[1]}" height="${size[2]}"` : ""
 				} loading="lazy" decoding="async" referrerpolicy="no-referrer">`;
+				if (inLink) return image;
+				// A button that the reader handles with one listener; the alt
+				// text names it.
+				return `<button type="button" data-image${
+					alt.trim() ? "" : ` aria-label="${escapeHtml(labels.image)}"`
+				}>${image}</button>`;
 			},
 
 			// Below the article's title (h2) under the page's (h1).

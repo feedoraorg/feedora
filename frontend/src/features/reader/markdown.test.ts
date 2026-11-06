@@ -2,7 +2,11 @@ import { expect, test } from "vitest";
 import { renderMarkdown } from "./markdown";
 
 const ARTICLE = "https://blog.example.com/posts/hello";
-const LABELS = { copy: "Copy", video: (host: string) => `Video · ${host}` };
+const LABELS = {
+	copy: "Copy",
+	video: (host: string) => `Video · ${host}`,
+	image: "Open image",
+};
 
 function render(markdown: string): string {
 	return renderMarkdown(markdown, ARTICLE, LABELS).trim();
@@ -77,13 +81,31 @@ test.each(["%20javascript:alert(1)", "javascript&colon;alert(1)"])(
 
 test("images are lazy, without referrer, and only from http(s)", () => {
 	expect(render('![A cat](https://cdn.example.com/cat.jpg "Kitty")')).toBe(
-		'<p><img src="https://cdn.example.com/cat.jpg" alt="A cat" title="Kitty" loading="lazy" decoding="async" referrerpolicy="no-referrer"></p>',
+		'<p><button type="button" data-image><img src="https://cdn.example.com/cat.jpg" alt="A cat" title="Kitty" loading="lazy" decoding="async" referrerpolicy="no-referrer"></button></p>',
 	);
 	expect(render("![A cat](javascript:alert(1))")).toBe("<p>A cat</p>");
 	expect(render("![A cat](data:image/png;base64,AAAA)")).toBe("<p>A cat</p>");
 	expect(render('![<b>"x"</b>](mailto:a@example.com)')).toBe(
 		"<p>&lt;b&gt;&quot;x&quot;&lt;/b&gt;</p>",
 	);
+});
+
+test("an image opens full size, unless it is a link", () => {
+	// Without alt text, the button still has a name.
+	expect(render("![](https://cdn.example.com/a.png)")).toBe(
+		'<p><button type="button" data-image aria-label="Open image"><img src="https://cdn.example.com/a.png" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"></button></p>',
+	);
+	expect(
+		render(
+			"[![A](https://cdn.example.com/a.png)](https://blog.example.com/a) ![B](https://cdn.example.com/b.png)",
+		),
+	).toBe(
+		'<p><a href="https://blog.example.com/a" target="_blank" rel="noopener noreferrer"><img src="https://cdn.example.com/a.png" alt="A" loading="lazy" decoding="async" referrerpolicy="no-referrer"></a> <button type="button" data-image><img src="https://cdn.example.com/b.png" alt="B" loading="lazy" decoding="async" referrerpolicy="no-referrer"></button></p>',
+	);
+	// A link that is dropped leaves an image that opens.
+	expect(
+		render("[![A](https://cdn.example.com/a.png)](javascript:alert(1))"),
+	).toContain("<button");
 });
 
 test("an image takes its declared size and is upgraded to https", () => {

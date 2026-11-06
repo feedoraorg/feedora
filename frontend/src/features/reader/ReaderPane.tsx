@@ -4,6 +4,7 @@ import {
 	type RefObject,
 	useDeferredValue,
 	useEffect,
+	useLayoutEffect,
 	useMemo,
 	useRef,
 	useState,
@@ -16,6 +17,7 @@ import { whenIdle } from "../../lib/idle";
 import { useMediaQuery } from "../../lib/media";
 import { sendReadingTime, startReadingTimer } from "../../lib/readingTimer";
 import { formatDate, readingMinutes } from "../../lib/time";
+import { ImageViewer } from "../../ui/ImageViewer";
 import { Link } from "../../ui/Link";
 import { showToast } from "../../ui/toasts";
 import { itemKey } from "../list/items";
@@ -42,6 +44,7 @@ import {
 const LABELS: Labels = {
 	copy: t("reader.copy"),
 	video: (host) => t("reader.video", { host }),
+	image: t("reader.openImage"),
 };
 const COPIED_FOR = 2000;
 // One pane at a time, as in Shell.module.css: the toolbar is split in two.
@@ -238,7 +241,9 @@ function Article({ route, id, timeZone, pane }: ArticleProps) {
 type ArticleBodyProps = { markdown: string; url: string; lang?: string };
 
 /** The article's text, rendered once: the HTML string is inserted as is, not
-    turned into React elements. Its Copy buttons share one listener. */
+    turned into React elements. Its Copy buttons and images share one
+    listener; an image opens full size, and one that fails to load leaves its
+    alt text. */
 const ArticleBody = memo(function ArticleBody({
 	markdown,
 	url,
@@ -247,6 +252,8 @@ const ArticleBody = memo(function ArticleBody({
 	const [module, setModule] = useState(markdownModule);
 	const [failed, setFailed] = useState(false);
 	const body = useRef<HTMLDivElement>(null);
+	const [image, setImage] = useState<{ src: string; alt: string } | null>(null);
+	const [imageOpen, setImageOpen] = useState(false);
 
 	useEffect(() => {
 		if (module) return;
@@ -267,11 +274,22 @@ const ArticleBody = memo(function ArticleBody({
 		[module, markdown, url],
 	);
 
-	useEffect(() => {
+	// Before the browser runs anything else, so that no image fails unseen.
+	useLayoutEffect(() => {
 		const element = body.current;
 		if (!element) return;
 		const onClick = (event: MouseEvent) => {
 			const target = event.target instanceof Element ? event.target : null;
+			const opener = target?.closest<HTMLElement>("button[data-image]");
+			const img = opener?.querySelector("img");
+			if (opener && img) {
+				// Safari and Firefox don't focus a clicked button, and the
+				// viewer returns focus to the image when it closes.
+				opener.focus({ preventScroll: true });
+				setImage({ src: img.currentSrc || img.src, alt: img.alt });
+				setImageOpen(true);
+				return;
+			}
 			const button = target?.closest("button[data-copy]");
 			const code = button?.parentElement?.querySelector("code");
 			if (!button || !code) return;
@@ -293,8 +311,21 @@ const ArticleBody = memo(function ArticleBody({
 				() => showToast(t("reader.copyFailed")),
 			);
 		};
+		// Load errors don't bubble.
+		const onError = (event: Event) => {
+			const img = event.target;
+			if (!(img instanceof HTMLImageElement)) return;
+			// An image without alt text that is a link's only content stays,
+			// so that the link keeps something to click.
+			if (!img.alt.trim() && img.closest("a")) return;
+			(img.closest("button[data-image]") ?? img).replaceWith(img.alt);
+		};
 		element.addEventListener("click", onClick);
-		return () => element.removeEventListener("click", onClick);
+		element.addEventListener("error", onError, true);
+		return () => {
+			element.removeEventListener("click", onClick);
+			element.removeEventListener("error", onError, true);
+		};
 	}, []);
 
 	if (failed) {
@@ -313,15 +344,22 @@ const ArticleBody = memo(function ArticleBody({
 		);
 	}
 	return (
-		<div
-			ref={body}
-			className={styles.body}
-			lang={lang}
-			dir="auto"
-			// The renderer escapes raw HTML and keeps only safe link and image
-			// targets (markdown.ts).
-			// biome-ignore lint/security/noDangerouslySetInnerHtml: see above
-			dangerouslySetInnerHTML={html === null ? undefined : { __html: html }}
-		/>
+		<>
+			<div
+				ref={body}
+				className={styles.body}
+				lang={lang}
+				dir="auto"
+				// The renderer escapes raw HTML and keeps only safe link and image
+				// targets (markdown.ts).
+				// biome-ignore lint/security/noDangerouslySetInnerHtml: see above
+				dangerouslySetInnerHTML={html === null ? undefined : { __html: html }}
+			/>
+			<ImageViewer
+				image={image}
+				isOpen={imageOpen}
+				onOpenChange={setImageOpen}
+			/>
+		</>
 	);
 });

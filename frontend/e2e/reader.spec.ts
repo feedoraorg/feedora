@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import type { Item, ItemRow, Source } from "../src/lib/apiTypes";
+import { settled } from "./settled";
 import { serveStatus } from "./status";
 
 // The app targets WCAG 2.2 AA.
@@ -106,6 +107,12 @@ async function serveItems(page: Page, items: Item[], failing: number[] = []) {
 		next_cursor: null,
 		newest: "newest-1",
 	});
+	// The articles' images: one that exists, any other is missing.
+	await page.route("https://feedora.example.com/*.png", (route) =>
+		route.request().url().endsWith("/chart.png")
+			? route.fulfill({ path: "public/apple-touch-icon.png" })
+			: route.fulfill({ status: 404 }),
+	);
 	const changes: unknown[] = [];
 	await page.route(/\/api\/items\/\d+(\/state)?$/, (route) => {
 		const request = route.request();
@@ -165,7 +172,9 @@ for (const colorScheme of ["light", "dark"] as const) {
 		await expect(notes).toHaveAttribute("rel", "noopener noreferrer");
 		await expect(body.getByRole("link", { name: "un piège" })).toHaveCount(0);
 		await expect(body).toContainText('<script>alert("x")</script>');
-		const image = body.getByRole("img", { name: "Un graphique" });
+		const image = body
+			.getByRole("button", { name: "Un graphique" })
+			.locator("img");
 		await expect(image).toHaveAttribute(
 			"src",
 			"https://feedora.example.com/chart.png",
@@ -255,6 +264,57 @@ test("Copy copies a code block", async ({ page, context }) => {
 	expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
 		"uname -r",
 	);
+});
+
+test("an image opens full size, and Escape, Close or a click beside it closes it", async ({
+	page,
+	isMobile,
+}) => {
+	await serveItems(page, [item(1)]);
+	await page.goto("/item/1");
+	const open = reader(page).getByRole("button", { name: "Un graphique" });
+	const viewer = page.getByRole("dialog", { name: "Un graphique" });
+
+	await open.click();
+	await expect(viewer.locator("img")).toHaveAttribute(
+		"src",
+		"https://feedora.example.com/chart.png",
+	);
+	await expect(viewer.locator("img")).toHaveAttribute(
+		"referrerpolicy",
+		"no-referrer",
+	);
+	await settled(page);
+	const results = await new AxeBuilder({ page })
+		.include('[role="dialog"]')
+		.withTags(WCAG_TAGS)
+		.analyze();
+	expect(results.violations).toEqual([]);
+	await page.keyboard.press("Escape");
+	await expect(viewer).toBeHidden();
+	// A tap doesn't focus the button.
+	if (!isMobile) await expect(open).toBeFocused();
+
+	await open.click();
+	await viewer.getByRole("button", { name: "Close" }).click();
+	await expect(viewer).toBeHidden();
+
+	await open.click();
+	await settled(page);
+	await page.mouse.click(4, (page.viewportSize()?.height ?? 600) - 4);
+	await expect(viewer).toBeHidden();
+});
+
+test("a broken image shows its alt text", async ({ page }) => {
+	await serveItems(page, [
+		item(1, {
+			text: "Avant ![Une photo absente](https://feedora.example.com/missing.png) après",
+		}),
+	]);
+	await page.goto("/item/1");
+	const body = reader(page).locator("[lang=fr][dir=auto]").last();
+	await expect(body).toHaveText("Avant Une photo absente après");
+	await expect(body.locator("img, button")).toHaveCount(0);
 });
 
 test("an article that doesn't exist says so", async ({ page }) => {

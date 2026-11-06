@@ -1,0 +1,61 @@
+.overlay {
+	position: fixed;
+	inset: 0;
+	z-index: 50;
+	display: grid;
+	place-items: center;
+	padding: var(--space-4);
+	background: var(--color-backdrop);
+
+	&[data-entering] {
+		animation: fade var(--duration-fast) var(--ease-out);
+	}
+
+	&[data-exiting] {
+		animation: fade var(--duration-fast) reverse ease-in;
+	}
+}
+
+/* Only as large as the image, so that a click beside it closes the viewer. */
+.modal {
+	max-inline-size: 100%;
+	max-block-size: 100%;
+	outline: none;
+}
+
+.dialog {
+	display: grid;
+
+	/* The dialog takes focus when it opens; the image needs no ring. */
+	&:focus-visible {
+		outline: none;
+		box-shadow: none;
+	}
+}
+
+.image {
+	display: block;
+	max-inline-size: calc(100vw - 2 * var(--space-4));
+	max-block-size: calc(100dvh - 2 * var(--space-4));
+	inline-size: auto;
+	block-size: auto;
+	object-fit: contain;
+	/* A transparent image stays readable on the dark backdrop. */
+	background: var(--color-bg);
+}
+
+/* In the screen's corner, above the image. */
+.close {
+	position: fixed;
+	inset-block-start: var(--space-2);
+	inset-inline-end: var(--space-2);
+	border-radius: var(--radius-sm);
+	background: var(--color-bg);
+	box-shadow: var(--shadow-overlay);
+}
+
+@keyframes fade {
+	from {
+		opacity: 0;
+	}
+}
