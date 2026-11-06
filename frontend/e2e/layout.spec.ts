@@ -277,3 +277,22 @@ test("list and reader share the width from 768 px, one shows at a time below", a
 	await expect(list).toBeVisible();
 	await expect(reader).toBeHidden();
 });
+
+test("settled() waits for an overlay that is about to animate in", async ({
+	page,
+}) => {
+	// On touch screens React Aria shows a modal a few frames after it mounts,
+	// so `data-entering` and the animation start after the click returns.
+	await page.setViewportSize({ width: 1000, height: 800 });
+	await open(page);
+	await page.getByRole("button", { name: "Show sidebar" }).click();
+	await settled(page);
+	expect(
+		await page.evaluate(() => ({
+			entering: document.querySelectorAll("[data-entering]").length,
+			running: document
+				.getAnimations()
+				.filter((animation) => animation.playState === "running").length,
+		})),
+	).toEqual({ entering: 0, running: 0 });
+});
