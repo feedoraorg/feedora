@@ -1,13 +1,15 @@
 import { memo } from "react";
-import type { ItemRow as Row } from "../../lib/apiTypes";
+import type { ItemRow as Row, SearchRow } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
 import { timeAgo } from "../../lib/time";
 import { StarIcon } from "../../ui/icons/icons";
 import { Link } from "../../ui/Link";
+import { snippetNodes } from "../search/snippet";
 import styles from "./ItemList.module.css";
 
 export type ItemRowProps = {
-	item: Row;
+	/** A search result also shows its snippet. */
+	item: Row | SearchRow;
 	href: string;
 	isCurrent: boolean;
 	/** The time the relative times count from, and the app's time zone. */
@@ -43,6 +45,11 @@ export const ItemRow = memo(function ItemRow({
 				<span className={styles.title} dir="auto">
 					{item.title}
 				</span>
+				{"snippet" in item && item.snippet.length > 0 && (
+					<span className={styles.snippet} dir="auto">
+						{snippetNodes(item.snippet)}
+					</span>
+				)}
 				<span className={styles.meta}>
 					{source && (
 						<span className={styles.source} dir="auto">

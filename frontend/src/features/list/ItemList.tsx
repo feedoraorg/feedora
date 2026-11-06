@@ -1,9 +1,21 @@
-import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
-import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
+import {
+	type InfiniteData,
+	type UseInfiniteQueryResult,
+	useInfiniteQuery,
+	useQueryClient,
+} from "@tanstack/react-query";
+import {
+	type ReactNode,
+	type RefObject,
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { type ListView, listQuery } from "../../app/boot";
 import { type ListRoute, navigate, routeUrl } from "../../app/router";
 import { api } from "../../lib/api";
-import type { ItemPage } from "../../lib/apiTypes";
+import type { ItemRow as Row, SearchRow } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
 import { useShortcut } from "../../lib/shortcuts";
 import { Button } from "../../ui/Button";
@@ -56,6 +68,54 @@ export function ItemList({
 }: ItemListProps) {
 	const queryClient = useQueryClient();
 	const query = useItems(view, unread);
+	const newest = query.data?.pages[0]?.newest;
+	useEffect(() => {
+		if (newest !== undefined) setStatusSince(newest, queryClient);
+	}, [newest, queryClient]);
+	useEffect(() => () => setStatusSince(null, queryClient), [queryClient]);
+
+	let empty: ReactNode;
+	if (!unread) {
+		empty = (
+			<p className={styles.empty}>
+				{t(view.view === "starred" ? "list.noStarred" : "list.noArticles")}
+			</p>
+		);
+	} else {
+		empty = (
+			<div className={styles.empty}>
+				<p className={styles.caughtUp}>{t("list.caughtUp")}</p>
+				<Button onPress={onShowAll}>{t("list.showAll")}</Button>
+			</div>
+		);
+	}
+	return (
+		<Rows
+			route={route}
+			query={query}
+			empty={empty}
+			timeZone={timeZone}
+			scrollRoot={scrollRoot}
+		/>
+	);
+}
+
+/** A page of rows: a list's, or a search's with snippets. */
+export type RowPage = { items: (Row | SearchRow)[] };
+
+export type RowsProps = {
+	route: ListRoute;
+	query: UseInfiniteQueryResult<InfiniteData<RowPage>>;
+	/** Shown when there are no rows. */
+	empty: ReactNode;
+	timeZone: string;
+	/** The pane that scrolls the rows. */
+	scrollRoot: RefObject<HTMLElement | null>;
+};
+
+/** The rows of a paged query, with the next page loading as the end comes
+    near, and the list's shortcuts. */
+export function Rows({ route, query, empty, timeZone, scrollRoot }: RowsProps) {
 	const { data, hasNextPage, isFetching, fetchNextPage } = query;
 	// A failed page waits for Try again. Nothing loads while Refresh reloads
 	// the first page, which a next page would cancel.
@@ -64,12 +124,6 @@ export function ItemList({
 	const end = useRef<HTMLDivElement>(null);
 	const rows = useRef<HTMLOListElement>(null);
 	useListShortcuts(route, data?.pages, rows);
-
-	const newest = data?.pages[0]?.newest;
-	useEffect(() => {
-		if (newest !== undefined) setStatusSince(newest, queryClient);
-	}, [newest, queryClient]);
-	useEffect(() => () => setStatusSince(null, queryClient), [queryClient]);
 
 	useEffect(() => {
 		const target = end.current;
@@ -94,21 +148,7 @@ export function ItemList({
 		) : null;
 	}
 	const items = data.pages.flatMap((page) => page.items);
-	if (items.length === 0) {
-		if (!unread) {
-			return (
-				<p className={styles.empty}>
-					{t(view.view === "starred" ? "list.noStarred" : "list.noArticles")}
-				</p>
-			);
-		}
-		return (
-			<div className={styles.empty}>
-				<p className={styles.caughtUp}>{t("list.caughtUp")}</p>
-				<Button onPress={onShowAll}>{t("list.showAll")}</Button>
-			</div>
-		);
-	}
+	if (items.length === 0) return empty;
 	return (
 		<>
 			<ol ref={rows} className={styles.items}>
@@ -138,7 +178,7 @@ export function ItemList({
     and `o` or Enter the first when none is open. */
 function useListShortcuts(
 	route: ListRoute,
-	pages: readonly ItemPage[] | undefined,
+	pages: readonly RowPage[] | undefined,
 	rows: RefObject<HTMLOListElement | null>,
 ) {
 	const ids = useMemo(

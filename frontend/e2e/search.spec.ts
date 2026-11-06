@@ -1,0 +1,211 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, type Page, test } from "@playwright/test";
+import type { SearchPage, SearchRow, Source } from "../src/lib/apiTypes";
+import { settled } from "./settled";
+import { serveStatus } from "./status";
+
+// The app targets WCAG 2.2 AA.
+const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
+
+function source(id: number, title: string): Source {
+	return {
+		id,
+		kind: "rss",
+		url: `https://feedora.example.com/feed/${id}`,
+		title,
+		feed_title: title,
+		custom_title: null,
+		text_from: "page",
+		status: "active",
+		unread: 0,
+		error_since: null,
+		last_error: null,
+		last_new_at: null,
+		icon_url: null,
+	};
+}
+
+const SOURCES = [source(1, "Le Monde"), source(2, "LWN.net")];
+
+function row(id: number, fields: Partial<SearchRow> = {}): SearchRow {
+	return {
+		id,
+		title: `Article ${id}`,
+		url: `https://feedora.example.com/${id}`,
+		sources: [{ id: 1, title: "Le Monde" }],
+		first_seen_at: new Date(Date.now() - id * 3_600_000).toISOString(),
+		read: false,
+		starred: false,
+		label: null,
+		snippet: [],
+		...fields,
+	};
+}
+
+const ROWS = [
+	row(1, {
+		title: "Le noyau Linux 6.18 améliore la gestion de l'énergie",
+		snippet: [
+			{ text: "…", match: false },
+			{ text: "la version 6.18 du noyau ", match: false },
+			{ text: "Linux", match: true },
+			{ text: " consomme moins sur les portables.", match: false },
+		],
+	}),
+	row(2, { title: "Linux on the desktop, again", read: true, starred: true }),
+];
+
+/** Answers searches from `answer`, and records their queries. */
+async function serveSearch(
+	page: Page,
+	answer: (query: URLSearchParams) => SearchRow[] = () => ROWS,
+) {
+	const requests: URLSearchParams[] = [];
+	await serveStatus(page, {}, SOURCES);
+	await page.route(
+		(url) => url.pathname === "/api/search",
+		(route) => {
+			const query = new URL(route.request().url()).searchParams;
+			requests.push(query);
+			const json: SearchPage = { items: answer(query), next_cursor: null };
+			return route.fulfill({ json });
+		},
+	);
+	return requests;
+}
+
+function results(page: Page) {
+	return page.getByRole("region", { name: "Articles" });
+}
+
+for (const colorScheme of ["light", "dark"] as const) {
+	test(`results show their snippet with the matches marked (${colorScheme})`, async ({
+		page,
+	}) => {
+		await page.emulateMedia({ colorScheme });
+		const requests = await serveSearch(page);
+		await page.goto("/search?q=linux");
+		const links = results(page).getByRole("link");
+		await expect(links).toHaveCount(2);
+		await expect(links.first()).toContainText(
+			"…la version 6.18 du noyau Linux consomme moins sur les portables.",
+		);
+		await expect(links.first().locator("mark")).toHaveText("Linux");
+		// A title-only match has no snippet.
+		await expect(links.nth(1).locator("mark")).toHaveCount(0);
+		expect(requests.map(String)).toEqual(["q=linux"]);
+		await expect(page).toHaveTitle("Search · Feedora");
+
+		await page.evaluate(() => document.fonts.ready);
+		const axe = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+		expect(axe.violations).toEqual([]);
+	});
+}
+
+test("the filters and Latest narrow and order the results", async ({
+	page,
+}) => {
+	const requests = await serveSearch(page);
+	const last = () => String(requests.at(-1));
+	await page.goto("/search?q=linux");
+	await expect(results(page).getByRole("link")).toHaveCount(2);
+
+	await page.getByRole("radio", { name: "Latest" }).click();
+	await expect.poll(last).toBe("q=linux&order=latest");
+	await page.getByRole("button", { name: /All sources/ }).click();
+	await page.getByRole("option", { name: "LWN.net" }).click();
+	await expect.poll(last).toBe("q=linux&order=latest&source=2");
+	await page.getByText("Starred only").click();
+	await expect(
+		page.getByRole("switch", { name: "Starred only" }),
+	).toBeChecked();
+	await expect.poll(last).toBe("q=linux&order=latest&source=2&starred=true");
+
+	await page.getByRole("button", { name: /Any time/ }).click();
+	await page.getByRole("option", { name: "Past week" }).click();
+	await expect.poll(() => requests.at(-1)?.get("since")).toBeTruthy();
+	const since = Date.parse(requests.at(-1)?.get("since") ?? "");
+	expect(Math.abs(Date.now() - 7 * 86_400_000 - since)).toBeLessThan(60_000);
+});
+
+test("the results follow the words as they are typed", async ({
+	page,
+	isMobile,
+}) => {
+	test.skip(isMobile, "The phone's drawer searches on Enter.");
+	const requests = await serveSearch(page, (query) =>
+		query.get("q") === "linux deskt" ? ROWS.slice(1) : ROWS,
+	);
+	await page.goto("/");
+	await expect(page.getByRole("heading", { name: "Stream" })).toBeVisible();
+	await page.keyboard.press("/");
+	const box = page.getByRole("searchbox", { name: "Search articles" });
+	await expect(box).toBeFocused();
+	await box.pressSequentially("linux");
+	await expect(page).toHaveURL("/search?q=linux");
+	await expect(results(page).getByRole("link")).toHaveCount(2);
+	await box.pressSequentially(" deskt");
+	await expect(page).toHaveURL("/search?q=linux+deskt");
+	await expect(results(page).getByRole("link")).toHaveCount(1);
+	// The pause in typing sent only the words typed by then, never each key.
+	expect(requests.map((query) => query.get("q"))).toEqual([
+		"linux",
+		"linux deskt",
+	]);
+	await expect(box).toBeFocused();
+
+	// The new words took the search's place: Back leaves the search.
+	await page.goBack();
+	await expect(page).toHaveURL("/");
+	await expect(box).toHaveValue("");
+
+	// Another view opened before the pause in typing stays open.
+	await page.clock.install();
+	await box.pressSequentially("rust");
+	await page.getByRole("link", { name: "Starred" }).click();
+	await expect(page).toHaveURL("/starred");
+	await page.clock.runFor(1000);
+	await expect(page).toHaveURL("/starred");
+});
+
+test("the drawer's box searches on Enter", async ({ page, isMobile }) => {
+	test.skip(!isMobile, "The desktop's sidebar is a pane.");
+	await serveSearch(page);
+	await page.goto("/");
+	await page.getByRole("button", { name: "Show sidebar" }).click();
+	const drawer = page.getByRole("dialog", { name: "Sources and views" });
+	await drawer
+		.getByRole("searchbox", { name: "Search articles" })
+		.fill("linux");
+	await expect(page).toHaveURL("/");
+	await page.keyboard.press("Enter");
+	await expect(page).toHaveURL("/search?q=linux");
+	await expect(drawer).toBeHidden();
+	await expect(results(page).getByRole("link")).toHaveCount(2);
+	await settled(page);
+});
+
+test("words that can't be searched get a hint, and none found say so", async ({
+	page,
+}) => {
+	const requests = await serveSearch(page, () => []);
+	await page.goto("/search?q=--");
+	await expect(results(page)).toContainText("Type words to search");
+	await page.goto("/search?q=zzz");
+	await expect(results(page)).toContainText("No articles match.");
+	expect(requests.map(String)).toEqual(["q=zzz"]);
+});
+
+test("an opened result keeps the search", async ({ page, isMobile }) => {
+	await serveSearch(page);
+	await page.route("/api/items/1", (route) => route.fulfill({ status: 404 }));
+	await page.goto("/search?q=linux");
+	await results(page).getByRole("link").first().click();
+	await expect(page).toHaveURL("/search/item/1?q=linux");
+	if (!isMobile) {
+		await expect(results(page).getByRole("link").first()).toHaveAttribute(
+			"aria-current",
+			"page",
+		);
+	}
+});

@@ -4,6 +4,7 @@ import { SetupPage } from "../features/auth/SetupPage";
 import { listViewOf } from "../features/list/items";
 import { ListPane } from "../features/list/ListPane";
 import { ReaderPane } from "../features/reader/ReaderPane";
+import type { SearchPaneProps } from "../features/search/SearchPane";
 import {
 	LoadFailed,
 	loadSections,
@@ -39,6 +40,24 @@ const SystemPage = lazy(() =>
 					{header()}
 					<LoadFailed />
 				</>
+			),
+		}),
+	),
+);
+
+// The search view loads when it opens: it isn't a first screen.
+const SearchPane = lazy(() =>
+	import("../features/search/SearchPane").then(
+		(module) => ({ default: module.SearchPane }),
+		() => ({
+			default: ({
+				header,
+				className,
+			}: Pick<SearchPaneProps, "header" | "className">) => (
+				<section className={className} aria-label={t("pane.list")}>
+					{header(null)}
+					<LoadFailed />
+				</section>
 			),
 		}),
 	),
@@ -137,6 +156,16 @@ function Panes({ route }: { route: Route }) {
 						header={header}
 						className={styles.list}
 					/>
+				) : route.view === "search" ? (
+					<Suspense
+						fallback={
+							<section className={styles.list} aria-label={t("pane.list")}>
+								{header()}
+							</section>
+						}
+					>
+						<SearchPane route={route} header={header} className={styles.list} />
+					</Suspense>
 				) : (
 					<section className={styles.list} aria-label={t("pane.list")}>
 						{header()}
@@ -176,7 +205,7 @@ function Panes({ route }: { route: Route }) {
 			    alone made a long task (Lighthouse TBT 70-220 ms, else 20 ms). */}
 			{sidebar.isPane && (
 				<div ref={sidebar.paneRef} className={styles.sidebar}>
-					<Sidebar onShortcuts={() => setHelpOpen(true)} />
+					<Sidebar onShortcuts={() => setHelpOpen(true)} isSearchAsYouType />
 				</div>
 			)}
 			<Drawer

@@ -40,6 +40,9 @@ const textPairs = [
 	["color-text-muted", "color-bg"],
 	["color-text-muted", "color-bg-subtle"],
 	["color-text-muted", "color-bg-active"],
+	// A search result's snippet, on the selected row, and its matches.
+	["color-text-muted", "color-bg-selected"],
+	["color-text", "color-accent-subtle"],
 	["color-text-read", "color-bg"],
 	["color-text-read", "color-bg-selected"],
 	["color-accent", "color-bg"],

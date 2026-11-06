@@ -16,8 +16,10 @@ import overlay from "./Popover.module.css";
 import styles from "./Select.module.css";
 
 export type SelectProps<K extends string> = {
-	/** The visible label; or name the select with `aria-labelledby`. */
+	/** The visible label; or name the select with `aria-labelledby`, or with
+	    `aria-label` where its options say what it chooses. */
 	label?: string;
+	"aria-label"?: string;
 	"aria-labelledby"?: string;
 	"aria-describedby"?: string;
 	options: readonly Option<K>[];

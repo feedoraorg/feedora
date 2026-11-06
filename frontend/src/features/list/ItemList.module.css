@@ -58,6 +58,26 @@
 	font-weight: var(--weight-regular);
 }
 
+/* A search result's text around its matches, with the matches marked. */
+.snippet {
+	grid-column: 2;
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 3;
+	overflow: hidden;
+	color: var(--color-text-muted);
+	font-size: var(--text-sm);
+	overflow-wrap: anywhere;
+
+	/* Also bold, so that a match stands out on the selected row's background. */
+	& mark {
+		border-radius: var(--radius-sm);
+		background: var(--color-accent-subtle);
+		color: var(--color-text);
+		font-weight: var(--weight-semibold);
+	}
+}
+
 .meta {
 	grid-column: 2;
 	display: flex;

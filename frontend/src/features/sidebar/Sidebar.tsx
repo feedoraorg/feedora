@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { navigate, type Route, routeUrl, useRoute } from "../../app/router";
 import { t } from "../../lib/i18n";
 import { IconButton } from "../../ui/IconButton";
@@ -15,6 +15,7 @@ import {
 } from "../../ui/icons/icons";
 import { NavButton, NavLink } from "../../ui/NavLink";
 import { SearchField } from "../../ui/SearchField";
+import { MAX_QUERY, openSearch } from "../search/search";
 import { AddSourceButton } from "../sources/AddSourceButton";
 import { SourceIcon } from "../sources/SourceIcon";
 import { type SourceState, sourceState } from "../sources/sources";
@@ -33,10 +34,20 @@ export type SidebarProps = {
 	onNavigate?: () => void;
 	/** Opens the keyboard shortcuts. */
 	onShortcuts: () => void;
+	/** Whether typing in the search box searches, rather than Enter only: not
+	    in the drawer, which a new page closes. */
+	isSearchAsYouType?: boolean;
 };
 
+// The pause in typing after which the results follow the words.
+const TYPING_PAUSE = 250;
+
 /** Search, the views with their counts, the sources and the app's pages. */
-export function Sidebar({ onNavigate, onShortcuts }: SidebarProps) {
+export function Sidebar({
+	onNavigate,
+	onShortcuts,
+	isSearchAsYouType = false,
+}: SidebarProps) {
 	const route = useRoute();
 	const refreshAll = useRefreshAll();
 	const status = useStatus().data;
@@ -50,8 +61,13 @@ export function Sidebar({ onNavigate, onShortcuts }: SidebarProps) {
 	const [shownQ, setShownQ] = useState(q);
 	if (q !== shownQ) {
 		setShownQ(q);
-		setQuery(q);
+		// What is typed stays as it is, leading spaces included.
+		if (q !== query.trimStart()) setQuery(q);
 	}
+	const typing = useRef<ReturnType<typeof setTimeout>>(undefined);
+	useEffect(() => () => clearTimeout(typing.current), []);
+	// A space after the last word ends it, so only leading ones go.
+	const search = (value: string) => openSearch(value.trimStart());
 
 	// For views without an id, current with or without an open article.
 	const link = (to: Route, icon: ReactNode, name: ReactNode, count = 0) => (
@@ -75,11 +91,23 @@ export function Sidebar({ onNavigate, onShortcuts }: SidebarProps) {
 				label={t("search.label")}
 				placeholder={t("search.placeholder")}
 				value={query}
-				onChange={setQuery}
+				maxLength={MAX_QUERY}
+				onChange={(value) => {
+					setQuery(value);
+					clearTimeout(typing.current);
+					// From another view, once there are words to search.
+					if (isSearchAsYouType && (route.view === "search" || value.trim())) {
+						// Not once another page or article has opened meanwhile.
+						const at = location.href;
+						typing.current = setTimeout(() => {
+							if (location.href === at) search(value);
+						}, TYPING_PAUSE);
+					}
+				}}
 				onSubmit={(value) => {
-					const words = value.trim();
-					if (!words) return;
-					navigate({ view: "search", q: words, itemId: null });
+					clearTimeout(typing.current);
+					if (!value.trim() && route.view !== "search") return;
+					search(value);
 					onNavigate?.();
 				}}
 			/>
