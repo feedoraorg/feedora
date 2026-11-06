@@ -199,24 +199,29 @@ function RuleCard({
 }
 
 /** The days of Too old when first seen, saved on Enter or on leaving the
-    field; a value already being saved isn't sent again. */
+    field; a value sent, or saved and not shown yet, isn't sent again. */
 function DaysField({ days, save }: { days: number; save: Save }) {
 	const [typed, setTyped] = useState<string | null>(null);
 	const [error, setError] = useState<string | null>(null);
-	const saving = useRef<number | null>(null);
+	// The value last sent stands for the rule while the page still shows the
+	// days it was sent from: leaving the field before the answer shows would
+	// otherwise send it again.
+	const sent = useRef<{ from: number; value: number } | null>(null);
 	const value = typed ?? String(days);
 	const parsed = daysOf(value);
 	const commit = () => {
-		if (parsed === null || parsed === days || parsed === saving.current) return;
-		saving.current = parsed;
-		save({ params: { days: parsed } })
-			.then(
-				() => setTyped(null),
-				(failure: Error) => setError(failure.message),
-			)
-			.finally(() => {
-				saving.current = null;
-			});
+		const current = sent.current?.from === days ? sent.current.value : days;
+		if (parsed === null || parsed === current) return;
+		const mine = { from: days, value: parsed };
+		sent.current = mine;
+		save({ params: { days: parsed } }).then(
+			() => setTyped(null),
+			(failure: Error) => {
+				// A refused value can be sent again; a later one stands.
+				if (sent.current === mine) sent.current = null;
+				setError(failure.message);
+			},
+		);
 	};
 	return (
 		<form

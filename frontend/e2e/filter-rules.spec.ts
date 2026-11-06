@@ -228,6 +228,39 @@ test("the days are saved once for Enter then leaving the field", async ({
 	expect(requests.map((r) => r.body)).toEqual([{ params: { days: 21 } }]);
 });
 
+test("the days are saved once when the field is left as the answer comes", async ({
+	page,
+}) => {
+	const requests = await serveRules(page, [DEFAULT_RULE]);
+	const days = rule(page, "Too old when first seen").getByRole("textbox", {
+		name: "Days",
+	});
+	await days.fill("21");
+	// Leaves the field once the answer is read, before the page shows it:
+	// microtasks run before React renders, which it does in a task.
+	await page.evaluate(() => {
+		const send = window.fetch;
+		window.fetch = async (...args) => {
+			const response = await send(...args);
+			if (args[1]?.method?.toUpperCase() === "PATCH") {
+				void response
+					.clone()
+					.json()
+					.then(async () => {
+						for (let i = 0; i < 50; i += 1) await null;
+						(document.activeElement as HTMLElement | null)?.blur();
+					});
+			}
+			return response;
+		};
+	});
+	await days.press("Enter");
+	await expect.poll(() => requests.length).toBeGreaterThan(0);
+	await page.waitForTimeout(200);
+	expect(requests.map((r) => r.body)).toEqual([{ params: { days: 21 } }]);
+	await expect(days).toHaveValue("21");
+});
+
 test("keywords are added on Enter, refused ones explained, and removed", async ({
 	page,
 }) => {
