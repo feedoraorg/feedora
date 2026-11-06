@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useDeferredValue } from "react";
 import {
 	Dialog as AriaDialog,
 	Modal,
@@ -16,9 +16,15 @@ export type DrawerProps = {
 
 /** A panel that slides in from the start edge over the page. Escape or a
     click outside closes it; focus stays inside and returns to the trigger. */
-export function Drawer({ label, children, ...props }: DrawerProps) {
+export function Drawer({ label, children, isOpen, onOpenChange }: DrawerProps) {
 	return (
-		<ModalOverlay {...props} isDismissable className={styles.overlay}>
+		<ModalOverlay
+			// Opens and closes as a transition (./openState).
+			isOpen={useDeferredValue(isOpen)}
+			onOpenChange={onOpenChange}
+			isDismissable
+			className={styles.overlay}
+		>
 			<Modal className={styles.drawer}>
 				<AriaDialog aria-label={label} className={styles.dialog}>
 					{children}

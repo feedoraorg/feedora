@@ -1,3 +1,4 @@
+import { useDeferredValue } from "react";
 import {
 	Dialog as AriaDialog,
 	Modal,
@@ -18,9 +19,15 @@ export type ImageViewerProps = {
 /** An image at full size over the page, scaled down only to fit the screen.
     Escape, Close or a click beside the image closes it; focus returns to the
     image that opened it. */
-export function ImageViewer({ image, ...props }: ImageViewerProps) {
+export function ImageViewer({ image, isOpen, onOpenChange }: ImageViewerProps) {
 	return (
-		<ModalOverlay {...props} isDismissable className={styles.overlay}>
+		<ModalOverlay
+			// Opens and closes as a transition (./openState).
+			isOpen={useDeferredValue(isOpen)}
+			onOpenChange={onOpenChange}
+			isDismissable
+			className={styles.overlay}
+		>
 			<Modal className={styles.modal}>
 				<AriaDialog
 					aria-label={image?.alt.trim() || t("imageViewer.label")}

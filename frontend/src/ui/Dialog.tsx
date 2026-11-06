@@ -1,13 +1,22 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useDeferredValue } from "react";
 import {
 	Dialog as AriaDialog,
+	DialogTrigger as AriaDialogTrigger,
+	type DialogTriggerProps,
 	Heading,
 	Modal,
 	ModalOverlay,
 } from "react-aria-components";
 import styles from "./Dialog.module.css";
+import { useOpenState } from "./openState";
 
-export { DialogTrigger } from "react-aria-components";
+/** Opens and closes its Dialog or Popover as a transition (./openState). */
+export function DialogTrigger({
+	onOpenChange,
+	...props
+}: Omit<DialogTriggerProps, "isOpen" | "defaultOpen">) {
+	return <AriaDialogTrigger {...props} {...useOpenState(onOpenChange)} />;
+}
 
 export type DialogProps = {
 	title: string;
@@ -32,11 +41,14 @@ export function Dialog({
 	role = "dialog",
 	isWide = false,
 	"aria-describedby": describedBy,
-	...props
+	isOpen,
+	onOpenChange,
 }: DialogProps) {
 	return (
 		<ModalOverlay
-			{...props}
+			// Opens and closes as a transition (./openState).
+			isOpen={useDeferredValue(isOpen)}
+			onOpenChange={onOpenChange}
 			isDismissable={role === "dialog"}
 			className={styles.overlay}
 		>

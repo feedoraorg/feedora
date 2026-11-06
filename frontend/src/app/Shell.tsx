@@ -1,4 +1,11 @@
-import { lazy, type ReactNode, Suspense, useEffect, useState } from "react";
+import {
+	lazy,
+	type ReactNode,
+	Suspense,
+	useDeferredValue,
+	useEffect,
+	useState,
+} from "react";
 import { LoginPage } from "../features/auth/LoginPage";
 import { SetupPage } from "../features/auth/SetupPage";
 import { listViewOf } from "../features/list/items";
@@ -24,7 +31,7 @@ import { Drawer } from "../ui/Drawer";
 import { IconButton } from "../ui/IconButton";
 import { PanelLeftIcon } from "../ui/icons/icons";
 import { filterKey } from "./boot";
-import { type Route, routeUrl, useRoute } from "./router";
+import { type ListRoute, type Route, routeUrl, useRoute } from "./router";
 import styles from "./Shell.module.css";
 import { ShortcutsDialog } from "./ShortcutsDialog";
 import { documentTitle, unreadCount, viewName } from "./title";
@@ -81,7 +88,21 @@ function SinglePage({ route }: { route: Route }) {
 	);
 }
 
+/** The list a route shows, whichever article is open. */
+function listUrl(route: ListRoute): string {
+	return routeUrl({ ...route, itemId: null });
+}
+
 function Panes({ route }: { route: Route }) {
+	// Another list renders as a transition (architecture §14): until it is
+	// ready the panes keep the list they had, with its header and reader, while
+	// the sidebar marks the new one. An article opened in the same list shows
+	// at once.
+	const shown = useDeferredValue(route);
+	const paneRoute =
+		"itemId" in route && "itemId" in shown && listUrl(shown) !== listUrl(route)
+			? shown
+			: route;
 	const sources = useSources().data;
 	const status = useStatus().data;
 	// The first launch, decided once the sources first load: with none, the
@@ -95,9 +116,11 @@ function Panes({ route }: { route: Route }) {
 		setFirstLaunch(false);
 	}
 	const welcome =
-		isFirstLaunch === true && route.view === "stream" && route.itemId === null;
-	const name = welcome ? t("firstSources.title") : viewName(route, sources);
-	useDocumentTitle(documentTitle(name, unreadCount(route, status)));
+		isFirstLaunch === true &&
+		paneRoute.view === "stream" &&
+		paneRoute.itemId === null;
+	const name = welcome ? t("firstSources.title") : viewName(paneRoute, sources);
+	useDocumentTitle(documentTitle(name, unreadCount(paneRoute, status)));
 	const sidebar = useSidebar(routeUrl(route));
 	const [isHelpOpen, setHelpOpen] = useState(false);
 	useShortcut("help", () => setHelpOpen(true));
@@ -139,24 +162,24 @@ function Panes({ route }: { route: Route }) {
 				<FirstSources onDone={() => setFirstLaunch(false)} />
 			</main>
 		);
-	} else if ("itemId" in route) {
-		const view = listViewOf(route);
+	} else if ("itemId" in paneRoute) {
+		const view = listViewOf(paneRoute);
 		content = (
 			<main
 				className={styles.panes}
-				data-reader={route.itemId === null ? "closed" : "open"}
+				data-reader={paneRoute.itemId === null ? "closed" : "open"}
 			>
 				{view ? (
 					<ListPane
 						// Another view starts at the top of a new pane.
 						key={filterKey(view)}
-						route={route}
+						route={paneRoute}
 						view={view}
 						name={name}
 						header={header}
 						className={styles.list}
 					/>
-				) : route.view === "search" ? (
+				) : paneRoute.view === "search" ? (
 					<Suspense
 						fallback={
 							<section className={styles.list} aria-label={t("pane.list")}>
@@ -164,7 +187,11 @@ function Panes({ route }: { route: Route }) {
 							</section>
 						}
 					>
-						<SearchPane route={route} header={header} className={styles.list} />
+						<SearchPane
+							route={paneRoute}
+							header={header}
+							className={styles.list}
+						/>
 					</Suspense>
 				) : (
 					<section className={styles.list} aria-label={t("pane.list")}>
@@ -172,7 +199,7 @@ function Panes({ route }: { route: Route }) {
 					</section>
 				)}
 				<ReaderPane
-					route={route}
+					route={paneRoute}
 					timeZone={status?.time_zone ?? "UTC"}
 					className={styles.reader}
 				/>
@@ -214,6 +241,7 @@ function Panes({ route }: { route: Route }) {
 				onOpenChange={sidebar.setDrawerOpen}
 			>
 				<Sidebar
+					autoFocusSearch={sidebar.isDrawerSearch}
 					onNavigate={() => sidebar.setDrawerOpen(false)}
 					onShortcuts={() => {
 						sidebar.setDrawerOpen(false);

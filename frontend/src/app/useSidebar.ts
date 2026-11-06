@@ -13,6 +13,8 @@ export function useSidebar(url: string) {
 	const isWide = useMediaQuery(WIDE);
 	const [isCollapsed, setCollapsed] = useState(false);
 	const [isDrawerOpen, setDrawerOpen] = useState(false);
+	// Whether the drawer was opened for its search box.
+	const [isDrawerSearch, setDrawerSearch] = useState(false);
 	const [shownUrl, setShownUrl] = useState(url);
 	/** The pane, and the header holding the button that toggles it. */
 	const paneRef = useRef<HTMLDivElement>(null);
@@ -21,6 +23,7 @@ export function useSidebar(url: string) {
 	// The drawer closes past the breakpoint and on another page.
 	if (isDrawerOpen && (isWide || url !== shownUrl)) setDrawerOpen(false);
 	if (url !== shownUrl) setShownUrl(url);
+	if (isDrawerSearch && !isDrawerOpen) setDrawerSearch(false);
 
 	const toggle = useCallback(() => {
 		if (!matchMedia(WIDE).matches) {
@@ -38,9 +41,15 @@ export function useSidebar(url: string) {
 
 	/** Shows the sidebar if it's hidden, and puts focus in its search box. */
 	const focusSearch = useCallback(() => {
-		if (matchMedia(WIDE).matches) setCollapsed(false);
-		else setDrawerOpen(true);
-		// Once shown, and after the drawer has placed its own focus.
+		if (!matchMedia(WIDE).matches) {
+			// The drawer renders as a transition, so its search box takes the
+			// focus itself once it appears.
+			setDrawerOpen(true);
+			setDrawerSearch(true);
+			return;
+		}
+		setCollapsed(false);
+		// Once shown.
 		requestAnimationFrame(() =>
 			document
 				.querySelector<HTMLInputElement>('nav input[type="search"]')
@@ -54,6 +63,7 @@ export function useSidebar(url: string) {
 		isPane: isWide && !isCollapsed,
 		isCollapsed: isWide && isCollapsed,
 		isDrawerOpen,
+		isDrawerSearch,
 		isShown: isWide ? !isCollapsed : isDrawerOpen,
 		setDrawerOpen,
 		toggle,

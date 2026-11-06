@@ -1,5 +1,5 @@
 import { type InfiniteData, useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useDeferredValue, useRef, useState } from "react";
 import type { ListView } from "../../app/boot";
 import type { ListRoute } from "../../app/router";
 import type { ItemPage } from "../../lib/apiTypes";
@@ -47,6 +47,8 @@ export function ListPane({
 	const queryClient = useQueryClient();
 	const status = useStatus().data;
 	const [unread, setUnread] = useUnreadOnly(view);
+	// The other choice's list renders as a transition (architecture §14).
+	const shownUnread = useDeferredValue(unread);
 	const pane = useRef<HTMLElement>(null);
 	const count = newCount(view, status);
 	const [details, setDetails] = useState<DetailsMode | null>(null);
@@ -117,10 +119,10 @@ export function ListPane({
 			</div>
 			<ItemList
 				// Each view and choice is its own list, starting at the top.
-				key={`${itemsKey(view, unread).join()}`}
+				key={`${itemsKey(view, shownUnread).join()}`}
 				route={route}
 				view={view}
-				unread={unread}
+				unread={shownUnread}
 				timeZone={status?.time_zone ?? "UTC"}
 				scrollRoot={pane}
 				onShowAll={() => setUnread(false)}

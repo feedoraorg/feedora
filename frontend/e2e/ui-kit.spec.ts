@@ -96,6 +96,8 @@ test("a select changes its value from the keyboard", async ({ page }) => {
 	const select = page.getByRole("button", { name: /Check for new articles/ });
 	await select.focus();
 	await page.keyboard.press("Enter");
+	// It renders as a transition, so it may appear a moment after the key.
+	await expect(page.getByRole("listbox")).toBeVisible();
 	await page.keyboard.press("ArrowDown");
 	await page.keyboard.press("Enter");
 	await expect(page.getByRole("listbox")).toBeHidden();

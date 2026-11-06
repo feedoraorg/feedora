@@ -12,6 +12,7 @@ import {
 import field from "./Field.module.css";
 import { CheckIcon, ChevronDownIcon } from "./icons/icons";
 import type { Option } from "./Option";
+import { useOpenState } from "./openState";
 import overlay from "./Popover.module.css";
 import styles from "./Select.module.css";
 
@@ -46,6 +47,8 @@ export function Select<K extends string>({
 	return (
 		<AriaSelect
 			{...props}
+			// Opens and closes as a transition (./openState).
+			{...useOpenState()}
 			// Keys come from `options`, so they are of type K.
 			onChange={(key) => key !== null && onChange?.(key as K)}
 			className={field.field}

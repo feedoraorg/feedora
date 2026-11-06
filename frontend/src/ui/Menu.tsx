@@ -1,4 +1,3 @@
-import { startTransition, useState } from "react";
 import {
 	Menu as AriaMenu,
 	MenuItem as AriaMenuItem,
@@ -10,21 +9,15 @@ import {
 	Separator,
 } from "react-aria-components";
 import styles from "./Menu.module.css";
+import { useOpenState } from "./openState";
 import overlay from "./Popover.module.css";
 
-/** Opens and closes its Menu as a transition, so that the pressed button
-    paints before the menu renders (architecture §14, INP). */
-export function MenuTrigger(
-	props: Omit<MenuTriggerProps, "isOpen" | "defaultOpen" | "onOpenChange">,
-) {
-	const [isOpen, setOpen] = useState(false);
-	return (
-		<AriaMenuTrigger
-			{...props}
-			isOpen={isOpen}
-			onOpenChange={(open) => startTransition(() => setOpen(open))}
-		/>
-	);
+/** Opens and closes its Menu as a transition (./openState). */
+export function MenuTrigger({
+	onOpenChange,
+	...props
+}: Omit<MenuTriggerProps, "isOpen" | "defaultOpen">) {
+	return <AriaMenuTrigger {...props} {...useOpenState(onOpenChange)} />;
 }
 
 export type MenuProps<T> = Omit<AriaMenuProps<T>, "className" | "style">;

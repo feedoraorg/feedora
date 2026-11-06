@@ -309,3 +309,79 @@ test("opening a menu responds fast", async ({ page }) => {
 	await expect(page.getByRole("menu")).toBeVisible();
 	expect(await inp(page)).toBeLessThanOrEqual(INP_LIMIT);
 });
+
+function sidebar(page: Page) {
+	return page.getByRole("navigation", { name: "Sources and views" });
+}
+
+test("switching views responds fast", async ({ page, isMobile }) => {
+	await serveLongList(page);
+	await page.goto("/");
+	await expect(rowLink(page, 1)).toBeVisible();
+	if (isMobile) {
+		// The drawer, opened before the check.
+		await page.getByRole("button", { name: "Show sidebar" }).click();
+		await expect(sidebar(page)).toBeVisible();
+	}
+	await throttle(page);
+	await press(page, sidebar(page).getByRole("link", { name: /^Le Monde/ }));
+	// The pane's heading changes with its list.
+	await expect(page.getByRole("heading", { level: 1 })).toHaveText("Le Monde");
+	await expect(rowLink(page, 1)).toBeVisible();
+	expect(await inp(page)).toBeLessThanOrEqual(INP_LIMIT);
+});
+
+test("Unread | All responds fast", async ({ page }) => {
+	await serveLongList(page);
+	// All lists a read article too, which shows the new list has rendered.
+	const rows = Array.from({ length: ROW_COUNT }, (_, i) => row(i + 1));
+	await page.route(
+		(url) => url.pathname === "/api/items",
+		(route) => {
+			const all = !new URL(route.request().url()).searchParams.has("unread");
+			const items = all ? [{ ...row(0), read: true }, ...rows] : rows;
+			return route.fulfill({
+				json: { items, next_cursor: null, newest: "newest-1" },
+			});
+		},
+	);
+	await page.goto("/");
+	await expect(rowLink(page, 1)).toBeVisible();
+	await throttle(page);
+	await press(page, page.getByRole("radio", { name: "All" }));
+	await expect(page.getByRole("radio", { name: "All" })).toBeChecked();
+	await expect(rowLink(page, 0)).toBeVisible();
+	expect(await inp(page)).toBeLessThanOrEqual(INP_LIMIT);
+});
+
+test("opening the drawer responds fast", async ({ page, isMobile }) => {
+	test.skip(!isMobile, "the sidebar is a drawer on narrow screens");
+	await serveLongList(page);
+	await page.goto("/");
+	await expect(rowLink(page, 1)).toBeVisible();
+	await throttle(page);
+	await press(page, page.getByRole("button", { name: "Show sidebar" }));
+	await expect(sidebar(page)).toBeVisible();
+	expect(await inp(page)).toBeLessThanOrEqual(INP_LIMIT);
+});
+
+test("opening a dialog responds fast", async ({ page }) => {
+	await serveLongList(page);
+	await page.goto("/");
+	await expect(rowLink(page, 1)).toBeVisible();
+	await throttle(page);
+	await press(page, page.getByRole("button", { name: "Mark all as read" }));
+	await expect(page.getByRole("alertdialog")).toBeVisible();
+	expect(await inp(page)).toBeLessThanOrEqual(INP_LIMIT);
+});
+
+test("opening a Select responds fast", async ({ page }) => {
+	await serveLongList(page);
+	await page.goto("/settings#sources");
+	const interval = page.getByRole("button", { name: /Fetch interval/ });
+	await expect(interval).toBeVisible();
+	await throttle(page);
+	await press(page, interval);
+	await expect(page.getByRole("listbox")).toBeVisible();
+	expect(await inp(page)).toBeLessThanOrEqual(INP_LIMIT);
+});

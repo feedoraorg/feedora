@@ -300,6 +300,8 @@ test("an image opens full size, and Escape, Close or a click beside it closes it
 	await expect(viewer).toBeHidden();
 
 	await open.click();
+	// It renders as a transition, so it may appear a moment after the click.
+	await expect(viewer).toBeVisible();
 	await settled(page);
 	await page.mouse.click(4, (page.viewportSize()?.height ?? 600) - 4);
 	await expect(viewer).toBeHidden();

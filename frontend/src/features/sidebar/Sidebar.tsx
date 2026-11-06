@@ -38,6 +38,8 @@ export type SidebarProps = {
 	/** Whether typing in the search box searches, rather than Enter only: not
 	    in the drawer, which a new page closes. */
 	isSearchAsYouType?: boolean;
+	/** Puts focus in the search box when the sidebar appears. */
+	autoFocusSearch?: boolean;
 };
 
 // The pause in typing after which the results follow the words.
@@ -48,6 +50,7 @@ export function Sidebar({
 	onNavigate,
 	onShortcuts,
 	isSearchAsYouType = false,
+	autoFocusSearch = false,
 }: SidebarProps) {
 	const route = useRoute();
 	const refreshAll = useRefreshAll();
@@ -89,6 +92,7 @@ export function Sidebar({
 		<nav aria-label={t("pane.sidebar")} className={styles.sidebar}>
 			<p className={styles.appName}>{t("app.name")}</p>
 			<SearchField
+				autoFocus={autoFocusSearch}
 				label={t("search.label")}
 				placeholder={t("search.placeholder")}
 				value={query}
