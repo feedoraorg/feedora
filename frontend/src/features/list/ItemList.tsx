@@ -23,6 +23,7 @@ import { isNetworkError, setStatusSince } from "../status/status";
 import styles from "./ItemList.module.css";
 import { ItemRow } from "./ItemRow";
 import { itemsKey, stepTo } from "./items";
+import { useSwipeActions } from "./swipe";
 
 /** The articles of a list view, newest first, 50 more each time the end
     comes near. Nothing refetches by itself, so rows never move under the
@@ -121,6 +122,7 @@ export function Rows({ route, query, empty, timeZone, scrollRoot }: RowsProps) {
 	// the first page, which a next page would cancel.
 	const canLoadMore = hasNextPage && !query.isFetchNextPageError && !isFetching;
 	const now = useMinuteClock();
+	const onSwipe = useSwipeActions();
 	const end = useRef<HTMLDivElement>(null);
 	const rows = useRef<HTMLOListElement>(null);
 	useListShortcuts(route, data?.pages, rows);
@@ -160,6 +162,7 @@ export function Rows({ route, query, empty, timeZone, scrollRoot }: RowsProps) {
 						isCurrent={item.id === route.itemId}
 						now={now}
 						timeZone={timeZone}
+						onSwipe={onSwipe}
 					/>
 				))}
 			</ol>

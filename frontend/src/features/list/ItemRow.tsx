@@ -1,11 +1,12 @@
-import { memo } from "react";
+import { memo, useRef } from "react";
 import type { ItemRow as Row, SearchRow } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
 import { timeAgo } from "../../lib/time";
-import { StarIcon } from "../../ui/icons/icons";
+import { CheckIcon, StarIcon } from "../../ui/icons/icons";
 import { Link } from "../../ui/Link";
 import { snippetNodes } from "../search/snippet";
 import styles from "./ItemList.module.css";
+import { type SwipeAction, useSwipe } from "./swipe";
 
 export type ItemRowProps = {
 	/** A search result also shows its snippet. */
@@ -15,6 +16,8 @@ export type ItemRowProps = {
 	/** The time the relative times count from, and the app's time zone. */
 	now: number;
 	timeZone: string;
+	/** What a touch swipe does to the article (features/list/swipe.ts). */
+	onSwipe?: (id: number, action: SwipeAction) => void;
 };
 
 /** One article of the list. Memoized: patching an article re-renders only
@@ -25,11 +28,24 @@ export const ItemRow = memo(function ItemRow({
 	isCurrent,
 	now,
 	timeZone,
+	onSwipe,
 }: ItemRowProps) {
 	const [source] = item.sources;
 	const more = item.sources.length - 1;
+	const row = useRef<HTMLLIElement>(null);
+	useSwipe(row, onSwipe && ((action) => onSwipe(item.id, action)));
 	return (
-		<li className={styles.row} data-id={item.id}>
+		<li ref={row} className={styles.row} data-id={item.id}>
+			{/* Under the row, shown as a swipe moves it aside. Assistive tech
+			    has the reader's buttons and the shortcuts instead. */}
+			<span className={styles.reveal} aria-hidden="true">
+				<span className={styles.revealRead}>
+					<CheckIcon />
+				</span>
+				<span className={styles.revealStar}>
+					<StarIcon />
+				</span>
+			</span>
 			<Link
 				href={href}
 				isCurrent={isCurrent}

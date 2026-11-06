@@ -1,0 +1,186 @@
+import { expect, type Locator, type Page, test } from "@playwright/test";
+import type { ItemRow, Source } from "../src/lib/apiTypes";
+import { serveStatus } from "./status";
+
+const SOURCES: Source[] = [
+	{
+		id: 1,
+		kind: "rss",
+		url: "https://feedora.example.com/feed",
+		title: "Le Monde",
+		feed_title: "Le Monde",
+		custom_title: null,
+		text_from: "page",
+		status: "active",
+		unread: 0,
+		error_since: null,
+		last_error: null,
+		last_new_at: null,
+		icon_url: null,
+	},
+];
+
+function row(id: number, fields: Partial<ItemRow> = {}): ItemRow {
+	return {
+		id,
+		title: `Article ${id}`,
+		url: `https://feedora.example.com/${id}`,
+		sources: [{ id: 1, title: "Le Monde" }],
+		first_seen_at: new Date(Date.now() - id * 60_000).toISOString(),
+		read: false,
+		starred: false,
+		label: null,
+		...fields,
+	};
+}
+
+/** Serves `rows` as the list, and records the state changes. */
+async function serveRows(page: Page, rows: ItemRow[]) {
+	await serveStatus(page, {}, SOURCES, {
+		items: rows,
+		next_cursor: null,
+		newest: "newest-1",
+	});
+	const changes: unknown[] = [];
+	await page.route(/\/api\/items\/\d+\/state$/, (route) => {
+		const request = route.request();
+		const id = Number(/\/items\/(\d+)/.exec(request.url())?.[1]);
+		changes.push([id, request.postDataJSON()]);
+		return route.fulfill({
+			json: { read: false, starred: false, feedback: null },
+		});
+	});
+	return changes;
+}
+
+/** Drags a finger across `target` from its middle, by `dx` and `dy`, in
+    small steps as a hand does. Chromium's touch input, so that the page
+    gets real touch pointer events and the browser scrolls as it would. */
+async function drag(page: Page, target: Locator, dx: number, dy = 0) {
+	const box = await target.boundingBox();
+	if (!box) throw new Error("not visible");
+	const x = box.x + box.width / 2;
+	const y = box.y + box.height / 2;
+	const touch = await page.context().newCDPSession(page);
+	const at = (step: number) => [{ x: x + dx * step, y: y + dy * step }];
+	await touch.send("Input.dispatchTouchEvent", {
+		type: "touchStart",
+		touchPoints: at(0),
+	});
+	for (let step = 1; step <= 12; step++) {
+		await touch.send("Input.dispatchTouchEvent", {
+			type: "touchMove",
+			touchPoints: at(step / 12),
+		});
+	}
+	await touch.send("Input.dispatchTouchEvent", {
+		type: "touchEnd",
+		touchPoints: [],
+	});
+	await touch.detach();
+}
+
+function rowLink(page: Page, title: string) {
+	return page
+		.getByRole("region", { name: "Articles" })
+		.getByRole("link", { name: new RegExp(`${title} `) });
+}
+
+test.beforeEach(({ isMobile }) => {
+	test.skip(!isMobile, "swipes are for touch screens");
+});
+
+test("swiping a row right toggles read, with Undo", async ({ page }) => {
+	const changes = await serveRows(page, [row(1), row(2)]);
+	await page.goto("/");
+	const link = rowLink(page, "Article 1");
+	await expect(link).toHaveAccessibleName(/^Unread /);
+	await drag(page, link, 200);
+	await expect(link).not.toHaveAccessibleName(/^Unread /);
+	const toast = page.getByRole("alertdialog");
+	await expect(toast).toContainText("Marked as read");
+	// The swipe didn't open the article.
+	await expect(page).toHaveURL("/");
+	await toast.getByRole("button", { name: "Undo" }).click();
+	await expect(link).toHaveAccessibleName(/^Unread /);
+	expect(changes).toEqual([
+		[1, { read: true }],
+		[1, { read: false }],
+	]);
+
+	// Again on a read row: it becomes unread.
+	const read = rowLink(page, "Article 2");
+	await drag(page, read, 200);
+	await expect(toast).toContainText("Marked as read");
+	await drag(page, read, 200);
+	await expect(toast).toContainText("Marked as unread");
+	await expect(read).toHaveAccessibleName(/^Unread /);
+});
+
+test("swiping a row left toggles the star; z undoes it", async ({ page }) => {
+	const changes = await serveRows(page, [row(1), row(2, { starred: true })]);
+	await page.goto("/");
+	const link = rowLink(page, "Article 1");
+	await drag(page, link, -200);
+	await expect(link).toHaveAccessibleName(/ Starred$/);
+	await expect(page.getByRole("alertdialog")).toContainText("Starred");
+	await page.keyboard.press("z");
+	await expect(link).not.toHaveAccessibleName(/ Starred$/);
+	await expect(page.getByRole("alertdialog")).toBeHidden();
+
+	const starred = rowLink(page, "Article 2");
+	await drag(page, starred, -200);
+	await expect(page.getByRole("alertdialog")).toContainText("Removed the star");
+	await expect(starred).not.toHaveAccessibleName(/ Starred$/);
+	expect(changes).toEqual([
+		[1, { starred: true }],
+		[1, { starred: false }],
+		[2, { starred: false }],
+	]);
+	await expect(page).toHaveURL("/");
+});
+
+test("a short swipe slides back and does nothing", async ({ page }) => {
+	const changes = await serveRows(page, [row(1)]);
+	await page.goto("/");
+	const link = rowLink(page, "Article 1");
+	await drag(page, link, 60);
+	await expect(page).toHaveURL("/");
+	await expect(link).toHaveAccessibleName(/^Unread /);
+	await expect
+		.poll(() => link.evaluate((e) => getComputedStyle(e).transform))
+		.toBe("matrix(1, 0, 0, 1, 0, 0)");
+	expect(changes).toEqual([]);
+});
+
+test("scrolling the list swipes nothing, and a tap opens the row", async ({
+	page,
+}) => {
+	const rows = Array.from({ length: 40 }, (_, i) => row(i + 1));
+	const changes = await serveRows(page, rows);
+	await page.goto("/");
+	const first = rowLink(page, "Article 1");
+	const top = (await first.boundingBox())?.y ?? 0;
+	// Mostly up, a little sideways, as a thumb scrolls.
+	await drag(page, rowLink(page, "Article 5"), 30, -250);
+	await expect
+		.poll(async () => (await first.boundingBox())?.y)
+		.toBeLessThan(top);
+	expect(changes).toEqual([]);
+	await expect(page).toHaveURL("/");
+
+	await rowLink(page, "Article 6").tap();
+	await expect(page).toHaveURL("/item/6");
+});
+
+test("with reduced motion, a released row moves back at once", async ({
+	page,
+}) => {
+	await page.emulateMedia({ reducedMotion: "reduce" });
+	await serveRows(page, [row(1)]);
+	await page.goto("/");
+	const duration = await rowLink(page, "Article 1").evaluate(
+		(e) => getComputedStyle(e).transitionDuration,
+	);
+	expect(duration).toBe("0s");
+});
