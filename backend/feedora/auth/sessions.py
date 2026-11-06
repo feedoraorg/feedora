@@ -92,6 +92,13 @@ def delete_user_sessions(db: sqlite3.Connection, user_id: int) -> None:
     db.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
 
 
+def delete_expired_sessions(db: sqlite3.Connection, now: datetime) -> int:
+    """Delete the sessions that can no longer sign in. How many were deleted."""
+    return db.execute(
+        "DELETE FROM sessions WHERE expires_at <= ?", (db_time(now),)
+    ).rowcount
+
+
 def set_session_cookie(response: Response, token: str) -> None:
     response.set_cookie(
         COOKIE_NAME,

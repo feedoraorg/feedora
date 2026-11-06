@@ -37,6 +37,9 @@ class Pass:
 
     backlog: int = 0
     next_check: float | None = None
+    # False for a pass of a scheduled loop that only found its time not come yet:
+    # it isn't a run.
+    ran: bool = True
 
 
 @dataclass(frozen=True)
@@ -47,7 +50,8 @@ class JobError:
 
 class Job:
     """One loop. Its state is read by the System page and the status endpoint:
-    `last_run` is when a pass last succeeded, even one that found nothing to do.
+    `last_run` is when a pass last succeeded, even one that found nothing to do,
+    except a scheduled loop's pass that only waits for its time.
     """
 
     def __init__(
@@ -91,7 +95,8 @@ class Job:
             return self._failed(e)
         except Exception as e:
             return self._failed(e)
-        self.last_run = datetime.now(UTC)
+        if done.ran:
+            self.last_run = datetime.now(UTC)
         self.backlog = done.backlog
         return done.next_check
 

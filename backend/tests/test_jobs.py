@@ -71,6 +71,27 @@ def test_a_loop_runs_a_pass_at_start_and_records_it():
     run(test)
 
 
+def test_a_pass_that_only_waits_for_its_time_is_not_a_run():
+    async def test(runner):
+        fake = FakePass(Pass(next_check=None, ran=False), Pass(), Pass(ran=False))
+        job = runner.add("fake", fake)
+        runner.start()
+        await fake.next_call()
+        await settle()
+        assert job.last_run is None
+        job.wake()
+        await fake.next_call()
+        await settle()
+        ran = job.last_run
+        assert ran is not None
+        job.wake()
+        await fake.next_call()
+        await settle()
+        assert (fake.calls, job.last_run) == (3, ran)
+
+    run(test)
+
+
 def test_a_loop_sleeps_until_woken():
     async def test(runner):
         fake = FakePass(Pass(), Pass(backlog=1))

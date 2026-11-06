@@ -65,6 +65,7 @@ def test_status_returns_the_version_the_time_zone_and_empty_counts(run, app, asg
             {"name": "fetch", "backlog": 0},
             {"name": "extract", "backlog": 0},
             {"name": "icons", "backlog": 0},
+            {"name": "housekeeping", "backlog": 0},
         ],
     }
 
@@ -159,6 +160,7 @@ def test_jobs_show_their_backlog(run, app, asgi_get):
         {"name": "fetch", "backlog": 0},
         {"name": "extract", "backlog": 0},
         {"name": "icons", "backlog": 0},
+        {"name": "housekeeping", "backlog": 0},
         {"name": "embed", "backlog": 3},
     ]
 

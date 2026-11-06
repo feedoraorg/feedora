@@ -43,9 +43,23 @@ def now() -> datetime:
     return datetime.now(UTC)
 
 
-def recent_cutoff() -> str:
-    """The oldest hiding time that counts as recent."""
-    return db_time(now() - timedelta(days=RECENT_DAYS))
+def recent_cutoff(at: datetime | None = None) -> str:
+    """The oldest hiding time that counts as recent, now or `at`."""
+    return db_time((at or now()) - timedelta(days=RECENT_DAYS))
+
+
+def purge_hidden(db: sqlite3.Connection, at: datetime) -> int:
+    """Delete the articles hidden before the last 30 days, with their appearances,
+    state and search index rows. How many were deleted."""
+    cutoff = recent_cutoff(at)
+    with transaction(db):
+        # No foreign key reaches the search index.
+        db.execute(
+            "DELETE FROM items_fts WHERE rowid IN"
+            " (SELECT id FROM items WHERE hidden_at < ?)",
+            (cutoff,),
+        )
+        return db.execute("DELETE FROM items WHERE hidden_at < ?", (cutoff,)).rowcount
 
 
 @router.get("/filters/hidden")

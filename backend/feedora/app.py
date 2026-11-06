@@ -33,6 +33,11 @@ from feedora.sources import routes as sources
 from feedora.sources.fetching import FetchLoop
 from feedora.sources.icons import ICON_JOB, IconLoop
 from feedora.system import database, health, reset, status
+from feedora.system.housekeeping import (
+    HOUSEKEEPING_JOB,
+    RETRY_AFTER_ERROR_SECONDS,
+    HousekeepingLoop,
+)
 
 log = logging.getLogger(__name__)
 
@@ -146,6 +151,11 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
     app.state.fetch_job = app.state.jobs.add(settings.FETCH_JOB, fetching.run_pass)
     app.state.jobs.add(EXTRACT_JOB, ExtractLoop(app.state).run_pass)
     app.state.icon_job = app.state.jobs.add(ICON_JOB, IconLoop(app.state).run_pass)
+    app.state.jobs.add(
+        HOUSEKEEPING_JOB,
+        HousekeepingLoop(app.state).run_pass,
+        retry_after_error=RETRY_AFTER_ERROR_SECONDS,
+    )
     app.state.jobs.start()
     try:
         yield
