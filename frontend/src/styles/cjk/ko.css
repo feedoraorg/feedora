@@ -1,0 +1,11 @@
+/*
+ * Korean fonts, loaded on demand (lib/cjkFonts.ts). Text marked with the
+ * language takes its glyphs from this family even when another CJK family
+ * loaded too: Han characters differ between the languages.
+ */
+
+@import "@fontsource-variable/noto-sans-kr/wght.css";
+
+[data-cjk="ko"] {
+	font-family: "Noto Sans Variable", "Noto Sans KR Variable", var(--font-sans);
+}

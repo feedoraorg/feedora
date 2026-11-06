@@ -1,5 +1,6 @@
 import { memo, useRef } from "react";
 import type { ItemRow as Row, SearchRow } from "../../lib/apiTypes";
+import { useCjkFont } from "../../lib/cjkFonts";
 import { t } from "../../lib/i18n";
 import { timeAgo } from "../../lib/time";
 import { CheckIcon, StarIcon } from "../../ui/icons/icons";
@@ -34,8 +35,13 @@ export const ItemRow = memo(function ItemRow({
 	const more = item.sources.length - 1;
 	const row = useRef<HTMLLIElement>(null);
 	useSwipe(row, onSwipe && ((action) => onSwipe(item.id, action)));
+	const cjk = useCjkFont(
+		"snippet" in item
+			? `${item.title} ${item.snippet.map((s) => s.text).join("")}`
+			: item.title,
+	);
 	return (
-		<li ref={row} className={styles.row} data-id={item.id}>
+		<li ref={row} className={styles.row} data-id={item.id} data-cjk={cjk}>
 			{/* Under the row, shown as a swipe moves it aside. Assistive tech
 			    has the reader's buttons and the shortcuts instead. */}
 			<span className={styles.reveal} aria-hidden="true">

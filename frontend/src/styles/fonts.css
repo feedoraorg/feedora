@@ -3,7 +3,8 @@
  * Devanagari) and one family per other script. The Fontsource files are
  * copied and hashed by the build. Each script is split by unicode-range, so
  * the browser downloads only the slices a page uses. Faces use
- * font-display: swap and are not preloaded.
+ * font-display: swap and are not preloaded. The Chinese, Japanese and Korean
+ * families are in cjk/, loaded on demand.
  */
 
 @import "@fontsource-variable/noto-sans/wght.css";

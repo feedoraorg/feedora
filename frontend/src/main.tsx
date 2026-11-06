@@ -8,12 +8,16 @@ import "./styles/tokens.css";
 import "./styles/fonts.css";
 import "./styles/global.css";
 import { PHONE, pageOf } from "./features/vitals/page";
+import { loadRememberedCjkFonts } from "./lib/cjkFonts";
 import { whenIdle } from "./lib/idle";
 import { UiProvider } from "./ui/Provider";
 import { Toasts } from "./ui/Toast";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("#root is missing from index.html");
+
+// Before the first render, so that cached CJK fonts apply to its paint.
+loadRememberedCjkFonts();
 
 const app = createRoot(root);
 startTransition(() =>

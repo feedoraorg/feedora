@@ -1,0 +1,11 @@
+/*
+ * Japanese fonts, loaded on demand (lib/cjkFonts.ts). Text marked with the
+ * language takes its glyphs from this family even when another CJK family
+ * loaded too: Han characters differ between the languages.
+ */
+
+@import "@fontsource-variable/noto-sans-jp/wght.css";
+
+[data-cjk="ja"] {
+	font-family: "Noto Sans Variable", "Noto Sans JP Variable", var(--font-sans);
+}

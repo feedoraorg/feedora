@@ -43,6 +43,11 @@
 		"Noto Sans Khmer Variable",
 		"Noto Sans Lao Variable",
 		"Noto Sans Myanmar Variable",
+		/* Loaded on demand (lib/cjkFonts.ts) */
+		"Noto Sans JP Variable",
+		"Noto Sans KR Variable",
+		"Noto Sans SC Variable",
+		"Noto Sans TC Variable",
 		"Noto Sans Fallback Arial",
 		"Noto Sans Fallback Roboto",
 		system-ui, sans-serif;

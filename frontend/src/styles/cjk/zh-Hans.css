@@ -1,0 +1,11 @@
+/*
+ * Simplified Chinese fonts, loaded on demand (lib/cjkFonts.ts). Text marked with the
+ * language takes its glyphs from this family even when another CJK family
+ * loaded too: Han characters differ between the languages.
+ */
+
+@import "@fontsource-variable/noto-sans-sc/wght.css";
+
+[data-cjk="zh-Hans"] {
+	font-family: "Noto Sans Variable", "Noto Sans SC Variable", var(--font-sans);
+}

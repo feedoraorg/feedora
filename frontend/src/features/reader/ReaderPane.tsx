@@ -12,6 +12,7 @@ import {
 import type { ListRoute } from "../../app/router";
 import { ApiError, api } from "../../lib/api";
 import type { Item } from "../../lib/apiTypes";
+import { useCjkFont } from "../../lib/cjkFonts";
 import { t } from "../../lib/i18n";
 import { whenIdle } from "../../lib/idle";
 import { useMediaQuery } from "../../lib/media";
@@ -146,6 +147,10 @@ function Article({ route, id, timeZone, pane }: ArticleProps) {
 	useMarkReadOnOpen(item);
 	useReadingTime(item);
 	useArticleShortcuts(item);
+	const cjk = useCjkFont(
+		item ? `${item.title}\n${item.text ?? ""}` : "",
+		item?.lang,
+	);
 	const sources = useSources().data;
 
 	if (!item) {
@@ -171,7 +176,7 @@ function Article({ route, id, timeZone, pane }: ArticleProps) {
 			) : (
 				<ArticleToolbar item={item} />
 			)}
-			<article className={styles.article}>
+			<article className={styles.article} data-cjk={cjk}>
 				<header>
 					{first && (
 						<p className={styles.sources}>
