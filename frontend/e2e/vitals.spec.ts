@@ -1,20 +1,6 @@
-import { expect, type Page, type Request, test } from "@playwright/test";
+import { expect, type Request, test } from "@playwright/test";
 import { serveStatus } from "./status";
-
-/** Hides the page and shows it again, as switching tabs or apps does. The
-    browser's own visibilitychange on leaving the page sends its beacon after
-    the page's requests can be intercepted, so the event is the page's. */
-async function switchAway(page: Page) {
-	await page.evaluate(() => {
-		for (const state of ["hidden", "visible"]) {
-			Object.defineProperty(document, "visibilityState", {
-				configurable: true,
-				get: () => state,
-			});
-			document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
-		}
-	});
-}
+import { switchAway } from "./visibility";
 
 test("a page view sends its Core Web Vitals once, when first hidden", async ({
 	page,

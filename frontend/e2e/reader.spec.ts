@@ -414,6 +414,27 @@ test("Mark as unread keeps the article open", async ({ page, isMobile }) => {
 	}
 });
 
+test("the keyboard opens the menu on its first or last item, and Escape returns", async ({
+	page,
+}) => {
+	await serveItems(page, [item(1)]);
+	await page.goto("/item/1");
+	const more = reader(page).getByRole("button", { name: "More actions" });
+	await more.focus();
+	await page.keyboard.press("Enter");
+	await expect(
+		page.getByRole("menuitem", { name: "Mark as unread" }),
+	).toBeFocused();
+	await page.keyboard.press("Escape");
+	await expect(page.getByRole("menu")).toBeHidden();
+	await expect(more).toBeFocused();
+	await page.keyboard.press("ArrowUp");
+	await expect(page.getByRole("menuitem").last()).toBeFocused();
+	await page.keyboard.press("Enter");
+	await expect(page.getByRole("menu")).toBeHidden();
+	await expect(more).toBeFocused();
+});
+
 test("without a connection, a change is rolled back without a toast", async ({
 	page,
 }) => {

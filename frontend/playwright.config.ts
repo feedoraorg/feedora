@@ -3,6 +3,9 @@ import { DATA_DIR, PORT } from "./e2e/server";
 
 const URL = `http://127.0.0.1:${PORT}`;
 
+// The checks that time the app, in projects of their own.
+const SOLO = ["interactions.spec.ts", "lighthouse.spec.ts"];
+
 export default defineConfig({
 	testDir: "e2e",
 	forbidOnly: !!process.env.CI,
@@ -12,19 +15,32 @@ export default defineConfig({
 		{
 			name: "desktop",
 			use: { ...devices["Desktop Chrome"] },
-			testIgnore: "lighthouse.spec.ts",
+			testIgnore: SOLO,
 		},
 		{
 			name: "phone",
 			use: { ...devices["Pixel 7"] },
-			testIgnore: "lighthouse.spec.ts",
+			testIgnore: SOLO,
 		},
-		// Lighthouse emulates the devices itself, and runs after the other
-		// projects so that no other test competes for the CPU.
+		// The checks that time the app run after the other tests, one at a time,
+		// so that no other test competes for the CPU: the interaction checks on
+		// each device, then Lighthouse, which emulates the devices itself.
+		{
+			name: "desktop interactions",
+			use: { ...devices["Desktop Chrome"] },
+			testMatch: "interactions.spec.ts",
+			dependencies: ["desktop", "phone"],
+		},
+		{
+			name: "phone interactions",
+			use: { ...devices["Pixel 7"] },
+			testMatch: "interactions.spec.ts",
+			dependencies: ["desktop interactions"],
+		},
 		{
 			name: "lighthouse",
 			testMatch: "lighthouse.spec.ts",
-			dependencies: ["desktop", "phone"],
+			dependencies: ["phone interactions"],
 		},
 	],
 	// The tests run against the backend serving a fresh build, as the image does,
