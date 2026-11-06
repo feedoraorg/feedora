@@ -36,6 +36,7 @@ function item(id: number): Item {
 		sources: [{ id: 1, title: "Le Monde", comments_url: null }],
 		text: `The text of article ${id}.`,
 		content_from: "page",
+		has_feed_text: false,
 		lang: "en",
 		word_count: 5,
 		read: false,

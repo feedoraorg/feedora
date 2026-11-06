@@ -26,6 +26,7 @@ import { listViewOf } from "../list/items";
 import { type KnownState, knownState, useChangeState } from "../list/state";
 import styles from "./Reader.module.css";
 import { barHidden, isWebUrl, neighbors } from "./reader";
+import { textChanges, useTextChange } from "./textChange";
 
 // Within this many articles of the loaded list's end, the next page loads.
 const LOAD_AHEAD = 3;
@@ -227,9 +228,11 @@ function StateButtons({ item }: ToolbarProps) {
 /** Open original and the ⋯ menu, at the bar's end. */
 function EndButtons({ item }: ToolbarProps) {
 	const changeState = useChangeState();
+	const changeText = useTextChange();
 	const onAction = (key: Key) => {
 		if (key === "read") changeState(item.id, { read: !item.read });
 		if (key === "share") void share(item);
+		if (key === "useFeedText" || key === "refetch") changeText(item.id, key);
 	};
 	return (
 		<span className={styles.toolbarEnd}>
@@ -250,6 +253,11 @@ function EndButtons({ item }: ToolbarProps) {
 					{isWebUrl(item.url) && (
 						<MenuItem id="share">{t("reader.share")}</MenuItem>
 					)}
+					{textChanges(item, isWebUrl(item.url)).map((change) => (
+						<MenuItem key={change} id={change}>
+							{t(`reader.${change}`)}
+						</MenuItem>
+					))}
 				</Menu>
 			</MenuTrigger>
 		</span>

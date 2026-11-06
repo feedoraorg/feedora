@@ -44,6 +44,8 @@ class Item(BaseModel):
     # The readable text as Markdown; null until extracted, or with no text.
     text: str | None
     content_from: ContentFrom | None
+    # Whether the feed carries a text of its own, which "Use feed text" shows.
+    has_feed_text: bool
     # The declared language as a primary subtag, such as "fr".
     lang: str | None
     # Of `text`, for the reading time.
@@ -67,7 +69,7 @@ async def get_item(
 def find_item(db: sqlite3.Connection, user_id: int, item_id: int) -> Item:
     row = db.execute(
         "SELECT i.title, i.url, i.author, i.published_at, i.first_seen_at,"
-        " i.content_md_z, i.content_from, i.lang,"
+        " i.content_md_z, i.content_from, i.feed_content_z IS NOT NULL, i.lang,"
         " s.read_at IS NOT NULL, s.starred_at IS NOT NULL, s.feedback"
         " FROM items i"
         " LEFT JOIN item_state s ON s.item_id = i.id AND s.user_id = ?"
@@ -84,6 +86,7 @@ def find_item(db: sqlite3.Connection, user_id: int, item_id: int) -> Item:
         first_seen_at,
         text_z,
         content_from,
+        has_feed_text,
         lang,
         read,
         starred,
@@ -109,6 +112,7 @@ def find_item(db: sqlite3.Connection, user_id: int, item_id: int) -> Item:
         ],
         text=text,
         content_from=content_from,
+        has_feed_text=bool(has_feed_text),
         lang=lang,
         word_count=count_words(text) if text else 0,
         read=bool(read),

@@ -75,6 +75,7 @@ function item(id: number, fields: Partial<Item> = {}): Item {
 		],
 		text: TEXT,
 		content_from: "page",
+		has_feed_text: false,
 		lang: "fr",
 		word_count: 460,
 		read: false,
@@ -385,6 +386,63 @@ test("Share copies the original's link without a share sheet", async ({
 	expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
 		"https://feedora.example.com/1",
 	);
+});
+
+test("Re-fetch article shows the new text, and a failure keeps the old one", async ({
+	page,
+}) => {
+	await serveItems(page, [item(1, { read: true })]);
+	let answer: "ok" | "fail" = "ok";
+	await page.route(/\/api\/items\/1\/refetch$/, (route) =>
+		answer === "ok"
+			? route.fulfill({
+					json: item(1, { text: "Le texte relu.", word_count: 3 }),
+				})
+			: route.fulfill({
+					status: 502,
+					contentType: "application/problem+json",
+					json: { code: "page_unavailable", detail: "No text" },
+				}),
+	);
+	await page.goto("/item/1");
+	const more = reader(page).getByRole("button", { name: "More actions" });
+	await more.click();
+	// Only the page's text is shown, and the feed has none of its own.
+	await expect(
+		page.getByRole("menuitem", { name: "Use feed text" }),
+	).toHaveCount(0);
+	await page.getByRole("menuitem", { name: "Re-fetch article" }).click();
+	await expect(reader(page)).toContainText("Le texte relu.");
+	// The article stays read, as the reader had it.
+	await more.click();
+	await expect(
+		page.getByRole("menuitem", { name: "Mark as unread" }),
+	).toBeVisible();
+
+	answer = "fail";
+	await page.getByRole("menuitem", { name: "Re-fetch article" }).click();
+	await expect(page.getByRole("alertdialog")).toContainText(
+		"Couldn't re-fetch the article",
+	);
+	await expect(reader(page)).toContainText("Le texte relu.");
+});
+
+test("Use feed text shows the feed's own text", async ({ page }) => {
+	await serveItems(page, [item(1, { read: true, has_feed_text: true })]);
+	await page.route(/\/api\/items\/1\/use-feed-text$/, (route) =>
+		route.fulfill({
+			json: item(1, {
+				text: "Le texte du flux.",
+				content_from: "feed",
+				has_feed_text: true,
+				word_count: 4,
+			}),
+		}),
+	);
+	await page.goto("/item/1");
+	await reader(page).getByRole("button", { name: "More actions" }).click();
+	await page.getByRole("menuitem", { name: "Use feed text" }).click();
+	await expect(reader(page)).toContainText("Le texte du flux.");
 });
 
 test.describe("on the phone", () => {

@@ -62,6 +62,7 @@ def test_an_article_comes_with_its_text_sources_and_state(run, app, asgi_get):
         ],
         "text": "# A post\n\nSome *words* [here](https://e.com/x).",
         "content_from": "page",
+        "has_feed_text": False,
         "lang": "fr",
         "word_count": 5,
         "read": True,

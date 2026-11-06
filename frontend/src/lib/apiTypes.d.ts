@@ -86,6 +86,7 @@ export type Item = {
 	sources: ItemSource[];
 	text: string | null;
 	content_from: "page" | "feed" | "fallback" | "none" | "pdf" | null;
+	has_feed_text: boolean;
 	lang: string | null;
 	word_count: number;
 	read: boolean;
@@ -520,6 +521,26 @@ export interface paths {
 			query: never;
 			body: ReadingTime;
 			response: null;
+		};
+	};
+	"/api/items/{item_id}/refetch": {
+		post: {
+			path: {
+				item_id: number;
+			};
+			query: never;
+			body: never;
+			response: Item;
+		};
+	};
+	"/api/items/{item_id}/use-feed-text": {
+		post: {
+			path: {
+				item_id: number;
+			};
+			query: never;
+			body: never;
+			response: Item;
 		};
 	};
 	"/api/search": {

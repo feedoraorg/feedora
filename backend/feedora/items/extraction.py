@@ -31,7 +31,7 @@ from trafilatura.settings import use_config
 from trafilatura.utils import load_html
 
 from feedora.core.db import transaction
-from feedora.core.http import FetchError, Purpose, mask_url
+from feedora.core.http import Fetcher, FetchError, Purpose, mask_url
 from feedora.core.jobs import Pass
 from feedora.core.threads import on_parsing_thread
 from feedora.items.embeds import prepare
@@ -186,6 +186,76 @@ class Text:
     canonical: str | None = None
 
 
+async def feed_text(item_id: int, url: str, feed_z: bytes | None) -> str | None:
+    """The article's feed content as Markdown, if it has any."""
+    if feed_z is None:
+        return None
+    try:
+        html = decompress(feed_z)
+        return await on_parsing_thread(fragment_text, html, url)
+    except Exception as error:
+        log.error(
+            "Feed text not extracted",
+            exc_info=error,
+            extra={"fields": {"item": item_id}},
+        )
+        return None
+
+
+async def fetch_page(fetcher: Fetcher, item_id: int, url: str) -> Page | None:
+    """The page's text, empty when it could not be had; None for a PDF."""
+    fields: dict[str, object] = {"item": item_id, "url": mask_url(url)}
+    try:
+        fetched = await fetcher.fetch(url, Purpose.PAGE)
+    except FetchError as error:
+        log.info("Page not fetched", extra={"fields": {**fields, "error": error}})
+        return Page(None)
+    if fetched.pdf:
+        return None
+    if not 200 <= fetched.status < 300:
+        log.info(
+            "Page not fetched",
+            extra={"fields": {**fields, "status": fetched.status}},
+        )
+        return Page(None)
+    try:
+        return await on_parsing_thread(page_text, fetched.body, fetched.url)
+    except Exception as error:
+        # A bug or a page trafilatura can't read: the feed text stands in.
+        log.error("Page not extracted", exc_info=error, extra={"fields": fields})
+        return Page(None)
+
+
+def write_text(
+    db: sqlite3.Connection, item_id: int, title: str, text: Text, pending_only: bool
+) -> bool:
+    """Writes the article's text with its search row, length and hash, in the
+    caller's transaction; False when the article is gone, or already has a text
+    with `pending_only`."""
+    markdown = text.markdown
+    plain = plain_text(markdown) if markdown else ""
+    cursor = db.execute(
+        "UPDATE items SET content_from = ?, content_md_z = ?,"
+        " content_len = ?, text_hash = ?, lang = coalesce(?, lang)"
+        " WHERE id = ?" + (" AND content_from IS NULL" if pending_only else ""),
+        (
+            text.content_from,
+            compress(markdown) if markdown else None,
+            len(plain) if markdown else None,
+            text_hash(markdown) if markdown else None,
+            text.lang,
+            item_id,
+        ),
+    )
+    if cursor.rowcount and markdown:
+        # A contentless-delete table updates all its columns at once.
+        db.execute(
+            "UPDATE items_fts SET title = ?, content = ? WHERE rowid = ?",
+            (title, plain, item_id),
+        )
+    return bool(cursor.rowcount)
+
+
 def _links_back(key: str, comments_urls: list[str]) -> bool:
     """Whether a discussion of the article is the article itself, as for an Ask
     HN post: its page is no article to extract. A link to a part of the page,
@@ -266,55 +336,18 @@ class ExtractLoop:
 
     async def _text(self, item: _Pending) -> Text:
         if item.from_feed:
-            feed = await self._feed_text(item)
+            feed = await feed_text(item.id, item.url, item.feed_z)
             return Text("feed", feed) if feed else Text("none")
-        page = await self._page(item)
+        page = await fetch_page(self._state.fetcher, item.id, item.url)
         if page is None:
             return Text("pdf")
         if page.markdown is None or len(plain_text(page.markdown)) < MIN_PAGE_CHARS:
-            feed = await self._feed_text(item)
+            feed = await feed_text(item.id, item.url, item.feed_z)
             if feed and len(plain_text(feed)) > len(plain_text(page.markdown or "")):
                 return Text("fallback", feed, page.lang, page.canonical)
         if page.markdown:
             return Text("page", page.markdown, page.lang, page.canonical)
         return Text("none", lang=page.lang, canonical=page.canonical)
-
-    async def _feed_text(self, item: _Pending) -> str | None:
-        if item.feed_z is None:
-            return None
-        try:
-            html = decompress(item.feed_z)
-            return await on_parsing_thread(fragment_text, html, item.url)
-        except Exception as error:
-            log.error(
-                "Feed text not extracted",
-                exc_info=error,
-                extra={"fields": {"item": item.id}},
-            )
-            return None
-
-    async def _page(self, item: _Pending) -> Page | None:
-        """The page's text, empty when it could not be had; None for a PDF."""
-        fields: dict[str, object] = {"item": item.id, "url": mask_url(item.url)}
-        try:
-            fetched = await self._state.fetcher.fetch(item.url, Purpose.PAGE)
-        except FetchError as error:
-            log.info("Page not fetched", extra={"fields": {**fields, "error": error}})
-            return Page(None)
-        if fetched.pdf:
-            return None
-        if not 200 <= fetched.status < 300:
-            log.info(
-                "Page not fetched",
-                extra={"fields": {**fields, "status": fetched.status}},
-            )
-            return Page(None)
-        try:
-            return await on_parsing_thread(page_text, fetched.body, fetched.url)
-        except Exception as error:
-            # A bug or a page trafilatura can't read: the feed text stands in.
-            log.error("Page not extracted", exc_info=error, extra={"fields": fields})
-            return Page(None)
 
     def _store(self, item: _Pending, text: Text) -> None:
         """Writes the text, its search row, length and hash. An article deleted
@@ -325,8 +358,6 @@ class ExtractLoop:
         address and key: the page it names is the one that was read, wherever
         the feed's link redirected. A hidden article keeps its own: merged,
         the user's state would go with it at the purge."""
-        markdown = text.markdown
-        plain = plain_text(markdown) if markdown else ""
         with transaction(self._db):
             pending = self._db.execute(
                 "SELECT 1 FROM items WHERE id = ? AND content_from IS NULL",
@@ -351,22 +382,4 @@ class ExtractLoop:
                         "UPDATE items SET url = ?, url_key = ? WHERE id = ?",
                         (text.canonical, key, item.id),
                     )
-            cursor = self._db.execute(
-                "UPDATE items SET content_from = ?, content_md_z = ?,"
-                " content_len = ?, text_hash = ?, lang = coalesce(?, lang)"
-                " WHERE id = ? AND content_from IS NULL",
-                (
-                    text.content_from,
-                    compress(markdown) if markdown else None,
-                    len(plain) if markdown else None,
-                    text_hash(markdown) if markdown else None,
-                    text.lang,
-                    item.id,
-                ),
-            )
-            if cursor.rowcount and markdown:
-                # A contentless-delete table updates all its columns at once.
-                self._db.execute(
-                    "UPDATE items_fts SET title = ?, content = ? WHERE rowid = ?",
-                    (item.title, plain, item.id),
-                )
+            write_text(self._db, item.id, item.title, text, pending_only=True)
