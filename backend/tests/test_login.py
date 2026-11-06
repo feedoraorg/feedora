@@ -9,7 +9,9 @@ import pytest
 from fastapi import APIRouter, Depends
 
 from feedora.app import create_app
+from feedora.auth import passwords
 from feedora.auth.limiter import LoginLimiter
+from feedora.auth.passwords import hash_password
 from feedora.auth.sessions import require_session
 from feedora.core.config import load_config
 from feedora.core.db import FILE_NAME, db_time
@@ -479,3 +481,34 @@ def test_the_origin_includes_a_port_that_is_not_the_default(env, run, asgi_get):
     _problem(other_port, 403, "origin_refused")
     # Past the origin check, to the session check.
     _problem(same, 401, "setup_required")
+
+
+@pytest.fixture
+def reset_during_check(monkeypatch, env):
+    """`feedora reset-password`, run beside the server, commits while the server
+    checks a password. Returns the hash it sets."""
+    new_hash = hash_password("Reset2Feedora")
+    verify = passwords.verify_password
+
+    def verify_then_reset(password, password_hash):
+        matches = verify(password, password_hash)
+        if password_hash != new_hash:
+            _rows(env, "UPDATE users SET password_hash = ?", (new_hash,))
+            _rows(env, "DELETE FROM sessions")
+        return matches
+
+    monkeypatch.setattr(passwords, "verify_password", verify_then_reset)
+    return new_hash
+
+
+def test_a_sign_in_overlapping_a_password_reset_gets_no_session(
+    env, run, post, sign_in, reset_during_check
+):
+    async def scenario(app):
+        sign_in(app)
+        return await post(app, "/api/auth/login", _login())
+
+    reply = run(scenario)
+    _problem(reply, 401, "login_failed")
+    assert "set-cookie" not in reply.headers
+    assert _rows(env, "SELECT * FROM sessions") == []

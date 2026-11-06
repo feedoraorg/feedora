@@ -73,6 +73,19 @@ def rename_account(db: sqlite3.Connection, user_id: int, username: str) -> None:
     db.execute("UPDATE users SET username = ? WHERE id = ?", (username, user_id))
 
 
+def has_password_hash(db: sqlite3.Connection, user_id: int, password_hash: str) -> bool:
+    """Whether the account still has this password hash. Run in the transaction
+    that acts on a password checked against it: the check takes a while, and
+    `feedora reset-password` may change the hash meanwhile."""
+    return (
+        db.execute(
+            "SELECT EXISTS (SELECT 1 FROM users WHERE id = ? AND password_hash = ?)",
+            (user_id, password_hash),
+        ).fetchone()[0]
+        == 1
+    )
+
+
 def set_password_hash(db: sqlite3.Connection, user_id: int, password_hash: str) -> None:
     db.execute(
         "UPDATE users SET password_hash = ? WHERE id = ?", (password_hash, user_id)

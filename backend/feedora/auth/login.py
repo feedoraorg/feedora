@@ -3,6 +3,7 @@
 import asyncio
 import functools
 import logging
+import sqlite3
 from datetime import UTC, datetime
 from typing import Annotated
 
@@ -15,6 +16,7 @@ from feedora.auth.accounts import (
     account_exists,
     clean_username,
     find_account,
+    has_password_hash,
 )
 from feedora.auth.sessions import (
     Session,
@@ -54,14 +56,12 @@ async def login(body: Login, request: Request, response: Response) -> None:
         username = clean_username(body.username)
         account = find_account(state.db.reader, username) if username else None
         matches = await asyncio.to_thread(_verify, body.password, account)
-        if account is None or not matches:
+        token = _create_session(state.db.writer, account) if matches else None
+        if token is None:
             failures = limiter.failed()
             log.warning("Sign-in failed", extra={"fields": {"in_a_row": failures}})
             raise Problem(401, "login_failed", "The username or the password is wrong.")
         limiter.succeeded()
-    db = state.db.writer
-    with transaction(db):
-        token = create_session(db, account[0], datetime.now(UTC))
     log.info("Signed in")
     set_session_cookie(response, token)
 
@@ -96,6 +96,20 @@ def throttled(wait: int) -> Problem:
         f"Too many failed attempts: try again in {wait} s.",
         headers={"Retry-After": str(wait)},
     )
+
+
+def _create_session(
+    db: sqlite3.Connection, account: tuple[int, str] | None
+) -> str | None:
+    """A session for the account whose password was just verified, None if the
+    password changed during the check: then the one typed is no longer right."""
+    if account is None:
+        return None
+    user_id, password_hash = account
+    with transaction(db):
+        if not has_password_hash(db, user_id, password_hash):
+            return None
+        return create_session(db, user_id, datetime.now(UTC))
 
 
 def _verify(password: str, account: tuple[int, str] | None) -> bool:

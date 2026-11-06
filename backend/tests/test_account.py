@@ -1,13 +1,16 @@
 import hashlib
 import json
+import sqlite3
 from base64 import urlsafe_b64decode
 from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from feedora.auth import passwords
 from feedora.auth.accounts import create_account
+from feedora.auth.passwords import hash_password
 from feedora.auth.sessions import COOKIE_NAME, create_session
-from feedora.core.db import db_time, transaction
+from feedora.core.db import FILE_NAME, db_time, transaction
 
 PASSWORD = "Feedora1"
 NEW_PASSWORD = "Reading2day"
@@ -315,3 +318,49 @@ def test_changes_need_a_session_and_feedoras_own_origin(
         return code(await send(app, asgi_get, sent, method, path, {}))
 
     assert run(body) == expected
+
+
+RESET_HASH = hash_password("Reset2Feedora")
+
+
+@pytest.fixture
+def reset_during_check(monkeypatch, app):
+    """`feedora reset-password`, run beside the server, commits while the server
+    checks the current password."""
+    verify = passwords.verify_password
+    path = app.state.config.data_dir / FILE_NAME
+
+    def verify_then_reset(password, password_hash):
+        matches = verify(password, password_hash)
+        other = sqlite3.connect(path)
+        with other:
+            other.execute("UPDATE users SET password_hash = ?", (RESET_HASH,))
+            other.execute("DELETE FROM sessions")
+        other.close()
+        return matches
+
+    monkeypatch.setattr(passwords, "verify_password", verify_then_reset)
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "body"),
+    [
+        ("POST", "/api/account/password", change(PASSWORD)),
+        ("PATCH", "/api/account", {"username": "Other", "current_password": PASSWORD}),
+    ],
+)
+def test_a_change_overlapping_a_password_reset_is_refused(
+    run, app, asgi_get, reset_during_check, method, path, body
+):
+    async def scenario(db, headers):
+        reply = await send(app, asgi_get, headers, method, path, body)
+        account = db.execute("SELECT username, password_hash FROM users").fetchone()
+        sessions = db.execute("SELECT COUNT(*) FROM sessions").fetchone()[0]
+        return reply, account, sessions
+
+    reply, account, sessions = run(scenario)
+    # The reset signed this device out too.
+    assert code(reply) == (401, "not_signed_in")
+    assert "set-cookie" not in reply.headers
+    assert account == ("Reader", RESET_HASH)
+    assert sessions == 0

@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import sqlite3
 from datetime import UTC, datetime
 from typing import Annotated
 
@@ -15,6 +16,7 @@ from feedora.auth.accounts import (
     clean_username,
     find_account,
     get_account,
+    has_password_hash,
     rename_account,
     set_password_hash,
 )
@@ -80,6 +82,7 @@ async def change_account(
         )
     db = state.db.writer
     with transaction(db):
+        check_unchanged(db, session.user_id, password_hash)
         other = find_account(db, username)
         if other is not None and other[0] != session.user_id:
             raise Problem(409, "username_taken", "Another account has this username.")
@@ -106,6 +109,7 @@ async def change_password(
     new_hash = await asyncio.to_thread(passwords.hash_password, body.new_password)
     db = state.db.writer
     with transaction(db):
+        check_unchanged(db, session.user_id, password_hash)
         set_password_hash(db, session.user_id, new_hash)
         delete_user_sessions(db, session.user_id)
         token = create_session(db, session.user_id, datetime.now(UTC))
@@ -134,3 +138,11 @@ async def check_current_password(
             )
             raise Problem(403, "password_wrong", "The current password is wrong.")
         limiter.succeeded()
+
+
+def check_unchanged(db: sqlite3.Connection, user_id: int, password_hash: str) -> None:
+    """In the transaction of a change allowed by the current password: refuses it
+    if `feedora reset-password` set another password while that one was checked.
+    The reset signed every device out, this one included."""
+    if not has_password_hash(db, user_id, password_hash):
+        raise Problem(401, "not_signed_in", "Sign in to continue.")
