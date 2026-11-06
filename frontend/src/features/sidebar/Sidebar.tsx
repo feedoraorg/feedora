@@ -151,7 +151,16 @@ export function Sidebar({ onNavigate, onShortcuts }: SidebarProps) {
 				{link(
 					{ view: "system" },
 					<ActivityIcon />,
-					<span>{t("view.system")}</span>,
+					<>
+						<span>{t("view.system")}</span>
+						{status?.jobs.some((job) => job.failing) && (
+							<span
+								role="img"
+								aria-label={t("system.needsAttention")}
+								className={styles.dot}
+							/>
+						)}
+					</>,
 				)}
 				{/* Shortcuts need a keyboard, which touch screens rarely have. */}
 				<li className={styles.keyboardOnly}>

@@ -2,3 +2,84 @@
 .body {
 	max-inline-size: 45rem;
 }
+
+.failed {
+	margin-block-start: var(--space-6);
+	color: var(--color-text-muted);
+}
+
+.value {
+	color: var(--color-text-muted);
+	font-size: var(--text-sm);
+}
+
+.list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+/* A line of a card, as a settings row. */
+.item {
+	margin: 0;
+	padding: 12px var(--space-4);
+	font-size: var(--text-sm);
+	line-height: var(--leading-snug);
+
+	& + & {
+		border-block-start: 1px solid var(--color-border);
+	}
+
+	& > p {
+		margin: 0;
+	}
+}
+
+.heading {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	min-inline-size: 0;
+}
+
+.name {
+	min-inline-size: 0;
+	overflow: hidden;
+	color: var(--color-text);
+	font-size: var(--text-md);
+	font-weight: var(--weight-medium);
+	text-decoration: none;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+
+	&[data-hovered] {
+		text-decoration: underline;
+	}
+}
+
+.detail {
+	margin-block-start: 2px;
+	color: var(--color-text-muted);
+}
+
+.error {
+	margin-block-start: 2px;
+	color: var(--color-danger);
+	overflow-wrap: anywhere;
+}
+
+.badge,
+.bad {
+	flex: none;
+	padding: 0 6px;
+	border-radius: var(--radius-sm);
+	background: var(--color-bg-hover);
+	color: var(--color-text-muted);
+	font-size: var(--text-xs);
+	font-weight: var(--weight-semibold);
+}
+
+.bad {
+	background: var(--color-danger-subtle);
+	color: var(--color-danger);
+}

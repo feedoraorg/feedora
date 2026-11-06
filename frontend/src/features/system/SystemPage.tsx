@@ -1,27 +1,194 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocale } from "react-aria-components";
+import { routeUrl } from "../../app/router";
 import { api } from "../../lib/api";
-import type { DatabaseSize } from "../../lib/apiTypes";
-import { t } from "../../lib/i18n";
+import type {
+	DatabaseSize,
+	Loop,
+	Source,
+	SourceFetches,
+} from "../../lib/apiTypes";
+import { hasMessage, t } from "../../lib/i18n";
+import { formatDate } from "../../lib/time";
 import { Button } from "../../ui/Button";
+import { Link } from "../../ui/Link";
 import { showToast } from "../../ui/toasts";
 import { Group, Row } from "../settings/Rows";
 import type { PageHeader } from "../settings/SettingsPage";
-import { isNetworkError } from "../status/status";
+import { SourceIcon } from "../sources/SourceIcon";
+import { sourceState } from "../sources/sources";
+import { useSources } from "../sources/useSources";
+import { isNetworkError, STATUS_INTERVAL } from "../status/status";
+import { useStatus } from "../status/useStatus";
 import styles from "./System.module.css";
 import { formatSize } from "./size";
 
 const DATABASE_KEY = ["database"] as const;
+const SYSTEM_KEY = ["system"] as const;
 
-/** The System page: the database, with Compact database. */
+/** The System page: each source's fetches, the background jobs, the database
+    with Compact database, and the version. */
 export function SystemPage({ header }: { header: PageHeader }) {
+	const status = useStatus().data;
+	const overview = useQuery({
+		queryKey: SYSTEM_KEY,
+		queryFn: ({ signal }) => api("get", "/api/system", { signal }),
+		refetchInterval: STATUS_INTERVAL,
+	});
+	const data = overview.data;
+	const timeZone = status?.time_zone;
 	return (
 		<>
 			{header()}
 			<div className={styles.body}>
+				{overview.isError && (
+					<p className={styles.failed}>
+						{t("system.loadFailed", { error: overview.error.message })}
+					</p>
+				)}
+				{data && timeZone && (
+					<>
+						<SourcesGroup fetches={data.sources} timeZone={timeZone} />
+						<LoopsGroup loops={data.loops} timeZone={timeZone} />
+					</>
+				)}
 				<DatabaseGroup />
+				{status && (
+					<Group>
+						<Row label={t("system.version")}>
+							{() => <span className={styles.value}>{status.version}</span>}
+						</Row>
+					</Group>
+				)}
 			</div>
 		</>
+	);
+}
+
+function SourcesGroup({
+	fetches,
+	timeZone,
+}: {
+	fetches: SourceFetches[];
+	timeZone: string;
+}) {
+	const { locale } = useLocale();
+	const sources = useSources().data;
+	if (!sources) return null;
+	const byId = new Map(fetches.map((f) => [f.id, f]));
+	const now = Date.now();
+	return (
+		<Group title={t("system.sources")}>
+			{sources.length === 0 ? (
+				<p className={styles.item}>{t("system.noSources")}</p>
+			) : (
+				<ul className={styles.list}>
+					{sources.map((source) => (
+						<SourceItem
+							key={source.id}
+							source={source}
+							fetches={byId.get(source.id)}
+							state={sourceState(source, now)}
+							timeZone={timeZone}
+							locale={locale}
+						/>
+					))}
+				</ul>
+			)}
+		</Group>
+	);
+}
+
+function SourceItem({
+	source,
+	fetches,
+	state,
+	timeZone,
+	locale,
+}: {
+	source: Source;
+	fetches: SourceFetches | undefined;
+	state: ReturnType<typeof sourceState>;
+	timeZone: string;
+	locale: string;
+}) {
+	const lastFetch = fetches?.last_fetch_at
+		? t("system.lastFetch", {
+				time: formatDate(fetches.last_fetch_at, timeZone, locale),
+			})
+		: t("system.neverFetched");
+	const articles = fetches?.articles ?? 0;
+	return (
+		<li className={styles.item}>
+			<div className={styles.heading}>
+				<SourceIcon kind={source.kind} src={source.icon_url} />
+				<Link
+					href={routeUrl({ view: "source", id: source.id, itemId: null })}
+					className={styles.name}
+				>
+					<span dir="auto">{source.title}</span>
+				</Link>
+				{state && (
+					<span className={state === "failing" ? styles.bad : styles.badge}>
+						{t(`source.${state}`)}
+					</span>
+				)}
+			</div>
+			<p className={styles.detail}>
+				{lastFetch} ·{" "}
+				{articles === 1
+					? t("system.articles.one")
+					: t("system.articles.many", {
+							count: articles.toLocaleString(locale),
+						})}
+			</p>
+			{source.last_error && (
+				<p className={state === "failing" ? styles.error : styles.detail}>
+					{source.last_error}
+				</p>
+			)}
+		</li>
+	);
+}
+
+function LoopsGroup({ loops, timeZone }: { loops: Loop[]; timeZone: string }) {
+	const { locale } = useLocale();
+	const date = (iso: string) => formatDate(iso, timeZone, locale);
+	return (
+		<Group title={t("system.loops")}>
+			<ul className={styles.list}>
+				{loops.map((loop) => {
+					const key = `system.loop.${loop.name}`;
+					return (
+						<li key={loop.name} className={styles.item}>
+							<div className={styles.heading}>
+								<span className={styles.name}>
+									{hasMessage(key) ? t(key) : loop.name}
+								</span>
+								{loop.failing && (
+									<span className={styles.bad}>{t("system.failing")}</span>
+								)}
+							</div>
+							<p className={styles.detail}>
+								{loop.last_run
+									? t("system.lastRun", { time: date(loop.last_run) })
+									: t("system.neverRun")}
+								{loop.backlog > 0 &&
+									` · ${t("system.backlog", { count: loop.backlog.toLocaleString(locale) })}`}
+							</p>
+							{loop.last_error && (
+								<p className={loop.failing ? styles.error : styles.detail}>
+									{t("system.lastError", {
+										time: date(loop.last_error.at),
+										error: loop.last_error.error,
+									})}
+								</p>
+							)}
+						</li>
+					);
+				})}
+			</ul>
+		</Group>
 	);
 }
 

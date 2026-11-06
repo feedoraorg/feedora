@@ -20,6 +20,8 @@ class JobProgress(BaseModel):
     name: str
     # Items the loop still has to do, as of its last pass.
     backlog: int
+    # Whether its last pass failed: the System link then shows a dot.
+    failing: bool
 
 
 class Status(BaseModel):
@@ -59,7 +61,7 @@ async def status(
         newest=newest,
         new=new,
         jobs=[
-            JobProgress(name=job.name, backlog=job.backlog)
+            JobProgress(name=job.name, backlog=job.backlog, failing=job.failing)
             for job in request.app.state.jobs.jobs
         ],
     )

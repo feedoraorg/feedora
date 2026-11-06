@@ -32,7 +32,7 @@ from feedora.items.extraction import EXTRACT_JOB, ExtractLoop
 from feedora.sources import routes as sources
 from feedora.sources.fetching import FetchLoop
 from feedora.sources.icons import ICON_JOB, IconLoop
-from feedora.system import database, health, reset, status
+from feedora.system import database, health, overview, reset, status
 from feedora.system.housekeeping import (
     HOUSEKEEPING_JOB,
     RETRY_AFTER_ERROR_SECONDS,
@@ -102,6 +102,7 @@ def create_app(config: Config | None = None, static_dir: Path = STATIC_DIR) -> F
     signed_in.include_router(account.router)
     signed_in.include_router(status.router)
     signed_in.include_router(database.router)
+    signed_in.include_router(overview.router)
     signed_in.include_router(reset.router)
     signed_in.include_router(listing.router)
     signed_in.include_router(reader.router)

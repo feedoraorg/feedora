@@ -1,10 +1,154 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
+import type { Source, SystemOverview } from "../src/lib/apiTypes";
 import { settled } from "./settled";
-import { serveStatus } from "./status";
+import { serveStatus, VERSION } from "./status";
 
 // The app targets WCAG 2.2 AA.
 const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
+
+const DAY = 24 * 60 * 60 * 1000;
+
+function source(id: number, title: string, fields: Partial<Source> = {}) {
+	return {
+		id,
+		kind: "rss",
+		url: "https://feedora.example.com/feed",
+		title,
+		feed_title: title,
+		custom_title: null,
+		text_from: "page",
+		status: "active",
+		unread: 0,
+		error_since: null,
+		last_error: null,
+		last_new_at: null,
+		icon_url: null,
+		...fields,
+	} satisfies Source;
+}
+
+const SOURCES = [
+	source(1, "Le Monde"),
+	source(2, "Old blog", {
+		error_since: new Date(Date.now() - 4 * DAY).toISOString(),
+		last_error: "The feed answered 503",
+	}),
+];
+
+const OVERVIEW: SystemOverview = {
+	sources: [
+		{ id: 1, last_fetch_at: "2026-11-06T08:00:00.000Z", articles: 1250 },
+		{ id: 2, last_fetch_at: "2026-11-06T08:05:00.000Z", articles: 1 },
+	],
+	loops: [
+		{
+			name: "fetch",
+			last_run: "2026-11-06T08:05:00Z",
+			last_error: null,
+			failing: false,
+			backlog: 0,
+		},
+		{
+			name: "extract",
+			last_run: "2026-11-06T07:00:00Z",
+			last_error: { at: "2026-11-06T08:00:00Z", error: "OperationalError" },
+			failing: true,
+			backlog: 12,
+		},
+	],
+	problems: [
+		{
+			time: "2026-11-06T08:00:00Z",
+			level: "ERROR",
+			module: "feedora.core.jobs",
+			message: "Job pass failed",
+			fields: { job: "extract" },
+			error: "OperationalError",
+		},
+		{
+			time: "2026-11-06T07:30:00Z",
+			level: "WARNING",
+			module: "feedora.sources.fetching",
+			message: "Fetch failed",
+			fields: { source: "2", status: "503" },
+			error: null,
+		},
+	],
+};
+
+async function serveSystem(page: Page, overview: SystemOverview) {
+	await serveStatus(
+		page,
+		{
+			jobs: overview.loops.map(({ name, backlog, failing }) => ({
+				name,
+				backlog,
+				failing,
+			})),
+		},
+		SOURCES,
+	);
+	await page.route("/api/system", (route) => route.fulfill({ json: overview }));
+	await page.route("/api/database", (route) =>
+		route.fulfill({ json: { size: 102_500_000, unused: 3_200_000 } }),
+	);
+}
+
+test("the System page shows sources, jobs and the version", async ({
+	page,
+}, testInfo) => {
+	await serveSystem(page, OVERVIEW);
+	await page.goto("/system");
+	const sources = page.getByRole("region", { name: "Sources" });
+	await expect(sources.getByRole("listitem").first()).toContainText(
+		"Le MondeLast fetch Nov 6, 2026, 8:00 AM · 1,250 articles",
+	);
+	const failing = sources.getByRole("listitem").nth(1);
+	await expect(failing).toContainText("Can't be fetched");
+	await expect(failing).toContainText("1 article");
+	await expect(failing).toContainText("The feed answered 503");
+
+	const jobs = page.getByRole("region", { name: "Background jobs" });
+	await expect(jobs).toContainText(
+		"Fetch sourcesLast run Nov 6, 2026, 8:05 AM",
+	);
+	const extract = jobs.getByRole("listitem").nth(1);
+	await expect(extract).toContainText("Failing");
+	await expect(extract).toContainText("12 to do");
+	await expect(extract).toContainText(
+		"Last error Nov 6, 2026, 8:00 AM: OperationalError",
+	);
+
+	await expect(page.getByText(VERSION, { exact: true })).toBeVisible();
+
+	// The phone shows the sidebar in its drawer.
+	if (testInfo.project.name === "desktop") {
+		await expect(
+			page
+				.getByRole("link", { name: /System/ })
+				.getByRole("img", { name: "Needs attention" }),
+		).toBeVisible();
+	}
+	await settled(page);
+	const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+	expect(results.violations).toEqual([]);
+});
+
+test("System shows no dot while every job works", async ({ page }) => {
+	const working = {
+		...OVERVIEW,
+		loops: OVERVIEW.loops.map((loop) => ({ ...loop, failing: false })),
+	};
+	await serveSystem(page, working);
+	await page.goto("/system");
+	await expect(
+		page.getByRole("region", { name: "Background jobs" }),
+	).toBeVisible();
+	await expect(page.getByRole("img", { name: "Needs attention" })).toHaveCount(
+		0,
+	);
+});
 
 test("Compact database shows the size it leaves", async ({ page }) => {
 	await serveStatus(page);

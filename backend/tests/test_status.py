@@ -2,7 +2,7 @@ import asyncio
 import json
 import statistics
 import time
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from importlib.metadata import version
 
 import pytest
@@ -11,7 +11,7 @@ from articles import LARGE, NOW, add_item, add_source, fill_large, hide, set_sta
 from feedora.app import create_app
 from feedora.core.config import load_config
 from feedora.core.db import db_time
-from feedora.core.jobs import Job, Pass
+from feedora.core.jobs import Job, JobError, Pass
 from feedora.items.listing import encode_key
 
 
@@ -62,10 +62,10 @@ def test_status_returns_the_version_the_time_zone_and_empty_counts(run, app, asg
         "newest": None,
         "new": None,
         "jobs": [
-            {"name": "fetch", "backlog": 0},
-            {"name": "extract", "backlog": 0},
-            {"name": "icons", "backlog": 0},
-            {"name": "housekeeping", "backlog": 0},
+            {"name": "fetch", "backlog": 0, "failing": False},
+            {"name": "extract", "backlog": 0, "failing": False},
+            {"name": "icons", "backlog": 0, "failing": False},
+            {"name": "housekeeping", "backlog": 0, "failing": False},
         ],
     }
 
@@ -146,22 +146,24 @@ def test_hidden_articles_are_not_counted(run, app, asgi_get):
     assert status["newest"] == marker
 
 
-def test_jobs_show_their_backlog(run, app, asgi_get):
+def test_jobs_show_their_backlog_and_whether_they_fail(run, app, asgi_get):
     async def body(db, headers):
         async def run_pass():
             return Pass()
 
         job = Job("embed", run_pass)
         job.backlog = 3
+        job.last_error = JobError(datetime.now(UTC), "OperationalError")
+        job.failing = True
         app.state.jobs.jobs.append(job)
         return await get(app, asgi_get, headers)
 
     assert run(body)["jobs"] == [
-        {"name": "fetch", "backlog": 0},
-        {"name": "extract", "backlog": 0},
-        {"name": "icons", "backlog": 0},
-        {"name": "housekeeping", "backlog": 0},
-        {"name": "embed", "backlog": 3},
+        {"name": "fetch", "backlog": 0, "failing": False},
+        {"name": "extract", "backlog": 0, "failing": False},
+        {"name": "icons", "backlog": 0, "failing": False},
+        {"name": "housekeeping", "backlog": 0, "failing": False},
+        {"name": "embed", "backlog": 3, "failing": True},
     ]
 
 

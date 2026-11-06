@@ -41,6 +41,15 @@
 	color: var(--color-icon);
 }
 
+/* After System, while a background job's last pass failed. */
+.dot {
+	flex: none;
+	inline-size: 8px;
+	block-size: 8px;
+	border-radius: 50%;
+	background: var(--color-danger);
+}
+
 .footer {
 	margin-block-start: auto;
 	padding-block-start: var(--space-3);

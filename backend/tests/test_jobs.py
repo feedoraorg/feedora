@@ -92,6 +92,25 @@ def test_a_pass_that_only_waits_for_its_time_is_not_a_run():
     run(test)
 
 
+def test_a_pass_that_only_waits_leaves_a_failure_shown():
+    async def test(runner):
+        fake = FakePass(RuntimeError(), Pass(ran=False), Pass())
+        job = runner.add("fake", fake, retry_after_error=60)
+        runner.start()
+        await fake.next_call()
+        await settle()
+        job.wake()
+        await fake.next_call()
+        await settle()
+        assert job.failing
+        job.wake()
+        await fake.next_call()
+        await settle()
+        assert not job.failing
+
+    run(test)
+
+
 def test_a_loop_sleeps_until_woken():
     async def test(runner):
         fake = FakePass(Pass(), Pass(backlog=1))
@@ -149,7 +168,10 @@ def test_a_failed_pass_is_logged_and_recorded_and_the_loop_goes_on(caplog):
         await settle()
         assert fake.calls == 2
         assert job.last_error is not None
-        assert job.last_error.message == "feed unreachable"
+        # Only the type: the message may hold an unmasked URL.
+        assert job.last_error.error == "ValueError"
+        # Only the last pass counts.
+        assert not job.failing
         # A later success keeps the error, with its time, and updates the rest.
         assert job.last_run is not None
         assert job.last_run >= job.last_error.at
@@ -172,9 +194,12 @@ def test_a_failed_pass_waits_before_retrying_unless_woken():
         await settle()
         assert fake.calls == 1
         assert job.last_error is not None
-        assert job.last_error.message == "RuntimeError"
+        assert job.last_error.error == "RuntimeError"
+        assert job.failing
         job.wake()
         await fake.next_call()
+        await settle()
+        assert not job.failing
 
     run(test)
 
@@ -215,7 +240,7 @@ def test_resume_starts_paused_loops_again_with_no_record_of_earlier_passes():
         # The queued failure belongs to the second pass: the first never ended.
         assert busy.calls == 2
         assert job.last_error is not None
-        assert job.last_error.message == "Before the pause"
+        assert job.last_error.error == "RuntimeError"
         assert job.backlog == 0
 
     run(test)
@@ -243,7 +268,7 @@ def test_a_cancellation_from_inside_a_pass_is_a_failure_not_the_end():
         await fake.next_call()
         await settle()
         assert job.last_error is not None
-        assert job.last_error.message == "CancelledError"
+        assert job.last_error.error == "CancelledError"
         assert job.backlog == 1
 
     run(test)

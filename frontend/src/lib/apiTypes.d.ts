@@ -103,11 +103,25 @@ export type ItemState = {
 export type JobProgress = {
 	name: string;
 	backlog: number;
+	failing: boolean;
 };
 
 export type Login = {
 	username: string;
 	password: string;
+};
+
+export type Loop = {
+	name: string;
+	last_run: string | null;
+	last_error: LoopError | null;
+	failing: boolean;
+	backlog: number;
+};
+
+export type LoopError = {
+	at: string;
+	error: string;
 };
 
 export type MarkRead = {
@@ -153,6 +167,15 @@ export type Preview = {
 
 export type ReadingTime = {
 	seconds: number;
+};
+
+export type RecentProblem = {
+	time: string;
+	level: string;
+	module: string;
+	message: string;
+	fields: { [key: string]: string };
+	error: string | null;
 };
 
 export type Reset = {
@@ -252,6 +275,12 @@ export type SourceCount = {
 	count: number;
 };
 
+export type SourceFetches = {
+	id: number;
+	last_fetch_at: string | null;
+	articles: number;
+};
+
 export type SourcePreview = {
 	kind: "rss" | "hn";
 	url: string;
@@ -276,6 +305,12 @@ export type Status = {
 	newest: string | null;
 	new: Counts | null;
 	jobs: JobProgress[];
+};
+
+export type SystemOverview = {
+	sources: SourceFetches[];
+	loops: Loop[];
+	problems: RecentProblem[];
 };
 
 export type TitlePattern = {
@@ -376,6 +411,14 @@ export interface paths {
 			query: never;
 			body: never;
 			response: unknown;
+		};
+	};
+	"/api/system": {
+		get: {
+			path: never;
+			query: never;
+			body: never;
+			response: SystemOverview;
 		};
 	};
 	"/api/reset": {

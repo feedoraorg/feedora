@@ -45,7 +45,9 @@ class Pass:
 @dataclass(frozen=True)
 class JobError:
     at: datetime
-    message: str
+    # The exception's type, e.g. `OperationalError`. Its message may hold
+    # anything, such as an unmasked URL, so only stdout has it.
+    error: str
 
 
 class Job:
@@ -63,6 +65,8 @@ class Job:
         self.name = name
         self.last_run: datetime | None = None
         self.last_error: JobError | None = None
+        # Whether the last pass failed: the System link then shows a dot.
+        self.failing = False
         self.backlog = 0
         self._run_pass = run_pass
         self._retry_after_error = retry_after_error
@@ -95,14 +99,17 @@ class Job:
             return self._failed(e)
         except Exception as e:
             return self._failed(e)
+        # A pass that only waited leaves the last run, and a failure, as they were.
         if done.ran:
             self.last_run = datetime.now(UTC)
+            self.failing = False
         self.backlog = done.backlog
         return done.next_check
 
     def _failed(self, e: BaseException) -> float:
         # The error stays shown after later successful passes, with its time.
-        self.last_error = JobError(datetime.now(UTC), str(e) or type(e).__name__)
+        self.last_error = JobError(datetime.now(UTC), type(e).__qualname__)
+        self.failing = True
         log.error("Job pass failed", exc_info=e, extra={"fields": {"job": self.name}})
         return self._retry_after_error
 
@@ -158,6 +165,7 @@ class Runner:
         for job in self.jobs:
             job.last_run = None
             job.last_error = None
+            job.failing = False
             job.backlog = 0
         self._run_loops()
 

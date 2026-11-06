@@ -1,0 +1,100 @@
+"""`GET /api/system`: what the System page shows besides the database, the
+version and the notices, which come from `/api/database` and `/api/status`."""
+
+from datetime import datetime
+
+from fastapi import APIRouter, Request
+from pydantic import BaseModel
+
+from feedora.core.jobs import Job
+from feedora.core.logging import recent_problems
+
+router = APIRouter()
+
+
+class SourceFetches(BaseModel):
+    """The fetch side of a source; the source list has its name, state and
+    last error."""
+
+    id: int
+    # When the source was last fetched, successfully or not; null before its
+    # first fetch.
+    last_fetch_at: str | None
+    # Its articles, hidden ones left out.
+    articles: int
+
+
+class LoopError(BaseModel):
+    at: datetime
+    # The exception's type, e.g. `OperationalError`; its message is on stdout.
+    error: str
+
+
+class Loop(BaseModel):
+    name: str
+    # When a pass last succeeded, even one that found nothing to do.
+    last_run: datetime | None
+    # Kept after later successful passes, with its time.
+    last_error: LoopError | None
+    # Whether the last pass failed.
+    failing: bool
+    # Items still to do, as of the last successful pass.
+    backlog: int
+
+
+class RecentProblem(BaseModel):
+    time: datetime
+    level: str
+    module: str
+    message: str
+    fields: dict[str, str]
+    error: str | None
+
+
+class SystemOverview(BaseModel):
+    # In the source list's order: by name.
+    sources: list[SourceFetches]
+    loops: list[Loop]
+    # The last WARNING+ records since Feedora started, newest first.
+    problems: list[RecentProblem]
+
+
+@router.get("/system")
+async def system_overview(request: Request) -> SystemOverview:
+    rows = request.app.state.db.reader.execute(
+        "SELECT s.id, s.last_fetch_at,"
+        " (SELECT count(DISTINCT a.item_id) FROM item_sources a"
+        "  JOIN items i ON i.id = a.item_id"
+        "  WHERE a.source_id = s.id AND i.hidden_at IS NULL)"
+        " FROM sources s"
+        " ORDER BY coalesce(s.custom_title, s.title) COLLATE NOCASE, s.id"
+    ).fetchall()
+    return SystemOverview(
+        sources=[
+            SourceFetches(id=id, last_fetch_at=last_fetch_at, articles=articles)
+            for id, last_fetch_at, articles in rows
+        ],
+        loops=[_loop(job) for job in request.app.state.jobs.jobs],
+        problems=[
+            RecentProblem(
+                time=p.time,
+                level=p.level,
+                module=p.module,
+                message=p.message,
+                fields=p.fields,
+                error=p.error,
+            )
+            for p in reversed(recent_problems.problems())
+        ],
+    )
+
+
+def _loop(job: Job) -> Loop:
+    error = job.last_error
+    return Loop(
+        name=job.name,
+        last_run=job.last_run,
+        last_error=LoopError(at=error.at, error=error.error) if error else None,
+        failing=job.failing,
+        backlog=job.backlog,
+    )

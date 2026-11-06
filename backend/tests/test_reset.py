@@ -183,15 +183,17 @@ def test_reset_needs_a_session_and_feedoras_own_origin(started, asgi_get):
 def test_the_loops_start_again_with_no_record_of_earlier_passes(started, asgi_get):
     async def body(app, db, headers):
         jobs = app.state.jobs.jobs
-        jobs[0].last_error = JobError(datetime.now(UTC), "About the old database")
+        jobs[0].last_error = JobError(datetime.now(UTC), "OperationalError")
+        jobs[0].failing = True
         jobs[0].backlog = 3
         await send(app, asgi_get, headers, "/api/reset", {"password": PASSWORD})
         running = [t for t in asyncio.all_tasks() if t.get_name().startswith("job-")]
-        return len(running), len(jobs), jobs[0].last_error, jobs[0].backlog
+        job = jobs[0]
+        return len(running), len(jobs), job.last_error, job.failing, job.backlog
 
-    running, jobs, error, backlog = started(body)
+    running, jobs, error, failing, backlog = started(body)
     assert running == jobs > 0
-    assert (error, backlog) == (None, 0)
+    assert (error, failing, backlog) == (None, False, 0)
 
 
 @pytest.fixture
