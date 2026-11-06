@@ -2,12 +2,13 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api";
 import type { Settings } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
-import { Button } from "../../ui/Button";
+import { Button, DownloadButton } from "../../ui/Button";
 import { SegmentedControl } from "../../ui/SegmentedControl";
 import { Select } from "../../ui/Select";
 import { showToast } from "../../ui/toasts";
 import { FilterRules } from "../filters/FilterRules";
 import { RecentlyHidden } from "../filters/RecentlyHidden";
+import { ImportOpmlButton } from "../sources/OpmlImport";
 import { isNetworkError } from "../status/status";
 import { useStatus } from "../status/useStatus";
 import { AccountSection } from "./AccountSection";
@@ -103,6 +104,18 @@ export function SectionContent({
 				</Group>
 				<Group title={t("hidden.title")} description={t("hidden.help")}>
 					<RecentlyHidden />
+				</Group>
+				<Group title={t("opml.title")}>
+					<Row label={t("opml.import")} help={t("opml.importHelp")}>
+						{() => <ImportOpmlButton />}
+					</Row>
+					<Row label={t("opml.export")} help={t("opml.exportHelp")}>
+						{() => (
+							<DownloadButton href="/api/opml">
+								{t("opml.export")}
+							</DownloadButton>
+						)}
+					</Row>
 				</Group>
 			</>
 		);

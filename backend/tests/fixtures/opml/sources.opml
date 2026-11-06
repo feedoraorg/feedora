@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- As other readers export it: folders of feeds, with their own attributes. -->
+<opml version="1.0">
+  <head>
+    <title>Subscriptions</title>
+  </head>
+  <body>
+    <outline text="Tech" title="Tech">
+      <outline type="rss" text="Blog" title="Blog" xmlUrl="https://blog.example.com/feed/" htmlUrl="https://blog.example.com/"/>
+      <outline text="Deeper">
+        <outline type="rss" text="News site" xmlUrl="https://news.example.com/"/>
+      </outline>
+    </outline>
+    <outline type="rss" text="HN" xmlUrl="https://news.ycombinator.com/"/>
+    <outline type="rss" text="Blog again" xmlUrl=" https://blog.example.com/feed/ "/>
+    <outline type="rss" text="Gone" xmlUrl="https://gone.example.com/feed"/>
+    <outline text="An outline without a feed"/>
+  </body>
+</opml>

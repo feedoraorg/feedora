@@ -146,7 +146,7 @@ async def preview(
 ) -> Preview:
     """What adding the pasted URL, or giving it to source `source_id`, would
     give. Stores nothing."""
-    found = await _discover(request, body.url.strip(), body.source_id)
+    found = await discover(request, body.url.strip(), body.source_id)
     if isinstance(found, list):
         return Preview(
             source=None, feeds=[FeedChoice(url=f.url, title=f.title) for f in found]
@@ -172,24 +172,19 @@ async def add(
     session: Annotated[Session, Depends(require_session)],
 ) -> Source:
     """Add the URL as a source, checked again by the same fetch as preview."""
-    found = await _discover(request, body.url.strip())
+    found = await discover(request, body.url.strip())
     if isinstance(found, list):
         raise Problem(
             422, "several_feeds", "This page links to several feeds: pick one."
         )
     kind, feed = found
     db = request.app.state.db.writer
-    now = db_time(datetime.now(UTC))
-    # No await since `_discover` checked the feed is no source yet, so no other
+    # No await since `discover` checked the feed is no source yet, so no other
     # request can add it in between.
-    [source_id] = db.execute(
-        "INSERT INTO sources (kind, url, title, next_fetch_at, created_at)"
-        " VALUES (?, ?, ?, ?, ?) RETURNING id",
-        (kind.name, feed.url, feed.title, now, now),
-    ).fetchone()
+    source_id = store_source(db, kind, feed)
     request.app.state.fetch_job.wake()
     request.app.state.icon_job.wake()
-    [source] = _sources(db, session.user_id, source_id)
+    [source] = load_sources(db, session.user_id, source_id)
     return source
 
 
@@ -238,12 +233,12 @@ async def change(
             raise Problem(
                 422, "masked_url", "Type the full URL again, with its credentials."
             )
-        found = await _discover(request, url, source_id)
+        found = await discover(request, url, source_id)
         if isinstance(found, list):
             raise Problem(
                 422, "several_feeds", "This page links to several feeds: pick one."
             )
-    # No await from here: `_discover` checked the feed is no other source.
+    # No await from here: `discover` checked the feed is no other source.
     with transaction(db):
         status = _status_of(db, source_id)
         if found is not None:
@@ -286,7 +281,7 @@ async def change(
     request.app.state.fetch_job.wake()
     if found is not None:
         request.app.state.icon_job.wake()
-    [source] = _sources(db, session.user_id, source_id)
+    [source] = load_sources(db, session.user_id, source_id)
     return source
 
 
@@ -375,10 +370,10 @@ async def list_sources(
     request: Request, session: Annotated[Session, Depends(require_session)]
 ) -> list[Source]:
     """Every source, by name."""
-    return _sources(request.app.state.db.reader, session.user_id)
+    return load_sources(request.app.state.db.reader, session.user_id)
 
 
-async def _discover(
+async def discover(
     request: Request, url: str, source_id: int | None = None
 ) -> tuple[SourceKind, Feed] | list[FeedLink]:
     """The source a pasted URL leads to, or the feeds to pick from. Raises the
@@ -421,6 +416,17 @@ def _refuse_existing(
             continue
         if same:
             raise Problem(409, "source_exists", "This is already a source.")
+
+
+def store_source(db: sqlite3.Connection, kind: SourceKind, feed: Feed) -> int:
+    """Stores a new source, due at once, and returns its id."""
+    now = db_time(datetime.now(UTC))
+    [source_id] = db.execute(
+        "INSERT INTO sources (kind, url, title, next_fetch_at, created_at)"
+        " VALUES (?, ?, ?, ?, ?) RETURNING id",
+        (kind.name, feed.url, feed.title, now, now),
+    ).fetchone()
+    return source_id
 
 
 # The articles of source `?` in no other source `?`.
@@ -482,7 +488,7 @@ def _headline(entry: Entry) -> Headline:
     )
 
 
-def _sources(
+def load_sources(
     db: sqlite3.Connection, user_id: int, source_id: int | None = None
 ) -> list[Source]:
     rows = db.execute(

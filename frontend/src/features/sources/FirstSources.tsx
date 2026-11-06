@@ -4,10 +4,11 @@ import { t } from "../../lib/i18n";
 import { Button } from "../../ui/Button";
 import { AddSourceForm } from "./AddSourceForm";
 import styles from "./FirstSources.module.css";
+import { ImportOpmlButton } from "./OpmlImport";
 import { SourceIcon } from "./SourceIcon";
 
-/** The first launch's "Add your first sources": one paste box, the sources
-    added so far, and a way on to the stream once there is one. */
+/** The first launch's "Add your first sources": one paste box, OPML import,
+    the sources added so far, and a way on to the stream once there is one. */
 export function FirstSources({ onDone }: { onDone: () => void }) {
 	const [added, setAdded] = useState<Source[]>([]);
 	const heading = useId();
@@ -18,6 +19,14 @@ export function FirstSources({ onDone }: { onDone: () => void }) {
 				autoFocus
 				onAdded={(source) => setAdded((sources) => [...sources, source])}
 			/>
+			<div className={styles.import}>
+				<p className={styles.intro}>{t("firstSources.import")}</p>
+				<ImportOpmlButton
+					onImported={({ added }) =>
+						setAdded((sources) => [...sources, ...added])
+					}
+				/>
+			</div>
 			{added.length > 0 && (
 				<section aria-labelledby={heading}>
 					<h2 id={heading} className={styles.heading}>

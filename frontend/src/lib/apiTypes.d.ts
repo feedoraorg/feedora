@@ -54,6 +54,18 @@ export type HiddenPage = {
 	next_cursor: string | null;
 };
 
+export type ImportFailure = {
+	url: string;
+	code: string;
+	detail: string;
+};
+
+export type ImportSummary = {
+	added: Source[];
+	skipped: number;
+	failed: ImportFailure[];
+};
+
 export type Item = {
 	id: number;
 	title: string;
@@ -147,6 +159,10 @@ export type NewRule = {
 	params: MaxAge | TitlePattern | Domains;
 	scope?: Scope;
 	enabled?: boolean;
+};
+
+export type OpmlFile = {
+	opml: string;
 };
 
 export type Order = "relevance" | "latest";
@@ -580,6 +596,20 @@ export interface paths {
 			query: never;
 			body: never;
 			response: unknown;
+		};
+	};
+	"/api/opml": {
+		get: {
+			path: never;
+			query: never;
+			body: never;
+			response: unknown;
+		};
+		post: {
+			path: never;
+			query: never;
+			body: OpmlFile;
+			response: ImportSummary;
 		};
 	};
 	"/api/filters/hidden": {

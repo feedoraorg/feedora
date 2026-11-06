@@ -1,0 +1,342 @@
+import asyncio
+import json
+import xml.etree.ElementTree as ET
+from datetime import UTC, datetime
+from pathlib import Path
+
+import httpx2
+import pytest
+
+from feedora.core.db import db_time
+from feedora.core.http import Fetcher
+from feedora.core.problems import Problem
+from feedora.sources.opml import MAX_FEEDS, feed_urls
+
+ORIGIN = "https://feedora.example.com"
+FIXTURES = Path(__file__).parent / "fixtures"
+SAMPLE = (FIXTURES / "opml" / "sources.opml").read_text()
+RSS_FEED = (FIXTURES / "feeds" / "rss.xml").read_bytes()
+HN_SEARCH = (FIXTURES / "hn" / "search.json").read_bytes()
+XML = {"Content-Type": "application/rss+xml; charset=utf-8"}
+NEWS_PAGE = (
+    b'<!doctype html><html><head><link rel="alternate"'
+    b' type="application/rss+xml" href="https://news.example.com/rss.xml">'
+    b"</head><body></body></html>"
+)
+NEWS_FEED = (
+    b'<?xml version="1.0"?><rss version="2.0"><channel><title>News</title>'
+    b"</channel></rss>"
+)
+ANSWERS = {
+    "https://blog.example.com/feed/": httpx2.Response(
+        200, headers=XML, content=RSS_FEED
+    ),
+    "https://news.example.com/": httpx2.Response(
+        200, headers={"Content-Type": "text/html"}, content=NEWS_PAGE
+    ),
+    "https://news.example.com/rss.xml": httpx2.Response(
+        200, headers=XML, content=NEWS_FEED
+    ),
+    "https://hn.algolia.com/api/v1/search": httpx2.Response(
+        200, headers={"Content-Type": "application/json"}, content=HN_SEARCH
+    ),
+}
+
+
+@pytest.fixture
+def run(app, sign_in):
+    """Runs a test body in the started app, whose fetcher answers from
+    `answers` (404 otherwise) and records the URLs asked for."""
+
+    def run(body, answers=ANSWERS):
+        asked: list[str] = []
+
+        def answer(request: httpx2.Request) -> httpx2.Response:
+            url = str(request.url).partition("?")[0]
+            asked.append(url)
+            return answers.get(url, httpx2.Response(404))
+
+        async def started():
+            async with app.router.lifespan_context(app):
+                await app.state.fetcher.aclose()
+                app.state.fetcher = Fetcher(transport=httpx2.MockTransport(answer))
+                return await body(app.state.db.writer, sign_in(app))
+
+        return asyncio.run(started()), asked
+
+    return run
+
+
+@pytest.fixture
+def call(app, asgi_get):
+    async def call(headers, method, path, body=None):
+        return await asgi_get(
+            app,
+            path,
+            {**headers, "content-type": "application/json"},
+            method=method,
+            content=json.dumps(body).encode() if body is not None else b"",
+        )
+
+    return call
+
+
+def add_source(db, kind, url, title, custom_title=None) -> None:
+    now = db_time(datetime(2026, 11, 1, tzinfo=UTC))
+    db.execute(
+        "INSERT INTO sources (kind, url, title, custom_title, next_fetch_at,"
+        " created_at) VALUES (?, ?, ?, ?, ?, ?)",
+        (kind, url, title, custom_title, now, now),
+    )
+
+
+def sources(db):
+    return db.execute("SELECT kind, url, title FROM sources ORDER BY id").fetchall()
+
+
+# Reading the file
+
+
+def test_feed_urls_ignore_folders_and_repeats():
+    assert feed_urls(SAMPLE) == [
+        "https://blog.example.com/feed/",
+        "https://news.example.com/",
+        "https://news.ycombinator.com/",
+        "https://gone.example.com/feed",
+    ]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "",
+        "not xml",
+        "<rss><outline xmlUrl='https://blog.example.com/feed/'/></rss>",
+        "<opml><body><outline></body></opml>",
+    ],
+)
+def test_a_file_that_isnt_opml_is_refused(text):
+    with pytest.raises(Problem) as raised:
+        feed_urls(text)
+    assert raised.value.code == "not_opml"
+
+
+def test_entities_are_refused():
+    # A few lines that would expand into gigabytes.
+    text = (
+        '<?xml version="1.0"?><!DOCTYPE opml [<!ENTITY a "aaaaaaaaaa">'
+        '<!ENTITY b "&a;&a;&a;&a;&a;&a;&a;&a;&a;&a;">]>'
+        '<opml><body><outline xmlUrl="https://example.com/&b;"/></body></opml>'
+    )
+    with pytest.raises(Problem) as raised:
+        feed_urls(text)
+    assert raised.value.code == "not_opml"
+
+
+def test_a_declared_encoding_doesnt_apply_to_the_decoded_text():
+    text = (
+        '<?xml version="1.0" encoding="ISO-8859-1"?><opml version="2.0"><body>'
+        '<outline text="Café" xmlUrl="https://café.example.com/feed"/></body></opml>'
+    )
+    assert feed_urls(text) == ["https://café.example.com/feed"]
+
+
+# Import
+
+
+def test_import_adds_each_feed_as_if_pasted(run, call):
+    async def body(db, headers):
+        add_source(db, "rss", "https://www.blog.example.com/feed", "Blog")
+        reply = await call(headers, "POST", "/api/opml", {"opml": SAMPLE})
+        return reply.status, json.loads(reply.body), sources(db)
+
+    (status, summary, stored), asked = run(body)
+    assert status == 200, summary
+    # The page's feed and the HN search; the blog is a source already.
+    assert [(s["kind"], s["title"]) for s in summary["added"]] == [
+        ("rss", "News"),
+        ("hn", "Hacker News"),
+    ]
+    assert all(s["unread"] == 0 for s in summary["added"])
+    assert stored[1:] == [
+        ("rss", "https://news.example.com/rss.xml", "News"),
+        ("hn", "https://news.ycombinator.com/", "Hacker News"),
+    ]
+    # The blog, once a source and once more in the file.
+    assert summary["skipped"] == 1
+    assert summary["failed"] == [
+        {
+            "url": "https://gone.example.com/feed",
+            "code": "source_unreachable",
+            "detail": summary["failed"][0]["detail"],
+        }
+    ]
+    # A source already added needs no fetch.
+    assert "https://blog.example.com/feed/" not in asked
+
+
+def test_two_urls_of_the_same_feed_add_it_once(run, call):
+    opml = (
+        '<opml version="2.0"><body>'
+        '<outline xmlUrl="https://news.example.com/"/>'
+        '<outline xmlUrl="https://news.example.com/rss.xml"/>'
+        "</body></opml>"
+    )
+
+    async def body(db, headers):
+        reply = await call(headers, "POST", "/api/opml", {"opml": opml})
+        return json.loads(reply.body), sources(db)
+
+    (summary, stored), _ = run(body)
+    assert [s["url"] for s in summary["added"]] == ["https://news.example.com/rss.xml"]
+    assert summary["skipped"] == 1
+    assert len(stored) == 1
+
+
+def test_a_page_with_several_feeds_fails(run, call):
+    page = (
+        b"<html><head>"
+        b'<link rel="alternate" type="application/rss+xml" href="/a.xml">'
+        b'<link rel="alternate" type="application/rss+xml" href="/b.xml">'
+        b"</head></html>"
+    )
+    answers = {
+        "https://many.example.com/": httpx2.Response(
+            200, headers={"Content-Type": "text/html"}, content=page
+        )
+    }
+    opml = '<opml><body><outline xmlUrl="https://many.example.com/"/></body></opml>'
+
+    async def body(db, headers):
+        reply = await call(headers, "POST", "/api/opml", {"opml": opml})
+        return json.loads(reply.body)
+
+    summary, _ = run(body, answers)
+    assert [f["code"] for f in summary["failed"]] == ["several_feeds"]
+    assert summary["added"] == []
+
+
+def test_failures_mask_credentials(run, call):
+    opml = (
+        "<opml><body>"
+        '<outline xmlUrl="https://me:secret@private.example.com/feed?token=abc"/>'
+        '<outline xmlUrl="ftp://example.com/feed"/>'
+        "</body></opml>"
+    )
+
+    async def body(db, headers):
+        reply = await call(headers, "POST", "/api/opml", {"opml": opml})
+        return json.loads(reply.body)
+
+    summary, _ = run(body)
+    failed = summary["failed"]
+    assert [f["code"] for f in failed] == ["source_unreachable", "unsupported_url"]
+    assert "secret" not in json.dumps(failed)
+    assert "abc" not in json.dumps(failed)
+
+
+def test_import_refuses_a_file_that_isnt_opml(run, call):
+    async def body(db, headers):
+        reply = await call(headers, "POST", "/api/opml", {"opml": "<rss/>"})
+        return reply.status, json.loads(reply.body)
+
+    (status, problem), _ = run(body)
+    assert (status, problem["code"]) == (422, "not_opml")
+
+
+def test_import_refuses_too_many_feeds_without_fetching(run, call):
+    outlines = "".join(
+        f'<outline xmlUrl="https://example.com/{n}"/>' for n in range(MAX_FEEDS + 1)
+    )
+    opml = f"<opml><body>{outlines}</body></opml>"
+
+    async def body(db, headers):
+        reply = await call(headers, "POST", "/api/opml", {"opml": opml})
+        return reply.status, json.loads(reply.body)
+
+    (status, problem), asked = run(body)
+    assert (status, problem["code"]) == (422, "too_many_feeds")
+    assert asked == []
+
+
+def test_import_needs_feedoras_own_origin(run, call):
+    async def body(db, headers):
+        headers = {**headers, "origin": "https://evil.example.com"}
+        reply = await call(headers, "POST", "/api/opml", {"opml": SAMPLE})
+        return reply.status, sources(db)
+
+    (status, stored), asked = run(body)
+    assert status == 403
+    assert (stored, asked) == ([], [])
+
+
+# Export
+
+
+def test_export_writes_every_source_with_its_full_url(run, call):
+    async def body(db, headers):
+        add_source(db, "rss", "https://me:secret@b.example.com/feed?token=t", "B")
+        add_source(db, "hn", "https://news.ycombinator.com/newest", "HN", "New HN")
+        add_source(db, "rss", "https://a.example.com/feed", "A\x0b & <a>")
+        return await call(headers, "GET", "/api/opml")
+
+    reply, _ = run(body)
+    assert reply.status == 200
+    assert reply.headers["content-type"] == "text/x-opml; charset=utf-8"
+    assert reply.headers["content-disposition"].startswith(
+        'attachment; filename="feedora-'
+    )
+    opml = ET.fromstring(reply.body)
+    assert opml.get("version") == "2.0"
+    assert opml.findtext("head/title") == "Feedora sources"
+    outlines = [o.attrib for o in opml.iterfind("body/outline")]
+    assert outlines == [
+        {
+            "type": "rss",
+            "text": "A & <a>",
+            "title": "A & <a>",
+            "xmlUrl": "https://a.example.com/feed",
+        },
+        {
+            "type": "rss",
+            "text": "B",
+            "title": "B",
+            "xmlUrl": "https://me:secret@b.example.com/feed?token=t",
+        },
+        {
+            "type": "rss",
+            "text": "New HN",
+            "title": "New HN",
+            "xmlUrl": "https://news.ycombinator.com/newest",
+        },
+    ]
+
+
+def test_an_export_imports_back(run, call):
+    async def body(db, headers):
+        add_source(db, "rss", "https://blog.example.com/feed/", "Blog")
+        add_source(db, "hn", "https://news.ycombinator.com/", "Hacker News")
+        exported = (await call(headers, "GET", "/api/opml")).body.decode()
+        db.execute("DELETE FROM sources")
+        reply = await call(headers, "POST", "/api/opml", {"opml": exported})
+        return json.loads(reply.body), sources(db)
+
+    (summary, stored), _ = run(body)
+    assert len(summary["added"]) == 2
+    assert stored == [
+        ("rss", "https://blog.example.com/feed/", "Le Journal d'exemple"),
+        ("hn", "https://news.ycombinator.com/", "Hacker News"),
+    ]
+
+
+def test_opml_needs_a_session(app, asgi_get):
+    async def body():
+        async with app.router.lifespan_context(app):
+            return [
+                (await asgi_get(app, "/api/opml")).status,
+                (
+                    await asgi_get(app, "/api/opml", {"origin": ORIGIN}, method="POST")
+                ).status,
+            ]
+
+    assert asyncio.run(body()) == [401, 401]

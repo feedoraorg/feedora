@@ -209,7 +209,7 @@ def held(app, monkeypatch):
         add_source(request.app.state.db.writer, title="Written after the wait")
         raise Problem(422, "held", "Held.")
 
-    monkeypatch.setattr(source_routes, "_discover", discover)
+    monkeypatch.setattr(source_routes, "discover", discover)
     return reached, release
 
 
