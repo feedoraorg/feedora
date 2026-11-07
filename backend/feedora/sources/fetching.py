@@ -30,7 +30,7 @@ from feedora.core.db import db_time, transaction
 from feedora.core.http import FetchError, mask_url
 from feedora.core.jobs import Pass
 from feedora.filters.rules import source_filters
-from feedora.items.storage import Outcome, store_entry
+from feedora.items.storage import Outcome, oldest_first, store_entry
 from feedora.sources.kinds import Kind, Polled, SourceError
 from feedora.sources.registry import BY_NAME
 
@@ -188,7 +188,7 @@ class FetchLoop:
         new = 0
         if polled.feed is not None:
             filters = source_filters(self._db, source.id)
-            for entry in polled.feed.entries:
+            for entry in oldest_first(polled.feed.entries):
                 try:
                     stored = store_entry(
                         self._db, source.id, entry, now, filters.hiding_rule

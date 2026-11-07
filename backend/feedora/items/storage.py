@@ -4,7 +4,7 @@ appearance per source that carries it."""
 import re
 import sqlite3
 import zlib
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
@@ -27,6 +27,17 @@ class Entry:
     comments_url: str | None = None
     # The declared language, as a primary subtag such as "fr".
     lang: str | None = None
+
+
+def oldest_first(entries: Sequence[Entry]) -> list[Entry]:
+    """A feed's entries in the order to store them: by publisher date, undated
+    ones last, ties and undated ones in the feed's order reversed. One fetch's
+    entries share their first-seen time, so their ids then follow publication
+    in the Latest order (feeds list the newest first)."""
+    return sorted(
+        reversed(entries),
+        key=lambda entry: (entry.published_at is None, entry.published_at or 0),
+    )
 
 
 class Outcome(StrEnum):

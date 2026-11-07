@@ -168,14 +168,50 @@ def test_a_due_source_is_fetched_and_its_entries_stored(world):
 
     [done] = world.run(site)
 
+    # Undated, so in the feed's order reversed.
     assert items(world.db) == [
-        "https://blog.example.com/1",
         "https://blog.example.com/2",
+        "https://blog.example.com/1",
     ]
     stored = source(world.db, source_id)
     assert stored["last_fetch_at"] == db_time(NOW)
     assert stored["next_fetch_at"] == later(INTERVAL)
     assert done == Pass(backlog=0, next_check=INTERVAL.total_seconds())
+
+
+def test_a_fetch_stores_its_entries_oldest_first(world):
+    # Feeds list their newest entries first; ids follow publication instead, so
+    # the Latest order, by first-seen time then id, shows one fetch newest first.
+    entries = [
+        ("a", "Mon, 02 Nov 2026 09:00:00 GMT"),
+        ("b", "Mon, 02 Nov 2026 08:00:00 GMT"),
+        ("undated", None),
+        ("d", "Mon, 02 Nov 2026 08:00:00 GMT"),
+        ("e", "Mon, 02 Nov 2026 07:00:00 GMT"),
+    ]
+    xml = "".join(
+        f"<item><title>{name}</title><link>https://blog.example.com/{name}</link>"
+        + (f"<pubDate>{date}</pubDate>" if date else "")
+        + "</item>"
+        for name, date in entries
+    )
+    content = (
+        '<?xml version="1.0"?><rss version="2.0"><channel><title>Blog</title>'
+        f"{xml}</channel></rss>"
+    ).encode()
+    add_source(world.db)
+    site = Site({FEED_URL: [httpx2.Response(200, headers=XML, content=content)]})
+
+    world.run(site)
+
+    # Ties and undated entries, last, keep the feed's order reversed.
+    assert [url.rsplit("/", 1)[1] for url in items(world.db)] == [
+        "e",
+        "d",
+        "b",
+        "a",
+        "undated",
+    ]
 
 
 def test_entries_already_stored_are_not_stored_again(world):
@@ -206,8 +242,8 @@ def test_entries_go_through_the_filters_of_the_source(world):
         "SELECT url, hidden_by_rule_id, hidden_at FROM items ORDER BY id"
     ).fetchall()
     assert rows == [
-        ("https://blog.example.com/1", None, None),
         ("https://blog.example.com/2", 1, db_time(NOW)),
+        ("https://blog.example.com/1", None, None),
     ]
 
 
