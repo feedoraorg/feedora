@@ -59,7 +59,7 @@ function row(id: number, fields: Partial<ItemRow> = {}): ItemRow {
 test("the known state comes from the reader, else from a list", () => {
 	const queryClient = new QueryClient();
 	queryClient.setQueryData<InfiniteData<ItemPage>>(
-		itemsKey({ view: "stream" }, true),
+		itemsKey({ view: "stream" }, { unread: true, oldest: false }),
 		{
 			pages: [
 				{

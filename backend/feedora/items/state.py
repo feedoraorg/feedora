@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
 from feedora.auth.sessions import Session, require_session
 from feedora.core.db import db_time, transaction
 from feedora.core.problems import Problem
-from feedora.items.listing import MAX_ID, View, check_view, view_sql
+from feedora.items.listing import MAX_ID, View, check_view, decode_key, view_sql
 from feedora.items.reader import Feedback, ItemId
 
 router = APIRouter()
@@ -60,9 +60,9 @@ class MarkRead(BaseModel):
     view: View
     # The source of the source view.
     id: Annotated[int | None, Field(ge=1, le=MAX_ID)] = None
-    # The top article of the view as the user saw it, by the view's own order:
-    # articles listed above it, which arrived or were starred since, stay unread.
-    up_to: Annotated[int, Field(ge=1, le=MAX_ID)]
+    # The `newest` marker of the list as the user loaded it, in either
+    # direction: articles that arrived since stay unread.
+    up_to: Annotated[str, Field(max_length=200)]
 
 
 class MarkUnread(BaseModel):
@@ -167,28 +167,26 @@ async def mark_read(
     request: Request,
     session: Annotated[Session, Depends(require_session)],
 ) -> MarkedItems:
-    """Mark all as read: every unread article of the view from `up_to` down, in
-    the view's order. Returns the ids it marked, for Undo."""
+    """Mark all as read: every unread article of the view that arrived up to
+    the `up_to` marker. Returns the ids it marked, for Undo."""
     db = request.app.state.db.writer
     check_view(db, body.view, body.id)
-    key, item, join, where = view_sql(body.view, body.id is not None, unread=False)
+    seen_at, last = decode_key(body.up_to, "up_to")
+    _, _, join, where = view_sql(body.view, body.id is not None, unread=False)
     params = {
         "user": session.user_id,
         "source": body.id,
-        "up_to": body.up_to,
+        "seen_at": seen_at,
+        "last": last,
         "at": db_time(datetime.now(UTC)),
     }
     # Only fixed fragments are joined into the SQL; values are bound.
     with transaction(db):
-        marker = db.execute(
-            f"SELECT {key} FROM items i {join}"
-            f" WHERE {' AND '.join([*where, 'i.id = :up_to'])}",
-            params,
-        ).fetchone()
-        if marker is None:
-            raise Problem(404, "not_found", "This article isn't in this view.")
-        [params["key"]] = marker
-        where = [*where, "s.read_at IS NULL", f"({key}, {item}) <= (:key, :up_to)"]
+        where = [
+            *where,
+            "s.read_at IS NULL",
+            "(i.first_seen_at, i.id) <= (:seen_at, :last)",
+        ]
         # The WHERE, never empty, keeps SQLite's parser from taking ON CONFLICT
         # for a join constraint.
         rows = db.execute(

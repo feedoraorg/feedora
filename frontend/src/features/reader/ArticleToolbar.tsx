@@ -20,7 +20,7 @@ import {
 import { Menu, MenuItem, MenuTrigger } from "../../ui/Menu";
 import { Toolbar } from "../../ui/Toolbar";
 import { showToast } from "../../ui/toasts";
-import { useUnreadOnly } from "../list/filter";
+import { useListChoice } from "../list/filter";
 import { useItems } from "../list/ItemList";
 import { listViewOf } from "../list/items";
 import { type KnownState, knownState, useChangeState } from "../list/state";
@@ -81,10 +81,9 @@ function ListBottomBar({
 	view,
 	...props
 }: BottomBarProps & { view: ListView }) {
-	const [unread] = useUnreadOnly(view);
 	// The list pane's own query, so that both see the same rows.
 	const { data, hasNextPage, isFetching, isFetchNextPageError, fetchNextPage } =
-		useItems(view, unread);
+		useItems(view, useListChoice(view));
 	const ids = useMemo(
 		() => data?.pages.flatMap((page) => page.items.map((i) => i.id)) ?? [],
 		[data],

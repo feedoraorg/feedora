@@ -146,6 +146,28 @@ def test_pages_hold_50_rows_and_stay_stable_while_articles_arrive(run, app, asgi
     assert cursor is None
 
 
+def test_oldest_first_pages_the_other_way_and_ends_with_new_arrivals(
+    run, app, asgi_get
+):
+    async def body(db, headers):
+        one, other = add_source(db), add_source(db)
+        for n in range(60):
+            add_item(db, one if n % 3 else other, n, NOW + timedelta(seconds=n // 7))
+        query = "view=stream&order=oldest"
+        first, cursor = await ids(app, asgi_get, headers, query)
+        # Arrived meanwhile: at the end, where the paging reaches them.
+        add_item(db, one, 60, NOW + timedelta(minutes=5))
+        rest = await all_pages(app, asgi_get, headers, f"{query}&cursor={cursor}")
+        source = await all_pages(
+            app, asgi_get, headers, f"view=source&id={other}&order=oldest"
+        )
+        return first, rest, source
+
+    first, rest, source = run(body)
+    assert first + [n for page in rest for n in page] == list(range(1, 62))
+    assert source == [[n for n in range(1, 61) if (n - 1) % 3 == 0]]
+
+
 def test_a_full_last_page_ends_the_list(run, app, asgi_get):
     async def body(db, headers):
         source = add_source(db)
@@ -199,6 +221,7 @@ def test_the_source_view_of_an_unknown_source_is_not_found(run, app, asgi_get):
         "view=source",
         "view=stream&id=1",
         "view=other",
+        "view=stream&order=up",
         "view=source&id=0",
         "view=source&id=99999999999999999999",
     ],

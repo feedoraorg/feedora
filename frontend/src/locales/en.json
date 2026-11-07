@@ -42,6 +42,7 @@
 	"list.filter": "Show",
 	"list.filter.unread": "Unread",
 	"list.filter.all": "All",
+	"list.oldestFirst": "Oldest first",
 	"list.unread": "Unread",
 	"list.starred": "Starred",
 	"list.moreSource": "+{count} source",

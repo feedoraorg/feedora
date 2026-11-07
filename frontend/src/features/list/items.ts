@@ -1,5 +1,5 @@
 import type { InfiniteData, QueryClient } from "@tanstack/react-query";
-import { filterKey, type ListView } from "../../app/boot";
+import { filterKey, type ListChoice, type ListView } from "../../app/boot";
 import type { ListRoute } from "../../app/router";
 import type { Item, ItemPage, Status } from "../../lib/apiTypes";
 
@@ -69,9 +69,9 @@ export function isLoadedList(query: {
 	return query.queryKey[0] === ITEMS_KEY[0] && query.state.data !== undefined;
 }
 
-/** The query key of a view's list, Unread or All. */
-export function itemsKey(view: ListView, unread: boolean) {
-	return [...ITEMS_KEY, filterKey(view), unread] as const;
+/** The query key of a view's list, for its choices. */
+export function itemsKey(view: ListView, { unread, oldest }: ListChoice) {
+	return [...ITEMS_KEY, filterKey(view), unread, oldest] as const;
 }
 
 /** The list view of a route; search and topics have lists of their own. */

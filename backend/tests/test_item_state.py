@@ -5,6 +5,7 @@ import pytest
 from articles import NOW, add_item, add_source, hide, set_state
 
 from feedora.core.db import db_time
+from feedora.items.listing import encode_key
 
 ORIGIN = "https://feedora.example.com"
 
@@ -265,6 +266,14 @@ async def mark_read(app, asgi_get, headers, **body):
     return await send(app, asgi_get, headers, "POST", "/api/items/mark-read", body)
 
 
+def marker(db, item_id):
+    """The `newest` marker a list gave while `item_id` was the newest article."""
+    [seen_at] = db.execute(
+        "SELECT first_seen_at FROM items WHERE id = ?", (item_id,)
+    ).fetchone()
+    return encode_key(seen_at, item_id)
+
+
 def read_items(db):
     rows = db.execute(
         "SELECT item_id, read_via FROM item_state WHERE read_at IS NOT NULL"
@@ -282,7 +291,9 @@ def test_mark_all_read_marks_the_unread_articles_up_to_the_marker(run, app, asgi
         # Starred but unread: marked too.
         set_state(db, items[2], starred_at=NOW)
         # items[4] and items[5] arrived after the user's view was loaded.
-        reply = await mark_read(app, asgi_get, headers, view="stream", up_to=items[3])
+        reply = await mark_read(
+            app, asgi_get, headers, view="stream", up_to=marker(db, items[3])
+        )
         return items, reply, read_items(db)
 
     items, (status, answer), read = run(body)
@@ -302,7 +313,9 @@ def test_mark_all_read_leaves_hidden_articles_alone(run, app, asgi_get):
         hidden = add_item(db, source, 1)
         shown = add_item(db, source, 2, NOW + timedelta(seconds=1))
         hide(db, hidden)
-        reply = await mark_read(app, asgi_get, headers, view="stream", up_to=shown)
+        reply = await mark_read(
+            app, asgi_get, headers, view="stream", up_to=marker(db, shown)
+        )
         return shown, reply, read_items(db)
 
     shown, (status, answer), read = run(body)
@@ -318,7 +331,7 @@ def test_mark_all_read_in_a_source_leaves_other_sources_unread(run, app, asgi_ge
         add_item(db, other, 3, url="https://example.com/2")
         add_item(db, other, 4)
         reply = await mark_read(
-            app, asgi_get, headers, view="source", id=one, up_to=shared
+            app, asgi_get, headers, view="source", id=one, up_to=marker(db, shared)
         )
         return [mine, shared], reply, read_items(db)
 
@@ -327,35 +340,36 @@ def test_mark_all_read_in_a_source_leaves_other_sources_unread(run, app, asgi_ge
     assert sorted(read) == mine
 
 
-def test_mark_all_read_in_starred_follows_the_star_order(run, app, asgi_get):
-    async def body(db, headers):
-        source = add_source(db)
-        items = [add_item(db, source, n) for n in range(5)]
-        # Starred in another order than they arrived: listed 3, 0, 4, then 2,
-        # starred after the user's view was loaded.
-        for item_id, minutes in [(items[4], 1), (items[0], 2), (items[3], 3)]:
-            set_state(db, item_id, starred_at=NOW + timedelta(minutes=minutes))
-        set_state(db, items[2], starred_at=NOW + timedelta(minutes=9))
-        reply = await mark_read(app, asgi_get, headers, view="starred", up_to=items[3])
-        return items, reply, read_items(db)
-
-    items, (_, answer), read = run(body)
-    assert answer == {"ids": [items[0], items[3], items[4]]}
-    assert read == dict.fromkeys(answer["ids"], "bulk")
-
-
-def test_mark_all_read_up_to_an_article_not_in_the_view_is_not_found(
+def test_mark_all_read_in_starred_marks_what_arrived_up_to_the_marker(
     run, app, asgi_get
 ):
     async def body(db, headers):
         source = add_source(db)
-        plain = add_item(db, source, 1)
+        items = [add_item(db, source, n, NOW + timedelta(seconds=n)) for n in range(5)]
+        # Starred in another order than they arrived; items[4] arrived after
+        # the user's view was loaded, items[1] isn't starred.
+        for item_id, minutes in [(items[4], 1), (items[0], 2), (items[3], 3)]:
+            set_state(db, item_id, starred_at=NOW + timedelta(minutes=minutes))
+        set_state(db, items[2], starred_at=NOW + timedelta(minutes=9))
+        reply = await mark_read(
+            app, asgi_get, headers, view="starred", up_to=marker(db, items[3])
+        )
+        return items, reply, read_items(db)
+
+    items, (_, answer), read = run(body)
+    assert answer == {"ids": [items[0], items[2], items[3]]}
+    assert read == dict.fromkeys(answer["ids"], "bulk")
+
+
+def test_mark_all_read_takes_only_markers_feedora_gave(run, app, asgi_get):
+    async def body(db, headers):
+        add_item(db, add_source(db), 1)
         return await mark_read(
-            app, asgi_get, headers, view="starred", up_to=plain
+            app, asgi_get, headers, view="stream", up_to="not-a-marker"
         ), read_items(db)
 
     (status, problem), read = run(body)
-    assert (status, problem["code"]) == (404, "not_found")
+    assert (status, problem["code"]) == (422, "validation_error")
     assert read == {}
 
 
@@ -363,7 +377,9 @@ def test_mark_all_read_with_nothing_unread_marks_nothing(run, app, asgi_get):
     async def body(db, headers):
         item_id = add_item(db, add_source(db), 1)
         set_state(db, item_id, read_at=NOW)
-        return await mark_read(app, asgi_get, headers, view="stream", up_to=item_id)
+        return await mark_read(
+            app, asgi_get, headers, view="stream", up_to=marker(db, item_id)
+        )
 
     assert run(body) == (200, {"ids": []})
 
@@ -371,10 +387,10 @@ def test_mark_all_read_with_nothing_unread_marks_nothing(run, app, asgi_get):
 @pytest.mark.parametrize(
     "body",
     [
-        {"view": "source", "up_to": 1},
-        {"view": "stream", "id": 1, "up_to": 1},
+        {"view": "source", "up_to": "WyIyMDI2IiwxXQ"},
+        {"view": "stream", "id": 1, "up_to": "WyIyMDI2IiwxXQ"},
         {"view": "stream"},
-        {"view": "stream", "up_to": 0},
+        {"view": "stream", "up_to": 1},
     ],
 )
 def test_a_wrong_mark_all_read_is_refused(run, app, asgi_get, body):
@@ -390,7 +406,9 @@ def test_a_wrong_mark_all_read_is_refused(run, app, asgi_get, body):
 
 def test_mark_all_read_in_an_unknown_source_is_not_found(run, app, asgi_get):
     async def body(db, headers):
-        return await mark_read(app, asgi_get, headers, view="source", id=9, up_to=1)
+        return await mark_read(
+            app, asgi_get, headers, view="source", id=9, up_to="WyIyMDI2IiwxXQ"
+        )
 
     status, problem = run(body)
     assert (status, problem["code"]) == (404, "not_found")
@@ -403,7 +421,7 @@ def test_undo_marks_unread_what_mark_all_read_marked(run, app, asgi_get):
         set_state(db, items[0], read_at=NOW)
         db.execute("UPDATE item_state SET read_via = 'manual'")
         _, marked = await mark_read(
-            app, asgi_get, headers, view="stream", up_to=items[-1]
+            app, asgi_get, headers, view="stream", up_to=marker(db, items[-1])
         )
         # Opened before the Undo: stays read.
         await send(

@@ -31,6 +31,11 @@ class View(StrEnum):
     STARRED = "starred"  # starred articles, by star time
 
 
+class Direction(StrEnum):
+    NEWEST = "newest"  # newest first, the default
+    OLDEST = "oldest"  # oldest first
+
+
 Label = Literal["title_only", "pdf"]
 
 
@@ -74,15 +79,16 @@ async def list_items(
     view: View = View.STREAM,
     id: Annotated[int | None, Query(ge=1, le=MAX_ID)] = None,
     unread: bool = False,
+    order: Direction = Direction.NEWEST,
     cursor: Annotated[str | None, Query(max_length=200)] = None,
 ) -> ItemPage:
     """One page of a view. `id` names the source of the source view. `unread`
-    keeps only unread articles."""
+    keeps only unread articles. `order` is the direction of the view's order."""
     db = request.app.state.db.reader
     check_view(db, view, id)
     after = decode_key(cursor, "cursor") if cursor else None
     with snapshot(db):
-        return find_page(db, session.user_id, view, id, unread, after)
+        return find_page(db, session.user_id, view, id, unread, order, after)
 
 
 def find_page(
@@ -91,18 +97,20 @@ def find_page(
     view: View,
     source_id: int | None,
     unread: bool,
+    order: Direction,
     after: tuple[str, int] | None,
 ) -> ItemPage:
     # Only fixed fragments are joined into the SQL; values are bound.
     key, item, join, where = view_sql(view, source_id is not None, unread)
+    direction, beyond = ("ASC", ">") if order is Direction.OLDEST else ("DESC", "<")
     if after:
-        where.append(f"({key}, {item}) < (:key, :id)")
+        where.append(f"({key}, {item}) {beyond} (:key, :id)")
     rows = db.execute(
         f"SELECT i.id, i.title, i.url, i.published_at, i.first_seen_at,"
         f" i.content_from, s.read_at IS NOT NULL, s.starred_at IS NOT NULL, {key}"
         f" FROM items i {join}"
         f" {'WHERE ' + ' AND '.join(where) if where else ''}"
-        f" ORDER BY {key} DESC, {item} DESC LIMIT :limit",
+        f" ORDER BY {key} {direction}, {item} {direction} LIMIT :limit",
         {
             "user": user_id,
             "source": source_id,

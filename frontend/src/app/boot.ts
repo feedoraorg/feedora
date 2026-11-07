@@ -47,29 +47,55 @@ export function itemAt(pathname: string): number | null {
 	return id && Number.isSafeInteger(Number(id)) ? Number(id) : null;
 }
 
-/** The storage key of a view's Unread | All choice, remembered per device. */
+/** A list's choices, remembered per view and device: Unread | All, and the
+    direction of Latest. */
+export type ListChoice = { unread: boolean; oldest: boolean };
+
+function viewKey(view: ListView): string {
+	return view.view === "source" ? `source.${view.id}` : view.view;
+}
+
+/** The storage key of a view's Unread | All choice. */
 export function filterKey(view: ListView): string {
-	return `feedora.filter.${view.view === "source" ? `source.${view.id}` : view.view}`;
+	return `feedora.filter.${viewKey(view)}`;
+}
+
+/** The storage key of a view's Newest first | Oldest first choice. */
+export function orderKey(view: ListView): string {
+	return `feedora.order.${viewKey(view)}`;
+}
+
+function stored(key: string): string | null {
+	try {
+		return localStorage.getItem(key);
+	} catch {
+		// Storage can be blocked by the browser.
+		return null;
+	}
 }
 
 /** Whether the view shows only unread articles: the default, unless All was
     chosen on this device. Starred has no choice and shows every article. */
 export function storedUnread(view: ListView): boolean {
-	if (view.view === "starred") return false;
-	try {
-		return localStorage.getItem(filterKey(view)) !== "all";
-	} catch {
-		// Storage can be blocked by the browser.
-		return true;
-	}
+	return view.view !== "starred" && stored(filterKey(view)) !== "all";
+}
+
+/** Whether the view lists the oldest first: only once chosen on this device.
+    Starred, by star time, has no choice. */
+export function storedOldest(view: ListView): boolean {
+	return view.view !== "starred" && stored(orderKey(view)) === "oldest";
 }
 
 /** The first list page's URL; later pages add their cursor. */
-export function listQuery(view: ListView, unread: boolean): Query {
+export function listQuery(
+	view: ListView,
+	{ unread, oldest }: ListChoice,
+): Query {
 	return {
 		view: view.view,
 		id: view.view === "source" ? view.id : undefined,
 		unread: unread || undefined,
+		order: oldest ? "oldest" : undefined,
 	};
 }
 
@@ -170,7 +196,10 @@ if (
 	start("/api/status");
 	start("/api/settings");
 	const view = listViewAt(location.pathname);
-	if (view) start(apiUrl("/api/items", listQuery(view, storedUnread(view))));
+	if (view) {
+		const choice = { unread: storedUnread(view), oldest: storedOldest(view) };
+		start(apiUrl("/api/items", listQuery(view, choice)));
+	}
 	const item = itemAt(location.pathname);
 	if (item !== null) {
 		start(`/api/items/${item}`);

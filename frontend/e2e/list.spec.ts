@@ -164,6 +164,34 @@ test("Unread | All is remembered per view on this device", async ({ page }) => {
 	await expect(filter(page)).toHaveCount(0);
 });
 
+test("Oldest first is remembered per view, Starred has none", async ({
+	page,
+}) => {
+	const requests = await serveList(page, () => itemPage(ROWS));
+	const last = () => String(requests.at(-1));
+	const oldest = page.getByRole("button", { name: "Oldest first" });
+	await page.goto("/");
+	await expect(oldest).toHaveAttribute("aria-pressed", "false");
+	expect(last()).toBe("view=stream&unread=true");
+
+	await oldest.click();
+	await expect.poll(last).toBe("view=stream&unread=true&order=oldest");
+	await expect(oldest).toHaveAttribute("aria-pressed", "true");
+	// The boot script's request asks for the same order.
+	await page.reload();
+	await expect(oldest).toHaveAttribute("aria-pressed", "true");
+	expect(requests.map(String).slice(-1)).toEqual([
+		"view=stream&unread=true&order=oldest",
+	]);
+
+	await page.goto("/source/1");
+	await expect(oldest).toHaveAttribute("aria-pressed", "false");
+	await page.goto("/starred");
+	await expect(list(page).getByRole("link")).toHaveCount(4);
+	expect(last()).toBe("view=starred");
+	await expect(oldest).toHaveCount(0);
+});
+
 test("an empty Unread list is all caught up, with a way to All", async ({
 	page,
 }) => {
@@ -264,7 +292,8 @@ test("Mark all as read confirms the count, and Undo restores the rows", async ({
 	await dialog.getByRole("button", { name: "Mark as read" }).click();
 	await expect(unreadRows).toHaveCount(0);
 	expect(posts).toEqual([
-		["/api/items/mark-read", { view: "stream", up_to: 1 }],
+		// The list's newest-article marker when it loaded.
+		["/api/items/mark-read", { view: "stream", up_to: "newest-1" }],
 	]);
 
 	const toast = page.getByRole("alertdialog").filter({

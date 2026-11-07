@@ -25,6 +25,8 @@ export type DeletePreview = {
 	starred: number;
 };
 
+export type Direction = "newest" | "oldest";
+
 export type Domains = {
 	domains: string[];
 };
@@ -151,7 +153,7 @@ export type LoopError = {
 export type MarkRead = {
 	view: View;
 	id?: number | null;
-	up_to: number;
+	up_to: string;
 };
 
 export type MarkUnread = {
@@ -473,6 +475,7 @@ export interface paths {
 				view?: View;
 				id?: number | null;
 				unread?: boolean;
+				order?: Direction;
 				cursor?: string | null;
 			};
 			body: never;

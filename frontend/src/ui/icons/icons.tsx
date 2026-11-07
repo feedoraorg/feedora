@@ -50,6 +50,30 @@ export function ChevronUpIcon() {
 	);
 }
 
+export function NewestFirstIcon() {
+	return (
+		<Svg>
+			<path d="m3 16 4 4 4-4" />
+			<path d="M7 20V4" />
+			<path d="M11 4h10" />
+			<path d="M11 8h7" />
+			<path d="M11 12h4" />
+		</Svg>
+	);
+}
+
+export function OldestFirstIcon() {
+	return (
+		<Svg>
+			<path d="m3 8 4-4 4 4" />
+			<path d="M7 4v16" />
+			<path d="M11 12h4" />
+			<path d="M11 16h7" />
+			<path d="M11 20h10" />
+		</Svg>
+	);
+}
+
 export function ArrowLeftIcon() {
 	return (
 		<Svg>

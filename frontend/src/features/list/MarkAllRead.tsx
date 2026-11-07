@@ -4,7 +4,7 @@ import {
 	useQueryClient,
 } from "@tanstack/react-query";
 import { useState } from "react";
-import type { ListView } from "../../app/boot";
+import type { ListChoice, ListView } from "../../app/boot";
 import { api } from "../../lib/api";
 import type { ItemPage } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
@@ -20,7 +20,7 @@ import { itemsKey, markAllCount, patchItems } from "./items";
 
 export type MarkAllReadProps = {
 	view: ListView;
-	unread: boolean;
+	choice: ListChoice;
 	/** The view's name, for the confirmation. */
 	name: string;
 	/** Whether Shift+A asks too: not while the list is out of sight. */
@@ -28,11 +28,11 @@ export type MarkAllReadProps = {
 };
 
 /** Mark all as read: after a confirmation with the count, every unread
-    article of the view up to the top of the shown list is marked read, with
-    Undo in the toast. Articles that arrived since stay unread. */
+    article of the view that arrived up to the shown list's load is marked
+    read, with Undo in the toast. Articles that arrived since stay unread. */
 export function MarkAllRead({
 	view,
-	unread,
+	choice,
 	name,
 	hasShortcut,
 }: MarkAllReadProps) {
@@ -56,7 +56,7 @@ export function MarkAllRead({
 		onError: failed(t("list.markAll.undoFailed")),
 	});
 	const markAll = useMutation({
-		mutationFn: (upTo: number) =>
+		mutationFn: (upTo: string) =>
 			api("post", "/api/items/mark-read", {
 				body: {
 					view: view.view,
@@ -81,11 +81,12 @@ export function MarkAllRead({
 
 	const confirm = () => {
 		setOpen(false);
-		// The top of the list as the user saw it.
-		const top = queryClient.getQueryData<InfiniteData<ItemPage>>(
-			itemsKey(view, unread),
-		)?.pages[0]?.items[0];
-		if (top) markAll.mutate(top.id);
+		// The newest article when the list the user sees loaded, in either
+		// direction.
+		const newest = queryClient.getQueryData<InfiniteData<ItemPage>>(
+			itemsKey(view, choice),
+		)?.pages[0]?.newest;
+		if (newest) markAll.mutate(newest);
 		else showToast(t("list.markAll.none"));
 	};
 

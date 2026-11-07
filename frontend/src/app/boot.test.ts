@@ -7,7 +7,9 @@ import {
 	itemAt,
 	listQuery,
 	listViewAt,
+	orderKey,
 	storedAppearance,
+	storedOldest,
 	storedUnread,
 	takeEarly,
 } from "./boot";
@@ -53,14 +55,33 @@ test("builds the query string from the defined values", () => {
 	).toBe("/api/items?view=source&id=12&unread=true&cursor=a%3D");
 });
 
-test("the first list page asks for unread articles only when chosen", () => {
+test("the first list page asks for unread articles and oldest first only when chosen", () => {
 	const source = { view: "source", id: 12 } as const;
-	expect(apiUrl("/api/items", listQuery(source, true))).toBe(
+	const choice = { unread: true, oldest: false };
+	expect(apiUrl("/api/items", listQuery(source, choice))).toBe(
 		"/api/items?view=source&id=12&unread=true",
 	);
-	expect(apiUrl("/api/items", listQuery({ view: "stream" }, false))).toBe(
-		"/api/items?view=stream",
-	);
+	const stream = { view: "stream" } as const;
+	expect(
+		apiUrl("/api/items", listQuery(stream, { unread: false, oldest: true })),
+	).toBe("/api/items?view=stream&order=oldest");
+	expect(
+		apiUrl("/api/items", listQuery(stream, { unread: false, oldest: false })),
+	).toBe("/api/items?view=stream");
+});
+
+test("Newest first is the default, Oldest first is remembered per view", () => {
+	const stored = new Map([
+		["feedora.order.source.12", "oldest"],
+		["feedora.order.starred", "oldest"],
+	]);
+	vi.stubGlobal("localStorage", { getItem: (key: string) => stored.get(key) });
+	expect(storedOldest({ view: "stream" })).toBe(false);
+	expect(storedOldest({ view: "source", id: 12 })).toBe(true);
+	expect(storedOldest({ view: "source", id: 13 })).toBe(false);
+	// Starred is by star time, newest first.
+	expect(storedOldest({ view: "starred" })).toBe(false);
+	expect(orderKey({ view: "stream" })).toBe("feedora.order.stream");
 });
 
 test("Unread is the default, All is remembered per view", () => {
@@ -73,13 +94,14 @@ test("Unread is the default, All is remembered per view", () => {
 	expect(filterKey({ view: "stream" })).toBe("feedora.filter.stream");
 });
 
-test("blocked storage means Unread", () => {
+test("blocked storage means Unread, newest first", () => {
 	vi.stubGlobal("localStorage", {
 		getItem: () => {
 			throw new DOMException("blocked", "SecurityError");
 		},
 	});
 	expect(storedUnread({ view: "stream" })).toBe(true);
+	expect(storedOldest({ view: "stream" })).toBe(false);
 });
 
 function storing(value: string | null) {

@@ -6,6 +6,8 @@ import type { ItemPage } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
 import { useMediaQuery } from "../../lib/media";
 import { Banner } from "../../ui/Banner";
+import { IconToggle } from "../../ui/IconButton";
+import { NewestFirstIcon, OldestFirstIcon } from "../../ui/icons/icons";
 import { SegmentedControl } from "../../ui/SegmentedControl";
 import {
 	type DetailsMode,
@@ -14,7 +16,7 @@ import {
 import { SourceNotice } from "../sources/SourceNotice";
 import { useSources } from "../sources/useSources";
 import { useStatus } from "../status/useStatus";
-import { useUnreadOnly } from "./filter";
+import { useOldestFirst, useUnreadOnly } from "./filter";
 import { ItemList } from "./ItemList";
 import styles from "./ItemList.module.css";
 import { itemsKey, newCount } from "./items";
@@ -35,8 +37,8 @@ export type ListPaneProps = {
 	className?: string;
 };
 
-/** The list pane: header with Unread | All (except in Starred), the "N new"
-    banner and the articles. */
+/** The list pane: header with Unread | All and Oldest first (except in
+    Starred), the "N new" banner and the articles. */
 export function ListPane({
 	route,
 	view,
@@ -47,8 +49,12 @@ export function ListPane({
 	const queryClient = useQueryClient();
 	const status = useStatus().data;
 	const [unread, setUnread] = useUnreadOnly(view);
+	const [oldest, setOldest] = useOldestFirst(view);
+	const choice = { unread, oldest };
 	// The other choice's list renders as a transition (architecture §14).
 	const shownUnread = useDeferredValue(unread);
+	const shownOldest = useDeferredValue(oldest);
+	const shown = { unread: shownUnread, oldest: shownOldest };
 	const pane = useRef<HTMLElement>(null);
 	const count = newCount(view, status);
 	const [details, setDetails] = useState<DetailsMode | null>(null);
@@ -60,7 +66,7 @@ export function ListPane({
 
 	const refresh = () => {
 		pane.current?.scrollTo({ top: 0 });
-		const key = itemsKey(view, unread);
+		const key = itemsKey(view, choice);
 		// Only the first page is fetched again; the rest load on scrolling.
 		queryClient.setQueryData<InfiniteData<ItemPage>>(
 			key,
@@ -73,7 +79,7 @@ export function ListPane({
 		void queryClient.refetchQueries({ queryKey: key });
 	};
 
-	// Starred has no unread choice, and nothing to mark read.
+	// Starred has no choices, and nothing to mark read.
 	const controls = view.view !== "starred" && (
 		<>
 			<SegmentedControl
@@ -85,9 +91,18 @@ export function ListPane({
 					setUnread(value === "unread");
 				}}
 			/>
+			<IconToggle
+				label={t("list.oldestFirst")}
+				icon={oldest ? <OldestFirstIcon /> : <NewestFirstIcon />}
+				isSelected={oldest}
+				onChange={(value) => {
+					pane.current?.scrollTo({ top: 0 });
+					setOldest(value);
+				}}
+			/>
 			<MarkAllRead
 				view={view}
-				unread={unread}
+				choice={choice}
 				name={name ?? ""}
 				hasShortcut={!isHidden}
 			/>
@@ -119,10 +134,10 @@ export function ListPane({
 			</div>
 			<ItemList
 				// Each view and choice is its own list, starting at the top.
-				key={`${itemsKey(view, shownUnread).join()}`}
+				key={`${itemsKey(view, shown).join()}`}
 				route={route}
 				view={view}
-				unread={shownUnread}
+				choice={shown}
 				timeZone={status?.time_zone ?? "UTC"}
 				scrollRoot={pane}
 				onShowAll={() => setUnread(false)}

@@ -1,5 +1,12 @@
 import { useCallback, useSyncExternalStore } from "react";
-import { filterKey, type ListView, storedUnread } from "../../app/boot";
+import {
+	filterKey,
+	type ListChoice,
+	type ListView,
+	orderKey,
+	storedOldest,
+	storedUnread,
+} from "../../app/boot";
 
 const listeners = new Set<() => void>();
 // The choices made while the browser blocks storage, until a reload.
@@ -15,24 +22,52 @@ function subscribe(listener: () => void) {
 	};
 }
 
-/** The view's Unread | All choice, remembered on this device, and its setter.
-    Starred has no choice. */
-export function useUnreadOnly(
-	view: ListView,
-): [boolean, (unread: boolean) => void] {
-	const key = filterKey(view);
-	const unread = useSyncExternalStore(subscribe, () => storedUnread(view));
-	const setUnread = useCallback(
-		(value: boolean) => {
+/** A choice remembered on this device under `key`: on while `value` is
+    stored, which `read` tells. */
+function useStoredChoice(
+	key: string,
+	value: string,
+	read: () => boolean,
+): [boolean, (on: boolean) => void] {
+	const on = useSyncExternalStore(subscribe, read);
+	const setOn = useCallback(
+		(next: boolean) => {
 			try {
-				if (value) localStorage.removeItem(key);
-				else localStorage.setItem(key, "all");
+				if (next) localStorage.setItem(key, value);
+				else localStorage.removeItem(key);
 			} catch {
-				unstored.set(key, value);
+				unstored.set(key, next);
 			}
 			for (const listener of listeners) listener();
 		},
-		[key],
+		[key, value],
 	);
-	return [unstored.get(key) ?? unread, setUnread];
+	return [unstored.get(key) ?? on, setOn];
+}
+
+/** The view's Unread | All choice and its setter. Starred has no choice. */
+export function useUnreadOnly(
+	view: ListView,
+): [boolean, (unread: boolean) => void] {
+	const [all, setAll] = useStoredChoice(
+		filterKey(view),
+		"all",
+		() => !storedUnread(view),
+	);
+	return [!all, useCallback((unread) => setAll(!unread), [setAll])];
+}
+
+/** The view's Newest first | Oldest first choice and its setter. Starred
+    has no choice. */
+export function useOldestFirst(
+	view: ListView,
+): [boolean, (oldest: boolean) => void] {
+	return useStoredChoice(orderKey(view), "oldest", () => storedOldest(view));
+}
+
+/** Both choices of the view's list. */
+export function useListChoice(view: ListView): ListChoice {
+	const [unread] = useUnreadOnly(view);
+	const [oldest] = useOldestFirst(view);
+	return { unread, oldest };
 }

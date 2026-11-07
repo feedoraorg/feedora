@@ -12,7 +12,7 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { type ListView, listQuery } from "../../app/boot";
+import { type ListChoice, type ListView, listQuery } from "../../app/boot";
 import { type ListRoute, navigate, routeUrl } from "../../app/router";
 import { api } from "../../lib/api";
 import type { ItemRow as Row, SearchRow } from "../../lib/apiTypes";
@@ -25,19 +25,19 @@ import { ItemRow } from "./ItemRow";
 import { itemsKey, stepTo } from "./items";
 import { useSwipeActions } from "./swipe";
 
-/** The articles of a list view, newest first, 50 more each time the end
-    comes near. Nothing refetches by itself, so rows never move under the
+/** The articles of a list view in its chosen order, 50 more each time the
+    end comes near. Nothing refetches by itself, so rows never move under the
     user: only Refresh or opening the view again reloads it. */
-export function useItems(view: ListView, unread: boolean) {
+export function useItems(view: ListView, choice: ListChoice) {
 	return useInfiniteQuery({
-		queryKey: itemsKey(view, unread),
+		queryKey: itemsKey(view, choice),
 		// In development, StrictMode's second mount fetches the first page
 		// again: the first mount took over app/boot.ts's request and was
 		// cancelled.
 		queryFn: ({ pageParam, signal }) =>
 			api("get", "/api/items", {
 				signal,
-				query: { ...listQuery(view, unread), cursor: pageParam },
+				query: { ...listQuery(view, choice), cursor: pageParam },
 			}),
 		initialPageParam: null as string | null,
 		getNextPageParam: (page) => page.next_cursor,
@@ -52,7 +52,7 @@ export function useItems(view: ListView, unread: boolean) {
 export type ItemListProps = {
 	route: ListRoute;
 	view: ListView;
-	unread: boolean;
+	choice: ListChoice;
 	timeZone: string;
 	/** The pane that scrolls the list. */
 	scrollRoot: RefObject<HTMLElement | null>;
@@ -62,13 +62,13 @@ export type ItemListProps = {
 export function ItemList({
 	route,
 	view,
-	unread,
+	choice,
 	timeZone,
 	scrollRoot,
 	onShowAll,
 }: ItemListProps) {
 	const queryClient = useQueryClient();
-	const query = useItems(view, unread);
+	const query = useItems(view, choice);
 	const newest = query.data?.pages[0]?.newest;
 	useEffect(() => {
 		if (newest !== undefined) setStatusSince(newest, queryClient);
@@ -76,7 +76,7 @@ export function ItemList({
 	useEffect(() => () => setStatusSince(null, queryClient), [queryClient]);
 
 	let empty: ReactNode;
-	if (!unread) {
+	if (!choice.unread) {
 		empty = (
 			<p className={styles.empty}>
 				{t(view.view === "starred" ? "list.noStarred" : "list.noArticles")}
