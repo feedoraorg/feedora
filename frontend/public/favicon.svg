@@ -1,15 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
   <title>Feedora</title>
-  <!-- Feedora logo: the feed symbol with a stem down its left side, so its two
-       arcs are the arms of an F and its dot is the foot. Most of its ink is in
-       the stem, the top arc and the dot, so centering its outline makes it
-       look up and to the left, and centering its weight makes it look down and
-       to the right. The tile's center is halfway between the two, on both
-       axes, which looks centered under every mask. It reaches 37% of the tile
-       from the center, inside the 40% safe zone. The PNGs and favicon.ico are
-       renders of this file; the maskable and apple-touch PNGs use the same art
-       with rx="0". -->
+  <!-- Feedora logo, the oracle eye ("feed oracle"): a solid white eye whose
+       pupil is the feed dot and whose iris is one feed arc, both cut out in
+       the tile's orange. It is symmetric left to right; up and down, the
+       tile's center is halfway between its center of mass and the middle of
+       its outline. It reaches 37% of the tile from the center, inside the 40%
+       safe zone. The PNGs and favicon.ico are renders of this file; the
+       maskable and apple-touch PNGs use the same art with rx="0". -->
   <rect width="32" height="32" rx="7" fill="#EE802F"/>
-  <path d="M11.31 8.72A15.04 15.04 0 0 1 23.63 15.13M11.31 14.83A8.93 8.93 0 0 1 18.63 18.64M11.31 8.72V23.76" fill="none" stroke="#FFFFFF" stroke-width="3.76" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="11.31" cy="23.76" r="2.82" fill="#FFFFFF"/>
+  <path d="M4.09 15.82A13.4 13.4 0 0 1 27.91 15.82A13.4 13.4 0 0 1 4.09 15.82Z" fill="#FFFFFF"/>
+  <path d="M11.08 13.97A6.42 6.42 0 0 1 20.92 13.97" fill="none" stroke="#EE802F" stroke-width="2.9" stroke-linecap="round"/>
+  <circle cx="16" cy="18.1" r="2.9" fill="#EE802F"/>
 </svg>

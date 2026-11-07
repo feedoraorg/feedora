@@ -101,10 +101,9 @@ describe("app icons", () => {
 
 	// Launchers cut the maskable icon to a circle, a squircle or a rounded
 	// square, centered on the tile, so the mark must look centered in all of
-	// them and stay inside the 80% safe zone. Most of its ink is in the stem,
-	// the top arc and the dot: centering its outline leaves it looking up and
-	// to the left, centering its weight leaves it looking down and to the
-	// right. So the tile's center is halfway between the two, on both axes.
+	// them and stay inside the 80% safe zone. Across, it is symmetric. Down,
+	// centering its outline or its weight alone looks off when the two differ,
+	// so the tile's center is halfway between them, on both axes.
 	test("the maskable icon's mark looks centered, inside the safe zone", () => {
 		const { channels, rows } = pngRows(
 			readFileSync(join(publicDir, "icon-maskable-512.png")),
@@ -142,6 +141,22 @@ describe("app icons", () => {
 		expect(Math.abs(across - center) / size).toBeLessThan(0.005);
 		expect(Math.abs(down - center) / size).toBeLessThan(0.005);
 		expect(farthest / size).toBeLessThan(0.39);
+	});
+
+	// A mark that mirrors onto itself looks centered under any mask.
+	test("the maskable icon's mark is symmetric left to right", () => {
+		const { channels, rows } = pngRows(
+			readFileSync(join(publicDir, "icon-maskable-512.png")),
+		);
+		const size = rows.length;
+		let differing = 0;
+		for (const row of rows)
+			for (let x = 0; x < size / 2; x++) {
+				const left = row.readUInt8(x * channels + 2);
+				const right = row.readUInt8((size - 1 - x) * channels + 2);
+				if (Math.abs(left - right) > 64) differing++;
+			}
+		expect(differing / (size * size)).toBeLessThan(0.001);
 	});
 
 	test("every icon link in index.html points to a public file", () => {
