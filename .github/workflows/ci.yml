@@ -161,10 +161,13 @@ jobs:
         run: exit 1
 
   # Only after ci passes. Runs on main never overlap and a running one is never
-  # cancelled, so edge ends at the newest main that passed.
+  # cancelled, so edge ends at the newest main that passed. The repository
+  # variable EDGE set to off turns it off.
   edge:
     # needs.ci.result, since a skipped job further up would otherwise skip this one.
-    if: ${{ !cancelled() && needs.ci.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    if: >-
+      ${{ !cancelled() && needs.ci.result == 'success' && vars.EDGE != 'off'
+      && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     needs: [ci]
     runs-on: ubuntu-latest
     permissions:
