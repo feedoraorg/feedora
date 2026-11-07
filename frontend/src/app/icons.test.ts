@@ -3,6 +3,7 @@
 // in index.html.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { inflateSync } from "node:zlib";
 import { describe, expect, test } from "vitest";
 import tokens from "../styles/tokens.css?raw";
 
@@ -30,6 +31,52 @@ function icoImages(bytes: Buffer): [number, number, Buffer][] {
 	});
 }
 
+// The pixels of an 8-bit, non-interlaced RGB or RGBA PNG, as rows of bytes.
+function pngRows(bytes: Buffer): { channels: number; rows: Buffer[] } {
+	const [width, height] = pngSize(bytes);
+	expect([bytes.readUInt8(24), bytes.readUInt8(28)]).toEqual([8, 0]);
+	const colorType = bytes.readUInt8(25);
+	expect([2, 6]).toContain(colorType);
+	const channels = colorType === 6 ? 4 : 3;
+	const chunks: Buffer[] = [];
+	for (let at = 8; at < bytes.length; ) {
+		const length = bytes.readUInt32BE(at);
+		if (bytes.subarray(at + 4, at + 8).toString("latin1") === "IDAT")
+			chunks.push(bytes.subarray(at + 8, at + 8 + length));
+		at += length + 12;
+	}
+	const data = inflateSync(Buffer.concat(chunks));
+	const stride = width * channels;
+	const rows: Buffer[] = [];
+	let above = Buffer.alloc(stride);
+	for (let y = 0; y < height; y++) {
+		const start = y * (stride + 1);
+		const filter = data.readUInt8(start);
+		const row = Buffer.from(data.subarray(start + 1, start + 1 + stride));
+		for (let x = 0; x < stride; x++) {
+			const a = x >= channels ? row.readUInt8(x - channels) : 0;
+			const b = above.readUInt8(x);
+			const c = x >= channels ? above.readUInt8(x - channels) : 0;
+			row.writeUInt8((row.readUInt8(x) + predict(filter, a, b, c)) & 0xff, x);
+		}
+		rows.push(row);
+		above = row;
+	}
+	return { channels, rows };
+}
+
+// The value a PNG filter predicts from the bytes left, above and above-left.
+function predict(filter: number, a: number, b: number, c: number): number {
+	if (filter === 0) return 0;
+	if (filter === 1) return a;
+	if (filter === 2) return b;
+	if (filter === 3) return (a + b) >> 1;
+	const p = a + b - c;
+	const [pa, pb, pc] = [Math.abs(p - a), Math.abs(p - b), Math.abs(p - c)];
+	if (pa <= pb && pa <= pc) return a;
+	return pb <= pc ? b : c;
+}
+
 const pngs = {
 	"apple-touch-icon.png": 180,
 	"icon-192.png": 192,
@@ -50,6 +97,51 @@ describe("app icons", () => {
 			[32, 32],
 		]);
 		for (const [w, h, png] of images) expect(pngSize(png)).toEqual([w, h]);
+	});
+
+	// Launchers cut the maskable icon to a circle, a squircle or a rounded
+	// square, centered on the tile, so the mark must look centered in all of
+	// them and stay inside the 80% safe zone. Most of its ink is in the stem,
+	// the top arc and the dot: centering its outline leaves it looking up and
+	// to the left, centering its weight leaves it looking down and to the
+	// right. So the tile's center is halfway between the two, on both axes.
+	test("the maskable icon's mark looks centered, inside the safe zone", () => {
+		const { channels, rows } = pngRows(
+			readFileSync(join(publicDir, "icon-maskable-512.png")),
+		);
+		const size = rows.length;
+		const center = size / 2;
+		let ink = 0;
+		let sumX = 0;
+		let sumY = 0;
+		let left = size;
+		let right = 0;
+		let top = size;
+		let bottom = 0;
+		let farthest = 0;
+		rows.forEach((row, y) => {
+			for (let x = 0; x < size; x++) {
+				// The mark is white and the tile orange, so blue measures the mark.
+				const weight = row.readUInt8(x * channels + 2) / 255;
+				if (weight < 0.5) continue;
+				ink += weight;
+				sumX += weight * (x + 0.5);
+				sumY += weight * (y + 0.5);
+				left = Math.min(left, x);
+				right = Math.max(right, x + 1);
+				top = Math.min(top, y);
+				bottom = Math.max(bottom, y + 1);
+				farthest = Math.max(
+					farthest,
+					Math.hypot(x + 0.5 - center, y + 0.5 - center),
+				);
+			}
+		});
+		const across = (sumX / ink + (left + right) / 2) / 2;
+		const down = (sumY / ink + (top + bottom) / 2) / 2;
+		expect(Math.abs(across - center) / size).toBeLessThan(0.005);
+		expect(Math.abs(down - center) / size).toBeLessThan(0.005);
+		expect(farthest / size).toBeLessThan(0.39);
 	});
 
 	test("every icon link in index.html points to a public file", () => {

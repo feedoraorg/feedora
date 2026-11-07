@@ -1,10 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
   <title>Feedora</title>
   <!-- Feedora logo: the feed symbol with a stem down its left side, so its two
-       arcs are the arms of an F and its dot is the foot. The PNGs and
-       favicon.ico are renders of this file; the maskable and apple-touch PNGs
-       use the same art with rx="0" (the mark fits the 80% safe zone). -->
+       arcs are the arms of an F and its dot is the foot. Most of its ink is in
+       the stem, the top arc and the dot, so centering its outline makes it
+       look up and to the left, and centering its weight makes it look down and
+       to the right. The tile's center is halfway between the two, on both
+       axes, which looks centered under every mask. It reaches 37% of the tile
+       from the center, inside the 40% safe zone. The PNGs and favicon.ico are
+       renders of this file; the maskable and apple-touch PNGs use the same art
+       with rx="0". -->
   <rect width="32" height="32" rx="7" fill="#EE802F"/>
-  <path d="M10.8 7.5A16 16 0 0 1 23.91 14.32M10.8 14.0A9.5 9.5 0 0 1 18.58 18.05M10.8 7.5V23.5" fill="none" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="10.8" cy="23.5" r="3" fill="#FFFFFF"/>
+  <path d="M11.31 8.72A15.04 15.04 0 0 1 23.63 15.13M11.31 14.83A8.93 8.93 0 0 1 18.63 18.64M11.31 8.72V23.76" fill="none" stroke="#FFFFFF" stroke-width="3.76" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="11.31" cy="23.76" r="2.82" fill="#FFFFFF"/>
 </svg>
