@@ -51,6 +51,7 @@ function row({ id, title, url, read, starred }: Item): ItemRow {
 		title,
 		url,
 		sources: [{ id: 1, title: "Le Monde" }],
+		published_at: null,
 		first_seen_at: new Date().toISOString(),
 		read,
 		starred,

@@ -31,6 +31,7 @@ function row(id: number, title: string): ItemRow {
 		title,
 		url: `https://feedora.example.com/${id}`,
 		sources: [{ id: 1, title: "Feed" }],
+		published_at: null,
 		first_seen_at: new Date().toISOString(),
 		read: false,
 		starred: false,

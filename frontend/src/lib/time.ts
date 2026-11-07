@@ -81,3 +81,12 @@ const WORDS_PER_MINUTE = 230;
 export function readingMinutes(words: number): number {
 	return Math.max(1, Math.round(words / WORDS_PER_MINUTE));
 }
+
+/** The time an article shows: its publisher's date, or when Feedora first
+    saw it if the feed gives none. */
+export function articleTime(item: {
+	published_at: string | null;
+	first_seen_at: string;
+}): string {
+	return item.published_at ?? item.first_seen_at;
+}

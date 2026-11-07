@@ -33,6 +33,7 @@ function row(id: number, fields: Partial<ItemRow> = {}): ItemRow {
 		title: `Article ${id}`,
 		url: `https://feedora.example.com/${id}`,
 		sources: [{ id: 1, title: "Le Monde" }],
+		published_at: null,
 		first_seen_at: new Date(Date.now() - id * 7 * MINUTE).toISOString(),
 		read: false,
 		starred: false,
@@ -53,7 +54,12 @@ const ROWS = [
 			{ id: 2, title: "Hacker News: Best" },
 		],
 	}),
-	row(2, { title: "A formal model of HTTP caching semantics", label: "pdf" }),
+	row(2, {
+		title: "A formal model of HTTP caching semantics",
+		label: "pdf",
+		// The publisher's date shows, not when Feedora first saw it.
+		published_at: new Date(Date.now() - 3 * 60 * MINUTE).toISOString(),
+	}),
 	row(3, { title: "What is your backup strategy?", read: true, starred: true }),
 	row(4, { title: "Show HN: a tiny Markdown renderer", label: "title_only" }),
 ];
@@ -96,7 +102,7 @@ for (const colorScheme of ["light", "dark"] as const) {
 		await expect(links.nth(0)).toHaveAccessibleName(
 			"Unread Le noyau Linux 6.18 améliore la gestion de l'énergie Le Monde +1 source 7 min",
 		);
-		await expect(links.nth(1)).toHaveAccessibleName(/ PDF$/);
+		await expect(links.nth(1)).toHaveAccessibleName(/ Le Monde 3 hr PDF$/);
 		await expect(links.nth(2)).toHaveAccessibleName(
 			/^What is your backup strategy\? .* Starred$/,
 		);

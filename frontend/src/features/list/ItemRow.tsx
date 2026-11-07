@@ -2,7 +2,7 @@ import { memo, useRef } from "react";
 import type { ItemRow as Row, SearchRow } from "../../lib/apiTypes";
 import { useCjkFont } from "../../lib/cjkFonts";
 import { t } from "../../lib/i18n";
-import { timeAgo } from "../../lib/time";
+import { articleTime, timeAgo } from "../../lib/time";
 import { CheckIcon, StarIcon } from "../../ui/icons/icons";
 import { Link } from "../../ui/Link";
 import { snippetNodes } from "../search/snippet";
@@ -85,9 +85,9 @@ export const ItemRow = memo(function ItemRow({
 							})}
 						</span>
 					)}
-					<time dateTime={item.first_seen_at}>
+					<time dateTime={articleTime(item)}>
 						{timeAgo(
-							item.first_seen_at,
+							articleTime(item),
 							now,
 							timeZone,
 							document.documentElement.lang,

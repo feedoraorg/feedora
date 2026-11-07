@@ -45,6 +45,9 @@ class ItemRow(BaseModel):
     url: str
     # The sources carrying the article, in the order they brought it.
     sources: list[RowSource]
+    # The publisher's date, when the feed gives one; the row shows it, else
+    # first_seen_at.
+    published_at: str | None
     first_seen_at: str
     read: bool
     starred: bool
@@ -95,8 +98,8 @@ def find_page(
     if after:
         where.append(f"({key}, {item}) < (:key, :id)")
     rows = db.execute(
-        f"SELECT i.id, i.title, i.url, i.first_seen_at, i.content_from,"
-        f" s.read_at IS NOT NULL, s.starred_at IS NOT NULL, {key}"
+        f"SELECT i.id, i.title, i.url, i.published_at, i.first_seen_at,"
+        f" i.content_from, s.read_at IS NOT NULL, s.starred_at IS NOT NULL, {key}"
         f" FROM items i {join}"
         f" {'WHERE ' + ' AND '.join(where) if where else ''}"
         f" ORDER BY {key} DESC, {item} DESC LIMIT :limit",
@@ -114,7 +117,7 @@ def find_page(
     last = page[-1] if len(rows) > PAGE_SIZE else None
     return ItemPage(
         items=[item_row(row, sources.get(row[0], [])) for row in page],
-        next_cursor=encode_key(last[7], last[0]) if last else None,
+        next_cursor=encode_key(last[8], last[0]) if last else None,
         newest=newest_marker(db),
     )
 
@@ -157,14 +160,17 @@ def newest_marker(db: sqlite3.Connection) -> str | None:
 
 
 def item_row(row: tuple, sources: list[RowSource]) -> ItemRow:
-    """An article's row from its id, title, url, first_seen_at, content_from,
-    read and starred, in that order; later columns are ignored."""
-    item_id, title, url, first_seen_at, content_from, read, starred = row[:7]
+    """An article's row from its id, title, url, published_at, first_seen_at,
+    content_from, read and starred, in that order; later columns are ignored."""
+    (item_id, title, url, published_at, first_seen_at, content_from, read, starred) = (
+        row[:8]
+    )
     return ItemRow(
         id=item_id,
         title=title,
         url=url,
         sources=sources,
+        published_at=published_at,
         first_seen_at=first_seen_at,
         read=bool(read),
         starred=bool(starred),

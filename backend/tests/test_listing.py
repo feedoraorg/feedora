@@ -70,7 +70,10 @@ def test_the_stream_lists_every_article_newest_first_with_its_row(run, app, asgi
         )
         pdf = add_item(db, hn, 4)
         db.execute("UPDATE items SET content_from = 'pdf' WHERE id = ?", (pdf,))
-        db.execute("UPDATE items SET content_from = 'none' WHERE id = ?", (old,))
+        db.execute(
+            "UPDATE items SET content_from = 'none', published_at = ? WHERE id = ?",
+            ("2026-10-31T08:00:00Z", old),
+        )
         set_state(db, shared, read_at=NOW, starred_at=NOW)
         return await get(app, asgi_get, headers, "view=stream")
 
@@ -83,6 +86,7 @@ def test_the_stream_lists_every_article_newest_first_with_its_row(run, app, asgi
                 "title": "A4",
                 "url": "https://example.com/4",
                 "sources": [{"id": 1, "title": "Hacker News"}],
+                "published_at": None,
                 "first_seen_at": "2026-11-01T10:00:00Z",
                 "read": False,
                 "starred": False,
@@ -96,6 +100,7 @@ def test_the_stream_lists_every_article_newest_first_with_its_row(run, app, asgi
                     {"id": 2, "title": "The blog"},
                     {"id": 1, "title": "Hacker News"},
                 ],
+                "published_at": None,
                 "first_seen_at": "2026-11-01T10:00:00Z",
                 "read": True,
                 "starred": True,
@@ -106,6 +111,7 @@ def test_the_stream_lists_every_article_newest_first_with_its_row(run, app, asgi
                 "title": "A1",
                 "url": "https://example.com/1",
                 "sources": [{"id": 2, "title": "The blog"}],
+                "published_at": "2026-10-31T08:00:00Z",
                 "first_seen_at": "2026-11-01T09:00:00Z",
                 "read": False,
                 "starred": False,

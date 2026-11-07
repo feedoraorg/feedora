@@ -141,8 +141,9 @@ def find_page(
     if after:
         where.append(f"({key}, i.id) {beyond} (:key, :id)")
     rows = db.execute(
-        f"SELECT i.id, i.title, i.url, i.first_seen_at, i.content_from,"
-        f" s.read_at IS NOT NULL, s.starred_at IS NOT NULL, {key}, i.content_md_z"
+        f"SELECT i.id, i.title, i.url, i.published_at, i.first_seen_at,"
+        f" i.content_from, s.read_at IS NOT NULL, s.starred_at IS NOT NULL, {key},"
+        f" i.content_md_z"
         f" FROM items_fts f JOIN items i ON i.id = f.rowid"
         f" LEFT JOIN item_state s ON s.item_id = i.id AND s.user_id = :user"
         f" WHERE {' AND '.join(where)}"
@@ -166,11 +167,11 @@ def find_page(
         items=[
             SearchRow(
                 **item_row(row, sources.get(row[0], [])).model_dump(),
-                snippet=snippet(decompress(row[8]), query) if row[8] else [],
+                snippet=snippet(decompress(row[9]), query) if row[9] else [],
             )
             for row in page
         ],
-        next_cursor=encode_key(last[7], last[0]) if last else None,
+        next_cursor=encode_key(last[8], last[0]) if last else None,
     )
 
 

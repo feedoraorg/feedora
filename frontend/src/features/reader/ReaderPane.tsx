@@ -17,7 +17,7 @@ import { t } from "../../lib/i18n";
 import { whenIdle } from "../../lib/idle";
 import { useMediaQuery } from "../../lib/media";
 import { sendReadingTime, startReadingTimer } from "../../lib/readingTimer";
-import { formatDate, readingMinutes } from "../../lib/time";
+import { articleTime, formatDate, readingMinutes } from "../../lib/time";
 import { ImageViewer } from "../../ui/ImageViewer";
 import { Link } from "../../ui/Link";
 import { showToast } from "../../ui/toasts";
@@ -200,9 +200,9 @@ function Article({ route, id, timeZone, pane }: ArticleProps) {
 						{item.title}
 					</h2>
 					<p className={styles.meta}>
-						<time dateTime={item.published_at ?? item.first_seen_at}>
+						<time dateTime={articleTime(item)}>
 							{formatDate(
-								item.published_at ?? item.first_seen_at,
+								articleTime(item),
 								timeZone,
 								document.documentElement.lang,
 							)}

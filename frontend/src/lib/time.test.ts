@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { formatDate, readingMinutes, timeAgo } from "./time";
+import { articleTime, formatDate, readingMinutes, timeAgo } from "./time";
 
 const NOW = Date.parse("2026-11-03T12:00:00Z");
 const ago = (ms: number) => new Date(NOW - ms).toISOString();
@@ -43,4 +43,14 @@ test("reading time counts 230 words a minute, at least one", () => {
 	expect(readingMinutes(340)).toBe(1);
 	expect(readingMinutes(345)).toBe(2);
 	expect(readingMinutes(2300)).toBe(10);
+});
+
+test("an article's time is its publisher's date, else when it was first seen", () => {
+	const first_seen_at = "2026-11-03T11:00:00Z";
+	expect(
+		articleTime({ published_at: "2026-11-02T08:00:00Z", first_seen_at }),
+	).toBe("2026-11-02T08:00:00Z");
+	expect(articleTime({ published_at: null, first_seen_at })).toBe(
+		first_seen_at,
+	);
 });

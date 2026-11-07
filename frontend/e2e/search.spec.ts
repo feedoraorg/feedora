@@ -33,6 +33,7 @@ function row(id: number, fields: Partial<SearchRow> = {}): SearchRow {
 		title: `Article ${id}`,
 		url: `https://feedora.example.com/${id}`,
 		sources: [{ id: 1, title: "Le Monde" }],
+		published_at: null,
 		first_seen_at: new Date(Date.now() - id * 3_600_000).toISOString(),
 		read: false,
 		starred: false,

@@ -105,6 +105,7 @@ export type ItemRow = {
 	title: string;
 	url: string;
 	sources: RowSource[];
+	published_at: string | null;
 	first_seen_at: string;
 	read: boolean;
 	starred: boolean;
@@ -252,6 +253,7 @@ export type SearchRow = {
 	title: string;
 	url: string;
 	sources: RowSource[];
+	published_at: string | null;
 	first_seen_at: string;
 	read: boolean;
 	starred: boolean;

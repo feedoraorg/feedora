@@ -47,6 +47,7 @@ function row(id: number, fields: Partial<ItemRow> = {}): ItemRow {
 		title: `Article ${id}`,
 		url: `https://feedora.example.com/${id}`,
 		sources: [],
+		published_at: null,
 		first_seen_at: "2026-11-03T10:00:00Z",
 		read: false,
 		starred: false,
