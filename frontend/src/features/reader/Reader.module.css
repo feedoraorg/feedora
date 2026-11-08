@@ -325,3 +325,69 @@
 		border-block-start: 1px solid var(--color-border);
 	}
 }
+
+/* Read out by screen readers only (ReaderPane.tsx). */
+.announce {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+/* The label of a pull past the article's end or top (pull.ts), above the
+   bottom bar or below the top bar. It fills as the finger pulls, and turns
+   to the accent once letting go opens the article. */
+.pull {
+	position: fixed;
+	inset-inline: var(--space-4);
+	z-index: 2;
+	display: none;
+	justify-content: center;
+	pointer-events: none;
+
+	&[data-pull] {
+		display: flex;
+	}
+
+	&[data-pull="next"] {
+		inset-block-end: calc(
+			var(--bottom-bar-height) +
+			env(safe-area-inset-bottom) +
+			var(--space-3)
+		);
+	}
+
+	&[data-pull="previous"] {
+		inset-block-start: calc(var(--bar-height) + var(--space-3));
+	}
+}
+
+.pullLabel {
+	display: none;
+	max-inline-size: 100%;
+	overflow: hidden;
+	padding: var(--space-2) var(--space-4);
+	border: 1px solid var(--color-border-strong);
+	border-radius: var(--radius-full);
+	background: linear-gradient(
+		to right,
+		var(--color-bg-active) calc(var(--pull, 0) * 100%),
+		var(--color-bg) 0
+	);
+	font-size: var(--text-sm);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+
+	.pull[data-pull="next"] > &[data-step="next"],
+	.pull[data-pull="previous"] > &[data-step="previous"] {
+		display: block;
+	}
+
+	.pull[data-armed] > & {
+		border-color: var(--color-accent);
+		background: var(--color-accent);
+		color: var(--color-accent-text);
+	}
+}

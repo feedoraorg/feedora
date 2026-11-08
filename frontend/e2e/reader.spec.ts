@@ -3,6 +3,7 @@ import { expect, type Page, test } from "@playwright/test";
 import type { Item, ItemRow, Source } from "../src/lib/apiTypes";
 import { settled } from "./settled";
 import { serveStatus } from "./status";
+import { drag } from "./touch";
 
 // The app targets WCAG 2.2 AA.
 const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
@@ -634,6 +635,118 @@ test.describe("on the phone", () => {
 		// The articles replaced each other, so Back leaves the app's history.
 		await page.goForward();
 		await expect(heading).toHaveText("First");
+	});
+
+	test("Next and Previous keep the focus and announce the title", async ({
+		page,
+	}) => {
+		await serveItems(page, [
+			item(1, { title: "First" }),
+			item(2, { title: "Second" }),
+			item(3, { title: "Third" }),
+		]);
+		await page.goto("/");
+		await page
+			.getByRole("region", { name: "Articles" })
+			.getByRole("link", { name: /Second/ })
+			.click();
+		const bar = toolbar(page);
+		await bar.getByRole("button", { name: "Next article" }).click();
+		await expect(reader(page).getByRole("status")).toHaveText("Third");
+		// Next is disabled at the end of the list: Previous takes the focus.
+		await expect(
+			bar.getByRole("button", { name: "Previous article" }),
+		).toBeFocused();
+		await bar.getByRole("button", { name: "Previous article" }).click();
+		await expect(reader(page).getByRole("status")).toHaveText("Second");
+		await expect(
+			bar.getByRole("button", { name: "Previous article" }),
+		).toBeFocused();
+		expect(
+			await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze(),
+		).toHaveProperty("violations", []);
+	});
+
+	test.describe("pulling past the article's edge", () => {
+		const LONG = { text: TEXT.repeat(8), word_count: 3000 };
+
+		async function openSecond(page: Page) {
+			await serveItems(page, [
+				item(1, { title: "First", ...LONG }),
+				item(2, { title: "Second", ...LONG }),
+				item(3, { title: "Third", ...LONG }),
+			]);
+			await page.goto("/");
+			await page
+				.getByRole("region", { name: "Articles" })
+				.getByRole("link", { name: /Second/ })
+				.click();
+			const heading = reader(page).getByRole("heading", { level: 2 });
+			await expect(heading).toHaveText("Second");
+			return heading;
+		}
+
+		const toEnd = (page: Page) =>
+			reader(page).evaluate((pane) => pane.scrollTo(0, pane.scrollHeight));
+
+		test("past the end opens the next article at its top", async ({ page }) => {
+			const heading = await openSecond(page);
+			await toEnd(page);
+			await drag(page, reader(page), 0, -150);
+			await expect(heading).toHaveText("Third");
+			await expect(page).toHaveURL(/\/item\/3$/);
+			expect(await reader(page).evaluate((pane) => pane.scrollTop)).toBe(0);
+			await expect(reader(page).getByRole("status")).toHaveText("Third");
+		});
+
+		test("past the top opens the previous article", async ({ page }) => {
+			const heading = await openSecond(page);
+			await drag(page, reader(page), 0, 150);
+			await expect(heading).toHaveText("First");
+		});
+
+		test("a short pull or a fling into the end doesn't", async ({ page }) => {
+			const heading = await openSecond(page);
+			await toEnd(page);
+			await drag(page, reader(page), 0, -40);
+			// Scrolled up a little: the fling below runs into the end.
+			await reader(page).evaluate((pane) => pane.scrollBy(0, -200));
+			await drag(page, reader(page), 0, -500);
+			expect(
+				await reader(page).evaluate(
+					(pane) => pane.scrollTop + pane.clientHeight >= pane.scrollHeight - 1,
+				),
+			).toBe(true);
+			await page.waitForTimeout(300);
+			await expect(heading).toHaveText("Second");
+		});
+
+		test("the label says when there is no next article", async ({ page }) => {
+			await serveItems(page, [item(1, { title: "Only", ...LONG })]);
+			await page.goto("/item/1");
+			await toEnd(page);
+			const touch = await page.context().newCDPSession(page);
+			const box = await reader(page).boundingBox();
+			const x = (box?.width ?? 0) / 2;
+			const y = (box?.y ?? 0) + (box?.height ?? 0) / 2;
+			await touch.send("Input.dispatchTouchEvent", {
+				type: "touchStart",
+				touchPoints: [{ x, y }],
+			});
+			for (let step = 1; step <= 10; step++) {
+				await touch.send("Input.dispatchTouchEvent", {
+					type: "touchMove",
+					touchPoints: [{ x, y: y - step * 15 }],
+				});
+			}
+			await expect(page.getByText("No next article")).toBeVisible();
+			await touch.send("Input.dispatchTouchEvent", {
+				type: "touchEnd",
+				touchPoints: [],
+			});
+			await expect(page.getByText("No next article")).toBeHidden();
+			await expect(page).toHaveURL(/\/item\/1$/);
+		});
 	});
 
 	test("Back from an article opened by its link shows the list", async ({

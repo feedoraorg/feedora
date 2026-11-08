@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import type { Key } from "react-aria-components";
 import type { ListView } from "../../app/boot";
-import { goBack, type ListRoute, navigate } from "../../app/router";
+import { goBack, type ListRoute } from "../../app/router";
 import type { Item, StateChange } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
 import { useShortcut } from "../../lib/shortcuts";
@@ -24,8 +24,10 @@ import { useListChoice } from "../list/filter";
 import { useItems } from "../list/ItemList";
 import { listViewOf } from "../list/items";
 import { type KnownState, knownState, useChangeState } from "../list/state";
+import type { PullTarget } from "./pull";
 import styles from "./Reader.module.css";
 import { barHidden, isWebUrl, neighbors } from "./reader";
+import { openStep, type Step, stepFocus } from "./step";
 import { textChanges, useTextChange } from "./textChange";
 
 // Within this many articles of the loaded list's end, the next page loads.
@@ -67,7 +69,8 @@ type BottomBarProps = ToolbarProps & {
 };
 
 /** The phone's bottom bar: Previous, the state toggles and Next. It hides
-    while the article scrolls on, and comes back on scrolling up. */
+    while the article scrolls on, and comes back on scrolling up. Pulling
+    past the article's end or top opens the next or previous article too. */
 export function PhoneBottomBar(props: BottomBarProps) {
 	const view = listViewOf(props.route);
 	return view ? (
@@ -84,10 +87,11 @@ function ListBottomBar({
 	// The list pane's own query, so that both see the same rows.
 	const { data, hasNextPage, isFetching, isFetchNextPageError, fetchNextPage } =
 		useItems(view, useListChoice(view));
-	const ids = useMemo(
-		() => data?.pages.flatMap((page) => page.items.map((i) => i.id)) ?? [],
+	const rows = useMemo(
+		() => data?.pages.flatMap((page) => page.items) ?? [],
 		[data],
 	);
+	const ids = useMemo(() => rows.map((row) => row.id), [rows]);
 	const index = ids.indexOf(props.item.id);
 	const nearEnd = index >= 0 && index >= ids.length - 1 - LOAD_AHEAD;
 	// A failed page waits, as in the list, for its Try again.
@@ -95,8 +99,18 @@ function ListBottomBar({
 	useEffect(() => {
 		if (nearEnd && canLoadMore) void fetchNextPage();
 	}, [nearEnd, canLoadMore, fetchNextPage]);
-	return <BottomBar {...props} {...neighbors(ids, props.item.id)} />;
+	const { previous, next } = neighbors(ids, props.item.id);
+	const titled = (id: number | null) =>
+		id === null
+			? null
+			: { id, title: rows.find((row) => row.id === id)?.title ?? "" };
+	return (
+		<BottomBar {...props} previous={titled(previous)} next={titled(next)} />
+	);
 }
+
+/** An article Previous or Next opens. */
+type Neighbor = { id: number; title: string } | null;
 
 function BottomBar({
 	item,
@@ -104,35 +118,94 @@ function BottomBar({
 	pane,
 	previous,
 	next,
-}: BottomBarProps & { previous: number | null; next: number | null }) {
+}: BottomBarProps & { previous: Neighbor; next: Neighbor }) {
 	const hidden = useHiddenOnScroll(pane);
-	// Back still closes the reader: the neighbor takes the article's place.
-	const open = (id: number | null) =>
-		id !== null && navigate({ ...route, itemId: id }, { replace: true });
+	const neighbor = { previous, next };
+	const can = { previous: previous !== null, next: next !== null };
+	const open = (step: Step, focus: boolean) => {
+		const target = neighbor[step];
+		if (target) openStep(route, target.id, step, { focus });
+	};
+	const hint = useRef<HTMLDivElement>(null);
+	usePull(pane, hint, { can, onPull: (step) => open(step, false) });
+	// The control pressed to get here keeps the focus.
+	const [focus] = useState(() => stepFocus(item.id, can));
 	return (
-		// Hidden, it is out of reach of the keyboard and screen readers.
-		<div
-			className={styles.bottomBar}
-			data-hidden={hidden || undefined}
-			inert={hidden}
-		>
-			<Toolbar label={t("reader.toolbar")} className={styles.bottomTools}>
-				<IconButton
-					label={t("reader.previous")}
-					icon={<ChevronUpIcon />}
-					isDisabled={previous === null}
-					onPress={() => open(previous)}
-				/>
-				<StateButtons item={item} />
-				<IconButton
-					label={t("reader.next")}
-					icon={<ChevronDownIcon />}
-					isDisabled={next === null}
-					onPress={() => open(next)}
-				/>
-			</Toolbar>
-		</div>
+		<>
+			{/* Hidden, it is out of reach of the keyboard and screen readers. */}
+			<div
+				className={styles.bottomBar}
+				data-hidden={hidden || undefined}
+				inert={hidden}
+			>
+				<Toolbar label={t("reader.toolbar")} className={styles.bottomTools}>
+					<IconButton
+						label={t("reader.previous")}
+						icon={<ChevronUpIcon />}
+						isDisabled={previous === null}
+						autoFocus={focus === "previous"}
+						onPress={() => open("previous", true)}
+					/>
+					<StateButtons item={item} />
+					<IconButton
+						label={t("reader.next")}
+						icon={<ChevronDownIcon />}
+						isDisabled={next === null}
+						autoFocus={focus === "next"}
+						onPress={() => open("next", true)}
+					/>
+				</Toolbar>
+			</div>
+			{/* The title is announced once the article opens (ReaderPane). */}
+			<div ref={hint} className={styles.pull} aria-hidden="true">
+				<span className={styles.pullLabel} data-step="previous">
+					{previous
+						? t("reader.pull.previous", { title: previous.title })
+						: t("reader.pull.noPrevious")}
+				</span>
+				<span className={styles.pullLabel} data-step="next">
+					{next
+						? t("reader.pull.next", { title: next.title })
+						: t("reader.pull.noNext")}
+				</span>
+			</div>
+		</>
 	);
+}
+
+/** Opens the previous or next article on pulling past the article's top or
+    end (pull.ts), loaded with the phone's bar. */
+function usePull(
+	pane: RefObject<HTMLElement | null>,
+	hint: RefObject<HTMLElement | null>,
+	target: PullTarget,
+) {
+	const latest = useRef(target);
+	useEffect(() => {
+		latest.current = target;
+	});
+	useEffect(() => {
+		const element = pane.current;
+		if (!element) return;
+		let current = true;
+		let stop: (() => void) | undefined;
+		import("./pull").then(
+			({ listenForPull }) => {
+				if (!current) return;
+				stop = listenForPull(
+					element,
+					() => hint.current,
+					() => latest.current,
+				);
+			},
+			// Opening the article again retries; the buttons still work.
+			() => {},
+		);
+		return () => {
+			current = false;
+			stop?.();
+		};
+	}, [pane, hint]);
 }
 
 /** Whether the bottom bar is hidden by the reader's scrolling. */

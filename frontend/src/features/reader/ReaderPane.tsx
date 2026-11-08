@@ -1,7 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import {
+	Fragment,
 	memo,
 	type RefObject,
+	useCallback,
 	useDeferredValue,
 	useEffect,
 	useLayoutEffect,
@@ -41,6 +43,7 @@ import {
 	markdownModule,
 	textNote,
 } from "./reader";
+import { forgetStep, stepOf } from "./step";
 
 const LABELS: Labels = {
 	copy: t("reader.copy"),
@@ -70,29 +73,47 @@ export function ReaderPane({ route, timeZone, className }: ReaderPaneProps) {
 	// Loaded while the browser is idle, so that the first article opens at once.
 	useEffect(() => whenIdle(() => void loadMarkdown().catch(() => {})), []);
 	const pane = useRef<HTMLElement>(null);
+	// Always mounted, so that screen readers announce what appears in it.
+	const status = useRef<HTMLParagraphElement>(null);
+	const announce = useCallback((text: string) => {
+		if (status.current) status.current.textContent = text;
+	}, []);
 
 	return (
-		<section
-			ref={pane}
-			// Another article starts at the top.
-			key={shownId ?? "none"}
-			className={className}
-			aria-label={t("pane.reader")}
-		>
-			{shownId === null ? (
-				<p className={`${styles.content} ${styles.empty}`}>
-					{t("reader.empty")}
-				</p>
-			) : (
-				<Article
-					route={{ ...route, itemId: shownId }}
-					id={shownId}
-					timeZone={timeZone}
-					pane={pane}
-				/>
-			)}
+		<section ref={pane} className={className} aria-label={t("pane.reader")}>
+			<p ref={status} role="status" className={styles.announce} />
+			<Fragment key={shownId ?? "none"}>
+				{shownId === null ? (
+					<p className={`${styles.content} ${styles.empty}`}>
+						{t("reader.empty")}
+					</p>
+				) : (
+					<Article
+						route={{ ...route, itemId: shownId }}
+						id={shownId}
+						timeZone={timeZone}
+						pane={pane}
+						announce={announce}
+					/>
+				)}
+			</Fragment>
 		</section>
 	);
+}
+
+/** Announces the title of an article opened by Previous or Next, once it
+    has loaded. */
+function useAnnounceStep(
+	id: number,
+	item: Item | undefined,
+	failed: boolean,
+	announce: (text: string) => void,
+) {
+	useEffect(() => {
+		if (!item && !failed) return;
+		if (item && stepOf(id)) announce(item.title);
+		forgetStep(id);
+	}, [id, item, failed, announce]);
 }
 
 function useItem(id: number) {
@@ -140,15 +161,21 @@ type ArticleProps = {
 	id: number;
 	timeZone: string;
 	pane: RefObject<HTMLElement | null>;
+	announce: (text: string) => void;
 };
 
-function Article({ route, id, timeZone, pane }: ArticleProps) {
+function Article({ route, id, timeZone, pane, announce }: ArticleProps) {
 	const isPhone = useMediaQuery(PHONE);
 	const query = useItem(id);
 	const item = query.data;
 	useMarkReadOnOpen(item);
 	useReadingTime(item);
 	useArticleShortcuts(item);
+	useAnnounceStep(id, item, query.isError, announce);
+	// Another article starts at the top.
+	useLayoutEffect(() => {
+		if (pane.current) pane.current.scrollTop = 0;
+	}, [pane]);
 	const cjk = useCjkFont(
 		item ? `${item.title}\n${item.text ?? ""}` : "",
 		item?.lang,

@@ -80,6 +80,8 @@
 .reader {
 	/* The article's text grows with the pane (Reader.module.css). */
 	container-type: inline-size;
+	/* Pulling past its top changes article (pull.ts), never reloads. */
+	overscroll-behavior-y: contain;
 }
 
 .page > :not(.header) {
