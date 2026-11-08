@@ -1,8 +1,19 @@
 import type { Step } from "./step";
 
 /** How far a finger pulls past the article's edge before letting go opens
-    the previous or next article. */
-export const PULL = 80;
+    the previous or next article: about a third of a phone's screen, as the
+    browser's pull-to-refresh, so that a swipe that reads on doesn't. */
+export const PULL = 160;
+
+/** How long the article must have been still at its edge as the touch
+    began, in ms: a swipe that follows the one that reached the end, or that
+    stops a fling there, scrolls on and doesn't pull. */
+export const SETTLE = 300;
+
+// The indicator follows the finger at half its speed, as pull-to-refresh's,
+// and stops a little past the point where letting go opens.
+const FOLLOW = 0.5;
+const FOLLOW_MAX = PULL * 1.25;
 
 // Scrolling back by less than this, as a finger's jitter, keeps the pull.
 const SCROLL_SLOP = 8;
@@ -31,6 +42,17 @@ export function pullOf(
 	return null;
 }
 
+/** Whether a touch at `at` began on an article last scrolled at
+    `scrolled` (both in ms, as event time stamps), so it may pull. */
+export function settled(scrolled: number, at: number): boolean {
+	return at - scrolled >= SETTLE;
+}
+
+/** How far the indicator has moved in, in px, for a pull of `distance`. */
+export function followOf(distance: number): number {
+	return Math.min(distance, FOLLOW_MAX) * FOLLOW;
+}
+
 /** What a pull may open, and what to do once it does. */
 export type PullTarget = {
 	can: Record<Step, boolean>;
@@ -40,13 +62,15 @@ export type PullTarget = {
 /** Calls `onPull` when a finger pulls the article in `element` past its end
     or its top by PULL and lets go, toward a step `can` allows; `target()`
     gives both as they are at that moment. The pull counts only when the
-    article was already at that edge as the touch began, so a fling that
-    runs into the end just stops there. Two fingers, a zoomed page and
-    touches on a toolbar don't pull. Returns the cleanup.
+    article was already at that edge, and still for SETTLE, as the touch
+    began, so a fling that runs into the end just stops there. Two fingers,
+    a zoomed page and touches on a toolbar don't pull. Returns the cleanup.
 
     `hint` shows the pull through its attributes, for its CSS: `data-pull`
-    (the step), `--pull` (0 to 1, how far) and `data-armed` (let go now, it
-    opens). */
+    (the step), `--pull` (0 to 1, how far), `--pull-offset` (how far it
+    has followed the finger), `data-reached` (past PULL) and `data-armed`
+    (past PULL toward a step there is: let go now, it opens). Pulling back
+    under PULL before letting go cancels. */
 export function listenForPull(
 	element: HTMLElement,
 	hint: () => HTMLElement | null,
@@ -55,6 +79,8 @@ export function listenForPull(
 	let start: { x: number; y: number; top: number; edges: Edges } | null = null;
 	let axis: "x" | "y" | null = null;
 	let pull: ReturnType<typeof pullOf> = null;
+	// When the article last scrolled, as an event time stamp.
+	let scrolled = Number.NEGATIVE_INFINITY;
 	const armed = (p: typeof pull) =>
 		p !== null && p.distance >= PULL && target().can[p.step];
 	const show = () => {
@@ -62,11 +88,14 @@ export function listenForPull(
 		if (!shown) return;
 		if (pull === null) {
 			shown.removeAttribute("data-pull");
+			shown.removeAttribute("data-reached");
 			shown.removeAttribute("data-armed");
 			return;
 		}
 		shown.dataset.pull = pull.step;
 		shown.style.setProperty("--pull", `${Math.min(pull.distance / PULL, 1)}`);
+		shown.style.setProperty("--pull-offset", `${followOf(pull.distance)}px`);
+		shown.toggleAttribute("data-reached", pull.distance >= PULL);
 		shown.toggleAttribute("data-armed", armed(pull));
 	};
 	const reset = () => {
@@ -92,7 +121,7 @@ export function listenForPull(
 		axis = null;
 		pull = null;
 		start =
-			edges.atTop || edges.atEnd
+			(edges.atTop || edges.atEnd) && settled(scrolled, event.timeStamp)
 				? { x: touch.clientX, y: touch.clientY, top, edges }
 				: null;
 	};
@@ -121,11 +150,16 @@ export function listenForPull(
 		reset();
 		if (done) target().onPull(done);
 	};
+	const onScroll = (event: Event) => {
+		scrolled = event.timeStamp;
+	};
+	element.addEventListener("scroll", onScroll, { passive: true });
 	element.addEventListener("touchstart", onStart, { passive: true });
 	element.addEventListener("touchmove", onMove, { passive: true });
 	element.addEventListener("touchend", onEnd);
 	element.addEventListener("touchcancel", reset);
 	return () => {
+		element.removeEventListener("scroll", onScroll);
 		element.removeEventListener("touchstart", onStart);
 		element.removeEventListener("touchmove", onMove);
 		element.removeEventListener("touchend", onEnd);

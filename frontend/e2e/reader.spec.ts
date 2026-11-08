@@ -796,10 +796,15 @@ test.describe("on the phone", () => {
 		const toEnd = (page: Page) =>
 			reader(page).evaluate((pane) => pane.scrollTo(0, pane.scrollHeight));
 
+		// A pull counts once the article has stayed at its edge for 0.3 s
+		// (pull.ts SETTLE), as a reader who stops at the end before pulling.
+		const pause = (page: Page) => page.waitForTimeout(400);
+
 		test("past the end opens the next article at its top", async ({ page }) => {
 			const heading = await openSecond(page);
 			await toEnd(page);
-			await drag(page, reader(page), 0, -150);
+			await pause(page);
+			await drag(page, reader(page), 0, -250);
 			await expect(heading).toHaveText("Third");
 			await expect(page).toHaveURL(/\/item\/3$/);
 			expect(await reader(page).evaluate((pane) => pane.scrollTop)).toBe(0);
@@ -831,14 +836,17 @@ test.describe("on the phone", () => {
 
 		test("past the top opens the previous article", async ({ page }) => {
 			const heading = await openSecond(page);
-			await drag(page, reader(page), 0, 150);
+			await pause(page);
+			await drag(page, reader(page), 0, 250);
 			await expect(heading).toHaveText("First");
 		});
 
 		test("a short pull or a fling into the end doesn't", async ({ page }) => {
 			const heading = await openSecond(page);
 			await toEnd(page);
-			await drag(page, reader(page), 0, -40);
+			await pause(page);
+			// Short of the 160 px a pull takes.
+			await drag(page, reader(page), 0, -120);
 			// Scrolled up a little: the fling below runs into the end.
 			await reader(page).evaluate((pane) => pane.scrollBy(0, -200));
 			await drag(page, reader(page), 0, -500);
@@ -851,10 +859,26 @@ test.describe("on the phone", () => {
 			await expect(heading).toHaveText("Second");
 		});
 
+		test("a swipe right after reaching the end scrolls on, not to the next", async ({
+			page,
+		}) => {
+			const heading = await openSecond(page);
+			// As a reader whose swipe reached the end, swiping on at once.
+			await toEnd(page);
+			await drag(page, reader(page), 0, -250);
+			await page.waitForTimeout(300);
+			await expect(heading).toHaveText("Second");
+			// Stopped at the end for a moment, the same pull opens it.
+			await pause(page);
+			await drag(page, reader(page), 0, -250);
+			await expect(heading).toHaveText("Third");
+		});
+
 		test("the label says when there is no next article", async ({ page }) => {
 			await serveItems(page, [item(1, { title: "Only", ...LONG })]);
 			await openArticle(page, "/item/1", "Only");
 			await toEnd(page);
+			await pause(page);
 			const touch = await page.context().newCDPSession(page);
 			const box = await reader(page).boundingBox();
 			const x = (box?.width ?? 0) / 2;
@@ -863,12 +887,15 @@ test.describe("on the phone", () => {
 				type: "touchStart",
 				touchPoints: [{ x, y }],
 			});
-			for (let step = 1; step <= 10; step++) {
-				await touch.send("Input.dispatchTouchEvent", {
+			const move = (dy: number) =>
+				touch.send("Input.dispatchTouchEvent", {
 					type: "touchMove",
-					touchPoints: [{ x, y: y - step * 15 }],
+					touchPoints: [{ x, y: y - dy }],
 				});
-			}
+			for (let step = 1; step <= 8; step++) await move(step * 15);
+			// Not yet past the point where letting go would open it.
+			await expect(page.getByText("No next article")).toBeHidden();
+			for (let step = 9; step <= 14; step++) await move(step * 15);
 			await expect(page.getByText("No next article")).toBeVisible();
 			await touch.send("Input.dispatchTouchEvent", {
 				type: "touchEnd",

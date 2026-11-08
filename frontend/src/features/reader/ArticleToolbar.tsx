@@ -170,6 +170,9 @@ export function PhoneBottomBar({ item, route, pane }: BottomBarProps) {
 			</div>
 			{/* The title is announced once the article opens (ReaderPane). */}
 			<div ref={hint} className={styles.pull} aria-hidden="true">
+				<span className={styles.pullArrow}>
+					<ChevronUpIcon />
+				</span>
 				<span className={styles.pullLabel} data-step="previous">
 					{previous
 						? t("reader.pull.previous", { title: previous.title })
