@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { followOf, PULL, pullOf, SETTLE, settled } from "./pull";
+import { pullOf, SETTLE, settled } from "./pull";
 
 const END = { atTop: false, atEnd: true };
 const TOP = { atTop: true, atEnd: false };
@@ -46,17 +46,5 @@ describe("settled", () => {
 	it("doesn't right after the article scrolled", () => {
 		expect(settled(1000, 1000 + SETTLE - 1)).toBe(false);
 		expect(settled(1000, 1050)).toBe(false);
-	});
-});
-
-describe("followOf", () => {
-	it("follows the finger at half its speed", () => {
-		expect(followOf(0)).toBe(0);
-		expect(followOf(PULL)).toBe(PULL / 2);
-	});
-
-	it("stops a little past where letting go opens", () => {
-		expect(followOf(PULL * 3)).toBe(followOf(PULL * 1.25));
-		expect(followOf(PULL * 3)).toBeGreaterThan(PULL / 2);
 	});
 });

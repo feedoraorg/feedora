@@ -845,8 +845,8 @@ test.describe("on the phone", () => {
 			const heading = await openSecond(page);
 			await toEnd(page);
 			await pause(page);
-			// Short of the 160 px a pull takes.
-			await drag(page, reader(page), 0, -120);
+			// Short of the 100 px a pull takes.
+			await drag(page, reader(page), 0, -60);
 			// Scrolled up a little: the fling below runs into the end.
 			await reader(page).evaluate((pane) => pane.scrollBy(0, -200));
 			await drag(page, reader(page), 0, -500);
@@ -892,10 +892,7 @@ test.describe("on the phone", () => {
 					type: "touchMove",
 					touchPoints: [{ x, y: y - dy }],
 				});
-			for (let step = 1; step <= 8; step++) await move(step * 15);
-			// Not yet past the point where letting go would open it.
-			await expect(page.getByText("No next article")).toBeHidden();
-			for (let step = 9; step <= 14; step++) await move(step * 15);
+			for (let step = 1; step <= 10; step++) await move(step * 15);
 			await expect(page.getByText("No next article")).toBeVisible();
 			await touch.send("Input.dispatchTouchEvent", {
 				type: "touchEnd",

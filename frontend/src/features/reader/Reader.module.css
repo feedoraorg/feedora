@@ -336,65 +336,58 @@
 	white-space: nowrap;
 }
 
-/* The indicator of a pull past the article's end or top (pull.ts), above
-   the bottom bar or below the top bar. As pull-to-refresh's, a round arrow
-   slides in from the edge at half the finger's speed (--pull-offset) and
-   turns as it nears the point where letting go opens (--pull). Past it, the
-   article it opens is named and, when there is one, the arrow fills. */
+/* The label of a pull past the article's end or top (pull.ts), above the
+   bottom bar or below the top bar, with the bottom bar's arrow for its
+   step. It fills as the finger pulls, and turns to the accent once letting
+   go opens the article. */
 .pull {
-	--pull-start: calc(-1 * var(--pull-arrow-size));
-	--pull-arrow-size: 2.5rem;
-
 	position: fixed;
 	inset-inline: var(--space-4);
 	z-index: 2;
 	display: none;
-	flex-direction: column;
-	align-items: center;
-	gap: var(--space-2);
+	justify-content: center;
 	pointer-events: none;
-	opacity: min(1, calc(var(--pull, 0) * 3));
 
 	&[data-pull] {
 		display: flex;
 	}
 
 	&[data-pull="next"] {
-		flex-direction: column-reverse;
 		inset-block-end: calc(
 			var(--bottom-bar-height) +
 			env(safe-area-inset-bottom) +
 			var(--space-3)
 		);
-		transform: translateY(
-			calc(-1 * (var(--pull-start) + var(--pull-offset, 0px)))
-		);
 	}
 
 	&[data-pull="previous"] {
 		inset-block-start: calc(var(--bar-height) + var(--space-3));
-		transform: translateY(calc(var(--pull-start) + var(--pull-offset, 0px)));
 	}
 }
 
-.pullArrow {
-	display: grid;
-	place-items: center;
-	inline-size: var(--pull-arrow-size);
-	block-size: var(--pull-arrow-size);
+.pullLabel {
+	display: none;
+	align-items: center;
+	gap: var(--space-2);
+	max-inline-size: 100%;
+	padding: var(--space-2) var(--space-4);
 	border: 1px solid var(--color-border-strong);
 	border-radius: var(--radius-full);
-	background: var(--color-bg);
+	background: linear-gradient(
+		to right,
+		var(--color-bg-active) calc(var(--pull, 0) * 100%),
+		var(--color-bg) 0
+	);
 	box-shadow: var(--shadow-overlay);
-	color: var(--color-text);
+	font-size: var(--text-sm);
 
 	& svg {
-		/* Upside down at first, pointing the article's way once past. */
-		transform: rotate(calc((1 - var(--pull, 0)) * -180deg));
+		flex: none;
 	}
 
-	.pull[data-pull="previous"] > & svg {
-		transform: rotate(calc(180deg - (1 - var(--pull, 0)) * 180deg));
+	.pull[data-pull="next"] > &[data-step="next"],
+	.pull[data-pull="previous"] > &[data-step="previous"] {
+		display: flex;
 	}
 
 	.pull[data-armed] > & {
@@ -404,23 +397,10 @@
 	}
 }
 
-.pullLabel {
-	display: none;
-	max-inline-size: 100%;
+.pullTitle {
 	overflow: hidden;
-	padding: var(--space-2) var(--space-4);
-	border: 1px solid var(--color-border-strong);
-	border-radius: var(--radius-full);
-	background: var(--color-bg);
-	box-shadow: var(--shadow-overlay);
-	font-size: var(--text-sm);
 	text-overflow: ellipsis;
 	white-space: nowrap;
-
-	.pull[data-reached][data-pull="next"] > &[data-step="next"],
-	.pull[data-reached][data-pull="previous"] > &[data-step="previous"] {
-		display: block;
-	}
 }
 
 /* Previous and Next, at the start of the wide screen's toolbar. */

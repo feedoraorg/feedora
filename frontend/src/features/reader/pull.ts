@@ -1,19 +1,16 @@
 import type { Step } from "./step";
 
 /** How far a finger pulls past the article's edge before letting go opens
-    the previous or next article: about a third of a phone's screen, as the
-    browser's pull-to-refresh, so that a swipe that reads on doesn't. */
-export const PULL = 160;
+    the previous or next article, near Android's pull-to-refresh. */
+export const PULL = 100;
 
 /** How long the article must have been still at its edge as the touch
     began, in ms: a swipe that follows the one that reached the end, or that
     stops a fling there, scrolls on and doesn't pull. */
 export const SETTLE = 300;
 
-// The indicator follows the finger at half its speed, as pull-to-refresh's,
-// and stops a little past the point where letting go opens.
-const FOLLOW = 0.5;
-const FOLLOW_MAX = PULL * 1.25;
+// Phones scroll by fractions of a pixel, so the end may stay this short.
+const EDGE_SLOP = 2;
 
 // Scrolling back by less than this, as a finger's jitter, keeps the pull.
 const SCROLL_SLOP = 8;
@@ -48,11 +45,6 @@ export function settled(scrolled: number, at: number): boolean {
 	return at - scrolled >= SETTLE;
 }
 
-/** How far the indicator has moved in, in px, for a pull of `distance`. */
-export function followOf(distance: number): number {
-	return Math.min(distance, FOLLOW_MAX) * FOLLOW;
-}
-
 /** What a pull may open, and what to do once it does. */
 export type PullTarget = {
 	can: Record<Step, boolean>;
@@ -67,10 +59,8 @@ export type PullTarget = {
     a zoomed page and touches on a toolbar don't pull. Returns the cleanup.
 
     `hint` shows the pull through its attributes, for its CSS: `data-pull`
-    (the step), `--pull` (0 to 1, how far), `--pull-offset` (how far it
-    has followed the finger), `data-reached` (past PULL) and `data-armed`
-    (past PULL toward a step there is: let go now, it opens). Pulling back
-    under PULL before letting go cancels. */
+    (the step), `--pull` (0 to 1, how far) and `data-armed` (let go now, it
+    opens). Pulling back under PULL before letting go cancels. */
 export function listenForPull(
 	element: HTMLElement,
 	hint: () => HTMLElement | null,
@@ -88,14 +78,11 @@ export function listenForPull(
 		if (!shown) return;
 		if (pull === null) {
 			shown.removeAttribute("data-pull");
-			shown.removeAttribute("data-reached");
 			shown.removeAttribute("data-armed");
 			return;
 		}
 		shown.dataset.pull = pull.step;
 		shown.style.setProperty("--pull", `${Math.min(pull.distance / PULL, 1)}`);
-		shown.style.setProperty("--pull-offset", `${followOf(pull.distance)}px`);
-		shown.toggleAttribute("data-reached", pull.distance >= PULL);
 		shown.toggleAttribute("data-armed", armed(pull));
 	};
 	const reset = () => {
@@ -115,8 +102,8 @@ export function listenForPull(
 		}
 		const top = element.scrollTop;
 		const edges = {
-			atTop: top <= 0,
-			atEnd: top + element.clientHeight >= element.scrollHeight - 1,
+			atTop: top <= EDGE_SLOP,
+			atEnd: top + element.clientHeight >= element.scrollHeight - EDGE_SLOP,
 		};
 		axis = null;
 		pull = null;
