@@ -141,7 +141,7 @@ def view_sql(
         join = "JOIN item_state s ON s.item_id = i.id AND s.user_id = :user"
         where = ["s.starred_at IS NOT NULL", "i.hidden_at IS NULL"]
     else:
-        key, item = "i.first_seen_at", "i.id"
+        key, item = "i.listed_at", "i.id"
         join = "LEFT JOIN item_state s ON s.item_id = i.id AND s.user_id = :user"
         where = ["i.hidden_at IS NULL"]
     if of_source:
@@ -157,7 +157,8 @@ def view_sql(
 
 
 def newest_marker(db: sqlite3.Connection) -> str | None:
-    """The newest visible article's place in the Latest order, (first_seen_at, id).
+    """The newest visible arrival, (first_seen_at, id): what "N new" counts after
+    and Mark all as read marks up to, whatever the list's order.
     Ids alone can't mark it: SQLite gives the id of a deleted newest article to
     the next one."""
     row = db.execute(

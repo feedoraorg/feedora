@@ -242,3 +242,27 @@ def test_an_unreadable_migration_rolls_back_as_a_failure(tmp_path, db, migration
         migrate(db.writer, tmp_path / "backups", migrations)
     assert not db.writer.in_transaction
     assert version(db.writer) == 1
+
+
+def test_existing_articles_get_their_listed_time(tmp_path, db, migrations):
+    for path in sorted(MIGRATIONS_DIR.glob("*.sql"))[:5]:
+        add(migrations, path.name, path.read_text())
+    migrate(db.writer, tmp_path / "backups", migrations)
+    db.writer.executemany(
+        "INSERT INTO items (url, url_key, title, published_at, first_seen_at)"
+        " VALUES (?, ?, 'T', ?, '2026-11-01T10:00:00Z')",
+        [
+            ("https://e.com/1", "e.com/1", "2026-10-30T08:00:00Z"),
+            ("https://e.com/2", "e.com/2", None),
+            ("https://e.com/3", "e.com/3", "2026-12-01T00:00:00Z"),
+        ],
+    )
+
+    migrate(db.writer, tmp_path / "backups")
+
+    rows = db.writer.execute("SELECT listed_at FROM items ORDER BY id").fetchall()
+    assert rows == [
+        ("2026-10-30T08:00:00Z",),
+        ("2026-11-01T10:00:00Z",),
+        ("2026-11-01T10:00:00Z",),
+    ]

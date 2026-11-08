@@ -48,7 +48,7 @@ MAX_MATCHES = 100
 
 class Order(StrEnum):
     RELEVANCE = "relevance"  # best match first
-    LATEST = "latest"  # newest first, by first_seen_at
+    LATEST = "latest"  # newest first, by listed_at
 
 
 class Segment(BaseModel):
@@ -125,7 +125,7 @@ def find_page(
     if order is Order.RELEVANCE:
         key, direction, beyond = RANK, "ASC", ">"
     else:
-        key, direction, beyond = "i.first_seen_at", "DESC", "<"
+        key, direction, beyond = "i.listed_at", "DESC", "<"
     where = ["items_fts MATCH :match", "i.hidden_at IS NULL"]
     if filters.source is not None:
         where.append(

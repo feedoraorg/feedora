@@ -168,6 +168,28 @@ def test_oldest_first_pages_the_other_way_and_ends_with_new_arrivals(
     assert source == [[n for n in range(1, 61) if (n - 1) % 3 == 0]]
 
 
+def test_latest_interleaves_the_sources_by_publication_date_capped_at_arrival(
+    run, app, asgi_get
+):
+    async def body(db, headers):
+        one, other = add_source(db), add_source(db)
+        later = NOW + timedelta(minutes=30)
+        # Two fetches, one per source, each a block of arrivals.
+        a9 = add_item(db, one, 1, NOW, published=NOW - timedelta(hours=1))
+        a7 = add_item(db, one, 2, NOW, published=NOW - timedelta(hours=3))
+        b8 = add_item(db, other, 3, later, published=NOW - timedelta(hours=2))
+        undated = add_item(db, other, 4, later)
+        # A date after the arrival counts as the arrival.
+        future = add_item(db, other, 5, later, published=NOW + timedelta(days=1))
+        newest = await all_pages(app, asgi_get, headers, "view=stream")
+        oldest = await all_pages(app, asgi_get, headers, "view=stream&order=oldest")
+        return [a9, a7, b8, undated, future], newest, oldest
+
+    (a9, a7, b8, undated, future), newest, oldest = run(body)
+    assert newest == [[future, undated, a9, b8, a7]]
+    assert oldest == [[a7, b8, a9, undated, future]]
+
+
 def test_a_full_last_page_ends_the_list(run, app, asgi_get):
     async def body(db, headers):
         source = add_source(db)

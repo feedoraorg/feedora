@@ -21,9 +21,12 @@ def add_source(db, title="A source", custom_title=None) -> int:
     return source_id
 
 
-def add_item(db, source_id, n, seen=NOW, url=None, title=None) -> int:
+def add_item(db, source_id, n, seen=NOW, url=None, title=None, published=None) -> int:
     entry = Entry(
-        guid=f"g{n}", url=url or f"https://example.com/{n}", title=title or f"A{n}"
+        guid=f"g{n}",
+        url=url or f"https://example.com/{n}",
+        title=title or f"A{n}",
+        published_at=published,
     )
     return store_entry(db, source_id, entry, seen).item_id
 
@@ -56,14 +59,15 @@ def fill_large(db, big: int, sparse: int) -> None:
     starred."""
     with transaction(db):
         db.executemany(
-            "INSERT INTO items (id, url, url_key, title, first_seen_at)"
-            " VALUES (?, ?, ?, ?, ?)",
+            "INSERT INTO items (id, url, url_key, title, first_seen_at, listed_at)"
+            " VALUES (?, ?, ?, ?, ?, ?)",
             (
                 (
                     n,
                     f"https://e.com/{n}",
                     f"e.com/{n}",
                     f"Title {n}",
+                    db_time(NOW + timedelta(seconds=n * 60)),
                     db_time(NOW + timedelta(seconds=n * 60)),
                 )
                 for n in range(1, LARGE + 1)

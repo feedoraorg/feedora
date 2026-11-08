@@ -104,8 +104,9 @@ def store_entry(
                 rule_id = hide(key, entry, now)
                 [item_id] = connection.execute(
                     "INSERT INTO items (url, url_key, title, author, published_at,"
-                    " first_seen_at, feed_content_z, lang, hidden_by_rule_id,"
-                    " hidden_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+                    " first_seen_at, listed_at, feed_content_z, lang,"
+                    " hidden_by_rule_id, hidden_at)"
+                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
                     " RETURNING id",
                     (
                         entry.url,
@@ -114,6 +115,9 @@ def store_entry(
                         entry.author,
                         published_at,
                         seen_at,
+                        # The Latest order's time: a date after the arrival
+                        # counts as the arrival.
+                        min(published_at or seen_at, seen_at),
                         content,
                         entry.lang,
                         rule_id,
