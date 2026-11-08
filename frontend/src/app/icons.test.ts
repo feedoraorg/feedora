@@ -198,13 +198,13 @@ describe("web app manifest", () => {
 		);
 	});
 
-	test("opens the app standalone at the URL it is served from", () => {
+	test("opens the app fullscreen at the URL it is served from", () => {
 		expect(manifest).toMatchObject({
 			name: "Feedora",
 			short_name: "Feedora",
 			start_url: "/",
 			scope: "/",
-			display: "standalone",
+			display: "fullscreen",
 		});
 	});
 
