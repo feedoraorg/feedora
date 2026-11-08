@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
-import type { FieldVitals, Source, SystemOverview } from "../src/lib/apiTypes";
+import type { Source, SystemOverview } from "../src/lib/apiTypes";
 import { settled } from "./settled";
 import { serveStatus, VERSION } from "./status";
 
@@ -77,15 +77,6 @@ const OVERVIEW: SystemOverview = {
 	],
 };
 
-const VITALS: FieldVitals = {
-	vitals: [
-		{ metric: "LCP", device: "phone", p75: 1240 },
-		{ metric: "LCP", device: "desktop", p75: 2800 },
-		{ metric: "INP", device: "phone", p75: 520 },
-		{ metric: "CLS", device: "phone", p75: 0.004 },
-	],
-};
-
 async function serveSystem(
 	page: Page,
 	overview: SystemOverview,
@@ -107,7 +98,6 @@ async function serveSystem(
 	await page.route("/api/database", (route) =>
 		route.fulfill({ json: { size: 102_500_000, unused: 3_200_000 } }),
 	);
-	await page.route("/api/vitals", (route) => route.fulfill({ json: VITALS }));
 }
 
 test("the System page shows sources, jobs, problems and the version", async ({
@@ -142,11 +132,6 @@ test("the System page shows sources, jobs, problems and the version", async ({
 	await expect(problems.getByRole("listitem").nth(1)).toContainText(
 		"source=2 status=503",
 	);
-	const vitals = page.getByRole("region", { name: "Speed" });
-	await expect(vitals).toContainText(
-		"PhoneLCP 1.2 s · INP 520 ms · CLS 0.00Poor",
-	);
-	await expect(vitals).toContainText("DesktopLCP 2.8 sNeeds improvement");
 	await expect(page.getByText(VERSION, { exact: true })).toBeVisible();
 	// No notice: the device uses the same time zone.
 	await expect(page.getByRole("region", { name: "Notices" })).toHaveCount(0);

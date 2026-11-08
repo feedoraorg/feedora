@@ -219,7 +219,7 @@ def hidden_at(db, item_id, at: datetime) -> None:
     )
 
 
-def test_a_run_purges_hidden_articles_expired_sessions_and_old_vitals(world, caplog):
+def test_a_run_purges_hidden_articles_and_expired_sessions(world, caplog):
     db = world.db
     now = utc("2026-11-06T03:00:00Z")
     source = add_source(db)
@@ -239,12 +239,6 @@ def test_a_run_purges_hidden_articles_expired_sessions_and_old_vitals(world, cap
             "INSERT INTO item_state (user_id, item_id, read_at) VALUES (1, ?, ?)",
             (item, db_time(now)),
         )
-    for days in (91, 89):
-        db.execute(
-            "INSERT INTO web_vitals (metric, value, device, page, created_at)"
-            " VALUES ('LCP', ?, 'phone', 'list', ?)",
-            (days, db_time(now - timedelta(days=days))),
-        )
     with caplog.at_level(logging.INFO, logger="feedora.system.housekeeping"):
         housekeep(db, now, merge_index=True)
 
@@ -262,12 +256,7 @@ def test_a_run_purges_hidden_articles_expired_sessions_and_old_vitals(world, cap
     assert db.execute("SELECT count(*) FROM sessions").fetchone() == (1,)
     [record] = [r for r in caplog.records if r.message == "Housekeeping done"]
     fields = record.__dict__["fields"]
-    assert db.execute("SELECT value FROM web_vitals").fetchall() == [(89.0,)]
-    assert (
-        fields["purged_articles"],
-        fields["expired_sessions"],
-        fields["purged_vitals"],
-    ) == (1, 1, 1)
+    assert (fields["purged_articles"], fields["expired_sessions"]) == (1, 1)
 
 
 def test_a_run_hands_every_free_page_back(world):

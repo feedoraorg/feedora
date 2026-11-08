@@ -1,11 +1,10 @@
 """Housekeeping: once a day, at 04:00 in the app time zone, delete what Feedora
 no longer needs and tidy the database.
 
-Each run purges the articles hidden more than 30 days ago, the expired sessions
-and the Web Vitals measured more than 90 days ago, then runs `PRAGMA optimize`
-(fresher statistics for the query planner) and `PRAGMA incremental_vacuum` (free
-pages handed back to the file system). Sunday's run also merges the search
-index's segments, which every write adds to.
+Each run purges the articles hidden more than 30 days ago and the expired
+sessions, then runs `PRAGMA optimize` (fresher statistics for the query planner)
+and `PRAGMA incremental_vacuum` (free pages handed back to the file system).
+Sunday's run also merges the search index's segments, which every write adds to.
 
 The next run is stored in the instance settings as UTC, so a run missed while
 Feedora was stopped happens at the next start. Between runs the loop's passes
@@ -26,7 +25,6 @@ from feedora.auth.sessions import delete_expired_sessions
 from feedora.core.db import db_time
 from feedora.core.jobs import Pass
 from feedora.filters.hidden import purge_hidden
-from feedora.vitals.routes import purge_vitals
 
 HOUSEKEEPING_JOB = "housekeeping"
 # The local time of the daily run, when nobody reads.
@@ -90,7 +88,6 @@ def housekeep(db: sqlite3.Connection, now: datetime, merge_index: bool) -> None:
     start = perf_counter()
     articles = purge_hidden(db, now)
     sessions = delete_expired_sessions(db, now)
-    vitals = purge_vitals(db, now)
     if merge_index:
         db.execute("INSERT INTO items_fts (items_fts) VALUES ('optimize')")
     db.execute("PRAGMA optimize")
@@ -99,7 +96,6 @@ def housekeep(db: sqlite3.Connection, now: datetime, merge_index: bool) -> None:
     fields = {
         "purged_articles": articles,
         "expired_sessions": sessions,
-        "purged_vitals": vitals,
         "merged_index": merge_index,
         "ms": round((perf_counter() - start) * 1000),
     }

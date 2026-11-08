@@ -266,3 +266,21 @@ def test_existing_articles_get_their_listed_time(tmp_path, db, migrations):
         ("2026-11-01T10:00:00Z",),
         ("2026-11-01T10:00:00Z",),
     ]
+
+
+def test_upgrade_drops_the_web_vitals_table(tmp_path, db, migrations):
+    for path in sorted(MIGRATIONS_DIR.glob("*.sql"))[:6]:
+        add(migrations, path.name, path.read_text())
+    migrate(db.writer, tmp_path / "backups", migrations)
+    db.writer.execute(
+        "INSERT INTO web_vitals (metric, value, device, page, created_at)"
+        " VALUES ('LCP', 900, 'phone', 'list', '2026-11-01T10:00:00Z')"
+    )
+
+    migrate(db.writer, tmp_path / "backups")
+
+    assert "web_vitals" not in tables(db.writer)
+    indexes = db.writer.execute(
+        "SELECT name FROM sqlite_schema WHERE name = 'web_vitals_created_at'"
+    ).fetchall()
+    assert indexes == []

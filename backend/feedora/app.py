@@ -39,7 +39,6 @@ from feedora.system.housekeeping import (
     RETRY_AFTER_ERROR_SECONDS,
     HousekeepingLoop,
 )
-from feedora.vitals import routes as vitals
 
 log = logging.getLogger(__name__)
 
@@ -116,7 +115,6 @@ def create_app(config: Config | None = None, static_dir: Path = STATIC_DIR) -> F
     signed_in.include_router(hidden.router)
     signed_in.include_router(filters.router)
     signed_in.include_router(settings.router)
-    signed_in.include_router(vitals.router)
     app.include_router(signed_in)
     # Last, since its fallback answers every path the routes above don't.
     if static_dir.is_dir():
