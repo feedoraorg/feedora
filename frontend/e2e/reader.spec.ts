@@ -704,20 +704,39 @@ test.describe("on the phone", () => {
 	test.describe("pulling past the article's edge", () => {
 		const LONG = { text: TEXT.repeat(8), word_count: 3000 };
 
+		/** Opens `url`, then `open()` when given, and waits for the article
+		    and for the pull's code, which loads with the bottom bar. */
+		async function openArticle(
+			page: Page,
+			url: string,
+			title: string,
+			open?: () => Promise<void>,
+		) {
+			const pullLoaded = page.waitForResponse((response) =>
+				/\/pull-[^/]*\.js$/.test(response.url()),
+			);
+			await page.goto(url);
+			await open?.();
+			const heading = reader(page).getByRole("heading", { level: 2 });
+			await expect(heading).toHaveText(title);
+			// The text too, which sets where the article ends.
+			await expect(reader(page)).toContainText("Ce qui change");
+			await pullLoaded;
+			return heading;
+		}
+
 		async function openSecond(page: Page) {
 			await serveItems(page, [
 				item(1, { title: "First", ...LONG }),
 				item(2, { title: "Second", ...LONG }),
 				item(3, { title: "Third", ...LONG }),
 			]);
-			await page.goto("/");
-			await page
-				.getByRole("region", { name: "Articles" })
-				.getByRole("link", { name: /Second/ })
-				.click();
-			const heading = reader(page).getByRole("heading", { level: 2 });
-			await expect(heading).toHaveText("Second");
-			return heading;
+			return openArticle(page, "/", "Second", () =>
+				page
+					.getByRole("region", { name: "Articles" })
+					.getByRole("link", { name: /Second/ })
+					.click(),
+			);
 		}
 
 		const toEnd = (page: Page) =>
@@ -780,7 +799,7 @@ test.describe("on the phone", () => {
 
 		test("the label says when there is no next article", async ({ page }) => {
 			await serveItems(page, [item(1, { title: "Only", ...LONG })]);
-			await page.goto("/item/1");
+			await openArticle(page, "/item/1", "Only");
 			await toEnd(page);
 			const touch = await page.context().newCDPSession(page);
 			const box = await reader(page).boundingBox();
