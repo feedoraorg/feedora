@@ -107,13 +107,15 @@ function useItem(id: number) {
 	});
 }
 
-/** Marks the article read once it is open, at once in every list. */
+/** Marks the article read once it is open, at once in every list. Decided
+    once, as it first loads: Mark as unread then keeps it unread. */
 function useMarkReadOnOpen(item: Item | undefined) {
 	const changeState = useChangeState();
-	const marked = useRef(false);
+	const decided = useRef(false);
 	useEffect(() => {
-		if (!item || item.read || marked.current) return;
-		marked.current = true;
+		if (!item || decided.current) return;
+		decided.current = true;
+		if (item.read) return;
 		changeState(
 			item.id,
 			{ read: true, read_via: "open" },

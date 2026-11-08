@@ -417,6 +417,23 @@ test("Mark as unread keeps the article open", async ({ page, isMobile }) => {
 	}
 });
 
+test("Mark as unread on an article that was already read keeps it unread", async ({
+	page,
+}) => {
+	const changes = await serveItems(page, [item(1, { read: true })]);
+	await page.goto("/item/1");
+	const more = reader(page).getByRole("button", { name: "More actions" });
+	await more.click();
+	await page.getByRole("menuitem", { name: "Mark as unread" }).click();
+	await expect.poll(() => changes).toEqual([[1, { read: false }]]);
+	await page.waitForLoadState("networkidle");
+	expect(changes).toEqual([[1, { read: false }]]);
+	await more.click();
+	await expect(
+		page.getByRole("menuitem", { name: "Mark as read" }),
+	).toBeVisible();
+});
+
 test("the keyboard opens the menu on its first or last item, and Escape returns", async ({
 	page,
 }) => {
