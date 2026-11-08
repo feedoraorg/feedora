@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import type { Key } from "react-aria-components";
 import { goBack, type ListRoute } from "../../app/router";
+import { viewName } from "../../app/title";
 import type { Item, StateChange } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
 import { useShortcut } from "../../lib/shortcuts";
@@ -21,9 +22,11 @@ import { Toolbar } from "../../ui/Toolbar";
 import { showToast } from "../../ui/toasts";
 import { useShownList } from "../list/shownList";
 import { type KnownState, knownState, useChangeState } from "../list/state";
+import { useSources } from "../sources/useSources";
+import { useStatus } from "../status/useStatus";
 import type { PullTarget } from "./pull";
 import styles from "./Reader.module.css";
-import { barHidden, isWebUrl, neighbors } from "./reader";
+import { barHidden, isWebUrl, neighbors, unreadLeft } from "./reader";
 import { openStep, type Step, stepFocus } from "./step";
 import { textChanges, useTextChange } from "./textChange";
 
@@ -43,10 +46,34 @@ export function ArticleToolbar({
 			<span className={styles.toolbarSteps}>
 				<StepButton step="previous" steps={steps} />
 				<StepButton step="next" steps={steps} />
+				<UnreadLeft route={route} />
 			</span>
 			<StateButtons item={item} />
 			<EndButtons item={item} />
 		</Toolbar>
+	);
+}
+
+/** "12 left": the unread articles left in the view, beside Previous and
+    Next. It follows each change of state and the status poll, quietly:
+    opening the next article already announces its title. */
+function UnreadLeft({ route }: { route: ListRoute }) {
+	const left = unreadLeft(route, useStatus().data);
+	const view = viewName(route, useSources().data);
+	if (left === null || view === null) return null;
+	const label =
+		left === 0
+			? t("reader.left.label.none", { view })
+			: left === 1
+				? t("reader.left.label.one", { view })
+				: t("reader.left.label.many", { count: left, view });
+	return (
+		<span className={styles.left}>
+			<span aria-hidden="true">
+				{left === 0 ? t("reader.left.none") : t("reader.left", { count: left })}
+			</span>
+			<span className={styles.hiddenLabel}>{label}</span>
+		</span>
 	);
 }
 
@@ -62,6 +89,7 @@ export function PhoneTopBar({
 				icon={<ArrowLeftIcon />}
 				onPress={() => goBack({ ...route, itemId: null })}
 			/>
+			<UnreadLeft route={route} />
 			<EndButtons item={item} />
 		</Toolbar>
 	);

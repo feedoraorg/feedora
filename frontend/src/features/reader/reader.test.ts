@@ -1,5 +1,13 @@
 import { expect, test } from "vitest";
-import { barHidden, discussion, isWebUrl, neighbors, textNote } from "./reader";
+import type { Status } from "../../lib/apiTypes";
+import {
+	barHidden,
+	discussion,
+	isWebUrl,
+	neighbors,
+	textNote,
+	unreadLeft,
+} from "./reader";
 
 test("notes texts that aren't the full article", () => {
 	const note = (
@@ -62,4 +70,20 @@ test("the bottom bar hides on reading on and shows on scrolling back", () => {
 	expect(barHidden(false, 3, false)).toBe(false);
 	// At the end of the article it shows.
 	expect(barHidden(true, 40, true)).toBe(false);
+});
+
+test("counts the unread articles left in the view, less the new ones", () => {
+	const status = {
+		unread: { stream: 12, sources: [{ id: 2, count: 4 }] },
+		new: { stream: 3, sources: [{ id: 2, count: 4 }] },
+	} as Status;
+	expect(unreadLeft({ view: "stream", itemId: 1 }, status)).toBe(9);
+	// Every unread article of the source arrived after its list loaded.
+	expect(unreadLeft({ view: "source", id: 2, itemId: 1 }, status)).toBe(0);
+	expect(unreadLeft({ view: "source", id: 5, itemId: 1 }, status)).toBe(0);
+	// Starred and search have no unread count.
+	expect(unreadLeft({ view: "starred", itemId: 1 }, status)).toBeNull();
+	expect(unreadLeft({ view: "search", q: "x", itemId: 1 }, status)).toBeNull();
+	// Nor is there one before the status loads.
+	expect(unreadLeft({ view: "stream", itemId: 1 })).toBeNull();
 });

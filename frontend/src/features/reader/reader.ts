@@ -1,4 +1,6 @@
-import type { Item } from "../../lib/apiTypes";
+import type { ListRoute } from "../../app/router";
+import type { Item, Status } from "../../lib/apiTypes";
+import { listViewOf, markAllCount } from "../list/items";
 
 type Markdown = typeof import("./markdown");
 
@@ -96,4 +98,14 @@ export function barHidden(
 	if (delta > SCROLL_SLOP) return true;
 	if (delta < -SCROLL_SLOP) return false;
 	return hidden;
+}
+
+/** The unread articles left to read in the view the article opened from,
+    as Mark all as read counts them: the open one is read already, and
+    arrivals not in the list yet wait for Refresh. Null in views without an
+    unread count (Starred, search) and until the status loads. */
+export function unreadLeft(route: ListRoute, status?: Status): number | null {
+	const view = listViewOf(route);
+	if (!view || view.view === "starred" || !status) return null;
+	return markAllCount(view, status);
 }

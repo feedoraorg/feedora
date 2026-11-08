@@ -2,7 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import type { Item, ItemRow, Source } from "../src/lib/apiTypes";
 import { settled } from "./settled";
-import { serveStatus } from "./status";
+import { isStatus, serveStatus, status } from "./status";
 import { drag } from "./touch";
 
 // The app targets WCAG 2.2 AA.
@@ -622,6 +622,60 @@ test("the toolbar's Previous and Next go through the list", async ({
 	await expect(next).toBeFocused();
 	await next.hover();
 	await expect(page.getByRole("tooltip")).toHaveText("Next article · j");
+});
+
+test("beside Previous and Next, the unread articles left in the view", async ({
+	page,
+}) => {
+	const items = [
+		item(1, { title: "First" }),
+		item(2, { title: "Second" }),
+		item(3, { title: "Third" }),
+	];
+	const changes = await serveItems(page, items);
+	// The server's unread count follows the article states changed.
+	await page.route(isStatus, (route) => {
+		const read = new Map<number, boolean>();
+		for (const [id, change] of changes as [number, { read?: boolean }][]) {
+			if (change.read !== undefined) read.set(id, change.read);
+		}
+		const unread = items.filter((i) => !read.get(i.id)).length;
+		return route.fulfill({
+			json: status({ unread: { stream: unread, sources: [] } }),
+		});
+	});
+	await page.goto("/");
+	await page
+		.getByRole("region", { name: "Articles" })
+		.getByRole("link", { name: /First/ })
+		.click();
+	// Opening the article marked it read.
+	await expect(reader(page).getByText("2 left")).toBeVisible();
+	await expect(
+		reader(page).getByText("2 unread articles left in Stream"),
+	).toBeAttached();
+	await reader(page).getByRole("button", { name: "Next article" }).click();
+	await expect(reader(page).getByText("1 left")).toBeVisible();
+	await expect(
+		reader(page).getByText("1 unread article left in Stream"),
+	).toBeAttached();
+	await reader(page).getByRole("button", { name: "Next article" }).click();
+	await expect(reader(page).getByText("All read")).toBeVisible();
+	await reader(page).getByRole("button", { name: "More actions" }).click();
+	await page.getByRole("menuitem", { name: "Mark as unread" }).click();
+	await expect(reader(page).getByText("1 left")).toBeVisible();
+	expect(
+		await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze(),
+	).toHaveProperty("violations", []);
+});
+
+test("Starred shows no unread articles left", async ({ page }) => {
+	await serveItems(page, [item(1, { title: "First", starred: true })]);
+	await page.goto("/starred/item/1");
+	await expect(reader(page).getByRole("heading", { level: 2 })).toHaveText(
+		"First",
+	);
+	await expect(reader(page).getByText(/ left$|All read/)).toHaveCount(0);
 });
 
 test.describe("on the phone", () => {
