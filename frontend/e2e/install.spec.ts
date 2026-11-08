@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 // What Chromium needs before it offers "Install app": a manifest that parses
-// with no errors, a name, a standalone or fullscreen display, a start URL in scope and icons
+// with no errors, a name, a standalone display, a start URL in scope and icons
 // that load. Page.getInstallabilityErrors no longer reports anything, so the
 // test reads the manifest as Chromium resolved it and loads its icons.
 test("Chromium can install the app", async ({ page, baseURL }) => {
@@ -13,7 +13,7 @@ test("Chromium can install the app", async ({ page, baseURL }) => {
 	expect(errors).toEqual([]);
 	expect(manifest).toMatchObject({
 		name: "Feedora",
-		display: "kFullscreen",
+		display: "kStandalone",
 		startUrl: `${baseURL}/`,
 		scope: `${baseURL}/`,
 	});

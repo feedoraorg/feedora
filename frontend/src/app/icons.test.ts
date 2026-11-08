@@ -198,18 +198,20 @@ describe("web app manifest", () => {
 		);
 	});
 
-	test("opens the app fullscreen at the URL it is served from", () => {
+	test("opens the app standalone at the URL it is served from", () => {
 		expect(manifest).toMatchObject({
 			name: "Feedora",
 			short_name: "Feedora",
 			start_url: "/",
 			scope: "/",
-			display: "fullscreen",
+			display: "standalone",
 		});
 	});
 
-	test("takes its colors from the light theme's background", () => {
-		expect(manifest.background_color).toBe(lightBg);
+	// Android paints the installed app's navigation bar and splash screen
+	// with background_color, read at install, so it can't follow the theme.
+	test("paints the navigation bar dark and the toolbar light", () => {
+		expect(manifest.background_color).toBe(darkBg);
 		expect(manifest.theme_color).toBe(lightBg);
 	});
 
