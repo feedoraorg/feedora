@@ -733,6 +733,29 @@ test.describe("on the phone", () => {
 			await expect(reader(page).getByRole("status")).toHaveText("Third");
 		});
 
+		test("the installed app never takes the pull at the top as a reload", async ({
+			page,
+		}) => {
+			// The reader fills the screen, so Chrome treats it as the page's own
+			// scroller and reads overscroll-behavior from the document: without
+			// it, pull-to-refresh takes the gesture and cancels the pull.
+			const behavior = () =>
+				page.evaluate(
+					() => getComputedStyle(document.documentElement).overscrollBehaviorY,
+				);
+			await serveItems(page, [item(1, { title: "First" })]);
+			await page.goto("/");
+			expect(await behavior()).toBe("auto");
+			await page
+				.getByRole("region", { name: "Articles" })
+				.getByRole("link", { name: /First/ })
+				.click();
+			await expect(
+				reader(page).getByRole("heading", { level: 2 }),
+			).toBeVisible();
+			expect(await behavior()).toBe("contain");
+		});
+
 		test("past the top opens the previous article", async ({ page }) => {
 			const heading = await openSecond(page);
 			await drag(page, reader(page), 0, 150);

@@ -84,6 +84,12 @@
 	overscroll-behavior-y: contain;
 }
 
+/* On a phone the open reader fills the screen, so Chrome scrolls it as the
+   page itself and reads overscroll-behavior from the document. */
+:root:has(.panes[data-reader="open"]) {
+	overscroll-behavior-y: contain;
+}
+
 .page > :not(.header) {
 	padding: var(--space-4) var(--space-8);
 }
