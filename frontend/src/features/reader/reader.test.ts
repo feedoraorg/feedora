@@ -45,10 +45,12 @@ test("only http(s) URLs are web pages", () => {
 });
 
 test("finds the articles around the open one", () => {
-	expect(neighbors([4, 7, 9], 7)).toEqual({ previous: 4, next: 9 });
-	expect(neighbors([4, 7, 9], 4)).toEqual({ previous: null, next: 7 });
-	expect(neighbors([4, 7, 9], 9)).toEqual({ previous: 7, next: null });
-	expect(neighbors([4, 7, 9], 5)).toEqual({ previous: null, next: null });
+	const list = [4, 7, 9].map((id) => ({ id, title: `T${id}` }));
+	const [a, b, c] = list;
+	expect(neighbors(list, 7)).toEqual({ previous: a, next: c });
+	expect(neighbors(list, 4)).toEqual({ previous: null, next: b });
+	expect(neighbors(list, 9)).toEqual({ previous: b, next: null });
+	expect(neighbors(list, 5)).toEqual({ previous: null, next: null });
 	expect(neighbors([], 5)).toEqual({ previous: null, next: null });
 });
 

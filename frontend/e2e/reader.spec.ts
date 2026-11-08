@@ -590,6 +590,40 @@ test("Use feed text shows the feed's own text", async ({ page }) => {
 	await expect(reader(page)).toContainText("Le texte du flux.");
 });
 
+test("the toolbar's Previous and Next go through the list", async ({
+	page,
+	isMobile,
+}) => {
+	test.skip(isMobile, "the phone has its own bar");
+	await serveItems(page, [
+		item(1, { title: "First" }),
+		item(2, { title: "Second" }),
+	]);
+	await page.goto("/");
+	await page
+		.getByRole("region", { name: "Articles" })
+		.getByRole("link", { name: /First/ })
+		.click();
+	const bar = toolbar(page);
+	const heading = reader(page).getByRole("heading", { level: 2 });
+	const previous = bar.getByRole("button", { name: "Previous article" });
+	const next = bar.getByRole("button", { name: "Next article" });
+	await expect(previous).toBeDisabled();
+	await next.click();
+	await expect(heading).toHaveText("Second");
+	await expect(page).toHaveURL(/\/item\/2$/);
+	await expect(next).toBeDisabled();
+	// Next is disabled at the end of the list: Previous takes the focus.
+	await expect(previous).toBeFocused();
+	await expect(reader(page).getByRole("status")).toHaveText("Second");
+	await page.keyboard.press("Enter");
+	await expect(heading).toHaveText("First");
+	await expect(previous).toBeDisabled();
+	await expect(next).toBeFocused();
+	await next.hover();
+	await expect(page.getByRole("tooltip")).toHaveText("Next article · j");
+});
+
 test.describe("on the phone", () => {
 	test.skip(({ isMobile }) => !isMobile, "the phone's bars");
 

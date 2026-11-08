@@ -67,15 +67,18 @@ export function discussion(
 	return null;
 }
 
-/** The articles before and after `id` in the loaded list, null at either end
-    or when the article isn't in it. */
-export function neighbors(
-	ids: readonly number[],
+/** The articles before and after article `id` in the loaded list, null at
+    either end or when the article isn't in it. */
+export function neighbors<T extends { id: number }>(
+	articles: readonly T[],
 	id: number,
-): { previous: number | null; next: number | null } {
-	const index = ids.indexOf(id);
+): { previous: T | null; next: T | null } {
+	const index = articles.findIndex((article) => article.id === id);
 	if (index < 0) return { previous: null, next: null };
-	return { previous: ids[index - 1] ?? null, next: ids[index + 1] ?? null };
+	return {
+		previous: articles[index - 1] ?? null,
+		next: articles[index + 1] ?? null,
+	};
 }
 
 // Scrolling less than this, as a finger's jitter, changes nothing.

@@ -19,10 +19,12 @@ import type { ItemRow as Row, SearchRow } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
 import { useShortcut } from "../../lib/shortcuts";
 import { Button } from "../../ui/Button";
+import { openStep, type Step } from "../reader/step";
 import { isNetworkError, setStatusSince } from "../status/status";
 import styles from "./ItemList.module.css";
 import { ItemRow } from "./ItemRow";
 import { itemsKey, stepTo } from "./items";
+import { showList } from "./shownList";
 import { useSwipeActions } from "./swipe";
 
 /** The articles of a list view in its chosen order, 50 more each time the
@@ -126,6 +128,7 @@ export function Rows({ route, query, empty, timeZone, scrollRoot }: RowsProps) {
 	const end = useRef<HTMLDivElement>(null);
 	const rows = useRef<HTMLOListElement>(null);
 	useListShortcuts(route, data?.pages, rows);
+	useShowList(data?.pages, canLoadMore ? fetchNextPage : null);
 
 	useEffect(() => {
 		const target = end.current;
@@ -177,6 +180,24 @@ export function Rows({ route, query, empty, timeZone, scrollRoot }: RowsProps) {
 	);
 }
 
+/** Shows the rows to the reader, for its Previous and Next. */
+function useShowList(
+	pages: readonly RowPage[] | undefined,
+	fetchNextPage: (() => Promise<unknown>) | null,
+) {
+	useEffect(() => {
+		const articles =
+			pages?.flatMap((page) =>
+				page.items.map(({ id, title }) => ({ id, title })),
+			) ?? [];
+		showList({
+			articles,
+			loadMore: fetchNextPage && (() => void fetchNextPage()),
+		});
+	}, [pages, fetchNextPage]);
+	useEffect(() => () => showList(null), []);
+}
+
 /** `j` and `k` open the next and previous article, `o` the focused one,
     and `o` or Enter the first when none is open. */
 function useListShortcuts(
@@ -188,10 +209,12 @@ function useListShortcuts(
 		() => pages?.flatMap((page) => page.items.map((item) => item.id)) ?? [],
 		[pages],
 	);
-	const open = (id: number | null) => {
+	const open = (id: number | null, step?: Step) => {
 		if (id === null) return;
 		// With an article open, the next takes its place: Back still closes it.
-		navigate({ ...route, itemId: id }, { replace: route.itemId !== null });
+		if (route.itemId !== null && step)
+			openStep(route, id, step, { focus: false });
+		else navigate({ ...route, itemId: id }, { replace: route.itemId !== null });
 		const link = rows.current?.querySelector<HTMLElement>(
 			`li[data-id="${id}"] a`,
 		);
@@ -202,8 +225,10 @@ function useListShortcuts(
 		// Scrolling also loads the next page near the end.
 		link?.scrollIntoView({ block: "nearest" });
 	};
-	useShortcut("next", () => open(stepTo(ids, route.itemId, 1)));
-	useShortcut("previous", () => open(stepTo(ids, route.itemId, -1)));
+	useShortcut("next", () => open(stepTo(ids, route.itemId, 1), "next"));
+	useShortcut("previous", () =>
+		open(stepTo(ids, route.itemId, -1), "previous"),
+	);
 	useShortcut("open", () => {
 		const focused = document.activeElement?.closest("li[data-id]");
 		if (focused && rows.current?.contains(focused)) {

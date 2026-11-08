@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
-import type { SearchPage, SearchRow, Source } from "../src/lib/apiTypes";
+import type { Item, SearchPage, SearchRow, Source } from "../src/lib/apiTypes";
 import { settled } from "./settled";
 import { serveStatus } from "./status";
 
@@ -77,6 +77,34 @@ async function serveSearch(
 
 function results(page: Page) {
 	return page.getByRole("region", { name: "Articles" });
+}
+
+/** Serves the article of each row in `rows`, and accepts state changes. */
+async function serveArticles(page: Page, rows: SearchRow[]) {
+	await page.route(/\/api\/items\/\d+(\/state)?$/, (route) => {
+		const request = route.request();
+		if (request.method() === "PUT") {
+			return route.fulfill({
+				json: { read: true, starred: false, feedback: null },
+			});
+		}
+		const id = Number(/\/items\/(\d+)/.exec(request.url())?.[1]);
+		const found = rows.find((r) => r.id === id);
+		const item: Item | undefined = found && {
+			...found,
+			author: null,
+			sources: [{ id: 1, title: "Le Monde", comments_url: null }],
+			text: "Le texte.",
+			content_from: "page",
+			has_feed_text: false,
+			lang: "fr",
+			word_count: 2,
+			feedback: null,
+		};
+		return item
+			? route.fulfill({ json: item })
+			: route.fulfill({ status: 404 });
+	});
 }
 
 for (const colorScheme of ["light", "dark"] as const) {
@@ -209,4 +237,25 @@ test("an opened result keeps the search", async ({ page, isMobile }) => {
 			"page",
 		);
 	}
+});
+
+test("Previous and Next step through the results", async ({ page }) => {
+	await serveSearch(page);
+	await serveArticles(page, ROWS);
+	await page.goto("/search?q=linux");
+	await results(page).getByRole("link").first().click();
+	const heading = page
+		.getByRole("region", { name: "Article", exact: true })
+		.getByRole("heading", { level: 2 });
+	await expect(heading).toHaveText(ROWS[0]?.title ?? "");
+	const bar = page.getByRole("toolbar", { name: "Article actions" });
+	const next = bar.getByRole("button", { name: "Next article" });
+	await next.click();
+	await expect(heading).toHaveText(ROWS[1]?.title ?? "");
+	await expect(next).toBeDisabled();
+	await bar.getByRole("button", { name: "Previous article" }).click();
+	await expect(heading).toHaveText(ROWS[0]?.title ?? "");
+	// Back leaves the article for the results, not the previous article.
+	await page.goBack();
+	await expect(page).toHaveURL(/\/search\?q=linux$/);
 });

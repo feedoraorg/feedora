@@ -1,7 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import type { Key } from "react-aria-components";
-import type { ListView } from "../../app/boot";
 import { goBack, type ListRoute } from "../../app/router";
 import type { Item, StateChange } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
@@ -20,9 +19,7 @@ import {
 import { Menu, MenuItem, MenuTrigger } from "../../ui/Menu";
 import { Toolbar } from "../../ui/Toolbar";
 import { showToast } from "../../ui/toasts";
-import { useListChoice } from "../list/filter";
-import { useItems } from "../list/ItemList";
-import { listViewOf } from "../list/items";
+import { useShownList } from "../list/shownList";
 import { type KnownState, knownState, useChangeState } from "../list/state";
 import type { PullTarget } from "./pull";
 import styles from "./Reader.module.css";
@@ -36,9 +33,17 @@ const LOAD_AHEAD = 3;
 type ToolbarProps = { item: Item };
 
 /** The open article's actions on a wide screen: one bar at the top. */
-export function ArticleToolbar({ item }: ToolbarProps) {
+export function ArticleToolbar({
+	item,
+	route,
+}: ToolbarProps & { route: ListRoute }) {
+	const steps = useSteps(item, route);
 	return (
 		<Toolbar label={t("reader.toolbar")} className={styles.toolbar}>
+			<span className={styles.toolbarSteps}>
+				<StepButton step="previous" steps={steps} />
+				<StepButton step="next" steps={steps} />
+			</span>
 			<StateButtons item={item} />
 			<EndButtons item={item} />
 		</Toolbar>
@@ -68,68 +73,59 @@ type BottomBarProps = ToolbarProps & {
 	pane: RefObject<HTMLElement | null>;
 };
 
+/** Previous and Next of the open article: its neighbors in the shown list or
+    search results, loading more of them near the end. The control pressed
+    to open it keeps the focus. */
+function useSteps(item: Item, route: ListRoute) {
+	const list = useShownList();
+	const articles = list?.articles ?? [];
+	const index = articles.findIndex((article) => article.id === item.id);
+	const nearEnd = index >= 0 && index >= articles.length - 1 - LOAD_AHEAD;
+	const loadMore = list?.loadMore ?? null;
+	useEffect(() => {
+		if (nearEnd && loadMore) loadMore();
+	}, [nearEnd, loadMore]);
+	const neighbor = neighbors(articles, item.id);
+	const can = {
+		previous: neighbor.previous !== null,
+		next: neighbor.next !== null,
+	};
+	const [focus] = useState(() => stepFocus(item.id, can));
+	const open = (step: Step, pressed: boolean) => {
+		const target = neighbor[step];
+		if (target) openStep(route, target.id, step, { focus: pressed });
+	};
+	return { neighbor, can, focus, open };
+}
+
+type Steps = ReturnType<typeof useSteps>;
+
+/** Previous or Next. */
+function StepButton({ step, steps }: { step: Step; steps: Steps }) {
+	return (
+		<IconButton
+			label={t(`reader.${step}`)}
+			icon={step === "next" ? <ChevronDownIcon /> : <ChevronUpIcon />}
+			shortcut={step}
+			isDisabled={!steps.can[step]}
+			autoFocus={steps.focus === step}
+			onPress={() => steps.open(step, true)}
+		/>
+	);
+}
+
 /** The phone's bottom bar: Previous, the state toggles and Next. It hides
     while the article scrolls on, and comes back on scrolling up. Pulling
     past the article's end or top opens the next or previous article too. */
-export function PhoneBottomBar(props: BottomBarProps) {
-	const view = listViewOf(props.route);
-	return view ? (
-		<ListBottomBar {...props} view={view} />
-	) : (
-		<BottomBar {...props} previous={null} next={null} />
-	);
-}
-
-function ListBottomBar({
-	view,
-	...props
-}: BottomBarProps & { view: ListView }) {
-	// The list pane's own query, so that both see the same rows.
-	const { data, hasNextPage, isFetching, isFetchNextPageError, fetchNextPage } =
-		useItems(view, useListChoice(view));
-	const rows = useMemo(
-		() => data?.pages.flatMap((page) => page.items) ?? [],
-		[data],
-	);
-	const ids = useMemo(() => rows.map((row) => row.id), [rows]);
-	const index = ids.indexOf(props.item.id);
-	const nearEnd = index >= 0 && index >= ids.length - 1 - LOAD_AHEAD;
-	// A failed page waits, as in the list, for its Try again.
-	const canLoadMore = hasNextPage && !isFetchNextPageError && !isFetching;
-	useEffect(() => {
-		if (nearEnd && canLoadMore) void fetchNextPage();
-	}, [nearEnd, canLoadMore, fetchNextPage]);
-	const { previous, next } = neighbors(ids, props.item.id);
-	const titled = (id: number | null) =>
-		id === null
-			? null
-			: { id, title: rows.find((row) => row.id === id)?.title ?? "" };
-	return (
-		<BottomBar {...props} previous={titled(previous)} next={titled(next)} />
-	);
-}
-
-/** An article Previous or Next opens. */
-type Neighbor = { id: number; title: string } | null;
-
-function BottomBar({
-	item,
-	route,
-	pane,
-	previous,
-	next,
-}: BottomBarProps & { previous: Neighbor; next: Neighbor }) {
+export function PhoneBottomBar({ item, route, pane }: BottomBarProps) {
 	const hidden = useHiddenOnScroll(pane);
-	const neighbor = { previous, next };
-	const can = { previous: previous !== null, next: next !== null };
-	const open = (step: Step, focus: boolean) => {
-		const target = neighbor[step];
-		if (target) openStep(route, target.id, step, { focus });
-	};
+	const steps = useSteps(item, route);
+	const { previous, next } = steps.neighbor;
 	const hint = useRef<HTMLDivElement>(null);
-	usePull(pane, hint, { can, onPull: (step) => open(step, false) });
-	// The control pressed to get here keeps the focus.
-	const [focus] = useState(() => stepFocus(item.id, can));
+	usePull(pane, hint, {
+		can: steps.can,
+		onPull: (step) => steps.open(step, false),
+	});
 	return (
 		<>
 			{/* Hidden, it is out of reach of the keyboard and screen readers. */}
@@ -139,21 +135,9 @@ function BottomBar({
 				inert={hidden}
 			>
 				<Toolbar label={t("reader.toolbar")} className={styles.bottomTools}>
-					<IconButton
-						label={t("reader.previous")}
-						icon={<ChevronUpIcon />}
-						isDisabled={previous === null}
-						autoFocus={focus === "previous"}
-						onPress={() => open("previous", true)}
-					/>
+					<StepButton step="previous" steps={steps} />
 					<StateButtons item={item} />
-					<IconButton
-						label={t("reader.next")}
-						icon={<ChevronDownIcon />}
-						isDisabled={next === null}
-						autoFocus={focus === "next"}
-						onPress={() => open("next", true)}
-					/>
+					<StepButton step="next" steps={steps} />
 				</Toolbar>
 			</div>
 			{/* The title is announced once the article opens (ReaderPane). */}

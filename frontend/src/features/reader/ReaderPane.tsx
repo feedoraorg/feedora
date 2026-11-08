@@ -203,7 +203,7 @@ function Article({ route, id, timeZone, pane, announce }: ArticleProps) {
 			{isPhone ? (
 				<PhoneTopBar item={item} route={route} />
 			) : (
-				<ArticleToolbar item={item} />
+				<ArticleToolbar item={item} route={route} />
 			)}
 			<article className={styles.article} data-cjk={cjk}>
 				<header>

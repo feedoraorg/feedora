@@ -391,3 +391,10 @@
 		color: var(--color-accent-text);
 	}
 }
+
+/* Previous and Next, at the start of the wide screen's toolbar. */
+.toolbarSteps {
+	display: flex;
+	gap: var(--space-1);
+	margin-inline-end: var(--space-3);
+}
