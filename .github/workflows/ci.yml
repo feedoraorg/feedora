@@ -48,9 +48,9 @@ jobs:
             echo "passed=true" >> "$GITHUB_OUTPUT"
           fi
 
-  # Backend and frontend checks in one job: together they take under 2 minutes,
-  # well inside the e2e job's time, and a job is billed by the started minute.
-  # The fast checks come first.
+  # Backend and frontend checks in one job, then the Docker image: together
+  # they take about 3 minutes, well inside the e2e job's time, and a job is
+  # billed by the started minute. The fast checks come first.
   checks:
     needs: [tested]
     if: ${{ !cancelled() && !github.event.pull_request.draft && needs.tested.outputs.passed != 'true' }}
@@ -91,6 +91,35 @@ jobs:
         working-directory: frontend
       - run: uv run pytest
         working-directory: backend
+      # amd64 only, the runner's platform; release images are built for arm64 too.
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          load: true
+          # The name compose.yaml runs.
+          tags: ghcr.io/feedoraorg/feedora:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: The image has SQLite 3.43 or later and the tz database
+        run: >-
+          docker run --rm ghcr.io/feedoraorg/feedora:latest python -c
+          "import sqlite3, zoneinfo;
+          print('SQLite', sqlite3.sqlite_version);
+          assert sqlite3.sqlite_version_info >= (3, 43), 'SQLite is older than 3.43';
+          print(len(zoneinfo.available_timezones()), 'time zones');
+          zoneinfo.ZoneInfo('Europe/Paris')"
+      - name: The image starts healthy with compose.yaml
+        env:
+          FEEDORA_PUBLIC_URL: http://localhost:8080
+        run: |
+          docker compose up --no-build --wait --wait-timeout 90
+          # The frontend build is in the image.
+          curl --fail --silent --show-error http://localhost:8080/ | grep --quiet '<div id="root">'
+      - if: ${{ failure() }}
+        run: docker compose logs
+        env:
+          FEEDORA_PUBLIC_URL: http://localhost:8080
 
   e2e:
     needs: [tested]
@@ -126,37 +155,6 @@ jobs:
           name: e2e-test-results
           path: frontend/test-results/
           retention-days: 7
-      # amd64 only, the runner's platform; release images are built for arm64 too.
-      - uses: docker/setup-buildx-action@v4
-      - uses: docker/build-push-action@v7
-        with:
-          context: .
-          load: true
-          # The name compose.yaml runs.
-          tags: ghcr.io/feedoraorg/feedora:latest
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-      - name: The image has SQLite 3.43 or later and the tz database
-        run: >-
-          docker run --rm ghcr.io/feedoraorg/feedora:latest python -c
-          "import sqlite3, zoneinfo;
-          print('SQLite', sqlite3.sqlite_version);
-          assert sqlite3.sqlite_version_info >= (3, 43), 'SQLite is older than 3.43';
-          print(len(zoneinfo.available_timezones()), 'time zones');
-          zoneinfo.ZoneInfo('Europe/Paris')"
-      - name: The image starts healthy with compose.yaml
-        working-directory: .
-        env:
-          FEEDORA_PUBLIC_URL: http://localhost:8080
-        run: |
-          docker compose up --no-build --wait --wait-timeout 90
-          # The frontend build is in the image.
-          curl --fail --silent --show-error http://localhost:8080/ | grep --quiet '<div id="root">'
-      - if: ${{ failure() }}
-        working-directory: .
-        run: docker compose logs
-        env:
-          FEEDORA_PUBLIC_URL: http://localhost:8080
 
   ci:
     if: ${{ !cancelled() && !github.event.pull_request.draft }}
@@ -189,8 +187,8 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      # The same build as the e2e job, so its cache makes this a push only. When
-      # the e2e job didn't run, this build keeps main's cache current.
+      # The same build as the checks job, so its cache makes this a push only.
+      # When the checks job didn't run, this build keeps main's cache current.
       - uses: docker/build-push-action@v7
         with:
           context: .
