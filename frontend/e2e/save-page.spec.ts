@@ -1,11 +1,7 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import type { Preview, SavedPage, Source } from "../src/lib/apiTypes";
-import { settled } from "./settled";
+import { expectAccessibleInBothSchemes } from "./axe";
 import { serveStatus } from "./status";
-
-// The app targets WCAG 2.2 AA.
-const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
 const PAGE_URL = "https://news.example.com/a-story";
 const FEED = "https://news.example.com/feed.xml";
@@ -71,55 +67,45 @@ async function openAddSource(page: Page, isMobile: boolean) {
 	return dialog;
 }
 
-for (const colorScheme of ["light", "dark"] as const) {
-	test(`a page without a feed is saved as an article (${colorScheme})`, async ({
+test("a page without a feed is saved as an article", async ({
+	page,
+	isMobile,
+}) => {
+	const saved = await serve(
 		page,
-		isMobile,
-	}) => {
-		await page.emulateMedia({ colorScheme });
-		const saved = await serve(
-			page,
-			[source(1, "rss", "A blog"), SAVED_PAGES],
-			() => null,
-		);
-		const dialog = await openAddSource(page, isMobile);
-		await expect(dialog).toContainText(
-			"This page has no feed. You can save it as an article.",
-		);
-		const field = dialog.getByRole("textbox", { name: "Address" });
-		await expect(field).not.toHaveAttribute("aria-invalid", "true");
-		await expect(
-			dialog.getByRole("button", { name: "Add", exact: true }),
-		).toHaveCount(0);
-		await page.evaluate(() => document.fonts.ready);
-		await settled(page);
-		const results = await new AxeBuilder({ page })
-			.withTags(WCAG_TAGS)
-			.analyze();
-		expect(results.violations).toEqual([]);
+		[source(1, "rss", "A blog"), SAVED_PAGES],
+		() => null,
+	);
+	const dialog = await openAddSource(page, isMobile);
+	await expect(dialog).toContainText(
+		"This page has no feed. You can save it as an article.",
+	);
+	const field = dialog.getByRole("textbox", { name: "Address" });
+	await expect(field).not.toHaveAttribute("aria-invalid", "true");
+	await expect(
+		dialog.getByRole("button", { name: "Add", exact: true }),
+	).toHaveCount(0);
+	await expectAccessibleInBothSchemes(page);
 
-		await dialog.getByRole("button", { name: "Save as article" }).click();
-		await expect(dialog).toBeHidden();
-		expect(saved).toEqual([PAGE_URL]);
-		await expect(page.getByText("Saved", { exact: true })).toBeVisible();
-		if (isMobile) {
-			// The drawer closed with the dialog.
-			await expect(
-				page.getByRole("button", { name: "Add source" }),
-			).toBeHidden();
-		}
-		await page.getByRole("button", { name: "Open", exact: true }).click();
-		await expect(page).toHaveURL("/source/9/item/42");
-		if (!isMobile) {
-			// The phone shows the reader alone.
-			await expect(
-				page.getByRole("heading", { name: "Saved pages" }),
-			).toBeVisible();
-		}
-		// Open closed the toast.
-		await expect(page.getByText("Saved", { exact: true })).toHaveCount(0);
-	});
-}
+	await dialog.getByRole("button", { name: "Save as article" }).click();
+	await expect(dialog).toBeHidden();
+	expect(saved).toEqual([PAGE_URL]);
+	await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+	if (isMobile) {
+		// The drawer closed with the dialog.
+		await expect(page.getByRole("button", { name: "Add source" })).toBeHidden();
+	}
+	await page.getByRole("button", { name: "Open", exact: true }).click();
+	await expect(page).toHaveURL("/source/9/item/42");
+	if (!isMobile) {
+		// The phone shows the reader alone.
+		await expect(
+			page.getByRole("heading", { name: "Saved pages" }),
+		).toBeVisible();
+	}
+	// Open closed the toast.
+	await expect(page.getByText("Saved", { exact: true })).toHaveCount(0);
+});
 
 test("a page that links to a feed can be saved instead", async ({
 	page,

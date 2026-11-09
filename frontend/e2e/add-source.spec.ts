@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import type { Preview, Source, SourcePreview } from "../src/lib/apiTypes";
+import { expectAccessibleInBothSchemes } from "./axe";
 import { settled } from "./settled";
 import { serveStatus } from "./status";
 
@@ -87,49 +88,38 @@ async function paste(page: Page, url: string) {
 	await page.getByRole("button", { name: "Preview" }).click();
 }
 
-for (const colorScheme of ["light", "dark"] as const) {
-	test(`the first launch adds the first sources (${colorScheme})`, async ({
-		page,
-	}) => {
-		await page.emulateMedia({ colorScheme });
-		const { previewed, added } = await serveSources(page, [], found);
-		await page.goto("/");
-		await expect(
-			page.getByRole("heading", { name: "Add your first sources" }),
-		).toBeVisible();
-		await expect(
-			page.getByRole("button", { name: "Add", exact: true }),
-		).toBeDisabled();
+test("the first launch adds the first sources", async ({ page }) => {
+	const { previewed, added } = await serveSources(page, [], found);
+	await page.goto("/");
+	await expect(
+		page.getByRole("heading", { name: "Add your first sources" }),
+	).toBeVisible();
+	await expect(
+		page.getByRole("button", { name: "Add", exact: true }),
+	).toBeDisabled();
 
-		await paste(page, "  feedora.example.com  ");
-		const preview = page.getByRole("region", { name: "Preview" });
-		await expect(preview).toContainText("Le Monde");
-		await expect(preview).toContainText("RSS feed");
-		await expect(preview.getByRole("listitem")).toHaveText(
-			PREVIEW.headlines.map((h) => h.title),
-		);
-		expect(previewed).toEqual(["feedora.example.com"]);
-		await page.evaluate(() => document.fonts.ready);
-		const results = await new AxeBuilder({ page })
-			.withTags(WCAG_TAGS)
-			.analyze();
-		expect(results.violations).toEqual([]);
+	await paste(page, "  feedora.example.com  ");
+	const preview = page.getByRole("region", { name: "Preview" });
+	await expect(preview).toContainText("Le Monde");
+	await expect(preview).toContainText("RSS feed");
+	await expect(preview.getByRole("listitem")).toHaveText(
+		PREVIEW.headlines.map((h) => h.title),
+	);
+	expect(previewed).toEqual(["feedora.example.com"]);
+	await expectAccessibleInBothSchemes(page);
 
-		await page.getByRole("button", { name: "Add", exact: true }).click();
-		// The feed found is added, and the form is empty for the next one.
-		await expect(
-			page.getByRole("region", { name: "Added" }).getByRole("listitem"),
-		).toHaveText(["Le Monde"]);
-		expect(added).toEqual([FEED]);
-		await expect(page.getByRole("textbox", { name: "Address" })).toHaveValue(
-			"",
-		);
-		await expect(preview).toBeHidden();
+	await page.getByRole("button", { name: "Add", exact: true }).click();
+	// The feed found is added, and the form is empty for the next one.
+	await expect(
+		page.getByRole("region", { name: "Added" }).getByRole("listitem"),
+	).toHaveText(["Le Monde"]);
+	expect(added).toEqual([FEED]);
+	await expect(page.getByRole("textbox", { name: "Address" })).toHaveValue("");
+	await expect(preview).toBeHidden();
 
-		await page.getByRole("button", { name: "Start reading" }).click();
-		await expect(page.getByRole("heading", { name: "Stream" })).toBeVisible();
-	});
-}
+	await page.getByRole("button", { name: "Start reading" }).click();
+	await expect(page.getByRole("heading", { name: "Stream" })).toBeVisible();
+});
 
 test("a page with several feeds offers them to pick from", async ({ page }) => {
 	const other = "https://feedora.example.com/comments.xml";

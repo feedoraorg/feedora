@@ -1,11 +1,8 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import type { Source } from "../src/lib/apiTypes";
+import { expectAccessibleInBothSchemes } from "./axe";
 import { settled } from "./settled";
 import { serveStatus } from "./status";
-
-// The app targets WCAG 2.2 AA.
-const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -63,38 +60,32 @@ function sidebar(page: Page) {
 	return page.getByRole("navigation", { name: "Sources and views" });
 }
 
-async function expectNoViolations(page: Page) {
-	await page.evaluate(() => document.fonts.ready);
-	await settled(page);
-	const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
-	expect(results.violations).toEqual([]);
-}
-
 // The three layouts of architecture §14: three panes, list and reader with a
 // drawer, and one pane at a time.
 const WIDTHS = { desktop: 1280, tablet: 1000, phone: 412 };
 
 for (const [layout, width] of Object.entries(WIDTHS)) {
-	for (const colorScheme of ["light", "dark"] as const) {
-		test(`the ${layout} layout has no accessibility violations (${colorScheme})`, async ({
-			page,
-		}) => {
-			await page.setViewportSize({ width, height: 800 });
-			await page.emulateMedia({ colorScheme });
-			await open(page);
-			await expectNoViolations(page);
-			// The other state: the drawer open, or the pane collapsed.
-			if (layout === "desktop") {
-				await page.keyboard.press("b");
-				await expect(sidebar(page)).toBeHidden();
-			} else {
-				await expect(sidebar(page)).toBeHidden();
-				await page.getByRole("button", { name: "Show sidebar" }).click();
-				await expect(sidebar(page)).toBeVisible();
-			}
-			await expectNoViolations(page);
-		});
-	}
+	test(`the ${layout} layout has no accessibility violations`, async ({
+		page,
+		isMobile,
+	}) => {
+		// A layout is checked on its device: a desktop has a mouse, a tablet and
+		// a phone a touch screen.
+		test.skip(isMobile === (layout === "desktop"), "checked on its device");
+		await page.setViewportSize({ width, height: 800 });
+		await open(page);
+		await expectAccessibleInBothSchemes(page);
+		// The other state: the drawer open, or the pane collapsed.
+		if (layout === "desktop") {
+			await page.keyboard.press("b");
+			await expect(sidebar(page)).toBeHidden();
+		} else {
+			await expect(sidebar(page)).toBeHidden();
+			await page.getByRole("button", { name: "Show sidebar" }).click();
+			await expect(sidebar(page)).toBeVisible();
+		}
+		await expectAccessibleInBothSchemes(page);
+	});
 }
 
 test("the sidebar shows the counts and the sources' states", async ({

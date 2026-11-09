@@ -1,11 +1,7 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import type { ImportSummary, Source } from "../src/lib/apiTypes";
-import { settled } from "./settled";
+import { expectAccessibleInBothSchemes } from "./axe";
 import { serveStatus } from "./status";
-
-// The app targets WCAG 2.2 AA.
-const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
 const OPML = `<?xml version="1.0"?>
 <opml version="2.0"><body>
@@ -70,47 +66,36 @@ async function pickFile(page: Page, contents: string) {
 	});
 }
 
-for (const colorScheme of ["light", "dark"] as const) {
-	test(`the first launch imports an OPML file (${colorScheme})`, async ({
-		page,
-	}) => {
-		await page.emulateMedia({ colorScheme });
-		const sent = await serveImport(page, { json: SUMMARY });
-		await page.goto("/");
-		await expect(
-			page.getByRole("heading", { name: "Add your first sources" }),
-		).toBeVisible();
+test("the first launch imports an OPML file", async ({ page }) => {
+	const sent = await serveImport(page, { json: SUMMARY });
+	await page.goto("/");
+	await expect(
+		page.getByRole("heading", { name: "Add your first sources" }),
+	).toBeVisible();
 
-		await pickFile(page, OPML);
-		const summary = page.getByRole("dialog", { name: "OPML imported" });
-		await expect(summary).toBeVisible();
-		expect(sent).toEqual([OPML]);
-		await expect(summary.getByRole("definition")).toHaveText(["2", "1", "1"]);
-		await expect(summary.getByRole("listitem")).toHaveText([
-			"https://gone.example.com/feed?token=••••" +
-				"This address couldn't be reached. Check it and try again.",
-		]);
-		await page.evaluate(() => document.fonts.ready);
-		// The dialog fades in, which blends its colors until it ends.
-		await settled(page);
-		const results = await new AxeBuilder({ page })
-			.withTags(WCAG_TAGS)
-			.analyze();
-		expect(results.violations).toEqual([]);
+	await pickFile(page, OPML);
+	const summary = page.getByRole("dialog", { name: "OPML imported" });
+	await expect(summary).toBeVisible();
+	expect(sent).toEqual([OPML]);
+	await expect(summary.getByRole("definition")).toHaveText(["2", "1", "1"]);
+	await expect(summary.getByRole("listitem")).toHaveText([
+		"https://gone.example.com/feed?token=••••" +
+			"This address couldn't be reached. Check it and try again.",
+	]);
+	await expectAccessibleInBothSchemes(page);
 
-		await summary.getByRole("button", { name: "Close" }).click();
-		await expect(summary).toBeHidden();
-		// The sources imported show as added, with the way on to the stream.
-		const added = page.getByRole("region", { name: "Added" });
-		await expect(added.getByRole("listitem")).toHaveText([
-			"Le Monde",
-			"Hacker News",
-		]);
-		await expect(
-			added.getByRole("button", { name: "Start reading" }),
-		).toBeVisible();
-	});
-}
+	await summary.getByRole("button", { name: "Close" }).click();
+	await expect(summary).toBeHidden();
+	// The sources imported show as added, with the way on to the stream.
+	const added = page.getByRole("region", { name: "Added" });
+	await expect(added.getByRole("listitem")).toHaveText([
+		"Le Monde",
+		"Hacker News",
+	]);
+	await expect(
+		added.getByRole("button", { name: "Start reading" }),
+	).toBeVisible();
+});
 
 test("Settings imports and exports OPML", async ({ page }) => {
 	await serveImport(page, { json: { ...SUMMARY, failed: [] } }, [

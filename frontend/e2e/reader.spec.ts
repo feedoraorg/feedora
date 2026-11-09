@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import type { Item, ItemRow, Source } from "../src/lib/apiTypes";
+import { expectAccessibleInBothSchemes } from "./axe";
 import { settled } from "./settled";
 import { isStatus, serveStatus, status } from "./status";
 import { drag } from "./touch";
@@ -148,54 +149,48 @@ function reader(page: Page) {
 	return page.getByRole("region", { name: "Article", exact: true });
 }
 
-for (const colorScheme of ["light", "dark"] as const) {
-	test(`the reader shows the article (${colorScheme})`, async ({ page }) => {
-		await page.emulateMedia({ colorScheme });
-		await serveItems(page, [item(1)]);
-		await page.goto("/item/1");
-		const article = reader(page);
-		await expect(
-			article.getByRole("heading", { level: 2, name: /Le noyau Linux/ }),
-		).toHaveAttribute("lang", "fr");
-		await expect(article).toContainText("Le Monde· also on Hacker News: Best");
-		// 09:30 UTC in the app's time zone.
-		await expect(article.locator("time")).toHaveText("Nov 3, 2026, 10:30 AM");
-		await expect(article).toContainText("2 min read");
-		await expect(
-			article.getByRole("link", { name: "Discussion on Hacker News: Best" }),
-		).toHaveAttribute("href", "https://news.ycombinator.com/item?id=1");
+test("the reader shows the article", async ({ page }) => {
+	await serveItems(page, [item(1)]);
+	await page.goto("/item/1");
+	const article = reader(page);
+	await expect(
+		article.getByRole("heading", { level: 2, name: /Le noyau Linux/ }),
+	).toHaveAttribute("lang", "fr");
+	await expect(article).toContainText("Le Monde· also on Hacker News: Best");
+	// 09:30 UTC in the app's time zone.
+	await expect(article.locator("time")).toHaveText("Nov 3, 2026, 10:30 AM");
+	await expect(article).toContainText("2 min read");
+	await expect(
+		article.getByRole("link", { name: "Discussion on Hacker News: Best" }),
+	).toHaveAttribute("href", "https://news.ycombinator.com/item?id=1");
 
-		const body = article.locator("[lang=fr][dir=auto]").last();
-		await expect(
-			body.getByRole("heading", { level: 4, name: "Ce qui change" }),
-		).toBeVisible();
-		const notes = body.getByRole("link", { name: "La note de version" });
-		await expect(notes).toHaveAttribute("target", "_blank");
-		await expect(notes).toHaveAttribute("rel", "noopener noreferrer");
-		await expect(body.getByRole("link", { name: "un piège" })).toHaveCount(0);
-		await expect(body).toContainText('<script>alert("x")</script>');
-		const image = body
-			.getByRole("button", { name: "Un graphique" })
-			.locator("img");
-		await expect(image).toHaveAttribute(
-			"src",
-			"https://feedora.example.com/chart.png",
-		);
-		await expect(image).toHaveAttribute("width", "640");
-		await expect(image).toHaveAttribute("loading", "lazy");
-		await expect(image).toHaveAttribute("referrerpolicy", "no-referrer");
-		await expect(
-			body.getByRole("link", { name: "Video · youtube.com" }),
-		).toHaveAttribute("href", "https://www.youtube.com/watch?v=abc");
+	const body = article.locator("[lang=fr][dir=auto]").last();
+	await expect(
+		body.getByRole("heading", { level: 4, name: "Ce qui change" }),
+	).toBeVisible();
+	const notes = body.getByRole("link", { name: "La note de version" });
+	await expect(notes).toHaveAttribute("target", "_blank");
+	await expect(notes).toHaveAttribute("rel", "noopener noreferrer");
+	await expect(body.getByRole("link", { name: "un piège" })).toHaveCount(0);
+	await expect(body).toContainText('<script>alert("x")</script>');
+	const image = body
+		.getByRole("button", { name: "Un graphique" })
+		.locator("img");
+	await expect(image).toHaveAttribute(
+		"src",
+		"https://feedora.example.com/chart.png",
+	);
+	await expect(image).toHaveAttribute("width", "640");
+	await expect(image).toHaveAttribute("loading", "lazy");
+	await expect(image).toHaveAttribute("referrerpolicy", "no-referrer");
+	await expect(
+		body.getByRole("link", { name: "Video · youtube.com" }),
+	).toHaveAttribute("href", "https://www.youtube.com/watch?v=abc");
 
-		await page.evaluate(() => document.fonts.ready);
-		const results = await new AxeBuilder({ page })
-			.include('[aria-label="Article"]')
-			.withTags(WCAG_TAGS)
-			.analyze();
-		expect(results.violations).toEqual([]);
+	await expectAccessibleInBothSchemes(page, {
+		include: '[aria-label="Article"]',
 	});
-}
+});
 
 test("opening an article marks it read, and its row stays dimmed", async ({
 	page,

@@ -1,11 +1,7 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import type { NewRule, Rule, RuleChange, Source } from "../src/lib/apiTypes";
-import { settled } from "./settled";
+import { expectAccessibleInBothSchemes } from "./axe";
 import { DEFAULT_RULE, serveStatus } from "./status";
-
-// The app targets WCAG 2.2 AA.
-const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
 function source(id: number, title: string, kind: Source["kind"]): Source {
 	return {
@@ -371,20 +367,15 @@ for (const [layout, size] of Object.entries({
 	desktop: { width: 1280, height: 800 },
 	phone: { width: 412, height: 800 },
 })) {
-	for (const colorScheme of ["light", "dark"] as const) {
-		test(`the filter rules have no accessibility violations on the ${layout} (${colorScheme})`, async ({
-			page,
-		}) => {
-			await page.setViewportSize(size);
-			await page.emulateMedia({ colorScheme });
-			await serveRules(page, [DEFAULT_RULE, TITLES, DOMAINS]);
-			await expect(rule(page, "Blocked domains")).toBeVisible();
-			await page.evaluate(() => document.fonts.ready);
-			await settled(page);
-			const results = await new AxeBuilder({ page })
-				.withTags(WCAG_TAGS)
-				.analyze();
-			expect(results.violations).toEqual([]);
-		});
-	}
+	test(`the filter rules have no accessibility violations on the ${layout}`, async ({
+		page,
+		isMobile,
+	}) => {
+		// Checked on its device: a desktop has a mouse, a phone a touch screen.
+		test.skip(isMobile === (layout === "desktop"), "checked on its device");
+		await page.setViewportSize(size);
+		await serveRules(page, [DEFAULT_RULE, TITLES, DOMAINS]);
+		await expect(rule(page, "Blocked domains")).toBeVisible();
+		await expectAccessibleInBothSchemes(page);
+	});
 }

@@ -1,11 +1,7 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import type { HiddenItem, HiddenPage } from "../src/lib/apiTypes";
-import { settled } from "./settled";
+import { expectAccessibleInBothSchemes } from "./axe";
 import { DEFAULT_RULE, serveStatus } from "./status";
-
-// The app targets WCAG 2.2 AA.
-const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
 const HOUR = 60 * 60 * 1000;
 
@@ -159,21 +155,16 @@ for (const [layout, size] of Object.entries({
 	desktop: { width: 1280, height: 800 },
 	phone: { width: 412, height: 800 },
 })) {
-	for (const colorScheme of ["light", "dark"] as const) {
-		test(`Recently hidden has no accessibility violations on the ${layout} (${colorScheme})`, async ({
-			page,
-		}) => {
-			await page.setViewportSize(size);
-			await page.emulateMedia({ colorScheme });
-			await serveHidden(page, [hidden(1), hidden(2)], [hidden(3)]);
-			await page.goto("/settings#sources");
-			await expect(recentlyHidden(page).getByRole("listitem")).toHaveCount(2);
-			await page.evaluate(() => document.fonts.ready);
-			await settled(page);
-			const results = await new AxeBuilder({ page })
-				.withTags(WCAG_TAGS)
-				.analyze();
-			expect(results.violations).toEqual([]);
-		});
-	}
+	test(`Recently hidden has no accessibility violations on the ${layout}`, async ({
+		page,
+		isMobile,
+	}) => {
+		// Checked on its device: a desktop has a mouse, a phone a touch screen.
+		test.skip(isMobile === (layout === "desktop"), "checked on its device");
+		await page.setViewportSize(size);
+		await serveHidden(page, [hidden(1), hidden(2)], [hidden(3)]);
+		await page.goto("/settings#sources");
+		await expect(recentlyHidden(page).getByRole("listitem")).toHaveCount(2);
+		await expectAccessibleInBothSchemes(page);
+	});
 }

@@ -136,7 +136,17 @@ jobs:
       - run: uv sync --locked
         working-directory: backend
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
+      # Chromium is kept between runs while the lockfile is unchanged; the
+      # system libraries it needs are installed on every runner.
+      - id: chromium
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: chromium-${{ runner.os }}-${{ hashFiles('frontend/package-lock.json') }}
+      - if: ${{ steps.chromium.outputs.cache-hit != 'true' }}
+        run: npx playwright install --with-deps chromium
+      - if: ${{ steps.chromium.outputs.cache-hit == 'true' }}
+        run: npx playwright install-deps chromium
       # Builds the frontend and starts the backend serving it, then runs the
       # interaction and Lighthouse checks after the other tests
       # (playwright.config.ts).

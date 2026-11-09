@@ -1,10 +1,7 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import type { Source } from "../src/lib/apiTypes";
+import { expectAccessibleInBothSchemes } from "./axe";
 import { serveStatus } from "./status";
-
-// The app targets WCAG 2.2 AA.
-const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
 const SOURCE: Source = {
 	id: 1,
@@ -193,25 +190,16 @@ test("sign-in on a fresh install opens setup", async ({ page }) => {
 	await expect(page.getByLabel("Setup code")).toBeFocused();
 });
 
-for (const colorScheme of ["light", "dark"] as const) {
-	for (const path of ["/login", "/setup"]) {
-		test(`${path} has no accessibility violations (${colorScheme})`, async ({
-			page,
-		}) => {
-			await page.emulateMedia({ colorScheme });
-			const errors: string[] = [];
-			page.on("console", (message) => {
-				if (message.type() === "error") errors.push(message.text());
-			});
-			await page.goto(path);
-			await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-			await page.evaluate(() => document.fonts.ready);
-			const results = await new AxeBuilder({ page })
-				.withTags(WCAG_TAGS)
-				.analyze();
-			expect(results.violations).toEqual([]);
-			// Neither page makes a request that needs a session.
-			expect(errors).toEqual([]);
+for (const path of ["/login", "/setup"]) {
+	test(`${path} has no accessibility violations`, async ({ page }) => {
+		const errors: string[] = [];
+		page.on("console", (message) => {
+			if (message.type() === "error") errors.push(message.text());
 		});
-	}
+		await page.goto(path);
+		await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+		await expectAccessibleInBothSchemes(page);
+		// Neither page makes a request that needs a session.
+		expect(errors).toEqual([]);
+	});
 }

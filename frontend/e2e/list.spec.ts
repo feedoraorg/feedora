@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, type Request, test } from "@playwright/test";
 import type { ItemPage, ItemRow, Source } from "../src/lib/apiTypes";
+import { expectAccessibleInBothSchemes } from "./axe";
 import { settled } from "./settled";
 import { isStatus, serveStatus, status } from "./status";
 
@@ -90,33 +91,24 @@ function filter(page: Page) {
 	return page.getByRole("radiogroup", { name: "Show" });
 }
 
-for (const colorScheme of ["light", "dark"] as const) {
-	test(`the list shows each article's state (${colorScheme})`, async ({
-		page,
-	}) => {
-		await page.emulateMedia({ colorScheme });
-		const requests = await serveList(page, () => itemPage(ROWS));
-		await page.goto("/");
-		const links = list(page).getByRole("link");
-		await expect(links).toHaveCount(4);
-		await expect(links.nth(0)).toHaveAccessibleName(
-			"Unread Le noyau Linux 6.18 améliore la gestion de l'énergie Le Monde +1 source 7 min",
-		);
-		await expect(links.nth(1)).toHaveAccessibleName(/ Le Monde 3 hr PDF$/);
-		await expect(links.nth(2)).toHaveAccessibleName(
-			/^What is your backup strategy\? .* Starred$/,
-		);
-		await expect(links.nth(3)).toHaveAccessibleName(/ Title only$/);
-		// The boot script's request served the first page.
-		expect(requests.map(String)).toEqual(["view=stream&unread=true"]);
+test("the list shows each article's state", async ({ page }) => {
+	const requests = await serveList(page, () => itemPage(ROWS));
+	await page.goto("/");
+	const links = list(page).getByRole("link");
+	await expect(links).toHaveCount(4);
+	await expect(links.nth(0)).toHaveAccessibleName(
+		"Unread Le noyau Linux 6.18 améliore la gestion de l'énergie Le Monde +1 source 7 min",
+	);
+	await expect(links.nth(1)).toHaveAccessibleName(/ Le Monde 3 hr PDF$/);
+	await expect(links.nth(2)).toHaveAccessibleName(
+		/^What is your backup strategy\? .* Starred$/,
+	);
+	await expect(links.nth(3)).toHaveAccessibleName(/ Title only$/);
+	// The boot script's request served the first page.
+	expect(requests.map(String)).toEqual(["view=stream&unread=true"]);
 
-		await page.evaluate(() => document.fonts.ready);
-		const results = await new AxeBuilder({ page })
-			.withTags(WCAG_TAGS)
-			.analyze();
-		expect(results.violations).toEqual([]);
-	});
-}
+	await expectAccessibleInBothSchemes(page);
+});
 
 test("opening an article marks its row as current", async ({
 	page,

@@ -1,11 +1,7 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import type { Settings } from "../src/lib/apiTypes";
-import { settled } from "./settled";
+import { expectAccessibleInBothSchemes } from "./axe";
 import { DEFAULT_SETTINGS, serveStatus } from "./status";
-
-// The app targets WCAG 2.2 AA.
-const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
 const DESKTOP = { width: 1280, height: 800 };
 const PHONE = { width: 412, height: 800 };
@@ -59,33 +55,26 @@ function section(page: Page, name: string) {
 	return page.getByRole("region", { name });
 }
 
-async function expectNoViolations(page: Page) {
-	await page.evaluate(() => document.fonts.ready);
-	await settled(page);
-	const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
-	expect(results.violations).toEqual([]);
-}
-
 for (const [layout, size] of Object.entries({
 	desktop: DESKTOP,
 	phone: PHONE,
 })) {
-	for (const colorScheme of ["light", "dark"] as const) {
-		test(`Settings has no accessibility violations on the ${layout} (${colorScheme})`, async ({
-			page,
-		}) => {
-			await page.setViewportSize(size);
-			await page.emulateMedia({ colorScheme });
-			await open(page, "/settings");
-			await expect(menu(page)).toBeVisible();
-			await expectNoViolations(page);
-			for (const [hash, name] of Object.entries(SECTIONS)) {
-				await page.goto(`/settings#${hash}`);
-				await expect(section(page, name)).toBeVisible();
-				await expectNoViolations(page);
-			}
-		});
-	}
+	test(`Settings has no accessibility violations on the ${layout}`, async ({
+		page,
+		isMobile,
+	}) => {
+		// Checked on its device: a desktop has a mouse, a phone a touch screen.
+		test.skip(isMobile === (layout === "desktop"), "checked on its device");
+		await page.setViewportSize(size);
+		await open(page, "/settings");
+		await expect(menu(page)).toBeVisible();
+		await expectAccessibleInBothSchemes(page);
+		for (const [hash, name] of Object.entries(SECTIONS)) {
+			await page.goto(`/settings#${hash}`);
+			await expect(section(page, name)).toBeVisible();
+			await expectAccessibleInBothSchemes(page);
+		}
+	});
 }
 
 test("a wide screen shows the menu beside Reading, with the time zone", async ({

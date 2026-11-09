@@ -1,11 +1,8 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import type { Item, SearchPage, SearchRow, Source } from "../src/lib/apiTypes";
+import { expectAccessibleInBothSchemes } from "./axe";
 import { settled } from "./settled";
 import { serveStatus } from "./status";
-
-// The app targets WCAG 2.2 AA.
-const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
 function source(id: number, title: string): Source {
 	return {
@@ -107,29 +104,22 @@ async function serveArticles(page: Page, rows: SearchRow[]) {
 	});
 }
 
-for (const colorScheme of ["light", "dark"] as const) {
-	test(`results show their snippet with the matches marked (${colorScheme})`, async ({
-		page,
-	}) => {
-		await page.emulateMedia({ colorScheme });
-		const requests = await serveSearch(page);
-		await page.goto("/search?q=linux");
-		const links = results(page).getByRole("link");
-		await expect(links).toHaveCount(2);
-		await expect(links.first()).toContainText(
-			"…la version 6.18 du noyau Linux consomme moins sur les portables.",
-		);
-		await expect(links.first().locator("mark")).toHaveText("Linux");
-		// A title-only match has no snippet.
-		await expect(links.nth(1).locator("mark")).toHaveCount(0);
-		expect(requests.map(String)).toEqual(["q=linux"]);
-		await expect(page).toHaveTitle("Search · Feedora");
+test("results show their snippet with the matches marked", async ({ page }) => {
+	const requests = await serveSearch(page);
+	await page.goto("/search?q=linux");
+	const links = results(page).getByRole("link");
+	await expect(links).toHaveCount(2);
+	await expect(links.first()).toContainText(
+		"…la version 6.18 du noyau Linux consomme moins sur les portables.",
+	);
+	await expect(links.first().locator("mark")).toHaveText("Linux");
+	// A title-only match has no snippet.
+	await expect(links.nth(1).locator("mark")).toHaveCount(0);
+	expect(requests.map(String)).toEqual(["q=linux"]);
+	await expect(page).toHaveTitle("Search · Feedora");
 
-		await page.evaluate(() => document.fonts.ready);
-		const axe = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
-		expect(axe.violations).toEqual([]);
-	});
-}
+	await expectAccessibleInBothSchemes(page);
+});
 
 test("the filters and Latest narrow and order the results", async ({
 	page,
