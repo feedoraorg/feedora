@@ -1,4 +1,5 @@
 import asyncio
+import logging
 import random
 import sqlite3
 from dataclasses import dataclass
@@ -664,6 +665,23 @@ def test_a_move_to_an_error_keeps_the_url(world):
     stored = source(world.db, source_id)
     assert stored["url"] == FEED_URL
     assert stored["last_error"] == "The feed answered 404"
+
+
+def test_a_move_onto_another_sources_url_keeps_the_url(world, caplog):
+    moved = "https://new.example.com/feed"
+    source_id = add_source(world.db)
+    other = add_source(world.db, url=moved, due=NOW + INTERVAL)
+    ok = httpx2.Response(200, headers=XML, content=POSTS)
+    world.run(Site({FEED_URL: [redirect(301, moved)], moved: [ok]}))
+
+    stored = source(world.db, source_id)
+    # Two sources would read one feed.
+    assert stored["url"] == FEED_URL
+    assert stored["last_error"] is None
+    assert source(world.db, other)["url"] == moved
+    [warning] = [r for r in caplog.records if r.levelno == logging.WARNING]
+    assert warning.getMessage() == "Source moved onto another source"
+    assert warning.fields == {"source": source_id, "other": other}
 
 
 def test_a_huge_max_age_waits_twelve_hours(world):

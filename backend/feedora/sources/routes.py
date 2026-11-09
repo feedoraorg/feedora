@@ -24,7 +24,7 @@ from feedora.filters.rules import Scope
 from feedora.items.listing import MAX_ID
 from feedora.items.storage import Entry
 from feedora.pages.saving import KIND as PAGES
-from feedora.sources.fetching import schedule_now
+from feedora.sources.fetching import same_source, schedule_now
 from feedora.sources.kinds import (
     Feed,
     FeedLink,
@@ -406,21 +406,9 @@ def _refuse_existing(
     db: sqlite3.Connection, kind: SourceKind, url: str, source_id: int | None
 ) -> None:
     """Raises `source_exists` when a source of this kind, other than
-    `source_id`, reads the same source. Sources are few, so each stored URL's
-    key is computed here."""
-    key = kind.source_key(url)
-    rows = db.execute(
-        "SELECT url FROM sources WHERE kind = ? AND id IS NOT ?",
-        (kind.name, source_id),
-    )
-    for [stored] in rows:
-        try:
-            same = kind.source_key(stored) == key
-        except SourceError:
-            # A stored URL that no longer maps to a source, after an update.
-            continue
-        if same:
-            raise Problem(409, "source_exists", "This is already a source.")
+    `source_id`, reads the same source."""
+    if same_source(db, kind, url, source_id) is not None:
+        raise Problem(409, "source_exists", "This is already a source.")
 
 
 def store_source(db: sqlite3.Connection, kind: SourceKind, feed: Feed) -> int:

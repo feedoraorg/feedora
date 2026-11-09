@@ -31,7 +31,7 @@ from feedora.core.http import FetchError, mask_url
 from feedora.core.jobs import Pass
 from feedora.filters.rules import source_filters
 from feedora.items.storage import Outcome, oldest_first, store_entry
-from feedora.sources.kinds import Kind, Polled, SourceError
+from feedora.sources.kinds import Kind, Polled, SourceError, SourceKind
 from feedora.sources.registry import BY_NAME
 
 JITTER = 0.1
@@ -169,15 +169,28 @@ class FetchLoop:
         # Only once the new URL answers: a move to an error page is a mistake
         # that the publisher may undo.
         if polled.moved_to and answered:
-            self._db.execute(
-                "UPDATE sources SET url = ? WHERE id = ?", (polled.moved_to, source.id)
-            )
-            log.info(
-                "Source moved",
-                extra={
-                    "fields": {"source": source.id, "url": mask_url(polled.moved_to)}
-                },
-            )
+            kind = BY_NAME[source.kind]
+            other = same_source(self._db, kind, polled.moved_to, source.id)
+            if other is not None:
+                # A feed stays one source; the user can delete one of the two.
+                log.warning(
+                    "Source moved onto another source",
+                    extra={"fields": {"source": source.id, "other": other}},
+                )
+            else:
+                self._db.execute(
+                    "UPDATE sources SET url = ? WHERE id = ?",
+                    (polled.moved_to, source.id),
+                )
+                log.info(
+                    "Source moved",
+                    extra={
+                        "fields": {
+                            "source": source.id,
+                            "url": mask_url(polled.moved_to),
+                        }
+                    },
+                )
         if status == 410:
             self._failed(source, polled, f"Gone: the feed answered {status}")
             return
@@ -249,6 +262,27 @@ class FetchLoop:
 
     def _jittered(self, delay: timedelta) -> timedelta:
         return delay * self._rng.uniform(1 - JITTER, 1 + JITTER)
+
+
+def same_source(
+    db: sqlite3.Connection, kind: SourceKind, url: str, source_id: int | None
+) -> int | None:
+    """The source of this kind, other than `source_id`, that reads the same
+    source as `url`, if any. Sources are few, so each stored URL's key is
+    computed here."""
+    key = kind.source_key(url)
+    rows = db.execute(
+        "SELECT id, url FROM sources WHERE kind = ? AND id IS NOT ?",
+        (kind.name, source_id),
+    )
+    for other, stored in rows:
+        try:
+            if kind.source_key(stored) == key:
+                return other
+        except SourceError:
+            # A stored URL that no longer maps to a source, after an update.
+            continue
+    return None
 
 
 def schedule_now(
