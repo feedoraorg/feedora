@@ -22,7 +22,7 @@ export function status(fields: Partial<Status> = {}): Status {
 	return {
 		version: VERSION,
 		time_zone: "UTC",
-		unread: { stream: 0, sources: [] },
+		unread: { stream: 0, sources: [], saved: [] },
 		starred: 0,
 		newest: null,
 		new: null,

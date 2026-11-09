@@ -21,7 +21,7 @@ const source: Source = {
 const status: Status = {
 	version: "0.1.0",
 	time_zone: "UTC",
-	unread: { stream: 12, sources: [{ id: 2, count: 5 }] },
+	unread: { stream: 12, sources: [{ id: 2, count: 5 }], saved: [] },
 	starred: 3,
 	newest: null,
 	new: null,

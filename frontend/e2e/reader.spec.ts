@@ -641,7 +641,7 @@ test("beside Previous and Next, the unread articles left in the view", async ({
 		}
 		const unread = items.filter((i) => !read.get(i.id)).length;
 		return route.fulfill({
-			json: status({ unread: { stream: unread, sources: [] } }),
+			json: status({ unread: { stream: unread, sources: [], saved: [] } }),
 		});
 	});
 	await page.goto("/");

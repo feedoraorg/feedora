@@ -232,7 +232,11 @@ test('"N new" overlays the list until Refresh loads them', async ({ page }) => {
 			json: status({
 				newest,
 				new: query.has("since")
-					? { stream: arrived, sources: [{ id: 1, count: arrived }] }
+					? {
+							stream: arrived,
+							sources: [{ id: 1, count: arrived }],
+							saved: [],
+						}
 					: null,
 			}),
 		});
@@ -269,7 +273,7 @@ test("Mark all as read confirms the count, and Undo restores the rows", async ({
 	await serveList(page, () => itemPage(ROWS));
 	await page.route(isStatus, (route) =>
 		route.fulfill({
-			json: status({ unread: { stream: 3, sources: [] } }),
+			json: status({ unread: { stream: 3, sources: [], saved: [] } }),
 		}),
 	);
 	const posts: unknown[] = [];
@@ -313,7 +317,9 @@ test("Cancel marks nothing, and Starred has no Mark all as read", async ({
 }) => {
 	await serveList(page, () => itemPage(ROWS));
 	await page.route(isStatus, (route) =>
-		route.fulfill({ json: status({ unread: { stream: 3, sources: [] } }) }),
+		route.fulfill({
+			json: status({ unread: { stream: 3, sources: [], saved: [] } }),
+		}),
 	);
 	let posted = false;
 	await page.route(/\/api\/items\/mark-read$/, (route) => {

@@ -58,7 +58,7 @@ class MarkRead(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     view: View
-    # The source of the source view.
+    # The source of the source view, the saved search of the saved view.
     id: Annotated[int | None, Field(ge=1, le=MAX_ID)] = None
     # The `newest` marker of the list as the user loaded it, in either
     # direction: articles that arrived since stay unread.
@@ -170,12 +170,13 @@ async def mark_read(
     """Mark all as read: every unread article of the view that arrived up to
     the `up_to` marker. Returns the ids it marked, for Undo."""
     db = request.app.state.db.writer
-    check_view(db, body.view, body.id)
+    scope = check_view(db, session.user_id, body.view, body.id)
     seen_at, last = decode_key(body.up_to, "up_to")
-    _, _, join, where = view_sql(body.view, body.id is not None, unread=False)
+    _, _, join, where = view_sql(body.view, scope, unread=False)
     params = {
         "user": session.user_id,
-        "source": body.id,
+        "source": scope.source,
+        "match": scope.match,
         "seen_at": seen_at,
         "last": last,
         "at": db_time(datetime.now(UTC)),

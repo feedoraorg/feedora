@@ -1,9 +1,12 @@
-"""The counts in the status poll: unread articles per view, starred articles,
-and the articles that arrived after the newest one a list was loaded with."""
+"""The counts in the status poll: unread articles per view (Stream, sources and
+saved searches), starred articles, and the articles that arrived after the
+newest one a list was loaded with."""
 
 import sqlite3
 
 from pydantic import BaseModel
+
+from feedora.items import saved_searches
 
 
 class SourceCount(BaseModel):
@@ -15,6 +18,8 @@ class Counts(BaseModel):
     stream: int
     # Only the sources with a count above zero.
     sources: list[SourceCount]
+    # Only the user's saved searches with a count above zero.
+    saved: list[SourceCount]
 
 
 def starred_count(db: sqlite3.Connection, user_id: int) -> int:
@@ -46,10 +51,14 @@ def unread_counts(db: sqlite3.Connection, user_id: int) -> Counts:
         " GROUP BY source_id ORDER BY source_id",
         {"user": user_id},
     )
-    return Counts(stream=stream, sources=_source_counts(rows))
+    return Counts(
+        stream=stream,
+        sources=_source_counts(rows),
+        saved=_saved(saved_searches.unread_counts(db, user_id)),
+    )
 
 
-def new_counts(db: sqlite3.Connection, after: tuple[str, int]) -> Counts:
+def new_counts(db: sqlite3.Connection, user_id: int, after: tuple[str, int]) -> Counts:
     """The visible articles after marker `after` in the Latest order, read or
     not."""
     [stream] = db.execute(
@@ -65,7 +74,15 @@ def new_counts(db: sqlite3.Connection, after: tuple[str, int]) -> Counts:
         " GROUP BY a.source_id ORDER BY a.source_id",
         after,
     )
-    return Counts(stream=stream, sources=_source_counts(rows))
+    return Counts(
+        stream=stream,
+        sources=_source_counts(rows),
+        saved=_saved(saved_searches.new_counts(db, user_id, after)),
+    )
+
+
+def _saved(counts: list[tuple[int, int]]) -> list[SourceCount]:
+    return [SourceCount(id=saved_id, count=count) for saved_id, count in counts]
 
 
 def _source_counts(rows: sqlite3.Cursor) -> list[SourceCount]:

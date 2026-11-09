@@ -52,7 +52,7 @@ async def status(
         unread = counts.unread_counts(db, session.user_id)
         starred = counts.starred_count(db, session.user_id)
         newest = newest_marker(db)
-        new = counts.new_counts(db, after) if after else None
+        new = counts.new_counts(db, session.user_id, after) if after else None
     return Status(
         version=VERSION,
         time_zone=request.app.state.config.tz.key,

@@ -13,6 +13,7 @@ export type AccountChange = {
 export type Counts = {
 	stream: number;
 	sources: SourceCount[];
+	saved: SourceCount[];
 };
 
 export type DatabaseSize = {
@@ -165,6 +166,12 @@ export type NewRule = {
 	enabled?: boolean;
 };
 
+export type NewSavedSearch = {
+	name: string;
+	query: string;
+	source_id?: number | null;
+};
+
 export type OpmlFile = {
 	opml: string;
 };
@@ -226,6 +233,19 @@ export type SavedPage = {
 	item_id: number;
 	known: boolean;
 	source: Source;
+};
+
+export type SavedSearch = {
+	id: number;
+	name: string;
+	query: string;
+	source_id: number | null;
+};
+
+export type SavedSearchChange = {
+	name?: string | null;
+	query?: string | null;
+	source_id?: number | null;
 };
 
 export type Scope = {
@@ -353,7 +373,7 @@ export type ToSave = {
 	url: string;
 };
 
-export type View = "stream" | "source" | "starred";
+export type View = "stream" | "source" | "starred" | "saved";
 
 export interface paths {
 	"/api/auth/setup": {
@@ -554,6 +574,38 @@ export interface paths {
 			};
 			body: never;
 			response: SearchPage;
+		};
+	};
+	"/api/saved-searches": {
+		get: {
+			path: never;
+			query: never;
+			body: never;
+			response: SavedSearch[];
+		};
+		post: {
+			path: never;
+			query: never;
+			body: NewSavedSearch;
+			response: SavedSearch;
+		};
+	};
+	"/api/saved-searches/{saved_search_id}": {
+		delete: {
+			path: {
+				saved_search_id: number;
+			};
+			query: never;
+			body: never;
+			response: null;
+		};
+		patch: {
+			path: {
+				saved_search_id: number;
+			};
+			query: never;
+			body: SavedSearchChange;
+			response: SavedSearch;
 		};
 	};
 	"/api/sources/preview": {

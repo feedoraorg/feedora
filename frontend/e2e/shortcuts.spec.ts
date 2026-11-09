@@ -64,7 +64,7 @@ async function serveItems(page: Page) {
 	const items = [item(1), item(2), item(3)];
 	await serveStatus(
 		page,
-		{ unread: { stream: 3, sources: [{ id: 1, count: 3 }] } },
+		{ unread: { stream: 3, sources: [{ id: 1, count: 3 }], saved: [] } },
 		SOURCES,
 		{ items: items.map(row), next_cursor: null, newest: "newest-1" },
 	);

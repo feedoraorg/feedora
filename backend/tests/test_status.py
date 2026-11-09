@@ -57,7 +57,7 @@ def test_status_returns_the_version_the_time_zone_and_empty_counts(run, app, asg
     assert status == {
         "version": version("feedora"),
         "time_zone": "Europe/Paris",
-        "unread": {"stream": 0, "sources": []},
+        "unread": {"stream": 0, "sources": [], "saved": []},
         "starred": 0,
         "newest": None,
         "new": None,
@@ -97,6 +97,7 @@ def test_unread_counts_each_article_once_per_view(run, app, asgi_get):
     assert status["unread"] == {
         "stream": 4,
         "sources": [{"id": one, "count": 2}, {"id": two, "count": 3}],
+        "saved": [],
     }
     assert status["starred"] == 2
 
@@ -123,9 +124,10 @@ def test_new_counts_the_articles_after_the_marker(run, app, asgi_get):
     assert later["new"] == {
         "stream": 2,
         "sources": [{"id": one, "count": 2}, {"id": two, "count": 1}],
+        "saved": [],
     }
     assert later["newest"] != first["newest"]
-    assert latest["new"] == {"stream": 0, "sources": []}
+    assert latest["new"] == {"stream": 0, "sources": [], "saved": []}
 
 
 def test_hidden_articles_are_not_counted(run, app, asgi_get):
@@ -139,10 +141,14 @@ def test_hidden_articles_are_not_counted(run, app, asgi_get):
         return marker, await get(app, asgi_get, headers, f"since={marker}")
 
     marker, status = run(body)
-    assert status["unread"] == {"stream": 1, "sources": [{"id": 1, "count": 1}]}
+    assert status["unread"] == {
+        "stream": 1,
+        "sources": [{"id": 1, "count": 1}],
+        "saved": [],
+    }
     assert status["starred"] == 0
     # The banner and the marker skip it too.
-    assert status["new"] == {"stream": 0, "sources": []}
+    assert status["new"] == {"stream": 0, "sources": [], "saved": []}
     assert status["newest"] == marker
 
 
@@ -181,7 +187,11 @@ def test_an_article_that_takes_a_deleted_ones_id_is_new(run, app, asgi_get):
     source, deleted, later, status = run(body)
     # SQLite reuses the id of a deleted newest row.
     assert later == deleted
-    assert status["new"] == {"stream": 1, "sources": [{"id": source, "count": 1}]}
+    assert status["new"] == {
+        "stream": 1,
+        "sources": [{"id": source, "count": 1}],
+        "saved": [],
+    }
 
 
 def test_a_list_page_carries_the_newest_article_of_any_view(run, app, asgi_get):
@@ -198,7 +208,7 @@ def test_a_list_page_carries_the_newest_article_of_any_view(run, app, asgi_get):
 
     page, status = run(body)
     assert page["newest"] == status["newest"]
-    assert status["new"] == {"stream": 0, "sources": []}
+    assert status["new"] == {"stream": 0, "sources": [], "saved": []}
 
 
 @pytest.mark.parametrize("since", ["-1", "x", "WzEsMV0", "a" * 201])

@@ -120,7 +120,13 @@ async function serveLongList(page: Page) {
 	const rows = Array.from({ length: ROW_COUNT }, (_, i) => row(i + 1));
 	await serveStatus(
 		page,
-		{ unread: { stream: ROW_COUNT, sources: [{ id: 1, count: ROW_COUNT }] } },
+		{
+			unread: {
+				stream: ROW_COUNT,
+				sources: [{ id: 1, count: ROW_COUNT }],
+				saved: [],
+			},
+		},
 		SOURCES,
 		{ items: rows, next_cursor: null, newest: "newest-1" },
 	);

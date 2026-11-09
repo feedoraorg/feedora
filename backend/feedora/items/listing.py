@@ -9,6 +9,7 @@ import base64
 import binascii
 import json
 import sqlite3
+from dataclasses import dataclass
 from enum import StrEnum
 from typing import Annotated, Literal
 
@@ -18,6 +19,7 @@ from pydantic import BaseModel
 from feedora.auth.sessions import Session, require_session
 from feedora.core.db import snapshot
 from feedora.core.problems import Problem
+from feedora.items.query import parse
 
 router = APIRouter()
 PAGE_SIZE = 50
@@ -29,6 +31,16 @@ class View(StrEnum):
     STREAM = "stream"  # every article
     SOURCE = "source"  # the articles of one source, given by `id`
     STARRED = "starred"  # starred articles, by star time
+    SAVED = "saved"  # the articles matching a saved search, given by `id`
+
+
+@dataclass(frozen=True)
+class Scope:
+    """What narrows a view to some articles: a source, a search's FTS
+    expression, or both."""
+
+    source: int | None = None
+    match: str | None = None
 
 
 class Direction(StrEnum):
@@ -82,26 +94,27 @@ async def list_items(
     order: Direction = Direction.NEWEST,
     cursor: Annotated[str | None, Query(max_length=200)] = None,
 ) -> ItemPage:
-    """One page of a view. `id` names the source of the source view. `unread`
-    keeps only unread articles. `order` is the direction of the view's order."""
+    """One page of a view. `id` names the source of the source view or the saved
+    search of the saved view. `unread` keeps only unread articles. `order` is
+    the direction of the view's order."""
     db = request.app.state.db.reader
-    check_view(db, view, id)
     after = decode_key(cursor, "cursor") if cursor else None
     with snapshot(db):
-        return find_page(db, session.user_id, view, id, unread, order, after)
+        scope = check_view(db, session.user_id, view, id)
+        return find_page(db, session.user_id, view, scope, unread, order, after)
 
 
 def find_page(
     db: sqlite3.Connection,
     user_id: int,
     view: View,
-    source_id: int | None,
+    scope: Scope,
     unread: bool,
     order: Direction,
     after: tuple[str, int] | None,
 ) -> ItemPage:
     # Only fixed fragments are joined into the SQL; values are bound.
-    key, item, join, where = view_sql(view, source_id is not None, unread)
+    key, item, join, where = view_sql(view, scope, unread)
     direction, beyond = ("ASC", ">") if order is Direction.OLDEST else ("DESC", "<")
     if after:
         where.append(f"({key}, {item}) {beyond} (:key, :id)")
@@ -113,7 +126,8 @@ def find_page(
         f" ORDER BY {key} {direction}, {item} {direction} LIMIT :limit",
         {
             "user": user_id,
-            "source": source_id,
+            "source": scope.source,
+            "match": scope.match,
             "key": after[0] if after else None,
             "id": after[1] if after else None,
             # One more row than a page tells whether another page follows.
@@ -130,12 +144,10 @@ def find_page(
     )
 
 
-def view_sql(
-    view: View, of_source: bool, unread: bool
-) -> tuple[str, str, str, list[str]]:
+def view_sql(view: View, scope: Scope, unread: bool) -> tuple[str, str, str, list[str]]:
     """The sort key, item id, join and conditions that select a view's articles,
-    as fixed SQL fragments, hidden articles left out. Values are bound as :user
-    and :source."""
+    as fixed SQL fragments, hidden articles left out. Values are bound as :user,
+    :source and :match."""
     if view is View.STARRED:
         key, item = "s.starred_at", "s.item_id"
         join = "JOIN item_state s ON s.item_id = i.id AND s.user_id = :user"
@@ -144,7 +156,12 @@ def view_sql(
         key, item = "i.listed_at", "i.id"
         join = "LEFT JOIN item_state s ON s.item_id = i.id AND s.user_id = :user"
         where = ["i.hidden_at IS NULL"]
-    if of_source:
+    if scope.match is not None:
+        # The matches are found once, then each row is looked up in them.
+        where.append(
+            "i.id IN (SELECT rowid FROM items_fts WHERE items_fts MATCH :match)"
+        )
+    if scope.source is not None:
         where.append(
             # EXISTS lets the scan follow the sort order and stop after a page,
             # however many articles the source has.
@@ -203,17 +220,38 @@ def sources_of(
     return sources
 
 
-def check_view(db: sqlite3.Connection, view: View, source_id: int | None) -> None:
-    """Refuses a source id without the source view or the reverse, and a source
-    that doesn't exist."""
-    if (view is View.SOURCE) != (source_id is not None):
+def check_view(
+    db: sqlite3.Connection, user_id: int, view: View, view_id: int | None
+) -> Scope:
+    """The scope of a view. Refuses an id without the source or saved view or the
+    reverse, and a source or the user's saved search that doesn't exist."""
+    if (view in (View.SOURCE, View.SAVED)) != (view_id is not None):
         raise Problem(
-            422, "validation_error", "id: given with view=source, and only then"
+            422,
+            "validation_error",
+            "id: given with view=source or saved, and only then",
         )
     if view is View.SOURCE:
-        row = db.execute("SELECT 1 FROM sources WHERE id = ?", (source_id,))
+        row = db.execute("SELECT 1 FROM sources WHERE id = ?", (view_id,))
         if row.fetchone() is None:
             raise Problem(404, "not_found", "This source doesn't exist.")
+        return Scope(source=view_id)
+    if view is View.SAVED:
+        row = db.execute(
+            "SELECT query, source_id FROM saved_searches WHERE id = ? AND user_id = ?",
+            (view_id, user_id),
+        ).fetchone()
+        if row is None:
+            raise Problem(404, "not_found", "This saved search doesn't exist.")
+        return saved_scope(*row)
+    return Scope()
+
+
+def saved_scope(query: str, source_id: int | None) -> Scope:
+    """The scope of a saved search's query and source. A stored query always has
+    something to match; an empty phrase stands in should the rules change."""
+    parsed = parse(query)
+    return Scope(source=source_id, match=parsed.match if parsed else '""')
 
 
 def encode_key(key: str | float, item_id: int) -> str:
