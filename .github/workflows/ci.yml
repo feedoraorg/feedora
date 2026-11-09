@@ -14,37 +14,31 @@ permissions:
   contents: read
 
 jobs:
-  # On main, a squash merge of a PR that was up to date with main has the files
-  # of the PR head, so if ci passed there the tests are not run again. If the
-  # check can't tell, the tests run.
+  # A PR's run records the tree (the files) of the merge commit it tested, once
+  # ci passes (the ci job). On main, a commit whose tree a PR's run recorded has
+  # exactly the files tested there, so the tests are not run again. If the check
+  # can't tell, the tests run.
   tested:
     if: ${{ github.event_name == 'push' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      pull-requests: read
-      checks: read
+      actions: read
     outputs:
-      passed: ${{ steps.pr.outputs.passed }}
+      passed: ${{ steps.tree.outputs.passed }}
     steps:
-      - id: pr
+      - id: tree
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
-          PARENT: ${{ github.event.before }}
         run: |
-          head=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" \
-            --jq '[.[] | select(.merged_at != null) | .head.sha][0] // empty')
-          if [[ -z $head ]]; then
-            echo "No merged PR for $GITHUB_SHA"
-            exit 0
-          fi
-          # The PR head contains the previous main, so it has the same files.
-          status=$(gh api "repos/$GITHUB_REPOSITORY/compare/$PARENT...$head" --jq .status)
-          passed=$(gh api "repos/$GITHUB_REPOSITORY/commits/$head/check-runs?check_name=ci" \
-            --jq 'any(.check_runs[]; .conclusion == "success")')
-          echo "PR head $head: $status from the previous main, ci passed: $passed"
-          if [[ ($status == ahead || $status == identical) && $passed == true ]]; then
+          tree=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA" --jq .commit.tree.sha)
+          # Recorded by a run in this repository, not a fork's.
+          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=tested-tree-$tree" \
+            --jq '[.artifacts[] | select(.expired == false
+              and .workflow_run.head_repository_id == .workflow_run.repository_id)] | length')
+          echo "Tree $tree, recorded by $runs passed PR runs"
+          if [[ $runs -gt 0 ]]; then
             echo "passed=true" >> "$GITHUB_OUTPUT"
           fi
 
@@ -165,6 +159,22 @@ jobs:
           ${{ needs.tested.outputs.passed != 'true'
           && !(needs.checks.result == 'success' && needs.e2e.result == 'success') }}
         run: exit 1
+      # On a PR, github.sha is the merge commit with the base that was tested.
+      - id: tree
+        if: ${{ github.event_name == 'pull_request' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tree=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA" --jq .commit.tree.sha)
+          echo "$tree" > tested-tree
+          echo "tree=$tree" >> "$GITHUB_OUTPUT"
+      - if: ${{ github.event_name == 'pull_request' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: tested-tree-${{ steps.tree.outputs.tree }}
+          path: tested-tree
+          retention-days: 14
+          overwrite: true
 
   # Only after ci passes. Runs on main never overlap and a running one is never
   # cancelled, so edge ends at the newest main that passed. The repository
