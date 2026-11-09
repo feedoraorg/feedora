@@ -232,6 +232,20 @@ test("an article that is already read isn't marked again", async ({ page }) => {
 	expect(changes).toEqual([]);
 });
 
+test("text is a little lighter on a standard-density screen", async ({
+	page,
+	isMobile,
+}) => {
+	await serveItems(page, [item(1)]);
+	await page.goto("/item/1");
+	const text = reader(page).getByText("Le noyau consomme moins");
+	await expect(text).toBeVisible();
+	// The desktop project emulates a 1x screen, the phone a 2.625x one.
+	expect(await text.evaluate((p) => getComputedStyle(p).fontWeight)).toBe(
+		isMobile ? "400" : "370",
+	);
+});
+
 test("the reader notes texts that aren't the full article", async ({
 	page,
 }) => {

@@ -106,7 +106,7 @@
 	--color-bg-selected: light-dark(#fbf0e8, #2b1f15);
 	--color-border: light-dark(#e5e5e5, #2c2c2c);
 	--color-border-strong: light-dark(#cfcfcf, #404040);
-	--color-text: light-dark(#171717, #ededed);
+	--color-text: light-dark(#171717, #dcdcdc);
 	--color-text-muted: light-dark(#5c5c5c, #a3a3a3);
 	--color-text-read: light-dark(#6b6b6b, #8f8f8f);
 	--color-icon: light-dark(#525252, #b5b5b5);
@@ -155,5 +155,14 @@
 	:root {
 		--duration-fast: 0ms;
 		--duration-slide: 0ms;
+	}
+}
+
+/* Noto Sans has no hinting, so on a standard-density screen (Full HD at
+   100%) its strokes spread over two pixels and regular text looks medium.
+   It is a little lighter there; sharper screens draw its true weight. */
+@media (resolution < 1.5dppx) {
+	:root {
+		--weight-regular: 370;
 	}
 }
