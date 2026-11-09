@@ -1,7 +1,7 @@
 import type { InfiniteData, QueryClient } from "@tanstack/react-query";
 import { filterKey, type ListChoice, type ListView } from "../../app/boot";
 import type { ListRoute } from "../../app/router";
-import type { Item, ItemPage, Status } from "../../lib/apiTypes";
+import type { Counts, Item, ItemPage, Status } from "../../lib/apiTypes";
 
 export const ITEMS_KEY = ["items"] as const;
 
@@ -81,7 +81,8 @@ export function listViewOf(route: ListRoute): ListView | null {
 		case "starred":
 			return { view: route.view };
 		case "source":
-			return { view: "source", id: route.id };
+		case "saved":
+			return { view: route.view, id: route.id };
 		default:
 			return null;
 	}
@@ -92,20 +93,22 @@ export function listViewOf(route: ListRoute): ListView | null {
 export function newCount(view: ListView, status?: Status): number {
 	const counts = status?.new;
 	if (!counts || view.view === "starred") return 0;
+	return viewCount(view, counts);
+}
+
+/** A view's count in the status poll's `unread` or `new` counts. */
+function viewCount(view: ListView, counts: Counts): number {
 	if (view.view === "stream") return counts.stream;
-	return counts.sources.find((s) => s.id === view.id)?.count ?? 0;
+	if (view.view === "starred") return 0;
+	const views = view.view === "source" ? counts.sources : counts.saved;
+	return views.find((s) => s.id === view.id)?.count ?? 0;
 }
 
 /** The unread articles Mark all as read marks in the shown list: those of
     the view, less the ones that arrived after the list was loaded. */
 export function markAllCount(view: ListView, status?: Status): number {
 	if (!status) return 0;
-	const unread =
-		view.view === "stream"
-			? status.unread.stream
-			: view.view === "source"
-				? (status.unread.sources.find((s) => s.id === view.id)?.count ?? 0)
-				: 0;
+	const unread = viewCount(view, status.unread);
 	return Math.max(0, unread - newCount(view, status));
 }
 

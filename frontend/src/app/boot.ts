@@ -13,6 +13,7 @@ import type { Settings } from "../lib/apiTypes";
 export type ListView =
 	| { view: "stream" }
 	| { view: "source"; id: number }
+	| { view: "saved"; id: number }
 	| { view: "starred" };
 
 type Query = Record<string, string | number | boolean | null | undefined>;
@@ -29,15 +30,17 @@ export function apiUrl(route: string, query: object = {}): string {
 
 /** The list view of an app path, with or without an open article. */
 export function listViewAt(pathname: string): ListView | null {
-	const match = /^(?:\/source\/(\d+)|\/(starred))?(?:\/item\/(\d+))?\/?$/.exec(
-		pathname,
-	);
+	const match =
+		/^(?:\/(source|saved)\/(\d+)|\/(starred))?(?:\/item\/(\d+))?\/?$/.exec(
+			pathname,
+		);
 	if (!match) return null;
-	const [, source, starred, item] = match;
-	if ([source, item].some((n) => n && !Number.isSafeInteger(Number(n)))) {
+	const [, kind, id, starred, item] = match;
+	if ([id, item].some((n) => n && !Number.isSafeInteger(Number(n)))) {
 		return null;
 	}
-	if (source) return { view: "source", id: Number(source) };
+	if (kind === "source" || kind === "saved")
+		return { view: kind, id: Number(id) };
 	return starred ? { view: "starred" } : { view: "stream" };
 }
 
@@ -52,7 +55,7 @@ export function itemAt(pathname: string): number | null {
 export type ListChoice = { unread: boolean; oldest: boolean };
 
 function viewKey(view: ListView): string {
-	return view.view === "source" ? `source.${view.id}` : view.view;
+	return "id" in view ? `${view.view}.${view.id}` : view.view;
 }
 
 /** The storage key of a view's Unread | All choice. */
@@ -93,7 +96,7 @@ export function listQuery(
 ): Query {
 	return {
 		view: view.view,
-		id: view.view === "source" ? view.id : undefined,
+		id: "id" in view ? view.id : undefined,
 		unread: unread || undefined,
 		order: oldest ? "oldest" : undefined,
 	};

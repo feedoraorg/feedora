@@ -10,11 +10,13 @@ import {
 	KeyboardIcon,
 	PauseIcon,
 	RefreshIcon,
+	SearchIcon,
 	SettingsIcon,
 	StarIcon,
 } from "../../ui/icons/icons";
 import { NavButton, NavLink } from "../../ui/NavLink";
 import { SearchField } from "../../ui/SearchField";
+import { useSavedSearches } from "../search/savedSearches";
 import { MAX_QUERY, openSearch } from "../search/search";
 import { AddSourceButton } from "../sources/AddSourceButton";
 import { SourceIcon } from "../sources/SourceIcon";
@@ -56,7 +58,9 @@ export function Sidebar({
 	const refreshAll = useRefreshAll();
 	const status = useStatus().data;
 	const sources = useSources().data ?? [];
+	const savedSearches = useSavedSearches().data ?? [];
 	const counts = new Map(status?.unread.sources.map((s) => [s.id, s.count]));
+	const savedCounts = new Map(status?.unread.saved.map((s) => [s.id, s.count]));
 	const now = Date.now();
 	// The box shows the search view's query, and keeps what is typed until
 	// the query changes.
@@ -130,6 +134,30 @@ export function Sidebar({
 					status?.starred,
 				)}
 			</ul>
+			{savedSearches.length > 0 && (
+				<>
+					<div className={styles.headingRow}>
+						<h2 className={styles.heading}>{t("sidebar.savedSearches")}</h2>
+					</div>
+					<ul className={styles.list}>
+						{savedSearches.map((saved) => (
+							<li key={saved.id}>
+								<NavLink
+									href={routeUrl({ view: "saved", id: saved.id, itemId: null })}
+									icon={<SearchIcon />}
+									count={savedCounts.get(saved.id)}
+									isCurrent={route.view === "saved" && route.id === saved.id}
+									onPress={onNavigate}
+								>
+									<span dir="auto" title={saved.name}>
+										{saved.name}
+									</span>
+								</NavLink>
+							</li>
+						))}
+					</ul>
+				</>
+			)}
 			<div className={styles.headingRow}>
 				<h2 className={styles.heading}>{t("sidebar.sources")}</h2>
 				<IconButton

@@ -4,6 +4,7 @@ import { useMemo, useSyncExternalStore } from "react";
 export type ListRoute = { itemId: number | null } & (
 	| { view: "stream" }
 	| { view: "source"; id: number }
+	| { view: "saved"; id: number }
 	| { view: "topic"; id: number }
 	| { view: "starred" }
 	| { view: "search"; q: string }
@@ -29,7 +30,7 @@ export function parseRoute(url: string): Route {
 		return { view: "notFound" };
 	const itemId = item ? Number(item) : null;
 	if (base === "") return { view: "stream", itemId };
-	if ((view === "source" || view === "topic") && id)
+	if ((view === "source" || view === "saved" || view === "topic") && id)
 		return { view, id: Number(id), itemId };
 	if (id) return { view: "notFound" };
 	if (view === "starred") return { view, itemId };

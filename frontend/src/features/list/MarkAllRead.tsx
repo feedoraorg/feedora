@@ -60,7 +60,7 @@ export function MarkAllRead({
 			api("post", "/api/items/mark-read", {
 				body: {
 					view: view.view,
-					id: view.view === "source" ? view.id : undefined,
+					id: "id" in view ? view.id : undefined,
 					up_to: upTo,
 				},
 			}),

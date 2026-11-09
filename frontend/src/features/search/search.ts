@@ -39,6 +39,9 @@ export const NO_FILTERS: SearchFilters = {
 /** The longest query the API takes, in characters. */
 export const MAX_QUERY = 500;
 
+/** The longest name of a saved search, in characters. */
+export const MAX_NAME = 100;
+
 /** Whether `q` has something to search: words of letters or digits. Other
     characters are ignored, so they alone would find nothing. */
 export function isSearchable(q: string): boolean {

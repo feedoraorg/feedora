@@ -21,7 +21,11 @@ const source: Source = {
 const status: Status = {
 	version: "0.1.0",
 	time_zone: "UTC",
-	unread: { stream: 12, sources: [{ id: 2, count: 5 }], saved: [] },
+	unread: {
+		stream: 12,
+		sources: [{ id: 2, count: 5 }],
+		saved: [{ id: 2, count: 7 }],
+	},
 	starred: 3,
 	newest: null,
 	new: null,
@@ -34,19 +38,25 @@ test("the title shows the view's unread count, hidden at 0", () => {
 	expect(documentTitle(null, 12)).toBe("Feedora");
 });
 
-test("a source view is named after the source once the sources load", () => {
+test("a source or saved search view is named once they load", () => {
 	const route = { view: "source", id: 2, itemId: null } as const;
 	expect(viewName(route, [source])).toBe("Security");
 	expect(viewName(route)).toBeNull();
 	expect(viewName({ ...route, id: 3 }, [source])).toBeNull();
 	expect(viewName({ view: "starred", itemId: 4 })).toBe("Starred");
+	const saved = { id: 2, name: "Rust", query: "rust", source_id: null };
+	expect(viewName({ view: "saved", id: 2, itemId: null }, [], [saved])).toBe(
+		"Rust",
+	);
+	expect(viewName({ view: "saved", id: 2, itemId: null })).toBeNull();
 	expect(viewName({ view: "settings", section: "" })).toBe("Settings");
 });
 
-test("stream and sources count their unread articles, other views none", () => {
+test("stream, sources and saved searches count their unread articles, other views none", () => {
 	expect(unreadCount({ view: "stream", itemId: null }, status)).toBe(12);
 	expect(unreadCount({ view: "source", id: 2, itemId: 1 }, status)).toBe(5);
 	expect(unreadCount({ view: "source", id: 3, itemId: null }, status)).toBe(0);
+	expect(unreadCount({ view: "saved", id: 2, itemId: null }, status)).toBe(7);
 	expect(unreadCount({ view: "starred", itemId: null }, status)).toBe(0);
 	expect(unreadCount({ view: "stream", itemId: null })).toBe(0);
 });

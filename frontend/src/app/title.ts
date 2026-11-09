@@ -1,13 +1,19 @@
-import type { Source, Status } from "../lib/apiTypes";
+import type { SavedSearch, Source, Status } from "../lib/apiTypes";
 import { t } from "../lib/i18n";
 import type { Route } from "./router";
 
 /** The name of the route's view, or null while it isn't known yet (a source
     before the sources load) or has none. */
-export function viewName(route: Route, sources?: Source[]): string | null {
+export function viewName(
+	route: Route,
+	sources?: Source[],
+	saved?: SavedSearch[],
+): string | null {
 	switch (route.view) {
 		case "source":
 			return sources?.find((source) => source.id === route.id)?.title ?? null;
+		case "saved":
+			return saved?.find((search) => search.id === route.id)?.name ?? null;
 		// Topics arrive in v0.3.
 		case "topic":
 			return null;
@@ -20,8 +26,10 @@ export function viewName(route: Route, sources?: Source[]): string | null {
 export function unreadCount(route: Route, status?: Status): number {
 	if (!status) return 0;
 	if (route.view === "stream") return status.unread.stream;
-	if (route.view === "source") {
-		return status.unread.sources.find((s) => s.id === route.id)?.count ?? 0;
+	if (route.view === "source" || route.view === "saved") {
+		const counts =
+			route.view === "source" ? status.unread.sources : status.unread.saved;
+		return counts.find((s) => s.id === route.id)?.count ?? 0;
 	}
 	return 0;
 }

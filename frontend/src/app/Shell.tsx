@@ -13,6 +13,7 @@ import { ListPane } from "../features/list/ListPane";
 import { SavePage } from "../features/pages/SavePage";
 import { ReaderPane } from "../features/reader/ReaderPane";
 import type { SearchPaneProps } from "../features/search/SearchPane";
+import { useSavedSearches } from "../features/search/savedSearches";
 import {
 	LoadFailed,
 	loadSections,
@@ -105,6 +106,7 @@ function Panes({ route }: { route: Route }) {
 			? shown
 			: route;
 	const sources = useSources().data;
+	const savedSearches = useSavedSearches().data;
 	const status = useStatus().data;
 	// The first launch, decided once the sources first load: with none, the
 	// stream is "Add your first sources" until the user starts reading or
@@ -120,7 +122,9 @@ function Panes({ route }: { route: Route }) {
 		isFirstLaunch === true &&
 		paneRoute.view === "stream" &&
 		paneRoute.itemId === null;
-	const name = welcome ? t("firstSources.title") : viewName(paneRoute, sources);
+	const name = welcome
+		? t("firstSources.title")
+		: viewName(paneRoute, sources, savedSearches);
 	useDocumentTitle(documentTitle(name, unreadCount(paneRoute, status)));
 	const sidebar = useSidebar(routeUrl(route));
 	const [isHelpOpen, setHelpOpen] = useState(false);

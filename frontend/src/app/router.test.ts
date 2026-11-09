@@ -6,6 +6,8 @@ const routes: [string, Route][] = [
 	["/item/987", { view: "stream", itemId: 987 }],
 	["/source/12", { view: "source", id: 12, itemId: null }],
 	["/source/12/item/987", { view: "source", id: 12, itemId: 987 }],
+	["/saved/5", { view: "saved", id: 5, itemId: null }],
+	["/saved/5/item/9", { view: "saved", id: 5, itemId: 9 }],
 	["/topic/3", { view: "topic", id: 3, itemId: null }],
 	["/topic/3/item/4", { view: "topic", id: 3, itemId: 4 }],
 	["/starred", { view: "starred", itemId: null }],

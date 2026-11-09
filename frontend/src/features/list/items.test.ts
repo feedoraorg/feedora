@@ -28,11 +28,17 @@ test("only a list with rows is a loaded list", () => {
 
 test("counts the new articles of the shown view", () => {
 	const status = {
-		new: { stream: 5, sources: [{ id: 2, count: 3 }] },
+		new: {
+			stream: 5,
+			sources: [{ id: 2, count: 3 }],
+			saved: [{ id: 2, count: 1 }],
+		},
 	} as Status;
 	expect(newCount({ view: "stream" }, status)).toBe(5);
 	expect(newCount({ view: "source", id: 2 }, status)).toBe(3);
 	expect(newCount({ view: "source", id: 7 }, status)).toBe(0);
+	expect(newCount({ view: "saved", id: 2 }, status)).toBe(1);
+	expect(newCount({ view: "saved", id: 7 }, status)).toBe(0);
 	expect(newCount({ view: "starred" }, status)).toBe(0);
 	expect(newCount({ view: "stream" }, { ...status, new: null })).toBe(0);
 	expect(newCount({ view: "stream" })).toBe(0);
@@ -128,12 +134,21 @@ test("patches several articles at once", () => {
 
 test("Mark all as read counts the view's unread articles listed", () => {
 	const status = {
-		unread: { stream: 12, sources: [{ id: 2, count: 4 }] },
-		new: { stream: 3, sources: [{ id: 2, count: 1 }] },
+		unread: {
+			stream: 12,
+			sources: [{ id: 2, count: 4 }],
+			saved: [{ id: 2, count: 6 }],
+		},
+		new: {
+			stream: 3,
+			sources: [{ id: 2, count: 1 }],
+			saved: [{ id: 9, count: 1 }],
+		},
 	} as Status;
 	expect(markAllCount({ view: "stream" }, status)).toBe(9);
 	expect(markAllCount({ view: "source", id: 2 }, status)).toBe(3);
 	expect(markAllCount({ view: "source", id: 5 }, status)).toBe(0);
+	expect(markAllCount({ view: "saved", id: 2 }, status)).toBe(6);
 	expect(markAllCount({ view: "starred" }, status)).toBe(0);
 	expect(markAllCount({ view: "stream" })).toBe(0);
 });

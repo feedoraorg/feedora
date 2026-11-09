@@ -10,6 +10,7 @@ import { Rows } from "../list/ItemList";
 import listStyles from "../list/ItemList.module.css";
 import { useSources } from "../sources/useSources";
 import { useStatus } from "../status/useStatus";
+import { SaveSearchButton } from "./SaveSearchButton";
 import styles from "./Search.module.css";
 import {
 	DATE_RANGES,
@@ -89,12 +90,18 @@ export function SearchPane({ route, header, className }: SearchPaneProps) {
 	return (
 		<section ref={pane} className={className} aria-label={t("pane.list")}>
 			{header(
-				<SegmentedControl
-					label={t("search.order")}
-					options={ORDERS}
-					value={filters.order}
-					onChange={(order) => change({ order })}
-				/>,
+				<>
+					<SegmentedControl
+						label={t("search.order")}
+						options={ORDERS}
+						value={filters.order}
+						onChange={(order) => change({ order })}
+					/>
+					<SaveSearchButton
+						q={q}
+						source={sources?.find((s) => s.id === filters.source) ?? null}
+					/>
+				</>,
 			)}
 			<div className={styles.filters}>
 				<Select
