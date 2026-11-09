@@ -20,6 +20,7 @@ import styles from "./SourceDetails.module.css";
 import {
 	arrivedLabel,
 	durationLabel,
+	feedbackLabel,
 	openedLabel,
 	useSourceStats,
 } from "./sourceStats";
@@ -309,10 +310,7 @@ function SourceFigures({
 	rows.push(
 		[t("sourceStats.opened"), value((f) => openedLabel(f, locale))],
 		[t("sourceStats.readTime"), value((f) => durationLabel(f.read_seconds))],
-		[
-			t("sourceStats.feedback"),
-			value((f) => `${count(f.liked)} / ${count(f.disliked)}`),
-		],
+		[t("sourceStats.feedback"), value((f) => feedbackLabel(f, locale))],
 		[t("sourceStats.starred"), value((f) => count(f.starred))],
 	);
 	return (

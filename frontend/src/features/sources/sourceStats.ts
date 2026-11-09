@@ -28,7 +28,7 @@ export function arrivedLabel(stats: SourceStats, locale: string): string {
 		weekly < 1
 			? t("sourceStats.weekly.few")
 			: t("sourceStats.weekly", { count: weekly.toLocaleString(locale) });
-	return `${count} · ${rate}`;
+	return t("sourceStats.countRate", { count, rate });
 }
 
 /** The share of the shown articles that were opened, as a whole percent. */
@@ -41,7 +41,10 @@ export function openedPercent(stats: SourceStats): number {
 export function openedLabel(stats: SourceStats, locale: string): string {
 	const count = stats.opened.toLocaleString(locale);
 	if (shown(stats) === 0) return count;
-	return `${count} · ${openedPercent(stats)}%`;
+	return t("sourceStats.countPercent", {
+		count,
+		percent: openedPercent(stats),
+	});
 }
 
 /** "1 h 40 min", "40 min", "2 h"; "less than 1 min" for a few seconds. */
@@ -63,9 +66,22 @@ export function durationLabel(seconds: number): string {
     days". */
 export function statsLine(stats: SourceStats, locale: string): string {
 	if (stats.arrived === 0) return t("sourceStats.line.none");
+	if (shown(stats) === 0) {
+		return t("sourceStats.line.allHidden", {
+			count: stats.arrived.toLocaleString(locale),
+		});
+	}
 	return t("sourceStats.line", {
 		count: stats.arrived.toLocaleString(locale),
 		opened: openedPercent(stats),
 		time: durationLabel(stats.read_seconds),
+	});
+}
+
+/** "12 / 3". */
+export function feedbackLabel(stats: SourceStats, locale: string): string {
+	return t("sourceStats.likedDisliked", {
+		liked: stats.liked.toLocaleString(locale),
+		disliked: stats.disliked.toLocaleString(locale),
 	});
 }

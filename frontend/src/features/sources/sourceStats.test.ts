@@ -3,6 +3,7 @@ import type { SourceStats } from "../../lib/apiTypes";
 import {
 	arrivedLabel,
 	durationLabel,
+	feedbackLabel,
 	openedLabel,
 	openedPercent,
 	statsLine,
@@ -83,5 +84,19 @@ describe("statsLine", () => {
 
 	it("says when nothing arrived", () => {
 		expect(statsLine(stats({}), "en")).toBe("Nothing new in 30 days");
+	});
+
+	it("gives no opened share when filters hid every article", () => {
+		expect(statsLine(stats({ arrived: 10, hidden: 10 }), "en")).toBe(
+			"10 new, all hidden by filters, in 30 days",
+		);
+	});
+});
+
+describe("feedbackLabel", () => {
+	it("gives the likes and dislikes", () => {
+		expect(feedbackLabel(stats({ liked: 1200, disliked: 3 }), "en")).toBe(
+			"1,200 / 3",
+		);
 	});
 });
