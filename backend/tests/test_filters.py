@@ -1,4 +1,5 @@
 import json
+import time
 from datetime import timedelta
 
 import pytest
@@ -8,6 +9,7 @@ from feedora.core.db import start_database
 from feedora.filters import hidden as hidden_module
 from feedora.filters.rules import source_filters
 from feedora.items.storage import Entry, store_entry
+from feedora.items.urls import url_key
 
 DEFAULT_RULE = {
     "id": 1,
@@ -245,7 +247,7 @@ def test_a_rule_is_added_with_its_parameters_normalized(run, app, asgi_get):
         (
             {"kind": "title_pattern", "params": {"terms": ["ok", "/[a-/"]}},
             "invalid_pattern",
-            "/[a-/: unterminated character set at position 0",
+            "/[a-/: unterminated character set at position 3",
         ),
         (
             {"kind": "domain", "params": {"domains": ["not a domain"]}},
@@ -285,30 +287,61 @@ def test_a_rule_that_isnt_valid_is_refused(run, app, asgi_get, rule, code, detai
     assert rules == [DEFAULT_RULE]
 
 
+def test_a_regex_that_backtracks_too_long_hides_nothing_and_is_reported(db, caplog):
+    source_id = add_source(db)
+    rule = add_rule(db, "title_pattern", {"terms": ["/(a|aa)+$/"]})
+
+    started = time.monotonic()
+    assert store(db, source_id, title="a" * 34 + "!") is None
+    # `re` takes seconds on this title, and hours on a longer one.
+    assert time.monotonic() - started < 1
+    [problem] = [r for r in caplog.records if r.name == "feedora.filters.rules"]
+    assert problem.getMessage() == "A filter regex ran out of time"
+    assert problem.fields == {"rule": rule, "term": "/(a|aa)+$/"}
+    # The rule still hides the titles it matches in time.
+    assert store(db, source_id, title="aaa") == rule
+
+
+def test_a_regex_that_ran_out_of_time_is_skipped_for_the_rest_of_the_fetch(db, caplog):
+    source_id = add_source(db)
+    rule = add_rule(db, "title_pattern", {"terms": ["/(a|aa)+$/", "news"]})
+    hide = source_filters(db, source_id).hiding_rule
+
+    def hides(title):
+        entry = Entry(guid=title, url=f"https://example.com/{title}", title=title)
+        return hide(url_key(entry.url), entry, NOW)
+
+    started = time.monotonic()
+    assert [hides("a" * 34 + "!" + str(n)) for n in range(20)] == [None] * 20
+    # One time-out, not twenty.
+    assert time.monotonic() - started < 1
+    assert hides("aaa") is None
+    # The rule's other terms still apply.
+    assert hides("Weekly news") == rule
+    assert len([r for r in caplog.records if r.name == "feedora.filters.rules"]) == 1
+
+
 @pytest.mark.parametrize(
-    ("term", "refused"),
+    ("term", "status"),
     [
-        ("/(a+)+$/", True),
-        ("/(?:x*)*/", True),
-        ("/(a|ab)*/", True),
-        ("/(?=(a+)+)/", True),
-        ("/^(show|ask) hn:/", False),
-        ("/\\d{4} edition/", False),
-        ("/(sponsored)+/", False),
-        ("/a{0,1}(b|c)/", False),
+        ("/(a+)+$/", 201),
+        ("/(a|ab)*/", 201),
+        ("/a*a*a*a*b/", 201),
+        ("/\\d{4} edition/", 201),
+        ("/(?:a{10}){100}/", 201),
+        # `regex` writes repeats out: this one would take gigabytes.
+        ("/(?:a{100}){100}/", 422),
+        ("/(?:a{,100}){1000,}/", 422),
     ],
 )
-def test_a_regex_that_could_backtrack_for_hours_is_refused(
-    run, app, asgi_get, term, refused
+def test_a_regex_is_saved_unless_its_repeat_counts_are_too_large(
+    run, app, asgi_get, term, status
 ):
     async def body(db, headers):
         rule = {"kind": "title_pattern", "params": {"terms": [term]}}
         return await send(app, asgi_get, headers, "POST", body=rule)
 
-    status, answer = run(body)
-    assert (status, answer["code"] if refused else None) == (
-        (422, "invalid_pattern") if refused else (201, None)
-    )
+    assert run(body)[0] == status
 
 
 def test_a_rule_is_changed_field_by_field(run, app, asgi_get):

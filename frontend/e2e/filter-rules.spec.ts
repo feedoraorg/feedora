@@ -52,7 +52,7 @@ const DOMAINS: Rule = {
 type Request = { method: string; url: URL; body: unknown };
 
 /** Serves the rules and answers their changes as the backend does, a term
-    "/(a+)+/" refused as it refuses it, or every change with `failing`, each
+    "/[a-/" refused as it refuses it, or every change with `failing`, each
     after `delay` ms; records the requests. */
 async function serveRules(
 	page: Page,
@@ -110,14 +110,14 @@ async function serveRules(
 			if (
 				change.params &&
 				"terms" in change.params &&
-				change.params.terms.includes("/(a+)+/")
+				change.params.terms.includes("/[a-/")
 			) {
 				return route.fulfill({
 					status: 422,
 					contentType: "application/problem+json",
 					json: {
 						code: "invalid_pattern",
-						detail: "/(a+)+/: a repeat inside a repeat isn't allowed",
+						detail: "/[a-/: unterminated character set at position 3",
 					},
 				});
 			}
@@ -269,10 +269,10 @@ test("keywords are added on Enter, refused ones explained, and removed", async (
 	const field = titles.getByRole("textbox", {
 		name: "Keywords or regular expressions",
 	});
-	await field.fill("/(a+)+/");
+	await field.fill("/[a-/");
 	await field.press("Enter");
-	await expect(titles.getByText("a repeat inside a repeat")).toBeVisible();
-	await expect(field).toHaveValue("/(a+)+/");
+	await expect(titles.getByText("unterminated character set")).toBeVisible();
+	await expect(field).toHaveValue("/[a-/");
 	await field.fill("[hiring]");
 	await field.press("Enter");
 	await expect(titles.getByRole("row", { name: "[hiring]" })).toBeVisible();
@@ -282,7 +282,7 @@ test("keywords are added on Enter, refused ones explained, and removed", async (
 	await page.keyboard.press("Delete");
 	await expect(titles.getByRole("row", { name: "#sponso" })).toHaveCount(0);
 	expect(requests.map((r) => r.body)).toEqual([
-		{ params: { terms: ["#sponso", "/(a+)+/"] } },
+		{ params: { terms: ["#sponso", "/[a-/"] } },
 		{ params: { terms: ["#sponso", "[hiring]"] } },
 		{ params: { terms: ["[hiring]"] } },
 	]);

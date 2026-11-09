@@ -9,21 +9,24 @@ applies to all. The first enabled rule that matches, by id, hides the article.
   stickied post or a new feed's back catalog. An undated article never matches.
 - `title_pattern`: the title holds one of `terms`, ignoring case. A term is a
   keyword matched as a whole word, such as `[hiring]` or `#sponsored`, or a
-  regular expression written between slashes, such as `/^ask hn:/`. A repeat
-  inside a repeat or around alternatives, as in `/(a+)+/` or `/(a|ab)*/`, is
-  refused: Python's `re` has no time limit, and such a pattern can take hours
-  on one title.
+  regular expression written between slashes, such as `/^ask hn:/`. Terms run
+  on the `regex` package with a time limit per title: a pattern such as
+  `/(a|aa)+$/` can backtrack for hours, and `re` can't be stopped once it
+  starts. A term that runs out of time matches nothing for the rest of the
+  fetch, and is logged once. `regex` writes out counted repeats when it
+  compiles, so their product in a term is capped.
 - `domain`: the article's link points to one of `domains`, or a subdomain of it.
 """
 
 import json
+import logging
 import re
 import sqlite3
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from re import _constants, _parser  # ty: ignore[unresolved-import]
-from typing import Annotated, Literal, get_args
+from typing import Annotated, Literal, Protocol, get_args
 
+import regex
 from pydantic import BaseModel, ConfigDict, Field
 
 from feedora.core.problems import Problem
@@ -31,9 +34,25 @@ from feedora.items.storage import Entry
 from feedora.items.urls import url_key
 from feedora.sources.kinds import Kind
 
+log = logging.getLogger(__name__)
+
 RuleKind = Literal["max_age", "title_pattern", "domain"]
 MAX_ENTRIES = 500
 MAX_ENTRY_LENGTH = 300
+# Seconds a title term may take on one title.
+MATCH_TIMEOUT = 0.1
+# The product of a regex's repeat counts: `(?:a{1000}){1000}` takes 276 MB to
+# compile.
+MAX_REPEATS = 1000
+_COUNT = re.compile(r"\{(\d*)(?:,(\d*))?\}")
+
+
+class Pattern(Protocol):
+    """What this module uses of a `regex` pattern; the package has no types."""
+
+    def search(self, string: str, *, timeout: float) -> object | None: ...
+
+
 # A host name, IDNA-encoded, or an IP address.
 _HOST = re.compile(r"[a-z0-9_-]+(\.[a-z0-9_-]+)*|\[[0-9a-f:.]+\]")
 
@@ -99,7 +118,7 @@ def checked(params: Params) -> Params:
             for term in terms:
                 try:
                     term_pattern(term)
-                except re.error as error:
+                except regex.error as error:
                     raise Problem(422, "invalid_pattern", f"{term}: {error}") from error
             return TitlePattern(terms=terms)
         case Domains(domains=domains):
@@ -120,44 +139,22 @@ def domain_of(text: str) -> str:
     return host
 
 
-def term_pattern(term: str) -> re.Pattern[str]:
-    """The pattern of a title term; raises re.error for a bad or refused
-    regular expression."""
+def term_pattern(term: str) -> Pattern:
+    """The pattern of a title term; raises regex.error for a bad regular
+    expression."""
     if len(term) > 2 and term.startswith("/") and term.endswith("/"):
         source = term[1:-1]
-        _refuse_nested_repeats(_parser.parse(source, re.IGNORECASE), False)
-        return re.compile(source, re.IGNORECASE)
+        product = 1
+        for low, high in _COUNT.findall(source):
+            product *= max(int(low or 0), int(high or 0), 1)
+        if product > MAX_REPEATS:
+            raise regex.error(f"repeat counts multiply to more than {MAX_REPEATS}")
+        return regex.compile(source, regex.IGNORECASE)
     # A keyword is a whole word: `ai` doesn't match "said". Its edges that are
     # punctuation, as in `[hiring]`, need no word boundary.
     start = r"(?<!\w)" if re.match(r"\w", term[0]) else ""
     end = r"(?!\w)" if re.match(r"\w", term[-1]) else ""
-    return re.compile(start + re.escape(term) + end, re.IGNORECASE)
-
-
-_REPEATS = (_constants.MAX_REPEAT, _constants.MIN_REPEAT, _constants.POSSESSIVE_REPEAT)
-
-
-def _refuse_nested_repeats(pattern, in_repeat: bool) -> None:
-    """Walks the parsed pattern (the standard library's own parser) and raises
-    re.error for a repeat, or alternatives, inside a repeat: the shapes that
-    backtrack exponentially."""
-    for op, arg in pattern:
-        if op in _REPEATS:
-            if in_repeat:
-                raise re.error("a repeat inside a repeat isn't allowed")
-            _, high, body = arg
-            _refuse_nested_repeats(body, high > 1)
-        elif op is _constants.BRANCH:
-            if in_repeat:
-                raise re.error("alternatives inside a repeat aren't allowed")
-            for branch in arg[1]:
-                _refuse_nested_repeats(branch, in_repeat)
-        elif op is _constants.SUBPATTERN:
-            _refuse_nested_repeats(arg[3], in_repeat)
-        elif op in (_constants.ASSERT, _constants.ASSERT_NOT):
-            _refuse_nested_repeats(arg[1], in_repeat)
-        elif op is _constants.ATOMIC_GROUP:
-            _refuse_nested_repeats(arg, in_repeat)
+    return regex.compile(start + regex.escape(term) + end, regex.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -165,7 +162,9 @@ class Filters:
     """The enabled rules in one source's scope, by id, read once per fetch."""
 
     # Title terms are compiled once, here.
-    rules: tuple[tuple[int, Params, tuple[re.Pattern[str], ...]], ...]
+    rules: tuple[tuple[int, Params, tuple[Pattern, ...]], ...]
+    # The (rule id, term) pairs that ran out of time in this fetch.
+    timed_out: set[tuple[int, str]] = field(default_factory=set)
 
     def hiding_rule(
         self, key: str, entry: Entry, first_seen_at: datetime
@@ -173,9 +172,29 @@ class Filters:
         """The first rule that hides a new article, given its URL's key
         (items/urls.py), or None. Fits `store_entry`'s `hide`."""
         for rule_id, params, patterns in self.rules:
-            if _matches(params, patterns, key, entry, first_seen_at):
+            if isinstance(params, TitlePattern):
+                if self._title_matches(rule_id, params.terms, patterns, entry.title):
+                    return rule_id
+            elif _matches(params, key, entry, first_seen_at):
                 return rule_id
         return None
+
+    def _title_matches(
+        self, rule_id: int, terms: list[str], patterns: tuple[Pattern, ...], title: str
+    ) -> bool:
+        for term, pattern in zip(terms, patterns, strict=True):
+            if (rule_id, term) in self.timed_out:
+                continue
+            try:
+                if pattern.search(title, timeout=MATCH_TIMEOUT) is not None:
+                    return True
+            except TimeoutError:
+                self.timed_out.add((rule_id, term))
+                log.warning(
+                    "A filter regex ran out of time",
+                    extra={"fields": {"rule": rule_id, "term": term}},
+                )
+        return False
 
 
 def source_filters(db: sqlite3.Connection, source_id: int) -> Filters:
@@ -200,7 +219,6 @@ def source_filters(db: sqlite3.Connection, source_id: int) -> Filters:
 
 def _matches(
     params: Params,
-    patterns: tuple[re.Pattern[str], ...],
     key: str,
     entry: Entry,
     first_seen_at: datetime,
@@ -210,8 +228,6 @@ def _matches(
             return entry.published_at is not None and (
                 first_seen_at - entry.published_at > timedelta(days=days)
             )
-        case TitlePattern():
-            return any(pattern.search(entry.title) for pattern in patterns)
         case Domains(domains=domains):
             host = _host(key)
             return any(host == d or host.endswith(f".{d}") for d in domains)

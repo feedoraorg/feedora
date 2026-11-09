@@ -9,6 +9,7 @@ dependencies = [
     "feedparser>=6.0.14",
     "httpcore2>=2.16.0",
     "httpx2>=2.16.0",
+    "regex>=2026.9.29",
     "trafilatura>=2.3.1",
     "uvicorn>=0.54.0",
 ]
