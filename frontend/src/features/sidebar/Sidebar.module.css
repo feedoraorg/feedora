@@ -14,8 +14,11 @@
 	font-weight: var(--weight-semibold);
 }
 
+/* One column as wide as the sidebar, so that a long name ends in an ellipsis
+   instead of widening it. */
 .list {
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	gap: 2px;
 	margin: 0;
 	padding: 0;

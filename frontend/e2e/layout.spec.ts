@@ -170,6 +170,41 @@ test("the sidebar shows each site's icon, or its kind's", async ({ page }) => {
 	}
 });
 
+test("a long source name ends in an ellipsis, its full name on hover", async ({
+	page,
+}) => {
+	const name = "Le Monde.fr - Actualités et Infos en France et dans le monde";
+	await serveStatus(
+		page,
+		{ unread: { stream: 873, sources: [{ id: 1, count: 873 }] } },
+		[source(1, name, { status: "paused" })],
+	);
+	// The pane on a wide screen, and the drawer on a phone.
+	for (const width of [WIDTHS.desktop, WIDTHS.phone]) {
+		await page.setViewportSize({ width, height: 800 });
+		await page.goto("/");
+		if (width < 1200) {
+			await page.getByRole("button", { name: "Show sidebar" }).click();
+			await settled(page);
+		}
+		const link = sidebar(page).getByRole("link", { name: /Le Monde/ });
+		await expect(link).toHaveAccessibleName(`${name} Paused 873`);
+		await expect(link.getByText(name)).toHaveAttribute("title", name);
+		// The sidebar doesn't scroll sideways, and the count stays in view.
+		const count = link.getByText("873");
+		expect(
+			await count.evaluate((el) => {
+				const nav = el.closest("nav") as HTMLElement;
+				const right = nav.getBoundingClientRect().right;
+				return {
+					overflow: nav.scrollWidth - nav.clientWidth,
+					countInView: el.getBoundingClientRect().right <= right,
+				};
+			}),
+		).toEqual({ overflow: 0, countInView: true });
+	}
+});
+
 test("a sidebar link opens its view without reloading", async ({ page }) => {
 	await page.setViewportSize({ width: WIDTHS.desktop, height: 800 });
 	await open(page);

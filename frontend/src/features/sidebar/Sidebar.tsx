@@ -152,7 +152,9 @@ export function Sidebar({
 								isCurrent={route.view === "source" && route.id === source.id}
 								onPress={onNavigate}
 							>
-								<span dir="auto">{source.title}</span>
+								<span dir="auto" title={source.title}>
+									{source.title}
+								</span>
 								{StateIcon && (
 									<span
 										role="img"
