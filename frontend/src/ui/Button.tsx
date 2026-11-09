@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import {
 	Button as AriaButton,
 	type ButtonProps as AriaButtonProps,
@@ -39,5 +39,38 @@ export function DownloadButton({
 		>
 			{children}
 		</AriaLink>
+	);
+}
+
+/** A bookmarklet to drag to the bookmarks bar, which looks like a button.
+    Pressing it here runs `onPress` instead of the code. */
+export function BookmarkletButton({
+	code,
+	onPress,
+	children,
+}: {
+	/** The `javascript:` URL. */
+	code: string;
+	onPress: () => void;
+	children: ReactNode;
+}) {
+	const ref = useRef<HTMLAnchorElement>(null);
+	// Set outside React, which refuses javascript: URLs in what it renders.
+	useEffect(() => {
+		ref.current?.setAttribute("href", code);
+	}, [code]);
+	return (
+		<a
+			ref={ref}
+			// Replaced by `code` once rendered.
+			href="/save"
+			className={`${styles.button} ${styles.secondary}`}
+			onClick={(event) => {
+				event.preventDefault();
+				onPress();
+			}}
+		>
+			{children}
+		</a>
 	);
 }

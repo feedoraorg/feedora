@@ -14,6 +14,8 @@ export type Route =
 	| { view: "settings"; section: string }
 	/** `next`: the app URL to return to after signing in. */
 	| { view: "login"; next: string }
+	/** `url`: the http(s) address shared or pasted, or null for none. */
+	| { view: "save"; url: string | null }
 	| { view: "audio" | "system" | "setup" | "notFound" };
 
 const pages = ["audio", "system", "setup"] as const;
@@ -37,6 +39,11 @@ export function parseRoute(url: string): Route {
 	if (view === "settings" && !item) return { view, section: hash.slice(1) };
 	if (view === "login" && !item)
 		return { view, next: returnUrl(searchParams.get("next") ?? "/") };
+	if (view === "save" && !item)
+		return {
+			view,
+			url: sharedUrl(searchParams.get("url"), searchParams.get("text")),
+		};
 	const page = pages.find((name) => name === view);
 	return page && !item ? { view: page } : { view: "notFound" };
 }
@@ -48,6 +55,10 @@ export function routeUrl(route: Route): string {
 		return route.next === "/"
 			? "/login"
 			: `/login?${new URLSearchParams({ next: route.next })}`;
+	if (route.view === "save")
+		return route.url === null
+			? "/save"
+			: `/save?${new URLSearchParams({ url: route.url })}`;
 	if (!("itemId" in route))
 		return route.view === "notFound" ? "/" : `/${route.view}`;
 	const base =
@@ -70,6 +81,18 @@ export function returnUrl(url: string): string {
 	return route.view === "login" || route.view === "setup"
 		? "/"
 		: routeUrl(route);
+}
+
+// In shared text, punctuation that ends a sentence after a link isn't part of
+// it.
+const URL_IN_TEXT = /https?:\/\/[^\s<>"]+?(?=[.,;:!?)\]'"]*(?:\s|$))/i;
+
+/** The address a share or the bookmarklet sent: `url` when it is an http(s)
+    URL, else the first one in `text`, where Android apps often put the link. */
+export function sharedUrl(url: string | null, text: string | null) {
+	const given = url?.trim() ?? "";
+	if (/^https?:\/\/\S+$/i.test(given)) return given;
+	return text?.match(URL_IN_TEXT)?.[0] ?? null;
 }
 
 const listeners = new Set<() => void>();

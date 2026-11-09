@@ -10,6 +10,7 @@ import { LoginPage } from "../features/auth/LoginPage";
 import { SetupPage } from "../features/auth/SetupPage";
 import { listViewOf } from "../features/list/items";
 import { ListPane } from "../features/list/ListPane";
+import { SavePage } from "../features/pages/SavePage";
 import { ReaderPane } from "../features/reader/ReaderPane";
 import type { SearchPaneProps } from "../features/search/SearchPane";
 import {
@@ -209,6 +210,13 @@ function Panes({ route }: { route: Route }) {
 		content = (
 			<main className={styles.page}>
 				<SettingsPage section={route.section} header={header} />
+			</main>
+		);
+	} else if (route.view === "save") {
+		content = (
+			<main className={styles.page}>
+				{header()}
+				<SavePage url={route.url} />
 			</main>
 		);
 	} else if (route.view === "system") {

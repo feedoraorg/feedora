@@ -178,6 +178,7 @@
 	"view.login": "Sign in",
 	"view.setup": "Set up Feedora",
 	"view.notFound": "Page not found",
+	"view.save": "Save page",
 	"auth.username": "Username",
 	"auth.password": "Password",
 	"login.submit": "Sign in",
@@ -382,5 +383,19 @@
 	"error.username_is_password": "It must differ from the password.",
 	"error.password_wrong": "The current password is wrong.",
 	"error.account_exists": "The account already exists.",
-	"error.unknown": "Something went wrong. Try again."
+	"error.unknown": "Something went wrong. Try again.",
+	"savePage.help": "Save this page as an article in Saved pages? Feedora fetches it once and keeps its text.",
+	"savePage.save": "Save",
+	"savePage.noUrl": "Nothing to save: what was shared has no web address.",
+	"savePage.toStream": "Go to Stream",
+	"bookmarklet.title": "Save to Feedora",
+	"bookmarklet.description": "Saves the page you're reading in any browser as an article. On Android, the installed app is also in the Share menu.",
+	"bookmarklet.name": "Save to Feedora",
+	"bookmarklet.drag": "Bookmarklet",
+	"bookmarklet.dragHelp": "Drag this button to your browser's bookmarks bar, then use the bookmark on any page.",
+	"bookmarklet.dragInstead": "Drag this button to your bookmarks bar, then use it on the page to save.",
+	"bookmarklet.copy": "On a phone",
+	"bookmarklet.copyHelp": "Copy the code, bookmark any page, then edit the bookmark and paste the code as its address.",
+	"bookmarklet.copyButton": "Copy code",
+	"bookmarklet.copied": "Code copied"
 }

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { parseRoute, type Route, routeUrl } from "./router";
+import { parseRoute, type Route, routeUrl, sharedUrl } from "./router";
 
 const routes: [string, Route][] = [
 	["/", { view: "stream", itemId: null }],
@@ -26,6 +26,15 @@ const routes: [string, Route][] = [
 		{ view: "login", next: "/search?q=rust" },
 	],
 	["/setup", { view: "setup" }],
+	["/save", { view: "save", url: null }],
+	[
+		"/save?url=https%3A%2F%2Ffeedora.example.com%2Fa%3Fb%3D1",
+		{ view: "save", url: "https://feedora.example.com/a?b=1" },
+	],
+	[
+		"/login?next=%2Fsave%3Furl%3Dhttps%253A%252F%252Ffeedora.example.com%252F",
+		{ view: "login", next: "/save?url=https%3A%2F%2Ffeedora.example.com%2F" },
+	],
 ];
 
 describe("parseRoute", () => {
@@ -53,6 +62,7 @@ describe("parseRoute", () => {
 		"/settings/item/5",
 		"/audio/item/5",
 		"/login/2",
+		"/save/item/5",
 		"/source/99999999999999999999",
 		"/item/99999999999999999999",
 	])("%s is not found", (url) => {
@@ -93,5 +103,57 @@ describe("routeUrl", () => {
 
 	test("sends not found home", () => {
 		expect(routeUrl({ view: "notFound" })).toBe("/");
+	});
+});
+
+describe("the address shared to /save", () => {
+	test.each([
+		// Android apps that share a link alone, and the bookmarklet.
+		["https://feedora.example.com/a", null, "https://feedora.example.com/a"],
+		[
+			"  https://feedora.example.com/a  ",
+			null,
+			"https://feedora.example.com/a",
+		],
+		// Parentheses end many Wikipedia addresses.
+		[
+			"https://feedora.example.com/wiki/A_(b)",
+			"Read https://feedora.example.com/other",
+			"https://feedora.example.com/wiki/A_(b)",
+		],
+		// Apps that put the link inside the text, after the title.
+		[
+			null,
+			"A title https://feedora.example.com/a",
+			"https://feedora.example.com/a",
+		],
+		[
+			"",
+			"Look: HTTPS://feedora.example.com/a?b=1.",
+			"HTTPS://feedora.example.com/a?b=1",
+		],
+		[
+			"A title",
+			"(https://feedora.example.com/a), then https://feedora.example.com/b",
+			"https://feedora.example.com/a",
+		],
+		[
+			"ftp://feedora.example.com/a",
+			"and https://feedora.example.com/b!",
+			"https://feedora.example.com/b",
+		],
+		["javascript:alert(1)", null, null],
+		[null, "No link here", null],
+		[null, null, null],
+	])("url %j, text %j: %j", (url, text, found) => {
+		expect(sharedUrl(url, text)).toBe(found);
+	});
+
+	test("comes from the query", () => {
+		expect(
+			parseRoute(
+				`/save?${new URLSearchParams({ title: "A title", text: "A title https://feedora.example.com/a" })}`,
+			),
+		).toEqual({ view: "save", url: "https://feedora.example.com/a" });
 	});
 });

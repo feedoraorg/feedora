@@ -12,7 +12,7 @@ import { Button } from "../../ui/Button";
 import { DialogActions } from "../../ui/Dialog";
 import { RadioGroup } from "../../ui/RadioGroup";
 import { TextField } from "../../ui/TextField";
-import { ITEMS_KEY } from "../list/items";
+import { savePage } from "../pages/saved";
 import { STATUS_KEY } from "../status/status";
 import styles from "./AddSourceForm.module.css";
 import { SourceIcon } from "./SourceIcon";
@@ -162,14 +162,7 @@ export function AddSourceForm({
 		if (!page) return;
 		const saved = await run(
 			"saving",
-			async () => {
-				const stored = await api("post", "/api/pages", { body: { url: page } });
-				// A new article, or one shown again, in Stream and Saved pages.
-				void queryClient.invalidateQueries({ queryKey: ITEMS_KEY });
-				void queryClient.invalidateQueries({ queryKey: SOURCES_KEY });
-				void queryClient.invalidateQueries({ queryKey: STATUS_KEY });
-				return stored;
-			},
+			() => savePage(queryClient, page),
 			setError,
 		);
 		if (!saved) return;

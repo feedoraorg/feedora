@@ -17,6 +17,12 @@ test("Chromium can install the app", async ({ page, baseURL }) => {
 		startUrl: `${baseURL}/`,
 		scope: `${baseURL}/`,
 	});
+	// Android lists the installed app in the share sheet, for saving pages.
+	// The errors above cover its params, which CDP reports garbled.
+	expect(manifest?.shareTarget).toMatchObject({
+		action: `${baseURL}/save`,
+		method: "kGet",
+	});
 	expect(manifest?.icons).toHaveLength(3);
 	for (const icon of manifest?.icons ?? []) {
 		const reply = await page.request.get(icon.url);
