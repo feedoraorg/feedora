@@ -281,3 +281,25 @@ test("a gone source's Delete asks first", async ({ page }) => {
 		page.getByRole("alertdialog", { name: "Delete Le Monde?" }),
 	).toContainText("312 articles, 4 starred");
 });
+
+test("Saved pages can only be renamed or deleted", async ({ page }) => {
+	await serveSource(
+		page,
+		source({
+			kind: "pages",
+			url: "feedora:pages",
+			title: "Saved pages",
+			feed_title: "Saved pages",
+			custom_title: null,
+		}),
+	);
+	const dialog = await openDetails(page);
+	await expect(dialog.getByRole("textbox", { name: "Name" })).toBeVisible();
+	await expect(dialog).toContainText("Leave empty to use Saved pages.");
+	await expect(dialog.getByRole("button", { name: "Delete" })).toBeVisible();
+	for (const name of ["Edit URL", "Fetch now", "Pause"]) {
+		await expect(dialog.getByRole("button", { name })).toHaveCount(0);
+	}
+	await expect(dialog.getByText("Article text")).toHaveCount(0);
+	await expect(dialog).not.toContainText("feedora:pages");
+});

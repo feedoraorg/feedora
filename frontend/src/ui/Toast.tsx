@@ -8,7 +8,7 @@ import {
 import { t } from "../lib/i18n";
 import { useShortcut } from "../lib/shortcuts";
 import styles from "./Toast.module.css";
-import { toastQueue, undoToast } from "./toasts";
+import { runToastAction, toastQueue, undoToast } from "./toasts";
 
 /** The toast region, bottom center over the content. Mounted once; toasts
     come from `showToast()`. */
@@ -26,6 +26,17 @@ export function Toasts() {
 					<ToastContent className={styles.content}>
 						<Text slot="title">{toast.content.message}</Text>
 					</ToastContent>
+					{toast.content.action && (
+						<AriaButton
+							className={styles.action}
+							onPress={() =>
+								toast.content.action &&
+								runToastAction(toast.key, toast.content.action)
+							}
+						>
+							{toast.content.action.label}
+						</AriaButton>
+					)}
 					{toast.content.onUndo && (
 						<AriaButton className={styles.action} onPress={undoToast}>
 							{t("toast.undo")}

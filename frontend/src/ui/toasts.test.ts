@@ -1,5 +1,11 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { showToast, TOAST_TIMEOUT, toastQueue, undoToast } from "./toasts";
+import {
+	runToastAction,
+	showToast,
+	TOAST_TIMEOUT,
+	toastQueue,
+	undoToast,
+} from "./toasts";
 
 afterEach(() => {
 	toastQueue.clear();
@@ -43,4 +49,16 @@ test("undo does nothing without a toast or without an action", () => {
 	showToast("Link copied");
 	expect(undoToast()).toBe(false);
 	expect(toastQueue.visibleToasts).toHaveLength(1);
+});
+
+test("a follow-up action closes the toast and runs once", () => {
+	const onAction = vi.fn();
+	showToast("Saved", { action: { label: "Open", onAction } });
+	const [toast] = toastQueue.visibleToasts;
+	expect(toast?.content.action?.label).toBe("Open");
+	// It is no Undo: `z` leaves it alone.
+	expect(undoToast()).toBe(false);
+	if (toast?.content.action) runToastAction(toast.key, toast.content.action);
+	expect(onAction).toHaveBeenCalledOnce();
+	expect(toastQueue.visibleToasts).toEqual([]);
 });

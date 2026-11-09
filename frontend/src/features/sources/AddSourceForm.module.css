@@ -20,6 +20,11 @@
 	}
 }
 
+/* A live region that takes no room in the grid while it is empty. */
+.status {
+	display: contents;
+}
+
 .feeds {
 	display: grid;
 	gap: var(--space-2);

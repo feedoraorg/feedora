@@ -174,6 +174,8 @@ export function Sidebar({
 							navigate({ view: "source", id: source.id, itemId: null });
 							onNavigate?.();
 						}}
+						// The drawer closes, so that Open on the notice shows the page.
+						onSaved={() => onNavigate?.()}
 					/>
 				</li>
 			</ul>

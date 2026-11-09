@@ -2,6 +2,7 @@ import { useId, useState } from "react";
 import type { Source } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
 import { Button } from "../../ui/Button";
+import { announceSaved } from "../pages/saved";
 import { AddSourceForm } from "./AddSourceForm";
 import styles from "./FirstSources.module.css";
 import { ImportOpmlButton } from "./OpmlImport";
@@ -18,6 +19,14 @@ export function FirstSources({ onDone }: { onDone: () => void }) {
 			<AddSourceForm
 				autoFocus
 				onAdded={(source) => setAdded((sources) => [...sources, source])}
+				onSaved={(saved) => {
+					// Saved pages is listed once, however many pages are saved.
+					setAdded((sources) => [
+						...sources.filter((source) => source.id !== saved.source.id),
+						saved.source,
+					]);
+					announceSaved(saved);
+				}}
 			/>
 			<div className={styles.import}>
 				<p className={styles.intro}>{t("firstSources.import")}</p>

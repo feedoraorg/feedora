@@ -92,6 +92,7 @@ def test_a_saved_page_is_an_unread_article_with_its_text(run, call):
         status, saved = await call(headers, "POST", "/api/pages", {"url": PAGE_URL})
         assert status == 200, saved
         assert saved["known"] is False
+        assert (saved["source"]["kind"], saved["source"]["unread"]) == ("pages", 1)
         item = db.execute(
             "SELECT url, title, published_at, content_from, content_md_z, lang,"
             " hidden_at FROM items WHERE id = ?",
@@ -129,7 +130,7 @@ def test_saving_again_stores_nothing_new_and_fetches_nothing(run, call):
         return first, again, appearances(db, first["item_id"])
 
     first, again, kinds = run(site, body)
-    assert again == {"item_id": first["item_id"], "known": True}
+    assert (again["item_id"], again["known"]) == (first["item_id"], True)
     assert kinds == [("pages",)]
     assert site.asked == [PAGE_URL]
 
@@ -153,7 +154,7 @@ def test_a_page_known_from_a_feed_gains_the_appearance_and_shows_again(run, call
 
     status, saved, item_id, row, kinds = run(site, body)
     assert status == 200
-    assert saved == {"item_id": item_id, "known": True}
+    assert (saved["item_id"], saved["known"]) == (item_id, True)
     assert row == ("From the feed", None, "2026-11-01T10:00:00Z")
     assert kinds == [("pages",), ("rss",)]
     assert site.asked == []
@@ -172,7 +173,7 @@ def test_a_page_whose_canonical_url_is_known_is_not_stored_twice(run, call):
         return item_id, saved, count
 
     item_id, saved, count = run(site, body)
-    assert saved == {"item_id": item_id, "known": True}
+    assert (saved["item_id"], saved["known"]) == (item_id, True)
     assert count == 1
 
 
@@ -345,5 +346,5 @@ def test_a_page_known_by_its_address_after_redirects_is_not_fetched_twice(run, c
         return item_id, saved, count, appearances(db, item_id)
 
     item_id, saved, count, kinds = run(site, body)
-    assert saved == {"item_id": item_id, "known": True}
+    assert (saved["item_id"], saved["known"]) == (item_id, True)
     assert (count, kinds) == (1, [("pages",), ("rss",)])

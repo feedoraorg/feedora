@@ -10,6 +10,7 @@ from feedora.core.problems import Problem
 from feedora.items.extraction import EXTRACT_JOB
 from feedora.pages.saving import NotAPage, Unreachable, save_page
 from feedora.sources.kinds import is_web
+from feedora.sources.routes import Source, load_sources
 
 router = APIRouter(prefix="/pages")
 # As for sources: longer than any address, a bound on what is read.
@@ -24,13 +25,15 @@ class SavedPage(BaseModel):
     item_id: int
     # Already an article: it keeps its text and state.
     known: bool
+    # The Saved pages source, with its unread count.
+    source: Source
 
 
 @router.post("")
 async def save(
     body: ToSave,
     request: Request,
-    _: Annotated[Session, Depends(require_session)],
+    session: Annotated[Session, Depends(require_session)],
 ) -> SavedPage:
     """Save the page at `url` in the Saved pages source, unread. Nothing is
     stored when the page can't be fetched or isn't a web page."""
@@ -51,4 +54,5 @@ async def save(
     if saved.known:
         # A hidden article shown again is processed as a new arrival.
         state.jobs.wake(EXTRACT_JOB)
-    return SavedPage(item_id=saved.item_id, known=saved.known)
+    [source] = load_sources(state.db.writer, session.user_id, saved.source_id)
+    return SavedPage(item_id=saved.item_id, known=saved.known, source=source)

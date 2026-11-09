@@ -4,7 +4,11 @@ export type ToastContent = {
 	message: string;
 	/** Reverts the action the toast reports; shown as Undo, also on `z`. */
 	onUndo?: () => void;
+	/** A follow-up, such as Open for what was just saved. */
+	action?: ToastAction;
 };
+
+export type ToastAction = { label: string; onAction: () => void };
 
 export const TOAST_TIMEOUT = 6000;
 
@@ -15,10 +19,16 @@ export const toastQueue = new ToastQueue<ToastContent>({ maxVisibleToasts: 1 });
  * time: a new toast replaces the current one, whose Undo is then gone. */
 export function showToast(
 	message: string,
-	options: { onUndo?: () => void } = {},
+	options: { onUndo?: () => void; action?: ToastAction } = {},
 ): void {
 	toastQueue.clear();
 	toastQueue.add({ message, ...options }, { timeout: TOAST_TIMEOUT });
+}
+
+/** Runs the toast's follow-up action and closes it. */
+export function runToastAction(key: string, action: ToastAction): void {
+	toastQueue.close(key);
+	action.onAction();
 }
 
 /** Undoes the visible toast's action and closes it; false if there is none. */

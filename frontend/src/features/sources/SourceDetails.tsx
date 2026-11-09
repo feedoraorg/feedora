@@ -160,6 +160,9 @@ function SourceDetails({
 		(pausing.isPending ? pausing.variables.paused : null) ??
 		source.status === "paused";
 
+	// Saved pages is never fetched: it has no address, text choice or pause.
+	const isFeed = source.kind !== "pages";
+
 	if (isEditingUrl) {
 		// The same paste and preview as adding a source.
 		return (
@@ -184,9 +187,12 @@ function SourceDetails({
 			<form className={styles.name} onSubmit={rename}>
 				<TextField
 					label={t("sourceDetails.name")}
-					description={t("sourceDetails.nameHelp", {
-						title: source.feed_title,
-					})}
+					description={t(
+						isFeed ? "sourceDetails.nameHelp" : "sourceDetails.nameHelpPages",
+						{
+							title: source.feed_title,
+						},
+					)}
 					placeholder={source.feed_title}
 					value={name}
 					onChange={setName}
@@ -194,45 +200,53 @@ function SourceDetails({
 					autoComplete="off"
 				/>
 			</form>
-			<div className={styles.field}>
-				<span className={styles.label}>{t("sourceDetails.address")}</span>
-				<span className={styles.url} dir="ltr">
-					{source.url}
-				</span>
-				<Button
-					variant="quiet"
-					autoFocus={wasEditingUrl}
-					onPress={() => setEditingUrl(true)}
-				>
-					{t("sourceDetails.editUrl")}
-				</Button>
-			</div>
-			<div className={styles.field}>
-				<span id={`text-from-${source.id}`} className={styles.label}>
-					{t("sourceDetails.textFrom")}
-				</span>
-				<SegmentedControl
-					aria-labelledby={`text-from-${source.id}`}
-					aria-describedby={`text-from-help-${source.id}`}
-					options={TEXT_FROM}
-					value={textFrom}
-					onChange={(value) => choosing.mutate({ text_from: value }, onError)}
-				/>
-				<span id={`text-from-help-${source.id}`} className={styles.help}>
-					{t("sourceDetails.textFromHelp")}
-				</span>
-			</div>
+			{isFeed && (
+				<>
+					<div className={styles.field}>
+						<span className={styles.label}>{t("sourceDetails.address")}</span>
+						<span className={styles.url} dir="ltr">
+							{source.url}
+						</span>
+						<Button
+							variant="quiet"
+							autoFocus={wasEditingUrl}
+							onPress={() => setEditingUrl(true)}
+						>
+							{t("sourceDetails.editUrl")}
+						</Button>
+					</div>
+					<div className={styles.field}>
+						<span id={`text-from-${source.id}`} className={styles.label}>
+							{t("sourceDetails.textFrom")}
+						</span>
+						<SegmentedControl
+							aria-labelledby={`text-from-${source.id}`}
+							aria-describedby={`text-from-help-${source.id}`}
+							options={TEXT_FROM}
+							value={textFrom}
+							onChange={(value) =>
+								choosing.mutate({ text_from: value }, onError)
+							}
+						/>
+						<span id={`text-from-help-${source.id}`} className={styles.help}>
+							{t("sourceDetails.textFromHelp")}
+						</span>
+					</div>
+				</>
+			)}
 			{isPaused && <p className={styles.meta}>{t("sourceDetails.paused")}</p>}
 			<div className={styles.buttons}>
-				<Button
-					onPress={() => fetchNow.mutate()}
-					isPending={fetchNow.isPending}
-					isDisabled={source.status !== "active" || isPaused}
-				>
-					{t("sourceDetails.fetchNow")}
-				</Button>
+				{isFeed && (
+					<Button
+						onPress={() => fetchNow.mutate()}
+						isPending={fetchNow.isPending}
+						isDisabled={source.status !== "active" || isPaused}
+					>
+						{t("sourceDetails.fetchNow")}
+					</Button>
+				)}
 				{/* A gone source is fetched again only with a new address. */}
-				{source.status !== "gone" && (
+				{isFeed && source.status !== "gone" && (
 					<Button
 						onPress={() => pausing.mutate({ paused: !isPaused }, onError)}
 					>

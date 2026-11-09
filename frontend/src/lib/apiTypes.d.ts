@@ -225,6 +225,7 @@ export type RuleChange = {
 export type SavedPage = {
 	item_id: number;
 	known: boolean;
+	source: Source;
 };
 
 export type Scope = {

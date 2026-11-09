@@ -55,6 +55,8 @@ class Saved:
     item_id: int
     # Already an article, from a feed or an earlier save.
     known: bool
+    # The Saved pages source.
+    source_id: int
 
 
 @dataclass(frozen=True)
@@ -93,13 +95,14 @@ async def save_page(db: sqlite3.Connection, fetcher: Fetcher, url: str) -> Saved
         published_at=read.published_at,
         lang=read.text.lang,
     )
-    stored = store_entry(db, _source(db, now), entry, now)
+    source_id = _source(db, now)
+    stored = store_entry(db, source_id, entry, now)
     if stored.outcome is not Outcome.NEW:
         # Stored meanwhile, by a fetch or another save: its text stays.
-        return _attach(db, entry.guid) or Saved(stored.item_id, known=True)
+        return _attach(db, entry.guid) or Saved(stored.item_id, True, source_id)
     with transaction(db):
         write_text(db, stored.item_id, read.title, read.text, pending_only=False)
-    return Saved(stored.item_id, known=False)
+    return Saved(stored.item_id, False, source_id)
 
 
 def _attach(db: sqlite3.Connection, key: str) -> Saved | None:
@@ -110,10 +113,11 @@ def _attach(db: sqlite3.Connection, key: str) -> Saved | None:
         return None
     item_id, url = row
     now = datetime.now(UTC)
-    store_entry(db, _source(db, now), Entry(guid=key, url=url, title=""), now)
+    source_id = _source(db, now)
+    store_entry(db, source_id, Entry(guid=key, url=url, title=""), now)
     with transaction(db):
         restore_items(db, "id = ?", (item_id,))
-    return Saved(item_id, known=True)
+    return Saved(item_id, True, source_id)
 
 
 def _source(db: sqlite3.Connection, now: datetime) -> int:
