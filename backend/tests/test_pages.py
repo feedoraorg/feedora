@@ -4,10 +4,13 @@ import json
 import httpx2
 import pytest
 from articles import NOW, add_source, hide, set_state
+from trafilatura.utils import load_html
 
 from feedora.core.http import Fetcher
+from feedora.items import extraction
 from feedora.items.storage import Entry, decompress, store_entry
 from feedora.items.urls import url_key
+from feedora.pages import saving
 
 HTML = {"Content-Type": "text/html; charset=utf-8"}
 XML = {"Content-Type": "application/rss+xml"}
@@ -117,6 +120,25 @@ def test_a_saved_page_is_an_unread_article_with_its_text(run, call):
     assert (source["id"], source["kind"], source["unread"]) == (source_id, "pages", 1)
     assert hit == (saved["item_id"],)
     assert site.asked == [PAGE_URL]
+
+
+def test_a_saved_page_is_parsed_once(run, call, monkeypatch):
+    parsed = []
+
+    def counted(body):
+        parsed.append(body)
+        return load_html(body)
+
+    monkeypatch.setattr(saving, "load_html", counted)
+    monkeypatch.setattr(extraction, "load_html", counted)
+    site = Site({PAGE_URL: httpx2.Response(200, headers=HTML, content=STORY)})
+
+    async def body(db, headers):
+        status, _ = await call(headers, "POST", "/api/pages", {"url": PAGE_URL})
+        assert status == 200
+
+    run(site, body)
+    assert len(parsed) == 1
 
 
 def test_saving_again_stores_nothing_new_and_fetches_nothing(run, call):

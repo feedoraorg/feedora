@@ -111,6 +111,12 @@ def page_text(body: bytes, url: str) -> Page:
     tree = load_html(body)
     if tree is None:
         return Page(None)
+    return tree_text(tree, url)
+
+
+def tree_text(tree: HtmlElement, url: str) -> Page:
+    """`page_text` of a page already parsed. Extraction changes the tree, so
+    nothing reads it afterwards."""
     # Read first: extraction changes the tree.
     lang = primary_subtag(tree.get("lang"))
     canonical = canonical_url(tree, url)

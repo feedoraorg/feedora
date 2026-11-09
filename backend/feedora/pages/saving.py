@@ -24,7 +24,7 @@ from feedora.items.extraction import (
     MAX_PAGE_ELEMENTS,
     Page,
     Text,
-    page_text,
+    tree_text,
     write_text,
 )
 from feedora.items.storage import Entry, Outcome, store_entry
@@ -159,7 +159,7 @@ def _extract(body: bytes, url: str) -> _Read:
     if tree is None:
         return _Read(url, url, None, Text("none"))
     tag = tree.find(".//title")
-    # As page_text, no metadata either from a tree too large to read in time.
+    # As tree_text, no metadata either from a tree too large to read in time.
     meta = None
     if sum(1 for _ in tree.iter()) <= MAX_PAGE_ELEMENTS:
         meta = trafilatura.extract_metadata(tree, default_url=url, extensive=False)
@@ -168,7 +168,8 @@ def _extract(body: bytes, url: str) -> _Read:
         or (tag.text_content() if tag is not None else None)
         or url
     )
-    page = page_text(body, url)
+    # Last: extraction changes the tree.
+    page = tree_text(tree, url)
     return _Read(
         url,
         " ".join(title.split())[:MAX_TITLE_LENGTH] or url,
