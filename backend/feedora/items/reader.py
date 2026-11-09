@@ -9,6 +9,7 @@ from pydantic import BaseModel
 
 from feedora.auth.sessions import Session, require_session
 from feedora.core.problems import Problem
+from feedora.items.extraction import plain_text
 from feedora.items.listing import MAX_ID
 from feedora.items.storage import decompress
 
@@ -19,8 +20,6 @@ ItemId = Annotated[int, Path(ge=1, le=MAX_ID)]
 ContentFrom = Literal["page", "feed", "fallback", "none", "pdf"]
 Feedback = Literal[-1, 1]
 
-# The target of a Markdown link or image, which is no word of the text.
-_LINK_TARGET = re.compile(r"\]\([^)]*\)")
 _WORD = re.compile(r"\w")
 
 
@@ -124,6 +123,4 @@ def find_item(db: sqlite3.Connection, user_id: int, item_id: int) -> Item:
 def count_words(markdown: str) -> int:
     """Words as separated by white space, leaving out link and image targets and
     Markdown's marks (`#`, `-`, `>`, `|`…)."""
-    return sum(
-        1 for word in _LINK_TARGET.sub("]", markdown).split() if _WORD.search(word)
-    )
+    return sum(1 for word in plain_text(markdown).split() if _WORD.search(word))

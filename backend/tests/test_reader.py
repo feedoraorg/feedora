@@ -114,3 +114,9 @@ def test_words_leave_out_link_targets_and_markdown_marks():
         "![a chart](https://e.com/c.png) | cell |\n\n---\n"
     )
     assert count_words(markdown) == 9
+
+
+def test_words_leave_out_link_targets_with_parentheses():
+    # trafilatura writes `](<url>)` for a URL with parentheses.
+    markdown = "![](<https://e.example/a_(b)_c.png>) A chart"
+    assert count_words(markdown) == 2
