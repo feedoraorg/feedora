@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useRef, useState } from "react";
+import { useLocale } from "react-aria-components";
 import { navigate } from "../../app/router";
 import { api } from "../../lib/api";
-import type { Source, SourceChange } from "../../lib/apiTypes";
+import type { Source, SourceChange, SourceStats } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
 import { Button } from "../../ui/Button";
 import { Dialog, DialogActions } from "../../ui/Dialog";
@@ -16,6 +17,12 @@ import { SAVED_SEARCHES_KEY } from "../search/savedSearches";
 import { isNetworkError, STATUS_KEY } from "../status/status";
 import { AddSourceForm } from "./AddSourceForm";
 import styles from "./SourceDetails.module.css";
+import {
+	arrivedLabel,
+	durationLabel,
+	openedLabel,
+	useSourceStats,
+} from "./sourceStats";
 import { deleteSummary, lastNewLabel, SOURCES_KEY } from "./sources";
 import { useSources } from "./useSources";
 
@@ -185,6 +192,7 @@ function SourceDetails({
 				{t(`kind.${source.kind}`)} ·{" "}
 				{lastNewLabel(source.last_new_at, Date.now())}
 			</p>
+			<SourceFigures source={source} isFeed={isFeed} />
 			<form className={styles.name} onSubmit={rename}>
 				<TextField
 					label={t("sourceDetails.name")}
@@ -268,6 +276,62 @@ function SourceDetails({
 				<DeleteSource source={source} onClose={() => setDeleting(false)} />
 			)}
 		</>
+	);
+}
+
+/** "Last 30 days": what the source brought and what became of it. The rows
+    show at once, so the fields below don't move as the figures arrive. */
+function SourceFigures({
+	source,
+	isFeed,
+}: {
+	source: Source;
+	isFeed: boolean;
+}) {
+	const { locale } = useLocale();
+	const stats = useSourceStats();
+	if (stats.isError) {
+		return <p className={styles.meta}>{t("sourceStats.failed")}</p>;
+	}
+	const figures = stats.data?.find((figures) => figures.id === source.id);
+	const value = (label: (figures: SourceStats) => string) =>
+		figures ? label(figures) : "…";
+	const count = (figure: number) => figure.toLocaleString(locale);
+	const rows: [string, string][] = [
+		[
+			t(isFeed ? "sourceStats.arrived" : "sourceStats.arrivedPages"),
+			value((f) => arrivedLabel(f, locale)),
+		],
+	];
+	// Filters never hide a saved page.
+	if (isFeed)
+		rows.push([t("sourceStats.hidden"), value((f) => count(f.hidden))]);
+	rows.push(
+		[t("sourceStats.opened"), value((f) => openedLabel(f, locale))],
+		[t("sourceStats.readTime"), value((f) => durationLabel(f.read_seconds))],
+		[
+			t("sourceStats.feedback"),
+			value((f) => `${count(f.liked)} / ${count(f.disliked)}`),
+		],
+		[t("sourceStats.starred"), value((f) => count(f.starred))],
+	);
+	return (
+		<section
+			className={styles.figures}
+			aria-labelledby={`figures-${source.id}`}
+		>
+			<h3 id={`figures-${source.id}`} className={styles.label}>
+				{t("sourceStats.title")}
+			</h3>
+			<dl>
+				{rows.map(([label, figure]) => (
+					<div key={label}>
+						<dt>{label}</dt>
+						<dd>{figure}</dd>
+					</div>
+				))}
+			</dl>
+		</section>
 	);
 }
 

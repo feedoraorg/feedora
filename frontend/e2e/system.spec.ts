@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
-import type { Source, SystemOverview } from "../src/lib/apiTypes";
+import type { Source, SourceStats, SystemOverview } from "../src/lib/apiTypes";
 import { settled } from "./settled";
 import { serveStatus, VERSION } from "./status";
 
@@ -77,6 +77,29 @@ const OVERVIEW: SystemOverview = {
 	],
 };
 
+const STATS: SourceStats[] = [
+	{
+		id: 1,
+		arrived: 84,
+		hidden: 4,
+		opened: 22,
+		read_seconds: 6000,
+		liked: 3,
+		disliked: 1,
+		starred: 2,
+	},
+	{
+		id: 2,
+		arrived: 0,
+		hidden: 0,
+		opened: 0,
+		read_seconds: 0,
+		liked: 0,
+		disliked: 0,
+		starred: 0,
+	},
+];
+
 async function serveSystem(
 	page: Page,
 	overview: SystemOverview,
@@ -95,6 +118,9 @@ async function serveSystem(
 		SOURCES,
 	);
 	await page.route("/api/system", (route) => route.fulfill({ json: overview }));
+	await page.route("/api/sources/stats", (route) =>
+		route.fulfill({ json: STATS }),
+	);
 	await page.route("/api/database", (route) =>
 		route.fulfill({ json: { size: 102_500_000, unused: 3_200_000 } }),
 	);
@@ -109,7 +135,11 @@ test("the System page shows sources, jobs, problems and the version", async ({
 	await expect(sources.getByRole("listitem").first()).toContainText(
 		"Le MondeLast fetch Nov 6, 2026, 8:00 AM · 1,250 articles",
 	);
+	await expect(sources.getByRole("listitem").first()).toContainText(
+		"84 new · 28% opened · 1 h 40 min read in 30 days",
+	);
 	const failing = sources.getByRole("listitem").nth(1);
+	await expect(failing).toContainText("Nothing new in 30 days");
 	await expect(failing).toContainText("Can't be fetched");
 	await expect(failing).toContainText("1 article");
 	await expect(failing).toContainText("The feed answered 503");

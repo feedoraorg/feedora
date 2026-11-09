@@ -73,6 +73,22 @@ async function serveSource(page: Page, initial: Source) {
 		requests.push("fetch");
 		return route.fulfill({ status: 204 });
 	});
+	await page.route("/api/sources/stats", (route) =>
+		route.fulfill({
+			json: [
+				{
+					id: 2,
+					arrived: 84,
+					hidden: 6,
+					opened: 21,
+					read_seconds: 6000,
+					liked: 4,
+					disliked: 1,
+					starred: 2,
+				},
+			],
+		}),
+	);
 	await page.route("/api/sources/2/delete-preview", (route) =>
 		route.fulfill({ json: { articles: 312, starred: 4 } }),
 	);
@@ -163,6 +179,26 @@ test("source details rename, choose the article text and pause", async ({
 	]);
 	await dialog.getByRole("button", { name: "Done" }).click();
 	await expect(dialog).toBeHidden();
+});
+
+test("source details show the last 30 days", async ({ page }) => {
+	await serveSource(page, source());
+	const dialog = await openDetails(page);
+	const figures = dialog.getByRole("region", { name: "Last 30 days" });
+	await expect(figures).toContainText("New articles84 · about 20 a week");
+	await expect(figures).toContainText("Hidden by filters6");
+	await expect(figures).toContainText("Opened21 · 27%");
+	await expect(figures).toContainText("Reading time1 h 40 min");
+	await expect(figures).toContainText("Liked / disliked4 / 1");
+	await expect(figures).toContainText("Starred2");
+});
+
+test("Saved pages counts pages saved, never hidden", async ({ page }) => {
+	await serveSource(page, source({ kind: "pages", url: "feedora:pages" }));
+	const dialog = await openDetails(page);
+	const figures = dialog.getByRole("region", { name: "Last 30 days" });
+	await expect(figures).toContainText("Pages saved84 · about 20 a week");
+	await expect(figures).not.toContainText("Hidden by filters");
 });
 
 test("a name typed when the dialog closes is saved", async ({ page }) => {

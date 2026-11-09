@@ -9,6 +9,7 @@ import type {
 	RecentProblem,
 	Source,
 	SourceFetches,
+	SourceStats,
 	Status,
 } from "../../lib/apiTypes";
 import { hasMessage, t } from "../../lib/i18n";
@@ -19,6 +20,7 @@ import { showToast } from "../../ui/toasts";
 import { Group, Row } from "../settings/Rows";
 import type { PageHeader } from "../settings/SettingsPage";
 import { SourceIcon } from "../sources/SourceIcon";
+import { statsLine, useSourceStats } from "../sources/sourceStats";
 import { sourceState } from "../sources/sources";
 import { useSources } from "../sources/useSources";
 import { isNetworkError, STATUS_INTERVAL } from "../status/status";
@@ -100,8 +102,10 @@ function SourcesGroup({
 }) {
 	const { locale } = useLocale();
 	const sources = useSources().data;
+	const stats = useSourceStats().data;
 	if (!sources) return null;
 	const byId = new Map(fetches.map((f) => [f.id, f]));
+	const statsById = new Map(stats?.map((s) => [s.id, s]));
 	const now = Date.now();
 	return (
 		<Group title={t("system.sources")}>
@@ -114,6 +118,7 @@ function SourcesGroup({
 							key={source.id}
 							source={source}
 							fetches={byId.get(source.id)}
+							stats={statsById.get(source.id)}
 							state={sourceState(source, now)}
 							timeZone={timeZone}
 							locale={locale}
@@ -128,12 +133,14 @@ function SourcesGroup({
 function SourceItem({
 	source,
 	fetches,
+	stats,
 	state,
 	timeZone,
 	locale,
 }: {
 	source: Source;
 	fetches: SourceFetches | undefined;
+	stats: SourceStats | undefined;
 	state: ReturnType<typeof sourceState>;
 	timeZone: string;
 	locale: string;
@@ -168,6 +175,7 @@ function SourceItem({
 							count: articles.toLocaleString(locale),
 						})}
 			</p>
+			{stats && <p className={styles.detail}>{statsLine(stats, locale)}</p>}
 			{source.last_error && (
 				<p className={state === "failing" ? styles.error : styles.detail}>
 					{source.last_error}

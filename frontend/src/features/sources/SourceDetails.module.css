@@ -42,3 +42,33 @@
 	gap: var(--space-2);
 	margin-block-start: var(--space-4);
 }
+
+/* Label and figure side by side, the figures lined up. */
+.figures {
+	margin-block-start: var(--space-3);
+
+	& h3 {
+		margin: 0 0 6px;
+	}
+
+	& dl {
+		display: grid;
+		grid-template-columns: max-content 1fr;
+		gap: 2px var(--space-4);
+		margin: 0;
+		font-size: var(--text-sm);
+	}
+
+	& div {
+		display: contents;
+	}
+
+	& dt {
+		color: var(--color-text-muted);
+	}
+
+	& dd {
+		margin: 0;
+		font-variant-numeric: tabular-nums;
+	}
+}
