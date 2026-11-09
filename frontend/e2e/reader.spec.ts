@@ -812,8 +812,10 @@ test.describe("on the phone", () => {
 			await open?.();
 			const heading = reader(page).getByRole("heading", { level: 2 });
 			await expect(heading).toHaveText(title);
-			// The text too, which sets where the article ends.
+			// The text too, which sets where the article ends, in its font: a
+			// font that loads late moves the end, and a pull counts only at it.
 			await expect(reader(page)).toContainText("Ce qui change");
+			await page.evaluate(() => document.fonts.ready);
 			await pullLoaded;
 			return heading;
 		}
@@ -837,7 +839,18 @@ test.describe("on the phone", () => {
 
 		// A pull counts once the article has stayed at its edge for 0.3 s
 		// (pull.ts SETTLE), as a reader who stops at the end before pulling.
-		const pause = (page: Page) => page.waitForTimeout(400);
+		// The 0.4 s count from the next frame, by when the browser has sent the
+		// scroll events still pending: on a busy machine one can come late, and
+		// its time stamp is when the article last moved.
+		const pause = (page: Page) =>
+			page.evaluate(
+				() =>
+					new Promise((resolve) =>
+						requestAnimationFrame(() =>
+							requestAnimationFrame(() => setTimeout(resolve, 400)),
+						),
+					),
+			);
 
 		test("past the end opens the next article at its top", async ({ page }) => {
 			const heading = await openSecond(page);
