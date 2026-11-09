@@ -2,7 +2,8 @@ import { type ReactNode, useId } from "react";
 import styles from "./Settings.module.css";
 
 /** A card of settings, with an optional heading and the text under it;
-    `isCards` for children that are cards of their own. */
+    `isCards` for children that are cards of their own. Without children, only
+    the heading and text show. */
 export function Group({
 	title,
 	description,
@@ -12,7 +13,7 @@ export function Group({
 	title?: string;
 	description?: string;
 	isCards?: boolean;
-	children: ReactNode;
+	children?: ReactNode;
 }) {
 	const id = useId();
 	return (
@@ -31,7 +32,9 @@ export function Group({
 					{description}
 				</p>
 			)}
-			<div className={isCards ? styles.cards : styles.card}>{children}</div>
+			{children && (
+				<div className={isCards ? styles.cards : styles.card}>{children}</div>
+			)}
 		</section>
 	);
 }

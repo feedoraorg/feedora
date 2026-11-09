@@ -8,7 +8,7 @@ import { Select } from "../../ui/Select";
 import { showToast } from "../../ui/toasts";
 import { FilterRules } from "../filters/FilterRules";
 import { RecentlyHidden } from "../filters/RecentlyHidden";
-import { BookmarkletRows } from "../pages/Bookmarklet";
+import { SaveToFeedora } from "../pages/Bookmarklet";
 import { ImportOpmlButton } from "../sources/OpmlImport";
 import { isNetworkError } from "../status/status";
 import { useStatus } from "../status/useStatus";
@@ -118,12 +118,7 @@ export function SectionContent({
 						)}
 					</Row>
 				</Group>
-				<Group
-					title={t("bookmarklet.title")}
-					description={t("bookmarklet.description")}
-				>
-					<BookmarkletRows />
-				</Group>
+				<SaveToFeedora />
 			</>
 		);
 	}

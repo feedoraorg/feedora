@@ -150,22 +150,30 @@ test("signed out, sign-in comes back to the shared page", async ({ page }) => {
 	expect(saved).toEqual([]);
 });
 
-test("Settings offers the Save to Feedora bookmarklet", async ({
+test("Settings offers the bookmarklet with a mouse, the how on a touch screen", async ({
 	page,
 	baseURL,
+	isMobile,
 }) => {
 	await serve(page);
 	await page.goto("/settings#sources");
 	const group = page.getByRole("region", { name: "Save to Feedora" });
+	await expect(group).toContainText(
+		"On Android, share it to the installed Feedora app. On iPhone, copy its link and paste it in Add source.",
+	);
 	const link = group.getByRole("link", { name: "Save to Feedora" });
+	await settled(page);
+	const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+	expect(results.violations).toEqual([]);
+	if (isMobile) {
+		// Nothing can be dragged to a bookmarks bar there.
+		await expect(link).toHaveCount(0);
+		return;
+	}
 	await expect(link).toHaveAttribute(
 		"href",
 		`javascript:void(window.open(${JSON.stringify(`${baseURL}/save?url=`)}+encodeURIComponent(location.href)))`,
 	);
-	await settled(page);
-	const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
-	expect(results.violations).toEqual([]);
-
 	// Pressed here, it explains instead of running.
 	await link.click();
 	await expect(
