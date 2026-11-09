@@ -6,16 +6,14 @@ again. Between passes the loop sleeps until that check or until something wakes
 it, such as a new source or a changed setting. Each loop keeps its last run,
 last error and backlog in memory for the System page.
 
-CPU-bound work runs in one of two single-thread executors: `embedding` (the
-embedding model, ranking retrain and rescoring) and `parsing` (feed parsing and
-extraction). Threads never touch the database: a pass reads their inputs and
-writes their results on the event loop.
+CPU-bound work runs on the threads of `core/threads.py`. Threads never touch
+the database: a pass reads their inputs and writes their results on the event
+loop.
 """
 
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -120,8 +118,6 @@ class Runner:
 
     def __init__(self) -> None:
         self.jobs: list[Job] = []
-        self.embedding = ThreadPoolExecutor(1, thread_name_prefix="feedora-embedding")
-        self.parsing = ThreadPoolExecutor(1, thread_name_prefix="feedora-parsing")
         self._tasks: list[asyncio.Task[None]] = []
         self._started = False
 
@@ -181,13 +177,3 @@ class Runner:
         and the process exits after it, so each call stays short.
         """
         await self.pause()
-        for executor in (self.embedding, self.parsing):
-            executor.shutdown(wait=False, cancel_futures=True)
-
-    async def in_thread[T](
-        self, executor: ThreadPoolExecutor, function: Callable[..., T], *args: object
-    ) -> T:
-        """Run `function(*args)` in `self.embedding` or `self.parsing`."""
-        return await asyncio.get_running_loop().run_in_executor(
-            executor, function, *args
-        )

@@ -8,6 +8,7 @@ from feedora.app import create_app
 from feedora.core import db as db_module
 from feedora.core.config import load_config
 from feedora.core.jobs import Pass, Runner
+from feedora.core.threads import on_parsing_thread
 
 
 class FakePass:
@@ -292,19 +293,16 @@ def test_loops_cannot_be_added_once_started():
     run(test)
 
 
-def test_cpu_work_runs_in_its_own_single_thread():
-    async def test(runner):
-        def thread_name(_):
-            return threading.current_thread().name
+def test_parsing_runs_in_its_own_single_thread():
+    def thread_name(_):
+        return threading.current_thread().name
 
-        parsing = {await runner.in_thread(runner.parsing, thread_name, n) for n in "ab"}
-        embedding = await runner.in_thread(runner.embedding, thread_name, 0)
-        [parsing_thread] = parsing
-        assert parsing_thread.startswith("feedora-parsing")
-        assert embedding.startswith("feedora-embedding")
-        assert threading.current_thread().name not in (parsing_thread, embedding)
+    async def test():
+        return {await on_parsing_thread(thread_name, n) for n in "ab"}
 
-    run(test)
+    [parsing] = asyncio.run(test())
+    assert parsing.startswith("parsing")
+    assert threading.current_thread().name != parsing
 
 
 def test_the_app_stops_its_loops_before_the_wal_checkpoint(tmp_path, monkeypatch):
