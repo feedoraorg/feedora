@@ -20,7 +20,7 @@ import { useSavedSearches } from "../search/savedSearches";
 import { MAX_QUERY, openSearch } from "../search/search";
 import { AddSourceButton } from "../sources/AddSourceButton";
 import { SourceIcon } from "../sources/SourceIcon";
-import { type SourceState, sourceState } from "../sources/sources";
+import { isListed, type SourceState, sourceState } from "../sources/sources";
 import { useRefreshAll, useSources } from "../sources/useSources";
 import { useStatus } from "../status/useStatus";
 import { deviceTimeZone, systemNeedsAttention } from "../system/notices";
@@ -168,7 +168,7 @@ export function Sidebar({
 				/>
 			</div>
 			<ul className={styles.list}>
-				{sources.map((source) => {
+				{sources.filter(isListed).map((source) => {
 					const state = sourceState(source, now);
 					const StateIcon = state && STATE_ICONS[state];
 					return (

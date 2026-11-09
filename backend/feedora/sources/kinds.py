@@ -8,6 +8,11 @@ from urllib.parse import urlsplit
 from feedora.core.http import Fetched, Fetcher
 from feedora.items.storage import Entry
 
+# How sources are listed, as in the sidebar: Saved pages first, then by name.
+SOURCE_ORDER = (
+    "s.kind != 'pages', coalesce(s.custom_title, s.title) COLLATE NOCASE, s.id"
+)
+
 
 @dataclass(frozen=True)
 class Feed:

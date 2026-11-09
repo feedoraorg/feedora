@@ -597,6 +597,26 @@ def test_lists_sources_by_name_with_unread_counts_and_masked_urls(run, call):
     assert sources[1]["error_since"] == "2026-10-29T08:00:00Z"
 
 
+def test_lists_saved_pages_first_whatever_its_name(run, call):
+    async def body(db, headers):
+        def source(kind, url, title):
+            [source_id] = db.execute(
+                "INSERT INTO sources (kind, url, title, custom_title, created_at)"
+                " VALUES (?, ?, ?, ?, '2026-11-01T09:00:00Z') RETURNING id",
+                (kind, url, title, "Zz read later" if kind == "pages" else None),
+            ).fetchone()
+            return source_id
+
+        able = source("rss", "https://able.example.com/feed", "Able")
+        pages = source("pages", "feedora:pages", "Saved pages")
+        zed = source("rss", "https://zed.example.com/feed", "zed")
+        return await call(headers, "GET", "/api/sources"), [pages, able, zed]
+
+    (status, sources), expected = run(Site({}), body)
+    assert status == 200
+    assert [s["id"] for s in sources] == expected
+
+
 def test_hidden_articles_are_not_counted_unread(run, call):
     async def body(db, headers):
         [source_id] = db.execute(

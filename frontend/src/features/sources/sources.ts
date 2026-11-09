@@ -12,6 +12,14 @@ const DAY = 24 * 60 * 60 * 1000;
     warning. */
 export const WARNING_AFTER = 3 * DAY;
 
+/** Whether the sidebar lists the source: Saved pages only while it holds an
+    article (`last_new_at` is null while it holds none). */
+export function isListed(
+	source: Pick<Source, "kind" | "last_new_at">,
+): boolean {
+	return source.kind !== "pages" || source.last_new_at !== null;
+}
+
 export type SourceState = "failing" | "paused" | "gone";
 
 /** The state a source shows next to its name, if any, at time `now`. */

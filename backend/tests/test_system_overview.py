@@ -65,6 +65,20 @@ def test_sources_show_their_last_fetch_and_visible_articles_by_name(
     ]
 
 
+def test_saved_pages_come_first_as_in_the_sidebar(run, app, asgi_get, problems):
+    async def body(db, headers):
+        alpha = add_source(db, "alpha")
+        [pages] = db.execute(
+            "INSERT INTO sources (kind, url, title, created_at)"
+            " VALUES ('pages', 'feedora:pages', 'Saved pages', ?) RETURNING id",
+            (LAST_FETCH,),
+        ).fetchone()
+        return [pages, alpha], (await get(app, asgi_get, headers))["sources"]
+
+    expected, sources = run(body)
+    assert [s["id"] for s in sources] == expected
+
+
 def test_loops_show_their_last_run_error_and_backlog(run, app, asgi_get, problems):
     run_at = datetime(2026, 11, 6, 8, 0, tzinfo=UTC)
     failed_at = datetime(2026, 11, 6, 9, 0, tzinfo=UTC)

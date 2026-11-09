@@ -26,6 +26,7 @@ from feedora.items.storage import Entry
 from feedora.pages.saving import KIND as PAGES
 from feedora.sources.fetching import same_source, schedule_now
 from feedora.sources.kinds import (
+    SOURCE_ORDER,
     Feed,
     FeedLink,
     Kind,
@@ -501,7 +502,7 @@ def load_sources(
         " (SELECT max(a.first_seen_at) FROM item_sources a WHERE a.source_id = s.id),"
         " CASE WHEN s.icon IS NOT NULL THEN s.icon_fetched_at END"
         " FROM sources s WHERE :id IS NULL OR s.id = :id"
-        " ORDER BY coalesce(s.custom_title, s.title) COLLATE NOCASE, s.id",
+        f" ORDER BY {SOURCE_ORDER}",
         {"user": user_id, "id": source_id},
     )
     return [

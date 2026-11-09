@@ -204,3 +204,30 @@ test("a new address for a source offers no save", async ({ page }) => {
 		dialog.getByRole("button", { name: /Save as article|Save this page/ }),
 	).toHaveCount(0);
 });
+
+test("the sidebar lists Saved pages first, only once it holds an article", async ({
+	page,
+	isMobile,
+}) => {
+	// As the server lists them: Saved pages first, whatever its name.
+	const sources = [
+		{ ...SAVED_PAGES, title: "Zz later", last_new_at: null },
+		source(1, "rss", "A blog"),
+	];
+	await serveStatus(page, {}, sources);
+	await page.goto("/");
+	if (isMobile) {
+		await page.getByRole("button", { name: "Show sidebar" }).click();
+	}
+	const list = page
+		.getByRole("heading", { name: "Sources" })
+		.locator("xpath=../following-sibling::ul[1]");
+	await expect(list.getByRole("link")).toHaveText(["A blog"]);
+
+	sources[0] = { ...sources[0], last_new_at: "2026-11-09T08:00:00Z" } as Source;
+	await page.reload();
+	if (isMobile) {
+		await page.getByRole("button", { name: "Show sidebar" }).click();
+	}
+	await expect(list.getByRole("link")).toHaveText([/^Zz later/, /^A blog/]);
+});

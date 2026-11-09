@@ -3,6 +3,7 @@ import { hasMessage } from "../../lib/i18n";
 import {
 	deleteSummary,
 	failingDays,
+	isListed,
 	lastNewLabel,
 	sourceState,
 	WARNING_AFTER,
@@ -26,6 +27,13 @@ test("paused and gone sources show their status, failing or not", () => {
 			status,
 		);
 	}
+});
+
+test("Saved pages is listed only while it holds an article", () => {
+	expect(isListed({ kind: "pages", last_new_at: null })).toBe(false);
+	expect(isListed({ kind: "pages", last_new_at: ago(1000) })).toBe(true);
+	// A feed is listed before its first article too.
+	expect(isListed({ kind: "rss", last_new_at: null })).toBe(true);
 });
 
 // The problems of /api/sources/preview and /api/sources (sources/routes.py).

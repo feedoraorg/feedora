@@ -8,6 +8,7 @@ from pydantic import BaseModel
 
 from feedora.core.jobs import Job
 from feedora.core.logging import recent_problems
+from feedora.sources.kinds import SOURCE_ORDER
 
 router = APIRouter()
 
@@ -67,7 +68,7 @@ async def system_overview(request: Request) -> SystemOverview:
         "  JOIN items i ON i.id = a.item_id"
         "  WHERE a.source_id = s.id AND i.hidden_at IS NULL)"
         " FROM sources s"
-        " ORDER BY coalesce(s.custom_title, s.title) COLLATE NOCASE, s.id"
+        f" ORDER BY {SOURCE_ORDER}"
     ).fetchall()
     return SystemOverview(
         sources=[
