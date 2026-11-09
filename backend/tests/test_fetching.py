@@ -262,6 +262,57 @@ def test_the_interval_is_the_setting_as_currently_stored(world):
     assert source(world.db, source_id)["next_fetch_at"] == later(timedelta(hours=2))
 
 
+def set_interval(world, minutes):
+    save_settings(world.db, 1, SettingsChange(fetch_interval_minutes=minutes))
+
+
+def interval_world(world, minutes):
+    """The world's loop on the stored interval, set to `minutes`, and seen by
+    one pass."""
+    world.loop = FetchLoop(
+        world.state, lambda: fetch_interval(world.db), now=world.clock, rng=world.jitter
+    )
+    set_interval(world, minutes)
+    world.run(Site({}))
+
+
+def scheduled(world, last: timedelta, next: timedelta, **fields) -> int:
+    """A source fetched `last` ago, due in `next`."""
+    return add_source(
+        world.db,
+        url=f"https://s{fields.get('error_count', 0)}{next}.example.com/feed",
+        due=NOW + next,
+        last_fetch_at=db_time(NOW - last),
+        **fields,
+    )
+
+
+def test_a_shorter_interval_applies_at_once(world):
+    interval_world(world, 720)
+    hours = timedelta(hours=1)
+    by_interval = scheduled(world, last=hours, next=11 * hours)
+    # Error backoff and a server's max-age keep their times.
+    failing = scheduled(world, last=hours, next=11 * hours, error_count=2)
+    hinted = scheduled(world, last=hours, next=20 * hours)
+    set_interval(world, 15)
+    world.run(Site({}))
+
+    # Its last fetch plus 15 minutes has passed: due now, and fetched.
+    assert source(world.db, by_interval)["last_fetch_at"] == db_time(NOW)
+    assert source(world.db, failing)["next_fetch_at"] == later(11 * hours)
+    assert source(world.db, hinted)["next_fetch_at"] == later(20 * hours)
+
+
+def test_a_longer_interval_applies_at_once(world):
+    interval_world(world, 30)
+    minutes = timedelta(minutes=1)
+    source_id = scheduled(world, last=10 * minutes, next=20 * minutes)
+    set_interval(world, 120)
+    world.run(Site({}))
+
+    assert source(world.db, source_id)["next_fetch_at"] == later(110 * minutes)
+
+
 @pytest.mark.parametrize(("at", "factor"), [(0.0, 0.9), (1.0, 1.1)])
 def test_the_interval_has_ten_percent_jitter(world, at, factor):
     source_id = add_source(world.db)

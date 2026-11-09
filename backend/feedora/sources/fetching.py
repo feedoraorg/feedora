@@ -74,6 +74,8 @@ class FetchLoop:
         self._on_new = on_new
         self._now = now
         self._rng = rng or random.Random()
+        # The interval the last pass saw, to notice a change.
+        self._seen: timedelta | None = None
 
     @property
     def _db(self) -> sqlite3.Connection:
@@ -95,6 +97,10 @@ class FetchLoop:
                 )
 
     async def run_pass(self) -> Pass:
+        interval = self._interval()
+        if self._seen is not None and interval != self._seen:
+            self._reschedule(self._seen, interval)
+        self._seen = interval
         now = db_time(self._now())
         rows = self._db.execute(
             "SELECT id, kind, url, etag, last_modified, error_count FROM sources"
@@ -114,6 +120,28 @@ class FetchLoop:
             ).fetchone()
             return Pass(backlog=backlog, next_check=0)
         return Pass(next_check=self._until_next())
+
+    def _reschedule(self, before: timedelta, after: timedelta) -> None:
+        """Apply a changed interval at once to the sources whose next fetch came
+        from the interval alone: no error in a row, and due no later than the old
+        interval plus jitter after their last fetch. A server's hint or error
+        backoff keeps its time."""
+        now = self._now()
+        rows = self._db.execute(
+            "SELECT id, last_fetch_at, next_fetch_at FROM sources"
+            " WHERE status = 'active' AND error_count = 0"
+            " AND last_fetch_at IS NOT NULL AND next_fetch_at IS NOT NULL"
+        ).fetchall()
+        with transaction(self._db):
+            for source_id, last_at, next_at in rows:
+                last = datetime.fromisoformat(last_at)
+                if datetime.fromisoformat(next_at) - last > before * (1 + JITTER):
+                    continue
+                at = max(last + self._jittered(after), now)
+                self._db.execute(
+                    "UPDATE sources SET next_fetch_at = ? WHERE id = ?",
+                    (db_time(at), source_id),
+                )
 
     def _until_next(self) -> float | None:
         [next_at] = self._db.execute(
