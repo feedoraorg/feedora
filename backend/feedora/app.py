@@ -39,6 +39,7 @@ from feedora.items.extraction import EXTRACT_JOB, ExtractLoop
 from feedora.pages import routes as pages
 from feedora.sources import opml
 from feedora.sources import routes as sources
+from feedora.sources import stats as source_stats
 from feedora.sources.fetching import FetchLoop
 from feedora.sources.icons import ICON_JOB, IconLoop
 from feedora.system import database, health, overview, reset, status
@@ -119,6 +120,7 @@ def create_app(config: Config | None = None, static_dir: Path = STATIC_DIR) -> F
     signed_in.include_router(text_changes.router)
     signed_in.include_router(search.router)
     signed_in.include_router(saved_searches.router)
+    signed_in.include_router(source_stats.router)
     signed_in.include_router(sources.router)
     signed_in.include_router(opml.router)
     signed_in.include_router(pages.router)

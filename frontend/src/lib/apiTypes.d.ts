@@ -337,6 +337,17 @@ export type SourcePreview = {
 	headlines: Headline[];
 };
 
+export type SourceStats = {
+	id: number;
+	arrived: number;
+	hidden: number;
+	opened: number;
+	read_seconds: number;
+	liked: number;
+	disliked: number;
+	starred: number;
+};
+
 export type StateChange = {
 	read?: boolean | null;
 	read_via?: "open" | "manual";
@@ -606,6 +617,14 @@ export interface paths {
 			query: never;
 			body: SavedSearchChange;
 			response: SavedSearch;
+		};
+	};
+	"/api/sources/stats": {
+		get: {
+			path: never;
+			query: never;
+			body: never;
+			response: SourceStats[];
 		};
 	};
 	"/api/sources/preview": {
