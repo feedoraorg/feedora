@@ -1,0 +1,349 @@
+import asyncio
+import json
+
+import httpx2
+import pytest
+from articles import NOW, add_source, hide, set_state
+
+from feedora.core.http import Fetcher
+from feedora.items.storage import Entry, decompress, store_entry
+from feedora.items.urls import url_key
+
+HTML = {"Content-Type": "text/html; charset=utf-8"}
+XML = {"Content-Type": "application/rss+xml"}
+PAGE_URL = "https://news.example.com/2020/a-story"
+TEXT = " ".join(["The whole story, told in plenty of words."] * 20)
+
+
+def article(head: str = "", text: str = TEXT) -> bytes:
+    return (
+        f'<!doctype html><html lang="fr-FR"><head>{head}</head>'
+        f"<body><article><h1>Heading</h1><p>{text}</p></article></body></html>"
+    ).encode()
+
+
+STORY = article(
+    "<title>A story - News</title>"
+    '<meta property="og:title" content="A story">'
+    '<meta property="article:published_time" content="2020-03-04T08:00:00Z">'
+)
+
+
+class Site:
+    """Answers each URL from `answers`, else 404, and records the URLs asked."""
+
+    def __init__(self, answers):
+        self.answers = answers
+        self.asked: list[str] = []
+
+    def __call__(self, request: httpx2.Request) -> httpx2.Response:
+        self.asked.append(str(request.url))
+        return self.answers.get(str(request.url), httpx2.Response(404))
+
+
+@pytest.fixture
+def run(app, sign_in):
+    def run(site: Site, body):
+        async def started():
+            async with app.router.lifespan_context(app):
+                await app.state.fetcher.aclose()
+                app.state.fetcher = Fetcher(transport=httpx2.MockTransport(site))
+                return await body(app.state.db.writer, sign_in(app))
+
+        return asyncio.run(started())
+
+    return run
+
+
+@pytest.fixture
+def call(app, asgi_get):
+    async def call(headers, method, path, body=None):
+        content = json.dumps(body).encode() if body is not None else b""
+        reply = await asgi_get(
+            app,
+            path,
+            {**headers, "content-type": "application/json"},
+            method=method,
+            content=content,
+        )
+        return reply.status, json.loads(reply.body) if reply.body else None
+
+    return call
+
+
+def saved_pages(db):
+    return db.execute(
+        "SELECT id, kind, url, title, next_fetch_at FROM sources WHERE kind = 'pages'"
+    ).fetchall()
+
+
+def appearances(db, item_id):
+    return db.execute(
+        "SELECT s.kind FROM item_sources a JOIN sources s ON s.id = a.source_id"
+        " WHERE a.item_id = ? ORDER BY s.kind",
+        (item_id,),
+    ).fetchall()
+
+
+def test_a_saved_page_is_an_unread_article_with_its_text(run, call):
+    site = Site({PAGE_URL: httpx2.Response(200, headers=HTML, content=STORY)})
+
+    async def body(db, headers):
+        status, saved = await call(headers, "POST", "/api/pages", {"url": PAGE_URL})
+        assert status == 200, saved
+        assert saved["known"] is False
+        item = db.execute(
+            "SELECT url, title, published_at, content_from, content_md_z, lang,"
+            " hidden_at FROM items WHERE id = ?",
+            (saved["item_id"],),
+        ).fetchone()
+        [(source_id, *pages)] = saved_pages(db)
+        _, sources = await call(headers, "GET", "/api/sources")
+        [hit] = db.execute(
+            "SELECT rowid FROM items_fts WHERE items_fts MATCH 'plenty'"
+        ).fetchall()
+        return saved, item, pages, sources, source_id, hit
+
+    saved, item, pages, sources, source_id, hit = run(site, body)
+    url, title, published, content_from, text_z, lang, hidden_at = item
+    assert (url, title, published) == (PAGE_URL, "A story", "2020-03-04T00:00:00Z")
+    assert (content_from, lang) == ("page", "fr")
+    assert "plenty of words" in decompress(text_z)
+    # Years old, yet the too-old filter doesn't hide it: filters never run.
+    assert hidden_at is None
+    assert pages == ["pages", "feedora:pages", "Saved pages", None]
+    [source] = sources
+    assert (source["id"], source["kind"], source["unread"]) == (source_id, "pages", 1)
+    assert hit == (saved["item_id"],)
+    assert site.asked == [PAGE_URL]
+
+
+def test_saving_again_stores_nothing_new_and_fetches_nothing(run, call):
+    site = Site({PAGE_URL: httpx2.Response(200, headers=HTML, content=STORY)})
+
+    async def body(db, headers):
+        _, first = await call(headers, "POST", "/api/pages", {"url": PAGE_URL})
+        _, again = await call(
+            headers, "POST", "/api/pages", {"url": f" {PAGE_URL}?utm_source=x "}
+        )
+        return first, again, appearances(db, first["item_id"])
+
+    first, again, kinds = run(site, body)
+    assert again == {"item_id": first["item_id"], "known": True}
+    assert kinds == [("pages",)]
+    assert site.asked == [PAGE_URL]
+
+
+def test_a_page_known_from_a_feed_gains_the_appearance_and_shows_again(run, call):
+    site = Site({})
+
+    async def body(db, headers):
+        feed_id = add_source(db)
+        entry = Entry(guid="g1", url=PAGE_URL, title="From the feed")
+        item_id = store_entry(db, feed_id, entry, NOW).item_id
+        set_state(db, item_id, read_at=NOW)
+        hide(db, item_id)
+        status, saved = await call(headers, "POST", "/api/pages", {"url": PAGE_URL})
+        row = db.execute(
+            "SELECT title, hidden_at, (SELECT read_at FROM item_state"
+            " WHERE item_id = items.id) FROM items WHERE id = ?",
+            (item_id,),
+        ).fetchone()
+        return status, saved, item_id, row, appearances(db, item_id)
+
+    status, saved, item_id, row, kinds = run(site, body)
+    assert status == 200
+    assert saved == {"item_id": item_id, "known": True}
+    assert row == ("From the feed", None, "2026-11-01T10:00:00Z")
+    assert kinds == [("pages",), ("rss",)]
+    assert site.asked == []
+
+
+def test_a_page_whose_canonical_url_is_known_is_not_stored_twice(run, call):
+    canonical = "https://news.example.com/a-story"
+    page = article(f'<title>A story</title><link rel="canonical" href="{canonical}">')
+    site = Site({PAGE_URL: httpx2.Response(200, headers=HTML, content=page)})
+
+    async def body(db, headers):
+        entry = Entry(guid="g1", url=canonical, title="From the feed")
+        item_id = store_entry(db, add_source(db), entry, NOW).item_id
+        _, saved = await call(headers, "POST", "/api/pages", {"url": PAGE_URL})
+        [count] = db.execute("SELECT count(*) FROM items").fetchone()
+        return item_id, saved, count
+
+    item_id, saved, count = run(site, body)
+    assert saved == {"item_id": item_id, "known": True}
+    assert count == 1
+
+
+def test_a_new_page_takes_its_canonical_url(run, call):
+    canonical = "https://news.example.com/a-story"
+    page = article(f'<title>A story</title><link rel="canonical" href="{canonical}">')
+    site = Site({PAGE_URL: httpx2.Response(200, headers=HTML, content=page)})
+
+    async def body(db, headers):
+        _, saved = await call(headers, "POST", "/api/pages", {"url": PAGE_URL})
+        return db.execute(
+            "SELECT url, url_key FROM items WHERE id = ?", (saved["item_id"],)
+        ).fetchone()
+
+    assert run(site, body) == (canonical, url_key(canonical))
+
+
+def test_a_page_with_no_text_is_title_only_and_a_pdf_takes_its_file_name(run, call):
+    pdf_url = "https://news.example.com/files/annual%20report.pdf"
+    empty = b"<!doctype html><html><head><title>  Only   a title </title></head></html>"
+    site = Site(
+        {
+            PAGE_URL: httpx2.Response(200, headers=HTML, content=empty),
+            pdf_url: httpx2.Response(
+                200, headers={"Content-Type": "application/pdf"}, content=b"%PDF"
+            ),
+        }
+    )
+
+    async def body(db, headers):
+        rows = []
+        for url in (PAGE_URL, pdf_url):
+            _, saved = await call(headers, "POST", "/api/pages", {"url": url})
+            rows.append(
+                db.execute(
+                    "SELECT title, content_from FROM items WHERE id = ?",
+                    (saved["item_id"],),
+                ).fetchone()
+            )
+        return rows
+
+    assert run(site, body) == [("Only a title", "none"), ("annual report.pdf", "pdf")]
+
+
+@pytest.mark.parametrize(
+    ("url", "answer", "code"),
+    [
+        ("ftp://news.example.com/a", None, "unsupported_url"),
+        ("not a url", None, "unsupported_url"),
+        (PAGE_URL, httpx2.Response(404), "source_unreachable"),
+        (PAGE_URL, httpx2.Response(200, headers=XML, content=b"<rss/>"), "not_a_page"),
+        (
+            PAGE_URL,
+            httpx2.Response(200, headers={"Content-Type": "image/png"}, content=b"x"),
+            "not_a_page",
+        ),
+    ],
+)
+def test_a_page_that_cant_be_saved_stores_nothing(run, call, url, answer, code):
+    site = Site({PAGE_URL: answer} if answer else {})
+
+    async def body(db, headers):
+        status, problem = await call(headers, "POST", "/api/pages", {"url": url})
+        [items] = db.execute("SELECT count(*) FROM items").fetchone()
+        return status, problem["code"], items, saved_pages(db)
+
+    status, problem_code, items, pages = run(site, body)
+    assert status in (422, 502)
+    assert (problem_code, items, pages) == (code, 0, [])
+
+
+def test_saved_pages_is_never_fetched_and_only_renamed_or_deleted(run, call):
+    site = Site({PAGE_URL: httpx2.Response(200, headers=HTML, content=STORY)})
+
+    async def body(db, headers):
+        await call(headers, "POST", "/api/pages", {"url": PAGE_URL})
+        [(source_id, *_)] = saved_pages(db)
+        path = f"/api/sources/{source_id}"
+        await call(headers, "POST", "/api/sources/refresh")
+        await call(headers, "POST", f"{path}/fetch")
+        [due] = db.execute(
+            "SELECT next_fetch_at FROM sources WHERE id = ?", (source_id,)
+        ).fetchone()
+        refused = [
+            await call(headers, "PATCH", path, change)
+            for change in ({"paused": True}, {"text_from": "feed"}, {"url": PAGE_URL})
+        ]
+        status, renamed = await call(headers, "PATCH", path, {"custom_title": "Later"})
+        deleted, _ = await call(headers, "DELETE", path)
+        [items] = db.execute("SELECT count(*) FROM items").fetchone()
+        return due, refused, status, renamed["title"], deleted, items
+
+    due, refused, status, title, deleted, items = run(site, body)
+    assert due is None
+    assert [(s, p["code"]) for s, p in refused] == [(409, "saved_pages")] * 3
+    assert (status, title) == (200, "Later")
+    assert (deleted, items) == (204, 0)
+    assert site.asked == [PAGE_URL]
+
+
+def test_opml_export_leaves_saved_pages_out(run, app, asgi_get, call):
+    site = Site({PAGE_URL: httpx2.Response(200, headers=HTML, content=STORY)})
+
+    async def body(db, headers):
+        add_source(db, title="A feed")
+        await call(headers, "POST", "/api/pages", {"url": PAGE_URL})
+        reply = await asgi_get(app, "/api/opml", headers)
+        return reply.body.decode()
+
+    opml = run(site, body)
+    assert "A feed" in opml
+    assert "Saved pages" not in opml
+    assert "feedora:pages" not in opml
+
+
+def test_opml_import_works_once_a_page_is_saved(run, call):
+    feed = (
+        b'<?xml version="1.0"?><rss version="2.0"><channel><title>Blog</title>'
+        b"</channel></rss>"
+    )
+    feed_url = "https://blog.example.com/feed"
+    opml = (
+        '<?xml version="1.0"?><opml version="2.0"><body>'
+        f'<outline type="rss" text="Blog" xmlUrl="{feed_url}"/></body></opml>'
+    )
+    site = Site(
+        {
+            PAGE_URL: httpx2.Response(200, headers=HTML, content=STORY),
+            feed_url: httpx2.Response(200, headers=XML, content=feed),
+        }
+    )
+
+    async def body(db, headers):
+        await call(headers, "POST", "/api/pages", {"url": PAGE_URL})
+        return await call(headers, "POST", "/api/opml", {"opml": opml})
+
+    status, summary = run(site, body)
+    assert status == 200, summary
+    assert [s["title"] for s in summary["added"]] == ["Blog"]
+
+
+def test_resuming_saved_pages_is_refused_too(run, call):
+    site = Site({PAGE_URL: httpx2.Response(200, headers=HTML, content=STORY)})
+
+    async def body(db, headers):
+        await call(headers, "POST", "/api/pages", {"url": PAGE_URL})
+        [(source_id, *_)] = saved_pages(db)
+        return await call(
+            headers, "PATCH", f"/api/sources/{source_id}", {"paused": False}
+        )
+
+    status, problem = run(site, body)
+    assert (status, problem["code"]) == (409, "saved_pages")
+
+
+def test_a_page_known_by_its_address_after_redirects_is_not_fetched_twice(run, call):
+    short = "https://sho.rt/x"
+    site = Site(
+        {
+            short: httpx2.Response(301, headers={"Location": PAGE_URL}),
+            PAGE_URL: httpx2.Response(200, headers=HTML, content=STORY),
+        }
+    )
+
+    async def body(db, headers):
+        entry = Entry(guid="g1", url=PAGE_URL, title="From the feed")
+        item_id = store_entry(db, add_source(db), entry, NOW).item_id
+        _, saved = await call(headers, "POST", "/api/pages", {"url": short})
+        [count] = db.execute("SELECT count(*) FROM items").fetchone()
+        return item_id, saved, count, appearances(db, item_id)
+
+    item_id, saved, count, kinds = run(site, body)
+    assert saved == {"item_id": item_id, "known": True}
+    assert (count, kinds) == (1, [("pages",), ("rss",)])

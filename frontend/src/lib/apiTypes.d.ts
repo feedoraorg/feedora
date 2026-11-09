@@ -222,6 +222,11 @@ export type RuleChange = {
 	enabled?: boolean | null;
 };
 
+export type SavedPage = {
+	item_id: number;
+	known: boolean;
+};
+
 export type Scope = {
 	kinds: ("rss" | "hn")[];
 	sources: number[];
@@ -270,7 +275,7 @@ export type Setup = {
 
 export type Source = {
 	id: number;
-	kind: "rss" | "hn";
+	kind: "rss" | "hn" | "pages";
 	url: string;
 	title: string;
 	feed_title: string;
@@ -341,6 +346,10 @@ export type TitlePattern = {
 export type ToPreview = {
 	url: string;
 	source_id?: number | null;
+};
+
+export type ToSave = {
+	url: string;
 };
 
 export type View = "stream" | "source" | "starred";
@@ -636,6 +645,14 @@ export interface paths {
 			query: never;
 			body: OpmlFile;
 			response: ImportSummary;
+		};
+	};
+	"/api/pages": {
+		post: {
+			path: never;
+			query: never;
+			body: ToSave;
+			response: SavedPage;
 		};
 	};
 	"/api/filters/hidden": {

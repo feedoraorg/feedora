@@ -255,11 +255,11 @@ def schedule_now(
     db: sqlite3.Connection, now: datetime, source_id: int | None = None
 ) -> int:
     """Make the active sources due at once, or the one given, except those fetched
-    in the last 2 minutes. Returns how many were made due; the caller wakes the
-    loop."""
+    in the last 2 minutes. Saved pages is never fetched. Returns how many were
+    made due; the caller wakes the loop."""
     cursor = db.execute(
         "UPDATE sources SET next_fetch_at = :now WHERE status = 'active'"
-        " AND (:id IS NULL OR id = :id)"
+        " AND kind != 'pages' AND (:id IS NULL OR id = :id)"
         " AND (last_fetch_at IS NULL OR last_fetch_at <= :recent)"
         " AND (next_fetch_at IS NULL OR next_fetch_at > :now)",
         {"now": db_time(now), "recent": db_time(now - RECENT), "id": source_id},

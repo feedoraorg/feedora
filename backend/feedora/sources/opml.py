@@ -127,9 +127,11 @@ async def import_opml(
     responses={200: {"content": {MEDIA_TYPE: {}}, "description": "The sources."}},
 )
 async def export_opml(request: Request) -> Response:
-    """Every source, by name, as plain OPML 2.0 with full URLs."""
+    """Every source, by name, as plain OPML 2.0 with full URLs. Saved pages is
+    no feed, so it is left out."""
     rows = request.app.state.db.reader.execute(
         "SELECT kind, url, coalesce(custom_title, title) FROM sources"
+        " WHERE kind != 'pages'"
         " ORDER BY coalesce(custom_title, title) COLLATE NOCASE, id"
     )
     now = datetime.now(UTC)
@@ -188,10 +190,11 @@ def feed_urls(text: str) -> list[str]:
 
 
 def _source_keys(db: sqlite3.Connection) -> set[tuple[str, str]]:
-    """The kind and key of every source, as routes compare them on Add,
-    computed once for the whole file."""
+    """The kind and key of every source read from a URL, as routes compare them
+    on Add, computed once for the whole file. Saved pages has none."""
     keys = set()
-    for kind_name, url in db.execute("SELECT kind, url FROM sources"):
+    rows = db.execute("SELECT kind, url FROM sources WHERE kind != 'pages'")
+    for kind_name, url in rows:
         try:
             keys.add((kind_name, BY_NAME[kind_name].source_key(url)))
         except SourceError:

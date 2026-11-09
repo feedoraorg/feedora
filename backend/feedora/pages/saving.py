@@ -1,0 +1,196 @@
+"""Saving a web page as an article, in the one Saved pages source.
+
+The page is fetched and extracted once, while the save waits, so the answer is
+the article or the reason there is none. It is stored like a feed entry whose
+text is already known: the extract loop skips it, and filters never run on it.
+A page already known only gains the Saved pages appearance, and shows again if
+a filter hid it.
+"""
+
+import sqlite3
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import PurePosixPath
+from urllib.parse import unquote, urlsplit
+
+import trafilatura
+from trafilatura.utils import load_html
+
+from feedora.core.db import db_time, transaction
+from feedora.core.http import Fetcher, FetchError, Purpose, UnsupportedContentType
+from feedora.core.threads import on_parsing_thread
+from feedora.filters.hidden import restore_items
+from feedora.items.extraction import (
+    MAX_PAGE_ELEMENTS,
+    Page,
+    Text,
+    page_text,
+    write_text,
+)
+from feedora.items.storage import Entry, Outcome, store_entry
+from feedora.items.urls import url_key
+
+KIND = "pages"
+# Not fetched: a placeholder for the column, which no kind accepts as pasted.
+URL = "feedora:pages"
+TITLE = "Saved pages"
+# As feed titles are cut.
+MAX_TITLE_LENGTH = 300
+
+
+class PageError(Exception):
+    """The page can't be saved. The message can be shown to the user."""
+
+
+class Unreachable(PageError):
+    pass
+
+
+class NotAPage(PageError):
+    pass
+
+
+@dataclass(frozen=True)
+class Saved:
+    item_id: int
+    # Already an article, from a feed or an earlier save.
+    known: bool
+
+
+@dataclass(frozen=True)
+class _Read:
+    """What the fetched page gave."""
+
+    url: str
+    """The address after redirects."""
+    title: str
+    published_at: datetime | None
+    text: Text
+
+    @property
+    def address(self) -> str:
+        """The article's address: the page's canonical URL, else its own."""
+        return self.text.canonical or self.url
+
+
+async def save_page(db: sqlite3.Connection, fetcher: Fetcher, url: str) -> Saved:
+    """Saves the page at the http(s) `url`. Raises PageError, ValueError for a
+    URL that isn't http(s). The caller wakes the extract loop when `known`, for
+    an article a filter hid."""
+    key = url_key(url)
+    if saved := _attach(db, key):
+        return saved
+    read = await _read(fetcher, url)
+    # The address after redirects, and the canonical one, may be known too.
+    for known_url in (read.url, read.address):
+        if saved := _attach(db, url_key(known_url)):
+            return saved
+    now = datetime.now(UTC)
+    entry = Entry(
+        guid=url_key(read.address),
+        url=read.address,
+        title=read.title,
+        published_at=read.published_at,
+        lang=read.text.lang,
+    )
+    stored = store_entry(db, _source(db, now), entry, now)
+    if stored.outcome is not Outcome.NEW:
+        # Stored meanwhile, by a fetch or another save: its text stays.
+        return _attach(db, entry.guid) or Saved(stored.item_id, known=True)
+    with transaction(db):
+        write_text(db, stored.item_id, read.title, read.text, pending_only=False)
+    return Saved(stored.item_id, known=False)
+
+
+def _attach(db: sqlite3.Connection, key: str) -> Saved | None:
+    """Adds the Saved pages appearance to the article with this key, if there is
+    one, and shows it again if it was hidden."""
+    row = db.execute("SELECT id, url FROM items WHERE url_key = ?", (key,)).fetchone()
+    if row is None:
+        return None
+    item_id, url = row
+    now = datetime.now(UTC)
+    store_entry(db, _source(db, now), Entry(guid=key, url=url, title=""), now)
+    with transaction(db):
+        restore_items(db, "id = ?", (item_id,))
+    return Saved(item_id, known=True)
+
+
+def _source(db: sqlite3.Connection, now: datetime) -> int:
+    """The Saved pages source, created at the first save. Never due: the fetch
+    loop takes sources at their `next_fetch_at`, which stays NULL."""
+    with transaction(db):
+        row = db.execute("SELECT id FROM sources WHERE kind = ?", (KIND,)).fetchone()
+        if row:
+            return row[0]
+        [source_id] = db.execute(
+            "INSERT INTO sources (kind, url, title, created_at) VALUES (?, ?, ?, ?)"
+            " RETURNING id",
+            (KIND, URL, TITLE, db_time(now)),
+        ).fetchone()
+        return source_id
+
+
+async def _read(fetcher: Fetcher, url: str) -> _Read:
+    try:
+        fetched = await fetcher.fetch(url, Purpose.PAGE)
+    except UnsupportedContentType as error:
+        raise NotAPage("This address isn't a web page.") from error
+    except FetchError as error:
+        raise Unreachable(f"The page couldn't be fetched: {error}") from error
+    if not 200 <= fetched.status < 300:
+        raise Unreachable(f"The page answered with HTTP {fetched.status}.")
+    if fetched.pdf:
+        return _Read(fetched.url, _file_name(fetched.url), None, Text("pdf"))
+    media_type = fetched.headers.get("Content-Type", "").split(";")[0].strip().lower()
+    if "html" not in media_type:
+        raise NotAPage("This address isn't a web page.")
+    return await on_parsing_thread(_extract, fetched.body, fetched.url)
+
+
+def _extract(body: bytes, url: str) -> _Read:
+    """The page's text, title and publisher's date, on the parsing thread."""
+    # Before the text: extraction changes the tree it reads.
+    tree = load_html(body)
+    if tree is None:
+        return _Read(url, url, None, Text("none"))
+    tag = tree.find(".//title")
+    # As page_text, no metadata either from a tree too large to read in time.
+    meta = None
+    if sum(1 for _ in tree.iter()) <= MAX_PAGE_ELEMENTS:
+        meta = trafilatura.extract_metadata(tree, default_url=url, extensive=False)
+    title = (
+        (meta.title if meta else None)
+        or (tag.text_content() if tag is not None else None)
+        or url
+    )
+    page = page_text(body, url)
+    return _Read(
+        url,
+        " ".join(title.split())[:MAX_TITLE_LENGTH] or url,
+        _date(meta.date if meta else None),
+        _text(page),
+    )
+
+
+def _text(page: Page) -> Text:
+    if page.markdown:
+        return Text("page", page.markdown, page.lang, page.canonical)
+    return Text("none", lang=page.lang, canonical=page.canonical)
+
+
+def _date(value: str | None) -> datetime | None:
+    """trafilatura's date, a day such as 2026-10-30, as midnight UTC."""
+    try:
+        moment = datetime.fromisoformat(value) if value else None
+        if moment and moment.tzinfo is None:
+            moment = moment.replace(tzinfo=UTC)
+        return moment
+    except ValueError:
+        return None
+
+
+def _file_name(url: str) -> str:
+    """A PDF's title: its file name, else the URL."""
+    name = PurePosixPath(unquote(urlsplit(url).path)).name
+    return name[:MAX_TITLE_LENGTH] or url

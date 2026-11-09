@@ -29,6 +29,7 @@ from feedora.filters import hidden
 from feedora.filters import routes as filters
 from feedora.items import listing, reader, search, state, text_changes
 from feedora.items.extraction import EXTRACT_JOB, ExtractLoop
+from feedora.pages import routes as pages
 from feedora.sources import opml
 from feedora.sources import routes as sources
 from feedora.sources.fetching import FetchLoop
@@ -112,6 +113,7 @@ def create_app(config: Config | None = None, static_dir: Path = STATIC_DIR) -> F
     signed_in.include_router(search.router)
     signed_in.include_router(sources.router)
     signed_in.include_router(opml.router)
+    signed_in.include_router(pages.router)
     signed_in.include_router(hidden.router)
     signed_in.include_router(filters.router)
     signed_in.include_router(settings.router)

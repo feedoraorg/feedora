@@ -284,3 +284,95 @@ def test_upgrade_drops_the_web_vitals_table(tmp_path, db, migrations):
         "SELECT name FROM sqlite_schema WHERE name = 'web_vitals_created_at'"
     ).fetchall()
     assert indexes == []
+
+
+def test_a_rebuilt_table_keeps_the_rows_that_reference_it(tmp_path, db, migrations):
+    # SQLite's way to change a constraint: a table dropped with foreign keys on
+    # would delete the rows that reference it.
+    add(
+        migrations,
+        "0001_first.sql",
+        "CREATE TABLE a (id INTEGER PRIMARY KEY, x TEXT CHECK (x IN ('one')));"
+        "CREATE TABLE b (a_id INTEGER REFERENCES a (id) ON DELETE CASCADE);"
+        "INSERT INTO a VALUES (1, 'one'); INSERT INTO b VALUES (1);",
+    )
+    add(
+        migrations,
+        "0002_rebuild.sql",
+        "CREATE TABLE a_new (id INTEGER PRIMARY KEY,"
+        " x TEXT CHECK (x IN ('one', 'two')));"
+        "INSERT INTO a_new SELECT * FROM a; DROP TABLE a;"
+        "ALTER TABLE a_new RENAME TO a;",
+    )
+
+    migrate(db.writer, tmp_path / "backups", migrations)
+
+    assert db.writer.execute("SELECT * FROM b").fetchall() == [(1,)]
+    db.writer.execute("INSERT INTO a VALUES (2, 'two')")
+    assert db.writer.execute("PRAGMA foreign_keys").fetchone() == (1,)
+    with pytest.raises(sqlite3.IntegrityError):
+        db.writer.execute("INSERT INTO b VALUES (9)")
+
+
+def test_a_migration_that_breaks_a_reference_is_rolled_back(tmp_path, db, migrations):
+    add(
+        migrations,
+        "0001_first.sql",
+        "CREATE TABLE a (id INTEGER PRIMARY KEY);"
+        "CREATE TABLE b (a_id INTEGER REFERENCES a (id));"
+        "INSERT INTO a VALUES (1); INSERT INTO b VALUES (1);",
+    )
+    add(migrations, "0002_break.sql", "DELETE FROM a;")
+
+    with pytest.raises(DatabaseError, match=r"0002_break\.sql failed"):
+        migrate(db.writer, tmp_path / "backups", migrations)
+
+    assert version(db.writer) == 1
+    assert db.writer.execute("SELECT * FROM a").fetchall() == [(1,)]
+    assert db.writer.execute("PRAGMA foreign_keys").fetchone() == (1,)
+
+
+def test_upgrade_allows_the_saved_pages_kind_and_keeps_appearances(
+    tmp_path, db, migrations
+):
+    for path in sorted(MIGRATIONS_DIR.glob("*.sql"))[:7]:
+        add(migrations, path.name, path.read_text())
+    migrate(db.writer, tmp_path / "backups", migrations)
+    db.writer.execute(
+        "INSERT INTO sources (id, kind, url, title, custom_title, created_at)"
+        " VALUES (1, 'rss', 'https://e.com/feed', 'Feed', 'Mine',"
+        " '2026-11-01T10:00:00Z')"
+    )
+    db.writer.execute(
+        "INSERT INTO items (id, url, url_key, title, first_seen_at, listed_at)"
+        " VALUES (1, 'https://e.com/1', 'e.com/1', 'A', '2026-11-01T10:00:00Z',"
+        " '2026-11-01T10:00:00Z')"
+    )
+    db.writer.execute(
+        "INSERT INTO item_sources (item_id, source_id, guid, first_seen_at)"
+        " VALUES (1, 1, 'g1', '2026-11-01T10:00:00Z')"
+    )
+    with pytest.raises(sqlite3.IntegrityError):
+        db.writer.execute(
+            "INSERT INTO sources (kind, url, title, created_at)"
+            " VALUES ('pages', 'feedora:pages', 'Saved pages', '2026-11-01T10:00:00Z')"
+        )
+
+    migrate(db.writer, tmp_path / "backups")
+
+    assert db.writer.execute(
+        "SELECT kind, url, title, custom_title, text_from, status FROM sources"
+    ).fetchall() == [("rss", "https://e.com/feed", "Feed", "Mine", "page", "active")]
+    assert db.writer.execute("SELECT * FROM item_sources").fetchall() == [
+        (1, 1, "g1", None, "2026-11-01T10:00:00Z")
+    ]
+    db.writer.execute(
+        "INSERT INTO sources (kind, url, title, created_at)"
+        " VALUES ('pages', 'feedora:pages', 'Saved pages', '2026-11-01T10:00:00Z')"
+    )
+    # One Saved pages source at most.
+    with pytest.raises(sqlite3.IntegrityError):
+        db.writer.execute(
+            "INSERT INTO sources (kind, url, title, created_at)"
+            " VALUES ('pages', 'feedora:pages', 'Saved pages', '2026-11-01T10:00:00Z')"
+        )

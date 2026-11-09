@@ -23,6 +23,7 @@ from feedora.core.problems import Problem
 from feedora.filters.rules import Scope
 from feedora.items.listing import MAX_ID
 from feedora.items.storage import Entry
+from feedora.pages.saving import KIND as PAGES
 from feedora.sources.fetching import schedule_now
 from feedora.sources.kinds import (
     Feed,
@@ -31,6 +32,7 @@ from feedora.sources.kinds import (
     SourceError,
     SourceKind,
     SourceUnreachable,
+    StoredKind,
     UnsupportedUrl,
 )
 from feedora.sources.registry import kind_for
@@ -96,7 +98,7 @@ class Preview(BaseModel):
 
 class Source(BaseModel):
     id: int
-    kind: Kind
+    kind: StoredKind
     # Masked: credentials in the URL are never sent back.
     url: str
     # The custom name if set, else the feed's title.
@@ -219,6 +221,9 @@ async def change(
     once."""
     db = request.app.state.db.writer
     is_gone = _status_of(db, source_id) == "gone"
+    fixed = (body.url, body.text_from, body.paused) != (None, None, None)
+    if fixed and _is_saved_pages(db, source_id):
+        raise Problem(409, "saved_pages", "Saved pages can only be renamed or deleted.")
     found = None
     url = body.url.strip() if body.url is not None else None
     # The URL as shown, sent back unchanged: the stored one stays. Without
@@ -442,6 +447,12 @@ def _status_of(db: sqlite3.Connection, source_id: int) -> SourceStatus:
         case [status]:
             return status
     raise Problem(404, "not_found", "This source doesn't exist.")
+
+
+def _is_saved_pages(db: sqlite3.Connection, source_id: int) -> bool:
+    """Whether the source is Saved pages, which is never fetched."""
+    row = db.execute("SELECT kind FROM sources WHERE id = ?", (source_id,))
+    return row.fetchone() == (PAGES,)
 
 
 def _masked_url(db: sqlite3.Connection, source_id: int) -> str:

@@ -182,21 +182,43 @@ def migrate(
         return
     # A new database has nothing to lose.
     backup = _back_up(connection, backups_dir, current, latest) if current else None
-    for number, path in enumerate(pending, start=current + 1):
-        try:
-            script = path.read_text(encoding="utf-8")
-            connection.execute("BEGIN")
-            connection.executescript(script)
-            connection.execute(f"PRAGMA user_version = {number}")
-            connection.execute("COMMIT")
-        except (sqlite3.Error, OSError, UnicodeError) as e:
-            if connection.in_transaction:
-                connection.execute("ROLLBACK")
-            kept = f", the copy before migrating is {backup}" if backup else ""
-            raise DatabaseError(f"Migration {path.name} failed: {e}{kept}") from e
-        log.info("Database migrated", extra={"fields": {"migration": path.name}})
+    # Off, as SQLite's procedure for rebuilding a table needs: dropping a table
+    # with foreign keys on deletes the rows that reference it. Each migration is
+    # checked for broken references before its commit instead. The pragma has
+    # no effect inside a transaction, so it is set around them.
+    [enforced] = connection.execute("PRAGMA foreign_keys").fetchone()
+    connection.execute("PRAGMA foreign_keys = OFF")
+    try:
+        for number, path in enumerate(pending, start=current + 1):
+            _apply(connection, number, path, backup)
+            log.info("Database migrated", extra={"fields": {"migration": path.name}})
+    finally:
+        connection.execute(f"PRAGMA foreign_keys = {int(enforced)}")
     if backup:
         _delete_older_copies(backups_dir, keep=backup)
+
+
+def _apply(
+    connection: sqlite3.Connection, number: int, path: Path, backup: Path | None
+) -> None:
+    """One migration in its own transaction, rolled back if it fails or leaves a
+    reference to a missing row."""
+    try:
+        script = path.read_text(encoding="utf-8")
+        connection.execute("BEGIN")
+        connection.executescript(script)
+        if broken := connection.execute("PRAGMA foreign_key_check").fetchone():
+            table, rowid, parent, _ = broken
+            raise sqlite3.IntegrityError(
+                f"row {rowid} of {table} references a missing row of {parent}"
+            )
+        connection.execute(f"PRAGMA user_version = {number}")
+        connection.execute("COMMIT")
+    except (sqlite3.Error, OSError, UnicodeError) as e:
+        if connection.in_transaction:
+            connection.execute("ROLLBACK")
+        kept = f", the copy before migrating is {backup}" if backup else ""
+        raise DatabaseError(f"Migration {path.name} failed: {e}{kept}") from e
 
 
 def _migrations(migrations_dir: Path) -> list[Path]:

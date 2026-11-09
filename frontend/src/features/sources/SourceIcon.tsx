@@ -1,11 +1,12 @@
 import { type ReactNode, useState } from "react";
 import type { Source } from "../../lib/apiTypes";
-import { HackerNewsIcon, RssIcon } from "../../ui/icons/icons";
+import { BookmarkIcon, HackerNewsIcon, RssIcon } from "../../ui/icons/icons";
 import styles from "./SourceIcon.module.css";
 
 const ICONS: Record<Source["kind"], () => ReactNode> = {
 	rss: RssIcon,
 	hn: HackerNewsIcon,
+	pages: BookmarkIcon,
 };
 
 export type SourceIconProps = {

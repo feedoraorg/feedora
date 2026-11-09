@@ -1,0 +1,54 @@
+"""`/api/pages`: save a web page as an article."""
+
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Request
+from pydantic import BaseModel, Field
+
+from feedora.auth.sessions import Session, require_session
+from feedora.core.problems import Problem
+from feedora.items.extraction import EXTRACT_JOB
+from feedora.pages.saving import NotAPage, Unreachable, save_page
+from feedora.sources.kinds import is_web
+
+router = APIRouter(prefix="/pages")
+# As for sources: longer than any address, a bound on what is read.
+MAX_URL_LENGTH = 4096
+
+
+class ToSave(BaseModel):
+    url: str = Field(max_length=MAX_URL_LENGTH)
+
+
+class SavedPage(BaseModel):
+    item_id: int
+    # Already an article: it keeps its text and state.
+    known: bool
+
+
+@router.post("")
+async def save(
+    body: ToSave,
+    request: Request,
+    _: Annotated[Session, Depends(require_session)],
+) -> SavedPage:
+    """Save the page at `url` in the Saved pages source, unread. Nothing is
+    stored when the page can't be fetched or isn't a web page."""
+    url = body.url.strip()
+    if not is_web(url):
+        raise Problem(422, "unsupported_url", "Paste the address of a web page.")
+    state = request.app.state
+    try:
+        saved = await save_page(state.db.writer, state.fetcher, url)
+    except ValueError as error:  # an address url_key can't read
+        raise Problem(
+            422, "unsupported_url", "Paste the address of a web page."
+        ) from error
+    except Unreachable as error:
+        raise Problem(502, "source_unreachable", str(error)) from error
+    except NotAPage as error:
+        raise Problem(422, "not_a_page", str(error)) from error
+    if saved.known:
+        # A hidden article shown again is processed as a new arrival.
+        state.jobs.wake(EXTRACT_JOB)
+    return SavedPage(item_id=saved.item_id, known=saved.known)
