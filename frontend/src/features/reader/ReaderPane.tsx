@@ -22,7 +22,6 @@ import { sendReadingTime, startReadingTimer } from "../../lib/readingTimer";
 import { articleTime, formatDate, readingMinutes } from "../../lib/time";
 import { ImageViewer } from "../../ui/ImageViewer";
 import { Link } from "../../ui/Link";
-import { showToast } from "../../ui/toasts";
 import { itemKey } from "../list/items";
 import { useChangeState } from "../list/state";
 import { SourceIcon } from "../sources/SourceIcon";
@@ -34,6 +33,7 @@ import {
 	PhoneTopBar,
 	useArticleShortcuts,
 } from "./ArticleToolbar";
+import { copyText } from "./clipboard";
 import type { Labels } from "./markdown";
 import styles from "./Reader.module.css";
 import {
@@ -327,23 +327,17 @@ const ArticleBody = memo(function ArticleBody({
 			const button = target?.closest("button[data-copy]");
 			const code = button?.parentElement?.querySelector("code");
 			if (!button || !code) return;
-			// The clipboard needs https (or localhost).
-			const copied = navigator.clipboard
-				? navigator.clipboard.writeText(code.textContent ?? "")
-				: Promise.reject(new Error("no clipboard"));
-			copied.then(
-				() => {
-					button.textContent = t("reader.copied");
-					clearTimeout(timers.get(button));
-					timers.set(
-						button,
-						setTimeout(() => {
-							button.textContent = LABELS.copy;
-						}, COPIED_FOR),
-					);
-				},
-				() => showToast(t("reader.copyFailed")),
-			);
+			copyText(code.textContent ?? "").then((copied) => {
+				if (!copied) return;
+				button.textContent = t("reader.copied");
+				clearTimeout(timers.get(button));
+				timers.set(
+					button,
+					setTimeout(() => {
+						button.textContent = LABELS.copy;
+					}, COPIED_FOR),
+				);
+			});
 		};
 		// Load errors don't bubble.
 		const onError = (event: Event) => {

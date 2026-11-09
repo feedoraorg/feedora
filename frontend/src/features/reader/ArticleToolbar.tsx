@@ -19,11 +19,11 @@ import {
 } from "../../ui/icons/icons";
 import { Menu, MenuItem, MenuTrigger } from "../../ui/Menu";
 import { Toolbar } from "../../ui/Toolbar";
-import { showToast } from "../../ui/toasts";
 import { useShownList } from "../list/shownList";
 import { type KnownState, knownState, useChangeState } from "../list/state";
 import { useSources } from "../sources/useSources";
 import { useStatus } from "../status/useStatus";
+import { copyText } from "./clipboard";
 import { copyMarkdown } from "./copyMarkdown";
 import type { PullTarget } from "./pull";
 import styles from "./Reader.module.css";
@@ -369,12 +369,5 @@ async function share(item: Item) {
 		}
 		return;
 	}
-	try {
-		// The clipboard needs https (or localhost).
-		if (!navigator.clipboard) throw new Error("no clipboard");
-		await navigator.clipboard.writeText(item.url);
-		showToast(t("reader.linkCopied"));
-	} catch {
-		showToast(t("reader.copyFailed"));
-	}
+	await copyText(item.url, t("reader.linkCopied"));
 }

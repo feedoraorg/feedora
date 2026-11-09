@@ -1,7 +1,7 @@
 import type { Item } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
 import { articleTime, isoDate } from "../../lib/time";
-import { showToast } from "../../ui/toasts";
+import { copyText } from "./clipboard";
 
 type Article = Pick<
 	Item,
@@ -30,14 +30,7 @@ export function articleMarkdown(item: Article, timeZone: string): string {
 
 /** Copies the article as Markdown, with a toast either way. */
 export async function copyMarkdown(item: Article, timeZone: string) {
-	try {
-		// The clipboard needs https (or localhost).
-		if (!navigator.clipboard) throw new Error("no clipboard");
-		await navigator.clipboard.writeText(articleMarkdown(item, timeZone));
-		showToast(t("reader.markdownCopied"));
-	} catch {
-		showToast(t("reader.copyFailed"));
-	}
+	await copyText(articleMarkdown(item, timeZone), t("reader.markdownCopied"));
 }
 
 function oneLine(text: string): string {
