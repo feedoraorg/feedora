@@ -118,6 +118,14 @@ jobs:
       # interaction and Lighthouse checks after the other tests
       # (playwright.config.ts).
       - run: npx playwright test
+      # What a failure left (error context, screenshots, Lighthouse output),
+      # to read a flake from CI.
+      - if: ${{ failure() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-test-results
+          path: frontend/test-results/
+          retention-days: 7
       # amd64 only, the runner's platform; release images are built for arm64 too.
       - uses: docker/setup-buildx-action@v4
       - uses: docker/build-push-action@v7

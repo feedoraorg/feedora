@@ -118,6 +118,26 @@ async function launchChromium(profile: string): Promise<{
 	return { port, close };
 }
 
+type Audits = NonNullable<
+	Awaited<ReturnType<typeof lighthouse>>
+>["lhr"]["audits"];
+
+/** Lighthouse's long tasks, longest first: their script and duration. */
+function longTasks(audits: Audits): string {
+	const details = audits["long-tasks"]?.details;
+	// The audit's table rows: a script's URL, the task's duration and start.
+	const items = (details && "items" in details ? details.items : []) as {
+		url?: string;
+		duration?: number;
+		startTime?: number;
+	}[];
+	const lines = items.map(
+		({ url, duration = 0, startTime = 0 }) =>
+			`  ${Math.round(duration)} ms at ${Math.round(startTime)} ms: ${url}`,
+	);
+	return ["Long tasks:", ...lines].join("\n");
+}
+
 let cookie = "";
 test.beforeAll(() => {
 	cookie = sessionCookie();
@@ -160,6 +180,8 @@ for (const { path, presets } of RUNS) {
 					.toBeGreaterThanOrEqual(LIMITS.performance);
 				expect.soft(measured.lcp).toBeLessThanOrEqual(LIMITS.lcp);
 				expect.soft(measured.tbt).toBeLessThanOrEqual(LIMITS.tbt);
+				// What blocked the page, to tell a slow runner from slow code.
+				if (measured.tbt > LIMITS.tbt) console.log(longTasks(audits));
 				expect.soft(measured.cls).toBeLessThanOrEqual(LIMITS.cls);
 			} finally {
 				await close();

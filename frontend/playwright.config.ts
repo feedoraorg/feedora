@@ -6,6 +6,11 @@ const URL = `http://127.0.0.1:${PORT}`;
 // The checks that time the app, in projects of their own.
 const SOLO = ["interactions.spec.ts", "lighthouse.spec.ts"];
 
+// Their readings vary with the speed of the shared CI runner, so a failed
+// check runs once more and fails only if that run fails too. The other tests
+// are never retried: a flaky test is fixed (architecture §18).
+const TIMING_RETRIES = 1;
+
 export default defineConfig({
 	testDir: "e2e",
 	forbidOnly: !!process.env.CI,
@@ -30,17 +35,20 @@ export default defineConfig({
 			use: { ...devices["Desktop Chrome"] },
 			testMatch: "interactions.spec.ts",
 			dependencies: ["desktop", "phone"],
+			retries: TIMING_RETRIES,
 		},
 		{
 			name: "phone interactions",
 			use: { ...devices["Pixel 7"] },
 			testMatch: "interactions.spec.ts",
 			dependencies: ["desktop interactions"],
+			retries: TIMING_RETRIES,
 		},
 		{
 			name: "lighthouse",
 			testMatch: "lighthouse.spec.ts",
 			dependencies: ["phone interactions"],
+			retries: TIMING_RETRIES,
 		},
 	],
 	// The tests run against the backend serving a fresh build, as the image does,

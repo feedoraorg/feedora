@@ -1,7 +1,12 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import {
+	expect as baseExpect,
+	type Locator,
+	type Page,
+	test,
+} from "@playwright/test";
 import type { Item, ItemRow, Source } from "../src/lib/apiTypes";
 import { serveStatus } from "./status";
 import { drag } from "./touch";
@@ -12,6 +17,12 @@ import { switchAway } from "./visibility";
 // (its INP, read with web-vitals) stays within Google's "good" limit.
 const CPU_SLOWDOWN = 4;
 const INP_LIMIT = 200;
+
+// Under the slowdown a slow runner can take longer than the default 5 s to
+// render a long article. The waits only find out when the page is ready; the
+// INP limit is what is checked.
+const expect = baseExpect.configure({ timeout: 15_000 });
+test.describe.configure({ timeout: 90_000 });
 
 // web-vitals' standalone build, which declares `webVitals`, then a call that
 // keeps the INP in `window.inp`. One script: Playwright runs each init script
