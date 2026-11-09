@@ -163,3 +163,144 @@ test("Save search waits for words to search", async ({ page }) => {
 		page.getByRole("button", { name: "Save search" }),
 	).toBeDisabled();
 });
+
+for (const colorScheme of ["light", "dark"] as const) {
+	test(`Edit renames a saved search and changes its words and source (${colorScheme})`, async ({
+		page,
+	}) => {
+		await page.emulateMedia({ colorScheme });
+		const saved = [KERNEL];
+		const lists = await serveSaved(page, saved);
+		const patches: unknown[] = [];
+		await page.route("/api/saved-searches/5", (route) => {
+			if (route.request().method() !== "PATCH") return route.fallback();
+			const body = route.request().postDataJSON();
+			patches.push(body);
+			saved[0] = { ...KERNEL, ...body };
+			return route.fulfill({ json: saved[0] });
+		});
+		await page.goto("/saved/5");
+
+		await page.getByRole("button", { name: "Edit search" }).click();
+		const dialog = page.getByRole("dialog", { name: "Edit saved search" });
+		await expect(dialog.getByRole("textbox", { name: "Name" })).toHaveValue(
+			"Kernel",
+		);
+		await expect(dialog.getByRole("textbox", { name: "Words" })).toHaveValue(
+			"linux",
+		);
+		await expect(dialog.getByRole("button", { name: /Source/ })).toContainText(
+			"LWN.net",
+		);
+		await settled(page);
+		await page.screenshot({
+			path: test.info().outputPath(`edit-${colorScheme}.png`),
+		});
+		const axe = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+		expect(axe.violations).toEqual([]);
+
+		await dialog.getByRole("textbox", { name: "Name" }).fill("Kernels");
+		await dialog.getByRole("textbox", { name: "Words" }).fill("linux kernel");
+		await dialog.getByRole("button", { name: /Source/ }).click();
+		await page.getByRole("option", { name: "All sources" }).click();
+		lists.length = 0;
+		await dialog.getByRole("button", { name: "Save" }).click();
+		await expect(dialog).toBeHidden();
+		expect(patches).toEqual([
+			{ name: "Kernels", query: "linux kernel", source_id: null },
+		]);
+		await expect(page.getByRole("heading", { name: "Kernels" })).toBeVisible();
+		// The list reloads with the new words.
+		await expect.poll(() => lists.length).toBeGreaterThan(0);
+	});
+}
+
+test("Edit refuses words with nothing to search", async ({ page }) => {
+	await serveSaved(page, [KERNEL]);
+	// Only exclusions: the client lets them through, the server refuses them.
+	await page.route("/api/saved-searches/5", (route) =>
+		route.request().method() === "PATCH"
+			? route.fulfill({
+					status: 422,
+					contentType: "application/problem+json",
+					json: {
+						code: "validation_error",
+						detail: "query: nothing to search",
+					},
+				})
+			: route.fallback(),
+	);
+	await page.goto("/saved/5");
+	await page.getByRole("button", { name: "Edit search" }).click();
+	const dialog = page.getByRole("dialog", { name: "Edit saved search" });
+	const words = dialog.getByRole("textbox", { name: "Words" });
+	for (const typed of ["!!!", "-linux"]) {
+		await words.fill(typed);
+		await dialog.getByRole("button", { name: "Save" }).click();
+		await expect(dialog).toContainText("Type at least one word to search for.");
+		await expect(words).toHaveAttribute("aria-invalid", "true");
+	}
+});
+
+for (const colorScheme of ["light", "dark"] as const) {
+	test(`Delete removes the saved search, then opens the stream (${colorScheme})`, async ({
+		page,
+		isMobile,
+	}) => {
+		await page.emulateMedia({ colorScheme });
+		const saved = [KERNEL];
+		await serveSaved(page, saved);
+		let deleted = false;
+		await page.route("/api/saved-searches/5", (route) => {
+			if (route.request().method() !== "DELETE") return route.fallback();
+			deleted = true;
+			saved.length = 0;
+			return route.fulfill({ status: 204 });
+		});
+		await page.goto("/saved/5");
+		await page.getByRole("button", { name: "Edit search" }).click();
+		await page.getByRole("button", { name: "Delete", exact: true }).click();
+
+		const confirm = page.getByRole("alertdialog", {
+			name: "Delete “Kernel”?",
+		});
+		await expect(confirm).toContainText("its articles stay");
+		await settled(page);
+		await page.screenshot({
+			path: test.info().outputPath(`delete-${colorScheme}.png`),
+		});
+		const axe = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+		expect(axe.violations).toEqual([]);
+
+		await confirm.getByRole("button", { name: "Delete saved search" }).click();
+		await expect(page).toHaveURL("/");
+		expect(deleted).toBe(true);
+		await expect(page.getByText("Deleted Kernel.")).toBeVisible();
+		const sidebar = await showSidebar(page, isMobile);
+		await expect(
+			sidebar.getByRole("heading", { name: "Saved searches" }),
+		).toHaveCount(0);
+	});
+}
+
+test("Delete of a saved search deleted elsewhere still opens the stream", async ({
+	page,
+}) => {
+	const saved = [KERNEL];
+	await serveSaved(page, saved);
+	await page.route("/api/saved-searches/5", (route) => {
+		if (route.request().method() !== "DELETE") return route.fallback();
+		saved.length = 0;
+		return route.fulfill({
+			status: 404,
+			contentType: "application/problem+json",
+			json: { code: "not_found", detail: "This saved search doesn't exist." },
+		});
+	});
+	await page.goto("/saved/5");
+	await page.getByRole("button", { name: "Edit search" }).click();
+	await page.getByRole("button", { name: "Delete", exact: true }).click();
+	await page.getByRole("button", { name: "Delete saved search" }).click();
+	await expect(page).toHaveURL("/");
+	await expect(page.getByText("Deleted Kernel.")).toBeVisible();
+});

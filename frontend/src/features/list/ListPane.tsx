@@ -9,6 +9,7 @@ import { Banner } from "../../ui/Banner";
 import { IconToggle } from "../../ui/IconButton";
 import { NewestFirstIcon, OldestFirstIcon } from "../../ui/icons/icons";
 import { SegmentedControl } from "../../ui/SegmentedControl";
+import { SavedSearchButton } from "../search/SavedSearchButton";
 import {
 	type DetailsMode,
 	SourceDetailsButton,
@@ -113,6 +114,7 @@ export function ListPane({
 					onModeChange={setDetails}
 				/>
 			)}
+			{view.view === "saved" && <SavedSearchButton id={view.id} />}
 		</>
 	);
 

@@ -12,6 +12,7 @@ import { SegmentedControl } from "../../ui/SegmentedControl";
 import { TextField } from "../../ui/TextField";
 import { showToast } from "../../ui/toasts";
 import { ITEMS_KEY } from "../list/items";
+import { SAVED_SEARCHES_KEY } from "../search/savedSearches";
 import { isNetworkError, STATUS_KEY } from "../status/status";
 import { AddSourceForm } from "./AddSourceForm";
 import styles from "./SourceDetails.module.css";
@@ -302,6 +303,8 @@ function DeleteSource({
 			void queryClient.invalidateQueries({ queryKey: SOURCES_KEY });
 			void queryClient.invalidateQueries({ queryKey: STATUS_KEY });
 			void queryClient.invalidateQueries({ queryKey: ITEMS_KEY });
+			// Its saved searches now cover every source.
+			void queryClient.invalidateQueries({ queryKey: SAVED_SEARCHES_KEY });
 		},
 		onError: failed(t("sourceDetails.deleteFailed")),
 	});
