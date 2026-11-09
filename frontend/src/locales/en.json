@@ -43,6 +43,8 @@
 	"reader.markUnread": "Mark as unread",
 	"reader.share": "Share",
 	"reader.linkCopied": "Link copied",
+	"reader.copyMarkdown": "Copy as Markdown",
+	"reader.markdownCopied": "Copied as Markdown",
 	"reader.useFeedText": "Use feed text",
 	"reader.refetch": "Re-fetch article",
 	"reader.refetchFailed": "Couldn't re-fetch the article: its page gave no text. The current text stays.",

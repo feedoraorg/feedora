@@ -1,0 +1,73 @@
+import { expect, test } from "vitest";
+import { articleMarkdown } from "./copyMarkdown";
+
+const ARTICLE = {
+	title: "A new release",
+	url: "https://blog.example.com/release",
+	author: "Ada",
+	published_at: "2026-11-08T23:30:00Z",
+	first_seen_at: "2026-11-09T08:00:00Z",
+	sources: [{ id: 1, title: "Example blog", comments_url: null }],
+	text: "Intro.\n\n![Chart](https://cdn.example.com/c.png#feedora-size=640x480)\n\nEnd.",
+};
+
+test("the title, a line with source, date and author, then the text", () => {
+	expect(articleMarkdown(ARTICLE, "UTC")).toBe(
+		"# A new release\n\n" +
+			"[Example blog](https://blog.example.com/release) · 2026-11-08 · Ada\n\n" +
+			"Intro.\n\n![Chart](https://cdn.example.com/c.png)\n\nEnd.\n",
+	);
+});
+
+test("the date is the publisher's, in the app's time zone", () => {
+	expect(articleMarkdown(ARTICLE, "Asia/Tokyo")).toContain(" · 2026-11-09 · ");
+});
+
+test("without a publisher's date, the date Feedora first saw it", () => {
+	const markdown = articleMarkdown(
+		{ ...ARTICLE, published_at: null, first_seen_at: "2026-10-01T10:00:00Z" },
+		"UTC",
+	);
+	expect(markdown).toContain(" · 2026-10-01 · ");
+});
+
+test("missing parts are left out", () => {
+	expect(
+		articleMarkdown(
+			{ ...ARTICLE, author: null, sources: [], text: null },
+			"UTC",
+		),
+	).toBe(
+		"# A new release\n\n[blog.example.com](https://blog.example.com/release) · 2026-11-08\n",
+	);
+	expect(articleMarkdown({ ...ARTICLE, author: " ", text: "  " }, "UTC")).toBe(
+		"# A new release\n\n[Example blog](https://blog.example.com/release) · 2026-11-08\n",
+	);
+});
+
+test("the size marker goes from images with a title or in a link", () => {
+	const markdown = articleMarkdown(
+		{
+			...ARTICLE,
+			text: '![A](https://e.com/a.png#feedora-size=10x20 "Title") [![B](https://e.com/b.png#feedora-size=1x2)](https://e.com)',
+		},
+		"UTC",
+	);
+	expect(markdown).not.toContain("feedora-size");
+	expect(markdown).toContain('![A](https://e.com/a.png "Title")');
+	expect(markdown).toContain("[![B](https://e.com/b.png)](https://e.com)");
+});
+
+test("a title or source can't break the heading or the link", () => {
+	const markdown = articleMarkdown(
+		{
+			...ARTICLE,
+			title: "Line one\nline two",
+			url: "https://e.com/a (b)",
+			sources: [{ id: 1, title: "Blog [beta]", comments_url: null }],
+		},
+		"UTC",
+	);
+	expect(markdown).toMatch(/^# Line one line two\n/);
+	expect(markdown).toContain("[Blog \\[beta\\]](https://e.com/a%20%28b%29)");
+});

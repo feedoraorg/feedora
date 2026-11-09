@@ -490,6 +490,31 @@ test("Share copies the original's link without a share sheet", async ({
 	);
 });
 
+test("Copy as Markdown copies the article for a notes app", async ({
+	page,
+	context,
+}) => {
+	await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+	await serveItems(page, [
+		item(1, {
+			read: true,
+			author: "Ada",
+			text: "Intro.\n\n![Chart](https://feedora.example.com/c.png#feedora-size=640x480)",
+		}),
+	]);
+	await page.goto("/item/1");
+	await reader(page).getByRole("button", { name: "More actions" }).click();
+	await page.getByRole("menuitem", { name: "Copy as Markdown" }).click();
+	await expect(page.getByRole("alertdialog")).toContainText(
+		"Copied as Markdown",
+	);
+	expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+		"# Le noyau Linux 6.18 améliore la gestion de l'énergie\n\n" +
+			"[Le Monde](https://feedora.example.com/1) · 2026-11-03 · Ada\n\n" +
+			"Intro.\n\n![Chart](https://feedora.example.com/c.png)\n",
+	);
+});
+
 test("the reader sends the reading time when hidden and when closed", async ({
 	page,
 }) => {

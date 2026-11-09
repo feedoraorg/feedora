@@ -24,6 +24,7 @@ import { useShownList } from "../list/shownList";
 import { type KnownState, knownState, useChangeState } from "../list/state";
 import { useSources } from "../sources/useSources";
 import { useStatus } from "../status/useStatus";
+import { copyMarkdown } from "./copyMarkdown";
 import type { PullTarget } from "./pull";
 import styles from "./Reader.module.css";
 import { barHidden, isWebUrl, neighbors, unreadLeft } from "./reader";
@@ -319,9 +320,11 @@ function StateButtons({ item }: ToolbarProps) {
 function EndButtons({ item }: ToolbarProps) {
 	const changeState = useChangeState();
 	const changeText = useTextChange();
+	const timeZone = useStatus().data?.time_zone ?? "UTC";
 	const onAction = (key: Key) => {
 		if (key === "read") changeState(item.id, { read: !item.read });
 		if (key === "share") void share(item);
+		if (key === "copyMarkdown") void copyMarkdown(item, timeZone);
 		if (key === "useFeedText" || key === "refetch") changeText(item.id, key);
 	};
 	return (
@@ -343,6 +346,7 @@ function EndButtons({ item }: ToolbarProps) {
 					{isWebUrl(item.url) && (
 						<MenuItem id="share">{t("reader.share")}</MenuItem>
 					)}
+					<MenuItem id="copyMarkdown">{t("reader.copyMarkdown")}</MenuItem>
 					{textChanges(item, isWebUrl(item.url)).map((change) => (
 						<MenuItem key={change} id={change}>
 							{t(`reader.${change}`)}

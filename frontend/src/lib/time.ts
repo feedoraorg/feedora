@@ -90,3 +90,21 @@ export function articleTime(item: {
 }): string {
 	return item.published_at ?? item.first_seen_at;
 }
+
+/** The calendar date of `iso` in `timeZone` as YYYY-MM-DD, which reads the
+    same in any language. */
+export function isoDate(iso: string, timeZone: string): string {
+	const parts = cached(
+		`iso ${timeZone}`,
+		() =>
+			new Intl.DateTimeFormat("en-US", {
+				year: "numeric",
+				month: "2-digit",
+				day: "2-digit",
+				timeZone,
+			}),
+	).formatToParts(new Date(iso));
+	const part = (type: Intl.DateTimeFormatPartTypes) =>
+		parts.find((p) => p.type === type)?.value ?? "";
+	return `${part("year")}-${part("month")}-${part("day")}`;
+}

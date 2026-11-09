@@ -235,10 +235,17 @@ test("the check measures a slow interaction", async ({ page }) => {
 			for (let i = 0; i < 5_000_000; i++) sum += Math.sqrt(i);
 			return performance.now() - start + sum * 0;
 		});
+	// The fastest of a few runs: a single one can be slowed by anything else
+	// on the machine, which would shrink the measured ratio.
+	const fastest = async () => {
+		const times = [];
+		for (let run = 0; run < 3; run++) times.push(await work());
+		return Math.min(...times);
+	};
 	await work(); // Once first, so that both timings run compiled code.
-	const before = await work();
+	const before = await fastest();
 	await throttle(page);
-	expect(await work()).toBeGreaterThan(2.5 * before);
+	expect(await fastest()).toBeGreaterThan(2.5 * before);
 	// A click the page takes 300 ms to answer, at the slowed-down speed too.
 	await page.evaluate(() =>
 		addEventListener("click", () => {
