@@ -14,7 +14,7 @@ from datetime import timedelta
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Request
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict, StringConstraints, ValidationError
 
 from feedora.auth.sessions import Session, require_session
 from feedora.core.db import transaction
@@ -27,6 +27,13 @@ FetchInterval = Literal[15, 30, 60, 120, 360, 720]
 Theme = Literal["system", "light", "dark"]
 # The reader's three text sizes.
 ReaderSize = Literal["s", "m", "l"]
+# The interface languages with a catalog, or "auto": the browser's first
+# language that has one.
+InterfaceLanguage = Literal["auto", "en"]
+# "auto" (the browser's region) or an ISO 3166 alpha-2 region, such as "FR".
+Region = Literal["auto"] | Annotated[str, StringConstraints(pattern=r"^[A-Z]{2}$")]
+# "auto" or a Unicode hour cycle: 12-hour (h12) or 24-hour (h23).
+HourCycle = Literal["auto", "h12", "h23"]
 # The loop woken when the fetch interval changes.
 FETCH_JOB = "fetch"
 
@@ -42,6 +49,10 @@ class Settings(BaseModel):
     # The signed-in user's.
     theme: Theme = "system"
     reader_size: ReaderSize = "m"
+    # The formatting locale's parts; "auto" is resolved on each device.
+    interface_language: InterfaceLanguage = "auto"
+    region: Region = "auto"
+    hour_cycle: HourCycle = "auto"
 
 
 # Every key not listed here is per user.
@@ -57,6 +68,9 @@ class SettingsChange(BaseModel):
     fetch_interval_minutes: FetchInterval | None = None
     theme: Theme | None = None
     reader_size: ReaderSize | None = None
+    interface_language: InterfaceLanguage | None = None
+    region: Region | None = None
+    hour_cycle: HourCycle | None = None
 
 
 def read_settings(db: sqlite3.Connection, user_id: int) -> Settings:

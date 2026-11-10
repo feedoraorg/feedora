@@ -15,7 +15,14 @@ from feedora.core.settings import (
     save_settings,
 )
 
-DEFAULTS = {"fetch_interval_minutes": 30, "theme": "system", "reader_size": "m"}
+DEFAULTS = {
+    "fetch_interval_minutes": 30,
+    "theme": "system",
+    "reader_size": "m",
+    "interface_language": "auto",
+    "region": "auto",
+    "hour_cycle": "auto",
+}
 
 
 async def send(app, asgi_get, headers, method, body=None):
@@ -70,7 +77,12 @@ def test_a_change_is_stored_returned_and_read_back(run, app, asgi_get):
 
     changed, again, read, rows, interval = run(body)
     assert changed == (200, {**DEFAULTS, "theme": "dark"})
-    expected = {"fetch_interval_minutes": 120, "theme": "dark", "reader_size": "l"}
+    expected = {
+        **DEFAULTS,
+        "fetch_interval_minutes": 120,
+        "theme": "dark",
+        "reader_size": "l",
+    }
     assert again == read == (200, expected)
     # The interval is instance-wide, the rest the user's; one row per key.
     assert rows == [
@@ -104,6 +116,11 @@ def test_user_settings_are_each_users_and_instance_settings_shared(run, app, asg
         {"fetch_interval_minutes": 45},
         {"fetch_interval_minutes": "30"},
         {"fetch_interval_minutes": True},
+        {"interface_language": "xx"},
+        {"region": "fr"},
+        {"region": "FRA"},
+        {"region": "419"},
+        {"hour_cycle": "h24"},
         {"unread_window": 7},
         [],
     ],
@@ -187,3 +204,23 @@ def test_saving_changes_only_the_given_keys(run):
         return read_settings(db, 1)
 
     assert run(body) == Settings(theme="light", reader_size="m")
+
+
+def test_the_locale_parts_are_the_users_and_auto_by_default(run, app, asgi_get):
+    async def body(db, headers):
+        _, other = second_user(db)
+        change = {"interface_language": "en", "region": "FR", "hour_cycle": "h12"}
+        changed = await send(app, asgi_get, headers, "PATCH", change)
+        return changed, await send(app, asgi_get, other, "GET"), stored(db)
+
+    changed, other, rows = run(body)
+    assert changed == (
+        200,
+        {**DEFAULTS, "interface_language": "en", "region": "FR", "hour_cycle": "h12"},
+    )
+    assert other == (200, DEFAULTS)
+    assert rows == [
+        (1, "hour_cycle", '"h12"'),
+        (1, "interface_language", '"en"'),
+        (1, "region", '"FR"'),
+    ]

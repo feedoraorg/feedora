@@ -47,6 +47,9 @@ export const DEFAULT_SETTINGS: Settings = {
 	fetch_interval_minutes: 30,
 	theme: "system",
 	reader_size: "m",
+	interface_language: "auto",
+	region: "auto",
+	hour_cycle: "auto",
 };
 
 /** The rule a new database starts with. */
