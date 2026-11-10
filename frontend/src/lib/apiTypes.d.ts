@@ -159,6 +159,12 @@ export type MaxAge = {
 	days: number;
 };
 
+export type NewProvider = {
+	name: string;
+	base_url: string;
+	api_key?: string | null;
+};
+
 export type NewRule = {
 	kind: "max_age" | "title_pattern" | "domain";
 	params: MaxAge | TitlePattern | Domains;
@@ -190,6 +196,21 @@ export type Pasted = {
 export type Preview = {
 	source: SourcePreview | null;
 	feeds: FeedChoice[];
+};
+
+export type Provider = {
+	id: number;
+	name: string;
+	base_url: string;
+	key_last4: string | null;
+	needs_key: boolean;
+	used_by: ("text" | "chat" | "speech")[];
+};
+
+export type ProviderChange = {
+	name?: string | null;
+	base_url?: string | null;
+	api_key?: string | null;
 };
 
 export type ReadingTime = {
@@ -810,6 +831,48 @@ export interface paths {
 			query: never;
 			body: SettingsChange;
 			response: Settings;
+		};
+	};
+	"/api/providers": {
+		get: {
+			path: never;
+			query: never;
+			body: never;
+			response: Provider[];
+		};
+		post: {
+			path: never;
+			query: never;
+			body: NewProvider;
+			response: Provider;
+		};
+	};
+	"/api/providers/{provider_id}": {
+		delete: {
+			path: {
+				provider_id: number;
+			};
+			query: never;
+			body: never;
+			response: null;
+		};
+		patch: {
+			path: {
+				provider_id: number;
+			};
+			query: never;
+			body: ProviderChange;
+			response: Provider;
+		};
+	};
+	"/api/providers/{provider_id}/key": {
+		delete: {
+			path: {
+				provider_id: number;
+			};
+			query: never;
+			body: never;
+			response: Provider;
 		};
 	};
 }

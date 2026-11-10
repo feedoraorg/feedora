@@ -127,6 +127,9 @@ def start_secrets(
         (CHECK_KEY,),
     ).fetchone()
     if row is not None and _decrypts(secrets, row[0]):
+        # A change found at an earlier start, whose keys may all be readable now.
+        with transaction(db):
+            clear_secret_change(db, secrets)
         return secrets
     with transaction(db):
         if row is not None:
@@ -142,6 +145,20 @@ def _decrypts(secrets: Secrets, value_json: str) -> bool:
         return isinstance(check, str) and secrets.decrypt(check.encode()) == CHECK_VALUE
     except (ValueError, InvalidToken):
         return False
+
+
+def clear_secret_change(db: sqlite3.Connection, secrets: Secrets) -> None:
+    """Forget a changed secret once every stored provider key decrypts, in the
+    caller's transaction. Run at startup and after each key change."""
+    tokens = db.execute(
+        "SELECT api_key_enc FROM providers WHERE api_key_enc IS NOT NULL"
+    )
+    for [token] in tokens:
+        try:
+            secrets.decrypt(token)
+        except InvalidToken:
+            return
+    db.execute("DELETE FROM settings WHERE user_id IS NULL AND key = ?", (CHANGED_KEY,))
 
 
 def secret_changed_at(db: sqlite3.Connection) -> datetime | None:

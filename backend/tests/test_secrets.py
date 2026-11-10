@@ -20,7 +20,7 @@ from feedora.ai.secrets import (
 )
 from feedora.app import create_app
 from feedora.core.config import load_config
-from feedora.core.db import start_database
+from feedora.core.db import start_database, transaction
 
 ENV_SECRET = "an environment secret of 32 chars+"
 
@@ -117,7 +117,14 @@ def test_the_same_secret_keeps_the_check_value(tmp_path):
 
 
 def test_a_changed_secret_is_detected_once(tmp_path, caplog):
-    start(tmp_path)
+    old = start(tmp_path)
+    db = start_database(tmp_path)
+    with transaction(db.writer):
+        db.writer.execute(
+            "INSERT INTO providers (name, base_url, api_key_enc) VALUES ('A', 'a', ?)",
+            (old.encrypt("sk-old-key"),),
+        )
+    db.close()
     caplog.set_level(logging.INFO)
     new = start(tmp_path, ENV_SECRET)
     warnings = [r for r in caplog.records if r.levelno == logging.WARNING]
@@ -138,7 +145,7 @@ def test_a_changed_secret_is_detected_once(tmp_path, caplog):
     assert not [r for r in caplog.records if r.levelno >= logging.WARNING]
     db = start_database(tmp_path)
     try:
-        # The flag stays until the keys are entered again.
+        # The flag stays until the key is entered again.
         assert stored(db.writer, "secret_changed_at") == changed_at
     finally:
         db.close()
