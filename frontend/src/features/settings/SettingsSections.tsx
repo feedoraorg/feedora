@@ -7,6 +7,7 @@ import { Button, DownloadButton } from "../../ui/Button";
 import { SegmentedControl } from "../../ui/SegmentedControl";
 import { Select } from "../../ui/Select";
 import { showToast } from "../../ui/toasts";
+import { ProvidersSection } from "../ai/ProvidersSection";
 import { FilterRules } from "../filters/FilterRules";
 import { RecentlyHidden } from "../filters/RecentlyHidden";
 import { SaveToFeedora } from "../pages/Bookmarklet";
@@ -43,6 +44,7 @@ export function SectionContent({
 
 	if (section === "account") return <AccountSection onSaved={onSaved} />;
 	if (section === "danger") return <DangerZoneSection />;
+	if (section === "providers") return <ProvidersSection />;
 
 	const settings = query.data;
 	if (!settings) {

@@ -16,6 +16,7 @@ import {
 	ArrowLeftIcon,
 	GlobeIcon,
 	PaletteIcon,
+	PlugIcon,
 	RssIcon,
 	UserIcon,
 } from "../../ui/icons/icons";
@@ -57,6 +58,7 @@ export type SettingsPageProps = {
 
 const ICONS: Record<Section, () => ReactNode> = {
 	sources: RssIcon,
+	providers: PlugIcon,
 	appearance: PaletteIcon,
 	language: GlobeIcon,
 	account: UserIcon,
