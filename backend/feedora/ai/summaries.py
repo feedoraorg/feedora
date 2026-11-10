@@ -13,7 +13,7 @@ from collections.abc import AsyncGenerator
 from contextlib import aclosing
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Path, Request
 from fastapi.responses import StreamingResponse
@@ -24,7 +24,7 @@ from feedora.ai.calls import call, mark_ai_action
 from feedora.ai.client import Client, ProviderError, Target, Usage
 from feedora.ai.language import output_language
 from feedora.ai.models import read_target
-from feedora.ai.tasks import SUMMARY, Language, Prompt
+from feedora.ai.tasks import SUMMARY, Language, LlmTask, Prompt
 from feedora.auth.sessions import Session, require_session
 from feedora.core.db import db_time, transaction
 from feedora.core.problems import Problem
@@ -54,6 +54,18 @@ class ArticleSummary(BaseModel):
     shortened: bool
 
 
+class DiscussionSummary(BaseModel):
+    """The summary of the article's HN threads, as the model wrote it."""
+
+    text: str
+    lang: str
+    model: str
+    created_at: datetime
+    other_language: bool
+    # Only the earliest comments fitted the model's limit.
+    shortened: bool
+
+
 class SummaryDone(BaseModel):
     """The `done` event's data."""
 
@@ -61,7 +73,7 @@ class SummaryDone(BaseModel):
     tokens_out: int
     # USD; null when unknown.
     cost: float | None
-    summary: ArticleSummary
+    summary: ArticleSummary | DiscussionSummary
 
 
 @router.post(
@@ -85,6 +97,7 @@ async def summarize(
     title, text_z, text_hash = row
     target, setting = read_target(db, state.secrets, SUMMARY.model)
     language = output_language(db, session.user_id)
+    # Too long for the limit: LimitTooSmall, a 409.
     prompt = SUMMARY.prompt(
         title=title,
         article=decompress(text_z) if text_z is not None else "",
@@ -93,30 +106,46 @@ async def summarize(
         max_input_tokens=setting.max_input_tokens,
     )
     mark_ai_action(db, session.user_id, item_id)
-    written = _Written(
+    written = Written(
+        kind="article",
+        task=SUMMARY,
         item_id=item_id,
         language=language,
         prompt=prompt,
         prompt_hash=prompts.prompt_hash(SUMMARY.template, setting.extra_instructions),
         text_hash=text_hash,
     )
-    return EventStream(_stream(state.ai_client, db, target, written))
+    return EventStream(stream_summary(state.ai_client, db, target, written))
+
+
+def limit_too_small(what: str) -> Problem:
+    """`LimitTooSmall` for what isn't an article."""
+    return Problem(
+        409,
+        "ai_limit_too_small",
+        f"The model's max input tokens leave no room for the {what}.",
+    )
 
 
 @dataclass(frozen=True)
-class _Written:
-    """What the summary is made from, stored with it."""
+class Written:
+    """What a summary is made from, stored with it."""
 
+    kind: Literal["article", "discussion"]
+    task: LlmTask
     item_id: int
     language: Language
     prompt: Prompt
     prompt_hash: str
+    # The article text's; none for a discussion.
     text_hash: str | None
 
 
-async def _stream(
-    client: Client, db: sqlite3.Connection, target: Target, written: _Written
+async def stream_summary(
+    client: Client, db: sqlite3.Connection, target: Target, written: Written
 ) -> AsyncGenerator[str]:
+    """The summary's events: it is stored, replacing the earlier one, only when
+    the answer ends."""
     usage, parts = Usage(), []
     messages = [{"role": "user", "content": written.prompt.text}]
     try:
@@ -124,7 +153,7 @@ async def _stream(
             call(
                 client,
                 db,
-                SUMMARY,
+                written.task,
                 target,
                 messages,
                 usage=usage,
@@ -159,17 +188,18 @@ async def _stream(
 
 
 def _store(
-    db: sqlite3.Connection, target: Target, written: _Written, text: str
-) -> ArticleSummary:
+    db: sqlite3.Connection, target: Target, written: Written, text: str
+) -> ArticleSummary | DiscussionSummary:
     # As stored, to the second.
     created_at = datetime.now(UTC).replace(microsecond=0)
     with transaction(db):
         db.execute(
             "INSERT OR REPLACE INTO summaries (item_id, kind, lang, text, model,"
             " prompt_hash, text_hash, shortened, created_at)"
-            " VALUES (?, 'article', ?, ?, ?, ?, ?, ?, ?)",
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 written.item_id,
+                written.kind,
                 written.language.tag,
                 text,
                 target.model,
@@ -178,6 +208,15 @@ def _store(
                 written.prompt.shortened,
                 db_time(created_at),
             ),
+        )
+    if written.kind == "discussion":
+        return DiscussionSummary(
+            text=text,
+            lang=written.language.tag,
+            model=target.model,
+            created_at=created_at,
+            other_language=False,
+            shortened=written.prompt.shortened,
         )
     return _summary(
         text,
@@ -210,6 +249,29 @@ def article_summary(
         datetime.fromisoformat(created_at),
         other_language=lang != language.tag,
         text_changed=made_from != text_hash,
+        shortened=bool(shortened),
+    )
+
+
+def discussion_summary(
+    db: sqlite3.Connection, item_id: int, language: Language
+) -> DiscussionSummary | None:
+    """The stored discussion summary, flagged against the current output
+    language."""
+    row = db.execute(
+        "SELECT text, lang, model, created_at, shortened FROM summaries"
+        " WHERE item_id = ? AND kind = 'discussion'",
+        (item_id,),
+    ).fetchone()
+    if row is None:
+        return None
+    text, lang, model, created_at, shortened = row
+    return DiscussionSummary(
+        text=text,
+        lang=lang,
+        model=model,
+        created_at=datetime.fromisoformat(created_at),
+        other_language=lang != language.tag,
         shortened=bool(shortened),
     )
 

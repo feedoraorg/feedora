@@ -213,6 +213,11 @@ def _data(text: str) -> str:
     return _DELIMITER.sub("\u2039", text)  # a single angle quotation mark
 
 
+# For a caller that measures untrusted text as the prompt will hold it; a
+# second pass changes nothing.
+neutralized = _data
+
+
 def _fitted(
     task: LlmTask,
     max_input_tokens: int,

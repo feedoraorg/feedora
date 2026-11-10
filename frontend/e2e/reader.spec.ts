@@ -85,6 +85,8 @@ function item(id: number, fields: Partial<Item> = {}): Item {
 		starred: false,
 		feedback: null,
 		summary: null,
+		has_discussion: false,
+		discussion_summary: null,
 		...fields,
 	};
 }

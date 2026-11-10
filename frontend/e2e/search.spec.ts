@@ -98,6 +98,8 @@ async function serveArticles(page: Page, rows: SearchRow[]) {
 			expected_seconds: 1,
 			feedback: null,
 			summary: null,
+			has_discussion: false,
+			discussion_summary: null,
 		};
 		return item
 			? route.fulfill({ json: item })

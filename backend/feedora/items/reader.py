@@ -7,8 +7,14 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, Path, Request
 from pydantic import BaseModel
 
+from feedora.ai.discussion import thread_ids
 from feedora.ai.language import output_language
-from feedora.ai.summaries import ArticleSummary, article_summary
+from feedora.ai.summaries import (
+    ArticleSummary,
+    DiscussionSummary,
+    article_summary,
+    discussion_summary,
+)
 from feedora.auth.sessions import Session, require_session
 from feedora.core.problems import Problem
 from feedora.items.extraction import plain_text
@@ -63,6 +69,10 @@ class Item(BaseModel):
     feedback: Feedback | None
     # The stored summary with its flags, null before the first one.
     summary: ArticleSummary | None
+    # It has a Hacker News thread, which Summarize discussion summarizes.
+    has_discussion: bool
+    # The stored summary of its Hacker News threads, null before the first one.
+    discussion_summary: DiscussionSummary | None
 
 
 @router.get("/items/{item_id}")
@@ -104,6 +114,7 @@ def find_item(db: sqlite3.Connection, user_id: int, item_id: int) -> Item:
         feedback,
     ) = row
     text = decompress(text_z) if text_z is not None else None
+    language = output_language(db, user_id)
     sources = db.execute(
         "SELECT s.id, coalesce(s.custom_title, s.title), a.comments_url"
         " FROM item_sources a JOIN sources s ON s.id = a.source_id"
@@ -129,7 +140,9 @@ def find_item(db: sqlite3.Connection, user_id: int, item_id: int) -> Item:
         read=bool(read),
         starred=bool(starred),
         feedback=feedback,
-        summary=article_summary(db, item_id, text_hash, output_language(db, user_id)),
+        summary=article_summary(db, item_id, text_hash, language),
+        has_discussion=bool(thread_ids(db, item_id)),
+        discussion_summary=discussion_summary(db, item_id, language),
     )
 
 

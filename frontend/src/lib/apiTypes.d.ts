@@ -59,6 +59,15 @@ export type DeletePreview = {
 
 export type Direction = "newest" | "oldest";
 
+export type DiscussionSummary = {
+	text: string;
+	lang: string;
+	model: string;
+	created_at: string;
+	other_language: boolean;
+	shortened: boolean;
+};
+
 export type Domains = {
 	domains: string[];
 };
@@ -117,6 +126,8 @@ export type Item = {
 	starred: boolean;
 	feedback: -1 | 1 | null;
 	summary: ArticleSummary | null;
+	has_discussion: boolean;
+	discussion_summary: DiscussionSummary | null;
 };
 
 export type ItemPage = {
@@ -994,6 +1005,16 @@ export interface paths {
 		};
 	};
 	"/api/items/{item_id}/summary": {
+		post: {
+			path: {
+				item_id: number;
+			};
+			query: never;
+			body: never;
+			response: unknown;
+		};
+	};
+	"/api/items/{item_id}/discussion-summary": {
 		post: {
 			path: {
 				item_id: number;
