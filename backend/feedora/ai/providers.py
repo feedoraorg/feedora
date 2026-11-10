@@ -4,7 +4,10 @@ with the instance secret and answered only as its last 4 characters. A key
 encrypted with a secret since replaced can't be read: its provider then needs it
 entered again."""
 
+import json
 import sqlite3
+from dataclasses import asdict
+from datetime import UTC, datetime
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
@@ -20,8 +23,9 @@ from pydantic import (
     model_validator,
 )
 
+from feedora.ai.client import Client, ModelInfo
 from feedora.ai.secrets import Secrets, clear_secret_change
-from feedora.core.db import transaction
+from feedora.core.db import db_time, transaction
 from feedora.core.problems import Problem
 from feedora.items.listing import MAX_ID
 
@@ -219,6 +223,82 @@ async def delete(provider_id: ProviderId, request: Request) -> Response:
             raise _not_found()
         clear_secret_change(db, secrets)
     return Response(status_code=204)
+
+
+class TestResult(BaseModel):
+    # How many models the provider listed.
+    models: int
+
+
+class Model(BaseModel):
+    id: str
+    # Tokens; null when the provider doesn't report it.
+    context_length: int | None
+    # USD per 1M input and output tokens; null when the provider doesn't report them.
+    price_in: float | None
+    price_out: float | None
+
+
+class Models(BaseModel):
+    # When the list was fetched, null before the first test.
+    fetched_at: datetime | None
+    models: list[Model]
+
+
+@router.post("/{provider_id}/test")
+async def test(provider_id: ProviderId, request: Request) -> TestResult:
+    """Fetch the provider's model list and keep it for the model settings."""
+    state = request.app.state
+    row = state.db.reader.execute(
+        "SELECT base_url, api_key_enc FROM providers WHERE id = ?", (provider_id,)
+    ).fetchone()
+    if row is None:
+        raise _not_found()
+    base_url, token = row
+    key = None
+    if token is not None:
+        try:
+            key = state.secrets.decrypt(token)
+        except InvalidToken:
+            raise Problem(
+                409, "provider_needs_key", "Enter this provider's key again."
+            ) from None
+    client: Client = state.ai_client
+    models = await client.models(base_url, key)
+    db = state.db.writer
+    with transaction(db):
+        # Only for the address tested: a new one dropped the old list.
+        stored = db.execute(
+            "UPDATE providers SET models_json = ?, models_fetched_at = ?"
+            " WHERE id = ? AND base_url = ? RETURNING id",
+            (_models_json(models), db_time(datetime.now(UTC)), provider_id, base_url),
+        ).fetchone()
+    if stored is None:
+        raise Problem(
+            409, "provider_changed", "The provider changed meanwhile: test it again."
+        )
+    return TestResult(models=len(models))
+
+
+@router.get("/{provider_id}/models")
+async def list_models(provider_id: ProviderId, request: Request) -> Models:
+    """The model list kept by the last test, by id."""
+    row = request.app.state.db.reader.execute(
+        "SELECT models_json, models_fetched_at FROM providers WHERE id = ?",
+        (provider_id,),
+    ).fetchone()
+    if row is None:
+        raise _not_found()
+    models_json, fetched_at = row
+    models = json.loads(models_json) if models_json else []
+    return Models(
+        fetched_at=datetime.fromisoformat(fetched_at) if fetched_at else None,
+        models=[Model(**model) for model in models],
+    )
+
+
+def _models_json(models: list[ModelInfo]) -> str:
+    return json.dumps([asdict(model) for model in models], separators=(",", ":"))
 
 
 def _provider(db: sqlite3.Connection, secrets: Secrets, provider_id: int) -> Provider:

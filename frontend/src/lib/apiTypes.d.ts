@@ -159,6 +159,13 @@ export type MaxAge = {
 	days: number;
 };
 
+export type Model = {
+	id: string;
+	context_length: number | null;
+	price_in: number | null;
+	price_out: number | null;
+};
+
 export type ModelSetting = {
 	provider_id: number | null;
 	model: string | null;
@@ -182,6 +189,11 @@ export type ModelSettingChange = {
 export type ModelSettings = {
 	text: ModelSetting;
 	chat: ModelSetting;
+};
+
+export type Models = {
+	fetched_at: string | null;
+	models: Model[];
 };
 
 export type NewProvider = {
@@ -429,6 +441,10 @@ export type SystemOverview = {
 	sources: SourceFetches[];
 	loops: Loop[];
 	problems: RecentProblem[];
+};
+
+export type TestResult = {
+	models: number;
 };
 
 export type TitlePattern = {
@@ -905,6 +921,26 @@ export interface paths {
 			query: never;
 			body: never;
 			response: Provider;
+		};
+	};
+	"/api/providers/{provider_id}/test": {
+		post: {
+			path: {
+				provider_id: number;
+			};
+			query: never;
+			body: never;
+			response: TestResult;
+		};
+	};
+	"/api/providers/{provider_id}/models": {
+		get: {
+			path: {
+				provider_id: number;
+			};
+			query: never;
+			body: never;
+			response: Models;
 		};
 	};
 	"/api/ai/models": {

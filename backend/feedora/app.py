@@ -17,6 +17,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from feedora import prompts
 from feedora.ai import models, providers
+from feedora.ai.client import Client as AiClient
 from feedora.ai.secrets import SecretError, start_secrets
 from feedora.auth import account, login, setup
 from feedora.auth.limiter import LoginLimiter
@@ -171,6 +172,8 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
     )
     # Feeds, pages and icons, for requests and loops alike.
     app.state.fetcher = Fetcher()
+    # AI providers, which may be on the home network.
+    app.state.ai_client = AiClient()
     app.state.jobs = Runner()
     fetching = FetchLoop(
         app.state,
@@ -193,6 +196,7 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
         # Before the WAL checkpoint, so no loop writes to a closing database.
         await app.state.jobs.stop()
         await app.state.fetcher.aclose()
+        await app.state.ai_client.aclose()
         app.state.db.close()
 
 

@@ -1,0 +1,29 @@
+{
+  "data": [
+    {
+      "id": "openai/gpt-4.1-mini",
+      "canonical_slug": "openai/gpt-4.1-mini-2025-04-14",
+      "name": "OpenAI: GPT-4.1 Mini",
+      "created": 1744651381,
+      "context_length": 1047576,
+      "architecture": {"modality": "text+image->text", "input_modalities": ["image", "text", "file"], "output_modalities": ["text"]},
+      "pricing": {"prompt": "0.0000004", "completion": "0.0000016", "request": "0", "image": "0", "input_cache_read": "0.0000001"},
+      "top_provider": {"context_length": 1047576, "max_completion_tokens": 32768, "is_moderated": true},
+      "supported_parameters": ["max_tokens", "temperature", "stream"]
+    },
+    {
+      "id": "mistralai/mistral-small-3.2-24b-instruct:free",
+      "name": "Mistral: Mistral Small 3.2 24B (free)",
+      "context_length": null,
+      "pricing": {"prompt": "0", "completion": "0"},
+      "top_provider": {"context_length": 131072, "max_completion_tokens": null, "is_moderated": false}
+    },
+    {
+      "id": "openrouter/auto",
+      "name": "Auto Router",
+      "context_length": 2000000,
+      "pricing": {"prompt": "-1", "completion": "-1"},
+      "top_provider": {"context_length": null, "is_moderated": false}
+    }
+  ]
+}
