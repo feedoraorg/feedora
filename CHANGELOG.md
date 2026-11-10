@@ -4,6 +4,8 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 ## Unreleased
 
+## 0.1.0 - 2026-11-10
+
 ### Added
 
 - On first launch Feedora prints a one-time setup code in its log; it is needed to create the account. Passwords need at least 8 characters with a lowercase letter, an uppercase letter and a digit, and must differ from the username.

@@ -4,7 +4,7 @@ A self-hosted, AI-powered news reader for one person.
 
 Feedora collects RSS and Atom feeds and Hacker News, keeps the readable text of every article, and uses AI to rank, summarize, discuss and read aloud what it collects, so you stay informed without reading everything. It runs as a single Docker container on your own server, and your data stays there.
 
-> **Status:** release candidates of 0.1, the reader. The AI features come in the releases after it (see the roadmap below).
+> **Status:** 0.1, the reader, is released. The AI features come in the releases after it (see the roadmap below).
 
 ## What it does
 
@@ -22,14 +22,16 @@ Feedora collects RSS and Atom feeds and Hacker News, keeps the readable text of 
 
 ## Quick start
 
-Feedora runs as one Docker container with Docker Compose, on Docker Engine 25 or later. Until the first release, build the image from a checkout:
+Feedora runs as one Docker container with Docker Compose, on Docker Engine 25 or later. `compose.yaml` runs the published `0.1` image:
 
 ```sh
 git clone https://github.com/feedoraorg/feedora.git
 cd feedora
 cp .env.example .env    # then set FEEDORA_PUBLIC_URL
-docker compose up -d --build
+docker compose up -d
 ```
+
+`docker compose up -d --build` builds the image from the checkout instead.
 
 Feedora listens on port 8080. `compose.yaml` runs it as a non-root user on a read-only root filesystem with no capabilities; it writes only to `/data` and a temporary `/tmp` in memory.
 
