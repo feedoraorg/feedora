@@ -84,6 +84,7 @@ function item(id: number, fields: Partial<Item> = {}): Item {
 		read: false,
 		starred: false,
 		feedback: null,
+		summary: null,
 		...fields,
 	};
 }

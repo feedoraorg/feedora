@@ -97,6 +97,7 @@ async function serveArticles(page: Page, rows: SearchRow[]) {
 			lang: "fr",
 			expected_seconds: 1,
 			feedback: null,
+			summary: null,
 		};
 		return item
 			? route.fulfill({ json: item })

@@ -3,7 +3,7 @@
 from datetime import UTC, datetime, timedelta
 
 from feedora.core.db import db_time, transaction
-from feedora.items.extraction import plain_text
+from feedora.items.extraction import plain_text, text_hash
 from feedora.items.storage import Entry, compress, store_entry
 
 NOW = datetime(2026, 11, 1, 10, 0, tzinfo=UTC)
@@ -93,8 +93,9 @@ def set_text(db, item_id, markdown) -> None:
     """Gives an item its extracted text and search row, as the extract loop does."""
     [title] = db.execute("SELECT title FROM items WHERE id = ?", (item_id,)).fetchone()
     db.execute(
-        "UPDATE items SET content_md_z = ?, content_from = 'page' WHERE id = ?",
-        (compress(markdown), item_id),
+        "UPDATE items SET content_md_z = ?, content_from = 'page', text_hash = ?"
+        " WHERE id = ?",
+        (compress(markdown), text_hash(markdown), item_id),
     )
     db.execute(
         "UPDATE items_fts SET title = ?, content = ? WHERE rowid = ?",

@@ -138,6 +138,7 @@ test("the reader takes the article's declared language", async ({ page }) => {
 		read: true,
 		starred: false,
 		feedback: null,
+		summary: null,
 	};
 	await page.route("/api/items/1", (route) => route.fulfill({ json: article }));
 	await page.goto("/item/1");

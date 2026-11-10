@@ -246,6 +246,7 @@ function article(id: number, sources: Source[]): Item {
 		read: false,
 		starred: true,
 		feedback: null,
+		summary: null,
 	};
 }
 

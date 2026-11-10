@@ -10,6 +10,17 @@ export type AccountChange = {
 	current_password: string;
 };
 
+export type ArticleSummary = {
+	tldr: string;
+	points: string[];
+	lang: string;
+	model: string;
+	created_at: string;
+	other_language: boolean;
+	text_changed: boolean;
+	shortened: boolean;
+};
+
 export type Counts = {
 	stream: number;
 	sources: SourceCount[];
@@ -85,6 +96,7 @@ export type Item = {
 	read: boolean;
 	starred: boolean;
 	feedback: -1 | 1 | null;
+	summary: ArticleSummary | null;
 };
 
 export type ItemPage = {
@@ -959,6 +971,16 @@ export interface paths {
 			query: never;
 			body: ModelSettingChange;
 			response: ModelSetting;
+		};
+	};
+	"/api/items/{item_id}/summary": {
+		post: {
+			path: {
+				item_id: number;
+			};
+			query: never;
+			body: never;
+			response: unknown;
 		};
 	};
 }

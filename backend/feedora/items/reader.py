@@ -7,6 +7,8 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, Path, Request
 from pydantic import BaseModel
 
+from feedora.ai.language import output_language
+from feedora.ai.summaries import ArticleSummary, article_summary
 from feedora.auth.sessions import Session, require_session
 from feedora.core.problems import Problem
 from feedora.items.extraction import plain_text
@@ -59,6 +61,8 @@ class Item(BaseModel):
     read: bool
     starred: bool
     feedback: Feedback | None
+    # The stored summary with its flags, null before the first one.
+    summary: ArticleSummary | None
 
 
 @router.get("/items/{item_id}")
@@ -76,7 +80,7 @@ def find_item(db: sqlite3.Connection, user_id: int, item_id: int) -> Item:
     row = db.execute(
         "SELECT i.title, i.url, i.author, i.published_at, i.first_seen_at,"
         " i.content_md_z, i.content_from, i.feed_content_z IS NOT NULL, i.lang,"
-        " s.read_at IS NOT NULL, s.starred_at IS NOT NULL, s.feedback"
+        " i.text_hash, s.read_at IS NOT NULL, s.starred_at IS NOT NULL, s.feedback"
         " FROM items i"
         " LEFT JOIN item_state s ON s.item_id = i.id AND s.user_id = ?"
         " WHERE i.id = ?",
@@ -94,6 +98,7 @@ def find_item(db: sqlite3.Connection, user_id: int, item_id: int) -> Item:
         content_from,
         has_feed_text,
         lang,
+        text_hash,
         read,
         starred,
         feedback,
@@ -124,6 +129,7 @@ def find_item(db: sqlite3.Connection, user_id: int, item_id: int) -> Item:
         read=bool(read),
         starred=bool(starred),
         feedback=feedback,
+        summary=article_summary(db, item_id, text_hash, output_language(db, user_id)),
     )
 
 

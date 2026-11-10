@@ -1,0 +1,402 @@
+import asyncio
+import json
+
+import httpx2
+from articles import add_item, add_source, set_text
+
+from feedora.ai.client import Client
+from feedora.core.db import transaction
+
+TEXT = "Le parlement a voté la loi mardi.\n\nElle entre en vigueur en 2027."
+TLDR = "Le parlement a voté la loi.\nElle change tout."
+POINTS = ["Vote mardi", "En vigueur en 2027", "Recours possible"]
+OUTPUT = TLDR + "\n\n" + "".join(f"- {point}\n" for point in POINTS)
+
+
+def chunks(text, usage=None, size=7):
+    """A provider's stream of `text`, in pieces of `size` characters."""
+    lines = [
+        {"choices": [{"delta": {"content": text[i : i + size]}}]}
+        for i in range(0, len(text), size)
+    ]
+    if usage:
+        lines.append({"choices": [], "usage": usage})
+    body = "".join(f"data: {json.dumps(line)}\n\n" for line in lines)
+    return (body + "data: [DONE]\n\n").encode()
+
+
+def answering(text=OUTPUT, usage=None, seen=None):
+    def handler(request):
+        if seen is not None:
+            seen.append(json.loads(request.content))
+        return httpx2.Response(
+            200,
+            content=chunks(text, usage),
+            headers={"Content-Type": "text/event-stream"},
+        )
+
+    return handler
+
+
+def set_up(app, handler, *, price_in=None, price_out=None, instructions=""):
+    """A provider and a text model on it, and an article with its text."""
+    db = app.state.db.writer
+    app.state.ai_client = Client(transport=httpx2.MockTransport(handler))
+    with transaction(db):
+        [provider_id] = db.execute(
+            "INSERT INTO providers (name, base_url) VALUES ('A', 'https://ai.example/v1')"
+            " RETURNING id"
+        ).fetchone()
+        db.execute(
+            "INSERT INTO ai_models (kind, provider_id, model, price_in, price_out,"
+            " extra_instructions) VALUES ('text', ?, 'gpt-4.1-mini', ?, ?, ?)",
+            (provider_id, price_in, price_out, instructions),
+        )
+    item = add_item(db, add_source(db), 1, title="La loi")
+    set_text(db, item, TEXT)
+    return item
+
+
+def events(body: bytes) -> list[tuple[str, dict]]:
+    found = []
+    for block in body.decode().split("\n\n"):
+        if not block:
+            continue
+        fields = dict(line.split(": ", 1) for line in block.splitlines())
+        found.append((fields["event"], json.loads(fields["data"])))
+    return found
+
+
+async def summarize(app, headers, item_id, *, leave_after=None, stall=False):
+    """POSTs the summary request and reads its events; with `leave_after`, the
+    client disconnects once that many body chunks have come, and with `stall`
+    while that last send is still waiting, as a slow phone's would."""
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0"},
+        "http_version": "1.1",
+        "method": "POST",
+        "scheme": "http",
+        "path": f"/api/items/{item_id}/summary",
+        "raw_path": f"/api/items/{item_id}/summary".encode(),
+        "query_string": b"",
+        "root_path": "",
+        "headers": [
+            (b"host", b"feedora.example.com"),
+            *((k.encode(), v.encode()) for k, v in headers.items()),
+        ],
+        "client": ("127.0.0.1", 50000),
+        "server": ("127.0.0.1", 8080),
+    }
+    sent, left = [], asyncio.Event()
+    requested = False
+
+    async def receive():
+        nonlocal requested
+        if requested:
+            await left.wait()
+            return {"type": "http.disconnect"}
+        requested = True
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(message):
+        sent.append(message)
+        body = [m for m in sent if m.get("body")]
+        if leave_after is not None and len(body) >= leave_after:
+            left.set()
+            if stall:
+                await asyncio.Future()
+
+    await app(scope, receive, send)
+    start, *rest = sent
+    body = b"".join(message.get("body", b"") for message in rest)
+    content_type = dict(start["headers"]).get(b"content-type", b"").decode()
+    if content_type.startswith("text/event-stream"):
+        return start["status"], events(body)
+    return start["status"], json.loads(body)
+
+
+def stored(db):
+    return db.execute(
+        "SELECT item_id, kind, lang, text, model, prompt_hash, text_hash, shortened"
+        " FROM summaries"
+    ).fetchall()
+
+
+def usage_rows(db):
+    return db.execute("SELECT task, item_id, tokens_in, tokens_out FROM llm_usage")
+
+
+def test_a_summary_streams_and_is_stored(app, run, asgi_get):
+    sent = []
+
+    async def body(db, headers):
+        item = set_up(
+            app,
+            answering(usage={"prompt_tokens": 900, "completion_tokens": 60}, seen=sent),
+            price_in=1.0,
+            price_out=2.0,
+        )
+        status, answer = await summarize(app, headers, item)
+        reply = await asgi_get(app, f"/api/items/{item}", headers)
+        return (
+            item,
+            status,
+            answer,
+            json.loads(reply.body),
+            stored(db),
+            usage_rows(db).fetchall(),
+        )
+
+    item, status, answer, article, rows, usage = run(body)
+    assert status == 200
+    deltas = [data["text"] for event, data in answer if event == "delta"]
+    assert "".join(deltas) == OUTPUT
+    event, done = answer[-1]
+    assert event == "done"
+    assert (done["tokens_in"], done["tokens_out"]) == (900, 60)
+    assert done["cost"] == (900 * 1.0 + 60 * 2.0) / 1_000_000
+    summary = {
+        "tldr": TLDR,
+        "points": POINTS,
+        "lang": "en",
+        "model": "gpt-4.1-mini",
+        "other_language": False,
+        "text_changed": False,
+        "shortened": False,
+    }
+    assert {k: done["summary"][k] for k in summary} == summary
+    assert {k: article["summary"][k] for k in summary} == summary
+    assert done["summary"]["created_at"] == article["summary"]["created_at"]
+    [(item_id, kind, lang, text, model, prompt_hash, text_hash, shortened)] = rows
+    assert (item_id, kind, lang, model, shortened) == (
+        item,
+        "article",
+        "en",
+        "gpt-4.1-mini",
+        0,
+    )
+    assert text == OUTPUT.strip()
+    assert len(prompt_hash) == 12 and len(text_hash) == 12
+    assert usage == [("summary", item, 900, 60)]
+    # One user message with the article in it.
+    [request] = sent
+    [message] = request["messages"]
+    assert message["role"] == "user" and "Elle entre en vigueur" in message["content"]
+
+
+def test_an_odd_shape_is_kept_whole_as_the_tldr(app, run):
+    odd = "Résumé : la loi passe.\n- un point\nEt une conclusion."
+
+    async def body(db, headers):
+        item = set_up(app, answering(odd))
+        _, answer = await summarize(app, headers, item)
+        return answer[-1], stored(db)
+
+    (event, done), [row] = run(body)
+    assert event == "done"
+    assert done["summary"]["tldr"] == odd
+    assert done["summary"]["points"] == []
+    assert row[3] == odd
+
+
+def test_regenerate_replaces_the_summary(app, run):
+    async def body(db, headers):
+        item = set_up(app, answering())
+        await summarize(app, headers, item)
+        app.state.ai_client = Client(
+            transport=httpx2.MockTransport(answering("Un autre résumé."))
+        )
+        await summarize(app, headers, item)
+        return stored(db)
+
+    [row] = run(body)
+    assert row[3] == "Un autre résumé."
+
+
+def test_leaving_stores_nothing_and_records_the_usage(app, run):
+    closed = asyncio.Event()
+
+    async def endless():
+        try:
+            while True:
+                yield b'data: {"choices":[{"delta":{"content":"Mot "}}]}\n\n'
+                await asyncio.sleep(0.01)
+        finally:
+            closed.set()
+
+    def handler(request):
+        return httpx2.Response(
+            200, content=endless(), headers={"Content-Type": "text/event-stream"}
+        )
+
+    async def body(db, headers):
+        item = set_up(app, handler)
+        await summarize(app, headers, item, leave_after=2)
+        await asyncio.wait_for(closed.wait(), 1)
+        # The stream's cleanup has run once the response returned.
+        return stored(db), usage_rows(db).fetchall()
+
+    rows, usage = run(body)
+    assert rows == []
+    [(task, _, tokens_in, tokens_out)] = usage
+    assert task == "summary" and tokens_in > 0 and tokens_out > 0
+
+
+def test_leaving_during_a_send_closes_the_upstream_call(app, run):
+    closed = asyncio.Event()
+
+    async def endless():
+        try:
+            while True:
+                yield b'data: {"choices":[{"delta":{"content":"Mot "}}]}\n\n'
+                await asyncio.sleep(0.01)
+        finally:
+            closed.set()
+
+    def handler(request):
+        return httpx2.Response(
+            200, content=endless(), headers={"Content-Type": "text/event-stream"}
+        )
+
+    async def body(db, headers):
+        item = set_up(app, handler)
+        await summarize(app, headers, item, leave_after=1, stall=True)
+        # Recorded by the time the response returns, not by garbage collection.
+        usage = usage_rows(db).fetchall()
+        await asyncio.wait_for(closed.wait(), 1)
+        return stored(db), usage
+
+    rows, usage = run(body)
+    assert rows == []
+    assert len(usage) == 1
+
+
+def test_an_empty_answer_is_an_error_and_keeps_the_summary(app, run):
+    async def body(db, headers):
+        item = set_up(app, answering())
+        await summarize(app, headers, item)
+        app.state.ai_client = Client(transport=httpx2.MockTransport(answering("  ")))
+        _, answer = await summarize(app, headers, item)
+        return answer, stored(db)
+
+    answer, [row] = run(body)
+    assert answer[-1][0] == "error"
+    assert answer[-1][1]["code"] == "ai_bad_response"
+    assert row[3] == OUTPUT.strip()
+
+
+def test_a_spending_limit_comes_as_an_error_event(app, run):
+    def refused(request):
+        return httpx2.Response(402, json={"error": {"message": "Insufficient credits"}})
+
+    async def body(db, headers):
+        item = set_up(app, refused)
+        status, answer = await summarize(app, headers, item)
+        return status, answer, stored(db), usage_rows(db).fetchall()
+
+    status, answer, rows, usage = run(body)
+    assert status == 200
+    [(event, error)] = answer
+    assert event == "error"
+    assert error["code"] == "ai_spending_limit"
+    assert rows == [] and usage == []
+
+
+def test_no_text_provider_is_not_configured(app, run):
+    async def body(db, headers):
+        item = add_item(db, add_source(db), 1)
+        status, problem = await summarize(app, headers, item)
+        state = db.execute("SELECT ai_action_at FROM item_state").fetchall()
+        return status, problem, state
+
+    status, problem, state = run(body)
+    assert (status, problem["code"]) == (409, "ai_not_configured")
+    assert state == []
+
+
+def test_a_missing_article_is_not_found(app, run):
+    async def body(db, headers):
+        set_up(app, answering())
+        return await summarize(app, headers, 999)
+
+    status, problem = run(body)
+    assert (status, problem["code"]) == (404, "not_found")
+
+
+def test_a_key_that_no_longer_decrypts_needs_entering_again(app, run):
+    async def body(db, headers):
+        item = set_up(app, answering())
+        with transaction(db):
+            db.execute("UPDATE providers SET api_key_enc = x'00'")
+        return await summarize(app, headers, item)
+
+    status, problem = run(body)
+    assert (status, problem["code"]) == (409, "provider_needs_key")
+
+
+def test_each_call_marks_an_ai_action(app, run):
+    async def body(db, headers):
+        item = set_up(app, answering())
+        await summarize(app, headers, item)
+        return db.execute(
+            "SELECT item_id, ai_action_at IS NOT NULL FROM item_state"
+        ).fetchall(), item
+
+    state, item = run(body)
+    assert state == [(item, 1)]
+
+
+def test_the_flags_follow_the_language_and_the_text(app, run, asgi_get):
+    async def body(db, headers):
+        item = set_up(app, answering())
+        await summarize(app, headers, item)
+        set_text(db, item, TEXT + "\n\nMise à jour.")
+        reply = await asgi_get(
+            app,
+            "/api/settings",
+            {**headers, "content-type": "application/json"},
+            method="PATCH",
+            content=json.dumps(
+                {"ai_output_language": {"tag": "de", "name": "German"}}
+            ).encode(),
+        )
+        assert reply.status == 200, reply.body
+        reply = await asgi_get(app, f"/api/items/{item}", headers)
+        return json.loads(reply.body)["summary"]
+
+    summary = run(body)
+    assert summary["other_language"] is True
+    assert summary["text_changed"] is True
+
+
+def test_a_long_article_is_flagged_shortened(app, run):
+    async def body(db, headers):
+        item = set_up(app, answering())
+        set_text(db, item, "Mot " * 40_000)
+        _, answer = await summarize(app, headers, item)
+        return answer[-1][1]["summary"]["shortened"], stored(db)[0][7]
+
+    assert run(body) == (True, 1)
+
+
+def test_the_extra_instructions_and_language_reach_the_prompt(app, run):
+    sent = []
+
+    async def body(db, headers):
+        item = set_up(app, answering(seen=sent), instructions="Sois bref.")
+        await summarize(app, headers, item)
+
+    run(body)
+    [request] = sent
+    content = request["messages"][0]["content"]
+    assert "Sois bref." in content and "English (en)" in content
+
+
+def test_an_article_without_a_summary_has_none(app, run, asgi_get):
+    async def body(db, headers):
+        item = set_up(app, answering())
+        reply = await asgi_get(app, f"/api/items/{item}", headers)
+        return json.loads(reply.body)
+
+    assert run(body)["summary"] is None

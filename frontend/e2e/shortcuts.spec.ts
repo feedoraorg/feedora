@@ -42,6 +42,7 @@ function item(id: number): Item {
 		read: false,
 		starred: false,
 		feedback: null,
+		summary: null,
 	};
 }
 

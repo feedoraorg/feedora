@@ -7,9 +7,12 @@ import json
 import sqlite3
 from typing import Annotated, Any
 
+from cryptography.fernet import InvalidToken
 from fastapi import APIRouter, Path, Request
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
+from feedora.ai.client import Target
+from feedora.ai.secrets import Secrets
 from feedora.ai.tasks import ModelKind
 from feedora.core.db import transaction
 from feedora.core.problems import Problem
@@ -146,6 +149,39 @@ def read_model(db: sqlite3.Connection, kind: ModelKind) -> ModelSetting:
     if kind == "chat" and setting.provider_id is None:
         return _read(db, "text")
     return setting
+
+
+def read_target(
+    db: sqlite3.Connection, secrets: Secrets, kind: ModelKind
+) -> tuple[Target, ModelSetting]:
+    """Where a task on `kind` sends its call, with the setting it runs on."""
+    setting = read_model(db, kind)
+    if setting.provider_id is None or setting.model is None:
+        raise Problem(
+            409, "ai_not_configured", "Set up Text generation in Settings first."
+        )
+    base_url, token = db.execute(
+        "SELECT base_url, api_key_enc FROM providers WHERE id = ?",
+        (setting.provider_id,),
+    ).fetchone()
+    key = None
+    if token is not None:
+        try:
+            key = secrets.decrypt(token)
+        except InvalidToken:
+            raise Problem(
+                409, "provider_needs_key", "Enter this provider's key again."
+            ) from None
+    target = Target(
+        provider_id=setting.provider_id,
+        base_url=base_url,
+        key=key,
+        model=setting.model,
+        price_in=setting.price_in,
+        price_out=setting.price_out,
+        extra_json=setting.extra_json,
+    )
+    return target, setting
 
 
 def _read(db: sqlite3.Connection, kind: ModelKind) -> ModelSetting:
