@@ -1,0 +1,12 @@
+: OPENROUTER PROCESSING
+
+: OPENROUTER PROCESSING
+
+data: {"id":"gen-1","provider":"OpenAI","model":"openai/gpt-4.1-mini","object":"chat.completion.chunk","created":1762800000,"choices":[{"index":0,"delta":{"role":"assistant","content":"Le mod"},"finish_reason":null,"native_finish_reason":null,"logprobs":null}]}
+
+data: {"id":"gen-1","provider":"OpenAI","model":"openai/gpt-4.1-mini","object":"chat.completion.chunk","created":1762800000,"choices":[{"index":0,"delta":{"role":"assistant","content":"èle répond."},"finish_reason":"stop","native_finish_reason":"stop","logprobs":null}]}
+
+data: {"id":"gen-1","provider":"OpenAI","model":"openai/gpt-4.1-mini","object":"chat.completion.chunk","created":1762800000,"choices":[],"usage":{"prompt_tokens":812,"completion_tokens":5,"total_tokens":817,"cost":0.0003328,"is_byok":false,"prompt_tokens_details":{"cached_tokens":0},"cost_details":{"upstream_inference_cost":null},"completion_tokens_details":{"reasoning_tokens":0}}}
+
+data: [DONE]
+

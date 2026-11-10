@@ -1,0 +1,6 @@
+data: {"choices":[{"delta":{"content":"Le modèle","role":"assistant"},"index":0}],"created":1762800000,"model":"gemini-2.5-flash","object":"chat.completion.chunk"}
+
+data: {"choices":[{"delta":{"content":" répond.","role":"assistant"},"finish_reason":"stop","index":0}],"created":1762800000,"model":"gemini-2.5-flash","object":"chat.completion.chunk","usage":{"completion_tokens":5,"prompt_tokens":812,"total_tokens":1050}}
+
+data: [DONE]
+

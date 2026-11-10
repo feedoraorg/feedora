@@ -1,5 +1,5 @@
 """The `LlmTask` protocol and the built-in tasks: each one's template, the
-variables it fills, its built-in temperature and output length, and how its
+variables it fills, the room it leaves for its answer, and how its
 output is read. Long articles are shortened here to fit the model's limit."""
 
 import math
@@ -82,8 +82,8 @@ class LlmTask(Protocol):
     """Its prompt template, in `feedora/prompts/`."""
     model: ModelKind
     """The model setting it runs on (chat with no provider runs on text)."""
-    temperature: float
     max_output_tokens: int
+    """Room left for the answer within the model's limit; never sent."""
 
     def parse(self, output: str) -> object:
         """What the task keeps of the model's output."""
@@ -99,7 +99,6 @@ class _Summary:
     name: str = "summary"
     template: str = "summary"
     model: ModelKind = "text"
-    temperature: float = 0.3
     max_output_tokens: int = 1_000
 
     def prompt(
@@ -138,7 +137,6 @@ class _DiscussionSummary:
     name: str = "discussion_summary"
     template: str = "discussion_summary"
     model: ModelKind = "text"
-    temperature: float = 0.3
     max_output_tokens: int = 1_500
 
     def prompt(
@@ -167,7 +165,6 @@ class _Chat:
     name: str = "chat"
     template: str = "chat"
     model: ModelKind = "chat"
-    temperature: float = 0.5
     max_output_tokens: int = 2_000
 
     def prompt(

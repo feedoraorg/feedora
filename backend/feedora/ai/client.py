@@ -6,21 +6,30 @@ included, since only the signed-in user types it (architecture §11.1): unlike
 the content fetcher, there is no private-address block here. Parsing reads only
 the fields Feedora needs and tolerates each provider's quirks.
 
+Completions are always streamed, with at most 2 calls in flight per provider
+(`limits.py`). Usage comes from the final chunk when the provider sends it, and
+is estimated from the text otherwise, as for a stopped call.
+
 Failures raise `ProviderError`, a problem whose code names the error class:
-`ai_bad_key`, `ai_rate_limited`, `ai_unreachable` or `ai_bad_response`.
+`ai_bad_key`, `ai_rate_limited`, `ai_unknown_model`, `ai_unreachable` or
+`ai_bad_response`.
 """
 
+import asyncio
 import json
 import math
 import re
-from collections.abc import Mapping
-from dataclasses import dataclass
+from collections.abc import AsyncGenerator, Mapping, Sequence
+from contextlib import aclosing
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from typing import Any
 
 import httpx2
 
+from feedora.ai.limits import Priority, ProviderLimits
+from feedora.ai.tasks import estimate_tokens
 from feedora.core.http import USER_AGENT
 from feedora.core.problems import Problem
 
@@ -34,6 +43,23 @@ MAX_MODEL_PAGES = 10
 PAGE_LIMIT = 1000
 MAX_MODELS = 5000
 MAX_MODEL_ID_LENGTH = 500
+# From the request to the first text, then between two chunks (§11.1). There
+# is no overall cap.
+FIRST_TOKEN_TIMEOUT = 120.0
+IDLE_TIMEOUT = 60.0
+# Far over any task's output, so only a broken stream reaches it.
+MAX_STREAM_BYTES = 4 * 1024 * 1024
+# Read of an error answer, to tell an unknown model.
+MAX_ERROR_BYTES = 64 * 1024
+# The message, code or type of a 400, 404 or 422 answer that says the model is
+# unknown, as OpenAI, OpenRouter, Gemini, Anthropic and Ollama word it.
+UNKNOWN_MODEL = re.compile(
+    r"model_not_found|no such model|not a valid model|unknown model|invalid model"
+    r"|\bmodels?\b[^.|]{0,80}?(does not exist|not found|is not available)"
+    r"|not.?found[^.]{0,40}\bmodel\b",
+    re.IGNORECASE,
+)
+LINE_BREAK = re.compile(rb"\r\n|\r(?!$)|\n")
 # A provider's own delay is followed up to a day.
 MAX_RETRY_SECONDS = 24 * 3600
 # Each per-token price per 1M tokens, as the model settings hold them.
@@ -63,8 +89,37 @@ class ModelInfo:
     price_out: float | None = None
 
 
+@dataclass(frozen=True)
+class Target:
+    """Where a task's call goes: the provider and its model setting."""
+
+    provider_id: int
+    base_url: str
+    key: str | None
+    model: str
+    # USD per 1M tokens, for the cost when the provider reports none.
+    price_in: float | None = None
+    price_out: float | None = None
+    # Merged into the body after the task's own fields.
+    extra_json: Mapping[str, Any] | None = None
+
+
+@dataclass
+class Usage:
+    """What a call used, filled in as its stream ends or stops."""
+
+    tokens_in: int = 0
+    tokens_out: int = 0
+    # USD: the provider's own figure, else tokens times prices, else unknown.
+    cost: float | None = None
+    # From the provider's final chunk, rather than estimated from the text.
+    reported: bool = False
+    text: list[str] = field(default_factory=list, repr=False)
+
+
 class Client:
     def __init__(self, transport: httpx2.AsyncBaseTransport | None = None) -> None:
+        self.limits = ProviderLimits()
         self._client = httpx2.AsyncClient(
             headers={"User-Agent": USER_AGENT},
             timeout=httpx2.Timeout(READ_TIMEOUT, connect=CONNECT_TIMEOUT),
@@ -102,6 +157,70 @@ class Client:
             )
         return sorted(models.values(), key=lambda model: model.id)
 
+    async def stream_chat(
+        self,
+        target: Target,
+        messages: Sequence[Mapping[str, str]],
+        *,
+        usage: Usage,
+        priority: Priority = Priority.USER,
+    ) -> AsyncGenerator[str]:
+        """`POST {base}/chat/completions`, streamed: yields the text as it
+        comes. No temperature or output limit is sent, since reasoning models
+        refuse them and each prompt sets its answer's length; the setting's
+        extra JSON can add them. Once the provider has accepted the call,
+        `usage` holds what was used when the generator ends, also when the
+        consumer stops early (close it with `contextlib.aclosing`), which
+        cancels the request."""
+        limits = self.limits
+        _check_pause(limits, target)
+        body = {
+            "model": target.model,
+            "messages": list(messages),
+            "stream": True,
+            "stream_options": {"include_usage": True},
+            **(target.extra_json or {}),
+        }
+        headers = {"Accept": "text/event-stream"}
+        if target.key:
+            headers["Authorization"] = f"Bearer {target.key}"
+        request = self._client.build_request(
+            "POST",
+            f"{target.base_url}/chat/completions",
+            json=body,
+            headers=headers,
+            timeout=httpx2.Timeout(None, connect=CONNECT_TIMEOUT),
+        )
+        accepted = False
+        try:
+            async with limits.slot(target.provider_id, priority):
+                # Queued calls don't go out once the provider asked for a pause.
+                _check_pause(limits, target)
+                deadline = asyncio.get_running_loop().time() + FIRST_TOKEN_TIMEOUT
+                async with asyncio.timeout_at(deadline):
+                    response = await self._client.send(request, stream=True)
+                try:
+                    async with asyncio.timeout_at(deadline):
+                        await _check_completion(response, target, limits)
+                    accepted = True
+                    async with aclosing(_deltas(response, usage, deadline)) as deltas:
+                        async for delta in deltas:
+                            yield delta
+                finally:
+                    await response.aclose()
+            limits.succeeded(target.provider_id)
+        except httpx2.DecodingError:
+            raise _bad_response("Its answer can't be decoded.") from None
+        except TimeoutError:
+            raise _unreachable("It didn't answer in time.") from None
+        except httpx2.HTTPError as error:
+            raise _unreachable(
+                f"It can't be reached ({type(error).__name__})."
+            ) from None
+        finally:
+            if accepted:
+                _settle(usage, target, messages)
+
     async def _get_json(self, url: str, key: str | None) -> Any:
         body = await self._get(url, key)
         try:
@@ -132,6 +251,172 @@ class Client:
             raise _unreachable(
                 f"It can't be reached ({type(error).__name__})."
             ) from None
+
+
+def _check_pause(limits: ProviderLimits, target: Target) -> None:
+    if (paused := limits.paused_for(target.provider_id)) is not None:
+        raise _rate_limited(paused)
+
+
+async def _check_completion(
+    response: httpx2.Response, target: Target, limits: ProviderLimits
+) -> None:
+    if response.is_success:
+        return
+    if response.status_code == 429:
+        seconds = limits.rate_limited(target.provider_id, retry_after(response.headers))
+        raise _rate_limited(seconds)
+    if response.status_code in (400, 404, 422):
+        error = _json(await _read_capped(response, MAX_ERROR_BYTES))
+        if UNKNOWN_MODEL.search(" | ".join(_error_fields(error))):
+            raise ProviderError(
+                "ai_unknown_model", "It doesn't know this model: choose another."
+            )
+    _check_status(response)
+
+
+def _error_fields(error: Any, depth: int = 0) -> list[str]:
+    """The message, code and type strings of an error answer, at any depth: only
+    these are read, not the request it may echo."""
+    if depth > 4:
+        return []
+    if isinstance(error, list):
+        return [text for item in error[:10] for text in _error_fields(item, depth + 1)]
+    if not isinstance(error, dict):
+        return []
+    fields = []
+    for key, value in error.items():
+        if key in ("message", "code", "type", "error") and isinstance(value, str):
+            fields.append(value)
+        elif isinstance(value, (dict, list)):
+            fields += _error_fields(value, depth + 1)
+    return fields
+
+
+async def _deltas(
+    response: httpx2.Response, usage: Usage, deadline: float
+) -> AsyncGenerator[str]:
+    """The text of an event stream, or of a whole answer from a server that
+    doesn't stream."""
+    media_type = response.headers.get("Content-Type", "").partition(";")[0].strip()
+    if media_type == "application/json":
+        async with asyncio.timeout_at(deadline):
+            chunk = _json(await _read_capped(response, MAX_STREAM_BYTES))
+        if isinstance(chunk, dict) and chunk.get("error"):
+            raise _bad_response("It answered with an error.")
+        if (text := _text(chunk, "message")) is not None:
+            usage.text.append(text)
+            yield text
+        _read_usage(chunk, usage)
+        return
+    if media_type != "text/event-stream":
+        raise _bad_response("It didn't answer with a stream: check the base URL.")
+    loop = asyncio.get_running_loop()
+    reads = aiter(response.aiter_bytes())
+    buffer, size, started = b"", 0, False
+    while buffer is not None:
+        # Never around the yield: the consumer's own awaits aren't timed.
+        async with asyncio.timeout_at(deadline):
+            read = await anext(reads, None)
+        if read is None:
+            lines, buffer = [buffer], None
+        else:
+            size += len(read)
+            if size > MAX_STREAM_BYTES:
+                raise _bad_response("Its answer is too large.")
+            # A "\r" at the end may be the first half of "\r\n": kept for later.
+            *lines, buffer = LINE_BREAK.split(buffer + read)
+            if started:
+                deadline = loop.time() + IDLE_TIMEOUT
+        for line in lines:
+            # Comments (": OPENROUTER PROCESSING"), event names and blank lines.
+            if not line.startswith(b"data:"):
+                continue
+            # Any chunk counts as a token, reasoning included.
+            started, deadline = True, loop.time() + IDLE_TIMEOUT
+            data = line[5:].strip()
+            if data == b"[DONE]":
+                return
+            chunk = _json(data)
+            if isinstance(chunk, dict) and chunk.get("error"):
+                # Its text isn't relayed: only fixed messages reach the user.
+                raise _bad_response("It stopped with an error.")
+            _read_usage(chunk, usage)
+            if text := _text(chunk, "delta"):
+                usage.text.append(text)
+                yield text
+
+
+def _json(data: bytes) -> Any:
+    try:
+        return json.loads(data)
+    except (ValueError, RecursionError):
+        return None
+
+
+def _text(chunk: Any, part: str) -> str | None:
+    """`choices[0].delta.content` of a chunk (`message` for a whole answer)."""
+    if not isinstance(chunk, dict):
+        return None
+    choices = chunk.get("choices")
+    if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+        return None
+    content = choices[0].get(part)
+    text = content.get("content") if isinstance(content, dict) else None
+    return text if isinstance(text, str) else None
+
+
+def _read_usage(chunk: Any, usage: Usage) -> None:
+    reported = chunk.get("usage") if isinstance(chunk, dict) else None
+    if not isinstance(reported, dict):
+        return
+    tokens_in, tokens_out = (
+        reported.get("prompt_tokens"),
+        reported.get("completion_tokens"),
+    )
+    if not (_count(tokens_in) and _count(tokens_out)):
+        return
+    usage.tokens_in, usage.tokens_out, usage.reported = tokens_in, tokens_out, True
+    cost = reported.get("cost")
+    if isinstance(cost, (int, float)) and not isinstance(cost, bool) and cost >= 0:
+        usage.cost = float(cost)
+
+
+def _count(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+
+
+def _settle(
+    usage: Usage, target: Target, messages: Sequence[Mapping[str, str]]
+) -> None:
+    """Fill what the provider didn't report: estimated tokens, then the cost."""
+    if not usage.reported:
+        usage.tokens_in = sum(estimate_tokens(m.get("content", "")) for m in messages)
+        usage.tokens_out = estimate_tokens("".join(usage.text))
+    if (
+        usage.cost is None
+        and target.price_in is not None
+        and target.price_out is not None
+    ):
+        usage.cost = (
+            usage.tokens_in * target.price_in + usage.tokens_out * target.price_out
+        ) / PER_MILLION
+
+
+async def _read_capped(response: httpx2.Response, cap: int) -> bytes:
+    chunks, size = [], 0
+    async for chunk in response.aiter_bytes():
+        size += len(chunk)
+        if size > cap:
+            break
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
+def _rate_limited(seconds: int) -> ProviderError:
+    return ProviderError(
+        "ai_rate_limited", f"Too many requests. Try again in {seconds} s.", seconds
+    )
 
 
 def _check_status(response: httpx2.Response) -> None:

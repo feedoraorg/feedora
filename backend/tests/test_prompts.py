@@ -315,5 +315,4 @@ def test_each_task_names_its_model_and_built_in_settings():
         "chat": "chat",
     }
     for task in tasks.TASKS:
-        assert 0 <= task.temperature <= 1
         assert task.max_output_tokens > 0

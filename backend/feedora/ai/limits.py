@@ -1,0 +1,100 @@
+"""Per-provider limits: at most 2 calls in flight, user calls ahead of background
+work, and a pause after a 429 (architecture §11.1). In memory: a restart forgets
+a pause, which the provider's next 429 sets again."""
+
+import asyncio
+import time
+from collections import deque
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
+from enum import IntEnum
+
+CALLS_PER_PROVIDER = 2
+# Without Retry-After, a 429 pauses 5 s, then 10, 20… up to 10 minutes, until a
+# call succeeds.
+FIRST_BACKOFF_SECONDS = 5.0
+MAX_BACKOFF_SECONDS = 600.0
+
+
+class Priority(IntEnum):
+    """Lower goes first."""
+
+    USER = 0
+    BACKGROUND = 1
+
+
+class _Slots:
+    """A semaphore whose waiters are served by priority, then in order."""
+
+    def __init__(self, size: int) -> None:
+        self._free = size
+        self._waiting: dict[Priority, deque[asyncio.Future[None]]] = {
+            priority: deque() for priority in Priority
+        }
+
+    @asynccontextmanager
+    async def slot(self, priority: Priority) -> AsyncGenerator[None]:
+        if self._free and not any(self._waiting.values()):
+            self._free -= 1
+        else:
+            waiter = asyncio.get_running_loop().create_future()
+            self._waiting[priority].append(waiter)
+            try:
+                await waiter
+            except asyncio.CancelledError:
+                if waiter.done() and not waiter.cancelled():
+                    # Handed a slot just as the call was cancelled: pass it on.
+                    self._release()
+                else:
+                    self._waiting[priority].remove(waiter)
+                raise
+        try:
+            yield
+        finally:
+            self._release()
+
+    def _release(self) -> None:
+        for priority in Priority:
+            queue = self._waiting[priority]
+            while queue:
+                waiter = queue.popleft()
+                if not waiter.done():
+                    waiter.set_result(None)
+                    return
+        self._free += 1
+
+
+class ProviderLimits:
+    def __init__(self, clock=time.monotonic) -> None:
+        self._clock = clock
+        self._slots: dict[int, _Slots] = {}
+        self._paused_until: dict[int, float] = {}
+        self._backoffs: dict[int, int] = {}
+
+    def slot(self, provider_id: int, priority: Priority):
+        """Wait for one of the provider's slots, as `async with`."""
+        slots = self._slots.setdefault(provider_id, _Slots(CALLS_PER_PROVIDER))
+        return slots.slot(priority)
+
+    def paused_for(self, provider_id: int) -> int | None:
+        """Whole seconds left in the provider's pause, None when not paused."""
+        left = self._paused_until.get(provider_id, 0.0) - self._clock()
+        return max(1, round(left)) if left > 0 else None
+
+    def rate_limited(self, provider_id: int, retry_after: int | None) -> int:
+        """Pause the provider after a 429, for its Retry-After or else the next
+        backoff step. Returns the pause in seconds. Calls that were already out
+        don't step the backoff further."""
+        if (paused := self.paused_for(provider_id)) is not None and retry_after is None:
+            return paused
+        if retry_after is None:
+            step = self._backoffs.get(provider_id, 0)
+            self._backoffs[provider_id] = step + 1
+            seconds = min(FIRST_BACKOFF_SECONDS * 2**step, MAX_BACKOFF_SECONDS)
+        else:
+            seconds = float(retry_after)
+        self._paused_until[provider_id] = self._clock() + seconds
+        return round(seconds)
+
+    def succeeded(self, provider_id: int) -> None:
+        self._backoffs.pop(provider_id, None)
