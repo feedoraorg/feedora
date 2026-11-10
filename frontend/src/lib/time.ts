@@ -74,12 +74,10 @@ export function formatDate(iso: string, timeZone: string, locale: string) {
 	).format(new Date(iso));
 }
 
-// An average adult reading speed in words per minute.
-const WORDS_PER_MINUTE = 230;
-
-/** The minutes it takes to read `words`, at least 1. */
-export function readingMinutes(words: number): number {
-	return Math.max(1, Math.round(words / WORDS_PER_MINUTE));
+/** The reading time shown for `seconds`: whole minutes, rounded up, at
+    least 1. */
+export function readingMinutes(seconds: number): number {
+	return Math.max(1, Math.ceil(seconds / 60));
 }
 
 /** The time an article shows: its publisher's date, or when Feedora first

@@ -134,7 +134,7 @@ test("the reader takes the article's declared language", async ({ page }) => {
 		content_from: "page",
 		has_feed_text: false,
 		lang: "zh-TW",
-		word_count: 12,
+		expected_seconds: 4,
 		read: true,
 		starred: false,
 		feedback: null,

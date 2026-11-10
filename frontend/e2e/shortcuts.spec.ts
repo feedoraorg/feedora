@@ -38,7 +38,7 @@ function item(id: number): Item {
 		content_from: "page",
 		has_feed_text: false,
 		lang: "en",
-		word_count: 5,
+		expected_seconds: 2,
 		read: false,
 		starred: false,
 		feedback: null,

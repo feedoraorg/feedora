@@ -80,7 +80,7 @@ function item(id: number, fields: Partial<Item> = {}): Item {
 		content_from: "page",
 		has_feed_text: false,
 		lang: "fr",
-		word_count: 460,
+		expected_seconds: 100,
 		read: false,
 		starred: false,
 		feedback: null,
@@ -245,9 +245,9 @@ test("the reader notes texts that aren't the full article", async ({
 	page,
 }) => {
 	await serveItems(page, [
-		item(1, { content_from: "fallback", word_count: 300 }),
-		item(2, { content_from: "pdf", text: null, word_count: 0 }),
-		item(3, { content_from: "none", text: null, word_count: 0 }),
+		item(1, { content_from: "fallback", expected_seconds: 90 }),
+		item(2, { content_from: "pdf", text: null, expected_seconds: 0 }),
+		item(3, { content_from: "none", text: null, expected_seconds: 0 }),
 	]);
 	for (const [id, note] of [
 		[1, "Shortened version · Open original"],
@@ -744,7 +744,7 @@ test("Re-fetch article shows the new text, and a failure keeps the old one", asy
 	await page.route(/\/api\/items\/1\/refetch$/, (route) =>
 		answer === "ok"
 			? route.fulfill({
-					json: item(1, { text: "Le texte relu.", word_count: 3 }),
+					json: item(1, { text: "Le texte relu.", expected_seconds: 1 }),
 				})
 			: route.fulfill({
 					status: 502,
@@ -783,7 +783,7 @@ test("Use feed text shows the feed's own text", async ({ page }) => {
 				text: "Le texte du flux.",
 				content_from: "feed",
 				has_feed_text: true,
-				word_count: 4,
+				expected_seconds: 1,
 			}),
 		}),
 	);
@@ -959,7 +959,7 @@ test.describe("on the phone", () => {
 	});
 
 	test.describe("changing article by gesture", () => {
-		const LONG = { text: TEXT.repeat(8), word_count: 3000 };
+		const LONG = { text: TEXT.repeat(8), expected_seconds: 900 };
 
 		/** Opens `url`, then `open()` when given, and waits for the article
 		    and for the gestures' code, which loads with the bottom bar. */
@@ -1213,7 +1213,7 @@ test.describe("on the phone", () => {
 		page,
 	}) => {
 		await serveItems(page, [
-			item(1, { read: true, text: TEXT.repeat(8), word_count: 3000 }),
+			item(1, { read: true, text: TEXT.repeat(8), expected_seconds: 900 }),
 		]);
 		await page.goto("/item/1");
 		const star = toolbar(page).getByRole("button", { name: "Star" });

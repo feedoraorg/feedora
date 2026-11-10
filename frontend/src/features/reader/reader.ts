@@ -4,8 +4,9 @@ import { listViewOf, markAllCount } from "../list/items";
 
 type Markdown = typeof import("./markdown");
 
-// Fewer words than this read as an excerpt rather than the article.
-const SHORT_WORDS = 50;
+// A text read in less time than this, about 50 French words, is an excerpt
+// rather than the article.
+const SHORT_SECONDS = 15;
 
 let loaded: Markdown | undefined;
 let loading: Promise<Markdown> | undefined;
@@ -40,7 +41,7 @@ export type Note = "pending" | "titleOnly" | "pdf" | "shortened";
 
 /** What the reader says about the article's text, if anything. */
 export function textNote(
-	item: Pick<Item, "content_from" | "word_count">,
+	item: Pick<Item, "content_from" | "expected_seconds">,
 ): Note | null {
 	switch (item.content_from) {
 		case null:
@@ -52,7 +53,7 @@ export function textNote(
 		case "fallback":
 			return "shortened";
 		default:
-			return item.word_count < SHORT_WORDS ? "shortened" : null;
+			return item.expected_seconds < SHORT_SECONDS ? "shortened" : null;
 	}
 }
 

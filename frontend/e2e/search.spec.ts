@@ -95,7 +95,7 @@ async function serveArticles(page: Page, rows: SearchRow[]) {
 			content_from: "page",
 			has_feed_text: false,
 			lang: "fr",
-			word_count: 2,
+			expected_seconds: 1,
 			feedback: null,
 		};
 		return item

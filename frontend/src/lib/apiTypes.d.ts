@@ -81,7 +81,7 @@ export type Item = {
 	content_from: "page" | "feed" | "fallback" | "none" | "pdf" | null;
 	has_feed_text: boolean;
 	lang: string | null;
-	word_count: number;
+	expected_seconds: number;
 	read: boolean;
 	starred: boolean;
 	feedback: -1 | 1 | null;

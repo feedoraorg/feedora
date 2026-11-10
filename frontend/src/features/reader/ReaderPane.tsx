@@ -236,10 +236,10 @@ function Article({ route, id, timeZone, pane, announce }: ArticleProps) {
 								document.documentElement.lang,
 							)}
 						</time>
-						{item.word_count > 0 && (
+						{item.expected_seconds > 0 && (
 							<span>
 								{t("reader.minutes", {
-									count: readingMinutes(item.word_count),
+									count: readingMinutes(item.expected_seconds),
 								})}
 							</span>
 						)}

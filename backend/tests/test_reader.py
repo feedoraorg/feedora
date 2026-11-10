@@ -2,7 +2,7 @@ import json
 
 from articles import NOW, add_item, add_source, set_state
 
-from feedora.items.reader import count_words
+from feedora.items.reader import expected_seconds
 from feedora.items.storage import Entry, compress, store_entry
 
 
@@ -64,7 +64,7 @@ def test_an_article_comes_with_its_text_sources_and_state(run, app, asgi_get):
         "content_from": "page",
         "has_feed_text": False,
         "lang": "fr",
-        "word_count": 5,
+        "expected_seconds": 1,
         "read": True,
         "starred": True,
         "feedback": -1,
@@ -78,7 +78,11 @@ def test_an_article_not_extracted_yet_has_no_text(run, app, asgi_get):
 
     status, item = run(body)
     assert status == 200
-    assert (item["text"], item["content_from"], item["word_count"]) == (None, None, 0)
+    assert (item["text"], item["content_from"], item["expected_seconds"]) == (
+        None,
+        None,
+        0,
+    )
     assert (item["read"], item["starred"], item["feedback"]) == (False, False, None)
 
 
@@ -108,15 +112,25 @@ def test_an_article_needs_a_session(run, app, asgi_get):
     assert (status, problem["code"]) == (401, "not_signed_in")
 
 
-def test_words_leave_out_link_targets_and_markdown_marks():
+def test_reading_counts_990_letters_a_minute_in_any_language():
+    # 990 letters and digits: one minute, whatever the words' length.
+    assert expected_seconds("été " * 330) == 60
+    assert expected_seconds("a1 " * 495) == 60
+    assert expected_seconds("aujourd'hui " * 99) == 60
+
+
+def test_reading_counts_300_cjk_characters_a_minute():
+    # Han, kana and Hangul, none separated by spaces; punctuation is free.
+    assert expected_seconds("読書。" * 150) == 60
+    assert expected_seconds("ひらがなカタカナ" * 25 + "한국어" * 100) == 100
+
+
+def test_reading_leaves_out_link_targets_and_markdown_marks():
     markdown = (
-        "## Title here\n\n- one item\n- l'été\n\n> quoted\n\n"
+        "## Title\n\n- one\n- l'été\n\n> quoted\n\n"
         "![a chart](https://e.com/c.png) | cell |\n\n---\n"
     )
-    assert count_words(markdown) == 9
-
-
-def test_words_leave_out_link_targets_with_parentheses():
+    # Title one lété quoted a chart cell: 28 letters.
+    assert expected_seconds(markdown * 99) == round(28 * 99 * 60 / 990)
     # trafilatura writes `](<url>)` for a URL with parentheses.
-    markdown = "![](<https://e.example/a_(b)_c.png>) A chart"
-    assert count_words(markdown) == 2
+    assert expected_seconds("![](<https://e.example/a_(b)_c.png>) A chart" * 99) == 36

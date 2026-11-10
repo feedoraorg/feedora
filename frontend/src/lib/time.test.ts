@@ -44,11 +44,12 @@ test("a date is absolute, in the app's time zone", () => {
 	expect(formatDate(iso, "Europe/Paris", "en")).toBe("Nov 4, 2026, 12:30 AM");
 });
 
-test("reading time counts 230 words a minute, at least one", () => {
+test("reading time rounds up to the minute, at least one", () => {
 	expect(readingMinutes(0)).toBe(1);
-	expect(readingMinutes(340)).toBe(1);
-	expect(readingMinutes(345)).toBe(2);
-	expect(readingMinutes(2300)).toBe(10);
+	expect(readingMinutes(60)).toBe(1);
+	expect(readingMinutes(61)).toBe(2);
+	expect(readingMinutes(150)).toBe(3);
+	expect(readingMinutes(600)).toBe(10);
 });
 
 test("an article's time is its publisher's date, else when it was first seen", () => {

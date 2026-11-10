@@ -20,7 +20,14 @@ ItemId = Annotated[int, Path(ge=1, le=MAX_ID)]
 ContentFrom = Literal["page", "feed", "fallback", "none", "pdf"]
 Feedback = Literal[-1, 1]
 
-_WORD = re.compile(r"\w")
+# Reading speeds in characters a minute (architecture §10.5): letters and
+# digits of languages written with spaces, then Han, kana and Hangul.
+_LETTERS_PER_MINUTE = 990
+_CJK_PER_MINUTE = 300
+_CJK = re.compile(
+    "[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af\uf900-\ufaff"
+    "\U00020000-\U0003134f]"
+)
 
 
 class ItemSource(BaseModel):
@@ -47,8 +54,8 @@ class Item(BaseModel):
     has_feed_text: bool
     # The declared language as a primary subtag, such as "fr".
     lang: str | None
-    # Of `text`, for the reading time.
-    word_count: int
+    # The time `text` takes to read, 0 without text.
+    expected_seconds: int
     read: bool
     starred: bool
     feedback: Feedback | None
@@ -113,14 +120,22 @@ def find_item(db: sqlite3.Connection, user_id: int, item_id: int) -> Item:
         content_from=content_from,
         has_feed_text=bool(has_feed_text),
         lang=lang,
-        word_count=count_words(text) if text else 0,
+        expected_seconds=expected_seconds(text) if text else 0,
         read=bool(read),
         starred=bool(starred),
         feedback=feedback,
     )
 
 
-def count_words(markdown: str) -> int:
-    """Words as separated by white space, leaving out link and image targets and
-    Markdown's marks (`#`, `-`, `>`, `|`…)."""
-    return sum(1 for word in plain_text(markdown).split() if _WORD.search(word))
+def expected_seconds(markdown: str) -> int:
+    """The time the text takes to read: its letters and digits, leaving out link
+    and image targets, at the speed of their script."""
+    letters = cjk = 0
+    for char in plain_text(markdown):
+        if not char.isalnum():
+            continue
+        if _CJK.match(char):
+            cjk += 1
+        else:
+            letters += 1
+    return round(60 * (letters / _LETTERS_PER_MINUTE + cjk / _CJK_PER_MINUTE))

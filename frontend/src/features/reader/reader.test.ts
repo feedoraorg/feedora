@@ -12,16 +12,16 @@ import {
 test("notes texts that aren't the full article", () => {
 	const note = (
 		content_from: Parameters<typeof textNote>[0]["content_from"],
-		word_count = 500,
-	) => textNote({ content_from, word_count });
+		expected_seconds = 120,
+	) => textNote({ content_from, expected_seconds });
 	expect(note(null)).toBe("pending");
 	expect(note("none", 0)).toBe("titleOnly");
 	expect(note("pdf", 0)).toBe("pdf");
 	expect(note("fallback")).toBe("shortened");
 	expect(note("page")).toBeNull();
 	expect(note("feed")).toBeNull();
-	expect(note("page", 49)).toBe("shortened");
-	expect(note("feed", 50)).toBeNull();
+	expect(note("page", 14)).toBe("shortened");
+	expect(note("feed", 15)).toBeNull();
 });
 
 test("the discussion is the first web page an appearance links to", () => {

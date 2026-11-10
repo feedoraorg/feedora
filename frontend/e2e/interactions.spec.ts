@@ -104,7 +104,7 @@ function item(id: number): Item {
 		content_from: "page",
 		has_feed_text: false,
 		lang: "fr",
-		word_count: 9000,
+		expected_seconds: 2700,
 		read: false,
 		starred: false,
 		feedback: null,
