@@ -44,6 +44,15 @@ test("a date is absolute, in the app's time zone", () => {
 	expect(formatDate(iso, "Europe/Paris", "en")).toBe("Nov 4, 2026, 12:30 AM");
 });
 
+test("dates follow the locale's region: 24-hour times and day first in France", () => {
+	const iso = "2026-11-03T23:30:00Z";
+	expect(formatDate(iso, "Europe/Paris", "en-FR")).toBe("4 Nov 2026, 00:30");
+	expect(timeAgo("2026-10-20T10:00:00Z", NOW, "UTC", "en-FR")).toBe("20 Oct");
+	expect(timeAgo("2025-12-31T10:00:00Z", NOW, "UTC", "en-FR")).toBe(
+		"31 Dec 2025",
+	);
+});
+
 test("reading time rounds up to the minute, at least one", () => {
 	expect(readingMinutes(0)).toBe(1);
 	expect(readingMinutes(60)).toBe(1);

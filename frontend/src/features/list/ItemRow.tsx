@@ -1,4 +1,5 @@
 import { memo, useRef } from "react";
+import { useLocale } from "react-aria-components";
 import type { ItemRow as Row, SearchRow } from "../../lib/apiTypes";
 import { useCjkFont } from "../../lib/cjkFonts";
 import { t } from "../../lib/i18n";
@@ -31,6 +32,7 @@ export const ItemRow = memo(function ItemRow({
 	timeZone,
 	onSwipe,
 }: ItemRowProps) {
+	const { locale } = useLocale();
 	const [source] = item.sources;
 	const more = item.sources.length - 1;
 	const row = useRef<HTMLLIElement>(null);
@@ -86,12 +88,7 @@ export const ItemRow = memo(function ItemRow({
 						</span>
 					)}
 					<time dateTime={articleTime(item)}>
-						{timeAgo(
-							articleTime(item),
-							now,
-							timeZone,
-							document.documentElement.lang,
-						)}
+						{timeAgo(articleTime(item), now, timeZone, locale)}
 					</time>
 					{item.label && (
 						<span className={styles.label}>

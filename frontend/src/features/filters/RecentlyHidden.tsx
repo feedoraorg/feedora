@@ -1,4 +1,5 @@
 import { useId, useLayoutEffect, useRef } from "react";
+import { useLocale } from "react-aria-components";
 import type { HiddenItem } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
 import { timeAgo } from "../../lib/time";
@@ -15,6 +16,7 @@ export function RecentlyHidden() {
 	const hidden = useHidden();
 	const rules = useRules().data;
 	const timeZone = useStatus().data?.time_zone ?? "UTC";
+	const { locale } = useLocale();
 	// What follows the rows: Show more, or the empty list's text.
 	const endRef = useRef<HTMLElement>(null);
 	// Where the focus goes once a restored row is gone: another row's
@@ -82,12 +84,7 @@ export function RecentlyHidden() {
 						key={item.id}
 						item={item}
 						rule={hiddenBy(item.rule_id, rules)}
-						hiddenAgo={timeAgo(
-							item.hidden_at,
-							now,
-							timeZone,
-							document.documentElement.lang,
-						)}
+						hiddenAgo={timeAgo(item.hidden_at, now, timeZone, locale)}
 						onLeave={(next) => {
 							focusNext.current = next;
 						}}

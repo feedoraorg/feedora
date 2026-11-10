@@ -192,6 +192,18 @@ test("the reader shows the article", async ({ page }) => {
 	});
 });
 
+test.describe("in a French browser", () => {
+	test.use({ locale: "fr-FR" });
+
+	test("dates use French conventions with English words", async ({ page }) => {
+		await serveItems(page, [item(1)]);
+		await page.goto("/item/1");
+		// 24-hour time, day before month.
+		await expect(reader(page).locator("time")).toHaveText("3 Nov 2026, 10:30");
+		await expect(page.locator("html")).toHaveAttribute("lang", "en");
+	});
+});
+
 test("opening an article marks it read, and its row stays dimmed", async ({
 	page,
 	isMobile,

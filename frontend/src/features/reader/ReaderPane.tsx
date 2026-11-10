@@ -11,6 +11,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { useLocale } from "react-aria-components";
 import { type ListRoute, useBackClosable } from "../../app/router";
 import { ApiError, api } from "../../lib/api";
 import type { Item } from "../../lib/apiTypes";
@@ -165,6 +166,7 @@ type ArticleProps = {
 };
 
 function Article({ route, id, timeZone, pane, announce }: ArticleProps) {
+	const { locale } = useLocale();
 	const isPhone = useMediaQuery(PHONE);
 	const query = useItem(id);
 	const item = query.data;
@@ -230,11 +232,7 @@ function Article({ route, id, timeZone, pane, announce }: ArticleProps) {
 					</h2>
 					<p className={styles.meta}>
 						<time dateTime={articleTime(item)}>
-							{formatDate(
-								articleTime(item),
-								timeZone,
-								document.documentElement.lang,
-							)}
+							{formatDate(articleTime(item), timeZone, locale)}
 						</time>
 						{item.expected_seconds > 0 && (
 							<span>
