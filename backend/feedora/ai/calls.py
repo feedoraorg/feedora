@@ -55,6 +55,18 @@ async def call(
                 )
 
 
+def mark_ai_action(db: sqlite3.Connection, user_id: int, item_id: int) -> None:
+    """A ranking signal (`item_state.ai_action_at`), set by each user-initiated
+    AI action on an article once its call goes out, whatever its outcome."""
+    with transaction(db):
+        db.execute(
+            "INSERT INTO item_state (user_id, item_id, ai_action_at) VALUES (?, ?, ?)"
+            " ON CONFLICT (user_id, item_id) DO UPDATE"
+            " SET ai_action_at = excluded.ai_action_at",
+            (user_id, item_id, db_time(datetime.now(UTC))),
+        )
+
+
 def _record(
     db: sqlite3.Connection,
     task: LlmTask,

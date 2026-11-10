@@ -20,11 +20,11 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from feedora import prompts
-from feedora.ai.calls import call
+from feedora.ai.calls import call, mark_ai_action
 from feedora.ai.client import Client, ProviderError, Target, Usage
 from feedora.ai.language import output_language
 from feedora.ai.models import read_target
-from feedora.ai.tasks import SUMMARY, Language, LimitTooSmall, Prompt
+from feedora.ai.tasks import SUMMARY, Language, Prompt
 from feedora.auth.sessions import Session, require_session
 from feedora.core.db import db_time, transaction
 from feedora.core.problems import Problem
@@ -85,28 +85,14 @@ async def summarize(
     title, text_z, text_hash = row
     target, setting = read_target(db, state.secrets, SUMMARY.model)
     language = output_language(db, session.user_id)
-    try:
-        prompt = SUMMARY.prompt(
-            title=title,
-            article=decompress(text_z) if text_z is not None else "",
-            language=language,
-            extra_instructions=setting.extra_instructions,
-            max_input_tokens=setting.max_input_tokens,
-        )
-    except LimitTooSmall:
-        raise Problem(
-            409,
-            "ai_limit_too_small",
-            "The model's max input tokens leave no room for the article.",
-        ) from None
-    with transaction(db):
-        # A ranking signal, whatever the call's outcome.
-        db.execute(
-            "INSERT INTO item_state (user_id, item_id, ai_action_at) VALUES (?, ?, ?)"
-            " ON CONFLICT (user_id, item_id) DO UPDATE"
-            " SET ai_action_at = excluded.ai_action_at",
-            (session.user_id, item_id, db_time(datetime.now(UTC))),
-        )
+    prompt = SUMMARY.prompt(
+        title=title,
+        article=decompress(text_z) if text_z is not None else "",
+        language=language,
+        extra_instructions=setting.extra_instructions,
+        max_input_tokens=setting.max_input_tokens,
+    )
+    mark_ai_action(db, session.user_id, item_id)
     written = _Written(
         item_id=item_id,
         language=language,
@@ -249,3 +235,12 @@ def _summary(
         text_changed=text_changed,
         shortened=shortened,
     )
+
+
+def summary_text(db: sqlite3.Connection, item_id: int) -> str | None:
+    """The stored summary as the model wrote it, for the chat's context."""
+    row = db.execute(
+        "SELECT text FROM summaries WHERE item_id = ? AND kind = 'article'",
+        (item_id,),
+    ).fetchone()
+    return row[0] if row else None

@@ -1,0 +1,355 @@
+"""`/api/items/{id}/chat`: one saved conversation per article (architecture
+§11.4, §11.5). Each request asks a new question, regenerates the last answer or
+edits the last question, and streams the answer like a summary: `delta`
+events, then `done` (the answer's index, tokens, cost and the answer) or
+`error`. The question and its answer are stored together when the stream ends,
+or when the client leaves (Stop), the answer then marked `stopped`. A call
+that fails stores nothing, so the question can be sent again."""
+
+import asyncio
+import logging
+import sqlite3
+from collections.abc import AsyncGenerator
+from contextlib import aclosing
+from datetime import UTC, datetime
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, Path, Request, Response
+from fastapi.responses import StreamingResponse
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    StringConstraints,
+    TypeAdapter,
+    model_validator,
+)
+
+from feedora.ai.calls import call, mark_ai_action
+from feedora.ai.client import Client, ProviderError, Target, Usage
+from feedora.ai.language import output_language
+from feedora.ai.models import read_target
+from feedora.ai.summaries import summary_text
+from feedora.ai.tasks import CHAT, LimitTooSmall, estimate_tokens
+from feedora.auth.sessions import Session, require_session
+from feedora.core.db import db_time, transaction
+from feedora.core.problems import Problem
+from feedora.core.sse import EventStream, event
+from feedora.items.listing import MAX_ID
+from feedora.items.storage import decompress
+
+log = logging.getLogger(__name__)
+
+router = APIRouter(prefix="/items/{item_id}/chat")
+
+ItemId = Annotated[int, Path(ge=1, le=MAX_ID)]
+Question = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=8_000)
+]
+
+
+class ChatMessage(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str
+    # An answer cut short by Stop is `stopped`.
+    status: Literal["done", "stopped"]
+    # The answer's model and cost in USD (null when unknown); null for questions.
+    model: str | None = None
+    cost: float | None = None
+    created_at: datetime
+    # The oldest turns were left out of this answer's request, to fit the limit.
+    trimmed: bool = False
+
+
+_MESSAGES = TypeAdapter(list[ChatMessage])
+
+
+class Chat(BaseModel):
+    messages: list[ChatMessage]
+    # The article's text changed since the conversation started.
+    text_changed: bool
+
+
+class ChatRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # Ask a new question, regenerate the last answer, or edit the last question.
+    action: Literal["ask", "regenerate", "edit"]
+    # For ask and edit.
+    question: Question | None = None
+
+    @model_validator(mode="after")
+    def _check(self) -> "ChatRequest":
+        if (self.question is None) != (self.action == "regenerate"):
+            raise ValueError("question: needed to ask or edit, and only then")
+        return self
+
+
+class ChatDone(BaseModel):
+    """The `done` event's data."""
+
+    # The answer's place in the conversation's messages.
+    index: int
+    tokens_in: int
+    tokens_out: int
+    cost: float | None
+    message: ChatMessage
+
+
+@router.get("")
+async def get_chat(
+    item_id: ItemId,
+    request: Request,
+    session: Annotated[Session, Depends(require_session)],
+) -> Chat:
+    db = request.app.state.db.reader
+    text_hash = _item(db, item_id)[2]
+    messages, started_with, _ = _conversation(db, session.user_id, item_id)
+    return Chat(
+        messages=messages, text_changed=bool(messages) and started_with != text_hash
+    )
+
+
+@router.delete("", status_code=204)
+async def clear_chat(
+    item_id: ItemId,
+    request: Request,
+    session: Annotated[Session, Depends(require_session)],
+) -> Response:
+    db = request.app.state.db.writer
+    _item(db, item_id)
+    with transaction(db):
+        db.execute(
+            "DELETE FROM chats WHERE user_id = ? AND item_id = ?",
+            (session.user_id, item_id),
+        )
+    return Response(status_code=204)
+
+
+@router.post(
+    "",
+    # Its base class: FastAPI reads the documented status from the signature.
+    response_class=StreamingResponse,
+    responses={200: {"content": {"text/event-stream": {}}}},
+)
+async def post_chat(
+    item_id: ItemId,
+    body: ChatRequest,
+    request: Request,
+    session: Annotated[Session, Depends(require_session)],
+) -> EventStream:
+    state = request.app.state
+    db = state.db.writer
+    title, text_z, text_hash = _item(db, item_id)
+    messages, started_with, stored = _conversation(db, session.user_id, item_id)
+    # Asking and editing always bring a question (ChatRequest).
+    last_question = ""
+    if body.action != "ask":
+        # The conversation always ends with an answer.
+        if not messages:
+            raise Problem(409, "chat_empty", "There is no answer to replace yet.")
+        last_question = messages[-2].content
+        messages = messages[:-2]
+    question = body.question or last_question
+    target, setting = read_target(db, state.secrets, CHAT.model)
+    prompt = CHAT.prompt(
+        title=title,
+        article=decompress(text_z) if text_z is not None else "",
+        summary=summary_text(db, item_id),
+        language=output_language(db, session.user_id),
+        extra_instructions=setting.extra_instructions,
+        max_input_tokens=setting.max_input_tokens,
+    )
+    asked = ChatMessage(role="user", content=question, status="done", created_at=_now())
+    kept = [*messages, asked]
+    room = setting.max_input_tokens - CHAT.max_output_tokens - prompt.tokens
+    if estimate_tokens(question) > room:
+        raise LimitTooSmall
+    turns = _fitted(kept, room)
+    mark_ai_action(db, session.user_id, item_id)
+    conversation = _Conversation(
+        user_id=session.user_id,
+        item_id=item_id,
+        # A conversation started again notes the text it starts from.
+        text_hash=started_with if messages else text_hash,
+        kept=kept,
+        trimmed=len(turns) < len(kept),
+        stored=stored,
+    )
+    sent = [
+        {"role": "system", "content": prompt.text},
+        *({"role": m.role, "content": m.content} for m in turns),
+    ]
+    return EventStream(_stream(state.ai_client, db, target, sent, conversation))
+
+
+class _Conversation(BaseModel):
+    """What the answer is stored with."""
+
+    user_id: int
+    item_id: int
+    text_hash: str | None
+    # The messages up to the question answered.
+    kept: list[ChatMessage]
+    trimmed: bool
+    # The conversation as read when the question came, None when there was none.
+    stored: str | None
+
+
+async def _stream(
+    client: Client,
+    db: sqlite3.Connection,
+    target: Target,
+    sent: list[dict[str, str]],
+    conversation: _Conversation,
+) -> AsyncGenerator[str]:
+    usage, parts = Usage(), []
+    try:
+        async with aclosing(
+            call(
+                client,
+                db,
+                CHAT,
+                target,
+                sent,
+                usage=usage,
+                item_id=conversation.item_id,
+            )
+        ) as deltas:
+            async for delta in deltas:
+                parts.append(delta)
+                yield event("delta", {"text": delta})
+        if not "".join(parts).strip():
+            raise ProviderError("ai_bad_response", "The model wrote nothing.")
+    except Problem as error:
+        yield event("error", {"code": error.code, "detail": error.detail})
+        return
+    except (asyncio.CancelledError, GeneratorExit):
+        # Stopped: the client left. Kept once the provider took the call and
+        # wrote something, since an empty answer can't be sent back.
+        if usage.accepted and "".join(parts).strip():
+            _save_quietly(db, target, conversation, parts, usage)
+        raise
+    answer = _answer(target, conversation, parts, usage, "done")
+    try:
+        _save(db, conversation, answer)
+    except _Changed as error:
+        yield event("error", {"code": error.code, "detail": error.detail})
+        return
+    except sqlite3.Error as error:
+        log.error("Chat answer not stored", extra={"fields": {"error": error}})
+        yield event("error", {"code": "internal_error", "detail": "Not saved."})
+        return
+    done = ChatDone(
+        index=len(conversation.kept),
+        tokens_in=usage.tokens_in,
+        tokens_out=usage.tokens_out,
+        cost=usage.cost,
+        message=answer,
+    )
+    yield event("done", done.model_dump(mode="json"))
+
+
+def _answer(
+    target: Target,
+    conversation: _Conversation,
+    parts: list[str],
+    usage: Usage,
+    status: Literal["done", "stopped"],
+) -> ChatMessage:
+    return ChatMessage(
+        role="assistant",
+        content="".join(parts).strip(),
+        status=status,
+        model=target.model,
+        cost=usage.cost,
+        created_at=_now(),
+        trimmed=conversation.trimmed,
+    )
+
+
+def _save_quietly(
+    db: sqlite3.Connection,
+    target: Target,
+    conversation: _Conversation,
+    parts: list[str],
+    usage: Usage,
+) -> None:
+    try:
+        _save(db, conversation, _answer(target, conversation, parts, usage, "stopped"))
+    except _Changed:
+        pass
+    except sqlite3.Error as error:
+        # The stop must go on.
+        log.error("Chat answer not stored", extra={"fields": {"error": error}})
+
+
+def _save(
+    db: sqlite3.Connection, conversation: _Conversation, answer: ChatMessage
+) -> None:
+    data = _MESSAGES.dump_json([*conversation.kept, answer]).decode()
+    with transaction(db):
+        row = db.execute(
+            "SELECT messages_json FROM chats WHERE user_id = ? AND item_id = ?",
+            (conversation.user_id, conversation.item_id),
+        ).fetchone()
+        if (row[0] if row else None) != conversation.stored:
+            raise _Changed
+        db.execute(
+            "INSERT INTO chats (user_id, item_id, messages_json, text_hash, updated_at)"
+            " VALUES (?, ?, ?, ?, ?) ON CONFLICT (user_id, item_id) DO UPDATE SET"
+            " messages_json = excluded.messages_json,"
+            " text_hash = excluded.text_hash, updated_at = excluded.updated_at",
+            (
+                conversation.user_id,
+                conversation.item_id,
+                data,
+                conversation.text_hash,
+                db_time(answer.created_at),
+            ),
+        )
+
+
+class _Changed(Problem):
+    """Another question was answered, or the conversation cleared, meanwhile:
+    this answer would overwrite it."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            409, "chat_changed", "The conversation changed meanwhile: reload it."
+        )
+
+
+def _fitted(turns: list[ChatMessage], room: int) -> list[ChatMessage]:
+    """The latest turns that fit `room` tokens, dropped oldest first a question
+    and its answer at a time; the question being asked always stays."""
+    while len(turns) > 1 and sum(estimate_tokens(t.content) for t in turns) > room:
+        turns = turns[2:]
+    return turns
+
+
+def _item(db: sqlite3.Connection, item_id: int) -> tuple[str, bytes | None, str | None]:
+    row = db.execute(
+        "SELECT title, content_md_z, text_hash FROM items WHERE id = ?", (item_id,)
+    ).fetchone()
+    if row is None:
+        raise Problem(404, "not_found", "This article doesn't exist.")
+    return row
+
+
+def _conversation(
+    db: sqlite3.Connection, user_id: int, item_id: int
+) -> tuple[list[ChatMessage], str | None, str | None]:
+    """The stored messages, the text hash the conversation started from, and
+    the stored JSON, which an answer checks before replacing it."""
+    row = db.execute(
+        "SELECT messages_json, text_hash FROM chats WHERE user_id = ? AND item_id = ?",
+        (user_id, item_id),
+    ).fetchone()
+    if row is None:
+        return [], None, None
+    return _MESSAGES.validate_json(row[0]), row[1], row[0]
+
+
+def _now() -> datetime:
+    # As stored, to the second.
+    return datetime.now(UTC).replace(microsecond=0)

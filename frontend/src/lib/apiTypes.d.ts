@@ -21,6 +21,26 @@ export type ArticleSummary = {
 	shortened: boolean;
 };
 
+export type Chat = {
+	messages: ChatMessage[];
+	text_changed: boolean;
+};
+
+export type ChatMessage = {
+	role: "user" | "assistant";
+	content: string;
+	status: "done" | "stopped";
+	model?: string | null;
+	cost?: number | null;
+	created_at: string;
+	trimmed?: boolean;
+};
+
+export type ChatRequest = {
+	action: "ask" | "regenerate" | "edit";
+	question?: string | null;
+};
+
 export type Counts = {
 	stream: number;
 	sources: SourceCount[];
@@ -981,6 +1001,32 @@ export interface paths {
 			query: never;
 			body: never;
 			response: unknown;
+		};
+	};
+	"/api/items/{item_id}/chat": {
+		get: {
+			path: {
+				item_id: number;
+			};
+			query: never;
+			body: never;
+			response: Chat;
+		};
+		post: {
+			path: {
+				item_id: number;
+			};
+			query: never;
+			body: ChatRequest;
+			response: unknown;
+		};
+		delete: {
+			path: {
+				item_id: number;
+			};
+			query: never;
+			body: never;
+			response: null;
 		};
 	};
 }

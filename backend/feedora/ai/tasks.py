@@ -10,6 +10,7 @@ from typing import Literal, Protocol
 import regex
 
 from feedora import prompts
+from feedora.core.problems import Problem
 
 ModelKind = Literal["text", "chat"]
 
@@ -42,8 +43,15 @@ _DELIMITER = regex.compile(
 which some local servers read out of plain text."""
 
 
-class LimitTooSmall(Exception):
+class LimitTooSmall(Problem):
     """The model's max input tokens leave no room for the article."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            409,
+            "ai_limit_too_small",
+            "The model's max input tokens leave no room for the article.",
+        )
 
 
 @dataclass(frozen=True)
