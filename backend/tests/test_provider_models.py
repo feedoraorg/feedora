@@ -428,12 +428,9 @@ def test_deeply_nested_or_oversized_answers_are_bad_responses(body):
     assert refused(answering(body)).code == "ai_bad_response"
 
 
-def test_a_credit_refusal_says_so():
+def test_a_credit_refusal_is_a_spending_limit():
     error = refused(answering(b'{"error": "insufficient credits"}', 402))
-    assert (error.code, error.detail) == (
-        "ai_bad_response",
-        "It refused for credit or quota (402).",
-    )
+    assert error.code == "ai_spending_limit"
 
 
 def test_the_key_is_never_in_a_problem_body(run, app, asgi_get):

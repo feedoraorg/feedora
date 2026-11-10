@@ -11,8 +11,8 @@ Completions are always streamed, with at most 2 calls in flight per provider
 is estimated from the text otherwise, as for a stopped call.
 
 Failures raise `ProviderError`, a problem whose code names the error class:
-`ai_bad_key`, `ai_rate_limited`, `ai_unknown_model`, `ai_unreachable` or
-`ai_bad_response`.
+`ai_bad_key`, `ai_rate_limited`, `ai_spending_limit`, `ai_unknown_model`,
+`ai_unreachable` or `ai_bad_response`.
 """
 
 import asyncio
@@ -114,6 +114,8 @@ class Usage:
     cost: float | None = None
     # From the provider's final chunk, rather than estimated from the text.
     reported: bool = False
+    # The provider took the call, so it bills it, finished or stopped.
+    accepted: bool = False
     text: list[str] = field(default_factory=list, repr=False)
 
 
@@ -202,7 +204,7 @@ class Client:
                 try:
                     async with asyncio.timeout_at(deadline):
                         await _check_completion(response, target, limits)
-                    accepted = True
+                    accepted = usage.accepted = True
                     async with aclosing(_deltas(response, usage, deadline)) as deltas:
                         async for delta in deltas:
                             yield delta
@@ -263,12 +265,23 @@ async def _check_completion(
 ) -> None:
     if response.is_success:
         return
-    if response.status_code == 429:
-        seconds = limits.rate_limited(target.provider_id, retry_after(response.headers))
-        raise _rate_limited(seconds)
-    if response.status_code in (400, 404, 422):
-        error = _json(await _read_capped(response, MAX_ERROR_BYTES))
-        if UNKNOWN_MODEL.search(" | ".join(_error_fields(error))):
+    if response.status_code in (400, 404, 422, 429):
+        try:
+            body = await _read_capped(response, MAX_ERROR_BYTES)
+        except (TimeoutError, httpx2.HTTPError):
+            # A 429 still pauses the provider without its body.
+            if response.status_code != 429:
+                raise
+            body = b""
+        error = " | ".join(_error_fields(_json(body)))
+        if response.status_code == 429:
+            if "insufficient_quota" in error:
+                raise _spending_limit()
+            seconds = limits.rate_limited(
+                target.provider_id, retry_after(response.headers)
+            )
+            raise _rate_limited(seconds)
+        if UNKNOWN_MODEL.search(error):
             raise ProviderError(
                 "ai_unknown_model", "It doesn't know this model: choose another."
             )
@@ -430,7 +443,7 @@ def _check_status(response: httpx2.Response) -> None:
         wait = f" Try again in {retry} s." if retry else ""
         raise ProviderError("ai_rate_limited", f"Too many requests.{wait}", retry)
     if status == 402:
-        raise _bad_response("It refused for credit or quota (402).")
+        raise _spending_limit()
     if status >= 500:
         raise _unreachable(f"It failed to answer ({status}).")
     if response.is_redirect:
@@ -500,6 +513,14 @@ def _price(value: Any) -> float | None:
         return None
     # Rounded, so that 0.000003 reads as 3.0 rather than 2.9999999999999996.
     return round(per_token * PER_MILLION, 6)
+
+
+def _spending_limit() -> ProviderError:
+    """Permanent: never retried, and the provider isn't paused."""
+    return ProviderError(
+        "ai_spending_limit",
+        "It refused: spending limit or credit reached at the provider.",
+    )
 
 
 def _unreachable(detail: str) -> ProviderError:

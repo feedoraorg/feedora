@@ -1,0 +1,79 @@
+"""`call()`, which every AI completion goes through: it streams the task's
+answer and writes one `llm_usage` row when the call ends, finished or stopped
+by its consumer. A call that fails writes none, since the provider bills none.
+"""
+
+import logging
+import sqlite3
+from collections.abc import AsyncGenerator, Mapping, Sequence
+from contextlib import aclosing
+from datetime import UTC, datetime
+
+from feedora.ai.client import Client, ProviderError, Target, Usage
+from feedora.ai.limits import Priority
+from feedora.ai.tasks import LlmTask
+from feedora.core.db import db_time, transaction
+
+log = logging.getLogger(__name__)
+
+
+async def call(
+    client: Client,
+    db: sqlite3.Connection,
+    task: LlmTask,
+    target: Target,
+    messages: Sequence[Mapping[str, str]],
+    *,
+    usage: Usage,
+    item_id: int | None = None,
+    priority: Priority = Priority.USER,
+) -> AsyncGenerator[str]:
+    """The answer's text as it comes, on the writer connection `db`. Close it
+    with `contextlib.aclosing`; `usage`, new for each call, then holds what
+    was used."""
+    if usage != Usage():
+        raise ValueError("Each call needs a new Usage")
+    failed = False
+    try:
+        async with aclosing(
+            client.stream_chat(target, messages, usage=usage, priority=priority)
+        ) as stream:
+            async for delta in stream:
+                yield delta
+    except ProviderError:
+        failed = True
+        raise
+    finally:
+        if usage.accepted and not failed:
+            try:
+                _record(db, task, target, item_id, usage)
+            except sqlite3.Error as error:
+                # The answer was delivered, or its stop must go on.
+                log.error(
+                    "AI usage not recorded",
+                    extra={"fields": {"task": task.name, "error": error}},
+                )
+
+
+def _record(
+    db: sqlite3.Connection,
+    task: LlmTask,
+    target: Target,
+    item_id: int | None,
+    usage: Usage,
+) -> None:
+    with transaction(db):
+        db.execute(
+            "INSERT INTO llm_usage (task, provider_id, model, item_id, tokens_in,"
+            " tokens_out, cost, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                task.name,
+                target.provider_id,
+                target.model,
+                item_id,
+                usage.tokens_in,
+                usage.tokens_out,
+                usage.cost,
+                db_time(datetime.now(UTC)),
+            ),
+        )
