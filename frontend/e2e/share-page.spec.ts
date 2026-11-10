@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import type { SavedPage, Source } from "../src/lib/apiTypes";
+import { expectAccessibleInBothSchemes } from "./axe";
 import { settled } from "./settled";
 import { serveStatus } from "./status";
 
@@ -55,39 +56,27 @@ const shared = `/save?${new URLSearchParams({
 	text: `A story ${PAGE_URL}`,
 })}`;
 
-for (const colorScheme of ["light", "dark"] as const) {
-	test(`a shared page is saved on Save only (${colorScheme})`, async ({
-		page,
-	}) => {
-		await page.emulateMedia({ colorScheme });
-		const saved = await serve(page);
-		await page.goto(shared);
-		await expect(
-			page.getByRole("heading", { name: "Save page" }),
-		).toBeVisible();
-		await expect(page).toHaveTitle("Save page · Feedora");
-		await expect(page.getByText(PAGE_URL)).toBeVisible();
-		// Opening the page changed nothing.
-		expect(saved).toEqual([]);
-		// A long address wraps: the page never scrolls sideways, on a phone too.
-		const overflows = await page.evaluate(
-			() => document.documentElement.scrollWidth > innerWidth,
-		);
-		expect(overflows).toBe(false);
-		await page.evaluate(() => document.fonts.ready);
-		await settled(page);
-		const results = await new AxeBuilder({ page })
-			.withTags(WCAG_TAGS)
-			.analyze();
-		expect(results.violations).toEqual([]);
+test("a shared page is saved on Save only", async ({ page }) => {
+	const saved = await serve(page);
+	await page.goto(shared);
+	await expect(page.getByRole("heading", { name: "Save page" })).toBeVisible();
+	await expect(page).toHaveTitle("Save page · Feedora");
+	await expect(page.getByText(PAGE_URL)).toBeVisible();
+	// Opening the page changed nothing.
+	expect(saved).toEqual([]);
+	// A long address wraps: the page never scrolls sideways, on a phone too.
+	const overflows = await page.evaluate(
+		() => document.documentElement.scrollWidth > innerWidth,
+	);
+	expect(overflows).toBe(false);
+	await expectAccessibleInBothSchemes(page);
 
-		await page.getByRole("button", { name: "Save", exact: true }).click();
-		// The saved article replaces the page.
-		await expect(page).toHaveURL("/source/9/item/42");
-		expect(saved).toEqual([PAGE_URL]);
-		await expect(page.getByText("Saved", { exact: true })).toBeVisible();
-	});
-}
+	await page.getByRole("button", { name: "Save", exact: true }).click();
+	// The saved article replaces the page.
+	await expect(page).toHaveURL("/source/9/item/42");
+	expect(saved).toEqual([PAGE_URL]);
+	await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+});
 
 test("Cancel saves nothing and goes to the stream", async ({ page }) => {
 	const saved = await serve(page);

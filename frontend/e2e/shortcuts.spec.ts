@@ -95,6 +95,10 @@ function reader(page: Page) {
 	return page.getByRole("region", { name: "Article", exact: true });
 }
 
+// The keys do the same on every screen, so they are checked with the
+// desktop's layout; what a touch screen shows instead is checked on the phone.
+const KEYS = "the keys are checked on the desktop";
+
 async function expectOpen(page: Page, id: number) {
 	await expect(page).toHaveURL(new RegExp(`/item/${id}$`));
 	await expect(
@@ -104,7 +108,9 @@ async function expectOpen(page: Page, id: number) {
 
 test("j and k open the next and previous article, o and Enter the first", async ({
 	page,
+	isMobile,
 }) => {
+	test.skip(isMobile, KEYS);
 	await serveItems(page);
 	await page.goto("/");
 	await expect(list(page).getByRole("link")).toHaveCount(3);
@@ -132,6 +138,7 @@ test("o opens the focused row, and j moves the focus with the article", async ({
 	page,
 	isMobile,
 }) => {
+	test.skip(isMobile, KEYS);
 	await serveItems(page);
 	await page.goto("/");
 	const second = list(page).getByRole("link", { name: /Article 2/ });
@@ -140,18 +147,17 @@ test("o opens the focused row, and j moves the focus with the article", async ({
 	await expectOpen(page, 2);
 	await page.keyboard.press("j");
 	await expectOpen(page, 3);
-	if (!isMobile) {
-		// The phone shows the reader in place of the list.
-		await expect(
-			list(page).getByRole("link", { name: /Article 3/ }),
-		).toBeFocused();
-	}
+	await expect(
+		list(page).getByRole("link", { name: /Article 3/ }),
+	).toBeFocused();
 });
 
 test("the open article's keys star, like, dislike and toggle read", async ({
 	page,
 	context,
+	isMobile,
 }) => {
+	test.skip(isMobile, KEYS);
 	const changes = await serveItems(page);
 	await page.goto("/item/1");
 	await expectOpen(page, 1);
@@ -186,7 +192,11 @@ test("the open article's keys star, like, dislike and toggle read", async ({
 	expect((await popup).url()).toBe("https://feedora.example.com/1");
 });
 
-test("keys typed in a field or with Ctrl do nothing", async ({ page }) => {
+test("keys typed in a field or with Ctrl do nothing", async ({
+	page,
+	isMobile,
+}) => {
+	test.skip(isMobile, KEYS);
 	const changes = await serveItems(page);
 	await page.goto("/item/1");
 	await expectOpen(page, 1);
@@ -238,6 +248,7 @@ test("/ puts the focus in the search box, also from the drawer", async ({
 	page,
 	isMobile,
 }) => {
+	test.skip(isMobile, KEYS);
 	await serveItems(page);
 	await page.goto("/");
 	await expect(list(page).getByRole("link")).toHaveCount(3);
@@ -246,23 +257,22 @@ test("/ puts the focus in the search box, also from the drawer", async ({
 	await expect(search).toBeFocused();
 	// The slash is a shortcut, not typed.
 	await expect(search).toHaveValue("");
-	if (!isMobile) {
-		// Below 1200 px the drawer opens first.
-		await search.blur();
-		await page.setViewportSize({ width: 900, height: 800 });
-		await page.keyboard.press("/");
-		await expect(
-			page
-				.getByRole("dialog", { name: "Sources and views" })
-				.getByRole("searchbox"),
-		).toBeFocused();
-	}
+	// Below 1200 px the drawer opens first.
+	await search.blur();
+	await page.setViewportSize({ width: 900, height: 800 });
+	await page.keyboard.press("/");
+	await expect(
+		page
+			.getByRole("dialog", { name: "Sources and views" })
+			.getByRole("searchbox"),
+	).toBeFocused();
 });
 
 test("Shift+R refreshes all sources, Shift+A asks to mark all read", async ({
 	page,
 	isMobile,
 }) => {
+	test.skip(isMobile, KEYS);
 	await serveItems(page);
 	let refreshes = 0;
 	await page.route("/api/sources/refresh", (route) => {
@@ -282,11 +292,9 @@ test("Shift+R refreshes all sources, Shift+A asks to mark all read", async ({
 	await expect(dialog).toContainText("3 unread articles in Stream");
 	await dialog.getByRole("button", { name: "Cancel" }).click();
 
-	if (!isMobile) {
-		// The tooltips name the keys.
-		await page.getByRole("button", { name: "Mark all as read" }).hover();
-		await expect(page.getByRole("tooltip")).toHaveText(
-			"Mark all as read · Shift+A",
-		);
-	}
+	// The tooltips name the keys.
+	await page.getByRole("button", { name: "Mark all as read" }).hover();
+	await expect(page.getByRole("tooltip")).toHaveText(
+		"Mark all as read · Shift+A",
+	);
 });

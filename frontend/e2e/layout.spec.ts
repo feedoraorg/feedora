@@ -342,6 +342,10 @@ test("settled() waits for an overlay that is about to animate in", async ({
 	await page.setViewportSize({ width: 1000, height: 800 });
 	await open(page);
 	await page.getByRole("button", { name: "Show sidebar" }).click();
+	// The drawer opens as a transition, so it can mount after the click returns.
+	await expect(
+		page.getByRole("dialog", { name: "Sources and views" }),
+	).toBeAttached();
 	await settled(page);
 	expect(
 		await page.evaluate(() => ({

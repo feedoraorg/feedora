@@ -1,11 +1,9 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
-import { settled } from "./settled";
+import { expectAccessibleInBothSchemes } from "./axe";
 
 // The ui/ components on the test page built from e2e/ui-kit, served by the
 // backend with the app's headers. Each state opens one overlay, since axe only
 // checks what is in the page.
-const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
 const states: Record<string, (page: Page) => Promise<void>> = {
 	closed: async () => {},
@@ -46,32 +44,27 @@ const states: Record<string, (page: Page) => Promise<void>> = {
 	},
 };
 
-for (const colorScheme of ["light", "dark"] as const) {
-	for (const [state, open] of Object.entries(states)) {
-		test(`the UI kit has no accessibility violations (${colorScheme}, ${state})`, async ({
-			page,
-		}) => {
-			await page.emulateMedia({ colorScheme });
-			// Console errors include what the CSP blocks.
-			const errors: string[] = [];
-			page.on("pageerror", (error) => errors.push(error.message));
-			page.on("console", (message) => {
-				if (message.type() === "error") errors.push(message.text());
-			});
-
-			await page.goto("/ui-kit.html");
-			await expect(page.getByRole("heading", { name: "UI kit" })).toBeVisible();
-			await page.evaluate(() => document.fonts.ready);
-			await open(page);
-			await settled(page);
-
-			const results = await new AxeBuilder({ page })
-				.withTags(WCAG_TAGS)
-				.analyze();
-			expect(results.violations).toEqual([]);
-			expect(errors).toEqual([]);
+for (const [state, open] of Object.entries(states)) {
+	test(`the UI kit has no accessibility violations (${state})`, async ({
+		page,
+	}) => {
+		// Console errors include what the CSP blocks.
+		const errors: string[] = [];
+		page.on("pageerror", (error) => errors.push(error.message));
+		page.on("console", (message) => {
+			if (message.type() === "error") errors.push(message.text());
 		});
-	}
+
+		await page.goto("/ui-kit.html");
+		await expect(page.getByRole("heading", { name: "UI kit" })).toBeVisible();
+		await open(page);
+
+		await expectAccessibleInBothSchemes(page);
+		// A toast closes by itself after 6 s: it was there for both checks.
+		if (state === "toast")
+			await expect(page.getByRole("alertdialog")).toBeVisible();
+		expect(errors).toEqual([]);
+	});
 }
 
 test("a dialog keeps focus inside and returns it to its trigger", async ({
