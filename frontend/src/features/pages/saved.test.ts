@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { parseRoute } from "../../app/router";
-import { bookmarklet } from "./saved";
+import { bookmarklet, savedPageOf } from "./saved";
 
 /** Runs the bookmarklet on the page at `href`; the URL it opens. */
 function run(code: string, href: string): string {
@@ -31,5 +31,32 @@ describe("the Save to Feedora bookmarklet", () => {
 		expect(bookmarklet("https://reader.example.com")).toMatch(
 			/^javascript:\S+$/,
 		);
+	});
+});
+
+describe("savedPageOf", () => {
+	const sources = [
+		{ id: 1, kind: "rss" as const },
+		{ id: 2, kind: "pages" as const },
+	];
+	const appearance = (id: number, title: string) => ({
+		id,
+		title,
+		comments_url: null,
+	});
+
+	test("is null for an article that isn't in Saved pages", () => {
+		const item = { sources: [appearance(1, "Korben")] };
+		expect(savedPageOf(item, sources)).toBeNull();
+		expect(savedPageOf(item, undefined)).toBeNull();
+	});
+
+	test("names the source a page also in a feed stays in", () => {
+		const only = { sources: [appearance(2, "Saved pages")] };
+		const both = {
+			sources: [appearance(1, "Korben"), appearance(2, "Saved pages")],
+		};
+		expect(savedPageOf(only, sources)).toEqual({ staysIn: null });
+		expect(savedPageOf(both, sources)).toEqual({ staysIn: "Korben" });
 	});
 });

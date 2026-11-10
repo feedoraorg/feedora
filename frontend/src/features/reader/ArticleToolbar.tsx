@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import type { Key } from "react-aria-components";
-import { goBack, type ListRoute } from "../../app/router";
+import { goBack, type ListRoute, navigate } from "../../app/router";
 import { viewName } from "../../app/title";
 import type { Item, StateChange } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
@@ -22,6 +22,8 @@ import { Menu, MenuItem, MenuTrigger } from "../../ui/Menu";
 import { Toolbar } from "../../ui/Toolbar";
 import { useShownList } from "../list/shownList";
 import { type KnownState, knownState, useChangeState } from "../list/state";
+import { DeletePage } from "../pages/DeletePage";
+import { savedPageOf } from "../pages/saved";
 import { useSources } from "../sources/useSources";
 import { useStatus } from "../status/useStatus";
 import { copyText } from "./clipboard";
@@ -51,7 +53,10 @@ export function ArticleToolbar({
 				<UnreadLeft route={route} />
 			</span>
 			<StateButtons item={item} />
-			<EndButtons item={item} />
+			<EndButtons
+				item={item}
+				close={() => navigate({ ...route, itemId: null }, { replace: true })}
+			/>
 		</Toolbar>
 	);
 }
@@ -116,7 +121,10 @@ export function PhoneTopBar({
 					</span>
 				</PlainButton>
 			</span>
-			<EndButtons item={item} />
+			<EndButtons
+				item={item}
+				close={() => goBack({ ...route, itemId: null })}
+			/>
 		</Toolbar>
 	);
 }
@@ -369,13 +377,17 @@ function StateButtons({ item }: ToolbarProps) {
 	);
 }
 
-/** Open original and the ⋯ menu, at the bar's end. */
-function EndButtons({ item }: ToolbarProps) {
+/** Open original and the ⋯ menu, at the bar's end. `close` closes the
+    reader, as Back does on a phone, once its saved page is deleted. */
+function EndButtons({ item, close }: ToolbarProps & { close: () => void }) {
 	const changeState = useChangeState();
 	const changeText = useTextChange();
 	const timeZone = useStatus().data?.time_zone ?? "UTC";
+	const savedPage = savedPageOf(item, useSources().data);
+	const [isDeleting, setDeleting] = useState(false);
 	const onAction = (key: Key) => {
 		if (key === "read") changeState(item.id, { read: !item.read });
+		if (key === "deletePage") setDeleting(true);
 		if (key === "share") void share(item);
 		if (key === "copyMarkdown") void copyMarkdown(item, timeZone);
 		if (key === "useFeedText" || key === "refetch") changeText(item.id, key);
@@ -405,8 +417,19 @@ function EndButtons({ item }: ToolbarProps) {
 							{t(`reader.${change}`)}
 						</MenuItem>
 					))}
+					{savedPage && (
+						<MenuItem id="deletePage">{t("pages.delete")}</MenuItem>
+					)}
 				</Menu>
 			</MenuTrigger>
+			{isDeleting && savedPage && (
+				<DeletePage
+					item={item}
+					staysIn={savedPage.staysIn}
+					onClose={() => setDeleting(false)}
+					onDeleted={close}
+				/>
+			)}
 		</span>
 	);
 }

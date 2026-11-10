@@ -727,6 +727,16 @@ export interface paths {
 			response: SavedPage;
 		};
 	};
+	"/api/pages/{item_id}": {
+		delete: {
+			path: {
+				item_id: number;
+			};
+			query: never;
+			body: never;
+			response: null;
+		};
+	};
 	"/api/filters/hidden": {
 		get: {
 			path: never;

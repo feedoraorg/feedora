@@ -1,5 +1,11 @@
 import { expect, type Page, test } from "@playwright/test";
-import type { Preview, SavedPage, Source } from "../src/lib/apiTypes";
+import type {
+	Item,
+	ItemRow,
+	Preview,
+	SavedPage,
+	Source,
+} from "../src/lib/apiTypes";
 import { expectAccessibleInBothSchemes } from "./axe";
 import { serveStatus } from "./status";
 
@@ -25,6 +31,7 @@ function source(id: number, kind: Source["kind"], title: string): Source {
 }
 
 const SAVED_PAGES = source(9, "pages", "Saved pages");
+const BLOG = source(1, "rss", "A blog");
 
 /** Serves `sources`, previews from `preview`, and saves as the backend does;
     records the pages saved. */
@@ -216,4 +223,118 @@ test("the sidebar lists Saved pages first, only once it holds an article", async
 		await page.getByRole("button", { name: "Show sidebar" }).click();
 	}
 	await expect(list.getByRole("link")).toHaveText([/^Zz later/, /^A blog/]);
+});
+
+function article(id: number, sources: Source[]): Item {
+	return {
+		id,
+		title: `Article ${id}`,
+		url: `https://news.example.com/${id}`,
+		author: null,
+		published_at: null,
+		first_seen_at: "2026-11-09T08:00:00Z",
+		sources: sources.map(({ id, title }) => ({
+			id,
+			title,
+			comments_url: null,
+		})),
+		text: "Some text.",
+		content_from: "page",
+		has_feed_text: false,
+		lang: "en",
+		expected_seconds: 10,
+		read: false,
+		starred: true,
+		feedback: null,
+	};
+}
+
+/** Serves `items` in the list and the reader; records the saved pages
+    deleted. */
+async function serveArticles(page: Page, items: Item[]) {
+	const rows: ItemRow[] = items.map(({ id, title, url, read, starred }) => ({
+		id,
+		title,
+		url,
+		sources: [{ id: 9, title: "Saved pages" }],
+		published_at: null,
+		first_seen_at: "2026-11-09T08:00:00Z",
+		read,
+		starred,
+		label: null,
+	}));
+	await serveStatus(
+		page,
+		{},
+		[{ ...SAVED_PAGES, last_new_at: "2026-11-09T08:00:00Z" }, BLOG],
+		{ items: rows, next_cursor: null, newest: "newest-1" },
+	);
+	await page.route(/\/api\/items\/\d+$/, (route) => {
+		const id = Number(/\/items\/(\d+)/.exec(route.request().url())?.[1]);
+		return route.fulfill({ json: items.find((item) => item.id === id) });
+	});
+	// Opening an article marks it read.
+	await page.route(/\/api\/items\/\d+\/state$/, (route) =>
+		route.fulfill({ json: { read: true, starred: true, feedback: null } }),
+	);
+	const deleted: string[] = [];
+	await page.route(/\/api\/pages\/\d+$/, (route) => {
+		deleted.push(
+			`${route.request().method()} ${new URL(route.request().url()).pathname}`,
+		);
+		return route.fulfill({ status: 204 });
+	});
+	return deleted;
+}
+
+test("a saved page is deleted from the reader after a confirmation", async ({
+	page,
+}) => {
+	const deleted = await serveArticles(page, [article(42, [SAVED_PAGES])]);
+	await page.goto("/source/9/item/42");
+	await page.getByRole("button", { name: "More actions" }).click();
+	await page.getByRole("menuitem", { name: "Delete saved page" }).click();
+	const dialog = page.getByRole("alertdialog", {
+		name: "Delete this saved page?",
+	});
+	await expect(dialog).toContainText(
+		"The article is deleted with its text, even when starred.",
+	);
+	await expectAccessibleInBothSchemes(page);
+
+	await dialog.getByRole("button", { name: "Cancel" }).click();
+	await expect(dialog).toBeHidden();
+	expect(deleted).toEqual([]);
+
+	await page.getByRole("button", { name: "More actions" }).click();
+	await page.getByRole("menuitem", { name: "Delete saved page" }).click();
+	await dialog.getByRole("button", { name: "Delete" }).click();
+	await expect(page).toHaveURL("/source/9");
+	await expect(page.getByText("Saved page deleted")).toBeVisible();
+	expect(deleted).toEqual(["DELETE /api/pages/42"]);
+});
+
+test("a saved page also in a feed says it stays there", async ({ page }) => {
+	await serveArticles(page, [article(43, [BLOG, SAVED_PAGES])]);
+	await page.goto("/item/43");
+	await page.getByRole("button", { name: "More actions" }).click();
+	await page.getByRole("menuitem", { name: "Delete saved page" }).click();
+	await expect(
+		page.getByRole("alertdialog", { name: "Delete this saved page?" }),
+	).toContainText("It stays in A blog: only Saved pages loses it.");
+	await page.getByRole("button", { name: "Delete", exact: true }).click();
+	await expect(page.getByText("Saved page deleted")).toBeVisible();
+	await expect(page).toHaveURL("/");
+});
+
+test("a feed article can't be deleted alone", async ({ page }) => {
+	await serveArticles(page, [article(44, [BLOG])]);
+	await page.goto("/item/44");
+	await page.getByRole("button", { name: "More actions" }).click();
+	await expect(
+		page.getByRole("menuitem", { name: "Copy as Markdown" }),
+	).toBeVisible();
+	await expect(
+		page.getByRole("menuitem", { name: "Delete saved page" }),
+	).toHaveCount(0);
 });

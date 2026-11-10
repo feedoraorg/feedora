@@ -105,6 +105,34 @@ async def save_page(db: sqlite3.Connection, fetcher: Fetcher, url: str) -> Saved
     return Saved(stored.item_id, False, source_id)
 
 
+def delete_page(db: sqlite3.Connection, item_id: int) -> bool:
+    """Takes the article out of Saved pages: an article in no other source is
+    deleted with its text, state and search row; one also in a feed only loses
+    the Saved pages appearance. False when it isn't in Saved pages."""
+    with transaction(db):
+        row = db.execute(
+            "SELECT a.source_id, EXISTS (SELECT 1 FROM item_sources o"
+            "  WHERE o.item_id = a.item_id AND o.source_id != a.source_id)"
+            " FROM item_sources a JOIN sources s ON s.id = a.source_id"
+            " WHERE a.item_id = ? AND s.kind = ?",
+            (item_id, KIND),
+        ).fetchone()
+        if row is None:
+            return False
+        source_id, elsewhere = row
+        if elsewhere:
+            db.execute(
+                "DELETE FROM item_sources WHERE item_id = ? AND source_id = ?",
+                (item_id, source_id),
+            )
+        else:
+            # No foreign key reaches the search index.
+            db.execute("DELETE FROM items_fts WHERE rowid = ?", (item_id,))
+            # Cascades to its state and appearance.
+            db.execute("DELETE FROM items WHERE id = ?", (item_id,))
+        return True
+
+
 def _attach(db: sqlite3.Connection, key: str) -> Saved | None:
     """Adds the Saved pages appearance to the article with this key, if there is
     one, and shows it again if it was hidden."""

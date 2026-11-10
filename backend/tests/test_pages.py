@@ -370,3 +370,76 @@ def test_a_page_known_by_its_address_after_redirects_is_not_fetched_twice(run, c
     item_id, saved, count, kinds = run(site, body)
     assert (saved["item_id"], saved["known"]) == (item_id, True)
     assert (count, kinds) == (1, [("pages",), ("rss",)])
+
+
+def test_deleting_a_saved_page_deletes_the_article_and_keeps_the_source(run, call):
+    site = Site({PAGE_URL: httpx2.Response(200, headers=HTML, content=STORY)})
+
+    async def body(db, headers):
+        _, saved = await call(headers, "POST", "/api/pages", {"url": PAGE_URL})
+        item_id = saved["item_id"]
+        set_state(db, item_id, starred_at=NOW)
+        status, _ = await call(headers, "DELETE", f"/api/pages/{item_id}")
+        counts = db.execute(
+            "SELECT (SELECT count(*) FROM items), (SELECT count(*) FROM item_state),"
+            " (SELECT count(*) FROM item_sources),"
+            " (SELECT count(*) FROM items_fts WHERE items_fts MATCH 'plenty')"
+        ).fetchone()
+        _, sources = await call(headers, "GET", "/api/sources")
+        again, problem = await call(headers, "DELETE", f"/api/pages/{item_id}")
+        return status, counts, sources, again, problem["code"]
+
+    status, counts, sources, again, code = run(site, body)
+    assert status == 204
+    assert counts == (0, 0, 0, 0)
+    # Kept, with no article: the sidebar hides it.
+    [source] = sources
+    assert (source["kind"], source["unread"], source["last_new_at"]) == (
+        "pages",
+        0,
+        None,
+    )
+    assert (again, code) == (404, "not_found")
+
+
+def test_deleting_a_saved_page_also_in_a_feed_only_leaves_saved_pages(run, call):
+    site = Site({})
+
+    async def body(db, headers):
+        feed_id = add_source(db)
+        entry = Entry(guid="g1", url=PAGE_URL, title="From the feed")
+        item_id = store_entry(db, feed_id, entry, NOW).item_id
+        set_state(db, item_id, read_at=NOW, starred_at=NOW)
+        await call(headers, "POST", "/api/pages", {"url": PAGE_URL})
+        status, _ = await call(headers, "DELETE", f"/api/pages/{item_id}")
+        state = db.execute(
+            "SELECT read_at, starred_at FROM item_state WHERE item_id = ?", (item_id,)
+        ).fetchone()
+        kept = db.execute(
+            "SELECT (SELECT count(*) FROM items),"
+            " (SELECT count(*) FROM items_fts WHERE rowid = ?)",
+            (item_id,),
+        ).fetchone()
+        return status, appearances(db, item_id), state, kept
+
+    status, kinds, state, kept = run(site, body)
+    assert status == 204
+    assert kinds == [("rss",)]
+    assert kept == (1, 1)
+    assert state == ("2026-11-01T10:00:00Z", "2026-11-01T10:00:00Z")
+
+
+def test_only_saved_pages_can_be_deleted_one_by_one(run, call):
+    site = Site({})
+
+    async def body(db, headers):
+        entry = Entry(guid="g1", url=PAGE_URL, title="From the feed")
+        item_id = store_entry(db, add_source(db), entry, NOW).item_id
+        feed = await call(headers, "DELETE", f"/api/pages/{item_id}")
+        unknown = await call(headers, "DELETE", "/api/pages/999")
+        [items] = db.execute("SELECT count(*) FROM items").fetchone()
+        return feed, unknown, items
+
+    feed, unknown, items = run(site, body)
+    assert [(s, p["code"]) for s, p in (feed, unknown)] == [(404, "not_found")] * 2
+    assert items == 1

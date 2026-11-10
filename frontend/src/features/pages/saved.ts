@@ -1,7 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { navigate } from "../../app/router";
 import { api } from "../../lib/api";
-import type { SavedPage } from "../../lib/apiTypes";
+import type { Item, SavedPage, Source } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
 import { showToast } from "../../ui/toasts";
 import { ITEMS_KEY } from "../list/items";
@@ -43,4 +43,18 @@ export function openSaved(saved: SavedPage, { replace = false } = {}): void {
 export function bookmarklet(origin: string): string {
 	const save = JSON.stringify(`${origin}/save?url=`);
 	return `javascript:void(window.open(${save}+encodeURIComponent(location.href)))`;
+}
+
+/** Whether the article is in Saved pages, and if so the source it stays in
+    once deleted from there: null when it is only a saved page. */
+export function savedPageOf(
+	item: Pick<Item, "sources">,
+	sources: Pick<Source, "id" | "kind">[] | undefined,
+): { staysIn: string | null } | null {
+	const pages = sources?.find((source) => source.kind === "pages");
+	if (!pages || !item.sources.some((source) => source.id === pages.id)) {
+		return null;
+	}
+	const other = item.sources.find((source) => source.id !== pages.id);
+	return { staysIn: other?.title ?? null };
 }

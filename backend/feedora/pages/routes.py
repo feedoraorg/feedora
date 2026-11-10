@@ -8,7 +8,8 @@ from pydantic import BaseModel, Field
 from feedora.auth.sessions import Session, require_session
 from feedora.core.problems import Problem
 from feedora.items.extraction import EXTRACT_JOB
-from feedora.pages.saving import NotAPage, Unreachable, save_page
+from feedora.items.reader import ItemId
+from feedora.pages.saving import NotAPage, Unreachable, delete_page, save_page
 from feedora.sources.kinds import is_web
 from feedora.sources.routes import Source, load_sources
 
@@ -56,3 +57,11 @@ async def save(
         state.jobs.wake(EXTRACT_JOB)
     [source] = load_sources(state.db.writer, session.user_id, saved.source_id)
     return SavedPage(item_id=saved.item_id, known=saved.known, source=source)
+
+
+@router.delete("/{item_id}", status_code=204)
+async def delete(item_id: ItemId, request: Request) -> None:
+    """Delete the saved page: the article goes with its text and state, unless
+    another source has it too, where it stays."""
+    if not delete_page(request.app.state.db.writer, item_id):
+        raise Problem(404, "not_found", "This article isn't in Saved pages.")
