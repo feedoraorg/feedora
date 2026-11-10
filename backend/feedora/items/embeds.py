@@ -1,8 +1,12 @@
 """The extraction pre-pass: what trafilatura would lose, rewritten before it runs.
 
-An iframe of a known video host becomes a link card, a link whose text is
+An embed of a known video host becomes a link card, a link whose text is
 `▶ Video · <host>` to the video's own page; the reader recognizes it by that
-text. Any other iframe becomes a plain link. Nothing is ever framed, so nothing
+text. An embed is an iframe of the host's player, or a click-to-load
+placeholder: an element with a `data-*` attribute holding the player's address,
+for the iframe a click would add. The whole placeholder goes, with its
+thumbnail, button and consent note, unless it holds the article's own text. Any
+other iframe becomes a plain link. Nothing is ever framed, so nothing
 loads from the host until the link is followed. trafilatura drops a link that
 stands alone in a block as boilerplate, so a placeholder word holds the link's
 place through extraction, and the link replaces it in the Markdown.
@@ -23,9 +27,11 @@ from lxml.html import HtmlElement
 VIDEO = "▶ Video · {}"
 # Where lazy-loading pages keep an iframe's real address.
 _IFRAME_SOURCES = ("src", "data-src", "data-lazy-src")
-# Elements an iframe can sit in as part of a running text; elsewhere, its
+# Elements an embed can sit in as part of a running text; elsewhere, its
 # placeholder gets a paragraph of its own, which trafilatura keeps.
 _INLINE_PARENTS = {"p", "span", "em", "strong", "i", "b", "li", "td", "th"}
+# Elements of the article's own text, which no placeholder holds.
+_TEXT_BLOCKS = ("p", "h1", "h2", "h3", "h4", "h5", "h6")
 # Elements whose content can't hold a link.
 _NO_LINK_INSIDE = {"a", "code"}
 # A host name as DNS has it, the only kind a card names.
@@ -107,26 +113,39 @@ def _video_page(url: str) -> str | None:
     return watch(host, parts.path.rstrip("/"), parse_qs(parts.query))
 
 
+def _address(value: str, base_url: str) -> str | None:
+    """An attribute's value as a web address, when it is one."""
+    value = value.strip()
+    if not value:
+        return None
+    try:
+        url = urljoin(base_url, value)
+        parts = urlsplit(url)
+        parts.port  # noqa: B018 - raises on a port that is no number
+    except ValueError:
+        return None  # such as an unclosed `[` in the host
+    # An address urljoin() only filled in from the article's own, such as
+    # `https://` or `#`, shows nothing.
+    if (
+        parts.scheme in ("http", "https")
+        and parts.hostname
+        and urldefrag(url).url != urldefrag(base_url).url
+    ):
+        return url
+    return None
+
+
 def _iframe_url(iframe: HtmlElement, base_url: str) -> str | None:
     for attribute in _IFRAME_SOURCES:
-        value = (iframe.get(attribute) or "").strip()
-        if not value:
-            continue
-        try:
-            url = urljoin(base_url, value)
-            parts = urlsplit(url)
-            parts.port  # noqa: B018 - raises on a port that is no number
-        except ValueError:
-            continue  # such as an unclosed `[` in the host
-        # An address urljoin() only filled in from the article's own, such as
-        # `https://` or `#`, shows nothing.
-        if (
-            parts.scheme in ("http", "https")
-            and parts.hostname
-            and urldefrag(url).url != urldefrag(base_url).url
-        ):
+        url = _address(iframe.get(attribute) or "", base_url)
+        if url:
             return url
     return None
+
+
+def _card(page: str) -> str:
+    text = VIDEO.format(_bare(urlsplit(page).hostname or ""))
+    return f"[{text}]({_target(page)})"
 
 
 def _target(url: str) -> str:
@@ -147,8 +166,7 @@ def _link(iframe: HtmlElement, base_url: str) -> str | None:
         return None
     page = _video_page(url)
     if page:
-        text = VIDEO.format(_bare(urlsplit(page).hostname or ""))
-        return f"[{text}]({_target(page)})"
+        return _card(page)
     text = " ".join((iframe.get("title") or "").split()) or url
     return f"[{_text(text)}]({_target(url)})"
 
@@ -167,26 +185,42 @@ class Embeds:
         return markdown
 
 
-def _replace_iframe(iframe: HtmlElement, placeholder: str) -> None:
-    """Puts a placeholder in the iframe's place: a word of text, which
+def _placeholder_card(element: HtmlElement, base_url: str) -> str | None:
+    """The card a click-to-load placeholder becomes, or None when the element
+    is none: one of its `data-*` attributes holds a video player's address, and
+    it holds no text of the article."""
+    if element.tag == "iframe" or next(element.iter(*_TEXT_BLOCKS), None) is not None:
+        return None
+    for attribute, value in element.attrib.items():
+        if not attribute.startswith("data-"):
+            continue
+        url = _address(value, base_url)
+        page = _video_page(url) if url else None
+        if page:
+            return _card(page)
+    return None
+
+
+def _replace(element: HtmlElement, placeholder: str) -> None:
+    """Puts a placeholder in the element's place: a word of text, which
     trafilatura keeps where it would drop a lone link as boilerplate. In a link
     or code, which can't hold a link, it goes right after them."""
     outer = None
-    for ancestor in iframe.iterancestors():
+    for ancestor in element.iterancestors():
         if ancestor.tag in _NO_LINK_INSIDE:
             outer = ancestor
-    parent = iframe.getparent()
+    parent = element.getparent()
     if outer is not None:
-        holder = iframe.makeelement("span", {})
+        holder = element.makeelement("span", {})
         holder.text = f" {placeholder}"
         holder.tail, outer.tail = outer.tail, None
         outer.addnext(holder)
-        iframe.drop_tree()  # keeps the text that follows it
+        element.drop_tree()  # keeps the text that follows it
         return
-    holder = iframe.makeelement("span" if parent.tag in _INLINE_PARENTS else "p", {})
+    holder = element.makeelement("span" if parent.tag in _INLINE_PARENTS else "p", {})
     holder.text = placeholder
-    holder.tail = iframe.tail
-    parent.replace(iframe, holder)
+    holder.tail = element.tail
+    parent.replace(element, holder)
 
 
 def _sized(url: str, width: str, height: str) -> str:
@@ -210,10 +244,23 @@ def _keep_size(image: HtmlElement) -> None:
 def prepare(tree: HtmlElement, base_url: str) -> Embeds:
     """Rewrites a parsed page or feed fragment in place for extraction, and
     returns the links its extracted text gets back; `base_url` resolves relative
-    iframe addresses."""
+    embed addresses."""
     # A placeholder no article holds: a fresh nonce for each tree.
     nonce = secrets.token_hex(6)
     links: dict[str, str] = {}
+
+    def replace(element: HtmlElement, link: str) -> None:
+        placeholder = f"feedora{nonce}embed{len(links)}x"
+        links[placeholder] = link
+        _replace(element, placeholder)
+
+    # Placeholders first, outermost first: the iframe one may hold goes with it.
+    for element in list(tree.iter("*")):
+        if element.getparent() is None or element.getroottree().getroot() is not tree:
+            continue  # the page itself, or inside a placeholder already replaced
+        card = _placeholder_card(element, base_url)
+        if card:
+            replace(element, card)
     for iframe in list(tree.iter("iframe")):
         if iframe.getparent() is None:
             continue
@@ -221,9 +268,7 @@ def prepare(tree: HtmlElement, base_url: str) -> Embeds:
         if link is None:
             iframe.drop_tree()  # keeps the text that follows it
             continue
-        placeholder = f"feedora{nonce}embed{len(links)}x"
-        links[placeholder] = link
-        _replace_iframe(iframe, placeholder)
+        replace(iframe, link)
     for image in tree.iter("img"):
         _keep_size(image)
     return Embeds(links)

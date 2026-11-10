@@ -119,6 +119,58 @@ def test_a_peertube_card_keeps_the_instance_port_and_needs_a_real_host_name():
     assert link in lines
 
 
+# A click-to-load player as a French blog has it: the address is in a data
+# attribute, and the iframe only comes on click.
+CLICK_TO_LOAD = (
+    '<div class="youtube-container youtube-privacy" data-youtube-embed=""'
+    ' data-youtube-id="XOnk7eNtB04"'
+    ' data-youtube-source="https://www.youtube-nocookie.com/embed/XOnk7eNtB04">'
+    '<button class="yt-thumb" type="button" aria-label="Charger la vidéo">'
+    '<img class="yt-thumb-image" src="/maxresdefault.webp" alt="" width="1280"'
+    ' height="720" loading="lazy"><span class="yt-overlay" aria-hidden="true">'
+    '<span class="yt-msg">Charger la vidéo depuis YouTube</span></span></button>'
+    '<span class="yt-privacy-note">Ce clic autorise une connexion à Google.'
+    ' <a href="/cgu/#videos-integrees">En savoir plus</a></span></div>'
+)
+
+
+def test_a_click_to_load_player_becomes_a_card_without_its_chrome():
+    card = "[▶ Video · youtube.com](https://www.youtube.com/watch?v=XOnk7eNtB04)"
+    for markdown in (page(CLICK_TO_LOAD), fragment(CLICK_TO_LOAD)):
+        assert card in markdown.splitlines()
+        for chrome in ("maxresdefault", "Charger", "Google", "En savoir plus"):
+            assert chrome not in markdown
+
+
+def test_a_placeholder_holding_its_iframe_gives_one_card():
+    html = (
+        '<div data-embed="https://player.vimeo.com/video/1">'
+        '<iframe src="https://player.vimeo.com/video/1"></iframe></div>'
+    )
+    assert fragment(html).count("▶ Video") == 1
+
+
+def test_a_data_address_that_is_no_known_player_changes_nothing():
+    html = (
+        '<p>See <span data-src="https://cdn.example.com/clip.mp4"'
+        ' data-page="https://www.youtube.com/watch?v=abc">a caption</span>.</p>'
+    )
+    markdown = fragment(html)
+    assert "See a caption." in markdown
+    assert "▶ Video" not in markdown
+
+
+def test_a_wrapper_with_the_article_text_is_never_a_placeholder():
+    html = (
+        '<div data-video="https://www.youtube.com/embed/abc">'
+        "<h2>The talk</h2><p>What was said.</p></div>"
+    )
+    markdown = fragment(html)
+    assert "The talk" in markdown
+    assert "What was said." in markdown
+    assert "▶ Video" not in markdown
+
+
 @pytest.mark.parametrize(
     "src",
     ["https://[oops/", "https://e.example.com:http/", "https://e.example.com:99999/"],
