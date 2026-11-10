@@ -26,3 +26,30 @@ export async function drag(page: Page, target: Locator, dx: number, dy = 0) {
 	});
 	await touch.detach();
 }
+
+/** Taps `target` twice at `at`, a point within it as fractions of its width
+    and height, the second tap `gap` ms after the first finger lifts.
+    Chromium's touch input, as `drag`. */
+export async function doubleTap(
+	page: Page,
+	target: Locator,
+	at = { x: 0.5, y: 0.5 },
+	gap = 100,
+) {
+	const box = await target.boundingBox();
+	if (!box) throw new Error("not visible");
+	const point = [{ x: box.x + box.width * at.x, y: box.y + box.height * at.y }];
+	const touch = await page.context().newCDPSession(page);
+	for (const wait of [gap, 0]) {
+		await touch.send("Input.dispatchTouchEvent", {
+			type: "touchStart",
+			touchPoints: point,
+		});
+		await touch.send("Input.dispatchTouchEvent", {
+			type: "touchEnd",
+			touchPoints: [],
+		});
+		if (wait) await page.waitForTimeout(wait);
+	}
+	await touch.detach();
+}

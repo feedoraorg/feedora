@@ -145,13 +145,14 @@ function StepButton({ step, steps }: { step: Step; steps: Steps }) {
 
 /** The phone's bottom bar: Previous, the state toggles and Next. It hides
     while the article scrolls on, and comes back on scrolling up. Pulling
-    past the article's end or top opens the next or previous article too. */
+    past the article's end or top opens the next or previous article too,
+    and so does double-tapping the right or left half of its text. */
 export function PhoneBottomBar({ item, route, pane }: BottomBarProps) {
 	const hidden = useHiddenOnScroll(pane);
 	const steps = useSteps(item, route);
 	const { previous, next } = steps.neighbor;
 	const hint = useRef<HTMLDivElement>(null);
-	usePull(pane, hint, {
+	useGestures(pane, hint, {
 		can: steps.can,
 		onPull: (step) => steps.open(step, false),
 	});
@@ -192,9 +193,13 @@ export function PhoneBottomBar({ item, route, pane }: BottomBarProps) {
 	);
 }
 
+// How long the label says there is no article that way, after a double-tap.
+const NONE_SHOWN = 1500;
+
 /** Opens the previous or next article on pulling past the article's top or
-    end (pull.ts), loaded with the phone's bar. */
-function usePull(
+    end (pull.ts) or on double-tapping its text (doubleTap.ts), both loaded
+    with the phone's bar. */
+function useGestures(
 	pane: RefObject<HTMLElement | null>,
 	hint: RefObject<HTMLElement | null>,
 	target: PullTarget,
@@ -207,14 +212,35 @@ function usePull(
 		const element = pane.current;
 		if (!element) return;
 		let current = true;
-		let stop: (() => void) | undefined;
-		import("./pull").then(
-			({ listenForPull }) => {
+		const stops: (() => void)[] = [];
+		let hide: ReturnType<typeof setTimeout> | undefined;
+		// The pull's label, unfilled, as when pulling where there is nothing.
+		const showNone = (step: Step) => {
+			const shown = hint.current;
+			if (!shown) return;
+			clearTimeout(hide);
+			shown.dataset.pull = step;
+			shown.style.setProperty("--pull", "0");
+			shown.removeAttribute("data-armed");
+			hide = setTimeout(() => shown.removeAttribute("data-pull"), NONE_SHOWN);
+		};
+		// A new touch takes the label over, for a pull or another double-tap.
+		const keepLabel = () => clearTimeout(hide);
+		element.addEventListener("touchstart", keepLabel, { passive: true });
+		Promise.all([import("./pull"), import("./doubleTap")]).then(
+			([{ listenForPull }, { listenForDoubleTap }]) => {
 				if (!current) return;
-				stop = listenForPull(
-					element,
-					() => hint.current,
-					() => latest.current,
+				stops.push(
+					listenForPull(
+						element,
+						() => hint.current,
+						() => latest.current,
+					),
+					listenForDoubleTap(element, () => ({
+						can: latest.current.can,
+						onTap: latest.current.onPull,
+						onNone: showNone,
+					})),
 				);
 			},
 			// Opening the article again retries; the buttons still work.
@@ -222,7 +248,9 @@ function usePull(
 		);
 		return () => {
 			current = false;
-			stop?.();
+			clearTimeout(hide);
+			element.removeEventListener("touchstart", keepLabel);
+			for (const stop of stops) stop();
 		};
 	}, [pane, hint]);
 }

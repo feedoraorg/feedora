@@ -64,6 +64,9 @@
 	--pad: var(--space-8);
 
 	padding: var(--pad);
+	/* A double-tap changes article (doubleTap.ts), so the browser mustn't
+	   zoom on it; pinching still zooms. */
+	touch-action: manipulation;
 }
 
 @media (width < 768px) {
