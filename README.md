@@ -35,13 +35,27 @@ docker compose up -d
 
 Feedora listens on port 8080. `compose.yaml` runs it as a non-root user on a read-only root filesystem with no capabilities; it writes only to `/data` and a temporary `/tmp` in memory.
 
+### Configuration
+
+These environment variables configure the deployment; `.env.example` and `compose.yaml` carry the usual ones. Everything else is a setting in the app.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `FEEDORA_PUBLIC_URL` | required | The URL you open Feedora at, such as `https://feedora.example.com` |
+| `FEEDORA_SECRET_KEY` | unset: Feedora generates `/data/secret.key` | Encrypts the AI provider keys stored in the database. If set, at least 32 characters, such as the output of `openssl rand -base64 32` |
+| `TZ` | `UTC` | The IANA time zone for schedules and dates, such as `Europe/Paris` |
+| `FEEDORA_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR` or `CRITICAL` |
+| `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY` | unset | An outbound proxy for all of Feedora's requests |
+
+Without `FEEDORA_SECRET_KEY`, Feedora writes 32 random bytes, in base64, to `/data/secret.key` on its first start, readable only by its user, and reuses them. To keep the secret out of `/data`, copy the file's content into `FEEDORA_SECRET_KEY`; the variable wins over the file. If the secret changes or is lost, the AI provider keys saved with it can no longer be read: Feedora says so on the System page, and each key must be entered again.
+
 ### Reverse proxy
 
 Put Feedora behind your reverse proxy, which terminates TLS and forwards to port 8080, and set `FEEDORA_PUBLIC_URL` to the URL you open it at, such as `https://feedora.example.com`. Until the 1.0 security review, keep it on a private network, for example behind a VPN. Docker publishes port 8080 on every interface of the host, past its firewall: if the proxy runs on the same host, outside Docker, change the port line to `"127.0.0.1:8080:8080"`.
 
 ### Data and backups
 
-Everything Feedora keeps is in `/data`, the `data` volume in `compose.yaml` (Docker names it `feedora_data` when the folder is `feedora`): the database `feedora.db` and, later, downloaded models and audio. To back it up, stop the container and copy the volume, or take a snapshot of the filesystem it lives on, then start the container again. To restore, stop the container, put the database back at `/data/feedora.db` and start it. An older copy is upgraded when Feedora starts; a copy made by a newer Feedora is refused.
+Everything Feedora keeps is in `/data`, the `data` volume in `compose.yaml` (Docker names it `feedora_data` when the folder is `feedora`): the database `feedora.db`, the secret key `secret.key` unless `FEEDORA_SECRET_KEY` is set, and, later, downloaded models and audio. Keep the secret key with the database: without it the AI provider keys in a restored copy can't be read. To back it up, stop the container and copy the volume, or take a snapshot of the filesystem it lives on, then start the container again. To restore, stop the container, put the database back at `/data/feedora.db` and start it. An older copy is upgraded when Feedora starts; a copy made by a newer Feedora is refused.
 
 Before it upgrades an existing database, Feedora copies it to `/data/backups/pre-<version>.db`, named after the schema version it upgrades to, and keeps only that latest copy once the upgrade succeeds. If an upgrade fails, Feedora stops without changing the data that step touched, logs why, and keeps the copy: to go back to the previous Feedora version, stop the container, put the copy at `/data/feedora.db` and start the previous version.
 

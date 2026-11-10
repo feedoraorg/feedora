@@ -291,6 +291,8 @@
 	"system.needsAttention": "Needs attention",
 	"system.loadFailed": "Couldn't load: {error}",
 	"system.notices": "Notices",
+	"system.secretChanged": "Secret key changed",
+	"system.secretChangedHelp": "Feedora's secret key changed on {time}, so the AI provider keys saved before can no longer be read. Enter each provider's key again; until then, that provider's AI features are unavailable.",
 	"system.timeZone": "Time zone",
 	"system.timeZoneHelp": "Feedora uses {app}, this device {device}: times in Feedora follow {app}. Set TZ in the container's environment to change it.",
 	"system.sources": "Sources",

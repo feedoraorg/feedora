@@ -1,12 +1,14 @@
 """`GET /api/status`, polled by the frontend every 60 s. Notices join it with
 their features."""
 
+from datetime import datetime
 from importlib.metadata import version
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel
 
+from feedora.ai.secrets import secret_changed_at
 from feedora.auth.sessions import Session, require_session
 from feedora.core.db import snapshot
 from feedora.items import counts
@@ -38,6 +40,9 @@ class Status(BaseModel):
     # The articles newer than `since`, for the "N new" banner; null without it.
     new: counts.Counts | None
     jobs: list[JobProgress]
+    # When Feedora found that its secret key changed, so the AI provider keys
+    # stored before must be entered again; null while they can be read.
+    secret_changed_at: datetime | None
 
 
 @router.get("/status")
@@ -53,6 +58,7 @@ async def status(
         starred = counts.starred_count(db, session.user_id)
         newest = newest_marker(db)
         new = counts.new_counts(db, session.user_id, after) if after else None
+        changed = secret_changed_at(db)
     return Status(
         version=VERSION,
         time_zone=request.app.state.config.tz.key,
@@ -64,4 +70,5 @@ async def status(
             JobProgress(name=job.name, backlog=job.backlog, failing=job.failing)
             for job in request.app.state.jobs.jobs
         ],
+        secret_changed_at=changed,
     )

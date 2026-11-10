@@ -369,6 +369,7 @@ export type Status = {
 	newest: string | null;
 	new: Counts | null;
 	jobs: JobProgress[];
+	secret_changed_at: string | null;
 };
 
 export type SystemOverview = {

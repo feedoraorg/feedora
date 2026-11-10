@@ -94,3 +94,14 @@ def test_invalid_port(port):
 def test_invalid_log_level():
     with pytest.raises(ConfigError, match="FEEDORA_LOG_LEVEL"):
         load_config({**PUBLIC_URL, "FEEDORA_LOG_LEVEL": "VERBOSE"})
+
+
+def test_secret_key_is_optional():
+    assert load_config(PUBLIC_URL).secret_key is None
+    assert load_config({**PUBLIC_URL, "FEEDORA_SECRET_KEY": ""}).secret_key is None
+
+
+def test_short_secret_key_stops_startup_without_showing_it():
+    with pytest.raises(ConfigError, match="at least 32 characters") as e:
+        load_config({**PUBLIC_URL, "FEEDORA_SECRET_KEY": "s3cr3t-but-short"})
+    assert "s3cr3t" not in str(e.value)

@@ -67,6 +67,7 @@ def test_status_returns_the_version_the_time_zone_and_empty_counts(run, app, asg
             {"name": "icons", "backlog": 0, "failing": False},
             {"name": "housekeeping", "backlog": 0, "failing": False},
         ],
+        "secret_changed_at": None,
     }
 
 

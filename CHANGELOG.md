@@ -4,6 +4,10 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 ## Unreleased
 
+### Added
+
+- `FEEDORA_SECRET_KEY`, at least 32 characters, or else `/data/secret.key`, which Feedora generates on its first start, holds the secret that encrypts the AI provider keys. If it changes, the System page says so, since the keys saved with the old one must be entered again.
+
 ## 0.1.0 - 2026-11-10
 
 ### Added

@@ -16,6 +16,7 @@ from starlette.middleware.gzip import GZipMiddleware
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from feedora import prompts
+from feedora.ai.secrets import SecretError, start_secrets
 from feedora.auth import account, login, setup
 from feedora.auth.limiter import LoginLimiter
 from feedora.auth.origin import check_origin
@@ -148,6 +149,14 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
         log.critical(
             "Database not usable, Feedora stops", extra={"fields": {"error": e}}
         )
+        raise
+    try:
+        app.state.secrets = start_secrets(app.state.db.writer, app.state.config)
+    except SecretError as e:
+        log.critical(
+            "Secret key not usable, Feedora stops", extra={"fields": {"error": e}}
+        )
+        app.state.db.close()
         raise
     prompts.load()
     app.state.database_lock = database.start(app.state.config.data_dir)

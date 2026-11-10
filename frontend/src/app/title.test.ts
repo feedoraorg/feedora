@@ -30,6 +30,7 @@ const status: Status = {
 	newest: null,
 	new: null,
 	jobs: [],
+	secret_changed_at: null,
 };
 
 test("the title shows the view's unread count, hidden at 0", () => {

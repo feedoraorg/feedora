@@ -48,8 +48,10 @@ def second_user(db) -> tuple[int, dict[str, str]]:
 
 
 def stored(db):
+    # Without the check value every start stores (test_secrets.py).
     return db.execute(
-        "SELECT user_id, key, value_json FROM settings ORDER BY key"
+        "SELECT user_id, key, value_json FROM settings"
+        " WHERE key != 'secret_check' ORDER BY key"
     ).fetchall()
 
 

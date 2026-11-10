@@ -291,6 +291,8 @@
 	"system.needsAttention": "À vérifier",
 	"system.loadFailed": "Impossible de charger : {error}",
 	"system.notices": "Avis",
+	"system.secretChanged": "Clé secrète modifiée",
+	"system.secretChangedHelp": "La clé secrète de Feedora a changé le {time} : les clés des fournisseurs d’IA enregistrées auparavant ne peuvent plus être lues. Saisissez à nouveau la clé de chaque fournisseur ; d’ici là, les fonctions d’IA de ce fournisseur sont indisponibles.",
 	"system.timeZone": "Fuseau horaire",
 	"system.timeZoneHelp": "Feedora utilise {app}, cet appareil {device} : les heures dans Feedora suivent {app}. Définissez TZ dans l’environnement du conteneur pour le changer.",
 	"system.sources": "Sources",

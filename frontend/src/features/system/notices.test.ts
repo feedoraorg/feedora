@@ -28,19 +28,33 @@ describe("timeZoneDiffers", () => {
 
 describe("systemNeedsAttention", () => {
 	const job = { name: "fetch", backlog: 0, failing: false };
+	const kept = { secret_changed_at: null };
 
 	it("is false while every loop works and the zones match", () => {
-		const status = { jobs: [job], time_zone: "UTC" };
+		const status = { jobs: [job], time_zone: "UTC", ...kept };
 		expect(systemNeedsAttention(status, "UTC", WINTER)).toBe(false);
 	});
 
 	it("is true when a loop's last pass failed", () => {
-		const status = { jobs: [job, { ...job, failing: true }], time_zone: "UTC" };
+		const status = {
+			jobs: [job, { ...job, failing: true }],
+			time_zone: "UTC",
+			...kept,
+		};
 		expect(systemNeedsAttention(status, "UTC", WINTER)).toBe(true);
 	});
 
 	it("is true when the time zones differ", () => {
-		const status = { jobs: [job], time_zone: "Asia/Tokyo" };
+		const status = { jobs: [job], time_zone: "Asia/Tokyo", ...kept };
+		expect(systemNeedsAttention(status, "UTC", WINTER)).toBe(true);
+	});
+
+	it("is true when the secret key changed", () => {
+		const status = {
+			jobs: [job],
+			time_zone: "UTC",
+			secret_changed_at: "2026-11-10T18:00:00Z",
+		};
 		expect(systemNeedsAttention(status, "UTC", WINTER)).toBe(true);
 	});
 });

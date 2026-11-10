@@ -5,13 +5,15 @@ Everything else is a setting stored in the database.
 
 import logging
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 DEFAULT_PORTS = {"http": 80, "https": 443}
 LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")
+# The shortest FEEDORA_SECRET_KEY, or content of /data/secret.key.
+SECRET_MIN_LENGTH = 32
 
 
 class ConfigError(Exception):
@@ -26,6 +28,8 @@ class Config:
     port: int
     log_level: int
     tz: ZoneInfo
+    # None: the secret is in, or generated into, /data/secret.key.
+    secret_key: str | None = field(default=None, repr=False)
 
 
 def load_config(env: Mapping[str, str]) -> Config:
@@ -36,6 +40,7 @@ def load_config(env: Mapping[str, str]) -> Config:
         port=_port(env.get("FEEDORA_PORT") or "8080"),
         log_level=_log_level(env.get("FEEDORA_LOG_LEVEL") or "INFO"),
         tz=_tz(env.get("TZ") or "UTC"),
+        secret_key=_secret_key(env.get("FEEDORA_SECRET_KEY", "").strip() or None),
     )
 
 
@@ -103,6 +108,18 @@ def _log_level(value: str) -> int:
             f"FEEDORA_LOG_LEVEL must be one of {', '.join(LOG_LEVELS)}, got {value!r}"
         )
     return logging.getLevelNamesMapping()[name]
+
+
+def _secret_key(value: str | None) -> str | None:
+    # Stripped like the file's content, so moving it here keeps the same key.
+    if value is not None and len(value) < SECRET_MIN_LENGTH:
+        # Never the value itself: the message goes to the log.
+        raise ConfigError(
+            f"FEEDORA_SECRET_KEY must be at least {SECRET_MIN_LENGTH} characters, "
+            f"got {len(value)}; `openssl rand -base64 32` makes one, or leave it "
+            "unset to keep it in /data/secret.key"
+        )
+    return value
 
 
 def _tz(value: str) -> ZoneInfo:

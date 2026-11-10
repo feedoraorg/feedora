@@ -104,11 +104,13 @@ async function serveSystem(
 	page: Page,
 	overview: SystemOverview,
 	timeZone = "UTC",
+	secretChangedAt: string | null = null,
 ) {
 	await serveStatus(
 		page,
 		{
 			time_zone: timeZone,
+			secret_changed_at: secretChangedAt,
 			jobs: overview.loops.map(({ name, backlog, failing }) => ({
 				name,
 				backlog,
@@ -210,6 +212,32 @@ test.describe("on a device in another time zone", () => {
 			).toBeVisible();
 		}
 	});
+});
+
+test("a changed secret key asks for the AI provider keys again", async ({
+	page,
+}, testInfo) => {
+	const working = {
+		...OVERVIEW,
+		loops: OVERVIEW.loops.map((loop) => ({ ...loop, failing: false })),
+	};
+	await serveSystem(page, working, "UTC", "2026-11-06T08:00:00Z");
+	await page.goto("/system");
+	const notices = page.getByRole("region", { name: "Notices" });
+	await expect(notices).toContainText("Secret key changed");
+	await expect(notices).toContainText(
+		"Feedora's secret key changed on Nov 6, 2026, 8:00 AM",
+	);
+	if (testInfo.project.name === "desktop") {
+		await expect(
+			page
+				.getByRole("link", { name: /System/ })
+				.getByRole("img", { name: "Needs attention" }),
+		).toBeVisible();
+	}
+	await settled(page);
+	const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+	expect(results.violations).toEqual([]);
 });
 
 test("System shows no dot while every job works", async ({ page }) => {

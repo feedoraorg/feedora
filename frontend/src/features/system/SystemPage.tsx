@@ -79,16 +79,31 @@ export function SystemPage({ header }: { header: PageHeader }) {
 }
 
 function Notices({ status }: { status: Status }) {
+	const { locale } = useLocale();
 	const device = deviceTimeZone();
-	if (!timeZoneDiffers(status.time_zone, device, Date.now())) return null;
+	const zoneDiffers = timeZoneDiffers(status.time_zone, device, Date.now());
+	const secretChanged = status.secret_changed_at;
+	if (!zoneDiffers && !secretChanged) return null;
 	return (
 		<Group title={t("system.notices")}>
-			<div className={styles.item}>
-				<p className={styles.name}>{t("system.timeZone")}</p>
-				<p className={styles.detail}>
-					{t("system.timeZoneHelp", { app: status.time_zone, device })}
-				</p>
-			</div>
+			{secretChanged && (
+				<div className={styles.item}>
+					<p className={styles.name}>{t("system.secretChanged")}</p>
+					<p className={styles.detail}>
+						{t("system.secretChangedHelp", {
+							time: formatDate(secretChanged, status.time_zone, locale),
+						})}
+					</p>
+				</div>
+			)}
+			{zoneDiffers && (
+				<div className={styles.item}>
+					<p className={styles.name}>{t("system.timeZone")}</p>
+					<p className={styles.detail}>
+						{t("system.timeZoneHelp", { app: status.time_zone, device })}
+					</p>
+				</div>
+			)}
 		</Group>
 	);
 }
