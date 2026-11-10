@@ -305,6 +305,35 @@ test("list and reader share the width from 768 px, one shows at a time below", a
 	await expect(reader).toBeHidden();
 });
 
+// index.html draws the page behind a phone's system bars, so Android's
+// navigation bar shows the page's background; content stays clear of them.
+test("the panes and the drawer stay clear of a phone's system bars", async ({
+	page,
+}) => {
+	const [top, bottom, height] = [24, 40, 800];
+	await page.setViewportSize({ width: WIDTHS.phone, height });
+	const cdp = await page.context().newCDPSession(page);
+	await cdp.send("Emulation.setSafeAreaInsetsOverride", {
+		insets: { top, bottom },
+	});
+	await open(page);
+	const within = async (box: { y: number; height: number } | null) => {
+		expect(box?.y).toBeGreaterThanOrEqual(top);
+		expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(
+			height - bottom,
+		);
+	};
+	await within(
+		await page.getByRole("region", { name: "Articles" }).boundingBox(),
+	);
+
+	await page.getByRole("button", { name: "Show sidebar" }).click();
+	const drawer = page.getByRole("dialog", { name: "Sources and views" });
+	await expect(drawer).toBeVisible();
+	await settled(page);
+	await within(await drawer.boundingBox());
+});
+
 test("settled() waits for an overlay that is about to animate in", async ({
 	page,
 }) => {

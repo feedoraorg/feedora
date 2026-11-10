@@ -6,7 +6,9 @@
 	z-index: 50;
 	display: grid;
 	place-items: center;
-	padding: var(--space-4);
+	/* Clear of a phone's system bars, which the scrim runs behind. */
+	padding: calc(var(--space-4) + env(safe-area-inset-top)) var(--space-4)
+		calc(var(--space-4) + env(safe-area-inset-bottom));
 	background: var(--color-scrim);
 }
 

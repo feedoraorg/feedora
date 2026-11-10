@@ -2,10 +2,13 @@
    sidebar becomes a drawer), one pane at a time below. The breakpoint of
    1200 px is also in useSidebar.ts. */
 
+/* The page draws behind a phone's status and navigation bars (index.html):
+   the panes end clear of them, and the padding shows the page's background. */
 .shell {
 	display: grid;
 	grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
 	block-size: 100dvh;
+	padding-block: env(safe-area-inset-top) env(safe-area-inset-bottom);
 }
 
 .sidebar,

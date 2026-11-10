@@ -72,13 +72,10 @@
 		--pad: var(--space-4);
 	}
 
-	/* The end of the article scrolls clear of the bottom bar. */
+	/* The end of the article scrolls clear of the bottom bar; the pane
+	   already ends above the system's (Shell.module.css). */
 	.article {
-		--end: calc(
-			var(--space-12) +
-			var(--bottom-bar-height) +
-			env(safe-area-inset-bottom)
-		);
+		--end: calc(var(--space-12) + var(--bottom-bar-height));
 	}
 }
 

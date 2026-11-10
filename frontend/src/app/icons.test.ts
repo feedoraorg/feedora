@@ -208,11 +208,19 @@ describe("web app manifest", () => {
 		});
 	});
 
-	// Android paints the installed app's navigation bar and splash screen
-	// with background_color, read at install, so it can't follow the theme.
-	test("paints the navigation bar dark and the toolbar light", () => {
+	// background_color only paints Android's launch screen, matching the
+	// dark theme; the page's theme-color meta tags follow the theme.
+	test("launches on the dark background, toolbar light", () => {
 		expect(manifest.background_color).toBe(darkBg);
 		expect(manifest.theme_color).toBe(lightBg);
+	});
+
+	// Android's navigation bar then shows the page's background, whatever
+	// the theme; Shell.module.css keeps the panes clear of the bars.
+	test("index.html draws the page behind the system bars", () => {
+		expect(indexHtml).toContain(
+			'<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />',
+		);
 	});
 
 	// app/boot.ts finds them by data-scheme when a theme is pinned.

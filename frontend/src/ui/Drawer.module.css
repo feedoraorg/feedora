@@ -18,6 +18,8 @@
 	inset-block: 0;
 	inset-inline-start: 0;
 	inline-size: min(18rem, 85vw);
+	/* Its background runs behind a phone's system bars, its content not. */
+	padding-block: env(safe-area-inset-top) env(safe-area-inset-bottom);
 	background: var(--color-bg-subtle);
 	box-shadow: var(--shadow-overlay);
 	outline: 1px solid transparent;
