@@ -6,9 +6,11 @@ on:
   push:
     branches: [main]
 
+# A new push cancels the run before it, on main too: the newest commit holds
+# every change merged before it, and each was tested on its PR.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -21,6 +23,7 @@ jobs:
   tested:
     if: ${{ github.event_name == 'push' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: read
       actions: read
@@ -42,13 +45,15 @@ jobs:
             echo "passed=true" >> "$GITHUB_OUTPUT"
           fi
 
-  # Backend and frontend checks in one job, then the Docker image: together
-  # they take about 3 minutes, well inside the e2e job's time, and a job is
-  # billed by the started minute. The fast checks come first.
+  # Backend and frontend checks in one job, then the timing checks and the
+  # Docker image: a job is billed by the started minute, and this one would
+  # otherwise end minutes before e2e. The fast checks come first. The time
+  # limits are about twice the slowest run.
   checks:
     needs: [tested]
     if: ${{ !cancelled() && !github.event.pull_request.draft && needs.tested.outputs.passed != 'true' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7
@@ -85,9 +90,30 @@ jobs:
         working-directory: frontend
       - run: uv run pytest
         working-directory: backend
-      # amd64 only, the runner's platform; release images are built for arm64 too.
-      - uses: docker/setup-buildx-action@v4
-      - uses: docker/build-push-action@v7
+      # The checks that time the app (playwright.config.ts), one at a time and
+      # before the Docker build, so that nothing competes for the CPU. They
+      # build the frontend and start the backend serving it.
+      - run: npx playwright install --with-deps chromium
+        working-directory: frontend
+      - run: >-
+          npx playwright test --no-deps --workers=1
+          --project="desktop interactions" --project="phone interactions"
+          --project=lighthouse
+        working-directory: frontend
+      # What a failure left (error context, Lighthouse output), to read a
+      # flake from CI.
+      - if: ${{ failure() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: timing-test-results
+          path: frontend/test-results/
+          retention-days: 7
+      # The image, unless the repository variable IMAGE is 0. amd64 only, the
+      # runner's platform; release images are built for arm64 too.
+      - if: ${{ vars.IMAGE != '0' }}
+        uses: docker/setup-buildx-action@v4
+      - if: ${{ vars.IMAGE != '0' }}
+        uses: docker/build-push-action@v7
         with:
           context: .
           load: true
@@ -95,30 +121,15 @@ jobs:
           tags: ghcr.io/feedoraorg/feedora:latest
           cache-from: type=gha
           cache-to: type=gha,mode=max
-      - name: The image has SQLite 3.43 or later and the tz database
-        run: >-
-          docker run --rm ghcr.io/feedoraorg/feedora:latest python -c
-          "import sqlite3, zoneinfo;
-          print('SQLite', sqlite3.sqlite_version);
-          assert sqlite3.sqlite_version_info >= (3, 43), 'SQLite is older than 3.43';
-          print(len(zoneinfo.available_timezones()), 'time zones');
-          zoneinfo.ZoneInfo('Europe/Paris')"
-      - name: The image starts healthy with compose.yaml
-        env:
-          FEEDORA_PUBLIC_URL: http://localhost:8080
-        run: |
-          docker compose up --no-build --wait --wait-timeout 90
-          # The frontend build is in the image.
-          curl --fail --silent --show-error http://localhost:8080/ | grep --quiet '<div id="root">'
-      - if: ${{ failure() }}
-        run: docker compose logs
-        env:
-          FEEDORA_PUBLIC_URL: http://localhost:8080
+      - name: The image has SQLite 3.43 or later and the tz database, and starts healthy with compose.yaml
+        if: ${{ vars.IMAGE != '0' }}
+        run: .github/check-image.sh
 
   e2e:
     needs: [tested]
     if: ${{ !cancelled() && !github.event.pull_request.draft && needs.tested.outputs.passed != 'true' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: frontend
@@ -136,23 +147,12 @@ jobs:
       - run: uv sync --locked
         working-directory: backend
       - run: npm ci
-      # Chromium is kept between runs while the lockfile is unchanged; the
-      # system libraries it needs are installed on every runner.
-      - id: chromium
-        uses: actions/cache@v6
-        with:
-          path: ~/.cache/ms-playwright
-          key: chromium-${{ runner.os }}-${{ hashFiles('frontend/package-lock.json') }}
-      - if: ${{ steps.chromium.outputs.cache-hit != 'true' }}
-        run: npx playwright install --with-deps chromium
-      - if: ${{ steps.chromium.outputs.cache-hit == 'true' }}
-        run: npx playwright install-deps chromium
-      # Builds the frontend and starts the backend serving it, then runs the
-      # interaction and Lighthouse checks after the other tests
-      # (playwright.config.ts).
-      - run: npx playwright test
-      # What a failure left (error context, screenshots, Lighthouse output),
-      # to read a flake from CI.
+      - run: npx playwright install --with-deps chromium
+      # Builds the frontend and starts the backend serving it. The checks that
+      # time the app run in the checks job.
+      - run: npx playwright test --project=desktop --project=phone
+      # What a failure left (error context, screenshots), to read a flake from
+      # CI.
       - if: ${{ failure() }}
         uses: actions/upload-artifact@v7
         with:
@@ -164,6 +164,7 @@ jobs:
     if: ${{ !cancelled() && !github.event.pull_request.draft }}
     needs: [tested, checks, e2e]
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - if: >-
           ${{ needs.tested.outputs.passed != 'true'
@@ -186,16 +187,17 @@ jobs:
           retention-days: 14
           overwrite: true
 
-  # Only after ci passes. Runs on main never overlap and a running one is never
-  # cancelled, so edge ends at the newest main that passed. The repository
-  # variable EDGE set to off turns it off.
+  # Only after ci passes. Runs on main never overlap and a newer one cancels
+  # the one before it, so edge ends at the newest main that passed. The
+  # repository variable IMAGE set to 0 turns it off.
   edge:
     # needs.ci.result, since a skipped job further up would otherwise skip this one.
     if: >-
-      ${{ !cancelled() && needs.ci.result == 'success' && vars.EDGE != 'off'
+      ${{ !cancelled() && needs.ci.result == 'success' && vars.IMAGE != '0'
       && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     needs: [ci]
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
       packages: write

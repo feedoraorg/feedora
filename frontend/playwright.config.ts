@@ -15,7 +15,8 @@ export default defineConfig({
 	testDir: "e2e",
 	forbidOnly: !!process.env.CI,
 	// Two at a time on CI's 2 cores: the tests mostly wait for the browser.
-	// The checks that time the app still run alone, after the others.
+	// The checks that time the app still run alone: after the others here, in
+	// a job of their own steps on CI (--no-deps --workers=1).
 	workers: 2,
 	reporter: process.env.CI ? "github" : "list",
 	use: { baseURL: URL },
