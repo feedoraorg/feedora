@@ -81,7 +81,11 @@ export function ReaderPane({ route, timeZone, className }: ReaderPaneProps) {
 	}, []);
 
 	return (
-		<section ref={pane} className={className} aria-label={t("pane.reader")}>
+		<section
+			ref={pane}
+			className={`${className ?? ""} ${styles.pane}`}
+			aria-label={t("pane.reader")}
+		>
 			<p ref={status} role="status" className={styles.announce} />
 			<Fragment key={shownId ?? "none"}>
 				{shownId === null ? (
@@ -203,7 +207,7 @@ function Article({ route, id, timeZone, pane, announce }: ArticleProps) {
 	return (
 		<>
 			{isPhone ? (
-				<PhoneTopBar item={item} route={route} />
+				<PhoneTopBar item={item} route={route} pane={pane} />
 			) : (
 				<ArticleToolbar item={item} route={route} />
 			)}

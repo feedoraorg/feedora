@@ -6,6 +6,7 @@ import { viewName } from "../../app/title";
 import type { Item, StateChange } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
 import { useShortcut } from "../../lib/shortcuts";
+import { PlainButton } from "../../ui/Button";
 import { IconButton, IconLink, IconToggle } from "../../ui/IconButton";
 import {
 	ArrowLeftIcon,
@@ -78,11 +79,17 @@ function UnreadLeft({ route }: { route: ListRoute }) {
 	);
 }
 
-/** The phone's top bar: Back to the list, Open original and ⋯. */
+/** The phone's top bar: Back to the list, Open original and ⋯. Once the
+    article's title scrolls under the bar, the bar shows it in place of
+    "12 left", and pressing it scrolls back to the top (Reader.module.css). */
 export function PhoneTopBar({
 	item,
 	route,
-}: ToolbarProps & { route: ListRoute }) {
+	pane,
+}: ToolbarProps & {
+	route: ListRoute;
+	pane: RefObject<HTMLElement | null>;
+}) {
 	return (
 		<Toolbar label={t("reader.topBar")} className={styles.toolbar}>
 			<IconButton
@@ -90,7 +97,25 @@ export function PhoneTopBar({
 				icon={<ArrowLeftIcon />}
 				onPress={() => goBack({ ...route, itemId: null })}
 			/>
-			<UnreadLeft route={route} />
+			<span className={styles.barMiddle}>
+				<UnreadLeft route={route} />
+				<PlainButton
+					className={styles.barTitle}
+					aria-label={t("reader.toTop", { title: item.title })}
+					onPress={() =>
+						pane.current?.scrollTo({
+							top: 0,
+							behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
+								? "instant"
+								: "smooth",
+						})
+					}
+				>
+					<span lang={item.lang ?? undefined} dir="auto">
+						{item.title}
+					</span>
+				</PlainButton>
+			</span>
 			<EndButtons item={item} />
 		</Toolbar>
 	);

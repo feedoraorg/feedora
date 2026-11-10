@@ -940,6 +940,44 @@ test.describe("on the phone", () => {
 		await expect(heading).toHaveText("First");
 	});
 
+	test("the title shows in the top bar once it scrolls away, and pressing it scrolls back up", async ({
+		page,
+	}) => {
+		await serveItems(page, [
+			item(1, { title: "A long title", text: TEXT.repeat(8) }),
+		]);
+		await page.route(isStatus, (route) =>
+			route.fulfill({
+				json: status({ unread: { stream: 3, sources: [], saved: [] } }),
+			}),
+		);
+		await page.goto("/item/1");
+		const heading = reader(page).getByRole("heading", { level: 2 });
+		await expect(heading).toHaveText("A long title");
+		const bar = reader(page).getByRole("toolbar", { name: "Article options" });
+		const toTop = bar.getByRole("button", {
+			name: "A long title, back to the top",
+		});
+		// The opacity is on the whole of "12 left", around its visible text.
+		const left = bar.getByText(/^\d+ left$/).locator("..");
+		// Out of reach while the article's own title shows.
+		await expect(toTop).toBeHidden();
+		await expect(left).toHaveCSS("opacity", "1");
+
+		await reader(page).evaluate((pane) => pane.scrollTo(0, 400));
+		await expect(toTop).toBeVisible();
+		await expect(toTop).toHaveCSS("opacity", "1");
+		await expect(left).toHaveCSS("opacity", "0");
+		await expectAccessibleInBothSchemes(page);
+
+		await toTop.click();
+		await expect
+			.poll(() => reader(page).evaluate((pane) => pane.scrollTop))
+			.toBe(0);
+		await expect(toTop).toBeHidden();
+		await expect(left).toHaveCSS("opacity", "1");
+	});
+
 	test("Next and Previous keep the focus and announce the title", async ({
 		page,
 	}) => {

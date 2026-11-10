@@ -16,6 +16,103 @@
 	background: var(--color-bg);
 }
 
+/* The phone's top bar shows the article's title once its own one has
+   scrolled under the bar, in place of "12 left". A scroll-driven animation
+   follows the title's way out, so the swap tracks the finger with no
+   script; a browser without them shows "12 left" only, as before. The
+   title is hidden, so out of reach, until it starts to show. */
+.pane {
+	timeline-scope: --title;
+}
+
+.title {
+	view-timeline: --title block;
+	view-timeline-inset: var(--bar-height) 0;
+}
+
+.barMiddle {
+	display: grid;
+	flex: 1;
+	align-items: center;
+	min-inline-size: 0;
+	block-size: 100%;
+
+	& > * {
+		grid-area: 1 / 1;
+	}
+}
+
+.barTitle {
+	justify-self: start;
+	max-inline-size: 100%;
+	padding: 0 var(--space-1);
+	border: 0;
+	border-radius: var(--radius-sm);
+	background: none;
+	color: var(--color-text);
+	font: inherit;
+	font-size: var(--text-sm);
+	font-weight: var(--weight-semibold);
+	line-height: var(--leading-snug);
+	text-align: start;
+	cursor: pointer;
+	visibility: hidden;
+	opacity: 0;
+
+	& > span {
+		display: -webkit-box;
+		overflow: hidden;
+		overflow-wrap: anywhere;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+	}
+
+	&[data-focus-visible] {
+		box-shadow: var(--focus-ring);
+	}
+}
+
+@supports (animation-timeline: view()) {
+	.barTitle,
+	.barMiddle > .left {
+		animation: bar-title-show linear both;
+		animation-timeline: --title;
+		animation-range: exit 50% exit 100%;
+	}
+
+	/* "12 left" fades out first, so that the two never overlap. */
+	.barMiddle > .left {
+		animation-name: bar-left-hide;
+		animation-range: exit 0% exit 50%;
+	}
+
+	/* No fade: the title shows once its own one is gone. */
+	@media (prefers-reduced-motion: reduce) {
+		.barTitle,
+		.barMiddle > .left {
+			animation-timing-function: steps(1, end);
+		}
+	}
+}
+
+@keyframes bar-title-show {
+	from {
+		visibility: hidden;
+		opacity: 0;
+	}
+
+	to {
+		visibility: visible;
+		opacity: 1;
+	}
+}
+
+@keyframes bar-left-hide {
+	to {
+		opacity: 0;
+	}
+}
+
 .toolbarEnd {
 	display: flex;
 	gap: var(--space-1);

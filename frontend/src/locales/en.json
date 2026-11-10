@@ -24,6 +24,7 @@
 	"reader.toolbar": "Article actions",
 	"reader.topBar": "Article options",
 	"reader.back": "Back to the list",
+	"reader.toTop": "{title}, back to the top",
 	"reader.previous": "Previous article",
 	"reader.next": "Next article",
 	"reader.pull.next": "Next: {title}",

@@ -20,6 +20,15 @@ export function Button({ variant = "secondary", ...props }: ButtonProps) {
 	);
 }
 
+/** A button that looks like its content, styled by the caller: text that
+    also acts. */
+export function PlainButton({
+	className,
+	...props
+}: Omit<AriaButtonProps, "className" | "style"> & { className?: string }) {
+	return <AriaButton {...props} className={className} />;
+}
+
 /** A link that looks like a button and downloads its target, which the
     browser saves as it arrives, outside the app's router. */
 export function DownloadButton({

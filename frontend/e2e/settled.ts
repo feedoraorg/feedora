@@ -9,7 +9,10 @@ import type { Page } from "@playwright/test";
  * frames after it mounts before it shows (in case a focused field opens the
  * on-screen keyboard), hidden meanwhile by inline styles (among them a
  * transparent `mask-image`, which visually hidden text does not use) and
- * without `data-entering`. */
+ * without `data-entering`.
+ *
+ * Animations that follow the scroll (the phone's top bar) never finish, so
+ * only those that run in time count. */
 export async function settled(page: Page): Promise<void> {
 	await page.waitForFunction(
 		() =>
@@ -23,7 +26,10 @@ export async function settled(page: Page): Promise<void> {
 	);
 	await page.evaluate(() =>
 		Promise.all(
-			document.getAnimations().map((animation) => animation.finished),
+			document
+				.getAnimations()
+				.filter((animation) => animation.timeline instanceof DocumentTimeline)
+				.map((animation) => animation.finished),
 		),
 	);
 }
