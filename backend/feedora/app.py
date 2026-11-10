@@ -15,6 +15,7 @@ from starlette.datastructures import MutableHeaders
 from starlette.middleware.gzip import GZipMiddleware
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from feedora import prompts
 from feedora.auth import account, login, setup
 from feedora.auth.limiter import LoginLimiter
 from feedora.auth.origin import check_origin
@@ -148,6 +149,7 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
             "Database not usable, Feedora stops", extra={"fields": {"error": e}}
         )
         raise
+    prompts.load()
     app.state.database_lock = database.start(app.state.config.data_dir)
     app.state.login_limiter = LoginLimiter()
     app.state.requests = reset.Requests()
