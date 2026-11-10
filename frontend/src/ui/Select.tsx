@@ -1,10 +1,13 @@
 import {
 	Select as AriaSelect,
 	Button,
+	Collection,
 	FieldError,
+	Header,
 	Label,
 	ListBox,
 	ListBoxItem,
+	ListBoxSection,
 	Popover,
 	SelectValue,
 	Text,
@@ -16,6 +19,12 @@ import { useOpenState } from "./openState";
 import overlay from "./Popover.module.css";
 import styles from "./Select.module.css";
 
+export type OptionGroup<K extends string> = {
+	id: string;
+	label: string;
+	options: readonly Option<K>[];
+};
+
 export type SelectProps<K extends string> = {
 	/** The visible label; or name the select with `aria-labelledby`, or with
 	    `aria-label` where its options say what it chooses. */
@@ -23,8 +32,13 @@ export type SelectProps<K extends string> = {
 	"aria-label"?: string;
 	"aria-labelledby"?: string;
 	"aria-describedby"?: string;
-	options: readonly Option<K>[];
-	value?: K;
+	/** The choices, or `groups` of them under a heading each. */
+	options?: readonly Option<K>[];
+	groups?: readonly OptionGroup<K>[];
+	/** Shown until a choice is made. */
+	placeholder?: string;
+	/** null for no choice yet. */
+	value?: K | null;
 	defaultValue?: K;
 	onChange?: (value: K) => void;
 	description?: string;
@@ -35,10 +49,20 @@ export type SelectProps<K extends string> = {
 	name?: string;
 };
 
+function item<K extends string>(option: Option<K>) {
+	return (
+		<ListBoxItem className={styles.option} textValue={option.label}>
+			<span className={styles.value}>{option.label}</span>
+			<CheckIcon />
+		</ListBoxItem>
+	);
+}
+
 /** A single choice from a list too long for radio buttons. */
 export function Select<K extends string>({
 	label,
-	options,
+	options = [],
+	groups,
 	onChange,
 	description,
 	errorMessage,
@@ -70,14 +94,20 @@ export function Select<K extends string>({
 			)}
 			<FieldError className={field.error}>{errorMessage}</FieldError>
 			<Popover className={`${overlay.popover} ${styles.popover}`}>
-				<ListBox className={styles.list} items={options}>
-					{(option) => (
-						<ListBoxItem className={styles.option} textValue={option.label}>
-							<span className={styles.value}>{option.label}</span>
-							<CheckIcon />
-						</ListBoxItem>
-					)}
-				</ListBox>
+				{groups ? (
+					<ListBox className={styles.list} items={groups}>
+						{(group) => (
+							<ListBoxSection className={styles.section}>
+								<Header className={styles.header}>{group.label}</Header>
+								<Collection items={group.options}>{item}</Collection>
+							</ListBoxSection>
+						)}
+					</ListBox>
+				) : (
+					<ListBox className={styles.list} items={options}>
+						{item}
+					</ListBox>
+				)}
 			</Popover>
 		</AriaSelect>
 	);

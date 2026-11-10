@@ -7,7 +7,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 ### Added
 
 - `FEEDORA_SECRET_KEY`, at least 32 characters, or else `/data/secret.key`, which Feedora generates on its first start, holds the secret that encrypts the AI provider keys. If it changes, the System page says so, since the keys saved with the old one must be entered again.
-- Settings > AI providers lists the AI services Feedora can call, each with its base URL and its key shown only by its last 4 characters, or "Re-enter key" when the secret changed. Test connection says how many models a provider offers, or why it failed. A provider a model setting still uses can't be deleted, and the dialog says which setting to change first.
+- Settings > AI providers lists the AI services Feedora can call, any OpenAI-compatible endpoint, each with its base URL and its key shown only by its last 4 characters, or "Re-enter key" when the secret changed. Add one from a preset (Anthropic, Google Gemini, OpenAI, OpenRouter, or LM Studio and Ollama on your network) or as Custom, edit it, and replace or remove its key. Test connection says how many models a provider offers, or why it failed. A provider a model setting still uses can't be deleted, and the dialog says which setting to change first.
 
 ## 0.1.0 - 2026-11-10
 

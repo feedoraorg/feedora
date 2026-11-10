@@ -1,7 +1,54 @@
 import { expect, test } from "vitest";
 import { setCatalog } from "../../lib/i18n";
 import fr from "../../locales/fr.json";
-import { inUseMessage, keyLabel } from "./providers";
+import {
+	hostRange,
+	inUseMessage,
+	keyLabel,
+	PRESET_GROUPS,
+	presetOf,
+	urlProblem,
+} from "./providers";
+
+test("groups the presets by where they run, each sorted by name", () => {
+	expect(
+		PRESET_GROUPS.map(({ id, presets }) => [id, presets.map((p) => p.name)]),
+	).toEqual([
+		["cloud", ["Anthropic", "Google Gemini", "OpenAI", "OpenRouter"]],
+		["local", ["LM Studio", "Ollama"]],
+		["other", [""]],
+	]);
+	for (const { presets } of PRESET_GROUPS) {
+		const names = presets.map((preset) => preset.name);
+		expect(names).toEqual(names.toSorted((a, b) => a.localeCompare(b)));
+	}
+});
+
+test("a preset fills a name and a base URL, Custom none", () => {
+	expect(presetOf("openai")).toEqual({
+		id: "openai",
+		name: "OpenAI",
+		baseUrl: "https://api.openai.com/v1",
+	});
+	expect(presetOf("ollama")?.baseUrl).toBe("http://<host>:11434/v1");
+	expect(presetOf("custom")).toEqual({ id: "custom", name: "", baseUrl: "" });
+	expect(presetOf("nope")).toBeUndefined();
+});
+
+test("finds the host a local preset leaves to type", () => {
+	expect(hostRange("http://<host>:1234/v1")).toEqual([7, 13]);
+	expect(hostRange("https://api.openai.com/v1")).toBeNull();
+});
+
+test("checks the base URL before it is sent", () => {
+	expect(urlProblem("")).toBe("missing");
+	expect(urlProblem("  ")).toBe("missing");
+	expect(urlProblem("api.openai.com/v1")).toBe("scheme");
+	expect(urlProblem("ftp://example.com")).toBe("scheme");
+	expect(urlProblem("http://<host>:11434/v1")).toBe("host");
+	expect(urlProblem(" HTTPS://api.openai.com/v1 ")).toBeNull();
+	expect(urlProblem("http://192.168.1.20:1234/v1")).toBeNull();
+});
 
 test("shows a key by its last characters, or asks for it again", () => {
 	const provider = { key_last4: "abcd", needs_key: false };

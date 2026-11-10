@@ -29,6 +29,7 @@ type Sent = { method: string; path: string; body: unknown };
 async function serveProviders(page: Page, stored: Provider[] = []) {
 	let providers = stored.map((provider) => ({ ...provider }));
 	const sent: Sent[] = [];
+	let nextId = 10;
 	await page.route(
 		(url) => url.pathname.startsWith("/api/providers"),
 		(route) => {
@@ -39,6 +40,18 @@ async function serveProviders(page: Page, stored: Provider[] = []) {
 			if (method !== "GET") sent.push({ method, path, body });
 			const [, , , id, action] = path.split("/");
 			const provider = providers.find((p) => p.id === Number(id));
+			if (path === "/api/providers" && method === "POST") {
+				const created: Provider = {
+					id: nextId++,
+					name: body.name,
+					base_url: body.base_url,
+					key_last4: body.api_key ? body.api_key.slice(-4) : null,
+					needs_key: false,
+					used_by: [],
+				};
+				providers.push(created);
+				return route.fulfill({ status: 201, json: created });
+			}
 			if (path === "/api/providers") return route.fulfill({ json: providers });
 			if (!provider) return route.fulfill({ status: 404 });
 			if (action === "test") {
@@ -88,6 +101,65 @@ async function open(page: Page, stored: Provider[] = []) {
 	return { sent, section };
 }
 
+test("a preset fills the name and base URL, and a Local one selects the host", async ({
+	page,
+}) => {
+	const { sent, section } = await open(page);
+	await expect(section).toContainText("No provider yet.");
+	await section.getByRole("button", { name: "Add provider" }).click();
+	const dialog = page.getByRole("dialog", { name: "Add provider" });
+
+	await dialog.getByRole("button", { name: /Preset/ }).click();
+	const list = page.getByRole("listbox");
+	await expect(list.getByRole("presentation")).toHaveText([
+		"Cloud",
+		"Local",
+		"Other",
+	]);
+	await expect(list.getByRole("option")).toHaveText([
+		"Anthropic",
+		"Google Gemini",
+		"OpenAI",
+		"OpenRouter",
+		"LM Studio",
+		"Ollama",
+		"Custom",
+	]);
+	await expectAccessibleInBothSchemes(page, { screenshot: "presets" });
+	await list.getByRole("option", { name: "Ollama" }).click();
+
+	const url = dialog.getByLabel("Base URL");
+	await expect(dialog.getByLabel("Name")).toHaveValue("Ollama");
+	await expect(url).toHaveValue("http://<host>:11434/v1");
+	await expect(url).toBeFocused();
+	expect(
+		await url.evaluate((input: HTMLInputElement) =>
+			input.value.slice(input.selectionStart ?? 0, input.selectionEnd ?? 0),
+		),
+	).toBe("<host>");
+
+	// Not sent while <host> is left in.
+	await dialog.getByRole("button", { name: "Add provider" }).click();
+	await expect(dialog.getByText("Replace <host> with")).toBeVisible();
+	expect(sent).toEqual([]);
+	await expectAccessibleInBothSchemes(page, { screenshot: "add" });
+
+	await url.fill("http://192.168.1.20:11434/v1");
+	await dialog.getByRole("button", { name: "Add provider" }).click();
+	await expect(dialog).toBeHidden();
+	expect(sent).toEqual([
+		{
+			method: "POST",
+			path: "/api/providers",
+			body: { name: "Ollama", base_url: "http://192.168.1.20:11434/v1" },
+		},
+	]);
+	const card = section.getByRole("listitem");
+	await expect(card).toContainText("Ollama");
+	await expect(card).toContainText("http://192.168.1.20:11434/v1");
+	await expect(card).toContainText("No key");
+});
+
 test("each provider shows its key, and Test connection the models or the error", async ({
 	page,
 }) => {
@@ -106,6 +178,53 @@ test("each provider shows its key, and Test connection the models or the error",
 		"Enter this provider's key again.",
 	);
 	await expectAccessibleInBothSchemes(page, { screenshot: "providers" });
+});
+
+test("Edit keeps the key, replaces it, or removes it", async ({ page }) => {
+	const { sent, section } = await open(page, [OPENAI]);
+	const card = section.getByRole("listitem");
+	await card.getByRole("button", { name: "Edit" }).click();
+	let dialog = page.getByRole("dialog", { name: "Edit OpenAI" });
+	await expect(dialog.getByLabel("Name")).toBeFocused();
+	await expect(dialog.getByRole("group", { name: "API key" })).toContainText(
+		"Key ••••abcd",
+	);
+	await expectAccessibleInBothSchemes(page, { screenshot: "edit" });
+	await dialog.getByRole("button", { name: "Replace" }).click();
+	await expect(dialog.getByLabel("API key")).toBeFocused();
+	await dialog.getByLabel("API key").fill("sk-new-wxyz");
+	await dialog.getByRole("button", { name: "Save" }).click();
+	await expect(dialog).toBeHidden();
+	await expect(card).toContainText("Key ••••wxyz");
+
+	await card.getByRole("button", { name: "Edit" }).click();
+	dialog = page.getByRole("dialog", { name: "Edit OpenAI" });
+	await dialog.getByRole("button", { name: "Remove" }).click();
+	await expect(dialog).toContainText("The key is removed when you save.");
+	// Keep key undoes it, and Remove comes back where the focus is.
+	await dialog.getByRole("button", { name: "Keep key" }).click();
+	await expect(dialog.getByRole("button", { name: "Remove" })).toBeFocused();
+	await dialog.getByRole("button", { name: "Remove" }).click();
+	await expect(dialog.getByRole("button", { name: "Keep key" })).toBeFocused();
+	await dialog.getByLabel("Name").fill("OpenAI work");
+	await dialog.getByRole("button", { name: "Save" }).click();
+	await expect(dialog).toBeHidden();
+	await expect(card).toContainText("No key");
+
+	const base_url = OPENAI.base_url;
+	expect(sent).toEqual([
+		{
+			method: "PATCH",
+			path: "/api/providers/1",
+			body: { name: "OpenAI", base_url, api_key: "sk-new-wxyz" },
+		},
+		{
+			method: "PATCH",
+			path: "/api/providers/1",
+			body: { name: "OpenAI work", base_url },
+		},
+		{ method: "DELETE", path: "/api/providers/1/key", body: null },
+	]);
 });
 
 test("Delete asks first, and names the setting that still uses it", async ({
@@ -133,10 +252,28 @@ test("Delete asks first, and names the setting that still uses it", async ({
 	await expect(dialog).toBeHidden();
 	await expect(section.getByRole("listitem")).toHaveCount(1);
 	await expect(
-		page.getByRole("heading", { name: "AI providers", level: 2 }),
+		section.getByRole("button", { name: "Add provider" }),
 	).toBeFocused();
 	expect(sent.map(({ method, path }) => `${method} ${path}`)).toEqual([
 		"DELETE /api/providers/1",
 		"DELETE /api/providers/2",
+	]);
+});
+
+test("a key to re-enter can be replaced or removed", async ({ page }) => {
+	const { sent, section } = await open(page, [LOCAL]);
+	const card = section.getByRole("listitem");
+	await card.getByRole("button", { name: "Edit" }).click();
+	const dialog = page.getByRole("dialog", { name: "Edit LM Studio" });
+	await expect(dialog.getByRole("group", { name: "API key" })).toContainText(
+		"Re-enter key",
+	);
+	await dialog.getByRole("button", { name: "Remove" }).click();
+	await dialog.getByRole("button", { name: "Save" }).click();
+	await expect(dialog).toBeHidden();
+	await expect(card).toContainText("No key");
+	expect(sent.map(({ method, path }) => `${method} ${path}`)).toEqual([
+		"PATCH /api/providers/2",
+		"DELETE /api/providers/2/key",
 	]);
 });

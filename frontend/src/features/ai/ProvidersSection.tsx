@@ -1,29 +1,37 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useId, useState } from "react";
+import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { useLocale } from "react-aria-components";
 import { ApiError, api } from "../../lib/api";
 import type { Provider } from "../../lib/apiTypes";
 import { plural, t } from "../../lib/i18n";
 import { Button } from "../../ui/Button";
 import { Dialog, DialogActions, DialogTrigger } from "../../ui/Dialog";
+import { Select } from "../../ui/Select";
+import { TextField } from "../../ui/TextField";
 import { FormError, messageOf } from "../settings/AccountSection";
 import { Group } from "../settings/Rows";
 import settings from "../settings/Settings.module.css";
 import styles from "./Providers.module.css";
-import { inUseMessage, keyLabel } from "./providers";
+import {
+	hostRange,
+	inUseMessage,
+	keyLabel,
+	PRESET_GROUPS,
+	presetOf,
+	urlProblem,
+} from "./providers";
 
 const PROVIDERS_KEY = ["providers"] as const;
-// The section's heading, from SettingsPage.
-const HEADING = "providers-title";
 
-/** The AI providers, each with Test connection and Delete. */
+/** The AI providers, each with Test connection, Edit and Delete, and Add. */
 export function ProvidersSection() {
 	const providers = useQuery({
 		queryKey: PROVIDERS_KEY,
 		queryFn: ({ signal }) => api("get", "/api/providers", { signal }),
 	});
 	// Once a deleted provider's card is gone, with its dialog and the button
-	// the dialog would give the focus back to, the focus goes to the heading.
+	// the dialog would give the focus back to, the focus goes to Add provider.
+	const addId = useId();
 	const [deletes, setDeletes] = useState(0);
 	const count = providers.data?.length;
 	useEffect(() => {
@@ -31,12 +39,12 @@ export function ProvidersSection() {
 		let frame = requestAnimationFrame(() => {
 			frame = requestAnimationFrame(() => {
 				if (document.activeElement === document.body) {
-					document.getElementById(HEADING)?.focus();
+					document.getElementById(addId)?.focus();
 				}
 			});
 		});
 		return () => cancelAnimationFrame(frame);
-	}, [deletes, count]);
+	}, [deletes, count, addId]);
 	if (!providers.data) {
 		return (
 			providers.isError && (
@@ -64,6 +72,15 @@ export function ProvidersSection() {
 					))}
 				</ul>
 			)}
+			{/* A card's width, the button its own. */}
+			<div>
+				<DialogTrigger>
+					<Button id={addId}>{t("providers.add")}</Button>
+					<Dialog title={t("providers.add")}>
+						{(close) => <ProviderForm onDone={close} onCancel={close} />}
+					</Dialog>
+				</DialogTrigger>
+			</div>
 		</Group>
 	);
 }
@@ -135,6 +152,22 @@ function ProviderCard({
 				>
 					{t("providers.test")}
 				</Button>
+				<DialogTrigger>
+					<Button aria-describedby={id}>{t("providers.edit")}</Button>
+					<Dialog title={t("providers.editTitle", { name: provider.name })}>
+						{(close) => (
+							<ProviderForm
+								provider={provider}
+								onDone={() => {
+									close();
+									// A new address or key needs a new test.
+									test.reset();
+								}}
+								onCancel={close}
+							/>
+						)}
+					</Dialog>
+				</DialogTrigger>
 				<DialogTrigger onOpenChange={() => remove.reset()}>
 					<Button aria-describedby={id}>{t("providers.delete")}</Button>
 					<Dialog
@@ -161,5 +194,244 @@ function ProviderCard({
 				</DialogTrigger>
 			</div>
 		</li>
+	);
+}
+
+// How long after a preset is picked the select's returning focus moves on.
+const HOST_WAIT = 1000;
+
+/** Focuses the base URL field `id` with its `<host>` selected, if it has one. */
+function selectHost(id: string) {
+	const input = document.getElementById(id);
+	if (!(input instanceof HTMLInputElement)) return;
+	const range = hostRange(input.value);
+	if (!range) return;
+	input.focus();
+	input.setSelectionRange(...range);
+}
+
+// A stored key stays unless it is replaced or removed.
+type KeyChange = "keep" | "replace" | "remove";
+
+/** Adds a provider, or edits `provider`. A preset fills the name and the base
+    URL; the key is write-only. */
+function ProviderForm({
+	provider,
+	onDone,
+	onCancel,
+}: {
+	provider?: Provider;
+	onDone: () => void;
+	onCancel: () => void;
+}) {
+	const queryClient = useQueryClient();
+	const { locale } = useLocale();
+	const urlId = useId();
+	const [preset, setPreset] = useState<string | null>(null);
+	const [name, setName] = useState(provider?.name ?? "");
+	const [baseUrl, setBaseUrl] = useState(provider?.base_url ?? "");
+	const [key, setKey] = useState("");
+	// A stored key, even one to re-enter, stays until replaced or removed.
+	const hasKey = provider?.key_last4 != null || Boolean(provider?.needs_key);
+	const [keyChange, setKeyChange] = useState<KeyChange>(
+		hasKey ? "keep" : "replace",
+	);
+	// Field errors show once the form was sent.
+	const [sent, setSent] = useState(false);
+	// A Local preset leaves `<host>` selected in the base URL, for typing. The
+	// select gives the focus back to its button once its list has closed, on a
+	// touch screen a while later: that focus moves on to the host too.
+	const [hostPicks, setHostPicks] = useState(0);
+	const hostPending = useRef(false);
+	const presetRef = useRef<HTMLDivElement>(null);
+	useEffect(() => {
+		const preset = presetRef.current;
+		if (!preset) return;
+		// A native listener: React's focus events also come from the select's
+		// list, which is in a portal outside this element.
+		const onFocusIn = () => {
+			if (!hostPending.current) return;
+			hostPending.current = false;
+			selectHost(urlId);
+		};
+		preset.addEventListener("focusin", onFocusIn);
+		return () => preset.removeEventListener("focusin", onFocusIn);
+	}, [urlId]);
+	useEffect(() => {
+		if (hostPicks === 0) return;
+		const frame = requestAnimationFrame(() => selectHost(urlId));
+		const timer = setTimeout(() => {
+			hostPending.current = false;
+		}, HOST_WAIT);
+		return () => {
+			cancelAnimationFrame(frame);
+			clearTimeout(timer);
+		};
+	}, [hostPicks, urlId]);
+
+	const save = useMutation({
+		mutationFn: async () => {
+			const api_key = keyChange === "replace" && key.trim() ? key : undefined;
+			if (!provider) {
+				return api("post", "/api/providers", {
+					body: { name, base_url: baseUrl, api_key },
+				});
+			}
+			const path = { provider_id: provider.id };
+			const saved = await api("patch", "/api/providers/{provider_id}", {
+				path,
+				body: { name, base_url: baseUrl, api_key },
+			});
+			return keyChange === "remove"
+				? api("delete", "/api/providers/{provider_id}/key", { path })
+				: saved;
+		},
+		networkMode: "always",
+		onSuccess: onDone,
+		// Also after a change whose key removal then failed.
+		onSettled: () => queryClient.invalidateQueries({ queryKey: PROVIDERS_KEY }),
+	});
+	const nameError = sent && !name.trim() ? t("providers.nameMissing") : null;
+	const problem = sent ? urlProblem(baseUrl) : null;
+	const urlError = problem && t(`providers.url.${problem}`);
+	// The server checks the base URL further than urlProblem().
+	const error =
+		save.error instanceof ApiError && save.error.code === "validation_error"
+			? t("providers.urlInvalid")
+			: save.isError
+				? messageOf(save.error, locale)
+				: null;
+
+	const submit = (event: FormEvent) => {
+		event.preventDefault();
+		setSent(true);
+		if (save.isPending || !name.trim() || urlProblem(baseUrl)) return;
+		save.mutate();
+	};
+	const edited = (set: (value: string) => void) => (value: string) => {
+		set(value);
+		save.reset();
+	};
+
+	return (
+		<form className={settings.form} onSubmit={submit} noValidate>
+			{!provider && (
+				<div ref={presetRef} className={settings.form}>
+					<Select
+						label={t("providers.preset")}
+						description={t("providers.presetHelp")}
+						placeholder={t("providers.custom")}
+						groups={PRESET_GROUPS.map((group) => ({
+							id: group.id,
+							label: t(`providers.group.${group.id}`),
+							options: group.presets.map((preset) => ({
+								id: preset.id,
+								label: preset.name || t("providers.custom"),
+							})),
+						}))}
+						value={preset}
+						onChange={(id) => {
+							const picked = presetOf(id);
+							if (!picked) return;
+							setPreset(id);
+							setName(picked.name);
+							setBaseUrl(picked.baseUrl);
+							save.reset();
+							if (hostRange(picked.baseUrl)) {
+								hostPending.current = true;
+								setHostPicks((n) => n + 1);
+							}
+						}}
+					/>
+				</div>
+			)}
+			<TextField
+				label={t("providers.name")}
+				value={name}
+				onChange={edited(setName)}
+				autoComplete="off"
+				autoFocus={Boolean(provider)}
+				isInvalid={nameError !== null}
+				errorMessage={nameError ?? undefined}
+			/>
+			<TextField
+				id={urlId}
+				label={t("providers.baseUrl")}
+				description={t("providers.baseUrlHelp")}
+				type="url"
+				inputMode="url"
+				value={baseUrl}
+				onChange={edited(setBaseUrl)}
+				autoComplete="off"
+				spellCheck="false"
+				isInvalid={urlError !== null}
+				errorMessage={urlError ?? undefined}
+			/>
+			{keyChange === "replace" ? (
+				<TextField
+					label={t("providers.apiKey")}
+					description={t("providers.apiKeyHelp")}
+					type="password"
+					value={key}
+					onChange={edited(setKey)}
+					autoComplete="new-password"
+					spellCheck="false"
+					// Focused when Replace was pressed.
+					autoFocus={hasKey}
+				/>
+			) : (
+				<StoredKey
+					label={
+						keyChange === "remove"
+							? t("providers.keyRemoved")
+							: keyLabel({
+									key_last4: provider?.key_last4 ?? null,
+									needs_key: Boolean(provider?.needs_key),
+								})
+					}
+					isRemoved={keyChange === "remove"}
+					onChange={setKeyChange}
+				/>
+			)}
+			{error && <FormError>{error}</FormError>}
+			<DialogActions>
+				<Button onPress={onCancel}>{t("dialog.cancel")}</Button>
+				<Button type="submit" variant="primary" isPending={save.isPending}>
+					{provider ? t("dialog.save") : t("providers.add")}
+				</Button>
+			</DialogActions>
+		</form>
+	);
+}
+
+/** The stored key, shown only by its last characters, with Replace and
+    Remove, which Keep key undoes. */
+function StoredKey({
+	label,
+	isRemoved,
+	onChange,
+}: {
+	label: string;
+	isRemoved: boolean;
+	onChange: (change: KeyChange) => void;
+}) {
+	return (
+		<fieldset className={styles.storedKey}>
+			<legend className={styles.keyLabel}>{t("providers.apiKey")}</legend>
+			<span role="status" className={settings.value}>
+				{label}
+			</span>
+			<span className={styles.keyActions}>
+				{!isRemoved && (
+					<Button onPress={() => onChange("replace")}>
+						{t("providers.replaceKey")}
+					</Button>
+				)}
+				{/* One button in one place, so that it keeps the focus. */}
+				<Button onPress={() => onChange(isRemoved ? "keep" : "remove")}>
+					{isRemoved ? t("providers.keepKey") : t("providers.removeKey")}
+				</Button>
+			</span>
+		</fieldset>
 	);
 }
