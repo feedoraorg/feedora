@@ -1,5 +1,11 @@
 import type { Settings } from "../../lib/apiTypes";
-import { formatLocale, type LocaleChoice, t } from "../../lib/i18n";
+import {
+	formatLocale,
+	LANGUAGES,
+	type Language,
+	type LocaleChoice,
+	t,
+} from "../../lib/i18n";
 import type { Option } from "../../ui/Option";
 
 // The ISO 3166-1 alpha-2 regions, two letters each, with Kosovo (XK), which
@@ -76,5 +82,27 @@ export function hourCycleOptions(
 		},
 		{ id: "h12", label: t("settings.hours12") },
 		{ id: "h23", label: t("settings.hours24") },
+	];
+}
+
+/** A language's name in itself, such as "Français", so that it can be found
+    whatever the interface's language. */
+function ownName(code: string): string {
+	const name =
+		new Intl.DisplayNames(code, { type: "language" }).of(code) ?? code;
+	return name.charAt(0).toLocaleUpperCase(code) + name.slice(1);
+}
+
+/** The interface languages offered: Automatic, naming what it chose, then
+    each language by its own name. */
+export function languageOptions(
+	autoLanguage: Language,
+): Option<"auto" | Language>[] {
+	return [
+		{
+			id: "auto",
+			label: t("settings.automaticChoice", { choice: ownName(autoLanguage) }),
+		},
+		...LANGUAGES.map((code) => ({ id: code, label: ownName(code) })),
 	];
 }

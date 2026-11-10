@@ -3,7 +3,35 @@ import type { Settings } from "./apiTypes";
 
 export type MessageKey = keyof typeof en;
 
-const messages: Record<MessageKey, string> = en;
+// The interface language's messages, English for any it lacks.
+let messages: Record<MessageKey, string> & Record<string, string> = en;
+
+/** The interface languages: one catalog each in locales/. */
+export const LANGUAGES = ["en", "fr"] as const;
+export type Language = (typeof LANGUAGES)[number];
+
+/** The interface language for the setting: the chosen one, or on "auto" the
+    first of the browser's languages that has a catalog, else English. */
+export function interfaceLanguage(
+	setting: string,
+	browser: readonly string[],
+): Language {
+	const isLanguage = (code: string): code is Language =>
+		(LANGUAGES as readonly string[]).includes(code);
+	if (isLanguage(setting)) return setting;
+	for (const tag of browser) {
+		const code = tag.split("-")[0]?.toLowerCase() ?? "";
+		if (isLanguage(code)) return code;
+	}
+	return "en";
+}
+
+/** Writes the interface in `language` from now on, with `catalog`'s messages
+    and English for any it lacks. */
+export function setCatalog(language: string, catalog: Record<string, string>) {
+	messages = { ...en, ...catalog };
+	pluralRules = new Intl.PluralRules(language);
+}
 
 type Values = Record<string, string | number>;
 
@@ -30,7 +58,7 @@ export type PluralKey = {
 }[MessageKey];
 
 // The interface language's plural rules; English until it changes.
-const pluralRules = new Intl.PluralRules("en");
+let pluralRules = new Intl.PluralRules("en");
 
 /** The counted message `key` for `count`, in the form the interface
     language's plural rules choose (`.one`, `.other`…; French says "0 article"

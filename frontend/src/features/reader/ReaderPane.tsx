@@ -46,11 +46,13 @@ import {
 } from "./reader";
 import { forgetStep, stepOf } from "./step";
 
-const LABELS: Labels = {
+// Built on use, not at load: the interface language's catalog loads after
+// this module (lib/language.ts).
+const labels = (): Labels => ({
 	copy: t("reader.copy"),
 	video: (host) => t("reader.video", { host }),
 	image: t("reader.openImage"),
-};
+});
 const COPIED_FOR = 2000;
 // One pane at a time, as in Shell.module.css: the toolbar is split in two.
 const PHONE = "(width < 768px)";
@@ -306,7 +308,7 @@ const ArticleBody = memo(function ArticleBody({
 
 	// The heavy part, once per text.
 	const html = useMemo(
-		() => module?.renderMarkdown(markdown, url, LABELS) ?? null,
+		() => module?.renderMarkdown(markdown, url, labels()) ?? null,
 		[module, markdown, url],
 	);
 
@@ -336,7 +338,7 @@ const ArticleBody = memo(function ArticleBody({
 				timers.set(
 					button,
 					setTimeout(() => {
-						button.textContent = LABELS.copy;
+						button.textContent = t("reader.copy");
 					}, COPIED_FOR),
 				);
 			});

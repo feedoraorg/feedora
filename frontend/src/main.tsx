@@ -8,6 +8,7 @@ import "./styles/tokens.css";
 import "./styles/fonts.css";
 import "./styles/global.css";
 import { loadRememberedCjkFonts } from "./lib/cjkFonts";
+import { loadLanguage } from "./lib/language";
 import { UiProvider } from "./ui/Provider";
 import { Toasts } from "./ui/Toast";
 
@@ -18,15 +19,18 @@ if (!root) throw new Error("#root is missing from index.html");
 loadRememberedCjkFonts();
 
 const app = createRoot(root);
-startTransition(() =>
-	app.render(
-		<StrictMode>
-			<QueryClientProvider client={queryClient}>
-				<UiProvider navigate={openUrl}>
-					<Shell />
-					<Toasts />
-				</UiProvider>
-			</QueryClientProvider>
-		</StrictMode>,
+// In the interface language, once its catalog has loaded.
+void loadLanguage().then(() =>
+	startTransition(() =>
+		app.render(
+			<StrictMode>
+				<QueryClientProvider client={queryClient}>
+					<UiProvider navigate={openUrl}>
+						<Shell />
+						<Toasts />
+					</UiProvider>
+				</QueryClientProvider>
+			</StrictMode>,
+		),
 	),
 );

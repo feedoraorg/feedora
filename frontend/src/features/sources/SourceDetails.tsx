@@ -27,10 +27,13 @@ import {
 import { deleteSummary, lastNewLabel, SOURCES_KEY } from "./sources";
 import { useSources } from "./useSources";
 
-const TEXT_FROM = [
-	{ id: "page", label: t("sourceDetails.textFrom.page") },
-	{ id: "feed", label: t("sourceDetails.textFrom.feed") },
-] as const;
+// Built on use, not at load: the interface language's catalog loads after
+// this module (lib/language.ts).
+const textFromOptions = () =>
+	[
+		{ id: "page", label: t("sourceDetails.textFrom.page") },
+		{ id: "feed", label: t("sourceDetails.textFrom.feed") },
+	] as const;
 
 /** A failure toast, unless the connection is lost: its banner shows then. */
 const failed = (message: string) => (error: unknown) => {
@@ -232,7 +235,7 @@ function SourceDetails({
 						<SegmentedControl
 							aria-labelledby={`text-from-${source.id}`}
 							aria-describedby={`text-from-help-${source.id}`}
-							options={TEXT_FROM}
+							options={textFromOptions()}
 							value={textFrom}
 							onChange={(value) =>
 								choosing.mutate({ text_from: value }, onError)

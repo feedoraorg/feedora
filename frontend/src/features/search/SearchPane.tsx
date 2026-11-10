@@ -21,12 +21,16 @@ import {
 	searchQuery,
 } from "./search";
 
-const ORDERS = [
-	{ id: "relevance", label: t("search.order.relevance") },
-	{ id: "latest", label: t("search.order.latest") },
-] as const;
+// Built on use, not at load: the interface language's catalog loads after
+// this module (lib/language.ts).
+const orders = () =>
+	[
+		{ id: "relevance", label: t("search.order.relevance") },
+		{ id: "latest", label: t("search.order.latest") },
+	] as const;
 
-const DATES = DATE_RANGES.map((id) => ({ id, label: t(`search.date.${id}`) }));
+const dates = () =>
+	DATE_RANGES.map((id) => ({ id, label: t(`search.date.${id}`) }));
 
 const ALL_SOURCES = "all";
 
@@ -93,7 +97,7 @@ export function SearchPane({ route, header, className }: SearchPaneProps) {
 				<>
 					<SegmentedControl
 						label={t("search.order")}
-						options={ORDERS}
+						options={orders()}
 						value={filters.order}
 						onChange={(order) => change({ order })}
 					/>
@@ -120,7 +124,7 @@ export function SearchPane({ route, header, className }: SearchPaneProps) {
 				/>
 				<Select
 					aria-label={t("search.date")}
-					options={DATES}
+					options={dates()}
 					value={filters.date}
 					onChange={(date) => change({ date })}
 				/>

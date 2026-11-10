@@ -23,10 +23,13 @@ import styles from "./ItemList.module.css";
 import { itemsKey, newCount } from "./items";
 import { MarkAllRead } from "./MarkAllRead";
 
-const FILTERS = [
-	{ id: "unread", label: t("list.filter.unread") },
-	{ id: "all", label: t("list.filter.all") },
-] as const;
+// Built on use, not at load: the interface language's catalog loads after
+// this module (lib/language.ts).
+const filters = () =>
+	[
+		{ id: "unread", label: t("list.filter.unread") },
+		{ id: "all", label: t("list.filter.all") },
+	] as const;
 
 export type ListPaneProps = {
 	route: ListRoute;
@@ -85,7 +88,7 @@ export function ListPane({
 		<>
 			<SegmentedControl
 				label={t("list.filter")}
-				options={FILTERS}
+				options={filters()}
 				value={unread ? "unread" : "all"}
 				onChange={(value) => {
 					pane.current?.scrollTo({ top: 0 });

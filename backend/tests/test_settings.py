@@ -209,18 +209,18 @@ def test_saving_changes_only_the_given_keys(run):
 def test_the_locale_parts_are_the_users_and_auto_by_default(run, app, asgi_get):
     async def body(db, headers):
         _, other = second_user(db)
-        change = {"interface_language": "en", "region": "FR", "hour_cycle": "h12"}
+        change = {"interface_language": "fr", "region": "FR", "hour_cycle": "h12"}
         changed = await send(app, asgi_get, headers, "PATCH", change)
         return changed, await send(app, asgi_get, other, "GET"), stored(db)
 
     changed, other, rows = run(body)
     assert changed == (
         200,
-        {**DEFAULTS, "interface_language": "en", "region": "FR", "hour_cycle": "h12"},
+        {**DEFAULTS, "interface_language": "fr", "region": "FR", "hour_cycle": "h12"},
     )
     assert other == (200, DEFAULTS)
     assert rows == [
         (1, "hour_cycle", '"h12"'),
-        (1, "interface_language", '"en"'),
+        (1, "interface_language", '"fr"'),
         (1, "region", '"FR"'),
     ]

@@ -280,7 +280,7 @@ export type Settings = {
 	fetch_interval_minutes: 15 | 30 | 60 | 120 | 360 | 720;
 	theme: "system" | "light" | "dark";
 	reader_size: "s" | "m" | "l";
-	interface_language: "auto" | "en";
+	interface_language: "auto" | "en" | "fr";
 	region: "auto" | string;
 	hour_cycle: "auto" | "h12" | "h23";
 };
@@ -289,7 +289,7 @@ export type SettingsChange = {
 	fetch_interval_minutes?: 15 | 30 | 60 | 120 | 360 | 720 | null;
 	theme?: "system" | "light" | "dark" | null;
 	reader_size?: "s" | "m" | "l" | null;
-	interface_language?: "auto" | "en" | null;
+	interface_language?: "auto" | "en" | "fr" | null;
 	region?: "auto" | string | null;
 	hour_cycle?: "auto" | "h12" | "h23" | null;
 };

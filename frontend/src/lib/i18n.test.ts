@@ -1,11 +1,14 @@
 import { expect, test } from "vitest";
 import en from "../locales/en.json";
+import fr from "../locales/fr.json";
 import {
 	AUTO_LOCALE,
 	format,
 	formatLocale,
 	hasMessage,
+	interfaceLanguage,
 	plural,
+	setCatalog,
 	t,
 } from "./i18n";
 
@@ -111,4 +114,32 @@ test("every plural form of a message has its .other", () => {
 		const base = /^(.+)\.(zero|one|two|few|many)$/.exec(key)?.[1];
 		if (base) expect(keys, key).toContain(`${base}.other`);
 	}
+});
+
+test("interfaceLanguage takes the setting, else the browser's first with a catalog", () => {
+	expect(interfaceLanguage("fr", ["en-US"])).toBe("fr");
+	expect(interfaceLanguage("en", ["fr-FR"])).toBe("en");
+	expect(interfaceLanguage("auto", ["fr-CA", "en"])).toBe("fr");
+	expect(interfaceLanguage("auto", ["de-DE", "fr"])).toBe("fr");
+	expect(interfaceLanguage("auto", ["de-DE", "es"])).toBe("en");
+	expect(interfaceLanguage("auto", [])).toBe("en");
+	// A language this Feedora has no catalog for, stored by a newer one.
+	expect(interfaceLanguage("de", ["fr"])).toBe("fr");
+});
+
+test("a catalog writes the interface in its language, with its plural rules", () => {
+	try {
+		setCatalog("fr", { ...fr, "app.name": "" });
+		expect(t("list.markAll.cancel")).toBe("Annuler");
+		// French counts 0 as one.
+		expect(plural("system.articles", 0)).toBe("0 article");
+		expect(plural("system.articles", 2)).toBe("2 articles");
+		// A message the catalog lacks is English.
+		setCatalog("fr", { "list.retry": "Réessayer" });
+		expect(t("list.markAll.cancel")).toBe("Cancel");
+		expect(t("list.retry")).toBe("Réessayer");
+	} finally {
+		setCatalog("en", {});
+	}
+	expect(plural("system.articles", 0)).toBe("0 articles");
 });

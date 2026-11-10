@@ -321,6 +321,7 @@
 	"settings.timeZone": "Time zone",
 	"settings.timeZoneHelp": "Set by the TZ environment variable of the container, UTC otherwise.",
 	"settings.interfaceLanguage": "Interface language",
+	"settings.interfaceLanguageHelp": "Changing it reloads Feedora.",
 	"settings.regionalFormat": "Regional format",
 	"settings.regionalFormatHelp": "Date order and number separators. The words stay in the interface language.",
 	"settings.timeFormat": "Time format",

@@ -12,10 +12,14 @@ const SECTIONS = {
 	account: "Account",
 };
 
-/** Serves the settings as a server would keep them, and records each change;
-    `failing` answers changes with a server error instead. */
-async function serveSettings(page: Page, { failing = false } = {}) {
-	let settings: Settings = { ...DEFAULT_SETTINGS };
+/** Serves the settings as a server would keep them, from `settings` over the
+    defaults, and records each change; `failing` answers changes with a server
+    error instead. */
+async function serveSettings(
+	page: Page,
+	{ failing = false, settings: stored = {} as Partial<Settings> } = {},
+) {
+	let settings: Settings = { ...DEFAULT_SETTINGS, ...stored };
 	const changes: Partial<Settings>[] = [];
 	await page.route("/api/settings", async (route) => {
 		const request = route.request();
@@ -36,9 +40,13 @@ async function serveSettings(page: Page, { failing = false } = {}) {
 	return changes;
 }
 
-async function open(page: Page, path: string, { failing = false } = {}) {
+async function open(
+	page: Page,
+	path: string,
+	{ failing = false, settings = {} as Partial<Settings> } = {},
+) {
 	await serveStatus(page, { time_zone: "Europe/Paris" });
-	const changes = await serveSettings(page, { failing });
+	const changes = await serveSettings(page, { failing, settings });
 	await page.route("/api/account", (route) =>
 		route.fulfill({ json: { username: "Reader" } }),
 	);
@@ -174,15 +182,43 @@ test("the theme and reader size apply at once and on the next start", async ({
 
 test.describe("in a French browser", () => {
 	test.use({ locale: "fr-FR" });
+	// An English interface, chosen: Automatic would be French.
+	const ENGLISH = { settings: { interface_language: "en" } } as const;
+
+	test("the interface is French until English is chosen, which reloads it", async ({
+		page,
+	}) => {
+		await page.setViewportSize(DESKTOP);
+		const changes = await open(page, "/settings#language");
+		await expect(page.locator("html")).toHaveAttribute("lang", "fr");
+		await expect(
+			page.getByRole("heading", { name: "Langue et région", level: 2 }),
+		).toBeVisible();
+		const language = page.getByRole("button", {
+			name: /Langue de l’interface/,
+		});
+		await expect(language).toContainText("Automatique (Français)");
+
+		await language.click();
+		await page.getByRole("option", { name: "English", exact: true }).click();
+		await expect(
+			page.getByRole("heading", { name: "Language and region", level: 2 }),
+		).toBeVisible();
+		await expect(page.locator("html")).toHaveAttribute("lang", "en");
+		expect(changes).toEqual([{ interface_language: "en" }]);
+	});
 
 	test("Language and region shows what Automatic chose, and the time zone", async ({
 		page,
 	}) => {
 		await page.clock.setFixedTime(new Date("2026-11-10T09:36:00Z"));
 		await page.setViewportSize(DESKTOP);
-		await open(page, "/settings#language");
+		await open(page, "/settings#language", ENGLISH);
 		const language = section(page, "Language and region");
-		await expect(language).toContainText("Interface languageEnglish");
+		await expect(page.locator("html")).toHaveAttribute("lang", "en");
+		await expect(
+			page.getByRole("button", { name: /Interface language/ }),
+		).toContainText("English");
 		await expect(
 			page.getByRole("button", { name: /Regional format/ }),
 		).toContainText("Automatic (France)");
@@ -201,7 +237,7 @@ test.describe("in a French browser", () => {
 	}) => {
 		await page.clock.setFixedTime(new Date("2026-11-10T09:36:00Z"));
 		await page.setViewportSize(DESKTOP);
-		const changes = await open(page, "/settings#language");
+		const changes = await open(page, "/settings#language", ENGLISH);
 		const preview = page.getByTestId("locale-preview");
 
 		await page.getByRole("button", { name: /Regional format/ }).click();

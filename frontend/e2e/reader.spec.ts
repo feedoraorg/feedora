@@ -3,7 +3,7 @@ import { expect, type Page, test } from "@playwright/test";
 import type { Item, ItemRow, Source } from "../src/lib/apiTypes";
 import { expectAccessibleInBothSchemes } from "./axe";
 import { settled } from "./settled";
-import { isStatus, serveStatus, status } from "./status";
+import { DEFAULT_SETTINGS, isStatus, serveStatus, status } from "./status";
 import { doubleTap, drag, pinch } from "./touch";
 
 // The app targets WCAG 2.2 AA.
@@ -197,6 +197,12 @@ test.describe("in a French browser", () => {
 
 	test("dates use French conventions with English words", async ({ page }) => {
 		await serveItems(page, [item(1)]);
+		// English chosen as the interface language.
+		await page.route("/api/settings", (route) =>
+			route.fulfill({
+				json: { ...DEFAULT_SETTINGS, interface_language: "en" },
+			}),
+		);
 		await page.goto("/item/1");
 		// 24-hour time, day before month.
 		await expect(reader(page).locator("time")).toHaveText("3 Nov 2026, 10:30");

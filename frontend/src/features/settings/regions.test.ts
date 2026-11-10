@@ -1,6 +1,12 @@
 import { expect, test } from "vitest";
 import { AUTO_LOCALE } from "../../lib/i18n";
-import { automatic, hourCycleOptions, REGIONS, regionOptions } from "./regions";
+import {
+	automatic,
+	hourCycleOptions,
+	languageOptions,
+	REGIONS,
+	regionOptions,
+} from "./regions";
 
 test("offers every two-letter region Intl names, once each", () => {
 	const names = new Intl.DisplayNames("en", {
@@ -52,4 +58,12 @@ test("keeps a stored region that isn't listed, so the select shows it", () => {
 	const options = regionOptions("en", "FR", "EU");
 	expect(options).toContainEqual({ id: "EU", label: "European Union" });
 	expect(options).toHaveLength(REGIONS.length + 2);
+});
+
+test("names each interface language in itself", () => {
+	expect(languageOptions("fr")).toEqual([
+		{ id: "auto", label: "Automatic (Français)" },
+		{ id: "en", label: "English" },
+		{ id: "fr", label: "Français" },
+	]);
 });

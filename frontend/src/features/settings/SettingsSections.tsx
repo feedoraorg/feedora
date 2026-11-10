@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api";
 import type { Settings } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
+import { applyLanguage } from "../../lib/language";
 import { Button, DownloadButton } from "../../ui/Button";
 import { SegmentedControl } from "../../ui/SegmentedControl";
 import { Select } from "../../ui/Select";
@@ -189,7 +190,10 @@ function useSaveSettings(onSaved: () => void) {
 			// The connection banner reports a server that can't be reached.
 			if (!isNetworkError(error)) showToast(t("settings.saveFailed"));
 		},
-		onSuccess: onSaved,
+		onSuccess: (_, change) => {
+			onSaved();
+			if (change.interface_language) applyLanguage(change.interface_language);
+		},
 		// Once the last change has settled, the settings reload, so that they
 		// show what the server keeps whatever order the answers came in.
 		onSettled: () => {

@@ -29,7 +29,7 @@ Theme = Literal["system", "light", "dark"]
 ReaderSize = Literal["s", "m", "l"]
 # The interface languages with a catalog, or "auto": the browser's first
 # language that has one.
-InterfaceLanguage = Literal["auto", "en"]
+InterfaceLanguage = Literal["auto", "en", "fr"]
 # "auto" (the browser's region) or an ISO 3166 alpha-2 region, such as "FR".
 Region = Literal["auto"] | Annotated[str, StringConstraints(pattern=r"^[A-Z]{2}$")]
 # "auto" or a Unicode hour cycle: 12-hour (h12) or 24-hour (h23).
