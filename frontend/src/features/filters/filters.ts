@@ -6,7 +6,7 @@ import type {
 	Scope,
 	Source,
 } from "../../lib/apiTypes";
-import { t } from "../../lib/i18n";
+import { plural, t } from "../../lib/i18n";
 import type { Option } from "../../ui/Option";
 
 export const RULES_KEY = ["filter-rules"] as const;
@@ -63,8 +63,7 @@ export const NEW_PARAMS: { [K in RuleKind]: NewRule["params"] } = {
 /** "Hid 3 articles in the last 30 days". */
 export function hiddenCountLabel(count: number): string {
 	if (count === 0) return t("filters.hidden.none");
-	if (count === 1) return t("filters.hidden.one");
-	return t("filters.hidden.many", { count });
+	return plural("filters.hidden", count);
 }
 
 export const MAX_DAYS = 3650;

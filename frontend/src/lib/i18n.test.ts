@@ -1,5 +1,13 @@
 import { expect, test } from "vitest";
-import { AUTO_LOCALE, format, formatLocale, hasMessage, t } from "./i18n";
+import en from "../locales/en.json";
+import {
+	AUTO_LOCALE,
+	format,
+	formatLocale,
+	hasMessage,
+	plural,
+	t,
+} from "./i18n";
 
 test("t returns the English string", () => {
 	expect(t("app.name")).toBe("Feedora");
@@ -84,4 +92,23 @@ test("formatLocale takes a chosen time format over the region's", () => {
 	expect(date.format(Date.parse("2026-11-10T09:36:00Z"))).toBe(
 		"10 Nov 2026, 9:36 am",
 	);
+});
+
+test("plural picks the language's form, else .other, with the count filled", () => {
+	expect(plural("system.articles", 1)).toBe("1 article");
+	expect(plural("system.articles", 0)).toBe("0 articles");
+	expect(plural("system.articles", 1234, { count: "1,234" })).toBe(
+		"1,234 articles",
+	);
+	expect(plural("list.markAll", 2, { view: "Stream" })).toBe(
+		"2 unread articles in Stream will be marked as read.",
+	);
+});
+
+test("every plural form of a message has its .other", () => {
+	const keys = Object.keys(en);
+	for (const key of keys) {
+		const base = /^(.+)\.(zero|one|two|few|many)$/.exec(key)?.[1];
+		if (base) expect(keys, key).toContain(`${base}.other`);
+	}
 });

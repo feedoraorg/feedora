@@ -1,7 +1,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { api } from "../../lib/api";
 import type { Source } from "../../lib/apiTypes";
-import { t } from "../../lib/i18n";
+import { plural, t } from "../../lib/i18n";
 import { Button } from "../../ui/Button";
 import { AlertIcon, BanIcon } from "../../ui/icons/icons";
 import { showToast } from "../../ui/toasts";
@@ -42,9 +42,7 @@ export function SourceNotice({ source, onOpen }: SourceNoticeProps) {
 			<section aria-label={t("sourceNotice.label")} className={styles.notice}>
 				<AlertIcon />
 				<div className={styles.text}>
-					<p className={styles.title}>
-						{t("sourceNotice.failing", { count: days })}
-					</p>
+					<p className={styles.title}>{plural("sourceNotice.failing", days)}</p>
 					{source.last_error && (
 						<p className={styles.error} dir="auto">
 							{source.last_error}

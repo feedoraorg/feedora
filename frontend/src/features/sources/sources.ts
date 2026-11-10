@@ -1,5 +1,5 @@
 import type { Source } from "../../lib/apiTypes";
-import { t } from "../../lib/i18n";
+import { plural, t } from "../../lib/i18n";
 
 export const SOURCES_KEY = ["sources"] as const;
 
@@ -46,8 +46,7 @@ export function lastNewLabel(lastNewAt: string | null, now: number): string {
 	if (!lastNewAt) return t("sourceDetails.lastNew.none");
 	const days = Math.max(0, Math.floor((now - Date.parse(lastNewAt)) / DAY));
 	if (days === 0) return t("sourceDetails.lastNew.today");
-	if (days === 1) return t("sourceDetails.lastNew.one");
-	return t("sourceDetails.lastNew.many", { count: days });
+	return plural("sourceDetails.lastNew", days);
 }
 
 /** What deleting a source deletes, as the confirmation says it. */
@@ -59,13 +58,10 @@ export function deleteSummary({
 	starred: number;
 }): string {
 	if (articles === 0) return t("sourceDetails.delete.nothing");
-	const count =
-		articles === 1
-			? t("sourceDetails.delete.one")
-			: t("sourceDetails.delete.many", { count: articles });
+	const count = plural("sourceDetails.delete", articles);
 	const what =
 		starred === 0
 			? count
-			: t("sourceDetails.delete.starred", { count, starred });
+			: plural("sourceDetails.delete.starred", starred, { what: count });
 	return t("sourceDetails.delete.body", { what });
 }

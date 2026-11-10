@@ -3,7 +3,7 @@ import { type ReactNode, useDeferredValue, useRef, useState } from "react";
 import type { ListView } from "../../app/boot";
 import type { ListRoute } from "../../app/router";
 import type { ItemPage } from "../../lib/apiTypes";
-import { t } from "../../lib/i18n";
+import { plural, t } from "../../lib/i18n";
 import { useMediaQuery } from "../../lib/media";
 import { Banner } from "../../ui/Banner";
 import { IconToggle } from "../../ui/IconButton";
@@ -130,7 +130,7 @@ export function ListPane({
 			>
 				{count > 0 && (
 					<Banner action={{ label: t("list.refresh"), onPress: refresh }}>
-						{t("list.new", { count })}
+						{plural("list.new", count)}
 					</Banner>
 				)}
 			</div>

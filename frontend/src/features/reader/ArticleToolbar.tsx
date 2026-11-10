@@ -4,7 +4,7 @@ import type { Key } from "react-aria-components";
 import { goBack, type ListRoute, navigate } from "../../app/router";
 import { viewName } from "../../app/title";
 import type { Item, StateChange } from "../../lib/apiTypes";
-import { t } from "../../lib/i18n";
+import { plural, t } from "../../lib/i18n";
 import { useShortcut } from "../../lib/shortcuts";
 import { PlainButton } from "../../ui/Button";
 import { IconButton, IconLink, IconToggle } from "../../ui/IconButton";
@@ -71,13 +71,11 @@ function UnreadLeft({ route }: { route: ListRoute }) {
 	const label =
 		left === 0
 			? t("reader.left.label.none", { view })
-			: left === 1
-				? t("reader.left.label.one", { view })
-				: t("reader.left.label.many", { count: left, view });
+			: plural("reader.left.label", left, { view });
 	return (
 		<span className={styles.left}>
 			<span aria-hidden="true">
-				{left === 0 ? t("reader.left.none") : t("reader.left", { count: left })}
+				{left === 0 ? t("reader.left.none") : plural("reader.left", left)}
 			</span>
 			<span className={styles.hiddenLabel}>{label}</span>
 		</span>

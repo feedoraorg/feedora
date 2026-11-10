@@ -23,6 +23,27 @@ export function t(key: MessageKey, values: Values = {}): string {
 	return format(messages[key], values);
 }
 
+/** The keys of counted messages: each has `<key>.other`, and `<key>.one`
+    or any other plural category the language uses. */
+export type PluralKey = {
+	[K in MessageKey]: K extends `${infer Key}.other` ? Key : never;
+}[MessageKey];
+
+// The interface language's plural rules; English until it changes.
+const pluralRules = new Intl.PluralRules("en");
+
+/** The counted message `key` for `count`, in the form the interface
+    language's plural rules choose (`.one`, `.other`…; French says "0 article"
+    where English says "0 articles"), else `.other`. `{count}` is `count`
+    unless `values` gives it, such as formatted for the region. */
+export function plural(key: PluralKey, count: number, values: Values = {}) {
+	const form = `${key}.${pluralRules.select(count)}`;
+	return format(hasMessage(form) ? messages[form] : messages[`${key}.other`], {
+		count,
+		...values,
+	});
+}
+
 /** The user's choice of regional format and time format: "auto" takes it
     from the browser. */
 export type LocaleChoice = Pick<Settings, "region" | "hour_cycle">;

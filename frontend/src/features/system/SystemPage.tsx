@@ -12,7 +12,7 @@ import type {
 	SourceStats,
 	Status,
 } from "../../lib/apiTypes";
-import { hasMessage, t } from "../../lib/i18n";
+import { hasMessage, plural, t } from "../../lib/i18n";
 import { formatDate } from "../../lib/time";
 import { Button } from "../../ui/Button";
 import { Link } from "../../ui/Link";
@@ -169,11 +169,9 @@ function SourceItem({
 			</div>
 			<p className={styles.detail}>
 				{lastFetch} ·{" "}
-				{articles === 1
-					? t("system.articles.one")
-					: t("system.articles.many", {
-							count: articles.toLocaleString(locale),
-						})}
+				{plural("system.articles", articles, {
+					count: articles.toLocaleString(locale),
+				})}
 			</p>
 			{stats && <p className={styles.detail}>{statsLine(stats, locale)}</p>}
 			{source.last_error && (

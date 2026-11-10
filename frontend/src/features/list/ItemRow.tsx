@@ -2,7 +2,7 @@ import { memo, useRef } from "react";
 import { useLocale } from "react-aria-components";
 import type { ItemRow as Row, SearchRow } from "../../lib/apiTypes";
 import { useCjkFont } from "../../lib/cjkFonts";
-import { t } from "../../lib/i18n";
+import { plural, t } from "../../lib/i18n";
 import { articleTime, timeAgo } from "../../lib/time";
 import { CheckIcon, StarIcon } from "../../ui/icons/icons";
 import { Link } from "../../ui/Link";
@@ -80,13 +80,7 @@ export const ItemRow = memo(function ItemRow({
 							{source.title}
 						</span>
 					)}
-					{more > 0 && (
-						<span>
-							{t(more === 1 ? "list.moreSource" : "list.moreSources", {
-								count: more,
-							})}
-						</span>
-					)}
+					{more > 0 && <span>{plural("list.moreSources", more)}</span>}
 					<time dateTime={articleTime(item)}>
 						{timeAgo(articleTime(item), now, timeZone, locale)}
 					</time>

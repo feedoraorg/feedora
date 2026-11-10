@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../lib/api";
 import type { SourceStats } from "../../lib/apiTypes";
-import { t } from "../../lib/i18n";
+import { plural, t } from "../../lib/i18n";
 
 export const SOURCE_STATS_KEY = ["source-stats"] as const;
 
@@ -26,7 +26,7 @@ export function arrivedLabel(stats: SourceStats, locale: string): string {
 	const weekly = Math.round((stats.arrived * 7) / WINDOW_DAYS);
 	const rate =
 		weekly < 1
-			? t("sourceStats.weekly.few")
+			? t("sourceStats.weeklyUnder1")
 			: t("sourceStats.weekly", { count: weekly.toLocaleString(locale) });
 	return t("sourceStats.countRate", { count, rate });
 }
@@ -67,11 +67,11 @@ export function durationLabel(seconds: number): string {
 export function statsLine(stats: SourceStats, locale: string): string {
 	if (stats.arrived === 0) return t("sourceStats.line.none");
 	if (shown(stats) === 0) {
-		return t("sourceStats.line.allHidden", {
+		return plural("sourceStats.allHidden", stats.arrived, {
 			count: stats.arrived.toLocaleString(locale),
 		});
 	}
-	return t("sourceStats.line", {
+	return plural("sourceStats.line", stats.arrived, {
 		count: stats.arrived.toLocaleString(locale),
 		opened: openedPercent(stats),
 		time: durationLabel(stats.read_seconds),

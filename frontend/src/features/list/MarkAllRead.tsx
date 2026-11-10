@@ -7,7 +7,7 @@ import { useState } from "react";
 import type { ListChoice, ListView } from "../../app/boot";
 import { api } from "../../lib/api";
 import type { ItemPage } from "../../lib/apiTypes";
-import { t } from "../../lib/i18n";
+import { plural, t } from "../../lib/i18n";
 import { useShortcut } from "../../lib/shortcuts";
 import { Button } from "../../ui/Button";
 import { Dialog, DialogActions } from "../../ui/Dialog";
@@ -69,12 +69,9 @@ export function MarkAllRead({
 			done(ids, true);
 			// The count was out of date: others marked them read meanwhile.
 			if (ids.length === 0) return showToast(t("list.markAll.none"));
-			showToast(
-				ids.length === 1
-					? t("list.markAll.done.one")
-					: t("list.markAll.done.many", { count: ids.length }),
-				{ onUndo: () => undo.mutate(ids) },
-			);
+			showToast(plural("list.markAll.done", ids.length), {
+				onUndo: () => undo.mutate(ids),
+			});
 		},
 		onError: failed(t("list.markAll.failed")),
 	});
@@ -115,11 +112,7 @@ export function MarkAllRead({
 			>
 				{(close) => (
 					<>
-						<p>
-							{count === 1
-								? t("list.markAll.one", { view: name })
-								: t("list.markAll.many", { count, view: name })}
-						</p>
+						<p>{plural("list.markAll", count, { view: name })}</p>
 						<DialogActions>
 							<Button onPress={close}>{t("list.markAll.cancel")}</Button>
 							<Button variant="primary" onPress={confirm} autoFocus>
