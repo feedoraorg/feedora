@@ -1,4 +1,11 @@
-import { useMemo, useSyncExternalStore } from "react";
+import {
+	useCallback,
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+	useSyncExternalStore,
+} from "react";
 
 /** Views that list articles; an open article appends `/item/:id` to their path. */
 export type ListRoute = { itemId: number | null } & (
@@ -136,4 +143,40 @@ export function openUrl(href: string) {
 export function useRoute(): Route {
 	const url = useSyncExternalStore(subscribe, () => location.href);
 	return useMemo(() => parseRoute(url), [url]);
+}
+
+/** The open state of an overlay that Back closes, as phone apps do: opening
+    it adds a history entry on the same URL, and closing it any other way goes
+    back over that entry, so Forward never reopens it. The entry is added by
+    the call that opens it, not by an effect, so StrictMode adds none. */
+export function useBackClosable() {
+	const [isOpen, setIsOpen] = useState(false);
+	// Marks this overlay's entry, so that an entry left by a reload or by
+	// leaving the page with it open never counts as it.
+	const entry = useRef("");
+	const closing = useRef(false);
+	useEffect(() => {
+		if (!isOpen) return;
+		const onPopState = () => {
+			if (history.state?.overlay === entry.current) return;
+			closing.current = false;
+			setIsOpen(false);
+		};
+		addEventListener("popstate", onPopState);
+		return () => removeEventListener("popstate", onPopState);
+	}, [isOpen]);
+	const onOpenChange = useCallback((open: boolean) => {
+		if (open) {
+			entry.current = `${Date.now()}-${Math.random()}`;
+			// The entry keeps the page's own state, so goBack() still knows it.
+			history.pushState({ ...history.state, overlay: entry.current }, "");
+			setIsOpen(true);
+		} else if (history.state?.overlay === entry.current) {
+			// A second close before Back lands would go back past the page.
+			if (closing.current) return;
+			closing.current = true;
+			history.back();
+		} else setIsOpen(false);
+	}, []);
+	return { isOpen, onOpenChange };
 }

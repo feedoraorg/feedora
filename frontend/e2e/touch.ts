@@ -27,6 +27,44 @@ export async function drag(page: Page, target: Locator, dx: number, dy = 0) {
 	await touch.detach();
 }
 
+/** Pinches two fingers on `target`'s middle, from `from` px apart to `to`,
+    side by side, in small steps. Chromium's touch input, so that the browser
+    zooms the page unless the app takes the gesture. */
+export async function pinch(
+	page: Page,
+	target: Locator,
+	from: number,
+	to: number,
+) {
+	const box = await target.boundingBox();
+	if (!box) throw new Error("not visible");
+	const x = box.x + box.width / 2;
+	const y = box.y + box.height / 2;
+	const touch = await page.context().newCDPSession(page);
+	const at = (step: number) => {
+		const half = (from + (to - from) * step) / 2;
+		return [
+			{ x: x - half, y, id: 0 },
+			{ x: x + half, y, id: 1 },
+		];
+	};
+	await touch.send("Input.dispatchTouchEvent", {
+		type: "touchStart",
+		touchPoints: at(0),
+	});
+	for (let step = 1; step <= 12; step++) {
+		await touch.send("Input.dispatchTouchEvent", {
+			type: "touchMove",
+			touchPoints: at(step / 12),
+		});
+	}
+	await touch.send("Input.dispatchTouchEvent", {
+		type: "touchEnd",
+		touchPoints: [],
+	});
+	await touch.detach();
+}
+
 /** Taps `target` twice at `at`, a point within it as fractions of its width
     and height, the second tap `gap` ms after the first finger lifts.
     Chromium's touch input, as `drag`. */

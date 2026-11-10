@@ -6,6 +6,9 @@
 	place-items: center;
 	padding: var(--space-4);
 	background: var(--color-backdrop);
+	/* The viewer zooms the image itself, so the page never zooms here. */
+	touch-action: none;
+	overflow: hidden;
 
 	&[data-entering] {
 		animation: fade var(--duration-fast) var(--ease-out);
@@ -40,6 +43,11 @@
 	inline-size: auto;
 	block-size: auto;
 	object-fit: contain;
+	/* Zoomed and panned by ImageViewer. */
+	transform-origin: 0 0;
+	/* A dragged image isn't a drag and drop. */
+	-webkit-user-drag: none;
+	user-select: none;
 	/* A transparent image stays readable on the dark backdrop. */
 	background: var(--color-bg);
 }

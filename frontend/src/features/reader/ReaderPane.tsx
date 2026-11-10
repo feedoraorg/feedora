@@ -11,7 +11,7 @@ import {
 	useRef,
 	useState,
 } from "react";
-import type { ListRoute } from "../../app/router";
+import { type ListRoute, useBackClosable } from "../../app/router";
 import { ApiError, api } from "../../lib/api";
 import type { Item } from "../../lib/apiTypes";
 import { useCjkFont } from "../../lib/cjkFonts";
@@ -287,7 +287,7 @@ const ArticleBody = memo(function ArticleBody({
 	const [failed, setFailed] = useState(false);
 	const body = useRef<HTMLDivElement>(null);
 	const [image, setImage] = useState<{ src: string; alt: string } | null>(null);
-	const [imageOpen, setImageOpen] = useState(false);
+	const { isOpen: imageOpen, onOpenChange: setImageOpen } = useBackClosable();
 
 	useEffect(() => {
 		if (module) return;
@@ -354,7 +354,7 @@ const ArticleBody = memo(function ArticleBody({
 			element.removeEventListener("click", onClick);
 			element.removeEventListener("error", onError, true);
 		};
-	}, []);
+	}, [setImageOpen]);
 
 	if (failed) {
 		return (

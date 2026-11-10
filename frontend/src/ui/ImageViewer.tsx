@@ -1,4 +1,4 @@
-import { useDeferredValue } from "react";
+import { useDeferredValue, useEffect, useRef, useState } from "react";
 import {
 	Dialog as AriaDialog,
 	Modal,
@@ -18,14 +18,20 @@ export type ImageViewerProps = {
 
 /** An image at full size over the page, scaled down only to fit the screen.
     Escape, Close or a click beside the image closes it; focus returns to the
-    image that opened it. */
+    image that opened it. Pinching, a double-tap or Ctrl + wheel zooms the
+    image alone, and a drag pans it once zoomed. */
 export function ImageViewer({ image, isOpen, onOpenChange }: ImageViewerProps) {
+	const [overlay, setOverlay] = useState<HTMLDivElement | null>(null);
+	const gestured = useZoom(overlay);
 	return (
 		<ModalOverlay
+			ref={setOverlay}
 			// Opens and closes as a transition (./openState).
 			isOpen={useDeferredValue(isOpen)}
 			onOpenChange={onOpenChange}
 			isDismissable
+			// A drag or a pinch that ends beside the image isn't a click there.
+			shouldCloseOnInteractOutside={() => !gestured.current}
 			className={styles.overlay}
 		>
 			<Modal className={styles.modal}>
@@ -57,4 +63,24 @@ export function ImageViewer({ image, isOpen, onOpenChange }: ImageViewerProps) {
 			</Modal>
 		</ModalOverlay>
 	);
+}
+
+/** Zooms and pans the image inside `overlay` (./zoomGestures, loaded when the
+    viewer first opens). Returns whether the current or last press moved or
+    zoomed. */
+function useZoom(overlay: HTMLElement | null) {
+	const gestured = useRef(false);
+	useEffect(() => {
+		if (!overlay) return;
+		let current = true;
+		let detach: (() => void) | undefined;
+		import("./zoomGestures").then(({ attachZoom }) => {
+			if (current) detach = attachZoom(overlay, gestured);
+		});
+		return () => {
+			current = false;
+			detach?.();
+		};
+	}, [overlay]);
+	return gestured;
 }

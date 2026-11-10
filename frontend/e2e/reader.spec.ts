@@ -4,7 +4,7 @@ import type { Item, ItemRow, Source } from "../src/lib/apiTypes";
 import { expectAccessibleInBothSchemes } from "./axe";
 import { settled } from "./settled";
 import { isStatus, serveStatus, status } from "./status";
-import { doubleTap, drag } from "./touch";
+import { doubleTap, drag, pinch } from "./touch";
 
 // The app targets WCAG 2.2 AA.
 const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
@@ -316,6 +316,175 @@ test("an image opens full size, and Escape, Close or a click beside it closes it
 	await settled(page);
 	await page.mouse.click(4, (page.viewportSize()?.height ?? 600) - 4);
 	await expect(viewer).toBeHidden();
+});
+
+test("Back closes the image viewer and keeps the article open", async ({
+	page,
+}) => {
+	await serveItems(page, [item(1)]);
+	await page.goto("/");
+	await page
+		.getByRole("region", { name: "Articles" })
+		.getByRole("link", { name: /Le noyau Linux/ })
+		.click();
+	const open = reader(page).getByRole("button", { name: "Un graphique" });
+	const viewer = page.getByRole("dialog", { name: "Un graphique" });
+
+	await open.click();
+	await expect(viewer).toBeVisible();
+	await page.goBack();
+	await expect(viewer).toBeHidden();
+	expect(new URL(page.url()).pathname).toBe("/item/1");
+	await expect(
+		reader(page).getByRole("heading", { name: /Le noyau Linux/ }),
+	).toBeVisible();
+
+	// Closing it otherwise leaves no entry behind for Back.
+	await open.click();
+	await expect(viewer).toBeVisible();
+	await viewer.getByRole("button", { name: "Close" }).click();
+	await expect(viewer).toBeHidden();
+	await page.goBack();
+	await expect.poll(() => new URL(page.url()).pathname).toBe("/");
+
+	// An entry left by a reload with the viewer open doesn't keep it open.
+	await page.goForward();
+	await open.click();
+	await expect(viewer).toBeVisible();
+	await page.reload();
+	await open.click();
+	await viewer.getByRole("button", { name: "Close" }).click();
+	await expect(viewer).toBeHidden();
+	await open.click();
+	await expect(viewer).toBeVisible();
+	await page.goBack();
+	await expect(viewer).toBeHidden();
+});
+
+/** The open image's on-screen width, and the page's pinch zoom. */
+function measure(page: Page) {
+	return page.evaluate(() => ({
+		width: Math.round(
+			document.querySelector('[role="dialog"] img')?.getBoundingClientRect()
+				.width ?? 0,
+		),
+		pageZoom: visualViewport?.scale ?? 1,
+	}));
+}
+
+test("pinching or double-tapping an open image zooms the image alone", async ({
+	page,
+	isMobile,
+}) => {
+	test.skip(!isMobile, "touch");
+	await serveItems(page, [item(1)]);
+	await page.goto("/item/1");
+	await reader(page).getByRole("button", { name: "Un graphique" }).click();
+	const viewer = page.getByRole("dialog", { name: "Un graphique" });
+	const image = viewer.locator("img");
+	await expect(image).toBeVisible();
+	await settled(page);
+	const fitted = await measure(page);
+
+	await pinch(page, image, 40, 120);
+	await expect
+		.poll(() => measure(page))
+		.toEqual({
+			width: fitted.width * 3,
+			pageZoom: 1,
+		});
+	// A zoomed image pans with one finger, and the drag doesn't close it.
+	const before = await image.boundingBox();
+	await drag(page, image, 60);
+	await expect
+		.poll(async () => (await image.boundingBox())?.x)
+		.toBeGreaterThan(before?.x ?? 0);
+	await expect(viewer).toBeVisible();
+
+	// A pinch beyond 4× stops there; pinching in stops at the fitted size.
+	await pinch(page, image, 40, 200);
+	await expect
+		.poll(() => measure(page))
+		.toEqual({
+			width: fitted.width * 4,
+			pageZoom: 1,
+		});
+	await pinch(page, image, 200, 20);
+	await expect.poll(() => measure(page)).toEqual(fitted);
+	await expect(viewer).toBeVisible();
+
+	// Fingers beside the image zoom it too.
+	await pinch(page, image, 200, 400);
+	await expect
+		.poll(() => measure(page))
+		.toEqual({
+			width: fitted.width * 2,
+			pageZoom: 1,
+		});
+	await pinch(page, image, 400, 200);
+	await expect.poll(() => measure(page)).toEqual(fitted);
+
+	// A double-tap toggles 2×.
+	const box = await image.boundingBox();
+	const x = (box?.x ?? 0) + (box?.width ?? 0) / 2;
+	const y = (box?.y ?? 0) + (box?.height ?? 0) / 2;
+	await page.touchscreen.tap(x, y);
+	await page.touchscreen.tap(x, y);
+	await expect
+		.poll(() => measure(page))
+		.toEqual({
+			width: fitted.width * 2,
+			pageZoom: 1,
+		});
+	await page.touchscreen.tap(x, y);
+	await page.touchscreen.tap(x, y);
+	await expect.poll(() => measure(page)).toEqual(fitted);
+	await expect(viewer).toBeVisible();
+});
+
+test("Ctrl + wheel zooms an open image, and a drag pans it", async ({
+	page,
+	isMobile,
+}) => {
+	test.skip(isMobile, "a mouse");
+	await serveItems(page, [
+		item(1, { text: "![Une carte](https://feedora.example.com/map.png)" }),
+	]);
+	// Larger than the screen once zoomed, so that it pans both ways.
+	await page.route("https://feedora.example.com/map.png", (route) =>
+		route.fulfill({ path: "public/icon-512.png" }),
+	);
+	await page.goto("/item/1");
+	await reader(page).getByRole("button", { name: "Une carte" }).click();
+	const viewer = page.getByRole("dialog", { name: "Une carte" });
+	const image = viewer.locator("img");
+	await expect(image).toBeVisible();
+	await settled(page);
+	const fitted = await measure(page);
+	const box = await image.boundingBox();
+	const x = (box?.x ?? 0) + (box?.width ?? 0) / 2;
+	const y = (box?.y ?? 0) + (box?.height ?? 0) / 2;
+
+	await page.mouse.move(x, y);
+	await page.keyboard.down("Control");
+	await page.mouse.wheel(0, -2000);
+	await page.keyboard.up("Control");
+	await expect
+		.poll(() => measure(page))
+		.toEqual({
+			width: fitted.width * 4,
+			pageZoom: 1,
+		});
+
+	// A drag that ends beside the image pans it and doesn't close the viewer.
+	const zoomed = await image.boundingBox();
+	await page.mouse.down();
+	await page.mouse.move(x + 200, y, { steps: 5 });
+	await page.mouse.up();
+	await expect
+		.poll(async () => (await image.boundingBox())?.x)
+		.toBeGreaterThan(zoomed?.x ?? 0);
+	await expect(viewer).toBeVisible();
 });
 
 test("a broken image shows its alt text", async ({ page }) => {
