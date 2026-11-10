@@ -13,7 +13,7 @@ from feedora.core.http import Fetcher
 from feedora.core.jobs import Pass
 from feedora.filters.hidden import restore_items
 from feedora.items import extraction
-from feedora.items.extraction import ExtractLoop, plain_text
+from feedora.items.extraction import ExtractLoop, plain_text, without_title
 from feedora.items.storage import Entry, decompress, store_entry
 
 HTML = {"Content-Type": "text/html; charset=utf-8"}
@@ -150,6 +150,59 @@ def test_the_page_is_extracted_to_markdown_with_images_tables_and_links(world):
     assert "| page | the article page |" in markdown
     assert "Home" not in markdown
     assert "Copyright" not in markdown
+
+
+def test_a_heading_repeating_the_title_is_left_out_of_the_text(world):
+    item_id = add_item(world.db, add_source(world.db))
+
+    world.run(Site({ARTICLE_URL: httpx2.Response(200, headers=HTML, content=ARTICLE)}))
+
+    markdown = stored(world.db, item_id)["text"]
+    assert markdown.startswith(PARAGRAPH)
+    assert "A post" not in markdown
+
+
+def test_a_heading_of_its_own_starts_the_text(world):
+    item_id = add_item(world.db, add_source(world.db))
+    body = page(f"<h1>Why we wrote it</h1><p>{PARAGRAPH}</p><p>{SECOND}</p>")
+
+    world.run(Site({ARTICLE_URL: httpx2.Response(200, headers=HTML, content=body)}))
+
+    assert stored(world.db, item_id)["text"].startswith("# Why we wrote it\n")
+
+
+def test_feed_text_loses_a_repeated_title_too(world):
+    item_id = add_item(
+        world.db,
+        add_source(world.db, text_from="feed"),
+        content=f"<h2>A post</h2><p>{PARAGRAPH}</p>",
+    )
+
+    world.run(Site())
+
+    assert stored(world.db, item_id)["text"] == PARAGRAPH
+
+
+@pytest.mark.parametrize(
+    "heading",
+    ["# A post", "## a  POST", "###\tA post ##", "\n\n# A post  "],
+)
+def test_a_repeated_title_is_found_whatever_its_case_spacing_and_level(heading):
+    assert without_title(f"{heading}\n\nThe text.", "A  post ") == "The text."
+
+
+@pytest.mark.parametrize(
+    "markdown",
+    [
+        "A post\n\nThe text.",  # no heading
+        "**A post**\n\nThe text.",
+        "#A post\n\nThe text.",  # no heading in Markdown either
+        "# A post, part two\n\nThe text.",
+        "The text.\n\n# A post",  # not the first line
+    ],
+)
+def test_only_a_leading_heading_with_the_very_title_goes(markdown):
+    assert without_title(markdown, "A post") == markdown
 
 
 def test_the_length_hash_and_search_row_come_from_the_text(world):

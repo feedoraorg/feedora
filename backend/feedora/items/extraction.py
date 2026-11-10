@@ -167,6 +167,25 @@ def plain_text(markdown: str) -> str:
     return _LINK_TARGET.sub("] ", markdown)
 
 
+# A Markdown heading's line, and its text.
+_HEADING = re.compile(r"#{1,6}[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*")
+
+
+def _comparable(text: str) -> str:
+    return " ".join(text.split()).casefold()
+
+
+def without_title(markdown: str, title: str) -> str:
+    """The text without a first line that is a heading repeating the article's
+    title, case and spacing aside: the reader shows the title already, as pages
+    do above their text."""
+    first, _, rest = markdown.lstrip("\n").partition("\n")
+    heading = _HEADING.fullmatch(first.strip())
+    if heading and _comparable(heading[1]) == _comparable(title):
+        return rest.lstrip("\n")
+    return markdown
+
+
 def text_hash(markdown: str) -> str:
     """What summaries, chats and audio record of the text they were made from."""
     return hashlib.sha256(markdown.encode()).hexdigest()[:12]
@@ -238,7 +257,7 @@ def write_text(
     """Writes the article's text with its search row, length and hash, in the
     caller's transaction; False when the article is gone, or already has a text
     with `pending_only`."""
-    markdown = text.markdown
+    markdown = without_title(text.markdown, title) if text.markdown else None
     plain = plain_text(markdown) if markdown else ""
     cursor = db.execute(
         "UPDATE items SET content_from = ?, content_md_z = ?,"
