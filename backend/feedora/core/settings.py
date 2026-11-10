@@ -14,7 +14,13 @@ from datetime import timedelta
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Request
-from pydantic import BaseModel, ConfigDict, StringConstraints, ValidationError
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    StringConstraints,
+    ValidationError,
+)
 
 from feedora.auth.sessions import Session, require_session
 from feedora.core.db import transaction
@@ -34,6 +40,40 @@ InterfaceLanguage = Literal["auto", "en", "fr"]
 Region = Literal["auto"] | Annotated[str, StringConstraints(pattern=r"^[A-Z]{2}$")]
 # "auto" or a Unicode hour cycle: 12-hour (h12) or 24-hour (h23).
 HourCycle = Literal["auto", "h12", "h23"]
+
+
+def _printable(value: str) -> str:
+    if not value.isprintable():
+        raise ValueError("no control characters")
+    return value
+
+
+# A canonical BCP 47 tag of a language, with an optional script and region, as
+# `Intl.getCanonicalLocales` writes it: "fr", "pt-BR", "zh-Hans", "es-419".
+LanguageTag = Annotated[
+    str,
+    StringConstraints(pattern=r"^[a-z]{2,3}(-[A-Z][a-z]{3})?(-([A-Z]{2}|[0-9]{3}))?$"),
+]
+LanguageName = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=100),
+    AfterValidator(_printable),
+]
+
+
+class OutputLanguage(BaseModel):
+    """A language picked for everything the AI writes, with its English name,
+    which the prompts use. The client canonicalizes and names the tag."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    tag: LanguageTag
+    name: LanguageName
+
+
+# A picked language, or "interface": the user's interface language when set
+# explicitly, else English (ai/language.py).
+AiOutputLanguage = Literal["interface"] | OutputLanguage
 # The loop woken when the fetch interval changes.
 FETCH_JOB = "fetch"
 
@@ -46,6 +86,7 @@ class Settings(BaseModel):
 
     # Instance-wide.
     fetch_interval_minutes: FetchInterval = 30
+    ai_output_language: AiOutputLanguage = "interface"
     # The signed-in user's.
     theme: Theme = "system"
     reader_size: ReaderSize = "m"
@@ -56,7 +97,7 @@ class Settings(BaseModel):
 
 
 # Every key not listed here is per user.
-INSTANCE_KEYS = frozenset({"fetch_interval_minutes"})
+INSTANCE_KEYS = frozenset({"fetch_interval_minutes", "ai_output_language"})
 USER_KEYS = frozenset(Settings.model_fields) - INSTANCE_KEYS
 
 
@@ -66,6 +107,7 @@ class SettingsChange(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     fetch_interval_minutes: FetchInterval | None = None
+    ai_output_language: AiOutputLanguage | None = None
     theme: Theme | None = None
     reader_size: ReaderSize | None = None
     interface_language: InterfaceLanguage | None = None
@@ -101,7 +143,7 @@ def fetch_interval(db: sqlite3.Connection) -> timedelta:
 
 def save_settings(db: sqlite3.Connection, user_id: int, change: SettingsChange) -> None:
     """Store the given settings, in one transaction."""
-    values = change.model_dump(exclude_none=True)
+    values = change.model_dump(mode="json", exclude_none=True)
     with transaction(db):
         db.executemany(
             "INSERT INTO settings (user_id, key, value_json) VALUES (?, ?, ?)"

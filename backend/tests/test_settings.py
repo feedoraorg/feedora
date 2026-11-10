@@ -22,6 +22,7 @@ DEFAULTS = {
     "interface_language": "auto",
     "region": "auto",
     "hour_cycle": "auto",
+    "ai_output_language": "interface",
 }
 
 

@@ -1,0 +1,193 @@
+"""`/api/ai/models`: the model settings of the AI tasks, one row each in
+`ai_models`. Text generation does the background writing; Chat may use a
+stronger model, and with no provider it is the same as Text generation.
+Speech comes with audio (v0.4)."""
+
+import json
+import sqlite3
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Path, Request
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+
+from feedora.ai.tasks import ModelKind
+from feedora.core.db import transaction
+from feedora.core.problems import Problem
+from feedora.items.listing import MAX_ID
+
+router = APIRouter(prefix="/ai/models")
+
+DEFAULT_MAX_INPUT_TOKENS = 32_000
+"""The limit when the provider's model list gives no context length."""
+MIN_MAX_INPUT_TOKENS = 4_000
+"""The lowest limit typed in: the longest built-in answer (2,000 tokens) and
+the instructions, with room left for an article. A model list's smaller context
+length is still taken, since it is the model's real limit."""
+MAX_EXTRA_JSON_BYTES = 10_000
+RESERVED_KEYS = frozenset({"model", "messages", "stream"})
+"""Request body fields Feedora sets itself, which the extra JSON can't replace."""
+
+ModelName = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)
+]
+# Per 1M input or output tokens, in the provider's currency.
+Price = Annotated[float, Field(ge=0, le=1_000_000, allow_inf_nan=False, strict=True)]
+Columns = (
+    "provider_id",
+    "model",
+    "max_input_tokens",
+    "price_in",
+    "price_out",
+    "extra_instructions",
+    "extra_json",
+)
+
+
+class ModelSetting(BaseModel):
+    # Null: not set up for Text generation, Same as Text generation for Chat.
+    provider_id: int | None
+    model: str | None
+    max_input_tokens: int
+    # Per 1M tokens; null when unknown, which leaves the cost unknown.
+    price_in: float | None
+    price_out: float | None
+    # Added to every built-in prompt of the tasks on this model.
+    extra_instructions: str
+    # Merged into each request body, after the task's own fields.
+    extra_json: dict[str, Any] | None
+
+
+class ModelSettings(BaseModel):
+    text: ModelSetting
+    chat: ModelSetting
+
+
+class ModelSettingChange(BaseModel):
+    """The whole setting. A missing limit is prefilled from the provider's
+    cached model list, else 32,000: the client leaves it out when the model
+    changes. Prices are prefilled by the client, which shows them first."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    # With none, the other fields are cleared: for Chat, Text generation's apply.
+    provider_id: Annotated[int, Field(ge=1, le=MAX_ID, strict=True)] | None = None
+    model: ModelName | None = None
+    max_input_tokens: (
+        Annotated[int, Field(ge=MIN_MAX_INPUT_TOKENS, le=MAX_ID)] | None
+    ) = None
+    price_in: Price | None = None
+    price_out: Price | None = None
+    extra_instructions: Annotated[str, Field(max_length=4_000)] = ""
+    extra_json: dict[str, Any] | None = None
+
+    @model_validator(mode="after")
+    def _check(self) -> "ModelSettingChange":
+        if self.provider_id is not None and self.model is None:
+            raise ValueError("model: needed with a provider")
+        if self.extra_json is not None:
+            reserved = sorted(RESERVED_KEYS & self.extra_json.keys())
+            if reserved:
+                raise ValueError(f"extra_json: can't set {', '.join(reserved)}")
+            try:
+                # NaN and Infinity would make every request body invalid JSON.
+                size = len(json.dumps(self.extra_json, allow_nan=False).encode())
+            except ValueError:
+                raise ValueError("extra_json: no NaN or Infinity") from None
+            if size > MAX_EXTRA_JSON_BYTES:
+                raise ValueError(f"extra_json: at most {MAX_EXTRA_JSON_BYTES} bytes")
+        return self
+
+
+@router.get("")
+async def get_models(request: Request) -> ModelSettings:
+    db = request.app.state.db.reader
+    return ModelSettings(text=_read(db, "text"), chat=_read(db, "chat"))
+
+
+@router.put("/{kind}")
+async def put_model(
+    kind: Annotated[ModelKind, Path()], body: ModelSettingChange, request: Request
+) -> ModelSetting:
+    """Replace the setting. A provider used by one can't be deleted."""
+    db = request.app.state.db.writer
+    if body.provider_id is None:
+        body = ModelSettingChange()
+    with transaction(db):
+        limit = body.max_input_tokens
+        if body.provider_id is not None:
+            row = db.execute(
+                "SELECT models_json FROM providers WHERE id = ?", (body.provider_id,)
+            ).fetchone()
+            if row is None:
+                raise Problem(404, "not_found", "This provider doesn't exist.")
+            if limit is None:
+                limit = _context_length(row[0], body.model)
+        values = {
+            **body.model_dump(),
+            "max_input_tokens": limit or DEFAULT_MAX_INPUT_TOKENS,
+            "extra_json": None
+            if body.extra_json is None
+            else json.dumps(body.extra_json),
+        }
+        db.execute(
+            f"INSERT INTO ai_models (kind, {', '.join(Columns)})"
+            f" VALUES (:kind, {', '.join(f':{c}' for c in Columns)})"
+            " ON CONFLICT (kind) DO UPDATE SET "
+            + ", ".join(f"{c} = excluded.{c}" for c in Columns),
+            {**values, "kind": kind},
+        )
+        return _read(db, kind)
+
+
+def read_model(db: sqlite3.Connection, kind: ModelKind) -> ModelSetting:
+    """The setting a task on `kind` runs on: Chat with no provider runs on
+    Text generation's."""
+    setting = _read(db, kind)
+    if kind == "chat" and setting.provider_id is None:
+        return _read(db, "text")
+    return setting
+
+
+def _read(db: sqlite3.Connection, kind: ModelKind) -> ModelSetting:
+    row = db.execute(
+        f"SELECT {', '.join(Columns)} FROM ai_models WHERE kind = ?", (kind,)
+    ).fetchone()
+    if row is None:
+        return ModelSetting(
+            provider_id=None,
+            model=None,
+            max_input_tokens=DEFAULT_MAX_INPUT_TOKENS,
+            price_in=None,
+            price_out=None,
+            extra_instructions="",
+            extra_json=None,
+        )
+    provider_id, model, limit, price_in, price_out, instructions, extra_json = row
+    return ModelSetting(
+        provider_id=provider_id,
+        model=model,
+        max_input_tokens=limit or DEFAULT_MAX_INPUT_TOKENS,
+        price_in=price_in,
+        price_out=price_out,
+        extra_instructions=instructions or "",
+        extra_json=None if extra_json is None else json.loads(extra_json),
+    )
+
+
+def _context_length(models_json: str | None, model: str | None) -> int | None:
+    """The model's context length in the provider's cached model list (written
+    by Test connection), if it reports one."""
+    try:
+        models = json.loads(models_json or "[]")
+    except ValueError:
+        return None
+    if not isinstance(models, list):
+        return None
+    for entry in models:
+        if isinstance(entry, dict) and entry.get("id") == model:
+            length = entry.get("context_length")
+            # A bool is an int too.
+            if type(length) is int and length > 0:
+                return length
+            return None
+    return None

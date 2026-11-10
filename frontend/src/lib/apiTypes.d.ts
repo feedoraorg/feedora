@@ -159,6 +159,31 @@ export type MaxAge = {
 	days: number;
 };
 
+export type ModelSetting = {
+	provider_id: number | null;
+	model: string | null;
+	max_input_tokens: number;
+	price_in: number | null;
+	price_out: number | null;
+	extra_instructions: string;
+	extra_json: { [key: string]: unknown } | null;
+};
+
+export type ModelSettingChange = {
+	provider_id?: number | null;
+	model?: string | null;
+	max_input_tokens?: number | null;
+	price_in?: number | null;
+	price_out?: number | null;
+	extra_instructions?: string;
+	extra_json?: { [key: string]: unknown } | null;
+};
+
+export type ModelSettings = {
+	text: ModelSetting;
+	chat: ModelSetting;
+};
+
 export type NewProvider = {
 	name: string;
 	base_url: string;
@@ -183,6 +208,11 @@ export type OpmlFile = {
 };
 
 export type Order = "relevance" | "latest";
+
+export type OutputLanguage = {
+	tag: string;
+	name: string;
+};
 
 export type PasswordChange = {
 	current_password: string;
@@ -299,6 +329,7 @@ export type Segment = {
 
 export type Settings = {
 	fetch_interval_minutes: 15 | 30 | 60 | 120 | 360 | 720;
+	ai_output_language: "interface" | OutputLanguage;
 	theme: "system" | "light" | "dark";
 	reader_size: "s" | "m" | "l";
 	interface_language: "auto" | "en" | "fr";
@@ -308,6 +339,7 @@ export type Settings = {
 
 export type SettingsChange = {
 	fetch_interval_minutes?: 15 | 30 | 60 | 120 | 360 | 720 | null;
+	ai_output_language?: "interface" | OutputLanguage | null;
 	theme?: "system" | "light" | "dark" | null;
 	reader_size?: "s" | "m" | "l" | null;
 	interface_language?: "auto" | "en" | "fr" | null;
@@ -873,6 +905,24 @@ export interface paths {
 			query: never;
 			body: never;
 			response: Provider;
+		};
+	};
+	"/api/ai/models": {
+		get: {
+			path: never;
+			query: never;
+			body: never;
+			response: ModelSettings;
+		};
+	};
+	"/api/ai/models/{kind}": {
+		put: {
+			path: {
+				kind: "text" | "chat";
+			};
+			query: never;
+			body: ModelSettingChange;
+			response: ModelSetting;
 		};
 	};
 }

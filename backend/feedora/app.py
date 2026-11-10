@@ -16,7 +16,7 @@ from starlette.middleware.gzip import GZipMiddleware
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from feedora import prompts
-from feedora.ai import providers
+from feedora.ai import models, providers
 from feedora.ai.secrets import SecretError, start_secrets
 from feedora.auth import account, login, setup
 from feedora.auth.limiter import LoginLimiter
@@ -131,6 +131,7 @@ def create_app(config: Config | None = None, static_dir: Path = STATIC_DIR) -> F
     signed_in.include_router(filters.router)
     signed_in.include_router(settings.router)
     signed_in.include_router(providers.router)
+    signed_in.include_router(models.router)
     app.include_router(signed_in)
     # Last, since its fallback answers every path the routes above don't.
     if static_dir.is_dir():
