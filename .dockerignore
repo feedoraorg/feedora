@@ -8,6 +8,8 @@
 !frontend/index.html
 !frontend/tsconfig.json
 !frontend/vite.config.ts
+# vite.config.ts imports it.
+!frontend/scripts/version.ts
 !frontend/public/
 !frontend/src/
 **/__pycache__/

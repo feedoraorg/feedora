@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
+import { packageVersion } from "../scripts/version";
 import type {
 	ItemPage,
 	Rule,
@@ -8,14 +9,15 @@ import type {
 	Status,
 } from "../src/lib/apiTypes";
 
-// The version the app was built with (vite.config.ts reads the same file).
-export const VERSION =
+// The version the app was built with, as vite.config.ts converts it.
+export const VERSION = packageVersion(
 	/^version = "([^"]+)"$/m.exec(
 		readFileSync(
 			new URL("../../backend/pyproject.toml", import.meta.url),
 			"utf8",
 		),
-	)?.[1] ?? "";
+	)?.[1] ?? "",
+);
 
 /** A status poll answer with no articles, `fields` replaced. */
 export function status(fields: Partial<Status> = {}): Status {

@@ -37,8 +37,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           IMAGE: ghcr.io/feedoraorg/feedora
         run: |
-          if [[ ! $TAG =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$ ]]; then
-            echo "::error::$TAG is not a vX.Y.Z version tag"
+          if [[ ! $TAG =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(alpha|beta|rc)\.(0|[1-9][0-9]*))?$ ]]; then
+            echo "::error::$TAG is not a vX.Y.Z or vX.Y.Z-alpha.N, -beta.N or -rc.N tag"
             exit 1
           fi
           version=${TAG#v}

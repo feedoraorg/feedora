@@ -2,19 +2,23 @@
 
 A self-hosted, AI-powered news reader for one person.
 
-Feedora collects RSS and Atom feeds, Hacker News and Reddit, keeps the readable text of every article, and uses AI to rank, summarize, discuss and read aloud what it collects, so you stay informed without reading everything. It runs as a single Docker container on your own server, and your data stays there.
+Feedora collects RSS and Atom feeds and Hacker News, keeps the readable text of every article, and uses AI to rank, summarize, discuss and read aloud what it collects, so you stay informed without reading everything. It runs as a single Docker container on your own server, and your data stays there.
 
-> **Status:** early development. There is no release yet: the image runs, but the app does nothing useful so far.
+> **Status:** release candidates of 0.1, the reader. The AI features come in the releases after it (see the roadmap below).
 
-## What it will do
+## What it does
 
-- **Sources defined by a URL:** paste a feed, a web page (its feed is found automatically), a Reddit listing or a Hacker News page.
-- **A full-text archive:** the readable text of every article is kept and searchable.
-- **Filters that hide, never delete:** title keywords, blocked domains, age and media-only rules, with a view to restore anything hidden.
+- **Sources defined by a URL:** paste a feed, a web page (its feed is found automatically) or a Hacker News page, or import an OPML file.
+- **Saved pages:** save any web page as an article, from the app, from Android's share menu or with a bookmarklet.
+- **A full-text archive:** the readable text of every article is kept and searchable, and searches can be saved as views.
+- **Filters that hide, never delete:** age, title keywords and blocked domains, with a view to restore anything hidden.
+- **Fast on phone and desktop:** an installable web app with keyboard shortcuts, light and dark themes, and an English or French interface.
+
+## What comes next
+
 - **AI on demand:** summaries and a chat about any article, through any OpenAI-compatible provider, cloud or local, within a monthly budget.
 - **Local intelligence:** duplicate stories merged, your own topics, and a personal ranking learned from your 👍 and 👎, all computed on your server.
 - **Audio:** listen to an article or its summary, or to an audio digest of the top stories.
-- **Fast on phone and desktop:** an installable web app with keyboard shortcuts and light and dark themes.
 
 ## Quick start
 

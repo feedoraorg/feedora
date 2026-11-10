@@ -1,6 +1,6 @@
 [project]
 name = "feedora"
-version = "0.0.0"
+version = "0.1.0-rc.1"
 description = "A self-hosted, AI-powered news reader for one person."
 license = "AGPL-3.0-only"
 requires-python = ">=3.13"

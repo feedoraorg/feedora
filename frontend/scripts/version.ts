@@ -1,0 +1,22 @@
+// The version in backend/pyproject.toml is the release tag's, such as
+// 0.1.0-rc.1, but the server reports it as Python's packaging normalizes it,
+// 0.1.0rc1. The bundle carries that form, so the two match until an update.
+const PRE_RELEASES: Record<string, string> = {
+	alpha: "a",
+	beta: "b",
+	rc: "rc",
+};
+
+export function packageVersion(tag: string): string {
+	const match =
+		/^((?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))(?:-(alpha|beta|rc)\.(0|[1-9]\d*))?$/.exec(
+			tag,
+		);
+	if (!match) {
+		throw new Error(
+			`version ${tag} is not X.Y.Z or X.Y.Z-alpha.N, -beta.N or -rc.N`,
+		);
+	}
+	const [, release = "", label, number] = match;
+	return label ? `${release}${PRE_RELEASES[label]}${number}` : release;
+}
