@@ -14,7 +14,7 @@ import { IconButton } from "../../ui/IconButton";
 import {
 	AlertIcon,
 	ArrowLeftIcon,
-	InboxIcon,
+	GlobeIcon,
 	PaletteIcon,
 	RssIcon,
 	UserIcon,
@@ -56,9 +56,9 @@ export type SettingsPageProps = {
 };
 
 const ICONS: Record<Section, () => ReactNode> = {
-	reading: InboxIcon,
 	sources: RssIcon,
 	appearance: PaletteIcon,
+	language: GlobeIcon,
 	account: UserIcon,
 	danger: AlertIcon,
 };

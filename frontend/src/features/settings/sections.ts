@@ -3,9 +3,9 @@ import { t } from "../../lib/i18n";
 
 /** The sections of Settings, in menu order; `/settings#<id>` opens one. */
 export const SECTIONS = [
-	"reading",
 	"sources",
 	"appearance",
+	"language",
 	"account",
 	"danger",
 ] as const;

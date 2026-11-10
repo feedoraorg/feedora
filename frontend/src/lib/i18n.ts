@@ -1,4 +1,5 @@
 import en from "../locales/en.json";
+import type { Settings } from "./apiTypes";
 
 export type MessageKey = keyof typeof en;
 
@@ -22,24 +23,71 @@ export function t(key: MessageKey, values: Values = {}): string {
 	return format(messages[key], values);
 }
 
+/** The user's choice of regional format and time format: "auto" takes it
+    from the browser. */
+export type LocaleChoice = Pick<Settings, "region" | "hour_cycle">;
+
+/** Both parts from the browser. */
+export const AUTO_LOCALE: LocaleChoice = { region: "auto", hour_cycle: "auto" };
+
 /** The locale dates and numbers are written in: the interface `language`
-    with the region and hour cycle of the browser's language, so an English
-    interface in a French browser writes "10 Nov 2026, 10:36"
-    (en-FR-u-hc-h23). Where `Intl` has no English data for the region (such
-    as Brazil) dates keep the US order, but the hour cycle still follows the
-    browser. A browser language without a region gives its likely one; an
-    invalid one keeps `language`. */
-export function formatLocale(language: string, browser: string): string {
+    with a region and an hour cycle, such as en-FR-u-hc-h23 for an English
+    interface in France ("10 Nov 2026, 10:36"). Each comes from `choice`, or
+    on "auto" from the `browser`'s language:
+    - the region is the browser language's, or its likely one ("fr" gives
+      France); for an invalid one, the interface language's likely region;
+    - the hour cycle is the browser's own while the region is automatic, else
+      the region's usual one, read from the region's main language (Brazil
+      gives Portuguese, 24-hour), since `Intl` has no English data for many
+      regions. Without data, dates keep the language's own order. */
+export function formatLocale(
+	language: string,
+	choice: LocaleChoice,
+	browser: string,
+): string {
+	const fromBrowser = choice.region === "auto" ? regionOf(browser) : undefined;
+	const region =
+		choice.region === "auto"
+			? (fromBrowser ?? regionOf(language))
+			: choice.region;
+	const hourCycle =
+		choice.hour_cycle !== "auto"
+			? choice.hour_cycle
+			: hourCycleOf(fromBrowser ? browser : region && regionLocale(region));
 	try {
-		const { region } = new Intl.Locale(browser).maximize();
-		const { hourCycle } = new Intl.DateTimeFormat(browser, {
-			hour: "numeric",
-		}).resolvedOptions();
-		if (region) {
-			return new Intl.Locale(language, { region, hourCycle }).toString();
-		}
+		return new Intl.Locale(language, { region, hourCycle }).toString();
 	} catch {
 		// Not a language tag: the interface language alone.
+		return language;
 	}
-	return language;
+}
+
+/** The region a language tag names, or its likely one. */
+function regionOf(tag: string): string | undefined {
+	try {
+		return new Intl.Locale(tag).maximize().region;
+	} catch {
+		return undefined;
+	}
+}
+
+/** The region's main language with the region, such as pt-BR. Without the
+    likely script: en-Latn-GB reads as 12-hour where en-GB is 24-hour. */
+function regionLocale(region: string): string | undefined {
+	try {
+		const { language } = new Intl.Locale("und", { region }).maximize();
+		return `${language}-${region}`;
+	} catch {
+		return undefined;
+	}
+}
+
+function hourCycleOf(tag: string | undefined) {
+	if (!tag) return undefined;
+	try {
+		return new Intl.DateTimeFormat(tag, { hour: "numeric" }).resolvedOptions()
+			.hourCycle;
+	} catch {
+		return undefined;
+	}
 }

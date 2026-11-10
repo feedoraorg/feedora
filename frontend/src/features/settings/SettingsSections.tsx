@@ -14,6 +14,7 @@ import { isNetworkError } from "../status/status";
 import { useStatus } from "../status/useStatus";
 import { AccountSection } from "./AccountSection";
 import { DangerZoneSection } from "./DangerZoneSection";
+import { LanguageSection } from "./LanguageSection";
 import { Group, Row } from "./Rows";
 import styles from "./Settings.module.css";
 import {
@@ -42,19 +43,6 @@ export function SectionContent({
 	if (section === "account") return <AccountSection onSaved={onSaved} />;
 	if (section === "danger") return <DangerZoneSection />;
 
-	if (section === "reading") {
-		// The status poll, started first, brings the time zone.
-		return (
-			timeZone && (
-				<Group>
-					<Row label={t("settings.timeZone")} help={t("settings.timeZoneHelp")}>
-						{() => <span className={styles.value}>{timeZone}</span>}
-					</Row>
-				</Group>
-			)
-		);
-	}
-
 	const settings = query.data;
 	if (!settings) {
 		// Nothing shows while the settings load: they arrive at once.
@@ -67,6 +55,17 @@ export function SectionContent({
 					</Button>
 				</div>
 			)
+		);
+	}
+
+	if (section === "language") {
+		// The status poll, started first, brings the time zone.
+		return (
+			<LanguageSection
+				settings={settings}
+				timeZone={timeZone}
+				onChange={onChange}
+			/>
 		);
 	}
 

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { format, formatLocale, hasMessage, t } from "./i18n";
+import { AUTO_LOCALE, format, formatLocale, hasMessage, t } from "./i18n";
 
 test("t returns the English string", () => {
 	expect(t("app.name")).toBe("Feedora");
@@ -26,19 +26,23 @@ test("hasMessage tells catalog keys from other strings", () => {
 	expect(hasMessage("toString")).toBe(false);
 });
 
+const auto = AUTO_LOCALE;
+
 test("formatLocale keeps the language and takes the browser's region and hours", () => {
-	expect(formatLocale("en", "fr-FR")).toBe("en-FR-u-hc-h23");
-	expect(formatLocale("en", "en-GB")).toBe("en-GB-u-hc-h23");
-	expect(formatLocale("en", "en-US")).toBe("en-US-u-hc-h12");
+	expect(formatLocale("en", auto, "fr-FR")).toBe("en-FR-u-hc-h23");
+	expect(formatLocale("en", auto, "en-GB")).toBe("en-GB-u-hc-h23");
+	expect(formatLocale("en", auto, "en-US")).toBe("en-US-u-hc-h12");
+	// The browser's hours, not the region's: Canadian French is 24-hour.
+	expect(formatLocale("en", auto, "fr-CA")).toBe("en-CA-u-hc-h23");
 });
 
 test("formatLocale gives a browser language without a region its likely one", () => {
-	expect(formatLocale("en", "fr")).toBe("en-FR-u-hc-h23");
-	expect(formatLocale("en", "en")).toBe("en-US-u-hc-h12");
+	expect(formatLocale("en", auto, "fr")).toBe("en-FR-u-hc-h23");
+	expect(formatLocale("en", auto, "en")).toBe("en-US-u-hc-h12");
 });
 
 test("formatLocale keeps the browser's hours where English has no data for its region", () => {
-	const locale = formatLocale("en", "pt-BR");
+	const locale = formatLocale("en", auto, "pt-BR");
 	expect(locale).toBe("en-BR-u-hc-h23");
 	const date = new Intl.DateTimeFormat(locale, {
 		timeStyle: "short",
@@ -47,7 +51,37 @@ test("formatLocale keeps the browser's hours where English has no data for its r
 	expect(date.format(Date.parse("2026-11-03T22:30:00Z"))).toBe("22:30");
 });
 
-test("formatLocale keeps the language alone for an invalid browser language", () => {
-	expect(formatLocale("en", "")).toBe("en");
-	expect(formatLocale("en", "not a tag")).toBe("en");
+test("formatLocale takes the interface language's likely region for an invalid browser language", () => {
+	expect(formatLocale("en", auto, "")).toBe("en-US-u-hc-h12");
+	expect(formatLocale("en", auto, "not a tag")).toBe("en-US-u-hc-h12");
+});
+
+test("formatLocale gives a chosen region its own usual hours", () => {
+	const region = (region: string) => ({ ...auto, region });
+	// Not the browser's 12-hour.
+	expect(formatLocale("en", region("GB"), "en-US")).toBe("en-GB-u-hc-h23");
+	expect(formatLocale("en", region("FR"), "en-US")).toBe("en-FR-u-hc-h23");
+	expect(formatLocale("en", region("US"), "fr-FR")).toBe("en-US-u-hc-h12");
+	// From Portuguese, where English has no Brazilian data.
+	expect(formatLocale("en", region("BR"), "en-US")).toBe("en-BR-u-hc-h23");
+});
+
+test("formatLocale takes a chosen time format over the region's", () => {
+	expect(formatLocale("en", { ...auto, hour_cycle: "h12" }, "fr-FR")).toBe(
+		"en-FR-u-hc-h12",
+	);
+	expect(formatLocale("en", { region: "US", hour_cycle: "h23" }, "fr-FR")).toBe(
+		"en-US-u-hc-h23",
+	);
+	const date = new Intl.DateTimeFormat(
+		formatLocale("en", { region: "FR", hour_cycle: "h12" }, "en-US"),
+		{
+			dateStyle: "medium",
+			timeStyle: "short",
+			timeZone: "UTC",
+		},
+	);
+	expect(date.format(Date.parse("2026-11-10T09:36:00Z"))).toBe(
+		"10 Nov 2026, 9:36 am",
+	);
 });

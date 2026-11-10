@@ -6,9 +6,9 @@ import { DEFAULT_SETTINGS, serveStatus } from "./status";
 const DESKTOP = { width: 1280, height: 800 };
 const PHONE = { width: 412, height: 800 };
 const SECTIONS = {
-	reading: "Reading",
 	sources: "Sources & filters",
 	appearance: "Appearance",
+	language: "Language and region",
 	account: "Account",
 };
 
@@ -77,24 +77,25 @@ for (const [layout, size] of Object.entries({
 	});
 }
 
-test("a wide screen shows the menu beside Reading, with the time zone", async ({
+test("a wide screen shows the menu beside the first section", async ({
 	page,
 }) => {
 	await page.setViewportSize(DESKTOP);
 	await open(page, "/settings");
 	await expect(page).toHaveTitle("Settings · Feedora");
 	await expect(menu(page).getByRole("link")).toHaveText([
-		"Reading",
 		"Sources & filters",
 		"Appearance",
+		"Language and region",
 		"Account",
 		"Danger zone",
 	]);
 	await expect(
-		menu(page).getByRole("link", { name: "Reading" }),
+		menu(page).getByRole("link", { name: "Sources & filters" }),
 	).toHaveAttribute("aria-current", "page");
-	await expect(section(page, "Reading")).toContainText("Time zone");
-	await expect(section(page, "Reading")).toContainText("Europe/Paris");
+	await expect(section(page, "Sources & filters")).toContainText(
+		"Fetch interval",
+	);
 
 	await menu(page).getByRole("link", { name: "Appearance" }).click();
 	await expect(page).toHaveURL("/settings#appearance");
@@ -108,7 +109,7 @@ test("a phone shows the menu, then the section in its place", async ({
 	await page.setViewportSize(PHONE);
 	await open(page, "/settings");
 	await expect(menu(page)).toBeVisible();
-	await expect(section(page, "Reading")).toBeHidden();
+	await expect(section(page, "Sources & filters")).toBeHidden();
 	await expect(menu(page).locator("[aria-current]")).toHaveCount(0);
 
 	await menu(page).getByRole("link", { name: "Appearance" }).click();
@@ -123,7 +124,7 @@ test("a phone shows the menu, then the section in its place", async ({
 	await expect(page).toHaveURL("/settings");
 	// Behind the menu, the first section isn't rendered: it would slow the
 	// page's load.
-	await expect(page.getByText("Time zone")).toHaveCount(0);
+	await expect(page.getByText("Fetch interval")).toHaveCount(0);
 	await expect(
 		menu(page).getByRole("link", { name: "Appearance" }),
 	).toBeFocused();
@@ -137,7 +138,7 @@ test("an unknown section shows the first one on a wide screen", async ({
 }) => {
 	await page.setViewportSize(DESKTOP);
 	await open(page, "/settings#nothing");
-	await expect(section(page, "Reading")).toBeVisible();
+	await expect(section(page, "Sources & filters")).toBeVisible();
 });
 
 test("the theme and reader size apply at once and on the next start", async ({
@@ -169,6 +170,63 @@ test("the theme and reader size apply at once and on the next start", async ({
 	await page.goto("/");
 	await expect(html).toHaveAttribute("data-theme", "dark");
 	await expect(html).toHaveAttribute("data-reader-size", "l");
+});
+
+test.describe("in a French browser", () => {
+	test.use({ locale: "fr-FR" });
+
+	test("Language and region shows what Automatic chose, and the time zone", async ({
+		page,
+	}) => {
+		await page.clock.setFixedTime(new Date("2026-11-10T09:36:00Z"));
+		await page.setViewportSize(DESKTOP);
+		await open(page, "/settings#language");
+		const language = section(page, "Language and region");
+		await expect(language).toContainText("Interface languageEnglish");
+		await expect(
+			page.getByRole("button", { name: /Regional format/ }),
+		).toContainText("Automatic (France)");
+		await expect(
+			page.getByRole("button", { name: /Time format/ }),
+		).toContainText("Automatic (24-hour)");
+		await expect(language).toContainText("Europe/Paris");
+		// French separators: a narrow no-break space and a comma.
+		await expect(page.getByTestId("locale-preview")).toHaveText(
+			"10 Nov 2026, 10:36 · 1\u202f234,5",
+		);
+	});
+
+	test("a regional and time format apply at once and on the next start", async ({
+		page,
+	}) => {
+		await page.clock.setFixedTime(new Date("2026-11-10T09:36:00Z"));
+		await page.setViewportSize(DESKTOP);
+		const changes = await open(page, "/settings#language");
+		const preview = page.getByTestId("locale-preview");
+
+		await page.getByRole("button", { name: /Regional format/ }).click();
+		await page
+			.getByRole("option", { name: "United States", exact: true })
+			.click();
+		// The region's own time format, not the browser's.
+		await expect(preview).toHaveText("Nov 10, 2026, 10:36 AM · 1,234.5");
+		await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+
+		await page.getByRole("button", { name: /Time format/ }).click();
+		await page.getByRole("option", { name: "24-hour", exact: true }).click();
+		await expect(preview).toHaveText("Nov 10, 2026, 10:36 · 1,234.5");
+		expect(changes).toEqual([{ region: "US" }, { hour_cycle: "h23" }]);
+
+		// The next start uses them before the settings load.
+		await page.route("/api/settings", () => {});
+		await page.goto("/settings#language");
+		await expect(
+			page.getByRole("heading", { name: "Language and region", level: 2 }),
+		).toBeVisible();
+		expect(
+			await page.evaluate(() => localStorage.getItem("feedora.locale")),
+		).toBe('{"region":"US","hour_cycle":"h23"}');
+	});
 });
 
 test("System follows the device again", async ({ page }) => {

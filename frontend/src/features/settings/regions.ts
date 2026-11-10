@@ -1,0 +1,80 @@
+import type { Settings } from "../../lib/apiTypes";
+import { formatLocale, type LocaleChoice, t } from "../../lib/i18n";
+import type { Option } from "../../ui/Option";
+
+// The ISO 3166-1 alpha-2 regions, two letters each, with Kosovo (XK), which
+// Intl names and formats. Intl can't list regions itself.
+const CODES =
+	"ADAEAFAGAIALAMAOAQARASATAUAWAXAZBABBBDBEBFBGBHBIBJBLBMBNBOBQBRBSBTBVBWBYBZCACCCDCFCGCHCICKCLCMCNCOCRCUCVCWCXCYCZDEDJDKDMDODZECEEEGEHERESETFIFJFKFMFOFRGAGBGDGEGFGGGHGIGLGMGNGPGQGRGSGTGUGWGYHKHMHNHRHTHUIDIEILIMINIOIQIRISITJEJMJOJPKEKGKHKIKMKNKPKRKWKYKZLALBLCLILKLRLSLTLULVLYMAMCMDMEMFMGMHMKMLMMMNMOMPMQMRMSMTMUMVMWMXMYMZNANCNENFNGNINLNONPNRNUNZOMPAPEPFPGPHPKPLPMPNPRPSPTPWPYQARERORSRURWSASBSCSDSESGSHSISJSKSLSMSNSOSRSSSTSVSXSYSZTCTDTFTGTHTJTKTLTMTNTOTRTTTVTWTZUAUGUMUSUYUZVAVCVEVGVIVNVUWFWSXKYEYTZAZMZW";
+
+export const REGIONS: readonly string[] = CODES.match(/../g) ?? [];
+
+/** What Automatic chose on this browser: the region and the time format the
+    formatting locale gets from it while `choice` leaves them to it. */
+export function automatic(
+	language: string,
+	choice: LocaleChoice,
+	browser: string,
+): { region?: string; hourCycle?: string } {
+	const region = new Intl.Locale(
+		formatLocale(language, { region: "auto", hour_cycle: "auto" }, browser),
+	).region;
+	const hourCycle = new Intl.Locale(
+		formatLocale(language, { ...choice, hour_cycle: "auto" }, browser),
+	).hourCycle;
+	return { region, hourCycle };
+}
+
+/** The regional formats offered: Automatic, naming what it chose, then every
+    region by its name in the interface language, with the `current` one
+    even if it isn't listed (the API takes any two letters). */
+export function regionOptions(
+	language: string,
+	autoRegion: string | undefined,
+	current: string,
+): Option<string>[] {
+	const names = new Intl.DisplayNames(language, { type: "region" });
+	const codes =
+		current === "auto" || REGIONS.includes(current)
+			? REGIONS
+			: [...REGIONS, current];
+	const regions = codes.map((id) => ({ id, label: names.of(id) ?? id }));
+	regions.sort((a, b) => a.label.localeCompare(b.label, language));
+	return [
+		{
+			id: "auto",
+			label: autoRegion
+				? t("settings.automaticChoice", {
+						choice: names.of(autoRegion) ?? autoRegion,
+					})
+				: t("settings.automatic"),
+		},
+		...regions,
+	];
+}
+
+type HourCycle = Settings["hour_cycle"];
+
+/** The time formats offered: Automatic, naming what it chose, 12-hour and
+    24-hour. */
+export function hourCycleOptions(
+	autoCycle: string | undefined,
+): Option<HourCycle>[] {
+	const name = (cycle: string | undefined) =>
+		cycle === "h11" || cycle === "h12"
+			? t("settings.hours12")
+			: cycle
+				? t("settings.hours24")
+				: undefined;
+	const chose = name(autoCycle);
+	return [
+		{
+			id: "auto",
+			label: chose
+				? t("settings.automaticChoice", { choice: chose })
+				: t("settings.automatic"),
+		},
+		{ id: "h12", label: t("settings.hours12") },
+		{ id: "h23", label: t("settings.hours24") },
+	];
+}
