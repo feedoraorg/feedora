@@ -10,6 +10,10 @@ export type AccountChange = {
 	current_password: string;
 };
 
+export type AiUsage = {
+	months: MonthUsage[];
+};
+
 export type ArticleSummary = {
 	tldr: string;
 	points: string[];
@@ -239,6 +243,11 @@ export type Models = {
 	models: Model[];
 };
 
+export type MonthUsage = {
+	month: string;
+	tasks: TaskUsage[];
+};
+
 export type NewProvider = {
 	name: string;
 	base_url: string;
@@ -281,6 +290,11 @@ export type Pasted = {
 export type Preview = {
 	source: SourcePreview | null;
 	feeds: FeedChoice[];
+};
+
+export type PromptVersion = {
+	task: string;
+	hash: string;
 };
 
 export type Provider = {
@@ -484,6 +498,16 @@ export type SystemOverview = {
 	sources: SourceFetches[];
 	loops: Loop[];
 	problems: RecentProblem[];
+	prompts: PromptVersion[];
+};
+
+export type TaskUsage = {
+	task: string;
+	calls: number;
+	tokens_in: number;
+	tokens_out: number;
+	cost: number | null;
+	uncosted_calls: number;
 };
 
 export type TestResult = {
@@ -1048,6 +1072,14 @@ export interface paths {
 			query: never;
 			body: never;
 			response: null;
+		};
+	};
+	"/api/ai/usage": {
+		get: {
+			path: never;
+			query: never;
+			body: never;
+			response: AiUsage;
 		};
 	};
 }

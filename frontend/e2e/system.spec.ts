@@ -75,6 +75,7 @@ const OVERVIEW: SystemOverview = {
 			error: null,
 		},
 	],
+	prompts: [],
 };
 
 const STATS: SourceStats[] = [

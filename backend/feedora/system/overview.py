@@ -6,6 +6,7 @@ from datetime import datetime
 from fastapi import APIRouter, Request
 from pydantic import BaseModel
 
+from feedora.ai.usage import PromptVersion, prompt_versions
 from feedora.core.jobs import Job
 from feedora.core.logging import recent_problems
 from feedora.sources.kinds import SOURCE_ORDER
@@ -58,11 +59,14 @@ class SystemOverview(BaseModel):
     loops: list[Loop]
     # The last WARNING+ records since Feedora started, newest first.
     problems: list[RecentProblem]
+    # Each AI task's current prompt version.
+    prompts: list[PromptVersion]
 
 
 @router.get("/system")
 async def system_overview(request: Request) -> SystemOverview:
-    rows = request.app.state.db.reader.execute(
+    db = request.app.state.db.reader
+    rows = db.execute(
         "SELECT s.id, s.last_fetch_at,"
         " (SELECT count(DISTINCT a.item_id) FROM item_sources a"
         "  JOIN items i ON i.id = a.item_id"
@@ -87,6 +91,7 @@ async def system_overview(request: Request) -> SystemOverview:
             )
             for p in reversed(recent_problems.problems())
         ],
+        prompts=prompt_versions(db),
     )
 
 

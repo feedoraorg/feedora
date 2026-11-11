@@ -1,0 +1,186 @@
+import json
+from datetime import UTC, datetime
+from zoneinfo import ZoneInfo
+
+from feedora.ai.usage import monthly_usage, prompt_versions
+from feedora.core.db import db_time, transaction
+from feedora.prompts import prompt_hash
+
+PARIS = ZoneInfo("Europe/Paris")
+NOW = datetime(2026, 11, 11, 9, 0, tzinfo=UTC)
+TASKS = ["summary", "discussion_summary", "chat"]
+
+
+def record(db, task, at, tokens_in=100, tokens_out=10, cost=None):
+    with transaction(db):
+        db.execute(
+            "INSERT INTO llm_usage (task, model, tokens_in, tokens_out, cost,"
+            " created_at) VALUES (?, 'm', ?, ?, ?, ?)",
+            (task, tokens_in, tokens_out, cost, db_time(at)),
+        )
+
+
+def zero(task):
+    return {
+        "task": task,
+        "calls": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "cost": None,
+        "uncosted_calls": 0,
+    }
+
+
+def test_six_months_of_every_task_newest_first_with_zeros(run):
+    async def body(db, headers):
+        return monthly_usage(db, PARIS, NOW)
+
+    months = run(body).model_dump()["months"]
+    assert [m["month"] for m in months] == [
+        "2026-11",
+        "2026-10",
+        "2026-09",
+        "2026-08",
+        "2026-07",
+        "2026-06",
+    ]
+    assert all(m["tasks"] == [zero(task) for task in TASKS] for m in months)
+
+
+def test_calls_add_up_per_task_and_month_in_the_app_zone(run):
+    async def body(db, headers):
+        record(db, "summary", datetime(2026, 11, 2, tzinfo=UTC), 1_000, 100, 0.002)
+        record(db, "summary", datetime(2026, 11, 3, tzinfo=UTC), 500, 50, None)
+        record(db, "chat", datetime(2026, 11, 4, tzinfo=UTC), 2_000, 300, 0.01)
+        # 23:30 UTC on Oct 31 is already November in Paris.
+        record(db, "chat", datetime(2026, 10, 31, 23, 30, tzinfo=UTC), 10, 1, 0.5)
+        record(db, "discussion_summary", datetime(2026, 10, 15, tzinfo=UTC))
+        # Before the six months, and a task no longer listed: left out.
+        record(db, "summary", datetime(2026, 5, 31, 12, tzinfo=UTC), cost=9.0)
+        record(db, "audio_script", datetime(2026, 11, 5, tzinfo=UTC), cost=9.0)
+        return monthly_usage(db, PARIS, NOW)
+
+    months = {m["month"]: m["tasks"] for m in run(body).model_dump()["months"]}
+    assert months["2026-11"] == [
+        {
+            "task": "summary",
+            "calls": 2,
+            "tokens_in": 1_500,
+            "tokens_out": 150,
+            "cost": 0.002,
+            "uncosted_calls": 1,
+        },
+        zero("discussion_summary"),
+        {
+            "task": "chat",
+            "calls": 2,
+            "tokens_in": 2_010,
+            "tokens_out": 301,
+            "cost": 0.51,
+            "uncosted_calls": 0,
+        },
+    ]
+    assert months["2026-10"][1] == {
+        "task": "discussion_summary",
+        "calls": 1,
+        "tokens_in": 100,
+        "tokens_out": 10,
+        "cost": None,
+        "uncosted_calls": 1,
+    }
+    assert months["2026-06"] == [zero(task) for task in TASKS]
+
+
+def test_the_usage_route_answers_the_table(run, app, asgi_get):
+    async def body(db, headers):
+        record(db, "chat", datetime.now(UTC), cost=0.25)
+        reply = await asgi_get(app, "/api/ai/usage", headers)
+        anonymous = await asgi_get(app, "/api/ai/usage")
+        return reply.status, json.loads(reply.body), anonymous.status
+
+    status, answer, anonymous = run(body)
+    assert status == 200
+    [chat] = [t for t in answer["months"][0]["tasks"] if t["task"] == "chat"]
+    assert (chat["calls"], chat["cost"]) == (1, 0.25)
+    assert anonymous == 401
+
+
+def test_prompt_versions_follow_each_model_s_extra_instructions(run, app, asgi_get):
+    async def body(db, headers):
+        with transaction(db):
+            [provider] = db.execute(
+                "INSERT INTO providers (name, base_url) VALUES ('A', 'https://a.example')"
+                " RETURNING id"
+            ).fetchone()
+            db.execute(
+                "INSERT INTO ai_models (kind, provider_id, model, extra_instructions)"
+                " VALUES ('text', ?, 'm', 'Be brief.')",
+                (provider,),
+            )
+        reply = await asgi_get(app, "/api/system", headers)
+        return prompt_versions(db), json.loads(reply.body)["prompts"]
+
+    versions, shown = run(body)
+    assert [v.model_dump() for v in versions] == [
+        {"task": "summary", "hash": prompt_hash("summary", "Be brief.")},
+        {
+            "task": "discussion_summary",
+            "hash": prompt_hash("discussion_summary", "Be brief."),
+        },
+        # Chat with no provider of its own runs on Text generation's.
+        {"task": "chat", "hash": prompt_hash("chat", "Be brief.")},
+    ]
+    assert shown == [v.model_dump() for v in versions]
+
+
+def test_the_oldest_month_starts_at_midnight_in_the_app_zone(run):
+    async def body(db, headers):
+        # June 1 00:00 in Paris is May 31 22:00 UTC.
+        record(db, "summary", datetime(2026, 5, 31, 21, 59, 59, tzinfo=UTC))
+        record(db, "summary", datetime(2026, 5, 31, 22, 0, tzinfo=UTC))
+        return monthly_usage(db, PARIS, NOW)
+
+    [june] = [m for m in run(body).months if m.month == "2026-06"]
+    assert june.tasks[0].calls == 1
+
+
+def test_the_months_cross_the_year_boundary(run):
+    async def body(db, headers):
+        return monthly_usage(db, PARIS, datetime(2027, 2, 10, tzinfo=UTC))
+
+    assert [m.month for m in run(body).months] == [
+        "2027-02",
+        "2027-01",
+        "2026-12",
+        "2026-11",
+        "2026-10",
+        "2026-09",
+    ]
+
+
+def test_a_free_model_costs_zero_not_unknown(run):
+    async def body(db, headers):
+        record(db, "chat", datetime(2026, 11, 2, tzinfo=UTC), cost=0.0)
+        return monthly_usage(db, PARIS, NOW)
+
+    chat = run(body).months[0].tasks[2]
+    assert (chat.calls, chat.cost, chat.uncosted_calls) == (1, 0.0, 0)
+
+
+def test_chat_s_own_model_gives_its_own_prompt_version(run):
+    async def body(db, headers):
+        with transaction(db):
+            [provider] = db.execute(
+                "INSERT INTO providers (name, base_url) VALUES ('A', 'https://a.example')"
+                " RETURNING id"
+            ).fetchone()
+            db.executemany(
+                "INSERT INTO ai_models (kind, provider_id, model, extra_instructions)"
+                " VALUES (?, ?, 'm', ?)",
+                [("text", provider, "Be brief."), ("chat", provider, "Be kind.")],
+            )
+        return prompt_versions(db)
+
+    versions = {v.task: v.hash for v in run(body)}
+    assert versions["chat"] == prompt_hash("chat", "Be kind.")
+    assert versions["summary"] == prompt_hash("summary", "Be brief.")

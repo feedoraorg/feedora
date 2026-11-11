@@ -16,7 +16,7 @@ from starlette.middleware.gzip import GZipMiddleware
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from feedora import prompts
-from feedora.ai import chats, discussion, models, providers, summaries
+from feedora.ai import chats, discussion, models, providers, summaries, usage
 from feedora.ai.client import Client as AiClient
 from feedora.ai.secrets import SecretError, start_secrets
 from feedora.auth import account, login, setup
@@ -136,6 +136,7 @@ def create_app(config: Config | None = None, static_dir: Path = STATIC_DIR) -> F
     signed_in.include_router(summaries.router)
     signed_in.include_router(discussion.router)
     signed_in.include_router(chats.router)
+    signed_in.include_router(usage.router)
     app.include_router(signed_in)
     # Last, since its fallback answers every path the routes above don't.
     if static_dir.is_dir():
