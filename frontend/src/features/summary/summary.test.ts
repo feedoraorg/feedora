@@ -1,0 +1,71 @@
+import { describe, expect, test } from "vitest";
+import type { Settings } from "../../lib/apiTypes";
+import { outputTag, splitSummary } from "./summary";
+
+describe("splitSummary", () => {
+	test("splits the TL;DR from the key points", () => {
+		expect(splitSummary("Short.\nTwo lines.\n\n- One\n-  Two \n")).toEqual({
+			tldr: "Short.\nTwo lines.",
+			points: ["One", "Two"],
+		});
+	});
+
+	test("keeps another shape whole as the TL;DR", () => {
+		expect(splitSummary("- One\n- Two")).toEqual({
+			tldr: "- One\n- Two",
+			points: [],
+		});
+		expect(splitSummary("Short.\n- One\nMore.")).toEqual({
+			tldr: "Short.\n- One\nMore.",
+			points: [],
+		});
+	});
+
+	test("leaves out a point just started while streaming", () => {
+		expect(splitSummary("Short.\n- One\n- ", { isPartial: true })).toEqual({
+			tldr: "Short.",
+			points: ["One"],
+		});
+		expect(splitSummary("Short.\n-", { isPartial: true })).toEqual({
+			tldr: "Short.",
+			points: [],
+		});
+	});
+
+	test("shows a stream cut before its first point as the TL;DR", () => {
+		expect(splitSummary("Short. Still wri")).toEqual({
+			tldr: "Short. Still wri",
+			points: [],
+		});
+		expect(splitSummary("Short.\n- On")).toEqual({
+			tldr: "Short.",
+			points: ["On"],
+		});
+	});
+});
+
+test("outputTag follows the output language, else the interface's", () => {
+	// Only the two languages count.
+	const settings = { interface_language: "en" } as Settings;
+	expect(outputTag(undefined)).toBeUndefined();
+	expect(
+		outputTag({
+			...settings,
+			ai_output_language: { tag: "pt-BR", name: "Portuguese (Brazil)" },
+		}),
+	).toBe("pt-BR");
+	expect(
+		outputTag({
+			...settings,
+			ai_output_language: "interface",
+			interface_language: "fr",
+		}),
+	).toBe("fr");
+	expect(
+		outputTag({
+			...settings,
+			ai_output_language: "interface",
+			interface_language: "auto",
+		}),
+	).toBe("en");
+});

@@ -24,7 +24,7 @@ function subscribe(listener: () => void) {
 
 /** A choice remembered on this device under `key`: on while `value` is
     stored, which `read` tells. */
-function useStoredChoice(
+export function useStoredChoice(
 	key: string,
 	value: string,
 	read: () => boolean,

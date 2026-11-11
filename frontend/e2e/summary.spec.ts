@@ -1,0 +1,266 @@
+import { expect, type Page, test } from "@playwright/test";
+import type { ArticleSummary, Item, ItemRow } from "../src/lib/apiTypes";
+import { expectAccessibleInBothSchemes } from "./axe";
+import { DEFAULT_SETTINGS, serveStatus } from "./status";
+
+const TEXT = `Le noyau consomme moins d'énergie en veille.
+
+Un nouveau pilote arrive aussi.`;
+
+const ITEM: Item = {
+	id: 1,
+	title: "Le noyau Linux 6.18 améliore la gestion de l'énergie",
+	url: "https://feedora.example.com/1",
+	author: null,
+	published_at: "2026-11-03T09:30:00Z",
+	first_seen_at: "2026-11-03T09:45:00Z",
+	sources: [{ id: 1, title: "Le Monde", comments_url: null }],
+	text: TEXT,
+	content_from: "page",
+	has_feed_text: false,
+	lang: "fr",
+	expected_seconds: 100,
+	read: true,
+	starred: false,
+	feedback: null,
+	summary: null,
+	has_discussion: false,
+	discussion_summary: null,
+};
+
+// As long as a real one: 3 sentences, then 5 points.
+const LONG: ArticleSummary = {
+	tldr: "Le noyau Linux 6.18 réduit nettement la consommation d'énergie des portables en veille. Les pilotes graphiques et réseau coupent plus tôt les composants inutilisés. Les premiers tests annoncent jusqu'à 15 % d'autonomie en plus.",
+	points: [
+		"La veille profonde s'active désormais sur la plupart des processeurs récents",
+		"Un nouveau pilote gère l'alimentation des puces Wi-Fi les plus courantes",
+		"Les écrans à fréquence variable descendent à 1 Hz quand rien ne bouge",
+		"Les distributions intégreront cette version au printemps prochain",
+		"Quelques anciens modèles perdent la prise en charge de la mise en veille",
+	],
+	lang: "fr",
+	model: "gpt-5-mini",
+	created_at: "2026-11-11T10:00:00Z",
+	other_language: false,
+	text_changed: false,
+	shortened: false,
+};
+
+const SUMMARY: ArticleSummary = {
+	tldr: "Le noyau 6.18 consomme moins en veille.",
+	points: ["Un nouveau pilote", "Moins d'énergie en veille"],
+	lang: "fr",
+	model: "gpt-5-mini",
+	created_at: "2026-11-11T10:00:00Z",
+	other_language: false,
+	text_changed: false,
+	shortened: false,
+};
+
+/** The stream the server sends: the summary's text in two chunks, then
+    `done` with it stored. */
+function stream(summary: ArticleSummary = SUMMARY): string {
+	const text = `${summary.tldr}\n${summary.points.map((p) => `- ${p}`).join("\n")}`;
+	const half = Math.floor(text.length / 2);
+	const events: [string, unknown][] = [
+		["delta", { text: text.slice(0, half) }],
+		["delta", { text: text.slice(half) }],
+		["done", { tokens_in: 100, tokens_out: 40, cost: null, summary }],
+	];
+	return events
+		.map(([name, data]) => `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`)
+		.join("");
+}
+
+type Answer =
+	| { body: string; delay?: number }
+	| { status: number; code: string; detail: string };
+
+/** Serves the article and answers each summary request with the next of
+    `answers`, recording the requests. */
+async function serve(page: Page, item: Item, answers: Answer[]) {
+	const row: ItemRow = {
+		id: item.id,
+		title: item.title,
+		url: item.url,
+		sources: [{ id: 1, title: "Le Monde" }],
+		published_at: null,
+		first_seen_at: new Date().toISOString(),
+		read: item.read,
+		starred: item.starred,
+		label: null,
+	};
+	await serveStatus(page, { time_zone: "Europe/Paris" }, [], {
+		items: [row],
+		next_cursor: null,
+		newest: "newest-1",
+	});
+	await page.route("/api/settings", (route) =>
+		route.fulfill({
+			json: {
+				...DEFAULT_SETTINGS,
+				ai_output_language: { tag: "fr", name: "French" },
+			},
+		}),
+	);
+	await page.route(`/api/items/${item.id}`, (route) =>
+		route.fulfill({ json: item }),
+	);
+	let asked = 0;
+	await page.route(`/api/items/${item.id}/summary`, async (route) => {
+		const answer = answers[Math.min(asked, answers.length - 1)];
+		asked += 1;
+		if (!answer) throw new Error("No answer");
+		if ("status" in answer) {
+			return route.fulfill({
+				status: answer.status,
+				contentType: "application/problem+json",
+				json: { code: answer.code, detail: answer.detail },
+			});
+		}
+		if (answer.delay) await new Promise((r) => setTimeout(r, answer.delay));
+		return route.fulfill({
+			contentType: "text/event-stream",
+			body: answer.body,
+		});
+	});
+	return { asked: () => asked };
+}
+
+function reader(page: Page) {
+	return page.getByRole("region", { name: "Article", exact: true });
+}
+
+function summarize(page: Page) {
+	return page
+		.getByRole("toolbar", { name: "Article actions" })
+		.getByRole("button", { name: "Summarize" });
+}
+
+test("Summarize streams the summary into a card above the text", async ({
+	page,
+}) => {
+	const { asked } = await serve(page, ITEM, [
+		{ body: stream(LONG), delay: 600 },
+	]);
+	await page.goto("/item/1");
+	const article = reader(page);
+	await expect(article.getByText(/consomme moins d'énergie/)).toBeVisible();
+	await expect(article.getByRole("region", { name: "Summary" })).toHaveCount(0);
+	// Layout shifts after the click: the card keeps the room it takes.
+	await page.evaluate(() => {
+		const shifts: number[] = [];
+		(window as unknown as { shifts: number[] }).shifts = shifts;
+		new PerformanceObserver((list) => {
+			for (const entry of list.getEntries() as (PerformanceEntry & {
+				value: number;
+				hadRecentInput: boolean;
+			})[]) {
+				// As CLS counts them: not those right after the click.
+				if (!entry.hadRecentInput) shifts.push(entry.value);
+			}
+		}).observe({ type: "layout-shift" });
+	});
+
+	await summarize(page).click();
+	const card = article.getByRole("region", { name: "Summary" });
+	await expect(card).toBeVisible();
+	await expect(card.getByText(LONG.tldr)).toBeVisible();
+	await expect(card.getByRole("listitem")).toHaveText(LONG.points);
+	await expect(card.locator('[lang="fr"]')).toContainText(LONG.tldr);
+	await expect(card).not.toHaveAttribute("aria-busy", "true");
+	expect(
+		await page.evaluate(
+			() => (window as unknown as { shifts: number[] }).shifts,
+		),
+	).toEqual([]);
+	await expectAccessibleInBothSchemes(page, { screenshot: "summary" });
+
+	// Folded, Summarize opens it again to show what it writes.
+	const toggle = card.getByRole("button", { name: "Summary", exact: true });
+	await expect(toggle).toHaveAttribute("aria-expanded", "true");
+	await toggle.click();
+	await expect(toggle).toHaveAttribute("aria-expanded", "false");
+	await expect(card.getByRole("listitem")).toHaveCount(0);
+	await summarize(page).click();
+	await expect(toggle).toHaveAttribute("aria-expanded", "true");
+	await expect(card.getByRole("listitem")).toHaveText(LONG.points);
+	expect(asked()).toBe(2);
+});
+
+test("a stored summary shows with Regenerate, and its shortened label", async ({
+	page,
+}) => {
+	const { asked } = await serve(
+		page,
+		{ ...ITEM, summary: { ...SUMMARY, shortened: true } },
+		[{ body: stream({ ...SUMMARY, tldr: "Un autre résumé." }) }],
+	);
+	await page.goto("/item/1");
+	const card = reader(page).getByRole("region", { name: "Summary" });
+	await expect(card.getByText(SUMMARY.tldr)).toBeVisible();
+	await expect(card.getByText("Article shortened for AI")).toBeVisible();
+	// Folded, it stays so on this device.
+	const toggle = card.getByRole("button", { name: "Summary", exact: true });
+	await toggle.click();
+	await page.reload();
+	await expect(toggle).toHaveAttribute("aria-expanded", "false");
+	await toggle.click();
+	await card.getByRole("button", { name: "Regenerate summary" }).click();
+	await expect(card.getByText("Un autre résumé.")).toBeVisible();
+	await expect(card.getByText("Article shortened for AI")).toHaveCount(0);
+	expect(asked()).toBe(1);
+});
+
+test("Shift+S summarizes the open article", async ({ page, isMobile }) => {
+	test.skip(isMobile, "Keyboard shortcuts run on the desktop");
+	await serve(page, ITEM, [{ body: stream() }]);
+	await page.goto("/item/1");
+	await expect(reader(page).getByText(/consomme moins/)).toBeVisible();
+	await page.keyboard.press("Shift+S");
+	await expect(
+		reader(page)
+			.getByRole("region", { name: "Summary" })
+			.getByText(SUMMARY.tldr),
+	).toBeVisible();
+});
+
+test("a failed summary says why, with Retry", async ({ page }) => {
+	await serve(page, ITEM, [
+		{
+			body: 'event: error\ndata: {"code": "ai_spending_limit", "detail": "It refused."}\n\n',
+		},
+		{
+			status: 409,
+			code: "ai_not_configured",
+			detail: "Set up Text generation in Settings first.",
+		},
+		{ body: stream() },
+	]);
+	await page.goto("/item/1");
+	await summarize(page).click();
+	const card = reader(page).getByRole("region", { name: "Summary" });
+	await expect(card.getByRole("alert")).toHaveText(
+		/Your AI provider refused: spending limit or credit reached/,
+	);
+	await card.getByRole("button", { name: "Retry" }).click();
+	// Retry goes away as the summary is written again: the card's header
+	// keeps the focus.
+	await expect(
+		card.getByRole("button", { name: "Summary", exact: true }),
+	).toBeFocused();
+	await expect(card.getByRole("alert")).toContainText(
+		"Summaries need an AI provider and a Text generation model.",
+	);
+	await expect(
+		card.getByRole("link", { name: "AI providers" }),
+	).toHaveAttribute("href", "/settings#providers");
+	await expect(card.getByRole("link", { name: "AI models" })).toHaveAttribute(
+		"href",
+		"/settings#models",
+	);
+	await expectAccessibleInBothSchemes(page, { screenshot: "summary-error" });
+	await card.getByRole("button", { name: "Retry" }).click();
+	await expect(card.getByText(SUMMARY.tldr)).toBeVisible();
+	await expect(card.getByRole("alert")).toHaveCount(0);
+});

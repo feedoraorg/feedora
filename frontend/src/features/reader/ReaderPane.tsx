@@ -20,14 +20,19 @@ import { t } from "../../lib/i18n";
 import { whenIdle } from "../../lib/idle";
 import { useMediaQuery } from "../../lib/media";
 import { sendReadingTime, startReadingTimer } from "../../lib/readingTimer";
+import { useShortcut } from "../../lib/shortcuts";
 import { articleTime, formatDate, readingMinutes } from "../../lib/time";
 import { ImageViewer } from "../../ui/ImageViewer";
 import { Link } from "../../ui/Link";
 import { itemKey } from "../list/items";
 import { useChangeState } from "../list/state";
+import { useSettings } from "../settings/useSettings";
 import { SourceIcon } from "../sources/SourceIcon";
 import { useSources } from "../sources/useSources";
 import { isNetworkError } from "../status/status";
+import { SummaryCard, useSummaryFolded } from "../summary/SummaryCard";
+import { outputTag } from "../summary/summary";
+import { useSummarize } from "../summary/useSummarize";
 import {
 	ArticleToolbar,
 	PhoneBottomBar,
@@ -180,6 +185,18 @@ function Article({ route, id, timeZone, pane, announce }: ArticleProps) {
 	useReadingTime(item);
 	useArticleShortcuts(item);
 	useAnnounceStep(id, item, query.isError, announce);
+	const summarize = useSummarize(id);
+	const [isFolded, setFolded] = useSummaryFolded();
+	// Opened, to show what it writes. Without text there is nothing to
+	// summarize.
+	const onSummarize = item?.text
+		? () => {
+				setFolded(false);
+				summarize.start();
+			}
+		: undefined;
+	useShortcut("summarize", onSummarize ?? null);
+	const outputLang = outputTag(useSettings().data);
 	// Another article starts at the top.
 	useLayoutEffect(() => {
 		if (pane.current) pane.current.scrollTop = 0;
@@ -211,7 +228,7 @@ function Article({ route, id, timeZone, pane, announce }: ArticleProps) {
 			{isPhone ? (
 				<PhoneTopBar item={item} route={route} pane={pane} />
 			) : (
-				<ArticleToolbar item={item} route={route} />
+				<ArticleToolbar item={item} route={route} onSummarize={onSummarize} />
 			)}
 			<article className={styles.article} data-cjk={cjk}>
 				<header>
@@ -254,6 +271,17 @@ function Article({ route, id, timeZone, pane, announce }: ArticleProps) {
 						)}
 					</p>
 				</header>
+				{(item.summary || summarize.run) && (
+					<SummaryCard
+						summary={item.summary}
+						run={summarize.run}
+						lang={outputLang}
+						isFolded={isFolded}
+						onFold={setFolded}
+						isReserved={summarize.hasStarted}
+						onRegenerate={summarize.start}
+					/>
+				)}
 				{note && (
 					<p className={styles.note}>
 						{t(`reader.note.${note}`)}
@@ -271,7 +299,14 @@ function Article({ route, id, timeZone, pane, announce }: ArticleProps) {
 					<ArticleBody markdown={item.text} url={item.url} lang={lang} />
 				)}
 			</article>
-			{isPhone && <PhoneBottomBar item={item} route={route} pane={pane} />}
+			{isPhone && (
+				<PhoneBottomBar
+					item={item}
+					route={route}
+					pane={pane}
+					onSummarize={onSummarize}
+				/>
+			)}
 		</>
 	);
 }

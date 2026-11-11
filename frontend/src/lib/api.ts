@@ -75,11 +75,16 @@ export async function api<
 			throw new ApiError(response.status, "unknown", t("error.unknown"));
 		});
 	}
+	throw await failure(response);
+}
+
+/** The error a response that isn't ok stands for. */
+export async function failure(response: Response): Promise<ApiError> {
 	const isProblem =
 		response.headers.get("Content-Type") === "application/problem+json";
 	// A reverse proxy answers so while Feedora is down or restarting.
 	if (!isProblem && GATEWAY_ERRORS.has(response.status)) {
-		throw new ApiError(
+		return new ApiError(
 			response.status,
 			"network_error",
 			t("error.network_error"),
@@ -94,7 +99,7 @@ export async function api<
 	// Seconds only: Feedora never sends an HTTP date.
 	const wait = response.headers.get("Retry-After") ?? "";
 	const retryAfter = /^\d{1,9}$/.test(wait) ? Number(wait) : null;
-	throw new ApiError(
+	return new ApiError(
 		response.status,
 		code,
 		hasMessage(key) ? t(key) : detail,

@@ -1,0 +1,121 @@
+/* Between the article's header and its text (product §5). */
+.card {
+	margin-block-start: var(--space-6);
+	padding: var(--space-3) var(--space-4) var(--space-4);
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius-lg);
+	background: var(--color-bg-subtle);
+	font-size: var(--text-md);
+	line-height: var(--leading-snug);
+}
+
+.header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-2);
+}
+
+.heading {
+	margin: 0;
+	font-size: var(--text-sm);
+	font-weight: var(--weight-semibold);
+}
+
+.toggle {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-1);
+	min-block-size: 36px;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--color-text);
+	font: inherit;
+	cursor: pointer;
+
+	& svg {
+		color: var(--color-icon);
+		transition: transform var(--duration-fast);
+	}
+
+	&[aria-expanded="false"] svg {
+		transform: rotate(-90deg);
+	}
+
+	&[data-focus-visible] {
+		border-radius: var(--radius-sm);
+		box-shadow: var(--focus-ring);
+	}
+}
+
+.content {
+	margin-block-start: var(--space-2);
+}
+
+/* The height of a full summary, 3 sentences and 5 points, kept from the
+   click on: the summary streaming into it moves nothing below, and nor
+   does a shorter one ending. */
+.content[data-reserved] {
+	min-block-size: 12lh;
+}
+
+@media (width < 768px) {
+	.content[data-reserved] {
+		min-block-size: 19lh;
+	}
+}
+
+.failure + * {
+	margin-block-start: var(--space-4);
+}
+
+.tldr {
+	margin: 0;
+	white-space: pre-line;
+}
+
+.points {
+	margin: var(--space-2) 0 0;
+	padding-inline-start: 1.25em;
+
+	& li + li {
+		margin-block-start: var(--space-1);
+	}
+}
+
+.note {
+	margin: var(--space-3) 0 0;
+	color: var(--color-text-muted);
+	font-size: var(--text-sm);
+}
+
+.error {
+	margin: 0 0 var(--space-3);
+}
+
+.link {
+	color: var(--color-accent);
+	text-underline-offset: 2px;
+
+	&[data-hovered] {
+		color: var(--color-accent-hover);
+	}
+
+	&[data-focus-visible] {
+		border-radius: var(--radius-sm);
+		box-shadow: var(--focus-ring);
+	}
+}
+
+@media (pointer: coarse) {
+	.toggle {
+		min-block-size: var(--hit-target);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.toggle svg {
+		transition: none;
+	}
+}

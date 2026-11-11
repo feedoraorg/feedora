@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef } from "react";
+import { type ReactNode, type Ref, useEffect, useRef } from "react";
 import {
 	Button as AriaButton,
 	type ButtonProps as AriaButtonProps,
@@ -25,7 +25,10 @@ export function Button({ variant = "secondary", ...props }: ButtonProps) {
 export function PlainButton({
 	className,
 	...props
-}: Omit<AriaButtonProps, "className" | "style"> & { className?: string }) {
+}: Omit<AriaButtonProps, "className" | "style"> & {
+	className?: string;
+	ref?: Ref<HTMLButtonElement>;
+}) {
 	return <AriaButton {...props} className={className} />;
 }
 

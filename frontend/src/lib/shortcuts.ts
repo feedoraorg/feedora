@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { type MessageKey, t } from "./i18n";
 import { isShortcutPress } from "./keys";
 
-export type ShortcutGroup = "navigation" | "article" | "general";
+export type ShortcutGroup = "navigation" | "article" | "ai" | "general";
 
 type Shortcut = {
 	group: ShortcutGroup;
@@ -46,6 +46,11 @@ export const SHORTCUTS = {
 		keys: ["A"],
 	},
 	undo: { group: "article", label: "shortcuts.undo", keys: ["z"] },
+	summarize: {
+		group: "ai",
+		label: "shortcuts.summarize",
+		keys: ["S"],
+	},
 	help: { group: "general", label: "shortcuts.help", keys: ["?"] },
 } as const satisfies Record<string, Shortcut>;
 

@@ -8,8 +8,9 @@ import { isNetworkError, STATUS_KEY } from "../features/status/status";
 // retrying already. Once the status answers, the queries that failed so
 // refetch, even when the outage was too short for the banner. A loaded list
 // isn't reloaded, so that its rows don't move: its next page offers Try again.
-// A request refused for want of a session opens sign-in, or setup.
-function onError(error: unknown) {
+// A request refused for want of a session opens sign-in, or setup. Also for
+// requests made outside queries, such as streams.
+export function onRequestError(error: unknown) {
 	toSignIn(error);
 	if (!isNetworkError(error)) return;
 	void queryClient
@@ -23,8 +24,8 @@ function onError(error: unknown) {
 }
 
 export const queryClient = new QueryClient({
-	queryCache: new QueryCache({ onError }),
-	mutationCache: new MutationCache({ onError }),
+	queryCache: new QueryCache({ onError: onRequestError }),
+	mutationCache: new MutationCache({ onError: onRequestError }),
 	defaultOptions: {
 		queries: {
 			// The status poll retries for them: a query fails at once when

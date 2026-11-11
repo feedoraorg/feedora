@@ -14,6 +14,7 @@ import {
 	ChevronUpIcon,
 	EllipsisIcon,
 	ExternalLinkIcon,
+	SparklesIcon,
 	StarIcon,
 	ThumbsDownIcon,
 	ThumbsUpIcon,
@@ -38,12 +39,15 @@ import { textChanges, useTextChange } from "./textChange";
 const LOAD_AHEAD = 3;
 
 type ToolbarProps = { item: Item };
+/** Summarize, on an article with text. */
+type SummarizeProps = { onSummarize: (() => void) | undefined };
 
 /** The open article's actions on a wide screen: one bar at the top. */
 export function ArticleToolbar({
 	item,
 	route,
-}: ToolbarProps & { route: ListRoute }) {
+	onSummarize,
+}: ToolbarProps & SummarizeProps & { route: ListRoute }) {
 	const steps = useSteps(item, route);
 	return (
 		<Toolbar label={t("reader.toolbar")} className={styles.toolbar}>
@@ -52,7 +56,7 @@ export function ArticleToolbar({
 				<StepButton step="next" steps={steps} />
 				<UnreadLeft route={route} />
 			</span>
-			<StateButtons item={item} />
+			<StateButtons item={item} onSummarize={onSummarize} />
 			<EndButtons
 				item={item}
 				close={() => navigate({ ...route, itemId: null }, { replace: true })}
@@ -127,11 +131,12 @@ export function PhoneTopBar({
 	);
 }
 
-type BottomBarProps = ToolbarProps & {
-	route: ListRoute;
-	/** The pane that scrolls the article. */
-	pane: RefObject<HTMLElement | null>;
-};
+type BottomBarProps = ToolbarProps &
+	SummarizeProps & {
+		route: ListRoute;
+		/** The pane that scrolls the article. */
+		pane: RefObject<HTMLElement | null>;
+	};
 
 /** Previous and Next of the open article: its neighbors in the shown list or
     search results, loading more of them near the end. The control pressed
@@ -178,7 +183,12 @@ function StepButton({ step, steps }: { step: Step; steps: Steps }) {
     while the article scrolls on, and comes back on scrolling up. Pulling
     past the article's end or top opens the next or previous article too,
     and so does double-tapping the right or left half of its text. */
-export function PhoneBottomBar({ item, route, pane }: BottomBarProps) {
+export function PhoneBottomBar({
+	item,
+	route,
+	pane,
+	onSummarize,
+}: BottomBarProps) {
 	const hidden = useHiddenOnScroll(pane);
 	const steps = useSteps(item, route);
 	const { previous, next } = steps.neighbor;
@@ -197,7 +207,7 @@ export function PhoneBottomBar({ item, route, pane }: BottomBarProps) {
 			>
 				<Toolbar label={t("reader.toolbar")} className={styles.bottomTools}>
 					<StepButton step="previous" steps={steps} />
-					<StateButtons item={item} />
+					<StateButtons item={item} onSummarize={onSummarize} />
 					<StepButton step="next" steps={steps} />
 				</Toolbar>
 			</div>
@@ -342,9 +352,9 @@ export function useArticleShortcuts(item: Item | undefined) {
 	);
 }
 
-/** Star, 👍 and 👎. Each shows at once and rolls back with a toast if it
-    fails (features/list/state.ts). */
-function StateButtons({ item }: ToolbarProps) {
+/** Star, 👍 and 👎, each shown at once and rolled back with a toast if it
+    fails (features/list/state.ts), then Summarize. */
+function StateButtons({ item, onSummarize }: ToolbarProps & SummarizeProps) {
 	const changeState = useChangeState();
 	const change = (body: Parameters<typeof changeState>[1]) =>
 		changeState(item.id, body);
@@ -370,6 +380,13 @@ function StateButtons({ item }: ToolbarProps) {
 				shortcut="dislike"
 				isSelected={item.feedback === -1}
 				onChange={(disliked) => change({ feedback: disliked ? -1 : null })}
+			/>
+			<IconButton
+				label={t("reader.summarize")}
+				icon={<SparklesIcon />}
+				shortcut="summarize"
+				isDisabled={!onSummarize}
+				onPress={onSummarize}
 			/>
 		</>
 	);

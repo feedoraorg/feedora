@@ -221,8 +221,10 @@ test("? and the sidebar link open the shortcuts, ? closes them", async ({
 	await expect(help.getByRole("heading", { level: 3 })).toHaveText([
 		"Navigation",
 		"Article",
+		"AI and audio",
 		"General",
 	]);
+	await expect(help).toContainText("Shift+SSummarize or regenerate");
 	await expect(help).toContainText("o or EnterOpen article");
 	await expect(help).toContainText("Shift+AMark all as read");
 	await settled(page);

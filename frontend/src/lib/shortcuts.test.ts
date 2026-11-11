@@ -94,6 +94,7 @@ test("the help groups the shortcuts in the table's order", () => {
 	expect(groups.map(([group]) => group)).toEqual([
 		"navigation",
 		"article",
+		"ai",
 		"general",
 	]);
 	const ids: ShortcutId[] = groups.flatMap(([, ids]) => ids);
