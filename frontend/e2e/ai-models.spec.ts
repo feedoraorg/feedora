@@ -1,5 +1,11 @@
 import { expect, type Page, test } from "@playwright/test";
-import type { Settings } from "../src/lib/apiTypes";
+import type {
+	ModelSetting,
+	ModelSettingChange,
+	ModelSettings,
+	Provider,
+	Settings,
+} from "../src/lib/apiTypes";
 import { expectAccessibleInBothSchemes } from "./axe";
 import { DEFAULT_SETTINGS, serveStatus } from "./status";
 
@@ -7,7 +13,10 @@ import { DEFAULT_SETTINGS, serveStatus } from "./status";
 async function open(
 	page: Page,
 	stored: Partial<Settings> = {},
-	{ failing = false } = {},
+	{
+		failing = false,
+		serve,
+	}: { failing?: boolean; serve?: () => Promise<unknown> } = {},
 ) {
 	let settings: Settings = { ...DEFAULT_SETTINGS, ...stored };
 	const changes: Partial<Settings>[] = [];
@@ -27,6 +36,8 @@ async function open(
 		}
 		return route.fulfill({ json: settings });
 	});
+	// After the status routes, which would answer in their place.
+	await serve?.();
 	await page.goto("/settings#models");
 	const section = page.getByRole("region", { name: "AI models" });
 	await expect(section).toContainText("Feedora sets no spending limit");
@@ -108,4 +119,230 @@ test("Same as interface names the interface language it follows", async ({
 	await expect(
 		section.getByRole("button", { name: /AI output language/ }),
 	).toContainText("Same as interface (English)");
+});
+
+const EMPTY: ModelSetting = {
+	provider_id: null,
+	model: null,
+	max_input_tokens: 32_000,
+	price_in: null,
+	price_out: null,
+	extra_instructions: "",
+	extra_json: null,
+};
+const PROVIDER: Provider = {
+	id: 1,
+	name: "OpenAI",
+	base_url: "https://api.openai.com/v1",
+	key_last4: "abcd",
+	needs_key: false,
+	used_by: [],
+};
+const LISTED = [
+	{ id: "gpt-5", context_length: 400_000, price_in: 1.25, price_out: 10 },
+	{ id: "gpt-5-mini", context_length: 400_000, price_in: 0.25, price_out: 2 },
+	// A small local model: its limit is under the lowest one Feedora takes.
+	{ id: "tiny", context_length: 2048, price_in: null, price_out: null },
+];
+
+/** Serves the model settings as the server keeps them, recording each PUT:
+    a model left without a limit gets the listed one. */
+async function serveModels(page: Page) {
+	const stored: ModelSettings = { text: EMPTY, chat: EMPTY };
+	const sent: { kind: string; body: ModelSettingChange }[] = [];
+	await page.route("/api/providers", (route) =>
+		route.fulfill({ json: [PROVIDER] }),
+	);
+	await page.route("/api/providers/1/models", (route) =>
+		route.fulfill({ json: { fetched_at: null, models: LISTED } }),
+	);
+	await page.route(
+		(url) => url.pathname.startsWith("/api/ai/models"),
+		(route) => {
+			const request = route.request();
+			if (request.method() === "PUT") {
+				const kind = new URL(request.url()).pathname.split("/").at(-1) as
+					| "text"
+					| "chat";
+				const body: ModelSettingChange = request.postDataJSON();
+				sent.push({ kind, body });
+				const listed = LISTED.find((model) => model.id === body.model);
+				stored[kind] =
+					body.provider_id == null
+						? EMPTY
+						: ({
+								...EMPTY,
+								...body,
+								max_input_tokens:
+									body.max_input_tokens ?? listed?.context_length ?? 32_000,
+							} as ModelSetting);
+				return route.fulfill({ json: stored[kind] });
+			}
+			return route.fulfill({ json: stored });
+		},
+	);
+	return sent;
+}
+
+test("Text generation takes a provider, a listed model and its details", async ({
+	page,
+}) => {
+	let sent: Awaited<ReturnType<typeof serveModels>> = [];
+	const { section } = await open(
+		page,
+		{},
+		{
+			serve: async () => {
+				sent = await serveModels(page);
+			},
+		},
+	);
+	const text = section.getByRole("region", { name: "Text generation" });
+	const provider = text.getByRole("button", { name: /Provider/ });
+	await expect(provider).toContainText("Not set up");
+	await expect(text.getByLabel("Model")).toHaveCount(0);
+
+	await provider.click();
+	await page.getByRole("option", { name: "OpenAI" }).click();
+	const model = text.getByRole("combobox", { name: "Model" });
+	await model.fill("MINI");
+	await page.getByRole("option", { name: "gpt-5-mini" }).click();
+	await expect.poll(() => sent.length).toBe(1);
+	expect(sent[0]).toEqual({
+		kind: "text",
+		body: {
+			provider_id: 1,
+			model: "gpt-5-mini",
+			price_in: 0.25,
+			price_out: 2,
+			extra_instructions: "",
+			extra_json: null,
+		},
+	});
+	const limit = text.getByLabel("Max input tokens");
+	await expect(limit).toHaveValue("400000");
+
+	await limit.fill("3000");
+	await limit.blur();
+	await expect(text.getByText("At least 4,000 tokens.")).toBeVisible();
+	await limit.fill("50000");
+	await text.getByLabel("Extra instructions").click();
+	await expect.poll(() => sent.at(-1)?.body.max_input_tokens).toBe(50_000);
+	await text.getByLabel("Extra instructions").fill("Write for a beginner.");
+	await text
+		.getByRole("button", { name: "Prices and extra request JSON" })
+		.click();
+	await expect
+		.poll(() => sent.at(-1)?.body.extra_instructions)
+		.toBe("Write for a beginner.");
+	await expect(text.getByLabel("Input price")).toHaveValue("0.25");
+	const json = text.getByLabel("Extra request JSON", { exact: true });
+	await json.fill('{"model": "x"}');
+	await json.blur();
+	await expect(
+		text.getByText("Feedora sets model, messages and stream itself."),
+	).toBeVisible();
+	await expectAccessibleInBothSchemes(page, { screenshot: "text" });
+	await json.fill('{"top_p": 0.9}');
+	await text.getByLabel("Input price").click();
+	await expect.poll(() => sent.at(-1)?.body.extra_json).toEqual({ top_p: 0.9 });
+	expect(sent.length).toBe(4);
+});
+
+test("Chat is the same as Text generation until it gets a provider", async ({
+	page,
+}) => {
+	let sent: Awaited<ReturnType<typeof serveModels>> = [];
+	const { section } = await open(
+		page,
+		{},
+		{
+			serve: async () => {
+				sent = await serveModels(page);
+			},
+		},
+	);
+	const chat = section.getByRole("region", { name: "Chat" });
+	const provider = chat.getByRole("button", { name: /Provider/ });
+	await expect(provider).toContainText("Same as Text generation");
+	await expect(chat.getByLabel("Max input tokens")).toHaveCount(0);
+
+	await provider.click();
+	await page.getByRole("option", { name: "OpenAI" }).click();
+	// Any name, not only a listed one.
+	const model = chat.getByRole("combobox", { name: "Model" });
+	await model.fill("my-own-model");
+	await model.press("Enter");
+	await expect(chat.getByLabel("Max input tokens")).toHaveValue("32000");
+	expect(sent.at(-1)).toMatchObject({
+		kind: "chat",
+		body: { provider_id: 1, model: "my-own-model", price_in: null },
+	});
+
+	await provider.click();
+	await page.getByRole("option", { name: "Same as Text generation" }).click();
+	await expect
+		.poll(() => sent.at(-1))
+		.toEqual({
+			kind: "chat",
+			body: { provider_id: null },
+		});
+	await expect(chat.getByLabel("Max input tokens")).toHaveCount(0);
+});
+
+test("a suggestion picked with the keyboard is saved once", async ({
+	page,
+}) => {
+	let sent: Awaited<ReturnType<typeof serveModels>> = [];
+	const { section } = await open(
+		page,
+		{},
+		{
+			serve: async () => {
+				sent = await serveModels(page);
+			},
+		},
+	);
+	const text = section.getByRole("region", { name: "Text generation" });
+	await text.getByRole("button", { name: /Provider/ }).click();
+	await page.getByRole("option", { name: "OpenAI" }).click();
+	const model = text.getByRole("combobox", { name: "Model" });
+	await model.fill("mini");
+	await model.press("ArrowDown");
+	await model.press("Enter");
+	await expect(text.getByLabel("Max input tokens")).toHaveValue("400000");
+	await model.blur();
+	expect(sent.map(({ body }) => body.model)).toEqual(["gpt-5-mini"]);
+});
+
+test("a listed limit under the lowest one doesn't block other saves", async ({
+	page,
+}) => {
+	let sent: Awaited<ReturnType<typeof serveModels>> = [];
+	const { section } = await open(
+		page,
+		{},
+		{
+			serve: async () => {
+				sent = await serveModels(page);
+			},
+		},
+	);
+	const text = section.getByRole("region", { name: "Text generation" });
+	await text.getByRole("button", { name: /Provider/ }).click();
+	await page.getByRole("option", { name: "OpenAI" }).click();
+	await text.getByRole("combobox", { name: "Model" }).fill("tiny");
+	await page.getByRole("option", { name: "tiny" }).click();
+	const limit = text.getByLabel("Max input tokens");
+	await expect(limit).toHaveValue("2048");
+	await expect(text.getByText("At least 4,000 tokens.")).toHaveCount(0);
+
+	const instructions = text.getByLabel("Extra instructions");
+	await instructions.fill("Be brief.");
+	await limit.click();
+	await expect.poll(() => sent.length).toBe(2);
+	expect(sent[1]?.body).not.toHaveProperty("max_input_tokens");
+	await limit.blur();
+	await expect(page.getByText("Couldn't save the setting.")).toHaveCount(0);
+	await expect(instructions).toHaveValue("Be brief.");
 });

@@ -74,7 +74,13 @@ export function SectionContent({
 	}
 
 	if (section === "models") {
-		return <ModelsSection settings={settings} onChange={onChange} />;
+		return (
+			<ModelsSection
+				settings={settings}
+				onChange={onChange}
+				onSaved={onSaved}
+			/>
+		);
 	}
 
 	if (section === "sources") {

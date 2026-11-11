@@ -1,0 +1,23 @@
+/* The box and its button that opens the list. */
+.box {
+	position: relative;
+}
+
+.input {
+	inline-size: 100%;
+	padding-inline-end: 36px;
+}
+
+.button {
+	position: absolute;
+	inset-block: 0;
+	inset-inline-end: 0;
+	display: grid;
+	place-items: center;
+	inline-size: 36px;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--color-icon);
+	cursor: pointer;
+}

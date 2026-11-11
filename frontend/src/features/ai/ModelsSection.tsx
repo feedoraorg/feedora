@@ -5,28 +5,47 @@ import { Select } from "../../ui/Select";
 import { TextField } from "../../ui/TextField";
 import { Group, Row } from "../settings/Rows";
 import rows from "../settings/Settings.module.css";
+import { ModelSettingGroup, useModelSettings } from "./ModelSettingGroup";
 import {
 	languageOf,
 	OUTPUT_LANGUAGES,
 	outputLanguageOptions,
 } from "./outputLanguage";
+import { useProviders } from "./ProvidersSection";
 
 /** AI models: the AI output language, then the model settings. */
 export function ModelsSection({
 	settings,
 	onChange,
+	onSaved,
 }: {
 	settings: Settings;
 	onChange: (change: Partial<Settings>) => void;
+	onSaved: () => void;
 }) {
+	const { settings: stored, save } = useModelSettings(onSaved);
+	const providers = useProviders().data;
 	return (
-		<Group description={t("models.spending")}>
-			<OutputLanguageRow
-				value={settings.ai_output_language}
-				interfaceSetting={settings.interface_language}
-				onChange={(ai_output_language) => onChange({ ai_output_language })}
-			/>
-		</Group>
+		<>
+			<Group description={t("models.spending")}>
+				<OutputLanguageRow
+					value={settings.ai_output_language}
+					interfaceSetting={settings.interface_language}
+					onChange={(ai_output_language) => onChange({ ai_output_language })}
+				/>
+			</Group>
+			{stored &&
+				providers &&
+				(["text", "chat"] as const).map((kind) => (
+					<ModelSettingGroup
+						key={kind}
+						kind={kind}
+						setting={stored[kind]}
+						providers={providers}
+						onSave={(change) => save(kind, change)}
+					/>
+				))}
+		</>
 	);
 }
 

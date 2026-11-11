@@ -5,6 +5,7 @@ import {
 	Input,
 	Label,
 	Text,
+	TextArea,
 } from "react-aria-components";
 import field from "./Field.module.css";
 import styles from "./TextField.module.css";
@@ -22,6 +23,8 @@ export type TextFieldProps = Omit<
 	    validation; without it the browser's own message is shown. */
 	errorMessage?: string;
 	placeholder?: string;
+	/** Several lines, such as instructions or JSON. */
+	isMultiline?: boolean;
 };
 
 export function TextField({
@@ -30,13 +33,15 @@ export function TextField({
 	isDescriptionLive = false,
 	errorMessage,
 	placeholder,
+	isMultiline = false,
 	...props
 }: TextFieldProps) {
+	const Box = isMultiline ? TextArea : Input;
 	return (
 		<AriaTextField {...props} className={field.field}>
 			<Label className={field.label}>{label}</Label>
-			<Input
-				className={`${field.box} ${styles.input}`}
+			<Box
+				className={`${field.box} ${styles.input}${isMultiline ? ` ${styles.multiline}` : ""}`}
 				placeholder={placeholder}
 			/>
 			{description && (

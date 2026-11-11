@@ -21,14 +21,19 @@ import {
 	urlProblem,
 } from "./providers";
 
-const PROVIDERS_KEY = ["providers"] as const;
+export const PROVIDERS_KEY = ["providers"] as const;
 
-/** The AI providers, each with Test connection, Edit and Delete, and Add. */
-export function ProvidersSection() {
-	const providers = useQuery({
+/** Every provider, by name. */
+export function useProviders() {
+	return useQuery({
 		queryKey: PROVIDERS_KEY,
 		queryFn: ({ signal }) => api("get", "/api/providers", { signal }),
 	});
+}
+
+/** The AI providers, each with Test connection, Edit and Delete, and Add. */
+export function ProvidersSection() {
+	const providers = useProviders();
 	// Once a deleted provider's card is gone, with its dialog and the button
 	// the dialog would give the focus back to, the focus goes to Add provider.
 	const addId = useId();
