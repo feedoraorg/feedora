@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import type {
+	AiUsage,
 	ModelSetting,
 	ModelSettingChange,
 	ModelSettings,
@@ -39,7 +40,7 @@ async function open(
 	// After the status routes, which would answer in their place.
 	await serve?.();
 	await page.goto("/settings#models");
-	const section = page.getByRole("region", { name: "AI models" });
+	const section = page.getByRole("region", { name: "AI models & usage" });
 	await expect(section).toContainText("Feedora sets no spending limit");
 	return { changes, section };
 }
@@ -345,4 +346,131 @@ test("a listed limit under the lowest one doesn't block other saves", async ({
 	await limit.blur();
 	await expect(page.getByText("Couldn't save the setting.")).toHaveCount(0);
 	await expect(instructions).toHaveValue("Be brief.");
+});
+
+test("the usage table shows a month by feature, as an estimate", async ({
+	page,
+}) => {
+	const zero = {
+		calls: 0,
+		tokens_in: 0,
+		tokens_out: 0,
+		cost: null,
+		uncosted_calls: 0,
+	};
+	const usage: AiUsage = {
+		months: [
+			"2026-11",
+			"2026-10",
+			"2026-09",
+			"2026-08",
+			"2026-07",
+			"2026-06",
+		].map((month) => ({
+			month,
+			tasks: [
+				month === "2026-10"
+					? {
+							task: "summary",
+							calls: 31,
+							tokens_in: 152_000,
+							tokens_out: 12_400,
+							cost: 0.0042,
+							uncosted_calls: 0,
+						}
+					: { task: "summary", ...zero },
+				{ task: "discussion_summary", ...zero },
+				month === "2026-10"
+					? {
+							task: "chat",
+							calls: 2,
+							tokens_in: 9_000,
+							tokens_out: 800,
+							cost: null,
+							uncosted_calls: 2,
+						}
+					: { task: "chat", ...zero },
+			],
+		})),
+	};
+	const { section } = await open(
+		page,
+		{},
+		{
+			serve: () =>
+				page.route("/api/ai/usage", (route) => route.fulfill({ json: usage })),
+		},
+	);
+	const group = section.getByRole("region", { name: "Usage" });
+	await expect(group).toContainText("An estimate in US dollars");
+	const table = group.getByRole("table", { name: "November 2026" });
+	// A month with no calls shows 0.
+	await expect(table.getByRole("row")).toHaveText([
+		"FeatureCallsEstimated costInput tokensOutput tokens",
+		"Summaries0$0.0000",
+		"Discussion summaries0$0.0000",
+		"Chat0$0.0000",
+		"Total0$0.0000",
+	]);
+	await group.getByRole("button", { name: /Month/ }).click();
+	await page.getByRole("option", { name: "October 2026" }).click();
+	const october = group.getByRole("table", { name: "October 2026" });
+	await expect(october.getByRole("row")).toHaveText([
+		"FeatureCallsEstimated costInput tokensOutput tokens",
+		"Summaries31$0.0042152,00012,400",
+		"Discussion summaries0$0.0000",
+		"Chat2Unknown9,000800",
+		"Total33At least $0.0042161,00013,200",
+	]);
+	await expectAccessibleInBothSchemes(page, { screenshot: "usage" });
+});
+
+test("the usage table says when it can't load, with a retry", async ({
+	page,
+}) => {
+	let failing = true;
+	const { section } = await open(
+		page,
+		{},
+		{
+			serve: () =>
+				page.route("/api/ai/usage", (route) =>
+					failing
+						? route.fulfill({
+								status: 500,
+								contentType: "application/problem+json",
+								json: { code: "internal_error", detail: "Internal error" },
+							})
+						: route.fulfill({
+								json: {
+									months: [
+										{
+											month: "2026-11",
+											tasks: [
+												{
+													task: "summary",
+													calls: 1,
+													tokens_in: 10,
+													tokens_out: 1,
+													cost: 0.5,
+													uncosted_calls: 0,
+												},
+											],
+										},
+									],
+								} satisfies AiUsage,
+							}),
+				),
+		},
+	);
+	const group = section.getByRole("region", { name: "Usage" });
+	// After the query's 3 retries, about 7 seconds.
+	await expect(group).toContainText("Couldn't load the usage: Internal error", {
+		timeout: 15_000,
+	});
+	failing = false;
+	await group.getByRole("button", { name: "Try again" }).click();
+	await expect(
+		group.getByRole("table", { name: "November 2026" }),
+	).toContainText("Summaries1$0.50");
 });

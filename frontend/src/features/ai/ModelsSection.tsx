@@ -12,8 +12,10 @@ import {
 	outputLanguageOptions,
 } from "./outputLanguage";
 import { useProviders } from "./ProvidersSection";
+import { UsageGroup } from "./UsageGroup";
 
-/** AI models: the AI output language, then the model settings. */
+/** AI models & usage: the AI output language, the model settings, then the
+    usage table. */
 export function ModelsSection({
 	settings,
 	onChange,
@@ -45,6 +47,7 @@ export function ModelsSection({
 						onSave={(change) => save(kind, change)}
 					/>
 				))}
+			<UsageGroup />
 		</>
 	);
 }

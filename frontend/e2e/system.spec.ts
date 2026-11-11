@@ -1,6 +1,12 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
-import type { Source, SourceStats, SystemOverview } from "../src/lib/apiTypes";
+import type {
+	AiUsage,
+	Source,
+	SourceStats,
+	SystemOverview,
+} from "../src/lib/apiTypes";
+import { expectAccessibleInBothSchemes } from "./axe";
 import { settled } from "./settled";
 import { serveStatus, VERSION } from "./status";
 
@@ -35,6 +41,46 @@ const SOURCES = [
 		last_error: "The feed answered 503",
 	}),
 ];
+
+/** This month: summaries priced, chat without prices. */
+const USAGE: AiUsage = {
+	months: [
+		"2026-11",
+		"2026-10",
+		"2026-09",
+		"2026-08",
+		"2026-07",
+		"2026-06",
+	].map((month, n) => ({
+		month,
+		tasks: [
+			{
+				task: "summary",
+				calls: n ? 0 : 10,
+				tokens_in: n ? 0 : 52_000,
+				tokens_out: n ? 0 : 4_100,
+				cost: n ? null : 0.52,
+				uncosted_calls: 0,
+			},
+			{
+				task: "discussion_summary",
+				calls: 0,
+				tokens_in: 0,
+				tokens_out: 0,
+				cost: null,
+				uncosted_calls: 0,
+			},
+			{
+				task: "chat",
+				calls: n ? 0 : 4,
+				tokens_in: n ? 0 : 9_000,
+				tokens_out: n ? 0 : 1_200,
+				cost: null,
+				uncosted_calls: n ? 0 : 4,
+			},
+		],
+	})),
+};
 
 const OVERVIEW: SystemOverview = {
 	sources: [
@@ -277,4 +323,49 @@ test("Compact database shows the size it leaves", async ({ page }) => {
 	await expect(page.getByText("Database compacted: 99.3 MB.")).toBeVisible();
 	await expect(database).toContainText("99.3 MB, none of it unused.");
 	expect(compacted).toBe(1);
+});
+
+test("the System page shows this month's AI usage and the prompt versions", async ({
+	page,
+}) => {
+	await serveSystem(page, {
+		...OVERVIEW,
+		prompts: [
+			{ task: "summary", hash: "3f2a9c1d0b7e" },
+			{ task: "discussion_summary", hash: "9b1c4d2e8f0a" },
+			{ task: "chat", hash: "a0b1c2d3e4f5" },
+		],
+	});
+	await page.route("/api/ai/usage", (route) => route.fulfill({ json: USAGE }));
+	await page.goto("/system");
+	const ai = page.getByRole("region", { name: "AI", exact: true });
+	await expect(ai).toContainText(
+		"AI usage this month14 calls · At least $0.52",
+	);
+	await expect(ai).toContainText("Summaries3f2a9c1d0b7e");
+	await expect(ai).toContainText("Discussion summaries9b1c4d2e8f0a");
+	await expect(ai).toContainText("Chata0b1c2d3e4f5");
+	await settled(page);
+	await expectAccessibleInBothSchemes(page, { screenshot: "system-ai" });
+});
+
+test("the System page says when this month's AI usage can't load", async ({
+	page,
+}) => {
+	await serveSystem(page, OVERVIEW);
+	await page.route("/api/ai/usage", (route) =>
+		route.fulfill({
+			status: 500,
+			contentType: "application/problem+json",
+			json: { code: "internal_error", detail: "Internal error" },
+		}),
+	);
+	await page.goto("/system");
+	await expect(
+		page.getByRole("region", { name: "AI", exact: true }),
+	).toContainText(
+		"AI usage this monthCouldn't load the usage: Internal error",
+		// After the query's 3 retries, about 7 seconds.
+		{ timeout: 15_000 },
+	);
 });

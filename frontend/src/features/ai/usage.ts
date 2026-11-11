@@ -1,0 +1,80 @@
+import { useQuery } from "@tanstack/react-query";
+import { api } from "../../lib/api";
+import type { MonthUsage, TaskUsage } from "../../lib/apiTypes";
+import { t } from "../../lib/i18n";
+
+export const USAGE_KEY = ["ai", "usage"] as const;
+
+/** The AI calls per task and month, newest month first. */
+export function useUsage() {
+	return useQuery({
+		queryKey: USAGE_KEY,
+		queryFn: ({ signal }) => api("get", "/api/ai/usage", { signal }),
+	});
+}
+
+/** A task's name in the table, from the server's task names. */
+export function taskName(task: string): string {
+	if (task === "summary") return t("usage.task.summary");
+	if (task === "discussion_summary") return t("usage.task.discussionSummary");
+	if (task === "chat") return t("usage.task.chat");
+	return task;
+}
+
+/** "November 2026", in the interface's language; `month` is "2026-11". */
+export function monthName(month: string, locale: string): string {
+	const [year = 1970, number = 1] = month.split("-").map(Number);
+	return new Intl.DateTimeFormat(locale, {
+		month: "long",
+		year: "numeric",
+		// The month's own name, whatever the device's zone.
+		timeZone: "UTC",
+	}).format(Date.UTC(year, number - 1, 1));
+}
+
+/** An amount in USD, with the regional format: cents from one cent up, two
+    significant digits below, since one call often costs a fraction of a cent. */
+export function formatUsd(amount: number, locale: string): string {
+	const small = amount > 0 && amount < 0.01;
+	return new Intl.NumberFormat(locale, {
+		style: "currency",
+		currency: "USD",
+		...(small
+			? { maximumSignificantDigits: 2 }
+			: { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+	}).format(amount);
+}
+
+/** The estimated cost: unknown when no call had a price, at least the known
+    part when some had none. */
+export function costLabel(
+	usage: Pick<TaskUsage, "calls" | "cost" | "uncosted_calls">,
+	locale: string,
+): string {
+	if (usage.calls === 0) return formatUsd(0, locale);
+	if (usage.cost === null) return t("usage.unknown");
+	const cost = formatUsd(usage.cost, locale);
+	return usage.uncosted_calls > 0 ? t("usage.atLeast", { cost }) : cost;
+}
+
+/** The month's tasks added up, as the table's total line. */
+export function monthTotal(month: MonthUsage): TaskUsage {
+	const known = month.tasks.filter((task) => task.cost !== null);
+	return {
+		task: "total",
+		calls: sum(month.tasks, "calls"),
+		tokens_in: sum(month.tasks, "tokens_in"),
+		tokens_out: sum(month.tasks, "tokens_out"),
+		cost: known.length
+			? known.reduce((total, task) => total + (task.cost ?? 0), 0)
+			: null,
+		uncosted_calls: sum(month.tasks, "uncosted_calls"),
+	};
+}
+
+function sum(
+	tasks: TaskUsage[],
+	field: "calls" | "tokens_in" | "tokens_out" | "uncosted_calls",
+): number {
+	return tasks.reduce((total, task) => total + task[field], 0);
+}

@@ -6,6 +6,7 @@ import { api } from "../../lib/api";
 import type {
 	DatabaseSize,
 	Loop,
+	PromptVersion,
 	RecentProblem,
 	Source,
 	SourceFetches,
@@ -17,6 +18,7 @@ import { formatDate } from "../../lib/time";
 import { Button } from "../../ui/Button";
 import { Link } from "../../ui/Link";
 import { showToast } from "../../ui/toasts";
+import { costLabel, monthTotal, taskName, useUsage } from "../ai/usage";
 import { Group, Row } from "../settings/Rows";
 import type { PageHeader } from "../settings/SettingsPage";
 import { SourceIcon } from "../sources/SourceIcon";
@@ -60,6 +62,7 @@ export function SystemPage({ header }: { header: PageHeader }) {
 					<>
 						<SourcesGroup fetches={data.sources} timeZone={timeZone} />
 						<LoopsGroup loops={data.loops} timeZone={timeZone} />
+						<AiGroup prompts={data.prompts} />
 					</>
 				)}
 				<DatabaseGroup />
@@ -195,6 +198,52 @@ function SourceItem({
 				</p>
 			)}
 		</li>
+	);
+}
+
+/** This month's AI usage and the prompt versions. */
+function AiGroup({ prompts }: { prompts: PromptVersion[] }) {
+	const { locale } = useLocale();
+	const usage = useUsage();
+	const month = usage.data?.months[0];
+	const calls = month?.tasks.reduce((total, task) => total + task.calls, 0);
+	return (
+		<Group title={t("system.ai")}>
+			<Row
+				label={t("system.aiUsage")}
+				help={
+					usage.isError
+						? t("usage.failed", { error: usage.error.message })
+						: undefined
+				}
+			>
+				{() =>
+					month &&
+					calls !== undefined && (
+						<span className={styles.value}>
+							{plural("system.aiUsageValue", calls, {
+								count: calls.toLocaleString(locale),
+								cost: costLabel(monthTotal(month), locale),
+							})}
+						</span>
+					)
+				}
+			</Row>
+			<Row label={t("system.prompts")} help={t("system.promptsHelp")}>
+				{() => (
+					<dl className={styles.prompts}>
+						{prompts.map((prompt) => (
+							<div key={prompt.task}>
+								<dt>{taskName(prompt.task)}</dt>
+								<dd>
+									<code>{prompt.hash}</code>
+								</dd>
+							</div>
+						))}
+					</dl>
+				)}
+			</Row>
+		</Group>
 	);
 }
 

@@ -1,0 +1,54 @@
+/* Scrolls sideways on its own on a narrow phone, never the page. */
+.scroll {
+	overflow-x: auto;
+	border-block-start: 1px solid var(--color-border);
+}
+
+.table {
+	inline-size: 100%;
+	border-collapse: collapse;
+	font-size: var(--text-sm);
+	font-variant-numeric: tabular-nums;
+
+	& th,
+	& td {
+		padding: 10px var(--space-4);
+		text-align: end;
+		white-space: nowrap;
+	}
+
+	& th:first-child {
+		text-align: start;
+	}
+
+	& thead th {
+		color: var(--color-text-muted);
+		font-weight: var(--weight-medium);
+	}
+
+	& tbody th {
+		font-weight: var(--weight-regular);
+	}
+
+	& tbody tr,
+	& tfoot tr {
+		border-block-start: 1px solid var(--color-border);
+	}
+
+	/* The total line. */
+	& tfoot th,
+	& tfoot td {
+		font-weight: var(--weight-medium);
+	}
+}
+
+/* The month is in the select above; the caption names the table for screen
+   readers only. */
+.caption {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
