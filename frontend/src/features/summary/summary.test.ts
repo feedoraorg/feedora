@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { Settings } from "../../lib/apiTypes";
-import { outputTag, splitSummary } from "./summary";
+import { languageName, outputTag, splitSummary } from "./summary";
 
 describe("splitSummary", () => {
 	test("splits the TL;DR from the key points", () => {
@@ -68,4 +68,12 @@ test("outputTag follows the output language, else the interface's", () => {
 			interface_language: "auto",
 		}),
 	).toBe("en");
+});
+
+test("languageName names a language as Settings does, as in a sentence", () => {
+	expect(languageName("fr", "en")).toBe("French");
+	expect(languageName("fr", "fr")).toBe("français");
+	expect(languageName("pt-BR", "en")).toBe("Portuguese (Brazil)");
+	expect(languageName("zh-Hant", "fr")).toBe("chinois (traditionnel)");
+	expect(languageName("qaa", "en")).toBe("qaa");
 });

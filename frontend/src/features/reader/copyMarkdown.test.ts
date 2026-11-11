@@ -71,3 +71,41 @@ test("a title or source can't break the heading or the link", () => {
 	expect(markdown).toMatch(/^# Line one line two\n/);
 	expect(markdown).toContain("[Blog \\[beta\\]](https://e.com/a%20%28b%29)");
 });
+
+test("a stored summary comes first, under Summary", () => {
+	const markdown = articleMarkdown(
+		{
+			...ARTICLE,
+			summary: { tldr: "Short.\nStill short.", points: ["One", "Two"] },
+		},
+		"UTC",
+	);
+	expect(markdown).toBe(
+		"# A new release\n\n" +
+			"[Example blog](https://blog.example.com/release) · 2026-11-08 · Ada\n\n" +
+			"## Summary\n\nShort.\nStill short.\n\n- One\n- Two\n\n" +
+			"Intro.\n\n![Chart](https://cdn.example.com/c.png)\n\nEnd.\n",
+	);
+	expect(
+		articleMarkdown(
+			{ ...ARTICLE, summary: { tldr: "Only this.", points: [] } },
+			"UTC",
+		),
+	).toContain("## Summary\n\nOnly this.\n\nIntro.");
+});
+
+test("a summary's lines can't start Markdown blocks", () => {
+	const markdown = articleMarkdown(
+		{
+			...ARTICLE,
+			summary: {
+				tldr: "# TL;DR\nShort.\n---\n> quoted\n1. first",
+				points: ["# heading", "- nested"],
+			},
+		},
+		"UTC",
+	);
+	expect(markdown).toContain(
+		"## Summary\n\n\\# TL;DR\nShort.\n\\---\n\\> quoted\n1\\. first\n\n- \\# heading\n- \\- nested\n\n",
+	);
+});

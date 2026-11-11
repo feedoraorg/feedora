@@ -23,6 +23,22 @@ export function splitSummary(
 	return { tldr, points: rest.map((line) => line.slice(2).trim()) };
 }
 
+/** The name of the language `tag` in the interface language `language`,
+    as Settings names it and as a sentence writes it: "Portuguese (Brazil)",
+    "français". A tag the browser doesn't name is shown as is. */
+export function languageName(tag: string, language: string): string {
+	try {
+		const names = new Intl.DisplayNames(language, {
+			type: "language",
+			fallback: "none",
+			languageDisplay: "standard",
+		});
+		return names.of(tag) ?? tag;
+	} catch {
+		return tag;
+	}
+}
+
 /** The language tag a new summary is written in: the output language, or
     the interface language it follows, English for Automatic as on the
     server. */

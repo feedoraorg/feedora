@@ -264,3 +264,55 @@ test("a failed summary says why, with Retry", async ({ page }) => {
 	await expect(card.getByText(SUMMARY.tldr)).toBeVisible();
 	await expect(card.getByRole("alert")).toHaveCount(0);
 });
+
+test("a summary in another language or of an older text offers Regenerate", async ({
+	page,
+}) => {
+	const { asked } = await serve(
+		page,
+		{
+			...ITEM,
+			summary: {
+				...SUMMARY,
+				lang: "en",
+				other_language: true,
+				text_changed: true,
+			},
+		},
+		[{ body: stream() }],
+	);
+	await page.goto("/item/1");
+	const card = reader(page).getByRole("region", { name: "Summary" });
+	await expect(card.locator('[lang="en"]')).toContainText(SUMMARY.tldr);
+	await expect(card).toContainText("Text changed since this summary");
+	await expectAccessibleInBothSchemes(page, { screenshot: "summary-flags" });
+	await card.getByRole("button", { name: "Regenerate in French" }).click();
+	// The button goes as the summary is written again: the card's header
+	// keeps the focus.
+	await expect(
+		card.getByRole("button", { name: "Summary", exact: true }),
+	).toBeFocused();
+	await expect(card.locator('[lang="fr"]')).toContainText(SUMMARY.tldr);
+	await expect(card).not.toContainText("Text changed since this summary");
+	await expect(
+		card.getByRole("button", { name: "Regenerate in French" }),
+	).toHaveCount(0);
+	expect(asked()).toBe(1);
+});
+
+test("Copy as Markdown puts the summary before the text", async ({
+	page,
+	context,
+}) => {
+	await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+	await serve(page, { ...ITEM, summary: SUMMARY }, [{ body: stream() }]);
+	await page.goto("/item/1");
+	await reader(page).getByRole("button", { name: "More actions" }).click();
+	await page.getByRole("menuitem", { name: "Copy as Markdown" }).click();
+	await expect(page.getByRole("alertdialog")).toContainText(
+		"Copied as Markdown",
+	);
+	expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(
+		`## Summary\n\n${SUMMARY.tldr}\n\n- Un nouveau pilote\n- Moins d'énergie en veille\n\nLe noyau consomme`,
+	);
+});

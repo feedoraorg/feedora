@@ -7,7 +7,7 @@ import { ChevronDownIcon, RefreshIcon } from "../../ui/icons/icons";
 import { Link } from "../../ui/Link";
 import { useStoredChoice } from "../list/filter";
 import styles from "./Summary.module.css";
-import { splitSummary } from "./summary";
+import { languageName, splitSummary } from "./summary";
 import type { SummaryRun } from "./useSummarize";
 
 const FOLDED_KEY = "feedora.summary.collapsed";
@@ -50,6 +50,12 @@ export function SummaryCard({
 	const heading = useId();
 	const toggle = useRef<HTMLButtonElement>(null);
 	const isStreaming = run?.status === "streaming";
+	// Retry and the notes' Regenerate go away as the summary is written
+	// again: the header keeps the focus.
+	const regenerateHere = () => {
+		toggle.current?.focus();
+		onRegenerate();
+	};
 	const failure = run?.status === "failed" ? run.error : null;
 	const written = isStreaming
 		? { ...splitSummary(run.text, { isPartial: true }), lang }
@@ -93,27 +99,65 @@ export function SummaryCard({
 								: failure.message}
 							<SetupLinks code={failure.code} />
 						</p>
-						<Button
-							onPress={() => {
-								// Retry goes away as the summary is written again.
-								toggle.current?.focus();
-								onRegenerate();
-							}}
-						>
-							{t("summary.retry")}
-						</Button>
+						<Button onPress={regenerateHere}>{t("summary.retry")}</Button>
 					</div>
 				)}
 				{!isFolded && written && (
 					<>
 						<Written {...written} />
-						{!run && summary?.shortened && (
-							<p className={styles.note}>{t("summary.shortened")}</p>
+						{!run && summary && (
+							<Notes
+								summary={summary}
+								lang={lang}
+								onRegenerate={regenerateHere}
+							/>
 						)}
 					</>
 				)}
 			</div>
 		</section>
+	);
+}
+
+/** What the stored summary may be out of: shortened for the model, in
+    another language than the output language, or of an older text. Nothing
+    is regenerated without asking (product §6). */
+function Notes({
+	summary,
+	lang,
+	onRegenerate,
+}: {
+	summary: ArticleSummary;
+	lang: string | undefined;
+	onRegenerate: () => void;
+}) {
+	const regenerate = (label: string) => (
+		<PlainButton className={styles.action} onPress={onRegenerate}>
+			{label}
+		</PlainButton>
+	);
+	return (
+		<>
+			{summary.shortened && (
+				<p className={styles.note}>{t("summary.shortened")}</p>
+			)}
+			{summary.text_changed && (
+				<p className={styles.note}>
+					{t("summary.textChanged")}
+					{" · "}
+					{regenerate(t("summary.regenerateShort"))}
+				</p>
+			)}
+			{summary.other_language && lang && (
+				<p className={styles.note}>
+					{regenerate(
+						t("summary.regenerateIn", {
+							language: languageName(lang, document.documentElement.lang),
+						}),
+					)}
+				</p>
+			)}
+		</>
 	);
 }
 

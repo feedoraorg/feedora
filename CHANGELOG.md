@@ -11,6 +11,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 - Settings > AI models sets the AI output language: the interface language by default, one of the 20 languages AI models handle best, or any other language by its code (`nl`, `pt-BR`), named as you type.
 - Settings > AI models sets the model for Text generation (summaries, discussion summaries, audio scripts) and for Chat, which is the same as Text generation until it gets a provider of its own: a provider, a model from the provider's list or any name, the max input tokens (from the model when the provider reports it), extra instructions for every prompt, and, folded away, prices per 1M tokens and extra request JSON.
 - Summarize, in the reader's toolbar or with `Shift+S`, writes the article's summary, a TL;DR and its key points in the output language, streamed into a card above the text. The card folds away, and stays folded on that device. Regenerate replaces the summary. A long article shortened to fit the model says so, and a failure says why, with Retry and, when something isn't set up, links to Settings.
+- A summary written in another language than the current output language offers "Regenerate in <language>", and one of an older text says "Text changed since this summary · Regenerate". Copy as Markdown puts the stored summary under "Summary" before the text.
 
 ## 0.1.0 - 2026-11-10
 

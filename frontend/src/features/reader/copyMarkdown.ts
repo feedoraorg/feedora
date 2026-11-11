@@ -1,4 +1,4 @@
-import type { Item } from "../../lib/apiTypes";
+import type { ArticleSummary, Item } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
 import { articleTime, isoDate } from "../../lib/time";
 import { copyText } from "./clipboard";
@@ -6,15 +6,18 @@ import { copyText } from "./clipboard";
 type Article = Pick<
 	Item,
 	"title" | "url" | "author" | "published_at" | "first_seen_at" | "sources"
-> & { text: string | null };
+> & {
+	text: string | null;
+	summary?: Pick<ArticleSummary, "tldr" | "points"> | null;
+};
 
 // The extraction keeps an image's declared size on its URL (markdown.ts),
 // which means nothing outside Feedora.
 const SIZE_MARKER = /#feedora-size=\d{1,5}x\d{1,5}(?=[)\s])/g;
 
 /** The article as Markdown for a notes app: its title as a heading, a line
-    with the source linked to the original, the date and the author, then
-    the readable text. */
+    with the source linked to the original, the date and the author, its
+    summary under "Summary" when it has one, then the readable text. */
 export function articleMarkdown(item: Article, timeZone: string): string {
 	const source = item.sources[0]?.title.trim() || hostOf(item.url);
 	const line = [
@@ -23,6 +26,14 @@ export function articleMarkdown(item: Article, timeZone: string): string {
 		item.author?.trim() || null,
 	].filter((part) => part !== null);
 	const blocks = [`# ${oneLine(item.title)}`, line.join(" · ")];
+	if (item.summary) {
+		const { tldr, points } = item.summary;
+		const tldrLines = tldr.trim().split("\n").map(plainLine);
+		blocks.push(`## ${t("summary.title")}`, tldrLines.join("\n"));
+		if (points.length) {
+			blocks.push(points.map((point) => `- ${plainLine(point)}`).join("\n"));
+		}
+	}
 	const text = item.text?.replace(SIZE_MARKER, "").trim();
 	if (text) blocks.push(text);
 	return `${blocks.join("\n\n")}\n`;
@@ -31,6 +42,15 @@ export function articleMarkdown(item: Article, timeZone: string): string {
 /** Copies the article as Markdown, with a toast either way. */
 export async function copyMarkdown(item: Article, timeZone: string) {
 	await copyText(articleMarkdown(item, timeZone), t("reader.markdownCopied"));
+}
+
+/** A line of the model's text as plain text: what would start a heading,
+    a quote, a list, a rule or code is escaped. */
+function plainLine(line: string): string {
+	return line
+		.trimStart()
+		.replace(/^(#|>|[-+*](?=\s|$)|[-=_*]{3,}\s*$|`{3}|~{3})/, "\\$1")
+		.replace(/^(\d+)([.)])(?=\s|$)/, "$1\\$2");
 }
 
 function oneLine(text: string): string {
