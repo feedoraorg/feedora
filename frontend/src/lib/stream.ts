@@ -45,20 +45,25 @@ export function streamError(data: unknown): ApiError {
 	return new ApiError(0, known, message);
 }
 
-/** POSTs to a streaming route and calls `onEvent` for each event as it
-    arrives. A problem response or a lost connection rejects with an
-    `ApiError`, as `api()` does; aborting `signal` rejects with its reason. */
+/** POSTs `body`, if any, as JSON to a streaming route and calls `onEvent`
+    for each event as it arrives. A problem response or a lost connection
+    rejects with an `ApiError`, as `api()` does; aborting `signal` rejects
+    with its reason. */
 export async function postStream(
 	path: string,
 	onEvent: (event: StreamEvent) => void,
 	signal: AbortSignal,
+	body?: unknown,
 ): Promise<void> {
 	const lost = () => new ApiError(0, "network_error", t("error.network_error"));
-	const response = await fetch(apiUrl(path), { method: "POST", signal }).catch(
-		(error) => {
-			throw signal.aborted ? error : lost();
-		},
-	);
+	const init: RequestInit = { method: "POST", signal };
+	if (body !== undefined) {
+		init.headers = { "Content-Type": "application/json" };
+		init.body = JSON.stringify(body);
+	}
+	const response = await fetch(apiUrl(path), init).catch((error) => {
+		throw signal.aborted ? error : lost();
+	});
 	if (!response.ok) throw await failure(response);
 	if (!response.body) throw lost();
 	const read = eventReader();

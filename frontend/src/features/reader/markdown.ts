@@ -81,11 +81,14 @@ export type Labels = {
 };
 
 /** Renders the Markdown of the article at `articleUrl`, which relative link
-    and image targets are resolved against. */
+    and image targets are resolved against. Without `hasImages`, as for AI
+    answers, images show as their alt text: an answer that a hostile
+    article steered can't load a tracking image. */
 export function renderMarkdown(
 	markdown: string,
 	articleUrl: string,
 	labels: Labels,
+	{ hasImages = true }: { hasImages?: boolean } = {},
 ): string {
 	let base = "";
 	try {
@@ -128,7 +131,7 @@ export function renderMarkdown(
 				const alt = decodeEntities(
 					this.parser.parseInline(tokens, this.parser.textRenderer),
 				);
-				const url = safeUrl(href, base, IMAGE_PROTOCOLS);
+				const url = hasImages ? safeUrl(href, base, IMAGE_PROTOCOLS) : null;
 				if (!url) return escapeHtml(alt);
 				// The CSP allows only https images; browsers upgrade them anyway.
 				url.protocol = "https:";

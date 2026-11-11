@@ -1,3 +1,4 @@
+import type { Ref } from "react";
 import {
 	TextField as AriaTextField,
 	type TextFieldProps as AriaTextFieldProps,
@@ -25,6 +26,8 @@ export type TextFieldProps = Omit<
 	placeholder?: string;
 	/** Several lines, such as instructions or JSON. */
 	isMultiline?: boolean;
+	/** The text box itself, to focus it again. */
+	boxRef?: Ref<HTMLInputElement & HTMLTextAreaElement>;
 };
 
 export function TextField({
@@ -34,6 +37,7 @@ export function TextField({
 	errorMessage,
 	placeholder,
 	isMultiline = false,
+	boxRef,
 	...props
 }: TextFieldProps) {
 	const Box = isMultiline ? TextArea : Input;
@@ -41,6 +45,7 @@ export function TextField({
 		<AriaTextField {...props} className={field.field}>
 			<Label className={field.label}>{label}</Label>
 			<Box
+				ref={boxRef}
 				className={`${field.box} ${styles.input}${isMultiline ? ` ${styles.multiline}` : ""}`}
 				placeholder={placeholder}
 			/>

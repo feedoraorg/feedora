@@ -1,8 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import {
 	Fragment,
+	lazy,
 	memo,
 	type RefObject,
+	Suspense,
 	useCallback,
 	useDeferredValue,
 	useEffect,
@@ -51,6 +53,13 @@ import {
 } from "./reader";
 import { forgetStep, stepOf } from "./step";
 
+// Its own chunk, loaded when the chat first opens, and before that once the
+// browser is idle (architecture §14).
+const loadChat = () => import("../chat/ChatDrawer");
+const ChatDrawer = lazy(() =>
+	loadChat().then((module) => ({ default: module.ChatDrawer })),
+);
+
 // Built on use, not at load: the interface language's catalog loads after
 // this module (lib/language.ts).
 const labels = (): Labels => ({
@@ -79,7 +88,14 @@ export function ReaderPane({ route, timeZone, className }: ReaderPaneProps) {
 	const shownId = useDeferredValue(itemId);
 
 	// Loaded while the browser is idle, so that the first article opens at once.
-	useEffect(() => whenIdle(() => void loadMarkdown().catch(() => {})), []);
+	useEffect(
+		() =>
+			whenIdle(() => {
+				void loadMarkdown().catch(() => {});
+				void loadChat().catch(() => {});
+			}),
+		[],
+	);
 	const pane = useRef<HTMLElement>(null);
 	// Always mounted, so that screen readers announce what appears in it.
 	const status = useRef<HTMLParagraphElement>(null);
@@ -196,6 +212,15 @@ function Article({ route, id, timeZone, pane, announce }: ArticleProps) {
 			}
 		: undefined;
 	useShortcut("summarize", onSummarize ?? null);
+	const chat = useBackClosable();
+	const [hasChat, setHasChat] = useState(false);
+	const onChat = item?.text
+		? () => {
+				setHasChat(true);
+				chat.onOpenChange(true);
+			}
+		: undefined;
+	useShortcut("chat", chat.isOpen ? null : (onChat ?? null));
 	const outputLang = outputTag(useSettings().data);
 	// Another article starts at the top.
 	useLayoutEffect(() => {
@@ -228,7 +253,12 @@ function Article({ route, id, timeZone, pane, announce }: ArticleProps) {
 			{isPhone ? (
 				<PhoneTopBar item={item} route={route} pane={pane} />
 			) : (
-				<ArticleToolbar item={item} route={route} onSummarize={onSummarize} />
+				<ArticleToolbar
+					item={item}
+					route={route}
+					onSummarize={onSummarize}
+					onChat={onChat}
+				/>
 			)}
 			<article className={styles.article} data-cjk={cjk}>
 				<header>
@@ -305,7 +335,18 @@ function Article({ route, id, timeZone, pane, announce }: ArticleProps) {
 					route={route}
 					pane={pane}
 					onSummarize={onSummarize}
+					onChat={onChat}
 				/>
+			)}
+			{hasChat && (
+				<Suspense>
+					<ChatDrawer
+						item={item}
+						lang={outputLang}
+						isOpen={chat.isOpen}
+						onOpenChange={chat.onOpenChange}
+					/>
+				</Suspense>
 			)}
 		</>
 	);

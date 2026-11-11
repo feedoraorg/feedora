@@ -188,6 +188,14 @@ export function PlugIcon() {
 	);
 }
 
+export function MessageIcon() {
+	return (
+		<Svg>
+			<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" />
+		</Svg>
+	);
+}
+
 export function SparklesIcon() {
 	return (
 		<Svg>

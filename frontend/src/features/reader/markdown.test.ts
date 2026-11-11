@@ -178,3 +178,13 @@ test("a table scrolls in its own box", () => {
 		/^<div data-table><table>[\s\S]*<td>&lt;i&gt;2&lt;\/i&gt;<\/td>[\s\S]*<\/table>\n<\/div>$/,
 	);
 });
+
+test("without images, an image is its alt text and loads nothing", () => {
+	const html = renderMarkdown(
+		"See ![the chart](https://e.com/c.png?data=secret) here.",
+		"https://e.com/a",
+		{ copy: "Copy", video: (host) => host, image: "Open image" },
+		{ hasImages: false },
+	);
+	expect(html).toBe("<p>See the chart here.</p>\n");
+});

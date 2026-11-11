@@ -14,6 +14,7 @@ import {
 	ChevronUpIcon,
 	EllipsisIcon,
 	ExternalLinkIcon,
+	MessageIcon,
 	SparklesIcon,
 	StarIcon,
 	ThumbsDownIcon,
@@ -39,14 +40,18 @@ import { textChanges, useTextChange } from "./textChange";
 const LOAD_AHEAD = 3;
 
 type ToolbarProps = { item: Item };
-/** Summarize, on an article with text. */
-type SummarizeProps = { onSummarize: (() => void) | undefined };
+/** Summarize and Chat, on an article with text. */
+type SummarizeProps = {
+	onSummarize: (() => void) | undefined;
+	onChat: (() => void) | undefined;
+};
 
 /** The open article's actions on a wide screen: one bar at the top. */
 export function ArticleToolbar({
 	item,
 	route,
 	onSummarize,
+	onChat,
 }: ToolbarProps & SummarizeProps & { route: ListRoute }) {
 	const steps = useSteps(item, route);
 	return (
@@ -56,7 +61,7 @@ export function ArticleToolbar({
 				<StepButton step="next" steps={steps} />
 				<UnreadLeft route={route} />
 			</span>
-			<StateButtons item={item} onSummarize={onSummarize} />
+			<StateButtons item={item} onSummarize={onSummarize} onChat={onChat} />
 			<EndButtons
 				item={item}
 				close={() => navigate({ ...route, itemId: null }, { replace: true })}
@@ -188,6 +193,7 @@ export function PhoneBottomBar({
 	route,
 	pane,
 	onSummarize,
+	onChat,
 }: BottomBarProps) {
 	const hidden = useHiddenOnScroll(pane);
 	const steps = useSteps(item, route);
@@ -207,7 +213,7 @@ export function PhoneBottomBar({
 			>
 				<Toolbar label={t("reader.toolbar")} className={styles.bottomTools}>
 					<StepButton step="previous" steps={steps} />
-					<StateButtons item={item} onSummarize={onSummarize} />
+					<StateButtons item={item} onSummarize={onSummarize} onChat={onChat} />
 					<StepButton step="next" steps={steps} />
 				</Toolbar>
 			</div>
@@ -354,7 +360,11 @@ export function useArticleShortcuts(item: Item | undefined) {
 
 /** Star, 👍 and 👎, each shown at once and rolled back with a toast if it
     fails (features/list/state.ts), then Summarize. */
-function StateButtons({ item, onSummarize }: ToolbarProps & SummarizeProps) {
+function StateButtons({
+	item,
+	onSummarize,
+	onChat,
+}: ToolbarProps & SummarizeProps) {
 	const changeState = useChangeState();
 	const change = (body: Parameters<typeof changeState>[1]) =>
 		changeState(item.id, body);
@@ -387,6 +397,13 @@ function StateButtons({ item, onSummarize }: ToolbarProps & SummarizeProps) {
 				shortcut="summarize"
 				isDisabled={!onSummarize}
 				onPress={onSummarize}
+			/>
+			<IconButton
+				label={t("reader.chat")}
+				icon={<MessageIcon />}
+				shortcut="chat"
+				isDisabled={!onChat}
+				onPress={onChat}
 			/>
 		</>
 	);

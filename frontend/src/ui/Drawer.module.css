@@ -33,6 +33,18 @@
 	}
 }
 
+.drawer[data-side="end"] {
+	inset-inline: auto 0;
+	inline-size: min(32rem, 100vw);
+	background: var(--color-bg);
+	animation-name: slide-end;
+
+	&[data-entering],
+	&[data-exiting] {
+		animation-name: slide-end;
+	}
+}
+
 .dialog {
 	block-size: 100%;
 	overflow-y: auto;
@@ -53,5 +65,17 @@
 @keyframes slide {
 	from {
 		translate: -100%;
+	}
+}
+
+@keyframes slide-end {
+	from {
+		translate: 100%;
+	}
+}
+
+@media (width < 768px) {
+	.drawer[data-side="end"] {
+		inline-size: 100vw;
 	}
 }

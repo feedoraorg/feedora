@@ -162,7 +162,7 @@ function Notes({
 }
 
 /** Where to set up what the summary lacks. */
-function SetupLinks({ code }: { code: string }) {
+export function SetupLinks({ code }: { code: string }) {
 	const links =
 		code === "ai_not_configured"
 			? (["providers", "models"] as const)
