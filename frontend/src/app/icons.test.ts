@@ -210,9 +210,15 @@ describe("web app manifest", () => {
 
 	// background_color only paints Android's launch screen, matching the
 	// dark theme; the page's theme-color meta tags follow the theme.
-	test("launches on the dark background, toolbar light", () => {
+	test("launches on the dark background", () => {
 		expect(manifest.background_color).toBe(darkBg);
-		expect(manifest.theme_color).toBe(lightBg);
+	});
+
+	// Chrome paints an installed app's navigation bar with the manifest's
+	// theme_color, fixed at install time, so it couldn't follow the theme.
+	// Without one the page draws behind the bar (viewport-fit=cover below).
+	test("leaves the navigation bar to the page", () => {
+		expect(manifest).not.toHaveProperty("theme_color");
 	});
 
 	// Android's navigation bar then shows the page's background, whatever

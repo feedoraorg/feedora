@@ -16,6 +16,10 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 - Chat, in the reader's toolbar or with `c`, opens a drawer beside the article (the whole screen on a phone) to ask about it. The conversation is saved with the article, answers stream in with Stop, and a question left without an answer goes back to the box. A note says when the article's text changed since the conversation started. Copy copies a question or an answer (as Markdown), Regenerate writes the last answer again, Edit sends the last question again changed, and Clear deletes the conversation once confirmed. Answers show no images, so an answer can't load anything from the web.
 - Settings > AI models & usage shows the AI calls of this month and the previous 5, one month at a time, by feature (summaries, discussion summaries, chat): calls, estimated cost in USD, and input and output tokens, with a total. A cost is unknown when no price applies, or "At least" when only some calls had one. The System page shows this month's AI usage and the version (hash) of each task's prompt.
 
+### Fixed
+
+- In the app installed on Android, the navigation bar at the bottom of the screen shows the page's background in either theme instead of staying white. An app installed before picks it up when Chrome next updates it, or after reinstalling.
+
 ## 0.1.0 - 2026-11-10
 
 ### Added
