@@ -202,7 +202,10 @@ function Article({ route, id, timeZone, pane, announce }: ArticleProps) {
 	useArticleShortcuts(item);
 	useAnnounceStep(id, item, query.isError, announce);
 	const summarize = useSummarize(id);
-	const [isFolded, setFolded] = useSummaryFolded();
+	const [isFolded, setFolded] = useSummaryFolded("article");
+	const discussionSummary = useSummarize(id, "discussion");
+	const [isDiscussionFolded, setDiscussionFolded] =
+		useSummaryFolded("discussion");
 	// Opened, to show what it writes. Without text there is nothing to
 	// summarize.
 	const onSummarize = item?.text
@@ -212,6 +215,12 @@ function Article({ route, id, timeZone, pane, announce }: ArticleProps) {
 			}
 		: undefined;
 	useShortcut("summarize", onSummarize ?? null);
+	const onSummarizeDiscussion = item?.has_discussion
+		? () => {
+				setDiscussionFolded(false);
+				discussionSummary.start();
+			}
+		: undefined;
 	const chat = useBackClosable();
 	const [hasChat, setHasChat] = useState(false);
 	const onChat = item?.text
@@ -251,12 +260,18 @@ function Article({ route, id, timeZone, pane, announce }: ArticleProps) {
 	return (
 		<>
 			{isPhone ? (
-				<PhoneTopBar item={item} route={route} pane={pane} />
+				<PhoneTopBar
+					item={item}
+					route={route}
+					pane={pane}
+					onSummarizeDiscussion={onSummarizeDiscussion}
+				/>
 			) : (
 				<ArticleToolbar
 					item={item}
 					route={route}
 					onSummarize={onSummarize}
+					onSummarizeDiscussion={onSummarizeDiscussion}
 					onChat={onChat}
 				/>
 			)}
@@ -303,13 +318,24 @@ function Article({ route, id, timeZone, pane, announce }: ArticleProps) {
 				</header>
 				{(item.summary || summarize.run) && (
 					<SummaryCard
-						summary={item.summary}
+						stored={{ kind: "article", summary: item.summary }}
 						run={summarize.run}
 						lang={outputLang}
 						isFolded={isFolded}
 						onFold={setFolded}
 						isReserved={summarize.hasStarted}
 						onRegenerate={summarize.start}
+					/>
+				)}
+				{(item.discussion_summary || discussionSummary.run) && (
+					<SummaryCard
+						stored={{ kind: "discussion", summary: item.discussion_summary }}
+						run={discussionSummary.run}
+						lang={outputLang}
+						isFolded={isDiscussionFolded}
+						onFold={setDiscussionFolded}
+						isReserved={discussionSummary.hasStarted}
+						onRegenerate={discussionSummary.start}
 					/>
 				)}
 				{note && (

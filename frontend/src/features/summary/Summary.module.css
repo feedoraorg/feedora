@@ -143,3 +143,15 @@
 		transition: none;
 	}
 }
+
+/* The viewpoints, then the corrections: the line that names them stands
+   apart from the list before it. */
+.discussion {
+	& > :first-child {
+		margin-block-start: 0;
+	}
+
+	& > * + p {
+		margin-block-start: var(--space-3);
+	}
+}

@@ -1,5 +1,5 @@
-import { useId, useRef } from "react";
-import type { ArticleSummary } from "../../lib/apiTypes";
+import { type ReactNode, useId, useRef } from "react";
+import type { ArticleSummary, DiscussionSummary } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
 import { Button, PlainButton } from "../../ui/Button";
 import { IconButton } from "../../ui/IconButton";
@@ -7,29 +7,37 @@ import { ChevronDownIcon, RefreshIcon } from "../../ui/icons/icons";
 import { Link } from "../../ui/Link";
 import { useStoredChoice } from "../list/filter";
 import styles from "./Summary.module.css";
-import { languageName, splitSummary } from "./summary";
-import type { SummaryRun } from "./useSummarize";
+import { discussionBlocks, languageName, splitSummary } from "./summary";
+import type { SummaryKind, SummaryRun } from "./useSummarize";
 
-const FOLDED_KEY = "feedora.summary.collapsed";
+const FOLDED_KEYS = {
+	article: "feedora.summary.collapsed",
+	discussion: "feedora.discussion.collapsed",
+} as const;
 
-function storedFolded(): boolean {
-	try {
-		return localStorage.getItem(FOLDED_KEY) !== null;
-	} catch {
-		return false;
-	}
+/** Whether `kind`'s summary cards are folded, remembered on this device. */
+export function useSummaryFolded(kind: SummaryKind) {
+	const key = FOLDED_KEYS[kind];
+	return useStoredChoice(key, "1", () => {
+		try {
+			return localStorage.getItem(key) !== null;
+		} catch {
+			return false;
+		}
+	});
 }
 
-/** Whether summary cards are folded, remembered on this device. */
-export function useSummaryFolded() {
-	return useStoredChoice(FOLDED_KEY, "1", storedFolded);
-}
+/** The stored summary of either kind. */
+type Stored =
+	| { kind: "article"; summary: ArticleSummary | null }
+	| { kind: "discussion"; summary: DiscussionSummary | null };
 
 /** The article's summary between its header and its text: the TL;DR and
     key points, foldable. Once Summarize is pressed it keeps the room a
-    summary takes, so the text below doesn't move as it streams in. */
+    summary takes, so the text below doesn't move as it streams in. The
+    discussion's summary follows it, as its viewpoints and corrections. */
 export function SummaryCard({
-	summary,
+	stored,
 	run,
 	lang,
 	isFolded,
@@ -37,7 +45,7 @@ export function SummaryCard({
 	isReserved,
 	onRegenerate,
 }: {
-	summary: ArticleSummary | null;
+	stored: Stored;
 	run: SummaryRun | null;
 	/** The output language a new summary is written in. */
 	lang: string | undefined;
@@ -57,9 +65,29 @@ export function SummaryCard({
 		onRegenerate();
 	};
 	const failure = run?.status === "failed" ? run.error : null;
-	const written = isStreaming
-		? { ...splitSummary(run.text, { isPartial: true }), lang }
-		: summary;
+	const { summary } = stored;
+	const names =
+		stored.kind === "article"
+			? { title: t("summary.title"), regenerate: t("summary.regenerate") }
+			: {
+					title: t("discussion.title"),
+					regenerate: t("discussion.regenerate"),
+				};
+	const streamed = isStreaming ? run.text : null;
+	let written: ReactNode = null;
+	if (stored.kind === "article") {
+		const shown =
+			streamed === null
+				? stored.summary
+				: { ...splitSummary(streamed, { isPartial: true }), lang };
+		written = shown && <Written {...shown} />;
+	} else {
+		const shown =
+			streamed === null
+				? stored.summary
+				: { text: streamed, lang, isPartial: true };
+		written = shown && <DiscussionText {...shown} />;
+	}
 	return (
 		<section
 			className={styles.card}
@@ -75,12 +103,12 @@ export function SummaryCard({
 						onPress={() => onFold(!isFolded)}
 					>
 						<ChevronDownIcon />
-						{t("summary.title")}
+						{names.title}
 					</PlainButton>
 				</h3>
 				{summary && (
 					<IconButton
-						label={t("summary.regenerate")}
+						label={names.regenerate}
 						icon={<RefreshIcon />}
 						onPress={onRegenerate}
 					/>
@@ -95,7 +123,11 @@ export function SummaryCard({
 					<div className={styles.failure}>
 						<p role="alert" className={styles.error}>
 							{failure.code === "ai_not_configured"
-								? t("summary.notConfigured")
+								? t(
+										stored.kind === "article"
+											? "summary.notConfigured"
+											: "discussion.notConfigured",
+									)
 								: failure.message}
 							<SetupLinks code={failure.code} />
 						</p>
@@ -104,9 +136,10 @@ export function SummaryCard({
 				)}
 				{!isFolded && written && (
 					<>
-						<Written {...written} />
+						{written}
 						{!run && summary && (
 							<Notes
+								kind={stored.kind}
 								summary={summary}
 								lang={lang}
 								onRegenerate={regenerateHere}
@@ -119,15 +152,18 @@ export function SummaryCard({
 	);
 }
 
-/** What the stored summary may be out of: shortened for the model, in
-    another language than the output language, or of an older text. Nothing
-    is regenerated without asking (product §6). */
+/** What the stored summary may be out of: shortened for the model (the
+    article, or the discussion's earliest comments), in another language than
+    the output language, or of an older text. Nothing is regenerated without
+    asking (product §6). */
 function Notes({
+	kind,
 	summary,
 	lang,
 	onRegenerate,
 }: {
-	summary: ArticleSummary;
+	kind: SummaryKind;
+	summary: ArticleSummary | DiscussionSummary;
 	lang: string | undefined;
 	onRegenerate: () => void;
 }) {
@@ -139,9 +175,11 @@ function Notes({
 	return (
 		<>
 			{summary.shortened && (
-				<p className={styles.note}>{t("summary.shortened")}</p>
+				<p className={styles.note}>
+					{t(kind === "article" ? "summary.shortened" : "discussion.shortened")}
+				</p>
 			)}
-			{summary.text_changed && (
+			{"text_changed" in summary && summary.text_changed && (
 				<p className={styles.note}>
 					{t("summary.textChanged")}
 					{" · "}
@@ -201,6 +239,40 @@ function Written({
 						<li key={index}>{point}</li>
 					))}
 				</ul>
+			)}
+		</div>
+	);
+}
+
+/** The discussion's viewpoints, then the line that names the corrections
+    and their list. */
+function DiscussionText({
+	text,
+	lang,
+	isPartial,
+}: {
+	text: string;
+	lang: string | undefined;
+	isPartial?: boolean;
+}) {
+	return (
+		<div className={styles.discussion} lang={lang} dir="auto">
+			{discussionBlocks(text, { isPartial }).map((block, index) =>
+				"line" in block ? (
+					// The blocks only grow at the end while streaming.
+					// biome-ignore lint/suspicious/noArrayIndexKey: see above
+					<p key={index} className={styles.tldr}>
+						{block.line}
+					</p>
+				) : (
+					// biome-ignore lint/suspicious/noArrayIndexKey: see above
+					<ul key={index} className={styles.points}>
+						{block.points.map((point, at) => (
+							// biome-ignore lint/suspicious/noArrayIndexKey: see above
+							<li key={at}>{point}</li>
+						))}
+					</ul>
+				),
 			)}
 		</div>
 	);

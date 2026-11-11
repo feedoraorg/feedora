@@ -1,6 +1,11 @@
 import { describe, expect, test } from "vitest";
 import type { Settings } from "../../lib/apiTypes";
-import { languageName, outputTag, splitSummary } from "./summary";
+import {
+	discussionBlocks,
+	languageName,
+	outputTag,
+	splitSummary,
+} from "./summary";
 
 describe("splitSummary", () => {
 	test("splits the TL;DR from the key points", () => {
@@ -76,4 +81,32 @@ test("languageName names a language as Settings does, as in a sentence", () => {
 	expect(languageName("pt-BR", "en")).toBe("Portuguese (Brazil)");
 	expect(languageName("zh-Hant", "fr")).toBe("chinois (traditionnel)");
 	expect(languageName("qaa", "en")).toBe("qaa");
+});
+
+describe("discussionBlocks", () => {
+	test("groups the viewpoints and the corrections into lists", () => {
+		expect(
+			discussionBlocks(
+				"- Most agree\n-  Some doubt \n\nCorrections and context:\n- It existed",
+			),
+		).toEqual([
+			{ points: ["Most agree", "Some doubt"] },
+			{ line: "Corrections and context:" },
+			{ points: ["It existed"] },
+		]);
+	});
+
+	test("keeps lines of another shape as they are", () => {
+		expect(discussionBlocks("No comment says much.\nOnly jokes.")).toEqual([
+			{ line: "No comment says much." },
+			{ line: "Only jokes." },
+		]);
+	});
+
+	test("leaves out a point that just started while streaming", () => {
+		expect(discussionBlocks("- Most agree\n-", { isPartial: true })).toEqual([
+			{ points: ["Most agree"] },
+		]);
+		expect(discussionBlocks("- ", { isPartial: true })).toEqual([]);
+	});
 });

@@ -45,6 +45,8 @@ type SummarizeProps = {
 	onSummarize: (() => void) | undefined;
 	onChat: (() => void) | undefined;
 };
+/** Summarize discussion, on an article with an HN thread. */
+type DiscussionProps = { onSummarizeDiscussion: (() => void) | undefined };
 
 /** The open article's actions on a wide screen: one bar at the top. */
 export function ArticleToolbar({
@@ -52,7 +54,8 @@ export function ArticleToolbar({
 	route,
 	onSummarize,
 	onChat,
-}: ToolbarProps & SummarizeProps & { route: ListRoute }) {
+	onSummarizeDiscussion,
+}: ToolbarProps & SummarizeProps & DiscussionProps & { route: ListRoute }) {
 	const steps = useSteps(item, route);
 	return (
 		<Toolbar label={t("reader.toolbar")} className={styles.toolbar}>
@@ -65,6 +68,7 @@ export function ArticleToolbar({
 			<EndButtons
 				item={item}
 				close={() => navigate({ ...route, itemId: null }, { replace: true })}
+				onSummarizeDiscussion={onSummarizeDiscussion}
 			/>
 		</Toolbar>
 	);
@@ -98,10 +102,12 @@ export function PhoneTopBar({
 	item,
 	route,
 	pane,
-}: ToolbarProps & {
-	route: ListRoute;
-	pane: RefObject<HTMLElement | null>;
-}) {
+	onSummarizeDiscussion,
+}: ToolbarProps &
+	DiscussionProps & {
+		route: ListRoute;
+		pane: RefObject<HTMLElement | null>;
+	}) {
 	return (
 		<Toolbar label={t("reader.topBar")} className={styles.toolbar}>
 			<IconButton
@@ -131,6 +137,7 @@ export function PhoneTopBar({
 			<EndButtons
 				item={item}
 				close={() => goBack({ ...route, itemId: null })}
+				onSummarizeDiscussion={onSummarizeDiscussion}
 			/>
 		</Toolbar>
 	);
@@ -411,7 +418,11 @@ function StateButtons({
 
 /** Open original and the ⋯ menu, at the bar's end. `close` closes the
     reader, as Back does on a phone, once its saved page is deleted. */
-function EndButtons({ item, close }: ToolbarProps & { close: () => void }) {
+function EndButtons({
+	item,
+	close,
+	onSummarizeDiscussion,
+}: ToolbarProps & DiscussionProps & { close: () => void }) {
 	const changeState = useChangeState();
 	const changeText = useTextChange();
 	const timeZone = useStatus().data?.time_zone ?? "UTC";
@@ -422,6 +433,7 @@ function EndButtons({ item, close }: ToolbarProps & { close: () => void }) {
 		if (key === "deletePage") setDeleting(true);
 		if (key === "share") void share(item);
 		if (key === "copyMarkdown") void copyMarkdown(item, timeZone);
+		if (key === "summarizeDiscussion") onSummarizeDiscussion?.();
 		if (key === "useFeedText" || key === "refetch") changeText(item.id, key);
 	};
 	return (
@@ -444,6 +456,12 @@ function EndButtons({ item, close }: ToolbarProps & { close: () => void }) {
 						<MenuItem id="share">{t("reader.share")}</MenuItem>
 					)}
 					<MenuItem id="copyMarkdown">{t("reader.copyMarkdown")}</MenuItem>
+					{/* After Copy, before the text changes (product §5). */}
+					{onSummarizeDiscussion && (
+						<MenuItem id="summarizeDiscussion">
+							{t("reader.summarizeDiscussion")}
+						</MenuItem>
+					)}
 					{textChanges(item, isWebUrl(item.url)).map((change) => (
 						<MenuItem key={change} id={change}>
 							{t(`reader.${change}`)}

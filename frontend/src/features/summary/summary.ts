@@ -23,6 +23,30 @@ export function splitSummary(
 	return { tldr, points: rest.map((line) => line.slice(2).trim()) };
 }
 
+/** A part of a discussion summary: a run of "- " points, or another line,
+    such as the one that names the corrections. */
+export type DiscussionBlock = { points: string[] } | { line: string };
+
+/** A discussion summary as written: its viewpoints, then the line that
+    introduces the corrections and their list (prompts/discussion_summary.md).
+    As in `splitSummary`, a stream's last point just started is left out. */
+export function discussionBlocks(
+	text: string,
+	{ isPartial = false } = {},
+): DiscussionBlock[] {
+	// Its first line starts a point too.
+	const output = (isPartial ? text.replace(/(^|\n)-\s*$/, "") : text).trim();
+	const blocks: DiscussionBlock[] = [];
+	for (const line of output.split("\n")) {
+		if (!line.trim()) continue;
+		const last = blocks.at(-1);
+		if (!line.startsWith("- ")) blocks.push({ line: line.trim() });
+		else if (last && "points" in last) last.points.push(line.slice(2).trim());
+		else blocks.push({ points: [line.slice(2).trim()] });
+	}
+	return blocks;
+}
+
 /** The name of the language `tag` in the interface language `language`,
     as Settings names it and as a sentence writes it: "Portuguese (Brazil)",
     "français". A tag the browser doesn't name is shown as is. */
