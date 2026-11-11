@@ -7,6 +7,7 @@ import { Button, DownloadButton } from "../../ui/Button";
 import { SegmentedControl } from "../../ui/SegmentedControl";
 import { Select } from "../../ui/Select";
 import { showToast } from "../../ui/toasts";
+import { ModelsSection } from "../ai/ModelsSection";
 import { ProvidersSection } from "../ai/ProvidersSection";
 import { FilterRules } from "../filters/FilterRules";
 import { RecentlyHidden } from "../filters/RecentlyHidden";
@@ -70,6 +71,10 @@ export function SectionContent({
 				onChange={onChange}
 			/>
 		);
+	}
+
+	if (section === "models") {
+		return <ModelsSection settings={settings} onChange={onChange} />;
 	}
 
 	if (section === "sources") {

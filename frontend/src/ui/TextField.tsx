@@ -15,6 +15,9 @@ export type TextFieldProps = Omit<
 > & {
 	label: string;
 	description?: string;
+	/** Read out by screen readers as it changes, such as a name found for
+	    what is typed. */
+	isDescriptionLive?: boolean;
 	/** Shown while the field is invalid, either from `isInvalid` or from its
 	    validation; without it the browser's own message is shown. */
 	errorMessage?: string;
@@ -24,6 +27,7 @@ export type TextFieldProps = Omit<
 export function TextField({
 	label,
 	description,
+	isDescriptionLive = false,
 	errorMessage,
 	placeholder,
 	...props
@@ -36,7 +40,11 @@ export function TextField({
 				placeholder={placeholder}
 			/>
 			{description && (
-				<Text slot="description" className={field.description}>
+				<Text
+					slot="description"
+					className={field.description}
+					aria-live={isDescriptionLive ? "polite" : undefined}
+				>
 					{description}
 				</Text>
 			)}

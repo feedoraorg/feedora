@@ -260,6 +260,7 @@
 	"settings.saveFailed": "Impossible d’enregistrer le réglage.",
 	"settings.sources": "Sources et filtres",
 	"settings.providers": "Fournisseurs d’IA",
+	"settings.models": "Modèles d’IA",
 	"settings.appearance": "Apparence",
 	"settings.language": "Langue et région",
 	"settings.account": "Compte",
@@ -509,5 +510,13 @@
 	"providers.removeKey": "Retirer",
 	"providers.keyRemoved": "La clé sera retirée à l’enregistrement.",
 	"providers.keepKey": "Garder la clé",
-	"providers.urlInvalid": "Vérifiez l’URL de base : une adresse http:// ou https:// avec un hôte, sans paramètres, fragment ni mot de passe."
+	"providers.urlInvalid": "Vérifiez l’URL de base : une adresse http:// ou https:// avec un hôte, sans paramètres, fragment ni mot de passe.",
+	"models.outputLanguage": "Langue de sortie de l’IA",
+	"models.outputLanguageHelp": "Tout ce que l’IA écrit est dans cette langue.",
+	"models.sameAsInterface": "Identique à l’interface ({language})",
+	"models.otherLanguage": "Autre langue…",
+	"models.languageCode": "Code de langue",
+	"models.languageCodeHelp": "Un code BCP 47, comme nl ou pt-BR.",
+	"models.unknownCode": "Code de langue inconnu",
+	"models.spending": "Feedora n’impose aucune limite de dépenses : fixez-en une chez chaque fournisseur, ou utilisez un crédit prépayé."
 }

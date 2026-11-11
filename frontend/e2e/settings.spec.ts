@@ -94,6 +94,7 @@ test("a wide screen shows the menu beside the first section", async ({
 	await expect(menu(page).getByRole("link")).toHaveText([
 		"Sources & filters",
 		"AI providers",
+		"AI models",
 		"Appearance",
 		"Language and region",
 		"Account",

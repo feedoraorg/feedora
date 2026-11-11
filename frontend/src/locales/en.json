@@ -260,6 +260,7 @@
 	"settings.saveFailed": "Couldn't save the setting.",
 	"settings.sources": "Sources & filters",
 	"settings.providers": "AI providers",
+	"settings.models": "AI models",
 	"settings.appearance": "Appearance",
 	"settings.language": "Language and region",
 	"settings.account": "Account",
@@ -509,5 +510,13 @@
 	"providers.removeKey": "Remove",
 	"providers.keyRemoved": "The key is removed when you save.",
 	"providers.keepKey": "Keep key",
-	"providers.urlInvalid": "Check the base URL: an http:// or https:// address with a host, without a query, a fragment or a password."
+	"providers.urlInvalid": "Check the base URL: an http:// or https:// address with a host, without a query, a fragment or a password.",
+	"models.outputLanguage": "AI output language",
+	"models.outputLanguageHelp": "Everything the AI writes is in this language.",
+	"models.sameAsInterface": "Same as interface ({language})",
+	"models.otherLanguage": "Other language…",
+	"models.languageCode": "Language code",
+	"models.languageCodeHelp": "A BCP 47 code, such as nl or pt-BR.",
+	"models.unknownCode": "Unknown language code",
+	"models.spending": "Feedora sets no spending limit of its own: set one, or prepaid credit, at each provider."
 }

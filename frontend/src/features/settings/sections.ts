@@ -5,6 +5,7 @@ import { t } from "../../lib/i18n";
 export const SECTIONS = [
 	"sources",
 	"providers",
+	"models",
 	"appearance",
 	"language",
 	"account",

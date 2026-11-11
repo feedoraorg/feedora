@@ -18,6 +18,7 @@ import {
 	PaletteIcon,
 	PlugIcon,
 	RssIcon,
+	SparklesIcon,
 	UserIcon,
 } from "../../ui/icons/icons";
 import { NavLink } from "../../ui/NavLink";
@@ -59,6 +60,7 @@ export type SettingsPageProps = {
 const ICONS: Record<Section, () => ReactNode> = {
 	sources: RssIcon,
 	providers: PlugIcon,
+	models: SparklesIcon,
 	appearance: PaletteIcon,
 	language: GlobeIcon,
 	account: UserIcon,
