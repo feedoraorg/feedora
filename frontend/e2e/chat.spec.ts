@@ -82,10 +82,24 @@ async function serve(page: Page, chat: Chat, answers: Answer[] = []) {
 	await page.route("/api/items/1", (route) => route.fulfill({ json: ITEM }));
 	const sent: unknown[] = [];
 	let reads = 0;
+	let clears = 0;
 	await page.route("/api/items/1/chat", async (route) => {
 		if (route.request().method() === "GET") {
 			reads += 1;
 			return route.fulfill({ json: chat });
+		}
+		if (route.request().method() === "DELETE") {
+			clears += 1;
+			// The first one fails, slowly.
+			if (clears === 1) {
+				await new Promise((r) => setTimeout(r, 300));
+				return route.fulfill({
+					status: 500,
+					contentType: "application/problem+json",
+					json: { code: "internal_error", detail: "Not cleared." },
+				});
+			}
+			return route.fulfill({ status: 204 });
 		}
 		sent.push(route.request().postDataJSON());
 		const next = answers[Math.min(sent.length, answers.length) - 1];
@@ -97,7 +111,7 @@ async function serve(page: Page, chat: Chat, answers: Answer[] = []) {
 				// Stopped: the page left the request.
 			});
 	});
-	return { sent, reads: () => reads };
+	return { sent, reads: () => reads, clears: () => clears };
 }
 
 function reader(page: Page) {
@@ -245,4 +259,129 @@ test("a conversation changed meanwhile is read again", async ({ page }) => {
 	await expect(drawer.getByRole("alert")).toBeVisible();
 	await expect.poll(reads).toBe(2);
 	await expect(question).toHaveValue("Une question ?");
+});
+
+const SAVED: Chat = {
+	messages: [
+		message("user", "Quoi de neuf ?"),
+		message("assistant", "Un nouveau pilote."),
+		message("user", "Et la veille ?"),
+		message("assistant", "Elle consomme moins."),
+	],
+	text_changed: false,
+};
+
+test("Regenerate replaces the last answer", async ({ page }) => {
+	const { sent } = await serve(page, SAVED, [
+		{ body: answer("Elle dure plus longtemps.", 3) },
+	]);
+	await page.goto("/item/1");
+	await chatButton(page).click();
+	const drawer = page.getByRole("dialog", { name: "Chat" });
+	await expect(drawer.getByText("Elle consomme moins.")).toBeVisible();
+	// Only the last answer and the last question can be replaced.
+	await expect(
+		drawer.getByRole("button", { name: "Regenerate answer" }),
+	).toHaveCount(1);
+	await expect(
+		drawer.getByRole("button", { name: "Edit question" }),
+	).toHaveCount(1);
+	await expectAccessibleInBothSchemes(page, { screenshot: "chat-actions" });
+	await drawer.getByRole("button", { name: "Regenerate answer" }).click();
+	await expect(drawer.getByText("Elle dure plus longtemps.")).toBeVisible();
+	// Its button goes while the answer is written: the box takes the focus.
+	await expect(drawer.getByRole("textbox", { name: "Question" })).toBeFocused();
+	await expect(drawer.getByText("Elle consomme moins.")).toHaveCount(0);
+	await expect(drawer.getByText("Et la veille ?")).toHaveCount(1);
+	await expect(drawer.getByText("Un nouveau pilote.")).toBeVisible();
+	expect(sent).toEqual([{ action: "regenerate" }]);
+});
+
+test("Edit sends the last question again, changed", async ({ page }) => {
+	const { sent } = await serve(page, SAVED, [
+		{ body: answer("Elle dure deux fois plus.", 3) },
+	]);
+	await page.goto("/item/1");
+	await chatButton(page).click();
+	const drawer = page.getByRole("dialog", { name: "Chat" });
+	await drawer.getByRole("button", { name: "Edit question" }).click();
+	const question = drawer.getByRole("textbox", { name: "Question" });
+	await expect(question).toBeFocused();
+	await expect(question).toHaveValue("Et la veille ?");
+	await expect(drawer).toContainText("Editing the last question");
+	// Nothing else replaces the conversation meanwhile.
+	await expect(
+		drawer.getByRole("button", { name: "Regenerate answer" }),
+	).toHaveCount(0);
+	await expect(
+		drawer.getByRole("button", { name: "Clear conversation" }),
+	).toHaveCount(0);
+	// Cancel leaves it as it was.
+	await drawer.getByRole("button", { name: "Cancel" }).click();
+	await expect(question).toHaveValue("");
+	await expect(drawer).not.toContainText("Editing the last question");
+
+	await drawer.getByRole("button", { name: "Edit question" }).click();
+	await question.fill("Et la batterie ?");
+	await question.press("Enter");
+	await expect(drawer.getByText("Elle dure deux fois plus.")).toBeVisible();
+	await expect(drawer.getByText("Et la batterie ?")).toBeVisible();
+	await expect(drawer.getByText("Et la veille ?")).toHaveCount(0);
+	await expect(drawer.getByText("Elle consomme moins.")).toHaveCount(0);
+	await expect(drawer.getByText("Quoi de neuf ?")).toBeVisible();
+	await expect(drawer).not.toContainText("Editing the last question");
+	expect(sent).toEqual([{ action: "edit", question: "Et la batterie ?" }]);
+});
+
+test("Copy puts a message on the clipboard", async ({ page, context }) => {
+	await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+	await serve(page, {
+		messages: [
+			message("user", "Quoi de neuf ?"),
+			message("assistant", "Un **nouveau** pilote."),
+		],
+		text_changed: false,
+	});
+	await page.goto("/item/1");
+	await chatButton(page).click();
+	const drawer = page.getByRole("dialog", { name: "Chat" });
+	await drawer.getByRole("button", { name: "Copy answer" }).click();
+	await expect(page.getByRole("alertdialog")).toContainText("Copied");
+	// The answer's Markdown.
+	expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+		"Un **nouveau** pilote.",
+	);
+	await drawer.getByRole("button", { name: "Copy question" }).click();
+	await expect
+		.poll(() => page.evaluate(() => navigator.clipboard.readText()))
+		.toBe("Quoi de neuf ?");
+});
+
+test("Clear deletes the conversation once confirmed", async ({ page }) => {
+	const { clears } = await serve(page, SAVED);
+	await page.goto("/item/1");
+	await chatButton(page).click();
+	const drawer = page.getByRole("dialog", { name: "Chat" });
+	const clear = drawer.getByRole("button", { name: "Clear conversation" });
+	await clear.click();
+	const confirm = page.getByRole("alertdialog", {
+		name: "Clear this conversation?",
+	});
+	await confirm.getByRole("button", { name: "Cancel" }).click();
+	await expect(confirm).toBeHidden();
+	await expect(drawer.getByText("Quoi de neuf ?")).toBeVisible();
+	expect(clears()).toBe(0);
+
+	await clear.click();
+	await expect(confirm).toContainText("deleted for good");
+	await confirm.getByRole("button", { name: "Clear" }).click();
+	// A failure says so in the dialog, which stays open.
+	await expect(confirm.getByRole("alert")).toContainText("Not cleared.");
+	await expect(drawer.getByText("Quoi de neuf ?")).toBeVisible();
+	await confirm.getByRole("button", { name: "Clear" }).click();
+	await expect(confirm).toBeHidden();
+	await expect(drawer.getByText("Quoi de neuf ?")).toHaveCount(0);
+	await expect(clear).toHaveCount(0);
+	expect(clears()).toBe(2);
+	await expect(drawer.getByRole("textbox", { name: "Question" })).toBeFocused();
 });
