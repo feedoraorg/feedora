@@ -558,7 +558,7 @@ test("the usage table below the fold leaves the page still, scrolling only its p
 		uncosted_calls: 0,
 	};
 	const usage: AiUsage = {
-		months: [{ month: "2026-11", tasks: [{ task: "summary", ...zero }] }],
+		months: [{ month: "2026-11", models: [{ kind: "text", ...zero }] }],
 	};
 	const { section } = await open(
 		page,
