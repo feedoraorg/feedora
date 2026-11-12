@@ -215,10 +215,10 @@ describe("web app manifest", () => {
 	});
 
 	// Chrome paints an installed app's navigation bar with the manifest's
-	// theme_color, fixed at install time, so it couldn't follow the theme.
-	// Without one the page draws behind the bar (viewport-fit=cover below).
-	test("leaves the navigation bar to the page", () => {
-		expect(manifest).not.toHaveProperty("theme_color");
+	// theme_color, fixed at install time and the same in both themes; the
+	// page doesn't show through without one, so the bar is dark.
+	test("paints the navigation bar dark", () => {
+		expect(manifest.theme_color).toBe(darkBg);
 	});
 
 	// Android's navigation bar then shows the page's background, whatever
