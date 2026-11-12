@@ -24,6 +24,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 - In the app installed on Android, the navigation bar at the bottom of the screen follows Android's light or dark theme instead of staying white. An app installed before picks it up when Chrome next updates it, or after reinstalling.
 - Previous and Next work on an article opened by its URL or reloaded, even when the list doesn't hold it (read in Unread, or pages away): they follow the view in the URL.
 - In Settings > AI models & usage, picking a model closes its list, and a ✕ button clears the Model field.
+- Test connection works for Anthropic, which refused to list its models ("answer wasn't understood").
 
 ## 0.1.0 - 2026-11-10
 

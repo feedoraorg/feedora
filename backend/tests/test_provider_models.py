@@ -448,3 +448,26 @@ def test_the_key_is_never_in_a_problem_body(run, app, asgi_get):
     status, raw = run(body)
     assert status == 502
     assert KEY.encode() not in raw
+
+
+def test_anthropic_s_native_model_list_gets_its_version_header():
+    # Recorded behaviour: Anthropic's `/v1/models` is its native API, outside
+    # the OpenAI-compatible layer, and refuses a request without a version.
+    def handler(request):
+        if request.headers.get("anthropic-version") != "2023-06-01":
+            return httpx2.Response(
+                400,
+                json={
+                    "type": "error",
+                    "error": {
+                        "type": "invalid_request_error",
+                        "message": "anthropic-version: header is required",
+                    },
+                },
+            )
+        return httpx2.Response(200, content=recorded("anthropic"))
+
+    assert [model.id for model in listing(handler)] == [
+        "claude-haiku-4-5-20251001",
+        "claude-sonnet-4-5-20250929",
+    ]

@@ -1,6 +1,7 @@
 """The client for OpenAI-compatible providers, on httpx2.
 
-The key goes as `Authorization: Bearer`, omitted when there is none. Redirects
+The key goes as `Authorization: Bearer`, omitted when there is none; the model
+list also carries `anthropic-version`, which Anthropic's native list needs. Redirects
 are never followed. A provider's base URL may point at any address, local ones
 included, since only the signed-in user types it (architecture §11.1): unlike
 the content fetcher, there is no private-address block here. Parsing reads only
@@ -41,6 +42,9 @@ MAX_MODELS_BYTES = 8 * 1024 * 1024
 # Anthropic's native list comes in pages (`has_more`, `last_id`).
 MAX_MODEL_PAGES = 10
 PAGE_LIMIT = 1000
+# That list is Anthropic's native API, outside its OpenAI-compatible layer: it
+# refuses a request without this header (400). Other providers ignore it.
+ANTHROPIC_VERSION = "2023-06-01"
 MAX_MODELS = 5000
 MAX_MODEL_ID_LENGTH = 500
 # From the request to the first text, then between two chunks (§11.1). There
@@ -231,7 +235,7 @@ class Client:
             raise _bad_response("Its model list isn't JSON.") from None
 
     async def _get(self, url: str, key: str | None) -> bytes:
-        headers = {"Accept": "application/json"}
+        headers = {"Accept": "application/json", "anthropic-version": ANTHROPIC_VERSION}
         if key:
             headers["Authorization"] = f"Bearer {key}"
         try:
