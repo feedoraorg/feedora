@@ -27,7 +27,7 @@ import { TextField } from "../../ui/TextField";
 import { copyText } from "../reader/clipboard";
 import type { Labels } from "../reader/markdown";
 import { loadMarkdown, markdownModule } from "../reader/reader";
-import { SetupLinks } from "../summary/SummaryCard";
+import { ModelNote, SetupLinks, useModelShown } from "../summary/SummaryCard";
 import styles from "./Chat.module.css";
 
 const chatKey = (id: number) => ["chat", id] as const;
@@ -242,6 +242,10 @@ function Conversation({
 	const failure = stream.run?.status === "failed" ? stream.run.error : null;
 	const shown = pending?.replaces ? messages.slice(0, -2) : messages;
 	const canAct = !stream.isStreaming && !clear.isPending;
+	const answer = shown.at(-1);
+	const [isModelShown] = useModelShown();
+	const model =
+		isModelShown && answer?.role === "assistant" ? answer.model : null;
 	const id = useId();
 
 	return (
@@ -344,6 +348,9 @@ function Conversation({
 						)}
 					</div>
 				))}
+				{!pending && model && (
+					<ModelNote model={model} className={styles.model} />
+				)}
 				{pending && (
 					<>
 						<div className={styles.asked}>

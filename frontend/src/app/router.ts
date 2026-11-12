@@ -118,11 +118,15 @@ function subscribe(listener: () => void) {
 // app's previous page.
 const IN_APP = { inApp: true } as const;
 
-/** Opens `route`; going to the current URL replaces it, so Back never repeats it. */
+/** Opens `route`; going to the current URL replaces it, so Back never repeats
+    it. Leaving from an open overlay takes the entry it added (see
+    useBackClosable), so Back returns to the page under it, not to an
+    overlay that is gone. */
 export function navigate(route: Route, { replace = false } = {}) {
 	const url = routeUrl(route);
 	const current = location.pathname + location.search + location.hash;
 	if (replace || url === current) history.replaceState(history.state, "", url);
+	else if (history.state?.overlay) history.replaceState(IN_APP, "", url);
 	else history.pushState(IN_APP, "", url);
 	for (const listener of listeners) listener();
 }

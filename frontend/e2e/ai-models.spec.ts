@@ -83,6 +83,27 @@ test("the output language is one of 20, or any code that names a language", asyn
 		});
 });
 
+test("Show the model is off by default and remembered on this device", async ({
+	page,
+}) => {
+	const { changes, section } = await open(page);
+	const shown = section.getByRole("switch", { name: "Show the model" });
+	await expect(shown).not.toBeChecked();
+	await shown.press("Space");
+	await expect(shown).toBeChecked();
+	expect(
+		await page.evaluate(() => localStorage.getItem("feedora.model.shown")),
+	).toBe("1");
+	// A choice of this device: nothing is sent.
+	expect(changes).toEqual([]);
+	await page.reload();
+	await expect(
+		page
+			.getByRole("region", { name: "AI models & usage" })
+			.getByRole("switch", { name: "Show the model" }),
+	).toBeChecked();
+});
+
 test("a stored language outside the 20 shows as Other with its code", async ({
 	page,
 }) => {

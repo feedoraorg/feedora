@@ -2,9 +2,11 @@ import { useState } from "react";
 import type { Settings } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
 import { Select } from "../../ui/Select";
+import { Switch } from "../../ui/Switch";
 import { TextField } from "../../ui/TextField";
 import { Group, Row } from "../settings/Rows";
 import rows from "../settings/Settings.module.css";
+import { useModelShown } from "../summary/SummaryCard";
 import { ModelSettingGroup, useModelSettings } from "./ModelSettingGroup";
 import {
 	languageOf,
@@ -27,6 +29,7 @@ export function ModelsSection({
 }) {
 	const { settings: stored, save } = useModelSettings(onSaved);
 	const providers = useProviders().data;
+	const [isModelShown, setModelShown] = useModelShown();
 	return (
 		<>
 			<Group description={t("models.spending")}>
@@ -35,6 +38,15 @@ export function ModelsSection({
 					interfaceSetting={settings.interface_language}
 					onChange={(ai_output_language) => onChange({ ai_output_language })}
 				/>
+				<Row label={t("models.showModel")} help={t("models.showModelHelp")}>
+					{(labels) => (
+						<Switch
+							{...labels}
+							isSelected={isModelShown}
+							onChange={setModelShown}
+						/>
+					)}
+				</Row>
 			</Group>
 			{stored &&
 				providers &&

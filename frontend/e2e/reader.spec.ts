@@ -650,9 +650,30 @@ test("the keyboard opens the menu on its first or last item, and Escape returns"
 	await expect(more).toBeFocused();
 	await page.keyboard.press("ArrowUp");
 	await expect(page.getByRole("menuitem").last()).toBeFocused();
+	await expect(page.getByRole("menuitem").last()).toHaveText("Settings");
+	// The item before it acts here, and the menu gives the focus back.
+	await page.keyboard.press("ArrowUp");
 	await page.keyboard.press("Enter");
 	await expect(page.getByRole("menu")).toBeHidden();
 	await expect(more).toBeFocused();
+});
+
+test("Settings in the ⋯ menu opens Settings, and Back returns to the article", async ({
+	page,
+}) => {
+	await serveItems(page, [item(1)]);
+	await page.goto("/item/1");
+	await reader(page).getByRole("button", { name: "More actions" }).click();
+	await page.getByRole("menuitem", { name: "Settings" }).click();
+	await expect(page).toHaveURL(/\/settings$/);
+	await expect(
+		page.getByRole("navigation", { name: "Settings sections" }),
+	).toBeVisible();
+	await page.goBack();
+	await expect(page).toHaveURL(/\/item\/1$/);
+	await expect(
+		reader(page).getByRole("heading", { name: /Le noyau Linux/ }),
+	).toBeVisible();
 });
 
 test("without a connection, a change is rolled back without a toast", async ({

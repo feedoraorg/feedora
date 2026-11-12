@@ -162,10 +162,14 @@ test("a saved conversation shows, noting a text that changed since", async ({
 	await serve(page, {
 		messages: [
 			message("user", "Quoi de neuf ?"),
-			message("assistant", "Un nouveau pilote."),
+			{ ...message("assistant", "Un nouveau pilote."), model: "gpt-5-mini" },
 		],
 		text_changed: true,
 	});
+	// Show the model, chosen in Settings > AI models.
+	await page.addInitScript(() =>
+		localStorage.setItem("feedora.model.shown", "1"),
+	);
 	await page.goto("/item/1");
 	await chatButton(page).click();
 	const drawer = page.getByRole("dialog", { name: "Chat" });
@@ -174,6 +178,17 @@ test("a saved conversation shows, noting a text that changed since", async ({
 	await expect(drawer).toContainText(
 		"The article's text changed since this conversation started.",
 	);
+	// The model of the last answer, one tap from its setting; Back returns.
+	await expect(drawer).toContainText("gpt-5-mini · Change model");
+	await drawer.getByRole("link", { name: "Change model" }).click();
+	await expect(page).toHaveURL(/\/settings#models$/);
+	await expect(page.getByRole("heading", { name: "AI models" })).toBeVisible();
+	// The link took the drawer's own entry: Back lands on the article, not on
+	// a drawer that is no longer open.
+	await page.goBack();
+	await expect(page).toHaveURL(/\/item\/1$/);
+	await expect(reader(page).getByText(/consomme moins/)).toBeVisible();
+	expect(await page.evaluate(() => history.state?.overlay)).toBeUndefined();
 });
 
 test("c opens the chat", async ({ page, isMobile }) => {

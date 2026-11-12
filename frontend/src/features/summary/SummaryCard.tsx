@@ -262,6 +262,7 @@ function Notes({
 	lang: string | undefined;
 	onRegenerate: () => void;
 }) {
+	const [isModelShown] = useModelShown();
 	const regenerate = (label: string) => (
 		<PlainButton className={styles.action} onPress={onRegenerate}>
 			{label}
@@ -290,7 +291,45 @@ function Notes({
 					)}
 				</p>
 			)}
+			{isModelShown && summary.model && (
+				<ModelNote model={summary.model} className={styles.note} />
+			)}
 		</>
+	);
+}
+
+const MODEL_SHOWN_KEY = "feedora.model.shown";
+
+/** Whether summaries and chat answers name their model, chosen on this device
+    in Settings > AI models: off by default, as it matters mostly while
+    choosing a model. */
+export function useModelShown() {
+	return useStoredChoice(MODEL_SHOWN_KEY, "1", () => {
+		try {
+			return localStorage.getItem(MODEL_SHOWN_KEY) !== null;
+		} catch {
+			return false;
+		}
+	});
+}
+
+/** The model that wrote a summary or an answer, and the way to another one:
+    a link, so Back returns to the article. */
+export function ModelNote({
+	model,
+	className,
+}: {
+	model: string;
+	className: string | undefined;
+}) {
+	return (
+		<p className={className}>
+			<span dir="auto">{model}</span>
+			{" · "}
+			<Link href="/settings#models" className={styles.link}>
+				{t("summary.changeModel")}
+			</Link>
+		</p>
 	);
 }
 

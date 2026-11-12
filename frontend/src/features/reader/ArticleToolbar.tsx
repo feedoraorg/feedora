@@ -23,7 +23,7 @@ import {
 	ThumbsDownIcon,
 	ThumbsUpIcon,
 } from "../../ui/icons/icons";
-import { Menu, MenuItem, MenuTrigger } from "../../ui/Menu";
+import { Menu, MenuItem, MenuSeparator, MenuTrigger } from "../../ui/Menu";
 import { Toolbar } from "../../ui/Toolbar";
 import { useShownList } from "../list/shownList";
 import { type KnownState, knownState, useChangeState } from "../list/state";
@@ -470,6 +470,8 @@ function EndButtons({
 		if (key === "copyMarkdown") void copyMarkdown(item, timeZone);
 		if (key === "summarizeDiscussion") onSummarizeDiscussion?.();
 		if (key === "useFeedText" || key === "refetch") changeText(item.id, key);
+		// Pushed: Back returns to the article.
+		if (key === "settings") navigate({ view: "settings", section: "" });
 	};
 	return (
 		<span className={styles.toolbarEnd}>
@@ -505,6 +507,9 @@ function EndButtons({
 					{savedPage && (
 						<MenuItem id="deletePage">{t("pages.delete")}</MenuItem>
 					)}
+					{/* A place to go, apart from the actions. */}
+					<MenuSeparator />
+					<MenuItem id="settings">{t("view.settings")}</MenuItem>
 				</Menu>
 			</MenuTrigger>
 			{isDeleting && savedPage && (

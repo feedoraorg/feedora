@@ -266,6 +266,21 @@ test("a failed summary says why, with Retry", async ({ page }) => {
 	await expect(card.getByRole("alert")).toHaveCount(0);
 });
 
+test("a summary names its model once Show the model is chosen", async ({
+	page,
+}) => {
+	await page.addInitScript(() =>
+		localStorage.setItem("feedora.model.shown", "1"),
+	);
+	await serve(page, { ...ITEM, summary: SUMMARY }, [{ body: stream() }]);
+	await page.goto("/item/1");
+	const card = reader(page).getByRole("region", { name: "Summary" });
+	await expect(card).toContainText("gpt-5-mini · Change model");
+	await expect(
+		card.getByRole("link", { name: "Change model" }),
+	).toHaveAttribute("href", "/settings#models");
+});
+
 test("a summary in another language or of an older text offers Regenerate", async ({
 	page,
 }) => {
@@ -286,6 +301,8 @@ test("a summary in another language or of an older text offers Regenerate", asyn
 	const card = reader(page).getByRole("region", { name: "Summary" });
 	await expect(card.locator('[lang="en"]')).toContainText(SUMMARY.tldr);
 	await expect(card).toContainText("Text changed since this summary");
+	// The model shows only once chosen in Settings > AI models.
+	await expect(card).not.toContainText("gpt-5-mini");
 	await expectAccessibleInBothSchemes(page, { screenshot: "summary-flags" });
 	await card.getByRole("button", { name: "Regenerate in French" }).click();
 	// The button goes as the summary is written again: the card's header
