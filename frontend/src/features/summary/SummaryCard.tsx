@@ -350,7 +350,12 @@ export function SetupLinks({ code }: { code: string }) {
 			? (["providers", "models"] as const)
 			: code === "provider_needs_key" || code === "ai_bad_key"
 				? (["providers"] as const)
-				: code === "ai_unknown_model" || code === "ai_limit_too_small"
+				: [
+							"ai_unknown_model",
+							"ai_limit_too_small",
+							"ai_too_long",
+							"ai_refused",
+						].includes(code)
 					? (["models"] as const)
 					: [];
 	return links.map((section) => (

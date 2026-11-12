@@ -303,6 +303,30 @@ def test_a_spending_limit_comes_as_an_error_event(app, run):
     assert rows == [] and usage == []
 
 
+def test_an_answer_cut_short_keeps_the_earlier_summary(app, run):
+    cut = chunks(OUTPUT[:20])[: -len(b"data: [DONE]\n\n")]
+
+    async def body(db, headers):
+        item = set_up(app, answering())
+        await summarize(app, headers, item)
+        app.state.ai_client = Client(
+            transport=httpx2.MockTransport(
+                lambda request: httpx2.Response(
+                    200, content=cut, headers={"Content-Type": "text/event-stream"}
+                )
+            )
+        )
+        _, answer = await summarize(app, headers, item)
+        return answer, stored(db)
+
+    answer, [row] = run(body)
+    assert answer[-1] == (
+        "error",
+        {"code": "ai_incomplete", "detail": "It cut its answer short: try again."},
+    )
+    assert row[3] == OUTPUT.strip()
+
+
 def test_no_text_provider_is_not_configured(app, run):
     async def body(db, headers):
         item = add_item(db, add_source(db), 1)

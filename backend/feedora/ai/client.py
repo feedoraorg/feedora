@@ -14,7 +14,8 @@ is estimated from the text otherwise, as for a stopped call.
 
 Failures raise `ProviderError`, a problem whose code names the error class:
 `ai_bad_key`, `ai_rate_limited`, `ai_spending_limit`, `ai_unknown_model`,
-`ai_unreachable` or `ai_bad_response`.
+`ai_too_long`, `ai_refused`, `ai_incomplete`, `ai_unreachable` or
+`ai_bad_response`.
 """
 
 import asyncio
@@ -66,6 +67,16 @@ UNKNOWN_MODEL = re.compile(
     r"|not.?found[^.]{0,40}\bmodel\b",
     re.IGNORECASE,
 )
+# The message, code or type of a 400, 413 or 422 answer that says the prompt is
+# over the model's context, as OpenAI, Anthropic, LM Studio and vLLM word it.
+TOO_LONG = re.compile(
+    r"context.?length|context.?window|maximum context|too many (input )?tokens"
+    r"|(prompt|input) is too long",
+    re.IGNORECASE,
+)
+# The finish reasons of an answer cut before its end: by the output limit, or by
+# the provider's filter.
+CUT_SHORT = frozenset({"length", "content_filter"})
 LINE_BREAK = re.compile(rb"\r\n|\r(?!$)|\n")
 # A provider's own delay is followed up to a day.
 MAX_RETRY_SECONDS = 24 * 3600
@@ -274,7 +285,7 @@ async def _check_completion(
 ) -> None:
     if response.is_success:
         return
-    if response.status_code in (400, 404, 422, 429):
+    if response.status_code in (400, 404, 413, 422, 429):
         try:
             body = await _read_capped(response, MAX_ERROR_BYTES)
         except (TimeoutError, httpx2.HTTPError):
@@ -293,6 +304,19 @@ async def _check_completion(
         if UNKNOWN_MODEL.search(error):
             raise ProviderError(
                 "ai_unknown_model", "It doesn't know this model: choose another."
+            )
+        # The request reached the model: the base URL is right.
+        if response.status_code == 413 or TOO_LONG.search(error):
+            raise ProviderError(
+                "ai_too_long",
+                "The prompt is longer than the model accepts: lower its max input"
+                " tokens.",
+            )
+        if response.status_code != 404:
+            raise ProviderError(
+                "ai_refused",
+                f"It refused the request ({response.status_code}): check the"
+                " model's extra JSON.",
             )
     _check_status(response)
 
@@ -319,7 +343,9 @@ async def _deltas(
     response: httpx2.Response, usage: Usage, deadline: float
 ) -> AsyncGenerator[str]:
     """The text of an event stream, or of a whole answer from a server that
-    doesn't stream."""
+    doesn't stream. An answer cut before its end raises `ai_incomplete`: one
+    that stopped on a `finish_reason` in `CUT_SHORT`, or ended with neither
+    `[DONE]` nor any finish reason (a few servers send no `[DONE]`)."""
     media_type = response.headers.get("Content-Type", "").partition(";")[0].strip()
     if media_type == "application/json":
         async with asyncio.timeout_at(deadline):
@@ -330,12 +356,17 @@ async def _deltas(
             usage.text.append(text)
             yield text
         _read_usage(chunk, usage)
+        if _finish_reason(chunk) in CUT_SHORT:
+            raise _incomplete()
         return
     if media_type != "text/event-stream":
         raise _bad_response("It didn't answer with a stream: check the base URL.")
     loop = asyncio.get_running_loop()
     reads = aiter(response.aiter_bytes())
     buffer, size, started = b"", 0, False
+    # The last finish reason, and whether `[DONE]` came: the usage chunk may
+    # follow a finish reason, so the answer is judged at its end.
+    finished, done = None, False
     while buffer is not None:
         # Never around the yield: the consumer's own awaits aren't timed.
         async with asyncio.timeout_at(deadline):
@@ -358,15 +389,19 @@ async def _deltas(
             started, deadline = True, loop.time() + IDLE_TIMEOUT
             data = line[5:].strip()
             if data == b"[DONE]":
-                return
+                buffer, done = None, True
+                break
             chunk = _json(data)
             if isinstance(chunk, dict) and chunk.get("error"):
                 # Its text isn't relayed: only fixed messages reach the user.
                 raise _bad_response("It stopped with an error.")
             _read_usage(chunk, usage)
+            finished = _finish_reason(chunk) or finished
             if text := _text(chunk, "delta"):
                 usage.text.append(text)
                 yield text
+    if finished in CUT_SHORT or (finished is None and not done):
+        raise _incomplete()
 
 
 def _json(data: bytes) -> Any:
@@ -376,16 +411,25 @@ def _json(data: bytes) -> Any:
         return None
 
 
+def _choice(chunk: Any) -> dict:
+    """`choices[0]` of a chunk, empty when it has none."""
+    choices = chunk.get("choices") if isinstance(chunk, dict) else None
+    if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+        return {}
+    return choices[0]
+
+
 def _text(chunk: Any, part: str) -> str | None:
     """`choices[0].delta.content` of a chunk (`message` for a whole answer)."""
-    if not isinstance(chunk, dict):
-        return None
-    choices = chunk.get("choices")
-    if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
-        return None
-    content = choices[0].get(part)
+    content = _choice(chunk).get(part)
     text = content.get("content") if isinstance(content, dict) else None
     return text if isinstance(text, str) else None
+
+
+def _finish_reason(chunk: Any) -> str | None:
+    """`choices[0].finish_reason` of a chunk, when it carries one."""
+    reason = _choice(chunk).get("finish_reason")
+    return reason if isinstance(reason, str) and reason else None
 
 
 def _read_usage(chunk: Any, usage: Usage) -> None:
@@ -530,6 +574,10 @@ def _spending_limit() -> ProviderError:
         "ai_spending_limit",
         "It refused: spending limit or credit reached at the provider.",
     )
+
+
+def _incomplete() -> ProviderError:
+    return ProviderError("ai_incomplete", "It cut its answer short: try again.")
 
 
 def _unreachable(detail: str) -> ProviderError:

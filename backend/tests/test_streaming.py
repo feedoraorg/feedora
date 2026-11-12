@@ -149,8 +149,9 @@ def test_quirks_are_tolerated():
         b'data: {"choices":[{"delta":{"content":"B"}}],'
         b'"usage":{"prompt_tokens":true,"completion_tokens":1}}\n\n'
         b'data: {"choices":"none"}\n\n'
+        b'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\n'
     )
-    # No [DONE]: the stream just ends.
+    # No [DONE]: the stream just ends, after its finish reason.
     deltas, usage = streamed(answering(body))
     assert deltas == ["A", "B"]
     assert usage.reported is False
@@ -413,30 +414,111 @@ def test_connect_failures_are_unreachable(error):
 
 
 @pytest.mark.parametrize(
-    ("status", "body"),
+    ("status", "body", "code"),
     [
         (
             400,
             b'{"error":{"message":"Unsupported parameter: \'max_tokens\' is not '
             b"supported with this model. Use 'max_completion_tokens' instead.\","
             b'"type":"invalid_request_error","code":"unsupported_parameter"}}',
+            "ai_refused",
         ),
         (
             400,
             b'{"error":{"message":"\'temperature\' does not support 0.3 with this '
             b'model.","type":"invalid_request_error","code":"unsupported_value"}}',
+            "ai_refused",
         ),
+        (
+            400,
+            b'{"type":"error","error":{"type":"invalid_request_error",'
+            b'"message":"max_tokens: Field required"}}',
+            "ai_refused",
+        ),
+        (422, b'{"detail":[{"msg":"Extra inputs are not permitted"}]}', "ai_refused"),
         (
             400,
             b'{"error":{"message":"This model\'s maximum context length is 128000 '
             b'tokens.","type":"invalid_request_error","code":"context_length_exceeded"}}',
+            "ai_too_long",
         ),
-        (404, b'{"error":"Not Found"}'),
-        (404, b"<html><body>404: no route /v1/models/chat</body></html>"),
+        (
+            400,
+            b'{"type":"error","error":{"type":"invalid_request_error",'
+            b'"message":"prompt is too long: 210000 tokens > 200000 maximum"}}',
+            "ai_too_long",
+        ),
+        (
+            400,
+            b'{"error":"The number of tokens to keep from the initial prompt is '
+            b'greater than the context length."}',
+            "ai_too_long",
+        ),
+        (413, b"Request Entity Too Large", "ai_too_long"),
+        (404, b'{"error":"Not Found"}', "ai_bad_response"),
+        (
+            404,
+            b"<html><body>404: no route /v1/models/chat</body></html>",
+            "ai_bad_response",
+        ),
     ],
 )
-def test_other_400s_and_404s_are_not_an_unknown_model(status, body):
-    assert refused(answering(body, status)).code == "ai_bad_response"
+def test_other_refusals_are_not_an_unknown_model(status, body, code):
+    # The request reached the model: none of them blames the base URL, but a 404.
+    error = refused(answering(body, status))
+    assert error.code == code
+    assert ("base URL" in error.detail) == (status == 404)
+
+
+@pytest.mark.parametrize(
+    "ending",
+    [
+        b'data: {"choices":[{"delta":{},"finish_reason":"length"}]}\n\n',
+        b'data: {"choices":[{"delta":{},"finish_reason":"content_filter"}]}\n\n',
+        # Neither a finish reason nor [DONE]: the stream just ends.
+        b"",
+    ],
+)
+def test_an_answer_cut_short_is_incomplete(ending):
+    body = (
+        b'data: {"choices":[{"delta":{"content":"Le parlement a"}}]}\n\n'
+        + ending
+        + b'data: {"choices":[],"usage":{"prompt_tokens":9,"completion_tokens":3}}\n\n'
+        + (b"data: [DONE]\n\n" if ending else b"")
+    )
+    usage = Usage()
+
+    async def run():
+        client = Client(transport=httpx2.MockTransport(answering(body)))
+        try:
+            async with aclosing(
+                client.stream_chat(TARGET, MESSAGES, usage=usage)
+            ) as stream:
+                async for _ in stream:
+                    pass
+        finally:
+            await client.aclose()
+
+    with pytest.raises(ProviderError) as error:
+        asyncio.run(run())
+    assert error.value.code == "ai_incomplete"
+    # The provider bills it: its usage, reported after the finish reason, is kept.
+    assert (usage.tokens_in, usage.tokens_out) == (9, 3)
+
+
+def test_done_alone_or_a_finish_reason_alone_ends_an_answer():
+    text = b'data: {"choices":[{"delta":{"content":"A"}}]}\n\n'
+    assert streamed(answering(text + b"data: [DONE]\n\n"))[0] == ["A"]
+    stop = b'data: {"choices":[{"delta":{},"finish_reason":"end_turn"}]}\n\n'
+    assert streamed(answering(text + stop))[0] == ["A"]
+
+
+def test_a_whole_answer_cut_short_is_incomplete():
+    body = json.dumps(
+        {"choices": [{"message": {"content": "Le"}, "finish_reason": "length"}]}
+    ).encode()
+    error = refused(answering(body, headers={"Content-Type": "application/json"}))
+    assert error.code == "ai_incomplete"
 
 
 def test_queued_calls_dont_go_out_after_a_429():
