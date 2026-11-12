@@ -15,8 +15,10 @@
 
 .drawer {
 	position: fixed;
-	inset-block: 0;
+	inset-block: 0 auto;
 	inset-inline-start: 0;
+	/* React Aria sets this, so the drawer ends above a phone's keyboard. */
+	block-size: var(--visual-viewport-height, 100dvh);
 	inline-size: min(18rem, 85vw);
 	/* Its background runs behind a phone's system bars, its content not. */
 	padding-block: env(safe-area-inset-top) env(safe-area-inset-bottom);

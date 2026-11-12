@@ -191,6 +191,35 @@ test("a saved conversation shows, noting a text that changed since", async ({
 	expect(await page.evaluate(() => history.state?.overlay)).toBeUndefined();
 });
 
+test("the question box stays above a phone's keyboard", async ({
+	page,
+	isMobile,
+}) => {
+	test.skip(!isMobile, "A phone's keyboard");
+	await serve(page, { messages: [], text_changed: false });
+	await page.goto("/item/1");
+	await chatButton(page).click();
+	const drawer = page.getByRole("dialog", { name: "Chat" });
+	await expect(drawer.getByRole("textbox", { name: "Question" })).toBeFocused();
+	// The keyboard shrinks only the visual viewport, whose height React Aria
+	// passes to the overlay; no emulator opens a keyboard, so set it.
+	const visible = await page.evaluate(() => {
+		const height = Math.round(window.innerHeight / 2);
+		const overlay = document.querySelector('[role="dialog"]')?.parentElement
+			?.parentElement as HTMLElement;
+		overlay.style.setProperty("--visual-viewport-height", `${height}px`);
+		return height;
+	});
+	for (const control of [
+		drawer.getByRole("textbox", { name: "Question" }),
+		drawer.getByRole("button", { name: "Send" }),
+	]) {
+		const box = await control.boundingBox();
+		expect(box && box.y + box.height).toBeLessThanOrEqual(visible);
+	}
+	await expect(drawer.getByRole("heading", { name: "Chat" })).toBeInViewport();
+});
+
 test("c opens the chat", async ({ page, isMobile }) => {
 	test.skip(isMobile, "Keyboard shortcuts run on the desktop");
 	await serve(page, { messages: [], text_changed: false });
