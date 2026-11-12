@@ -248,6 +248,16 @@ export type MonthUsage = {
 	tasks: TaskUsage[];
 };
 
+export type Neighbor = {
+	id: number;
+	title: string;
+};
+
+export type Neighbors = {
+	previous: Neighbor | null;
+	next: Neighbor | null;
+};
+
 export type NewProvider = {
 	name: string;
 	base_url: string;
@@ -646,6 +656,21 @@ export interface paths {
 			};
 			body: never;
 			response: ItemPage;
+		};
+	};
+	"/api/items/{item_id}/neighbors": {
+		get: {
+			path: {
+				item_id: number;
+			};
+			query: {
+				view?: View;
+				id?: number | null;
+				unread?: boolean;
+				order?: Direction;
+			};
+			body: never;
+			response: Neighbors;
 		};
 	};
 	"/api/items/{item_id}": {

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import {
 	Button as AriaButton,
 	type ButtonProps as AriaButtonProps,
@@ -45,7 +45,7 @@ export type IconButtonProps = Omit<
 	AriaButtonProps,
 	"className" | "style" | "children" | "aria-label"
 > &
-	IconProps;
+	IconProps & { ref?: Ref<HTMLButtonElement> };
 
 /** A button showing only an icon. Its label is the tooltip on hover and
     keyboard focus; touch screens show no tooltips. */

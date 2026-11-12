@@ -186,10 +186,12 @@ function useShowList(
 	fetchNextPage: (() => Promise<unknown>) | null,
 ) {
 	useEffect(() => {
-		const articles =
-			pages?.flatMap((page) =>
-				page.items.map(({ id, title }) => ({ id, title })),
-			) ?? [];
+		// None until the first page came: the reader can't tell yet whether
+		// the list holds the open article.
+		if (!pages) return showList(null);
+		const articles = pages.flatMap((page) =>
+			page.items.map(({ id, title }) => ({ id, title })),
+		);
 		showList({
 			articles,
 			loadMore: fetchNextPage && (() => void fetchNextPage()),
@@ -225,9 +227,13 @@ function useListShortcuts(
 		// Scrolling also loads the next page near the end.
 		link?.scrollIntoView({ block: "nearest" });
 	};
-	useShortcut("next", () => open(stepTo(ids, route.itemId, 1), "next"));
+	// An open article the list doesn't hold steps by the reader's neighbors.
+	const isListed = route.itemId === null || ids.includes(route.itemId);
+	useShortcut("next", () =>
+		isListed ? open(stepTo(ids, route.itemId, 1), "next") : false,
+	);
 	useShortcut("previous", () =>
-		open(stepTo(ids, route.itemId, -1), "previous"),
+		isListed ? open(stepTo(ids, route.itemId, -1), "previous") : false,
 	);
 	useShortcut("open", () => {
 		const focused = document.activeElement?.closest("li[data-id]");

@@ -1,4 +1,5 @@
-"""`GET /api/items`: the article list of a view, newest first, 50 rows a page.
+"""`GET /api/items`: the article list of a view, newest first, 50 rows a page;
+`GET /api/items/{id}/neighbors`: the articles before and after one in a view.
 
 Pages are cut by keyset: the cursor is the sort key of the page's last row, so
 articles that arrive while the user scrolls never shift or repeat rows. They
@@ -13,7 +14,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Path, Query, Request
 from pydantic import BaseModel
 
 from feedora.auth.sessions import Session, require_session
@@ -81,6 +82,19 @@ class ItemPage(BaseModel):
     newest: str | None
 
 
+class Neighbor(BaseModel):
+    id: int
+    title: str
+
+
+class Neighbors(BaseModel):
+    """The articles shown before and after one in a view's order, null at
+    either end."""
+
+    previous: Neighbor | None
+    next: Neighbor | None
+
+
 _LABELS: dict[str | None, Label] = {"none": "title_only", "pdf": "pdf"}
 
 
@@ -142,6 +156,75 @@ def find_page(
         next_cursor=encode_key(last[8], last[0]) if last else None,
         newest=newest_marker(db),
     )
+
+
+@router.get("/items/{item_id}/neighbors")
+async def item_neighbors(
+    request: Request,
+    session: Annotated[Session, Depends(require_session)],
+    item_id: Annotated[int, Path(ge=1, le=MAX_ID)],
+    view: View = View.STREAM,
+    id: Annotated[int | None, Query(ge=1, le=MAX_ID)] = None,
+    unread: bool = False,
+    order: Direction = Direction.NEWEST,
+) -> Neighbors:
+    """Previous and Next of an article opened by its URL, which the loaded list
+    may not hold (pages away, or read in an Unread view): the articles around
+    its place in the view, whether or not the view lists it."""
+    db = request.app.state.db.reader
+    with snapshot(db):
+        scope = check_view(db, session.user_id, view, id)
+        if (
+            db.execute("SELECT 1 FROM items WHERE id = ?", (item_id,)).fetchone()
+            is None
+        ):
+            raise Problem(404, "not_found", "This article doesn't exist.")
+        if view is View.STARRED:
+            row = db.execute(
+                "SELECT starred_at FROM item_state"
+                " WHERE user_id = ? AND item_id = ? AND starred_at IS NOT NULL",
+                (session.user_id, item_id),
+            ).fetchone()
+        else:
+            row = db.execute(
+                "SELECT listed_at FROM items WHERE id = ?", (item_id,)
+            ).fetchone()
+        if row is None:
+            return Neighbors(previous=None, next=None)
+        at = (row[0], item_id)
+        newer = _beside(db, session.user_id, view, scope, unread, at, newer=True)
+        older = _beside(db, session.user_id, view, scope, unread, at, newer=False)
+    if order is Direction.OLDEST:
+        return Neighbors(previous=older, next=newer)
+    return Neighbors(previous=newer, next=older)
+
+
+def _beside(
+    db: sqlite3.Connection,
+    user_id: int,
+    view: View,
+    scope: Scope,
+    unread: bool,
+    at: tuple[str, int],
+    *,
+    newer: bool,
+) -> Neighbor | None:
+    """The view's article right after sort key `at`, on its newer or older side."""
+    key, item, join, where = view_sql(view, scope, unread)
+    beyond, direction = (">", "ASC") if newer else ("<", "DESC")
+    where.append(f"({key}, {item}) {beyond} (:key, :id)")
+    row = db.execute(
+        f"SELECT i.id, i.title FROM items i {join} WHERE {' AND '.join(where)}"
+        f" ORDER BY {key} {direction}, {item} {direction} LIMIT 1",
+        {
+            "user": user_id,
+            "source": scope.source,
+            "match": scope.match,
+            "key": at[0],
+            "id": at[1],
+        },
+    ).fetchone()
+    return Neighbor(id=row[0], title=row[1]) if row else None
 
 
 def view_sql(view: View, scope: Scope, unread: bool) -> tuple[str, str, str, list[str]]:

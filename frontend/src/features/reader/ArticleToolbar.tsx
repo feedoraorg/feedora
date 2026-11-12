@@ -35,6 +35,7 @@ import styles from "./Reader.module.css";
 import { barHidden, isWebUrl, neighbors, unreadLeft } from "./reader";
 import { openStep, type Step, stepFocus } from "./step";
 import { textChanges, useTextChange } from "./textChange";
+import { useNeighbors } from "./useNeighbors";
 
 // Within this many articles of the loaded list's end, the next page loads.
 const LOAD_AHEAD = 3;
@@ -162,12 +163,23 @@ function useSteps(item: Item, route: ListRoute) {
 	useEffect(() => {
 		if (nearEnd && loadMore) loadMore();
 	}, [nearEnd, loadMore]);
-	const neighbor = neighbors(articles, item.id);
+	// Opened by its URL, the article may not be in the list.
+	const around = useNeighbors(route, item.id, list !== null && index < 0);
+	const neighbor = around ?? neighbors(articles, item.id);
 	const can = {
 		previous: neighbor.previous !== null,
 		next: neighbor.next !== null,
 	};
-	const [focus] = useState(() => stepFocus(item.id, can));
+	// The step pressed to open this article, whatever lies beyond it: the
+	// neighbors of an article the list doesn't hold come a moment later.
+	const [pressed] = useState(() =>
+		stepFocus(item.id, { previous: true, next: true }),
+	);
+	const other = pressed === "next" ? "previous" : "next";
+	const focus = pressed && (can[pressed] ? pressed : can[other] ? other : null);
+	// j and k, which the list leaves to the reader then.
+	useShortcut("next", around ? () => open("next", false) : null);
+	useShortcut("previous", around ? () => open("previous", false) : null);
 	const open = (step: Step, pressed: boolean) => {
 		const target = neighbor[step];
 		if (target) openStep(route, target.id, step, { focus: pressed });
@@ -179,8 +191,16 @@ type Steps = ReturnType<typeof useSteps>;
 
 /** Previous or Next. */
 function StepButton({ step, steps }: { step: Step; steps: Steps }) {
+	const button = useRef<HTMLButtonElement>(null);
+	const wantsFocus = steps.focus === step;
+	// Enabled after it mounted, once the neighbors came: autoFocus is too early.
+	useEffect(() => {
+		if (wantsFocus && document.activeElement === document.body)
+			button.current?.focus();
+	}, [wantsFocus]);
 	return (
 		<IconButton
+			ref={button}
 			label={t(`reader.${step}`)}
 			icon={step === "next" ? <ChevronDownIcon /> : <ChevronUpIcon />}
 			shortcut={step}

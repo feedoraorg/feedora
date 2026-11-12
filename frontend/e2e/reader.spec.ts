@@ -1337,3 +1337,58 @@ test.describe("on the phone", () => {
 		);
 	});
 });
+
+test("Previous and Next work on an article opened by its URL", async ({
+	page,
+	isMobile,
+}) => {
+	// The article is read, so the Unread list doesn't hold it.
+	const items = [
+		item(1, { title: "First" }),
+		item(2, { title: "Second", read: true }),
+		item(3, { title: "Third" }),
+	];
+	await serveItems(page, items);
+	await page.route(
+		(url) => url.pathname === "/api/items",
+		(route) =>
+			route.fulfill({
+				json: {
+					items: items.filter((i) => !i.read).map(row),
+					next_cursor: null,
+					newest: "newest-1",
+				},
+			}),
+	);
+	const asked: string[] = [];
+	await page.route(/\/api\/items\/2\/neighbors/, (route) => {
+		asked.push(new URL(route.request().url()).search);
+		return route.fulfill({
+			json: {
+				previous: { id: 1, title: "First" },
+				next: { id: 3, title: "Third" },
+			},
+		});
+	});
+	await page.goto("/source/1/item/2");
+	const heading = reader(page).getByRole("heading", { level: 2 });
+	await expect(heading).toHaveText("Second");
+	const next = page.getByRole("button", { name: "Next article" });
+	await expect(
+		page.getByRole("button", { name: "Previous article" }),
+	).toBeEnabled();
+	await next.click();
+	await expect(heading).toHaveText("Third");
+	await expect(page).toHaveURL(/\/source\/1\/item\/3$/);
+	// The view of the URL, with its choices.
+	expect(asked[0]).toMatch(/view=source&id=1/);
+	if (isMobile) return;
+	// k goes where Previous goes.
+	await page.goto("/source/1/item/2");
+	await expect(heading).toHaveText("Second");
+	await expect(
+		page.getByRole("button", { name: "Previous article" }),
+	).toBeEnabled();
+	await page.keyboard.press("k");
+	await expect(heading).toHaveText("First");
+});

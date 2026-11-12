@@ -19,6 +19,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 ### Fixed
 
 - In the app installed on Android, the navigation bar at the bottom of the screen shows the page's background in either theme instead of staying white. An app installed before picks it up when Chrome next updates it, or after reinstalling.
+- Previous and Next work on an article opened by its URL or reloaded, even when the list doesn't hold it (read in Unread, or pages away): they follow the view in the URL.
 
 ## 0.1.0 - 2026-11-10
 

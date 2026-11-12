@@ -384,3 +384,60 @@ def test_each_view_answers_within_100_ms_on_50k_articles(run, app, asgi_get):
     timings = run(body)
     print({query: f"{p95 * 1000:.1f} ms" for query, p95 in timings.items()})
     assert all(p95 <= 0.1 for p95 in timings.values()), timings
+
+
+async def neighbors(app, asgi_get, headers, item_id, query):
+    reply = await asgi_get(app, f"/api/items/{item_id}/neighbors?{query}", headers)
+    body = json.loads(reply.body)
+    assert reply.status == 200, body
+    return tuple(body[side] and body[side]["id"] for side in ("previous", "next"))
+
+
+def test_an_articles_neighbors_follow_its_view_and_order(run, app, asgi_get):
+    """Previous and Next of an article opened by its URL, which the loaded list
+    may not hold: read in an Unread view, or pages away."""
+
+    async def body(db, headers):
+        one, other = add_source(db), add_source(db)
+        items = [add_item(db, one, n, NOW + timedelta(seconds=n)) for n in range(6)]
+        elsewhere = add_item(db, other, 50, NOW + timedelta(seconds=3, milliseconds=1))
+        set_state(db, items[2], read_at=NOW)
+        set_state(db, items[3], read_at=NOW, starred_at=NOW + timedelta(seconds=3))
+        hide(db, items[4])
+        for n in (1, 5):
+            set_state(db, items[n], starred_at=NOW + timedelta(seconds=n))
+        get = lambda item_id, query: neighbors(app, asgi_get, headers, item_id, query)  # noqa: E731
+        return (
+            items,
+            elsewhere,
+            [
+                # Newest first: previous is the newer one; hidden ones are skipped.
+                await get(items[3], "view=stream"),
+                await get(items[3], "view=stream&order=oldest"),
+                # A read article in Unread still has the unread ones around it.
+                await get(items[3], "view=stream&unread=true"),
+                await get(items[3], f"view=source&id={one}"),
+                await get(items[0], "view=stream"),
+                await get(items[3], "view=starred"),
+                # Not starred: nothing to step to in Starred.
+                await get(items[2], "view=starred"),
+            ],
+        )
+
+    items, elsewhere, found = run(body)
+    assert found == [
+        (elsewhere, items[2]),
+        (items[2], elsewhere),
+        (elsewhere, items[1]),
+        (items[5], items[2]),
+        (items[1], None),
+        (items[5], items[1]),
+        (None, None),
+    ]
+
+
+def test_the_neighbors_of_an_unknown_article_are_not_found(run, app, asgi_get):
+    async def body(db, headers):
+        return await asgi_get(app, "/api/items/999/neighbors?view=stream", headers)
+
+    assert run(body).status == 404
