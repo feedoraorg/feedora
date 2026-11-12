@@ -7,8 +7,10 @@ import {
 	Label,
 	ListBox,
 	ListBoxItem,
+	ListLayout,
 	Popover,
 	Text,
+	Virtualizer,
 } from "react-aria-components";
 import styles from "./ComboBox.module.css";
 import field from "./Field.module.css";
@@ -34,6 +36,10 @@ export type ComboBoxProps = {
 	/** The name of a button that empties the box, shown while it holds text. */
 	clearLabel?: string;
 };
+
+// The height of a row before it is measured: rows are taller on touch
+// screens (Select.module.css).
+const LAYOUT = { estimatedRowHeight: 34 };
 
 /** A text box that suggests choices as you type and also takes any text. */
 export function ComboBox({
@@ -122,14 +128,20 @@ export function ComboBox({
 				</Text>
 			)}
 			<FieldError className={field.error}>{errorMessage}</FieldError>
-			<Popover className={`${overlay.popover} ${select.popover}`}>
-				<ListBox className={select.list}>
-					{(option: Option<string>) => (
-						<ListBoxItem className={select.option} textValue={option.label}>
-							<span className={select.value}>{option.label}</span>
-						</ListBoxItem>
-					)}
-				</ListBox>
+			<Popover
+				className={`${overlay.popover} ${select.popover} ${styles.popover}`}
+			>
+				{/* Only the rows in view are rendered: a provider can list
+				    hundreds of models. */}
+				<Virtualizer layout={ListLayout} layoutOptions={LAYOUT}>
+					<ListBox className={`${select.list} ${styles.list}`}>
+						{(option: Option<string>) => (
+							<ListBoxItem className={select.option} textValue={option.label}>
+								<span className={select.value}>{option.label}</span>
+							</ListBoxItem>
+						)}
+					</ListBox>
+				</Virtualizer>
 			</Popover>
 		</AriaComboBox>
 	);

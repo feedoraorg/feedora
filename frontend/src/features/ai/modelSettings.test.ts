@@ -49,6 +49,17 @@ test("finds models by any part of their id", () => {
 	expect(matchingModels(MODELS, "")).toHaveLength(2);
 });
 
+test("finds every model of a long list, not only the first ones", () => {
+	const many = Array.from({ length: 400 }, (_, i) => ({
+		id: `vendor/model-${i}`,
+		context_length: null,
+		price_in: null,
+		price_out: null,
+	}));
+	expect(matchingModels(many, "")).toHaveLength(400);
+	expect(matchingModels(many, "model").at(-1)?.id).toBe("vendor/model-399");
+});
+
 test("reads a token limit of at least 4,000", () => {
 	expect(parseTokens("32000")).toBe(32_000);
 	expect(parseTokens(" 4 000 ")).toBe(4_000);

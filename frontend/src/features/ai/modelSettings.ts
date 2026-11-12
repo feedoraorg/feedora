@@ -8,8 +8,6 @@ import type {
 export const MIN_INPUT_TOKENS = 4_000;
 // Request fields Feedora sets itself (architecture §11.1).
 const RESERVED = ["model", "messages", "stream"];
-// The most models the combobox lists at once: OpenRouter has hundreds.
-const SHOWN_MODELS = 100;
 
 /** The whole setting with `model` in place: the server fills in the new
     model's limit, and the prices come from the provider's list, empty when
@@ -36,9 +34,7 @@ export function matchingModels(
 	input: string,
 ): Model[] {
 	const query = input.trim().toLowerCase();
-	return models
-		.filter((model) => model.id.toLowerCase().includes(query))
-		.slice(0, SHOWN_MODELS);
+	return models.filter((model) => model.id.toLowerCase().includes(query));
 }
 
 /** A typed token limit, undefined unless a whole number of at least 4,000;

@@ -30,3 +30,16 @@
 .clear {
 	inset-inline-end: 36px;
 }
+
+/* The list scrolls itself, within the popover's height, so that only the
+   rows in view are rendered. */
+.popover {
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
+}
+
+.list {
+	min-block-size: 0;
+	overflow-y: auto;
+}

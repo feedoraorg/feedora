@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import type {
 	AiUsage,
 	ModelSetting,
@@ -381,6 +381,59 @@ test("a picked model closes the list, and Clear empties the field", async ({
 	await model.press("-");
 	await model.press("Backspace");
 	await expect(page.getByRole("option", { name: "gpt-5-mini" })).toBeVisible();
+});
+
+/** Scrolls `list` until `last` is in view. */
+async function scrollToEnd(list: Locator, last: Locator) {
+	await expect(async () => {
+		await list.evaluate((element) => {
+			element.scrollTop = element.scrollHeight;
+		});
+		await expect(last).toBeInViewport({ timeout: 200 });
+	}).toPass();
+}
+
+test("the list reaches every model of a long one, rendering only some", async ({
+	page,
+}) => {
+	const { section } = await open(
+		page,
+		{},
+		{
+			serve: async () => {
+				await serveModels(page);
+				// OpenRouter lists hundreds of models; registered last, this
+				// route answers in place of the short list.
+				const many = Array.from({ length: 400 }, (_, i) => ({
+					id: `vendor/model-${String(i).padStart(3, "0")}`,
+					context_length: null,
+					price_in: null,
+					price_out: null,
+				}));
+				await page.route("/api/providers/1/models", (route) =>
+					route.fulfill({ json: { fetched_at: null, models: many } }),
+				);
+			},
+		},
+	);
+	const text = section.getByRole("region", { name: "Text generation" });
+	await text.getByRole("button", { name: /Provider/ }).click();
+	await page.getByRole("option", { name: "OpenAI" }).click();
+	const model = text.getByRole("combobox", { name: "Model" });
+	const list = page.getByRole("listbox");
+	const last = page.getByRole("option", { name: "vendor/model-399" });
+
+	await model.click();
+	await scrollToEnd(list, last);
+	// Only the rows in view are rendered.
+	expect(await page.getByRole("option").count()).toBeLessThan(100);
+	await model.press("Escape");
+
+	// A search that matches them all, as more than the first 100 did.
+	await model.fill("model");
+	await scrollToEnd(list, last);
+	await last.click();
+	await expect(model).toHaveValue("vendor/model-399");
 });
 
 test("a listed limit under the lowest one doesn't block other saves", async ({
