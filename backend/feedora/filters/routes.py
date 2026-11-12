@@ -1,8 +1,9 @@
 """`/api/filters`: list, add, change and delete the filter rules.
 
 A change applies to the articles stored after it: rules never hide an article
-already stored. Only Restore (filters/hidden.py) and deleting a rule with
-`restore` show its articles again.
+already stored, except one a deleted rule hid that another rule matches. Only
+Restore (filters/hidden.py) and deleting a rule with `restore` show its
+articles again.
 """
 
 import json
@@ -14,7 +15,7 @@ from pydantic import BaseModel, ConfigDict, model_validator
 
 from feedora.core.db import transaction
 from feedora.core.problems import Problem
-from feedora.filters.hidden import hidden_counts, restore_items
+from feedora.filters.hidden import hidden_counts, restore_rule_items
 from feedora.filters.rules import PARAMS, Params, RuleKind, Scope, checked, stored
 from feedora.items.extraction import EXTRACT_JOB
 from feedora.items.listing import MAX_ID
@@ -112,15 +113,19 @@ async def change_rule(rule_id: RuleId, body: RuleChange, request: Request) -> Ru
 
 @router.delete("/{rule_id}", status_code=204)
 async def delete_rule(rule_id: RuleId, restore: bool, request: Request) -> None:
-    """Delete a rule. The articles it hid are shown again with `restore`, as
-    Restore shows one; else they stay hidden, with no rule named, until the
-    purge. The delete dialog asks which."""
+    """Delete a rule. With `restore`, the articles it hid are shown again, as
+    Restore shows one, except those another rule matches, which it then hides;
+    else they stay hidden, with no rule named, until the purge. The delete
+    dialog asks which."""
     db = request.app.state.db.writer
-    restored = 0
     with transaction(db):
         if restore:
-            restored = restore_items(db, "hidden_by_rule_id = ?", (rule_id,))
-        if not db.execute("DELETE FROM filter_rules WHERE id = ?", (rule_id,)).rowcount:
+            restored = restore_rule_items(db, rule_id)
+        elif db.execute("DELETE FROM filter_rules WHERE id = ?", (rule_id,)).rowcount:
+            restored = 0
+        else:
+            restored = None
+        if restored is None:
             raise _not_found()
     if restored:
         # Restored articles are new arrivals, never extracted while hidden.

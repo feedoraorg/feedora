@@ -423,6 +423,36 @@ def test_deleting_a_rule_keeps_or_restores_its_articles(run, app, asgi_get):
     assert listed == (200, [{**DEFAULT_RULE, "hidden": 1}])
 
 
+def test_restoring_a_rules_articles_keeps_those_another_rule_hides(run, app, asgi_get):
+    async def body(db, headers):
+        one, other = add_source(db), add_source(db)
+        db.execute("UPDATE filter_rules SET enabled = 0 WHERE id = 1")
+        deleted = add_rule(db, "title_pattern", {"terms": ["both", "only", "old"]})
+        domain = add_rule(db, "domain", {"domains": ["blocked.example"]}, sources=[one])
+        add_rule(db, "title_pattern", {"terms": ["both"]}, enabled=False)
+        too_old = add_rule(db, "max_age", {"days": 20})
+        blocked = "https://blocked.example/a"
+        store(db, one, title="both", url=blocked)
+        store(db, one, title="only")
+        store(db, other, title="both", url=blocked + "b")  # out of the domain's scope
+        store(db, one, title="old", age=timedelta(days=25))
+        db.execute("UPDATE items SET hidden_at = '2026-10-20T08:00:00Z'")
+        reply = await send(app, asgi_get, headers, "DELETE", f"/{deleted}?restore=true")
+        rows = db.execute(
+            "SELECT title, hidden_by_rule_id, hidden_at FROM items ORDER BY id"
+        ).fetchall()
+        return reply, rows, domain, too_old
+
+    reply, rows, domain, too_old = run(body)
+    assert reply == (204, None)
+    assert rows == [
+        ("both", domain, "2026-10-20T08:00:00Z"),  # its hiding time stays
+        ("only", None, None),
+        ("both", None, None),
+        ("old", too_old, "2026-10-20T08:00:00Z"),
+    ]
+
+
 def test_restoring_a_rules_articles_wakes_the_extract_loop(run, app, asgi_get):
     async def body(db, headers):
         source_id = add_source(db)

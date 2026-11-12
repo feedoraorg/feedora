@@ -18,6 +18,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 ### Fixed
 
+- Deleting a filter rule and showing its articles again no longer shows those another enabled rule matches: they stay hidden, now under that rule, and Settings says so.
 - In the app installed on Android, the navigation bar at the bottom of the screen shows the page's background in either theme instead of staying white. An app installed before picks it up when Chrome next updates it, or after reinstalling.
 - Previous and Next work on an article opened by its URL or reloaded, even when the list doesn't hold it (read in Unread, or pages away): they follow the view in the URL.
 - In Settings > AI models & usage, picking a model closes its list, and a ✕ button clears the Model field.

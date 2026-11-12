@@ -14,9 +14,11 @@ from pydantic import BaseModel
 
 from feedora.core.db import db_time, snapshot, transaction
 from feedora.core.problems import Problem
+from feedora.filters.rules import Filters, source_filters
 from feedora.items.extraction import EXTRACT_JOB
 from feedora.items.listing import RowSource, decode_key, encode_key, sources_of
 from feedora.items.reader import ItemId
+from feedora.items.storage import Entry
 
 router = APIRouter()
 RECENT_DAYS = 30
@@ -133,6 +135,48 @@ def restore_items(db: sqlite3.Connection, where: str, params: tuple) -> int:
         f" WHERE hidden_at IS NOT NULL AND {where}",
         params,
     ).rowcount
+
+
+def restore_rule_items(db: sqlite3.Connection, rule_id: int) -> int | None:
+    """Deletes rule `rule_id` and shows the articles it hid again, except those
+    another enabled rule matches: they stay hidden under the first one, with
+    their hiding time, checked as on arrival under the scope of the source that
+    brought them first. Returns how many were shown, or None if there is no
+    such rule. Call inside a transaction; the caller wakes the extract loop."""
+    rows = db.execute(
+        "SELECT id, url, url_key, title, published_at, first_seen_at,"
+        " (SELECT source_id FROM item_sources WHERE item_id = items.id"
+        "  ORDER BY first_seen_at, source_id LIMIT 1)"
+        " FROM items WHERE hidden_at IS NOT NULL AND hidden_by_rule_id = ?",
+        (rule_id,),
+    ).fetchall()
+    if not db.execute("DELETE FROM filter_rules WHERE id = ?", (rule_id,)).rowcount:
+        return None
+    filters: dict[int, Filters] = {}
+    restored = 0
+    for item_id, url, key, title, published_at, first_seen_at, source_id in rows:
+        other = None
+        if source_id is not None:
+            if source_id not in filters:
+                filters[source_id] = source_filters(db, source_id)
+            entry = Entry(
+                guid="",
+                url=url,
+                title=title,
+                published_at=_time(published_at) if published_at else None,
+            )
+            other = filters[source_id].hiding_rule(key, entry, _time(first_seen_at))
+        if other is None:
+            restored += restore_items(db, "id = ?", (item_id,))
+        else:
+            db.execute(
+                "UPDATE items SET hidden_by_rule_id = ? WHERE id = ?", (other, item_id)
+            )
+    return restored
+
+
+def _time(stored: str) -> datetime:
+    return datetime.fromisoformat(stored)
 
 
 def hidden_counts(db: sqlite3.Connection) -> dict[int, int]:
