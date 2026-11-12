@@ -542,6 +542,44 @@ test("the usage table shows a month by model setting, as an estimate", async ({
 	await expectAccessibleInBothSchemes(page, { screenshot: "usage" });
 });
 
+test("the usage table below the fold leaves the page still, scrolling only its pane", async ({
+	page,
+}) => {
+	// Short enough that the table ends below the window.
+	await page.setViewportSize({
+		width: page.viewportSize()?.width ?? 0,
+		height: 400,
+	});
+	const zero = {
+		calls: 0,
+		tokens_in: 0,
+		tokens_out: 0,
+		cost: null,
+		uncosted_calls: 0,
+	};
+	const usage: AiUsage = {
+		months: [{ month: "2026-11", tasks: [{ task: "summary", ...zero }] }],
+	};
+	const { section } = await open(
+		page,
+		{},
+		{
+			serve: () =>
+				page.route("/api/ai/usage", (route) => route.fulfill({ json: usage })),
+		},
+	);
+	await expect(
+		section.getByRole("table", { name: "November 2026" }),
+	).toBeVisible();
+	// The caption, hidden but laid out at the table's top, made the document
+	// taller than the window: the whole app scrolled up past the sidebar.
+	const root = await page.evaluate(() => {
+		const { scrollHeight, clientHeight } = document.documentElement;
+		return { scrollHeight, clientHeight };
+	});
+	expect(root.scrollHeight).toBe(root.clientHeight);
+});
+
 test("the usage table says when it can't load, with a retry", async ({
 	page,
 }) => {

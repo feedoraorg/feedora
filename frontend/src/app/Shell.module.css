@@ -11,10 +11,15 @@
 	padding-block: env(safe-area-inset-top) env(safe-area-inset-bottom);
 }
 
+/* Each pane scrolls on its own, never the document. A pane is the containing
+   block of what it holds that is positioned absolutely, such as text for
+   screen readers only: else that text is laid out against the window, where
+   it makes the document taller, and the whole app scrolls. */
 .sidebar,
 .list,
 .reader,
 .page {
+	position: relative;
 	min-block-size: 0;
 	overflow-y: auto;
 }
