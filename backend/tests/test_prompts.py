@@ -4,7 +4,7 @@ import pytest
 
 from feedora import prompts
 from feedora.ai import tasks
-from feedora.ai.tasks import CHAT, DISCUSSION_SUMMARY, SUMMARY, Language
+from feedora.ai.tasks import CHAT, DISCUSSION_SUMMARY, SUMMARY, Language, answer_text
 
 FRENCH = Language("fr", "French")
 
@@ -316,3 +316,16 @@ def test_each_task_names_its_model_and_built_in_settings():
     }
     for task in tasks.TASKS:
         assert task.max_output_tokens > 0
+
+
+@pytest.mark.parametrize(
+    ("output", "kept"),
+    [
+        ("<think>Plan.</think>\n\nLa loi passe.", "La loi passe."),
+        ("<think>Stopped while think", ""),
+        ("La loi.\n<think>later</think>", "La loi.\n<think>later</think>"),
+        ("  La loi passe. ", "La loi passe."),
+    ],
+)
+def test_a_leading_reasoning_block_is_left_out_of_an_answer(output, kept):
+    assert answer_text(output) == kept

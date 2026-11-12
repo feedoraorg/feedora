@@ -43,6 +43,17 @@ _DELIMITER = regex.compile(
 which some local servers read out of plain text."""
 
 
+_REASONING = re.compile(r"\A\s*<think>.*?(?:</think>|\Z)", re.DOTALL)
+"""A reasoning block at the start of an answer, which some local reasoning
+models write into it; unclosed when the answer stopped inside it."""
+
+
+def answer_text(output: str) -> str:
+    """What is kept of a model's answer: without its leading reasoning block,
+    trimmed."""
+    return _REASONING.sub("", output).strip()
+
+
 class LimitTooSmall(Problem):
     """The model's max input tokens leave no room for the article."""
 

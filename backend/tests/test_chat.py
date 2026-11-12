@@ -164,6 +164,20 @@ def test_three_turns_are_stored_and_sent(app, run, asgi_get):
     assert [(m["role"], m["content"]) for m in last[1:]] == turns(chat)[:-1]
 
 
+def test_inline_reasoning_is_left_out_of_the_answer(app, run, asgi_get):
+    provider = Provider("<think>Short question.</think>Mardi.")
+
+    async def body(db, headers):
+        item = set_up(app, provider)
+        answer = await ask(app, headers, item, "Quand ?")
+        return answer[-1], await conversation(app, asgi_get, headers, item)
+
+    (event, done), chat = run(body)
+    assert event == "done"
+    assert done["message"]["content"] == "Mardi."
+    assert turns(chat) == [("user", "Quand ?"), ("assistant", "Mardi.")]
+
+
 def test_the_chat_model_is_used_when_set(app, run):
     provider = Provider("Oui.")
 

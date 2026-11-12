@@ -200,6 +200,20 @@ def test_an_odd_shape_is_kept_whole_as_the_tldr(app, run):
     assert row[3] == odd
 
 
+def test_inline_reasoning_is_not_stored(app, run):
+    thought = "<think>\nThe reader wants a summary.\n</think>\n\n"
+
+    async def body(db, headers):
+        item = set_up(app, answering(thought + OUTPUT))
+        _, answer = await summarize(app, headers, item)
+        return answer[-1], stored(db)
+
+    (event, done), [row] = run(body)
+    assert event == "done"
+    assert done["summary"]["tldr"] == TLDR
+    assert row[3] == OUTPUT.strip()
+
+
 def test_regenerate_replaces_the_summary(app, run):
     async def body(db, headers):
         item = set_up(app, answering())

@@ -29,7 +29,7 @@ from feedora.ai.client import Client, ProviderError, Target, Usage
 from feedora.ai.language import output_language
 from feedora.ai.models import read_target
 from feedora.ai.summaries import summary_text
-from feedora.ai.tasks import CHAT, LimitTooSmall, estimate_tokens
+from feedora.ai.tasks import CHAT, LimitTooSmall, answer_text, estimate_tokens
 from feedora.auth.sessions import Session, require_session
 from feedora.core.db import db_time, transaction
 from feedora.core.problems import Problem
@@ -218,7 +218,7 @@ async def _stream(
             async for delta in deltas:
                 parts.append(delta)
                 yield event("delta", {"text": delta})
-        if not "".join(parts).strip():
+        if not answer_text("".join(parts)):
             raise ProviderError("ai_bad_response", "The model wrote nothing.")
     except Problem as error:
         yield event("error", {"code": error.code, "detail": error.detail})
@@ -226,7 +226,7 @@ async def _stream(
     except (asyncio.CancelledError, GeneratorExit):
         # Stopped: the client left. Kept once the provider took the call and
         # wrote something, since an empty answer can't be sent back.
-        if usage.accepted and "".join(parts).strip():
+        if usage.accepted and answer_text("".join(parts)):
             _save_quietly(db, target, conversation, parts, usage)
         raise
     answer = _answer(target, conversation, parts, usage, "done")
@@ -258,7 +258,7 @@ def _answer(
 ) -> ChatMessage:
     return ChatMessage(
         role="assistant",
-        content="".join(parts).strip(),
+        content=answer_text("".join(parts)),
         status=status,
         model=target.model,
         cost=usage.cost,
