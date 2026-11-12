@@ -175,7 +175,7 @@ test("Summarize discussion streams a card after the summary card", async ({
 	]);
 	await expect(card.getByText("Corrections et contexte :")).toBeVisible();
 	await expect(card.locator('[lang="fr"]')).toContainText("autonomie");
-	await expect(card).not.toHaveAttribute("aria-busy", "true");
+	await expect(card.locator('[aria-busy="true"]')).toHaveCount(0);
 	// After the article's summary.
 	const summary = article.getByRole("region", { name: "Summary", exact: true });
 	expect(

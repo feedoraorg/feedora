@@ -73,7 +73,7 @@ function stream(summary: ArticleSummary = SUMMARY): string {
 }
 
 type Answer =
-	| { body: string; delay?: number }
+	| { body: string; delay?: number; after?: Promise<void> }
 	| { status: number; code: string; detail: string };
 
 /** Serves the article and answers each summary request with the next of
@@ -119,6 +119,7 @@ async function serve(page: Page, item: Item, answers: Answer[]) {
 			});
 		}
 		if (answer.delay) await new Promise((r) => setTimeout(r, answer.delay));
+		await answer.after;
 		return route.fulfill({
 			contentType: "text/event-stream",
 			body: answer.body,
@@ -168,7 +169,7 @@ test("Summarize streams the summary into a card above the text", async ({
 	await expect(card.getByText(LONG.tldr)).toBeVisible();
 	await expect(card.getByRole("listitem")).toHaveText(LONG.points);
 	await expect(card.locator('[lang="fr"]')).toContainText(LONG.tldr);
-	await expect(card).not.toHaveAttribute("aria-busy", "true");
+	await expect(card.locator('[aria-busy="true"]')).toHaveCount(0);
 	expect(
 		await page.evaluate(
 			() => (window as unknown as { shifts: number[] }).shifts,
@@ -315,4 +316,29 @@ test("Copy as Markdown puts the summary before the text", async ({
 	expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(
 		`## Summary\n\n${SUMMARY.tldr}\n\n- Un nouveau pilote\n- Moins d'énergie en veille\n\nLe noyau consomme`,
 	);
+});
+
+test("a summary being written says so, and says when the model is slow", async ({
+	page,
+}) => {
+	await page.clock.install();
+	let answer = () => {};
+	const after = new Promise<void>((resolve) => {
+		answer = resolve;
+	});
+	await serve(page, ITEM, [{ body: stream(), after }]);
+	await page.goto("/item/1");
+	await expect(reader(page).getByText(/consomme moins/)).toBeVisible();
+	await summarize(page).click();
+	const card = reader(page).getByRole("region", { name: "Summary" });
+	const progress = card.getByRole("status");
+	await expect(progress).toHaveText("Writing the summary…");
+	await page.clock.fastForward(21_000);
+	await expect(progress).toContainText("The model is taking a while");
+	await card.screenshot({
+		path: test.info().outputPath("summary-writing.png"),
+	});
+	answer();
+	await expect(card.getByText(SUMMARY.tldr)).toBeVisible();
+	await expect(progress).toBeEmpty();
 });

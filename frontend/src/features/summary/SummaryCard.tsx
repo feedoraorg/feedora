@@ -1,4 +1,4 @@
-import { type ReactNode, useId, useRef } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import type { ArticleSummary, DiscussionSummary } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
 import { Button, PlainButton } from "../../ui/Button";
@@ -89,11 +89,7 @@ export function SummaryCard({
 		written = shown && <DiscussionText {...shown} />;
 	}
 	return (
-		<section
-			className={styles.card}
-			aria-labelledby={heading}
-			aria-busy={isStreaming || undefined}
-		>
+		<section className={styles.card} aria-labelledby={heading}>
 			<div className={styles.header}>
 				<h3 id={heading} className={styles.heading}>
 					<PlainButton
@@ -134,9 +130,15 @@ export function SummaryCard({
 						<Button onPress={regenerateHere}>{t("summary.retry")}</Button>
 					</div>
 				)}
+				{/* Always there, so that what it says is announced. */}
+				<p role="status" className={styles.progress}>
+					{isStreaming && (isFolded || run.text.trim() === "") && (
+						<Progress kind={stored.kind} hasText={run.text.trim() !== ""} />
+					)}
+				</p>
 				{!isFolded && written && (
 					<>
-						{written}
+						<div aria-busy={isStreaming || undefined}>{written}</div>
 						{!run && summary && (
 							<Notes
 								kind={stored.kind}
@@ -149,6 +151,29 @@ export function SummaryCard({
 				)}
 			</div>
 		</section>
+	);
+}
+
+// How long a model may take to start writing before the card says it's slow.
+const SLOW_MS = 20_000;
+
+/** While a summary is written and none of it shows yet: a line that says so,
+    from the press on, with a pulse, and that the model is slow when no text
+    came after a while. Shown folded too, as a failure is. Unfolded, the text
+    takes its place in the room kept for the summary, so nothing moves. */
+function Progress({ kind, hasText }: { kind: SummaryKind; hasText: boolean }) {
+	const [isSlow, setSlow] = useState(false);
+	useEffect(() => {
+		if (hasText) return;
+		const timer = setTimeout(() => setSlow(true), SLOW_MS);
+		return () => clearTimeout(timer);
+	}, [hasText]);
+	return (
+		<>
+			<span className={styles.pulse} aria-hidden="true" />
+			{t(kind === "article" ? "summary.writing" : "discussion.writing")}
+			{isSlow && !hasText && ` ${t("summary.slow")}`}
+		</>
 	);
 }
 
