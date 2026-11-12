@@ -7,6 +7,8 @@
 	background: var(--color-bg-subtle);
 	font-size: var(--text-md);
 	line-height: var(--leading-snug);
+	/* Summarize scrolls it under the reader's toolbar. */
+	scroll-margin-block-start: calc(var(--bar-height) + var(--space-4));
 }
 
 .header {

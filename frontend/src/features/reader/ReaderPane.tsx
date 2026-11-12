@@ -52,6 +52,7 @@ import {
 	markdownModule,
 	textNote,
 } from "./reader";
+import { useRevealCard } from "./revealCard";
 import { forgetStep, stepOf } from "./step";
 
 // Its own chunk, loaded when the chat first opens, and before that once the
@@ -215,19 +216,28 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 	const summarize = useSummarize(id);
 	const [isFolded, setFolded] = useSummaryFolded();
 	const discussionSummary = useSummarize(id, "discussion");
-	// Opened, to show what it writes. Without text there is nothing to
-	// summarize.
+	const reveal = useRevealCard(pane);
+	// Opened, to show what it writes, and scrolled to from the toolbar and
+	// the menu. Without text there is nothing to summarize.
 	const onSummarize = item?.text
 		? () => {
 				setFolded(false);
 				summarize.start();
+				reveal.request();
 			}
 		: undefined;
 	useShortcut("summarize", onSummarize ?? null);
-	const onSummarizeDiscussion = item?.has_discussion
+	// The card's own button is in view already.
+	const summarizeDiscussion = item?.has_discussion
 		? () => {
 				setFolded(false);
 				discussionSummary.start();
+			}
+		: undefined;
+	const onSummarizeDiscussion = summarizeDiscussion
+		? () => {
+				summarizeDiscussion();
+				reveal.request();
 			}
 		: undefined;
 	const chat = useBackClosable();
@@ -331,6 +341,7 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 					item.discussion_summary ||
 					discussionSummary.run) && (
 					<SummaryCard
+						ref={reveal.card}
 						article={{
 							summary: item.summary,
 							run: summarize.run,
@@ -347,7 +358,7 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 									}
 								: null
 						}
-						onSummarizeDiscussion={onSummarizeDiscussion}
+						onSummarizeDiscussion={summarizeDiscussion}
 						lang={outputLang}
 						isFolded={isFolded}
 						onFold={setFolded}

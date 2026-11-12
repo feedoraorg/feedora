@@ -226,6 +226,40 @@ test("Shift+S summarizes the open article", async ({ page, isMobile }) => {
 	).toBeVisible();
 });
 
+test("Summarize scrolls to the card when its top is out of view", async ({
+	page,
+}) => {
+	// At once, to measure where it lands.
+	await page.emulateMedia({ reducedMotion: "reduce" });
+	const text = Array.from({ length: 40 }, () => TEXT).join("\n\n");
+	await serve(page, { ...ITEM, text }, [{ body: stream() }]);
+	await page.goto("/item/1");
+	const pane = reader(page);
+	await expect(pane.getByText(/consomme moins/).first()).toBeVisible();
+	const button = summarize(page);
+
+	// In view already: nothing moves.
+	await button.click();
+	const card = pane.getByRole("region", { name: "Summary" });
+	await expect(card.getByText(SUMMARY.tldr)).toBeVisible();
+	expect(await pane.evaluate((p) => p.scrollTop)).toBe(0);
+
+	// Scrolled into the text: the card's top lands under the toolbar.
+	await pane.evaluate((p) => p.scrollTo(0, p.scrollHeight));
+	await expect(card).not.toBeInViewport();
+	await button.click();
+	await expect(card).toBeInViewport();
+	const bar = await page
+		.getByRole("toolbar", { name: /^Article (actions|options)$/ })
+		.first()
+		.boundingBox();
+	const box = await card.boundingBox();
+	expect(box?.y).toBeGreaterThanOrEqual((bar?.y ?? 0) + (bar?.height ?? 0));
+	// Focus stays on the button pressed.
+	if (!(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)))
+		await expect(button).toBeFocused();
+});
+
 test("a failed summary says why, with Retry", async ({ page }) => {
 	await serve(page, ITEM, [
 		{

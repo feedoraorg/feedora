@@ -1,4 +1,11 @@
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import {
+	type ReactNode,
+	type Ref,
+	useEffect,
+	useId,
+	useRef,
+	useState,
+} from "react";
 import type { ArticleSummary, DiscussionSummary } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
 import { Button, PlainButton } from "../../ui/Button";
@@ -39,6 +46,7 @@ export type SummaryPart<S> = {
     discussion until they exist (product §5). Each keeps the room a summary
     takes once pressed, so the text below doesn't move as it streams in. */
 export function SummaryCard({
+	ref,
 	article,
 	discussion,
 	onSummarizeDiscussion,
@@ -46,6 +54,8 @@ export function SummaryCard({
 	isFolded,
 	onFold,
 }: {
+	/** The card's section, to scroll to it. */
+	ref?: Ref<HTMLElement>;
 	article: SummaryPart<ArticleSummary>;
 	/** Null without a discussion thread or a stored discussion summary. */
 	discussion: SummaryPart<DiscussionSummary> | null;
@@ -63,7 +73,7 @@ export function SummaryCard({
 	const hasDiscussion =
 		discussion !== null && (discussion.summary || discussion.run) !== null;
 	return (
-		<section className={styles.card} aria-labelledby={heading}>
+		<section ref={ref} className={styles.card} aria-labelledby={heading}>
 			<div className={styles.header}>
 				<h3 id={heading} className={styles.heading}>
 					<PlainButton
