@@ -1,3 +1,4 @@
+import { useRef, useState } from "react";
 import {
 	ComboBox as AriaComboBox,
 	Button,
@@ -11,7 +12,7 @@ import {
 } from "react-aria-components";
 import styles from "./ComboBox.module.css";
 import field from "./Field.module.css";
-import { ChevronDownIcon } from "./icons/icons";
+import { ChevronDownIcon, XIcon } from "./icons/icons";
 import type { Option } from "./Option";
 import { useOpenState } from "./openState";
 import overlay from "./Popover.module.css";
@@ -30,6 +31,8 @@ export type ComboBoxProps = {
 	onChange: (value: string) => void;
 	/** The text is done: a choice was picked, Enter pressed or the box left. */
 	onCommit: (value: string) => void;
+	/** The name of a button that empties the box, shown while it holds text. */
+	clearLabel?: string;
 };
 
 /** A text box that suggests choices as you type and also takes any text. */
@@ -42,7 +45,11 @@ export function ComboBox({
 	onChange,
 	onCommit,
 	isInvalid,
+	clearLabel,
 }: ComboBoxProps) {
+	const input = useRef<HTMLInputElement>(null);
+	const [picked, setPicked] = useState<string | null>(null);
+	const canClear = clearLabel !== undefined && value !== "";
 	return (
 		<AriaComboBox
 			// Opens and closes as a transition (./openState).
@@ -51,10 +58,18 @@ export function ComboBox({
 			menuTrigger="focus"
 			items={options}
 			inputValue={value}
-			onInputChange={onChange}
-			selectedKey={null}
+			onInputChange={(text) => {
+				// Typing forgets the pick, even back to its name.
+				if (text !== picked) setPicked(null);
+				onChange(text);
+			}}
+			// The choice just picked, while the text is still its name: the
+			// text then changes with the pick, which doesn't read as typing
+			// that opens the list again.
+			selectedKey={picked !== null && picked === value ? picked : null}
 			onSelectionChange={(key) => {
 				if (key === null) return;
+				setPicked(String(key));
 				onChange(String(key));
 				onCommit(String(key));
 			}}
@@ -64,7 +79,9 @@ export function ComboBox({
 			<Label className={field.label}>{label}</Label>
 			<div className={styles.box}>
 				<Input
+					ref={input}
 					className={`${field.box} ${text.input} ${styles.input}`}
+					data-clearable={canClear || undefined}
 					onBlur={() => onCommit(value)}
 					onKeyDown={(event) => {
 						// Enter on a focused suggestion picks it instead: committing
@@ -77,6 +94,24 @@ export function ComboBox({
 					autoComplete="off"
 					spellCheck="false"
 				/>
+				{canClear && (
+					<Button
+						// Not the button that opens the list.
+						slot={null}
+						// The box keeps the focus, so leaving it commits nothing; as
+						// the list's button, it is no Tab stop.
+						preventFocusOnPress
+						excludeFromTabOrder
+						aria-label={clearLabel}
+						className={`${styles.button} ${styles.clear}`}
+						onPress={() => {
+							onChange("");
+							input.current?.focus();
+						}}
+					>
+						<XIcon />
+					</Button>
+				)}
 				<Button className={styles.button}>
 					<ChevronDownIcon />
 				</Button>

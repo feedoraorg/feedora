@@ -570,6 +570,7 @@
 	"models.modelHelp": "Pick one from the provider's list, or type any model name.",
 	"models.modelUnlisted": "Test connection in AI providers lists the provider's models. Any model name works too.",
 	"models.modelMissing": "Enter a model.",
+	"models.clearModel": "Clear model",
 	"models.maxInputTokens": "Max input tokens",
 	"models.maxInputTokensHelp": "Longer articles are shortened for the AI, keeping the beginning and the end. A new model sets it from the provider when it can.",
 	"models.maxInputTokensInvalid": "At least 4,000 tokens.",

@@ -261,6 +261,7 @@ function ModelField({
 			}}
 			isInvalid={isMissing}
 			errorMessage={t("models.modelMissing")}
+			clearLabel={t("models.clearModel")}
 		/>
 	);
 }

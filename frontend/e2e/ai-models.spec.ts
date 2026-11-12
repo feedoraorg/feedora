@@ -316,6 +316,52 @@ test("a suggestion picked with the keyboard is saved once", async ({
 	expect(sent.map(({ body }) => body.model)).toEqual(["gpt-5-mini"]);
 });
 
+test("a picked model closes the list, and Clear empties the field", async ({
+	page,
+}) => {
+	let sent: Awaited<ReturnType<typeof serveModels>> = [];
+	const { section } = await open(
+		page,
+		{},
+		{
+			serve: async () => {
+				sent = await serveModels(page);
+			},
+		},
+	);
+	const text = section.getByRole("region", { name: "Text generation" });
+	await text.getByRole("button", { name: /Provider/ }).click();
+	await page.getByRole("option", { name: "OpenAI" }).click();
+	const model = text.getByRole("combobox", { name: "Model" });
+	await model.click();
+	await page.getByRole("option", { name: "gpt-5-mini" }).click();
+	await expect(model).toHaveValue("gpt-5-mini");
+	await expect(page.getByRole("listbox")).toHaveCount(0);
+	await expect(model).toHaveAttribute("aria-expanded", "false");
+	await expect.poll(() => sent.length).toBe(1);
+
+	const clear = text.getByRole("button", { name: "Clear model" });
+	// Half typed, then cleared: nothing of it is saved.
+	await model.fill("gpt-5-mi");
+	// With the list open, React Aria hides the rest from screen readers: the
+	// mouse still reaches the button.
+	await text.locator('button[aria-label="Clear model"]').click();
+	await expect(model).toHaveValue("");
+	await expect(model).toBeFocused();
+	await expect(text.getByText("Enter a model")).toHaveCount(0);
+	// Cleared is not saved until a model is chosen: the field asks for one.
+	expect(sent).toHaveLength(1);
+	await model.fill("gpt");
+	await page.getByRole("option", { name: "gpt-5", exact: true }).click();
+	await expect(page.getByRole("listbox")).toHaveCount(0);
+	await expect.poll(() => sent.at(-1)?.body.model).toBe("gpt-5");
+	// Typing back to the picked name keeps the list open.
+	await model.press("End");
+	await model.press("-");
+	await model.press("Backspace");
+	await expect(page.getByRole("option", { name: "gpt-5-mini" })).toBeVisible();
+});
+
 test("a listed limit under the lowest one doesn't block other saves", async ({
 	page,
 }) => {

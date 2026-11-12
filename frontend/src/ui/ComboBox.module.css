@@ -6,6 +6,10 @@
 .input {
 	inline-size: 100%;
 	padding-inline-end: 36px;
+
+	&[data-clearable] {
+		padding-inline-end: 72px;
+	}
 }
 
 .button {
@@ -20,4 +24,9 @@
 	background: none;
 	color: var(--color-icon);
 	cursor: pointer;
+}
+
+/* Clear, before the list's button. */
+.clear {
+	inset-inline-end: 36px;
 }
