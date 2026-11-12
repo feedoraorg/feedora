@@ -53,7 +53,7 @@ import {
 	textNote,
 } from "./reader";
 import { useRevealCard } from "./revealCard";
-import { forgetStep, stepOf } from "./step";
+import { DOUBLE_TAP_GAP, forgetStep, stepOf } from "./step";
 
 // Its own chunk, loaded when the chat first opens, and before that once the
 // browser is idle (architecture §14).
@@ -408,8 +408,8 @@ type ArticleBodyProps = { markdown: string; url: string; lang?: string };
 
 /** The article's text, rendered once: the HTML string is inserted as is, not
     turned into React elements. Its Copy buttons and images share one
-    listener; an image opens full size, and one that fails to load leaves its
-    alt text. */
+    listener; an image opens full size (after a finger's tap, once no second
+    tap has come), and one that fails to load leaves its alt text. */
 const ArticleBody = memo(function ArticleBody({
 	markdown,
 	url,
@@ -444,16 +444,32 @@ const ArticleBody = memo(function ArticleBody({
 	useLayoutEffect(() => {
 		const element = body.current;
 		if (!element) return;
+		// Whether the last press was a finger's, and the image a tap opens
+		// once no second tap has come: a double-tap changes article.
+		let touched = false;
+		let opening: ReturnType<typeof setTimeout> | undefined;
+		const onPointerDown = (event: PointerEvent) => {
+			touched = event.pointerType === "touch";
+		};
+		// Any touch, as a double-tap's second may land beside the text.
+		const onTouchStart = () => clearTimeout(opening);
 		const onClick = (event: MouseEvent) => {
 			const target = event.target instanceof Element ? event.target : null;
 			const opener = target?.closest<HTMLElement>("button[data-image]");
 			const img = opener?.querySelector("img");
 			if (opener && img) {
-				// Safari and Firefox don't focus a clicked button, and the
-				// viewer returns focus to the image when it closes.
-				opener.focus({ preventScroll: true });
-				setImage({ src: img.currentSrc || img.src, alt: img.alt });
-				setImageOpen(true);
+				const open = () => {
+					// Safari and Firefox don't focus a clicked button, and the
+					// viewer returns focus to the image when it closes.
+					opener.focus({ preventScroll: true });
+					setImage({ src: img.currentSrc || img.src, alt: img.alt });
+					setImageOpen(true);
+				};
+				// A key's click has no detail, and opens at once.
+				if (touched && event.detail > 0) {
+					clearTimeout(opening);
+					opening = setTimeout(open, DOUBLE_TAP_GAP);
+				} else open();
 				return;
 			}
 			const button = target?.closest("button[data-copy]");
@@ -480,9 +496,17 @@ const ArticleBody = memo(function ArticleBody({
 			if (!img.alt.trim() && img.closest("a")) return;
 			(img.closest("button[data-image]") ?? img).replaceWith(img.alt);
 		};
+		element.addEventListener("pointerdown", onPointerDown);
+		addEventListener("touchstart", onTouchStart, {
+			capture: true,
+			passive: true,
+		});
 		element.addEventListener("click", onClick);
 		element.addEventListener("error", onError, true);
 		return () => {
+			clearTimeout(opening);
+			element.removeEventListener("pointerdown", onPointerDown);
+			removeEventListener("touchstart", onTouchStart, { capture: true });
 			element.removeEventListener("click", onClick);
 			element.removeEventListener("error", onError, true);
 		};

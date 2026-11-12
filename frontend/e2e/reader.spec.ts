@@ -1229,6 +1229,51 @@ test.describe("on the phone", () => {
 			await expect(page).toHaveURL(/\/$/);
 		});
 
+		test("a double-tap on an image changes article, a tap opens the image", async ({
+			page,
+		}) => {
+			const heading = await openSecond(page);
+			const image = () =>
+				reader(page).getByRole("button", { name: "Un graphique" }).nth(3);
+			const viewer = page.getByRole("dialog", { name: "Un graphique" });
+			await image().evaluate((button) =>
+				button.scrollIntoView({ block: "center" }),
+			);
+			await pause(page);
+			await doubleTap(page, image(), { x: 0.75, y: 0.5 });
+			await expect(heading).toHaveText("Third");
+			await page.waitForTimeout(400);
+			await expect(viewer).toBeHidden();
+
+			await image().evaluate((button) =>
+				button.scrollIntoView({ block: "center" }),
+			);
+			await pause(page);
+			await image().tap();
+			await expect(viewer).toBeVisible();
+			await expect(heading).toHaveText("Third");
+		});
+
+		test("a double-tap on an image toward no article doesn't open it", async ({
+			page,
+		}) => {
+			await serveItems(page, [item(1, { title: "Only", ...LONG })]);
+			await openArticle(page, "/item/1", "Only");
+			const image = reader(page)
+				.getByRole("button", { name: "Un graphique" })
+				.first();
+			await image.evaluate((button) =>
+				button.scrollIntoView({ block: "center" }),
+			);
+			await pause(page);
+			await doubleTap(page, image, { x: 0.75, y: 0.5 });
+			await expect(page.getByText("No next article")).toBeVisible();
+			await page.waitForTimeout(400);
+			await expect(
+				page.getByRole("dialog", { name: "Un graphique" }),
+			).toBeHidden();
+		});
+
 		test("a double-tap on code or a link, a slow one or one that stops a scroll doesn't", async ({
 			page,
 		}) => {

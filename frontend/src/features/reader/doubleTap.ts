@@ -1,9 +1,5 @@
 import { settled } from "./pull";
-import type { Step } from "./step";
-
-/** The longest a double-tap's second tap may follow its first, in ms, from
-    the first finger lifting to the second going down. */
-export const GAP = 300;
+import { DOUBLE_TAP_GAP, type Step } from "./step";
 
 /** How far apart a double-tap's two taps may land, in px. */
 export const NEAR = 30;
@@ -13,9 +9,19 @@ const TAP_SLOP = 10;
 const TAP_TIME = 300;
 
 // What a tap on the article's text may not land on: what a tap already does
-// something with, and code, which is often selected.
+// something with, and code, which is often selected. An article's image
+// counts as text: its tap waits for a second one before opening it.
 const NOT_TEXT =
 	'a, button, input, select, textarea, summary, label, img, video, iframe, pre, code, [role="button"], [role="toolbar"]';
+const IMAGE = "button[data-image]";
+
+/** Whether a tap on `node` may start a double-tap: on the text of the
+    article in it, or on one of its images (not one in a link). */
+function onText(node: EventTarget | null): boolean {
+	if (!(node instanceof Element)) return false;
+	const at = node.closest(IMAGE)?.parentElement ?? node;
+	return at.closest("article") !== null && at.closest(NOT_TEXT) === null;
+}
 
 /** A finger going down at (x, y) at `at` (ms, an event time stamp). */
 export type Touch = { x: number; y: number; at: number };
@@ -36,7 +42,7 @@ export function isTap(down: Touch, up: Touch): boolean {
 export function isDoubleTap(first: Tap | null, second: Touch): boolean {
 	return (
 		first !== null &&
-		second.at - first.up <= GAP &&
+		second.at - first.up <= DOUBLE_TAP_GAP &&
 		Math.hypot(second.x - first.x, second.y - first.y) <= NEAR
 	);
 }
@@ -60,8 +66,9 @@ export type DoubleTapTarget = {
     `element`'s `article`: Previous on the left half, Next on the right one,
     or `onNone` when `target().can` has nothing there. The first tap must
     come on an article still for SETTLE, so that a tap that stops a fling
-    (of the article or of a table in it) doesn't count, and neither may land on a link, a control, an image or
-    code, nor clear a selection; two fingers and a zoomed page don't count.
+    (of the article or of a table in it) doesn't count, and neither may land
+    on a link, a control (an article's image aside) or code, nor clear a
+    selection; two fingers and a zoomed page don't count.
     The second tap's touchend is cancelled, so the browser neither clicks
     nor selects a word with it. Returns the cleanup. */
 export function listenForDoubleTap(
@@ -72,10 +79,6 @@ export function listenForDoubleTap(
 	let last: Tap | null = null;
 	// When the article last scrolled, as an event time stamp.
 	let scrolled = Number.NEGATIVE_INFINITY;
-	const onText = (node: EventTarget | null) =>
-		node instanceof Element &&
-		node.closest("article") !== null &&
-		node.closest(NOT_TEXT) === null;
 	const onStart = (event: TouchEvent) => {
 		const touch = event.touches[0];
 		const zoomed = (window.visualViewport?.scale ?? 1) > 1.01;

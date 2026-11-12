@@ -20,6 +20,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 ### Fixed
 
+- On a phone, double-tapping an image in an article opens the previous or next article, as anywhere else in the text, instead of opening the image. A single tap still opens it, a moment later, once no second tap has come.
 - Deleting a filter rule and showing its articles again no longer shows those another enabled rule matches: they stay hidden, now under that rule, and Settings says so.
 - In the app installed on Android, the navigation bar at the bottom of the screen follows Android's light or dark theme instead of staying white. An app installed before picks it up when Chrome next updates it, or after reinstalling.
 - Previous and Next work on an article opened by its URL or reloaded, even when the list doesn't hold it (read in Unread, or pages away): they follow the view in the URL.
