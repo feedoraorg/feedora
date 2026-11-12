@@ -1,6 +1,8 @@
-"""`GET /api/ai/usage`: the AI calls per task and month, for the usage table in
-Settings and this month's line on the System page, read from `llm_usage`. The
-months are the app time zone's. A cost is an estimate (architecture §11.3)."""
+"""`GET /api/ai/usage`: the AI calls per model setting and month, for the usage
+table in Settings and this month's line on the System page, read from
+`llm_usage`. Each call counts under the model setting its task runs on, so the
+table follows the model settings. The months are the app time zone's. A cost is
+an estimate (architecture §11.3)."""
 
 import sqlite3
 from datetime import UTC, date, datetime
@@ -11,7 +13,7 @@ from pydantic import BaseModel
 
 from feedora import prompts
 from feedora.ai.models import read_model
-from feedora.ai.tasks import TASKS
+from feedora.ai.tasks import TASKS, ModelKind
 from feedora.core.db import db_time
 
 router = APIRouter(prefix="/ai/usage")
@@ -19,9 +21,13 @@ router = APIRouter(prefix="/ai/usage")
 MONTHS = 6
 """This month and the previous 5."""
 
+KINDS: dict[str, ModelKind] = {task.name: task.model for task in TASKS}
+"""Each task's model setting, in the order of the tasks."""
 
-class TaskUsage(BaseModel):
-    task: str
+
+class ModelUsage(BaseModel):
+    # The model setting: chat counts under chat even when it is Same as Text.
+    kind: ModelKind
     calls: int
     tokens_in: int
     tokens_out: int
@@ -35,8 +41,9 @@ class TaskUsage(BaseModel):
 class MonthUsage(BaseModel):
     # "2026-11", in the app time zone.
     month: str
-    # Every task, in the order of the table, with 0 when it made no call.
-    tasks: list[TaskUsage]
+    # Every model setting, in the order of the table, with 0 when it made no
+    # call.
+    models: list[ModelUsage]
 
 
 class AiUsage(BaseModel):
@@ -61,14 +68,17 @@ async def get_usage(request: Request) -> AiUsage:
 def monthly_usage(db: sqlite3.Connection, tz: ZoneInfo, now: datetime) -> AiUsage:
     months = _months(now.astimezone(tz).date())
     since = datetime.combine(months[-1], datetime.min.time(), tz)
-    totals: dict[tuple[str, str], TaskUsage] = {}
+    totals: dict[tuple[str, ModelKind], ModelUsage] = {}
     for task, created_at, tokens_in, tokens_out, cost in db.execute(
         "SELECT task, created_at, tokens_in, tokens_out, cost FROM llm_usage"
         " WHERE created_at >= ?",
         (db_time(since),),
     ):
+        kind = KINDS.get(task)
+        if kind is None:
+            continue  # A task no longer listed.
         month = datetime.fromisoformat(created_at).astimezone(tz).strftime("%Y-%m")
-        total = totals.setdefault((month, task), _none(task))
+        total = totals.setdefault((month, kind), _none(kind))
         total.calls += 1
         total.tokens_in += tokens_in
         total.tokens_out += tokens_out
@@ -80,9 +90,9 @@ def monthly_usage(db: sqlite3.Connection, tz: ZoneInfo, now: datetime) -> AiUsag
         months=[
             MonthUsage(
                 month=f"{first:%Y-%m}",
-                tasks=[
-                    totals.get((f"{first:%Y-%m}", task.name)) or _none(task.name)
-                    for task in TASKS
+                models=[
+                    totals.get((f"{first:%Y-%m}", kind)) or _none(kind)
+                    for kind in dict.fromkeys(KINDS.values())
                 ],
             )
             for first in months
@@ -113,7 +123,7 @@ def _months(today: date) -> list[date]:
     return firsts
 
 
-def _none(task: str) -> TaskUsage:
-    return TaskUsage(
-        task=task, calls=0, tokens_in=0, tokens_out=0, cost=None, uncosted_calls=0
+def _none(kind: ModelKind) -> ModelUsage:
+    return ModelUsage(
+        kind=kind, calls=0, tokens_in=0, tokens_out=0, cost=None, uncosted_calls=0
     )

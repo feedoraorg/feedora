@@ -42,7 +42,7 @@ const SOURCES = [
 	}),
 ];
 
-/** This month: summaries priced, chat without prices. */
+/** This month: text generation priced, chat without prices. */
 const USAGE: AiUsage = {
 	months: [
 		"2026-11",
@@ -53,9 +53,9 @@ const USAGE: AiUsage = {
 		"2026-06",
 	].map((month, n) => ({
 		month,
-		tasks: [
+		models: [
 			{
-				task: "summary",
+				kind: "text",
 				calls: n ? 0 : 10,
 				tokens_in: n ? 0 : 52_000,
 				tokens_out: n ? 0 : 4_100,
@@ -63,15 +63,7 @@ const USAGE: AiUsage = {
 				uncosted_calls: 0,
 			},
 			{
-				task: "discussion_summary",
-				calls: 0,
-				tokens_in: 0,
-				tokens_out: 0,
-				cost: null,
-				uncosted_calls: 0,
-			},
-			{
-				task: "chat",
+				kind: "chat",
 				calls: n ? 0 : 4,
 				tokens_in: n ? 0 : 9_000,
 				tokens_out: n ? 0 : 1_200,

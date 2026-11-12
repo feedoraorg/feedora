@@ -8,7 +8,7 @@ from feedora.prompts import prompt_hash
 
 PARIS = ZoneInfo("Europe/Paris")
 NOW = datetime(2026, 11, 11, 9, 0, tzinfo=UTC)
-TASKS = ["summary", "discussion_summary", "chat"]
+KINDS = ["text", "chat"]
 
 
 def record(db, task, at, tokens_in=100, tokens_out=10, cost=None):
@@ -20,9 +20,9 @@ def record(db, task, at, tokens_in=100, tokens_out=10, cost=None):
         )
 
 
-def zero(task):
+def zero(kind):
     return {
-        "task": task,
+        "kind": kind,
         "calls": 0,
         "tokens_in": 0,
         "tokens_out": 0,
@@ -31,7 +31,7 @@ def zero(task):
     }
 
 
-def test_six_months_of_every_task_newest_first_with_zeros(run):
+def test_six_months_of_every_model_setting_newest_first_with_zeros(run):
     async def body(db, headers):
         return monthly_usage(db, PARIS, NOW)
 
@@ -44,10 +44,10 @@ def test_six_months_of_every_task_newest_first_with_zeros(run):
         "2026-07",
         "2026-06",
     ]
-    assert all(m["tasks"] == [zero(task) for task in TASKS] for m in months)
+    assert all(m["models"] == [zero(kind) for kind in KINDS] for m in months)
 
 
-def test_calls_add_up_per_task_and_month_in_the_app_zone(run):
+def test_calls_add_up_per_model_setting_and_month_in_the_app_zone(run):
     async def body(db, headers):
         record(db, "summary", datetime(2026, 11, 2, tzinfo=UTC), 1_000, 100, 0.002)
         record(db, "summary", datetime(2026, 11, 3, tzinfo=UTC), 500, 50, None)
@@ -60,19 +60,18 @@ def test_calls_add_up_per_task_and_month_in_the_app_zone(run):
         record(db, "audio_script", datetime(2026, 11, 5, tzinfo=UTC), cost=9.0)
         return monthly_usage(db, PARIS, NOW)
 
-    months = {m["month"]: m["tasks"] for m in run(body).model_dump()["months"]}
+    months = {m["month"]: m["models"] for m in run(body).model_dump()["months"]}
     assert months["2026-11"] == [
         {
-            "task": "summary",
+            "kind": "text",
             "calls": 2,
             "tokens_in": 1_500,
             "tokens_out": 150,
             "cost": 0.002,
             "uncosted_calls": 1,
         },
-        zero("discussion_summary"),
         {
-            "task": "chat",
+            "kind": "chat",
             "calls": 2,
             "tokens_in": 2_010,
             "tokens_out": 301,
@@ -80,15 +79,44 @@ def test_calls_add_up_per_task_and_month_in_the_app_zone(run):
             "uncosted_calls": 0,
         },
     ]
-    assert months["2026-10"][1] == {
-        "task": "discussion_summary",
+    assert months["2026-10"][0] == {
+        "kind": "text",
         "calls": 1,
         "tokens_in": 100,
         "tokens_out": 10,
         "cost": None,
         "uncosted_calls": 1,
     }
-    assert months["2026-06"] == [zero(task) for task in TASKS]
+    assert months["2026-06"] == [zero(kind) for kind in KINDS]
+
+
+def test_both_summaries_add_up_under_text_generation(run):
+    async def body(db, headers):
+        record(db, "summary", datetime(2026, 11, 2, tzinfo=UTC), 1_000, 100, 0.25)
+        record(db, "discussion_summary", datetime(2026, 11, 3, tzinfo=UTC), 400, 40)
+        record(db, "discussion_summary", datetime(2026, 11, 4, tzinfo=UTC), cost=0.5)
+        return monthly_usage(db, PARIS, NOW)
+
+    text, chat = run(body).model_dump()["months"][0]["models"]
+    assert text == {
+        "kind": "text",
+        "calls": 3,
+        "tokens_in": 1_500,
+        "tokens_out": 150,
+        "cost": 0.75,
+        "uncosted_calls": 1,
+    }
+    assert chat == zero("chat")
+
+
+def test_chat_counts_under_chat_even_when_it_is_same_as_text(run):
+    async def body(db, headers):
+        # No chat model row: chat runs on Text generation's model.
+        record(db, "chat", datetime(2026, 11, 2, tzinfo=UTC), cost=0.25)
+        return monthly_usage(db, PARIS, NOW)
+
+    text, chat = run(body).months[0].models
+    assert (text.calls, chat.calls, chat.cost) == (0, 1, 0.25)
 
 
 def test_the_usage_route_answers_the_table(run, app, asgi_get):
@@ -100,7 +128,7 @@ def test_the_usage_route_answers_the_table(run, app, asgi_get):
 
     status, answer, anonymous = run(body)
     assert status == 200
-    [chat] = [t for t in answer["months"][0]["tasks"] if t["task"] == "chat"]
+    [chat] = [m for m in answer["months"][0]["models"] if m["kind"] == "chat"]
     assert (chat["calls"], chat["cost"]) == (1, 0.25)
     assert anonymous == 401
 
@@ -141,7 +169,7 @@ def test_the_oldest_month_starts_at_midnight_in_the_app_zone(run):
         return monthly_usage(db, PARIS, NOW)
 
     [june] = [m for m in run(body).months if m.month == "2026-06"]
-    assert june.tasks[0].calls == 1
+    assert june.models[0].calls == 1
 
 
 def test_the_months_cross_the_year_boundary(run):
@@ -163,7 +191,7 @@ def test_a_free_model_costs_zero_not_unknown(run):
         record(db, "chat", datetime(2026, 11, 2, tzinfo=UTC), cost=0.0)
         return monthly_usage(db, PARIS, NOW)
 
-    chat = run(body).months[0].tasks[2]
+    chat = run(body).months[0].models[1]
     assert (chat.calls, chat.cost, chat.uncosted_calls) == (1, 0.0, 0)
 
 

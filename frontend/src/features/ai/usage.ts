@@ -1,11 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../lib/api";
-import type { MonthUsage, TaskUsage } from "../../lib/apiTypes";
+import type { ModelUsage, MonthUsage } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
 
 export const USAGE_KEY = ["ai", "usage"] as const;
 
-/** The AI calls per task and month, newest month first. */
+/** The AI calls per model setting and month, newest month first. */
 export function useUsage() {
 	return useQuery({
 		queryKey: USAGE_KEY,
@@ -13,7 +13,12 @@ export function useUsage() {
 	});
 }
 
-/** A task's name in the table, from the server's task names. */
+/** A model setting's name, as in its settings group. */
+export function kindName(kind: ModelUsage["kind"]): string {
+	return kind === "text" ? t("models.text") : t("models.chat");
+}
+
+/** A task's name in the prompt versions, from the server's task names. */
 export function taskName(task: string): string {
 	if (task === "summary") return t("usage.task.summary");
 	if (task === "discussion_summary") return t("usage.task.discussionSummary");
@@ -48,7 +53,7 @@ export function formatUsd(amount: number, locale: string): string {
 /** The estimated cost: unknown when no call had a price, at least the known
     part when some had none. */
 export function costLabel(
-	usage: Pick<TaskUsage, "calls" | "cost" | "uncosted_calls">,
+	usage: Pick<ModelUsage, "calls" | "cost" | "uncosted_calls">,
 	locale: string,
 ): string {
 	if (usage.calls === 0) return formatUsd(0, locale);
@@ -57,24 +62,25 @@ export function costLabel(
 	return usage.uncosted_calls > 0 ? t("usage.atLeast", { cost }) : cost;
 }
 
-/** The month's tasks added up, as the table's total line. */
-export function monthTotal(month: MonthUsage): TaskUsage {
-	const known = month.tasks.filter((task) => task.cost !== null);
+export type Counts = Omit<ModelUsage, "kind">;
+
+/** The month's model settings added up, as the table's total line. */
+export function monthTotal(month: MonthUsage): Counts {
+	const known = month.models.filter((usage) => usage.cost !== null);
 	return {
-		task: "total",
-		calls: sum(month.tasks, "calls"),
-		tokens_in: sum(month.tasks, "tokens_in"),
-		tokens_out: sum(month.tasks, "tokens_out"),
+		calls: sum(month.models, "calls"),
+		tokens_in: sum(month.models, "tokens_in"),
+		tokens_out: sum(month.models, "tokens_out"),
 		cost: known.length
-			? known.reduce((total, task) => total + (task.cost ?? 0), 0)
+			? known.reduce((total, usage) => total + (usage.cost ?? 0), 0)
 			: null,
-		uncosted_calls: sum(month.tasks, "uncosted_calls"),
+		uncosted_calls: sum(month.models, "uncosted_calls"),
 	};
 }
 
 function sum(
-	tasks: TaskUsage[],
+	models: ModelUsage[],
 	field: "calls" | "tokens_in" | "tokens_out" | "uncosted_calls",
 ): number {
-	return tasks.reduce((total, task) => total + task[field], 0);
+	return models.reduce((total, usage) => total + usage[field], 0);
 }

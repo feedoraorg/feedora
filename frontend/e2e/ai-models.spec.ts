@@ -468,7 +468,7 @@ test("a listed limit under the lowest one doesn't block other saves", async ({
 	await expect(instructions).toHaveValue("Be brief.");
 });
 
-test("the usage table shows a month by feature, as an estimate", async ({
+test("the usage table shows a month by model setting, as an estimate", async ({
 	page,
 }) => {
 	const zero = {
@@ -488,28 +488,27 @@ test("the usage table shows a month by feature, as an estimate", async ({
 			"2026-06",
 		].map((month) => ({
 			month,
-			tasks: [
+			models: [
 				month === "2026-10"
 					? {
-							task: "summary",
+							kind: "text",
 							calls: 31,
 							tokens_in: 152_000,
 							tokens_out: 12_400,
 							cost: 0.0042,
 							uncosted_calls: 0,
 						}
-					: { task: "summary", ...zero },
-				{ task: "discussion_summary", ...zero },
+					: { kind: "text", ...zero },
 				month === "2026-10"
 					? {
-							task: "chat",
+							kind: "chat",
 							calls: 2,
 							tokens_in: 9_000,
 							tokens_out: 800,
 							cost: null,
 							uncosted_calls: 2,
 						}
-					: { task: "chat", ...zero },
+					: { kind: "chat", ...zero },
 			],
 		})),
 	};
@@ -527,8 +526,7 @@ test("the usage table shows a month by feature, as an estimate", async ({
 	// A month with no calls shows 0.
 	await expect(table.getByRole("row")).toHaveText([
 		"FeatureCallsEstimated costInput tokensOutput tokens",
-		"Summaries0$0.0000",
-		"Discussion summaries0$0.0000",
+		"Text generation0$0.0000",
 		"Chat0$0.0000",
 		"Total0$0.0000",
 	]);
@@ -537,8 +535,7 @@ test("the usage table shows a month by feature, as an estimate", async ({
 	const october = group.getByRole("table", { name: "October 2026" });
 	await expect(october.getByRole("row")).toHaveText([
 		"FeatureCallsEstimated costInput tokensOutput tokens",
-		"Summaries31$0.0042152,00012,400",
-		"Discussion summaries0$0.0000",
+		"Text generation31$0.0042152,00012,400",
 		"Chat2Unknown9,000800",
 		"Total33At least $0.0042161,00013,200",
 	]);
@@ -566,9 +563,9 @@ test("the usage table says when it can't load, with a retry", async ({
 									months: [
 										{
 											month: "2026-11",
-											tasks: [
+											models: [
 												{
-													task: "summary",
+													kind: "text",
 													calls: 1,
 													tokens_in: 10,
 													tokens_out: 1,
@@ -592,5 +589,5 @@ test("the usage table says when it can't load, with a retry", async ({
 	await group.getByRole("button", { name: "Try again" }).click();
 	await expect(
 		group.getByRole("table", { name: "November 2026" }),
-	).toContainText("Summaries1$0.50");
+	).toContainText("Text generation1$0.50");
 });

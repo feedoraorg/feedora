@@ -238,6 +238,15 @@ export type ModelSettings = {
 	chat: ModelSetting;
 };
 
+export type ModelUsage = {
+	kind: "text" | "chat";
+	calls: number;
+	tokens_in: number;
+	tokens_out: number;
+	cost: number | null;
+	uncosted_calls: number;
+};
+
 export type Models = {
 	fetched_at: string | null;
 	models: Model[];
@@ -245,7 +254,7 @@ export type Models = {
 
 export type MonthUsage = {
 	month: string;
-	tasks: TaskUsage[];
+	models: ModelUsage[];
 };
 
 export type Neighbor = {
@@ -509,15 +518,6 @@ export type SystemOverview = {
 	loops: Loop[];
 	problems: RecentProblem[];
 	prompts: PromptVersion[];
-};
-
-export type TaskUsage = {
-	task: string;
-	calls: number;
-	tokens_in: number;
-	tokens_out: number;
-	cost: number | null;
-	uncosted_calls: number;
 };
 
 export type TestResult = {

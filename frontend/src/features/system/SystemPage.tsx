@@ -206,7 +206,7 @@ function AiGroup({ prompts }: { prompts: PromptVersion[] }) {
 	const { locale } = useLocale();
 	const usage = useUsage();
 	const month = usage.data?.months[0];
-	const calls = month?.tasks.reduce((total, task) => total + task.calls, 0);
+	const total = month && monthTotal(month);
 	return (
 		<Group title={t("system.ai")}>
 			<Row
@@ -218,12 +218,11 @@ function AiGroup({ prompts }: { prompts: PromptVersion[] }) {
 				}
 			>
 				{() =>
-					month &&
-					calls !== undefined && (
+					total && (
 						<span className={styles.value}>
-							{plural("system.aiUsageValue", calls, {
-								count: calls.toLocaleString(locale),
-								cost: costLabel(monthTotal(month), locale),
+							{plural("system.aiUsageValue", total.calls, {
+								count: total.calls.toLocaleString(locale),
+								cost: costLabel(total, locale),
 							})}
 						</span>
 					)

@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { setCatalog } from "../../lib/i18n";
 import fr from "../../locales/fr.json";
-import { costLabel, formatUsd, monthName, monthTotal } from "./usage";
+import { costLabel, formatUsd, kindName, monthName, monthTotal } from "./usage";
 
 const NBSP = " ";
 const NNBSP = " ";
@@ -43,9 +43,18 @@ test("months are named in the interface's language", () => {
 	expect(monthName("2027-01", "fr-FR")).toBe("janvier 2027");
 });
 
-test("the total adds every task, its cost from the priced ones", () => {
-	const row = (task: string, cost: number | null, uncosted: number) => ({
-		task,
+test("the rows are named as the model settings", () => {
+	expect(kindName("text")).toBe("Text generation");
+	expect(kindName("chat")).toBe("Chat");
+});
+
+test("the total adds every model setting, its cost from the priced ones", () => {
+	const row = (
+		kind: "text" | "chat",
+		cost: number | null,
+		uncosted: number,
+	) => ({
+		kind,
 		calls: 2,
 		tokens_in: 100,
 		tokens_out: 10,
@@ -55,17 +64,16 @@ test("the total adds every task, its cost from the priced ones", () => {
 	expect(
 		monthTotal({
 			month: "2026-11",
-			tasks: [row("summary", 0.5, 0), row("chat", null, 2), row("x", 0.25, 1)],
+			models: [row("text", 0.5, 0), row("chat", null, 2)],
 		}),
 	).toEqual({
-		task: "total",
-		calls: 6,
-		tokens_in: 300,
-		tokens_out: 30,
-		cost: 0.75,
-		uncosted_calls: 3,
+		calls: 4,
+		tokens_in: 200,
+		tokens_out: 20,
+		cost: 0.5,
+		uncosted_calls: 2,
 	});
 	expect(
-		monthTotal({ month: "2026-11", tasks: [row("chat", null, 2)] }).cost,
+		monthTotal({ month: "2026-11", models: [row("chat", null, 2)] }).cost,
 	).toBeNull();
 });

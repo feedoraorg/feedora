@@ -1,15 +1,23 @@
 import { useId, useState } from "react";
 import { useLocale } from "react-aria-components";
-import type { MonthUsage, TaskUsage } from "../../lib/apiTypes";
+import type { MonthUsage } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
 import { Button } from "../../ui/Button";
 import { Select } from "../../ui/Select";
 import { Group, Row } from "../settings/Rows";
 import rows from "../settings/Settings.module.css";
 import styles from "./Usage.module.css";
-import { costLabel, monthName, monthTotal, taskName, useUsage } from "./usage";
+import {
+	type Counts,
+	costLabel,
+	kindName,
+	monthName,
+	monthTotal,
+	useUsage,
+} from "./usage";
 
-/** The usage table: one month at a time, from this month back 5, by feature. */
+/** The usage table: one month at a time, from this month back 5, by model
+    setting. */
 export function UsageGroup() {
 	const query = useUsage();
 	const usage = query.data;
@@ -54,8 +62,8 @@ export function UsageGroup() {
 function UsageTable({ month, locale }: { month: MonthUsage; locale: string }) {
 	const numbers = new Intl.NumberFormat(locale);
 	const caption = useId();
-	const line = (usage: TaskUsage, name: string) => (
-		<tr key={usage.task}>
+	const line = (usage: Counts, name: string) => (
+		<tr key={name}>
 			<th scope="row">{name}</th>
 			<td>{numbers.format(usage.calls)}</td>
 			<td>{costLabel(usage, locale)}</td>
@@ -86,7 +94,7 @@ function UsageTable({ month, locale }: { month: MonthUsage; locale: string }) {
 					</tr>
 				</thead>
 				<tbody>
-					{month.tasks.map((usage) => line(usage, taskName(usage.task)))}
+					{month.models.map((usage) => line(usage, kindName(usage.kind)))}
 				</tbody>
 				<tfoot>{line(monthTotal(month), t("usage.total"))}</tfoot>
 			</table>
