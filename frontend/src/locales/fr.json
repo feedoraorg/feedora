@@ -586,7 +586,7 @@
 	"models.showModel": "Afficher le modèle",
 	"models.showModelHelp": "Sous les résumés et les réponses du chat, avec Changer de modèle. Choisi sur cet appareil.",
 	"models.maxInputTokens": "Tokens en entrée (max.)",
-	"models.maxInputTokensHelp": "Les articles plus longs sont raccourcis pour l’IA, en gardant le début et la fin. Un nouveau modèle le règle d’après le fournisseur quand c’est possible.",
+	"models.maxInputTokensHelp": "Les articles plus longs sont raccourcis pour l’IA, en gardant le début et la fin. Un nouveau modèle le règle d’après le fournisseur quand c’est possible. Pour un serveur local (Ollama, LM Studio), indiquez la longueur de contexte avec laquelle le serveur fait tourner le modèle.",
 	"models.maxInputTokensInvalid": "Au moins 4 000 tokens.",
 	"models.instructions": "Instructions supplémentaires",
 	"models.instructionsHelp": "Ajoutées à chaque prompt intégré, par exemple « Écris pour un débutant ».",

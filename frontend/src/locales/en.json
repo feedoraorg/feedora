@@ -586,7 +586,7 @@
 	"models.showModel": "Show the model",
 	"models.showModelHelp": "Under summaries and chat answers, with Change model. Chosen on this device.",
 	"models.maxInputTokens": "Max input tokens",
-	"models.maxInputTokensHelp": "Longer articles are shortened for the AI, keeping the beginning and the end. A new model sets it from the provider when it can.",
+	"models.maxInputTokensHelp": "Longer articles are shortened for the AI, keeping the beginning and the end. A new model sets it from the provider when it can. For a local server (Ollama, LM Studio), type the context length the server runs the model with.",
 	"models.maxInputTokensInvalid": "At least 4,000 tokens.",
 	"models.instructions": "Extra instructions",
 	"models.instructionsHelp": "Added to every built-in prompt, such as \"Write for a beginner\".",
