@@ -1,11 +1,12 @@
 """The client for OpenAI-compatible providers, on httpx2.
 
-The key goes as `Authorization: Bearer`, omitted when there is none; the model
-list also carries `anthropic-version`, which Anthropic's native list needs. Redirects
-are never followed. A provider's base URL may point at any address, local ones
-included, since only the signed-in user types it (architecture §11.1): unlike
-the content fetcher, there is no private-address block here. Parsing reads only
-the fields Feedora needs and tolerates each provider's quirks.
+The key goes as `Authorization: Bearer`, omitted when there is none; a model
+list from Anthropic's own host also carries `anthropic-version`, which its
+native list needs. Redirects are never followed. A provider's base URL may
+point at any address, local ones included, since only the signed-in user types
+it (architecture §11.1): unlike the content fetcher, there is no private-address
+block here. Parsing reads only the fields Feedora needs and tolerates each
+provider's quirks.
 
 Completions are always streamed, with at most 2 calls in flight per provider
 (`limits.py`). Usage comes from the final chunk when the provider sends it, and
@@ -43,7 +44,9 @@ MAX_MODELS_BYTES = 8 * 1024 * 1024
 MAX_MODEL_PAGES = 10
 PAGE_LIMIT = 1000
 # That list is Anthropic's native API, outside its OpenAI-compatible layer: it
-# refuses a request without this header (400). Other providers ignore it.
+# refuses a request without this header (400). Sent to Anthropic's host only:
+# OpenRouter then lists only its `anthropic/` models.
+ANTHROPIC_HOST = "api.anthropic.com"
 ANTHROPIC_VERSION = "2023-06-01"
 MAX_MODELS = 5000
 MAX_MODEL_ID_LENGTH = 500
@@ -141,8 +144,13 @@ class Client:
         """`GET {base}/models`, by id, following Anthropic's pages."""
         models: dict[str, ModelInfo] = {}
         url = f"{base_url}/models"
+        headers = {"Accept": "application/json"}
+        if httpx2.URL(base_url).host == ANTHROPIC_HOST:
+            headers["anthropic-version"] = ANTHROPIC_VERSION
+        if key:
+            headers["Authorization"] = f"Bearer {key}"
         for _ in range(MAX_MODEL_PAGES):
-            listed = await self._get_json(url, key)
+            listed = await self._get_json(url, headers)
             # OpenAI's shape `{"data": [...]}`; a few servers answer the bare list.
             entries = listed.get("data") if isinstance(listed, dict) else listed
             if not isinstance(entries, list):
@@ -227,17 +235,14 @@ class Client:
             if accepted:
                 _settle(usage, target, messages)
 
-    async def _get_json(self, url: str, key: str | None) -> Any:
-        body = await self._get(url, key)
+    async def _get_json(self, url: str, headers: Mapping[str, str]) -> Any:
+        body = await self._get(url, headers)
         try:
             return json.loads(body)
         except (ValueError, RecursionError):
             raise _bad_response("Its model list isn't JSON.") from None
 
-    async def _get(self, url: str, key: str | None) -> bytes:
-        headers = {"Accept": "application/json", "anthropic-version": ANTHROPIC_VERSION}
-        if key:
-            headers["Authorization"] = f"Bearer {key}"
+    async def _get(self, url: str, headers: Mapping[str, str]) -> bytes:
         try:
             async with self._client.stream("GET", url, headers=headers) as response:
                 _check_status(response)

@@ -19,11 +19,11 @@ def recorded(name: str) -> bytes:
     return (FIXTURES / f"{name}.json").read_bytes()
 
 
-def listing(handler):
+def listing(handler, base_url: str = "https://ai.example/v1"):
     async def models():
         client = Client(transport=httpx2.MockTransport(handler))
         try:
-            return await client.models("https://ai.example/v1", KEY)
+            return await client.models(base_url, KEY)
         finally:
             await client.aclose()
 
@@ -467,7 +467,20 @@ def test_anthropic_s_native_model_list_gets_its_version_header():
             )
         return httpx2.Response(200, content=recorded("anthropic"))
 
-    assert [model.id for model in listing(handler)] == [
+    assert [model.id for model in listing(handler, "https://api.anthropic.com/v1")] == [
         "claude-haiku-4-5-20251001",
         "claude-sonnet-4-5-20250929",
     ]
+
+
+def test_other_providers_get_no_anthropic_version():
+    # Recorded behaviour: OpenRouter answers only its `anthropic/` models to a
+    # list request that carries `anthropic-version`.
+    requests = []
+
+    def handler(request):
+        requests.append(request)
+        return httpx2.Response(200, content=recorded("openrouter"))
+
+    listing(handler, "https://openrouter.ai/api/v1")
+    assert "anthropic-version" not in requests[0].headers
