@@ -87,8 +87,8 @@ def test_a_stopped_call_records_what_it_used(run):
 
     deltas, [row] = run(body)
     assert deltas == ["Le mod"]
-    # Estimated: the usage chunk never came.
-    assert row[4:] == (100, 2, None)
+    # Estimated at 4 bytes a token: the usage chunk never came.
+    assert row[4:] == (75, 2, None)
 
 
 @pytest.mark.parametrize(
@@ -204,7 +204,8 @@ def test_usage_rows_outlive_their_provider_and_article(run):
     assert (row[1], row[3]) == (None, None)
 
 
-def test_a_call_failing_mid_stream_writes_none(run):
+def test_a_call_failing_mid_stream_records_what_it_used(run):
+    # The provider took the call and wrote: it bills it.
     body_bytes = (
         b'data: {"choices":[{"delta":{"content":"Le"}}]}\n\n'
         b'data: {"error":{"message":"upstream failed"}}\n\n'
@@ -221,7 +222,8 @@ def test_a_call_failing_mid_stream_writes_none(run):
             await run_call(db, handler, target)
         return rows(db)
 
-    assert run(body) == []
+    [row] = run(body)
+    assert row[4:] == (75, 1, None)
 
 
 def test_cancelled_calls_write_a_row_only_once_accepted(run):

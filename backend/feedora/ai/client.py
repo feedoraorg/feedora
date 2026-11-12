@@ -32,7 +32,6 @@ from typing import Any
 import httpx2
 
 from feedora.ai.limits import Priority, ProviderLimits
-from feedora.ai.tasks import estimate_tokens
 from feedora.core.http import USER_AGENT
 from feedora.core.problems import Problem
 
@@ -80,6 +79,10 @@ CUT_SHORT = frozenset({"length", "content_filter"})
 LINE_BREAK = re.compile(rb"\r\n|\r(?!$)|\n")
 # A provider's own delay is followed up to a day.
 MAX_RETRY_SECONDS = 24 * 3600
+# Usage the provider doesn't report is estimated at about 4 UTF-8 bytes a token,
+# as English or French run; the long-input limit's safe 3 would overstate the
+# cost by a third.
+USAGE_BYTES_PER_TOKEN = 4
 # Each per-token price per 1M tokens, as the model settings hold them.
 PER_MILLION = 1_000_000
 # Where providers report a model's context length: OpenRouter `context_length`,
@@ -457,8 +460,8 @@ def _settle(
 ) -> None:
     """Fill what the provider didn't report: estimated tokens, then the cost."""
     if not usage.reported:
-        usage.tokens_in = sum(estimate_tokens(m.get("content", "")) for m in messages)
-        usage.tokens_out = estimate_tokens("".join(usage.text))
+        usage.tokens_in = sum(_estimated(m.get("content", "")) for m in messages)
+        usage.tokens_out = _estimated("".join(usage.text))
     if (
         usage.cost is None
         and target.price_in is not None
@@ -467,6 +470,10 @@ def _settle(
         usage.cost = (
             usage.tokens_in * target.price_in + usage.tokens_out * target.price_out
         ) / PER_MILLION
+
+
+def _estimated(text: str) -> int:
+    return math.ceil(len(text.encode()) / USAGE_BYTES_PER_TOKEN)
 
 
 async def _read_capped(response: httpx2.Response, cap: int) -> bytes:

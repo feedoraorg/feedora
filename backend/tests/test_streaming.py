@@ -87,9 +87,9 @@ def test_cost_from_the_setting_s_prices():
 def test_missing_usage_is_estimated_from_the_text():
     _, usage = streamed(answering(recorded("ollama")))
     assert usage.reported is False
-    # Bytes / 3, as for the long-input limit.
-    assert usage.tokens_in == 4 + 100
-    assert usage.tokens_out == 7
+    # 4 bytes a token, as English or French run.
+    assert usage.tokens_in == 3 + 75
+    assert usage.tokens_out == 5  # "Le modèle répond." is 19 bytes
 
 
 def test_chunks_split_anywhere_across_reads():
@@ -302,8 +302,8 @@ def test_stopping_cancels_the_upstream_request_and_keeps_the_usage_so_far():
 
     usage = asyncio.run(run())
     assert usage.reported is False
-    assert usage.tokens_out == 3  # "Le mot " is 7 bytes
-    assert usage.tokens_in == 104
+    assert usage.tokens_out == 2  # "Le mot " is 7 bytes
+    assert usage.tokens_in == 78
 
 
 def test_user_calls_go_ahead_of_background_work():

@@ -1,6 +1,7 @@
 """`call()`, which every AI completion goes through: it streams the task's
-answer and writes one `llm_usage` row when the call ends, finished or stopped
-by its consumer. A call that fails writes none, since the provider bills none.
+answer and writes one `llm_usage` row when the call ends, once the provider
+accepted it: finished, stopped by its consumer, or broken mid-way, since the
+provider bills each. A call refused before its answer started writes none.
 """
 
 import logging
@@ -9,7 +10,7 @@ from collections.abc import AsyncGenerator, Mapping, Sequence
 from contextlib import aclosing
 from datetime import UTC, datetime
 
-from feedora.ai.client import Client, ProviderError, Target, Usage
+from feedora.ai.client import Client, Target, Usage
 from feedora.ai.limits import Priority
 from feedora.ai.tasks import LlmTask
 from feedora.core.db import db_time, transaction
@@ -33,22 +34,18 @@ async def call(
     was used."""
     if usage != Usage():
         raise ValueError("Each call needs a new Usage")
-    failed = False
     try:
         async with aclosing(
             client.stream_chat(target, messages, usage=usage, priority=priority)
         ) as stream:
             async for delta in stream:
                 yield delta
-    except ProviderError:
-        failed = True
-        raise
     finally:
-        if usage.accepted and not failed:
+        if usage.accepted:
             try:
                 _record(db, task, target, item_id, usage)
             except sqlite3.Error as error:
-                # The answer was delivered, or its stop must go on.
+                # The answer was delivered, or its stop or error must go on.
                 log.error(
                     "AI usage not recorded",
                     extra={"fields": {"task": task.name, "error": error}},
