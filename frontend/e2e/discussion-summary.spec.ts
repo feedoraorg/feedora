@@ -136,6 +136,14 @@ function reader(page: Page) {
 	return page.getByRole("region", { name: "Article", exact: true });
 }
 
+function summaryCard(page: Page) {
+	return reader(page).getByRole("region", { name: "Summary", exact: true });
+}
+
+function discussionPart(page: Page) {
+	return summaryCard(page).getByRole("region", { name: "Discussion" });
+}
+
 async function openMenu(page: Page) {
 	await page.getByRole("button", { name: "More actions" }).click();
 	return page.getByRole("menu");
@@ -156,7 +164,7 @@ test("Summarize discussion is in the ⋯ menu only for an article with an HN thr
 	).toHaveCount(0);
 });
 
-test("Summarize discussion streams a card after the summary card", async ({
+test("Summarize discussion streams into the summary card, after the article's", async ({
 	page,
 }) => {
 	const { asked } = await serve(page, { ...ITEM, summary: SUMMARY }, [
@@ -164,42 +172,51 @@ test("Summarize discussion streams a card after the summary card", async ({
 	]);
 	await page.goto("/item/1");
 	const article = reader(page);
-	await expect(article.getByText(SUMMARY.tldr)).toBeVisible();
-	const menu = await openMenu(page);
-	await menu.getByRole("menuitem", { name: "Summarize discussion" }).click();
-	const card = article.getByRole("region", { name: "Discussion summary" });
-	await expect(card.getByRole("listitem")).toHaveText([
+	const card = summaryCard(page);
+	await expect(card.getByText(SUMMARY.tldr)).toBeVisible();
+	// The card offers it as the ⋯ menu does.
+	await card.getByRole("button", { name: "Summarize discussion" }).click();
+	const part = discussionPart(page);
+	await expect(part.getByRole("listitem")).toHaveText([
 		"La plupart saluent le gain d'autonomie",
 		"Certains doutent des chiffres annoncés",
 		"Le pilote Wi-Fi existait déjà en option",
 	]);
-	await expect(card.getByText("Corrections et contexte :")).toBeVisible();
-	await expect(card.locator('[lang="fr"]')).toContainText("autonomie");
+	await expect(part.getByText("Corrections et contexte :")).toBeVisible();
+	await expect(part.locator('[lang="fr"]')).toContainText("autonomie");
 	await expect(card.locator('[aria-busy="true"]')).toHaveCount(0);
-	// After the article's summary.
-	const summary = article.getByRole("region", { name: "Summary", exact: true });
-	expect(
-		await summary.evaluate(
-			(first, second) =>
-				first.compareDocumentPosition(second as Node) &
-				Node.DOCUMENT_POSITION_FOLLOWING,
-			await card.elementHandle(),
-		),
-	).toBeTruthy();
+	await expect(
+		card.getByRole("heading", { level: 4, name: "Article" }),
+	).toBeVisible();
+	await expect(
+		card.getByRole("button", { name: "Summarize discussion" }),
+	).toHaveCount(0);
 	expect(asked()).toBe(1);
 	await expectAccessibleInBothSchemes(page, {
 		screenshot: "discussion-summary",
 	});
 
-	// Folding it leaves the article's summary open.
-	const toggle = card.getByRole("button", {
-		name: "Discussion summary",
-		exact: true,
-	});
+	// One fold for both.
+	const toggle = card.getByRole("button", { name: "Summary", exact: true });
 	await toggle.click();
 	await expect(toggle).toHaveAttribute("aria-expanded", "false");
 	await expect(card.getByRole("listitem")).toHaveCount(0);
+	await toggle.click();
 	await expect(article.getByText(SUMMARY.tldr)).toBeVisible();
+	await expect(part.getByRole("listitem")).toHaveCount(3);
+});
+
+test("the ⋯ menu's Summarize discussion opens the card for it alone", async ({
+	page,
+}) => {
+	await serve(page, ITEM, [{ body: stream() }]);
+	await page.goto("/item/1");
+	const menu = await openMenu(page);
+	await menu.getByRole("menuitem", { name: "Summarize discussion" }).click();
+	await expect(discussionPart(page).getByRole("listitem")).toHaveCount(3);
+	await expect(
+		summaryCard(page).getByRole("heading", { level: 4, name: "Article" }),
+	).toHaveCount(0);
 });
 
 test("a stored discussion summary shows with Regenerate, and its shortened label", async ({
@@ -211,16 +228,16 @@ test("a stored discussion summary shows with Regenerate, and its shortened label
 		[{ body: stream({ ...DISCUSSION, text: "- Un autre avis" }) }],
 	);
 	await page.goto("/item/1");
-	const card = reader(page).getByRole("region", { name: "Discussion summary" });
-	await expect(card.getByRole("listitem")).toHaveCount(3);
+	const part = discussionPart(page);
+	await expect(part.getByRole("listitem")).toHaveCount(3);
 	await expect(
-		card.getByText("Only the earliest comments fit the model"),
+		part.getByText("Only the earliest comments fit the model"),
 	).toBeVisible();
-	await card
+	await part
 		.getByRole("button", { name: "Regenerate discussion summary" })
 		.click();
-	await expect(card.getByRole("listitem")).toHaveText(["Un autre avis"]);
-	await expect(card.getByText(/earliest comments/)).toHaveCount(0);
+	await expect(part.getByRole("listitem")).toHaveText(["Un autre avis"]);
+	await expect(part.getByText(/earliest comments/)).toHaveCount(0);
 	expect(asked()).toBe(1);
 });
 
@@ -236,14 +253,14 @@ test("a failed discussion summary says why, with Retry", async ({ page }) => {
 	await page.goto("/item/1");
 	const menu = await openMenu(page);
 	await menu.getByRole("menuitem", { name: "Summarize discussion" }).click();
-	const card = reader(page).getByRole("region", { name: "Discussion summary" });
-	await expect(card.getByRole("alert")).toHaveText(
-		"Hacker News didn't answer. Try again.",
+	const part = discussionPart(page);
+	await expect(part.getByRole("alert")).toHaveText(
+		"The discussion's site didn't answer. Try again.",
 	);
 	await expectAccessibleInBothSchemes(page, {
 		screenshot: "discussion-summary-error",
 	});
-	await card.getByRole("button", { name: "Retry" }).click();
-	await expect(card.getByRole("listitem")).toHaveCount(3);
-	await expect(card.getByRole("alert")).toHaveCount(0);
+	await part.getByRole("button", { name: "Retry" }).click();
+	await expect(part.getByRole("listitem")).toHaveCount(3);
+	await expect(part.getByRole("alert")).toHaveCount(0);
 });

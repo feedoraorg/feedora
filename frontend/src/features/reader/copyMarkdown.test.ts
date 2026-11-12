@@ -94,6 +94,30 @@ test("a stored summary comes first, under Summary", () => {
 	).toContain("## Summary\n\nOnly this.\n\nIntro.");
 });
 
+test("a stored discussion summary follows the summary, under Discussion", () => {
+	const markdown = articleMarkdown(
+		{
+			...ARTICLE,
+			summary: { tldr: "Short.", points: [] },
+			discussion_summary: {
+				text: "- Most agree.\n- # Some don't.\nCorrections and context:\n- A fix.",
+			},
+		},
+		"UTC",
+	);
+	expect(markdown).toContain(
+		"## Summary\n\nShort.\n\n## Discussion\n\n" +
+			"- Most agree.\n- \\# Some don't.\n\nCorrections and context:\n\n- A fix.\n\n" +
+			"Intro.",
+	);
+	expect(
+		articleMarkdown(
+			{ ...ARTICLE, discussion_summary: { text: "- Alone." } },
+			"UTC",
+		),
+	).toContain("· Ada\n\n## Discussion\n\n- Alone.\n\nIntro.");
+});
+
 test("a summary's lines can't start Markdown blocks", () => {
 	const markdown = articleMarkdown(
 		{

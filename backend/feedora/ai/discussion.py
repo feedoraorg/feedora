@@ -1,12 +1,17 @@
 """`POST /api/items/{id}/discussion-summary`: the main viewpoints and corrections
-in the article's Hacker News threads, streamed like the article summary
-(ai/summaries.py). Each call fetches the threads again through Algolia's items
-API, so Regenerate sees the newest comments; only the summary is stored."""
+in the article's discussion threads, streamed like the article summary
+(ai/summaries.py). Each call fetches the threads again, so Regenerate sees the
+newest comments; only the summary is stored.
+
+A thread is an appearance's comments link on a site of `SITES`, in any source.
+Hacker News is the only one; another site adds an entry that recognizes its
+links and fetches a thread as comments, and nothing else changes."""
 
 import html
 import json
 import re
 import sqlite3
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Annotated, Any
 from urllib.parse import parse_qs, urlsplit
@@ -52,6 +57,18 @@ class Comment:
         return neutralized(f"[{self.depth}] {self.author}: {self.text}")
 
 
+@dataclass(frozen=True)
+class Site:
+    """A discussion site: its name, for errors, the thread a comments link
+    points to, if it is one of its own, and the fetch of a thread's comments,
+    in thread order, none when the thread is gone. A fetch that fails raises
+    `unreachable(site)`."""
+
+    name: str
+    thread: Callable[[str], str | None]
+    fetch: Callable[[Fetcher, "Site", str], Awaitable[list[Comment]]]
+
+
 @router.post(
     "/items/{item_id}/discussion-summary",
     # Its base class: FastAPI reads the documented status from the signature.
@@ -68,14 +85,14 @@ async def summarize_discussion(
     row = db.execute("SELECT title FROM items WHERE id = ?", (item_id,)).fetchone()
     if row is None:
         raise Problem(404, "not_found", "This article doesn't exist.")
-    stories = thread_ids(db, item_id)
-    if not stories:
-        raise _no_discussion("This article has no Hacker News thread.")
+    found = threads_of(db, item_id)
+    if not found:
+        raise _no_discussion("This article has no discussion thread.")
     target, setting = read_target(db, state.secrets, DISCUSSION_SUMMARY.model)
     language = output_language(db, session.user_id)
-    threads = [await _fetch(state.fetcher, story) for story in stories]
+    threads = [await site.fetch(state.fetcher, site, key) for site, key in found]
     if not any(threads):
-        raise _no_discussion("Its Hacker News threads have no comments yet.")
+        raise _no_discussion("Its discussion threads have no comments yet.")
     variables = {
         "title": row[0],
         "language": language,
@@ -102,27 +119,29 @@ async def summarize_discussion(
     return EventStream(stream_summary(state.ai_client, db, target, written))
 
 
-def thread_ids(db: sqlite3.Connection, item_id: int) -> list[int]:
-    """The HN stories the article appeared as, in the order it was seen in
-    them: from HN sources, or from feeds whose comments link to HN."""
-    ids = []
+def threads_of(db: sqlite3.Connection, item_id: int) -> list[tuple[Site, str]]:
+    """The discussion threads of the article's appearances, each once, in the
+    order it was seen in them: from any source whose comments link is a
+    thread on a known site."""
+    threads: list[tuple[Site, str]] = []
     for [url] in db.execute(
         "SELECT comments_url FROM item_sources"
         " WHERE item_id = ? AND comments_url IS NOT NULL"
         " ORDER BY first_seen_at, source_id",
         (item_id,),
     ):
-        story = _story(url)
-        if story is not None and story not in ids:
-            ids.append(story)
-    return ids
+        for site in SITES:
+            key = site.thread(url)
+            if key is not None and (site, key) not in threads:
+                threads.append((site, key))
+    return threads
 
 
 STORY_ID_DIGITS = 12
 """Far more than HN's ids need; a longer one is no HN link."""
 
 
-def _story(url: str) -> int | None:
+def _hn_story(url: str) -> str | None:
     """The story id of `https://news.ycombinator.com/item?id=…`."""
     parts = urlsplit(url)
     if (
@@ -134,30 +153,31 @@ def _story(url: str) -> int | None:
     value = parse_qs(parts.query).get("id", [""])[0]
     if not (value.isascii() and value.isdigit() and len(value) <= STORY_ID_DIGITS):
         return None
-    return int(value)
+    return str(int(value))
 
 
-async def _fetch(fetcher: Fetcher, story: int) -> list[Comment]:
-    """The thread's comments; none when the story is gone (404)."""
+async def _hn_fetch(fetcher: Fetcher, site: Site, story: str) -> list[Comment]:
+    """The story's comments, through Algolia's items API; none when the story
+    is gone (404)."""
     try:
         fetched = await fetcher.fetch(f"{API}/items/{story}", Purpose.FEED)
     except FetchError as error:
-        raise _unreachable() from error
+        raise unreachable(site) from error
     if fetched.status == 404:
         return []
     if not 200 <= fetched.status < 300:
-        raise _unreachable()
+        raise unreachable(site)
     try:
         answer = await on_parsing_thread(json.loads, fetched.body)
     except (ValueError, UnicodeDecodeError, RecursionError) as error:
-        raise _unreachable() from error
+        raise unreachable(site) from error
     if not isinstance(answer, dict):
-        raise _unreachable()
+        raise unreachable(site)
     return flattened(answer)
 
 
 def flattened(story: dict[str, Any]) -> list[Comment]:
-    """The thread's comments in thread order, each answer after the comment it
+    """An Algolia story's comments in thread order, each answer after the comment it
     answers. A deleted or flagged comment, which has no author or no text, is
     left out, and its answers are kept. Walked without recursion, however deep
     the thread."""
@@ -232,7 +252,11 @@ def _no_discussion(detail: str) -> Problem:
     return Problem(409, "no_discussion", detail)
 
 
-def _unreachable() -> Problem:
+def unreachable(site: Site) -> Problem:
     return Problem(
-        502, "discussion_unreachable", "Hacker News didn't answer: try again."
+        502, "discussion_unreachable", f"{site.name} didn't answer: try again."
     )
+
+
+SITES: tuple[Site, ...] = (Site("Hacker News", _hn_story, _hn_fetch),)
+"""The discussion sites, tried in this order on each comments link."""

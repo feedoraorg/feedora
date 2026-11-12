@@ -213,10 +213,8 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 	useArticleShortcuts(item);
 	useAnnounceStep(id, item, query.isError, announce);
 	const summarize = useSummarize(id);
-	const [isFolded, setFolded] = useSummaryFolded("article");
+	const [isFolded, setFolded] = useSummaryFolded();
 	const discussionSummary = useSummarize(id, "discussion");
-	const [isDiscussionFolded, setDiscussionFolded] =
-		useSummaryFolded("discussion");
 	// Opened, to show what it writes. Without text there is nothing to
 	// summarize.
 	const onSummarize = item?.text
@@ -228,7 +226,7 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 	useShortcut("summarize", onSummarize ?? null);
 	const onSummarizeDiscussion = item?.has_discussion
 		? () => {
-				setDiscussionFolded(false);
+				setFolded(false);
 				discussionSummary.start();
 			}
 		: undefined;
@@ -328,26 +326,31 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 						)}
 					</p>
 				</header>
-				{(item.summary || summarize.run) && (
+				{(item.summary ||
+					summarize.run ||
+					item.discussion_summary ||
+					discussionSummary.run) && (
 					<SummaryCard
-						stored={{ kind: "article", summary: item.summary }}
-						run={summarize.run}
+						article={{
+							summary: item.summary,
+							run: summarize.run,
+							isReserved: summarize.hasStarted,
+							onRegenerate: summarize.start,
+						}}
+						discussion={
+							item.has_discussion || item.discussion_summary
+								? {
+										summary: item.discussion_summary,
+										run: discussionSummary.run,
+										isReserved: discussionSummary.hasStarted,
+										onRegenerate: discussionSummary.start,
+									}
+								: null
+						}
+						onSummarizeDiscussion={onSummarizeDiscussion}
 						lang={outputLang}
 						isFolded={isFolded}
 						onFold={setFolded}
-						isReserved={summarize.hasStarted}
-						onRegenerate={summarize.start}
-					/>
-				)}
-				{(item.discussion_summary || discussionSummary.run) && (
-					<SummaryCard
-						stored={{ kind: "discussion", summary: item.discussion_summary }}
-						run={discussionSummary.run}
-						lang={outputLang}
-						isFolded={isDiscussionFolded}
-						onFold={setDiscussionFolded}
-						isReserved={discussionSummary.hasStarted}
-						onRegenerate={discussionSummary.start}
 					/>
 				)}
 				{note && (

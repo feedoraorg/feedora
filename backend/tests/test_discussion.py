@@ -5,8 +5,9 @@ import httpx2
 from articles import NOW, add_source
 from test_summaries import answering, events, stored
 
+from feedora.ai import discussion
 from feedora.ai.client import Client
-from feedora.ai.discussion import flattened, thread_ids, trimmed
+from feedora.ai.discussion import Site, flattened, threads_of, trimmed
 from feedora.core.db import transaction
 from feedora.core.http import Fetcher
 from feedora.items.storage import Entry, store_entry
@@ -244,6 +245,7 @@ def test_a_failing_thread_fetch_is_an_error_before_any_call(app, run, asgi_get):
 
     (status, problem), (bad_status, bad), rows = run(body)
     assert (status, problem["code"]) == (502, "discussion_unreachable")
+    assert problem["detail"] == "Hacker News didn't answer: try again."
     assert (bad_status, bad["code"]) == (502, "discussion_unreachable")
     assert sent == [] and rows == []
 
@@ -332,9 +334,40 @@ def test_only_hn_item_links_count_as_threads(app, run):
             2,
         ):
             appear(db, URL, url, n)
-        return thread_ids(db, item)
+        return [(site.name, key) for site, key in threads_of(db, item)]
 
-    assert run(body) == [8]
+    assert run(body) == [("Hacker News", "8")]
+
+
+def test_another_discussion_site_needs_only_its_entry(app, run, asgi_get, monkeypatch):
+    async def fetch(fetcher, site, key):
+        return flattened({"children": [comment(f"on {key}", 1, "<p>Same here.")]})
+
+    forum = Site(
+        "Forum",
+        lambda url: (
+            url.removeprefix("https://forum.example/t/") or None
+            if url.startswith("https://forum.example/t/")
+            else None
+        ),
+        fetch,
+    )
+    monkeypatch.setattr(discussion, "SITES", (*discussion.SITES, forum))
+    sent = []
+
+    async def body(db, headers):
+        set_up(app, {100: json.dumps(thread(100)).encode()}, seen=sent)
+        item = appear(db, URL, "https://forum.example/t/7", 1)
+        appear(db, URL, hn(100), 2)
+        appear(db, URL, "https://forum.example/t/7", 3)
+        found = [(site.name, key) for site, key in threads_of(db, item)]
+        await summarize(app, asgi_get, headers, item)
+        return found
+
+    assert run(body) == [("Forum", "7"), ("Hacker News", "100")]
+    [request] = sent
+    prompt = request["messages"][0]["content"]
+    assert "on 7: Same here." in prompt and "alice: Fine." in prompt
 
 
 def test_a_deleted_story_counts_as_no_comments(app, run, asgi_get):

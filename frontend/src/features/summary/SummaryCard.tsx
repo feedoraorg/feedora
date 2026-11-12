@@ -10,84 +10,58 @@ import styles from "./Summary.module.css";
 import { discussionBlocks, languageName, splitSummary } from "./summary";
 import type { SummaryKind, SummaryRun } from "./useSummarize";
 
-const FOLDED_KEYS = {
-	article: "feedora.summary.collapsed",
-	discussion: "feedora.discussion.collapsed",
-} as const;
+const FOLDED_KEY = "feedora.summary.collapsed";
 
-/** Whether `kind`'s summary cards are folded, remembered on this device. */
-export function useSummaryFolded(kind: SummaryKind) {
-	const key = FOLDED_KEYS[kind];
-	return useStoredChoice(key, "1", () => {
+/** Whether summary cards are folded, remembered on this device. */
+export function useSummaryFolded() {
+	return useStoredChoice(FOLDED_KEY, "1", () => {
 		try {
-			return localStorage.getItem(key) !== null;
+			return localStorage.getItem(FOLDED_KEY) !== null;
 		} catch {
 			return false;
 		}
 	});
 }
 
-/** The stored summary of either kind. */
-type Stored =
-	| { kind: "article"; summary: ArticleSummary | null }
-	| { kind: "discussion"; summary: DiscussionSummary | null };
+/** One summary of the card: stored, being written, or neither. */
+export type SummaryPart<S> = {
+	summary: S | null;
+	run: SummaryRun | null;
+	/** Once Summarize was pressed here: it keeps the room a summary takes. */
+	isReserved: boolean;
+	/** Regenerate, or Retry: it does nothing while a summary is written. */
+	onRegenerate: () => void;
+};
 
-/** The article's summary between its header and its text: the TL;DR and
-    key points, foldable. Once Summarize is pressed it keeps the room a
-    summary takes, so the text below doesn't move as it streams in. The
-    discussion's summary follows it, as its viewpoints and corrections. */
+/** The article's summaries between its header and its text, foldable as
+    one: the article's TL;DR and key points, then, on an article with a
+    discussion, the discussion's viewpoints and corrections, or Summarize
+    discussion until they exist (product §5). Each keeps the room a summary
+    takes once pressed, so the text below doesn't move as it streams in. */
 export function SummaryCard({
-	stored,
-	run,
+	article,
+	discussion,
+	onSummarizeDiscussion,
 	lang,
 	isFolded,
 	onFold,
-	isReserved,
-	onRegenerate,
 }: {
-	stored: Stored;
-	run: SummaryRun | null;
+	article: SummaryPart<ArticleSummary>;
+	/** Null without a discussion thread or a stored discussion summary. */
+	discussion: SummaryPart<DiscussionSummary> | null;
+	onSummarizeDiscussion: (() => void) | undefined;
 	/** The output language a new summary is written in. */
 	lang: string | undefined;
 	isFolded: boolean;
 	onFold: (isFolded: boolean) => void;
-	isReserved: boolean;
-	/** Regenerate, or Retry: it does nothing while a summary is written. */
-	onRegenerate: () => void;
 }) {
 	const heading = useId();
 	const toggle = useRef<HTMLButtonElement>(null);
-	const isStreaming = run?.status === "streaming";
 	// Retry and the notes' Regenerate go away as the summary is written
 	// again: the header keeps the focus.
-	const regenerateHere = () => {
-		toggle.current?.focus();
-		onRegenerate();
-	};
-	const failure = run?.status === "failed" ? run.error : null;
-	const { summary } = stored;
-	const names =
-		stored.kind === "article"
-			? { title: t("summary.title"), regenerate: t("summary.regenerate") }
-			: {
-					title: t("discussion.title"),
-					regenerate: t("discussion.regenerate"),
-				};
-	const streamed = isStreaming ? run.text : null;
-	let written: ReactNode = null;
-	if (stored.kind === "article") {
-		const shown =
-			streamed === null
-				? stored.summary
-				: { ...splitSummary(streamed, { isPartial: true }), lang };
-		written = shown && <Written {...shown} />;
-	} else {
-		const shown =
-			streamed === null
-				? stored.summary
-				: { text: streamed, lang, isPartial: true };
-		written = shown && <DiscussionText {...shown} />;
-	}
+	const focusHeader = () => toggle.current?.focus();
+	const hasDiscussion =
+		discussion !== null && (discussion.summary || discussion.run) !== null;
 	return (
 		<section className={styles.card} aria-labelledby={heading}>
 			<div className={styles.header}>
@@ -99,28 +73,124 @@ export function SummaryCard({
 						onPress={() => onFold(!isFolded)}
 					>
 						<ChevronDownIcon />
-						{names.title}
+						{t("summary.title")}
 					</PlainButton>
 				</h3>
-				{summary && (
-					<IconButton
-						label={names.regenerate}
-						icon={<RefreshIcon />}
-						onPress={onRegenerate}
-					/>
+				{!discussion && article.summary && (
+					<Regenerate kind="article" onPress={article.onRegenerate} />
 				)}
 			</div>
+			<Part
+				kind="article"
+				part={article}
+				hasHeading={discussion !== null}
+				lang={lang}
+				isFolded={isFolded}
+				focusHeader={focusHeader}
+			/>
+			{discussion && hasDiscussion && (
+				<Part
+					kind="discussion"
+					part={discussion}
+					hasHeading
+					lang={lang}
+					isFolded={isFolded}
+					focusHeader={focusHeader}
+				/>
+			)}
+			{!isFolded && !hasDiscussion && onSummarizeDiscussion && (
+				<p className={styles.more}>
+					<Button onPress={onSummarizeDiscussion}>
+						{t("reader.summarizeDiscussion")}
+					</Button>
+				</p>
+			)}
+		</section>
+	);
+}
+
+function Regenerate({
+	kind,
+	onPress,
+}: {
+	kind: SummaryKind;
+	onPress: () => void;
+}) {
+	return (
+		<IconButton
+			label={t(
+				kind === "article" ? "summary.regenerate" : "discussion.regenerate",
+			)}
+			icon={<RefreshIcon />}
+			onPress={onPress}
+		/>
+	);
+}
+
+/** One summary in the card, under its own heading when the card holds the
+    discussion's too. A failure shows even folded: it is never silent. */
+function Part({
+	kind,
+	part,
+	hasHeading,
+	lang,
+	isFolded,
+	focusHeader,
+}: {
+	kind: SummaryKind;
+	part: SummaryPart<ArticleSummary> | SummaryPart<DiscussionSummary>;
+	hasHeading: boolean;
+	lang: string | undefined;
+	isFolded: boolean;
+	focusHeader: () => void;
+}) {
+	const heading = useId();
+	const { summary, run } = part;
+	if (!summary && !run) return null;
+	const regenerateHere = () => {
+		focusHeader();
+		part.onRegenerate();
+	};
+	const isStreaming = run?.status === "streaming";
+	const failure = run?.status === "failed" ? run.error : null;
+	const streamed = isStreaming ? run.text : null;
+	let written: ReactNode = null;
+	if (kind === "article") {
+		const stored = summary as ArticleSummary | null;
+		const shown =
+			streamed === null
+				? stored
+				: { ...splitSummary(streamed, { isPartial: true }), lang };
+		written = shown && <Written {...shown} />;
+	} else {
+		const stored = summary as DiscussionSummary | null;
+		const shown =
+			streamed === null ? stored : { text: streamed, lang, isPartial: true };
+		written = shown && <DiscussionText {...shown} />;
+	}
+	return (
+		<section
+			className={styles.part}
+			aria-labelledby={hasHeading && !isFolded ? heading : undefined}
+		>
+			{hasHeading && !isFolded && (
+				<div className={styles.header}>
+					<h4 id={heading} className={styles.partHeading}>
+						{t(kind === "article" ? "summary.article" : "summary.discussion")}
+					</h4>
+					{summary && <Regenerate kind={kind} onPress={part.onRegenerate} />}
+				</div>
+			)}
 			<div
 				className={styles.content}
-				data-reserved={(isReserved && !isFolded) || undefined}
+				data-reserved={(part.isReserved && !isFolded) || undefined}
 			>
-				{/* Shown even folded: a failure is never silent. */}
 				{failure && (
 					<div className={styles.failure}>
 						<p role="alert" className={styles.error}>
 							{failure.code === "ai_not_configured"
 								? t(
-										stored.kind === "article"
+										kind === "article"
 											? "summary.notConfigured"
 											: "discussion.notConfigured",
 									)
@@ -133,7 +203,7 @@ export function SummaryCard({
 				{/* Always there, so that what it says is announced. */}
 				<p role="status" className={styles.progress}>
 					{isStreaming && (isFolded || run.text.trim() === "") && (
-						<Progress kind={stored.kind} hasText={run.text.trim() !== ""} />
+						<Progress kind={kind} hasText={run.text.trim() !== ""} />
 					)}
 				</p>
 				{!isFolded && written && (
@@ -141,7 +211,7 @@ export function SummaryCard({
 						<div aria-busy={isStreaming || undefined}>{written}</div>
 						{!run && summary && (
 							<Notes
-								kind={stored.kind}
+								kind={kind}
 								summary={summary}
 								lang={lang}
 								onRegenerate={regenerateHere}

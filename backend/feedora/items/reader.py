@@ -7,7 +7,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, Path, Request
 from pydantic import BaseModel
 
-from feedora.ai.discussion import thread_ids
+from feedora.ai.discussion import threads_of
 from feedora.ai.language import output_language
 from feedora.ai.summaries import (
     ArticleSummary,
@@ -141,7 +141,7 @@ def find_item(db: sqlite3.Connection, user_id: int, item_id: int) -> Item:
         starred=bool(starred),
         feedback=feedback,
         summary=article_summary(db, item_id, text_hash, language),
-        has_discussion=bool(thread_ids(db, item_id)),
+        has_discussion=bool(threads_of(db, item_id)),
         discussion_summary=discussion_summary(db, item_id, language),
     )
 

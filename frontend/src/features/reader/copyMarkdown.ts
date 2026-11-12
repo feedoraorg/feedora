@@ -1,6 +1,11 @@
-import type { ArticleSummary, Item } from "../../lib/apiTypes";
+import type {
+	ArticleSummary,
+	DiscussionSummary,
+	Item,
+} from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
 import { articleTime, isoDate } from "../../lib/time";
+import { discussionBlocks } from "../summary/summary";
 import { copyText } from "./clipboard";
 
 type Article = Pick<
@@ -9,6 +14,7 @@ type Article = Pick<
 > & {
 	text: string | null;
 	summary?: Pick<ArticleSummary, "tldr" | "points"> | null;
+	discussion_summary?: Pick<DiscussionSummary, "text"> | null;
 };
 
 // The extraction keeps an image's declared size on its URL (markdown.ts),
@@ -17,7 +23,8 @@ const SIZE_MARKER = /#feedora-size=\d{1,5}x\d{1,5}(?=[)\s])/g;
 
 /** The article as Markdown for a notes app: its title as a heading, a line
     with the source linked to the original, the date and the author, its
-    summary under "Summary" when it has one, then the readable text. */
+    summary under "Summary" and its discussion's under "Discussion" when it
+    has them, then the readable text. */
 export function articleMarkdown(item: Article, timeZone: string): string {
 	const source = item.sources[0]?.title.trim() || hostOf(item.url);
 	const line = [
@@ -32,6 +39,16 @@ export function articleMarkdown(item: Article, timeZone: string): string {
 		blocks.push(`## ${t("summary.title")}`, tldrLines.join("\n"));
 		if (points.length) {
 			blocks.push(points.map((point) => `- ${plainLine(point)}`).join("\n"));
+		}
+	}
+	if (item.discussion_summary) {
+		blocks.push(`## ${t("summary.discussion")}`);
+		for (const block of discussionBlocks(item.discussion_summary.text)) {
+			blocks.push(
+				"line" in block
+					? plainLine(block.line)
+					: block.points.map((point) => `- ${plainLine(point)}`).join("\n"),
+			);
 		}
 	}
 	const text = item.text?.replace(SIZE_MARKER, "").trim();
