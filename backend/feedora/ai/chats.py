@@ -42,6 +42,11 @@ log = logging.getLogger(__name__)
 router = APIRouter(prefix="/items/{item_id}/chat")
 
 ItemId = Annotated[int, Path(ge=1, le=MAX_ID)]
+
+_answering: set[tuple[int, int]] = set()
+"""The (user, article) conversations with a question being answered, so a
+second question, from another tab, isn't paid for and then dropped as
+`chat_changed`."""
 Question = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=8_000)
 ]
@@ -140,6 +145,9 @@ async def post_chat(
     state = request.app.state
     db = state.db.writer
     title, text_z, text_hash = _item(db, item_id)
+    key = (session.user_id, item_id)
+    if key in _answering:
+        raise Problem(409, "chat_busy", "A question on this article is being answered.")
     messages, started_with, stored = _conversation(db, session.user_id, item_id)
     # Asking and editing always bring a question (ChatRequest).
     last_question = ""
@@ -179,7 +187,11 @@ async def post_chat(
         {"role": "system", "content": prompt.text},
         *({"role": m.role, "content": m.content} for m in turns),
     ]
-    return EventStream(_stream(state.ai_client, db, target, sent, conversation))
+    _answering.add(key)
+    return EventStream(
+        _stream(state.ai_client, db, target, sent, conversation),
+        ended=lambda: _answering.discard(key),
+    )
 
 
 class _Conversation(BaseModel):

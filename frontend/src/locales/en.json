@@ -480,6 +480,7 @@
 	"error.ai_incomplete": "Your AI provider stopped the answer before its end. Try again.",
 	"error.no_discussion": "This article has no comments to summarize yet.",
 	"error.discussion_unreachable": "The discussion's site didn't answer. Try again.",
+	"error.chat_busy": "A question on this article is still being answered, maybe in another tab. Try again once it ends.",
 	"chat.title": "Chat",
 	"chat.close": "Close chat",
 	"chat.question": "Question",

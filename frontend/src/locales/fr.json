@@ -480,6 +480,7 @@
 	"error.ai_incomplete": "Votre fournisseur d’IA a arrêté la réponse avant la fin. Réessayez.",
 	"error.no_discussion": "Cet article n’a pas encore de commentaires à résumer.",
 	"error.discussion_unreachable": "Le site de la discussion n’a pas répondu. Réessayez.",
+	"error.chat_busy": "Une question sur cet article reçoit encore sa réponse, peut-être dans un autre onglet. Réessayez une fois terminée.",
 	"chat.title": "Discussion",
 	"chat.close": "Fermer la discussion",
 	"chat.question": "Question",

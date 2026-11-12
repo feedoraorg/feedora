@@ -397,7 +397,9 @@ def test_a_question_is_needed_to_ask(app, run):
     assert (status, problem["code"]) == (422, "validation_error")
 
 
-def test_an_answer_never_overwrites_a_newer_conversation(app, run, asgi_get):
+def held_answer(held_call=1):
+    """A provider whose answer to call `held_call` waits for `release`; the
+    others come at once."""
     release = asyncio.Event()
 
     async def held():
@@ -409,16 +411,25 @@ def test_an_answer_never_overwrites_a_newer_conversation(app, run, asgi_get):
 
     def handler(request):
         calls.append(request)
-        if len(calls) == 1:
+        if len(calls) == held_call:
             return httpx2.Response(200, content=held(), headers=SSE)
         return httpx2.Response(200, content=chunks("Vite."), headers=SSE)
 
+    return handler, calls, release
+
+
+def test_an_answer_never_overwrites_a_cleared_conversation(app, run, asgi_get):
+    handler, calls, release = held_answer(held_call=2)
+
     async def body(db, headers):
         item = set_up(app, handler)
+        await ask(app, headers, item, "Q0")
         slow = asyncio.create_task(ask(app, headers, item, "Q1"))
-        while not calls:
+        while len(calls) < 2:
             await asyncio.sleep(0.01)
-        await ask(app, headers, item, "Q2")
+        # Clear, as another tab would, while Q1 is being answered.
+        with transaction(db):
+            db.execute("DELETE FROM chats")
         release.set()
         return await slow, await conversation(app, asgi_get, headers, item)
 
@@ -427,7 +438,35 @@ def test_an_answer_never_overwrites_a_newer_conversation(app, run, asgi_get):
         "error",
         {"code": "chat_changed", "detail": slow[-1][1]["detail"]},
     )
-    assert turns(chat) == [("user", "Q2"), ("assistant", "Vite.")]
+    assert turns(chat) == []
+
+
+def test_a_second_question_waits_for_the_first_answer(app, run, asgi_get):
+    handler, calls, release = held_answer()
+
+    async def body(db, headers):
+        item = set_up(app, handler)
+        slow = asyncio.create_task(ask(app, headers, item, "Q1"))
+        while not calls:
+            await asyncio.sleep(0.01)
+        busy = await post(app, headers, item, {"action": "ask", "question": "Q2"})
+        release.set()
+        await slow
+        after = await ask(app, headers, item, "Q3")
+        return busy, after, len(calls), await conversation(app, asgi_get, headers, item)
+
+    (status, problem), after, sent, chat = run(body)
+    assert status == 409
+    assert problem["code"] == "chat_busy"
+    # Q2 never reached the provider; Q3, asked after the answer, did.
+    assert sent == 2
+    assert after[-1][0] == "done"
+    assert turns(chat) == [
+        ("user", "Q1"),
+        ("assistant", "Lent."),
+        ("user", "Q3"),
+        ("assistant", "Vite."),
+    ]
 
 
 def test_a_stop_before_any_text_stores_nothing(app, run, asgi_get):
