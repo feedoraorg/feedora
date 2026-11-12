@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import type { Key } from "react-aria-components";
+import type { FocusMode } from "../../app/focusMode";
 import { goBack, type ListRoute, navigate } from "../../app/router";
 import { viewName } from "../../app/title";
 import type { Item, StateChange } from "../../lib/apiTypes";
@@ -14,7 +15,9 @@ import {
 	ChevronUpIcon,
 	EllipsisIcon,
 	ExternalLinkIcon,
+	MaximizeIcon,
 	MessageIcon,
+	MinimizeIcon,
 	SparklesIcon,
 	StarIcon,
 	ThumbsDownIcon,
@@ -56,7 +59,10 @@ export function ArticleToolbar({
 	onSummarize,
 	onChat,
 	onSummarizeDiscussion,
-}: ToolbarProps & SummarizeProps & DiscussionProps & { route: ListRoute }) {
+	focus,
+}: ToolbarProps &
+	SummarizeProps &
+	DiscussionProps & { route: ListRoute; focus: FocusMode | null }) {
 	const steps = useSteps(item, route);
 	return (
 		<Toolbar label={t("reader.toolbar")} className={styles.toolbar}>
@@ -71,6 +77,15 @@ export function ArticleToolbar({
 				close={() => navigate({ ...route, itemId: null }, { replace: true })}
 				onSummarizeDiscussion={onSummarizeDiscussion}
 			/>
+			{focus && (
+				<IconButton
+					label={t(focus.isFocused ? "reader.leaveFocus" : "reader.focus")}
+					icon={focus.isFocused ? <MinimizeIcon /> : <MaximizeIcon />}
+					shortcut="focus"
+					onPress={focus.toggle}
+					data-focus-mode=""
+				/>
+			)}
 		</Toolbar>
 	);
 }

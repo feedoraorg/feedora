@@ -14,6 +14,7 @@ import {
 	useState,
 } from "react";
 import { useLocale } from "react-aria-components";
+import type { FocusMode } from "../../app/focusMode";
 import { type ListRoute, useBackClosable } from "../../app/router";
 import { ApiError, api } from "../../lib/api";
 import type { Item } from "../../lib/apiTypes";
@@ -77,11 +78,18 @@ export type ReaderPaneProps = {
 	/** The view the article opened from: Previous, Next and Back follow it. */
 	route: ListRoute;
 	timeZone: string;
+	/** Focus, where it applies: the toolbar's button toggles it. */
+	focus: FocusMode | null;
 	className?: string;
 };
 
 /** The reader pane: the open article, or a hint to pick one. */
-export function ReaderPane({ route, timeZone, className }: ReaderPaneProps) {
+export function ReaderPane({
+	route,
+	timeZone,
+	focus,
+	className,
+}: ReaderPaneProps) {
 	const { itemId } = route;
 	// The list's selection paints first; the article renders after it, as a
 	// transition, so that a long article doesn't delay the click's feedback.
@@ -108,6 +116,7 @@ export function ReaderPane({ route, timeZone, className }: ReaderPaneProps) {
 			ref={pane}
 			className={`${className ?? ""} ${styles.pane}`}
 			aria-label={t("pane.reader")}
+			data-pane="reader"
 		>
 			<p ref={status} role="status" className={styles.announce} />
 			<Fragment key={shownId ?? "none"}>
@@ -122,6 +131,7 @@ export function ReaderPane({ route, timeZone, className }: ReaderPaneProps) {
 						timeZone={timeZone}
 						pane={pane}
 						announce={announce}
+						focus={focus}
 					/>
 				)}
 			</Fragment>
@@ -190,9 +200,10 @@ type ArticleProps = {
 	timeZone: string;
 	pane: RefObject<HTMLElement | null>;
 	announce: (text: string) => void;
+	focus: FocusMode | null;
 };
 
-function Article({ route, id, timeZone, pane, announce }: ArticleProps) {
+function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 	const { locale } = useLocale();
 	const isPhone = useMediaQuery(PHONE);
 	const query = useItem(id);
@@ -273,6 +284,7 @@ function Article({ route, id, timeZone, pane, announce }: ArticleProps) {
 					onSummarize={onSummarize}
 					onSummarizeDiscussion={onSummarizeDiscussion}
 					onChat={onChat}
+					focus={focus}
 				/>
 			)}
 			<article className={styles.article} data-cjk={cjk}>

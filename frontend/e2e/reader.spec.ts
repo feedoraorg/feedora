@@ -1338,6 +1338,53 @@ test.describe("on the phone", () => {
 	});
 });
 
+test("Focus hides the sidebar and the list, and stays on", async ({
+	page,
+	isMobile,
+}) => {
+	test.skip(isMobile, "the phone shows one pane at a time");
+	await page.setViewportSize({ width: 1280, height: 800 });
+	await serveItems(page, [item(1), item(2)]);
+	await page.goto("/item/1");
+	const list = page.getByRole("region", { name: "Articles" });
+	const nav = page.getByRole("navigation", { name: "Sources and views" });
+	const focus = toolbar(page).getByRole("button", { name: "Focus" });
+	await expect(list).toBeVisible();
+	const narrow = (await reader(page).boundingBox())?.width ?? 0;
+
+	// From a list row, focus moves to the button that brings the list back.
+	await list.getByRole("link").first().focus();
+	await page.keyboard.press("f");
+	await expect(list).toBeHidden();
+	await expect(nav).toBeHidden();
+	const leave = toolbar(page).getByRole("button", { name: "Leave focus" });
+	await expect(leave).toBeFocused();
+	expect((await reader(page).boundingBox())?.width).toBe(1280);
+	expect(narrow).toBeLessThan(1280 * 0.7);
+
+	// Previous/Next keep working, and it stays on after a reload.
+	await toolbar(page).getByRole("button", { name: "Next article" }).click();
+	await expect(page).toHaveURL("/item/2");
+	await page.reload();
+	await expect(leave).toBeVisible();
+	await expect(list).toBeHidden();
+
+	// Escape, the button or f bring the panes back.
+	await reader(page).click({ position: { x: 600, y: 400 } });
+	await page.keyboard.press("Escape");
+	await expect(list).toBeVisible();
+	await expect(nav).toBeVisible();
+	await focus.click();
+	await expect(list).toBeHidden();
+	await page.keyboard.press("f");
+	await expect(list).toBeVisible();
+
+	// Without an open article, the list always shows.
+	await focus.click();
+	await page.goto("/");
+	await expect(list).toBeVisible();
+});
+
 test("Previous and Next work on an article opened by its URL", async ({
 	page,
 	isMobile,

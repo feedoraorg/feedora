@@ -87,6 +87,17 @@
 	overscroll-behavior-y: contain;
 }
 
+/* Focus (focusMode.ts): the reader alone. The list stays laid out, out of
+   sight and reach, so that it keeps its scroll position. */
+.panes[data-focus] {
+	grid-template-columns: 0 minmax(0, 1fr);
+}
+
+.panes[data-focus] > .list {
+	visibility: hidden;
+	border-inline-end: none;
+}
+
 /* On a phone the open reader fills the screen, so Chrome scrolls it as the
    page itself and reads overscroll-behavior from the document. */
 :root:has(.panes[data-reader="open"]) {

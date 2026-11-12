@@ -33,6 +33,7 @@ import { Drawer } from "../ui/Drawer";
 import { IconButton } from "../ui/IconButton";
 import { PanelLeftIcon } from "../ui/icons/icons";
 import { filterKey } from "./boot";
+import { useFocusMode } from "./focusMode";
 import { type ListRoute, type Route, routeUrl, useRoute } from "./router";
 import styles from "./Shell.module.css";
 import { ShortcutsDialog } from "./ShortcutsDialog";
@@ -127,6 +128,10 @@ function Panes({ route }: { route: Route }) {
 		: viewName(paneRoute, sources, savedSearches);
 	useDocumentTitle(documentTitle(name, unreadCount(paneRoute, status)));
 	const sidebar = useSidebar(routeUrl(route));
+	const focus = useFocusMode(
+		"itemId" in paneRoute && paneRoute.itemId !== null,
+	);
+	const isFocused = focus?.isFocused ?? false;
 	const [isHelpOpen, setHelpOpen] = useState(false);
 	useShortcut("help", () => setHelpOpen(true));
 	useShortcut("refreshAll", useRefreshAll());
@@ -173,6 +178,7 @@ function Panes({ route }: { route: Route }) {
 			<main
 				className={styles.panes}
 				data-reader={paneRoute.itemId === null ? "closed" : "open"}
+				data-focus={isFocused || undefined}
 			>
 				{view ? (
 					<ListPane
@@ -206,6 +212,7 @@ function Panes({ route }: { route: Route }) {
 				<ReaderPane
 					route={paneRoute}
 					timeZone={status?.time_zone ?? "UTC"}
+					focus={focus}
 					className={styles.reader}
 				/>
 			</main>
@@ -238,11 +245,11 @@ function Panes({ route }: { route: Route }) {
 	return (
 		<div
 			className={styles.shell}
-			data-sidebar={sidebar.isCollapsed ? "collapsed" : "shown"}
+			data-sidebar={sidebar.isCollapsed || isFocused ? "collapsed" : "shown"}
 		>
 			{/* Rendered only when shown: on a phone the hidden sidebar's render
 			    alone made a long task (Lighthouse TBT 70-220 ms, else 20 ms). */}
-			{sidebar.isPane && (
+			{sidebar.isPane && !isFocused && (
 				<div ref={sidebar.paneRef} className={styles.sidebar}>
 					<Sidebar onShortcuts={() => setHelpOpen(true)} isSearchAsYouType />
 				</div>

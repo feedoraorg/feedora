@@ -25,6 +25,7 @@ export const SHORTCUTS = {
 	original: { group: "navigation", label: "shortcuts.original", keys: ["v"] },
 	sidebar: { group: "navigation", label: "shortcuts.sidebar", keys: ["b"] },
 	search: { group: "navigation", label: "shortcuts.search", keys: ["/"] },
+	focus: { group: "navigation", label: "shortcuts.focus", keys: ["f"] },
 	refreshAll: {
 		group: "navigation",
 		label: "shortcuts.refreshAll",
