@@ -121,12 +121,17 @@ const IN_APP = { inApp: true } as const;
 /** Opens `route`; going to the current URL replaces it, so Back never repeats
     it. Leaving from an open overlay takes the entry it added (see
     useBackClosable), so Back returns to the page under it, not to an
-    overlay that is gone. */
+    overlay that is gone, unless the overlay reopens there. */
 export function navigate(route: Route, { replace = false } = {}) {
 	const url = routeUrl(route);
 	const current = location.pathname + location.search + location.hash;
-	if (replace || url === current) history.replaceState(history.state, "", url);
-	else if (history.state?.overlay) history.replaceState(IN_APP, "", url);
+	if (url === current) history.replaceState(history.state, "", url);
+	else if (replace) {
+		// Another page in its place: an overlay entry is no longer its own.
+		const { overlay: _, reopen: __, ...state } = history.state ?? {};
+		history.replaceState(state, "", url);
+	} else if (history.state?.overlay && !history.state.reopen)
+		history.replaceState(IN_APP, "", url);
 	else history.pushState(IN_APP, "", url);
 	for (const listener of listeners) listener();
 }
@@ -152,12 +157,20 @@ export function useRoute(): Route {
 /** The open state of an overlay that Back closes, as phone apps do: opening
     it adds a history entry on the same URL, and closing it any other way goes
     back over that entry, so Forward never reopens it. The entry is added by
-    the call that opens it, not by an effect, so StrictMode adds none. */
-export function useBackClosable() {
-	const [isOpen, setIsOpen] = useState(false);
+    the call that opens it, not by an effect, so StrictMode adds none.
+    With a `name`, the entry is kept when a link leaves the page, and the
+    overlay opens again when the page mounts on it, as on coming Back or a
+    reload, taking that entry as its own. */
+export function useBackClosable(name?: string) {
+	const [reopened] = useState<string | null>(() =>
+		name !== undefined && history.state?.reopen === name
+			? history.state.overlay
+			: null,
+	);
+	const [isOpen, setIsOpen] = useState(reopened !== null);
 	// Marks this overlay's entry, so that an entry left by a reload or by
-	// leaving the page with it open never counts as it.
-	const entry = useRef("");
+	// leaving the page with it open never counts as it, unless it reopens.
+	const entry = useRef(reopened ?? "");
 	const closing = useRef(false);
 	useEffect(() => {
 		if (!isOpen) return;
@@ -169,18 +182,24 @@ export function useBackClosable() {
 		addEventListener("popstate", onPopState);
 		return () => removeEventListener("popstate", onPopState);
 	}, [isOpen]);
-	const onOpenChange = useCallback((open: boolean) => {
-		if (open) {
-			entry.current = `${Date.now()}-${Math.random()}`;
-			// The entry keeps the page's own state, so goBack() still knows it.
-			history.pushState({ ...history.state, overlay: entry.current }, "");
-			setIsOpen(true);
-		} else if (history.state?.overlay === entry.current) {
-			// A second close before Back lands would go back past the page.
-			if (closing.current) return;
-			closing.current = true;
-			history.back();
-		} else setIsOpen(false);
-	}, []);
+	const onOpenChange = useCallback(
+		(open: boolean) => {
+			if (open) {
+				entry.current = `${Date.now()}-${Math.random()}`;
+				// The entry keeps the page's own state, so goBack() still knows it.
+				history.pushState(
+					{ ...history.state, overlay: entry.current, reopen: name },
+					"",
+				);
+				setIsOpen(true);
+			} else if (history.state?.overlay === entry.current) {
+				// A second close before Back lands would go back past the page.
+				if (closing.current) return;
+				closing.current = true;
+				history.back();
+			} else setIsOpen(false);
+		},
+		[name],
+	);
 	return { isOpen, onOpenChange };
 }

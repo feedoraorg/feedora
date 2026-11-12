@@ -52,22 +52,28 @@ function answer(text: string, index = 1): string {
 
 type Answer = { body: string; delay?: number };
 
-/** Serves the article and its conversation `chat`, answering each question
-    with the next of `answers`; records the requests. */
-async function serve(page: Page, chat: Chat, answers: Answer[] = []) {
-	const row: ItemRow = {
-		id: ITEM.id,
-		title: ITEM.title,
-		url: ITEM.url,
+/** Serves the article and its conversation `chat`, then the `others` in the
+    list after it, answering each question with the next of `answers`;
+    records the requests. */
+async function serve(
+	page: Page,
+	chat: Chat,
+	answers: Answer[] = [],
+	others: Item[] = [],
+) {
+	const rows: ItemRow[] = [ITEM, ...others].map((item) => ({
+		id: item.id,
+		title: item.title,
+		url: item.url,
 		sources: [{ id: 1, title: "Le Monde" }],
 		published_at: null,
 		first_seen_at: new Date().toISOString(),
 		read: true,
 		starred: false,
 		label: null,
-	};
+	}));
 	await serveStatus(page, { time_zone: "Europe/Paris" }, [], {
-		items: [row],
+		items: rows,
 		next_cursor: null,
 		newest: "newest-1",
 	});
@@ -79,7 +85,10 @@ async function serve(page: Page, chat: Chat, answers: Answer[] = []) {
 			},
 		}),
 	);
-	await page.route("/api/items/1", (route) => route.fulfill({ json: ITEM }));
+	for (const item of [ITEM, ...others])
+		await page.route(`/api/items/${item.id}`, (route) =>
+			route.fulfill({ json: item }),
+		);
 	const sent: unknown[] = [];
 	let reads = 0;
 	let clears = 0;
@@ -159,13 +168,18 @@ test("Chat opens a drawer where a question streams its answer", async ({
 test("a saved conversation shows, noting a text that changed since", async ({
 	page,
 }) => {
-	await serve(page, {
-		messages: [
-			message("user", "Quoi de neuf ?"),
-			{ ...message("assistant", "Un nouveau pilote."), model: "gpt-5-mini" },
-		],
-		text_changed: true,
-	});
+	await serve(
+		page,
+		{
+			messages: [
+				message("user", "Quoi de neuf ?"),
+				{ ...message("assistant", "Un nouveau pilote."), model: "gpt-5-mini" },
+			],
+			text_changed: true,
+		},
+		[],
+		[{ ...ITEM, id: 2, title: "Second", text: "Second article text." }],
+	);
 	// Show the model, chosen in Settings > AI models.
 	await page.addInitScript(() =>
 		localStorage.setItem("feedora.model.shown", "1"),
@@ -183,12 +197,37 @@ test("a saved conversation shows, noting a text that changed since", async ({
 	await drawer.getByRole("link", { name: "Change model" }).click();
 	await expect(page).toHaveURL(/\/settings#models$/);
 	await expect(page.getByRole("heading", { name: "AI models" })).toBeVisible();
-	// The link took the drawer's own entry: Back lands on the article, not on
-	// a drawer that is no longer open.
+	// Back returns to the chat, open again with its conversation.
 	await page.goBack();
+	await expect(page).toHaveURL(/\/item\/1$/);
+	await expect(drawer.getByText("Un nouveau pilote.")).toBeVisible();
+	// It took its entry back: closing it goes back over that entry, to the
+	// article under it.
+	await page.keyboard.press("Escape");
+	await expect(drawer).toBeHidden();
 	await expect(page).toHaveURL(/\/item\/1$/);
 	await expect(reader(page).getByText(/consomme moins/)).toBeVisible();
 	expect(await page.evaluate(() => history.state?.overlay)).toBeUndefined();
+	// Forward lands on the chat's entry, closed; the next article doesn't
+	// take it, so its chat stays closed.
+	await page.goForward();
+	await reader(page).getByRole("button", { name: "Next article" }).click();
+	await expect(reader(page).getByText(/Second article text/)).toBeVisible();
+	await expect(drawer).toBeHidden();
+	expect(await page.evaluate(() => history.state?.reopen)).toBeUndefined();
+});
+
+test("a reload with the chat open opens it again", async ({ page }) => {
+	await serve(page, {
+		messages: [message("user", "Quoi de neuf ?")],
+		text_changed: false,
+	});
+	await page.goto("/item/1");
+	await chatButton(page).click();
+	const drawer = page.getByRole("dialog", { name: "Chat" });
+	await expect(drawer.getByText("Quoi de neuf ?")).toBeVisible();
+	await page.reload();
+	await expect(drawer.getByText("Quoi de neuf ?")).toBeVisible();
 });
 
 test("the question box stays above a phone's keyboard", async ({

@@ -240,8 +240,9 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 				reveal.request();
 			}
 		: undefined;
-	const chat = useBackClosable();
-	const [hasChat, setHasChat] = useState(false);
+	// Coming back from a link in the chat, as Change model, reopens it.
+	const chat = useBackClosable("chat");
+	const [hasChat, setHasChat] = useState(chat.isOpen);
 	const onChat = item?.text
 		? () => {
 				setHasChat(true);
