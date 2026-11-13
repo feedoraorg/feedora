@@ -132,6 +132,7 @@ test("the reader takes the article's declared language", async ({ page }) => {
 		sources: [{ id: 1, title: "Feed", comments_url: null }],
 		text: "今年的會議討論了新的編譯器。",
 		content_from: "page",
+		text_removed: false,
 		has_feed_text: false,
 		lang: "zh-TW",
 		expected_seconds: 4,

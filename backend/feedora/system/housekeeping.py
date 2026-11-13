@@ -1,9 +1,11 @@
 """Housekeeping: once a day, at 04:00 in the app time zone, delete what Feedora
 no longer needs and tidy the database.
 
-Each run purges the articles hidden more than 30 days ago and the expired
-sessions, then runs `PRAGMA optimize` (fresher statistics for the query planner)
-and `PRAGMA incremental_vacuum` (free pages handed back to the file system).
+Each run purges the articles hidden more than 30 days ago, removes the text of
+old read articles when Keep article text says so (items/retention.py) and
+deletes the expired sessions, then runs `PRAGMA optimize` (fresher statistics
+for the query planner) and `PRAGMA incremental_vacuum` (free pages handed back
+to the file system).
 Sunday's run also merges the search index's segments, which every write adds to.
 
 The next run is stored in the instance settings as UTC, so a run missed while
@@ -24,7 +26,9 @@ from starlette.datastructures import State
 from feedora.auth.sessions import delete_expired_sessions
 from feedora.core.db import db_time
 from feedora.core.jobs import Pass
+from feedora.core.settings import keep_text_days
 from feedora.filters.hidden import purge_hidden
+from feedora.items.retention import remove_old_texts
 
 HOUSEKEEPING_JOB = "housekeeping"
 # The local time of the daily run, when nobody reads.
@@ -87,6 +91,7 @@ def housekeep(db: sqlite3.Connection, now: datetime, merge_index: bool) -> None:
     """One run, on the writer connection."""
     start = perf_counter()
     articles = purge_hidden(db, now)
+    texts = remove_old_texts(db, now, keep_text_days(db))
     sessions = delete_expired_sessions(db, now)
     if merge_index:
         db.execute("INSERT INTO items_fts (items_fts) VALUES ('optimize')")
@@ -95,6 +100,7 @@ def housekeep(db: sqlite3.Connection, now: datetime, merge_index: bool) -> None:
     db.execute("PRAGMA incremental_vacuum").fetchall()
     fields = {
         "purged_articles": articles,
+        "removed_texts": texts,
         "expired_sessions": sessions,
         "merged_index": merge_index,
         "ms": round((perf_counter() - start) * 1000),

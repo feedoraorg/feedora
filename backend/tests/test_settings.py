@@ -17,6 +17,7 @@ from feedora.core.settings import (
 
 DEFAULTS = {
     "fetch_interval_minutes": 30,
+    "keep_text_days": 0,
     "theme": "system",
     "reader_size": "m",
     "interface_language": "auto",
@@ -119,6 +120,7 @@ def test_user_settings_are_each_users_and_instance_settings_shared(run, app, asg
         {"fetch_interval_minutes": 45},
         {"fetch_interval_minutes": "30"},
         {"fetch_interval_minutes": True},
+        {"keep_text_days": 100},
         {"interface_language": "xx"},
         {"region": "fr"},
         {"region": "FRA"},

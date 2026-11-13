@@ -123,6 +123,7 @@ export type Item = {
 	sources: ItemSource[];
 	text: string | null;
 	content_from: "page" | "feed" | "fallback" | "none" | "pdf" | null;
+	text_removed: boolean;
 	has_feed_text: boolean;
 	lang: string | null;
 	expected_seconds: number;
@@ -417,6 +418,7 @@ export type Segment = {
 
 export type Settings = {
 	fetch_interval_minutes: 15 | 30 | 60 | 120 | 360 | 720;
+	keep_text_days: 0 | 182 | 365 | 730;
 	ai_output_language: "interface" | OutputLanguage;
 	theme: "system" | "light" | "dark";
 	reader_size: "s" | "m" | "l";
@@ -427,6 +429,7 @@ export type Settings = {
 
 export type SettingsChange = {
 	fetch_interval_minutes?: 15 | 30 | 60 | 120 | 360 | 720 | null;
+	keep_text_days?: 0 | 182 | 365 | 730 | null;
 	ai_output_language?: "interface" | OutputLanguage | null;
 	theme?: "system" | "light" | "dark" | null;
 	reader_size?: "s" | "m" | "l" | null;
@@ -522,6 +525,12 @@ export type SystemOverview = {
 
 export type TestResult = {
 	models: number;
+};
+
+export type TextRemoval = {
+	articles: number;
+	summaries: number;
+	chats: number;
 };
 
 export type TitlePattern = {
@@ -737,6 +746,16 @@ export interface paths {
 			query: never;
 			body: never;
 			response: Item;
+		};
+	};
+	"/api/settings/text-removal": {
+		get: {
+			path: never;
+			query: {
+				days: 0 | 182 | 365 | 730;
+			};
+			body: never;
+			response: TextRemoval;
 		};
 	};
 	"/api/search": {

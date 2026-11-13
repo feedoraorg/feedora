@@ -58,6 +58,8 @@ class Item(BaseModel):
     # The readable text as Markdown; null until extracted, or with no text.
     text: str | None
     content_from: ContentFrom | None
+    # Keep article text removed the text: Re-fetch article brings it back.
+    text_removed: bool
     # Whether the feed carries a text of its own, which "Use feed text" shows.
     has_feed_text: bool
     # The declared language as a primary subtag, such as "fr".
@@ -90,7 +92,8 @@ def find_item(db: sqlite3.Connection, user_id: int, item_id: int) -> Item:
     row = db.execute(
         "SELECT i.title, i.url, i.author, i.published_at, i.first_seen_at,"
         " i.content_md_z, i.content_from, i.feed_content_z IS NOT NULL, i.lang,"
-        " i.text_hash, s.read_at IS NOT NULL, s.starred_at IS NOT NULL, s.feedback"
+        " i.text_hash, i.text_removed_at IS NOT NULL, s.read_at IS NOT NULL,"
+        " s.starred_at IS NOT NULL, s.feedback"
         " FROM items i"
         " LEFT JOIN item_state s ON s.item_id = i.id AND s.user_id = ?"
         " WHERE i.id = ?",
@@ -109,6 +112,7 @@ def find_item(db: sqlite3.Connection, user_id: int, item_id: int) -> Item:
         has_feed_text,
         lang,
         text_hash,
+        text_removed,
         read,
         starred,
         feedback,
@@ -134,6 +138,7 @@ def find_item(db: sqlite3.Connection, user_id: int, item_id: int) -> Item:
         ],
         text=text,
         content_from=content_from,
+        text_removed=bool(text_removed),
         has_feed_text=bool(has_feed_text),
         lang=lang,
         expected_seconds=expected_seconds(text) if text else 0,

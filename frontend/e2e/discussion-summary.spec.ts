@@ -24,6 +24,7 @@ const ITEM: Item = {
 	],
 	text: "Le noyau consomme moins d'énergie en veille.",
 	content_from: "page",
+	text_removed: false,
 	has_feed_text: false,
 	lang: "fr",
 	expected_seconds: 100,

@@ -1,0 +1,101 @@
+"""Keep article text: housekeeping removes the text of old read articles, with
+everything made from it, after the period the setting gives.
+
+An article is removed once first seen before the period, read by every user,
+starred by none, out of Saved pages and not hidden (the hidden purge deletes
+those). Its text, feed copy, search text, summaries and chats go; the row stays,
+with its title, link, appearances and state, so that a feed still listing it
+finds it known rather than new, and title search still finds it. `content_from`
+stays, so the extract loop never picks it up again. Re-fetch article brings the
+text back (items/extraction.py `write_text` clears `text_removed_at`).
+"""
+
+import sqlite3
+from datetime import UTC, datetime, timedelta
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Query, Request
+from pydantic import BaseModel, BeforeValidator
+
+from feedora.auth.sessions import require_session
+from feedora.core.db import db_time, snapshot, transaction
+from feedora.core.settings import KeepTextDays
+
+router = APIRouter(dependencies=[Depends(require_session)])
+
+# The ids of the articles whose text goes, given the cutoff time.
+_REMOVABLE = (
+    "SELECT i.id FROM items i"
+    " WHERE i.first_seen_at < ? AND i.text_removed_at IS NULL"
+    " AND i.content_from IS NOT NULL AND i.hidden_at IS NULL"
+    # Unread or starred by any user: kept.
+    " AND NOT EXISTS (SELECT 1 FROM users u"
+    "  LEFT JOIN item_state s ON s.user_id = u.id AND s.item_id = i.id"
+    "  WHERE s.read_at IS NULL OR s.starred_at IS NOT NULL)"
+    " AND NOT EXISTS (SELECT 1 FROM item_sources a"
+    "  JOIN sources src ON src.id = a.source_id"
+    "  WHERE a.item_id = i.id AND src.kind = 'pages')"
+)
+
+
+class TextRemoval(BaseModel):
+    """What a period would remove now."""
+
+    articles: int
+    summaries: int
+    chats: int
+
+
+def cutoff(now: datetime, days: int) -> str:
+    return db_time(now - timedelta(days=days))
+
+
+def text_removal(db: sqlite3.Connection, now: datetime, days: int) -> TextRemoval:
+    """What removing the text older than `days` would remove now."""
+    at = cutoff(now, days)
+    [articles] = db.execute(f"SELECT count(*) FROM ({_REMOVABLE})", (at,)).fetchone()
+    [summaries] = db.execute(
+        f"SELECT count(*) FROM summaries WHERE item_id IN ({_REMOVABLE})", (at,)
+    ).fetchone()
+    [chats] = db.execute(
+        f"SELECT count(*) FROM chats WHERE item_id IN ({_REMOVABLE})", (at,)
+    ).fetchone()
+    return TextRemoval(articles=articles, summaries=summaries, chats=chats)
+
+
+def remove_old_texts(db: sqlite3.Connection, now: datetime, days: int) -> int:
+    """Remove the text older than `days`, with its search text, summaries and
+    chats, in one transaction on the writer. How many articles lost theirs."""
+    if not days:
+        return 0
+    at = cutoff(now, days)
+    with transaction(db):
+        db.execute(f"DELETE FROM summaries WHERE item_id IN ({_REMOVABLE})", (at,))
+        db.execute(f"DELETE FROM chats WHERE item_id IN ({_REMOVABLE})", (at,))
+        # A contentless-delete table updates all its columns at once.
+        db.execute(
+            "UPDATE items_fts SET content = '',"
+            " title = (SELECT title FROM items WHERE id = items_fts.rowid)"
+            f" WHERE rowid IN ({_REMOVABLE})",
+            (at,),
+        )
+        return db.execute(
+            "UPDATE items SET content_md_z = NULL, feed_content_z = NULL,"
+            f" text_removed_at = ? WHERE id IN ({_REMOVABLE})",
+            (db_time(now), at),
+        ).rowcount
+
+
+@router.get("/settings/text-removal")
+async def get_text_removal(
+    # A query string is text, which a Literal of numbers takes only as a number.
+    days: Annotated[KeepTextDays, Query(), BeforeValidator(int)],
+    request: Request,
+) -> TextRemoval:
+    """What Keep article text set to `days` would remove tonight, for the
+    confirmation; nothing for Forever (0)."""
+    if not days:
+        return TextRemoval(articles=0, summaries=0, chats=0)
+    db = request.app.state.db.reader
+    with snapshot(db):
+        return text_removal(db, datetime.now(UTC), days)

@@ -259,6 +259,33 @@ def test_a_run_purges_hidden_articles_and_expired_sessions(world, caplog):
     assert (fields["purged_articles"], fields["expired_sessions"]) == (1, 1)
 
 
+def test_a_run_removes_old_texts_as_keep_article_text_says(world, caplog):
+    db = world.db
+    now = utc("2026-11-06T03:00:00Z")
+    db.execute(
+        "INSERT INTO users (username, password_hash, role, created_at)"
+        " VALUES ('reader', 'x', 'admin', '2026-01-01T00:00:00Z')"
+    )
+    item = add_item(db, add_source(db), 1, seen=now - timedelta(days=400))
+    db.execute("UPDATE items SET content_from = 'page' WHERE id = ?", (item,))
+    db.execute(
+        "INSERT INTO item_state (user_id, item_id, read_at) VALUES (1, ?, ?)",
+        (item, db_time(now)),
+    )
+    housekeep(db, now, merge_index=False)
+    assert db.execute("SELECT text_removed_at FROM items").fetchone() == (None,)
+
+    db.execute(
+        "INSERT INTO settings (key, value_json) VALUES ('keep_text_days', '365')"
+    )
+    with caplog.at_level(logging.INFO, logger="feedora.system.housekeeping"):
+        housekeep(db, now, merge_index=False)
+
+    assert db.execute("SELECT text_removed_at FROM items").fetchone() == (db_time(now),)
+    [record] = [r for r in caplog.records if r.message == "Housekeeping done"]
+    assert record.__dict__["fields"]["removed_texts"] == 1
+
+
 def test_a_run_hands_every_free_page_back(world):
     db = world.db
     source = add_source(db)

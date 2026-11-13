@@ -17,6 +17,7 @@ const ITEM: Item = {
 	sources: [{ id: 1, title: "Le Monde", comments_url: null }],
 	text: TEXT,
 	content_from: "page",
+	text_removed: false,
 	has_feed_text: false,
 	lang: "fr",
 	expected_seconds: 100,

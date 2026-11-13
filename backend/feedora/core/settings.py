@@ -30,6 +30,9 @@ log = logging.getLogger(__name__)
 
 # The choices of the Settings page, in minutes: 15 min to 12 h.
 FetchInterval = Literal[15, 30, 60, 120, 360, 720]
+# How long old read articles keep their text, in days: 0 for Forever, else
+# about 6 months, 1 year or 2 years (items/retention.py).
+KeepTextDays = Literal[0, 182, 365, 730]
 Theme = Literal["system", "light", "dark"]
 # The reader's three text sizes.
 ReaderSize = Literal["s", "m", "l"]
@@ -86,6 +89,7 @@ class Settings(BaseModel):
 
     # Instance-wide.
     fetch_interval_minutes: FetchInterval = 30
+    keep_text_days: KeepTextDays = 0
     ai_output_language: AiOutputLanguage = "interface"
     # The signed-in user's.
     theme: Theme = "system"
@@ -97,7 +101,9 @@ class Settings(BaseModel):
 
 
 # Every key not listed here is per user.
-INSTANCE_KEYS = frozenset({"fetch_interval_minutes", "ai_output_language"})
+INSTANCE_KEYS = frozenset(
+    {"fetch_interval_minutes", "keep_text_days", "ai_output_language"}
+)
 USER_KEYS = frozenset(Settings.model_fields) - INSTANCE_KEYS
 
 
@@ -107,6 +113,7 @@ class SettingsChange(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     fetch_interval_minutes: FetchInterval | None = None
+    keep_text_days: KeepTextDays | None = None
     ai_output_language: AiOutputLanguage | None = None
     theme: Theme | None = None
     reader_size: ReaderSize | None = None
@@ -133,12 +140,20 @@ def read_settings(db: sqlite3.Connection, user_id: int) -> Settings:
 
 def fetch_interval(db: sqlite3.Connection) -> timedelta:
     """The fetch loop's interval between two fetches of a source."""
+    return timedelta(minutes=_instance(db, "fetch_interval_minutes"))
+
+
+def keep_text_days(db: sqlite3.Connection) -> KeepTextDays:
+    """How many days old read articles keep their text, 0 for Forever."""
+    return _instance(db, "keep_text_days")
+
+
+def _instance(db: sqlite3.Connection, key: str) -> Any:
+    """The instance setting `key`, or its default."""
     row = db.execute(
-        "SELECT value_json FROM settings"
-        " WHERE user_id IS NULL AND key = 'fetch_interval_minutes'"
+        "SELECT value_json FROM settings WHERE user_id IS NULL AND key = ?", (key,)
     ).fetchone()
-    stored = {"fetch_interval_minutes": json.loads(row[0])} if row else {}
-    return timedelta(minutes=_valid(stored).fetch_interval_minutes)
+    return getattr(_valid({key: json.loads(row[0])} if row else {}), key)
 
 
 def save_settings(db: sqlite3.Connection, user_id: int, change: SettingsChange) -> None:

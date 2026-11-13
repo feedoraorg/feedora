@@ -240,6 +240,7 @@ function article(id: number, sources: Source[]): Item {
 		})),
 		text: "Some text.",
 		content_from: "page",
+		text_removed: false,
 		has_feed_text: false,
 		lang: "en",
 		expected_seconds: 10,

@@ -78,6 +78,7 @@ function item(id: number, fields: Partial<Item> = {}): Item {
 		],
 		text: TEXT,
 		content_from: "page",
+		text_removed: false,
 		has_feed_text: false,
 		lang: "fr",
 		expected_seconds: 100,
@@ -824,6 +825,7 @@ test("Use feed text shows the feed's own text", async ({ page }) => {
 			json: item(1, {
 				text: "Le texte du flux.",
 				content_from: "feed",
+				text_removed: false,
 				has_feed_text: true,
 				expected_seconds: 1,
 			}),

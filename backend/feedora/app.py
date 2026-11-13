@@ -34,6 +34,7 @@ from feedora.filters import routes as filters
 from feedora.items import (
     listing,
     reader,
+    retention,
     saved_searches,
     search,
     state,
@@ -122,6 +123,7 @@ def create_app(config: Config | None = None, static_dir: Path = STATIC_DIR) -> F
     signed_in.include_router(reader.router)
     signed_in.include_router(state.router)
     signed_in.include_router(text_changes.router)
+    signed_in.include_router(retention.router)
     signed_in.include_router(search.router)
     signed_in.include_router(saved_searches.router)
     signed_in.include_router(source_stats.router)

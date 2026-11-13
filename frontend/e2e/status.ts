@@ -48,6 +48,7 @@ export const EMPTY_PAGE: ItemPage = {
 /** Every setting at its default. */
 export const DEFAULT_SETTINGS: Settings = {
 	fetch_interval_minutes: 30,
+	keep_text_days: 0,
 	theme: "system",
 	reader_size: "m",
 	interface_language: "auto",

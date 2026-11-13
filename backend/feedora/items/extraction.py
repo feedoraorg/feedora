@@ -261,7 +261,8 @@ def write_text(
     plain = plain_text(markdown) if markdown else ""
     cursor = db.execute(
         "UPDATE items SET content_from = ?, content_md_z = ?,"
-        " content_len = ?, text_hash = ?, lang = coalesce(?, lang)"
+        " content_len = ?, text_hash = ?, lang = coalesce(?, lang),"
+        " text_removed_at = NULL"
         " WHERE id = ?" + (" AND content_from IS NULL" if pending_only else ""),
         (
             text.content_from,
