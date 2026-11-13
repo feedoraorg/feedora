@@ -483,4 +483,49 @@ def test_other_providers_get_no_anthropic_version():
         return httpx2.Response(200, content=recorded("openrouter"))
 
     listing(handler, "https://openrouter.ai/api/v1")
-    assert "anthropic-version" not in requests[0].headers
+    assert not any("anthropic-version" in request.headers for request in requests)
+
+
+def test_openrouter_s_key_is_checked_before_its_public_list():
+    # Recorded behaviour: OpenRouter's `/models` answers any key, or none, while
+    # `/key` refuses a wrong one.
+    requests = []
+
+    def handler(request):
+        requests.append(request)
+        if request.url.path == "/api/v1/key":
+            if request.headers.get("Authorization") != f"Bearer {KEY}":
+                return httpx2.Response(401, json={"error": {"message": "No auth"}})
+            return httpx2.Response(200, json={"data": {"label": "sk-or-v1-0a1"}})
+        return httpx2.Response(200, content=recorded("openrouter"))
+
+    assert listing(handler, "https://openrouter.ai/api/v1")
+    assert [request.url.path for request in requests] == [
+        "/api/v1/key",
+        "/api/v1/models",
+    ]
+    assert requests[0].headers["Authorization"] == f"Bearer {KEY}"
+
+    async def wrong_key():
+        client = Client(transport=httpx2.MockTransport(handler))
+        try:
+            return await client.models("https://openrouter.ai/api/v1", "sk-or-wrong")
+        finally:
+            await client.aclose()
+
+    requests.clear()
+    with pytest.raises(ProviderError) as error:
+        asyncio.run(wrong_key())
+    assert error.value.code == "ai_bad_key"
+    assert [request.url.path for request in requests] == ["/api/v1/key"]
+
+
+def test_other_hosts_have_no_key_check():
+    requests = []
+
+    def handler(request):
+        requests.append(request)
+        return httpx2.Response(200, content=recorded("openai"))
+
+    listing(handler)
+    assert [request.url.path for request in requests] == ["/v1/models"]

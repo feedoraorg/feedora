@@ -62,6 +62,26 @@ def refused(handler, **options) -> ProviderError:
     return error.value
 
 
+def refused_with_usage(handler, target=TARGET) -> tuple[ProviderError, Usage]:
+    """The error, and the usage the call holds once it ended."""
+    usage = Usage()
+
+    async def run():
+        client = Client(transport=httpx2.MockTransport(handler))
+        try:
+            with pytest.raises(ProviderError) as error:
+                async with aclosing(
+                    client.stream_chat(target, MESSAGES, usage=usage)
+                ) as stream:
+                    async for _ in stream:
+                        pass
+            return error.value
+        finally:
+            await client.aclose()
+
+    return asyncio.run(run()), usage
+
+
 @pytest.mark.parametrize("name", ["openai", "openrouter", "gemini", "ollama"])
 def test_each_provider_s_stream_is_read(name):
     deltas, _ = streamed(answering(recorded(name)))
@@ -176,9 +196,11 @@ def test_an_error_in_the_stream_stops_it_without_its_text():
         b'data: {"choices":[{"delta":{"content":"Le"}}]}\n\n'
         b'data: {"error":{"message":"upstream failed for sk-secret","code":502}}\n\n'
     )
-    error = refused(answering(body))
+    error, usage = refused_with_usage(answering(body))
     assert error.code == "ai_bad_response"
     assert "sk-secret" not in error.detail
+    # The answer had started: the call is billed.
+    assert usage.accepted and usage.tokens_out == 1
 
 
 @pytest.mark.parametrize(
@@ -686,3 +708,56 @@ def test_the_key_is_in_no_error():
         answering(KEY.encode(), 500),
     ):
         assert KEY not in refused(failing).detail
+
+
+def test_an_error_in_the_stream_names_its_class():
+    # Recorded: LM Studio answers 200 and sends a prompt over the loaded
+    # context as the stream's first event.
+    too_long = (
+        b"event: error\n"
+        b'data: {"error":{"message":"Engine protocol predict request returned 400:'
+        b" request (12016 tokens) exceeds the available context size (8192 tokens),"
+        b' try increasing it","type":"exceed_context_size_error"}}\n\n'
+    )
+    error = refused(answering(too_long))
+    assert error.code == "ai_too_long"
+    assert "12016" not in error.detail
+    unknown = b'data: {"error":{"message":"model m not found","code":404}}\n\n'
+    assert refused(answering(unknown)).code == "ai_unknown_model"
+    whole = answering(
+        b'{"error":{"message":"maximum context length is 8192 tokens"}}',
+        headers={"Content-Type": "application/json"},
+    )
+    assert refused(whole).code == "ai_too_long"
+
+
+@pytest.mark.parametrize(
+    ("body", "headers"),
+    [
+        (b'data: {"error":{"message":"overloaded"}}\n\n', SSE),
+        (b'{"error":{"message":"overloaded"}}', {"Content-Type": "application/json"}),
+    ],
+)
+def test_an_error_before_any_chunk_is_a_refusal_that_bills_nothing(body, headers):
+    priced = replace(TARGET, price_in=1.0, price_out=1.0)
+    error, usage = refused_with_usage(answering(body, headers=headers), priced)
+    assert error.code == "ai_bad_response"
+    assert usage == Usage()
+
+
+def test_the_model_that_answered_is_kept():
+    # Recorded: LM Studio answers with the loaded model, whatever was asked.
+    line = b'data: {"model":"google/gemma-4-12b-qat","choices":[{"delta":%s}]}\n\n'
+    body = (
+        line % b'{"content":"Oui"}'
+        + line % b'{},"finish_reason":"stop"'
+        + b"data: [DONE]\n\n"
+    )
+    _, usage = streamed(answering(body), target=replace(TARGET, model="nope/missing"))
+    assert usage.model == "google/gemma-4-12b-qat"
+
+
+def test_the_model_asked_for_is_kept_when_the_provider_names_none():
+    body = b'data: {"choices":[{"delta":{"content":"Oui"}}]}\n\ndata: [DONE]\n\n'
+    _, usage = streamed(answering(body))
+    assert usage.model == "m"

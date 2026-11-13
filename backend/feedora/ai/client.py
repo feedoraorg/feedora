@@ -2,7 +2,8 @@
 
 The key goes as `Authorization: Bearer`, omitted when there is none; a model
 list from Anthropic's own host also carries `anthropic-version`, which its
-native list needs. Redirects are never followed. A provider's base URL may
+native list needs, and a host whose list answers any key has the key checked
+on its own endpoint first. Redirects are never followed. A provider's base URL may
 point at any address, local ones included, since only the signed-in user types
 it (architecture §11.1): unlike the content fetcher, there is no private-address
 block here. Parsing reads only the fields Feedora needs and tolerates each
@@ -48,6 +49,10 @@ PAGE_LIMIT = 1000
 # OpenRouter then lists only its `anthropic/` models.
 ANTHROPIC_HOST = "api.anthropic.com"
 ANTHROPIC_VERSION = "2023-06-01"
+# Hosts whose model list answers without a key, or with a wrong one: the path,
+# under the base URL, that refuses a wrong key (401), checked before the list so
+# that a test catches it. OpenRouter's `/key` describes the key it is sent.
+KEY_CHECKS = {"openrouter.ai": "/key"}
 MAX_MODELS = 5000
 MAX_MODEL_ID_LENGTH = 500
 # From the request to the first text, then between two chunks (§11.1). There
@@ -66,10 +71,11 @@ UNKNOWN_MODEL = re.compile(
     r"|not.?found[^.]{0,40}\bmodel\b",
     re.IGNORECASE,
 )
-# The message, code or type of a 400, 413 or 422 answer that says the prompt is
-# over the model's context, as OpenAI, Anthropic, LM Studio and vLLM word it.
+# The message, code or type of a 400, 413 or 422 answer, or of an error in the
+# stream, that says the prompt is over the model's context, as OpenAI,
+# Anthropic, LM Studio, llama.cpp and vLLM word it.
 TOO_LONG = re.compile(
-    r"context.?length|context.?window|maximum context|too many (input )?tokens"
+    r"context.?(length|window|size)|maximum context|too many (input )?tokens"
     r"|(prompt|input) is too long",
     re.IGNORECASE,
 )
@@ -137,6 +143,10 @@ class Usage:
     reported: bool = False
     # The provider took the call, so it bills it, finished or stopped.
     accepted: bool = False
+    # The model that answered, as the provider names it: a router or a local
+    # server may answer with another than the one asked for. The one asked for
+    # when the provider names none.
+    model: str | None = None
     text: list[str] = field(default_factory=list, repr=False)
 
 
@@ -155,14 +165,18 @@ class Client:
         await self._client.aclose()
 
     async def models(self, base_url: str, key: str | None) -> list[ModelInfo]:
-        """`GET {base}/models`, by id, following Anthropic's pages."""
+        """`GET {base}/models`, by id, following Anthropic's pages, after the
+        key check of a host in `KEY_CHECKS`."""
         models: dict[str, ModelInfo] = {}
         url = f"{base_url}/models"
+        host = httpx2.URL(base_url).host
         headers = {"Accept": "application/json"}
-        if httpx2.URL(base_url).host == ANTHROPIC_HOST:
+        if host == ANTHROPIC_HOST:
             headers["anthropic-version"] = ANTHROPIC_VERSION
         if key:
             headers["Authorization"] = f"Bearer {key}"
+        if (check := KEY_CHECKS.get(host)) is not None:
+            await self._get(f"{base_url}{check}", headers)
         for _ in range(MAX_MODEL_PAGES):
             listed = await self._get_json(url, headers)
             # OpenAI's shape `{"data": [...]}`; a few servers answer the bare list.
@@ -219,7 +233,6 @@ class Client:
             headers=headers,
             timeout=httpx2.Timeout(None, connect=CONNECT_TIMEOUT),
         )
-        accepted = False
         try:
             async with limits.slot(target.provider_id, priority):
                 # Queued calls don't go out once the provider asked for a pause.
@@ -230,7 +243,7 @@ class Client:
                 try:
                     async with asyncio.timeout_at(deadline):
                         await _check_completion(response, target, limits)
-                    accepted = usage.accepted = True
+                    usage.accepted = True
                     async with aclosing(_deltas(response, usage, deadline)) as deltas:
                         async for delta in deltas:
                             yield delta
@@ -246,7 +259,8 @@ class Client:
                 f"It can't be reached ({type(error).__name__})."
             ) from None
         finally:
-            if accepted:
+            # Not when the stream's first chunk was an error (`_deltas`).
+            if usage.accepted:
                 _settle(usage, target, messages)
 
     async def _get_json(self, url: str, headers: Mapping[str, str]) -> Any:
@@ -296,7 +310,7 @@ async def _check_completion(
             if response.status_code != 429:
                 raise
             body = b""
-        error = " | ".join(_error_fields(_json(body)))
+        error = _error_text(_json(body))
         if response.status_code == 429:
             if "insufficient_quota" in error:
                 raise _spending_limit()
@@ -304,17 +318,11 @@ async def _check_completion(
                 target.provider_id, retry_after(response.headers)
             )
             raise _rate_limited(seconds)
-        if UNKNOWN_MODEL.search(error):
-            raise ProviderError(
-                "ai_unknown_model", "It doesn't know this model: choose another."
-            )
+        if (named := _named_error(error)) is not None:
+            raise named
         # The request reached the model: the base URL is right.
-        if response.status_code == 413 or TOO_LONG.search(error):
-            raise ProviderError(
-                "ai_too_long",
-                "The prompt is longer than the model accepts: lower its max input"
-                " tokens.",
-            )
+        if response.status_code == 413:
+            raise _too_long()
         if response.status_code != 404:
             raise ProviderError(
                 "ai_refused",
@@ -322,6 +330,22 @@ async def _check_completion(
                 " model's extra JSON.",
             )
     _check_status(response)
+
+
+def _named_error(error: str) -> ProviderError | None:
+    """The error an error answer's text names, whether it came as a status or
+    in the stream: an unknown model, or a prompt over the model's context."""
+    if UNKNOWN_MODEL.search(error):
+        return ProviderError(
+            "ai_unknown_model", "It doesn't know this model: choose another."
+        )
+    if TOO_LONG.search(error):
+        return _too_long()
+    return None
+
+
+def _error_text(error: Any) -> str:
+    return " | ".join(_error_fields(error))
 
 
 def _error_fields(error: Any, depth: int = 0) -> list[str]:
@@ -348,13 +372,18 @@ async def _deltas(
     """The text of an event stream, or of a whole answer from a server that
     doesn't stream. An answer cut before its end raises `ai_incomplete`: one
     that stopped on a `finish_reason` in `CUT_SHORT`, or ended with neither
-    `[DONE]` nor any finish reason (a few servers send no `[DONE]`)."""
+    `[DONE]` nor any finish reason (a few servers send no `[DONE]`). An error
+    raises the error it names, else `ai_bad_response`; one before any other
+    chunk is the provider refusing the call, as a status would, so the call is
+    no longer `accepted`: it bills nothing."""
     media_type = response.headers.get("Content-Type", "").partition(";")[0].strip()
     if media_type == "application/json":
         async with asyncio.timeout_at(deadline):
             chunk = _json(await _read_capped(response, MAX_STREAM_BYTES))
         if isinstance(chunk, dict) and chunk.get("error"):
-            raise _bad_response("It answered with an error.")
+            usage.accepted = False
+            raise _stream_error(chunk, "It answered with an error.")
+        _read_model(chunk, usage)
         if (text := _text(chunk, "message")) is not None:
             usage.text.append(text)
             yield text
@@ -366,7 +395,7 @@ async def _deltas(
         raise _bad_response("It didn't answer with a stream: check the base URL.")
     loop = asyncio.get_running_loop()
     reads = aiter(response.aiter_bytes())
-    buffer, size, started = b"", 0, False
+    buffer, size, started, answered = b"", 0, False, False
     # The last finish reason, and whether `[DONE]` came: the usage chunk may
     # follow a finish reason, so the answer is judged at its end.
     finished, done = None, False
@@ -396,8 +425,10 @@ async def _deltas(
                 break
             chunk = _json(data)
             if isinstance(chunk, dict) and chunk.get("error"):
-                # Its text isn't relayed: only fixed messages reach the user.
-                raise _bad_response("It stopped with an error.")
+                usage.accepted = answered
+                raise _stream_error(chunk, "It stopped with an error.")
+            answered = True
+            _read_model(chunk, usage)
             _read_usage(chunk, usage)
             finished = _finish_reason(chunk) or finished
             if text := _text(chunk, "delta"):
@@ -405,6 +436,12 @@ async def _deltas(
                 yield text
     if finished in CUT_SHORT or (finished is None and not done):
         raise _incomplete()
+
+
+def _stream_error(chunk: dict, detail: str) -> ProviderError:
+    """The error an error chunk names, else `ai_bad_response` with `detail`:
+    its text isn't relayed, since only fixed messages reach the user."""
+    return _named_error(_error_text(chunk)) or _bad_response(detail)
 
 
 def _json(data: bytes) -> Any:
@@ -435,6 +472,12 @@ def _finish_reason(chunk: Any) -> str | None:
     return reason if isinstance(reason, str) and reason else None
 
 
+def _read_model(chunk: Any, usage: Usage) -> None:
+    model = chunk.get("model") if isinstance(chunk, dict) else None
+    if isinstance(model, str) and 0 < len(model.strip()) <= MAX_MODEL_ID_LENGTH:
+        usage.model = model.strip()
+
+
 def _read_usage(chunk: Any, usage: Usage) -> None:
     reported = chunk.get("usage") if isinstance(chunk, dict) else None
     if not isinstance(reported, dict):
@@ -458,7 +501,9 @@ def _count(value: Any) -> bool:
 def _settle(
     usage: Usage, target: Target, messages: Sequence[Mapping[str, str]]
 ) -> None:
-    """Fill what the provider didn't report: estimated tokens, then the cost."""
+    """Fill what the provider didn't report: the model, estimated tokens, then
+    the cost."""
+    usage.model = usage.model or target.model
     if not usage.reported:
         usage.tokens_in = sum(_estimated(m.get("content", "")) for m in messages)
         usage.tokens_out = _estimated("".join(usage.text))
@@ -580,6 +625,13 @@ def _spending_limit() -> ProviderError:
     return ProviderError(
         "ai_spending_limit",
         "It refused: spending limit or credit reached at the provider.",
+    )
+
+
+def _too_long() -> ProviderError:
+    return ProviderError(
+        "ai_too_long",
+        "The prompt is longer than the model accepts: lower its max input tokens.",
     )
 
 

@@ -28,6 +28,10 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 - Previous and Next work on an article opened by its URL or reloaded, even when the list doesn't hold it (read in Unread, or pages away): they follow the view in the URL.
 - In Settings > AI models & usage, picking a model closes its list, and a ✕ button clears the Model field.
 - Test connection works for Anthropic, which refused to list its models ("answer wasn't understood").
+- Test connection for OpenRouter checks the key, which a wrong one passed since OpenRouter lists its models to anyone.
+- A prompt longer than the model accepts says so, with a link to lower its max input tokens, also when the provider says it inside the answer's stream, as LM Studio does, instead of "It stopped with an error".
+- A call the provider refuses inside the answer's stream, before writing anything, no longer counts in the AI usage.
+- Summaries, chat answers and the AI usage name the model that wrote them, as the provider names it, rather than the one asked for: LM Studio answers with its loaded model whatever name it is sent.
 
 ## 0.1.0 - 2026-11-10
 

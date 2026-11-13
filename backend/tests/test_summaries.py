@@ -438,3 +438,52 @@ def test_an_article_without_a_summary_has_none(app, run, asgi_get):
         return json.loads(reply.body)
 
     assert run(body)["summary"] is None
+
+
+def test_the_summary_names_the_model_that_answered(app, run):
+    # A router or a local server may answer with another model than the one
+    # asked for: the summary and its usage name the one that wrote it.
+    line = {
+        "model": "google/gemma-4-12b-qat",
+        "choices": [{"delta": {"content": OUTPUT}}],
+    }
+    body = f"data: {json.dumps(line)}\n\ndata: [DONE]\n\n".encode()
+
+    def handler(request):
+        return httpx2.Response(
+            200, content=body, headers={"Content-Type": "text/event-stream"}
+        )
+
+    async def body_(db, headers):
+        item = set_up(app, handler)
+        _, answer = await summarize(app, headers, item)
+        models = db.execute("SELECT model FROM llm_usage").fetchall()
+        return answer, stored(db), models
+
+    answer, [row], models = run(body_)
+    assert answer[-1][1]["summary"]["model"] == "google/gemma-4-12b-qat"
+    assert row[4] == "google/gemma-4-12b-qat"
+    assert models == [("google/gemma-4-12b-qat",)]
+
+
+def test_a_prompt_over_the_context_in_the_stream_is_named_and_not_billed(app, run):
+    # Recorded: LM Studio refuses it inside a 200 stream.
+    body = (
+        b"event: error\n"
+        b'data: {"error":{"message":"request (12016 tokens) exceeds the available'
+        b' context size (8192 tokens), try increasing it"}}\n\n'
+    )
+
+    def handler(request):
+        return httpx2.Response(
+            200, content=body, headers={"Content-Type": "text/event-stream"}
+        )
+
+    async def body_(db, headers):
+        item = set_up(app, handler, price_in=1.0, price_out=1.0)
+        _, answer = await summarize(app, headers, item)
+        return answer, usage_rows(db).fetchall()
+
+    answer, usage = run(body_)
+    assert answer[-1][1]["code"] == "ai_too_long"
+    assert usage == []

@@ -170,7 +170,7 @@ async def stream_summary(
         yield event("error", {"code": error.code, "detail": error.detail})
         return
     try:
-        summary = _store(db, target, written, text)
+        summary = _store(db, usage, written, text)
     except sqlite3.Error as error:
         log.error(
             "Summary not stored",
@@ -188,8 +188,10 @@ async def stream_summary(
 
 
 def _store(
-    db: sqlite3.Connection, target: Target, written: Written, text: str
+    db: sqlite3.Connection, usage: Usage, written: Written, text: str
 ) -> ArticleSummary | DiscussionSummary:
+    """Stored with the model that answered, set once the call ended."""
+    assert usage.model is not None
     # As stored, to the second.
     created_at = datetime.now(UTC).replace(microsecond=0)
     with transaction(db):
@@ -202,7 +204,7 @@ def _store(
                 written.kind,
                 written.language.tag,
                 text,
-                target.model,
+                usage.model,
                 written.prompt_hash,
                 written.text_hash,
                 written.prompt.shortened,
@@ -213,7 +215,7 @@ def _store(
         return DiscussionSummary(
             text=text,
             lang=written.language.tag,
-            model=target.model,
+            model=usage.model,
             created_at=created_at,
             other_language=False,
             shortened=written.prompt.shortened,
@@ -221,7 +223,7 @@ def _store(
     return _summary(
         text,
         written.language.tag,
-        target.model,
+        usage.model,
         created_at,
         other_language=False,
         text_changed=False,

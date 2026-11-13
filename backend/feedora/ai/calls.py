@@ -78,7 +78,7 @@ def _record(
             (
                 task.name,
                 target.provider_id,
-                target.model,
+                usage.model,
                 item_id,
                 usage.tokens_in,
                 usage.tokens_out,

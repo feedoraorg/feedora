@@ -239,9 +239,9 @@ async def _stream(
         # Stopped: the client left. Kept once the provider took the call and
         # wrote something, since an empty answer can't be sent back.
         if usage.accepted and answer_text("".join(parts)):
-            _save_quietly(db, target, conversation, parts, usage)
+            _save_quietly(db, conversation, parts, usage)
         raise
-    answer = _answer(target, conversation, parts, usage, "done")
+    answer = _answer(conversation, parts, usage, "done")
     try:
         _save(db, conversation, answer)
     except _Changed as error:
@@ -262,7 +262,6 @@ async def _stream(
 
 
 def _answer(
-    target: Target,
     conversation: _Conversation,
     parts: list[str],
     usage: Usage,
@@ -272,7 +271,7 @@ def _answer(
         role="assistant",
         content=answer_text("".join(parts)),
         status=status,
-        model=target.model,
+        model=usage.model,
         cost=usage.cost,
         created_at=_now(),
         trimmed=conversation.trimmed,
@@ -281,13 +280,12 @@ def _answer(
 
 def _save_quietly(
     db: sqlite3.Connection,
-    target: Target,
     conversation: _Conversation,
     parts: list[str],
     usage: Usage,
 ) -> None:
     try:
-        _save(db, conversation, _answer(target, conversation, parts, usage, "stopped"))
+        _save(db, conversation, _answer(conversation, parts, usage, "stopped"))
     except _Changed:
         pass
     except sqlite3.Error as error:
