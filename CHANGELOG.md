@@ -18,6 +18,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 - Focus, the last button of the reader's toolbar or `f`, hides the sidebar and the list so the article fills the window, from tablet width up. Previous, Next and every action still work; `f`, the button or Escape brings the panes back. It stays on, on that device, until you leave it.
 - The reader's ⋯ menu ends with Settings, set apart from the actions, so a phone reaches Settings without going back to the list, and Back returns to the article. Show the model, in Settings > AI models and off by default, names the model under summaries and chat answers, with Change model, which opens Settings > AI models; coming back from there reopens the chat it was followed from. It is chosen on each device.
 - Delete AI outputs, in Settings > Danger zone, deletes every summary and chat after a confirmation that says how many. Articles and the AI usage stay.
+- Keep article text, in Settings > Sources & filters, removes each night the text, summaries and chat of read articles older than 6 months, 1 year or 2 years; Forever, the default, keeps everything. Unread, starred and saved articles are never touched, and the others keep their title, link and read state, so they still show in lists and title search. Choosing a shorter period first says how many articles, summaries and chats it removes. The reader says when an article's text was removed, and Re-fetch article brings it back.
 
 ### Fixed
 

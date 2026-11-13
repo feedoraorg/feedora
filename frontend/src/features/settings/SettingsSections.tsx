@@ -17,6 +17,7 @@ import { isNetworkError } from "../status/status";
 import { useStatus } from "../status/useStatus";
 import { AccountSection } from "./AccountSection";
 import { DangerZoneSection } from "./DangerZoneSection";
+import { KeepTextRow } from "./KeepText";
 import { LanguageSection } from "./LanguageSection";
 import { Group, Row } from "./Rows";
 import styles from "./Settings.module.css";
@@ -108,6 +109,12 @@ export function SectionContent({
 							/>
 						)}
 					</Row>
+				</Group>
+				<Group title={t("keepText.title")}>
+					<KeepTextRow
+						value={settings.keep_text_days}
+						onChange={(keep_text_days) => onChange({ keep_text_days })}
+					/>
 				</Group>
 				<Group
 					title={t("filters.title")}

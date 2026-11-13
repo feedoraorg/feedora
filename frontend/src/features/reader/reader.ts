@@ -37,12 +37,14 @@ export function isWebUrl(url: string): boolean {
 	return /^https?:\/\//i.test(url);
 }
 
-export type Note = "pending" | "titleOnly" | "pdf" | "shortened";
+export type Note = "pending" | "titleOnly" | "pdf" | "shortened" | "removed";
 
 /** What the reader says about the article's text, if anything. */
 export function textNote(
-	item: Pick<Item, "content_from" | "expected_seconds">,
+	item: Pick<Item, "content_from" | "expected_seconds" | "text_removed">,
 ): Note | null {
+	// Keep article text removed it; Re-fetch article brings it back.
+	if (item.text_removed) return "removed";
 	switch (item.content_from) {
 		case null:
 			return "pending";

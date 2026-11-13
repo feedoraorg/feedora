@@ -292,6 +292,49 @@ test("the fetch interval saves at once", async ({ page }) => {
 	expect(changes).toEqual([{ fetch_interval_minutes: 60 }]);
 });
 
+test("a shorter Keep article text asks first, with what goes", async ({
+	page,
+}) => {
+	await page.setViewportSize(DESKTOP);
+	const changes = await open(page, "/settings#sources", {
+		settings: { keep_text_days: 730 },
+	});
+	const asked: string[] = [];
+	await page.route("/api/settings/text-removal?*", (route) => {
+		asked.push(new URL(route.request().url()).search);
+		return route.fulfill({ json: { articles: 1240, summaries: 35, chats: 1 } });
+	});
+	const keep = page.getByRole("button", { name: /Keep article text/ });
+	await expect(keep).toContainText("2 years");
+
+	// Longer saves at once.
+	await keep.click();
+	await page.getByRole("option", { name: "Forever" }).click();
+	await expect(keep).toContainText("Forever");
+	await expect.poll(() => changes).toEqual([{ keep_text_days: 0 }]);
+
+	// Shorter asks; Cancel keeps the period.
+	await keep.click();
+	await page.getByRole("option", { name: "1 year" }).click();
+	const dialog = page.getByRole("alertdialog", {
+		name: "Remove old article text?",
+	});
+	await expect(dialog).toContainText(
+		"Tonight, 1,240 articles lose their text, with 35 summaries and 1 chat.",
+	);
+	await dialog.getByRole("button", { name: "Cancel" }).click();
+	await expect(dialog).toBeHidden();
+	await expect(keep).toContainText("Forever");
+	expect(changes).toHaveLength(1);
+
+	await keep.click();
+	await page.getByRole("option", { name: "6 months" }).click();
+	await dialog.getByRole("button", { name: "Keep 6 months" }).click();
+	await expect(keep).toContainText("6 months");
+	await expect.poll(() => changes.at(-1)).toEqual({ keep_text_days: 182 });
+	expect(asked).toEqual(["?days=365", "?days=182"]);
+});
+
 test("a change the server refuses is undone and reported", async ({ page }) => {
 	await page.setViewportSize(DESKTOP);
 	await open(page, "/settings#appearance", { failing: true });

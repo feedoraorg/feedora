@@ -4,6 +4,8 @@ import {
 	FETCH_INTERVALS,
 	intervalLabel,
 	isResetConfirmed,
+	isShorter,
+	KEEP_TEXT_DAYS,
 	SECTIONS,
 	sectionOf,
 } from "./sections";
@@ -45,4 +47,19 @@ test("confirms a reset only once the word is typed", () => {
 	expect(isResetConfirmed("")).toBe(false);
 	expect(isResetConfirmed("rese")).toBe(false);
 	expect(isResetConfirmed("reset all")).toBe(false);
+});
+
+test("offers every period the API accepts and asks only before a shorter one", () => {
+	const offered: Record<Settings["keep_text_days"], true> = {
+		0: true,
+		182: true,
+		365: true,
+		730: true,
+	};
+	expect([...KEEP_TEXT_DAYS]).toEqual(Object.keys(offered).map(Number));
+	expect(isShorter(0, 365)).toBe(true);
+	expect(isShorter(730, 182)).toBe(true);
+	expect(isShorter(182, 365)).toBe(false);
+	expect(isShorter(365, 0)).toBe(false);
+	expect(isShorter(365, 365)).toBe(false);
 });

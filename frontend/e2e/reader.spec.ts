@@ -270,11 +270,13 @@ test("the reader notes texts that aren't the full article", async ({
 		item(1, { content_from: "fallback", expected_seconds: 90 }),
 		item(2, { content_from: "pdf", text: null, expected_seconds: 0 }),
 		item(3, { content_from: "none", text: null, expected_seconds: 0 }),
+		item(4, { text_removed: true, text: null, expected_seconds: 0 }),
 	]);
 	for (const [id, note] of [
 		[1, "Shortened version · Open original"],
 		[2, "PDF · Open original"],
 		[3, "Title only · Open original"],
+		[4, "Text removed after its retention period · Open original"],
 	] as const) {
 		await page.goto(`/item/${id}`);
 		const shown = reader(page).getByText(note);

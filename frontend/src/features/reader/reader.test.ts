@@ -13,7 +13,8 @@ test("notes texts that aren't the full article", () => {
 	const note = (
 		content_from: Parameters<typeof textNote>[0]["content_from"],
 		expected_seconds = 120,
-	) => textNote({ content_from, expected_seconds });
+		text_removed = false,
+	) => textNote({ content_from, expected_seconds, text_removed });
 	expect(note(null)).toBe("pending");
 	expect(note("none", 0)).toBe("titleOnly");
 	expect(note("pdf", 0)).toBe("pdf");
@@ -22,6 +23,7 @@ test("notes texts that aren't the full article", () => {
 	expect(note("feed")).toBeNull();
 	expect(note("page", 14)).toBe("shortened");
 	expect(note("feed", 15)).toBeNull();
+	expect(note("page", 0, true)).toBe("removed");
 });
 
 test("the discussion is the first web page an appearance links to", () => {

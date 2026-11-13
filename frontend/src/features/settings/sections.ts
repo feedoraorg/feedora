@@ -26,6 +26,20 @@ export const FETCH_INTERVALS = [
 	15, 30, 60, 120, 360, 720,
 ] as const satisfies readonly FetchInterval[];
 
+export type KeepTextDays = Settings["keep_text_days"];
+
+/** The periods old read articles keep their text, in days, Forever (0) first:
+    every one the API accepts. */
+export const KEEP_TEXT_DAYS = [
+	0, 182, 365, 730,
+] as const satisfies readonly KeepTextDays[];
+
+/** Whether going from `from` to `to` removes text that `from` keeps, which
+    asks first. */
+export function isShorter(from: KeepTextDays, to: KeepTextDays): boolean {
+	return to !== 0 && (from === 0 || to < from);
+}
+
 /** "15 min" under an hour, else "2 h". */
 export function intervalLabel(minutes: FetchInterval): string {
 	return minutes < 60
