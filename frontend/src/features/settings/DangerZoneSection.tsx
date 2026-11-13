@@ -1,21 +1,32 @@
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { useLocale } from "react-aria-components";
 import { routeUrl } from "../../app/router";
 import { ApiError, api } from "../../lib/api";
-import { t } from "../../lib/i18n";
+import { plural, t } from "../../lib/i18n";
 import { Button, DownloadButton } from "../../ui/Button";
 import { Dialog, DialogActions, DialogTrigger } from "../../ui/Dialog";
 import { TextField } from "../../ui/TextField";
+import { showToast } from "../../ui/toasts";
 import { CurrentPassword, FormError, messageOf } from "./AccountSection";
 import { Group, Row } from "./Rows";
 import styles from "./Settings.module.css";
 import { isResetConfirmed } from "./sections";
 
-/** Reset Feedora. */
+/** Delete AI outputs and Reset Feedora. */
 export function DangerZoneSection() {
 	return (
 		<Group>
+			<Row label={t("aiOutputs.title")} help={t("aiOutputs.help")}>
+				{() => (
+					<DialogTrigger>
+						<Button variant="danger">{t("aiOutputs.title")}</Button>
+						<Dialog title={t("aiOutputs.confirmTitle")} role="alertdialog">
+							{(close) => <DeleteOutputs onDone={close} />}
+						</Dialog>
+					</DialogTrigger>
+				)}
+			</Row>
 			<Row label={t("reset.title")} help={t("reset.help")}>
 				{() => (
 					<DialogTrigger>
@@ -27,6 +38,60 @@ export function DangerZoneSection() {
 				)}
 			</Row>
 		</Group>
+	);
+}
+
+/** How many summaries and chats go, then Delete. Every query is refreshed
+    after, so no article shows a summary or chat that is gone. */
+function DeleteOutputs({ onDone }: { onDone: () => void }) {
+	const { locale } = useLocale();
+	const queryClient = useQueryClient();
+	const counts = useQuery({
+		queryKey: ["ai-outputs"],
+		queryFn: ({ signal }) => api("get", "/api/ai/outputs", { signal }),
+		gcTime: 0,
+	});
+	const remove = useMutation({
+		mutationFn: () => api("delete", "/api/ai/outputs"),
+		networkMode: "always",
+		onSuccess: () => {
+			onDone();
+			showToast(t("aiOutputs.deleted"));
+			return queryClient.invalidateQueries();
+		},
+	});
+	const data = counts.data;
+	const none = data !== undefined && data.summaries + data.chats === 0;
+	const error = remove.isError
+		? messageOf(remove.error, locale)
+		: counts.isError
+			? messageOf(counts.error, locale)
+			: null;
+	return (
+		<div className={styles.form}>
+			{data && (
+				<p>
+					{none
+						? t("aiOutputs.none")
+						: t("aiOutputs.text", {
+								summaries: plural("aiOutputs.summaries", data.summaries),
+								chats: plural("aiOutputs.chats", data.chats),
+							})}
+				</p>
+			)}
+			{error && <FormError>{error}</FormError>}
+			<DialogActions>
+				<Button onPress={onDone}>{t("dialog.cancel")}</Button>
+				<Button
+					variant="danger"
+					isDisabled={data === undefined || none}
+					isPending={remove.isPending}
+					onPress={() => remove.mutate()}
+				>
+					{t("aiOutputs.delete")}
+				</Button>
+			</DialogActions>
+		</div>
 	);
 }
 

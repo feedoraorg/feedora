@@ -17,6 +17,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 - Settings > AI models & usage shows the AI calls of this month and the previous 5, one month at a time, by model setting, as the model settings group them (Text generation, which counts summaries and discussion summaries, and Chat): calls, estimated cost in USD, and input and output tokens, with a total. A cost is unknown when no price applies, or "At least" when only some calls had one. The System page shows this month's AI usage and the version (hash) of each task's prompt.
 - Focus, the last button of the reader's toolbar or `f`, hides the sidebar and the list so the article fills the window, from tablet width up. Previous, Next and every action still work; `f`, the button or Escape brings the panes back. It stays on, on that device, until you leave it.
 - The reader's ⋯ menu ends with Settings, set apart from the actions, so a phone reaches Settings without going back to the list, and Back returns to the article. Show the model, in Settings > AI models and off by default, names the model under summaries and chat answers, with Change model, which opens Settings > AI models; coming back from there reopens the chat it was followed from. It is chosen on each device.
+- Delete AI outputs, in Settings > Danger zone, deletes every summary and chat after a confirmation that says how many. Articles and the AI usage stay.
 
 ### Fixed
 

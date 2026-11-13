@@ -10,6 +10,11 @@ export type AccountChange = {
 	current_password: string;
 };
 
+export type AiOutputs = {
+	summaries: number;
+	chats: number;
+};
+
 export type AiUsage = {
 	months: MonthUsage[];
 };
@@ -1124,6 +1129,20 @@ export interface paths {
 			query: never;
 			body: never;
 			response: AiUsage;
+		};
+	};
+	"/api/ai/outputs": {
+		get: {
+			path: never;
+			query: never;
+			body: never;
+			response: AiOutputs;
+		};
+		delete: {
+			path: never;
+			query: never;
+			body: never;
+			response: null;
 		};
 	};
 }
