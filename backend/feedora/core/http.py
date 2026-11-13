@@ -13,6 +13,12 @@ site refuses Feedora (`or_browser`), or be made as a browser at once
 first one every site sees. `FEEDORA_FALLBACK_USER_AGENT` changes the browser's
 User-Agent or turns this off.
 
+Requests to one host start at least HOST_INTERVAL apart, whatever they are for.
+The loops' own page fetches (`in_bulk`) also leave a host alone once it has
+refused several in a row: for 15 minutes, twice as long each time it goes on,
+or as long as its `Retry-After` asks. A fetch a person asked for is never held
+back this way.
+
 The SSRF guard refuses private and local addresses, with no allowlist. A host is
 resolved once, every address is checked, and the connection goes to a checked
 address while TLS and the Host header keep the hostname, so DNS rebinding between
@@ -26,6 +32,7 @@ import ipaddress
 import platform
 import re
 import socket
+import time
 from collections.abc import AsyncGenerator, Awaitable, Callable, Iterable, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
@@ -63,6 +70,17 @@ TOTAL_TIMEOUT = 30.0
 MAX_REDIRECTS = 5
 MAX_CONCURRENT = 8
 MAX_PER_HOST = 2
+# Between the starts of two requests to one host, in seconds.
+HOST_INTERVAL = 1.0
+# The answers by which a host refuses a page it would give a reader: a bot
+# check, a rate limit or an overload.
+REFUSALS = frozenset({401, 403, 406, 429, 503})
+# In-bulk fetches refused in a row before the host is left alone.
+REFUSALS_BEFORE_PAUSE = 3
+# How long it is left alone the first time, doubled each time it refuses
+# again, up to MAX_PAUSE; a success ends the count.
+PAUSE = 15 * 60.0
+MAX_PAUSE = 12 * 60 * 60.0
 MB = 1024 * 1024
 
 
@@ -91,6 +109,15 @@ class UnsupportedContentType(FetchError):
 
 class BlockedAddress(FetchError):
     """The URL leads to a private or local address."""
+
+
+class Unreachable(FetchError):
+    """No answer came: a timeout or a network failure, which may not last."""
+
+
+class HostPaused(FetchError):
+    """Not asked: the host refused several fetches in a row and is left alone
+    for now."""
 
 
 @dataclass(frozen=True)
@@ -143,6 +170,7 @@ class Fetcher:
             mounts=mounts,
         )
         self._limiter = _Limiter()
+        self._refusals: dict[str, _Refusals] = {}
 
     async def aclose(self) -> None:
         await self._client.aclose()
@@ -155,13 +183,64 @@ class Fetcher:
         *,
         as_browser: bool = False,
         or_browser: frozenset[int] = frozenset(),
+        in_bulk: bool = False,
     ) -> Fetched:
         """GETs `url`. Any status is returned; only a failure to get one raises.
+
+        `in_bulk` is for a fetch a loop makes among many to the same host: it
+        raises HostPaused without a request while the host is left alone, and
+        its answer counts toward that.
 
         `as_browser` sends the browser identity. `or_browser` names the statuses
         after which the fetch is tried once more as a browser: that answer is
         returned when it is a success, marked `as_browser`, else the first one.
         Without a browser identity, both are ignored."""
+        if not in_bulk:
+            return await self._fetch_as(url, purpose, headers, as_browser, or_browser)
+        try:
+            host = httpx2.URL(url).host
+        except httpx2.InvalidURL as error:
+            raise FetchError(f"Invalid URL: {error}") from error
+        if self._paused(host):
+            raise HostPaused(f"{host} refused several requests: left alone for now")
+        fetched = await self._fetch_as(url, purpose, headers, as_browser, or_browser)
+        self._note(host, fetched)
+        return fetched
+
+    def _paused(self, host: str) -> bool:
+        state = self._refusals.get(host)
+        return state is not None and state.until > self._limiter.now()
+
+    def _note(self, host: str, fetched: Fetched) -> None:
+        """Counts an in-bulk answer: the host is left alone after
+        REFUSALS_BEFORE_PAUSE refusals in a row, and a success forgets them."""
+        if 200 <= fetched.status < 400:
+            self._refusals.pop(host, None)
+            return
+        state = self._refusals.setdefault(host, _Refusals())
+        if fetched.status not in REFUSALS:
+            state.count = 0
+            return
+        state.count += 1
+        if state.count < REFUSALS_BEFORE_PAUSE:
+            return
+        asked = fetched.headers.get("Retry-After", "").strip()
+        if asked.isascii() and asked.isdigit() and len(asked) <= 6:
+            delay = float(asked)
+        else:
+            delay = PAUSE * 2**state.pauses
+        state.count = 0
+        state.pauses += 1
+        state.until = self._limiter.now() + min(max(delay, PAUSE), MAX_PAUSE)
+
+    async def _fetch_as(
+        self,
+        url: str,
+        purpose: Purpose,
+        headers: Mapping[str, str] | None,
+        as_browser: bool,
+        or_browser: frozenset[int],
+    ) -> Fetched:
         browser = self._browser_headers(headers)
         if browser is None:
             return await self._fetch_once(url, purpose, headers)
@@ -205,9 +284,11 @@ class Fetcher:
                 async with asyncio.timeout(TOTAL_TIMEOUT):
                     return await self._fetch(url, purpose, headers)
             except TimeoutError as error:
-                raise FetchError(
+                raise Unreachable(
                     f"No complete response in {TOTAL_TIMEOUT:g} s"
                 ) from error
+            except httpx2.TransportError as error:
+                raise Unreachable(str(error) or type(error).__name__) from error
             except httpx2.HTTPError as error:
                 raise FetchError(str(error) or type(error).__name__) from error
 
@@ -495,13 +576,41 @@ def mask_url(url: str) -> str:
     return f"{scheme}{path}{question}{query}{hash_}{fragment}"
 
 
+@dataclass
+class _Refusals:
+    """A host's in-bulk refusals: those in a row, how many times it was left
+    alone since it last answered, and until when it is, on the limiter's clock."""
+
+    count: int = 0
+    pauses: int = 0
+    until: float = 0.0
+
+
 class _Limiter:
-    """At most MAX_CONCURRENT fetches overall and MAX_PER_HOST per host. A fetch
-    counts against the host it starts at, wherever its redirects lead."""
+    """At most MAX_CONCURRENT fetches overall and MAX_PER_HOST per host, whose
+    starts are HOST_INTERVAL apart. A fetch counts against the host it starts
+    at, wherever its redirects lead."""
 
     def __init__(self) -> None:
         self._overall = asyncio.Semaphore(MAX_CONCURRENT)
         self._hosts: dict[str, tuple[asyncio.Semaphore, int]] = {}
+        # When each host may next be asked; hosts not asked lately have none.
+        self._next: dict[str, float] = {}
+        # The clock and the wait, which tests replace.
+        self.now: Callable[[], float] = time.monotonic
+        self.sleep: Callable[[float], Awaitable[object]] = asyncio.sleep
+
+    async def _turn(self, host: str) -> None:
+        """Waits for the host's turn, and books the next one."""
+        if HOST_INTERVAL <= 0:
+            return
+        now = self.now()
+        if len(self._next) > 1024:
+            self._next = {h: at for h, at in self._next.items() if at > now}
+        at = max(now, self._next.get(host, now))
+        self._next[host] = at + HOST_INTERVAL
+        if at > now:
+            await self.sleep(at - now)
 
     @asynccontextmanager
     async def slot(self, host: str) -> AsyncGenerator[None]:
@@ -509,9 +618,12 @@ class _Limiter:
         semaphore = semaphore or asyncio.Semaphore(MAX_PER_HOST)
         self._hosts[host] = (semaphore, users + 1)
         try:
-            # The host first, so a fetch queued behind its host holds no overall slot.
-            async with semaphore, self._overall:
-                yield
+            # The host first, so a fetch queued behind its host, or waiting for
+            # its turn, holds no overall slot.
+            async with semaphore:
+                await self._turn(host)
+                async with self._overall:
+                    yield
         finally:
             semaphore, users = self._hosts[host]
             if users == 1:

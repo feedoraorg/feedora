@@ -2,13 +2,14 @@ import asyncio
 import hashlib
 import sqlite3
 from dataclasses import dataclass
+from datetime import timedelta
 
 import httpx2
 import pytest
 from articles import NOW
 from starlette.datastructures import State
 
-from feedora.core.db import start_database
+from feedora.core.db import db_time, start_database
 from feedora.core.http import Fetcher
 from feedora.core.jobs import Pass
 from feedora.filters.hidden import restore_items
@@ -992,3 +993,236 @@ def test_page_as_browser_follows_the_first_source_that_brought_the_article(world
     assert extraction.page_as_browser(world.db, item_id, ARTICLE_URL)
     assert not extraction.page_as_browser(world.db, item_id, "https://other.example/")
     assert not extraction.page_as_browser(world.db, item_id + 1, ARTICLE_URL)
+
+
+# A feed text much longer than the page's
+
+
+def test_a_page_that_gives_a_part_of_a_long_feed_text_falls_back_to_it(world):
+    opening = f"<p>{PARAGRAPH}</p>"
+    whole = opening + "".join(
+        f"<p>Part {n} of the article, which only the feed carries whole. {SECOND}</p>"
+        for n in range(20)
+    )
+    item_id = add_item(world.db, add_source(world.db), content=whole)
+    teaser = page(opening + "<p>The rest is for subscribers. Subscribe to read on.</p>")
+
+    world.run(Site({ARTICLE_URL: httpx2.Response(200, headers=HTML, content=teaser)}))
+
+    text = stored(world.db, item_id)
+    assert text["content_from"] == "fallback"
+    assert "Part 19 of the article" in text["text"]
+
+
+def test_a_page_keeps_its_text_when_the_feed_text_is_not_twice_as_long(world):
+    body = "".join(f"<p>Paragraph {n}. {PARAGRAPH}</p>" for n in range(10))
+    longer = body + "".join(f"<p>More {n}. {SECOND}</p>" for n in range(4))
+    item_id = add_item(world.db, add_source(world.db), content=longer)
+
+    world.run(
+        Site({ARTICLE_URL: httpx2.Response(200, headers=HTML, content=page(body))})
+    )
+
+    assert stored(world.db, item_id)["content_from"] == "page"
+
+
+# Another try for a page that could not be had
+
+
+class Clock:
+    def __init__(self) -> None:
+        self.now = NOW
+
+    def __call__(self):
+        return self.now
+
+
+class Answers(Site):
+    """Answers each URL with the next of its queued responses, the last one
+    repeated."""
+
+    def __call__(self, request: httpx2.Request) -> httpx2.Response:
+        self.requests.append(str(request.url))
+        queue = self.answers.get(str(request.url))
+        if not queue:
+            return httpx2.Response(404, headers=HTML, content=b"Not found")
+        answer = queue.pop(0) if len(queue) > 1 else queue[0]
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+
+def run_at(world, site, clock, times: int = 1) -> list[Pass]:
+    """Passes of a loop on `clock`, which keeps its fetcher between them."""
+
+    async def passes():
+        world.state.fetcher = Fetcher(transport=httpx2.MockTransport(site))
+        loop = ExtractLoop(world.state, now=clock)
+        try:
+            return [await loop.run_pass() for _ in range(times)]
+        finally:
+            await world.state.fetcher.aclose()
+
+    return asyncio.run(passes())
+
+
+def retry(db, item_id):
+    return db.execute(
+        "SELECT page_retry_at, page_tries FROM items WHERE id = ?", (item_id,)
+    ).fetchone()
+
+
+OK = httpx2.Response(200, headers=HTML, content=ARTICLE)
+MINUTE = timedelta(minutes=1)
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        httpx2.Response(429),
+        httpx2.Response(403),
+        httpx2.Response(406),
+        httpx2.Response(503),
+        httpx2.ConnectError("no route"),
+        httpx2.ReadTimeout("slow"),
+    ],
+)
+def test_a_page_refused_for_now_is_asked_again_half_an_hour_later(world, answer):
+    item_id = add_item(world.db, add_source(world.db), content="<p>The feed text</p>")
+    site = Answers({ARTICLE_URL: [answer, OK]})
+    clock = Clock()
+
+    [first] = run_at(world, site, clock)
+
+    # The feed text shows meanwhile.
+    assert stored(world.db, item_id)["content_from"] == "fallback"
+    assert retry(world.db, item_id) == (db_time(NOW + 30 * MINUTE), 1)
+    assert first == Pass(next_check=30 * 60.0)
+
+    clock.now = NOW + 29 * MINUTE
+    run_at(world, site, clock)
+    assert len(site.requests) == 1
+
+    clock.now = NOW + 30 * MINUTE
+    [done] = run_at(world, site, clock)
+
+    text = stored(world.db, item_id)
+    assert text["content_from"] == "page" and PARAGRAPH in text["text"]
+    assert found(world.db, "headings") == [item_id]
+    assert retry(world.db, item_id) == (None, 0)
+    assert done == Pass()
+
+
+def test_a_page_that_never_comes_is_asked_three_times_in_all(world):
+    item_id = add_item(world.db, add_source(world.db), content="<p>The feed text</p>")
+    site = Answers({ARTICLE_URL: [httpx2.Response(429)]})
+    clock = Clock()
+
+    run_at(world, site, clock)
+    clock.now = NOW + timedelta(minutes=30)
+    run_at(world, site, clock)
+    assert retry(world.db, item_id) == (db_time(clock.now + timedelta(hours=3)), 2)
+
+    clock.now += timedelta(hours=3)
+    [last] = run_at(world, site, clock)
+    clock.now += timedelta(days=1)
+    run_at(world, site, clock)
+
+    assert len(site.requests) == 3
+    assert retry(world.db, item_id) == (None, 0)
+    text = stored(world.db, item_id)
+    assert (text["content_from"], text["text"]) == ("fallback", "The feed text")
+    assert last == Pass()
+
+
+@pytest.mark.parametrize("status", [404, 410, 401])
+def test_a_page_that_is_not_there_is_not_asked_again(world, status):
+    item_id = add_item(world.db, add_source(world.db), content="<p>The feed text</p>")
+
+    [done] = run_at(world, Answers({ARTICLE_URL: [httpx2.Response(status)]}), Clock())
+
+    assert retry(world.db, item_id) == (None, 0)
+    assert done == Pass()
+
+
+def test_a_title_only_article_gets_its_text_at_another_try(world):
+    item_id = add_item(world.db, add_source(world.db))
+    site = Answers({ARTICLE_URL: [httpx2.Response(503), OK]})
+    clock = Clock()
+
+    run_at(world, site, clock)
+    assert stored(world.db, item_id)["content_from"] == "none"
+
+    clock.now = NOW + timedelta(hours=1)
+    run_at(world, site, clock)
+
+    assert stored(world.db, item_id)["content_from"] == "page"
+
+
+def test_a_text_the_reader_chose_is_not_replaced_by_another_try(world):
+    item_id = add_item(world.db, add_source(world.db), content="<p>The feed text</p>")
+    site = Answers({ARTICLE_URL: [httpx2.Response(429), OK]})
+    clock = Clock()
+    run_at(world, site, clock)
+
+    # As Use feed text and Re-fetch article write it.
+    chosen = extraction.Text("feed", "The reader's choice")
+    extraction.write_text(world.db, item_id, "A post", chosen, pending_only=False)
+    clock.now = NOW + timedelta(hours=1)
+    run_at(world, site, clock)
+
+    assert len(site.requests) == 1
+    assert stored(world.db, item_id)["text"] == "The reader's choice"
+
+
+def test_another_try_that_gives_too_little_keeps_the_feed_text(world):
+    feed = f"<p>{PARAGRAPH}</p><p>{SECOND}</p>"
+    item_id = add_item(world.db, add_source(world.db), content=feed)
+    stub = httpx2.Response(200, headers=HTML, content=page("<p>Enable JavaScript.</p>"))
+    site = Answers({ARTICLE_URL: [httpx2.Response(429), stub]})
+    clock = Clock()
+
+    run_at(world, site, clock)
+    clock.now = NOW + timedelta(hours=1)
+    run_at(world, site, clock)
+
+    assert stored(world.db, item_id)["content_from"] == "fallback"
+    assert retry(world.db, item_id) == (None, 0)
+
+
+# One host at a time
+
+
+def test_a_pass_takes_two_articles_of_a_host_and_goes_on_with_other_hosts(world):
+    source_id = add_source(world.db)
+    busy = [f"https://busy.example.com/{n}" for n in range(30)]
+    others = [f"https://site{n}.example.org/post" for n in range(3)]
+    # The other hosts' articles are the oldest: behind 30 of one host.
+    for n, url in enumerate(others + busy):
+        add_item(world.db, source_id, url=url, guid=f"g{n}")
+    site = Site({url: OK for url in busy + others})
+
+    [first] = world.run(site)
+
+    assert sorted(site.requests) == sorted([busy[-1], busy[-2], *others])
+    assert first == Pass(backlog=28, next_check=0)
+
+
+def test_a_host_that_keeps_refusing_is_left_alone_and_its_articles_wait(world):
+    source_id = add_source(world.db)
+    urls = [f"https://closed.example.com/{n}" for n in range(8)]
+    ids = [
+        add_item(world.db, source_id, url=url, guid=url, content="<p>The feed text</p>")
+        for url in urls
+    ]
+    site = Site({url: httpx2.Response(403) for url in urls})
+    clock = Clock()
+
+    run_at(world, site, clock, times=4)
+
+    # Three refusals, then no more requests: every article shows its feed text
+    # and waits for another try.
+    assert len(site.requests) == 3
+    for item_id in ids:
+        assert stored(world.db, item_id)["content_from"] == "fallback"
+        assert retry(world.db, item_id) == (db_time(NOW + 30 * MINUTE), 1)

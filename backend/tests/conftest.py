@@ -12,6 +12,7 @@ from feedora.app import create_app
 from feedora.auth.accounts import create_account
 from feedora.auth.passwords import hash_password
 from feedora.auth.sessions import COOKIE_NAME, create_session
+from feedora.core import http
 from feedora.core.config import load_config
 from feedora.core.db import transaction
 
@@ -26,6 +27,13 @@ def restore_logging():
     yield
     root.handlers[:] = handlers
     root.setLevel(level)
+
+
+@pytest.fixture(autouse=True)
+def no_wait_between_requests(monkeypatch):
+    """Tests ask one host many times in a row: without the politeness wait,
+    which test_http.py tests on a clock of its own."""
+    monkeypatch.setattr(http, "HOST_INTERVAL", 0.0)
 
 
 @dataclass(frozen=True)

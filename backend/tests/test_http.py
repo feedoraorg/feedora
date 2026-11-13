@@ -555,3 +555,201 @@ def test_a_custom_browser_identity_is_sent():
 )
 def test_same_site(url, other, same):
     assert http.same_site(url, other) is same
+
+
+# Politeness: one host at a time, and a host that keeps refusing
+
+
+class FakeTime:
+    """A clock that only the limiter's own waits move."""
+
+    def __init__(self) -> None:
+        self.now = 1000.0
+        self.waits: list[float] = []
+
+    def __call__(self) -> float:
+        return self.now
+
+    async def sleep(self, seconds: float) -> None:
+        self.waits.append(seconds)
+        self.now += seconds
+
+
+def polite(handler, monkeypatch, interval: float = 1.0):
+    """A fetcher on a fake clock, with the wait between requests to one host."""
+    monkeypatch.setattr(http, "HOST_INTERVAL", interval)
+    fetcher = Fetcher(transport=httpx2.MockTransport(handler))
+    clock = FakeTime()
+    fetcher._limiter.now = clock
+    fetcher._limiter.sleep = clock.sleep
+    return fetcher, clock
+
+
+def ok(request):
+    return httpx2.Response(200, text="<rss/>")
+
+
+def test_requests_to_one_host_start_a_second_apart(monkeypatch):
+    async def run():
+        fetcher, clock = polite(ok, monkeypatch)
+        try:
+            urls = [f"https://feed.example.com/{n}" for n in range(4)]
+            await asyncio.gather(*(fetcher.fetch(url, Purpose.PAGE) for url in urls))
+            return clock
+        finally:
+            await fetcher.aclose()
+
+    clock = asyncio.run(run())
+
+    # The first at once, each other a second after the one before.
+    assert clock.waits == [1.0, 1.0, 1.0]
+    assert clock.now == 1003.0
+
+
+def test_other_hosts_do_not_wait_for_each_other(monkeypatch):
+    async def run():
+        fetcher, clock = polite(ok, monkeypatch)
+        try:
+            urls = [f"https://site{n}.example.com/feed" for n in range(4)]
+            await asyncio.gather(*(fetcher.fetch(url, Purpose.FEED) for url in urls))
+            return clock
+        finally:
+            await fetcher.aclose()
+
+    assert asyncio.run(run()).waits == []
+
+
+def test_a_host_asked_long_ago_is_asked_at_once(monkeypatch):
+    async def run():
+        fetcher, clock = polite(ok, monkeypatch)
+        try:
+            await fetcher.fetch("https://feed.example.com/1", Purpose.FEED)
+            clock.now += 5
+            await fetcher.fetch("https://feed.example.com/2", Purpose.FEED)
+            return clock
+        finally:
+            await fetcher.aclose()
+
+    assert asyncio.run(run()).waits == []
+
+
+def refusing(status=403, headers=None):
+    asked = []
+
+    def handler(request):
+        asked.append(str(request.url))
+        return httpx2.Response(status, headers=headers)
+
+    return asked, handler
+
+
+async def bulk(fetcher, n: int):
+    """The outcome of `n` in-bulk page fetches to one host, one after the other."""
+    outcomes = []
+    for k in range(n):
+        try:
+            fetched = await fetcher.fetch(
+                f"https://news.example.com/{k}", Purpose.PAGE, in_bulk=True
+            )
+            outcomes.append(fetched.status)
+        except http.HostPaused:
+            outcomes.append("paused")
+    return outcomes
+
+
+def test_a_host_that_refuses_three_in_a_row_is_left_alone(monkeypatch):
+    asked, handler = refusing()
+
+    async def run():
+        fetcher, clock = polite(handler, monkeypatch, interval=0)
+        try:
+            first = await bulk(fetcher, 5)
+            # A fetch a person asked for is still made.
+            person = await fetcher.fetch("https://news.example.com/x", Purpose.PAGE)
+            clock.now += http.PAUSE + 1
+            return first, person.status, await bulk(fetcher, 4)
+        finally:
+            await fetcher.aclose()
+
+    first, person, later = asyncio.run(run())
+
+    assert first == [403, 403, 403, "paused", "paused"]
+    assert person == 403
+    # Asked again after 15 minutes, then left alone for twice as long.
+    assert later == [403, 403, 403, "paused"]
+    assert len(asked) == 3 + 1 + 3
+
+
+def test_the_pause_doubles_while_the_host_goes_on_refusing(monkeypatch):
+    _asked, handler = refusing(429)
+
+    async def run():
+        fetcher, clock = polite(handler, monkeypatch, interval=0)
+        try:
+            await bulk(fetcher, 3)
+            clock.now += http.PAUSE + 1
+            await bulk(fetcher, 3)
+            clock.now += http.PAUSE + 1
+            still = await bulk(fetcher, 1)
+            clock.now += http.PAUSE
+            return still, await bulk(fetcher, 1)
+        finally:
+            await fetcher.aclose()
+
+    assert asyncio.run(run()) == (["paused"], [429])
+
+
+def test_a_pause_lasts_as_long_as_retry_after_asks(monkeypatch):
+    _asked, handler = refusing(429, {"Retry-After": "3600"})
+
+    async def run():
+        fetcher, clock = polite(handler, monkeypatch, interval=0)
+        try:
+            await bulk(fetcher, 3)
+            clock.now += 3599
+            before = await bulk(fetcher, 1)
+            clock.now += 2
+            return before, await bulk(fetcher, 1)
+        finally:
+            await fetcher.aclose()
+
+    assert asyncio.run(run()) == (["paused"], [429])
+
+
+def test_a_success_or_another_answer_ends_the_count_of_refusals(monkeypatch):
+    answers = [403, 403, 200, 403, 403, 404, 403, 403, 403]
+
+    def handler(request):
+        return httpx2.Response(answers.pop(0), text="x")
+
+    async def run():
+        fetcher, _ = polite(handler, monkeypatch, interval=0)
+        try:
+            return await bulk(fetcher, 10)
+        finally:
+            await fetcher.aclose()
+
+    assert asyncio.run(run()) == [403, 403, 200, 403, 403, 404, 403, 403, 403, "paused"]
+
+
+def test_fetches_not_in_bulk_never_pause_a_host(monkeypatch):
+    _asked, handler = refusing()
+
+    async def run():
+        fetcher, _ = polite(handler, monkeypatch, interval=0)
+        try:
+            for n in range(5):
+                await fetcher.fetch(f"https://news.example.com/{n}", Purpose.PAGE)
+            return await bulk(fetcher, 1)
+        finally:
+            await fetcher.aclose()
+
+    assert asyncio.run(run()) == [403]
+
+
+def test_no_answer_is_unreachable():
+    def handler(request):
+        raise httpx2.ConnectError("refused")
+
+    with pytest.raises(http.Unreachable):
+        fetch(handler)

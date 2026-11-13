@@ -21,7 +21,15 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 - Keep article text, in Settings > Sources & filters, removes each night the text, summaries and chat of read articles older than 6 months, 1 year or 2 years; Forever, the default, keeps everything. Unread, starred and saved articles are never touched, and the others keep their title, link and read state, so they still show in lists and title search. Choosing a shorter period first says how many articles, summaries and chats it removes. The reader says when an article's text was removed, and Re-fetch article brings it back.
 - Feeds of sites that refuse feed readers can be added, such as marianne.net or usinenouvelle.com, which answer 403 to anything but a browser. Feedora still asks as itself first; when a feed refuses, it asks once more as a browser and then reads that source this way, its articles on the same site included. The System page says which sources are read as a browser. `FEEDORA_FALLBACK_USER_AGENT` changes the browser's User-Agent, or turns this off with `off`. A site that refuses a browser too now says "This site doesn't allow feed readers" instead of "couldn't be reached".
 
+### Changed
+
+- Feedora asks one site at most once a second, where it sent a site's whole feed of articles within seconds. A site with 200 new articles now takes over 3 minutes to read; the others are read meanwhile. A site that refuses 3 article pages in a row (403, 429 and the like) is left alone for 15 minutes, twice as long each time it goes on, or as long as it asks.
+
 ### Fixed
+
+- An article whose page was refused for a moment, by a rate limit or a site that didn't answer, no longer keeps the feed's summary for good: Feedora asks for the page again 30 minutes later, then 3 hours after that, and shows the feed's text meanwhile.
+- An article whose feed carries its whole text shows it, where the page gives only the opening before a paywall: a feed text at least twice as long as the page's, and long itself, is the one kept.
+- A slow or refusing site no longer holds back the text of every other site's articles: each round takes at most 2 articles of one site.
 
 - On a phone, double-tapping an image in an article opens the previous or next article, as anywhere else in the text, instead of opening the image. A single tap still opens it, a moment later, once no second tap has come.
 - Deleting a filter rule and showing its articles again no longer shows those another enabled rule matches: they stay hidden, now under that rule, and Settings says so.

@@ -6,14 +6,22 @@ source set to "Feed", and for a post that links back to its own platform, such
 as an Ask HN post whose page is its discussion. A page that fails, yields less
 text than the feed carries when that is too little, or is a short page that
 shares next to none of the feed text's words, such as a bot check or an app
-that needs JavaScript, falls back to the feed text; with neither, the article
-is title-only. A PDF stays title-only. Both modes first turn embedded videos
-into links and keep image sizes (`embeds`). A feed text of images alone, such as
-a comic, is kept as its images.
+that needs JavaScript, falls back to the feed text; so does a page text less
+than half as long as a long feed text, such as a paywall's opening when the feed
+carries the whole article. With neither, the article is title-only. A PDF stays
+title-only. Both modes first turn embedded videos into links and keep image
+sizes (`embeds`). A feed text of images alone, such as a comic, is kept as its
+images.
 A page on the site of a source read as a browser is asked as one too
 (`core/http.py`); a page elsewhere never is.
 A fetched page's canonical URL becomes the article's address and key, or merges
 the article into the visible one that already has it.
+
+A page that could not be had for a reason that may not last (no answer, a rate
+limit, a refusal, a host left alone) is asked again 30 minutes later, then 3
+hours after that; the feed text shows meanwhile, and stays if the page never
+comes. A pass takes at most 2 articles of one host, so that a slow or refusing
+host holds back only its own.
 
 Fetches run on the event loop, the extraction itself on the parsing thread, and
 the results are written back on the event loop.
@@ -25,7 +33,9 @@ import json
 import logging
 import re
 import sqlite3
+from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from typing import Literal
 from urllib.parse import urljoin, urlsplit
 
@@ -35,8 +45,17 @@ from starlette.datastructures import State
 from trafilatura.settings import use_config
 from trafilatura.utils import load_html
 
-from feedora.core.db import transaction
-from feedora.core.http import Fetcher, FetchError, Purpose, mask_url, same_site
+from feedora.core.db import db_time, transaction
+from feedora.core.http import (
+    MAX_PER_HOST,
+    Fetcher,
+    FetchError,
+    HostPaused,
+    Purpose,
+    Unreachable,
+    mask_url,
+    same_site,
+)
 from feedora.core.jobs import Pass
 from feedora.core.threads import on_parsing_thread
 from feedora.items.embeds import prepare
@@ -48,6 +67,18 @@ from feedora.items.urls import url_key
 EXTRACT_JOB = "extract"
 # Articles handled in one pass; a longer backlog goes on in the next, at once.
 PER_PASS = 20
+# The newest waiting articles a pass chooses among, to find PER_PASS of them on
+# enough different hosts.
+WINDOW = 500
+# A page asked for in vain is asked again this long after each try, then no more.
+RETRY_AFTER = (timedelta(minutes=30), timedelta(hours=3))
+# The answers that may not last: a refusal or rate limit, which a burst of
+# requests brings on, and a server's own trouble.
+RETRY_STATUSES = frozenset({403, 406, 408, 429, 500, 502, 503, 504})
+# A feed text at least this long, in characters of plain text, and this many
+# times as long as the page's stands in for it: the page gave only a part.
+MIN_FULLER_FEED_CHARS = 2000
+FULLER_FEED_RATIO = 2
 # Page text shorter than this, in characters of plain text, is too little when
 # the feed carries more. trafilatura's own minimum for a page's main text.
 MIN_PAGE_CHARS = 250
@@ -124,6 +155,8 @@ class Page:
     lang: str | None = None
     # The page's declared canonical URL, when it may stand for it.
     canonical: str | None = None
+    # Whether the page could not be had for a reason that may not last.
+    again: bool = False
 
 
 def page_text(body: bytes, url: str) -> Page:
@@ -265,6 +298,9 @@ class _Pending:
     from_feed: bool
     # Whether its page is asked as a browser.
     as_browser: bool = False
+    # The tries already made for its page: one or more for an article that
+    # shows its feed text, or none, while it waits for another.
+    tries: int = 0
 
 
 @dataclass(frozen=True)
@@ -275,6 +311,8 @@ class Text:
     lang: str | None = None
     # The page's canonical URL.
     canonical: str | None = None
+    # Whether the page is worth another try later.
+    again: bool = False
 
 
 async def feed_text(item_id: int, url: str, feed_z: bytes | None) -> str | None:
@@ -294,15 +332,23 @@ async def feed_text(item_id: int, url: str, feed_z: bytes | None) -> str | None:
 
 
 async def fetch_page(
-    fetcher: Fetcher, item_id: int, url: str, as_browser: bool = False
+    fetcher: Fetcher,
+    item_id: int,
+    url: str,
+    as_browser: bool = False,
+    in_bulk: bool = False,
 ) -> Page | None:
-    """The page's text, empty when it could not be had; None for a PDF."""
+    """The page's text, empty when it could not be had, and `again` when that
+    may not last; None for a PDF. `in_bulk` is for the loop's fetches, which
+    leave alone a host that keeps refusing."""
     fields: dict[str, object] = {"item": item_id, "url": mask_url(url)}
     try:
-        fetched = await fetcher.fetch(url, Purpose.PAGE, as_browser=as_browser)
+        fetched = await fetcher.fetch(
+            url, Purpose.PAGE, as_browser=as_browser, in_bulk=in_bulk
+        )
     except FetchError as error:
         log.info("Page not fetched", extra={"fields": {**fields, "error": error}})
-        return Page(None)
+        return Page(None, again=isinstance(error, (Unreachable, HostPaused)))
     if fetched.pdf:
         return None
     if not 200 <= fetched.status < 300:
@@ -310,7 +356,7 @@ async def fetch_page(
             "Page not fetched",
             extra={"fields": {**fields, "status": fetched.status}},
         )
-        return Page(None)
+        return Page(None, again=fetched.status in RETRY_STATUSES)
     try:
         return await on_parsing_thread(page_text, fetched.body, fetched.url)
     except Exception as error:
@@ -332,11 +378,19 @@ def page_as_browser(db: sqlite3.Connection, item_id: int, url: str) -> bool:
 
 
 def write_text(
-    db: sqlite3.Connection, item_id: int, title: str, text: Text, pending_only: bool
+    db: sqlite3.Connection,
+    item_id: int,
+    title: str,
+    text: Text,
+    pending_only: bool,
+    retry_at: str | None = None,
+    tries: int = 0,
 ) -> bool:
     """Writes the article's text with its search row, length and hash, in the
     caller's transaction; False when the article is gone, or already has a text
-    with `pending_only`."""
+    with `pending_only`. `retry_at` is when its page is asked again, after
+    `tries` tries; without it no other try is due, as after a text the reader
+    chose."""
     markdown = without_title(text.markdown, title) if text.markdown else None
     plain = plain_text(markdown) if markdown else ""
     # The page's language for its text, else the feed's (`feed_lang`).
@@ -344,7 +398,7 @@ def write_text(
     cursor = db.execute(
         "UPDATE items SET content_from = ?, content_md_z = ?,"
         " content_len = ?, text_hash = ?, lang = coalesce(?, feed_lang),"
-        " text_removed_at = NULL"
+        " text_removed_at = NULL, page_retry_at = ?, page_tries = ?"
         " WHERE id = ?" + (" AND content_from IS NULL" if pending_only else ""),
         (
             text.content_from,
@@ -352,6 +406,8 @@ def write_text(
             len(plain) if markdown else None,
             text_hash(markdown) if markdown else None,
             lang,
+            retry_at,
+            tries,
             item_id,
         ),
     )
@@ -381,11 +437,16 @@ def _links_back(key: str, comments_urls: list[str]) -> bool:
 
 def _feed_wins(page: str | None, feed: str) -> bool:
     """Whether the feed text stands in for the page's: the page gave none, too
-    little when the feed carries more, or a text that isn't the article."""
+    little when the feed carries more, a part of what a long feed text carries
+    whole, or a text that isn't the article."""
     if page is None:
         return True
-    if len(plain_text(page)) < MIN_PAGE_CHARS and len(plain_text(feed)) > len(
-        plain_text(page)
+    page_chars, feed_chars = len(plain_text(page)), len(plain_text(feed))
+    if page_chars < MIN_PAGE_CHARS and feed_chars > page_chars:
+        return True
+    if (
+        feed_chars >= MIN_FULLER_FEED_CHARS
+        and feed_chars >= FULLER_FEED_RATIO * page_chars
     ):
         return True
     return not agrees(page, feed)
@@ -393,20 +454,61 @@ def _feed_wins(page: str | None, feed: str) -> bool:
 
 class ExtractLoop:
     """The pass of the `extract` job, on the app's writer connection and shared
-    fetcher."""
+    fetcher; `now` is the clock."""
 
-    def __init__(self, state: State) -> None:
+    def __init__(
+        self, state: State, now: Callable[[], datetime] = lambda: datetime.now(UTC)
+    ) -> None:
         self._state = state
+        self._now = now
 
     @property
     def _db(self) -> sqlite3.Connection:
         return self._state.db.writer
 
+    # The articles a pass may take: visible, and without a text yet or due for
+    # another try of their page.
+    _WAITING = (
+        "i.hidden_at IS NULL AND (i.content_from IS NULL OR i.page_retry_at <= :now)"
+    )
+
     async def run_pass(self) -> Pass:
-        # Visible articles only, newest first, as the reader is most likely to
-        # open those; a restored article is new again. Text comes from the feed
-        # when the first source that brought the article is set to "Feed", or
-        # when an appearance's discussion is the article itself.
+        now = db_time(self._now())
+        # Those without a text first, newest first, as the reader is most
+        # likely to open those; a restored article is new again.
+        waiting = self._db.execute(
+            f"SELECT i.id, i.url FROM items i WHERE {self._WAITING}"
+            " ORDER BY i.content_from IS NOT NULL, i.first_seen_at DESC, i.id DESC"
+            " LIMIT :limit",
+            {"now": now, "limit": WINDOW + 1},
+        ).fetchall()
+        chosen = _spread(waiting[:WINDOW])
+        pending = self._load(chosen)
+        async with asyncio.TaskGroup() as group:
+            for item in pending:
+                group.create_task(self._extract(item))
+        if len(waiting) > len(chosen):
+            [backlog] = self._db.execute(
+                f"SELECT count(*) FROM items i WHERE {self._WAITING}",
+                {"now": db_time(self._now())},
+            ).fetchone()
+            return Pass(backlog=backlog, next_check=0)
+        return Pass(next_check=self._until_next())
+
+    def _until_next(self) -> float | None:
+        """The seconds until the next page is due for another try, if any."""
+        [next_at] = self._db.execute(
+            "SELECT min(page_retry_at) FROM items WHERE hidden_at IS NULL"
+        ).fetchone()
+        if next_at is None:
+            return None
+        wait = datetime.fromisoformat(next_at) - self._now()
+        return max(wait.total_seconds(), 0.0)
+
+    def _load(self, ids: list[int]) -> list[_Pending]:
+        """The chosen articles, in their order. Text comes from the feed when
+        the first source that brought the article is set to "Feed", or when an
+        appearance's discussion is the article itself."""
         rows = self._db.execute(
             "SELECT i.id, i.url, i.url_key, i.title, i.feed_content_z,"
             " (SELECT s.text_from = 'feed' FROM item_sources a"
@@ -416,13 +518,13 @@ class ExtractLoop:
             "  WHERE a.item_id = i.id AND a.comments_url IS NOT NULL),"
             " (SELECT CASE WHEN s.as_browser THEN s.url END FROM item_sources a"
             "  JOIN sources s ON s.id = a.source_id WHERE a.item_id = i.id"
-            "  ORDER BY a.first_seen_at, s.id LIMIT 1)"
-            " FROM items i WHERE i.content_from IS NULL AND i.hidden_at IS NULL"
-            " ORDER BY i.first_seen_at DESC, i.id DESC LIMIT ?",
-            (PER_PASS + 1,),
+            "  ORDER BY a.first_seen_at, s.id LIMIT 1),"
+            " CASE WHEN i.content_from IS NULL THEN 0 ELSE i.page_tries END"
+            f" FROM items i WHERE i.id IN ({', '.join('?' * len(ids))})",
+            ids,
         ).fetchall()
-        pending = [
-            _Pending(
+        by_id = {
+            item_id: _Pending(
                 id=item_id,
                 url=url,
                 key=key,
@@ -430,6 +532,7 @@ class ExtractLoop:
                 feed_z=feed_z,
                 from_feed=bool(feed_source) or _links_back(key, json.loads(comments)),
                 as_browser=bool(browser_site) and same_site(url, browser_site),
+                tries=tries,
             )
             for (
                 item_id,
@@ -440,18 +543,10 @@ class ExtractLoop:
                 feed_source,
                 comments,
                 browser_site,
+                tries,
             ) in rows
-        ]
-        async with asyncio.TaskGroup() as group:
-            for item in pending[:PER_PASS]:
-                group.create_task(self._extract(item))
-        if len(pending) > PER_PASS:
-            [backlog] = self._db.execute(
-                "SELECT count(*) FROM items"
-                " WHERE content_from IS NULL AND hidden_at IS NULL"
-            ).fetchone()
-            return Pass(backlog=backlog, next_check=0)
-        return Pass()
+        }
+        return [by_id[item_id] for item_id in ids if item_id in by_id]
 
     async def _extract(self, item: _Pending) -> None:
         """One article's extraction, whose failure is its own: a bug leaves it
@@ -465,23 +560,35 @@ class ExtractLoop:
                 extra={"fields": {"item": item.id}},
             )
             text = Text("none")
-        self._store(item, text)
+        if item.tries:
+            self._store_retry(item, text)
+        else:
+            self._store(item, text)
 
     async def _text(self, item: _Pending) -> Text:
         if item.from_feed:
             feed = await feed_text(item.id, item.url, item.feed_z)
             return Text("feed", feed) if feed else Text("none")
-        page = await fetch_page(self._state.fetcher, item.id, item.url, item.as_browser)
+        page = await fetch_page(
+            self._state.fetcher, item.id, item.url, item.as_browser, in_bulk=True
+        )
         if page is None:
             return Text("pdf")
         feed = await feed_text(item.id, item.url, item.feed_z)
         if feed and _feed_wins(page.markdown, feed):
             # The page's language and canonical URL stand for a page that is
             # not the article shown.
-            return Text("fallback", feed)
+            return Text("fallback", feed, again=page.again)
         if page.markdown:
             return Text("page", page.markdown, page.lang, page.canonical)
-        return Text("none", lang=page.lang, canonical=page.canonical)
+        return Text("none", lang=page.lang, canonical=page.canonical, again=page.again)
+
+    def _retry(self, text: Text, tries: int) -> tuple[str | None, int]:
+        """When the page is asked again after this try, the `tries`th, and the
+        tries to record; no time once the tries are spent or none is needed."""
+        if not text.again or tries > len(RETRY_AFTER):
+            return None, 0
+        return db_time(self._now() + RETRY_AFTER[tries - 1]), tries
 
     def _store(self, item: _Pending, text: Text) -> None:
         """Writes the text, its search row, length and hash. An article deleted
@@ -516,4 +623,55 @@ class ExtractLoop:
                         "UPDATE items SET url = ?, url_key = ? WHERE id = ?",
                         (text.canonical, key, item.id),
                     )
-            write_text(self._db, item.id, item.title, text, pending_only=True)
+            retry_at, tries = self._retry(text, 1)
+            write_text(
+                self._db,
+                item.id,
+                item.title,
+                text,
+                pending_only=True,
+                retry_at=retry_at,
+                tries=tries,
+            )
+
+    def _store_retry(self, item: _Pending, text: Text) -> None:
+        """After another try of a page: its text replaces the feed text shown
+        meanwhile. Without one, the text shown stays, and the next try is set
+        or the tries end. An article deleted, or given a text by the reader
+        meanwhile, is left as it is; its address stays the feed's."""
+        with transaction(self._db):
+            if text.content_from == "page":
+                due = self._db.execute(
+                    "SELECT 1 FROM items WHERE id = ? AND page_retry_at IS NOT NULL",
+                    (item.id,),
+                ).fetchone()
+                if due:
+                    write_text(self._db, item.id, item.title, text, pending_only=False)
+                    log.info(
+                        "Page read at another try",
+                        extra={"fields": {"item": item.id, "tries": item.tries + 1}},
+                    )
+                return
+            retry_at, tries = self._retry(text, item.tries + 1)
+            self._db.execute(
+                "UPDATE items SET page_retry_at = ?, page_tries = ?"
+                " WHERE id = ? AND page_retry_at IS NOT NULL",
+                (retry_at, tries, item.id),
+            )
+
+
+def _spread(waiting: list[tuple[int, str]]) -> list[int]:
+    """The ids of at most PER_PASS waiting articles, in their order, with no
+    more of one host than the fetcher asks at once: the others of that host
+    would only wait behind them, and hold the pass with them."""
+    taken: dict[str, int] = {}
+    chosen = []
+    for item_id, url in waiting:
+        host = (urlsplit(url).hostname or "").lower()
+        if taken.get(host, 0) >= MAX_PER_HOST:
+            continue
+        taken[host] = taken.get(host, 0) + 1
+        chosen.append(item_id)
+        if len(chosen) == PER_PASS:
+            break
+    return chosen
