@@ -1250,3 +1250,78 @@ def test_a_new_url_drops_the_old_icon(run, call):
     assert run(site, body) == (None, None)
     # The site the new feed names.
     assert "https://blog.example.com/favicon.ico" in site.asked
+
+
+# Sites that refuse feed readers
+
+
+class BrowsersOnly(Site):
+    """A site that answers browsers only, and 403 to every other client."""
+
+    def __call__(self, request: httpx2.Request) -> httpx2.Response:
+        if request.headers["user-agent"].startswith("Mozilla/"):
+            return super().__call__(request)
+        self.asked.append(str(request.url))
+        return httpx2.Response(403)
+
+
+def test_a_feed_that_refuses_feedora_is_added_and_read_as_a_browser(run, call):
+    site = BrowsersOnly({FEED_URL: httpx2.Response(200, headers=XML, content=RSS_FEED)})
+
+    async def body(db, headers):
+        status, added = await call(headers, "POST", "/api/sources", {"url": FEED_URL})
+        assert status == 201, added
+        return added, db.execute("SELECT url, as_browser FROM sources").fetchall()
+
+    added, stored = run(site, body)
+    # Nothing in the source tells the reader: it is a source like any other.
+    assert added["title"] == "Le Journal d'exemple"
+    assert "as_browser" not in added
+    assert stored == [(FEED_URL, 1)]
+
+
+def test_a_feed_that_answers_feedora_is_added_as_before(run, call):
+    site = Site({FEED_URL: httpx2.Response(200, headers=XML, content=RSS_FEED)})
+
+    async def body(db, headers):
+        await call(headers, "POST", "/api/sources", {"url": FEED_URL})
+        return db.execute("SELECT as_browser FROM sources").fetchall()
+
+    assert run(site, body) == [(0,)]
+
+
+@pytest.mark.parametrize("path", ["/api/sources/preview", "/api/sources"])
+def test_a_site_that_allows_no_feed_reader_says_so(run, call, path):
+    site = Site({FEED_URL: httpx2.Response(403)})
+
+    async def body(db, headers):
+        return await call(headers, "POST", path, {"url": FEED_URL})
+
+    status, problem = run(site, body)
+    assert (status, problem["code"]) == (502, "source_refused")
+    assert problem["detail"] == f"{FEED_URL} doesn't allow feed readers"
+
+
+def test_a_new_url_sets_whether_the_source_is_read_as_a_browser(run, call):
+    other = "https://picky.example.com/feed"
+
+    def site(request: httpx2.Request) -> httpx2.Response:
+        url = str(request.url)
+        browser = request.headers["user-agent"].startswith("Mozilla/")
+        if url == other and not browser:
+            return httpx2.Response(403)
+        if url in (FEED_URL, other):
+            return httpx2.Response(200, headers=XML, content=RSS_FEED)
+        return httpx2.Response(404)
+
+    async def body(db, headers):
+        _, added = await call(headers, "POST", "/api/sources", {"url": FEED_URL})
+        flags = [db.execute("SELECT as_browser FROM sources").fetchone()[0]]
+        for url in (other, FEED_URL):
+            path = f"/api/sources/{added['id']}"
+            status, changed = await call(headers, "PATCH", path, {"url": url})
+            assert status == 200, changed
+            flags.append(db.execute("SELECT as_browser FROM sources").fetchone()[0])
+        return flags
+
+    assert run(site, body) == [0, 1, 0]

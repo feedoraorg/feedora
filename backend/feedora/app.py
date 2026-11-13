@@ -186,7 +186,9 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
         app.state.db, app.state.config.public_url
     )
     # Feeds, pages and icons, for requests and loops alike.
-    app.state.fetcher = Fetcher()
+    app.state.fetcher = Fetcher(
+        fallback_user_agent=app.state.config.fallback_user_agent
+    )
     # AI providers, which may be on the home network.
     app.state.ai_client = AiClient()
     app.state.jobs = Runner()

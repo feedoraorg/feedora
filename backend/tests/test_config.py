@@ -105,3 +105,25 @@ def test_short_secret_key_stops_startup_without_showing_it():
     with pytest.raises(ConfigError, match="at least 32 characters") as e:
         load_config({**PUBLIC_URL, "FEEDORA_SECRET_KEY": "s3cr3t-but-short"})
     assert "s3cr3t" not in str(e.value)
+
+
+def test_the_fallback_user_agent_is_a_browser_by_default():
+    for env in ({}, {"FEEDORA_FALLBACK_USER_AGENT": ""}):
+        agent = load_config({**PUBLIC_URL, **env}).fallback_user_agent
+        assert agent is not None and agent.startswith("Mozilla/5.0 ")
+
+
+def test_the_fallback_user_agent_can_be_changed_or_turned_off():
+    def agent(value):
+        env = {**PUBLIC_URL, "FEEDORA_FALLBACK_USER_AGENT": value}
+        return load_config(env).fallback_user_agent
+
+    assert agent(" Mozilla/5.0 Firefox/140.0 ") == "Mozilla/5.0 Firefox/140.0"
+    assert agent("off") is None
+    assert agent("OFF") is None
+
+
+@pytest.mark.parametrize("value", ["Mozilla\nX-Injected: 1", "Navigateur é", "x" * 501])
+def test_invalid_fallback_user_agent(value):
+    with pytest.raises(ConfigError, match="FEEDORA_FALLBACK_USER_AGENT"):
+        load_config({**PUBLIC_URL, "FEEDORA_FALLBACK_USER_AGENT": value})

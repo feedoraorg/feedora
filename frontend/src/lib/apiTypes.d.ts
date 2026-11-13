@@ -481,6 +481,7 @@ export type SourceFetches = {
 	id: number;
 	last_fetch_at: string | null;
 	articles: number;
+	as_browser: boolean;
 };
 
 export type SourcePreview = {

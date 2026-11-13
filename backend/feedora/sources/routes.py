@@ -32,6 +32,7 @@ from feedora.sources.kinds import (
     Kind,
     SourceError,
     SourceKind,
+    SourceRefused,
     SourceUnreachable,
     StoredKind,
     UnsupportedUrl,
@@ -256,8 +257,16 @@ async def change(
                 "UPDATE sources SET kind = ?, url = ?, status = ?, etag = NULL,"
                 " last_modified = NULL, next_fetch_at = ?, error_count = 0,"
                 " error_since = NULL, last_error = NULL, icon = NULL,"
-                " icon_type = NULL, icon_fetched_at = NULL WHERE id = ?",
-                (kind.name, feed.url, status, db_time(datetime.now(UTC)), source_id),
+                " icon_type = NULL, icon_fetched_at = NULL, as_browser = ?"
+                " WHERE id = ?",
+                (
+                    kind.name,
+                    feed.url,
+                    status,
+                    db_time(datetime.now(UTC)),
+                    feed.as_browser,
+                    source_id,
+                ),
             )
             log.info(
                 "Source URL changed",
@@ -398,6 +407,8 @@ async def discover(
             return kind, found
     except UnsupportedUrl as error:
         raise Problem(422, "unsupported_url", str(error)) from error
+    except SourceRefused as error:
+        raise Problem(502, "source_refused", str(error)) from error
     except SourceUnreachable as error:
         raise Problem(502, "source_unreachable", str(error)) from error
     except SourceError as error:  # NoFeedFound, NotAFeed
@@ -418,9 +429,9 @@ def store_source(db: sqlite3.Connection, kind: SourceKind, feed: Feed) -> int:
     """Stores a new source, due at once, and returns its id."""
     now = db_time(datetime.now(UTC))
     [source_id] = db.execute(
-        "INSERT INTO sources (kind, url, title, next_fetch_at, created_at)"
-        " VALUES (?, ?, ?, ?, ?) RETURNING id",
-        (kind.name, feed.url, feed.title, now, now),
+        "INSERT INTO sources (kind, url, title, next_fetch_at, created_at,"
+        " as_browser) VALUES (?, ?, ?, ?, ?, ?) RETURNING id",
+        (kind.name, feed.url, feed.title, now, now, feed.as_browser),
     ).fetchone()
     return source_id
 

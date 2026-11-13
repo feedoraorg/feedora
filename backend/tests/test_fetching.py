@@ -802,3 +802,72 @@ def test_new_articles_wake_the_extract_loop(world):
 
     # Once for the first fetch; the second stored nothing new.
     assert woken == [True]
+
+
+# Sites that refuse feed readers
+
+
+class BrowsersOnly(Site):
+    """A site that answers browsers only, and 403 to every other client."""
+
+    def __call__(self, request: httpx2.Request) -> httpx2.Response:
+        if request.headers["user-agent"].startswith("Mozilla/"):
+            return super().__call__(request)
+        self.requests.append(request)
+        return httpx2.Response(403)
+
+
+def agents(site: Site) -> list[str]:
+    return [r.headers["user-agent"].split("/")[0] for r in site.requests]
+
+
+def as_browser(db, source_id) -> int:
+    [flag] = db.execute(
+        "SELECT as_browser FROM sources WHERE id = ?", (source_id,)
+    ).fetchone()
+    return flag
+
+
+def test_a_source_that_starts_refusing_feedora_is_read_as_a_browser_from_then_on(
+    world,
+):
+    source_id = add_source(world.db)
+    site = BrowsersOnly({FEED_URL: [httpx2.Response(200, headers=XML, content=POSTS)]})
+
+    world.run(site)
+
+    # Refused as Feedora, answered as a browser: stored, and no error.
+    assert agents(site) == ["Feedora", "Mozilla"]
+    assert len(items(world.db)) == 2
+    assert as_browser(world.db, source_id) == 1
+    assert source(world.db, source_id)["error_count"] == 0
+
+    world.clock.now = NOW + timedelta(hours=1)
+    world.run(site)
+
+    # The next fetch asks as a browser at once.
+    assert agents(site) == ["Feedora", "Mozilla", "Mozilla"]
+
+
+def test_a_source_refused_as_a_browser_too_fails_as_before(world):
+    source_id = add_source(world.db)
+    site = Site({FEED_URL: [httpx2.Response(403)]})
+
+    world.run(site)
+
+    assert as_browser(world.db, source_id) == 0
+    stored = source(world.db, source_id)
+    assert (stored["error_count"], stored["last_error"]) == (
+        1,
+        "The feed answered 403",
+    )
+
+
+def test_a_source_that_answers_feedora_stays_read_as_feedora(world):
+    source_id = add_source(world.db)
+    site = Site({FEED_URL: [httpx2.Response(200, headers=XML, content=POSTS)]})
+
+    world.run(site)
+
+    assert agents(site) == ["Feedora"]
+    assert as_browser(world.db, source_id) == 0

@@ -41,6 +41,7 @@ test.each([
 	"unsupported_url",
 	"no_feed_found",
 	"source_unreachable",
+	"source_refused",
 	"source_exists",
 	"several_feeds",
 ])("adding a source shows %s in the app's words", (code) => {

@@ -10,6 +10,8 @@ that needs JavaScript, falls back to the feed text; with neither, the article
 is title-only. A PDF stays title-only. Both modes first turn embedded videos
 into links and keep image sizes (`embeds`). A feed text of images alone, such as
 a comic, is kept as its images.
+A page on the site of a source read as a browser is asked as one too
+(`core/http.py`); a page elsewhere never is.
 A fetched page's canonical URL becomes the article's address and key, or merges
 the article into the visible one that already has it.
 
@@ -34,7 +36,7 @@ from trafilatura.settings import use_config
 from trafilatura.utils import load_html
 
 from feedora.core.db import transaction
-from feedora.core.http import Fetcher, FetchError, Purpose, mask_url
+from feedora.core.http import Fetcher, FetchError, Purpose, mask_url, same_site
 from feedora.core.jobs import Pass
 from feedora.core.threads import on_parsing_thread
 from feedora.items.embeds import prepare
@@ -261,6 +263,8 @@ class _Pending:
     title: str
     feed_z: bytes | None
     from_feed: bool
+    # Whether its page is asked as a browser.
+    as_browser: bool = False
 
 
 @dataclass(frozen=True)
@@ -289,11 +293,13 @@ async def feed_text(item_id: int, url: str, feed_z: bytes | None) -> str | None:
         return None
 
 
-async def fetch_page(fetcher: Fetcher, item_id: int, url: str) -> Page | None:
+async def fetch_page(
+    fetcher: Fetcher, item_id: int, url: str, as_browser: bool = False
+) -> Page | None:
     """The page's text, empty when it could not be had; None for a PDF."""
     fields: dict[str, object] = {"item": item_id, "url": mask_url(url)}
     try:
-        fetched = await fetcher.fetch(url, Purpose.PAGE)
+        fetched = await fetcher.fetch(url, Purpose.PAGE, as_browser=as_browser)
     except FetchError as error:
         log.info("Page not fetched", extra={"fields": {**fields, "error": error}})
         return Page(None)
@@ -311,6 +317,18 @@ async def fetch_page(fetcher: Fetcher, item_id: int, url: str) -> Page | None:
         # A bug or a page trafilatura can't read: the feed text stands in.
         log.error("Page not extracted", exc_info=error, extra={"fields": fields})
         return Page(None)
+
+
+def page_as_browser(db: sqlite3.Connection, item_id: int, url: str) -> bool:
+    """Whether the article's page is asked as a browser: the first source that
+    brought it is read as one, and the page is on that source's site."""
+    row = db.execute(
+        "SELECT s.url, s.as_browser FROM item_sources a"
+        " JOIN sources s ON s.id = a.source_id WHERE a.item_id = ?"
+        " ORDER BY a.first_seen_at, s.id LIMIT 1",
+        (item_id,),
+    ).fetchone()
+    return bool(row and row[1]) and same_site(url, row[0])
 
 
 def write_text(
@@ -395,7 +413,10 @@ class ExtractLoop:
             "  JOIN sources s ON s.id = a.source_id WHERE a.item_id = i.id"
             "  ORDER BY a.first_seen_at, s.id LIMIT 1),"
             " (SELECT json_group_array(a.comments_url) FROM item_sources a"
-            "  WHERE a.item_id = i.id AND a.comments_url IS NOT NULL)"
+            "  WHERE a.item_id = i.id AND a.comments_url IS NOT NULL),"
+            " (SELECT CASE WHEN s.as_browser THEN s.url END FROM item_sources a"
+            "  JOIN sources s ON s.id = a.source_id WHERE a.item_id = i.id"
+            "  ORDER BY a.first_seen_at, s.id LIMIT 1)"
             " FROM items i WHERE i.content_from IS NULL AND i.hidden_at IS NULL"
             " ORDER BY i.first_seen_at DESC, i.id DESC LIMIT ?",
             (PER_PASS + 1,),
@@ -408,8 +429,18 @@ class ExtractLoop:
                 title=title,
                 feed_z=feed_z,
                 from_feed=bool(feed_source) or _links_back(key, json.loads(comments)),
+                as_browser=bool(browser_site) and same_site(url, browser_site),
             )
-            for item_id, url, key, title, feed_z, feed_source, comments in rows
+            for (
+                item_id,
+                url,
+                key,
+                title,
+                feed_z,
+                feed_source,
+                comments,
+                browser_site,
+            ) in rows
         ]
         async with asyncio.TaskGroup() as group:
             for item in pending[:PER_PASS]:
@@ -440,7 +471,7 @@ class ExtractLoop:
         if item.from_feed:
             feed = await feed_text(item.id, item.url, item.feed_z)
             return Text("feed", feed) if feed else Text("none")
-        page = await fetch_page(self._state.fetcher, item.id, item.url)
+        page = await fetch_page(self._state.fetcher, item.id, item.url, item.as_browser)
         if page is None:
             return Text("pdf")
         feed = await feed_text(item.id, item.url, item.feed_z)

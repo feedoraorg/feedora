@@ -44,6 +44,8 @@ def test_sources_show_their_last_fetch_and_visible_articles_by_name(
 ):
     async def body(db, headers):
         zebra, alpha = paused_source(db, "Zebra"), paused_source(db, "alpha")
+        # Its site refuses Feedora's identity.
+        db.execute("UPDATE sources SET as_browser = 1 WHERE id = ?", (zebra,))
         never = add_source(db, "Middle")
         db.execute("UPDATE sources SET status = 'paused' WHERE id = ?", (never,))
         add_item(db, zebra, 1)
@@ -59,9 +61,9 @@ def test_sources_show_their_last_fetch_and_visible_articles_by_name(
 
     alpha, never, zebra, sources = run(body)
     assert sources == [
-        {"id": alpha, "last_fetch_at": LAST_FETCH, "articles": 1},
-        {"id": never, "last_fetch_at": None, "articles": 0},
-        {"id": zebra, "last_fetch_at": LAST_FETCH, "articles": 2},
+        {"id": alpha, "last_fetch_at": LAST_FETCH, "articles": 1, "as_browser": False},
+        {"id": never, "last_fetch_at": None, "articles": 0, "as_browser": False},
+        {"id": zebra, "last_fetch_at": LAST_FETCH, "articles": 2, "as_browser": True},
     ]
 
 

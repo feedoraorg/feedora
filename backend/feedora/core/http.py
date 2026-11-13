@@ -6,6 +6,13 @@ honors `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY`. robots.txt is not consulted:
 politeness comes from the honest User-Agent, conditional requests, the per-host
 limit and server hints.
 
+Some sites refuse every client that is no browser, feed readers included, by
+its User-Agent alone. A fetch may ask for one more try as a browser when the
+site refuses Feedora (`or_browser`), or be made as a browser at once
+(`as_browser`), for a source known to need it. Feedora's own identity stays the
+first one every site sees. `FEEDORA_FALLBACK_USER_AGENT` changes the browser's
+User-Agent or turns this off.
+
 The SSRF guard refuses private and local addresses, with no allowlist. A host is
 resolved once, every address is checked, and the connection goes to a checked
 address while TLS and the Host header keep the hostname, so DNS rebinding between
@@ -34,6 +41,22 @@ from httpx2._utils import get_environment_proxies
 
 # The project URL joins the comment once Feedora has a public one.
 USER_AGENT = f"Feedora/{version('feedora')} ({platform.system()})"
+# The current stable Chrome on Windows, the most common browser: only its major
+# version changes between releases. Updated with Feedora's own releases.
+DEFAULT_FALLBACK_USER_AGENT = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+    " (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36"
+)
+# What a browser sends with its User-Agent: a site may refuse a browser that
+# names no language.
+BROWSER_HEADERS = {
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept-Language": "en-US,en;q=0.9",
+}
+# The answer of a site that refuses Feedora's identity.
+REFUSED = frozenset({403})
+# The same for a site never read before, where a 429 can't be a rate reached.
+REFUSED_AT_FIRST = frozenset({403, 429})
 CONNECT_TIMEOUT = 10.0
 # From the first byte sent to the last byte of the body, waiting for a slot excluded.
 TOTAL_TIMEOUT = 30.0
@@ -84,10 +107,19 @@ class Fetched:
     """Where the permanent redirects (301, 308) at the start of the chain led,
     or None when the first answer was no permanent redirect. A temporary one
     (302, 303, 307) ends the part that counts."""
+    as_browser: bool = False
+    """Whether the answer was given to the browser identity."""
 
 
 class Fetcher:
-    def __init__(self, transport: httpx2.AsyncBaseTransport | None = None) -> None:
+    """`fallback_user_agent` is the browser identity, None to never use one."""
+
+    def __init__(
+        self,
+        transport: httpx2.AsyncBaseTransport | None = None,
+        fallback_user_agent: str | None = DEFAULT_FALLBACK_USER_AGENT,
+    ) -> None:
+        self._fallback_user_agent = fallback_user_agent
         # With a transport given (tests), proxies are not used.
         mounts = None
         if transport is None:
@@ -116,9 +148,51 @@ class Fetcher:
         await self._client.aclose()
 
     async def fetch(
-        self, url: str, purpose: Purpose, headers: Mapping[str, str] | None = None
+        self,
+        url: str,
+        purpose: Purpose,
+        headers: Mapping[str, str] | None = None,
+        *,
+        as_browser: bool = False,
+        or_browser: frozenset[int] = frozenset(),
     ) -> Fetched:
-        """GETs `url`. Any status is returned; only a failure to get one raises."""
+        """GETs `url`. Any status is returned; only a failure to get one raises.
+
+        `as_browser` sends the browser identity. `or_browser` names the statuses
+        after which the fetch is tried once more as a browser: that answer is
+        returned when it is a success, marked `as_browser`, else the first one.
+        Without a browser identity, both are ignored."""
+        browser = self._browser_headers(headers)
+        if browser is None:
+            return await self._fetch_once(url, purpose, headers)
+        if as_browser:
+            fetched = await self._fetch_once(url, purpose, browser)
+            return replace(fetched, as_browser=True)
+        fetched = await self._fetch_once(url, purpose, headers)
+        if fetched.status not in or_browser:
+            return fetched
+        try:
+            again = await self._fetch_once(url, purpose, browser)
+        except FetchError:
+            return fetched
+        if 200 <= again.status < 300 or again.status == 304:
+            return replace(again, as_browser=True)
+        return fetched
+
+    def _browser_headers(
+        self, headers: Mapping[str, str] | None
+    ) -> dict[str, str] | None:
+        if self._fallback_user_agent is None:
+            return None
+        return {
+            **(headers or {}),
+            **BROWSER_HEADERS,
+            "User-Agent": self._fallback_user_agent,
+        }
+
+    async def _fetch_once(
+        self, url: str, purpose: Purpose, headers: Mapping[str, str] | None
+    ) -> Fetched:
         try:
             parsed = httpx2.URL(url)
         except httpx2.InvalidURL as error:
@@ -361,6 +435,24 @@ class _HostnameChecked(httpx2.AsyncBaseTransport):
 
     async def aclose(self) -> None:
         await self._transport.aclose()
+
+
+def same_site(url: str, other: str) -> bool:
+    """Whether two URLs are on one site: the same host, `www.` aside, or one a
+    subdomain of the other, as `feeds.example.com` is of `example.com`. Two
+    subdomains of one domain are not: no list tells a domain from a shared
+    suffix such as `co.uk`."""
+    try:
+        hosts = [
+            (httpx2.URL(u).host or "").lower().removeprefix("www.")
+            for u in (url, other)
+        ]
+    except httpx2.InvalidURL:
+        return False
+    [a, b] = hosts
+    if not a or not b:
+        return False
+    return a == b or a.endswith(f".{b}") or b.endswith(f".{a}")
 
 
 MASK = "***"

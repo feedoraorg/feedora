@@ -178,8 +178,13 @@ class HackerNews:
         return await on_parsing_thread(parse, fetched, url, search.title)
 
     async def fetch(
-        self, fetcher: Fetcher, url: str, headers: Mapping[str, str] | None = None
+        self,
+        fetcher: Fetcher,
+        url: str,
+        headers: Mapping[str, str] | None = None,
+        as_browser: bool = False,
     ) -> Polled:
+        # The search API serves every client: it is never read as a browser.
         search = query(url)
         fetched = await fetcher.fetch(search.url(time.time()), Purpose.FEED, headers)
         if not 200 <= fetched.status < 300:

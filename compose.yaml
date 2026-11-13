@@ -13,6 +13,7 @@ services:
       FEEDORA_PUBLIC_URL: ${FEEDORA_PUBLIC_URL:?set FEEDORA_PUBLIC_URL in .env}
       # TZ: ${TZ}
       # FEEDORA_SECRET_KEY: ${FEEDORA_SECRET_KEY}
+      # FEEDORA_FALLBACK_USER_AGENT: ${FEEDORA_FALLBACK_USER_AGENT}
     volumes:
       - data:/data
     read_only: true

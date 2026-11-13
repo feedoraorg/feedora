@@ -24,7 +24,7 @@ from urllib.parse import urljoin, urlsplit
 from starlette.datastructures import State
 
 from feedora.core.db import db_time
-from feedora.core.http import Fetched, Fetcher, FetchError, Purpose
+from feedora.core.http import Fetched, Fetcher, FetchError, Purpose, same_site
 from feedora.core.jobs import Pass
 from feedora.core.threads import on_parsing_thread
 from feedora.sources.kinds import Kind, SourceError, SourceKind, is_web
@@ -140,22 +140,27 @@ def _size(sizes: str) -> int | None:
     return largest
 
 
-async def find_icon(fetcher: Fetcher, kind: SourceKind, url: str) -> Icon | None:
+async def find_icon(
+    fetcher: Fetcher, kind: SourceKind, url: str, as_browser: bool = False
+) -> Icon | None:
     """The icon of the source at `url`, or None when none of its candidates gave
-    one."""
+    one. For a source read `as_browser`, what is on its site is asked as one."""
     tried: set[str] = set()
+
+    def browser(other: str) -> bool:
+        return as_browser and same_site(other, url)
 
     async def first_of(urls: list[str]) -> Icon | None:
         for icon_url in urls:
             if icon_url not in tried:
                 tried.add(icon_url)
-                if icon := await _icon_at(fetcher, icon_url):
+                if icon := await _icon_at(fetcher, icon_url, browser(icon_url)):
                     return icon
         return None
 
     site_url = None
     try:
-        polled = await kind.fetch(fetcher, url)
+        polled = await kind.fetch(fetcher, url, None, as_browser)
     except (FetchError, SourceError):
         polled = None
     if polled and polled.feed:
@@ -164,7 +169,7 @@ async def find_icon(fetcher: Fetcher, kind: SourceKind, url: str) -> Icon | None
             return icon
     # The feed's own host when it names no site.
     page_url = site_url or _root(url)
-    page = await _page(fetcher, page_url)
+    page = await _page(fetcher, page_url, browser(page_url))
     if page is not None:
         links = await on_parsing_thread(page_icons, page)
         if icon := await first_of([u for u in links if u not in tried][:PAGE_ICONS]):
@@ -178,18 +183,18 @@ def _root(url: str) -> str:
     return f"{parts.scheme}://{parts.netloc.rpartition('@')[2]}/"
 
 
-async def _page(fetcher: Fetcher, url: str) -> Fetched | None:
+async def _page(fetcher: Fetcher, url: str, as_browser: bool) -> Fetched | None:
     try:
-        page = await fetcher.fetch(url, Purpose.PAGE)
+        page = await fetcher.fetch(url, Purpose.PAGE, as_browser=as_browser)
     except FetchError:
         return None
     # A PDF's body is not downloaded.
     return page if 200 <= page.status < 300 and not page.pdf else None
 
 
-async def _icon_at(fetcher: Fetcher, url: str) -> Icon | None:
+async def _icon_at(fetcher: Fetcher, url: str, as_browser: bool) -> Icon | None:
     try:
-        fetched = await fetcher.fetch(url, Purpose.ICON)
+        fetched = await fetcher.fetch(url, Purpose.ICON, as_browser=as_browser)
     except FetchError:  # including a body over 100 KB
         return None
     if not 200 <= fetched.status < 300:
@@ -203,6 +208,7 @@ class _Due:
     id: int
     kind: Kind
     url: str
+    as_browser: bool
 
 
 # The kinds whose sources have an icon of their own, and the sources whose
@@ -228,7 +234,7 @@ class IconLoop:
     async def run_pass(self) -> Pass:
         stale = db_time(self._now() - REFRESH)
         rows = self._db.execute(
-            f"SELECT id, kind, url FROM sources WHERE {_SEARCHED}"
+            f"SELECT id, kind, url, as_browser FROM sources WHERE {_SEARCHED}"
             " AND (icon_fetched_at IS NULL OR icon_fetched_at <= ?)"
             " ORDER BY icon_fetched_at IS NOT NULL, icon_fetched_at, id LIMIT ?",
             (*_WITH_ICONS, stale, PER_PASS + 1),
@@ -264,7 +270,10 @@ class IconLoop:
         it has until the next search, rather than ending the pass."""
         try:
             icon = await find_icon(
-                self._state.fetcher, BY_NAME[source.kind], source.url
+                self._state.fetcher,
+                BY_NAME[source.kind],
+                source.url,
+                bool(source.as_browser),
             )
         except Exception as error:
             log.error(

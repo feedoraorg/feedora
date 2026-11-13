@@ -9,6 +9,10 @@ failure in a row, up to one try every 12 hours. Server hints are bounded by the
 same 12 hours, so no answer can stop a source. A permanent redirect (301, 308)
 rewrites the source's URL; a 410 marks it gone, which ends its polling.
 
+A source whose site refuses Feedora's identity and answers a browser's is
+marked `as_browser`, at Add or at the fetch that finds it out: its feed is then
+asked as a browser, and so are its articles' pages on the same site.
+
 Refresh all and Fetch now make sources due at once, except those fetched in the
 last 2 minutes. At startup, the overdue sources are spread over the first 5
 minutes rather than all fetched together.
@@ -53,6 +57,7 @@ class _Due:
     etag: str | None
     last_modified: str | None
     error_count: int
+    as_browser: bool
 
 
 class FetchLoop:
@@ -103,7 +108,8 @@ class FetchLoop:
         self._seen = interval
         now = db_time(self._now())
         rows = self._db.execute(
-            "SELECT id, kind, url, etag, last_modified, error_count FROM sources"
+            "SELECT id, kind, url, etag, last_modified, error_count, as_browser"
+            " FROM sources"
             " WHERE status = 'active' AND next_fetch_at <= ?"
             " ORDER BY next_fetch_at, id LIMIT ?",
             (now, PER_PASS + 1),
@@ -162,7 +168,9 @@ class FetchLoop:
             headers["If-Modified-Since"] = source.last_modified
         kind = BY_NAME[source.kind]
         try:
-            polled = await kind.fetch(self._state.fetcher, source.url, headers)
+            polled = await kind.fetch(
+                self._state.fetcher, source.url, headers, bool(source.as_browser)
+            )
             if self._unchanged(source):
                 self._answered(source, polled)
         except (FetchError, SourceError) as error:
@@ -225,6 +233,14 @@ class FetchLoop:
         if not answered or (status != 304 and polled.feed is None):
             self._failed(source, polled, f"The feed answered {status}")
             return
+        if fetched.as_browser and not source.as_browser:
+            self._db.execute(
+                "UPDATE sources SET as_browser = 1 WHERE id = ?", (source.id,)
+            )
+            log.info(
+                "Source read as a browser from now on",
+                extra={"fields": {"source": source.id}},
+            )
         now = self._now()
         new = 0
         if polled.feed is not None:

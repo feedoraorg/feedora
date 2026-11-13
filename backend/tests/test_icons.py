@@ -10,7 +10,9 @@ from starlette.datastructures import State
 from feedora.core.db import db_time, start_database
 from feedora.core.http import Fetched, Fetcher
 from feedora.core.jobs import Pass
+from feedora.sources import icons
 from feedora.sources.icons import PER_PASS, REFRESH, IconLoop, image_type, page_icons
+from feedora.sources.registry import BY_NAME
 
 NOW = datetime(2026, 11, 5, 10, tzinfo=UTC)
 FEED_URL = "https://blog.example.com/feed"
@@ -438,3 +440,44 @@ def test_the_source_list_gives_each_icon_a_url_that_changes_with_it(run, app, as
     [newer, _] = [s["icon_url"] for s in json.loads(again.body)]
     assert newer.startswith(f"/api/sources/{source_id}/icon?v=")
     assert newer != url
+
+
+def test_a_source_read_as_a_browser_has_its_own_site_asked_as_one():
+    feed_url = "https://picky.example.com/feed"
+    icon_url = "https://cdn.example.net/icon.png"
+    link = f'<link rel="icon" sizes="64x64" href="{icon_url}">'
+    answers = {
+        feed_url: httpx2.Response(
+            200,
+            headers={"Content-Type": "application/rss+xml"},
+            content=b'<rss version="2.0"><channel><title>Picky</title></channel></rss>',
+        ),
+        "https://picky.example.com/": httpx2.Response(
+            200,
+            headers={"Content-Type": "text/html"},
+            content=f"<html><head>{link}</head><body></body></html>".encode(),
+        ),
+        icon_url: httpx2.Response(200, content=b"\x89PNG\r\n\x1a\n" + b"\0" * 32),
+    }
+    agents = {}
+
+    def site(request: httpx2.Request) -> httpx2.Response:
+        agents[str(request.url)] = request.headers["user-agent"].split("/")[0]
+        return answers[str(request.url)]
+
+    async def search():
+        fetcher = Fetcher(transport=httpx2.MockTransport(site))
+        try:
+            return await icons.find_icon(fetcher, BY_NAME["rss"], feed_url, True)
+        finally:
+            await fetcher.aclose()
+
+    icon = asyncio.run(search())
+
+    assert icon is not None and icon.type == "image/png"
+    # The icon's own host, another site, is asked as Feedora.
+    assert agents == {
+        feed_url: "Mozilla",
+        "https://picky.example.com/": "Mozilla",
+        icon_url: "Feedora",
+    }

@@ -926,3 +926,69 @@ def test_a_feed_text_of_links_keeps_even_a_short_page(world):
     world.run(Site({ARTICLE_URL: httpx2.Response(200, headers=HTML, content=ARTICLE)}))
 
     assert stored(world.db, item_id)["content_from"] == "page"
+
+
+# Sources read as a browser
+
+
+class Agents(Site):
+    """Records the User-Agent each URL was asked with."""
+
+    def __init__(self, answers=None) -> None:
+        super().__init__(answers)
+        self.agents: dict[str, str] = {}
+
+    def __call__(self, request: httpx2.Request) -> httpx2.Response:
+        self.agents[str(request.url)] = request.headers["user-agent"].split("/")[0]
+        return super().__call__(request)
+
+
+def test_a_page_on_the_site_of_a_source_read_as_a_browser_is_asked_as_one(world):
+    source_id = add_source(world.db)
+    world.db.execute("UPDATE sources SET as_browser = 1 WHERE id = ?", (source_id,))
+    elsewhere = "https://other.example.org/story"
+    item_id = add_item(world.db, source_id)
+    add_item(world.db, source_id, url=elsewhere, guid="g2")
+    site = Agents(
+        {
+            ARTICLE_URL: httpx2.Response(200, headers=HTML, content=ARTICLE),
+            elsewhere: httpx2.Response(200, headers=HTML, content=ARTICLE),
+        }
+    )
+
+    world.run(site)
+
+    # The browser identity never leaves the site that needs it.
+    assert site.agents == {ARTICLE_URL: "Mozilla", elsewhere: "Feedora"}
+    assert stored(world.db, item_id)["content_from"] == "page"
+
+
+def test_pages_of_other_sources_are_asked_as_feedora(world):
+    add_item(world.db, add_source(world.db))
+    site = Agents({ARTICLE_URL: httpx2.Response(200, headers=HTML, content=ARTICLE)})
+
+    world.run(site)
+
+    assert site.agents == {ARTICLE_URL: "Feedora"}
+
+
+def test_a_page_refused_to_feedora_is_not_tried_as_a_browser(world):
+    item_id = add_item(world.db, add_source(world.db), content="<p>The feed text</p>")
+    site = Agents({ARTICLE_URL: httpx2.Response(403)})
+
+    world.run(site)
+
+    assert site.requests == [ARTICLE_URL]
+    assert stored(world.db, item_id)["content_from"] == "fallback"
+
+
+def test_page_as_browser_follows_the_first_source_that_brought_the_article(world):
+    source_id = add_source(world.db)
+    item_id = add_item(world.db, source_id)
+    assert not extraction.page_as_browser(world.db, item_id, ARTICLE_URL)
+
+    world.db.execute("UPDATE sources SET as_browser = 1 WHERE id = ?", (source_id,))
+
+    assert extraction.page_as_browser(world.db, item_id, ARTICLE_URL)
+    assert not extraction.page_as_browser(world.db, item_id, "https://other.example/")
+    assert not extraction.page_as_browser(world.db, item_id + 1, ARTICLE_URL)

@@ -10,6 +10,7 @@ import html
 import io
 import re
 from collections.abc import Mapping
+from dataclasses import replace
 from datetime import UTC, datetime
 from html.parser import HTMLParser
 from time import struct_time
@@ -18,7 +19,15 @@ from urllib.parse import urljoin, urlsplit
 
 import feedparser
 
-from feedora.core.http import Fetched, Fetcher, FetchError, Purpose, mask_url
+from feedora.core.http import (
+    REFUSED,
+    REFUSED_AT_FIRST,
+    Fetched,
+    Fetcher,
+    FetchError,
+    Purpose,
+    mask_url,
+)
 from feedora.core.threads import on_parsing_thread
 from feedora.items.storage import Entry, primary_subtag
 from feedora.items.urls import url_key
@@ -29,6 +38,7 @@ from feedora.sources.kinds import (
     NoFeedFound,
     NotAFeed,
     Polled,
+    SourceRefused,
     SourceUnreachable,
     UnsupportedUrl,
     is_web,
@@ -62,7 +72,7 @@ class Rss:
         fetched = await _get(fetcher, url)
         found = await on_parsing_thread(_read, fetched, url)
         if isinstance(found, Feed):
-            return found
+            return replace(found, as_browser=fetched.as_browser)
         if len(found) > 1:
             return found
         if found:
@@ -78,12 +88,20 @@ class Rss:
 
     async def _feed_at(self, fetcher: Fetcher, url: str) -> Feed:
         fetched = await _get(fetcher, url)
-        return await on_parsing_thread(_parse_or_raise, fetched, url)
+        feed = await on_parsing_thread(_parse_or_raise, fetched, url)
+        return replace(feed, as_browser=fetched.as_browser)
 
     async def fetch(
-        self, fetcher: Fetcher, url: str, headers: Mapping[str, str] | None = None
+        self,
+        fetcher: Fetcher,
+        url: str,
+        headers: Mapping[str, str] | None = None,
+        as_browser: bool = False,
     ) -> Polled:
-        fetched = await fetcher.fetch(url, Purpose.FEED, headers)
+        # A site may start refusing Feedora after the source was added.
+        fetched = await fetcher.fetch(
+            url, Purpose.FEED, headers, as_browser=as_browser, or_browser=REFUSED
+        )
         feed = None
         if 200 <= fetched.status < 300:
             feed = await on_parsing_thread(_parse_or_raise, fetched, url)
@@ -106,10 +124,13 @@ RSS = Rss()
 
 
 async def _get(fetcher: Fetcher, url: str) -> Fetched:
+    """A pasted URL's answer, asked as a browser when the site refuses Feedora."""
     try:
-        fetched = await fetcher.fetch(url, Purpose.FEED)
+        fetched = await fetcher.fetch(url, Purpose.FEED, or_browser=REFUSED_AT_FIRST)
     except FetchError as error:
         raise SourceUnreachable(f"Could not fetch {mask_url(url)}: {error}") from error
+    if fetched.status in REFUSED:
+        raise SourceRefused(f"{mask_url(url)} doesn't allow feed readers")
     if not 200 <= fetched.status < 300:
         raise SourceUnreachable(f"{mask_url(url)} answered {fetched.status}")
     return fetched

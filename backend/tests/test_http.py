@@ -403,3 +403,155 @@ def test_tells_where_the_permanent_redirects_led(statuses, moved_to):
 
     assert fetched.moved_to == moved_to
     assert fetched.url == f"https://feed.example.com/{len(statuses)}"
+
+
+# The browser identity
+
+
+def browsers_only(seen: list[str], refusal: int = 403):
+    """A site that refuses every client but a browser, by its User-Agent."""
+
+    def handler(request):
+        seen.append(request.headers["user-agent"])
+        if request.headers["user-agent"].startswith("Mozilla/"):
+            return httpx2.Response(200, text="<rss/>")
+        return httpx2.Response(refusal, text="Forbidden")
+
+    return handler
+
+
+def test_a_fetch_as_a_browser_sends_its_identity_and_the_given_headers():
+    seen = {}
+
+    def handler(request):
+        seen.update(request.headers)
+        return httpx2.Response(200, text="<rss/>")
+
+    fetched = fetch(handler, headers={"If-None-Match": '"v1"'}, as_browser=True)
+
+    assert seen["user-agent"] == http.DEFAULT_FALLBACK_USER_AGENT
+    assert seen["accept"] == http.BROWSER_HEADERS["Accept"]
+    assert seen["accept-language"] == "en-US,en;q=0.9"
+    assert seen["if-none-match"] == '"v1"'
+    assert (fetched.status, fetched.as_browser) == (200, True)
+
+
+def test_a_refused_fetch_is_tried_once_more_as_a_browser():
+    seen = []
+
+    fetched = fetch(browsers_only(seen), or_browser=http.REFUSED)
+
+    # Feedora's own identity first.
+    assert [agent.split("/")[0] for agent in seen] == ["Feedora", "Mozilla"]
+    assert (fetched.status, fetched.body, fetched.as_browser) == (200, b"<rss/>", True)
+
+
+def test_a_fetch_that_is_not_refused_is_made_once_as_feedora():
+    seen = []
+
+    def handler(request):
+        seen.append(request.headers["user-agent"])
+        return httpx2.Response(500)
+
+    fetched = fetch(handler, or_browser=http.REFUSED)
+
+    assert len(seen) == 1
+    assert (fetched.status, fetched.as_browser) == (500, False)
+
+
+def test_a_refusal_is_not_tried_again_unless_asked():
+    seen = []
+
+    fetched = fetch(browsers_only(seen))
+
+    assert len(seen) == 1
+    assert (fetched.status, fetched.as_browser) == (403, False)
+
+
+def test_a_rate_limit_is_tried_as_a_browser_only_at_first_contact():
+    seen = []
+    assert fetch(browsers_only(seen, 429), or_browser=http.REFUSED).status == 429
+    assert len(seen) == 1
+
+    fetched = fetch(browsers_only(seen, 429), or_browser=http.REFUSED_AT_FIRST)
+    assert (fetched.status, fetched.as_browser) == (200, True)
+
+
+@pytest.mark.parametrize(
+    "second", [httpx2.Response(403), httpx2.Response(500), httpx2.ConnectError("no")]
+)
+def test_a_site_that_refuses_the_browser_too_keeps_its_first_answer(second):
+    answers = [httpx2.Response(403, headers={"X-Try": "first"}), second]
+
+    def handler(request):
+        answer = answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    fetched = fetch(handler, or_browser=http.REFUSED)
+
+    assert answers == []
+    assert (fetched.status, fetched.as_browser) == (403, False)
+    assert fetched.headers["X-Try"] == "first"
+
+
+def test_without_a_browser_identity_every_fetch_is_feedoras():
+    seen = []
+
+    async def run():
+        fetcher = Fetcher(
+            transport=httpx2.MockTransport(browsers_only(seen)),
+            fallback_user_agent=None,
+        )
+        try:
+            url = "https://feed.example.com/feed"
+            refused = await fetcher.fetch(url, Purpose.FEED, or_browser=http.REFUSED)
+            asked = await fetcher.fetch(url, Purpose.FEED, as_browser=True)
+            return refused, asked
+        finally:
+            await fetcher.aclose()
+
+    refused, asked = asyncio.run(run())
+
+    assert [agent.split("/")[0] for agent in seen] == ["Feedora", "Feedora"]
+    assert (refused.status, refused.as_browser) == (403, False)
+    assert (asked.status, asked.as_browser) == (403, False)
+
+
+def test_a_custom_browser_identity_is_sent():
+    seen = []
+
+    async def run():
+        fetcher = Fetcher(
+            transport=httpx2.MockTransport(browsers_only(seen)),
+            fallback_user_agent="Mozilla/5.0 (X11; Linux x86_64) Firefox/140.0",
+        )
+        try:
+            return await fetcher.fetch(
+                "https://feed.example.com/feed", Purpose.FEED, as_browser=True
+            )
+        finally:
+            await fetcher.aclose()
+
+    assert asyncio.run(run()).status == 200
+    assert seen == ["Mozilla/5.0 (X11; Linux x86_64) Firefox/140.0"]
+
+
+@pytest.mark.parametrize(
+    ("url", "other", "same"),
+    [
+        ("https://www.example.com/a", "https://example.com/feed", True),
+        ("http://example.com/a", "https://EXAMPLE.com/feed", True),
+        ("https://www.example.com/a", "https://feeds.example.com/rss", True),
+        ("https://feeds.example.com/rss", "https://example.com/a", True),
+        # Two subdomains may be two publishers, as on a shared host.
+        ("https://news.example.com/a", "https://feeds.example.com/rss", False),
+        ("https://example.org/a", "https://example.com/feed", False),
+        ("https://notexample.com/a", "https://example.com/feed", False),
+        ("https://example.com.evil.net/a", "https://example.com/feed", False),
+        ("not a url", "https://example.com/feed", False),
+    ],
+)
+def test_same_site(url, other, same):
+    assert http.same_site(url, other) is same

@@ -10,7 +10,13 @@ from fastapi import APIRouter, Depends, Request
 from feedora.auth.sessions import Session, require_session
 from feedora.core.db import transaction
 from feedora.core.problems import Problem
-from feedora.items.extraction import Text, feed_text, fetch_page, write_text
+from feedora.items.extraction import (
+    Text,
+    feed_text,
+    fetch_page,
+    page_as_browser,
+    write_text,
+)
 from feedora.items.reader import Item, ItemId, find_item
 
 router = APIRouter()
@@ -26,7 +32,8 @@ async def refetch(
     length. A page that fails, is a PDF or gives no text changes nothing."""
     state = request.app.state
     url, title, _ = _article(state.db.writer, item_id)
-    page = await fetch_page(state.fetcher, item_id, url)
+    as_browser = page_as_browser(state.db.writer, item_id, url)
+    page = await fetch_page(state.fetcher, item_id, url, as_browser)
     if page is None or not page.markdown:
         raise Problem(502, "page_unavailable", "The page gave no text.")
     return _write(

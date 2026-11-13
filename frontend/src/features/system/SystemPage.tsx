@@ -196,6 +196,9 @@ function SourceItem({
 				})}
 			</p>
 			{stats && <p className={styles.detail}>{statsLine(stats, locale)}</p>}
+			{fetches?.as_browser && (
+				<p className={styles.detail}>{t("system.asBrowser")}</p>
+			)}
 			{source.last_error && (
 				<p className={state === "failing" ? styles.error : styles.detail}>
 					{source.last_error}

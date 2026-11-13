@@ -53,7 +53,8 @@ class OpmlFile(BaseModel):
 class ImportFailure(BaseModel):
     # Masked, as in problems.
     url: str
-    # A problem code, as Add would answer, e.g. `source_unreachable`.
+    # A problem code, as Add would answer, e.g. `source_unreachable` or
+    # `source_refused`.
     code: str
     detail: str
 

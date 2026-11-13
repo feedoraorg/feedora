@@ -27,6 +27,8 @@ class Feed:
     """The https icon or logo the feed declares, if any."""
     site_url: str | None = None
     """The web site the feed is for, whose page declares the site's icons."""
+    as_browser: bool = False
+    """Whether the site refused Feedora's identity and answered a browser's."""
 
 
 @dataclass(frozen=True)
@@ -63,6 +65,10 @@ class SourceUnreachable(SourceError):
     """The URL could not be fetched, or answered with an error status."""
 
 
+class SourceRefused(SourceUnreachable):
+    """The site refuses feed readers: it answered 403 to every identity tried."""
+
+
 class UnsupportedUrl(SourceError):
     """A URL of a known site that maps to no source; the message lists the forms
     that do."""
@@ -92,10 +98,15 @@ class SourceKind(Protocol):
         ...
 
     async def fetch(
-        self, fetcher: Fetcher, url: str, headers: Mapping[str, str] | None = None
+        self,
+        fetcher: Fetcher,
+        url: str,
+        headers: Mapping[str, str] | None = None,
+        as_browser: bool = False,
     ) -> Polled:
-        """One fetch of a source's stored URL. Raises FetchError when no response
-        came, NotAFeed when a 2xx response can't be parsed."""
+        """One fetch of a source's stored URL, `as_browser` for a source whose
+        site refuses Feedora's identity. Raises FetchError when no response came,
+        NotAFeed when a 2xx response can't be parsed."""
         ...
 
     def opml_url(self, url: str) -> str:

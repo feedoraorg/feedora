@@ -24,6 +24,9 @@ class SourceFetches(BaseModel):
     last_fetch_at: str | None
     # Its articles, hidden ones left out.
     articles: int
+    # Whether its site refuses Feedora's identity, so that its feed and pages
+    # are asked as a browser.
+    as_browser: bool
 
 
 class LoopError(BaseModel):
@@ -67,7 +70,7 @@ class SystemOverview(BaseModel):
 async def system_overview(request: Request) -> SystemOverview:
     db = request.app.state.db.reader
     rows = db.execute(
-        "SELECT s.id, s.last_fetch_at,"
+        "SELECT s.id, s.last_fetch_at, s.as_browser,"
         " (SELECT count(DISTINCT a.item_id) FROM item_sources a"
         "  JOIN items i ON i.id = a.item_id"
         "  WHERE a.source_id = s.id AND i.hidden_at IS NULL)"
@@ -76,8 +79,13 @@ async def system_overview(request: Request) -> SystemOverview:
     ).fetchall()
     return SystemOverview(
         sources=[
-            SourceFetches(id=id, last_fetch_at=last_fetch_at, articles=articles)
-            for id, last_fetch_at, articles in rows
+            SourceFetches(
+                id=id,
+                last_fetch_at=last_fetch_at,
+                articles=articles,
+                as_browser=bool(as_browser),
+            )
+            for id, last_fetch_at, as_browser, articles in rows
         ],
         loops=[_loop(job) for job in request.app.state.jobs.jobs],
         problems=[

@@ -10,8 +10,12 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from feedora.core.http import DEFAULT_FALLBACK_USER_AGENT
+
 DEFAULT_PORTS = {"http": 80, "https": 443}
 LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")
+# The value of FEEDORA_FALLBACK_USER_AGENT that turns the browser identity off.
+NO_FALLBACK = "off"
 # The shortest FEEDORA_SECRET_KEY, or content of /data/secret.key.
 SECRET_MIN_LENGTH = 32
 
@@ -30,6 +34,8 @@ class Config:
     tz: ZoneInfo
     # None: the secret is in, or generated into, /data/secret.key.
     secret_key: str | None = field(default=None, repr=False)
+    # The User-Agent tried when a site refuses Feedora's own; None: never.
+    fallback_user_agent: str | None = DEFAULT_FALLBACK_USER_AGENT
 
 
 def load_config(env: Mapping[str, str]) -> Config:
@@ -41,6 +47,9 @@ def load_config(env: Mapping[str, str]) -> Config:
         log_level=_log_level(env.get("FEEDORA_LOG_LEVEL") or "INFO"),
         tz=_tz(env.get("TZ") or "UTC"),
         secret_key=_secret_key(env.get("FEEDORA_SECRET_KEY", "").strip() or None),
+        fallback_user_agent=_fallback_user_agent(
+            env.get("FEEDORA_FALLBACK_USER_AGENT", "").strip()
+        ),
     )
 
 
@@ -118,6 +127,20 @@ def _secret_key(value: str | None) -> str | None:
             f"FEEDORA_SECRET_KEY must be at least {SECRET_MIN_LENGTH} characters, "
             f"got {len(value)}; `openssl rand -base64 32` makes one, or leave it "
             "unset to keep it in /data/secret.key"
+        )
+    return value
+
+
+def _fallback_user_agent(value: str) -> str | None:
+    if not value:
+        return DEFAULT_FALLBACK_USER_AGENT
+    if value.lower() == NO_FALLBACK:
+        return None
+    # What an HTTP header can carry.
+    if not (value.isascii() and value.isprintable()) or len(value) > 500:
+        raise ConfigError(
+            "FEEDORA_FALLBACK_USER_AGENT must be a browser's User-Agent, in at most "
+            f"500 printable ASCII characters, or {NO_FALLBACK!r} to never use one"
         )
     return value
 

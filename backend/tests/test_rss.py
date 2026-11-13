@@ -15,6 +15,7 @@ from feedora.sources.kinds import (
     FeedLink,
     NoFeedFound,
     NotAFeed,
+    SourceRefused,
     SourceUnreachable,
     UnsupportedUrl,
 )
@@ -599,3 +600,105 @@ def test_a_page_offers_a_bounded_number_of_feed_links():
 
     assert len(links) == rss.MAX_FEED_LINKS
     assert all(len(link.title or "") == rss.MAX_TITLE for link in links)
+
+
+# Sites that refuse feed readers
+
+
+class BrowsersOnly(Site):
+    """A site that answers its table to browsers only, and `refusal` to others."""
+
+    def __init__(self, answers, refusal: int = 403):
+        super().__init__(answers)
+        self.refusal = refusal
+
+    def __call__(self, request: httpx2.Request) -> httpx2.Response:
+        if request.headers["user-agent"].startswith("Mozilla/"):
+            return super().__call__(request)
+        self.asked.append(str(request.url))
+        self.headers.append(request.headers)
+        return httpx2.Response(self.refusal)
+
+
+@pytest.mark.parametrize("refusal", [403, 429])
+def test_a_feed_that_refuses_feedora_is_found_as_a_browser(refusal):
+    url = "https://picky.example.com/rss.xml"
+    answers = {url: httpx2.Response(200, headers=XML, content=feed_file("rss.xml"))}
+    site = BrowsersOnly(answers, refusal)
+
+    found = discover(site, url)
+
+    assert isinstance(found, Feed)
+    assert (found.title, found.as_browser) == ("Le Journal d'exemple", True)
+    # Feedora's own identity first, then once as a browser.
+    agents = [headers["user-agent"].split("/")[0] for headers in site.headers]
+    assert agents == ["Feedora", "Mozilla"]
+
+
+def test_a_feed_that_answers_feedora_is_not_read_as_a_browser():
+    url = "https://blog.example.com/feed/"
+    site = Site({url: httpx2.Response(200, headers=XML, content=feed_file("rss.xml"))})
+
+    found = discover(site, url)
+
+    assert isinstance(found, Feed) and found.as_browser is False
+    assert len(site.asked) == 1
+
+
+def test_a_page_that_refuses_feedora_leads_to_its_feed_as_a_browser():
+    feed_url = "https://picky.example.com/feed.xml"
+    head = f'<link rel="alternate" type="application/rss+xml" href="{feed_url}">'
+    site = BrowsersOnly(
+        {
+            "https://picky.example.com/": httpx2.Response(
+                200, headers=HTML, content=page(head)
+            ),
+            feed_url: httpx2.Response(200, headers=XML, content=feed_file("rss.xml")),
+        }
+    )
+
+    found = discover(site, "https://picky.example.com/")
+
+    assert isinstance(found, Feed)
+    assert (found.url, found.as_browser) == (feed_url, True)
+
+
+def test_a_site_that_refuses_browsers_too_allows_no_feed_reader():
+    url = "https://closed.example.com/rss.xml"
+    site = Site({url: httpx2.Response(403)})
+
+    with pytest.raises(SourceRefused, match="doesn't allow feed readers"):
+        discover(site, url)
+    assert site.asked == [url, url]
+
+
+def test_a_source_read_as_a_browser_is_fetched_as_one_at_once():
+    url = "https://picky.example.com/rss.xml"
+    answers = {url: httpx2.Response(200, headers=XML, content=feed_file("rss.xml"))}
+    site = BrowsersOnly(answers)
+
+    polled = run(site, lambda fetcher: RSS.fetch(fetcher, url, None, True))
+
+    assert polled.feed is not None and polled.fetched.as_browser
+    assert [h["user-agent"].split("/")[0] for h in site.headers] == ["Mozilla"]
+
+
+def test_a_source_that_starts_refusing_feedora_is_fetched_as_a_browser():
+    url = "https://picky.example.com/rss.xml"
+    answers = {url: httpx2.Response(200, headers=XML, content=feed_file("rss.xml"))}
+    site = BrowsersOnly(answers)
+
+    polled = run(site, lambda fetcher: RSS.fetch(fetcher, url))
+
+    assert polled.feed is not None and polled.fetched.as_browser
+    assert len(site.asked) == 2
+
+
+def test_a_rate_limited_source_is_not_fetched_as_a_browser():
+    url = "https://picky.example.com/rss.xml"
+    site = BrowsersOnly({url: httpx2.Response(200, headers=XML)}, refusal=429)
+
+    polled = run(site, lambda fetcher: RSS.fetch(fetcher, url))
+
+    assert (polled.fetched.status, polled.feed) == (429, None)
+    assert len(site.asked) == 1

@@ -76,8 +76,18 @@ const USAGE: AiUsage = {
 
 const OVERVIEW: SystemOverview = {
 	sources: [
-		{ id: 1, last_fetch_at: "2026-11-06T08:00:00.000Z", articles: 1250 },
-		{ id: 2, last_fetch_at: "2026-11-06T08:05:00.000Z", articles: 1 },
+		{
+			id: 1,
+			last_fetch_at: "2026-11-06T08:00:00.000Z",
+			articles: 1250,
+			as_browser: false,
+		},
+		{
+			id: 2,
+			last_fetch_at: "2026-11-06T08:05:00.000Z",
+			articles: 1,
+			as_browser: true,
+		},
 	],
 	loops: [
 		{
@@ -183,6 +193,9 @@ test("the System page shows sources, jobs, problems and the version", async ({
 	await expect(failing).toContainText("Nothing new in 30 days");
 	await expect(failing).toContainText("Can't be fetched");
 	await expect(failing).toContainText("1 article");
+	// Only the source whose site refuses feed readers says so.
+	await expect(failing).toContainText("Read as a browser");
+	await expect(page.getByText("Read as a browser")).toHaveCount(1);
 	await expect(failing).toContainText("The feed answered 503");
 
 	const jobs = page.getByRole("region", { name: "Background jobs" });
