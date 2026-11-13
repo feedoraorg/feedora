@@ -12,3 +12,11 @@ export function isShortcutPress(event: KeyboardEvent): boolean {
 		"input, textarea, select, [contenteditable]:not([contenteditable='false']), [role=dialog], [role=alertdialog], [role=menu], [role=listbox]",
 	);
 }
+
+/** Whether a key press confirms what an input method composes (Japanese,
+ * Chinese, Korean) rather than acting on the field: its Enter must not submit
+ * or save. Safari ends the composition before that keydown, which then has
+ * only its keyCode 229 to tell it. */
+export function isComposingPress(event: KeyboardEvent): boolean {
+	return event.isComposing || event.keyCode === 229;
+}

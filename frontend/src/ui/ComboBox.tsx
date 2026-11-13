@@ -12,6 +12,7 @@ import {
 	Text,
 	Virtualizer,
 } from "react-aria-components";
+import { isComposingPress } from "../lib/keys";
 import styles from "./ComboBox.module.css";
 import field from "./Field.module.css";
 import { ChevronDownIcon, XIcon } from "./icons/icons";
@@ -95,7 +96,13 @@ export function ComboBox({
 						const isOnSuggestion = event.currentTarget.hasAttribute(
 							"aria-activedescendant",
 						);
-						if (event.key === "Enter" && !isOnSuggestion) onCommit(value);
+						if (
+							event.key === "Enter" &&
+							!isOnSuggestion &&
+							!isComposingPress(event.nativeEvent)
+						) {
+							onCommit(value);
+						}
 					}}
 					autoComplete="off"
 					spellCheck="false"

@@ -11,6 +11,7 @@ import type { KeyboardEvent as TextKeyboardEvent } from "react-aria-components";
 import { api } from "../../lib/api";
 import type { Chat, ChatMessage, Item } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
+import { isComposingPress } from "../../lib/keys";
 import { useChatStream } from "../../lib/useChatStream";
 import { Button } from "../../ui/Button";
 import { Dialog, DialogActions, DialogTrigger } from "../../ui/Dialog";
@@ -228,9 +229,7 @@ function Conversation({
 		if (
 			event.key === "Enter" &&
 			!event.shiftKey &&
-			!event.nativeEvent.isComposing &&
-			// Safari's Enter that ends a composition.
-			event.nativeEvent.keyCode !== 229
+			!isComposingPress(event.nativeEvent)
 		) {
 			event.preventDefault();
 			send();

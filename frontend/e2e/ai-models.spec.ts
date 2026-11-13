@@ -83,6 +83,23 @@ test("the output language is one of 20, or any code that names a language", asyn
 		});
 });
 
+test("Enter that confirms an input method saves no language code", async ({
+	page,
+}) => {
+	const { changes, section } = await open(page);
+	await section.getByRole("button", { name: /AI output language/ }).click();
+	await page.getByRole("option", { name: "Other language…" }).click();
+	const code = section.getByLabel("Language code");
+	await code.fill("pt");
+	await composingEnter(code);
+	await code.fill("pt-br");
+	await code.press("Enter");
+	await expect.poll(() => changes.length).toBe(1);
+	expect(changes[0]).toEqual({
+		ai_output_language: { tag: "pt-BR", name: "Portuguese (Brazil)" },
+	});
+});
+
 test("Show the model is off by default and remembered on this device", async ({
 	page,
 }) => {
@@ -166,6 +183,17 @@ const LISTED = [
 	// A small local model: its limit is under the lowest one Feedora takes.
 	{ id: "tiny", context_length: 2048, price_in: null, price_out: null },
 ];
+
+/** The Enter that confirms what an input method composes (Japanese, Chinese,
+    Korean), which a test can't type. */
+async function composingEnter(field: Locator) {
+	await field.dispatchEvent("keydown", {
+		key: "Enter",
+		code: "Enter",
+		isComposing: true,
+		bubbles: true,
+	});
+}
 
 /** Serves the model settings as the server keeps them, recording each PUT:
     a model left without a limit gets the listed one. */
@@ -335,6 +363,31 @@ test("a suggestion picked with the keyboard is saved once", async ({
 	await expect(text.getByLabel("Max input tokens")).toHaveValue("400000");
 	await model.blur();
 	expect(sent.map(({ body }) => body.model)).toEqual(["gpt-5-mini"]);
+});
+
+test("Enter that confirms an input method saves no model", async ({ page }) => {
+	let sent: Awaited<ReturnType<typeof serveModels>> = [];
+	const { section } = await open(
+		page,
+		{},
+		{
+			serve: async () => {
+				sent = await serveModels(page);
+			},
+		},
+	);
+	const chat = section.getByRole("region", { name: "Chat" });
+	await chat.getByRole("button", { name: /Provider/ }).click();
+	await page.getByRole("option", { name: "OpenAI" }).click();
+	const model = chat.getByRole("combobox", { name: "Model" });
+	await model.fill("my-own");
+	await composingEnter(model);
+	await model.fill("my-own-model");
+	await model.press("Enter");
+	await expect(chat.getByLabel("Max input tokens")).toHaveValue("32000");
+	expect(sent.map(({ body }) => body.model).filter(Boolean)).toEqual([
+		"my-own-model",
+	]);
 });
 
 test("a picked model closes the list, and Clear empties the field", async ({

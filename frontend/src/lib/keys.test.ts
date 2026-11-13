@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { isShortcutPress } from "./keys";
+import { isComposingPress, isShortcutPress } from "./keys";
 
 // An element whose closest() answers for the given selector match.
 function inField(isField: boolean) {
@@ -47,4 +47,13 @@ test("typing in a text field, dialog, menu or list box is not a shortcut", () =>
 	expect(
 		isShortcutPress(press({ target: inField(true) as unknown as EventTarget })),
 	).toBe(false);
+});
+
+test("a press that confirms an input method's composition is composing", () => {
+	expect(isComposingPress(press({ key: "Enter", isComposing: true }))).toBe(
+		true,
+	);
+	// Safari: the composition has ended, the key code still tells.
+	expect(isComposingPress(press({ key: "Enter", keyCode: 229 }))).toBe(true);
+	expect(isComposingPress(press({ key: "Enter", keyCode: 13 }))).toBe(false);
 });

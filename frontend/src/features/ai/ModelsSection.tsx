@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { Settings } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
+import { isComposingPress } from "../../lib/keys";
 import { Select } from "../../ui/Select";
 import { Switch } from "../../ui/Switch";
 import { TextField } from "../../ui/TextField";
@@ -139,7 +140,12 @@ function OutputLanguageRow({
 							onChange={setCode}
 							onBlur={commit}
 							onKeyDown={(event) => {
-								if (event.key === "Enter") commit();
+								if (
+									event.key === "Enter" &&
+									!isComposingPress(event.nativeEvent)
+								) {
+									commit();
+								}
 							}}
 							autoComplete="off"
 							spellCheck="false"
