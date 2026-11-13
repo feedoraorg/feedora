@@ -6,7 +6,9 @@ source set to "Feed", and for a post that links back to its own platform, such
 as an Ask HN post whose page is its discussion. A page that fails, yields less
 text than the feed carries when that is too little, or is a short page that
 shares next to none of the feed text's words, such as a bot check or an app
-that needs JavaScript, falls back to the feed text; so does a page text less
+that needs JavaScript, falls back to the feed text; so does a short page that
+says so in known words (`_NOTICE`), even when the feed text is too short to
+compare; so does a page text less
 than half as long as a long feed text, such as a paywall's opening when the feed
 carries the whole article. With neither, the article is title-only. A PDF stays
 title-only. Both modes first turn embedded videos into links and keep image
@@ -34,7 +36,7 @@ import logging
 import re
 import sqlite3
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Literal
 from urllib.parse import urljoin, urlsplit
@@ -89,6 +91,16 @@ MIN_PAGE_CHARS = 250
 # to, stays.
 MAX_STUB_CHARS = 1000
 MIN_SHARED = 0.5
+# What a short page says instead of an article, whatever the feed text: an app
+# that needs JavaScript, or a video kept from the reader's country. Looked for
+# in page texts under MAX_STUB_CHARS only, so an article that quotes one stays.
+_NOTICE = re.compile(
+    r"enable javascript|javascript is (?:disabled|required|not enabled)"
+    r"|requires javascript|activer javascript"
+    r"|not available in your (?:location|country|region)"
+    r"|pas disponible dans votre (?:pays|région)",
+    re.IGNORECASE,
+)
 # A feed text with fewer words than this outside its links can't tell: an
 # aggregator's "Comments" link, or its "Article URL: … Points: …" lines.
 MIN_FEED_WORDS = 4
@@ -270,6 +282,12 @@ def agrees(page: str, feed: str) -> bool:
         return True
     shared = feed_words & set(_WORD.findall(fold(page_plain)))
     return len(shared) >= MIN_SHARED * len(feed_words)
+
+
+def is_notice(page: str) -> bool:
+    """Whether a page's text, as Markdown, is a short notice and no article."""
+    plain = plain_text(page)
+    return len(plain) < MAX_STUB_CHARS and bool(_NOTICE.search(plain))
 
 
 def without_title(markdown: str, title: str) -> str:
@@ -574,6 +592,9 @@ class ExtractLoop:
         )
         if page is None:
             return Text("pdf")
+        if page.markdown and is_notice(page.markdown):
+            # No text at all, so the feed's stands in, however short.
+            page = replace(page, markdown=None)
         feed = await feed_text(item.id, item.url, item.feed_z)
         if feed and _feed_wins(page.markdown, feed):
             # The page's language and canonical URL stand for a page that is

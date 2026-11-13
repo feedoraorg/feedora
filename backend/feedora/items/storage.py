@@ -80,83 +80,116 @@ def store_entry(
     A new item lists in Latest by its publisher's date, or by `now` with
     `listed_now`, as a saved page does: it was saved to be read next.
     """
+    with transaction(connection):
+        return _store(connection, source_id, entry, now, hide, listed_now)
+
+
+def store_entries(
+    connection: sqlite3.Connection,
+    source_id: int,
+    entries: Sequence[Entry],
+    now: datetime,
+    hide: Hide = lambda key, entry, now: None,
+) -> int:
+    """`store_entry` for each entry of one fetch, in the order given and in one
+    transaction: a feed's 200 entries are one write to the disk, not 200. An
+    entry whose URL is not an http(s) URL once normalized is skipped. Returns
+    how many were new."""
+    new = 0
+    with transaction(connection):
+        for entry in entries:
+            try:
+                stored = _store(connection, source_id, entry, now, hide, False)
+            except ValueError:
+                # Raised before anything is written for the entry.
+                continue
+            new += stored.outcome is Outcome.NEW
+    return new
+
+
+def _store(
+    connection: sqlite3.Connection,
+    source_id: int,
+    entry: Entry,
+    now: datetime,
+    hide: Hide,
+    listed_now: bool,
+) -> Stored:
+    """`store_entry`, in the caller's transaction."""
     key = url_key(entry.url)
     content = compress(entry.content) if entry.content else None
     published_at = db_time(entry.published_at) if entry.published_at else None
     seen_at = db_time(now)
-    with transaction(connection):
+    row = connection.execute(
+        "SELECT item_id FROM item_sources WHERE source_id = ? AND guid = ?",
+        (source_id, entry.guid),
+    ).fetchone()
+    if row:
+        [item_id] = row
+        outcome = Outcome.KNOWN
+        connection.execute(
+            "UPDATE item_sources SET comments_url = coalesce(comments_url, ?)"
+            " WHERE source_id = ? AND guid = ?",
+            (entry.comments_url, source_id, entry.guid),
+        )
+    else:
         row = connection.execute(
-            "SELECT item_id FROM item_sources WHERE source_id = ? AND guid = ?",
-            (source_id, entry.guid),
+            "SELECT id FROM items WHERE url_key = ?", (key,)
         ).fetchone()
         if row:
             [item_id] = row
-            outcome = Outcome.KNOWN
-            connection.execute(
-                "UPDATE item_sources SET comments_url = coalesce(comments_url, ?)"
-                " WHERE source_id = ? AND guid = ?",
-                (entry.comments_url, source_id, entry.guid),
-            )
+            outcome = Outcome.ATTACHED
         else:
-            row = connection.execute(
-                "SELECT id FROM items WHERE url_key = ?", (key,)
-            ).fetchone()
-            if row:
-                [item_id] = row
-                outcome = Outcome.ATTACHED
-            else:
-                rule_id = hide(key, entry, now)
-                [item_id] = connection.execute(
-                    "INSERT INTO items (url, url_key, title, author, published_at,"
-                    " first_seen_at, listed_at, feed_content_z, lang, feed_lang,"
-                    " hidden_by_rule_id, hidden_at)"
-                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
-                    " RETURNING id",
-                    (
-                        entry.url,
-                        key,
-                        entry.title,
-                        entry.author,
-                        published_at,
-                        seen_at,
-                        # The Latest order's time: a date after the arrival
-                        # counts as the arrival.
-                        seen_at
-                        if listed_now
-                        else min(published_at or seen_at, seen_at),
-                        content,
-                        entry.lang,
-                        entry.lang,
-                        rule_id,
-                        seen_at if rule_id else None,
-                    ),
-                ).fetchone()
-                connection.execute(
-                    "INSERT INTO items_fts (rowid, title, content) VALUES (?, ?, '')",
-                    (item_id, entry.title),
-                )
-                outcome = Outcome.NEW
-            connection.execute(
-                "INSERT INTO item_sources (item_id, source_id, guid, comments_url,"
-                " first_seen_at) VALUES (?, ?, ?, ?, ?)",
-                (item_id, source_id, entry.guid, entry.comments_url, seen_at),
-            )
-        if outcome is not Outcome.NEW:
-            connection.execute(
-                "UPDATE items SET author = coalesce(author, ?),"
-                " published_at = coalesce(published_at, ?),"
-                " feed_content_z = coalesce(feed_content_z, ?),"
-                " lang = coalesce(lang, ?), feed_lang = coalesce(feed_lang, ?)"
-                " WHERE id = ?",
+            rule_id = hide(key, entry, now)
+            [item_id] = connection.execute(
+                "INSERT INTO items (url, url_key, title, author, published_at,"
+                " first_seen_at, listed_at, feed_content_z, lang, feed_lang,"
+                " hidden_by_rule_id, hidden_at)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+                " RETURNING id",
                 (
+                    entry.url,
+                    key,
+                    entry.title,
                     entry.author,
                     published_at,
+                    seen_at,
+                    # The Latest order's time: a date after the arrival
+                    # counts as the arrival.
+                    seen_at if listed_now else min(published_at or seen_at, seen_at),
                     content,
                     entry.lang,
                     entry.lang,
-                    item_id,
+                    rule_id,
+                    seen_at if rule_id else None,
                 ),
+            ).fetchone()
+            connection.execute(
+                "INSERT INTO items_fts (rowid, title, content) VALUES (?, ?, '')",
+                (item_id, entry.title),
             )
+            outcome = Outcome.NEW
+        connection.execute(
+            "INSERT INTO item_sources (item_id, source_id, guid, comments_url,"
+            " first_seen_at) VALUES (?, ?, ?, ?, ?)",
+            (item_id, source_id, entry.guid, entry.comments_url, seen_at),
+        )
+    if outcome is not Outcome.NEW:
+        connection.execute(
+            "UPDATE items SET author = coalesce(author, ?),"
+            " published_at = coalesce(published_at, ?),"
+            " feed_content_z = coalesce(feed_content_z, ?),"
+            " lang = coalesce(lang, ?), feed_lang = coalesce(feed_lang, ?)"
+            " WHERE id = ?",
+            (
+                entry.author,
+                published_at,
+                content,
+                entry.lang,
+                entry.lang,
+                item_id,
+            ),
+        )
     return Stored(item_id, outcome)
 
 

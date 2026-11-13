@@ -1226,3 +1226,55 @@ def test_a_host_that_keeps_refusing_is_left_alone_and_its_articles_wait(world):
     for item_id in ids:
         assert stored(world.db, item_id)["content_from"] == "fallback"
         assert retry(world.db, item_id) == (db_time(NOW + 30 * MINUTE), 1)
+
+
+# Notices that are no article
+
+
+@pytest.mark.parametrize(
+    "notice",
+    [
+        "JavaScript is disabled in your browser. Please enable JavaScript to proceed."
+        " A required part of this site couldn't load. This may be due to a browser"
+        " extension, network issues, or browser settings. Please check your"
+        " connection, disable any ad blockers, or try using a different browser.",
+        "To play this video you need to enable JavaScript in your browser. This"
+        " video can not be played. Share page. Copy link. About sharing. Related"
+        " topics. Follow. Read description. Published 1 day ago. Subsection.",
+        "This content is not available in your location. There was an error."
+        " England provide emphatic backing for the head coach as they score seven"
+        " tries. Available to UK users only. Read more about the match report.",
+    ],
+)
+def test_a_known_notice_falls_back_to_even_the_shortest_feed_text(world, notice):
+    # A photo caption: too few words to compare the page with.
+    item_id = add_item(world.db, add_source(world.db), content="<p>Au Sénat.</p>")
+    stub = page(f"<p>{notice}</p>")
+
+    world.run(Site({ARTICLE_URL: httpx2.Response(200, headers=HTML, content=stub)}))
+
+    text = stored(world.db, item_id)
+    assert (text["content_from"], text["text"]) == ("fallback", "Au Sénat.")
+
+
+def test_a_known_notice_without_feed_text_is_title_only(world):
+    item_id = add_item(world.db, add_source(world.db))
+    notice = "To use the Mastodon web application, please enable JavaScript. " * 4
+    stub = page(f"<p>{notice}</p>")
+
+    world.run(Site({ARTICLE_URL: httpx2.Response(200, headers=HTML, content=stub)}))
+
+    assert stored(world.db, item_id)["content_from"] == "none"
+
+
+def test_a_long_article_that_quotes_a_notice_stays(world):
+    item_id = add_item(world.db, add_source(world.db), content="<p>Au Sénat.</p>")
+    body = "<p>The page said: please enable JavaScript to proceed.</p>" + "".join(
+        f"<p>Paragraph {n}. {PARAGRAPH}</p>" for n in range(8)
+    )
+
+    world.run(
+        Site({ARTICLE_URL: httpx2.Response(200, headers=HTML, content=page(body))})
+    )
+
+    assert stored(world.db, item_id)["content_from"] == "page"

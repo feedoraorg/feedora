@@ -127,7 +127,7 @@ def test_never_reads_a_redirect_body():
     )
 
 
-def test_keeps_no_cookies():
+def test_keeps_cookies_within_one_fetch_only():
     cookies = []
 
     def handler(request):
@@ -148,7 +148,36 @@ def test_keeps_no_cookies():
 
     asyncio.run(run())
 
-    assert cookies == [None, None, None]
+    # The redirect's cookie goes with the request it leads to, and no further.
+    assert cookies == [None, "t=1", None]
+
+
+def test_a_site_that_sets_a_cookie_and_redirects_does_not_loop():
+    def handler(request):
+        if "seen=1" in request.headers.get("cookie", ""):
+            return httpx2.Response(200, text="<p>The article</p>")
+        return httpx2.Response(
+            302, headers={"Location": str(request.url), "Set-Cookie": "seen=1"}
+        )
+
+    assert fetch(handler).body == b"<p>The article</p>"
+
+
+def test_a_cookie_is_not_sent_to_another_site():
+    cookies = {}
+
+    def handler(request):
+        cookies[request.url.host] = request.headers.get("cookie")
+        if request.url.host == "feed.example.com":
+            return httpx2.Response(
+                302,
+                headers={"Location": "https://other.example.org/", "Set-Cookie": "t=1"},
+            )
+        return httpx2.Response(200)
+
+    fetch(handler)
+
+    assert cookies == {"feed.example.com": None, "other.example.org": None}
 
 
 def test_refuses_a_sixth_redirect():
@@ -168,7 +197,7 @@ def test_body_up_to_the_cap(purpose):
     assert fetch(handler, purpose=purpose).body == body
 
 
-@pytest.mark.parametrize("purpose", list(Purpose))
+@pytest.mark.parametrize("purpose", [Purpose.FEED, Purpose.ICON])
 def test_streamed_body_over_the_cap_is_aborted(purpose):
     read = []
 
@@ -192,6 +221,32 @@ def test_streamed_body_over_the_cap_is_aborted(purpose):
     with pytest.raises(BodyTooLarge, match=f"Body over {BODY_CAPS[purpose]} bytes"):
         fetch(handler, purpose=purpose)
     assert "past the cap" not in read
+
+
+def test_a_page_over_the_cap_is_read_up_to_it():
+    cap = BODY_CAPS[Purpose.PAGE]
+    read = []
+
+    async def body():
+        yield b"<p>The article</p>"
+        for _ in range(cap // 65536 + 1):
+            yield b"x" * 65536
+        read.append("past the cap")
+        yield b"x"
+
+    def handler(request):
+        # Declared or not, the page is cut at the cap, not refused.
+        return httpx2.Response(
+            200,
+            headers={"Content-Type": "text/html", "Content-Length": str(cap * 2)},
+            content=body(),
+        )
+
+    fetched = fetch(handler, purpose=Purpose.PAGE)
+
+    assert len(fetched.body) == cap
+    assert fetched.body.startswith(b"<p>The article</p>")
+    assert read == []
 
 
 def test_declared_length_over_the_cap_is_refused_before_reading():

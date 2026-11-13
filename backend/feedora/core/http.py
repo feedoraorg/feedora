@@ -127,7 +127,8 @@ class Fetched:
     status: int
     headers: httpx2.Headers
     body: bytes
-    """Read only for 2xx responses; empty for the others and for a PDF."""
+    """Read only for 2xx responses; empty for the others and for a PDF. A page
+    over its cap is cut at it."""
     pdf: bool = False
     """A page that is a PDF document: its body is not downloaded."""
     moved_to: str | None = None
@@ -297,13 +298,19 @@ class Fetcher:
     ) -> Fetched:
         request = self._client.build_request("GET", url, headers=headers)
         moved_to, permanent = None, True
+        # The cookies set along this fetch's redirects, sent back within it: a
+        # site that sets one and redirects loops without it. None outlives the
+        # fetch, so no site can follow the reader from one to the next.
+        cookies = httpx2.Cookies()
         for _ in range(MAX_REDIRECTS + 1):
             response = await self._client.send(request, stream=True)
             try:
                 if response.next_request is None:
                     fetched = await _read(response, purpose)
                     return replace(fetched, moved_to=moved_to)
+                cookies.extract_cookies(response)
                 request = response.next_request
+                cookies.set_cookie_header(request)
                 permanent = permanent and response.status_code in (301, 308)
                 if permanent:
                     moved_to = str(request.url)
@@ -330,15 +337,21 @@ async def _read(response: httpx2.Response, purpose: Purpose) -> Fetched:
                 f"Unsupported content type: {media_type or 'none'}"
             )
     cap = BODY_CAPS[purpose]
+    # A page over its cap is read up to it: its article comes long before, and
+    # what follows is scripts and data. A feed or an icon cut short is broken.
+    cut = purpose is Purpose.PAGE
     declared = response.headers.get("Content-Length", "")
-    if declared.isascii() and declared.isdigit() and int(declared) > cap:
+    if declared.isascii() and declared.isdigit() and int(declared) > cap and not cut:
         raise BodyTooLarge(f"Body over {cap} bytes (declared {declared})")
     # Counted after decompression, so a small compressed bomb is caught too.
     chunks, size = [], 0
     async for chunk in response.aiter_bytes():
         size += len(chunk)
         if size > cap:
-            raise BodyTooLarge(f"Body over {cap} bytes")
+            if not cut:
+                raise BodyTooLarge(f"Body over {cap} bytes")
+            chunks.append(chunk[: len(chunk) - (size - cap)])
+            break
         chunks.append(chunk)
     return replace(fetched, body=b"".join(chunks))
 

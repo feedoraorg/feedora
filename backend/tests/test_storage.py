@@ -3,7 +3,13 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from feedora.core.db import start_database
-from feedora.items.storage import Entry, Outcome, decompress, store_entry
+from feedora.items.storage import (
+    Entry,
+    Outcome,
+    decompress,
+    store_entries,
+    store_entry,
+)
 
 NOW = datetime(2026, 11, 1, 10, 0, tzinfo=UTC)
 LATER = NOW + timedelta(minutes=30)
@@ -244,3 +250,28 @@ def test_an_item_listed_now_lists_by_its_arrival_not_its_date(db):
     ).fetchone()
     assert listed_at == "2026-11-01T10:00:00Z"
     assert published_at.startswith("2018-")
+
+
+def test_the_entries_of_one_fetch_are_stored_in_one_transaction(db):
+    source_id = add_source(db)
+    statements = []
+    db.writer.set_trace_callback(statements.append)
+    entries = [
+        Entry(guid="a", url="https://blog.example.com/a", title="A"),
+        # Not an http(s) URL once normalized: skipped, the others stay.
+        Entry(guid="b", url="mailto:someone@example.com", title="B"),
+        Entry(guid="c", url="https://blog.example.com/c", title="C"),
+        Entry(guid="a2", url="https://blog.example.com/a", title="A again"),
+    ]
+
+    new = store_entries(db.writer, source_id, entries, NOW)
+
+    db.writer.set_trace_callback(None)
+    assert new == 2
+    assert [s for s in statements if s.startswith(("BEGIN", "COMMIT"))] == [
+        "BEGIN IMMEDIATE",
+        "COMMIT",
+    ]
+    urls = [url for [url] in db.reader.execute("SELECT url FROM items ORDER BY id")]
+    assert urls == ["https://blog.example.com/a", "https://blog.example.com/c"]
+    assert count(db, "item_sources") == 3

@@ -29,6 +29,10 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 - An article whose page was refused for a moment, by a rate limit or a site that didn't answer, no longer keeps the feed's summary for good: Feedora asks for the page again 30 minutes later, then 3 hours after that, and shows the feed's text meanwhile.
 - An article whose feed carries its whole text shows it, where the page gives only the opening before a paywall: a feed text at least twice as long as the page's, and long itself, is the one kept.
+- A page that only says "enable JavaScript" or "not available in your location" is no longer kept as the article when the feed gives just a photo caption or a link (some Le Monde articles, BBC videos): the feed's text shows, or the title alone.
+- Sites that set a cookie and redirect, such as pourlascience.fr, are read: the cookie is sent back within that one request, and never kept.
+- A page over 5 MB, as CNN's are, is read up to 5 MB instead of being dropped.
+- A feed's new articles are written to the database together, which cuts the disk writes of a large import.
 - A slow or refusing site no longer holds back the text of every other site's articles: each round takes at most 2 articles of one site.
 
 - On a phone, double-tapping an image in an article opens the previous or next article, as anywhere else in the text, instead of opening the image. A single tap still opens it, a moment later, once no second tap has come.

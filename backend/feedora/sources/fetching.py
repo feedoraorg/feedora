@@ -34,7 +34,7 @@ from feedora.core.db import db_time, transaction
 from feedora.core.http import FetchError, mask_url
 from feedora.core.jobs import Pass
 from feedora.filters.rules import source_filters
-from feedora.items.storage import Outcome, oldest_first, store_entry
+from feedora.items.storage import oldest_first, store_entries
 from feedora.sources.kinds import Kind, Polled, SourceError, SourceKind
 from feedora.sources.registry import BY_NAME
 
@@ -245,14 +245,13 @@ class FetchLoop:
         new = 0
         if polled.feed is not None:
             filters = source_filters(self._db, source.id)
-            for entry in oldest_first(polled.feed.entries):
-                try:
-                    stored = store_entry(
-                        self._db, source.id, entry, now, filters.hiding_rule
-                    )
-                except ValueError:
-                    continue  # not an http(s) URL once normalized
-                new += stored.outcome is Outcome.NEW
+            new = store_entries(
+                self._db,
+                source.id,
+                oldest_first(polled.feed.entries),
+                now,
+                filters.hiding_rule,
+            )
         headers = fetched.headers
         etag, last_modified = source.etag, source.last_modified
         if status != 304:
