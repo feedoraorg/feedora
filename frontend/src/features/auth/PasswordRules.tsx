@@ -1,7 +1,7 @@
 import { t } from "../../lib/i18n";
 import { CheckIcon } from "../../ui/icons/icons";
 import styles from "./PasswordRules.module.css";
-import { PASSWORD_RULES, type PasswordRule } from "./passwordRules";
+import { PASSWORD_RULES, type PasswordRule } from "./passwordPolicy";
 
 /** The rules of a new password, those met checked; the password field names
     the list with `aria-describedby={id}`. */

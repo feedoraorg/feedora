@@ -227,3 +227,20 @@ def test_a_repost_in_the_same_source_is_one_more_appearance(db):
     again = store_entry(db.writer, hn, Entry("hn-2", ENTRY.url, "A"), LATER)
     assert (again.item_id, again.outcome) == (first.item_id, Outcome.ATTACHED)
     assert [row[2] for row in appearances(db)] == ["hn-1", "hn-2"]
+
+
+def test_an_item_listed_now_lists_by_its_arrival_not_its_date(db):
+    source_id = add_source(db, kind="pages", url="feedora:pages")
+    entry = Entry(
+        guid="g1",
+        url="https://example.com/old",
+        title="Old",
+        published_at=NOW - timedelta(days=3000),
+    )
+    item_id = store_entry(db.writer, source_id, entry, NOW, listed_now=True).item_id
+
+    [listed_at, published_at] = db.reader.execute(
+        "SELECT listed_at, published_at FROM items WHERE id = ?", (item_id,)
+    ).fetchone()
+    assert listed_at == "2026-11-01T10:00:00Z"
+    assert published_at.startswith("2018-")

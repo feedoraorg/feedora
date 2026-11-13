@@ -3,10 +3,13 @@
 Page mode fetches the article's page and extracts its main text, keeping images,
 tables and links. Fragment mode converts the feed's own content instead: for a
 source set to "Feed", and for a post that links back to its own platform, such
-as an Ask HN post whose page is its discussion. A page that fails, or yields
-less text than the feed carries when that is too little, falls back to the feed
-text; with neither, the article is title-only. A PDF stays title-only. Both
-modes first turn embedded videos into links and keep image sizes (`embeds`).
+as an Ask HN post whose page is its discussion. A page that fails, yields less
+text than the feed carries when that is too little, or is a short page that
+shares next to none of the feed text's words, such as a bot check or an app
+that needs JavaScript, falls back to the feed text; with neither, the article
+is title-only. A PDF stays title-only. Both modes first turn embedded videos
+into links and keep image sizes (`embeds`). A feed text of images alone, such as
+a comic, is kept as its images.
 A fetched page's canonical URL becomes the article's address and key, or merges
 the article into the visible one that already has it.
 
@@ -35,6 +38,7 @@ from feedora.core.http import Fetcher, FetchError, Purpose, mask_url
 from feedora.core.jobs import Pass
 from feedora.core.threads import on_parsing_thread
 from feedora.items.embeds import prepare
+from feedora.items.query import fold
 from feedora.items.storage import compress, decompress, merge_item, primary_subtag
 from feedora.items.urls import url_key
 
@@ -45,6 +49,21 @@ PER_PASS = 20
 # Page text shorter than this, in characters of plain text, is too little when
 # the feed carries more. trafilatura's own minimum for a page's main text.
 MIN_PAGE_CHARS = 250
+# A page text shorter than this, in characters of plain text, that shares less
+# than MIN_SHARED of the feed text's words is no article: a bot check, a cookie
+# wall or an app that needs JavaScript. Real articles are longer, and a longer
+# page that differs from the feed, such as one an aggregator's feed only links
+# to, stays.
+MAX_STUB_CHARS = 1000
+MIN_SHARED = 0.5
+# A feed text with fewer words than this outside its links can't tell: an
+# aggregator's "Comments" link, or its "Article URL: … Points: …" lines.
+MIN_FEED_WORDS = 4
+# The words compared: 4 letters or more, folded as search folds them.
+_WORD = re.compile(r"[^\W\d_]{4,}")
+# A Markdown link, its text included: a feed's links point to the article
+# rather than describe it. Images stay, as a comic's alt text describes it.
+_LINK = re.compile(r"(?<![!\\])\[(?:[^\]\\]|\\.)*\]\((?:<[^>]*>|[^)\s]*)\)")
 # Without <article>, trafilatura drops images in <figure> or <div> and leading
 # headings; the opening <p> keeps text that comes before the first block.
 FRAGMENT_WRAPPER = "<html><body><article><p>{}</article></body></html>"
@@ -153,7 +172,37 @@ def fragment_text(html: str, url: str) -> str | None:
     tree = load_html(FRAGMENT_WRAPPER.format(html))
     if tree is None:
         return None
-    return _markdown(tree, url, fragment=True)
+    return _markdown(tree, url, fragment=True) or _images(html, url)
+
+
+def _images(html: str, url: str) -> str | None:
+    """The images of a feed content that has no text, which trafilatura drops,
+    such as a comic: each as a Markdown image, its `title` (a comic's caption)
+    under it when it differs from its `alt`."""
+    tree = load_html(FRAGMENT_WRAPPER.format(html))
+    if tree is None:
+        return None
+    # Kept sizes and video links, as for any text.
+    prepare(tree, url)
+    parts = []
+    for image in tree.iter("img"):
+        src = (image.get("src") or "").strip()
+        if not src:
+            continue
+        alt = " ".join((image.get("alt") or "").split())
+        title = " ".join((image.get("title") or "").split())
+        target = urljoin(url, src)
+        if re.search(r"[\s()<>]", target):
+            target = f"<{target.replace('<', '%3C').replace('>', '%3E')}>"
+        parts.append(f"![{_escaped(alt)}]({target})")
+        if title and title != alt:
+            parts.append(_escaped(title))
+    return "\n\n".join(parts) or None
+
+
+def _escaped(text: str) -> str:
+    """Text with Markdown's marks escaped, for an image's alt or caption."""
+    return re.sub(r"([\\`*_\[\]<>#|])", r"\\\1", text)
 
 
 # The target of a Markdown link or image, which is no text of the article:
@@ -173,6 +222,19 @@ _HEADING = re.compile(r"#{1,6}[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*")
 
 def _comparable(text: str) -> str:
     return " ".join(text.split()).casefold()
+
+
+def agrees(page: str, feed: str) -> bool:
+    """Whether a page's text can be the article its feed text describes: long,
+    or sharing most of the feed text's words. Both are Markdown."""
+    page_plain = plain_text(page)
+    if len(page_plain) >= MAX_STUB_CHARS:
+        return True
+    feed_words = set(_WORD.findall(fold(plain_text(_LINK.sub(" ", feed)))))
+    if len(feed_words) < MIN_FEED_WORDS:
+        return True
+    shared = feed_words & set(_WORD.findall(fold(page_plain)))
+    return len(shared) >= MIN_SHARED * len(feed_words)
 
 
 def without_title(markdown: str, title: str) -> str:
@@ -259,9 +321,11 @@ def write_text(
     with `pending_only`."""
     markdown = without_title(text.markdown, title) if text.markdown else None
     plain = plain_text(markdown) if markdown else ""
+    # The page's language for its text, else the feed's (`feed_lang`).
+    lang = text.lang if text.content_from == "page" else None
     cursor = db.execute(
         "UPDATE items SET content_from = ?, content_md_z = ?,"
-        " content_len = ?, text_hash = ?, lang = coalesce(?, lang),"
+        " content_len = ?, text_hash = ?, lang = coalesce(?, feed_lang),"
         " text_removed_at = NULL"
         " WHERE id = ?" + (" AND content_from IS NULL" if pending_only else ""),
         (
@@ -269,7 +333,7 @@ def write_text(
             compress(markdown) if markdown else None,
             len(plain) if markdown else None,
             text_hash(markdown) if markdown else None,
-            text.lang,
+            lang,
             item_id,
         ),
     )
@@ -295,6 +359,18 @@ def _links_back(key: str, comments_urls: list[str]) -> bool:
         except ValueError:
             continue
     return False
+
+
+def _feed_wins(page: str | None, feed: str) -> bool:
+    """Whether the feed text stands in for the page's: the page gave none, too
+    little when the feed carries more, or a text that isn't the article."""
+    if page is None:
+        return True
+    if len(plain_text(page)) < MIN_PAGE_CHARS and len(plain_text(feed)) > len(
+        plain_text(page)
+    ):
+        return True
+    return not agrees(page, feed)
 
 
 class ExtractLoop:
@@ -367,10 +443,11 @@ class ExtractLoop:
         page = await fetch_page(self._state.fetcher, item.id, item.url)
         if page is None:
             return Text("pdf")
-        if page.markdown is None or len(plain_text(page.markdown)) < MIN_PAGE_CHARS:
-            feed = await feed_text(item.id, item.url, item.feed_z)
-            if feed and len(plain_text(feed)) > len(plain_text(page.markdown or "")):
-                return Text("fallback", feed, page.lang, page.canonical)
+        feed = await feed_text(item.id, item.url, item.feed_z)
+        if feed and _feed_wins(page.markdown, feed):
+            # The page's language and canonical URL stand for a page that is
+            # not the article shown.
+            return Text("fallback", feed)
         if page.markdown:
             return Text("page", page.markdown, page.lang, page.canonical)
         return Text("none", lang=page.lang, canonical=page.canonical)

@@ -120,7 +120,7 @@ test("results show their snippet with the matches marked", async ({ page }) => {
 	// A title-only match has no snippet.
 	await expect(links.nth(1).locator("mark")).toHaveCount(0);
 	expect(requests.map(String)).toEqual(["q=linux"]);
-	await expect(page).toHaveTitle("Search · Feedora");
+	await expect(page).toHaveTitle("“linux” · Feedora");
 
 	await expectAccessibleInBothSchemes(page);
 });

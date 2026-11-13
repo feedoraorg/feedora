@@ -250,6 +250,12 @@ def test_a_rule_is_added_with_its_parameters_normalized(run, app, asgi_get):
             "/[a-/: unterminated character set at position 3",
         ),
         (
+            {"kind": "title_pattern", "params": {"terms": ["/^ask hn:/i"]}},
+            "invalid_pattern",
+            "/^ask hn:/i: write it without flags after the last /;"
+            " matching already ignores case",
+        ),
+        (
             {"kind": "domain", "params": {"domains": ["not a domain"]}},
             "invalid_domain",
             "not a domain: not a domain",

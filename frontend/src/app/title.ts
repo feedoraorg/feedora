@@ -1,3 +1,4 @@
+import { sourceName } from "../features/sources/sources";
 import type { SavedSearch, Source, Status } from "../lib/apiTypes";
 import { t } from "../lib/i18n";
 import type { Route } from "./router";
@@ -10,13 +11,20 @@ export function viewName(
 	saved?: SavedSearch[],
 ): string | null {
 	switch (route.view) {
-		case "source":
-			return sources?.find((source) => source.id === route.id)?.title ?? null;
+		case "source": {
+			const source = sources?.find((source) => source.id === route.id);
+			return source ? sourceName(source) : null;
+		}
 		case "saved":
 			return saved?.find((search) => search.id === route.id)?.name ?? null;
 		// Topics arrive in v0.3.
 		case "topic":
 			return null;
+		// The query, which the search box shows only in the sidebar.
+		case "search": {
+			const query = route.q.trim();
+			return query ? t("view.searchFor", { query }) : t("view.search");
+		}
 		default:
 			return t(`view.${route.view}`);
 	}

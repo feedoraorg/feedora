@@ -20,6 +20,16 @@ export function isListed(
 	return source.kind !== "pages" || source.last_new_at !== null;
 }
 
+/** A source's name as shown: Saved pages, until renamed, is named in the
+    interface language; the server stores its English name. */
+export function sourceName(
+	source: Pick<Source, "kind" | "custom_title" | "title">,
+): string {
+	return source.kind === "pages" && source.custom_title === null
+		? t("sources.savedPages")
+		: source.title;
+}
+
 export type SourceState = "failing" | "paused" | "gone";
 
 /** The state a source shows next to its name, if any, at time `now`. */

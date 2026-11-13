@@ -7,6 +7,7 @@ import { articleTime, timeAgo } from "../../lib/time";
 import { CheckIcon, StarIcon } from "../../ui/icons/icons";
 import { Link } from "../../ui/Link";
 import { snippetNodes } from "../search/snippet";
+import { useSourceName } from "../sources/useSources";
 import styles from "./ItemList.module.css";
 import { type SwipeAction, useSwipe } from "./swipe";
 
@@ -34,6 +35,7 @@ export const ItemRow = memo(function ItemRow({
 }: ItemRowProps) {
 	const { locale } = useLocale();
 	const [source] = item.sources;
+	const nameOf = useSourceName();
 	const more = item.sources.length - 1;
 	const row = useRef<HTMLLIElement>(null);
 	useSwipe(row, onSwipe && ((action) => onSwipe(item.id, action)));
@@ -77,7 +79,7 @@ export const ItemRow = memo(function ItemRow({
 				<span className={styles.meta}>
 					{source && (
 						<span className={styles.source} dir="auto">
-							{source.title}
+							{nameOf(source)}
 						</span>
 					)}
 					{more > 0 && <span>{plural("list.moreSources", more)}</span>}

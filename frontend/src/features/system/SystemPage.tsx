@@ -23,7 +23,7 @@ import { Group, Row } from "../settings/Rows";
 import type { PageHeader } from "../settings/SettingsPage";
 import { SourceIcon } from "../sources/SourceIcon";
 import { statsLine, useSourceStats } from "../sources/sourceStats";
-import { sourceState } from "../sources/sources";
+import { sourceName, sourceState } from "../sources/sources";
 import { useSources } from "../sources/useSources";
 import { isNetworkError, STATUS_INTERVAL } from "../status/status";
 import { useStatus } from "../status/useStatus";
@@ -163,11 +163,15 @@ function SourceItem({
 	timeZone: string;
 	locale: string;
 }) {
-	const lastFetch = fetches?.last_fetch_at
-		? t("system.lastFetch", {
-				time: formatDate(fetches.last_fetch_at, timeZone, locale),
-			})
-		: t("system.neverFetched");
+	// Saved pages is never fetched: it has no fetch to report.
+	const lastFetch =
+		source.kind === "pages"
+			? null
+			: fetches?.last_fetch_at
+				? t("system.lastFetch", {
+						time: formatDate(fetches.last_fetch_at, timeZone, locale),
+					})
+				: t("system.neverFetched");
 	const articles = fetches?.articles ?? 0;
 	return (
 		<li className={styles.item}>
@@ -177,7 +181,7 @@ function SourceItem({
 					href={routeUrl({ view: "source", id: source.id, itemId: null })}
 					className={styles.name}
 				>
-					<span dir="auto">{source.title}</span>
+					<span dir="auto">{sourceName(source)}</span>
 				</Link>
 				{state && (
 					<span className={state === "failing" ? styles.bad : styles.badge}>
@@ -186,7 +190,7 @@ function SourceItem({
 				)}
 			</div>
 			<p className={styles.detail}>
-				{lastFetch} ·{" "}
+				{lastFetch && `${lastFetch} · `}
 				{plural("system.articles", articles, {
 					count: articles.toLocaleString(locale),
 				})}

@@ -10,7 +10,7 @@ from feedora.core.problems import Problem
 from feedora.items.extraction import EXTRACT_JOB
 from feedora.items.reader import ItemId
 from feedora.pages.saving import NotAPage, Unreachable, delete_page, save_page
-from feedora.sources.kinds import is_web
+from feedora.sources.kinds import is_web, with_scheme
 from feedora.sources.routes import Source, load_sources
 
 router = APIRouter(prefix="/pages")
@@ -38,7 +38,7 @@ async def save(
 ) -> SavedPage:
     """Save the page at `url` in the Saved pages source, unread. Nothing is
     stored when the page can't be fetched or isn't a web page."""
-    url = body.url.strip()
+    url = with_scheme(body.url.strip())
     if not is_web(url):
         raise Problem(422, "unsupported_url", "Paste the address of a web page.")
     state = request.app.state

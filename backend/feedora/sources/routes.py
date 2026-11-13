@@ -35,6 +35,7 @@ from feedora.sources.kinds import (
     SourceUnreachable,
     StoredKind,
     UnsupportedUrl,
+    with_scheme,
 )
 from feedora.sources.registry import kind_for
 
@@ -386,6 +387,7 @@ async def discover(
     problem the frontend shows. `source_id`, the source being given this URL,
     may already read it."""
     db = request.app.state.db.reader
+    url = with_scheme(url)
     try:
         kind = kind_for(url)
         # Before fetching: a source already added needs no fetch to be refused.

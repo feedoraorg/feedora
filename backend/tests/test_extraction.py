@@ -535,14 +535,17 @@ def test_a_back_link_counts_whatever_its_spelling(world):
 
 def test_a_page_with_a_huge_tree_is_not_extracted(world, monkeypatch):
     monkeypatch.setattr(extraction, "MAX_PAGE_ELEMENTS", 50)
-    item_id = add_item(world.db, add_source(world.db), content=f"<p>{PARAGRAPH}</p>")
+    item_id = add_item(
+        world.db, add_source(world.db), content=f"<p>{PARAGRAPH}</p>", lang="fr"
+    )
     body = page("".join(f"<p>{PARAGRAPH} {n}</p>" for n in range(60)))
 
     world.run(Site({ARTICLE_URL: httpx2.Response(200, headers=HTML, content=body)}))
 
     text = stored(world.db, item_id)
     assert text["content_from"] == "fallback"
-    assert text["lang"] == "en"
+    # The feed's text, in the feed's language.
+    assert text["lang"] == "fr"
 
 
 def test_one_article_failing_leaves_the_others_extracted(world, monkeypatch):
@@ -822,3 +825,104 @@ def test_two_articles_with_one_canonical_url_in_a_pass_become_one(world):
     assert kept in (first, second)
     assert key == CANONICAL_URL
     assert world.db.execute("SELECT count(*) FROM item_sources").fetchone() == (2,)
+
+
+# A page that isn't the article
+
+STUB = page(
+    "<p>JavaScript is disabled in your browser. Please enable JavaScript to"
+    " proceed. A required part of this site couldn't load. This may be due to a"
+    " browser extension, network issues, or browser settings. Please check your"
+    " connection, disable any ad blockers, or try using a different browser.</p>"
+)
+
+
+def test_a_short_page_unlike_the_feed_text_falls_back_to_it(world):
+    item_id = add_item(
+        world.db, add_source(world.db), content=f"<p>{PARAGRAPH}</p>", lang="fr"
+    )
+
+    world.run(Site({ARTICLE_URL: httpx2.Response(200, headers=HTML, content=STUB)}))
+
+    text = stored(world.db, item_id)
+    assert text["content_from"] == "fallback"
+    assert text["text"] == PARAGRAPH
+    # The feed's language, not the stub page's.
+    assert text["lang"] == "fr"
+
+
+def test_a_long_page_unlike_the_feed_text_stays(world):
+    # An aggregator's feed text only points to the article.
+    feed = "<p>Submitted by someone to the aggregator, with forty comments.</p>"
+    item_id = add_item(world.db, add_source(world.db), content=feed)
+    body = page("".join(f"<p>{PARAGRAPH}</p><p>{SECOND}</p>" for _ in range(4)))
+
+    world.run(Site({ARTICLE_URL: httpx2.Response(200, headers=HTML, content=body)}))
+
+    assert stored(world.db, item_id)["content_from"] == "page"
+
+
+def test_a_feed_text_too_short_to_tell_keeps_the_page(world):
+    feed = "<a href='https://lobste.rs/s/abc'>Comments</a>"
+    item_id = add_item(world.db, add_source(world.db), content=feed)
+    body = page(f"<p>{PARAGRAPH}</p><p>{SECOND}</p>")
+
+    world.run(Site({ARTICLE_URL: httpx2.Response(200, headers=HTML, content=body)}))
+
+    assert stored(world.db, item_id)["content_from"] == "page"
+
+
+def test_a_page_sharing_the_feed_text_words_stays(world):
+    item_id = add_item(world.db, add_source(world.db), content=f"<p>{SECOND}</p>")
+    body = page(f"<p>{PARAGRAPH}</p><p>{SECOND}</p>")
+
+    world.run(Site({ARTICLE_URL: httpx2.Response(200, headers=HTML, content=body)}))
+
+    assert stored(world.db, item_id)["content_from"] == "page"
+
+
+# A feed text of images alone
+
+
+def test_a_feed_text_of_images_alone_is_kept_as_its_images(world):
+    comic = (
+        "<img src='/comics/meteor.png' alt='Meteor Fear'"
+        " title='A caption [with] *marks*' />"
+    )
+    item_id = add_item(world.db, add_source(world.db, "feed"), content=comic)
+
+    world.run(Site())
+
+    text = stored(world.db, item_id)
+    assert text["content_from"] == "feed"
+    assert text["text"] == (
+        "![Meteor Fear](https://blog.example.com/comics/meteor.png)\n\n"
+        r"A caption \[with\] \*marks\*"
+    )
+    assert found(world.db, "caption") == [item_id]
+
+
+def test_an_image_whose_caption_is_its_alt_shows_once(world):
+    image = "<img src='https://cdn.example.com/a (1).png' alt='Same' title='Same'>"
+    item_id = add_item(world.db, add_source(world.db, "feed"), content=image)
+
+    world.run(Site())
+
+    assert stored(world.db, item_id)["text"] == (
+        "![Same](<https://cdn.example.com/a (1).png>)"
+    )
+
+
+def test_a_feed_text_of_links_keeps_even_a_short_page(world):
+    # hnrss.org's text: links and counts, no words about the article.
+    feed = (
+        "<p>Article URL: <a href='https://status.example.com/1'>"
+        "https://status.example.com/1</a></p><p>Comments URL: <a"
+        " href='https://news.ycombinator.com/item?id=1'>"
+        "https://news.ycombinator.com/item?id=1</a></p><p>Points: 120</p>"
+    )
+    item_id = add_item(world.db, add_source(world.db), content=feed)
+
+    world.run(Site({ARTICLE_URL: httpx2.Response(200, headers=HTML, content=ARTICLE)}))
+
+    assert stored(world.db, item_id)["content_from"] == "page"

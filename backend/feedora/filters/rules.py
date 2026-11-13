@@ -45,6 +45,9 @@ MATCH_TIMEOUT = 0.1
 # compile.
 MAX_REPEATS = 1000
 _COUNT = re.compile(r"\{(\d*)(?:,(\d*))?\}")
+# A regular expression with flags after its closing slash, as JavaScript writes
+# them. Flag letters only, so a keyword such as `/r/programming` stays one.
+_FLAGGED = re.compile(r"/.+/[gimsuy]{1,4}")
 
 
 class Pattern(Protocol):
@@ -116,6 +119,14 @@ def checked(params: Params) -> Params:
         case TitlePattern(terms=terms):
             terms = _unique(t for t in (term.strip() for term in terms) if t)
             for term in terms:
+                # `/…/i` would be a keyword that never matches: say so.
+                if _FLAGGED.fullmatch(term):
+                    raise Problem(
+                        422,
+                        "invalid_pattern",
+                        f"{term}: write it without flags after the last /;"
+                        " matching already ignores case",
+                    )
                 try:
                     term_pattern(term)
                 except regex.error as error:

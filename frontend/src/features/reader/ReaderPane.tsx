@@ -31,6 +31,7 @@ import { itemKey } from "../list/items";
 import { useChangeState } from "../list/state";
 import { useSettings } from "../settings/useSettings";
 import { SourceIcon } from "../sources/SourceIcon";
+import { sourceName } from "../sources/sources";
 import { useSources } from "../sources/useSources";
 import { isNetworkError } from "../status/status";
 import { SummaryCard, useSummaryFolded } from "../summary/SummaryCard";
@@ -274,6 +275,10 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 	}
 	const [first, ...others] = item.sources;
 	const firstSource = sources?.find((source) => source.id === first?.id);
+	const nameOf = (source: { id: number; title: string }) => {
+		const known = sources?.find((s) => s.id === source.id);
+		return known ? sourceName(known) : source.title;
+	};
 	const thread = discussion(item);
 	const note = textNote(item);
 	const lang = item.lang ?? undefined;
@@ -306,11 +311,11 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 									src={firstSource.icon_url}
 								/>
 							)}
-							<strong dir="auto">{first.title}</strong>
+							<strong dir="auto">{nameOf(first)}</strong>
 							{others.length > 0 && (
 								<span>
 									{t("reader.alsoOn", {
-										sources: others.map((source) => source.title).join(", "),
+										sources: others.map(nameOf).join(", "),
 									})}
 								</span>
 							)}

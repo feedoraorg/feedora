@@ -138,6 +138,14 @@ def test_stdout_only_records_are_not_kept():
     assert handler.problems() == []
 
 
+def test_page_readers_problems_are_not_kept():
+    handler = RecentProblems()
+    record = make_record("parsed tree length: 1, wrong data type", {})
+    record.name = "trafilatura.utils"
+    handler.handle(record)
+    assert handler.problems() == []
+
+
 @pytest.mark.parametrize("level", [logging.INFO, logging.ERROR])
 def test_recent_problems_keep_warnings_whatever_the_log_level(level, capsys):
     setup_logging(level)

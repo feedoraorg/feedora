@@ -10,7 +10,7 @@ import { Select } from "../../ui/Select";
 import { TextField } from "../../ui/TextField";
 import { showToast } from "../../ui/toasts";
 import { ITEMS_KEY } from "../list/items";
-import { SOURCES_KEY } from "../sources/sources";
+import { SOURCES_KEY, sourceName } from "../sources/sources";
 import { useSources } from "../sources/useSources";
 import { isNetworkError, STATUS_KEY } from "../status/status";
 import styles from "./Search.module.css";
@@ -46,7 +46,7 @@ export function EditSavedSearch({
 	// now cover every source.
 	const options = [
 		{ id: ALL_SOURCES, label: t("search.allSources") },
-		...sources.map((s) => ({ id: String(s.id), label: s.title })),
+		...sources.map((s) => ({ id: String(s.id), label: sourceName(s) })),
 	];
 	const shown =
 		!loaded || options.some((o) => o.id === source) ? source : ALL_SOURCES;

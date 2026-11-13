@@ -63,6 +63,7 @@ def store_entry(
     entry: Entry,
     now: datetime,
     hide: Hide = lambda key, entry, now: None,
+    listed_now: bool = False,
 ) -> Stored:
     """Insert the entry as a new item, or attach it to the item it already is.
 
@@ -75,6 +76,9 @@ def store_entry(
 
     A new item is hidden when `hide` names a rule: the source's filters
     (filters/rules.py), which never run again on a known item.
+
+    A new item lists in Latest by its publisher's date, or by `now` with
+    `listed_now`, as a saved page does: it was saved to be read next.
     """
     key = url_key(entry.url)
     content = compress(entry.content) if entry.content else None
@@ -104,9 +108,9 @@ def store_entry(
                 rule_id = hide(key, entry, now)
                 [item_id] = connection.execute(
                     "INSERT INTO items (url, url_key, title, author, published_at,"
-                    " first_seen_at, listed_at, feed_content_z, lang,"
+                    " first_seen_at, listed_at, feed_content_z, lang, feed_lang,"
                     " hidden_by_rule_id, hidden_at)"
-                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
                     " RETURNING id",
                     (
                         entry.url,
@@ -117,8 +121,11 @@ def store_entry(
                         seen_at,
                         # The Latest order's time: a date after the arrival
                         # counts as the arrival.
-                        min(published_at or seen_at, seen_at),
+                        seen_at
+                        if listed_now
+                        else min(published_at or seen_at, seen_at),
                         content,
+                        entry.lang,
                         entry.lang,
                         rule_id,
                         seen_at if rule_id else None,
@@ -139,8 +146,16 @@ def store_entry(
                 "UPDATE items SET author = coalesce(author, ?),"
                 " published_at = coalesce(published_at, ?),"
                 " feed_content_z = coalesce(feed_content_z, ?),"
-                " lang = coalesce(lang, ?) WHERE id = ?",
-                (entry.author, published_at, content, entry.lang, item_id),
+                " lang = coalesce(lang, ?), feed_lang = coalesce(feed_lang, ?)"
+                " WHERE id = ?",
+                (
+                    entry.author,
+                    published_at,
+                    content,
+                    entry.lang,
+                    entry.lang,
+                    item_id,
+                ),
             )
     return Stored(item_id, outcome)
 

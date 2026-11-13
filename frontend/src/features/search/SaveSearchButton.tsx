@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { navigate } from "../../app/router";
 import { api } from "../../lib/api";
+import type { Source } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
 import { Button } from "../../ui/Button";
 import { Dialog, DialogActions, DialogTrigger } from "../../ui/Dialog";
@@ -9,6 +10,7 @@ import { IconButton } from "../../ui/IconButton";
 import { PlusIcon } from "../../ui/icons/icons";
 import { TextField } from "../../ui/TextField";
 import { showToast } from "../../ui/toasts";
+import { sourceName } from "../sources/sources";
 import { isNetworkError, STATUS_KEY } from "../status/status";
 import { SAVED_SEARCHES_KEY } from "./savedSearches";
 import { isSearchable, MAX_NAME } from "./search";
@@ -17,7 +19,7 @@ export type SaveSearchButtonProps = {
 	/** The words, as typed. */
 	q: string;
 	/** The source filter, kept with the words. */
-	source: { id: number; title: string } | null;
+	source: Pick<Source, "id" | "title" | "kind" | "custom_title"> | null;
 };
 
 /** Save search: names the words and source filter, then opens the new view. */
@@ -72,7 +74,7 @@ function SaveSearchForm({
 				label={t("saveSearch.name")}
 				description={
 					source
-						? t("saveSearch.helpSource", { source: source.title })
+						? t("saveSearch.helpSource", { source: sourceName(source) })
 						: t("saveSearch.help")
 				}
 				value={name}

@@ -8,7 +8,7 @@ import { TextField } from "../../ui/TextField";
 import { AuthPage, FormError } from "./AuthPage";
 import styles from "./AuthPage.module.css";
 import { PasswordRules } from "./PasswordRules";
-import { brokenRules } from "./passwordRules";
+import { brokenRules } from "./passwordPolicy";
 import { signedIn } from "./signIn";
 
 /** First launch: the setup code from the log, then the account's username and

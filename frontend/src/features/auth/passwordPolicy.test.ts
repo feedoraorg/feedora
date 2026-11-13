@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { brokenRules } from "./passwordRules";
+import { brokenRules } from "./passwordPolicy";
 
 describe("brokenRules", () => {
 	test("accepts a password that follows every rule", () => {

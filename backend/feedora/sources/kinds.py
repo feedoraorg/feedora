@@ -1,5 +1,6 @@
 """The `SourceKind` protocol: what each kind of source provides."""
 
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Literal, Protocol
@@ -105,6 +106,22 @@ class SourceKind(Protocol):
         """Equal for the URLs of this kind that read the same source, so a source
         is added only once. Raises SourceError for a URL that maps to none."""
         ...
+
+
+# What starts an address typed without its scheme: a host name with a dot, such
+# as `example.com` or `blog.example.co.uk:8443`, then a path, query or nothing.
+_BARE_HOST = re.compile(
+    r"[^\W_](?:[\w-]*[^\W_])?(?:\.[^\W_](?:[\w-]*[^\W_])?)+(?::\d+)?"
+)
+
+
+def with_scheme(text: str) -> str:
+    """A pasted address, with `https://` added when it is typed without a scheme,
+    such as `simonwillison.net` or `example.com/feed`; anything else as given."""
+    if "://" in text or any(c.isspace() for c in text):
+        return text
+    host = re.split(r"[/?#]", text, maxsplit=1)[0]
+    return f"https://{text}" if _BARE_HOST.fullmatch(host) else text
 
 
 def is_web(url: str) -> bool:

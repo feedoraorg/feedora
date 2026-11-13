@@ -219,7 +219,7 @@ test("the search box opens the search view", async ({ page }) => {
 	await search.press("Enter");
 	// The space after the last word tells that it is whole, not a prefix.
 	await expect(page).toHaveURL("/search?q=rust+async+");
-	await expect(page).toHaveTitle("Search · Feedora");
+	await expect(page).toHaveTitle("“rust async” · Feedora");
 	await expect(search).toBeFocused();
 	// What was typed stays as typed.
 	await expect(search).toHaveValue("  rust async ");

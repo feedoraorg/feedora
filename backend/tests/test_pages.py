@@ -11,6 +11,7 @@ from feedora.items import extraction
 from feedora.items.storage import Entry, decompress, store_entry
 from feedora.items.urls import url_key
 from feedora.pages import saving
+from feedora.pages.saving import declared_date
 
 HTML = {"Content-Type": "text/html; charset=utf-8"}
 XML = {"Content-Type": "application/rss+xml"}
@@ -110,7 +111,7 @@ def test_a_saved_page_is_an_unread_article_with_its_text(run, call):
 
     saved, item, pages, sources, source_id, hit = run(site, body)
     url, title, published, content_from, text_z, lang, hidden_at = item
-    assert (url, title, published) == (PAGE_URL, "A story", "2020-03-04T00:00:00Z")
+    assert (url, title, published) == (PAGE_URL, "A story", "2020-03-04T08:00:00Z")
     assert (content_from, lang) == ("page", "fr")
     assert "plenty of words" in decompress(text_z)
     # Years old, yet the too-old filter doesn't hide it: filters never run.
@@ -443,3 +444,35 @@ def test_only_saved_pages_can_be_deleted_one_by_one(run, call):
     feed, unknown, items = run(site, body)
     assert [(s, p["code"]) for s, p in (feed, unknown)] == [(404, "not_found")] * 2
     assert items == 1
+
+
+@pytest.mark.parametrize(
+    ("head", "body", "date"),
+    [
+        (
+            '<meta name="DC.date.issued" content="2024-10-07">',
+            "",
+            "2024-10-07T00:00:00+00:00",
+        ),
+        (
+            "",
+            '<time itemprop="datePublished" datetime="2024-10-07T09:30:00+02:00">'
+            "Oct 7</time>",
+            "2024-10-07T09:30:00+02:00",
+        ),
+        (
+            '<script type="application/ld+json">{"@type": "NewsArticle",'
+            ' "datePublished": "2024-10-07T10:00:00Z"}</script>',
+            "",
+            "2024-10-07T10:00:00+00:00",
+        ),
+        ('<meta property="article:published_time" content="not a date">', "", None),
+        ("", "<p>Released on 13 March 2018. Copyright 2001-2026.</p>", None),
+    ],
+    ids=["meta", "itemprop", "json-ld", "invalid", "only in the text"],
+)
+def test_a_saved_page_takes_only_the_date_it_declares(head, body, date):
+    tree = load_html(f"<html><head>{head}</head><body>{body}</body></html>")
+    assert tree is not None
+    found = declared_date(tree)
+    assert (found.isoformat() if found else None) == date

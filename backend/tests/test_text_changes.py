@@ -215,3 +215,19 @@ def test_an_article_deleted_while_its_page_is_fetched_is_not_found(app, sign_in,
 
     assert status == 404
     assert problem["code"] == "not_found"
+
+
+def test_feed_text_after_the_page_takes_the_feed_language_back(run, post):
+    async def body(db, headers):
+        item_id = add_article(db)
+        db.execute(
+            "UPDATE items SET lang = 'fr', feed_lang = 'fr' WHERE id = ?", (item_id,)
+        )
+        await post(headers, f"/api/items/{item_id}/refetch")
+        page_lang = stored(db, item_id)[4]
+        await post(headers, f"/api/items/{item_id}/use-feed-text")
+        return page_lang, stored(db, item_id)[4]
+
+    page_lang, feed_lang = run(httpx2.Response(200, headers=HTML, content=PAGE), body)
+
+    assert (page_lang, feed_lang) == ("en", "fr")

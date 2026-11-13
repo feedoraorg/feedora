@@ -20,7 +20,12 @@ import { useSavedSearches } from "../search/savedSearches";
 import { MAX_QUERY, openSearch } from "../search/search";
 import { AddSourceButton } from "../sources/AddSourceButton";
 import { SourceIcon } from "../sources/SourceIcon";
-import { isListed, type SourceState, sourceState } from "../sources/sources";
+import {
+	isListed,
+	type SourceState,
+	sourceName,
+	sourceState,
+} from "../sources/sources";
 import { useRefreshAll, useSources } from "../sources/useSources";
 import { useStatus } from "../status/useStatus";
 import { deviceTimeZone, systemNeedsAttention } from "../system/notices";
@@ -180,8 +185,8 @@ export function Sidebar({
 								isCurrent={route.view === "source" && route.id === source.id}
 								onPress={onNavigate}
 							>
-								<span dir="auto" title={source.title}>
-									{source.title}
+								<span dir="auto" title={sourceName(source)}>
+									{sourceName(source)}
 								</span>
 								{StateIcon && (
 									<span

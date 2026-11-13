@@ -142,6 +142,19 @@ def test_preview_shows_a_feed_without_storing_anything(run, call):
     }
 
 
+def test_an_address_without_its_scheme_is_read_as_https(run, call):
+    site = Site({FEED_URL: httpx2.Response(200, headers=XML, content=RSS_FEED)})
+
+    async def body(db, headers):
+        return await call(
+            headers, "POST", "/api/sources/preview", {"url": "blog.example.com/feed/"}
+        )
+
+    status, preview = run(site, body)
+    assert status == 200, preview
+    assert preview["source"]["url"] == FEED_URL
+
+
 def test_preview_lists_the_five_newest_headlines_then_undated_ones(run, call):
     items = [
         ("Undated", None),

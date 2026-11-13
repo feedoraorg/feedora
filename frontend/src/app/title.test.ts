@@ -53,6 +53,28 @@ test("a source or saved search view is named once they load", () => {
 	expect(viewName({ view: "settings", section: "" })).toBe("Settings");
 });
 
+test("a search is named after its query", () => {
+	expect(viewName({ view: "search", q: " rust ", itemId: null })).toBe(
+		"“rust”",
+	);
+	expect(viewName({ view: "search", q: "", itemId: null })).toBe("Search");
+});
+
+test("Saved pages is named in the interface language until renamed", () => {
+	const pages = {
+		...source,
+		id: 5,
+		kind: "pages",
+		title: "Saved pages",
+		custom_title: null,
+	} as const;
+	const route = { view: "source", id: 5, itemId: null } as const;
+	expect(viewName(route, [pages])).toBe("Saved pages");
+	expect(
+		viewName(route, [{ ...pages, title: "Later", custom_title: "Later" }]),
+	).toBe("Later");
+});
+
 test("stream, sources and saved searches count their unread articles, other views none", () => {
 	expect(unreadCount({ view: "stream", itemId: null }, status)).toBe(12);
 	expect(unreadCount({ view: "source", id: 2, itemId: 1 }, status)).toBe(5);

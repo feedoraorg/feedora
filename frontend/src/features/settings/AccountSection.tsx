@@ -10,7 +10,7 @@ import { Dialog, DialogActions, DialogTrigger } from "../../ui/Dialog";
 import { TextField } from "../../ui/TextField";
 import { showToast } from "../../ui/toasts";
 import { PasswordRules } from "../auth/PasswordRules";
-import { brokenRules } from "../auth/passwordRules";
+import { brokenRules } from "../auth/passwordPolicy";
 import { formatWait } from "../auth/signIn";
 import { isNetworkError } from "../status/status";
 import { Group, Row } from "./Rows";

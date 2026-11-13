@@ -24,7 +24,12 @@ import {
 	openedLabel,
 	useSourceStats,
 } from "./sourceStats";
-import { deleteSummary, lastNewLabel, SOURCES_KEY } from "./sources";
+import {
+	deleteSummary,
+	lastNewLabel,
+	SOURCES_KEY,
+	sourceName,
+} from "./sources";
 import { useSources } from "./useSources";
 
 // Built on use, not at load: the interface language's catalog loads after
@@ -363,7 +368,7 @@ function DeleteSource({
 		networkMode: "always",
 		onSuccess: () => {
 			navigate({ view: "stream", itemId: null });
-			showToast(t("sourceDetails.deleted", { name: source.title }));
+			showToast(t("sourceDetails.deleted", { name: sourceName(source) }));
 			// Its articles leave every list and count.
 			void queryClient.invalidateQueries({ queryKey: SOURCES_KEY });
 			void queryClient.invalidateQueries({ queryKey: STATUS_KEY });
@@ -376,7 +381,7 @@ function DeleteSource({
 
 	return (
 		<Dialog
-			title={t("sourceDetails.delete.title", { name: source.title })}
+			title={t("sourceDetails.delete.title", { name: sourceName(source) })}
 			role="alertdialog"
 			isOpen
 			onOpenChange={(isOpen) => isOpen || onClose()}

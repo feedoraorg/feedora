@@ -204,7 +204,12 @@ test("the sidebar lists Saved pages first, only once it holds an article", async
 }) => {
 	// As the server lists them: Saved pages first, whatever its name.
 	const sources = [
-		{ ...SAVED_PAGES, title: "Zz later", last_new_at: null },
+		{
+			...SAVED_PAGES,
+			title: "Zz later",
+			custom_title: "Zz later",
+			last_new_at: null,
+		},
 		source(1, "rss", "A blog"),
 	];
 	await serveStatus(page, {}, sources);

@@ -7,13 +7,16 @@ A page already known only gains the Saved pages appearance, and shows again if
 a filter hid it.
 """
 
+import re
 import sqlite3
+from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import PurePosixPath
 from urllib.parse import unquote, urlsplit
 
 import trafilatura
+from lxml.html import HtmlElement
 from trafilatura.utils import load_html
 
 from feedora.core.db import db_time, transaction
@@ -36,6 +39,26 @@ URL = "feedora:pages"
 TITLE = "Saved pages"
 # As feed titles are cut.
 MAX_TITLE_LENGTH = 300
+# The <meta> names and properties that declare when an article was published,
+# lowercase. Only a declared date counts: a date guessed from the page's text,
+# such as a copyright year or another article's date, would misplace the page.
+DATE_META = frozenset(
+    {
+        "article:published_time",
+        "og:article:published_time",
+        "datepublished",
+        "date",
+        "pubdate",
+        "publish-date",
+        "dc.date",
+        "dc.date.issued",
+        "dcterms.created",
+        "dcterms.issued",
+        "parsely-pub-date",
+        "sailthru.date",
+    }
+)
+_JSON_LD_DATE = re.compile(r'"datePublished"\s*:\s*"([^"]+)"')
 
 
 class PageError(Exception):
@@ -96,7 +119,7 @@ async def save_page(db: sqlite3.Connection, fetcher: Fetcher, url: str) -> Saved
         lang=read.text.lang,
     )
     source_id = _source(db, now)
-    stored = store_entry(db, source_id, entry, now)
+    stored = store_entry(db, source_id, entry, now, listed_now=True)
     if stored.outcome is not Outcome.NEW:
         # Stored meanwhile, by a fetch or another save: its text stays.
         return _attach(db, entry.guid) or Saved(stored.item_id, True, source_id)
@@ -189,8 +212,10 @@ def _extract(body: bytes, url: str) -> _Read:
     tag = tree.find(".//title")
     # As tree_text, no metadata either from a tree too large to read in time.
     meta = None
+    published_at = None
     if sum(1 for _ in tree.iter()) <= MAX_PAGE_ELEMENTS:
         meta = trafilatura.extract_metadata(tree, default_url=url, extensive=False)
+        published_at = declared_date(tree)
     title = (
         (meta.title if meta else None)
         or (tag.text_content() if tag is not None else None)
@@ -201,9 +226,31 @@ def _extract(body: bytes, url: str) -> _Read:
     return _Read(
         url,
         " ".join(title.split())[:MAX_TITLE_LENGTH] or url,
-        _date(meta.date if meta else None),
+        published_at,
         _text(page),
     )
+
+
+def declared_date(tree: HtmlElement) -> datetime | None:
+    """The publication date the page declares: a <meta> of DATE_META, an
+    element with `itemprop="datePublished"`, or JSON-LD's `datePublished`; the
+    first that is a valid date."""
+    for value in _declared_dates(tree):
+        if moment := _date(value):
+            return moment
+    return None
+
+
+def _declared_dates(tree: HtmlElement) -> Iterator[str]:
+    for element in tree.iter("meta"):
+        name = element.get("property") or element.get("name") or ""
+        if name.strip().lower() in DATE_META:
+            yield element.get("content") or ""
+    for element in tree.xpath("//*[@itemprop='datePublished']"):
+        yield element.get("content") or element.get("datetime") or ""
+    for script in tree.iter("script"):
+        if (script.get("type") or "").strip().lower() == "application/ld+json":
+            yield from _JSON_LD_DATE.findall(script.text or "")
 
 
 def _text(page: Page) -> Text:
@@ -213,9 +260,10 @@ def _text(page: Page) -> Text:
 
 
 def _date(value: str | None) -> datetime | None:
-    """trafilatura's date, a day such as 2026-10-30, as midnight UTC."""
+    """An ISO 8601 date or time; a day such as 2026-10-30 or a time without
+    offset as UTC."""
     try:
-        moment = datetime.fromisoformat(value) if value else None
+        moment = datetime.fromisoformat(value.strip()) if value else None
         if moment and moment.tzinfo is None:
             moment = moment.replace(tzinfo=UTC)
         return moment

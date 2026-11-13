@@ -153,7 +153,8 @@ def test_a_feed_without_a_title_is_named_after_its_host():
 
     assert feed is not None
     assert feed.title == "x.example.com"
-    assert [e.title for e in feed.entries] == [""]
+    # An untitled entry is named after its text, else its address.
+    assert [e.title for e in feed.entries] == ["x.example.com/a"]
 
 
 def test_a_feed_keeps_only_its_newest_entries(monkeypatch):

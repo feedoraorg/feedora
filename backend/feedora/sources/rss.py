@@ -44,6 +44,9 @@ MAX_ENTRIES = 200
 # titles are cut, further feed links on a page ignored.
 MAX_TITLE = 300
 MAX_FEED_LINKS = 20
+# An untitled entry, such as a Mastodon post, takes about this much of its text
+# as its title.
+UNTITLED_LENGTH = 100
 
 
 class Rss:
@@ -187,6 +190,7 @@ def _entry(raw: Mapping[str, Any], lang: str | None) -> Entry | None:
     # The full content when the feed has it, else the summary; HTML first.
     contents = raw.get("content") or [raw.get("summary_detail") or {}]
     content = next((c for c in contents if "html" in c.get("type", "")), contents[0])
+    value: str | None = content.get("value") or None
     comments: str = raw.get("comments") or ""
     # Asked with `in` first: a missing `updated_parsed` is otherwise mapped to
     # `published_parsed`, with a deprecation warning.
@@ -194,10 +198,10 @@ def _entry(raw: Mapping[str, Any], lang: str | None) -> Entry | None:
     return Entry(
         guid=raw.get("id") or url,
         url=url,
-        title=_text(raw, "title"),
+        title=_text(raw, "title") or _untitled(value, url),
         author=raw.get("author") or None,
         published_at=_time(raw.get("published_parsed")) or _time(updated),
-        content=content.get("value") or None,
+        content=value,
         comments_url=comments if is_web(comments) else None,
         lang=lang,
     )
@@ -210,6 +214,19 @@ def _text(element: Mapping[str, Any], name: str) -> str:
     if "html" in detail.get("type", ""):
         value = html.unescape(re.sub(r"<[^>]*>", "", value))
     return " ".join(value.split())[:MAX_TITLE]
+
+
+def _untitled(content: str | None, url: str) -> str:
+    """The title of an entry that has none, such as a Mastodon or Bluesky post:
+    the start of its text, cut at a word, else its address."""
+    text = " ".join(html.unescape(re.sub(r"<[^>]*>", " ", content or "")).split())
+    if not text:
+        parts = urlsplit(url)
+        return f"{parts.netloc}{parts.path}".rstrip("/")[:MAX_TITLE]
+    if len(text) <= UNTITLED_LENGTH:
+        return text
+    cut = text.rfind(" ", 0, UNTITLED_LENGTH)
+    return text[: cut if cut > 0 else UNTITLED_LENGTH].rstrip(" ,;:") + "…"
 
 
 def _time(value: struct_time | None) -> datetime | None:

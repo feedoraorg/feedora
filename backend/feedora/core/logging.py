@@ -60,6 +60,10 @@ class _SkipHealthChecks(logging.Filter):
 _skip_health_checks = _SkipHealthChecks()
 
 RECENT_PROBLEMS = 500
+# The libraries that read article pages, whose warnings and errors are about a
+# page, such as "not valid HTML", and name none: they go to stdout only.
+# Feedora logs its own extraction failures, with the article.
+PAGE_READERS = frozenset({"trafilatura", "htmldate", "courlan", "justext"})
 
 
 @dataclass(frozen=True)
@@ -84,6 +88,8 @@ class RecentProblems(logging.Handler):
 
     def emit(self, record: logging.LogRecord) -> None:
         if getattr(record, "stdout_only", False):
+            return
+        if record.name.partition(".")[0] in PAGE_READERS:
             return
         error = None
         if record.exc_info and record.exc_info[1] is not None:

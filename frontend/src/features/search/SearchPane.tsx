@@ -8,6 +8,7 @@ import { Select } from "../../ui/Select";
 import { Switch } from "../../ui/Switch";
 import { Rows } from "../list/ItemList";
 import listStyles from "../list/ItemList.module.css";
+import { sourceName } from "../sources/sources";
 import { useSources } from "../sources/useSources";
 import { useStatus } from "../status/useStatus";
 import { SaveSearchButton } from "./SaveSearchButton";
@@ -114,7 +115,7 @@ export function SearchPane({ route, header, className }: SearchPaneProps) {
 						{ id: ALL_SOURCES, label: t("search.allSources") },
 						...(sources ?? []).map((source) => ({
 							id: String(source.id),
-							label: source.title,
+							label: sourceName(source),
 						})),
 					]}
 					value={filters.source === null ? ALL_SOURCES : String(filters.source)}
