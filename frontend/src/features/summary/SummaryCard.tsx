@@ -44,7 +44,7 @@ export type SummaryPart<S> = {
 	isReserved: boolean;
 	/** Regenerate, or Retry: it does nothing while a summary is written. */
 	onRegenerate: () => void;
-	/** A discussion big enough to ask first, until it is run or dropped. */
+	/** A call big enough to ask first, until it is run or dropped. */
 	asking?: SummarySize | null;
 	onConfirm?: () => void;
 	onCancel?: () => void;
@@ -205,7 +205,10 @@ function Part({
 			)}
 			<div
 				className={styles.content}
-				data-reserved={(part.isReserved && !isFolded) || undefined}
+				// A question takes only its own room.
+				data-reserved={
+					(part.isReserved && !isFolded && !(asking && !run)) || undefined
+				}
 			>
 				{failure && (
 					<div className={styles.failure}>
@@ -225,13 +228,19 @@ function Part({
 				{asking && !run && (
 					<div className={styles.asking}>
 						<p className={styles.error}>
-							{t("discussion.big", { size: sizeLabel(asking, locale) })}
+							{t(kind === "article" ? "summary.big" : "discussion.big", {
+								size: sizeLabel(asking, locale),
+							})}
 						</p>
 						<div className={styles.choices}>
 							<Button variant="primary" onPress={part.onConfirm}>
-								{t("reader.summarizeDiscussion")}
+								{t(
+									kind === "article"
+										? "reader.summarize"
+										: "reader.summarizeDiscussion",
+								)}
 							</Button>
-							<Button onPress={part.onCancel}>{t("discussion.notNow")}</Button>
+							<Button onPress={part.onCancel}>{t("summary.notNow")}</Button>
 						</div>
 					</div>
 				)}
@@ -327,9 +336,9 @@ function Notes({
 					)}
 				</p>
 			)}
-			{"tokens" in summary && summary.tokens != null && (
+			{summary.tokens != null && (
 				<p className={styles.note}>
-					{t("discussion.used", {
+					{t("summary.used", {
 						size: sizeLabel(
 							{ tokens: summary.tokens, cost: summary.cost ?? null },
 							locale,

@@ -38,7 +38,9 @@ def answering(text=OUTPUT, usage=None, seen=None):
     return handler
 
 
-def set_up(app, handler, *, price_in=None, price_out=None, instructions=""):
+def set_up(
+    app, handler, *, price_in=None, price_out=None, instructions="", max_tokens=None
+):
     """A provider and a text model on it, and an article with its text."""
     db = app.state.db.writer
     app.state.ai_client = Client(transport=httpx2.MockTransport(handler))
@@ -49,8 +51,9 @@ def set_up(app, handler, *, price_in=None, price_out=None, instructions=""):
         ).fetchone()
         db.execute(
             "INSERT INTO ai_models (kind, provider_id, model, price_in, price_out,"
-            " extra_instructions) VALUES ('text', ?, 'gpt-4.1-mini', ?, ?, ?)",
-            (provider_id, price_in, price_out, instructions),
+            " extra_instructions, max_input_tokens)"
+            " VALUES ('text', ?, 'gpt-4.1-mini', ?, ?, ?, ?)",
+            (provider_id, price_in, price_out, instructions, max_tokens),
         )
     item = add_item(db, add_source(db), 1, title="La loi")
     set_text(db, item, TEXT)
@@ -67,10 +70,13 @@ def events(body: bytes) -> list[tuple[str, dict]]:
     return found
 
 
-async def summarize(app, headers, item_id, *, leave_after=None, stall=False):
-    """POSTs the summary request and reads its events; with `leave_after`, the
-    client disconnects once that many body chunks have come, and with `stall`
-    while that last send is still waiting, as a slow phone's would."""
+async def summarize(
+    app, headers, item_id, *, leave_after=None, stall=False, asked=None
+):
+    """POSTs the summary request, with `asked` as its JSON body, and reads its
+    events; with `leave_after`, the client disconnects once that many body
+    chunks have come, and with `stall` while that last send is still waiting,
+    as a slow phone's would."""
     scope = {
         "type": "http",
         "asgi": {"version": "3.0"},
@@ -84,6 +90,7 @@ async def summarize(app, headers, item_id, *, leave_after=None, stall=False):
         "headers": [
             (b"host", b"feedora.example.com"),
             *((k.encode(), v.encode()) for k, v in headers.items()),
+            *([(b"content-type", b"application/json")] if asked else []),
         ],
         "client": ("127.0.0.1", 50000),
         "server": ("127.0.0.1", 8080),
@@ -97,7 +104,8 @@ async def summarize(app, headers, item_id, *, leave_after=None, stall=False):
             await left.wait()
             return {"type": "http.disconnect"}
         requested = True
-        return {"type": "http.request", "body": b"", "more_body": False}
+        content = json.dumps(asked).encode() if asked else b""
+        return {"type": "http.request", "body": content, "more_body": False}
 
     async def send(message):
         sent.append(message)
@@ -167,6 +175,10 @@ def test_a_summary_streams_and_is_stored(app, run, asgi_get):
     }
     assert {k: done["summary"][k] for k in summary} == summary
     assert {k: article["summary"][k] for k in summary} == summary
+    # What the call used, for the card's note.
+    used = (960, (900 * 1.0 + 60 * 2.0) / 1_000_000)
+    assert (done["summary"]["tokens"], done["summary"]["cost"]) == used
+    assert (article["summary"]["tokens"], article["summary"]["cost"]) == used
     assert done["summary"]["created_at"] == article["summary"]["created_at"]
     [(item_id, kind, lang, text, model, prompt_hash, text_hash, shortened)] = rows
     assert (item_id, kind, lang, model, shortened) == (
@@ -487,3 +499,72 @@ def test_a_prompt_over_the_context_in_the_stream_is_named_and_not_billed(app, ru
     answer, usage = run(body_)
     assert answer[-1][1]["code"] == "ai_too_long"
     assert usage == []
+
+
+def test_a_big_article_asks_first_then_runs_when_confirmed(app, run, asgi_get):
+    sent = []
+
+    async def body(db, headers):
+        item = set_up(
+            app,
+            answering(
+                usage={"prompt_tokens": 120_000, "completion_tokens": 60}, seen=sent
+            ),
+            max_tokens=200_000,
+        )
+        # About 400 KB, 133k tokens: over the limit without prices.
+        set_text(db, item, "Mot " * 100_000)
+        asked = await summarize(app, headers, item)
+        before = (stored(db), usage_rows(db).fetchall(), list(sent))
+        ran = await summarize(app, headers, item, asked={"confirmed": True})
+        reply = await asgi_get(app, f"/api/items/{item}", headers)
+        return asked, before, ran, json.loads(reply.body)
+
+    asked, before, ran, article = run(body)
+    status, [(event, size)] = asked
+    assert (status, event, size["cost"]) == (200, "confirm", None)
+    assert size["tokens"] > 100_000
+    # Nothing was called or stored before the reader agreed.
+    assert before == ([], [], [])
+    assert ran[0] == 200 and ran[1][-1][0] == "done"
+    assert len(sent) == 1
+    assert article["summary"]["tokens"] == 120_060
+    assert article["summary"]["cost"] is None
+
+
+def test_an_article_asks_by_cost_when_prices_are_set(app, run):
+    async def body(db, headers):
+        # 133k tokens at $0.10 per million is about $0.01: it runs at once.
+        item = set_up(app, answering(), price_in=0.1, price_out=0.5, max_tokens=200_000)
+        set_text(db, item, "Mot " * 100_000)
+        cheap_big = await summarize(app, headers, item)
+        # A short article at $100 per million tokens is over $0.05.
+        set_text(db, item, TEXT)
+        with transaction(db):
+            db.execute("UPDATE ai_models SET price_in = 100.0, price_out = 100.0")
+        expensive_small = await summarize(app, headers, item)
+        return cheap_big, expensive_small
+
+    cheap_big, expensive_small = run(body)
+    assert cheap_big[1][-1][0] == "done"
+    [(event, size)] = expensive_small[1]
+    assert event == "confirm" and size["cost"] > 0.05
+
+
+def test_the_summary_shows_what_its_own_call_used(app, run, asgi_get):
+    async def body(db, headers):
+        item = set_up(
+            app, answering(usage={"prompt_tokens": 900, "completion_tokens": 60})
+        )
+        await summarize(app, headers, item)
+        app.state.ai_client = Client(
+            transport=httpx2.MockTransport(
+                answering(usage={"prompt_tokens": 500, "completion_tokens": 20})
+            )
+        )
+        await summarize(app, headers, item)
+        reply = await asgi_get(app, f"/api/items/{item}", headers)
+        return json.loads(reply.body)["summary"]["tokens"]
+
+    # The latest call, which wrote the stored summary, not the first.
+    assert run(body) == 520

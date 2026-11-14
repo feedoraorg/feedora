@@ -5,7 +5,13 @@ call and replaces the stored one; a summary left before its end is not kept.
 The answer is a `text/event-stream` of `delta` events (`{"text"}`), then one
 `done` (tokens, cost and the stored summary) or one `error` (a problem's
 `code` and `detail`). What fails before the provider is called, such as no
-text model, is an ordinary problem response."""
+text model, is an ordinary problem response.
+
+A big call asks first, for an article as for a discussion (ai/discussion.py):
+when the prompt would cost more than `ASK_ABOVE_USD`, or, with no prices set,
+send more than `ASK_ABOVE_TOKENS`, the stream's only event is `confirm` with
+its size, and the provider is not called. The same request with `confirmed`
+then runs it."""
 
 import logging
 import sqlite3
@@ -15,15 +21,15 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Path, Request
+from fastapi import APIRouter, Body, Depends, Path, Request
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 from feedora import prompts
 from feedora.ai.calls import call, mark_ai_action
 from feedora.ai.client import Client, ProviderError, Target, Usage
 from feedora.ai.language import output_language
-from feedora.ai.models import read_target
+from feedora.ai.models import ModelSetting, read_target
 from feedora.ai.tasks import (
     DISCUSSION_SUMMARY,
     SUMMARY,
@@ -43,6 +49,24 @@ log = logging.getLogger(__name__)
 
 router = APIRouter()
 
+ASK_ABOVE_USD = 0.05
+ASK_ABOVE_TOKENS = 100_000
+
+
+class Asked(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # The reader agreed to the size a `confirm` event gave.
+    confirmed: bool = False
+
+
+class Confirm(BaseModel):
+    """The `confirm` event's data: the call's size, its output included."""
+
+    tokens: int
+    # USD, from the model setting's prices; null when they aren't set.
+    cost: float | None
+
 
 class ArticleSummary(BaseModel):
     tldr: str
@@ -59,6 +83,10 @@ class ArticleSummary(BaseModel):
     text_changed: bool
     # The article's middle was left out to fit the model's limit.
     shortened: bool
+    # What the call that wrote it used, input and output, and cost in USD;
+    # null when unknown.
+    tokens: int | None = None
+    cost: float | None = None
 
 
 class DiscussionSummary(BaseModel):
@@ -97,6 +125,7 @@ async def summarize(
     item_id: Annotated[int, Path(ge=1, le=MAX_ID)],
     request: Request,
     session: Annotated[Session, Depends(require_session)],
+    asked: Annotated[Asked | None, Body()] = None,
 ) -> EventStream:
     state = request.app.state
     db = state.db.writer
@@ -116,6 +145,9 @@ async def summarize(
         extra_instructions=setting.extra_instructions,
         max_input_tokens=setting.max_input_tokens,
     )
+    size = sized(setting, SUMMARY, prompt.tokens)
+    if not (asked and asked.confirmed) and asks(size):
+        return EventStream(ask(size))
     mark_ai_action(db, session.user_id, item_id)
     written = Written(
         kind="article",
@@ -127,6 +159,25 @@ async def summarize(
         text_hash=text_hash,
     )
     return EventStream(stream_summary(state.ai_client, db, target, written))
+
+
+def sized(setting: ModelSetting, task: LlmTask, tokens_in: int) -> Confirm:
+    """The call's worst case: the prompt, and the most the answer may take."""
+    tokens_out = task.max_output_tokens
+    cost = None
+    if setting.price_in is not None and setting.price_out is not None:
+        cost = (tokens_in * setting.price_in + tokens_out * setting.price_out) / 1e6
+    return Confirm(tokens=tokens_in + tokens_out, cost=cost)
+
+
+def asks(size: Confirm) -> bool:
+    if size.cost is not None:
+        return size.cost > ASK_ABOVE_USD
+    return size.tokens > ASK_ABOVE_TOKENS
+
+
+async def ask(size: Confirm) -> AsyncGenerator[str]:
+    yield event("confirm", size.model_dump())
 
 
 def limit_too_small(what: str) -> Problem:
@@ -241,6 +292,7 @@ def _store(
         other_language=False,
         text_changed=False,
         shortened=written.prompt.shortened,
+        used=(usage.tokens_in + usage.tokens_out, usage.cost),
     )
 
 
@@ -265,6 +317,7 @@ def article_summary(
         other_language=lang != language.tag,
         text_changed=made_from != text_hash,
         shortened=bool(shortened),
+        used=_used(db, item_id, SUMMARY, created_at),
     )
 
 
@@ -281,15 +334,7 @@ def discussion_summary(
     if row is None:
         return None
     text, lang, model, created_at, shortened = row
-    # The call that wrote it ended just before it was stored; a later call
-    # that failed wrote no summary.
-    used = db.execute(
-        "SELECT tokens_in + tokens_out, cost FROM llm_usage"
-        " WHERE item_id = ? AND task = ? AND created_at <= ?"
-        " ORDER BY created_at DESC, id DESC LIMIT 1",
-        (item_id, DISCUSSION_SUMMARY.name, created_at),
-    ).fetchone()
-    tokens, cost = used or (None, None)
+    tokens, cost = _used(db, item_id, DISCUSSION_SUMMARY, created_at)
     return DiscussionSummary(
         text=text,
         lang=lang,
@@ -302,6 +347,21 @@ def discussion_summary(
     )
 
 
+def _used(
+    db: sqlite3.Connection, item_id: int, task: LlmTask, created_at: str
+) -> tuple[int | None, float | None]:
+    """The tokens and cost of the call that wrote a summary stored at
+    `created_at`: it ended just before it was stored, and a later call that
+    failed wrote no summary."""
+    row = db.execute(
+        "SELECT tokens_in + tokens_out, cost FROM llm_usage"
+        " WHERE item_id = ? AND task = ? AND created_at <= ?"
+        " ORDER BY created_at DESC, id DESC LIMIT 1",
+        (item_id, task.name, created_at),
+    ).fetchone()
+    return row or (None, None)
+
+
 def _summary(
     text: str,
     lang: str,
@@ -311,6 +371,7 @@ def _summary(
     other_language: bool,
     text_changed: bool,
     shortened: bool,
+    used: tuple[int | None, float | None],
 ) -> ArticleSummary:
     parsed = SUMMARY.parse(text)
     return ArticleSummary(
@@ -322,6 +383,8 @@ def _summary(
         other_language=other_language,
         text_changed=text_changed,
         shortened=shortened,
+        tokens=used[0],
+        cost=used[1],
     )
 
 

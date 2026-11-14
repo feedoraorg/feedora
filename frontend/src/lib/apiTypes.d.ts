@@ -28,6 +28,8 @@ export type ArticleSummary = {
 	other_language: boolean;
 	text_changed: boolean;
 	shortened: boolean;
+	tokens?: number | null;
+	cost?: number | null;
 };
 
 export type Asked = {
@@ -1090,7 +1092,7 @@ export interface paths {
 				item_id: number;
 			};
 			query: never;
-			body: never;
+			body: Asked | null;
 			response: unknown;
 		};
 	};

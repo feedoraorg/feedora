@@ -3,11 +3,9 @@ in the article's discussion threads, streamed like the article summary
 (ai/summaries.py). Each call fetches the threads again, so Regenerate sees the
 newest comments; only the summary is stored.
 
-A big call asks first: when the prompt would cost more than `ASK_ABOVE_USD`, or,
-with no prices set, send more than `ASK_ABOVE_TOKENS`, the stream's only event
-is `confirm` with its size, and the provider is not called. The same request
-with `confirmed` then runs it on the threads just fetched, kept for
-`KEPT_SECONDS`, so the site is asked once.
+A big call asks first, as an article's does (ai/summaries.py); the confirmed
+request runs it on the threads just fetched, kept for `KEPT_SECONDS`, so the
+site is asked once.
 
 A thread is an appearance's comments link on a site of `SITES`, in any source.
 Hacker News is the only one; another site adds an entry that recognizes its
@@ -18,33 +16,38 @@ import json
 import re
 import sqlite3
 import time
-from collections.abc import AsyncGenerator, Awaitable, Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Annotated, Any
 from urllib.parse import parse_qs, urlsplit
 
 from fastapi import APIRouter, Body, Depends, Path, Request
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, ConfigDict
 
 from feedora import prompts
 from feedora.ai.calls import mark_ai_action
 from feedora.ai.language import output_language
-from feedora.ai.models import ModelSetting, read_target
-from feedora.ai.summaries import Written, limit_too_small, stream_summary
+from feedora.ai.models import read_target
+from feedora.ai.summaries import (
+    Asked,
+    Written,
+    ask,
+    asks,
+    limit_too_small,
+    sized,
+    stream_summary,
+)
 from feedora.ai.tasks import BYTES_PER_TOKEN, DISCUSSION_SUMMARY, Prompt, neutralized
 from feedora.auth.sessions import Session, require_session
 from feedora.core.http import Fetcher, FetchError, Purpose
 from feedora.core.problems import Problem
-from feedora.core.sse import EventStream, event
+from feedora.core.sse import EventStream
 from feedora.core.threads import on_parsing_thread
 from feedora.items.listing import MAX_ID
 from feedora.sources.hn import API, SITE
 
 router = APIRouter()
 
-ASK_ABOVE_USD = 0.05
-ASK_ABOVE_TOKENS = 100_000
 KEPT_SECONDS = 10 * 60
 
 _BREAK = re.compile(r"<(?:p|br|pre)\b[^>]*>", re.IGNORECASE)
@@ -79,21 +82,6 @@ class Site:
     name: str
     thread: Callable[[str], str | None]
     fetch: Callable[[Fetcher, "Site", str], Awaitable[list[Comment]]]
-
-
-class Asked(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    # The reader agreed to the size a `confirm` event gave.
-    confirmed: bool = False
-
-
-class Confirm(BaseModel):
-    """The `confirm` event's data: the call's size, its output included."""
-
-    tokens: int
-    # USD, from the model setting's prices; null when they aren't set.
-    cost: float | None
 
 
 class Fetched:
@@ -152,10 +140,10 @@ async def summarize_discussion(
     if not discussion:
         raise limit_too_small("comments")
     prompt = DISCUSSION_SUMMARY.prompt(discussion=discussion, **variables)
-    size = sized(setting, prompt.tokens)
+    size = sized(setting, DISCUSSION_SUMMARY, prompt.tokens)
     if not confirmed and asks(size):
         state.discussions.keep(item_id, threads)
-        return EventStream(_ask(size))
+        return EventStream(ask(size))
     mark_ai_action(db, session.user_id, item_id)
     written = Written(
         kind="discussion",
@@ -169,25 +157,6 @@ async def summarize_discussion(
         text_hash=None,
     )
     return EventStream(stream_summary(state.ai_client, db, target, written))
-
-
-def sized(setting: ModelSetting, tokens_in: int) -> Confirm:
-    """The call's worst case: the prompt, and the most the answer may take."""
-    tokens_out = DISCUSSION_SUMMARY.max_output_tokens
-    cost = None
-    if setting.price_in is not None and setting.price_out is not None:
-        cost = (tokens_in * setting.price_in + tokens_out * setting.price_out) / 1e6
-    return Confirm(tokens=tokens_in + tokens_out, cost=cost)
-
-
-def asks(size: Confirm) -> bool:
-    if size.cost is not None:
-        return size.cost > ASK_ABOVE_USD
-    return size.tokens > ASK_ABOVE_TOKENS
-
-
-async def _ask(size: Confirm) -> AsyncGenerator[str]:
-    yield event("confirm", size.model_dump())
 
 
 def threads_of(db: sqlite3.Connection, item_id: int) -> list[tuple[Site, str]]:

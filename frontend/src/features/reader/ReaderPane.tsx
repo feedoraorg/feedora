@@ -344,6 +344,7 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 				</header>
 				{(item.summary ||
 					summarize.run ||
+					summarize.asking ||
 					item.discussion_summary ||
 					discussionSummary.run ||
 					discussionSummary.asking) && (
@@ -354,6 +355,9 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 							run: summarize.run,
 							isReserved: summarize.hasStarted,
 							onRegenerate: summarize.start,
+							asking: summarize.asking,
+							onConfirm: summarize.confirm,
+							onCancel: summarize.cancel,
 						}}
 						discussion={
 							item.has_discussion || item.discussion_summary

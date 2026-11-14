@@ -108,9 +108,11 @@ async function serve(page: Page, item: Item, answers: Answer[]) {
 		route.fulfill({ json: item }),
 	);
 	let asked = 0;
+	const bodies: unknown[] = [];
 	await page.route(`/api/items/${item.id}/summary`, async (route) => {
 		const answer = answers[Math.min(asked, answers.length - 1)];
 		asked += 1;
+		bodies.push(route.request().postDataJSON());
 		if (!answer) throw new Error("No answer");
 		if ("status" in answer) {
 			return route.fulfill({
@@ -126,7 +128,7 @@ async function serve(page: Page, item: Item, answers: Answer[]) {
 			body: answer.body,
 		});
 	});
-	return { asked: () => asked };
+	return { asked: () => asked, bodies };
 }
 
 function reader(page: Page) {
@@ -393,4 +395,34 @@ test("a summary being written says so, and says when the model is slow", async (
 	answer();
 	await expect(card.getByText(SUMMARY.tldr)).toBeVisible();
 	await expect(progress).toBeEmpty();
+});
+
+test("a big article asks first, with its size, then runs or is left", async ({
+	page,
+}) => {
+	const confirm = `event: confirm\ndata: ${JSON.stringify({ tokens: 120000, cost: 0.12 })}\n\n`;
+	const { asked, bodies } = await serve(page, ITEM, [
+		{ body: confirm },
+		{ body: stream({ ...SUMMARY, tokens: 120000, cost: 0.118 }) },
+		{ body: confirm },
+	]);
+	await page.goto("/item/1");
+	await summarize(page).click();
+	const card = reader(page).getByRole("region", { name: "Summary" });
+	await expect(
+		card.getByText(
+			"This article is long: about 120,000 tokens · $0.12. Summarize it?",
+		),
+	).toBeVisible();
+	await expectAccessibleInBothSchemes(page, { screenshot: "summary-asks" });
+	await card.getByRole("button", { name: "Summarize" }).click();
+	await expect(card.getByRole("listitem")).toHaveText(SUMMARY.points);
+	await expect(card.getByText("Used 120,000 tokens · $0.12")).toBeVisible();
+	expect(bodies).toEqual([null, { confirmed: true }]);
+	// Asked again, Not now leaves the stored summary as it was.
+	await card.getByRole("button", { name: "Regenerate summary" }).click();
+	await card.getByRole("button", { name: "Not now" }).click();
+	await expect(card.getByText(/This article is long/)).toHaveCount(0);
+	await expect(card.getByRole("listitem")).toHaveText(SUMMARY.points);
+	expect(asked()).toBe(3);
 });

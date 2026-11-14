@@ -21,8 +21,8 @@ export type SummaryKind = "article" | "discussion";
     discussion's (`kind`), and puts the stored one in the article once it
     ends. Pressed again while it streams, it does nothing. Leaving the
     article stops it, and the server keeps nothing. `hasStarted` once it ran
-    here: the card then keeps the room a summary takes. A discussion big
-    enough asks first: `asking` holds its size until `confirm` runs it or
+    here: the card then keeps the room a summary takes. A call big enough
+    asks first: `asking` holds its size until `confirm` runs it or
     `cancel` drops it. */
 export function useSummarize(id: number, kind: SummaryKind = "article") {
 	const queryClient = useQueryClient();
