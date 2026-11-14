@@ -337,7 +337,7 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 						)}
 						{thread && (
 							<Link href={thread.url} isExternal className={styles.link}>
-								{t("reader.discussion", { source: thread.source })}
+								{t("reader.discussion", { site: thread.site })}
 							</Link>
 						)}
 					</p>

@@ -14,7 +14,7 @@ async def get(app, asgi_get, headers, item_id):
 def test_an_article_comes_with_its_text_sources_and_state(run, app, asgi_get):
     async def body(db, headers):
         blog = add_source(db, title="blog.example.com", custom_title="The blog")
-        hn = add_source(db, title="Hacker News")
+        hn = add_source(db, title="Ask HN")
         entry = Entry(
             guid="g1",
             url="https://example.com/post",
@@ -22,6 +22,8 @@ def test_an_article_comes_with_its_text_sources_and_state(run, app, asgi_get):
             author="Ada",
             published_at=NOW,
             lang="fr",
+            # On no discussion site Feedora knows.
+            comments_url="https://example.com/post#comments",
         )
         item_id = store_entry(db, blog, entry, NOW).item_id
         store_entry(
@@ -53,11 +55,17 @@ def test_an_article_comes_with_its_text_sources_and_state(run, app, asgi_get):
         "published_at": "2026-11-01T10:00:00Z",
         "first_seen_at": "2026-11-01T10:00:00Z",
         "sources": [
-            {"id": 1, "title": "The blog", "comments_url": None},
+            {
+                "id": 1,
+                "title": "The blog",
+                "comments_url": "https://example.com/post#comments",
+                "comments_site": None,
+            },
             {
                 "id": 2,
-                "title": "Hacker News",
+                "title": "Ask HN",
                 "comments_url": "https://news.ycombinator.com/item?id=1",
+                "comments_site": "Hacker News",
             },
         ],
         "text": "# A post\n\nSome *words* [here](https://e.com/x).",

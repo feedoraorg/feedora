@@ -20,6 +20,7 @@ const ITEM: Item = {
 			id: 1,
 			title: "Hacker News",
 			comments_url: "https://news.ycombinator.com/item?id=42",
+			comments_site: "Hacker News",
 		},
 	],
 	text: "Le noyau consomme moins d'énergie en veille.",

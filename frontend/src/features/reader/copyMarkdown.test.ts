@@ -7,7 +7,9 @@ const ARTICLE = {
 	author: "Ada",
 	published_at: "2026-11-08T23:30:00Z",
 	first_seen_at: "2026-11-09T08:00:00Z",
-	sources: [{ id: 1, title: "Example blog", comments_url: null }],
+	sources: [
+		{ id: 1, title: "Example blog", comments_url: null, comments_site: null },
+	],
 	text: "Intro.\n\n![Chart](https://cdn.example.com/c.png#feedora-size=640x480)\n\nEnd.",
 };
 
@@ -64,7 +66,14 @@ test("a title or source can't break the heading or the link", () => {
 			...ARTICLE,
 			title: "Line one\nline two",
 			url: "https://e.com/a (b)",
-			sources: [{ id: 1, title: "Blog [beta]", comments_url: null }],
+			sources: [
+				{
+					id: 1,
+					title: "Blog [beta]",
+					comments_url: null,
+					comments_site: null,
+				},
+			],
 		},
 		"UTC",
 	);

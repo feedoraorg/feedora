@@ -69,11 +69,12 @@ function item(id: number, fields: Partial<Item> = {}): Item {
 		published_at: "2026-11-03T09:30:00Z",
 		first_seen_at: "2026-11-03T09:45:00Z",
 		sources: [
-			{ id: 1, title: "Le Monde", comments_url: null },
+			{ id: 1, title: "Le Monde", comments_url: null, comments_site: null },
 			{
 				id: 2,
 				title: "Hacker News: Best",
 				comments_url: "https://news.ycombinator.com/item?id=1",
+				comments_site: "Hacker News",
 			},
 		],
 		text: TEXT,
@@ -165,7 +166,7 @@ test("the reader shows the article", async ({ page }) => {
 	await expect(article.locator("time")).toHaveText("Nov 3, 2026, 10:30 AM");
 	await expect(article).toContainText("2 min read");
 	await expect(
-		article.getByRole("link", { name: "Discussion on Hacker News: Best" }),
+		article.getByRole("link", { name: "Discussion on Hacker News" }),
 	).toHaveAttribute("href", "https://news.ycombinator.com/item?id=1");
 
 	const body = article.locator("[lang=fr][dir=auto]").last();

@@ -7,7 +7,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, Path, Request
 from pydantic import BaseModel
 
-from feedora.ai.discussion import threads_of
+from feedora.ai.discussion import site_of, threads_of
 from feedora.ai.language import output_language
 from feedora.ai.summaries import (
     ArticleSummary,
@@ -43,6 +43,9 @@ class ItemSource(BaseModel):
     title: str
     # The discussion of this appearance, such as its Hacker News thread.
     comments_url: str | None
+    # The name of the discussion site it is on, such as "Hacker News"; null
+    # for a comments link on no site Feedora knows.
+    comments_site: str | None
 
 
 class Item(BaseModel):
@@ -133,7 +136,12 @@ def find_item(db: sqlite3.Connection, user_id: int, item_id: int) -> Item:
         published_at=published_at,
         first_seen_at=first_seen_at,
         sources=[
-            ItemSource(id=source_id, title=source_title, comments_url=comments_url)
+            ItemSource(
+                id=source_id,
+                title=source_title,
+                comments_url=comments_url,
+                comments_site=site_of(comments_url) if comments_url else None,
+            )
             for source_id, source_title, comments_url in sources
         ],
         text=text,

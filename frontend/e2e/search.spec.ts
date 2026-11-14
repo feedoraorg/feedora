@@ -90,7 +90,9 @@ async function serveArticles(page: Page, rows: SearchRow[]) {
 		const item: Item | undefined = found && {
 			...found,
 			author: null,
-			sources: [{ id: 1, title: "Le Monde", comments_url: null }],
+			sources: [
+				{ id: 1, title: "Le Monde", comments_url: null, comments_site: null },
+			],
 			text: "Le texte.",
 			content_from: "page",
 			text_removed: false,

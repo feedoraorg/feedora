@@ -129,7 +129,9 @@ test("the reader takes the article's declared language", async ({ page }) => {
 		author: null,
 		published_at: "2026-11-03T09:30:00Z",
 		first_seen_at: "2026-11-03T09:45:00Z",
-		sources: [{ id: 1, title: "Feed", comments_url: null }],
+		sources: [
+			{ id: 1, title: "Feed", comments_url: null, comments_site: null },
+		],
 		text: "今年的會議討論了新的編譯器。",
 		content_from: "page",
 		text_removed: false,

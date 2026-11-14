@@ -27,24 +27,34 @@ test("notes texts that aren't the full article", () => {
 });
 
 test("the discussion is the first web page an appearance links to", () => {
-	const source = (title: string, comments_url: string | null) => ({
-		id: 1,
-		title,
-		comments_url,
-	});
+	const source = (
+		title: string,
+		comments_url: string | null,
+		comments_site: string | null = null,
+	) => ({ id: 1, title, comments_url, comments_site });
 	expect(discussion({ sources: [source("Blog", null)] })).toBeNull();
 	expect(
 		discussion({
 			sources: [
 				source("Blog", null),
 				source("Bad", "javascript:alert(1)"),
-				source("Hacker News", "https://news.ycombinator.com/item?id=1"),
+				source(
+					"Ask HN",
+					"https://news.ycombinator.com/item?id=1",
+					"Hacker News",
+				),
 			],
 		}),
 	).toEqual({
 		url: "https://news.ycombinator.com/item?id=1",
-		source: "Hacker News",
+		site: "Hacker News",
 	});
+	// A comments link on no site Feedora knows is named after its source.
+	expect(
+		discussion({
+			sources: [source("Blog", "https://blog.example.com/1#comments")],
+		}),
+	).toEqual({ url: "https://blog.example.com/1#comments", site: "Blog" });
 });
 
 test("only http(s) URLs are web pages", () => {

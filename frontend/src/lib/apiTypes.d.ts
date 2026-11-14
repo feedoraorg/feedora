@@ -170,6 +170,7 @@ export type ItemSource = {
 	id: number;
 	title: string;
 	comments_url: string | null;
+	comments_site: string | null;
 };
 
 export type ItemState = {

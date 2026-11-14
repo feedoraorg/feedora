@@ -14,7 +14,7 @@
 	"reader.openImage": "Open image",
 	"reader.alsoOn": "· also on {sources}",
 	"reader.minutes": "{count} min read",
-	"reader.discussion": "Discussion on {source}",
+	"reader.discussion": "Discussion on {site}",
 	"reader.openOriginal": "Open original",
 	"reader.note.pending": "Text not extracted yet",
 	"reader.note.titleOnly": "Title only",

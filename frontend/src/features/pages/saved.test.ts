@@ -43,6 +43,7 @@ describe("savedPageOf", () => {
 		id,
 		title,
 		comments_url: null,
+		comments_site: null,
 	});
 
 	test("is null for an article that isn't in Saved pages", () => {

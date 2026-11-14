@@ -33,7 +33,9 @@ function item(id: number): Item {
 		author: null,
 		published_at: "2026-11-03T09:30:00Z",
 		first_seen_at: "2026-11-03T09:45:00Z",
-		sources: [{ id: 1, title: "Le Monde", comments_url: null }],
+		sources: [
+			{ id: 1, title: "Le Monde", comments_url: null, comments_site: null },
+		],
 		text: `The text of article ${id}.`,
 		content_from: "page",
 		text_removed: false,

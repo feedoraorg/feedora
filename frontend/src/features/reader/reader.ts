@@ -60,13 +60,17 @@ export function textNote(
 }
 
 /** The discussion of the article, such as its Hacker News thread, with the
-    source it was found on. */
+    name it is shown by: its discussion site's, else that of the source it
+    was found on. */
 export function discussion(
 	item: Pick<Item, "sources">,
-): { url: string; source: string } | null {
+): { url: string; site: string } | null {
 	for (const source of item.sources) {
 		if (source.comments_url && isWebUrl(source.comments_url)) {
-			return { url: source.comments_url, source: source.title };
+			return {
+				url: source.comments_url,
+				site: source.comments_site ?? source.title,
+			};
 		}
 	}
 	return null;

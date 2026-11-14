@@ -242,6 +242,7 @@ function article(id: number, sources: Source[]): Item {
 			id,
 			title,
 			comments_url: null,
+			comments_site: null,
 		})),
 		text: "Some text.",
 		content_from: "page",

@@ -177,6 +177,12 @@ def threads_of(db: sqlite3.Connection, item_id: int) -> list[tuple[Site, str]]:
     return threads
 
 
+def site_of(url: str) -> str | None:
+    """The name of the discussion site a comments link is a thread on, if
+    any."""
+    return next((site.name for site in SITES if site.thread(url) is not None), None)
+
+
 STORY_ID_DIGITS = 12
 """Far more than HN's ids need; a longer one is no HN link."""
 
