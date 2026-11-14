@@ -229,6 +229,21 @@ def parse(fetched: Fetched, url: str, title: str) -> Feed:
     return Feed(url=url, title=title, entries=entries)
 
 
+def item_entry(item: Mapping[str, Any]) -> Entry | None:
+    """A story as Algolia's items API gives it, as the feed entry a search hit
+    of it would be; None for an item that is no story, such as a comment."""
+    return _entry(
+        {
+            "objectID": str(item.get("id", "")),
+            "title": item.get("title"),
+            "url": item.get("url"),
+            "story_text": item.get("text"),
+            "author": item.get("author"),
+            "created_at_i": item.get("created_at_i"),
+        }
+    )
+
+
 def _entry(hit: Mapping[str, Any]) -> Entry | None:
     item_id = _string(hit, "objectID")
     title = one_line(_string(hit, "title"))

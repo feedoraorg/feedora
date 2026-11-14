@@ -53,6 +53,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 - A feed entry without a title, such as a Mastodon or Bluesky post, is named after the start of its text instead of showing a blank row.
 - Titles lose any control character, such as the NUL that a pasted search address like `hn.algolia.com/?query=%00%20x` put into "HN search: x".
 - A saved page comes first in Saved pages and Stream, by the time it was saved, and shows only the publication date the page declares, not one guessed from its text.
+- Saving a Hacker News thread's link (`news.ycombinator.com/item?id=…`) saves the story it links to, or an Ask HN question's own text, with the thread as its discussion, so the reader links to it and Summarize discussion works. It saved HN's menu bar and footer as the text.
 - Saved pages is named in the interface language until renamed ("Pages enregistrées" in French), and the System page no longer says it hasn't been fetched yet: it never is.
 - The search view is named after its query, in its header and the browser tab, so a phone shows what was searched.
 - The reader's discussion link is named after its site, "Discussion on Hacker News", where it said "Discussion on Ask HN" or "Discussion on HN search: …" after the source.

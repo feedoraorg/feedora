@@ -54,7 +54,8 @@ from feedora.core.problems import Problem
 from feedora.core.sse import EventStream, event
 from feedora.core.threads import on_parsing_thread
 from feedora.items.listing import MAX_ID
-from feedora.sources.hn import API, SITE
+from feedora.items.storage import Entry
+from feedora.sources.hn import API, SITE, item_entry
 
 router = APIRouter()
 
@@ -85,13 +86,16 @@ class Comment:
 @dataclass(frozen=True)
 class Site:
     """A discussion site: its name, for errors, the thread a comments link
-    points to, if it is one of its own, and the fetch of a thread's comments,
-    in thread order, or None when the site no longer has the thread. A fetch
-    that fails raises `unreachable(site)`."""
+    points to, if it is one of its own, the fetch of a thread's comments, in
+    thread order, or None when the site no longer has the thread, and that of
+    its post as a feed entry, which Saved pages store (pages/saving.py), None
+    when the site has no such post. A fetch that fails raises
+    `unreachable(site)`."""
 
     name: str
     thread: Callable[[str], str | None]
     fetch: Callable[[Fetcher, "Site", str], Awaitable[list[Comment] | None]]
+    post: Callable[[Fetcher, "Site", str], Awaitable[Entry | None]]
 
 
 class Fetched:
@@ -237,6 +241,14 @@ def _error(problem: Problem) -> str:
     return event("error", {"code": problem.code, "detail": problem.detail})
 
 
+def thread_at(url: str) -> tuple[Site, str] | None:
+    """The discussion site and thread a link is, if it is one."""
+    for site in SITES:
+        if (key := site.thread(url)) is not None:
+            return site, key
+    return None
+
+
 def threads_of(db: sqlite3.Connection, item_id: int) -> list[tuple[Site, str]]:
     """The discussion threads of the article's appearances, each once, in the
     order it was seen in them: from any source whose comments link is a
@@ -281,7 +293,21 @@ def _hn_story(url: str) -> str | None:
 
 
 async def _hn_fetch(fetcher: Fetcher, site: Site, story: str) -> list[Comment] | None:
-    """The story's comments, through Algolia's items API, which may be slow
+    """The story's comments, through Algolia's items API; None when HN no
+    longer has the story."""
+    item = await _hn_item(fetcher, site, story)
+    return None if item is None else flattened(item)
+
+
+async def _hn_post(fetcher: Fetcher, site: Site, story: str) -> Entry | None:
+    """The story as the HN source kind stores it: its link, else its own text
+    (Ask HN), with the thread as its comments link."""
+    item = await _hn_item(fetcher, site, story)
+    return None if item is None else item_entry(item)
+
+
+async def _hn_item(fetcher: Fetcher, site: Site, story: str) -> dict[str, Any] | None:
+    """The story with its comments, from Algolia's items API, which may be slow
     (one retry); None when HN no longer has the story (404: killed, deleted
     or never there)."""
     try:
@@ -298,7 +324,7 @@ async def _hn_fetch(fetcher: Fetcher, site: Site, story: str) -> list[Comment] |
         raise unreachable(site) from error
     if not isinstance(answer, dict):
         raise unreachable(site)
-    return flattened(answer)
+    return answer
 
 
 def flattened(story: dict[str, Any]) -> list[Comment]:
@@ -386,5 +412,5 @@ def unreachable(site: Site) -> Problem:
     )
 
 
-SITES: tuple[Site, ...] = (Site("Hacker News", _hn_story, _hn_fetch),)
+SITES: tuple[Site, ...] = (Site("Hacker News", _hn_story, _hn_fetch, _hn_post),)
 """The discussion sites, tried in this order on each comments link."""

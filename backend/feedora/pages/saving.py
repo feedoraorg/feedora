@@ -5,12 +5,18 @@ the article or the reason there is none. It is stored like a feed entry whose
 text is already known: the extract loop skips it, and filters never run on it.
 A page already known only gains the Saved pages appearance, and shows again if
 a filter hid it.
+
+A discussion thread's link, such as an HN item page, saves the thread's post
+rather than the site's page: the page it links to, or the post's own text (Ask
+HN), with the thread as the appearance's comments link, as a feed of the site
+would have brought it. The discussion-site table (ai/discussion.py) gives the
+post, so a new site needs nothing here.
 """
 
 import re
 import sqlite3
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import PurePosixPath
 from urllib.parse import unquote, urlsplit
@@ -19,14 +25,17 @@ import trafilatura
 from lxml.html import HtmlElement
 from trafilatura.utils import load_html
 
+from feedora.ai.discussion import thread_at
 from feedora.core.db import db_time, transaction
 from feedora.core.http import Fetcher, FetchError, Purpose, UnsupportedContentType
+from feedora.core.problems import Problem
 from feedora.core.threads import on_parsing_thread
 from feedora.filters.hidden import restore_items
 from feedora.items.extraction import (
     MAX_PAGE_ELEMENTS,
     Page,
     Text,
+    fragment_text,
     tree_text,
     write_text,
 )
@@ -99,32 +108,108 @@ class _Read:
 
 
 async def save_page(db: sqlite3.Connection, fetcher: Fetcher, url: str) -> Saved:
-    """Saves the page at the http(s) `url`. Raises PageError, ValueError for a
-    URL that isn't http(s). The caller wakes the extract loop when `known`, for
-    an article a filter hid."""
+    """Saves the page at the http(s) `url`, or the post of the discussion thread
+    it is. Raises PageError, ValueError for a URL that isn't http(s). The
+    caller wakes the extract loop when `known`, for an article a filter hid."""
+    url_key(url)
+    if (thread := thread_at(url)) is None:
+        return await _save(db, fetcher, url, None)
+    site, key = thread
+    try:
+        post = await site.post(fetcher, site, key)
+    except Problem as error:
+        raise Unreachable(error.detail) from error
+    if post is None:
+        raise Unreachable(f"{site.name} has no post at this address.")
+    assert post.comments_url is not None
+    if _links_away(post):
+        return await _save(db, fetcher, post.url, post.comments_url, post.title)
+    # The post is the article, at its thread's address.
+    return _save_post(db, replace(post, url=post.comments_url))
+
+
+def _links_away(post: Entry) -> bool:
+    """Whether the post links to a page of its own to save, rather than being
+    its own article: a link back to a discussion thread, its own or another,
+    or one Feedora can't key, leaves the post as the article."""
+    if thread_at(post.url) is not None:
+        return False
+    try:
+        return url_key(post.url) != url_key(post.comments_url or "")
+    except ValueError:
+        return False
+
+
+async def _save(
+    db: sqlite3.Connection,
+    fetcher: Fetcher,
+    url: str,
+    comments_url: str | None,
+    known_title: str = "",
+) -> Saved:
+    """Saves the page at `url`, whose discussion is `comments_url`, if any,
+    titled `known_title` (the post's) when the page gives no title."""
     key = url_key(url)
-    if saved := _attach(db, key):
+    if saved := _attach(db, key, comments_url):
         return saved
     read = await _read(fetcher, url)
     # The address after redirects, and the canonical one, may be known too.
     for known_url in (read.url, read.address):
-        if saved := _attach(db, url_key(known_url)):
+        if saved := _attach(db, url_key(known_url), comments_url):
             return saved
+    # A page without a title is titled by its address.
+    title = (
+        (known_title[:MAX_TITLE_LENGTH] or read.title)
+        if read.title == read.url
+        else read.title
+    )
     now = datetime.now(UTC)
     entry = Entry(
         guid=url_key(read.address),
         url=read.address,
-        title=read.title,
+        title=title,
         published_at=read.published_at,
+        comments_url=comments_url,
         lang=read.text.lang,
     )
     source_id = _source(db, now)
     stored = store_entry(db, source_id, entry, now, listed_now=True)
     if stored.outcome is not Outcome.NEW:
         # Stored meanwhile, by a fetch or another save: its text stays.
-        return _attach(db, entry.guid) or Saved(stored.item_id, True, source_id)
+        return _attach(db, entry.guid, comments_url) or Saved(
+            stored.item_id, True, source_id
+        )
     with transaction(db):
-        write_text(db, stored.item_id, read.title, read.text, pending_only=False)
+        write_text(db, stored.item_id, title, read.text, pending_only=False)
+    return Saved(stored.item_id, False, source_id)
+
+
+def _save_post(db: sqlite3.Connection, post: Entry) -> Saved:
+    """Saves a post that is its own article, such as an Ask HN question: its
+    text is the post's, converted as a feed's (fragment mode)."""
+    key = url_key(post.url)
+    if saved := _attach(db, key, post.comments_url):
+        return saved
+    now = datetime.now(UTC)
+    source_id = _source(db, now)
+    entry = Entry(
+        guid=key,
+        url=post.url,
+        title=post.title[:MAX_TITLE_LENGTH],
+        author=post.author,
+        published_at=post.published_at,
+        content=post.content,
+        comments_url=post.comments_url,
+    )
+    stored = store_entry(db, source_id, entry, now, listed_now=True)
+    if stored.outcome is not Outcome.NEW:
+        return _attach(db, key, post.comments_url) or Saved(
+            stored.item_id, True, source_id
+        )
+    markdown = fragment_text(post.content, post.url) if post.content else None
+    text = Text("feed", markdown) if markdown else Text("none")
+    with transaction(db):
+        write_text(db, stored.item_id, entry.title, text, pending_only=False)
     return Saved(stored.item_id, False, source_id)
 
 
@@ -156,16 +241,20 @@ def delete_page(db: sqlite3.Connection, item_id: int) -> bool:
         return True
 
 
-def _attach(db: sqlite3.Connection, key: str) -> Saved | None:
+def _attach(
+    db: sqlite3.Connection, key: str, comments_url: str | None = None
+) -> Saved | None:
     """Adds the Saved pages appearance to the article with this key, if there is
-    one, and shows it again if it was hidden."""
+    one, with the discussion `comments_url` if its appearance has none yet, and
+    shows it again if it was hidden."""
     row = db.execute("SELECT id, url FROM items WHERE url_key = ?", (key,)).fetchone()
     if row is None:
         return None
     item_id, url = row
     now = datetime.now(UTC)
     source_id = _source(db, now)
-    store_entry(db, source_id, Entry(guid=key, url=url, title=""), now)
+    entry = Entry(guid=key, url=url, title="", comments_url=comments_url)
+    store_entry(db, source_id, entry, now)
     with transaction(db):
         restore_items(db, "id = ?", (item_id,))
     return Saved(item_id, True, source_id)

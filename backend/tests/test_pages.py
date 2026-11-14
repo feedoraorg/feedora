@@ -6,6 +6,7 @@ import pytest
 from articles import NOW, add_source, hide, set_state
 from trafilatura.utils import load_html
 
+from feedora.ai import discussion
 from feedora.core.http import Fetcher
 from feedora.items import extraction
 from feedora.items.storage import Entry, decompress, store_entry
@@ -476,3 +477,189 @@ def test_a_saved_page_takes_only_the_date_it_declares(head, body, date):
     assert tree is not None
     found = declared_date(tree)
     assert (found.isoformat() if found else None) == date
+
+
+THREAD_URL = "https://news.ycombinator.com/item?id=8863"
+ITEM_API = "https://hn.algolia.com/api/v1/items/8863"
+
+
+def hn_item(url: str | None, text: str | None = None, **fields) -> httpx2.Response:
+    story = {
+        "id": 8863,
+        "type": "story",
+        "title": "My YC app: Dropbox",
+        "author": "dhouston",
+        "created_at_i": 1175714200,
+        "url": url,
+        "text": text,
+        "children": [],
+        **fields,
+    }
+    return httpx2.Response(
+        200, json=story, headers={"Content-Type": "application/json"}
+    )
+
+
+def discussions(db, item_id):
+    return db.execute(
+        "SELECT s.kind, a.comments_url FROM item_sources a"
+        " JOIN sources s ON s.id = a.source_id WHERE a.item_id = ? ORDER BY s.kind",
+        (item_id,),
+    ).fetchall()
+
+
+def test_a_saved_thread_link_saves_the_page_it_links_to(run, call):
+    site = Site(
+        {
+            ITEM_API: hn_item(PAGE_URL),
+            PAGE_URL: httpx2.Response(200, headers=HTML, content=STORY),
+        }
+    )
+
+    async def body(db, headers):
+        status, saved = await call(headers, "POST", "/api/pages", {"url": THREAD_URL})
+        assert status == 200, saved
+        _, item = await call(headers, "GET", f"/api/items/{saved['item_id']}")
+        return item, discussions(db, saved["item_id"])
+
+    item, rows = run(site, body)
+    assert (item["url"], item["title"], item["content_from"]) == (
+        PAGE_URL,
+        "A story",
+        "page",
+    )
+    assert "plenty of words" in item["text"]
+    # The thread is its discussion: the reader links to it and summarizes it.
+    assert rows == [("pages", THREAD_URL)]
+    assert item["has_discussion"] is True
+    # HN's own page is never fetched.
+    assert site.asked == [ITEM_API, PAGE_URL]
+
+
+def test_a_saved_ask_hn_thread_is_its_own_text(run, call):
+    site = Site(
+        {ITEM_API: hn_item(None, "<p>What do you use?<p>Asking for <i>a</i> friend.")}
+    )
+
+    async def body(db, headers):
+        _, saved = await call(headers, "POST", "/api/pages", {"url": THREAD_URL})
+        _, item = await call(headers, "GET", f"/api/items/{saved['item_id']}")
+        return item, discussions(db, saved["item_id"])
+
+    item, rows = run(site, body)
+    assert (item["url"], item["title"], item["content_from"]) == (
+        THREAD_URL,
+        "My YC app: Dropbox",
+        "feed",
+    )
+    assert item["author"] == "dhouston"
+    assert "What do you use?" in item["text"] and "friend" in item["text"]
+    assert rows == [("pages", THREAD_URL)]
+    assert site.asked == [ITEM_API]
+
+
+def test_a_saved_thread_link_to_a_known_article_adds_its_discussion(run, call):
+    site = Site({ITEM_API: hn_item(PAGE_URL)})
+
+    async def body(db, headers):
+        feed = add_source(db, title="Blog")
+        known = store_entry(
+            db, feed, Entry(guid="1", url=PAGE_URL, title="A story"), NOW
+        ).item_id
+        _, saved = await call(headers, "POST", "/api/pages", {"url": THREAD_URL})
+        return known, saved, discussions(db, known)
+
+    known, saved, rows = run(site, body)
+    assert (saved["item_id"], saved["known"]) == (known, True)
+    assert rows == [("pages", THREAD_URL), ("rss", None)]
+
+
+def test_a_thread_linking_to_a_thread_is_its_own_text(run, call):
+    other = "https://news.ycombinator.com/item?id=1"
+    site = Site({ITEM_API: hn_item(other, "<p>See this thread.")})
+
+    async def body(db, headers):
+        _, saved = await call(headers, "POST", "/api/pages", {"url": THREAD_URL})
+        _, again = await call(headers, "POST", "/api/pages", {"url": THREAD_URL})
+        _, item = await call(headers, "GET", f"/api/items/{saved['item_id']}")
+        return saved, again, item
+
+    saved, again, item = run(site, body)
+    assert (item["url"], item["content_from"]) == (THREAD_URL, "feed")
+    # HN's own pages are never fetched, and saving it again finds it.
+    assert site.asked == [ITEM_API, ITEM_API]
+    assert (again["item_id"], again["known"]) == (saved["item_id"], True)
+
+
+def test_a_linked_page_without_a_title_takes_the_post_s(run, call):
+    untitled = f"<!doctype html><html><body><p>{TEXT}</p></body></html>".encode()
+    site = Site(
+        {
+            ITEM_API: hn_item(PAGE_URL),
+            PAGE_URL: httpx2.Response(200, headers=HTML, content=untitled),
+        }
+    )
+
+    async def body(db, headers):
+        _, saved = await call(headers, "POST", "/api/pages", {"url": THREAD_URL})
+        _, item = await call(headers, "GET", f"/api/items/{saved['item_id']}")
+        return item
+
+    item = run(site, body)
+    assert (item["url"], item["title"]) == (PAGE_URL, "My YC app: Dropbox")
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        httpx2.Response(404),
+        httpx2.Response(503),
+        # A comment's link: no story to save.
+        hn_item(None, "<p>A comment", title=None, type="comment"),
+    ],
+)
+def test_a_thread_link_without_a_story_saves_nothing(run, call, answer):
+    site = Site({ITEM_API: answer})
+
+    async def body(db, headers):
+        status, problem = await call(headers, "POST", "/api/pages", {"url": THREAD_URL})
+        count = db.execute("SELECT count(*) FROM items").fetchone()[0]
+        return status, problem, count
+
+    status, problem, count = run(site, body)
+    assert (status, problem["code"], count) == (502, "source_unreachable", 0)
+    assert "news.ycombinator.com" not in " ".join(site.asked)
+
+
+def test_another_discussion_site_s_thread_is_saved_from_its_entry(
+    run, call, monkeypatch
+):
+    thread_url = "https://forum.example/t/7"
+
+    async def post(fetcher, site, key):
+        return Entry(
+            guid=key, url=PAGE_URL, title="On the forum", comments_url=thread_url
+        )
+
+    async def no_comments(fetcher, site, key):
+        return []
+
+    forum = discussion.Site(
+        "Forum",
+        lambda url: (
+            url.removeprefix("https://forum.example/t/") or None
+            if url.startswith("https://forum.example/t/")
+            else None
+        ),
+        no_comments,
+        post,
+    )
+    monkeypatch.setattr(discussion, "SITES", (*discussion.SITES, forum))
+    site = Site({PAGE_URL: httpx2.Response(200, headers=HTML, content=STORY)})
+
+    async def body(db, headers):
+        _, saved = await call(headers, "POST", "/api/pages", {"url": thread_url})
+        return discussions(db, saved["item_id"])
+
+    assert run(site, body) == [("pages", thread_url)]
+    assert site.asked == [PAGE_URL]

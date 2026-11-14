@@ -393,6 +393,10 @@ def test_only_hn_item_links_count_as_threads(app, run):
     assert run(body) == [("Hacker News", "8")]
 
 
+async def no_post(fetcher, site, key):
+    return None
+
+
 def test_another_discussion_site_needs_only_its_entry(app, run, asgi_get, monkeypatch):
     async def fetch(fetcher, site, key):
         return flattened({"children": [comment(f"on {key}", 1, "<p>Same here.")]})
@@ -405,6 +409,7 @@ def test_another_discussion_site_needs_only_its_entry(app, run, asgi_get, monkey
             else None
         ),
         fetch,
+        post=no_post,
     )
     monkeypatch.setattr(discussion, "SITES", (*discussion.SITES, forum))
     sent = []
