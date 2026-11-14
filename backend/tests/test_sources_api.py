@@ -263,6 +263,19 @@ def test_preview_shows_a_hacker_news_source(run, call):
     assert 0 < len(source["headlines"]) <= 5
 
 
+def test_hacker_news_own_feed_is_read_as_rss(run, call):
+    hn_rss = "https://news.ycombinator.com/rss"
+    site = Site({hn_rss: httpx2.Response(200, headers=XML, content=RSS_FEED)})
+
+    async def body(db, headers):
+        return await call(headers, "POST", "/api/sources/preview", {"url": hn_rss})
+
+    status, preview = run(site, body)
+    assert status == 200, preview
+    assert (preview["source"]["kind"], preview["source"]["url"]) == ("rss", hn_rss)
+    assert site.asked == [hn_rss]
+
+
 def test_preview_shows_the_icon_a_feed_declares(run, call):
     icon = "<image><url>https://blog.example.com/icon.png</url></image>"
     site = Site(
@@ -289,7 +302,7 @@ def test_preview_shows_the_icon_a_feed_declares(run, call):
         "ftp://example.com/feed",
         "not a url",
         "",
-        "https://news.ycombinator.com/item?id=1",
+        "https://hn.algolia.com/?type=comment",
     ],
 )
 def test_an_unsupported_url_is_refused_without_fetching(run, call, url):
@@ -300,6 +313,25 @@ def test_an_unsupported_url_is_refused_without_fetching(run, call, url):
 
     status, problem = run(site, body)
     assert (status, problem["code"]) == (422, "unsupported_url")
+    assert site.asked == []
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://news.ycombinator.com/item?id=8863",
+        "http://news.ycombinator.com/item?id=8863",
+    ],
+)
+def test_a_discussion_thread_is_no_feed_without_fetching(run, call, url):
+    site = Site({})
+
+    async def body(db, headers):
+        return await call(headers, "POST", "/api/sources/preview", {"url": url})
+
+    status, problem = run(site, body)
+    # The add dialog offers to save it as an article instead.
+    assert (status, problem["code"]) == (422, "no_feed_found")
     assert site.asked == []
 
 

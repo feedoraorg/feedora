@@ -138,7 +138,12 @@ def test_an_unsupported_hn_url_is_refused_with_the_supported_forms(url):
     ("url", "accepted"),
     [
         ("https://news.ycombinator.com/", True),
-        ("https://news.ycombinator.com/item?id=1", True),
+        ("https://news.ycombinator.com/news/", True),
+        # HN's other pages are any site's: the RSS kind detects their feed.
+        ("https://news.ycombinator.com/rss", False),
+        ("https://news.ycombinator.com/item?id=1", False),
+        ("https://news.ycombinator.com/from?site=github.com", False),
+        ("https://hn.algolia.com/api/v1/search", True),
         ("https://HN.Algolia.com/?query=rust", True),
         ("https://ycombinator.com/", False),
         ("https://news.ycombinator.com.example.com/", False),

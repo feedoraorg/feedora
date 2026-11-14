@@ -1,7 +1,8 @@
 """The source kinds, and which one a pasted URL is for."""
 
+from feedora.ai.discussion import SITES
 from feedora.sources.hn import HN
-from feedora.sources.kinds import SourceKind, UnsupportedUrl
+from feedora.sources.kinds import NoFeedFound, SourceKind, UnsupportedUrl
 from feedora.sources.rss import RSS
 
 # Asked in order: RSS accepts any web address, so the kinds with their own sites
@@ -16,7 +17,12 @@ SUPPORTED = (
 
 
 def kind_for(url: str) -> SourceKind:
-    """The kind a pasted URL is for. Raises UnsupportedUrl."""
+    """The kind a pasted URL is for. Raises UnsupportedUrl, and NoFeedFound for
+    a discussion thread, such as an HN item page: one thread is no feed, and
+    its site's page would only lead to the site's own feed. It can be saved
+    as an article instead."""
+    if any(site.thread(url) is not None for site in SITES):
+        raise NoFeedFound("A discussion thread is no feed: save it as an article.")
     for kind in KINDS:
         if kind.accepts(url):
             return kind

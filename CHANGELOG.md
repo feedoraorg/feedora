@@ -54,6 +54,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 - Saved pages is named in the interface language until renamed ("Pages enregistrées" in French), and the System page no longer says it hasn't been fetched yet: it never is.
 - The search view is named after its query, in its header and the browser tab, so a phone shows what was searched.
 - An address typed without `https://`, such as `simonwillison.net`, is accepted in Add source, OPML files and Save page.
+- Hacker News's own RSS feed (`news.ycombinator.com/rss`) and its other pages can be added like any site, as RSS with feed detection, where they were refused as unsupported Hacker News addresses. A pasted thread (`item?id=`) offers Save as article.
 - A title term written with flags, such as `/^ask hn:/i`, is refused with a reason, rather than saved as a keyword that never matches.
 - The System page's recent problems leave out the text extractor's warnings about the pages it reads, which named no article.
 

@@ -108,13 +108,17 @@ def query(url: str) -> Query:
         raise UnsupportedUrl(SUPPORTED)
     parts = urlsplit(url)
     host = (parts.hostname or "").lower()
-    # HN's own links have no trailing slash; a pasted one is forgiven.
-    path = parts.path.rstrip("/") or "/"
+    path = _path(parts.path)
     if host == SITE and path in PAGES:
         return PAGES[path]
     if host == SEARCH and path == "/":
         return _search(parse_qs(parts.query))
     raise UnsupportedUrl(SUPPORTED)
+
+
+def _path(path: str) -> str:
+    """HN's own links have no trailing slash; a pasted one is forgiven."""
+    return path.rstrip("/") or "/"
 
 
 def _search(params: Mapping[str, list[str]]) -> Query:
@@ -161,11 +165,15 @@ class HackerNews:
     site_icons = False
 
     def accepts(self, url: str) -> bool:
-        """Any http(s) URL on HN or its search: those that map to no query are
-        refused by `discover`, with the supported forms."""
+        """The HN pages of `PAGES`, and any http(s) URL of its search, whose
+        unsupported forms `discover` refuses with the supported ones. Another
+        HN address, such as its own RSS feed, is any site's: the RSS kind
+        reads it."""
         if not is_web(url):
             return False
-        return (urlsplit(url).hostname or "").lower() in (SITE, SEARCH)
+        parts = urlsplit(url)
+        host = (parts.hostname or "").lower()
+        return host == SEARCH or (host == SITE and _path(parts.path) in PAGES)
 
     async def discover(self, fetcher: Fetcher, url: str) -> Feed | list[FeedLink]:
         search = query(url)
