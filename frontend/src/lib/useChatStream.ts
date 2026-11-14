@@ -19,6 +19,9 @@ type Options = {
 	body?: unknown;
 	/** The `done` event's data. */
 	onDone: (data: unknown) => void;
+	/** The `confirm` event's data: the call asks first, and ends without
+	    one (a big discussion summary). */
+	onConfirm?: (data: unknown) => void;
 	onEnd?: (end: StreamEnd) => void;
 };
 
@@ -57,6 +60,9 @@ export function useChatStream() {
 				} else if (event === "done") {
 					isDone = true;
 					options.onDone(data);
+				} else if (event === "confirm") {
+					isDone = true;
+					options.onConfirm?.(data);
 				} else if (event === "error") {
 					failed = streamError(data);
 				}

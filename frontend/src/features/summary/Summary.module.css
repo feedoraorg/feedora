@@ -207,3 +207,15 @@
 		margin-block-start: var(--space-3);
 	}
 }
+
+/* A big discussion's question, and its two answers, above any earlier
+   summary. */
+.asking {
+	margin-block-end: var(--space-4);
+}
+
+.choices {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-2);
+}

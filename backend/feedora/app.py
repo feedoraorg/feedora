@@ -191,6 +191,8 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
     )
     # AI providers, which may be on the home network.
     app.state.ai_client = AiClient()
+    # Discussion threads awaiting the reader's go-ahead for a big call.
+    app.state.discussions = discussion.Fetched()
     app.state.jobs = Runner()
     fetching = FetchLoop(
         app.state,

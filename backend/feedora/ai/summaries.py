@@ -24,7 +24,14 @@ from feedora.ai.calls import call, mark_ai_action
 from feedora.ai.client import Client, ProviderError, Target, Usage
 from feedora.ai.language import output_language
 from feedora.ai.models import read_target
-from feedora.ai.tasks import SUMMARY, Language, LlmTask, Prompt, answer_text
+from feedora.ai.tasks import (
+    DISCUSSION_SUMMARY,
+    SUMMARY,
+    Language,
+    LlmTask,
+    Prompt,
+    answer_text,
+)
 from feedora.auth.sessions import Session, require_session
 from feedora.core.db import db_time, transaction
 from feedora.core.problems import Problem
@@ -64,6 +71,10 @@ class DiscussionSummary(BaseModel):
     other_language: bool
     # Only the earliest comments fitted the model's limit.
     shortened: bool
+    # What the call that wrote it used, input and output, and cost in USD;
+    # null when unknown.
+    tokens: int | None = None
+    cost: float | None = None
 
 
 class SummaryDone(BaseModel):
@@ -219,6 +230,8 @@ def _store(
             created_at=created_at,
             other_language=False,
             shortened=written.prompt.shortened,
+            tokens=usage.tokens_in + usage.tokens_out,
+            cost=usage.cost,
         )
     return _summary(
         text,
@@ -268,6 +281,15 @@ def discussion_summary(
     if row is None:
         return None
     text, lang, model, created_at, shortened = row
+    # The call that wrote it ended just before it was stored; a later call
+    # that failed wrote no summary.
+    used = db.execute(
+        "SELECT tokens_in + tokens_out, cost FROM llm_usage"
+        " WHERE item_id = ? AND task = ? AND created_at <= ?"
+        " ORDER BY created_at DESC, id DESC LIMIT 1",
+        (item_id, DISCUSSION_SUMMARY.name, created_at),
+    ).fetchone()
+    tokens, cost = used or (None, None)
     return DiscussionSummary(
         text=text,
         lang=lang,
@@ -275,6 +297,8 @@ def discussion_summary(
         created_at=datetime.fromisoformat(created_at),
         other_language=lang != language.tag,
         shortened=bool(shortened),
+        tokens=tokens,
+        cost=cost,
     )
 
 

@@ -1,4 +1,7 @@
 import type { ArticleSummary, Settings } from "../../lib/apiTypes";
+import { plural } from "../../lib/i18n";
+import { formatUsd } from "../ai/usage";
+import type { SummarySize } from "./useSummarize";
 
 /** A summary as written: the TL;DR is what comes before the first "- "
     line, the key points the lines from there. Another shape is kept whole
@@ -72,4 +75,15 @@ export function outputTag(settings: Settings | undefined): string | undefined {
 	if (language !== "interface") return language.tag;
 	const shown = settings.interface_language;
 	return shown === "auto" ? "en" : shown;
+}
+
+/** A call's size as the card says it: "970,838 tokens · $0.49", tokens only
+    when its cost is unknown. */
+export function sizeLabel(size: SummarySize, locale: string): string {
+	const tokens = plural("discussion.tokens", size.tokens, {
+		count: new Intl.NumberFormat(locale).format(size.tokens),
+	});
+	return size.cost === null
+		? tokens
+		: `${tokens} · ${formatUsd(size.cost, locale)}`;
 }

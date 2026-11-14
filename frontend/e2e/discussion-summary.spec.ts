@@ -110,11 +110,13 @@ async function serve(page: Page, item: Item, answers: Answer[] = []) {
 		route.fulfill({ json: item }),
 	);
 	let asked = 0;
+	const bodies: unknown[] = [];
 	await page.route(
 		`/api/items/${item.id}/discussion-summary`,
 		async (route) => {
 			const answer = answers[Math.min(asked, answers.length - 1)];
 			asked += 1;
+			bodies.push(route.request().postDataJSON());
 			if (!answer) throw new Error("No answer");
 			if ("status" in answer) {
 				return route.fulfill({
@@ -130,7 +132,7 @@ async function serve(page: Page, item: Item, answers: Answer[] = []) {
 			});
 		},
 	);
-	return { asked: () => asked };
+	return { asked: () => asked, bodies };
 }
 
 function reader(page: Page) {
@@ -264,4 +266,39 @@ test("a failed discussion summary says why, with Retry", async ({ page }) => {
 	await part.getByRole("button", { name: "Retry" }).click();
 	await expect(part.getByRole("listitem")).toHaveCount(3);
 	await expect(part.getByRole("alert")).toHaveCount(0);
+});
+
+test("a big discussion asks first, with its size, then runs or is left", async ({
+	page,
+}) => {
+	const confirm = `event: confirm\ndata: ${JSON.stringify({ tokens: 970838, cost: 0.49 })}\n\n`;
+	const { asked, bodies } = await serve(page, ITEM, [
+		{ body: confirm },
+		{ body: stream({ ...DISCUSSION, tokens: 970838, cost: 0.488 }) },
+		{ body: confirm },
+	]);
+	await page.goto("/item/1");
+	const menu = await openMenu(page);
+	await menu.getByRole("menuitem", { name: "Summarize discussion" }).click();
+	const part = discussionPart(page);
+	await expect(
+		part.getByText(
+			"This discussion is long: about 970,838 tokens · $0.49. Summarize it?",
+		),
+	).toBeVisible();
+	await expectAccessibleInBothSchemes(page, {
+		screenshot: "discussion-summary-asks",
+	});
+	await part.getByRole("button", { name: "Summarize discussion" }).click();
+	await expect(part.getByRole("listitem")).toHaveCount(3);
+	await expect(part.getByText("Used 970,838 tokens · $0.49")).toBeVisible();
+	expect(bodies).toEqual([null, { confirmed: true }]);
+	// Asked again, Not now leaves the stored summary as it was.
+	await part
+		.getByRole("button", { name: "Regenerate discussion summary" })
+		.click();
+	await part.getByRole("button", { name: "Not now" }).click();
+	await expect(part.getByText(/This discussion is long/)).toHaveCount(0);
+	await expect(part.getByRole("listitem")).toHaveCount(3);
+	expect(asked()).toBe(3);
 });

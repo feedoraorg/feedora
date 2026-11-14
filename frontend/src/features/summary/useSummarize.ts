@@ -10,6 +10,10 @@ import { itemKey } from "../list/items";
 
 export type SummaryRun = StreamRun;
 
+/** A call big enough to ask first: its tokens, output included, and its cost
+    in USD, null when the model has no prices. */
+export type SummarySize = { tokens: number; cost: number | null };
+
 /** What a summary is of: the article's text, or its HN discussion. */
 export type SummaryKind = "article" | "discussion";
 
@@ -17,36 +21,51 @@ export type SummaryKind = "article" | "discussion";
     discussion's (`kind`), and puts the stored one in the article once it
     ends. Pressed again while it streams, it does nothing. Leaving the
     article stops it, and the server keeps nothing. `hasStarted` once it ran
-    here: the card then keeps the room a summary takes. */
+    here: the card then keeps the room a summary takes. A discussion big
+    enough asks first: `asking` holds its size until `confirm` runs it or
+    `cancel` drops it. */
 export function useSummarize(id: number, kind: SummaryKind = "article") {
 	const queryClient = useQueryClient();
 	const stream = useChatStream();
 	const [hasStarted, setStarted] = useState(false);
+	const [asking, setAsking] = useState<SummarySize | null>(null);
 	const { start: startStream } = stream;
 
-	const start = useCallback(() => {
-		setStarted(true);
-		const path = kind === "article" ? "summary" : "discussion-summary";
-		startStream(`/api/items/${id}/${path}`, {
-			onDone: (data) => {
-				// The server answers with the summary of the kind asked.
-				const { summary } = data as {
-					summary: ArticleSummary | DiscussionSummary;
-				};
-				queryClient.setQueryData<Item>(
-					itemKey(id),
-					(item) =>
-						item &&
-						(kind === "article"
-							? { ...item, summary: summary as ArticleSummary }
-							: {
-									...item,
-									discussion_summary: summary as DiscussionSummary,
-								}),
-				);
-			},
-		});
-	}, [id, kind, queryClient, startStream]);
+	const run = useCallback(
+		(confirmed: boolean) => {
+			setStarted(true);
+			setAsking(null);
+			const path = kind === "article" ? "summary" : "discussion-summary";
+			startStream(`/api/items/${id}/${path}`, {
+				body: confirmed ? { confirmed } : undefined,
+				onConfirm: (data) => setAsking(data as SummarySize),
+				onDone: (data) => {
+					// The server answers with the summary of the kind asked.
+					const { summary } = data as {
+						summary: ArticleSummary | DiscussionSummary;
+					};
+					queryClient.setQueryData<Item>(
+						itemKey(id),
+						(item) =>
+							item &&
+							(kind === "article"
+								? { ...item, summary: summary as ArticleSummary }
+								: {
+										...item,
+										discussion_summary: summary as DiscussionSummary,
+									}),
+					);
+				},
+			});
+		},
+		[id, kind, queryClient, startStream],
+	);
+	const start = useCallback(() => run(false), [run]);
+	const confirm = useCallback(() => run(true), [run]);
+	const cancel = useCallback(() => {
+		setAsking(null);
+		setStarted(false);
+	}, []);
 
-	return { run: stream.run, start, hasStarted };
+	return { run: stream.run, start, hasStarted, asking, confirm, cancel };
 }

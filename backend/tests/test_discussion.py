@@ -90,9 +90,15 @@ def serve(app, threads, fetched=None):
     app.state.fetcher = Fetcher(transport=httpx2.MockTransport(algolia))
 
 
-async def summarize(app, asgi_get, headers, item_id):
+async def summarize(app, asgi_get, headers, item_id, body=None):
+    if body is not None:
+        headers = {**headers, "Content-Type": "application/json"}
     reply = await asgi_get(
-        app, f"/api/items/{item_id}/discussion-summary", headers, method="POST"
+        app,
+        f"/api/items/{item_id}/discussion-summary",
+        headers,
+        method="POST",
+        content=b"" if body is None else json.dumps(body).encode(),
     )
     if reply.headers.get("content-type", "").startswith("text/event-stream"):
         return reply.status, events(reply.body)
@@ -389,3 +395,104 @@ def test_a_deleted_story_counts_as_no_comments(app, run, asgi_get):
     assert (status, answer[-1][0]) == (200, "done")
     assert (gone, problem["code"]) == (409, "no_discussion")
     assert (listed, odd["code"]) == (502, "discussion_unreachable")
+
+
+def big_thread(story_id, comments):
+    """A thread of `comments` top-level comments of about 1 KB each."""
+    return json.dumps(
+        {
+            "id": story_id,
+            "type": "story",
+            "children": [
+                {
+                    "id": story_id + n,
+                    "type": "comment",
+                    "author": f"user{n}",
+                    "created_at_i": 1_794_211_500 + n,
+                    "text": "<p>" + "word " * 200,
+                    "children": [],
+                }
+                for n in range(1, comments + 1)
+            ],
+        }
+    ).encode()
+
+
+def test_a_big_discussion_asks_first_then_runs_on_the_same_fetch(app, run, asgi_get):
+    sent, fetched = [], []
+
+    async def body(db, headers):
+        # About 400 KB of comments, 133k tokens: over the limit without prices.
+        set_up(
+            app,
+            {300: big_thread(300, 400)},
+            seen=sent,
+            fetched=fetched,
+            max_tokens=200_000,
+        )
+        app.state.ai_client = Client(
+            transport=httpx2.MockTransport(
+                answering(
+                    OUTPUT, usage={"prompt_tokens": 120_000, "completion_tokens": 40}
+                )
+            )
+        )
+        item = appear(db, URL, hn(300))
+        asked = await summarize(app, asgi_get, headers, item)
+        before = (stored(db), db.execute("SELECT count(*) FROM llm_usage").fetchone())
+        ran = await summarize(app, asgi_get, headers, item, {"confirmed": True})
+        reply = await asgi_get(app, f"/api/items/{item}", headers)
+        return asked, before, ran, json.loads(reply.body)
+
+    asked, before, ran, article = run(body)
+    status, [(event, size)] = asked
+    assert (status, event, size["cost"]) == (200, "confirm", None)
+    assert size["tokens"] > 100_000
+    # Nothing was called or stored before the reader agreed.
+    assert before == ([], (0,))
+    assert ran[0] == 200 and ran[1][-1][0] == "done"
+    # The site was asked once: the confirmed call used the threads fetched.
+    assert len(fetched) == 1
+    assert ran[1][-1][1]["summary"]["tokens"] == 120_040
+    assert article["discussion_summary"]["tokens"] == 120_040
+
+
+def test_prices_decide_when_they_are_set(app, run, asgi_get):
+    async def body(db, headers):
+        set_up(app, {300: big_thread(300, 400), 400: THREAD}, max_tokens=200_000)
+        item = appear(db, URL, hn(300), 1)
+        small = appear(db, "https://example.com/other", hn(400), 2)
+        cheap = (0.1, 0.5)
+        expensive = (100.0, 100.0)
+        answers = []
+        for (price_in, price_out), item_id in (
+            (cheap, item),
+            (expensive, small),
+        ):
+            with transaction(db):
+                db.execute(
+                    "UPDATE ai_models SET price_in = ?, price_out = ?",
+                    (price_in, price_out),
+                )
+            answers.append(await summarize(app, asgi_get, headers, item_id))
+        return answers
+
+    [cheap_big, expensive_small] = run(body)
+    # 133k tokens at $0.10 per million is about $0.01: under the threshold.
+    assert cheap_big[1][-1][0] == "done"
+    # A small thread at $100 per million output tokens is over it.
+    [(event, size)] = expensive_small[1]
+    assert event == "confirm" and size["cost"] > 0.05
+
+
+def test_a_confirmation_without_threads_kept_fetches_them_again(app, run, asgi_get):
+    fetched = []
+
+    async def body(db, headers):
+        set_up(app, {41000001: THREAD}, fetched=fetched)
+        item = appear(db, URL, hn(41000001))
+        return await summarize(app, asgi_get, headers, item, {"confirmed": True})
+
+    status, answer = run(body)
+    assert status == 200 and answer[-1][0] == "done"
+    assert len(fetched) == 1

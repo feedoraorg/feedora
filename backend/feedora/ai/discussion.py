@@ -3,6 +3,12 @@ in the article's discussion threads, streamed like the article summary
 (ai/summaries.py). Each call fetches the threads again, so Regenerate sees the
 newest comments; only the summary is stored.
 
+A big call asks first: when the prompt would cost more than `ASK_ABOVE_USD`, or,
+with no prices set, send more than `ASK_ABOVE_TOKENS`, the stream's only event
+is `confirm` with its size, and the provider is not called. The same request
+with `confirmed` then runs it on the threads just fetched, kept for
+`KEPT_SECONDS`, so the site is asked once.
+
 A thread is an appearance's comments link on a site of `SITES`, in any source.
 Hacker News is the only one; another site adds an entry that recognizes its
 links and fetches a thread as comments, and nothing else changes."""
@@ -11,29 +17,35 @@ import html
 import json
 import re
 import sqlite3
-from collections.abc import Awaitable, Callable
+import time
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from dataclasses import dataclass
 from typing import Annotated, Any
 from urllib.parse import parse_qs, urlsplit
 
-from fastapi import APIRouter, Depends, Path, Request
+from fastapi import APIRouter, Body, Depends, Path, Request
 from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, ConfigDict
 
 from feedora import prompts
 from feedora.ai.calls import mark_ai_action
 from feedora.ai.language import output_language
-from feedora.ai.models import read_target
+from feedora.ai.models import ModelSetting, read_target
 from feedora.ai.summaries import Written, limit_too_small, stream_summary
 from feedora.ai.tasks import BYTES_PER_TOKEN, DISCUSSION_SUMMARY, Prompt, neutralized
 from feedora.auth.sessions import Session, require_session
 from feedora.core.http import Fetcher, FetchError, Purpose
 from feedora.core.problems import Problem
-from feedora.core.sse import EventStream
+from feedora.core.sse import EventStream, event
 from feedora.core.threads import on_parsing_thread
 from feedora.items.listing import MAX_ID
 from feedora.sources.hn import API, SITE
 
 router = APIRouter()
+
+ASK_ABOVE_USD = 0.05
+ASK_ABOVE_TOKENS = 100_000
+KEPT_SECONDS = 10 * 60
 
 _BREAK = re.compile(r"<(?:p|br|pre)\b[^>]*>", re.IGNORECASE)
 _TAG = re.compile(r"<[^>]*>")
@@ -69,6 +81,38 @@ class Site:
     fetch: Callable[[Fetcher, "Site", str], Awaitable[list[Comment]]]
 
 
+class Asked(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # The reader agreed to the size a `confirm` event gave.
+    confirmed: bool = False
+
+
+class Confirm(BaseModel):
+    """The `confirm` event's data: the call's size, its output included."""
+
+    tokens: int
+    # USD, from the model setting's prices; null when they aren't set.
+    cost: float | None
+
+
+class Fetched:
+    """The threads of the articles last asked about, for the confirmed request
+    that follows a `confirm`."""
+
+    def __init__(self) -> None:
+        self._kept: dict[int, tuple[float, list[list[Comment]]]] = {}
+
+    def keep(self, item_id: int, threads: list[list[Comment]]) -> None:
+        now = time.monotonic()
+        self._kept = {key: kept for key, kept in self._kept.items() if kept[0] > now}
+        self._kept[item_id] = (now + KEPT_SECONDS, threads)
+
+    def take(self, item_id: int) -> list[list[Comment]] | None:
+        until, threads = self._kept.pop(item_id, (0.0, None))
+        return threads if until > time.monotonic() else None
+
+
 @router.post(
     "/items/{item_id}/discussion-summary",
     # Its base class: FastAPI reads the documented status from the signature.
@@ -79,8 +123,10 @@ async def summarize_discussion(
     item_id: Annotated[int, Path(ge=1, le=MAX_ID)],
     request: Request,
     session: Annotated[Session, Depends(require_session)],
+    asked: Annotated[Asked | None, Body()] = None,
 ) -> EventStream:
     state = request.app.state
+    confirmed = asked is not None and asked.confirmed
     db = state.db.writer
     row = db.execute("SELECT title FROM items WHERE id = ?", (item_id,)).fetchone()
     if row is None:
@@ -90,7 +136,9 @@ async def summarize_discussion(
         raise _no_discussion("This article has no discussion thread.")
     target, setting = read_target(db, state.secrets, DISCUSSION_SUMMARY.model)
     language = output_language(db, session.user_id)
-    threads = [await site.fetch(state.fetcher, site, key) for site, key in found]
+    threads = (confirmed and state.discussions.take(item_id)) or [
+        await site.fetch(state.fetcher, site, key) for site, key in found
+    ]
     if not any(threads):
         raise _no_discussion("Its discussion threads have no comments yet.")
     variables = {
@@ -104,6 +152,10 @@ async def summarize_discussion(
     if not discussion:
         raise limit_too_small("comments")
     prompt = DISCUSSION_SUMMARY.prompt(discussion=discussion, **variables)
+    size = sized(setting, prompt.tokens)
+    if not confirmed and asks(size):
+        state.discussions.keep(item_id, threads)
+        return EventStream(_ask(size))
     mark_ai_action(db, session.user_id, item_id)
     written = Written(
         kind="discussion",
@@ -117,6 +169,25 @@ async def summarize_discussion(
         text_hash=None,
     )
     return EventStream(stream_summary(state.ai_client, db, target, written))
+
+
+def sized(setting: ModelSetting, tokens_in: int) -> Confirm:
+    """The call's worst case: the prompt, and the most the answer may take."""
+    tokens_out = DISCUSSION_SUMMARY.max_output_tokens
+    cost = None
+    if setting.price_in is not None and setting.price_out is not None:
+        cost = (tokens_in * setting.price_in + tokens_out * setting.price_out) / 1e6
+    return Confirm(tokens=tokens_in + tokens_out, cost=cost)
+
+
+def asks(size: Confirm) -> bool:
+    if size.cost is not None:
+        return size.cost > ASK_ABOVE_USD
+    return size.tokens > ASK_ABOVE_TOKENS
+
+
+async def _ask(size: Confirm) -> AsyncGenerator[str]:
+    yield event("confirm", size.model_dump())
 
 
 def threads_of(db: sqlite3.Connection, item_id: int) -> list[tuple[Site, str]]:

@@ -30,6 +30,10 @@ export type ArticleSummary = {
 	shortened: boolean;
 };
 
+export type Asked = {
+	confirmed?: boolean;
+};
+
 export type Chat = {
 	messages: ChatMessage[];
 	text_changed: boolean;
@@ -75,6 +79,8 @@ export type DiscussionSummary = {
 	created_at: string;
 	other_language: boolean;
 	shortened: boolean;
+	tokens?: number | null;
+	cost?: number | null;
 };
 
 export type Domains = {
@@ -1094,7 +1100,7 @@ export interface paths {
 				item_id: number;
 			};
 			query: never;
-			body: never;
+			body: Asked | null;
 			response: unknown;
 		};
 	};

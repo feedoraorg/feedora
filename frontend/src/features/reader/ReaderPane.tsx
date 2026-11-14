@@ -345,7 +345,8 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 				{(item.summary ||
 					summarize.run ||
 					item.discussion_summary ||
-					discussionSummary.run) && (
+					discussionSummary.run ||
+					discussionSummary.asking) && (
 					<SummaryCard
 						ref={reveal.card}
 						article={{
@@ -361,6 +362,9 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 										run: discussionSummary.run,
 										isReserved: discussionSummary.hasStarted,
 										onRegenerate: discussionSummary.start,
+										asking: discussionSummary.asking,
+										onConfirm: discussionSummary.confirm,
+										onCancel: discussionSummary.cancel,
 									}
 								: null
 						}

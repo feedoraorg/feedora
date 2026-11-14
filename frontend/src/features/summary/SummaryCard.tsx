@@ -6,6 +6,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { useLocale } from "react-aria-components";
 import type { ArticleSummary, DiscussionSummary } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
 import { Button, PlainButton } from "../../ui/Button";
@@ -14,8 +15,13 @@ import { ChevronDownIcon, RefreshIcon } from "../../ui/icons/icons";
 import { Link } from "../../ui/Link";
 import { useStoredChoice } from "../list/filter";
 import styles from "./Summary.module.css";
-import { discussionBlocks, languageName, splitSummary } from "./summary";
-import type { SummaryKind, SummaryRun } from "./useSummarize";
+import {
+	discussionBlocks,
+	languageName,
+	sizeLabel,
+	splitSummary,
+} from "./summary";
+import type { SummaryKind, SummaryRun, SummarySize } from "./useSummarize";
 
 const FOLDED_KEY = "feedora.summary.collapsed";
 
@@ -38,6 +44,10 @@ export type SummaryPart<S> = {
 	isReserved: boolean;
 	/** Regenerate, or Retry: it does nothing while a summary is written. */
 	onRegenerate: () => void;
+	/** A discussion big enough to ask first, until it is run or dropped. */
+	asking?: SummarySize | null;
+	onConfirm?: () => void;
+	onCancel?: () => void;
 };
 
 /** The article's summaries between its header and its text, foldable as
@@ -71,7 +81,8 @@ export function SummaryCard({
 	// again: the header keeps the focus.
 	const focusHeader = () => toggle.current?.focus();
 	const hasDiscussion =
-		discussion !== null && (discussion.summary || discussion.run) !== null;
+		discussion !== null &&
+		(discussion.summary || discussion.run || discussion.asking) != null;
 	return (
 		<section ref={ref} className={styles.card} aria-labelledby={heading}>
 			<div className={styles.header}>
@@ -155,8 +166,9 @@ function Part({
 	focusHeader: () => void;
 }) {
 	const heading = useId();
-	const { summary, run } = part;
-	if (!summary && !run) return null;
+	const { summary, run, asking } = part;
+	const { locale } = useLocale();
+	if (!summary && !run && !asking) return null;
 	const regenerateHere = () => {
 		focusHeader();
 		part.onRegenerate();
@@ -208,6 +220,19 @@ function Part({
 							<SetupLinks code={failure.code} />
 						</p>
 						<Button onPress={regenerateHere}>{t("summary.retry")}</Button>
+					</div>
+				)}
+				{asking && !run && (
+					<div className={styles.asking}>
+						<p className={styles.error}>
+							{t("discussion.big", { size: sizeLabel(asking, locale) })}
+						</p>
+						<div className={styles.choices}>
+							<Button variant="primary" onPress={part.onConfirm}>
+								{t("reader.summarizeDiscussion")}
+							</Button>
+							<Button onPress={part.onCancel}>{t("discussion.notNow")}</Button>
+						</div>
 					</div>
 				)}
 				{/* Always there, so that what it says is announced. */}
@@ -273,6 +298,7 @@ function Notes({
 	onRegenerate: () => void;
 }) {
 	const [isModelShown] = useModelShown();
+	const { locale } = useLocale();
 	const regenerate = (label: string) => (
 		<PlainButton className={styles.action} onPress={onRegenerate}>
 			{label}
@@ -299,6 +325,16 @@ function Notes({
 							language: languageName(lang, document.documentElement.lang),
 						}),
 					)}
+				</p>
+			)}
+			{"tokens" in summary && summary.tokens != null && (
+				<p className={styles.note}>
+					{t("discussion.used", {
+						size: sizeLabel(
+							{ tokens: summary.tokens, cost: summary.cost ?? null },
+							locale,
+						),
+					})}
 				</p>
 			)}
 			{isModelShown && summary.model && (
