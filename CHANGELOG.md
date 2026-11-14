@@ -35,6 +35,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 - A page over 5 MB, as CNN's are, is read up to 5 MB instead of being dropped.
 - A feed's new articles are written to the database together, which cuts the disk writes of a large import.
 - A slow or refusing site no longer holds back the text of every other site's articles: each round takes at most 2 articles of one site.
+- Summarize discussion says "Fetching comments…" while Hacker News answers, and asks it once more when it is slow or fails for a moment, where a 30 s wait ended in "didn't answer". A big thread is summarized from all its top-level comments first, then their answers level by level, not only from its first hours, and a thread removed from Hacker News says so instead of "no comments yet".
 
 - On a phone, double-tapping an image in an article opens the previous or next article, as anywhere else in the text, instead of opening the image. A single tap still opens it, a moment later, once no second tap has come.
 - Deleting a filter rule and showing its articles again no longer shows those another enabled rule matches: they stay hidden, now under that rule, and Settings says so.

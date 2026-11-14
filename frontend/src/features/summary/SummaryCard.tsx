@@ -247,7 +247,11 @@ function Part({
 				{/* Always there, so that what it says is announced. */}
 				<p role="status" className={styles.progress}>
 					{isStreaming && (isFolded || run.text.trim() === "") && (
-						<Progress kind={kind} hasText={run.text.trim() !== ""} />
+						<Progress
+							kind={kind}
+							hasText={run.text.trim() !== ""}
+							step={run.step}
+						/>
 					)}
 				</p>
 				{!isFolded && written && (
@@ -273,26 +277,40 @@ const SLOW_MS = 20_000;
 
 /** While a summary is written and none of it shows yet: a line that says so,
     from the press on, with a pulse, and that the model is slow when no text
-    came after a while. Shown folded too, as a failure is. Unfolded, the text
+    came after a while. A discussion's says first that its comments are
+    being fetched. Shown folded too, as a failure is. Unfolded, the text
     takes its place in the room kept for the summary, so nothing moves. */
-function Progress({ kind, hasText }: { kind: SummaryKind; hasText: boolean }) {
+function Progress({
+	kind,
+	hasText,
+	step,
+}: {
+	kind: SummaryKind;
+	hasText: boolean;
+	step: string | undefined;
+}) {
+	const isFetching = step === "fetching";
 	const [isSlow, setSlow] = useState(false);
 	useEffect(() => {
-		if (hasText) return;
+		setSlow(false);
+		// Only the model is slow: a slow site is asked again by the server.
+		if (hasText || isFetching) return;
 		const timer = setTimeout(() => setSlow(true), SLOW_MS);
 		return () => clearTimeout(timer);
-	}, [hasText]);
+	}, [hasText, isFetching]);
 	return (
 		<>
 			<span className={styles.pulse} aria-hidden="true" />
-			{t(kind === "article" ? "summary.writing" : "discussion.writing")}
+			{isFetching
+				? t("discussion.fetching")
+				: t(kind === "article" ? "summary.writing" : "discussion.writing")}
 			{isSlow && !hasText && ` ${t("summary.slow")}`}
 		</>
 	);
 }
 
 /** What the stored summary may be out of: shortened for the model (the
-    article, or the discussion's earliest comments), in another language than
+    article, or the discussion's comments), in another language than
     the output language, or of an older text. Nothing is regenerated without
     asking (product §6). */
 function Notes({

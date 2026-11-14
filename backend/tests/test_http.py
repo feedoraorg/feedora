@@ -808,3 +808,58 @@ def test_no_answer_is_unreachable():
 
     with pytest.raises(http.Unreachable):
         fetch(handler)
+
+
+@pytest.mark.parametrize(
+    "first",
+    [httpx2.Response(500), httpx2.Response(503), httpx2.ConnectError("refused")],
+)
+def test_a_retry_fetch_is_made_once_more_after_a_server_error(monkeypatch, first):
+    monkeypatch.setattr(http, "RETRY_DELAY", 0)
+    answers = [first, httpx2.Response(200, text="<rss/>")]
+
+    def handler(request):
+        answer = answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    fetched = fetch(handler, retry=True)
+
+    assert (fetched.status, fetched.body, answers) == (200, b"<rss/>", [])
+
+
+def test_a_retry_fetch_that_times_out_twice_fails(monkeypatch):
+    monkeypatch.setattr(http, "RETRY_DELAY", 0)
+    monkeypatch.setattr(http, "TOTAL_TIMEOUT", 0.05)
+    tries = []
+
+    async def handler(request):
+        tries.append(request)
+        await asyncio.sleep(1)
+
+    with pytest.raises(http.Unreachable):
+        fetch(handler, retry=True)
+    assert len(tries) == 2
+
+
+@pytest.mark.parametrize("retry", [False, True])
+def test_only_a_retry_fetch_tries_again_and_never_after_a_client_error(
+    monkeypatch, retry
+):
+    monkeypatch.setattr(http, "RETRY_DELAY", 0)
+    statuses = []
+
+    def handler(request):
+        statuses.append(404 if retry else 502)
+        return httpx2.Response(statuses[-1])
+
+    fetched = fetch(handler, retry=retry)
+
+    # A 404 is no failure to retry; without `retry`, a 502 is returned at once.
+    assert (fetched.status, len(statuses)) == (statuses[0], 1)
+
+
+def test_a_fetch_in_bulk_is_never_retried():
+    with pytest.raises(ValueError):
+        fetch(lambda request: httpx2.Response(200), retry=True, in_bulk=True)

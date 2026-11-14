@@ -3,9 +3,11 @@ in the article's discussion threads, streamed like the article summary
 (ai/summaries.py). Each call fetches the threads again, so Regenerate sees the
 newest comments; only the summary is stored.
 
-A big call asks first, as an article's does (ai/summaries.py); the confirmed
-request runs it on the threads just fetched, kept for `KEPT_SECONDS`, so the
-site is asked once.
+The stream opens before the threads are fetched, with a `step` event, so the
+reader sees progress while a slow site answers; what fails from then on comes
+as an `error` event. A big call asks first, as an article's does
+(ai/summaries.py); the confirmed request runs it on the threads just fetched,
+kept for `KEPT_SECONDS`, so the site is asked once.
 
 A thread is an appearance's comments link on a site of `SITES`, in any source.
 Hacker News is the only one; another site adds an entry that recognizes its
@@ -16,7 +18,8 @@ import json
 import re
 import sqlite3
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable
+from contextlib import aclosing
 from dataclasses import dataclass
 from typing import Annotated, Any
 from urllib.parse import parse_qs, urlsplit
@@ -26,8 +29,9 @@ from fastapi.responses import StreamingResponse
 
 from feedora import prompts
 from feedora.ai.calls import mark_ai_action
+from feedora.ai.client import Target
 from feedora.ai.language import output_language
-from feedora.ai.models import read_target
+from feedora.ai.models import ModelSetting, read_target
 from feedora.ai.summaries import (
     Asked,
     Written,
@@ -37,11 +41,17 @@ from feedora.ai.summaries import (
     sized,
     stream_summary,
 )
-from feedora.ai.tasks import BYTES_PER_TOKEN, DISCUSSION_SUMMARY, Prompt, neutralized
+from feedora.ai.tasks import (
+    BYTES_PER_TOKEN,
+    DISCUSSION_SUMMARY,
+    Language,
+    Prompt,
+    neutralized,
+)
 from feedora.auth.sessions import Session, require_session
 from feedora.core.http import Fetcher, FetchError, Purpose
 from feedora.core.problems import Problem
-from feedora.core.sse import EventStream
+from feedora.core.sse import EventStream, event
 from feedora.core.threads import on_parsing_thread
 from feedora.items.listing import MAX_ID
 from feedora.sources.hn import API, SITE
@@ -61,8 +71,8 @@ class Comment:
     author: str
     text: str
     created: int
-    """Its Unix time, which picks the comments kept when not all fit; one
-    without its own has that of the comment it answers."""
+    """Its Unix time, which orders the comments of one level when not all
+    fit; one without its own has that of the comment it answers."""
     parent: int | None
     """The index in its thread of the comment it answers, if that one is
     listed."""
@@ -76,12 +86,12 @@ class Comment:
 class Site:
     """A discussion site: its name, for errors, the thread a comments link
     points to, if it is one of its own, and the fetch of a thread's comments,
-    in thread order, none when the thread is gone. A fetch that fails raises
-    `unreachable(site)`."""
+    in thread order, or None when the site no longer has the thread. A fetch
+    that fails raises `unreachable(site)`."""
 
     name: str
     thread: Callable[[str], str | None]
-    fetch: Callable[[Fetcher, "Site", str], Awaitable[list[Comment]]]
+    fetch: Callable[[Fetcher, "Site", str], Awaitable[list[Comment] | None]]
 
 
 class Fetched:
@@ -123,40 +133,108 @@ async def summarize_discussion(
     if not found:
         raise _no_discussion("This article has no discussion thread.")
     target, setting = read_target(db, state.secrets, DISCUSSION_SUMMARY.model)
-    language = output_language(db, session.user_id)
-    threads = (confirmed and state.discussions.take(item_id)) or [
-        await site.fetch(state.fetcher, site, key) for site, key in found
-    ]
-    if not any(threads):
-        raise _no_discussion("Its discussion threads have no comments yet.")
+    wanted = Wanted(
+        item_id=item_id,
+        user_id=session.user_id,
+        title=row[0],
+        threads=found,
+        target=target,
+        setting=setting,
+        language=output_language(db, session.user_id),
+        confirmed=confirmed,
+    )
+    return EventStream(_summary_events(state, db, wanted))
+
+
+@dataclass(frozen=True)
+class Wanted:
+    """A discussion summary asked for, once the checks that need no fetch
+    passed."""
+
+    item_id: int
+    user_id: int
+    title: str
+    threads: list[tuple["Site", str]]
+    target: Target
+    setting: ModelSetting
+    language: Language
+    confirmed: bool
+
+
+async def _summary_events(
+    state: Any, db: sqlite3.Connection, asked: Wanted
+) -> AsyncGenerator[str]:
+    """The stream: the threads fetched, unless kept for a confirmation, then
+    the question or the summary as it is written."""
+    threads = asked.confirmed and state.discussions.take(asked.item_id)
+    if not threads:
+        yield event("step", {"step": "fetching"})
+        try:
+            threads = await _fetched(state.fetcher, asked.threads)
+        except Problem as error:
+            yield _error(error)
+            return
+    setting = asked.setting
     variables = {
-        "title": row[0],
-        "language": language,
+        "title": asked.title,
+        "language": asked.language,
         "extra_instructions": setting.extra_instructions,
     }
     empty = DISCUSSION_SUMMARY.prompt(discussion="", **variables)
     room = setting.max_input_tokens - DISCUSSION_SUMMARY.max_output_tokens
     discussion, shortened = trimmed(threads, room - empty.tokens)
     if not discussion:
-        raise limit_too_small("comments")
+        yield _error(limit_too_small("comments"))
+        return
     prompt = DISCUSSION_SUMMARY.prompt(discussion=discussion, **variables)
     size = sized(setting, DISCUSSION_SUMMARY, prompt.tokens)
-    if not confirmed and asks(size):
-        state.discussions.keep(item_id, threads)
-        return EventStream(ask(size))
-    mark_ai_action(db, session.user_id, item_id)
+    if not asked.confirmed and asks(size):
+        state.discussions.keep(asked.item_id, threads)
+        async for question in ask(size):
+            yield question
+        return
+    yield event("step", {"step": "writing"})
+    # Once the reader is still there to have it written.
+    mark_ai_action(db, asked.user_id, asked.item_id)
     written = Written(
         kind="discussion",
         task=DISCUSSION_SUMMARY,
-        item_id=item_id,
-        language=language,
+        item_id=asked.item_id,
+        language=asked.language,
         prompt=Prompt(prompt.text, prompt.tokens, shortened),
         prompt_hash=prompts.prompt_hash(
             DISCUSSION_SUMMARY.template, setting.extra_instructions
         ),
         text_hash=None,
     )
-    return EventStream(stream_summary(state.ai_client, db, target, written))
+    async with aclosing(
+        stream_summary(state.ai_client, db, asked.target, written)
+    ) as events:
+        async for summary_event in events:
+            yield summary_event
+
+
+async def _fetched(
+    fetcher: Fetcher, threads: list[tuple["Site", str]]
+) -> list[list[Comment]]:
+    """The comments of the threads the sites still have. Raises the problem
+    for none left: removed, or without comments."""
+    fetched = [(site, await site.fetch(fetcher, site, key)) for site, key in threads]
+    kept = [comments for _, comments in fetched if comments is not None]
+    if not kept:
+        site = fetched[0][0]
+        raise Problem(
+            409,
+            "discussion_removed",
+            f"This discussion was removed from {site.name}.",
+        )
+    if not any(kept):
+        raise _no_discussion("Its discussion threads have no comments yet.")
+    return kept
+
+
+def _error(problem: Problem) -> str:
+    return event("error", {"code": problem.code, "detail": problem.detail})
 
 
 def threads_of(db: sqlite3.Connection, item_id: int) -> list[tuple[Site, str]]:
@@ -202,15 +280,16 @@ def _hn_story(url: str) -> str | None:
     return str(int(value))
 
 
-async def _hn_fetch(fetcher: Fetcher, site: Site, story: str) -> list[Comment]:
-    """The story's comments, through Algolia's items API; none when the story
-    is gone (404)."""
+async def _hn_fetch(fetcher: Fetcher, site: Site, story: str) -> list[Comment] | None:
+    """The story's comments, through Algolia's items API, which may be slow
+    (one retry); None when HN no longer has the story (404: killed, deleted
+    or never there)."""
     try:
-        fetched = await fetcher.fetch(f"{API}/items/{story}", Purpose.FEED)
+        fetched = await fetcher.fetch(f"{API}/items/{story}", Purpose.FEED, retry=True)
     except FetchError as error:
         raise unreachable(site) from error
     if fetched.status == 404:
-        return []
+        return None
     if not 200 <= fetched.status < 300:
         raise unreachable(site)
     try:
@@ -262,13 +341,16 @@ def _plain(text: str) -> str:
 
 
 def trimmed(threads: list[list[Comment]], room: int) -> tuple[str, bool]:
-    """The threads' comments that fit `room` tokens, the earliest first, each
-    thread in thread order and the threads apart, and whether some were left
-    out. A comment too long for what is left is skipped, and so are its
-    answers, which would read without what they answer."""
+    """The threads' comments that fit `room` tokens, each thread in thread
+    order and the threads apart, and whether some were left out. They are
+    taken breadth first: every top-level comment, then their answers, one
+    level at a time, the earliest first within a level, so a big thread is
+    read across its whole discussion, not only its first hours. A comment too
+    long for what is left is skipped, and so are its answers, which would read
+    without what they answer."""
     size = room * BYTES_PER_TOKEN
     order = sorted(
-        (comment.created, n, i)
+        (comment.depth, comment.created, n, i)
         for n, comments in enumerate(threads)
         for i, comment in enumerate(comments)
     )
@@ -276,7 +358,7 @@ def trimmed(threads: list[list[Comment]], room: int) -> tuple[str, bool]:
     started: set[int] = set()
     # The blank line between two threads is counted with a thread's first line.
     used = -2
-    for _, n, i in order:
+    for _, _, n, i in order:
         comment = threads[n][i]
         if comment.parent is not None and (n, comment.parent) not in kept:
             continue

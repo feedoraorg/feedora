@@ -4,9 +4,11 @@ import { ApiError } from "./api";
 import { t } from "./i18n";
 import { postStream, streamError } from "./stream";
 
-/** An answer being written, or one that failed. */
+/** An answer being written, or one that failed. `step` is what the server
+    said it is doing before the model writes, such as `fetching` a
+    discussion's comments. */
 export type StreamRun =
-	| { status: "streaming"; text: string }
+	| { status: "streaming"; text: string; step?: string }
 	| { status: "failed"; error: ApiError };
 
 /** How a stream ended: `text` is what it wrote. */
@@ -43,13 +45,14 @@ export function useChatStream() {
 		current.current = controller;
 		ended.current = options.onEnd ?? null;
 		written.current = "";
+		let step: string | undefined;
 		let frame = 0;
 		let failed: ApiError | null = null;
 		let isDone = false;
 		setRun({ status: "streaming", text: "" });
 		const show = () => {
 			frame = 0;
-			setRun({ status: "streaming", text: written.current });
+			setRun({ status: "streaming", text: written.current, step });
 		};
 		postStream(
 			path,
@@ -57,6 +60,10 @@ export function useChatStream() {
 				if (event === "delta") {
 					written.current += (data as { text: string }).text;
 					frame ||= requestAnimationFrame(show);
+				} else if (event === "step") {
+					step = (data as { step?: string }).step;
+					cancelAnimationFrame(frame);
+					show();
 				} else if (event === "done") {
 					isDone = true;
 					options.onDone(data);

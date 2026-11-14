@@ -2,12 +2,14 @@ import json
 from pathlib import Path
 
 import httpx2
+import pytest
 from articles import NOW, add_source
 from test_summaries import answering, events, stored
 
 from feedora.ai import discussion
 from feedora.ai.client import Client
 from feedora.ai.discussion import Site, flattened, threads_of, trimmed
+from feedora.core import http
 from feedora.core.db import transaction
 from feedora.core.http import Fetcher
 from feedora.items.storage import Entry, store_entry
@@ -15,6 +17,22 @@ from feedora.items.storage import Entry, store_entry
 THREAD = (Path(__file__).parent / "fixtures" / "hn" / "item.json").read_bytes()
 URL = "https://example.com/faster-sqlite"
 OUTPUT = "- WAL mode helps a lot.\n- Disputed: synchronous=NORMAL is the cause."
+
+
+@pytest.fixture(autouse=True)
+def retry_at_once(monkeypatch):
+    """A thread fetch's one more try comes without its pause."""
+    monkeypatch.setattr(http, "RETRY_DELAY", 0)
+
+
+def failure(answer):
+    """The stream's error, as `(code, detail)`, after the fetching step."""
+    status, events = answer
+    assert status == 200
+    assert events[0] == ("step", {"step": "fetching"})
+    [(event, data)] = events[1:]
+    assert event == "error"
+    return data["code"], data["detail"]
 
 
 def appear(db, item_url, comments_url, n=1):
@@ -121,6 +139,10 @@ def test_a_recorded_thread_is_summarized_and_stored(app, run, asgi_get):
 
     item, status, answer, article, rows, actions, usage = run(body)
     assert status == 200
+    # Progress first: the fetch, then the model's turn.
+    steps = [data["step"] for event, data in answer if event == "step"]
+    assert steps == ["fetching", "writing"]
+    assert answer[0][0] == "step" and answer[1] == ("step", {"step": "writing"})
     assert "".join(d["text"] for e, d in answer if e == "delta") == OUTPUT
     event, done = answer[-1]
     assert event == "done"
@@ -249,10 +271,12 @@ def test_a_failing_thread_fetch_is_an_error_before_any_call(app, run, asgi_get):
         malformed = await summarize(app, asgi_get, headers, other)
         return failed, malformed, stored(db)
 
-    (status, problem), (bad_status, bad), rows = run(body)
-    assert (status, problem["code"]) == (502, "discussion_unreachable")
-    assert problem["detail"] == "Hacker News didn't answer: try again."
-    assert (bad_status, bad["code"]) == (502, "discussion_unreachable")
+    failed, malformed, rows = run(body)
+    assert failure(failed) == (
+        "discussion_unreachable",
+        "Hacker News didn't answer: try again.",
+    )
+    assert failure(malformed)[0] == "discussion_unreachable"
     assert sent == [] and rows == []
 
 
@@ -301,6 +325,30 @@ def test_a_comment_too_long_is_skipped_with_its_answers():
     room = sum(len(c.line().encode()) + 3 for c in comments[2:]) // 3 + 1
     text, shortened = trimmed([comments], room)
     assert text == "[0] short: Fine.\n[0] later: Fine."
+    assert shortened
+
+
+def test_comments_that_do_not_fit_are_taken_breadth_first():
+    story = {
+        "children": [
+            comment("first", 1, children=[comment("early-answer", 2)]),
+            comment("second", 50, children=[comment("late-answer", 60)]),
+            comment("third", 100),
+        ]
+    }
+    comments = flattened(story)
+    by_author = {c.author: c for c in comments}
+    kept = ["first", "second", "third", "early-answer"]
+    room = sum(len(by_author[a].line().encode()) + 1 for a in kept) // 3 + 1
+    text, shortened = trimmed([comments], room)
+    # Every top-level comment before any answer, even a later one; then the
+    # earliest answer of the next level. Shown in thread order.
+    assert text.splitlines() == [
+        "[0] first: Fine.",
+        "[1] early-answer: Fine.",
+        "[0] second: Fine.",
+        "[0] third: Fine.",
+    ]
     assert shortened
 
 
@@ -376,7 +424,29 @@ def test_another_discussion_site_needs_only_its_entry(app, run, asgi_get, monkey
     assert "on 7: Same here." in prompt and "alice: Fine." in prompt
 
 
-def test_a_deleted_story_counts_as_no_comments(app, run, asgi_get):
+def test_a_slow_or_failing_site_is_asked_once_more(app, run, asgi_get):
+    fetched = []
+
+    async def body(db, headers):
+        set_up(app, {}, fetched=fetched)
+        answers = [httpx2.Response(500), httpx2.Response(200, content=THREAD)]
+
+        def flaky(request):
+            if request.url.host != "hn.algolia.com":
+                return httpx2.Response(404)
+            fetched.append(str(request.url))
+            return answers.pop(0)
+
+        app.state.fetcher = Fetcher(transport=httpx2.MockTransport(flaky))
+        item = appear(db, URL, hn(41000001))
+        return await summarize(app, asgi_get, headers, item)
+
+    status, answer = run(body)
+    assert (status, answer[-1][0]) == (200, "done")
+    assert fetched == ["https://hn.algolia.com/api/v1/items/41000001"] * 2
+
+
+def test_a_removed_story_says_so(app, run, asgi_get):
     sent = []
 
     async def body(db, headers):
@@ -391,10 +461,14 @@ def test_a_deleted_story_counts_as_no_comments(app, run, asgi_get):
         listed = await summarize(app, asgi_get, headers, other)
         return both, gone, listed
 
-    (status, answer), (gone, problem), (listed, odd) = run(body)
+    (status, answer), gone, listed = run(body)
+    # A removed thread beside one HN still has: the other one is summarized.
     assert (status, answer[-1][0]) == (200, "done")
-    assert (gone, problem["code"]) == (409, "no_discussion")
-    assert (listed, odd["code"]) == (502, "discussion_unreachable")
+    assert failure(gone) == (
+        "discussion_removed",
+        "This discussion was removed from Hacker News.",
+    )
+    assert failure(listed)[0] == "discussion_unreachable"
 
 
 def big_thread(story_id, comments):
@@ -445,12 +519,15 @@ def test_a_big_discussion_asks_first_then_runs_on_the_same_fetch(app, run, asgi_
         return asked, before, ran, json.loads(reply.body)
 
     asked, before, ran, article = run(body)
-    status, [(event, size)] = asked
+    status, [fetching, (event, size)] = asked
+    assert fetching == ("step", {"step": "fetching"})
     assert (status, event, size["cost"]) == (200, "confirm", None)
     assert size["tokens"] > 100_000
     # Nothing was called or stored before the reader agreed.
     assert before == ([], (0,))
     assert ran[0] == 200 and ran[1][-1][0] == "done"
+    # Kept threads: no fetching step this time.
+    assert ("step", {"step": "fetching"}) not in ran[1]
     # The site was asked once: the confirmed call used the threads fetched.
     assert len(fetched) == 1
     assert ran[1][-1][1]["summary"]["tokens"] == 120_040
@@ -481,7 +558,7 @@ def test_prices_decide_when_they_are_set(app, run, asgi_get):
     # 133k tokens at $0.10 per million is about $0.01: under the threshold.
     assert cheap_big[1][-1][0] == "done"
     # A small thread at $100 per million output tokens is over it.
-    [(event, size)] = expensive_small[1]
+    [_, (event, size)] = expensive_small[1]
     assert event == "confirm" and size["cost"] > 0.05
 
 
@@ -495,4 +572,27 @@ def test_a_confirmation_without_threads_kept_fetches_them_again(app, run, asgi_g
 
     status, answer = run(body)
     assert status == 200 and answer[-1][0] == "done"
+    assert answer[0] == ("step", {"step": "fetching"})
     assert len(fetched) == 1
+
+
+def test_threads_without_comments_end_the_stream_with_no_discussion(app, run, asgi_get):
+    sent = []
+    empty = thread(100)
+    empty["children"] = []
+
+    async def body(db, headers):
+        set_up(app, {100: json.dumps(empty).encode()}, seen=sent)
+        item = appear(db, URL, hn(100))
+        answer = await summarize(app, asgi_get, headers, item)
+        actions = db.execute(
+            "SELECT count(*) FROM item_state WHERE ai_action_at IS NOT NULL"
+        ).fetchone()
+        return answer, actions
+
+    answer, actions = run(body)
+    assert failure(answer) == (
+        "no_discussion",
+        "Its discussion threads have no comments yet.",
+    )
+    assert sent == [] and actions == (0,)

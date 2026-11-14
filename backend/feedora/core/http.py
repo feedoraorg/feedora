@@ -19,6 +19,11 @@ refused several in a row: for 15 minutes, twice as long each time it goes on,
 or as long as its `Retry-After` asks. A fetch a person asked for is never held
 back this way.
 
+A fetch a person waits on, from a site that may be slow, may ask for one more
+try (`retry`): after a timeout, a network failure or a server error (5xx), it
+is made again `RETRY_DELAY` later. A feed poll never asks: its own backoff
+tries again later.
+
 The SSRF guard refuses private and local addresses, with no allowlist. A host is
 resolved once, every address is checked, and the connection goes to a checked
 address while TLS and the Host header keep the hostname, so DNS rebinding between
@@ -82,6 +87,8 @@ REFUSALS_BEFORE_PAUSE = 3
 PAUSE = 15 * 60.0
 MAX_PAUSE = 12 * 60 * 60.0
 MB = 1024 * 1024
+# Before the one more try a `retry` fetch makes, in seconds.
+RETRY_DELAY = 2.0
 
 
 class Purpose(Enum):
@@ -185,8 +192,14 @@ class Fetcher:
         as_browser: bool = False,
         or_browser: frozenset[int] = frozenset(),
         in_bulk: bool = False,
+        retry: bool = False,
     ) -> Fetched:
         """GETs `url`. Any status is returned; only a failure to get one raises.
+
+        `retry` makes it once more, `RETRY_DELAY` later, after a timeout, a
+        network failure or a 5xx answer; the second outcome is the one given.
+        It is for a fetch a person waits on, never `in_bulk`, whose refusals
+        it would count twice.
 
         `in_bulk` is for a fetch a loop makes among many to the same host: it
         raises HostPaused without a request while the host is left alone, and
@@ -196,6 +209,31 @@ class Fetcher:
         after which the fetch is tried once more as a browser: that answer is
         returned when it is a success, marked `as_browser`, else the first one.
         Without a browser identity, both are ignored."""
+        if retry and in_bulk:
+            raise ValueError("A fetch in bulk is never retried")
+        args = (url, purpose, headers, as_browser, or_browser, in_bulk)
+        if not retry:
+            return await self._fetch_counted(*args)
+        try:
+            fetched = await self._fetch_counted(*args)
+        except Unreachable:
+            pass
+        else:
+            if fetched.status < 500:
+                return fetched
+        await asyncio.sleep(RETRY_DELAY)
+        return await self._fetch_counted(*args)
+
+    async def _fetch_counted(
+        self,
+        url: str,
+        purpose: Purpose,
+        headers: Mapping[str, str] | None,
+        as_browser: bool,
+        or_browser: frozenset[int],
+        in_bulk: bool,
+    ) -> Fetched:
+        """`fetch` without its retry."""
         if not in_bulk:
             return await self._fetch_as(url, purpose, headers, as_browser, or_browser)
         try:

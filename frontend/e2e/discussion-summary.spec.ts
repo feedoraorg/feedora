@@ -63,17 +63,30 @@ const DISCUSSION: DiscussionSummary = {
 	shortened: false,
 };
 
-/** The stream the server sends: the text in two chunks, then `done`. */
+function events(...list: [string, unknown][]): string {
+	return list
+		.map(([name, data]) => `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`)
+		.join("");
+}
+
+const FETCHING: [string, unknown] = ["step", { step: "fetching" }];
+
+/** The stream the server sends: its steps, the text in two chunks, then
+    `done`. */
 function stream(summary: DiscussionSummary = DISCUSSION): string {
 	const half = Math.floor(summary.text.length / 2);
-	const events: [string, unknown][] = [
+	return events(
+		FETCHING,
+		["step", { step: "writing" }],
 		["delta", { text: summary.text.slice(0, half) }],
 		["delta", { text: summary.text.slice(half) }],
 		["done", { tokens_in: 900, tokens_out: 80, cost: null, summary }],
-	];
-	return events
-		.map(([name, data]) => `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`)
-		.join("");
+	);
+}
+
+/** A stream that fails once the threads are fetched. */
+function failed(code: string, detail: string): string {
+	return events(FETCHING, ["error", { code, detail }]);
 }
 
 type Answer =
@@ -234,23 +247,22 @@ test("a stored discussion summary shows with Regenerate, and its shortened label
 	await page.goto("/item/1");
 	const part = discussionPart(page);
 	await expect(part.getByRole("listitem")).toHaveCount(3);
-	await expect(
-		part.getByText("Only the earliest comments fit the model"),
-	).toBeVisible();
+	await expect(part.getByText("Not every comment fit the model")).toBeVisible();
 	await part
 		.getByRole("button", { name: "Regenerate discussion summary" })
 		.click();
 	await expect(part.getByRole("listitem")).toHaveText(["Un autre avis"]);
-	await expect(part.getByText(/earliest comments/)).toHaveCount(0);
+	await expect(part.getByText(/Not every comment/)).toHaveCount(0);
 	expect(asked()).toBe(1);
 });
 
 test("a failed discussion summary says why, with Retry", async ({ page }) => {
 	await serve(page, ITEM, [
 		{
-			status: 502,
-			code: "discussion_unreachable",
-			detail: "Hacker News didn't answer: try again.",
+			body: failed(
+				"discussion_unreachable",
+				"Hacker News didn't answer: try again.",
+			),
 		},
 		{ body: stream() },
 	]);
@@ -269,10 +281,27 @@ test("a failed discussion summary says why, with Retry", async ({ page }) => {
 	await expect(part.getByRole("alert")).toHaveCount(0);
 });
 
+test("a thread removed from its site says so", async ({ page }) => {
+	await serve(page, ITEM, [
+		{
+			body: failed(
+				"discussion_removed",
+				"This discussion was removed from Hacker News.",
+			),
+		},
+	]);
+	await page.goto("/item/1");
+	const menu = await openMenu(page);
+	await menu.getByRole("menuitem", { name: "Summarize discussion" }).click();
+	await expect(discussionPart(page).getByRole("alert")).toContainText(
+		"This discussion was removed from its site.",
+	);
+});
+
 test("a big discussion asks first, with its size, then runs or is left", async ({
 	page,
 }) => {
-	const confirm = `event: confirm\ndata: ${JSON.stringify({ tokens: 970838, cost: 0.49 })}\n\n`;
+	const confirm = events(FETCHING, ["confirm", { tokens: 970838, cost: 0.49 }]);
 	const { asked, bodies } = await serve(page, ITEM, [
 		{ body: confirm },
 		{ body: stream({ ...DISCUSSION, tokens: 970838, cost: 0.488 }) },
