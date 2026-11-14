@@ -65,10 +65,15 @@ _BREAK = re.compile(r"<(?:p|br|pre)\b[^>]*>", re.IGNORECASE)
 _TAG = re.compile(r"<[^>]*>")
 
 
+POST = -1
+"""The depth of a thread's post, its own text above the comments (Ask and
+Show HN), which every comment of the thread follows."""
+
+
 @dataclass(frozen=True)
 class Comment:
     depth: int
-    """0 answers the article itself."""
+    """0 answers the article itself; `POST` is the thread's post."""
     author: str
     text: str
     created: int
@@ -80,7 +85,8 @@ class Comment:
 
     def line(self) -> str:
         """As the prompt lists it, one per line, unable to close its block."""
-        return neutralized(f"[{self.depth}] {self.author}: {self.text}")
+        mark = "post" if self.depth == POST else self.depth
+        return neutralized(f"[{mark}] {self.author}: {self.text}")
 
 
 @dataclass(frozen=True)
@@ -232,7 +238,7 @@ async def _fetched(
             "discussion_removed",
             f"This discussion was removed from {site.name}.",
         )
-    if not any(kept):
+    if not any(c.depth != POST for comments in kept for c in comments):
         raise _no_discussion("Its discussion threads have no comments yet.")
     return kept
 
@@ -328,11 +334,15 @@ async def _hn_item(fetcher: Fetcher, site: Site, story: str) -> dict[str, Any] |
 
 
 def flattened(story: dict[str, Any]) -> list[Comment]:
-    """An Algolia story's comments in thread order, each answer after the comment it
-    answers. A deleted or flagged comment, which has no author or no text, is
-    left out, and its answers are kept. Walked without recursion, however deep
-    the thread."""
+    """An Algolia story's post, when it has its own text, then its comments in
+    thread order, each answer after the comment it answers. A deleted or
+    flagged comment, which has no author or no text, is left out, and its
+    answers are kept. Walked without recursion, however deep the thread."""
     comments: list[Comment] = []
+    created = story.get("created_at_i")
+    post = _comment(story, POST, None, created if type(created) is int else 0)
+    if post is not None:
+        comments.append(post)
     # (node, depth, the listed comment it answers, the time it inherits)
     stack: list[tuple[object, int, int | None, int]] = [
         (child, 0, None, 0) for child in reversed(_children(story))
@@ -344,15 +354,24 @@ def flattened(story: dict[str, Any]) -> list[Comment]:
         created = node.get("created_at_i")
         if type(created) is int:
             time = created
-        author, text = node.get("author"), node.get("text")
-        plain = _plain(text) if isinstance(text, str) else ""
-        if isinstance(author, str) and author and plain:
-            comments.append(Comment(depth, author, plain, time, parent))
+        if (comment := _comment(node, depth, parent, time)) is not None:
+            comments.append(comment)
             parent = len(comments) - 1
         stack.extend(
             (child, depth + 1, parent, time) for child in reversed(_children(node))
         )
     return comments
+
+
+def _comment(
+    node: dict[str, Any], depth: int, parent: int | None, time: int
+) -> Comment | None:
+    """The node as a comment, or None without an author or a text."""
+    author, text = node.get("author"), node.get("text")
+    plain = _plain(text) if isinstance(text, str) else ""
+    if not (isinstance(author, str) and author and plain):
+        return None
+    return Comment(depth, author, plain, time, parent)
 
 
 def _children(node: dict[str, Any]) -> list[object]:
@@ -373,7 +392,8 @@ def trimmed(threads: list[list[Comment]], room: int) -> tuple[str, bool]:
     level at a time, the earliest first within a level, so a big thread is
     read across its whole discussion, not only its first hours. A comment too
     long for what is left is skipped, and so are its answers, which would read
-    without what they answer."""
+    without what they answer. The posts, a level above, come first, and
+    nothing when no comment fits beside them."""
     size = room * BYTES_PER_TOKEN
     order = sorted(
         (comment.depth, comment.created, n, i)
@@ -384,7 +404,7 @@ def trimmed(threads: list[list[Comment]], room: int) -> tuple[str, bool]:
     started: set[int] = set()
     # The blank line between two threads is counted with a thread's first line.
     used = -2
-    for _, _, n, i in order:
+    for *_, n, i in order:
         comment = threads[n][i]
         if comment.parent is not None and (n, comment.parent) not in kept:
             continue
@@ -394,6 +414,8 @@ def trimmed(threads: list[list[Comment]], room: int) -> tuple[str, bool]:
         kept.add((n, i))
         started.add(n)
         used += cost
+    if all(threads[n][i].depth == POST for n, i in kept):
+        return "", True
     blocks = [
         "\n".join(c.line() for i, c in enumerate(comments) if (n, i) in kept)
         for n, comments in enumerate(threads)

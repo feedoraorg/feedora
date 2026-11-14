@@ -47,6 +47,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 - A prompt longer than the model accepts says so, with a link to lower its max input tokens, also when the provider says it inside the answer's stream, as LM Studio does, instead of "It stopped with an error".
 - A call the provider refuses inside the answer's stream, before writing anything, no longer counts in the AI usage.
 - Summaries, chat answers and the AI usage name the model that wrote them, as the provider names it, rather than the one asked for: LM Studio answers with its loaded model whatever name it is sent.
+- Summaries show a model's Markdown as the chat does, bold, italics, links and nested points, where the card showed `**`, `*` bullets and link syntax as typed; Copy as Markdown copies them the same way. A discussion summary now sees an Ask or Show HN post's own text, and reports what commenters say without judging whether their claims are true.
 - An article whose page is no article, such as a bot check, a cookie wall or an app that needs JavaScript (Le Monde, Mastodon, YouTube), shows the text its feed carries instead of that page's few lines.
 - A feed text of images alone, such as a comic on xkcd, shows its images and their captions, instead of nothing.
 - An article showing its feed's text keeps the feed's language, rather than the language of a page that wasn't shown.

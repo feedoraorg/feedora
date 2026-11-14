@@ -328,6 +328,22 @@ def test_a_comment_too_long_is_skipped_with_its_answers():
     assert shortened
 
 
+def test_the_post_is_kept_first_and_never_alone():
+    # Comments dated before their post (a clock skew) still come after it.
+    story = {
+        "author": "poster",
+        "text": "<p>The post.",
+        "created_at_i": 100,
+        "children": [comment("early", 1), comment("later", 2)],
+    }
+    comments = flattened(story)
+    post, early, _ = (c.line() for c in comments)
+    room = (len(post.encode()) + len(early.encode()) + 2) // 3 + 1
+    assert trimmed([comments], room) == (f"{post}\n{early}", True)
+    # Room for the post alone is no room for the discussion.
+    assert trimmed([comments], len(post.encode()) // 3 + 1) == ("", True)
+
+
 def test_comments_that_do_not_fit_are_taken_breadth_first():
     story = {
         "children": [
@@ -579,6 +595,39 @@ def test_a_confirmation_without_threads_kept_fetches_them_again(app, run, asgi_g
     assert status == 200 and answer[-1][0] == "done"
     assert answer[0] == ("step", {"step": "fetching"})
     assert len(fetched) == 1
+
+
+def test_the_post_s_own_text_comes_first_in_its_thread(app, run, asgi_get):
+    sent = []
+    ask = thread(100)
+    ask["text"] = "<p>Is there hope against slop?<p>Asking for a friend."
+    ask["created_at_i"] = 1_794_211_000
+    alone = thread(200)
+    alone["text"] = "<p>Only the post."
+    alone["children"] = []
+
+    async def body(db, headers):
+        set_up(
+            app,
+            {100: json.dumps(ask).encode(), 200: json.dumps(alone).encode()},
+            seen=sent,
+        )
+        item = appear(db, URL, hn(100))
+        other = appear(db, "https://example.com/2", hn(200), 2)
+        done = await summarize(app, asgi_get, headers, item)
+        empty = await summarize(app, asgi_get, headers, other)
+        return done, empty
+
+    (status, answer), empty = run(body)
+    assert (status, answer[-1][0]) == (200, "done")
+    content = sent[0]["messages"][0]["content"]
+    assert (
+        "[post] poster: Is there hope against slop? Asking for a friend.\n"
+        "[0] alice: Fine." in content
+    )
+    assert "don't judge whether\na claim is true" in content
+    # A post alone has no comments to summarize.
+    assert failure(empty)[0] == "no_discussion"
 
 
 def test_threads_without_comments_end_the_stream_with_no_discussion(app, run, asgi_get):

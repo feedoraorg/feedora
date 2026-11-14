@@ -88,17 +88,38 @@
 	margin-block-start: var(--space-4);
 }
 
-.tldr {
-	margin: 0;
-	white-space: pre-line;
-}
+/* A summary as Markdown: its TL;DR or a viewpoint, then their lists. A
+   line that names the corrections stands apart from the list before it. */
+.written {
+	overflow-wrap: break-word;
 
-.points {
-	margin: var(--space-2) 0 0;
-	padding-inline-start: 1.25em;
+	& p,
+	& ul,
+	& ol {
+		margin: 0;
+	}
 
-	& li + li {
+	& ul,
+	& ol {
+		padding-inline-start: 1.25em;
+	}
+
+	& > * + * {
+		margin-block-start: var(--space-2);
+	}
+
+	& > * + p {
+		margin-block-start: var(--space-3);
+	}
+
+	& li + li,
+	& li > ul,
+	& li > ol {
 		margin-block-start: var(--space-1);
+	}
+
+	& a {
+		color: var(--color-accent);
 	}
 }
 
@@ -193,18 +214,6 @@
 
 	.pulse {
 		animation: none;
-	}
-}
-
-/* The viewpoints, then the corrections: the line that names them stands
-   apart from the list before it. */
-.discussion {
-	& > :first-child {
-		margin-block-start: 0;
-	}
-
-	& > * + p {
-		margin-block-start: var(--space-3);
 	}
 }
 

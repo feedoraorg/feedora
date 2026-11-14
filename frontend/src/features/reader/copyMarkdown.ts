@@ -5,7 +5,7 @@ import type {
 } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
 import { articleTime, isoDate } from "../../lib/time";
-import { discussionBlocks } from "../summary/summary";
+import { separatedBlocks, summaryMarkdown } from "../summary/summary";
 import { copyText } from "./clipboard";
 
 type Article = Pick<
@@ -33,23 +33,18 @@ export function articleMarkdown(item: Article, timeZone: string): string {
 		item.author?.trim() || null,
 	].filter((part) => part !== null);
 	const blocks = [`# ${oneLine(item.title)}`, line.join(" · ")];
+	// The summaries as the card renders them: Markdown, as the model wrote it.
 	if (item.summary) {
-		const { tldr, points } = item.summary;
-		const tldrLines = tldr.trim().split("\n").map(plainLine);
-		blocks.push(`## ${t("summary.title")}`, tldrLines.join("\n"));
-		if (points.length) {
-			blocks.push(points.map((point) => `- ${plainLine(point)}`).join("\n"));
-		}
+		blocks.push(
+			`## ${t("summary.title")}`,
+			separatedBlocks(summaryMarkdown(item.summary)).trim(),
+		);
 	}
 	if (item.discussion_summary) {
-		blocks.push(`## ${t("summary.discussion")}`);
-		for (const block of discussionBlocks(item.discussion_summary.text)) {
-			blocks.push(
-				"line" in block
-					? plainLine(block.line)
-					: block.points.map((point) => `- ${plainLine(point)}`).join("\n"),
-			);
-		}
+		blocks.push(
+			`## ${t("summary.discussion")}`,
+			separatedBlocks(item.discussion_summary.text).trim(),
+		);
 	}
 	const text = item.text?.replace(SIZE_MARKER, "").trim();
 	if (text) blocks.push(text);
@@ -59,15 +54,6 @@ export function articleMarkdown(item: Article, timeZone: string): string {
 /** Copies the article as Markdown, with a toast either way. */
 export async function copyMarkdown(item: Article, timeZone: string) {
 	await copyText(articleMarkdown(item, timeZone), t("reader.markdownCopied"));
-}
-
-/** A line of the model's text as plain text: what would start a heading,
-    a quote, a list, a rule or code is escaped. */
-function plainLine(line: string): string {
-	return line
-		.trimStart()
-		.replace(/^(#|>|[-+*](?=\s|$)|[-=_*]{3,}\s*$|`{3}|~{3})/, "\\$1")
-		.replace(/^(\d+)([.)])(?=\s|$)/, "$1\\$2");
 }
 
 function oneLine(text: string): string {

@@ -223,6 +223,32 @@ test("Summarize discussion streams into the summary card, after the article's", 
 	await expect(part.getByRole("listitem")).toHaveCount(3);
 });
 
+test("a discussion summary's Markdown is rendered", async ({ page }) => {
+	const text =
+		"* Most **praise** the *battery* gain\n  - with [the numbers](https://e.example/n)\n" +
+		"**Corrections et contexte :**\n- The driver existed";
+	await serve(page, ITEM, [{ body: stream({ ...DISCUSSION, text }) }]);
+	await page.goto("/item/1");
+	const menu = await openMenu(page);
+	await menu.getByRole("menuitem", { name: "Summarize discussion" }).click();
+	const part = discussionPart(page);
+	await expect(part.locator("li strong")).toHaveText("praise");
+	await expect(part.locator("em")).toHaveText("battery");
+	await expect(part.getByRole("link", { name: "the numbers" })).toHaveAttribute(
+		"href",
+		"https://e.example/n",
+	);
+	// The corrections' line is a paragraph of its own, not part of a point.
+	await expect(part.locator("p > strong")).toHaveText(
+		"Corrections et contexte :",
+	);
+	await expect(part.locator("ul ul > li")).toHaveCount(1);
+	await expect(part).not.toContainText("**");
+	await expectAccessibleInBothSchemes(page, {
+		screenshot: "discussion-markdown",
+	});
+});
+
 test("the ⋯ menu's Summarize discussion opens the card for it alone", async ({
 	page,
 }) => {

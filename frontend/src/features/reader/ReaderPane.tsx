@@ -350,6 +350,7 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 					discussionSummary.asking) && (
 					<SummaryCard
 						ref={reveal.card}
+						url={item.url}
 						article={{
 							summary: item.summary,
 							run: summarize.run,

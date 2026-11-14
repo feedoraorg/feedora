@@ -3,51 +3,52 @@ import { plural } from "../../lib/i18n";
 import { formatUsd } from "../ai/usage";
 import type { SummarySize } from "./useSummarize";
 
-/** A summary as written: the TL;DR is what comes before the first "- "
-    line, the key points the lines from there. Another shape is kept whole
-    as the TL;DR. As the server splits it (architecture §11.5), so that the
-    card streams in the shape it keeps. A stream's last point just started,
-    a lone "-", is left out until its text comes. */
-export function splitSummary(
-	text: string,
-	{ isPartial = false } = {},
-): Pick<ArticleSummary, "tldr" | "points"> {
-	const output = (isPartial ? text.replace(/\n-\s*$/, "") : text).trim();
-	const lines = output.split("\n");
-	const first = Math.max(
-		0,
-		lines.findIndex((line) => line.startsWith("- ")),
-	);
-	const tldr = lines.slice(0, first).join("\n").trim();
-	const rest = lines.slice(first).filter((line) => line.trim());
-	if (!tldr || !rest.every((line) => line.startsWith("- "))) {
-		return { tldr: output, points: [] };
-	}
-	return { tldr, points: rest.map((line) => line.slice(2).trim()) };
+/** The stored article summary as Markdown: its TL;DR, then its key points
+    as a list, as the model wrote them. */
+export function summaryMarkdown({
+	tldr,
+	points,
+}: Pick<ArticleSummary, "tldr" | "points">): string {
+	const list = points.map((point) => `- ${point}`).join("\n");
+	return list ? `${tldr}\n\n${list}` : tldr;
 }
 
-/** A part of a discussion summary: a run of "- " points, or another line,
-    such as the one that names the corrections. */
-export type DiscussionBlock = { points: string[] } | { line: string };
+/** A summary being streamed, as Markdown: its last point just started, a
+    lone "-", is left out until its text comes, so no empty point shows. */
+export function streamedMarkdown(text: string): string {
+	return text.replace(/(^|\n)[-*+]\s*$/, "");
+}
 
-/** A discussion summary as written: its viewpoints, then the line that
-    introduces the corrections and their list (prompts/discussion_summary.md).
-    As in `splitSummary`, a stream's last point just started is left out. */
-export function discussionBlocks(
-	text: string,
-	{ isPartial = false } = {},
-): DiscussionBlock[] {
-	// Its first line starts a point too.
-	const output = (isPartial ? text.replace(/(^|\n)-\s*$/, "") : text).trim();
-	const blocks: DiscussionBlock[] = [];
-	for (const line of output.split("\n")) {
-		if (!line.trim()) continue;
-		const last = blocks.at(-1);
-		if (!line.startsWith("- ")) blocks.push({ line: line.trim() });
-		else if (last && "points" in last) last.points.push(line.slice(2).trim());
-		else blocks.push({ points: [line.slice(2).trim()] });
+const LIST_ITEM = /^\s*(?:[-*+]|\d+[.)])\s/;
+const FENCE = /^ {0,3}(`{3,}|~{3,})/;
+
+/** A summary's Markdown as the model meant it, and whole: a line that
+    starts at the margin right after a list, such as "Corrections and
+    context:", starts a paragraph of its own, where Markdown would add it
+    to the last point (a lazy continuation line), and a code block left
+    open is closed, so what follows it, once copied, stays out of it. */
+export function separatedBlocks(markdown: string): string {
+	const lines: string[] = [];
+	let fence: string | null = null;
+	let listed = false;
+	for (const line of markdown.split(/\r\n?|\n/)) {
+		const marker = FENCE.exec(line)?.[1];
+		if (fence !== null) {
+			// A fence closes with its own character, at least as many times.
+			if (marker && marker[0] === fence[0] && marker.length >= fence.length) {
+				fence = null;
+			}
+		} else {
+			if (listed && /^\S/.test(line) && !LIST_ITEM.test(line)) {
+				lines.push("");
+			}
+			fence = marker ?? null;
+		}
+		listed = fence === null && LIST_ITEM.test(line);
+		lines.push(line);
 	}
-	return blocks;
+	if (fence !== null) lines.push(fence);
+	return lines.join("\n");
 }
 
 /** The name of the language `tag` in the interface language `language`,

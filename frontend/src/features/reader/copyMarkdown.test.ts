@@ -109,14 +109,14 @@ test("a stored discussion summary follows the summary, under Discussion", () => 
 			...ARTICLE,
 			summary: { tldr: "Short.", points: [] },
 			discussion_summary: {
-				text: "- Most agree.\n- # Some don't.\nCorrections and context:\n- A fix.",
+				text: "- Most agree.\n- Some don't.\n\n**Corrections and context:**\n- A fix.\n",
 			},
 		},
 		"UTC",
 	);
 	expect(markdown).toContain(
 		"## Summary\n\nShort.\n\n## Discussion\n\n" +
-			"- Most agree.\n- \\# Some don't.\n\nCorrections and context:\n\n- A fix.\n\n" +
+			"- Most agree.\n- Some don't.\n\n**Corrections and context:**\n- A fix.\n\n" +
 			"Intro.",
 	);
 	expect(
@@ -127,18 +127,19 @@ test("a stored discussion summary follows the summary, under Discussion", () => 
 	).toContain("· Ada\n\n## Discussion\n\n- Alone.\n\nIntro.");
 });
 
-test("a summary's lines can't start Markdown blocks", () => {
+test("a summary is copied as the Markdown the card renders", () => {
 	const markdown = articleMarkdown(
 		{
 			...ARTICLE,
 			summary: {
-				tldr: "# TL;DR\nShort.\n---\n> quoted\n1. first",
-				points: ["# heading", "- nested"],
+				tldr: "The *new* driver [ships](https://e.example/a).",
+				points: ["**Faster**", "Nested:\n  - one"],
 			},
 		},
 		"UTC",
 	);
 	expect(markdown).toContain(
-		"## Summary\n\n\\# TL;DR\nShort.\n\\---\n\\> quoted\n1\\. first\n\n- \\# heading\n- \\- nested\n\n",
+		"## Summary\n\nThe *new* driver [ships](https://e.example/a).\n\n" +
+			"- **Faster**\n- Nested:\n  - one\n\n",
 	);
 });

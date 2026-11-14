@@ -1,12 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-	useEffect,
-	useId,
-	useLayoutEffect,
-	useMemo,
-	useRef,
-	useState,
-} from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { KeyboardEvent as TextKeyboardEvent } from "react-aria-components";
 import { api } from "../../lib/api";
 import type { Chat, ChatMessage, Item } from "../../lib/apiTypes";
@@ -26,18 +19,11 @@ import {
 } from "../../ui/icons/icons";
 import { TextField } from "../../ui/TextField";
 import { copyText } from "../reader/clipboard";
-import type { Labels } from "../reader/markdown";
-import { loadMarkdown, markdownModule } from "../reader/reader";
+import { RenderedMarkdown } from "../reader/RenderedMarkdown";
 import { ModelNote, SetupLinks, useModelShown } from "../summary/SummaryCard";
 import styles from "./Chat.module.css";
 
 const chatKey = (id: number) => ["chat", id] as const;
-
-const labels = (): Labels => ({
-	copy: t("reader.copy"),
-	video: (host) => t("reader.video", { host }),
-	image: t("reader.openImage"),
-});
 
 /** The article's chat, a drawer at the reader's end edge (the whole screen
     on a phone): its saved conversation, then a question box. An answer
@@ -426,77 +412,12 @@ function Message({
 		);
 	}
 	return (
-		<Answer
+		<RenderedMarkdown
+			className={styles.answer}
 			markdown={message.content}
 			url={url}
 			lang={lang}
 			isStreaming={isStreaming}
 		/>
-	);
-}
-
-function Answer({
-	markdown,
-	url,
-	lang,
-	isStreaming,
-}: {
-	markdown: string;
-	url: string;
-	lang: string | undefined;
-	isStreaming: boolean;
-}) {
-	const [module, setModule] = useState(markdownModule);
-	const body = useRef<HTMLDivElement>(null);
-	useEffect(() => {
-		if (module) return;
-		let current = true;
-		loadMarkdown().then(
-			(loaded) => current && setModule(loaded),
-			// The answer shows as plain text.
-			() => {},
-		);
-		return () => {
-			current = false;
-		};
-	}, [module]);
-	const html = useMemo(
-		() =>
-			module?.renderMarkdown(markdown, url, labels(), { hasImages: false }) ??
-			null,
-		[module, markdown, url],
-	);
-	// A code block's Copy button.
-	useEffect(() => {
-		const element = body.current;
-		if (!element) return;
-		const onClick = (event: MouseEvent) => {
-			const target = event.target instanceof Element ? event.target : null;
-			const button = target?.closest("button[data-copy]");
-			const code = button?.parentElement?.querySelector("code");
-			if (code) void copyText(code.textContent ?? "", t("reader.copied"));
-		};
-		element.addEventListener("click", onClick);
-		return () => element.removeEventListener("click", onClick);
-	}, []);
-	return (
-		<div
-			ref={body}
-			className={styles.answer}
-			lang={lang}
-			dir="auto"
-			aria-busy={isStreaming || undefined}
-			// The renderer escapes raw HTML and keeps only safe link targets
-			// (reader/markdown.ts).
-			// biome-ignore lint/security/noDangerouslySetInnerHtml: see above
-			dangerouslySetInnerHTML={{ __html: html ?? escapeText(markdown) }}
-		/>
-	);
-}
-
-function escapeText(text: string): string {
-	return text.replace(
-		/[&<>"]/g,
-		(c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] ?? c,
 	);
 }

@@ -14,12 +14,14 @@ import { IconButton } from "../../ui/IconButton";
 import { ChevronDownIcon, RefreshIcon } from "../../ui/icons/icons";
 import { Link } from "../../ui/Link";
 import { useStoredChoice } from "../list/filter";
+import { RenderedMarkdown } from "../reader/RenderedMarkdown";
 import styles from "./Summary.module.css";
 import {
-	discussionBlocks,
 	languageName,
+	separatedBlocks,
 	sizeLabel,
-	splitSummary,
+	streamedMarkdown,
+	summaryMarkdown,
 } from "./summary";
 import type { SummaryKind, SummaryRun, SummarySize } from "./useSummarize";
 
@@ -57,6 +59,7 @@ export type SummaryPart<S> = {
     takes once pressed, so the text below doesn't move as it streams in. */
 export function SummaryCard({
 	ref,
+	url,
 	article,
 	discussion,
 	onSummarizeDiscussion,
@@ -66,6 +69,9 @@ export function SummaryCard({
 }: {
 	/** The card's section, to scroll to it. */
 	ref?: Ref<HTMLElement>;
+	/** The article's address, which a summary's relative links resolve
+	    against. */
+	url: string;
 	article: SummaryPart<ArticleSummary>;
 	/** Null without a discussion thread or a stored discussion summary. */
 	discussion: SummaryPart<DiscussionSummary> | null;
@@ -103,6 +109,7 @@ export function SummaryCard({
 			</div>
 			<Part
 				kind="article"
+				url={url}
 				part={article}
 				hasHeading={discussion !== null}
 				lang={lang}
@@ -112,6 +119,7 @@ export function SummaryCard({
 			{discussion && hasDiscussion && (
 				<Part
 					kind="discussion"
+					url={url}
 					part={discussion}
 					hasHeading
 					lang={lang}
@@ -152,6 +160,7 @@ function Regenerate({
     discussion's too. A failure shows even folded: it is never silent. */
 function Part({
 	kind,
+	url,
 	part,
 	hasHeading,
 	lang,
@@ -159,6 +168,7 @@ function Part({
 	focusHeader,
 }: {
 	kind: SummaryKind;
+	url: string;
 	part: SummaryPart<ArticleSummary> | SummaryPart<DiscussionSummary>;
 	hasHeading: boolean;
 	lang: string | undefined;
@@ -176,19 +186,16 @@ function Part({
 	const isStreaming = run?.status === "streaming";
 	const failure = run?.status === "failed" ? run.error : null;
 	const streamed = isStreaming ? run.text : null;
+	// As the model wrote it: streamed, or stored, whose language it keeps.
 	let written: ReactNode = null;
-	if (kind === "article") {
-		const stored = summary as ArticleSummary | null;
-		const shown =
-			streamed === null
-				? stored
-				: { ...splitSummary(streamed, { isPartial: true }), lang };
-		written = shown && <Written {...shown} />;
-	} else {
-		const stored = summary as DiscussionSummary | null;
-		const shown =
-			streamed === null ? stored : { text: streamed, lang, isPartial: true };
-		written = shown && <DiscussionText {...shown} />;
+	if (streamed !== null) {
+		written = (
+			<Written markdown={streamedMarkdown(streamed)} url={url} lang={lang} />
+		);
+	} else if (summary) {
+		const markdown =
+			"text" in summary ? summary.text : summaryMarkdown(summary);
+		written = <Written markdown={markdown} url={url} lang={summary.lang} />;
 	}
 	return (
 		<section
@@ -431,61 +438,23 @@ export function SetupLinks({ code }: { code: string }) {
 	));
 }
 
+/** A summary's Markdown, rendered as chat answers are: a TL;DR and its
+    points, or a discussion's viewpoints and corrections. */
 function Written({
-	tldr,
-	points,
+	markdown,
+	url,
 	lang,
 }: {
-	tldr: string;
-	points: readonly string[];
+	markdown: string;
+	url: string;
 	lang: string | undefined;
 }) {
 	return (
-		<div lang={lang} dir="auto">
-			<p className={styles.tldr}>{tldr}</p>
-			{points.length > 0 && (
-				<ul className={styles.points}>
-					{points.map((point, index) => (
-						// The points only grow at the end while streaming.
-						// biome-ignore lint/suspicious/noArrayIndexKey: see above
-						<li key={index}>{point}</li>
-					))}
-				</ul>
-			)}
-		</div>
-	);
-}
-
-/** The discussion's viewpoints, then the line that names the corrections
-    and their list. */
-function DiscussionText({
-	text,
-	lang,
-	isPartial,
-}: {
-	text: string;
-	lang: string | undefined;
-	isPartial?: boolean;
-}) {
-	return (
-		<div className={styles.discussion} lang={lang} dir="auto">
-			{discussionBlocks(text, { isPartial }).map((block, index) =>
-				"line" in block ? (
-					// The blocks only grow at the end while streaming.
-					// biome-ignore lint/suspicious/noArrayIndexKey: see above
-					<p key={index} className={styles.tldr}>
-						{block.line}
-					</p>
-				) : (
-					// biome-ignore lint/suspicious/noArrayIndexKey: see above
-					<ul key={index} className={styles.points}>
-						{block.points.map((point, at) => (
-							// biome-ignore lint/suspicious/noArrayIndexKey: see above
-							<li key={at}>{point}</li>
-						))}
-					</ul>
-				),
-			)}
-		</div>
+		<RenderedMarkdown
+			className={styles.written}
+			markdown={separatedBlocks(markdown)}
+			url={url}
+			lang={lang}
+		/>
 	);
 }
