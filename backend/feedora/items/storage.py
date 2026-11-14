@@ -244,3 +244,13 @@ def primary_subtag(tag: str | None) -> str | None:
     """`fr` for `fr-FR` or `fr_FR`; None for anything that is no language tag."""
     primary = re.split(r"[-_]", (tag or "").strip(), maxsplit=1)[0].lower()
     return primary if re.fullmatch(r"[a-z]{2,3}", primary) else None
+
+
+_CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]+")
+"""Unicode's control characters (`Cc`), line breaks and tabs among them."""
+
+
+def one_line(text: str) -> str:
+    """A title as one line of plain text: without control characters, such as a
+    NUL from a pasted address, and with each run of spaces as one."""
+    return " ".join(_CONTROL.sub(" ", text).split())

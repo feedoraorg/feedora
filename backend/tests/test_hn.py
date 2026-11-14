@@ -103,6 +103,13 @@ def asked(url: str) -> tuple[str, dict[str, str]]:
             "HN search",
         ),
         ("https://hn.algolia.com/", "search", {"tags": "story"}, "HN search"),
+        # Control characters are no search terms.
+        (
+            "https://hn.algolia.com/?query=%00%20x%1b",
+            "search",
+            {"tags": "story", "query": "x"},
+            "HN search: x",
+        ),
     ],
 )
 def test_maps_a_pasted_url_to_one_algolia_query(url, endpoint, params, title):

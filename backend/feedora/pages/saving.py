@@ -30,7 +30,7 @@ from feedora.items.extraction import (
     tree_text,
     write_text,
 )
-from feedora.items.storage import Entry, Outcome, store_entry
+from feedora.items.storage import Entry, Outcome, one_line, store_entry
 from feedora.items.urls import url_key
 
 KIND = "pages"
@@ -225,7 +225,7 @@ def _extract(body: bytes, url: str) -> _Read:
     page = tree_text(tree, url)
     return _Read(
         url,
-        " ".join(title.split())[:MAX_TITLE_LENGTH] or url,
+        one_line(title)[:MAX_TITLE_LENGTH] or url,
         published_at,
         _text(page),
     )
@@ -273,5 +273,5 @@ def _date(value: str | None) -> datetime | None:
 
 def _file_name(url: str) -> str:
     """A PDF's title: its file name, else the URL."""
-    name = PurePosixPath(unquote(urlsplit(url).path)).name
+    name = one_line(PurePosixPath(unquote(urlsplit(url).path)).name)
     return name[:MAX_TITLE_LENGTH] or url

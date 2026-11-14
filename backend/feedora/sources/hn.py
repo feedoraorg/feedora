@@ -15,7 +15,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 
 from feedora.core.http import Fetched, Fetcher, FetchError, Purpose
 from feedora.core.threads import on_parsing_thread
-from feedora.items.storage import Entry
+from feedora.items.storage import Entry, one_line
 from feedora.sources.kinds import (
     Feed,
     FeedLink,
@@ -133,7 +133,7 @@ def _search(params: Mapping[str, list[str]]) -> Query:
     tags = TYPES.get(kind)
     if tags is None:
         raise UnsupportedUrl(f"Unknown search type {kind!r}. {SUPPORTED}")
-    text = " ".join(param("query").split())
+    text = one_line(param("query"))
     date_range = param("dateRange", "all")
     start = end = None
     if date_range == "custom":
@@ -231,7 +231,7 @@ def parse(fetched: Fetched, url: str, title: str) -> Feed:
 
 def _entry(hit: Mapping[str, Any]) -> Entry | None:
     item_id = _string(hit, "objectID")
-    title = " ".join(_string(hit, "title").split())
+    title = one_line(_string(hit, "title"))
     # Comments have no title; they are no articles.
     if not (item_id.isascii() and item_id.isdigit()) or not title:
         return None

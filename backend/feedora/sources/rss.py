@@ -29,7 +29,7 @@ from feedora.core.http import (
     mask_url,
 )
 from feedora.core.threads import on_parsing_thread
-from feedora.items.storage import Entry, primary_subtag
+from feedora.items.storage import Entry, one_line, primary_subtag
 from feedora.items.urls import url_key
 from feedora.sources.kinds import (
     Feed,
@@ -234,13 +234,13 @@ def _text(element: Mapping[str, Any], name: str) -> str:
     detail = element.get(f"{name}_detail") or {}
     if "html" in detail.get("type", ""):
         value = html.unescape(re.sub(r"<[^>]*>", "", value))
-    return " ".join(value.split())[:MAX_TITLE]
+    return one_line(value)[:MAX_TITLE]
 
 
 def _untitled(content: str | None, url: str) -> str:
     """The title of an entry that has none, such as a Mastodon or Bluesky post:
     the start of its text, cut at a word, else its address."""
-    text = " ".join(html.unescape(re.sub(r"<[^>]*>", " ", content or "")).split())
+    text = one_line(html.unescape(re.sub(r"<[^>]*>", " ", content or "")))
     if not text:
         parts = urlsplit(url)
         return f"{parts.netloc}{parts.path}".rstrip("/")[:MAX_TITLE]
@@ -272,7 +272,7 @@ def feed_links(fetched: Fetched) -> list[FeedLink]:
         except ValueError:  # such as a broken IPv6 address
             continue
         if is_web(url) and url not in links:
-            links[url] = FeedLink(url, " ".join(title.split())[:MAX_TITLE] or None)
+            links[url] = FeedLink(url, one_line(title)[:MAX_TITLE] or None)
     return list(links.values())[:MAX_FEED_LINKS]
 
 

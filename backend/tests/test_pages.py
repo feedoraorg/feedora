@@ -215,8 +215,8 @@ def test_a_new_page_takes_its_canonical_url(run, call):
 
 
 def test_a_page_with_no_text_is_title_only_and_a_pdf_takes_its_file_name(run, call):
-    pdf_url = "https://news.example.com/files/annual%20report.pdf"
-    empty = b"<!doctype html><html><head><title>  Only   a title </title></head></html>"
+    pdf_url = "https://news.example.com/files/annual%0Areport%00.pdf"
+    empty = b"<!doctype html><html><head><title>Only \x1b a title</title></head></html>"
     site = Site(
         {
             PAGE_URL: httpx2.Response(200, headers=HTML, content=empty),
@@ -238,7 +238,7 @@ def test_a_page_with_no_text_is_title_only_and_a_pdf_takes_its_file_name(run, ca
             )
         return rows
 
-    assert run(site, body) == [("Only a title", "none"), ("annual report.pdf", "pdf")]
+    assert run(site, body) == [("Only a title", "none"), ("annual report .pdf", "pdf")]
 
 
 @pytest.mark.parametrize(

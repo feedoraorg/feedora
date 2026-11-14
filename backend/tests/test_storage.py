@@ -7,6 +7,7 @@ from feedora.items.storage import (
     Entry,
     Outcome,
     decompress,
+    one_line,
     store_entries,
     store_entry,
 )
@@ -275,3 +276,18 @@ def test_the_entries_of_one_fetch_are_stored_in_one_transaction(db):
     urls = [url for [url] in db.reader.execute("SELECT url FROM items ORDER BY id")]
     assert urls == ["https://blog.example.com/a", "https://blog.example.com/c"]
     assert count(db, "item_sources") == 3
+
+
+@pytest.mark.parametrize(
+    ("text", "line"),
+    [
+        ("  Two\n  lines\t", "Two lines"),
+        ("NUL\x00here", "NUL here"),
+        ("C1\x85and DEL\x7f", "C1 and DEL"),
+        # Invisible format characters, such as an emoji's joiner, are kept.
+        ("Family 👨\u200d👩", "Family 👨\u200d👩"),
+        ("\x00\x01", ""),
+    ],
+)
+def test_one_line_makes_a_title_plain(text, line):
+    assert one_line(text) == line

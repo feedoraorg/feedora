@@ -50,6 +50,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 - A feed text of images alone, such as a comic on xkcd, shows its images and their captions, instead of nothing.
 - An article showing its feed's text keeps the feed's language, rather than the language of a page that wasn't shown.
 - A feed entry without a title, such as a Mastodon or Bluesky post, is named after the start of its text instead of showing a blank row.
+- Titles lose any control character, such as the NUL that a pasted search address like `hn.algolia.com/?query=%00%20x` put into "HN search: x".
 - A saved page comes first in Saved pages and Stream, by the time it was saved, and shows only the publication date the page declares, not one guessed from its text.
 - Saved pages is named in the interface language until renamed ("Pages enregistrées" in French), and the System page no longer says it hasn't been fetched yet: it never is.
 - The search view is named after its query, in its header and the browser tab, so a phone shows what was searched.

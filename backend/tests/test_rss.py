@@ -590,6 +590,18 @@ def test_titles_are_cut_to_a_bound():
     assert len(feed.entries[0].title) == rss.MAX_TITLE
 
 
+def test_titles_lose_their_control_characters():
+    body = (
+        b'<?xml version="1.0"?><rss version="2.0"><channel><title>Blog&#x85;</title>'
+        b"<item><title>One&#x9;&#x7f;two&#x7f;</title><link>https://e.example/1</link>"
+        b"</item></channel></rss>"
+    )
+    feed = parse(fetched(body, "https://e.example/feed"), "u")
+
+    assert feed is not None
+    assert (feed.title, feed.entries[0].title) == ("Blog", "One two")
+
+
 def test_a_page_offers_a_bounded_number_of_feed_links():
     head = "".join(
         f'<link rel="alternate" type="application/rss+xml" href="/f{n}"'
