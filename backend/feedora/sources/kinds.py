@@ -87,6 +87,10 @@ class SourceKind(Protocol):
     """The frontend icon shown for a source of this kind that has none."""
     site_icons: bool
     """Whether its sources show their site's icon, else always the default one."""
+    posts_own_text: bool
+    """Whether an entry's text is its post's own words, such as a Show HN
+    write-up, which is the article's text, rather than an excerpt of the page
+    it links to."""
 
     def accepts(self, url: str) -> bool:
         """Whether a pasted URL is for this kind."""

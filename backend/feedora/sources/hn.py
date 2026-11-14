@@ -163,6 +163,8 @@ class HackerNews:
     default_icon = "hn"
     # The stories come from every site; the source's icon is the kind's own.
     site_icons = False
+    # A story's text is its author's write-up (Show HN), not the linked page's.
+    posts_own_text = True
 
     def accepts(self, url: str) -> bool:
         """The HN pages of `PAGES`, and any http(s) URL of its search, whose

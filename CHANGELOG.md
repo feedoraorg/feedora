@@ -24,6 +24,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 ### Changed
 
+- A Show HN article, or any Hacker News story with a write-up, is read as its author's write-up rather than as the page it links to, which Open original still opens; Re-fetch article swaps in that page's text, and Use feed text goes back. An article a feed brought before Hacker News is still read from its page.
 - Feedora asks one site at most once a second, where it sent a site's whole feed of articles within seconds. A site with 200 new articles now takes over 3 minutes to read; the others are read meanwhile. A site that refuses 3 article pages in a row (403, 429 and the like) is left alone for 15 minutes, twice as long each time it goes on, or as long as it asks.
 
 ### Fixed

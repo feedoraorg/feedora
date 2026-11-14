@@ -378,6 +378,49 @@ def test_a_post_linking_back_to_its_platform_uses_its_feed_text(world):
     assert text["text"] == "I built a reader.\n\nIt extracts text."
 
 
+def test_a_show_hn_post_s_write_up_is_its_text_its_link_its_address(world):
+    hn = add_source(world.db, kind="hn")
+    item_id = add_item(
+        world.db,
+        hn,
+        content="I built a reader.<p>It extracts text.",
+        comments_url="https://news.ycombinator.com/item?id=1",
+    )
+    site = Site()
+
+    world.run(site)
+
+    assert site.requests == []
+    assert stored(world.db, item_id)["content_from"] == "feed"
+    [url] = world.db.execute("SELECT url FROM items WHERE id = ?", (item_id,))
+    assert url == (ARTICLE_URL,)
+
+
+def test_an_hn_link_without_its_own_text_reads_its_page(world):
+    hn = add_source(world.db, kind="hn")
+    item_id = add_item(
+        world.db, hn, comments_url="https://news.ycombinator.com/item?id=1"
+    )
+    site = Site({ARTICLE_URL: httpx2.Response(200, headers=HTML, content=ARTICLE)})
+
+    world.run(site)
+
+    assert site.requests == [ARTICLE_URL]
+    assert stored(world.db, item_id)["content_from"] == "page"
+
+
+def test_an_article_a_feed_brought_before_hn_reads_its_page(world):
+    blog, hn = add_source(world.db), add_source(world.db, kind="hn")
+    item_id = add_item(world.db, blog)
+    add_item(world.db, hn, guid="hn1", content="<p>My write-up.")
+    site = Site({ARTICLE_URL: httpx2.Response(200, headers=HTML, content=ARTICLE)})
+
+    world.run(site)
+
+    assert site.requests == [ARTICLE_URL]
+    assert stored(world.db, item_id)["content_from"] == "page"
+
+
 def test_a_feed_source_without_feed_text_is_title_only(world):
     item_id = add_item(world.db, add_source(world.db, text_from="feed"))
 

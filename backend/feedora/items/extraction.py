@@ -64,6 +64,7 @@ from feedora.items.embeds import prepare
 from feedora.items.query import fold
 from feedora.items.storage import compress, decompress, merge_item, primary_subtag
 from feedora.items.urls import url_key
+from feedora.sources.registry import KINDS
 
 # The job's name, which the fetch loop wakes after storing new articles.
 EXTRACT_JOB = "extract"
@@ -116,6 +117,9 @@ FRAGMENT_WRAPPER = "<html><body><article><p>{}</article></body></html>"
 # off the main thread and such a tree can hold the parsing thread for seconds.
 # Real articles stay far below it.
 MAX_PAGE_ELEMENTS = 50_000
+
+# The kinds whose entry text is its post's own words (a Show HN write-up).
+_OWN_TEXT = tuple(kind.name for kind in KINDS if kind.posts_own_text)
 
 ContentFrom = Literal["page", "feed", "fallback", "none", "pdf"]
 
@@ -525,11 +529,15 @@ class ExtractLoop:
 
     def _load(self, ids: list[int]) -> list[_Pending]:
         """The chosen articles, in their order. Text comes from the feed when
-        the first source that brought the article is set to "Feed", or when an
-        appearance's discussion is the article itself."""
+        the first source that brought the article is set to "Feed", or is of a
+        kind whose entry text is the post's own and the article has some, or
+        when an appearance's discussion is the article itself."""
+        own = ", ".join("?" * len(_OWN_TEXT))
         rows = self._db.execute(
             "SELECT i.id, i.url, i.url_key, i.title, i.feed_content_z,"
-            " (SELECT s.text_from = 'feed' FROM item_sources a"
+            " (SELECT s.text_from = 'feed' OR (s.kind IN ("
+            + own
+            + ") AND i.feed_content_z IS NOT NULL) FROM item_sources a"
             "  JOIN sources s ON s.id = a.source_id WHERE a.item_id = i.id"
             "  ORDER BY a.first_seen_at, s.id LIMIT 1),"
             " (SELECT json_group_array(a.comments_url) FROM item_sources a"
@@ -539,7 +547,7 @@ class ExtractLoop:
             "  ORDER BY a.first_seen_at, s.id LIMIT 1),"
             " CASE WHEN i.content_from IS NULL THEN 0 ELSE i.page_tries END"
             f" FROM items i WHERE i.id IN ({', '.join('?' * len(ids))})",
-            ids,
+            (*_OWN_TEXT, *ids),
         ).fetchall()
         by_id = {
             item_id: _Pending(

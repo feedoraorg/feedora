@@ -63,6 +63,8 @@ class Rss:
     name: Kind = "rss"
     default_icon = "rss"
     site_icons = True
+    # An entry's text is an excerpt of its page, or the whole of it.
+    posts_own_text = False
 
     def accepts(self, url: str) -> bool:
         """Any http(s) URL: the kinds with their own sites are asked first."""
