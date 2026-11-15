@@ -4,6 +4,8 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 ## Unreleased
 
+## 0.2.0 - 2026-11-15
+
 ### Added
 
 - `FEEDORA_SECRET_KEY`, at least 32 characters, or else `/data/secret.key`, which Feedora generates on its first start, holds the secret that encrypts the AI provider keys. If it changes, the System page says so, since the keys saved with the old one must be entered again.
@@ -21,7 +23,6 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 - Delete AI outputs, in Settings > Danger zone, deletes every summary and chat after a confirmation that says how many. Articles and the AI usage stay.
 - Keep article text, in Settings > Sources & filters, removes each night the text, summaries and chat of read articles older than 6 months, 1 year or 2 years; Forever, the default, keeps everything. Unread, starred and saved articles are never touched, and the others keep their title, link and read state, so they still show in lists and title search. Choosing a shorter period first says how many articles, summaries and chats it removes. The reader says when an article's text was removed, and Re-fetch article brings it back.
 - Feeds of sites that refuse feed readers can be added, such as marianne.net or usinenouvelle.com, which answer 403 to anything but a browser. Feedora still asks as itself first; when a feed refuses, it asks once more as a browser and then reads that source this way, its articles on the same site included. The System page says which sources are read as a browser. `FEEDORA_FALLBACK_USER_AGENT` changes the browser's User-Agent, or turns this off with `off`. A site that refuses a browser too now says "This site doesn't allow feed readers" instead of "couldn't be reached".
-
 - The reader says why an article's text is short when the page said so by its structure, in place of "Shortened version": "Subscriber article: the site gives only part of it" for a page marked as not free (the schema.org markup news sites add for search engines), "The site asked for a bot check" for a Cloudflare challenge, and "Not available in this region" for a 451. A whole text gets no note. A subscriber article shows the longer of the page's and the feed's texts, and its page isn't asked for again. Saving a page behind a Cloudflare challenge says the site asked for a bot check, where a 403 said "HTTP 403".
 
 ### Changed
@@ -43,14 +44,10 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 - A feed's new articles are written to the database together, which cuts the disk writes of a large import.
 - A slow or refusing site no longer holds back the text of every other site's articles: each round takes at most 2 articles of one site.
 - Summarize discussion says "Fetching comments…" while Hacker News answers, and asks it once more when it is slow or fails for a moment, where a 30 s wait ended in "didn't answer". A big thread is summarized from all its top-level comments first, then their answers level by level, not only from its first hours, and a thread removed from Hacker News says so instead of "no comments yet".
-
 - On a phone, double-tapping an image in an article opens the previous or next article, as anywhere else in the text, instead of opening the image. A single tap still opens it, a moment later, once no second tap has come.
 - Deleting a filter rule and showing its articles again no longer shows those another enabled rule matches: they stay hidden, now under that rule, and Settings says so.
 - In the app installed on Android, the navigation bar at the bottom of the screen follows Android's light or dark theme instead of staying white. An app installed before picks it up when Chrome next updates it, or after reinstalling.
 - Previous and Next work on an article opened by its URL or reloaded, even when the list doesn't hold it (read in Unread, or pages away): they follow the view in the URL.
-- In Settings > AI models & usage, picking a model closes its list, and a ✕ button clears the Model field.
-- Test connection works for Anthropic, which refused to list its models ("answer wasn't understood").
-- Test connection for OpenRouter checks the key, which a wrong one passed since OpenRouter lists its models to anyone.
 - A prompt longer than the model accepts says so, with a link to lower its max input tokens, also when the provider says it inside the answer's stream, as LM Studio does, instead of "It stopped with an error".
 - A call the provider refuses inside the answer's stream, before writing anything, no longer counts in the AI usage.
 - Summaries, chat answers and the AI usage name the model that wrote them, as the provider names it, rather than the one asked for: LM Studio answers with its loaded model whatever name it is sent.

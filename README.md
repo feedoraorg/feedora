@@ -4,7 +4,7 @@ A self-hosted, AI-powered news reader for one person.
 
 Feedora collects RSS and Atom feeds and Hacker News, keeps the readable text of every article, and uses AI to rank, summarize, discuss and read aloud what it collects, so you stay informed without reading everything. It runs as a single Docker container on your own server, and your data stays there.
 
-> **Status:** 0.1, the reader, is released. The AI features come in the releases after it (see the roadmap below).
+> **Status:** 0.2, the reader with AI on demand, is released. Local AI and audio come in the releases after it (see the roadmap below).
 
 ## What it does
 
@@ -22,7 +22,7 @@ Feedora collects RSS and Atom feeds and Hacker News, keeps the readable text of 
 
 ## Quick start
 
-Feedora runs as one Docker container with Docker Compose, on Docker Engine 25 or later. `compose.yaml` runs the published `0.1` image:
+Feedora runs as one Docker container with Docker Compose, on Docker Engine 25 or later. `compose.yaml` runs the published `0.2` image:
 
 ```sh
 git clone https://github.com/feedoraorg/feedora.git
@@ -85,14 +85,14 @@ Images are published to `ghcr.io/feedoraorg/feedora` for amd64 and arm64:
 | `latest` | The newest stable release |
 | `edge` | The newest commit on `main` that passed CI, amd64 only. For testing, never for normal use |
 
-Pin a minor version such as `0.1` in `compose.yaml` to get fixes without unplanned upgrades. Pre-releases such as `0.2.0-rc.1` get only their own tag.
+Pin a minor version such as `0.2` in `compose.yaml` to get fixes without unplanned upgrades. Pre-releases such as `0.2.0-rc.1` get only their own tag.
 
 ## Roadmap
 
 | Release | Scope |
 |---|---|
 | 0.1 | The reader: sources, filters, archive, search, read and unread, star, installable app |
-| 0.2 | AI on demand: providers, budget, summaries, chat |
+| 0.2 | AI on demand: providers, usage, summaries, chat, discussion summaries |
 | 0.3 | Local intelligence: duplicates, topics, ranking, semantic search, automatic summaries |
 | 0.4 | Audio: Listen and audio digests |
 | 1.0 | Public release |
