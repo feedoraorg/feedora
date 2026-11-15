@@ -31,6 +31,7 @@ from feedora.core.http import Fetcher, FetchError, Purpose, UnsupportedContentTy
 from feedora.core.problems import Problem
 from feedora.core.threads import on_parsing_thread
 from feedora.filters.hidden import restore_items
+from feedora.items.access import answer_blocked
 from feedora.items.extraction import (
     MAX_PAGE_ELEMENTS,
     Page,
@@ -286,6 +287,9 @@ async def _read(fetcher: Fetcher, url: str) -> _Read:
         raise Unreachable(f"The page couldn't be fetched: {error}") from error
     if not 200 <= fetched.status < 300:
         raise Unreachable(f"The page answered with HTTP {fetched.status}.")
+    if answer_blocked(fetched.status, fetched.headers) == "challenge":
+        # A bot check is no page to save, whatever its status.
+        raise Unreachable("The site asked for a bot check.")
     if fetched.pdf:
         return _Read(fetched.url, _file_name(fetched.url), None, Text("pdf"))
     media_type = fetched.headers.get("Content-Type", "").split(";")[0].strip().lower()
@@ -346,8 +350,10 @@ def _declared_dates(tree: HtmlElement) -> Iterator[str]:
 
 def _text(page: Page) -> Text:
     if page.markdown:
-        return Text("page", page.markdown, page.lang, page.canonical)
-    return Text("none", lang=page.lang, canonical=page.canonical)
+        return Text(
+            "page", page.markdown, page.lang, page.canonical, blocked=page.blocked
+        )
+    return Text("none", lang=page.lang, canonical=page.canonical, blocked=page.blocked)
 
 
 def _date(value: str | None) -> datetime | None:

@@ -39,6 +39,7 @@ function item(id: number): Item {
 		text: `The text of article ${id}.`,
 		content_from: "page",
 		text_removed: false,
+		page_blocked: null,
 		has_feed_text: false,
 		lang: "en",
 		expected_seconds: 2,

@@ -17,6 +17,7 @@ from feedora.ai.summaries import (
 )
 from feedora.auth.sessions import Session, require_session
 from feedora.core.problems import Problem
+from feedora.items.access import Blocked
 from feedora.items.extraction import plain_text
 from feedora.items.listing import MAX_ID
 from feedora.items.storage import decompress
@@ -63,6 +64,8 @@ class Item(BaseModel):
     content_from: ContentFrom | None
     # Keep article text removed the text: Re-fetch article brings it back.
     text_removed: bool
+    # Why the page last read gave no text, or only a part.
+    page_blocked: Blocked | None
     # Whether the feed carries a text of its own, which "Use feed text" shows.
     has_feed_text: bool
     # The declared language as a primary subtag, such as "fr".
@@ -96,7 +99,7 @@ def find_item(db: sqlite3.Connection, user_id: int, item_id: int) -> Item:
         "SELECT i.title, i.url, i.author, i.published_at, i.first_seen_at,"
         " i.content_md_z, i.content_from, i.feed_content_z IS NOT NULL, i.lang,"
         " i.text_hash, i.text_removed_at IS NOT NULL, s.read_at IS NOT NULL,"
-        " s.starred_at IS NOT NULL, s.feedback"
+        " s.starred_at IS NOT NULL, s.feedback, i.page_blocked"
         " FROM items i"
         " LEFT JOIN item_state s ON s.item_id = i.id AND s.user_id = ?"
         " WHERE i.id = ?",
@@ -119,6 +122,7 @@ def find_item(db: sqlite3.Connection, user_id: int, item_id: int) -> Item:
         read,
         starred,
         feedback,
+        page_blocked,
     ) = row
     text = decompress(text_z) if text_z is not None else None
     language = output_language(db, user_id)
@@ -147,6 +151,7 @@ def find_item(db: sqlite3.Connection, user_id: int, item_id: int) -> Item:
         text=text,
         content_from=content_from,
         text_removed=bool(text_removed),
+        page_blocked=page_blocked,
         has_feed_text=bool(has_feed_text),
         lang=lang,
         expected_seconds=expected_seconds(text) if text else 0,

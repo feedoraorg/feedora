@@ -14,7 +14,8 @@ test("notes texts that aren't the full article", () => {
 		content_from: Parameters<typeof textNote>[0]["content_from"],
 		expected_seconds = 120,
 		text_removed = false,
-	) => textNote({ content_from, expected_seconds, text_removed });
+		page_blocked: Parameters<typeof textNote>[0]["page_blocked"] = null,
+	) => textNote({ content_from, expected_seconds, text_removed, page_blocked });
 	expect(note(null)).toBe("pending");
 	expect(note("none", 0)).toBe("titleOnly");
 	expect(note("pdf", 0)).toBe("pdf");
@@ -24,6 +25,11 @@ test("notes texts that aren't the full article", () => {
 	expect(note("page", 14)).toBe("shortened");
 	expect(note("feed", 15)).toBeNull();
 	expect(note("page", 0, true)).toBe("removed");
+	expect(note("page", 120, false, "paywall")).toBe("paywall");
+	expect(note("fallback", 120, false, "challenge")).toBe("challenge");
+	expect(note("none", 0, false, "region")).toBe("region");
+	expect(note("feed", 120, false, "paywall")).toBeNull();
+	expect(note("page", 0, true, "paywall")).toBe("removed");
 });
 
 test("the discussion is the first web page an appearance links to", () => {

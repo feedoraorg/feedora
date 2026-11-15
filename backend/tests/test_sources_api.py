@@ -810,14 +810,19 @@ def test_new_articles_are_extracted(run, call):
     site = Site({FEED_URL: httpx2.Response(200, headers=XML, content=RSS_FEED)})
 
     def pending(db) -> int:
+        # Visible ones only: the default age filter hides the fixture's dated
+        # post once it is two weeks old, and the loop never extracts it.
         return db.execute(
             "SELECT count(*) FROM items WHERE content_from IS NULL"
+            " AND hidden_at IS NULL"
         ).fetchone()[0]
 
     async def body(db, headers):
         await call(headers, "POST", "/api/sources", {"url": FEED_URL})
         await until(lambda: item_count(db) > 0 and pending(db) == 0)
-        return db.execute("SELECT DISTINCT content_from FROM items").fetchall()
+        return db.execute(
+            "SELECT DISTINCT content_from FROM items WHERE hidden_at IS NULL"
+        ).fetchall()
 
     # The pages answer 404, so the feed text or the title stands in.
     assert set(run(site, body)) <= {("fallback",), ("none",)}

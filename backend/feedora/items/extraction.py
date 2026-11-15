@@ -6,11 +6,13 @@ source set to "Feed", and for a post that links back to its own platform, such
 as an Ask HN post whose page is its discussion. A page that fails, yields less
 text than the feed carries when that is too little, or is a short page that
 shares next to none of the feed text's words, such as a bot check or an app
-that needs JavaScript, falls back to the feed text; so does a short page that
-says so in known words (`_NOTICE`), even when the feed text is too short to
-compare; so does a page text less
-than half as long as a long feed text, such as a paywall's opening when the feed
-carries the whole article. With neither, the article is title-only. A PDF stays
+that needs JavaScript, falls back to the feed text; when the feed text has too
+few words to compare, the page's own description is compared instead. So does a
+page text less than half as long as a long feed text, such as a paywall's
+opening when the feed carries the whole article. With neither, the article is
+title-only. A page blocked by a paywall, a bot check or its region, told from
+its structure (`access`), records why; a paywalled one keeps the longer of its
+text and the feed's, and is not asked again. A PDF stays
 title-only. Both modes first turn embedded videos into links and keep image
 sizes (`embeds`). A feed text of images alone, such as a comic, is kept as its
 images.
@@ -44,6 +46,7 @@ from urllib.parse import urljoin, urlsplit
 import trafilatura
 from lxml.html import HtmlElement
 from starlette.datastructures import State
+from trafilatura.metadata import METANAME_DESCRIPTION
 from trafilatura.settings import use_config
 from trafilatura.utils import load_html
 
@@ -60,6 +63,7 @@ from feedora.core.http import (
 )
 from feedora.core.jobs import Pass
 from feedora.core.threads import on_parsing_thread
+from feedora.items.access import Blocked, answer_blocked, declared_paywall
 from feedora.items.embeds import prepare
 from feedora.items.query import fold
 from feedora.items.storage import compress, decompress, merge_item, primary_subtag
@@ -92,18 +96,9 @@ MIN_PAGE_CHARS = 250
 # to, stays.
 MAX_STUB_CHARS = 1000
 MIN_SHARED = 0.5
-# What a short page says instead of an article, whatever the feed text: an app
-# that needs JavaScript, or a video kept from the reader's country. Looked for
-# in page texts under MAX_STUB_CHARS only, so an article that quotes one stays.
-_NOTICE = re.compile(
-    r"enable javascript|javascript is (?:disabled|required|not enabled)"
-    r"|requires javascript|activer javascript"
-    r"|not available in your (?:location|country|region)"
-    r"|pas disponible dans votre (?:pays|région)",
-    re.IGNORECASE,
-)
 # A feed text with fewer words than this outside its links can't tell: an
-# aggregator's "Comments" link, or its "Article URL: … Points: …" lines.
+# aggregator's "Comments" link, or its "Article URL: … Points: …" lines. The
+# page's own description is compared instead, as for a photo caption's feed.
 MIN_FEED_WORDS = 4
 # The words compared: 4 letters or more, folded as search folds them.
 _WORD = re.compile(r"[^\W\d_]{4,}")
@@ -173,6 +168,10 @@ class Page:
     canonical: str | None = None
     # Whether the page could not be had for a reason that may not last.
     again: bool = False
+    # The page's declared description, which its text should share words with.
+    description: str | None = None
+    # Why the page gave no text, or only a part.
+    blocked: Blocked | None = None
 
 
 def page_text(body: bytes, url: str) -> Page:
@@ -192,7 +191,30 @@ def tree_text(tree: HtmlElement, url: str) -> Page:
     canonical = canonical_url(tree, url)
     if sum(1 for _ in tree.iter()) > MAX_PAGE_ELEMENTS:
         return Page(None, lang, canonical)
-    return Page(_markdown(tree, url, fragment=False), lang, canonical)
+    blocked: Blocked | None = "paywall" if declared_paywall(tree) else None
+    description = declared_description(tree)
+    return Page(
+        _markdown(tree, url, fragment=False),
+        lang,
+        canonical,
+        description=description,
+        blocked=blocked,
+    )
+
+
+def declared_description(tree: HtmlElement) -> str | None:
+    """The page's description: the first `<meta>` among `og:description` and
+    the names trafilatura's metadata reads it from. Read here rather than with
+    trafilatura's whole metadata, which copies the tree twice for its author
+    and date."""
+    for element in tree.iter("meta"):
+        name = (element.get("property") or element.get("name") or "").strip()
+        if name.lower() in _DESCRIPTION_META and (element.get("content") or "").strip():
+            return element.get("content").strip()
+    return None
+
+
+_DESCRIPTION_META = METANAME_DESCRIPTION | {"og:description"}
 
 
 def canonical_url(tree: HtmlElement, url: str) -> str | None:
@@ -275,23 +297,32 @@ def _comparable(text: str) -> str:
     return " ".join(text.split()).casefold()
 
 
-def agrees(page: str, feed: str) -> bool:
-    """Whether a page's text can be the article its feed text describes: long,
-    or sharing most of the feed text's words. Both are Markdown."""
+def _words(text: str) -> set[str]:
+    """The words of a Markdown text that are compared, outside its links."""
+    return set(_WORD.findall(fold(plain_text(_LINK.sub(" ", text)))))
+
+
+def tells(text: str | None) -> bool:
+    """Whether a text has enough words to compare a page's with."""
+    return text is not None and len(_words(text)) >= MIN_FEED_WORDS
+
+
+def describes(description: str | None, title: str) -> bool:
+    """Whether a page's description is about its article, sharing a word with
+    its title, rather than a site-wide one such as "News and analysis"."""
+    return bool(description) and not _words(description or "").isdisjoint(_words(title))
+
+
+def agrees(page: str, reference: str) -> bool:
+    """Whether a page's text can be the article that its feed text, or its own
+    description, describes: long, or sharing most of its words. Both are
+    Markdown."""
     page_plain = plain_text(page)
-    if len(page_plain) >= MAX_STUB_CHARS:
+    if len(page_plain) >= MAX_STUB_CHARS or not tells(reference):
         return True
-    feed_words = set(_WORD.findall(fold(plain_text(_LINK.sub(" ", feed)))))
-    if len(feed_words) < MIN_FEED_WORDS:
-        return True
-    shared = feed_words & set(_WORD.findall(fold(page_plain)))
-    return len(shared) >= MIN_SHARED * len(feed_words)
-
-
-def is_notice(page: str) -> bool:
-    """Whether a page's text, as Markdown, is a short notice and no article."""
-    plain = plain_text(page)
-    return len(plain) < MAX_STUB_CHARS and bool(_NOTICE.search(plain))
+    reference_words = _words(reference)
+    shared = reference_words & set(_WORD.findall(fold(page_plain)))
+    return len(shared) >= MIN_SHARED * len(reference_words)
 
 
 def without_title(markdown: str, title: str) -> str:
@@ -335,6 +366,9 @@ class Text:
     canonical: str | None = None
     # Whether the page is worth another try later.
     again: bool = False
+    # Why the page read gave no text, or only a part. A text from the feed by
+    # choice ("feed") leaves the stored reason as it is.
+    blocked: Blocked | None = None
 
 
 async def feed_text(item_id: int, url: str, feed_z: bytes | None) -> str | None:
@@ -373,12 +407,15 @@ async def fetch_page(
         return Page(None, again=isinstance(error, (Unreachable, HostPaused)))
     if fetched.pdf:
         return None
-    if not 200 <= fetched.status < 300:
+    blocked = answer_blocked(fetched.status, fetched.headers)
+    if blocked == "challenge" or not 200 <= fetched.status < 300:
         log.info(
             "Page not fetched",
-            extra={"fields": {**fields, "status": fetched.status}},
+            extra={"fields": {**fields, "status": fetched.status, "blocked": blocked}},
         )
-        return Page(None, again=fetched.status in RETRY_STATUSES)
+        # A bot check may pass at another try, as a refusal may.
+        again = blocked == "challenge" or fetched.status in RETRY_STATUSES
+        return Page(None, again=again, blocked=blocked)
     try:
         return await on_parsing_thread(page_text, fetched.body, fetched.url)
     except Exception as error:
@@ -420,7 +457,8 @@ def write_text(
     cursor = db.execute(
         "UPDATE items SET content_from = ?, content_md_z = ?,"
         " content_len = ?, text_hash = ?, lang = coalesce(?, feed_lang),"
-        " text_removed_at = NULL, page_retry_at = ?, page_tries = ?"
+        " text_removed_at = NULL, page_retry_at = ?, page_tries = ?,"
+        " page_blocked = CASE WHEN ? THEN ? ELSE page_blocked END"
         " WHERE id = ?" + (" AND content_from IS NULL" if pending_only else ""),
         (
             text.content_from,
@@ -430,6 +468,8 @@ def write_text(
             lang,
             retry_at,
             tries,
+            text.content_from != "feed",
+            text.blocked,
             item_id,
         ),
     )
@@ -472,6 +512,12 @@ def _feed_wins(page: str | None, feed: str) -> bool:
     ):
         return True
     return not agrees(page, feed)
+
+
+def _shorter(page: str | None, feed: str) -> bool:
+    """Whether a paywalled page's text is shorter than the feed's: both are
+    parts, and the longer one is shown."""
+    return page is None or len(plain_text(page)) < len(plain_text(feed))
 
 
 class ExtractLoop:
@@ -600,17 +646,35 @@ class ExtractLoop:
         )
         if page is None:
             return Text("pdf")
-        if page.markdown and is_notice(page.markdown):
-            # No text at all, so the feed's stands in, however short.
-            page = replace(page, markdown=None)
         feed = await feed_text(item.id, item.url, item.feed_z)
-        if feed and _feed_wins(page.markdown, feed):
+        if (
+            page.markdown
+            and describes(page.description, item.title)
+            and not tells(feed)
+            and not agrees(page.markdown, page.description or "")
+        ):
+            # A notice in place of the article it describes: no text at all,
+            # so the feed's stands in, however short.
+            page = replace(page, markdown=None)
+        if feed and (
+            _shorter(page.markdown, feed)
+            if page.blocked == "paywall"
+            else _feed_wins(page.markdown, feed)
+        ):
             # The page's language and canonical URL stand for a page that is
             # not the article shown.
-            return Text("fallback", feed, again=page.again)
+            return Text("fallback", feed, again=page.again, blocked=page.blocked)
         if page.markdown:
-            return Text("page", page.markdown, page.lang, page.canonical)
-        return Text("none", lang=page.lang, canonical=page.canonical, again=page.again)
+            return Text(
+                "page", page.markdown, page.lang, page.canonical, blocked=page.blocked
+            )
+        return Text(
+            "none",
+            lang=page.lang,
+            canonical=page.canonical,
+            again=page.again,
+            blocked=page.blocked,
+        )
 
     def _retry(self, text: Text, tries: int) -> tuple[str | None, int]:
         """When the page is asked again after this try, the `tries`th, and the
@@ -683,9 +747,9 @@ class ExtractLoop:
                 return
             retry_at, tries = self._retry(text, item.tries + 1)
             self._db.execute(
-                "UPDATE items SET page_retry_at = ?, page_tries = ?"
+                "UPDATE items SET page_retry_at = ?, page_tries = ?, page_blocked = ?"
                 " WHERE id = ? AND page_retry_at IS NOT NULL",
-                (retry_at, tries, item.id),
+                (retry_at, tries, text.blocked, item.id),
             )
 
 

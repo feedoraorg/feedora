@@ -80,6 +80,7 @@ function item(id: number, fields: Partial<Item> = {}): Item {
 		text: TEXT,
 		content_from: "page",
 		text_removed: false,
+		page_blocked: null,
 		has_feed_text: false,
 		lang: "fr",
 		expected_seconds: 100,
@@ -272,12 +273,18 @@ test("the reader notes texts that aren't the full article", async ({
 		item(2, { content_from: "pdf", text: null, expected_seconds: 0 }),
 		item(3, { content_from: "none", text: null, expected_seconds: 0 }),
 		item(4, { text_removed: true, text: null, expected_seconds: 0 }),
+		item(5, { page_blocked: "paywall", expected_seconds: 90 }),
+		item(6, { content_from: "fallback", page_blocked: "challenge" }),
+		item(7, { content_from: "none", text: null, page_blocked: "region" }),
 	]);
 	for (const [id, note] of [
 		[1, "Shortened version · Open original"],
 		[2, "PDF · Open original"],
 		[3, "Title only · Open original"],
 		[4, "Text removed after its retention period · Open original"],
+		[5, "Subscriber article: the site gives only part of it · Open original"],
+		[6, "The site asked for a bot check · Open original"],
+		[7, "Not available in this region · Open original"],
 	] as const) {
 		await page.goto(`/item/${id}`);
 		const shown = reader(page).getByText(note);
@@ -829,6 +836,7 @@ test("Use feed text shows the feed's own text", async ({ page }) => {
 				text: "Le texte du flux.",
 				content_from: "feed",
 				text_removed: false,
+				page_blocked: null,
 				has_feed_text: true,
 				expected_seconds: 1,
 			}),

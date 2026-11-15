@@ -96,6 +96,7 @@ async function serveArticles(page: Page, rows: SearchRow[]) {
 			text: "Le texte.",
 			content_from: "page",
 			text_removed: false,
+			page_blocked: null,
 			has_feed_text: false,
 			lang: "fr",
 			expected_seconds: 1,

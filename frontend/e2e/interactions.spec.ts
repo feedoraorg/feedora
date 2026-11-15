@@ -105,6 +105,7 @@ function item(id: number): Item {
 		text: LONG_TEXT,
 		content_from: "page",
 		text_removed: false,
+		page_blocked: null,
 		has_feed_text: false,
 		lang: "fr",
 		expected_seconds: 2700,

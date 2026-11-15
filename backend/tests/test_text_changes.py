@@ -231,3 +231,50 @@ def test_feed_text_after_the_page_takes_the_feed_language_back(run, post):
     page_lang, feed_lang = run(httpx2.Response(200, headers=HTML, content=PAGE), body)
 
     assert (page_lang, feed_lang) == ("en", "fr")
+
+
+def page_blocked(db, item_id):
+    [reason] = db.execute(
+        "SELECT page_blocked FROM items WHERE id = ?", (item_id,)
+    ).fetchone()
+    return reason
+
+
+PAYWALLED = PAGE.replace(
+    b"</title>",
+    b'</title><script type="application/ld+json">'
+    b'{"@type": "NewsArticle", "isAccessibleForFree": false}</script>',
+)
+
+
+def test_refetch_records_a_paywall_and_use_feed_text_keeps_it(run, post):
+    async def body(db, headers):
+        item_id = add_article(db)
+        _, refetched = await post(headers, f"/api/items/{item_id}/refetch")
+        _, from_feed = await post(headers, f"/api/items/{item_id}/use-feed-text")
+        return refetched, from_feed, page_blocked(db, item_id)
+
+    refetched, from_feed, reason = run(
+        httpx2.Response(200, headers=HTML, content=PAYWALLED), body
+    )
+
+    assert refetched["page_blocked"] == "paywall"
+    assert (from_feed["content_from"], from_feed["page_blocked"]) == (
+        "feed",
+        "paywall",
+    )
+    assert reason == "paywall"
+
+
+def test_refetch_of_a_free_page_clears_the_reason(run, post):
+    async def body(db, headers):
+        item_id = add_article(db)
+        db.execute(
+            "UPDATE items SET page_blocked = 'challenge' WHERE id = ?", (item_id,)
+        )
+        _, item = await post(headers, f"/api/items/{item_id}/refetch")
+        return item
+
+    item = run(httpx2.Response(200, headers=HTML, content=PAGE), body)
+
+    assert item["page_blocked"] is None

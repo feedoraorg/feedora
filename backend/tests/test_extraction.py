@@ -1,5 +1,6 @@
 import asyncio
 import hashlib
+import json
 import sqlite3
 from dataclasses import dataclass
 from datetime import timedelta
@@ -30,10 +31,11 @@ SECOND = (
 )
 
 
-def page(body: str, lang: str | None = "en-GB") -> bytes:
+def page(body: str, lang: str | None = "en-GB", head: str = "") -> bytes:
     attribute = f' lang="{lang}"' if lang else ""
     return (
-        f"<!doctype html><html{attribute}><head><title>A post</title></head><body>"
+        f"<!doctype html><html{attribute}><head><title>A post</title>{head}</head>"
+        "<body>"
         "<nav><a href='/'>Home</a> <a href='/about'>About</a></nav>"
         f"<main><article>{body}</article></main>"
         "<footer>Copyright the blog</footer></body></html>"
@@ -105,8 +107,10 @@ def add_source(db, text_from="page", kind="rss") -> int:
     return source_id
 
 
-def add_item(db, source_id, url=ARTICLE_URL, guid="g1", **fields) -> int:
-    entry = Entry(guid=guid, url=url, title="A post", **fields)
+def add_item(
+    db, source_id, url=ARTICLE_URL, guid="g1", title="A post", **fields
+) -> int:
+    entry = Entry(guid=guid, url=url, title=title, **fields)
     return store_entry(db, source_id, entry, NOW).item_id
 
 
@@ -1273,26 +1277,35 @@ def test_a_host_that_keeps_refusing_is_left_alone_and_its_articles_wait(world):
 
 # Notices that are no article
 
-
-@pytest.mark.parametrize(
-    "notice",
-    [
-        "JavaScript is disabled in your browser. Please enable JavaScript to proceed."
-        " A required part of this site couldn't load. This may be due to a browser"
-        " extension, network issues, or browser settings. Please check your"
-        " connection, disable any ad blockers, or try using a different browser.",
-        "To play this video you need to enable JavaScript in your browser. This"
-        " video can not be played. Share page. Copy link. About sharing. Related"
-        " topics. Follow. Read description. Published 1 day ago. Subsection.",
-        "This content is not available in your location. There was an error."
-        " England provide emphatic backing for the head coach as they score seven"
-        " tries. Available to UK users only. Read more about the match report.",
-    ],
+# What the article is about, as its page declares it.
+TITLE = "Le Sénat adopte le budget de la Sécurité sociale"
+DESCRIBED = (
+    '<meta property="og:description" content="Le Sénat adopte le budget de la'
+    ' Sécurité sociale après une longue nuit de débats">'
 )
-def test_a_known_notice_falls_back_to_even_the_shortest_feed_text(world, notice):
+NOTICES = [
+    "JavaScript is disabled in your browser. Please enable JavaScript to proceed."
+    " A required part of this site couldn't load. This may be due to a browser"
+    " extension, network issues, or browser settings. Please check your"
+    " connection, disable any ad blockers, or try using a different browser.",
+    "Pour lire cette vidéo, activez JavaScript dans votre navigateur. Cette vidéo"
+    " ne peut pas être lue. Partager la page. Copier le lien. Sujets associés."
+    " Suivre. Lire la description. Publié il y a un jour. Sous-rubrique.",
+    "This content is not available in your location. There was an error."
+    " England provide emphatic backing for the head coach as they score seven"
+    " tries. Available to UK users only. Read more about the match report.",
+]
+
+
+@pytest.mark.parametrize("notice", NOTICES)
+def test_a_notice_unlike_its_description_falls_back_to_the_shortest_feed_text(
+    world, notice
+):
     # A photo caption: too few words to compare the page with.
-    item_id = add_item(world.db, add_source(world.db), content="<p>Au Sénat.</p>")
-    stub = page(f"<p>{notice}</p>")
+    item_id = add_item(
+        world.db, add_source(world.db), title=TITLE, content="<p>Au Sénat.</p>"
+    )
+    stub = page(f"<p>{notice}</p>", head=DESCRIBED)
 
     world.run(Site({ARTICLE_URL: httpx2.Response(200, headers=HTML, content=stub)}))
 
@@ -1300,24 +1313,254 @@ def test_a_known_notice_falls_back_to_even_the_shortest_feed_text(world, notice)
     assert (text["content_from"], text["text"]) == ("fallback", "Au Sénat.")
 
 
-def test_a_known_notice_without_feed_text_is_title_only(world):
-    item_id = add_item(world.db, add_source(world.db))
+def test_a_notice_unlike_its_description_without_feed_text_is_title_only(world):
+    item_id = add_item(world.db, add_source(world.db), title=TITLE)
     notice = "To use the Mastodon web application, please enable JavaScript. " * 4
-    stub = page(f"<p>{notice}</p>")
+    stub = page(f"<p>{notice}</p>", head=DESCRIBED)
 
     world.run(Site({ARTICLE_URL: httpx2.Response(200, headers=HTML, content=stub)}))
 
     assert stored(world.db, item_id)["content_from"] == "none"
 
 
-def test_a_long_article_that_quotes_a_notice_stays(world):
-    item_id = add_item(world.db, add_source(world.db), content="<p>Au Sénat.</p>")
-    body = "<p>The page said: please enable JavaScript to proceed.</p>" + "".join(
-        f"<p>Paragraph {n}. {PARAGRAPH}</p>" for n in range(8)
+def test_a_notice_without_description_or_feed_words_stays(world):
+    # The accepted gap: nothing to compare it with, and no phrase is looked for.
+    item_id = add_item(
+        world.db, add_source(world.db), title=TITLE, content="<p>Au Sénat.</p>"
     )
+    stub = page(f"<p>{NOTICES[0]}</p>")
+
+    world.run(Site({ARTICLE_URL: httpx2.Response(200, headers=HTML, content=stub)}))
+
+    assert stored(world.db, item_id)["content_from"] == "page"
+
+
+def test_a_site_wide_description_can_t_tell(world):
+    # It shares no word with the title: a short post on such a site stays.
+    item_id = add_item(
+        world.db, add_source(world.db), title=TITLE, content="<p>Au Sénat.</p>"
+    )
+    generic = '<meta name="description" content="News and analysis from the blog">'
+    stub = page(f"<p>{NOTICES[0]}</p>", head=generic)
+
+    world.run(Site({ARTICLE_URL: httpx2.Response(200, headers=HTML, content=stub)}))
+
+    assert stored(world.db, item_id)["content_from"] == "page"
+
+
+def test_a_short_page_that_shares_its_descriptions_words_stays(world):
+    item_id = add_item(
+        world.db, add_source(world.db), title=TITLE, content="<p>Au Sénat.</p>"
+    )
+    body = (
+        "<p>Le Sénat adopte le budget de la Sécurité sociale au petit matin, après"
+        " une longue nuit de débats sur les retraites et les hôpitaux. Le texte"
+        " repart maintenant à l'Assemblée nationale pour une lecture finale.</p>"
+    )
+    short = page(body, head=DESCRIBED)
+
+    world.run(Site({ARTICLE_URL: httpx2.Response(200, headers=HTML, content=short)}))
+
+    assert stored(world.db, item_id)["content_from"] == "page"
+
+
+def test_a_long_article_unlike_its_description_stays(world):
+    item_id = add_item(
+        world.db, add_source(world.db), title=TITLE, content="<p>Au Sénat.</p>"
+    )
+    body = "".join(f"<p>Paragraph {n}. {PARAGRAPH}</p>" for n in range(8))
 
     world.run(
-        Site({ARTICLE_URL: httpx2.Response(200, headers=HTML, content=page(body))})
+        Site(
+            {
+                ARTICLE_URL: httpx2.Response(
+                    200, headers=HTML, content=page(body, head=DESCRIBED)
+                )
+            }
+        )
     )
 
     assert stored(world.db, item_id)["content_from"] == "page"
+
+
+def test_a_feed_text_with_words_is_compared_rather_than_the_description(world):
+    # The page shares the feed's words, not the description's: the feed decides.
+    feed = f"<p>{PARAGRAPH}</p>"
+    item_id = add_item(world.db, add_source(world.db), content=feed)
+    short = page(f"<p>{PARAGRAPH} {SECOND}</p><p>{SECOND}</p>", head=DESCRIBED)
+
+    world.run(Site({ARTICLE_URL: httpx2.Response(200, headers=HTML, content=short)}))
+
+    assert stored(world.db, item_id)["content_from"] == "page"
+
+
+# Blocked pages
+
+
+def blocked(db, item_id):
+    [reason] = db.execute(
+        "SELECT page_blocked FROM items WHERE id = ?", (item_id,)
+    ).fetchone()
+    return reason
+
+
+def json_ld(data: object) -> str:
+    return f'<script type="application/ld+json">{json.dumps(data)}</script>'
+
+
+NOT_FREE = json_ld(
+    {
+        "@context": "https://schema.org",
+        "@type": "NewsArticle",
+        "isAccessibleForFree": False,
+    }
+)
+TEASER = f"<p>{PARAGRAPH}</p><p>{SECOND}</p>"
+WHOLE = "".join(f"<p>Paragraph {n}. {PARAGRAPH} {SECOND}</p>" for n in range(4))
+
+
+def test_a_declared_paywall_shows_a_longer_feed_text_and_is_not_asked_again(world):
+    # The feed carries more than the teaser, though not twice as much.
+    feed = f"<p>{PARAGRAPH}</p><p>{SECOND}</p><p>{SECOND} {PARAGRAPH}</p>"
+    item_id = add_item(world.db, add_source(world.db), content=feed)
+    teaser = page(TEASER, head=NOT_FREE)
+
+    world.run(Site({ARTICLE_URL: httpx2.Response(200, headers=HTML, content=teaser)}))
+
+    assert stored(world.db, item_id)["content_from"] == "fallback"
+    assert blocked(world.db, item_id) == "paywall"
+    assert retry(world.db, item_id) == (None, 0)
+
+
+@pytest.mark.parametrize(
+    "markup",
+    [
+        json_ld(
+            {
+                "@context": "https://schema.org",
+                "@graph": [
+                    {"@type": "WebSite", "name": "Le Journal"},
+                    {"@type": "NewsArticle", "isAccessibleForFree": "False"},
+                ],
+            }
+        ),
+        json_ld([{"@type": "NewsArticle", "isAccessibleForFree": "false"}]),
+        '<meta itemprop="isAccessibleForFree" content="false">',
+    ],
+)
+def test_a_declared_paywall_keeps_a_longer_page_text(world, markup):
+    item_id = add_item(world.db, add_source(world.db), content=f"<p>{PARAGRAPH}</p>")
+    teaser = page(TEASER, head=markup)
+
+    world.run(Site({ARTICLE_URL: httpx2.Response(200, headers=HTML, content=teaser)}))
+
+    assert stored(world.db, item_id)["content_from"] == "page"
+    assert blocked(world.db, item_id) == "paywall"
+
+
+def test_a_page_that_holds_its_gated_part_is_not_marked(world):
+    item_id = add_item(world.db, add_source(world.db), content=f"<p>{PARAGRAPH}</p>")
+    markup = json_ld(
+        {
+            "@type": "NewsArticle",
+            "isAccessibleForFree": False,
+            "hasPart": {
+                "@type": "WebPageElement",
+                "isAccessibleForFree": False,
+                "cssSelector": ".paid",
+            },
+        }
+    )
+    whole = page(f"<div class='body paid'>{WHOLE}</div>", head=markup)
+
+    world.run(Site({ARTICLE_URL: httpx2.Response(200, headers=HTML, content=whole)}))
+
+    assert stored(world.db, item_id)["content_from"] == "page"
+    assert blocked(world.db, item_id) is None
+
+
+def test_a_gated_part_missing_from_the_page_is_a_paywall(world):
+    item_id = add_item(world.db, add_source(world.db), content=f"<p>{PARAGRAPH}</p>")
+    markup = json_ld(
+        {
+            "@type": "NewsArticle",
+            "isAccessibleForFree": False,
+            "hasPart": [{"isAccessibleForFree": False, "cssSelector": ".paid"}],
+        }
+    )
+    teaser = page(f"{TEASER}<div class='paid'></div>", head=markup)
+
+    world.run(Site({ARTICLE_URL: httpx2.Response(200, headers=HTML, content=teaser)}))
+
+    assert blocked(world.db, item_id) == "paywall"
+
+
+@pytest.mark.parametrize(
+    "markup",
+    [
+        json_ld({"@type": "NewsArticle", "isAccessibleForFree": True}),
+        '<script type="application/ld+json">{"isAccessibleForFree": false</script>',
+        # Nested past the JSON parser's limit, or past any article's.
+        f'<script type="application/ld+json">{"[" * 5000}</script>',
+        json_ld([[[{"isAccessibleForFree": False}]]]),
+        "",
+    ],
+)
+def test_a_free_or_unreadable_declaration_is_no_paywall(world, markup):
+    item_id = add_item(world.db, add_source(world.db))
+
+    world.run(
+        Site(
+            {
+                ARTICLE_URL: httpx2.Response(
+                    200, headers=HTML, content=page(WHOLE, head=markup)
+                )
+            }
+        )
+    )
+
+    assert stored(world.db, item_id)["content_from"] == "page"
+    assert blocked(world.db, item_id) is None
+
+
+@pytest.mark.parametrize(
+    ("answer", "reason"),
+    [(401, "paywall"), (402, "paywall"), (451, "region")],
+)
+def test_a_blocking_answer_is_recorded_and_not_asked_again(world, answer, reason):
+    item_id = add_item(world.db, add_source(world.db), content=f"<p>{PARAGRAPH}</p>")
+
+    world.run(Site({ARTICLE_URL: httpx2.Response(answer, headers=HTML)}))
+
+    assert stored(world.db, item_id)["content_from"] == "fallback"
+    assert blocked(world.db, item_id) == reason
+    assert retry(world.db, item_id) == (None, 0)
+
+
+@pytest.mark.parametrize("status", [200, 403])
+def test_a_bot_check_has_no_text_and_is_asked_again(world, status):
+    item_id = add_item(world.db, add_source(world.db), content=f"<p>{PARAGRAPH}</p>")
+    check = httpx2.Response(
+        status, headers={**HTML, "cf-mitigated": "challenge"}, content=page(WHOLE)
+    )
+
+    run_at(world, Site({ARTICLE_URL: check}), Clock())
+
+    assert stored(world.db, item_id)["content_from"] == "fallback"
+    assert blocked(world.db, item_id) == "challenge"
+    assert retry(world.db, item_id) == (db_time(NOW + 30 * MINUTE), 1)
+
+
+def test_a_page_read_at_another_try_clears_the_bot_check(world):
+    item_id = add_item(world.db, add_source(world.db), content=f"<p>{PARAGRAPH}</p>")
+    check = httpx2.Response(403, headers={**HTML, "cf-mitigated": "challenge"})
+    site = Site({ARTICLE_URL: check})
+    clock = Clock()
+    run_at(world, site, clock)
+
+    site.answers[ARTICLE_URL] = OK
+    clock.now += 30 * MINUTE
+    run_at(world, site, clock)
+
+    assert stored(world.db, item_id)["content_from"] == "page"
+    assert blocked(world.db, item_id) is None

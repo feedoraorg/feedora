@@ -37,14 +37,29 @@ export function isWebUrl(url: string): boolean {
 	return /^https?:\/\//i.test(url);
 }
 
-export type Note = "pending" | "titleOnly" | "pdf" | "shortened" | "removed";
+export type Note =
+	| "pending"
+	| "titleOnly"
+	| "pdf"
+	| "shortened"
+	| "removed"
+	| "paywall"
+	| "challenge"
+	| "region";
 
-/** What the reader says about the article's text, if anything. */
+/** What the reader says about the article's text, if anything: why the page
+    gave only a part of it, when the page said, in place of "Shortened". */
 export function textNote(
-	item: Pick<Item, "content_from" | "expected_seconds" | "text_removed">,
+	item: Pick<
+		Item,
+		"content_from" | "expected_seconds" | "text_removed" | "page_blocked"
+	>,
 ): Note | null {
 	// Keep article text removed it; Re-fetch article brings it back.
 	if (item.text_removed) return "removed";
+	// Use feed text keeps the page's reason, which no longer explains the text.
+	if (item.page_blocked && item.content_from !== "feed")
+		return item.page_blocked;
 	switch (item.content_from) {
 		case null:
 			return "pending";

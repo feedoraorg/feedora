@@ -135,6 +135,7 @@ test("the reader takes the article's declared language", async ({ page }) => {
 		text: "今年的會議討論了新的編譯器。",
 		content_from: "page",
 		text_removed: false,
+		page_blocked: null,
 		has_feed_text: false,
 		lang: "zh-TW",
 		expected_seconds: 4,

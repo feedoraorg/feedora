@@ -247,6 +247,7 @@ function article(id: number, sources: Source[]): Item {
 		text: "Some text.",
 		content_from: "page",
 		text_removed: false,
+		page_blocked: null,
 		has_feed_text: false,
 		lang: "en",
 		expected_seconds: 10,

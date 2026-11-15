@@ -37,7 +37,11 @@ async def refetch(
     if page is None or not page.markdown:
         raise Problem(502, "page_unavailable", "The page gave no text.")
     return _write(
-        request, session, item_id, title, Text("page", page.markdown, page.lang)
+        request,
+        session,
+        item_id,
+        title,
+        Text("page", page.markdown, page.lang, blocked=page.blocked),
     )
 
 

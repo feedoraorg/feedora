@@ -248,6 +248,13 @@ def test_a_page_with_no_text_is_title_only_and_a_pdf_takes_its_file_name(run, ca
         ("ftp://news.example.com/a", None, "unsupported_url"),
         ("not a url", None, "unsupported_url"),
         (PAGE_URL, httpx2.Response(404), "source_unreachable"),
+        (
+            PAGE_URL,
+            httpx2.Response(
+                200, headers={**HTML, "cf-mitigated": "challenge"}, content=STORY
+            ),
+            "source_unreachable",
+        ),
         (PAGE_URL, httpx2.Response(200, headers=XML, content=b"<rss/>"), "not_a_page"),
         (
             PAGE_URL,

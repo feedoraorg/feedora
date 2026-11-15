@@ -137,6 +137,7 @@ export type Item = {
 	text: string | null;
 	content_from: "page" | "feed" | "fallback" | "none" | "pdf" | null;
 	text_removed: boolean;
+	page_blocked: "paywall" | "challenge" | "region" | null;
 	has_feed_text: boolean;
 	lang: string | null;
 	expected_seconds: number;
