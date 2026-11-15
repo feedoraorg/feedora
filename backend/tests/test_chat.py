@@ -309,7 +309,14 @@ def test_an_error_stores_nothing(app, run, asgi_get):
     status, answer, chat = run(body)
     assert status == 200
     assert answer == [
-        ("error", {"code": "ai_spending_limit", "detail": answer[0][1]["detail"]})
+        (
+            "error",
+            {
+                "code": "ai_spending_limit",
+                "detail": answer[0][1]["detail"],
+                "said": "No credit",
+            },
+        )
     ]
     assert chat["messages"] == []
 

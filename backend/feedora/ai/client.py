@@ -35,6 +35,7 @@ import httpx2
 from feedora.ai.limits import Priority, ProviderLimits
 from feedora.core.http import USER_AGENT
 from feedora.core.problems import Problem
+from feedora.items.storage import one_line
 
 CONNECT_TIMEOUT = 10.0
 # Between two reads of a body: the idle limit of a stream (§11.1).
@@ -63,6 +64,8 @@ IDLE_TIMEOUT = 60.0
 MAX_STREAM_BYTES = 4 * 1024 * 1024
 # Read of an error answer, to tell an unknown model.
 MAX_ERROR_BYTES = 64 * 1024
+# Of a provider's own reason, as shown after Feedora's message.
+MAX_SAID_LENGTH = 300
 # The message, code or type of a 400, 404 or 422 answer that says the model is
 # unknown, as OpenAI, OpenRouter, Gemini, Anthropic and Ollama word it.
 UNKNOWN_MODEL = re.compile(
@@ -100,9 +103,15 @@ class ProviderError(Problem):
     """The provider couldn't be used. Answered as 502: the request itself was
     fine, and a 401 would read as Feedora's own sign-in."""
 
-    def __init__(self, code: str, detail: str, retry_after: int | None = None):
+    def __init__(
+        self,
+        code: str,
+        detail: str,
+        retry_after: int | None = None,
+        said: str | None = None,
+    ):
         headers = {"Retry-After": str(retry_after)} if retry_after else None
-        super().__init__(502, code, detail, headers)
+        super().__init__(502, code, detail, headers, said)
         self.retry_after = retry_after
 
 
@@ -302,15 +311,19 @@ async def _check_completion(
 ) -> None:
     if response.is_success:
         return
-    if response.status_code in (400, 404, 413, 422, 429):
+    if response.status_code in (400, 402, 404, 413, 422, 429):
         try:
             body = await _read_capped(response, MAX_ERROR_BYTES)
         except (TimeoutError, httpx2.HTTPError):
-            # A 429 still pauses the provider without its body.
-            if response.status_code != 429:
+            # A 429 still pauses the provider without its body, and a 402 is
+            # still a refusal for credit.
+            if response.status_code not in (402, 429):
                 raise
             body = b""
-        error = _error_text(_json(body))
+        answer = _json(body)
+        if response.status_code == 402:
+            raise _spending_limit(_said(answer))
+        error = _error_text(answer)
         if response.status_code == 429:
             if "insufficient_quota" in error:
                 raise _spending_limit()
@@ -342,6 +355,17 @@ def _named_error(error: str) -> ProviderError | None:
     if TOO_LONG.search(error):
         return _too_long()
     return None
+
+
+def _said(error: Any) -> str | None:
+    """An error answer's message, such as why a provider refused for credit
+    (OpenRouter: the output it would have to set aside), on one line and
+    cut: only the `message` field, never the request it may echo."""
+    found = error.get("error", error) if isinstance(error, dict) else None
+    message = found.get("message") if isinstance(found, dict) else None
+    if not isinstance(message, str):
+        return None
+    return one_line(message)[:MAX_SAID_LENGTH] or None
 
 
 def _error_text(error: Any) -> str:
@@ -440,7 +464,8 @@ async def _deltas(
 
 def _stream_error(chunk: dict, detail: str) -> ProviderError:
     """The error an error chunk names, else `ai_bad_response` with `detail`:
-    its text isn't relayed, since only fixed messages reach the user."""
+    its text isn't relayed: only fixed messages reach the user, and a 402's
+    reason, as `said` (`_said`)."""
     return _named_error(_error_text(chunk)) or _bad_response(detail)
 
 
@@ -620,11 +645,13 @@ def _price(value: Any) -> float | None:
     return round(per_token * PER_MILLION, 6)
 
 
-def _spending_limit() -> ProviderError:
-    """Permanent: never retried, and the provider isn't paused."""
+def _spending_limit(said: str | None = None) -> ProviderError:
+    """Permanent: never retried, and the provider isn't paused. `said` is the
+    provider's own reason, when it gave one."""
     return ProviderError(
         "ai_spending_limit",
         "It refused: spending limit or credit reached at the provider.",
+        said=said,
     )
 
 

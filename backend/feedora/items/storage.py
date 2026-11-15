@@ -248,9 +248,15 @@ def primary_subtag(tag: str | None) -> str | None:
 
 _CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]+")
 """Unicode's control characters (`Cc`), line breaks and tabs among them."""
+_INVISIBLE = re.compile("[\u200b\ufeff\u202a-\u202e\u2066-\u2069]+")
+"""The invisible characters that can hide or reorder text: the zero-width
+space, U+FEFF, and the bidi embeddings, overrides and isolates. The joiners,
+which emoji and some scripts need, and the direction marks, which can't
+reverse a run of text, stay."""
 
 
 def one_line(text: str) -> str:
     """A title as one line of plain text: without control characters, such as a
-    NUL from a pasted address, and with each run of spaces as one."""
-    return " ".join(_CONTROL.sub(" ", text).split())
+    NUL from a pasted address, or invisible ones that hide or reverse part of
+    it, and with each run of spaces as one."""
+    return " ".join(_CONTROL.sub(" ", _INVISIBLE.sub("", text)).split())

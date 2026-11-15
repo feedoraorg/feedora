@@ -233,7 +233,7 @@ async def _stream(
         if not answer_text("".join(parts)):
             raise ProviderError("ai_bad_response", "The model wrote nothing.")
     except Problem as error:
-        yield event("error", {"code": error.code, "detail": error.detail})
+        yield event("error", error.fields())
         return
     except (asyncio.CancelledError, GeneratorExit):
         # Stopped: the client left. Kept once the provider took the call and
@@ -245,7 +245,7 @@ async def _stream(
     try:
         _save(db, conversation, answer)
     except _Changed as error:
-        yield event("error", {"code": error.code, "detail": error.detail})
+        yield event("error", error.fields())
         return
     except sqlite3.Error as error:
         log.error("Chat answer not stored", extra={"fields": {"error": error}})

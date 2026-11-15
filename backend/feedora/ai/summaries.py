@@ -222,7 +222,7 @@ async def stream_summary(
         if not text:
             raise ProviderError("ai_bad_response", "The model wrote nothing.")
     except Problem as error:
-        yield event("error", {"code": error.code, "detail": error.detail})
+        yield event("error", error.fields())
         return
     try:
         summary = _store(db, usage, written, text)

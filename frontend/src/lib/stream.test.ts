@@ -29,4 +29,10 @@ test("streamError reads an error event as api() reads a problem", () => {
 	const other = streamError({ code: "something_new", detail: "It broke." });
 	expect([other.code, other.message]).toEqual(["something_new", "It broke."]);
 	expect(streamError(null).code).toBe("unknown");
+	const said = streamError({
+		code: "something_new",
+		detail: "No.",
+		said: "Why",
+	});
+	expect(said.message).toBe("No. It said: “Why”");
 });

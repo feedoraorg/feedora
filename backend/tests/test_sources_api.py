@@ -335,6 +335,22 @@ def test_a_discussion_thread_is_no_feed_without_fetching(run, call, url):
     assert site.asked == []
 
 
+@pytest.mark.parametrize(
+    "url",
+    ["https://news.ycombinator.com/item?id=abc", "https://news.ycombinator.com/item"],
+)
+def test_a_thread_address_without_a_post_is_refused_without_fetching(run, call, url):
+    site = Site({})
+
+    async def body(db, headers):
+        return await call(headers, "POST", "/api/sources/preview", {"url": url})
+
+    status, problem = run(site, body)
+    # Nothing to save as an article either.
+    assert (status, problem["code"]) == (422, "no_post")
+    assert site.asked == []
+
+
 def test_a_page_without_a_feed_is_no_feed_found(run, call):
     site = Site(
         {"https://example.com/": httpx2.Response(200, headers=HTML, content=page(""))}

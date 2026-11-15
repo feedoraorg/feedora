@@ -297,7 +297,7 @@ test("a failed discussion summary says why, with Retry", async ({ page }) => {
 	await menu.getByRole("menuitem", { name: "Summarize discussion" }).click();
 	const part = discussionPart(page);
 	await expect(part.getByRole("alert")).toHaveText(
-		"The discussion's site didn't answer. Try again.",
+		"Hacker News didn't answer. Try again.",
 	);
 	await expectAccessibleInBothSchemes(page, {
 		screenshot: "discussion-summary-error",
@@ -307,7 +307,9 @@ test("a failed discussion summary says why, with Retry", async ({ page }) => {
 	await expect(part.getByRole("alert")).toHaveCount(0);
 });
 
-test("a thread removed from its site says so", async ({ page }) => {
+test("a thread removed from its site says so, without Retry", async ({
+	page,
+}) => {
 	await serve(page, ITEM, [
 		{
 			body: failed(
@@ -319,9 +321,15 @@ test("a thread removed from its site says so", async ({ page }) => {
 	await page.goto("/item/1");
 	const menu = await openMenu(page);
 	await menu.getByRole("menuitem", { name: "Summarize discussion" }).click();
-	await expect(discussionPart(page).getByRole("alert")).toContainText(
-		"This discussion was removed from its site.",
+	const part = discussionPart(page);
+	await expect(part.getByRole("alert")).toHaveText(
+		"This discussion was removed from Hacker News.",
 	);
+	// The site won't bring it back.
+	await expect(part.getByRole("button", { name: "Retry" })).toHaveCount(0);
+	await expectAccessibleInBothSchemes(page, {
+		screenshot: "discussion-summary-removed",
+	});
 });
 
 test("a big discussion asks first, with its size, then runs or is left", async ({

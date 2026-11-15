@@ -25,7 +25,7 @@ import trafilatura
 from lxml.html import HtmlElement
 from trafilatura.utils import load_html
 
-from feedora.ai.discussion import thread_at
+from feedora.ai.discussion import NoPost, thread_at
 from feedora.core.db import db_time, transaction
 from feedora.core.http import Fetcher, FetchError, Purpose, UnsupportedContentType
 from feedora.core.problems import Problem
@@ -109,8 +109,9 @@ class _Read:
 
 async def save_page(db: sqlite3.Connection, fetcher: Fetcher, url: str) -> Saved:
     """Saves the page at the http(s) `url`, or the post of the discussion thread
-    it is. Raises PageError, ValueError for a URL that isn't http(s). The
-    caller wakes the extract loop when `known`, for an article a filter hid."""
+    it is. Raises PageError, NoPost for a thread link without one, ValueError
+    for a URL that isn't http(s). The caller wakes the extract loop when
+    `known`, for an article a filter hid."""
     url_key(url)
     if (thread := thread_at(url)) is None:
         return await _save(db, fetcher, url, None)
@@ -120,7 +121,7 @@ async def save_page(db: sqlite3.Connection, fetcher: Fetcher, url: str) -> Saved
     except Problem as error:
         raise Unreachable(error.detail) from error
     if post is None:
-        raise Unreachable(f"{site.name} has no post at this address.")
+        raise NoPost(f"{site.name} has no post at this address.")
     assert post.comments_url is not None
     if _links_away(post):
         return await _save(db, fetcher, post.url, post.comments_url, post.title)
@@ -131,12 +132,13 @@ async def save_page(db: sqlite3.Connection, fetcher: Fetcher, url: str) -> Saved
 def _links_away(post: Entry) -> bool:
     """Whether the post links to a page of its own to save, rather than being
     its own article: a link back to a discussion thread, its own or another,
-    or one Feedora can't key, leaves the post as the article."""
-    if thread_at(post.url) is not None:
-        return False
+    a thread address that names no post, or one Feedora can't key, leaves
+    the post as the article."""
     try:
+        if thread_at(post.url) is not None:
+            return False
         return url_key(post.url) != url_key(post.comments_url or "")
-    except ValueError:
+    except (NoPost, ValueError):
         return False
 
 

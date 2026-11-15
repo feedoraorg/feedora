@@ -25,7 +25,8 @@ type Options<P extends keyof paths, M> = {
 };
 
 /** A failed request; `message` is the UI string for `code`, else the server's
- * English `detail`. `network_error` means Feedora can't be reached.
+ * English `detail`, then another service's own words about it, if any.
+ * `network_error` means Feedora can't be reached.
  * `retryAfter`: the seconds to wait before trying again, when the server says. */
 export class ApiError extends Error {
 	constructor(
@@ -93,16 +94,32 @@ export async function failure(response: Response): Promise<ApiError> {
 	const problem =
 		(isProblem && (await response.json().catch(() => null))) || {};
 	const code = typeof problem.code === "string" ? problem.code : "unknown";
-	const detail =
-		typeof problem.detail === "string" ? problem.detail : t("error.unknown");
-	const key = `error.${code}`;
 	// Seconds only: Feedora never sends an HTTP date.
 	const wait = response.headers.get("Retry-After") ?? "";
 	const retryAfter = /^\d{1,9}$/.test(wait) ? Number(wait) : null;
 	return new ApiError(
 		response.status,
 		code,
-		hasMessage(key) ? t(key) : detail,
+		problemMessage(code, problem.detail, problem.said),
 		retryAfter,
 	);
+}
+
+/** The UI string for a problem's `code`, else its English `detail`, followed
+    by `said`, another service's own words, such as an AI provider's reason
+    for a refusal, quoted as they are (architecture §16). */
+export function problemMessage(
+	code: string,
+	detail: unknown,
+	said: unknown,
+): string {
+	const key = `error.${code}`;
+	const message = hasMessage(key)
+		? t(key)
+		: typeof detail === "string"
+			? detail
+			: t("error.unknown");
+	return typeof said === "string" && said
+		? `${message} ${t("error.said", { said })}`
+		: message;
 }

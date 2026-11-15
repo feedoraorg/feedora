@@ -5,6 +5,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 
+from feedora.ai.discussion import NoPost
 from feedora.auth.sessions import Session, require_session
 from feedora.core.problems import Problem
 from feedora.items.extraction import EXTRACT_JOB
@@ -48,6 +49,8 @@ async def save(
         raise Problem(
             422, "unsupported_url", "Paste the address of a web page."
         ) from error
+    except NoPost as error:
+        raise Problem(422, "no_post", str(error)) from error
     except Unreachable as error:
         raise Problem(502, "source_unreachable", str(error)) from error
     except NotAPage as error:

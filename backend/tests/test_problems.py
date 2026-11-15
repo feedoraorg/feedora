@@ -20,6 +20,9 @@ def app(tmp_path):
     def conflict():
         raise Problem(409, "source_exists", "This feed is already a source.")
 
+    def refused():
+        raise Problem(502, "ai_spending_limit", "It refused.", said="No credit.")
+
     def page(limit: int = Query(le=50)):
         return {"limit": limit}
 
@@ -31,6 +34,7 @@ def app(tmp_path):
 
     app.router.routes[:0] = [
         APIRoute("/api/conflict", conflict),
+        APIRoute("/api/refused", refused),
         APIRoute("/api/page", page),
         APIRoute("/api/odd/{status}", odd),
         APIRoute("/api/crash", crash),
@@ -62,6 +66,17 @@ def test_a_raised_problem_keeps_its_status_code_and_detail(get):
         "status": 409,
         "code": "source_exists",
         "detail": "This feed is already a source.",
+    }
+
+
+def test_another_service_s_own_words_come_as_said(get):
+    reply = get("/api/refused")
+    assert json.loads(reply.body) == {
+        "title": "Bad Gateway",
+        "status": 502,
+        "code": "ai_spending_limit",
+        "detail": "It refused.",
+        "said": "No credit.",
     }
 
 

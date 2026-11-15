@@ -62,6 +62,7 @@ export function SummaryCard({
 	url,
 	article,
 	discussion,
+	site,
 	onSummarizeDiscussion,
 	lang,
 	isFolded,
@@ -75,6 +76,8 @@ export function SummaryCard({
 	article: SummaryPart<ArticleSummary>;
 	/** Null without a discussion thread or a stored discussion summary. */
 	discussion: SummaryPart<DiscussionSummary> | null;
+	/** The name of the discussion's site, such as Hacker News, if known. */
+	site?: string;
 	onSummarizeDiscussion: (() => void) | undefined;
 	/** The output language a new summary is written in. */
 	lang: string | undefined;
@@ -121,6 +124,7 @@ export function SummaryCard({
 					kind="discussion"
 					url={url}
 					part={discussion}
+					site={site}
 					hasHeading
 					lang={lang}
 					isFolded={isFolded}
@@ -156,12 +160,34 @@ function Regenerate({
 	);
 }
 
+/** What a failed summary says: a discussion's site by its name, when known,
+    rather than "its site". */
+function failureMessage(
+	kind: SummaryKind,
+	failure: { code: string; message: string },
+	site: string | undefined,
+): string {
+	if (failure.code === "ai_not_configured") {
+		return t(
+			kind === "article" ? "summary.notConfigured" : "discussion.notConfigured",
+		);
+	}
+	if (site && failure.code === "discussion_removed") {
+		return t("discussion.removed", { site });
+	}
+	if (site && failure.code === "discussion_unreachable") {
+		return t("discussion.unreachable", { site });
+	}
+	return failure.message;
+}
+
 /** One summary in the card, under its own heading when the card holds the
     discussion's too. A failure shows even folded: it is never silent. */
 function Part({
 	kind,
 	url,
 	part,
+	site,
 	hasHeading,
 	lang,
 	isFolded,
@@ -170,6 +196,7 @@ function Part({
 	kind: SummaryKind;
 	url: string;
 	part: SummaryPart<ArticleSummary> | SummaryPart<DiscussionSummary>;
+	site?: string;
 	hasHeading: boolean;
 	lang: string | undefined;
 	isFolded: boolean;
@@ -220,16 +247,12 @@ function Part({
 				{failure && (
 					<div className={styles.failure}>
 						<p role="alert" className={styles.error}>
-							{failure.code === "ai_not_configured"
-								? t(
-										kind === "article"
-											? "summary.notConfigured"
-											: "discussion.notConfigured",
-									)
-								: failure.message}
+							{failureMessage(kind, failure, site)}
 							<SetupLinks code={failure.code} />
 						</p>
-						<Button onPress={regenerateHere}>{t("summary.retry")}</Button>
+						{failure.code !== "discussion_removed" && (
+							<Button onPress={regenerateHere}>{t("summary.retry")}</Button>
+						)}
 					</div>
 				)}
 				{asking && !run && (

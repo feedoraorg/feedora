@@ -92,14 +92,17 @@ class Comment:
 @dataclass(frozen=True)
 class Site:
     """A discussion site: its name, for errors, the thread a comments link
-    points to, if it is one of its own, the fetch of a thread's comments, in
+    points to, if it is one of its own, whether a link is one of its thread
+    addresses at all, valid or not, the fetch of a thread's comments, in
     thread order, or None when the site no longer has the thread, and that of
     its post as a feed entry, which Saved pages store (pages/saving.py), None
-    when the site has no such post. A fetch that fails raises
-    `unreachable(site)`."""
+    when the site has no such post. A link to an item of a thread that is no
+    post, such as a comment, gives the post it belongs to. A fetch that fails
+    raises `unreachable(site)`."""
 
     name: str
     thread: Callable[[str], str | None]
+    is_thread_address: Callable[[str], bool]
     fetch: Callable[[Fetcher, "Site", str], Awaitable[list[Comment] | None]]
     post: Callable[[Fetcher, "Site", str], Awaitable[Entry | None]]
 
@@ -244,14 +247,23 @@ async def _fetched(
 
 
 def _error(problem: Problem) -> str:
-    return event("error", {"code": problem.code, "detail": problem.detail})
+    return event("error", problem.fields())
+
+
+class NoPost(Exception):
+    """A discussion site has no post at this address. The message can be shown
+    to the user."""
 
 
 def thread_at(url: str) -> tuple[Site, str] | None:
-    """The discussion site and thread a link is, if it is one."""
+    """The discussion site and thread a link is, if it is one. Raises NoPost
+    for one of a site's thread addresses that names no thread, such as
+    `item?id=abc`: it is no page of its own either."""
     for site in SITES:
         if (key := site.thread(url)) is not None:
             return site, key
+        if site.is_thread_address(url):
+            raise NoPost(f"This {site.name} address names no post.")
     return None
 
 
@@ -283,16 +295,23 @@ STORY_ID_DIGITS = 12
 """Far more than HN's ids need; a longer one is no HN link."""
 
 
-def _hn_story(url: str) -> str | None:
-    """The story id of `https://news.ycombinator.com/item?id=…`."""
+def _hn_item_address(url: str) -> bool:
+    """Whether `url` is HN's item page, `https://news.ycombinator.com/item`,
+    whatever its query."""
     parts = urlsplit(url)
-    if (
-        parts.scheme.lower() not in ("http", "https")
-        or parts.netloc.lower() != SITE
-        or parts.path != "/item"
-    ):
+    return (
+        parts.scheme.lower() in ("http", "https")
+        and parts.netloc.lower() == SITE
+        and parts.path == "/item"
+    )
+
+
+def _hn_story(url: str) -> str | None:
+    """The item id of `https://news.ycombinator.com/item?id=…`, a story or a
+    comment."""
+    if not _hn_item_address(url):
         return None
-    value = parse_qs(parts.query).get("id", [""])[0]
+    value = parse_qs(urlsplit(url).query).get("id", [""])[0]
     if not (value.isascii() and value.isdigit() and len(value) <= STORY_ID_DIGITS):
         return None
     return str(int(value))
@@ -307,8 +326,22 @@ async def _hn_fetch(fetcher: Fetcher, site: Site, story: str) -> list[Comment] |
 
 async def _hn_post(fetcher: Fetcher, site: Site, story: str) -> Entry | None:
     """The story as the HN source kind stores it: its link, else its own text
-    (Ask HN), with the thread as its comments link."""
+    (Ask HN), with the thread as its comments link. The id of a comment gives
+    its story, Algolia's `story_id`."""
     item = await _hn_item(fetcher, site, story)
+    if item is None:
+        return None
+    if (entry := item_entry(item)) is not None:
+        return entry
+    of = item.get("story_id")
+    if (
+        not isinstance(of, int)
+        or isinstance(of, bool)
+        or not 0 < of < 10**STORY_ID_DIGITS
+        or str(of) == story
+    ):
+        return None
+    item = await _hn_item(fetcher, site, str(of))
     return None if item is None else item_entry(item)
 
 
@@ -434,5 +467,7 @@ def unreachable(site: Site) -> Problem:
     )
 
 
-SITES: tuple[Site, ...] = (Site("Hacker News", _hn_story, _hn_fetch, _hn_post),)
+SITES: tuple[Site, ...] = (
+    Site("Hacker News", _hn_story, _hn_item_address, _hn_fetch, _hn_post),
+)
 """The discussion sites, tried in this order on each comments link."""

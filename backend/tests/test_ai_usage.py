@@ -151,6 +151,33 @@ def test_spending_limits_are_permanent_and_never_pause(run, status, fixture):
     # Not a rate limit: both calls reached the provider, which isn't paused.
     assert len(calls) == 2
     assert paused is None
+    # OpenRouter says why: the output it would set aside.
+    if status == 402:
+        assert errors[0].said.startswith("This request requires more credits")
+
+
+def test_a_refusal_for_credit_passes_on_only_the_message_on_one_line(run):
+    long = "Needs\n" + "credit " * 100
+    answer = {"error": {"message": long, "code": 402}, "request": {"prompt": "x"}}
+
+    async def body(db, headers):
+        target = Target(provider(db), "https://ai.example/v1", None, "m")
+        client = Client(
+            transport=httpx2.MockTransport(
+                lambda request: httpx2.Response(402, json=answer)
+            )
+        )
+        with pytest.raises(ProviderError) as error:
+            async with aclosing(
+                call(client, db, SUMMARY, target, MESSAGES, usage=Usage())
+            ) as stream:
+                async for _ in stream:
+                    pass
+        await client.aclose()
+        return error.value.said
+
+    said = run(body)
+    assert said.startswith("Needs credit credit") and len(said) == 300
 
 
 def test_an_ordinary_429_still_pauses(run):
@@ -312,3 +339,27 @@ def test_a_429_whose_body_fails_still_pauses(run):
         return error.value.code, paused
 
     assert run(body) == ("ai_rate_limited", 9)
+
+
+def test_a_402_whose_body_fails_is_still_a_spending_limit(run):
+    async def broken():
+        yield b'{"error":'
+        raise httpx2.ReadError("reset")
+
+    async def body(db, headers):
+        target = Target(provider(db), "https://ai.example/v1", None, "m")
+        client = Client(
+            transport=httpx2.MockTransport(
+                lambda request: httpx2.Response(402, content=broken())
+            )
+        )
+        with pytest.raises(ProviderError) as error:
+            async with aclosing(
+                call(client, db, SUMMARY, target, MESSAGES, usage=Usage())
+            ) as stream:
+                async for _ in stream:
+                    pass
+        await client.aclose()
+        return error.value.code, error.value.said
+
+    assert run(body) == ("ai_spending_limit", None)

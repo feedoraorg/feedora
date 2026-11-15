@@ -1,6 +1,6 @@
 import { apiUrl } from "../app/boot";
-import { ApiError, failure } from "./api";
-import { hasMessage, t } from "./i18n";
+import { ApiError, failure, problemMessage } from "./api";
+import { t } from "./i18n";
 
 export type StreamEvent = { event: string; data: unknown };
 
@@ -34,15 +34,13 @@ export function eventReader(): (chunk: string) => StreamEvent[] {
 
 /** The error an `error` event stands for, as `api()` makes it. */
 export function streamError(data: unknown): ApiError {
-	const { code, detail } = (data ?? {}) as { code?: unknown; detail?: unknown };
+	const { code, detail, said } = (data ?? {}) as {
+		code?: unknown;
+		detail?: unknown;
+		said?: unknown;
+	};
 	const known = typeof code === "string" ? code : "unknown";
-	const key = `error.${known}`;
-	const message = hasMessage(key)
-		? t(key)
-		: typeof detail === "string"
-			? detail
-			: t("error.unknown");
-	return new ApiError(0, known, message);
+	return new ApiError(0, known, problemMessage(known, detail, said));
 }
 
 /** POSTs `body`, if any, as JSON to a streaming route and calls `onEvent`

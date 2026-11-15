@@ -424,6 +424,7 @@ def test_another_discussion_site_needs_only_its_entry(app, run, asgi_get, monkey
             if url.startswith("https://forum.example/t/")
             else None
         ),
+        lambda url: url.startswith("https://forum.example/t/"),
         fetch,
         post=no_post,
     )

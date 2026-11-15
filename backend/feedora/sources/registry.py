@@ -1,6 +1,6 @@
 """The source kinds, and which one a pasted URL is for."""
 
-from feedora.ai.discussion import SITES
+from feedora.ai.discussion import thread_at
 from feedora.sources.hn import HN
 from feedora.sources.kinds import NoFeedFound, SourceKind, UnsupportedUrl
 from feedora.sources.rss import RSS
@@ -20,8 +20,9 @@ def kind_for(url: str) -> SourceKind:
     """The kind a pasted URL is for. Raises UnsupportedUrl, and NoFeedFound for
     a discussion thread, such as an HN item page: one thread is no feed, and
     its site's page would only lead to the site's own feed. It can be saved
-    as an article instead."""
-    if any(site.thread(url) is not None for site in SITES):
+    as an article instead. Raises NoPost for a thread address without one,
+    which can't be saved either."""
+    if thread_at(url) is not None:
         raise NoFeedFound("A discussion thread is no feed: save it as an article.")
     for kind in KINDS:
         if kind.accepts(url):

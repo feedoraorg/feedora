@@ -284,8 +284,16 @@ def test_the_entries_of_one_fetch_are_stored_in_one_transaction(db):
         ("  Two\n  lines\t", "Two lines"),
         ("NUL\x00here", "NUL here"),
         ("C1\x85and DEL\x7f", "C1 and DEL"),
-        # Invisible format characters, such as an emoji's joiner, are kept.
+        # The joiners and direction marks are kept: emoji and scripts need them.
         ("Family 👨\u200d👩", "Family 👨\u200d👩"),
+        (
+            "\u0645\u06cc\u200c\u062e\u0648\u0627\u0645 \u200fv2",
+            "\u0645\u06cc\u200c\u062e\u0648\u0627\u0645 \u200fv2",
+        ),
+        # Those that hide or reverse part of a title are dropped.
+        ("zero\u200bwidth\ufeff", "zerowidth"),
+        ("HN \u202egnp.exe\u202c search", "HN gnp.exe search"),
+        ("\u2066isolate\u2069 d", "isolate d"),
         ("\x00\x01", ""),
     ],
 )

@@ -326,6 +326,8 @@ def test_a_spending_limit_comes_as_an_error_event(app, run):
     [(event, error)] = answer
     assert event == "error"
     assert error["code"] == "ai_spending_limit"
+    # The provider's own words, for the reader to see why.
+    assert error["said"] == "Insufficient credits"
     assert rows == [] and usage == []
 
 

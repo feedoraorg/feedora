@@ -373,6 +373,10 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 									}
 								: null
 						}
+						site={
+							item.sources.find((source) => source.comments_site)
+								?.comments_site ?? undefined
+						}
 						onSummarizeDiscussion={summarizeDiscussion}
 						lang={outputLang}
 						isFolded={isFolded}

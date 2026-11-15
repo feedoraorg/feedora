@@ -29,6 +29,10 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 ### Fixed
 
+- When the AI provider refuses for credit, the message quotes the provider's own reason, such as OpenRouter's "You requested up to 64000 tokens, but can only afford 1200". The extra request JSON's hint says a `max_tokens` there lowers the credit a provider sets aside.
+- Saving a Hacker News comment's link saves the story it belongs to. A thread link that names no post, such as `item?id=abc`, is refused, when saving it and when adding it as a source, instead of saving HN's error page; a post HN doesn't have says so instead of "couldn't be reached".
+- A discussion removed from Hacker News no longer offers Retry, and says "removed from Hacker News", as "Hacker News didn't answer" now does.
+- Titles drop the invisible characters that can hide or reverse part of them (zero-width spaces and bidi overrides); emoji and the joiners some scripts need are kept.
 - An article whose page was refused for a moment, by a rate limit or a site that didn't answer, no longer keeps the feed's summary for good: Feedora asks for the page again 30 minutes later, then 3 hours after that, and shows the feed's text meanwhile.
 - An article whose feed carries its whole text shows it, where the page gives only the opening before a paywall: a feed text at least twice as long as the page's, and long itself, is the one kept.
 - A page that only says "enable JavaScript" or "not available in your location" is no longer kept as the article when the feed gives just a photo caption or a link (some Le Monde articles, BBC videos): the feed's text shows, or the title alone.

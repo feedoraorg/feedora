@@ -73,6 +73,19 @@ test("falls back to the detail for a code without a UI string", async () => {
 	expect(error.message).toBe("query.limit: too big");
 });
 
+test("quotes another service's own words after the message", async () => {
+	const problem = {
+		code: "ai_spending_limit",
+		detail: "It refused.",
+		said: "You can only afford 1200 tokens.",
+	};
+	reply(Response.json(problem, { status: 502, headers: PROBLEM }));
+	const error = await failure(api("get", "/api/status"));
+	expect(error.message).toBe(
+		"Your AI provider refused: spending limit or credit reached. It said: “You can only afford 1200 tokens.”",
+	);
+});
+
 test("keeps the wait a refusal asks for", async () => {
 	const problem = { code: "login_throttled", detail: "Wait." };
 	reply(

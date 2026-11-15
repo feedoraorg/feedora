@@ -16,7 +16,9 @@ MEDIA_TYPE = "application/problem+json"
 
 class Problem(Exception):
     """Raised by a route to answer with a problem, e.g.
-    `Problem(409, "source_exists", "This feed is already a source.")`."""
+    `Problem(409, "source_exists", "This feed is already a source.")`.
+    `said` is another service's own words about it, such as an AI provider's
+    reason for a refusal, which the frontend quotes untranslated."""
 
     def __init__(
         self,
@@ -24,12 +26,20 @@ class Problem(Exception):
         code: str,
         detail: str,
         headers: Mapping[str, str] | None = None,
+        said: str | None = None,
     ) -> None:
         super().__init__(detail)
         self.status = status
         self.code = code
         self.detail = detail
         self.headers = headers
+        self.said = said
+
+    def fields(self) -> dict[str, str]:
+        """The problem's code, detail and `said`, if any, as a stream's
+        `error` event carries them."""
+        said = {"said": self.said} if self.said else {}
+        return {"code": self.code, "detail": self.detail, **said}
 
 
 class ProblemDetails(BaseModel):
@@ -37,6 +47,7 @@ class ProblemDetails(BaseModel):
     status: int
     code: str
     detail: str
+    said: str | None = None
 
 
 # Declared for every route. Inline: a `model` would also list it under
@@ -63,9 +74,10 @@ def install(app: FastAPI, error_headers: Mapping[str, str]) -> None:
 
 
 def _handle(exc: Exception, error_headers: Mapping[str, str]) -> Response:
-    headers = None
+    headers = said = None
     if isinstance(exc, Problem):
         status, code, detail, headers = exc.status, exc.code, exc.detail, exc.headers
+        said = exc.said
     elif isinstance(exc, HTTPException):
         status, headers = exc.status_code, exc.headers
         if status in NO_BODY:
@@ -83,9 +95,14 @@ def _handle(exc: Exception, error_headers: Mapping[str, str]) -> Response:
         # Starlette still raises it after this answer, so it is logged.
         status, code, headers = 500, "internal_error", error_headers
         detail = "The server failed to handle this request."
-    body = ProblemDetails(title=_title(status), status=status, code=code, detail=detail)
+    body = ProblemDetails(
+        title=_title(status), status=status, code=code, detail=detail, said=said
+    )
     return JSONResponse(
-        body.model_dump(), status_code=status, headers=headers, media_type=MEDIA_TYPE
+        body.model_dump(exclude_none=True),
+        status_code=status,
+        headers=headers,
+        media_type=MEDIA_TYPE,
     )
 
 

@@ -16,6 +16,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, Path, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
+from feedora.ai.discussion import NoPost
 from feedora.auth.sessions import Session, require_session
 from feedora.core.db import db_time, snapshot, transaction
 from feedora.core.http import MASK, mask_url
@@ -407,6 +408,8 @@ async def discover(
             return kind, found
     except UnsupportedUrl as error:
         raise Problem(422, "unsupported_url", str(error)) from error
+    except NoPost as error:
+        raise Problem(422, "no_post", str(error)) from error
     except SourceRefused as error:
         raise Problem(502, "source_refused", str(error)) from error
     except SourceUnreachable as error:

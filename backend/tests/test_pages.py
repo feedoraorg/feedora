@@ -610,25 +610,123 @@ def test_a_linked_page_without_a_title_takes_the_post_s(run, call):
 
 
 @pytest.mark.parametrize(
-    "answer",
+    ("answer", "status", "code"),
     [
-        httpx2.Response(404),
-        httpx2.Response(503),
-        # A comment's link: no story to save.
-        hn_item(None, "<p>A comment", title=None, type="comment"),
+        (httpx2.Response(404), 422, "no_post"),
+        # An item that is no story and belongs to none.
+        (hn_item(None, "<p>A comment", title=None, type="comment"), 422, "no_post"),
+        (httpx2.Response(503), 502, "source_unreachable"),
     ],
 )
-def test_a_thread_link_without_a_story_saves_nothing(run, call, answer):
+def test_a_thread_link_without_a_story_saves_nothing(run, call, answer, status, code):
     site = Site({ITEM_API: answer})
 
     async def body(db, headers):
-        status, problem = await call(headers, "POST", "/api/pages", {"url": THREAD_URL})
+        answered, problem = await call(
+            headers, "POST", "/api/pages", {"url": THREAD_URL}
+        )
         count = db.execute("SELECT count(*) FROM items").fetchone()[0]
-        return status, problem, count
+        return answered, problem, count
 
-    status, problem, count = run(site, body)
-    assert (status, problem["code"], count) == (502, "source_unreachable", 0)
+    answered, problem, count = run(site, body)
+    assert (answered, problem["code"], count) == (status, code, 0)
     assert "news.ycombinator.com" not in " ".join(site.asked)
+
+
+def test_a_comment_link_saves_its_story(run, call):
+    comment = httpx2.Response(
+        200,
+        json={"id": 8864, "type": "comment", "text": "<p>Nice", "story_id": 8863},
+        headers={"Content-Type": "application/json"},
+    )
+    site = Site(
+        {
+            "https://hn.algolia.com/api/v1/items/8864": comment,
+            ITEM_API: hn_item(PAGE_URL),
+            PAGE_URL: httpx2.Response(200, headers=HTML, content=STORY),
+        }
+    )
+
+    async def body(db, headers):
+        url = "https://news.ycombinator.com/item?id=8864"
+        status, saved = await call(headers, "POST", "/api/pages", {"url": url})
+        assert status == 200, saved
+        return discussions(db, saved["item_id"])
+
+    assert run(site, body) == [("pages", THREAD_URL)]
+
+
+@pytest.mark.parametrize(
+    ("story", "status", "code"),
+    [
+        (httpx2.Response(404), 422, "no_post"),
+        (httpx2.Response(503), 502, "source_unreachable"),
+    ],
+)
+def test_a_comment_whose_story_is_gone_saves_nothing(run, call, story, status, code):
+    comment = httpx2.Response(
+        200,
+        json={"id": 8864, "type": "comment", "text": "<p>Nice", "story_id": 8863},
+        headers={"Content-Type": "application/json"},
+    )
+    site = Site({"https://hn.algolia.com/api/v1/items/8864": comment, ITEM_API: story})
+
+    async def body(db, headers):
+        url = "https://news.ycombinator.com/item?id=8864"
+        answered, problem = await call(headers, "POST", "/api/pages", {"url": url})
+        count = db.execute("SELECT count(*) FROM items").fetchone()[0]
+        return answered, problem["code"], count
+
+    assert run(site, body) == (status, code, 0)
+
+
+def test_an_item_that_is_its_own_story_is_fetched_once(run, call):
+    item = hn_item(None, "<p>A comment", title=None, type="comment", story_id=8863)
+    site = Site({ITEM_API: item})
+
+    async def body(db, headers):
+        answered, problem = await call(
+            headers, "POST", "/api/pages", {"url": THREAD_URL}
+        )
+        return answered, problem["code"]
+
+    assert run(site, body) == (422, "no_post")
+    assert site.asked.count(ITEM_API) == 1
+
+
+def test_a_post_linking_to_a_thread_address_without_a_post_is_its_own_text(run, call):
+    bad = "https://news.ycombinator.com/item?id=abc"
+    site = Site({ITEM_API: hn_item(bad, "<p>The post's own words")})
+
+    async def body(db, headers):
+        status, saved = await call(headers, "POST", "/api/pages", {"url": THREAD_URL})
+        assert status == 200, saved
+        _, item = await call(headers, "GET", f"/api/items/{saved['item_id']}")
+        return item
+
+    item = run(site, body)
+    assert (item["url"], item["content_from"]) == (THREAD_URL, "feed")
+    assert site.asked == [ITEM_API]
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://news.ycombinator.com/item?id=abc",
+        "https://news.ycombinator.com/item",
+        "https://news.ycombinator.com/item?id=",
+    ],
+)
+def test_a_thread_address_without_a_post_is_refused_unasked(run, call, url):
+    site = Site({})
+
+    async def body(db, headers):
+        status, problem = await call(headers, "POST", "/api/pages", {"url": url})
+        count = db.execute("SELECT count(*) FROM items").fetchone()[0]
+        return status, problem["code"], count
+
+    assert run(site, body) == (422, "no_post", 0)
+    assert site.asked == []
 
 
 def test_another_discussion_site_s_thread_is_saved_from_its_entry(
@@ -651,6 +749,7 @@ def test_another_discussion_site_s_thread_is_saved_from_its_entry(
             if url.startswith("https://forum.example/t/")
             else None
         ),
+        lambda url: url.startswith("https://forum.example/t/"),
         no_comments,
         post,
     )
