@@ -1458,7 +1458,8 @@ def test_a_declared_paywall_keeps_a_longer_page_text(world, markup):
     assert blocked(world.db, item_id) == "paywall"
 
 
-def test_a_page_that_holds_its_gated_part_is_not_marked(world):
+def test_a_teaser_in_the_gated_part_is_still_a_paywall(world):
+    # Publishers put the teaser in the part they name as gated.
     item_id = add_item(world.db, add_source(world.db), content=f"<p>{PARAGRAPH}</p>")
     markup = json_ld(
         {
@@ -1471,27 +1472,11 @@ def test_a_page_that_holds_its_gated_part_is_not_marked(world):
             },
         }
     )
-    whole = page(f"<div class='body paid'>{WHOLE}</div>", head=markup)
-
-    world.run(Site({ARTICLE_URL: httpx2.Response(200, headers=HTML, content=whole)}))
-
-    assert stored(world.db, item_id)["content_from"] == "page"
-    assert blocked(world.db, item_id) is None
-
-
-def test_a_gated_part_missing_from_the_page_is_a_paywall(world):
-    item_id = add_item(world.db, add_source(world.db), content=f"<p>{PARAGRAPH}</p>")
-    markup = json_ld(
-        {
-            "@type": "NewsArticle",
-            "isAccessibleForFree": False,
-            "hasPart": [{"isAccessibleForFree": False, "cssSelector": ".paid"}],
-        }
-    )
-    teaser = page(f"{TEASER}<div class='paid'></div>", head=markup)
+    teaser = page(f"<div class='body paid'>{TEASER}{TEASER}</div>", head=markup)
 
     world.run(Site({ARTICLE_URL: httpx2.Response(200, headers=HTML, content=teaser)}))
 
+    assert stored(world.db, item_id)["content_from"] == "page"
     assert blocked(world.db, item_id) == "paywall"
 
 
@@ -1523,21 +1508,29 @@ def test_a_free_or_unreadable_declaration_is_no_paywall(world, markup):
     assert blocked(world.db, item_id) is None
 
 
-@pytest.mark.parametrize(
-    ("answer", "reason"),
-    [(401, "paywall"), (402, "paywall"), (451, "region")],
-)
-def test_a_blocking_answer_is_recorded_and_not_asked_again(world, answer, reason):
+def test_a_region_block_is_recorded_and_not_asked_again(world):
     item_id = add_item(world.db, add_source(world.db), content=f"<p>{PARAGRAPH}</p>")
 
-    world.run(Site({ARTICLE_URL: httpx2.Response(answer, headers=HTML)}))
+    world.run(Site({ARTICLE_URL: httpx2.Response(451, headers=HTML)}))
 
     assert stored(world.db, item_id)["content_from"] == "fallback"
-    assert blocked(world.db, item_id) == reason
+    assert blocked(world.db, item_id) == "region"
     assert retry(world.db, item_id) == (None, 0)
 
 
-@pytest.mark.parametrize("status", [200, 403])
+@pytest.mark.parametrize("status", [401, 402])
+def test_a_401_or_402_is_a_refusal_not_a_paywall(world, status):
+    # Bot blocks answer them (DataDome, Akamai): the status says no paywall.
+    item_id = add_item(world.db, add_source(world.db), content=f"<p>{PARAGRAPH}</p>")
+
+    world.run(Site({ARTICLE_URL: httpx2.Response(status, headers=HTML)}))
+
+    assert stored(world.db, item_id)["content_from"] == "fallback"
+    assert blocked(world.db, item_id) is None
+    assert retry(world.db, item_id) == (None, 0)
+
+
+@pytest.mark.parametrize("status", [200, 401, 403])
 def test_a_bot_check_has_no_text_and_is_asked_again(world, status):
     item_id = add_item(world.db, add_source(world.db), content=f"<p>{PARAGRAPH}</p>")
     check = httpx2.Response(

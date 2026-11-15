@@ -273,9 +273,9 @@ test("the reader notes texts that aren't the full article", async ({
 		item(2, { content_from: "pdf", text: null, expected_seconds: 0 }),
 		item(3, { content_from: "none", text: null, expected_seconds: 0 }),
 		item(4, { text_removed: true, text: null, expected_seconds: 0 }),
-		item(5, { page_blocked: "paywall", expected_seconds: 90 }),
+		item(5, { page_blocked: "paywall", expected_seconds: 10 }),
 		item(6, { content_from: "fallback", page_blocked: "challenge" }),
-		item(7, { content_from: "none", text: null, page_blocked: "region" }),
+		item(7, { content_from: "fallback", page_blocked: "region" }),
 	]);
 	for (const [id, note] of [
 		[1, "Shortened version · Open original"],

@@ -276,6 +276,20 @@ def test_a_page_that_cant_be_saved_stores_nothing(run, call, url, answer, code):
     assert (problem_code, items, pages) == (code, 0, [])
 
 
+@pytest.mark.parametrize("status", [200, 403])
+def test_saving_a_bot_check_says_so_whatever_its_status(run, call, status):
+    check = httpx2.Response(
+        status, headers={**HTML, "cf-mitigated": "challenge"}, content=STORY
+    )
+
+    async def body(db, headers):
+        return await call(headers, "POST", "/api/pages", {"url": PAGE_URL})
+
+    answered, problem = run(Site({PAGE_URL: check}), body)
+    assert (answered, problem["code"]) == (502, "source_unreachable")
+    assert problem["detail"] == "The site asked for a bot check."
+
+
 def test_saved_pages_is_never_fetched_and_only_renamed_or_deleted(run, call):
     site = Site({PAGE_URL: httpx2.Response(200, headers=HTML, content=STORY)})
 

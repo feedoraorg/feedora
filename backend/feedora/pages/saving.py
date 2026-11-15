@@ -285,11 +285,12 @@ async def _read(fetcher: Fetcher, url: str) -> _Read:
         raise NotAPage("This address isn't a web page.") from error
     except FetchError as error:
         raise Unreachable(f"The page couldn't be fetched: {error}") from error
+    if answer_blocked(fetched.status, fetched.headers) == "challenge":
+        # A bot check is no page to save, whatever its status, and usually
+        # answers 403: it is named before the status is.
+        raise Unreachable("The site asked for a bot check.")
     if not 200 <= fetched.status < 300:
         raise Unreachable(f"The page answered with HTTP {fetched.status}.")
-    if answer_blocked(fetched.status, fetched.headers) == "challenge":
-        # A bot check is no page to save, whatever its status.
-        raise Unreachable("The site asked for a bot check.")
     if fetched.pdf:
         return _Read(fetched.url, _file_name(fetched.url), None, Text("pdf"))
     media_type = fetched.headers.get("Content-Type", "").split(";")[0].strip().lower()

@@ -55,11 +55,20 @@ export function textNote(
 		"content_from" | "expected_seconds" | "text_removed" | "page_blocked"
 	>,
 ): Note | null {
+	const note = textKind(item);
+	// Use feed text keeps the page's reason, which no longer explains the text.
+	return note === "shortened" &&
+		item.page_blocked &&
+		item.content_from !== "feed"
+		? item.page_blocked
+		: note;
+}
+
+function textKind(
+	item: Pick<Item, "content_from" | "expected_seconds" | "text_removed">,
+): Note | null {
 	// Keep article text removed it; Re-fetch article brings it back.
 	if (item.text_removed) return "removed";
-	// Use feed text keeps the page's reason, which no longer explains the text.
-	if (item.page_blocked && item.content_from !== "feed")
-		return item.page_blocked;
 	switch (item.content_from) {
 		case null:
 			return "pending";

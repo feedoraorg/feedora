@@ -25,9 +25,13 @@ test("notes texts that aren't the full article", () => {
 	expect(note("page", 14)).toBe("shortened");
 	expect(note("feed", 15)).toBeNull();
 	expect(note("page", 0, true)).toBe("removed");
-	expect(note("page", 120, false, "paywall")).toBe("paywall");
+	// The page's reason says why a text is short: it replaces "Shortened"
+	// alone, and a whole text gets no note.
+	expect(note("page", 14, false, "paywall")).toBe("paywall");
+	expect(note("page", 120, false, "paywall")).toBeNull();
 	expect(note("fallback", 120, false, "challenge")).toBe("challenge");
-	expect(note("none", 0, false, "region")).toBe("region");
+	expect(note("none", 0, false, "region")).toBe("titleOnly");
+	expect(note("feed", 14, false, "paywall")).toBe("shortened");
 	expect(note("feed", 120, false, "paywall")).toBeNull();
 	expect(note("page", 0, true, "paywall")).toBe("removed");
 });
