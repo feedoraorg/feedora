@@ -512,7 +512,7 @@ def test_a_big_article_asks_first_then_runs_when_confirmed(app, run, asgi_get):
             ),
             max_tokens=200_000,
         )
-        # About 400 KB, 133k tokens: over the limit without prices.
+        # About 400 KB, 133k tokens: over the limit.
         set_text(db, item, "Mot " * 100_000)
         asked = await summarize(app, headers, item)
         before = (stored(db), usage_rows(db).fetchall(), list(sent))
@@ -523,7 +523,7 @@ def test_a_big_article_asks_first_then_runs_when_confirmed(app, run, asgi_get):
     asked, before, ran, article = run(body)
     status, [(event, size)] = asked
     assert (status, event, size["cost"]) == (200, "confirm", None)
-    assert size["tokens"] > 100_000
+    assert size["tokens"] > 50_000
     # Nothing was called or stored before the reader agreed.
     assert before == ([], [], [])
     assert ran[0] == 200 and ran[1][-1][0] == "done"
@@ -532,23 +532,31 @@ def test_a_big_article_asks_first_then_runs_when_confirmed(app, run, asgi_get):
     assert article["summary"]["cost"] is None
 
 
-def test_an_article_asks_by_cost_when_prices_are_set(app, run):
+def test_only_the_input_s_size_decides_whatever_the_prices(app, run):
     async def body(db, headers):
-        # 133k tokens at $0.10 per million is about $0.01: it runs at once.
-        item = set_up(app, answering(), price_in=0.1, price_out=0.5, max_tokens=200_000)
-        set_text(db, item, "Mot " * 100_000)
-        cheap_big = await summarize(app, headers, item)
-        # A short article at $100 per million tokens is over $0.05.
-        set_text(db, item, TEXT)
-        with transaction(db):
-            db.execute("UPDATE ai_models SET price_in = 100.0, price_out = 100.0")
+        # A short article at $100 per million tokens runs at once.
+        item = set_up(
+            app, answering(), price_in=100.0, price_out=100.0, max_tokens=200_000
+        )
         expensive_small = await summarize(app, headers, item)
-        return cheap_big, expensive_small
+        # About 80 KB, 27k tokens, at $0.10 per million: it doesn't ask either.
+        with transaction(db):
+            db.execute("UPDATE ai_models SET price_in = 0.1, price_out = 0.5")
+        set_text(db, item, "Mot " * 20_000)
+        cheap_mid = await summarize(app, headers, item)
+        # About 200 KB, 67k tokens: over 50,000, however cheap.
+        set_text(db, item, "Mot " * 50_000)
+        cheap_big = await summarize(app, headers, item)
+        return expensive_small, cheap_mid, cheap_big
 
-    cheap_big, expensive_small = run(body)
-    assert cheap_big[1][-1][0] == "done"
-    [(event, size)] = expensive_small[1]
-    assert event == "confirm" and size["cost"] > 0.05
+    expensive_small, cheap_mid, cheap_big = run(body)
+    assert expensive_small[1][-1][0] == "done"
+    assert cheap_mid[1][-1][0] == "done"
+    [(event, size)] = cheap_big[1]
+    assert event == "confirm"
+    # The prompt alone, priced at the input price: no output is counted.
+    assert 50_000 < size["tokens"] < 70_000
+    assert size["cost"] == size["tokens"] * 0.1 / 1e6
 
 
 def test_the_summary_shows_what_its_own_call_used(app, run, asgi_get):

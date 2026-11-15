@@ -517,7 +517,7 @@ def test_a_big_discussion_asks_first_then_runs_on_the_same_fetch(app, run, asgi_
     sent, fetched = [], []
 
     async def body(db, headers):
-        # About 400 KB of comments, 133k tokens: over the limit without prices.
+        # About 400 KB of comments, 133k tokens: over the limit.
         set_up(
             app,
             {300: big_thread(300, 400)},
@@ -543,7 +543,7 @@ def test_a_big_discussion_asks_first_then_runs_on_the_same_fetch(app, run, asgi_
     status, [fetching, (event, size)] = asked
     assert fetching == ("step", {"step": "fetching"})
     assert (status, event, size["cost"]) == (200, "confirm", None)
-    assert size["tokens"] > 100_000
+    assert size["tokens"] > 50_000
     # Nothing was called or stored before the reader agreed.
     assert before == ([], (0,))
     assert ran[0] == 200 and ran[1][-1][0] == "done"
@@ -555,17 +555,15 @@ def test_a_big_discussion_asks_first_then_runs_on_the_same_fetch(app, run, asgi_
     assert article["discussion_summary"]["tokens"] == 120_040
 
 
-def test_prices_decide_when_they_are_set(app, run, asgi_get):
+def test_prices_never_decide(app, run, asgi_get):
     async def body(db, headers):
         set_up(app, {300: big_thread(300, 400), 400: THREAD}, max_tokens=200_000)
         item = appear(db, URL, hn(300), 1)
         small = appear(db, "https://example.com/other", hn(400), 2)
-        cheap = (0.1, 0.5)
-        expensive = (100.0, 100.0)
         answers = []
         for (price_in, price_out), item_id in (
-            (cheap, item),
-            (expensive, small),
+            ((0.1, 0.5), item),
+            ((100.0, 100.0), small),
         ):
             with transaction(db):
                 db.execute(
@@ -576,11 +574,11 @@ def test_prices_decide_when_they_are_set(app, run, asgi_get):
         return answers
 
     [cheap_big, expensive_small] = run(body)
-    # 133k tokens at $0.10 per million is about $0.01: under the threshold.
-    assert cheap_big[1][-1][0] == "done"
-    # A small thread at $100 per million output tokens is over it.
-    [_, (event, size)] = expensive_small[1]
-    assert event == "confirm" and size["cost"] > 0.05
+    # 133k tokens asks, however cheap, and costs only its input.
+    [_, (event, size)] = cheap_big[1]
+    assert event == "confirm" and size["cost"] == size["tokens"] * 0.1 / 1e6
+    # A small thread runs at once, however expensive its model.
+    assert expensive_small[1][-1][0] == "done"
 
 
 def test_a_confirmation_without_threads_kept_fetches_them_again(app, run, asgi_get):

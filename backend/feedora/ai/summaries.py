@@ -8,10 +8,9 @@ The answer is a `text/event-stream` of `delta` events (`{"text"}`), then one
 text model, is an ordinary problem response.
 
 A big call asks first, for an article as for a discussion (ai/discussion.py):
-when the prompt would cost more than `ASK_ABOVE_USD`, or, with no prices set,
-send more than `ASK_ABOVE_TOKENS`, the stream's only event is `confirm` with
-its size, and the provider is not called. The same request with `confirmed`
-then runs it."""
+when the prompt is over `ASK_ABOVE_TOKENS`, whatever the model's prices, the
+stream's only event is `confirm` with its size, and the provider is not
+called. The same request with `confirmed` then runs it."""
 
 import logging
 import sqlite3
@@ -49,8 +48,7 @@ log = logging.getLogger(__name__)
 
 router = APIRouter()
 
-ASK_ABOVE_USD = 0.05
-ASK_ABOVE_TOKENS = 100_000
+ASK_ABOVE_TOKENS = 50_000
 
 
 class Asked(BaseModel):
@@ -61,10 +59,10 @@ class Asked(BaseModel):
 
 
 class Confirm(BaseModel):
-    """The `confirm` event's data: the call's size, its output included."""
+    """The `confirm` event's data: the prompt's size."""
 
     tokens: int
-    # USD, from the model setting's prices; null when they aren't set.
+    # USD, at the model setting's input price; null when it isn't set.
     cost: float | None
 
 
@@ -145,7 +143,7 @@ async def summarize(
         extra_instructions=setting.extra_instructions,
         max_input_tokens=setting.max_input_tokens,
     )
-    size = sized(setting, SUMMARY, prompt.tokens)
+    size = sized(setting, prompt.tokens)
     if not (asked and asked.confirmed) and asks(size):
         return EventStream(ask(size))
     mark_ai_action(db, session.user_id, item_id)
@@ -161,18 +159,13 @@ async def summarize(
     return EventStream(stream_summary(state.ai_client, db, target, written))
 
 
-def sized(setting: ModelSetting, task: LlmTask, tokens_in: int) -> Confirm:
-    """The call's worst case: the prompt, and the most the answer may take."""
-    tokens_out = task.max_output_tokens
-    cost = None
-    if setting.price_in is not None and setting.price_out is not None:
-        cost = (tokens_in * setting.price_in + tokens_out * setting.price_out) / 1e6
-    return Confirm(tokens=tokens_in + tokens_out, cost=cost)
+def sized(setting: ModelSetting, tokens_in: int) -> Confirm:
+    """The prompt's size: the answer's length isn't known before it's written."""
+    cost = None if setting.price_in is None else tokens_in * setting.price_in / 1e6
+    return Confirm(tokens=tokens_in, cost=cost)
 
 
 def asks(size: Confirm) -> bool:
-    if size.cost is not None:
-        return size.cost > ASK_ABOVE_USD
     return size.tokens > ASK_ABOVE_TOKENS
 
 

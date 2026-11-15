@@ -10,8 +10,8 @@ import { itemKey } from "../list/items";
 
 export type SummaryRun = StreamRun;
 
-/** A call big enough to ask first: its tokens, output included, and its cost
-    in USD, null when the model has no prices. */
+/** A call big enough to ask first: its prompt's tokens, and their cost in
+    USD at the input price, null when the model has none. */
 export type SummarySize = { tokens: number; cost: number | null };
 
 /** What a summary is of: the article's text, or its HN discussion. */

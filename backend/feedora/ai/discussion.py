@@ -197,7 +197,7 @@ async def _summary_events(
         yield _error(limit_too_small("comments"))
         return
     prompt = DISCUSSION_SUMMARY.prompt(discussion=discussion, **variables)
-    size = sized(setting, DISCUSSION_SUMMARY, prompt.tokens)
+    size = sized(setting, prompt.tokens)
     if not asked.confirmed and asks(size):
         state.discussions.keep(asked.item_id, threads)
         async for question in ask(size):
