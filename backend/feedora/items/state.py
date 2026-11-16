@@ -24,7 +24,7 @@ router = APIRouter()
 MAX_READING_SECONDS = 24 * 60 * 60
 # Marking an article read again keeps the first time but takes the stronger
 # `read_via`: an opened article is a ranking signal, and an article marked read by
-# hand stays read when Mark all as read or its story is undone.
+# hand stays read when Mark all as read is undone.
 _READ_VIA_STRENGTH = {"bulk": 0, "cluster": 0, "manual": 1, "open": 2}
 
 
@@ -143,6 +143,9 @@ def apply_change(
         after = (read_at, read_via, starred_at, feedback, feedback_at)
         if after != before:
             _write_state(db, user_id, item_id, after)
+        # Opened again, it leaves its story as the user left it.
+        if change.read is True and change.read_via == "open" and before[1] != "open":
+            _read_story(db, user_id, item_id, at)
     return ItemState(
         read=read_at is not None, starred=starred_at is not None, feedback=feedback
     )
@@ -158,6 +161,23 @@ def _write_state(
         " read_via = excluded.read_via, starred_at = excluded.starred_at,"
         " feedback = excluded.feedback, feedback_at = excluded.feedback_at",
         (user_id, item_id, *state),
+    )
+
+
+def _read_story(db: sqlite3.Connection, user_id: int, item_id: int, at: str) -> None:
+    """Opening an article reads its whole story: its other visible articles
+    are marked read, `cluster`, unless read in a stronger way. Read by Mark all
+    as read, they turn `cluster` too, so its Undo leaves the story read."""
+    db.execute(
+        "INSERT INTO item_state (user_id, item_id, read_at, read_via)"
+        " SELECT :user, m.id, :at, 'cluster' FROM items i"
+        " JOIN items m ON m.cluster_id = i.cluster_id AND m.id != i.id"
+        " WHERE i.id = :item AND m.hidden_at IS NULL"
+        " ON CONFLICT (user_id, item_id) DO UPDATE"
+        " SET read_at = coalesce(read_at, excluded.read_at),"
+        " read_via = excluded.read_via"
+        " WHERE read_at IS NULL OR read_via = 'bulk'",
+        {"user": user_id, "item": item_id, "at": at},
     )
 
 

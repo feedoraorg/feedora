@@ -1,12 +1,13 @@
-"""The counts in the status poll: unread articles per view (Stream, sources and
-saved searches), starred articles, and the articles that arrived after the
-newest one a list was loaded with."""
+"""The counts in the status poll: unread stories per view (Stream, sources and
+saved searches), starred articles, and the rows that arrived after the newest
+article a list was loaded with. A story counts once, as the lists show it."""
 
 import sqlite3
 
 from pydantic import BaseModel
 
 from feedora.items import saved_searches
+from feedora.items.listing import FIRST_IN_STORY, IN_A_STORY
 
 
 class SourceCount(BaseModel):
@@ -51,33 +52,47 @@ def unread_counts(db: sqlite3.Connection, user_id: int) -> Counts:
         " GROUP BY source_id ORDER BY source_id",
         {"user": user_id},
     )
+    extra, by_source = _extra_members(db, "s.read_at IS NULL", {"user": user_id})
     return Counts(
-        stream=stream,
-        sources=_source_counts(rows),
+        stream=stream - extra,
+        sources=_source_counts(rows, by_source),
         saved=_saved(saved_searches.unread_counts(db, user_id)),
     )
 
 
 def new_counts(db: sqlite3.Connection, user_id: int, after: tuple[str, int]) -> Counts:
-    """The visible articles after marker `after` in the Latest order, read or
-    not."""
+    """The rows after marker `after` in the Latest order, read or not: the
+    visible articles that arrived since and are their story's row, the story
+    of an older first member staying in its place."""
+    new = "(i.first_seen_at, i.id) > (:seen_at, :last) AND i.hidden_at IS NULL"
+    params = {"seen_at": after[0], "last": after[1]}
     [stream] = db.execute(
-        "SELECT count(*) FROM items"
-        " WHERE (first_seen_at, id) > (?, ?) AND hidden_at IS NULL",
-        after,
+        f"SELECT count(*) FROM items i WHERE {new} AND {_first_in_view('')}",
+        params,
     ).fetchone()
+    in_source = "JOIN item_sources b ON b.item_id = m.id AND b.source_id = a.source_id"
     rows = db.execute(
         # CROSS JOIN keeps this order: the few new articles, then their sources.
         "SELECT a.source_id, count(DISTINCT a.item_id)"
         " FROM items i CROSS JOIN item_sources a ON a.item_id = i.id"
-        " WHERE (i.first_seen_at, i.id) > (?, ?) AND i.hidden_at IS NULL"
+        f" WHERE {new} AND {_first_in_view(in_source)}"
         " GROUP BY a.source_id ORDER BY a.source_id",
-        after,
+        params,
     )
     return Counts(
         stream=stream,
-        sources=_source_counts(rows),
+        sources=_source_counts(rows, {}),
         saved=_saved(saved_searches.new_counts(db, user_id, after)),
+    )
+
+
+def _first_in_view(join: str) -> str:
+    """Article i is its story's row among the visible articles `join`, a fixed
+    fragment, keeps: no other comes first (listing.story_rows)."""
+    return (
+        f"(NOT {IN_A_STORY} OR NOT EXISTS (SELECT 1 FROM items m {join}"
+        " WHERE m.cluster_id = i.cluster_id AND m.id != i.id"
+        f" AND m.hidden_at IS NULL AND {FIRST_IN_STORY}))"
     )
 
 
@@ -85,5 +100,31 @@ def _saved(counts: list[tuple[int, int]]) -> list[SourceCount]:
     return [SourceCount(id=saved_id, count=count) for saved_id, count in counts]
 
 
-def _source_counts(rows: sqlite3.Cursor) -> list[SourceCount]:
-    return [SourceCount(id=source_id, count=count) for source_id, count in rows]
+def _extra_members(
+    db: sqlite3.Connection, condition: str, params: dict
+) -> tuple[int, dict[int, int]]:
+    """Among the visible articles meeting `condition`, a fixed fragment, the
+    members of a story beyond the first: in all, and by source. The rows of
+    such a view are its stories."""
+    state = "LEFT JOIN item_state s ON s.item_id = i.id AND s.user_id = :user"
+    where = f"WHERE {IN_A_STORY} AND i.hidden_at IS NULL AND {condition}"
+    [extra] = db.execute(
+        f"SELECT count(*) - count(DISTINCT i.cluster_id) FROM items i {state} {where}",
+        params,
+    ).fetchone()
+    by_source = db.execute(
+        "SELECT a.source_id, count(DISTINCT i.id) - count(DISTINCT i.cluster_id)"
+        f" FROM items i JOIN item_sources a ON a.item_id = i.id {state} {where}"
+        " GROUP BY a.source_id",
+        params,
+    )
+    return extra, dict(by_source.fetchall())
+
+
+def _source_counts(rows: sqlite3.Cursor, extra: dict[int, int]) -> list[SourceCount]:
+    """The sources' counts less their stories' extra members, those above zero."""
+    counts = (
+        SourceCount(id=source_id, count=count - extra.get(source_id, 0))
+        for source_id, count in rows
+    )
+    return [count for count in counts if count.count > 0]

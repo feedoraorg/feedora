@@ -172,6 +172,7 @@ export type ItemRow = {
 	read: boolean;
 	starred: boolean;
 	label: "title_only" | "pdf" | null;
+	more_sources: number;
 };
 
 export type ItemSource = {
@@ -434,6 +435,7 @@ export type SearchRow = {
 	read: boolean;
 	starred: boolean;
 	label: "title_only" | "pdf" | null;
+	more_sources: number;
 	snippet: Segment[];
 };
 

@@ -30,6 +30,7 @@ from feedora.items.listing import (
     decode_rank,
     encode_key,
     item_row,
+    more_sources_of,
     sources_of,
 )
 from feedora.items.query import Parsed, Term, fold, parse
@@ -162,12 +163,15 @@ def find_page(
         },
     ).fetchall()
     page = rows[:PAGE_SIZE]
-    sources = sources_of(db, [row[0] for row in page])
+    ids = [row[0] for row in page]
+    sources, more = sources_of(db, ids), more_sources_of(db, ids)
     last = page[-1] if len(rows) > PAGE_SIZE else None
     return SearchPage(
         items=[
             SearchRow(
-                **item_row(row, sources.get(row[0], [])).model_dump(),
+                **item_row(
+                    row, sources.get(row[0], []), more.get(row[0], 0)
+                ).model_dump(),
                 snippet=snippet(decompress(row[9]), query) if row[9] else [],
             )
             for row in page

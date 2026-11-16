@@ -252,6 +252,7 @@ def test_the_status_answers_within_100_ms_on_50k_articles(run, app, asgi_get, re
 
     status, p95 = run(body)
     print(f"{read}: {p95 * 1000:.1f} ms")
-    assert status["unread"]["stream"] == (100 if read == "usual" else LARGE)
-    assert status["new"]["stream"] == 39
+    # Stories: one article in 50 shares the story of the one before it.
+    assert status["unread"]["stream"] == (98 if read == "usual" else LARGE * 49 // 50)
+    assert status["new"]["stream"] == 38
     assert p95 <= 0.1

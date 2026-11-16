@@ -107,6 +107,7 @@ async function serve(page: Page, item: Item, answers: Answer[] = []) {
 		read: item.read,
 		starred: item.starred,
 		label: null,
+		more_sources: 0,
 	};
 	await serveStatus(page, { time_zone: "Europe/Paris" }, [], {
 		items: [row],

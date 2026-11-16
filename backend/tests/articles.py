@@ -54,9 +54,9 @@ def set_state(db, item_id, read_at=None, starred_at=None, user_id=1):
 
 
 def fill_large(db, big: int, sparse: int) -> None:
-    """LARGE articles, a minute apart: one in 500 in `sparse`, the others in
-    `big`. The usual reader: everything read but the newest 100, one in 100
-    starred."""
+    """LARGE articles, a minute apart, one in 50 in a story of two: one in 500
+    in `sparse`, the others in `big`. The usual reader: everything read but the
+    newest 100, one in 100 starred."""
     with transaction(db):
         db.executemany(
             "INSERT INTO items (id, url, url_key, title, first_seen_at, listed_at)"
@@ -85,6 +85,12 @@ def fill_large(db, big: int, sparse: int) -> None:
             " CASE WHEN id % 100 = 0 THEN first_seen_at END"
             " FROM items WHERE id <= :read",
             {"read": LARGE - 100},
+        )
+        # Stories of their own, as most articles are, and one in 50 in the
+        # story of the article before it.
+        db.execute(
+            "UPDATE items SET cluster_id = CASE WHEN id % 50 = 0 THEN id - 1"
+            " ELSE id END"
         )
     db.execute("PRAGMA optimize")
 

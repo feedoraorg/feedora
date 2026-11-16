@@ -28,6 +28,19 @@ PAGE_SIZE = 50
 MAX_ID = 2**63 - 1
 
 
+# The articles of a story with several members, which the counts count once:
+# the few that joined another's story give them away (index items_story_members).
+IN_A_STORY = "i.cluster_id IN (SELECT cluster_id FROM items WHERE cluster_id != id)"
+
+
+# Member m of i's story comes first in a view listing both: the story's first
+# member, or else the one listed earlier.
+FIRST_IN_STORY = (
+    "(m.id = m.cluster_id OR (i.id != i.cluster_id"
+    " AND (m.listed_at, m.id) < (i.listed_at, i.id)))"
+)
+
+
 class View(StrEnum):
     STREAM = "stream"  # every article
     SOURCE = "source"  # the articles of one source, given by `id`
@@ -71,6 +84,8 @@ class ItemRow(BaseModel):
     starred: bool
     # title_only: no readable text could be extracted.
     label: Label | None
+    # The other sources of its story's visible articles: "+N sources".
+    more_sources: int
 
 
 class ItemPage(BaseModel):
@@ -129,6 +144,7 @@ def find_page(
 ) -> ItemPage:
     # Only fixed fragments are joined into the SQL; values are bound.
     key, item, join, where = view_sql(view, scope, unread)
+    where.extend(story_rows(view, scope, unread))
     direction, beyond = ("ASC", ">") if order is Direction.OLDEST else ("DESC", "<")
     if after:
         where.append(f"({key}, {item}) {beyond} (:key, :id)")
@@ -149,10 +165,13 @@ def find_page(
         },
     ).fetchall()
     page = rows[:PAGE_SIZE]
-    sources = sources_of(db, [row[0] for row in page])
+    ids = [row[0] for row in page]
+    sources, more = sources_of(db, ids), more_sources_of(db, ids)
     last = page[-1] if len(rows) > PAGE_SIZE else None
     return ItemPage(
-        items=[item_row(row, sources.get(row[0], [])) for row in page],
+        items=[
+            item_row(row, sources.get(row[0], []), more.get(row[0], 0)) for row in page
+        ],
         next_cursor=encode_key(last[8], last[0]) if last else None,
         newest=newest_marker(db),
     )
@@ -211,6 +230,7 @@ def _beside(
 ) -> Neighbor | None:
     """The view's article right after sort key `at`, on its newer or older side."""
     key, item, join, where = view_sql(view, scope, unread)
+    where.extend(story_rows(view, scope, unread))
     beyond, direction = (">", "ASC") if newer else ("<", "DESC")
     where.append(f"({key}, {item}) {beyond} (:key, :id)")
     row = db.execute(
@@ -227,33 +247,61 @@ def _beside(
     return Neighbor(id=row[0], title=row[1]) if row else None
 
 
-def view_sql(view: View, scope: Scope, unread: bool) -> tuple[str, str, str, list[str]]:
+def view_sql(
+    view: View, scope: Scope, unread: bool, i: str = "i", s: str = "s"
+) -> tuple[str, str, str, list[str]]:
     """The sort key, item id, join and conditions that select a view's articles,
-    as fixed SQL fragments, hidden articles left out. Values are bound as :user,
-    :source and :match."""
+    as fixed SQL fragments, hidden articles left out. `i` and `s` name the
+    items and item_state tables: the main query's `i` may be found from the
+    search matches, another's is only checked against them. Values are bound
+    as :user, :source and :match."""
     if view is View.STARRED:
-        key, item = "s.starred_at", "s.item_id"
-        join = "JOIN item_state s ON s.item_id = i.id AND s.user_id = :user"
-        where = ["s.starred_at IS NOT NULL", "i.hidden_at IS NULL"]
+        key, item = f"{s}.starred_at", f"{s}.item_id"
+        join = f"JOIN item_state {s} ON {s}.item_id = {i}.id AND {s}.user_id = :user"
+        where = [f"{s}.starred_at IS NOT NULL", f"{i}.hidden_at IS NULL"]
     else:
-        key, item = "i.listed_at", "i.id"
-        join = "LEFT JOIN item_state s ON s.item_id = i.id AND s.user_id = :user"
-        where = ["i.hidden_at IS NULL"]
+        key, item = f"{i}.listed_at", f"{i}.id"
+        join = (
+            f"LEFT JOIN item_state {s} ON {s}.item_id = {i}.id AND {s}.user_id = :user"
+        )
+        where = [f"{i}.hidden_at IS NULL"]
     if scope.match is not None:
-        # The matches are found once, then each row is looked up in them.
+        # The matches are found once, then each row is looked up in them. In
+        # a story's lookup, + keeps SQLite from scanning the matches for each
+        # row rather than the story's few members.
+        plus = "" if i == "i" else "+"
         where.append(
-            "i.id IN (SELECT rowid FROM items_fts WHERE items_fts MATCH :match)"
+            f"{plus}{i}.id IN"
+            " (SELECT rowid FROM items_fts WHERE items_fts MATCH :match)"
         )
     if scope.source is not None:
         where.append(
             # EXISTS lets the scan follow the sort order and stop after a page,
             # however many articles the source has.
             "EXISTS (SELECT 1 FROM item_sources a"
-            " WHERE a.item_id = i.id AND a.source_id = :source)"
+            f" WHERE a.item_id = {i}.id AND a.source_id = :source)"
         )
     if unread:
-        where.append("s.read_at IS NULL")
+        where.append(f"{s}.read_at IS NULL")
     return key, item, join, where
+
+
+def story_rows(view: View, scope: Scope, unread: bool) -> list[str]:
+    """The condition that keeps one row per story in a view of `view_sql`: the
+    story's first member (its cluster id's article), or when the view doesn't
+    list it, the view's earliest member. Starred keeps every starred article,
+    since a star is the user's own choice."""
+    if view is View.STARRED:
+        return []
+    _, _, join, where = view_sql(view, scope, unread, i="m", s="ms")
+    # Most articles are alone in their story: a look in the few stories with
+    # several members spares them the search for another member.
+    return [
+        f"(NOT {IN_A_STORY} OR NOT EXISTS (SELECT 1 FROM items m {join}"
+        " WHERE m.cluster_id = i.cluster_id AND m.id != i.id"
+        f" AND {' AND '.join(where)}"
+        f" AND {FIRST_IN_STORY}))"
+    ]
 
 
 def newest_marker(db: sqlite3.Connection) -> str | None:
@@ -268,7 +316,7 @@ def newest_marker(db: sqlite3.Connection) -> str | None:
     return encode_key(*row) if row else None
 
 
-def item_row(row: tuple, sources: list[RowSource]) -> ItemRow:
+def item_row(row: tuple, sources: list[RowSource], more_sources: int) -> ItemRow:
     """An article's row from its id, title, url, published_at, first_seen_at,
     content_from, read and starred, in that order; later columns are ignored."""
     (item_id, title, url, published_at, first_seen_at, content_from, read, starred) = (
@@ -284,6 +332,7 @@ def item_row(row: tuple, sources: list[RowSource]) -> ItemRow:
         read=bool(read),
         starred=bool(starred),
         label=_LABELS.get(content_from),
+        more_sources=more_sources,
     )
 
 
@@ -301,6 +350,22 @@ def sources_of(
     for item_id, source_id, title in rows:
         sources.setdefault(item_id, []).append(RowSource(id=source_id, title=title))
     return sources
+
+
+def more_sources_of(db: sqlite3.Connection, item_ids: list[int]) -> dict[int, int]:
+    """For each article in a story, the sources of its story's other visible
+    articles that don't carry it; articles alone are left out."""
+    rows = db.execute(
+        "SELECT i.id, count(DISTINCT b.source_id) FROM items i"
+        " JOIN items m ON m.cluster_id = i.cluster_id AND m.id != i.id"
+        " JOIN item_sources b ON b.item_id = m.id"
+        " WHERE i.id IN (SELECT value FROM json_each(?)) AND m.hidden_at IS NULL"
+        " AND b.source_id NOT IN"
+        "  (SELECT a.source_id FROM item_sources a WHERE a.item_id = i.id)"
+        " GROUP BY i.id",
+        (json.dumps(item_ids),),
+    )
+    return dict(rows.fetchall())
 
 
 def check_view(

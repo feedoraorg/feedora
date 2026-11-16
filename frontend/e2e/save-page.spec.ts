@@ -273,6 +273,7 @@ async function serveArticles(page: Page, items: Item[]) {
 		read,
 		starred,
 		label: null,
+		more_sources: 0,
 	}));
 	await serveStatus(
 		page,

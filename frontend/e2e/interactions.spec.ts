@@ -129,6 +129,7 @@ function row(id: number): ItemRow {
 		read: false,
 		starred: false,
 		label: null,
+		more_sources: 0,
 	};
 }
 

@@ -18,7 +18,7 @@ from pydantic import (
 from feedora.auth.sessions import Session, require_session
 from feedora.core.db import db_time, transaction
 from feedora.core.problems import Problem
-from feedora.items.listing import MAX_ID, saved_scope
+from feedora.items.listing import IN_A_STORY, MAX_ID, View, saved_scope, story_rows
 from feedora.items.query import parse
 
 router = APIRouter(prefix="/saved-searches")
@@ -192,10 +192,22 @@ def _counts(
                 "EXISTS (SELECT 1 FROM item_sources a"
                 " WHERE a.item_id = i.id AND a.source_id = :source)"
             )
+        if after:
+            # The new rows: the new articles that are their story's row.
+            where.extend(story_rows(View.SAVED, scope, unread=False))
+            counted = "count(*)"
+        else:
+            # A story counts once: the members of stories with several give
+            # way to their stories, each article looked up once.
+            counted = (
+                "count(*) - count(CASE WHEN shared THEN 1 END)"
+                " + count(DISTINCT CASE WHEN shared THEN cluster_id END)"
+            )
         [count] = db.execute(
-            "SELECT count(*) FROM items_fts f JOIN items i ON i.id = f.rowid"
+            f"SELECT {counted} FROM (SELECT i.cluster_id, {IN_A_STORY} AS shared"
+            " FROM items_fts f JOIN items i ON i.id = f.rowid"
             " LEFT JOIN item_state s ON s.item_id = i.id AND s.user_id = :user"
-            f" WHERE {' AND '.join(where)}",
+            f" WHERE {' AND '.join(where)})",
             {
                 "user": user_id,
                 "match": scope.match,
