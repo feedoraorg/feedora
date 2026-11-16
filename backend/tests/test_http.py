@@ -1,5 +1,6 @@
 import asyncio
 import gzip
+import hashlib
 import platform
 from importlib.metadata import version
 
@@ -863,3 +864,64 @@ def test_only_a_retry_fetch_tries_again_and_never_after_a_client_error(
 def test_a_fetch_in_bulk_is_never_retried():
     with pytest.raises(ValueError):
         fetch(lambda request: httpx2.Response(200), retry=True, in_bulk=True)
+
+
+def download(handler, path, cap=100, url="https://models.example.com/model.onnx"):
+    async def run():
+        fetcher = Fetcher(transport=httpx2.MockTransport(handler))
+        try:
+            return await fetcher.download(url, path, cap)
+        finally:
+            await fetcher.aclose()
+
+    return asyncio.run(run())
+
+
+def test_a_download_streams_the_body_into_a_file_and_returns_its_hash(tmp_path):
+    def handler(request):
+        return httpx2.Response(200, content=stream(b"ab" * 30, b"cd" * 20))
+
+    path = tmp_path / "model.onnx"
+    digest = download(handler, path)
+
+    assert path.read_bytes() == b"ab" * 30 + b"cd" * 20
+    assert digest == hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def test_a_download_refuses_a_declared_size_over_its_cap(tmp_path):
+    def handler(request):
+        return httpx2.Response(200, headers={"Content-Length": "101"}, content=b"")
+
+    with pytest.raises(BodyTooLarge, match="declared 101"):
+        download(handler, tmp_path / "model.onnx")
+
+
+def test_a_download_refuses_other_schemes(tmp_path):
+    with pytest.raises(FetchError, match="scheme: file"):
+        download(lambda r: httpx2.Response(200), tmp_path / "m", url="file:///etc/x")
+
+
+def test_a_download_of_another_status_raises_and_writes_nothing(tmp_path):
+    path = tmp_path / "model.onnx"
+    with pytest.raises(FetchError, match="HTTP 503"):
+        download(lambda r: httpx2.Response(503, content=b"busy"), path)
+    assert not path.exists()
+
+
+def test_a_download_stops_at_its_cap_without_a_declared_size(tmp_path):
+    def handler(request):
+        return httpx2.Response(200, content=stream(b"x" * 60, b"x" * 60))
+
+    with pytest.raises(BodyTooLarge, match="over 100 bytes"):
+        download(handler, tmp_path / "model.onnx")
+
+
+def test_a_download_that_trickles_is_given_up(tmp_path, monkeypatch):
+    monkeypatch.setattr(http, "TOTAL_TIMEOUT", 0.05)
+    monkeypatch.setattr(http, "MIN_DOWNLOAD_RATE", 10_000)
+
+    def handler(request):
+        return httpx2.Response(200, content=stream(*[b"x"] * 50, delay=0.01))
+
+    with pytest.raises(http.Unreachable, match="Not downloaded"):
+        download(handler, tmp_path / "model.onnx")

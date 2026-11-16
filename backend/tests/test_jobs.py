@@ -366,3 +366,23 @@ def test_the_runner_wakes_a_loop_by_name_and_ignores_unknown_names():
         assert (fetch.calls, other.calls) == (2, 1)
 
     run(test)
+
+
+def test_a_loop_with_a_backoff_waits_twice_as_long_after_each_failure_in_a_row():
+    async def test(runner):
+        fake = FakePass(*[OSError()] * 4, Pass(), OSError())
+        job = runner.add("fake", fake, retry_after_error=60, max_retry_after_error=300)
+        delays = [await job._one_pass() for _ in range(6)]
+        # A success starts the count again.
+        assert delays == [60, 120, 240, 300, None, 60]
+
+    run(test)
+
+
+def test_a_loop_without_a_backoff_waits_the_same_after_every_failure():
+    async def test(runner):
+        fake = FakePass(OSError(), OSError())
+        job = runner.add("fake", fake, retry_after_error=60)
+        assert [await job._one_pass() for _ in range(2)] == [60, 60]
+
+    run(test)

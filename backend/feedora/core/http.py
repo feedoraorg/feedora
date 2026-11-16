@@ -1,4 +1,4 @@
-"""Outbound HTTP for content: feeds, pages and icons.
+"""Outbound HTTP for content: feeds, pages, icons and the model download.
 
 One `Fetcher` holds the shared client and Feedora's fixed limits: timeouts,
 redirects, body size per purpose, page content types and concurrency. It
@@ -33,7 +33,9 @@ hostname is checked.
 """
 
 import asyncio
+import hashlib
 import ipaddress
+import os
 import platform
 import re
 import socket
@@ -44,6 +46,7 @@ from dataclasses import dataclass, replace
 from enum import Enum
 from http.cookiejar import CookieJar, DefaultCookiePolicy
 from importlib.metadata import version
+from pathlib import Path
 from urllib.parse import unquote
 
 import httpcore2
@@ -70,8 +73,11 @@ REFUSED = frozenset({403})
 # The same for a site never read before, where a 429 can't be a rate reached.
 REFUSED_AT_FIRST = frozenset({403, 429})
 CONNECT_TIMEOUT = 10.0
-# From the first byte sent to the last byte of the body, waiting for a slot excluded.
+# From the first byte sent to the last byte of the body, waiting for a slot
+# excluded. For a download, the longest wait for each read.
 TOTAL_TIMEOUT = 30.0
+# The slowest a download may be on average, in bytes per second.
+MIN_DOWNLOAD_RATE = 50 * 1024
 MAX_REDIRECTS = 5
 MAX_CONCURRENT = 8
 MAX_PER_HOST = 2
@@ -169,7 +175,7 @@ class Fetcher:
         self._client = httpx2.AsyncClient(
             headers={"User-Agent": USER_AGENT},
             timeout=httpx2.Timeout(TOTAL_TIMEOUT, connect=CONNECT_TIMEOUT),
-            # Followed by `_fetch`, which never reads a redirect's body.
+            # Followed by `_following`, which never reads a redirect's body.
             follow_redirects=False,
             # Sites can't track the reader across fetches.
             cookies=CookieJar(DefaultCookiePolicy(allowed_domains=[])),
@@ -223,6 +229,38 @@ class Fetcher:
                 return fetched
         await asyncio.sleep(RETRY_DELAY)
         return await self._fetch_counted(*args)
+
+    async def download(self, url: str, path: Path, cap: int) -> str:
+        """Streams the body of `url` into a new file at `path`, and returns its
+        SHA-256 in hex. A file already there is replaced.
+
+        It is for a large file, such as a model: each read may take
+        TOTAL_TIMEOUT, and the whole download as long as MIN_DOWNLOAD_RATE
+        allows for `cap` bytes, so a server that trickles can't hold it for
+        good. The file is synced to disk before it is closed. A status other
+        than 2xx, or a body over `cap` bytes, raises FetchError; a full disk,
+        OSError. After a failure the file may be partial: the caller removes it.
+        Redirects are followed, with the SSRF guard on every hop."""
+        try:
+            parsed = httpx2.URL(url)
+        except httpx2.InvalidURL as error:
+            raise FetchError(f"Invalid URL: {error}") from error
+        if parsed.scheme not in ("http", "https"):
+            raise FetchError(f"Unsupported URL scheme: {parsed.scheme or 'none'}")
+        deadline = TOTAL_TIMEOUT + cap / MIN_DOWNLOAD_RATE
+        async with self._limiter.slot(parsed.host):
+            try:
+                async with (
+                    asyncio.timeout(deadline),
+                    self._following(url, None) as (response, _),
+                ):
+                    return await _save(response, path, cap)
+            except TimeoutError as error:
+                raise Unreachable(f"Not downloaded in {deadline:.0f} s") from error
+            except httpx2.TransportError as error:
+                raise Unreachable(str(error) or type(error).__name__) from error
+            except httpx2.HTTPError as error:
+                raise FetchError(str(error) or type(error).__name__) from error
 
     async def _fetch_counted(
         self,
@@ -334,6 +372,16 @@ class Fetcher:
     async def _fetch(
         self, url: str, purpose: Purpose, headers: Mapping[str, str] | None
     ) -> Fetched:
+        async with self._following(url, headers) as (response, moved_to):
+            fetched = await _read(response, purpose)
+            return replace(fetched, moved_to=moved_to)
+
+    @asynccontextmanager
+    async def _following(
+        self, url: str, headers: Mapping[str, str] | None
+    ) -> AsyncGenerator[tuple[httpx2.Response, str | None]]:
+        """The answer at the end of `url`'s redirects, its body not read yet,
+        and where the permanent redirects at the start of the chain led."""
         request = self._client.build_request("GET", url, headers=headers)
         moved_to, permanent = None, True
         # The cookies set along this fetch's redirects, sent back within it: a
@@ -344,8 +392,8 @@ class Fetcher:
             response = await self._client.send(request, stream=True)
             try:
                 if response.next_request is None:
-                    fetched = await _read(response, purpose)
-                    return replace(fetched, moved_to=moved_to)
+                    yield response, moved_to
+                    return
                 cookies.extract_cookies(response)
                 request = response.next_request
                 cookies.set_cookie_header(request)
@@ -392,6 +440,26 @@ async def _read(response: httpx2.Response, purpose: Purpose) -> Fetched:
             break
         chunks.append(chunk)
     return replace(fetched, body=b"".join(chunks))
+
+
+async def _save(response: httpx2.Response, path: Path, cap: int) -> str:
+    if not response.is_success:
+        raise FetchError(f"HTTP {response.status_code}")
+    declared = response.headers.get("Content-Length", "")
+    if declared.isascii() and declared.isdigit() and int(declared) > cap:
+        raise BodyTooLarge(f"Body over {cap} bytes (declared {declared})")
+    digest, size = hashlib.sha256(), 0
+    with path.open("wb") as file:
+        async for chunk in response.aiter_bytes():
+            size += len(chunk)
+            if size > cap:
+                raise BodyTooLarge(f"Body over {cap} bytes")
+            digest.update(chunk)
+            file.write(chunk)
+        # Renamed whole by the caller: after a power cut it must not be short.
+        file.flush()
+        os.fsync(file.fileno())
+    return digest.hexdigest()
 
 
 def _media_type(headers: httpx2.Headers) -> str:

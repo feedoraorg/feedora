@@ -59,6 +59,7 @@ class Job:
         name: str,
         run_pass: Callable[[], Awaitable[Pass]],
         retry_after_error: float = RETRY_AFTER_ERROR_SECONDS,
+        max_retry_after_error: float | None = None,
     ) -> None:
         self.name = name
         self.last_run: datetime | None = None
@@ -68,6 +69,9 @@ class Job:
         self.backlog = 0
         self._run_pass = run_pass
         self._retry_after_error = retry_after_error
+        self._max_retry_after_error = max_retry_after_error
+        # Failed passes in a row, for the backoff.
+        self._failures = 0
         self._woken = asyncio.Event()
 
     def wake(self) -> None:
@@ -101,6 +105,7 @@ class Job:
         if done.ran:
             self.last_run = datetime.now(UTC)
             self.failing = False
+            self._failures = 0
         self.backlog = done.backlog
         return done.next_check
 
@@ -109,7 +114,12 @@ class Job:
         self.last_error = JobError(datetime.now(UTC), type(e).__qualname__)
         self.failing = True
         log.error("Job pass failed", exc_info=e, extra={"fields": {"job": self.name}})
-        return self._retry_after_error
+        self._failures += 1
+        if self._max_retry_after_error is None:
+            return self._retry_after_error
+        # Backoff: twice as long after each failure in a row, up to the max.
+        delay = self._retry_after_error * 2 ** min(self._failures - 1, 32)
+        return min(delay, self._max_retry_after_error)
 
 
 class Runner:
@@ -126,10 +136,11 @@ class Runner:
         name: str,
         run_pass: Callable[[], Awaitable[Pass]],
         retry_after_error: float = RETRY_AFTER_ERROR_SECONDS,
+        max_retry_after_error: float | None = None,
     ) -> Job:
         if self._started:
             raise RuntimeError(f"Job {name} added after the loops started")
-        job = Job(name, run_pass, retry_after_error)
+        job = Job(name, run_pass, retry_after_error, max_retry_after_error)
         self.jobs.append(job)
         return job
 
@@ -162,6 +173,7 @@ class Runner:
             job.last_run = None
             job.last_error = None
             job.failing = False
+            job._failures = 0
             job.backlog = 0
         self._run_loops()
 
