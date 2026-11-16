@@ -154,6 +154,7 @@ export type Item = {
 	summary: ArticleSummary | null;
 	has_discussion: boolean;
 	discussion_summary: DiscussionSummary | null;
+	story: StoryMember[];
 };
 
 export type ItemPage = {
@@ -555,6 +556,7 @@ export type StoryMember = {
 	title: string;
 	first_seen_at: string;
 	read: boolean;
+	current: boolean;
 	sources: StorySource[];
 };
 

@@ -257,6 +257,7 @@ function article(id: number, sources: Source[]): Item {
 		summary: null,
 		has_discussion: false,
 		discussion_summary: null,
+		story: [],
 	};
 }
 

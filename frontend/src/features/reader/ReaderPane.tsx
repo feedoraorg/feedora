@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
 	Fragment,
 	lazy,
@@ -27,7 +27,7 @@ import { useShortcut } from "../../lib/shortcuts";
 import { articleTime, formatDate, readingMinutes } from "../../lib/time";
 import { ImageViewer } from "../../ui/ImageViewer";
 import { Link } from "../../ui/Link";
-import { itemKey } from "../list/items";
+import { itemKey, patchItems } from "../list/items";
 import { useChangeState } from "../list/state";
 import { useSettings } from "../settings/useSettings";
 import { SourceIcon } from "../sources/SourceIcon";
@@ -54,6 +54,7 @@ import {
 	textNote,
 } from "./reader";
 import { useRevealCard } from "./revealCard";
+import { StoryList } from "./StoryList";
 import { DOUBLE_TAP_GAP, forgetStep, stepOf } from "./step";
 
 // Its own chunk, loaded when the chat first opens, and before that once the
@@ -172,6 +173,7 @@ function useItem(id: number) {
     once, as it first loads: Mark as unread then keeps it unread. */
 function useMarkReadOnOpen(item: Item | undefined) {
 	const changeState = useChangeState();
+	const queryClient = useQueryClient();
 	const decided = useRef(false);
 	useEffect(() => {
 		if (!item || decided.current) return;
@@ -182,7 +184,30 @@ function useMarkReadOnOpen(item: Item | undefined) {
 			{ read: true, read_via: "open" },
 			{ failed: t("reader.markReadFailed") },
 		);
-	}, [item, changeState]);
+		// The server reads its whole story: the other articles' rows too, and
+		// their entries in this article's story.
+		const unread = item.story.filter(
+			(member) => !member.current && !member.read,
+		);
+		if (unread.length > 0) {
+			patchItems(
+				queryClient,
+				unread.map((member) => member.id),
+				{ read: true },
+			);
+			queryClient.setQueryData<Item>(itemKey(item.id), (cached) =>
+				cached
+					? {
+							...cached,
+							story: cached.story.map((member) => ({
+								...member,
+								read: member.read || !member.current,
+							})),
+						}
+					: cached,
+			);
+		}
+	}, [item, changeState, queryClient]);
 }
 
 /** Records the active reading time while the article is open. */
@@ -218,6 +243,8 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 	const [isFolded, setFolded] = useSummaryFolded();
 	const discussionSummary = useSummarize(id, "discussion");
 	const reveal = useRevealCard(pane);
+	// Focused when the story section goes away under the focus.
+	const title = useRef<HTMLHeadingElement>(null);
 	// Opened, to show what it writes, and scrolled to from the toolbar and
 	// the menu. Without text there is nothing to summarize.
 	const onSummarize = item?.text
@@ -321,7 +348,13 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 							)}
 						</p>
 					)}
-					<h2 className={styles.title} lang={lang} dir="auto">
+					<h2
+						ref={title}
+						tabIndex={-1}
+						className={styles.title}
+						lang={lang}
+						dir="auto"
+					>
 						{item.title}
 					</h2>
 					<p className={styles.meta}>
@@ -341,6 +374,13 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 							</Link>
 						)}
 					</p>
+					<StoryList
+						itemId={item.id}
+						members={item.story}
+						route={route}
+						nameOf={nameOf}
+						onAlone={() => title.current?.focus()}
+					/>
 				</header>
 				{(item.summary ||
 					summarize.run ||

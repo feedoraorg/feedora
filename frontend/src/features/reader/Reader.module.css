@@ -221,6 +221,11 @@
 	font-weight: var(--weight-bold);
 	line-height: var(--leading-tight);
 	overflow-wrap: anywhere;
+
+	/* Focused only when the story section goes away under the focus. */
+	&:focus {
+		outline: none;
+	}
 }
 
 .meta {
@@ -525,4 +530,130 @@
 	overflow: hidden;
 	clip-path: inset(50%);
 	white-space: nowrap;
+}
+
+/* The story, in a card like the notes': its lead, then the articles that
+   joined it, one line each. */
+.story {
+	padding-block-end: var(--space-1);
+}
+
+.storyHeading {
+	margin: 0 0 var(--space-1);
+	color: var(--color-text-muted);
+	font-size: inherit;
+	font-weight: var(--weight-semibold);
+
+	/* Focused only by a split, to keep the focus in the section. */
+	&:focus {
+		outline: none;
+	}
+}
+
+.storyTree,
+.storyJoined {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+/* The joined articles hang off the lead by a connector line. */
+.storyBranch {
+	position: relative;
+	margin-inline-start: 0.5rem;
+	padding-inline-start: var(--space-3);
+
+	/* The line down past this row to the next one. */
+	&:not(:last-child)::after {
+		position: absolute;
+		inset-block: 0;
+		inset-inline-start: 0;
+		border-inline-start: 1px solid var(--color-border);
+		content: "";
+	}
+
+	/* The elbow into this row. */
+	&::before {
+		position: absolute;
+		inset-block-start: 0;
+		inset-inline-start: 0;
+		block-size: 50%;
+		inline-size: calc(var(--space-3) - var(--space-1));
+		border-inline-start: 1px solid var(--color-border);
+		border-block-end: 1px solid var(--color-border);
+		border-end-start-radius: var(--radius-sm);
+		content: "";
+	}
+}
+
+/* One line: the sources, the title cut to fit, the unlink button. Rows are
+   shorter than the button, which keeps its full size and hangs over the row's
+   edges: buttons on adjacent rows stay at least 24px apart, center to
+   center, as WCAG 2.5.8 asks. */
+.storyNode {
+	--row: 28px;
+	--button: 34px;
+
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	min-block-size: var(--row);
+
+	@media (pointer: coarse) {
+		--row: 36px;
+		--button: var(--hit-target);
+	}
+
+	& > button {
+		margin-block: calc((var(--row) - var(--button)) / 2);
+	}
+}
+
+.storySources {
+	flex: none;
+	max-inline-size: 40%;
+	overflow: hidden;
+	color: var(--color-text-muted);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.storyCurrent {
+	color: var(--color-text);
+	font-weight: var(--weight-semibold);
+}
+
+.storyLink {
+	flex: 1;
+	min-inline-size: 0;
+	color: var(--color-accent);
+	text-underline-offset: 2px;
+
+	/* Cut on the span, which takes the title's own direction: a right-to-left
+	   title loses its end, not its start. */
+	& > span {
+		display: block;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	&[data-hovered] {
+		color: var(--color-accent-hover);
+	}
+
+	&[data-focus-visible] {
+		border-radius: var(--radius-sm);
+		box-shadow: var(--focus-ring);
+		outline: none;
+	}
+}
+
+/* Read articles step back, as in the lists. */
+.storyRead {
+	color: var(--color-text-muted);
+
+	&[data-hovered] {
+		color: var(--color-text);
+	}
 }

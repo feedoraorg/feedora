@@ -30,6 +30,7 @@ const ITEM: Item = {
 	summary: null,
 	has_discussion: false,
 	discussion_summary: null,
+	story: [],
 };
 
 // As long as a real one: 3 sentences, then 5 points.

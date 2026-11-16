@@ -11,6 +11,7 @@ from articles import NOW, add_item, add_source, hide
 from feedora.core.db import db_time, start_database, transaction
 from feedora.embeddings.vectors import Vectors
 from feedora.stories.matching import STORY_THRESHOLD, WINDOW, join_story
+from feedora.stories.members import story_members
 
 DIM = 4
 
@@ -185,9 +186,7 @@ def read(db, item_id, via):
     )
 
 
-def test_the_story_lists_the_other_visible_members_with_their_sources(
-    run, app, asgi_get
-):
+def test_the_story_lists_its_visible_members_the_lead_first(run, app, asgi_get):
     async def body(db, headers):
         one, other = add_source(db, "One"), add_source(db, "Other")
         db.execute("UPDATE sources SET custom_title = 'Mine' WHERE id = ?", (other,))
@@ -208,7 +207,7 @@ def test_the_story_lists_the_other_visible_members_with_their_sources(
         )
 
     items, sources, (status, story_), alone, missing = run(body)
-    first, second, _, _ = items
+    first, second, third, _ = items
     one, other = sources
     assert status == 200
     assert story_ == {
@@ -218,6 +217,7 @@ def test_the_story_lists_the_other_visible_members_with_their_sources(
                 "title": "A1",
                 "first_seen_at": db_time(NOW),
                 "read": False,
+                "current": False,
                 "sources": [{"id": one, "title": "One"}],
             },
             {
@@ -225,12 +225,42 @@ def test_the_story_lists_the_other_visible_members_with_their_sources(
                 "title": "A2",
                 "first_seen_at": db_time(NOW + timedelta(hours=1)),
                 "read": True,
+                "current": False,
                 "sources": [{"id": other, "title": "Mine"}],
+            },
+            {
+                "id": third,
+                "title": "A3",
+                "first_seen_at": db_time(NOW + timedelta(hours=2)),
+                "read": False,
+                "current": True,
+                "sources": [{"id": one, "title": "One"}],
             },
         ]
     }
     assert alone == (200, {"members": []})
     assert (missing[0], missing[1]["code"]) == (404, "not_found")
+
+
+def test_the_story_leads_with_its_first_member(db):
+    """Its first member leads even when another was first seen earlier, and
+    the earliest visible one when the first is hidden."""
+    one, other = add_source(db, "One"), add_source(db, "Other")
+    lead = add_item(db, one, 1, seen=NOW + timedelta(hours=1))
+    earlier = add_item(db, other, 2, seen=NOW)
+    later = add_item(db, other, 3, seen=NOW + timedelta(hours=2))
+    story(db, lead, earlier, later)
+
+    def order(item_id):
+        return [m.id for m in story_members(db, 1, item_id)]
+
+    assert order(later) == [lead, earlier, later]
+    hide(db, lead)
+    assert order(later) == [earlier, later]
+    # Hidden, the article itself still shows in its own story.
+    assert order(lead) == [lead, earlier, later]
+    hide(db, earlier)
+    assert order(later) == []
 
 
 def test_not_the_same_story_splits_and_restores_unread(run, app, asgi_get):

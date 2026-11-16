@@ -403,3 +403,13 @@ export function TrashIcon() {
 		</Svg>
 	);
 }
+
+export function UnlinkIcon() {
+	return (
+		<Svg>
+			<path d="m18.84 12.25 1.72-1.71a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+			<path d="m5.17 11.75-1.71 1.71a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+			<path d="M8 2v3M2 8h3M16 19v3M19 16h3" />
+		</Svg>
+	);
+}

@@ -21,6 +21,7 @@ from feedora.items.access import Blocked
 from feedora.items.extraction import plain_text
 from feedora.items.listing import MAX_ID
 from feedora.items.storage import decompress
+from feedora.stories.members import StoryMember, story_members
 
 router = APIRouter()
 
@@ -81,6 +82,8 @@ class Item(BaseModel):
     has_discussion: bool
     # The stored summary of its Hacker News threads, null before the first one.
     discussion_summary: DiscussionSummary | None
+    # Its story's visible articles, itself included, the lead first.
+    story: list[StoryMember]
 
 
 @router.get("/items/{item_id}")
@@ -161,6 +164,7 @@ def find_item(db: sqlite3.Connection, user_id: int, item_id: int) -> Item:
         summary=article_summary(db, item_id, text_hash, language),
         has_discussion=bool(threads_of(db, item_id)),
         discussion_summary=discussion_summary(db, item_id, language),
+        story=story_members(db, user_id, item_id),
     )
 
 

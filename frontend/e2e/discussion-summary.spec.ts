@@ -36,6 +36,7 @@ const ITEM: Item = {
 	summary: null,
 	has_discussion: true,
 	discussion_summary: null,
+	story: [],
 };
 
 const SUMMARY: ArticleSummary = {

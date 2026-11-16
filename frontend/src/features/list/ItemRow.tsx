@@ -36,7 +36,8 @@ export const ItemRow = memo(function ItemRow({
 	const { locale } = useLocale();
 	const [source] = item.sources;
 	const nameOf = useSourceName();
-	const more = item.sources.length - 1;
+	// Its other appearances, and its story's other sources.
+	const more = item.sources.length - 1 + item.more_sources;
 	const row = useRef<HTMLLIElement>(null);
 	useSwipe(row, onSwipe && ((action) => onSwipe(item.id, action)));
 	const cjk = useCjkFont(

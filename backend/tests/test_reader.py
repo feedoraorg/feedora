@@ -81,6 +81,7 @@ def test_an_article_comes_with_its_text_sources_and_state(run, app, asgi_get):
         "summary": None,
         "has_discussion": True,
         "discussion_summary": None,
+        "story": [],
     }
 
 

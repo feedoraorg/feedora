@@ -329,3 +329,36 @@ def test_undo_and_opening_again_leave_an_opened_story_read(run, app, asgi_get):
         waiting: None,
     }
     assert reopened[third] is None
+
+
+def test_the_reader_lists_the_articles_of_the_story(run, app, asgi_get):
+    async def body(db, headers):
+        (one, two, _), items = a_story(db)
+        set_state(db, items[1], read_at=NOW)
+        reply = await asgi_get(app, f"/api/items/{items[2]}", headers)
+        return (one, two), items, json.loads(reply.body)["story"]
+
+    (one, two), (first, second, third, *_), story = run(body)
+    assert [(m["id"], m["current"]) for m in story] == [
+        (first, False),
+        (second, False),
+        (third, True),
+    ]
+    assert story[:2] == [
+        {
+            "id": first,
+            "title": "A1",
+            "first_seen_at": db_time(hours(0)),
+            "read": False,
+            "current": False,
+            "sources": [{"id": one, "title": "S1"}],
+        },
+        {
+            "id": second,
+            "title": "A2",
+            "first_seen_at": db_time(hours(1)),
+            "read": True,
+            "current": False,
+            "sources": [{"id": two, "title": "S2"}],
+        },
+    ]

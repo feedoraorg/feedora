@@ -49,6 +49,7 @@ function item(id: number): Item {
 		summary: null,
 		has_discussion: false,
 		discussion_summary: null,
+		story: [],
 	};
 }
 
