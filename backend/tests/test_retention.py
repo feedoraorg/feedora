@@ -77,6 +77,11 @@ def count(db, table, item_id) -> int:
 def test_old_read_articles_lose_their_text_and_what_was_made_from_it(db):
     old = article(db, 1)
     recent = article(db, 2, seen=RECENT)
+    with transaction(db):
+        db.executemany(
+            "INSERT INTO embeddings (item_id, vec) VALUES (?, x'0000803f')",
+            [(old,), (recent,)],
+        )
 
     assert text_removal(db, NOW, 365).model_dump() == {
         "articles": 1,
@@ -88,6 +93,7 @@ def test_old_read_articles_lose_their_text_and_what_was_made_from_it(db):
     assert removed(db, old) and not removed(db, recent)
     assert (count(db, "summaries", old), count(db, "chats", old)) == (0, 0)
     assert (count(db, "summaries", recent), count(db, "chats", recent)) == (1, 1)
+    assert (count(db, "embeddings", old), count(db, "embeddings", recent)) == (0, 1)
     # The title stays searchable, the text no longer is.
     assert found(db, "A1") == [old]
     assert found(db, "someone") == [recent]

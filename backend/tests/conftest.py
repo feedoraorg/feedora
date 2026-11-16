@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 import pytest
 from starlette.datastructures import Headers
 
+from feedora import app as app_module
 from feedora.app import create_app
 from feedora.auth.accounts import create_account
 from feedora.auth.passwords import hash_password
@@ -15,6 +16,7 @@ from feedora.auth.sessions import COOKIE_NAME, create_session
 from feedora.core import http
 from feedora.core.config import load_config
 from feedora.core.db import transaction
+from feedora.core.jobs import Pass
 
 PASSWORD = "Feedora1"
 
@@ -34,6 +36,22 @@ def no_wait_between_requests(monkeypatch):
     """Tests ask one host many times in a row: without the politeness wait,
     which test_http.py tests on a clock of its own."""
     monkeypatch.setattr(http, "HOST_INTERVAL", 0.0)
+
+
+class _NoEmbedding:
+    """The app's embed loop in tests: idle, so no test downloads or loads the
+    model. test_embed_loop.py runs the real loop on a stub embedder."""
+
+    def __init__(self, state) -> None:
+        pass
+
+    async def run_pass(self) -> Pass:
+        return Pass()
+
+
+@pytest.fixture(autouse=True)
+def no_model(monkeypatch):
+    monkeypatch.setattr(app_module, "EmbedLoop", _NoEmbedding)
 
 
 @dataclass(frozen=True)

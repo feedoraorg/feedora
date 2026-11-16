@@ -4,6 +4,10 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 ## Unreleased
 
+### Added
+
+- Feedora turns each article into a vector, on your machine, for the local features to come: an embedding model, Granite Embedding 97M Multilingual R2 by IBM, downloaded from Hugging Face the first time there is an article (about 120 MB, into `/data/models/`, checked against its SHA-256 and tried again later if the download fails). The System page lists it as a background job. `FEEDORA_EMBEDDING_MODEL` points to another model's folder instead; if the model changes while vectors exist, `feedora reset-embeddings` deletes them, and Feedora makes them again after a restart.
+
 ## 0.2.0 - 2026-11-15
 
 ### Added

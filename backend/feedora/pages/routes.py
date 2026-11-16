@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 from feedora.ai.discussion import NoPost
 from feedora.auth.sessions import Session, require_session
 from feedora.core.problems import Problem
+from feedora.embeddings.loop import EMBED_JOB
 from feedora.items.extraction import EXTRACT_JOB
 from feedora.items.reader import ItemId
 from feedora.pages.saving import NotAPage, Unreachable, delete_page, save_page
@@ -58,6 +59,7 @@ async def save(
     if saved.known:
         # A hidden article shown again is processed as a new arrival.
         state.jobs.wake(EXTRACT_JOB)
+    state.jobs.wake(EMBED_JOB)
     [source] = load_sources(state.db.writer, session.user_id, saved.source_id)
     return SavedPage(item_id=saved.item_id, known=saved.known, source=source)
 

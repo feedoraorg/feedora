@@ -330,6 +330,7 @@
 	"system.loop.extract": "Extract article text",
 	"system.loop.icons": "Find site icons",
 	"system.loop.housekeeping": "Housekeeping",
+	"system.loop.embed": "Embed articles",
 	"system.lastRun": "Last run {time}",
 	"system.neverRun": "Not run yet",
 	"system.backlog": "{count} to do",

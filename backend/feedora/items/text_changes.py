@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, Request
 from feedora.auth.sessions import Session, require_session
 from feedora.core.db import transaction
 from feedora.core.problems import Problem
+from feedora.embeddings.loop import EMBED_JOB
 from feedora.items.extraction import (
     Text,
     feed_text,
@@ -76,4 +77,6 @@ def _write(
         if not write_text(db, item_id, title, text, pending_only=False):
             # Deleted with its source while the page was fetched.
             raise Problem(404, "not_found", "This article doesn't exist.")
-        return find_item(db, session.user_id, item_id)
+        item = find_item(db, session.user_id, item_id)
+    request.app.state.jobs.wake(EMBED_JOB)
+    return item

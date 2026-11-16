@@ -35,8 +35,14 @@ from feedora.core import problems, settings
 from feedora.core.config import Config, load_config
 from feedora.core.db import DatabaseError, start_database
 from feedora.core.http import Fetcher
-from feedora.core.jobs import Runner
+from feedora.core.jobs import Pass, Runner
 from feedora.core.logging import setup_logging
+from feedora.embeddings.loop import (
+    EMBED_JOB,
+    MAX_RETRY_AFTER_ERROR,
+    RETRY_AFTER_ERROR,
+    EmbedLoop,
+)
 from feedora.embeddings.state import start_embeddings
 from feedora.filters import hidden
 from feedora.filters import routes as filters
@@ -203,12 +209,25 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
     )
     fetching.spread_overdue()
     app.state.fetch_job = app.state.jobs.add(settings.FETCH_JOB, fetching.run_pass)
-    app.state.jobs.add(EXTRACT_JOB, ExtractLoop(app.state).run_pass)
+    extracting = ExtractLoop(app.state)
+
+    async def extract_then_embed() -> Pass:
+        done = await extracting.run_pass()
+        app.state.jobs.wake(EMBED_JOB)
+        return done
+
+    app.state.jobs.add(EXTRACT_JOB, extract_then_embed)
     app.state.icon_job = app.state.jobs.add(ICON_JOB, IconLoop(app.state).run_pass)
     app.state.jobs.add(
         HOUSEKEEPING_JOB,
         HousekeepingLoop(app.state).run_pass,
         retry_after_error=RETRY_AFTER_ERROR_SECONDS,
+    )
+    app.state.jobs.add(
+        EMBED_JOB,
+        EmbedLoop(app.state).run_pass,
+        retry_after_error=RETRY_AFTER_ERROR,
+        max_retry_after_error=MAX_RETRY_AFTER_ERROR,
     )
     app.state.jobs.start()
     try:

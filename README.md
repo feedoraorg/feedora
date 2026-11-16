@@ -46,6 +46,7 @@ These environment variables configure the deployment; `.env.example` and `compos
 | `TZ` | `UTC` | The IANA time zone for schedules and dates, such as `Europe/Paris` |
 | `FEEDORA_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR` or `CRITICAL` |
 | `FEEDORA_FALLBACK_USER_AGENT` | a current Chrome on Windows | The browser User-Agent used for the sites that refuse feed readers; `off` to never use one |
+| `FEEDORA_EMBEDDING_MODEL` | unset: the built-in model | A folder holding another embedding model: `model.onnx`, `tokenizer.json` and a `feedora-model.toml` with the keys of the built-in one's |
 | `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY` | unset | An outbound proxy for all of Feedora's requests |
 
 Feedora asks every site as itself, `Feedora/<version>`. Some sites answer 403 to any client that is no browser, feed readers included. When a feed does, Feedora asks it once more with a browser's User-Agent and, if that works, keeps reading that source this way: its feed, and its articles on the same site, never another site. The System page says which sources are read as a browser. `FEEDORA_FALLBACK_USER_AGENT` sets another browser's User-Agent, and `off` makes Feedora ask as itself only; those sites then can't be added.
@@ -58,7 +59,7 @@ Put Feedora behind your reverse proxy, which terminates TLS and forwards to port
 
 ### Data and backups
 
-Everything Feedora keeps is in `/data`, the `data` volume in `compose.yaml` (Docker names it `feedora_data` when the folder is `feedora`): the database `feedora.db`, the secret key `secret.key` unless `FEEDORA_SECRET_KEY` is set, and, later, downloaded models and audio. Keep the secret key with the database: without it the AI provider keys in a restored copy can't be read. To back it up, stop the container and copy the volume, or take a snapshot of the filesystem it lives on, then start the container again. To restore, stop the container, put the database back at `/data/feedora.db` and start it. An older copy is upgraded when Feedora starts; a copy made by a newer Feedora is refused.
+Everything Feedora keeps is in `/data`, the `data` volume in `compose.yaml` (Docker names it `feedora_data` when the folder is `feedora`): the database `feedora.db`, the secret key `secret.key` unless `FEEDORA_SECRET_KEY` is set, the embedding model in `models/`, and, later, audio. Keep the secret key with the database: without it the AI provider keys in a restored copy can't be read. To back it up, stop the container and copy the volume, or take a snapshot of the filesystem it lives on, then start the container again. To restore, stop the container, put the database back at `/data/feedora.db` and start it. An older copy is upgraded when Feedora starts; a copy made by a newer Feedora is refused.
 
 Before it upgrades an existing database, Feedora copies it to `/data/backups/pre-<version>.db`, named after the schema version it upgrades to, and keeps only that latest copy once the upgrade succeeds. If an upgrade fails, Feedora stops without changing the data that step touched, logs why, and keeps the copy: to go back to the previous Feedora version, stop the container, put the copy at `/data/feedora.db` and start the previous version.
 
@@ -73,6 +74,16 @@ docker exec -it feedora feedora reset-password
 ```
 
 It shows the username, asks for the new password twice without showing it, and signs out every device. If too many failed sign-ins made Feedora wait, the wait still applies; it lasts at most 5 minutes, and a restart ends it.
+
+### Embedding model
+
+Feedora turns each article into a vector, on your machine, with Granite Embedding 97M Multilingual R2 by IBM (Apache License 2.0). The first time there is an article to embed, it downloads the model's two files (about 120 MB) from Hugging Face into `/data/models/`, from a fixed version, and checks each against its SHA-256. If the download fails, the System page says so and Feedora tries again later, after 1 minute, then twice as long each time, up to 6 hours. Everything else works meanwhile.
+
+If the model changes, through `FEEDORA_EMBEDDING_MODEL` or a Feedora update that pins another version, while vectors of the old one exist, Feedora stops making vectors and says so. Delete the old vectors, then restart Feedora, which embeds every article again, newest first:
+
+```sh
+docker exec -it feedora feedora reset-embeddings
+```
 
 ### Image tags
 

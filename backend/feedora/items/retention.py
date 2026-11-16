@@ -64,14 +64,16 @@ def text_removal(db: sqlite3.Connection, now: datetime, days: int) -> TextRemova
 
 
 def remove_old_texts(db: sqlite3.Connection, now: datetime, days: int) -> int:
-    """Remove the text older than `days`, with its search text, summaries and
-    chats, in one transaction on the writer. How many articles lost theirs."""
+    """Remove the text older than `days`, with its search text, summaries,
+    chats and vector, in one transaction on the writer. How many articles lost
+    theirs."""
     if not days:
         return 0
     at = cutoff(now, days)
     with transaction(db):
         db.execute(f"DELETE FROM summaries WHERE item_id IN ({_REMOVABLE})", (at,))
         db.execute(f"DELETE FROM chats WHERE item_id IN ({_REMOVABLE})", (at,))
+        db.execute(f"DELETE FROM embeddings WHERE item_id IN ({_REMOVABLE})", (at,))
         # A contentless-delete table updates all its columns at once.
         db.execute(
             "UPDATE items_fts SET content = '',"

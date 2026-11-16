@@ -445,11 +445,11 @@ def write_text(
     retry_at: str | None = None,
     tries: int = 0,
 ) -> bool:
-    """Writes the article's text with its search row, length and hash, in the
-    caller's transaction; False when the article is gone, or already has a text
-    with `pending_only`. `retry_at` is when its page is asked again, after
-    `tries` tries; without it no other try is due, as after a text the reader
-    chose."""
+    """Writes the article's text with its search row, length and hash, and
+    deletes its vector, in the caller's transaction; False when the article is
+    gone, or already has a text with `pending_only`. `retry_at` is when its
+    page is asked again, after `tries` tries; without it no other try is due,
+    as after a text the reader chose."""
     markdown = without_title(text.markdown, title) if text.markdown else None
     plain = plain_text(markdown) if markdown else ""
     # The page's language for its text, else the feed's (`feed_lang`).
@@ -479,6 +479,9 @@ def write_text(
             "UPDATE items_fts SET title = ?, content = ? WHERE rowid = ?",
             (title, plain, item_id),
         )
+    if cursor.rowcount:
+        # The embed loop embeds the new text.
+        db.execute("DELETE FROM embeddings WHERE item_id = ?", (item_id,))
     return bool(cursor.rowcount)
 
 

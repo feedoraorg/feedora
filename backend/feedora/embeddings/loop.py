@@ -1,0 +1,201 @@
+"""The embed loop: a vector for each visible article that has its text.
+
+It takes the visible extracted articles without a vector whose text is still
+there, newest first, a batch per pass. The first pass with an article gets the
+model (downloaded on first use), checks its fingerprint and loads it; a failed
+download is the loop's error, tried again after a growing wait. The embedding
+thread embeds, the loop writes the vectors and adds them to the matrix.
+
+A vector is written only if the article's text is the one embedded, and only
+while the stored fingerprint is the loaded model's: `feedora reset-embeddings`
+may store another one beside a running Feedora. Nothing is embedded while vector
+features are paused because the model changed.
+"""
+
+import json
+import logging
+import sqlite3
+from collections.abc import Callable
+from pathlib import Path
+from typing import Protocol
+
+import numpy as np
+from starlette.datastructures import State
+
+from feedora.core.db import transaction
+from feedora.core.jobs import Pass
+from feedora.core.threads import on_embedding_thread
+from feedora.embeddings import download
+from feedora.embeddings.download import model_folder
+from feedora.embeddings.embedder import Embedder
+from feedora.embeddings.model import ModelSpec
+from feedora.embeddings.state import (
+    Embeddings,
+    current_fingerprint,
+    model_spec,
+    store_fingerprint,
+    stored_fingerprint,
+)
+from feedora.embeddings.vectors import to_blob
+from feedora.items.extraction import plain_text
+from feedora.items.storage import decompress
+
+log = logging.getLogger(__name__)
+
+# The job's name, which the extract loop wakes after each pass.
+EMBED_JOB = "embed"
+# Articles embedded in one pass, about 5 s of the embedding thread on the
+# reference hardware; a longer backlog goes on in the next, at once.
+PER_PASS = 8
+# A failed pass, such as a download, is tried again after 1 minute, then twice
+# as long each time, up to 6 hours.
+RETRY_AFTER_ERROR = 60.0
+MAX_RETRY_AFTER_ERROR = 6 * 60 * 60.0
+
+# The articles to embed: visible, extracted, with their text, without a vector.
+_WAITING = (
+    "i.hidden_at IS NULL AND i.content_from IS NOT NULL"
+    " AND i.text_removed_at IS NULL"
+    " AND NOT EXISTS (SELECT 1 FROM embeddings e WHERE e.item_id = i.id)"
+)
+
+
+class _Embedder(Protocol):
+    def embed_batch(self, articles: list[tuple[str, str | None]]) -> np.ndarray: ...
+
+
+class EmbedLoop:
+    """The pass of the `embed` job, on the app's writer connection, shared
+    fetcher and vectors. `load` loads the model from its folder (a stub in
+    tests)."""
+
+    def __init__(
+        self,
+        state: State,
+        load: Callable[[Path, ModelSpec], _Embedder] = Embedder.load,
+    ) -> None:
+        self._state = state
+        self._load = load
+        self._embedder: _Embedder | None = None
+        self._fingerprint: str | None = None
+        # Articles the model failed on, left out until Feedora restarts.
+        self._failed: set[int] = set()
+
+    @property
+    def _db(self) -> sqlite3.Connection:
+        return self._state.db.writer
+
+    @property
+    def _embeddings(self) -> Embeddings:
+        return self._state.embeddings
+
+    async def run_pass(self) -> Pass:
+        if self._embeddings.paused:
+            return Pass()
+        self._embeddings.vectors.drop_deleted(self._db)
+        rows = self._db.execute(
+            "SELECT i.id, i.title, i.content_md_z, i.text_hash FROM items i"
+            f" WHERE {_WAITING} AND i.id NOT IN (SELECT value FROM json_each(?))"
+            " ORDER BY i.first_seen_at DESC, i.id DESC LIMIT ?",
+            (json.dumps(sorted(self._failed)), PER_PASS + 1),
+        ).fetchall()
+        # The model is downloaded and loaded once there is an article for it.
+        if not rows or (self._embedder is None and not await self._start()):
+            return Pass()
+        assert self._embedder is not None
+        batch = rows[:PER_PASS]
+        inputs = [
+            (title, plain_text(decompress(text_z)) if text_z else None)
+            for _, title, text_z, _ in batch
+        ]
+        try:
+            embedded = await on_embedding_thread(self._embedder.embed_batch, inputs)
+        except Exception:
+            # One article the model fails on must not hold back the others.
+            batch, embedded = await self._one_by_one(batch, inputs)
+        self._write(batch, embedded)
+        if len(rows) <= PER_PASS:
+            return Pass()
+        [backlog] = self._db.execute(
+            f"SELECT count(*) FROM items i WHERE {_WAITING}"
+            " AND i.id NOT IN (SELECT value FROM json_each(?))",
+            (json.dumps(sorted(self._failed)),),
+        ).fetchone()
+        return Pass(backlog=backlog, next_check=0)
+
+    async def _start(self) -> bool:
+        """Gets the model, checks its fingerprint and loads it; False when
+        vector features are paused. Raises when the download fails."""
+        config = self._state.config
+        folder = await model_folder(config, self._state.fetcher)
+        current = await on_embedding_thread(current_fingerprint, config)
+        if current is None:
+            raise RuntimeError(f"No model in {folder}")
+        self._embeddings.check(self._db, current)
+        if self._embeddings.paused:
+            return False
+        try:
+            self._embedder = await on_embedding_thread(
+                self._load, folder, model_spec(config)
+            )
+        except Exception:
+            if config.embedding_model is None:
+                # Whole once, damaged since: downloaded again at the next try.
+                for file in download.FILES:
+                    (folder / file.name).unlink(missing_ok=True)
+            raise
+        self._fingerprint = current
+        log.info("Embedding model loaded", extra={"fields": {"folder": folder}})
+        return True
+
+    async def _one_by_one(
+        self, batch: list[tuple], inputs: list[tuple[str, str | None]]
+    ) -> tuple[list[tuple], np.ndarray]:
+        """The batch embedded one article at a time, without those that fail."""
+        assert self._embedder is not None
+        kept, vectors = [], []
+        for row, article in zip(batch, inputs, strict=True):
+            try:
+                [vector] = await on_embedding_thread(
+                    self._embedder.embed_batch, [article]
+                )
+            except Exception as error:
+                self._failed.add(row[0])
+                log.error(
+                    "Article not embedded",
+                    exc_info=error,
+                    extra={"fields": {"item": row[0]}},
+                )
+                continue
+            kept.append(row)
+            vectors.append(vector)
+        return kept, np.array(vectors, dtype=np.float32)
+
+    def _write(self, batch: list[tuple], embedded: np.ndarray) -> None:
+        """Stores the vectors of the articles whose text is still the one
+        embedded, then adds them to the matrix."""
+        written = []
+        with transaction(self._db):
+            stored = stored_fingerprint(self._db)
+            if stored is None:
+                # Reset Feedora emptied the database: a first use again.
+                store_fingerprint(self._db, self._fingerprint)
+            elif stored != self._fingerprint:
+                # `feedora reset-embeddings` ran for another model: its
+                # vectors come after a restart.
+                self._embeddings.paused = True
+                log.warning(
+                    "Embedding fingerprint changed while running: restart Feedora"
+                )
+                return
+            for (item_id, _, _, text_hash), vector in zip(batch, embedded, strict=True):
+                cursor = self._db.execute(
+                    "INSERT INTO embeddings (item_id, vec)"
+                    " SELECT id, ? FROM items i WHERE id = ? AND text_hash IS ?"
+                    f" AND {_WAITING}",
+                    (to_blob(vector), item_id, text_hash),
+                )
+                if cursor.rowcount:
+                    written.append((item_id, vector))
+        for item_id, vector in written:
+            self._embeddings.vectors.add(item_id, vector)

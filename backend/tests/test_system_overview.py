@@ -89,7 +89,7 @@ def test_loops_show_their_last_run_error_and_backlog(run, app, asgi_get, problem
         async def run_pass():
             return Pass()
 
-        job = Job("embed", run_pass)
+        job = Job("retrain", run_pass)
         job.last_run, job.backlog = run_at, 4
         job.last_error = JobError(failed_at, "OperationalError")
         job.failing = True
@@ -103,9 +103,10 @@ def test_loops_show_their_last_run_error_and_backlog(run, app, asgi_get, problem
         "icons",
         "housekeeping",
         "embed",
+        "retrain",
     ]
     assert loops[-1] == {
-        "name": "embed",
+        "name": "retrain",
         "last_run": "2026-11-06T08:00:00Z",
         "last_error": {"at": "2026-11-06T09:00:00Z", "error": "OperationalError"},
         "failing": True,
