@@ -1,5 +1,5 @@
-"""The counts in the status poll: unread stories per view (Stream, sources and
-saved searches), starred articles, and the rows that arrived after the newest
+"""The counts in the status poll: unread stories per view (Stream, sources,
+saved searches and topics), starred articles, and the rows that arrived after the newest
 article a list was loaded with. A story counts once, as the lists show it."""
 
 import sqlite3
@@ -8,6 +8,7 @@ from pydantic import BaseModel
 
 from feedora.items import saved_searches
 from feedora.items.listing import FIRST_IN_STORY, IN_A_STORY
+from feedora.topics import counts as topic_counts
 
 
 class SourceCount(BaseModel):
@@ -21,6 +22,8 @@ class Counts(BaseModel):
     sources: list[SourceCount]
     # Only the user's saved searches with a count above zero.
     saved: list[SourceCount]
+    # Only the user's topics with a count above zero.
+    topics: list[SourceCount]
 
 
 def starred_count(db: sqlite3.Connection, user_id: int) -> int:
@@ -56,7 +59,8 @@ def unread_counts(db: sqlite3.Connection, user_id: int) -> Counts:
     return Counts(
         stream=stream - extra,
         sources=_source_counts(rows, by_source),
-        saved=_saved(saved_searches.unread_counts(db, user_id)),
+        saved=_by_id(saved_searches.unread_counts(db, user_id)),
+        topics=_by_id(topic_counts.unread_counts(db, user_id)),
     )
 
 
@@ -82,7 +86,8 @@ def new_counts(db: sqlite3.Connection, user_id: int, after: tuple[str, int]) -> 
     return Counts(
         stream=stream,
         sources=_source_counts(rows, {}),
-        saved=_saved(saved_searches.new_counts(db, user_id, after)),
+        saved=_by_id(saved_searches.new_counts(db, user_id, after)),
+        topics=_by_id(topic_counts.new_counts(db, user_id, after)),
     )
 
 
@@ -96,7 +101,7 @@ def _first_in_view(join: str) -> str:
     )
 
 
-def _saved(counts: list[tuple[int, int]]) -> list[SourceCount]:
+def _by_id(counts: list[tuple[int, int]]) -> list[SourceCount]:
     return [SourceCount(id=saved_id, count=count) for saved_id, count in counts]
 
 

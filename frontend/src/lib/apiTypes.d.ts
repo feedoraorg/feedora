@@ -60,6 +60,7 @@ export type Counts = {
 	stream: number;
 	sources: SourceCount[];
 	saved: SourceCount[];
+	topics: SourceCount[];
 };
 
 export type DatabaseSize = {
@@ -656,7 +657,7 @@ export type TopicRef = {
 	name: string;
 };
 
-export type View = "stream" | "source" | "starred" | "saved";
+export type View = "stream" | "source" | "starred" | "saved" | "topic";
 
 export interface paths {
 	"/api/auth/setup": {
@@ -895,6 +896,7 @@ export interface paths {
 				q: string;
 				order?: Order;
 				source?: number | null;
+				topic?: number | null;
 				starred?: boolean;
 				since?: string | null;
 				until?: string | null;

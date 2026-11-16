@@ -145,6 +145,7 @@ async function serveLongList(page: Page) {
 				stream: ROW_COUNT,
 				sources: [{ id: 1, count: ROW_COUNT }],
 				saved: [],
+				topics: [],
 			},
 		},
 		SOURCES,

@@ -250,15 +250,24 @@ def test_the_counts_count_stories(run, app, asgi_get):
             " VALUES (1, 'Kernel', 'kernel', ?) RETURNING id",
             (db_time(NOW),),
         ).fetchone()
+        # A topic over the same articles counts as the saved search does.
+        [topic] = db.execute(
+            "INSERT INTO topics (user_id, name, description, keywords, threshold)"
+            " VALUES (1, 'Kernel', '', '', 0.77) RETURNING id"
+        ).fetchone()
+        db.executemany(
+            "INSERT INTO item_topics (item_id, topic_id, source) VALUES (?, ?, ?)",
+            [(i, topic, "model") for i in (first, second, extra, single)],
+        )
         set_state(db, single, starred_at=NOW)
         set_state(db, second, starred_at=NOW)
         before = await status(app, asgi_get, headers)
         set_state(db, first, read_at=NOW)
         marker = encode_key(db_time(hours(0.5)), first)
         after = await status(app, asgi_get, headers, f"since={marker}")
-        return (one, two, three), saved, before, after
+        return (one, two, three), (saved, topic), before, after
 
-    (one, two, three), saved, before, after = run(body)
+    (one, two, three), (saved, topic), before, after = run(body)
     # The story, the article alone and the one not matched yet.
     assert before["unread"] == {
         "stream": 3,
@@ -268,6 +277,7 @@ def test_the_counts_count_stories(run, app, asgi_get):
             {"id": three, "count": 1},
         ],
         "saved": [{"id": saved, "count": 2}],
+        "topics": [{"id": topic, "count": 2}],
     }
     assert before["starred"] == 2
     # Read, its first member no longer counts; the story still does.
@@ -284,6 +294,7 @@ def test_the_counts_count_stories(run, app, asgi_get):
             {"id": three, "count": 1},
         ],
         "saved": [{"id": saved, "count": 1}],
+        "topics": [{"id": topic, "count": 1}],
     }
 
 

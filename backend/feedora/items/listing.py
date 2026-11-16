@@ -46,15 +46,25 @@ class View(StrEnum):
     SOURCE = "source"  # the articles of one source, given by `id`
     STARRED = "starred"  # starred articles, by star time
     SAVED = "saved"  # the articles matching a saved search, given by `id`
+    TOPIC = "topic"  # the articles tagged with a topic, given by `id`
+
+
+# The views of one source, saved search or topic, named by `id`.
+_WITH_ID = (View.SOURCE, View.SAVED, View.TOPIC)
 
 
 @dataclass(frozen=True)
 class Scope:
     """What narrows a view to some articles: a source, a search's FTS
-    expression, or both."""
+    expression, or both, or a topic."""
 
     source: int | None = None
     match: str | None = None
+    topic: int | None = None
+
+    def bound(self) -> dict[str, object]:
+        """The values `view_sql` binds."""
+        return {"source": self.source, "match": self.match, "topic": self.topic}
 
 
 class Direction(StrEnum):
@@ -123,9 +133,9 @@ async def list_items(
     order: Direction = Direction.NEWEST,
     cursor: Annotated[str | None, Query(max_length=200)] = None,
 ) -> ItemPage:
-    """One page of a view. `id` names the source of the source view or the saved
-    search of the saved view. `unread` keeps only unread articles. `order` is
-    the direction of the view's order."""
+    """One page of a view. `id` names the source of the source view, the saved
+    search of the saved view or the topic of the topic view. `unread` keeps
+    only unread articles. `order` is the direction of the view's order."""
     db = request.app.state.db.reader
     after = decode_key(cursor, "cursor") if cursor else None
     with snapshot(db):
@@ -156,8 +166,7 @@ def find_page(
         f" ORDER BY {key} {direction}, {item} {direction} LIMIT :limit",
         {
             "user": user_id,
-            "source": scope.source,
-            "match": scope.match,
+            **scope.bound(),
             "key": after[0] if after else None,
             "id": after[1] if after else None,
             # One more row than a page tells whether another page follows.
@@ -238,8 +247,7 @@ def _beside(
         f" ORDER BY {key} {direction}, {item} {direction} LIMIT 1",
         {
             "user": user_id,
-            "source": scope.source,
-            "match": scope.match,
+            **scope.bound(),
             "key": at[0],
             "id": at[1],
         },
@@ -254,7 +262,7 @@ def view_sql(
     as fixed SQL fragments, hidden articles left out. `i` and `s` name the
     items and item_state tables: the main query's `i` may be found from the
     search matches, another's is only checked against them. Values are bound
-    as :user, :source and :match."""
+    as :user, :source, :match and :topic."""
     if view is View.STARRED:
         key, item = f"{s}.starred_at", f"{s}.item_id"
         join = f"JOIN item_state {s} ON {s}.item_id = {i}.id AND {s}.user_id = :user"
@@ -280,6 +288,13 @@ def view_sql(
             # however many articles the source has.
             "EXISTS (SELECT 1 FROM item_sources a"
             f" WHERE a.item_id = {i}.id AND a.source_id = :source)"
+        )
+    if scope.topic is not None:
+        # Its tags, model's and user's alike: as for a source, EXISTS lets
+        # the scan follow the sort order and stop after a page.
+        where.append(
+            "EXISTS (SELECT 1 FROM item_topics t"
+            f" WHERE t.item_id = {i}.id AND t.topic_id = :topic)"
         )
     if unread:
         where.append(f"{s}.read_at IS NULL")
@@ -371,13 +386,14 @@ def more_sources_of(db: sqlite3.Connection, item_ids: list[int]) -> dict[int, in
 def check_view(
     db: sqlite3.Connection, user_id: int, view: View, view_id: int | None
 ) -> Scope:
-    """The scope of a view. Refuses an id without the source or saved view or the
-    reverse, and a source or the user's saved search that doesn't exist."""
-    if (view in (View.SOURCE, View.SAVED)) != (view_id is not None):
+    """The scope of a view. Refuses an id without the source, saved or topic
+    view or the reverse, and a source or the user's saved search or topic that
+    doesn't exist."""
+    if (view in _WITH_ID) != (view_id is not None):
         raise Problem(
             422,
             "validation_error",
-            "id: given with view=source or saved, and only then",
+            "id: given with view=source, saved or topic, and only then",
         )
     if view is View.SOURCE:
         row = db.execute("SELECT 1 FROM sources WHERE id = ?", (view_id,))
@@ -392,6 +408,13 @@ def check_view(
         if row is None:
             raise Problem(404, "not_found", "This saved search doesn't exist.")
         return saved_scope(*row)
+    if view is View.TOPIC:
+        row = db.execute(
+            "SELECT 1 FROM topics WHERE id = ? AND user_id = ?", (view_id, user_id)
+        ).fetchone()
+        if row is None:
+            raise Problem(404, "not_found", "This topic doesn't exist.")
+        return Scope(topic=view_id)
     return Scope()
 
 

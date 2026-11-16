@@ -47,6 +47,7 @@ async function open(page: Page, path = "/") {
 					{ id: 2, count: 5 },
 				],
 				saved: [],
+				topics: [],
 			},
 			starred: 3,
 		},
@@ -168,7 +169,14 @@ test("a long source name ends in an ellipsis, its full name on hover", async ({
 	const name = "Le Monde.fr - Actualités et Infos en France et dans le monde";
 	await serveStatus(
 		page,
-		{ unread: { stream: 873, sources: [{ id: 1, count: 873 }], saved: [] } },
+		{
+			unread: {
+				stream: 873,
+				sources: [{ id: 1, count: 873 }],
+				saved: [],
+				topics: [],
+			},
+		},
 		[source(1, name, { status: "paused" })],
 	);
 	// The pane on a wide screen, and the drawer on a phone.

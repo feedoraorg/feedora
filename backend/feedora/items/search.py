@@ -77,14 +77,16 @@ async def search(
     q: Annotated[str, Query(max_length=500)],
     order: Order = Order.RELEVANCE,
     source: Annotated[int | None, Query(ge=1, le=MAX_ID)] = None,
+    topic: Annotated[int | None, Query(ge=1, le=MAX_ID)] = None,
     starred: bool = False,
     since: AwareDatetime | None = None,
     until: AwareDatetime | None = None,
     cursor: Annotated[str | None, Query(max_length=200)] = None,
 ) -> SearchPage:
     """One page of the articles matching `q`, read or not. `source` keeps one
-    source's articles, `starred` the starred ones, and `since` (inclusive) and
-    `until` (exclusive) bound when they were first seen."""
+    source's articles, `topic` one topic's, `starred` the starred ones, and
+    `since` (inclusive) and `until` (exclusive) bound when they were first
+    seen."""
     db = request.app.state.db.reader
     after: tuple[str | float, int] | None = None
     if cursor:
@@ -94,11 +96,19 @@ async def search(
         row = db.execute("SELECT 1 FROM sources WHERE id = ?", (source,))
         if row.fetchone() is None:
             raise Problem(404, "not_found", "This source doesn't exist.")
+    if topic is not None:
+        row = db.execute(
+            "SELECT 1 FROM topics WHERE id = ? AND user_id = ?",
+            (topic, session.user_id),
+        )
+        if row.fetchone() is None:
+            raise Problem(404, "not_found", "This topic doesn't exist.")
     query = parse(q)
     if query is None:
         return SearchPage(items=[], next_cursor=None)
     filters = Filters(
         source,
+        topic,
         starred,
         db_time(since) if since else None,
         db_time(until) if until else None,
@@ -110,6 +120,7 @@ async def search(
 @dataclass(frozen=True)
 class Filters:
     source: int | None
+    topic: int | None
     starred: bool
     since: str | None
     until: str | None
@@ -134,6 +145,11 @@ def find_page(
             "EXISTS (SELECT 1 FROM item_sources a"
             " WHERE a.item_id = i.id AND a.source_id = :source)"
         )
+    if filters.topic is not None:
+        where.append(
+            "EXISTS (SELECT 1 FROM item_topics t"
+            " WHERE t.item_id = i.id AND t.topic_id = :topic)"
+        )
     if filters.starred:
         where.append("s.starred_at IS NOT NULL")
     if filters.since:
@@ -154,6 +170,7 @@ def find_page(
             "match": query.match,
             "user": user_id,
             "source": filters.source,
+            "topic": filters.topic,
             "since": filters.since,
             "until": filters.until,
             "key": after[0] if after else None,

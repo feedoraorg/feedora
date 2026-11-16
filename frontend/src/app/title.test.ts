@@ -25,6 +25,7 @@ const status: Status = {
 		stream: 12,
 		sources: [{ id: 2, count: 5 }],
 		saved: [{ id: 2, count: 7 }],
+		topics: [],
 	},
 	starred: 3,
 	newest: null,
