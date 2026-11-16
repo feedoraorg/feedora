@@ -56,13 +56,17 @@ export function timeZoneDiffers(
 /** Whether the System link shows its dot: a loop's last pass failed, or a
     notice asks for something. */
 export function systemNeedsAttention(
-	status: Pick<Status, "jobs" | "time_zone" | "secret_changed_at">,
+	status: Pick<
+		Status,
+		"jobs" | "time_zone" | "secret_changed_at" | "embedding_model_changed"
+	>,
 	deviceZone: string,
 	now: number,
 ): boolean {
 	return (
 		status.jobs.some((job) => job.failing) ||
 		status.secret_changed_at !== null ||
+		status.embedding_model_changed ||
 		timeZoneDiffers(status.time_zone, deviceZone, now)
 	);
 }

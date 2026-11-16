@@ -9,6 +9,8 @@ from pydantic import BaseModel
 from feedora.ai.usage import PromptVersion, prompt_versions
 from feedora.core.jobs import Job
 from feedora.core.logging import recent_problems
+from feedora.embeddings.download import license_notice
+from feedora.embeddings.state import model_spec
 from feedora.sources.kinds import SOURCE_ORDER
 
 router = APIRouter()
@@ -56,6 +58,16 @@ class RecentProblem(BaseModel):
     error: str | None
 
 
+class EmbeddingModel(BaseModel):
+    name: str
+    # The folder FEEDORA_EMBEDDING_MODEL names; null for the built-in model.
+    folder: str | None
+    # The built-in model's license notice, in English; null for another model.
+    license: str | None
+    # The articles with a vector.
+    vectors: int
+
+
 class SystemOverview(BaseModel):
     # In the source list's order: by name.
     sources: list[SourceFetches]
@@ -64,6 +76,7 @@ class SystemOverview(BaseModel):
     problems: list[RecentProblem]
     # Each AI task's current prompt version.
     prompts: list[PromptVersion]
+    embedding_model: EmbeddingModel
 
 
 @router.get("/system")
@@ -100,6 +113,18 @@ async def system_overview(request: Request) -> SystemOverview:
             for p in reversed(recent_problems.problems())
         ],
         prompts=prompt_versions(db),
+        embedding_model=_embedding_model(request),
+    )
+
+
+def _embedding_model(request: Request) -> EmbeddingModel:
+    config = request.app.state.config
+    folder = config.embedding_model
+    return EmbeddingModel(
+        name=model_spec(config).name,
+        folder=None if folder is None else str(folder),
+        license=license_notice().strip() if folder is None else None,
+        vectors=len(request.app.state.embeddings.vectors),
     )
 
 

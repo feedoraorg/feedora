@@ -28,7 +28,7 @@ describe("timeZoneDiffers", () => {
 
 describe("systemNeedsAttention", () => {
 	const job = { name: "fetch", backlog: 0, failing: false };
-	const kept = { secret_changed_at: null };
+	const kept = { secret_changed_at: null, embedding_model_changed: false };
 
 	it("is false while every loop works and the zones match", () => {
 		const status = { jobs: [job], time_zone: "UTC", ...kept };
@@ -54,6 +54,17 @@ describe("systemNeedsAttention", () => {
 			jobs: [job],
 			time_zone: "UTC",
 			secret_changed_at: "2026-11-10T18:00:00Z",
+			embedding_model_changed: false,
+		};
+		expect(systemNeedsAttention(status, "UTC", WINTER)).toBe(true);
+	});
+
+	it("is true when the embedding model changed", () => {
+		const status = {
+			jobs: [job],
+			time_zone: "UTC",
+			secret_changed_at: null,
+			embedding_model_changed: true,
 		};
 		expect(systemNeedsAttention(status, "UTC", WINTER)).toBe(true);
 	});

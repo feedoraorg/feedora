@@ -124,6 +124,13 @@ const OVERVIEW: SystemOverview = {
 		},
 	],
 	prompts: [],
+	embedding_model: {
+		name: "Granite Embedding 97M Multilingual R2 (int8)",
+		folder: null,
+		license:
+			"Granite Embedding 97M Multilingual R2 by IBM, in the ONNX export by onnx-community, is licensed under the Apache License, Version 2.0: https://www.apache.org/licenses/LICENSE-2.0",
+		vectors: 1234,
+	},
 };
 
 const STATS: SourceStats[] = [
@@ -154,12 +161,14 @@ async function serveSystem(
 	overview: SystemOverview,
 	timeZone = "UTC",
 	secretChangedAt: string | null = null,
+	modelChanged = false,
 ) {
 	await serveStatus(
 		page,
 		{
 			time_zone: timeZone,
 			secret_changed_at: secretChangedAt,
+			embedding_model_changed: modelChanged,
 			jobs: overview.loops.map(({ name, backlog, failing }) => ({
 				name,
 				backlog,
@@ -290,6 +299,90 @@ test("a changed secret key asks for the AI provider keys again", async ({
 	await settled(page);
 	const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
 	expect(results.violations).toEqual([]);
+});
+
+test("the System page names the embedding model, its license and its vectors", async ({
+	page,
+}) => {
+	await serveSystem(page, {
+		...OVERVIEW,
+		loops: [
+			...OVERVIEW.loops.map((loop) => ({ ...loop, failing: false })),
+			{
+				name: "embed",
+				last_run: "2026-11-06T08:05:00Z",
+				last_error: null,
+				failing: false,
+				backlog: 56,
+			},
+		],
+	});
+	await page.goto("/system");
+	const local = page.getByRole("region", { name: "Local AI" });
+	await expect(local).toContainText(
+		"Embedding modelGranite Embedding 97M Multilingual R2 (int8)",
+	);
+	await expect(local).toContainText("1,234 articles · 56 to do");
+	await expect(local.locator("[lang=en]")).toContainText(
+		"licensed under the Apache License, Version 2.0",
+	);
+	await expect(
+		page.getByRole("region", { name: "Background jobs" }),
+	).toContainText("Embed articles");
+	await local.scrollIntoViewIfNeeded();
+	await expectAccessibleInBothSchemes(page, {
+		include: "main",
+		screenshot: "system-local-ai",
+	});
+});
+
+test("another embedding model shows its folder and no license", async ({
+	page,
+}) => {
+	await serveSystem(page, {
+		...OVERVIEW,
+		embedding_model: {
+			name: "Mine",
+			folder: "/models/mine",
+			license: null,
+			vectors: 1,
+		},
+	});
+	await page.goto("/system");
+	const local = page.getByRole("region", { name: "Local AI" });
+	await expect(local).toContainText(
+		"Set by FEEDORA_EMBEDDING_MODEL: /models/mine",
+	);
+	await expect(local).toContainText("1 article");
+	await expect(local.locator("[lang=en]")).toHaveCount(0);
+});
+
+test("a changed embedding model asks for reset-embeddings", async ({
+	page,
+}, testInfo) => {
+	const working = {
+		...OVERVIEW,
+		loops: OVERVIEW.loops.map((loop) => ({ ...loop, failing: false })),
+	};
+	await serveSystem(page, working, "UTC", null, true);
+	await page.goto("/system");
+	const notices = page.getByRole("region", { name: "Notices" });
+	await expect(notices).toContainText("Embedding model changed");
+	await expect(notices).toContainText("then restart Feedora");
+	await expect(notices.locator("code")).toHaveText(
+		"docker exec -it feedora feedora reset-embeddings",
+	);
+	if (testInfo.project.name === "desktop") {
+		await expect(
+			page
+				.getByRole("link", { name: /System/ })
+				.getByRole("img", { name: "Needs attention" }),
+		).toBeVisible();
+	}
+	await expectAccessibleInBothSchemes(page, {
+		include: "main",
+		screenshot: "system-model-changed",
+	});
 });
 
 test("System shows no dot while every job works", async ({ page }) => {

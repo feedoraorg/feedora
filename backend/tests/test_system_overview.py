@@ -1,12 +1,17 @@
+import asyncio
 import json
 import logging
 from datetime import UTC, datetime
 
+import numpy as np
 import pytest
 from articles import add_item, add_source, hide
 
+from feedora.app import create_app
+from feedora.core.config import load_config
 from feedora.core.jobs import Job, JobError, Pass
 from feedora.core.logging import RecentProblems
+from feedora.embeddings.model import DEFAULT_MODEL_TOML
 from feedora.system import overview
 
 LAST_FETCH = "2026-11-06T08:00:00.000Z"
@@ -138,6 +143,56 @@ def test_recent_problems_come_newest_first(run, app, asgi_get, problems):
         "TimeoutError",
     )
     assert second["time"] >= first["time"]
+
+
+def test_the_built_in_model_shows_its_name_license_and_vectors(
+    run, app, asgi_get, problems
+):
+    async def body(db, headers):
+        vectors = app.state.embeddings.vectors
+        for item_id in (1, 2):
+            vectors.add(item_id, np.zeros(vectors.dimension, np.float32))
+        return (await get(app, asgi_get, headers))["embedding_model"]
+
+    model = run(body)
+    assert model["name"] == "Granite Embedding 97M Multilingual R2 (int8)"
+    assert model["folder"] is None
+    assert "Apache License, Version 2.0" in model["license"]
+    assert model["vectors"] == 2
+
+
+def test_another_model_shows_its_folder_and_no_license(
+    tmp_path, asgi_get, sign_in, problems
+):
+    folder = tmp_path / "model"
+    folder.mkdir()
+    (folder / "model.onnx").write_bytes(b"model")
+    (folder / "tokenizer.json").write_bytes(b"{}")
+    (folder / "feedora-model.toml").write_text(
+        DEFAULT_MODEL_TOML.read_text().replace(
+            'name = "Granite Embedding 97M Multilingual R2 (int8)"', 'name = "Mine"'
+        )
+    )
+    app = create_app(
+        load_config(
+            {
+                "FEEDORA_PUBLIC_URL": "https://feedora.example.com",
+                "FEEDORA_DATA_DIR": str(tmp_path),
+                "FEEDORA_EMBEDDING_MODEL": str(folder),
+            }
+        )
+    )
+
+    async def body():
+        async with app.router.lifespan_context(app):
+            return (await get(app, asgi_get, sign_in(app)))["embedding_model"]
+
+    assert asyncio.run(body()) == {
+        "name": "Mine",
+        "folder": str(folder),
+        "license": None,
+        "vectors": 0,
+    }
 
 
 def test_the_system_page_needs_a_session(run, app, asgi_get, problems):

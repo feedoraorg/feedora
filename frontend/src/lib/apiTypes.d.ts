@@ -89,6 +89,13 @@ export type Domains = {
 	domains: string[];
 };
 
+export type EmbeddingModel = {
+	name: string;
+	folder: string | null;
+	license: string | null;
+	vectors: number;
+};
+
 export type FeedChoice = {
 	url: string;
 	title: string | null;
@@ -538,6 +545,7 @@ export type SystemOverview = {
 	loops: Loop[];
 	problems: RecentProblem[];
 	prompts: PromptVersion[];
+	embedding_model: EmbeddingModel;
 };
 
 export type TestResult = {

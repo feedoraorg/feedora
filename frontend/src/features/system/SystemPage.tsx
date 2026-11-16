@@ -5,6 +5,7 @@ import { routeUrl } from "../../app/router";
 import { api } from "../../lib/api";
 import type {
 	DatabaseSize,
+	EmbeddingModel,
 	Loop,
 	PromptVersion,
 	RecentProblem,
@@ -62,6 +63,12 @@ export function SystemPage({ header }: { header: PageHeader }) {
 					<>
 						<SourcesGroup fetches={data.sources} timeZone={timeZone} />
 						<LoopsGroup loops={data.loops} timeZone={timeZone} />
+						<LocalAiGroup
+							model={data.embedding_model}
+							backlog={
+								data.loops.find((loop) => loop.name === "embed")?.backlog ?? 0
+							}
+						/>
 						<AiGroup prompts={data.prompts} />
 					</>
 				)}
@@ -86,9 +93,19 @@ function Notices({ status }: { status: Status }) {
 	const device = deviceTimeZone();
 	const zoneDiffers = timeZoneDiffers(status.time_zone, device, Date.now());
 	const secretChanged = status.secret_changed_at;
-	if (!zoneDiffers && !secretChanged) return null;
+	const modelChanged = status.embedding_model_changed;
+	if (!zoneDiffers && !secretChanged && !modelChanged) return null;
 	return (
 		<Group title={t("system.notices")}>
+			{modelChanged && (
+				<div className={styles.item}>
+					<p className={styles.name}>{t("system.modelChanged")}</p>
+					<p className={styles.detail}>{t("system.modelChangedHelp")}</p>
+					<pre className={styles.command}>
+						<code>docker exec -it feedora feedora reset-embeddings</code>
+					</pre>
+				</div>
+			)}
 			{secretChanged && (
 				<div className={styles.item}>
 					<p className={styles.name}>{t("system.secretChanged")}</p>
@@ -205,6 +222,51 @@ function SourceItem({
 				</p>
 			)}
 		</li>
+	);
+}
+
+/** The embedding model, its license and the articles it embedded. */
+function LocalAiGroup({
+	model,
+	backlog,
+}: {
+	model: EmbeddingModel;
+	backlog: number;
+}) {
+	const { locale } = useLocale();
+	return (
+		<Group title={t("system.localAi")}>
+			<Row
+				label={t("system.model")}
+				help={
+					model.folder === null
+						? undefined
+						: t("system.modelFolder", { folder: model.folder })
+				}
+			>
+				{() => <span className={styles.value}>{model.name}</span>}
+			</Row>
+			<Row label={t("system.vectors")} help={t("system.vectorsHelp")}>
+				{() => (
+					<span className={styles.value}>
+						{plural("system.articles", model.vectors, {
+							count: model.vectors.toLocaleString(locale),
+						})}
+						{backlog > 0 &&
+							` · ${t("system.backlog", { count: backlog.toLocaleString(locale) })}`}
+					</span>
+				)}
+			</Row>
+			{model.license && (
+				<div className={styles.item}>
+					<p className={styles.detail}>{t("system.modelLicense")}</p>
+					{/* The license notice stays in its own language. */}
+					<p className={styles.license} lang="en">
+						{model.license}
+					</p>
+				</div>
+			)}
+		</Group>
 	);
 }
 
