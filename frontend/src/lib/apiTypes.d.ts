@@ -193,6 +193,10 @@ export type JobProgress = {
 	failing: boolean;
 };
 
+export type LeftStory = {
+	read: boolean;
+};
+
 export type Login = {
 	username: string;
 	password: string;
@@ -540,6 +544,23 @@ export type Status = {
 	embedding_model_changed: boolean;
 };
 
+export type Story = {
+	members: StoryMember[];
+};
+
+export type StoryMember = {
+	id: number;
+	title: string;
+	first_seen_at: string;
+	read: boolean;
+	sources: StorySource[];
+};
+
+export type StorySource = {
+	id: number;
+	title: string;
+};
+
 export type SystemOverview = {
 	sources: SourceFetches[];
 	loops: Loop[];
@@ -751,6 +772,26 @@ export interface paths {
 			query: never;
 			body: ReadingTime;
 			response: null;
+		};
+	};
+	"/api/items/{item_id}/story": {
+		get: {
+			path: {
+				item_id: number;
+			};
+			query: never;
+			body: never;
+			response: Story;
+		};
+	};
+	"/api/items/{item_id}/not-same-story": {
+		post: {
+			path: {
+				item_id: number;
+			};
+			query: never;
+			body: never;
+			response: LeftStory;
 		};
 	};
 	"/api/items/{item_id}/refetch": {

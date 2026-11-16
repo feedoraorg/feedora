@@ -1,0 +1,82 @@
+"""Story matching (architecture §10.2).
+
+Once embedded, an article is compared with the articles of other sources first
+seen within 3 days of it that have a vector. If the best cosine reaches the
+story threshold, it joins that article's story; otherwise it starts its own.
+An article is matched once: its `cluster_id` is NULL until then, and a vector
+made again (its text changed, `feedora reset-embeddings`) leaves its story as
+it is, since stories never merge or split by themselves.
+"""
+
+import sqlite3
+from datetime import datetime, timedelta
+
+import numpy as np
+
+from feedora.core.db import db_time
+from feedora.embeddings.vectors import Vectors
+
+# Set from the Phase 0 labels on chunked vectors.
+STORY_THRESHOLD = 0.88
+WINDOW = timedelta(days=3)
+
+# The articles an article may share a story with: matched, visible, first seen
+# within the window and in none of its sources.
+_CANDIDATES = (
+    "SELECT i.id, i.cluster_id FROM items i"
+    " WHERE i.cluster_id IS NOT NULL AND i.hidden_at IS NULL AND i.id != :item"
+    " AND i.first_seen_at BETWEEN :start AND :end"
+    " AND NOT EXISTS (SELECT 1 FROM item_sources a JOIN item_sources b"
+    " ON b.source_id = a.source_id AND b.item_id = :item WHERE a.item_id = i.id)"
+)
+
+
+def join_story(db: sqlite3.Connection, vectors: Vectors, item_id: int) -> None:
+    """Puts a newly embedded article in its story, in the caller's transaction.
+    Does nothing for an article already matched or without a vector."""
+    row = db.execute(
+        "SELECT first_seen_at FROM items WHERE id = ? AND cluster_id IS NULL",
+        (item_id,),
+    ).fetchone()
+    vector = vectors.get(item_id)
+    if row is None or vector is None:
+        return
+    seen = datetime.fromisoformat(row[0])
+    clusters = dict(
+        db.execute(
+            _CANDIDATES,
+            {
+                "item": item_id,
+                "start": db_time(seen - WINDOW),
+                "end": db_time(seen + WINDOW),
+            },
+        ).fetchall()
+    )
+    cluster_id = item_id
+    if clusters:
+        ids = vectors.ids
+        rows = np.flatnonzero(np.isin(ids, np.fromiter(clusters, np.int64)))
+        if len(rows):
+            cosines = vectors.matrix[rows] @ vector
+            best = int(np.argmax(cosines))
+            if cosines[best] >= STORY_THRESHOLD:
+                cluster_id = clusters[int(ids[rows[best]])]
+    db.execute("UPDATE items SET cluster_id = ? WHERE id = ?", (cluster_id, item_id))
+
+
+def leave_story(db: sqlite3.Connection, item_id: int) -> None:
+    """Gives the article a story of its own, in the caller's transaction. When
+    it was the story's first member, the next one takes the story over."""
+    [cluster_id] = db.execute(
+        "SELECT cluster_id FROM items WHERE id = ?", (item_id,)
+    ).fetchone()
+    if cluster_id != item_id:
+        db.execute("UPDATE items SET cluster_id = id WHERE id = ?", (item_id,))
+    else:
+        db.execute(
+            "UPDATE items SET cluster_id = (SELECT id FROM items"
+            " WHERE cluster_id = :item AND id != :item"
+            " ORDER BY first_seen_at, id LIMIT 1)"
+            " WHERE cluster_id = :item AND id != :item",
+            {"item": item_id},
+        )

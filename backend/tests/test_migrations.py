@@ -376,3 +376,20 @@ def test_upgrade_allows_the_saved_pages_kind_and_keeps_appearances(
             "INSERT INTO sources (kind, url, title, created_at)"
             " VALUES ('pages', 'feedora:pages', 'Saved pages', '2026-11-01T10:00:00Z')"
         )
+
+
+def test_existing_articles_are_stories_of_their_own(tmp_path, db, migrations):
+    for path in sorted(MIGRATIONS_DIR.glob("*.sql"))[:19]:
+        add(migrations, path.name, path.read_text())
+    migrate(db.writer, tmp_path / "backups", migrations)
+    db.writer.executemany(
+        "INSERT INTO items (id, url, url_key, title, first_seen_at, listed_at)"
+        " VALUES (?, ?, ?, 'T', '2026-11-01T10:00:00Z', '2026-11-01T10:00:00Z')",
+        [(n, f"https://e.com/{n}", f"e.com/{n}") for n in (3, 7)],
+    )
+
+    migrate(db.writer, tmp_path / "backups")
+
+    assert db.writer.execute(
+        "SELECT id, cluster_id FROM items ORDER BY id"
+    ).fetchall() == [(3, 3), (7, 7)]

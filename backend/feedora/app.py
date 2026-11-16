@@ -62,6 +62,7 @@ from feedora.sources import routes as sources
 from feedora.sources import stats as source_stats
 from feedora.sources.fetching import FetchLoop
 from feedora.sources.icons import ICON_JOB, IconLoop
+from feedora.stories import routes as stories
 from feedora.system import database, health, overview, reset, status
 from feedora.system.housekeeping import (
     HOUSEKEEPING_JOB,
@@ -137,6 +138,7 @@ def create_app(config: Config | None = None, static_dir: Path = STATIC_DIR) -> F
     signed_in.include_router(listing.router)
     signed_in.include_router(reader.router)
     signed_in.include_router(state.router)
+    signed_in.include_router(stories.router)
     signed_in.include_router(text_changes.router)
     signed_in.include_router(retention.router)
     signed_in.include_router(search.router)

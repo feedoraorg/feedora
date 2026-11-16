@@ -4,7 +4,8 @@ It takes the visible extracted articles without a vector whose text is still
 there, newest first, a batch per pass. The first pass with an article gets the
 model (downloaded on first use), checks its fingerprint and loads it; a failed
 download is the loop's error, tried again after a growing wait. The embedding
-thread embeds, the loop writes the vectors and adds them to the matrix.
+thread embeds, the loop writes the vectors, adds them to the matrix and puts
+each newly embedded article in its story.
 
 A vector is written only if the article's text is the one embedded, and only
 while the stored fingerprint is the loaded model's: `feedora reset-embeddings`
@@ -39,6 +40,7 @@ from feedora.embeddings.state import (
 from feedora.embeddings.vectors import to_blob
 from feedora.items.extraction import plain_text
 from feedora.items.storage import decompress
+from feedora.stories.matching import join_story
 
 log = logging.getLogger(__name__)
 
@@ -173,8 +175,11 @@ class EmbedLoop:
 
     def _write(self, batch: list[tuple], embedded: np.ndarray) -> None:
         """Stores the vectors of the articles whose text is still the one
-        embedded, then adds them to the matrix."""
-        written = []
+        embedded, adds them to the matrix and puts each article in its story,
+        in one transaction: a vector is never stored without its match. A
+        vector added to the matrix by a rolled back transaction is dropped at
+        the next pass."""
+        vectors = self._embeddings.vectors
         with transaction(self._db):
             stored = stored_fingerprint(self._db)
             if stored is None:
@@ -196,6 +201,7 @@ class EmbedLoop:
                     (to_blob(vector), item_id, text_hash),
                 )
                 if cursor.rowcount:
-                    written.append((item_id, vector))
-        for item_id, vector in written:
-            self._embeddings.vectors.add(item_id, vector)
+                    vectors.add(item_id, vector)
+                    # In order, so an article can join the story of one
+                    # embedded before it in the same batch.
+                    join_story(self._db, vectors, item_id)

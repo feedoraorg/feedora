@@ -114,7 +114,7 @@ def apply_change(
     given = change.model_fields_set
     at = db_time(now)
     with transaction(db):
-        _check_item(db, item_id)
+        check_item(db, item_id)
         row = db.execute(
             "SELECT read_at, read_via, starred_at, feedback, feedback_at"
             " FROM item_state WHERE user_id = ? AND item_id = ?",
@@ -234,7 +234,7 @@ async def add_reading_time(
     plain string goes as text/plain, which is not read as JSON."""
     db = request.app.state.db.writer
     with transaction(db):
-        _check_item(db, item_id)
+        check_item(db, item_id)
         db.execute(
             "INSERT INTO item_state (user_id, item_id, read_seconds, read_seconds_at)"
             " VALUES (?, ?, ?, ?)"
@@ -245,6 +245,6 @@ async def add_reading_time(
         )
 
 
-def _check_item(db: sqlite3.Connection, item_id: int) -> None:
+def check_item(db: sqlite3.Connection, item_id: int) -> None:
     if db.execute("SELECT 1 FROM items WHERE id = ?", (item_id,)).fetchone() is None:
         raise Problem(404, "not_found", "This article doesn't exist.")

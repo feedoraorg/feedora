@@ -2,6 +2,7 @@
 
 import asyncio
 import hashlib
+import sqlite3
 
 import numpy as np
 import pytest
@@ -17,6 +18,7 @@ from feedora.embeddings.loop import EMBED_JOB, PER_PASS, EmbedLoop
 from feedora.embeddings.model import DEFAULT_MODEL_TOML
 from feedora.embeddings.state import start_embeddings, stored_fingerprint
 from feedora.items.extraction import Text, write_text
+from feedora.stories.matching import join_story
 
 DIM = 4
 
@@ -356,3 +358,52 @@ def test_a_built_in_model_that_fails_to_load_is_downloaded_again(tmp_path, monke
     finally:
         db.close()
     assert list(folder.iterdir()) == []
+
+
+def test_embedded_articles_join_their_story_in_order(state):
+    db = state.db.writer
+    one, other = add_source(db, "One"), add_source(db, "Other")
+    # Embedded newest first, the stub's vectors are (2,0,0,0), (1,0,0,0) and 0.
+    oldest, middle, newest = (
+        extracted(db, one, 1),
+        extracted(db, other, 2),
+        extracted(db, one, 3),
+    )
+
+    run(state, Stub())
+
+    clusters = dict(db.execute("SELECT id, cluster_id FROM items"))
+    # The oldest joins the middle one, embedded before it in the same batch;
+    # the newest matches nothing, and its own source never.
+    assert clusters == {oldest: middle, middle: middle, newest: newest}
+
+
+def test_a_failed_match_stores_no_vector_and_is_tried_again(state, monkeypatch):
+    db = state.db.writer
+    item_id = extracted(db, add_source(db), 1)
+    stub = Stub()
+    loop = EmbedLoop(state, load=lambda folder, spec: stub)
+
+    calls = []
+
+    def fails_once(db, vectors, item_id):
+        calls.append(item_id)
+        if len(calls) == 1:
+            raise sqlite3.OperationalError("database is locked")
+        join_story(db, vectors, item_id)
+
+    monkeypatch.setattr(loop_module, "join_story", fails_once)
+
+    async def body():
+        with pytest.raises(sqlite3.OperationalError):
+            await loop.run_pass()
+        failed = stored(db)
+        await loop.run_pass()
+        return failed
+
+    assert asyncio.run(body()) == []
+    assert stored(db) == [item_id]
+    assert db.execute(
+        "SELECT cluster_id FROM items WHERE id = ?", (item_id,)
+    ).fetchone() == (item_id,)
+    assert len(state.embeddings.vectors) == 1
