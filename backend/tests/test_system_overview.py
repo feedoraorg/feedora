@@ -108,6 +108,7 @@ def test_loops_show_their_last_run_error_and_backlog(run, app, asgi_get, problem
         "icons",
         "housekeeping",
         "embed",
+        "retag",
         "retrain",
     ]
     assert loops[-1] == {

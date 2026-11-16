@@ -18,7 +18,6 @@ import logging
 import sqlite3
 from collections.abc import Callable
 from pathlib import Path
-from typing import Protocol
 
 import numpy as np
 from starlette.datastructures import State
@@ -32,6 +31,7 @@ from feedora.embeddings.embedder import Embedder
 from feedora.embeddings.model import ModelSpec
 from feedora.embeddings.state import (
     Embeddings,
+    TextEmbedder,
     current_fingerprint,
     model_spec,
     store_fingerprint,
@@ -41,6 +41,7 @@ from feedora.embeddings.vectors import to_blob
 from feedora.items.extraction import plain_text
 from feedora.items.storage import decompress
 from feedora.stories.matching import join_story
+from feedora.topics.tagging import forget_prototypes_of_example, tag_item
 
 log = logging.getLogger(__name__)
 
@@ -62,23 +63,22 @@ _WAITING = (
 )
 
 
-class _Embedder(Protocol):
-    def embed_batch(self, articles: list[tuple[str, str | None]]) -> np.ndarray: ...
-
-
 class EmbedLoop:
     """The pass of the `embed` job, on the app's writer connection, shared
     fetcher and vectors. `load` loads the model from its folder (a stub in
-    tests)."""
+    tests). `on_topics_changed` wakes the retag loop once the model is loaded
+    and when a topic's prototype must be computed again."""
 
     def __init__(
         self,
         state: State,
-        load: Callable[[Path, ModelSpec], _Embedder] = Embedder.load,
+        load: Callable[[Path, ModelSpec], TextEmbedder] = Embedder.load,
+        on_topics_changed: Callable[[], None] = lambda: None,
     ) -> None:
         self._state = state
         self._load = load
-        self._embedder: _Embedder | None = None
+        self._on_topics_changed = on_topics_changed
+        # The fingerprint of the model this loop loaded, None until it has.
         self._fingerprint: str | None = None
         # Articles the model failed on, left out until Feedora restarts.
         self._failed: set[int] = set()
@@ -102,16 +102,17 @@ class EmbedLoop:
             (json.dumps(sorted(self._failed)), PER_PASS + 1),
         ).fetchall()
         # The model is downloaded and loaded once there is an article for it.
-        if not rows or (self._embedder is None and not await self._start()):
+        if not rows or (self._fingerprint is None and not await self._start()):
             return Pass()
-        assert self._embedder is not None
+        embedder = self._embeddings.embedder
+        assert embedder is not None
         batch = rows[:PER_PASS]
         inputs = [
             (title, plain_text(decompress(text_z)) if text_z else None)
             for _, title, text_z, _ in batch
         ]
         try:
-            embedded = await on_embedding_thread(self._embedder.embed_batch, inputs)
+            embedded = await on_embedding_thread(embedder.embed_batch, inputs)
         except Exception:
             # One article the model fails on must not hold back the others.
             batch, embedded = await self._one_by_one(batch, inputs)
@@ -137,7 +138,7 @@ class EmbedLoop:
         if self._embeddings.paused:
             return False
         try:
-            self._embedder = await on_embedding_thread(
+            self._embeddings.embedder = await on_embedding_thread(
                 self._load, folder, model_spec(config)
             )
         except Exception:
@@ -146,7 +147,9 @@ class EmbedLoop:
                 for file in download.FILES:
                     (folder / file.name).unlink(missing_ok=True)
             raise
-        self._fingerprint = current
+        self._fingerprint = self._embeddings.fingerprint = current
+        # Topics saved before the model was there get their prototype.
+        self._on_topics_changed()
         log.info("Embedding model loaded", extra={"fields": {"folder": folder}})
         return True
 
@@ -154,13 +157,12 @@ class EmbedLoop:
         self, batch: list[tuple], inputs: list[tuple[str, str | None]]
     ) -> tuple[list[tuple], np.ndarray]:
         """The batch embedded one article at a time, without those that fail."""
-        assert self._embedder is not None
+        embedder = self._embeddings.embedder
+        assert embedder is not None
         kept, vectors = [], []
         for row, article in zip(batch, inputs, strict=True):
             try:
-                [vector] = await on_embedding_thread(
-                    self._embedder.embed_batch, [article]
-                )
+                [vector] = await on_embedding_thread(embedder.embed_batch, [article])
             except Exception as error:
                 self._failed.add(row[0])
                 log.error(
@@ -175,11 +177,12 @@ class EmbedLoop:
 
     def _write(self, batch: list[tuple], embedded: np.ndarray) -> None:
         """Stores the vectors of the articles whose text is still the one
-        embedded, adds them to the matrix and puts each article in its story,
-        in one transaction: a vector is never stored without its match. A
-        vector added to the matrix by a rolled back transaction is dropped at
-        the next pass."""
+        embedded, adds them to the matrix, puts each article in its story and
+        tags it, in one transaction: a vector is never stored without its match
+        and its topics. A vector added to the matrix by a rolled back
+        transaction is dropped at the next pass."""
         vectors = self._embeddings.vectors
+        examples = False
         with transaction(self._db):
             stored = stored_fingerprint(self._db)
             if stored is None:
@@ -205,3 +208,7 @@ class EmbedLoop:
                     # In order, so an article can join the story of one
                     # embedded before it in the same batch.
                     join_story(self._db, vectors, item_id)
+                    tag_item(self._db, vectors, item_id)
+                    examples |= forget_prototypes_of_example(self._db, item_id)
+        if examples:
+            self._on_topics_changed()

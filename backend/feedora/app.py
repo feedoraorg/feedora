@@ -69,6 +69,7 @@ from feedora.system.housekeeping import (
     RETRY_AFTER_ERROR_SECONDS,
     HousekeepingLoop,
 )
+from feedora.topics.loop import RETAG_JOB, RetagLoop
 
 log = logging.getLogger(__name__)
 
@@ -227,10 +228,13 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
     )
     app.state.jobs.add(
         EMBED_JOB,
-        EmbedLoop(app.state).run_pass,
+        EmbedLoop(
+            app.state, on_topics_changed=lambda: app.state.jobs.wake(RETAG_JOB)
+        ).run_pass,
         retry_after_error=RETRY_AFTER_ERROR,
         max_retry_after_error=MAX_RETRY_AFTER_ERROR,
     )
+    app.state.jobs.add(RETAG_JOB, RetagLoop(app.state).run_pass)
     app.state.jobs.start()
     try:
         yield

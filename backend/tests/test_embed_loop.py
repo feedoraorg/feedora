@@ -6,10 +6,11 @@ import sqlite3
 
 import numpy as np
 import pytest
-from articles import add_item, add_source, hide
+from articles import NOW, add_item, add_source, hide
 from starlette.datastructures import State
 
 from feedora.app import create_app
+from feedora.auth.accounts import create_account
 from feedora.core.config import load_config
 from feedora.core.db import start_database, transaction
 from feedora.embeddings import download
@@ -17,6 +18,7 @@ from feedora.embeddings import loop as loop_module
 from feedora.embeddings.loop import EMBED_JOB, PER_PASS, EmbedLoop
 from feedora.embeddings.model import DEFAULT_MODEL_TOML
 from feedora.embeddings.state import start_embeddings, stored_fingerprint
+from feedora.embeddings.vectors import to_blob
 from feedora.items.extraction import Text, write_text
 from feedora.stories.matching import join_story
 
@@ -407,3 +409,38 @@ def test_a_failed_match_stores_no_vector_and_is_tried_again(state, monkeypatch):
         "SELECT cluster_id FROM items WHERE id = ?", (item_id,)
     ).fetchone() == (item_id,)
     assert len(state.embeddings.vectors) == 1
+
+
+def test_embedded_articles_are_tagged_and_examples_wait_for_a_new_prototype(state):
+    db = state.db.writer
+    with transaction(db):
+        create_account(db, "Reader", "hash", "admin", NOW)
+        [topic] = db.execute(
+            "INSERT INTO topics (user_id, name, description, keywords, threshold,"
+            " prototype) VALUES (1, 'T', '', '', 0.77, ?) RETURNING id",
+            (to_blob(np.array([1, 0, 0, 0], np.float32)),),
+        ).fetchone()
+    source = add_source(db)
+    # Embedded newest first, the stub's vectors are (1,0,0,0) and 0.
+    example, newest = extracted(db, source, 1), extracted(db, source, 2)
+    with transaction(db):
+        db.execute(
+            "INSERT INTO topic_examples (topic_id, item_id, positive) VALUES (?, ?, 1)",
+            (topic, example),
+        )
+    woken = []
+    loop = EmbedLoop(
+        state,
+        load=lambda folder, spec: Stub(),
+        on_topics_changed=lambda: woken.append(1),
+    )
+
+    asyncio.run(loop.run_pass())
+
+    assert db.execute(
+        "SELECT item_id, topic_id, source FROM item_topics"
+    ).fetchall() == [(example, topic, "model")]
+    assert newest not in [r[0] for r in db.execute("SELECT item_id FROM item_topics")]
+    # Woken once the model was loaded, and for the example's new vector.
+    assert woken == [1, 1]
+    assert db.execute("SELECT prototype FROM topics").fetchone() == (None,)

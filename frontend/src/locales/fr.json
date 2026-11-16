@@ -345,6 +345,7 @@
 	"system.loop.icons": "Trouver les icônes des sites",
 	"system.loop.housekeeping": "Entretien",
 	"system.loop.embed": "Vectoriser les articles",
+	"system.loop.retag": "Étiqueter par thème",
 	"system.lastRun": "Dernière exécution {time}",
 	"system.neverRun": "Pas encore exécutée",
 	"system.backlog": "{count} à traiter",

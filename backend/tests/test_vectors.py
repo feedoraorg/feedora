@@ -7,9 +7,10 @@ import logging
 
 import numpy as np
 import pytest
-from articles import add_item, add_source
+from articles import NOW, add_item, add_source
 
 from feedora import cli
+from feedora.auth.accounts import create_account
 from feedora.core.config import load_config
 from feedora.core.db import start_database, transaction
 from feedora.embeddings import download, state
@@ -203,6 +204,36 @@ def test_another_model_with_vectors_pauses_until_reset(
     restarted = start_embeddings(db, config)
     assert not restarted.paused
     assert len(restarted.vectors) == 0
+
+
+def test_reset_embeddings_drops_model_topics_and_keeps_the_users(
+    db, config, monkeypatch
+):
+    [a, b] = items(db, 2)
+    with transaction(db):
+        create_account(db, "Reader", "hash", "admin", NOW)
+        [topic] = db.execute(
+            "INSERT INTO topics (user_id, name, description, keywords, threshold,"
+            " prototype) VALUES (1, 'T', '', '', 0.77, x'0000803f') RETURNING id"
+        ).fetchone()
+        db.executemany(
+            "INSERT INTO item_topics (item_id, topic_id, source) VALUES (?, ?, ?)",
+            [(a, topic, "model"), (b, topic, "user")],
+        )
+        db.execute(
+            "INSERT INTO topic_examples (topic_id, item_id, positive) VALUES (?, ?, 0)",
+            (topic, a),
+        )
+    monkeypatch.setenv("FEEDORA_PUBLIC_URL", "https://feedora.example.com")
+    monkeypatch.setenv("FEEDORA_DATA_DIR", str(config.data_dir))
+
+    assert cli.main(["reset-embeddings"]) == 0
+
+    assert db.execute("SELECT prototype FROM topics").fetchall() == [(None,)]
+    assert db.execute("SELECT item_id, source FROM item_topics").fetchall() == [
+        (b, "user")
+    ]
+    assert db.execute("SELECT count(*) FROM topic_examples").fetchone() == (1,)
 
 
 def test_reset_embeddings_without_the_model_forgets_the_fingerprint(

@@ -160,3 +160,30 @@ def test_the_confirmation_counts_and_the_reader_tells(run, app, asgi_get):
         None,
         False,
     )
+
+
+def test_old_articles_lose_their_model_topics_and_keep_the_users(db):
+    old = article(db, 1)
+    recent = article(db, 2, seen=RECENT)
+    with transaction(db):
+        topics = [
+            topic_id
+            for [topic_id] in db.execute(
+                "INSERT INTO topics (user_id, name, description, keywords, threshold)"
+                " VALUES (1, 'A', '', '', 0.77), (1, 'B', '', '', 0.77) RETURNING id"
+            )
+        ]
+        db.executemany(
+            "INSERT INTO item_topics (item_id, topic_id, source) VALUES (?, ?, ?)",
+            [
+                (old, topics[0], "model"),
+                (old, topics[1], "user"),
+                (recent, topics[0], "model"),
+            ],
+        )
+
+    remove_old_texts(db, NOW, 365)
+
+    assert db.execute(
+        "SELECT item_id, topic_id, source FROM item_topics ORDER BY 1, 2"
+    ).fetchall() == [(old, topics[1], "user"), (recent, topics[0], "model")]

@@ -67,6 +67,7 @@ def test_status_returns_the_version_the_time_zone_and_empty_counts(run, app, asg
             {"name": "icons", "backlog": 0, "failing": False},
             {"name": "housekeeping", "backlog": 0, "failing": False},
             {"name": "embed", "backlog": 0, "failing": False},
+            {"name": "retag", "backlog": 0, "failing": False},
         ],
         "secret_changed_at": None,
         "embedding_model_changed": False,
@@ -173,6 +174,7 @@ def test_jobs_show_their_backlog_and_whether_they_fail(run, app, asgi_get):
         {"name": "icons", "backlog": 0, "failing": False},
         {"name": "housekeeping", "backlog": 0, "failing": False},
         {"name": "embed", "backlog": 0, "failing": False},
+        {"name": "retag", "backlog": 0, "failing": False},
         {"name": "retrain", "backlog": 3, "failing": True},
     ]
 

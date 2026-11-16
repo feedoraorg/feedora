@@ -15,6 +15,9 @@ import sqlite3
 import sys
 from contextlib import closing
 from pathlib import Path
+from typing import Protocol
+
+import numpy as np
 
 from feedora.core.config import Config
 from feedora.core.db import DatabaseError, open_existing, transaction
@@ -94,9 +97,15 @@ def store_fingerprint(db: sqlite3.Connection, value: str | None) -> None:
     )
 
 
+class TextEmbedder(Protocol):
+    """What the app uses of the embedder: (title, text) pairs to vectors."""
+
+    def embed_batch(self, articles: list[tuple[str, str | None]]) -> np.ndarray: ...
+
+
 class Embeddings:
-    """The app's vectors, and whether vector features are paused because the
-    model changed.
+    """The app's vectors, the embedder once the embed loop has loaded it, and
+    whether vector features are paused because the model changed.
 
     The embed loop checks the fingerprint once it has the model (hashing it off
     the event loop), and writes a vector only while the stored fingerprint is
@@ -105,6 +114,9 @@ class Embeddings:
 
     def __init__(self, vectors: Vectors) -> None:
         self.vectors = vectors
+        self.embedder: TextEmbedder | None = None
+        # The loaded embedder's model fingerprint.
+        self.fingerprint: str | None = None
         self.paused = False
 
     def check(self, db: sqlite3.Connection, current: str) -> None:
@@ -151,10 +163,11 @@ def start_embeddings(db: sqlite3.Connection, config: Config) -> Embeddings:
 
 
 def reset_embeddings(config: Config) -> int:
-    """`feedora reset-embeddings`: deletes every vector and stores the current
-    model's fingerprint (or forgets the stored one while the built-in model
-    isn't downloaded: the first use stores it). Feedora uses them after a
-    restart. The exit status: 0 once done, else 1 with nothing changed."""
+    """`feedora reset-embeddings`: deletes every vector, topic prototype and
+    model topic tag, and stores the current model's fingerprint (or forgets the
+    stored one while the built-in model isn't downloaded: the first use stores
+    it). Feedora uses them after a restart. The exit status: 0 once done, else
+    1 with nothing changed."""
     try:
         db = open_existing(config.data_dir)
     except DatabaseError as e:
@@ -164,6 +177,10 @@ def reset_embeddings(config: Config) -> int:
             current = current_fingerprint(config)
             with transaction(db):
                 count = db.execute("DELETE FROM embeddings").rowcount
+                # Derived from the vectors: computed again by the retag loop.
+                # The user's tags and examples stay.
+                db.execute("DELETE FROM item_topics WHERE source = 'model'")
+                db.execute("UPDATE topics SET prototype = NULL")
                 store_fingerprint(db, current)
         except OSError as e:
             return _fail(f"The model can't be read ({e}). Nothing changed.")
