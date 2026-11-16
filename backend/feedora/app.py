@@ -37,6 +37,7 @@ from feedora.core.db import DatabaseError, start_database
 from feedora.core.http import Fetcher
 from feedora.core.jobs import Runner
 from feedora.core.logging import setup_logging
+from feedora.embeddings.state import start_embeddings
 from feedora.filters import hidden
 from feedora.filters import routes as filters
 from feedora.items import (
@@ -178,6 +179,7 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
         app.state.db.close()
         raise
     prompts.load()
+    app.state.embeddings = start_embeddings(app.state.db.writer, app.state.config)
     app.state.database_lock = database.start(app.state.config.data_dir)
     app.state.login_limiter = LoginLimiter()
     app.state.requests = reset.Requests()

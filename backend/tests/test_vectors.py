@@ -1,0 +1,318 @@
+"""Stored vectors, the matrix in memory and the model fingerprint, on small fake
+vectors: no model in CI."""
+
+import hashlib
+import json
+import logging
+
+import numpy as np
+import pytest
+from articles import add_item, add_source
+
+from feedora import cli
+from feedora.core.config import load_config
+from feedora.core.db import start_database, transaction
+from feedora.embeddings import download, state
+from feedora.embeddings.model import DEFAULT_MODEL_TOML
+from feedora.embeddings.state import (
+    FINGERPRINT_KEY,
+    current_fingerprint,
+    fingerprint,
+    start_embeddings,
+    stored_fingerprint,
+)
+from feedora.embeddings.vectors import Vectors, delete, store
+
+DIM = 384
+
+
+def vector(seed: float, dim: int = DIM) -> np.ndarray:
+    return np.full(dim, seed, dtype=np.float32)
+
+
+@pytest.fixture
+def config(tmp_path):
+    return load_config(
+        {
+            "FEEDORA_PUBLIC_URL": "https://feedora.example.com",
+            "FEEDORA_DATA_DIR": str(tmp_path),
+        }
+    )
+
+
+@pytest.fixture
+def db(config):
+    database = start_database(config.data_dir)
+    yield database.writer
+    database.close()
+
+
+def items(db, count: int) -> list[int]:
+    source_id = add_source(db)
+    return [add_item(db, source_id, n) for n in range(count)]
+
+
+def model(config, content: bytes = b"model one") -> None:
+    """The built-in model, as downloaded."""
+    folder = config.data_dir / "models" / download.FOLDER
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "model.onnx").write_bytes(content)
+    (folder / "tokenizer.json").write_bytes(b"{}")
+
+
+def test_stored_vectors_load_into_one_matrix(db):
+    [a, b, c] = items(db, 3)
+    with transaction(db):
+        store(db, a, vector(0.1))
+        store(db, b, vector(0.2))
+        store(db, b, vector(0.3))  # replaced
+        store(db, c, vector(0.4))
+        delete(db, c)
+
+    vectors = Vectors.load(db, DIM)
+
+    assert len(vectors) == 2
+    assert vectors.ids.tolist() == [a, b]
+    assert vectors.matrix.shape == (2, DIM)
+    assert vectors.matrix.dtype == np.float32
+    np.testing.assert_array_equal(vectors.get(b), vector(0.3))
+    assert vectors.get(c) is None
+    [blob] = db.execute("SELECT vec FROM embeddings WHERE item_id = ?", (a,)).fetchone()
+    # Little-endian float32: 4 bytes per dimension.
+    assert len(blob) == DIM * 4
+    assert blob[:4] == np.array([0.1], dtype="<f4").tobytes()
+
+
+def test_a_vector_of_the_wrong_size_is_skipped_with_a_warning(db, caplog):
+    [a, b, c] = items(db, 3)
+    with transaction(db):
+        store(db, a, vector(0.1))
+        store(db, b, vector(0.2, dim=DIM - 1))
+        db.execute("INSERT INTO embeddings VALUES (?, x'00')", (c,))
+
+    with caplog.at_level(logging.WARNING, logger="feedora.embeddings.vectors"):
+        vectors = Vectors.load(db, DIM)
+
+    assert vectors.ids.tolist() == [a]
+    [record] = caplog.records
+    assert record.getMessage() == "Vectors of the wrong size skipped"
+    assert record.fields == {"count": 2, "first_item": b, "bytes": DIM * 4}
+
+
+def test_adding_and_removing_keeps_matrix_and_ids_in_step():
+    vectors = Vectors(2)
+    for n in range(1, 2001):  # past the first allocation
+        vectors.add(n, np.array([n, -n], dtype=np.float32))
+    vectors.add(5, np.array([50, 50], dtype=np.float32))
+    for n in range(1, 2001, 2):
+        vectors.remove(n)
+    vectors.remove(9999)
+
+    assert len(vectors) == 1000
+    assert sorted(vectors.ids.tolist()) == list(range(2, 2001, 2))
+    for item_id, row in zip(vectors.ids, vectors.matrix, strict=True):
+        assert row.tolist() == [item_id, -item_id]
+        np.testing.assert_array_equal(vectors.get(int(item_id)), row)
+    assert 5 not in vectors and 6 in vectors
+
+    with pytest.raises(ValueError, match="shape"):
+        vectors.add(1, np.zeros(3, dtype=np.float32))
+
+
+def test_vectors_deleted_with_their_articles_are_dropped(db):
+    [a, b, c] = items(db, 3)
+    with transaction(db):
+        for n, item_id in enumerate((a, b, c)):
+            store(db, item_id, vector(n / 10))
+    vectors = Vectors.load(db, DIM)
+    with transaction(db):
+        db.execute("DELETE FROM items WHERE id IN (?, ?)", (a, c))
+
+    vectors.drop_deleted(db)
+
+    assert vectors.ids.tolist() == [b]
+
+
+def test_the_fingerprint_hashes_the_model_then_its_parameters(tmp_path):
+    (tmp_path / "m").write_bytes(b"model")
+    (tmp_path / "p").write_bytes(b"params")
+
+    assert fingerprint(tmp_path / "m", tmp_path / "p") == (
+        hashlib.sha256(b"modelparams").hexdigest()
+    )
+
+
+def test_the_first_use_stores_the_fingerprint(db, config):
+    assert current_fingerprint(config) is None
+    embeddings = start_embeddings(db, config)
+    assert stored_fingerprint(db) is None
+
+    model(config)
+    current = current_fingerprint(config)
+    assert current == fingerprint(
+        config.data_dir / "models" / download.FOLDER / "model.onnx",
+        DEFAULT_MODEL_TOML,
+    )
+    embeddings.check(db, current)
+
+    assert stored_fingerprint(db) == current
+    assert not embeddings.paused
+
+
+def test_another_model_without_vectors_just_replaces_the_fingerprint(db, config):
+    model(config, b"model one")
+    start_embeddings(db, config)
+    model(config, b"model two")
+
+    embeddings = start_embeddings(db, config)
+
+    assert not embeddings.paused
+    assert stored_fingerprint(db) == current_fingerprint(config)
+
+
+def test_another_model_with_vectors_pauses_until_reset(
+    db, config, caplog, capsys, monkeypatch
+):
+    [a, b] = items(db, 2)
+    model(config, b"model one")
+    start_embeddings(db, config)
+    first = stored_fingerprint(db)
+    with transaction(db):
+        store(db, a, vector(0.1))
+        store(db, b, vector(0.2))
+    model(config, b"model two")
+
+    with caplog.at_level(logging.WARNING, logger="feedora.embeddings.state"):
+        embeddings = start_embeddings(db, config)
+
+    assert embeddings.paused
+    # Existing vectors stay: their scores and clusters are kept meanwhile.
+    assert len(embeddings.vectors) == 2
+    assert stored_fingerprint(db) == first
+    [record] = caplog.records
+    assert "feedora reset-embeddings" in record.getMessage()
+
+    monkeypatch.setenv("FEEDORA_PUBLIC_URL", "https://feedora.example.com")
+    monkeypatch.setenv("FEEDORA_DATA_DIR", str(config.data_dir))
+    assert cli.main(["reset-embeddings"]) == 0
+    assert "2 article vectors deleted" in capsys.readouterr().out
+    assert db.execute("SELECT count(*) FROM embeddings").fetchone() == (0,)
+    assert stored_fingerprint(db) == current_fingerprint(config)
+
+    # After the restart, vector features resume.
+    restarted = start_embeddings(db, config)
+    assert not restarted.paused
+    assert len(restarted.vectors) == 0
+
+
+def test_reset_embeddings_without_the_model_forgets_the_fingerprint(
+    db, config, capsys, monkeypatch
+):
+    with transaction(db):
+        db.execute(
+            "INSERT INTO settings (user_id, key, value_json) VALUES (NULL, ?, ?)",
+            (FINGERPRINT_KEY, json.dumps("old")),
+        )
+    monkeypatch.setenv("FEEDORA_PUBLIC_URL", "https://feedora.example.com")
+    monkeypatch.setenv("FEEDORA_DATA_DIR", str(config.data_dir))
+
+    assert cli.main(["reset-embeddings"]) == 0
+
+    assert stored_fingerprint(db) is None
+    assert "0 article vectors deleted" in capsys.readouterr().out
+
+
+def test_reset_embeddings_without_a_database_changes_nothing(
+    tmp_path, capsys, monkeypatch
+):
+    monkeypatch.setenv("FEEDORA_PUBLIC_URL", "https://feedora.example.com")
+    monkeypatch.setenv("FEEDORA_DATA_DIR", str(tmp_path / "none"))
+
+    assert cli.main(["reset-embeddings"]) == 1
+    assert capsys.readouterr().err.startswith("feedora: ")
+
+
+def test_the_status_says_when_the_model_changed(app, run, asgi_get):
+    async def body(db, headers):
+        before = await asgi_get(app, "/api/status", headers)
+        app.state.embeddings.paused = True
+        after = await asgi_get(app, "/api/status", headers)
+        return [json.loads(r.body)["embedding_model_changed"] for r in (before, after)]
+
+    assert run(body) == [False, True]
+
+
+def test_a_fingerprint_set_by_hand_counts_as_another_model(db, config):
+    [a] = items(db, 1)
+    model(config)
+    with transaction(db):
+        store(db, a, vector(0.1))
+        db.execute(
+            "INSERT INTO settings (user_id, key, value_json) VALUES (NULL, ?, '42')",
+            (FINGERPRINT_KEY,),
+        )
+
+    assert start_embeddings(db, config).paused
+
+
+def test_a_model_of_another_dimension_skips_the_vectors_and_pauses(
+    db, config, tmp_path
+):
+    [a] = items(db, 1)
+    model(config)
+    start_embeddings(db, config)
+    with transaction(db):
+        store(db, a, vector(0.1))
+    custom = tmp_path / "custom"
+    custom.mkdir()
+    (custom / "model.onnx").write_bytes(b"another model")
+    (custom / "tokenizer.json").write_bytes(b"{}")
+    (custom / "feedora-model.toml").write_text(
+        DEFAULT_MODEL_TOML.read_text().replace("dimension = 384", "dimension = 768")
+    )
+    other = load_config(
+        {
+            "FEEDORA_PUBLIC_URL": "https://feedora.example.com",
+            "FEEDORA_DATA_DIR": str(config.data_dir),
+            "FEEDORA_EMBEDDING_MODEL": str(custom),
+        }
+    )
+
+    embeddings = start_embeddings(db, other)
+
+    assert embeddings.vectors.dimension == 768
+    assert len(embeddings.vectors) == 0
+    assert embeddings.paused
+    assert current_fingerprint(other) == fingerprint(
+        custom / "model.onnx", custom / "feedora-model.toml"
+    )
+
+
+def test_an_unreadable_model_is_checked_later(db, config, monkeypatch, caplog):
+    model(config)
+
+    def refuse(*args):
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr(state, "fingerprint", refuse)
+    with caplog.at_level(logging.WARNING, logger="feedora.embeddings.state"):
+        embeddings = start_embeddings(db, config)
+
+    assert not embeddings.paused
+    assert stored_fingerprint(db) is None
+    assert [r.getMessage() for r in caplog.records] == ["Embedding model not readable"]
+
+
+def test_a_reused_id_doesnt_keep_the_deleted_article_s_vector(db):
+    [a] = items(db, 1)
+    with transaction(db):
+        store(db, a, vector(0.1))
+    vectors = Vectors.load(db, DIM)
+    with transaction(db):
+        db.execute("DELETE FROM items WHERE id = ?", (a,))
+    [reused] = items(db, 1)
+    assert reused == a
+
+    vectors.drop_deleted(db)
+
+    assert reused not in vectors

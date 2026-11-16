@@ -13,6 +13,7 @@ from feedora.app import create_app
 from feedora.auth.password_reset import reset_password
 from feedora.core.config import Config, ConfigError, load_config
 from feedora.core.logging import setup_logging
+from feedora.embeddings.state import reset_embeddings
 
 # `feedora dev` runs next to the Vite dev server, which serves the app and proxies /api.
 DEV_DEFAULTS = {
@@ -35,6 +36,11 @@ def main(argv: list[str] | None = None) -> int:
         help="set a new password for the account and sign out every device",
     )
     commands.add_parser(
+        "reset-embeddings",
+        help="delete every article vector, to embed them again with the current"
+        " model after a restart",
+    )
+    commands.add_parser(
         "healthcheck", help="exit with 0 if the running server is healthy, else 1"
     )
     args = parser.parse_args(argv)
@@ -52,6 +58,8 @@ def main(argv: list[str] | None = None) -> int:
         return _healthcheck(config)
     if args.command == "reset-password":
         return reset_password(config)
+    if args.command == "reset-embeddings":
+        return reset_embeddings(config)
     setup_logging(config.log_level)
 
     if args.command == "serve":

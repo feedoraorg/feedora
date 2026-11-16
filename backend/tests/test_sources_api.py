@@ -1214,6 +1214,10 @@ def test_delete_removes_the_source_and_its_own_articles(run, call):
             " VALUES (1, ?, '2026-11-01T10:00:00Z')",
             [(own,), (shared,)],
         )
+        db.executemany(
+            "INSERT INTO embeddings (item_id, vec) VALUES (?, x'0000803f')",
+            [(own,), (shared,)],
+        )
         status, _ = await call(headers, "DELETE", f"/api/sources/{source_id}")
         tables = {
             table: db.execute(f"SELECT {column} FROM {table}").fetchall()
@@ -1223,6 +1227,7 @@ def test_delete_removes_the_source_and_its_own_articles(run, call):
                 ("item_sources", "source_id"),
                 ("item_state", "item_id"),
                 ("items_fts", "rowid"),
+                ("embeddings", "item_id"),
             ]
         }
         gone = await call(headers, "DELETE", f"/api/sources/{source_id}")
@@ -1237,6 +1242,7 @@ def test_delete_removes_the_source_and_its_own_articles(run, call):
         "item_sources": [(other,)],
         "item_state": [(shared,)],
         "items_fts": [(shared,)],
+        "embeddings": [(shared,)],
     }
     assert gone == 404
 

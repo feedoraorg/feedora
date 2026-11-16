@@ -113,6 +113,7 @@ def _empty(state: State) -> None:
     try:
         empty_database(state.db)
         log.warning("Feedora reset: every piece of data was deleted")
+        state.embeddings.forget()
         _delete_dirs(state.config.data_dir)
     finally:
         # Whatever failed, setup can follow once the account is gone.

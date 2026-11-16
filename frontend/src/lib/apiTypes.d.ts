@@ -530,6 +530,7 @@ export type Status = {
 	new: Counts | null;
 	jobs: JobProgress[];
 	secret_changed_at: string | null;
+	embedding_model_changed: boolean;
 };
 
 export type SystemOverview = {

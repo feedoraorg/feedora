@@ -43,6 +43,9 @@ class Status(BaseModel):
     # When Feedora found that its secret key changed, so the AI provider keys
     # stored before must be entered again; null while they can be read.
     secret_changed_at: datetime | None
+    # Whether the embedding model differs from the one that made the stored
+    # vectors: vector features wait for `feedora reset-embeddings`.
+    embedding_model_changed: bool
 
 
 @router.get("/status")
@@ -71,4 +74,5 @@ async def status(
             for job in request.app.state.jobs.jobs
         ],
         secret_changed_at=changed,
+        embedding_model_changed=request.app.state.embeddings.paused,
     )

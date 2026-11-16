@@ -31,6 +31,7 @@ const status: Status = {
 	new: null,
 	jobs: [],
 	secret_changed_at: null,
+	embedding_model_changed: false,
 };
 
 test("the title shows the view's unread count, hidden at 0", () => {

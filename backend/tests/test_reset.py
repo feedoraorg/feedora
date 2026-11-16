@@ -4,6 +4,7 @@ import logging
 import sqlite3
 from datetime import UTC, datetime
 
+import numpy as np
 import pytest
 from articles import add_item, add_source
 
@@ -74,11 +75,15 @@ def test_reset_deletes_everything_and_returns_to_first_launch(
     started, asgi_get, app, caplog
 ):
     async def body(app, db, headers):
+        embeddings = app.state.embeddings
+        embeddings.vectors.add(1, np.ones(embeddings.vectors.dimension, np.float32))
+        embeddings.paused = True
         reply = await send(app, asgi_get, headers, "/api/reset", {"password": PASSWORD})
         after = await asgi_get(app, "/api/status", headers)
-        return reply, after, {t: count(db, t) for t in ("users", "sessions")}
+        vectors = (len(embeddings.vectors), embeddings.paused)
+        return reply, after, {t: count(db, t) for t in ("users", "sessions")}, vectors
 
-    reply, after, counts = started(body)
+    reply, after, counts, vectors = started(body)
 
     assert reply.status == 204
     [cookie] = reply.headers.getlist("set-cookie")
@@ -86,6 +91,8 @@ def test_reset_deletes_everything_and_returns_to_first_launch(
     # The app opens setup.
     assert problem(after) == (401, "setup_required")
     assert counts == {"users": 0, "sessions": 0}
+    # The vectors in memory went with their articles.
+    assert vectors == (0, False)
     data_dir = app.state.config.data_dir
     assert not (data_dir / BACKUPS_DIR_NAME).exists()
     assert (data_dir / "models" / "model.onnx").read_text() == "weights"

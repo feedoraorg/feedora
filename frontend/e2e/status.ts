@@ -30,6 +30,7 @@ export function status(fields: Partial<Status> = {}): Status {
 		new: null,
 		jobs: [],
 		secret_changed_at: null,
+		embedding_model_changed: false,
 		...fields,
 	};
 }
