@@ -10,6 +10,9 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 
+# Embedding, and later ranking retrain and rescoring. onnxruntime runs on its own
+# two threads (embeddings/embedder.py) and releases the GIL while it computes.
+_embedding = ThreadPoolExecutor(max_workers=1, thread_name_prefix="embedding")
 # Feed parsing and text extraction. They hold the GIL for nearly all their work,
 # so a second thread would add no throughput.
 _parsing = ThreadPoolExecutor(max_workers=1, thread_name_prefix="parsing")
@@ -20,3 +23,10 @@ async def on_parsing_thread[**P, T](
 ) -> T:
     loop = asyncio.get_running_loop()
     return await loop.run_in_executor(_parsing, partial(function, *args, **kwargs))
+
+
+async def on_embedding_thread[**P, T](
+    function: Callable[P, T], *args: P.args, **kwargs: P.kwargs
+) -> T:
+    loop = asyncio.get_running_loop()
+    return await loop.run_in_executor(_embedding, partial(function, *args, **kwargs))

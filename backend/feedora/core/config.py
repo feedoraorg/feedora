@@ -11,6 +11,7 @@ from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from feedora.core.http import DEFAULT_FALLBACK_USER_AGENT
+from feedora.embeddings.model import ModelError, check_folder
 
 DEFAULT_PORTS = {"http": 80, "https": 443}
 LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")
@@ -36,6 +37,8 @@ class Config:
     secret_key: str | None = field(default=None, repr=False)
     # The User-Agent tried when a site refuses Feedora's own; None: never.
     fallback_user_agent: str | None = DEFAULT_FALLBACK_USER_AGENT
+    # The folder of another embedding model; None: the built-in one.
+    embedding_model: Path | None = None
 
 
 def load_config(env: Mapping[str, str]) -> Config:
@@ -49,6 +52,9 @@ def load_config(env: Mapping[str, str]) -> Config:
         secret_key=_secret_key(env.get("FEEDORA_SECRET_KEY", "").strip() or None),
         fallback_user_agent=_fallback_user_agent(
             env.get("FEEDORA_FALLBACK_USER_AGENT", "").strip()
+        ),
+        embedding_model=_embedding_model(
+            env.get("FEEDORA_EMBEDDING_MODEL", "").strip()
         ),
     )
 
@@ -143,6 +149,20 @@ def _fallback_user_agent(value: str) -> str | None:
             f"500 printable ASCII characters, or {NO_FALLBACK!r} to never use one"
         )
     return value
+
+
+def _embedding_model(value: str) -> Path | None:
+    if not value:
+        return None
+    folder = Path(value)
+    try:
+        check_folder(folder)
+    except ModelError as e:
+        raise ConfigError(
+            f"FEEDORA_EMBEDDING_MODEL must be a folder with model.onnx, tokenizer.json "
+            f"and feedora-model.toml: {e}"
+        ) from e
+    return folder
 
 
 def _tz(value: str) -> ZoneInfo:

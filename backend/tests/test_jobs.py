@@ -8,7 +8,7 @@ from feedora.app import create_app
 from feedora.core import db as db_module
 from feedora.core.config import load_config
 from feedora.core.jobs import Pass, Runner
-from feedora.core.threads import on_parsing_thread
+from feedora.core.threads import on_embedding_thread, on_parsing_thread
 
 
 class FakePass:
@@ -303,6 +303,19 @@ def test_parsing_runs_in_its_own_single_thread():
     [parsing] = asyncio.run(test())
     assert parsing.startswith("parsing")
     assert threading.current_thread().name != parsing
+
+
+def test_embedding_runs_in_its_own_single_thread():
+    def thread_name(_):
+        return threading.current_thread().name
+
+    async def test():
+        embedding = {await on_embedding_thread(thread_name, n) for n in "ab"}
+        return embedding, await on_parsing_thread(thread_name, "c")
+
+    [embedding], parsing = asyncio.run(test())
+    assert embedding.startswith("embedding")
+    assert embedding != parsing
 
 
 def test_the_app_stops_its_loops_before_the_wal_checkpoint(tmp_path, monkeypatch):

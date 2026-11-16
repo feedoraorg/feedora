@@ -1,0 +1,15 @@
+# The built-in embedding model: Granite Embedding 97M Multilingual R2, int8.
+# A folder set in FEEDORA_EMBEDDING_MODEL holds a feedora-model.toml with the same keys.
+name = "Granite Embedding 97M Multilingual R2 (int8)"
+# The vector's size: the model's own output size.
+dimension = 384
+# One vector from the token vectors: "cls" (the first token's) or "mean".
+pooling = "cls"
+# L2-normalize each chunk's vector before their mean.
+normalize = true
+# The tokens of an article that count, special tokens included: a multiple of chunk_tokens.
+max_tokens = 2048
+# The tokens run through the model at once, special tokens included.
+chunk_tokens = 512
+# Text put before every input, for models that expect one.
+prefix = ""
