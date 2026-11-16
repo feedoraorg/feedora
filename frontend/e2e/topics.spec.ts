@@ -166,12 +166,219 @@ for (const [path, name] of [
 	});
 }
 
-test("no topics, no group", async ({ page, isMobile }) => {
+test("with no topic, the group offers New topic", async ({
+	page,
+	isMobile,
+}) => {
 	await serveTopics(page, []);
 	await page.goto("/");
 	const sidebar = await showSidebar(page, isMobile);
 	await expect(sidebar.getByRole("heading")).toHaveText([
+		"Topics",
 		"Saved searches",
 		"Sources",
 	]);
+	await expect(
+		sidebar.getByRole("button", { name: "New topic" }),
+	).toBeVisible();
+});
+
+/** Answers saving a topic with `answer`, and records the requests. */
+async function serveSave(
+	page: Page,
+	topics: Topic[],
+	answer: (body: Partial<Topic>) => {
+		status?: number;
+		json: unknown;
+	},
+) {
+	const saves: [string, unknown][] = [];
+	await page.route(/\/api\/topics(\/\d+)?$/, (route) => {
+		const request = route.request();
+		if (request.method() === "GET") return route.fallback();
+		const body = request.postDataJSON();
+		saves.push([request.method(), body]);
+		if (request.method() === "DELETE") {
+			const id = Number(request.url().split("/").at(-1));
+			topics.splice(
+				topics.findIndex((t) => t.id === id),
+				1,
+			);
+			return route.fulfill({ status: 204 });
+		}
+		const { status = 200, json } = answer(body);
+		const saved = (json as { topic?: Topic }).topic;
+		if (saved) {
+			const at = topics.findIndex((t) => t.id === saved.id);
+			topics.splice(at < 0 ? topics.length : at, at < 0 ? 0 : 1, saved);
+		}
+		return route.fulfill(
+			status < 400
+				? { status, json }
+				: { status, contentType: "application/problem+json", json },
+		);
+	});
+	return saves;
+}
+
+test("New topic saves a name, description and keywords, then opens it", async ({
+	page,
+	isMobile,
+}) => {
+	const topics: Topic[] = [];
+	await serveTopics(page, topics);
+	const climate = {
+		id: 7,
+		name: "Climate",
+		description: "Global warming and how to curb it.",
+		keywords: "CO2, IPCC",
+	};
+	const saves = await serveSave(page, topics, () => ({
+		status: 201,
+		json: { topic: climate, similar_to: null },
+	}));
+	await page.goto("/");
+	const sidebar = await showSidebar(page, isMobile);
+	await sidebar.getByRole("button", { name: "New topic" }).click();
+	const dialog = page.getByRole("dialog", { name: "New topic" });
+	await expect(dialog.getByRole("textbox", { name: "Name" })).toBeFocused();
+	await expectAccessibleInBothSchemes(page, { screenshot: "new-topic" });
+
+	await dialog.getByRole("textbox", { name: "Name" }).fill(climate.name);
+	await dialog
+		.getByRole("textbox", { name: "Description" })
+		.fill(climate.description);
+	await dialog
+		.getByRole("textbox", { name: "Keywords" })
+		.fill(climate.keywords);
+	await dialog.getByRole("button", { name: "Save" }).click();
+	await expect(page).toHaveURL("/topic/7");
+	expect(saves).toEqual([
+		[
+			"POST",
+			{
+				name: climate.name,
+				description: climate.description,
+				keywords: climate.keywords,
+			},
+		],
+	]);
+	await expect(page.getByRole("heading", { name: "Climate" })).toBeVisible();
+	await expect(
+		page.getByText(
+			"Saved “Climate”: its articles are tagged in the background.",
+		),
+	).toBeVisible();
+});
+
+test("a taken name is refused; a near duplicate saves with a warning", async ({
+	page,
+	isMobile,
+}) => {
+	const topics = [...TOPICS];
+	await serveTopics(page, topics);
+	let taken = true;
+	await serveSave(page, topics, (body) =>
+		taken
+			? {
+					status: 409,
+					json: { code: "topic_name_taken", detail: "Name taken." },
+				}
+			: {
+					status: 201,
+					json: {
+						topic: { id: 9, description: "", keywords: "", ...body },
+						similar_to: { id: 7, name: "Climate" },
+					},
+				},
+	);
+	await page.goto("/topic/7");
+	const sidebar = await showSidebar(page, isMobile);
+	await sidebar.getByRole("button", { name: "New topic" }).click();
+	const dialog = page.getByRole("dialog", { name: "New topic" });
+	const name = dialog.getByRole("textbox", { name: "Name" });
+	await name.fill("climate");
+	await name.press("Enter");
+	await expect(dialog).toContainText("Another topic has this name.");
+	await expect(name).toHaveAttribute("aria-invalid", "true");
+
+	taken = false;
+	await name.fill("Global warming");
+	await expect(name).not.toHaveAttribute("aria-invalid", "true");
+	await name.press("Enter");
+	await expect(page).toHaveURL("/topic/9");
+	await expect(
+		page.getByText(
+			"Saved “Global warming”. It is very close to “Climate”, so both will tag much the same articles.",
+		),
+	).toBeVisible();
+});
+
+test("Edit changes a topic", async ({ page }) => {
+	const topics = [...TOPICS];
+	await serveTopics(page, topics);
+	const saves = await serveSave(page, topics, (body) => ({
+		json: { topic: { ...KERNEL, ...body }, similar_to: null },
+	}));
+	await page.goto(`/topic/${KERNEL.id}`);
+	await page.getByRole("button", { name: "Edit topic" }).click();
+	const dialog = page.getByRole("dialog", { name: "Edit topic" });
+	await expect(dialog.getByRole("textbox", { name: "Name" })).toHaveValue(
+		KERNEL.name,
+	);
+	await expectAccessibleInBothSchemes(page, { screenshot: "edit-topic" });
+	await dialog.getByRole("textbox", { name: "Name" }).fill("Kernel");
+	await dialog.getByRole("textbox", { name: "Keywords" }).fill("Linux");
+	await dialog.getByRole("button", { name: "Save" }).click();
+	await expect(dialog).toBeHidden();
+	await expect(
+		page.getByRole("heading", { name: "Kernel", exact: true }),
+	).toBeVisible();
+	expect(saves).toEqual([
+		["PATCH", { name: "Kernel", description: "", keywords: "Linux" }],
+	]);
+});
+
+test("Delete asks first, keeps the articles, then opens the stream", async ({
+	page,
+	isMobile,
+}) => {
+	const topics = [...TOPICS];
+	await serveTopics(page, topics);
+	const saves = await serveSave(page, topics, () => ({ json: null }));
+	await page.goto(`/topic/${KERNEL.id}`);
+	await page.getByRole("button", { name: "Edit topic" }).click();
+	await page.getByRole("button", { name: "Delete", exact: true }).click();
+	const confirm = page.getByRole("alertdialog", {
+		name: `Delete “${KERNEL.name}”?`,
+	});
+	await expect(confirm).toContainText("its articles stay");
+	await expectAccessibleInBothSchemes(page, { screenshot: "delete-topic" });
+	await confirm.getByRole("button", { name: "Delete topic" }).click();
+	await expect(page).toHaveURL("/");
+	await expect(page.getByText(`Deleted “${KERNEL.name}”.`)).toBeVisible();
+	expect(saves).toEqual([["DELETE", null]]);
+	const sidebar = await showSidebar(page, isMobile);
+	await expect(sidebar.getByRole("link", { name: /Kernel/ })).toHaveCount(0);
+	await expect(sidebar.getByRole("link", { name: "Climate" })).toBeVisible();
+});
+
+test("saving a topic deleted elsewhere says so and opens the stream", async ({
+	page,
+}) => {
+	const topics = [...TOPICS];
+	await serveTopics(page, topics);
+	await serveSave(page, topics, () => ({
+		status: 404,
+		json: { code: "not_found", detail: "This topic doesn't exist." },
+	}));
+	await page.goto(`/topic/${KERNEL.id}`);
+	await page.getByRole("button", { name: "Edit topic" }).click();
+	const dialog = page.getByRole("dialog", { name: "Edit topic" });
+	await dialog.getByRole("button", { name: "Save" }).click();
+	await expect(dialog).toBeHidden();
+	await expect(page).toHaveURL("/");
+	await expect(
+		page.getByText("Couldn't save: this topic was deleted."),
+	).toBeVisible();
 });

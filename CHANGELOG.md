@@ -10,6 +10,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 - The System page's Local AI group names the embedding model in use (and the folder of one set by `FEEDORA_EMBEDDING_MODEL`), the built-in model's license, and how many articles are embedded and left to embed. If the model changed while vectors exist, a notice gives the `feedora reset-embeddings` command to run.
 - Articles about the same story from different sources, first seen within 3 days of each other, form a story: the lists show it once, by its first article (in a source or saved search, by its first article there), the unread and new counts count stories, and opening it marks the whole story read. Its row says "+N sources", and the reader shows the story as a small tree under "Covered by N sources": its first article, then the ones that joined it, this one among them, each other article with an unlink button to take a wrong match out. Starred and search results still show every article.
 - Topics are list views in the sidebar, between Starred and Saved searches, each with its unread count: the topic's articles, one row per story, with the controls, Mark all as read, "N new" and "N left" of any list.
+- "+ New topic" in the sidebar, and Edit in a topic's list header, open the topic editor: a name, a description of what the topic is about and keywords. A name another topic has is refused; a topic very close to another one is saved with a warning. Delete asks first and keeps the articles.
 
 ### Fixed
 

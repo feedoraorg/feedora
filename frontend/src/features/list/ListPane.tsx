@@ -17,6 +17,7 @@ import {
 import { SourceNotice } from "../sources/SourceNotice";
 import { useSources } from "../sources/useSources";
 import { useStatus } from "../status/useStatus";
+import { EditTopicButton } from "../topics/TopicButtons";
 import { useOldestFirst, useUnreadOnly } from "./filter";
 import { ItemList } from "./ItemList";
 import styles from "./ItemList.module.css";
@@ -118,6 +119,7 @@ export function ListPane({
 				/>
 			)}
 			{view.view === "saved" && <SavedSearchButton id={view.id} />}
+			{view.view === "topic" && <EditTopicButton id={view.id} />}
 		</>
 	);
 
