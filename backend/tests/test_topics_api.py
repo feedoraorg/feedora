@@ -2,10 +2,11 @@
 
 import asyncio
 import json
+from datetime import UTC, datetime, timedelta
 
 import numpy as np
 import pytest
-from articles import NOW, add_item, add_source
+from articles import NOW, add_item, add_source, hide
 
 from feedora import app as app_module
 from feedora.app import create_app
@@ -13,7 +14,7 @@ from feedora.auth.accounts import create_account
 from feedora.core.config import load_config
 from feedora.core.db import transaction
 from feedora.core.jobs import Pass
-from feedora.embeddings.vectors import to_blob
+from feedora.embeddings.vectors import store, to_blob
 from feedora.topics import routes
 from feedora.topics.routes import NEAR_DUPLICATE, name_key
 from feedora.topics.tagging import DEFAULT_THRESHOLD
@@ -391,3 +392,194 @@ def test_an_edit_saved_while_embedding_is_kept(app, run, send, monkeypatch):
     topic, row = run(body)
     assert row == ("Attacks", "CVE")
     assert (topic["description"], topic["keywords"]) == ("Attacks", "CVE")
+
+
+async def topic(send, headers, name="Security", **fields):
+    status, saved = await send(headers, "POST", "/api/topics", {"name": name, **fields})
+    assert status == 201, saved
+    return saved["topic"]["id"]
+
+
+def item_topics(db) -> tuple[list[tuple], list[tuple]]:
+    """(item, topic, source) of every tag, (item, topic, positive) of every
+    example."""
+    return (
+        db.execute(
+            "SELECT item_id, topic_id, source FROM item_topics ORDER BY 1, 2"
+        ).fetchall(),
+        db.execute(
+            "SELECT item_id, topic_id, positive FROM topic_examples ORDER BY 1, 2"
+        ).fetchall(),
+    )
+
+
+def test_adding_and_removing_a_topic_on_an_article(app, run, send, monkeypatch):
+    async def body(db, headers):
+        woken = []
+        monkeypatch.setattr(app.state.jobs, "wake", woken.append)
+        security = await topic(send, headers)
+        privacy = await topic(send, headers, "Privacy")
+        item = add_item(db, add_source(db), 1)
+        with transaction(db):
+            db.execute(
+                "INSERT INTO item_topics (item_id, topic_id, confidence, source)"
+                " VALUES (?, ?, 0.8, 'model')",
+                (item, privacy),
+            )
+        path = f"/api/items/{item}/topics"
+        status, added = await send(
+            headers, "PUT", path, {"topic_id": security, "belongs": True}
+        )
+        assert status == 200, added
+        assert added == [
+            {"id": privacy, "name": "Privacy", "by_user": False},
+            {"id": security, "name": "Security", "by_user": True},
+        ]
+        _, removed = await send(
+            headers, "PUT", path, {"topic_id": privacy, "belongs": False}
+        )
+        assert removed == [{"id": security, "name": "Security", "by_user": True}]
+        assert item_topics(db) == (
+            [(item, security, "user")],
+            [(item, security, 1), (item, privacy, 0)],
+        )
+        assert woken[-2:] == ["retag", "retag"]
+
+    run(body)
+
+
+def test_choosing_an_unknown_topic_or_article(run, send):
+    async def body(db, headers):
+        with transaction(db):
+            create_account(db, "Other", "hash", "user", NOW)
+            [others] = db.execute(
+                "INSERT INTO topics (user_id, name, description, keywords, threshold)"
+                " SELECT max(id), 'Theirs', '', '', 0.77 FROM users RETURNING id"
+            ).fetchone()
+        mine = await topic(send, headers)
+        item = add_item(db, add_source(db), 1)
+        return [
+            (await send(headers, "PUT", path, {"topic_id": t, "belongs": True}))[0]
+            for path, t in (
+                ("/api/items/999/topics", mine),
+                (f"/api/items/{item}/topics", 999),
+                (f"/api/items/{item}/topics", others),
+            )
+        ], item_topics(db)
+
+    assert run(body) == ([404, 404, 404], ([], []))
+
+
+def test_preview_rows_are_saved_as_examples_with_the_topic(run, send):
+    async def body(db, headers):
+        source = add_source(db)
+        yes, no, other = (add_item(db, source, n) for n in (1, 2, 3))
+        examples = [
+            {"item_id": yes, "belongs": True},
+            {"item_id": no, "belongs": False},
+        ]
+        created = await topic(send, headers, examples=examples)
+        saved = item_topics(db)
+        status, problem = await send(
+            headers,
+            "PATCH",
+            f"/api/topics/{created}",
+            {
+                "name": "Renamed",
+                "examples": [
+                    {"item_id": other, "belongs": True},
+                    {"item_id": 999, "belongs": True},
+                ],
+            },
+        )
+        # An unknown article refuses the whole edit.
+        assert (status, problem["code"]) == (404, "not_found")
+        assert db.execute("SELECT name FROM topics").fetchone() == ("Security",)
+        await send(
+            headers,
+            "PATCH",
+            f"/api/topics/{created}",
+            {"examples": [{"item_id": no, "belongs": True}]},
+        )
+        return created, (yes, no), saved, item_topics(db)
+
+    created, (yes, no), saved, after = run(body)
+    assert saved == ([(yes, created, "user")], [(yes, created, 1), (no, created, 0)])
+    assert after == (
+        [(yes, created, "user"), (no, created, "user")],
+        [(yes, created, 1), (no, created, 1)],
+    )
+
+
+def test_the_preview_lists_the_best_recent_matches(app, run, send):
+    stub = Stub({"Security": unit(1, 0)})
+
+    async def body(db, headers):
+        status, problem = await send(
+            headers, "POST", "/api/topics/preview", {"name": "Security"}
+        )
+        assert (status, problem["code"]) == (409, "model_not_ready")
+        app.state.embeddings.embedder = stub
+        vectors = app.state.embeddings.vectors
+        source = add_source(db, "Feed")
+        now = datetime.now(UTC)
+        ids = {}
+        for n, (cosine, seen) in enumerate(
+            [
+                (0.5, now),
+                (0.9, now),
+                (0.99, now - timedelta(days=31)),
+                (0.7, now - timedelta(days=29)),
+                (0.95, now),
+            ]
+        ):
+            ids[cosine] = add_item(db, source, n, seen=seen)
+            embed(db, vectors, ids[cosine], unit(cosine, (1 - cosine**2) ** 0.5))
+        hide(db, ids[0.95])
+        for n in range(30):
+            embed(db, vectors, add_item(db, source, 100 + n), unit(0.1, 0.995))
+        # Its vector is no longer stored (a new text): the matrix's is stale.
+        stale = add_item(db, source, 200)
+        vectors.add(stale, unit(1, 0))
+        status, rows = await send(
+            headers, "POST", "/api/topics/preview", {"name": "Security"}
+        )
+        assert status == 200, rows
+        assert len(rows) == 20
+        assert [r["id"] for r in rows[:3]] == [ids[0.9], ids[0.7], ids[0.5]]
+        assert rows[0]["sources"] == [{"id": source, "title": "Feed"}]
+        assert rows[0]["title"] == "A1"
+        assert stale not in [r["id"] for r in rows]
+
+        class Failing:
+            def embed_batch(self, articles):
+                raise RuntimeError("model")
+
+        app.state.embeddings.embedder = Failing()
+        status, problem = await send(
+            headers, "POST", "/api/topics/preview", {"name": "Security"}
+        )
+        assert (status, problem["code"]) == (503, "embedding_failed")
+
+    run(body)
+
+
+def embed(db, vectors, item_id, vector) -> None:
+    with transaction(db):
+        store(db, item_id, vector)
+    vectors.add(item_id, vector)
+
+
+def test_an_article_marked_twice_is_refused(run, send):
+    async def body(db, headers):
+        item = add_item(db, add_source(db), 1)
+        examples = [
+            {"item_id": item, "belongs": True},
+            {"item_id": item, "belongs": False},
+        ]
+        status, _ = await send(
+            headers, "POST", "/api/topics", {"name": "A", "examples": examples}
+        )
+        return status, item_topics(db)
+
+    assert run(body) == (422, ([], []))

@@ -16,7 +16,14 @@ from typing import Annotated
 
 import numpy as np
 from fastapi import APIRouter, Depends, Path, Request, Response
-from pydantic import BaseModel, ConfigDict, StringConstraints, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    model_validator,
+)
 
 from feedora.auth.sessions import Session, require_session
 from feedora.core.db import transaction
@@ -24,13 +31,14 @@ from feedora.core.problems import Problem
 from feedora.core.threads import on_embedding_thread
 from feedora.embeddings.state import Embeddings
 from feedora.items.listing import MAX_ID
+from feedora.items.state import check_item
 from feedora.topics.loop import RETAG_JOB
 from feedora.topics.tagging import (
     DEFAULT_THRESHOLD,
     definition,
     from_blob,
-    positive_vectors,
     prototype,
+    set_example,
 )
 
 log = logging.getLogger(__name__)
@@ -48,6 +56,29 @@ Description = Annotated[str, StringConstraints(strip_whitespace=True, max_length
 Keywords = Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)]
 
 _FIELDS = ("name", "description", "keywords")
+# More than the editor's preview ever marks.
+MAX_EXAMPLES = 100
+
+
+class Example(BaseModel):
+    """An article the user marked in the preview: it belongs to the topic or
+    not."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    item_id: Annotated[int, Field(ge=1, le=MAX_ID)]
+    belongs: bool
+
+
+def _one_choice_each(examples: list[Example]) -> list[Example]:
+    if len({e.item_id for e in examples}) < len(examples):
+        raise ValueError("examples: an article appears twice")
+    return examples
+
+
+Examples = Annotated[
+    list[Example], Field(max_length=MAX_EXAMPLES), AfterValidator(_one_choice_each)
+]
 
 
 class Topic(BaseModel):
@@ -75,6 +106,7 @@ class NewTopic(BaseModel):
     name: Name
     description: Description = ""
     keywords: Keywords = ""
+    examples: Examples = []
 
 
 class TopicChange(BaseModel):
@@ -85,6 +117,7 @@ class TopicChange(BaseModel):
     name: Name | None = None
     description: Description | None = None
     keywords: Keywords | None = None
+    examples: Examples | None = None
 
     @model_validator(mode="after")
     def _no_nulls(self) -> "TopicChange":
@@ -122,8 +155,9 @@ async def create(
     session: Annotated[Session, Depends(require_session)],
 ) -> SavedTopic:
     db = request.app.state.db.writer
+    fields = body.model_dump(include=set(_FIELDS))
     _check_name(db, session.user_id, body.name, None)
-    similar = await _similar(request, session.user_id, None, body.model_dump())
+    similar = await _similar(request, session.user_id, None, fields, body.examples)
     with transaction(db):
         # Checked again: another request may have saved it meanwhile.
         _check_name(db, session.user_id, body.name, None)
@@ -138,8 +172,9 @@ async def create(
                 DEFAULT_THRESHOLD,
             ),
         ).fetchone()
+        _save_examples(db, topic_id, body.examples)
     request.app.state.jobs.wake(RETAG_JOB)
-    return SavedTopic(topic=Topic(id=topic_id, **body.model_dump()), similar_to=similar)
+    return SavedTopic(topic=Topic(id=topic_id, **fields), similar_to=similar)
 
 
 @router.patch("/{topic_id}")
@@ -149,13 +184,14 @@ async def change(
     request: Request,
     session: Annotated[Session, Depends(require_session)],
 ) -> SavedTopic:
-    """Changes the name, description or keywords; the topic then retags the
-    archive."""
+    """Changes the name, description or keywords, or adds examples; the topic
+    then retags the archive."""
     db = request.app.state.db.writer
-    sent = body.model_dump(exclude_unset=True)
+    sent = body.model_dump(exclude_unset=True, include=set(_FIELDS))
+    examples = body.examples or []
     changed = {**_get(db, session.user_id, topic_id), **sent}
     _check_name(db, session.user_id, changed["name"], topic_id)
-    similar = await _similar(request, session.user_id, topic_id, changed)
+    similar = await _similar(request, session.user_id, topic_id, changed, examples)
     with transaction(db):
         # Read again: another edit may have saved other fields meanwhile.
         changed = {**_get(db, session.user_id, topic_id), **sent}
@@ -167,6 +203,7 @@ async def change(
             " THEN prototype END WHERE id = :id AND user_id = :user RETURNING id",
             {**changed, "id": topic_id, "user": session.user_id},
         ).fetchone()
+        _save_examples(db, topic_id, examples)
     if row is None:
         raise _not_found()
     request.app.state.jobs.wake(RETAG_JOB)
@@ -213,8 +250,21 @@ def _check_name(
         raise Problem(409, "topic_name_taken", "Another topic has this name.")
 
 
+def _save_examples(
+    db: sqlite3.Connection, topic_id: int, examples: list[Example]
+) -> None:
+    """In the caller's transaction; an unknown article refuses the save."""
+    for example in examples:
+        check_item(db, example.item_id)
+        set_example(db, topic_id, example.item_id, example.belongs)
+
+
 async def _similar(
-    request: Request, user_id: int, topic_id: int | None, fields: dict[str, str]
+    request: Request,
+    user_id: int,
+    topic_id: int | None,
+    fields: dict[str, str],
+    examples: list[Example],
 ) -> TopicRef | None:
     """The other topic whose prototype is closest to this one's, if it reaches
     NEAR_DUPLICATE. None while the model isn't loaded or is paused."""
@@ -230,10 +280,17 @@ async def _similar(
         log.error("Topic definition not embedded", exc_info=error)
         return None
     db = request.app.state.db.writer
-    examples = (
-        [] if topic_id is None else positive_vectors(db, embeddings.vectors, topic_id)
-    )
-    proto = prototype(vector, examples)
+    positives = {
+        item_id
+        for [item_id] in db.execute(
+            "SELECT item_id FROM topic_examples WHERE topic_id IS ? AND positive = 1",
+            (topic_id,),
+        )
+    }
+    positives |= {e.item_id for e in examples if e.belongs}
+    positives -= {e.item_id for e in examples if not e.belongs}
+    found = (embeddings.vectors.get(item_id) for item_id in sorted(positives))
+    proto = prototype(vector, [v for v in found if v is not None])
     best: tuple[float, TopicRef] | None = None
     others = db.execute(
         "SELECT id, name, prototype FROM topics WHERE user_id = ? AND id IS NOT ?"

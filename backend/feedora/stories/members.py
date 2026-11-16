@@ -45,13 +45,13 @@ def story_members(
             first_seen_at=first_seen_at,
             read=bool(read),
             current=member_id == item_id,
-            sources=_sources(db, member_id),
+            sources=sources(db, member_id),
         )
         for member_id, title, first_seen_at, read in members
     ]
 
 
-def _sources(db: sqlite3.Connection, item_id: int) -> list[StorySource]:
+def sources(db: sqlite3.Connection, item_id: int) -> list[StorySource]:
     return [
         StorySource(id=source_id, title=title)
         for source_id, title in db.execute(

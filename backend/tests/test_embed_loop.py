@@ -411,7 +411,10 @@ def test_a_failed_match_stores_no_vector_and_is_tried_again(state, monkeypatch):
     assert len(state.embeddings.vectors) == 1
 
 
-def test_embedded_articles_are_tagged_and_examples_wait_for_a_new_prototype(state):
+@pytest.mark.parametrize("positive", [1, 0])
+def test_embedded_articles_are_tagged_and_examples_wait_for_a_new_prototype(
+    state, positive
+):
     db = state.db.writer
     with transaction(db):
         create_account(db, "Reader", "hash", "admin", NOW)
@@ -425,8 +428,8 @@ def test_embedded_articles_are_tagged_and_examples_wait_for_a_new_prototype(stat
     example, newest = extracted(db, source, 1), extracted(db, source, 2)
     with transaction(db):
         db.execute(
-            "INSERT INTO topic_examples (topic_id, item_id, positive) VALUES (?, ?, 1)",
-            (topic, example),
+            "INSERT INTO topic_examples (topic_id, item_id, positive) VALUES (?, ?, ?)",
+            (topic, example, positive),
         )
     woken = []
     loop = EmbedLoop(
@@ -439,8 +442,9 @@ def test_embedded_articles_are_tagged_and_examples_wait_for_a_new_prototype(stat
 
     assert db.execute(
         "SELECT item_id, topic_id, source FROM item_topics"
-    ).fetchall() == [(example, topic, "model")]
+    ).fetchall() == ([(example, topic, "model")] if positive else [])
     assert newest not in [r[0] for r in db.execute("SELECT item_id FROM item_topics")]
-    # Woken once the model was loaded, and for the example's new vector.
+    # Woken once the model was loaded, and for the example's new vector: a
+    # removal never gets a model tag.
     assert woken == [1, 1]
     assert db.execute("SELECT prototype FROM topics").fetchone() == (None,)

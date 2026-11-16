@@ -8,7 +8,9 @@ removed from a topic (negative examples) are never touched: the model only
 writes and deletes its own tags.
 """
 
+import math
 import sqlite3
+from itertools import pairwise
 
 import numpy as np
 
@@ -16,6 +18,9 @@ from feedora.embeddings.vectors import DTYPE, Vectors, to_blob
 
 # The best description-only threshold in the Phase 0 labels, on chunked vectors.
 DEFAULT_THRESHOLD = 0.77
+
+# Examples it takes before the threshold is learned from them.
+MIN_EXAMPLES = 5
 
 # Cosines are float32: an article right at the threshold reaches it.
 ROUNDING = 1e-6
@@ -44,6 +49,76 @@ def prototype(definition_vector: np.ndarray, examples: list[np.ndarray]) -> np.n
     mean = np.mean([definition_vector, *examples], axis=0, dtype=np.float32)
     norm = np.linalg.norm(mean)
     return mean / norm if norm else mean
+
+
+def learned_threshold(
+    db: sqlite3.Connection, vectors: Vectors, topic_id: int, proto: np.ndarray
+) -> float:
+    """The starting threshold until the topic has MIN_EXAMPLES examples with a
+    vector; then the one that best separates its positive from its negative
+    examples (fewest on the wrong side, the closest to the starting one among
+    equals)."""
+    rows = db.execute(
+        "SELECT item_id, positive FROM topic_examples WHERE topic_id = ?",
+        (topic_id,),
+    ).fetchall()
+    found = [(vectors.get(item_id), positive) for item_id, positive in rows]
+    examples = [(float(proto @ v), bool(p)) for v, p in found if v is not None]
+    if len(examples) < MIN_EXAMPLES:
+        return DEFAULT_THRESHOLD
+    return best_threshold(
+        [c for c, positive in examples if positive],
+        [c for c, positive in examples if not positive],
+    )
+
+
+def best_threshold(positives: list[float], negatives: list[float]) -> float:
+    """The threshold with the fewest positives below it and negatives at or
+    above it. Every threshold in a gap between two neighbouring example
+    cosines, (a, b], tags the same examples: the gap with the fewest errors
+    wins, the widest among equals, and the threshold in it is the one closest
+    to DEFAULT_THRESHOLD. So confirmations alone lower it only as far as a
+    positive needs, and removals alone raise it only just past a negative."""
+    cosines = sorted(set(positives + negatives))
+    gaps = [(-math.inf, cosines[0])]
+    gaps += pairwise(cosines)
+    gaps.append((cosines[-1], math.inf))
+
+    def errors(gap: tuple[float, float]) -> int:
+        # Any threshold in the gap: its top end.
+        top = gap[1]
+        return sum(c < top for c in positives) + sum(c >= top for c in negatives)
+
+    low, high = min(gaps, key=lambda gap: (errors(gap), -(gap[1] - gap[0])))
+    # Above `low`, by a little, and at most `high`.
+    above_low = low + min(0.01, (high - low) / 2)
+    return min(max(DEFAULT_THRESHOLD, above_low), high, 1.0)
+
+
+def set_example(
+    db: sqlite3.Connection, topic_id: int, item_id: int, belongs: bool
+) -> None:
+    """The user says the article belongs to the topic or not, in the caller's
+    transaction: a positive example and a user tag, or a negative example and
+    no tag. The topic then waits for its new prototype and threshold."""
+    db.execute(
+        "INSERT INTO topic_examples (topic_id, item_id, positive) VALUES (?, ?, ?)"
+        " ON CONFLICT (topic_id, item_id) DO UPDATE SET positive = excluded.positive",
+        (topic_id, item_id, int(belongs)),
+    )
+    if belongs:
+        db.execute(
+            "INSERT INTO item_topics (item_id, topic_id, confidence, source)"
+            " VALUES (?, ?, NULL, 'user') ON CONFLICT (item_id, topic_id)"
+            " DO UPDATE SET confidence = NULL, source = 'user'",
+            (item_id, topic_id),
+        )
+    else:
+        db.execute(
+            "DELETE FROM item_topics WHERE item_id = ? AND topic_id = ?",
+            (item_id, topic_id),
+        )
+    db.execute("UPDATE topics SET prototype = NULL WHERE id = ?", (topic_id,))
 
 
 def positive_vectors(
@@ -93,12 +168,13 @@ def tag_item(db: sqlite3.Connection, vectors: Vectors, item_id: int) -> None:
 
 
 def forget_prototypes_of_example(db: sqlite3.Connection, item_id: int) -> bool:
-    """When the newly embedded article is a positive example, its topics need
-    their prototype again: True if there are any, for the retag loop."""
+    """When the newly embedded article is an example, its topics need their
+    prototype and threshold again: True if there are any, for the retag
+    loop."""
     return bool(
         db.execute(
             "UPDATE topics SET prototype = NULL WHERE prototype IS NOT NULL AND id IN"
-            " (SELECT topic_id FROM topic_examples WHERE item_id = ? AND positive = 1)",
+            " (SELECT topic_id FROM topic_examples WHERE item_id = ?)",
             (item_id,),
         ).rowcount
     )
@@ -111,12 +187,14 @@ def retag_topic(
     proto: np.ndarray,
     threshold: float,
 ) -> None:
-    """Stores the topic's prototype and tags the whole archive with it, with
+    """Stores the topic's prototype and threshold and tags the whole archive
+    with them, with
     one matrix product, in the caller's transaction: the model's earlier tags
     of the topic are replaced. The matrix must hold only stored vectors
     (`Vectors.drop_deleted`)."""
     db.execute(
-        "UPDATE topics SET prototype = ? WHERE id = ?", (to_blob(proto), topic_id)
+        "UPDATE topics SET prototype = ?, threshold = ? WHERE id = ?",
+        (to_blob(proto), threshold, topic_id),
     )
     db.execute(
         "DELETE FROM item_topics WHERE topic_id = ? AND source = 'model'", (topic_id,)

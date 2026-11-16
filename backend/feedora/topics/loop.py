@@ -2,11 +2,13 @@
 archive tagged with it.
 
 A topic waits (`prototype IS NULL`) once created or edited, after
-`feedora reset-embeddings`, and when one of its positive examples gets a new
-vector. The pass embeds the topic's definition on the embedding thread, then,
-back on the event loop and in one transaction, computes the prototype and tags
-every vector with one matrix product. Nothing happens until the embed loop has
-loaded the model, which wakes this loop, or while vector features are paused.
+`feedora reset-embeddings`, when its examples change, and when one of them gets
+a new vector. The pass embeds the topic's definition on the embedding thread,
+then, back on the event loop and in one transaction, computes
+the prototype and the threshold (learned from the examples once there are
+enough) and tags every vector with one matrix product. Nothing happens until
+the embed loop has loaded the model, which wakes this loop, or while vector
+features are paused.
 """
 
 import sqlite3
@@ -19,6 +21,7 @@ from feedora.core.threads import on_embedding_thread
 from feedora.embeddings.state import Embeddings, stored_fingerprint
 from feedora.topics.tagging import (
     definition,
+    learned_threshold,
     positive_vectors,
     prototype,
     retag_topic,
@@ -76,6 +79,7 @@ class RetagLoop:
                 # not be tagged.
                 vectors.drop_deleted(self._db)
                 proto = prototype(vector, positive_vectors(self._db, vectors, topic_id))
-                retag_topic(self._db, vectors, topic_id, proto, threshold)
+                learned = learned_threshold(self._db, vectors, topic_id, proto)
+                retag_topic(self._db, vectors, topic_id, proto, learned)
         [backlog] = self._db.execute(_WAITING.format("count(*)")).fetchone()
         return Pass(backlog=backlog, next_check=0 if backlog else None)

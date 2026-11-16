@@ -69,6 +69,7 @@ from feedora.system.housekeeping import (
     RETRY_AFTER_ERROR_SECONDS,
     HousekeepingLoop,
 )
+from feedora.topics import examples as topic_examples
 from feedora.topics import routes as topics
 from feedora.topics.loop import RETAG_JOB, RetagLoop
 
@@ -145,6 +146,7 @@ def create_app(config: Config | None = None, static_dir: Path = STATIC_DIR) -> F
     signed_in.include_router(retention.router)
     signed_in.include_router(search.router)
     signed_in.include_router(saved_searches.router)
+    signed_in.include_router(topic_examples.router)
     signed_in.include_router(topics.router)
     signed_in.include_router(source_stats.router)
     signed_in.include_router(sources.router)

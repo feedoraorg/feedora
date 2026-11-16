@@ -16,9 +16,11 @@ from feedora.topics import loop as loop_module
 from feedora.topics.loop import RetagLoop
 from feedora.topics.tagging import (
     DEFAULT_THRESHOLD,
+    best_threshold,
     definition,
     prototype,
     retag_topic,
+    set_example,
     tag_item,
 )
 
@@ -357,3 +359,105 @@ def test_another_model_stored_meanwhile_pauses_the_retag(state, writer):
 
     assert state.embeddings.paused
     assert stored_prototype(writer, topic) is None
+
+
+@pytest.mark.parametrize(
+    ("positives", "negatives", "threshold"),
+    [
+        # Separable: the starting threshold, when it separates them.
+        ([0.9, 0.85, 0.8], [0.6, 0.5], DEFAULT_THRESHOLD),
+        ([0.99, 0.98, 0.97, 0.96], [0.2], DEFAULT_THRESHOLD),
+        # Else as close to it as separates them.
+        ([0.99, 0.95, 0.9], [0.85, 0.5], 0.86),
+        ([0.75, 0.7, 0.68], [0.6, 0.5], 0.68),
+        # Confirmations alone lower it only as far as one needs.
+        ([0.9, 0.85, 0.8, 0.79, 0.6], [], 0.6),
+        ([0.9, 0.85, 0.8, 0.79, 0.78], [], DEFAULT_THRESHOLD),
+        # Removals alone raise it only just past one.
+        ([], [0.5, 0.6, 0.7, 0.75, 0.8], 0.81),
+        ([], [0.5, 0.6, 0.7, 0.75, 0.76], DEFAULT_THRESHOLD),
+        # Overlapping: the widest of the gaps with the fewest errors.
+        ([0.9, 0.85, 0.7], [0.8, 0.6, 0.5], 0.7),
+    ],
+)
+def test_the_threshold_that_best_separates_the_examples(
+    positives, negatives, threshold
+):
+    assert best_threshold(positives, negatives) == pytest.approx(threshold)
+
+
+def examples_at(writer, vectors, topic, cosines, first=100) -> list[int]:
+    """Articles at these cosines to the axis, as examples: positive for a
+    positive cosine sign, negative otherwise (the cosine is its absolute)."""
+    items = []
+    for n, signed in enumerate(cosines):
+        item = embedded(writer, vectors, first + n, at_cosine(abs(signed)))
+        with transaction(writer):
+            set_example(writer, topic, item, signed > 0)
+        items.append(item)
+    return items
+
+
+def test_the_threshold_is_learned_from_5_examples(state, writer):
+    vectors = state.embeddings.vectors
+    topic = add_topic(writer)
+    # The definition is the axis; positives pull the prototype little.
+    examples_at(writer, vectors, topic, [0.99, 0.98, 0.97, -0.9])
+    retag(state)
+    [[threshold]] = writer.execute("SELECT threshold FROM topics")
+    assert threshold == DEFAULT_THRESHOLD
+
+    between = embedded(writer, vectors, 1, at_cosine(0.85))
+    examples_at(writer, vectors, topic, [-0.88], first=200)
+    retag(state)
+
+    [[threshold]] = writer.execute("SELECT threshold FROM topics")
+    # Between the negatives (0.95 to the prototype) and positives (0.995).
+    assert 0.96 < threshold < 0.99
+    # Tagged at the learned threshold: 0.85 no longer reaches it.
+    assert between not in tags(writer, topic)
+
+
+def test_choices_stick_through_retags(state, writer):
+    vectors = state.embeddings.vectors
+    topic = add_topic(writer)
+    near = embedded(writer, vectors, 1, AXIS)
+    far = embedded(writer, vectors, 2, np.array([0, 0, 1, 0], np.float32))
+    retag(state)
+    assert tags(writer, topic) == {near: "model"}
+
+    with transaction(writer):
+        set_example(writer, topic, near, False)
+        set_example(writer, topic, far, True)
+    assert stored_prototype(writer, topic) is None
+    retag(state)
+
+    assert tags(writer, topic) == {far: "user"}
+    # Changing one's mind: the removed article is added back.
+    with transaction(writer):
+        set_example(writer, topic, near, True)
+    retag(state)
+    assert tags(writer, topic) == {near: "user", far: "user"}
+    assert writer.execute(
+        "SELECT item_id, positive FROM topic_examples ORDER BY 1"
+    ).fetchall() == [(near, 1), (far, 1)]
+
+
+def test_fewer_than_5_examples_go_back_to_the_starting_threshold(state, writer):
+    vectors = state.embeddings.vectors
+    topic = add_topic(writer)
+    items = examples_at(writer, vectors, topic, [0.99, 0.98, 0.97, -0.9, -0.88])
+    retag(state)
+    assert writer.execute("SELECT threshold FROM topics").fetchone() != (
+        DEFAULT_THRESHOLD,
+    )
+
+    # A purged article takes its example with it.
+    with transaction(writer):
+        writer.execute("DELETE FROM items WHERE id = ?", (items[-1],))
+        writer.execute("UPDATE topics SET prototype = NULL")
+    retag(state)
+
+    assert writer.execute("SELECT threshold FROM topics").fetchone() == (
+        DEFAULT_THRESHOLD,
+    )

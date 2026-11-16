@@ -89,11 +89,22 @@ export type Domains = {
 	domains: string[];
 };
 
+export type Draft = {
+	name: string;
+	description?: string;
+	keywords?: string;
+};
+
 export type EmbeddingModel = {
 	name: string;
 	folder: string | null;
 	license: string | null;
 	vectors: number;
+};
+
+export type Example = {
+	item_id: number;
+	belongs: boolean;
 };
 
 export type FeedChoice = {
@@ -187,6 +198,12 @@ export type ItemState = {
 	read: boolean;
 	starred: boolean;
 	feedback: -1 | 1 | null;
+};
+
+export type ItemTopic = {
+	id: number;
+	name: string;
+	by_user: boolean;
 };
 
 export type JobProgress = {
@@ -319,6 +336,7 @@ export type NewTopic = {
 	name: string;
 	description?: string;
 	keywords?: string;
+	examples?: Example[];
 };
 
 export type OpmlFile = {
@@ -344,6 +362,13 @@ export type Pasted = {
 export type Preview = {
 	source: SourcePreview | null;
 	feeds: FeedChoice[];
+};
+
+export type PreviewRow = {
+	id: number;
+	title: string;
+	first_seen_at: string;
+	sources: StorySource[];
 };
 
 export type PromptVersion = {
@@ -618,6 +643,12 @@ export type TopicChange = {
 	name?: string | null;
 	description?: string | null;
 	keywords?: string | null;
+	examples?: Example[] | null;
+};
+
+export type TopicChoice = {
+	topic_id: number;
+	belongs: boolean;
 };
 
 export type TopicRef = {
@@ -903,6 +934,24 @@ export interface paths {
 			query: never;
 			body: SavedSearchChange;
 			response: SavedSearch;
+		};
+	};
+	"/api/items/{item_id}/topics": {
+		put: {
+			path: {
+				item_id: number;
+			};
+			query: never;
+			body: TopicChoice;
+			response: ItemTopic[];
+		};
+	};
+	"/api/topics/preview": {
+		post: {
+			path: never;
+			query: never;
+			body: Draft;
+			response: PreviewRow[];
 		};
 	};
 	"/api/topics": {
