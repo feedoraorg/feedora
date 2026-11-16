@@ -32,7 +32,7 @@ export function NewTopicButton() {
 				<PlusIcon />
 				{t("topic.new")}
 			</Button>
-			<Dialog title={t("topic.new")}>
+			<Dialog title={t("topic.new")} isWide>
 				{(close) => <Editor close={close} />}
 			</Dialog>
 		</DialogTrigger>
@@ -53,7 +53,7 @@ export function EditTopicButton({ id }: { id: number }) {
 				icon={<SlidersIcon />}
 				isDisabled={!found}
 			/>
-			<Dialog title={t("topic.edit")}>
+			<Dialog title={t("topic.edit")} isWide>
 				{(close) => topic && <Editor topic={topic} close={close} />}
 			</Dialog>
 		</DialogTrigger>

@@ -4,3 +4,89 @@
 	min-inline-size: 0;
 	gap: var(--space-4);
 }
+
+.preview {
+	display: grid;
+	gap: var(--space-2);
+	min-inline-size: 0;
+}
+
+.previewTitle {
+	margin: 0;
+	font-size: var(--text-sm);
+	font-weight: var(--weight-semibold);
+}
+
+.help {
+	margin: 0;
+	color: var(--color-text-muted);
+	font-size: var(--text-xs);
+	line-height: 1.45;
+}
+
+.rows {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	border-block-start: 1px solid var(--color-border);
+}
+
+.row {
+	display: grid;
+	grid-template-columns: var(--space-6) minmax(0, 1fr);
+	row-gap: 2px;
+	inline-size: 100%;
+	padding: var(--space-2) var(--space-2) var(--space-2) 0;
+	border: 0;
+	border-block-end: 1px solid var(--color-border);
+	background: none;
+	color: var(--color-text);
+	font: inherit;
+	text-align: start;
+	cursor: pointer;
+
+	&[data-hovered] {
+		background: var(--color-bg-hover);
+	}
+
+	&[data-focus-visible] {
+		box-shadow: inset var(--focus-ring);
+	}
+}
+
+.mark {
+	grid-row: 1 / span 2;
+	display: grid;
+	place-items: center start;
+	padding-inline-start: var(--space-1);
+}
+
+[data-mark="in"] .mark {
+	color: var(--color-accent);
+}
+
+[data-mark="out"] .mark {
+	color: var(--color-danger);
+}
+
+.rowTitle {
+	grid-column: 2;
+	overflow-wrap: anywhere;
+}
+
+[data-mark="out"] .rowTitle {
+	color: var(--color-text-muted);
+	text-decoration: line-through;
+}
+
+.meta {
+	grid-column: 2;
+	display: flex;
+	gap: var(--space-2);
+	min-inline-size: 0;
+	overflow: hidden;
+	color: var(--color-text-muted);
+	font-size: var(--text-sm);
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}

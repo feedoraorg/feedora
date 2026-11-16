@@ -260,6 +260,7 @@ test("New topic saves a name, description and keywords, then opens it", async ({
 				name: climate.name,
 				description: climate.description,
 				keywords: climate.keywords,
+				examples: [],
 			},
 		],
 	]);
@@ -335,7 +336,10 @@ test("Edit changes a topic", async ({ page }) => {
 		page.getByRole("heading", { name: "Kernel", exact: true }),
 	).toBeVisible();
 	expect(saves).toEqual([
-		["PATCH", { name: "Kernel", description: "", keywords: "Linux" }],
+		[
+			"PATCH",
+			{ name: "Kernel", description: "", keywords: "Linux", examples: [] },
+		],
 	]);
 });
 
@@ -368,10 +372,14 @@ test("saving a topic deleted elsewhere says so and opens the stream", async ({
 }) => {
 	const topics = [...TOPICS];
 	await serveTopics(page, topics);
-	await serveSave(page, topics, () => ({
-		status: 404,
-		json: { code: "not_found", detail: "This topic doesn't exist." },
-	}));
+	await serveSave(page, topics, () => {
+		// Deleted in another tab.
+		topics.splice(topics.indexOf(KERNEL), 1);
+		return {
+			status: 404,
+			json: { code: "not_found", detail: "This topic doesn't exist." },
+		};
+	});
 	await page.goto(`/topic/${KERNEL.id}`);
 	await page.getByRole("button", { name: "Edit topic" }).click();
 	const dialog = page.getByRole("dialog", { name: "Edit topic" });
@@ -381,4 +389,206 @@ test("saving a topic deleted elsewhere says so and opens the stream", async ({
 	await expect(
 		page.getByText("Couldn't save: this topic was deleted."),
 	).toBeVisible();
+});
+
+const MATCHES = [
+	{
+		id: 11,
+		title: "Le Giec publie son rapport de synthèse",
+		first_seen_at: new Date().toISOString(),
+		sources: [{ id: 1, title: "Le Monde" }],
+	},
+	{
+		id: 12,
+		title: "Heat pumps outsold gas boilers in Europe",
+		first_seen_at: new Date().toISOString(),
+		sources: [{ id: 2, title: "LWN.net" }],
+	},
+	{
+		id: 13,
+		title: "A new climate model for the Alps",
+		first_seen_at: new Date().toISOString(),
+		sources: [{ id: 1, title: "Le Monde" }],
+	},
+];
+
+test("the preview lists the best matches; marks are saved as examples", async ({
+	page,
+	isMobile,
+}) => {
+	const topics: Topic[] = [];
+	await serveTopics(page, topics);
+	const drafts: unknown[] = [];
+	await page.route("/api/topics/preview", (route) => {
+		drafts.push(route.request().postDataJSON());
+		return route.fulfill({ json: MATCHES });
+	});
+	const saves = await serveSave(page, topics, (body) => ({
+		status: 201,
+		json: {
+			topic: { id: 7, description: "", keywords: "", ...body },
+			similar_to: null,
+		},
+	}));
+	await page.goto("/");
+	const sidebar = await showSidebar(page, isMobile);
+	await sidebar.getByRole("button", { name: "New topic" }).click();
+	const dialog = page.getByRole("dialog", { name: "New topic" });
+	const preview = dialog.getByRole("region", { name: "Preview" });
+	await expect(preview).toContainText("Name the topic");
+	await dialog
+		.getByRole("textbox", { name: "Name" })
+		.pressSequentially("Climate");
+	const rows = preview.getByRole("button");
+	await expect(rows).toHaveCount(3);
+	// The preview follows once typing pauses, not each letter.
+	expect(drafts).toEqual([{ name: "Climate", description: "", keywords: "" }]);
+
+	// Neutral, then belongs, then doesn't belong, then neutral again.
+	await rows.nth(0).click();
+	await expect(rows.nth(0).getByRole("img", { name: "Belongs" })).toBeVisible();
+	await rows.nth(1).click();
+	await rows.nth(1).click();
+	await expect(
+		rows.nth(1).getByRole("img", { name: "Doesn't belong" }),
+	).toBeVisible();
+	await rows.nth(2).click();
+	await rows.nth(2).click();
+	await rows.nth(2).click();
+	await expect(rows.nth(2).getByRole("img")).toHaveCount(0);
+	await expectAccessibleInBothSchemes(page, { screenshot: "preview" });
+
+	await dialog.getByRole("button", { name: "Save" }).click();
+	await expect(page).toHaveURL("/topic/7");
+	expect(saves).toEqual([
+		[
+			"POST",
+			{
+				name: "Climate",
+				description: "",
+				keywords: "",
+				examples: [
+					{ item_id: 11, belongs: true },
+					{ item_id: 12, belongs: false },
+				],
+			},
+		],
+	]);
+});
+
+test("without the model, the preview says so and the topic still saves", async ({
+	page,
+	isMobile,
+}) => {
+	const topics: Topic[] = [];
+	await serveTopics(page, topics);
+	await page.route("/api/topics/preview", (route) =>
+		route.fulfill({
+			status: 409,
+			contentType: "application/problem+json",
+			json: { code: "model_not_ready", detail: "Not ready." },
+		}),
+	);
+	await serveSave(page, topics, (body) => ({
+		status: 201,
+		json: {
+			topic: { id: 7, description: "", keywords: "", ...body },
+			similar_to: null,
+		},
+	}));
+	await page.goto("/");
+	const sidebar = await showSidebar(page, isMobile);
+	await sidebar.getByRole("button", { name: "New topic" }).click();
+	const dialog = page.getByRole("dialog", { name: "New topic" });
+	await dialog.getByRole("textbox", { name: "Name" }).fill("Climate");
+	await expect(dialog.getByRole("region", { name: "Preview" })).toContainText(
+		"The preview needs the embedding model, which isn't ready yet.",
+	);
+	await dialog.getByRole("button", { name: "Save" }).click();
+	await expect(page).toHaveURL("/topic/7");
+});
+
+test("marks on rows the preview no longer shows aren't saved", async ({
+	page,
+	isMobile,
+}) => {
+	const topics: Topic[] = [];
+	await serveTopics(page, topics);
+	await page.route("/api/topics/preview", (route) => {
+		const { name } = route.request().postDataJSON();
+		return route.fulfill({
+			json: name === "Climate" ? MATCHES : MATCHES.slice(1),
+		});
+	});
+	const saves = await serveSave(page, topics, (body) => ({
+		status: 201,
+		json: {
+			topic: { id: 7, description: "", keywords: "", ...body },
+			similar_to: null,
+		},
+	}));
+	await page.goto("/");
+	const sidebar = await showSidebar(page, isMobile);
+	await sidebar.getByRole("button", { name: "New topic" }).click();
+	const dialog = page.getByRole("dialog", { name: "New topic" });
+	const name = dialog.getByRole("textbox", { name: "Name" });
+	await name.fill("Climate");
+	const rows = dialog
+		.getByRole("region", { name: "Preview" })
+		.getByRole("button");
+	await expect(rows).toHaveCount(3);
+	await rows.nth(0).click();
+	await rows.nth(1).click();
+	await name.fill("Climate change");
+	await expect(rows).toHaveCount(2);
+	await expect(rows.nth(0).getByRole("img", { name: "Belongs" })).toBeVisible();
+	await dialog.getByRole("button", { name: "Save" }).click();
+	await expect(page).toHaveURL("/topic/7");
+	expect(saves).toEqual([
+		[
+			"POST",
+			{
+				name: "Climate change",
+				description: "",
+				keywords: "",
+				examples: [{ item_id: 12, belongs: true }],
+			},
+		],
+	]);
+});
+
+test("a marked article deleted meanwhile keeps the draft and says so", async ({
+	page,
+	isMobile,
+}) => {
+	const topics: Topic[] = [];
+	await serveTopics(page, topics);
+	let matches = MATCHES;
+	await page.route("/api/topics/preview", (route) =>
+		route.fulfill({ json: matches }),
+	);
+	await serveSave(page, topics, () => ({
+		status: 404,
+		json: { code: "not_found", detail: "This article doesn't exist." },
+	}));
+	await page.goto("/");
+	const sidebar = await showSidebar(page, isMobile);
+	await sidebar.getByRole("button", { name: "New topic" }).click();
+	const dialog = page.getByRole("dialog", { name: "New topic" });
+	await dialog.getByRole("textbox", { name: "Name" }).fill("Climate");
+	const rows = dialog
+		.getByRole("region", { name: "Preview" })
+		.getByRole("button");
+	await rows.nth(0).click();
+	matches = MATCHES.slice(1);
+	await dialog.getByRole("button", { name: "Save" }).click();
+	await expect(
+		page.getByText("Couldn't save: an article you marked was deleted."),
+	).toBeVisible();
+	await expect(dialog.getByRole("textbox", { name: "Name" })).toHaveValue(
+		"Climate",
+	);
+	// The preview loads again without it.
+	await expect(rows).toHaveCount(2);
+	await expect(dialog.getByRole("img", { name: "Belongs" })).toHaveCount(0);
 });

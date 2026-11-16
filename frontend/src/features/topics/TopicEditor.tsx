@@ -10,6 +10,7 @@ import { TextField } from "../../ui/TextField";
 import { showToast } from "../../ui/toasts";
 import { ITEMS_KEY } from "../list/items";
 import { isNetworkError, STATUS_KEY } from "../status/status";
+import { type Marks, PREVIEW_KEY, TopicPreview } from "./TopicPreview";
 import styles from "./Topics.module.css";
 import { TOPICS_KEY } from "./topics";
 
@@ -38,9 +39,14 @@ export function TopicEditor({
 	const [keywords, setKeywords] = useState(topic?.keywords ?? "");
 	const [nameTaken, setNameTaken] = useState(false);
 	const [isDeleting, setDeleting] = useState(false);
+	const [marks, setMarks] = useState<Marks>(new Map());
 	const save = useMutation({
 		mutationFn: () => {
-			const body = { name, description, keywords };
+			const examples = [...marks].map(([item_id, belongs]) => ({
+				item_id,
+				belongs,
+			}));
+			const body = { name, description, keywords, examples };
 			return topic
 				? api("patch", "/api/topics/{topic_id}", {
 						path: { topic_id: topic.id },
@@ -63,15 +69,23 @@ export function TopicEditor({
 					: t("topic.saved", { name: saved.name }),
 			);
 		},
-		onError: (error) => {
+		onError: async (error) => {
 			const code = error instanceof ApiError ? error.code : null;
 			if (code === "topic_name_taken") setNameTaken(true);
 			else if (code === "not_found") {
-				// Deleted elsewhere: nothing is left to edit.
-				onClose();
-				navigate({ view: "stream", itemId: null });
-				showToast(t("topic.gone"));
-				void queryClient.invalidateQueries({ queryKey: TOPICS_KEY });
+				// The topic, or an article marked in the preview, was deleted
+				// elsewhere.
+				await queryClient.refetchQueries({ queryKey: TOPICS_KEY });
+				const topics = queryClient.getQueryData<Topic[]>(TOPICS_KEY);
+				if (topic && !topics?.some((other) => other.id === topic.id)) {
+					onClose();
+					navigate({ view: "stream", itemId: null });
+					showToast(t("topic.gone"));
+				} else {
+					// The preview loads again without it, which drops its mark.
+					void queryClient.invalidateQueries({ queryKey: PREVIEW_KEY });
+					showToast(t("topic.articleGone"));
+				}
 			} else failed(t("topic.saveFailed"))(error);
 		},
 	});
@@ -112,6 +126,26 @@ export function TopicEditor({
 					onChange={setKeywords}
 					maxLength={MAX_KEYWORDS}
 					autoComplete="off"
+				/>
+				<TopicPreview
+					draft={{ name, description, keywords }}
+					marks={marks}
+					onShown={(ids) => {
+						// Only what the preview shows is taught: marks on rows it
+						// no longer lists go.
+						const shown = new Set(ids);
+						setMarks((marked) =>
+							[...marked.keys()].every((id) => shown.has(id))
+								? marked
+								: new Map([...marked].filter(([id]) => shown.has(id))),
+						);
+					}}
+					onMark={(id, mark) => {
+						const next = new Map(marks);
+						if (mark === undefined) next.delete(id);
+						else next.set(id, mark);
+						setMarks(next);
+					}}
 				/>
 				<DialogActions>
 					{topic && (
