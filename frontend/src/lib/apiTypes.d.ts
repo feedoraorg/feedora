@@ -315,6 +315,12 @@ export type NewSavedSearch = {
 	source_id?: number | null;
 };
 
+export type NewTopic = {
+	name: string;
+	description?: string;
+	keywords?: string;
+};
+
 export type OpmlFile = {
 	opml: string;
 };
@@ -414,6 +420,11 @@ export type SavedSearchChange = {
 	name?: string | null;
 	query?: string | null;
 	source_id?: number | null;
+};
+
+export type SavedTopic = {
+	topic: Topic;
+	similar_to: TopicRef | null;
 };
 
 export type Scope = {
@@ -594,6 +605,24 @@ export type ToPreview = {
 
 export type ToSave = {
 	url: string;
+};
+
+export type Topic = {
+	id: number;
+	name: string;
+	description: string;
+	keywords: string;
+};
+
+export type TopicChange = {
+	name?: string | null;
+	description?: string | null;
+	keywords?: string | null;
+};
+
+export type TopicRef = {
+	id: number;
+	name: string;
 };
 
 export type View = "stream" | "source" | "starred" | "saved";
@@ -874,6 +903,38 @@ export interface paths {
 			query: never;
 			body: SavedSearchChange;
 			response: SavedSearch;
+		};
+	};
+	"/api/topics": {
+		get: {
+			path: never;
+			query: never;
+			body: never;
+			response: Topic[];
+		};
+		post: {
+			path: never;
+			query: never;
+			body: NewTopic;
+			response: SavedTopic;
+		};
+	};
+	"/api/topics/{topic_id}": {
+		delete: {
+			path: {
+				topic_id: number;
+			};
+			query: never;
+			body: never;
+			response: null;
+		};
+		patch: {
+			path: {
+				topic_id: number;
+			};
+			query: never;
+			body: TopicChange;
+			response: SavedTopic;
 		};
 	};
 	"/api/sources/stats": {
