@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { navigate, type Route, routeUrl, useRoute } from "../../app/router";
+import type { SourceCount } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
 import { IconButton } from "../../ui/IconButton";
 import {
@@ -13,6 +14,7 @@ import {
 	SearchIcon,
 	SettingsIcon,
 	StarIcon,
+	TagIcon,
 } from "../../ui/icons/icons";
 import { NavButton, NavLink } from "../../ui/NavLink";
 import { SearchField } from "../../ui/SearchField";
@@ -29,6 +31,7 @@ import {
 import { useRefreshAll, useSources } from "../sources/useSources";
 import { useStatus } from "../status/useStatus";
 import { deviceTimeZone, systemNeedsAttention } from "../system/notices";
+import { useTopics } from "../topics/topics";
 import styles from "./Sidebar.module.css";
 
 const STATE_ICONS: Record<SourceState, () => ReactNode> = {
@@ -64,8 +67,8 @@ export function Sidebar({
 	const status = useStatus().data;
 	const sources = useSources().data ?? [];
 	const savedSearches = useSavedSearches().data ?? [];
+	const topics = useTopics().data ?? [];
 	const counts = new Map(status?.unread.sources.map((s) => [s.id, s.count]));
-	const savedCounts = new Map(status?.unread.saved.map((s) => [s.id, s.count]));
 	const now = Date.now();
 	// The box shows the search view's query, and keeps what is typed until
 	// the query changes.
@@ -96,6 +99,40 @@ export function Sidebar({
 			</NavLink>
 		</li>
 	);
+
+	// A section of named views, alphabetical as the API sends them, shown once
+	// one exists.
+	const named = (
+		view: "topic" | "saved",
+		heading: string,
+		views: { id: number; name: string }[],
+		icon: ReactNode,
+		counts: SourceCount[] = [],
+	) =>
+		views.length > 0 && (
+			<>
+				<div className={styles.headingRow}>
+					<h2 className={styles.heading}>{heading}</h2>
+				</div>
+				<ul className={styles.list}>
+					{views.map(({ id, name }) => (
+						<li key={id}>
+							<NavLink
+								href={routeUrl({ view, id, itemId: null })}
+								icon={icon}
+								count={counts.find((c) => c.id === id)?.count}
+								isCurrent={route.view === view && route.id === id}
+								onPress={onNavigate}
+							>
+								<span dir="auto" title={name}>
+									{name}
+								</span>
+							</NavLink>
+						</li>
+					))}
+				</ul>
+			</>
+		);
 
 	return (
 		<nav aria-label={t("pane.sidebar")} className={styles.sidebar}>
@@ -139,29 +176,19 @@ export function Sidebar({
 					status?.starred,
 				)}
 			</ul>
-			{savedSearches.length > 0 && (
-				<>
-					<div className={styles.headingRow}>
-						<h2 className={styles.heading}>{t("sidebar.savedSearches")}</h2>
-					</div>
-					<ul className={styles.list}>
-						{savedSearches.map((saved) => (
-							<li key={saved.id}>
-								<NavLink
-									href={routeUrl({ view: "saved", id: saved.id, itemId: null })}
-									icon={<SearchIcon />}
-									count={savedCounts.get(saved.id)}
-									isCurrent={route.view === "saved" && route.id === saved.id}
-									onPress={onNavigate}
-								>
-									<span dir="auto" title={saved.name}>
-										{saved.name}
-									</span>
-								</NavLink>
-							</li>
-						))}
-					</ul>
-				</>
+			{named(
+				"topic",
+				t("sidebar.topics"),
+				topics,
+				<TagIcon />,
+				status?.unread.topics,
+			)}
+			{named(
+				"saved",
+				t("sidebar.savedSearches"),
+				savedSearches,
+				<SearchIcon />,
+				status?.unread.saved,
 			)}
 			<div className={styles.headingRow}>
 				<h2 className={styles.heading}>{t("sidebar.sources")}</h2>

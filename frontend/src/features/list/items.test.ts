@@ -32,6 +32,7 @@ test("counts the new articles of the shown view", () => {
 			stream: 5,
 			sources: [{ id: 2, count: 3 }],
 			saved: [{ id: 2, count: 1 }],
+			topics: [{ id: 2, count: 4 }],
 		},
 	} as Status;
 	expect(newCount({ view: "stream" }, status)).toBe(5);
@@ -39,6 +40,8 @@ test("counts the new articles of the shown view", () => {
 	expect(newCount({ view: "source", id: 7 }, status)).toBe(0);
 	expect(newCount({ view: "saved", id: 2 }, status)).toBe(1);
 	expect(newCount({ view: "saved", id: 7 }, status)).toBe(0);
+	expect(newCount({ view: "topic", id: 2 }, status)).toBe(4);
+	expect(newCount({ view: "topic", id: 7 }, status)).toBe(0);
 	expect(newCount({ view: "starred" }, status)).toBe(0);
 	expect(newCount({ view: "stream" }, { ...status, new: null })).toBe(0);
 	expect(newCount({ view: "stream" })).toBe(0);
@@ -139,17 +142,20 @@ test("Mark all as read counts the view's unread articles listed", () => {
 			stream: 12,
 			sources: [{ id: 2, count: 4 }],
 			saved: [{ id: 2, count: 6 }],
+			topics: [{ id: 3, count: 5 }],
 		},
 		new: {
 			stream: 3,
 			sources: [{ id: 2, count: 1 }],
 			saved: [{ id: 9, count: 1 }],
+			topics: [{ id: 3, count: 2 }],
 		},
 	} as Status;
 	expect(markAllCount({ view: "stream" }, status)).toBe(9);
 	expect(markAllCount({ view: "source", id: 2 }, status)).toBe(3);
 	expect(markAllCount({ view: "source", id: 5 }, status)).toBe(0);
 	expect(markAllCount({ view: "saved", id: 2 }, status)).toBe(6);
+	expect(markAllCount({ view: "topic", id: 3 }, status)).toBe(3);
 	expect(markAllCount({ view: "starred" }, status)).toBe(0);
 	expect(markAllCount({ view: "stream" })).toBe(0);
 });

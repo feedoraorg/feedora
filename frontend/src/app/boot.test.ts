@@ -31,6 +31,7 @@ test("finds the same list view as the router", () => {
 		"/starred",
 		"/starred/item/3",
 		"/topic/3",
+		"/topic/3/item/4",
 		"/search",
 		"/settings",
 		"/login",

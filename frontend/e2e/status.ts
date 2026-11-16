@@ -68,7 +68,7 @@ export const DEFAULT_RULE: Rule = {
 	hidden: 0,
 };
 
-/** Answers the status poll, the sources, no saved searches, the settings (the defaults), the
+/** Answers the status poll, the sources, no saved searches or topics, the settings (the defaults), the
     filter rules (the default one) with no hidden article, and the article list
     (empty unless given), which need a session the tests don't
     have. Any other API request finds nothing: the server, which has no
@@ -94,6 +94,7 @@ export async function serveStatus(
 	await page.route("/api/saved-searches", (route) =>
 		route.fulfill({ json: [] }),
 	);
+	await page.route("/api/topics", (route) => route.fulfill({ json: [] }));
 	await page.route("/api/settings", (route) =>
 		route.fulfill({ json: DEFAULT_SETTINGS }),
 	);

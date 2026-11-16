@@ -26,6 +26,7 @@ import { FirstSources } from "../features/sources/FirstSources";
 import { useRefreshAll, useSources } from "../features/sources/useSources";
 import { StatusBanners } from "../features/status/StatusBanners";
 import { useStatus } from "../features/status/useStatus";
+import { useTopics } from "../features/topics/topics";
 import { t } from "../lib/i18n";
 import { whenIdle } from "../lib/idle";
 import { useShortcut } from "../lib/shortcuts";
@@ -108,6 +109,7 @@ function Panes({ route }: { route: Route }) {
 			: route;
 	const sources = useSources().data;
 	const savedSearches = useSavedSearches().data;
+	const topics = useTopics().data;
 	const status = useStatus().data;
 	// The first launch, decided once the sources first load: with none, the
 	// stream is "Add your first sources" until the user starts reading or
@@ -125,7 +127,7 @@ function Panes({ route }: { route: Route }) {
 		paneRoute.itemId === null;
 	const name = welcome
 		? t("firstSources.title")
-		: viewName(paneRoute, sources, savedSearches);
+		: viewName(paneRoute, sources, savedSearches, topics);
 	useDocumentTitle(documentTitle(name, unreadCount(paneRoute, status)));
 	const sidebar = useSidebar(routeUrl(route));
 	const focus = useFocusMode(

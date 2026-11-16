@@ -14,6 +14,7 @@ export type ListView =
 	| { view: "stream" }
 	| { view: "source"; id: number }
 	| { view: "saved"; id: number }
+	| { view: "topic"; id: number }
 	| { view: "starred" };
 
 type Query = Record<string, string | number | boolean | null | undefined>;
@@ -31,7 +32,7 @@ export function apiUrl(route: string, query: object = {}): string {
 /** The list view of an app path, with or without an open article. */
 export function listViewAt(pathname: string): ListView | null {
 	const match =
-		/^(?:\/(source|saved)\/(\d+)|\/(starred))?(?:\/item\/(\d+))?\/?$/.exec(
+		/^(?:\/(source|saved|topic)\/(\d+)|\/(starred))?(?:\/item\/(\d+))?\/?$/.exec(
 			pathname,
 		);
 	if (!match) return null;
@@ -39,7 +40,7 @@ export function listViewAt(pathname: string): ListView | null {
 	if ([id, item].some((n) => n && !Number.isSafeInteger(Number(n)))) {
 		return null;
 	}
-	if (kind === "source" || kind === "saved")
+	if (kind === "source" || kind === "saved" || kind === "topic")
 		return { view: kind, id: Number(id) };
 	return starred ? { view: "starred" } : { view: "stream" };
 }

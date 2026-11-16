@@ -74,7 +74,7 @@ export function itemsKey(view: ListView, { unread, oldest }: ListChoice) {
 	return [...ITEMS_KEY, filterKey(view), unread, oldest] as const;
 }
 
-/** The list view of a route; search and topics have lists of their own. */
+/** The list view of a route; search has a list of its own. */
 export function listViewOf(route: ListRoute): ListView | null {
 	switch (route.view) {
 		case "stream":
@@ -82,6 +82,7 @@ export function listViewOf(route: ListRoute): ListView | null {
 			return { view: route.view };
 		case "source":
 		case "saved":
+		case "topic":
 			return { view: route.view, id: route.id };
 		default:
 			return null;
@@ -100,7 +101,12 @@ export function newCount(view: ListView, status?: Status): number {
 function viewCount(view: ListView, counts: Counts): number {
 	if (view.view === "stream") return counts.stream;
 	if (view.view === "starred") return 0;
-	const views = view.view === "source" ? counts.sources : counts.saved;
+	const views =
+		view.view === "source"
+			? counts.sources
+			: view.view === "saved"
+				? counts.saved
+				: counts.topics;
 	return views.find((s) => s.id === view.id)?.count ?? 0;
 }
 

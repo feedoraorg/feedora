@@ -1,5 +1,5 @@
 import { sourceName } from "../features/sources/sources";
-import type { SavedSearch, Source, Status } from "../lib/apiTypes";
+import type { SavedSearch, Source, Status, Topic } from "../lib/apiTypes";
 import { t } from "../lib/i18n";
 import type { Route } from "./router";
 
@@ -9,6 +9,7 @@ export function viewName(
 	route: Route,
 	sources?: Source[],
 	saved?: SavedSearch[],
+	topics?: Topic[],
 ): string | null {
 	switch (route.view) {
 		case "source": {
@@ -17,9 +18,8 @@ export function viewName(
 		}
 		case "saved":
 			return saved?.find((search) => search.id === route.id)?.name ?? null;
-		// Topics arrive in v0.3.
 		case "topic":
-			return null;
+			return topics?.find((topic) => topic.id === route.id)?.name ?? null;
 		// The query, which the search box shows only in the sidebar.
 		case "search": {
 			const query = route.q.trim();
@@ -34,9 +34,13 @@ export function viewName(
 export function unreadCount(route: Route, status?: Status): number {
 	if (!status) return 0;
 	if (route.view === "stream") return status.unread.stream;
-	if (route.view === "source" || route.view === "saved") {
+	if ("id" in route) {
 		const counts =
-			route.view === "source" ? status.unread.sources : status.unread.saved;
+			route.view === "source"
+				? status.unread.sources
+				: route.view === "saved"
+					? status.unread.saved
+					: status.unread.topics;
 		return counts.find((s) => s.id === route.id)?.count ?? 0;
 	}
 	return 0;

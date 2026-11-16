@@ -25,7 +25,7 @@ const status: Status = {
 		stream: 12,
 		sources: [{ id: 2, count: 5 }],
 		saved: [{ id: 2, count: 7 }],
-		topics: [],
+		topics: [{ id: 2, count: 9 }],
 	},
 	starred: 3,
 	newest: null,
@@ -41,7 +41,7 @@ test("the title shows the view's unread count, hidden at 0", () => {
 	expect(documentTitle(null, 12)).toBe("Feedora");
 });
 
-test("a source or saved search view is named once they load", () => {
+test("a source, saved search or topic view is named once they load", () => {
 	const route = { view: "source", id: 2, itemId: null } as const;
 	expect(viewName(route, [source])).toBe("Security");
 	expect(viewName(route)).toBeNull();
@@ -52,6 +52,11 @@ test("a source or saved search view is named once they load", () => {
 		"Rust",
 	);
 	expect(viewName({ view: "saved", id: 2, itemId: null })).toBeNull();
+	const topic = { id: 4, name: "Kernel", description: "", keywords: "" };
+	expect(viewName({ view: "topic", id: 4, itemId: 1 }, [], [], [topic])).toBe(
+		"Kernel",
+	);
+	expect(viewName({ view: "topic", id: 4, itemId: null })).toBeNull();
 	expect(viewName({ view: "settings", section: "" })).toBe("Settings");
 });
 
@@ -77,11 +82,12 @@ test("Saved pages is named in the interface language until renamed", () => {
 	).toBe("Later");
 });
 
-test("stream, sources and saved searches count their unread articles, other views none", () => {
+test("stream, sources, saved searches and topics count their unread articles, other views none", () => {
 	expect(unreadCount({ view: "stream", itemId: null }, status)).toBe(12);
 	expect(unreadCount({ view: "source", id: 2, itemId: 1 }, status)).toBe(5);
 	expect(unreadCount({ view: "source", id: 3, itemId: null }, status)).toBe(0);
 	expect(unreadCount({ view: "saved", id: 2, itemId: null }, status)).toBe(7);
+	expect(unreadCount({ view: "topic", id: 2, itemId: null }, status)).toBe(9);
 	expect(unreadCount({ view: "starred", itemId: null }, status)).toBe(0);
 	expect(unreadCount({ view: "stream", itemId: null })).toBe(0);
 });

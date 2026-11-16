@@ -29,8 +29,10 @@ import { useShownList } from "../list/shownList";
 import { type KnownState, knownState, useChangeState } from "../list/state";
 import { DeletePage } from "../pages/DeletePage";
 import { savedPageOf } from "../pages/saved";
+import { useSavedSearches } from "../search/savedSearches";
 import { useSources } from "../sources/useSources";
 import { useStatus } from "../status/useStatus";
+import { useTopics } from "../topics/topics";
 import { copyText } from "./clipboard";
 import { copyMarkdown } from "./copyMarkdown";
 import type { PullTarget } from "./pull";
@@ -95,7 +97,12 @@ export function ArticleToolbar({
     opening the next article already announces its title. */
 function UnreadLeft({ route }: { route: ListRoute }) {
 	const left = unreadLeft(route, useStatus().data);
-	const view = viewName(route, useSources().data);
+	const view = viewName(
+		route,
+		useSources().data,
+		useSavedSearches().data,
+		useTopics().data,
+	);
 	if (left === null || view === null) return null;
 	const label =
 		left === 0
