@@ -15,6 +15,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 - Feedora collects what ranking will learn from: 👍 and 👎, the AI actions you ask for on an article, and how long you read it (read, or left within seconds), older signals counting less.
 - Feedora scores articles by how well they fit your taste: at first from your topics and your 👍/👎, then, once you have given 20 signals with at least 5 negative ones, from a model trained on your machine a minute after your last signal. The System page lists the training as a background job.
 - An Order menu in the list header of every view but Starred chooses Top, the default, or Latest, newest or oldest first. Top lists the articles best score first, then those without a score yet, newest first; a story is placed by its best article. The choice is remembered per view on each device. It replaces the Oldest first button.
+- Why this article? in the reader's ⋯ menu, or `y`, gives up to 3 reasons for the article's rank in plain words, such as "Matches Security" or "Similar to 3 articles you liked" with those articles' titles. The score itself is never shown.
 
 ### Fixed
 

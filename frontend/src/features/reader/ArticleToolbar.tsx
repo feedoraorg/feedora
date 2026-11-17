@@ -51,9 +51,10 @@ type SummarizeProps = {
 	onSummarize: (() => void) | undefined;
 	onChat: (() => void) | undefined;
 };
-/** The ⋯ menu's Summarize discussion, on an article with an HN thread, and
-    Edit topics, once there is a topic. */
+/** The ⋯ menu's Why this article?, Summarize discussion, on an article
+    with an HN thread, and Edit topics, once there is a topic. */
 type DiscussionProps = {
+	onWhy: () => void;
 	onSummarizeDiscussion: (() => void) | undefined;
 	onEditTopics: (() => void) | undefined;
 };
@@ -64,6 +65,7 @@ export function ArticleToolbar({
 	route,
 	onSummarize,
 	onChat,
+	onWhy,
 	onSummarizeDiscussion,
 	onEditTopics,
 	focus,
@@ -82,6 +84,7 @@ export function ArticleToolbar({
 			<EndButtons
 				item={item}
 				close={() => navigate({ ...route, itemId: null }, { replace: true })}
+				onWhy={onWhy}
 				onSummarizeDiscussion={onSummarizeDiscussion}
 				onEditTopics={onEditTopics}
 			/>
@@ -131,6 +134,7 @@ export function PhoneTopBar({
 	item,
 	route,
 	pane,
+	onWhy,
 	onSummarizeDiscussion,
 	onEditTopics,
 }: ToolbarProps &
@@ -167,6 +171,7 @@ export function PhoneTopBar({
 			<EndButtons
 				item={item}
 				close={() => goBack({ ...route, itemId: null })}
+				onWhy={onWhy}
 				onSummarizeDiscussion={onSummarizeDiscussion}
 				onEditTopics={onEditTopics}
 			/>
@@ -471,6 +476,7 @@ function StateButtons({
 function EndButtons({
 	item,
 	close,
+	onWhy,
 	onSummarizeDiscussion,
 	onEditTopics,
 }: ToolbarProps & DiscussionProps & { close: () => void }) {
@@ -485,6 +491,7 @@ function EndButtons({
 		if (key === "share") void share(item);
 		if (key === "copyMarkdown") void copyMarkdown(item, timeZone);
 		if (key === "summarizeDiscussion") onSummarizeDiscussion?.();
+		if (key === "why") onWhy();
 		if (key === "editTopics") onEditTopics?.();
 		if (key === "useFeedText" || key === "refetch") changeText(item.id, key);
 		// Pushed: Back returns to the article.
@@ -510,6 +517,7 @@ function EndButtons({
 						<MenuItem id="share">{t("reader.share")}</MenuItem>
 					)}
 					<MenuItem id="copyMarkdown">{t("reader.copyMarkdown")}</MenuItem>
+					<MenuItem id="why">{t("reader.why")}</MenuItem>
 					{onEditTopics && (
 						<MenuItem id="editTopics">{t("reader.editTopics")}</MenuItem>
 					)}

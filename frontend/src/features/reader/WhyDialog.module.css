@@ -1,0 +1,14 @@
+/* Why this article?: the reasons, each with the articles that explain it. */
+.reasons {
+	display: grid;
+	gap: var(--space-3);
+	margin: 0;
+	padding-inline-start: var(--space-5);
+}
+
+.articles {
+	margin-block-start: var(--space-1);
+	padding-inline-start: var(--space-4);
+	color: var(--color-text-muted);
+	list-style: "– ";
+}

@@ -749,6 +749,90 @@ test("Copy as Markdown copies the article for a notes app", async ({
 	);
 });
 
+test("Why this article? gives the reasons in plain words, from ⋯ or y", async ({
+	page,
+	isMobile,
+}) => {
+	await serveItems(page, [item(1, { read: true })]);
+	let asked = 0;
+	await page.route("**/api/items/1/why", (route) => {
+		asked += 1;
+		return route.fulfill({
+			json: {
+				trained: true,
+				reasons: [
+					{
+						kind: "content",
+						raises: true,
+						topic: null,
+						source: null,
+						articles: [
+							{ id: 2, title: "Linux 6.17 est sorti" },
+							{ id: 3, title: "Le noyau et l'énergie" },
+						],
+					},
+					{
+						kind: "topic",
+						raises: true,
+						topic: { id: 1, name: "Security" },
+						source: null,
+						articles: [],
+					},
+					{
+						kind: "source",
+						raises: false,
+						topic: null,
+						source: { id: 1, title: "Le Monde" },
+						articles: [],
+					},
+				],
+			},
+		});
+	});
+	await page.goto("/item/1");
+	await reader(page).getByRole("button", { name: "More actions" }).click();
+	await page.getByRole("menuitem", { name: "Why this article?" }).click();
+	const dialog = page.getByRole("dialog", { name: "Why this article?" });
+	const reasons = dialog.locator("ul").first().locator(":scope > li");
+	await expect(reasons).toHaveCount(3);
+	await expect(reasons.nth(0)).toContainText("Similar to 2 articles you liked");
+	await expect(reasons.nth(0).getByRole("listitem")).toHaveText([
+		"Linux 6.17 est sorti",
+		"Le noyau et l'énergie",
+	]);
+	await expect(reasons.nth(1)).toHaveText("Matches Security");
+	await expect(reasons.nth(2)).toHaveText(
+		"From Le Monde, which counts against it",
+	);
+	await settled(page);
+	await expectAccessibleInBothSchemes(page);
+	await dialog.getByRole("button", { name: "Close" }).click();
+	await expect(dialog).toBeHidden();
+	if (isMobile) return;
+	// Asked again each time it opens: the ranking changes with every 👍/👎.
+	await page.keyboard.press("y");
+	await expect(dialog).toBeVisible();
+	await expect(reasons).toHaveCount(3);
+	expect(asked).toBe(2);
+	await page.keyboard.press("Escape");
+	await expect(dialog).toBeHidden();
+});
+
+test("Why this article? says when there are no reasons yet", async ({
+	page,
+}) => {
+	await serveItems(page, [item(1, { read: true })]);
+	await page.route("**/api/items/1/why", (route) =>
+		route.fulfill({ json: { trained: false, reasons: [] } }),
+	);
+	await page.goto("/item/1");
+	await reader(page).getByRole("button", { name: "More actions" }).click();
+	await page.getByRole("menuitem", { name: "Why this article?" }).click();
+	await expect(
+		page.getByRole("dialog", { name: "Why this article?" }),
+	).toContainText("No reasons for this article yet.");
+});
+
 test("the reader sends the reading time when hidden and when closed", async ({
 	page,
 }) => {

@@ -58,6 +58,7 @@ import {
 import { useRevealCard } from "./revealCard";
 import { StoryList } from "./StoryList";
 import { DOUBLE_TAP_GAP, forgetStep, stepOf } from "./step";
+import { WhyDialog } from "./WhyDialog";
 
 // Its own chunk, loaded when the chat first opens, and before that once the
 // browser is idle (architecture §14).
@@ -291,6 +292,9 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 	);
 	const sources = useSources().data;
 	const [isPickingTopics, setPickingTopics] = useState(false);
+	const [isAskingWhy, setAskingWhy] = useState(false);
+	const onWhy = () => setAskingWhy(true);
+	useShortcut("why", item && !isAskingWhy ? onWhy : null);
 	const onEditTopics = useTopics().data?.length
 		? () => setPickingTopics(true)
 		: undefined;
@@ -322,6 +326,7 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 					item={item}
 					route={route}
 					pane={pane}
+					onWhy={onWhy}
 					onSummarizeDiscussion={onSummarizeDiscussion}
 					onEditTopics={onEditTopics}
 				/>
@@ -330,6 +335,7 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 					item={item}
 					route={route}
 					onSummarize={onSummarize}
+					onWhy={onWhy}
 					onSummarizeDiscussion={onSummarizeDiscussion}
 					onEditTopics={onEditTopics}
 					onChat={onChat}
@@ -472,6 +478,11 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 					/>
 				</Suspense>
 			)}
+			<WhyDialog
+				itemId={item.id}
+				isOpen={isAskingWhy}
+				onOpenChange={setAskingWhy}
+			/>
 		</>
 	);
 }
