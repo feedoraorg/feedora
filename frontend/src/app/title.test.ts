@@ -60,6 +60,12 @@ test("a source, saved search or topic view is named once they load", () => {
 	expect(viewName({ view: "settings", section: "" })).toBe("Settings");
 });
 
+test("More like this is named after its article once it loads", () => {
+	const route = { view: "similar", id: 3, itemId: null } as const;
+	expect(viewName(route, [], [], [], "Linux 6.18")).toBe("Like: Linux 6.18");
+	expect(viewName(route)).toBeNull();
+});
+
 test("a search is named after its query", () => {
 	expect(viewName({ view: "search", q: " rust ", itemId: null })).toBe(
 		"“rust”",
@@ -88,6 +94,8 @@ test("stream, sources, saved searches and topics count their unread articles, ot
 	expect(unreadCount({ view: "source", id: 3, itemId: null }, status)).toBe(0);
 	expect(unreadCount({ view: "saved", id: 2, itemId: null }, status)).toBe(7);
 	expect(unreadCount({ view: "topic", id: 2, itemId: null }, status)).toBe(9);
+	// An article's id, not a topic's.
+	expect(unreadCount({ view: "similar", id: 2, itemId: null }, status)).toBe(0);
 	expect(unreadCount({ view: "starred", itemId: null }, status)).toBe(0);
 	expect(unreadCount({ view: "stream", itemId: null })).toBe(0);
 });

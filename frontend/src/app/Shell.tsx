@@ -11,7 +11,7 @@ import { SetupPage } from "../features/auth/SetupPage";
 import { listViewOf } from "../features/list/items";
 import { ListPane } from "../features/list/ListPane";
 import { SavePage } from "../features/pages/SavePage";
-import { ReaderPane } from "../features/reader/ReaderPane";
+import { ReaderPane, useItem } from "../features/reader/ReaderPane";
 import type { SearchPaneProps } from "../features/search/SearchPane";
 import { useSavedSearches } from "../features/search/savedSearches";
 import {
@@ -56,21 +56,32 @@ const SystemPage = lazy(() =>
 	),
 );
 
+/** A list pane's stand-in when its module fails to load. */
+function PaneLoadFailed({
+	header,
+	className,
+}: Pick<SearchPaneProps, "header" | "className">) {
+	return (
+		<section className={className} aria-label={t("pane.list")}>
+			{header(null)}
+			<LoadFailed />
+		</section>
+	);
+}
+
 // The search view loads when it opens: it isn't a first screen.
 const SearchPane = lazy(() =>
 	import("../features/search/SearchPane").then(
 		(module) => ({ default: module.SearchPane }),
-		() => ({
-			default: ({
-				header,
-				className,
-			}: Pick<SearchPaneProps, "header" | "className">) => (
-				<section className={className} aria-label={t("pane.list")}>
-					{header(null)}
-					<LoadFailed />
-				</section>
-			),
-		}),
+		() => ({ default: PaneLoadFailed }),
+	),
+);
+
+// As search, More like this loads when it opens.
+const SimilarPane = lazy(() =>
+	import("../features/similar/SimilarPane").then(
+		(module) => ({ default: module.SimilarPane }),
+		() => ({ default: PaneLoadFailed }),
 	),
 );
 
@@ -111,6 +122,10 @@ function Panes({ route }: { route: Route }) {
 	const savedSearches = useSavedSearches().data;
 	const topics = useTopics().data;
 	const status = useStatus().data;
+	const isSimilar = paneRoute.view === "similar";
+	// Its title only, as the reader loaded it, mostly.
+	const similarTo = useItem(isSimilar ? paneRoute.id : 0, isSimilar, Infinity)
+		.data?.title;
 	// The first launch, decided once the sources first load: with none, the
 	// stream is "Add your first sources" until the user starts reading or
 	// opens another view once there is a source.
@@ -127,7 +142,7 @@ function Panes({ route }: { route: Route }) {
 		paneRoute.itemId === null;
 	const name = welcome
 		? t("firstSources.title")
-		: viewName(paneRoute, sources, savedSearches, topics);
+		: viewName(paneRoute, sources, savedSearches, topics, similarTo);
 	useDocumentTitle(documentTitle(name, unreadCount(paneRoute, status)));
 	const sidebar = useSidebar(routeUrl(route));
 	const focus = useFocusMode(
@@ -192,7 +207,7 @@ function Panes({ route }: { route: Route }) {
 						header={header}
 						className={styles.list}
 					/>
-				) : paneRoute.view === "search" ? (
+				) : paneRoute.view === "search" || paneRoute.view === "similar" ? (
 					<Suspense
 						fallback={
 							<section className={styles.list} aria-label={t("pane.list")}>
@@ -200,11 +215,19 @@ function Panes({ route }: { route: Route }) {
 							</section>
 						}
 					>
-						<SearchPane
-							route={paneRoute}
-							header={header}
-							className={styles.list}
-						/>
+						{paneRoute.view === "search" ? (
+							<SearchPane
+								route={paneRoute}
+								header={header}
+								className={styles.list}
+							/>
+						) : (
+							<SimilarPane
+								route={paneRoute}
+								header={header}
+								className={styles.list}
+							/>
+						)}
 					</Suspense>
 				) : (
 					<section className={styles.list} aria-label={t("pane.list")}>

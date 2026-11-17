@@ -4,12 +4,14 @@ import { t } from "../lib/i18n";
 import type { Route } from "./router";
 
 /** The name of the route's view, or null while it isn't known yet (a source
-    before the sources load) or has none. */
+    before the sources load, More like this before its article's title) or has
+    none. */
 export function viewName(
 	route: Route,
 	sources?: Source[],
 	saved?: SavedSearch[],
 	topics?: Topic[],
+	similarTo?: string,
 ): string | null {
 	switch (route.view) {
 		case "source": {
@@ -25,6 +27,10 @@ export function viewName(
 			const query = route.q.trim();
 			return query ? t("view.searchFor", { query }) : t("view.search");
 		}
+		case "similar":
+			return similarTo === undefined
+				? null
+				: t("view.similar", { title: similarTo });
 		default:
 			return t(`view.${route.view}`);
 	}
@@ -34,7 +40,11 @@ export function viewName(
 export function unreadCount(route: Route, status?: Status): number {
 	if (!status) return 0;
 	if (route.view === "stream") return status.unread.stream;
-	if ("id" in route) {
+	if (
+		route.view === "source" ||
+		route.view === "saved" ||
+		route.view === "topic"
+	) {
 		const counts =
 			route.view === "source"
 				? status.unread.sources

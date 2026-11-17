@@ -16,7 +16,7 @@ import {
 import { useLocale } from "react-aria-components";
 import type { FocusMode } from "../../app/focusMode";
 import { type ListRoute, useBackClosable } from "../../app/router";
-import { ApiError, api } from "../../lib/api";
+import { api, retryServerErrors } from "../../lib/api";
 import type { Item } from "../../lib/apiTypes";
 import { useCjkFont } from "../../lib/cjkFonts";
 import { t } from "../../lib/i18n";
@@ -160,14 +160,16 @@ function useAnnounceStep(
 	}, [id, item, failed, announce]);
 }
 
-function useItem(id: number) {
+/** The article, as the reader shows it; not asked while `enabled` is false.
+    `staleTime`: how long a loaded one is kept without asking again. */
+export function useItem(id: number, enabled = true, staleTime = 0) {
 	return useQuery({
+		enabled,
+		staleTime,
 		queryKey: itemKey(id),
 		queryFn: ({ signal }) =>
 			api("get", "/api/items/{item_id}", { signal, path: { item_id: id } }),
-		// An article that doesn't exist won't appear by asking again.
-		retry: (failures, error) =>
-			error instanceof ApiError && error.status >= 500 && failures < 3,
+		retry: retryServerErrors,
 		refetchOnWindowFocus: false,
 	});
 }

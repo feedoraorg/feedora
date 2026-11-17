@@ -67,6 +67,7 @@
 	"reader.linkCopied": "Lien copié",
 	"reader.summarizeDiscussion": "Résumer les commentaires",
 	"reader.copyMarkdown": "Copier en Markdown",
+	"reader.similar": "Articles similaires",
 	"reader.markdownCopied": "Copié en Markdown",
 	"reader.useFeedText": "Utiliser le texte du flux",
 	"reader.refetch": "Récupérer l’article à nouveau",
@@ -281,6 +282,7 @@
 	"view.starred": "Favoris",
 	"view.search": "Recherche",
 	"view.searchFor": "« {query} »",
+	"view.similar": "Proche de : {title}",
 	"view.audio": "Audio",
 	"view.settings": "Réglages",
 	"view.system": "Système",
@@ -739,5 +741,6 @@
 	"why.disliked.one": "Proche d’un article que vous n’avez pas aimé",
 	"why.disliked.other": "Proche de {count} articles que vous n’avez pas aimés",
 	"reader.why": "Pourquoi cet article ?",
-	"shortcuts.why": "Pourquoi cet article ?"
+	"shortcuts.why": "Pourquoi cet article ?",
+	"similar.none": "Pas encore d’articles similaires."
 }

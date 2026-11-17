@@ -123,3 +123,9 @@ export function problemMessage(
 		? `${message} ${t("error.said", { said })}`
 		: message;
 }
+
+/** A query's retry rule when only a server error may pass on a new try:
+    an article that doesn't exist won't appear by asking again. */
+export function retryServerErrors(failures: number, error: Error): boolean {
+	return error instanceof ApiError && error.status >= 500 && failures < 3;
+}

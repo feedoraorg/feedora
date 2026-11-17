@@ -527,6 +527,10 @@ export type Setup = {
 	password: string;
 };
 
+export type Similar = {
+	items: ItemRow[];
+};
+
 export type Source = {
 	id: number;
 	kind: "rss" | "hn" | "pages";
@@ -1226,6 +1230,16 @@ export interface paths {
 			query: never;
 			body: never;
 			response: Why;
+		};
+	};
+	"/api/items/{item_id}/similar": {
+		get: {
+			path: {
+				item_id: number;
+			};
+			query: never;
+			body: never;
+			response: Similar;
 		};
 	};
 	"/api/providers": {

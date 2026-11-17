@@ -749,6 +749,63 @@ test("Copy as Markdown copies the article for a notes app", async ({
 	);
 });
 
+test("More like this lists the nearest articles, and Previous and Next follow them", async ({
+	page,
+	isMobile,
+}) => {
+	const second = item(2, { title: "Linux 6.17" });
+	const third = item(3, { title: "Le noyau et l'énergie" });
+	await serveItems(page, [
+		item(1, { read: true, title: "Linux 6.18" }),
+		second,
+		third,
+	]);
+	await page.route("**/api/items/1/similar", (route) =>
+		route.fulfill({ json: { items: [row(second), row(third)] } }),
+	);
+	await page.goto("/item/1");
+	await reader(page).getByRole("button", { name: "More actions" }).click();
+	await page.getByRole("menuitem", { name: "More like this" }).click();
+	await expect(page).toHaveURL(/\/similar\/1$/);
+	const list = page.getByRole("region", { name: "Articles" });
+	await expect(list.getByRole("heading", { level: 1 })).toHaveText(
+		"Like: Linux 6.18",
+	);
+	await expect(page).toHaveTitle("Like: Linux 6.18 · Feedora");
+	await expect(list.getByRole("link")).toHaveText([
+		/Linux 6\.17/,
+		/Le noyau et l'énergie/,
+	]);
+	// No Unread | All, no order.
+	await expect(list.getByRole("radiogroup")).toHaveCount(0);
+	await expect(list.getByRole("button", { name: /Order/ })).toHaveCount(0);
+	await settled(page);
+	await expectAccessibleInBothSchemes(page);
+
+	await list.getByRole("link", { name: /Linux 6\.17/ }).click();
+	const heading = reader(page).getByRole("heading", { level: 2 });
+	await expect(heading).toHaveText("Linux 6.17");
+	await expect(page).toHaveURL(/\/similar\/1\/item\/2$/);
+	if (!isMobile) {
+		await toolbar(page).getByRole("button", { name: "Next article" }).click();
+		await expect(heading).toHaveText("Le noyau et l'énergie");
+		await expect(page).toHaveURL(/\/similar\/1\/item\/3$/);
+	}
+});
+
+test("More like this says when there are no similar articles", async ({
+	page,
+}) => {
+	await serveItems(page, [item(1, { read: true })]);
+	await page.route("**/api/items/1/similar", (route) =>
+		route.fulfill({ json: { items: [] } }),
+	);
+	await page.goto("/similar/1");
+	await expect(
+		page.getByRole("region", { name: "Articles" }).getByRole("status"),
+	).toHaveText("No similar articles yet.");
+});
+
 test("Why this article? gives the reasons in plain words, from ⋯ or y", async ({
 	page,
 	isMobile,

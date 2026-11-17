@@ -10,6 +10,8 @@ const routes: [string, Route][] = [
 	["/saved/5/item/9", { view: "saved", id: 5, itemId: 9 }],
 	["/topic/3", { view: "topic", id: 3, itemId: null }],
 	["/topic/3/item/4", { view: "topic", id: 3, itemId: 4 }],
+	["/similar/3", { view: "similar", id: 3, itemId: null }],
+	["/similar/3/item/4", { view: "similar", id: 3, itemId: 4 }],
 	["/starred", { view: "starred", itemId: null }],
 	["/starred/item/5", { view: "starred", itemId: 5 }],
 	["/search?q=rust+async", { view: "search", q: "rust async", itemId: null }],

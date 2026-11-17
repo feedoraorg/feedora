@@ -15,6 +15,8 @@ export type ListRoute = { itemId: number | null } & (
 	| { view: "topic"; id: number }
 	| { view: "starred" }
 	| { view: "search"; q: string }
+	/** More like this: the articles nearest article `id`. */
+	| { view: "similar"; id: number }
 );
 
 export type Route =
@@ -37,7 +39,13 @@ export function parseRoute(url: string): Route {
 		return { view: "notFound" };
 	const itemId = item ? Number(item) : null;
 	if (base === "") return { view: "stream", itemId };
-	if ((view === "source" || view === "saved" || view === "topic") && id)
+	if (
+		(view === "source" ||
+			view === "saved" ||
+			view === "topic" ||
+			view === "similar") &&
+		id
+	)
 		return { view, id: Number(id), itemId };
 	if (id) return { view: "notFound" };
 	if (view === "starred") return { view, itemId };

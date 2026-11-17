@@ -491,6 +491,8 @@ function EndButtons({
 		if (key === "share") void share(item);
 		if (key === "copyMarkdown") void copyMarkdown(item, timeZone);
 		if (key === "summarizeDiscussion") onSummarizeDiscussion?.();
+		if (key === "similar")
+			navigate({ view: "similar", id: item.id, itemId: null });
 		if (key === "why") onWhy();
 		if (key === "editTopics") onEditTopics?.();
 		if (key === "useFeedText" || key === "refetch") changeText(item.id, key);
@@ -517,6 +519,7 @@ function EndButtons({
 						<MenuItem id="share">{t("reader.share")}</MenuItem>
 					)}
 					<MenuItem id="copyMarkdown">{t("reader.copyMarkdown")}</MenuItem>
+					<MenuItem id="similar">{t("reader.similar")}</MenuItem>
 					<MenuItem id="why">{t("reader.why")}</MenuItem>
 					{onEditTopics && (
 						<MenuItem id="editTopics">{t("reader.editTopics")}</MenuItem>
