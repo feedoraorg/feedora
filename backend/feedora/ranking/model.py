@@ -46,6 +46,9 @@ class Model:
     version: int
     columns: Columns
     weights: np.ndarray
+    # The archive's mean feature row when trained (`baseline`), which Why
+    # this article? measures against; None for a model stored without one.
+    baseline: np.ndarray | None = None
 
     def matches(self, dimension: int) -> bool:
         """Whether the weights fit vectors of this dimension."""
@@ -185,21 +188,54 @@ def _sigmoid(z: np.ndarray) -> np.ndarray:
     return 1 / (1 + np.exp(-np.clip(z, -35, 35)))
 
 
+def baseline(db: sqlite3.Connection, vectors: Vectors, columns: Columns) -> np.ndarray:
+    """The mean feature row of the articles with a finite vector. The topic
+    cosines are linear in the vector, so the mean vector gives their mean;
+    sources and title-only are the shares of articles that have them."""
+    matrix = vectors.matrix
+    finite = matrix[np.isfinite(matrix).all(axis=1)]
+    mean = (
+        finite.mean(axis=0) if len(finite) else np.zeros(vectors.dimension, np.float32)
+    )
+    row = design(db, columns, np.array([0]), mean[None, :])[0]
+    [total, title_only] = db.execute(
+        "SELECT count(*), count(*) FILTER (WHERE i.content_md_z IS NULL)"
+        " FROM embeddings e JOIN items i ON i.id = e.item_id"
+    ).fetchone()
+    counts = dict(
+        db.execute(
+            "SELECT a.source_id, count(*) FROM item_sources a"
+            " JOIN embeddings e ON e.item_id = a.item_id"
+            " WHERE a.source_id IN (SELECT value FROM json_each(?)) GROUP BY 1",
+            (json.dumps(columns.sources),),
+        ).fetchall()
+    )
+    start = vectors.dimension + len(columns.topics)
+    for n, source_id in enumerate(columns.sources):
+        row[start + n] = counts.get(source_id, 0) / max(total, 1)
+    row[-2] = title_only / max(total, 1)
+    return row
+
+
 def store_model(
     db: sqlite3.Connection,
     user_id: int,
     training: TrainingSet,
     weights: np.ndarray,
     now: datetime,
+    mean: np.ndarray | None = None,
 ) -> Model:
-    """Stores the user's new model, one version after the last, in the
-    caller's transaction."""
-    meta = {
+    """Stores the user's new model, one version after the last, with the
+    archive's mean feature row `mean` (`baseline`), in the caller's
+    transaction."""
+    meta: dict[str, object] = {
         "topics": training.columns.topics,
         "sources": training.columns.sources,
         "labels": len(training.y),
         "negatives": training.negatives,
     }
+    if mean is not None:
+        meta["baseline"] = [float(value) for value in mean]
     [version] = db.execute(
         "INSERT INTO ranking_models (user_id, version, weights, meta_json, trained_at)"
         " VALUES (?, 1, ?, ?, ?) ON CONFLICT (user_id) DO UPDATE"
@@ -213,7 +249,7 @@ def store_model(
             db_time(now),
         ),
     ).fetchone()
-    return Model(version, training.columns, weights.astype(np.float32))
+    return Model(version, training.columns, weights.astype(np.float32), mean)
 
 
 def load_model(db: sqlite3.Connection, user_id: int, dimension: int) -> Model | None:
@@ -227,9 +263,12 @@ def load_model(db: sqlite3.Connection, user_id: int, dimension: int) -> Model | 
         return None
     version, blob, meta_json = row
     meta = json.loads(meta_json)
+    weights = np.frombuffer(blob, dtype=np.float32)
+    mean = meta.get("baseline")
     model = Model(
         version,
         Columns(meta["topics"], meta["sources"]),
-        np.frombuffer(blob, dtype=np.float32),
+        weights,
+        np.array(mean) if mean and len(mean) == len(weights) else None,
     )
     return model if model.matches(dimension) else None

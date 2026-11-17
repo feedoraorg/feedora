@@ -1,0 +1,257 @@
+"""`GET /api/items/{id}/why` (architecture §10.4): the top 3 reasons of an
+article's rank, typed, never the score.
+
+With a trained model, each reason is a group of the model's columns, weighted
+by how far the article's value is from the archive's mean: the content (the
+vector part), each topic, each of the article's sources, title-only. The
+content is explained by the nearest labeled articles of its sign. In cold
+start, the reasons are the terms of the score: the best topic, the nearest 👍
+and the nearest 👎 article.
+"""
+
+import json
+import sqlite3
+from datetime import UTC, datetime
+from typing import Annotated, Literal
+
+import numpy as np
+from fastapi import APIRouter, Depends, Path, Request
+from pydantic import BaseModel
+
+from feedora.auth.sessions import Session, require_session
+from feedora.core.db import snapshot
+from feedora.core.problems import Problem
+from feedora.embeddings.vectors import Vectors
+from feedora.items.listing import MAX_ID, Neighbor, RowSource
+from feedora.ranking.labels import ranking_labels
+from feedora.ranking.model import Model, baseline, design, load_model
+from feedora.topics.routes import TopicRef
+from feedora.topics.tagging import from_blob
+
+router = APIRouter()
+REASONS = 3
+# The labeled articles that explain the content.
+EXAMPLES = 3
+
+Kind = Literal["topic", "source", "title_only", "content", "liked", "disliked"]
+
+
+class Reason(BaseModel):
+    """topic: matches `topic`; source: from `source`; title_only: no readable
+    text; content: like `articles`, labeled articles (liked when it raises the
+    rank); liked and disliked (cold start): near `articles`, rated 👍 or 👎."""
+
+    kind: Kind
+    # Whether it raises the rank, else lowers it.
+    raises: bool
+    topic: TopicRef | None = None
+    source: RowSource | None = None
+    articles: list[Neighbor] = []
+
+
+class Why(BaseModel):
+    """Empty `reasons` when the article has no score."""
+
+    # Whether the reasons come from a trained model, else cold start.
+    trained: bool
+    reasons: list[Reason]
+
+
+@router.get("/items/{item_id}/why")
+async def explain(
+    request: Request,
+    session: Annotated[Session, Depends(require_session)],
+    item_id: Annotated[int, Path(ge=1, le=MAX_ID)],
+) -> Why:
+    db = request.app.state.db.reader
+    embeddings = request.app.state.embeddings
+    with snapshot(db):
+        if (
+            db.execute("SELECT 1 FROM items WHERE id = ?", (item_id,)).fetchone()
+            is None
+        ):
+            raise Problem(404, "not_found", "This article doesn't exist.")
+        vectors = embeddings.vectors
+        model = load_model(db, session.user_id, vectors.dimension)
+        vector = vectors.get(item_id)
+        scored = db.execute(
+            "SELECT 1 FROM item_scores WHERE user_id = ? AND item_id = ?",
+            (session.user_id, item_id),
+        ).fetchone()
+        if (
+            embeddings.paused
+            or vector is None
+            or not np.isfinite(vector).all()
+            or not scored
+        ):
+            return Why(trained=model is not None, reasons=[])
+        if model is not None:
+            return Why(
+                trained=True,
+                reasons=_trained(db, vectors, model, session.user_id, item_id, vector),
+            )
+        return Why(
+            trained=False,
+            reasons=_cold_start(db, vectors, session.user_id, item_id, vector),
+        )
+
+
+def _trained(
+    db: sqlite3.Connection,
+    vectors: Vectors,
+    model: Model,
+    user_id: int,
+    item_id: int,
+    vector: np.ndarray,
+) -> list[Reason]:
+    """The groups of columns with the largest contributions against the
+    archive's mean article."""
+    dimension = len(vector)
+    columns = model.columns
+    weights = model.weights.astype(np.float64)
+    row = design(db, columns, np.array([item_id]), vector[None, :])[0]
+    # Stored at training; computed now for a model stored before.
+    mean = (
+        model.baseline if model.baseline is not None else baseline(db, vectors, columns)
+    )
+    sources_at = dimension + len(columns.topics)
+    effect = weights * (row - mean)
+
+    found: list[tuple[float, Reason]] = []
+    content = float(effect[:dimension].sum())
+    found.append((content, Reason(kind="content", raises=content > 0)))
+    names = _topic_names(db, columns.topics)
+    for n, topic_id in enumerate(columns.topics):
+        value = float(effect[dimension + n])
+        if topic_id in names:
+            topic = TopicRef(id=topic_id, name=names[topic_id])
+            found.append((value, Reason(kind="topic", raises=value > 0, topic=topic)))
+    titles = _source_titles(db, item_id)
+    for n, source_id in enumerate(columns.sources):
+        value = float(effect[sources_at + n])
+        if source_id in titles:
+            source = RowSource(id=source_id, title=titles[source_id])
+            found.append(
+                (value, Reason(kind="source", raises=value > 0, source=source))
+            )
+    if row[-2]:
+        value = float(effect[-2])
+        found.append((value, Reason(kind="title_only", raises=value > 0)))
+
+    # Float noise is no reason.
+    found = [(value, reason) for value, reason in found if abs(value) > 1e-9]
+    found.sort(key=lambda pair: -abs(pair[0]))
+    reasons = [reason for _, reason in found[:REASONS]]
+    for reason in reasons:
+        if reason.kind == "content":
+            reason.articles = _nearest_labels(
+                db, vectors, user_id, item_id, vector, liked=reason.raises
+            )
+    return reasons
+
+
+def _cold_start(
+    db: sqlite3.Connection,
+    vectors: Vectors,
+    user_id: int,
+    item_id: int,
+    vector: np.ndarray,
+) -> list[Reason]:
+    """The best topic, the nearest 👍 and the nearest 👎 article."""
+    reasons = []
+    best = None
+    for topic_id, name, blob in db.execute(
+        "SELECT id, name, prototype FROM topics WHERE user_id = ?"
+        " AND prototype IS NOT NULL ORDER BY id",
+        (user_id,),
+    ):
+        prototype = from_blob(blob, len(vector))
+        if prototype is None:
+            continue
+        cosine = float(vector @ prototype)
+        if np.isfinite(cosine) and (best is None or cosine > best[0]):
+            best = (cosine, TopicRef(id=topic_id, name=name))
+    if best is not None:
+        reasons.append(Reason(kind="topic", raises=True, topic=best[1]))
+    for feedback, kind in ((1, "liked"), (-1, "disliked")):
+        rated = [
+            other
+            for [other] in db.execute(
+                "SELECT item_id FROM item_state WHERE user_id = ? AND feedback = ?",
+                (user_id, feedback),
+            )
+            if other != item_id
+        ]
+        articles = _nearest(db, vectors, vector, rated, 1)
+        if articles:
+            reasons.append(Reason(kind=kind, raises=feedback > 0, articles=articles))
+    return reasons
+
+
+def _nearest_labels(
+    db: sqlite3.Connection,
+    vectors: Vectors,
+    user_id: int,
+    item_id: int,
+    vector: np.ndarray,
+    *,
+    liked: bool,
+) -> list[Neighbor]:
+    """The labeled articles of that sign nearest the article, but itself."""
+    labels = ranking_labels(db, user_id, datetime.now(UTC))
+    ids = [
+        label.item_id
+        for label in labels
+        if label.liked == liked and label.item_id != item_id
+    ]
+    return _nearest(db, vectors, vector, ids, EXAMPLES)
+
+
+def _nearest(
+    db: sqlite3.Connection,
+    vectors: Vectors,
+    vector: np.ndarray,
+    ids: list[int],
+    count: int,
+) -> list[Neighbor]:
+    """The `count` articles of `ids` with a finite vector nearest `vector`."""
+    found = []
+    for other in ids:
+        their = vectors.get(other)
+        if their is None:
+            continue
+        cosine = float(vector @ their)
+        if np.isfinite(cosine):
+            found.append((cosine, other))
+    found.sort(key=lambda pair: (-pair[0], pair[1]))
+    chosen = [other for _, other in found[:count]]
+    titles = dict(
+        db.execute(
+            "SELECT id, title FROM items WHERE id IN (SELECT value FROM json_each(?))",
+            (json.dumps(chosen),),
+        ).fetchall()
+    )
+    return [
+        Neighbor(id=other, title=titles[other]) for other in chosen if other in titles
+    ]
+
+
+def _topic_names(db: sqlite3.Connection, topic_ids: list[int]) -> dict[int, str]:
+    """The names of the topics that still exist."""
+    return dict(
+        db.execute(
+            "SELECT id, name FROM topics WHERE id IN (SELECT value FROM json_each(?))",
+            (json.dumps(topic_ids),),
+        ).fetchall()
+    )
+
+
+def _source_titles(db: sqlite3.Connection, item_id: int) -> dict[int, str]:
+    """The article's sources, by their shown title."""
+    return dict(
+        db.execute(
+            "SELECT s.id, coalesce(s.custom_title, s.title) FROM item_sources a"
+            " JOIN sources s ON s.id = a.source_id WHERE a.item_id = ?",
+            (item_id,),
+        ).fetchall()
+    )

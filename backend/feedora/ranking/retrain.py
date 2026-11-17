@@ -26,7 +26,7 @@ from feedora.core.db import transaction
 from feedora.core.jobs import Pass
 from feedora.core.threads import on_embedding_thread
 from feedora.embeddings.state import Embeddings
-from feedora.ranking.model import fit, store_model, training_set
+from feedora.ranking.model import baseline, fit, store_model, training_set
 from feedora.ranking.scores import rescore
 
 RETRAIN_JOB = "retrain"
@@ -125,14 +125,17 @@ class RetrainLoop:
                 ).fetchone()
             ):
                 return
+            # Vectors deleted meanwhile must not count nor be scored.
+            vectors.drop_deleted(self._db)
             if training is None or weights is None or not np.isfinite(weights).all():
                 self._db.execute(
                     "DELETE FROM ranking_models WHERE user_id = ?", (user_id,)
                 )
             else:
-                store_model(self._db, user_id, training, weights, datetime.now(UTC))
-            # Vectors deleted meanwhile must not be scored.
-            vectors.drop_deleted(self._db)
+                mean = baseline(self._db, vectors, training.columns)
+                store_model(
+                    self._db, user_id, training, weights, datetime.now(UTC), mean
+                )
             rescore(self._db, vectors, user_id, datetime.now(UTC))
             if _prototypes(self._db, user_id) != topics:
                 # A topic changed during the fit: its features are stale.

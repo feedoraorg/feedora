@@ -57,7 +57,7 @@ from feedora.items import (
 )
 from feedora.items.extraction import EXTRACT_JOB, ExtractLoop
 from feedora.pages import routes as pages
-from feedora.ranking import resets
+from feedora.ranking import resets, why
 from feedora.ranking.retrain import RETRAIN_JOB, Due, RetrainLoop
 from feedora.sources import opml
 from feedora.sources import routes as sources
@@ -158,6 +158,7 @@ def create_app(config: Config | None = None, static_dir: Path = STATIC_DIR) -> F
     signed_in.include_router(filters.router)
     signed_in.include_router(settings.router)
     signed_in.include_router(resets.router)
+    signed_in.include_router(why.router)
     signed_in.include_router(providers.router)
     signed_in.include_router(models.router)
     signed_in.include_router(summaries.router)

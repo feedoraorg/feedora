@@ -403,6 +403,14 @@ export type ReadingTime = {
 	seconds: number;
 };
 
+export type Reason = {
+	kind: "topic" | "source" | "title_only" | "content" | "liked" | "disliked";
+	raises: boolean;
+	topic?: TopicRef | null;
+	source?: RowSource | null;
+	articles?: Neighbor[];
+};
+
 export type RecentProblem = {
 	time: string;
 	level: string;
@@ -667,6 +675,11 @@ export type TopicRef = {
 };
 
 export type View = "stream" | "source" | "starred" | "saved" | "topic";
+
+export type Why = {
+	trained: boolean;
+	reasons: Reason[];
+};
 
 export interface paths {
 	"/api/auth/setup": {
@@ -1203,6 +1216,16 @@ export interface paths {
 			query: never;
 			body: never;
 			response: null;
+		};
+	};
+	"/api/items/{item_id}/why": {
+		get: {
+			path: {
+				item_id: number;
+			};
+			query: never;
+			body: never;
+			response: Why;
 		};
 	};
 	"/api/providers": {

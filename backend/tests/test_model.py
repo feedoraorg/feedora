@@ -235,9 +235,17 @@ def test_a_retrain_rescores_and_keeps_the_first_score(
     assert {version for _, _, version in first.values()} == {1}
     # Liked near X, though the cold start's topic is Y.
     assert first[fresh][0] > 0.5
-    assert json.loads(
+    meta = json.loads(
         writer.execute("SELECT meta_json FROM ranking_models").fetchone()[0]
-    ) == {"topics": [1], "sources": [1], "labels": 20, "negatives": 5}
+    )
+    mean = meta.pop("baseline")
+    assert meta == {"topics": [1], "sources": [1], "labels": 20, "negatives": 5}
+    # The archive's mean row, for Why this article?: the mean vector, its
+    # cosine to the topic, the source's share (all), title-only's (none, every
+    # article has text), the intercept.
+    finite = vectors.matrix[np.isfinite(vectors.matrix).all(axis=1)]
+    assert mean[:DIM] == pytest.approx(finite.mean(axis=0).tolist(), abs=1e-6)
+    assert mean[DIM + 1 :] == [1.0, 0.0, 1.0]
 
     labeled(embedded, writer, liked=0, disliked=3)
     loop._state.retrain.now(1)
