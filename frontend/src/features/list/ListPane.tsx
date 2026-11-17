@@ -6,8 +6,13 @@ import type { ItemPage } from "../../lib/apiTypes";
 import { plural, t } from "../../lib/i18n";
 import { useMediaQuery } from "../../lib/media";
 import { Banner } from "../../ui/Banner";
-import { IconToggle } from "../../ui/IconButton";
-import { NewestFirstIcon, OldestFirstIcon } from "../../ui/icons/icons";
+import { IconButton } from "../../ui/IconButton";
+import {
+	NewestFirstIcon,
+	OldestFirstIcon,
+	TrendingUpIcon,
+} from "../../ui/icons/icons";
+import { CheckMenuItem, Menu, MenuTrigger } from "../../ui/Menu";
 import { SegmentedControl } from "../../ui/SegmentedControl";
 import { SavedSearchButton } from "../search/SavedSearchButton";
 import {
@@ -18,7 +23,7 @@ import { SourceNotice } from "../sources/SourceNotice";
 import { useSources } from "../sources/useSources";
 import { useStatus } from "../status/useStatus";
 import { EditTopicButton } from "../topics/TopicButtons";
-import { useOldestFirst, useUnreadOnly } from "./filter";
+import { useOldestFirst, useTop, useUnreadOnly } from "./filter";
 import { ItemList } from "./ItemList";
 import styles from "./ItemList.module.css";
 import { itemsKey, newCount } from "./items";
@@ -31,6 +36,12 @@ const filters = () =>
 		{ id: "unread", label: t("list.filter.unread") },
 		{ id: "all", label: t("list.filter.all") },
 	] as const;
+const orders = () =>
+	[
+		{ id: "top", label: t("list.order.top"), icon: <TrendingUpIcon /> },
+		{ id: "newest", label: t("list.order.newest"), icon: <NewestFirstIcon /> },
+		{ id: "oldest", label: t("list.order.oldest"), icon: <OldestFirstIcon /> },
+	] as const;
 
 export type ListPaneProps = {
 	route: ListRoute;
@@ -42,8 +53,9 @@ export type ListPaneProps = {
 	className?: string;
 };
 
-/** The list pane: header with Unread | All and Oldest first (except in
-    Starred), the "N new" banner and the articles. */
+/** The list pane: header with Unread | All and the Order menu (Top, Latest
+    newest or oldest first; not in Starred), the "N new" banner and the
+    articles. */
 export function ListPane({
 	route,
 	view,
@@ -54,12 +66,17 @@ export function ListPane({
 	const queryClient = useQueryClient();
 	const status = useStatus().data;
 	const [unread, setUnread] = useUnreadOnly(view);
+	const [top, setTop] = useTop(view);
 	const [oldest, setOldest] = useOldestFirst(view);
-	const choice = { unread, oldest };
+	const choice = { unread, top, oldest };
+	const order = orders().find(
+		({ id }) => id === (top ? "top" : oldest ? "oldest" : "newest"),
+	) as ReturnType<typeof orders>[number];
 	// The other choice's list renders as a transition (architecture §14).
 	const shownUnread = useDeferredValue(unread);
+	const shownTop = useDeferredValue(top);
 	const shownOldest = useDeferredValue(oldest);
-	const shown = { unread: shownUnread, oldest: shownOldest };
+	const shown = { unread: shownUnread, top: shownTop, oldest: shownOldest };
 	const pane = useRef<HTMLElement>(null);
 	const count = newCount(view, status);
 	const [details, setDetails] = useState<DetailsMode | null>(null);
@@ -96,15 +113,30 @@ export function ListPane({
 					setUnread(value === "unread");
 				}}
 			/>
-			<IconToggle
-				label={t("list.oldestFirst")}
-				icon={oldest ? <OldestFirstIcon /> : <NewestFirstIcon />}
-				isSelected={oldest}
-				onChange={(value) => {
-					pane.current?.scrollTo({ top: 0 });
-					setOldest(value);
-				}}
-			/>
+			<MenuTrigger>
+				<IconButton
+					label={t("list.order", { order: order.label })}
+					icon={order.icon}
+				/>
+				<Menu
+					items={orders()}
+					selectionMode="single"
+					disallowEmptySelection
+					selectedKeys={[order.id]}
+					onAction={(id) => {
+						pane.current?.scrollTo({ top: 0 });
+						setTop(id === "top");
+						// Latest keeps its direction while Top is chosen.
+						if (id !== "top") setOldest(id === "oldest");
+					}}
+				>
+					{(item) => (
+						<CheckMenuItem id={item.id} textValue={item.label}>
+							{item.label}
+						</CheckMenuItem>
+					)}
+				</Menu>
+			</MenuTrigger>
 			<MarkAllRead
 				view={view}
 				choice={choice}

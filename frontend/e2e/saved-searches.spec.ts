@@ -77,7 +77,9 @@ test("a saved search is a list view in the sidebar", async ({
 	await expect(
 		page.getByRole("button", { name: /Mark all as read/ }),
 	).toBeVisible();
-	await expect.poll(() => lists).toContain("?view=saved&id=5&unread=true");
+	await expect
+		.poll(() => lists)
+		.toContain("?view=saved&id=5&unread=true&order=top");
 
 	const sidebar = await showSidebar(page, isMobile);
 	await expect(

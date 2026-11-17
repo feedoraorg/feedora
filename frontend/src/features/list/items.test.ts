@@ -15,11 +15,17 @@ import {
 test("only a list with rows is a loaded list", () => {
 	const queryClient = new QueryClient();
 	const cache = queryClient.getQueryCache();
-	const loaded = itemsKey({ view: "stream" }, { unread: true, oldest: false });
+	const loaded = itemsKey(
+		{ view: "stream" },
+		{ unread: true, top: false, oldest: false },
+	);
 	queryClient.setQueryData(loaded, { pages: [], pageParams: [] });
 	queryClient.setQueryData(["sources"], []);
 	const loading = cache.build(queryClient, {
-		queryKey: itemsKey({ view: "starred" }, { unread: false, oldest: false }),
+		queryKey: itemsKey(
+			{ view: "starred" },
+			{ unread: false, top: false, oldest: false },
+		),
 	});
 	const loadedLists = cache.getAll().filter(isLoadedList);
 	expect(loadedLists.map((query) => query.queryKey)).toEqual([loaded]);
@@ -75,12 +81,18 @@ function pages(...ids: number[][]): InfiniteData<ItemPage> {
 
 test("patches an article in every loaded list, in place", () => {
 	const queryClient = new QueryClient();
-	const unread = itemsKey({ view: "stream" }, { unread: true, oldest: false });
+	const unread = itemsKey(
+		{ view: "stream" },
+		{ unread: true, top: false, oldest: false },
+	);
 	const source = itemsKey(
 		{ view: "source", id: 1 },
-		{ unread: false, oldest: false },
+		{ unread: false, top: false, oldest: false },
 	);
-	const other = itemsKey({ view: "starred" }, { unread: false, oldest: false });
+	const other = itemsKey(
+		{ view: "starred" },
+		{ unread: false, top: false, oldest: false },
+	);
 	queryClient.setQueryData(unread, pages([1, 2], [3]));
 	queryClient.setQueryData(source, pages([3, 4]));
 	queryClient.setQueryData(other, pages([5]));
@@ -121,7 +133,10 @@ test("patches the article the reader shows", () => {
 
 test("patches several articles at once", () => {
 	const queryClient = new QueryClient();
-	const unread = itemsKey({ view: "stream" }, { unread: true, oldest: false });
+	const unread = itemsKey(
+		{ view: "stream" },
+		{ unread: true, top: false, oldest: false },
+	);
 	queryClient.setQueryData(unread, pages([1, 2], [3]));
 	const before = queryClient.getQueryData<InfiniteData<ItemPage>>(unread);
 	patchItems(queryClient, [1, 3], { read: true });

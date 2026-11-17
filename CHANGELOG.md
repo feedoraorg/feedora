@@ -14,6 +14,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 - The reader shows the article's topics under its title, each with × to remove it, and "+ Topic" opens a picker that checks its topics, also from Edit topics in the ⋯ menu. A choice shows at once, goes back with a notice if it can't be saved, and teaches the topic.
 - Feedora collects what ranking will learn from: 👍 and 👎, the AI actions you ask for on an article, and how long you read it (read, or left within seconds), older signals counting less.
 - Feedora scores articles by how well they fit your taste: at first from your topics and your 👍/👎, then, once you have given 20 signals with at least 5 negative ones, from a model trained on your machine a minute after your last signal. The System page lists the training as a background job.
+- An Order menu in the list header of every view but Starred chooses Top, the default, or Latest, newest or oldest first. Top lists the articles best score first, then those without a score yet, newest first; a story is placed by its best article. The choice is remembered per view on each device. It replaces the Oldest first button.
 
 ### Fixed
 

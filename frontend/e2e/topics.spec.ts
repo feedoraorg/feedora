@@ -121,7 +121,7 @@ test("a topic is a list view in the sidebar", async ({ page, isMobile }) => {
 	).toBeVisible();
 	await expect
 		.poll(() => lists)
-		.toContain(`?view=topic&id=${KERNEL.id}&unread=true`);
+		.toContain(`?view=topic&id=${KERNEL.id}&unread=true&order=top`);
 	// The next poll counts the arrivals after the list's marker.
 	await page.clock.runFor(60_000);
 	await expect(page.getByRole("status", { name: "New articles" })).toHaveText(

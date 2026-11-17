@@ -26,7 +26,8 @@ export function useNeighbors(
 			itemId,
 			view && filterKey(view),
 			choice.unread,
-			choice.oldest,
+			choice.top,
+			!choice.top && choice.oldest,
 		],
 		queryFn: ({ signal }) =>
 			api("get", "/api/items/{item_id}/neighbors", {

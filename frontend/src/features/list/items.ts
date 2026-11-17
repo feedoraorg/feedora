@@ -73,8 +73,9 @@ export function isLoadedList(query: {
 }
 
 /** The query key of a view's list, for its choices. */
-export function itemsKey(view: ListView, { unread, oldest }: ListChoice) {
-	return [...ITEMS_KEY, filterKey(view), unread, oldest] as const;
+export function itemsKey(view: ListView, { unread, top, oldest }: ListChoice) {
+	// The direction is Latest's: one key per request.
+	return [...ITEMS_KEY, filterKey(view), unread, top, !top && oldest] as const;
 }
 
 /** The list view of a route; search has a list of its own. */

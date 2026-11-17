@@ -8,8 +8,10 @@ import {
 	listQuery,
 	listViewAt,
 	orderKey,
+	sortKey,
 	storedAppearance,
 	storedOldest,
+	storedTop,
 	storedUnread,
 	takeEarly,
 } from "./boot";
@@ -61,17 +63,46 @@ test("builds the query string from the defined values", () => {
 
 test("the first list page asks for unread articles and oldest first only when chosen", () => {
 	const source = { view: "source", id: 12 } as const;
-	const choice = { unread: true, oldest: false };
+	const choice = { unread: true, top: false, oldest: false };
 	expect(apiUrl("/api/items", listQuery(source, choice))).toBe(
 		"/api/items?view=source&id=12&unread=true",
 	);
 	const stream = { view: "stream" } as const;
 	expect(
-		apiUrl("/api/items", listQuery(stream, { unread: false, oldest: true })),
+		apiUrl(
+			"/api/items",
+			listQuery(stream, { unread: false, top: false, oldest: true }),
+		),
 	).toBe("/api/items?view=stream&order=oldest");
 	expect(
-		apiUrl("/api/items", listQuery(stream, { unread: false, oldest: false })),
+		apiUrl(
+			"/api/items",
+			listQuery(stream, { unread: false, top: false, oldest: false }),
+		),
 	).toBe("/api/items?view=stream");
+	expect(
+		apiUrl(
+			"/api/items",
+			listQuery(stream, { unread: true, top: true, oldest: false }),
+		),
+	).toBe("/api/items?view=stream&unread=true&order=top");
+	// Top wins over the direction, which is Latest's.
+	expect(
+		apiUrl(
+			"/api/items",
+			listQuery(stream, { unread: false, top: true, oldest: true }),
+		),
+	).toBe("/api/items?view=stream&order=top");
+});
+
+test("Top is the default, Latest is remembered per view", () => {
+	const stored = new Map([["feedora.sort.source.12", "latest"]]);
+	vi.stubGlobal("localStorage", { getItem: (key: string) => stored.get(key) });
+	expect(storedTop({ view: "stream" })).toBe(true);
+	expect(storedTop({ view: "source", id: 12 })).toBe(false);
+	// Starred is by star time.
+	expect(storedTop({ view: "starred" })).toBe(false);
+	expect(sortKey({ view: "topic", id: 3 })).toBe("feedora.sort.topic.3");
 });
 
 test("Newest first is the default, Oldest first is remembered per view", () => {

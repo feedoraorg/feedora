@@ -4,7 +4,9 @@ import {
 	type ListChoice,
 	type ListView,
 	orderKey,
+	sortKey,
 	storedOldest,
+	storedTop,
 	storedUnread,
 } from "../../app/boot";
 
@@ -57,17 +59,29 @@ export function useUnreadOnly(
 	return [!all, useCallback((unread) => setAll(!unread), [setAll])];
 }
 
-/** The view's Newest first | Oldest first choice and its setter. Starred
+/** The view's Top | Latest choice (true for Top) and its setter. Starred
     has no choice. */
+export function useTop(view: ListView): [boolean, (top: boolean) => void] {
+	const [latest, setLatest] = useStoredChoice(
+		sortKey(view),
+		"latest",
+		() => !storedTop(view),
+	);
+	return [!latest, useCallback((top) => setLatest(!top), [setLatest])];
+}
+
+/** The view's Newest first | Oldest first choice and its setter, for
+    Latest. Starred has no choice. */
 export function useOldestFirst(
 	view: ListView,
 ): [boolean, (oldest: boolean) => void] {
 	return useStoredChoice(orderKey(view), "oldest", () => storedOldest(view));
 }
 
-/** Both choices of the view's list. */
+/** The choices of the view's list. */
 export function useListChoice(view: ListView): ListChoice {
 	const [unread] = useUnreadOnly(view);
+	const [top] = useTop(view);
 	const [oldest] = useOldestFirst(view);
-	return { unread, oldest };
+	return { unread, top, oldest };
 }
