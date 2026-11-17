@@ -39,6 +39,20 @@ export function ModelsSection({
 					interfaceSetting={settings.interface_language}
 					onChange={(ai_output_language) => onChange({ ai_output_language })}
 				/>
+				<Row
+					label={t("models.autoSummaries")}
+					help={t("models.autoSummariesHelp")}
+				>
+					{(labels) => (
+						<Switch
+							{...labels}
+							isSelected={settings.automatic_summaries}
+							onChange={(automatic_summaries) =>
+								onChange({ automatic_summaries })
+							}
+						/>
+					)}
+				</Row>
 				<Row label={t("models.showModel")} help={t("models.showModelHelp")}>
 					{(labels) => (
 						<Switch

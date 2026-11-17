@@ -8,7 +8,7 @@ import type {
 } from "../src/lib/apiTypes";
 import { expectAccessibleInBothSchemes } from "./axe";
 import { settled } from "./settled";
-import { serveStatus, VERSION } from "./status";
+import { DEFAULT_SETTINGS, serveStatus, VERSION } from "./status";
 
 // The app targets WCAG 2.2 AA.
 const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
@@ -455,6 +455,91 @@ test("the System page shows this month's AI usage and the prompt versions", asyn
 	await expect(ai).toContainText("Chata0b1c2d3e4f5");
 	await settled(page);
 	await expectAccessibleInBothSchemes(page, { screenshot: "system-ai" });
+});
+
+test("the System page shows why automatic summaries are paused, else what they left out", async ({
+	page,
+}) => {
+	await serveSystem(page, {
+		...OVERVIEW,
+		auto_summaries: {
+			paused: { code: "ai_spending_limit", detail: "Spending limit." },
+			skipped: OVERVIEW.auto_summaries.skipped,
+		},
+	});
+	// After serveStatus, which serves the default settings.
+	const turnedOn = () =>
+		page.route("/api/settings", (route) =>
+			route.fulfill({
+				json: { ...DEFAULT_SETTINGS, automatic_summaries: true },
+			}),
+		);
+	await turnedOn();
+	await page.goto("/system");
+	const ai = page.getByRole("region", { name: "AI", exact: true });
+	await expect(ai).toContainText(
+		"Automatic summaries" +
+			"Your AI provider refused: spending limit or credit reached." +
+			" They resume once Text generation or its provider changes.Paused",
+	);
+	await settled(page);
+	await expectAccessibleInBothSchemes(page, {
+		screenshot: "system-auto-paused",
+	});
+
+	await serveSystem(page, {
+		...OVERVIEW,
+		loops: [
+			...OVERVIEW.loops,
+			{
+				name: "auto-summary",
+				last_run: "2026-11-06T08:06:00Z",
+				last_error: null,
+				failing: false,
+				backlog: 4,
+			},
+		],
+		auto_summaries: {
+			paused: null,
+			skipped: {
+				read: 12,
+				below_floor: 30,
+				summarized: 0,
+				same_story: 1,
+				too_short: 2,
+			},
+		},
+	});
+	await turnedOn();
+	await page.reload();
+	await expect(ai).toContainText(
+		"Left out in the last check: 12 read · 30 below the top 25% ·" +
+			" 1 more from the same story · 2 too short.On",
+	);
+	await expect(
+		page.getByRole("region", { name: "Background jobs" }),
+	).toContainText("Write automatic summaries");
+	await settled(page);
+	await expectAccessibleInBothSchemes(page, {
+		screenshot: "system-auto-skipped",
+	});
+});
+
+test("the System page says only Off when automatic summaries are off", async ({
+	page,
+}) => {
+	// Still paused from before they were turned off.
+	await serveSystem(page, {
+		...OVERVIEW,
+		auto_summaries: {
+			paused: { code: "ai_spending_limit", detail: "Spending limit." },
+			skipped: { ...OVERVIEW.auto_summaries.skipped, read: 3 },
+		},
+	});
+	await page.goto("/system");
+	const ai = page.getByRole("region", { name: "AI", exact: true });
+	await expect(ai).toContainText("Automatic summariesOffPrompt versions");
+	await expect(ai.getByText("Off", { exact: true })).not.toHaveClass(/bad/);
 });
 
 test("the System page says when this month's AI usage can't load", async ({

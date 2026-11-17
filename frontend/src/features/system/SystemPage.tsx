@@ -2,8 +2,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useLocale } from "react-aria-components";
 import { routeUrl } from "../../app/router";
-import { api } from "../../lib/api";
+import { api, problemMessage } from "../../lib/api";
 import type {
+	AutoSummaries,
 	DatabaseSize,
 	EmbeddingModel,
 	Loop,
@@ -22,6 +23,7 @@ import { showToast } from "../../ui/toasts";
 import { costLabel, monthTotal, taskName, useUsage } from "../ai/usage";
 import { Group, Row } from "../settings/Rows";
 import type { PageHeader } from "../settings/SettingsPage";
+import { useSettings } from "../settings/useSettings";
 import { SourceIcon } from "../sources/SourceIcon";
 import { statsLine, useSourceStats } from "../sources/sourceStats";
 import { sourceName, sourceState } from "../sources/sources";
@@ -69,7 +71,7 @@ export function SystemPage({ header }: { header: PageHeader }) {
 								data.loops.find((loop) => loop.name === "embed")?.backlog ?? 0
 							}
 						/>
-						<AiGroup prompts={data.prompts} />
+						<AiGroup prompts={data.prompts} auto={data.auto_summaries} />
 					</>
 				)}
 				<DatabaseGroup />
@@ -271,9 +273,16 @@ function LocalAiGroup({
 }
 
 /** This month's AI usage and the prompt versions. */
-function AiGroup({ prompts }: { prompts: PromptVersion[] }) {
+function AiGroup({
+	prompts,
+	auto,
+}: {
+	prompts: PromptVersion[];
+	auto: AutoSummaries;
+}) {
 	const { locale } = useLocale();
 	const usage = useUsage();
+	const on = useSettings().data?.automatic_summaries;
 	const month = usage.data?.months[0];
 	const total = month && monthTotal(month);
 	return (
@@ -297,6 +306,25 @@ function AiGroup({ prompts }: { prompts: PromptVersion[] }) {
 					)
 				}
 			</Row>
+			{/* Settings load with the app: missing, the shell already says why. */}
+			{on !== undefined && (
+				<Row
+					label={t("models.autoSummaries")}
+					help={autoHelp(on, auto, locale)}
+				>
+					{() => (
+						<span className={on && auto.paused ? styles.bad : styles.value}>
+							{t(
+								!on
+									? "system.autoOff"
+									: auto.paused
+										? "system.autoPaused"
+										: "system.autoOn",
+							)}
+						</span>
+					)}
+				</Row>
+			)}
 			<Row label={t("system.prompts")} help={t("system.promptsHelp")}>
 				{() => (
 					<dl className={styles.prompts}>
@@ -314,6 +342,42 @@ function AiGroup({ prompts }: { prompts: PromptVersion[] }) {
 		</Group>
 	);
 }
+
+/** Why automatic summaries are paused, else what their last pass left out. */
+function autoHelp(
+	on: boolean,
+	{ paused, skipped }: AutoSummaries,
+	locale: string,
+): string | undefined {
+	if (!on) return undefined;
+	if (paused) {
+		return t("system.autoPausedHelp", {
+			error: problemMessage(paused.code, paused.detail, null),
+		});
+	}
+	const parts = SKIP_RULES.flatMap((rule) => {
+		const count = skipped[rule] ?? 0;
+		return count > 0
+			? [
+					plural(`system.skipped.${rule}`, count, {
+						count: count.toLocaleString(locale),
+					}),
+				]
+			: [];
+	});
+	return parts.length
+		? t("system.autoSkipped", { list: parts.join(" · ") })
+		: undefined;
+}
+
+/** The rules of automatic summaries, in the order the server checks them. */
+const SKIP_RULES = [
+	"read",
+	"below_floor",
+	"summarized",
+	"same_story",
+	"too_short",
+] as const;
 
 function LoopsGroup({ loops, timeZone }: { loops: Loop[]; timeZone: string }) {
 	const { locale } = useLocale();

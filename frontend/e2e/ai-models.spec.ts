@@ -100,6 +100,21 @@ test("Enter that confirms an input method saves no language code", async ({
 	});
 });
 
+test("Automatic summaries are off by default and saved at once", async ({
+	page,
+}) => {
+	const { changes, section } = await open(page);
+	const auto = section.getByRole("switch", { name: "Automatic summaries" });
+	await expect(auto).not.toBeChecked();
+	await expect(section).toContainText(
+		"one per story. Each one is a paid call.",
+	);
+	await auto.press("Space");
+	await expect(auto).toBeChecked();
+	await expect.poll(() => changes).toEqual([{ automatic_summaries: true }]);
+	await expectAccessibleInBothSchemes(page, { screenshot: "auto-summaries" });
+});
+
 test("Show the model is off by default and remembered on this device", async ({
 	page,
 }) => {
