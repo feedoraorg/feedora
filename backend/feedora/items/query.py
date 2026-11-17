@@ -24,6 +24,10 @@ class Parsed:
     match: str
     # What must match, which the snippets highlight.
     terms: tuple[Term, ...]
+    # The FTS5 expression of what is excluded, if anything is.
+    excluded: str | None = None
+    # What must match as typed, one space apart: what semantic search embeds.
+    wanted: str = ""
 
 
 # A plain word, "a phrase" (to the end when its quote isn't closed), either one
@@ -52,6 +56,7 @@ def parse(text: str) -> Parsed | None:
     included: list[str] = []
     excluded: list[str] = []
     terms: list[Term] = []
+    wanted: list[str] = []
     for n, (minus, plain, part, words) in enumerate(parts):
         # A space after the last word ends it.
         prefix = plain and not minus and n == len(parts) - 1 and not text[-1:].isspace()
@@ -61,12 +66,16 @@ def parse(text: str) -> Parsed | None:
         else:
             included.append(quoted)
             terms.append(Term(words, prefix))
+            wanted.append(" ".join(part.split()))
     if not included:
         return None
     match = " AND ".join(included)
-    if excluded:
-        match = f"({match}) NOT ({' OR '.join(excluded)})"
-    return Parsed(match, tuple(terms))
+    if not excluded:
+        return Parsed(match, tuple(terms), wanted=" ".join(wanted))
+    exclusions = " OR ".join(excluded)
+    return Parsed(
+        f"({match}) NOT ({exclusions})", tuple(terms), exclusions, " ".join(wanted)
+    )
 
 
 def fold(text: str) -> str:

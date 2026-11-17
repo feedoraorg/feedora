@@ -50,6 +50,19 @@ def test_nothing_to_match_is_no_query(typed):
     assert parse(typed) is None
 
 
+def test_exclusions_have_an_expression_of_their_own():
+    parsed = parse('rust -go -"open source"')
+    assert parsed is not None
+    assert parsed.excluded == '"go" OR "open source"'
+    assert parsed.wanted == "rust"
+    spaced = parse('  Rust   "open   source" -go')
+    assert spaced is not None
+    assert spaced.wanted == "Rust open source"
+    plain = parse("rust")
+    assert plain is not None
+    assert plain.excluded is None
+
+
 def test_the_terms_are_folded_as_the_index_folds_them():
     parsed = parse('Été "Crème brûlée" -noël')
     assert parsed is not None

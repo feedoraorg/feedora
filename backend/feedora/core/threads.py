@@ -25,8 +25,23 @@ async def on_parsing_thread[**P, T](
     return await loop.run_in_executor(_parsing, partial(function, *args, **kwargs))
 
 
+_embedding_jobs = 0
+
+
 async def on_embedding_thread[**P, T](
     function: Callable[P, T], *args: P.args, **kwargs: P.kwargs
 ) -> T:
+    global _embedding_jobs
     loop = asyncio.get_running_loop()
-    return await loop.run_in_executor(_embedding, partial(function, *args, **kwargs))
+    _embedding_jobs += 1
+    try:
+        return await loop.run_in_executor(
+            _embedding, partial(function, *args, **kwargs)
+        )
+    finally:
+        _embedding_jobs -= 1
+
+
+def embedding_thread_busy() -> bool:
+    """Whether the embedding thread has a job, running or waiting."""
+    return _embedding_jobs > 0

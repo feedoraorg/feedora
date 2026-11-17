@@ -623,7 +623,11 @@ def saved_scope(query: str, source_id: int | None) -> Scope:
     return Scope(source=source_id, match=parsed.match if parsed else '""')
 
 
-def encode_key(key: str | float, item_id: int) -> str:
+# Marks the key of a search cursor in the order of fused ranks.
+FUSED = "fused"
+
+
+def encode_key(key: str | float | list[str | float], item_id: int) -> str:
     """A row's sort key and id, opaque to the client: a cursor gives the last row
     of a page, the status marker the newest article. A float key is a search
     rank or a Top score, which JSON gives back exactly."""
@@ -653,6 +657,17 @@ def decode_rank(token: str, name: str) -> tuple[float, int]:
         case (float(rank), item_id):
             return rank, item_id
     raise _not_ours(name)
+
+
+def decode_fused(token: str) -> tuple[float, int] | None:
+    """The fused search score and id of a cursor that `encode_key` gave for
+    `[FUSED, score]`; None for any other token."""
+    match _decode(token):
+        case ([str(mark), float(score)], item_id) if mark == FUSED and math.isfinite(
+            score
+        ):
+            return score, item_id
+    return None
 
 
 def _decode(token: str) -> tuple[object, int] | None:

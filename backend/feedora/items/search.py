@@ -7,6 +7,8 @@ in Python, in the text of the page's articles, with the index's own folding:
 case and accents ignored.
 """
 
+import itertools
+import json
 import re
 import sqlite3
 import unicodedata
@@ -15,17 +17,22 @@ from enum import StrEnum
 from functools import cache
 from typing import Annotated
 
+import numpy as np
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import AwareDatetime, BaseModel
 
 from feedora.auth.sessions import Session, require_session
 from feedora.core.db import db_time, snapshot
 from feedora.core.problems import Problem
+from feedora.embeddings.vectors import Vectors
+from feedora.items import semantic
 from feedora.items.extraction import plain_text
 from feedora.items.listing import (
+    FUSED,
     MAX_ID,
     PAGE_SIZE,
     ItemRow,
+    decode_fused,
     decode_key,
     decode_rank,
     encode_key,
@@ -89,9 +96,13 @@ async def search(
     seen."""
     db = request.app.state.db.reader
     after: tuple[str | float, int] | None = None
-    if cursor:
-        decode = decode_rank if order is Order.RELEVANCE else decode_key
-        after = decode(cursor, "cursor")
+    fused_after = None
+    if cursor and order is Order.RELEVANCE:
+        fused_after = decode_fused(cursor)
+        if fused_after is None:
+            after = decode_rank(cursor, "cursor")
+    elif cursor:
+        after = decode_key(cursor, "cursor")
     if source is not None:
         row = db.execute("SELECT 1 FROM sources WHERE id = ?", (source,))
         if row.fetchone() is None:
@@ -113,6 +124,26 @@ async def search(
         db_time(since) if since else None,
         db_time(until) if until else None,
     )
+    if order is Order.RELEVANCE and after is None:
+        # A next page of fused results waits as long as it takes: its vector is
+        # usually kept from the first.
+        embeddings = request.app.state.embeddings
+        wait = semantic.WAIT if fused_after is None else None
+        vector = await semantic.query_vector(embeddings, query.wanted, wait=wait)
+        if vector is not None:
+            with snapshot(db):
+                return fused_page(
+                    db,
+                    embeddings.vectors,
+                    vector,
+                    session.user_id,
+                    query,
+                    filters,
+                    fused_after,
+                )
+        if fused_after is not None:
+            # Semantic results went away between pages: the list ends.
+            return SearchPage(items=[], next_cursor=None)
     with snapshot(db):
         return find_page(db, session.user_id, query, order, filters, after)
 
@@ -126,6 +157,9 @@ class Filters:
     until: str | None
 
 
+NO_FILTERS = Filters(None, None, False, None, None)
+
+
 def find_page(
     db: sqlite3.Connection,
     user_id: int,
@@ -134,12 +168,121 @@ def find_page(
     filters: Filters,
     after: tuple[str | float, int] | None,
 ) -> SearchPage:
+    """A page of the full-text matches, by match quality or newest first."""
     # Only fixed fragments are joined into the SQL; values are bound.
     if order is Order.RELEVANCE:
         key, direction, beyond = RANK, "ASC", ">"
     else:
         key, direction, beyond = "i.listed_at", "DESC", "<"
-    where = ["items_fts MATCH :match", "i.hidden_at IS NULL"]
+    where = ["items_fts MATCH :match", *_filtered(filters)]
+    if after:
+        where.append(f"({key}, i.id) {beyond} (:key, :id)")
+    rows = db.execute(
+        f"SELECT {_COLUMNS}, {key}"
+        f" FROM items_fts f JOIN items i ON i.id = f.rowid"
+        f" LEFT JOIN item_state s ON s.item_id = i.id AND s.user_id = :user"
+        f" WHERE {' AND '.join(where)}"
+        f" ORDER BY {key} {direction}, i.id {direction} LIMIT :limit",
+        {
+            **_bound(user_id, query, filters),
+            "key": after[0] if after else None,
+            "id": after[1] if after else None,
+            # One more row than a page tells whether another page follows.
+            "limit": PAGE_SIZE + 1,
+        },
+    ).fetchall()
+    page = rows[:PAGE_SIZE]
+    last = page[-1] if len(rows) > PAGE_SIZE else None
+    return SearchPage(
+        items=_rows(db, page, query, matched={row[0] for row in page}),
+        next_cursor=encode_key(last[-1], last[0]) if last else None,
+    )
+
+
+def fused_page(
+    db: sqlite3.Connection,
+    vectors: Vectors,
+    vector: np.ndarray,
+    user_id: int,
+    query: "Parsed",
+    filters: Filters,
+    after: tuple[float, int] | None,
+) -> SearchPage:
+    """A page of the full-text matches and the articles nearest the query's
+    vector, merged by reciprocal rank fusion, with the same filters. A nearest
+    article that doesn't match is left out if it has an excluded term."""
+    bound = _bound(user_id, query, filters)
+    joined = (
+        " LEFT JOIN item_state s ON s.item_id = i.id AND s.user_id = :user"
+        f" WHERE {' AND '.join(_filtered(filters))}"
+    )
+    matched = [
+        item_id
+        for [item_id] in db.execute(
+            f"SELECT i.id FROM items_fts f JOIN items i ON i.id = f.rowid{joined}"
+            f" AND items_fts MATCH :match ORDER BY {RANK}, i.id",
+            bound,
+        )
+    ]
+    excluded = (
+        " AND i.id NOT IN (SELECT rowid FROM items_fts WHERE items_fts MATCH :excluded)"
+        if query.excluded
+        else ""
+    )
+    # The nearest are counted among the articles a semantic match may be:
+    # hidden ones and filters would leave few of the overall nearest. Without
+    # filters, the hidden ones are fewer to list.
+    if filters == NO_FILTERS and not query.excluded:
+        hidden = _ids(db, "SELECT id FROM items WHERE hidden_at IS NOT NULL", {})
+        near = semantic.nearest(vectors, vector, semantic.SEMANTIC, without=hidden)
+    else:
+        allowed = _ids(
+            db,
+            f"SELECT i.id FROM items i{joined}{excluded}",
+            {**bound, "excluded": query.excluded},
+        )
+        near = semantic.nearest(vectors, vector, semantic.SEMANTIC, among=allowed)
+    ranked = semantic.fuse(matched, near)
+    if after:
+        beyond = (-after[0], after[1])
+        ranked = itertools.dropwhile(lambda pair: (-pair[0], pair[1]) <= beyond, ranked)
+    # One more row than a page tells whether another page follows.
+    taken = list(itertools.islice(ranked, PAGE_SIZE + 1))
+    page = taken[:PAGE_SIZE]
+    ids = [item_id for _, item_id in page]
+    rows = {
+        row[0]: row
+        for row in db.execute(
+            f"SELECT {_COLUMNS} FROM items i"
+            " LEFT JOIN item_state s ON s.item_id = i.id AND s.user_id = :user"
+            " WHERE i.id IN (SELECT value FROM json_each(:ids))",
+            {"user": user_id, "ids": json.dumps(ids)},
+        )
+    }
+    last = page[-1] if len(taken) > PAGE_SIZE else None
+    return SearchPage(
+        items=_rows(
+            db, [rows[i] for i in ids if i in rows], query, matched=set(matched)
+        ),
+        next_cursor=encode_key([FUSED, last[0]], last[1]) if last else None,
+    )
+
+
+def _ids(db: sqlite3.Connection, sql: str, bound: dict[str, object]) -> np.ndarray:
+    return np.fromiter((item_id for [item_id] in db.execute(sql, bound)), np.int64)
+
+
+# The columns of a result's row, then its compressed text.
+_COLUMNS = (
+    "i.id, i.title, i.url, i.published_at, i.first_seen_at, i.content_from,"
+    " s.read_at IS NOT NULL, s.starred_at IS NOT NULL, i.content_md_z"
+)
+
+
+def _filtered(filters: Filters) -> list[str]:
+    """The conditions of the visible articles that pass the filters, on items
+    `i` and the user's item_state `s`."""
+    where = ["i.hidden_at IS NULL"]
     if filters.source is not None:
         where.append(
             "EXISTS (SELECT 1 FROM item_sources a"
@@ -156,45 +299,38 @@ def find_page(
         where.append("i.first_seen_at >= :since")
     if filters.until:
         where.append("i.first_seen_at < :until")
-    if after:
-        where.append(f"({key}, i.id) {beyond} (:key, :id)")
-    rows = db.execute(
-        f"SELECT i.id, i.title, i.url, i.published_at, i.first_seen_at,"
-        f" i.content_from, s.read_at IS NOT NULL, s.starred_at IS NOT NULL, {key},"
-        f" i.content_md_z"
-        f" FROM items_fts f JOIN items i ON i.id = f.rowid"
-        f" LEFT JOIN item_state s ON s.item_id = i.id AND s.user_id = :user"
-        f" WHERE {' AND '.join(where)}"
-        f" ORDER BY {key} {direction}, i.id {direction} LIMIT :limit",
-        {
-            "match": query.match,
-            "user": user_id,
-            "source": filters.source,
-            "topic": filters.topic,
-            "since": filters.since,
-            "until": filters.until,
-            "key": after[0] if after else None,
-            "id": after[1] if after else None,
-            # One more row than a page tells whether another page follows.
-            "limit": PAGE_SIZE + 1,
-        },
-    ).fetchall()
-    page = rows[:PAGE_SIZE]
-    ids = [row[0] for row in page]
+    return where
+
+
+def _bound(user_id: int, query: "Parsed", filters: Filters) -> dict[str, object]:
+    return {
+        "match": query.match,
+        "user": user_id,
+        "source": filters.source,
+        "topic": filters.topic,
+        "since": filters.since,
+        "until": filters.until,
+    }
+
+
+def _rows(
+    db: sqlite3.Connection, rows: list, query: "Parsed", *, matched: set[int]
+) -> list[SearchRow]:
+    """The results of `_COLUMNS` rows. A semantic match without the query's
+    words has its text's beginning as snippet, with nothing highlighted."""
+    ids = [row[0] for row in rows]
     sources, more = sources_of(db, ids), more_sources_of(db, ids)
-    last = page[-1] if len(rows) > PAGE_SIZE else None
-    return SearchPage(
-        items=[
-            SearchRow(
-                **item_row(
-                    row, sources.get(row[0], []), more.get(row[0], 0)
-                ).model_dump(),
-                snippet=snippet(decompress(row[9]), query) if row[9] else [],
-            )
-            for row in page
-        ],
-        next_cursor=encode_key(last[8], last[0]) if last else None,
-    )
+    return [
+        SearchRow(
+            **item_row(row, sources.get(row[0], []), more.get(row[0], 0)).model_dump(),
+            snippet=(
+                snippet(decompress(row[8]), query if row[0] in matched else None)
+                if row[8]
+                else []
+            ),
+        )
+        for row in rows
+    ]
 
 
 # Snippets
@@ -227,17 +363,18 @@ def _pattern(terms: tuple[Term, ...]) -> re.Pattern[str]:
     return re.compile("|".join(pattern for _, pattern in alternatives))
 
 
-def snippet(markdown: str, query: Parsed) -> list[Segment]:
+def snippet(markdown: str, query: Parsed | None) -> list[Segment]:
     """About SNIPPET characters of the text where the most different terms match,
-    the earliest such place, cut at spaces, with its matches as segments."""
+    the earliest such place, cut at spaces, with its matches as segments; for
+    no query, its beginning."""
     text = readable(markdown)
-    pattern = _pattern(query.terms)
     matches = []
-    for found in pattern.finditer(fold(text)):
-        # The group that matched tells the term.
-        matches.append((found.start(), found.end(), found.lastindex))
-        if len(matches) == MAX_MATCHES:
-            break
+    if query is not None:
+        for found in _pattern(query.terms).finditer(fold(text)):
+            # The group that matched tells the term.
+            matches.append((found.start(), found.end(), found.lastindex))
+            if len(matches) == MAX_MATCHES:
+                break
     start = 0
     if matches:
         best = max(
