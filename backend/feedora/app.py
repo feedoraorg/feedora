@@ -25,6 +25,8 @@ from feedora.ai import (
     summaries,
     usage,
 )
+from feedora.ai.auto_summaries import MAX_RETRY_AFTER_ERROR as AUTO_SUMMARY_MAX_RETRY
+from feedora.ai.auto_summaries import AutoSummaryLoop
 from feedora.ai.client import Client as AiClient
 from feedora.ai.secrets import SecretError, start_secrets
 from feedora.auth import account, login, setup
@@ -240,7 +242,9 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
     app.state.jobs.add(
         EMBED_JOB,
         EmbedLoop(
-            app.state, on_topics_changed=lambda: app.state.jobs.wake(RETAG_JOB)
+            app.state,
+            on_topics_changed=lambda: app.state.jobs.wake(RETAG_JOB),
+            on_scored=lambda: app.state.jobs.wake(settings.AUTO_SUMMARY_JOB),
         ).run_pass,
         retry_after_error=RETRY_AFTER_ERROR,
         max_retry_after_error=MAX_RETRY_AFTER_ERROR,
@@ -250,6 +254,12 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
         RetagLoop(app.state, on_new_prototype=app.state.retrain.now).run_pass,
     )
     app.state.jobs.add(RETRAIN_JOB, RetrainLoop(app.state).run_pass)
+    app.state.auto_summaries = AutoSummaryLoop(app.state)
+    app.state.jobs.add(
+        settings.AUTO_SUMMARY_JOB,
+        app.state.auto_summaries.run_pass,
+        max_retry_after_error=AUTO_SUMMARY_MAX_RETRY,
+    )
     app.state.jobs.start()
     try:
         yield

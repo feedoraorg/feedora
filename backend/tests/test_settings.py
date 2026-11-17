@@ -25,6 +25,7 @@ DEFAULTS = {
     "region": "auto",
     "hour_cycle": "auto",
     "ai_output_language": "interface",
+    "automatic_summaries": False,
 }
 
 

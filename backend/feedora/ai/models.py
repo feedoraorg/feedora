@@ -16,6 +16,7 @@ from feedora.ai.secrets import Secrets
 from feedora.ai.tasks import ModelKind
 from feedora.core.db import transaction
 from feedora.core.problems import Problem
+from feedora.core.settings import AUTO_SUMMARY_JOB
 from feedora.items.listing import MAX_ID
 
 router = APIRouter(prefix="/ai/models")
@@ -139,7 +140,9 @@ async def put_model(
             + ", ".join(f"{c} = excluded.{c}" for c in Columns),
             {**values, "kind": kind},
         )
-        return _read(db, kind)
+        setting = _read(db, kind)
+    request.app.state.jobs.wake(AUTO_SUMMARY_JOB)
+    return setting
 
 
 def read_model(db: sqlite3.Connection, kind: ModelKind) -> ModelSetting:

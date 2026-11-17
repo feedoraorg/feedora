@@ -57,6 +57,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	region: "auto",
 	hour_cycle: "auto",
 	ai_output_language: "interface",
+	automatic_summaries: false,
 };
 
 /** The rule a new database starts with. */

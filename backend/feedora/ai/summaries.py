@@ -226,7 +226,7 @@ async def stream_summary(
         yield event("error", error.fields())
         return
     try:
-        summary = _store(db, usage, written, text)
+        summary = store_summary(db, usage, written, text)
     except sqlite3.Error as error:
         log.error(
             "Summary not stored",
@@ -243,7 +243,7 @@ async def stream_summary(
     yield event("done", done.model_dump(mode="json"))
 
 
-def _store(
+def store_summary(
     db: sqlite3.Connection, usage: Usage, written: Written, text: str
 ) -> ArticleSummary | DiscussionSummary:
     """Stored with the model that answered, set once the call ended."""

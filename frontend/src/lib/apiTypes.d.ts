@@ -36,6 +36,16 @@ export type Asked = {
 	confirmed?: boolean;
 };
 
+export type AutoSummaries = {
+	paused: AutoSummaryPause | null;
+	skipped: { [key: string]: number };
+};
+
+export type AutoSummaryPause = {
+	code: string;
+	detail: string;
+};
+
 export type Chat = {
 	messages: ChatMessage[];
 	text_changed: boolean;
@@ -501,6 +511,7 @@ export type Settings = {
 	fetch_interval_minutes: 15 | 30 | 60 | 120 | 360 | 720;
 	keep_text_days: 0 | 182 | 365 | 730;
 	ai_output_language: "interface" | OutputLanguage;
+	automatic_summaries: boolean;
 	theme: "system" | "light" | "dark";
 	reader_size: "s" | "m" | "l";
 	use_reading_activity: boolean;
@@ -513,6 +524,7 @@ export type SettingsChange = {
 	fetch_interval_minutes?: 15 | 30 | 60 | 120 | 360 | 720 | null;
 	keep_text_days?: 0 | 182 | 365 | 730 | null;
 	ai_output_language?: "interface" | OutputLanguage | null;
+	automatic_summaries?: boolean | null;
 	theme?: "system" | "light" | "dark" | null;
 	reader_size?: "s" | "m" | "l" | null;
 	use_reading_activity?: boolean | null;
@@ -629,6 +641,7 @@ export type SystemOverview = {
 	problems: RecentProblem[];
 	prompts: PromptVersion[];
 	embedding_model: EmbeddingModel;
+	auto_summaries: AutoSummaries;
 };
 
 export type TestResult = {

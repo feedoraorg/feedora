@@ -131,6 +131,16 @@ const OVERVIEW: SystemOverview = {
 			"Granite Embedding 97M Multilingual R2 by IBM, in the ONNX export by onnx-community, is licensed under the Apache License, Version 2.0: https://www.apache.org/licenses/LICENSE-2.0",
 		vectors: 1234,
 	},
+	auto_summaries: {
+		paused: null,
+		skipped: {
+			read: 0,
+			below_floor: 0,
+			summarized: 0,
+			same_story: 0,
+			too_short: 0,
+		},
+	},
 };
 
 const STATS: SourceStats[] = [

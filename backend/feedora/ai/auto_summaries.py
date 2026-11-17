@@ -1,0 +1,279 @@
+"""The auto-summary loop (architecture §11.6): a summary for each top article,
+written in the background on the text model, best score first.
+
+It runs once a scored fetch cycle ends (the embed loop wakes it), when it is
+turned on and when the text model or its provider changes. An article is
+eligible when it is unread, first seen in the last 7 days, not hidden, its
+story is above the user's relevance floor and has no summary in the output
+language yet; one per story, the member with the most text, if that is at least
+MIN_CHARS long. One summary per pass.
+
+A permanent provider error (a bad key, a spending limit, an unknown model, a
+refused or too long request) pauses the loop until the text model or its
+provider changes. A rate limit waits for the provider; another failure is the
+pass's error, tried again later, except an answer cut short or unreadable,
+which leaves that article out until Feedora restarts. A rate limit without
+Retry-After waits a minute, and the client's own backoff holds background calls
+meanwhile. The calls go behind the reader's own and are never a ranking signal.
+
+An article has one summary, so this assumes one user, or users sharing an
+output language: Feedora has a single user until multi-user lands.
+"""
+
+import json
+import logging
+import sqlite3
+from collections import Counter
+from contextlib import aclosing
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+
+from starlette.datastructures import State
+
+from feedora import prompts
+from feedora.ai.calls import call
+from feedora.ai.client import ProviderError, Usage
+from feedora.ai.language import output_language
+from feedora.ai.limits import Priority
+from feedora.ai.models import read_target
+from feedora.ai.summaries import Written, store_summary
+from feedora.ai.tasks import SUMMARY, answer_text
+from feedora.core.db import db_time
+from feedora.core.jobs import Pass
+from feedora.core.problems import Problem
+from feedora.core.settings import automatic_summaries
+from feedora.items.extraction import plain_text
+from feedora.items.storage import decompress
+from feedora.ranking.scores import STORY_SCORE, relevance_floor
+
+log = logging.getLogger(__name__)
+
+RECENT_DAYS = 7
+# The text an article needs, in characters of its plain text.
+MIN_CHARS = 1_500
+# Until the text model or its provider changes.
+PERMANENT = frozenset(
+    {
+        "ai_bad_key",
+        "ai_spending_limit",
+        "ai_unknown_model",
+        "ai_too_long",
+        "ai_refused",
+        "ai_limit_too_small",
+        "provider_needs_key",
+    }
+)
+# This article's answer can't be used: left out until Feedora restarts.
+FAILS_THE_ARTICLE = frozenset({"ai_incomplete", "ai_bad_response"})
+# A failed pass is tried again after 1 minute, then twice as long each time, up
+# to an hour.
+MAX_RETRY_AFTER_ERROR = 3600.0
+# The rules, in the order an article is checked, as the skip counts name them.
+RULES = ("read", "below_floor", "summarized", "same_story", "too_short")
+
+
+@dataclass(frozen=True)
+class Paused:
+    code: str
+    detail: str
+    # The text model and its provider when it paused.
+    setting: tuple
+
+
+class AutoSummaryLoop:
+    """The pass of the `auto-summary` job, on the app's writer connection. Its
+    `paused` and `skipped` (articles of the last pass left out, per rule) are
+    for the System page."""
+
+    def __init__(self, state: State) -> None:
+        self._state = state
+        self.paused: Paused | None = None
+        self.skipped: dict[str, int] = dict.fromkeys(RULES, 0)
+        self._failed: set[int] = set()
+        # The text lengths of the last pass's candidates, by article and text.
+        self._counted: dict[tuple[int, str | None], int] = {}
+
+    @property
+    def _db(self) -> sqlite3.Connection:
+        return self._state.db.writer
+
+    async def run_pass(self) -> Pass:
+        db = self._db
+        if not automatic_summaries(db):
+            return Pass()
+        setting = _setting(db)
+        if setting is None:
+            # No text model: woken once it is set up.
+            return Pass()
+        if self.paused is not None:
+            if self.paused.setting == setting:
+                return Pass()
+            self.paused = None
+        found = self._eligible()
+        if not found:
+            return Pass()
+        user_id, item_id = found[0]
+        try:
+            await self._summarize(user_id, item_id)
+        except ProviderError as error:
+            if error.code == "ai_rate_limited":
+                return Pass(backlog=len(found), next_check=error.retry_after or 60)
+            return self._failure(error, item_id, setting, len(found))
+        except Problem as error:
+            return self._failure(error, item_id, setting, len(found))
+        return Pass(backlog=len(found) - 1, next_check=0)
+
+    def _failure(
+        self, error: Problem, item_id: int, setting: tuple, backlog: int
+    ) -> Pass:
+        if error.code in PERMANENT:
+            self.paused = Paused(error.code, error.detail, setting)
+            log.warning(
+                "Automatic summaries paused",
+                extra={"fields": {"code": error.code}},
+            )
+            return Pass(backlog=backlog)
+        if error.code in FAILS_THE_ARTICLE:
+            self._failed.add(item_id)
+            log.warning(
+                "Article not summarized",
+                extra={"fields": {"item": item_id, "code": error.code}},
+            )
+            return Pass(backlog=backlog - 1, next_check=0)
+        raise error
+
+    async def _summarize(self, user_id: int, item_id: int) -> None:
+        db, state = self._db, self._state
+        title, text_z, text_hash = db.execute(
+            "SELECT title, content_md_z, text_hash FROM items WHERE id = ?",
+            (item_id,),
+        ).fetchone()
+        target, setting = read_target(db, state.secrets, SUMMARY.model)
+        language = output_language(db, user_id)
+        prompt = SUMMARY.prompt(
+            title=title,
+            article=decompress(text_z),
+            language=language,
+            extra_instructions=setting.extra_instructions,
+            max_input_tokens=setting.max_input_tokens,
+        )
+        written = Written(
+            kind="article",
+            task=SUMMARY,
+            item_id=item_id,
+            language=language,
+            prompt=prompt,
+            prompt_hash=prompts.prompt_hash(
+                SUMMARY.template, setting.extra_instructions
+            ),
+            text_hash=text_hash,
+        )
+        usage, parts = Usage(), []
+        async with aclosing(
+            call(
+                state.ai_client,
+                db,
+                SUMMARY,
+                target,
+                [{"role": "user", "content": prompt.text}],
+                usage=usage,
+                item_id=item_id,
+                priority=Priority.BACKGROUND,
+            )
+        ) as deltas:
+            async for delta in deltas:
+                parts.append(delta)
+        text = answer_text("".join(parts))
+        if not text:
+            raise ProviderError("ai_bad_response", "The model wrote nothing.")
+        store_summary(db, usage, written, text)
+
+    def _eligible(self) -> list[tuple[int, int]]:
+        """The (user, article) pairs to summarize, best first, and the counts
+        of the articles left out by each rule."""
+        db = self._db
+        skipped: Counter[str] = Counter()
+        found: list[tuple[float, str, int, int]] = []  # score, seen, item, user
+        counted: dict[tuple[int, str | None], int] = {}
+        since = db_time(datetime.now(UTC) - timedelta(days=RECENT_DAYS))
+        for [user_id] in db.execute("SELECT id FROM users ORDER BY id").fetchall():
+            floor = relevance_floor(db, user_id)
+            lang = output_language(db, user_id).tag
+            rows = db.execute(
+                "SELECT i.id, coalesce(i.cluster_id, i.id), i.first_seen_at,"
+                " s.read_at IS NOT NULL, i.text_hash,"
+                f" {STORY_SCORE.format(item='i')} AS story_score,"
+                # On the cluster index: an article not in a story yet has none.
+                " EXISTS (SELECT 1 FROM summaries m WHERE m.item_id = i.id"
+                "  AND m.kind = 'article' AND m.lang = :lang)"
+                " OR EXISTS (SELECT 1 FROM items o JOIN summaries m"
+                "  ON m.item_id = o.id AND m.kind = 'article' AND m.lang = :lang"
+                "  WHERE o.cluster_id = i.cluster_id)"
+                " FROM items i LEFT JOIN item_state s"
+                " ON s.item_id = i.id AND s.user_id = :user"
+                " WHERE i.hidden_at IS NULL AND i.first_seen_at >= :since"
+                " AND i.id NOT IN (SELECT value FROM json_each(:failed))",
+                {
+                    "user": user_id,
+                    "lang": lang,
+                    "since": since,
+                    "failed": json.dumps(sorted(self._failed)),
+                },
+            ).fetchall()
+            # Each story's member with the most text, among those left.
+            best: dict[int, tuple[int, int, str, float]] = {}
+            for item_id, story, seen, read, text_hash, score, summarized in rows:
+                if read:
+                    skipped["read"] += 1
+                elif floor is None or score is None or score <= floor:
+                    skipped["below_floor"] += 1
+                elif summarized:
+                    skipped["summarized"] += 1
+                else:
+                    chars = self._chars(item_id, text_hash, counted)
+                    other = best.get(story)
+                    if other is not None:
+                        skipped["same_story"] += 1
+                        # Equal ones: the first article.
+                        if (other[1], -other[0]) >= (chars, -item_id):
+                            continue
+                    best[story] = (item_id, chars, seen, score)
+            for item_id, chars, seen, score in best.values():
+                if chars < MIN_CHARS:
+                    skipped["too_short"] += 1
+                else:
+                    found.append((score, seen, item_id, user_id))
+        self.skipped = {rule: skipped[rule] for rule in RULES}
+        self._counted = counted
+        # Best score first, then newest first, then by id.
+        found.sort(key=lambda row: row[2])
+        found.sort(key=lambda row: row[:2], reverse=True)
+        return [(user_id, item_id) for *_, item_id, user_id in found]
+
+    def _chars(
+        self, item_id: int, text_hash: str | None, counted: dict[tuple, int]
+    ) -> int:
+        """The length of the article's plain text, kept from the last pass
+        while its text is the same."""
+        key = (item_id, text_hash)
+        if key not in counted:
+            chars = self._counted.get(key)
+            if chars is None:
+                [text_z] = self._db.execute(
+                    "SELECT content_md_z FROM items WHERE id = ?", (item_id,)
+                ).fetchone()
+                chars = len(plain_text(decompress(text_z))) if text_z else 0
+            counted[key] = chars
+        return counted[key]
+
+
+def _setting(db: sqlite3.Connection) -> tuple | None:
+    """The text model and its provider as they are now: a change resumes a
+    paused loop. None without a text model."""
+    row = db.execute(
+        "SELECT m.provider_id, m.model, m.max_input_tokens, m.extra_instructions,"
+        " m.extra_json, p.base_url, p.api_key_enc FROM ai_models m"
+        " JOIN providers p ON p.id = m.provider_id"
+        " WHERE m.kind = 'text' AND m.model IS NOT NULL"
+    ).fetchone()
+    return tuple(row) if row else None

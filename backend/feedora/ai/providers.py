@@ -27,6 +27,7 @@ from feedora.ai.client import Client, ModelInfo
 from feedora.ai.secrets import Secrets, clear_secret_change
 from feedora.core.db import db_time, transaction
 from feedora.core.problems import Problem
+from feedora.core.settings import AUTO_SUMMARY_JOB
 from feedora.items.listing import MAX_ID
 
 router = APIRouter(prefix="/providers")
@@ -190,7 +191,9 @@ async def change(
             raise _not_found()
         if body.api_key is not None:
             clear_secret_change(db, secrets)
-        return _provider(db, secrets, provider_id)
+        provider = _provider(db, secrets, provider_id)
+    request.app.state.jobs.wake(AUTO_SUMMARY_JOB)
+    return provider
 
 
 @router.delete("/{provider_id}/key")
@@ -205,7 +208,9 @@ async def clear_key(provider_id: ProviderId, request: Request) -> Provider:
         if row is None:
             raise _not_found()
         clear_secret_change(db, secrets)
-        return _provider(db, secrets, provider_id)
+        provider = _provider(db, secrets, provider_id)
+    request.app.state.jobs.wake(AUTO_SUMMARY_JOB)
+    return provider
 
 
 @router.delete("/{provider_id}", status_code=204)

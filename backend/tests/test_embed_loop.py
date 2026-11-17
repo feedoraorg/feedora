@@ -137,6 +137,27 @@ def test_embeds_visible_extracted_articles_newest_first_in_batches(state):
     assert np.frombuffer(blob, "<f4").tolist() == [0, 0, 0, 0]
 
 
+def test_the_end_of_a_scored_cycle_is_announced_once(state):
+    db = state.db.writer
+    source_id = add_source(db)
+    for n in range(PER_PASS + 2):
+        extracted(db, source_id, n)
+    scored = []
+    loop = EmbedLoop(
+        state, load=lambda folder, spec: Stub(), on_scored=lambda: scored.append(1)
+    )
+
+    async def passes(count):
+        return [await loop.run_pass() for _ in range(count)]
+
+    asyncio.run(passes(1))
+    # Articles left: the cycle goes on.
+    assert scored == []
+    asyncio.run(passes(3))
+    # Nothing new scored since: announced once.
+    assert scored == [1]
+
+
 def test_a_title_only_article_embeds_its_title(state):
     db = state.db.writer
     extracted(db, add_source(db), 1, text=None)

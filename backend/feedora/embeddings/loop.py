@@ -68,17 +68,23 @@ class EmbedLoop:
     """The pass of the `embed` job, on the app's writer connection, shared
     fetcher and vectors. `load` loads the model from its folder (a stub in
     tests). `on_topics_changed` wakes the retag loop once the model is loaded
-    and when a topic's prototype must be computed again."""
+    and when a topic's prototype must be computed again; `on_scored` wakes the
+    auto-summary loop when a pass leaves nothing to embed after articles were
+    scored: the end of a fetch cycle."""
 
     def __init__(
         self,
         state: State,
         load: Callable[[Path, ModelSpec], TextEmbedder] = Embedder.load,
         on_topics_changed: Callable[[], None] = lambda: None,
+        on_scored: Callable[[], None] = lambda: None,
     ) -> None:
         self._state = state
         self._load = load
         self._on_topics_changed = on_topics_changed
+        self._on_scored = on_scored
+        # Articles scored since the last time nothing was left to embed.
+        self._scored = False
         # The fingerprint of the model this loop loaded, None until it has.
         self._fingerprint: str | None = None
         # Articles the model failed on, left out until Feedora restarts.
@@ -103,7 +109,9 @@ class EmbedLoop:
             (json.dumps(sorted(self._failed)), PER_PASS + 1),
         ).fetchall()
         # The model is downloaded and loaded once there is an article for it.
-        if not rows or (self._fingerprint is None and not await self._start()):
+        if not rows:
+            return self._cycle_ended()
+        if self._fingerprint is None and not await self._start():
             return Pass()
         embedder = self._embeddings.embedder
         assert embedder is not None
@@ -117,15 +125,22 @@ class EmbedLoop:
         except Exception:
             # One article the model fails on must not hold back the others.
             batch, embedded = await self._one_by_one(batch, inputs)
-        self._write(batch, embedded)
+        self._scored |= self._write(batch, embedded)
         if len(rows) <= PER_PASS:
-            return Pass()
+            return self._cycle_ended()
         [backlog] = self._db.execute(
             f"SELECT count(*) FROM items i WHERE {_WAITING}"
             " AND i.id NOT IN (SELECT value FROM json_each(?))",
             (json.dumps(sorted(self._failed)),),
         ).fetchone()
         return Pass(backlog=backlog, next_check=0)
+
+    def _cycle_ended(self) -> Pass:
+        """Nothing left to embed: the articles scored since are announced."""
+        if self._scored:
+            self._scored = False
+            self._on_scored()
+        return Pass()
 
     async def _start(self) -> bool:
         """Gets the model, checks its fingerprint and loads it; False when
@@ -176,7 +191,7 @@ class EmbedLoop:
             vectors.append(vector)
         return kept, np.array(vectors, dtype=np.float32)
 
-    def _write(self, batch: list[tuple], embedded: np.ndarray) -> None:
+    def _write(self, batch: list[tuple], embedded: np.ndarray) -> bool:
         """Stores the vectors of the articles whose text is still the one
         embedded, adds them to the matrix, puts each article in its story, tags
         and scores it, in one transaction: a vector is never stored without its
@@ -197,7 +212,7 @@ class EmbedLoop:
                 log.warning(
                     "Embedding fingerprint changed while running: restart Feedora"
                 )
-                return
+                return False
             for (item_id, _, _, text_hash), vector in zip(batch, embedded, strict=True):
                 cursor = self._db.execute(
                     "INSERT INTO embeddings (item_id, vec)"
@@ -216,3 +231,4 @@ class EmbedLoop:
             score_items(self._db, vectors, embedded_ids)
         if examples:
             self._on_topics_changed()
+        return bool(embedded_ids)

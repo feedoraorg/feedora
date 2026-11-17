@@ -1,0 +1,352 @@
+"""Automatic summaries on recorded provider responses: which articles, in what
+order, and when the loop pauses."""
+
+import json
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+import httpx2
+import pytest
+from articles import add_item, add_source, hide, set_state, set_text
+
+from feedora.ai.auto_summaries import MIN_CHARS, AutoSummaryLoop
+from feedora.ai.client import Client, ProviderError
+from feedora.core.db import transaction
+
+FIXTURES = Path(__file__).parent / "fixtures" / "ai"
+LONG = "Une phrase sur la loi votée mardi au parlement. " * 40
+SHORT = "Trop court pour un résumé. " * 10
+
+
+def recorded(path):
+    return (FIXTURES / path).read_bytes()
+
+
+def answering(requests=None, status=200, body=None, headers=None):
+    """The provider: the recorded OpenAI stream, or `status` with `body`."""
+
+    def handler(request):
+        if requests is not None:
+            requests.append(json.loads(request.content))
+        if status != 200:
+            return httpx2.Response(status, content=body or b"{}", headers=headers)
+        return httpx2.Response(
+            200,
+            content=recorded("streams/openai.txt"),
+            headers={"Content-Type": "text/event-stream"},
+        )
+
+    return handler
+
+
+def set_up(app, db, handler, *, on=True):
+    """A provider and a text model on it, automatic summaries `on`, and a
+    relevance floor of 0.5."""
+    app.state.ai_client = Client(transport=httpx2.MockTransport(handler))
+    with transaction(db):
+        [provider_id] = db.execute(
+            "INSERT INTO providers (name, base_url) VALUES ('A', 'https://ai.example/v1')"
+            " RETURNING id"
+        ).fetchone()
+        db.execute(
+            "INSERT INTO ai_models (kind, provider_id, model)"
+            " VALUES ('text', ?, 'gpt-4.1-mini')",
+            (provider_id,),
+        )
+        db.execute(
+            "INSERT INTO settings (user_id, key, value_json)"
+            " VALUES (NULL, 'automatic_summaries', ?), (1, 'relevance_floor', '0.5')",
+            (json.dumps(on),),
+        )
+    return AutoSummaryLoop(app.state)
+
+
+def article(db, source, n, score=0.9, text=LONG, days=0):
+    item_id = add_item(
+        db, source, n, seen=datetime.now(UTC) - timedelta(days=days, minutes=n)
+    )
+    set_text(db, item_id, text)
+    if score is not None:
+        db.execute(
+            "INSERT INTO item_scores VALUES (1, ?, ?, ?, 0)", (item_id, score, score)
+        )
+    return item_id
+
+
+def summarized(db):
+    """The articles summarized, in order, by their usage rows."""
+    return [
+        item_id
+        for [item_id] in db.execute(
+            "SELECT item_id FROM llm_usage WHERE task = 'summary' ORDER BY id"
+        )
+    ]
+
+
+async def until_idle(loop):
+    for _ in range(20):
+        done = await loop.run_pass()
+        if done.next_check != 0:
+            return done
+    raise AssertionError("never idle")
+
+
+def test_the_eligible_articles_best_first_one_per_story(run, app):
+    async def body(db, headers):
+        loop = set_up(app, db, answering())
+        source = add_source(db)
+        best = article(db, source, 1, 0.9)
+        good = article(db, source, 2, 0.8)
+        # A story: its score is its best member's, its summary the longer one's.
+        lead = article(db, source, 3, 0.85, text=LONG)
+        longer = article(db, source, 4, 0.7, text=LONG * 2)
+        db.execute(
+            "UPDATE items SET cluster_id = ? WHERE id IN (?, ?)", (lead, lead, longer)
+        )
+        french = article(db, source, 5, 0.6)
+        db.execute(
+            "INSERT INTO summaries VALUES (?, 'article', 'fr', 'Résumé', 'm', 'h',"
+            " NULL, 0, '2026-11-01T10:00:00Z')",
+            (french,),
+        )
+        read = article(db, source, 6, 0.95)
+        set_state(db, read, read_at=datetime.now(UTC))
+        article(db, source, 7, 0.4)
+        article(db, source, 8, None)
+        article(db, source, 9, 0.9, text=SHORT)
+        english = article(db, source, 10, 0.9)
+        db.execute(
+            "INSERT INTO summaries VALUES (?, 'article', 'en', 'Summary', 'm', 'h',"
+            " NULL, 0, '2026-11-01T10:00:00Z')",
+            (english,),
+        )
+        article(db, source, 11, 0.99, days=8)
+        hide(db, article(db, source, 12, 0.99))
+        first = await loop.run_pass()
+        skipped = loop.skipped
+        await until_idle(loop)
+        actions = db.execute(
+            "SELECT count(*) FROM item_state WHERE ai_action_at IS NOT NULL"
+        ).fetchone()
+        return (best, longer, good, french), first, skipped, summarized(db), actions
+
+    expected, first, skipped, done, [actions] = run(body)
+    assert done == list(expected)
+    assert first.backlog == 3
+    assert skipped == {
+        "read": 1,
+        "below_floor": 2,
+        "summarized": 1,
+        "same_story": 1,
+        "too_short": 1,
+    }
+    # Never a ranking signal.
+    assert actions == 0
+
+
+def test_the_summaries_are_stored_in_the_output_language(run, app):
+    async def body(db, headers):
+        requests = []
+        loop = set_up(app, db, answering(requests))
+        item = article(db, add_source(db), 1)
+        await until_idle(loop)
+        row = db.execute(
+            "SELECT lang, text, model FROM summaries WHERE item_id = ?", (item,)
+        ).fetchone()
+        usage = db.execute(
+            "SELECT task, item_id, tokens_in > 0 FROM llm_usage"
+        ).fetchall()
+        return item, requests, row, usage
+
+    item, requests, (lang, text, model), usage = run(body)
+    assert len(requests) == 1
+    assert "English (en)" in requests[0]["messages"][0]["content"]
+    assert (lang, model) == ("en", "gpt-4.1-mini")
+    assert text
+    assert usage == [("summary", item, 1)]
+
+
+@pytest.mark.parametrize("state", ["off", "no model"])
+def test_nothing_runs_off_or_without_a_text_model(run, app, state):
+    async def body(db, headers):
+        requests = []
+        loop = set_up(app, db, answering(requests), on=state != "off")
+        if state == "no model":
+            db.execute("DELETE FROM ai_models")
+        article(db, add_source(db), 1)
+        done = await loop.run_pass()
+        return requests, done
+
+    requests, done = run(body)
+    assert requests == []
+    assert done.next_check is None
+
+
+@pytest.mark.parametrize(
+    ("status", "body", "code"),
+    [
+        (402, recorded("errors/openrouter-credits.json"), "ai_spending_limit"),
+        (401, b'{"error": {"message": "Invalid key"}}', "ai_bad_key"),
+    ],
+)
+def test_a_permanent_error_pauses_until_the_model_changes(run, app, status, body, code):
+    async def run_body(db, headers):
+        requests = []
+        loop = set_up(app, db, answering(requests, status, body))
+        source = add_source(db)
+        article(db, source, 1)
+        article(db, source, 2)
+        paused = await loop.run_pass()
+        again = await loop.run_pass()
+        calls = len(requests)
+        reason = loop.paused.code if loop.paused else None
+        db.execute("UPDATE ai_models SET model = 'gpt-4.1'")
+        app.state.ai_client = Client(transport=httpx2.MockTransport(answering()))
+        await until_idle(loop)
+        return paused, again, calls, reason, loop.paused, summarized(db)
+
+    paused, again, calls, named, after, done = run(run_body)
+    assert named == code
+    assert (paused.next_check, again.next_check) == (None, None)
+    # One call, then none until the model changed.
+    assert calls == 1
+    assert after is None
+    assert len(done) == 2
+
+
+def test_a_rate_limit_waits_for_the_provider(run, app):
+    async def body(db, headers):
+        loop = set_up(
+            app,
+            db,
+            answering(status=429, body=b"{}", headers={"Retry-After": "30"}),
+        )
+        article(db, add_source(db), 1)
+        return await loop.run_pass(), loop.paused
+
+    done, paused = run(body)
+    assert (done.next_check, done.backlog, paused) == (30, 1, None)
+
+
+def test_an_unusable_answer_leaves_the_article_out(run, app):
+    async def body(db, headers):
+        empty = httpx2.Response(
+            200,
+            content=b'data: {"choices": [{"delta": {"content": ""},'
+            b' "finish_reason": "stop"}]}\n\ndata: [DONE]\n\n',
+            headers={"Content-Type": "text/event-stream"},
+        )
+        loop = set_up(app, db, lambda request: empty)
+        source = add_source(db)
+        first = article(db, source, 1, 0.9)
+        second = article(db, source, 2, 0.8)
+        await loop.run_pass()
+        app.state.ai_client = Client(transport=httpx2.MockTransport(answering()))
+        await until_idle(loop)
+        return first, second, summarized(db), loop.paused
+
+    first, second, done, paused = run(body)
+    # Its call was paid for; the next article went on.
+    assert done == [first, second]
+    assert paused is None
+
+
+def test_a_server_error_fails_the_pass(run, app):
+    async def body(db, headers):
+        loop = set_up(app, db, answering(status=503))
+        article(db, add_source(db), 1)
+        with pytest.raises(ProviderError) as failed:
+            await loop.run_pass()
+        return failed.value.code, loop.paused
+
+    assert run(body) == ("ai_unreachable", None)
+
+
+@pytest.mark.parametrize(
+    "change", [{"automatic_summaries": True}, {"ai_output_language": "interface"}]
+)
+def test_a_settings_change_wakes_the_loop(run, app, asgi_get, change):
+    async def body(db, headers):
+        woken = []
+        app.state.jobs.wake = woken.append
+        reply = await asgi_get(
+            app,
+            "/api/settings",
+            {**headers, "content-type": "application/json"},
+            method="PATCH",
+            content=json.dumps(change).encode(),
+        )
+        return reply.status, woken
+
+    assert run(body) == (200, ["auto-summary"])
+
+
+def test_the_rules_hold_at_their_edges(run, app):
+    async def body(db, headers):
+        loop = set_up(app, db, answering())
+        source = add_source(db)
+        at_floor = article(db, source, 1, 0.5)
+        just_long = article(db, source, 2, 0.9, text="x" * MIN_CHARS)
+        article(db, source, 3, 0.9, text="x" * (MIN_CHARS - 1))
+        # A story another member of which has its summary.
+        done = article(db, source, 4, 0.9)
+        sibling = article(db, source, 5, 0.9)
+        db.execute(
+            "UPDATE items SET cluster_id = ? WHERE id IN (?, ?)", (done, done, sibling)
+        )
+        db.execute(
+            "INSERT INTO summaries VALUES (?, 'article', 'en', 'Summary', 'm', 'h',"
+            " NULL, 0, '2026-11-01T10:00:00Z')",
+            (done,),
+        )
+        found = loop._eligible()
+        return at_floor, just_long, found, loop.skipped
+
+    at_floor, just_long, found, skipped = run(body)
+    assert found == [(1, just_long)]
+    assert at_floor not in [item for _, item in found]
+    assert skipped == {
+        "read": 0,
+        "below_floor": 1,
+        "summarized": 2,
+        "same_story": 0,
+        "too_short": 1,
+    }
+
+
+def test_an_answer_cut_short_leaves_the_article_out(run, app):
+    async def body(db, headers):
+        cut = httpx2.Response(
+            200,
+            content=b'data: {"choices": [{"delta": {"content": "Le d"},'
+            b' "finish_reason": "length"}]}\n\ndata: [DONE]\n\n',
+            headers={"Content-Type": "text/event-stream"},
+        )
+        loop = set_up(app, db, lambda request: cut)
+        item = article(db, add_source(db), 1)
+        first = await loop.run_pass()
+        again = await loop.run_pass()
+        stored = db.execute("SELECT count(*) FROM summaries").fetchone()
+        return item, first, again, stored, summarized(db)
+
+    item, first, again, [stored], done = run(body)
+    assert (first.next_check, again.next_check) == (0, None)
+    # Paid once, never again.
+    assert (stored, done) == (0, [item])
+
+
+def test_a_model_setting_change_wakes_the_loop(run, app, asgi_get):
+    async def body(db, headers):
+        set_up(app, db, answering())
+        woken = []
+        app.state.jobs.wake = woken.append
+        reply = await asgi_get(
+            app,
+            "/api/ai/models/text",
+            {**headers, "content-type": "application/json"},
+            method="PUT",
+            content=json.dumps({"provider_id": 1, "model": "gpt-4.1"}).encode(),
+        )
+        return reply.status, woken
+
+    assert run(body) == (200, ["auto-summary"])

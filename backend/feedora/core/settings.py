@@ -80,6 +80,9 @@ class OutputLanguage(BaseModel):
 AiOutputLanguage = Literal["interface"] | OutputLanguage
 # The loop woken when the fetch interval changes.
 FETCH_JOB = "fetch"
+# The loop woken when automatic summaries or the output language change, and
+# when the text model or its provider does.
+AUTO_SUMMARY_JOB = "auto-summary"
 
 
 class Settings(BaseModel):
@@ -92,6 +95,8 @@ class Settings(BaseModel):
     fetch_interval_minutes: FetchInterval = 30
     keep_text_days: KeepTextDays = 0
     ai_output_language: AiOutputLanguage = "interface"
+    # Top articles summarized in the background (ai/auto_summaries.py).
+    automatic_summaries: bool = False
     # The signed-in user's.
     theme: Theme = "system"
     reader_size: ReaderSize = "m"
@@ -105,7 +110,12 @@ class Settings(BaseModel):
 
 # Every key not listed here is per user.
 INSTANCE_KEYS = frozenset(
-    {"fetch_interval_minutes", "keep_text_days", "ai_output_language"}
+    {
+        "fetch_interval_minutes",
+        "keep_text_days",
+        "ai_output_language",
+        "automatic_summaries",
+    }
 )
 USER_KEYS = frozenset(Settings.model_fields) - INSTANCE_KEYS
 
@@ -118,6 +128,7 @@ class SettingsChange(BaseModel):
     fetch_interval_minutes: FetchInterval | None = None
     keep_text_days: KeepTextDays | None = None
     ai_output_language: AiOutputLanguage | None = None
+    automatic_summaries: bool | None = None
     theme: Theme | None = None
     reader_size: ReaderSize | None = None
     use_reading_activity: bool | None = None
@@ -150,6 +161,10 @@ def fetch_interval(db: sqlite3.Connection) -> timedelta:
 def keep_text_days(db: sqlite3.Connection) -> KeepTextDays:
     """How many days old read articles keep their text, 0 for Forever."""
     return _instance(db, "keep_text_days")
+
+
+def automatic_summaries(db: sqlite3.Connection) -> bool:
+    return _instance(db, "automatic_summaries")
 
 
 def _instance(db: sqlite3.Connection, key: str) -> Any:
@@ -217,6 +232,13 @@ async def change_settings(
     save_settings(db, session.user_id, body)
     if fetch_interval(db) != before:
         request.app.state.jobs.wake(FETCH_JOB)
+    if (
+        body.automatic_summaries is not None
+        or body.ai_output_language is not None
+        or body.interface_language is not None
+    ):
+        # Turned on, or the output language may have changed.
+        request.app.state.jobs.wake(AUTO_SUMMARY_JOB)
     if body.use_reading_activity is not None:
         # The labels from reading time and AI actions come or go.
         request.app.state.retrain.now(session.user_id)

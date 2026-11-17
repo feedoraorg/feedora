@@ -68,6 +68,20 @@ class EmbeddingModel(BaseModel):
     vectors: int
 
 
+class AutoSummaryPause(BaseModel):
+    # The provider's error that paused them, until the text model or its
+    # provider changes.
+    code: str
+    detail: str
+
+
+class AutoSummaries(BaseModel):
+    paused: AutoSummaryPause | None
+    # The articles of the last 7 days the last pass left out, per rule: read,
+    # below_floor, summarized, same_story, too_short.
+    skipped: dict[str, int]
+
+
 class SystemOverview(BaseModel):
     # In the source list's order: by name.
     sources: list[SourceFetches]
@@ -77,6 +91,7 @@ class SystemOverview(BaseModel):
     # Each AI task's current prompt version.
     prompts: list[PromptVersion]
     embedding_model: EmbeddingModel
+    auto_summaries: AutoSummaries
 
 
 @router.get("/system")
@@ -114,6 +129,7 @@ async def system_overview(request: Request) -> SystemOverview:
         ],
         prompts=prompt_versions(db),
         embedding_model=_embedding_model(request),
+        auto_summaries=_auto_summaries(request),
     )
 
 
@@ -125,6 +141,17 @@ def _embedding_model(request: Request) -> EmbeddingModel:
         folder=None if folder is None else str(folder),
         license=license_notice().strip() if folder is None else None,
         vectors=len(request.app.state.embeddings.vectors),
+    )
+
+
+def _auto_summaries(request: Request) -> AutoSummaries:
+    loop = request.app.state.auto_summaries
+    paused = loop.paused
+    return AutoSummaries(
+        paused=None
+        if paused is None
+        else AutoSummaryPause(code=paused.code, detail=paused.detail),
+        skipped=loop.skipped,
     )
 
 
