@@ -7,9 +7,13 @@ minus PENALTY times its cosine to the nearest 👎 article, the article itself l
 out. A user with neither a topic prototype nor a 👍/👎 has no scores, so Top
 equals Latest.
 
-The embed loop scores each newly embedded article (`score_items`); the retag
-loop rescores the archive (`rescore`) once a topic has its new prototype.
-`first_score` is written once; a rescore changes only `score`.
+Once a model is trained (`ranking/model.py`), the score is its predicted
+probability, with the model's version.
+
+The embed loop scores each newly embedded article (`score_items`); the archive
+is rescored (`rescore`) once a topic has its new prototype, in cold start, and
+after each retrain. `first_score` is written once; a rescore changes only
+`score`.
 """
 
 import json
@@ -21,6 +25,7 @@ import numpy as np
 
 from feedora.core.db import db_time
 from feedora.embeddings.vectors import Vectors
+from feedora.ranking.model import load_model
 from feedora.topics.tagging import from_blob
 
 BONUS = 0.1
@@ -139,30 +144,42 @@ def score_items(db: sqlite3.Connection, vectors: Vectors, item_ids: list[int]) -
         return
     matrix = np.array([vectors.get(int(i)) for i in ids], dtype=np.float32)
     for [user_id] in db.execute("SELECT id FROM users ORDER BY id").fetchall():
-        cold = None if _trained(db, user_id) else profile(db, vectors, user_id)
-        if cold is not None:
-            _store(db, user_id, ids, cold.scores(ids, matrix))
+        _score(db, vectors, user_id, ids, matrix)
 
 
 def rescore(
     db: sqlite3.Connection, vectors: Vectors, user_id: int, now: datetime
 ) -> None:
-    """Scores every article with a vector for the user, then recomputes the
-    relevance floor, in the caller's transaction. Without topics or 👍/👎 the
-    user's cold-start scores go. The matrix must hold only stored vectors
-    (`Vectors.drop_deleted`)."""
-    if _trained(db, user_id):
-        # A trained model scores the archive after its retrain.
-        return
-    cold = profile(db, vectors, user_id)
-    if cold is None:
+    """Scores every article with a vector for the user, with their model or in
+    cold start, then recomputes the relevance floor, in the caller's
+    transaction. In cold start without topics or 👍/👎 the user's scores go.
+    The matrix must hold only stored vectors (`Vectors.drop_deleted`)."""
+    if not _score(db, vectors, user_id, vectors.ids, vectors.matrix):
         db.execute("DELETE FROM item_scores WHERE user_id = ?", (user_id,))
-    else:
-        _store(db, user_id, vectors.ids, cold.scores(vectors.ids, vectors.matrix))
     store_floor(db, user_id, now)
 
 
-def _trained(db: sqlite3.Connection, user_id: int) -> bool:
+def _score(
+    db: sqlite3.Connection,
+    vectors: Vectors,
+    user_id: int,
+    ids: np.ndarray,
+    matrix: np.ndarray,
+) -> bool:
+    """Stores the user's scores of these articles; False when they have none."""
+    model = load_model(db, user_id, vectors.dimension)
+    if model is not None:
+        _store(db, user_id, ids, model.scores(db, ids, matrix), model.version)
+        return True
+    cold = profile(db, vectors, user_id)
+    if cold is None:
+        return False
+    _store(db, user_id, ids, cold.scores(ids, matrix), COLD_START)
+    return True
+
+
+def trained(db: sqlite3.Connection, user_id: int) -> bool:
+    """Whether the user's scores come from a trained model."""
     return bool(
         db.execute(
             "SELECT 1 FROM ranking_models WHERE user_id = ?", (user_id,)
@@ -171,12 +188,16 @@ def _trained(db: sqlite3.Connection, user_id: int) -> bool:
 
 
 def _store(
-    db: sqlite3.Connection, user_id: int, ids: np.ndarray, scores: np.ndarray
+    db: sqlite3.Connection,
+    user_id: int,
+    ids: np.ndarray,
+    scores: np.ndarray,
+    version: int,
 ) -> None:
     db.executemany(
         _UPSERT,
         (
-            (user_id, int(item_id), float(score), float(score), COLD_START)
+            (user_id, int(item_id), float(score), float(score), version)
             for item_id, score in zip(ids, scores, strict=True)
         ),
     )

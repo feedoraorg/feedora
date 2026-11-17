@@ -217,4 +217,7 @@ async def change_settings(
     save_settings(db, session.user_id, body)
     if fetch_interval(db) != before:
         request.app.state.jobs.wake(FETCH_JOB)
+    if body.use_reading_activity is not None:
+        # The labels from reading time and AI actions come or go.
+        request.app.state.retrain.now(session.user_id)
     return read_settings(db, session.user_id)

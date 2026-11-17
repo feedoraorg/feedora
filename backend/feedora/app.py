@@ -58,6 +58,7 @@ from feedora.items import (
 from feedora.items.extraction import EXTRACT_JOB, ExtractLoop
 from feedora.pages import routes as pages
 from feedora.ranking import resets
+from feedora.ranking.retrain import RETRAIN_JOB, Due, RetrainLoop
 from feedora.sources import opml
 from feedora.sources import routes as sources
 from feedora.sources import stats as source_stats
@@ -211,6 +212,8 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
     # Discussion threads awaiting the reader's go-ahead for a big call.
     app.state.discussions = discussion.Fetched()
     app.state.jobs = Runner()
+    # Each user's retrain, due after their label changes.
+    app.state.retrain = Due(wake=lambda: app.state.jobs.wake(RETRAIN_JOB))
     fetching = FetchLoop(
         app.state,
         interval=lambda: settings.fetch_interval(app.state.db.writer),
@@ -240,7 +243,11 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
         retry_after_error=RETRY_AFTER_ERROR,
         max_retry_after_error=MAX_RETRY_AFTER_ERROR,
     )
-    app.state.jobs.add(RETAG_JOB, RetagLoop(app.state).run_pass)
+    app.state.jobs.add(
+        RETAG_JOB,
+        RetagLoop(app.state, on_new_prototype=app.state.retrain.now).run_pass,
+    )
+    app.state.jobs.add(RETRAIN_JOB, RetrainLoop(app.state).run_pass)
     app.state.jobs.start()
     try:
         yield

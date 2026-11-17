@@ -173,7 +173,8 @@ async def post_chat(
     if estimate_tokens(question) > room:
         raise LimitTooSmall
     turns = _fitted(kept, room)
-    mark_ai_action(db, session.user_id, item_id)
+    if mark_ai_action(db, session.user_id, item_id):
+        request.app.state.retrain.soon(session.user_id)
     conversation = _Conversation(
         user_id=session.user_id,
         item_id=item_id,

@@ -14,6 +14,7 @@ from feedora.ai.client import Client, Target, Usage
 from feedora.ai.limits import Priority
 from feedora.ai.tasks import LlmTask
 from feedora.core.db import db_time, transaction
+from feedora.core.settings import read_settings
 
 log = logging.getLogger(__name__)
 
@@ -52,9 +53,10 @@ async def call(
                 )
 
 
-def mark_ai_action(db: sqlite3.Connection, user_id: int, item_id: int) -> None:
+def mark_ai_action(db: sqlite3.Connection, user_id: int, item_id: int) -> bool:
     """A ranking signal (`item_state.ai_action_at`), set by each user-initiated
-    AI action on an article once its call goes out, whatever its outcome."""
+    AI action on an article once its call goes out, whatever its outcome.
+    Whether it teaches the ranking: only with reading activity on."""
     with transaction(db):
         db.execute(
             "INSERT INTO item_state (user_id, item_id, ai_action_at) VALUES (?, ?, ?)"
@@ -62,6 +64,7 @@ def mark_ai_action(db: sqlite3.Connection, user_id: int, item_id: int) -> None:
             " SET ai_action_at = excluded.ai_action_at",
             (user_id, item_id, db_time(datetime.now(UTC))),
         )
+        return read_settings(db, user_id).use_reading_activity
 
 
 def _record(

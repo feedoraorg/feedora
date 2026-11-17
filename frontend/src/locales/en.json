@@ -378,6 +378,7 @@
 	"system.loop.housekeeping": "Housekeeping",
 	"system.loop.embed": "Embed articles",
 	"system.loop.retag": "Tag topics",
+	"system.loop.retrain": "Train ranking",
 	"system.lastRun": "Last run {time}",
 	"system.neverRun": "Not run yet",
 	"system.backlog": "{count} to do",

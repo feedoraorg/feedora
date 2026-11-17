@@ -146,7 +146,8 @@ async def summarize(
     size = sized(setting, prompt.tokens)
     if not (asked and asked.confirmed) and asks(size):
         return EventStream(ask(size))
-    mark_ai_action(db, session.user_id, item_id)
+    if mark_ai_action(db, session.user_id, item_id):
+        request.app.state.retrain.soon(session.user_id)
     written = Written(
         kind="article",
         task=SUMMARY,

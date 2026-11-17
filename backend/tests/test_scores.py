@@ -235,21 +235,6 @@ def test_a_vector_that_isnt_finite_scores_0(writer, vectors, embedded):
     assert scores(writer) == {broken: (0.0, 0.0, 0)}
 
 
-def test_a_trained_model_leaves_the_cold_start_alone(writer, vectors, embedded):
-    add_topic(writer, X)
-    article = embedded(X)
-    writer.execute(
-        "INSERT INTO ranking_models (user_id, version, weights, meta_json,"
-        " trained_at) VALUES (1, 1, x'00', '{}', ?)",
-        (db_time(NOW),),
-    )
-
-    with transaction(writer):
-        score_items(writer, vectors, [article])
-
-    assert rescored(writer, vectors) == {}
-
-
 def test_the_floor_is_the_75th_percentile_of_the_last_30_days(
     writer, vectors, embedded
 ):

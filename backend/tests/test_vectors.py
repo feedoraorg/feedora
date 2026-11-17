@@ -224,6 +224,15 @@ def test_reset_embeddings_drops_model_topics_and_keeps_the_users(
             "INSERT INTO topic_examples (topic_id, item_id, positive) VALUES (?, ?, 0)",
             (topic, a),
         )
+        db.execute(
+            "INSERT INTO item_scores (user_id, item_id, score, first_score,"
+            " model_version) VALUES (1, ?, 0.5, 0.5, 1)",
+            (a,),
+        )
+        db.execute(
+            "INSERT INTO ranking_models (user_id, version, weights, meta_json,"
+            " trained_at) VALUES (1, 1, x'00', '{}', '2026-11-01T10:00:00Z')"
+        )
     monkeypatch.setenv("FEEDORA_PUBLIC_URL", "https://feedora.example.com")
     monkeypatch.setenv("FEEDORA_DATA_DIR", str(config.data_dir))
 
@@ -234,6 +243,10 @@ def test_reset_embeddings_drops_model_topics_and_keeps_the_users(
         (b, "user")
     ]
     assert db.execute("SELECT count(*) FROM topic_examples").fetchone() == (1,)
+    assert db.execute(
+        "SELECT (SELECT count(*) FROM item_scores),"
+        " (SELECT count(*) FROM ranking_models)"
+    ).fetchone() == (0, 0)
 
 
 def test_reset_embeddings_without_the_model_forgets_the_fingerprint(

@@ -51,6 +51,7 @@ async def reset_preferences(
     db = request.app.state.db.writer
     with transaction(db):
         set_implicit_since(db, session.user_id, datetime.now(UTC))
+    request.app.state.retrain.soon(session.user_id)
 
 
 class RankingSignals(BaseModel):
@@ -90,3 +91,4 @@ async def erase_signals(
             " WHERE user_id = ?",
             (session.user_id,),
         )
+    request.app.state.retrain.soon(session.user_id)

@@ -45,7 +45,7 @@ class Stub:
 class _NoRetag:
     """The prototypes are the test's own: no retag loop computes them."""
 
-    def __init__(self, state) -> None:
+    def __init__(self, state, on_new_prototype=None) -> None:
         pass
 
     async def run_pass(self) -> Pass:

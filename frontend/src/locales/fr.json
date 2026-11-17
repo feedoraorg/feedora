@@ -378,6 +378,7 @@
 	"system.loop.housekeeping": "Entretien",
 	"system.loop.embed": "Vectoriser les articles",
 	"system.loop.retag": "Étiqueter par thème",
+	"system.loop.retrain": "Entraîner le classement",
 	"system.lastRun": "Dernière exécution {time}",
 	"system.neverRun": "Pas encore exécutée",
 	"system.backlog": "{count} à traiter",

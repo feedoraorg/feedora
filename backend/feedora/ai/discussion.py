@@ -208,7 +208,8 @@ async def _summary_events(
         return
     yield event("step", {"step": "writing"})
     # Once the reader is still there to have it written.
-    mark_ai_action(db, asked.user_id, asked.item_id)
+    if mark_ai_action(db, asked.user_id, asked.item_id):
+        state.retrain.soon(asked.user_id)
     written = Written(
         kind="discussion",
         task=DISCUSSION_SUMMARY,

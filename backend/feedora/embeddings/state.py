@@ -163,11 +163,11 @@ def start_embeddings(db: sqlite3.Connection, config: Config) -> Embeddings:
 
 
 def reset_embeddings(config: Config) -> int:
-    """`feedora reset-embeddings`: deletes every vector, topic prototype and
-    model topic tag, and stores the current model's fingerprint (or forgets the
-    stored one while the built-in model isn't downloaded: the first use stores
-    it). Feedora uses them after a restart. The exit status: 0 once done, else
-    1 with nothing changed."""
+    """`feedora reset-embeddings`: deletes every vector, topic prototype,
+    model topic tag, score and ranking model, and stores the current model's
+    fingerprint (or forgets the stored one while the built-in model isn't
+    downloaded: the first use stores it). Feedora uses them after a restart.
+    The exit status: 0 once done, else 1 with nothing changed."""
     try:
         db = open_existing(config.data_dir)
     except DatabaseError as e:
@@ -181,6 +181,9 @@ def reset_embeddings(config: Config) -> int:
                 # The user's tags and examples stay.
                 db.execute("DELETE FROM item_topics WHERE source = 'model'")
                 db.execute("UPDATE topics SET prototype = NULL")
+                # Scores and models are made of vectors too: cold start again.
+                db.execute("DELETE FROM item_scores")
+                db.execute("DELETE FROM ranking_models")
                 store_fingerprint(db, current)
         except OSError as e:
             return _fail(f"The model can't be read ({e}). Nothing changed.")

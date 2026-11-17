@@ -1,5 +1,6 @@
 """Sources, articles and their state, written straight to the database."""
 
+import gc
 from datetime import UTC, datetime, timedelta
 
 from feedora.core.db import db_time, transaction
@@ -93,6 +94,9 @@ def fill_large(db, big: int, sparse: int) -> None:
             " ELSE id END"
         )
     db.execute("PRAGMA optimize")
+    # A full garbage collection of the test session's heap takes about 100 ms:
+    # done now, none falls inside the requests the caller times.
+    gc.collect()
 
 
 def set_text(db, item_id, markdown) -> None:

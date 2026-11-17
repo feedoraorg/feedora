@@ -225,6 +225,8 @@ async def delete(
         ).fetchone()
     if row is None:
         raise _not_found()
+    # The model loses that topic's feature; cold start, maybe its best topic.
+    request.app.state.retrain.now(session.user_id)
     return Response(status_code=204)
 
 

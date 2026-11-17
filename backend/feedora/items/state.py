@@ -16,6 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
 from feedora.auth.sessions import Session, require_session
 from feedora.core.db import db_time, transaction
 from feedora.core.problems import Problem
+from feedora.core.settings import read_settings
 from feedora.items.listing import MAX_ID, View, check_view, decode_key, view_sql
 from feedora.items.reader import Feedback, ItemId
 
@@ -94,13 +95,16 @@ async def change_state(
 ) -> ItemState:
     """Mark read or unread, star or unstar, give or take back 👍/👎. Returns the
     state after the change."""
-    return apply_change(
+    state = apply_change(
         request.app.state.db.writer,
         session.user_id,
         item_id,
         body,
         datetime.now(UTC),
     )
+    if "feedback" in body.model_fields_set:
+        request.app.state.retrain.soon(session.user_id)
+    return state
 
 
 def apply_change(
@@ -263,6 +267,9 @@ async def add_reading_time(
             " read_seconds_at = excluded.read_seconds_at",
             (session.user_id, item_id, body.seconds, db_time(datetime.now(UTC))),
         )
+        teaches = read_settings(db, session.user_id).use_reading_activity
+    if teaches:
+        request.app.state.retrain.soon(session.user_id)
 
 
 def check_item(db: sqlite3.Connection, item_id: int) -> None:

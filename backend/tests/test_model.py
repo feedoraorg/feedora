@@ -1,0 +1,414 @@
+"""The ranking model and the retrain loop on small fake data. No model."""
+
+import asyncio
+import json
+import math
+
+import numpy as np
+import pytest
+from articles import NOW, add_item, add_source
+from starlette.datastructures import State
+
+from feedora.auth.accounts import create_account
+from feedora.core.db import db_time, start_database, transaction
+from feedora.embeddings.state import Embeddings
+from feedora.embeddings.vectors import Vectors, store, to_blob
+from feedora.ranking import retrain as retrain_module
+from feedora.ranking.model import (
+    LAMBDA,
+    Columns,
+    design,
+    fit,
+    load_model,
+    training_set,
+)
+from feedora.ranking.retrain import DEBOUNCE_SECONDS, Due, RetrainLoop
+from feedora.ranking.scores import score_items
+
+DIM = 4
+X, Y = (np.eye(DIM, dtype=np.float32)[i] for i in range(2))
+
+
+def logit(p: float) -> float:
+    return math.log(p / (1 - p))
+
+
+def test_irls_finds_the_known_intercept():
+    x = np.ones((4, 1))
+
+    assert fit(x, np.array([1.0, 1, 1, 0]), np.ones(4)) == pytest.approx([logit(0.75)])
+    # Weights count as repeated rows: 3 positives against 3 negatives.
+    assert fit(x, np.array([1.0, 1, 1, 0]), np.array([1, 1, 1, 3.0])) == (
+        pytest.approx([0], abs=1e-9)
+    )
+
+
+def test_irls_stops_where_the_penalized_gradient_is_zero():
+    rng = np.random.default_rng(1)
+    x = np.hstack([rng.normal(size=(40, 3)), np.ones((40, 1))])
+    y = (x[:, 0] + rng.normal(size=40) > 0).astype(float)
+    weights = rng.uniform(0.2, 1, size=40)
+
+    w = fit(x, y, weights)
+
+    p = 1 / (1 + np.exp(-x @ w))
+    penalty = np.array([LAMBDA] * 3 + [0])
+    assert x.T @ (weights * (p - y)) + penalty * w == pytest.approx(
+        np.zeros(4), abs=1e-6
+    )
+    # The first feature decides, and the penalty keeps it finite.
+    assert w[0] > 1
+
+
+def test_weights_count_as_repeated_rows():
+    rng = np.random.default_rng(2)
+    x = np.hstack([rng.normal(size=(10, 2)), np.ones((10, 1))])
+    y = np.array([1.0, 0] * 5)
+
+    doubled = fit(x, y, np.array([2.0] + [1] * 9))
+
+    assert doubled == pytest.approx(
+        fit(np.vstack([x, x[:1]]), np.append(y, 1), np.ones(11))
+    )
+
+
+@pytest.fixture
+def db(tmp_path):
+    database = start_database(tmp_path)
+    with transaction(database.writer):
+        create_account(database.writer, "Reader", "hash", "admin", NOW)
+    yield database
+    database.close()
+
+
+@pytest.fixture
+def writer(db):
+    return db.writer
+
+
+@pytest.fixture
+def vectors():
+    return Vectors(DIM)
+
+
+@pytest.fixture
+def source(writer):
+    return add_source(writer)
+
+
+@pytest.fixture
+def embedded(writer, vectors, source):
+    count = iter(range(1, 1000))
+
+    def embedded(vector, source_id=None) -> int:
+        item_id = add_item(writer, source_id or source, next(count))
+        with transaction(writer):
+            writer.execute(
+                "UPDATE items SET content_md_z = x'00' WHERE id = ?", (item_id,)
+            )
+            store(writer, item_id, vector)
+        vectors.add(item_id, vector)
+        return item_id
+
+    return embedded
+
+
+def rate(db, item_id, feedback) -> None:
+    with transaction(db):
+        db.execute(
+            "INSERT INTO item_state (user_id, item_id, feedback, feedback_at)"
+            " VALUES (1, ?, ?, ?)"
+            " ON CONFLICT DO UPDATE SET feedback = excluded.feedback",
+            (item_id, feedback, db_time(NOW)),
+        )
+
+
+def near(axis: np.ndarray, n: int) -> np.ndarray:
+    """A unit vector close to `axis`, a little different for each n."""
+    vector = axis + 0.05 * (n % 3) * np.eye(DIM, dtype=np.float32)[3]
+    return (vector / np.linalg.norm(vector)).astype(np.float32)
+
+
+def labeled(embedded, writer, liked=15, disliked=5) -> None:
+    """Liked articles near X, disliked ones near Y."""
+    for n in range(liked):
+        rate(writer, embedded(near(X, n)), 1)
+    for n in range(disliked):
+        rate(writer, embedded(near(Y, n)), -1)
+
+
+def test_training_needs_20_labels_with_5_negatives(writer, vectors, embedded):
+    labeled(embedded, writer, liked=14, disliked=5)
+    assert training_set(writer, vectors, 1, NOW) is None
+    rate(writer, embedded(X), 1)
+
+    training = training_set(writer, vectors, 1, NOW)
+
+    assert training is not None
+    assert (len(training.y), training.negatives) == (20, 5)
+    # 20 labels, only 4 of them negative.
+    with transaction(writer):
+        writer.execute(
+            "UPDATE item_state SET feedback = 1 WHERE item_id ="
+            " (SELECT min(item_id) FROM item_state WHERE feedback = -1)"
+        )
+    assert training_set(writer, vectors, 1, NOW) is None
+
+
+def test_the_features_are_vector_topics_sources_title_only(writer, embedded, source):
+    other = add_source(writer, "Other")
+    article = embedded(X)
+    with transaction(writer):
+        writer.execute(
+            "INSERT INTO item_sources (item_id, source_id, guid, first_seen_at)"
+            " VALUES (?, ?, 'g', ?)",
+            (article, other, db_time(NOW)),
+        )
+        writer.execute("UPDATE items SET content_md_z = NULL WHERE id = ?", (article,))
+        [topic] = writer.execute(
+            "INSERT INTO topics (user_id, name, description, keywords, threshold,"
+            " prototype) VALUES (1, 'T', '', '', 0.77, ?) RETURNING id",
+            (to_blob(np.array([0.6, 0.8, 0, 0], np.float32)),),
+        ).fetchone()
+    # A gone topic and an unseen source count 0.
+    columns = Columns(topics=[topic, topic + 1], sources=[source, other, other + 1])
+
+    [row] = design(writer, columns, np.array([article]), X.reshape(1, DIM))
+
+    assert row == pytest.approx([1, 0, 0, 0, 0.6, 0, 1, 1, 0, 1, 1])
+
+
+def retrain_loop(db, vectors, clock=lambda: 0.0) -> tuple[RetrainLoop, Due]:
+    state = State()
+    state.db = db
+    state.embeddings = Embeddings(vectors)
+    state.retrain = Due(clock=clock)
+    # Due now, as after a change.
+    state.retrain.times[1] = clock()
+    return RetrainLoop(state), state.retrain
+
+
+@pytest.fixture
+def inline(monkeypatch):
+    async def inline(function, *args, **kwargs):
+        return function(*args, **kwargs)
+
+    monkeypatch.setattr(retrain_module, "on_embedding_thread", inline)
+
+
+def scores(db) -> dict[int, tuple[float, float, int]]:
+    return {
+        item: (score, first, version)
+        for item, score, first, version in db.execute(
+            "SELECT item_id, score, first_score, model_version FROM item_scores"
+            " WHERE user_id = 1"
+        )
+    }
+
+
+def version(db) -> int | None:
+    model = load_model(db, 1, DIM)
+    return model.version if model else None
+
+
+def test_a_retrain_rescores_and_keeps_the_first_score(
+    db, writer, vectors, embedded, inline
+):
+    with transaction(writer):
+        writer.execute(
+            "INSERT INTO topics (user_id, name, description, keywords, threshold,"
+            " prototype) VALUES (1, 'T', '', '', 0.77, ?)",
+            (to_blob(Y),),
+        )
+    labeled(embedded, writer)
+    fresh = embedded(near(X, 1))
+    loop, due = retrain_loop(db, vectors)
+
+    due.times.clear()
+    # At startup, every user is due a minute later.
+    assert asyncio.run(loop.run_pass()).next_check == DEBOUNCE_SECONDS
+    due.now(1)
+    asyncio.run(loop.run_pass())
+
+    first = scores(writer)
+    assert version(writer) == 1
+    assert {version for _, _, version in first.values()} == {1}
+    # Liked near X, though the cold start's topic is Y.
+    assert first[fresh][0] > 0.5
+    assert json.loads(
+        writer.execute("SELECT meta_json FROM ranking_models").fetchone()[0]
+    ) == {"topics": [1], "sources": [1], "labels": 20, "negatives": 5}
+
+    labeled(embedded, writer, liked=0, disliked=3)
+    loop._state.retrain.now(1)
+    asyncio.run(loop.run_pass())
+
+    again = scores(writer)
+    assert version(writer) == 2
+    assert again[fresh][0] != first[fresh][0]
+    assert again[fresh][1] == first[fresh][1]
+
+
+def test_new_articles_are_scored_with_the_model(db, writer, vectors, embedded, inline):
+    labeled(embedded, writer)
+    asyncio.run(retrain_loop(db, vectors)[0].run_pass())
+    article = embedded(near(X, 2))
+
+    with transaction(writer):
+        score_items(writer, vectors, [article])
+
+    score, first, version = scores(writer)[article]
+    assert score == first and score > 0.5 and version == 1
+
+
+def test_too_few_labels_go_back_to_cold_start(db, writer, vectors, embedded, inline):
+    labeled(embedded, writer)
+    loop, due = retrain_loop(db, vectors)
+    asyncio.run(loop.run_pass())
+    with transaction(writer):
+        writer.execute("UPDATE item_state SET feedback = NULL")
+
+    due.now(1)
+    asyncio.run(loop.run_pass())
+
+    # No topics and no 👍/👎 left: no scores at all.
+    assert load_model(writer, 1, DIM) is None
+    assert scores(writer) == {}
+
+
+def test_a_label_change_retrains_60_s_after_the_last(
+    db, writer, vectors, embedded, inline
+):
+    now = [100.0]
+    labeled(embedded, writer)
+    loop, due = retrain_loop(db, vectors, clock=lambda: now[0])
+    loop._started = True
+    due.times.clear()
+
+    due.soon(1)
+    now[0] += 50
+    due.soon(1)
+    now[0] += 50
+
+    done = asyncio.run(loop.run_pass())
+
+    assert load_model(writer, 1, DIM) is None
+    assert done.next_check == pytest.approx(DEBOUNCE_SECONDS - 50)
+    now[0] += 10
+    assert asyncio.run(loop.run_pass()).next_check is None
+    assert load_model(writer, 1, DIM) is not None
+    assert due.times == {}
+
+
+def test_nothing_runs_while_vector_features_are_paused(db, writer, vectors, embedded):
+    labeled(embedded, writer)
+    loop, _ = retrain_loop(db, vectors)
+    loop._state.embeddings.paused = True
+
+    asyncio.run(loop.run_pass())
+
+    assert load_model(writer, 1, DIM) is None
+
+
+def test_label_changes_make_the_retrain_due(run, app, asgi_get):
+    async def body(db, headers):
+        source = add_source(db)
+        item = add_item(db, source, 1)
+        due = app.state.retrain
+        due.times.clear()
+        await asgi_get(
+            app,
+            f"/api/items/{item}/state",
+            {**headers, "content-type": "application/json"},
+            "PUT",
+            json.dumps({"feedback": 1}).encode(),
+        )
+        after_feedback = dict(due.times)
+        due.times.clear()
+        await asgi_get(
+            app,
+            "/api/settings",
+            {**headers, "content-type": "application/json"},
+            "PATCH",
+            json.dumps({"use_reading_activity": False}).encode(),
+        )
+        return after_feedback, dict(due.times), due.clock()
+
+    after_feedback, after_setting, clock = run(body)
+
+    assert after_feedback[1] == pytest.approx(clock + DEBOUNCE_SECONDS, abs=5)
+    assert after_setting[1] == pytest.approx(clock, abs=5)
+
+
+def test_training_needs_5_positives_and_finite_vectors(writer, vectors, embedded):
+    labeled(embedded, writer, liked=4, disliked=16)
+    assert training_set(writer, vectors, 1, NOW) is None
+    rate(writer, embedded(np.array([np.nan, 0, 0, 0], np.float32)), 1)
+    # The broken vector's label doesn't count.
+    assert training_set(writer, vectors, 1, NOW) is None
+    rate(writer, embedded(X), 1)
+
+    assert training_set(writer, vectors, 1, NOW) is not None
+
+
+def test_a_failed_retrain_stays_due(db, writer, vectors, embedded, monkeypatch):
+    async def fails(function, *args):
+        raise MemoryError
+
+    monkeypatch.setattr(retrain_module, "on_embedding_thread", fails)
+    labeled(embedded, writer)
+    loop, due = retrain_loop(db, vectors)
+
+    with pytest.raises(MemoryError):
+        asyncio.run(loop.run_pass())
+
+    assert list(due.times) == [1]
+
+
+def test_a_topic_changed_during_the_fit_retrains_again(
+    db, writer, vectors, embedded, monkeypatch
+):
+    labeled(embedded, writer)
+    loop, due = retrain_loop(db, vectors)
+
+    async def while_fitting(function, *args):
+        with transaction(writer):
+            writer.execute(
+                "INSERT INTO topics (user_id, name, description, keywords,"
+                " threshold, prototype) VALUES (1, 'T', '', '', 0.77, ?)",
+                (to_blob(X),),
+            )
+        return function(*args)
+
+    monkeypatch.setattr(retrain_module, "on_embedding_thread", while_fitting)
+
+    done = asyncio.run(loop.run_pass())
+
+    assert version(writer) == 1
+    assert list(due.times) == [1] and done.next_check == 0
+
+
+def test_reading_time_teaches_only_with_reading_activity(run, app, asgi_get):
+    async def body(db, headers):
+        item = add_item(db, add_source(db), 1)
+        due = app.state.retrain
+        headers = {**headers, "content-type": "application/json"}
+
+        async def send(method, path, change):
+            due.times.clear()
+            await asgi_get(app, path, headers, method, json.dumps(change).encode())
+            return set(due.times)
+
+        reading = f"/api/items/{item}/reading-time"
+        on = await send("POST", reading, {"seconds": 30})
+        await send("PATCH", "/api/settings", {"use_reading_activity": False})
+        off = await send("POST", reading, {"seconds": 30})
+        with transaction(db):
+            [topic] = db.execute(
+                "INSERT INTO topics (user_id, name, description, keywords,"
+                " threshold) VALUES (1, 'T', '', '', 0.77) RETURNING id"
+            ).fetchone()
+        deleted = await send("DELETE", f"/api/topics/{topic}", {})
+        return on, off, deleted
+
+    assert run(body) == ({1}, set(), {1})
