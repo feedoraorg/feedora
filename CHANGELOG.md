@@ -20,6 +20,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 - Search by Best match also finds articles by meaning, not only by their words: once the embedding model is loaded, the articles nearest the query are merged with the word matches. One found by meaning alone shows the beginning of its text, with nothing highlighted. Latest still lists word matches only.
 - Settings has a new Reading section, first in the menu, whose "Use reading activity for recommendations" switch chooses whether reading time and AI actions teach Top, or only 👍 and 👎; turned back on, it learns again from what you read next. Settings › Danger zone › Reset learned preferences, after a confirmation, makes Top forget what your reading activity taught it so far; 👍, 👎, topics and the reading statistics of your sources stay.
 - Automatic summaries, off by default: turned on in Settings › AI models & usage, Feedora summarizes your top unread articles of the last 7 days in the background with the Text generation model, best first and one per story, each a paid call, so the summary is there when you open the article. The System page says when they are paused, such as by a spending limit, until Text generation or its provider changes, and which articles the last check left out and why.
+- `feedora ranking-quality` prints, for each of the last 8 weeks, how many of the stories that arrived you read (opened and didn't leave right away) among Top's top 10% and among all of them, such as 9/13 (69%) and 40/125 (32%), and the ratio of the two (2.2x).
 
 ### Fixed
 

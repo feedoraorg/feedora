@@ -5,6 +5,7 @@ import http.client
 import os
 import sys
 import urllib.request
+from datetime import UTC, datetime
 from pathlib import Path
 
 import uvicorn
@@ -14,6 +15,7 @@ from feedora.auth.password_reset import reset_password
 from feedora.core.config import Config, ConfigError, load_config
 from feedora.core.logging import setup_logging
 from feedora.embeddings.state import reset_embeddings
+from feedora.ranking.quality import print_ranking_quality
 
 # `feedora dev` runs next to the Vite dev server, which serves the app and proxies /api.
 DEV_DEFAULTS = {
@@ -41,6 +43,11 @@ def main(argv: list[str] | None = None) -> int:
         " model after a restart",
     )
     commands.add_parser(
+        "ranking-quality",
+        help="print how often the top 10%% of stories were read against all"
+        " stories, for each of the last 8 weeks",
+    )
+    commands.add_parser(
         "healthcheck", help="exit with 0 if the running server is healthy, else 1"
     )
     args = parser.parse_args(argv)
@@ -60,6 +67,8 @@ def main(argv: list[str] | None = None) -> int:
         return reset_password(config)
     if args.command == "reset-embeddings":
         return reset_embeddings(config)
+    if args.command == "ranking-quality":
+        return print_ranking_quality(config, datetime.now(UTC))
     setup_logging(config.log_level)
 
     if args.command == "serve":

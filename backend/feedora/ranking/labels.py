@@ -17,7 +17,6 @@ the signal's age.
 import sqlite3
 from dataclasses import dataclass
 from datetime import datetime
-from weakref import WeakSet
 
 from feedora.core.settings import read_settings
 from feedora.items.reader import expected_seconds
@@ -25,8 +24,6 @@ from feedora.items.storage import decompress
 from feedora.ranking.resets import implicit_since
 
 HALF_LIFE_DAYS = 365
-# The connections that have `expected_seconds_z`.
-_registered: WeakSet[sqlite3.Connection] = WeakSet()
 
 # The first signal that counts, by precedence, then the reading verdicts. The
 # expected time is computed once, only for articles whose reading time decides.
@@ -79,7 +76,7 @@ class Label:
 
 def ranking_labels(db: sqlite3.Connection, user_id: int, now: datetime) -> list[Label]:
     """The user's labels, one per article that taught something, by article."""
-    db.create_function("expected_seconds_z", 1, _expected_seconds_z, deterministic=True)
+    with_expected_seconds(db)
     implicit = implicit_since(db, user_id)
     rows = db.execute(
         _LABELS + " ORDER BY item_id",
@@ -93,6 +90,12 @@ def ranking_labels(db: sqlite3.Connection, user_id: int, now: datetime) -> list[
         Label(item_id, bool(liked), weight * _decay(at, now))
         for item_id, liked, weight, at in rows
     ]
+
+
+def with_expected_seconds(db: sqlite3.Connection) -> sqlite3.Connection:
+    """The connection, with `expected_seconds_z(content_md_z)` in its SQL."""
+    db.create_function("expected_seconds_z", 1, _expected_seconds_z, deterministic=True)
+    return db
 
 
 def _expected_seconds_z(text_z: bytes | None) -> int:
