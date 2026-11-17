@@ -1,14 +1,21 @@
-"""`GET /api/items`: the article list of a view, newest first, 50 rows a page;
-`GET /api/items/{id}/neighbors`: the articles before and after one in a view.
+"""`GET /api/items`: the article list of a view, newest first, oldest first or
+Top, 50 rows a page; `GET /api/items/{id}/neighbors`: the articles before and
+after one in a view.
 
 Pages are cut by keyset: the cursor is the sort key of the page's last row, so
 articles that arrive while the user scrolls never shift or repeat rows. They
 show up on the next refresh, at the top.
+
+Top orders by the user's score (`item_scores`), best first, then the articles
+without one, newest first: a scored row's cursor is its (score, id), an
+unscored one's its (listed_at, id), as in Latest. A story's row is its
+best-ranked member in the view.
 """
 
 import base64
 import binascii
 import json
+import math
 import sqlite3
 from dataclasses import dataclass
 from enum import StrEnum
@@ -40,6 +47,22 @@ FIRST_IN_STORY = (
     " AND (m.listed_at, m.id) < (i.listed_at, i.id)))"
 )
 
+# In Top, member m of i's story ranks before it: scored before unscored, then
+# by (score, id), the unscored by (listed_at, id), newest first.
+FIRST_IN_TOP = (
+    "(msc.score IS NOT NULL AND (sc.score IS NULL"
+    " OR (msc.score, m.id) > (sc.score, i.id)))"
+    " OR (msc.score IS NULL AND sc.score IS NULL"
+    " AND (m.listed_at, m.id) > (i.listed_at, i.id))"
+)
+
+
+def score_join(i: str = "i", sc: str = "sc", kind: str = "LEFT JOIN") -> str:
+    """The user's score of article `i`, as `sc.score`, NULL without one; only
+    the scored articles with an inner join, and a CROSS JOIN keeps SQLite
+    from scanning the scores first."""
+    return f" {kind} item_scores {sc} ON {sc}.user_id = :user AND {sc}.item_id = {i}.id"
+
 
 class View(StrEnum):
     STREAM = "stream"  # every article
@@ -67,9 +90,10 @@ class Scope:
         return {"source": self.source, "match": self.match, "topic": self.topic}
 
 
-class Direction(StrEnum):
-    NEWEST = "newest"  # newest first, the default
-    OLDEST = "oldest"  # oldest first
+class ListOrder(StrEnum):
+    NEWEST = "newest"  # Latest, newest first, the default
+    OLDEST = "oldest"  # Latest, oldest first
+    TOP = "top"  # best score first, then the unscored, newest first
 
 
 Label = Literal["title_only", "pdf"]
@@ -130,14 +154,21 @@ async def list_items(
     view: View = View.STREAM,
     id: Annotated[int | None, Query(ge=1, le=MAX_ID)] = None,
     unread: bool = False,
-    order: Direction = Direction.NEWEST,
+    order: ListOrder = ListOrder.NEWEST,
     cursor: Annotated[str | None, Query(max_length=200)] = None,
 ) -> ItemPage:
     """One page of a view. `id` names the source of the source view, the saved
     search of the saved view or the topic of the topic view. `unread` keeps
-    only unread articles. `order` is the direction of the view's order."""
+    only unread articles. `order` is Latest's direction or Top, which Starred
+    ignores."""
     db = request.app.state.db.reader
-    after = decode_key(cursor, "cursor") if cursor else None
+    order = _order(view, order)
+    after = None
+    if cursor:
+        top = order is ListOrder.TOP
+        after = (
+            decode_position(cursor, "cursor") if top else decode_key(cursor, "cursor")
+        )
     with snapshot(db):
         scope = check_view(db, session.user_id, view, id)
         return find_page(db, session.user_id, view, scope, unread, order, after)
@@ -149,19 +180,19 @@ def find_page(
     view: View,
     scope: Scope,
     unread: bool,
-    order: Direction,
-    after: tuple[str, int] | None,
+    order: ListOrder,
+    after: tuple[str | float, int] | None,
 ) -> ItemPage:
+    if order is ListOrder.TOP:
+        return _top_page(db, user_id, view, scope, unread, after)
     # Only fixed fragments are joined into the SQL; values are bound.
     key, item, join, where = view_sql(view, scope, unread)
     where.extend(story_rows(view, scope, unread))
-    direction, beyond = ("ASC", ">") if order is Direction.OLDEST else ("DESC", "<")
+    direction, beyond = ("ASC", ">") if order is ListOrder.OLDEST else ("DESC", "<")
     if after:
         where.append(f"({key}, {item}) {beyond} (:key, :id)")
     rows = db.execute(
-        f"SELECT i.id, i.title, i.url, i.published_at, i.first_seen_at,"
-        f" i.content_from, s.read_at IS NOT NULL, s.starred_at IS NOT NULL, {key}"
-        f" FROM items i {join}"
+        f"SELECT {_COLUMNS}, {key} FROM items i {join}"
         f" {'WHERE ' + ' AND '.join(where) if where else ''}"
         f" ORDER BY {key} {direction}, {item} {direction} LIMIT :limit",
         {
@@ -173,6 +204,111 @@ def find_page(
             "limit": PAGE_SIZE + 1,
         },
     ).fetchall()
+    return _page(db, rows)
+
+
+_COLUMNS = (
+    "i.id, i.title, i.url, i.published_at, i.first_seen_at, i.content_from,"
+    " s.read_at IS NOT NULL, s.starred_at IS NOT NULL"
+)
+
+
+def _top_page(
+    db: sqlite3.Connection,
+    user_id: int,
+    view: View,
+    scope: Scope,
+    unread: bool,
+    after: tuple[str | float, int] | None,
+) -> ItemPage:
+    """A page of Top: the scored rows after the cursor, then, once they run
+    out, the unscored ones."""
+    rows = []
+    scored = after is None or isinstance(after[0], float)
+    if scored:
+        rows = _top_rows(db, user_id, view, scope, unread, True, after, PAGE_SIZE + 1)
+    if len(rows) <= PAGE_SIZE:
+        tail_after = None if scored else after
+        rows += _top_rows(
+            db,
+            user_id,
+            view,
+            scope,
+            unread,
+            False,
+            tail_after,
+            PAGE_SIZE + 1 - len(rows),
+        )
+    return _page(db, rows)
+
+
+def _top_rows(
+    db: sqlite3.Connection,
+    user_id: int,
+    view: View,
+    scope: Scope,
+    unread: bool,
+    scored: bool,
+    after: tuple[str | float, int] | None,
+    limit: int,
+    columns: str = _COLUMNS,
+    forward: bool = True,
+) -> list[tuple]:
+    """Top's rows after `after`: the scored ones by (score, id), or the
+    unscored ones by (listed_at, id), best or newest first, or the reverse when
+    not `forward`. The last column is the row's sort key."""
+    small = _small_scope(db, scope)
+    key, item, join, where = view_sql(view, scope, unread, from_scope=small)
+    where.extend(story_rows(view, scope, unread, top=True))
+    sort = "sc.score" if scored else key
+    if scored and (small or unread):
+        # Few articles: found first, from the scope or as the unread ones,
+        # then sorted by score. Following the scores would walk past all the
+        # others.
+        join += score_join(kind="CROSS JOIN")
+    elif scored:
+        # From the user's scores, best first (index item_scores_rank),
+        # stopping after a page.
+        join = score_join(kind="JOIN") + " " + join
+        item = "sc.item_id"
+    else:
+        join += score_join()
+        where.append("sc.score IS NULL")
+    beyond, direction = ("<", "DESC") if forward else (">", "ASC")
+    if after:
+        where.append(f"({sort}, {item}) {beyond} (:key, :id)")
+    return db.execute(
+        f"SELECT {columns}, {sort} FROM items i {join} WHERE {' AND '.join(where)}"
+        f" ORDER BY {sort} {direction}, {item} {direction} LIMIT :limit",
+        {
+            "user": user_id,
+            **scope.bound(),
+            "key": after[0] if after else None,
+            "id": after[1] if after else None,
+            "limit": limit,
+        },
+    ).fetchall()
+
+
+def _small_scope(db: sqlite3.Connection, scope: Scope) -> bool:
+    """Whether the scope holds under a tenth of the articles, which a page of
+    Top finds faster from the scope. A search's matches always count as few."""
+    if scope.match is not None:
+        return True
+    if scope.source is not None:
+        count = "SELECT count(*) FROM item_sources WHERE source_id = :source"
+    elif scope.topic is not None:
+        count = "SELECT count(*) FROM item_topics WHERE topic_id = :topic"
+    else:
+        return False
+    [size] = db.execute(count, scope.bound()).fetchone()
+    # The largest id stands for the number of articles, without counting them.
+    [articles] = db.execute("SELECT coalesce(max(id), 0) FROM items").fetchone()
+    return size * 10 < articles
+
+
+def _page(db: sqlite3.Connection, rows: list[tuple]) -> ItemPage:
+    """The page of up to PAGE_SIZE + 1 rows of `_COLUMNS` and the sort key."""
     page = rows[:PAGE_SIZE]
     ids = [row[0] for row in page]
     sources, more = sources_of(db, ids), more_sources_of(db, ids)
@@ -181,7 +317,7 @@ def find_page(
         items=[
             item_row(row, sources.get(row[0], []), more.get(row[0], 0)) for row in page
         ],
-        next_cursor=encode_key(last[8], last[0]) if last else None,
+        next_cursor=encode_key(last[-1], last[0]) if last else None,
         newest=newest_marker(db),
     )
 
@@ -194,12 +330,13 @@ async def item_neighbors(
     view: View = View.STREAM,
     id: Annotated[int | None, Query(ge=1, le=MAX_ID)] = None,
     unread: bool = False,
-    order: Direction = Direction.NEWEST,
+    order: ListOrder = ListOrder.NEWEST,
 ) -> Neighbors:
     """Previous and Next of an article opened by its URL, which the loaded list
     may not hold (pages away, or read in an Unread view): the articles around
     its place in the view, whether or not the view lists it."""
     db = request.app.state.db.reader
+    order = _order(view, order)
     with snapshot(db):
         scope = check_view(db, session.user_id, view, id)
         if (
@@ -207,6 +344,8 @@ async def item_neighbors(
             is None
         ):
             raise Problem(404, "not_found", "This article doesn't exist.")
+        if order is ListOrder.TOP:
+            return _top_neighbors(db, session.user_id, view, scope, unread, item_id)
         if view is View.STARRED:
             row = db.execute(
                 "SELECT starred_at FROM item_state"
@@ -222,9 +361,51 @@ async def item_neighbors(
         at = (row[0], item_id)
         newer = _beside(db, session.user_id, view, scope, unread, at, newer=True)
         older = _beside(db, session.user_id, view, scope, unread, at, newer=False)
-    if order is Direction.OLDEST:
+    if order is ListOrder.OLDEST:
         return Neighbors(previous=older, next=newer)
     return Neighbors(previous=newer, next=older)
+
+
+def _order(view: View, order: ListOrder) -> ListOrder:
+    """Starred, ordered by star time, has no Top."""
+    return (
+        ListOrder.NEWEST if view is View.STARRED and order is ListOrder.TOP else order
+    )
+
+
+def _top_neighbors(
+    db: sqlite3.Connection,
+    user_id: int,
+    view: View,
+    scope: Scope,
+    unread: bool,
+    item_id: int,
+) -> Neighbors:
+    """Previous and Next around an article's place in Top: its score, or its
+    listed_at among the unscored. Past the last scored row comes the first
+    unscored one, and the reverse."""
+    row = db.execute(
+        "SELECT sc.score, i.listed_at FROM items i"
+        + score_join()
+        + " WHERE i.id = :id",
+        {"user": user_id, "id": item_id},
+    ).fetchone()
+    score, listed_at = row
+    at = (score if score is not None else listed_at, item_id)
+
+    def beside(scored: bool, after: tuple | None, forward: bool) -> Neighbor | None:
+        found = _top_rows(
+            db, user_id, view, scope, unread, scored, after, 1, "i.id, i.title", forward
+        )
+        return Neighbor(id=found[0][0], title=found[0][1]) if found else None
+
+    if score is not None:
+        following = beside(True, at, True) or beside(False, None, True)
+        preceding = beside(True, at, False)
+    else:
+        following = beside(False, at, True)
+        preceding = beside(False, at, False) or beside(True, None, False)
+    return Neighbors(previous=preceding, next=following)
 
 
 def _beside(
@@ -256,13 +437,19 @@ def _beside(
 
 
 def view_sql(
-    view: View, scope: Scope, unread: bool, i: str = "i", s: str = "s"
+    view: View,
+    scope: Scope,
+    unread: bool,
+    i: str = "i",
+    s: str = "s",
+    from_scope: bool = False,
 ) -> tuple[str, str, str, list[str]]:
     """The sort key, item id, join and conditions that select a view's articles,
     as fixed SQL fragments, hidden articles left out. `i` and `s` name the
     items and item_state tables: the main query's `i` may be found from the
     search matches, another's is only checked against them. Values are bound
-    as :user, :source, :match and :topic."""
+    as :user, :source, :match and :topic. With `from_scope`, the articles are
+    found from their source or topic rather than checked against it."""
     if view is View.STARRED:
         key, item = f"{s}.starred_at", f"{s}.item_id"
         join = f"JOIN item_state {s} ON {s}.item_id = {i}.id AND {s}.user_id = :user"
@@ -282,14 +469,22 @@ def view_sql(
             f"{plus}{i}.id IN"
             " (SELECT rowid FROM items_fts WHERE items_fts MATCH :match)"
         )
-    if scope.source is not None:
+    if scope.source is not None and from_scope:
+        where.append(
+            f"{i}.id IN (SELECT item_id FROM item_sources WHERE source_id = :source)"
+        )
+    elif scope.source is not None:
         where.append(
             # EXISTS lets the scan follow the sort order and stop after a page,
             # however many articles the source has.
             "EXISTS (SELECT 1 FROM item_sources a"
             f" WHERE a.item_id = {i}.id AND a.source_id = :source)"
         )
-    if scope.topic is not None:
+    if scope.topic is not None and from_scope:
+        where.append(
+            f"{i}.id IN (SELECT item_id FROM item_topics WHERE topic_id = :topic)"
+        )
+    elif scope.topic is not None:
         # Its tags, model's and user's alike: as for a source, EXISTS lets
         # the scan follow the sort order and stop after a page.
         where.append(
@@ -301,21 +496,24 @@ def view_sql(
     return key, item, join, where
 
 
-def story_rows(view: View, scope: Scope, unread: bool) -> list[str]:
+def story_rows(view: View, scope: Scope, unread: bool, top: bool = False) -> list[str]:
     """The condition that keeps one row per story in a view of `view_sql`: the
     story's first member (its cluster id's article), or when the view doesn't
-    list it, the view's earliest member. Starred keeps every starred article,
-    since a star is the user's own choice."""
+    list it, the view's earliest member; in Top (`top`, with `score_join`'s
+    `sc`), its best-ranked member. Starred keeps every starred article, since
+    a star is the user's own choice."""
     if view is View.STARRED:
         return []
     _, _, join, where = view_sql(view, scope, unread, i="m", s="ms")
+    if top:
+        join += score_join("m", "msc")
     # Most articles are alone in their story: a look in the few stories with
     # several members spares them the search for another member.
     return [
         f"(NOT {IN_A_STORY} OR NOT EXISTS (SELECT 1 FROM items m {join}"
         " WHERE m.cluster_id = i.cluster_id AND m.id != i.id"
         f" AND {' AND '.join(where)}"
-        f" AND {FIRST_IN_STORY}))"
+        f" AND ({FIRST_IN_TOP if top else FIRST_IN_STORY})))"
     ]
 
 
@@ -428,7 +626,7 @@ def saved_scope(query: str, source_id: int | None) -> Scope:
 def encode_key(key: str | float, item_id: int) -> str:
     """A row's sort key and id, opaque to the client: a cursor gives the last row
     of a page, the status marker the newest article. A float key is a search
-    rank, which JSON gives back exactly."""
+    rank or a Top score, which JSON gives back exactly."""
     data = json.dumps([key, item_id], separators=(",", ":")).encode()
     return base64.urlsafe_b64encode(data).decode().rstrip("=")
 
@@ -437,6 +635,14 @@ def decode_key(token: str, name: str) -> tuple[str, int]:
     """The sort key and id of `encode_key`; parameter `name` sent the token."""
     match _decode(token):
         case (str(key), item_id):
+            return key, item_id
+    raise _not_ours(name)
+
+
+def decode_position(token: str, name: str) -> tuple[str | float, int]:
+    """A Top cursor: a score and id, or among the unscored, a sort key and id."""
+    match _decode(token):
+        case (str(key) | float(key), item_id):
             return key, item_id
     raise _not_ours(name)
 
@@ -454,7 +660,11 @@ def _decode(token: str) -> tuple[object, int] | None:
         data = base64.urlsafe_b64decode(token + "=" * (-len(token) % 4))
         match json.loads(data):
             case [key, int(item_id)] if (
-                not isinstance(item_id, bool) and 0 < item_id <= MAX_ID
+                not isinstance(item_id, bool)
+                and 0 < item_id <= MAX_ID
+                # JSON from Python reads NaN and Infinity, which SQLite
+                # can't compare.
+                and not (isinstance(key, float) and not math.isfinite(key))
             ):
                 return key, item_id
     except (binascii.Error, ValueError):

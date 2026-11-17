@@ -73,8 +73,6 @@ export type DeletePreview = {
 	starred: number;
 };
 
-export type Direction = "newest" | "oldest";
-
 export type DiscussionSummary = {
 	text: string;
 	lang: string;
@@ -217,6 +215,8 @@ export type JobProgress = {
 export type LeftStory = {
 	read: boolean;
 };
+
+export type ListOrder = "newest" | "oldest" | "top";
 
 export type Login = {
 	username: string;
@@ -780,7 +780,7 @@ export interface paths {
 				view?: View;
 				id?: number | null;
 				unread?: boolean;
-				order?: Direction;
+				order?: ListOrder;
 				cursor?: string | null;
 			};
 			body: never;
@@ -796,7 +796,7 @@ export interface paths {
 				view?: View;
 				id?: number | null;
 				unread?: boolean;
-				order?: Direction;
+				order?: ListOrder;
 			};
 			body: never;
 			response: Neighbors;
