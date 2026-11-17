@@ -14,6 +14,7 @@ import { IconButton } from "../../ui/IconButton";
 import {
 	AlertIcon,
 	ArrowLeftIcon,
+	BookOpenIcon,
 	GlobeIcon,
 	PaletteIcon,
 	PlugIcon,
@@ -58,6 +59,7 @@ export type SettingsPageProps = {
 };
 
 const ICONS: Record<Section, () => ReactNode> = {
+	reading: BookOpenIcon,
 	sources: RssIcon,
 	providers: PlugIcon,
 	models: SparklesIcon,

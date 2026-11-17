@@ -23,7 +23,10 @@ const PRESETS = { mobile: mobileConfig, desktop: desktopConfig };
 // The pages and the presets each runs in. Add the reader as it ships.
 const RUNS: { path: string; presets: (keyof typeof PRESETS)[] }[] = [
 	{ path: "/", presets: ["mobile", "desktop"] },
-	{ path: "/settings", presets: ["mobile", "desktop"] },
+	// A phone opens on the menu, a wide screen on the first section: Sources &
+	// filters, the heaviest, is measured there instead.
+	{ path: "/settings", presets: ["mobile"] },
+	{ path: "/settings#sources", presets: ["desktop"] },
 ];
 
 // Lighthouse reports times in milliseconds. LCP: the home-network aim.

@@ -13,10 +13,20 @@ import { Group, Row } from "./Rows";
 import styles from "./Settings.module.css";
 import { isResetConfirmed } from "./sections";
 
-/** Delete AI outputs and Reset Feedora. */
+/** Reset learned preferences, Delete AI outputs and Reset Feedora. */
 export function DangerZoneSection() {
 	return (
 		<Group>
+			<Row label={t("preferences.title")} help={t("preferences.help")}>
+				{() => (
+					<DialogTrigger>
+						<Button variant="danger">{t("preferences.title")}</Button>
+						<Dialog title={t("preferences.confirmTitle")} role="alertdialog">
+							{(close) => <ResetPreferences onDone={close} />}
+						</Dialog>
+					</DialogTrigger>
+				)}
+			</Row>
 			<Row label={t("aiOutputs.title")} help={t("aiOutputs.help")}>
 				{() => (
 					<DialogTrigger>
@@ -38,6 +48,37 @@ export function DangerZoneSection() {
 				)}
 			</Row>
 		</Group>
+	);
+}
+
+/** What goes and what stays, then Reset. Nothing is deleted: the reading
+    activity recorded so far no longer counts. */
+function ResetPreferences({ onDone }: { onDone: () => void }) {
+	const { locale } = useLocale();
+	const reset = useMutation({
+		mutationFn: () => api("post", "/api/settings/reset-preferences"),
+		networkMode: "always",
+		onSuccess: () => {
+			onDone();
+			showToast(t("preferences.done"));
+		},
+	});
+	const error = reset.isError ? messageOf(reset.error, locale) : null;
+	return (
+		<div className={styles.form}>
+			<p>{t("preferences.text")}</p>
+			{error && <FormError>{error}</FormError>}
+			<DialogActions>
+				<Button onPress={onDone}>{t("dialog.cancel")}</Button>
+				<Button
+					variant="danger"
+					isPending={reset.isPending}
+					onPress={() => reset.mutate()}
+				>
+					{t("preferences.reset")}
+				</Button>
+			</DialogActions>
+		</div>
 	);
 }
 

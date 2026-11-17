@@ -18,6 +18,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 - Why this article? in the reader's ⋯ menu, or `y`, gives up to 3 reasons for the article's rank in plain words, such as "Matches Security" or "Similar to 3 articles you liked" with those articles' titles. The score itself is never shown.
 - More like this in the reader's ⋯ menu lists the 20 articles nearest it across the whole archive, most similar first and one per story, leaving out its own story, as a list of its own ("Like: <title>") that Previous and Next follow.
 - Search by Best match also finds articles by meaning, not only by their words: once the embedding model is loaded, the articles nearest the query are merged with the word matches. One found by meaning alone shows the beginning of its text, with nothing highlighted. Latest still lists word matches only.
+- Settings has a new Reading section, first in the menu, whose "Use reading activity for recommendations" switch chooses whether reading time and AI actions teach Top, or only 👍 and 👎; turned back on, it learns again from what you read next. Settings › Danger zone › Reset learned preferences, after a confirmation, makes Top forget what your reading activity taught it so far; 👍, 👎, topics and the reading statistics of your sources stay.
 
 ### Fixed
 

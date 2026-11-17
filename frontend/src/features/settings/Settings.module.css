@@ -55,6 +55,7 @@
 .card {
 	border: 1px solid var(--color-border);
 	border-radius: var(--radius-lg);
+	container-type: inline-size;
 }
 
 /* Cards of their own, such as the filter rules. */
@@ -101,6 +102,15 @@
 	flex: none;
 	max-inline-size: 100%;
 	min-inline-size: 10rem;
+}
+
+/* Wide enough for every control to sit beside its text: the controls line up
+   on the right. Narrower, a control may go under its text, at its start. */
+@container (width >= 36rem) {
+	.control {
+		display: flex;
+		justify-content: flex-end;
+	}
 }
 
 .value {

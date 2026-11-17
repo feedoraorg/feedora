@@ -6,6 +6,7 @@ import { applyLanguage } from "../../lib/language";
 import { Button, DownloadButton } from "../../ui/Button";
 import { SegmentedControl } from "../../ui/SegmentedControl";
 import { Select } from "../../ui/Select";
+import { Switch } from "../../ui/Switch";
 import { showToast } from "../../ui/toasts";
 import { ModelsSection } from "../ai/ModelsSection";
 import { ProvidersSection } from "../ai/ProvidersSection";
@@ -81,6 +82,24 @@ export function SectionContent({
 				onChange={onChange}
 				onSaved={onSaved}
 			/>
+		);
+	}
+
+	if (section === "reading") {
+		return (
+			<Group>
+				<Row label={t("reading.activity")} help={t("reading.activityHelp")}>
+					{(labels) => (
+						<Switch
+							{...labels}
+							isSelected={settings.use_reading_activity}
+							onChange={(use_reading_activity) =>
+								onChange({ use_reading_activity })
+							}
+						/>
+					)}
+				</Row>
+			</Group>
 		);
 	}
 

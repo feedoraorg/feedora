@@ -6,6 +6,7 @@ import { DEFAULT_SETTINGS, serveStatus } from "./status";
 const DESKTOP = { width: 1280, height: 800 };
 const PHONE = { width: 412, height: 800 };
 const SECTIONS = {
+	reading: "Reading",
 	sources: "Sources & filters",
 	appearance: "Appearance",
 	language: "Language and region",
@@ -92,6 +93,7 @@ test("a wide screen shows the menu beside the first section", async ({
 	await open(page, "/settings");
 	await expect(page).toHaveTitle("Settings · Feedora");
 	await expect(menu(page).getByRole("link")).toHaveText([
+		"Reading",
 		"Sources & filters",
 		"AI providers",
 		"AI models & usage",
@@ -101,10 +103,10 @@ test("a wide screen shows the menu beside the first section", async ({
 		"Danger zone",
 	]);
 	await expect(
-		menu(page).getByRole("link", { name: "Sources & filters" }),
+		menu(page).getByRole("link", { name: "Reading" }),
 	).toHaveAttribute("aria-current", "page");
-	await expect(section(page, "Sources & filters")).toContainText(
-		"Fetch interval",
+	await expect(section(page, "Reading")).toContainText(
+		"Use reading activity for recommendations",
 	);
 
 	await menu(page).getByRole("link", { name: "Appearance" }).click();
@@ -119,7 +121,7 @@ test("a phone shows the menu, then the section in its place", async ({
 	await page.setViewportSize(PHONE);
 	await open(page, "/settings");
 	await expect(menu(page)).toBeVisible();
-	await expect(section(page, "Sources & filters")).toBeHidden();
+	await expect(section(page, "Reading")).toBeHidden();
 	await expect(menu(page).locator("[aria-current]")).toHaveCount(0);
 
 	await menu(page).getByRole("link", { name: "Appearance" }).click();
@@ -134,7 +136,7 @@ test("a phone shows the menu, then the section in its place", async ({
 	await expect(page).toHaveURL("/settings");
 	// Behind the menu, the first section isn't rendered: it would slow the
 	// page's load.
-	await expect(page.getByText("Fetch interval")).toHaveCount(0);
+	await expect(page.getByText("Use reading activity")).toHaveCount(0);
 	await expect(
 		menu(page).getByRole("link", { name: "Appearance" }),
 	).toBeFocused();
@@ -148,7 +150,7 @@ test("an unknown section shows the first one on a wide screen", async ({
 }) => {
 	await page.setViewportSize(DESKTOP);
 	await open(page, "/settings#nothing");
-	await expect(section(page, "Sources & filters")).toBeVisible();
+	await expect(section(page, "Reading")).toBeVisible();
 });
 
 test("the theme and reader size apply at once and on the next start", async ({
@@ -278,6 +280,25 @@ test("System follows the device again", async ({ page }) => {
 	await expect(
 		page.locator('meta[name="theme-color"][data-scheme="light"]'),
 	).toHaveAttribute("media", "(prefers-color-scheme: light)");
+});
+
+test("reading activity for recommendations turns off and on", async ({
+	page,
+}) => {
+	await page.setViewportSize(DESKTOP);
+	const changes = await open(page, "/settings#reading");
+	const activity = page.getByRole("switch", {
+		name: "Use reading activity for recommendations",
+	});
+	await expect(activity).toBeChecked();
+	await activity.press("Space");
+	await expect(activity).not.toBeChecked();
+	await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+	await activity.press("Space");
+	await expect(activity).toBeChecked();
+	await expect
+		.poll(() => changes)
+		.toEqual([{ use_reading_activity: false }, { use_reading_activity: true }]);
 });
 
 test("the fetch interval saves at once", async ({ page }) => {
