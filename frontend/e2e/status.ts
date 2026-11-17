@@ -52,6 +52,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	keep_text_days: 0,
 	theme: "system",
 	reader_size: "m",
+	use_reading_activity: true,
 	interface_language: "auto",
 	region: "auto",
 	hour_cycle: "auto",

@@ -20,6 +20,7 @@ DEFAULTS = {
     "keep_text_days": 0,
     "theme": "system",
     "reader_size": "m",
+    "use_reading_activity": True,
     "interface_language": "auto",
     "region": "auto",
     "hour_cycle": "auto",
@@ -229,3 +230,14 @@ def test_the_locale_parts_are_the_users_and_auto_by_default(run, app, asgi_get):
         (1, "interface_language", '"fr"'),
         (1, "region", '"FR"'),
     ]
+
+
+def test_use_reading_activity_round_trips(run, app, asgi_get):
+    async def body(db, headers):
+        off = await send(
+            app, asgi_get, headers, "PATCH", {"use_reading_activity": False}
+        )
+        return off, await send(app, asgi_get, headers, "GET")
+
+    off, read = run(body)
+    assert off == read == (200, {**DEFAULTS, "use_reading_activity": False})

@@ -393,6 +393,12 @@ export type ProviderChange = {
 	api_key?: string | null;
 };
 
+export type RankingSignals = {
+	feedback: number;
+	reading: number;
+	ai_actions: number;
+};
+
 export type ReadingTime = {
 	seconds: number;
 };
@@ -489,6 +495,7 @@ export type Settings = {
 	ai_output_language: "interface" | OutputLanguage;
 	theme: "system" | "light" | "dark";
 	reader_size: "s" | "m" | "l";
+	use_reading_activity: boolean;
 	interface_language: "auto" | "en" | "fr";
 	region: "auto" | string;
 	hour_cycle: "auto" | "h12" | "h23";
@@ -500,6 +507,7 @@ export type SettingsChange = {
 	ai_output_language?: "interface" | OutputLanguage | null;
 	theme?: "system" | "light" | "dark" | null;
 	reader_size?: "s" | "m" | "l" | null;
+	use_reading_activity?: boolean | null;
 	interface_language?: "auto" | "en" | "fr" | null;
 	region?: "auto" | string | null;
 	hour_cycle?: "auto" | "h12" | "h23" | null;
@@ -1173,6 +1181,28 @@ export interface paths {
 			query: never;
 			body: SettingsChange;
 			response: Settings;
+		};
+	};
+	"/api/settings/reset-preferences": {
+		post: {
+			path: never;
+			query: never;
+			body: never;
+			response: null;
+		};
+	};
+	"/api/settings/ranking-signals": {
+		get: {
+			path: never;
+			query: never;
+			body: never;
+			response: RankingSignals;
+		};
+		delete: {
+			path: never;
+			query: never;
+			body: never;
+			response: null;
 		};
 	};
 	"/api/providers": {

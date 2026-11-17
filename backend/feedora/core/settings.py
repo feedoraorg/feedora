@@ -10,7 +10,7 @@ so a change applies at once, without a restart.
 import json
 import logging
 import sqlite3
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Request
@@ -24,6 +24,7 @@ from pydantic import (
 
 from feedora.auth.sessions import Session, require_session
 from feedora.core.db import transaction
+from feedora.ranking.resets import set_implicit_since
 
 router = APIRouter()
 log = logging.getLogger(__name__)
@@ -94,6 +95,8 @@ class Settings(BaseModel):
     # The signed-in user's.
     theme: Theme = "system"
     reader_size: ReaderSize = "m"
+    # Reading time and AI actions teach the ranking; off, only 👍/👎 do.
+    use_reading_activity: bool = True
     # The formatting locale's parts; "auto" is resolved on each device.
     interface_language: InterfaceLanguage = "auto"
     region: Region = "auto"
@@ -117,6 +120,7 @@ class SettingsChange(BaseModel):
     ai_output_language: AiOutputLanguage | None = None
     theme: Theme | None = None
     reader_size: ReaderSize | None = None
+    use_reading_activity: bool | None = None
     interface_language: InterfaceLanguage | None = None
     region: Region | None = None
     hour_cycle: HourCycle | None = None
@@ -160,6 +164,12 @@ def save_settings(db: sqlite3.Connection, user_id: int, change: SettingsChange) 
     """Store the given settings, in one transaction."""
     values = change.model_dump(mode="json", exclude_none=True)
     with transaction(db):
+        if (
+            change.use_reading_activity
+            and not read_settings(db, user_id).use_reading_activity
+        ):
+            # Turned back on: what was recorded while off doesn't count.
+            set_implicit_since(db, user_id, datetime.now(UTC))
         db.executemany(
             "INSERT INTO settings (user_id, key, value_json) VALUES (?, ?, ?)"
             " ON CONFLICT (ifnull(user_id, 0), key)"
