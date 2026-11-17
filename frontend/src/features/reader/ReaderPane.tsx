@@ -355,7 +355,8 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 								/>
 							)}
 							<strong dir="auto">{nameOf(first)}</strong>
-							{others.length > 0 && (
+							{/* In a story, the card's "This article" line names them. */}
+							{others.length > 0 && item.story.length === 0 && (
 								<span>
 									{t("reader.alsoOn", {
 										sources: others.map(nameOf).join(", "),

@@ -618,6 +618,23 @@
 	white-space: nowrap;
 }
 
+/* The open article's line has no title to make room for: its sources, which
+   the source line under the title leaves to it, wrap rather than being cut,
+   "This article" following them as text. */
+.storyNode[data-current] {
+	display: block;
+	padding-block: calc((var(--row) - 1lh) / 2);
+
+	& > .storySources {
+		display: inline;
+		white-space: normal;
+	}
+
+	& > .storyCurrent {
+		margin-inline-start: var(--space-2);
+	}
+}
+
 .storyCurrent {
 	color: var(--color-text);
 	font-weight: var(--weight-semibold);

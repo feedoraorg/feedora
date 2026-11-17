@@ -19,7 +19,8 @@ const SOURCE: Source = {
 	icon_url: null,
 };
 
-// The open article joined Ars Technica's story, then Hacker News joined it.
+// The open article, also on Lobsters, joined Ars Technica's story, then
+// Hacker News joined it.
 const MEMBERS: StoryMember[] = [
 	{
 		id: 2,
@@ -35,7 +36,10 @@ const MEMBERS: StoryMember[] = [
 		first_seen_at: "2026-11-03T09:45:00Z",
 		read: true,
 		current: true,
-		sources: [{ id: 1, title: "Le Monde" }],
+		sources: [
+			{ id: 1, title: "Le Monde" },
+			{ id: 4, title: "Lobsters, the computing-focused community" },
+		],
 	},
 	{
 		id: 3,
@@ -57,6 +61,12 @@ function item(story: StoryMember[]): Item {
 		first_seen_at: "2026-11-03T09:45:00Z",
 		sources: [
 			{ id: 1, title: "Le Monde", comments_url: null, comments_site: null },
+			{
+				id: 4,
+				title: "Lobsters, the computing-focused community",
+				comments_url: null,
+				comments_site: null,
+			},
 		],
 		text: "Le noyau consomme moins d'énergie en veille.",
 		content_from: "page",
@@ -125,15 +135,31 @@ test("the reader shows the story as a tree and unlinks its articles", async ({
 	await page.goto("/item/1");
 	const story = page.getByRole("region", { name: /^Covered by/ });
 	await expect(
-		story.getByRole("heading", { name: "Covered by 3 sources" }),
+		story.getByRole("heading", { name: "Covered by 4 sources" }),
 	).toBeVisible();
+	// The article's own feeds are on its line in the story, not twice.
+	const article = page.getByRole("region", { name: "Article", exact: true });
+	await expect(article).not.toContainText("also on");
 	// The lead, then the articles that joined it, this one among them.
 	const lead = story.getByRole("listitem").first();
 	await expect(lead.locator(":scope > div")).toContainText("Ars Technica");
 	await expect(lead.getByRole("listitem")).toHaveCount(2);
 	await expect(lead.getByRole("listitem").first()).toContainText(
-		"Le MondeThis article",
+		"Le Monde, Lobsters, the computing-focused communityThis article",
 	);
+	// They wrap rather than being cut, as they did under the title.
+	const current = lead
+		.getByRole("listitem")
+		.first()
+		.getByText("Le Monde, Lobsters, the computing-focused community");
+	// Not cut: an inline box can't clip its text, a block one mustn't.
+	expect(
+		await current.evaluate(
+			(node) =>
+				getComputedStyle(node).display === "inline" ||
+				node.scrollWidth <= node.clientWidth,
+		),
+	).toBe(true);
 	await expect(story.getByRole("link")).toHaveCount(2);
 	await expect(
 		story.getByRole("link", { name: "Kernel 6.18 is out" }),
@@ -152,7 +178,7 @@ test("the reader shows the story as a tree and unlinks its articles", async ({
 	expect(split).toEqual([3]);
 	await expect(page.getByText("Unlinked from this story.")).toBeVisible();
 	await expect(
-		story.getByRole("heading", { name: "Covered by 2 sources" }),
+		story.getByRole("heading", { name: "Covered by 3 sources" }),
 	).toBeFocused();
 	// Unlinking the lead leaves this article alone: no story to show.
 	await story
@@ -161,6 +187,10 @@ test("the reader shows the story as a tree and unlinks its articles", async ({
 		})
 		.click();
 	await expect(story).toHaveCount(0);
+	// Alone, the article names its other feeds on its source line again.
+	await expect(article).toContainText(
+		"Le Monde· also on Lobsters, the computing-focused community",
+	);
 	await expect(
 		page.getByRole("heading", { level: 2, name: /^Le noyau Linux/ }),
 	).toBeFocused();

@@ -68,7 +68,10 @@ export function StoryList({
 
 	function node(member: StoryMember) {
 		return (
-			<div className={styles.storyNode}>
+			<div
+				className={styles.storyNode}
+				data-current={member.current || undefined}
+			>
 				<span className={styles.storySources} dir="auto">
 					{member.sources.map(nameOf).join(", ")}
 				</span>
