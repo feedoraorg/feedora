@@ -5,9 +5,12 @@ import type { Counts, Item, ItemPage, Status } from "../../lib/apiTypes";
 
 export const ITEMS_KEY = ["items"] as const;
 
+/** The query key of every article the reader has loaded. */
+export const ITEM_KEY = ["item"] as const;
+
 /** The query key of one article, as the reader shows it. */
 export function itemKey(id: number) {
-	return ["item", id] as const;
+	return [...ITEM_KEY, id] as const;
 }
 
 export type ItemPatch = Partial<Pick<Item, "read" | "starred" | "feedback">>;

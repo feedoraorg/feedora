@@ -24,6 +24,7 @@ from feedora.items.listing import MAX_ID
 from feedora.items.reader import ItemId
 from feedora.items.state import check_item
 from feedora.stories.members import StorySource, sources
+from feedora.topics.article import ItemTopic, article_topics
 from feedora.topics.loop import RETAG_JOB
 from feedora.topics.routes import Description, Keywords, Name
 from feedora.topics.tagging import definition, set_example
@@ -35,13 +36,6 @@ router = APIRouter()
 # The preview's articles: the best matches first seen this recently.
 PREVIEW_ROWS = 20
 PREVIEW_WINDOW = timedelta(days=30)
-
-
-class ItemTopic(BaseModel):
-    id: int
-    name: str
-    # Added by the user, or tagged by the model.
-    by_user: bool
 
 
 class TopicChoice(BaseModel):
@@ -86,15 +80,7 @@ async def choose_topic(
             raise Problem(404, "not_found", "This topic doesn't exist.")
         set_example(db, body.topic_id, item_id, body.belongs)
     request.app.state.jobs.wake(RETAG_JOB)
-    return [
-        ItemTopic(id=topic_id, name=name, by_user=source == "user")
-        for topic_id, name, source in db.execute(
-            "SELECT t.id, t.name, it.source FROM item_topics it"
-            " JOIN topics t ON t.id = it.topic_id"
-            " WHERE it.item_id = ? AND t.user_id = ? ORDER BY t.name COLLATE NOCASE",
-            (item_id, session.user_id),
-        )
-    ]
+    return article_topics(db, session.user_id, item_id)
 
 
 @router.post("/topics/preview")

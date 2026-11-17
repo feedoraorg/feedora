@@ -22,6 +22,7 @@ from feedora.items.extraction import plain_text
 from feedora.items.listing import MAX_ID
 from feedora.items.storage import decompress
 from feedora.stories.members import StoryMember, story_members
+from feedora.topics.article import ItemTopic, article_topics
 
 router = APIRouter()
 
@@ -84,6 +85,8 @@ class Item(BaseModel):
     discussion_summary: DiscussionSummary | None
     # Its story's visible articles, itself included, the lead first.
     story: list[StoryMember]
+    # The user's topics it has, by name.
+    topics: list[ItemTopic]
 
 
 @router.get("/items/{item_id}")
@@ -165,6 +168,7 @@ def find_item(db: sqlite3.Connection, user_id: int, item_id: int) -> Item:
         has_discussion=bool(threads_of(db, item_id)),
         discussion_summary=discussion_summary(db, item_id, language),
         story=story_members(db, user_id, item_id),
+        topics=article_topics(db, user_id, item_id),
     )
 
 

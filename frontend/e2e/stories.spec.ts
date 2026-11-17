@@ -72,6 +72,7 @@ function item(story: StoryMember[]): Item {
 		has_discussion: false,
 		discussion_summary: null,
 		story,
+		topics: [],
 	};
 }
 

@@ -414,7 +414,7 @@ test("a picked model closes the list, and Clear empties the field", async ({
 	await expect(model).toHaveAttribute("aria-expanded", "false");
 	await expect.poll(() => sent.length).toBe(1);
 
-	const clear = text.getByRole("button", { name: "Clear model" });
+	const _clear = text.getByRole("button", { name: "Clear model" });
 	// Half typed, then cleared: nothing of it is saved.
 	await model.fill("gpt-5-mi");
 	// With the list open, React Aria hides the rest from screen readers: the

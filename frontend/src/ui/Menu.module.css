@@ -35,6 +35,13 @@
 	}
 }
 
+.check {
+	display: inline-grid;
+	flex: none;
+	inline-size: var(--space-6);
+	color: var(--color-accent);
+}
+
 .separator {
 	margin: var(--space-1) 0;
 	border: 0;

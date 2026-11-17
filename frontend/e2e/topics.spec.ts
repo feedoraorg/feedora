@@ -1,5 +1,11 @@
 import { expect, type Page, test } from "@playwright/test";
-import type { Item, SavedSearch, Status, Topic } from "../src/lib/apiTypes";
+import type {
+	Item,
+	ItemTopic,
+	SavedSearch,
+	Status,
+	Topic,
+} from "../src/lib/apiTypes";
 import { expectAccessibleInBothSchemes } from "./axe";
 import { isStatus, serveStatus, status } from "./status";
 
@@ -45,6 +51,7 @@ const ARTICLE: Item = {
 	has_discussion: false,
 	discussion_summary: null,
 	story: [],
+	topics: [],
 };
 
 /** Serves the topics and a saved search, Kernel and Rust each counted 3
@@ -591,4 +598,222 @@ test("a marked article deleted meanwhile keeps the draft and says so", async ({
 	// The preview loads again without it.
 	await expect(rows).toHaveCount(2);
 	await expect(dialog.getByRole("img", { name: "Belongs" })).toHaveCount(0);
+});
+
+/** Serves the article with Kernel, tagged by the model, and answers its topic
+    changes with `answer`; records them. */
+async function serveArticleTopics(
+	page: Page,
+	answer: (topics: ItemTopic[]) => { status: number; json: unknown } = (
+		topics,
+	) => ({ status: 200, json: topics }),
+) {
+	await serveTopics(page, [...TOPICS]);
+	let topics: ItemTopic[] = [
+		{ id: KERNEL.id, name: KERNEL.name, by_user: false },
+	];
+	await page.route(/\/api\/items\/1$/, (route) =>
+		route.fulfill({ json: { ...ARTICLE, topics } }),
+	);
+	const choices: unknown[] = [];
+	await page.route(/\/api\/items\/1\/topics$/, (route) => {
+		const choice = route.request().postDataJSON();
+		choices.push(choice);
+		const chosen = TOPICS.find((topic) => topic.id === choice.topic_id);
+		// By name, as the server sorts them.
+		const next = (
+			choice.belongs
+				? [
+						...topics,
+						{ id: choice.topic_id, name: chosen?.name ?? "", by_user: true },
+					]
+				: topics.filter((topic) => topic.id !== choice.topic_id)
+		).sort((a, b) => a.name.localeCompare(b.name));
+		const { status, json } = answer(next);
+		if (status < 400) topics = next;
+		return route.fulfill(
+			status < 400
+				? { status, json }
+				: { status, contentType: "application/problem+json", json },
+		);
+	});
+	return choices;
+}
+
+function articleOf(page: Page) {
+	return page.getByRole("region", { name: "Article", exact: true });
+}
+
+test("the reader lists the article's topics; × removes one", async ({
+	page,
+}) => {
+	const choices = await serveArticleTopics(page);
+	await page.goto("/item/1");
+	const topics = articleOf(page).getByRole("list", { name: "Topics" });
+	await expect(topics).toContainText(KERNEL.name);
+	await expectAccessibleInBothSchemes(page, { screenshot: "reader-topics" });
+	await topics
+		.getByRole("button", { name: `Remove the topic ${KERNEL.name}` })
+		.click();
+	await expect(topics.getByRole("listitem")).toHaveCount(0);
+	expect(choices).toEqual([{ topic_id: KERNEL.id, belongs: false }]);
+});
+
+test("+ Topic opens a picker that checks the article's topics", async ({
+	page,
+}) => {
+	const choices = await serveArticleTopics(page);
+	await page.goto("/item/1");
+	await articleOf(page).getByRole("button", { name: "Add a topic" }).click();
+	const picker = page.getByRole("menu", { name: "Add a topic" });
+	await expect(
+		picker.getByRole("menuitemcheckbox", { name: KERNEL.name }),
+	).toHaveAttribute("aria-checked", "true");
+	const climate = picker.getByRole("menuitemcheckbox", { name: "Climate" });
+	await expect(climate).toHaveAttribute("aria-checked", "false");
+	await expectAccessibleInBothSchemes(page, { screenshot: "topic-picker" });
+	await climate.click();
+	await expect(climate).toHaveAttribute("aria-checked", "true");
+	await page.keyboard.press("Escape");
+	await expect(
+		articleOf(page).getByRole("list", { name: "Topics" }).getByRole("listitem"),
+	).toHaveText(["Climate", KERNEL.name]);
+	expect(choices).toEqual([{ topic_id: 7, belongs: true }]);
+});
+
+test("Edit topics in the ⋯ menu opens the same picker", async ({ page }) => {
+	await serveArticleTopics(page);
+	await page.goto("/item/1");
+	await page.getByRole("button", { name: "More actions" }).click();
+	await page.getByRole("menuitem", { name: "Edit topics" }).click();
+	await expect(page.getByRole("menu", { name: "Add a topic" })).toBeVisible();
+	await expect(
+		page.getByRole("menuitemcheckbox", { name: KERNEL.name }),
+	).toHaveAttribute("aria-checked", "true");
+});
+
+test("a topic change the server refuses goes back, and says so", async ({
+	page,
+}) => {
+	await serveArticleTopics(page, () => ({
+		status: 500,
+		json: { code: "internal_error", detail: "Internal error" },
+	}));
+	await page.goto("/item/1");
+	const topics = articleOf(page).getByRole("list", { name: "Topics" });
+	await topics
+		.getByRole("button", { name: `Remove the topic ${KERNEL.name}` })
+		.click();
+	await expect(
+		page.getByText("Couldn't change the article's topics."),
+	).toBeVisible();
+	await expect(topics).toContainText(KERNEL.name);
+});
+
+test("the picker opens on the article's topic from the keyboard, and gives focus back", async ({
+	page,
+}) => {
+	await serveArticleTopics(page);
+	await page.goto("/item/1");
+	const add = articleOf(page).getByRole("button", { name: "Add a topic" });
+	await expect(add).toHaveAttribute("aria-haspopup", "true");
+	await add.focus();
+	await page.keyboard.press("Enter");
+	await expect(add).toHaveAttribute("aria-expanded", "true");
+	await expect(
+		page.getByRole("menuitemcheckbox", { name: KERNEL.name }),
+	).toBeFocused();
+	await page.keyboard.press("ArrowUp");
+	await expect(
+		page.getByRole("menuitemcheckbox", { name: "Climate" }),
+	).toBeFocused();
+	await page.keyboard.press("Escape");
+	await expect(add).toBeFocused();
+});
+
+test("closing the picker opened from the ⋯ menu keeps the focus", async ({
+	page,
+}) => {
+	await serveArticleTopics(page);
+	await page.goto("/item/1");
+	await page.getByRole("button", { name: "More actions" }).click();
+	await page.getByRole("menuitem", { name: "Edit topics" }).click();
+	await expect(page.getByRole("menu", { name: "Add a topic" })).toBeVisible();
+	await page.keyboard.press("Escape");
+	await expect(page.getByRole("menu", { name: "Add a topic" })).toBeHidden();
+	// Back on ⋯, or on "+ Topic" when ⋯ hadn't taken it back yet: never lost.
+	await expect
+		.poll(() =>
+			page.evaluate(() => document.activeElement?.getAttribute("aria-label")),
+		)
+		.toMatch(/^(More actions|Add a topic)$/);
+});
+
+test("removing a topic with × keeps the focus in the topics", async ({
+	page,
+}) => {
+	await serveArticleTopics(page);
+	await page.goto("/item/1");
+	const topics = articleOf(page).getByRole("list", { name: "Topics" });
+	await topics
+		.getByRole("button", { name: `Remove the topic ${KERNEL.name}` })
+		.focus();
+	await page.keyboard.press("Enter");
+	await expect(topics.getByRole("listitem")).toHaveCount(0);
+	await expect(
+		articleOf(page).getByRole("button", { name: "Add a topic" }),
+	).toBeFocused();
+});
+
+test("two refused changes in a row each undo only their own", async ({
+	page,
+}) => {
+	const choices = await serveArticleTopics(page, () => ({
+		status: 500,
+		json: { code: "internal_error", detail: "Internal error" },
+	}));
+	// Both are chosen before the first answer comes.
+	await page.route(/\/api\/items\/1\/topics$/, async (route) => {
+		await new Promise((resolve) => setTimeout(resolve, 300));
+		await route.fallback();
+	});
+	await page.goto("/item/1");
+	await articleOf(page).getByRole("button", { name: "Add a topic" }).click();
+	const picker = page.getByRole("menu", { name: "Add a topic" });
+	await picker.getByRole("menuitemcheckbox", { name: "Climate" }).click();
+	await picker.getByRole("menuitemcheckbox", { name: KERNEL.name }).click();
+	await expect.poll(() => choices.length).toBe(2);
+	await page.keyboard.press("Escape");
+	await expect(
+		articleOf(page).getByRole("list", { name: "Topics" }).getByRole("listitem"),
+	).toHaveText([KERNEL.name]);
+});
+
+test("renaming a topic renames it on the open article", async ({
+	page,
+	isMobile,
+}) => {
+	test.skip(isMobile, "The list and the article side by side");
+	await serveArticleTopics(page);
+	await page.goto("/topic/4/item/1");
+	const topics = articleOf(page).getByRole("list", { name: "Topics" });
+	await expect(topics).toContainText(KERNEL.name);
+	await page.route(/\/api\/items\/1$/, (route) =>
+		route.fulfill({
+			json: {
+				...ARTICLE,
+				topics: [{ id: KERNEL.id, name: "Kernel", by_user: false }],
+			},
+		}),
+	);
+	await page.route(/\/api\/topics\/4$/, (route) =>
+		route.fulfill({
+			json: { topic: { ...KERNEL, name: "Kernel" }, similar_to: null },
+		}),
+	);
+	await page.getByRole("button", { name: "Edit topic" }).click();
+	const dialog = page.getByRole("dialog", { name: "Edit topic" });
+	await dialog.getByRole("textbox", { name: "Name" }).fill("Kernel");
+	await dialog.getByRole("button", { name: "Save" }).click();
+	await expect(topics.getByRole("listitem")).toHaveText(["Kernel"]);
 });

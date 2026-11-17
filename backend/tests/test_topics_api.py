@@ -439,6 +439,9 @@ def test_adding_and_removing_a_topic_on_an_article(app, run, send, monkeypatch):
             headers, "PUT", path, {"topic_id": privacy, "belongs": False}
         )
         assert removed == [{"id": security, "name": "Security", "by_user": True}]
+        # The reader's article lists them too.
+        _, article = await send(headers, "GET", f"/api/items/{item}")
+        assert article["topics"] == removed
         assert item_topics(db) == (
             [(item, security, "user")],
             [(item, security, 1), (item, privacy, 0)],

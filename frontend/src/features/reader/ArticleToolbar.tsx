@@ -51,8 +51,12 @@ type SummarizeProps = {
 	onSummarize: (() => void) | undefined;
 	onChat: (() => void) | undefined;
 };
-/** Summarize discussion, on an article with an HN thread. */
-type DiscussionProps = { onSummarizeDiscussion: (() => void) | undefined };
+/** The ⋯ menu's Summarize discussion, on an article with an HN thread, and
+    Edit topics, once there is a topic. */
+type DiscussionProps = {
+	onSummarizeDiscussion: (() => void) | undefined;
+	onEditTopics: (() => void) | undefined;
+};
 
 /** The open article's actions on a wide screen: one bar at the top. */
 export function ArticleToolbar({
@@ -61,6 +65,7 @@ export function ArticleToolbar({
 	onSummarize,
 	onChat,
 	onSummarizeDiscussion,
+	onEditTopics,
 	focus,
 }: ToolbarProps &
 	SummarizeProps &
@@ -78,6 +83,7 @@ export function ArticleToolbar({
 				item={item}
 				close={() => navigate({ ...route, itemId: null }, { replace: true })}
 				onSummarizeDiscussion={onSummarizeDiscussion}
+				onEditTopics={onEditTopics}
 			/>
 			{focus && (
 				<IconButton
@@ -126,6 +132,7 @@ export function PhoneTopBar({
 	route,
 	pane,
 	onSummarizeDiscussion,
+	onEditTopics,
 }: ToolbarProps &
 	DiscussionProps & {
 		route: ListRoute;
@@ -161,6 +168,7 @@ export function PhoneTopBar({
 				item={item}
 				close={() => goBack({ ...route, itemId: null })}
 				onSummarizeDiscussion={onSummarizeDiscussion}
+				onEditTopics={onEditTopics}
 			/>
 		</Toolbar>
 	);
@@ -464,6 +472,7 @@ function EndButtons({
 	item,
 	close,
 	onSummarizeDiscussion,
+	onEditTopics,
 }: ToolbarProps & DiscussionProps & { close: () => void }) {
 	const changeState = useChangeState();
 	const changeText = useTextChange();
@@ -476,6 +485,7 @@ function EndButtons({
 		if (key === "share") void share(item);
 		if (key === "copyMarkdown") void copyMarkdown(item, timeZone);
 		if (key === "summarizeDiscussion") onSummarizeDiscussion?.();
+		if (key === "editTopics") onEditTopics?.();
 		if (key === "useFeedText" || key === "refetch") changeText(item.id, key);
 		// Pushed: Back returns to the article.
 		if (key === "settings") navigate({ view: "settings", section: "" });
@@ -500,6 +510,9 @@ function EndButtons({
 						<MenuItem id="share">{t("reader.share")}</MenuItem>
 					)}
 					<MenuItem id="copyMarkdown">{t("reader.copyMarkdown")}</MenuItem>
+					{onEditTopics && (
+						<MenuItem id="editTopics">{t("reader.editTopics")}</MenuItem>
+					)}
 					{/* After Copy, before the text changes (product §5). */}
 					{onSummarizeDiscussion && (
 						<MenuItem id="summarizeDiscussion">

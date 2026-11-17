@@ -50,6 +50,7 @@ function item(id: number): Item {
 		has_discussion: false,
 		discussion_summary: null,
 		story: [],
+		topics: [],
 	};
 }
 

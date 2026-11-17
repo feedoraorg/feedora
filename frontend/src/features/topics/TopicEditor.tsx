@@ -8,7 +8,7 @@ import { Button } from "../../ui/Button";
 import { Dialog, DialogActions } from "../../ui/Dialog";
 import { TextField } from "../../ui/TextField";
 import { showToast } from "../../ui/toasts";
-import { ITEMS_KEY } from "../list/items";
+import { ITEM_KEY, ITEMS_KEY } from "../list/items";
 import { isNetworkError, STATUS_KEY } from "../status/status";
 import { type Marks, PREVIEW_KEY, TopicPreview } from "./TopicPreview";
 import styles from "./Topics.module.css";
@@ -61,7 +61,11 @@ export function TopicEditor({
 			// Its articles are tagged again in the background: the list and
 			// counts follow as far as that has gone.
 			void queryClient.invalidateQueries({ queryKey: STATUS_KEY });
-			if (topic) void queryClient.invalidateQueries({ queryKey: ITEMS_KEY });
+			if (topic) {
+				void queryClient.invalidateQueries({ queryKey: ITEMS_KEY });
+				// The open article shows its topics by name.
+				void queryClient.invalidateQueries({ queryKey: ITEM_KEY });
+			}
 			if (!topic) navigate({ view: "topic", id: saved.id, itemId: null });
 			showToast(
 				similar_to
@@ -201,6 +205,7 @@ function DeleteTopic({
 			navigate({ view: "stream", itemId: null });
 			showToast(t("topic.deleted", { name: topic.name }));
 			void queryClient.invalidateQueries({ queryKey: TOPICS_KEY });
+			void queryClient.invalidateQueries({ queryKey: ITEM_KEY });
 		},
 		onError: failed(t("topic.deleteFailed")),
 	});

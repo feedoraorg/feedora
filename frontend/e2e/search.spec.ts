@@ -106,6 +106,7 @@ async function serveArticles(page: Page, rows: SearchRow[]) {
 			has_discussion: false,
 			discussion_summary: null,
 			story: [],
+			topics: [],
 		};
 		return item
 			? route.fulfill({ json: item })

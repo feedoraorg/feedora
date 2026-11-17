@@ -27,6 +27,7 @@ const ITEM: Item = {
 	has_discussion: false,
 	discussion_summary: null,
 	story: [],
+	topics: [],
 };
 
 function message(role: ChatMessage["role"], content: string): ChatMessage {

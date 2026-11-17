@@ -167,6 +167,7 @@ export type Item = {
 	has_discussion: boolean;
 	discussion_summary: DiscussionSummary | null;
 	story: StoryMember[];
+	topics: ItemTopic[];
 };
 
 export type ItemPage = {

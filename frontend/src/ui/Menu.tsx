@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import {
 	Menu as AriaMenu,
 	MenuItem as AriaMenuItem,
@@ -8,6 +9,7 @@ import {
 	Popover,
 	Separator,
 } from "react-aria-components";
+import { CheckIcon } from "./icons/icons";
 import styles from "./Menu.module.css";
 import { useOpenState } from "./openState";
 import overlay from "./Popover.module.css";
@@ -24,9 +26,12 @@ export type MenuProps<T> = Omit<AriaMenuProps<T>, "className" | "style">;
 
 /** A menu of actions, opened by the Button or IconButton before it in a
     MenuTrigger. */
-export function Menu<T extends object>(props: MenuProps<T>) {
+export function Menu<T extends object>({
+	placement = "bottom end",
+	...props
+}: MenuProps<T> & { placement?: "bottom start" | "bottom end" }) {
 	return (
-		<Popover className={overlay.popover} placement="bottom end">
+		<Popover className={overlay.popover} placement={placement}>
 			<AriaMenu {...props} className={styles.menu} />
 		</Popover>
 	);
@@ -43,4 +48,32 @@ export function MenuItem<T extends object>(props: MenuItemProps<T>) {
 
 export function MenuSeparator() {
 	return <Separator className={styles.separator} />;
+}
+
+/** A MenuTrigger opened and closed by its owner too, such as from an item
+    of another menu. */
+export function ControlledMenuTrigger(
+	props: Omit<MenuTriggerProps, "defaultOpen"> & {
+		isOpen: boolean;
+		onOpenChange: (isOpen: boolean) => void;
+	},
+) {
+	return <AriaMenuTrigger {...props} />;
+}
+
+/** An item of a menu with `selectionMode`, checked while selected. */
+export function CheckMenuItem<T extends object>({
+	children,
+	...props
+}: Omit<MenuItemProps<T>, "children"> & { children: ReactNode }) {
+	return (
+		<AriaMenuItem {...props} className={styles.item}>
+			{({ isSelected }) => (
+				<>
+					<span className={styles.check}>{isSelected && <CheckIcon />}</span>
+					{children}
+				</>
+			)}
+		</AriaMenuItem>
+	);
 }

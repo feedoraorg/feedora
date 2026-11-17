@@ -91,6 +91,7 @@ function item(id: number, fields: Partial<Item> = {}): Item {
 		has_discussion: false,
 		discussion_summary: null,
 		story: [],
+		topics: [],
 		...fields,
 	};
 }
