@@ -448,3 +448,23 @@ def test_embedded_articles_are_tagged_and_examples_wait_for_a_new_prototype(
     # removal never gets a model tag.
     assert woken == [1, 1]
     assert db.execute("SELECT prototype FROM topics").fetchone() == (None,)
+
+
+def test_embedded_articles_are_scored(state):
+    db = state.db.writer
+    with transaction(db):
+        create_account(db, "Reader", "hash", "admin", NOW)
+        db.execute(
+            "INSERT INTO topics (user_id, name, description, keywords, threshold,"
+            " prototype) VALUES (1, 'T', '', '', 0.77, ?)",
+            (to_blob(np.array([1, 0, 0, 0], np.float32)),),
+        )
+    source = add_source(db)
+    older, newest = extracted(db, source, 1), extracted(db, source, 2)
+
+    run(state, Stub())
+
+    # Embedded newest first: the stub's vectors are 0 and (1,0,0,0).
+    assert db.execute(
+        "SELECT item_id, score, first_score FROM item_scores ORDER BY 1"
+    ).fetchall() == [(older, 1.0, 1.0), (newest, 0.0, 0.0)]

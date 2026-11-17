@@ -3,9 +3,10 @@ everything made from it, after the period the setting gives.
 
 An article is removed once first seen before the period, read by every user,
 starred by none, out of Saved pages and not hidden (the hidden purge deletes
-those). Its text, feed copy, search text, summaries and chats go; the row stays,
-with its title, link, appearances and state, so that a feed still listing it
-finds it known rather than new, and title search still finds it. `content_from`
+those). Its text, feed copy, search text, summaries, chats, vector, model tags
+and scores go; the row stays, with its title, link, appearances and state, so
+that a feed still listing it finds it known rather than new, and title search
+still finds it. `content_from`
 stays, so the extract loop never picks it up again. Re-fetch article brings the
 text back (items/extraction.py `write_text` clears `text_removed_at`).
 """
@@ -65,7 +66,7 @@ def text_removal(db: sqlite3.Connection, now: datetime, days: int) -> TextRemova
 
 def remove_old_texts(db: sqlite3.Connection, now: datetime, days: int) -> int:
     """Remove the text older than `days`, with its search text, summaries,
-    chats, vector and model topic tags, in one transaction on the writer. How
+    chats, vector, scores and model topic tags, in one transaction on the writer. How
     many articles lost theirs."""
     if not days:
         return 0
@@ -74,6 +75,8 @@ def remove_old_texts(db: sqlite3.Connection, now: datetime, days: int) -> int:
         db.execute(f"DELETE FROM summaries WHERE item_id IN ({_REMOVABLE})", (at,))
         db.execute(f"DELETE FROM chats WHERE item_id IN ({_REMOVABLE})", (at,))
         db.execute(f"DELETE FROM embeddings WHERE item_id IN ({_REMOVABLE})", (at,))
+        # Scored from the vector.
+        db.execute(f"DELETE FROM item_scores WHERE item_id IN ({_REMOVABLE})", (at,))
         # The user's own tags stay, as labels.
         db.execute(
             "DELETE FROM item_topics WHERE source = 'model'"

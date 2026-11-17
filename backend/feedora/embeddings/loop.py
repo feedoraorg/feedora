@@ -4,8 +4,8 @@ It takes the visible extracted articles without a vector whose text is still
 there, newest first, a batch per pass. The first pass with an article gets the
 model (downloaded on first use), checks its fingerprint and loads it; a failed
 download is the loop's error, tried again after a growing wait. The embedding
-thread embeds, the loop writes the vectors, adds them to the matrix and puts
-each newly embedded article in its story.
+thread embeds, the loop writes the vectors, adds them to the matrix, puts
+each newly embedded article in its story, tags and scores it.
 
 A vector is written only if the article's text is the one embedded, and only
 while the stored fingerprint is the loaded model's: `feedora reset-embeddings`
@@ -40,6 +40,7 @@ from feedora.embeddings.state import (
 from feedora.embeddings.vectors import to_blob
 from feedora.items.extraction import plain_text
 from feedora.items.storage import decompress
+from feedora.ranking.scores import score_items
 from feedora.stories.matching import join_story
 from feedora.topics.tagging import forget_prototypes_of_example, tag_item
 
@@ -177,12 +178,13 @@ class EmbedLoop:
 
     def _write(self, batch: list[tuple], embedded: np.ndarray) -> None:
         """Stores the vectors of the articles whose text is still the one
-        embedded, adds them to the matrix, puts each article in its story and
-        tags it, in one transaction: a vector is never stored without its match
-        and its topics. A vector added to the matrix by a rolled back
+        embedded, adds them to the matrix, puts each article in its story, tags
+        and scores it, in one transaction: a vector is never stored without its
+        match, its topics and its scores. A vector added to the matrix by a rolled back
         transaction is dropped at the next pass."""
         vectors = self._embeddings.vectors
         examples = False
+        embedded_ids = []
         with transaction(self._db):
             stored = stored_fingerprint(self._db)
             if stored is None:
@@ -210,5 +212,7 @@ class EmbedLoop:
                     join_story(self._db, vectors, item_id)
                     tag_item(self._db, vectors, item_id)
                     examples |= forget_prototypes_of_example(self._db, item_id)
+                    embedded_ids.append(item_id)
+            score_items(self._db, vectors, embedded_ids)
         if examples:
             self._on_topics_changed()

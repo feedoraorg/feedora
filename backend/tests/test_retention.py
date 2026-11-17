@@ -82,6 +82,11 @@ def test_old_read_articles_lose_their_text_and_what_was_made_from_it(db):
             "INSERT INTO embeddings (item_id, vec) VALUES (?, x'0000803f')",
             [(old,), (recent,)],
         )
+        db.executemany(
+            "INSERT INTO item_scores (user_id, item_id, score, first_score,"
+            " model_version) VALUES (1, ?, 0.5, 0.5, 0)",
+            [(old,), (recent,)],
+        )
 
     assert text_removal(db, NOW, 365).model_dump() == {
         "articles": 1,
@@ -94,6 +99,7 @@ def test_old_read_articles_lose_their_text_and_what_was_made_from_it(db):
     assert (count(db, "summaries", old), count(db, "chats", old)) == (0, 0)
     assert (count(db, "summaries", recent), count(db, "chats", recent)) == (1, 1)
     assert (count(db, "embeddings", old), count(db, "embeddings", recent)) == (0, 1)
+    assert (count(db, "item_scores", old), count(db, "item_scores", recent)) == (0, 1)
     # The title stays searchable, the text no longer is.
     assert found(db, "A1") == [old]
     assert found(db, "someone") == [recent]

@@ -1,5 +1,5 @@
 """The retag loop: a prototype for each topic waiting for one, then the whole
-archive tagged with it.
+archive tagged with it and rescored.
 
 A topic waits (`prototype IS NULL`) once created or edited, after
 `feedora reset-embeddings`, when its examples change, and when one of them gets
@@ -12,6 +12,7 @@ features are paused.
 """
 
 import sqlite3
+from datetime import UTC, datetime
 
 from starlette.datastructures import State
 
@@ -19,6 +20,7 @@ from feedora.core.db import transaction
 from feedora.core.jobs import Pass
 from feedora.core.threads import on_embedding_thread
 from feedora.embeddings.state import Embeddings, stored_fingerprint
+from feedora.ranking.scores import rescore
 from feedora.topics.tagging import (
     definition,
     learned_threshold,
@@ -81,5 +83,10 @@ class RetagLoop:
                 proto = prototype(vector, positive_vectors(self._db, vectors, topic_id))
                 learned = learned_threshold(self._db, vectors, topic_id, proto)
                 retag_topic(self._db, vectors, topic_id, proto, learned)
+                # Cold-start scores follow the topics' prototypes.
+                [user_id] = self._db.execute(
+                    "SELECT user_id FROM topics WHERE id = ?", (topic_id,)
+                ).fetchone()
+                rescore(self._db, vectors, user_id, datetime.now(UTC))
         [backlog] = self._db.execute(_WAITING.format("count(*)")).fetchone()
         return Pass(backlog=backlog, next_check=0 if backlog else None)
