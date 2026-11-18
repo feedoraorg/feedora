@@ -40,15 +40,43 @@ def delete(db: sqlite3.Connection, item_id: int) -> None:
     db.execute("DELETE FROM embeddings WHERE item_id = ?", (item_id,))
 
 
+def centered_cosines(
+    matrix: np.ndarray, center: np.ndarray, others: np.ndarray
+) -> np.ndarray:
+    """The cosines between the rows of `matrix` and `others` (one vector or a
+    matrix of them), both taken from `center` first (architecture §10.3,
+    topic cosine): one row per row of `matrix`, one column per other, or a
+    vector for one other. 0 where a centered vector is zero, NaN for a row
+    that isn't finite, as a plain cosine would be. Without a copy of
+    `matrix`: |v - c|² = |v|² - 2 v·c + |c|²."""
+    single = others.ndim == 1
+    shifted = np.atleast_2d(others).astype(np.float32) - center
+    norms = np.linalg.norm(shifted, axis=1, keepdims=True)
+    shifted = np.divide(shifted, norms, out=np.zeros_like(shifted), where=norms > 0)
+    numerators = matrix @ shifted.T - center @ shifted.T
+    squares = (
+        np.einsum("ij,ij->i", matrix, matrix) - 2 * (matrix @ center) + center @ center
+    )
+    lengths = np.sqrt(np.maximum(squares, 0))[:, None]
+    cosines = np.divide(
+        numerators, lengths, out=np.zeros_like(numerators), where=lengths > 1e-6
+    )
+    cosines[~np.isfinite(squares)] = np.nan
+    return cosines[:, 0] if single else cosines
+
+
 class Vectors:
     """The vectors in memory: `matrix` holds one row per id of `ids`, in the
-    same order."""
+    same order. `center` is the mean of the finite ones, kept as they change."""
 
     def __init__(self, dimension: int) -> None:
         self.dimension = dimension
         self._rows = np.zeros((0, dimension), dtype=np.float32)
         self._ids = np.zeros(0, dtype=np.int64)
         self._row_of: dict[int, int] = {}
+        # The sum and count of the finite vectors, for `center`.
+        self._sum = np.zeros(dimension, dtype=np.float64)
+        self._finite = 0
 
     @classmethod
     def load(cls, db: sqlite3.Connection, dimension: int) -> "Vectors":
@@ -85,6 +113,7 @@ class Vectors:
             vectors._rows[row] = np.frombuffer(blob, dtype=DTYPE)
             vectors._ids[row] = item_id
             vectors._row_of[item_id] = row
+        vectors._recount()
         return vectors
 
     def __len__(self) -> int:
@@ -103,6 +132,13 @@ class Vectors:
     def ids(self) -> np.ndarray:
         return self._ids[: len(self)]
 
+    @property
+    def center(self) -> np.ndarray:
+        """The mean of the finite vectors; zeros without any."""
+        if not self._finite:
+            return np.zeros(self.dimension, dtype=np.float32)
+        return (self._sum / self._finite).astype(np.float32)
+
     def get(self, item_id: int) -> np.ndarray | None:
         """A copy of the article's vector: its row may move."""
         row = self._row_of.get(item_id)
@@ -120,7 +156,10 @@ class Vectors:
             self._grow(row + 1)
             self._ids[row] = item_id
             self._row_of[item_id] = row
+        else:
+            self._count(self._rows[row], -1)
         self._rows[row] = vector
+        self._count(self._rows[row], 1)
 
     def remove(self, item_id: int) -> None:
         """Removes an article's vector, if it has one: the last row takes its
@@ -128,6 +167,7 @@ class Vectors:
         row = self._row_of.pop(item_id, None)
         if row is None:
             return
+        self._count(self._rows[row], -1)
         last = len(self)
         if row != last:
             moved = int(self._ids[last])
@@ -137,6 +177,21 @@ class Vectors:
 
     def clear(self) -> None:
         self._row_of.clear()
+        self._recount()
+
+    def _count(self, vector: np.ndarray, sign: int) -> None:
+        if np.isfinite(vector).all():
+            self._sum += sign * vector.astype(np.float64)
+            self._finite += sign
+
+    def _recount(self) -> None:
+        """The sum and count again from the matrix, without rounding drift."""
+        matrix = self.matrix
+        finite = np.isfinite(matrix).all(axis=1)
+        self._sum = np.add.reduce(
+            matrix, axis=0, dtype=np.float64, where=finite[:, None]
+        )
+        self._finite = int(finite.sum())
 
     def drop_deleted(self, db: sqlite3.Connection) -> None:
         """Removes the vectors no longer stored: their articles were deleted,

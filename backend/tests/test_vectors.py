@@ -22,7 +22,7 @@ from feedora.embeddings.state import (
     start_embeddings,
     stored_fingerprint,
 )
-from feedora.embeddings.vectors import Vectors, delete, store
+from feedora.embeddings.vectors import Vectors, centered_cosines, delete, store
 
 DIM = 384
 
@@ -360,3 +360,45 @@ def test_a_reused_id_doesnt_keep_the_deleted_article_s_vector(db):
     vectors.drop_deleted(db)
 
     assert reused not in vectors
+
+
+def test_the_center_is_the_mean_of_the_finite_vectors():
+    vectors = Vectors(2)
+    np.testing.assert_array_equal(vectors.center, [0, 0])
+    vectors.add(1, np.array([1, 0], np.float32))
+    vectors.add(2, np.array([0, 1], np.float32))
+    vectors.add(3, np.array([np.nan, 0], np.float32))
+    np.testing.assert_allclose(vectors.center, [0.5, 0.5])
+    # Replaced, removed (the last row moves), cleared.
+    vectors.add(2, np.array([0, 3], np.float32))
+    np.testing.assert_allclose(vectors.center, [0.5, 1.5])
+    vectors.add(3, np.array([3, 3], np.float32))
+    np.testing.assert_allclose(vectors.center, [4 / 3, 2])
+    vectors.remove(1)
+    np.testing.assert_allclose(vectors.center, [1.5, 3])
+    vectors.clear()
+    np.testing.assert_array_equal(vectors.center, [0, 0])
+
+
+def test_loaded_vectors_have_their_center(db):
+    source = add_source(db)
+    for n, values in enumerate(([1, 0], [0, 1], [np.inf, 0])):
+        item_id = add_item(db, source, n)
+        with transaction(db):
+            store(db, item_id, np.array(values, np.float32))
+    np.testing.assert_allclose(Vectors.load(db, 2).center, [0.5, 0.5])
+
+
+def test_centered_cosines_take_the_center_out_of_both():
+    center = np.array([1, 1, 0], np.float32)
+    matrix = np.array([[2, 1, 0], [1, 1, 0], [1, 1, 5]], np.float32)
+    others = np.array([[2, 1, 0], [1, 2, 0]], np.float32)
+
+    cosines = centered_cosines(matrix, center, others)
+
+    # (1,0,0) against (1,0,0) and (0,1,0); the center itself is 0 to all;
+    # (0,0,5) is orthogonal to both.
+    np.testing.assert_allclose(cosines, [[1, 0], [0, 0], [0, 0]], atol=1e-6)
+    np.testing.assert_allclose(
+        centered_cosines(matrix, center, others[0]), [1, 0, 0], atol=1e-6
+    )

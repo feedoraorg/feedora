@@ -27,6 +27,9 @@ from feedora.topics.loop import RetagLoop
 
 DIM = 4
 
+# Hand-placed vectors: their plain cosines are the topic cosines.
+pytestmark = pytest.mark.usefixtures("uncentered")
+
 
 def at_cosine(cosine: float, axis: int = 1) -> np.ndarray:
     """A unit vector at this cosine to (1, 0, 0, 0), the rest on `axis`."""

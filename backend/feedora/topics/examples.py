@@ -20,6 +20,7 @@ from feedora.core.db import db_time, transaction
 from feedora.core.problems import Problem
 from feedora.core.threads import on_embedding_thread
 from feedora.embeddings.state import Embeddings
+from feedora.embeddings.vectors import centered_cosines
 from feedora.items.listing import MAX_ID
 from feedora.items.reader import ItemId
 from feedora.items.state import check_item
@@ -121,7 +122,11 @@ async def preview(
         np.int64,
     )
     vectors = embeddings.vectors
-    cosines = np.where(np.isin(vectors.ids, recent), vectors.matrix @ vector, -np.inf)
+    cosines = np.where(
+        np.isin(vectors.ids, recent),
+        centered_cosines(vectors.matrix, vectors.center, vector),
+        -np.inf,
+    )
     count = min(PREVIEW_ROWS, len(recent), len(cosines))
     top = np.argpartition(-cosines, count - 1)[:count] if count else []
     best = sorted(

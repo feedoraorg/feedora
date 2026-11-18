@@ -393,3 +393,23 @@ def test_existing_articles_are_stories_of_their_own(tmp_path, db, migrations):
     assert db.writer.execute(
         "SELECT id, cluster_id FROM items ORDER BY id"
     ).fetchall() == [(3, 3), (7, 7)]
+
+
+def test_existing_topics_are_retagged_from_the_centered_start(tmp_path, db, migrations):
+    for path in sorted(MIGRATIONS_DIR.glob("*.sql"))[:24]:
+        add(migrations, path.name, path.read_text())
+    migrate(db.writer, tmp_path / "backups", migrations)
+    db.writer.execute(
+        "INSERT INTO users (id, username, password_hash, role, created_at)"
+        " VALUES (1, 'Reader', 'hash', 'admin', '2026-11-01T10:00:00Z')"
+    )
+    db.writer.execute(
+        "INSERT INTO topics (user_id, name, description, keywords, threshold,"
+        " prototype) VALUES (1, 'T', '', '', 0.83, x'00000000')"
+    )
+
+    migrate(db.writer, tmp_path / "backups")
+
+    assert db.writer.execute("SELECT threshold, prototype FROM topics").fetchall() == [
+        (0.15, None)
+    ]

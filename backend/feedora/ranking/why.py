@@ -24,7 +24,7 @@ from pydantic import BaseModel
 from feedora.auth.sessions import Session, require_session
 from feedora.core.db import snapshot
 from feedora.core.problems import Problem
-from feedora.embeddings.vectors import Vectors
+from feedora.embeddings.vectors import Vectors, centered_cosines
 from feedora.items.listing import MAX_ID, Neighbor, RowSource
 from feedora.ranking.labels import ranking_labels
 from feedora.ranking.model import Model, baseline, design, load_model
@@ -35,8 +35,9 @@ router = APIRouter()
 REASONS = 3
 # The labeled articles that explain the content.
 EXAMPLES = 3
-# The cosine a named article reaches: just above where a new topic starts
-# tagging (0.77). The nearest of unrelated articles is still unrelated.
+# The plain cosine a named article reaches: just above the 0.77 where topics
+# tagged before their cosines were centered. The nearest of unrelated articles
+# is still unrelated.
 NEAR = 0.80
 
 Kind = Literal["topic", "source", "title_only", "content", "liked", "disliked"]
@@ -115,7 +116,7 @@ def _trained(
     dimension = len(vector)
     columns = model.columns
     weights = model.weights.astype(np.float64)
-    row = design(db, columns, np.array([item_id]), vector[None, :])[0]
+    row = design(db, columns, np.array([item_id]), vector[None, :], vectors.center)[0]
     # Stored at training; computed now for a model stored before.
     mean = (
         model.baseline if model.baseline is not None else baseline(db, vectors, columns)
@@ -180,7 +181,7 @@ def _cold_start(
         prototype = from_blob(blob, len(vector))
         if prototype is None:
             continue
-        cosine = float(vector @ prototype)
+        cosine = float(centered_cosines(vector[None, :], vectors.center, prototype)[0])
         if np.isfinite(cosine) and (best is None or cosine > best[0]):
             best = (cosine, TopicRef(id=topic_id, name=name))
     if best is not None:

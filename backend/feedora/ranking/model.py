@@ -1,7 +1,7 @@
 """The ranking model (architecture §10.4): a weighted logistic regression over
 an article's features, trained per user from their labels.
 
-The features are the vector, one cosine per topic prototype, one column per
+The features are the vector, one topic cosine (centered) per prototype, one column per
 source the article appeared in (those seen in training), a title-only flag and
 an intercept. The fit is L2-regularized Newton/IRLS in numpy, on the embedding
 thread; reading the labels and features and storing the weights happen on the
@@ -17,7 +17,7 @@ from datetime import datetime
 import numpy as np
 
 from feedora.core.db import db_time
-from feedora.embeddings.vectors import Vectors
+from feedora.embeddings.vectors import Vectors, centered_cosines
 from feedora.ranking.labels import ranking_labels
 from feedora.topics.tagging import from_blob
 
@@ -56,14 +56,18 @@ class Model:
         return len(self.weights) == columns + 2
 
     def scores(
-        self, db: sqlite3.Connection, ids: np.ndarray, matrix: np.ndarray
+        self,
+        db: sqlite3.Connection,
+        ids: np.ndarray,
+        matrix: np.ndarray,
+        center: np.ndarray,
     ) -> np.ndarray:
         """The predicted probabilities of the articles `ids`, whose vectors
         are the rows of `matrix`; 0 for a vector that isn't finite."""
         scores = np.zeros(len(ids), dtype=np.float32)
         for start in range(0, len(ids), _CHUNK):
             part = slice(start, start + _CHUNK)
-            x = design(db, self.columns, ids[part], matrix[part])
+            x = design(db, self.columns, ids[part], matrix[part], center)
             scores[part] = _sigmoid(x @ self.weights.astype(np.float64))
         return np.nan_to_num(scores, nan=0.0)
 
@@ -117,7 +121,7 @@ def training_set(
     columns = Columns(topics, sources)
     return TrainingSet(
         columns,
-        design(db, columns, ids, matrix),
+        design(db, columns, ids, matrix, vectors.center),
         np.array([float(label.liked) for label in labels]),
         np.array([label.weight for label in labels]),
     )
@@ -128,21 +132,15 @@ def _finite(vector: np.ndarray | None) -> bool:
 
 
 def design(
-    db: sqlite3.Connection, columns: Columns, ids: np.ndarray, matrix: np.ndarray
+    db: sqlite3.Connection,
+    columns: Columns,
+    ids: np.ndarray,
+    matrix: np.ndarray,
+    center: np.ndarray,
 ) -> np.ndarray:
-    """The feature rows of the articles `ids`: vector, topic cosines, sources,
-    title-only and the intercept's 1."""
-    dimension = matrix.shape[1]
-    prototypes = np.zeros((len(columns.topics), dimension), dtype=np.float32)
-    position = {topic_id: n for n, topic_id in enumerate(columns.topics)}
-    for topic_id, blob in db.execute(
-        "SELECT id, prototype FROM topics WHERE prototype IS NOT NULL"
-        " AND id IN (SELECT value FROM json_each(?))",
-        (json.dumps(columns.topics),),
-    ):
-        proto = from_blob(blob, dimension)
-        if proto is not None:
-            prototypes[position[topic_id]] = proto
+    """The feature rows of the articles `ids`: vector, topic cosines (taken
+    from `center`), sources, title-only and the intercept's 1."""
+    prototypes = _prototypes(db, columns, matrix.shape[1])
     sources = np.zeros((len(ids), len(columns.sources)))
     row = {int(item_id): n for n, item_id in enumerate(ids)}
     column = {source_id: n for n, source_id in enumerate(columns.sources)}
@@ -162,8 +160,39 @@ def design(
     ):
         title_only[row[item_id]] = 1
     return np.hstack(
-        [matrix, matrix @ prototypes.T, sources, title_only, np.ones((len(ids), 1))]
+        [
+            matrix,
+            _topic_cosines(matrix, center, prototypes),
+            sources,
+            title_only,
+            np.ones((len(ids), 1)),
+        ]
     ).astype(np.float64)
+
+
+def _prototypes(db: sqlite3.Connection, columns: Columns, dimension: int) -> np.ndarray:
+    """The prototypes of the columns' topics, a row of zeros for a topic gone
+    or waiting for its prototype."""
+    prototypes = np.zeros((len(columns.topics), dimension), dtype=np.float32)
+    position = {topic_id: n for n, topic_id in enumerate(columns.topics)}
+    for topic_id, blob in db.execute(
+        "SELECT id, prototype FROM topics WHERE prototype IS NOT NULL"
+        " AND id IN (SELECT value FROM json_each(?))",
+        (json.dumps(columns.topics),),
+    ):
+        proto = from_blob(blob, dimension)
+        if proto is not None:
+            prototypes[position[topic_id]] = proto
+    return prototypes
+
+
+def _topic_cosines(
+    matrix: np.ndarray, center: np.ndarray, prototypes: np.ndarray
+) -> np.ndarray:
+    """One topic cosine per article and prototype; 0 for a missing one."""
+    cosines = centered_cosines(matrix, center, prototypes)
+    cosines[:, ~prototypes.any(axis=1)] = 0
+    return cosines
 
 
 def fit(x: np.ndarray, y: np.ndarray, weights: np.ndarray) -> np.ndarray:
@@ -189,15 +218,18 @@ def _sigmoid(z: np.ndarray) -> np.ndarray:
 
 
 def baseline(db: sqlite3.Connection, vectors: Vectors, columns: Columns) -> np.ndarray:
-    """The mean feature row of the articles with a finite vector. The topic
-    cosines are linear in the vector, so the mean vector gives their mean;
-    sources and title-only are the shares of articles that have them."""
+    """The mean feature row of the articles with a finite vector: the mean
+    vector, the mean of each topic cosine, and the shares of articles with each
+    source and title-only."""
     matrix = vectors.matrix
-    finite = matrix[np.isfinite(matrix).all(axis=1)]
-    mean = (
-        finite.mean(axis=0) if len(finite) else np.zeros(vectors.dimension, np.float32)
-    )
-    row = design(db, columns, np.array([0]), mean[None, :])[0]
+    finite = np.isfinite(matrix).all(axis=1)
+    center = vectors.center
+    row = design(db, columns, np.array([0]), center[None, :], center)[0]
+    if finite.any():
+        topics = slice(vectors.dimension, vectors.dimension + len(columns.topics))
+        prototypes = _prototypes(db, columns, vectors.dimension)
+        cosines = _topic_cosines(matrix, center, prototypes)
+        row[topics] = cosines[finite].mean(axis=0)
     [total, title_only] = db.execute(
         "SELECT count(*), count(*) FILTER (WHERE i.content_md_z IS NULL)"
         " FROM embeddings e JOIN items i ON i.id = e.item_id"

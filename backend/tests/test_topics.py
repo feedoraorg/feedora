@@ -26,6 +26,9 @@ from feedora.topics.tagging import (
 
 DIM = 4
 
+# Hand-placed vectors: their plain cosines are the topic cosines.
+pytestmark = pytest.mark.usefixtures("uncentered")
+
 
 def at_cosine(cosine: float) -> np.ndarray:
     """A unit vector at this cosine to (1, 0, 0, 0)."""
@@ -254,7 +257,7 @@ def test_a_new_topic_gets_its_prototype_and_tags_the_archive(state, writer):
     vectors = state.embeddings.vectors
     near = embedded(writer, vectors, 1, at_cosine(0.8))
     far = embedded(writer, vectors, 2, np.array([0, 0, 1, 0], np.float32))
-    positive = embedded(writer, vectors, 3, at_cosine(0.5))
+    positive = embedded(writer, vectors, 3, at_cosine(0.1))
     first, second = add_topic(writer, "First"), add_topic(writer, "Second")
     example(writer, first, positive, 1)
 
@@ -264,7 +267,7 @@ def test_a_new_topic_gets_its_prototype_and_tags_the_archive(state, writer):
     assert (done.backlog, done.next_check) == (1, 0)
     proto = stored_prototype(writer, first)
     assert proto is not None
-    np.testing.assert_allclose(proto, prototype(AXIS, [at_cosine(0.5)]), rtol=1e-6)
+    np.testing.assert_allclose(proto, prototype(AXIS, [at_cosine(0.1)]), rtol=1e-6)
     assert stored_prototype(writer, second) is None
     # The example draws the prototype to itself, near enough to be tagged.
     assert tags(writer, first) == {near: "model", positive: "model"}
@@ -363,21 +366,22 @@ def test_another_model_stored_meanwhile_pauses_the_retag(state, writer):
 
 @pytest.mark.parametrize(
     ("positives", "negatives", "threshold"),
+    # Cosines 0.62 below the 0.77 these were written for: the same gaps.
     [
         # Separable: the starting threshold, when it separates them.
-        ([0.9, 0.85, 0.8], [0.6, 0.5], DEFAULT_THRESHOLD),
-        ([0.99, 0.98, 0.97, 0.96], [0.2], DEFAULT_THRESHOLD),
+        ([0.28, 0.23, 0.18], [-0.02, -0.12], DEFAULT_THRESHOLD),
+        ([0.37, 0.36, 0.35, 0.34], [-0.42], DEFAULT_THRESHOLD),
         # Else as close to it as separates them.
-        ([0.99, 0.95, 0.9], [0.85, 0.5], 0.86),
-        ([0.75, 0.7, 0.68], [0.6, 0.5], 0.68),
+        ([0.37, 0.33, 0.28], [0.23, -0.12], 0.24),
+        ([0.13, 0.08, 0.06], [-0.02, -0.12], 0.06),
         # Confirmations alone lower it only as far as one needs.
-        ([0.9, 0.85, 0.8, 0.79, 0.6], [], 0.6),
-        ([0.9, 0.85, 0.8, 0.79, 0.78], [], DEFAULT_THRESHOLD),
+        ([0.28, 0.23, 0.18, 0.17, -0.02], [], -0.02),
+        ([0.28, 0.23, 0.18, 0.17, 0.16], [], DEFAULT_THRESHOLD),
         # Removals alone raise it only just past one.
-        ([], [0.5, 0.6, 0.7, 0.75, 0.8], 0.81),
-        ([], [0.5, 0.6, 0.7, 0.75, 0.76], DEFAULT_THRESHOLD),
+        ([], [-0.12, -0.02, 0.08, 0.13, 0.18], 0.19),
+        ([], [-0.12, -0.02, 0.08, 0.13, 0.14], DEFAULT_THRESHOLD),
         # Overlapping: the widest of the gaps with the fewest errors.
-        ([0.9, 0.85, 0.7], [0.8, 0.6, 0.5], 0.7),
+        ([0.28, 0.23, 0.08], [0.18, -0.02, -0.12], 0.08),
     ],
 )
 def test_the_threshold_that_best_separates_the_examples(

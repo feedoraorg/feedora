@@ -173,7 +173,14 @@ def test_the_features_are_vector_topics_sources_title_only(writer, embedded, sou
     # A gone topic and an unseen source count 0.
     columns = Columns(topics=[topic, topic + 1], sources=[source, other, other + 1])
 
-    [row] = design(writer, columns, np.array([article]), X.reshape(1, DIM))
+    # A zero center: the plain cosine.
+    [row] = design(
+        writer,
+        columns,
+        np.array([article]),
+        X.reshape(1, DIM),
+        np.zeros(DIM, np.float32),
+    )
 
     assert row == pytest.approx([1, 0, 0, 0, 0.6, 0, 1, 1, 0, 1, 1])
 

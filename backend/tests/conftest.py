@@ -5,6 +5,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
+import numpy as np
 import pytest
 from starlette.datastructures import Headers
 
@@ -17,6 +18,7 @@ from feedora.core import http
 from feedora.core.config import load_config
 from feedora.core.db import transaction
 from feedora.core.jobs import Pass
+from feedora.embeddings.vectors import Vectors
 
 PASSWORD = "Feedora1"
 
@@ -65,6 +67,16 @@ class Reply:
     status: int
     headers: Headers
     body: bytes
+
+
+@pytest.fixture
+def uncentered(monkeypatch):
+    """Topic cosines equal plain cosines: tests built on a few hand-placed
+    vectors reason about their cosines alone. Centering has tests of its
+    own."""
+    monkeypatch.setattr(
+        Vectors, "center", property(lambda self: np.zeros(self.dimension, np.float32))
+    )
 
 
 @pytest.fixture

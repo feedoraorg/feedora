@@ -24,7 +24,7 @@ from datetime import datetime, timedelta
 import numpy as np
 
 from feedora.core.db import db_time
-from feedora.embeddings.vectors import Vectors
+from feedora.embeddings.vectors import Vectors, centered_cosines
 from feedora.ranking.model import load_model
 from feedora.topics.tagging import from_blob
 
@@ -67,6 +67,8 @@ class Profile:
     prototypes: np.ndarray
     liked: _Feedback
     disliked: _Feedback
+    # The archive's center, for the topic cosines.
+    center: np.ndarray
 
     def scores(self, ids: np.ndarray, matrix: np.ndarray) -> np.ndarray:
         """The cold-start scores of the articles `ids`, whose vectors are the
@@ -76,7 +78,9 @@ class Profile:
             part, rows = ids[start : start + _CHUNK], matrix[start : start + _CHUNK]
             chunk = scores[start : start + _CHUNK]
             if len(self.prototypes):
-                chunk += (rows @ self.prototypes.T).max(axis=1)
+                chunk += centered_cosines(rows, self.center, self.prototypes).max(
+                    axis=1
+                )
             chunk += BONUS * _nearest(part, rows, self.liked)
             chunk -= PENALTY * _nearest(part, rows, self.disliked)
         return np.nan_to_num(scores, nan=0.0, posinf=0.0, neginf=0.0)
@@ -115,6 +119,7 @@ def profile(db: sqlite3.Connection, vectors: Vectors, user_id: int) -> Profile |
         np.array(prototypes, dtype=np.float32).reshape(-1, vectors.dimension),
         liked,
         disliked,
+        vectors.center,
     )
 
 
@@ -169,7 +174,13 @@ def _score(
     """Stores the user's scores of these articles; False when they have none."""
     model = load_model(db, user_id, vectors.dimension)
     if model is not None:
-        _store(db, user_id, ids, model.scores(db, ids, matrix), model.version)
+        _store(
+            db,
+            user_id,
+            ids,
+            model.scores(db, ids, matrix, vectors.center),
+            model.version,
+        )
         return True
     cold = profile(db, vectors, user_id)
     if cold is None:

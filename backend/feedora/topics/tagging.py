@@ -2,10 +2,10 @@
 
 A topic's prototype is the normalized mean of the vector of its definition
 ("name: description. keywords") and of its positive examples' vectors. An
-article gets every topic whose prototype's cosine to its vector reaches the
-topic's threshold. Tags the user added (`source = user`) and articles the user
-removed from a topic (negative examples) are never touched: the model only
-writes and deletes its own tags.
+article gets every topic whose topic cosine (both taken from the archive's
+center, `centered_cosines`) reaches the topic's threshold. Tags the user added
+(`source = user`) and articles the user removed from a topic (negative
+examples) are never touched: the model only writes and deletes its own tags.
 """
 
 import math
@@ -14,10 +14,10 @@ from itertools import pairwise
 
 import numpy as np
 
-from feedora.embeddings.vectors import DTYPE, Vectors, to_blob
+from feedora.embeddings.vectors import DTYPE, Vectors, centered_cosines, to_blob
 
-# The best description-only threshold in the Phase 0 labels, on chunked vectors.
-DEFAULT_THRESHOLD = 0.77
+# The best description-only threshold on the maintainer's eval set, centered.
+DEFAULT_THRESHOLD = 0.15
 
 # Examples it takes before the threshold is learned from them.
 MIN_EXAMPLES = 5
@@ -63,7 +63,13 @@ def learned_threshold(
         (topic_id,),
     ).fetchall()
     found = [(vectors.get(item_id), positive) for item_id, positive in rows]
-    examples = [(float(proto @ v), bool(p)) for v, p in found if v is not None]
+    kept = [(v, bool(p)) for v, p in found if v is not None]
+    cosines = (
+        centered_cosines(np.array([v for v, _ in kept]), vectors.center, proto)
+        if kept
+        else []
+    )
+    examples = [(float(c), p) for c, (_, p) in zip(cosines, kept, strict=True)]
     if len(examples) < MIN_EXAMPLES:
         return DEFAULT_THRESHOLD
     return best_threshold(
@@ -156,11 +162,12 @@ def tag_item(db: sqlite3.Connection, vectors: Vectors, item_id: int) -> None:
     rows = db.execute(
         "SELECT id, threshold, prototype FROM topics WHERE prototype IS NOT NULL"
     )
+    center = vectors.center
     for topic_id, threshold, blob in rows.fetchall():
         proto = from_blob(blob, vectors.dimension)
         if proto is None:
             continue
-        cosine = float(proto @ vector)
+        cosine = float(centered_cosines(vector[None, :], center, proto)[0])
         if cosine >= threshold - ROUNDING:
             db.execute(
                 _INSERT_TAG, {"item": item_id, "topic": topic_id, "confidence": cosine}
@@ -199,7 +206,7 @@ def retag_topic(
     db.execute(
         "DELETE FROM item_topics WHERE topic_id = ? AND source = 'model'", (topic_id,)
     )
-    cosines = vectors.matrix @ proto
+    cosines = centered_cosines(vectors.matrix, vectors.center, proto)
     matched = np.flatnonzero(cosines >= threshold - ROUNDING)
     db.executemany(
         _INSERT_TAG,

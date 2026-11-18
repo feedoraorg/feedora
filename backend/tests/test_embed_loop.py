@@ -546,6 +546,7 @@ def test_embedded_articles_are_tagged_and_examples_wait_for_a_new_prototype(
     assert db.execute("SELECT prototype FROM topics").fetchone() == (None,)
 
 
+@pytest.mark.usefixtures("uncentered")
 def test_embedded_articles_are_scored(state):
     db = state.db.writer
     with transaction(db):
