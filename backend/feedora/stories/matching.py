@@ -16,9 +16,11 @@ import numpy as np
 from feedora.core.db import db_time
 from feedora.embeddings.vectors import Vectors
 
-# Set from the maintainer's own stories: in one niche, articles about different
-# things reach 0.88 to 0.91, real duplicates 0.93 and more.
-STORY_THRESHOLD = 0.92
+# Set from the maintainer's own stories, where articles about different things
+# of one niche reach 0.88 to 0.91, and from a general-news test, where
+# different stories often reach 0.92. Real duplicates mostly score 0.93 and
+# more.
+STORY_THRESHOLD = 0.93
 WINDOW = timedelta(days=3)
 
 # The articles an article may share a story with: matched, visible, first seen

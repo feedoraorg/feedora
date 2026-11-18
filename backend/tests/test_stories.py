@@ -111,6 +111,16 @@ def test_neighbouring_articles_of_one_niche_stay_apart(db):
     assert match(db, vectors, second, at_cosine(0.888)) == second
 
 
+def test_different_general_news_stories_stay_apart(db):
+    """Two different stories of general news, as close as the 0.923 that put
+    a Java flaw article in a story of tech outages."""
+    vectors = Vectors(DIM)
+    first = new_item(db, add_source(db, "One"), 1)
+    match(db, vectors, first, AXIS)
+    second = new_item(db, add_source(db, "Other"), 2)
+    assert match(db, vectors, second, at_cosine(0.923)) == second
+
+
 @pytest.mark.parametrize(
     ("apart", "joins"),
     [

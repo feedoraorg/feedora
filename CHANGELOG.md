@@ -8,7 +8,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 - The reader lists a story's other articles in a flat list under "Also covered by", the most similar first, without the article you're reading. Each line shows the site's icon instead of its name (the name shows on hover) and the title on up to two lines. The unlink button's tooltip now just says "Not the same story". The article's own other feeds are named under its title again ("· also on …").
 - A story's row in the lists says "+N more": its other feeds and the story's other articles, as many as the reader names. It used to count sources only, so a story with two articles from one site looked one short.
-- Articles join a story only when they are much closer than before, so articles about different things in one niche, such as two console hacking news items of the same week, no longer end up in one story. Stories formed earlier stay as they are; Unlink still takes a wrong article out.
+- Articles join a story only when they are much closer than before, so articles about different things in one niche, such as two console hacking news items of the same week, no longer end up in one story, and general news no longer chains different events into one long story, such as a tech outage and a Java security flaw. Stories formed earlier stay as they are; Unlink still takes a wrong article out.
 
 ### Fixed
 
