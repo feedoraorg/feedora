@@ -3,7 +3,7 @@ import {
 	useMutation,
 	useQueryClient,
 } from "@tanstack/react-query";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import type { ListChoice, ListView } from "../../app/boot";
 import { api } from "../../lib/api";
 import type { ItemPage } from "../../lib/apiTypes";
@@ -11,8 +11,6 @@ import { plural, t } from "../../lib/i18n";
 import { useShortcut } from "../../lib/shortcuts";
 import { Button } from "../../ui/Button";
 import { Dialog, DialogActions } from "../../ui/Dialog";
-import { IconButton } from "../../ui/IconButton";
-import { CheckCheckIcon } from "../../ui/icons/icons";
 import { showToast } from "../../ui/toasts";
 import { isNetworkError, STATUS_KEY } from "../status/status";
 import { useStatus } from "../status/useStatus";
@@ -29,13 +27,15 @@ export type MarkAllReadProps = {
 
 /** Mark all as read: after a confirmation with the count, every unread
     article of the view that arrived up to the shown list's load is marked
-    read, with Undo in the toast. Articles that arrived since stay unread. */
-export function MarkAllRead({
+    read, with Undo in the toast. Articles that arrived since stay unread.
+    `ask` starts it, from the header's button or its ⋯ menu; `dialog` is the
+    confirmation, to render once. */
+export function useMarkAllRead({
 	view,
 	choice,
 	name,
 	hasShortcut,
-}: MarkAllReadProps) {
+}: MarkAllReadProps): { ask: () => void; dialog: ReactNode } {
 	const queryClient = useQueryClient();
 	const count = markAllCount(view, useStatus().data);
 	const [isOpen, setOpen] = useState(false);
@@ -94,16 +94,9 @@ export function MarkAllRead({
 	};
 	useShortcut("markAllRead", hasShortcut ? ask : null);
 
-	return (
-		<>
-			<IconButton
-				label={t("list.markAll")}
-				icon={<CheckCheckIcon />}
-				shortcut="markAllRead"
-				// Never disabled: the button would lose the focus that the
-				// dialog gives back to it once the count drops to 0.
-				onPress={ask}
-			/>
+	return {
+		ask,
+		dialog: (
 			<Dialog
 				title={t("list.markAll.title")}
 				role="alertdialog"
@@ -122,6 +115,6 @@ export function MarkAllRead({
 					</>
 				)}
 			</Dialog>
-		</>
-	);
+		),
+	};
 }

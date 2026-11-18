@@ -47,6 +47,8 @@
 	block-size: var(--bar-height);
 	padding-inline: var(--space-2) var(--space-4);
 	border-block-end: 1px solid var(--color-border);
+	/* A list's controls fold into a ⋯ menu when narrow (ItemList.module.css). */
+	container-type: inline-size;
 }
 
 .title {
@@ -64,6 +66,18 @@
 	align-items: center;
 	gap: var(--space-2);
 	margin-inline-start: auto;
+}
+
+/* A narrow header (a phone, or a list beside the sidebar) leaves the name
+   more room: a smaller title and tighter controls. */
+@container (width < 480px) {
+	.title {
+		font-size: var(--text-lg);
+	}
+
+	.controls {
+		gap: var(--space-1);
+	}
 }
 
 /* On a phone, `back` replaces the sidebar button (Shell.tsx). */

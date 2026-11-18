@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import type { SavedSearch, SearchPage, Source } from "../src/lib/apiTypes";
 import { expectAccessibleInBothSchemes } from "./axe";
+import { listAction } from "./listActions";
 import { serveStatus } from "./status";
 
 function source(id: number, title: string): Source {
@@ -75,7 +76,9 @@ test("a saved search is a list view in the sidebar", async ({
 	// The controls of any list.
 	await expect(page.getByRole("radio", { name: "Unread" })).toBeChecked();
 	await expect(
-		page.getByRole("button", { name: /Mark all as read/ }),
+		page
+			.getByRole("region", { name: "Articles" })
+			.getByRole("button", { name: "List actions" }),
 	).toBeVisible();
 	await expect
 		.poll(() => lists)
@@ -162,7 +165,7 @@ test("Edit renames a saved search and changes its words and source", async ({
 	});
 	await page.goto("/saved/5");
 
-	await page.getByRole("button", { name: "Edit search" }).click();
+	await listAction(page, "Edit search");
 	const dialog = page.getByRole("dialog", { name: "Edit saved search" });
 	await expect(dialog.getByRole("textbox", { name: "Name" })).toHaveValue(
 		"Kernel",
@@ -206,7 +209,7 @@ test("Edit refuses words with nothing to search", async ({ page }) => {
 			: route.fallback(),
 	);
 	await page.goto("/saved/5");
-	await page.getByRole("button", { name: "Edit search" }).click();
+	await listAction(page, "Edit search");
 	const dialog = page.getByRole("dialog", { name: "Edit saved search" });
 	const words = dialog.getByRole("textbox", { name: "Words" });
 	for (const typed of ["!!!", "-linux"]) {
@@ -231,7 +234,7 @@ test("Delete removes the saved search, then opens the stream", async ({
 		return route.fulfill({ status: 204 });
 	});
 	await page.goto("/saved/5");
-	await page.getByRole("button", { name: "Edit search" }).click();
+	await listAction(page, "Edit search");
 	await page.getByRole("button", { name: "Delete", exact: true }).click();
 
 	const confirm = page.getByRole("alertdialog", {
@@ -265,7 +268,7 @@ test("Delete of a saved search deleted elsewhere still opens the stream", async 
 		});
 	});
 	await page.goto("/saved/5");
-	await page.getByRole("button", { name: "Edit search" }).click();
+	await listAction(page, "Edit search");
 	await page.getByRole("button", { name: "Delete", exact: true }).click();
 	await page.getByRole("button", { name: "Delete saved search" }).click();
 	await expect(page).toHaveURL("/");

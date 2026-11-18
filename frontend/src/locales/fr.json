@@ -97,6 +97,7 @@
 	"list.noStarred": "Pas encore de favoris.",
 	"list.retry": "Réessayer",
 	"list.markAll": "Tout marquer comme lu",
+	"list.more": "Actions de la liste",
 	"list.markAll.title": "Tout marquer comme lu ?",
 	"list.markAll.one": "{count} article non lu de {view} sera marqué comme lu.",
 	"list.markAll.other": "{count} articles non lus de {view} seront marqués comme lus.",

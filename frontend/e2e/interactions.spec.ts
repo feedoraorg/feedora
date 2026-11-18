@@ -406,7 +406,11 @@ test("opening a dialog responds fast", async ({ page }) => {
 	await page.goto("/");
 	await expect(rowLink(page, 1)).toBeVisible();
 	await throttle(page);
-	await press(page, page.getByRole("button", { name: "Mark all as read" }));
+	await page
+		.getByRole("region", { name: "Articles" })
+		.getByRole("button", { name: "List actions" })
+		.click();
+	await press(page, page.getByRole("menuitem", { name: "Mark all as read" }));
 	await expect(page.getByRole("alertdialog")).toBeVisible();
 	expect(await inp(page)).toBeLessThanOrEqual(INP_LIMIT);
 });

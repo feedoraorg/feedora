@@ -195,3 +195,24 @@
 	padding-inline: var(--space-4);
 	pointer-events: none;
 }
+
+/* The list header's Mark all as read and the view's own button, or the ⋯
+   menu that holds them once the header is too narrow for the view's name
+   (product §5). */
+.wideControls {
+	display: contents;
+}
+
+.narrowControls {
+	display: none;
+}
+
+@container (width < 480px) {
+	.wideControls {
+		display: none;
+	}
+
+	.narrowControls {
+		display: contents;
+	}
+}

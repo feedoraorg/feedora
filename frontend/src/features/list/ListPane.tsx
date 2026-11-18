@@ -8,26 +8,31 @@ import { useMediaQuery } from "../../lib/media";
 import { Banner } from "../../ui/Banner";
 import { IconButton } from "../../ui/IconButton";
 import {
+	CheckCheckIcon,
+	EllipsisIcon,
 	NewestFirstIcon,
 	OldestFirstIcon,
+	SlidersIcon,
 	TrendingUpIcon,
 } from "../../ui/icons/icons";
-import { CheckMenuItem, Menu, MenuTrigger } from "../../ui/Menu";
+import { CheckMenuItem, Menu, MenuItem, MenuTrigger } from "../../ui/Menu";
 import { SegmentedControl } from "../../ui/SegmentedControl";
-import { SavedSearchButton } from "../search/SavedSearchButton";
+import { SavedSearchDialog } from "../search/SavedSearchButton";
+import { useSavedSearches } from "../search/savedSearches";
 import {
 	type DetailsMode,
-	SourceDetailsButton,
+	SourceDetailsDialog,
 } from "../sources/SourceDetails";
 import { SourceNotice } from "../sources/SourceNotice";
 import { useSources } from "../sources/useSources";
 import { useStatus } from "../status/useStatus";
-import { EditTopicButton } from "../topics/TopicButtons";
+import { EditTopicDialog } from "../topics/TopicButtons";
+import { useTopics } from "../topics/topics";
 import { useOldestFirst, useTop, useUnreadOnly } from "./filter";
 import { ItemList } from "./ItemList";
 import styles from "./ItemList.module.css";
 import { itemsKey, newCount } from "./items";
-import { MarkAllRead } from "./MarkAllRead";
+import { useMarkAllRead } from "./MarkAllRead";
 
 // Built on use, not at load: the interface language's catalog loads after
 // this module (lib/language.ts).
@@ -85,6 +90,38 @@ export function ListPane({
 	);
 	// On a phone the reader takes the list's place (Shell.module.css).
 	const isHidden = useMediaQuery("(width < 768px)") && route.itemId !== null;
+	const markAll = useMarkAllRead({
+		view,
+		choice,
+		name: name ?? "",
+		hasShortcut: !isHidden,
+	});
+	// The view's own dialog: Source details, or Edit for a saved search or a
+	// topic.
+	const [isEditing, setEditing] = useState(false);
+	const more = useRef<HTMLButtonElement>(null);
+	const topics = useTopics().data;
+	const savedSearches = useSavedSearches().data;
+	const own =
+		view.view === "source"
+			? {
+					label: t("sourceDetails.open"),
+					found: !!source,
+					open: () => setDetails("details"),
+				}
+			: view.view === "saved"
+				? {
+						label: t("savedSearch.open"),
+						found: !!savedSearches?.some(({ id }) => id === view.id),
+						open: () => setEditing(true),
+					}
+				: view.view === "topic"
+					? {
+							label: t("topic.edit"),
+							found: !!topics?.some(({ id }) => id === view.id),
+							open: () => setEditing(true),
+						}
+					: null;
 
 	const refresh = () => {
 		pane.current?.scrollTo({ top: 0 });
@@ -137,21 +174,68 @@ export function ListPane({
 					)}
 				</Menu>
 			</MenuTrigger>
-			<MarkAllRead
-				view={view}
-				choice={choice}
-				name={name ?? ""}
-				hasShortcut={!isHidden}
-			/>
+			{/* On a narrow header they share one ⋯ menu, so that the view's
+			    name keeps its room (ItemList.module.css). */}
+			<span className={styles.wideControls}>
+				<IconButton
+					label={t("list.markAll")}
+					icon={<CheckCheckIcon />}
+					shortcut="markAllRead"
+					// Never disabled: the button would lose the focus that the
+					// dialog gives back to it once the count drops to 0.
+					onPress={markAll.ask}
+				/>
+				{own && (
+					<IconButton
+						label={own.label}
+						icon={<SlidersIcon />}
+						isDisabled={!own.found}
+						onPress={own.open}
+					/>
+				)}
+			</span>
+			<span className={styles.narrowControls}>
+				<MenuTrigger>
+					<IconButton
+						ref={more}
+						label={t("list.more")}
+						icon={<EllipsisIcon />}
+					/>
+					<Menu
+						disabledKeys={own?.found === false ? ["own"] : []}
+						onAction={(key) =>
+							afterFocusOn(more.current, () =>
+								key === "own" ? own?.open() : markAll.ask(),
+							)
+						}
+					>
+						<MenuItem id="markAll">{t("list.markAll")}</MenuItem>
+						{own && <MenuItem id="own">{own.label}</MenuItem>}
+					</Menu>
+				</MenuTrigger>
+			</span>
+			{markAll.dialog}
 			{view.view === "source" && (
-				<SourceDetailsButton
+				<SourceDetailsDialog
 					id={view.id}
 					mode={details}
 					onModeChange={setDetails}
 				/>
 			)}
-			{view.view === "saved" && <SavedSearchButton id={view.id} />}
-			{view.view === "topic" && <EditTopicButton id={view.id} />}
+			{view.view === "saved" && (
+				<SavedSearchDialog
+					id={view.id}
+					isOpen={isEditing}
+					onOpenChange={setEditing}
+				/>
+			)}
+			{view.view === "topic" && (
+				<EditTopicDialog
+					id={view.id}
+					isOpen={isEditing}
+					onOpenChange={setEditing}
+				/>
+			)}
 		</>
 	);
 
@@ -183,4 +267,19 @@ export function ListPane({
 			/>
 		</section>
 	);
+}
+
+/** Runs `then` once the closing menu has given the focus back to its
+    button, or after a few frames at most: a dialog opened from the menu then
+    gives the focus back to that button too. */
+function afterFocusOn(
+	button: HTMLElement | null,
+	then: () => void,
+	frames = 10,
+) {
+	if (!button || document.activeElement === button) then();
+	else if (frames === 0) {
+		button.focus();
+		then();
+	} else requestAnimationFrame(() => afterFocusOn(button, then, frames - 1));
 }

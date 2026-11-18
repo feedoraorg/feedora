@@ -3,8 +3,7 @@ import type { Topic } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
 import { Button } from "../../ui/Button";
 import { Dialog, DialogTrigger } from "../../ui/Dialog";
-import { IconButton } from "../../ui/IconButton";
-import { PlusIcon, SlidersIcon } from "../../ui/icons/icons";
+import { PlusIcon } from "../../ui/icons/icons";
 import { LoadFailed } from "../settings/SettingsPage";
 import { useTopics } from "./topics";
 
@@ -39,23 +38,29 @@ export function NewTopicButton() {
 	);
 }
 
-/** The topic view's Edit button and dialog. */
-export function EditTopicButton({ id }: { id: number }) {
+/** The topic view's Edit dialog, opened from its header. */
+export function EditTopicDialog({
+	id,
+	isOpen,
+	onOpenChange,
+}: {
+	id: number;
+	isOpen: boolean;
+	onOpenChange: (isOpen: boolean) => void;
+}) {
 	const found = useTopics().data?.find((topic) => topic.id === id);
 	// The last one known: an open dialog keeps its fields when the topic
 	// leaves the list, deleted here or elsewhere.
 	const [topic, setTopic] = useState<Topic | undefined>(found);
 	if (found && found !== topic) setTopic(found);
 	return (
-		<DialogTrigger>
-			<IconButton
-				label={t("topic.edit")}
-				icon={<SlidersIcon />}
-				isDisabled={!found}
-			/>
-			<Dialog title={t("topic.edit")} isWide>
-				{(close) => topic && <Editor topic={topic} close={close} />}
-			</Dialog>
-		</DialogTrigger>
+		<Dialog
+			title={t("topic.edit")}
+			isWide
+			isOpen={isOpen && !!topic}
+			onOpenChange={onOpenChange}
+		>
+			{(close) => topic && <Editor topic={topic} close={close} />}
+		</Dialog>
 	);
 }

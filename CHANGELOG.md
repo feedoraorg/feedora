@@ -6,6 +6,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 ### Changed
 
+- On a narrow list (a phone, or beside the sidebar on desktop), Mark all as read and Source details, Edit search or Edit topic move into a ⋯ menu and the title is set a size smaller, so that a topic's or a source's name is no longer cut to a few letters ("Vide…"). Shift+A still marks all as read.
 - A new topic picks far fewer articles, and better ones: what every article shares, such as a site's style, no longer counts toward a topic, so a Cybersecurity topic no longer takes in outage news or tech business. Existing topics are retagged once after the update; the articles you confirmed or removed set their threshold again.
 - The reader lists a story's other articles in a flat list under "Also covered by", the most similar first, without the article you're reading. Each line shows the site's icon instead of its name (the name shows on hover) and the title on up to two lines. The unlink button's tooltip now just says "Not the same story". The article's own other feeds are named under its title again ("· also on …").
 - A story's row in the lists says "+N more": its other feeds and the story's other articles, as many as the reader names. It used to count sources only, so a story with two articles from one site looked one short.

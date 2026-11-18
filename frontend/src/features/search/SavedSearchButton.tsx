@@ -1,9 +1,7 @@
 import { lazy, Suspense, useState } from "react";
 import type { SavedSearch } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
-import { Dialog, DialogTrigger } from "../../ui/Dialog";
-import { IconButton } from "../../ui/IconButton";
-import { SlidersIcon } from "../../ui/icons/icons";
+import { Dialog } from "../../ui/Dialog";
 import { LoadFailed } from "../settings/SettingsPage";
 import { useSavedSearches } from "./savedSearches";
 
@@ -15,29 +13,35 @@ const EditSavedSearch = lazy(() =>
 	),
 );
 
-/** The saved view's Edit button and dialog: name, words, source, delete. */
-export function SavedSearchButton({ id }: { id: number }) {
+/** The saved view's Edit dialog, opened from its header: name, words,
+    source, delete. */
+export function SavedSearchDialog({
+	id,
+	isOpen,
+	onOpenChange,
+}: {
+	id: number;
+	isOpen: boolean;
+	onOpenChange: (isOpen: boolean) => void;
+}) {
 	const found = useSavedSearches().data?.find((search) => search.id === id);
 	// The last one known: an open dialog keeps its fields when the saved
 	// search leaves the list, deleted here or elsewhere.
 	const [saved, setSaved] = useState<SavedSearch | undefined>(found);
 	if (found && found !== saved) setSaved(found);
 	return (
-		<DialogTrigger>
-			<IconButton
-				label={t("savedSearch.open")}
-				icon={<SlidersIcon />}
-				isDisabled={!found}
-			/>
-			<Dialog title={t("savedSearch.title")}>
-				{(close) =>
-					saved && (
-						<Suspense fallback={<p>{t("savedSearch.loading")}</p>}>
-							<EditSavedSearch saved={saved} onClose={close} />
-						</Suspense>
-					)
-				}
-			</Dialog>
-		</DialogTrigger>
+		<Dialog
+			title={t("savedSearch.title")}
+			isOpen={isOpen && !!saved}
+			onOpenChange={onOpenChange}
+		>
+			{(close) =>
+				saved && (
+					<Suspense fallback={<p>{t("savedSearch.loading")}</p>}>
+						<EditSavedSearch saved={saved} onClose={close} />
+					</Suspense>
+				)
+			}
+		</Dialog>
 	);
 }

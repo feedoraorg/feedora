@@ -7,6 +7,7 @@ import type {
 	Topic,
 } from "../src/lib/apiTypes";
 import { expectAccessibleInBothSchemes } from "./axe";
+import { listAction } from "./listActions";
 import { isStatus, serveStatus, status } from "./status";
 
 function topic(id: number, name: string): Topic {
@@ -117,7 +118,9 @@ test("a topic is a list view in the sidebar", async ({ page, isMobile }) => {
 	// The controls of any list.
 	await expect(page.getByRole("radio", { name: "Unread" })).toBeChecked();
 	await expect(
-		page.getByRole("button", { name: /Mark all as read/ }),
+		page
+			.getByRole("region", { name: "Articles" })
+			.getByRole("button", { name: "List actions" }),
 	).toBeVisible();
 	await expect
 		.poll(() => lists)
@@ -329,7 +332,7 @@ test("Edit changes a topic", async ({ page }) => {
 		json: { topic: { ...KERNEL, ...body }, similar_to: null },
 	}));
 	await page.goto(`/topic/${KERNEL.id}`);
-	await page.getByRole("button", { name: "Edit topic" }).click();
+	await listAction(page, "Edit topic");
 	const dialog = page.getByRole("dialog", { name: "Edit topic" });
 	await expect(dialog.getByRole("textbox", { name: "Name" })).toHaveValue(
 		KERNEL.name,
@@ -358,7 +361,7 @@ test("Delete asks first, keeps the articles, then opens the stream", async ({
 	await serveTopics(page, topics);
 	const saves = await serveSave(page, topics, () => ({ json: null }));
 	await page.goto(`/topic/${KERNEL.id}`);
-	await page.getByRole("button", { name: "Edit topic" }).click();
+	await listAction(page, "Edit topic");
 	await page.getByRole("button", { name: "Delete", exact: true }).click();
 	const confirm = page.getByRole("alertdialog", {
 		name: `Delete “${KERNEL.name}”?`,
@@ -388,7 +391,7 @@ test("saving a topic deleted elsewhere says so and opens the stream", async ({
 		};
 	});
 	await page.goto(`/topic/${KERNEL.id}`);
-	await page.getByRole("button", { name: "Edit topic" }).click();
+	await listAction(page, "Edit topic");
 	const dialog = page.getByRole("dialog", { name: "Edit topic" });
 	await dialog.getByRole("button", { name: "Save" }).click();
 	await expect(dialog).toBeHidden();
@@ -829,7 +832,7 @@ test("renaming a topic renames it on the open article", async ({
 			json: { topic: { ...KERNEL, name: "Kernel" }, similar_to: null },
 		}),
 	);
-	await page.getByRole("button", { name: "Edit topic" }).click();
+	await listAction(page, "Edit topic");
 	const dialog = page.getByRole("dialog", { name: "Edit topic" });
 	await dialog.getByRole("textbox", { name: "Name" }).fill("Kernel");
 	await dialog.getByRole("button", { name: "Save" }).click();

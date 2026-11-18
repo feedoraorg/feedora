@@ -2,6 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, type Request, test } from "@playwright/test";
 import type { ItemPage, ItemRow, Source } from "../src/lib/apiTypes";
 import { expectAccessibleInBothSchemes } from "./axe";
+import { listAction } from "./listActions";
 import { settled } from "./settled";
 import { isStatus, serveStatus, status } from "./status";
 
@@ -297,7 +298,7 @@ test("Mark all as read confirms the count, and Undo restores the rows", async ({
 	await page.goto("/");
 	const unreadRows = list(page).getByRole("link", { name: /^Unread / });
 	await expect(unreadRows).toHaveCount(3);
-	await page.getByRole("button", { name: "Mark all as read" }).click();
+	await listAction(page, "Mark all as read");
 	const dialog = page.getByRole("alertdialog", { name: "Mark all as read?" });
 	await expect(dialog).toContainText(
 		"3 unread articles in Stream will be marked as read.",
@@ -318,9 +319,9 @@ test("Mark all as read confirms the count, and Undo restores the rows", async ({
 	await toast.getByRole("button", { name: "Undo" }).click();
 	await expect(unreadRows).toHaveCount(3);
 	expect(posts.at(-1)).toEqual(["/api/items/mark-unread", { ids: [1, 2, 4] }]);
-	// The dialog gave the focus back to the button.
+	// The dialog gave the focus back to the ⋯ menu's button.
 	await expect(
-		page.getByRole("button", { name: "Mark all as read" }),
+		list(page).getByRole("button", { name: "List actions" }),
 	).toBeFocused();
 });
 
@@ -341,14 +342,14 @@ test("Cancel marks nothing, and Starred has no Mark all as read", async ({
 		return route.abort();
 	});
 	await page.goto("/");
-	await page.getByRole("button", { name: "Mark all as read" }).click();
+	await listAction(page, "Mark all as read");
 	await page.getByRole("button", { name: "Cancel" }).click();
 	await expect(page.getByRole("alertdialog")).toBeHidden();
 	expect(posted).toBe(false);
 	// With nothing unread, it says so instead of asking.
 	await page.route(isStatus, (route) => route.fulfill({ json: status() }));
 	await page.reload();
-	await page.getByRole("button", { name: "Mark all as read" }).click();
+	await listAction(page, "Mark all as read");
 	await expect(page.getByRole("alertdialog")).toContainText(
 		"No unread articles to mark as read.",
 	);
@@ -358,4 +359,32 @@ test("Cancel marks nothing, and Starred has no Mark all as read", async ({
 	await expect(
 		page.getByRole("button", { name: "Mark all as read" }),
 	).toHaveCount(0);
+	await expect(page.getByRole("menuitem")).toHaveCount(0);
+	await expect(
+		list(page).getByRole("button", { name: "List actions" }),
+	).toHaveCount(0);
+});
+
+test("a narrow header folds Mark all as read into a ⋯ menu", async ({
+	page,
+	isMobile,
+}) => {
+	await serveList(page, () => itemPage(ROWS));
+	await page.goto("/");
+	const header = list(page).locator("header");
+	const more = list(page).getByRole("button", { name: "List actions" });
+	const markAll = list(page).getByRole("button", { name: "Mark all as read" });
+	// A phone, or a desktop list beside the sidebar: the view's name keeps
+	// its room.
+	await expect(more).toBeVisible();
+	await expect(markAll).toBeHidden();
+	await more.click();
+	await expect(page.getByRole("menuitem")).toHaveText(["Mark all as read"]);
+	await page.keyboard.press("Escape");
+	if (isMobile) return;
+	// Wide enough: the button itself.
+	await page.setViewportSize({ width: 1920, height: 1080 });
+	await expect(markAll).toBeVisible();
+	await expect(more).toBeHidden();
+	expect((await header.boundingBox())?.width).toBeGreaterThan(480);
 });

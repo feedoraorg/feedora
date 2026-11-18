@@ -7,8 +7,6 @@ import type { Source, SourceChange, SourceStats } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
 import { Button } from "../../ui/Button";
 import { Dialog, DialogActions } from "../../ui/Dialog";
-import { IconButton } from "../../ui/IconButton";
-import { SlidersIcon } from "../../ui/icons/icons";
 import { SegmentedControl } from "../../ui/SegmentedControl";
 import { TextField } from "../../ui/TextField";
 import { showToast } from "../../ui/toasts";
@@ -56,8 +54,9 @@ export type SourceDetailsProps = {
 	onModeChange: (mode: DetailsMode | null) => void;
 };
 
-/** The source view's "Source details" button and dialog. */
-export function SourceDetailsButton({
+/** The source view's "Source details" dialog, opened from its header or
+    its notice. */
+export function SourceDetailsDialog({
 	id,
 	mode,
 	onModeChange,
@@ -65,12 +64,6 @@ export function SourceDetailsButton({
 	const source = useSources().data?.find((source) => source.id === id);
 	return (
 		<>
-			<IconButton
-				label={t("sourceDetails.open")}
-				icon={<SlidersIcon />}
-				isDisabled={!source}
-				onPress={() => onModeChange("details")}
-			/>
 			{source && (
 				<Dialog
 					title={t("sourceDetails.title")}

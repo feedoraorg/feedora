@@ -2,6 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import type { Source, SourceChange } from "../src/lib/apiTypes";
 import { expectAccessibleInBothSchemes } from "./axe";
+import { listAction } from "./listActions";
 import { settled } from "./settled";
 import { serveStatus } from "./status";
 
@@ -116,7 +117,7 @@ async function serveSource(page: Page, initial: Source) {
 
 async function openDetails(page: Page) {
 	await page.goto("/source/2");
-	await page.getByRole("button", { name: "Source details" }).click();
+	await listAction(page, "Source details");
 	return page.getByRole("dialog", { name: "Source details" });
 }
 

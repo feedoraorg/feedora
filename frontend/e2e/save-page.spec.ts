@@ -7,6 +7,7 @@ import type {
 	Source,
 } from "../src/lib/apiTypes";
 import { expectAccessibleInBothSchemes } from "./axe";
+import { listAction } from "./listActions";
 import { serveStatus } from "./status";
 
 const PAGE_URL = "https://news.example.com/a-story";
@@ -185,7 +186,7 @@ test("a new address for a source offers no save", async ({ page }) => {
 	const feed = source(1, "rss", "A blog");
 	await serve(page, [feed], () => null);
 	await page.goto("/source/1");
-	await page.getByRole("button", { name: "Source details" }).click();
+	await listAction(page, "Source details");
 	const dialog = page.getByRole("dialog", { name: "Source details" });
 	await dialog.getByRole("button", { name: "Edit URL" }).click();
 	await dialog.getByRole("textbox", { name: "Address" }).fill(PAGE_URL);

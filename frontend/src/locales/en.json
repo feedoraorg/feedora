@@ -97,6 +97,7 @@
 	"list.noStarred": "No starred articles yet.",
 	"list.retry": "Try again",
 	"list.markAll": "Mark all as read",
+	"list.more": "List actions",
 	"list.markAll.title": "Mark all as read?",
 	"list.markAll.one": "{count} unread article in {view} will be marked as read.",
 	"list.markAll.other": "{count} unread articles in {view} will be marked as read.",
