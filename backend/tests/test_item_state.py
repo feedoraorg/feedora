@@ -59,7 +59,12 @@ def test_opening_marks_an_article_read(run, app, asgi_get):
         run, app, asgi_get, {"read": True, "read_via": "open"}
     )
     assert status == 200
-    assert answer == {"read": True, "starred": False, "feedback": None}
+    assert answer == {
+        "read": True,
+        "starred": False,
+        "feedback": None,
+        "story_changed": [],
+    }
     assert state["read_via"] == "open"
     assert state["read_at"] is not None
 
@@ -98,7 +103,12 @@ def test_marking_unread_clears_the_read_state_only(run, app, asgi_get):
         run, app, asgi_get, {"read": False}, before=before
     )
     assert status == 200
-    assert answer == {"read": False, "starred": True, "feedback": None}
+    assert answer == {
+        "read": False,
+        "starred": True,
+        "feedback": None,
+        "story_changed": [],
+    }
     assert (state["read_at"], state["read_via"]) == (None, None)
     assert (state["starred_at"], state["read_seconds"]) == (db_time(NOW), 40)
 
@@ -109,7 +119,12 @@ def test_starring_keeps_the_first_star_time_and_unstarring_clears_it(
     [star, again, unstar] = change(
         run, app, asgi_get, {"starred": True}, {"starred": True}, {"starred": False}
     )
-    assert star[1] == {"read": False, "starred": True, "feedback": None}
+    assert star[1] == {
+        "read": False,
+        "starred": True,
+        "feedback": None,
+        "story_changed": [],
+    }
     assert star[2]["starred_at"] is not None
     assert again[2] == star[2]
     assert unstar[1]["starred"] is False
@@ -124,14 +139,24 @@ def test_a_star_never_marks_read(run, app, asgi_get):
 
 def test_a_thumbs_up_leaves_an_unread_article_unread(run, app, asgi_get):
     [(_, answer, state)] = change(run, app, asgi_get, {"feedback": 1})
-    assert answer == {"read": False, "starred": False, "feedback": 1}
+    assert answer == {
+        "read": False,
+        "starred": False,
+        "feedback": 1,
+        "story_changed": [],
+    }
     assert state["feedback_at"] is not None
     assert state["read_at"] is None
 
 
 def test_a_thumbs_down_also_marks_an_unread_article_read(run, app, asgi_get):
     [(_, answer, state)] = change(run, app, asgi_get, {"feedback": -1})
-    assert answer == {"read": True, "starred": False, "feedback": -1}
+    assert answer == {
+        "read": True,
+        "starred": False,
+        "feedback": -1,
+        "story_changed": [],
+    }
     assert state["read_via"] == "manual"
     assert state["read_at"] == state["feedback_at"]
 
@@ -152,7 +177,12 @@ def test_undoing_a_thumbs_down_with_mark_unread(run, app, asgi_get):
     [_, (_, answer, state)] = change(
         run, app, asgi_get, {"feedback": -1}, {"feedback": None, "read": False}
     )
-    assert answer == {"read": False, "starred": False, "feedback": None}
+    assert answer == {
+        "read": False,
+        "starred": False,
+        "feedback": None,
+        "story_changed": [],
+    }
     assert (state["read_at"], state["feedback"], state["feedback_at"]) == (
         None,
         None,
@@ -171,7 +201,7 @@ def test_feedback_switches_and_keeps_its_time_when_unchanged(run, app, asgi_get)
         {"feedback": None},
     )
     assert same[2] == down[2]
-    assert up[1] == {"read": True, "starred": False, "feedback": 1}
+    assert up[1] == {"read": True, "starred": False, "feedback": 1, "story_changed": []}
     assert back[1]["feedback"] is None
     assert back[2]["feedback_at"] is None
     # Taking 👍 back leaves the article read.
@@ -183,7 +213,12 @@ def test_a_change_that_changes_nothing_writes_no_row(run, app, asgi_get):
         run, app, asgi_get, {"read": False, "starred": False, "feedback": None}
     )
     assert status == 200
-    assert answer == {"read": False, "starred": False, "feedback": None}
+    assert answer == {
+        "read": False,
+        "starred": False,
+        "feedback": None,
+        "story_changed": [],
+    }
     assert state is None
 
 
@@ -255,7 +290,12 @@ def test_state_is_kept_per_user(run, app, asgi_get):
         return reply, rows
 
     (_, answer), rows = run(body)
-    assert answer == {"read": False, "starred": False, "feedback": 1}
+    assert answer == {
+        "read": False,
+        "starred": False,
+        "feedback": 1,
+        "story_changed": [],
+    }
     assert rows == [(1, 0, 0, 1), (2, 1, 1, None)]
 
 

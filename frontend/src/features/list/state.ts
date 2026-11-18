@@ -6,11 +6,22 @@ import {
 } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { api } from "../../lib/api";
-import type { Item, ItemPage, StateChange } from "../../lib/apiTypes";
+import type {
+	Item,
+	ItemPage,
+	ItemState,
+	StateChange,
+} from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
 import { showToast } from "../../ui/toasts";
 import { isNetworkError, STATUS_KEY } from "../status/status";
-import { ITEMS_KEY, type ItemPatch, itemKey, patchItem } from "./items";
+import {
+	ITEMS_KEY,
+	type ItemPatch,
+	itemKey,
+	patchItem,
+	patchItems,
+} from "./items";
 
 /** An article's state as loaded: the reader's copy knows its feedback, a
     list row doesn't. */
@@ -107,12 +118,38 @@ export function useChangeState() {
 			}
 			if (!isNetworkError(error)) showToast(failed ?? t("item.changeFailed"));
 		},
-		// The unread and starred counts.
-		onSuccess: () => queryClient.invalidateQueries({ queryKey: STATUS_KEY }),
+		onSuccess: (state, { id }) => {
+			showStoryChange(queryClient, id, state);
+			// The unread and starred counts.
+			return queryClient.invalidateQueries({ queryKey: STATUS_KEY });
+		},
 	});
 	return useCallback(
 		(id: number, change: StateChange, options: { failed?: string } = {}) =>
 			mutate({ id, change, ...options }),
 		[mutate],
+	);
+}
+
+/** The server reads or unreads an article's whole story with it: the other
+    articles it changed get the same read state in every list and in this
+    article's story card. */
+export function showStoryChange(
+	queryClient: QueryClient,
+	id: number,
+	{ read, story_changed: changed = [] }: ItemState,
+) {
+	if (changed.length === 0) return;
+	patchItems(queryClient, changed, { read });
+	const ids = new Set(changed);
+	queryClient.setQueryData<Item>(itemKey(id), (cached) =>
+		cached
+			? {
+					...cached,
+					story: cached.story.map((member) =>
+						ids.has(member.id) ? { ...member, read } : member,
+					),
+				}
+			: cached,
 	);
 }

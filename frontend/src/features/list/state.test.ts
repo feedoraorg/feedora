@@ -2,7 +2,7 @@ import { type InfiniteData, QueryClient } from "@tanstack/react-query";
 import { expect, test } from "vitest";
 import type { Item, ItemPage, ItemRow } from "../../lib/apiTypes";
 import { itemKey, itemsKey } from "./items";
-import { knownState, patchOf, revertOf } from "./state";
+import { knownState, patchOf, revertOf, showStoryChange } from "./state";
 
 test("a change shows as the fields it sets", () => {
 	expect(patchOf({ starred: true })).toEqual({ starred: true });
@@ -85,4 +85,38 @@ test("the known state comes from the reader, else from a list", () => {
 		feedback: 1,
 	});
 	expect(knownState(queryClient, 3)).toBeUndefined();
+});
+
+test("a story read or unread with an article shows in its rows and card", () => {
+	const queryClient = new QueryClient();
+	const key = itemsKey(
+		{ view: "starred" },
+		{ unread: false, top: false, oldest: false },
+	);
+	queryClient.setQueryData<InfiniteData<ItemPage>>(key, {
+		pages: [
+			{ items: [row(1), row(2), row(3)], next_cursor: null, newest: null },
+		],
+		pageParams: [null],
+	});
+	queryClient.setQueryData(itemKey(1), {
+		id: 1,
+		read: true,
+		story: [
+			{ id: 2, read: false },
+			{ id: 4, read: false },
+		],
+	} as Item);
+	const state = { read: true, starred: false, feedback: null };
+	showStoryChange(queryClient, 1, { ...state, story_changed: [2, 4] });
+	const page = queryClient.getQueryData<InfiniteData<ItemPage>>(key)?.pages[0];
+	expect(page?.items.map((i) => i.read)).toEqual([false, true, false]);
+	expect(
+		queryClient.getQueryData<Item>(itemKey(1))?.story.map((m) => m.read),
+	).toEqual([true, true]);
+	// Nothing changed: nothing patched.
+	showStoryChange(queryClient, 1, { ...state, read: false });
+	expect(
+		queryClient.getQueryData<Item>(itemKey(1))?.story.map((m) => m.read),
+	).toEqual([true, true]);
 });

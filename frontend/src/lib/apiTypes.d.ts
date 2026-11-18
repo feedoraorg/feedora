@@ -208,6 +208,7 @@ export type ItemState = {
 	read: boolean;
 	starred: boolean;
 	feedback: -1 | 1 | null;
+	story_changed?: number[];
 };
 
 export type ItemTopic = {

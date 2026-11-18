@@ -186,7 +186,7 @@ def states(db):
 def test_opening_a_story_reads_its_members(run, app, asgi_get):
     async def body(db, headers):
         _, items = a_story(db)
-        first, second, third, single, _ = items
+        first, second, third, _, _ = items
         db.execute(
             "INSERT INTO item_state (user_id, item_id, read_at, read_via)"
             " VALUES (1, ?, ?, 'manual')",
@@ -195,24 +195,72 @@ def test_opening_a_story_reads_its_members(run, app, asgi_get):
         hidden = add_item(db, add_source(db, "S4"), 6)
         hide(db, hidden)
         story(db, first, hidden)
-        # Marked read by hand, an article doesn't read its story.
-        await put_state(app, asgi_get, headers, single, {"read": True})
-        await put_state(app, asgi_get, headers, second, {"read": True})
-        by_hand = states(db)
         await put_state(
             app, asgi_get, headers, second, {"read": True, "read_via": "open"}
         )
-        return items, hidden, by_hand, states(db)
+        return items, hidden, states(db)
 
-    (first, second, third, single, _), hidden, by_hand, opened = run(body)
-    assert by_hand == {second: "manual", third: "manual", single: "manual"}
-    assert opened == {
+    (first, second, third, _, _), hidden, opened = run(body)
+    assert opened == {first: "cluster", second: "open", third: "manual"}
+    assert hidden not in opened
+
+
+def read_as(db, item_id, via):
+    db.execute(
+        "INSERT OR REPLACE INTO item_state (user_id, item_id, read_at, read_via)"
+        " VALUES (1, ?, ?, ?)",
+        (item_id, db_time(NOW), via),
+    )
+
+
+def test_marking_an_article_read_reads_its_story(run, app, asgi_get):
+    async def body(db, headers):
+        _, items = a_story(db)
+        _, second, third, single, _ = items
+        read_as(db, third, "manual")
+        await put_state(app, asgi_get, headers, single, {"read": True})
+        await put_state(app, asgi_get, headers, second, {"read": True})
+        return items, states(db)
+
+    (first, second, third, single, _), marked = run(body)
+    assert marked == {
         first: "cluster",
-        second: "open",
+        second: "manual",
         third: "manual",
         single: "manual",
     }
-    assert hidden not in opened
+
+
+def test_a_thumbs_down_reads_the_story_and_rates_one_article(run, app, asgi_get):
+    async def body(db, headers):
+        _, items = a_story(db)
+        second = items[1]
+        await put_state(app, asgi_get, headers, second, {"feedback": -1})
+        rated = dict(
+            db.execute("SELECT item_id, feedback FROM item_state ORDER BY item_id")
+        )
+        return items, states(db), rated
+
+    (first, second, third, _, _), read, rated = run(body)
+    assert read == {first: "cluster", second: "manual", third: "cluster"}
+    assert rated == {first: None, second: -1, third: None}
+
+
+def test_marking_unread_gives_the_story_back(run, app, asgi_get):
+    async def body(db, headers):
+        _, items = a_story(db)
+        first, second, _, _, _ = items
+        await put_state(app, asgi_get, headers, second, {"read": True})
+        await put_state(app, asgi_get, headers, second, {"read": False})
+        undone = states(db)
+        await put_state(app, asgi_get, headers, second, {"read": True})
+        # A member read with its story, marked unread, changes alone.
+        await put_state(app, asgi_get, headers, first, {"read": False})
+        return items, undone, states(db)
+
+    (first, second, third, _, _), undone, alone = run(body)
+    assert undone == {first: None, second: None, third: None}
+    assert alone == {first: None, second: "manual", third: "cluster"}
 
 
 def test_search_keeps_one_row_per_article(run, app, asgi_get):
@@ -367,3 +415,38 @@ def test_the_reader_lists_the_articles_of_the_story(run, app, asgi_get):
             "sources": [{"id": two, "title": "S2"}],
         },
     ]
+
+
+def test_marking_unread_leaves_a_story_read_through_another_article(run, app, asgi_get):
+    async def body(db, headers):
+        _, items = a_story(db)
+        first, second, _, _, _ = items
+        await put_state(
+            app, asgi_get, headers, first, {"read": True, "read_via": "open"}
+        )
+        # Read with the story, then opened, then marked unread.
+        await put_state(
+            app, asgi_get, headers, second, {"read": True, "read_via": "open"}
+        )
+        answer = await put_state(app, asgi_get, headers, second, {"read": False})
+        return items, answer, states(db)
+
+    (first, second, third, _, _), answer, after = run(body)
+    assert answer["story_changed"] == []
+    assert after == {first: "open", second: None, third: "cluster"}
+
+
+def test_the_answer_names_the_story_articles_it_changed(run, app, asgi_get):
+    async def body(db, headers):
+        _, items = a_story(db)
+        second, waiting = items[1], items[4]
+        read = await put_state(app, asgi_get, headers, second, {"read": True})
+        unread = await put_state(app, asgi_get, headers, second, {"read": False})
+        # Not in a story yet: alone.
+        lone = await put_state(app, asgi_get, headers, waiting, {"read": True})
+        return items, read, unread, lone
+
+    (first, _, third, _, _), read, unread, lone = run(body)
+    assert read["story_changed"] == [first, third]
+    assert unread["story_changed"] == [first, third]
+    assert lone["story_changed"] == []

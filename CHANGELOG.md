@@ -18,6 +18,10 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 - Automatic summaries pause after three answers in a row come back cut short or empty, with a notice on the System page, instead of paying for a call on every article without writing anything. They resume, and try those articles again, once Text generation or its provider changes. The System page also counts the articles whose answer failed ("N failed").
 
+### Fixed
+
+- Marking a story's article as read, by a swipe or the `m` key, or giving it 👎 now reads the whole story, as opening it does: the story no longer comes back in Unread under its next article. Mark as unread, or the swipe's Undo, gives the story back. 👎 still counts only for the article you rated.
+
 ## 0.3.0 - 2026-11-18
 
 ### Added

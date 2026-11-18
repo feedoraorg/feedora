@@ -53,6 +53,9 @@ class ItemState(BaseModel):
     read: bool
     starred: bool
     feedback: Feedback | None
+    # The story's other articles the change marked read, or unread with
+    # `read: false`, ascending.
+    story_changed: list[int] = []
 
 
 class MarkRead(BaseModel):
@@ -148,11 +151,22 @@ def apply_change(
         after = (read_at, read_via, starred_at, feedback, feedback_at)
         if after != before:
             _write_state(db, user_id, item_id, after)
-        # Opened again, it leaves its story as the user left it.
-        if change.read is True and change.read_via == "open" and before[1] != "open":
-            _read_story(db, user_id, item_id, at)
+        # A row stands for its story: opening, marking read or 👎 reads it
+        # all. Opened again, it leaves its story as the user left it.
+        story_changed: list[int] = []
+        if change.read is True and change.read_via == "open":
+            if before[1] != "open":
+                story_changed = _read_story(db, user_id, item_id, at)
+        elif read_via == "manual" and (change.read is True or before[0] is None):
+            story_changed = _read_story(db, user_id, item_id, at)
+        # Marked unread, an article read in its own right gives its story back.
+        elif change.read is False and before[1] in ("open", "manual"):
+            story_changed = _unread_story(db, user_id, item_id)
     return ItemState(
-        read=read_at is not None, starred=starred_at is not None, feedback=feedback
+        read=read_at is not None,
+        starred=starred_at is not None,
+        feedback=feedback,
+        story_changed=sorted(story_changed),
     )
 
 
@@ -169,11 +183,14 @@ def _write_state(
     )
 
 
-def _read_story(db: sqlite3.Connection, user_id: int, item_id: int, at: str) -> None:
-    """Opening an article reads its whole story: its other visible articles
+def _read_story(
+    db: sqlite3.Connection, user_id: int, item_id: int, at: str
+) -> list[int]:
+    """Reading an article reads its whole story: its other visible articles
     are marked read, `cluster`, unless read in a stronger way. Read by Mark all
-    as read, they turn `cluster` too, so its Undo leaves the story read."""
-    db.execute(
+    as read, they turn `cluster` too, so its Undo leaves the story read.
+    Returns the articles it marked read."""
+    rows = db.execute(
         "INSERT INTO item_state (user_id, item_id, read_at, read_via)"
         " SELECT :user, m.id, :at, 'cluster' FROM items i"
         " JOIN items m ON m.cluster_id = i.cluster_id AND m.id != i.id"
@@ -181,9 +198,35 @@ def _read_story(db: sqlite3.Connection, user_id: int, item_id: int, at: str) -> 
         " ON CONFLICT (user_id, item_id) DO UPDATE"
         " SET read_at = coalesce(read_at, excluded.read_at),"
         " read_via = excluded.read_via"
-        " WHERE read_at IS NULL OR read_via = 'bulk'",
+        " WHERE read_at IS NULL OR read_via = 'bulk'"
+        " RETURNING item_id",
         {"user": user_id, "item": item_id, "at": at},
+    ).fetchall()
+    return [item for [item] in rows]
+
+
+def _unread_story(db: sqlite3.Connection, user_id: int, item_id: int) -> list[int]:
+    """The other visible articles of the story read only because of it turn
+    unread, unless another one is still read in its own right: the story was
+    read through it too. Returns the articles it marked unread."""
+    members = (
+        "SELECT m.id FROM items i JOIN items m"
+        " ON m.cluster_id = i.cluster_id AND m.id != i.id"
+        " WHERE i.id = :item AND m.hidden_at IS NULL"
     )
+    if db.execute(
+        "SELECT 1 FROM item_state WHERE user_id = :user"
+        f" AND read_via IN ('open', 'manual') AND item_id IN ({members})",
+        {"user": user_id, "item": item_id},
+    ).fetchone():
+        return []
+    rows = db.execute(
+        "UPDATE item_state SET read_at = NULL, read_via = NULL"
+        f" WHERE user_id = :user AND read_via = 'cluster' AND item_id IN ({members})"
+        " RETURNING item_id",
+        {"user": user_id, "item": item_id},
+    ).fetchall()
+    return [item for [item] in rows]
 
 
 @router.post("/items/mark-read")
