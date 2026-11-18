@@ -1,8 +1,8 @@
 services:
   feedora:
-    # The newest 0.2 release; change it to upgrade to another minor version.
+    # The newest 0.3 release; change it to upgrade to another minor version.
     # `docker compose up --build` builds this checkout instead.
-    image: ghcr.io/feedoraorg/feedora:0.2
+    image: ghcr.io/feedoraorg/feedora:0.3
     build: .
     container_name: feedora
     restart: unless-stopped
