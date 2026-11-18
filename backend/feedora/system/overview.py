@@ -78,7 +78,8 @@ class AutoSummaryPause(BaseModel):
 class AutoSummaries(BaseModel):
     paused: AutoSummaryPause | None
     # The articles of the last 7 days the last pass left out, per rule: read,
-    # below_floor, summarized, same_story, too_short.
+    # failed (an answer cut short or empty), below_floor, summarized,
+    # same_story, too_short.
     skipped: dict[str, int]
 
 

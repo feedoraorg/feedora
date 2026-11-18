@@ -373,6 +373,7 @@ function autoHelp(
 /** The rules of automatic summaries, in the order the server checks them. */
 const SKIP_RULES = [
 	"read",
+	"failed",
 	"below_floor",
 	"summarized",
 	"same_story",

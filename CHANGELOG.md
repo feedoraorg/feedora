@@ -14,6 +14,10 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 - After a restart, search by meaning, the topic editor's preview, topic tagging and the "very close to another topic" warning work again at once. They used to stay off until a feed brought a new article, since the embedding model was loaded only to embed one.
 
+### Fixed
+
+- Automatic summaries pause after three answers in a row come back cut short or empty, with a notice on the System page, instead of paying for a call on every article without writing anything. They resume, and try those articles again, once Text generation or its provider changes. The System page also counts the articles whose answer failed ("N failed").
+
 ## 0.3.0 - 2026-11-18
 
 ### Added

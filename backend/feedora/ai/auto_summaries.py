@@ -12,7 +12,9 @@ A permanent provider error (a bad key, a spending limit, an unknown model, a
 refused or too long request) pauses the loop until the text model or its
 provider changes. A rate limit waits for the provider; another failure is the
 pass's error, tried again later, except an answer cut short or unreadable,
-which leaves that article out until Feedora restarts. A rate limit without
+which leaves that article out until Feedora restarts or the text model or its
+provider changes; three in a row pause the loop like a permanent error, since
+the setting is then the likely cause. A rate limit without
 Retry-After waits a minute, and the client's own backoff holds background calls
 meanwhile. The calls go behind the reader's own and are never a ranking signal.
 
@@ -20,7 +22,6 @@ An article has one summary, so this assumes one user, or users sharing an
 output language: Feedora has a single user until multi-user lands.
 """
 
-import json
 import logging
 import sqlite3
 from collections import Counter
@@ -63,13 +64,19 @@ PERMANENT = frozenset(
         "provider_needs_key",
     }
 )
-# This article's answer can't be used: left out until Feedora restarts.
+# This article's answer can't be used: left out until Feedora restarts or the
+# setting changes.
 FAILS_THE_ARTICLE = frozenset({"ai_incomplete", "ai_bad_response"})
+# Unusable answers in a row that pause the loop: when every answer is cut or
+# empty, the setting is the cause (a low max_tokens, a model that writes no
+# text), and each try is paid.
+UNUSABLE_IN_A_ROW = 3
+UNUSABLE = "ai_unusable_answers"
 # A failed pass is tried again after 1 minute, then twice as long each time, up
 # to an hour.
 MAX_RETRY_AFTER_ERROR = 3600.0
 # The rules, in the order an article is checked, as the skip counts name them.
-RULES = ("read", "below_floor", "summarized", "same_story", "too_short")
+RULES = ("read", "failed", "below_floor", "summarized", "same_story", "too_short")
 
 
 @dataclass(frozen=True)
@@ -90,6 +97,10 @@ class AutoSummaryLoop:
         self.paused: Paused | None = None
         self.skipped: dict[str, int] = dict.fromkeys(RULES, 0)
         self._failed: set[int] = set()
+        # Unusable answers since the last stored summary.
+        self._unusable = 0
+        # The text model and its provider of the last pass.
+        self._setting: tuple | None = None
         # The text lengths of the last pass's candidates, by article and text.
         self._counted: dict[tuple[int, str | None], int] = {}
 
@@ -105,6 +116,11 @@ class AutoSummaryLoop:
         if setting is None:
             # No text model: woken once it is set up.
             return Pass()
+        if setting != self._setting:
+            # The new setting may answer the articles the old one failed on.
+            self._setting = setting
+            self._failed.clear()
+            self._unusable = 0
         if self.paused is not None:
             if self.paused.setting == setting:
                 return Pass()
@@ -121,6 +137,7 @@ class AutoSummaryLoop:
             return self._failure(error, item_id, setting, len(found))
         except Problem as error:
             return self._failure(error, item_id, setting, len(found))
+        self._unusable = 0
         return Pass(backlog=len(found) - 1, next_check=0)
 
     def _failure(
@@ -135,10 +152,22 @@ class AutoSummaryLoop:
             return Pass(backlog=backlog)
         if error.code in FAILS_THE_ARTICLE:
             self._failed.add(item_id)
+            self.skipped["failed"] += 1
+            self._unusable += 1
             log.warning(
                 "Article not summarized",
                 extra={"fields": {"item": item_id, "code": error.code}},
             )
+            if self._unusable >= UNUSABLE_IN_A_ROW:
+                self.paused = Paused(
+                    UNUSABLE,
+                    f"The last {UNUSABLE_IN_A_ROW} answers were cut short or empty.",
+                    setting,
+                )
+                log.warning(
+                    "Automatic summaries paused", extra={"fields": {"code": UNUSABLE}}
+                )
+                return Pass(backlog=backlog - 1)
             return Pass(backlog=backlog - 1, next_check=0)
         raise error
 
@@ -194,6 +223,7 @@ class AutoSummaryLoop:
         db = self._db
         skipped: Counter[str] = Counter()
         found: list[tuple[float, str, int, int]] = []  # score, seen, item, user
+        failed: set[int] = set()
         counted: dict[tuple[int, str | None], int] = {}
         since = db_time(datetime.now(UTC) - timedelta(days=RECENT_DAYS))
         for [user_id] in db.execute("SELECT id FROM users ORDER BY id").fetchall():
@@ -211,20 +241,19 @@ class AutoSummaryLoop:
                 "  WHERE o.cluster_id = i.cluster_id)"
                 " FROM items i LEFT JOIN item_state s"
                 " ON s.item_id = i.id AND s.user_id = :user"
-                " WHERE i.hidden_at IS NULL AND i.first_seen_at >= :since"
-                " AND i.id NOT IN (SELECT value FROM json_each(:failed))",
-                {
-                    "user": user_id,
-                    "lang": lang,
-                    "since": since,
-                    "failed": json.dumps(sorted(self._failed)),
-                },
+                " WHERE i.hidden_at IS NULL AND i.first_seen_at >= :since",
+                {"user": user_id, "lang": lang, "since": since},
             ).fetchall()
             # Each story's member with the most text, among those left.
             best: dict[int, tuple[int, int, str, float]] = {}
             for item_id, story, seen, read, text_hash, score, summarized in rows:
                 if read:
                     skipped["read"] += 1
+                elif item_id in self._failed:
+                    # Once per article, whichever users it is left out for.
+                    if item_id not in failed:
+                        failed.add(item_id)
+                        skipped["failed"] += 1
                 elif floor is None or score is None or score <= floor:
                     skipped["below_floor"] += 1
                 elif summarized:

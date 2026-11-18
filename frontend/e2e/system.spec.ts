@@ -135,6 +135,7 @@ const OVERVIEW: SystemOverview = {
 		paused: null,
 		skipped: {
 			read: 0,
+			failed: 0,
 			below_floor: 0,
 			summarized: 0,
 			same_story: 0,
@@ -503,6 +504,7 @@ test("the System page shows why automatic summaries are paused, else what they l
 			paused: null,
 			skipped: {
 				read: 12,
+				failed: 3,
 				below_floor: 30,
 				summarized: 0,
 				same_story: 1,
@@ -513,7 +515,7 @@ test("the System page shows why automatic summaries are paused, else what they l
 	await turnedOn();
 	await page.reload();
 	await expect(ai).toContainText(
-		"Left out in the last check: 12 read · 30 below the top 25% ·" +
+		"Left out in the last check: 12 read · 3 failed · 30 below the top 25% ·" +
 			" 1 more from the same story · 2 too short.On",
 	);
 	await expect(

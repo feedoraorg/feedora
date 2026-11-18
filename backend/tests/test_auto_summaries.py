@@ -134,6 +134,7 @@ def test_the_eligible_articles_best_first_one_per_story(run, app):
     assert done == list(expected)
     assert first.backlog == 3
     assert skipped == {
+        "failed": 0,
         "read": 1,
         "below_floor": 2,
         "summarized": 1,
@@ -306,6 +307,7 @@ def test_the_rules_hold_at_their_edges(run, app):
     assert found == [(1, just_long)]
     assert at_floor not in [item for _, item in found]
     assert skipped == {
+        "failed": 0,
         "read": 0,
         "below_floor": 1,
         "summarized": 2,
@@ -350,3 +352,76 @@ def test_a_model_setting_change_wakes_the_loop(run, app, asgi_get):
         return reply.status, woken
 
     assert run(body) == (200, ["auto-summary"])
+
+
+def cutting():
+    """Every answer cut short."""
+    return lambda request: httpx2.Response(
+        200,
+        content=b'data: {"choices": [{"delta": {"content": "Le d"},'
+        b' "finish_reason": "length"}]}\n\ndata: [DONE]\n\n',
+        headers={"Content-Type": "text/event-stream"},
+    )
+
+
+def test_three_unusable_answers_in_a_row_pause_until_the_model_changes(run, app):
+    async def body(db, headers):
+        loop = set_up(app, db, cutting())
+        source = add_source(db)
+        items = [article(db, source, n, 0.9 - n / 100) for n in range(1, 6)]
+        await until_idle(loop)
+        calls = summarized(db)
+        paused = loop.paused.code if loop.paused else None
+        skipped = loop.skipped["failed"]
+        db.execute("UPDATE ai_models SET extra_json = '{}'")
+        app.state.ai_client = Client(transport=httpx2.MockTransport(answering()))
+        await until_idle(loop)
+        return items, calls, paused, skipped, loop.paused, summarized(db)
+
+    items, calls, paused, skipped, after, done = run(body)
+    # Three paid calls, not five.
+    assert calls == items[:3]
+    assert paused == "ai_unusable_answers"
+    assert skipped == 3
+    # The new setting tries the failed articles again.
+    assert after is None
+    assert sorted(done[3:]) == sorted(items)
+
+
+def test_a_stored_summary_resets_the_count_of_unusable_answers(run, app):
+    async def body(db, headers):
+        answers = iter(["cut", "cut", "good", "cut", "cut", "good"])
+
+        def handler(request):
+            if next(answers) == "cut":
+                return cutting()(request)
+            return answering()(request)
+
+        loop = set_up(app, db, handler)
+        source = add_source(db)
+        for n in range(1, 7):
+            article(db, source, n, 0.9 - n / 100)
+        await until_idle(loop)
+        return loop.paused, len(summarized(db)), loop.skipped["failed"]
+
+    assert run(body) == (None, 6, 4)
+
+
+def test_a_setting_change_tries_the_failed_articles_again(run, app):
+    async def body(db, headers):
+        loop = set_up(app, db, cutting())
+        source = add_source(db)
+        first = article(db, source, 1, 0.9)
+        second = article(db, source, 2, 0.8)
+        await loop.run_pass()
+        await loop.run_pass()
+        # Two cut answers: not paused, both left out.
+        before = (loop.paused, loop.skipped["failed"])
+        db.execute("UPDATE ai_models SET extra_json = '{}'")
+        app.state.ai_client = Client(transport=httpx2.MockTransport(answering()))
+        await until_idle(loop)
+        return first, second, before, summarized(db)
+
+    first, second, before, done = run(body)
+    assert before == (None, 2)
+    assert done == [first, second, first, second]
