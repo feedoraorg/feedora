@@ -1,11 +1,13 @@
 """The embed loop: a vector for each visible article that has its text.
 
 It takes the visible extracted articles without a vector whose text is still
-there, newest first, a batch per pass. The first pass with an article gets the
-model (downloaded on first use), checks its fingerprint and loads it; a failed
-download is the loop's error, tried again after a growing wait. The embedding
-thread embeds, the loop writes the vectors, adds them to the matrix, puts
-each newly embedded article in its story, tags and scores it.
+there, newest first, a batch per pass. The model is needed once vectors exist
+(after a restart, for search and topics) or an article waits (a new install):
+the first such pass gets it (downloaded on first use), checks its fingerprint
+and loads it; a failed download is the loop's error, tried again after a
+growing wait. The embedding thread embeds, the loop writes the vectors, adds
+them to the matrix, puts each newly embedded article in its story, tags and
+scores it.
 
 A vector is written only if the article's text is the one embedded, and only
 while the stored fingerprint is the loaded model's: `feedora reset-embeddings`
@@ -108,11 +110,14 @@ class EmbedLoop:
             " ORDER BY i.first_seen_at DESC, i.id DESC LIMIT ?",
             (json.dumps(sorted(self._failed)), PER_PASS + 1),
         ).fetchall()
-        # The model is downloaded and loaded once there is an article for it.
+        # Search, topics and their preview need the model once vectors exist,
+        # even with nothing to embed; a new install gets it with its first
+        # article.
+        needed = bool(rows) or len(self._embeddings.vectors) > 0
+        if needed and self._fingerprint is None and not await self._start():
+            return Pass()
         if not rows:
             return self._cycle_ended()
-        if self._fingerprint is None and not await self._start():
-            return Pass()
         embedder = self._embeddings.embedder
         assert embedder is not None
         batch = rows[:PER_PASS]

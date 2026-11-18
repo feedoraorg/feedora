@@ -10,6 +10,10 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 - A story's row in the lists says "+N more": its other feeds and the story's other articles, as many as the reader names. It used to count sources only, so a story with two articles from one site looked one short.
 - Articles join a story only when they are much closer than before, so articles about different things in one niche, such as two console hacking news items of the same week, no longer end up in one story. Stories formed earlier stay as they are; Unlink still takes a wrong article out.
 
+### Fixed
+
+- After a restart, search by meaning, the topic editor's preview, topic tagging and the "very close to another topic" warning work again at once. They used to stay off until a feed brought a new article, since the embedding model was loaded only to embed one.
+
 ## 0.3.0 - 2026-11-18
 
 ### Added

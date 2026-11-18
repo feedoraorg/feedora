@@ -489,3 +489,62 @@ def test_embedded_articles_are_scored(state):
     assert db.execute(
         "SELECT item_id, score, first_score FROM item_scores ORDER BY 1"
     ).fetchall() == [(older, 1.0, 1.0), (newest, 0.0, 0.0)]
+
+
+def test_a_restart_with_vectors_loads_the_model_with_nothing_to_embed(state, model):
+    db = state.db.writer
+    item_id = extracted(db, add_source(db), 1)
+    run(state, Stub())
+    # A restart: the vectors come back from the database, nothing waits.
+    state.embeddings = start_embeddings(db, state.config)
+    woken = []
+    stub = Stub()
+    loop = EmbedLoop(
+        state, load=lambda folder, spec: stub, on_topics_changed=lambda: woken.append(1)
+    )
+
+    done = asyncio.run(loop.run_pass())
+
+    assert done.backlog == 0
+    assert state.embeddings.embedder is stub
+    assert woken == [1]
+    assert stub.inputs == []
+    assert stored(db) == [item_id]
+
+
+def test_a_new_install_without_articles_downloads_no_model(tmp_path):
+    config = load_config(
+        {
+            "FEEDORA_PUBLIC_URL": "https://feedora.example.com",
+            "FEEDORA_DATA_DIR": str(tmp_path),
+        }
+    )
+    db = start_database(config.data_dir)
+    state = State()
+    # No fetcher: a download would fail the pass.
+    state.config, state.db, state.fetcher = config, db, None
+    state.embeddings = start_embeddings(db.writer, config)
+    loaded = []
+    loop = EmbedLoop(state, load=lambda folder, spec: loaded.append(1) or Stub())
+
+    try:
+        asyncio.run(loop.run_pass())
+    finally:
+        db.close()
+
+    assert (loaded, state.embeddings.embedder) == ([], None)
+    assert not (tmp_path / "models").exists()
+
+
+def test_a_restart_with_vectors_and_a_damaged_model_fails_the_pass(state, model):
+    db = state.db.writer
+    extracted(db, add_source(db), 1)
+    run(state, Stub())
+    state.embeddings = start_embeddings(db, state.config)
+
+    def damaged(folder, spec):
+        raise RuntimeError("protobuf parsing failed")
+
+    with pytest.raises(RuntimeError, match="protobuf"):
+        asyncio.run(EmbedLoop(state, load=damaged).run_pass())
+    assert state.embeddings.embedder is None
