@@ -22,6 +22,10 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 - Marking a story's article as read, by a swipe or the `m` key, or giving it 👎 now reads the whole story, as opening it does: the story no longer comes back in Unread under its next article. Mark as unread, or the swipe's Undo, gives the story back. 👎 still counts only for the article you rated.
 
+### Fixed
+
+- "Why this article?" now gives only reasons that hold: it names a topic only when the article has it, and names an article you liked or disliked only when it is really close to this one. Otherwise it speaks of the content without titles ("Its content fits your taste"). It used to say "Matches Video games" about an article on trade talks, or call a sale "similar" to an article about Voyager.
+
 ## 0.3.0 - 2026-11-18
 
 ### Added

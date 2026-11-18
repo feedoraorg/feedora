@@ -3,10 +3,13 @@ article's rank, typed, never the score.
 
 With a trained model, each reason is a group of the model's columns, weighted
 by how far the article's value is from the archive's mean: the content (the
-vector part), each topic, each of the article's sources, title-only. The
-content is explained by the nearest labeled articles of its sign. In cold
-start, the reasons are the terms of the score: the best topic, the nearest 👍
-and the nearest 👎 article.
+vector part), each of the article's topics, each of its sources, title-only.
+The content is explained by the nearest labeled articles of its sign. In cold
+start, the reasons are the terms of the score: the best of the article's
+topics, the nearest 👍 and the nearest 👎 article.
+
+Only true reasons are named: a topic the article isn't tagged with never, a
+labeled article only as close as a topic match (NEAR).
 """
 
 import json
@@ -26,12 +29,15 @@ from feedora.items.listing import MAX_ID, Neighbor, RowSource
 from feedora.ranking.labels import ranking_labels
 from feedora.ranking.model import Model, baseline, design, load_model
 from feedora.topics.routes import TopicRef
-from feedora.topics.tagging import from_blob
+from feedora.topics.tagging import ROUNDING, from_blob
 
 router = APIRouter()
 REASONS = 3
 # The labeled articles that explain the content.
 EXAMPLES = 3
+# The cosine a named article reaches: just above where a new topic starts
+# tagging (0.77). The nearest of unrelated articles is still unrelated.
+NEAR = 0.80
 
 Kind = Literal["topic", "source", "title_only", "content", "liked", "disliked"]
 
@@ -119,13 +125,17 @@ def _trained(
 
     found: list[tuple[float, Reason]] = []
     content = float(effect[:dimension].sum())
-    found.append((content, Reason(kind="content", raises=content > 0)))
-    names = _topic_names(db, columns.topics)
+    names = _topic_names(db, columns.topics, item_id)
     for n, topic_id in enumerate(columns.topics):
         value = float(effect[dimension + n])
         if topic_id in names:
             topic = TopicRef(id=topic_id, name=names[topic_id])
             found.append((value, Reason(kind="topic", raises=value > 0, topic=topic)))
+        else:
+            # A topic it doesn't have is never named; its cosine is its
+            # content's, so it counts there.
+            content += value
+    found.append((content, Reason(kind="content", raises=content > 0)))
     titles = _source_titles(db, item_id)
     for n, source_id in enumerate(columns.sources):
         value = float(effect[sources_at + n])
@@ -157,13 +167,15 @@ def _cold_start(
     item_id: int,
     vector: np.ndarray,
 ) -> list[Reason]:
-    """The best topic, the nearest 👍 and the nearest 👎 article."""
+    """The best of the article's topics, the nearest 👍 and the nearest 👎
+    article."""
     reasons = []
     best = None
     for topic_id, name, blob in db.execute(
-        "SELECT id, name, prototype FROM topics WHERE user_id = ?"
-        " AND prototype IS NOT NULL ORDER BY id",
-        (user_id,),
+        "SELECT t.id, t.name, t.prototype FROM topics t"
+        " JOIN item_topics a ON a.topic_id = t.id AND a.item_id = ?"
+        " WHERE t.user_id = ? AND t.prototype IS NOT NULL ORDER BY t.id",
+        (item_id, user_id),
     ):
         prototype = from_blob(blob, len(vector))
         if prototype is None:
@@ -214,14 +226,15 @@ def _nearest(
     ids: list[int],
     count: int,
 ) -> list[Neighbor]:
-    """The `count` articles of `ids` with a finite vector nearest `vector`."""
+    """The `count` articles of `ids` with a finite vector nearest `vector`,
+    at a cosine of at least NEAR."""
     found = []
     for other in ids:
         their = vectors.get(other)
         if their is None:
             continue
         cosine = float(vector @ their)
-        if np.isfinite(cosine):
+        if np.isfinite(cosine) and cosine >= NEAR - ROUNDING:
             found.append((cosine, other))
     found.sort(key=lambda pair: (-pair[0], pair[1]))
     chosen = [other for _, other in found[:count]]
@@ -236,12 +249,16 @@ def _nearest(
     ]
 
 
-def _topic_names(db: sqlite3.Connection, topic_ids: list[int]) -> dict[int, str]:
-    """The names of the topics that still exist."""
+def _topic_names(
+    db: sqlite3.Connection, topic_ids: list[int], item_id: int
+) -> dict[int, str]:
+    """The names of the topics that still exist and tag the article."""
     return dict(
         db.execute(
-            "SELECT id, name FROM topics WHERE id IN (SELECT value FROM json_each(?))",
-            (json.dumps(topic_ids),),
+            "SELECT t.id, t.name FROM topics t"
+            " JOIN item_topics a ON a.topic_id = t.id AND a.item_id = ?"
+            " WHERE t.id IN (SELECT value FROM json_each(?))",
+            (item_id, json.dumps(topic_ids)),
         ).fetchall()
     )
 

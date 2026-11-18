@@ -33,6 +33,13 @@ def add_topic(db, name, prototype) -> int:
     return topic_id
 
 
+def tag(db, item_id, topic_id):
+    db.execute(
+        "INSERT INTO item_topics (item_id, topic_id, source) VALUES (?, ?, 'model')",
+        (item_id, topic_id),
+    )
+
+
 def rate(db, item_id, feedback):
     db.execute(
         "INSERT INTO item_state (user_id, item_id, feedback, feedback_at)"
@@ -75,6 +82,7 @@ def test_a_trained_model_gives_its_largest_contributions(run, app, asgi_get):
     async def body(db, headers):
         (one, two), (target, a, b, c) = articles(app, db)
         topic = add_topic(db, "Kernel", X)
+        tag(db, target, topic)
         rate(db, a, 1)
         rate(db, b, 1)
         rate(db, c, -1)
@@ -92,7 +100,7 @@ def test_a_trained_model_gives_its_largest_contributions(run, app, asgi_get):
         )
         return (one, topic, a, b), await why(app, asgi_get, headers, target)
 
-    (one, topic, a, b), (status, found) = run(body)
+    (one, topic, a, _), (status, found) = run(body)
     assert status == 200
     assert found == {
         "trained": True,
@@ -102,8 +110,8 @@ def test_a_trained_model_gives_its_largest_contributions(run, app, asgi_get):
                 "raises": True,
                 "topic": None,
                 "source": None,
-                # The liked labels nearest it, itself left out.
-                "articles": [{"id": a, "title": "Near"}, {"id": b, "title": "Far"}],
+                # The liked labels near it, itself and the far one left out.
+                "articles": [{"id": a, "title": "Near"}],
             },
             {
                 "kind": "source",
@@ -128,13 +136,17 @@ def test_cold_start_gives_the_best_topic_and_the_nearest_rated(run, app, asgi_ge
         _, (target, a, b, c) = articles(app, db)
         add_topic(db, "Desktop", Y)
         kernel = add_topic(db, "Kernel", X)
+        tag(db, target, kernel)
+        near = add_item(db, add_source(db, "Three"), 5, title="Near dislike")
+        embed(app, db, near, at_cosine(0.81))
+        rate(db, near, -1)
         rate(db, target, 1)
         rate(db, b, 1)
         rate(db, a, 1)
         rate(db, c, -1)
-        return (kernel, a, c), await why(app, asgi_get, headers, target)
+        return (kernel, a, near), await why(app, asgi_get, headers, target)
 
-    (kernel, a, c), (status, found) = run(body)
+    (kernel, a, near), (status, found) = run(body)
     assert status == 200
     assert found == {
         "trained": False,
@@ -158,7 +170,7 @@ def test_cold_start_gives_the_best_topic_and_the_nearest_rated(run, app, asgi_ge
                 "raises": False,
                 "topic": None,
                 "source": None,
-                "articles": [{"id": c, "title": "Other"}],
+                "articles": [{"id": near, "title": "Near dislike"}],
             },
         ],
     }
@@ -218,7 +230,7 @@ def test_a_reason_can_lower_the_rank_against_the_stored_mean(run, app, asgi_get)
         )
         return (b, c), await why(app, asgi_get, headers, target)
 
-    (b, c), (status, found) = run(body)
+    _, (status, found) = run(body)
     assert status == 200
     # Title-only: 3 * (1 - 0.25); content: -2 * (1 - 0.5).
     assert found["reasons"] == [
@@ -234,7 +246,8 @@ def test_a_reason_can_lower_the_rank_against_the_stored_mean(run, app, asgi_get)
             "raises": False,
             "topic": None,
             "source": None,
-            "articles": [{"id": b, "title": "Far"}, {"id": c, "title": "Other"}],
+            # Neither is near it: no titles.
+            "articles": [],
         },
     ]
 
@@ -247,3 +260,52 @@ def test_an_article_whose_vector_isnt_finite_has_no_reasons(run, app, asgi_get):
         return await why(app, asgi_get, headers, target)
 
     assert run(body) == (200, {"trained": False, "reasons": []})
+
+
+def test_a_topic_the_article_doesnt_have_is_never_named(run, app, asgi_get):
+    async def body(db, headers):
+        (one, two), (target, _, b, c) = articles(app, db)
+        topic = add_topic(db, "Kernel", X)
+        rate(db, c, -1)
+        rate(db, b, 1)
+        weights = np.array([2, 0, 0, 0, 1, -2, 3, 5, 0.5], dtype=np.float32)
+        meta = {"topics": [topic], "sources": [one, two], "labels": 20, "negatives": 5}
+        trained = await why(app, asgi_get, headers, target)
+        db.execute(
+            "INSERT INTO ranking_models (user_id, version, weights, meta_json,"
+            " trained_at) VALUES (1, 1, ?, ?, ?)",
+            (weights.tobytes(), json.dumps(meta), db_time(NOW)),
+        )
+        return trained, await why(app, asgi_get, headers, target)
+
+    (_, cold), (_, trained) = run(body)
+    # Cold start: no topic of its own, no rated article near it.
+    assert cold == {"trained": False, "reasons": []}
+    # The topic's +0.525 counts as content: 1.05 + 0.525.
+    assert [r["kind"] for r in trained["reasons"]] == ["content", "source"]
+    assert trained["reasons"][0]["raises"] is True
+    assert trained["reasons"][0]["articles"] == []
+
+
+def test_a_named_article_is_at_least_as_near_as_a_topic_match(run, app, asgi_get):
+    async def body(db, headers):
+        _, (target, *_) = articles(app, db)
+        source = add_source(db, "Three")
+        at, below = (add_item(db, source, n, title=f"At {n}") for n in (5, 6))
+        embed(app, db, at, at_cosine(0.80))
+        embed(app, db, below, at_cosine(0.79))
+        rate(db, at, 1)
+        rate(db, below, -1)
+        # A topic the user tagged it with counts as its own.
+        topic = add_topic(db, "Kernel", X)
+        db.execute(
+            "INSERT INTO item_topics (item_id, topic_id, source) VALUES (?, ?, 'user')",
+            (target, topic),
+        )
+        return (at, topic), await why(app, asgi_get, headers, target)
+
+    (at, topic), (_, found) = run(body)
+    assert [(r["kind"], r["topic"], r["articles"]) for r in found["reasons"]] == [
+        ("topic", {"id": topic, "name": "Kernel"}, []),
+        ("liked", None, [{"id": at, "title": "At 5"}]),
+    ]
