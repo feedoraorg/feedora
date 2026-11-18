@@ -297,7 +297,9 @@ def _small_scope(db: sqlite3.Connection, scope: Scope) -> bool:
     if scope.match is not None:
         return True
     if scope.source is not None:
-        count = "SELECT count(*) FROM item_sources WHERE source_id = :source"
+        count = (
+            "SELECT count(DISTINCT item_id) FROM item_sources WHERE source_id = :source"
+        )
     elif scope.topic is not None:
         count = "SELECT count(*) FROM item_topics WHERE topic_id = :topic"
     else:
@@ -555,10 +557,11 @@ def sources_of(
 ) -> dict[int, list[RowSource]]:
     sources: dict[int, list[RowSource]] = {}
     rows = db.execute(
+        # Once each: a feed can list one article under two entries.
         "SELECT a.item_id, s.id, coalesce(s.custom_title, s.title)"
         " FROM item_sources a JOIN sources s ON s.id = a.source_id"
         " WHERE a.item_id IN (SELECT value FROM json_each(?))"
-        " ORDER BY a.first_seen_at, s.id",
+        " GROUP BY a.item_id, s.id ORDER BY min(a.first_seen_at), s.id",
         (json.dumps(item_ids),),
     )
     for item_id, source_id, title in rows:

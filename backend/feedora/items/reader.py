@@ -140,10 +140,16 @@ def find_item(
     ) = row
     text = decompress(text_z) if text_z is not None else None
     language = output_language(db, user_id)
+    # Once each, a feed can list one article under two entries: the first
+    # entry's discussion that has one.
     sources = db.execute(
-        "SELECT s.id, coalesce(s.custom_title, s.title), a.comments_url"
+        "SELECT s.id, coalesce(s.custom_title, s.title),"
+        " (SELECT c.comments_url FROM item_sources c WHERE c.item_id = a.item_id"
+        "  AND c.source_id = s.id AND c.comments_url IS NOT NULL"
+        "  ORDER BY c.first_seen_at, c.guid LIMIT 1),"
+        " min(a.first_seen_at) AS seen"
         " FROM item_sources a JOIN sources s ON s.id = a.source_id"
-        " WHERE a.item_id = ? ORDER BY a.first_seen_at, s.id",
+        " WHERE a.item_id = ? GROUP BY s.id ORDER BY seen, s.id",
         (item_id,),
     )
     return Item(
@@ -160,7 +166,7 @@ def find_item(
                 comments_url=comments_url,
                 comments_site=site_of(comments_url) if comments_url else None,
             )
-            for source_id, source_title, comments_url in sources
+            for source_id, source_title, comments_url, _ in sources
         ],
         text=text,
         content_from=content_from,

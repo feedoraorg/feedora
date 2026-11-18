@@ -65,7 +65,8 @@ def sources(db: sqlite3.Connection, item_id: int) -> list[StorySource]:
         for source_id, title in db.execute(
             "SELECT s.id, coalesce(s.custom_title, s.title)"
             " FROM item_sources a JOIN sources s ON s.id = a.source_id"
-            " WHERE a.item_id = ? ORDER BY a.first_seen_at, s.id",
+            # Once each: a feed can list one article under two entries.
+            " WHERE a.item_id = ? GROUP BY s.id ORDER BY min(a.first_seen_at), s.id",
             (item_id,),
         )
     ]

@@ -236,7 +236,7 @@ def baseline(db: sqlite3.Connection, vectors: Vectors, columns: Columns) -> np.n
     ).fetchone()
     counts = dict(
         db.execute(
-            "SELECT a.source_id, count(*) FROM item_sources a"
+            "SELECT a.source_id, count(DISTINCT a.item_id) FROM item_sources a"
             " JOIN embeddings e ON e.item_id = a.item_id"
             " WHERE a.source_id IN (SELECT value FROM json_each(?)) GROUP BY 1",
             (json.dumps(columns.sources),),
