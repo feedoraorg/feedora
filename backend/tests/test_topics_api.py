@@ -544,10 +544,11 @@ def test_the_preview_lists_the_best_recent_matches(app, run, send):
         # Its vector is no longer stored (a new text): the matrix's is stale.
         stale = add_item(db, source, 200)
         vectors.add(stale, unit(1, 0))
-        status, rows = await send(
+        status, answer = await send(
             headers, "POST", "/api/topics/preview", {"name": "Security"}
         )
-        assert status == 200, rows
+        assert status == 200, answer
+        rows = answer["rows"]
         assert len(rows) == 20
         assert [r["id"] for r in rows[:3]] == [ids[0.9], ids[0.7], ids[0.5]]
         assert rows[0]["sources"] == [{"id": source, "title": "Feed"}]
@@ -563,6 +564,71 @@ def test_the_preview_lists_the_best_recent_matches(app, run, send):
             headers, "POST", "/api/topics/preview", {"name": "Security"}
         )
         assert (status, problem["code"]) == (503, "embedding_failed")
+
+    run(body)
+
+
+@pytest.mark.usefixtures("uncentered")
+def test_the_preview_counts_what_the_topic_would_tag(app, run, send):
+    stub = Stub({"Security": unit(1, 0)})
+
+    async def body(db, headers):
+        app.state.embeddings.embedder = stub
+        vectors = app.state.embeddings.vectors
+        source = add_source(db, "Feed")
+        now = datetime.now(UTC)
+        # Reaching 0.15: three recent ones; one too old, one hidden.
+        items = []
+        for n, (cosine, seen) in enumerate(
+            [
+                (0.9, now),
+                (0.5, now),
+                (0.16, now - timedelta(days=29)),
+                (0.14, now),
+                (0.9, now - timedelta(days=31)),
+            ]
+        ):
+            items.append(add_item(db, source, n, seen=seen))
+            embed(db, vectors, items[-1], unit(cosine, (1 - cosine**2) ** 0.5))
+        hidden = add_item(db, source, 9)
+        embed(db, vectors, hidden, unit(1, 0))
+        hide(db, hidden)
+
+        status, answer = await send(
+            headers, "POST", "/api/topics/preview", {"name": "Security"}
+        )
+        assert status == 200, answer
+        assert (answer["tagged"], answer["threshold"]) == (3, DEFAULT_THRESHOLD)
+        assert [row["tagged"] for row in answer["rows"]] == [True] * 3 + [False]
+
+        # Editing a topic: the threshold its examples set, not the stored one,
+        # and never an article it removed.
+        with transaction(db):
+            [topic] = db.execute(
+                "INSERT INTO topics (user_id, name, description, keywords, threshold)"
+                " VALUES (1, 'Security', '', '', 0.6) RETURNING id"
+            ).fetchone()
+            db.execute(
+                "INSERT INTO topic_examples (topic_id, item_id, positive)"
+                " VALUES (?, ?, 0)",
+                (topic, items[0]),
+            )
+        status, answer = await send(
+            headers,
+            "POST",
+            "/api/topics/preview",
+            {"name": "Security", "topic_id": topic},
+        )
+        assert (answer["tagged"], answer["threshold"]) == (2, DEFAULT_THRESHOLD)
+        assert [row["tagged"] for row in answer["rows"]] == [False, True, True, False]
+        # Not another user's, or a topic gone.
+        status, problem = await send(
+            headers,
+            "POST",
+            "/api/topics/preview",
+            {"name": "Security", "topic_id": topic + 1},
+        )
+        assert (status, problem["code"]) == (404, "not_found")
 
     run(body)
 

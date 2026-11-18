@@ -54,6 +54,11 @@
 	}
 }
 
+/* Where the topic's tagging stops: the rows below it wouldn't get it. */
+.cutoff .row {
+	border-block-end: 2px solid var(--color-accent);
+}
+
 .mark {
 	grid-row: 1 / span 2;
 	display: grid;

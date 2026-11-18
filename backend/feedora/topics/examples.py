@@ -28,7 +28,16 @@ from feedora.stories.members import StorySource, sources
 from feedora.topics.article import ItemTopic, article_topics
 from feedora.topics.loop import RETAG_JOB
 from feedora.topics.routes import Description, Keywords, Name
-from feedora.topics.tagging import definition, set_example
+from feedora.topics.tagging import (
+    DEFAULT_THRESHOLD,
+    ROUNDING,
+    definition,
+    learned_threshold,
+    positive_vectors,
+    prototype,
+    reaches,
+    set_example,
+)
 
 log = logging.getLogger(__name__)
 
@@ -53,6 +62,8 @@ class Draft(BaseModel):
     name: Name
     description: Description = ""
     keywords: Keywords = ""
+    # The topic being edited, whose threshold the count uses.
+    topic_id: int | None = Field(default=None, ge=1, le=MAX_ID)
 
 
 class PreviewRow(BaseModel):
@@ -60,6 +71,15 @@ class PreviewRow(BaseModel):
     title: str
     first_seen_at: str
     sources: list[StorySource]
+    # Whether the draft would tag it.
+    tagged: bool
+
+
+class TopicPreview(BaseModel):
+    rows: list[PreviewRow]
+    # How many of the recent articles the draft would tag, at `threshold`.
+    tagged: int
+    threshold: float
 
 
 @router.put("/items/{item_id}/topics")
@@ -89,15 +109,25 @@ async def preview(
     body: Draft,
     request: Request,
     session: Annotated[Session, Depends(require_session)],
-) -> list[PreviewRow]:
+) -> TopicPreview:
     """The visible articles first seen in the last 30 days that best match the
-    draft's definition, best first."""
+    draft's definition, best first, and how many of them it would tag: at the
+    starting threshold, or, for an edited topic, as its examples would once
+    saved."""
     embeddings: Embeddings = request.app.state.embeddings
     embedder = embeddings.embedder
     if embedder is None or embeddings.paused:
         raise Problem(
             409, "model_not_ready", "The embedding model isn't ready for previews."
         )
+    if body.topic_id is not None and (
+        request.app.state.db.reader.execute(
+            "SELECT 1 FROM topics WHERE id = ? AND user_id = ?",
+            (body.topic_id, session.user_id),
+        ).fetchone()
+        is None
+    ):
+        raise Problem(404, "not_found", "This topic doesn't exist.")
     text = definition(body.name, body.description, body.keywords)
     try:
         [vector] = await on_embedding_thread(embedder.embed_batch, [(text, None)])
@@ -122,19 +152,36 @@ async def preview(
         np.int64,
     )
     vectors = embeddings.vectors
+    # An edited topic tags as it would once saved: its confirmed articles join
+    # the definition, its examples set the threshold, its removed articles
+    # are never tagged.
+    proto, threshold, removed = vector, DEFAULT_THRESHOLD, set()
+    if body.topic_id is not None:
+        proto = prototype(vector, positive_vectors(db, vectors, body.topic_id))
+        threshold = learned_threshold(db, vectors, body.topic_id, proto)
+        removed = {
+            item_id
+            for [item_id] in db.execute(
+                "SELECT item_id FROM topic_examples WHERE topic_id = ?"
+                " AND positive = 0",
+                (body.topic_id,),
+            )
+        }
     cosines = np.where(
         np.isin(vectors.ids, recent),
-        centered_cosines(vectors.matrix, vectors.center, vector),
+        centered_cosines(vectors.matrix, vectors.center, proto),
         -np.inf,
     )
+    taggable = ~np.isin(vectors.ids, np.fromiter(removed, np.int64, len(removed)))
     count = min(PREVIEW_ROWS, len(recent), len(cosines))
     top = np.argpartition(-cosines, count - 1)[:count] if count else []
     best = sorted(
         (int(row) for row in top if np.isfinite(cosines[row])),
         key=lambda row: -cosines[row],
     )
+    row_of = {int(vectors.ids[row]): row for row in best}
     found = []
-    for item_id in (int(vectors.ids[row]) for row in best):
+    for item_id in row_of:
         row = db.execute(
             "SELECT title, first_seen_at FROM items WHERE id = ?", (item_id,)
         ).fetchone()
@@ -145,6 +192,12 @@ async def preview(
                     title=row[0],
                     first_seen_at=row[1],
                     sources=sources(db, item_id),
+                    tagged=item_id not in removed
+                    and reaches(cosines[row_of[item_id]], threshold),
                 )
             )
-    return found
+    return TopicPreview(
+        rows=found,
+        tagged=int(np.sum(taggable & (cosines >= threshold - ROUNDING))),
+        threshold=threshold,
+    )

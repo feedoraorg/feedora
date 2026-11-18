@@ -3,7 +3,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useLocale } from "react-aria-components";
 import { ApiError, api } from "../../lib/api";
 import type { Draft, PreviewRow } from "../../lib/apiTypes";
-import { t } from "../../lib/i18n";
+import { plural, t } from "../../lib/i18n";
 import { timeAgo } from "../../lib/time";
 import { PlainButton } from "../../ui/Button";
 import { CheckIcon, XIcon } from "../../ui/icons/icons";
@@ -34,14 +34,19 @@ function useSettled<T>(value: T, delay: number): T {
 }
 
 /** The ~20 recent articles that best match the draft, refreshed after typing
-    pauses; pressing one cycles its mark, which saving sends as examples. */
+    pauses, with how many recent articles it would tag and a line where its
+    tagging stops; pressing one cycles its mark, which saving sends as
+    examples. */
 export function TopicPreview({
 	draft,
+	topicId,
 	marks,
 	onMark,
 	onShown,
 }: {
 	draft: Draft;
+	/** The topic being edited: the count uses its threshold. */
+	topicId?: number;
 	marks: Marks;
 	onMark: (id: number, mark: boolean | undefined) => void;
 	/** Runs with the ids of the rows shown, each time they change. */
@@ -56,22 +61,31 @@ export function TopicPreview({
 	const [name = "", description = "", keywords = ""]: string[] =
 		JSON.parse(settled);
 	const preview = useQuery({
-		queryKey: [...PREVIEW_KEY, name, description, keywords],
+		queryKey: [...PREVIEW_KEY, topicId, name, description, keywords],
 		queryFn: ({ signal }) =>
 			api("post", "/api/topics/preview", {
-				body: { name, description, keywords },
+				body: { name, description, keywords, topic_id: topicId ?? null },
 				signal,
 			}),
 		enabled: name.trim() !== "",
 		// The rows stay while the next ones load, so they don't jump.
 		placeholderData: keepPreviousData,
 		staleTime: Number.POSITIVE_INFINITY,
+		// An edited topic's examples and threshold change on the server once
+		// saved: its preview is asked again each time the editor opens.
+		...(topicId === undefined ? {} : { gcTime: 0 }),
 		retry: false,
 	});
 	const code =
 		preview.error instanceof ApiError ? preview.error.code : undefined;
-	const rows = name.trim() ? preview.data : undefined;
+	const rows = name.trim() ? preview.data?.rows : undefined;
+	const tagged = preview.isError ? undefined : preview.data?.tagged;
 	const shown = preview.isError ? undefined : rows;
+	// The rows are best first, so those it would tag come first, but for the
+	// articles the topic removed: the line goes under the last one it tags.
+	const lastTagged = shown?.findLastIndex((row) => row.tagged) ?? -1;
+	const hasCutoff = lastTagged >= 0 && lastTagged < (shown?.length ?? 0) - 1;
+	const { locale } = useLocale();
 	// Not on every render: only once the rows shown change.
 	const shownIds = JSON.stringify(shown?.map((row) => row.id) ?? []);
 	const report = useRef(onShown);
@@ -96,12 +110,22 @@ export function TopicPreview({
 									? t("topic.previewNone")
 									: t("topic.previewHelp")}
 			</p>
+			{shown && shown.length > 0 && tagged !== undefined && (
+				<p className={styles.help}>
+					{plural("topic.wouldTag", tagged, {
+						count: new Intl.NumberFormat(locale).format(tagged),
+					})}
+					{hasCutoff && ` ${t("topic.cutoff")}`}
+				</p>
+			)}
 			{shown && shown.length > 0 && (
 				<ul className={styles.rows}>
-					{shown.map((row) => (
+					{shown.map((row, n) => (
 						<Row
 							key={row.id}
 							row={row}
+							// The line under it is where tagging stops.
+							cutoff={hasCutoff && n === lastTagged}
 							mark={marks.get(row.id)}
 							onMark={onMark}
 						/>
@@ -114,10 +138,12 @@ export function TopicPreview({
 
 function Row({
 	row,
+	cutoff,
 	mark,
 	onMark,
 }: {
 	row: PreviewRow;
+	cutoff: boolean;
 	mark: boolean | undefined;
 	onMark: (id: number, mark: boolean | undefined) => void;
 }) {
@@ -125,7 +151,7 @@ function Row({
 	const timeZone = useStatus().data?.time_zone ?? "UTC";
 	const source = row.sources[0]?.title;
 	return (
-		<li>
+		<li className={cutoff ? styles.cutoff : undefined}>
 			<PlainButton
 				className={styles.row}
 				data-mark={mark === undefined ? undefined : mark ? "in" : "out"}

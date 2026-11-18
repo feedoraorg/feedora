@@ -25,6 +25,13 @@ MIN_EXAMPLES = 5
 # Cosines are float32: an article right at the threshold reaches it.
 ROUNDING = 1e-6
 
+
+def reaches(cosine: float, threshold: float) -> bool:
+    """Whether a topic cosine tags the article: float32, so one right at the
+    threshold does."""
+    return bool(cosine >= threshold - ROUNDING)
+
+
 # Model tags never land on an article the user tagged or removed.
 _INSERT_TAG = (
     "INSERT INTO item_topics (item_id, topic_id, confidence, source)"
@@ -168,7 +175,7 @@ def tag_item(db: sqlite3.Connection, vectors: Vectors, item_id: int) -> None:
         if proto is None:
             continue
         cosine = float(centered_cosines(vector[None, :], center, proto)[0])
-        if cosine >= threshold - ROUNDING:
+        if reaches(cosine, threshold):
             db.execute(
                 _INSERT_TAG, {"item": item_id, "topic": topic_id, "confidence": cosine}
             )

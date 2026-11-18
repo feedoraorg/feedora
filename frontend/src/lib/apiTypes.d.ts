@@ -102,6 +102,7 @@ export type Draft = {
 	name: string;
 	description?: string;
 	keywords?: string;
+	topic_id?: number | null;
 };
 
 export type EmbeddingModel = {
@@ -382,6 +383,7 @@ export type PreviewRow = {
 	title: string;
 	first_seen_at: string;
 	sources: StorySource[];
+	tagged: boolean;
 };
 
 export type PromptVersion = {
@@ -684,6 +686,12 @@ export type TopicChange = {
 export type TopicChoice = {
 	topic_id: number;
 	belongs: boolean;
+};
+
+export type TopicPreview = {
+	rows: PreviewRow[];
+	tagged: number;
+	threshold: number;
 };
 
 export type TopicRef = {
@@ -992,7 +1000,7 @@ export interface paths {
 			path: never;
 			query: never;
 			body: Draft;
-			response: PreviewRow[];
+			response: TopicPreview;
 		};
 	};
 	"/api/topics": {

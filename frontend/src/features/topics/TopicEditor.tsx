@@ -133,6 +133,7 @@ export function TopicEditor({
 				/>
 				<TopicPreview
 					draft={{ name, description, keywords }}
+					topicId={topic?.id}
 					marks={marks}
 					onShown={(ids) => {
 						// Only what the preview shows is taught: marks on rows it

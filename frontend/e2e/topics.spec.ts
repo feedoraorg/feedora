@@ -404,20 +404,30 @@ const MATCHES = [
 		title: "Le Giec publie son rapport de synthèse",
 		first_seen_at: new Date().toISOString(),
 		sources: [{ id: 1, title: "Le Monde" }],
+		tagged: true,
 	},
 	{
 		id: 12,
 		title: "Heat pumps outsold gas boilers in Europe",
 		first_seen_at: new Date().toISOString(),
 		sources: [{ id: 2, title: "LWN.net" }],
+		tagged: true,
 	},
 	{
 		id: 13,
 		title: "A new climate model for the Alps",
 		first_seen_at: new Date().toISOString(),
 		sources: [{ id: 1, title: "Le Monde" }],
+		tagged: false,
 	},
 ];
+
+/** The preview's answer for these rows: 14 recent articles tagged. */
+const matches = (rows: typeof MATCHES) => ({
+	rows,
+	tagged: 14,
+	threshold: 0.15,
+});
 
 test("the preview lists the best matches; marks are saved as examples", async ({
 	page,
@@ -428,7 +438,7 @@ test("the preview lists the best matches; marks are saved as examples", async ({
 	const drafts: unknown[] = [];
 	await page.route("/api/topics/preview", (route) => {
 		drafts.push(route.request().postDataJSON());
-		return route.fulfill({ json: MATCHES });
+		return route.fulfill({ json: matches(MATCHES) });
 	});
 	const saves = await serveSave(page, topics, (body) => ({
 		status: 201,
@@ -449,7 +459,15 @@ test("the preview lists the best matches; marks are saved as examples", async ({
 	const rows = preview.getByRole("button");
 	await expect(rows).toHaveCount(3);
 	// The preview follows once typing pauses, not each letter.
-	expect(drafts).toEqual([{ name: "Climate", description: "", keywords: "" }]);
+	expect(drafts).toEqual([
+		{ name: "Climate", description: "", keywords: "", topic_id: null },
+	]);
+	// How many it would tag, and the line under the last row it would.
+	await expect(preview).toContainText(
+		"It would tag 14 articles of the last 30 days. Those above the line are tagged.",
+	);
+	await expect(rows.nth(1)).toHaveCSS("border-bottom-width", "2px");
+	await expect(rows.nth(0)).toHaveCSS("border-bottom-width", "1px");
 
 	// Neutral, then belongs, then doesn't belong, then neutral again.
 	await rows.nth(0).click();
@@ -524,7 +542,7 @@ test("marks on rows the preview no longer shows aren't saved", async ({
 	await page.route("/api/topics/preview", (route) => {
 		const { name } = route.request().postDataJSON();
 		return route.fulfill({
-			json: name === "Climate" ? MATCHES : MATCHES.slice(1),
+			json: matches(name === "Climate" ? MATCHES : MATCHES.slice(1)),
 		});
 	});
 	const saves = await serveSave(page, topics, (body) => ({
@@ -570,9 +588,9 @@ test("a marked article deleted meanwhile keeps the draft and says so", async ({
 }) => {
 	const topics: Topic[] = [];
 	await serveTopics(page, topics);
-	let matches = MATCHES;
+	let shown = MATCHES;
 	await page.route("/api/topics/preview", (route) =>
-		route.fulfill({ json: matches }),
+		route.fulfill({ json: matches(shown) }),
 	);
 	await serveSave(page, topics, () => ({
 		status: 404,
@@ -587,7 +605,7 @@ test("a marked article deleted meanwhile keeps the draft and says so", async ({
 		.getByRole("region", { name: "Preview" })
 		.getByRole("button");
 	await rows.nth(0).click();
-	matches = MATCHES.slice(1);
+	shown = MATCHES.slice(1);
 	await dialog.getByRole("button", { name: "Save" }).click();
 	await expect(
 		page.getByText("Couldn't save: an article you marked was deleted."),
