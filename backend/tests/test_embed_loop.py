@@ -4,6 +4,7 @@ import asyncio
 import hashlib
 import sqlite3
 
+import httpx2
 import numpy as np
 import pytest
 from articles import NOW, add_item, add_source, hide
@@ -13,11 +14,17 @@ from feedora.app import create_app
 from feedora.auth.accounts import create_account
 from feedora.core.config import load_config
 from feedora.core.db import start_database, transaction
+from feedora.core.http import Fetcher, FetchError
 from feedora.embeddings import download
 from feedora.embeddings import loop as loop_module
 from feedora.embeddings.loop import EMBED_JOB, PER_PASS, EmbedLoop
 from feedora.embeddings.model import DEFAULT_MODEL_TOML
-from feedora.embeddings.state import start_embeddings, stored_fingerprint
+from feedora.embeddings.state import (
+    current_fingerprint,
+    start_embeddings,
+    store_fingerprint,
+    stored_fingerprint,
+)
 from feedora.embeddings.vectors import to_blob
 from feedora.items.extraction import Text, write_text
 from feedora.stories.matching import join_story
@@ -624,3 +631,129 @@ def test_a_restart_with_vectors_and_a_damaged_model_fails_the_pass(state, model)
     with pytest.raises(RuntimeError, match="protobuf"):
         asyncio.run(EmbedLoop(state, load=damaged).run_pass())
     assert state.embeddings.embedder is None
+
+
+def built_in(tmp_path, monkeypatch, body: bytes):
+    """The built-in model's folder, whole, and a database whose vector it
+    made: the state of a restart."""
+    monkeypatch.setattr(
+        download,
+        "FILES",
+        (
+            download.RemoteFile(
+                "onnx/m", "model.onnx", len(body), hashlib.sha256(body).hexdigest()
+            ),
+            download.RemoteFile(
+                "t", "tokenizer.json", 2, hashlib.sha256(b"{}").hexdigest()
+            ),
+        ),
+    )
+    config = load_config(
+        {
+            "FEEDORA_PUBLIC_URL": "https://feedora.example.com",
+            "FEEDORA_DATA_DIR": str(tmp_path),
+        }
+    )
+    folder = tmp_path / "models" / download.FOLDER
+    folder.mkdir(parents=True)
+    (folder / "model.onnx").write_bytes(body)
+    (folder / "tokenizer.json").write_bytes(b"{}")
+    db = start_database(config.data_dir)
+    item_id = add_item(db.writer, add_source(db.writer), 1)
+    with transaction(db.writer):
+        store_fingerprint(db.writer, current_fingerprint(config))
+        db.writer.execute(
+            "INSERT INTO embeddings VALUES (?, ?)",
+            (item_id, to_blob(np.ones(384, np.float32) / np.sqrt(384))),
+        )
+    return config, db, folder
+
+
+def restart(config, db, handler):
+    state = State()
+    state.config, state.db = config, db
+    state.fetcher = Fetcher(transport=httpx2.MockTransport(handler))
+    state.embeddings = start_embeddings(db.writer, config)
+    loaded = []
+
+    def load(folder, spec):
+        loaded.append((folder / "model.onnx").read_bytes())
+        return Stub()
+
+    async def run():
+        try:
+            await EmbedLoop(state, load=load).run_pass()
+        finally:
+            await state.fetcher.aclose()
+
+    asyncio.run(run())
+    return state, loaded
+
+
+def test_a_damaged_built_in_model_is_downloaded_again(tmp_path, monkeypatch, caplog):
+    body = b"model " * 100
+    config, db, folder = built_in(tmp_path, monkeypatch, body)
+    stored = stored_fingerprint(db.writer)
+    # Damaged on disk, its size kept.
+    (folder / "model.onnx").write_bytes(b"\0" * 6 + body[6:])
+    seen = []
+
+    def handler(request):
+        seen.append(request.url.path)
+        return httpx2.Response(200, content=body)
+
+    try:
+        state, loaded = restart(config, db, handler)
+        assert not state.embeddings.paused
+        assert loaded == [body]
+        # The damaged file only.
+        assert [path.rpartition("/")[2] for path in seen] == ["m"]
+        assert stored_fingerprint(db.writer) == stored
+        assert "Embedding model file damaged" in caplog.text
+    finally:
+        db.close()
+
+
+def test_a_whole_built_in_model_that_differs_still_pauses(tmp_path, monkeypatch):
+    config, db, _ = built_in(tmp_path, monkeypatch, b"model " * 100)
+    with transaction(db.writer):
+        store_fingerprint(db.writer, "another model")
+
+    def handler(request):
+        raise AssertionError("nothing to download")
+
+    try:
+        state, loaded = restart(config, db, handler)
+        assert state.embeddings.paused
+        assert loaded == []
+    finally:
+        db.close()
+
+
+def test_a_failed_download_of_a_damaged_model_is_tried_again(tmp_path, monkeypatch):
+    body = b"model " * 100
+    config, db, folder = built_in(tmp_path, monkeypatch, body)
+    (folder / "model.onnx").write_bytes(b"\0" * 6 + body[6:])
+    answers = [httpx2.Response(503), httpx2.Response(200, content=body)]
+    state = State()
+    state.config, state.db = config, db
+    state.fetcher = Fetcher(
+        transport=httpx2.MockTransport(lambda request: answers.pop(0))
+    )
+    state.embeddings = start_embeddings(db.writer, config)
+    loop = EmbedLoop(state, load=lambda folder, spec: Stub())
+
+    async def run():
+        try:
+            with pytest.raises(FetchError):
+                await loop.run_pass()
+            await loop.run_pass()
+        finally:
+            await state.fetcher.aclose()
+
+    try:
+        asyncio.run(run())
+        assert not state.embeddings.paused
+        assert (folder / "model.onnx").read_bytes() == body
+    finally:
+        db.close()

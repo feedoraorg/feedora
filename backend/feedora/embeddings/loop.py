@@ -95,6 +95,8 @@ class EmbedLoop:
         self._labelers: set[int] = set()
         # The fingerprint of the model this loop loaded, None until it has.
         self._fingerprint: str | None = None
+        # Whether the built-in files were hashed against their pinned SHA-256.
+        self._hashed = False
         # Articles the model failed on, left out until Feedora restarts.
         self._failed: set[int] = set()
 
@@ -107,7 +109,14 @@ class EmbedLoop:
         return self._state.embeddings
 
     async def run_pass(self) -> Pass:
-        if self._embeddings.paused:
+        # Paused at startup: a built-in model is checked for damaged files
+        # once before it counts as another model.
+        unchecked = (
+            self._state.config.embedding_model is None
+            and self._fingerprint is None
+            and not self._hashed
+        )
+        if self._embeddings.paused and not unchecked:
             return Pass()
         self._embeddings.vectors.drop_deleted(self._db)
         rows = self._db.execute(
@@ -165,6 +174,26 @@ class EmbedLoop:
         current = await on_embedding_thread(current_fingerprint, config)
         if current is None:
             raise RuntimeError(f"No model in {folder}")
+        if config.embedding_model is None and stored_fingerprint(self._db) not in (
+            None,
+            current,
+        ):
+            # A built-in file damaged on disk with its size kept differs too:
+            # downloaded again, rather than called another model.
+            damaged = await on_embedding_thread(download.unpinned, folder)
+            if damaged:
+                log.warning(
+                    "Embedding model file damaged: downloading it again",
+                    extra={"fields": {"files": [file.name for file in damaged]}},
+                )
+                for file in damaged:
+                    (folder / file.name).unlink(missing_ok=True)
+                folder = await model_folder(config, self._state.fetcher)
+                current = await on_embedding_thread(current_fingerprint, config)
+                if current is None:
+                    raise RuntimeError(f"No model in {folder}")
+            # Not before: a failed download is tried again at the next pass.
+            self._hashed = True
         self._embeddings.check(self._db, current)
         if self._embeddings.paused:
             return False

@@ -9,6 +9,7 @@ the embed loop that asked for it shows the error and tries again later.
 A folder set in FEEDORA_EMBEDDING_MODEL is used as is: nothing is downloaded.
 """
 
+import hashlib
 import logging
 from dataclasses import dataclass
 from importlib.resources import files
@@ -25,6 +26,7 @@ REVISION = "536a9f241cb3f02a9c5995a1e708c784bd274859"
 # A new revision downloads into a new folder.
 FOLDER = f"granite-embedding-97m-multilingual-r2-{REVISION[:7]}"
 PARTIAL = ".part"
+READ_SIZE = 1024 * 1024
 
 
 @dataclass(frozen=True)
@@ -81,6 +83,26 @@ async def model_folder(config: Config, fetcher: Fetcher) -> Path:
             folder.mkdir(parents=True, exist_ok=True)
             await _download(fetcher, file, folder)
     return folder
+
+
+def unpinned(folder: Path) -> list[RemoteFile]:
+    """The built-in files in the folder that aren't the pinned ones: missing,
+    or damaged on disk with their size kept (hashed in full: off the event
+    loop)."""
+    found = []
+    for file in FILES:
+        path = folder / file.name
+        digest = hashlib.sha256()
+        try:
+            with path.open("rb") as f:
+                while chunk := f.read(READ_SIZE):
+                    digest.update(chunk)
+        except OSError:
+            found.append(file)
+            continue
+        if digest.hexdigest() != file.sha256:
+            found.append(file)
+    return found
 
 
 async def _download(fetcher: Fetcher, file: RemoteFile, folder: Path) -> None:
