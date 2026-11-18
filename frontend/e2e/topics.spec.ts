@@ -75,7 +75,7 @@ async function serveTopics(page: Page, topics: Topic[]) {
 				read: false,
 				starred: false,
 				label: null,
-				more_sources: 0,
+				story_others: 0,
 			},
 		],
 		next_cursor: null,

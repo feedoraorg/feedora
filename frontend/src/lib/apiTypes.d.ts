@@ -194,7 +194,7 @@ export type ItemRow = {
 	read: boolean;
 	starred: boolean;
 	label: "title_only" | "pdf" | null;
-	more_sources: number;
+	story_others: number;
 };
 
 export type ItemSource = {
@@ -498,7 +498,7 @@ export type SearchRow = {
 	read: boolean;
 	starred: boolean;
 	label: "title_only" | "pdf" | null;
-	more_sources: number;
+	story_others: number;
 	snippet: Segment[];
 };
 
@@ -626,7 +626,6 @@ export type StoryMember = {
 	title: string;
 	first_seen_at: string;
 	read: boolean;
-	current: boolean;
 	sources: StorySource[];
 };
 

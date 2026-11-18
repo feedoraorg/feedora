@@ -29,7 +29,7 @@ def hours(n):
 
 
 async def rows(app, asgi_get, headers, query):
-    """Every row of a view, page after page, as (id, more_sources)."""
+    """Every row of a view, page after page, as (id, story_others)."""
     found, cursor = [], None
     while True:
         reply = await asgi_get(
@@ -39,7 +39,7 @@ async def rows(app, asgi_get, headers, query):
         )
         body = json.loads(reply.body)
         assert reply.status == 200, body
-        found += [(row["id"], row["more_sources"]) for row in body["items"]]
+        found += [(row["id"], row["story_others"]) for row in body["items"]]
         cursor = body["next_cursor"]
         if cursor is None:
             return found
@@ -161,7 +161,8 @@ def test_pages_and_neighbors_walk_rows_across_a_story(run, app, asgi_get):
     items, led, member, found, around = run(body)
     expected = [i for i in reversed(items) if i != member]
     assert [i for i, _ in found] == expected
-    assert dict(found)[led] == 1
+    # Two other articles, one of them from its own source.
+    assert dict(found)[led] == 2
     # items[6]'s older neighbor is items[4]: items[5] and `other` aren't rows.
     assert around == (items[7], items[4])
 
@@ -223,7 +224,7 @@ def test_search_keeps_one_row_per_article(run, app, asgi_get):
         return items, json.loads(reply.body)
 
     (first, second, third, *_), page = run(body)
-    assert sorted((row["id"], row["more_sources"]) for row in page["items"]) == [
+    assert sorted((row["id"], row["story_others"]) for row in page["items"]) == [
         (first, 2),
         (second, 2),
         (third, 2),
@@ -349,19 +350,13 @@ def test_the_reader_lists_the_articles_of_the_story(run, app, asgi_get):
         reply = await asgi_get(app, f"/api/items/{items[2]}", headers)
         return (one, two), items, json.loads(reply.body)["story"]
 
-    (one, two), (first, second, third, *_), story = run(body)
-    assert [(m["id"], m["current"]) for m in story] == [
-        (first, False),
-        (second, False),
-        (third, True),
-    ]
-    assert story[:2] == [
+    (one, two), (first, second, *_), story = run(body)
+    assert story == [
         {
             "id": first,
             "title": "A1",
             "first_seen_at": db_time(hours(0)),
             "read": False,
-            "current": False,
             "sources": [{"id": one, "title": "S1"}],
         },
         {
@@ -369,7 +364,6 @@ def test_the_reader_lists_the_articles_of_the_story(run, app, asgi_get):
             "title": "A2",
             "first_seen_at": db_time(hours(1)),
             "read": True,
-            "current": False,
             "sources": [{"id": two, "title": "S2"}],
         },
     ]

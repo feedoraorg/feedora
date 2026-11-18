@@ -36,7 +36,7 @@ function row(id: number, title: string): ItemRow {
 		read: false,
 		starred: false,
 		label: null,
-		more_sources: 0,
+		story_others: 0,
 	};
 }
 

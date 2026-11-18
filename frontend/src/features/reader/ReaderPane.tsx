@@ -191,9 +191,7 @@ function useMarkReadOnOpen(item: Item | undefined) {
 		);
 		// The server reads its whole story: the other articles' rows too, and
 		// their entries in this article's story.
-		const unread = item.story.filter(
-			(member) => !member.current && !member.read,
-		);
+		const unread = item.story.filter((member) => !member.read);
 		if (unread.length > 0) {
 			patchItems(
 				queryClient,
@@ -206,7 +204,7 @@ function useMarkReadOnOpen(item: Item | undefined) {
 							...cached,
 							story: cached.story.map((member) => ({
 								...member,
-								read: member.read || !member.current,
+								read: true,
 							})),
 						}
 					: cached,
@@ -355,8 +353,7 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 								/>
 							)}
 							<strong dir="auto">{nameOf(first)}</strong>
-							{/* In a story, the card's "This article" line names them. */}
-							{others.length > 0 && item.story.length === 0 && (
+							{others.length > 0 && (
 								<span>
 									{t("reader.alsoOn", {
 										sources: others.map(nameOf).join(", "),
@@ -400,6 +397,7 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 						itemId={item.id}
 						members={item.story}
 						route={route}
+						sources={sources}
 						nameOf={nameOf}
 						onAlone={() => title.current?.focus()}
 					/>

@@ -35,7 +35,7 @@ function row(id: number, fields: Partial<SearchRow> = {}): SearchRow {
 		read: false,
 		starred: false,
 		label: null,
-		more_sources: 0,
+		story_others: 0,
 		snippet: [],
 		...fields,
 	};

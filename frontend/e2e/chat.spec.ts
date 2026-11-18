@@ -77,7 +77,7 @@ async function serve(
 		read: true,
 		starred: false,
 		label: null,
-		more_sources: 0,
+		story_others: 0,
 	}));
 	await serveStatus(page, { time_zone: "Europe/Paris" }, [], {
 		items: rows,

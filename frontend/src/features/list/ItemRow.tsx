@@ -36,8 +36,8 @@ export const ItemRow = memo(function ItemRow({
 	const { locale } = useLocale();
 	const [source] = item.sources;
 	const nameOf = useSourceName();
-	// Its other appearances, and its story's other sources.
-	const more = item.sources.length - 1 + item.more_sources;
+	// Its other sources and its story's other articles, as the reader names.
+	const more = item.sources.length - 1 + item.story_others;
 	const row = useRef<HTMLLIElement>(null);
 	useSwipe(row, onSwipe && ((action) => onSwipe(item.id, action)));
 	const cjk = useCjkFont(
@@ -83,7 +83,7 @@ export const ItemRow = memo(function ItemRow({
 							{nameOf(source)}
 						</span>
 					)}
-					{more > 0 && <span>{plural("list.moreSources", more)}</span>}
+					{more > 0 && <span>{plural("list.more", more)}</span>}
 					<time dateTime={articleTime(item)}>
 						{timeAgo(articleTime(item), now, timeZone, locale)}
 					</time>

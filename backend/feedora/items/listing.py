@@ -118,8 +118,9 @@ class ItemRow(BaseModel):
     starred: bool
     # title_only: no readable text could be extracted.
     label: Label | None
-    # The other sources of its story's visible articles: "+N sources".
-    more_sources: int
+    # Its story's other visible articles; with its own sources after the first,
+    # the row's "+N more".
+    story_others: int
 
 
 class ItemPage(BaseModel):
@@ -311,7 +312,7 @@ def _page(db: sqlite3.Connection, rows: list[tuple]) -> ItemPage:
     """The page of up to PAGE_SIZE + 1 rows of `_COLUMNS` and the sort key."""
     page = rows[:PAGE_SIZE]
     ids = [row[0] for row in page]
-    sources, more = sources_of(db, ids), more_sources_of(db, ids)
+    sources, more = sources_of(db, ids), story_others_of(db, ids)
     last = page[-1] if len(rows) > PAGE_SIZE else None
     return ItemPage(
         items=[
@@ -529,7 +530,7 @@ def newest_marker(db: sqlite3.Connection) -> str | None:
     return encode_key(*row) if row else None
 
 
-def item_row(row: tuple, sources: list[RowSource], more_sources: int) -> ItemRow:
+def item_row(row: tuple, sources: list[RowSource], story_others: int) -> ItemRow:
     """An article's row from its id, title, url, published_at, first_seen_at,
     content_from, read and starred, in that order; later columns are ignored."""
     (item_id, title, url, published_at, first_seen_at, content_from, read, starred) = (
@@ -545,7 +546,7 @@ def item_row(row: tuple, sources: list[RowSource], more_sources: int) -> ItemRow
         read=bool(read),
         starred=bool(starred),
         label=_LABELS.get(content_from),
-        more_sources=more_sources,
+        story_others=story_others,
     )
 
 
@@ -565,16 +566,13 @@ def sources_of(
     return sources
 
 
-def more_sources_of(db: sqlite3.Connection, item_ids: list[int]) -> dict[int, int]:
-    """For each article in a story, the sources of its story's other visible
-    articles that don't carry it; articles alone are left out."""
+def story_others_of(db: sqlite3.Connection, item_ids: list[int]) -> dict[int, int]:
+    """For each article in a story, its story's other visible articles; articles
+    alone are left out."""
     rows = db.execute(
-        "SELECT i.id, count(DISTINCT b.source_id) FROM items i"
+        "SELECT i.id, count(*) FROM items i"
         " JOIN items m ON m.cluster_id = i.cluster_id AND m.id != i.id"
-        " JOIN item_sources b ON b.item_id = m.id"
         " WHERE i.id IN (SELECT value FROM json_each(?)) AND m.hidden_at IS NULL"
-        " AND b.source_id NOT IN"
-        "  (SELECT a.source_id FROM item_sources a WHERE a.item_id = i.id)"
         " GROUP BY i.id",
         (json.dumps(item_ids),),
     )

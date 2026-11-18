@@ -17,6 +17,7 @@ from feedora.ai.summaries import (
 )
 from feedora.auth.sessions import Session, require_session
 from feedora.core.problems import Problem
+from feedora.embeddings.vectors import Vectors
 from feedora.items.access import Blocked
 from feedora.items.extraction import plain_text
 from feedora.items.listing import MAX_ID
@@ -83,7 +84,7 @@ class Item(BaseModel):
     has_discussion: bool
     # The stored summary of its Hacker News threads, null before the first one.
     discussion_summary: DiscussionSummary | None
-    # Its story's visible articles, itself included, the lead first.
+    # Its story's other visible articles, the most similar first.
     story: list[StoryMember]
     # The user's topics it has, by name.
     topics: list[ItemTopic]
@@ -97,10 +98,17 @@ async def get_item(
 ) -> Item:
     """The article, its appearances and the user's state. Reading it changes
     nothing: the reader marks it read with its state action."""
-    return find_item(request.app.state.db.reader, session.user_id, item_id)
+    return find_item(
+        request.app.state.db.reader,
+        request.app.state.embeddings.vectors,
+        session.user_id,
+        item_id,
+    )
 
 
-def find_item(db: sqlite3.Connection, user_id: int, item_id: int) -> Item:
+def find_item(
+    db: sqlite3.Connection, vectors: Vectors, user_id: int, item_id: int
+) -> Item:
     row = db.execute(
         "SELECT i.title, i.url, i.author, i.published_at, i.first_seen_at,"
         " i.content_md_z, i.content_from, i.feed_content_z IS NOT NULL, i.lang,"
@@ -167,7 +175,7 @@ def find_item(db: sqlite3.Connection, user_id: int, item_id: int) -> Item:
         summary=article_summary(db, item_id, text_hash, language),
         has_discussion=bool(threads_of(db, item_id)),
         discussion_summary=discussion_summary(db, item_id, language),
-        story=story_members(db, user_id, item_id),
+        story=story_members(db, user_id, item_id, vectors),
         topics=article_topics(db, user_id, item_id),
     )
 

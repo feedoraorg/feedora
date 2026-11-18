@@ -91,7 +91,7 @@ def test_the_stream_lists_every_article_newest_first_with_its_row(run, app, asgi
                 "read": False,
                 "starred": False,
                 "label": "pdf",
-                "more_sources": 0,
+                "story_others": 0,
             },
             {
                 "id": 2,
@@ -106,7 +106,7 @@ def test_the_stream_lists_every_article_newest_first_with_its_row(run, app, asgi
                 "read": True,
                 "starred": True,
                 "label": None,
-                "more_sources": 0,
+                "story_others": 0,
             },
             {
                 "id": 1,
@@ -118,7 +118,7 @@ def test_the_stream_lists_every_article_newest_first_with_its_row(run, app, asgi
                 "read": False,
                 "starred": False,
                 "label": "title_only",
-                "more_sources": 0,
+                "story_others": 0,
             },
         ],
         "next_cursor": None,

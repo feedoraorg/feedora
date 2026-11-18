@@ -65,7 +65,7 @@ function row({ id, title, url, read, starred }: Item): ItemRow {
 		read,
 		starred,
 		label: null,
-		more_sources: 0,
+		story_others: 0,
 	};
 }
 

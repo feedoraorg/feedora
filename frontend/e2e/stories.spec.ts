@@ -19,35 +19,22 @@ const SOURCE: Source = {
 	icon_url: null,
 };
 
-// The open article, also on Lobsters, joined Ars Technica's story, then
-// Hacker News joined it.
+// The open article's story: Hacker News, the most similar, then Ars
+// Technica, already read.
 const MEMBERS: StoryMember[] = [
-	{
-		id: 2,
-		title: "Linux 6.18 cuts idle power use on laptops",
-		first_seen_at: "2026-11-03T08:00:00Z",
-		read: true,
-		current: false,
-		sources: [{ id: 2, title: "Ars Technica" }],
-	},
-	{
-		id: 1,
-		title: "Le noyau Linux 6.18 améliore la gestion de l'énergie",
-		first_seen_at: "2026-11-03T09:45:00Z",
-		read: true,
-		current: true,
-		sources: [
-			{ id: 1, title: "Le Monde" },
-			{ id: 4, title: "Lobsters, the computing-focused community" },
-		],
-	},
 	{
 		id: 3,
 		title: "Kernel 6.18 is out",
 		first_seen_at: "2026-11-03T11:00:00Z",
 		read: false,
-		current: false,
 		sources: [{ id: 3, title: "Hacker News: Best" }],
+	},
+	{
+		id: 2,
+		title: "Linux 6.18 cuts idle power use on laptops",
+		first_seen_at: "2026-11-03T08:00:00Z",
+		read: true,
+		sources: [{ id: 2, title: "Ars Technica" }],
 	},
 ];
 
@@ -90,13 +77,16 @@ const ROW: ItemRow = {
 	id: 1,
 	title: "Le noyau Linux 6.18 améliore la gestion de l'énergie",
 	url: "https://feedora.example.com/1",
-	sources: [{ id: 1, title: "Le Monde" }],
+	sources: [
+		{ id: 1, title: "Le Monde" },
+		{ id: 4, title: "Lobsters, the computing-focused community" },
+	],
 	published_at: null,
 	first_seen_at: new Date().toISOString(),
 	read: false,
 	starred: false,
 	label: null,
-	more_sources: 2,
+	story_others: 2,
 };
 
 /** Serves the story's second article; unlinking takes a member out of the
@@ -110,8 +100,7 @@ async function serveStory(page: Page) {
 	const split: number[] = [];
 	await page.route(/\/api\/items\/1$/, (route) => {
 		const left = MEMBERS.filter((member) => !split.includes(member.id));
-		// Alone in its story, an article has none to show.
-		return route.fulfill({ json: item(left.length > 1 ? left : []) });
+		return route.fulfill({ json: item(left) });
 	});
 	await page.route(/\/api\/items\/\d+\/not-same-story$/, (route) => {
 		split.push(Number(/\/items\/(\d+)/.exec(route.request().url())?.[1]));
@@ -120,77 +109,69 @@ async function serveStory(page: Page) {
 	return split;
 }
 
-test("a story's row counts its other sources", async ({ page }) => {
+test("a story's row counts what the reader names", async ({ page }) => {
 	await serveStory(page);
 	await page.goto("/");
+	// Lobsters, and the story's 2 other articles.
 	await expect(page.locator("li[data-id='1']")).toContainText(
-		"Le Monde+2 sources",
+		"Le Monde+3 more",
 	);
 });
 
-test("the reader shows the story as a tree and unlinks its articles", async ({
+test("the reader lists the story's other articles and unlinks them", async ({
 	page,
 }) => {
 	const split = await serveStory(page);
 	await page.goto("/item/1");
-	const story = page.getByRole("region", { name: /^Covered by/ });
-	await expect(
-		story.getByRole("heading", { name: "Covered by 4 sources" }),
-	).toBeVisible();
-	// The article's own feeds are on its line in the story, not twice.
+	const story = page.getByRole("region", { name: "Also covered by" });
+	await expect(story).toBeVisible();
+	// The article's own other feeds stay on its source line.
 	const article = page.getByRole("region", { name: "Article", exact: true });
-	await expect(article).not.toContainText("also on");
-	// The lead, then the articles that joined it, this one among them.
-	const lead = story.getByRole("listitem").first();
-	await expect(lead.locator(":scope > div")).toContainText("Ars Technica");
-	await expect(lead.getByRole("listitem")).toHaveCount(2);
-	await expect(lead.getByRole("listitem").first()).toContainText(
-		"Le Monde, Lobsters, the computing-focused communityThis article",
+	await expect(article).toContainText(
+		"Le Monde· also on Lobsters, the computing-focused community",
 	);
-	// They wrap rather than being cut, as they did under the title.
-	const current = lead
-		.getByRole("listitem")
-		.first()
-		.getByText("Le Monde, Lobsters, the computing-focused community");
-	// Not cut: an inline box can't clip its text, a block one mustn't.
-	expect(
-		await current.evaluate(
-			(node) =>
-				getComputedStyle(node).display === "inline" ||
-				node.scrollWidth <= node.clientWidth,
-		),
-	).toBe(true);
-	await expect(story.getByRole("link")).toHaveCount(2);
+	// The other articles only, the most similar first, each named with its
+	// source for assistive tech, the source on hover for the eye.
+	await expect(story.getByRole("listitem")).toHaveCount(2);
+	await expect(story.getByRole("link")).toHaveText([
+		"Kernel 6.18 is out",
+		"Linux 6.18 cuts idle power use on laptops",
+	]);
 	await expect(
-		story.getByRole("link", { name: "Kernel 6.18 is out" }),
+		story.getByRole("link", {
+			name: "Hacker News: Best: Kernel 6.18 is out",
+		}),
 	).toHaveAttribute("href", "/item/3");
+	await expect(story.getByTitle("Ars Technica")).toBeVisible();
 	await expect(story.getByRole("button")).toHaveCount(2);
+	const unlink = story.getByRole("button", {
+		name: "Not the same story: Kernel 6.18 is out",
+	});
+	// Its tooltip, shown on keyboard focus, names the action without the title.
+	await unlink.focus();
+	await page.keyboard.press("Shift+Tab");
+	await page.keyboard.press("Tab");
+	await expect(page.getByRole("tooltip")).toHaveText("Not the same story");
 	await story.scrollIntoViewIfNeeded();
 	await expectAccessibleInBothSchemes(page, {
 		include: '[aria-label="Article"]',
 		screenshot: "story-reader",
 	});
 
-	await story
-		.getByRole("button", { name: "Unlink from this story: Kernel 6.18 is out" })
-		.click();
-	await expect(story.getByRole("listitem")).toHaveCount(2);
+	await unlink.click();
+	await expect(story.getByRole("listitem")).toHaveCount(1);
 	expect(split).toEqual([3]);
-	await expect(page.getByText("Unlinked from this story.")).toBeVisible();
+	await expect(page.getByText("Moved to a story of its own.")).toBeVisible();
 	await expect(
-		story.getByRole("heading", { name: "Covered by 3 sources" }),
+		story.getByRole("heading", { name: "Also covered by" }),
 	).toBeFocused();
-	// Unlinking the lead leaves this article alone: no story to show.
+	// Unlinking the last one leaves this article alone: no story to show.
 	await story
 		.getByRole("button", {
-			name: "Unlink from this story: Linux 6.18 cuts idle power use on laptops",
+			name: "Not the same story: Linux 6.18 cuts idle power use on laptops",
 		})
 		.click();
 	await expect(story).toHaveCount(0);
-	// Alone, the article names its other feeds on its source line again.
-	await expect(article).toContainText(
-		"Le Monde· also on Lobsters, the computing-focused community",
-	);
 	await expect(
 		page.getByRole("heading", { level: 2, name: /^Le noyau Linux/ }),
 	).toBeFocused();

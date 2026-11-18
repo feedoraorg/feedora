@@ -45,18 +45,25 @@ export type IconButtonProps = Omit<
 	AriaButtonProps,
 	"className" | "style" | "children" | "aria-label"
 > &
-	IconProps & { ref?: Ref<HTMLButtonElement> };
+	IconProps & {
+		/** A shorter tooltip, when the accessible name needs more context
+		    than the eye does, such as the article a button in a list acts
+		    on. */
+		tooltip?: string;
+		ref?: Ref<HTMLButtonElement>;
+	};
 
 /** A button showing only an icon. Its label is the tooltip on hover and
     keyboard focus; touch screens show no tooltips. */
 export function IconButton({
 	label,
+	tooltip,
 	icon,
 	shortcut,
 	...props
 }: IconButtonProps) {
 	return (
-		<WithTooltip label={label} shortcut={shortcut}>
+		<WithTooltip label={tooltip ?? label} shortcut={shortcut}>
 			<AriaButton {...props} aria-label={label} className={styles.button}>
 				{icon}
 			</AriaButton>

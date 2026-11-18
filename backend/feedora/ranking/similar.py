@@ -17,7 +17,7 @@ from feedora.auth.sessions import Session, require_session
 from feedora.core.db import snapshot
 from feedora.core.problems import Problem
 from feedora.embeddings.vectors import Vectors
-from feedora.items.listing import MAX_ID, ItemRow, item_row, more_sources_of, sources_of
+from feedora.items.listing import MAX_ID, ItemRow, item_row, sources_of, story_others_of
 
 router = APIRouter()
 SIMILAR = 20
@@ -121,7 +121,7 @@ def _rows(db: sqlite3.Connection, user_id: int, ids: list[int]) -> list[ItemRow]
             (user_id, json.dumps(ids)),
         )
     }
-    sources, more = sources_of(db, ids), more_sources_of(db, ids)
+    sources, more = sources_of(db, ids), story_others_of(db, ids)
     return [
         item_row(rows[i], sources.get(i, []), more.get(i, 0)) for i in ids if i in rows
     ]

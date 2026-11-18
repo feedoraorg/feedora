@@ -77,6 +77,8 @@ def _write(
         if not write_text(db, item_id, title, text, pending_only=False):
             # Deleted with its source while the page was fetched.
             raise Problem(404, "not_found", "This article doesn't exist.")
-        item = find_item(db, session.user_id, item_id)
+        item = find_item(
+            db, request.app.state.embeddings.vectors, session.user_id, item_id
+        )
     request.app.state.jobs.wake(EMBED_JOB)
     return item

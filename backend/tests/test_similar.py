@@ -69,7 +69,8 @@ def test_the_nearest_first_one_per_story_none_of_its_own(run, app, asgi_get):
     row = found["items"][0]
     assert row["sources"] == [{"id": 1, "title": "One"}]
     assert row["read"] is False
-    assert row["more_sources"] == 0
+    # "Near", one article of the same source, is the other article of its story.
+    assert row["story_others"] == 1
 
 
 def test_at_most_20_past_the_skipped_ones(run, app, asgi_get, monkeypatch):

@@ -37,8 +37,8 @@ from feedora.items.listing import (
     decode_rank,
     encode_key,
     item_row,
-    more_sources_of,
     sources_of,
+    story_others_of,
 )
 from feedora.items.query import Parsed, Term, fold, parse
 from feedora.items.storage import decompress
@@ -319,7 +319,7 @@ def _rows(
     """The results of `_COLUMNS` rows. A semantic match without the query's
     words has its text's beginning as snippet, with nothing highlighted."""
     ids = [row[0] for row in rows]
-    sources, more = sources_of(db, ids), more_sources_of(db, ids)
+    sources, more = sources_of(db, ids), story_others_of(db, ids)
     return [
         SearchRow(
             **item_row(row, sources.get(row[0], []), more.get(row[0], 0)).model_dump(),

@@ -16,8 +16,8 @@ router = APIRouter()
 
 
 class Story(BaseModel):
-    # The story's visible members, its lead first and the article itself
-    # flagged; empty for an article alone in its story.
+    # The story's other visible articles, the most similar first; empty for an
+    # article alone in its story.
     members: list[StoryMember]
 
 
@@ -32,10 +32,11 @@ async def get_story(
     request: Request,
     session: Annotated[Session, Depends(require_session)],
 ) -> Story:
-    """The articles of the article's story, with their sources."""
+    """The other articles of the article's story, with their sources."""
     db = request.app.state.db.reader
     check_item(db, item_id)
-    return Story(members=story_members(db, session.user_id, item_id))
+    vectors = request.app.state.embeddings.vectors
+    return Story(members=story_members(db, session.user_id, item_id, vectors))
 
 
 @router.post("/items/{item_id}/not-same-story")

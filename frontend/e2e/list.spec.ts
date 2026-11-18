@@ -39,7 +39,7 @@ function row(id: number, fields: Partial<ItemRow> = {}): ItemRow {
 		read: false,
 		starred: false,
 		label: null,
-		more_sources: 0,
+		story_others: 0,
 		...fields,
 	};
 }
@@ -98,7 +98,7 @@ test("the list shows each article's state", async ({ page }) => {
 	const links = list(page).getByRole("link");
 	await expect(links).toHaveCount(4);
 	await expect(links.nth(0)).toHaveAccessibleName(
-		"Unread Le noyau Linux 6.18 améliore la gestion de l'énergie Le Monde +1 source 7 min",
+		"Unread Le noyau Linux 6.18 améliore la gestion de l'énergie Le Monde +1 more 7 min",
 	);
 	await expect(links.nth(1)).toHaveAccessibleName(/ Le Monde 3 hr PDF$/);
 	await expect(links.nth(2)).toHaveAccessibleName(

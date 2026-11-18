@@ -532,8 +532,7 @@
 	white-space: nowrap;
 }
 
-/* The story, in a card like the notes': its lead, then the articles that
-   joined it, one line each. */
+/* The story, in a card like the notes': its other articles, one line each. */
 .story {
 	padding-block-end: var(--space-1);
 }
@@ -550,46 +549,16 @@
 	}
 }
 
-.storyTree,
-.storyJoined {
+.storyList {
 	margin: 0;
 	padding: 0;
 	list-style: none;
 }
 
-/* The joined articles hang off the lead by a connector line. */
-.storyBranch {
-	position: relative;
-	margin-inline-start: 0.5rem;
-	padding-inline-start: var(--space-3);
-
-	/* The line down past this row to the next one. */
-	&:not(:last-child)::after {
-		position: absolute;
-		inset-block: 0;
-		inset-inline-start: 0;
-		border-inline-start: 1px solid var(--color-border);
-		content: "";
-	}
-
-	/* The elbow into this row. */
-	&::before {
-		position: absolute;
-		inset-block-start: 0;
-		inset-inline-start: 0;
-		block-size: 50%;
-		inline-size: calc(var(--space-3) - var(--space-1));
-		border-inline-start: 1px solid var(--color-border);
-		border-block-end: 1px solid var(--color-border);
-		border-end-start-radius: var(--radius-sm);
-		content: "";
-	}
-}
-
-/* One line: the sources, the title cut to fit, the unlink button. Rows are
-   shorter than the button, which keeps its full size and hangs over the row's
-   edges: buttons on adjacent rows stay at least 24px apart, center to
-   center, as WCAG 2.5.8 asks. */
+/* One line: the source's icon, the title on up to two lines, the unlink
+   button. Rows are shorter than the button, which keeps its full size and
+   hangs over the row's edges: buttons on adjacent rows stay at least 24px
+   apart, center to center, as WCAG 2.5.8 asks. */
 .storyNode {
 	--row: 28px;
 	--button: 34px;
@@ -609,50 +578,36 @@
 	}
 }
 
-.storySources {
+/* The site's icon, square with the corners of the header's. Its title names
+   the sources on hover; the link names them to assistive tech. */
+.storyIcon {
+	display: flex;
 	flex: none;
-	max-inline-size: 40%;
-	overflow: hidden;
-	color: var(--color-text-muted);
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
+	color: var(--color-icon);
 
-/* The open article's line has no title to make room for: its sources, which
-   the source line under the title leaves to it, wrap rather than being cut,
-   "This article" following them as text. */
-.storyNode[data-current] {
-	display: block;
-	padding-block: calc((var(--row) - 1lh) / 2);
-
-	& > .storySources {
-		display: inline;
-		white-space: normal;
+	& > img,
+	& > svg {
+		inline-size: 16px;
+		block-size: 16px;
+		border-radius: 3px;
 	}
-
-	& > .storyCurrent {
-		margin-inline-start: var(--space-2);
-	}
-}
-
-.storyCurrent {
-	color: var(--color-text);
-	font-weight: var(--weight-semibold);
 }
 
 .storyLink {
 	flex: 1;
 	min-inline-size: 0;
+	padding-block: calc((var(--row) - 1lh) / 2);
 	color: var(--color-accent);
 	text-underline-offset: 2px;
 
 	/* Cut on the span, which takes the title's own direction: a right-to-left
 	   title loses its end, not its start. */
 	& > span {
-		display: block;
+		display: -webkit-box;
 		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
 	}
 
 	&[data-hovered] {
