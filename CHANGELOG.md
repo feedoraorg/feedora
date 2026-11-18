@@ -4,6 +4,10 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 ## Unreleased
 
+### Changed
+
+- Articles join a story only when they are much closer than before, so articles about different things in one niche, such as two console hacking news items of the same week, no longer end up in one story. Stories formed earlier stay as they are; Unlink still takes a wrong article out.
+
 ## 0.3.0 - 2026-11-18
 
 ### Added

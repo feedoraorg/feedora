@@ -16,8 +16,9 @@ import numpy as np
 from feedora.core.db import db_time
 from feedora.embeddings.vectors import Vectors
 
-# Set from the Phase 0 labels on chunked vectors.
-STORY_THRESHOLD = 0.88
+# Set from the maintainer's own stories: in one niche, articles about different
+# things reach 0.88 to 0.91, real duplicates 0.93 and more.
+STORY_THRESHOLD = 0.92
 WINDOW = timedelta(days=3)
 
 # The articles an article may share a story with: matched, visible, first seen

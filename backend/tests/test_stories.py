@@ -101,6 +101,16 @@ def test_the_story_threshold(db, cosine, joins):
     assert (match(db, vectors, second, at_cosine(cosine)) == first) is joins
 
 
+def test_neighbouring_articles_of_one_niche_stay_apart(db):
+    """Two different stories of one niche, as close as the 0.888 that put a
+    console firmware article in another's story."""
+    vectors = Vectors(DIM)
+    first = new_item(db, add_source(db, "One"), 1)
+    match(db, vectors, first, AXIS)
+    second = new_item(db, add_source(db, "Other"), 2)
+    assert match(db, vectors, second, at_cosine(0.888)) == second
+
+
 @pytest.mark.parametrize(
     ("apart", "joins"),
     [
