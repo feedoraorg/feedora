@@ -158,6 +158,81 @@ def test_the_end_of_a_scored_cycle_is_announced_once(state):
     assert scored == [1]
 
 
+def test_users_whose_labeled_articles_get_a_vector_are_due_after_the_backlog(
+    state,
+):
+    db = state.db.writer
+    with transaction(db):
+        for name in ("Reader", "Other", "Quiet"):
+            create_account(db, name, "hash", "admin", NOW)
+    source_id = add_source(db)
+    articles = [extracted(db, source_id, n) for n in range(PER_PASS + 2)]
+    with transaction(db):
+        # The oldest, embedded in the second pass; a 👎, an AI action and
+        # reading time all count.
+        db.execute(
+            "INSERT INTO item_state (user_id, item_id, feedback, feedback_at)"
+            " VALUES (1, ?, -1, '2026-11-01T10:00:00Z')",
+            (articles[0],),
+        )
+        db.execute(
+            "INSERT INTO item_state (user_id, item_id, ai_action_at)"
+            " VALUES (2, ?, '2026-11-01T10:00:00Z')",
+            (articles[1],),
+        )
+        db.execute(
+            "INSERT INTO item_state (user_id, item_id, read_seconds) VALUES (1, ?, 40)",
+            (articles[-1],),
+        )
+        # Read without a signal: nothing to learn.
+        db.execute(
+            "INSERT INTO item_state (user_id, item_id, read_at)"
+            " VALUES (3, ?, '2026-11-01T10:00:00Z')",
+            (articles[2],),
+        )
+    due = []
+    loop = EmbedLoop(
+        state, load=lambda folder, spec: Stub(), on_labels_embedded=due.append
+    )
+
+    async def passes(count):
+        return [await loop.run_pass() for _ in range(count)]
+
+    asyncio.run(passes(1))
+    # Articles left: a retrain now would miss the rest.
+    assert due == []
+    asyncio.run(passes(3))
+    # Once, when nothing is left.
+    assert sorted(due) == [1, 2]
+
+
+def test_a_cycle_of_unlabeled_articles_makes_nobody_due(state):
+    db = state.db.writer
+    with transaction(db):
+        create_account(db, "Reader", "hash", "admin", NOW)
+    source_id = add_source(db)
+    labeled = extracted(db, source_id, 1)
+    with transaction(db):
+        db.execute(
+            "INSERT INTO item_state (user_id, item_id, feedback, feedback_at)"
+            " VALUES (1, ?, 1, '2026-11-01T10:00:00Z')",
+            (labeled,),
+        )
+    due = []
+    loop = EmbedLoop(
+        state, load=lambda folder, spec: Stub(), on_labels_embedded=due.append
+    )
+
+    async def passes(count):
+        return [await loop.run_pass() for _ in range(count)]
+
+    asyncio.run(passes(2))
+    assert due == [1]
+    extracted(db, source_id, 2)
+    asyncio.run(passes(2))
+    assert due == [1]
+
+
 def test_a_title_only_article_embeds_its_title(state):
     db = state.db.writer
     extracted(db, add_source(db), 1, text=None)

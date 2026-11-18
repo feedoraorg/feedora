@@ -72,7 +72,9 @@ class EmbedLoop:
     tests). `on_topics_changed` wakes the retag loop once the model is loaded
     and when a topic's prototype must be computed again; `on_scored` wakes the
     auto-summary loop when a pass leaves nothing to embed after articles were
-    scored: the end of a fetch cycle."""
+    scored: the end of a fetch cycle; `on_labels_embedded` makes each user due
+    for a retrain at that moment when articles they labeled got a vector, as
+    after `feedora reset-embeddings`."""
 
     def __init__(
         self,
@@ -80,13 +82,17 @@ class EmbedLoop:
         load: Callable[[Path, ModelSpec], TextEmbedder] = Embedder.load,
         on_topics_changed: Callable[[], None] = lambda: None,
         on_scored: Callable[[], None] = lambda: None,
+        on_labels_embedded: Callable[[int], None] = lambda user_id: None,
     ) -> None:
         self._state = state
         self._load = load
         self._on_topics_changed = on_topics_changed
         self._on_scored = on_scored
+        self._on_labels_embedded = on_labels_embedded
         # Articles scored since the last time nothing was left to embed.
         self._scored = False
+        # Users with a signal on an article embedded since then.
+        self._labelers: set[int] = set()
         # The fingerprint of the model this loop loaded, None until it has.
         self._fingerprint: str | None = None
         # Articles the model failed on, left out until Feedora restarts.
@@ -145,6 +151,10 @@ class EmbedLoop:
         if self._scored:
             self._scored = False
             self._on_scored()
+        # Their training set changed; at the end, not during a rebuild.
+        for user_id in sorted(self._labelers):
+            self._on_labels_embedded(user_id)
+        self._labelers.clear()
         return Pass()
 
     async def _start(self) -> bool:
@@ -234,6 +244,14 @@ class EmbedLoop:
                     examples |= forget_prototypes_of_example(self._db, item_id)
                     embedded_ids.append(item_id)
             score_items(self._db, vectors, embedded_ids)
+            labelers = self._db.execute(
+                "SELECT DISTINCT user_id FROM item_state"
+                " WHERE item_id IN (SELECT value FROM json_each(?))"
+                " AND (feedback IS NOT NULL OR ai_action_at IS NOT NULL"
+                " OR read_seconds > 0)",
+                (json.dumps(embedded_ids),),
+            ).fetchall()
+        self._labelers.update(user_id for [user_id] in labelers)
         if examples:
             self._on_topics_changed()
         return bool(embedded_ids)

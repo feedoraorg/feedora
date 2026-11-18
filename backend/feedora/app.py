@@ -245,6 +245,7 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
             app.state,
             on_topics_changed=lambda: app.state.jobs.wake(RETAG_JOB),
             on_scored=lambda: app.state.jobs.wake(settings.AUTO_SUMMARY_JOB),
+            on_labels_embedded=app.state.retrain.now,
         ).run_pass,
         retry_after_error=RETRY_AFTER_ERROR,
         max_retry_after_error=MAX_RETRY_AFTER_ERROR,

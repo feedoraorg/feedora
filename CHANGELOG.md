@@ -13,18 +13,10 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 ### Fixed
 
 - After a restart, search by meaning, the topic editor's preview, topic tagging and the "very close to another topic" warning work again at once. They used to stay off until a feed brought a new article, since the embedding model was loaded only to embed one.
-
-### Fixed
-
 - Automatic summaries pause after three answers in a row come back cut short or empty, with a notice on the System page, instead of paying for a call on every article without writing anything. They resume, and try those articles again, once Text generation or its provider changes. The System page also counts the articles whose answer failed ("N failed").
-
-### Fixed
-
 - Marking a story's article as read, by a swipe or the `m` key, or giving it 👎 now reads the whole story, as opening it does: the story no longer comes back in Unread under its next article. Mark as unread, or the swipe's Undo, gives the story back. 👎 still counts only for the article you rated.
-
-### Fixed
-
 - "Why this article?" now gives only reasons that hold: it names a topic only when the article has it, and names an article you liked or disliked only when it is really close to this one. Otherwise it speaks of the content without titles ("Its content fits your taste"). It used to say "Matches Video games" about an article on trade talks, or call a sale "similar" to an article about Voyager.
+- After `feedora reset-embeddings`, the ranking model trains again once the articles it learns from (rated, read, or used with an AI action) have their vectors back. Top used to keep its untrained order until your next rating or reading.
 
 ## 0.3.0 - 2026-11-18
 

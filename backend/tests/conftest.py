@@ -42,7 +42,13 @@ class _NoEmbedding:
     """The app's embed loop in tests: idle, so no test downloads or loads the
     model. test_embed_loop.py runs the real loop on a stub embedder."""
 
-    def __init__(self, state, on_topics_changed=None, on_scored=None) -> None:
+    def __init__(
+        self,
+        state,
+        on_topics_changed=None,
+        on_scored=None,
+        on_labels_embedded=None,
+    ) -> None:
         pass
 
     async def run_pass(self) -> Pass:
