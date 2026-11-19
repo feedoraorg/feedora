@@ -16,6 +16,8 @@ from feedora.embeddings.vectors import Vectors, store
 from feedora.items import semantic
 
 DIM = 4
+# Cosines on a few hand-placed vectors: plain ones.
+pytestmark = pytest.mark.usefixtures("uncentered")
 
 
 def at_cosine(cosine: float) -> np.ndarray:
@@ -76,7 +78,7 @@ def articles(app, db):
     near = add_item(db, source, 3, title="Linux power use")
     set_text(db, near, "Laptops idle longer.")
     far = add_item(db, source, 4, title="Gardening")
-    for item_id, cosine in ((title, -0.9), (text, 0.8), (near, 0.9), (far, -0.5)):
+    for item_id, cosine in ((title, 0.36), (text, 0.8), (near, 0.9), (far, 0.5)):
         embed(app, db, item_id, cosine)
     return source, (title, text, near, far)
 
@@ -144,11 +146,29 @@ def test_the_nearest_are_counted_among_the_filtered(run, app, asgi_get, monkeypa
         embed(app, db, hidden, 0.99)
         hide(db, hidden)
         far = add_item(db, mine, 31, title="Far")
-        embed(app, db, far, 0.1)
+        embed(app, db, far, 0.4)
         return far, await ids(app, asgi_get, headers, f"q=kernel&source={mine}")
 
     far, found = run(body)
     assert found == [far]
+
+
+def test_an_article_far_from_the_query_is_no_semantic_match(run, app, asgi_get):
+    async def body(db, headers):
+        ready(app)
+        source = add_source(db)
+        found = []
+        for n, cosine in enumerate(
+            (semantic.MINIMUM + 0.01, semantic.MINIMUM - 0.01, -0.5), start=1
+        ):
+            item_id = add_item(db, source, n, title=f"Unrelated {n}")
+            embed(app, db, item_id, cosine)
+            found.append(item_id)
+        # A query about nothing in the archive finds nothing.
+        return found, await ids(app, asgi_get, headers, "q=xyzzy")
+
+    (close, *_), found = run(body)
+    assert found == [close]
 
 
 def test_no_query_waits_behind_other_embedding_work(run, app, asgi_get):

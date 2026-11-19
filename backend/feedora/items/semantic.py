@@ -19,12 +19,16 @@ import numpy as np
 
 from feedora.core.threads import embedding_thread_busy, on_embedding_thread
 from feedora.embeddings.state import Embeddings, TextEmbedder
-from feedora.embeddings.vectors import Vectors
+from feedora.embeddings.vectors import Vectors, centered_cosines
 
 log = logging.getLogger(__name__)
 
-# The semantic hits merged with the full-text ones.
+# The semantic hits merged with the full-text ones, at most.
 SEMANTIC = 100
+# The centered cosine an article needs to the query to be one: below it, the
+# nearest articles of a query about nothing in the archive are unrelated
+# (architecture §9).
+MINIMUM = 0.35
 # Reciprocal rank fusion's constant: a hit at rank r (from 1) of either list
 # adds 1 / (RRF_K + r).
 RRF_K = 60
@@ -99,12 +103,13 @@ def nearest(
     among: np.ndarray | None = None,
     without: np.ndarray | None = None,
 ) -> list[int]:
-    """The ids of the `count` articles nearest `vector`, nearest first, equal
-    ones by id: of `among` if given, but `without`; a vector that isn't finite
-    is left out."""
-    cosines = vectors.matrix @ vector
+    """The ids of the `count` articles nearest `vector` by centered cosine
+    and at least `MINIMUM` from it, nearest first, equal ones by id: of
+    `among` if given, but `without`; a vector that isn't finite is left out."""
+    cosines = centered_cosines(vectors.matrix, vectors.center, vector)
     ids = vectors.ids
-    keep = np.isfinite(cosines)
+    # NaN is below it too.
+    keep = cosines >= MINIMUM
     if among is not None:
         keep &= np.isin(ids, among)
     if without is not None:
