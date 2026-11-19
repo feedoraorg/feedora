@@ -95,6 +95,8 @@ class SystemOverview(BaseModel):
     prompts: list[PromptVersion]
     embedding_model: EmbeddingModel
     auto_summaries: AutoSummaries
+    # When the server started: "Running since".
+    started_at: datetime
 
 
 @router.get("/system")
@@ -133,6 +135,7 @@ async def system_overview(request: Request) -> SystemOverview:
         prompts=prompt_versions(db),
         embedding_model=_embedding_model(request),
         auto_summaries=_auto_summaries(request),
+        started_at=request.app.state.started_at,
     )
 
 

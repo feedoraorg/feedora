@@ -653,6 +653,7 @@ export type SystemOverview = {
 	prompts: PromptVersion[];
 	embedding_model: EmbeddingModel;
 	auto_summaries: AutoSummaries;
+	started_at: string;
 };
 
 export type TestResult = {

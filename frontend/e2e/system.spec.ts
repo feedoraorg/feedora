@@ -143,6 +143,7 @@ const OVERVIEW: SystemOverview = {
 			too_short: 0,
 		},
 	},
+	started_at: "2026-11-05T22:15:00Z",
 };
 
 const STATS: SourceStats[] = [
@@ -198,7 +199,7 @@ async function serveSystem(
 	);
 }
 
-test("the System page shows sources, jobs, problems and the version", async ({
+test("the System page shows sources, jobs, problems, the version and since when it runs", async ({
 	page,
 }, testInfo) => {
 	await serveSystem(page, OVERVIEW);
@@ -245,6 +246,8 @@ test("the System page shows sources, jobs, problems and the version", async ({
 		"source=2 status=503",
 	);
 	await expect(page.getByText(VERSION, { exact: true })).toBeVisible();
+	await expect(page.getByText("Running since")).toBeVisible();
+	await expect(page.getByText("Nov 5, 2026, 10:15 PM")).toBeVisible();
 	// No notice: the device uses the same time zone.
 	await expect(page.getByRole("region", { name: "Notices" })).toHaveCount(0);
 

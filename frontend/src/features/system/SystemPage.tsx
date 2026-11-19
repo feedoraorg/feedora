@@ -41,7 +41,8 @@ const SYSTEM_KEY = ["system"] as const;
 const FIRST_PROBLEMS = 50;
 
 /** The System page: notices, each source's fetches, the background jobs, the
-    database with Compact database, the version and the recent problems. */
+    database with Compact database, the version, when the server started and
+    the recent problems. */
 export function SystemPage({ header }: { header: PageHeader }) {
 	const status = useStatus().data;
 	const overview = useQuery({
@@ -80,17 +81,46 @@ export function SystemPage({ header }: { header: PageHeader }) {
 				)}
 				<DatabaseGroup />
 				{status && (
-					<Group>
-						<Row label={t("system.version")}>
-							{() => <span className={styles.value}>{status.version}</span>}
-						</Row>
-					</Group>
+					<VersionGroup
+						version={status.version}
+						startedAt={data?.started_at}
+						timeZone={status.time_zone}
+					/>
 				)}
 				{data && timeZone && (
 					<ProblemsGroup problems={data.problems} timeZone={timeZone} />
 				)}
 			</div>
 		</>
+	);
+}
+
+/** The version and when the server started, once the overview is in. */
+function VersionGroup({
+	version,
+	startedAt,
+	timeZone,
+}: {
+	version: string;
+	startedAt: string | undefined;
+	timeZone: string;
+}) {
+	const { locale } = useLocale();
+	return (
+		<Group>
+			<Row label={t("system.version")}>
+				{() => <span className={styles.value}>{version}</span>}
+			</Row>
+			{startedAt && (
+				<Row label={t("system.runningSince")}>
+					{() => (
+						<span className={styles.value}>
+							{formatDate(startedAt, timeZone, locale)}
+						</span>
+					)}
+				</Row>
+			)}
+		</Group>
 	);
 }
 

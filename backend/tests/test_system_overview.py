@@ -86,6 +86,21 @@ def test_saved_pages_come_first_as_in_the_sidebar(run, app, asgi_get, problems):
     assert [s["id"] for s in sources] == expected
 
 
+def test_started_at_is_when_the_server_started(run, app, asgi_get, problems):
+    async def body(db, headers):
+        first = (await get(app, asgi_get, headers))["started_at"]
+        await asyncio.sleep(0.01)
+        return first, (await get(app, asgi_get, headers))["started_at"]
+
+    before = datetime.now(UTC)
+    first, second = run(body)
+    after = datetime.now(UTC)
+    started = datetime.fromisoformat(first)
+    assert before <= started <= after
+    # Taken once at startup, not at each request.
+    assert second == first
+
+
 def test_loops_show_their_last_run_error_and_backlog(run, app, asgi_get, problems):
     run_at = datetime(2026, 11, 6, 8, 0, tzinfo=UTC)
     failed_at = datetime(2026, 11, 6, 9, 0, tzinfo=UTC)

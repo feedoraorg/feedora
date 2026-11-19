@@ -5,6 +5,7 @@ import math
 import os
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 from pathlib import Path
 from time import perf_counter
 
@@ -179,6 +180,8 @@ def create_app(config: Config | None = None, static_dir: Path = STATIC_DIR) -> F
 
 @asynccontextmanager
 async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
+    # The System page's "Running since".
+    app.state.started_at = datetime.now(UTC)
     try:
         app.state.db = start_database(app.state.config.data_dir)
     except DatabaseError as e:

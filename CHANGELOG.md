@@ -6,6 +6,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 ### Added
 
+- The System page shows **Running since**, when the server last started, under the version.
 - Settings > Danger zone has Erase ranking signals, the fresh start for Top: it removes every 👍 and 👎 and forgets all reading time and AI actions, after saying how many articles have each and offering Download database first. Read and starred articles, topics, summaries and chats stay.
 
 ### Changed
