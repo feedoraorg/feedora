@@ -1,28 +1,12 @@
 services:
   feedora:
-    # The newest 0.3 release; change it to upgrade to another minor version.
-    # `docker compose up --build` builds this checkout instead.
-    image: ghcr.io/feedoraorg/feedora:0.3
-    build: .
+    image: ghcr.io/feedoraorg/feedora:latest
     container_name: feedora
     restart: unless-stopped
     ports:
       - "8080:8080"
-    environment:
-      # The values come from .env (see .env.example).
-      FEEDORA_PUBLIC_URL: ${FEEDORA_PUBLIC_URL:?set FEEDORA_PUBLIC_URL in .env}
-      # TZ: ${TZ}
-      # FEEDORA_SECRET_KEY: ${FEEDORA_SECRET_KEY}
-      # FEEDORA_FALLBACK_USER_AGENT: ${FEEDORA_FALLBACK_USER_AGENT}
     volumes:
       - data:/data
-    read_only: true
-    tmpfs:
-      - /tmp
-    cap_drop:
-      - ALL
-    security_opt:
-      - no-new-privileges:true
 
 volumes:
   data:

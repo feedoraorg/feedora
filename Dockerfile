@@ -33,10 +33,13 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 FROM python:3.13-slim-trixie
 LABEL org.opencontainers.image.source="https://github.com/feedoraorg/feedora" \
       org.opencontainers.image.licenses="AGPL-3.0-only"
-# A fixed ID, so a bind-mounted /data can be given to it: chown 1000:1000.
+# A fixed ID, so a bind-mounted /data can be given to it: chown 1000:1000. No
+# setuid or setgid file is left, so no process in the container can gain
+# privileges, whatever the compose file drops.
 RUN useradd --uid 1000 --user-group --no-create-home --shell /usr/sbin/nologin feedora \
     && mkdir /data \
-    && chown feedora:feedora /data
+    && chown feedora:feedora /data \
+    && find / -xdev -type f -perm /6000 -exec chmod ug-s {} +
 COPY --from=backend /app/.venv /app/.venv
 # The bytecode is compiled at build time and the root filesystem is read-only.
 ENV PATH=/app/.venv/bin:$PATH \

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Checks the image built as ghcr.io/feedoraorg/feedora:latest: its SQLite and
-# time zones, then a start with compose.yaml, under the name compose.yaml runs.
+# time zones, no setuid or setgid file, then a start with compose.yaml as it is,
+# with no variable set.
 set -euo pipefail
 
 docker run --rm ghcr.io/feedoraorg/feedora:latest python -c "
@@ -11,8 +12,14 @@ print(len(zoneinfo.available_timezones()), 'time zones')
 zoneinfo.ZoneInfo('Europe/Paris')
 "
 
-export FEEDORA_PUBLIC_URL=http://localhost:8080
-# compose.yaml names a release, such as :0.1, which must not be pulled.
+privileged=$(docker run --rm --user 0 --entrypoint find ghcr.io/feedoraorg/feedora:latest / -xdev -type f -perm /6000)
+if [[ -n $privileged ]]; then
+	echo "Setuid or setgid files in the image:" >&2
+	echo "$privileged" >&2
+	exit 1
+fi
+
+# The image compose.yaml names, which must not be pulled.
 docker tag ghcr.io/feedoraorg/feedora:latest "$(docker compose config --images)"
 trap 'docker compose logs' ERR
 docker compose up --no-build --wait --wait-timeout 90

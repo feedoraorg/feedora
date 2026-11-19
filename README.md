@@ -22,22 +22,30 @@ Feedora collects RSS and Atom feeds and Hacker News, keeps the readable text of 
 
 ## Quick start
 
-Feedora runs as one Docker container with Docker Compose, on Docker Engine 25 or later. `compose.yaml` runs the published `0.3` image:
+Feedora runs as one Docker container with Docker Compose, on Docker Engine 25 or later. Save this as `compose.yaml` (it is also in the repository):
 
-```sh
-git clone https://github.com/feedoraorg/feedora.git
-cd feedora
-cp .env.example .env    # then set FEEDORA_PUBLIC_URL
-docker compose up -d
+```yaml
+services:
+  feedora:
+    image: ghcr.io/feedoraorg/feedora:latest
+    container_name: feedora
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    volumes:
+      - data:/data
+
+volumes:
+  data:
 ```
 
-`docker compose up -d --build` builds the image from the checkout instead.
+Then start it with `docker compose up -d`, and open the setup page with the one-time code from `docker logs feedora`. Nothing needs to be set.
 
-Feedora listens on port 8080. `compose.yaml` runs it as a non-root user on a read-only root filesystem with no capabilities; it writes only to `/data` and a temporary `/tmp` in memory.
+Feedora listens on port 8080. The image runs as a non-root user and holds no setuid or setgid file; Feedora writes only to `/data`. `docker build -t ghcr.io/feedoraorg/feedora:latest .` builds the image from a checkout instead.
 
 ### Configuration
 
-These environment variables configure the deployment; `.env.example` and `compose.yaml` carry the usual ones. Everything else is a setting in the app.
+These optional environment variables configure the deployment; add the ones you need under `environment:` in `compose.yaml`. Everything else is a setting in the app.
 
 | Variable | Default | Purpose |
 |---|---|---|
@@ -102,7 +110,7 @@ Images are published to `ghcr.io/feedoraorg/feedora` for amd64 and arm64:
 | `latest` | The newest stable release |
 | `edge` | The newest commit on `main` that passed CI, amd64 only. For testing, never for normal use |
 
-Pin a minor version such as `0.3` in `compose.yaml` to get fixes without unplanned upgrades. Pre-releases such as `0.3.0-rc.1` get only their own tag.
+`compose.yaml` follows `latest`. To get fixes without unplanned upgrades, pin a minor version such as `0.3` instead. Pre-releases such as `0.3.0-rc.1` get only their own tag.
 
 ## Roadmap
 
