@@ -127,7 +127,7 @@ class RetrainLoop:
         weights = sums = None
         if training is not None:
             weights = await on_embedding_thread(
-                fit, training.x, training.y, training.weights
+                fit, training.x, training.y, training.weights, training.penalty
             )
             sums = await self._archive_sums(training.columns)
         with transaction(self._db):

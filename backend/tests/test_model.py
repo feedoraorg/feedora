@@ -15,12 +15,16 @@ from feedora.embeddings.state import Embeddings
 from feedora.embeddings.vectors import Vectors, store, to_blob
 from feedora.ranking import retrain as retrain_module
 from feedora.ranking.model import (
+    CONTENT_LAMBDA,
     LAMBDA,
     Columns,
+    RowFacts,
     baseline,
     design,
+    features,
     fit,
     load_model,
+    penalties,
     training_set,
 )
 from feedora.ranking.retrain import DEBOUNCE_SECONDS, Due, RetrainLoop
@@ -36,10 +40,13 @@ def logit(p: float) -> float:
 
 def test_irls_finds_the_known_intercept():
     x = np.ones((4, 1))
+    free = np.zeros(1)
 
-    assert fit(x, np.array([1.0, 1, 1, 0]), np.ones(4)) == pytest.approx([logit(0.75)])
+    assert fit(x, np.array([1.0, 1, 1, 0]), np.ones(4), free) == pytest.approx(
+        [logit(0.75)]
+    )
     # Weights count as repeated rows: 3 positives against 3 negatives.
-    assert fit(x, np.array([1.0, 1, 1, 0]), np.array([1, 1, 1, 3.0])) == (
+    assert fit(x, np.array([1.0, 1, 1, 0]), np.array([1, 1, 1, 3.0]), free) == (
         pytest.approx([0], abs=1e-9)
     )
 
@@ -49,11 +56,11 @@ def test_irls_stops_where_the_penalized_gradient_is_zero():
     x = np.hstack([rng.normal(size=(40, 3)), np.ones((40, 1))])
     y = (x[:, 0] + rng.normal(size=40) > 0).astype(float)
     weights = rng.uniform(0.2, 1, size=40)
+    penalty = np.array([CONTENT_LAMBDA, LAMBDA, LAMBDA, 0])
 
-    w = fit(x, y, weights)
+    w = fit(x, y, weights, penalty)
 
     p = 1 / (1 + np.exp(-x @ w))
-    penalty = np.array([LAMBDA] * 3 + [0])
     assert x.T @ (weights * (p - y)) + penalty * w == pytest.approx(
         np.zeros(4), abs=1e-6
     )
@@ -66,11 +73,53 @@ def test_weights_count_as_repeated_rows():
     x = np.hstack([rng.normal(size=(10, 2)), np.ones((10, 1))])
     y = np.array([1.0, 0] * 5)
 
-    doubled = fit(x, y, np.array([2.0] + [1] * 9))
+    penalty = np.array([LAMBDA, LAMBDA, 0])
+
+    doubled = fit(x, y, np.array([2.0] + [1] * 9), penalty)
 
     assert doubled == pytest.approx(
-        fit(np.vstack([x, x[:1]]), np.append(y, 1), np.ones(11))
+        fit(np.vstack([x, x[:1]]), np.append(y, 1), np.ones(11), penalty)
     )
+
+
+def test_content_and_topics_are_penalized_less_than_sources():
+    penalty = penalties(3, Columns(topics=[7], sources=[1, 2]))
+
+    assert penalty.tolist() == [CONTENT_LAMBDA] * 4 + [LAMBDA] * 3 + [0]
+
+
+def test_rated_sources_dont_outweigh_what_articles_are_about():
+    # Vectors at the real scale: 384 values of about 0.05, the taste in one
+    # direction. Liked articles come from source 1, disliked ones from source 2.
+    rng = np.random.default_rng(3)
+    dimension = 384
+    taste = rng.normal(size=dimension)
+    taste /= np.linalg.norm(taste)
+
+    def articles(sign: int, count: int) -> np.ndarray:
+        noise = rng.normal(size=(count, dimension)) / np.sqrt(dimension)
+        vectors = sign * 0.35 * taste + noise
+        return vectors / np.linalg.norm(vectors, axis=1, keepdims=True)
+
+    columns = Columns(topics=[], sources=[1, 2])
+    center = np.zeros(dimension)
+    no_topics = np.zeros((0, dimension))
+
+    def rows(matrix: np.ndarray, sources: list[float]) -> np.ndarray:
+        facts = RowFacts(np.tile(sources, (len(matrix), 1)), np.zeros((len(matrix), 1)))
+        return features(matrix, center, no_topics, facts)
+
+    x = np.vstack([rows(articles(1, 10), [1, 0]), rows(articles(-1, 10), [0, 1])])
+    y = np.array([1.0] * 10 + [0] * 10)
+    w = fit(x, y, np.ones(20), penalties(dimension, columns))
+
+    def score(matrix: np.ndarray, sources: list[float]) -> float:
+        return float(1 / (1 + np.exp(-rows(matrix, sources) @ w))[0])
+
+    # A relevant article of a source never rated, as when only one language's
+    # articles were rated, against an irrelevant one of the liked source.
+    assert score(articles(1, 1), [0, 0]) > 0.7
+    assert score(articles(-1, 1), [1, 0]) < 0.4
 
 
 @pytest.fixture
@@ -145,6 +194,7 @@ def test_training_needs_20_labels_with_5_negatives(writer, vectors, embedded):
 
     assert training is not None
     assert (len(training.y), training.negatives) == (20, 5)
+    assert training.penalty.tolist() == penalties(DIM, training.columns).tolist()
     # 20 labels, only 4 of them negative.
     with transaction(writer):
         writer.execute(

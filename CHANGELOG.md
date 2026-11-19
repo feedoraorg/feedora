@@ -26,6 +26,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 ### Fixed
 
+- Top no longer gets worse once your first 20 ratings train it: what articles are about and your topics now count for more than which site they come from. Rating articles in one language also no longer pushes relevant articles in your other languages out of Top. Top changes at the next retrain, after a rating or a minute after a restart.
 - With the interface language on Automatic, the AI now writes in the language the interface shows, French in a French browser, instead of English, and Settings > AI models & usage says "Same as interface (Français)". Each start saves the language Automatic chose on that device; with devices in different languages, the last one opened wins, and automatic summaries are then written again in its language.
 - Feedora no longer freezes for about half a second each time it retrains your ranking (after 👍/👎, reading or a topic change, on 26,000 articles): the scores are worked out in the background and saved a part at a time. Top may mix old and new scores for the second or two this takes.
 - The topic editor no longer loses what you typed and marked when Escape, Back or a click outside closes it: the next New topic, or Edit of that topic, opens with it again, until you save or press Cancel.

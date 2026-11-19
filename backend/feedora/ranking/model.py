@@ -1,12 +1,14 @@
 """The ranking model (architecture §10.4): a weighted logistic regression over
 an article's features, trained per user from their labels.
 
-The features are the vector, one topic cosine (centered) per prototype, one column per
-source the article appeared in (those seen in training), a title-only flag and
-an intercept. The fit is L2-regularized Newton/IRLS in numpy, on the embedding
-thread; reading the labels and features and storing the weights happen on the
-event loop. A model is trained only with MIN_LABELS labels on articles with a
-finite vector, MIN_NEGATIVES of them negative and MIN_POSITIVES positive.
+The features are the vector, one topic cosine (centered) per prototype, one
+column per source the article appeared in (those seen in training), a
+title-only flag and an intercept. The fit is L2-regularized Newton/IRLS in
+numpy, with a lighter penalty on the vector and topic columns than on the
+others (`penalties`), on the embedding thread; reading the labels and features
+and storing the weights happen on the event loop. A model is trained only with
+MIN_LABELS labels on articles with a finite vector, MIN_NEGATIVES of them
+negative and MIN_POSITIVES positive.
 """
 
 import json
@@ -24,8 +26,13 @@ from feedora.topics.tagging import from_blob
 MIN_LABELS = 20
 MIN_NEGATIVES = 5
 MIN_POSITIVES = 5
-# The L2 penalty on every weight but the intercept.
+# The L2 penalty on the source and title-only weights.
 LAMBDA = 1.0
+# The L2 penalty on the vector and topic-cosine weights. A source column is 0
+# or 1, while a vector value is about 0.05 and a topic cosine spans about 0.5,
+# so under one penalty a rated source outweighed what articles are about. A
+# sixteenth is the same fit as those columns multiplied by 4.
+CONTENT_LAMBDA = LAMBDA / 16
 MAX_STEPS = 50
 TOLERANCE = 1e-6
 # Articles whose features are built at once, to bound memory.
@@ -97,6 +104,26 @@ class TrainingSet:
     @property
     def negatives(self) -> int:
         return int((self.y == 0).sum())
+
+    @property
+    def penalty(self) -> np.ndarray:
+        """The penalty of each column (`penalties`)."""
+        columns = self.columns
+        dimension = self.x.shape[1] - len(columns.topics) - len(columns.sources) - 2
+        return penalties(dimension, columns)
+
+
+def penalties(dimension: int, columns: Columns) -> np.ndarray:
+    """The L2 penalty of each feature column: CONTENT_LAMBDA for the vector
+    and the topic cosines, LAMBDA for the sources and title-only, none for the
+    intercept."""
+    return np.concatenate(
+        [
+            np.full(dimension + len(columns.topics), CONTENT_LAMBDA),
+            np.full(len(columns.sources) + 1, LAMBDA),
+            [0.0],
+        ]
+    )
 
 
 def training_set(
@@ -233,12 +260,12 @@ def _topic_cosines(
     return cosines
 
 
-def fit(x: np.ndarray, y: np.ndarray, weights: np.ndarray) -> np.ndarray:
-    """The weights minimizing the weighted log loss plus LAMBDA/2 times the
-    squared weights, the last column (the intercept) left free. Pure numpy, for
-    the embedding thread."""
-    penalty = np.full(x.shape[1], LAMBDA)
-    penalty[-1] = 0
+def fit(
+    x: np.ndarray, y: np.ndarray, weights: np.ndarray, penalty: np.ndarray
+) -> np.ndarray:
+    """The weights minimizing the weighted log loss plus half the sum of each
+    squared weight times its column's `penalty`. Pure numpy, for the embedding
+    thread."""
     w = np.zeros(x.shape[1])
     for _ in range(MAX_STEPS):
         p = _sigmoid(x @ w)
