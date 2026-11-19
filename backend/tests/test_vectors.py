@@ -120,6 +120,19 @@ def test_adding_and_removing_keeps_matrix_and_ids_in_step():
         vectors.add(1, np.zeros(3, dtype=np.float32))
 
 
+def test_rows_copies_the_vectors_still_there():
+    vectors = Vectors(2)
+    for item_id in (1, 2, 3):
+        vectors.add(item_id, np.full(2, item_id, dtype=np.float32))
+    vectors.remove(2)
+
+    ids, matrix = vectors.rows(np.array([3, 2, 1]))
+    vectors.add(3, np.zeros(2, dtype=np.float32))
+
+    assert ids.tolist() == [3, 1]
+    assert matrix.tolist() == [[3, 3], [1, 1]]
+
+
 def test_vectors_deleted_with_their_articles_are_dropped(db):
     [a, b, c] = items(db, 3)
     with transaction(db):

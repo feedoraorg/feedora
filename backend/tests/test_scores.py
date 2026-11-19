@@ -14,11 +14,12 @@ from feedora.core.db import db_time, start_database, transaction
 from feedora.embeddings.state import Embeddings
 from feedora.embeddings.vectors import Vectors, store, to_blob
 from feedora.ranking import scores as scores_module
+from feedora.ranking.retrain import Due, RetrainLoop
 from feedora.ranking.scores import (
     BONUS,
     PENALTY,
     relevance_floor,
-    rescore,
+    rescore_in_steps,
     score_items,
     story_score,
 )
@@ -105,9 +106,12 @@ def scores(db, user_id=1) -> dict[int, tuple[float, float, int]]:
     }
 
 
+def rescore(db, vectors, user_id=1, now=NOW) -> None:
+    asyncio.run(rescore_in_steps(db, Embeddings(vectors), user_id, now))
+
+
 def rescored(db, vectors, now=NOW) -> dict[int, tuple[float, float, int]]:
-    with transaction(db):
-        rescore(db, vectors, 1, now)
+    rescore(db, vectors, now=now)
     return scores(db)
 
 
@@ -203,8 +207,7 @@ def test_a_rescore_leaves_other_users_alone(writer, vectors, embedded):
         create_account(writer, "Other", "hash", "user", NOW)
     add_topic(writer, Y, user_id=2)
     article = embedded(at_cosine(0.8))
-    with transaction(writer):
-        rescore(writer, vectors, 2, NOW)
+    rescore(writer, vectors, 2)
     add_topic(writer, X)
 
     rescored(writer, vectors)
@@ -279,7 +282,7 @@ class Stub:
         return np.array([X for _ in articles], np.float32)
 
 
-def test_the_retag_loop_rescores_the_archive(
+def test_a_new_prototype_rescores_the_archive_through_the_retrain_loop(
     db, writer, vectors, embedded, monkeypatch
 ):
     async def inline(function, *args, **kwargs):
@@ -290,11 +293,109 @@ def test_the_retag_loop_rescores_the_archive(
     state.db = db
     state.embeddings = Embeddings(vectors)
     state.embeddings.embedder = Stub()
+    state.retrain = Due(clock=lambda: 0.0)
     # The loop's floor covers the last 30 days from now.
     article = embedded(at_cosine(0.8), seen=datetime.now(UTC))
     add_topic(writer, None)
 
-    asyncio.run(RetagLoop(state).run_pass())
+    asyncio.run(RetagLoop(state, on_new_prototype=state.retrain.now).run_pass())
 
+    # In cold start too: the retrain loop rescores one user at a time, and a
+    # failed rescore stays due.
+    assert state.retrain.times == {1: 0.0}
+    retrain = RetrainLoop(state)
+    retrain._started = True
+    asyncio.run(retrain.run_pass())
     assert scores(writer) == {article: (0.8, 0.8, 0)}
     assert relevance_floor(writer, 1) == pytest.approx(0.8)
+
+
+def test_a_rescore_writes_in_steps_letting_other_work_run(
+    writer, vectors, embedded, monkeypatch
+):
+    monkeypatch.setattr(scores_module, "STEP", 2)
+    articles = [embedded(at_cosine(0.8)) for _ in range(5)]
+    add_topic(writer, X)
+    steps = []
+
+    async def body():
+        async def meanwhile():
+            # Between two steps: what the first wrote is committed, and an
+            # article deleted now is left out of the next ones.
+            while not scores(writer):
+                await asyncio.sleep(0)
+            steps.append(sorted(scores(writer)))
+            with transaction(writer):
+                writer.execute("DELETE FROM items WHERE id = ?", (articles[4],))
+
+        other = asyncio.create_task(meanwhile())
+        await rescore_in_steps(writer, Embeddings(vectors), 1, NOW)
+        await other
+
+    asyncio.run(body())
+
+    assert steps == [articles[:2]]
+    assert sorted(scores(writer)) == articles[:4]
+
+
+def test_a_rescore_stops_once_the_model_changes(writer, vectors, embedded, monkeypatch):
+    monkeypatch.setattr(scores_module, "STEP", 2)
+    articles = [embedded(at_cosine(0.8)) for _ in range(5)]
+    add_topic(writer, X)
+
+    async def body():
+        async def meanwhile():
+            while not scores(writer):
+                await asyncio.sleep(0)
+            # A retrain stored a model: its own rescore follows.
+            with transaction(writer):
+                writer.execute(
+                    "INSERT INTO ranking_models (user_id, version, weights,"
+                    " meta_json, trained_at) VALUES (1, 1, x'', '{}', ?)",
+                    (db_time(NOW),),
+                )
+
+        other = asyncio.create_task(meanwhile())
+        await rescore_in_steps(writer, Embeddings(vectors), 1, NOW)
+        await other
+
+    asyncio.run(body())
+
+    assert sorted(scores(writer)) == articles[:2]
+    assert relevance_floor(writer, 1) is None
+
+
+@pytest.mark.parametrize("change", ["text removed", "embedded again"])
+def test_a_vector_changed_during_its_step_keeps_the_newer_score(
+    writer, vectors, embedded, monkeypatch, change
+):
+    monkeypatch.setattr(scores_module, "STEP", 2)
+    articles = [embedded(at_cosine(0.8)) for _ in range(5)]
+    add_topic(writer, X)
+    last = articles[4]
+
+    async def changed_meanwhile(function, ids, matrix):
+        # The step's scores are computed from the vectors it copied; the
+        # change lands before they are written.
+        result = function(ids, matrix)
+        if last in ids:
+            with transaction(writer):
+                if change == "text removed":
+                    # As Keep article text does: the article stays, its
+                    # vector and score go; Vectors drops it on its next pass.
+                    writer.execute("DELETE FROM embeddings WHERE item_id = ?", (last,))
+                    writer.execute("DELETE FROM item_scores WHERE item_id = ?", (last,))
+                else:
+                    # As the embed loop does with a new text.
+                    store(writer, last, at_cosine(0.6))
+                    vectors.add(last, at_cosine(0.6))
+                    score_items(writer, vectors, [last])
+        return result
+
+    monkeypatch.setattr(scores_module, "on_embedding_thread", changed_meanwhile)
+
+    rescore(writer, vectors)
+
+    expected = None if change == "text removed" else (0.6, 0.6, 0)
+    assert scores(writer).get(last) == expected
+    assert sorted(scores(writer))[:4] == articles[:4]

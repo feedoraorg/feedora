@@ -65,10 +65,25 @@ class Model:
         """The predicted probabilities of the articles `ids`, whose vectors
         are the rows of `matrix`; 0 for a vector that isn't finite."""
         scores = np.zeros(len(ids), dtype=np.float32)
+        prototypes = model_prototypes(db, self.columns, matrix.shape[1])
         for start in range(0, len(ids), _CHUNK):
             part = slice(start, start + _CHUNK)
-            x = design(db, self.columns, ids[part], matrix[part], center)
-            scores[part] = _sigmoid(x @ self.weights.astype(np.float64))
+            facts = row_facts(db, self.columns, ids[part])
+            scores[part] = self.predict(matrix[part], center, prototypes, facts)
+        return scores
+
+    def predict(
+        self,
+        matrix: np.ndarray,
+        center: np.ndarray,
+        prototypes: np.ndarray,
+        facts: "RowFacts",
+    ) -> np.ndarray:
+        """The predicted probabilities of articles from their vectors and
+        `row_facts`, without the database: for the embedding thread. 0 for a
+        vector that isn't finite."""
+        x = features(matrix, center, prototypes, facts)
+        scores = _sigmoid(x @ self.weights.astype(np.float64)).astype(np.float32)
         return np.nan_to_num(scores, nan=0.0)
 
 
@@ -131,16 +146,17 @@ def _finite(vector: np.ndarray | None) -> bool:
     return vector is not None and bool(np.isfinite(vector).all())
 
 
-def design(
-    db: sqlite3.Connection,
-    columns: Columns,
-    ids: np.ndarray,
-    matrix: np.ndarray,
-    center: np.ndarray,
-) -> np.ndarray:
-    """The feature rows of the articles `ids`: vector, topic cosines (taken
-    from `center`), sources, title-only and the intercept's 1."""
-    prototypes = _prototypes(db, columns, matrix.shape[1])
+@dataclass(frozen=True)
+class RowFacts:
+    """What an article's features take from the database: a 1 per source
+    column it appeared in, and its title-only flag."""
+
+    sources: np.ndarray
+    title_only: np.ndarray
+
+
+def row_facts(db: sqlite3.Connection, columns: Columns, ids: np.ndarray) -> RowFacts:
+    """The `RowFacts` of the articles `ids`, one row each."""
     sources = np.zeros((len(ids), len(columns.sources)))
     row = {int(item_id): n for n, item_id in enumerate(ids)}
     column = {source_id: n for n, source_id in enumerate(columns.sources)}
@@ -159,18 +175,40 @@ def design(
         (listed,),
     ):
         title_only[row[item_id]] = 1
+    return RowFacts(sources, title_only)
+
+
+def features(
+    matrix: np.ndarray, center: np.ndarray, prototypes: np.ndarray, facts: RowFacts
+) -> np.ndarray:
+    """The feature rows: vector, topic cosines (taken from `center`), sources,
+    title-only and the intercept's 1. No database: for the embedding thread."""
     return np.hstack(
         [
             matrix,
             _topic_cosines(matrix, center, prototypes),
-            sources,
-            title_only,
-            np.ones((len(ids), 1)),
+            facts.sources,
+            facts.title_only,
+            np.ones((len(matrix), 1)),
         ]
     ).astype(np.float64)
 
 
-def _prototypes(db: sqlite3.Connection, columns: Columns, dimension: int) -> np.ndarray:
+def design(
+    db: sqlite3.Connection,
+    columns: Columns,
+    ids: np.ndarray,
+    matrix: np.ndarray,
+    center: np.ndarray,
+) -> np.ndarray:
+    """The feature rows of the articles `ids` (`features`)."""
+    prototypes = model_prototypes(db, columns, matrix.shape[1])
+    return features(matrix, center, prototypes, row_facts(db, columns, ids))
+
+
+def model_prototypes(
+    db: sqlite3.Connection, columns: Columns, dimension: int
+) -> np.ndarray:
     """The prototypes of the columns' topics, a row of zeros for a topic gone
     or waiting for its prototype."""
     prototypes = np.zeros((len(columns.topics), dimension), dtype=np.float32)
@@ -217,35 +255,69 @@ def _sigmoid(z: np.ndarray) -> np.ndarray:
     return 1 / (1 + np.exp(-np.clip(z, -35, 35)))
 
 
-def baseline(db: sqlite3.Connection, vectors: Vectors, columns: Columns) -> np.ndarray:
-    """The mean feature row of the articles with a finite vector: the mean
-    vector, the mean of each topic cosine, and the shares of articles with each
-    source and title-only."""
-    matrix = vectors.matrix
+@dataclass(frozen=True)
+class ArchiveSums:
+    """What `baseline` averages, summed over a part of the archive's vectors:
+    the topic cosines of the finite ones and how many there are, and the
+    articles in each source column and title-only, of how many."""
+
+    topics: np.ndarray
+    finite: int
+    sources: np.ndarray
+    title_only: float
+    total: int
+
+    def __add__(self, other: "ArchiveSums") -> "ArchiveSums":
+        return ArchiveSums(
+            self.topics + other.topics,
+            self.finite + other.finite,
+            self.sources + other.sources,
+            self.title_only + other.title_only,
+            self.total + other.total,
+        )
+
+
+def archive_sums(
+    matrix: np.ndarray, center: np.ndarray, prototypes: np.ndarray, facts: RowFacts
+) -> ArchiveSums:
+    """The `ArchiveSums` of these vectors and their `row_facts`. No database:
+    for the embedding thread."""
     finite = np.isfinite(matrix).all(axis=1)
-    center = vectors.center
-    row = design(db, columns, np.array([0]), center[None, :], center)[0]
-    if finite.any():
-        topics = slice(vectors.dimension, vectors.dimension + len(columns.topics))
-        prototypes = _prototypes(db, columns, vectors.dimension)
-        cosines = _topic_cosines(matrix, center, prototypes)
-        row[topics] = cosines[finite].mean(axis=0)
-    [total, title_only] = db.execute(
-        "SELECT count(*), count(*) FILTER (WHERE t.content_md_z IS NULL)"
-        " FROM embeddings e LEFT JOIN item_texts t ON t.item_id = e.item_id"
-    ).fetchone()
-    counts = dict(
-        db.execute(
-            "SELECT a.source_id, count(DISTINCT a.item_id) FROM item_sources a"
-            " JOIN embeddings e ON e.item_id = a.item_id"
-            " WHERE a.source_id IN (SELECT value FROM json_each(?)) GROUP BY 1",
-            (json.dumps(columns.sources),),
-        ).fetchall()
+    cosines = _topic_cosines(matrix[finite], center, prototypes)
+    return ArchiveSums(
+        cosines.sum(axis=0, dtype=np.float64),
+        int(finite.sum()),
+        facts.sources.sum(axis=0),
+        float(facts.title_only.sum()),
+        len(matrix),
     )
+
+
+def baseline(
+    db: sqlite3.Connection,
+    vectors: Vectors,
+    columns: Columns,
+    sums: ArchiveSums | None = None,
+) -> np.ndarray:
+    """The mean feature row of the articles with a vector: the mean finite
+    vector, the mean of each topic cosine over the finite ones, and the shares
+    of articles with each source and title-only. From `sums` when given (summed
+    a part at a time), else from every vector at once."""
+    center = vectors.center
+    prototypes = model_prototypes(db, columns, vectors.dimension)
+    if sums is None:
+        sums = archive_sums(
+            vectors.matrix, center, prototypes, row_facts(db, columns, vectors.ids)
+        )
+    nothing = RowFacts(np.zeros((1, len(columns.sources))), np.zeros((1, 1)))
+    row = features(center[None, :], center, prototypes, nothing)[0]
+    if sums.finite:
+        row[vectors.dimension : vectors.dimension + len(columns.topics)] = (
+            sums.topics / sums.finite
+        )
     start = vectors.dimension + len(columns.topics)
-    for n, source_id in enumerate(columns.sources):
-        row[start + n] = counts.get(source_id, 0) / max(total, 1)
-    row[-2] = title_only / max(total, 1)
+    row[start : start + len(columns.sources)] = sums.sources / max(sums.total, 1)
+    row[-2] = sums.title_only / max(sums.total, 1)
     return row
 
 

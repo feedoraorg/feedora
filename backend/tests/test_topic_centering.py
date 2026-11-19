@@ -1,15 +1,18 @@
 """Topic cosines are centered (architecture §10.3): a direction every article
 shares, such as a site's style, makes no topic match."""
 
+import asyncio
+
 import numpy as np
 import pytest
 from articles import NOW, add_item, add_source
 
 from feedora.auth.accounts import create_account
 from feedora.core.db import start_database, transaction
+from feedora.embeddings.state import Embeddings
 from feedora.embeddings.vectors import Vectors, centered_cosines, store, to_blob
 from feedora.ranking.model import Columns, design
-from feedora.ranking.scores import rescore
+from feedora.ranking.scores import rescore_in_steps
 from feedora.topics.tagging import (
     DEFAULT_THRESHOLD,
     learned_threshold,
@@ -90,8 +93,7 @@ def test_cold_start_scores_follow_the_centered_topic(writer):
     on, off = archive(writer, vectors)
     add_topic(writer)
 
-    with transaction(writer):
-        rescore(writer, vectors, 1, NOW)
+    asyncio.run(rescore_in_steps(writer, Embeddings(vectors), 1, NOW))
 
     scores = dict(writer.execute("SELECT item_id, score FROM item_scores"))
     assert min(scores[i] for i in on) > max(scores[i] for i in off)

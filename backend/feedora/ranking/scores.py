@@ -10,10 +10,11 @@ equals Latest.
 Once a model is trained (`ranking/model.py`), the score is its predicted
 probability, with the model's version.
 
-The embed loop scores each newly embedded article (`score_items`); the archive
-is rescored (`rescore`) once a topic has its new prototype, in cold start, and
-after each retrain. `first_score` is written once; a rescore changes only
-`score`.
+The embed loop scores each newly embedded article (`score_items`); the retrain
+loop rescores the archive after each retrain, which a topic's new prototype also
+brings, in cold start too (`rescore_in_steps`: the scores are computed on the
+embedding thread and written STEP articles at a time, so the event loop is never
+held for long). `first_score` is written once; a rescore changes only `score`.
 """
 
 import json
@@ -23,9 +24,11 @@ from datetime import datetime, timedelta
 
 import numpy as np
 
-from feedora.core.db import db_time
+from feedora.core.db import db_time, transaction
+from feedora.core.threads import on_embedding_thread
+from feedora.embeddings.state import Embeddings
 from feedora.embeddings.vectors import Vectors, centered_cosines
-from feedora.ranking.model import load_model
+from feedora.ranking.model import load_model, model_prototypes, row_facts
 from feedora.topics.tagging import from_blob
 
 BONUS = 0.1
@@ -47,9 +50,23 @@ STORY_SCORE = (
     " OR o.cluster_id = {item}.cluster_id))"
 )
 
+# Articles rescored per step of `rescore_in_steps`: a write of about 10 ms
+# on the reference hardware.
+STEP = 2048
+
 _UPSERT = (
     "INSERT INTO item_scores (user_id, item_id, score, first_score, model_version)"
     " VALUES (?, ?, ?, ?, ?) ON CONFLICT (user_id, item_id) DO UPDATE"
+    " SET score = excluded.score, model_version = excluded.model_version"
+)
+
+
+# The same, skipping an article whose vector was deleted meanwhile, with it or
+# with its text.
+_UPSERT_EMBEDDED = (
+    "INSERT INTO item_scores (user_id, item_id, score, first_score, model_version)"
+    " SELECT ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM embeddings WHERE item_id = ?)"
+    " ON CONFLICT (user_id, item_id) DO UPDATE"
     " SET score = excluded.score, model_version = excluded.model_version"
 )
 
@@ -152,16 +169,86 @@ def score_items(db: sqlite3.Connection, vectors: Vectors, item_ids: list[int]) -
         _score(db, vectors, user_id, ids, matrix)
 
 
-def rescore(
-    db: sqlite3.Connection, vectors: Vectors, user_id: int, now: datetime
+async def rescore_in_steps(
+    db: sqlite3.Connection, embeddings: Embeddings, user_id: int, now: datetime
 ) -> None:
-    """Scores every article with a vector for the user, with their model or in
-    cold start, then recomputes the relevance floor, in the caller's
-    transaction. In cold start without topics or 👍/👎 the user's scores go.
-    The matrix must hold only stored vectors (`Vectors.drop_deleted`)."""
-    if not _score(db, vectors, user_id, vectors.ids, vectors.matrix):
-        db.execute("DELETE FROM item_scores WHERE user_id = ?", (user_id,))
-    store_floor(db, user_id, now)
+    """Scores every article with a vector for the user, with their model or
+    in cold start, then recomputes the relevance floor; in cold start without
+    topics or 👍/👎 the user's scores go. The event loop is held only
+    briefly: STEP articles at a time, their scores computed on the embedding
+    thread, then written in a transaction of their own. Meanwhile Top mixes
+    old and new scores. It stops when vector features pause, the user goes or
+    their model changes: what changed brings its own rescore."""
+    vectors = embeddings.vectors
+    stored = _version(db, user_id)
+    model = load_model(db, user_id, vectors.dimension)
+    cold = None if model is not None else profile(db, vectors, user_id)
+    if model is None and cold is None:
+        with transaction(db):
+            db.execute("DELETE FROM item_scores WHERE user_id = ?", (user_id,))
+            store_floor(db, user_id, now)
+        return
+    version = COLD_START if model is None else model.version
+    center = vectors.center
+    prototypes = (
+        None
+        if model is None
+        else model_prototypes(db, model.columns, vectors.dimension)
+    )
+    # The articles with a vector now: those embedded meanwhile are scored by
+    # the embed loop, those deleted meanwhile are left out.
+    ids = vectors.ids.copy()
+    for start in range(0, len(ids), STEP):
+        part, matrix = vectors.rows(ids[start : start + STEP])
+        if model is not None and prototypes is not None:
+            facts = row_facts(db, model.columns, part)
+            values = await on_embedding_thread(
+                model.predict, matrix, center, prototypes, facts
+            )
+        else:
+            assert cold is not None
+            values = await on_embedding_thread(cold.scores, part, matrix)
+        if embeddings.paused or _version(db, user_id) != stored:
+            return
+        # A vector replaced meanwhile was scored by the embed loop.
+        same = _unchanged(vectors, part, matrix)
+        part, values = part[same], values[same]
+        with transaction(db):
+            db.executemany(
+                _UPSERT_EMBEDDED,
+                (
+                    (user_id, item_id, score, score, version, item_id)
+                    for item_id, score in zip(
+                        part.tolist(), values.tolist(), strict=True
+                    )
+                ),
+            )
+    with transaction(db):
+        store_floor(db, user_id, now)
+
+
+def _unchanged(vectors: Vectors, ids: np.ndarray, matrix: np.ndarray) -> np.ndarray:
+    """Which of `ids` still have the vectors of `matrix`, by row."""
+    current, now = vectors.rows(ids)
+    present = np.isin(ids, current)
+    then = matrix[present]
+    equal = ((now == then) | (np.isnan(now) & np.isnan(then))).all(axis=1)
+    same = np.zeros(len(ids), dtype=bool)
+    same[np.flatnonzero(present)] = equal
+    return same
+
+
+def _version(db: sqlite3.Connection, user_id: int) -> int | None:
+    """The version of the user's stored model, COLD_START without one, None
+    for a user deleted."""
+    row = db.execute(
+        "SELECT (SELECT version FROM ranking_models WHERE user_id = u.id)"
+        " FROM users u WHERE u.id = ?",
+        (user_id,),
+    ).fetchone()
+    if row is None:
+        return None
+    return COLD_START if row[0] is None else row[0]
 
 
 def _score(

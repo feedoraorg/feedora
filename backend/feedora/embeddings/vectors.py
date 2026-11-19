@@ -144,6 +144,17 @@ class Vectors:
         row = self._row_of.get(item_id)
         return None if row is None else self._rows[row].copy()
 
+    def rows(self, ids: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """Those of `ids` that still have a vector, and a copy of their
+        vectors, one row each: safe to read on another thread meanwhile."""
+        found = [
+            (item_id, row)
+            for item_id in ids.tolist()
+            if (row := self._row_of.get(item_id)) is not None
+        ]
+        kept = np.array([item_id for item_id, _ in found], dtype=np.int64)
+        return kept, self._rows[[row for _, row in found]]
+
     def add(self, item_id: int, vector: np.ndarray) -> None:
         """Adds an article's vector, or replaces the one it has."""
         if vector.shape != (self.dimension,):

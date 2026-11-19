@@ -3,15 +3,17 @@ their labels, then their archive rescored.
 
 A user is due at a time kept in memory. A label change (👍/👎, reading time,
 an AI action, a reset of the signals) makes them due DEBOUNCE_SECONDS later,
-each change pushing it back; a deleted topic, a topic's new prototype for a
-trained model and a change of "Use reading activity" make them due at once. At
+each change pushing it back; a deleted topic, a topic's new prototype (in
+cold start, for its rescore) and a change of "Use reading activity" make them
+due at once. At
 startup every user is due once, DEBOUNCE_SECONDS later, out of the way of the
 other startup work, since the times of a stopped Feedora are gone.
 
 One user per pass. Below the label thresholds the user's model is deleted and
-the archive gets cold-start scores again. The fit runs on the embedding
-thread; the rest on the event loop. Nothing runs while vector features are
-paused.
+the archive gets cold-start scores again. The fit, the archive's mean feature
+row and the scores are computed on the embedding thread, a part of the
+archive at a time; the database is read and written on the event loop, in short
+steps. Nothing runs while vector features are paused.
 """
 
 import sqlite3
@@ -26,8 +28,18 @@ from feedora.core.db import transaction
 from feedora.core.jobs import Pass
 from feedora.core.threads import on_embedding_thread
 from feedora.embeddings.state import Embeddings
-from feedora.ranking.model import baseline, fit, store_model, training_set
-from feedora.ranking.scores import rescore
+from feedora.ranking.model import (
+    ArchiveSums,
+    Columns,
+    archive_sums,
+    baseline,
+    fit,
+    model_prototypes,
+    row_facts,
+    store_model,
+    training_set,
+)
+from feedora.ranking.scores import STEP, rescore_in_steps
 
 RETRAIN_JOB = "retrain"
 DEBOUNCE_SECONDS = 60.0
@@ -112,11 +124,12 @@ class RetrainLoop:
         vectors.drop_deleted(self._db)
         topics = _prototypes(self._db, user_id)
         training = training_set(self._db, vectors, user_id, datetime.now(UTC))
-        weights = None
+        weights = sums = None
         if training is not None:
             weights = await on_embedding_thread(
                 fit, training.x, training.y, training.weights
             )
+            sums = await self._archive_sums(training.columns)
         with transaction(self._db):
             if (
                 self._embeddings.paused
@@ -125,21 +138,40 @@ class RetrainLoop:
                 ).fetchone()
             ):
                 return
-            # Vectors deleted meanwhile must not count nor be scored.
+            # Vectors deleted meanwhile go before the scores (the baseline is
+            # summed from the vectors at the start; it only explains a score).
             vectors.drop_deleted(self._db)
             if training is None or weights is None or not np.isfinite(weights).all():
                 self._db.execute(
                     "DELETE FROM ranking_models WHERE user_id = ?", (user_id,)
                 )
             else:
-                mean = baseline(self._db, vectors, training.columns)
+                mean = baseline(self._db, vectors, training.columns, sums)
                 store_model(
                     self._db, user_id, training, weights, datetime.now(UTC), mean
                 )
-            rescore(self._db, vectors, user_id, datetime.now(UTC))
-            if _prototypes(self._db, user_id) != topics:
-                # A topic changed during the fit: its features are stale.
-                self._due.now(user_id)
+        await rescore_in_steps(self._db, self._embeddings, user_id, datetime.now(UTC))
+        if _prototypes(self._db, user_id) != topics:
+            # A topic changed during the retrain: its features are stale.
+            self._due.now(user_id)
+
+    async def _archive_sums(self, columns: Columns) -> ArchiveSums:
+        """What the model's `baseline` averages, STEP vectors at a time, summed
+        on the embedding thread."""
+        vectors = self._embeddings.vectors
+        prototypes = model_prototypes(self._db, columns, vectors.dimension)
+        center = vectors.center
+        ids = vectors.ids.copy()
+        total = ArchiveSums(
+            np.zeros(len(columns.topics)), 0, np.zeros(len(columns.sources)), 0, 0
+        )
+        for start in range(0, len(ids), STEP):
+            part, matrix = vectors.rows(ids[start : start + STEP])
+            facts = row_facts(self._db, columns, part)
+            total += await on_embedding_thread(
+                archive_sums, matrix, center, prototypes, facts
+            )
+        return total
 
 
 def _prototypes(db: sqlite3.Connection, user_id: int) -> list[tuple[int, bytes]]:

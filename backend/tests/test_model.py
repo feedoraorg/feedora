@@ -17,6 +17,7 @@ from feedora.ranking import retrain as retrain_module
 from feedora.ranking.model import (
     LAMBDA,
     Columns,
+    baseline,
     design,
     fit,
     load_model,
@@ -217,8 +218,11 @@ def version(db) -> int | None:
 
 
 def test_a_retrain_rescores_and_keeps_the_first_score(
-    db, writer, vectors, embedded, inline
+    db, writer, vectors, embedded, inline, monkeypatch
 ):
+    # The baseline is summed a few vectors at a time (the rescore keeps its
+    # own STEP).
+    monkeypatch.setattr(retrain_module, "STEP", 3)
     with transaction(writer):
         writer.execute(
             "INSERT INTO topics (user_id, name, description, keywords, threshold,"
@@ -250,6 +254,8 @@ def test_a_retrain_rescores_and_keeps_the_first_score(
     # article has text), the intercept.
     finite = vectors.matrix[np.isfinite(vectors.matrix).all(axis=1)]
     assert mean[:DIM] == pytest.approx(finite.mean(axis=0).tolist(), abs=1e-6)
+    whole = baseline(writer, vectors, Columns([1], [1]))
+    assert mean[DIM] == pytest.approx(whole[DIM], abs=1e-6)
     assert mean[DIM + 1 :] == [1.0, 0.0, 1.0]
 
     labeled(embedded, writer, liked=0, disliked=3)
