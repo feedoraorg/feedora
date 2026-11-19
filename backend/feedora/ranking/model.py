@@ -8,7 +8,8 @@ numpy, with a lighter penalty on the vector and topic columns than on the
 others (`penalties`), on the embedding thread; reading the labels and features
 and storing the weights happen on the event loop. A model is trained only with
 MIN_LABELS labels on articles with a finite vector, MIN_NEGATIVES of them
-negative and MIN_POSITIVES positive.
+negative and MIN_POSITIVES positive; unrated articles join its training set
+as weak negatives (`background`).
 """
 
 import json
@@ -26,6 +27,13 @@ from feedora.topics.tagging import from_blob
 MIN_LABELS = 20
 MIN_NEGATIVES = 5
 MIN_POSITIVES = 5
+# Unrated articles added to the training set as weak negatives, per label, and
+# their weight. Labels made on Top alone are all on-topic, and without them the
+# model never sees the rest of the archive: what it learned between liked and
+# disliked on-topic articles then lifted sport and press releases.
+BACKGROUND_PER_LABEL = 3
+BACKGROUND_WEIGHT = 0.1
+_GOLDEN = 0x9E3779B97F4A7C15
 # The L2 penalty on the source and title-only weights.
 LAMBDA = 1.0
 # The L2 penalty on the vector and topic-cosine weights. A source column is 0
@@ -100,10 +108,16 @@ class TrainingSet:
     x: np.ndarray
     y: np.ndarray
     weights: np.ndarray
+    # The rows after the labels: unrated articles as weak negatives.
+    background: int = 0
+
+    @property
+    def labels(self) -> int:
+        return len(self.y) - self.background
 
     @property
     def negatives(self) -> int:
-        return int((self.y == 0).sum())
+        return int((self.y[: self.labels] == 0).sum())
 
     @property
     def penalty(self) -> np.ndarray:
@@ -143,7 +157,6 @@ def training_set(
     ):
         return None
     ids = np.array([label.item_id for label in labels], dtype=np.int64)
-    matrix = np.array([vectors.get(int(i)) for i in ids], dtype=np.float32)
     topics = [
         topic_id
         for [topic_id] in db.execute(
@@ -161,12 +174,39 @@ def training_set(
         )
     ]
     columns = Columns(topics, sources)
+    unrated = background(vectors, ids, BACKGROUND_PER_LABEL * len(ids), user_id)
+    ids = np.concatenate([ids, unrated])
+    matrix = np.array([vectors.get(int(i)) for i in ids], dtype=np.float32)
     return TrainingSet(
         columns,
         design(db, columns, ids, matrix, vectors.center),
-        np.array([float(label.liked) for label in labels]),
-        np.array([label.weight for label in labels]),
+        np.array([float(label.liked) for label in labels] + [0.0] * len(unrated)),
+        np.array(
+            [label.weight for label in labels] + [BACKGROUND_WEIGHT] * len(unrated)
+        ),
+        len(unrated),
     )
+
+
+def background(
+    vectors: Vectors, labeled: np.ndarray, count: int, seed: int
+) -> np.ndarray:
+    """Up to `count` articles with a finite vector and no label, in a fixed
+    pseudo-random order of their ids for the seed: the draw doesn't depend on
+    the order of the vectors in memory, and a new label or article changes it
+    by about one article, so a retrain doesn't redraw it all."""
+    ids = vectors.ids
+    # A multiplicative hash of id and seed (Knuth's golden-ratio constant).
+    mixed = (ids.astype(np.uint64) + np.uint64(seed)) * np.uint64(_GOLDEN)
+    order = ids[np.argsort(mixed ^ (mixed >> np.uint64(29)), kind="stable")]
+    skip = set(labeled.tolist())
+    drawn = []
+    for item_id in order.tolist():
+        if len(drawn) == count:
+            break
+        if item_id not in skip and _finite(vectors.get(item_id)):
+            drawn.append(item_id)
+    return np.array(drawn, dtype=np.int64)
 
 
 def _finite(vector: np.ndarray | None) -> bool:
@@ -362,7 +402,8 @@ def store_model(
     meta: dict[str, object] = {
         "topics": training.columns.topics,
         "sources": training.columns.sources,
-        "labels": len(training.y),
+        "labels": training.labels,
+        "background": training.background,
         "negatives": training.negatives,
     }
     if mean is not None:

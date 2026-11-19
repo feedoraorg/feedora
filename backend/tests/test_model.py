@@ -15,10 +15,12 @@ from feedora.embeddings.state import Embeddings
 from feedora.embeddings.vectors import Vectors, store, to_blob
 from feedora.ranking import retrain as retrain_module
 from feedora.ranking.model import (
+    BACKGROUND_WEIGHT,
     CONTENT_LAMBDA,
     LAMBDA,
     Columns,
     RowFacts,
+    background,
     baseline,
     design,
     features,
@@ -31,7 +33,11 @@ from feedora.ranking.retrain import DEBOUNCE_SECONDS, Due, RetrainLoop
 from feedora.ranking.scores import score_items
 
 DIM = 4
-X, Y = (np.eye(DIM, dtype=np.float32)[i] for i in range(2))
+X, Y, Z = (np.eye(DIM, dtype=np.float32)[i] for i in range(3))
+
+
+def unit(vector: np.ndarray) -> np.ndarray:
+    return (vector / np.linalg.norm(vector)).astype(np.float32)
 
 
 def logit(p: float) -> float:
@@ -204,6 +210,75 @@ def test_training_needs_20_labels_with_5_negatives(writer, vectors, embedded):
     assert training_set(writer, vectors, 1, NOW) is None
 
 
+def test_unrated_articles_join_the_training_set_as_weak_negatives(
+    writer, vectors, embedded
+):
+    labeled(embedded, writer)
+    unrated = [embedded(near(Z, n)) for n in range(10)]
+
+    training = training_set(writer, vectors, 1, NOW)
+
+    assert training is not None
+    # 3 per label, as many as there are.
+    assert (training.labels, training.negatives, training.background) == (20, 5, 10)
+    assert training.y[20:].tolist() == [0.0] * 10
+    assert training.weights[20:].tolist() == [BACKGROUND_WEIGHT] * 10
+    rated = np.setdiff1d(vectors.ids, unrated)
+    assert sorted(background(vectors, rated, 30, 1).tolist()) == unrated
+    # A fixed seed: the same archive and labels fit the same model.
+    again = training_set(writer, vectors, 1, NOW)
+    assert again is not None
+    assert np.array_equal(again.x, training.x)
+
+
+def test_the_background_draw_follows_ids_not_memory_order():
+    forward, backward = Vectors(DIM), Vectors(DIM)
+    for item_id in range(1, 101):
+        forward.add(item_id, X)
+        backward.add(101 - item_id, X)
+    labeled = np.array([3, 50])
+
+    drawn = background(forward, labeled, 20, 1)
+
+    assert len(drawn) == 20
+    assert drawn.tolist() == background(backward, labeled, 20, 1).tolist()
+    assert not set(drawn.tolist()) & {3, 50}
+    # One more label changes the draw by about one article, not all of it.
+    other = background(forward, np.append(labeled, drawn[0]), 20, 1)
+    assert len(set(other.tolist()) & set(drawn.tolist())) == 19
+    # Not the same draw for another user, and never a vector that isn't finite.
+    assert background(forward, labeled, 20, 2).tolist() != drawn.tolist()
+    forward.add(int(drawn[1]), np.full(DIM, np.nan, dtype=np.float32))
+    assert int(drawn[1]) not in background(forward, labeled, 20, 1).tolist()
+
+
+def test_ratings_made_on_top_alone_keep_other_subjects_down(writer, vectors, embedded):
+    """Every rated article is on the subject (X), liked or not for a detail
+    (W); the archive also holds sport (Z), never rated."""
+    w = np.eye(DIM, dtype=np.float32)[3]
+    for n in range(12):
+        rate(writer, embedded(unit(X + 0.3 * w + 0.01 * n * Y)), 1)
+        rate(writer, embedded(unit(X - 0.3 * w + 0.01 * n * Y)), -1)
+    for n in range(80):
+        embedded(unit(Z + 0.01 * (n % 7) * Y))
+    training = training_set(writer, vectors, 1, NOW)
+    assert training is not None
+    weights = fit(training.x, training.y, training.weights, training.penalty)
+
+    def score(vector: np.ndarray) -> float:
+        item_id = embedded(vector)
+        x = design(
+            writer,
+            training.columns,
+            np.array([item_id]),
+            vector[None, :],
+            vectors.center,
+        )
+        return float(1 / (1 + np.exp(-x @ weights))[0])
+
+    assert score(X) > score(Z) + 0.2
+
+
 def test_the_features_are_vector_topics_sources_title_only(writer, embedded, source):
     other = add_source(writer, "Other")
     article = embedded(X)
@@ -298,7 +373,13 @@ def test_a_retrain_rescores_and_keeps_the_first_score(
         writer.execute("SELECT meta_json FROM ranking_models").fetchone()[0]
     )
     mean = meta.pop("baseline")
-    assert meta == {"topics": [1], "sources": [1], "labels": 20, "negatives": 5}
+    assert meta == {
+        "topics": [1],
+        "sources": [1],
+        "labels": 20,
+        "background": 1,
+        "negatives": 5,
+    }
     # The archive's mean row, for Why this article?: the mean vector, its
     # cosine to the topic, the source's share (all), title-only's (none, every
     # article has text), the intercept.
