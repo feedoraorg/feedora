@@ -2,7 +2,7 @@
 
 import json
 import math
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 import numpy as np
 import pytest
@@ -136,6 +136,45 @@ def test_only_articles_first_seen_within_3_days_match(db, apart, joins):
     match(db, vectors, first, AXIS)
     second = new_item(db, add_source(db, "Other"), 2)
     assert (match(db, vectors, second, AXIS) == first) is joins
+
+
+@pytest.mark.parametrize(
+    ("apart", "joins"),
+    [
+        (WINDOW, True),
+        (-WINDOW, True),
+        (WINDOW + timedelta(seconds=1), False),
+        (-WINDOW - timedelta(seconds=1), False),
+        # A feed's archive, first seen with today's articles.
+        (-timedelta(days=365), False),
+    ],
+)
+def test_only_articles_published_within_3_days_match(db, apart, joins):
+    """First seen together, as when a feed is added with its archive."""
+    vectors = Vectors(DIM)
+    seen = NOW + timedelta(days=400)
+    first = add_item(db, add_source(db, "One"), 1, seen=seen, published=NOW + apart)
+    match(db, vectors, first, AXIS)
+    second = add_item(db, add_source(db, "Other"), 2, seen=seen, published=NOW)
+    assert (match(db, vectors, second, AXIS) == first) is joins
+
+
+def test_an_old_article_doesnt_match_an_undated_one(db):
+    """An undated article is listed at its arrival."""
+    vectors = Vectors(DIM)
+    source = add_source(db, "One")
+    old = add_item(db, source, 1, published=NOW - timedelta(days=30))
+    match(db, vectors, old, AXIS)
+    undated = new_item(db, add_source(db, "Other"), 2)
+    assert match(db, vectors, undated, AXIS) == undated
+
+
+def test_an_article_dated_year_1_is_matched(db):
+    """Some feeds send the zero time 0001-01-01 as the date."""
+    vectors = Vectors(DIM)
+    zero = datetime(1, 1, 1, tzinfo=UTC)
+    item = add_item(db, add_source(db, "One"), 1, published=zero)
+    assert match(db, vectors, item, AXIS) == item
 
 
 def test_hidden_and_unmatched_articles_are_no_candidates(db):

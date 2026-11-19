@@ -1,15 +1,18 @@
 """Story matching (architecture §10.2).
 
 Once embedded, an article is compared with the articles of other sources first
-seen within 3 days of it that have a vector. If the best cosine reaches the
-story threshold, it joins that article's story; otherwise it starts its own.
+seen and listed (`listed_at`, the publisher's date never later than the
+arrival) within 3 days of it that have a vector: a feed's archive arrives at
+once, and its old articles shouldn't match today's. If the best cosine reaches
+the story threshold, it joins that article's story; otherwise it starts its
+own.
 An article is matched once: its `cluster_id` is NULL until then, and a vector
 made again (its text changed, `feedora reset-embeddings`) leaves its story as
 it is, since stories never merge or split by themselves.
 """
 
 import sqlite3
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 import numpy as np
 
@@ -22,13 +25,16 @@ from feedora.embeddings.vectors import Vectors
 # more.
 STORY_THRESHOLD = 0.93
 WINDOW = timedelta(days=3)
+# The earliest date a window can start from: some feeds date an article 0001-01-01.
+_EARLIEST = datetime.min.replace(tzinfo=UTC) + WINDOW
 
 # The articles an article may share a story with: matched, visible, first seen
-# within the window and in none of its sources.
+# and listed within the window and in none of its sources.
 _CANDIDATES = (
     "SELECT i.id, i.cluster_id FROM items i"
     " WHERE i.cluster_id IS NOT NULL AND i.hidden_at IS NULL AND i.id != :item"
     " AND i.first_seen_at BETWEEN :start AND :end"
+    " AND i.listed_at BETWEEN :listed_start AND :listed_end"
     " AND NOT EXISTS (SELECT 1 FROM item_sources a JOIN item_sources b"
     " ON b.source_id = a.source_id AND b.item_id = :item WHERE a.item_id = i.id)"
 )
@@ -38,13 +44,14 @@ def join_story(db: sqlite3.Connection, vectors: Vectors, item_id: int) -> None:
     """Puts a newly embedded article in its story, in the caller's transaction.
     Does nothing for an article already matched or without a vector."""
     row = db.execute(
-        "SELECT first_seen_at FROM items WHERE id = ? AND cluster_id IS NULL",
+        "SELECT first_seen_at, listed_at FROM items"
+        " WHERE id = ? AND cluster_id IS NULL",
         (item_id,),
     ).fetchone()
     vector = vectors.get(item_id)
     if row is None or vector is None:
         return
-    seen = datetime.fromisoformat(row[0])
+    seen, listed = (datetime.fromisoformat(value) for value in row)
     clusters = dict(
         db.execute(
             _CANDIDATES,
@@ -52,6 +59,8 @@ def join_story(db: sqlite3.Connection, vectors: Vectors, item_id: int) -> None:
                 "item": item_id,
                 "start": db_time(seen - WINDOW),
                 "end": db_time(seen + WINDOW),
+                "listed_start": db_time(max(listed, _EARLIEST) - WINDOW),
+                "listed_end": db_time(listed + WINDOW),
             },
         ).fetchall()
     )
