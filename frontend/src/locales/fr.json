@@ -212,6 +212,7 @@
 	"kind.rss": "Flux RSS",
 	"kind.hn": "Hacker News",
 	"kind.pages": "Pages enregistrées",
+	"dialog.opens": "{action}…",
 	"dialog.cancel": "Annuler",
 	"dialog.close": "Fermer",
 	"imageViewer.label": "Image",

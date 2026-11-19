@@ -29,7 +29,20 @@ async function openDialog(page: Page) {
 	const sent = await serveReset(page);
 	await page.goto("/settings#danger");
 	const zone = page.getByRole("region", { name: "Danger zone" });
-	await zone.getByRole("button", { name: "Reset Feedora" }).click();
+	// Each row's button shows its verb alone and is named as its row; red
+	// only in its text, the filled red button being the dialog's.
+	await expect(zone.getByRole("button")).toHaveText([
+		"Reset…",
+		"Erase…",
+		"Delete…",
+		"Reset…",
+	]);
+	const opener = zone.getByRole("button", { name: "Reset Feedora" });
+	await expect(opener).not.toHaveCSS(
+		"background-color",
+		await opener.evaluate((button) => getComputedStyle(button).color),
+	);
+	await opener.click();
 	const dialog = page.getByRole("alertdialog", { name: "Reset Feedora?" });
 	await expect(dialog).toBeVisible();
 	return { sent, dialog };

@@ -61,6 +61,17 @@
 	}
 }
 
+/* Opens the confirmation of a deletion: red only in its text, so that a
+   page of them stays calm and the filled button is the one that deletes. */
+.dangerOutline {
+	color: var(--color-danger);
+
+	&[data-hovered],
+	&[data-pressed] {
+		background: var(--color-danger-subtle);
+	}
+}
+
 /* Shaped like a navigation row (NavLink), its icon first. */
 .quiet {
 	justify-content: flex-start;

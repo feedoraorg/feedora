@@ -23,6 +23,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 - A story's row in the lists says "+N more": its other feeds and the story's other articles, as many as the reader names. It used to count sources only, so a story with two articles from one site looked one short.
 - The topic editor says how many articles of the last 30 days the topic would tag, and draws a line under the last one tagged in its list of closest articles. For a topic you edit, it counts as the topic would tag once saved: with the articles you confirmed or removed.
 - Articles join a story only when they are much closer than before, so articles about different things in one niche, such as two console hacking news items of the same week, no longer end up in one story, and general news no longer chains different events into one long story, such as a tech outage and a Java security flaw. Stories formed earlier stay as they are; Unlink still takes a wrong article out.
+- Settings > Danger zone is calmer: each row's button is outlined with red text and says just "Reset…", "Erase…" or "Delete…", since the row already names the action. The filled red button is now only the one that confirms in the dialog. Sign out everywhere in Account looks the same way.
 
 ### Fixed
 

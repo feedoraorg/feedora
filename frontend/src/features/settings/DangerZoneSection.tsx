@@ -21,7 +21,9 @@ export function DangerZoneSection() {
 			<Row label={t("preferences.title")} help={t("preferences.help")}>
 				{() => (
 					<DialogTrigger>
-						<Button variant="danger">{t("preferences.title")}</Button>
+						<Button variant="dangerOutline" aria-label={t("preferences.title")}>
+							{t("dialog.opens", { action: t("preferences.reset") })}
+						</Button>
 						<Dialog title={t("preferences.confirmTitle")} role="alertdialog">
 							{(close) => <ResetPreferences onDone={close} />}
 						</Dialog>
@@ -31,7 +33,9 @@ export function DangerZoneSection() {
 			<Row label={t("signals.title")} help={t("signals.help")}>
 				{() => (
 					<DialogTrigger>
-						<Button variant="danger">{t("signals.title")}</Button>
+						<Button variant="dangerOutline" aria-label={t("signals.title")}>
+							{t("dialog.opens", { action: t("signals.erase") })}
+						</Button>
 						<Dialog title={t("signals.confirmTitle")} role="alertdialog">
 							{(close) => <EraseSignals onDone={close} />}
 						</Dialog>
@@ -41,7 +45,9 @@ export function DangerZoneSection() {
 			<Row label={t("aiOutputs.title")} help={t("aiOutputs.help")}>
 				{() => (
 					<DialogTrigger>
-						<Button variant="danger">{t("aiOutputs.title")}</Button>
+						<Button variant="dangerOutline" aria-label={t("aiOutputs.title")}>
+							{t("dialog.opens", { action: t("aiOutputs.delete") })}
+						</Button>
 						<Dialog title={t("aiOutputs.confirmTitle")} role="alertdialog">
 							{(close) => <DeleteOutputs onDone={close} />}
 						</Dialog>
@@ -51,7 +57,9 @@ export function DangerZoneSection() {
 			<Row label={t("reset.title")} help={t("reset.help")}>
 				{() => (
 					<DialogTrigger>
-						<Button variant="danger">{t("reset.title")}</Button>
+						<Button variant="dangerOutline" aria-label={t("reset.title")}>
+							{t("dialog.opens", { action: t("preferences.reset") })}
+						</Button>
 						<Dialog title={t("reset.confirmTitle")} role="alertdialog">
 							{(close) => <ResetForm onCancel={close} />}
 						</Dialog>

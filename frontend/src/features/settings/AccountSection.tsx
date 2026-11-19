@@ -90,7 +90,9 @@ export function AccountSection({ onSaved }: { onSaved: () => void }) {
 			<Row label={t("account.devices")}>
 				{() => (
 					<DialogTrigger>
-						<Button variant="danger">{t("account.signOutEverywhere")}</Button>
+						<Button variant="dangerOutline">
+							{t("account.signOutEverywhere")}
+						</Button>
 						<Dialog
 							title={t("account.signOutEverywhereTitle")}
 							role="alertdialog"

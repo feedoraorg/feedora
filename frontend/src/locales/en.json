@@ -212,6 +212,7 @@
 	"kind.rss": "RSS feed",
 	"kind.hn": "Hacker News",
 	"kind.pages": "Saved pages",
+	"dialog.opens": "{action}…",
 	"dialog.cancel": "Cancel",
 	"dialog.close": "Close",
 	"imageViewer.label": "Image",

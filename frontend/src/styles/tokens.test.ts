@@ -50,6 +50,7 @@ const textPairs = [
 	["color-accent-text", "color-accent"],
 	["color-accent-text", "color-accent-hover"],
 	["color-danger", "color-bg"],
+	["color-danger", "color-danger-subtle"],
 	["color-accent-text", "color-danger"],
 	["color-accent-text", "color-danger-hover"],
 	["color-text", "color-bg-hover"],
