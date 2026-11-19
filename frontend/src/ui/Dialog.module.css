@@ -1,8 +1,9 @@
 .overlay {
 	position: fixed;
 	inset: 0 0 auto;
-	/* React Aria sets this, so the dialog stays above a phone's keyboard. */
-	block-size: var(--visual-viewport-height, 100dvh);
+	/* Above a phone's keyboard: Android shortens the page itself, and where
+	   only the visible area gets shorter (iOS) React Aria measures it. */
+	block-size: min(100%, var(--visual-viewport-height, 100%));
 	z-index: 50;
 	display: grid;
 	place-items: center;

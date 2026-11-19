@@ -247,8 +247,9 @@ test("the question box stays above a phone's keyboard", async ({
 	await chatButton(page).click();
 	const drawer = page.getByRole("dialog", { name: "Chat" });
 	await expect(drawer.getByRole("textbox", { name: "Question" })).toBeFocused();
-	// The keyboard shrinks only the visual viewport, whose height React Aria
-	// passes to the overlay; no emulator opens a keyboard, so set it.
+	// On iOS the keyboard shrinks only the visual viewport, whose height
+	// React Aria passes to the overlay; no emulator opens a keyboard, so set
+	// it.
 	const visible = await page.evaluate(() => {
 		const height = Math.round(window.innerHeight / 2);
 		const overlay = document.querySelector('[role="dialog"]')?.parentElement
@@ -264,6 +265,120 @@ test("the question box stays above a phone's keyboard", async ({
 		expect(box && box.y + box.height).toBeLessThanOrEqual(visible);
 	}
 	await expect(drawer.getByRole("heading", { name: "Chat" })).toBeInViewport();
+});
+
+// What Android does with the keyboard: the layout viewport itself gets
+// shorter (interactive-widget=resizes-content), as when a window resizes.
+for (const [width, height, keyboards] of [
+	[320, 568, [300, 348, 0]],
+	[412, 839, [300, 348, 0]],
+	[600, 960, [300, 348, 0]],
+	// On its side.
+	[740, 360, [150, 170, 0]],
+] as const) {
+	test(`the chat follows the keyboard at ${width}x${height}`, async ({
+		page,
+		isMobile,
+	}) => {
+		test.skip(!isMobile, "A phone's keyboard");
+		await page.setViewportSize({ width, height });
+		const lines = Array.from({ length: 12 }, (_, index) =>
+			message(
+				index % 2 ? "assistant" : "user",
+				`Ligne ${index + 1}. ${"Le noyau consomme moins. ".repeat(8)}`,
+			),
+		);
+		await serve(page, { messages: lines, text_changed: false });
+		await page.goto("/item/1");
+		await chatButton(page).click();
+		const drawer = page.getByRole("dialog", { name: "Chat" });
+		const box = drawer.getByRole("textbox", { name: "Question" });
+		const newest = drawer.getByText(/^Ligne 12\./);
+		await expect(newest).toBeInViewport({ ratio: 1 });
+		const list = await newest.evaluateHandle((element) => {
+			let parent = element.parentElement as HTMLElement;
+			while (getComputedStyle(parent).overflowY !== "auto")
+				parent = parent.parentElement as HTMLElement;
+			return parent;
+		});
+		const edge = () =>
+			list.evaluate((element) =>
+				Math.round(
+					element.scrollHeight - element.scrollTop - element.clientHeight,
+				),
+			);
+		const expectUsable = async (visible: number) => {
+			await expect(async () => {
+				for (const control of [
+					box,
+					drawer.getByRole("button", { name: "Send" }),
+				]) {
+					const bounds = await control.boundingBox();
+					expect(bounds && bounds.y + bounds.height).toBeLessThanOrEqual(
+						visible,
+					);
+				}
+			}).toPass();
+			await expect(
+				drawer.getByRole("heading", { name: "Chat" }),
+			).toBeInViewport();
+		};
+		// It opens, shows another row of keys, closes: the newest message
+		// stays in view above the question box.
+		const start = await edge();
+		for (const keyboard of keyboards) {
+			await page.setViewportSize({ width, height: height - keyboard });
+			await expectUsable(height - keyboard);
+			await expect.poll(edge).toBe(start);
+		}
+		// Scrolled back, the conversation keeps what its bottom edge showed.
+		await list.evaluate((element) => {
+			element.scrollTop -= 200;
+		});
+		const away = await edge();
+		expect(away).toBeGreaterThan(start);
+		for (const keyboard of keyboards) {
+			await page.setViewportSize({ width, height: height - keyboard });
+			await expectUsable(height - keyboard);
+			await expect.poll(edge).toBe(away);
+		}
+		// A question box that grows takes its room the same way.
+		await box.fill("Une\nquestion\nsur\nplusieurs\nlignes\ndu\ntexte");
+		await expect.poll(edge).toBe(away);
+	});
+}
+
+test("a stale measure of the visible area leaves the drawer in the page", async ({
+	page,
+	isMobile,
+}) => {
+	test.skip(!isMobile, "A phone's keyboard");
+	await serve(page, { messages: [], text_changed: false });
+	await page.goto("/item/1");
+	await chatButton(page).click();
+	const drawer = page.getByRole("dialog", { name: "Chat" });
+	await expect(drawer.getByRole("textbox", { name: "Question" })).toBeFocused();
+	// React Aria doesn't measure while the page is pinch-zoomed: the height
+	// it gave before the keyboard stays.
+	const visible = await page.evaluate(() => {
+		const element = document.querySelector('[role="dialog"]')
+			?.parentElement as HTMLElement;
+		element.style.setProperty(
+			"--visual-viewport-height",
+			`${window.innerHeight}px`,
+		);
+		return window.innerHeight - 300;
+	});
+	await page.setViewportSize({
+		width: page.viewportSize()?.width ?? 412,
+		height: visible,
+	});
+	for (const control of [
+		drawer.getByRole("textbox", { name: "Question" }),
+		drawer.getByRole("button", { name: "Send" }),
+	]) {
+		await expect(control).toBeInViewport({ ratio: 1 });
+	}
 });
 
 test("c opens the chat", async ({ page, isMobile }) => {

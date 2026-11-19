@@ -27,6 +27,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 ### Fixed
 
+- On Android, the chat's question box and Send stay fully above the keyboard: the page itself now ends where the keyboard starts, as it opens, closes or changes height, also when you had zoomed in the article, and in every dialog and form with a field. The conversation keeps showing its latest lines instead of sliding under the question box, and with a phone on its side the box shrinks to one line so that it still fits.
 - On a tablet held upright, such as an iPad, the reader's toolbar no longer runs off the screen beside the list: Focus and the ⋯ menu were cut off, and the article could be scrolled sideways. Its buttons now share the reader's width, and "12 left" shows only when there is room.
 - On an iPhone or iPad, Safari no longer zooms the page in when you tap a text field: fields use 16 px text on touch screens. Safari also no longer draws the search boxes its own way.
 - On a standard-density screen, the line between two articles of a list no longer goes missing here and there.

@@ -223,9 +223,11 @@ describe("web app manifest", () => {
 
 	// Android's navigation bar then shows the page's background, whatever
 	// the theme; Shell.module.css keeps the panes clear of the bars.
-	test("index.html draws the page behind the system bars", () => {
+	// And Android lays the page out above its keyboard, instead of leaving
+	// the keyboard over a field at the bottom.
+	test("index.html draws the page behind the system bars and above the keyboard", () => {
 		expect(indexHtml).toContain(
-			'<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />',
+			'<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />',
 		);
 	});
 

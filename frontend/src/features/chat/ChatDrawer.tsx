@@ -86,6 +86,9 @@ function Conversation({
 	const [isEditing, setEditing] = useState(false);
 	const box = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
 	const end = useRef<HTMLDivElement>(null);
+	const list = useRef<HTMLDivElement>(null);
+	// How far down the conversation its bottom edge shows, at which height.
+	const view = useRef({ edge: 0, height: 0 });
 	const messages = chat.data?.messages ?? [];
 	const last = messages.length - 1;
 
@@ -207,7 +210,23 @@ function Conversation({
 	useLayoutEffect(() => {
 		if (streamed || pending || messages.length)
 			end.current?.scrollIntoView({ block: "end" });
+		if (list.current) view.current = viewOf(list.current);
 	}, [streamed, pending, messages.length]);
+
+	// The conversation's bottom edge stays where it was when its height
+	// changes: a phone's keyboard that opens, closes or shows another row,
+	// a question box that grows. A browser keeps the top edge instead.
+	useEffect(() => {
+		const element = list.current;
+		if (!element) return;
+		view.current = viewOf(element);
+		const observer = new ResizeObserver(() => {
+			element.scrollTop = view.current.edge - element.clientHeight;
+			view.current = viewOf(element);
+		});
+		observer.observe(element);
+		return () => observer.disconnect();
+	}, []);
 
 	// Enter sends; Shift+Enter starts a new line, as does Enter while an
 	// input method composes.
@@ -278,7 +297,21 @@ function Conversation({
 					/>
 				</div>
 			</div>
-			<div className={styles.messages}>
+			<div
+				ref={list}
+				className={styles.messages}
+				onScroll={({ currentTarget: element }) => {
+					const { height } = view.current;
+					// A taller conversation already at its end is the browser's
+					// own scroll, which can come before the observer; any other
+					// was made at the height last seen.
+					if (
+						element.clientHeight <= height ||
+						element.scrollTop + element.clientHeight < element.scrollHeight - 1
+					)
+						view.current = { edge: element.scrollTop + height, height };
+				}}
+			>
 				{chat.data?.text_changed && (
 					<p className={styles.note}>{t("chat.textChanged")}</p>
 				)}
@@ -389,6 +422,11 @@ function Conversation({
 			</div>
 		</div>
 	);
+}
+
+function viewOf(element: HTMLElement) {
+	const height = element.clientHeight;
+	return { edge: element.scrollTop + height, height };
 }
 
 /** A question as typed, or an answer rendered from its Markdown, at most
