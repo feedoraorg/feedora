@@ -1,9 +1,10 @@
 import asyncio
 import contextlib
 import json
+from datetime import timedelta
 
 import httpx2
-from articles import add_item, add_source, set_text
+from articles import NOW, add_item, add_source, hide, set_text
 from test_summaries import TEXT, chunks
 
 from feedora.ai.client import Client
@@ -206,6 +207,40 @@ def test_the_summary_is_part_of_the_context(app, run):
 
     run(body)
     assert "Le TL;DR." in provider.requests[0]["messages"][0]["content"]
+
+
+def test_the_storys_other_articles_follow_the_article(app, run):
+    """Closest first (first seen first without vectors), with their sources;
+    hidden ones and ones without a text are left out."""
+    provider = Provider("Oui.")
+
+    async def body(db, headers):
+        item = set_up(app, provider)
+        other = add_source(db, "Other")
+        early = add_item(db, other, 10, seen=NOW - timedelta(hours=2), title="Tôt")
+        late = add_item(db, other, 11, seen=NOW - timedelta(hours=1), title="Tard")
+        hidden = add_item(db, other, 12, title="Caché")
+        textless = add_item(db, other, 13, title="Sans texte")
+        set_text(db, early, "Le texte tôt.")
+        set_text(db, late, "Le texte tard.")
+        set_text(db, hidden, "Le texte caché.")
+        hide(db, hidden)
+        alone = add_item(db, other, 14, title="Seul")
+        set_text(db, alone, "Le texte seul.")
+        db.execute(
+            "UPDATE items SET cluster_id = ? WHERE id IN (?, ?, ?, ?, ?)",
+            (item, item, early, late, hidden, textless),
+        )
+        await ask(app, headers, item, "Quand ?")
+
+    run(body)
+    system = provider.requests[0]["messages"][0]["content"]
+    assert "<story>\n# Tôt\nFrom Other\n\nLe texte tôt.\n</story>" in system
+    assert system.index("Elle entre en vigueur") < system.index("Le texte tôt.")
+    assert system.index("Le texte tôt.") < system.index("Le texte tard.")
+    assert "Caché" not in system
+    assert "Sans texte" not in system
+    assert "Seul" not in system
 
 
 def test_stop_keeps_the_partial_answer(app, run, asgi_get):

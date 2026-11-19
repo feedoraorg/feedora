@@ -29,13 +29,22 @@ from feedora.ai.client import Client, ProviderError, Target, Usage
 from feedora.ai.language import output_language
 from feedora.ai.models import read_target
 from feedora.ai.summaries import summary_text
-from feedora.ai.tasks import CHAT, LimitTooSmall, answer_text, estimate_tokens
+from feedora.ai.tasks import (
+    CHAT,
+    STORY_ARTICLES,
+    LimitTooSmall,
+    StoryArticle,
+    answer_text,
+    estimate_tokens,
+)
 from feedora.auth.sessions import Session, require_session
 from feedora.core.db import db_time, transaction
 from feedora.core.problems import Problem
 from feedora.core.sse import EventStream, event
+from feedora.embeddings.vectors import Vectors
 from feedora.items.listing import MAX_ID
 from feedora.items.storage import decompress
+from feedora.stories.members import story_members
 
 log = logging.getLogger(__name__)
 
@@ -166,6 +175,7 @@ async def post_chat(
         language=output_language(db, session.user_id),
         extra_instructions=setting.extra_instructions,
         max_input_tokens=setting.max_input_tokens,
+        story=_story(db, session.user_id, item_id, state.embeddings.vectors),
     )
     asked = ChatMessage(role="user", content=question, status="done", created_at=_now())
     kept = [*messages, asked]
@@ -347,6 +357,31 @@ def _item(db: sqlite3.Connection, item_id: int) -> tuple[str, bytes | None, str 
     if row is None:
         raise Problem(404, "not_found", "This article doesn't exist.")
     return row
+
+
+def _story(
+    db: sqlite3.Connection, user_id: int, item_id: int, vectors: Vectors
+) -> list[StoryArticle]:
+    """The story's other visible articles that have a text, closest first, as
+    many as chat reads."""
+    members = story_members(db, user_id, item_id, vectors)
+    texts = dict(
+        db.execute(
+            "SELECT item_id, content_md_z FROM item_texts"
+            f" WHERE item_id IN ({','.join('?' * len(members))})"
+            " AND content_md_z IS NOT NULL",
+            [member.id for member in members],
+        )
+    )
+    kept = [member for member in members if member.id in texts][:STORY_ARTICLES]
+    return [
+        StoryArticle(
+            member.title,
+            [source.title for source in member.sources],
+            decompress(texts[member.id]),
+        )
+        for member in kept
+    ]
 
 
 def _conversation(

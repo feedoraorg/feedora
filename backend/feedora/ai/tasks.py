@@ -4,6 +4,7 @@ output is read. Long articles are shortened here to fit the model's limit."""
 
 import math
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
@@ -30,12 +31,27 @@ CHAT_ARTICLE_SHARE = 0.75
 """The share of the chat model's room the article may take; the rest is left
 to the conversation, so a long article doesn't crowd out every question."""
 
+STORY_ARTICLES = 5
+"""The most of the story's other articles chat reads."""
+
+STORY_ARTICLE_TOKENS = 4_000
+"""The most one of the story's other articles takes, its beginning and end
+kept: about 3,000 words of English, so most are whole, and 5 of them add at
+most 20k tokens to each question."""
+
+STORY_MIN_TOKENS = 250
+"""The least room worth giving one of the story's other articles; below it,
+the rest are left out."""
+
 _HIDDEN = r"[\s\p{Cf}]*"
 """Spaces and invisible characters (zero-width, soft hyphen, bidi controls)."""
 
+_BLOCKS = ("article", "summary", "discussion", "story")
+"""The prompts' data blocks, each between its tags."""
+
 _DELIMITER = regex.compile(
     rf"(?:[<\uff1c]|&lt;)(?={_HIDDEN}[/\uff0f]?{_HIDDEN}(?:"
-    + "|".join(r"\p{Cf}*".join(name) for name in ("article", "summary", "discussion"))
+    + "|".join(r"\p{Cf}*".join(name) for name in _BLOCKS)
     + r")\b)|<(?=\|)",
     regex.IGNORECASE,
 )
@@ -92,6 +108,15 @@ class Summary:
     points: tuple[str, ...]
     """The key points, without their "- "; empty when the output had another
     shape, which is then kept whole as the TL;DR."""
+
+
+@dataclass(frozen=True)
+class StoryArticle:
+    """Another article of the story, for chat: its title, sources and text."""
+
+    title: str
+    sources: list[str]
+    text: str
 
 
 class LlmTask(Protocol):
@@ -195,19 +220,36 @@ class _Chat:
         language: Language,
         extra_instructions: str,
         max_input_tokens: int,
+        story: Sequence[StoryArticle] = (),
     ) -> Prompt:
-        """The instructions, the article and its summary, sent first so
-        provider prompt caching applies; the conversation follows them."""
-        return _fitted(
-            self,
-            max_input_tokens,
-            article,
-            article_share=CHAT_ARTICLE_SHARE,
-            language=language.described(),
-            extra_instructions=extra_instructions,
-            title=_data(title),
-            summary=_data(summary) if summary else NO_SUMMARY,
+        """The instructions, the article, its summary and the story's other
+        articles, sent first so provider prompt caching applies; the
+        conversation follows them. The others, closest first, share what the
+        article leaves of its room."""
+        variables = {
+            "language": language.described(),
+            "extra_instructions": extra_instructions,
+            "title": _data(title),
+            "summary": _data(summary) if summary else NO_SUMMARY,
+        }
+        empty = prompts.render(self.template, article="", story="", **variables)
+        room = math.floor(_room(self, max_input_tokens, empty) * CHAT_ARTICLE_SHARE)
+        article, shortened = _fit(_data(article), room)
+        left = room - estimate_tokens(article)
+        blocks = []
+        for other in story[:STORY_ARTICLES]:
+            heading = _story_block(other, "")
+            space = left - estimate_tokens(heading)
+            if space < STORY_MIN_TOKENS:
+                break
+            space = min(space, STORY_ARTICLE_TOKENS)
+            block = _story_block(other, _fit(_data(other.text), space)[0])
+            blocks.append(block)
+            left -= estimate_tokens(block)
+        text = prompts.render(
+            self.template, article=article, story="".join(blocks), **variables
         )
+        return Prompt(text, estimate_tokens(text), shortened)
 
     def parse(self, output: str) -> str:
         return output.strip()
@@ -233,21 +275,43 @@ def _fitted(
     task: LlmTask,
     max_input_tokens: int,
     article: str,
-    article_share: float = 1.0,
     **variables: str,
 ) -> Prompt:
     """The prompt with as much of the article as fits the limit, which also
     leaves room for the task's output: models prefill it with their context
     length, which holds both. Over it, the beginning and end are kept."""
-    article = _data(article)
     empty = prompts.render(task.template, article="", **variables)
-    room = max_input_tokens - task.max_output_tokens - estimate_tokens(empty)
-    room = math.floor(room * article_share)
-    shortened = estimate_tokens(article) > room
-    if shortened:
-        article = _shortened(article, room * BYTES_PER_TOKEN)
+    room = _room(task, max_input_tokens, empty)
+    article, shortened = _fit(_data(article), room)
     text = prompts.render(task.template, article=article, **variables)
     return Prompt(text, estimate_tokens(text), shortened)
+
+
+def _room(task: LlmTask, max_input_tokens: int, empty: str) -> int:
+    """The tokens the limit leaves for the data after the prompt `empty`
+    (rendered without it) and the task's output."""
+    return max_input_tokens - task.max_output_tokens - estimate_tokens(empty)
+
+
+def _fit(text: str, room: int) -> tuple[str, bool]:
+    """The text, shortened at its middle when over `room` tokens, and whether
+    it was."""
+    if estimate_tokens(text) <= room:
+        return text, False
+    return _shortened(text, room * BYTES_PER_TOKEN), True
+
+
+def _story_block(other: StoryArticle, text: str) -> str:
+    """The article in its block, its title and sources on a line each: a line
+    break in them can't fake another heading."""
+    title = _data(_one_line(other.title))
+    sources = ", ".join(_data(_one_line(source)) for source in other.sources)
+    source_line = f"From {sources}\n" if sources else ""
+    return f"\n<story>\n# {title}\n{source_line}\n{text}\n</story>\n"
+
+
+def _one_line(text: str) -> str:
+    return " ".join(text.split())
 
 
 _WORD = 40
