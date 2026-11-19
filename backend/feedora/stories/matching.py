@@ -3,9 +3,11 @@
 Once embedded, an article is compared with the articles of other sources first
 seen and listed (`listed_at`, the publisher's date never later than the
 arrival) within 3 days of it that have a vector: a feed's archive arrives at
-once, and its old articles shouldn't match today's. If the best cosine reaches
-the story threshold, it joins that article's story; otherwise it starts its
-own.
+once, and its old articles shouldn't match today's. It joins the story of the
+best of them whose cosine reaches the story threshold, if it also reaches the
+story floor against every visible member of that story: otherwise stories
+grow link by link, as live blogs chain several events. Without such a story
+it starts its own.
 An article is matched once: its `cluster_id` is NULL until then, and a vector
 made again (its text changed, `feedora reset-embeddings`) leaves its story as
 it is, since stories never merge or split by themselves.
@@ -24,6 +26,10 @@ from feedora.embeddings.vectors import Vectors
 # different stories often reach 0.92. Real duplicates mostly score 0.93 and
 # more.
 STORY_THRESHOLD = 0.93
+# What the article must reach against every member of the story it joins. At
+# 0.91 a general-news test's largest story fell from 26 articles to 9, and 254
+# of its 262 grouped articles stayed grouped.
+STORY_FLOOR = 0.91
 WINDOW = timedelta(days=3)
 # The earliest date a window can start from: some feeds date an article 0001-01-01.
 _EARLIEST = datetime.min.replace(tzinfo=UTC) + WINDOW
@@ -70,10 +76,37 @@ def join_story(db: sqlite3.Connection, vectors: Vectors, item_id: int) -> None:
         rows = np.flatnonzero(np.isin(ids, np.fromiter(clusters, np.int64)))
         if len(rows):
             cosines = vectors.matrix[rows] @ vector
-            best = int(np.argmax(cosines))
-            if cosines[best] >= STORY_THRESHOLD:
-                cluster_id = clusters[int(ids[rows[best]])]
+            tried = set()
+            for n in np.argsort(-cosines):
+                if not cosines[n] >= STORY_THRESHOLD:
+                    break
+                story = clusters[int(ids[rows[n]])]
+                if story not in tried:
+                    tried.add(story)
+                    if _close_to_every_member(db, vectors, vector, story):
+                        cluster_id = story
+                        break
     db.execute("UPDATE items SET cluster_id = ? WHERE id = ?", (cluster_id, item_id))
+
+
+def _close_to_every_member(
+    db: sqlite3.Connection, vectors: Vectors, vector: np.ndarray, story: int
+) -> bool:
+    """Whether the vector reaches STORY_FLOOR against every visible member
+    of the story with a finite vector."""
+    members = np.array(
+        [
+            item_id
+            for [item_id] in db.execute(
+                "SELECT id FROM items WHERE cluster_id = ? AND hidden_at IS NULL",
+                (story,),
+            )
+        ],
+        dtype=np.int64,
+    )
+    _, matrix = vectors.rows(members)
+    cosines = matrix @ vector
+    return bool((cosines[np.isfinite(cosines)] >= STORY_FLOOR).all())
 
 
 def leave_story(db: sqlite3.Connection, item_id: int) -> None:

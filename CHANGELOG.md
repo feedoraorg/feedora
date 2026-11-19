@@ -26,6 +26,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 ### Fixed
 
+- Big news days no longer chain different events into one long story through live blogs and round-ups: an article joins a story only when it is close to every article already in it, not just to one. Marking such a story read, or 👎 on one of its articles, no longer reads unrelated articles with it. Stories formed earlier stay as they are.
 - With Use reading activity on, opening an article for a few seconds, as when stepping through articles with Next, no longer teaches Top that you dislike it. Reading time now only counts as interest; 👎 is the way to say no. Top learns from your reading once you have given at least 5 👎, and until then keeps ordering by your topics.
 - Articles published far apart no longer join one story when they arrive together, as when a feed is added with its archive: a 2022 blog post no longer shares a story with a 2023 one, nor last year's deals post with this year's. Articles join a story only when they were published within 3 days of each other too. Stories formed earlier stay as they are.
 - Top no longer gets worse once your first 20 ratings train it: what articles are about and your topics now count for more than which site they come from. Rating articles in one language also no longer pushes relevant articles in your other languages out of Top. Top changes at the next retrain, after a rating or a minute after a restart.

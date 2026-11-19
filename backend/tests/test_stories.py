@@ -46,6 +46,10 @@ def match(db, vectors, item_id, vector) -> int:
     return cluster_id
 
 
+def cosine(a: np.ndarray, b: np.ndarray) -> float:
+    return float(a @ b)
+
+
 def unit(*values) -> np.ndarray:
     vector = np.array(values, np.float32)
     return vector / np.linalg.norm(vector)
@@ -62,8 +66,53 @@ def test_an_article_joins_the_story_of_its_best_match(db):
     assert match(db, vectors, member, AXIS) == best
     # Its best match is a member, not the first: the story is the first's.
     assert (
-        match(db, vectors, new_item(db, sources[3], 4), unit(0.95, 0, 0.312, 0)) == best
+        match(db, vectors, new_item(db, sources[3], 4), unit(0.97, 0, 0.243, 0)) == best
     )
+
+
+def test_an_article_far_from_one_member_doesnt_join_the_story(db):
+    """A live blog close to the article it joined, but not to the rest."""
+    vectors = Vectors(DIM)
+    sources = [add_source(db, f"S{n}") for n in range(3)]
+    first = new_item(db, sources[0], 1)
+    match(db, vectors, first, AXIS)
+    blog = new_item(db, sources[1], 2)
+    assert match(db, vectors, blog, at_cosine(0.95)) == first
+    # 0.95 to the live blog, about 0.81 to the first article.
+    other = new_item(db, sources[2], 3)
+    assert match(db, vectors, other, at_cosine(0.81)) == other
+    assert cosine(at_cosine(0.81), at_cosine(0.95)) > STORY_THRESHOLD
+
+
+def test_the_next_story_close_to_all_its_members_is_taken(db):
+    vectors = Vectors(DIM)
+    sources = [add_source(db, f"S{n}") for n in range(4)]
+    # Story one: an article and one far from the newcomer.
+    first = new_item(db, sources[0], 1)
+    match(db, vectors, first, unit(1, 0, 0, 0))
+    far = new_item(db, sources[1], 2)
+    vectors.add(far, unit(0.94, 0, 0, 0.341))
+    db.execute("UPDATE items SET cluster_id = ? WHERE id = ?", (first, far))
+    # Story two, a little less close but close to all of it.
+    second = new_item(db, sources[2], 3)
+    match(db, vectors, second, unit(0.94, 0, 0.341, 0))
+    item = new_item(db, sources[3], 4)
+    assert match(db, vectors, item, unit(1, 0, 0.05, -0.2)) == second
+
+
+def test_hidden_members_and_those_without_a_vector_arent_checked(db):
+    vectors = Vectors(DIM)
+    sources = [add_source(db, f"S{n}") for n in range(4)]
+    first = new_item(db, sources[0], 1)
+    match(db, vectors, first, AXIS)
+    hidden = new_item(db, sources[1], 2)
+    vectors.add(hidden, at_cosine(-1.0))
+    db.execute("UPDATE items SET cluster_id = ? WHERE id = ?", (first, hidden))
+    hide(db, hidden)
+    waiting = new_item(db, sources[2], 3)
+    db.execute("UPDATE items SET cluster_id = ? WHERE id = ?", (first, waiting))
+    item = new_item(db, sources[3], 4)
+    assert match(db, vectors, item, AXIS) == first
 
 
 def test_the_same_source_never_matches(db):
