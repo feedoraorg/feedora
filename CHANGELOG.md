@@ -10,6 +10,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 ### Changed
 
+- The time zone is now a setting: Feedora takes your browser's when you create the account, and Settings > Language and region changes it. Existing installs without `TZ` stay in UTC until you pick one there; `TZ` still sets it, and the setting then shows it read-only.
 - `compose.yaml` has nothing to set: it runs the `latest` image with a `data` volume on port 8080, without an `.env` file (`.env.example` is gone) or the hardening options. The image no longer holds setuid or setgid files, so no process in it can gain privileges. Existing compose files keep working.
 - `FEEDORA_PUBLIC_URL` is now optional: Feedora tells requests from its own pages by what the browser says (`Sec-Fetch-Site`), and still refuses those from other sites, a sibling site of the same domain included. Set, it still pins the address requests must come from. Behind a reverse proxy that doesn't pass on the `Host` header, an older browser's changes are refused, and the log says what it compared: set `FEEDORA_PUBLIC_URL` then.
 - Chat also reads the story's other articles, after the one you're reading: up to 5, the closest first, each with its site and title and at most about 3,000 words, in the room the article leaves, so you can ask what other sites report.

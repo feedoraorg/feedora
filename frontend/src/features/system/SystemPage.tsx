@@ -126,7 +126,12 @@ function Notices({ status }: { status: Status }) {
 				<div className={styles.item}>
 					<p className={styles.name}>{t("system.timeZone")}</p>
 					<p className={styles.detail}>
-						{t("system.timeZoneHelp", { app: status.time_zone, device })}
+						{t(
+							status.time_zone_from_env
+								? "system.timeZoneFromEnvHelp"
+								: "system.timeZoneHelp",
+							{ app: status.time_zone, device },
+						)}
 					</p>
 				</div>
 			)}

@@ -6,6 +6,7 @@ import {
 	languageOptions,
 	REGIONS,
 	regionOptions,
+	timeZoneOptions,
 } from "./regions";
 
 test("offers every two-letter region Intl names, once each", () => {
@@ -66,4 +67,17 @@ test("names each interface language in itself", () => {
 		{ id: "en", label: "English" },
 		{ id: "fr", label: "Français" },
 	]);
+});
+
+test("lists the browser's time zones with spaces, UTC and a stored one", () => {
+	const options = timeZoneOptions("Mars/Olympus");
+	expect(options).toContainEqual({
+		id: "America/New_York",
+		label: "America/New York",
+	});
+	expect(options).toContainEqual({ id: "UTC", label: "UTC" });
+	expect(options).toContainEqual({ id: "Mars/Olympus", label: "Mars/Olympus" });
+	const ids = options.map((option) => option.id);
+	expect(ids).toEqual([...ids].sort());
+	expect(new Set(ids).size).toBe(ids.length);
 });

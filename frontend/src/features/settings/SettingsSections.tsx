@@ -14,7 +14,7 @@ import { FilterRules } from "../filters/FilterRules";
 import { RecentlyHidden } from "../filters/RecentlyHidden";
 import { SaveToFeedora } from "../pages/Bookmarklet";
 import { ImportOpmlButton } from "../sources/OpmlImport";
-import { isNetworkError } from "../status/status";
+import { isNetworkError, STATUS_KEY } from "../status/status";
 import { useStatus } from "../status/useStatus";
 import { AccountSection } from "./AccountSection";
 import { DangerZoneSection } from "./DangerZoneSection";
@@ -43,7 +43,7 @@ export function SectionContent({
 	const save = useSaveSettings(onSaved);
 	const onChange = (change: Change) => save.mutate(change);
 	const query = useSettings();
-	const timeZone = useStatus().data?.time_zone;
+	const status = useStatus().data;
 
 	if (section === "account") return <AccountSection onSaved={onSaved} />;
 	if (section === "danger") return <DangerZoneSection />;
@@ -69,7 +69,8 @@ export function SectionContent({
 		return (
 			<LanguageSection
 				settings={settings}
-				timeZone={timeZone}
+				timeZone={status?.time_zone}
+				timeZoneFromEnv={status?.time_zone_from_env ?? true}
 				onChange={onChange}
 			/>
 		);
@@ -232,6 +233,10 @@ function useSaveSettings(onSaved: () => void) {
 		onSuccess: (_, change) => {
 			onSaved();
 			if (change.interface_language) applyLanguage(change.interface_language);
+			// The app's time zone comes with the status.
+			if (change.time_zone) {
+				void queryClient.invalidateQueries({ queryKey: STATUS_KEY });
+			}
 		},
 		// Once the last change has settled, the settings reload, so that they
 		// show what the server keeps whatever order the answers came in.

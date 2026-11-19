@@ -517,6 +517,7 @@ export type Settings = {
 	ai_output_language: "interface" | OutputLanguage;
 	automatic_summaries: boolean;
 	automatic_summaries_per_day: 0 | 5 | 10 | 25 | 50 | 100;
+	time_zone: string | null;
 	theme: "system" | "light" | "dark";
 	reader_size: "s" | "m" | "l";
 	use_reading_activity: boolean;
@@ -531,6 +532,7 @@ export type SettingsChange = {
 	ai_output_language?: "interface" | OutputLanguage | null;
 	automatic_summaries?: boolean | null;
 	automatic_summaries_per_day?: 0 | 5 | 10 | 25 | 50 | 100 | null;
+	time_zone?: string | null;
 	theme?: "system" | "light" | "dark" | null;
 	reader_size?: "s" | "m" | "l" | null;
 	use_reading_activity?: boolean | null;
@@ -543,6 +545,7 @@ export type Setup = {
 	code: string;
 	username: string;
 	password: string;
+	time_zone?: string | null;
 };
 
 export type Similar = {
@@ -614,6 +617,7 @@ export type StateChange = {
 export type Status = {
 	version: string;
 	time_zone: string;
+	time_zone_from_env: boolean;
 	unread: Counts;
 	starred: number;
 	newest: string | null;

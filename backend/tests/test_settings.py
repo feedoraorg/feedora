@@ -27,6 +27,7 @@ DEFAULTS = {
     "ai_output_language": "interface",
     "automatic_summaries": False,
     "automatic_summaries_per_day": 25,
+    "time_zone": None,
 }
 
 
@@ -130,6 +131,11 @@ def test_user_settings_are_each_users_and_instance_settings_shared(run, app, asg
         {"region": "FRA"},
         {"region": "419"},
         {"hour_cycle": "h24"},
+        {"time_zone": "Mars/Olympus"},
+        {"time_zone": "europe/paris"},
+        {"time_zone": "/etc/localtime"},
+        {"time_zone": "../../etc/passwd"},
+        {"time_zone": ""},
         {"unread_window": 7},
         [],
     ],
@@ -169,6 +175,22 @@ def test_an_interval_change_wakes_the_fetch_loop_and_other_changes_dont(
     after_same, woken = run(body)
     assert after_same == []
     assert woken == ["fetch"]
+
+
+def test_a_time_zone_change_is_shared_and_wakes_housekeeping(run, app, asgi_get):
+    async def body(db, headers):
+        woken = []
+        app.state.jobs.wake = woken.append
+        reply = await send(
+            app, asgi_get, headers, "PATCH", {"time_zone": "America/New_York"}
+        )
+        return reply, stored(db), woken
+
+    (status, answer), rows, woken = run(body)
+    assert status == 200
+    assert answer["time_zone"] == "America/New_York"
+    assert rows == [(None, "time_zone", '"America/New_York"')]
+    assert woken == ["housekeeping"]
 
 
 def test_a_stored_value_no_longer_valid_reads_as_its_default(run, caplog):

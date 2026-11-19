@@ -9,6 +9,7 @@ import {
 	hourCycleOptions,
 	languageOptions,
 	regionOptions,
+	timeZoneOptions,
 } from "./regions";
 import styles from "./Settings.module.css";
 
@@ -16,21 +17,27 @@ import styles from "./Settings.module.css";
 const SAMPLE_NUMBER = 1234.5;
 
 /** Language and region: the interface language, the regional and time
-    format, each Automatic unless chosen, the app's time zone and a preview of
-    the result. */
+    format, each Automatic unless chosen, the app's time zone (fixed while
+    the container's TZ sets it) and a preview of the result. */
 export function LanguageSection({
 	settings,
 	timeZone,
+	timeZoneFromEnv,
 	onChange,
 }: {
 	settings: Settings;
 	timeZone: string | undefined;
+	timeZoneFromEnv: boolean;
 	onChange: (change: Partial<Settings>) => void;
 }) {
 	const language = document.documentElement.lang;
 	// The locale in use, with this change shown at once (lib/locale.ts).
 	const { locale } = useLocale();
 	const auto = automatic(language, settings, navigator.language);
+	// The setting, shown at once when changed, unless TZ fixes the zone.
+	// Nothing until the status says which.
+	const zone =
+		timeZone && !timeZoneFromEnv ? (settings.time_zone ?? timeZone) : timeZone;
 	return (
 		<Group>
 			<Row
@@ -71,15 +78,30 @@ export function LanguageSection({
 					/>
 				)}
 			</Row>
-			{timeZone && (
+			{zone && (
 				<>
-					<Row label={t("settings.timeZone")} help={t("settings.timeZoneHelp")}>
-						{() => <span className={styles.value}>{timeZone}</span>}
+					<Row
+						label={t("settings.timeZone")}
+						help={t(
+							timeZoneFromEnv
+								? "settings.timeZoneFromEnv"
+								: "settings.timeZoneHelp",
+						)}
+					>
+						{(labels) => (
+							<Select
+								{...labels}
+								options={timeZoneOptions(zone)}
+								value={zone}
+								isDisabled={timeZoneFromEnv}
+								onChange={(time_zone) => onChange({ time_zone })}
+							/>
+						)}
 					</Row>
 					<Row label={t("settings.preview")}>
 						{() => (
 							<span className={styles.value} data-testid="locale-preview">
-								{formatDate(new Date().toISOString(), timeZone, locale)} ·{" "}
+								{formatDate(new Date().toISOString(), zone, locale)} ·{" "}
 								{SAMPLE_NUMBER.toLocaleString(locale)}
 							</span>
 						)}

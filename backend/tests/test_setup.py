@@ -140,6 +140,21 @@ def test_setup_creates_the_admin_and_signs_in(env, run):
     assert code.replace("-", "").encode() not in stored
 
 
+def test_setup_stores_the_browsers_time_zone(env, run):
+    _, [reply] = run(lambda code: {**_setup()(code), "time_zone": "Europe/Paris"})
+    assert reply.status == 204
+    assert _rows(
+        env, "SELECT user_id, value_json FROM settings WHERE key = 'time_zone'"
+    ) == [(None, '"Europe/Paris"')]
+
+
+@pytest.mark.parametrize("time_zone", [None, "Etc/Unknown", "europe/paris", ""])
+def test_setup_ignores_a_missing_or_unknown_time_zone(env, run, time_zone):
+    _, [reply] = run(lambda code: {**_setup()(code), "time_zone": time_zone})
+    assert reply.status == 204
+    assert _rows(env, "SELECT * FROM settings WHERE key = 'time_zone'") == []
+
+
 def test_without_a_public_url_the_log_names_the_setup_page(env, asgi_get, caplog):
     del env["FEEDORA_PUBLIC_URL"]
     app = create_app(load_config(env))

@@ -16,6 +16,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from feedora.core.db import FILE_NAME
+from feedora.core.settings import app_time_zone
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/database")
@@ -74,7 +75,8 @@ async def download(request: Request) -> StreamingResponse:
     # One copy at a time, and none during Compact database.
     async with request.app.state.database_lock:
         copy = await asyncio.to_thread(_copy, config.data_dir)
-    date = datetime.now(config.tz).date().isoformat()
+    tz = app_time_zone(request.app.state.db.reader, config)
+    date = datetime.now(tz).date().isoformat()
     return StreamingResponse(
         _gzipped(copy),
         media_type="application/gzip",

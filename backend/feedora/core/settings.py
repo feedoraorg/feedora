@@ -7,11 +7,14 @@ default, so only changed values are stored. Every read takes the stored value,
 so a change applies at once, without a restart.
 """
 
+import functools
 import json
 import logging
 import sqlite3
+import zoneinfo
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import (
@@ -23,6 +26,7 @@ from pydantic import (
 )
 
 from feedora.auth.sessions import Session, require_session
+from feedora.core.config import Config
 from feedora.core.db import transaction
 from feedora.ranking.resets import set_implicit_since
 
@@ -47,6 +51,21 @@ InterfaceLanguage = Literal["auto", "en", "fr"]
 Region = Literal["auto"] | Annotated[str, StringConstraints(pattern=r"^[A-Z]{2}$")]
 # "auto" or a Unicode hour cycle: 12-hour (h12) or 24-hour (h23).
 HourCycle = Literal["auto", "h12", "h23"]
+
+
+@functools.cache
+def _time_zones() -> frozenset[str]:
+    return frozenset(zoneinfo.available_timezones())
+
+
+def _time_zone(value: str) -> str:
+    if value not in _time_zones():
+        raise ValueError("not an IANA time zone name, such as Europe/Paris")
+    return value
+
+
+# An IANA time zone name of the tz database, such as "Europe/Paris".
+TimeZone = Annotated[str, StringConstraints(max_length=100), AfterValidator(_time_zone)]
 
 
 def _printable(value: str) -> str:
@@ -83,6 +102,8 @@ class OutputLanguage(BaseModel):
 AiOutputLanguage = Literal["interface"] | OutputLanguage
 # The loop woken when the fetch interval changes.
 FETCH_JOB = "fetch"
+# The loop woken when the time zone changes, to plan its run again.
+HOUSEKEEPING_JOB = "housekeeping"
 # The loop woken when automatic summaries or the output language change, and
 # when the text model or its provider does.
 AUTO_SUMMARY_JOB = "auto-summary"
@@ -101,6 +122,9 @@ class Settings(BaseModel):
     # Top articles summarized in the background (ai/auto_summaries.py).
     automatic_summaries: bool = False
     automatic_summaries_per_day: AutoSummariesPerDay = 25
+    # The app time zone unless TZ is set (`app_time_zone`); null: UTC. Account
+    # setup stores the browser's.
+    time_zone: TimeZone | None = None
     # The signed-in user's.
     theme: Theme = "system"
     reader_size: ReaderSize = "m"
@@ -120,6 +144,7 @@ INSTANCE_KEYS = frozenset(
         "ai_output_language",
         "automatic_summaries",
         "automatic_summaries_per_day",
+        "time_zone",
     }
 )
 USER_KEYS = frozenset(Settings.model_fields) - INSTANCE_KEYS
@@ -135,6 +160,7 @@ class SettingsChange(BaseModel):
     ai_output_language: AiOutputLanguage | None = None
     automatic_summaries: bool | None = None
     automatic_summaries_per_day: AutoSummariesPerDay | None = None
+    time_zone: TimeZone | None = None
     theme: Theme | None = None
     reader_size: ReaderSize | None = None
     use_reading_activity: bool | None = None
@@ -177,6 +203,24 @@ def automatic_summaries_per_day(db: sqlite3.Connection) -> AutoSummariesPerDay:
     return _instance(db, "automatic_summaries_per_day")
 
 
+def store_time_zone(db: sqlite3.Connection, name: str) -> None:
+    """Store `name` as the Time zone setting if the tz database has it, in the
+    caller's transaction; else nothing."""
+    try:
+        change = SettingsChange(time_zone=name)
+    except ValidationError:
+        return
+    _store(db, None, change)
+
+
+def app_time_zone(db: sqlite3.Connection, config: Config) -> ZoneInfo:
+    """The zone of schedules and dates: TZ, else the Time zone setting, else
+    UTC. Read at each use, so a change applies at once."""
+    if config.tz is not None:
+        return config.tz
+    return ZoneInfo(_instance(db, "time_zone") or "UTC")
+
+
 def _instance(db: sqlite3.Connection, key: str) -> Any:
     """The instance setting `key`, or its default."""
     row = db.execute(
@@ -187,7 +231,6 @@ def _instance(db: sqlite3.Connection, key: str) -> Any:
 
 def save_settings(db: sqlite3.Connection, user_id: int, change: SettingsChange) -> None:
     """Store the given settings, in one transaction."""
-    values = change.model_dump(mode="json", exclude_none=True)
     with transaction(db):
         if (
             change.use_reading_activity
@@ -195,15 +238,21 @@ def save_settings(db: sqlite3.Connection, user_id: int, change: SettingsChange) 
         ):
             # Turned back on: what was recorded while off doesn't count.
             set_implicit_since(db, user_id, datetime.now(UTC))
-        db.executemany(
-            "INSERT INTO settings (user_id, key, value_json) VALUES (?, ?, ?)"
-            " ON CONFLICT (ifnull(user_id, 0), key)"
-            " DO UPDATE SET value_json = excluded.value_json",
-            (
-                (None if key in INSTANCE_KEYS else user_id, key, json.dumps(value))
-                for key, value in values.items()
-            ),
-        )
+        _store(db, user_id, change)
+
+
+def _store(db: sqlite3.Connection, user_id: int | None, change: SettingsChange) -> None:
+    """Store each given setting, the instance-wide ones with a NULL user."""
+    values = change.model_dump(mode="json", exclude_none=True)
+    db.executemany(
+        "INSERT INTO settings (user_id, key, value_json) VALUES (?, ?, ?)"
+        " ON CONFLICT (ifnull(user_id, 0), key)"
+        " DO UPDATE SET value_json = excluded.value_json",
+        (
+            (None if key in INSTANCE_KEYS else user_id, key, json.dumps(value))
+            for key, value in values.items()
+        ),
+    )
 
 
 def _valid(stored: dict[str, Any]) -> Settings:
@@ -246,6 +295,8 @@ async def change_settings(
         request.app.state.auto_summaries.resume()
     if fetch_interval(db) != before:
         request.app.state.jobs.wake(FETCH_JOB)
+    if body.time_zone is not None:
+        request.app.state.jobs.wake(HOUSEKEEPING_JOB)
     if (
         body.automatic_summaries is not None
         or body.automatic_summaries_per_day is not None

@@ -11,6 +11,7 @@ from pydantic import BaseModel
 from feedora.ai.secrets import secret_changed_at
 from feedora.auth.sessions import Session, require_session
 from feedora.core.db import snapshot
+from feedora.core.settings import app_time_zone
 from feedora.items import counts
 from feedora.items.listing import decode_key, newest_marker
 
@@ -31,6 +32,8 @@ class Status(BaseModel):
     version: str
     # An IANA name, e.g. Europe/Paris; the server never formats dates itself.
     time_zone: str
+    # Whether TZ sets it, so the Time zone setting can't change it.
+    time_zone_from_env: bool
     unread: counts.Counts
     # Every starred article, read or not, as the Starred view lists them.
     starred: int
@@ -64,7 +67,8 @@ async def status(
         changed = secret_changed_at(db)
     return Status(
         version=VERSION,
-        time_zone=request.app.state.config.tz.key,
+        time_zone=app_time_zone(db, request.app.state.config).key,
+        time_zone_from_env=request.app.state.config.tz is not None,
         unread=unread,
         starred=starred,
         newest=newest,

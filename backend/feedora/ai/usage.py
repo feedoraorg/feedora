@@ -15,6 +15,7 @@ from feedora import prompts
 from feedora.ai.models import read_model
 from feedora.ai.tasks import TASKS, ModelKind
 from feedora.core.db import db_time
+from feedora.core.settings import app_time_zone
 
 router = APIRouter(prefix="/ai/usage")
 
@@ -60,9 +61,9 @@ class PromptVersion(BaseModel):
 
 @router.get("")
 async def get_usage(request: Request) -> AiUsage:
-    return monthly_usage(
-        request.app.state.db.reader, request.app.state.config.tz, datetime.now(UTC)
-    )
+    db = request.app.state.db.reader
+    tz = app_time_zone(db, request.app.state.config)
+    return monthly_usage(db, tz, datetime.now(UTC))
 
 
 def monthly_usage(db: sqlite3.Connection, tz: ZoneInfo, now: datetime) -> AiUsage:

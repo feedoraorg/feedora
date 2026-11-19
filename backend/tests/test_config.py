@@ -1,5 +1,6 @@
 import logging
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -15,7 +16,8 @@ def test_defaults():
     assert config.host == "0.0.0.0"
     assert config.port == 8080
     assert config.log_level == logging.INFO
-    assert config.tz.key == "UTC"
+    # The Time zone setting decides.
+    assert config.tz is None
 
 
 def test_all_variables():
@@ -34,13 +36,13 @@ def test_all_variables():
     assert config.host == "127.0.0.1"
     assert config.port == 9000
     assert config.log_level == logging.DEBUG
-    assert config.tz.key == "Europe/Paris"
+    assert config.tz == ZoneInfo("Europe/Paris")
 
 
 def test_empty_values_use_defaults():
     env = {name: "" for name in ("FEEDORA_DATA_DIR", "FEEDORA_HOST", "FEEDORA_PORT")}
     config = load_config({**PUBLIC_URL, **env, "FEEDORA_LOG_LEVEL": "", "TZ": ""})
-    assert (config.port, config.log_level, config.tz.key) == (8080, logging.INFO, "UTC")
+    assert (config.port, config.log_level, config.tz) == (8080, logging.INFO, None)
 
 
 @pytest.mark.parametrize(

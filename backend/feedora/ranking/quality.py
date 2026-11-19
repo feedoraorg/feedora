@@ -20,6 +20,7 @@ from zoneinfo import ZoneInfo
 
 from feedora.core.config import Config
 from feedora.core.db import DatabaseError, db_time, open_existing
+from feedora.core.settings import app_time_zone
 from feedora.ranking.labels import with_expected_seconds
 
 WEEKS = 8
@@ -121,16 +122,17 @@ def print_ranking_quality(config: Config, now: datetime) -> int:
         print(f"feedora: {e}", file=sys.stderr)
         return 1
     with closing(db):
+        tz = app_time_zone(db, config)
         users = db.execute("SELECT id, username FROM users ORDER BY id").fetchall()
         print(
-            f"Ranking quality by the week stories arrived ({config.tz.key}): read"
+            f"Ranking quality by the week stories arrived ({tz.key}): read"
             " means opened and not left right away. At 1.5x or more, Top puts what"
             " you read first."
         )
         for user_id, username in users:
             if len(users) > 1:
                 print(f"\n{username}")
-            weeks = ranking_quality(db, user_id, now, config.tz)
+            weeks = ranking_quality(db, user_id, now, tz)
             print("\n".join(_table(weeks)) if weeks else _NO_DATA)
     return 0
 

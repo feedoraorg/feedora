@@ -33,7 +33,9 @@ class Config:
     host: str
     port: int
     log_level: int
-    tz: ZoneInfo
+    # TZ, which overrides the Time zone setting; None: the setting decides
+    # (core/settings.py `app_time_zone`).
+    tz: ZoneInfo | None
     # None: the secret is in, or generated into, /data/secret.key.
     secret_key: str | None = field(default=None, repr=False)
     # The User-Agent tried when a site refuses Feedora's own; None: never.
@@ -49,7 +51,7 @@ def load_config(env: Mapping[str, str]) -> Config:
         host=env.get("FEEDORA_HOST") or "0.0.0.0",
         port=_port(env.get("FEEDORA_PORT") or "8080"),
         log_level=_log_level(env.get("FEEDORA_LOG_LEVEL") or "INFO"),
-        tz=_tz(env.get("TZ") or "UTC"),
+        tz=_tz(env.get("TZ", "").strip()),
         secret_key=_secret_key(env.get("FEEDORA_SECRET_KEY", "").strip() or None),
         fallback_user_agent=_fallback_user_agent(
             env.get("FEEDORA_FALLBACK_USER_AGENT", "").strip()
@@ -163,7 +165,9 @@ def _embedding_model(value: str) -> Path | None:
     return folder
 
 
-def _tz(value: str) -> ZoneInfo:
+def _tz(value: str) -> ZoneInfo | None:
+    if not value:
+        return None
     try:
         return ZoneInfo(value)
     except (ZoneInfoNotFoundError, ValueError) as e:

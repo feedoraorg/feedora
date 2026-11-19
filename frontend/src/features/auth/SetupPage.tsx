@@ -34,7 +34,13 @@ export function SetupPage() {
 		setError(null);
 		try {
 			await api("post", "/api/auth/setup", {
-				body: { code, username, password },
+				// Schedules and dates then follow this browser's time zone.
+				body: {
+					code,
+					username,
+					password,
+					time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+				},
 			});
 		} catch (failure) {
 			setPending(false);

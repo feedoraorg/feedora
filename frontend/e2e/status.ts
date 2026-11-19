@@ -24,6 +24,7 @@ export function status(fields: Partial<Status> = {}): Status {
 	return {
 		version: VERSION,
 		time_zone: "UTC",
+		time_zone_from_env: false,
 		unread: { stream: 0, sources: [], saved: [], topics: [] },
 		starred: 0,
 		newest: null,
@@ -59,6 +60,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	ai_output_language: "interface",
 	automatic_summaries: false,
 	automatic_summaries_per_day: 25,
+	time_zone: null,
 };
 
 /** The rule a new database starts with. */

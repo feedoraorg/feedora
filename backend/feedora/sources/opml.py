@@ -23,6 +23,7 @@ from feedora.auth.sessions import Session, require_session
 from feedora.core.db import transaction
 from feedora.core.http import mask_url
 from feedora.core.problems import Problem
+from feedora.core.settings import app_time_zone
 from feedora.sources.kinds import Feed, FeedLink, SourceError, SourceKind
 from feedora.sources.registry import BY_NAME
 from feedora.sources.routes import (
@@ -152,7 +153,9 @@ async def export_opml(request: Request) -> Response:
             xmlUrl=_NOT_XML.sub("", BY_NAME[kind].opml_url(url)),
         )
     ET.indent(opml)
-    date = now.astimezone(request.app.state.config.tz).date().isoformat()
+    state = request.app.state
+    tz = app_time_zone(state.db.reader, state.config)
+    date = now.astimezone(tz).date().isoformat()
     return Response(
         ET.tostring(opml, encoding="utf-8", xml_declaration=True) + b"\n",
         media_type=MEDIA_TYPE,

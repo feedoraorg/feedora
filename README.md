@@ -39,7 +39,7 @@ volumes:
   data:
 ```
 
-Then start it with `docker compose up -d`, and open the setup page with the one-time code from `docker logs feedora`. Nothing needs to be set.
+Then start it with `docker compose up -d`, and open the setup page with the one-time code from `docker logs feedora`. Nothing needs to be set: the time zone comes from your browser when you create the account.
 
 Feedora listens on port 8080. The image runs as a non-root user and holds no setuid or setgid file; Feedora writes only to `/data`. `docker build -t ghcr.io/feedoraorg/feedora:latest .` builds the image from a checkout instead.
 
@@ -51,7 +51,7 @@ These optional environment variables configure the deployment; add the ones you 
 |---|---|---|
 | `FEEDORA_PUBLIC_URL` | unset | The URL you open Feedora at, such as `https://feedora.example.com`. Optional: requests that change something must come from Feedora's own pages, which current browsers say on their own. Set it if you use an older browser and your reverse proxy doesn't pass on the `Host` header |
 | `FEEDORA_SECRET_KEY` | unset: Feedora generates `/data/secret.key` | Encrypts the AI provider keys stored in the database. If set, at least 32 characters, such as the output of `openssl rand -base64 32` |
-| `TZ` | `UTC` | The IANA time zone for schedules and dates, such as `Europe/Paris` |
+| `TZ` | unset: the Time zone setting | The IANA time zone for schedules and dates, such as `Europe/Paris`. Optional: Feedora takes your browser's when you create the account, and Settings > Language and region changes it; `TZ` overrides that setting |
 | `FEEDORA_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR` or `CRITICAL` |
 | `FEEDORA_FALLBACK_USER_AGENT` | a current Chrome on Windows | The browser User-Agent used for the sites that refuse feed readers; `off` to never use one |
 | `FEEDORA_EMBEDDING_MODEL` | unset: the built-in model | A folder holding another embedding model: `model.onnx`, `tokenizer.json` and a `feedora-model.toml` with the keys of the built-in one's |

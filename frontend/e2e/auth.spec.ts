@@ -85,8 +85,17 @@ test("a fresh install opens setup, which leads to the first sources", async ({
 	await expect(
 		page.getByRole("heading", { name: "Add your first sources" }),
 	).toBeVisible();
+	// With the browser's time zone, for schedules and dates.
+	const timeZone = await page.evaluate(
+		() => Intl.DateTimeFormat().resolvedOptions().timeZone,
+	);
 	expect(sent).toEqual([
-		{ code: "abcd-efgh-jkmn", username: "Reader", password: "Feedora1" },
+		{
+			code: "abcd-efgh-jkmn",
+			username: "Reader",
+			password: "Feedora1",
+			time_zone: timeZone,
+		},
 	]);
 });
 

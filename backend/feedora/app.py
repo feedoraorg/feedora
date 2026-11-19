@@ -68,11 +68,7 @@ from feedora.sources.fetching import FetchLoop
 from feedora.sources.icons import ICON_JOB, IconLoop
 from feedora.stories import routes as stories
 from feedora.system import database, health, overview, reset, status
-from feedora.system.housekeeping import (
-    HOUSEKEEPING_JOB,
-    RETRY_AFTER_ERROR_SECONDS,
-    HousekeepingLoop,
-)
+from feedora.system.housekeeping import RETRY_AFTER_ERROR_SECONDS, HousekeepingLoop
 from feedora.topics import examples as topic_examples
 from feedora.topics import routes as topics
 from feedora.topics.loop import RETAG_JOB, RetagLoop
@@ -235,7 +231,7 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
     app.state.jobs.add(EXTRACT_JOB, extract_then_embed)
     app.state.icon_job = app.state.jobs.add(ICON_JOB, IconLoop(app.state).run_pass)
     app.state.jobs.add(
-        HOUSEKEEPING_JOB,
+        settings.HOUSEKEEPING_JOB,
         HousekeepingLoop(app.state).run_pass,
         retry_after_error=RETRY_AFTER_ERROR_SECONDS,
     )

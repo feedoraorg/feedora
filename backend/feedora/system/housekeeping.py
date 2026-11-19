@@ -26,11 +26,10 @@ from starlette.datastructures import State
 from feedora.auth.sessions import delete_expired_sessions
 from feedora.core.db import db_time
 from feedora.core.jobs import Pass
-from feedora.core.settings import keep_text_days
+from feedora.core.settings import app_time_zone, keep_text_days
 from feedora.filters.hidden import purge_hidden
 from feedora.items.retention import remove_old_texts
 
-HOUSEKEEPING_JOB = "housekeeping"
 # The local time of the daily run, when nobody reads.
 RUN_AT = time(4)
 # The run on this weekday (Sunday) also merges the search index.
@@ -42,6 +41,9 @@ RETRY_AFTER_ERROR_SECONDS = 3600.0
 MAX_WAIT_SECONDS = 3600.0
 # The instance setting that holds the next run.
 NEXT_RUN_KEY = "housekeeping_next_run"
+
+# Just before a planned run, to check that it is one.
+_TICK = timedelta(microseconds=1)
 
 log = logging.getLogger(__name__)
 
@@ -120,13 +122,18 @@ class HousekeepingLoop:
 
     async def run_pass(self) -> Pass:
         db = self._state.db.writer
-        tz = self._state.config.tz
+        tz = app_time_zone(db, self._state.config)
         now = self._now()
         due = planned_run(db)
         upcoming = next_run(now, tz)
         # Also when planned beyond the next 04:00, such as by a clock that was
-        # wrong, or before a change of time zone.
-        if due is None or due > upcoming:
+        # wrong, or, while still ahead, when it isn't a 04:00 of this time zone:
+        # the zone changed. A run already due still happens.
+        if (
+            due is None
+            or due > upcoming
+            or (now < due and due != next_run(due - _TICK, tz))
+        ):
             due = upcoming
             _plan_run(db, due)
         if now < due:

@@ -11,6 +11,7 @@ from feedora.auth.sessions import create_session
 from feedora.core.config import load_config
 from feedora.core.db import db_time, start_database
 from feedora.core.jobs import Pass
+from feedora.core.settings import store_time_zone
 from feedora.system.housekeeping import (
     HousekeepingLoop,
     housekeep,
@@ -210,6 +211,47 @@ def test_a_stored_run_beyond_the_next_0400_or_not_valid_is_planned_again(world, 
     plan(world.db, stored)
     assert world.run() == Pass(next_check=HOUR, ran=False)
     assert planned_run(world.db) == utc("2026-03-29T02:00:00Z")
+
+
+def test_a_new_time_zone_setting_plans_the_run_again(tmp_path):
+    world = World(tmp_path, zone="")
+    try:
+        store_time_zone(world.db, "Europe/Paris")
+        world.run()
+        assert planned_run(world.db) == utc("2026-03-29T02:00:00Z")
+        # Earlier than the planned run, and later: both are planned again.
+        store_time_zone(world.db, "Asia/Tokyo")
+        world.run()
+        assert planned_run(world.db) == utc("2026-03-28T19:00:00Z")
+        store_time_zone(world.db, "America/New_York")
+        world.run()
+        assert planned_run(world.db) == utc("2026-03-29T08:00:00Z")
+    finally:
+        world.database.close()
+
+
+def test_a_run_already_due_still_runs_after_a_time_zone_change(tmp_path):
+    world = World(tmp_path, zone="")
+    try:
+        world.run()
+        assert planned_run(world.db) == utc("2026-03-29T04:00:00Z")
+        # Stopped overnight; the zone changed meanwhile.
+        store_time_zone(world.db, "Europe/Paris")
+        world.now = utc("2026-03-29T07:00:00Z")
+        world.run()
+        assert world.ran
+        assert planned_run(world.db) == utc("2026-03-30T02:00:00Z")
+    finally:
+        world.database.close()
+
+
+def test_without_tz_or_setting_the_run_is_at_0400_utc(tmp_path):
+    world = World(tmp_path, zone="")
+    try:
+        world.run()
+        assert planned_run(world.db) == utc("2026-03-29T04:00:00Z")
+    finally:
+        world.database.close()
 
 
 def hidden_at(db, item_id, at: datetime) -> None:

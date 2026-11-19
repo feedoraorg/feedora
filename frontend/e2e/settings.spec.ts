@@ -236,6 +236,41 @@ test.describe("in a French browser", () => {
 		);
 	});
 
+	test("the time zone is chosen here, unless TZ sets it", async ({ page }) => {
+		await page.clock.setFixedTime(new Date("2026-11-10T09:36:00Z"));
+		await page.setViewportSize(DESKTOP);
+		const changes = await open(page, "/settings#language", ENGLISH);
+		const zone = page.getByRole("button", { name: /Time zone/ });
+		await expect(zone).toContainText("Europe/Paris");
+		await expect(
+			page.getByText("Schedules and dates follow it", { exact: false }),
+		).toBeVisible();
+
+		await zone.click();
+		await page.getByRole("option", { name: "Asia/Tokyo", exact: true }).click();
+		await expect(zone).toContainText("Asia/Tokyo");
+		await expect(page.getByTestId("locale-preview")).toHaveText(
+			"10 Nov 2026, 18:36 · 1\u202f234,5",
+		);
+		expect(changes).toEqual([{ time_zone: "Asia/Tokyo" }]);
+
+		// A container started with TZ.
+		await page.unrouteAll({ behavior: "ignoreErrors" });
+		await serveStatus(page, {
+			time_zone: "Europe/Paris",
+			time_zone_from_env: true,
+		});
+		await serveSettings(page, {
+			settings: { ...ENGLISH.settings, time_zone: "Asia/Tokyo" },
+		});
+		await page.reload();
+		await expect(zone).toContainText("Europe/Paris");
+		await expect(zone).toBeDisabled();
+		await expect(
+			page.getByText("Set by the TZ environment variable of the container."),
+		).toBeVisible();
+	});
+
 	test("a regional and time format apply at once and on the next start", async ({
 		page,
 	}) => {

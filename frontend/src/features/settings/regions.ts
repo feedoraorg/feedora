@@ -106,3 +106,14 @@ export function languageOptions(
 		...LANGUAGES.map((code) => ({ id: code, label: ownName(code) })),
 	];
 }
+
+/** The time zones this browser knows, by their IANA name with spaces, and
+    `current` if it doesn't know it. */
+export function timeZoneOptions(current: string): Option<string>[] {
+	const zones = new Set(Intl.supportedValuesOf("timeZone"));
+	zones.add("UTC");
+	zones.add(current);
+	return [...zones]
+		.sort()
+		.map((id) => ({ id, label: id.replaceAll("_", " ") }));
+}

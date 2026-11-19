@@ -12,6 +12,7 @@ from feedora.app import create_app
 from feedora.core.config import load_config
 from feedora.core.db import db_time
 from feedora.core.jobs import Job, JobError, Pass
+from feedora.core.settings import store_time_zone
 from feedora.items.listing import encode_key
 
 
@@ -57,6 +58,7 @@ def test_status_returns_the_version_the_time_zone_and_empty_counts(run, app, asg
     assert status == {
         "version": version("feedora"),
         "time_zone": "Europe/Paris",
+        "time_zone_from_env": True,
         "unread": {"stream": 0, "sources": [], "saved": [], "topics": []},
         "starred": 0,
         "newest": None,
@@ -74,6 +76,33 @@ def test_status_returns_the_version_the_time_zone_and_empty_counts(run, app, asg
         "secret_changed_at": None,
         "embedding_model_changed": False,
     }
+
+
+def test_without_tz_the_time_zone_setting_decides(tmp_path, sign_in, asgi_get):
+    env = {
+        "FEEDORA_PUBLIC_URL": "https://feedora.example.com",
+        "FEEDORA_DATA_DIR": str(tmp_path),
+    }
+    app = create_app(load_config(env))
+
+    async def started():
+        async with app.router.lifespan_context(app):
+            headers = sign_in(app)
+            before = await get(app, asgi_get, headers)
+            store_time_zone(app.state.db.writer, "Asia/Tokyo")
+            return before, await get(app, asgi_get, headers)
+
+    before, after = asyncio.run(started())
+    assert (before["time_zone"], before["time_zone_from_env"]) == ("UTC", False)
+    assert (after["time_zone"], after["time_zone_from_env"]) == ("Asia/Tokyo", False)
+
+
+def test_tz_wins_over_the_time_zone_setting(run, app, asgi_get):
+    async def body(db, headers):
+        store_time_zone(db, "Asia/Tokyo")
+        return await get(app, asgi_get, headers)
+
+    assert run(body)["time_zone"] == "Europe/Paris"
 
 
 def test_unread_counts_each_article_once_per_view(run, app, asgi_get):
