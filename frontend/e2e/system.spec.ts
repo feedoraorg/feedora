@@ -219,6 +219,13 @@ test("the System page shows sources, jobs, problems and the version", async ({
 	await expect(page.getByText("Read as a browser")).toHaveCount(1);
 	await expect(failing).toContainText("The feed answered 503");
 
+	// As wide as a Settings section, and as close to the header.
+	if (page.viewportSize()?.width === 1280) {
+		const box = await sources.boundingBox();
+		expect(box?.width).toBe(720);
+		expect(box?.y).toBe(52 + 16);
+	}
+
 	const jobs = page.getByRole("region", { name: "Background jobs" });
 	await expect(jobs).toContainText(
 		"Fetch sourcesLast run Nov 6, 2026, 8:05 AM",

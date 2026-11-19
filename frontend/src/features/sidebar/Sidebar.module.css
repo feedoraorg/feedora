@@ -25,10 +25,13 @@
 	list-style: none;
 }
 
+/* One height with or without a button, which may be taller than the row,
+   so that every section starts alike. */
 .headingRow {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
+	block-size: var(--space-6);
 	margin-block-start: var(--space-2);
 }
 

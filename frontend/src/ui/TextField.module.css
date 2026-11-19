@@ -24,3 +24,11 @@
 	resize: vertical;
 	line-height: var(--leading-snug);
 }
+
+/* iOS Safari zooms the page into a focused field whose text is under 16 px,
+   and doesn't zoom back out. */
+@media (pointer: coarse) {
+	.input {
+		font-size: 1rem;
+	}
+}

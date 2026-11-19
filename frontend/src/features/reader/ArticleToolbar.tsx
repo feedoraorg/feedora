@@ -74,7 +74,10 @@ export function ArticleToolbar({
 	DiscussionProps & { route: ListRoute; focus: FocusMode | null }) {
 	const steps = useSteps(item, route);
 	return (
-		<Toolbar label={t("reader.toolbar")} className={styles.toolbar}>
+		<Toolbar
+			label={t("reader.toolbar")}
+			className={`${styles.toolbar} ${styles.paneToolbar}`}
+		>
 			<span className={styles.toolbarSteps}>
 				<StepButton step="previous" steps={steps} />
 				<StepButton step="next" steps={steps} />

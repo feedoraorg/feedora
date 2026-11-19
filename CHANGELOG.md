@@ -26,6 +26,10 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 ### Fixed
 
+- On a tablet held upright, such as an iPad, the reader's toolbar no longer runs off the screen beside the list: Focus and the ⋯ menu were cut off, and the article could be scrolled sideways. Its buttons now share the reader's width, and "12 left" shows only when there is room.
+- On an iPhone or iPad, Safari no longer zooms the page in when you tap a text field: fields use 16 px text on touch screens. Safari also no longer draws the search boxes its own way.
+- On a standard-density screen, the line between two articles of a list no longer goes missing here and there.
+- The System page is as wide as a Settings section and starts as close to the top, a dialog's title has more room above its first field, and the sidebar's Topics and Sources headings are spaced alike.
 - Rating only what Top shows no longer breaks Top: all those articles are on your subjects, and the ranking learned what told them apart but nothing about the rest, so sport or press releases could climb into Top. It now also learns, lightly, from a sample of the articles you didn't rate.
 - Big news days no longer chain different events into one long story through live blogs and round-ups: an article joins a story only when it is close to every article already in it, not just to one. Marking such a story read, or 👎 on one of its articles, no longer reads unrelated articles with it. Stories formed earlier stay as they are.
 - With Use reading activity on, opening an article for a few seconds, as when stepping through articles with Next, no longer teaches Top that you dislike it. Reading time now only counts as interest; 👎 is the way to say no. Top learns from your reading once you have given at least 5 👎, and until then keeps ordering by your topics.

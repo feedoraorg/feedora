@@ -11,6 +11,10 @@
 	contain-intrinsic-size: auto 76px;
 	position: relative;
 	border-block-end: 1px solid var(--color-border);
+	/* The small text's line, in whole pixels (13 px at the usual 1.4 gives
+	   18.2): a row is then whole pixels tall, and on a standard-density
+	   screen each separator falls on a pixel instead of some going missing. */
+	--row-line: 1.125rem;
 	/* The browser scrolls vertically; sideways moves are swipes. */
 	touch-action: pan-y;
 }
@@ -117,6 +121,7 @@
 	overflow: hidden;
 	color: var(--color-text-muted);
 	font-size: var(--text-sm);
+	line-height: var(--row-line);
 	overflow-wrap: anywhere;
 
 	/* Also bold, so that a match stands out on the selected row's background. */
@@ -136,6 +141,7 @@
 	min-inline-size: 0;
 	color: var(--color-text-muted);
 	font-size: var(--text-sm);
+	line-height: var(--row-line);
 	white-space: nowrap;
 }
 
@@ -150,6 +156,8 @@
 	border: 1px solid var(--color-border-strong);
 	border-radius: var(--radius-sm);
 	font-size: var(--text-xs);
+	/* With its border, as tall as the line. */
+	line-height: calc(var(--row-line) - 2px);
 }
 
 .star {

@@ -1073,6 +1073,27 @@ test("beside Previous and Next, the unread articles left in the view", async ({
 	).toHaveProperty("violations", []);
 });
 
+// An iPad in portrait: the list takes its 380 px and the reader the rest,
+// less than the toolbar's buttons at their full size on a touch screen.
+test("beside the list on a narrow tablet, the toolbar fits the reader", async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 768, height: 800 });
+	await serveItems(page, [item(1, { title: "First" })]);
+	await page.goto("/item/1");
+	const toolbar = reader(page).getByRole("toolbar", {
+		name: "Article actions",
+	});
+	await expect(toolbar.getByRole("button", { name: "Focus" })).toBeVisible();
+	for (const control of await toolbar.locator("a, button").all()) {
+		await expect(control).toBeInViewport({ ratio: 1 });
+	}
+	// Nothing to scroll sideways.
+	expect(
+		await reader(page).evaluate((pane) => pane.scrollWidth - pane.clientWidth),
+	).toBe(0);
+});
+
 test("Starred shows no unread articles left", async ({ page }) => {
 	await serveItems(page, [item(1, { title: "First", starred: true })]);
 	await page.goto("/starred/item/1");

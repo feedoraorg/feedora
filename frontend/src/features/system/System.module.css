@@ -1,6 +1,12 @@
-/* As wide as a settings section. */
+/* As wide as a settings section, not counting the page's padding, and as
+   close to the header as a section's title. */
 .body {
+	box-sizing: content-box;
 	max-inline-size: 45rem;
+
+	& > :first-child {
+		margin-block-start: 0;
+	}
 }
 
 .failed {

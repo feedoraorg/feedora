@@ -108,6 +108,12 @@ test("the list shows each article's state", async ({ page }) => {
 	await expect(links.nth(3)).toHaveAccessibleName(/ Title only$/);
 	// The boot script's request served the first page.
 	expect(requests.map(String)).toEqual(["view=stream&unread=true&order=top"]);
+	// Rows are whole pixels tall, so that on a standard-density screen each
+	// 1 px separator falls on a pixel and none goes missing.
+	const heights = await list(page)
+		.getByRole("listitem")
+		.evaluateAll((rows) => rows.map((r) => r.getBoundingClientRect().height));
+	expect(heights.filter((height) => !Number.isInteger(height))).toEqual([]);
 
 	await expectAccessibleInBothSchemes(page);
 });

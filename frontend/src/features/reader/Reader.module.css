@@ -119,6 +119,33 @@
 	margin-inline-start: auto;
 }
 
+/* The wide screen's toolbar never outgrows its pane: beside the list on a
+   tablet the pane is narrower than the buttons at their full size (44 px on
+   a touch screen), so they share its width, and "12 left" and the gaps go. */
+.paneToolbar {
+	& :is(a, button),
+	& > span {
+		flex-shrink: 1;
+		min-inline-size: 0;
+	}
+}
+
+@container (width < 34rem) {
+	.paneToolbar {
+		gap: 0;
+		padding-inline: var(--space-2);
+
+		& > span {
+			gap: 0;
+			margin-inline-end: 0;
+		}
+
+		& .left {
+			display: none;
+		}
+	}
+}
+
 /* The phone's bottom bar, over the article's end, hides while it scrolls
    on. */
 .bottomBar {

@@ -84,6 +84,23 @@ test("a dialog keeps focus inside and returns it to its trigger", async ({
 	await expect(trigger).toBeFocused();
 });
 
+// iOS Safari zooms the page into a focused field whose text is under 16 px,
+// and Safari draws a search box its own way unless told not to.
+test("text fields are 16 px on a touch screen and never the browser's own look", async ({
+	page,
+	isMobile,
+}) => {
+	await page.goto("/ui-kit.html");
+	const search = page.getByRole("searchbox", { name: "Search articles" });
+	for (const field of [
+		search,
+		page.getByRole("textbox", { name: "Username" }),
+	]) {
+		await expect(field).toHaveCSS("font-size", isMobile ? "16px" : "13px");
+	}
+	await expect(search).toHaveCSS("appearance", "none");
+});
+
 test("a select changes its value from the keyboard", async ({ page }) => {
 	await page.goto("/ui-kit.html");
 	const select = page.getByRole("button", { name: /Check for new articles/ });

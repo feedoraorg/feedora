@@ -13,6 +13,12 @@
 
 .input {
 	padding-inline-start: 34px;
+	/* Safari draws a search box its own way, with padding of its own. */
+	appearance: none;
+
+	&::-webkit-search-decoration {
+		appearance: none;
+	}
 
 	/* Escape clears the box; the browser's own clear button would be a second,
 	   unlabeled control. */
