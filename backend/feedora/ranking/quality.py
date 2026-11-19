@@ -5,9 +5,9 @@ stories, printed by `feedora ranking-quality` for the maintainer's checks.
 A story, as Top lists it, is counted once: its best `first_score`, the week
 its first article was seen (weeks start on Monday in the app's time zone), and
 read if one of its articles was. Read means opened in the reader and not
-bounced (< 10 s and < 30% of its expected time, as for the ranking labels); an
-article whose text was removed counts as read once opened. Hidden articles are
-left out. The top 10% of a week are its best stories, at least one.
+bounced (< 10 s and < 30% of its expected time); an article whose text was
+removed counts as read once opened. Hidden articles are left out. The top 10%
+of a week are its best stories, at least one.
 """
 
 import json

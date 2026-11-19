@@ -12,8 +12,7 @@ from feedora.items.reader import expected_seconds
 from feedora.ranking.labels import Label, ranking_labels
 from feedora.ranking.resets import implicit_since
 
-# 1,650 letters: 100 s at 990 a minute, so a read needs 30 s and a bounce
-# stays under 10 s.
+# 1,650 letters: 100 s at 990 a minute, so a read needs 30 s.
 TEXT = "abcdefghij " * 165
 LATER = NOW + timedelta(hours=1)
 
@@ -79,8 +78,9 @@ def test_each_signal_gives_its_label_and_weight(db, article):
     disliked = article(feedback=-1, feedback_at=NOW)
     asked = article(ai_action_at=NOW)
     read = article(read_seconds=30, read_seconds_at=NOW)
-    bounced = article(read_seconds=9, read_seconds_at=NOW)
-    # Between the two verdicts: neither read nor a bounce.
+    # A quick look, as when stepping through articles, teaches nothing.
+    article(read_seconds=6, read_seconds_at=NOW)
+    # Short of a read.
     article(read_seconds=20, read_seconds_at=NOW)
     # Under 20 s, though over 30% of a short text.
     article(text="Short.", read_seconds=15, read_seconds_at=NOW)
@@ -94,7 +94,6 @@ def test_each_signal_gives_its_label_and_weight(db, article):
         disliked: (False, 1.0),
         asked: (True, 0.6),
         read: (True, 0.5),
-        bounced: (False, 0.3),
         titled: (True, 0.5),
     }
 
@@ -199,8 +198,8 @@ def test_a_signal_after_a_reset_counts(db, article):
 
 
 def test_reading_time_of_an_article_opened_before_a_reset_never_counts(db, article):
-    # 50 s before the reset, then a 2 s visit after it: neither a read nor
-    # a bounce of its own.
+    # 50 s before the reset, then a 2 s visit after it: the 52 s would read
+    # it.
     article(read_at=NOW, read_seconds=52, read_seconds_at=LATER)
     db.execute(
         "INSERT INTO settings (user_id, key, value_json)"

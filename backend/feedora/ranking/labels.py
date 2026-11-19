@@ -5,10 +5,10 @@ their signals.
 - 👍 is 1 and 👎 is 0, weight 1.0.
 - A user-initiated AI action is 1, weight 0.6.
 - Read (≥ 30% of the expected time and ≥ 20 s) is 1, weight 0.5.
-- A bounce (< 10 s and < 30%) is 0, weight 0.3.
 
-The last three count with reading activity on, after `implicit_since`;
-reading time only for an article first opened after it.
+The last two count with reading activity on, after `implicit_since`; reading
+time only for an article first opened after it. A quick look gives no label:
+stepping through articles is triage, not a dislike, and 👎 says no.
 Explicit beats AI action, which beats reading time; an AI action that doesn't
 count leaves the reading time next in line. Each weight halves every year of
 the signal's age.
@@ -25,7 +25,7 @@ from feedora.ranking.resets import implicit_since
 
 HALF_LIFE_DAYS = 365
 
-# The first signal that counts, by precedence, then the reading verdicts. The
+# The first signal that counts, by precedence, then the read verdict. The
 # expected time is computed once, only for articles whose reading time decides.
 _LABELS = """
 WITH signals AS MATERIALIZED (
@@ -50,7 +50,7 @@ reading AS MATERIALIZED (
             (SELECT content_md_z FROM item_texts WHERE item_id = i.id)) AS expected
     FROM signals s JOIN items i ON i.id = s.item_id
     WHERE s.feedback IS NULL AND s.ai_action_at IS NULL
-        AND s.read_seconds IS NOT NULL
+        AND s.read_seconds >= 20
         -- Without its text, its expected time is unknown.
         AND i.text_removed_at IS NULL
 )
@@ -62,9 +62,6 @@ WHERE feedback IS NULL AND ai_action_at IS NOT NULL
 UNION ALL
 SELECT item_id, 1, 0.5, read_seconds_at FROM reading
 WHERE read_seconds >= 20 AND read_seconds >= 0.3 * expected
-UNION ALL
-SELECT item_id, 0, 0.3, read_seconds_at FROM reading
-WHERE read_seconds < 10 AND read_seconds < 0.3 * expected
 """
 
 
