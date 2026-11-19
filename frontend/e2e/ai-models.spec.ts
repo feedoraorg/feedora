@@ -11,6 +11,21 @@ import { expectAccessibleInBothSchemes } from "./axe";
 import { DEFAULT_SETTINGS, serveStatus } from "./status";
 
 /** Serves the settings from `stored` over the defaults, recording each change. */
+/** The Model box of `group`, scrolled into view first and the scroll's events
+    let through: Playwright's own scroll right before a click fires a late
+    scroll event that closes the list the focus just opened. */
+async function modelBox(page: Page, group: Locator) {
+	const model = group.getByRole("combobox", { name: "Model" });
+	await model.scrollIntoViewIfNeeded();
+	await page.evaluate(
+		() =>
+			new Promise((resolve) =>
+				requestAnimationFrame(() => requestAnimationFrame(resolve)),
+			),
+	);
+	return model;
+}
+
 async function open(
 	page: Page,
 	stored: Partial<Settings> = {},
@@ -100,19 +115,47 @@ test("Enter that confirms an input method saves no language code", async ({
 	});
 });
 
-test("Automatic summaries are off by default and saved at once", async ({
+test("Automatic summaries are off by default, and a daily number turns them on", async ({
 	page,
 }) => {
 	const { changes, section } = await open(page);
-	const auto = section.getByRole("switch", { name: "Automatic summaries" });
-	await expect(auto).not.toBeChecked();
+	const auto = section.getByRole("button", { name: /Automatic summaries/ });
+	await expect(auto).toContainText("Off");
 	await expect(section).toContainText(
-		"one per story. Each one is a paid call.",
+		"one per story, up to the number a day you choose.",
 	);
-	await auto.press("Space");
-	await expect(auto).toBeChecked();
-	await expect.poll(() => changes).toEqual([{ automatic_summaries: true }]);
+	await auto.click();
+	await page.getByRole("option", { name: "50 a day", exact: true }).click();
+	await expect(auto).toContainText("50 a day");
+	await expect
+		.poll(() => changes)
+		.toEqual([{ automatic_summaries: true, automatic_summaries_per_day: 50 }]);
 	await expectAccessibleInBothSchemes(page, { screenshot: "auto-summaries" });
+	await auto.click();
+	await page.getByRole("option", { name: "Off", exact: true }).click();
+	await expect(auto).toContainText("Off");
+	await expect
+		.poll(() => changes)
+		.toEqual([
+			{ automatic_summaries: true, automatic_summaries_per_day: 50 },
+			{ automatic_summaries: false },
+		]);
+});
+
+test("Automatic summaries show their stored daily number when on", async ({
+	page,
+}) => {
+	const { section } = await open(page, {
+		automatic_summaries: true,
+		automatic_summaries_per_day: 10,
+	});
+	const auto = section.getByRole("button", { name: /Automatic summaries/ });
+	await expect(auto).toContainText("10 a day");
+	await auto.click();
+	await page
+		.getByRole("option", { name: "No daily limit", exact: true })
+		.click();
+	await expect(auto).toContainText("No daily limit");
 });
 
 test("Show the model is off by default and remembered on this device", async ({
@@ -269,7 +312,7 @@ test("Text generation takes a provider, a listed model and its details", async (
 
 	await provider.click();
 	await page.getByRole("option", { name: "OpenAI" }).click();
-	const model = text.getByRole("combobox", { name: "Model" });
+	const model = await modelBox(page, text);
 	await model.fill("MINI");
 	await page.getByRole("option", { name: "gpt-5-mini" }).click();
 	await expect.poll(() => sent.length).toBe(1);
@@ -335,7 +378,7 @@ test("Chat is the same as Text generation until it gets a provider", async ({
 	await provider.click();
 	await page.getByRole("option", { name: "OpenAI" }).click();
 	// Any name, not only a listed one.
-	const model = chat.getByRole("combobox", { name: "Model" });
+	const model = await modelBox(page, chat);
 	await model.fill("my-own-model");
 	await model.press("Enter");
 	await expect(chat.getByLabel("Max input tokens")).toHaveValue("32000");
@@ -371,7 +414,7 @@ test("a suggestion picked with the keyboard is saved once", async ({
 	const text = section.getByRole("region", { name: "Text generation" });
 	await text.getByRole("button", { name: /Provider/ }).click();
 	await page.getByRole("option", { name: "OpenAI" }).click();
-	const model = text.getByRole("combobox", { name: "Model" });
+	const model = await modelBox(page, text);
 	await model.fill("mini");
 	await model.press("ArrowDown");
 	await model.press("Enter");
@@ -394,7 +437,7 @@ test("Enter that confirms an input method saves no model", async ({ page }) => {
 	const chat = section.getByRole("region", { name: "Chat" });
 	await chat.getByRole("button", { name: /Provider/ }).click();
 	await page.getByRole("option", { name: "OpenAI" }).click();
-	const model = chat.getByRole("combobox", { name: "Model" });
+	const model = await modelBox(page, chat);
 	await model.fill("my-own");
 	await composingEnter(model);
 	await model.fill("my-own-model");
@@ -421,7 +464,7 @@ test("a picked model closes the list, and Clear empties the field", async ({
 	const text = section.getByRole("region", { name: "Text generation" });
 	await text.getByRole("button", { name: /Provider/ }).click();
 	await page.getByRole("option", { name: "OpenAI" }).click();
-	const model = text.getByRole("combobox", { name: "Model" });
+	const model = await modelBox(page, text);
 	await model.click();
 	await page.getByRole("option", { name: "gpt-5-mini" }).click();
 	await expect(model).toHaveValue("gpt-5-mini");
@@ -487,7 +530,7 @@ test("the list reaches every model of a long one, rendering only some", async ({
 	const text = section.getByRole("region", { name: "Text generation" });
 	await text.getByRole("button", { name: /Provider/ }).click();
 	await page.getByRole("option", { name: "OpenAI" }).click();
-	const model = text.getByRole("combobox", { name: "Model" });
+	const model = await modelBox(page, text);
 	const list = page.getByRole("listbox");
 	const last = page.getByRole("option", { name: "vendor/model-399" });
 
@@ -520,7 +563,7 @@ test("a listed limit under the lowest one doesn't block other saves", async ({
 	const text = section.getByRole("region", { name: "Text generation" });
 	await text.getByRole("button", { name: /Provider/ }).click();
 	await page.getByRole("option", { name: "OpenAI" }).click();
-	await text.getByRole("combobox", { name: "Model" }).fill("tiny");
+	await (await modelBox(page, text)).fill("tiny");
 	await page.getByRole("option", { name: "tiny" }).click();
 	const limit = text.getByLabel("Max input tokens");
 	await expect(limit).toHaveValue("2048");

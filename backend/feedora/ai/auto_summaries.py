@@ -8,15 +8,17 @@ story is above the user's relevance floor and has no summary in the output
 language yet; one per story, the member with the most text, if that is at least
 MIN_CHARS long. One summary per pass.
 
-A permanent provider error (a bad key, a spending limit, an unknown model, a
-refused or too long request) pauses the loop until the text model or its
-provider changes. A rate limit waits for the provider; another failure is the
+At most the daily limit's calls go in any 24 hours. A permanent provider error (a
+bad key, a spending limit, an unknown model, a refused or too long request)
+pauses the loop until the text model or its provider changes, or the setting is
+switched off and on. A rate limit waits for the provider; another failure is the
 pass's error, tried again later, except an answer cut short or unreadable,
-which leaves that article out until Feedora restarts or the text model or its
-provider changes; three in a row pause the loop like a permanent error, since
-the setting is then the likely cause. A rate limit without
-Retry-After waits a minute, and the client's own backoff holds background calls
-meanwhile. The calls go behind the reader's own and are never a ranking signal.
+which leaves that article out until Feedora restarts, the text model or its
+provider changes or the setting is switched on again; three in a row pause
+the loop like a permanent error, since the setting is then the likely cause. A
+rate limit without Retry-After waits a minute, and the client's own backoff
+holds background calls meanwhile. The calls go behind the reader's own and are
+never a ranking signal.
 
 An article has one summary, so this assumes one user, or users sharing an
 output language: Feedora has a single user until multi-user lands.
@@ -42,7 +44,7 @@ from feedora.ai.tasks import SUMMARY, answer_text
 from feedora.core.db import db_time
 from feedora.core.jobs import Pass
 from feedora.core.problems import Problem
-from feedora.core.settings import automatic_summaries
+from feedora.core.settings import automatic_summaries, automatic_summaries_per_day
 from feedora.items.extraction import plain_text
 from feedora.items.storage import decompress
 from feedora.ranking.scores import STORY_SCORE, relevance_floor
@@ -75,6 +77,10 @@ UNUSABLE = "ai_unusable_answers"
 # A failed pass is tried again after 1 minute, then twice as long each time, up
 # to an hour.
 MAX_RETRY_AFTER_ERROR = 3600.0
+# The period of the daily limit (the setting automatic_summaries_per_day): a
+# first run, or one after Delete AI outputs, spreads over days instead of a
+# burst of paid calls.
+LIMIT_PERIOD = timedelta(hours=24)
 # The rules, in the order an article is checked, as the skip counts name them.
 RULES = ("read", "failed", "below_floor", "summarized", "same_story", "too_short")
 
@@ -89,12 +95,14 @@ class Paused:
 
 class AutoSummaryLoop:
     """The pass of the `auto-summary` job, on the app's writer connection. Its
-    `paused` and `skipped` (articles of the last pass left out, per rule) are
-    for the System page."""
+    `paused`, `limited_until` (when the daily limit lets the next call go) and
+    `skipped` (articles of the last pass left out, per rule) are for the System
+    page."""
 
     def __init__(self, state: State) -> None:
         self._state = state
         self.paused: Paused | None = None
+        self.limited_until: datetime | None = None
         self.skipped: dict[str, int] = dict.fromkeys(RULES, 0)
         self._failed: set[int] = set()
         # Unusable answers since the last stored summary.
@@ -110,6 +118,8 @@ class AutoSummaryLoop:
 
     async def run_pass(self) -> Pass:
         db = self._db
+        # Set again below, once the loop would call.
+        self.limited_until = None
         if not automatic_summaries(db):
             return Pass()
         setting = _setting(db)
@@ -128,6 +138,10 @@ class AutoSummaryLoop:
         found = self._eligible()
         if not found:
             return Pass()
+        self.limited_until = self._limit_until()
+        if self.limited_until is not None:
+            wait = (self.limited_until - datetime.now(UTC)).total_seconds()
+            return Pass(backlog=len(found), next_check=max(wait, 1.0))
         user_id, item_id = found[0]
         try:
             await self._summarize(user_id, item_id)
@@ -139,6 +153,31 @@ class AutoSummaryLoop:
             return self._failure(error, item_id, setting, len(found))
         self._unusable = 0
         return Pass(backlog=len(found) - 1, next_check=0)
+
+    def resume(self) -> None:
+        """Switched off and on: a pause ends and the articles left out are
+        tried again, as the user may have fixed the cause, such as topping up
+        their credit."""
+        self.paused = None
+        self._failed.clear()
+        self._unusable = 0
+
+    def _limit_until(self) -> datetime | None:
+        """When the next automatic call may go, if as many calls as the daily
+        limit went in the last 24 hours: 24 hours after the oldest of them."""
+        limit = automatic_summaries_per_day(self._db)
+        if limit == 0:
+            # No limit.
+            return None
+        since = db_time(datetime.now(UTC) - LIMIT_PERIOD)
+        row = self._db.execute(
+            "SELECT created_at FROM llm_usage WHERE automatic AND created_at > ?"
+            " ORDER BY created_at DESC LIMIT 1 OFFSET ?",
+            (since, limit - 1),
+        ).fetchone()
+        if row is None:
+            return None
+        return datetime.fromisoformat(row[0]) + LIMIT_PERIOD
 
     def _failure(
         self, error: Problem, item_id: int, setting: tuple, backlog: int
@@ -208,6 +247,7 @@ class AutoSummaryLoop:
                 usage=usage,
                 item_id=item_id,
                 priority=Priority.BACKGROUND,
+                automatic=True,
             )
         ) as deltas:
             async for delta in deltas:

@@ -11,7 +11,7 @@ from articles import add_item, add_source, hide, set_state, set_text
 
 from feedora.ai.auto_summaries import MIN_CHARS, AutoSummaryLoop
 from feedora.ai.client import Client, ProviderError
-from feedora.core.db import transaction
+from feedora.core.db import db_time, transaction
 
 FIXTURES = Path(__file__).parent / "fixtures" / "ai"
 LONG = "Une phrase sur la loi votée mardi au parlement. " * 40
@@ -264,7 +264,12 @@ def test_a_server_error_fails_the_pass(run, app):
 
 
 @pytest.mark.parametrize(
-    "change", [{"automatic_summaries": True}, {"ai_output_language": "interface"}]
+    "change",
+    [
+        {"automatic_summaries": True},
+        {"automatic_summaries_per_day": 50},
+        {"ai_output_language": "interface"},
+    ],
 )
 def test_a_settings_change_wakes_the_loop(run, app, asgi_get, change):
     async def body(db, headers):
@@ -425,3 +430,176 @@ def test_a_setting_change_tries_the_failed_articles_again(run, app):
     first, second, before, done = run(body)
     assert before == (None, 2)
     assert done == [first, second, first, second]
+
+
+# The daily limit
+
+DAILY_LIMIT = 25  # The default.
+
+
+def used(db, ago, automatic=True):
+    """A summary call `ago` back, automatic or asked for."""
+    db.execute(
+        "INSERT INTO llm_usage (task, model, tokens_in, tokens_out, created_at,"
+        " automatic) VALUES ('summary', 'm', 1, 1, ?, ?)",
+        (db_time(datetime.now(UTC) - ago), automatic),
+    )
+
+
+def test_an_automatic_call_is_recorded_as_one(run, app):
+    async def body(db, headers):
+        loop = set_up(app, db, answering())
+        article(db, add_source(db), 1)
+        await until_idle(loop)
+        return db.execute("SELECT automatic FROM llm_usage").fetchall()
+
+    assert run(body) == [(1,)]
+
+
+def test_the_daily_limit_waits_for_the_oldest_call_to_age_out(run, app):
+    async def body(db, headers):
+        requests = []
+        loop = set_up(app, db, answering(requests))
+        article(db, add_source(db), 1)
+        # The oldest of the last DAILY_LIMIT went 23 hours ago.
+        used(db, timedelta(hours=23))
+        for minutes in range(DAILY_LIMIT - 1):
+            used(db, timedelta(minutes=minutes))
+        # Older than a day, or asked for: they don't count.
+        used(db, timedelta(hours=25))
+        used(db, timedelta(minutes=1), automatic=False)
+        done = await loop.run_pass()
+        return requests, done, loop.limited_until
+
+    requests, done, until = run(body)
+    assert requests == []
+    assert done.backlog == 1
+    assert 3500 < done.next_check <= 3600
+    assert timedelta(minutes=59) < until - datetime.now(UTC) <= timedelta(hours=1)
+
+
+def test_under_the_daily_limit_the_calls_go_on(run, app):
+    async def body(db, headers):
+        loop = set_up(app, db, answering())
+        article(db, add_source(db), 1)
+        for minutes in range(DAILY_LIMIT - 1):
+            used(db, timedelta(minutes=minutes))
+        await until_idle(loop)
+        return loop.limited_until, len(summarized(db))
+
+    # The one call left today.
+    assert run(body) == (None, DAILY_LIMIT)
+
+
+def test_calls_older_than_a_day_leave_the_daily_limit(run, app):
+    async def body(db, headers):
+        loop = set_up(app, db, answering())
+        article(db, add_source(db), 1)
+        for minutes in range(DAILY_LIMIT - 1):
+            used(db, timedelta(minutes=minutes))
+        for hours in (25, 30):
+            used(db, timedelta(hours=hours))
+        await until_idle(loop)
+        return loop.limited_until, len(summarized(db))
+
+    assert run(body) == (None, DAILY_LIMIT + 2)
+
+
+def test_the_daily_limit_shows_only_while_the_loop_would_call(run, app):
+    async def body(db, headers):
+        loop = set_up(app, db, answering())
+        article(db, add_source(db), 1)
+        for minutes in range(DAILY_LIMIT):
+            used(db, timedelta(minutes=minutes))
+        await loop.run_pass()
+        limited = loop.limited_until is not None
+        # The text model removed meanwhile.
+        db.execute("DELETE FROM ai_models")
+        await loop.run_pass()
+        return limited, loop.limited_until
+
+    assert run(body) == (True, None)
+
+
+def test_switching_off_and_on_resumes_a_pause(run, app, asgi_get):
+    async def body(db, headers):
+        loop = set_up(app, db, answering(status=402, body=b"{}"))
+        app.state.auto_summaries = loop
+        app.state.jobs.wake = lambda job: None
+        source = add_source(db)
+        article(db, source, 1)
+        await loop.run_pass()
+        paused = loop.paused is not None
+        # Credit topped up, then the setting switched off and on.
+        app.state.ai_client = Client(transport=httpx2.MockTransport(answering()))
+        for on in (False, True):
+            await asgi_get(
+                app,
+                "/api/settings",
+                {**headers, "content-type": "application/json"},
+                method="PATCH",
+                content=json.dumps({"automatic_summaries": on}).encode(),
+            )
+        await until_idle(loop)
+        return paused, loop.paused, len(summarized(db))
+
+    assert run(body) == (True, None, 1)
+
+
+def test_saving_the_setting_on_again_keeps_a_pause(run, app, asgi_get):
+    async def body(db, headers):
+        loop = set_up(app, db, answering(status=402, body=b"{}"))
+        app.state.auto_summaries = loop
+        app.state.jobs.wake = lambda job: None
+        article(db, add_source(db), 1)
+        await loop.run_pass()
+        await asgi_get(
+            app,
+            "/api/settings",
+            {**headers, "content-type": "application/json"},
+            method="PATCH",
+            content=json.dumps({"automatic_summaries": True}).encode(),
+        )
+        return loop.paused is not None
+
+    assert run(body) is True
+
+
+def test_the_daily_limit_is_the_setting(run, app):
+    async def body(db, headers):
+        requests = []
+        loop = set_up(app, db, answering(requests))
+        db.execute(
+            "INSERT INTO settings (user_id, key, value_json)"
+            " VALUES (NULL, 'automatic_summaries_per_day', '5')"
+        )
+        article(db, add_source(db), 1)
+        for minutes in range(5):
+            used(db, timedelta(minutes=minutes))
+        limited = await loop.run_pass()
+        db.execute(
+            "UPDATE settings SET value_json = '10'"
+            " WHERE key = 'automatic_summaries_per_day'"
+        )
+        await until_idle(loop)
+        return limited.next_check > 3600, requests
+
+    held, requests = run(body)
+    assert held
+    assert len(requests) == 1
+
+
+def test_no_daily_limit_lets_every_call_go(run, app):
+    async def body(db, headers):
+        loop = set_up(app, db, answering())
+        db.execute(
+            "INSERT INTO settings (user_id, key, value_json)"
+            " VALUES (NULL, 'automatic_summaries_per_day', '0')"
+        )
+        article(db, add_source(db), 1)
+        for minutes in range(100):
+            used(db, timedelta(minutes=minutes))
+        await until_idle(loop)
+        return loop.limited_until, len(summarized(db))
+
+    assert run(body) == (None, 101)

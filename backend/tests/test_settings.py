@@ -26,6 +26,7 @@ DEFAULTS = {
     "hour_cycle": "auto",
     "ai_output_language": "interface",
     "automatic_summaries": False,
+    "automatic_summaries_per_day": 25,
 }
 
 
@@ -123,6 +124,7 @@ def test_user_settings_are_each_users_and_instance_settings_shared(run, app, asg
         {"fetch_interval_minutes": "30"},
         {"fetch_interval_minutes": True},
         {"keep_text_days": 100},
+        {"automatic_summaries_per_day": 7},
         {"interface_language": "xx"},
         {"region": "fr"},
         {"region": "FRA"},

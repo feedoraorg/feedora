@@ -6,6 +6,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 ### Changed
 
+- Automatic summaries write at most a set number of summaries a day, your top articles first (Settings > AI models & usage > Automatic summaries is now one choice: Off, 5, 10, 25, 50 or 100 a day, or No daily limit), so switching them on, or using Delete AI outputs with them on, no longer sends a burst of a hundred paid calls at once. The System page says "Daily limit reached" and when the next one comes. After a pause, such as a spending limit, switching them off and on resumes them.
 - Search by Best match adds only articles close in meaning to the query, ranked as topics are, instead of always the 100 nearest: a query about nothing in your articles can come back empty again ("No articles match").
 - On a narrow list (a phone, or beside the sidebar on desktop), Mark all as read and Source details, Edit search or Edit topic move into a ⋯ menu and the title is set a size smaller, so that a topic's or a source's name is no longer cut to a few letters ("Vide…"). Shift+A still marks all as read.
 - A new topic picks far fewer articles, and better ones: what every article shares, such as a site's style, no longer counts toward a topic, so a Cybersecurity topic no longer takes in outage news or tech business. Existing topics are retagged once after the update; the articles you confirmed or removed set their threshold again.

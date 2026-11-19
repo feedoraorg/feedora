@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useLocale } from "react-aria-components";
 import type { Settings } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
 import { isComposingPress } from "../../lib/keys";
@@ -7,6 +8,7 @@ import { Switch } from "../../ui/Switch";
 import { TextField } from "../../ui/TextField";
 import { Group, Row } from "../settings/Rows";
 import rows from "../settings/Settings.module.css";
+import { SUMMARIES_PER_DAY, type SummariesPerDay } from "../settings/sections";
 import { useModelShown } from "../summary/SummaryCard";
 import { ModelSettingGroup, useModelSettings } from "./ModelSettingGroup";
 import {
@@ -31,6 +33,7 @@ export function ModelsSection({
 	const { settings: stored, save } = useModelSettings(onSaved);
 	const providers = useProviders().data;
 	const [isModelShown, setModelShown] = useModelShown();
+	const { locale } = useLocale();
 	return (
 		<>
 			<Group description={t("models.spending")}>
@@ -44,11 +47,37 @@ export function ModelsSection({
 					help={t("models.autoSummariesHelp")}
 				>
 					{(labels) => (
-						<Switch
+						<Select
 							{...labels}
-							isSelected={settings.automatic_summaries}
-							onChange={(automatic_summaries) =>
-								onChange({ automatic_summaries })
+							options={[
+								{ id: "off", label: t("models.autoOff") },
+								...SUMMARIES_PER_DAY.map((count) => ({
+									id: String(count),
+									label:
+										count === 0
+											? t("models.noLimit")
+											: t("models.perDay", {
+													count: count.toLocaleString(locale),
+												}),
+								})),
+							]}
+							value={
+								settings.automatic_summaries
+									? String(settings.automatic_summaries_per_day)
+									: "off"
+							}
+							onChange={(id) =>
+								onChange(
+									id === "off"
+										? { automatic_summaries: false }
+										: {
+												automatic_summaries: true,
+												// Ids come from SUMMARIES_PER_DAY.
+												automatic_summaries_per_day: Number(
+													id,
+												) as SummariesPerDay,
+											},
+								)
 							}
 						/>
 					)}

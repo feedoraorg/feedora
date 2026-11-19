@@ -27,6 +27,14 @@ export const FETCH_INTERVALS = [
 	15, 30, 60, 120, 360, 720,
 ] as const satisfies readonly FetchInterval[];
 
+export type SummariesPerDay = Settings["automatic_summaries_per_day"];
+
+/** The daily limits of automatic summaries offered, No limit (0) last: every
+    one the API accepts. */
+export const SUMMARIES_PER_DAY = [
+	5, 10, 25, 50, 100, 0,
+] as const satisfies readonly SummariesPerDay[];
+
 export type KeepTextDays = Settings["keep_text_days"];
 
 /** The periods old read articles keep their text, in days, Forever (0) first:

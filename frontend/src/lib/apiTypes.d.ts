@@ -38,6 +38,7 @@ export type Asked = {
 
 export type AutoSummaries = {
 	paused: AutoSummaryPause | null;
+	limited_until: string | null;
 	skipped: { [key: string]: number };
 };
 
@@ -515,6 +516,7 @@ export type Settings = {
 	keep_text_days: 0 | 182 | 365 | 730;
 	ai_output_language: "interface" | OutputLanguage;
 	automatic_summaries: boolean;
+	automatic_summaries_per_day: 0 | 5 | 10 | 25 | 50 | 100;
 	theme: "system" | "light" | "dark";
 	reader_size: "s" | "m" | "l";
 	use_reading_activity: boolean;
@@ -528,6 +530,7 @@ export type SettingsChange = {
 	keep_text_days?: 0 | 182 | 365 | 730 | null;
 	ai_output_language?: "interface" | OutputLanguage | null;
 	automatic_summaries?: boolean | null;
+	automatic_summaries_per_day?: 0 | 5 | 10 | 25 | 50 | 100 | null;
 	theme?: "system" | "light" | "dark" | null;
 	reader_size?: "s" | "m" | "l" | null;
 	use_reading_activity?: boolean | null;

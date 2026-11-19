@@ -58,6 +58,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	hour_cycle: "auto",
 	ai_output_language: "interface",
 	automatic_summaries: false,
+	automatic_summaries_per_day: 25,
 };
 
 /** The rule a new database starts with. */

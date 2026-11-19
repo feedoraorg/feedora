@@ -7,6 +7,7 @@ import {
 	isShorter,
 	KEEP_TEXT_DAYS,
 	SECTIONS,
+	SUMMARIES_PER_DAY,
 	sectionOf,
 } from "./sections";
 
@@ -62,4 +63,19 @@ test("offers every period the API accepts and asks only before a shorter one", (
 	expect(isShorter(182, 365)).toBe(false);
 	expect(isShorter(365, 0)).toBe(false);
 	expect(isShorter(365, 365)).toBe(false);
+});
+
+test("offers every daily limit of automatic summaries the API accepts", () => {
+	// A missing limit fails to compile: every key of the record is required.
+	const offered: Record<Settings["automatic_summaries_per_day"], true> = {
+		0: true,
+		5: true,
+		10: true,
+		25: true,
+		50: true,
+		100: true,
+	};
+	expect(SUMMARIES_PER_DAY.map(String).sort()).toEqual(
+		Object.keys(offered).sort(),
+	);
 });

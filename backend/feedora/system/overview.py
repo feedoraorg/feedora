@@ -77,6 +77,8 @@ class AutoSummaryPause(BaseModel):
 
 class AutoSummaries(BaseModel):
     paused: AutoSummaryPause | None
+    # When the daily limit lets the next call go, while it holds them.
+    limited_until: datetime | None
     # The articles of the last 7 days the last pass left out, per rule: read,
     # failed (an answer cut short or empty), below_floor, summarized,
     # same_story, too_short.
@@ -152,6 +154,7 @@ def _auto_summaries(request: Request) -> AutoSummaries:
         paused=None
         if paused is None
         else AutoSummaryPause(code=paused.code, detail=paused.detail),
+        limited_until=loop.limited_until,
         skipped=loop.skipped,
     )
 

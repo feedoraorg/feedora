@@ -29,10 +29,12 @@ async def call(
     usage: Usage,
     item_id: int | None = None,
     priority: Priority = Priority.USER,
+    automatic: bool = False,
 ) -> AsyncGenerator[str]:
     """The answer's text as it comes, on the writer connection `db`. Close it
     with `contextlib.aclosing`; `usage`, new for each call, then holds what
-    was used."""
+    was used. An `automatic` call is one no person asked for, such as an
+    automatic summary."""
     if usage != Usage():
         raise ValueError("Each call needs a new Usage")
     try:
@@ -44,7 +46,7 @@ async def call(
     finally:
         if usage.accepted:
             try:
-                _record(db, task, target, item_id, usage)
+                _record(db, task, target, item_id, usage, automatic)
             except sqlite3.Error as error:
                 # The answer was delivered, or its stop or error must go on.
                 log.error(
@@ -73,11 +75,13 @@ def _record(
     target: Target,
     item_id: int | None,
     usage: Usage,
+    automatic: bool,
 ) -> None:
     with transaction(db):
         db.execute(
             "INSERT INTO llm_usage (task, provider_id, model, item_id, tokens_in,"
-            " tokens_out, cost, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            " tokens_out, cost, created_at, automatic)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 task.name,
                 target.provider_id,
@@ -87,5 +91,6 @@ def _record(
                 usage.tokens_out,
                 usage.cost,
                 db_time(datetime.now(UTC)),
+                automatic,
             ),
         )

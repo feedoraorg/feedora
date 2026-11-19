@@ -34,6 +34,9 @@ FetchInterval = Literal[15, 30, 60, 120, 360, 720]
 # How long old read articles keep their text, in days: 0 for Forever, else
 # about 6 months, 1 year or 2 years (items/retention.py).
 KeepTextDays = Literal[0, 182, 365, 730]
+# The most automatic summaries in any 24 hours (ai/auto_summaries.py), 0 for
+# no limit.
+AutoSummariesPerDay = Literal[0, 5, 10, 25, 50, 100]
 Theme = Literal["system", "light", "dark"]
 # The reader's three text sizes.
 ReaderSize = Literal["s", "m", "l"]
@@ -97,6 +100,7 @@ class Settings(BaseModel):
     ai_output_language: AiOutputLanguage = "interface"
     # Top articles summarized in the background (ai/auto_summaries.py).
     automatic_summaries: bool = False
+    automatic_summaries_per_day: AutoSummariesPerDay = 25
     # The signed-in user's.
     theme: Theme = "system"
     reader_size: ReaderSize = "m"
@@ -115,6 +119,7 @@ INSTANCE_KEYS = frozenset(
         "keep_text_days",
         "ai_output_language",
         "automatic_summaries",
+        "automatic_summaries_per_day",
     }
 )
 USER_KEYS = frozenset(Settings.model_fields) - INSTANCE_KEYS
@@ -129,6 +134,7 @@ class SettingsChange(BaseModel):
     keep_text_days: KeepTextDays | None = None
     ai_output_language: AiOutputLanguage | None = None
     automatic_summaries: bool | None = None
+    automatic_summaries_per_day: AutoSummariesPerDay | None = None
     theme: Theme | None = None
     reader_size: ReaderSize | None = None
     use_reading_activity: bool | None = None
@@ -165,6 +171,10 @@ def keep_text_days(db: sqlite3.Connection) -> KeepTextDays:
 
 def automatic_summaries(db: sqlite3.Connection) -> bool:
     return _instance(db, "automatic_summaries")
+
+
+def automatic_summaries_per_day(db: sqlite3.Connection) -> AutoSummariesPerDay:
+    return _instance(db, "automatic_summaries_per_day")
 
 
 def _instance(db: sqlite3.Connection, key: str) -> Any:
@@ -229,15 +239,20 @@ async def change_settings(
     """Change some settings. Returns every setting after the change."""
     db = request.app.state.db.writer
     before = fetch_interval(db)
+    was_on = automatic_summaries(db)
     save_settings(db, session.user_id, body)
+    if not was_on and automatic_summaries(db):
+        # Switched off and on: a pause ends, as after a topped-up credit.
+        request.app.state.auto_summaries.resume()
     if fetch_interval(db) != before:
         request.app.state.jobs.wake(FETCH_JOB)
     if (
         body.automatic_summaries is not None
+        or body.automatic_summaries_per_day is not None
         or body.ai_output_language is not None
         or body.interface_language is not None
     ):
-        # Turned on, or the output language may have changed.
+        # Turned on, a new daily limit, or the output language may have changed.
         request.app.state.jobs.wake(AUTO_SUMMARY_JOB)
     if body.use_reading_activity is not None:
         # The labels from reading time and AI actions come or go.

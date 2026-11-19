@@ -203,3 +203,14 @@ def test_the_system_page_needs_a_session(run, app, asgi_get, problems):
         return await asgi_get(app, "/api/system")
 
     assert run(body).status == 401
+
+
+def test_automatic_summaries_say_until_when_the_daily_limit_holds(run, app, asgi_get):
+    async def body(db, headers):
+        before = (await get(app, asgi_get, headers))["auto_summaries"]
+        app.state.auto_summaries.limited_until = datetime(2026, 11, 6, 9, tzinfo=UTC)
+        return before, (await get(app, asgi_get, headers))["auto_summaries"]
+
+    before, after = run(body)
+    assert before["limited_until"] is None
+    assert after["limited_until"] == "2026-11-06T09:00:00Z"

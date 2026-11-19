@@ -71,7 +71,11 @@ export function SystemPage({ header }: { header: PageHeader }) {
 								data.loops.find((loop) => loop.name === "embed")?.backlog ?? 0
 							}
 						/>
-						<AiGroup prompts={data.prompts} auto={data.auto_summaries} />
+						<AiGroup
+							prompts={data.prompts}
+							auto={data.auto_summaries}
+							timeZone={timeZone}
+						/>
 					</>
 				)}
 				<DatabaseGroup />
@@ -276,13 +280,16 @@ function LocalAiGroup({
 function AiGroup({
 	prompts,
 	auto,
+	timeZone,
 }: {
 	prompts: PromptVersion[];
 	auto: AutoSummaries;
+	timeZone: string;
 }) {
 	const { locale } = useLocale();
 	const usage = useUsage();
-	const on = useSettings().data?.automatic_summaries;
+	const settings = useSettings().data;
+	const on = settings?.automatic_summaries;
 	const month = usage.data?.months[0];
 	const total = month && monthTotal(month);
 	return (
@@ -310,7 +317,13 @@ function AiGroup({
 			{on !== undefined && (
 				<Row
 					label={t("models.autoSummaries")}
-					help={autoHelp(on, auto, locale)}
+					help={autoHelp(
+						on,
+						auto,
+						settings?.automatic_summaries_per_day ?? 0,
+						timeZone,
+						locale,
+					)}
 				>
 					{() => (
 						<span className={on && auto.paused ? styles.bad : styles.value}>
@@ -319,7 +332,9 @@ function AiGroup({
 									? "system.autoOff"
 									: auto.paused
 										? "system.autoPaused"
-										: "system.autoOn",
+										: auto.limited_until
+											? "system.autoLimited"
+											: "system.autoOn",
 							)}
 						</span>
 					)}
@@ -343,16 +358,25 @@ function AiGroup({
 	);
 }
 
-/** Why automatic summaries are paused, else what their last pass left out. */
+/** Why automatic summaries are paused or held by their daily limit, else
+    what their last pass left out. */
 function autoHelp(
 	on: boolean,
-	{ paused, skipped }: AutoSummaries,
+	{ paused, limited_until, skipped }: AutoSummaries,
+	perDay: number,
+	timeZone: string,
 	locale: string,
 ): string | undefined {
 	if (!on) return undefined;
 	if (paused) {
 		return t("system.autoPausedHelp", {
 			error: problemMessage(paused.code, paused.detail, null),
+		});
+	}
+	if (limited_until) {
+		return t("system.autoLimitedHelp", {
+			count: perDay.toLocaleString(locale),
+			time: formatDate(limited_until, timeZone, locale),
 		});
 	}
 	const parts = SKIP_RULES.flatMap((rule) => {

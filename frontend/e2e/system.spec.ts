@@ -133,6 +133,7 @@ const OVERVIEW: SystemOverview = {
 	},
 	auto_summaries: {
 		paused: null,
+		limited_until: null,
 		skipped: {
 			read: 0,
 			failed: 0,
@@ -465,6 +466,7 @@ test("the System page shows why automatic summaries are paused, else what they l
 		...OVERVIEW,
 		auto_summaries: {
 			paused: { code: "ai_spending_limit", detail: "Spending limit." },
+			limited_until: null,
 			skipped: OVERVIEW.auto_summaries.skipped,
 		},
 	});
@@ -481,7 +483,8 @@ test("the System page shows why automatic summaries are paused, else what they l
 	await expect(ai).toContainText(
 		"Automatic summaries" +
 			"Your AI provider refused: spending limit or credit reached." +
-			" They resume once Text generation or its provider changes.Paused",
+			" They resume once Text generation or its provider changes," +
+			" or once you switch them off and on.Paused",
 	);
 	await settled(page);
 	await expectAccessibleInBothSchemes(page, {
@@ -502,6 +505,7 @@ test("the System page shows why automatic summaries are paused, else what they l
 		],
 		auto_summaries: {
 			paused: null,
+			limited_until: null,
 			skipped: {
 				read: 12,
 				failed: 3,
@@ -525,6 +529,34 @@ test("the System page shows why automatic summaries are paused, else what they l
 	await expectAccessibleInBothSchemes(page, {
 		screenshot: "system-auto-skipped",
 	});
+
+	await serveSystem(page, {
+		...OVERVIEW,
+		auto_summaries: {
+			...OVERVIEW.auto_summaries,
+			limited_until: "2026-11-06T09:30:00Z",
+		},
+	});
+	await page.route("/api/settings", (route) =>
+		route.fulfill({
+			json: {
+				...DEFAULT_SETTINGS,
+				automatic_summaries: true,
+				automatic_summaries_per_day: 10,
+			},
+		}),
+	);
+	await page.reload();
+	await expect(ai).toContainText(
+		"They write up to 10 summaries a day. The next one comes after Nov 6, 2026",
+	);
+	const limited = ai.getByText("Daily limit reached", { exact: true });
+	await expect(limited).toBeVisible();
+	await expect(limited).not.toHaveClass(/bad/);
+	await settled(page);
+	await expectAccessibleInBothSchemes(page, {
+		screenshot: "system-auto-limited",
+	});
 });
 
 test("the System page says only Off when automatic summaries are off", async ({
@@ -535,6 +567,7 @@ test("the System page says only Off when automatic summaries are off", async ({
 		...OVERVIEW,
 		auto_summaries: {
 			paused: { code: "ai_spending_limit", detail: "Spending limit." },
+			limited_until: null,
 			skipped: { ...OVERVIEW.auto_summaries.skipped, read: 3 },
 		},
 	});
