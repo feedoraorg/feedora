@@ -42,7 +42,7 @@ class SetupCode:
         return hmac.compare_digest(_digest(entered), self._digest)
 
 
-def issue_setup_code(db: Database, public_url: str) -> SetupCode | None:
+def issue_setup_code(db: Database, public_url: str | None) -> SetupCode | None:
     """At startup: a new code, logged, if no account exists yet; else None."""
     if account_exists(db.reader):
         return None
@@ -55,7 +55,8 @@ def issue_setup_code(db: Database, public_url: str) -> SetupCode | None:
     log.warning(
         "No account yet: open Feedora and create it with this one-time setup code",
         extra={
-            "fields": {"url": f"{public_url}/setup", "code": code},
+            # The page alone when the public URL isn't known.
+            "fields": {"url": f"{public_url or ''}/setup", "code": code},
             "stdout_only": True,
         },
     )

@@ -41,7 +41,7 @@ These environment variables configure the deployment; `.env.example` and `compos
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `FEEDORA_PUBLIC_URL` | required | The URL you open Feedora at, such as `https://feedora.example.com` |
+| `FEEDORA_PUBLIC_URL` | unset | The URL you open Feedora at, such as `https://feedora.example.com`. Optional: requests that change something must come from Feedora's own pages, which current browsers say on their own. Set it if you use an older browser and your reverse proxy doesn't pass on the `Host` header |
 | `FEEDORA_SECRET_KEY` | unset: Feedora generates `/data/secret.key` | Encrypts the AI provider keys stored in the database. If set, at least 32 characters, such as the output of `openssl rand -base64 32` |
 | `TZ` | `UTC` | The IANA time zone for schedules and dates, such as `Europe/Paris` |
 | `FEEDORA_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR` or `CRITICAL` |
@@ -55,7 +55,7 @@ Without `FEEDORA_SECRET_KEY`, Feedora writes 32 random bytes, in base64, to `/da
 
 ### Reverse proxy
 
-Put Feedora behind your reverse proxy, which terminates TLS and forwards to port 8080, and set `FEEDORA_PUBLIC_URL` to the URL you open it at, such as `https://feedora.example.com`. Until the 1.0 security review, keep it on a private network, for example behind a VPN. Docker publishes port 8080 on every interface of the host, past its firewall: if the proxy runs on the same host, outside Docker, change the port line to `"127.0.0.1:8080:8080"`.
+Put Feedora behind your reverse proxy, which terminates TLS and forwards to port 8080. Until the 1.0 security review, keep it on a private network, for example behind a VPN. Docker publishes port 8080 on every interface of the host, past its firewall: if the proxy runs on the same host, outside Docker, change the port line to `"127.0.0.1:8080:8080"`.
 
 ### Data and backups
 

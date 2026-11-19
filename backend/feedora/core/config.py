@@ -27,7 +27,8 @@ class ConfigError(Exception):
 
 @dataclass(frozen=True)
 class Config:
-    public_url: str
+    # None: requests are checked against their Host header (auth/origin.py).
+    public_url: str | None
     data_dir: Path
     host: str
     port: int
@@ -43,7 +44,7 @@ class Config:
 
 def load_config(env: Mapping[str, str]) -> Config:
     return Config(
-        public_url=_public_url(env.get("FEEDORA_PUBLIC_URL", "")),
+        public_url=_public_url(env.get("FEEDORA_PUBLIC_URL", "").strip()),
         data_dir=Path(env.get("FEEDORA_DATA_DIR") or "/data"),
         host=env.get("FEEDORA_HOST") or "0.0.0.0",
         port=_port(env.get("FEEDORA_PORT") or "8080"),
@@ -59,12 +60,9 @@ def load_config(env: Mapping[str, str]) -> Config:
     )
 
 
-def _public_url(value: str) -> str:
+def _public_url(value: str) -> str | None:
     if not value:
-        raise ConfigError(
-            "FEEDORA_PUBLIC_URL is required: the URL you open Feedora at, "
-            "e.g. https://feedora.example.com"
-        )
+        return None
     try:
         url = urlsplit(value)
         url.port  # noqa: B018  (raises ValueError on an invalid port)

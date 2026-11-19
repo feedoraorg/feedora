@@ -69,15 +69,21 @@ async def _post(asgi_get, app, body):
 
 
 def _logged_code(caplog):
+    fields = _logged_fields(caplog)
+    if fields is None:
+        return None
+    assert fields["url"] == "https://feedora.example.com/setup"
+    return fields["code"]
+
+
+def _logged_fields(caplog):
     lines = [r for r in caplog.records if r.name == "feedora.auth.setup"]
     if not lines:
         return None
     [record] = lines
     assert record.levelno == logging.WARNING
-    fields = record.fields
-    assert fields["url"] == "https://feedora.example.com/setup"
-    assert LOGGED_CODE.fullmatch(fields["code"])
-    return fields["code"]
+    assert LOGGED_CODE.fullmatch(record.fields["code"])
+    return record.fields
 
 
 def _setup(username="  Reader ", password="Feedora1"):
@@ -132,6 +138,22 @@ def test_setup_creates_the_admin_and_signs_in(env, run):
     stored = Path(env["FEEDORA_DATA_DIR"], FILE_NAME).read_bytes()
     assert code.encode() not in stored
     assert code.replace("-", "").encode() not in stored
+
+
+def test_without_a_public_url_the_log_names_the_setup_page(env, asgi_get, caplog):
+    del env["FEEDORA_PUBLIC_URL"]
+    app = create_app(load_config(env))
+
+    async def started():
+        async with app.router.lifespan_context(app):
+            fields = _logged_fields(caplog)
+            body = _setup()(fields["code"])
+            return fields, await _post(asgi_get, app, body)
+
+    with caplog.at_level(logging.INFO):
+        fields, reply = asyncio.run(started())
+    assert fields["url"] == "/setup"
+    assert reply.status == 204
 
 
 @pytest.mark.parametrize("variant", [str.lower, lambda c: c.replace("-", " ")])

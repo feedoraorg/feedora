@@ -56,10 +56,11 @@ def test_public_url_is_normalized_like_an_origin(url, origin):
     assert load_config({"FEEDORA_PUBLIC_URL": url}).public_url == origin
 
 
-@pytest.mark.parametrize("env", [{}, {"FEEDORA_PUBLIC_URL": ""}])
-def test_public_url_is_required(env):
-    with pytest.raises(ConfigError, match="FEEDORA_PUBLIC_URL is required"):
-        load_config(env)
+@pytest.mark.parametrize(
+    "env", [{}, {"FEEDORA_PUBLIC_URL": ""}, {"FEEDORA_PUBLIC_URL": " "}]
+)
+def test_public_url_is_optional(env):
+    assert load_config(env).public_url is None
 
 
 @pytest.mark.parametrize(

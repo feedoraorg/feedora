@@ -413,6 +413,129 @@ def test_unsafe_requests_from_feedora_pass(run, asgi_get, sign_in, headers):
     assert run(scenario).status == 204
 
 
+@pytest.mark.parametrize("public_url", [ORIGIN, None])
+@pytest.mark.parametrize(
+    ("headers", "status"),
+    [
+        ({"sec-fetch-site": "same-origin"}, 204),
+        # A bookmark or typed URL: the person's own action.
+        ({"sec-fetch-site": "none"}, 204),
+        # A sibling site of the same domain, which SameSite cookies let through.
+        ({"sec-fetch-site": "same-site", "origin": ORIGIN}, 403),
+        ({"sec-fetch-site": "cross-site", "origin": ORIGIN}, 403),
+        ({"sec-fetch-site": "unknown-value", "origin": ORIGIN}, 403),
+        ({"sec-fetch-site": "Same-Origin"}, 403),
+    ],
+)
+def test_sec_fetch_site_decides_when_sent(
+    env, run, asgi_get, sign_in, public_url, headers, status
+):
+    if public_url is None:
+        del env["FEEDORA_PUBLIC_URL"]
+
+    async def scenario(app):
+        cookie = {"cookie": sign_in(app)["cookie"]}
+        return await asgi_get(app, "/api/auth/logout", cookie | headers, "POST")
+
+    reply = run(scenario)
+    assert reply.status == status
+    if status == 403:
+        _problem(reply, 403, "origin_refused")
+
+
+@pytest.mark.parametrize(
+    ("headers", "status"),
+    [
+        ({"origin": ORIGIN}, 204),
+        # TLS ends at the reverse proxy: the scheme isn't the request's.
+        ({"origin": "http://feedora.example.com"}, 204),
+        ({"origin": "https://FEEDORA.example.com"}, 204),
+        ({"referer": ORIGIN + "/settings#account"}, 204),
+        ({"origin": ORIGIN + ":8443", "host": "feedora.example.com:8443"}, 204),
+        ({"origin": "http://192.168.1.10:8080", "host": "192.168.1.10:8080"}, 204),
+        ({"origin": ORIGIN, "host": "feedora.example.com:443"}, 204),
+        ({"origin": "http://[fd00::1]:8080", "host": "[FD00::1]:8080"}, 204),
+        # An empty Origin isn't one: the Referer decides.
+        ({"origin": "", "referer": ORIGIN + "/"}, 204),
+        ({}, 403),
+        ({"origin": "null"}, 403),
+        ({"origin": "https://evil.example.org"}, 403),
+        ({"origin": "https://sub.feedora.example.com"}, 403),
+        ({"origin": ORIGIN + ":8443"}, 403),
+        ({"origin": ORIGIN, "host": "feedora.example.com:8443"}, 403),
+        ({"origin": ORIGIN, "host": "feedora.example.com/evil"}, 403),
+        ({"origin": ORIGIN, "host": "user@feedora.example.com"}, 403),
+        ({"origin": "https://evil.example.org", "referer": ORIGIN + "/"}, 403),
+    ],
+)
+def test_without_a_public_url_the_origin_must_name_the_host(
+    env, run, asgi_get, sign_in, headers, status
+):
+    del env["FEEDORA_PUBLIC_URL"]
+
+    async def scenario(app):
+        cookie = {"cookie": sign_in(app)["cookie"]}
+        return await asgi_get(app, "/api/auth/logout", cookie | headers, "POST")
+
+    reply = run(scenario)
+    assert reply.status == status
+    if status == 403:
+        _problem(reply, 403, "origin_refused")
+
+
+def test_a_public_url_pins_the_origin_whatever_the_host(env, run, asgi_get, sign_in):
+    async def scenario(app):
+        cookie = {"cookie": sign_in(app)["cookie"]}
+        return [
+            await asgi_get(app, "/api/auth/logout", cookie | headers, "POST")
+            for headers in [
+                # A proxy that sends its own Host.
+                {"origin": ORIGIN, "host": "feedora:8080"},
+                {"origin": "http://feedora:8080", "host": "feedora:8080"},
+            ]
+        ]
+
+    pinned, by_host = run(scenario)
+    assert pinned.status == 204
+    _problem(by_host, 403, "origin_refused")
+
+
+def test_a_public_url_refuses_another_origin_even_said_same_origin(
+    run, asgi_get, sign_in
+):
+    """A domain name rebound to Feedora's address: its pages are same-origin
+    with the requests they send, but not Feedora's."""
+
+    async def scenario(app):
+        cookie = {"cookie": sign_in(app)["cookie"]}
+        headers = {
+            "sec-fetch-site": "same-origin",
+            "origin": "https://evil.example.org",
+            "host": "evil.example.org",
+        }
+        return await asgi_get(app, "/api/auth/logout", cookie | headers, "POST")
+
+    _problem(run(scenario), 403, "origin_refused")
+
+
+def test_a_refusal_without_a_public_url_logs_what_to_compare(
+    env, run, asgi_get, caplog
+):
+    del env["FEEDORA_PUBLIC_URL"]
+
+    async def scenario(app):
+        headers = {"origin": ORIGIN, "host": "feedora:8080"}
+        return await asgi_get(app, "/api/auth/logout", headers, "POST")
+
+    _problem(run(scenario), 403, "origin_refused")
+    [record] = [r for r in caplog.records if r.name == "feedora.auth.origin"]
+    assert record.fields == {
+        "host": "feedora:8080",
+        "origin": ORIGIN,
+        "sec_fetch_site": None,
+    }
+
+
 def test_reading_needs_no_origin(run, asgi_get, sign_in):
     async def scenario(app):
         cookie = {"cookie": sign_in(app)["cookie"]}

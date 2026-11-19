@@ -63,9 +63,10 @@ def test_invalid_config_stops_startup(monkeypatch, uvicorn_run, capsys):
     assert "TZ must be an IANA time zone name" in capsys.readouterr().err
 
 
-def test_missing_public_url_stops_startup(uvicorn_run, capsys):
-    assert cli.main(["serve"]) == 2
-    assert "FEEDORA_PUBLIC_URL is required" in capsys.readouterr().err
+def test_serve_needs_no_variable(uvicorn_run):
+    assert cli.main(["serve"]) == 0
+    [(app, _)] = uvicorn_run
+    assert app.state.config.public_url is None
 
 
 @pytest.fixture
@@ -150,6 +151,6 @@ def test_healthcheck_fails_when_the_server_does_not_speak_http(monkeypatch, caps
 
 
 def test_healthcheck_fails_with_1_on_invalid_config(monkeypatch, server, capsys):
-    monkeypatch.delenv("FEEDORA_PUBLIC_URL")
+    monkeypatch.setenv("FEEDORA_PUBLIC_URL", "ftp://feedora.example.com")
     assert cli.main(["healthcheck"]) == 1
-    assert "FEEDORA_PUBLIC_URL is required" in capsys.readouterr().err
+    assert "FEEDORA_PUBLIC_URL must start with" in capsys.readouterr().err

@@ -93,6 +93,8 @@ async def _asgi_get(
     content: bytes = b"",
 ) -> Reply:
     path, _, query = path.partition("?")
+    # The Host of every request, unless the test sends its own.
+    headers = {"host": "feedora.example.com", **(headers or {})}
     scope = {
         "type": "http",
         "asgi": {"version": "3.0"},
@@ -103,10 +105,7 @@ async def _asgi_get(
         "raw_path": path.encode(),
         "query_string": query.encode(),
         "root_path": "",
-        "headers": [
-            (b"host", b"feedora.example.com"),
-            *((k.lower().encode(), v.encode()) for k, v in (headers or {}).items()),
-        ],
+        "headers": [(k.lower().encode(), v.encode()) for k, v in headers.items()],
         "client": ("127.0.0.1", 50000),
         "server": ("127.0.0.1", 8080),
     }
