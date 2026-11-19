@@ -55,8 +55,13 @@ async function open(
 	// After the status routes, which would answer in their place.
 	await serve?.();
 	await page.goto("/settings#models");
-	const section = page.getByRole("region", { name: "AI models & usage" });
-	await expect(section).toContainText("Feedora sets no spending limit");
+	// In English, or French in a French browser.
+	const section = page.getByRole("region", {
+		name: /^(AI models & usage|Modèles et utilisation de l’IA)$/,
+	});
+	await expect(section).toContainText(
+		/Feedora (sets no spending limit|n’impose aucune limite)/,
+	);
 	return { changes, section };
 }
 
@@ -216,6 +221,23 @@ test("Same as interface names the interface language it follows", async ({
 	await expect(
 		section.getByRole("button", { name: /AI output language/ }),
 	).toContainText("Same as interface (English)");
+});
+
+test.describe("in a French browser", () => {
+	test.use({ locale: "fr-FR" });
+
+	test("Same as interface follows what Automatic chose, saved for the AI", async ({
+		page,
+	}) => {
+		// As on a new install: no device has saved its choice yet.
+		const { changes, section } = await open(page, {
+			automatic_language: null,
+		});
+		await expect(
+			section.getByRole("button", { name: /Langue de sortie de l’IA/ }),
+		).toContainText("Identique à l’interface (Français)");
+		await expect.poll(() => changes).toEqual([{ automatic_language: "fr" }]);
+	});
 });
 
 const EMPTY: ModelSetting = {

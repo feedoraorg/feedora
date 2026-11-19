@@ -25,10 +25,20 @@ def user_id(db):
 @pytest.mark.parametrize(
     ("change", "language"),
     [
-        # Until one is picked: an explicit interface language, else English,
-        # since only the browser resolves Automatic.
+        # Until one is picked: the interface language, on Automatic as a
+        # device chose it, else English.
         ({}, Language("en", "English")),
         ({"interface_language": "auto"}, Language("en", "English")),
+        ({"automatic_language": "fr"}, Language("fr", "French")),
+        (
+            {"interface_language": "auto", "automatic_language": "fr"},
+            Language("fr", "French"),
+        ),
+        # An explicit interface language wins over Automatic's choice.
+        (
+            {"interface_language": "en", "automatic_language": "fr"},
+            Language("en", "English"),
+        ),
         ({"interface_language": "en"}, Language("en", "English")),
         ({"interface_language": "fr"}, Language("fr", "French")),
         # A picked language wins over the interface's.
@@ -113,3 +123,12 @@ def test_a_stored_language_no_longer_valid_reads_as_the_interface(run, app, asgi
     settings, language = run(body)
     assert settings["ai_output_language"] == "interface"
     assert language == Language("fr", "French")
+
+
+@pytest.mark.parametrize("value", ["auto", "de", "FR", "fr-FR", ""])
+def test_automatic_language_takes_only_a_catalog_language(run, app, asgi_get, value):
+    async def body(db, headers):
+        return await patch(app, asgi_get, headers, {"automatic_language": value})
+
+    status, problem = run(body)
+    assert (status, problem["code"]) == (422, "validation_error")

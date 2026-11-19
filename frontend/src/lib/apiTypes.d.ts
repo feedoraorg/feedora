@@ -524,6 +524,7 @@ export type Settings = {
 	interface_language: "auto" | "en" | "fr";
 	region: "auto" | string;
 	hour_cycle: "auto" | "h12" | "h23";
+	automatic_language: "en" | "fr" | null;
 };
 
 export type SettingsChange = {
@@ -539,6 +540,7 @@ export type SettingsChange = {
 	interface_language?: "auto" | "en" | "fr" | null;
 	region?: "auto" | string | null;
 	hour_cycle?: "auto" | "h12" | "h23" | null;
+	automatic_language?: "en" | "fr" | null;
 };
 
 export type Setup = {

@@ -21,9 +21,12 @@ test("names them in the interface language, sorted, after Same as interface", ()
 		id: "interface",
 		label: "Same as interface (Français)",
 	});
-	// Automatic is resolved only in the browser: the server follows English.
-	expect(outputLanguageOptions("en", "auto")[0]?.label).toBe(
-		"Same as interface (English)",
+	// On Automatic, the language shown; else the one chosen.
+	expect(outputLanguageOptions("fr", "auto")[0]?.label).toBe(
+		"Same as interface (Français)",
+	);
+	expect(outputLanguageOptions("fr", "en")[0]?.label).toBe(
+		"Same as interface (Anglais)",
 	);
 	expect(options.at(-1)).toEqual({ id: "other", label: "Other language…" });
 	const labels = options.slice(1, -1).map((option) => option.label);

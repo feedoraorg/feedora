@@ -47,6 +47,8 @@ ReaderSize = Literal["s", "m", "l"]
 # The interface languages with a catalog, or "auto": the browser's first
 # language that has one.
 InterfaceLanguage = Literal["auto", "en", "fr"]
+# A language with an interface catalog.
+CatalogLanguage = Literal["en", "fr"]
 # "auto" (the browser's region) or an ISO 3166 alpha-2 region, such as "FR".
 Region = Literal["auto"] | Annotated[str, StringConstraints(pattern=r"^[A-Z]{2}$")]
 # "auto" or a Unicode hour cycle: 12-hour (h12) or 24-hour (h23).
@@ -97,8 +99,8 @@ class OutputLanguage(BaseModel):
     name: LanguageName
 
 
-# A picked language, or "interface": the user's interface language when set
-# explicitly, else English (ai/language.py).
+# A picked language, or "interface": the user's interface language, as
+# Automatic chose it on a device when it is Automatic (ai/language.py).
 AiOutputLanguage = Literal["interface"] | OutputLanguage
 # The loop woken when the fetch interval changes.
 FETCH_JOB = "fetch"
@@ -134,6 +136,10 @@ class Settings(BaseModel):
     interface_language: InterfaceLanguage = "auto"
     region: Region = "auto"
     hour_cycle: HourCycle = "auto"
+    # The language Automatic chose on the device that started last; null
+    # until one has. The AI follows it while the interface language is
+    # Automatic (ai/language.py).
+    automatic_language: CatalogLanguage | None = None
 
 
 # Every key not listed here is per user.
@@ -167,6 +173,7 @@ class SettingsChange(BaseModel):
     interface_language: InterfaceLanguage | None = None
     region: Region | None = None
     hour_cycle: HourCycle | None = None
+    automatic_language: CatalogLanguage | None = None
 
 
 def read_settings(db: sqlite3.Connection, user_id: int) -> Settings:
@@ -302,6 +309,7 @@ async def change_settings(
         or body.automatic_summaries_per_day is not None
         or body.ai_output_language is not None
         or body.interface_language is not None
+        or body.automatic_language is not None
     ):
         # Turned on, a new daily limit, or the output language may have changed.
         request.app.state.jobs.wake(AUTO_SUMMARY_JOB)

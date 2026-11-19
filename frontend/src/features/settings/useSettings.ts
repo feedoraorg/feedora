@@ -2,7 +2,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { keepAppearance } from "../../app/boot";
 import { api } from "../../lib/api";
-import { applyLanguage } from "../../lib/language";
+import type { Settings } from "../../lib/apiTypes";
+import { applyLanguage, automaticToSave } from "../../lib/language";
 import { setLocaleChoice } from "../../lib/locale";
 
 export const SETTINGS_KEY = ["settings"] as const;
@@ -17,7 +18,7 @@ export function useSettings() {
 
 /** Applies the theme, reader size, regional and time format and interface
     language as soon as they load or change, and keeps them on this device
-    for the next start. */
+    for the next start; on Automatic, saves the language it chose here. */
 export function useAppearance() {
 	const settings = useSettings().data;
 	const theme = settings?.theme;
@@ -42,4 +43,22 @@ export function useAppearance() {
 		});
 		if (language && !changing) applyLanguage(language);
 	}, [language, queryClient]);
+	// The AI follows the language Automatic chose on the device that started
+	// last: the server can't resolve it. A failure leaves the last one saved.
+	const automatic = settings?.automatic_language;
+	useEffect(() => {
+		if (!language || automatic === undefined) return;
+		const shown = document.documentElement.lang;
+		const chosen = automaticToSave(language, automatic, shown);
+		if (!chosen) return;
+		api("patch", "/api/settings", { body: { automatic_language: chosen } })
+			.then(({ automatic_language }) =>
+				// Only its own key: other changes may have come since.
+				queryClient.setQueryData<Settings>(
+					SETTINGS_KEY,
+					(current) => current && { ...current, automatic_language },
+				),
+			)
+			.catch(() => {});
+	}, [language, automatic, queryClient]);
 }

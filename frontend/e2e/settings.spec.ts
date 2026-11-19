@@ -193,7 +193,10 @@ test.describe("in a French browser", () => {
 		page,
 	}) => {
 		await page.setViewportSize(DESKTOP);
-		const changes = await open(page, "/settings#language");
+		// Automatic's choice here is saved already.
+		const changes = await open(page, "/settings#language", {
+			settings: { automatic_language: "fr" },
+		});
 		await expect(page.locator("html")).toHaveAttribute("lang", "fr");
 		await expect(
 			page.getByRole("heading", { name: "Langue et région", level: 2 }),

@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { storedLanguage } from "./language";
+import { automaticToSave, storedLanguage } from "./language";
 
 afterEach(() => {
 	vi.unstubAllGlobals();
@@ -16,4 +16,14 @@ test("reads the interface language setting this device last saw", () => {
 		vi.stubGlobal("localStorage", { getItem: () => value });
 		expect(storedLanguage(), String(value)).toBe(expected);
 	}
+});
+
+test("saves the language Automatic chose here once a start, when it differs", () => {
+	// Nothing while the language is chosen, already saved, or unknown.
+	expect(automaticToSave("fr", null, "fr")).toBeNull();
+	expect(automaticToSave("auto", "fr", "fr")).toBeNull();
+	expect(automaticToSave("auto", null, "de")).toBeNull();
+	expect(automaticToSave("auto", null, "fr")).toBe("fr");
+	// Once a start: another device's save doesn't start a back and forth.
+	expect(automaticToSave("auto", "en", "fr")).toBeNull();
 });

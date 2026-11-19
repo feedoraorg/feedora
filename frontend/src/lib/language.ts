@@ -1,4 +1,9 @@
-import { interfaceLanguage, type Language, setCatalog } from "./i18n";
+import {
+	interfaceLanguage,
+	LANGUAGES,
+	type Language,
+	setCatalog,
+} from "./i18n";
 
 /** The storage key of this device's copy of the interface language setting. */
 export const LANGUAGE_KEY = "feedora.language";
@@ -65,4 +70,24 @@ export function applyLanguage(setting: string) {
 	if (kept && interfaceLanguage(setting, navigator.languages) !== started) {
 		location.reload();
 	}
+}
+
+// Whether this start saved the language Automatic chose: once per start, so
+// that two open devices don't take turns at each settings reload.
+let automaticSaved = false;
+
+/** The language Automatic chose on this device, to save once per start as
+    the setting `automatic_language` the AI follows, since only a browser
+    resolves Automatic: the interface language `shown`, the one whose
+    catalog loaded. Null while the interface language is explicit, when the
+    saved one is already it, or once this start has saved it. */
+export function automaticToSave(
+	setting: string,
+	saved: string | null,
+	shown: string,
+): Language | null {
+	if (automaticSaved || setting !== "auto" || shown === saved) return null;
+	if (!(LANGUAGES as readonly string[]).includes(shown)) return null;
+	automaticSaved = true;
+	return shown as Language;
 }

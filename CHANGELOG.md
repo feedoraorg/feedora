@@ -26,6 +26,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 ### Fixed
 
+- With the interface language on Automatic, the AI now writes in the language the interface shows, French in a French browser, instead of English, and Settings > AI models & usage says "Same as interface (Français)". Each start saves the language Automatic chose on that device; with devices in different languages, the last one opened wins, and automatic summaries are then written again in its language.
 - Feedora no longer freezes for about half a second each time it retrains your ranking (after 👍/👎, reading or a topic change, on 26,000 articles): the scores are worked out in the background and saved a part at a time. Top may mix old and new scores for the second or two this takes.
 - The topic editor no longer loses what you typed and marked when Escape, Back or a click outside closes it: the next New topic, or Edit of that topic, opens with it again, until you save or press Cancel.
 - A site whose article pages show a long list of its other headlines no longer has that list stored as the text of its articles, all alike, which then turned up in unrelated topics and searches: when the feed carries the article, a page that shares little of it gives way to the feed's text. Articles already stored with another article's text are read again after the update, when their feed carries a text.
