@@ -282,6 +282,102 @@ test("New topic saves a name, description and keywords, then opens it", async ({
 	).toBeVisible();
 });
 
+test("New topic closed by Escape keeps its work for the next open; Cancel drops it", async ({
+	page,
+	isMobile,
+}) => {
+	await serveTopics(page, []);
+	await page.route("/api/topics/preview", (route) =>
+		route.fulfill({ json: matches(MATCHES) }),
+	);
+	await page.goto("/");
+	const sidebar = await showSidebar(page, isMobile);
+	const open = async () => {
+		await sidebar.getByRole("button", { name: "New topic" }).click();
+		return page.getByRole("dialog", { name: "New topic" });
+	};
+	let dialog = await open();
+	await dialog.getByRole("textbox", { name: "Name" }).fill("Climate");
+	await dialog
+		.getByRole("textbox", { name: "Description" })
+		.fill("Global warming.");
+	const rows = dialog
+		.getByRole("region", { name: "Preview" })
+		.getByRole("button");
+	await expect(rows).toHaveCount(3);
+	await rows.nth(0).click();
+	await expect(rows.nth(0).getByRole("img", { name: "Belongs" })).toBeVisible();
+	await page.keyboard.press("Escape");
+	await expect(dialog).toHaveCount(0);
+
+	dialog = await open();
+	await expect(dialog.getByRole("textbox", { name: "Name" })).toHaveValue(
+		"Climate",
+	);
+	await expect(
+		dialog.getByRole("textbox", { name: "Description" }),
+	).toHaveValue("Global warming.");
+	await expect(rows.nth(0).getByRole("img", { name: "Belongs" })).toBeVisible();
+	await dialog.getByRole("button", { name: "Cancel" }).click();
+	await expect(dialog).toHaveCount(0);
+
+	dialog = await open();
+	await expect(dialog.getByRole("textbox", { name: "Name" })).toHaveValue("");
+	await dialog.getByRole("textbox", { name: "Name" }).fill("Climate");
+	await expect(rows).toHaveCount(3);
+	await expect(rows.nth(0).getByRole("img", { name: "Belongs" })).toHaveCount(
+		0,
+	);
+});
+
+test("Edit topic closed by Escape keeps its fields and marks for the next open", async ({
+	page,
+}) => {
+	const topics = [...TOPICS];
+	await serveTopics(page, topics);
+	await page.route("/api/topics/preview", (route) =>
+		route.fulfill({ json: matches(MATCHES) }),
+	);
+	const saves = await serveSave(page, topics, (body) => ({
+		json: { topic: { ...KERNEL, ...body }, similar_to: null },
+	}));
+	await page.goto(`/topic/${KERNEL.id}`);
+	const open = async () => {
+		await listAction(page, "Edit topic");
+		return page.getByRole("dialog", { name: "Edit topic" });
+	};
+	let dialog = await open();
+	await dialog.getByRole("textbox", { name: "Keywords" }).fill("Linux");
+	const rows = dialog
+		.getByRole("region", { name: "Preview" })
+		.getByRole("button");
+	await expect(rows).toHaveCount(3);
+	await rows.nth(0).click();
+	await expect(rows.nth(0).getByRole("img", { name: "Belongs" })).toBeVisible();
+	await page.keyboard.press("Escape");
+	await expect(dialog).toHaveCount(0);
+
+	dialog = await open();
+	await expect(dialog.getByRole("textbox", { name: "Keywords" })).toHaveValue(
+		"Linux",
+	);
+	await expect(rows).toHaveCount(3);
+	await expect(rows.nth(0).getByRole("img", { name: "Belongs" })).toBeVisible();
+	await dialog.getByRole("button", { name: "Save" }).click();
+	await expect(dialog).toBeHidden();
+	expect(saves).toEqual([
+		[
+			"PATCH",
+			{
+				name: KERNEL.name,
+				description: "",
+				keywords: "Linux",
+				examples: [{ item_id: 11, belongs: true }],
+			},
+		],
+	]);
+});
+
 test("a taken name is refused; a near duplicate saves with a warning", async ({
 	page,
 	isMobile,

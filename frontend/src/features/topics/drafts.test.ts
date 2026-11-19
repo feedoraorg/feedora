@@ -1,0 +1,45 @@
+import { expect, test } from "vitest";
+import type { Topic } from "../../lib/apiTypes";
+import { dropDraft, keepDraft, openDraft, savedDraft } from "./drafts";
+
+const TOPIC = {
+	id: 7,
+	name: "Space",
+	description: "Rockets",
+	keywords: "NASA",
+} as Topic;
+
+test("a new topic opens empty, then with the draft kept", () => {
+	expect(openDraft()).toEqual(savedDraft());
+	const draft = { ...savedDraft(), name: "Games", marks: new Map([[1, true]]) };
+	keepDraft(undefined, savedDraft(), draft);
+	expect(openDraft()).toBe(draft);
+	dropDraft();
+	expect(openDraft()).toEqual(savedDraft());
+});
+
+test("a topic's draft is its own, and one that changes nothing is not kept", () => {
+	const base = savedDraft(TOPIC);
+	keepDraft(TOPIC, base, { ...base, keywords: "NASA, ESA" });
+	expect(openDraft(TOPIC).keywords).toBe("NASA, ESA");
+	expect(openDraft()).toEqual(savedDraft());
+	keepDraft(TOPIC, base, savedDraft(TOPIC));
+	expect(openDraft(TOPIC)).toEqual(savedDraft(TOPIC));
+});
+
+test("a draft goes once the topic is saved differently elsewhere", () => {
+	const base = savedDraft(TOPIC);
+	keepDraft(TOPIC, base, { ...base, keywords: "NASA, ESA" });
+	const renamed = { ...TOPIC, name: "Spaceflight" };
+	expect(openDraft(renamed)).toEqual(savedDraft(renamed));
+	// Gone for good, even if the old fields come back.
+	expect(openDraft(TOPIC)).toEqual(savedDraft(TOPIC));
+});
+
+test("a draft of the old fields, kept after a refetch, isn't restored", () => {
+	// Opened on "Space", renamed elsewhere while open, then closed unchanged.
+	const base = savedDraft(TOPIC);
+	const renamed = { ...TOPIC, name: "Spaceflight" };
+	keepDraft(renamed, base, base);
+	expect(openDraft(renamed)).toEqual(savedDraft(renamed));
+});

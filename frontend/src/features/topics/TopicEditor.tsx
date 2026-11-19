@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useId, useState } from "react";
+import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { navigate } from "../../app/router";
 import { ApiError, api } from "../../lib/api";
 import type { SavedTopic, Topic } from "../../lib/apiTypes";
@@ -10,6 +10,7 @@ import { TextField } from "../../ui/TextField";
 import { showToast } from "../../ui/toasts";
 import { ITEM_KEY, ITEMS_KEY } from "../list/items";
 import { isNetworkError, STATUS_KEY } from "../status/status";
+import { dropDraft, keepDraft, openDraft, savedDraft } from "./drafts";
 import { type Marks, PREVIEW_KEY, TopicPreview } from "./TopicPreview";
 import styles from "./Topics.module.css";
 import { TOPICS_KEY } from "./topics";
@@ -25,7 +26,9 @@ const failed = (message: string) => (error: unknown) => {
 };
 
 /** Creates a topic, or with `topic` changes or deletes it: the name, the
-    description and the keywords it is matched by. */
+    description and the keywords it is matched by. Closed by Escape, Back or a
+    click outside, it keeps its unsaved work for the next open; Cancel, Save
+    and Delete end it. */
 export function TopicEditor({
 	topic,
 	onClose,
@@ -34,12 +37,30 @@ export function TopicEditor({
 	onClose: () => void;
 }) {
 	const queryClient = useQueryClient();
-	const [name, setName] = useState(topic?.name ?? "");
-	const [description, setDescription] = useState(topic?.description ?? "");
-	const [keywords, setKeywords] = useState(topic?.keywords ?? "");
+	const [opened] = useState(() => openDraft(topic));
+	// The saved fields it opened on: a draft kept goes once they change.
+	const [base] = useState(() => savedDraft(topic));
+	const [name, setName] = useState(opened.name);
+	const [description, setDescription] = useState(opened.description);
+	const [keywords, setKeywords] = useState(opened.keywords);
 	const [nameTaken, setNameTaken] = useState(false);
 	const [isDeleting, setDeleting] = useState(false);
-	const [marks, setMarks] = useState<Marks>(new Map());
+	const [marks, setMarks] = useState<Marks>(opened.marks);
+	// The work so far, kept when the editor closes unless Cancel, Save or
+	// Delete ended it.
+	const work = useRef(opened);
+	work.current = { name, description, keywords, marks };
+	const ended = useRef(false);
+	const end = () => {
+		ended.current = true;
+		dropDraft(topic);
+	};
+	useEffect(
+		() => () => {
+			if (!ended.current) keepDraft(topic, base, work.current);
+		},
+		[topic, base],
+	);
 	const save = useMutation({
 		mutationFn: () => {
 			const examples = [...marks].map(([item_id, belongs]) => ({
@@ -56,6 +77,7 @@ export function TopicEditor({
 		},
 		networkMode: "always",
 		onSuccess: ({ topic: saved, similar_to }: SavedTopic) => {
+			end();
 			onClose();
 			void queryClient.invalidateQueries({ queryKey: TOPICS_KEY });
 			// Its articles are tagged again in the background: the list and
@@ -82,6 +104,7 @@ export function TopicEditor({
 				await queryClient.refetchQueries({ queryKey: TOPICS_KEY });
 				const topics = queryClient.getQueryData<Topic[]>(TOPICS_KEY);
 				if (topic && !topics?.some((other) => other.id === topic.id)) {
+					end();
 					onClose();
 					navigate({ view: "stream", itemId: null });
 					showToast(t("topic.gone"));
@@ -162,7 +185,13 @@ export function TopicEditor({
 							{t("savedSearch.delete")}
 						</Button>
 					)}
-					<Button onPress={onClose} isDisabled={save.isPending}>
+					<Button
+						onPress={() => {
+							end();
+							onClose();
+						}}
+						isDisabled={save.isPending}
+					>
 						{t("dialog.cancel")}
 					</Button>
 					<Button
@@ -176,7 +205,11 @@ export function TopicEditor({
 				</DialogActions>
 			</form>
 			{topic && isDeleting && (
-				<DeleteTopic topic={topic} onClose={() => setDeleting(false)} />
+				<DeleteTopic
+					topic={topic}
+					onDeleted={end}
+					onClose={() => setDeleting(false)}
+				/>
 			)}
 		</>
 	);
@@ -185,9 +218,11 @@ export function TopicEditor({
 /** The confirmation; once deleted, the stream opens. */
 function DeleteTopic({
 	topic,
+	onDeleted,
 	onClose,
 }: {
 	topic: Topic;
+	onDeleted: () => void;
 	onClose: () => void;
 }) {
 	const queryClient = useQueryClient();
@@ -203,6 +238,7 @@ function DeleteTopic({
 			}),
 		networkMode: "always",
 		onSuccess: () => {
+			onDeleted();
 			navigate({ view: "stream", itemId: null });
 			showToast(t("topic.deleted", { name: topic.name }));
 			void queryClient.invalidateQueries({ queryKey: TOPICS_KEY });

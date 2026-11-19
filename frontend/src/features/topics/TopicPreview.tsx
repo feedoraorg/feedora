@@ -86,11 +86,14 @@ export function TopicPreview({
 	const lastTagged = shown?.findLastIndex((row) => row.tagged) ?? -1;
 	const hasCutoff = lastTagged >= 0 && lastTagged < (shown?.length ?? 0) - 1;
 	const { locale } = useLocale();
-	// Not on every render: only once the rows shown change.
-	const shownIds = JSON.stringify(shown?.map((row) => row.id) ?? []);
+	// Not on every render: only once the rows shown change, and not before
+	// any arrive, which would drop the marks of a draft opened again.
+	const shownIds = shown && JSON.stringify(shown.map((row) => row.id));
 	const report = useRef(onShown);
 	report.current = onShown;
-	useEffect(() => report.current(JSON.parse(shownIds)), [shownIds]);
+	useEffect(() => {
+		if (shownIds !== undefined) report.current(JSON.parse(shownIds));
+	}, [shownIds]);
 
 	return (
 		<section className={styles.preview} aria-labelledby={heading}>
