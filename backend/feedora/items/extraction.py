@@ -92,10 +92,14 @@ MIN_PAGE_CHARS = 250
 # A page text shorter than this, in characters of plain text, that shares less
 # than MIN_SHARED of the feed text's words is no article: a bot check, a cookie
 # wall or an app that needs JavaScript. Real articles are longer, and a longer
-# page that differs from the feed, such as one an aggregator's feed only links
-# to, stays.
+# page that differs from a feed text under MIN_ARTICLE_FEED_CHARS, such as one
+# an aggregator's feed only links to, stays.
 MAX_STUB_CHARS = 1000
 MIN_SHARED = 0.5
+# A feed text at least this long, in characters of plain text, is the article:
+# a page of any length must share MIN_SHARED of its words, or it is something
+# else, such as a block of the site's other headlines.
+MIN_ARTICLE_FEED_CHARS = 1000
 # A feed text with fewer words than this outside its links can't tell: an
 # aggregator's "Comments" link, or its "Article URL: … Points: …" lines. The
 # page's own description is compared instead, as for a photo caption's feed.
@@ -315,10 +319,13 @@ def describes(description: str | None, title: str) -> bool:
 
 def agrees(page: str, reference: str) -> bool:
     """Whether a page's text can be the article that its feed text, or its own
-    description, describes: long, or sharing most of its words. Both are
-    Markdown."""
+    description, describes: long beside a reference too short to be the
+    article, or sharing most of its words. Both are Markdown."""
     page_plain = plain_text(page)
-    if len(page_plain) >= MAX_STUB_CHARS or not tells(reference):
+    if not tells(reference) or (
+        len(page_plain) >= MAX_STUB_CHARS
+        and len(plain_text(reference)) < MIN_ARTICLE_FEED_CHARS
+    ):
         return True
     reference_words = _words(reference)
     shared = reference_words & set(_WORD.findall(fold(page_plain)))

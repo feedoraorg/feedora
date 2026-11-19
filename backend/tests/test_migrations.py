@@ -413,3 +413,41 @@ def test_existing_topics_are_retagged_from_the_centered_start(tmp_path, db, migr
     assert db.writer.execute("SELECT threshold, prototype FROM topics").fetchall() == [
         (0.15, None)
     ]
+
+
+def test_articles_sharing_one_page_text_are_extracted_again(tmp_path, db, migrations):
+    FEED, LATER = b"feed", "2026-11-01T11:00:00Z"
+    for path in sorted(MIGRATIONS_DIR.glob("*.sql"))[:25]:
+        add(migrations, path.name, path.read_text())
+    migrate(db.writer, tmp_path / "backups", migrations)
+    db.writer.executemany(
+        "INSERT INTO items (id, url, url_key, title, first_seen_at, listed_at,"
+        " content_from, text_hash, page_retry_at, page_tries, feed_content_z,"
+        " text_removed_at)"
+        " VALUES (?, ?, ?, 'T', '2026-11-01T10:00:00Z', '2026-11-01T10:00:00Z',"
+        " ?, ?, ?, ?, ?, ?)",
+        [
+            (1, "https://e.com/1", "e.com/1", "page", "same", None, 0, FEED, None),
+            (2, "https://e.com/2", "e.com/2", "page", "same", LATER, 1, FEED, None),
+            (3, "https://e.com/3", "e.com/3", "page", "own", None, 0, FEED, None),
+            # The feed's text, the same as another's page, stays.
+            (4, "https://e.com/4", "e.com/4", "fallback", "same", None, 0, FEED, None),
+            # No feed text to stand in for it.
+            (5, "https://e.com/5", "e.com/5", "page", "same", None, 0, None, None),
+            # Its text removed by Keep article text: it stays removed.
+            (6, "https://e.com/6", "e.com/6", "page", "same", None, 0, FEED, LATER),
+        ],
+    )
+
+    migrate(db.writer, tmp_path / "backups")
+
+    assert db.writer.execute(
+        "SELECT id, content_from, page_retry_at, page_tries FROM items ORDER BY id"
+    ).fetchall() == [
+        (1, None, None, 0),
+        (2, None, None, 0),
+        (3, "page", None, 0),
+        (4, "fallback", None, 0),
+        (5, "page", None, 0),
+        (6, "page", None, 0),
+    ]

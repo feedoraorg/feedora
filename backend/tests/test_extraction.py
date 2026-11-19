@@ -910,6 +910,38 @@ def test_a_long_page_unlike_the_feed_text_stays(world):
     assert stored(world.db, item_id)["content_from"] == "page"
 
 
+# A feed text long enough to be the article: a page as long that shares few of
+# its words is a block of the site's other headlines, as The Register's were.
+LONG_FEED = "".join(f"<p>{PARAGRAPH}</p><p>{SECOND}</p>" for _ in range(4))
+HEADLINE_BLOCK = "".join(
+    f"<p><a href='/news/{n}'>Police arrest fifteen suspects over a pension scam"
+    f" number {n}</a> Regulators warned investors about callers promising refunds"
+    " for earlier losses.</p>"
+    for n in range(20)
+)
+HEADLINES = page(HEADLINE_BLOCK)
+
+
+def test_a_long_page_unlike_a_long_feed_text_falls_back_to_it(world):
+    item_id = add_item(world.db, add_source(world.db), content=LONG_FEED)
+
+    world.run(
+        Site({ARTICLE_URL: httpx2.Response(200, headers=HTML, content=HEADLINES)})
+    )
+
+    assert stored(world.db, item_id)["content_from"] == "fallback"
+
+
+def test_a_long_page_carrying_a_long_feed_text_stays(world):
+    item_id = add_item(world.db, add_source(world.db), content=LONG_FEED)
+    # The article, then the site's other headlines.
+    body = page(LONG_FEED + HEADLINE_BLOCK)
+
+    world.run(Site({ARTICLE_URL: httpx2.Response(200, headers=HTML, content=body)}))
+
+    assert stored(world.db, item_id)["content_from"] == "page"
+
+
 def test_a_feed_text_too_short_to_tell_keeps_the_page(world):
     feed = "<a href='https://lobste.rs/s/abc'>Comments</a>"
     item_id = add_item(world.db, add_source(world.db), content=feed)
