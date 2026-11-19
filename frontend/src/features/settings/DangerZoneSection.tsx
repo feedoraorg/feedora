@@ -13,7 +13,8 @@ import { Group, Row } from "./Rows";
 import styles from "./Settings.module.css";
 import { isResetConfirmed } from "./sections";
 
-/** Reset learned preferences, Delete AI outputs and Reset Feedora. */
+/** Reset learned preferences, Erase ranking signals, Delete AI outputs and
+    Reset Feedora. */
 export function DangerZoneSection() {
 	return (
 		<Group>
@@ -23,6 +24,16 @@ export function DangerZoneSection() {
 						<Button variant="danger">{t("preferences.title")}</Button>
 						<Dialog title={t("preferences.confirmTitle")} role="alertdialog">
 							{(close) => <ResetPreferences onDone={close} />}
+						</Dialog>
+					</DialogTrigger>
+				)}
+			</Row>
+			<Row label={t("signals.title")} help={t("signals.help")}>
+				{() => (
+					<DialogTrigger>
+						<Button variant="danger">{t("signals.title")}</Button>
+						<Dialog title={t("signals.confirmTitle")} role="alertdialog">
+							{(close) => <EraseSignals onDone={close} />}
 						</Dialog>
 					</DialogTrigger>
 				)}
@@ -76,6 +87,73 @@ function ResetPreferences({ onDone }: { onDone: () => void }) {
 					onPress={() => reset.mutate()}
 				>
 					{t("preferences.reset")}
+				</Button>
+			</DialogActions>
+		</div>
+	);
+}
+
+/** How many articles lose a 👍/👎, a reading time or an AI-action mark, with
+    Download database offered first, then Erase. Every query is refreshed after,
+    so no article still shows its 👍/👎. */
+function EraseSignals({ onDone }: { onDone: () => void }) {
+	const { locale } = useLocale();
+	const queryClient = useQueryClient();
+	const counts = useQuery({
+		queryKey: ["ranking-signals"],
+		queryFn: ({ signal }) =>
+			api("get", "/api/settings/ranking-signals", { signal }),
+		gcTime: 0,
+	});
+	const erase = useMutation({
+		mutationFn: () => api("delete", "/api/settings/ranking-signals"),
+		networkMode: "always",
+		onSuccess: () => {
+			onDone();
+			showToast(t("signals.erased"));
+			return queryClient.invalidateQueries();
+		},
+	});
+	const data = counts.data;
+	const none =
+		data !== undefined && data.feedback + data.reading + data.ai_actions === 0;
+	const error = erase.isError
+		? messageOf(erase.error, locale)
+		: counts.isError
+			? messageOf(counts.error, locale)
+			: null;
+	return (
+		<div className={styles.form}>
+			{data &&
+				(none ? (
+					<p>{t("signals.none")}</p>
+				) : (
+					<>
+						<p>
+							{t("signals.text", {
+								feedback: plural("signals.feedback", data.feedback),
+								reading: plural("signals.reading", data.reading),
+								actions: plural("signals.actions", data.ai_actions),
+							})}
+						</p>
+						<p>{t("reset.downloadFirst")}</p>
+						<div>
+							<DownloadButton href="/api/database/download">
+								{t("account.downloadDatabase")}
+							</DownloadButton>
+						</div>
+					</>
+				))}
+			{error && <FormError>{error}</FormError>}
+			<DialogActions>
+				<Button onPress={onDone}>{t("dialog.cancel")}</Button>
+				<Button
+					variant="danger"
+					isDisabled={data === undefined || none}
+					isPending={erase.isPending}
+					onPress={() => erase.mutate()}
+				>
+					{t("signals.erase")}
 				</Button>
 			</DialogActions>
 		</div>

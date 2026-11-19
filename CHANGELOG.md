@@ -4,6 +4,10 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 ## Unreleased
 
+### Added
+
+- Settings > Danger zone has Erase ranking signals, the fresh start for Top: it removes every 👍 and 👎 and forgets all reading time and AI actions, after saying how many articles have each and offering Download database first. Read and starred articles, topics, summaries and chats stay.
+
 ### Changed
 
 - The unread counts that refresh every minute, and the lists, read less of the database: article texts are now kept apart from the rest of an article's row. At 26,000 articles the counts took about 120 ms on a small server; in tests they now take less than half as long. The update moves the texts once at startup, which can take a few seconds on a large database.
