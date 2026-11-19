@@ -1,6 +1,6 @@
 import json
 
-from articles import NOW, add_item, add_source, set_state
+from articles import NOW, add_item, add_source, set_state, set_texts
 
 from feedora.items.reader import expected_seconds
 from feedora.items.storage import Entry, compress, store_entry
@@ -37,9 +37,11 @@ def test_an_article_comes_with_its_text_sources_and_state(run, app, asgi_get):
             ),
             NOW,
         )
-        db.execute(
-            "UPDATE items SET content_md_z = ?, content_from = 'page' WHERE id = ?",
-            (compress("# A post\n\nSome *words* [here](https://e.com/x)."), item_id),
+        db.execute("UPDATE items SET content_from = 'page' WHERE id = ?", (item_id,))
+        set_texts(
+            db,
+            item_id,
+            content_md_z=compress("# A post\n\nSome *words* [here](https://e.com/x)."),
         )
         set_state(db, item_id, read_at=NOW, starred_at=NOW)
         db.execute("UPDATE item_state SET feedback = -1")

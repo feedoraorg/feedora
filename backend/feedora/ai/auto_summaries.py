@@ -213,7 +213,9 @@ class AutoSummaryLoop:
     async def _summarize(self, user_id: int, item_id: int) -> None:
         db, state = self._db, self._state
         title, text_z, text_hash = db.execute(
-            "SELECT title, content_md_z, text_hash FROM items WHERE id = ?",
+            "SELECT i.title, t.content_md_z, i.text_hash"
+            " FROM items i LEFT JOIN item_texts t ON t.item_id = i.id"
+            " WHERE i.id = ?",
             (item_id,),
         ).fetchone()
         target, setting = read_target(db, state.secrets, SUMMARY.model)
@@ -329,7 +331,10 @@ class AutoSummaryLoop:
             chars = self._counted.get(key)
             if chars is None:
                 [text_z] = self._db.execute(
-                    "SELECT content_md_z FROM items WHERE id = ?", (item_id,)
+                    "SELECT t.content_md_z"
+                    " FROM items i LEFT JOIN item_texts t ON t.item_id = i.id"
+                    " WHERE i.id = ?",
+                    (item_id,),
                 ).fetchone()
                 chars = len(plain_text(decompress(text_z))) if text_z else 0
             counted[key] = chars

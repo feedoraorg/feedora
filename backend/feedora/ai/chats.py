@@ -340,7 +340,9 @@ def _fitted(turns: list[ChatMessage], room: int) -> list[ChatMessage]:
 
 def _item(db: sqlite3.Connection, item_id: int) -> tuple[str, bytes | None, str | None]:
     row = db.execute(
-        "SELECT title, content_md_z, text_hash FROM items WHERE id = ?", (item_id,)
+        "SELECT i.title, t.content_md_z, i.text_hash"
+        " FROM items i LEFT JOIN item_texts t ON t.item_id = i.id WHERE i.id = ?",
+        (item_id,),
     ).fetchone()
     if row is None:
         raise Problem(404, "not_found", "This article doesn't exist.")

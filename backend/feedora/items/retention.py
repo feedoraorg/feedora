@@ -90,9 +90,9 @@ def remove_old_texts(db: sqlite3.Connection, now: datetime, days: int) -> int:
             f" WHERE rowid IN ({_REMOVABLE})",
             (at,),
         )
+        db.execute(f"DELETE FROM item_texts WHERE item_id IN ({_REMOVABLE})", (at,))
         return db.execute(
-            "UPDATE items SET content_md_z = NULL, feed_content_z = NULL,"
-            f" text_removed_at = ? WHERE id IN ({_REMOVABLE})",
+            f"UPDATE items SET text_removed_at = ? WHERE id IN ({_REMOVABLE})",
             (db_time(now), at),
         ).rowcount
 

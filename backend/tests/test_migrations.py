@@ -451,3 +451,37 @@ def test_articles_sharing_one_page_text_are_extracted_again(tmp_path, db, migrat
         (5, "page", None, 0),
         (6, "page", None, 0),
     ]
+
+
+def test_article_texts_move_to_their_own_table(tmp_path, db, migrations):
+    for path in sorted(MIGRATIONS_DIR.glob("*.sql"))[:27]:
+        add(migrations, path.name, path.read_text())
+    migrate(db.writer, tmp_path / "backups", migrations)
+    db.writer.executemany(
+        "INSERT INTO items (id, url, url_key, title, first_seen_at, listed_at,"
+        " feed_content_z, content_md_z, cluster_id)"
+        " VALUES (?, ?, ?, 'T', '2026-11-01T10:00:00Z', '2026-11-01T10:00:00Z',"
+        " ?, ?, ?)",
+        [
+            (1, "https://e.com/1", "e.com/1", b"feed", b"page", 1),
+            (2, "https://e.com/2", "e.com/2", None, b"page", 1),
+            # Neither text: no row.
+            (3, "https://e.com/3", "e.com/3", None, None, 3),
+        ],
+    )
+    db.writer.execute("INSERT INTO embeddings (item_id, vec) VALUES (2, x'00000000')")
+
+    migrate(db.writer, tmp_path / "backups")
+
+    assert db.writer.execute(
+        "SELECT item_id, feed_content_z, content_md_z FROM item_texts ORDER BY item_id"
+    ).fetchall() == [(1, b"feed", b"page"), (2, None, b"page")]
+    columns = {row[1] for row in db.writer.execute("PRAGMA table_info(items)")}
+    assert not columns & {"feed_content_z", "content_md_z"}
+    # The rest of the row, and the rows that reference it, stay.
+    assert db.writer.execute(
+        "SELECT id, cluster_id FROM items ORDER BY id"
+    ).fetchall() == [(1, 1), (2, 1), (3, 3)]
+    assert db.writer.execute("SELECT item_id FROM embeddings").fetchall() == [(2,)]
+    db.writer.execute("DELETE FROM items WHERE id = 1")
+    assert db.writer.execute("SELECT item_id FROM item_texts").fetchall() == [(2,)]

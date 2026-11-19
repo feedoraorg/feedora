@@ -6,6 +6,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 ### Changed
 
+- The unread counts that refresh every minute, and the lists, read less of the database: article texts are now kept apart from the rest of an article's row. At 26,000 articles the counts took about 120 ms on a small server; in tests they now take less than half as long. The update moves the texts once at startup, which can take a few seconds on a large database.
 - Automatic summaries write at most a set number of summaries a day, your top articles first (Settings > AI models & usage > Automatic summaries is now one choice: Off, 5, 10, 25, 50 or 100 a day, or No daily limit), so switching them on, or using Delete AI outputs with them on, no longer sends a burst of a hundred paid calls at once. The System page says "Daily limit reached" and when the next one comes. After a pause, such as a spending limit, switching them off and on resumes them.
 - Search by Best match adds only articles close in meaning to the query, ranked as topics are, instead of always the 100 nearest: a query about nothing in your articles can come back empty again ("No articles match").
 - On a narrow list (a phone, or beside the sidebar on desktop), Mark all as read and Source details, Edit search or Edit topic move into a ⋯ menu and the title is set a size smaller, so that a topic's or a source's name is no longer cut to a few letters ("Vide…"). Shift+A still marks all as read.

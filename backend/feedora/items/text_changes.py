@@ -62,7 +62,9 @@ async def use_feed_text(
 
 def _article(db: sqlite3.Connection, item_id: int) -> tuple[str, str, bytes | None]:
     row = db.execute(
-        "SELECT url, title, feed_content_z FROM items WHERE id = ?", (item_id,)
+        "SELECT i.url, i.title, t.feed_content_z"
+        " FROM items i LEFT JOIN item_texts t ON t.item_id = i.id WHERE i.id = ?",
+        (item_id,),
     ).fetchone()
     if row is None:
         raise Problem(404, "not_found", "This article doesn't exist.")

@@ -462,14 +462,13 @@ def write_text(
     # The page's language for its text, else the feed's (`feed_lang`).
     lang = text.lang if text.content_from == "page" else None
     cursor = db.execute(
-        "UPDATE items SET content_from = ?, content_md_z = ?,"
+        "UPDATE items SET content_from = ?,"
         " content_len = ?, text_hash = ?, lang = coalesce(?, feed_lang),"
         " text_removed_at = NULL, page_retry_at = ?, page_tries = ?,"
         " page_blocked = CASE WHEN ? THEN ? ELSE page_blocked END"
         " WHERE id = ?" + (" AND content_from IS NULL" if pending_only else ""),
         (
             text.content_from,
-            compress(markdown) if markdown else None,
             len(plain) if markdown else None,
             text_hash(markdown) if markdown else None,
             lang,
@@ -480,6 +479,21 @@ def write_text(
             item_id,
         ),
     )
+    if cursor.rowcount and markdown:
+        db.execute(
+            "INSERT INTO item_texts (item_id, content_md_z) VALUES (?, ?)"
+            " ON CONFLICT (item_id) DO UPDATE SET content_md_z = excluded.content_md_z",
+            (item_id, compress(markdown)),
+        )
+    elif cursor.rowcount:
+        # No row is kept without a text.
+        db.execute(
+            "UPDATE item_texts SET content_md_z = NULL WHERE item_id = ?", (item_id,)
+        )
+        db.execute(
+            "DELETE FROM item_texts WHERE item_id = ? AND feed_content_z IS NULL",
+            (item_id,),
+        )
     if cursor.rowcount and markdown:
         # A contentless-delete table updates all its columns at once.
         db.execute(
@@ -590,10 +604,10 @@ class ExtractLoop:
         when an appearance's discussion is the article itself."""
         own = ", ".join("?" * len(_OWN_TEXT))
         rows = self._db.execute(
-            "SELECT i.id, i.url, i.url_key, i.title, i.feed_content_z,"
+            "SELECT i.id, i.url, i.url_key, i.title, t.feed_content_z,"
             " (SELECT s.text_from = 'feed' OR (s.kind IN ("
             + own
-            + ") AND i.feed_content_z IS NOT NULL) FROM item_sources a"
+            + ") AND t.feed_content_z IS NOT NULL) FROM item_sources a"
             "  JOIN sources s ON s.id = a.source_id WHERE a.item_id = i.id"
             "  ORDER BY a.first_seen_at, s.id LIMIT 1),"
             " (SELECT json_group_array(a.comments_url) FROM item_sources a"
@@ -602,7 +616,8 @@ class ExtractLoop:
             "  JOIN sources s ON s.id = a.source_id WHERE a.item_id = i.id"
             "  ORDER BY a.first_seen_at, s.id LIMIT 1),"
             " CASE WHEN i.content_from IS NULL THEN 0 ELSE i.page_tries END"
-            f" FROM items i WHERE i.id IN ({', '.join('?' * len(ids))})",
+            " FROM items i LEFT JOIN item_texts t ON t.item_id = i.id"
+            f" WHERE i.id IN ({', '.join('?' * len(ids))})",
             (*_OWN_TEXT, *ids),
         ).fetchall()
         by_id = {

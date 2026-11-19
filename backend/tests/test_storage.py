@@ -35,7 +35,8 @@ def add_source(db, kind="rss", url="https://example.com/feed") -> int:
 def item(db, item_id):
     return db.reader.execute(
         "SELECT url, url_key, title, author, published_at, first_seen_at,"
-        " feed_content_z, lang FROM items WHERE id = ?",
+        " t.feed_content_z, lang"
+        " FROM items i LEFT JOIN item_texts t ON t.item_id = i.id WHERE i.id = ?",
         (item_id,),
     ).fetchone()
 

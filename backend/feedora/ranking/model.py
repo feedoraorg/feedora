@@ -154,8 +154,8 @@ def design(
             sources[row[item_id], column[source_id]] = 1
     title_only = np.zeros((len(ids), 1))
     for [item_id] in db.execute(
-        "SELECT id FROM items WHERE id IN (SELECT value FROM json_each(?))"
-        " AND content_md_z IS NULL",
+        "SELECT i.id FROM items i LEFT JOIN item_texts t ON t.item_id = i.id"
+        " WHERE i.id IN (SELECT value FROM json_each(?)) AND t.content_md_z IS NULL",
         (listed,),
     ):
         title_only[row[item_id]] = 1
@@ -231,8 +231,8 @@ def baseline(db: sqlite3.Connection, vectors: Vectors, columns: Columns) -> np.n
         cosines = _topic_cosines(matrix, center, prototypes)
         row[topics] = cosines[finite].mean(axis=0)
     [total, title_only] = db.execute(
-        "SELECT count(*), count(*) FILTER (WHERE i.content_md_z IS NULL)"
-        " FROM embeddings e JOIN items i ON i.id = e.item_id"
+        "SELECT count(*), count(*) FILTER (WHERE t.content_md_z IS NULL)"
+        " FROM embeddings e LEFT JOIN item_texts t ON t.item_id = e.item_id"
     ).fetchone()
     counts = dict(
         db.execute(

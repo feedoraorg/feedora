@@ -293,7 +293,9 @@ def test_a_run_hands_every_free_page_back(world):
     for n in range(300):
         item = add_item(db, source, n, seen=now - timedelta(days=40))
         db.execute(
-            "UPDATE items SET feed_content_z = randomblob(4000) WHERE id = ?", (item,)
+            "INSERT INTO item_texts (item_id, feed_content_z)"
+            " VALUES (?, randomblob(4000))",
+            (item,),
         )
         hidden_at(db, item, now - timedelta(days=31))
     [pages] = db.execute("PRAGMA page_count").fetchone()

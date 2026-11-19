@@ -148,9 +148,9 @@ def test_an_automatic_summary_never_counts(db, article):
 def test_an_article_whose_text_was_removed_gives_no_reading_verdict(db, article):
     item = article(read_seconds=60, read_seconds_at=NOW)
     db.execute(
-        "UPDATE items SET content_md_z = NULL, text_removed_at = ? WHERE id = ?",
-        (db_time(NOW), item),
+        "UPDATE items SET text_removed_at = ? WHERE id = ?", (db_time(NOW), item)
     )
+    db.execute("DELETE FROM item_texts WHERE item_id = ?", (item,))
 
     assert labels(db) == []
 

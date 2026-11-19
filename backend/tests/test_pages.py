@@ -99,8 +99,9 @@ def test_a_saved_page_is_an_unread_article_with_its_text(run, call):
         assert saved["known"] is False
         assert (saved["source"]["kind"], saved["source"]["unread"]) == ("pages", 1)
         item = db.execute(
-            "SELECT url, title, published_at, content_from, content_md_z, lang,"
-            " hidden_at FROM items WHERE id = ?",
+            "SELECT url, title, published_at, content_from, t.content_md_z, lang,"
+            " hidden_at FROM items i LEFT JOIN item_texts t ON t.item_id = i.id"
+            " WHERE i.id = ?",
             (saved["item_id"],),
         ).fetchone()
         [(source_id, *pages)] = saved_pages(db)

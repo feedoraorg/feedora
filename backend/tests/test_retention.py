@@ -2,7 +2,7 @@ import json
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from articles import add_item, add_source, set_state
+from articles import add_item, add_source, set_state, set_texts, texts
 
 from feedora.auth.accounts import create_account
 from feedora.core.db import start_database, transaction
@@ -29,7 +29,7 @@ def article(db, n, seen=OLD, read=True, starred=False, source=None) -> int:
     item_id = add_item(db, source or add_source(db), n, seen=seen)
     with transaction(db):
         write_text(db, item_id, f"A{n}", Text("page", TEXT), pending_only=False)
-        db.execute("UPDATE items SET feed_content_z = x'00' WHERE id = ?", (item_id,))
+        set_texts(db, item_id, feed_content_z=b"\x00")
         if read or starred:
             set_state(
                 db,
@@ -52,10 +52,10 @@ def article(db, n, seen=OLD, read=True, starred=False, source=None) -> int:
 
 
 def removed(db, item_id) -> bool:
-    text, feed, at = db.execute(
-        "SELECT content_md_z, feed_content_z, text_removed_at FROM items WHERE id = ?",
-        (item_id,),
+    [at] = db.execute(
+        "SELECT text_removed_at FROM items WHERE id = ?", (item_id,)
     ).fetchone()
+    text, feed = texts(db, item_id)
     return text is None and feed is None and at is not None
 
 

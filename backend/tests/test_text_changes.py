@@ -3,7 +3,7 @@ import json
 
 import httpx2
 import pytest
-from articles import NOW
+from articles import NOW, set_texts
 
 from feedora.core.http import Fetcher
 from feedora.items.extraction import text_hash
@@ -66,10 +66,11 @@ def add_article(db, feed_content: str | None = FEED_TEXT) -> int:
     entry = Entry(guid="g1", url=URL, title="A post", content=feed_content)
     item_id = store_entry(db, source_id, entry, NOW).item_id
     db.execute(
-        "UPDATE items SET content_from = 'fallback', content_md_z = ?,"
+        "UPDATE items SET content_from = 'fallback',"
         " content_len = ?, text_hash = ? WHERE id = ?",
-        (compress(OLD), len(OLD), text_hash(OLD), item_id),
+        (len(OLD), text_hash(OLD), item_id),
     )
+    set_texts(db, item_id, content_md_z=compress(OLD))
     db.execute(
         "UPDATE items_fts SET title = 'A post', content = ? WHERE rowid = ?",
         (OLD, item_id),
@@ -79,8 +80,8 @@ def add_article(db, feed_content: str | None = FEED_TEXT) -> int:
 
 def stored(db, item_id):
     content_from, text_z, length, hashed, lang = db.execute(
-        "SELECT content_from, content_md_z, content_len, text_hash, lang"
-        " FROM items WHERE id = ?",
+        "SELECT content_from, t.content_md_z, content_len, text_hash, lang"
+        " FROM items i LEFT JOIN item_texts t ON t.item_id = i.id WHERE i.id = ?",
         (item_id,),
     ).fetchone()
     return content_from, decompress(text_z), length, hashed, lang
@@ -188,7 +189,7 @@ def test_an_unknown_article_is_not_found(run, post, action):
 def test_the_reader_knows_whether_the_feed_has_a_text(run, app, asgi_get):
     async def body(db, headers):
         with_text = add_article(db)
-        db.execute("UPDATE items SET feed_content_z = NULL WHERE id = ?", (with_text,))
+        set_texts(db, with_text, feed_content_z=None)
         reply = await asgi_get(app, f"/api/items/{with_text}", headers)
         return json.loads(reply.body)["has_feed_text"]
 

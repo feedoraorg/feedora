@@ -99,14 +99,34 @@ def fill_large(db, big: int, sparse: int) -> None:
     gc.collect()
 
 
+def set_texts(db, item_id, **texts: bytes | None) -> None:
+    """Sets an item's stored texts (`content_md_z`, `feed_content_z`)."""
+    columns = ", ".join(texts)
+    db.execute(
+        f"INSERT INTO item_texts (item_id, {columns}) VALUES (?{', ?' * len(texts)})"
+        " ON CONFLICT (item_id) DO UPDATE SET "
+        + ", ".join(f"{column} = excluded.{column}" for column in texts),
+        (item_id, *texts.values()),
+    )
+
+
+def texts(db, item_id) -> tuple[bytes | None, bytes | None]:
+    """An item's (content_md_z, feed_content_z)."""
+    row = db.execute(
+        "SELECT content_md_z, feed_content_z FROM item_texts WHERE item_id = ?",
+        (item_id,),
+    ).fetchone()
+    return row or (None, None)
+
+
 def set_text(db, item_id, markdown) -> None:
     """Gives an item its extracted text and search row, as the extract loop does."""
     [title] = db.execute("SELECT title FROM items WHERE id = ?", (item_id,)).fetchone()
     db.execute(
-        "UPDATE items SET content_md_z = ?, content_from = 'page', text_hash = ?"
-        " WHERE id = ?",
-        (compress(markdown), text_hash(markdown), item_id),
+        "UPDATE items SET content_from = 'page', text_hash = ? WHERE id = ?",
+        (text_hash(markdown), item_id),
     )
+    set_texts(db, item_id, content_md_z=compress(markdown))
     db.execute(
         "UPDATE items_fts SET title = ?, content = ? WHERE rowid = ?",
         (title, plain_text(markdown), item_id),

@@ -116,8 +116,8 @@ def add_item(
 
 def stored(db, item_id):
     content_from, text_z, length, hashed, lang = db.execute(
-        "SELECT content_from, content_md_z, content_len, text_hash, lang"
-        " FROM items WHERE id = ?",
+        "SELECT content_from, t.content_md_z, content_len, text_hash, lang"
+        " FROM items i LEFT JOIN item_texts t ON t.item_id = i.id WHERE i.id = ?",
         (item_id,),
     ).fetchone()
     return {

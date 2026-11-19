@@ -120,7 +120,9 @@ class EmbedLoop:
             return Pass()
         self._embeddings.vectors.drop_deleted(self._db)
         rows = self._db.execute(
-            "SELECT i.id, i.title, i.content_md_z, i.text_hash FROM items i"
+            "SELECT i.id, i.title,"
+            " (SELECT content_md_z FROM item_texts WHERE item_id = i.id),"
+            " i.text_hash FROM items i"
             f" WHERE {_WAITING} AND i.id NOT IN (SELECT value FROM json_each(?))"
             " ORDER BY i.first_seen_at DESC, i.id DESC LIMIT ?",
             (json.dumps(sorted(self._failed)), PER_PASS + 1),

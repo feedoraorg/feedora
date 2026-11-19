@@ -6,7 +6,7 @@ import math
 
 import numpy as np
 import pytest
-from articles import NOW, add_item, add_source
+from articles import NOW, add_item, add_source, set_texts
 from starlette.datastructures import State
 
 from feedora.auth.accounts import create_account
@@ -103,9 +103,7 @@ def embedded(writer, vectors, source):
     def embedded(vector, source_id=None) -> int:
         item_id = add_item(writer, source_id or source, next(count))
         with transaction(writer):
-            writer.execute(
-                "UPDATE items SET content_md_z = x'00' WHERE id = ?", (item_id,)
-            )
+            set_texts(writer, item_id, content_md_z=b"\x00")
             store(writer, item_id, vector)
         vectors.add(item_id, vector)
         return item_id
@@ -164,7 +162,7 @@ def test_the_features_are_vector_topics_sources_title_only(writer, embedded, sou
             " VALUES (?, ?, 'g', ?)",
             (article, other, db_time(NOW)),
         )
-        writer.execute("UPDATE items SET content_md_z = NULL WHERE id = ?", (article,))
+        set_texts(writer, article, content_md_z=None)
         [topic] = writer.execute(
             "INSERT INTO topics (user_id, name, description, keywords, threshold,"
             " prototype) VALUES (1, 'T', '', '', 0.77, ?) RETURNING id",

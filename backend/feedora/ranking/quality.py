@@ -35,7 +35,8 @@ members AS (
         coalesce(st.read_via = 'open' OR st.read_seconds > 0, 0)
         -- In a CASE, so that only a short stay reads its text.
         AND NOT coalesce(CASE WHEN st.read_seconds < 10 AND i.text_removed_at IS NULL
-            THEN st.read_seconds < 0.3 * expected_seconds_z(i.content_md_z) END, 0)
+            THEN st.read_seconds < 0.3 * expected_seconds_z(
+                (SELECT content_md_z FROM item_texts WHERE item_id = i.id)) END, 0)
             AS read
     FROM items i
     JOIN item_scores s ON s.item_id = i.id AND s.user_id = :user

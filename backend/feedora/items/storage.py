@@ -143,9 +143,9 @@ def _store(
             rule_id = hide(key, entry, now)
             [item_id] = connection.execute(
                 "INSERT INTO items (url, url_key, title, author, published_at,"
-                " first_seen_at, listed_at, feed_content_z, lang, feed_lang,"
+                " first_seen_at, listed_at, lang, feed_lang,"
                 " hidden_by_rule_id, hidden_at)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
                 " RETURNING id",
                 (
                     entry.url,
@@ -157,7 +157,6 @@ def _store(
                     # The Latest order's time: a date after the arrival
                     # counts as the arrival.
                     seen_at if listed_now else min(published_at or seen_at, seen_at),
-                    content,
                     entry.lang,
                     entry.lang,
                     rule_id,
@@ -178,17 +177,17 @@ def _store(
         connection.execute(
             "UPDATE items SET author = coalesce(author, ?),"
             " published_at = coalesce(published_at, ?),"
-            " feed_content_z = coalesce(feed_content_z, ?),"
             " lang = coalesce(lang, ?), feed_lang = coalesce(feed_lang, ?)"
             " WHERE id = ?",
-            (
-                entry.author,
-                published_at,
-                content,
-                entry.lang,
-                entry.lang,
-                item_id,
-            ),
+            (entry.author, published_at, entry.lang, entry.lang, item_id),
+        )
+    if content is not None:
+        # A text already kept stays.
+        connection.execute(
+            "INSERT INTO item_texts (item_id, feed_content_z) VALUES (?, ?)"
+            " ON CONFLICT (item_id) DO UPDATE"
+            " SET feed_content_z = coalesce(feed_content_z, excluded.feed_content_z)",
+            (item_id, content),
         )
     return Stored(item_id, outcome)
 

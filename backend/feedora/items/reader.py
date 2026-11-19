@@ -111,10 +111,10 @@ def find_item(
 ) -> Item:
     row = db.execute(
         "SELECT i.title, i.url, i.author, i.published_at, i.first_seen_at,"
-        " i.content_md_z, i.content_from, i.feed_content_z IS NOT NULL, i.lang,"
+        " t.content_md_z, i.content_from, t.feed_content_z IS NOT NULL, i.lang,"
         " i.text_hash, i.text_removed_at IS NOT NULL, s.read_at IS NOT NULL,"
         " s.starred_at IS NOT NULL, s.feedback, i.page_blocked"
-        " FROM items i"
+        " FROM items i LEFT JOIN item_texts t ON t.item_id = i.id"
         " LEFT JOIN item_state s ON s.item_id = i.id AND s.user_id = ?"
         " WHERE i.id = ?",
         (user_id, item_id),

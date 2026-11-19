@@ -46,7 +46,8 @@ WITH signals AS MATERIALIZED (
 ),
 reading AS MATERIALIZED (
     SELECT s.item_id, s.read_seconds, s.read_seconds_at,
-        expected_seconds_z(i.content_md_z) AS expected
+        expected_seconds_z(
+            (SELECT content_md_z FROM item_texts WHERE item_id = i.id)) AS expected
     FROM signals s JOIN items i ON i.id = s.item_id
     WHERE s.feedback IS NULL AND s.ai_action_at IS NULL
         AND s.read_seconds IS NOT NULL
