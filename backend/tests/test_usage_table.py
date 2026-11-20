@@ -8,7 +8,7 @@ from feedora.prompts import prompt_hash
 
 PARIS = ZoneInfo("Europe/Paris")
 NOW = datetime(2026, 11, 11, 9, 0, tzinfo=UTC)
-KINDS = ["text", "chat"]
+KINDS = ["text", "chat", "speech"]
 
 
 def record(db, task, at, tokens_in=100, tokens_out=10, cost=None):
@@ -78,6 +78,7 @@ def test_calls_add_up_per_model_setting_and_month_in_the_app_zone(run):
             "cost": 0.51,
             "uncosted_calls": 0,
         },
+        zero("speech"),
     ]
     assert months["2026-10"][0] == {
         "kind": "text",
@@ -97,7 +98,7 @@ def test_both_summaries_add_up_under_text_generation(run):
         record(db, "discussion_summary", datetime(2026, 11, 4, tzinfo=UTC), cost=0.5)
         return monthly_usage(db, PARIS, NOW)
 
-    text, chat = run(body).model_dump()["months"][0]["models"]
+    text, chat, _ = run(body).model_dump()["months"][0]["models"]
     assert text == {
         "kind": "text",
         "calls": 3,
@@ -115,7 +116,7 @@ def test_chat_counts_under_chat_even_when_it_is_same_as_text(run):
         record(db, "chat", datetime(2026, 11, 2, tzinfo=UTC), cost=0.25)
         return monthly_usage(db, PARIS, NOW)
 
-    text, chat = run(body).months[0].models
+    text, chat, _ = run(body).months[0].models
     assert (text.calls, chat.calls, chat.cost) == (0, 1, 0.25)
 
 
@@ -212,3 +213,19 @@ def test_chat_s_own_model_gives_its_own_prompt_version(run):
     versions = {v.task: v.hash for v in run(body)}
     assert versions["chat"] == prompt_hash("chat", "Be kind.")
     assert versions["summary"] == prompt_hash("summary", "Be brief.")
+
+
+def test_speech_counts_its_characters_under_speech(run):
+    async def body(db, headers):
+        record(db, "speech", datetime(2026, 11, 2, tzinfo=UTC), 150, 0, 0.0045)
+        return monthly_usage(db, PARIS, NOW)
+
+    *_, speech = run(body).model_dump()["months"][0]["models"]
+    assert speech == {
+        "kind": "speech",
+        "calls": 1,
+        "tokens_in": 150,
+        "tokens_out": 0,
+        "cost": 0.0045,
+        "uncosted_calls": 0,
+    }

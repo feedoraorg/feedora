@@ -15,6 +15,7 @@ UNSET = {
     "price_out": None,
     "extra_instructions": "",
     "extra_json": None,
+    "voice": None,
 }
 
 
@@ -57,7 +58,7 @@ def test_unset_models_have_no_provider_and_the_default_limit(run, app, asgi_get)
     async def body(db, headers):
         return await send(app, asgi_get, headers, "GET", BASE)
 
-    assert run(body) == (200, {"text": UNSET, "chat": UNSET})
+    assert run(body) == (200, {"text": UNSET, "chat": UNSET, "speech": UNSET})
     assert DEFAULT_MAX_INPUT_TOKENS == 32_000
 
 
@@ -89,9 +90,10 @@ def test_a_model_setting_is_stored_and_read_back(run, app, asgi_get):
         **setting,
         "provider_id": provider_id,
         "model": "mistralai/mistral-small",
+        "voice": None,
     }
     assert saved == (200, expected)
-    assert read == {"text": expected, "chat": UNSET}
+    assert read == {"text": expected, "chat": UNSET, "speech": UNSET}
 
 
 @pytest.mark.parametrize(
@@ -221,14 +223,14 @@ def test_an_unknown_provider_or_kind_is_refused(run, app, asgi_get):
             f"{BASE}/text",
             {"provider_id": 99, "model": "a/model"},
         )
-        speech = await send(
-            app, asgi_get, headers, "PUT", f"{BASE}/speech", {"provider_id": None}
+        other = await send(
+            app, asgi_get, headers, "PUT", f"{BASE}/image", {"provider_id": None}
         )
-        return unknown, speech
+        return unknown, other
 
-    (status, problem), (speech_status, _) = run(body)
+    (status, problem), (other_status, _) = run(body)
     assert (status, problem["code"]) == (404, "not_found")
-    assert speech_status == 422
+    assert other_status == 422
 
 
 def test_a_provider_used_by_a_setting_cant_be_deleted(run, app, asgi_get):
@@ -316,3 +318,73 @@ def test_chat_with_its_own_provider_runs_without_text_set_up(run, app, asgi_get)
 
     chat, text = run(body)
     assert (chat.model, text.model) == ("large", None)
+
+
+def test_the_speech_setting_keeps_its_voice_and_price_per_character(run, app, asgi_get):
+    async def body(db, headers):
+        provider_id = provider(db)
+        saved = await send(
+            app,
+            asgi_get,
+            headers,
+            "PUT",
+            f"{BASE}/speech",
+            {
+                "provider_id": provider_id,
+                "model": "elevenlabs/eleven-v3",
+                "voice": "  george ",
+                "price_in": 100,
+                "extra_json": {"speed": 1.1},
+            },
+        )
+        return saved, read_model(db, "speech")
+
+    (status, saved), setting = run(body)
+    assert status == 200
+    assert (saved["model"], saved["voice"], saved["price_in"]) == (
+        "elevenlabs/eleven-v3",
+        "george",
+        100,
+    )
+    assert saved["extra_json"] == {"speed": 1.1}
+    assert setting.voice == "george"
+
+
+@pytest.mark.parametrize(
+    "extra_json", [{"input": "x"}, {"voice": "x"}, {"response_format": "wav"}]
+)
+def test_speech_extra_json_cant_set_the_request_fields(run, app, asgi_get, extra_json):
+    async def body(db, headers):
+        return await send(
+            app,
+            asgi_get,
+            headers,
+            "PUT",
+            f"{BASE}/speech",
+            {"provider_id": provider(db), "model": "tts-1", "extra_json": extra_json},
+        )
+
+    status, problem = run(body)
+    assert (status, problem["code"]) == (422, "validation_error")
+
+
+def test_a_provider_used_by_speech_cant_be_deleted(run, app, asgi_get):
+    async def body(db, headers):
+        provider_id = provider(db)
+        await send(
+            app,
+            asgi_get,
+            headers,
+            "PUT",
+            f"{BASE}/speech",
+            {"provider_id": provider_id, "model": "tts-1", "voice": "alloy"},
+        )
+        return await send(
+            app, asgi_get, headers, "DELETE", f"/api/providers/{provider_id}"
+        )
+
+    status, problem = run(body)
+    assert (status, problem["detail"]) == (
+        409,
+        "Speech uses this provider: choose another first.",
+    )

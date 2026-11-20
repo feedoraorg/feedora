@@ -9,6 +9,9 @@ it (architecture §11.1): unlike the content fetcher, there is no private-addres
 block here. Parsing reads only the fields Feedora needs and tolerates each
 provider's quirks.
 
+Speech is one `POST {base}/audio/speech` a segment, its MP3 bytes back
+whole; its usage counts the characters sent as input.
+
 Completions are always streamed, with at most 2 calls in flight per provider
 (`limits.py`). Usage comes from the final chunk when the provider sends it, and
 is estimated from the text otherwise, as for a stopped call.
@@ -94,6 +97,10 @@ MAX_RETRY_SECONDS = 24 * 3600
 USAGE_BYTES_PER_TOKEN = 4
 # Each per-token price per 1M tokens, as the model settings hold them.
 PER_MILLION = 1_000_000
+# One speech segment, from the request to the last byte of its MP3 (§11.1).
+SPEECH_TIMEOUT = 120.0
+# A segment is under 4,000 characters, about 5 min: some 5 MB at 128 kbit/s.
+MAX_SPEECH_BYTES = 32 * 1024 * 1024
 # Where providers report a model's context length: OpenRouter `context_length`,
 # Groq `context_window`, Anthropic `max_input_tokens`.
 CONTEXT_FIELDS = ("context_length", "context_window", "max_input_tokens")
@@ -271,6 +278,66 @@ class Client:
             # Not when the stream's first chunk was an error (`_deltas`).
             if usage.accepted:
                 _settle(usage, target, messages)
+
+    async def speech(
+        self,
+        target: Target,
+        text: str,
+        voice: str,
+        *,
+        usage: Usage,
+        priority: Priority = Priority.USER,
+    ) -> bytes:
+        """`POST {base}/audio/speech`: the MP3 of `text` in `voice`, whole.
+        Once the provider has accepted the call, `usage` holds its characters
+        as input and their cost at the setting's price per 1M characters,
+        also when the audio then fails to arrive."""
+        limits = self.limits
+        _check_pause(limits, target)
+        body = {
+            "model": target.model,
+            "input": text,
+            "voice": voice,
+            "response_format": "mp3",
+            **(target.extra_json or {}),
+        }
+        headers = {"Accept": "audio/mpeg"}
+        if target.key:
+            headers["Authorization"] = f"Bearer {target.key}"
+        request = self._client.build_request(
+            "POST",
+            f"{target.base_url}/audio/speech",
+            json=body,
+            headers=headers,
+            timeout=httpx2.Timeout(None, connect=CONNECT_TIMEOUT),
+        )
+        try:
+            async with limits.slot(target.provider_id, priority):
+                _check_pause(limits, target)
+                async with asyncio.timeout(SPEECH_TIMEOUT):
+                    response = await self._client.send(request, stream=True)
+                    try:
+                        await _check_completion(response, target, limits)
+                        usage.accepted = True
+                        audio = await _audio(response)
+                    finally:
+                        await response.aclose()
+            limits.succeeded(target.provider_id)
+            return audio
+        except httpx2.DecodingError:
+            raise _bad_response("Its answer can't be decoded.") from None
+        except TimeoutError:
+            raise _unreachable("It didn't answer in time.") from None
+        except httpx2.HTTPError as error:
+            raise _unreachable(
+                f"It can't be reached ({type(error).__name__})."
+            ) from None
+        finally:
+            if usage.accepted:
+                usage.model = target.model
+                usage.tokens_in = len(text)
+                if target.price_in is not None:
+                    usage.cost = len(text) * target.price_in / PER_MILLION
 
     async def _get_json(self, url: str, headers: Mapping[str, str]) -> Any:
         body = await self._get(url, headers)
@@ -460,6 +527,23 @@ async def _deltas(
                 yield text
     if finished in CUT_SHORT or (finished is None and not done):
         raise _incomplete()
+
+
+async def _audio(response: httpx2.Response) -> bytes:
+    """The audio of a speech answer: not JSON or text, which would be an error
+    or a server that doesn't speak, nor empty."""
+    media_type = response.headers.get("Content-Type", "").partition(";")[0].strip()
+    if media_type == "application/json" or media_type.startswith("text/"):
+        raise _bad_response("It didn't answer with audio: check the model.")
+    chunks, size = [], 0
+    async for chunk in response.aiter_bytes():
+        size += len(chunk)
+        if size > MAX_SPEECH_BYTES:
+            raise _bad_response("Its audio is too large.")
+        chunks.append(chunk)
+    if not size:
+        raise _bad_response("Its audio is empty.")
+    return b"".join(chunks)
 
 
 def _stream_error(chunk: dict, detail: str) -> ProviderError:

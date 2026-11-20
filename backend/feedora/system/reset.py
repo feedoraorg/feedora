@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, Field
 from starlette.datastructures import State
 
+from feedora.ai.speech import AUDIO_DIR_NAME
 from feedora.auth import passwords
 from feedora.auth.account import check_current_password
 from feedora.auth.accounts import get_account
@@ -27,7 +28,7 @@ WAIT_SECONDS = 35.0
 
 # The folders of /data deleted with the database: everything there but models/,
 # a cache of downloads, and tmp/, which holds nothing once a download ends.
-DELETED_DIRS = (BACKUPS_DIR_NAME,)
+DELETED_DIRS = (BACKUPS_DIR_NAME, AUDIO_DIR_NAME)
 
 
 class Requests:

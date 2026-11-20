@@ -2,6 +2,7 @@
 answer and writes one `llm_usage` row when the call ends, once the provider
 accepted it: finished, stopped by its consumer, or broken mid-way, since the
 provider bills each. A call refused before its answer started writes none.
+`speak()` does the same for one speech call, its characters as `tokens_in`.
 """
 
 import logging
@@ -46,12 +47,40 @@ async def call(
     finally:
         if usage.accepted:
             try:
-                _record(db, task, target, item_id, usage, automatic)
+                _record(db, task.name, target, item_id, usage, automatic)
             except sqlite3.Error as error:
                 # The answer was delivered, or its stop or error must go on.
                 log.error(
                     "AI usage not recorded",
                     extra={"fields": {"task": task.name, "error": error}},
+                )
+
+
+SPEECH_TASK = "speech"
+"""The usage rows' task of a speech call, Preview included."""
+
+
+async def speak(
+    client: Client,
+    db: sqlite3.Connection,
+    target: Target,
+    text: str,
+    voice: str,
+    *,
+    priority: Priority = Priority.USER,
+) -> bytes:
+    """The MP3 of `text`, with its usage row on the writer connection `db`."""
+    usage = Usage()
+    try:
+        return await client.speech(target, text, voice, usage=usage, priority=priority)
+    finally:
+        if usage.accepted:
+            try:
+                _record(db, SPEECH_TASK, target, None, usage, False)
+            except sqlite3.Error as error:
+                log.error(
+                    "AI usage not recorded",
+                    extra={"fields": {"task": SPEECH_TASK, "error": error}},
                 )
 
 
@@ -71,7 +100,7 @@ def mark_ai_action(db: sqlite3.Connection, user_id: int, item_id: int) -> bool:
 
 def _record(
     db: sqlite3.Connection,
-    task: LlmTask,
+    task: str,
     target: Target,
     item_id: int | None,
     usage: Usage,
@@ -83,7 +112,7 @@ def _record(
             " tokens_out, cost, created_at, automatic)"
             " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
-                task.name,
+                task,
                 target.provider_id,
                 usage.model,
                 item_id,

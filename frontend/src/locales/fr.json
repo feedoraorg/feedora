@@ -707,6 +707,7 @@
 	"models.text": "Génération de texte",
 	"models.textHelp": "Résumés, résumés de discussion et scripts audio.",
 	"models.chat": "Conversation",
+	"models.speech": "Synthèse vocale",
 	"models.chatHelp": "La conversation sur un article, qui peut utiliser un modèle plus puissant.",
 	"models.provider": "Fournisseur",
 	"models.text.none": "Non configuré",

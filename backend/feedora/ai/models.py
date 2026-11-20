@@ -1,7 +1,8 @@
 """`/api/ai/models`: the model settings of the AI tasks, one row each in
 `ai_models`. Text generation does the background writing; Chat may use a
 stronger model, and with no provider it is the same as Text generation.
-Speech comes with audio (v0.4)."""
+Speech speaks audio digests in its voice; its input price is per 1M
+characters."""
 
 import json
 import sqlite3
@@ -28,13 +29,21 @@ MIN_MAX_INPUT_TOKENS = 4_000
 the instructions, with room left for an article. A model list's smaller context
 length is still taken, since it is the model's real limit."""
 MAX_EXTRA_JSON_BYTES = 10_000
-RESERVED_KEYS = frozenset({"model", "messages", "stream"})
+RESERVED_KEYS: dict[ModelKind, frozenset[str]] = {
+    "text": frozenset({"model", "messages", "stream"}),
+    "chat": frozenset({"model", "messages", "stream"}),
+    "speech": frozenset({"model", "input", "voice", "response_format"}),
+}
 """Request body fields Feedora sets itself, which the extra JSON can't replace."""
 
 ModelName = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)
 ]
-# Per 1M input or output tokens, in the provider's currency.
+VoiceName = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)
+]
+# Per 1M input or output tokens (characters for speech), in the provider's
+# currency.
 Price = Annotated[float, Field(ge=0, le=1_000_000, allow_inf_nan=False, strict=True)]
 Columns = (
     "provider_id",
@@ -44,6 +53,7 @@ Columns = (
     "price_out",
     "extra_instructions",
     "extra_json",
+    "voice",
 )
 
 
@@ -59,11 +69,14 @@ class ModelSetting(BaseModel):
     extra_instructions: str
     # Merged into each request body, after the task's own fields.
     extra_json: dict[str, Any] | None
+    # Speech only: the voice's name, as the provider knows it.
+    voice: str | None
 
 
 class ModelSettings(BaseModel):
     text: ModelSetting
     chat: ModelSetting
+    speech: ModelSetting
 
 
 class ModelSettingChange(BaseModel):
@@ -83,15 +96,14 @@ class ModelSettingChange(BaseModel):
     price_out: Price | None = None
     extra_instructions: Annotated[str, Field(max_length=4_000)] = ""
     extra_json: dict[str, Any] | None = None
+    # Speech only; another setting stores none.
+    voice: VoiceName | None = None
 
     @model_validator(mode="after")
     def _check(self) -> "ModelSettingChange":
         if self.provider_id is not None and self.model is None:
             raise ValueError("model: needed with a provider")
         if self.extra_json is not None:
-            reserved = sorted(RESERVED_KEYS & self.extra_json.keys())
-            if reserved:
-                raise ValueError(f"extra_json: can't set {', '.join(reserved)}")
             try:
                 # NaN and Infinity would make every request body invalid JSON.
                 size = len(json.dumps(self.extra_json, allow_nan=False).encode())
@@ -105,7 +117,9 @@ class ModelSettingChange(BaseModel):
 @router.get("")
 async def get_models(request: Request) -> ModelSettings:
     db = request.app.state.db.reader
-    return ModelSettings(text=_read(db, "text"), chat=_read(db, "chat"))
+    return ModelSettings(
+        text=_read(db, "text"), chat=_read(db, "chat"), speech=_read(db, "speech")
+    )
 
 
 @router.put("/{kind}")
@@ -116,6 +130,12 @@ async def put_model(
     db = request.app.state.db.writer
     if body.provider_id is None:
         body = ModelSettingChange()
+    if body.voice is not None and kind != "speech":
+        raise _invalid("voice: only for speech")
+    if body.extra_json is not None:
+        reserved = sorted(RESERVED_KEYS[kind] & body.extra_json.keys())
+        if reserved:
+            raise _invalid(f"extra_json: can't set {', '.join(reserved)}")
     with transaction(db):
         limit = body.max_input_tokens
         if body.provider_id is not None:
@@ -160,9 +180,8 @@ def read_target(
     """Where a task on `kind` sends its call, with the setting it runs on."""
     setting = read_model(db, kind)
     if setting.provider_id is None or setting.model is None:
-        raise Problem(
-            409, "ai_not_configured", "Set up Text generation in Settings first."
-        )
+        name = "Speech" if kind == "speech" else "Text generation"
+        raise Problem(409, "ai_not_configured", f"Set up {name} in Settings first.")
     base_url, token = db.execute(
         "SELECT base_url, api_key_enc FROM providers WHERE id = ?",
         (setting.provider_id,),
@@ -200,8 +219,11 @@ def _read(db: sqlite3.Connection, kind: ModelKind) -> ModelSetting:
             price_out=None,
             extra_instructions="",
             extra_json=None,
+            voice=None,
         )
-    provider_id, model, limit, price_in, price_out, instructions, extra_json = row
+    provider_id, model, limit, price_in, price_out, instructions, extra_json, voice = (
+        row
+    )
     return ModelSetting(
         provider_id=provider_id,
         model=model,
@@ -210,7 +232,13 @@ def _read(db: sqlite3.Connection, kind: ModelKind) -> ModelSetting:
         price_out=price_out,
         extra_instructions=instructions or "",
         extra_json=None if extra_json is None else json.loads(extra_json),
+        voice=voice,
     )
+
+
+def _invalid(detail: str) -> Problem:
+    """As the request's validation would answer, for a rule on its kind."""
+    return Problem(422, "validation_error", detail)
 
 
 def _context_length(models_json: str | None, model: str | None) -> int | None:

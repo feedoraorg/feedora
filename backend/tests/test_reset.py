@@ -43,7 +43,7 @@ def problem(reply):
 @pytest.fixture
 def started(app, sign_in, caplog):
     """Runs a test body in the started app with a source, an article, a changed
-    setting, a pre-migration copy and a downloaded model."""
+    setting, a pre-migration copy, a speech preview and a downloaded model."""
 
     def started(body):
         data_dir = app.state.config.data_dir
@@ -51,6 +51,8 @@ def started(app, sign_in, caplog):
         (data_dir / BACKUPS_DIR_NAME / "pre-0004.db").write_text(MARK)
         (data_dir / "models").mkdir()
         (data_dir / "models" / "model.onnx").write_text("weights")
+        (data_dir / "audio" / "previews").mkdir(parents=True)
+        (data_dir / "audio" / "previews" / "a.mp3").write_text("audio")
 
         async def run():
             async with app.router.lifespan_context(app):
@@ -95,6 +97,7 @@ def test_reset_deletes_everything_and_returns_to_first_launch(
     assert vectors == (0, False)
     data_dir = app.state.config.data_dir
     assert not (data_dir / BACKUPS_DIR_NAME).exists()
+    assert not (data_dir / "audio").exists()
     assert (data_dir / "models" / "model.onnx").read_text() == "weights"
     # A new setup code, which setup accepts.
     *_, record = [r for r in caplog.records if r.name == "feedora.auth.setup"]

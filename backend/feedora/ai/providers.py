@@ -8,7 +8,7 @@ import json
 import sqlite3
 from dataclasses import asdict
 from datetime import UTC, datetime
-from typing import Annotated, Literal
+from typing import Annotated
 from urllib.parse import urlsplit
 
 from cryptography.fernet import InvalidToken
@@ -25,6 +25,7 @@ from pydantic import (
 
 from feedora.ai.client import Client, ModelInfo
 from feedora.ai.secrets import Secrets, clear_secret_change
+from feedora.ai.tasks import ModelKind
 from feedora.core.db import db_time, transaction
 from feedora.core.problems import Problem
 from feedora.core.settings import AUTO_SUMMARY_JOB
@@ -32,7 +33,6 @@ from feedora.items.listing import MAX_ID
 
 router = APIRouter(prefix="/providers")
 ProviderId = Annotated[int, Path(ge=1, le=MAX_ID)]
-ModelKind = Literal["text", "chat", "speech"]
 
 # As the dialog and the in-use error name each model setting.
 SETTING_NAMES: dict[ModelKind, str] = {

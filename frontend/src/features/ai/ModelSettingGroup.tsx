@@ -104,7 +104,7 @@ export function ModelSettingGroup({
 	providers,
 	onSave,
 }: {
-	kind: Kind;
+	kind: Exclude<Kind, "speech">;
 	setting: ModelSetting;
 	providers: readonly Provider[];
 	onSave: (change: ModelSettingChange) => void;

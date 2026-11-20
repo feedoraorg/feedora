@@ -12,6 +12,7 @@ from fastapi import APIRouter, Request
 from pydantic import BaseModel
 
 from feedora import prompts
+from feedora.ai.calls import SPEECH_TASK
 from feedora.ai.models import read_model
 from feedora.ai.tasks import TASKS, ModelKind
 from feedora.core.db import db_time
@@ -22,8 +23,12 @@ router = APIRouter(prefix="/ai/usage")
 MONTHS = 6
 """This month and the previous 5."""
 
-KINDS: dict[str, ModelKind] = {task.name: task.model for task in TASKS}
-"""Each task's model setting, in the order of the tasks."""
+KINDS: dict[str, ModelKind] = {
+    **{task.name: task.model for task in TASKS},
+    SPEECH_TASK: "speech",
+}
+"""Each task's model setting, in the order of the tasks. Speech counts
+characters as its input tokens."""
 
 
 class ModelUsage(BaseModel):

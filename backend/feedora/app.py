@@ -23,6 +23,7 @@ from feedora.ai import (
     models,
     outputs,
     providers,
+    speech,
     summaries,
     usage,
 )
@@ -165,6 +166,7 @@ def create_app(config: Config | None = None, static_dir: Path = STATIC_DIR) -> F
     signed_in.include_router(discussion.router)
     signed_in.include_router(chats.router)
     signed_in.include_router(usage.router)
+    signed_in.include_router(speech.router)
     signed_in.include_router(outputs.router)
     app.include_router(signed_in)
     # Last, since its fallback answers every path the routes above don't.

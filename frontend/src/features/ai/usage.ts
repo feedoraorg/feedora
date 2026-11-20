@@ -15,7 +15,7 @@ export function useUsage() {
 
 /** A model setting's name, as in its settings group. */
 export function kindName(kind: ModelUsage["kind"]): string {
-	return kind === "text" ? t("models.text") : t("models.chat");
+	return t(`models.${kind}`);
 }
 
 /** A task's name in the prompt versions, from the server's task names. */

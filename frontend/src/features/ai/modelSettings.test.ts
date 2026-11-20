@@ -16,6 +16,7 @@ const SETTING: ModelSetting = {
 	price_out: 9,
 	extra_instructions: "Be brief.",
 	extra_json: { top_p: 0.9 },
+	voice: null,
 };
 const MODELS = [
 	{ id: "gpt-5-mini", context_length: 400_000, price_in: 0.25, price_out: 2 },
@@ -30,6 +31,7 @@ test("a new model takes its limit from the server and its prices from the list",
 		price_out: 2,
 		extra_instructions: "Be brief.",
 		extra_json: { top_p: 0.9 },
+		voice: null,
 	});
 	// Unknown prices are left empty, not kept from the old model.
 	expect(withModel(SETTING, "llama3", MODELS)).toMatchObject({

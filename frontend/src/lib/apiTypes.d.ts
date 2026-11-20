@@ -282,6 +282,7 @@ export type ModelSetting = {
 	price_out: number | null;
 	extra_instructions: string;
 	extra_json: { [key: string]: unknown } | null;
+	voice: string | null;
 };
 
 export type ModelSettingChange = {
@@ -292,15 +293,17 @@ export type ModelSettingChange = {
 	price_out?: number | null;
 	extra_instructions?: string;
 	extra_json?: { [key: string]: unknown } | null;
+	voice?: string | null;
 };
 
 export type ModelSettings = {
 	text: ModelSetting;
 	chat: ModelSetting;
+	speech: ModelSetting;
 };
 
 export type ModelUsage = {
-	kind: "text" | "chat";
+	kind: "text" | "chat" | "speech";
 	calls: number;
 	tokens_in: number;
 	tokens_out: number;
@@ -1346,7 +1349,7 @@ export interface paths {
 	"/api/ai/models/{kind}": {
 		put: {
 			path: {
-				kind: "text" | "chat";
+				kind: "text" | "chat" | "speech";
 			};
 			query: never;
 			body: ModelSettingChange;
@@ -1405,6 +1408,14 @@ export interface paths {
 			query: never;
 			body: never;
 			response: AiUsage;
+		};
+	};
+	"/api/ai/speech-preview": {
+		post: {
+			path: never;
+			query: never;
+			body: never;
+			response: unknown;
 		};
 	};
 	"/api/ai/outputs": {

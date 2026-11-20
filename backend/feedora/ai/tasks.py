@@ -13,7 +13,8 @@ import regex
 from feedora import prompts
 from feedora.core.problems import Problem
 
-ModelKind = Literal["text", "chat"]
+ModelKind = Literal["text", "chat", "speech"]
+"""The model settings: Speech only speaks, so no `LlmTask` runs on it."""
 
 BYTES_PER_TOKEN = 3
 """The conservative ratio behind every token estimate. Current tokenizers give

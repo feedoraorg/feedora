@@ -46,6 +46,7 @@ test("months are named in the interface's language", () => {
 test("the rows are named as the model settings", () => {
 	expect(kindName("text")).toBe("Text generation");
 	expect(kindName("chat")).toBe("Chat");
+	expect(kindName("speech")).toBe("Speech");
 });
 
 test("the total adds every model setting, its cost from the priced ones", () => {

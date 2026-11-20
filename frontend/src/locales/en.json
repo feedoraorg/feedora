@@ -707,6 +707,7 @@
 	"models.text": "Text generation",
 	"models.textHelp": "Summaries, discussion summaries and audio scripts.",
 	"models.chat": "Chat",
+	"models.speech": "Speech",
 	"models.chatHelp": "The article chat, which can use a stronger model.",
 	"models.provider": "Provider",
 	"models.text.none": "Not set up",

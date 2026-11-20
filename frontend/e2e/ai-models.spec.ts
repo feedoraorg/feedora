@@ -248,6 +248,7 @@ const EMPTY: ModelSetting = {
 	price_out: null,
 	extra_instructions: "",
 	extra_json: null,
+	voice: null,
 };
 const PROVIDER: Provider = {
 	id: 1,
@@ -278,7 +279,11 @@ async function composingEnter(field: Locator) {
 /** Serves the model settings as the server keeps them, recording each PUT:
     a model left without a limit gets the listed one. */
 async function serveModels(page: Page) {
-	const stored: ModelSettings = { text: EMPTY, chat: EMPTY };
+	const stored: ModelSettings = {
+		text: EMPTY,
+		chat: EMPTY,
+		speech: EMPTY,
+	};
 	const sent: { kind: string; body: ModelSettingChange }[] = [];
 	await page.route("/api/providers", (route) =>
 		route.fulfill({ json: [PROVIDER] }),
@@ -347,6 +352,7 @@ test("Text generation takes a provider, a listed model and its details", async (
 			price_out: 2,
 			extra_instructions: "",
 			extra_json: null,
+			voice: null,
 		},
 	});
 	const limit = text.getByLabel("Max input tokens");
