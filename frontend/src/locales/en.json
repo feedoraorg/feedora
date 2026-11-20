@@ -448,6 +448,7 @@
 	"system.loop.retag": "Tag topics",
 	"system.loop.retrain": "Train ranking",
 	"system.loop.auto-summary": "Write automatic summaries",
+	"system.loop.audio": "Make audio digests",
 	"system.lastRun": "Last run {time}",
 	"system.neverRun": "Not run yet",
 	"system.backlog": "{count} to do",

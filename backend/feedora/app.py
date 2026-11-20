@@ -31,6 +31,8 @@ from feedora.ai.auto_summaries import MAX_RETRY_AFTER_ERROR as AUTO_SUMMARY_MAX_
 from feedora.ai.auto_summaries import AutoSummaryLoop
 from feedora.ai.client import Client as AiClient
 from feedora.ai.secrets import SecretError, start_secrets
+from feedora.audio import routes as audio
+from feedora.audio.job import AUDIO_JOB, AudioLoop
 from feedora.auth import account, login, setup
 from feedora.auth.limiter import LoginLimiter
 from feedora.auth.origin import check_origin
@@ -170,6 +172,7 @@ def create_app(config: Config | None = None, static_dir: Path = STATIC_DIR) -> F
     signed_in.include_router(speech.router)
     signed_in.include_router(outputs.router)
     signed_in.include_router(digests.router)
+    signed_in.include_router(audio.router)
     app.include_router(signed_in)
     # Last, since its fallback answers every path the routes above don't.
     if static_dir.is_dir():
@@ -264,6 +267,7 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
         app.state.auto_summaries.run_pass,
         max_retry_after_error=AUTO_SUMMARY_MAX_RETRY,
     )
+    app.state.jobs.add(AUDIO_JOB, AudioLoop(app.state).run_pass)
     app.state.jobs.start()
     try:
         yield

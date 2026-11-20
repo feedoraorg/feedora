@@ -448,6 +448,7 @@
 	"system.loop.retag": "Étiqueter par thème",
 	"system.loop.retrain": "Entraîner le classement",
 	"system.loop.auto-summary": "Écrire les résumés automatiques",
+	"system.loop.audio": "Créer les synthèses audio",
 	"system.lastRun": "Dernière exécution {time}",
 	"system.neverRun": "Pas encore exécutée",
 	"system.backlog": "{count} à traiter",

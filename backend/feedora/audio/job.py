@@ -1,0 +1,185 @@
+"""The `audio` loop (architecture §12): makes the audio digests asked for,
+one at a time, oldest first.
+
+A digest asked for has `audio_status = 'making'` and a new `audio_job` token,
+which the job checks at each step. Its job writes the narration
+script on the text model, then speaks it segment by segment on the Speech
+model, saving `audio_progress` (the share of the calls done, the script one of
+them) after each call. Cancel sets the status to 'cancelled', which the job
+sees after its current call. A failed or cancelled job keeps no file and no
+script, and starting again first deleted the previous one; each call it
+made is in the usage. The MP3 is written whole, then the
+digest is marked ready with its script, voice and length.
+
+A job cut short by a restart starts again from the script, since nothing of
+it was kept."""
+
+import asyncio
+import json
+import logging
+import sqlite3
+from contextlib import aclosing
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+
+from starlette.datastructures import State
+
+from feedora.ai.calls import call, speak
+from feedora.ai.client import ProviderError, Usage
+from feedora.ai.language import output_language
+from feedora.ai.models import read_target
+from feedora.ai.speech import AUDIO_DIR_NAME, store_whole
+from feedora.ai.tasks import AUDIO_SCRIPT, Language, answer_text
+from feedora.audio.mp3 import mp3_seconds, segments
+from feedora.core.db import db_time, transaction
+from feedora.core.jobs import Pass
+from feedora.core.problems import Problem
+
+log = logging.getLogger(__name__)
+
+AUDIO_JOB = "audio"
+
+
+def audio_path(data_dir: Path, digest_id: int) -> Path:
+    return data_dir / AUDIO_DIR_NAME / f"{digest_id}.mp3"
+
+
+def no_voice() -> Problem:
+    return Problem(409, "speech_no_voice", "Choose a voice for Speech first.")
+
+
+@dataclass(frozen=True)
+class _Asked:
+    digest_id: int
+    job: int
+    user_id: int
+    lang: str
+    text: str
+
+
+class _Stopped(Exception):
+    """Cancelled, or deleted, while it was being made."""
+
+
+class AudioLoop:
+    """The pass of the `audio` job, on the app's writer connection."""
+
+    def __init__(self, state: State) -> None:
+        self._state = state
+
+    @property
+    def _db(self) -> sqlite3.Connection:
+        return self._state.db.writer
+
+    async def run_pass(self) -> Pass:
+        rows = self._db.execute(
+            "SELECT id, audio_job, user_id, lang, text FROM digests"
+            " WHERE audio_status = 'making' ORDER BY id"
+        ).fetchall()
+        if not rows:
+            return Pass()
+        asked = _Asked(*rows[0])
+        try:
+            await self._make(asked)
+        except _Stopped:
+            pass
+        except Problem as error:
+            self._failed(asked, error)
+        except Exception:
+            self._failed(asked, Problem(500, "internal_error", "It failed."))
+            raise
+        return Pass(backlog=len(rows) - 1, next_check=0 if len(rows) > 1 else None)
+
+    async def _make(self, asked: _Asked) -> None:
+        db, state = self._db, self._state
+        script = await self._script(asked)
+        target, setting = read_target(db, state.secrets, "speech")
+        voice = setting.voice
+        if voice is None:
+            raise no_voice()
+        pieces = segments(script)
+        if not pieces:
+            raise ProviderError("ai_bad_response", "The model wrote no script.")
+        steps = 1 + len(pieces)
+        self._progress(asked, 1 / steps)
+        audio = []
+        for done, piece in enumerate(pieces, start=2):
+            audio.append(await speak(state.ai_client, db, target, piece, voice))
+            self._progress(asked, done / steps)
+        data = b"".join(audio)
+        path = audio_path(state.config.data_dir, asked.digest_id)
+        await asyncio.to_thread(store_whole, path, data)
+        with transaction(db):
+            stored = db.execute(
+                "UPDATE digests SET audio_status = 'ready', audio_progress = 1,"
+                " audio_error = NULL, script = ?, voice = ?, audio_file = ?,"
+                " audio_seconds = ?, audio_created_at = ?"
+                " WHERE id = ? AND audio_job = ? AND audio_status = 'making'",
+                (
+                    script,
+                    voice,
+                    path.name,
+                    mp3_seconds(data),
+                    db_time(datetime.now(UTC)),
+                    asked.digest_id,
+                    asked.job,
+                ),
+            ).rowcount
+        if not stored:
+            path.unlink(missing_ok=True)
+
+    async def _script(self, asked: _Asked) -> str:
+        db, state = self._db, self._state
+        target, setting = read_target(db, state.secrets, AUDIO_SCRIPT.model)
+        language = output_language(db, asked.user_id)
+        if language.tag != asked.lang:
+            # The output language changed since the digest was written.
+            language = Language(asked.lang, asked.lang)
+        prompt = AUDIO_SCRIPT.prompt(
+            digest=asked.text,
+            language=language,
+            extra_instructions=setting.extra_instructions,
+            max_input_tokens=setting.max_input_tokens,
+        )
+        parts = []
+        async with aclosing(
+            call(
+                state.ai_client,
+                db,
+                AUDIO_SCRIPT,
+                target,
+                [{"role": "user", "content": prompt.text}],
+                usage=Usage(),
+            )
+        ) as deltas:
+            async for delta in deltas:
+                parts.append(delta)
+        script = AUDIO_SCRIPT.parse(answer_text("".join(parts)))
+        if not script:
+            raise ProviderError("ai_bad_response", "The model wrote no script.")
+        return script
+
+    def _progress(self, asked: _Asked, share: float) -> None:
+        """Saved after each call; raises `_Stopped` once it was cancelled,
+        started again or deleted meanwhile."""
+        with transaction(self._db):
+            saved = self._db.execute(
+                "UPDATE digests SET audio_progress = ?"
+                " WHERE id = ? AND audio_job = ? AND audio_status = 'making'",
+                (share, asked.digest_id, asked.job),
+            ).rowcount
+        if not saved:
+            raise _Stopped
+
+    def _failed(self, asked: _Asked, error: Problem) -> None:
+        log.warning(
+            "Audio digest failed",
+            extra={"fields": {"digest": asked.digest_id, "code": error.code}},
+        )
+        with transaction(self._db):
+            self._db.execute(
+                "UPDATE digests SET audio_status = 'failed', audio_error = ?"
+                " WHERE id = ? AND audio_job = ? AND audio_status = 'making'",
+                (json.dumps(error.fields()), asked.digest_id, asked.job),
+            )

@@ -54,6 +54,15 @@ const DIGEST: Digest = {
 	text: TEXT,
 	items: [11, 12],
 	unread: 2,
+	audio: {
+		status: null,
+		progress: null,
+		error: null,
+		script: null,
+		file: false,
+		seconds: null,
+		created_at: null,
+	},
 };
 
 const OLDER: DigestRow = {

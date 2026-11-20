@@ -36,6 +36,17 @@ export type Asked = {
 	confirmed?: boolean;
 };
 
+export type AudioError = {
+	code: string;
+	detail: string;
+	said?: string | null;
+};
+
+export type AudioEstimate = {
+	seconds: number;
+	cost: number | null;
+};
+
 export type AutoSummaries = {
 	paused: AutoSummaryPause | null;
 	limited_until: string | null;
@@ -95,6 +106,17 @@ export type Digest = {
 	text: string;
 	items: number[];
 	unread: number;
+	audio: DigestAudio;
+};
+
+export type DigestAudio = {
+	status: "making" | "ready" | "failed" | "cancelled" | null;
+	progress: number | null;
+	error: AudioError | null;
+	script: string | null;
+	file: boolean;
+	seconds: number | null;
+	created_at: string | null;
 };
 
 export type DigestRequest = {
@@ -1527,6 +1549,46 @@ export interface paths {
 			query: never;
 			body: never;
 			response: MarkedItems;
+		};
+	};
+	"/api/digests/{digest_id}/audio/estimate": {
+		get: {
+			path: {
+				digest_id: number;
+			};
+			query: never;
+			body: never;
+			response: AudioEstimate;
+		};
+	};
+	"/api/digests/{digest_id}/audio": {
+		post: {
+			path: {
+				digest_id: number;
+			};
+			query: never;
+			body: never;
+			response: DigestAudio;
+		};
+	};
+	"/api/digests/{digest_id}/audio/cancel": {
+		post: {
+			path: {
+				digest_id: number;
+			};
+			query: never;
+			body: never;
+			response: null;
+		};
+	};
+	"/api/digests/{digest_id}/audio.mp3": {
+		get: {
+			path: {
+				digest_id: number;
+			};
+			query: never;
+			body: never;
+			response: unknown;
 		};
 	};
 }

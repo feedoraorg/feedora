@@ -17,6 +17,8 @@ from feedora.ai.language import output_language
 from feedora.ai.models import ModelSetting, read_target
 from feedora.ai.summaries import ask, asks, sized, stream_answer
 from feedora.ai.tasks import DIGEST, DigestPrompt, Language, neutralized, unlinked
+from feedora.audio.job import audio_path
+from feedora.audio.routes import AUDIO_COLUMNS, DigestAudio, digest_audio
 from feedora.auth.sessions import Session, require_session
 from feedora.core.db import db_time, transaction
 from feedora.core.problems import Problem
@@ -92,6 +94,7 @@ class Digest(DigestRow):
     items: list[int]
     # Of those, the visible ones still unread, which Mark these as read marks.
     unread: int
+    audio: DigestAudio
 
 
 class DigestDone(BaseModel):
@@ -249,6 +252,7 @@ async def delete_digest(
         ).rowcount
     if not deleted:
         raise _not_found()
+    audio_path(request.app.state.config.data_dir, digest_id).unlink(missing_ok=True)
     return Response(status_code=204)
 
 
@@ -353,6 +357,7 @@ _COLUMNS = (
     " d.model, d.created_at,"
     " (SELECT count(*) FROM digest_items WHERE digest_id = d.id)"
 )
+_COLUMN_COUNT = 8
 
 
 def _row(row: tuple) -> DigestRow:
@@ -370,7 +375,7 @@ def _row(row: tuple) -> DigestRow:
 
 def _digest(db: sqlite3.Connection, user_id: int, digest_id: int) -> Digest:
     row = db.execute(
-        f"SELECT {_COLUMNS}, d.text FROM digests d"
+        f"SELECT {_COLUMNS}, {AUDIO_COLUMNS}, d.text FROM digests d"
         " LEFT JOIN sources s ON s.id = d.source_id"
         " WHERE d.id = ? AND d.user_id = ?",
         (digest_id, user_id),
@@ -385,7 +390,8 @@ def _digest(db: sqlite3.Connection, user_id: int, digest_id: int) -> Digest:
         (user_id, digest_id),
     ).fetchall()
     return Digest(
-        **_row(row[:-1]).model_dump(),
+        **_row(row[:_COLUMN_COUNT]).model_dump(),
+        audio=digest_audio(row[_COLUMN_COUNT:-1]),
         text=row[-1],
         items=[item_id for item_id, _ in items],
         unread=sum(unread for _, unread in items),

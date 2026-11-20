@@ -358,6 +358,11 @@ _SPOKEN_WORD = regex.compile(
 words: counted one each, 3,000 of them make about 12 minutes."""
 
 
+def spoken_words(text: str) -> int:
+    """The text's words, a Chinese or Japanese character counting as one."""
+    return len(_SPOKEN_WORD.findall(text))
+
+
 class _AudioScript:
     name: str = "audio_script"
     template: str = "audio_script"
@@ -396,7 +401,7 @@ class _AudioScript:
         words = 0
         for paragraph in re.split(r"\n\s*\n", output.strip()):
             paragraph = paragraph.strip()
-            count = len(_SPOKEN_WORD.findall(paragraph))
+            count = spoken_words(paragraph)
             if not count:
                 continue
             if words + count > SCRIPT_WORDS:

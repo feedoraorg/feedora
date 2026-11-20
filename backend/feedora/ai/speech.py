@@ -50,7 +50,7 @@ async def speech_preview(
     )
     if not path.is_file():
         audio = await speak(state.ai_client, db, target, SENTENCE, setting.voice)
-        await asyncio.to_thread(_store, path, audio)
+        await asyncio.to_thread(store_whole, path, audio)
     return FileResponse(path, media_type="audio/mpeg")
 
 
@@ -62,9 +62,9 @@ def preview_path(data_dir: Path, base_url: str, model: str, voice: str) -> Path:
     return data_dir / AUDIO_DIR_NAME / PREVIEWS_DIR_NAME / f"{key}.mp3"
 
 
-def _store(path: Path, audio: bytes) -> None:
-    """Written to a temporary file and moved into place, so a preview is
-    whole or absent, also when two are written at once."""
+def store_whole(path: Path, audio: bytes) -> None:
+    """Written to a temporary file and moved into place, so a preview or an
+    audio digest is whole or absent, also when two are written at once."""
     path.parent.mkdir(parents=True, exist_ok=True)
     with NamedTemporaryFile(dir=path.parent, suffix=".part", delete=False) as file:
         try:
