@@ -5,6 +5,7 @@ import {
 	intervalLabel,
 	isResetConfirmed,
 	isShorter,
+	KEEP_AUDIO_DAYS,
 	KEEP_TEXT_DAYS,
 	SECTIONS,
 	SUMMARIES_PER_DAY,
@@ -78,4 +79,24 @@ test("offers every daily limit of automatic summaries the API accepts", () => {
 	expect(SUMMARIES_PER_DAY.map(String).sort()).toEqual(
 		Object.keys(offered).sort(),
 	);
+});
+
+test("offers every audio period the API accepts and asks only before a shorter one", () => {
+	const offered: Record<Settings["audio_keep_days"], true> = {
+		0: true,
+		7: true,
+		30: true,
+		91: true,
+		365: true,
+	};
+	expect([...KEEP_AUDIO_DAYS].sort((a, b) => a - b)).toEqual(
+		Object.keys(offered).map(Number),
+	);
+	// 0 is Forever: the longest period.
+	expect(isShorter(0, 365)).toBe(true);
+	expect(isShorter(365, 7)).toBe(true);
+	expect(isShorter(7, 0)).toBe(false);
+	expect(isShorter(7, 30)).toBe(false);
+	expect(isShorter(30, 30)).toBe(false);
+	expect(isShorter(0, 0)).toBe(false);
 });

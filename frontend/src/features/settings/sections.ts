@@ -7,6 +7,7 @@ export const SECTIONS = [
 	"sources",
 	"providers",
 	"models",
+	"audio",
 	"appearance",
 	"language",
 	"account",
@@ -43,11 +44,19 @@ export const KEEP_TEXT_DAYS = [
 	0, 182, 365, 730,
 ] as const satisfies readonly KeepTextDays[];
 
-/** Whether going from `from` to `to` removes text that `from` keeps, which
-    asks first. */
-export function isShorter(from: KeepTextDays, to: KeepTextDays): boolean {
+/** Whether going from `from` to `to` days, 0 for Forever, removes what
+    `from` keeps (text, or audio files), which asks first. */
+export function isShorter(from: number, to: number): boolean {
 	return to !== 0 && (from === 0 || to < from);
 }
+
+export type KeepAudioDays = Settings["audio_keep_days"];
+
+/** The periods audio digests keep their MP3, in days, Forever (0) last:
+    every one the API accepts. */
+export const KEEP_AUDIO_DAYS = [
+	7, 30, 91, 365, 0,
+] as const satisfies readonly KeepAudioDays[];
 
 /** "15 min" under an hour, else "2 h". */
 export function intervalLabel(minutes: FetchInterval): string {

@@ -97,6 +97,7 @@ test("a wide screen shows the menu beside the first section", async ({
 		"Sources & filters",
 		"AI providers",
 		"AI models & usage",
+		"Audio",
 		"Appearance",
 		"Language and region",
 		"Account",
@@ -392,6 +393,49 @@ test("a shorter Keep article text asks first, with what goes", async ({
 	await expect(keep).toContainText("6 months");
 	await expect.poll(() => changes.at(-1)).toEqual({ keep_text_days: 182 });
 	expect(asked).toEqual(["?days=365", "?days=182"]);
+});
+
+test("Keep audio files asks with the count before deleting", async ({
+	page,
+}) => {
+	await page.setViewportSize(DESKTOP);
+	const changes = await open(page, "/settings#audio");
+	const asked: string[] = [];
+	await page.route("/api/settings/audio-removal?*", (route) => {
+		const search = new URL(route.request().url()).search;
+		asked.push(search);
+		return route.fulfill({
+			json: { files: search === "?days=7" ? 12 : 0 },
+		});
+	});
+	const keep = page.getByRole("button", { name: /Keep audio files/ });
+	await expect(keep).toContainText("1 month");
+	await expectAccessibleInBothSchemes(page, { screenshot: "settings-audio" });
+
+	// Longer saves at once.
+	await keep.click();
+	await page.getByRole("option", { name: "Forever" }).click();
+	await expect.poll(() => changes).toEqual([{ audio_keep_days: 0 }]);
+
+	// Shorter asks with the count; Cancel keeps the period.
+	await keep.click();
+	await page.getByRole("option", { name: "1 year" }).click();
+	const dialog = page.getByRole("alertdialog", {
+		name: "Delete old audio files?",
+	});
+	await expect(dialog).toContainText("No audio file is deleted now.");
+	await dialog.getByRole("button", { name: "Cancel" }).click();
+	await expect(keep).toContainText("Forever");
+
+	await keep.click();
+	await page.getByRole("option", { name: "1 week" }).click();
+	await expect(dialog).toContainText(
+		"12 audio digests lose their MP3 now. Their transcripts stay",
+	);
+	await dialog.getByRole("button", { name: "Keep 1 week" }).click();
+	await expect(keep).toContainText("1 week");
+	await expect.poll(() => changes.at(-1)).toEqual({ audio_keep_days: 7 });
+	expect(asked).toEqual(["?days=365", "?days=7"]);
 });
 
 test("a change the server refuses is undone and reported", async ({ page }) => {

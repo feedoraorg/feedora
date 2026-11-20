@@ -18,6 +18,7 @@ import { isNetworkError, STATUS_KEY } from "../status/status";
 import { useStatus } from "../status/useStatus";
 import { AccountSection } from "./AccountSection";
 import { DangerZoneSection } from "./DangerZoneSection";
+import { KeepAudioRow } from "./KeepAudio";
 import { KeepTextRow } from "./KeepText";
 import { LanguageSection } from "./LanguageSection";
 import { Group, Row } from "./Rows";
@@ -83,6 +84,17 @@ export function SectionContent({
 				onChange={onChange}
 				onSaved={onSaved}
 			/>
+		);
+	}
+
+	if (section === "audio") {
+		return (
+			<Group>
+				<KeepAudioRow
+					value={settings.audio_keep_days}
+					onChange={(audio_keep_days) => onChange({ audio_keep_days })}
+				/>
+			</Group>
 		);
 	}
 
