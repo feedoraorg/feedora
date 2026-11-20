@@ -56,6 +56,21 @@ const SystemPage = lazy(() =>
 	),
 );
 
+// As System, the digests load when they open.
+const DigestsPage = lazy(() =>
+	import("../features/digests/DigestsPage").then(
+		(module) => ({ default: module.DigestsPage }),
+		() => ({
+			default: ({ header }: { header: PageHeader }) => (
+				<>
+					{header()}
+					<LoadFailed />
+				</>
+			),
+		}),
+	),
+);
+
 /** A list pane's stand-in when its module fails to load. */
 function PaneLoadFailed({
 	header,
@@ -253,6 +268,14 @@ function Panes({ route }: { route: Route }) {
 			<main className={styles.page}>
 				{header()}
 				<SavePage url={route.url} />
+			</main>
+		);
+	} else if (route.view === "digests") {
+		content = (
+			<main className={styles.page}>
+				<Suspense fallback={header()}>
+					<DigestsPage id={route.id} source={route.source} header={header} />
+				</Suspense>
 			</main>
 		);
 	} else if (route.view === "system") {

@@ -1,0 +1,204 @@
+import { expect, type Page, test } from "@playwright/test";
+import type {
+	Digest,
+	DigestRow,
+	Estimate,
+	Item,
+	Source,
+} from "../src/lib/apiTypes";
+import { expectAccessibleInBothSchemes } from "./axe";
+import { serveStatus } from "./status";
+
+const SOURCE: Source = {
+	id: 1,
+	kind: "rss",
+	url: "https://feedora.example.com/feed",
+	title: "Le Monde",
+	feed_title: "Le Monde",
+	custom_title: null,
+	text_from: "page",
+	status: "active",
+	unread: 3,
+	error_since: null,
+	last_error: null,
+	last_new_at: null,
+	icon_url: null,
+};
+
+const ESTIMATE: Estimate = {
+	articles: 4,
+	stories: 3,
+	headlines: 0,
+	left_out: 0,
+	tokens: 2400,
+	cost: 0.0012,
+	asks: false,
+};
+
+const TEXT = `Une journée dominée par la politique budgétaire.
+
+## Le budget adopté
+Le Parlement a voté le budget mardi soir. [Le Monde](feedora:item/11)
+
+## Le climat
+La COP a fixé un nouvel objectif. [Le Monde](feedora:item/12)`;
+
+const DIGEST: Digest = {
+	id: 5,
+	source: { id: 1, title: "Le Monde" },
+	days: 1,
+	lang: "fr",
+	model: "gpt-5-mini",
+	created_at: "2026-11-20T08:00:00Z",
+	articles: 2,
+	text: TEXT,
+	items: [11, 12],
+	unread: 2,
+};
+
+const OLDER: DigestRow = {
+	id: 4,
+	source: null,
+	days: 3,
+	lang: "fr",
+	model: "gpt-5-mini",
+	created_at: "2026-11-19T08:00:00Z",
+	articles: 9,
+};
+
+function stream(digest: Digest): string {
+	const half = Math.floor(digest.text.length / 2);
+	const events: [string, unknown][] = [
+		["delta", { text: digest.text.slice(0, half) }],
+		["delta", { text: digest.text.slice(half) }],
+		["done", { tokens_in: 2400, tokens_out: 300, cost: 0.002, digest }],
+	];
+	return events
+		.map(([name, data]) => `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`)
+		.join("");
+}
+
+/** The digests API with one past digest; records what the page sends. */
+async function serve(page: Page) {
+	await serveStatus(page, { time_zone: "Europe/Paris" }, [SOURCE]);
+	const sent: { estimates: string[]; writes: unknown[]; marked: number } = {
+		estimates: [],
+		writes: [],
+		marked: 0,
+	};
+	let digests: DigestRow[] = [OLDER];
+	let digest = DIGEST;
+	await page.route("/api/digests", async (route) => {
+		if (route.request().method() === "GET")
+			return route.fulfill({ json: digests });
+		sent.writes.push(route.request().postDataJSON());
+		digests = [DIGEST, ...digests];
+		await new Promise((r) => setTimeout(r, 300));
+		return route.fulfill({
+			contentType: "text/event-stream",
+			body: stream(DIGEST),
+		});
+	});
+	await page.route(
+		(url) => url.pathname === "/api/digests/estimate",
+		(route) => {
+			sent.estimates.push(new URL(route.request().url()).search);
+			return route.fulfill({ json: ESTIMATE });
+		},
+	);
+	await page.route("/api/digests/5", (route) => {
+		if (route.request().method() === "DELETE") {
+			digests = digests.filter((row) => row.id !== 5);
+			return route.fulfill({ status: 204 });
+		}
+		return route.fulfill({ json: digest });
+	});
+	await page.route("/api/digests/5/mark-read", (route) => {
+		sent.marked += 1;
+		digest = { ...digest, unread: 0 };
+		return route.fulfill({ json: { ids: [11, 12] } });
+	});
+	await page.route("/api/items/12", (route) =>
+		route.fulfill({ json: article(12) }),
+	);
+	return sent;
+}
+
+function article(id: number): Item {
+	return {
+		id,
+		title: "La COP fixe un nouvel objectif",
+		url: `https://feedora.example.com/${id}`,
+		author: null,
+		published_at: "2026-11-20T07:00:00Z",
+		first_seen_at: "2026-11-20T07:10:00Z",
+		sources: [
+			{ id: 1, title: "Le Monde", comments_url: null, comments_site: null },
+		],
+		text: "Le texte de l'article.",
+		content_from: "page",
+		text_removed: false,
+		page_blocked: null,
+		has_feed_text: false,
+		lang: "fr",
+		expected_seconds: 60,
+		read: false,
+		starred: false,
+		feedback: null,
+		summary: null,
+		has_discussion: false,
+		discussion_summary: null,
+		story: [],
+		topics: [],
+	};
+}
+
+test("a source's digest is written and read", async ({ page }) => {
+	const sent = await serve(page);
+	// As a source's Write digest opens it, with the source picked.
+	await page.goto("/digests?source=1");
+	const form = page.getByRole("region", { name: "Write a digest" });
+	await expect(form.getByRole("button", { name: /From/ })).toContainText(
+		"Le Monde",
+	);
+	await expect(form.getByRole("status")).toHaveText(
+		"4 unread articles · 3 stories",
+	);
+	expect(sent.estimates.at(-1)).toBe("?source=1&days=1");
+	await expect(
+		page.getByRole("region", { name: "Past digests" }).getByRole("link"),
+	).toHaveText(["Stream (all sources) · 3 days"]);
+	await expectAccessibleInBothSchemes(page, { screenshot: "digests" });
+
+	await form.getByRole("button", { name: /Write digest · ~\$0\.0012/ }).click();
+	await expect(page).toHaveURL("/digests/5");
+	expect(sent.writes).toEqual([{ source: 1, days: 1, confirmed: false }]);
+	const digest = page.getByRole("article", { name: "Le Monde · 1 day" });
+	await expect(
+		digest.getByRole("heading", { name: "Le budget adopté" }),
+	).toBeVisible();
+	await expectAccessibleInBothSchemes(page, { screenshot: "digest" });
+
+	// Its links open the article in the app.
+	await digest.getByRole("link", { name: "Le Monde" }).nth(1).click();
+	await expect(page).toHaveURL("/item/12");
+	await expect(
+		page.getByRole("heading", { name: "La COP fixe un nouvel objectif" }),
+	).toBeVisible();
+	await page.goBack();
+});
+
+test("a source that no longer exists falls back to the Stream", async ({
+	page,
+}) => {
+	const sent = await serve(page);
+	await page.goto("/digests?source=99");
+	const form = page.getByRole("region", { name: "Write a digest" });
+	await expect(form.getByRole("button", { name: /From/ })).toContainText(
+		"Stream (all sources)",
+	);
+	await expect(form.getByRole("status")).toHaveText(
+		"4 unread articles · 3 stories",
+	);
+	expect(sent.estimates.at(-1)).toBe("?days=1");
+});

@@ -9,6 +9,7 @@ import {
 	BanIcon,
 	InboxIcon,
 	KeyboardIcon,
+	NewspaperIcon,
 	PauseIcon,
 	RefreshIcon,
 	SearchIcon,
@@ -177,6 +178,11 @@ export function Sidebar({
 					<StarIcon />,
 					<span>{t("view.starred")}</span>,
 					status?.starred,
+				)}
+				{link(
+					{ view: "digests", id: null, source: null },
+					<NewspaperIcon />,
+					<span>{t("view.digests")}</span>,
 				)}
 			</ul>
 			{named(

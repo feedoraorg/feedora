@@ -1,0 +1,98 @@
+/* As wide as a settings section, as the System page. */
+.body {
+	box-sizing: content-box;
+	max-inline-size: 45rem;
+}
+
+.card {
+	padding: var(--space-4);
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius-lg);
+	background: var(--color-bg-subtle);
+}
+
+.fields {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-4);
+
+	& > * {
+		flex: 1 1 12rem;
+	}
+}
+
+.found,
+.muted,
+.failed {
+	color: var(--color-text-muted);
+	font-size: var(--text-sm);
+}
+
+.found {
+	min-block-size: 1lh;
+	margin-block: var(--space-3);
+}
+
+.actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-2);
+	margin-block-start: var(--space-4);
+
+	& > p {
+		flex-basis: 100%;
+		margin: 0;
+	}
+}
+
+.heading {
+	margin-block: var(--space-8) var(--space-2);
+	font-size: var(--text-md);
+	font-weight: var(--weight-semibold);
+}
+
+.list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.row {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+	padding-block: var(--space-3);
+
+	& + & {
+		border-block-start: 1px solid var(--color-border);
+	}
+}
+
+.name {
+	font-weight: var(--weight-medium);
+}
+
+.muted,
+.title {
+	margin: 0;
+}
+
+.title {
+	font-size: var(--text-lg);
+}
+
+.text {
+	margin-block-start: var(--space-4);
+	line-height: var(--leading-body);
+	overflow-wrap: break-word;
+
+	& h2 {
+		margin-block: var(--space-6) var(--space-2);
+		font-size: var(--text-md);
+	}
+}
+
+.text h2 + p {
+	margin-block-start: 0;
+}
