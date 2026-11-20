@@ -1,22 +1,26 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocale } from "react-aria-components";
 import { goBack, navigate } from "../../app/router";
-import { ApiError } from "../../lib/api";
+import { ApiError, api } from "../../lib/api";
 import type { Digest, DigestRow } from "../../lib/apiTypes";
 import { plural, t } from "../../lib/i18n";
 import { formatDate } from "../../lib/time";
 import { useChatStream } from "../../lib/useChatStream";
 import { Button } from "../../ui/Button";
+import { Dialog, DialogActions } from "../../ui/Dialog";
 import { IconButton } from "../../ui/IconButton";
 import { ArrowLeftIcon } from "../../ui/icons/icons";
 import { Link } from "../../ui/Link";
 import { Select } from "../../ui/Select";
+import { showToast } from "../../ui/toasts";
 import { formatUsd } from "../ai/usage";
+import { patchItems } from "../list/items";
 import { RenderedMarkdown } from "../reader/RenderedMarkdown";
 import type { PageHeader } from "../settings/SettingsPage";
 import { sourceName } from "../sources/sources";
 import { useSources } from "../sources/useSources";
+import { isNetworkError, STATUS_KEY } from "../status/status";
 import { useStatus } from "../status/useStatus";
 import { SetupLinks } from "../summary/SummaryCard";
 import { sizeLabel } from "../summary/summary";
@@ -243,11 +247,72 @@ function meta(digest: DigestRow, timeZone: string, locale: string): string {
 }
 
 function DigestView({ id, header }: { id: number; header: PageHeader }) {
+	const queryClient = useQueryClient();
 	const { locale } = useLocale();
 	const timeZone = useStatus().data?.time_zone ?? "UTC";
 	const digest = useDigest(id);
+	const [isDeleting, setDeleting] = useState(false);
 	const items = useMemo(() => new Set(digest.data?.items), [digest.data]);
 	const home = { view: "digests", id: null, source: null } as const;
+
+	const actions = useRef<HTMLDivElement>(null);
+	// Once the pressed Mark these as read is gone, Delete takes the focus.
+	const [refocus, setRefocus] = useState(false);
+	const unread = digest.data?.unread;
+	useEffect(() => {
+		if (!refocus || unread !== 0) return;
+		setRefocus(false);
+		actions.current?.querySelector("button")?.focus();
+	}, [refocus, unread]);
+	const marked = (ids: readonly number[], read: boolean) => {
+		patchItems(queryClient, ids, { read });
+		// At once, so that the button can't be pressed again meanwhile.
+		if (read)
+			queryClient.setQueryData<Digest>(
+				digestKey(id),
+				(old) => old && { ...old, unread: 0 },
+			);
+		void queryClient.invalidateQueries({ queryKey: STATUS_KEY });
+		void queryClient.invalidateQueries({ queryKey: digestKey(id) });
+	};
+	const failed = (message: string) => (error: unknown) => {
+		if (!isNetworkError(error)) showToast(message);
+	};
+	const undo = useMutation({
+		mutationFn: (ids: number[]) =>
+			api("post", "/api/items/mark-unread", { body: { ids } }),
+		networkMode: "always",
+		onSuccess: ({ ids }) => marked(ids, false),
+		onError: failed(t("list.markAll.undoFailed")),
+	});
+	const markRead = useMutation({
+		mutationFn: () =>
+			api("post", "/api/digests/{digest_id}/mark-read", {
+				path: { digest_id: id },
+			}),
+		networkMode: "always",
+		onSuccess: ({ ids }) => {
+			marked(ids, true);
+			setRefocus(true);
+			if (ids.length === 0) return showToast(t("list.markAll.none"));
+			showToast(plural("list.markAll.done", ids.length), {
+				onUndo: () => undo.mutate(ids),
+			});
+		},
+		onError: failed(t("list.markAll.failed")),
+	});
+	const remove = useMutation({
+		mutationFn: () =>
+			api("delete", "/api/digests/{digest_id}", { path: { digest_id: id } }),
+		networkMode: "always",
+		onSuccess: () => {
+			queryClient.removeQueries({ queryKey: digestKey(id) });
+			void queryClient.invalidateQueries({ queryKey: DIGESTS_KEY });
+			showToast(t("digests.deleted"));
+			goBack(home);
+		},
+		onError: failed(t("digests.deleteFailed")),
+	});
 
 	const back = (
 		<IconButton
@@ -275,9 +340,51 @@ function DigestView({ id, header }: { id: number; header: PageHeader }) {
 							lang={data.lang}
 							items={items}
 						/>
+						<div className={styles.actions} ref={actions}>
+							{data.unread > 0 && (
+								<Button
+									variant="primary"
+									isDisabled={markRead.isPending}
+									onPress={() => markRead.mutate()}
+								>
+									{plural("digests.markRead", data.unread)}
+								</Button>
+							)}
+							<Button
+								isDisabled={remove.isPending}
+								onPress={() => setDeleting(true)}
+							>
+								{t("digests.delete")}
+							</Button>
+						</div>
 					</article>
 				)}
 			</div>
+			<Dialog
+				title={t("digests.deleteTitle")}
+				role="alertdialog"
+				isOpen={isDeleting}
+				onOpenChange={setDeleting}
+			>
+				{(close) => (
+					<>
+						<p>{t("digests.deleteText")}</p>
+						<DialogActions>
+							<Button onPress={close}>{t("digests.cancel")}</Button>
+							<Button
+								variant="primary"
+								autoFocus
+								onPress={() => {
+									close();
+									remove.mutate();
+								}}
+							>
+								{t("digests.delete")}
+							</Button>
+						</DialogActions>
+					</>
+				)}
+			</Dialog>
 		</>
 	);
 }

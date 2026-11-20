@@ -1,7 +1,7 @@
 import { type InfiniteData, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useDeferredValue, useRef, useState } from "react";
 import type { ListView } from "../../app/boot";
-import type { ListRoute } from "../../app/router";
+import { type ListRoute, navigate } from "../../app/router";
 import type { ItemPage } from "../../lib/apiTypes";
 import { plural, t } from "../../lib/i18n";
 import { useMediaQuery } from "../../lib/media";
@@ -11,6 +11,7 @@ import {
 	CheckCheckIcon,
 	EllipsisIcon,
 	NewestFirstIcon,
+	NewspaperIcon,
 	OldestFirstIcon,
 	SlidersIcon,
 	TrendingUpIcon,
@@ -138,6 +139,10 @@ export function ListPane({
 		void queryClient.refetchQueries({ queryKey: key });
 	};
 
+	// A source's digest opens the form with it picked.
+	const digestSource = view.view === "source" ? view.id : null;
+	const writeDigest = () =>
+		navigate({ view: "digests", id: null, source: digestSource });
 	// Starred has no choices, and nothing to mark read.
 	const controls = view.view !== "starred" && (
 		<>
@@ -193,6 +198,13 @@ export function ListPane({
 						onPress={own.open}
 					/>
 				)}
+				{digestSource !== null && (
+					<IconButton
+						label={t("digests.writeFrom")}
+						icon={<NewspaperIcon />}
+						onPress={writeDigest}
+					/>
+				)}
 			</span>
 			<span className={styles.narrowControls}>
 				<MenuTrigger>
@@ -204,13 +216,18 @@ export function ListPane({
 					<Menu
 						disabledKeys={own?.found === false ? ["own"] : []}
 						onAction={(key) =>
-							afterFocusOn(more.current, () =>
-								key === "own" ? own?.open() : markAll.ask(),
-							)
+							key === "digest"
+								? writeDigest()
+								: afterFocusOn(more.current, () =>
+										key === "own" ? own?.open() : markAll.ask(),
+									)
 						}
 					>
 						<MenuItem id="markAll">{t("list.markAll")}</MenuItem>
 						{own && <MenuItem id="own">{own.label}</MenuItem>}
+						{digestSource !== null && (
+							<MenuItem id="digest">{t("digests.writeFrom")}</MenuItem>
+						)}
 					</Menu>
 				</MenuTrigger>
 			</span>

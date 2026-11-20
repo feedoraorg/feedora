@@ -153,10 +153,21 @@ function article(id: number): Item {
 	};
 }
 
-test("a source's digest is written and read", async ({ page }) => {
+test("a source's digest is written, read, marked read and deleted", async ({
+	page,
+}) => {
 	const sent = await serve(page);
-	// As a source's Write digest opens it, with the source picked.
-	await page.goto("/digests?source=1");
+	// From the source's list, with the source picked.
+	await page.goto("/source/1");
+	const list = page.getByRole("region", { name: "Articles" });
+	await expect(list.getByRole("heading", { name: "Le Monde" })).toBeVisible();
+	// In the ⋯ menu on a narrow header, else a button of its own.
+	const more = list.getByRole("button", { name: "List actions" });
+	if (await more.isVisible()) {
+		await more.click();
+		await page.getByRole("menuitem", { name: "Write digest" }).click();
+	} else await list.getByRole("button", { name: "Write digest" }).click();
+	await expect(page).toHaveURL("/digests?source=1");
 	const form = page.getByRole("region", { name: "Write a digest" });
 	await expect(form.getByRole("button", { name: /From/ })).toContainText(
 		"Le Monde",
@@ -186,6 +197,27 @@ test("a source's digest is written and read", async ({ page }) => {
 		page.getByRole("heading", { name: "La COP fixe un nouvel objectif" }),
 	).toBeVisible();
 	await page.goBack();
+
+	await digest
+		.getByRole("button", { name: "Mark these 2 articles as read" })
+		.click();
+	await expect(page.getByText("Marked 2 articles as read")).toBeVisible();
+	// The pressed button is gone; the focus moves on to Delete.
+	await expect(digest.getByRole("button", { name: "Delete" })).toBeFocused();
+	expect(sent.marked).toBe(1);
+	await expect(digest.getByRole("button", { name: /Mark these/ })).toHaveCount(
+		0,
+	);
+
+	await digest.getByRole("button", { name: "Delete" }).click();
+	const dialog = page.getByRole("alertdialog", { name: "Delete this digest?" });
+	await dialog.getByRole("button", { name: "Delete" }).click();
+	// Back where it was written from.
+	await expect(page).toHaveURL("/digests?source=1");
+	const past = page.getByRole("region", { name: "Past digests" });
+	await expect(past.getByRole("link")).toHaveText([
+		"Stream (all sources) · 3 days",
+	]);
 });
 
 test("a source that no longer exists falls back to the Stream", async ({
