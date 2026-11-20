@@ -11,6 +11,8 @@ const LINK_PROTOCOLS = new Set(["http:", "https:", "mailto:"]);
 const IMAGE_PROTOCOLS = new Set(["http:", "https:"]);
 // The extraction keeps an image's declared size on its URL (`#feedora-size=WxH`).
 const SIZE = /^#feedora-size=([1-9]\d{0,4})x([1-9]\d{0,4})$/;
+// A digest's link to one of its articles (architecture §12).
+const APP_LINK = /^feedora:item\/([1-9]\d{0,18})$/;
 // The text the extraction gives the link that replaces an embedded video.
 const VIDEO = /^▶ Video\b/;
 
@@ -83,12 +85,16 @@ export type Labels = {
 /** Renders the Markdown of the article at `articleUrl`, which relative link
     and image targets are resolved against. Without `hasImages`, as for AI
     answers, images show as their alt text: an answer that a hostile
-    article steered can't load a tracking image. */
+    article steered can't load a tracking image. A digest's links to its own
+    `items` open them in the app; any other `feedora:` link is text. */
 export function renderMarkdown(
 	markdown: string,
 	articleUrl: string,
 	labels: Labels,
-	{ hasImages = true }: { hasImages?: boolean } = {},
+	{
+		hasImages = true,
+		items,
+	}: { hasImages?: boolean; items?: ReadonlySet<number> } = {},
 ): string {
 	let base = "";
 	try {
@@ -108,6 +114,11 @@ export function renderMarkdown(
 			},
 
 			link({ href, title, tokens }) {
+				const item = Number(href.match(APP_LINK)?.[1]);
+				if (items?.has(item)) {
+					const content = this.parser.parseInline(tokens);
+					return `<a href="/item/${item}" data-item="${item}">${content}</a>`;
+				}
 				const url = safeUrl(href, base, LINK_PROTOCOLS);
 				inLink = url !== null;
 				const content = this.parser.parseInline(tokens);

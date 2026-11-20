@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { openUrl } from "../../app/router";
 import { t } from "../../lib/i18n";
 import { copyText } from "./clipboard";
 import type { Labels } from "./markdown";
@@ -14,18 +15,20 @@ const labels = (): Labels => ({
     with the reader's renderer, without images, so that what a hostile
     article steered can't load anything; as plain text until the renderer
     has loaded. Relative links resolve against `url`. A code block's Copy
-    button copies it. */
+    button copies it. A digest's links to its `items` open them here. */
 export function RenderedMarkdown({
 	markdown,
 	url,
 	lang,
 	isStreaming = false,
+	items,
 	className,
 }: {
 	markdown: string;
 	url: string;
 	lang: string | undefined;
 	isStreaming?: boolean;
+	items?: ReadonlySet<number>;
 	className?: string;
 }) {
 	const [module, setModule] = useState(markdownModule);
@@ -44,15 +47,23 @@ export function RenderedMarkdown({
 	}, [module]);
 	const html = useMemo(
 		() =>
-			module?.renderMarkdown(markdown, url, labels(), { hasImages: false }) ??
-			null,
-		[module, markdown, url],
+			module?.renderMarkdown(markdown, url, labels(), {
+				hasImages: false,
+				items,
+			}) ?? null,
+		[module, markdown, url, items],
 	);
 	useEffect(() => {
 		const element = body.current;
 		if (!element) return;
 		const onClick = (event: MouseEvent) => {
 			const target = event.target instanceof Element ? event.target : null;
+			const link = target?.closest("a[data-item]");
+			if (link && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+				event.preventDefault();
+				openUrl(link.getAttribute("href") ?? "/");
+				return;
+			}
 			const button = target?.closest("button[data-copy]");
 			const code = button?.parentElement?.querySelector("code");
 			if (code) void copyText(code.textContent ?? "", t("reader.copied"));

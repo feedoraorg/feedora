@@ -188,3 +188,25 @@ test("without images, an image is its alt text and loads nothing", () => {
 	);
 	expect(html).toBe("<p>See the chart here.</p>\n");
 });
+
+test("a digest's links open only its own articles in the app", () => {
+	const digest = (markdown: string) =>
+		renderMarkdown(markdown, "", LABELS, {
+			hasImages: false,
+			items: new Set([7]),
+		}).trim();
+	expect(digest("[Le *Monde*](feedora:item/7)")).toBe(
+		'<p><a href="/item/7" data-item="7">Le <em>Monde</em></a></p>',
+	);
+	for (const other of [
+		"[x](feedora:item/9)",
+		"[x](FEEDORA:item/7)",
+		"[x](feedora&#58;item/7)",
+		"[x](feedora:item/07)",
+		"<feedora:item/9>",
+	]) {
+		expect(digest(other)).not.toContain("<a");
+	}
+	// Elsewhere, such a link is text.
+	expect(render("[x](feedora:item/7)")).toBe("<p>x</p>");
+});

@@ -337,3 +337,32 @@ def test_digests_are_listed_newest_first_and_only_the_user_s(app, run, asgi_get)
     ids, listed, theirs, deleted, kept = run(body)
     assert [row["id"] for row in listed[1]] == ids
     assert (theirs, deleted, kept) == (404, 404, (1,))
+
+
+def test_mark_these_as_read_marks_the_digest_s_unread_articles(app, run, asgi_get):
+    async def body(db, headers):
+        _, _, ids = news(db)
+        set_up_model(app, answering("Rien."))
+        _, written = await post(app, asgi_get, headers, days=1)
+        digest = written[-1][1]["digest"]
+        set_state(db, ids["d"], read_at=NOW)
+        path = f"/api/digests/{digest['id']}"
+        before = await get(app, asgi_get, headers, path)
+        marked = await asgi_get(app, f"{path}/mark-read", headers, method="POST")
+        after = await get(app, asgi_get, headers, path)
+        again = await asgi_get(app, f"{path}/mark-read", headers, method="POST")
+        via = db.execute(
+            "SELECT item_id, read_via FROM item_state WHERE read_via = 'bulk'"
+        ).fetchall()
+        missing = await asgi_get(
+            app, "/api/digests/999/mark-read", headers, method="POST"
+        )
+        return ids, digest, before, marked, after, again, via, missing.status
+
+    ids, digest, before, marked, after, again, via, missing = run(body)
+    assert digest["unread"] == 3 and before[1]["unread"] == 2
+    # b and c; d was read already. Undo's `bulk`, as Mark all as read.
+    assert json.loads(marked.body) == {"ids": sorted([ids["b"], ids["c"]])}
+    assert sorted(via) == sorted([(ids["b"], "bulk"), (ids["c"], "bulk")])
+    assert after[1]["unread"] == 0 and json.loads(again.body) == {"ids": []}
+    assert missing == 404

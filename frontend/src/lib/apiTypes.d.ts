@@ -94,6 +94,7 @@ export type Digest = {
 	articles: number;
 	text: string;
 	items: number[];
+	unread: number;
 };
 
 export type DigestRequest = {
@@ -1516,6 +1517,16 @@ export interface paths {
 			query: never;
 			body: never;
 			response: null;
+		};
+	};
+	"/api/digests/{digest_id}/mark-read": {
+		post: {
+			path: {
+				digest_id: number;
+			};
+			query: never;
+			body: never;
+			response: MarkedItems;
 		};
 	};
 }

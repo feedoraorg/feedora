@@ -23,6 +23,7 @@ from feedora.core.problems import Problem
 from feedora.core.sse import EventStream
 from feedora.digests.selection import Selection, select
 from feedora.items.listing import MAX_ID
+from feedora.items.state import MarkedItems
 
 router = APIRouter(prefix="/digests")
 
@@ -89,6 +90,8 @@ class Digest(DigestRow):
     text: str
     # The articles it covers, in its order.
     items: list[int]
+    # Of those, the visible ones still unread, which Mark these as read marks.
+    unread: int
 
 
 class DigestDone(BaseModel):
@@ -199,6 +202,37 @@ async def get_digest(
     session: Annotated[Session, Depends(require_session)],
 ) -> Digest:
     return _digest(request.app.state.db.reader, session.user_id, digest_id)
+
+
+@router.post("/{digest_id}/mark-read")
+async def mark_digest_read(
+    digest_id: DigestId,
+    request: Request,
+    session: Annotated[Session, Depends(require_session)],
+) -> MarkedItems:
+    """Mark these as read: the digest's unread, visible articles, as Mark all
+    as read marks them (`bulk`), so that its Undo applies. Returns the ids it
+    marked."""
+    db = request.app.state.db.writer
+    _digest(db, session.user_id, digest_id)
+    with transaction(db):
+        rows = db.execute(
+            "INSERT INTO item_state (user_id, item_id, read_at, read_via)"
+            " SELECT :user, i.id, :at, 'bulk' FROM digest_items d"
+            " JOIN items i ON i.id = d.item_id"
+            " LEFT JOIN item_state s ON s.item_id = i.id AND s.user_id = :user"
+            " WHERE d.digest_id = :digest AND i.hidden_at IS NULL"
+            " AND s.read_at IS NULL"
+            " ON CONFLICT (user_id, item_id) DO UPDATE"
+            " SET read_at = excluded.read_at, read_via = excluded.read_via"
+            " RETURNING item_id",
+            {
+                "user": session.user_id,
+                "digest": digest_id,
+                "at": db_time(datetime.now(UTC)),
+            },
+        ).fetchall()
+    return MarkedItems(ids=sorted(item_id for [item_id] in rows))
 
 
 @router.delete("/{digest_id}", status_code=204)
@@ -344,13 +378,17 @@ def _digest(db: sqlite3.Connection, user_id: int, digest_id: int) -> Digest:
     if row is None:
         raise _not_found()
     items = db.execute(
-        "SELECT item_id FROM digest_items WHERE digest_id = ? ORDER BY position",
-        (digest_id,),
-    )
+        "SELECT d.item_id, i.hidden_at IS NULL AND s.read_at IS NULL"
+        " FROM digest_items d JOIN items i ON i.id = d.item_id"
+        " LEFT JOIN item_state s ON s.item_id = i.id AND s.user_id = ?"
+        " WHERE d.digest_id = ? ORDER BY d.position",
+        (user_id, digest_id),
+    ).fetchall()
     return Digest(
         **_row(row[:-1]).model_dump(),
         text=row[-1],
-        items=[item_id for (item_id,) in items],
+        items=[item_id for item_id, _ in items],
+        unread=sum(unread for _, unread in items),
     )
 
 

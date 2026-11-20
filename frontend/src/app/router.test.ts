@@ -16,7 +16,9 @@ const routes: [string, Route][] = [
 	["/starred/item/5", { view: "starred", itemId: 5 }],
 	["/search?q=rust+async", { view: "search", q: "rust async", itemId: null }],
 	["/search/item/6?q=rust", { view: "search", q: "rust", itemId: 6 }],
-	["/digests", { view: "digests" }],
+	["/digests", { view: "digests", id: null, source: null }],
+	["/digests/4", { view: "digests", id: 4, source: null }],
+	["/digests?source=7", { view: "digests", id: null, source: 7 }],
 	["/settings", { view: "settings", section: "" }],
 	["/settings#providers", { view: "settings", section: "providers" }],
 	["/system", { view: "system" }],
@@ -52,6 +54,8 @@ describe("parseRoute", () => {
 		["/search", { view: "search", q: "", itemId: null }],
 		["/settings#%E0", { view: "settings", section: "%E0" }],
 		["/starred?x=1#top", { view: "starred", itemId: null }],
+		["/digests?source=x", { view: "digests", id: null, source: null }],
+		["/digests/4?source=7", { view: "digests", id: 4, source: null }],
 	] as [string, Route][])("tolerates %s", (url, route) => {
 		expect(parseRoute(url)).toEqual(route);
 	});
