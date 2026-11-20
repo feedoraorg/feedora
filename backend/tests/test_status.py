@@ -1,12 +1,19 @@
 import asyncio
 import json
-import statistics
-import time
 from datetime import UTC, datetime, timedelta
 from importlib.metadata import version
 
 import pytest
-from articles import LARGE, NOW, add_item, add_source, fill_large, hide, set_state
+from articles import (
+    LARGE,
+    NOW,
+    add_item,
+    add_source,
+    fill_large,
+    hide,
+    request_p95,
+    set_state,
+)
 
 from feedora.app import create_app
 from feedora.core.config import load_config
@@ -283,13 +290,13 @@ def test_the_status_answers_within_100_ms_on_50k_articles(run, app, asgi_get, re
         fill_large(db, big, sparse)
         if read == "nothing":
             db.execute("UPDATE item_state SET read_at = NULL")
-        samples = []
-        for n in range(40):
-            started = time.perf_counter()
+        status = {}
+
+        async def request(n):
             marker = encode_key(db_time(NOW + timedelta(minutes=LARGE - n)), LARGE - n)
-            status = await get(app, asgi_get, headers, f"since={marker}")
-            samples.append(time.perf_counter() - started)
-        return status, statistics.quantiles(samples, n=20)[-1]
+            status.update(await get(app, asgi_get, headers, f"since={marker}"))
+
+        return status, await request_p95(request, 40)
 
     status, p95 = run(body)
     print(f"{read}: {p95 * 1000:.1f} ms")

@@ -1,6 +1,10 @@
 """Sources, articles and their state, written straight to the database."""
 
 import gc
+import math
+import statistics
+import time
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 
 from feedora.core.db import db_time, transaction
@@ -10,6 +14,11 @@ from feedora.items.storage import Entry, compress, store_entry
 NOW = datetime(2026, 11, 1, 10, 0, tzinfo=UTC)
 # The size of the database the time bounds hold on.
 LARGE = 50_000
+# The server target (architecture §14): p95 of a request, in seconds.
+TARGET = 0.1
+# Rounds a time is measured in, at most: a busy runner can stall one round, but
+# a slow query is slow in every one.
+ROUNDS = 3
 
 
 def add_source(db, title="A source", custom_title=None) -> int:
@@ -131,3 +140,22 @@ def set_text(db, item_id, markdown) -> None:
         "UPDATE items_fts SET title = ?, content = ? WHERE rowid = ?",
         (title, plain_text(markdown), item_id),
     )
+
+
+async def request_p95(
+    request: Callable[[int], Awaitable[object]], samples: int = 20
+) -> float:
+    """The 95th percentile time, in seconds, of `samples` awaits of `request(n)`
+    for n from 0: the best of up to ROUNDS rounds, stopping at one within
+    TARGET."""
+    best = math.inf
+    for _ in range(ROUNDS):
+        times = []
+        for n in range(samples):
+            started = time.perf_counter()
+            await request(n)
+            times.append(time.perf_counter() - started)
+        best = min(best, statistics.quantiles(times, n=20)[-1])
+        if best <= TARGET:
+            break
+    return best

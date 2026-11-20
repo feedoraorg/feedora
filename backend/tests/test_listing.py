@@ -1,12 +1,10 @@
 import asyncio
 import json
-import statistics
-import time
 from datetime import timedelta
 from unittest.mock import ANY
 
 import pytest
-from articles import NOW, add_item, add_source, fill_large, hide, set_state
+from articles import NOW, add_item, add_source, fill_large, hide, request_p95, set_state
 
 from feedora.app import create_app
 from feedora.core.config import load_config
@@ -362,6 +360,21 @@ def test_each_view_answers_within_100_ms_on_50k_articles(run, app, asgi_get):
     async def body(db, headers):
         big, sparse = add_source(db), add_source(db)
         fill_large(db, big, sparse)
+
+        def following(query):
+            """Requests the pages of `query` one after the other, from the first
+            in each round."""
+            cursor = None
+
+            async def request(n):
+                nonlocal cursor
+                if n == 0:
+                    cursor = None
+                after = f"&cursor={cursor}" if cursor else ""
+                _, cursor = await ids(app, asgi_get, headers, query + after)
+
+            return request
+
         timings = {}
         for view in (
             "view=stream",
@@ -370,18 +383,7 @@ def test_each_view_answers_within_100_ms_on_50k_articles(run, app, asgi_get):
             "view=starred",
         ):
             for query in (view, view + "&unread=true"):
-                samples = []
-                cursor = None
-                for _ in range(40):
-                    started = time.perf_counter()
-                    _, cursor = await ids(
-                        app,
-                        asgi_get,
-                        headers,
-                        query + (f"&cursor={cursor}" if cursor else ""),
-                    )
-                    samples.append(time.perf_counter() - started)
-                timings[query] = statistics.quantiles(samples, n=20)[-1]
+                timings[query] = await request_p95(following(query), 40)
         return timings
 
     timings = run(body)

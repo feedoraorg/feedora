@@ -1,10 +1,17 @@
 import asyncio
 import json
-import statistics
-import time
 
 import pytest
-from articles import LARGE, NOW, add_item, add_source, fill_large, hide, set_state
+from articles import (
+    LARGE,
+    NOW,
+    add_item,
+    add_source,
+    fill_large,
+    hide,
+    request_p95,
+    set_state,
+)
 
 from feedora.app import create_app
 from feedora.core.config import load_config
@@ -295,24 +302,21 @@ def test_saved_views_and_their_counts_answer_within_100_ms_on_50k_articles(
             ),
         ]
         timings = {}
-        samples = []
         marker = encode_key("2026-11-30T00:00:00Z", LARGE - 40)
-        for _ in range(40):
-            started = time.perf_counter()
-            status = await status_of(app, asgi_get, headers, f"since={marker}")
-            samples.append(time.perf_counter() - started)
-        timings["status"] = statistics.quantiles(samples, n=20)[-1]
+        status = {}
+
+        async def poll(_):
+            status.update(await status_of(app, asgi_get, headers, f"since={marker}"))
+
+        timings["status"] = await request_p95(poll, 40)
         for saved in ids:
             for query in (
                 f"view=saved&id={saved}",
                 f"view=saved&id={saved}&unread=true",
             ):
-                samples = []
-                for _ in range(20):
-                    started = time.perf_counter()
-                    await listed(app, asgi_get, headers, query)
-                    samples.append(time.perf_counter() - started)
-                timings[query] = statistics.quantiles(samples, n=20)[-1]
+                timings[query] = await request_p95(
+                    lambda _, query=query: listed(app, asgi_get, headers, query)
+                )
         return ids, status, timings
 
     ids, status, timings = run(body)

@@ -3,12 +3,18 @@ newest first (items/listing.py)."""
 
 import json
 import random
-import statistics
-import time
 from datetime import timedelta
 
 import pytest
-from articles import LARGE, NOW, add_item, add_source, fill_large, set_state
+from articles import (
+    LARGE,
+    NOW,
+    add_item,
+    add_source,
+    fill_large,
+    request_p95,
+    set_state,
+)
 
 from feedora.core.db import transaction
 from feedora.items.listing import decode_position, encode_key
@@ -298,6 +304,21 @@ def test_top_answers_within_100_ms_on_50k_articles(run, app, asgi_get):
                 " model_version) VALUES (1, ?, ?, 0, 0)",
                 ((n, rng.random()) for n in range(1, LARGE - 50)),
             )
+
+        def following(query):
+            """Requests the pages of `query` one after the other, from the first
+            in each round."""
+            cursor = None
+
+            async def request(n):
+                nonlocal cursor
+                if n == 0:
+                    cursor = None
+                after = f"&cursor={cursor}" if cursor else ""
+                _, cursor = await page(app, asgi_get, headers, query + after)
+
+            return request
+
         timings = {}
         for view in (
             "view=stream",
@@ -305,18 +326,7 @@ def test_top_answers_within_100_ms_on_50k_articles(run, app, asgi_get):
             f"view=source&id={sparse}",
         ):
             for query in (view + "&order=top", view + "&order=top&unread=true"):
-                samples = []
-                cursor = None
-                for _ in range(20):
-                    started = time.perf_counter()
-                    _, cursor = await page(
-                        app,
-                        asgi_get,
-                        headers,
-                        query + (f"&cursor={cursor}" if cursor else ""),
-                    )
-                    samples.append(time.perf_counter() - started)
-                timings[query] = statistics.quantiles(samples, n=20)[-1]
+                timings[query] = await request_p95(following(query))
         return timings
 
     timings = run(body)

@@ -2,11 +2,18 @@
 
 import asyncio
 import json
-import statistics
-import time
 
 import pytest
-from articles import LARGE, NOW, add_item, add_source, fill_large, hide, set_state
+from articles import (
+    LARGE,
+    NOW,
+    add_item,
+    add_source,
+    fill_large,
+    hide,
+    request_p95,
+    set_state,
+)
 from test_story_lists import a_story, hours, rows
 
 from feedora.app import create_app
@@ -197,24 +204,22 @@ def test_topic_views_and_counts_answer_within_100_ms_on_50k_articles(
         db.execute("PRAGMA optimize")
         timings = {}
         marker = encode_key("2026-11-30T00:00:00Z", LARGE - 40)
-        samples = []
-        for _ in range(40):
-            started = time.perf_counter()
-            status = await status_of(app, asgi_get, headers, f"since={marker}")
-            samples.append(time.perf_counter() - started)
-        timings["status"] = statistics.quantiles(samples, n=20)[-1]
+        status = {}
+
+        async def poll(_):
+            status.update(await status_of(app, asgi_get, headers, f"since={marker}"))
+
+        async def listed(query):
+            code, _ = await get(app, asgi_get, headers, f"/api/items?{query}")
+            assert code == 200
+
+        timings["status"] = await request_p95(poll, 40)
         for topic in topics:
             for query in (
                 f"view=topic&id={topic}",
                 f"view=topic&id={topic}&unread=true",
             ):
-                samples = []
-                for _ in range(20):
-                    started = time.perf_counter()
-                    code, _ = await get(app, asgi_get, headers, f"/api/items?{query}")
-                    assert code == 200
-                    samples.append(time.perf_counter() - started)
-                timings[query] = statistics.quantiles(samples, n=20)[-1]
+                timings[query] = await request_p95(lambda _, query=query: listed(query))
         return topics, status, timings
 
     topics, status, timings = run(body)

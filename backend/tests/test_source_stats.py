@@ -1,10 +1,17 @@
 import json
-import statistics
-import time
 from datetime import timedelta
 
 import pytest
-from articles import LARGE, NOW, add_item, add_source, fill_large, hide, set_state
+from articles import (
+    LARGE,
+    NOW,
+    add_item,
+    add_source,
+    fill_large,
+    hide,
+    request_p95,
+    set_state,
+)
 
 from feedora.sources import stats
 
@@ -146,12 +153,12 @@ def test_the_figures_come_quickly_on_a_large_database(run, app, asgi_get):
     async def body(db, headers):
         big, sparse = paused_source(db, "Big"), paused_source(db, "Sparse")
         fill_large(db, big, sparse)
-        samples = []
-        for _ in range(20):
-            started = time.perf_counter()
-            figures = await get(app, asgi_get, headers)
-            samples.append(time.perf_counter() - started)
-        return figures, statistics.quantiles(samples, n=20)[-1]
+        figures = []
+
+        async def request(_):
+            figures[:] = await get(app, asgi_get, headers)
+
+        return figures, await request_p95(request)
 
     figures, p95 = run(body)
     # fill_large spreads LARGE articles a minute apart from NOW: about 35 days.
