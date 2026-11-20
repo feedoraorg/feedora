@@ -25,6 +25,8 @@ import { useStatus } from "../status/useStatus";
 import { SetupLinks } from "../summary/SummaryCard";
 import { sizeLabel } from "../summary/summary";
 import type { SummarySize } from "../summary/useSummarize";
+import { stopWatching } from "./audio";
+import { DigestAudio } from "./DigestAudio";
 import styles from "./Digests.module.css";
 import {
 	DAYS,
@@ -306,6 +308,7 @@ function DigestView({ id, header }: { id: number; header: PageHeader }) {
 			api("delete", "/api/digests/{digest_id}", { path: { digest_id: id } }),
 		networkMode: "always",
 		onSuccess: () => {
+			stopWatching(id);
 			queryClient.removeQueries({ queryKey: digestKey(id) });
 			void queryClient.invalidateQueries({ queryKey: DIGESTS_KEY });
 			showToast(t("digests.deleted"));
@@ -333,6 +336,7 @@ function DigestView({ id, header }: { id: number; header: PageHeader }) {
 					<article aria-label={scopeLabel(data)}>
 						<h2 className={styles.title}>{scopeLabel(data)}</h2>
 						<p className={styles.muted}>{meta(data, timeZone, locale)}</p>
+						<DigestAudio digest={data} />
 						<RenderedMarkdown
 							className={styles.text}
 							markdown={data.text}

@@ -1,0 +1,178 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+import { useLocale } from "react-aria-components";
+import { ApiError, api, problemMessage } from "../../lib/api";
+import type { Digest } from "../../lib/apiTypes";
+import { t } from "../../lib/i18n";
+import { Button } from "../../ui/Button";
+import { Disclosure } from "../../ui/Disclosure";
+import { ProgressBar } from "../../ui/ProgressBar";
+import { showToast } from "../../ui/toasts";
+import { formatUsd } from "../ai/usage";
+import { isNetworkError } from "../status/status";
+import { SetupLinks } from "../summary/SummaryCard";
+import { isWatched, minutesLabel, useAudioEstimate, watchAudio } from "./audio";
+import styles from "./Digests.module.css";
+import { digestKey } from "./digests";
+
+/** A text digest's audio (product §8): Create audio digest with its length
+    and cost, its progress with Cancel, then the audio and its transcript;
+    Re-create audio once Keep audio files deleted its file. */
+export function DigestAudio({ digest }: { digest: Digest }) {
+	const queryClient = useQueryClient();
+	const { locale } = useLocale();
+	const { id, audio } = digest;
+	const making = audio.status === "making";
+	const pruned = audio.status === "ready" && !audio.file;
+	const offered = !making && (audio.status !== "ready" || pruned);
+	const estimate = useAudioEstimate(id, offered);
+
+	useEffect(() => {
+		if (making && !isWatched(id)) watchAudio(queryClient, id);
+	}, [making, queryClient, id]);
+
+	// The pressed Create or Cancel goes away: the focus moves to the other
+	// once it shows and can be pressed.
+	const cancelBox = useRef<HTMLDivElement>(null);
+	const createBox = useRef<HTMLDivElement>(null);
+	const [refocus, setRefocus] = useState<"cancel" | "create" | null>(null);
+	useEffect(() => {
+		if (!refocus) return;
+		const box = refocus === "cancel" ? cancelBox : createBox;
+		const button = box.current?.querySelector<HTMLButtonElement>(
+			"button:not([disabled])",
+		);
+		if (!button) return;
+		setRefocus(null);
+		button.focus();
+	});
+
+	const update = (next: Digest["audio"]) =>
+		queryClient.setQueryData<Digest>(
+			digestKey(id),
+			(old) => old && { ...old, audio: next },
+		);
+	const start = useMutation({
+		mutationFn: () =>
+			api("post", "/api/digests/{digest_id}/audio", {
+				path: { digest_id: id },
+			}),
+		networkMode: "always",
+		onSuccess: (next) => {
+			update(next);
+			watchAudio(queryClient, id);
+			setRefocus("cancel");
+		},
+		onError: (error) => {
+			if (isNetworkError(error)) return;
+			showToast(
+				error instanceof ApiError
+					? error.message
+					: t("digests.audio.startFailed"),
+			);
+		},
+	});
+	const cancel = useMutation({
+		mutationFn: () =>
+			api("post", "/api/digests/{digest_id}/audio/cancel", {
+				path: { digest_id: id },
+			}),
+		networkMode: "always",
+		onSuccess: () => {
+			// Unless it ended meanwhile: the server cancels only a job still
+			// being made.
+			queryClient.setQueryData<Digest>(digestKey(id), (old) =>
+				old?.audio.status === "making"
+					? {
+							...old,
+							audio: { ...old.audio, status: "cancelled", progress: null },
+						}
+					: old,
+			);
+			void queryClient.invalidateQueries({ queryKey: digestKey(id) });
+			setRefocus("create");
+		},
+	});
+
+	const sameProblem =
+		estimate.error instanceof ApiError &&
+		estimate.error.code === audio.error?.code;
+	const found = estimate.data;
+	const length = found ? minutesLabel(found.seconds) : null;
+	const again = audio.script !== null;
+	const label = !length
+		? null
+		: found?.cost != null
+			? t(again ? "digests.audio.recreateCost" : "digests.audio.createCost", {
+					length,
+					cost: formatUsd(found.cost, locale),
+				})
+			: t(again ? "digests.audio.recreate" : "digests.audio.create", {
+					length,
+				});
+
+	return (
+		<section className={styles.audio} aria-label={t("digests.audio.label")}>
+			{making && (
+				<div className={styles.making} ref={cancelBox}>
+					<ProgressBar
+						label={t("digests.audio.making")}
+						value={audio.progress ?? 0}
+					/>
+					<Button isDisabled={cancel.isPending} onPress={() => cancel.mutate()}>
+						{t("digests.audio.cancel")}
+					</Button>
+				</div>
+			)}
+			{audio.status === "ready" && audio.file && audio.seconds !== null && (
+				<p className={styles.muted}>
+					{`${t("digests.audio.label")} · ${minutesLabel(audio.seconds)}`}
+				</p>
+			)}
+			{pruned && <p className={styles.muted}>{t("digests.audio.pruned")}</p>}
+			{audio.status === "cancelled" && (
+				<p className={styles.muted} role="status">
+					{t("digests.audio.cancelled")}
+				</p>
+			)}
+			{audio.error && (
+				<p className={styles.failed}>
+					{problemMessage(
+						audio.error.code,
+						audio.error.detail,
+						audio.error.said,
+					)}
+					<SetupLinks code={audio.error.code} />
+				</p>
+			)}
+			{offered &&
+				(estimate.isError ? (
+					// The same setup problem as the failure above says nothing new.
+					!sameProblem && (
+						<p className={styles.failed}>
+							{estimate.error.message}
+							{estimate.error instanceof ApiError && (
+								<SetupLinks code={estimate.error.code} />
+							)}
+						</p>
+					)
+				) : (
+					<div ref={createBox}>
+						<Button
+							isDisabled={!label || start.isPending}
+							onPress={() => start.mutate()}
+						>
+							{label ?? t("digests.audio.label")}
+						</Button>
+					</div>
+				))}
+			{audio.script && !making && (
+				<Disclosure title={t("digests.audio.transcript")}>
+					<div className={styles.transcript} lang={digest.lang}>
+						{audio.script}
+					</div>
+				</Disclosure>
+			)}
+		</section>
+	);
+}

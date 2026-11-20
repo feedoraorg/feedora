@@ -96,3 +96,36 @@
 .text h2 + p {
 	margin-block-start: 0;
 }
+
+.audio {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	margin-block-start: var(--space-4);
+}
+
+.audio > .failed {
+	margin: 0;
+}
+
+.making {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: end;
+	gap: var(--space-3);
+
+	& > :first-child {
+		flex: 1 1 12rem;
+	}
+}
+
+/* The script's paragraphs, set apart from the digest's own text. */
+.transcript {
+	margin-block-start: var(--space-2);
+	padding-inline-start: var(--space-3);
+	border-inline-start: 2px solid var(--color-border);
+	color: var(--color-text-muted);
+	line-height: var(--leading-body);
+	white-space: pre-line;
+	overflow-wrap: break-word;
+}

@@ -1,6 +1,8 @@
 import { expect, type Page, test } from "@playwright/test";
 import type {
+	AudioEstimate,
 	Digest,
+	DigestAudio,
 	DigestRow,
 	Estimate,
 	Item,
@@ -127,6 +129,9 @@ async function serve(page: Page) {
 		digest = { ...digest, unread: 0 };
 		return route.fulfill({ json: { ids: [11, 12] } });
 	});
+	await page.route("/api/digests/5/audio/estimate", (route) =>
+		route.fulfill({ json: AUDIO_ESTIMATE }),
+	);
 	await page.route("/api/items/12", (route) =>
 		route.fulfill({ json: article(12) }),
 	);
@@ -242,4 +247,141 @@ test("a source that no longer exists falls back to the Stream", async ({
 		"4 unread articles · 3 stories",
 	);
 	expect(sent.estimates.at(-1)).toBe("?days=1");
+});
+
+const AUDIO_ESTIMATE: AudioEstimate = { seconds: 700, cost: 0.034 };
+
+const SCRIPT = `Bonjour, voici votre synthèse du jour.
+
+Le Parlement a voté le budget mardi soir.`;
+
+const MADE: DigestAudio = {
+	status: "ready",
+	progress: null,
+	error: null,
+	script: SCRIPT,
+	file: true,
+	seconds: 690,
+	created_at: "2026-11-20T09:00:00Z",
+};
+
+/** Digest 5 whose audio goes through `states` (each read moves on to the
+    next) once started; records the starts and cancels. */
+async function serveAudio(
+	page: Page,
+	first: DigestAudio,
+	states: DigestAudio[],
+	start: { status: number; contentType: string; body: string } | null = null,
+) {
+	await serveStatus(page, { time_zone: "Europe/Paris" }, [SOURCE]);
+	const sent = { starts: 0, cancels: 0 };
+	let audio = first;
+	let next = 0;
+	await page.route("/api/digests/5", (route) => {
+		if (audio.status === "making" && next < states.length)
+			audio = states[next++] ?? audio;
+		return route.fulfill({ json: { ...DIGEST, audio } });
+	});
+	await page.route("/api/digests/5/audio/estimate", (route) =>
+		route.fulfill({ json: AUDIO_ESTIMATE }),
+	);
+	await page.route("/api/digests/5/audio", (route) => {
+		sent.starts += 1;
+		if (start) return route.fulfill(start);
+		audio = { ...DIGEST.audio, status: "making", progress: 0 };
+		return route.fulfill({ status: 202, json: audio });
+	});
+	await page.route("/api/digests/5/audio/cancel", (route) => {
+		sent.cancels += 1;
+		audio = { ...audio, status: "cancelled", progress: null };
+		return route.fulfill({ status: 204 });
+	});
+	return sent;
+}
+
+test("an audio digest is made, with its progress, a toast and the transcript", async ({
+	page,
+}) => {
+	const making = { ...DIGEST.audio, status: "making", progress: 0.5 } as const;
+	const sent = await serveAudio(page, DIGEST.audio, [making, MADE]);
+	await page.goto("/digests/5");
+	const audio = page.getByRole("region", { name: "Audio digest" });
+	await audio
+		.getByRole("button", { name: "Create audio digest · ~12 min · ~$0.03" })
+		.click();
+	const progress = audio.getByRole("progressbar", {
+		name: "Making the audio digest…",
+	});
+	await expect(progress).toHaveJSProperty("value", 0.5);
+	// The pressed button is gone: the focus is on Cancel.
+	await expect(audio.getByRole("button", { name: "Cancel" })).toBeFocused();
+	await expectAccessibleInBothSchemes(page, { screenshot: "digest-audio" });
+
+	const toast = page.getByRole("alertdialog").filter({
+		hasText: "Audio digest ready",
+	});
+	await expect(toast).toBeVisible();
+	await expect(progress).toHaveCount(0);
+	await expect(audio.getByText("Audio digest · 12 min")).toBeVisible();
+	await expect(audio.getByRole("button", { name: /Create/ })).toHaveCount(0);
+	await audio.getByRole("button", { name: "Transcript" }).click();
+	await expect(audio.getByText("Le Parlement a voté")).toBeVisible();
+	expect(sent.starts).toBe(1);
+});
+
+test("a cancelled audio digest can be made again", async ({ page }) => {
+	const making = { ...DIGEST.audio, status: "making", progress: 0 } as const;
+	const sent = await serveAudio(page, making, []);
+	await page.goto("/digests/5");
+	const audio = page.getByRole("region", { name: "Audio digest" });
+	await audio.getByRole("button", { name: "Cancel" }).click();
+	await expect(audio.getByText("Audio digest cancelled.")).toBeVisible();
+	await expect(
+		audio.getByRole("button", { name: /Create audio digest/ }),
+	).toBeFocused();
+	expect(sent.cancels).toBe(1);
+});
+
+test("a pruned audio digest keeps its transcript, with Re-create audio", async ({
+	page,
+}) => {
+	await serveAudio(page, { ...MADE, file: false }, []);
+	await page.goto("/digests/5");
+	const audio = page.getByRole("region", { name: "Audio digest" });
+	await expect(audio.getByText(/Its audio file was deleted/)).toBeVisible();
+	await expect(
+		audio.getByRole("button", { name: "Re-create audio · ~12 min · ~$0.03" }),
+	).toBeVisible();
+	await audio.getByRole("button", { name: "Transcript" }).click();
+	await expect(audio.getByText("Le Parlement a voté")).toBeVisible();
+	await expectAccessibleInBothSchemes(page, { screenshot: "digest-pruned" });
+});
+
+test("an audio digest that can't start or failed says why, with a link", async ({
+	page,
+}) => {
+	const failed: DigestAudio = {
+		...DIGEST.audio,
+		status: "failed",
+		error: { code: "ai_bad_key", detail: "Bad key", said: null },
+	};
+	await serveAudio(page, failed, [], {
+		status: 409,
+		contentType: "application/problem+json",
+		body: JSON.stringify({
+			code: "speech_no_voice",
+			detail: "Choose a voice for Speech first.",
+		}),
+	});
+	await page.goto("/digests/5");
+	const audio = page.getByRole("region", { name: "Audio digest" });
+	await expect(
+		audio.getByText(/refused the API key/).getByRole("link"),
+	).toHaveText("AI providers");
+	await audio.getByRole("button", { name: /Create audio digest/ }).click();
+	await expect(
+		page.getByRole("alertdialog").filter({
+			hasText: "Choose a voice for Speech first.",
+		}),
+	).toBeVisible();
 });

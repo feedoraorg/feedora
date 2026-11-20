@@ -439,7 +439,7 @@ export function ModelNote({
 /** Where to set up what the summary lacks. */
 export function SetupLinks({ code }: { code: string }) {
 	const links =
-		code === "ai_not_configured"
+		code === "ai_not_configured" || code === "speech_not_configured"
 			? (["providers", "models"] as const)
 			: code === "provider_needs_key" || code === "ai_bad_key"
 				? (["providers"] as const)
@@ -448,6 +448,7 @@ export function SetupLinks({ code }: { code: string }) {
 							"ai_limit_too_small",
 							"ai_too_long",
 							"ai_refused",
+							"speech_no_voice",
 						].includes(code)
 					? (["models"] as const)
 					: [];

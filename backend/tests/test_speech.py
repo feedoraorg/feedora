@@ -245,7 +245,7 @@ def test_a_failed_preview_stores_nothing(run, app, asgi_get):
 
 @pytest.mark.parametrize(
     ("voice", "set_up", "code"),
-    [(None, True, "speech_no_voice"), ("alloy", False, "ai_not_configured")],
+    [(None, True, "speech_no_voice"), ("alloy", False, "speech_not_configured")],
 )
 def test_a_preview_needs_speech_set_up_with_a_voice(
     run, app, asgi_get, voice, set_up, code

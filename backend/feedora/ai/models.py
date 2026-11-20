@@ -180,8 +180,13 @@ def read_target(
     """Where a task on `kind` sends its call, with the setting it runs on."""
     setting = read_model(db, kind)
     if setting.provider_id is None or setting.model is None:
-        name = "Speech" if kind == "speech" else "Text generation"
-        raise Problem(409, "ai_not_configured", f"Set up {name} in Settings first.")
+        if kind == "speech":
+            raise Problem(
+                409, "speech_not_configured", "Set up Speech in Settings first."
+            )
+        raise Problem(
+            409, "ai_not_configured", "Set up Text generation in Settings first."
+        )
     base_url, token = db.execute(
         "SELECT base_url, api_key_enc FROM providers WHERE id = ?",
         (setting.provider_id,),
