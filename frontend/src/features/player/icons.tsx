@@ -38,3 +38,23 @@ export function ForwardIcon() {
 		</Svg>
 	);
 }
+
+/** Previous paragraph: Lucide's skip-back. */
+export function PreviousIcon() {
+	return (
+		<Svg>
+			<path d="M17.971 4.285A2 2 0 0 1 21 6v12a2 2 0 0 1-3.029 1.715l-9.997-5.998a2 2 0 0 1-.003-3.432z" />
+			<path d="M3 20V4" />
+		</Svg>
+	);
+}
+
+/** Next paragraph: Lucide's skip-forward. */
+export function NextIcon() {
+	return (
+		<Svg>
+			<path d="M21 4v16" />
+			<path d="M6.029 4.285A2 2 0 0 0 3 6v12a2 2 0 0 0 3.029 1.715l9.997-5.998a2 2 0 0 0 .003-3.432z" />
+		</Svg>
+	);
+}

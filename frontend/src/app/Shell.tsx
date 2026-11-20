@@ -335,7 +335,7 @@ function Panes({ route }: { route: Route }) {
 			{playing && (
 				<Suspense fallback={null}>
 					<div className={styles.player}>
-						<PlayerBar key={playing.id} playing={playing} />
+						<PlayerBar playing={playing} />
 					</div>
 				</Suspense>
 			)}

@@ -16,6 +16,7 @@ import { Select } from "../../ui/Select";
 import { showToast } from "../../ui/toasts";
 import { formatUsd } from "../ai/usage";
 import { patchItems } from "../list/items";
+import { ListenButton } from "../listen/ListenButton";
 import { RenderedMarkdown } from "../reader/RenderedMarkdown";
 import type { PageHeader } from "../settings/SettingsPage";
 import { sourceName } from "../sources/sources";
@@ -339,8 +340,17 @@ function DigestView({ id, header }: { id: number; header: PageHeader }) {
 					<article aria-label={scopeLabel(data)}>
 						<h2 className={styles.title}>{scopeLabel(data)}</h2>
 						<p className={styles.muted}>{meta(data, timeZone, locale)}</p>
+						<div className={styles.actions}>
+							<ListenButton
+								listenKey={`digest-${data.id}`}
+								title={scopeLabel(data)}
+								href={`/digests/${data.id}`}
+								unavailableClassName={styles.muted}
+							/>
+						</div>
 						<DigestAudio digest={data} />
 						<RenderedMarkdown
+							listen={`digest-${data.id}`}
 							className={styles.text}
 							markdown={data.text}
 							url=""

@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { constants, gzipSync } from "node:zlib";
 
 // Bytes, gzipped. 1 kB = 1000 bytes, as Vite reports sizes.
-export const budgets = { js: 207_000, css: 30_000 };
+export const budgets = { js: 210_000, css: 30_000 };
 
 export type Sizes = { js: number; css: number };
 

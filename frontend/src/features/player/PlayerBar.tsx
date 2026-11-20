@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { useLocale } from "react-aria-components";
 import { t } from "../../lib/i18n";
 import { IconButton } from "../../ui/IconButton";
 import { XIcon } from "../../ui/icons/icons";
 import { Link } from "../../ui/Link";
-import { CheckMenuItem, Menu, MenuTrigger } from "../../ui/Menu";
 import { Slider } from "../../ui/Slider";
+import { ListenBar } from "../listen/ListenBar";
 import { BackIcon, ForwardIcon, PauseBarsIcon, PlayIcon } from "./icons";
 import styles from "./PlayerBar.module.css";
 import { audioElement, closePlayer, type Playing } from "./player";
@@ -14,21 +13,33 @@ import {
 	readRate,
 	SAVE_EVERY_SECONDS,
 	SKIP_SECONDS,
-	SPEEDS,
 	storePosition,
 	storeRate,
 	timeLabel,
 } from "./position";
+import { SpeedMenu } from "./SpeedMenu";
 
-/** The bar at the bottom of the app (architecture §12) for the app's one
-    audio element (./player): play/pause, a seek bar, ±15 s, speed, the
-    digest's title and close, and the lock screen's controls. The position
-    is kept on this device, every 15 s and on pause. Keyed by the digest, so
-    that another one starts afresh. */
 export type PlayerBarProps = { playing: Playing };
 
+/** The bar at the bottom of the app (architecture §12), for an audio digest
+    or for Listen; keyed by what plays, so that the next starts afresh. */
 export function PlayerBar({ playing }: PlayerBarProps) {
-	const { locale } = useLocale();
+	return playing.kind === "digest" ? (
+		<DigestBar key={playing.id} playing={playing} />
+	) : (
+		<ListenBar key={playing.key} playing={playing} />
+	);
+}
+
+/** An audio digest, in the app's one audio element (./player): play/pause,
+    a seek bar, ±15 s, speed, the digest's title and close, and the lock
+    screen's controls. The position is kept on this device, every 15 s and
+    on pause. */
+function DigestBar({
+	playing,
+}: {
+	playing: Extract<Playing, { kind: "digest" }>;
+}) {
 	const audio = audioElement();
 	const [paused, setPaused] = useState(audio.paused);
 	const [time, setTime] = useState(audio.currentTime);
@@ -151,8 +162,6 @@ export function PlayerBar({ playing }: PlayerBarProps) {
 		};
 	}, [audio, title]);
 
-	const speed = (value: number) =>
-		`${new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(value)}×`;
 	const shown = Math.min(time, duration);
 	// In the order they show on a wide screen: the title, the controls, close.
 	return (
@@ -202,31 +211,15 @@ export function PlayerBar({ playing }: PlayerBarProps) {
 					isDisabled={duration === 0}
 					onPress={() => seek(audio.currentTime + SKIP_SECONDS)}
 				/>
-				<MenuTrigger>
-					<IconButton
-						label={t("player.speed", { speed: speed(rate) })}
-						icon={<span className={styles.speed}>{speed(rate)}</span>}
-					/>
-					<Menu
-						items={SPEEDS.map((value) => ({ id: value, label: speed(value) }))}
-						selectionMode="single"
-						disallowEmptySelection
-						selectedKeys={[rate]}
-						onAction={(value) => {
-							const next = Number(value);
-							setRate(next);
-							storeRate(next);
-							audio.defaultPlaybackRate = next;
-							audio.playbackRate = next;
-						}}
-					>
-						{(item) => (
-							<CheckMenuItem id={item.id} textValue={item.label}>
-								{item.label}
-							</CheckMenuItem>
-						)}
-					</Menu>
-				</MenuTrigger>
+				<SpeedMenu
+					rate={rate}
+					onChange={(next) => {
+						setRate(next);
+						storeRate(next);
+						audio.defaultPlaybackRate = next;
+						audio.playbackRate = next;
+					}}
+				/>
 			</div>
 			<div className={styles.close}>
 				<IconButton

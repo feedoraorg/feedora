@@ -1,0 +1,194 @@
+import { useSyncExternalStore } from "react";
+import { t } from "../../lib/i18n";
+import { onListenStop } from "../player/player";
+import { SPEEDS } from "../player/position";
+import { type Paragraph, paragraphs } from "./paragraphs";
+
+/** Listen (architecture §12): the device's voice reads a rendered text, one
+    utterance per paragraph part, highlighting the paragraph it reads.
+    Nothing reaches the server and nothing is kept but the speed. The text
+    is the element marked `data-listen={key}`; the player bar (./ListenBar)
+    starts it and shows what reads. Pausing cancels, and play starts the
+    paragraph again: pause() and resume() don't work on every phone. */
+
+export type Listening = {
+	key: string;
+	index: number;
+	total: number;
+	paused: boolean;
+};
+
+const RATE_KEY = "feedora.listen.rate";
+
+let state: Listening | null = null;
+let read: Paragraph<Element>[] = [];
+let part = 0;
+let lang = "";
+// Held while it speaks: Chrome may collect an utterance nothing refers to,
+// and its end never comes.
+let speaking: SpeechSynthesisUtterance | null = null;
+// Bumped on every start, pause and stop, so that the events of an utterance
+// cancelled before, which some browsers fire at once and others later, are
+// ignored.
+let generation = 0;
+const listeners = new Set<() => void>();
+
+function set(next: Listening | null) {
+	state = next;
+	for (const listener of listeners) listener();
+}
+
+/** The text Listen reads for `key`, once it's rendered. */
+function textOf(key: string): HTMLElement | null {
+	return document.querySelector(`[data-listen="${CSS.escape(key)}"]`);
+}
+
+/** Reads the text marked `key` from its start; false when it isn't on the
+    page (yet). */
+export function startListening(key: string): boolean {
+	const root = textOf(key);
+	if (!root) return false;
+	const language = root.closest("[lang]")?.getAttribute("lang") ?? "";
+	const found = paragraphs<Element>(root, notes(), language || undefined);
+	if (found.length === 0) return false;
+	read = found;
+	lang = language;
+	set({ key, index: 0, total: read.length, paused: false });
+	// After the silent utterance of the press (./start), not cancelling it:
+	// some browsers drop what is spoken right after a cancel.
+	speak(0, 0, false);
+	return true;
+}
+
+function notes() {
+	return {
+		code: t("listen.code"),
+		table: t("listen.table"),
+		caption: t("listen.caption"),
+	};
+}
+
+/** Ignores the events of what the voice says from now on, and cancels it
+    unless `cancel` is false. */
+function quiet(cancel = true) {
+	generation += 1;
+	if (speaking) speaking.onend = speaking.onerror = null;
+	speaking = null;
+	// Only when needed: some browsers drop what is spoken right after it.
+	if (cancel && (speechSynthesis.speaking || speechSynthesis.pending))
+		speechSynthesis.cancel();
+}
+
+/** Speaks paragraph `index` from its part `from`. */
+function speak(index: number, from: number, cancel = true) {
+	if (!state) return;
+	quiet(cancel);
+	const current = generation;
+	part = from;
+	set({ ...state, index, paused: false });
+	highlight(index);
+	const next = () => {
+		if (current !== generation || !state) return;
+		const paragraph = read[index];
+		if (paragraph && part + 1 < paragraph.parts.length) {
+			part += 1;
+			say(paragraph.parts[part] ?? "", next);
+		} else if (index + 1 < read.length) speak(index + 1, 0);
+		else finish();
+	};
+	say(read[index]?.parts[from] ?? "", next);
+}
+
+function say(text: string, done: () => void) {
+	const utterance = new SpeechSynthesisUtterance(text);
+	if (lang) utterance.lang = lang;
+	utterance.rate = readListenRate();
+	utterance.onend = done;
+	// A voice that fails on one part goes on with the next.
+	utterance.onerror = (event) => {
+		if (event.error !== "interrupted" && event.error !== "canceled") done();
+	};
+	speaking = utterance;
+	speechSynthesis.speak(utterance);
+}
+
+/** At the end: back to the start, paused. */
+function finish() {
+	quiet();
+	highlight(null);
+	if (state) set({ ...state, index: 0, paused: true });
+}
+
+/** Plays from the start of the paragraph. */
+export function resumeListening() {
+	if (state?.paused) speak(state.index, 0);
+}
+
+export function pauseListening() {
+	if (!state || state.paused) return;
+	quiet();
+	set({ ...state, paused: true });
+}
+
+/** Goes `by` paragraphs on, or back, and reads from there. */
+export function stepListening(by: number) {
+	if (!state) return;
+	const index = Math.min(Math.max(state.index + by, 0), read.length - 1);
+	speak(index, 0);
+}
+
+/** Keeps `rate` on this device, and reads the current part again at it,
+    unless paused. */
+export function setListenRate(rate: number) {
+	try {
+		localStorage.setItem(RATE_KEY, String(rate));
+	} catch {}
+	if (state && !state.paused) speak(state.index, part);
+}
+
+export function readListenRate(): number {
+	try {
+		const rate = Number(localStorage.getItem(RATE_KEY));
+		return (SPEEDS as readonly number[]).includes(rate) ? rate : 1;
+	} catch {
+		return 1;
+	}
+}
+
+/** Stops reading: when something else starts or the bar closes. */
+function stopListening() {
+	quiet();
+	highlight(null);
+	read = [];
+	set(null);
+}
+onListenStop(stopListening);
+
+/** Marks paragraph `index` as the one read, on the page as it is now: the
+    text may have been shown again since it started. */
+function highlight(index: number | null) {
+	for (const element of document.querySelectorAll("[data-listening]"))
+		element.removeAttribute("data-listening");
+	if (index === null || !state) return;
+	let element: Element | undefined = read[index]?.element;
+	if (element && !element.isConnected) {
+		const root = textOf(state.key);
+		element = root
+			? paragraphs<Element>(root, notes())[index]?.element
+			: undefined;
+	}
+	element?.setAttribute("data-listening", "");
+}
+
+// Some browsers go on speaking after the page has gone.
+addEventListener("pagehide", pauseListening);
+
+function subscribe(listener: () => void) {
+	listeners.add(listener);
+	return () => listeners.delete(listener);
+}
+
+/** What Listen reads, if anything. */
+export function useListening(): Listening | null {
+	return useSyncExternalStore(subscribe, () => state);
+}

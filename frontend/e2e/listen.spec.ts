@@ -1,0 +1,233 @@
+import { expect, type Page, test } from "@playwright/test";
+import type { Digest } from "../src/lib/apiTypes";
+import { expectAccessibleInBothSchemes } from "./axe";
+import { serveMp3 } from "./mp3";
+import { serveStatus } from "./status";
+
+const DIGEST: Digest = {
+	id: 5,
+	source: { id: 1, title: "Le Monde" },
+	days: 1,
+	lang: "fr",
+	model: "gpt-5-mini",
+	created_at: "2026-11-20T08:00:00Z",
+	articles: 2,
+	text: [
+		"Une journée dominée par la politique.",
+		"## Économie",
+		"| Indice | Clôture |\n| --- | --- |\n| CAC 40 | +1,2 % |",
+		"La Bourse a fini en hausse.",
+	].join("\n\n"),
+	items: [],
+	unread: 0,
+	audio: {
+		status: "ready",
+		progress: null,
+		error: null,
+		script: "Bonjour.",
+		file: true,
+		seconds: 40,
+		created_at: "2026-11-20T09:00:00Z",
+	},
+};
+
+declare global {
+	interface Window {
+		spoken: { text: string; lang: string; rate: number }[];
+		speaking: boolean;
+		/** Ends the utterance being spoken. */
+		finish: () => void;
+	}
+}
+
+/** A speechSynthesis that records what it's asked to say and speaks until
+    the test calls finish(). */
+async function stubSpeech(page: Page) {
+	await page.addInitScript(() => {
+		type Fake = {
+			text: string;
+			lang: string;
+			rate: number;
+			onend: (() => void) | null;
+			onerror: ((event: { error: string }) => void) | null;
+		};
+		let current: Fake | null = null;
+		window.spoken = [];
+		window.speaking = false;
+		window.finish = () => {
+			const done = current;
+			current = null;
+			window.speaking = false;
+			done?.onend?.();
+		};
+		class Utterance {
+			text: string;
+			lang = "";
+			rate = 1;
+			onend: (() => void) | null = null;
+			onerror: ((event: { error: string }) => void) | null = null;
+			constructor(text: string) {
+				this.text = text;
+			}
+		}
+		Object.defineProperty(window, "SpeechSynthesisUtterance", {
+			value: Utterance,
+		});
+		Object.defineProperty(window, "speechSynthesis", {
+			value: {
+				get speaking() {
+					return current !== null;
+				},
+				pending: false,
+				speak(utterance: Fake) {
+					// The silent one spoken within the press.
+					if (utterance.text.trim() === "") return;
+					current = utterance;
+					window.speaking = true;
+					window.spoken.push({
+						text: utterance.text,
+						lang: utterance.lang,
+						rate: utterance.rate,
+					});
+				},
+				// As Safari does: the cancelled one ends at once; others report
+				// an error later.
+				cancel() {
+					const stopped = current;
+					current = null;
+					window.speaking = false;
+					stopped?.onend?.();
+					setTimeout(() => stopped?.onerror?.({ error: "interrupted" }));
+				},
+			},
+		});
+	});
+}
+
+async function serve(page: Page) {
+	await serveStatus(page, { time_zone: "Europe/Paris" });
+	await page.route("/api/digests/5", (route) =>
+		route.fulfill({ json: DIGEST }),
+	);
+	await page.route("/api/digests/5/audio.mp3", serveMp3);
+}
+
+const spoken = (page: Page) =>
+	page.evaluate(() => window.spoken.map(({ text }) => text));
+
+/** The digest's text, rendered (not the plain text shown before). */
+async function openDigest(page: Page) {
+	await page.goto("/digests/5");
+	await expect(page.getByRole("heading", { name: "Économie" })).toBeVisible();
+}
+
+test("Listen reads a digest paragraph by paragraph, with a note for a table", async ({
+	page,
+}) => {
+	await stubSpeech(page);
+	await serve(page);
+	await openDigest(page);
+	const listen = page.getByRole("button", { name: "Listen" });
+	await listen.click();
+
+	const player = page.getByRole("region", { name: "Player" });
+	await expect(player.getByRole("link")).toHaveText("Le Monde · 1 day");
+	await expect(player).toContainText("Paragraph 1 of 4");
+	await expect(player.getByRole("button", { name: "Pause" })).toBeVisible();
+	const first = page.getByText("Une journée dominée par la politique.");
+	await expect(first).toHaveAttribute("data-listening");
+	expect(await page.evaluate(() => window.spoken[0])).toEqual({
+		text: "Une journée dominée par la politique.",
+		lang: "fr",
+		rate: 1,
+	});
+	await expectAccessibleInBothSchemes(page, { screenshot: "listen" });
+
+	// Each paragraph follows the last; the table is a note.
+	await page.evaluate(() => window.finish());
+	await expect(player).toContainText("Paragraph 2 of 4");
+	await expect(first).not.toHaveAttribute("data-listening");
+	await expect(page.getByRole("heading", { name: "Économie" })).toHaveAttribute(
+		"data-listening",
+	);
+	await player.getByRole("button", { name: "Next paragraph" }).click();
+	await expect(player).toContainText("Paragraph 3 of 4");
+	await player.getByRole("button", { name: "Next paragraph" }).click();
+	await player.getByRole("button", { name: "Previous paragraph" }).click();
+	await expect(player).toContainText("Paragraph 3 of 4");
+	expect(await spoken(page)).toEqual([
+		"Une journée dominée par la politique.",
+		"Économie",
+		"Table skipped.",
+		"La Bourse a fini en hausse.",
+		"Table skipped.",
+	]);
+
+	// Paused, it reads the paragraph again from its start.
+	await player.getByRole("button", { name: "Pause" }).click();
+	expect(await page.evaluate(() => window.speaking)).toBe(false);
+	await player.getByRole("button", { name: "Play", exact: true }).click();
+	expect((await spoken(page)).at(-1)).toBe("Table skipped.");
+
+	// The speed is kept on the device and applies at once.
+	await player.getByRole("button", { name: "Speed: 1×" }).click();
+	await page.getByRole("menuitemradio", { name: "1.5×" }).click();
+	expect(await page.evaluate(() => window.spoken.at(-1)?.rate)).toBe(1.5);
+	expect(
+		await page.evaluate(() => localStorage.getItem("feedora.listen.rate")),
+	).toBe("1.5");
+
+	// To the end: back to the start, paused, nothing highlighted.
+	await player.getByRole("button", { name: "Next paragraph" }).click();
+	await page.evaluate(() => window.finish());
+	await expect(player).toContainText("Paragraph 1 of 4");
+	await expect(
+		player.getByRole("button", { name: "Play", exact: true }),
+	).toBeVisible();
+	await expect(page.locator("[data-listening]")).toHaveCount(0);
+
+	await player.getByRole("button", { name: "Play", exact: true }).click();
+	await player.getByRole("button", { name: "Close the player" }).click();
+	await expect(player).toHaveCount(0);
+	expect(await page.evaluate(() => window.speaking)).toBe(false);
+	await expect(page.locator("[data-listening]")).toHaveCount(0);
+	await expect(listen).toBeFocused();
+});
+
+test("Listen and an audio digest replace each other", async ({ page }) => {
+	await stubSpeech(page);
+	await serve(page);
+	await openDigest(page);
+	const player = page.getByRole("region", { name: "Player" });
+	await page
+		.getByRole("region", { name: "Audio digest" })
+		.getByRole("button", { name: "Play", exact: true })
+		.click();
+	await expect(player.getByRole("slider", { name: "Position" })).toBeVisible();
+
+	await page.getByRole("button", { name: "Listen" }).click();
+	await expect(player).toContainText("Paragraph 1 of 4");
+	await expect(player.getByRole("slider")).toHaveCount(0);
+	expect(await page.evaluate(() => window.speaking)).toBe(true);
+
+	await page
+		.getByRole("region", { name: "Audio digest" })
+		.getByRole("button", { name: "Play", exact: true })
+		.click();
+	await expect(player.getByRole("slider", { name: "Position" })).toBeVisible();
+	expect(await page.evaluate(() => window.speaking)).toBe(false);
+	await expect(page.locator("[data-listening]")).toHaveCount(0);
+});
+
+test("without speech in the browser, Listen says why instead", async ({
+	page,
+}) => {
+	await page.addInitScript(() => {
+		// biome-ignore lint/suspicious/noExplicitAny: removing a browser API
+		delete (window as any).speechSynthesis;
+	});
+	await serve(page);
+	await openDigest(page);
+	await expect(page.getByText("This browser can't read aloud.")).toBeVisible();
+	await expect(page.getByRole("button", { name: "Listen" })).toHaveCount(0);
+});

@@ -15,7 +15,8 @@ const labels = (): Labels => ({
     with the reader's renderer, without images, so that what a hostile
     article steered can't load anything; as plain text until the renderer
     has loaded. Relative links resolve against `url`. A code block's Copy
-    button copies it. A digest's links to its `items` open them here. */
+    button copies it. A digest's links to its `items` open them here.
+    `listen` names the text for Listen (features/listen). */
 export function RenderedMarkdown({
 	markdown,
 	url,
@@ -23,6 +24,7 @@ export function RenderedMarkdown({
 	isStreaming = false,
 	items,
 	className,
+	listen,
 }: {
 	markdown: string;
 	url: string;
@@ -30,6 +32,7 @@ export function RenderedMarkdown({
 	isStreaming?: boolean;
 	items?: ReadonlySet<number>;
 	className?: string;
+	listen?: string;
 }) {
 	const [module, setModule] = useState(markdownModule);
 	const body = useRef<HTMLDivElement>(null);
@@ -75,6 +78,8 @@ export function RenderedMarkdown({
 		<div
 			ref={body}
 			className={className}
+			// Not before it's rendered: Listen would read the Markdown.
+			data-listen={html === null ? undefined : listen}
 			lang={lang}
 			dir="auto"
 			aria-busy={isStreaming || undefined}
