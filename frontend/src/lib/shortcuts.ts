@@ -53,6 +53,7 @@ export const SHORTCUTS = {
 		keys: ["S"],
 	},
 	chat: { group: "ai", label: "shortcuts.chat", keys: ["c"] },
+	listen: { group: "ai", label: "shortcuts.listen", keys: ["l"] },
 	why: { group: "ai", label: "shortcuts.why", keys: ["y"] },
 	help: { group: "general", label: "shortcuts.help", keys: ["?"] },
 } as const satisfies Record<string, Shortcut>;

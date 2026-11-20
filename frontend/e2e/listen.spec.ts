@@ -1,5 +1,10 @@
 import { expect, type Page, test } from "@playwright/test";
-import type { Digest } from "../src/lib/apiTypes";
+import type {
+	ArticleSummary,
+	Digest,
+	Item,
+	ItemRow,
+} from "../src/lib/apiTypes";
 import { expectAccessibleInBothSchemes } from "./axe";
 import { serveMp3 } from "./mp3";
 import { serveStatus } from "./status";
@@ -230,4 +235,172 @@ test("without speech in the browser, Listen says why instead", async ({
 	await openDigest(page);
 	await expect(page.getByText("This browser can't read aloud.")).toBeVisible();
 	await expect(page.getByRole("button", { name: "Listen" })).toHaveCount(0);
+});
+
+const SUMMARY: ArticleSummary = {
+	tldr: "Le noyau 6.18 consomme moins en veille.",
+	points: ["Un nouveau pilote", "Moins d'énergie en veille"],
+	lang: "fr",
+	model: "gpt-5-mini",
+	created_at: "2026-11-11T10:00:00Z",
+	other_language: false,
+	text_changed: false,
+	shortened: false,
+};
+
+const ITEM: Item = {
+	id: 1,
+	title: "Le noyau Linux 6.18 améliore la gestion de l'énergie",
+	url: "https://feedora.example.com/1",
+	author: null,
+	published_at: "2026-11-03T09:30:00Z",
+	first_seen_at: "2026-11-03T09:45:00Z",
+	sources: [
+		{ id: 1, title: "Le Monde", comments_url: null, comments_site: null },
+	],
+	text: "Le noyau consomme moins d'énergie en veille.\n\nUn nouveau pilote arrive aussi.",
+	content_from: "page",
+	text_removed: false,
+	page_blocked: null,
+	has_feed_text: false,
+	lang: "fr",
+	expected_seconds: 100,
+	read: true,
+	starred: false,
+	feedback: null,
+	summary: SUMMARY,
+	has_discussion: false,
+	discussion_summary: null,
+	story: [],
+	topics: [],
+};
+
+async function serveArticle(page: Page) {
+	const row: ItemRow = {
+		id: ITEM.id,
+		title: ITEM.title,
+		url: ITEM.url,
+		sources: [{ id: 1, title: "Le Monde" }],
+		published_at: null,
+		first_seen_at: new Date().toISOString(),
+		read: true,
+		starred: false,
+		label: null,
+		story_others: 0,
+	};
+	await serveStatus(page, { time_zone: "Europe/Paris" }, [], {
+		items: [row],
+		next_cursor: null,
+		newest: "newest-1",
+	});
+	await page.route("/api/items/1", (route) => route.fulfill({ json: ITEM }));
+	await page.goto("/item/1");
+	await expect(page.getByText("Un nouveau pilote arrive aussi.")).toBeVisible();
+}
+
+test("the reader's Listen and l read the article's text", async ({ page }) => {
+	await stubSpeech(page);
+	await serveArticle(page);
+	await page
+		.getByRole("toolbar", { name: "Article actions" })
+		.getByRole("button", { name: "Listen" })
+		.first()
+		.click();
+	const player = page.getByRole("region", { name: "Player" });
+	await expect(player.getByRole("link")).toHaveText(ITEM.title);
+	await expect(player).toContainText("Paragraph 1 of 2");
+	await expect(
+		page.getByText("Le noyau consomme moins d'énergie en veille."),
+	).toHaveAttribute("data-listening");
+	expect(await spoken(page)).toEqual([
+		"Le noyau consomme moins d'énergie en veille.",
+	]);
+	await expectAccessibleInBothSchemes(page, { screenshot: "listen-reader" });
+	await player.getByRole("button", { name: "Close the player" }).click();
+
+	await page.keyboard.press("l");
+	await expect(player).toContainText("Paragraph 1 of 2");
+	expect(await spoken(page)).toEqual([
+		"Le noyau consomme moins d'énergie en veille.",
+		"Le noyau consomme moins d'énergie en veille.",
+	]);
+});
+
+test("the summary card's Listen reads only the summary", async ({ page }) => {
+	await stubSpeech(page);
+	await serveArticle(page);
+	const card = page.getByRole("region", { name: "Summary" });
+	await card.getByRole("button", { name: "Listen to the summary" }).click();
+	const player = page.getByRole("region", { name: "Player" });
+	await expect(player).toContainText("Paragraph 1 of 3");
+	await page.evaluate(() => window.finish());
+	await page.evaluate(() => window.finish());
+	await expect(player).toContainText("Paragraph 3 of 3");
+	await page.evaluate(() => window.finish());
+	await expect(
+		player.getByRole("button", { name: "Play", exact: true }),
+	).toBeVisible();
+	expect(await spoken(page)).toEqual([SUMMARY.tldr, ...SUMMARY.points]);
+});
+
+test("a summary written again stops its Listen, which waits for it in place", async ({
+	page,
+}) => {
+	await stubSpeech(page);
+	let release = () => {};
+	const held = new Promise<void>((resolve) => {
+		release = resolve;
+	});
+	await serveArticle(page);
+	// After the routes serveArticle sets, which would answer first.
+	await page.route("/api/items/1/summary", async (route) => {
+		await held;
+		const done = { tokens_in: 1, tokens_out: 1, cost: null, summary: SUMMARY };
+		await route.fulfill({
+			contentType: "text/event-stream",
+			body: `event: done\ndata: ${JSON.stringify(done)}\n\n`,
+		});
+	});
+	const card = page.getByRole("region", { name: "Summary" });
+	const listen = card.getByRole("button", { name: "Listen to the summary" });
+	await listen.click();
+	const player = page.getByRole("region", { name: "Player" });
+	await expect(player).toContainText("Paragraph 1 of 3");
+
+	await card.getByRole("button", { name: "Regenerate summary" }).click();
+	await expect(player).toHaveCount(0);
+	await expect(listen).toBeDisabled();
+	release();
+	await expect(listen).toBeEnabled();
+});
+
+test("a folded summary card has no Listen: its text isn't shown", async ({
+	page,
+}) => {
+	await stubSpeech(page);
+	await serveArticle(page);
+	const card = page.getByRole("region", { name: "Summary" });
+	const listen = card.getByRole("button", { name: "Listen to the summary" });
+	await expect(listen).toBeVisible();
+	await card.getByRole("button", { name: "Summary", exact: true }).click();
+	await expect(listen).toHaveCount(0);
+});
+
+test("the phone's bottom bar fits a 360px screen with Listen", async ({
+	page,
+	isMobile,
+}) => {
+	test.skip(!isMobile, "The bottom bar is the phone's");
+	await page.setViewportSize({ width: 360, height: 740 });
+	await stubSpeech(page);
+	await serveArticle(page);
+	const buttons = page
+		.getByRole("toolbar", { name: "Article actions" })
+		.getByRole("button");
+	await expect(buttons).toHaveCount(8);
+	for (const button of await buttons.all()) {
+		const box = await button.boundingBox();
+		expect(box?.x).toBeGreaterThanOrEqual(0);
+		expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(360);
+	}
 });

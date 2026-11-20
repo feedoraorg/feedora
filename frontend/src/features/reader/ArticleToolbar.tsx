@@ -15,6 +15,7 @@ import {
 	ChevronUpIcon,
 	EllipsisIcon,
 	ExternalLinkIcon,
+	HeadphonesIcon,
 	MaximizeIcon,
 	MessageIcon,
 	MinimizeIcon,
@@ -27,6 +28,7 @@ import { Menu, MenuItem, MenuSeparator, MenuTrigger } from "../../ui/Menu";
 import { Toolbar } from "../../ui/Toolbar";
 import { useShownList } from "../list/shownList";
 import { type KnownState, knownState, useChangeState } from "../list/state";
+import { canListen } from "../listen/start";
 import { DeletePage } from "../pages/DeletePage";
 import { savedPageOf } from "../pages/saved";
 import { useSavedSearches } from "../search/savedSearches";
@@ -46,10 +48,11 @@ import { useNeighbors } from "./useNeighbors";
 const LOAD_AHEAD = 3;
 
 type ToolbarProps = { item: Item };
-/** Summarize and Chat, on an article with text. */
+/** Summarize, Chat and Listen, on an article with text. */
 type SummarizeProps = {
 	onSummarize: (() => void) | undefined;
 	onChat: (() => void) | undefined;
+	onListen: (() => void) | undefined;
 };
 /** The ⋯ menu's Why this article?, Summarize discussion, on an article
     with an HN thread, and Edit topics, once there is a topic. */
@@ -65,6 +68,7 @@ export function ArticleToolbar({
 	route,
 	onSummarize,
 	onChat,
+	onListen,
 	onWhy,
 	onSummarizeDiscussion,
 	onEditTopics,
@@ -83,7 +87,12 @@ export function ArticleToolbar({
 				<StepButton step="next" steps={steps} />
 				<UnreadLeft route={route} />
 			</span>
-			<StateButtons item={item} onSummarize={onSummarize} onChat={onChat} />
+			<StateButtons
+				item={item}
+				onSummarize={onSummarize}
+				onChat={onChat}
+				onListen={onListen}
+			/>
 			<EndButtons
 				item={item}
 				close={() => navigate({ ...route, itemId: null }, { replace: true })}
@@ -259,6 +268,7 @@ export function PhoneBottomBar({
 	pane,
 	onSummarize,
 	onChat,
+	onListen,
 }: BottomBarProps) {
 	const hidden = useHiddenOnScroll(pane);
 	const steps = useSteps(item, route);
@@ -278,7 +288,12 @@ export function PhoneBottomBar({
 			>
 				<Toolbar label={t("reader.toolbar")} className={styles.bottomTools}>
 					<StepButton step="previous" steps={steps} />
-					<StateButtons item={item} onSummarize={onSummarize} onChat={onChat} />
+					<StateButtons
+						item={item}
+						onSummarize={onSummarize}
+						onChat={onChat}
+						onListen={onListen}
+					/>
 					<StepButton step="next" steps={steps} />
 				</Toolbar>
 			</div>
@@ -429,6 +444,7 @@ function StateButtons({
 	item,
 	onSummarize,
 	onChat,
+	onListen,
 }: ToolbarProps & SummarizeProps) {
 	const changeState = useChangeState();
 	const change = (body: Parameters<typeof changeState>[1]) =>
@@ -470,6 +486,16 @@ function StateButtons({
 				isDisabled={!onChat}
 				onPress={onChat}
 			/>
+			{/* Not there where the browser can't read aloud. */}
+			{canListen() && (
+				<IconButton
+					label={t("reader.listen")}
+					icon={<HeadphonesIcon />}
+					shortcut="listen"
+					isDisabled={!onListen}
+					onPress={onListen}
+				/>
+			)}
 		</>
 	);
 }

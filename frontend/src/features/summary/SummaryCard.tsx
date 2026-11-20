@@ -11,9 +11,15 @@ import type { ArticleSummary, DiscussionSummary } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
 import { Button, PlainButton } from "../../ui/Button";
 import { IconButton } from "../../ui/IconButton";
-import { ChevronDownIcon, RefreshIcon } from "../../ui/icons/icons";
+import {
+	ChevronDownIcon,
+	HeadphonesIcon,
+	RefreshIcon,
+} from "../../ui/icons/icons";
 import { Link } from "../../ui/Link";
 import { useStoredChoice } from "../list/filter";
+import { type ListenTarget, listenTo } from "../listen/start";
+import { closePlayer, usePlaying } from "../player/player";
 import { RenderedMarkdown } from "../reader/RenderedMarkdown";
 import styles from "./Summary.module.css";
 import {
@@ -64,6 +70,7 @@ export function SummaryCard({
 	discussion,
 	site,
 	onSummarizeDiscussion,
+	listen,
 	lang,
 	isFolded,
 	onFold,
@@ -79,6 +86,9 @@ export function SummaryCard({
 	/** The name of the discussion's site, such as Hacker News, if known. */
 	site?: string;
 	onSummarizeDiscussion: (() => void) | undefined;
+	/** The article's, whose summaries Listen reads, each on its own; null
+	    where the browser can't read aloud. */
+	listen: ListenTarget | null;
 	/** The output language a new summary is written in. */
 	lang: string | undefined;
 	isFolded: boolean;
@@ -107,13 +117,20 @@ export function SummaryCard({
 					</PlainButton>
 				</h3>
 				{!discussion && article.summary && (
-					<Regenerate kind="article" onPress={article.onRegenerate} />
+					<Actions
+						kind="article"
+						// Its text shows only unfolded.
+						listen={isFolded ? null : listen}
+						isWriting={article.run?.status === "streaming"}
+						onRegenerate={article.onRegenerate}
+					/>
 				)}
 			</div>
 			<Part
 				kind="article"
 				url={url}
 				part={article}
+				listen={listen}
 				hasHeading={discussion !== null}
 				lang={lang}
 				isFolded={isFolded}
@@ -124,6 +141,7 @@ export function SummaryCard({
 					kind="discussion"
 					url={url}
 					part={discussion}
+					listen={listen}
 					site={site}
 					hasHeading
 					lang={lang}
@@ -142,22 +160,43 @@ export function SummaryCard({
 	);
 }
 
-function Regenerate({
+/** A stored summary's Listen and Regenerate. While the summary is written
+    again, Listen stays in place, disabled, so that Regenerate doesn't move
+    when it ends. */
+function Actions({
 	kind,
-	onPress,
+	listen,
+	isWriting,
+	onRegenerate,
 }: {
 	kind: SummaryKind;
-	onPress: () => void;
+	listen: ListenTarget | null;
+	isWriting: boolean;
+	onRegenerate: () => void;
 }) {
+	const article = kind === "article";
 	return (
-		<IconButton
-			label={t(
-				kind === "article" ? "summary.regenerate" : "discussion.regenerate",
+		<span className={styles.actions}>
+			{listen && (
+				<IconButton
+					label={t(article ? "summary.listen" : "discussion.listen")}
+					icon={<HeadphonesIcon />}
+					isDisabled={isWriting}
+					onPress={() => listenTo({ ...listen, key: listenKey(listen, kind) })}
+				/>
 			)}
-			icon={<RefreshIcon />}
-			onPress={onPress}
-		/>
+			<IconButton
+				label={t(article ? "summary.regenerate" : "discussion.regenerate")}
+				icon={<RefreshIcon />}
+				onPress={onRegenerate}
+			/>
+		</span>
 	);
+}
+
+/** The summary's own text for Listen, apart from the article's. */
+function listenKey(listen: ListenTarget, kind: SummaryKind): string {
+	return `${listen.key}-${kind}-summary`;
 }
 
 /** What a failed summary says: a discussion's site by its name, when known,
@@ -187,6 +226,7 @@ function Part({
 	kind,
 	url,
 	part,
+	listen,
 	site,
 	hasHeading,
 	lang,
@@ -196,6 +236,7 @@ function Part({
 	kind: SummaryKind;
 	url: string;
 	part: SummaryPart<ArticleSummary> | SummaryPart<DiscussionSummary>;
+	listen: ListenTarget | null;
 	site?: string;
 	hasHeading: boolean;
 	lang: string | undefined;
@@ -205,24 +246,38 @@ function Part({
 	const heading = useId();
 	const { summary, run, asking } = part;
 	const { locale } = useLocale();
+	const isStreaming = run?.status === "streaming";
+	const key = listen ? listenKey(listen, kind) : undefined;
+	// Written again, the summary Listen reads is gone.
+	const playing = usePlaying();
+	useEffect(() => {
+		if (isStreaming && playing?.kind === "listen" && playing.key === key)
+			closePlayer();
+	}, [isStreaming, playing, key]);
 	if (!summary && !run && !asking) return null;
 	const regenerateHere = () => {
 		focusHeader();
 		part.onRegenerate();
 	};
-	const isStreaming = run?.status === "streaming";
 	const failure = run?.status === "failed" ? run.error : null;
 	const streamed = isStreaming ? run.text : null;
 	// As the model wrote it: streamed, or stored, whose language it keeps.
 	let written: ReactNode = null;
 	if (streamed !== null) {
 		written = (
-			<Written markdown={streamedMarkdown(streamed)} url={url} lang={lang} />
+			<Written
+				markdown={streamedMarkdown(streamed)}
+				url={url}
+				lang={lang}
+				listen={key}
+			/>
 		);
 	} else if (summary) {
 		const markdown =
 			"text" in summary ? summary.text : summaryMarkdown(summary);
-		written = <Written markdown={markdown} url={url} lang={summary.lang} />;
+		written = (
+			<Written markdown={markdown} url={url} lang={summary.lang} listen={key} />
+		);
 	}
 	return (
 		<section
@@ -234,7 +289,14 @@ function Part({
 					<h4 id={heading} className={styles.partHeading}>
 						{t(kind === "article" ? "summary.article" : "summary.discussion")}
 					</h4>
-					{summary && <Regenerate kind={kind} onPress={part.onRegenerate} />}
+					{summary && (
+						<Actions
+							kind={kind}
+							listen={listen}
+							isWriting={isStreaming}
+							onRegenerate={part.onRegenerate}
+						/>
+					)}
 				</div>
 			)}
 			<div
@@ -468,13 +530,16 @@ function Written({
 	markdown,
 	url,
 	lang,
+	listen,
 }: {
 	markdown: string;
 	url: string;
 	lang: string | undefined;
+	listen: string | undefined;
 }) {
 	return (
 		<RenderedMarkdown
+			listen={listen}
 			className={styles.written}
 			markdown={separatedBlocks(markdown)}
 			url={url}

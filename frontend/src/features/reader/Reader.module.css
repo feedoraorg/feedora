@@ -180,7 +180,8 @@
 	align-items: center;
 	justify-content: space-around;
 	block-size: var(--bottom-bar-height);
-	padding-inline: var(--space-2);
+	/* None: its 8 buttons of 44px fit a 360px screen only without it. */
+	padding-inline: 0;
 }
 
 /* The article is padded inside its measure, which the padding widens. */

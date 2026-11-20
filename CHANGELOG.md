@@ -12,6 +12,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 - A player bar at the bottom plays an audio digest while you keep browsing: play and pause, a seek bar, 15 s back and forward, the speed (0.8× to 2×), the digest's title and close, with the lock screen's controls where the browser has them. The position and the speed are kept on the device, so a digest goes on where you left it.
 - Settings > Audio: **Keep audio files** (1 week, 1 month by default, 3 months, 1 year or Forever). Older audio digests lose their MP3 each night and keep their transcript, with Re-create audio. A shorter period asks first, saying how many files it deletes at once.
 - **Listen** on a digest reads it aloud with your device's own voice, for free and without the server: paragraph by paragraph, highlighting the one it reads, with a short note in place of code blocks, tables and captions. The player bar then has play and pause, the previous and next paragraph and the speed, kept on the device. Listen and an audio digest replace each other. Where the browser can't read aloud, a line says so.
+- **Listen** (`l`) in the reader's toolbar reads the article the same way, and the summary card's Listen reads only its summary. They aren't shown where the browser can't read aloud.
 
 ## 0.3.1 - 2026-11-20
 

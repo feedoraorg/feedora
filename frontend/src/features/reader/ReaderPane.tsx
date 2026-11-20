@@ -15,7 +15,7 @@ import {
 } from "react";
 import { useLocale } from "react-aria-components";
 import type { FocusMode } from "../../app/focusMode";
-import { type ListRoute, useBackClosable } from "../../app/router";
+import { type ListRoute, routeUrl, useBackClosable } from "../../app/router";
 import { api, retryServerErrors } from "../../lib/api";
 import type { Item } from "../../lib/apiTypes";
 import { useCjkFont } from "../../lib/cjkFonts";
@@ -29,6 +29,7 @@ import { ImageViewer } from "../../ui/ImageViewer";
 import { Link } from "../../ui/Link";
 import { itemKey, patchItems } from "../list/items";
 import { useChangeState } from "../list/state";
+import { canListen, listenTo } from "../listen/start";
 import { useSettings } from "../settings/useSettings";
 import { SourceIcon } from "../sources/SourceIcon";
 import { sourceName } from "../sources/sources";
@@ -281,6 +282,17 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 			}
 		: undefined;
 	useShortcut("chat", chat.isOpen ? null : (onChat ?? null));
+	// The article's text, its summary's and its discussion's, each read on
+	// its own (features/listen).
+	const listen = canListen()
+		? {
+				key: `item-${id}`,
+				title: item?.title ?? "",
+				href: routeUrl({ ...route, itemId: id }),
+			}
+		: null;
+	const onListen = listen && item?.text ? () => listenTo(listen) : undefined;
+	useShortcut("listen", onListen ?? null);
 	const outputLang = outputTag(useSettings().data);
 	// Another article starts at the top.
 	useLayoutEffect(() => {
@@ -339,6 +351,7 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 					onSummarizeDiscussion={onSummarizeDiscussion}
 					onEditTopics={onEditTopics}
 					onChat={onChat}
+					onListen={onListen}
 					focus={focus}
 				/>
 			)}
@@ -438,6 +451,7 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 								?.comments_site ?? undefined
 						}
 						onSummarizeDiscussion={summarizeDiscussion}
+						listen={listen}
 						lang={outputLang}
 						isFolded={isFolded}
 						onFold={setFolded}
@@ -457,7 +471,12 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 					</p>
 				)}
 				{item.text && (
-					<ArticleBody markdown={item.text} url={item.url} lang={lang} />
+					<ArticleBody
+						markdown={item.text}
+						url={item.url}
+						lang={lang}
+						listen={listen?.key}
+					/>
 				)}
 			</article>
 			{isPhone && (
@@ -467,6 +486,7 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 					pane={pane}
 					onSummarize={onSummarize}
 					onChat={onChat}
+					onListen={onListen}
 				/>
 			)}
 			{hasChat && (
@@ -488,7 +508,13 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 	);
 }
 
-type ArticleBodyProps = { markdown: string; url: string; lang?: string };
+type ArticleBodyProps = {
+	markdown: string;
+	url: string;
+	lang?: string;
+	/** Names the text for Listen (features/listen). */
+	listen?: string;
+};
 
 /** The article's text, rendered once: the HTML string is inserted as is, not
     turned into React elements. Its Copy buttons and images share one
@@ -498,6 +524,7 @@ const ArticleBody = memo(function ArticleBody({
 	markdown,
 	url,
 	lang,
+	listen,
 }: ArticleBodyProps) {
 	const [module, setModule] = useState(markdownModule);
 	const [failed, setFailed] = useState(false);
@@ -616,6 +643,8 @@ const ArticleBody = memo(function ArticleBody({
 			<div
 				ref={body}
 				className={styles.body}
+				// Not before it's rendered: Listen would find nothing to read.
+				data-listen={html === null ? undefined : listen}
 				lang={lang}
 				dir="auto"
 				// The renderer escapes raw HTML and keeps only safe link and image
