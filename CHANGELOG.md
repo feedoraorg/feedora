@@ -4,6 +4,10 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 ## Unreleased
 
+### Added
+
+- Settings > AI models & usage has a Speech model for the coming audio digests: provider, model, voice (suggesting OpenAI's voices, or ElevenLabs' premade voices for an `elevenlabs/` model on OpenRouter, and taking any other name), a price per 1M characters and extra request JSON. **Preview** speaks a short English sentence: the first time for each voice is a paid call of about $0.002, then it plays for free. Speech calls show as their own line in the usage table, counting characters.
+
 ## 0.3.1 - 2026-11-20
 
 ### Added

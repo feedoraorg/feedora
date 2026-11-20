@@ -7,8 +7,7 @@ import pytest
 
 from feedora.ai.calls import speak
 from feedora.ai.client import Client, ProviderError, Target, Usage
-from feedora.ai.speech import SENTENCES, preview_path, preview_sentence
-from feedora.ai.tasks import Language
+from feedora.ai.speech import SENTENCE, preview_path
 from feedora.core.db import transaction
 
 FIXTURES = Path(__file__).parent / "fixtures" / "ai"
@@ -173,27 +172,8 @@ def test_speak_writes_one_usage_row_per_accepted_call(run):
     assert run(body) == [("speech", 1, "tts-1", None, 1_000, 0, 0.015)]
 
 
-@pytest.mark.parametrize(
-    ("tag", "sentence"),
-    [
-        ("en", "en"),
-        ("fr", "fr"),
-        ("pt-BR", "pt"),
-        ("zh-Hans", "zh-Hans"),
-        ("zh-Hant-HK", "zh-Hant"),
-        ("zh-TW", "zh-Hant"),
-        ("zh", "zh-Hans"),
-        ("nl-BE", "nl"),
-        ("eu", "en"),
-    ],
-)
-def test_the_preview_speaks_in_the_output_language(tag, sentence):
-    assert preview_sentence(Language(tag, "Any")) == SENTENCES[sentence]
-
-
-def test_preview_sentences_cost_at_most_150_characters():
-    # Chinese, Japanese and Korean say as much in fewer characters.
-    assert all(40 <= len(sentence) <= 150 for sentence in SENTENCES.values())
+def test_the_preview_sentence_costs_at_most_150_characters():
+    assert len(SENTENCE) <= 150
 
 
 def test_the_preview_is_spoken_once_then_replayed(run, app, asgi_get):
@@ -222,9 +202,10 @@ def test_the_preview_is_spoken_once_then_replayed(run, app, asgi_get):
     assert (first.status, first.body) == (200, MP3)
     assert first.headers["content-type"] == "audio/mpeg"
     assert (second.status, second.body) == (200, MP3)
-    assert [call["input"] for call in calls] == [SENTENCES["fr"]]
+    # In English, whatever the output language.
+    assert [call["input"] for call in calls] == [SENTENCE]
     assert calls[0]["voice"] == "george"
-    assert rows == [("speech", len(SENTENCES["fr"]))]
+    assert rows == [("speech", len(SENTENCE))]
     path = preview_path(app.state.config.data_dir, BASE_URL, "tts-1", "george")
     assert path.read_bytes() == MP3
     assert list(path.parent.iterdir()) == [path]

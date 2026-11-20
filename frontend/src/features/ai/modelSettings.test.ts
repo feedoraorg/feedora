@@ -5,7 +5,9 @@ import {
 	parseExtraJson,
 	parsePrice,
 	parseTokens,
+	voicesFor,
 	withModel,
+	withSpeechModel,
 } from "./modelSettings";
 
 const SETTING: ModelSetting = {
@@ -84,4 +86,51 @@ test("reads extra request JSON as an object Feedora's own fields stay out of", (
 	expect(parseExtraJson("[1]")).toEqual({ error: "object" });
 	expect(parseExtraJson("{")).toEqual({ error: "object" });
 	expect(parseExtraJson('{"model": "x"}')).toEqual({ error: "reserved" });
+});
+
+test("a speech model suggests its provider's voices", () => {
+	expect(voicesFor("elevenlabs/eleven-v3")).toContain("george");
+	expect(voicesFor("ElevenLabs/Eleven-V4")).toContain("george");
+	for (const model of [
+		"tts-1",
+		"tts-1-hd",
+		"gpt-4o-mini-tts",
+		"openai/gpt-4o-mini-tts",
+	]) {
+		expect(voicesFor(model)).toContain("alloy");
+	}
+	expect(voicesFor("kokoro")).toEqual([]);
+	expect(voicesFor(null)).toEqual([]);
+});
+
+test("a new speech model keeps the voice unless it belonged to the old model", () => {
+	const speech = { ...SETTING, model: "tts-1", voice: "nova", price_in: 15 };
+	expect(withSpeechModel(speech, " tts-1-hd ")).toMatchObject({
+		model: "tts-1-hd",
+		voice: "nova",
+		// Model lists price per token, not per character.
+		price_in: null,
+	});
+	expect(withSpeechModel(speech, "elevenlabs/eleven-v3").voice).toBe("adam");
+	expect(withSpeechModel(speech, "kokoro").voice).toBe("nova");
+	// A voice no list knows, such as an ElevenLabs voice ID, stays.
+	const own = { ...speech, voice: "JBFqnCBsd6RMkjVDRZzb" };
+	expect(withSpeechModel(own, "elevenlabs/eleven-v3").voice).toBe(
+		"JBFqnCBsd6RMkjVDRZzb",
+	);
+	expect(withSpeechModel({ ...speech, voice: null }, "kokoro").voice).toBe(
+		null,
+	);
+	expect(withSpeechModel(speech, "x")).not.toHaveProperty("max_input_tokens");
+});
+
+test("speech's extra JSON can't set the fields of a speech request", () => {
+	expect(parseExtraJson('{"messages": []}', true)).toEqual({
+		value: { messages: [] },
+	});
+	for (const key of ["model", "input", "voice", "response_format"]) {
+		expect(parseExtraJson(`{"${key}": 1}`, true)).toEqual({
+			error: "reserved",
+		});
+	}
 });

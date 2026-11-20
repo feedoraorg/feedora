@@ -8,6 +8,55 @@ import type {
 export const MIN_INPUT_TOKENS = 4_000;
 // Request fields Feedora sets itself (architecture §11.1).
 const RESERVED = ["model", "messages", "stream"];
+const SPEECH_RESERVED = ["model", "input", "voice", "response_format"];
+
+// The voices known for a speech model (architecture §11.1): OpenAI's, and
+// ElevenLabs' premade ones as OpenRouter names them.
+export const OPENAI_VOICES = [
+	"alloy",
+	"ash",
+	"ballad",
+	"coral",
+	"echo",
+	"fable",
+	"nova",
+	"onyx",
+	"sage",
+	"shimmer",
+	"verse",
+];
+export const ELEVENLABS_VOICES = [
+	"adam",
+	"alice",
+	"bella",
+	"bill",
+	"brian",
+	"callum",
+	"charlie",
+	"chris",
+	"daniel",
+	"eric",
+	"george",
+	"harry",
+	"jessica",
+	"laura",
+	"liam",
+	"lily",
+	"matilda",
+	"river",
+	"roger",
+	"sarah",
+	"will",
+];
+
+/** The voices known for a speech model: ElevenLabs' for an `elevenlabs/`
+    one, OpenAI's for OpenAI's speech models, else none (any name works). */
+export function voicesFor(model: string | null): readonly string[] {
+	const id = (model ?? "").trim().toLowerCase();
+	if (id.startsWith("elevenlabs/")) return ELEVENLABS_VOICES;
+	if (/^(openai\/)?(tts-|gpt-[^/]*tts)/.test(id)) return OPENAI_VOICES;
+	return [];
+}
 
 /** The whole setting with `model` in place: the server fills in the new
     model's limit, and the prices come from the provider's list, empty when
@@ -25,6 +74,30 @@ export function withModel(
 		model: id,
 		price_in: listed?.price_in ?? null,
 		price_out: listed?.price_out ?? null,
+	};
+}
+
+/** The whole Speech setting with `model` in place. Its price is per 1M
+    characters, which model lists don't give: a new model starts without
+    one. The voice stays unless it is one of the old model's known voices
+    that the new one doesn't have; then, and when there is none, the new
+    model's first known voice is picked. */
+export function withSpeechModel(
+	setting: ModelSetting,
+	model: string,
+): ModelSettingChange {
+	const id = model.trim();
+	const known = voicesFor(id);
+	const kept =
+		setting.voice !== null &&
+		(known.includes(setting.voice) ||
+			!voicesFor(setting.model).includes(setting.voice));
+	const { max_input_tokens: _limit, ...rest } = setting;
+	return {
+		...rest,
+		model: id,
+		price_in: null,
+		voice: kept ? setting.voice : (known[0] ?? setting.voice),
 	};
 }
 
@@ -61,6 +134,7 @@ export function parsePrice(text: string): number | null | undefined {
     fields Feedora sets itself. */
 export function parseExtraJson(
 	text: string,
+	isSpeech = false,
 ):
 	| { value: Record<string, unknown> | null }
 	| { error: "object" | "reserved" } {
@@ -74,7 +148,11 @@ export function parseExtraJson(
 	if (typeof value !== "object" || value === null || Array.isArray(value)) {
 		return { error: "object" };
 	}
-	if (RESERVED.some((key) => Object.hasOwn(value, key))) {
+	if (
+		(isSpeech ? SPEECH_RESERVED : RESERVED).some((key) =>
+			Object.hasOwn(value, key),
+		)
+	) {
 		return { error: "reserved" };
 	}
 	return { value: value as Record<string, unknown> };

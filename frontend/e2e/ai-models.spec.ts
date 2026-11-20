@@ -14,8 +14,8 @@ import { DEFAULT_SETTINGS, serveStatus } from "./status";
 /** The Model box of `group`, scrolled into view first and the scroll's events
     let through: Playwright's own scroll right before a click fires a late
     scroll event that closes the list the focus just opened. */
-async function modelBox(page: Page, group: Locator) {
-	const model = group.getByRole("combobox", { name: "Model" });
+async function modelBox(page: Page, group: Locator, name = "Model") {
+	const model = group.getByRole("combobox", { name });
 	await model.scrollIntoViewIfNeeded();
 	await page.evaluate(
 		() =>
@@ -258,6 +258,11 @@ const PROVIDER: Provider = {
 	needs_key: false,
 	used_by: [],
 };
+// Three silent MP3 frames, as the backend tests use.
+const SILENCE = new URL(
+	"../../backend/tests/fixtures/ai/speech/silence.mp3",
+	import.meta.url,
+).pathname;
 const LISTED = [
 	{ id: "gpt-5", context_length: 400_000, price_in: 1.25, price_out: 10 },
 	{ id: "gpt-5-mini", context_length: 400_000, price_in: 0.25, price_out: 2 },
@@ -298,7 +303,8 @@ async function serveModels(page: Page) {
 			if (request.method() === "PUT") {
 				const kind = new URL(request.url()).pathname.split("/").at(-1) as
 					| "text"
-					| "chat";
+					| "chat"
+					| "speech";
 				const body: ModelSettingChange = request.postDataJSON();
 				sent.push({ kind, body });
 				const listed = LISTED.find((model) => model.id === body.model);
@@ -424,6 +430,97 @@ test("Chat is the same as Text generation until it gets a provider", async ({
 			body: { provider_id: null },
 		});
 	await expect(chat.getByLabel("Max input tokens")).toHaveCount(0);
+});
+
+test("Speech takes a model, a voice and a price per character, with a Preview", async ({
+	page,
+}) => {
+	let sent: Awaited<ReturnType<typeof serveModels>> = [];
+	let previews = 0;
+	const { section } = await open(
+		page,
+		{},
+		{
+			serve: async () => {
+				sent = await serveModels(page);
+				await page.route("/api/ai/speech-preview", (route) => {
+					previews += 1;
+					return previews === 1
+						? route.fulfill({
+								status: 502,
+								contentType: "application/problem+json",
+								json: { code: "ai_bad_key", detail: "Refused" },
+							})
+						: route.fulfill({
+								contentType: "audio/mpeg",
+								path: SILENCE,
+							});
+				});
+			},
+		},
+	);
+	const speech = section.getByRole("region", { name: "Speech" });
+	const provider = speech.getByRole("button", { name: /Provider/ });
+	await expect(provider).toContainText("Not set up");
+	await provider.click();
+	await page.getByRole("option", { name: "OpenAI" }).click();
+	const model = await modelBox(page, speech);
+	await model.fill("elevenlabs/eleven-v3");
+	await model.press("Enter");
+	// The model's first known voice, and no price from a per-token list.
+	await expect
+		.poll(() => sent.at(-1))
+		.toEqual({
+			kind: "speech",
+			body: {
+				provider_id: 1,
+				model: "elevenlabs/eleven-v3",
+				price_in: null,
+				price_out: null,
+				extra_instructions: "",
+				extra_json: null,
+				voice: "adam",
+			},
+		});
+	await expect(speech.getByLabel("Max input tokens")).toHaveCount(0);
+	await expect(speech.getByLabel("Extra instructions")).toHaveCount(0);
+
+	const voice = await modelBox(page, speech, "Voice");
+	const preview = speech.getByRole("button", { name: "Preview" });
+	await expect(voice).toHaveValue("adam");
+	await voice.fill("GEO");
+	// Not before the typed voice is saved, which the server would speak.
+	// The open list hides the rest of the page from the accessibility tree.
+	await expect(
+		speech.getByRole("button", { name: "Preview", includeHidden: true }),
+	).toBeDisabled();
+	await page.getByRole("option", { name: "george" }).click();
+	await expect.poll(() => sent.at(-1)?.body.voice).toBe("george");
+	await expect(preview).toBeEnabled();
+
+	await preview.click();
+	await expect(speech.getByRole("status")).toContainText(
+		"Your AI provider refused the API key",
+	);
+	await preview.click();
+	await expect(speech.getByRole("status")).toContainText("about $0.002");
+	expect(previews).toBe(2);
+
+	await speech
+		.getByRole("button", { name: "Prices and extra request JSON" })
+		.click();
+	await speech.getByLabel("Price per 1M characters").fill("30");
+	const json = speech.getByLabel("Extra request JSON", { exact: true });
+	await json.click();
+	await expect.poll(() => sent.at(-1)?.body.price_in).toBe(30);
+	await json.fill('{"voice": "x"}');
+	await json.blur();
+	await expect(
+		speech.getByText(
+			"Feedora sets model, input, voice and response_format itself.",
+		),
+	).toBeVisible();
+	await expectAccessibleInBothSchemes(page, { screenshot: "speech" });
 });
 
 test("a suggestion picked with the keyboard is saved once", async ({

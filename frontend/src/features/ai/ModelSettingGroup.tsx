@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
-import { api } from "../../lib/api";
+import { useEffect, useRef, useState } from "react";
+import { useLocale } from "react-aria-components";
+import { apiUrl } from "../../app/boot";
+import { ApiError, api, failure } from "../../lib/api";
 import type {
 	Model,
 	ModelSetting,
@@ -9,11 +11,13 @@ import type {
 	Provider,
 } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
+import { Button } from "../../ui/Button";
 import { ComboBox } from "../../ui/ComboBox";
 import { Disclosure } from "../../ui/Disclosure";
 import { Select } from "../../ui/Select";
 import { TextField } from "../../ui/TextField";
 import { showToast } from "../../ui/toasts";
+import { messageOf } from "../settings/AccountSection";
 import { Group, Row } from "../settings/Rows";
 import rows from "../settings/Settings.module.css";
 import { isNetworkError } from "../status/status";
@@ -23,8 +27,11 @@ import {
 	parseExtraJson,
 	parsePrice,
 	parseTokens,
+	voicesFor,
 	withModel,
+	withSpeechModel,
 } from "./modelSettings";
+import styles from "./Providers.module.css";
 
 export const MODELS_KEY = ["ai-models"] as const;
 type Kind = keyof ModelSettings;
@@ -97,14 +104,16 @@ export function useModelSettings(onSaved: () => void) {
 
 /** Text generation or Chat: a provider, then its model, limit and
     instructions, with the prices and extra JSON folded away. Chat with no
-    provider is the same as Text generation, which hides the rest. */
+    provider is the same as Text generation, which hides the rest. Speech
+    has a voice and a Preview instead of the limit and instructions, and its
+    one price is per 1M characters. */
 export function ModelSettingGroup({
 	kind,
 	setting,
 	providers,
 	onSave,
 }: {
-	kind: Exclude<Kind, "speech">;
+	kind: Kind;
 	setting: ModelSetting;
 	providers: readonly Provider[];
 	onSave: (change: ModelSettingChange) => void;
@@ -158,17 +167,19 @@ export function ModelSettingGroup({
 						key={providerId}
 						providerId={providerId}
 						stored={picked === null ? (setting.model ?? "") : ""}
-						onCommit={(model, models) =>
+						onCommit={(model, models) => {
+							const chosen = { ...setting, provider_id: providerId };
 							onSave(
-								withModel(
-									{ ...setting, provider_id: providerId },
-									model,
-									models,
-								),
-							)
-						}
+								kind === "speech"
+									? withSpeechModel(chosen, model)
+									: withModel(chosen, model, models),
+							);
+						}}
 					/>
-					{picked === null && (
+					{picked === null && kind === "speech" && (
+						<SpeechFields setting={setting} onSave={whole} />
+					)}
+					{picked === null && kind !== "speech" && (
 						<>
 							<DraftField
 								label={t("models.maxInputTokens")}
@@ -217,6 +228,119 @@ export function ModelSettingGroup({
 			)}
 		</Group>
 	);
+}
+
+/** The voice, the price per 1M characters, the extra JSON and Preview. */
+function SpeechFields({
+	setting,
+	onSave,
+}: {
+	setting: ModelSetting;
+	onSave: (change: Partial<ModelSettingChange>) => void;
+}) {
+	const stored = setting.voice ?? "";
+	const { text, setText, isLeft, leave } = useDraft(stored);
+	const typed = text.trim().toLowerCase();
+	const voices = voicesFor(setting.model).filter(
+		(voice) => text === stored || voice.includes(typed),
+	);
+	return (
+		<>
+			<ComboBox
+				label={t("models.voice")}
+				description={t("models.voiceHelp")}
+				options={voices.map((voice) => ({ id: voice, label: voice }))}
+				value={text}
+				onChange={setText}
+				onCommit={(voice) => {
+					leave();
+					if (voice.trim() && voice.trim() !== stored) {
+						onSave({ voice: voice.trim() });
+					}
+				}}
+				isInvalid={isLeft && !text.trim()}
+				errorMessage={t("models.voiceMissing")}
+			/>
+			<SpeechPreview
+				// Not while a typed voice is unsaved: the server would speak the
+				// stored one.
+				isReady={setting.voice !== null && text.trim() === stored}
+			/>
+			<Disclosure title={t("models.more")}>
+				<DraftField
+					label={t("models.speechPrice")}
+					description={t("models.speechPriceHelp")}
+					stored={setting.price_in?.toString() ?? ""}
+					inputMode="decimal"
+					read={parsePrice}
+					error={t("models.priceInvalid")}
+					onCommit={(price_in) => onSave({ price_in })}
+				/>
+				<ExtraJsonField
+					isSpeech
+					stored={setting.extra_json}
+					onCommit={(extra_json) => onSave({ extra_json })}
+				/>
+			</Disclosure>
+		</>
+	);
+}
+
+/** Preview: the voice saying one sentence, paid the first time for each
+    provider, model and voice, then played from the server's copy. One plays
+    at a time. */
+function SpeechPreview({ isReady }: { isReady: boolean }) {
+	const { locale } = useLocale();
+	const playing = useRef<HTMLAudioElement | null>(null);
+	useEffect(() => () => stop(playing.current), []);
+	const preview = useMutation({
+		mutationFn: async () => {
+			const response = await fetch(apiUrl("/api/ai/speech-preview"), {
+				method: "POST",
+			}).catch(() => {
+				throw new ApiError(0, "network_error", t("error.network_error"));
+			});
+			if (!response.ok) throw await failure(response);
+			stop(playing.current);
+			const player = new Audio(URL.createObjectURL(await response.blob()));
+			playing.current = player;
+			player.addEventListener("ended", () => stop(player));
+			player.addEventListener("error", () => stop(player));
+			// After a slow first preview the press may no longer count as one:
+			// a browser that then refuses to play says so here.
+			await player.play().catch(() => {
+				stop(player);
+				throw new Error(t("models.previewBlocked"));
+			});
+		},
+		networkMode: "always",
+	});
+	const problem =
+		preview.isError &&
+		(preview.error instanceof ApiError
+			? (messageOf(preview.error, locale) ?? t("error.network_error"))
+			: preview.error.message);
+	return (
+		<div className={styles.preview}>
+			<Button
+				isPending={preview.isPending}
+				isDisabled={!isReady}
+				onPress={() => preview.mutate()}
+			>
+				{t("models.preview")}
+			</Button>
+			<p role="status" className={problem ? styles.problem : rows.help}>
+				{problem || t("models.previewHelp")}
+			</p>
+		</div>
+	);
+}
+
+/** Stops a preview and frees its audio. */
+function stop(player: HTMLAudioElement | null) {
+	if (!player) return;
+	player.pause();
+	URL.revokeObjectURL(player.src);
 }
 
 /** The model: the provider's list from its last test, searched as you type,
@@ -325,17 +449,21 @@ function DraftField<T>({
 function ExtraJsonField({
 	stored,
 	onCommit,
+	isSpeech = false,
 }: {
+	isSpeech?: boolean;
 	stored: ModelSetting["extra_json"];
 	onCommit: (value: ModelSetting["extra_json"]) => void;
 }) {
 	const storedText = stored ? JSON.stringify(stored, null, 2) : "";
 	const { text, setText, isLeft, leave } = useDraft(storedText);
-	const parsed = parseExtraJson(text);
+	const parsed = parseExtraJson(text, isSpeech);
 	return (
 		<TextField
 			label={t("models.extraJson")}
-			description={t("models.extraJsonHelp")}
+			description={t(
+				isSpeech ? "models.speechJsonHelp" : "models.extraJsonHelp",
+			)}
 			isMultiline
 			value={text}
 			onChange={setText}
@@ -352,7 +480,13 @@ function ExtraJsonField({
 			autoComplete="off"
 			isInvalid={isLeft && "error" in parsed}
 			errorMessage={
-				"error" in parsed ? t(`models.extraJson.${parsed.error}`) : undefined
+				"error" in parsed
+					? t(
+							parsed.error === "reserved" && isSpeech
+								? "models.extraJson.speechReserved"
+								: `models.extraJson.${parsed.error}`,
+						)
+					: undefined
 			}
 		/>
 	);
