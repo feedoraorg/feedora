@@ -14,7 +14,7 @@ called. The same request with `confirmed` then runs it."""
 
 import logging
 import sqlite3
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Callable
 from contextlib import aclosing
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -204,19 +204,48 @@ async def stream_summary(
 ) -> AsyncGenerator[str]:
     """The summary's events: it is stored, replacing the earlier one, only when
     the answer ends."""
+
+    def done(usage: Usage, text: str) -> SummaryDone:
+        return SummaryDone(
+            tokens_in=usage.tokens_in,
+            tokens_out=usage.tokens_out,
+            cost=usage.cost,
+            summary=store_summary(db, usage, written, text),
+        )
+
+    async with aclosing(
+        stream_answer(
+            client,
+            db,
+            written.task,
+            target,
+            written.prompt.text,
+            done,
+            item_id=written.item_id,
+        )
+    ) as events:
+        async for each in events:
+            yield each
+
+
+async def stream_answer(
+    client: Client,
+    db: sqlite3.Connection,
+    task: LlmTask,
+    target: Target,
+    prompt: str,
+    done: Callable[[Usage, str], BaseModel],
+    item_id: int | None = None,
+) -> AsyncGenerator[str]:
+    """A one-message call's events: a `delta` for each piece of the answer,
+    then `done` with what `done` stores from the whole answer, or `error`.
+    Nothing is stored when the call fails or the reader leaves before its
+    end."""
     usage, parts = Usage(), []
-    messages = [{"role": "user", "content": written.prompt.text}]
+    messages = [{"role": "user", "content": prompt}]
     try:
         async with aclosing(
-            call(
-                client,
-                db,
-                written.task,
-                target,
-                messages,
-                usage=usage,
-                item_id=written.item_id,
-            )
+            call(client, db, task, target, messages, usage=usage, item_id=item_id)
         ) as deltas:
             async for delta in deltas:
                 parts.append(delta)
@@ -228,21 +257,15 @@ async def stream_summary(
         yield event("error", error.fields())
         return
     try:
-        summary = store_summary(db, usage, written, text)
+        stored = done(usage, text)
     except sqlite3.Error as error:
         log.error(
-            "Summary not stored",
-            extra={"fields": {"item_id": written.item_id, "error": error}},
+            "Answer not stored",
+            extra={"fields": {"task": task.name, "item_id": item_id, "error": error}},
         )
         yield event("error", {"code": "internal_error", "detail": "Not saved."})
         return
-    done = SummaryDone(
-        tokens_in=usage.tokens_in,
-        tokens_out=usage.tokens_out,
-        cost=usage.cost,
-        summary=summary,
-    )
-    yield event("done", done.model_dump(mode="json"))
+    yield event("done", stored.model_dump(mode="json"))
 
 
 def store_summary(

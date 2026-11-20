@@ -2,14 +2,21 @@ import json
 from datetime import UTC, datetime, timedelta
 
 import httpx2
+import pytest
 from articles import add_item, add_source, hide, set_state, set_text
-from test_summaries import answering
+from test_summaries import answering, events
 
 from feedora.ai.client import Client
-from feedora.core.db import transaction
+from feedora.auth.accounts import create_account
+from feedora.core.db import db_time, transaction
+from feedora.digests.routes import own_links
 from feedora.digests.selection import select
 
 NOW = datetime.now(UTC)
+OUTPUT = (
+    "Une journée chargée.\n\n## La loi\nVotée mardi. [Le Monde](feedora:item/{a})\n\n"
+    "## Ailleurs\nRien. [Inventé](feedora:item/999999)"
+)
 
 
 def ago(hours):
@@ -55,6 +62,19 @@ def news(db):
     for item in (a, b, c):
         set_text(db, item, f"Le texte de {item}.")
     return first, second, {"a": a, "b": b, "c": c, "d": d, "old": old}
+
+
+async def post(app, asgi_get, headers, **body):
+    reply = await asgi_get(
+        app,
+        "/api/digests",
+        {**headers, "content-type": "application/json"},
+        method="POST",
+        content=json.dumps(body).encode(),
+    )
+    if reply.headers.get("content-type", "").startswith("text/event-stream"):
+        return reply.status, events(reply.body)
+    return reply.status, json.loads(reply.body)
 
 
 async def get(app, asgi_get, headers, path):
@@ -127,6 +147,15 @@ def test_an_empty_scope_estimates_nothing(app, run, asgi_get):
     assert status == 200 and estimate["stories"] == 0 and estimate["tokens"] == 0
 
 
+def test_an_empty_scope_writes_nothing(app, run, asgi_get):
+    async def body(db, headers):
+        set_up_model(app, answering())
+        return await post(app, asgi_get, headers, days=1)
+
+    status, problem = run(body)
+    assert status == 409 and problem["code"] == "digest_empty"
+
+
 def test_a_digest_outlives_its_source_and_loses_deleted_articles(run):
     async def body(db, headers):
         first, _, ids = news(db)
@@ -150,3 +179,161 @@ def test_a_digest_outlives_its_source_and_loses_deleted_articles(run):
 
     ids, digests, items = run(body)
     assert digests == [(None,)] and items == [(ids["b"],)]
+
+
+def test_a_digest_streams_and_is_stored_with_its_own_links(app, run, asgi_get):
+    sent = []
+
+    async def body(db, headers):
+        _, _, ids = news(db)
+        output = OUTPUT.format(a=ids["b"])
+        usage = {"prompt_tokens": 800, "completion_tokens": 90}
+        set_up_model(app, answering(output, usage, sent))
+        status, answer = await post(app, asgi_get, headers, days=1)
+        digest_id = answer[-1][1]["digest"]["id"]
+        listed = await get(app, asgi_get, headers, "/api/digests")
+        one = await get(app, asgi_get, headers, f"/api/digests/{digest_id}")
+        state = db.execute(
+            "SELECT count(*) FROM item_state WHERE ai_action_at IS NOT NULL"
+            " OR read_at IS NOT NULL"
+        ).fetchone()
+        usage_rows = db.execute("SELECT task, item_id FROM llm_usage").fetchall()
+        return ids, output, status, answer, listed, one, state, usage_rows
+
+    ids, output, status, answer, listed, one, state, usage_rows = run(body)
+    assert status == 200
+    deltas = [data["text"] for event, data in answer if event == "delta"]
+    assert "".join(deltas) == output
+    event, done = answer[-1]
+    assert event == "done" and (done["tokens_in"], done["tokens_out"]) == (800, 90)
+    digest = done["digest"]
+    # The link to an article it doesn't cover is dropped, its text kept.
+    assert f"[Le Monde](feedora:item/{ids['b']})" in digest["text"]
+    assert "Rien. Inventé" in digest["text"] and "999999" not in digest["text"]
+    assert digest["items"] == [ids["b"], ids["d"], ids["c"]]
+    assert (digest["source"], digest["days"], digest["lang"]) == (None, 1, "en")
+    assert (digest["model"], digest["articles"]) == ("gpt-4.1-mini", 3)
+    assert one == (200, digest)
+    assert listed == (200, [{k: v for k, v in digest.items() if k in listed[1][0]}])
+    # One message holding the stories, best first.
+    [message] = sent[0]["messages"]
+    content = message["content"]
+    assert content.index("La loi, suite") < content.index("Le climat")
+    assert f"feedora:item/{ids['c']}" in content
+    # No read state, no ranking signal; a usage row under Text generation.
+    assert state == (1,)  # the article read in `news`
+    assert usage_rows == [("digest", None)]
+
+
+def test_a_big_digest_asks_first(app, run, asgi_get):
+    sent = []
+
+    async def body(db, headers):
+        source = add_source(db, "A")
+        for n in range(1, 21):
+            item = add_item(db, source, n, seen=ago(1))
+            set_text(db, item, "mot " * 6_000)
+        set_up_model(app, answering(seen=sent), max_tokens=200_000)
+        asked = await post(app, asgi_get, headers, days=1)
+        confirmed = await post(app, asgi_get, headers, days=1, confirmed=True)
+        return asked, confirmed
+
+    (status, asked), (_, confirmed) = run(body)
+    assert status == 200
+    [(event, size)] = asked
+    assert event == "confirm" and size["tokens"] > 50_000
+    assert confirmed[-1][0] == "done" and len(sent) == 1
+
+
+def test_a_failed_digest_stores_nothing(app, run, asgi_get):
+    def refused(request):
+        return httpx2.Response(402, json={"error": {"message": "Insufficient credits"}})
+
+    async def body(db, headers):
+        news(db)
+        set_up_model(app, refused)
+        _, answer = await post(app, asgi_get, headers, days=1)
+        stored = db.execute("SELECT count(*) FROM digests").fetchone()
+        return answer, stored
+
+    [(event, error)], stored = run(body)
+    assert event == "error" and error["code"] == "ai_spending_limit"
+    assert stored == (0,)
+
+
+def test_a_digest_is_deleted_and_outlives_its_source(app, run, asgi_get):
+    async def body(db, headers):
+        first, _, ids = news(db)
+        set_up_model(app, answering("Rien."))
+        _, written = await post(app, asgi_get, headers, source=first, days=1)
+        _, other = await post(app, asgi_get, headers, days=1)
+        kept, gone = written[-1][1]["digest"]["id"], other[-1][1]["digest"]["id"]
+        with transaction(db):
+            db.execute("DELETE FROM items WHERE id = ?", (ids["d"],))
+            db.execute("DELETE FROM sources WHERE id = ?", (first,))
+        path = f"/api/digests/{gone}"
+        deleted = await asgi_get(app, path, headers, method="DELETE")
+        again = await asgi_get(app, path, headers, method="DELETE")
+        listed = await get(app, asgi_get, headers, "/api/digests")
+        return (
+            first,
+            ids,
+            kept,
+            written,
+            deleted,
+            again,
+            listed,
+            (await get(app, asgi_get, headers, f"/api/digests/{kept}")),
+        )
+
+    first, ids, kept, written, deleted, again, listed, after = run(body)
+    assert written[-1][1]["digest"]["source"] == {"id": first, "title": "A"}
+    assert deleted.status == 204 and again.status == 404
+    assert [row["id"] for row in listed[1]] == [kept]
+    # The source deleted: the digest stays, with its other articles.
+    assert after[1]["source"] is None
+    assert ids["d"] not in after[1]["items"]
+
+
+@pytest.mark.parametrize(
+    ("text", "kept"),
+    [
+        ("[a](feedora:item/7) [b](feedora:item/9)", "[a](feedora:item/7) b"),
+        ("[b](FEEDORA:item/9)", "b"),
+        ('[b](feedora:item/9 "t") [c]( <feedora:item/9> )', "b c"),
+        ("<feedora:item/9>", "<feedora​:item/9>"),
+        ("[b][r]\n\n[r]: feedora:item/9", "[b][r]\n\n[r]: feedora​:item/9"),
+        ("[b](feedora&#58;item/9)", "b"),
+        ("[b](feedora&#x3A;item/9)", "b"),
+        ("[b](feedora:item/٩)", "[b](feedora:item/٩)"),
+        ("[b](feedora:item/" + "7" * 5_000 + ")", "b"),
+        ("[a](feedora:item/7 'Le titre')", "[a](feedora:item/7 'Le titre')"),
+    ],
+)
+def test_only_links_to_the_digest_s_own_articles_stay(text, kept):
+    assert own_links(text, {7}) == kept
+
+
+def test_digests_are_listed_newest_first_and_only_the_user_s(app, run, asgi_get):
+    async def body(db, headers):
+        news(db)
+        set_up_model(app, answering("Rien."))
+        _, first = await post(app, asgi_get, headers, days=1)
+        _, second = await post(app, asgi_get, headers, days=1)
+        user = create_account(db, "Other", "x", "user", NOW)
+        [other] = db.execute(
+            "INSERT INTO digests (user_id, days, lang, text, model, created_at)"
+            " VALUES (?, 1, 'en', 'Theirs.', 'm', ?) RETURNING id",
+            (user, db_time(NOW)),
+        ).fetchone()
+        listed = await get(app, asgi_get, headers, "/api/digests")
+        path = f"/api/digests/{other}"
+        theirs = await asgi_get(app, path, headers)
+        deleted = await asgi_get(app, path, headers, method="DELETE")
+        kept = db.execute("SELECT count(*) FROM digests WHERE id = ?", (other,))
+        ids = [answer[-1][1]["digest"]["id"] for answer in (second, first)]
+        return ids, listed, theirs.status, deleted.status, kept.fetchone()
+
+    ids, listed, theirs, deleted, kept = run(body)
+    assert [row["id"] for row in listed[1]] == ids
+    assert (theirs, deleted, kept) == (404, 404, (1,))

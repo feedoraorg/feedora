@@ -84,6 +84,39 @@ export type DeletePreview = {
 	starred: number;
 };
 
+export type Digest = {
+	id: number;
+	source: DigestSource | null;
+	days: number;
+	lang: string;
+	model: string;
+	created_at: string;
+	articles: number;
+	text: string;
+	items: number[];
+};
+
+export type DigestRequest = {
+	source?: number | null;
+	days?: number;
+	confirmed?: boolean;
+};
+
+export type DigestRow = {
+	id: number;
+	source: DigestSource | null;
+	days: number;
+	lang: string;
+	model: string;
+	created_at: string;
+	articles: number;
+};
+
+export type DigestSource = {
+	id: number;
+	title: string;
+};
+
 export type DiscussionSummary = {
 	text: string;
 	lang: string;
@@ -1451,6 +1484,38 @@ export interface paths {
 			};
 			body: never;
 			response: Estimate;
+		};
+	};
+	"/api/digests": {
+		get: {
+			path: never;
+			query: never;
+			body: never;
+			response: DigestRow[];
+		};
+		post: {
+			path: never;
+			query: never;
+			body: DigestRequest;
+			response: unknown;
+		};
+	};
+	"/api/digests/{digest_id}": {
+		get: {
+			path: {
+				digest_id: number;
+			};
+			query: never;
+			body: never;
+			response: Digest;
+		};
+		delete: {
+			path: {
+				digest_id: number;
+			};
+			query: never;
+			body: never;
+			response: null;
 		};
 	};
 }
