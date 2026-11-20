@@ -766,6 +766,7 @@
 	"usage.task.summary": "Summaries",
 	"usage.task.discussionSummary": "Discussion summaries",
 	"usage.task.chat": "Chat",
+	"usage.task.digest": "Digests",
 	"system.ai": "AI",
 	"system.aiUsage": "AI usage this month",
 	"system.aiUsageValue.one": "{count} call · {cost}",

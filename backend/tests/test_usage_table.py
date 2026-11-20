@@ -158,6 +158,7 @@ def test_prompt_versions_follow_each_model_s_extra_instructions(run, app, asgi_g
         },
         # Chat with no provider of its own runs on Text generation's.
         {"task": "chat", "hash": prompt_hash("chat", "Be brief.")},
+        {"task": "digest", "hash": prompt_hash("digest", "Be brief.")},
     ]
     assert shown == [v.model_dump() for v in versions]
 

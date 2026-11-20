@@ -23,6 +23,7 @@ export function taskName(task: string): string {
 	if (task === "summary") return t("usage.task.summary");
 	if (task === "discussion_summary") return t("usage.task.discussionSummary");
 	if (task === "chat") return t("usage.task.chat");
+	if (task === "digest") return t("usage.task.digest");
 	return task;
 }
 

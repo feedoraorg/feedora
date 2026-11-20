@@ -113,6 +113,16 @@ export type EmbeddingModel = {
 	vectors: number;
 };
 
+export type Estimate = {
+	articles: number;
+	stories: number;
+	headlines: number;
+	left_out: number;
+	tokens: number;
+	cost: number | null;
+	asks: boolean;
+};
+
 export type Example = {
 	item_id: number;
 	belongs: boolean;
@@ -1430,6 +1440,17 @@ export interface paths {
 			query: never;
 			body: never;
 			response: null;
+		};
+	};
+	"/api/digests/estimate": {
+		get: {
+			path: never;
+			query: {
+				source?: number | null;
+				days?: number;
+			};
+			body: never;
+			response: Estimate;
 		};
 	};
 }

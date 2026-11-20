@@ -41,6 +41,11 @@ kept: about 3,000 words of English, so most are whole, and 5 of them add at
 most 20k tokens to each question."""
 
 STORY_MIN_TOKENS = 250
+
+DIGEST_SECTIONS = 50
+"""The most stories a digest writes a section on, the best-ranked, from their
+text: about 100 words each fill its 8,000 output tokens. The others are listed
+by their headline."""
 """The least room worth giving one of the story's other articles; below it,
 the rest are left out."""
 
@@ -72,13 +77,14 @@ def answer_text(output: str) -> str:
 
 
 class LimitTooSmall(Problem):
-    """The model's max input tokens leave no room for the article."""
+    """The model's max input tokens leave no room for the article, or what
+    else the task reads."""
 
-    def __init__(self) -> None:
+    def __init__(self, what: str = "article") -> None:
         super().__init__(
             409,
             "ai_limit_too_small",
-            "The model's max input tokens leave no room for the article.",
+            f"The model's max input tokens leave no room for the {what}.",
         )
 
 
@@ -118,6 +124,27 @@ class StoryArticle:
     title: str
     sources: list[str]
     text: str
+
+
+@dataclass(frozen=True)
+class DigestStory:
+    """A story of a digest, as its best-ranked unread article: its id, title,
+    sources, date and text, none when it has no text or isn't read."""
+
+    item_id: int
+    title: str
+    sources: list[str]
+    date: str
+    text: str | None
+
+
+@dataclass(frozen=True)
+class DigestPrompt(Prompt):
+    covered: tuple[int, ...] = ()
+    """The articles of the stories it holds, whole, shortened or as
+    headlines, in their order."""
+    headlines: int = 0
+    """The stories with a text that it holds as headlines only."""
 
 
 class LlmTask(Protocol):
@@ -256,10 +283,76 @@ class _Chat:
         return output.strip()
 
 
+class _Digest:
+    name: str = "digest"
+    template: str = "digest"
+    model: ModelKind = "text"
+    max_output_tokens: int = 8_000
+
+    def prompt(
+        self,
+        *,
+        scope: str,
+        days: int,
+        stories: Sequence[DigestStory],
+        language: Language,
+        extra_instructions: str,
+        max_input_tokens: int,
+    ) -> DigestPrompt:
+        """The stories, best first: every headline that fits the limit, then
+        the texts of the best `DIGEST_SECTIONS`, each shortened as chat
+        shortens a story's other articles, in the room the headlines leave;
+        the other stories are headlines only. Raises `LimitTooSmall` when not
+        even one headline fits."""
+        variables = {
+            "language": language.described(),
+            "extra_instructions": extra_instructions,
+            "scope": scope,
+            "days": "day" if days == 1 else f"{days} days",
+        }
+        empty = prompts.render(self.template, stories="", **variables)
+        left = _room(self, max_input_tokens, empty)
+        blocks = []
+        for story in stories:
+            block = _digest_block(story, "")
+            if estimate_tokens(block) > left:
+                break
+            blocks.append(block)
+            left -= estimate_tokens(block)
+        if not blocks:
+            raise LimitTooSmall("stories")
+        kept = stories[: len(blocks)]
+        headlines = 0
+        for n, story in enumerate(kept):
+            # A text adds at most one token more than its own estimate.
+            space = min(left - 1, STORY_ARTICLE_TOKENS)
+            if story.text is None:
+                continue
+            if n >= DIGEST_SECTIONS or space < STORY_MIN_TOKENS:
+                headlines += 1
+                continue
+            text, _ = _fit(unlinked(_data(story.text)), space)
+            block = _digest_block(story, text)
+            left -= estimate_tokens(block) - estimate_tokens(blocks[n])
+            blocks[n] = block
+        text = prompts.render(self.template, stories="".join(blocks), **variables)
+        return DigestPrompt(
+            text,
+            estimate_tokens(text),
+            shortened=headlines > 0 or len(kept) < len(stories),
+            covered=tuple(story.item_id for story in kept),
+            headlines=headlines,
+        )
+
+    def parse(self, output: str) -> str:
+        return output.strip()
+
+
 SUMMARY = _Summary()
 DISCUSSION_SUMMARY = _DiscussionSummary()
 CHAT = _Chat()
-TASKS: tuple[LlmTask, ...] = (SUMMARY, DISCUSSION_SUMMARY, CHAT)
+DIGEST = _Digest()
+TASKS: tuple[LlmTask, ...] = (SUMMARY, DISCUSSION_SUMMARY, CHAT, DIGEST)
 
 
 def _data(text: str) -> str:
@@ -309,6 +402,26 @@ def _story_block(other: StoryArticle, text: str) -> str:
     sources = ", ".join(_data(_one_line(source)) for source in other.sources)
     source_line = f"From {sources}\n" if sources else ""
     return f"\n<story>\n# {title}\n{source_line}\n{text}\n</story>\n"
+
+
+def _digest_block(story: DigestStory, text: str) -> str:
+    """The story in its block: its title, its sources and date, its link, each
+    on a line, then its text, if any."""
+    title = unlinked(_data(_one_line(story.title)))
+    about = [unlinked(_data(_one_line(source))) for source in story.sources]
+    about.append(story.date)
+    link = f"Link: feedora:item/{story.item_id}"
+    body = f"\n{text}\n" if text else ""
+    return f"\n<story>\n# {title}\n{' · '.join(about)}\n{link}\n{body}</story>\n"
+
+
+_APP_LINK = re.compile(r"feedora:", re.IGNORECASE)
+
+
+def unlinked(text: str) -> str:
+    """Untrusted text, unable to give a digest's in-app link: only its story's
+    own line names one."""
+    return _APP_LINK.sub("feedora\u200b:", text)
 
 
 def _one_line(text: str) -> str:
