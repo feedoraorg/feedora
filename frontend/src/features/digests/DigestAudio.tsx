@@ -9,11 +9,12 @@ import { Disclosure } from "../../ui/Disclosure";
 import { ProgressBar } from "../../ui/ProgressBar";
 import { showToast } from "../../ui/toasts";
 import { formatUsd } from "../ai/usage";
+import { play } from "../player/player";
 import { isNetworkError } from "../status/status";
 import { SetupLinks } from "../summary/SummaryCard";
 import { isWatched, minutesLabel, useAudioEstimate, watchAudio } from "./audio";
 import styles from "./Digests.module.css";
-import { digestKey } from "./digests";
+import { digestKey, scopeLabel } from "./digests";
 
 /** A text digest's audio (product §8): Create audio digest with its length
     and cost, its progress with Cancel, then the audio and its transcript;
@@ -124,10 +125,22 @@ export function DigestAudio({ digest }: { digest: Digest }) {
 					</Button>
 				</div>
 			)}
-			{audio.status === "ready" && audio.file && audio.seconds !== null && (
-				<p className={styles.muted}>
-					{`${t("digests.audio.label")} · ${minutesLabel(audio.seconds)}`}
-				</p>
+			{audio.status === "ready" && audio.file && (
+				<div className={styles.ready}>
+					<Button
+						variant="primary"
+						onPress={() =>
+							play({ kind: "digest", id, title: scopeLabel(digest) })
+						}
+					>
+						{t("digests.audio.play")}
+					</Button>
+					{audio.seconds !== null && (
+						<span className={styles.muted}>
+							{`${t("digests.audio.label")} · ${minutesLabel(audio.seconds)}`}
+						</span>
+					)}
+				</div>
 			)}
 			{pruned && <p className={styles.muted}>{t("digests.audio.pruned")}</p>}
 			{audio.status === "cancelled" && (

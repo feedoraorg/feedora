@@ -7,8 +7,20 @@
 .shell {
 	display: grid;
 	grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+	grid-template-rows: minmax(0, 1fr);
 	block-size: 100dvh;
 	padding-block: env(safe-area-inset-top) env(safe-area-inset-bottom);
+}
+
+/* The player bar (features/player), while something plays: a row of its
+   own across the app, so that the panes end above it. */
+.player {
+	grid-column: 1 / -1;
+	grid-row: 2;
+}
+
+.shell:has(> .player) {
+	grid-template-rows: minmax(0, 1fr) auto;
 }
 
 /* Each pane scrolls on its own, never the document. A pane is the containing

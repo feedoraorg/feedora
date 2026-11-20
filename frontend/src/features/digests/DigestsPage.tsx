@@ -41,6 +41,9 @@ import {
 	useEstimate,
 } from "./digests";
 
+// For the app's lazy import (Shell.tsx).
+export { PlayerBar } from "../player/PlayerBar";
+
 const ALL = "stream";
 
 /** Digests (product §8): the form that writes one, and the past ones; or

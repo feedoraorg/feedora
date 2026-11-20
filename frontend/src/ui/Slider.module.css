@@ -1,0 +1,73 @@
+/* A thin track filled with the accent up to the value, and a round thumb;
+   44 px tall to press. */
+.slider {
+	--track: 0.25rem;
+	--thumb: 0.875rem;
+
+	appearance: none;
+	min-inline-size: 0;
+	block-size: 44px;
+	margin: 0;
+	background: transparent;
+	cursor: pointer;
+
+	&::-webkit-slider-runnable-track {
+		block-size: var(--track);
+		border-radius: var(--radius-full);
+		background: linear-gradient(
+			to right,
+			var(--color-accent) var(--fill),
+			var(--color-border) var(--fill)
+		);
+	}
+
+	&::-moz-range-track {
+		block-size: var(--track);
+		border-radius: var(--radius-full);
+		background: var(--color-border);
+	}
+
+	&::-moz-range-progress {
+		block-size: var(--track);
+		border-radius: var(--radius-full);
+		background: var(--color-accent);
+	}
+
+	&::-webkit-slider-thumb {
+		appearance: none;
+		inline-size: var(--thumb);
+		block-size: var(--thumb);
+		margin-block-start: calc((var(--track) - var(--thumb)) / 2);
+		border: 0;
+		border-radius: 50%;
+		background: var(--color-accent);
+	}
+
+	&::-moz-range-thumb {
+		inline-size: var(--thumb);
+		block-size: var(--thumb);
+		border: 0;
+		border-radius: 50%;
+		background: var(--color-accent);
+	}
+
+	&:disabled {
+		cursor: default;
+		opacity: 0.5;
+	}
+
+	&:focus-visible {
+		outline: 2px solid var(--color-accent);
+		outline-offset: 2px;
+		border-radius: var(--radius-sm);
+	}
+}
+
+/* The track runs the other way in a right-to-left page. */
+.slider:dir(rtl)::-webkit-slider-runnable-track {
+	background: linear-gradient(
+		to left,
+		var(--color-accent) var(--fill),
+		var(--color-border) var(--fill)
+	);
+}

@@ -1,4 +1,5 @@
 import {
+	type ComponentType,
 	lazy,
 	type ReactNode,
 	Suspense,
@@ -11,6 +12,8 @@ import { SetupPage } from "../features/auth/SetupPage";
 import { listViewOf } from "../features/list/items";
 import { ListPane } from "../features/list/ListPane";
 import { SavePage } from "../features/pages/SavePage";
+import type { PlayerBarProps } from "../features/player/PlayerBar";
+import { usePlaying } from "../features/player/player";
 import { ReaderPane, useItem } from "../features/reader/ReaderPane";
 import type { SearchPaneProps } from "../features/search/SearchPane";
 import { useSavedSearches } from "../features/search/savedSearches";
@@ -83,6 +86,16 @@ function PaneLoadFailed({
 		</section>
 	);
 }
+
+// Loaded once something plays (architecture §12), with the digests: only
+// they play for now, and a chunk of its own changed how the build splits the
+// initial code, adding 5 kB to it.
+const PlayerBar = lazy<ComponentType<PlayerBarProps>>(() =>
+	import("../features/digests/DigestsPage").then(
+		(module) => ({ default: module.PlayerBar }),
+		() => ({ default: () => null }),
+	),
+);
 
 // The search view loads when it opens: it isn't a first screen.
 const SearchPane = lazy(() =>
@@ -165,6 +178,7 @@ function Panes({ route }: { route: Route }) {
 	);
 	const isFocused = focus?.isFocused ?? false;
 	const [isHelpOpen, setHelpOpen] = useState(false);
+	const playing = usePlaying();
 	useShortcut("help", () => setHelpOpen(true));
 	useShortcut("refreshAll", useRefreshAll());
 	useAppearance();
@@ -318,6 +332,13 @@ function Panes({ route }: { route: Route }) {
 			</Drawer>
 			<ShortcutsDialog isOpen={isHelpOpen} onOpenChange={setHelpOpen} />
 			{content}
+			{playing && (
+				<Suspense fallback={null}>
+					<div className={styles.player}>
+						<PlayerBar key={playing.id} playing={playing} />
+					</div>
+				</Suspense>
+			)}
 			<StatusBanners />
 		</div>
 	);

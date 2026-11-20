@@ -4,7 +4,7 @@
 import type { ReactNode } from "react";
 import styles from "./Icon.module.css";
 
-function Svg({ children }: { children: ReactNode }) {
+export function Svg({ children }: { children: ReactNode }) {
 	return (
 		<svg
 			className={styles.icon}

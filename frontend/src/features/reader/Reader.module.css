@@ -163,9 +163,10 @@
 	}
 }
 
-/* Toasts show above the bar while it shows. */
+/* Toasts and the player bar show above the bar while it shows. */
 :root:has(.bottomBar:not([data-hidden])) {
 	--toast-lift: var(--bottom-bar-height);
+	--player-lift: var(--bottom-bar-height);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -485,6 +486,7 @@
 		inset-block-end: calc(
 			var(--bottom-bar-height) +
 			env(safe-area-inset-bottom) +
+			var(--player-height, 0px) +
 			var(--space-3)
 		);
 	}

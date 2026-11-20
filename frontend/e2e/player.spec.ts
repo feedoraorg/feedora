@@ -1,0 +1,197 @@
+import { expect, type Page, type Route, test } from "@playwright/test";
+import type { Digest, DigestRow } from "../src/lib/apiTypes";
+import { expectAccessibleInBothSchemes } from "./axe";
+import { serveStatus } from "./status";
+
+const DIGEST: Digest = {
+	id: 5,
+	source: { id: 1, title: "Le Monde" },
+	days: 1,
+	lang: "fr",
+	model: "gpt-5-mini",
+	created_at: "2026-11-20T08:00:00Z",
+	articles: 2,
+	text: "Une journée dominée par la politique budgétaire.",
+	items: [],
+	unread: 0,
+	audio: {
+		status: "ready",
+		progress: null,
+		error: null,
+		script: "Bonjour, voici votre synthèse du jour.",
+		file: true,
+		seconds: 40,
+		created_at: "2026-11-20T09:00:00Z",
+	},
+};
+
+/** `seconds` of silence as MPEG-1 Layer III frames, 32 kbit/s at 32 kHz
+    mono: 144 bytes and 36 ms each, all zero after the header. */
+function silence(seconds: number): Buffer {
+	const frames = Math.ceil(seconds / 0.036);
+	const audio = Buffer.alloc(frames * 144);
+	for (let at = 0; at < audio.length; at += 144)
+		audio.set([0xff, 0xfb, 0x18, 0xc0], at);
+	return audio;
+}
+
+const MP3 = silence(40);
+
+/** The MP3 with HTTP Range, as the server answers, so that seeking works. */
+function serveMp3(route: Route) {
+	const range = /bytes=(\d+)-(\d*)/.exec(route.request().headers().range ?? "");
+	if (!range) {
+		return route.fulfill({
+			contentType: "audio/mpeg",
+			headers: { "accept-ranges": "bytes" },
+			body: MP3,
+		});
+	}
+	const start = Number(range[1]);
+	const end = range[2] ? Number(range[2]) : MP3.length - 1;
+	return route.fulfill({
+		status: 206,
+		contentType: "audio/mpeg",
+		headers: {
+			"accept-ranges": "bytes",
+			"content-range": `bytes ${start}-${end}/${MP3.length}`,
+		},
+		body: MP3.subarray(start, end + 1),
+	});
+}
+
+const OTHER: Digest = { ...DIGEST, id: 6, source: null, days: 3 };
+
+function row({ id, source, days, lang, model, created_at, articles }: Digest) {
+	return { id, source, days, lang, model, created_at, articles } as DigestRow;
+}
+
+async function serve(page: Page) {
+	await serveStatus(page, { time_zone: "Europe/Paris" });
+	for (const digest of [DIGEST, OTHER]) {
+		await page.route(`/api/digests/${digest.id}`, (route) =>
+			route.fulfill({ json: digest }),
+		);
+		await page.route(`/api/digests/${digest.id}/audio.mp3`, serveMp3);
+	}
+	await page.route("/api/digests", (route) =>
+		route.fulfill({ json: [row(DIGEST), row(OTHER)] }),
+	);
+}
+
+function position(page: Page, id = 5) {
+	return page.evaluate(
+		(id) => Number(localStorage.getItem(`feedora.player.digest.${id}`)),
+		id,
+	);
+}
+
+/** The digests' page, in the app: the phone's back button, else the
+    sidebar's link. */
+async function toDigests(page: Page) {
+	const back = page.getByRole("button", { name: "All digests" });
+	if (await back.isVisible()) await back.click();
+	else await page.getByRole("link", { name: "Digests", exact: true }).click();
+	await expect(page).toHaveURL("/digests");
+}
+
+test("an audio digest plays in the bar, across pages, from where it was left", async ({
+	page,
+}) => {
+	await serve(page);
+	await page.goto("/digests/5");
+	await page
+		.getByRole("region", { name: "Audio digest" })
+		.getByRole("button", { name: "Play" })
+		.click();
+	const player = page.getByRole("region", { name: "Player" });
+	await expect(player.getByRole("button", { name: "Pause" })).toBeVisible();
+	await expect(player.getByRole("link")).toHaveText("Le Monde · 1 day");
+	const seek = player.getByRole("slider", { name: "Position" });
+	await expect(seek).toHaveAttribute("aria-valuetext", /of 0:40$/);
+
+	await player.getByRole("button", { name: "Forward 15 seconds" }).click();
+	await expect
+		.poll(async () => Number(await seek.inputValue()))
+		.toBeGreaterThanOrEqual(15);
+
+	// It keeps playing in another view.
+	await toDigests(page);
+	await expect(player.getByRole("button", { name: "Pause" })).toBeVisible();
+	await expectAccessibleInBothSchemes(page, { screenshot: "player" });
+
+	await player.getByRole("button", { name: "Pause" }).click();
+	expect(await position(page)).toBeGreaterThanOrEqual(15);
+	await player.getByRole("button", { name: "Close the player" }).click();
+	await expect(player).toHaveCount(0);
+
+	// Played again, it goes on from there.
+	await page.goto("/digests/5");
+	await page
+		.getByRole("region", { name: "Audio digest" })
+		.getByRole("button", { name: "Play" })
+		.click();
+	await expect
+		.poll(async () => Number(await player.getByRole("slider").inputValue()))
+		.toBeGreaterThanOrEqual(15);
+});
+
+test("the speed is chosen from a menu and kept on the device", async ({
+	page,
+}) => {
+	await serve(page);
+	await page.goto("/digests/5");
+	await page
+		.getByRole("region", { name: "Audio digest" })
+		.getByRole("button", { name: "Play" })
+		.click();
+	const player = page.getByRole("region", { name: "Player" });
+	await player.getByRole("button", { name: "Speed: 1×" }).click();
+	await page.getByRole("menuitemradio", { name: "1.5×" }).click();
+	await expect(
+		player.getByRole("button", { name: "Speed: 1.5×" }),
+	).toBeVisible();
+	expect(
+		await page.evaluate(() => localStorage.getItem("feedora.player.rate")),
+	).toBe("1.5");
+});
+
+test("another digest replaces the playing one, each keeping its position", async ({
+	page,
+}) => {
+	await serve(page);
+	await page.addInitScript(() =>
+		localStorage.setItem("feedora.player.digest.6", "20"),
+	);
+	await page.goto("/digests/5");
+	const play = page
+		.getByRole("region", { name: "Audio digest" })
+		.getByRole("button", { name: "Play" });
+	await play.click();
+	const player = page.getByRole("region", { name: "Player" });
+	await player.getByRole("button", { name: "Forward 15 seconds" }).click();
+	const seek = player.getByRole("slider", { name: "Position" });
+	await expect
+		.poll(async () => Number(await seek.inputValue()))
+		.toBeGreaterThanOrEqual(15);
+
+	await toDigests(page);
+	await page
+		.getByRole("region", { name: "Past digests" })
+		.getByRole("link", { name: /3 days/ })
+		.click();
+	await play.click();
+	await expect(player.getByRole("link")).toHaveText(
+		"Stream (all sources) · 3 days",
+	);
+	// Digest 6 goes on from its 20 s; digest 5 kept its own.
+	await expect
+		.poll(async () => Number(await seek.inputValue()))
+		.toBeGreaterThanOrEqual(20);
+	expect(await position(page, 5)).toBeGreaterThanOrEqual(15);
+
+	// Closed, the focus goes back to Play.
+	await player.getByRole("button", { name: "Close the player" }).click();
+	await expect(player).toHaveCount(0);
+	await expect(play).toBeFocused();
+});

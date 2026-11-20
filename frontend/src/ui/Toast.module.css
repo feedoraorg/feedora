@@ -2,11 +2,13 @@
 .region {
 	position: fixed;
 	inset-inline: 0;
-	/* Above a bar at the bottom of the screen, such as the phone reader's. */
+	/* Above the bars at the bottom of the screen: the phone reader's and
+	   the player's. */
 	inset-block-end: calc(
 		var(--space-6) +
 		env(safe-area-inset-bottom) +
-		var(--toast-lift, 0px)
+		var(--toast-lift, 0px) +
+		var(--player-height, 0px)
 	);
 	z-index: 70;
 	display: flex;
