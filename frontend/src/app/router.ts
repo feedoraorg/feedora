@@ -26,9 +26,9 @@ export type Route =
 	| { view: "login"; next: string }
 	/** `url`: the http(s) address shared or pasted, or null for none. */
 	| { view: "save"; url: string | null }
-	| { view: "audio" | "system" | "setup" | "notFound" };
+	| { view: "digests" | "system" | "setup" | "notFound" };
 
-const pages = ["audio", "system", "setup"] as const;
+const pages = ["digests", "system", "setup"] as const;
 
 export function parseRoute(url: string): Route {
 	const { pathname, searchParams, hash } = new URL(url, "http://localhost");

@@ -196,19 +196,17 @@ def merge_item(connection: sqlite3.Connection, item_id: int, into: int) -> None:
     """Moves the item's appearances and each user's state to the item `into`,
     then deletes it, in the caller's transaction.
 
-    The state merges field by field: read, starred, feedback, AI use and
-    listening that either item has stay, `into`'s own first; reading times add
-    up.
+    The state merges field by field: read, starred, feedback and AI use that
+    either item has stay, `into`'s own first; reading times add up.
     """
     connection.execute(
         "UPDATE item_sources SET item_id = ? WHERE item_id = ?", (into, item_id)
     )
     connection.execute(
         "INSERT INTO item_state (user_id, item_id, read_at, read_via, starred_at,"
-        " feedback, feedback_at, read_seconds, read_seconds_at, ai_action_at,"
-        " audio_covered_at)"
+        " feedback, feedback_at, read_seconds, read_seconds_at, ai_action_at)"
         " SELECT user_id, ?, read_at, read_via, starred_at, feedback, feedback_at,"
-        " read_seconds, read_seconds_at, ai_action_at, audio_covered_at"
+        " read_seconds, read_seconds_at, ai_action_at"
         " FROM item_state WHERE item_id = ?"
         " ON CONFLICT (user_id, item_id) DO UPDATE SET"
         " read_via = CASE WHEN read_at IS NULL THEN excluded.read_via"
@@ -223,8 +221,7 @@ def merge_item(connection: sqlite3.Connection, item_id: int, into: int) -> None:
         " read_seconds_at = coalesce("
         "  max(read_seconds_at, excluded.read_seconds_at),"
         "  read_seconds_at, excluded.read_seconds_at),"
-        " ai_action_at = coalesce(ai_action_at, excluded.ai_action_at),"
-        " audio_covered_at = coalesce(audio_covered_at, excluded.audio_covered_at)",
+        " ai_action_at = coalesce(ai_action_at, excluded.ai_action_at)",
         (into, item_id),
     )
     connection.execute("DELETE FROM items_fts WHERE rowid = ?", (item_id,))

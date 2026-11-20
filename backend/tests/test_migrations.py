@@ -485,3 +485,30 @@ def test_article_texts_move_to_their_own_table(tmp_path, db, migrations):
     assert db.writer.execute("SELECT item_id FROM embeddings").fetchall() == [(2,)]
     db.writer.execute("DELETE FROM items WHERE id = 1")
     assert db.writer.execute("SELECT item_id FROM item_texts").fetchall() == [(2,)]
+
+
+def test_upgrade_drops_heard_tracking_and_keeps_the_state(tmp_path, db, migrations):
+    for path in sorted(MIGRATIONS_DIR.glob("*.sql"))[:28]:
+        add(migrations, path.name, path.read_text())
+    migrate(db.writer, tmp_path / "backups", migrations)
+    db.writer.execute(
+        "INSERT INTO users (id, username, password_hash, role, created_at)"
+        " VALUES (1, 'me', 'x', 'admin', '2026-11-01T10:00:00Z')"
+    )
+    db.writer.execute(
+        "INSERT INTO items (id, url, url_key, title, first_seen_at, listed_at,"
+        " cluster_id) VALUES (1, 'https://e.com/1', 'e.com/1', 'T',"
+        " '2026-11-01T10:00:00Z', '2026-11-01T10:00:00Z', 1)"
+    )
+    db.writer.execute(
+        "INSERT INTO item_state (user_id, item_id, read_at, audio_covered_at)"
+        " VALUES (1, 1, '2026-11-02T10:00:00Z', '2026-11-02T11:00:00Z')"
+    )
+
+    migrate(db.writer, tmp_path / "backups")
+
+    columns = {row[1] for row in db.writer.execute("PRAGMA table_info(item_state)")}
+    assert "audio_covered_at" not in columns
+    assert db.writer.execute(
+        "SELECT user_id, item_id, read_at FROM item_state"
+    ).fetchall() == [(1, 1, "2026-11-02T10:00:00Z")]
