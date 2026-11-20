@@ -57,7 +57,7 @@ def test_calls_add_up_per_model_setting_and_month_in_the_app_zone(run):
         record(db, "discussion_summary", datetime(2026, 10, 15, tzinfo=UTC))
         # Before the six months, and a task no longer listed: left out.
         record(db, "summary", datetime(2026, 5, 31, 12, tzinfo=UTC), cost=9.0)
-        record(db, "audio_script", datetime(2026, 11, 5, tzinfo=UTC), cost=9.0)
+        record(db, "retired_task", datetime(2026, 11, 5, tzinfo=UTC), cost=9.0)
         return monthly_usage(db, PARIS, NOW)
 
     months = {m["month"]: m["models"] for m in run(body).model_dump()["months"]}
@@ -159,6 +159,7 @@ def test_prompt_versions_follow_each_model_s_extra_instructions(run, app, asgi_g
         # Chat with no provider of its own runs on Text generation's.
         {"task": "chat", "hash": prompt_hash("chat", "Be brief.")},
         {"task": "digest", "hash": prompt_hash("digest", "Be brief.")},
+        {"task": "audio_script", "hash": prompt_hash("audio_script", "Be brief.")},
     ]
     assert shown == [v.model_dump() for v in versions]
 

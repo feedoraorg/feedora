@@ -52,7 +52,7 @@ the rest are left out."""
 _HIDDEN = r"[\s\p{Cf}]*"
 """Spaces and invisible characters (zero-width, soft hyphen, bidi controls)."""
 
-_BLOCKS = ("article", "summary", "discussion", "story")
+_BLOCKS = ("article", "summary", "discussion", "story", "digest")
 """The prompts' data blocks, each between its tags."""
 
 _DELIMITER = regex.compile(
@@ -348,11 +348,73 @@ class _Digest:
         return output.strip()
 
 
+SCRIPT_WORDS = 3_000
+"""The longest narration script: about 20 minutes at 150 words a minute."""
+
+_SPOKEN_WORD = regex.compile(
+    r"[\p{Han}\p{Hiragana}\p{Katakana}]|[^\s\p{Han}\p{Hiragana}\p{Katakana}]+"
+)
+"""A word, or a Chinese or Japanese character, which have no spaces between
+words: counted one each, 3,000 of them make about 12 minutes."""
+
+
+class _AudioScript:
+    name: str = "audio_script"
+    template: str = "audio_script"
+    model: ModelKind = "text"
+    # The script's words, in a language that takes two tokens a word, with
+    # room for a reasoning model's thinking. An answer cut at the limit fails
+    # (`ai_incomplete`) rather than ending mid-sentence.
+    max_output_tokens: int = 8_000
+
+    def prompt(
+        self,
+        *,
+        digest: str,
+        language: Language,
+        extra_instructions: str,
+        max_input_tokens: int,
+    ) -> Prompt:
+        """The digest to rewrite for the ear, shortened at its middle if it
+        doesn't fit, which a digest's own size limit makes rare."""
+        variables = {
+            "language": language.described(),
+            "extra_instructions": extra_instructions,
+            "words": f"{SCRIPT_WORDS:,}",
+        }
+        empty = prompts.render(self.template, digest="", **variables)
+        text, shortened = _fit(
+            unlinked(_data(digest)), _room(self, max_input_tokens, empty)
+        )
+        text = prompts.render(self.template, digest=text, **variables)
+        return Prompt(text, estimate_tokens(text), shortened)
+
+    def parse(self, output: str) -> str:
+        """The script, cut after its last paragraph within `SCRIPT_WORDS`
+        words; a first paragraph longer than that is cut at a word."""
+        kept: list[str] = []
+        words = 0
+        for paragraph in re.split(r"\n\s*\n", output.strip()):
+            paragraph = paragraph.strip()
+            count = len(_SPOKEN_WORD.findall(paragraph))
+            if not count:
+                continue
+            if words + count > SCRIPT_WORDS:
+                if not kept:
+                    cut = list(_SPOKEN_WORD.finditer(paragraph))[SCRIPT_WORDS - 1]
+                    kept.append(paragraph[: cut.end()])
+                break
+            kept.append(paragraph)
+            words += count
+        return "\n\n".join(kept)
+
+
 SUMMARY = _Summary()
 DISCUSSION_SUMMARY = _DiscussionSummary()
 CHAT = _Chat()
 DIGEST = _Digest()
-TASKS: tuple[LlmTask, ...] = (SUMMARY, DISCUSSION_SUMMARY, CHAT, DIGEST)
+AUDIO_SCRIPT = _AudioScript()
+TASKS: tuple[LlmTask, ...] = (SUMMARY, DISCUSSION_SUMMARY, CHAT, DIGEST, AUDIO_SCRIPT)
 
 
 def _data(text: str) -> str:

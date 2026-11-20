@@ -802,6 +802,7 @@
 	"usage.task.discussionSummary": "Discussion summaries",
 	"usage.task.chat": "Chat",
 	"usage.task.digest": "Digests",
+	"usage.task.audioScript": "Audio digest scripts",
 	"system.ai": "AI",
 	"system.aiUsage": "AI usage this month",
 	"system.aiUsageValue.one": "{count} call · {cost}",
