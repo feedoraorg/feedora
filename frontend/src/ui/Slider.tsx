@@ -5,6 +5,7 @@ import styles from "./Slider.module.css";
 export function Slider({
 	label,
 	value,
+	min = 0,
 	max,
 	step = 1,
 	isDisabled = false,
@@ -13,6 +14,7 @@ export function Slider({
 }: {
 	label: string;
 	value: number;
+	min?: number;
 	max: number;
 	step?: number;
 	isDisabled?: boolean;
@@ -26,13 +28,17 @@ export function Slider({
 			className={styles.slider}
 			aria-label={label}
 			aria-valuetext={valueText}
-			min={0}
+			min={min}
 			max={max}
 			step={step}
 			disabled={isDisabled}
 			value={value}
 			onChange={(event) => onChange(event.currentTarget.valueAsNumber)}
-			style={{ "--fill": `${max > 0 ? (value / max) * 100 : 0}%` } as object}
+			style={
+				{
+					"--fill": `${max > min ? ((value - min) / (max - min)) * 100 : 0}%`,
+				} as object
+			}
 		/>
 	);
 }

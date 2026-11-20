@@ -7,6 +7,7 @@ import type {
 } from "../src/lib/apiTypes";
 import { expectAccessibleInBothSchemes } from "./axe";
 import { serveMp3 } from "./mp3";
+import { spoken, stubSpeech } from "./speech";
 import { serveStatus } from "./status";
 
 const DIGEST: Digest = {
@@ -36,79 +37,6 @@ const DIGEST: Digest = {
 	},
 };
 
-declare global {
-	interface Window {
-		spoken: { text: string; lang: string; rate: number }[];
-		speaking: boolean;
-		/** Ends the utterance being spoken. */
-		finish: () => void;
-	}
-}
-
-/** A speechSynthesis that records what it's asked to say and speaks until
-    the test calls finish(). */
-async function stubSpeech(page: Page) {
-	await page.addInitScript(() => {
-		type Fake = {
-			text: string;
-			lang: string;
-			rate: number;
-			onend: (() => void) | null;
-			onerror: ((event: { error: string }) => void) | null;
-		};
-		let current: Fake | null = null;
-		window.spoken = [];
-		window.speaking = false;
-		window.finish = () => {
-			const done = current;
-			current = null;
-			window.speaking = false;
-			done?.onend?.();
-		};
-		class Utterance {
-			text: string;
-			lang = "";
-			rate = 1;
-			onend: (() => void) | null = null;
-			onerror: ((event: { error: string }) => void) | null = null;
-			constructor(text: string) {
-				this.text = text;
-			}
-		}
-		Object.defineProperty(window, "SpeechSynthesisUtterance", {
-			value: Utterance,
-		});
-		Object.defineProperty(window, "speechSynthesis", {
-			value: {
-				get speaking() {
-					return current !== null;
-				},
-				pending: false,
-				speak(utterance: Fake) {
-					// The silent one spoken within the press.
-					if (utterance.text.trim() === "") return;
-					current = utterance;
-					window.speaking = true;
-					window.spoken.push({
-						text: utterance.text,
-						lang: utterance.lang,
-						rate: utterance.rate,
-					});
-				},
-				// As Safari does: the cancelled one ends at once; others report
-				// an error later.
-				cancel() {
-					const stopped = current;
-					current = null;
-					window.speaking = false;
-					stopped?.onend?.();
-					setTimeout(() => stopped?.onerror?.({ error: "interrupted" }));
-				},
-			},
-		});
-	});
-}
-
 async function serve(page: Page) {
 	await serveStatus(page, { time_zone: "Europe/Paris" });
 	await page.route("/api/digests/5", (route) =>
@@ -116,9 +44,6 @@ async function serve(page: Page) {
 	);
 	await page.route("/api/digests/5/audio.mp3", serveMp3);
 }
-
-const spoken = (page: Page) =>
-	page.evaluate(() => window.spoken.map(({ text }) => text));
 
 /** The digest's text, rendered (not the plain text shown before). */
 async function openDigest(page: Page) {
@@ -222,6 +147,35 @@ test("Listen and an audio digest replace each other", async ({ page }) => {
 	await expect(player.getByRole("slider", { name: "Position" })).toBeVisible();
 	expect(await page.evaluate(() => window.speaking)).toBe(false);
 	await expect(page.locator("[data-listening]")).toHaveCount(0);
+});
+
+test("Listen reads with the voice and speed chosen for the text's language", async ({
+	page,
+}) => {
+	await stubSpeech(page, {
+		voices: [
+			{ name: "Thomas", lang: "fr-FR" },
+			{ name: "Samantha", lang: "en-US" },
+		],
+	});
+	await page.addInitScript(() => {
+		localStorage.setItem(
+			"feedora.listen.voices",
+			JSON.stringify({ fr: "stub:Thomas" }),
+		);
+		localStorage.setItem("feedora.listen.rate", "1.3");
+	});
+	await serve(page);
+	await openDigest(page);
+	await page.getByRole("button", { name: "Listen", exact: true }).click();
+	await expect(page.getByRole("region", { name: "Player" })).toContainText(
+		"Paragraph 1 of",
+	);
+	expect(await page.evaluate(() => window.spoken[0])).toMatchObject({
+		lang: "fr",
+		rate: 1.3,
+		voice: "Thomas",
+	});
 });
 
 test("without speech in the browser, Listen says why instead", async ({

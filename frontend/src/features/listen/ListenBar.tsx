@@ -14,13 +14,12 @@ import { closePlayer, type Playing } from "../player/player";
 import { SpeedMenu } from "../player/SpeedMenu";
 import {
 	pauseListening,
-	readListenRate,
 	resumeListening,
-	setListenRate,
 	startListening,
 	stepListening,
 	useListening,
 } from "./listen";
+import { storeListenRate, useListenRate } from "./voices";
 
 /** Listen in the player bar (architecture §12): play/pause, the previous
     and next paragraph, speed, the text's title and close. It starts each
@@ -32,7 +31,7 @@ export function ListenBar({
 	playing: Extract<Playing, { kind: "listen" }>;
 }) {
 	const listening = useListening();
-	const [rate, setRate] = useState(readListenRate);
+	const rate = useListenRate();
 	const paused = listening?.paused ?? true;
 	const index = listening?.index ?? 0;
 	const total = listening?.total ?? 0;
@@ -105,8 +104,7 @@ export function ListenBar({
 				<SpeedMenu
 					rate={rate}
 					onChange={(next) => {
-						setRate(next);
-						setListenRate(next);
+						storeListenRate(next);
 					}}
 				/>
 			</div>
