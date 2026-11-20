@@ -4,6 +4,8 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 ## Unreleased
 
+## 0.3.1 - 2026-11-20
+
 ### Added
 
 - The System page shows **Running since**, when the server last started, under the version.
