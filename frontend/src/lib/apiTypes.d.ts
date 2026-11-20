@@ -47,6 +47,10 @@ export type AudioEstimate = {
 	cost: number | null;
 };
 
+export type AudioRemoval = {
+	files: number;
+};
+
 export type AutoSummaries = {
 	paused: AutoSummaryPause | null;
 	limited_until: string | null;
@@ -583,6 +587,7 @@ export type Segment = {
 export type Settings = {
 	fetch_interval_minutes: 15 | 30 | 60 | 120 | 360 | 720;
 	keep_text_days: 0 | 182 | 365 | 730;
+	audio_keep_days: 0 | 7 | 30 | 91 | 365;
 	ai_output_language: "interface" | OutputLanguage;
 	automatic_summaries: boolean;
 	automatic_summaries_per_day: 0 | 5 | 10 | 25 | 50 | 100;
@@ -599,6 +604,7 @@ export type Settings = {
 export type SettingsChange = {
 	fetch_interval_minutes?: 15 | 30 | 60 | 120 | 360 | 720 | null;
 	keep_text_days?: 0 | 182 | 365 | 730 | null;
+	audio_keep_days?: 0 | 7 | 30 | 91 | 365 | null;
 	ai_output_language?: "interface" | OutputLanguage | null;
 	automatic_summaries?: boolean | null;
 	automatic_summaries_per_day?: 0 | 5 | 10 | 25 | 50 | 100 | null;
@@ -1589,6 +1595,16 @@ export interface paths {
 			query: never;
 			body: never;
 			response: unknown;
+		};
+	};
+	"/api/settings/audio-removal": {
+		get: {
+			path: never;
+			query: {
+				days: 0 | 7 | 30 | 91 | 365;
+			};
+			body: never;
+			response: AudioRemoval;
 		};
 	};
 }

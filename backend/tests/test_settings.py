@@ -18,6 +18,7 @@ from feedora.core.settings import (
 DEFAULTS = {
     "fetch_interval_minutes": 30,
     "keep_text_days": 0,
+    "audio_keep_days": 30,
     "theme": "system",
     "reader_size": "m",
     "use_reading_activity": True,

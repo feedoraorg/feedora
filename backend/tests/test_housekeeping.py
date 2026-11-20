@@ -75,6 +75,7 @@ class World:
                 "TZ": zone,
             }
         )
+        self.audio_dir = tmp_path / "audio"
         self.now = BEFORE_SPRING
         self.loop = HousekeepingLoop(self.state, now=lambda: self.now)
         self.statements: list[str] = []
@@ -282,7 +283,7 @@ def test_a_run_purges_hidden_articles_and_expired_sessions(world, caplog):
             (item, db_time(now)),
         )
     with caplog.at_level(logging.INFO, logger="feedora.system.housekeeping"):
-        housekeep(db, now, merge_index=True)
+        housekeep(db, world.audio_dir, now, merge_index=True)
 
     assert db.execute("SELECT id FROM items ORDER BY id").fetchall() == [
         (recent,),
@@ -314,14 +315,14 @@ def test_a_run_removes_old_texts_as_keep_article_text_says(world, caplog):
         "INSERT INTO item_state (user_id, item_id, read_at) VALUES (1, ?, ?)",
         (item, db_time(now)),
     )
-    housekeep(db, now, merge_index=False)
+    housekeep(db, world.audio_dir, now, merge_index=False)
     assert db.execute("SELECT text_removed_at FROM items").fetchone() == (None,)
 
     db.execute(
         "INSERT INTO settings (key, value_json) VALUES ('keep_text_days', '365')"
     )
     with caplog.at_level(logging.INFO, logger="feedora.system.housekeeping"):
-        housekeep(db, now, merge_index=False)
+        housekeep(db, world.audio_dir, now, merge_index=False)
 
     assert db.execute("SELECT text_removed_at FROM items").fetchone() == (db_time(now),)
     [record] = [r for r in caplog.records if r.message == "Housekeeping done"]
@@ -341,7 +342,7 @@ def test_a_run_hands_every_free_page_back(world):
         )
         hidden_at(db, item, now - timedelta(days=31))
     [pages] = db.execute("PRAGMA page_count").fetchone()
-    housekeep(db, now, merge_index=False)
+    housekeep(db, world.audio_dir, now, merge_index=False)
     assert db.execute("PRAGMA freelist_count").fetchone() == (0,)
     [left] = db.execute("PRAGMA page_count").fetchone()
     assert left < pages / 2

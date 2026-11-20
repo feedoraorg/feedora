@@ -38,6 +38,9 @@ FetchInterval = Literal[15, 30, 60, 120, 360, 720]
 # How long old read articles keep their text, in days: 0 for Forever, else
 # about 6 months, 1 year or 2 years (items/retention.py).
 KeepTextDays = Literal[0, 182, 365, 730]
+# How long audio digests keep their MP3, in days: 0 for Forever, else a
+# week, a month, 3 months or a year (audio/retention.py).
+AudioKeepDays = Literal[0, 7, 30, 91, 365]
 # The most automatic summaries in any 24 hours (ai/auto_summaries.py), 0 for
 # no limit.
 AutoSummariesPerDay = Literal[0, 5, 10, 25, 50, 100]
@@ -109,6 +112,9 @@ HOUSEKEEPING_JOB = "housekeeping"
 # The loop woken when automatic summaries or the output language change, and
 # when the text model or its provider does.
 AUTO_SUMMARY_JOB = "auto-summary"
+# The loop of the audio digests, woken when one is asked for and when Keep
+# audio files changes, which applies at once.
+AUDIO_JOB = "audio"
 
 
 class Settings(BaseModel):
@@ -120,6 +126,7 @@ class Settings(BaseModel):
     # Instance-wide.
     fetch_interval_minutes: FetchInterval = 30
     keep_text_days: KeepTextDays = 0
+    audio_keep_days: AudioKeepDays = 30
     ai_output_language: AiOutputLanguage = "interface"
     # Top articles summarized in the background (ai/auto_summaries.py).
     automatic_summaries: bool = False
@@ -147,6 +154,7 @@ INSTANCE_KEYS = frozenset(
     {
         "fetch_interval_minutes",
         "keep_text_days",
+        "audio_keep_days",
         "ai_output_language",
         "automatic_summaries",
         "automatic_summaries_per_day",
@@ -163,6 +171,7 @@ class SettingsChange(BaseModel):
 
     fetch_interval_minutes: FetchInterval | None = None
     keep_text_days: KeepTextDays | None = None
+    audio_keep_days: AudioKeepDays | None = None
     ai_output_language: AiOutputLanguage | None = None
     automatic_summaries: bool | None = None
     automatic_summaries_per_day: AutoSummariesPerDay | None = None
@@ -200,6 +209,11 @@ def fetch_interval(db: sqlite3.Connection) -> timedelta:
 def keep_text_days(db: sqlite3.Connection) -> KeepTextDays:
     """How many days old read articles keep their text, 0 for Forever."""
     return _instance(db, "keep_text_days")
+
+
+def audio_keep_days(db: sqlite3.Connection) -> AudioKeepDays:
+    """How many days audio digests keep their MP3, 0 for Forever."""
+    return _instance(db, "audio_keep_days")
 
 
 def automatic_summaries(db: sqlite3.Connection) -> bool:
@@ -304,6 +318,8 @@ async def change_settings(
         request.app.state.jobs.wake(FETCH_JOB)
     if body.time_zone is not None:
         request.app.state.jobs.wake(HOUSEKEEPING_JOB)
+    if body.audio_keep_days is not None:
+        request.app.state.jobs.wake(AUDIO_JOB)
     if (
         body.automatic_summaries is not None
         or body.automatic_summaries_per_day is not None

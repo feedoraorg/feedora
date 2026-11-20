@@ -13,10 +13,11 @@ from pydantic import BaseModel
 from feedora.ai.language import output_language
 from feedora.ai.models import read_target
 from feedora.ai.tasks import AUDIO_SCRIPT, SCRIPT_WORDS, estimate_tokens, spoken_words
-from feedora.audio.job import AUDIO_JOB, audio_path, no_voice
+from feedora.audio.job import audio_path, no_voice
 from feedora.auth.sessions import Session, require_session
 from feedora.core.db import transaction
 from feedora.core.problems import Problem
+from feedora.core.settings import AUDIO_JOB
 from feedora.items.extraction import plain_text
 from feedora.items.listing import MAX_ID
 

@@ -2,7 +2,8 @@
 no longer needs and tidy the database.
 
 Each run purges the articles hidden more than 30 days ago, removes the text of
-old read articles when Keep article text says so (items/retention.py) and
+old read articles when Keep article text says so (items/retention.py), the
+audio digests' old MP3s as Keep audio files says (audio/retention.py) and
 deletes the expired sessions, then runs `PRAGMA optimize` (fresher statistics
 for the query planner) and `PRAGMA incremental_vacuum` (free pages handed back
 to the file system).
@@ -18,15 +19,18 @@ import logging
 import sqlite3
 from collections.abc import Callable
 from datetime import UTC, datetime, time, timedelta
+from pathlib import Path
 from time import perf_counter
 from zoneinfo import ZoneInfo
 
 from starlette.datastructures import State
 
+from feedora.audio.job import audio_dir
+from feedora.audio.retention import remove_old_audio
 from feedora.auth.sessions import delete_expired_sessions
 from feedora.core.db import db_time
 from feedora.core.jobs import Pass
-from feedora.core.settings import app_time_zone, keep_text_days
+from feedora.core.settings import app_time_zone, audio_keep_days, keep_text_days
 from feedora.filters.hidden import purge_hidden
 from feedora.items.retention import remove_old_texts
 
@@ -89,11 +93,14 @@ def _plan_run(db: sqlite3.Connection, at: datetime) -> None:
     )
 
 
-def housekeep(db: sqlite3.Connection, now: datetime, merge_index: bool) -> None:
-    """One run, on the writer connection."""
+def housekeep(
+    db: sqlite3.Connection, audio_dir: Path, now: datetime, merge_index: bool
+) -> None:
+    """One run, on the writer connection; `audio_dir` holds the audio digests."""
     start = perf_counter()
     articles = purge_hidden(db, now)
     texts = remove_old_texts(db, now, keep_text_days(db))
+    audio = remove_old_audio(db, audio_dir, now, audio_keep_days(db))
     sessions = delete_expired_sessions(db, now)
     if merge_index:
         db.execute("INSERT INTO items_fts (items_fts) VALUES ('optimize')")
@@ -103,6 +110,7 @@ def housekeep(db: sqlite3.Connection, now: datetime, merge_index: bool) -> None:
     fields = {
         "purged_articles": articles,
         "removed_texts": texts,
+        "removed_audio": audio,
         "expired_sessions": sessions,
         "merged_index": merge_index,
         "ms": round((perf_counter() - start) * 1000),
@@ -140,7 +148,10 @@ class HousekeepingLoop:
             return Pass(next_check=_wait(due - now), ran=False)
         # The weekday of the run as planned, so a late run is still Sunday's.
         housekeep(
-            db, now, merge_index=due.astimezone(tz).weekday() == MERGE_INDEX_WEEKDAY
+            db,
+            audio_dir(self._state.config.data_dir),
+            now,
+            merge_index=due.astimezone(tz).weekday() == MERGE_INDEX_WEEKDAY,
         )
         upcoming = next_run(now, tz)
         _plan_run(db, upcoming)

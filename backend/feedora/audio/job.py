@@ -32,17 +32,22 @@ from feedora.ai.models import read_target
 from feedora.ai.speech import AUDIO_DIR_NAME, store_whole
 from feedora.ai.tasks import AUDIO_SCRIPT, Language, answer_text
 from feedora.audio.mp3 import mp3_seconds, segments
+from feedora.audio.retention import remove_old_audio
 from feedora.core.db import db_time, transaction
 from feedora.core.jobs import Pass
 from feedora.core.problems import Problem
+from feedora.core.settings import audio_keep_days
 
 log = logging.getLogger(__name__)
 
-AUDIO_JOB = "audio"
+
+def audio_dir(data_dir: Path) -> Path:
+    """The audio digests' folder; the Speech previews are in a folder of it."""
+    return data_dir / AUDIO_DIR_NAME
 
 
 def audio_path(data_dir: Path, digest_id: int) -> Path:
-    return data_dir / AUDIO_DIR_NAME / f"{digest_id}.mp3"
+    return audio_dir(data_dir) / f"{digest_id}.mp3"
 
 
 def no_voice() -> Problem:
@@ -73,6 +78,10 @@ class AudioLoop:
         return self._state.db.writer
 
     async def run_pass(self) -> Pass:
+        # Woken by a change of Keep audio files, which applies at once.
+        db = self._db
+        folder = audio_dir(self._state.config.data_dir)
+        remove_old_audio(db, folder, datetime.now(UTC), audio_keep_days(db))
         rows = self._db.execute(
             "SELECT id, audio_job, user_id, lang, text FROM digests"
             " WHERE audio_status = 'making' ORDER BY id"
