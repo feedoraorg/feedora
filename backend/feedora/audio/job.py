@@ -2,17 +2,17 @@
 one at a time, oldest first.
 
 A digest asked for has `audio_status = 'making'` and a new `audio_job` token,
-which the job checks at each step. Its job writes the narration
-script on the text model, then speaks it segment by segment on the Speech
-model, saving `audio_progress` (the share of the calls done, the script one of
-them) after each call. Cancel sets the status to 'cancelled', which the job
-sees after its current call. A failed or cancelled job keeps no file and no
-script, and starting again first deleted the previous one; each call it
-made is in the usage. The MP3 is written whole, then the
-digest is marked ready with its script, voice and length.
+which the job checks at each step. Its job writes the narration script on the
+text model and stores it at once, unless the digest has one from before, then
+speaks it segment by segment on the Speech model, saving `audio_progress` (the
+share of the calls done, the script one of them) after each call. Cancel sets
+the status to 'cancelled', which the job sees after its current call. A failed
+or cancelled job keeps no file but keeps the script, so the transcript stays
+and starting again, or Re-create audio, speaks it without a new script call;
+each call made is in the usage. The MP3 is written whole, then the digest is
+marked ready with its voice and length.
 
-A job cut short by a restart starts again from the script, since nothing of
-it was kept."""
+A job cut short by a restart starts again with the speech of its script."""
 
 import asyncio
 import json
@@ -61,6 +61,8 @@ class _Asked:
     user_id: int
     lang: str
     text: str
+    # Written before: spoken again, with no script call.
+    script: str | None
 
 
 class _Stopped(Exception):
@@ -83,7 +85,7 @@ class AudioLoop:
         folder = audio_dir(self._state.config.data_dir)
         remove_old_audio(db, folder, datetime.now(UTC), audio_keep_days(db))
         rows = self._db.execute(
-            "SELECT id, audio_job, user_id, lang, text FROM digests"
+            "SELECT id, audio_job, user_id, lang, text, script FROM digests"
             " WHERE audio_status = 'making' ORDER BY id"
         ).fetchall()
         if not rows:
@@ -102,18 +104,23 @@ class AudioLoop:
 
     async def _make(self, asked: _Asked) -> None:
         db, state = self._db, self._state
-        script = await self._script(asked)
         target, setting = read_target(db, state.secrets, "speech")
         voice = setting.voice
         if voice is None:
             raise no_voice()
+        script = asked.script
+        written = 0
+        if script is None:
+            script = await self._script(asked)
+            written = 1
         pieces = segments(script)
         if not pieces:
             raise ProviderError("ai_bad_response", "The model wrote no script.")
-        steps = 1 + len(pieces)
-        self._progress(asked, 1 / steps)
+        steps = written + len(pieces)
+        if written:
+            self._progress(asked, 1 / steps, script)
         audio = []
-        for done, piece in enumerate(pieces, start=2):
+        for done, piece in enumerate(pieces, start=written + 1):
             audio.append(await speak(state.ai_client, db, target, piece, voice))
             self._progress(asked, done / steps)
         data = b"".join(audio)
@@ -122,11 +129,10 @@ class AudioLoop:
         with transaction(db):
             stored = db.execute(
                 "UPDATE digests SET audio_status = 'ready', audio_progress = 1,"
-                " audio_error = NULL, script = ?, voice = ?, audio_file = ?,"
+                " audio_error = NULL, voice = ?, audio_file = ?,"
                 " audio_seconds = ?, audio_created_at = ?"
                 " WHERE id = ? AND audio_job = ? AND audio_status = 'making'",
                 (
-                    script,
                     voice,
                     path.name,
                     mp3_seconds(data),
@@ -169,10 +175,16 @@ class AudioLoop:
             raise ProviderError("ai_bad_response", "The model wrote no script.")
         return script
 
-    def _progress(self, asked: _Asked, share: float) -> None:
-        """Saved after each call; raises `_Stopped` once it was cancelled,
-        started again or deleted meanwhile."""
+    def _progress(self, asked: _Asked, share: float, script: str | None = None) -> None:
+        """Saved after each call, with the script once it is written; raises
+        `_Stopped` once it was cancelled, started again or deleted meanwhile.
+        A script written then is kept all the same: it was paid for."""
         with transaction(self._db):
+            if script is not None:
+                self._db.execute(
+                    "UPDATE digests SET script = ? WHERE id = ? AND audio_job = ?",
+                    (script, asked.digest_id, asked.job),
+                )
             saved = self._db.execute(
                 "UPDATE digests SET audio_progress = ?"
                 " WHERE id = ? AND audio_job = ? AND audio_status = 'making'",

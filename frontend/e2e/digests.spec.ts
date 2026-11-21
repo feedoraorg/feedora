@@ -288,7 +288,13 @@ async function serveAudio(
 	await page.route("/api/digests/5/audio", (route) => {
 		sent.starts += 1;
 		if (start) return route.fulfill(start);
-		audio = { ...DIGEST.audio, status: "making", progress: 0 };
+		// The script stays, to be spoken again.
+		audio = {
+			...DIGEST.audio,
+			script: audio.script,
+			status: "making",
+			progress: 0,
+		};
 		return route.fulfill({ status: 202, json: audio });
 	});
 	await page.route("/api/digests/5/audio/cancel", (route) => {
@@ -355,6 +361,36 @@ test("a pruned audio digest keeps its transcript, with Re-create audio", async (
 	await audio.getByRole("button", { name: "Transcript" }).click();
 	await expect(audio.getByText("Le Parlement a voté")).toBeVisible();
 	await expectAccessibleInBothSchemes(page, { screenshot: "digest-pruned" });
+	// Made again, it keeps showing the transcript it speaks.
+	await audio.getByRole("button", { name: /Re-create audio/ }).click();
+	await expect(
+		audio.getByRole("progressbar", { name: "Making the audio digest…" }),
+	).toBeVisible();
+	await expect(audio.getByText("Le Parlement a voté")).toBeVisible();
+});
+
+test("a failed first audio keeps its transcript and offers Create again", async ({
+	page,
+}) => {
+	await serveAudio(
+		page,
+		{
+			...DIGEST.audio,
+			status: "failed",
+			error: { code: "ai_unreachable", detail: "Down.", said: null },
+			script: SCRIPT,
+		},
+		[],
+	);
+	await page.goto("/digests/5");
+	const audio = page.getByRole("region", { name: "Audio digest" });
+	await expect(
+		audio.getByRole("button", {
+			name: "Create audio digest · ~12 min · ~$0.03",
+		}),
+	).toBeVisible();
+	await audio.getByRole("button", { name: "Transcript" }).click();
+	await expect(audio.getByText("Le Parlement a voté")).toBeVisible();
 });
 
 test("an audio digest that can't start or failed says why, with a link", async ({

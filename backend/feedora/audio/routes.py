@@ -29,10 +29,12 @@ WORDS_A_MINUTE = 150
 
 
 class AudioEstimate(BaseModel):
-    # The narration's expected length: the digest's words, up to the cap.
+    # The narration's expected length: the digest's words, up to the cap, or
+    # the stored script's.
     seconds: float
     # USD: the script call (its prompt, and an answer as long as the digest)
-    # and the digest's characters at the Speech price; null when a price
+    # and the digest's characters at the Speech price, or with a stored
+    # script its characters at the Speech price alone; null when a price
     # isn't set.
     cost: float | None
 
@@ -97,6 +99,16 @@ async def estimate_audio(
     text = _text(db, session.user_id, digest_id)
     _, script = read_target(db, state.secrets, AUDIO_SCRIPT.model)
     _, speech = read_target(db, state.secrets, "speech")
+    [written] = db.execute(
+        "SELECT script FROM digests WHERE id = ?", (digest_id,)
+    ).fetchone()
+    if written is not None:
+        # Spoken again, with no script call.
+        cost = None
+        if speech.price_in is not None:
+            cost = len(written) * speech.price_in / 1e6
+        seconds = spoken_words(written) / WORDS_A_MINUTE * 60
+        return AudioEstimate(seconds=seconds, cost=cost)
     spoken = plain_text(text)
     words = min(spoken_words(spoken), SCRIPT_WORDS)
     prompt = AUDIO_SCRIPT.prompt(
@@ -124,8 +136,8 @@ async def start_audio(
     session: Annotated[Session, Depends(require_session)],
 ) -> DigestAudio:
     """Starts making the digest's audio; nothing new while it is being made.
-    Made before (Re-create audio), its file and script go first: a job that
-    then fails or is cancelled keeps none."""
+    Made before (Re-create audio), its file goes first, and its script stays
+    to be spoken again: a job that then fails or is cancelled keeps no file."""
     state = request.app.state
     db = state.db.writer
     _text(db, session.user_id, digest_id)
@@ -136,7 +148,7 @@ async def start_audio(
     with transaction(db):
         started = db.execute(
             "UPDATE digests SET audio_status = 'making', audio_progress = 0,"
-            " audio_error = NULL, audio_job = abs(random()), script = NULL,"
+            " audio_error = NULL, audio_job = abs(random()),"
             " voice = NULL, audio_file = NULL, audio_seconds = NULL,"
             " audio_created_at = NULL"
             " WHERE id = ? AND audio_status IS NOT 'making'",

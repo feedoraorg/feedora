@@ -100,7 +100,9 @@ export function DigestAudio({ digest }: { digest: Digest }) {
 		estimate.error.code === audio.error?.code;
 	const found = estimate.data;
 	const length = found ? minutesLabel(found.seconds) : null;
-	const again = audio.script !== null;
+	// Made before and deleted by Keep audio files; a kept script alone, after
+	// a failure or Cancel, is a first audio still.
+	const again = pruned;
 	const label = !length
 		? null
 		: found?.cost != null
@@ -179,7 +181,7 @@ export function DigestAudio({ digest }: { digest: Digest }) {
 						</Button>
 					</div>
 				))}
-			{audio.script && !making && (
+			{audio.script && (
 				<Disclosure title={t("digests.audio.transcript")}>
 					<div className={styles.transcript} lang={digest.lang}>
 						{audio.script}

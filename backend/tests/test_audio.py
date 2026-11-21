@@ -126,7 +126,9 @@ def test_an_audio_digest_is_scripted_spoken_in_segments_and_served(app, run, asg
     assert rows == [("audio_script", rows[0][1]), ("speech", 2_999), ("speech", 2_999)]
 
 
-def test_cancel_stops_after_the_current_call_and_keeps_nothing(app, run, asgi_get):
+def test_cancel_stops_after_the_current_call_and_keeps_only_the_script(
+    app, run, asgi_get
+):
     progress = []
 
     def cancelling(request):
@@ -154,7 +156,8 @@ def test_cancel_stops_after_the_current_call_and_keeps_nothing(app, run, asgi_ge
     assert len(provider.spoken) == 1
     # The script done, the first of two segments being spoken.
     assert progress == [(1 / 3,)]
-    assert (row, file) == ((None, None), False)
+    # The script is kept for the next start; no partial file.
+    assert (row, file) == ((SCRIPT, None), False)
     # What was spent is in the usage.
     assert [task for task, _ in rows] == ["audio_script", "speech"]
 
@@ -191,7 +194,7 @@ def test_a_failed_speech_call_fails_the_job_with_its_problem(app, run, asgi_get)
     status, audio, file = run(body)
     assert status == "failed"
     assert audio["error"]["code"] == "ai_bad_key"
-    assert (audio["script"], audio["file"], file) == (None, False, 404)
+    assert (audio["script"], audio["file"], file) == (SCRIPT, False, 404)
 
 
 def test_an_empty_script_fails_the_job(app, run, asgi_get):
@@ -294,13 +297,16 @@ def test_a_job_started_again_mid_call_gives_way_to_the_new_one(app, run, asgi_ge
 
     status, file, rows = run(body)
     assert status == "ready"
-    # The first job stopped after its call; the new one made the whole file.
+    # The first job stopped after its call; the new one spoke its script again
+    # and made the whole file.
     assert len(provider.spoken) == 3
     assert file == MP3 + MP3
-    assert [task for task, _ in rows].count("audio_script") == 2
+    assert [task for task, _ in rows].count("audio_script") == 1
 
 
-def test_creating_again_drops_the_previous_audio_even_if_it_fails(app, run, asgi_get):
+def test_creating_again_keeps_the_script_and_speaks_it_without_a_new_one(
+    app, run, asgi_get
+):
     provider = Provider()
 
     async def body(db, headers):
@@ -312,15 +318,27 @@ def test_creating_again_drops_the_previous_audio_even_if_it_fails(app, run, asgi
         provider.speak = lambda request: httpx2.Response(401, json={})
         await call(app, asgi_get, headers, f"{path}/audio", "POST")
         second = await made(db, digest_id)
-        digest = json.loads((await call(app, asgi_get, headers, path)).body)
+        failed = json.loads((await call(app, asgi_get, headers, path)).body)
         file = audio_path(app.state.config.data_dir, digest_id).exists()
-        return first, second, digest["audio"], file
+        provider.speak = None
+        estimate = await call(app, asgi_get, headers, f"{path}/audio/estimate")
+        await call(app, asgi_get, headers, f"{path}/audio", "POST")
+        third = await made(db, digest_id)
+        return (first, second, third), failed["audio"], file, estimate, usage_rows(db)
 
-    first, second, audio, file = run(body)
-    assert (first, second) == ("ready", "failed")
-    assert (audio["file"], audio["script"], audio["seconds"], file) == (
+    statuses, failed, file, estimate, rows = run(body)
+    assert statuses == ("ready", "failed", "ready")
+    # A failed new audio drops the old file but keeps the transcript.
+    assert (failed["file"], failed["script"], failed["seconds"], file) == (
         False,
-        None,
+        SCRIPT,
         None,
         False,
     )
+    # Only the first start wrote a script; the others spoke it.
+    assert [task for task, _ in rows].count("audio_script") == 1
+    # With a script: its length and its speech alone.
+    assert json.loads(estimate.body) == {
+        "seconds": 1_500 / 150 * 60,
+        "cost": len(SCRIPT) * 15 / 1e6,
+    }
