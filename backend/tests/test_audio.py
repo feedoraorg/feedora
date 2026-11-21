@@ -240,7 +240,23 @@ def test_the_estimate_counts_the_script_call_and_the_speech(app, run, asgi_get):
     estimate = run(body)
     # Capped at 3,000 words, at 150 a minute.
     assert estimate["seconds"] == 20 * 60
-    assert 23_999 * 15 / 1e6 < estimate["cost"] < 0.5
+    # The script's answer and its speech are capped the same way: half of the
+    # 23,999 characters, not all of them.
+    speech = 23_999 / 2 * 15 / 1e6
+    assert speech < estimate["cost"] < speech + 0.02
+
+
+def test_the_estimate_without_a_voice_answers_like_starting(app, run, asgi_get):
+    async def body(db, headers):
+        set_up(app, Provider(), voice=None)
+        digest_id = add_digest(db)
+        return await call(
+            app, asgi_get, headers, f"/api/digests/{digest_id}/audio/estimate"
+        )
+
+    reply = run(body)
+    assert reply.status == 409
+    assert json.loads(reply.body)["code"] == "speech_no_voice"
 
 
 def test_deleting_a_digest_deletes_its_audio(app, run, asgi_get):

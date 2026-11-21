@@ -443,3 +443,26 @@ test("an audio digest that can't start or failed says why, with a link", async (
 		}),
 	).toBeVisible();
 });
+
+test("without a voice, the audio digest offers the setup link, not a button", async ({
+	page,
+}) => {
+	const sent = await serveAudio(page, DIGEST.audio, []);
+	await page.route("/api/digests/5/audio/estimate", (route) =>
+		route.fulfill({
+			status: 409,
+			contentType: "application/problem+json",
+			body: JSON.stringify({
+				code: "speech_no_voice",
+				detail: "Choose a voice for Speech first.",
+			}),
+		}),
+	);
+	await page.goto("/digests/5");
+	const audio = page.getByRole("region", { name: "Audio digest" });
+	await expect(
+		audio.getByText("Choose a voice for Speech first.").getByRole("link"),
+	).toHaveText("AI models & usage");
+	await expect(audio.getByRole("button", { name: /audio/ })).toHaveCount(0);
+	expect(sent.starts).toBe(0);
+});

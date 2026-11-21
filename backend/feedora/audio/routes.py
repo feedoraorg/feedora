@@ -99,6 +99,9 @@ async def estimate_audio(
     text = _text(db, session.user_id, digest_id)
     _, script = read_target(db, state.secrets, AUDIO_SCRIPT.model)
     _, speech = read_target(db, state.secrets, "speech")
+    # As starting would: the page then shows the setup link, not a button.
+    if speech.voice is None:
+        raise no_voice()
     [written] = db.execute(
         "SELECT script FROM digests WHERE id = ?", (digest_id,)
     ).fetchone()
@@ -110,7 +113,11 @@ async def estimate_audio(
         seconds = spoken_words(written) / WORDS_A_MINUTE * 60
         return AudioEstimate(seconds=seconds, cost=cost)
     spoken = plain_text(text)
-    words = min(spoken_words(spoken), SCRIPT_WORDS)
+    total = spoken_words(spoken)
+    words = min(total, SCRIPT_WORDS)
+    # The script is about as long as the digest, cut at SCRIPT_WORDS: its
+    # answer and its speech shrink by that share.
+    share = words / total if total else 1.0
     prompt = AUDIO_SCRIPT.prompt(
         digest=text,
         language=output_language(db, session.user_id),
@@ -123,8 +130,8 @@ async def estimate_audio(
     if price_in is not None and price_out is not None and speech_price is not None:
         cost = (
             prompt.tokens * price_in
-            + estimate_tokens(spoken) * price_out
-            + len(spoken) * speech_price
+            + estimate_tokens(spoken) * share * price_out
+            + len(spoken) * share * speech_price
         ) / 1e6
     return AudioEstimate(seconds=words / WORDS_A_MINUTE * 60, cost=cost)
 
