@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-FROM ghcr.io/astral-sh/uv:0.13.8 AS uv
+FROM ghcr.io/astral-sh/uv:0.13.9 AS uv
 
 # Built once, on the build machine: its output is the same for every platform.
 FROM --platform=$BUILDPLATFORM node:22-trixie-slim AS frontend
