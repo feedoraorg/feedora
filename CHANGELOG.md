@@ -7,6 +7,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 ### Fixed
 
 - With OpenRouter as the Speech provider, the Speech model field now lists OpenRouter's speech models (such as `elevenlabs/eleven-v4`) with their price per 1M characters, and the voice field suggests each model's own voices. Text generation and Chat no longer list speech models. Run **Test connection** on the provider once to refresh its list.
+- Listen in the reader now reads the article's title first, then its text.
 - Deleting a digest closes the player if it's playing and forgets where it was, so a later digest doesn't start from that position.
 - The Write a digest form now says how many stories go in as headlines only when there are more than 50, as it said for stories whose text didn't fit.
 - An audio digest's script is now kept when its speech fails or is cancelled, and **Re-create audio** speaks the kept transcript again: the transcript never disappears, and making the audio again doesn't pay for a new script. The estimate then counts the speech alone.

@@ -47,7 +47,7 @@ export function startListening(key: string): boolean {
 	const root = textOf(key);
 	if (!root) return false;
 	const language = root.closest("[lang]")?.getAttribute("lang") ?? "";
-	const found = paragraphs<Element>(root, notes(), language || undefined);
+	const found = readable(root, language || undefined);
 	if (found.length === 0) return false;
 	read = found;
 	lang = language;
@@ -56,6 +56,17 @@ export function startListening(key: string): boolean {
 	// some browsers drop what is spoken right after a cancel.
 	speak(0, 0, false);
 	return true;
+}
+
+/** What Listen reads of `root`: the title it names in
+    `data-listen-title` (an element's id), if any, then its paragraphs. */
+function readable(root: Element, language?: string): Paragraph<Element>[] {
+	const id = root.getAttribute("data-listen-title");
+	const title = id ? document.getElementById(id) : null;
+	return [
+		...(title ? paragraphs<Element>(title, notes(), language) : []),
+		...paragraphs<Element>(root, notes(), language),
+	];
 }
 
 function notes() {
@@ -162,9 +173,7 @@ function highlight(index: number | null) {
 	let element: Element | undefined = read[index]?.element;
 	if (element && !element.isConnected) {
 		const root = textOf(state.key);
-		element = root
-			? paragraphs<Element>(root, notes())[index]?.element
-			: undefined;
+		element = root ? readable(root)[index]?.element : undefined;
 	}
 	element?.setAttribute("data-listening", "");
 }

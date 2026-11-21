@@ -377,6 +377,7 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 					)}
 					<h2
 						ref={title}
+						id={listen ? `${listen.key}-title` : undefined}
 						tabIndex={-1}
 						className={styles.title}
 						lang={lang}
@@ -476,6 +477,7 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 						url={item.url}
 						lang={lang}
 						listen={listen?.key}
+						listenTitle={listen ? `${listen.key}-title` : undefined}
 					/>
 				)}
 			</article>
@@ -514,6 +516,8 @@ type ArticleBodyProps = {
 	lang?: string;
 	/** Names the text for Listen (features/listen). */
 	listen?: string;
+	/** The id of the title Listen reads first. */
+	listenTitle?: string;
 };
 
 /** The article's text, rendered once: the HTML string is inserted as is, not
@@ -525,6 +529,7 @@ const ArticleBody = memo(function ArticleBody({
 	url,
 	lang,
 	listen,
+	listenTitle,
 }: ArticleBodyProps) {
 	const [module, setModule] = useState(markdownModule);
 	const [failed, setFailed] = useState(false);
@@ -645,6 +650,7 @@ const ArticleBody = memo(function ArticleBody({
 				className={styles.body}
 				// Not before it's rendered: Listen would find nothing to read.
 				data-listen={html === null ? undefined : listen}
+				data-listen-title={listenTitle}
 				lang={lang}
 				dir="auto"
 				// The renderer escapes raw HTML and keeps only safe link and image

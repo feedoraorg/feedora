@@ -252,7 +252,9 @@ async function serveArticle(page: Page) {
 	await expect(page.getByText("Un nouveau pilote arrive aussi.")).toBeVisible();
 }
 
-test("the reader's Listen and l read the article's text", async ({ page }) => {
+test("the reader's Listen and l read the article's title, then its text", async ({
+	page,
+}) => {
 	await stubSpeech(page);
 	await serveArticle(page);
 	await page
@@ -262,22 +264,26 @@ test("the reader's Listen and l read the article's text", async ({ page }) => {
 		.click();
 	const player = page.getByRole("region", { name: "Player" });
 	await expect(player.getByRole("link")).toHaveText(ITEM.title);
-	await expect(player).toContainText("Paragraph 1 of 2");
+	await expect(player).toContainText("Paragraph 1 of 3");
+	await expect(page.getByRole("heading", { name: ITEM.title })).toHaveAttribute(
+		"data-listening",
+	);
+	expect(await spoken(page)).toEqual([ITEM.title]);
+	await page.evaluate(() => window.finish());
+	await expect(player).toContainText("Paragraph 2 of 3");
 	await expect(
 		page.getByText("Le noyau consomme moins d'énergie en veille."),
 	).toHaveAttribute("data-listening");
 	expect(await spoken(page)).toEqual([
+		ITEM.title,
 		"Le noyau consomme moins d'énergie en veille.",
 	]);
 	await expectAccessibleInBothSchemes(page, { screenshot: "listen-reader" });
 	await player.getByRole("button", { name: "Close the player" }).click();
 
 	await page.keyboard.press("l");
-	await expect(player).toContainText("Paragraph 1 of 2");
-	expect(await spoken(page)).toEqual([
-		"Le noyau consomme moins d'énergie en veille.",
-		"Le noyau consomme moins d'énergie en veille.",
-	]);
+	await expect(player).toContainText("Paragraph 1 of 3");
+	expect((await spoken(page)).at(-1)).toBe(ITEM.title);
 });
 
 test("the summary card's Listen reads only the summary", async ({ page }) => {
