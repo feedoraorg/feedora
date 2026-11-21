@@ -47,9 +47,9 @@ class Estimate(BaseModel):
     # The unread articles found, then the stories they make, one article each.
     articles: int
     stories: int
-    # Of those, the stories with a text passed as their headline only (past
-    # the best 50, or the room left), and those left out, past the model's
-    # max input tokens.
+    # Of those, the stories passed as their headline only (every one past
+    # the best 50, and those whose text found no room), and those left out,
+    # past the model's max input tokens.
     headlines: int
     left_out: int
     # The prompt's size, and its cost in USD at the input price; null when it

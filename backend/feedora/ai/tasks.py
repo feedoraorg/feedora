@@ -144,7 +144,8 @@ class DigestPrompt(Prompt):
     """The articles of the stories it holds, whole, shortened or as
     headlines, in their order."""
     headlines: int = 0
-    """The stories with a text that it holds as headlines only."""
+    """The stories it holds as headlines only: every one past the best
+    `DIGEST_SECTIONS`, and those whose text found no room."""
 
 
 class LlmTask(Protocol):
@@ -326,9 +327,13 @@ class _Digest:
         for n, story in enumerate(kept):
             # A text adds at most one token more than its own estimate.
             space = min(left - 1, STORY_ARTICLE_TOKENS)
+            if n >= DIGEST_SECTIONS:
+                # Past the best: a headline, its text loaded or not.
+                headlines += 1
+                continue
             if story.text is None:
                 continue
-            if n >= DIGEST_SECTIONS or space < STORY_MIN_TOKENS:
+            if space < STORY_MIN_TOKENS:
                 headlines += 1
                 continue
             text, _ = _fit(unlinked(_data(story.text)), space)

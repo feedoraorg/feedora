@@ -497,6 +497,17 @@ def test_digest_stories_past_the_limit_are_headlines_then_left_out():
     assert 0 < len(few.covered) < 40 and few.headlines == len(few.covered)
 
 
+def test_digest_stories_past_the_best_50_count_as_headlines_without_a_text():
+    # As the selection gives them: a text loaded for the best 50 only.
+    stories = [
+        _story(n, "Le texte" if n <= tasks.DIGEST_SECTIONS else None)
+        for n in range(1, 61)
+    ]
+    prompt = _digest(stories, max_input_tokens=100_000)
+    assert len(prompt.covered) == 60
+    assert prompt.headlines == 10
+
+
 def test_a_digest_refuses_a_limit_without_room_for_one_headline():
     with pytest.raises(tasks.LimitTooSmall) as refused:
         _digest(max_input_tokens=DIGEST.max_output_tokens + 100)
