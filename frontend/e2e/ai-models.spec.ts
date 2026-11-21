@@ -523,6 +523,70 @@ test("Speech takes a model, a voice and a price per character, with a Preview", 
 	await expectAccessibleInBothSchemes(page, { screenshot: "speech" });
 });
 
+test("Speech lists the speech models, with their voices and price", async ({
+	page,
+}) => {
+	let sent: Awaited<ReturnType<typeof serveModels>> = [];
+	const { section } = await open(
+		page,
+		{},
+		{
+			serve: async () => {
+				sent = await serveModels(page);
+				// OpenRouter says what each model answers with; registered last,
+				// this route answers in place of the short list.
+				await page.route("/api/providers/1/models", (route) =>
+					route.fulfill({
+						json: {
+							fetched_at: null,
+							models: [
+								{
+									id: "elevenlabs/eleven-v4",
+									context_length: null,
+									price_in: 80,
+									price_out: 0,
+									outputs: ["speech"],
+									voices: ["george", "sarah"],
+								},
+								{
+									id: "openai/gpt-5-mini",
+									context_length: 400_000,
+									price_in: 0.25,
+									price_out: 2,
+									outputs: ["text"],
+									voices: [],
+								},
+							],
+						},
+					}),
+				);
+			},
+		},
+	);
+	const text = section.getByRole("region", { name: "Text generation" });
+	await text.getByRole("button", { name: /Provider/ }).click();
+	await page.getByRole("option", { name: "OpenAI" }).click();
+	(await modelBox(page, text)).click();
+	await expect(page.getByRole("option")).toHaveText(["openai/gpt-5-mini"]);
+	await page.keyboard.press("Escape");
+
+	const speech = section.getByRole("region", { name: "Speech" });
+	await speech.getByRole("button", { name: /Provider/ }).click();
+	await page.getByRole("option", { name: "OpenAI" }).click();
+	await (await modelBox(page, speech)).click();
+	await expect(page.getByRole("option")).toHaveText(["elevenlabs/eleven-v4"]);
+	await page.getByRole("option", { name: "elevenlabs/eleven-v4" }).click();
+	await expect
+		.poll(() => sent.at(-1)?.body)
+		.toMatchObject({
+			model: "elevenlabs/eleven-v4",
+			price_in: 80,
+			voice: "george",
+		});
+	await (await modelBox(page, speech, "Voice")).click();
+	await expect(page.getByRole("option")).toHaveText(["george", "sarah"]);
+});
+
 test("a suggestion picked with the keyboard is saved once", async ({
 	page,
 }) => {

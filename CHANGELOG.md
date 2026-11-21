@@ -4,6 +4,10 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 ## Unreleased
 
+### Fixed
+
+- With OpenRouter as the Speech provider, the Speech model field now lists OpenRouter's speech models (such as `elevenlabs/eleven-v4`) with their price per 1M characters, and the voice field suggests each model's own voices. Text generation and Chat no longer list speech models. Run **Test connection** on the provider once to refresh its list.
+
 ## 0.4.0 - 2026-11-21
 
 ### Added

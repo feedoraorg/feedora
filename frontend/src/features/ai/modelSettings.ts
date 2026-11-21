@@ -49,9 +49,15 @@ export const ELEVENLABS_VOICES = [
 	"will",
 ];
 
-/** The voices known for a speech model: ElevenLabs' for an `elevenlabs/`
-    one, OpenAI's for OpenAI's speech models, else none (any name works). */
-export function voicesFor(model: string | null): readonly string[] {
+/** The voices known for a speech model: the ones its provider lists, else
+    ElevenLabs' for an `elevenlabs/` one, OpenAI's for OpenAI's speech
+    models, else none (any name works). */
+export function voicesFor(
+	model: string | null,
+	models: readonly Model[] = [],
+): readonly string[] {
+	const listed = models.find((entry) => entry.id === model?.trim())?.voices;
+	if (listed?.length) return listed;
 	const id = (model ?? "").trim().toLowerCase();
 	if (id.startsWith("elevenlabs/")) return ELEVENLABS_VOICES;
 	if (/^(openai\/)?(tts-|gpt-[^/]*tts)/.test(id)) return OPENAI_VOICES;
@@ -78,27 +84,43 @@ export function withModel(
 }
 
 /** The whole Speech setting with `model` in place. Its price is per 1M
-    characters, which model lists don't give: a new model starts without
+    characters: a list's price per input token is one only for a model
+    listed as a speech one with an output price of 0 (OpenRouter puts a
+    rate per second there, and an unknown one is unknown); otherwise the new model starts without
     one. The voice stays unless it is one of the old model's known voices
     that the new one doesn't have; then, and when there is none, the new
     model's first known voice is picked. */
 export function withSpeechModel(
 	setting: ModelSetting,
 	model: string,
+	models: readonly Model[] = [],
 ): ModelSettingChange {
 	const id = model.trim();
-	const known = voicesFor(id);
+	const listed = models.find((entry) => entry.id === id);
+	const perCharacter =
+		listed?.outputs?.includes("speech") && listed.price_out === 0;
+	const known = voicesFor(id, models);
 	const kept =
 		setting.voice !== null &&
 		(known.includes(setting.voice) ||
-			!voicesFor(setting.model).includes(setting.voice));
+			!voicesFor(setting.model, models).includes(setting.voice));
 	const { max_input_tokens: _limit, ...rest } = setting;
 	return {
 		...rest,
 		model: id,
-		price_in: null,
+		price_in: perCharacter ? (listed?.price_in ?? null) : null,
 		voice: kept ? setting.voice : (known[0] ?? setting.voice),
 	};
+}
+
+/** The listed models a setting can use: speech ones for Speech, text ones
+    for the others, and those whose provider doesn't say for all. */
+export function modelsFor(
+	models: readonly Model[],
+	kind: "text" | "chat" | "speech",
+): Model[] {
+	const output = kind === "speech" ? "speech" : "text";
+	return models.filter((model) => model.outputs?.includes(output) ?? true);
 }
 
 /** The listed models whose id contains `input`, whatever its case. */

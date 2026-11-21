@@ -57,11 +57,20 @@ def refused(handler) -> ProviderError:
         (
             "openrouter",
             [
+                # A speech model: its price is per character, its voices
+                # listed once each.
+                ModelInfo(
+                    "elevenlabs/eleven-v4",
+                    price_in=80.0,
+                    price_out=0.0,
+                    outputs=("speech",),
+                    voices=("george", "sarah", "adam"),
+                ),
                 # Variable prices (-1) are unknown; free models cost 0.
                 ModelInfo(
                     "mistralai/mistral-small-3.2-24b-instruct:free", 131072, 0.0, 0.0
                 ),
-                ModelInfo("openai/gpt-4.1-mini", 1047576, 0.4, 1.6),
+                ModelInfo("openai/gpt-4.1-mini", 1047576, 0.4, 1.6, outputs=("text",)),
                 ModelInfo("openrouter/auto", 2000000),
             ],
         ),
@@ -267,17 +276,57 @@ def test_testing_a_provider_keeps_its_model_list(run, app, asgi_get):
 
     before, tested, after = run(body)
     assert before[:2] == (200, {"fetched_at": None, "models": []})
-    assert tested[:2] == (200, {"models": 3})
+    assert tested[:2] == (200, {"models": 4})
     status, models, _ = after
     assert status == 200
     assert datetime.fromisoformat(models["fetched_at"]).tzinfo is not None
-    assert models["models"][1] == {
+    assert models["models"][0] == {
+        "id": "elevenlabs/eleven-v4",
+        "context_length": None,
+        "price_in": 80.0,
+        "price_out": 0.0,
+        "outputs": ["speech"],
+        "voices": ["george", "sarah", "adam"],
+    }
+    assert models["models"][2] == {
         "id": "openai/gpt-4.1-mini",
         "context_length": 1047576,
         "price_in": 0.4,
         "price_out": 1.6,
+        "outputs": ["text"],
+        "voices": [],
     }
     assert seen == [f"Bearer {KEY}"]
+
+
+def test_a_list_kept_before_output_kinds_reads_them_as_unknown(run, app, asgi_get):
+    async def body(db, headers):
+        provider_id = provider(db, app.state.secrets)
+        with transaction(db):
+            db.execute(
+                "UPDATE providers SET models_json = ?, models_fetched_at = ?"
+                " WHERE id = ?",
+                (
+                    '[{"id":"tts-1","context_length":null,'
+                    '"price_in":null,"price_out":null}]',
+                    "2026-11-20 10:00:00",
+                    provider_id,
+                ),
+            )
+        return await send(app, asgi_get, headers, "GET", f"{BASE}/{provider_id}/models")
+
+    status, models, _ = run(body)
+    assert status == 200
+    assert models["models"] == [
+        {
+            "id": "tts-1",
+            "context_length": None,
+            "price_in": None,
+            "price_out": None,
+            "outputs": None,
+            "voices": [],
+        }
+    ]
 
 
 def test_a_failed_test_keeps_the_previous_list_and_answers_the_error(
@@ -529,3 +578,43 @@ def test_other_hosts_have_no_key_check():
 
     listing(handler)
     assert [request.url.path for request in requests] == ["/v1/models"]
+
+
+def test_openrouter_is_asked_for_its_speech_models_too():
+    # Recorded behaviour: OpenRouter's `/models` lists only text models unless
+    # asked for other output kinds.
+    requests = []
+
+    def handler(request):
+        requests.append(request)
+        return httpx2.Response(200, content=recorded("openrouter"))
+
+    listing(handler, "https://openrouter.ai/api/v1")
+    assert requests[-1].url.query == b"output_modalities=text,speech"
+
+    requests.clear()
+    listing(handler)
+    assert not requests[-1].url.params
+
+
+@pytest.mark.parametrize(
+    ("entry", "outputs", "voices"),
+    [
+        (
+            {"architecture": {"output_modalities": ["Text", " ", "text"]}},
+            ("text",),
+            (),
+        ),
+        ({"architecture": {"output_modalities": "speech"}}, None, ()),
+        ({"architecture": None, "supported_voices": None}, None, ()),
+        ({"supported_voices": ["v"] * 3 + [f"v{n}" for n in range(300)]}, None, None),
+        ({"supported_voices": ["x" * 101, " nova "]}, None, ("nova",)),
+    ],
+)
+def test_odd_output_kinds_and_voices_are_tolerated(entry, outputs, voices):
+    (model,) = listing(answering(json.dumps({"data": [{"id": "m", **entry}]}).encode()))
+    assert model.outputs == outputs
+    if voices is None:
+        assert len(model.voices) == 200 and model.voices[0] == "v"
+    else:
+        assert model.voices == voices

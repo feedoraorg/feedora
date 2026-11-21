@@ -24,6 +24,7 @@ import { isNetworkError } from "../status/status";
 import {
 	MIN_INPUT_TOKENS,
 	matchingModels,
+	modelsFor,
 	parseExtraJson,
 	parsePrice,
 	parseTokens,
@@ -166,18 +167,23 @@ export function ModelSettingGroup({
 						// Another provider lists other models.
 						key={providerId}
 						providerId={providerId}
+						kind={kind}
 						stored={picked === null ? (setting.model ?? "") : ""}
 						onCommit={(model, models) => {
 							const chosen = { ...setting, provider_id: providerId };
 							onSave(
 								kind === "speech"
-									? withSpeechModel(chosen, model)
+									? withSpeechModel(chosen, model, models)
 									: withModel(chosen, model, models),
 							);
 						}}
 					/>
 					{picked === null && kind === "speech" && (
-						<SpeechFields setting={setting} onSave={whole} />
+						<SpeechFields
+							setting={setting}
+							providerId={providerId}
+							onSave={whole}
+						/>
 					)}
 					{picked === null && kind !== "speech" && (
 						<>
@@ -233,15 +239,18 @@ export function ModelSettingGroup({
 /** The voice, the price per 1M characters, the extra JSON and Preview. */
 function SpeechFields({
 	setting,
+	providerId,
 	onSave,
 }: {
 	setting: ModelSetting;
+	providerId: number;
 	onSave: (change: Partial<ModelSettingChange>) => void;
 }) {
 	const stored = setting.voice ?? "";
 	const { text, setText, isLeft, leave } = useDraft(stored);
 	const typed = text.trim().toLowerCase();
-	const voices = voicesFor(setting.model).filter(
+	const models = useModelList(providerId).data?.models ?? [];
+	const voices = voicesFor(setting.model, models).filter(
 		(voice) => text === stored || voice.includes(typed),
 	);
 	return (
@@ -347,22 +356,17 @@ function stop(player: HTMLAudioElement | null) {
     or any name. */
 function ModelField({
 	providerId,
+	kind,
 	stored,
 	onCommit,
 }: {
 	providerId: number;
+	kind: Kind;
 	stored: string;
 	onCommit: (model: string, models: Model[]) => void;
 }) {
-	const listed = useQuery({
-		queryKey: ["providers", providerId, "models"],
-		queryFn: ({ signal }) =>
-			api("get", "/api/providers/{provider_id}/models", {
-				signal,
-				path: { provider_id: providerId },
-			}),
-	});
-	const models = listed.data?.models ?? [];
+	const listed = useModelList(providerId);
+	const models = modelsFor(listed.data?.models ?? [], kind);
 	const { text: value, setText: setValue, isLeft, leave } = useDraft(stored);
 	const isMissing = isLeft && !value.trim();
 	return (
@@ -388,6 +392,18 @@ function ModelField({
 			clearLabel={t("models.clearModel")}
 		/>
 	);
+}
+
+/** The provider's model list as its last test kept it. */
+function useModelList(providerId: number) {
+	return useQuery({
+		queryKey: ["providers", providerId, "models"],
+		queryFn: ({ signal }) =>
+			api("get", "/api/providers/{provider_id}/models", {
+				signal,
+				path: { provider_id: providerId },
+			}),
+	});
 }
 
 /** What a field shows: the stored text until it is edited, and again once

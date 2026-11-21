@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 import type { ModelSetting } from "../../lib/apiTypes";
 import {
 	matchingModels,
+	modelsFor,
 	parseExtraJson,
 	parsePrice,
 	parseTokens,
@@ -108,7 +109,7 @@ test("a new speech model keeps the voice unless it belonged to the old model", (
 	expect(withSpeechModel(speech, " tts-1-hd ")).toMatchObject({
 		model: "tts-1-hd",
 		voice: "nova",
-		// Model lists price per token, not per character.
+		// Not listed: no price per character.
 		price_in: null,
 	});
 	expect(withSpeechModel(speech, "elevenlabs/eleven-v3").voice).toBe("adam");
@@ -133,4 +134,77 @@ test("speech's extra JSON can't set the fields of a speech request", () => {
 			error: "reserved",
 		});
 	}
+});
+
+const LISTED = [
+	{
+		id: "elevenlabs/eleven-v4",
+		context_length: null,
+		price_in: 80,
+		price_out: 0,
+		outputs: ["speech"],
+		voices: ["george", "sarah"],
+	},
+	{
+		id: "bytedance-seed/seed-audio-1-0",
+		context_length: null,
+		price_in: 0,
+		price_out: 2500,
+		outputs: ["speech"],
+		voices: [],
+	},
+	{
+		id: "openai/gpt-5-mini",
+		context_length: 400_000,
+		price_in: 0.25,
+		price_out: 2,
+		outputs: ["text"],
+		voices: [],
+	},
+	// A list that doesn't say what a model answers with.
+	{ id: "tts-1", context_length: null, price_in: null, price_out: null },
+];
+
+test("each setting lists the models that fit it, and those that don't say", () => {
+	expect(modelsFor(LISTED, "speech").map((m) => m.id)).toEqual([
+		"elevenlabs/eleven-v4",
+		"bytedance-seed/seed-audio-1-0",
+		"tts-1",
+	]);
+	for (const kind of ["text", "chat"] as const) {
+		expect(modelsFor(LISTED, kind).map((m) => m.id)).toEqual([
+			"openai/gpt-5-mini",
+			"tts-1",
+		]);
+	}
+});
+
+test("a listed speech model brings its voices and its price per character", () => {
+	expect(voicesFor("elevenlabs/eleven-v4", LISTED)).toEqual([
+		"george",
+		"sarah",
+	]);
+	// Listed without voices: the known ones.
+	expect(voicesFor("tts-1", LISTED)).toContain("alloy");
+	const speech = { ...SETTING, model: "tts-1", voice: "nova", price_in: 15 };
+	expect(withSpeechModel(speech, "elevenlabs/eleven-v4", LISTED)).toMatchObject(
+		{ price_in: 80, voice: "george" },
+	);
+	// Priced by the second, or not listed as speech: no price.
+	expect(
+		withSpeechModel(speech, "bytedance-seed/seed-audio-1-0", LISTED).price_in,
+	).toBe(null);
+	expect(withSpeechModel(speech, "tts-1", LISTED).price_in).toBe(null);
+	const variable = [
+		{
+			id: "elevenlabs/eleven-v4",
+			context_length: null,
+			price_in: 0,
+			price_out: null,
+			outputs: ["speech"],
+		},
+	];
+	expect(
+		withSpeechModel(speech, "elevenlabs/eleven-v4", variable).price_in,
+	).toBe(null);
 });

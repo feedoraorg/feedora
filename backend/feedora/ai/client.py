@@ -32,6 +32,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from typing import Any
+from urllib.parse import urlencode
 
 import httpx2
 
@@ -57,8 +58,16 @@ ANTHROPIC_VERSION = "2023-06-01"
 # under the base URL, that refuses a wrong key (401), checked before the list so
 # that a test catches it. OpenRouter's `/key` describes the key it is sent.
 KEY_CHECKS = {"openrouter.ai": "/key"}
+# Hosts whose model list needs a query to hold more than text models:
+# OpenRouter lists only those by default, so its speech models went missing.
+MODEL_QUERIES = {"openrouter.ai": {"output_modalities": "text,speech"}}
 MAX_MODELS = 5000
 MAX_MODEL_ID_LENGTH = 500
+# A model's output kinds and listed voices, as kept (OpenRouter's speech
+# models list tens of voices).
+MAX_OUTPUTS = 10
+MAX_VOICES = 200
+MAX_NAME_LENGTH = 100
 # From the request to the first text, then between two chunks (§11.1). There
 # is no overall cap.
 FIRST_TOKEN_TIMEOUT = 120.0
@@ -130,6 +139,11 @@ class ModelInfo:
     # USD per 1M input and output tokens, when the provider reports them.
     price_in: float | None = None
     price_out: float | None = None
+    # What it answers with ("text", "speech", ...), when the provider says;
+    # unknown, it may be used for anything.
+    outputs: tuple[str, ...] | None = None
+    # The voices of a speech model, when the provider lists them.
+    voices: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -184,8 +198,11 @@ class Client:
         """`GET {base}/models`, by id, following Anthropic's pages, after the
         key check of a host in `KEY_CHECKS`."""
         models: dict[str, ModelInfo] = {}
-        url = f"{base_url}/models"
         host = httpx2.URL(base_url).host
+        url = f"{base_url}/models"
+        if (query := MODEL_QUERIES.get(host)) is not None:
+            # The comma kept as is, as OpenRouter documents it.
+            url = f"{url}?{urlencode(query, safe=',')}"
         headers = {"Accept": "application/json"}
         if host == ANTHROPIC_HOST:
             headers["anthropic-version"] = ANTHROPIC_VERSION
@@ -694,12 +711,32 @@ def _model(entry: Any) -> ModelInfo | None:
     # OpenRouter's pricing holds USD per token, as strings.
     pricing = entry.get("pricing")
     pricing = pricing if isinstance(pricing, dict) else {}
+    architecture = entry.get("architecture")
+    outputs = (
+        _names(architecture.get("output_modalities"), MAX_OUTPUTS, lower=True)
+        if isinstance(architecture, dict)
+        else ()
+    )
     return ModelInfo(
         id=model_id,
         context_length=_context_length(entry),
         price_in=_price(pricing.get("prompt")),
         price_out=_price(pricing.get("completion")),
+        outputs=outputs or None,
+        voices=_names(entry.get("supported_voices"), MAX_VOICES),
     )
+
+
+def _names(value: Any, cap: int, lower: bool = False) -> tuple[str, ...]:
+    """The distinct non-empty strings of a list, in order, up to `cap`."""
+    if not isinstance(value, list):
+        return ()
+    names = dict.fromkeys(
+        name.strip().lower() if lower else name.strip()
+        for name in value
+        if isinstance(name, str) and 0 < len(name.strip()) <= MAX_NAME_LENGTH
+    )
+    return tuple(names)[:cap]
 
 
 def _context_length(entry: dict) -> int | None:

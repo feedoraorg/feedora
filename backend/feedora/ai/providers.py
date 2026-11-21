@@ -242,6 +242,11 @@ class Model(BaseModel):
     # USD per 1M input and output tokens; null when the provider doesn't report them.
     price_in: float | None
     price_out: float | None
+    # What it answers with ("text", "speech", ...); null when the provider
+    # doesn't say, or the list was kept before Feedora read it.
+    outputs: list[str] | None = None
+    # A speech model's voices, when the provider lists them.
+    voices: list[str] = []
 
 
 class Models(BaseModel):

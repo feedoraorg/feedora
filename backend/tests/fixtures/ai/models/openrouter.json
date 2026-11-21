@@ -24,6 +24,16 @@
       "context_length": 2000000,
       "pricing": {"prompt": "-1", "completion": "-1"},
       "top_provider": {"context_length": null, "is_moderated": false}
+    },
+    {
+      "id": "elevenlabs/eleven-v4",
+      "name": "ElevenLabs: Eleven v4",
+      "context_length": 0,
+      "architecture": {"modality": "text->speech", "input_modalities": ["text"], "output_modalities": ["speech"], "tokenizer": "Other", "instruct_type": null},
+      "pricing": {"prompt": "0.00008", "completion": "0"},
+      "supported_parameters": [],
+      "supported_voices": ["george", "sarah", "adam", "", 42, "george"],
+      "endpoints": ["/api/v1/audio/speech"]
     }
   ]
 }

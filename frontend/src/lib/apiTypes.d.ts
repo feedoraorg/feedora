@@ -342,6 +342,8 @@ export type Model = {
 	context_length: number | null;
 	price_in: number | null;
 	price_out: number | null;
+	outputs?: string[] | null;
+	voices?: string[];
 };
 
 export type ModelSetting = {
