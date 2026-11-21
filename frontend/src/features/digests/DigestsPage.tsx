@@ -264,14 +264,19 @@ function DigestView({ id, header }: { id: number; header: PageHeader }) {
 	const items = useMemo(() => new Set(digest.data?.items), [digest.data]);
 	const home = { view: "digests", id: null, source: null } as const;
 
+	const top = useRef<HTMLDivElement>(null);
 	const actions = useRef<HTMLDivElement>(null);
-	// Once the pressed Mark these as read is gone, Delete takes the focus.
-	const [refocus, setRefocus] = useState(false);
+	// Once the pressed Mark these as read is gone, the next button where it
+	// was takes the focus: Listen at the top, Delete at the end.
+	const [refocus, setRefocus] = useState<"top" | "end" | null>(null);
 	const unread = digest.data?.unread;
 	useEffect(() => {
 		if (!refocus || unread !== 0) return;
-		setRefocus(false);
-		actions.current?.querySelector("button")?.focus();
+		setRefocus(null);
+		const near = refocus === "top" ? top.current : null;
+		(
+			near?.querySelector("button") ?? actions.current?.querySelector("button")
+		)?.focus();
 	}, [refocus, unread]);
 	const marked = (ids: readonly number[], read: boolean) => {
 		patchItems(queryClient, ids, { read });
@@ -295,14 +300,14 @@ function DigestView({ id, header }: { id: number; header: PageHeader }) {
 		onError: failed(t("list.markAll.undoFailed")),
 	});
 	const markRead = useMutation({
-		mutationFn: () =>
+		mutationFn: (_from: "top" | "end") =>
 			api("post", "/api/digests/{digest_id}/mark-read", {
 				path: { digest_id: id },
 			}),
 		networkMode: "always",
-		onSuccess: ({ ids }) => {
+		onSuccess: ({ ids }, from) => {
 			marked(ids, true);
-			setRefocus(true);
+			setRefocus(from);
 			if (ids.length === 0) return showToast(t("list.markAll.none"));
 			showToast(plural("list.markAll.done", ids.length), {
 				onUndo: () => undo.mutate(ids),
@@ -347,13 +352,21 @@ function DigestView({ id, header }: { id: number; header: PageHeader }) {
 					<article aria-label={scopeLabel(data)}>
 						<h2 className={styles.title}>{scopeLabel(data)}</h2>
 						<p className={styles.muted}>{meta(data, timeZone, locale)}</p>
-						<div className={styles.actions}>
+						<div className={styles.actions} ref={top}>
 							<ListenButton
 								listenKey={`digest-${data.id}`}
 								title={scopeLabel(data)}
 								href={`/digests/${data.id}`}
 								unavailableClassName={styles.muted}
 							/>
+							{data.unread > 0 && (
+								<Button
+									isDisabled={markRead.isPending}
+									onPress={() => markRead.mutate("top")}
+								>
+									{plural("digests.markRead", data.unread)}
+								</Button>
+							)}
 						</div>
 						<DigestAudio digest={data} />
 						<RenderedMarkdown
@@ -369,7 +382,7 @@ function DigestView({ id, header }: { id: number; header: PageHeader }) {
 								<Button
 									variant="primary"
 									isDisabled={markRead.isPending}
-									onPress={() => markRead.mutate()}
+									onPress={() => markRead.mutate("end")}
 								>
 									{plural("digests.markRead", data.unread)}
 								</Button>

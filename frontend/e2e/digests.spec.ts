@@ -212,9 +212,12 @@ test("a source's digest is written, read, marked read and deleted", async ({
 	).toBeVisible();
 	await page.goBack();
 
-	await digest
-		.getByRole("button", { name: "Mark these 2 articles as read" })
-		.click();
+	// At the top, next to Listen, and again at the end.
+	const markRead = digest.getByRole("button", {
+		name: "Mark these 2 articles as read",
+	});
+	await expect(markRead).toHaveCount(2);
+	await markRead.last().click();
 	await expect(page.getByText("Marked 2 articles as read")).toBeVisible();
 	// The pressed button is gone; the focus moves on to Delete.
 	await expect(digest.getByRole("button", { name: "Delete" })).toBeFocused();
@@ -232,6 +235,25 @@ test("a source's digest is written, read, marked read and deleted", async ({
 	await expect(past.getByRole("link")).toHaveText([
 		"Stream (all sources) · 3 days",
 	]);
+});
+
+test("Mark these as read at the top keeps the focus there", async ({
+	page,
+}) => {
+	const sent = await serve(page);
+	await page.goto("/digests/5");
+	const digest = page.getByRole("article", { name: "Le Monde · 1 day" });
+	await digest
+		.getByRole("button", { name: "Mark these 2 articles as read" })
+		.first()
+		.click();
+	await expect(page.getByText("Marked 2 articles as read")).toBeVisible();
+	expect(sent.marked).toBe(1);
+	await expect(digest.getByRole("button", { name: /Mark these/ })).toHaveCount(
+		0,
+	);
+	// Listen, beside it, takes the focus, not Delete far below.
+	await expect(digest.getByRole("button", { name: "Listen" })).toBeFocused();
 });
 
 test("a source that no longer exists falls back to the Stream", async ({

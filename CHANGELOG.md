@@ -4,6 +4,10 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 ## Unreleased
 
+### Changed
+
+- A digest has **Mark these N as read** at its top too, next to **Listen**, so a long digest can be marked read without scrolling to its end.
+
 ### Fixed
 
 - With OpenRouter as the Speech provider, the Speech model field now lists OpenRouter's speech models (such as `elevenlabs/eleven-v4`) with their price per 1M characters, and the voice field suggests each model's own voices. Text generation and Chat no longer list speech models. Run **Test connection** on the provider once to refresh its list.
