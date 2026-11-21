@@ -17,6 +17,8 @@ import { showToast } from "../../ui/toasts";
 import { formatUsd } from "../ai/usage";
 import { patchItems } from "../list/items";
 import { ListenButton } from "../listen/ListenButton";
+import { closePlayer, usePlaying } from "../player/player";
+import { clearPosition } from "../player/position";
 import { RenderedMarkdown } from "../reader/RenderedMarkdown";
 import type { PageHeader } from "../settings/SettingsPage";
 import { sourceName } from "../sources/sources";
@@ -257,6 +259,7 @@ function DigestView({ id, header }: { id: number; header: PageHeader }) {
 	const { locale } = useLocale();
 	const timeZone = useStatus().data?.time_zone ?? "UTC";
 	const digest = useDigest(id);
+	const playing = usePlaying();
 	const [isDeleting, setDeleting] = useState(false);
 	const items = useMemo(() => new Set(digest.data?.items), [digest.data]);
 	const home = { view: "digests", id: null, source: null } as const;
@@ -313,6 +316,10 @@ function DigestView({ id, header }: { id: number; header: PageHeader }) {
 		networkMode: "always",
 		onSuccess: () => {
 			stopWatching(id);
+			// Its audio is gone, and a new digest may take its id: its position
+			// mustn't carry over.
+			if (playing?.kind === "digest" && playing.id === id) closePlayer();
+			clearPosition(id);
 			queryClient.removeQueries({ queryKey: digestKey(id) });
 			void queryClient.invalidateQueries({ queryKey: DIGESTS_KEY });
 			showToast(t("digests.deleted"));

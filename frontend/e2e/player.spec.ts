@@ -161,3 +161,33 @@ test("another digest replaces the playing one, each keeping its position", async
 	await expect(player).toHaveCount(0);
 	await expect(play).toBeFocused();
 });
+
+test("deleting a playing digest closes the bar and forgets its position", async ({
+	page,
+}) => {
+	await serve(page);
+	await page.route("/api/digests/5", (route) =>
+		route.request().method() === "DELETE"
+			? route.fulfill({ status: 204 })
+			: route.fulfill({ json: DIGEST }),
+	);
+	await page.goto("/digests/5");
+	await page
+		.getByRole("region", { name: "Audio digest" })
+		.getByRole("button", { name: "Play" })
+		.click();
+	const player = page.getByRole("region", { name: "Player" });
+	await player.getByRole("button", { name: "Forward 15 seconds" }).click();
+	await player.getByRole("button", { name: "Pause" }).click();
+	expect(await position(page)).toBeGreaterThanOrEqual(15);
+
+	await page.getByRole("button", { name: "Delete", exact: true }).click();
+	await page
+		.getByRole("alertdialog", { name: "Delete this digest?" })
+		.getByRole("button", { name: "Delete" })
+		.click();
+	await expect(page).toHaveURL("/digests");
+	// A new digest may take its id: it mustn't start where this one was.
+	await expect(player).toHaveCount(0);
+	expect(await position(page)).toBe(0);
+});
