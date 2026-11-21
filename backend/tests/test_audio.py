@@ -8,6 +8,8 @@ import pytest
 from test_summaries import chunks
 
 from feedora.ai.client import Client
+from feedora.ai.limits import ProviderLimits
+from feedora.audio import job
 from feedora.audio.job import audio_path
 from feedora.auth.accounts import create_account
 from feedora.core.db import db_time, transaction
@@ -342,3 +344,111 @@ def test_creating_again_keeps_the_script_and_speaks_it_without_a_new_one(
         "seconds": 1_500 / 150 * 60,
         "cost": len(SCRIPT) * 15 / 1e6,
     }
+
+
+class Clock:
+    """The audio job's sleep and the provider limits' clock, without waiting."""
+
+    def __init__(self, app, monkeypatch, on_sleep=None):
+        self.now = 1_000.0
+        self.slept = 0.0
+        self.on_sleep = on_sleep
+        app.state.ai_client.limits = ProviderLimits(clock=lambda: self.now)
+        monkeypatch.setattr(job, "_now", lambda: self.now)
+        monkeypatch.setattr(job, "_sleep", self.sleep)
+
+    async def sleep(self, seconds):
+        self.now += seconds
+        self.slept += seconds
+        if self.on_sleep:
+            self.on_sleep()
+
+
+def refusing(times, status=429, headers=None):
+    """Answers `status` the first `times` speech calls, then the MP3."""
+    calls = []
+
+    def speak(request):
+        calls.append(request)
+        if len(calls) <= times:
+            return httpx2.Response(status, json={}, headers=headers or {})
+        return httpx2.Response(200, content=MP3, headers={"Content-Type": "audio/mpeg"})
+
+    return speak
+
+
+@pytest.mark.parametrize(
+    ("status", "headers", "waited"),
+    [(429, {"Retry-After": "7"}, 7), (429, None, 5), (503, None, 5)],
+)
+def test_a_rate_limit_or_server_error_is_waited_out_and_tried_again(
+    app, run, asgi_get, monkeypatch, status, headers, waited
+):
+    provider = Provider(speak=refusing(1, status, headers))
+
+    async def body(db, headers_):
+        set_up(app, provider)
+        clock = Clock(app, monkeypatch)
+        digest_id = add_digest(db)
+        await call(app, asgi_get, headers_, f"/api/digests/{digest_id}/audio", "POST")
+        return await made(db, digest_id), clock.slept
+
+    status_, slept = run(body)
+    assert status_ == "ready"
+    # The refused call, then both segments.
+    assert len(provider.spoken) == 3
+    assert slept == waited
+
+
+def test_a_fourth_refusal_fails_the_job_with_it(app, run, asgi_get, monkeypatch):
+    provider = Provider(speak=refusing(4))
+
+    async def body(db, headers):
+        set_up(app, provider)
+        Clock(app, monkeypatch)
+        digest_id = add_digest(db)
+        path = f"/api/digests/{digest_id}"
+        await call(app, asgi_get, headers, f"{path}/audio", "POST")
+        status = await made(db, digest_id)
+        digest = json.loads((await call(app, asgi_get, headers, path)).body)
+        return status, digest["audio"]
+
+    status, audio = run(body)
+    assert status == "failed"
+    assert audio["error"]["code"] == "ai_rate_limited"
+    assert len(provider.spoken) == 4
+    # The script stays for the next start.
+    assert audio["script"] == SCRIPT
+
+
+def test_cancel_during_the_wait_stops_the_job(app, run, asgi_get, monkeypatch):
+    provider = Provider(speak=refusing(1))
+
+    def cancel():
+        db = app.state.db.writer
+        with transaction(db):
+            db.execute("UPDATE digests SET audio_status = 'cancelled'")
+
+    async def body(db, headers):
+        set_up(app, provider)
+        Clock(app, monkeypatch, on_sleep=cancel)
+        digest_id = add_digest(db)
+        await call(app, asgi_get, headers, f"/api/digests/{digest_id}/audio", "POST")
+        return await made(db, digest_id)
+
+    assert run(body) == "cancelled"
+    assert len(provider.spoken) == 1
+
+
+def test_another_refusal_fails_at_once(app, run, asgi_get, monkeypatch):
+    provider = Provider(speak=refusing(1, 400))
+
+    async def body(db, headers):
+        set_up(app, provider)
+        clock = Clock(app, monkeypatch)
+        digest_id = add_digest(db)
+        await call(app, asgi_get, headers, f"/api/digests/{digest_id}/audio", "POST")
+        return await made(db, digest_id), clock.slept
+
+    assert run(body) == ("failed", 0)
+    assert len(provider.spoken) == 1

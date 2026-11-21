@@ -12,12 +12,18 @@ and starting again, or Re-create audio, speaks it without a new script call;
 each call made is in the usage. The MP3 is written whole, then the digest is
 marked ready with its voice and length.
 
+A speech call refused for a rate limit, or failing on the provider's side, is
+tried again after the provider's pause, up to 3 times, before the job fails:
+a background job can wait, and five long calls in a row meet a provider's
+limits more often than one.
+
 A job cut short by a restart starts again with the speech of its script."""
 
 import asyncio
 import json
 import logging
 import sqlite3
+import time
 from contextlib import aclosing
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -26,7 +32,7 @@ from pathlib import Path
 from starlette.datastructures import State
 
 from feedora.ai.calls import call, speak
-from feedora.ai.client import ProviderError, Usage
+from feedora.ai.client import ProviderError, Target, Usage
 from feedora.ai.language import output_language
 from feedora.ai.models import read_target
 from feedora.ai.speech import AUDIO_DIR_NAME, store_whole
@@ -39,6 +45,18 @@ from feedora.core.problems import Problem
 from feedora.core.settings import audio_keep_days
 
 log = logging.getLogger(__name__)
+
+SPEECH_TRIES = 4
+"""A speech call and up to 3 more after a rate limit or a server error."""
+RETRIED = frozenset({"ai_rate_limited", "ai_unreachable"})
+"""Worth trying again: a refusal for now, a server error or no answer."""
+SERVER_WAIT_SECONDS = 5.0
+"""The first wait after a server error, doubling; a rate limit waits for the
+provider's pause."""
+
+# Replaced in tests, with the provider limits' clock.
+_sleep = asyncio.sleep
+_now = time.monotonic
 
 
 def audio_dir(data_dir: Path) -> Path:
@@ -121,7 +139,7 @@ class AudioLoop:
             self._progress(asked, 1 / steps, script)
         audio = []
         for done, piece in enumerate(pieces, start=written + 1):
-            audio.append(await speak(state.ai_client, db, target, piece, voice))
+            audio.append(await self._speak(asked, target, piece, voice))
             self._progress(asked, done / steps)
         data = b"".join(audio)
         path = audio_path(state.config.data_dir, asked.digest_id)
@@ -174,6 +192,40 @@ class AudioLoop:
         if not script:
             raise ProviderError("ai_bad_response", "The model wrote no script.")
         return script
+
+    async def _speak(
+        self, asked: _Asked, target: Target, text: str, voice: str
+    ) -> bytes:
+        """One segment's MP3, tried again after a rate limit or a server
+        error."""
+        client = self._state.ai_client
+        for attempt in range(1, SPEECH_TRIES + 1):
+            try:
+                return await speak(client, self._db, target, text, voice)
+            except ProviderError as error:
+                if error.code not in RETRIED or attempt == SPEECH_TRIES:
+                    raise
+                # A rate limit paused the provider: its pause is the wait.
+                wait = 0.0
+                if error.code != "ai_rate_limited":
+                    wait = SERVER_WAIT_SECONDS * 2 ** (attempt - 1)
+            until = _now() + wait
+            while (
+                client.limits.paused_for(target.provider_id) is not None
+                or _now() < until
+            ):
+                await _sleep(1.0)
+                self._check(asked)
+        raise AssertionError("unreachable")
+
+    def _check(self, asked: _Asked) -> None:
+        """Raises `_Stopped` once it was cancelled, started again or deleted."""
+        if not self._db.execute(
+            "SELECT 1 FROM digests"
+            " WHERE id = ? AND audio_job = ? AND audio_status = 'making'",
+            (asked.digest_id, asked.job),
+        ).fetchone():
+            raise _Stopped
 
     def _progress(self, asked: _Asked, share: float, script: str | None = None) -> None:
         """Saved after each call, with the script once it is written; raises

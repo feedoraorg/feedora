@@ -16,6 +16,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 - The Write a digest form now says how many stories go in as headlines only when there are more than 50, as it said for stories whose text didn't fit.
 - An audio digest's script is now kept when its speech fails or is cancelled, and **Re-create audio** speaks the kept transcript again: the transcript never disappears, and making the audio again doesn't pay for a new script. The estimate then counts the speech alone.
 - A digest's **Mark these as read** now also marks the other articles of each story it covers, so the story leaves the Stream and doesn't come back in the next digest. Undo gives them all back.
+- An audio digest no longer fails on the first refusal of a speech call: after a rate limit (429) or a server error, it waits and tries that call again, up to 3 times.
 
 ## 0.4.0 - 2026-11-21
 
