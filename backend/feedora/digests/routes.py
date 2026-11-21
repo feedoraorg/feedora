@@ -213,7 +213,9 @@ async def mark_digest_read(
     request: Request,
     session: Annotated[Session, Depends(require_session)],
 ) -> MarkedItems:
-    """Mark these as read: the digest's unread, visible articles, as Mark all
+    """Mark these as read: the digest's unread, visible articles and the
+    other unread, visible articles of their stories, since a digest covers
+    one article a story and reading a row reads its story. Marked as Mark all
     as read marks them (`bulk`), so that its Undo applies. Returns the ids it
     marked."""
     db = request.app.state.db.writer
@@ -221,11 +223,15 @@ async def mark_digest_read(
     with transaction(db):
         rows = db.execute(
             "INSERT INTO item_state (user_id, item_id, read_at, read_via)"
-            " SELECT :user, i.id, :at, 'bulk' FROM digest_items d"
-            " JOIN items i ON i.id = d.item_id"
+            " SELECT :user, i.id, :at, 'bulk' FROM items i"
             " LEFT JOIN item_state s ON s.item_id = i.id AND s.user_id = :user"
-            " WHERE d.digest_id = :digest AND i.hidden_at IS NULL"
-            " AND s.read_at IS NULL"
+            " WHERE i.id IN ("
+            "SELECT item_id FROM digest_items WHERE digest_id = :digest"
+            " UNION SELECT m.id FROM digest_items d"
+            " JOIN items c ON c.id = d.item_id"
+            " JOIN items m ON m.cluster_id = c.cluster_id"
+            " WHERE d.digest_id = :digest)"
+            " AND i.hidden_at IS NULL AND s.read_at IS NULL"
             " ON CONFLICT (user_id, item_id) DO UPDATE"
             " SET read_at = excluded.read_at, read_via = excluded.read_via"
             " RETURNING item_id",

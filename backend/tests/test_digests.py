@@ -361,8 +361,55 @@ def test_mark_these_as_read_marks_the_digest_s_unread_articles(app, run, asgi_ge
 
     ids, digest, before, marked, after, again, via, missing = run(body)
     assert digest["unread"] == 3 and before[1]["unread"] == 2
-    # b and c; d was read already. Undo's `bulk`, as Mark all as read.
-    assert json.loads(marked.body) == {"ids": sorted([ids["b"], ids["c"]])}
-    assert sorted(via) == sorted([(ids["b"], "bulk"), (ids["c"], "bulk")])
+    # b with a, the rest of its story, and c; d was read already. Undo's
+    # `bulk`, as Mark all as read.
+    story = [ids["a"], ids["b"], ids["c"]]
+    assert json.loads(marked.body) == {"ids": sorted(story)}
+    assert sorted(via) == sorted((item, "bulk") for item in story)
     assert after[1]["unread"] == 0 and json.loads(again.body) == {"ids": []}
     assert missing == 404
+
+
+def test_mark_these_as_read_reads_whole_stories_and_undo_gives_them_back(
+    app, run, asgi_get
+):
+    async def body(db, headers):
+        source = add_source(db, "A")
+        covered = add_item(db, source, 1, seen=ago(2))
+        other = add_item(db, source, 2, seen=ago(30))  # past the digest's day
+        hidden = add_item(db, source, 3, seen=ago(3))
+        opened = add_item(db, source, 4, seen=ago(30))
+        story = (covered, other, hidden, opened)
+        db.execute(
+            f"UPDATE items SET cluster_id = ? WHERE id IN ({','.join('?' * 4)})",
+            (covered, *story),
+        )
+        hide(db, hidden)
+        set_up_model(app, answering("Rien."))
+        _, written = await post(app, asgi_get, headers, days=1)
+        digest = written[-1][1]["digest"]
+        path = f"/api/digests/{digest['id']}"
+        marked = await asgi_get(app, f"{path}/mark-read", headers, method="POST")
+        # Opened since, in its own right: Undo leaves it read.
+        db.execute(
+            "UPDATE item_state SET read_via = 'open' WHERE item_id = ?", (opened,)
+        )
+        undone = await asgi_get(
+            app,
+            "/api/items/mark-unread",
+            {**headers, "content-type": "application/json"},
+            method="POST",
+            content=json.dumps({"ids": json.loads(marked.body)["ids"]}).encode(),
+        )
+        unread = db.execute(
+            "SELECT i.id FROM items i LEFT JOIN item_state s ON s.item_id = i.id"
+            " WHERE s.read_at IS NULL ORDER BY i.id"
+        ).fetchall()
+        return story, digest, marked, undone, unread
+
+    (covered, other, hidden, opened), digest, marked, undone, unread = run(body)
+    assert digest["items"] == [covered]
+    # The story's other visible articles go with it; the hidden one doesn't.
+    assert json.loads(marked.body) == {"ids": sorted([covered, other, opened])}
+    assert json.loads(undone.body) == {"ids": sorted([covered, other])}
+    assert unread == [(covered,), (other,), (hidden,)]
