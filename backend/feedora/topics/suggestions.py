@@ -63,7 +63,7 @@ def uncovered(
     each source, newest first within a source; the sources start with the
     one whose newest headline is newest."""
     rows = db.execute(
-        "SELECT i.id, i.title, coalesce(i.cluster_id, i.id), i.lang FROM items i"
+        "SELECT i.id, i.title, coalesce(i.cluster_id, i.id) FROM items i"
         " WHERE i.hidden_at IS NULL AND i.first_seen_at >= :since"
         " AND (i.published_at IS NULL OR i.published_at >= :published)"
         " AND NOT EXISTS (SELECT 1 FROM item_topics t"
@@ -95,14 +95,13 @@ def uncovered(
     picked = sorted(stories.values(), key=lambda row: order[row[0]])
     sources = sources_of(db, [row[0] for row in picked])
     by_source: dict[int | None, list[Headline]] = {}
-    for item_id, title, _, lang in picked:
+    for item_id, title, _ in picked:
         [first, *_] = sources.get(item_id) or [None]
         by_source.setdefault(None if first is None else first.id, []).append(
             Headline(
                 item_id=item_id,
                 title=title,
                 source=None if first is None else first.title,
-                lang=lang,
             )
         )
     return list(_in_turn(by_source.values()))

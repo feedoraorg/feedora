@@ -5,7 +5,6 @@ output is read. Long articles are shortened here to fit the model's limit."""
 import json
 import math
 import re
-from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal, Protocol
@@ -430,13 +429,12 @@ SUGGESTION_HEADLINES = 300
 
 @dataclass(frozen=True)
 class Headline:
-    """A story no topic covers, as its headline, its source's name (none for
-    an article with no source left) and its declared language."""
+    """A story no topic covers, as its headline and its source's name (none
+    for an article with no source left)."""
 
     item_id: int
     title: str
     source: str | None
-    lang: str | None
 
 
 @dataclass(frozen=True)
@@ -514,27 +512,25 @@ class _TopicSuggestions:
         def render(kept: Sequence[Headline]) -> str:
             return prompts.render(
                 self.template,
-                languages=language_shares(kept),
                 headlines=_headlines_block(kept),
                 **variables,
             )
 
         # Counted in bytes, which the estimate rounds only once: each line and
         # its line break bound what it adds, and a new source's name what it
-        # adds to the sources line; the languages line may still grow a
-        # little, so the last lines are taken back until the whole fits.
+        # adds to the sources line; the last lines are still taken back until
+        # the whole fits.
         def size_of(text: str) -> int:
             return len(text.encode())
 
         left = room * BYTES_PER_TOKEN - size_of(render([]))
-        left -= size_of(language_shares(offered))
         kept: list[Headline] = []
         named: set[str] = set()
         for headline in offered:
             size = size_of(_headline_line(len(kept) + 1, headline)) + 1
             source = _source(headline)
             if source is not None and source not in named:
-                size += size_of(f", {source}")
+                size += size_of(f", {source}" if named else source)
             if size > left:
                 # A shorter one may still fit.
                 continue
@@ -586,31 +582,6 @@ def _answer_object(text: str) -> dict | None:
             return found
         start = text.find("{", start + 1)
     return None
-
-
-def language_shares(headlines: Sequence[Headline]) -> str:
-    """The headlines' declared languages, most used first: "fr 92%, en 8%",
-    those without one as "unknown"."""
-    counts = Counter(_primary_language(h.lang) for h in headlines)
-    if not counts:
-        return "unknown"
-    total = sum(counts.values())
-
-    def share(count: int) -> str:
-        percent = round(100 * count / total)
-        return f"{percent}%" if percent else "<1%"
-
-    known = sorted((tag for tag in counts if tag), key=lambda t: (-counts[t], t))
-    parts = [f"{tag} {share(counts[tag])}" for tag in known]
-    if "" in counts:
-        parts.append(f"unknown {share(counts[''])}")
-    return ", ".join(parts)
-
-
-def _primary_language(lang: str | None) -> str:
-    """ "fr" of "fr-FR"; empty for none, or for one too odd to be a tag."""
-    tag = re.split(r"[-_]", (lang or "").strip(), maxsplit=1)[0].lower()
-    return tag if re.fullmatch(r"[a-z]{2,8}", tag) else ""
 
 
 def _name(text: str) -> str:

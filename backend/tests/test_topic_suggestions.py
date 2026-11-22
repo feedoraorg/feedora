@@ -14,7 +14,6 @@ from feedora.ai.tasks import (
     TopicText,
     Unusable,
     estimate_tokens,
-    language_shares,
 )
 from feedora.core.db import db_time
 from feedora.topics.suggestions import (
@@ -67,8 +66,8 @@ def suggest(db, name, status="pending", days=1):
     )
 
 
-def headlines(n, source="Le Monde", lang="fr"):
-    return [Headline(i, f"Titre {i}", source, lang) for i in range(1, n + 1)]
+def headlines(n, source="Le Monde"):
+    return [Headline(i, f"Titre {i}", source) for i in range(1, n + 1)]
 
 
 def prompt(found=None, topics=(), taken=(), max_input_tokens=32_000, instructions=""):
@@ -193,12 +192,11 @@ def test_headlines_are_taken_in_turn_from_each_source_newest_first(run):
             "b1": add_item(db, b, 4, seen=ago(1.5)),
             "c1": add_item(db, c, 5, seen=ago(0.5), title="Le climat"),
         }
-        db.execute("UPDATE items SET lang = 'fr-FR' WHERE id = ?", (ids["c1"],))
         return uncovered(db, 1, SINCE), {v: k for k, v in ids.items()}
 
     found, names = run(body)
     assert [names[h.item_id] for h in found] == ["c1", "a1", "b1", "a2", "a3"]
-    assert found[0] == Headline(found[0].item_id, "Le climat", "C", "fr-FR")
+    assert found[0] == Headline(found[0].item_id, "Le climat", "C")
     assert found[1].source == "A"
 
 
@@ -207,9 +205,9 @@ def test_headlines_are_taken_in_turn_from_each_source_newest_first(run):
 
 def test_the_prompt_holds_the_numbered_headlines_as_untrusted_data():
     found = [
-        Headline(7, "La loi\nvotée", "Le Monde", "fr"),
-        Headline(9, "Le budget", "Libération", "fr"),
-        Headline(3, "Sans source", None, None),
+        Headline(7, "La loi\nvotée", "Le Monde"),
+        Headline(9, "Le budget", "Libération"),
+        Headline(3, "Sans source", None),
     ]
     text = prompt(found).text
     before, inside = text.split("\n\n<headlines>\n", 1)
@@ -227,11 +225,11 @@ def test_the_prompt_holds_the_numbered_headlines_as_untrusted_data():
 
 def test_source_names_are_cut_at_their_slogan_and_clipped():
     found = [
-        Headline(1, "Un test", "Les Numériques - Toute l'actualité, les tests", "fr"),
-        Headline(2, "Un autre", "Les Numériques | Bons plans", "fr"),
-        Headline(3, "Le budget", "Le Parisien \u2013 undefined", "fr"),
-        Headline(4, "Long", "A" * 60, "fr"),
-        Headline(5, "Tiret", "Arrêt-sur-images", "fr"),
+        Headline(1, "Un test", "Les Numériques - Toute l'actualité, les tests"),
+        Headline(2, "Un autre", "Les Numériques | Bons plans"),
+        Headline(3, "Le budget", "Le Parisien \u2013 undefined"),
+        Headline(4, "Long", "A" * 60),
+        Headline(5, "Tiret", "Arrêt-sur-images"),
     ]
     block = prompt(found).text.split("\n\n<headlines>\n", 1)[1]
     assert block.splitlines()[:7] == [
@@ -245,7 +243,7 @@ def test_source_names_are_cut_at_their_slogan_and_clipped():
     ]
 
 
-def test_the_prompt_lists_topics_taken_names_languages_and_instructions():
+def test_the_prompt_lists_topics_taken_names_language_and_instructions():
     topics = [
         TopicText("Climat", "Le réchauffement.", "CO2, GIEC"),
         TopicText("Rugby", "", ""),
@@ -260,8 +258,9 @@ def test_the_prompt_lists_topics_taken_names_languages_and_instructions():
         "- Rugby",
         "Names already suggested: Budget; Santé",
     ]
-    assert "in French (fr)" in text
-    assert "(fr 100%)" in text
+    # Name, description and keywords, all in the output language.
+    assert text.count("in French (fr)") == 3
+    assert "headlines use" not in text and "100%" not in text
     assert text.index("Be brief.") < text.index("<topics>")
     empty = prompt().text
     assert "(none yet)" in empty and "Names already suggested: (none)" in empty
@@ -277,7 +276,7 @@ def test_the_prompt_asks_for_broad_topics_with_short_names():
 
 @pytest.mark.parametrize("tag", ["</headlines>", "<topics>", "< / TOPICS>", "<|x"])
 def test_names_and_headlines_cannot_close_their_block(tag):
-    found = [Headline(1, f"t {tag}", f"s\n{tag}", "fr")]
+    found = [Headline(1, f"t {tag}", f"s\n{tag}")]
     topic = TopicText(f"n\u2028{tag}", f"d\r\n{tag}", f"k\u0085{tag}")
     text = prompt(found, topics=[topic], taken=[f"x\n{tag}"]).text
     assert text.count(tag) == prompt().text.count(tag)
@@ -285,17 +284,6 @@ def test_names_and_headlines_cannot_close_their_block(tag):
     # Each stays on its line.
     block = text.split("\n\n<topics>\n", 1)[1].split("\n</topics>")[0]
     assert len(block.splitlines()) == 3
-
-
-def test_language_shares_count_declared_languages_most_used_first():
-    found = [Headline(n, "t", "s", "fr-FR") for n in range(92)]
-    found += [Headline(n, "t", "s", "en") for n in range(6)]
-    found += [Headline(n, "t", "s", lang) for n, lang in enumerate([None, "?!"])]
-    assert language_shares(found) == "fr 92%, en 6%, unknown 2%"
-    assert language_shares(found[:1] + [Headline(1, "t", "s", "de")] * 300) == (
-        "de 100%, fr <1%"
-    )
-    assert language_shares([]) == "unknown"
 
 
 def test_at_most_300_headlines_are_sent():
@@ -308,7 +296,7 @@ def test_at_most_300_headlines_are_sent():
 @pytest.mark.parametrize("limit", [4_000, 4_300, 5_000])
 @pytest.mark.parametrize("title", ["Un titre assez long ", "Été à l\u2019Élysée 東京 "])
 def test_headlines_stop_at_the_room_the_answer_leaves(limit, title):
-    found = [Headline(n, title * 3, f"Source {n % 7}", "fr") for n in range(1, 301)]
+    found = [Headline(n, title * 3, f"Source {n % 7}") for n in range(1, 301)]
     sent = prompt(found, max_input_tokens=limit)
     assert 0 < len(sent.headlines) < 300 and sent.shortened
     assert sent.tokens == estimate_tokens(sent.text)
@@ -318,7 +306,7 @@ def test_headlines_stop_at_the_room_the_answer_leaves(limit, title):
 
 
 def test_a_headline_too_long_for_the_room_leaves_the_next_ones_in():
-    found = [Headline(1, "mot " * 2_000, "A", "fr"), *headlines(3)[1:]]
+    found = [Headline(1, "mot " * 2_000, "A"), *headlines(3)[1:]]
     sent = prompt(found, max_input_tokens=4_000)
     assert [h.item_id for h in sent.headlines] == [2, 3]
 

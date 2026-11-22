@@ -78,7 +78,7 @@ def _script(digest="## Le budget\nVoté. [Le Monde](feedora:item/3)"):
 
 def _suggestions():
     return TOPIC_SUGGESTIONS.prompt(
-        headlines=[Headline(1, "La loi", "Le Monde", "fr")],
+        headlines=[Headline(1, "La loi", "Le Monde")],
         topics=[],
         taken=[],
         language=FRENCH,

@@ -17,10 +17,9 @@ For each topic, give:
 - "name": 1 to 3 words, like a newspaper section, in ${language}. Not a
   sentence, and no details of single stories.
 - "description": one or two sentences on the whole field the topic covers,
-  not only the headlines below, in the language most of the headlines use
-  (${languages}).
+  not only the headlines below, in ${language}.
 - "keywords": words and names that articles across the field use, separated
-  by commas, in that same language.
+  by commas, in ${language}.
 - "belongs": the numbers of 3 to 5 headlines that clearly belong to it.
 - "not": the numbers of up to 3 headlines that come close but don't belong.
 
