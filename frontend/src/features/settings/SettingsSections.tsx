@@ -97,7 +97,7 @@ export function SectionContent({
 						onChange={(audio_keep_days) => onChange({ audio_keep_days })}
 					/>
 				</Group>
-				<DeviceVoices />
+				<DeviceVoices settings={settings} />
 			</>
 		);
 	}

@@ -7,12 +7,14 @@ const VOICES = [
 	{ name: "Thomas", lang: "fr-FR" },
 	{ name: "Amélie", lang: "fr-CA" },
 	{ name: "Samantha", lang: "en-US" },
+	{ name: "Anna", lang: "de-DE" },
+	{ name: "Luciana", lang: "pt-BR" },
 ];
 
-async function openAudio(page: Page) {
+async function openAudio(page: Page, settings = {}) {
 	await serveStatus(page, { time_zone: "Europe/Paris" });
 	await page.route("/api/settings", (route) =>
-		route.fulfill({ json: DEFAULT_SETTINGS }),
+		route.fulfill({ json: { ...DEFAULT_SETTINGS, ...settings } }),
 	);
 	await page.goto("/settings#audio");
 	await expect(page.getByRole("main")).toBeVisible();
@@ -33,6 +35,12 @@ test("Settings › Audio chooses a voice per language, with a Preview, and the s
 	await expect(
 		voices.getByRole("button", { name: "Browser's choice English" }),
 	).toBeVisible();
+	// Only the app's languages: no German or Portuguese row.
+	await expect(voices.getByRole("button", { name: /^Preview/ })).toHaveText([
+		"Preview",
+		"Preview",
+	]);
+	await expect(voices).not.toContainText("German");
 	await expectAccessibleInBothSchemes(page, { screenshot: "settings-voices" });
 
 	await french.click();
@@ -65,6 +73,18 @@ test("Settings › Audio chooses a voice per language, with a Preview, and the s
 		lang: "fr",
 		voice: undefined,
 	});
+});
+
+test("Device voices also offer the AI output language", async ({ page }) => {
+	await stubSpeech(page, { voices: VOICES });
+	const voices = await openAudio(page, {
+		ai_output_language: { tag: "pt-BR", name: "Portuguese (Brazil)" },
+	});
+	await expect(
+		voices.getByRole("button", { name: "Preview Portuguese" }),
+	).toBeVisible();
+	await expect(voices.getByRole("button", { name: /^Preview/ })).toHaveCount(3);
+	await expect(voices).not.toContainText("German");
 });
 
 test("without speech in the browser, Device voices says why", async ({

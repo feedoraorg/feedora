@@ -1,11 +1,13 @@
 import { useState } from "react";
 import { useLocale } from "react-aria-components";
+import type { Settings } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
 import { Button } from "../../ui/Button";
 import { Select } from "../../ui/Select";
 import { Slider } from "../../ui/Slider";
 import { canListen } from "../listen/start";
 import {
+	appLanguages,
 	byLanguage,
 	chooseVoice,
 	preview,
@@ -18,23 +20,25 @@ import {
 } from "../listen/voices";
 import { closePlayer, usePlaying } from "../player/player";
 import { speedLabel } from "../player/SpeedMenu";
+import { outputTag } from "../summary/summary";
 import { Group, Row } from "./Rows";
 import styles from "./Settings.module.css";
 
 // The Select's id for no choice: the browser's own voice.
 const BROWSER = "browser";
 
-/** Device voices (product §8): Listen's voice for each language of the
-    browser's voices, with a free Preview, and its speed, on this device. */
-export function DeviceVoices() {
+/** Device voices (product §8): Listen's voice for each of the app's
+    languages the browser has voices for, with a free Preview, and its
+    speed, on this device. */
+export function DeviceVoices({ settings }: { settings: Settings }) {
 	if (!canListen())
 		return (
 			<Group title={t("voices.title")} description={t("listen.unavailable")} />
 		);
-	return <Voices />;
+	return <Voices languages={appLanguages(outputTag(settings))} />;
 }
 
-function Voices() {
+function Voices({ languages: offered }: { languages: readonly string[] }) {
 	const voices = useVoices();
 	const [chosen, setChosen] = useState(readVoices);
 	const rate = useListenRate();
@@ -42,7 +46,7 @@ function Voices() {
 	const { locale } = useLocale();
 	const speed = speedLabel(locale);
 	const names = languageNames(locale);
-	const languages = [...byLanguage(voices)]
+	const languages = [...byLanguage(voices, offered)]
 		.map(([language, list]) => ({ language, list, name: names(language) }))
 		.sort((a, b) => a.name.localeCompare(b.name, locale));
 	const say = (language: string, voice: SpeechSynthesisVoice | undefined) => {

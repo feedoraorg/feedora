@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { LANGUAGES } from "../../lib/i18n";
 
 /** Device voices (architecture §6, §12): the voice Listen reads each
     language with, and its rate, kept in this browser only. A language is
@@ -18,14 +19,26 @@ export function languageOf(tag: string): string {
 	return tag.split(/[-_]/)[0]?.toLowerCase() ?? "";
 }
 
-/** `voices` by language, each language's sorted by name. */
+/** The languages the app offers voices for (product §8): the interface
+    catalogs' languages, so a new catalog adds its own, then the AI output
+    language `output` when it is another. */
+export function appLanguages(output: string | undefined): string[] {
+	const languages: string[] = [...LANGUAGES];
+	const extra = output === undefined ? "" : languageOf(output);
+	if (extra && !languages.includes(extra)) languages.push(extra);
+	return languages;
+}
+
+/** `voices` by language, each language's sorted by name; with `only`, the
+    voices of those languages alone. */
 export function byLanguage<V extends Voice>(
 	voices: readonly V[],
+	only?: readonly string[],
 ): Map<string, V[]> {
 	const found = new Map<string, V[]>();
 	for (const voice of voices) {
 		const language = languageOf(voice.lang);
-		if (!language) continue;
+		if (!language || (only && !only.includes(language))) continue;
 		found.set(language, [...(found.get(language) ?? []), voice]);
 	}
 	for (const list of found.values())

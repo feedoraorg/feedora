@@ -12,6 +12,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 ### Changed
 
 - A digest has **Mark these N as read** at its top too, next to **Listen**, so a long digest can be marked read without scrolling to its end.
+- Settings > Audio lists device voices only for the app's languages, English and French, plus the AI output language when it is another, instead of every language the browser has a voice for. Listen still reads other languages with the browser's own voice.
 
 ### Fixed
 

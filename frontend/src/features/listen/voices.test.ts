@@ -1,5 +1,7 @@
 import { expect, test } from "vitest";
+import { LANGUAGES } from "../../lib/i18n";
 import {
+	appLanguages,
 	byLanguage,
 	languageOf,
 	parseRate,
@@ -37,6 +39,25 @@ test("voices are grouped by language, each sorted by name", () => {
 		["fr", ["Amélie", "Thomas"]],
 		["en", ["Samantha"]],
 	]);
+});
+
+test("only the app's languages are offered: the interface ones and the output language", () => {
+	expect(appLanguages(undefined)).toEqual([...LANGUAGES]);
+	expect(appLanguages("fr")).toEqual([...LANGUAGES]);
+	expect(appLanguages("pt-BR")).toEqual([...LANGUAGES, "pt"]);
+	expect(appLanguages("zh-Hans")).toEqual([...LANGUAGES, "zh"]);
+	const voices = [
+		voice("Thomas", "fr-FR"),
+		voice("Anna", "de-DE"),
+		voice("Samantha", "en-US"),
+		voice("Luciana", "pt-BR"),
+	];
+	expect([...byLanguage(voices, appLanguages("pt-BR")).keys()]).toEqual([
+		"fr",
+		"en",
+		"pt",
+	]);
+	expect([...byLanguage(voices, ["en"]).keys()]).toEqual(["en"]);
 });
 
 test("the voice chosen for a language reads its texts, while the browser has it", () => {
