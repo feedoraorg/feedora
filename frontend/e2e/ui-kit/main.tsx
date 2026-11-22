@@ -7,6 +7,7 @@ import "../../src/styles/fonts.css";
 import "../../src/styles/global.css";
 import { Banner } from "../../src/ui/Banner";
 import { Button } from "../../src/ui/Button";
+import { Checkbox } from "../../src/ui/Checkbox";
 import { Dialog, DialogActions, DialogTrigger } from "../../src/ui/Dialog";
 import { Drawer } from "../../src/ui/Drawer";
 import { IconButton, IconLink, IconToggle } from "../../src/ui/IconButton";
@@ -205,6 +206,8 @@ function UiKit() {
 				/>
 				<Switch defaultSelected>Hide articles older than 14 days</Switch>
 				<Switch>Show unread counts</Switch>
+				<Checkbox defaultSelected>Apple unveils its new chip</Checkbox>
+				<Checkbox>Rain expected over the weekend</Checkbox>
 			</section>
 		</main>
 	);

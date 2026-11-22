@@ -41,16 +41,24 @@ export function NavLink({
 export type NavButtonProps = {
 	icon: ReactNode;
 	children: ReactNode;
-	onPress: () => void;
+	/** Shown at the end when above 0. */
+	count?: number;
+	onPress?: () => void;
 };
 
 /** A row of a navigation list that opens something in place, such as a
     dialog, instead of a page. */
-export function NavButton({ icon, children, onPress }: NavButtonProps) {
+export function NavButton({
+	icon,
+	children,
+	count = 0,
+	onPress,
+}: NavButtonProps) {
 	return (
 		<Button onPress={onPress} className={styles.link}>
 			{icon}
 			<span className={styles.name}>{children}</span>
+			{count > 0 && <span className={styles.count}>{count}</span>}
 		</Button>
 	);
 }

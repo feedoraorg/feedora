@@ -1,6 +1,7 @@
 """`GET /api/status`, polled by the frontend every 60 s. Notices join it with
 their features."""
 
+import sqlite3
 from datetime import datetime
 from importlib.metadata import version
 from typing import Annotated
@@ -49,6 +50,9 @@ class Status(BaseModel):
     # Whether the embedding model differs from the one that made the stored
     # vectors: vector features wait for `feedora reset-embeddings`.
     embedding_model_changed: bool
+    # The pending topic suggestions, for the sidebar's Suggest topics row;
+    # null while no text model is set up, which hides the row.
+    topic_suggestions: int | None
 
 
 @router.get("/status")
@@ -65,6 +69,7 @@ async def status(
         newest = newest_marker(db)
         new = counts.new_counts(db, session.user_id, after) if after else None
         changed = secret_changed_at(db)
+        suggestions = _pending_suggestions(db, session.user_id)
     return Status(
         version=VERSION,
         time_zone=app_time_zone(db, request.app.state.config).key,
@@ -79,4 +84,19 @@ async def status(
         ],
         secret_changed_at=changed,
         embedding_model_changed=request.app.state.embeddings.paused,
+        topic_suggestions=suggestions,
     )
+
+
+def _pending_suggestions(db: sqlite3.Connection, user_id: int) -> int | None:
+    has_model = db.execute(
+        "SELECT 1 FROM ai_models m JOIN providers p ON p.id = m.provider_id"
+        " WHERE m.kind = 'text' AND m.model IS NOT NULL"
+    ).fetchone()
+    if has_model is None:
+        return None
+    return db.execute(
+        "SELECT count(*) FROM topic_suggestions"
+        " WHERE user_id = ? AND status = 'pending'",
+        (user_id,),
+    ).fetchone()[0]

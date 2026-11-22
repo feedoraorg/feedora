@@ -714,6 +714,7 @@ export type Status = {
 	jobs: JobProgress[];
 	secret_changed_at: string | null;
 	embedding_model_changed: boolean;
+	topic_suggestions: number | null;
 };
 
 export type Story = {

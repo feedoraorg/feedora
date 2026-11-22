@@ -32,6 +32,8 @@ export function status(fields: Partial<Status> = {}): Status {
 		jobs: [],
 		secret_changed_at: null,
 		embedding_model_changed: false,
+		// No text model: the Suggest topics row stays hidden.
+		topic_suggestions: null,
 		...fields,
 	};
 }

@@ -14,6 +14,8 @@ from articles import (
     request_p95,
     set_state,
 )
+from test_digests import set_up_model
+from test_topics_api import add_suggestion
 
 from feedora.app import create_app
 from feedora.core.config import load_config
@@ -84,6 +86,7 @@ def test_status_returns_the_version_the_time_zone_and_empty_counts(run, app, asg
         ],
         "secret_changed_at": None,
         "embedding_model_changed": False,
+        "topic_suggestions": None,
     }
 
 
@@ -306,3 +309,19 @@ def test_the_status_answers_within_100_ms_on_50k_articles(run, app, asgi_get, re
     assert status["unread"]["stream"] == (98 if read == "usual" else LARGE * 49 // 50)
     assert status["new"]["stream"] == 38
     assert p95 <= 0.1
+
+
+def test_the_pending_suggestions_count_once_a_text_model_is_set_up(run, app, asgi_get):
+    async def body(db, headers):
+        def suggestions():
+            return asgi_get(app, "/api/status", headers)
+
+        add_suggestion(db)
+        before = json.loads((await suggestions()).body)["topic_suggestions"]
+        set_up_model(app, lambda request: None)
+        add_suggestion(db, status="dismissed")
+        add_suggestion(db)
+        after = json.loads((await suggestions()).body)["topic_suggestions"]
+        return before, after
+
+    assert run(body) == (None, 2)

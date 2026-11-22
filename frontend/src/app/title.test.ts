@@ -33,6 +33,7 @@ const status: Status = {
 	new: null,
 	jobs: [],
 	secret_changed_at: null,
+	topic_suggestions: null,
 	embedding_model_changed: false,
 };
 

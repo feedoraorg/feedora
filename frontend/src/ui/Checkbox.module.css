@@ -1,0 +1,60 @@
+.checkbox {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--space-2);
+	min-block-size: 32px;
+	padding-block: 4px;
+	cursor: pointer;
+
+	&[data-disabled] {
+		opacity: 0.5;
+		cursor: default;
+	}
+}
+
+/* The border stays at 3:1 against the page when unticked. */
+.box {
+	display: grid;
+	place-items: center;
+	flex: none;
+	inline-size: 20px;
+	block-size: 20px;
+	margin-block-start: 1px;
+	border: 2px solid var(--color-text-read);
+	border-radius: var(--radius-sm);
+	color: transparent;
+	transition: background var(--duration-fast) var(--ease-out);
+
+	& svg {
+		inline-size: 14px;
+		block-size: 14px;
+	}
+
+	.checkbox[data-selected] & {
+		border-color: var(--color-accent);
+		background: var(--color-accent);
+		color: var(--color-bg);
+	}
+
+	/* Focus is on a hidden input, so the box shows the ring. */
+	.checkbox[data-focus-visible] & {
+		box-shadow: var(--focus-ring);
+	}
+}
+
+.label {
+	overflow-wrap: anywhere;
+}
+
+@media (forced-colors: active) {
+	.box {
+		forced-color-adjust: none;
+		border-color: CanvasText;
+	}
+
+	.checkbox[data-selected] .box {
+		border-color: Highlight;
+		background: Highlight;
+		color: HighlightText;
+	}
+}
