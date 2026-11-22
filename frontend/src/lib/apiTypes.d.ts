@@ -295,6 +295,12 @@ export type JobProgress = {
 	failing: boolean;
 };
 
+export type LastCall = {
+	tokens: number;
+	cost: number | null;
+	at: string;
+};
+
 export type LeftStory = {
 	read: boolean;
 };
@@ -723,6 +729,12 @@ export type StorySource = {
 	title: string;
 };
 
+export type SuggestionExample = {
+	item_id: number;
+	title: string;
+	belongs: boolean;
+};
+
 export type SystemOverview = {
 	sources: SourceFetches[];
 	loops: Loop[];
@@ -784,6 +796,24 @@ export type TopicPreview = {
 export type TopicRef = {
 	id: number;
 	name: string;
+};
+
+export type TopicSuggestion = {
+	id: number;
+	name: string;
+	description: string;
+	keywords: string;
+	examples: SuggestionExample[];
+	tagged: number | null;
+	similar_to: TopicRef | null;
+	automatic: boolean;
+	created_at: string;
+};
+
+export type TopicSuggestions = {
+	suggestions: TopicSuggestion[];
+	uncovered: number;
+	last_call: LastCall | null;
 };
 
 export type View = "stream" | "source" | "starred" | "saved" | "topic";
@@ -1088,6 +1118,30 @@ export interface paths {
 			query: never;
 			body: Draft;
 			response: TopicPreview;
+		};
+	};
+	"/api/topics/suggestions": {
+		get: {
+			path: never;
+			query: never;
+			body: never;
+			response: TopicSuggestions;
+		};
+		post: {
+			path: never;
+			query: never;
+			body: never;
+			response: TopicSuggestion[];
+		};
+	};
+	"/api/topics/suggestions/{suggestion_id}": {
+		delete: {
+			path: {
+				suggestion_id: number;
+			};
+			query: never;
+			body: never;
+			response: null;
 		};
 	};
 	"/api/topics": {

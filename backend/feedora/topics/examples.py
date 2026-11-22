@@ -8,6 +8,7 @@ examples on, its threshold again.
 """
 
 import logging
+import sqlite3
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
@@ -82,6 +83,24 @@ class TopicPreview(BaseModel):
     threshold: float
 
 
+def recent_with_vectors(db: sqlite3.Connection) -> np.ndarray:
+    """The visible articles first seen in the last 30 days with a stored
+    vector: the ones a topic's count looks at. The matrix may still hold a
+    deleted article's vector, or one made before a new text."""
+    since = db_time(datetime.now(UTC) - PREVIEW_WINDOW)
+    return np.fromiter(
+        (
+            item_id
+            for [item_id] in db.execute(
+                "SELECT id FROM items WHERE hidden_at IS NULL AND first_seen_at >= ?"
+                " AND id IN (SELECT item_id FROM embeddings)",
+                (since,),
+            )
+        ),
+        np.int64,
+    )
+
+
 @router.put("/items/{item_id}/topics")
 async def choose_topic(
     item_id: ItemId,
@@ -137,20 +156,7 @@ async def preview(
             503, "embedding_failed", "The draft couldn't be embedded."
         ) from error
     db = request.app.state.db.reader
-    since = db_time(datetime.now(UTC) - PREVIEW_WINDOW)
-    recent = np.fromiter(
-        (
-            item_id
-            for [item_id] in db.execute(
-                # A stored vector: the matrix may still hold a deleted
-                # article's, or one made before a new text.
-                "SELECT id FROM items WHERE hidden_at IS NULL AND first_seen_at >= ?"
-                " AND id IN (SELECT item_id FROM embeddings)",
-                (since,),
-            )
-        ),
-        np.int64,
-    )
+    recent = recent_with_vectors(db)
     vectors = embeddings.vectors
     # An edited topic tags as it would once saved: its confirmed articles join
     # the definition, its examples set the threshold, its removed articles

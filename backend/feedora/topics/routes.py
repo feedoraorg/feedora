@@ -291,6 +291,20 @@ async def _similar(
     }
     positives |= {e.item_id for e in examples if e.belongs}
     positives -= {e.item_id for e in examples if not e.belongs}
+    return closest_topic(db, embeddings, user_id, topic_id, vector, positives)
+
+
+def closest_topic(
+    db: sqlite3.Connection,
+    embeddings: Embeddings,
+    user_id: int,
+    topic_id: int | None,
+    vector: np.ndarray,
+    positives: set[int],
+) -> TopicRef | None:
+    """The user's other topic whose prototype is closest to the one made from
+    the definition's `vector` and the `positives`, if it reaches
+    NEAR_DUPLICATE."""
     found = (embeddings.vectors.get(item_id) for item_id in sorted(positives))
     proto = prototype(vector, [v for v in found if v is not None])
     best: tuple[float, TopicRef] | None = None
