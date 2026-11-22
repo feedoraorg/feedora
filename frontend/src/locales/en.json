@@ -165,6 +165,7 @@
 	"suggestion.gone": "Couldn't save: this suggestion was added or dismissed elsewhere.",
 	"suggestion.reviewButton": "Review",
 	"suggestion.add": "Add",
+	"suggestion.keywords": "Keywords: {keywords}",
 	"suggestion.dismiss": "Dismiss",
 	"suggestion.wouldTag.one": "Would tag about {count} article.",
 	"suggestion.wouldTag.other": "Would tag about {count} articles.",

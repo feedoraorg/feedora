@@ -187,7 +187,7 @@ test("Suggest topics reads the uncovered headlines and shows a card per suggesti
 		climate
 			.getByRole("group", { name: "Doesn't belong" })
 			.getByRole("checkbox", { name: "Coffee prices climb again" }),
-	).toBeChecked();
+	).not.toBeChecked();
 	// Newest first.
 	await expect(dialog.getByRole("article")).toHaveText([/^Climate/, /^Chips/]);
 	expect(calls.filter((call) => call.method === "POST")).toHaveLength(1);
@@ -203,6 +203,10 @@ test("Add creates the topic with the ticked examples; Dismiss removes a card", a
 	const climate = dialog.getByRole("article", { name: "Climate" });
 	await climate
 		.getByRole("checkbox", { name: "The IPCC's new report" })
+		.press("Space");
+	// The model's ✗ starts unticked: ticking it saves it.
+	await climate
+		.getByRole("checkbox", { name: "Coffee prices climb again" })
 		.press("Space");
 	await climate.getByRole("button", { name: "Add" }).click();
 	await expect(
@@ -284,9 +288,7 @@ test("Review opens the editor on the ticked examples and saves the suggestion", 
 	});
 	const dialog = await open(page, isMobile);
 	const climate = dialog.getByRole("article", { name: "Climate" });
-	await climate
-		.getByRole("checkbox", { name: "Coffee prices climb again" })
-		.press("Space");
+	// Its ✗ starts unticked: the editor shows only the ✓.
 	await climate.getByRole("button", { name: "Review" }).click();
 	const editor = page.getByRole("dialog", { name: "Review suggestion" });
 	await expect(editor.getByRole("textbox", { name: "Name" })).toHaveValue(

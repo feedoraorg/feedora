@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import type { TopicSuggestion } from "../../lib/apiTypes";
 import {
 	headlinesRead,
+	initiallyUnticked,
 	reviewed,
 	tickedExamples,
 	topicFromCard,
@@ -27,6 +28,10 @@ describe("a suggestion card", () => {
 	test("reads one headline per story, up to 300", () => {
 		expect(headlinesRead(42)).toBe(42);
 		expect(headlinesRead(1200)).toBe(300);
+	});
+
+	test("starts with the model's ✗ unticked", () => {
+		expect([...initiallyUnticked(SUGGESTION)]).toEqual([3]);
 	});
 
 	test("keeps its examples ticked until unticked", () => {

@@ -8,7 +8,16 @@ export function headlinesRead(uncovered: number): number {
 	return Math.min(uncovered, MAX_HEADLINES);
 }
 
-/** A card's examples the reader left ticked: all of them at first. */
+/** The examples a card starts with unticked: the model's ✗ near misses. */
+export function initiallyUnticked(suggestion: TopicSuggestion): Set<number> {
+	return new Set(
+		suggestion.examples
+			.filter((example) => !example.belongs)
+			.map((example) => example.item_id),
+	);
+}
+
+/** A card's examples the reader left ticked. */
 export function tickedExamples(
 	suggestion: TopicSuggestion,
 	unticked: ReadonlySet<number>,

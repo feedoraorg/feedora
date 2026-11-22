@@ -16,7 +16,12 @@ import { formatUsd } from "../ai/usage";
 import { isNetworkError, STATUS_KEY } from "../status/status";
 import { SetupLinks } from "../summary/SummaryCard";
 import styles from "./Suggestions.module.css";
-import { headlinesRead, reviewed, topicFromCard } from "./suggestionCards";
+import {
+	headlinesRead,
+	initiallyUnticked,
+	reviewed,
+	topicFromCard,
+} from "./suggestionCards";
 import { SUGGESTIONS_KEY, useSuggestions } from "./suggestions";
 import { ReviewSuggestionDialog } from "./TopicButtons";
 import { TOPICS_KEY } from "./topics";
@@ -142,7 +147,11 @@ function Card({ suggestion }: { suggestion: TopicSuggestion }) {
 	const queryClient = useQueryClient();
 	const { locale } = useLocale();
 	const heading = useId();
-	const [unticked, setUnticked] = useState<ReadonlySet<number>>(new Set());
+	// The model's ✗ are near misses: saved, one would lift the topic's
+	// threshold past it, so they start unticked.
+	const [unticked, setUnticked] = useState<ReadonlySet<number>>(() =>
+		initiallyUnticked(suggestion),
+	);
 	const [nameTaken, setNameTaken] = useState(false);
 	const [isReviewing, setReviewing] = useState(false);
 	const refresh = () => {
@@ -213,7 +222,7 @@ function Card({ suggestion }: { suggestion: TopicSuggestion }) {
 			{suggestion.description && <p dir="auto">{suggestion.description}</p>}
 			{suggestion.keywords && (
 				<p className={styles.help} dir="auto">
-					{t("topic.keywords")}: {suggestion.keywords}
+					{t("suggestion.keywords", { keywords: suggestion.keywords })}
 				</p>
 			)}
 			{suggestion.tagged !== null && (

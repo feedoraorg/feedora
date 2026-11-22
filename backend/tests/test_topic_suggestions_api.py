@@ -440,6 +440,32 @@ def test_tagged_counts_only_recent_visible_articles(app, run, send):
     assert found["tagged"] == 1
 
 
+def test_tagged_counts_what_add_would_tag_with_the_ticked_articles(app, run, send):
+    # The ✓ article pulls the prototype its way: Add tags it and its
+    # neighbour, where the definition alone would only reach the neighbour.
+    handler, _ = answer(topic("Climat", belongs=(1,), excluded=(2,)))
+
+    async def body(db, headers):
+        ids = news(db, 3)
+        source = add_source(db, "B")
+        old = add_item(db, source, 50, seen=NOW - timedelta(days=31))
+        vectors = app.state.embeddings.vectors
+        for item_id, vector in zip(
+            [*ids, old],
+            (unit(0, 1), unit(-1, 0), unit(0.1, 1), unit(0, -1)),
+            strict=True,
+        ):
+            with transaction(db):
+                store(db, item_id, vector)
+            vectors.add(item_id, vector)
+        app.state.embeddings.embedder = Stub({"Climat": unit(1, 0)})
+        set_up_model(app, handler)
+        return await send(headers, "POST", PATH)
+
+    _, [found] = run(body)
+    assert found["tagged"] == 2
+
+
 def test_an_automatic_call_is_marked_automatic(app, run):
     handler, _ = answer(topic("Climat"))
 

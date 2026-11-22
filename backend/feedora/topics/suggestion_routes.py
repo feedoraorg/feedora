@@ -32,7 +32,7 @@ from feedora.core.db import db_time, transaction
 from feedora.core.problems import Problem
 from feedora.core.threads import on_embedding_thread
 from feedora.embeddings.state import Embeddings
-from feedora.embeddings.vectors import centered_cosines
+from feedora.embeddings.vectors import Vectors, centered_cosines
 from feedora.items.listing import MAX_ID
 from feedora.topics.examples import recent_with_vectors
 from feedora.topics.routes import TopicRef, closest_topic, name_key
@@ -44,7 +44,14 @@ from feedora.topics.suggestions import (
     suggested_names,
     uncovered,
 )
-from feedora.topics.tagging import DEFAULT_THRESHOLD, ROUNDING, definition
+from feedora.topics.tagging import (
+    DEFAULT_THRESHOLD,
+    MIN_EXAMPLES,
+    ROUNDING,
+    best_threshold,
+    definition,
+    prototype,
+)
 
 log = logging.getLogger(__name__)
 
@@ -287,16 +294,39 @@ async def _checks(
         # Only the checks are lost: the suggestions are stored all the same.
         log.error("Topic suggestions not embedded", exc_info=error)
         return none
-    vectors = embeddings.vectors
-    recent = np.isin(vectors.ids, recent_with_vectors(db))
+    recent = np.isin(embeddings.vectors.ids, recent_with_vectors(db))
     checked = []
     for suggestion, vector in zip(found, definitions, strict=True):
-        cosines = centered_cosines(vectors.matrix, vectors.center, vector)
-        tagged = int(np.sum(recent & (cosines >= DEFAULT_THRESHOLD - ROUNDING)))
         positives = {item_id for item_id, belongs in suggestion.examples if belongs}
+        tagged = _tagged(embeddings.vectors, recent, vector, positives)
         similar = closest_topic(db, embeddings, user_id, None, vector, positives)
         checked.append((tagged, None if similar is None else similar.id))
     return checked
+
+
+def _tagged(
+    vectors: Vectors, recent: np.ndarray, vector: np.ndarray, positives: set[int]
+) -> int:
+    """How many recent articles Add would tag: the prototype of the definition
+    and the ✓ articles, at the threshold they give, and the ✓ articles
+    themselves (the model's ✗ start unticked, so Add doesn't save them)."""
+    found = [vectors.get(item_id) for item_id in sorted(positives)]
+    examples = [v for v in found if v is not None]
+    proto = prototype(vector, examples)
+    threshold = (
+        best_threshold(
+            [
+                float(c)
+                for c in centered_cosines(np.array(examples), vectors.center, proto)
+            ],
+            [],
+        )
+        if len(examples) >= MIN_EXAMPLES
+        else DEFAULT_THRESHOLD
+    )
+    cosines = centered_cosines(vectors.matrix, vectors.center, proto)
+    tags = (cosines >= threshold - ROUNDING) | np.isin(vectors.ids, list(positives))
+    return int(np.sum(recent & tags))
 
 
 def _store(

@@ -165,6 +165,7 @@
 	"suggestion.gone": "Enregistrement impossible : cette suggestion a été ajoutée ou écartée ailleurs.",
 	"suggestion.reviewButton": "Examiner",
 	"suggestion.add": "Ajouter",
+	"suggestion.keywords": "Mots-clés : {keywords}",
 	"suggestion.dismiss": "Écarter",
 	"suggestion.wouldTag.one": "Étiquetterait environ {count} article.",
 	"suggestion.wouldTag.other": "Étiquetterait environ {count} articles.",
