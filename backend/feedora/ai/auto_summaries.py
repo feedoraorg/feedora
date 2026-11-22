@@ -283,7 +283,7 @@ class AutoSummaryLoop:
                 "  WHERE o.cluster_id = i.cluster_id)"
                 " FROM items i LEFT JOIN item_state s"
                 " ON s.item_id = i.id AND s.user_id = :user"
-                " WHERE i.hidden_at IS NULL AND i.first_seen_at >= :since",
+                " WHERE i.hidden_at IS NULL AND i.listed_at >= :since",
                 {"user": user_id, "lang": lang, "since": since},
             ).fetchall()
             # Each story's member with the most text, among those left.

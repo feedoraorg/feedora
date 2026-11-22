@@ -2,7 +2,7 @@ import { navigate, parseRoute } from "../../app/router";
 import type { Order } from "../../lib/apiTypes";
 import { ITEMS_KEY } from "../list/items";
 
-/** How far back the results go, by when the articles were first seen. */
+/** How far back the results go, by the date their rows show. */
 export type DateRange = "any" | "day" | "week" | "month" | "year";
 
 export const DATE_RANGES: readonly DateRange[] = [

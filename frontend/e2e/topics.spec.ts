@@ -501,6 +501,7 @@ const MATCHES = [
 	{
 		id: 11,
 		title: "Le Giec publie son rapport de synthèse",
+		published_at: null,
 		first_seen_at: new Date().toISOString(),
 		sources: [{ id: 1, title: "Le Monde" }],
 		tagged: true,
@@ -508,6 +509,7 @@ const MATCHES = [
 	{
 		id: 12,
 		title: "Heat pumps outsold gas boilers in Europe",
+		published_at: null,
 		first_seen_at: new Date().toISOString(),
 		sources: [{ id: 2, title: "LWN.net" }],
 		tagged: true,
@@ -515,6 +517,7 @@ const MATCHES = [
 	{
 		id: 13,
 		title: "A new climate model for the Alps",
+		published_at: null,
 		first_seen_at: new Date().toISOString(),
 		sources: [{ id: 1, title: "Le Monde" }],
 		tagged: false,

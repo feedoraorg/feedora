@@ -115,6 +115,28 @@ def test_the_selection_keeps_one_unread_article_per_story_in_top_order(run):
     assert budget.sources == ["B"]
 
 
+def test_the_days_count_by_the_date_rows_show_not_the_arrival(run):
+    """A new feed's recent back catalog arrives at once, but each article
+    falls on the day it was published, as its row shows."""
+
+    async def body(db, headers):
+        source = add_source(db, "A")
+        today = add_item(db, source, 1, seen=ago(1))
+        last_week = add_item(db, source, 2, seen=ago(1), published=ago(24 * 5))
+        add_item(db, source, 3, seen=ago(1), published=ago(24 * 40))
+        return (
+            today,
+            last_week,
+            select(db, 1, None, 1, NOW),
+            select(db, 1, None, 7, NOW),
+        )
+
+    today, last_week, day, week = run(body)
+    assert [story.item_id for story in day.stories] == [today]
+    assert [story.item_id for story in week.stories] == [today, last_week]
+    assert (day.articles, week.articles) == (1, 2)
+
+
 def test_the_estimate_counts_the_prompt_and_asks_as_a_summary_does(app, run, asgi_get):
     async def body(db, headers):
         first, _, _ = news(db)

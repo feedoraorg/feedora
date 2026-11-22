@@ -284,6 +284,7 @@ test("Review opens the editor on the ticked examples and saves the suggestion", 
 					.map((example) => ({
 						id: example.item_id,
 						title: example.title,
+						published_at: null,
 						first_seen_at: "2026-11-21T08:00:00Z",
 						sources: [{ id: 1, title: "Le Monde" }],
 						tagged: example.belongs,

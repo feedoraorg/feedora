@@ -1,5 +1,6 @@
 """What a digest covers: the user's unread, visible articles of the Stream or
-one source, first seen in the last days, one per story, in Top order."""
+one source, listed (the date their rows show) in the last days, one per story,
+in Top order."""
 
 import sqlite3
 from dataclasses import dataclass
@@ -33,7 +34,7 @@ def select(
     if source_id is not None:
         view = View.SOURCE
     _, _, join, where = view_sql(view, scope, unread=True)
-    where.append("i.first_seen_at >= :since")
+    where.append("i.listed_at >= :since")
     rows = db.execute(
         "SELECT i.id, i.title, coalesce(i.cluster_id, i.id),"
         " coalesce(i.published_at, i.first_seen_at)"

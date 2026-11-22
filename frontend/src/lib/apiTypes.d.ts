@@ -473,6 +473,7 @@ export type Preview = {
 export type PreviewRow = {
 	id: number;
 	title: string;
+	published_at: string | null;
 	first_seen_at: string;
 	sources: StorySource[];
 	tagged: boolean;

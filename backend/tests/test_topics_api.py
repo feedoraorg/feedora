@@ -571,6 +571,14 @@ def test_the_preview_lists_the_best_recent_matches(app, run, send):
             ids[cosine] = add_item(db, source, n, seen=seen)
             embed(db, vectors, ids[cosine], unit(cosine, (1 - cosine**2) ** 0.5))
         hide(db, ids[0.95])
+        # Its row shows the publisher's date, as every row does.
+        db.execute(
+            "UPDATE items SET published_at = '2026-11-01T08:00:00Z' WHERE id = ?",
+            (ids[0.9],),
+        )
+        # A new feed's back catalog: arrived now, published 31 days ago.
+        archive = add_item(db, source, 5, seen=now, published=now - timedelta(days=31))
+        embed(db, vectors, archive, unit(0.98, (1 - 0.98**2) ** 0.5))
         for n in range(30):
             embed(db, vectors, add_item(db, source, 100 + n), unit(0.1, 0.995))
         # Its vector is no longer stored (a new text): the matrix's is stale.
@@ -585,6 +593,8 @@ def test_the_preview_lists_the_best_recent_matches(app, run, send):
         assert [r["id"] for r in rows[:3]] == [ids[0.9], ids[0.7], ids[0.5]]
         assert rows[0]["sources"] == [{"id": source, "title": "Feed"}]
         assert rows[0]["title"] == "A1"
+        assert rows[0]["published_at"] == "2026-11-01T08:00:00Z"
+        assert rows[1]["published_at"] is None
         assert stale not in [r["id"] for r in rows]
 
         class Failing:

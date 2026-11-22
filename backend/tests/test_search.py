@@ -182,17 +182,21 @@ def test_filters_by_source_starred_and_date(run, app, asgi_get):
         starred = add_item(db, blog, 2, seen=NOW - timedelta(days=2), title="Kernel")
         set_state(db, starred, starred_at=NOW)
         recent = add_item(db, news, 3, seen=NOW, title="Kernel news")
+        # Arrived now, published 5 days ago: the date bounds what rows show.
+        archive = add_item(
+            db, news, 4, seen=NOW, published=NOW - timedelta(days=5), title="Kernel"
+        )
 
         async def found(query):
             return await ids(app, asgi_get, headers, f"q=kernel&order=latest&{query}")
 
         assert await found(f"source={blog}") == [starred, old]
-        assert await found(f"source={news}") == [recent]
+        assert await found(f"source={news}") == [recent, archive]
         assert await found("starred=true") == [starred]
         since = quote((NOW - timedelta(days=3)).isoformat())
         until = quote(NOW.isoformat())
         assert await found(f"since={since}") == [recent, starred]
-        assert await found(f"until={until}") == [starred, old]
+        assert await found(f"until={until}") == [starred, archive, old]
         assert await found(f"since={since}&until={until}") == [starred]
         status, page = await get(app, asgi_get, headers, "q=kernel&source=999")
         assert (status, page["code"]) == (404, "not_found")

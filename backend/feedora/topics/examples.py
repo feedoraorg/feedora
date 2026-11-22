@@ -77,6 +77,9 @@ class Draft(BaseModel):
 class PreviewRow(BaseModel):
     id: int
     title: str
+    # The publisher's date, null when the feed gives none: the row shows it,
+    # else the first-seen time.
+    published_at: str | None
     first_seen_at: str
     sources: list[StorySource]
     # Whether the draft would tag it.
@@ -91,7 +94,7 @@ class TopicPreview(BaseModel):
 
 
 def recent_with_vectors(db: sqlite3.Connection) -> np.ndarray:
-    """The visible articles first seen in the last 30 days with a stored
+    """The visible articles listed in the last 30 days with a stored
     vector: the ones a topic's count looks at. The matrix may still hold a
     deleted article's vector, or one made before a new text."""
     since = db_time(datetime.now(UTC) - PREVIEW_WINDOW)
@@ -99,7 +102,7 @@ def recent_with_vectors(db: sqlite3.Connection) -> np.ndarray:
         (
             item_id
             for [item_id] in db.execute(
-                "SELECT id FROM items WHERE hidden_at IS NULL AND first_seen_at >= ?"
+                "SELECT id FROM items WHERE hidden_at IS NULL AND listed_at >= ?"
                 " AND id IN (SELECT item_id FROM embeddings)",
                 (since,),
             )
@@ -203,7 +206,8 @@ async def preview(
     for item_id, cosine in listed:
         row = db.execute(
             # Visible only: an included example may be hidden since.
-            "SELECT title, first_seen_at FROM items WHERE id = ? AND hidden_at IS NULL",
+            "SELECT title, published_at, first_seen_at FROM items"
+            " WHERE id = ? AND hidden_at IS NULL",
             (item_id,),
         ).fetchone()
         if row is not None:
@@ -211,7 +215,8 @@ async def preview(
                 PreviewRow(
                     id=item_id,
                     title=row[0],
-                    first_seen_at=row[1],
+                    published_at=row[1],
+                    first_seen_at=row[2],
                     sources=sources(db, item_id),
                     tagged=item_id not in removed and reaches(cosine, threshold),
                 )

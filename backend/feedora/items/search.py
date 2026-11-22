@@ -92,8 +92,8 @@ async def search(
 ) -> SearchPage:
     """One page of the articles matching `q`, read or not. `source` keeps one
     source's articles, `topic` one topic's, `starred` the starred ones, and
-    `since` (inclusive) and `until` (exclusive) bound when they were first
-    seen."""
+    `since` (inclusive) and `until` (exclusive) bound the date their rows
+    show (`listed_at`)."""
     db = request.app.state.db.reader
     after: tuple[str | float, int] | None = None
     fused_after = None
@@ -297,9 +297,9 @@ def _filtered(filters: Filters) -> list[str]:
     if filters.starred:
         where.append("s.starred_at IS NOT NULL")
     if filters.since:
-        where.append("i.first_seen_at >= :since")
+        where.append("i.listed_at >= :since")
     if filters.until:
-        where.append("i.first_seen_at < :until")
+        where.append("i.listed_at < :until")
     return where
 
 

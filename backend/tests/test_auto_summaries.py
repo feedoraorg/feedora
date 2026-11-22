@@ -61,9 +61,13 @@ def set_up(app, db, handler, *, on=True):
     return AutoSummaryLoop(app.state)
 
 
-def article(db, source, n, score=0.9, text=LONG, days=0):
+def article(db, source, n, score=0.9, text=LONG, days=0, published=None):
     item_id = add_item(
-        db, source, n, seen=datetime.now(UTC) - timedelta(days=days, minutes=n)
+        db,
+        source,
+        n,
+        seen=datetime.now(UTC) - timedelta(days=days, minutes=n),
+        published=published,
     )
     set_text(db, item_id, text)
     if score is not None:
@@ -121,6 +125,8 @@ def test_the_eligible_articles_best_first_one_per_story(run, app):
             (english,),
         )
         article(db, source, 11, 0.99, days=8)
+        # Arrived now, but published 8 days ago: a new feed's back catalog.
+        article(db, source, 13, 0.99, published=datetime.now(UTC) - timedelta(days=8))
         hide(db, article(db, source, 12, 0.99))
         first = await loop.run_pass()
         skipped = loop.skipped
