@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import type { Topic } from "../../lib/apiTypes";
+import type { Topic, TopicSuggestion } from "../../lib/apiTypes";
 import { dropDraft, keepDraft, openDraft, savedDraft } from "./drafts";
 
 const TOPIC = {
@@ -42,4 +42,32 @@ test("a draft of the old fields, kept after a refetch, isn't restored", () => {
 	const renamed = { ...TOPIC, name: "Spaceflight" };
 	keepDraft(renamed, base, base);
 	expect(openDraft(renamed)).toEqual(savedDraft(renamed));
+});
+
+const SUGGESTION = {
+	id: 7,
+	name: "Climat",
+	description: "Le climat.",
+	keywords: "CO2",
+	examples: [
+		{ item_id: 1, title: "A", belongs: true },
+		{ item_id: 2, title: "B", belongs: false },
+	],
+} as TopicSuggestion;
+
+test("a suggestion opens filled with its articles marked, its draft its own", () => {
+	const opened = openDraft(SUGGESTION);
+	expect(opened.name).toBe("Climat");
+	expect([...opened.marks]).toEqual([
+		[1, true],
+		[2, false],
+	]);
+	// Unmarking one is kept; the topic of the same id keeps its own.
+	const draft = { ...opened, marks: new Map([[1, true]]) };
+	keepDraft(SUGGESTION, savedDraft(SUGGESTION), draft);
+	expect(openDraft(SUGGESTION)).toBe(draft);
+	expect(openDraft(TOPIC)).toEqual(savedDraft(TOPIC));
+	// Closed unchanged, nothing is kept.
+	keepDraft(SUGGESTION, savedDraft(SUGGESTION), savedDraft(SUGGESTION));
+	expect(openDraft(SUGGESTION)).toEqual(savedDraft(SUGGESTION));
 });

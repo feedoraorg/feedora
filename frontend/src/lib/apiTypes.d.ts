@@ -164,6 +164,7 @@ export type Draft = {
 	description?: string;
 	keywords?: string;
 	topic_id?: number | null;
+	include?: number[];
 };
 
 export type EmbeddingModel = {
@@ -433,6 +434,7 @@ export type NewTopic = {
 	description?: string;
 	keywords?: string;
 	examples?: Example[];
+	suggestion_id?: number | null;
 };
 
 export type OpmlFile = {

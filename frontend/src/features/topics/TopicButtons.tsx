@@ -1,5 +1,5 @@
 import { lazy, Suspense, useState } from "react";
-import type { Topic } from "../../lib/apiTypes";
+import type { Topic, TopicSuggestion } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
 import { Button } from "../../ui/Button";
 import { Dialog, DialogTrigger } from "../../ui/Dialog";
@@ -15,10 +15,18 @@ const TopicEditor = lazy(() =>
 	),
 );
 
-function Editor({ topic, close }: { topic?: Topic; close: () => void }) {
+function Editor({
+	topic,
+	suggestion,
+	close,
+}: {
+	topic?: Topic;
+	suggestion?: TopicSuggestion;
+	close: () => void;
+}) {
 	return (
 		<Suspense fallback={<p>{t("savedSearch.loading")}</p>}>
-			<TopicEditor topic={topic} onClose={close} />
+			<TopicEditor topic={topic} suggestion={suggestion} onClose={close} />
 		</Suspense>
 	);
 }
@@ -61,6 +69,27 @@ export function EditTopicDialog({
 			onOpenChange={onOpenChange}
 		>
 			{(close) => topic && <Editor topic={topic} close={close} />}
+		</Dialog>
+	);
+}
+
+/** The topic editor filled with a suggestion: Save creates the topic, Cancel
+    leaves the suggestion pending. */
+export function ReviewSuggestionDialog({
+	suggestion,
+	onClose,
+}: {
+	suggestion: TopicSuggestion;
+	onClose: () => void;
+}) {
+	return (
+		<Dialog
+			title={t("suggestion.review")}
+			isWide
+			isOpen
+			onOpenChange={(isOpen) => isOpen || onClose()}
+		>
+			{(close) => <Editor suggestion={suggestion} close={close} />}
 		</Dialog>
 	);
 }

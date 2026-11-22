@@ -107,6 +107,8 @@ class NewTopic(BaseModel):
     description: Description = ""
     keywords: Keywords = ""
     examples: Examples = []
+    # The suggestion it is made from (v0.5): deleted once the topic is saved.
+    suggestion_id: int | None = Field(default=None, ge=1, le=MAX_ID)
 
 
 class TopicChange(BaseModel):
@@ -157,10 +159,12 @@ async def create(
     db = request.app.state.db.writer
     fields = body.model_dump(include=set(_FIELDS))
     _check_name(db, session.user_id, body.name, None)
+    _check_suggestion(db, session.user_id, body.suggestion_id)
     similar = await _similar(request, session.user_id, None, fields, body.examples)
     with transaction(db):
         # Checked again: another request may have saved it meanwhile.
         _check_name(db, session.user_id, body.name, None)
+        _check_suggestion(db, session.user_id, body.suggestion_id, take=True)
         [topic_id] = db.execute(
             "INSERT INTO topics (user_id, name, description, keywords, threshold)"
             " VALUES (?, ?, ?, ?, ?) RETURNING id",
@@ -250,6 +254,29 @@ def _check_name(
     )
     if any(name_key(other) == key for [other] in others):
         raise Problem(409, "topic_name_taken", "Another topic has this name.")
+
+
+def _check_suggestion(
+    db: sqlite3.Connection,
+    user_id: int,
+    suggestion_id: int | None,
+    *,
+    take: bool = False,
+) -> None:
+    """A topic made from a suggestion needs it still pending: Add or Review
+    once, and not after Dismiss. `take` deletes it, in the caller's
+    transaction."""
+    if suggestion_id is None:
+        return
+    where = "WHERE id = ? AND user_id = ? AND status = 'pending'"
+    sql = (
+        f"DELETE FROM topic_suggestions {where} RETURNING id"
+        if take
+        else f"SELECT id FROM topic_suggestions {where}"
+    )
+    row = db.execute(sql, (suggestion_id, user_id)).fetchone()
+    if row is None:
+        raise Problem(404, "not_found", "This suggestion doesn't exist.")
 
 
 def _save_examples(

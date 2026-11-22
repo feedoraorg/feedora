@@ -47,6 +47,8 @@ router = APIRouter()
 # The preview's articles: the best matches first seen this recently.
 PREVIEW_ROWS = 20
 PREVIEW_WINDOW = timedelta(days=30)
+# The most articles a preview lists besides its best: a suggestion's examples.
+MAX_INCLUDED = 8
 
 
 class TopicChoice(BaseModel):
@@ -65,6 +67,11 @@ class Draft(BaseModel):
     keywords: Keywords = ""
     # The topic being edited, whose threshold the count uses.
     topic_id: int | None = Field(default=None, ge=1, le=MAX_ID)
+    # Articles listed too, at their place, even outside the best and the 30
+    # days: a suggestion's examples (v0.5).
+    include: Annotated[
+        list[Annotated[int, Field(ge=1, le=MAX_ID)]], Field(max_length=MAX_INCLUDED)
+    ] = []
 
 
 class PreviewRow(BaseModel):
@@ -173,23 +180,31 @@ async def preview(
                 (body.topic_id,),
             )
         }
-    cosines = np.where(
-        np.isin(vectors.ids, recent),
-        centered_cosines(vectors.matrix, vectors.center, proto),
-        -np.inf,
-    )
+    every = centered_cosines(vectors.matrix, vectors.center, proto)
+    cosines = np.where(np.isin(vectors.ids, recent), every, -np.inf)
     taggable = ~np.isin(vectors.ids, np.fromiter(removed, np.int64, len(removed)))
     count = min(PREVIEW_ROWS, len(recent), len(cosines))
     top = np.argpartition(-cosines, count - 1)[:count] if count else []
+    included = np.flatnonzero(np.isin(vectors.ids, body.include))
     best = sorted(
-        (int(row) for row in top if np.isfinite(cosines[row])),
-        key=lambda row: -cosines[row],
+        {int(row) for row in top if np.isfinite(cosines[row])}
+        | {int(row) for row in included if np.isfinite(every[row])},
+        key=lambda row: -every[row],
     )
-    row_of = {int(vectors.ids[row]): row for row in best}
+    listed = [(int(vectors.ids[row]), every[row]) for row in best]
+    # An included article without a vector goes last, untagged.
+    known = {item_id for item_id, _ in listed}
+    listed += [
+        (item_id, -np.inf)
+        for item_id in dict.fromkeys(body.include)
+        if item_id not in known
+    ]
     found = []
-    for item_id in row_of:
+    for item_id, cosine in listed:
         row = db.execute(
-            "SELECT title, first_seen_at FROM items WHERE id = ?", (item_id,)
+            # Visible only: an included example may be hidden since.
+            "SELECT title, first_seen_at FROM items WHERE id = ? AND hidden_at IS NULL",
+            (item_id,),
         ).fetchone()
         if row is not None:
             found.append(
@@ -198,8 +213,7 @@ async def preview(
                     title=row[0],
                     first_seen_at=row[1],
                     sources=sources(db, item_id),
-                    tagged=item_id not in removed
-                    and reaches(cosines[row_of[item_id]], threshold),
+                    tagged=item_id not in removed and reaches(cosine, threshold),
                 )
             )
     return TopicPreview(

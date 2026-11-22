@@ -18,6 +18,8 @@ const TYPING_PAUSE = 600;
 /** ✓ belongs or ✗ doesn't, by article; an article left out is neutral. */
 export type Marks = ReadonlyMap<number, boolean>;
 
+const NONE: readonly number[] = [];
+
 /** The next mark of a preview row: neutral → ✓ → ✗ → neutral. */
 export function nextMark(mark: boolean | undefined): boolean | undefined {
 	return mark === undefined ? true : mark ? false : undefined;
@@ -40,6 +42,7 @@ function useSettled<T>(value: T, delay: number): T {
 export function TopicPreview({
 	draft,
 	topicId,
+	include = NONE,
 	marks,
 	onMark,
 	onShown,
@@ -47,6 +50,8 @@ export function TopicPreview({
 	draft: Draft;
 	/** The topic being edited: the count uses its threshold. */
 	topicId?: number;
+	/** Articles listed too, at their place: a suggestion's examples. */
+	include?: readonly number[];
 	marks: Marks;
 	onMark: (id: number, mark: boolean | undefined) => void;
 	/** Runs with the ids of the rows shown, each time they change. */
@@ -61,10 +66,16 @@ export function TopicPreview({
 	const [name = "", description = "", keywords = ""]: string[] =
 		JSON.parse(settled);
 	const preview = useQuery({
-		queryKey: [...PREVIEW_KEY, topicId, name, description, keywords],
+		queryKey: [...PREVIEW_KEY, topicId, include, name, description, keywords],
 		queryFn: ({ signal }) =>
 			api("post", "/api/topics/preview", {
-				body: { name, description, keywords, topic_id: topicId ?? null },
+				body: {
+					name,
+					description,
+					keywords,
+					topic_id: topicId ?? null,
+					...(include.length > 0 ? { include: [...include] } : {}),
+				},
 				signal,
 			}),
 		enabled: name.trim() !== "",

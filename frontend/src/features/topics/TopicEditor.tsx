@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { navigate } from "../../app/router";
 import { ApiError, api } from "../../lib/api";
-import type { SavedTopic, Topic } from "../../lib/apiTypes";
+import type { SavedTopic, Topic, TopicSuggestion } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
 import { Button } from "../../ui/Button";
 import { Dialog, DialogActions } from "../../ui/Dialog";
@@ -11,6 +11,7 @@ import { showToast } from "../../ui/toasts";
 import { ITEM_KEY, ITEMS_KEY } from "../list/items";
 import { isNetworkError, STATUS_KEY } from "../status/status";
 import { dropDraft, keepDraft, openDraft, savedDraft } from "./drafts";
+import { fetchSuggestions, SUGGESTIONS_KEY } from "./suggestions";
 import { type Marks, PREVIEW_KEY, TopicPreview } from "./TopicPreview";
 import styles from "./Topics.module.css";
 import { TOPICS_KEY } from "./topics";
@@ -25,21 +26,28 @@ const failed = (message: string) => (error: unknown) => {
 	if (!isNetworkError(error)) showToast(message);
 };
 
-/** Creates a topic, or with `topic` changes or deletes it: the name, the
-    description and the keywords it is matched by. Closed by Escape, Back or a
-    click outside, it keeps its unsaved work for the next open; Cancel, Save
-    and Delete end it. */
+/** Creates a topic, from scratch or from a `suggestion` to review, or with
+    `topic` changes or deletes it: the name, the description and the keywords
+    it is matched by. Closed by Escape, Back or a click outside, it keeps its
+    unsaved work for the next open; Cancel, Save and Delete end it. */
 export function TopicEditor({
 	topic,
+	suggestion,
 	onClose,
 }: {
 	topic?: Topic;
+	suggestion?: TopicSuggestion;
 	onClose: () => void;
 }) {
 	const queryClient = useQueryClient();
-	const [opened] = useState(() => openDraft(topic));
+	const subject = topic ?? suggestion;
+	const [opened] = useState(() => openDraft(subject));
 	// The saved fields it opened on: a draft kept goes once they change.
-	const [base] = useState(() => savedDraft(topic));
+	const [base] = useState(() => savedDraft(subject));
+	// A suggestion's articles show in the preview, wherever they rank.
+	const [include] = useState(
+		() => suggestion?.examples.map((example) => example.item_id) ?? [],
+	);
 	const [name, setName] = useState(opened.name);
 	const [description, setDescription] = useState(opened.description);
 	const [keywords, setKeywords] = useState(opened.keywords);
@@ -53,13 +61,13 @@ export function TopicEditor({
 	const ended = useRef(false);
 	const end = () => {
 		ended.current = true;
-		dropDraft(topic);
+		dropDraft(subject);
 	};
 	useEffect(
 		() => () => {
-			if (!ended.current) keepDraft(topic, base, work.current);
+			if (!ended.current) keepDraft(subject, base, work.current);
 		},
-		[topic, base],
+		[subject, base],
 	);
 	const save = useMutation({
 		mutationFn: () => {
@@ -73,13 +81,17 @@ export function TopicEditor({
 						path: { topic_id: topic.id },
 						body,
 					})
-				: api("post", "/api/topics", { body });
+				: api("post", "/api/topics", {
+						body: suggestion ? { ...body, suggestion_id: suggestion.id } : body,
+					});
 		},
 		networkMode: "always",
 		onSuccess: ({ topic: saved, similar_to }: SavedTopic) => {
 			end();
 			onClose();
 			void queryClient.invalidateQueries({ queryKey: TOPICS_KEY });
+			if (suggestion)
+				void queryClient.invalidateQueries({ queryKey: SUGGESTIONS_KEY });
 			// Its articles are tagged again in the background: the list and
 			// counts follow as far as that has gone.
 			void queryClient.invalidateQueries({ queryKey: STATUS_KEY });
@@ -101,9 +113,12 @@ export function TopicEditor({
 			else if (code === "not_found") {
 				// The topic, or an article marked in the preview, was deleted
 				// elsewhere.
-				await queryClient.refetchQueries({ queryKey: TOPICS_KEY });
-				const topics = queryClient.getQueryData<Topic[]>(TOPICS_KEY);
-				if (topic && !topics?.some((other) => other.id === topic.id)) {
+				if (suggestion && (await suggestionGone(suggestion.id))) {
+					// Added or dismissed elsewhere.
+					end();
+					onClose();
+					showToast(t("suggestion.gone"));
+				} else if (topic && (await topicGone(topic.id))) {
 					end();
 					onClose();
 					navigate({ view: "stream", itemId: null });
@@ -116,6 +131,24 @@ export function TopicEditor({
 			} else failed(t("topic.saveFailed"))(error);
 		},
 	});
+	const topicGone = async (id: number) => {
+		await queryClient.refetchQueries({ queryKey: TOPICS_KEY });
+		const topics = queryClient.getQueryData<Topic[]>(TOPICS_KEY);
+		return !topics?.some((other) => other.id === id);
+	};
+	/** Only a fresh list can tell: unknown counts as still there. */
+	const suggestionGone = async (id: number) => {
+		try {
+			const found = await queryClient.fetchQuery({
+				queryKey: SUGGESTIONS_KEY,
+				queryFn: fetchSuggestions,
+				staleTime: 0,
+			});
+			return !found.suggestions.some((other) => other.id === id);
+		} catch {
+			return false;
+		}
+	};
 	const submit = (event: FormEvent) => {
 		event.preventDefault();
 		if (name.trim() && !save.isPending) save.mutate();
@@ -157,6 +190,7 @@ export function TopicEditor({
 				<TopicPreview
 					draft={{ name, description, keywords }}
 					topicId={topic?.id}
+					include={include}
 					marks={marks}
 					onShown={(ids) => {
 						// Only what the preview shows is taught: marks on rows it

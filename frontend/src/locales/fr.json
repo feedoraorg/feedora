@@ -161,6 +161,8 @@
 	"topic.similar": "Thème « {name} » enregistré. Il est très proche de « {other} » : les deux étiquetteront à peu près les mêmes articles.",
 	"topic.gone": "Enregistrement impossible : ce thème a été supprimé.",
 	"topic.articleGone": "Enregistrement impossible : un article que vous avez marqué a été supprimé. Vérifiez l’aperçu et enregistrez à nouveau.",
+	"suggestion.review": "Examiner la suggestion",
+	"suggestion.gone": "Enregistrement impossible : cette suggestion a été ajoutée ou écartée ailleurs.",
 	"topic.saveFailed": "Impossible d’enregistrer le thème.",
 	"topic.deleteTitle": "Supprimer « {name} » ?",
 	"topic.deleteHelp": "Seul le thème est supprimé : ses articles restent.",

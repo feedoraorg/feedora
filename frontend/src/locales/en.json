@@ -161,6 +161,8 @@
 	"topic.similar": "Saved “{name}”. It is very close to “{other}”, so both will tag much the same articles.",
 	"topic.gone": "Couldn't save: this topic was deleted.",
 	"topic.articleGone": "Couldn't save: an article you marked was deleted. Check the preview and save again.",
+	"suggestion.review": "Review suggestion",
+	"suggestion.gone": "Couldn't save: this suggestion was added or dismissed elsewhere.",
 	"topic.saveFailed": "Couldn't save the topic.",
 	"topic.deleteTitle": "Delete “{name}”?",
 	"topic.deleteHelp": "Only the topic is deleted: its articles stay.",

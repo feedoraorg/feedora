@@ -591,7 +591,7 @@ def test_the_preview_counts_what_the_topic_would_tag(app, run, send):
             items.append(add_item(db, source, n, seen=seen))
             embed(db, vectors, items[-1], unit(cosine, (1 - cosine**2) ** 0.5))
         hidden = add_item(db, source, 9)
-        embed(db, vectors, hidden, unit(1, 0))
+        embed(db, vectors, hidden, unit(0.1, 0.995))
         hide(db, hidden)
 
         status, answer = await send(
@@ -652,3 +652,114 @@ def test_an_article_marked_twice_is_refused(run, send):
         return status, item_topics(db)
 
     assert run(body) == (422, ([], []))
+
+
+def test_the_preview_lists_included_articles_at_their_place(app, run, send):
+    stub = Stub({"Security": unit(1, 0)})
+
+    async def body(db, headers):
+        app.state.embeddings.embedder = stub
+        vectors = app.state.embeddings.vectors
+        source = add_source(db, "Feed")
+        now = datetime.now(UTC)
+        best = []
+        for n in range(25):
+            best.append(add_item(db, source, n, seen=now))
+            embed(db, vectors, best[-1], unit(0.9, 0.436))
+        # Older than 30 days, and far: neither would be listed.
+        old = add_item(db, source, 50, seen=now - timedelta(days=40))
+        embed(db, vectors, old, unit(1, 0))
+        far = add_item(db, source, 51, seen=now)
+        embed(db, vectors, far, unit(0.1, 0.995))
+        no_vector = add_item(db, source, 52, seen=now)
+        hidden = add_item(db, source, 53, seen=now)
+        embed(db, vectors, hidden, unit(0.1, 0.995))
+        with transaction(db):
+            db.execute(
+                "UPDATE items SET hidden_at = '2026-11-22T00:00:00Z' WHERE id = ?",
+                (hidden,),
+            )
+        plain = await send(headers, "POST", "/api/topics/preview", {"name": "Security"})
+        status, answer = await send(
+            headers,
+            "POST",
+            "/api/topics/preview",
+            {"name": "Security", "include": [far, no_vector, old, far, hidden, 999]},
+        )
+        too_many = await send(
+            headers,
+            "POST",
+            "/api/topics/preview",
+            {"name": "Security", "include": list(range(1, 10))},
+        )
+        return plain[1], status, answer, too_many[0], (old, far, no_vector)
+
+    plain, status, answer, too_many, (old, far, no_vector) = run(body)
+    assert status == 200
+    ids = [row["id"] for row in answer["rows"]]
+    assert len(ids) == 23 and ids[0] == old
+    assert ids[-2:] == [far, no_vector]
+    assert answer["rows"][0]["tagged"] and not answer["rows"][-1]["tagged"]
+    # The count stays that of the last 30 days.
+    assert answer["tagged"] == plain["tagged"] == 25
+    assert too_many == 422
+
+
+def add_suggestion(db, user_id=1, status="pending"):
+    with transaction(db):
+        [suggestion_id] = db.execute(
+            "INSERT INTO topic_suggestions (user_id, name, description, keywords,"
+            " examples_json, status, automatic, created_at)"
+            " VALUES (?, 'Security', '', '', '[]', ?, 0, '2026-11-22T00:00:00Z')"
+            " RETURNING id",
+            (user_id, status),
+        ).fetchone()
+    return suggestion_id
+
+
+def suggestions(db):
+    return db.execute("SELECT id FROM topic_suggestions").fetchall()
+
+
+def test_a_topic_made_from_a_suggestion_deletes_it(run, send):
+    async def body(db, headers):
+        item = add_item(db, add_source(db), 1)
+        suggestion = add_suggestion(db)
+        created = await topic(
+            send,
+            headers,
+            suggestion_id=suggestion,
+            examples=[{"item_id": item, "belongs": True}],
+        )
+        return created, item, suggestions(db), item_topics(db)
+
+    created, item, left, (_, examples) = run(body)
+    assert left == [] and examples == [(item, created, 1)]
+
+
+def test_a_refused_topic_keeps_its_suggestion(run, send):
+    async def body(db, headers):
+        with transaction(db):
+            db.execute(
+                "INSERT INTO users (id, username, password_hash, role, created_at)"
+                " VALUES (2, 'b', 'x', 'user', '2026-11-01T00:00:00Z')"
+            )
+        await topic(send, headers, "SECURITY")
+        mine = add_suggestion(db)
+        taken = await send(
+            headers, "POST", "/api/topics", {"name": "Security", "suggestion_id": mine}
+        )
+        dismissed = add_suggestion(db, status="dismissed")
+        theirs = add_suggestion(db, user_id=2)
+        refused = [
+            await send(
+                headers, "POST", "/api/topics", {"name": "Other", "suggestion_id": n}
+            )
+            for n in (dismissed, theirs, 999)
+        ]
+        return taken, refused, suggestions(db), mine, prototypes(db)
+
+    taken, refused, left, mine, topics = run(body)
+    assert taken[0] == 409 and taken[1]["code"] == "topic_name_taken"
+    assert [(s, p["code"]) for s, p in refused] == [(404, "not_found")] * 3
+    assert (mine,) in left and list(topics) == ["SECURITY"]
