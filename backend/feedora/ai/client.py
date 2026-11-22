@@ -31,12 +31,13 @@ from contextlib import aclosing
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import urlencode
 
 import httpx2
 
 from feedora.ai.limits import Priority, ProviderLimits
+from feedora.audio.formats import PCM_RATE, from_pcm
 from feedora.core.http import USER_AGENT
 from feedora.core.problems import Problem
 from feedora.items.storage import one_line
@@ -62,6 +63,12 @@ KEY_CHECKS = {"openrouter.ai": "/key"}
 # OpenRouter lists only those by default, so its speech models went missing.
 MODEL_QUERIES = {"openrouter.ai": {"output_modalities": "text,speech"}}
 MAX_MODELS = 5000
+# Speech answers that are raw PCM (16-bit little-endian), and those that are
+# a playable file whatever was asked.
+PCM_TYPES = frozenset({"audio/pcm", "audio/l16"})
+AUDIO_FILES = frozenset(
+    {"audio/mpeg", "audio/mp3", "audio/wav", "audio/x-wav", "audio/wave"}
+)
 MAX_MODEL_ID_LENGTH = 500
 # A model's output kinds and listed voices, as kept (OpenRouter's speech
 # models list tens of voices).
@@ -183,6 +190,8 @@ class Usage:
 class Client:
     def __init__(self, transport: httpx2.AsyncBaseTransport | None = None) -> None:
         self.limits = ProviderLimits()
+        # The (base URL, model) pairs that refused MP3 and took PCM.
+        self._pcm_models: set[tuple[str, str]] = set()
         self._client = httpx2.AsyncClient(
             headers={"User-Agent": USER_AGENT},
             timeout=httpx2.Timeout(READ_TIMEOUT, connect=CONNECT_TIMEOUT),
@@ -305,20 +314,46 @@ class Client:
         usage: Usage,
         priority: Priority = Priority.USER,
     ) -> bytes:
-        """`POST {base}/audio/speech`: the MP3 of `text` in `voice`, whole.
-        Once the provider has accepted the call, `usage` holds its characters
-        as input and their cost at the setting's price per 1M characters,
-        also when the audio then fails to arrive."""
+        """`POST {base}/audio/speech`: the MP3 of `text` in `voice`, whole, or
+        a WAV for a model that returns only PCM. A model that refuses MP3 is
+        asked once more for PCM, and asked for PCM from then on if it takes
+        that. Once the provider has accepted the call, `usage` holds its
+        characters as input and their cost at the setting's price per 1M
+        characters, also when the audio then fails to arrive."""
+        model = (target.base_url, target.model)
+        if model in self._pcm_models:
+            return await self._speech(target, text, voice, "pcm", usage, priority)
+        try:
+            return await self._speech(target, text, voice, "mp3", usage, priority)
+        except ProviderError as refused:
+            if refused.code != "ai_refused":
+                raise
+            try:
+                audio = await self._speech(target, text, voice, "pcm", usage, priority)
+            except ProviderError:
+                raise refused from None
+        self._pcm_models.add(model)
+        return audio
+
+    async def _speech(
+        self,
+        target: Target,
+        text: str,
+        voice: str,
+        audio_format: Literal["mp3", "pcm"],
+        usage: Usage,
+        priority: Priority,
+    ) -> bytes:
         limits = self.limits
         _check_pause(limits, target)
         body = {
             "model": target.model,
             "input": text,
             "voice": voice,
-            "response_format": "mp3",
+            "response_format": audio_format,
             **(target.extra_json or {}),
         }
-        headers = {"Accept": "audio/mpeg"}
+        headers = {"Accept": "audio/pcm" if audio_format == "pcm" else "audio/mpeg"}
         if target.key:
             headers["Authorization"] = f"Bearer {target.key}"
         request = self._client.build_request(
@@ -336,7 +371,7 @@ class Client:
                     try:
                         await _check_completion(response, target, limits)
                         usage.accepted = True
-                        audio = await _audio(response)
+                        audio = await _audio(response, audio_format)
                     finally:
                         await response.aclose()
             limits.succeeded(target.provider_id)
@@ -546,10 +581,14 @@ async def _deltas(
         raise _incomplete()
 
 
-async def _audio(response: httpx2.Response) -> bytes:
+async def _audio(response: httpx2.Response, asked: str) -> bytes:
     """The audio of a speech answer: not JSON or text, which would be an error
-    or a server that doesn't speak, nor empty."""
-    media_type = response.headers.get("Content-Type", "").partition(";")[0].strip()
+    or a server that doesn't speak, nor empty. PCM, as its type says or as
+    asked when its type names no other audio, comes back as WAV, at the rate
+    its type gives, else 24 kHz."""
+    content_type = response.headers.get("Content-Type", "")
+    media_type, _, params = content_type.partition(";")
+    media_type = media_type.strip().lower()
     if media_type == "application/json" or media_type.startswith("text/"):
         raise _bad_response("It didn't answer with audio: check the model.")
     chunks, size = [], 0
@@ -560,7 +599,21 @@ async def _audio(response: httpx2.Response) -> bytes:
         chunks.append(chunk)
     if not size:
         raise _bad_response("Its audio is empty.")
-    return b"".join(chunks)
+    audio = b"".join(chunks)
+    if media_type in PCM_TYPES or (asked == "pcm" and media_type not in AUDIO_FILES):
+        return from_pcm(audio, _rate(params))
+    return audio
+
+
+def _rate(params: str) -> int:
+    """The `rate` of a PCM Content-Type's parameters, else 24 kHz."""
+    for param in params.split(";"):
+        name, _, value = param.partition("=")
+        if name.strip().lower() == "rate" and value.strip().isdigit():
+            rate = int(value.strip())
+            if 1_000 <= rate <= 192_000:
+                return rate
+    return PCM_RATE
 
 
 def _stream_error(chunk: dict, detail: str) -> ProviderError:

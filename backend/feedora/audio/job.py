@@ -37,7 +37,8 @@ from feedora.ai.language import output_language
 from feedora.ai.models import read_target
 from feedora.ai.speech import AUDIO_DIR_NAME, store_whole
 from feedora.ai.tasks import AUDIO_SCRIPT, Language, answer_text
-from feedora.audio.mp3 import mp3_seconds, segments
+from feedora.audio.formats import SUFFIXES, join, seconds, suffix
+from feedora.audio.mp3 import segments
 from feedora.audio.retention import remove_old_audio
 from feedora.core.db import db_time, transaction
 from feedora.core.jobs import Pass
@@ -64,8 +65,15 @@ def audio_dir(data_dir: Path) -> Path:
     return data_dir / AUDIO_DIR_NAME
 
 
-def audio_path(data_dir: Path, digest_id: int) -> Path:
-    return audio_dir(data_dir) / f"{digest_id}.mp3"
+def audio_path(data_dir: Path, digest_id: int, kind: str = ".mp3") -> Path:
+    """A digest's audio file: an MP3, or (`kind` `.wav`) a WAV."""
+    return audio_dir(data_dir) / f"{digest_id}{kind}"
+
+
+def remove_audio(data_dir: Path, digest_id: int) -> None:
+    """Deletes a digest's audio file, whichever format it is in."""
+    for kind in SUFFIXES:
+        audio_path(data_dir, digest_id, kind).unlink(missing_ok=True)
 
 
 def no_voice() -> Problem:
@@ -141,8 +149,13 @@ class AudioLoop:
         for done, piece in enumerate(pieces, start=written + 1):
             audio.append(await self._speak(asked, target, piece, voice))
             self._progress(asked, done / steps)
-        data = b"".join(audio)
-        path = audio_path(state.config.data_dir, asked.digest_id)
+        try:
+            data = join(audio)
+        except ValueError:
+            raise ProviderError(
+                "ai_bad_response", "Its segments came back in different formats."
+            ) from None
+        path = audio_path(state.config.data_dir, asked.digest_id, suffix(data))
         await asyncio.to_thread(store_whole, path, data)
         with transaction(db):
             stored = db.execute(
@@ -153,7 +166,7 @@ class AudioLoop:
                 (
                     voice,
                     path.name,
-                    mp3_seconds(data),
+                    seconds(data),
                     db_time(datetime.now(UTC)),
                     asked.digest_id,
                     asked.job,

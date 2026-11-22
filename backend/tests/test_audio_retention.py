@@ -121,3 +121,26 @@ def test_the_count_and_a_lower_setting_delete_at_once(run, app, asgi_get):
     assert counts == [0, 2, 1, 0]
     assert bad == 422
     assert not still_there
+
+
+def test_a_wav_digest_s_file_stays_and_a_stray_wav_goes(run, app):
+    async def body(db, headers):
+        folder = audio_dir(app.state.config.data_dir)
+        kept = with_audio(db, folder, 1)
+        with transaction(db):
+            db.execute(
+                "UPDATE digests SET audio_file = ? WHERE id = ?", (f"{kept}.wav", kept)
+            )
+        (folder / f"{kept}.mp3").rename(folder / f"{kept}.wav")
+        (folder / "999.wav").write_bytes(MP3)
+        old = with_audio(db, folder, 40)
+        with transaction(db):
+            db.execute(
+                "UPDATE digests SET audio_file = ? WHERE id = ?", (f"{old}.wav", old)
+            )
+        (folder / f"{old}.mp3").rename(folder / f"{old}.wav")
+        remove_old_audio(db, folder, NOW, 30)
+        return kept, sorted(path.name for path in folder.iterdir() if path.is_file())
+
+    kept, files = run(body)
+    assert files == [f"{kept}.wav"]

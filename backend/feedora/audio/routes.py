@@ -13,7 +13,8 @@ from pydantic import BaseModel
 from feedora.ai.language import output_language
 from feedora.ai.models import read_target
 from feedora.ai.tasks import AUDIO_SCRIPT, SCRIPT_WORDS, estimate_tokens, spoken_words
-from feedora.audio.job import audio_path, no_voice
+from feedora.audio.formats import MEDIA_TYPES
+from feedora.audio.job import audio_dir, no_voice, remove_audio
 from feedora.auth.sessions import Session, require_session
 from feedora.core.db import transaction
 from feedora.core.problems import Problem
@@ -162,7 +163,7 @@ async def start_audio(
             (digest_id,),
         ).rowcount
     if started:
-        audio_path(state.config.data_dir, digest_id).unlink(missing_ok=True)
+        remove_audio(state.config.data_dir, digest_id)
         state.jobs.wake(AUDIO_JOB)
     return _audio(db, digest_id)
 
@@ -186,9 +187,9 @@ async def cancel_audio(
 
 
 @router.get(
-    "/{digest_id}/audio.mp3",
+    "/{digest_id}/audio",
     response_class=FileResponse,
-    responses={200: {"content": {"audio/mpeg": {}}}},
+    responses={200: {"content": {"audio/mpeg": {}, "audio/wav": {}}}},
 )
 async def audio_file(
     digest_id: DigestId,
@@ -201,10 +202,10 @@ async def audio_file(
     [name] = db.execute(
         "SELECT audio_file FROM digests WHERE id = ?", (digest_id,)
     ).fetchone()
-    path = audio_path(state.config.data_dir, digest_id)
-    if name is None or not path.is_file():
+    path = audio_dir(state.config.data_dir) / (name or "")
+    if name is None or path.suffix not in MEDIA_TYPES or not path.is_file():
         raise Problem(404, "not_found", "This digest has no audio.")
-    return FileResponse(path, media_type="audio/mpeg")
+    return FileResponse(path, media_type=MEDIA_TYPES[path.suffix])
 
 
 def _text(db: sqlite3.Connection, user_id: int, digest_id: int) -> str:

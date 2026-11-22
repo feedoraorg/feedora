@@ -308,6 +308,8 @@ async function serveAudio(
 		route.fulfill({ json: AUDIO_ESTIMATE }),
 	);
 	await page.route("/api/digests/5/audio", (route) => {
+		// The file itself, at the same address, is not a start.
+		if (route.request().method() !== "POST") return route.fallback();
 		sent.starts += 1;
 		if (start) return route.fulfill(start);
 		// The script stays, to be spoken again.

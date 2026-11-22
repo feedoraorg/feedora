@@ -1,5 +1,7 @@
 import asyncio
+import io
 import json
+import wave
 from pathlib import Path
 
 import httpx2
@@ -279,3 +281,98 @@ def _speech_setting(db, voice):
             " ON CONFLICT (kind) DO UPDATE SET voice = excluded.voice",
             (provider_id, voice),
         )
+
+
+# A tenth of a second of 24 kHz 16-bit mono silence, as Gemini TTS answers.
+PCM = bytes(4_800)
+GEMINI = Target(
+    provider_id=1,
+    base_url=BASE_URL,
+    key="sk-or-0123456789",
+    model="google/gemini-3.8-flash-lite-tts",
+)
+
+
+def pcm_only(request):
+    """A model that returns only PCM and refuses MP3, as OpenRouter's Gemini
+    TTS does."""
+    if json.loads(request.content)["response_format"] != "pcm":
+        return httpx2.Response(
+            400, json={"error": {"code": 400, "message": "Unsupported format"}}
+        )
+    return httpx2.Response(200, content=PCM, headers={"Content-Type": "audio/pcm"})
+
+
+def read_wav(data):
+    with wave.open(io.BytesIO(data)) as wav:
+        params = (wav.getnchannels(), wav.getsampwidth(), wav.getframerate())
+        return params, wav.readframes(wav.getnframes())
+
+
+def test_a_model_refusing_mp3_is_asked_for_pcm_and_remembered():
+    asked = []
+
+    def handler(request):
+        asked.append(json.loads(request.content)["response_format"])
+        return pcm_only(request)
+
+    async def spoken():
+        client = Client(transport=httpx2.MockTransport(handler))
+        try:
+            first = await client.speech(GEMINI, "Hi.", "Kore", usage=Usage())
+            usage = Usage()
+            second = await client.speech(GEMINI, "Hi.", "Kore", usage=usage)
+            return first, second, usage
+        finally:
+            await client.aclose()
+
+    first, second, usage = asyncio.run(spoken())
+    # Refused once, then asked for PCM straight away.
+    assert asked == ["mp3", "pcm", "pcm"]
+    assert read_wav(first) == ((1, 2, 24_000), PCM)
+    assert second == first
+    assert (usage.accepted, usage.tokens_in) == (True, 3)
+
+
+def test_a_pcm_answer_is_wav_at_the_rate_its_type_gives():
+    answer = httpx2.Response(
+        200, content=PCM, headers={"Content-Type": "audio/pcm; rate=16000"}
+    )
+    wav_bytes, _ = speaking(lambda request: answer)
+    assert read_wav(wav_bytes) == ((1, 2, 16_000), PCM)
+
+
+def test_a_refusal_of_pcm_too_answers_the_first_refusal():
+    asked = []
+
+    def handler(request):
+        asked.append(json.loads(request.content)["response_format"])
+        return httpx2.Response(
+            400,
+            content=(
+                FIXTURES / "speech" / "openrouter-unknown-voice.json"
+            ).read_bytes(),
+        )
+
+    error, usage = speaking(handler)
+    assert isinstance(error, ProviderError)
+    assert error.code == "ai_refused"
+    assert asked == ["mp3", "pcm"]
+    assert usage == Usage()
+
+
+def test_the_preview_of_a_pcm_only_model_is_kept_and_served_as_wav(run, app, asgi_get):
+    async def body(db, headers):
+        app.state.ai_client = Client(transport=httpx2.MockTransport(pcm_only))
+        _speech_setting(db, voice="Kore")
+        first = await asgi_get(app, PREVIEW, headers, method="POST")
+        second = await asgi_get(app, PREVIEW, headers, method="POST")
+        return first, second
+
+    first, second = run(body)
+    assert first.status == 200
+    assert first.headers["content-type"] == "audio/wav"
+    assert read_wav(first.body)[1] == PCM
+    assert (second.status, second.body) == (200, first.body)
+    path = preview_path(app.state.config.data_dir, BASE_URL, "tts-1", "Kore", ".wav")
+    assert path.read_bytes() == first.body

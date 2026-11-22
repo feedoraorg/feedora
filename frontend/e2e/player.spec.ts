@@ -38,7 +38,7 @@ async function serve(page: Page) {
 		await page.route(`/api/digests/${digest.id}`, (route) =>
 			route.fulfill({ json: digest }),
 		);
-		await page.route(`/api/digests/${digest.id}/audio.mp3`, serveMp3);
+		await page.route(`/api/digests/${digest.id}/audio`, serveMp3);
 	}
 	await page.route("/api/digests", (route) =>
 		route.fulfill({ json: [row(DIGEST), row(OTHER)] }),

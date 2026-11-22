@@ -2,7 +2,8 @@
 English sentence. It is spoken once for a provider, model and voice, stored in
 `/data/audio/previews/` and returned from there without a call afterwards
 (architecture §12). The call counts in usage like any speech call. Previews
-are never pruned: each is a few dozen kB, paid once."""
+are never pruned: each is a few dozen kB, paid once. A model that returns
+only PCM gets a WAV preview."""
 
 import asyncio
 import hashlib
@@ -15,6 +16,7 @@ from fastapi.responses import FileResponse
 
 from feedora.ai.calls import speak
 from feedora.ai.models import read_target
+from feedora.audio.formats import MEDIA_TYPES, SUFFIXES, suffix
 from feedora.core.problems import Problem
 
 router = APIRouter(prefix="/ai/speech-preview")
@@ -33,7 +35,7 @@ SENTENCE = (
 @router.post(
     "",
     response_class=FileResponse,
-    responses={200: {"content": {"audio/mpeg": {}}}},
+    responses={200: {"content": {"audio/mpeg": {}, "audio/wav": {}}}},
 )
 async def speech_preview(
     request: Request,
@@ -45,21 +47,43 @@ async def speech_preview(
     target, setting = read_target(db, state.secrets, "speech")
     if setting.voice is None:
         raise Problem(409, "speech_no_voice", "Choose a voice for Speech first.")
-    path = preview_path(
-        state.config.data_dir, target.base_url, target.model, setting.voice
-    )
-    if not path.is_file():
+    found = [
+        path
+        for kept in SUFFIXES
+        if (
+            path := preview_path(
+                state.config.data_dir,
+                target.base_url,
+                target.model,
+                setting.voice,
+                kept,
+            )
+        ).is_file()
+    ]
+    if found:
+        path = found[0]
+    else:
         audio = await speak(state.ai_client, db, target, SENTENCE, setting.voice)
+        path = preview_path(
+            state.config.data_dir,
+            target.base_url,
+            target.model,
+            setting.voice,
+            suffix(audio),
+        )
         await asyncio.to_thread(store_whole, path, audio)
-    return FileResponse(path, media_type="audio/mpeg")
+    return FileResponse(path, media_type=MEDIA_TYPES[path.suffix])
 
 
-def preview_path(data_dir: Path, base_url: str, model: str, voice: str) -> Path:
+def preview_path(
+    data_dir: Path, base_url: str, model: str, voice: str, kind: str = ".mp3"
+) -> Path:
     """Where the preview of a provider (by its address, which a reused id
-    wouldn't tell apart), model and voice is stored."""
+    wouldn't tell apart), model and voice is stored, as an MP3 or (`kind`
+    `.wav`) a WAV."""
     parts = (base_url, model, voice)
     key = hashlib.sha256("\n".join(parts).encode()).hexdigest()
-    return data_dir / AUDIO_DIR_NAME / PREVIEWS_DIR_NAME / f"{key}.mp3"
+    return data_dir / AUDIO_DIR_NAME / PREVIEWS_DIR_NAME / f"{key}{kind}"
 
 
 def store_whole(path: Path, audio: bytes) -> None:

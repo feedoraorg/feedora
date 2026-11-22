@@ -72,7 +72,7 @@ export function play(next: Extract<Playing, { kind: "digest" }>): void {
 	const element = audioElement();
 	if (playing?.kind !== "digest" || playing.id !== next.id) {
 		stop();
-		element.src = `/api/digests/${next.id}/audio.mp3`;
+		element.src = `/api/digests/${next.id}/audio`;
 		const position = readPosition(next.id);
 		element.addEventListener(
 			"loadedmetadata",

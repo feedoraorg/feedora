@@ -1,0 +1,70 @@
+"""The two formats speech arrives in (architecture §11.1, §12): MP3, and WAV
+made from the raw PCM of a model that returns only that (Gemini TTS on
+OpenRouter). The standard library writes WAV; MP3 encoding would need a native
+dependency."""
+
+import io
+import wave
+
+from feedora.audio.mp3 import mp3_seconds
+
+PCM_RATE = 24_000
+"""The rate of PCM whose answer doesn't give one: Gemini's and OpenAI's."""
+MEDIA_TYPES = {".mp3": "audio/mpeg", ".wav": "audio/wav"}
+SUFFIXES = tuple(MEDIA_TYPES)
+
+
+def from_pcm(pcm: bytes, rate: int = PCM_RATE) -> bytes:
+    """16-bit little-endian mono PCM as a WAV file, which browsers play."""
+    out = io.BytesIO()
+    with wave.open(out, "wb") as wav:
+        wav.setnchannels(1)
+        wav.setsampwidth(2)
+        wav.setframerate(rate)
+        # An odd last byte is half a sample.
+        wav.writeframes(pcm[: len(pcm) // 2 * 2])
+    return out.getvalue()
+
+
+def suffix(data: bytes) -> str:
+    """The file suffix of speech audio: `.wav` for a WAV, else `.mp3`."""
+    return ".wav" if data[:4] == b"RIFF" and data[8:12] == b"WAVE" else ".mp3"
+
+
+def join(parts: list[bytes]) -> bytes:
+    """Segments as one file: MP3s by concatenation, which players take as one
+    stream; WAVs as their samples under one header. ValueError for segments
+    of different formats or WAV parameters."""
+    suffixes = {suffix(part) for part in parts}
+    if len(suffixes) > 1:
+        raise ValueError("segments of different formats")
+    if suffixes != {".wav"}:
+        return b"".join(parts)
+    params, frames = None, []
+    for part in parts:
+        with wave.open(io.BytesIO(part)) as wav:
+            found = (wav.getnchannels(), wav.getsampwidth(), wav.getframerate())
+            if params not in (None, found):
+                raise ValueError("segments of different rates")
+            params = found
+            frames.append(wav.readframes(wav.getnframes()))
+    out = io.BytesIO()
+    with wave.open(out, "wb") as wav:
+        channels, width, rate = params or (1, 2, PCM_RATE)
+        wav.setnchannels(channels)
+        wav.setsampwidth(width)
+        wav.setframerate(rate)
+        wav.writeframes(b"".join(frames))
+    return out.getvalue()
+
+
+def seconds(data: bytes) -> float | None:
+    """The audio's length: a WAV's frames over its rate, a constant-bitrate
+    MP3's from its first frame; None when it can't be read."""
+    if suffix(data) == ".mp3":
+        return mp3_seconds(data)
+    try:
+        with wave.open(io.BytesIO(data)) as wav:
+            return wav.getnframes() / wav.getframerate()
+    except (wave.Error, EOFError, ZeroDivisionError):
+        return None

@@ -17,7 +17,7 @@ from feedora.ai.language import output_language
 from feedora.ai.models import ModelSetting, read_target
 from feedora.ai.summaries import ask, asks, sized, stream_answer
 from feedora.ai.tasks import DIGEST, DigestPrompt, Language, neutralized, unlinked
-from feedora.audio.job import audio_path
+from feedora.audio.job import remove_audio
 from feedora.audio.routes import AUDIO_COLUMNS, DigestAudio, digest_audio
 from feedora.auth.sessions import Session, require_session
 from feedora.core.db import db_time, transaction
@@ -258,7 +258,7 @@ async def delete_digest(
         ).rowcount
     if not deleted:
         raise _not_found()
-    audio_path(request.app.state.config.data_dir, digest_id).unlink(missing_ok=True)
+    remove_audio(request.app.state.config.data_dir, digest_id)
     return Response(status_code=204)
 
 

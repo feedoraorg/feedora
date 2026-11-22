@@ -42,7 +42,7 @@ async function serve(page: Page) {
 	await page.route("/api/digests/5", (route) =>
 		route.fulfill({ json: DIGEST }),
 	);
-	await page.route("/api/digests/5/audio.mp3", serveMp3);
+	await page.route("/api/digests/5/audio", serveMp3);
 }
 
 /** The digest's text, rendered (not the plain text shown before). */

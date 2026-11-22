@@ -1,7 +1,7 @@
-"""Keep audio files (architecture §12): an audio digest's MP3 is deleted once
-older than the setting, its script kept as the transcript, with Re-create
+"""Keep audio files (architecture §12): an audio digest's file (MP3 or WAV) is
+deleted once older than the setting, its script kept as the transcript, with Re-create
 audio. The daily housekeeping applies it, and so does the audio loop when the
-setting changes, so a lower setting deletes at once. MP3s no digest names,
+setting changes, so a lower setting deletes at once. Files no digest names,
 left by a crash mid-job or a deleted digest, go too, and so do the `.part`
 files a crash left mid-write."""
 
@@ -13,6 +13,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, BeforeValidator
 
+from feedora.audio.formats import SUFFIXES
 from feedora.auth.sessions import require_session
 from feedora.core.db import db_time, transaction
 from feedora.core.settings import AudioKeepDays
@@ -38,7 +39,7 @@ def _cutoff(now: datetime, days: int) -> str:
 def remove_old_audio(
     db: sqlite3.Connection, audio_dir: Path, now: datetime, days: int
 ) -> int:
-    """Delete the MP3s older than `days` (none for 0, Forever), those no
+    """Delete the audio files older than `days` (none for 0, Forever), those no
     digest names and old `.part` files, on the writer; how many digests lost
     theirs."""
     removed = 0
@@ -49,17 +50,20 @@ def remove_old_audio(
                 (_cutoff(now, days),),
             ).rowcount
     # The digests' files, and those a job is making, which it names once whole.
-    kept = {
-        f"{digest_id}.mp3"
-        for [digest_id] in db.execute(
-            "SELECT id FROM digests"
-            " WHERE audio_file IS NOT NULL OR audio_status = 'making'"
-        )
-    }
+    kept = set()
+    for digest_id, name, status in db.execute(
+        "SELECT id, audio_file, audio_status FROM digests"
+        " WHERE audio_file IS NOT NULL OR audio_status = 'making'"
+    ):
+        if status == "making":
+            kept.update(f"{digest_id}{kind}" for kind in SUFFIXES)
+        if name is not None:
+            kept.add(name)
     if audio_dir.is_dir():
-        for path in audio_dir.glob("*.mp3"):
-            if path.name not in kept:
-                path.unlink(missing_ok=True)
+        for kind in SUFFIXES:
+            for path in audio_dir.glob(f"*{kind}"):
+                if path.name not in kept:
+                    path.unlink(missing_ok=True)
         for path in audio_dir.glob("*.part"):
             try:
                 written = datetime.fromtimestamp(path.stat().st_mtime, UTC)
@@ -76,7 +80,7 @@ async def get_audio_removal(
     days: Annotated[AudioKeepDays, Query(), BeforeValidator(int)],
     request: Request,
 ) -> AudioRemoval:
-    """How many MP3s Keep audio files set to `days` would delete at once, for
+    """How many audio files Keep audio files set to `days` would delete at once, for
     the confirmation; none for Forever (0)."""
     if not days:
         return AudioRemoval(files=0)

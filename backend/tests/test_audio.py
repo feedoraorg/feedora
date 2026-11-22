@@ -105,10 +105,8 @@ def test_an_audio_digest_is_scripted_spoken_in_segments_and_served(app, run, asg
         started = await call(app, asgi_get, headers, f"{path}/audio", "POST")
         status = await made(db, digest_id)
         digest = json.loads((await call(app, asgi_get, headers, path)).body)
-        whole = await call(app, asgi_get, headers, f"{path}/audio.mp3")
-        part = await call(
-            app, asgi_get, headers, f"{path}/audio.mp3", range="bytes=0-99"
-        )
+        whole = await call(app, asgi_get, headers, f"{path}/audio")
+        part = await call(app, asgi_get, headers, f"{path}/audio", range="bytes=0-99")
         return started, status, digest, whole, part, usage_rows(db)
 
     started, status, digest, whole, part, rows = run(body)
@@ -190,7 +188,7 @@ def test_a_failed_speech_call_fails_the_job_with_its_problem(app, run, asgi_get)
         await call(app, asgi_get, headers, f"{path}/audio", "POST")
         status = await made(db, digest_id)
         digest = json.loads((await call(app, asgi_get, headers, path)).body)
-        file = await call(app, asgi_get, headers, f"{path}/audio.mp3")
+        file = await call(app, asgi_get, headers, f"{path}/audio")
         return status, digest["audio"], file.status
 
     status, audio, file = run(body)
@@ -284,7 +282,7 @@ def test_another_user_s_digest_has_no_audio_routes(app, run, asgi_get):
             await call(app, asgi_get, headers, f"{path}/estimate"),
             await call(app, asgi_get, headers, path, "POST"),
             await call(app, asgi_get, headers, f"{path}/cancel", "POST"),
-            await call(app, asgi_get, headers, f"/api/digests/{digest_id}/audio.mp3"),
+            await call(app, asgi_get, headers, f"/api/digests/{digest_id}/audio"),
         ]
         return [reply.status for reply in replies]
 
@@ -457,7 +455,7 @@ def test_cancel_during_the_wait_stops_the_job(app, run, asgi_get, monkeypatch):
 
 
 def test_another_refusal_fails_at_once(app, run, asgi_get, monkeypatch):
-    provider = Provider(speak=refusing(1, 400))
+    provider = Provider(speak=refusing(2, 400))
 
     async def body(db, headers):
         set_up(app, provider)
@@ -467,4 +465,40 @@ def test_another_refusal_fails_at_once(app, run, asgi_get, monkeypatch):
         return await made(db, digest_id), clock.slept
 
     assert run(body) == ("failed", 0)
-    assert len(provider.spoken) == 1
+    # Asked once more for PCM, as a model refusing MP3 would be, then no more.
+    assert len(provider.spoken) == 2
+
+
+def test_a_pcm_only_speech_model_makes_a_wav_digest(app, run, asgi_get):
+    pcm = bytes(4_800)
+
+    def speak(request):
+        if json.loads(request.content)["response_format"] != "pcm":
+            return httpx2.Response(400, json={"error": {"message": "Bad format"}})
+        return httpx2.Response(200, content=pcm, headers={"Content-Type": "audio/pcm"})
+
+    async def body(db, headers):
+        set_up(app, Provider(speak=speak))
+        digest_id = add_digest(db)
+        path = f"/api/digests/{digest_id}"
+        await call(app, asgi_get, headers, f"{path}/audio", "POST")
+        status = await made(db, digest_id)
+        digest = json.loads((await call(app, asgi_get, headers, path)).body)
+        file = await call(app, asgi_get, headers, f"{path}/audio")
+        [name] = db.execute(
+            "SELECT audio_file FROM digests WHERE id = ?", (digest_id,)
+        ).fetchone()
+        await call(app, asgi_get, headers, path, "DELETE")
+        left = list(job.audio_dir(app.state.config.data_dir).glob(f"{digest_id}.*"))
+        return digest_id, status, digest, file, name, left
+
+    digest_id, status, digest, file, name, left = run(body)
+    assert status == "ready"
+    assert name == f"{digest_id}.wav"
+    # Two segments of 0.1 s each, under one header.
+    assert digest["audio"]["seconds"] == pytest.approx(0.2)
+    assert file.status == 200
+    assert file.headers["content-type"] == "audio/wav"
+    assert file.body[:4] == b"RIFF"
+    assert len(file.body) == 44 + 2 * len(pcm)
+    assert left == []

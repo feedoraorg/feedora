@@ -1636,6 +1636,14 @@ export interface paths {
 		};
 	};
 	"/api/digests/{digest_id}/audio": {
+		get: {
+			path: {
+				digest_id: number;
+			};
+			query: never;
+			body: never;
+			response: unknown;
+		};
 		post: {
 			path: {
 				digest_id: number;
@@ -1653,16 +1661,6 @@ export interface paths {
 			query: never;
 			body: never;
 			response: null;
-		};
-	};
-	"/api/digests/{digest_id}/audio.mp3": {
-		get: {
-			path: {
-				digest_id: number;
-			};
-			query: never;
-			body: never;
-			response: unknown;
 		};
 	};
 	"/api/settings/audio-removal": {

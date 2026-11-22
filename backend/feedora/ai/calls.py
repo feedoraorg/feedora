@@ -69,7 +69,8 @@ async def speak(
     *,
     priority: Priority = Priority.USER,
 ) -> bytes:
-    """The MP3 of `text`, with its usage row on the writer connection `db`."""
+    """The audio of `text` (MP3, or WAV from a PCM-only model), with its usage
+    row on the writer connection `db`."""
     usage = Usage()
     try:
         return await client.speech(target, text, voice, usage=usage, priority=priority)
