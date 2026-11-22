@@ -30,6 +30,7 @@ from feedora.core.db import transaction
 from feedora.core.problems import Problem
 from feedora.core.threads import on_embedding_thread
 from feedora.embeddings.state import Embeddings
+from feedora.embeddings.vectors import centered_cosines
 from feedora.items.listing import MAX_ID
 from feedora.items.state import check_item
 from feedora.topics.loop import RETAG_JOB
@@ -46,8 +47,9 @@ log = logging.getLogger(__name__)
 router = APIRouter(prefix="/topics")
 TopicId = Annotated[int, Path(ge=1, le=MAX_ID)]
 
-# A prototype this close to another topic's shows a warning.
-NEAR_DUPLICATE = 0.85
+# A prototype this close to another topic's, centered as tagging compares
+# them, shows a warning. Plain cosines put any two prototypes close together.
+NEAR_DUPLICATE = 0.5
 
 Name = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)
@@ -334,6 +336,7 @@ def closest_topic(
     NEAR_DUPLICATE."""
     found = (embeddings.vectors.get(item_id) for item_id in sorted(positives))
     proto = prototype(vector, [v for v in found if v is not None])
+    vectors = embeddings.vectors
     best: tuple[float, TopicRef] | None = None
     others = db.execute(
         "SELECT id, name, prototype FROM topics WHERE user_id = ? AND id IS NOT ?"
@@ -341,10 +344,10 @@ def closest_topic(
         (user_id, topic_id),
     )
     for other_id, name, blob in others:
-        other = from_blob(blob, embeddings.vectors.dimension)
+        other = from_blob(blob, vectors.dimension)
         if other is None:
             continue
-        cosine = float(np.dot(proto, other))
+        cosine = float(centered_cosines(other[None, :], vectors.center, proto)[0])
         if cosine >= NEAR_DUPLICATE and (best is None or cosine > best[0]):
             best = (cosine, TopicRef(id=other_id, name=name))
     return None if best is None else best[1]

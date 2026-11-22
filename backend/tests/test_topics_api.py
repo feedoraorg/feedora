@@ -28,6 +28,11 @@ def unit(*values) -> np.ndarray:
     return vector / np.linalg.norm(vector)
 
 
+def at_cosine(cosine: float) -> np.ndarray:
+    """A unit vector at this cosine from `unit(1, 0)`."""
+    return unit(cosine, (1 - cosine**2) ** 0.5)
+
+
 class Stub:
     """Embeds a definition by the first word of its name."""
 
@@ -238,8 +243,8 @@ def test_a_near_duplicate_is_saved_with_a_warning(app, run, send):
     stub = Stub(
         {
             "Security": unit(1, 0),
-            "Infosec": unit(NEAR_DUPLICATE + 0.001, 0.527),
-            "Cooking": unit(NEAR_DUPLICATE - 0.001, 0.528),
+            "Infosec": at_cosine(NEAR_DUPLICATE + 0.001),
+            "Cooking": at_cosine(NEAR_DUPLICATE - 0.001),
         }
     )
 
@@ -265,6 +270,33 @@ def test_a_near_duplicate_is_saved_with_a_warning(app, run, send):
         assert stub.texts[-1] == "Security: Attacks"
 
     run(body)
+
+
+def test_the_warning_compares_centered_prototypes(app, run, send):
+    # Every vector shares a large common direction, as Granite's do: plainly
+    # any two topics are about 0.9 apart, centered only a near-duplicate is.
+    common = unit(1)
+    sport, climate = unit(0.95, 0.3), unit(0.95, 0, 0.3)
+    football = unit(0.95, 0.28, 0.09)
+    assert float(np.dot(sport, climate)) > 0.9
+    stub = Stub({"Climate": climate, "Football": football})
+
+    async def body(db, headers):
+        vectors = app.state.embeddings.vectors
+        offsets = (unit(0, 1), unit(0, -1), unit(0, 0, 1), unit(0, 0, -1))
+        for item_id, offset in enumerate(offsets, 1):
+            vectors.add(item_id, (0.95 * common + 0.3 * offset).astype(np.float32))
+        app.state.embeddings.embedder = stub
+        _, saved = await send(headers, "POST", "/api/topics", {"name": "Sport"})
+        with transaction(db):
+            db.execute("UPDATE topics SET prototype = ?", (to_blob(sport),))
+        _, unrelated = await send(headers, "POST", "/api/topics", {"name": "Climate"})
+        _, near = await send(headers, "POST", "/api/topics", {"name": "Football"})
+        return saved["topic"]["id"], unrelated["similar_to"], near["similar_to"]
+
+    sport_id, unrelated, near = run(body)
+    assert unrelated is None
+    assert near == {"id": sport_id, "name": "Sport"}
 
 
 def test_saving_wakes_the_retag_loop(app, run, send, monkeypatch):
