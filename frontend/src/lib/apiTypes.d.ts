@@ -362,6 +362,7 @@ export type ModelSetting = {
 	extra_instructions: string;
 	extra_json: { [key: string]: unknown } | null;
 	voice: string | null;
+	routing: "balanced" | "nitro" | "floor";
 };
 
 export type ModelSettingChange = {
@@ -373,6 +374,7 @@ export type ModelSettingChange = {
 	extra_instructions?: string;
 	extra_json?: { [key: string]: unknown } | null;
 	voice?: string | null;
+	routing?: "balanced" | "nitro" | "floor";
 };
 
 export type ModelSettings = {

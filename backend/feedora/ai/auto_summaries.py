@@ -346,7 +346,7 @@ def text_setting(db: sqlite3.Connection) -> tuple | None:
     paused loop. None without a text model."""
     row = db.execute(
         "SELECT m.provider_id, m.model, m.max_input_tokens, m.extra_instructions,"
-        " m.extra_json, p.base_url, p.api_key_enc FROM ai_models m"
+        " m.extra_json, m.routing, p.base_url, p.api_key_enc FROM ai_models m"
         " JOIN providers p ON p.id = m.provider_id"
         " WHERE m.kind = 'text' AND m.model IS NOT NULL"
     ).fetchone()

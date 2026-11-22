@@ -123,6 +123,16 @@ export function modelsFor(
 	return models.filter((model) => model.outputs?.includes(output) ?? true);
 }
 
+/** Whether a provider is OpenRouter, the one that takes a routing mode
+    (architecture §11.1). */
+export function isOpenRouter(baseUrl: string): boolean {
+	try {
+		return new URL(baseUrl).hostname === "openrouter.ai";
+	} catch {
+		return false;
+	}
+}
+
 /** The listed models whose id contains `input`, whatever its case. */
 export function matchingModels(
 	models: readonly Model[],

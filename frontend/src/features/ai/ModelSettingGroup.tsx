@@ -22,6 +22,7 @@ import { Group, Row } from "../settings/Rows";
 import rows from "../settings/Settings.module.css";
 import { isNetworkError } from "../status/status";
 import {
+	isOpenRouter,
 	MIN_INPUT_TOKENS,
 	matchingModels,
 	modelsFor,
@@ -36,6 +37,7 @@ import styles from "./Providers.module.css";
 
 export const MODELS_KEY = ["ai-models"] as const;
 type Kind = keyof ModelSettings;
+const ROUTINGS = ["balanced", "nitro", "floor"] as const;
 // The select's choice for no provider: not set up, or for Chat the same as
 // Text generation.
 const NONE = "none";
@@ -127,13 +129,23 @@ export function ModelSettingGroup({
 		setPicked(null);
 	}
 	const providerId = picked ?? setting.provider_id;
+	const routes =
+		kind !== "speech" &&
+		isOpenRouter(
+			providers.find((provider) => provider.id === providerId)?.base_url ?? "",
+		);
 	// A limit under the lowest one can only come from the provider's list:
 	// left out, the server fills it in again.
 	const { max_input_tokens, ...rest } = setting;
 	const kept =
 		max_input_tokens < MIN_INPUT_TOKENS ? rest : { ...rest, max_input_tokens };
+	// A provider whose base URL left OpenRouter takes no routing mode.
 	const whole = (change: Partial<ModelSettingChange>) =>
-		onSave({ ...kept, ...change });
+		onSave({
+			...kept,
+			...(routes ? {} : { routing: "balanced" as const }),
+			...change,
+		});
 
 	return (
 		<Group title={t(`models.${kind}`)} description={t(`models.${kind}Help`)}>
@@ -170,7 +182,12 @@ export function ModelSettingGroup({
 						kind={kind}
 						stored={picked === null ? (setting.model ?? "") : ""}
 						onCommit={(model, models) => {
-							const chosen = { ...setting, provider_id: providerId };
+							// Another provider may not take a routing mode.
+							const chosen = {
+								...setting,
+								provider_id: providerId,
+								routing: routes ? setting.routing : ("balanced" as const),
+							};
 							onSave(
 								kind === "speech"
 									? withSpeechModel(chosen, model, models)
@@ -187,6 +204,18 @@ export function ModelSettingGroup({
 					)}
 					{picked === null && kind !== "speech" && (
 						<>
+							{routes && (
+								<Select
+									label={t("models.routing")}
+									description={t("models.routingHelp")}
+									options={ROUTINGS.map((routing) => ({
+										id: routing,
+										label: t(`models.routing.${routing}`),
+									}))}
+									value={setting.routing}
+									onChange={(routing) => whole({ routing })}
+								/>
+							)}
 							<DraftField
 								label={t("models.maxInputTokens")}
 								description={t("models.maxInputTokensHelp")}

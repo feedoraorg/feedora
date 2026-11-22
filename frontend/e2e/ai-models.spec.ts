@@ -266,6 +266,7 @@ const EMPTY: ModelSetting = {
 	extra_instructions: "",
 	extra_json: null,
 	voice: null,
+	routing: "balanced",
 };
 const PROVIDER: Provider = {
 	id: 1,
@@ -300,7 +301,7 @@ async function composingEnter(field: Locator) {
 
 /** Serves the model settings as the server keeps them, recording each PUT:
     a model left without a limit gets the listed one. */
-async function serveModels(page: Page) {
+async function serveModels(page: Page, providers: Provider[] = [PROVIDER]) {
 	const stored: ModelSettings = {
 		text: EMPTY,
 		chat: EMPTY,
@@ -308,9 +309,9 @@ async function serveModels(page: Page) {
 	};
 	const sent: { kind: string; body: ModelSettingChange }[] = [];
 	await page.route("/api/providers", (route) =>
-		route.fulfill({ json: [PROVIDER] }),
+		route.fulfill({ json: providers }),
 	);
-	await page.route("/api/providers/1/models", (route) =>
+	await page.route(/\/api\/providers\/\d+\/models$/, (route) =>
 		route.fulfill({ json: { fetched_at: null, models: LISTED } }),
 	);
 	await page.route(
@@ -376,8 +377,11 @@ test("Text generation takes a provider, a listed model and its details", async (
 			extra_instructions: "",
 			extra_json: null,
 			voice: null,
+			routing: "balanced",
 		},
 	});
+	// Only OpenRouter takes a routing mode.
+	await expect(text.getByRole("button", { name: /Routing/ })).toHaveCount(0);
 	const limit = text.getByLabel("Max input tokens");
 	await expect(limit).toHaveValue("400000");
 
@@ -406,6 +410,46 @@ test("Text generation takes a provider, a listed model and its details", async (
 	await text.getByLabel("Input price").click();
 	await expect.poll(() => sent.at(-1)?.body.extra_json).toEqual({ top_p: 0.9 });
 	expect(sent.length).toBe(4);
+});
+
+test("Text generation and Chat on OpenRouter take a routing mode", async ({
+	page,
+}) => {
+	let sent: Awaited<ReturnType<typeof serveModels>> = [];
+	const { section } = await open(
+		page,
+		{},
+		{
+			serve: async () => {
+				sent = await serveModels(page, [
+					{
+						...PROVIDER,
+						id: 2,
+						name: "OpenRouter",
+						base_url: "https://openrouter.ai/api/v1",
+					},
+				]);
+			},
+		},
+	);
+	const text = section.getByRole("region", { name: "Text generation" });
+	await text.getByRole("button", { name: /Provider/ }).click();
+	await page.getByRole("option", { name: "OpenRouter" }).click();
+	const model = await modelBox(page, text);
+	await model.fill("gpt-5-mini");
+	await page.getByRole("option", { name: "gpt-5-mini" }).click();
+	const routing = text.getByRole("button", { name: /Routing/ });
+	await expect(routing).toContainText("Balanced (price and speed)");
+	await routing.click();
+	await page.getByRole("option", { name: "Floor (cheapest)" }).click();
+	await expect
+		.poll(() => sent.at(-1))
+		.toMatchObject({
+			kind: "text",
+			body: { provider_id: 2, model: "gpt-5-mini", routing: "floor" },
+		});
+	await expect(routing).toContainText("Floor (cheapest)");
+	await expectAccessibleInBothSchemes(page, { screenshot: "routing" });
 });
 
 test("Chat is the same as Text generation until it gets a provider", async ({
@@ -497,6 +541,7 @@ test("Speech takes a model, a voice and a price per character, with a Preview", 
 				extra_instructions: "",
 				extra_json: null,
 				voice: "adam",
+				routing: "balanced",
 			},
 		});
 	await expect(speech.getByLabel("Max input tokens")).toHaveCount(0);

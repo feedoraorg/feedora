@@ -2,12 +2,14 @@
 `ai_models`. Text generation does the background writing; Chat may use a
 stronger model, and with no provider it is the same as Text generation.
 Speech speaks audio digests in its voice; its input price is per 1M
-characters."""
+characters. On OpenRouter, Text generation and Chat may pick a routing mode:
+Nitro or Floor, sent as the model's suffix."""
 
 import json
 import sqlite3
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
+import httpx2
 from cryptography.fernet import InvalidToken
 from fastapi import APIRouter, Path, Request
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
@@ -44,6 +46,10 @@ VoiceName = Annotated[
 ]
 # Per 1M input or output tokens (characters for speech), in the provider's
 # currency.
+Routing = Literal["balanced", "nitro", "floor"]
+"""OpenRouter's routing mode: its default (price and speed), the fastest host
+or the cheapest; the last two as the model's variant suffix."""
+ROUTING_HOST = "openrouter.ai"
 Price = Annotated[float, Field(ge=0, le=1_000_000, allow_inf_nan=False, strict=True)]
 Columns = (
     "provider_id",
@@ -54,6 +60,7 @@ Columns = (
     "extra_instructions",
     "extra_json",
     "voice",
+    "routing",
 )
 
 
@@ -71,6 +78,8 @@ class ModelSetting(BaseModel):
     extra_json: dict[str, Any] | None
     # Speech only: the voice's name, as the provider knows it.
     voice: str | None
+    # OpenRouter only, not for speech.
+    routing: Routing
 
 
 class ModelSettings(BaseModel):
@@ -98,6 +107,8 @@ class ModelSettingChange(BaseModel):
     extra_json: dict[str, Any] | None = None
     # Speech only; another setting stores none.
     voice: VoiceName | None = None
+    # Text generation and Chat on OpenRouter only; another stays balanced.
+    routing: Routing = "balanced"
 
     @model_validator(mode="after")
     def _check(self) -> "ModelSettingChange":
@@ -132,6 +143,8 @@ async def put_model(
         body = ModelSettingChange()
     if body.voice is not None and kind != "speech":
         raise _invalid("voice: only for speech")
+    if body.routing != "balanced" and kind == "speech":
+        raise _invalid("routing: not for speech")
     if body.extra_json is not None:
         reserved = sorted(RESERVED_KEYS[kind] & body.extra_json.keys())
         if reserved:
@@ -140,10 +153,13 @@ async def put_model(
         limit = body.max_input_tokens
         if body.provider_id is not None:
             row = db.execute(
-                "SELECT models_json FROM providers WHERE id = ?", (body.provider_id,)
+                "SELECT models_json, base_url FROM providers WHERE id = ?",
+                (body.provider_id,),
             ).fetchone()
             if row is None:
                 raise Problem(404, "not_found", "This provider doesn't exist.")
+            if body.routing != "balanced" and not _routes(row[1]):
+                raise _invalid("routing: only for OpenRouter")
             if limit is None:
                 limit = _context_length(row[0], body.model)
         values = {
@@ -152,6 +168,7 @@ async def put_model(
             "extra_json": None
             if body.extra_json is None
             else json.dumps(body.extra_json),
+            "routing": None if body.routing == "balanced" else body.routing,
         }
         db.execute(
             f"INSERT INTO ai_models (kind, {', '.join(Columns)})"
@@ -203,7 +220,7 @@ def read_target(
         provider_id=setting.provider_id,
         base_url=base_url,
         key=key,
-        model=setting.model,
+        model=_routed(setting, base_url),
         price_in=setting.price_in,
         price_out=setting.price_out,
         extra_json=setting.extra_json,
@@ -225,10 +242,19 @@ def _read(db: sqlite3.Connection, kind: ModelKind) -> ModelSetting:
             extra_instructions="",
             extra_json=None,
             voice=None,
+            routing="balanced",
         )
-    provider_id, model, limit, price_in, price_out, instructions, extra_json, voice = (
-        row
-    )
+    (
+        provider_id,
+        model,
+        limit,
+        price_in,
+        price_out,
+        instructions,
+        extra_json,
+        voice,
+        routing,
+    ) = row
     return ModelSetting(
         provider_id=provider_id,
         model=model,
@@ -238,7 +264,26 @@ def _read(db: sqlite3.Connection, kind: ModelKind) -> ModelSetting:
         extra_instructions=instructions or "",
         extra_json=None if extra_json is None else json.loads(extra_json),
         voice=voice,
+        routing=routing or "balanced",
     )
+
+
+def _routes(base_url: str) -> bool:
+    """Whether the provider is OpenRouter, the one that takes a routing mode."""
+    try:
+        return httpx2.URL(base_url).host == ROUTING_HOST
+    except httpx2.InvalidURL:
+        return False
+
+
+def _routed(setting: ModelSetting, base_url: str) -> str:
+    """The model as sent: with the routing mode's suffix on OpenRouter, unless
+    the model names a variant already (OpenRouter documents no combined
+    ones), or the provider's base URL left OpenRouter since."""
+    model = setting.model or ""
+    if setting.routing == "balanced" or ":" in model or not _routes(base_url):
+        return model
+    return f"{model}:{setting.routing}"
 
 
 def _invalid(detail: str) -> Problem:

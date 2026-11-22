@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import type { ModelSetting } from "../../lib/apiTypes";
 import {
+	isOpenRouter,
 	matchingModels,
 	modelsFor,
 	parseExtraJson,
@@ -20,6 +21,7 @@ const SETTING: ModelSetting = {
 	extra_instructions: "Be brief.",
 	extra_json: { top_p: 0.9 },
 	voice: null,
+	routing: "balanced",
 };
 const MODELS = [
 	{ id: "gpt-5-mini", context_length: 400_000, price_in: 0.25, price_out: 2 },
@@ -35,6 +37,7 @@ test("a new model takes its limit from the server and its prices from the list",
 		extra_instructions: "Be brief.",
 		extra_json: { top_p: 0.9 },
 		voice: null,
+		routing: "balanced",
 	});
 	// Unknown prices are left empty, not kept from the old model.
 	expect(withModel(SETTING, "llama3", MODELS)).toMatchObject({
@@ -207,4 +210,11 @@ test("a listed speech model brings its voices and its price per character", () =
 	expect(
 		withSpeechModel(speech, "elevenlabs/eleven-v4", variable).price_in,
 	).toBe(null);
+});
+
+test("only an openrouter.ai base URL takes a routing mode", () => {
+	expect(isOpenRouter("https://openrouter.ai/api/v1")).toBe(true);
+	expect(isOpenRouter("https://api.openai.com/v1")).toBe(false);
+	expect(isOpenRouter("https://openrouter.ai.example.com/v1")).toBe(false);
+	expect(isOpenRouter("not a url")).toBe(false);
 });

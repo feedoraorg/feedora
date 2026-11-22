@@ -2,7 +2,8 @@ import json
 
 import pytest
 
-from feedora.ai.models import DEFAULT_MAX_INPUT_TOKENS, read_model
+from feedora.ai.auto_summaries import text_setting
+from feedora.ai.models import DEFAULT_MAX_INPUT_TOKENS, read_model, read_target
 from feedora.core.db import transaction
 
 BASE = "/api/ai/models"
@@ -16,6 +17,7 @@ UNSET = {
     "extra_instructions": "",
     "extra_json": None,
     "voice": None,
+    "routing": "balanced",
 }
 
 
@@ -30,7 +32,7 @@ async def send(app, asgi_get, headers, method, path, body=None):
     return reply.status, json.loads(reply.body) if reply.body else None
 
 
-def provider(db, models=None) -> int:
+def provider(db, models=None, base_url="https://openrouter.ai/api/v1") -> int:
     """A provider, with `models` as its cached model list (None: never tested)."""
     with transaction(db):
         [provider_id] = db.execute(
@@ -38,7 +40,7 @@ def provider(db, models=None) -> int:
             " RETURNING id",
             (
                 "OpenRouter",
-                "https://openrouter.ai/api/v1",
+                base_url,
                 None if models is None else json.dumps(models),
             ),
         ).fetchone()
@@ -91,6 +93,7 @@ def test_a_model_setting_is_stored_and_read_back(run, app, asgi_get):
         "provider_id": provider_id,
         "model": "mistralai/mistral-small",
         "voice": None,
+        "routing": "balanced",
     }
     assert saved == (200, expected)
     assert read == {"text": expected, "chat": UNSET, "speech": UNSET}
@@ -192,6 +195,8 @@ def test_a_malformed_model_list_gives_the_default_limit(run, app, asgi_get):
         {"provider_id": True},
         {"extra_instructions": "x" * 4_001},
         {"voice": "alloy"},
+        {"routing": "fastest"},
+        {"routing": None},
     ],
 )
 def test_invalid_settings_are_refused(run, app, asgi_get, change):
@@ -388,3 +393,131 @@ def test_a_provider_used_by_speech_cant_be_deleted(run, app, asgi_get):
         409,
         "Speech uses this provider: choose another first.",
     )
+
+
+@pytest.mark.parametrize(
+    ("kind", "model", "routing", "sent"),
+    [
+        ("text", "a/model", "nitro", "a/model:nitro"),
+        ("text", "a/model", "floor", "a/model:floor"),
+        ("chat", "a/model", "floor", "a/model:floor"),
+        ("text", "a/model", "balanced", "a/model"),
+        # A model naming a variant already is sent as is.
+        ("text", "a/model:free", "nitro", "a/model:free"),
+    ],
+)
+def test_the_routing_mode_suffixes_the_model_sent_to_openrouter(
+    run, app, asgi_get, kind, model, routing, sent
+):
+    async def body(db, headers):
+        provider_id = provider(db)
+        saved = await send(
+            app,
+            asgi_get,
+            headers,
+            "PUT",
+            f"{BASE}/{kind}",
+            {"provider_id": provider_id, "model": model, "routing": routing},
+        )
+        target, setting = read_target(db, app.state.secrets, kind)
+        return saved, target.model, setting.model
+
+    (status, saved), target_model, setting_model = run(body)
+    assert (status, saved["routing"], saved["model"]) == (200, routing, model)
+    assert (target_model, setting_model) == (sent, model)
+
+
+def test_chat_same_as_text_takes_its_routing(run, app, asgi_get):
+    async def body(db, headers):
+        provider_id = provider(db)
+        await send(
+            app,
+            asgi_get,
+            headers,
+            "PUT",
+            f"{BASE}/text",
+            {"provider_id": provider_id, "model": "a/model", "routing": "floor"},
+        )
+        return read_target(db, app.state.secrets, "chat")[0].model
+
+    assert run(body) == "a/model:floor"
+
+
+@pytest.mark.parametrize(
+    ("kind", "base_url", "detail"),
+    [
+        ("text", "https://api.openai.com/v1", "routing: only for OpenRouter"),
+        ("speech", "https://openrouter.ai/api/v1", "routing: not for speech"),
+    ],
+)
+def test_a_routing_mode_is_refused_off_openrouter_and_for_speech(
+    run, app, asgi_get, kind, base_url, detail
+):
+    async def body(db, headers):
+        provider_id = provider(db, base_url=base_url)
+        return await send(
+            app,
+            asgi_get,
+            headers,
+            "PUT",
+            f"{BASE}/{kind}",
+            {
+                "provider_id": provider_id,
+                "model": "a/model",
+                "voice": "alloy" if kind == "speech" else None,
+                "routing": "nitro",
+            },
+        )
+
+    status, problem = run(body)
+    assert (status, problem["code"], problem["detail"]) == (
+        422,
+        "validation_error",
+        detail,
+    )
+
+
+def test_a_routing_mode_applies_only_while_the_provider_is_openrouter(
+    run, app, asgi_get
+):
+    async def body(db, headers):
+        provider_id = provider(db)
+        await send(
+            app,
+            asgi_get,
+            headers,
+            "PUT",
+            f"{BASE}/text",
+            {"provider_id": provider_id, "model": "a/model", "routing": "nitro"},
+        )
+        with transaction(db):
+            db.execute(
+                "UPDATE providers SET base_url = 'http://localhost:1234/v1'"
+                " WHERE id = ?",
+                (provider_id,),
+            )
+        return read_target(db, app.state.secrets, "text")[0].model
+
+    assert run(body) == "a/model"
+
+
+def test_a_routing_change_counts_as_a_text_setting_change(run, app, asgi_get):
+    """A loop paused on the text setting resumes when its routing changes."""
+
+    async def body(db, headers):
+        provider_id = provider(db)
+        seen = []
+        for routing in ("balanced", "floor"):
+            await send(
+                app,
+                asgi_get,
+                headers,
+                "PUT",
+                f"{BASE}/text",
+                {"provider_id": provider_id, "model": "a/model", "routing": routing},
+            )
+            seen.append(text_setting(db))
+        return seen
+
+    before, after = run(body)
+    assert before != after
