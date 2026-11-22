@@ -229,7 +229,7 @@ def test_a_failed_call_lets_the_next_one_run(app, run, send):
     assert second[0] == 200 and [s["name"] for s in second[1]] == ["Climat"]
 
 
-def test_at_most_20_pending_the_oldest_deleted(app, run, send):
+def test_at_most_20_pending_the_oldest_dismissed(app, run, send):
     handler, _ = answer(topic("A"), topic("B"), topic("C"))
 
     async def body(db, headers):
@@ -238,13 +238,14 @@ def test_at_most_20_pending_the_oldest_deleted(app, run, send):
             add_suggestion(db, f"Old {n}", hours=n + 1)
         set_up_model(app, handler)
         await send(headers, "POST", PATH)
-        return stored(db)
+        return stored(db), stored(db, "dismissed")
 
-    names = run(body)
+    names, dismissed = run(body)
     assert len(names) == PENDING_KEPT
     assert names[:4] == ["A", "B", "C", "Old 0"]
-    assert "Old 17" not in names and "Old 18" not in names
     assert names[-1] == f"Old {PENDING_KEPT - 4}"
+    # Pushed out unseen, they aren't suggested again.
+    assert sorted(dismissed) == ["Old 17", "Old 18"]
 
 
 def test_dismiss_keeps_the_name_and_the_last_50(app, run, send):

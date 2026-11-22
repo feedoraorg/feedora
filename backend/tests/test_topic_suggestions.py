@@ -141,6 +141,22 @@ def test_a_story_first_seen_earlier_is_no_new_one(run):
     assert found == [earlier]
 
 
+def test_a_new_feeds_old_posts_are_no_recent_news(run):
+    async def body(db, _):
+        source = add_source(db)
+        backlog = add_item(db, source, 1, seen=ago(1), published=ago(400))
+        dated = add_item(db, source, 2, seen=ago(1), published=ago(2))
+        undated = add_item(db, source, 3, seen=ago(1))
+        found = [h.item_id for h in uncovered(db, 1, SINCE)]
+        # The automatic run counts since its last call, within the 30 days.
+        since_call = [h.item_id for h in uncovered(db, 1, ago(3), SINCE)]
+        return found, since_call, backlog, dated, undated
+
+    found, since_call, backlog, dated, undated = run(body)
+    assert backlog not in found and sorted(found) == [dated, undated]
+    assert sorted(since_call) == [dated, undated]
+
+
 def test_an_article_with_no_source_left_has_a_headline_too(run):
     async def body(db, _):
         source = add_source(db, "A")

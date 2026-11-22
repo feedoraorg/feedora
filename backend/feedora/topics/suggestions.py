@@ -49,15 +49,23 @@ class Suggestion:
     examples: tuple[tuple[int, bool], ...]
 
 
-def uncovered(db: sqlite3.Connection, user_id: int, since: datetime) -> list[Headline]:
+def uncovered(
+    db: sqlite3.Connection,
+    user_id: int,
+    since: datetime,
+    published_since: datetime | None = None,
+) -> list[Headline]:
     """The visible stories first seen since `since` (no visible article seen
     earlier) that no topic covers, one headline each: the story's first
-    article, or the earliest listed when it is hidden. In turn from each source, newest
-    first within a source; the sources start with the one whose newest
-    headline is newest."""
+    article, or the earliest listed when it is hidden. A headline published
+    before `published_since` (`since` by default), such as a new feed's
+    backlog, is no recent news; one without a date counts. In turn from
+    each source, newest first within a source; the sources start with the
+    one whose newest headline is newest."""
     rows = db.execute(
         "SELECT i.id, i.title, coalesce(i.cluster_id, i.id), i.lang FROM items i"
         " WHERE i.hidden_at IS NULL AND i.first_seen_at >= :since"
+        " AND (i.published_at IS NULL OR i.published_at >= :published)"
         " AND NOT EXISTS (SELECT 1 FROM item_topics t"
         " JOIN topics p ON p.id = t.topic_id AND p.user_id = :user"
         " WHERE t.item_id = i.id)"
@@ -70,7 +78,11 @@ def uncovered(db: sqlite3.Connection, user_id: int, since: datetime) -> list[Hea
         " AND NOT EXISTS (SELECT 1 FROM items o WHERE o.cluster_id = i.cluster_id"
         " AND o.hidden_at IS NULL AND o.first_seen_at < :since)"
         " ORDER BY i.listed_at DESC, i.id DESC",
-        {"user": user_id, "since": db_time(since)},
+        {
+            "user": user_id,
+            "since": db_time(since),
+            "published": db_time(published_since or since),
+        },
     ).fetchall()
     stories: dict[int, tuple] = {}
     for row in rows:

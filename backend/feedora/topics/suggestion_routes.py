@@ -59,7 +59,7 @@ router = APIRouter(prefix="/topics/suggestions")
 SuggestionId = Annotated[int, Path(ge=1, le=MAX_ID)]
 
 PENDING_KEPT = 20
-"""The most pending suggestions a user has: a call past it deletes the
+"""The most pending suggestions a user has: a call past it dismisses the
 oldest."""
 
 _running: set[int] = set()
@@ -156,13 +156,7 @@ async def dismiss(
             " WHERE id = ? AND user_id = ? AND status = 'pending' RETURNING id",
             (db_time(datetime.now(UTC)), suggestion_id, session.user_id),
         ).fetchone()
-        db.execute(
-            "DELETE FROM topic_suggestions WHERE user_id = :user"
-            " AND status = 'dismissed' AND id NOT IN (SELECT id FROM"
-            " topic_suggestions WHERE user_id = :user AND status = 'dismissed'"
-            " ORDER BY created_at DESC, id DESC LIMIT :kept)",
-            {"user": session.user_id, "kept": DISMISSED_KEPT},
-        )
+        forget_dismissed(db, session.user_id)
     if row is None:
         raise Problem(404, "not_found", "This suggestion doesn't exist.")
     return Response(status_code=204)
@@ -304,6 +298,18 @@ async def _checks(
     return checked
 
 
+def forget_dismissed(db: sqlite3.Connection, user_id: int) -> None:
+    """Keeps the last `DISMISSED_KEPT` dismissed names, in the caller's
+    transaction."""
+    db.execute(
+        "DELETE FROM topic_suggestions WHERE user_id = :user"
+        " AND status = 'dismissed' AND id NOT IN (SELECT id FROM"
+        " topic_suggestions WHERE user_id = :user AND status = 'dismissed'"
+        " ORDER BY created_at DESC, id DESC LIMIT :kept)",
+        {"user": user_id, "kept": DISMISSED_KEPT},
+    )
+
+
 def _tagged(
     vectors: Vectors, recent: np.ndarray, vector: np.ndarray, positives: set[int]
 ) -> int:
@@ -336,7 +342,7 @@ def _store(
     checked: Sequence[Checked],
     automatic: bool,
 ) -> list[int]:
-    """Stored as pending, the oldest past `PENDING_KEPT` deleted."""
+    """Stored as pending, the oldest past `PENDING_KEPT` dismissed."""
     created_at = db_time(datetime.now(UTC))
     with transaction(db):
         ids = []
@@ -366,13 +372,17 @@ def _store(
                 ),
             ).fetchone()
             ids.append(suggestion_id)
+        # Pushed out unseen, they are remembered as dismissed: suggested
+        # again, they would come back with nobody having chosen them.
         db.execute(
-            f"DELETE FROM topic_suggestions WHERE user_id = :user"
-            f" AND status = 'pending' AND id NOT IN (SELECT id FROM"
-            f" topic_suggestions WHERE user_id = :user AND status = 'pending'"
-            f" ORDER BY {_NEWEST} LIMIT :kept)",
-            {"user": user_id, "kept": PENDING_KEPT},
+            f"UPDATE topic_suggestions SET status = 'dismissed', created_at = :now,"
+            f" examples_json = '[]', tagged = NULL, similar_to = NULL"
+            f" WHERE user_id = :user AND status = 'pending' AND id NOT IN"
+            f" (SELECT id FROM topic_suggestions WHERE user_id = :user"
+            f" AND status = 'pending' ORDER BY {_NEWEST} LIMIT :kept)",
+            {"user": user_id, "kept": PENDING_KEPT, "now": created_at},
         )
+        forget_dismissed(db, user_id)
     return ids
 
 

@@ -103,7 +103,7 @@ class TopicSuggestLoop:
             return
         since = now - RECENT if last is None else max(last, now - RECENT)
         for user_id in users:
-            if len(uncovered(db, user_id, since)) < NEW_STORIES:
+            if len(uncovered(db, user_id, since, now - RECENT)) < NEW_STORIES:
                 continue
             try:
                 await suggest(
