@@ -2,8 +2,10 @@
 variables it fills, the room it leaves for its answer, and how its
 output is read. Long articles are shortened here to fit the model's limit."""
 
+import json
 import math
 import re
+from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal, Protocol
@@ -52,7 +54,7 @@ the rest are left out."""
 _HIDDEN = r"[\s\p{Cf}]*"
 """Spaces and invisible characters (zero-width, soft hyphen, bidi controls)."""
 
-_BLOCKS = ("article", "summary", "discussion", "story", "digest")
+_BLOCKS = ("article", "summary", "discussion", "story", "digest", "topics", "headlines")
 """The prompts' data blocks, each between its tags."""
 
 _DELIMITER = regex.compile(
@@ -419,12 +421,271 @@ class _AudioScript:
         return "\n\n".join(kept)
 
 
+SUGGESTED_TOPICS = 8
+"""The most topics one call suggests."""
+
+SUGGESTION_HEADLINES = 300
+"""The most headlines one call reads: about 10,000 tokens."""
+
+
+@dataclass(frozen=True)
+class Headline:
+    """A story no topic covers, as its headline, its source's name (none for
+    an article with no source left) and its declared language."""
+
+    item_id: int
+    title: str
+    source: str | None
+    lang: str | None
+
+
+@dataclass(frozen=True)
+class TopicText:
+    """A topic as the prompt shows it."""
+
+    name: str
+    description: str
+    keywords: str
+
+
+@dataclass(frozen=True)
+class SuggestionPrompt(Prompt):
+    headlines: tuple[Headline, ...] = ()
+    """The headlines it holds, numbered from 1 in this order."""
+
+
+@dataclass(frozen=True)
+class SuggestedTopic:
+    """One entry of the answer, as the model wrote it: its numbers are the
+    headlines' and still unchecked."""
+
+    name: str
+    description: str
+    keywords: str
+    belongs: tuple[int, ...]
+    excluded: tuple[int, ...]
+    """Its "not": near misses."""
+
+
+class Unusable(Problem):
+    """The model's topic suggestions couldn't be read: nothing is stored."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            502,
+            "topic_suggestions_unusable",
+            "The model's answer held no usable topic.",
+        )
+
+
+_FENCE = re.compile(r"\A```[\w-]*[ \t]*\n?(.*?)\n?```\Z", re.DOTALL)
+
+
+class _TopicSuggestions:
+    name: str = "topic_suggestions"
+    template: str = "topic_suggestions"
+    model: ModelKind = "text"
+    # Eight entries take about 1,500 tokens; the rest is room for a reasoning
+    # model's thinking.
+    max_output_tokens: int = 3_000
+
+    def prompt(
+        self,
+        *,
+        headlines: Sequence[Headline],
+        topics: Sequence[TopicText],
+        taken: Sequence[str],
+        language: Language,
+        extra_instructions: str,
+        max_input_tokens: int,
+    ) -> SuggestionPrompt:
+        """The first `SUGGESTION_HEADLINES` headlines, or as many as fit the
+        limit, numbered. `taken` are the names of the pending and dismissed
+        suggestions. Raises `LimitTooSmall` when not even one headline
+        fits."""
+        variables = {
+            "language": language.described(),
+            "extra_instructions": extra_instructions,
+            "topics": _topics_block(topics, taken),
+        }
+        offered = list(headlines[:SUGGESTION_HEADLINES])
+        room = max_input_tokens - self.max_output_tokens
+
+        def render(kept: Sequence[Headline]) -> str:
+            return prompts.render(
+                self.template,
+                languages=language_shares(kept),
+                headlines=_headlines_block(kept),
+                **variables,
+            )
+
+        # Each line's size bounds what it adds, and a new source's name what
+        # it adds to the sources line; the languages line may still grow a
+        # little, so the last lines are taken back until the whole fits.
+        left = room - estimate_tokens(render([]))
+        left -= estimate_tokens(language_shares(offered))
+        kept: list[Headline] = []
+        named: set[str] = set()
+        for headline in offered:
+            size = estimate_tokens(_headline_line(len(kept) + 1, headline))
+            if headline.source is not None and headline.source not in named:
+                size += estimate_tokens(f", {_name(headline.source)}")
+            if size > left:
+                # A shorter one may still fit.
+                continue
+            kept.append(headline)
+            if headline.source is not None:
+                named.add(headline.source)
+            left -= size
+        text = render(kept)
+        while kept and estimate_tokens(text) > room:
+            kept.pop()
+            text = render(kept)
+        if not kept:
+            raise LimitTooSmall("headlines")
+        return SuggestionPrompt(
+            text,
+            estimate_tokens(text),
+            shortened=len(kept) < len(headlines),
+            headlines=tuple(kept),
+        )
+
+    def parse(self, output: str) -> list[SuggestedTopic | None]:
+        """The answer's entries, None for one of another shape. Raises
+        `Unusable` when the answer isn't `{"topics": [...]}` JSON, after its
+        reasoning block and a code fence are dropped."""
+        text = answer_text(output)
+        fenced = _FENCE.match(text)
+        if fenced:
+            text = fenced[1].strip()
+        found = _answer_object(text)
+        if found is None:
+            raise Unusable
+        return [_suggested(entry) for entry in found["topics"]]
+
+
+def _answer_object(text: str) -> dict | None:
+    """The first JSON object in the text with a `topics` list: the whole
+    text, or one with sentences around it."""
+    decoder = json.JSONDecoder()
+    start = text.find("{")
+    while start >= 0:
+        try:
+            found, _ = decoder.raw_decode(text, start)
+        except (ValueError, RecursionError):
+            found = None
+        if isinstance(found, dict) and isinstance(found.get("topics"), list):
+            return found
+        start = text.find("{", start + 1)
+    return None
+
+
+def language_shares(headlines: Sequence[Headline]) -> str:
+    """The headlines' declared languages, most used first: "fr 92%, en 8%",
+    those without one as "unknown"."""
+    counts = Counter(_primary_language(h.lang) for h in headlines)
+    if not counts:
+        return "unknown"
+    total = sum(counts.values())
+
+    def share(count: int) -> str:
+        percent = round(100 * count / total)
+        return f"{percent}%" if percent else "<1%"
+
+    known = sorted((tag for tag in counts if tag), key=lambda t: (-counts[t], t))
+    parts = [f"{tag} {share(counts[tag])}" for tag in known]
+    if "" in counts:
+        parts.append(f"unknown {share(counts[''])}")
+    return ", ".join(parts)
+
+
+def _primary_language(lang: str | None) -> str:
+    """ "fr" of "fr-FR"; empty for none, or for one too odd to be a tag."""
+    tag = re.split(r"[-_]", (lang or "").strip(), maxsplit=1)[0].lower()
+    return tag if re.fullmatch(r"[a-z]{2,8}", tag) else ""
+
+
+def _name(text: str) -> str:
+    return _data(_one_line(text))
+
+
+def _topics_block(topics: Sequence[TopicText], taken: Sequence[str]) -> str:
+    lines = ["The reader's topics:"]
+    for topic in topics:
+        about = [_name(topic.description)]
+        if topic.keywords.strip():
+            about.append(f"keywords: {_name(topic.keywords)}")
+        line = "; ".join(part for part in about if part)
+        lines.append(f"- {_name(topic.name)}" + (f": {line}" if line else ""))
+    if not topics:
+        lines.append("(none yet)")
+    names = "; ".join(_name(name) for name in taken) or "(none)"
+    lines.append(f"Names already suggested: {names}")
+    return "\n".join(lines)
+
+
+def _headline_line(n: int, headline: Headline) -> str:
+    source = f"[{_name(headline.source)}] " if headline.source is not None else ""
+    return f"{n}. {source}{_name(headline.title)}"
+
+
+def _headlines_block(headlines: Sequence[Headline]) -> str:
+    sources = dict.fromkeys(h.source for h in headlines if h.source is not None)
+    lines = [f"Sources: {', '.join(_name(source) for source in sources)}", ""]
+    lines += [_headline_line(n, h) for n, h in enumerate(headlines, 1)]
+    return "\n".join(lines)
+
+
+def _suggested(entry: object) -> SuggestedTopic | None:
+    if not isinstance(entry, dict):
+        return None
+    name, description, keywords = (
+        entry.get("name"),
+        entry.get("description") or "",
+        entry.get("keywords") or "",
+    )
+    if isinstance(keywords, list) and all(isinstance(k, str) for k in keywords):
+        keywords = ", ".join(k.strip() for k in keywords if k.strip())
+    if not isinstance(name, str) or not isinstance(description, str):
+        return None
+    if not isinstance(keywords, str):
+        return None
+    return SuggestedTopic(
+        name=name,
+        description=description,
+        keywords=keywords,
+        belongs=_numbers(entry.get("belongs")),
+        excluded=_numbers(entry.get("not")),
+    )
+
+
+def _numbers(found: object) -> tuple[int, ...]:
+    """The whole numbers of a list, as written; anything else is left out."""
+    if not isinstance(found, list):
+        return ()
+    numbers = []
+    for n in found:
+        if isinstance(n, str) and n.strip().isdecimal():
+            n = int(n)
+        if isinstance(n, int) and not isinstance(n, bool):
+            numbers.append(n)
+    return tuple(numbers)
+
+
 SUMMARY = _Summary()
 DISCUSSION_SUMMARY = _DiscussionSummary()
 CHAT = _Chat()
 DIGEST = _Digest()
 AUDIO_SCRIPT = _AudioScript()
-TASKS: tuple[LlmTask, ...] = (SUMMARY, DISCUSSION_SUMMARY, CHAT, DIGEST, AUDIO_SCRIPT)
+TOPIC_SUGGESTIONS = _TopicSuggestions()
+TASKS: tuple[LlmTask, ...] = (
+    SUMMARY,
+    DISCUSSION_SUMMARY,
+    CHAT,
+    DIGEST,
+    AUDIO_SCRIPT,
+    TOPIC_SUGGESTIONS,
+)
 
 
 def _data(text: str) -> str:

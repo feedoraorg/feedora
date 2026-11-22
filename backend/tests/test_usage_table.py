@@ -160,6 +160,10 @@ def test_prompt_versions_follow_each_model_s_extra_instructions(run, app, asgi_g
         {"task": "chat", "hash": prompt_hash("chat", "Be brief.")},
         {"task": "digest", "hash": prompt_hash("digest", "Be brief.")},
         {"task": "audio_script", "hash": prompt_hash("audio_script", "Be brief.")},
+        {
+            "task": "topic_suggestions",
+            "hash": prompt_hash("topic_suggestions", "Be brief."),
+        },
     ]
     assert shown == [v.model_dump() for v in versions]
 

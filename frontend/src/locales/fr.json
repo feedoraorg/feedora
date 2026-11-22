@@ -864,6 +864,7 @@
 	"usage.task.chat": "Conversation",
 	"usage.task.digest": "Synthèses",
 	"usage.task.audioScript": "Scripts des synthèses audio",
+	"usage.task.topicSuggestions": "Suggestions de thèmes",
 	"system.ai": "IA",
 	"system.aiUsage": "Utilisation de l’IA ce mois-ci",
 	"system.aiUsageValue.one": "{count} appel · {cost}",

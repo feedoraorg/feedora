@@ -10,7 +10,9 @@ from feedora.ai.tasks import (
     DIGEST,
     DISCUSSION_SUMMARY,
     SUMMARY,
+    TOPIC_SUGGESTIONS,
     DigestStory,
+    Headline,
     Language,
     StoryArticle,
     answer_text,
@@ -74,8 +76,20 @@ def _script(digest="## Le budget\nVoté. [Le Monde](feedora:item/3)"):
     )
 
 
+def _suggestions():
+    return TOPIC_SUGGESTIONS.prompt(
+        headlines=[Headline(1, "La loi", "Le Monde", "fr")],
+        topics=[],
+        taken=[],
+        language=FRENCH,
+        extra_instructions="",
+        max_input_tokens=32_000,
+    )
+
+
 PROMPTS = {
     "audio_script": _script,
+    "topic_suggestions": _suggestions,
     "summary": _summary,
     "chat": _chat,
     "discussion_summary": _discussion,
@@ -443,6 +457,7 @@ def test_each_task_names_its_model_and_built_in_settings():
         "chat": "chat",
         "digest": "text",
         "audio_script": "text",
+        "topic_suggestions": "text",
     }
     for task in tasks.TASKS:
         assert task.max_output_tokens > 0
