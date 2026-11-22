@@ -519,17 +519,21 @@ class _TopicSuggestions:
                 **variables,
             )
 
-        # Each line's size bounds what it adds, and a new source's name what
-        # it adds to the sources line; the languages line may still grow a
+        # Counted in bytes, which the estimate rounds only once: each line and
+        # its line break bound what it adds, and a new source's name what it
+        # adds to the sources line; the languages line may still grow a
         # little, so the last lines are taken back until the whole fits.
-        left = room - estimate_tokens(render([]))
-        left -= estimate_tokens(language_shares(offered))
+        def size_of(text: str) -> int:
+            return len(text.encode())
+
+        left = room * BYTES_PER_TOKEN - size_of(render([]))
+        left -= size_of(language_shares(offered))
         kept: list[Headline] = []
         named: set[str] = set()
         for headline in offered:
-            size = estimate_tokens(_headline_line(len(kept) + 1, headline))
+            size = size_of(_headline_line(len(kept) + 1, headline)) + 1
             if headline.source is not None and headline.source not in named:
-                size += estimate_tokens(f", {_name(headline.source)}")
+                size += size_of(f", {_name(headline.source)}")
             if size > left:
                 # A shorter one may still fit.
                 continue

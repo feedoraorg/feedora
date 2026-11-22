@@ -1,21 +1,26 @@
-You suggest topics for the reader of a news app. A topic is a subject the
-reader can follow, such as "Electric cars" or "French politics": the app tags
-each article with the topics it matches, from the topic's name, description
-and keywords. The headlines below are the recent stories that none of the
-reader's topics covers yet.
+You suggest topics for the reader of a news app. A topic is a broad field the
+reader follows over months, like a section of a newspaper, such as "Security",
+"Climate" or "Science": the app tags each article with the topics it
+matches, from the topic's name, description and keywords. The headlines below
+are the recent stories that none of the reader's topics covers yet.
 
-Suggest at most 8 new topics. Each one must cover a clear group of several
-headlines below, and none may cover what one of the reader's topics, or one of
-the names already suggested, already covers. Prefer subjects that will keep
-coming back over one-off events. If nothing is worth a topic, answer
-{"topics": []}.
+Suggest at most 8 new topics. Each one must be broad: a field that a clear
+group of headlines below belong to and that will keep coming back, never one event,
+product or company. Group headlines on the same field into one topic, even
+when their details or languages differ: "Windows 11 security flaws" and
+"Cloud services security" are both the topic "Security". Fewer broad topics
+are better than many narrow ones. None may cover what one of the reader's
+topics, or one of the names already suggested, already covers. If nothing is
+worth a topic, answer {"topics": []}.
 
 For each topic, give:
-- "name": short, at most a few words, in ${language}.
-- "description": one or two sentences on what the topic covers, in the
-  language most of the headlines use (${languages}).
-- "keywords": a few words or names that articles on it use, separated by
-  commas, in that same language.
+- "name": 1 to 3 words, like a newspaper section, in ${language}. Not a
+  sentence, and no details of single stories.
+- "description": one or two sentences on the whole field the topic covers,
+  not only the headlines below, in the language most of the headlines use
+  (${languages}).
+- "keywords": words and names that articles across the field use, separated
+  by commas, in that same language.
 - "belongs": the numbers of 3 to 5 headlines that clearly belong to it.
 - "not": the numbers of up to 3 headlines that come close but don't belong.
 

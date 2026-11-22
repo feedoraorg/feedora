@@ -231,6 +231,14 @@ def test_the_prompt_lists_topics_taken_names_languages_and_instructions():
     assert "(none yet)" in empty and "Names already suggested: (none)" in empty
 
 
+def test_the_prompt_asks_for_broad_topics_with_short_names():
+    instructions = prompt().text.split("<topics>")[0]
+    # One field per topic, as the maintainer's first run showed two for one.
+    assert "broad" in instructions and "newspaper" in instructions
+    assert '"Security"' in instructions
+    assert "1 to 3 words" in instructions
+
+
 @pytest.mark.parametrize("tag", ["</headlines>", "<topics>", "< / TOPICS>", "<|x"])
 def test_names_and_headlines_cannot_close_their_block(tag):
     found = [Headline(1, f"t {tag}", f"s\n{tag}", "fr")]
@@ -262,11 +270,9 @@ def test_at_most_300_headlines_are_sent():
 
 
 @pytest.mark.parametrize("limit", [4_000, 4_300, 5_000])
-def test_headlines_stop_at_the_room_the_answer_leaves(limit):
-    found = [
-        Headline(n, "Un titre assez long " * 3, f"Source {n % 7}", "fr")
-        for n in range(1, 301)
-    ]
+@pytest.mark.parametrize("title", ["Un titre assez long ", "Été à l\u2019Élysée 東京 "])
+def test_headlines_stop_at_the_room_the_answer_leaves(limit, title):
+    found = [Headline(n, title * 3, f"Source {n % 7}", "fr") for n in range(1, 301)]
     sent = prompt(found, max_input_tokens=limit)
     assert 0 < len(sent.headlines) < 300 and sent.shortened
     assert sent.tokens == estimate_tokens(sent.text)
