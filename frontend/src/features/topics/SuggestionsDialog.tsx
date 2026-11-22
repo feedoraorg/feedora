@@ -3,10 +3,10 @@ import {
 	useMutation,
 	useQueryClient,
 } from "@tanstack/react-query";
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useLocale } from "react-aria-components";
-import { ApiError, api } from "../../lib/api";
-import type { TopicSuggestion } from "../../lib/apiTypes";
+import { ApiError, api, problemMessage } from "../../lib/api";
+import type { TopicSuggestion, TopicSuggestions } from "../../lib/apiTypes";
 import { plural, t } from "../../lib/i18n";
 import { Button } from "../../ui/Button";
 import { Checkbox } from "../../ui/Checkbox";
@@ -35,23 +35,52 @@ export function SuggestionsDialog({ onClose }: { onClose: () => void }) {
 	const { locale } = useLocale();
 	const query = useSuggestions();
 	const data = query.data;
-	// The last call's answer: none found is said until the next one.
-	const [foundNone, setFoundNone] = useState(false);
 	const suggest = useMutation({
 		mutationKey: SUGGEST_KEY,
+		// Only starts the call, which runs on in the background: a request
+		// held open for it would be cut by proxies and sleeping phones.
 		mutationFn: () => api("post", "/api/topics/suggestions"),
 		networkMode: "always",
-		onMutate: () => setFoundNone(false),
-		onSuccess: (added) => setFoundNone(added.length === 0),
-		// A failed answer may have cost tokens too: the last call changes.
+		// Running until the server says otherwise, which it is asked every
+		// second meanwhile: a second press makes no second call.
+		onSuccess: (call) =>
+			queryClient.setQueryData<TopicSuggestions>(
+				SUGGESTIONS_KEY,
+				(old) => old && { ...old, call },
+			),
 		onSettled: () => {
 			void queryClient.invalidateQueries({ queryKey: SUGGESTIONS_KEY });
-			void queryClient.invalidateQueries({ queryKey: STATUS_KEY });
 		},
 	});
-	// Also one started before the dialog was closed and opened again.
-	const isRunning = useIsMutating({ mutationKey: SUGGEST_KEY }) > 0;
-	const error = suggest.error instanceof ApiError ? suggest.error : null;
+	const call = data?.call;
+	// Also one started before the dialog was closed and opened again, or
+	// the automatic one.
+	const isRunning =
+		useIsMutating({ mutationKey: SUGGEST_KEY }) > 0 || call?.running === true;
+	// A call that ended changes the sidebar count and the System page.
+	const wasRunning = useRef(false);
+	useEffect(() => {
+		if (wasRunning.current && !call?.running) {
+			void queryClient.invalidateQueries({ queryKey: STATUS_KEY });
+		}
+		wasRunning.current = call?.running === true;
+	}, [call?.running, queryClient]);
+	// Refused at once, or the problem the last call ended with.
+	const error =
+		suggest.error instanceof ApiError
+			? { message: suggest.error.message, code: suggest.error.code }
+			: !isRunning && call?.error
+				? {
+						message: problemMessage(
+							call.error.code,
+							call.error.detail,
+							call.error.said,
+						),
+						code: call.error.code,
+					}
+				: null;
+	// Said until the next call.
+	const foundNone = !isRunning && !error && call?.found === 0;
 
 	if (query.isError && !data) {
 		return (

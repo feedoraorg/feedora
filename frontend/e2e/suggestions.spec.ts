@@ -36,8 +36,9 @@ const CHIPS: TopicSuggestion = {
 
 type Calls = { method: string; url: string; body: unknown }[];
 
-/** Serves the suggestions, a call for new ones answering `answer`, Add and
-    Dismiss; records their requests. The status counts the pending ones. */
+/** Serves the suggestions, a call for new ones answering `answer` in the
+    background as the server does, Add and Dismiss; records their requests.
+    The status counts the pending ones. */
 async function serve(
 	page: Page,
 	start: Partial<TopicSuggestions> = {},
@@ -50,6 +51,7 @@ async function serve(
 		suggestions: [],
 		uncovered: 42,
 		last_call: { tokens: 9800, cost: 0.004, at: "2026-11-21T08:00:00Z" },
+		call: { running: false, found: null, error: null },
 		...start,
 	};
 	const calls: Calls = [];
@@ -63,17 +65,22 @@ async function serve(
 		const method = route.request().method();
 		if (method === "GET") return route.fulfill({ json: state });
 		calls.push({ method, url: "/api/topics/suggestions", body: null });
-		const reply = await answer();
-		if (reply.status === 200)
-			state.suggestions = [
-				...(reply.json as TopicSuggestion[]),
-				...state.suggestions,
-			];
-		return route.fulfill(
-			reply.status === 200
-				? reply
-				: { ...reply, contentType: "application/problem+json" },
-		);
+		state.call = { running: true, found: null, error: null };
+		void answer().then(({ status, json }) => {
+			if (status === 200) {
+				const found = json as TopicSuggestion[];
+				state.suggestions = [...found, ...state.suggestions];
+				state.call = { running: false, found: found.length, error: null };
+			} else {
+				const { code, detail } = json as { code: string; detail: string };
+				state.call = {
+					running: false,
+					found: null,
+					error: { code, detail, said: null },
+				};
+			}
+		});
+		return route.fulfill({ status: 202, json: state.call });
 	});
 	await page.route(/\/api\/topics\/suggestions\/\d+$/, (route) => {
 		const id = Number(route.request().url().split("/").at(-1));

@@ -1,13 +1,17 @@
 """`/api/topics/suggestions` (architecture §11.8): the pending topic
 suggestions, a new call for more, and Dismiss.
 
-A call runs on the Text generation model, one per user at a time. What it
+A call runs on the Text generation model, one per user at a time, in the
+background: a request held open for a minute-long call is cut by reverse
+proxies and sleeping phones while the call goes on. `GET` tells how the
+user's last call went, and the dialog asks again while it runs. What it
 suggests is stored with what the embedding model found then, how many recent
 articles its definition would tag and the topic it is very close to, and
 waits for the user: Add or Review save it as a topic (`POST /api/topics`),
 Dismiss keeps only its name.
 """
 
+import asyncio
 import json
 import logging
 import sqlite3
@@ -26,7 +30,7 @@ from feedora.ai.client import Client, Target, Usage
 from feedora.ai.language import output_language
 from feedora.ai.limits import Priority
 from feedora.ai.models import read_target
-from feedora.ai.tasks import TOPIC_SUGGESTIONS, TopicText
+from feedora.ai.tasks import TOPIC_SUGGESTIONS, Headline, TopicText
 from feedora.auth.sessions import Session, require_session
 from feedora.core.db import db_time, transaction
 from feedora.core.problems import Problem
@@ -65,6 +69,19 @@ oldest."""
 _running: set[int] = set()
 """The users whose call is under way."""
 
+_calls: dict[int, "_Call"] = {}
+"""Each user's last call from the dialog, since the start."""
+
+
+class _Call:
+    """A call from the dialog: its task, then how many it found or the
+    problem it ended with."""
+
+    def __init__(self) -> None:
+        self.task: asyncio.Task | None = None
+        self.found: int | None = None
+        self.error: Problem | None = None
+
 
 class SuggestionExample(BaseModel):
     item_id: int
@@ -98,6 +115,22 @@ class LastCall(BaseModel):
     at: datetime
 
 
+class CallError(BaseModel):
+    code: str
+    detail: str
+    # The provider's own words about it, if any.
+    said: str | None = None
+
+
+class SuggestCall(BaseModel):
+    # A call of the user's is under way, from the dialog or automatic.
+    running: bool
+    # The last call from the dialog, once it ended: how many new suggestions
+    # it stored, or the problem it ended with.
+    found: int | None
+    error: CallError | None
+
+
 class TopicSuggestions(BaseModel):
     # Newest first; within one call, in the model's order.
     suggestions: list[TopicSuggestion]
@@ -105,6 +138,7 @@ class TopicSuggestions(BaseModel):
     uncovered: int
     # The last call, manual or automatic; null before the first.
     last_call: LastCall | None
+    call: SuggestCall
 
 
 @router.get("")
@@ -124,18 +158,59 @@ async def list_suggestions(
         last_call=None
         if last is None
         else LastCall(tokens=last[0], cost=last[1], at=datetime.fromisoformat(last[2])),
+        call=_call_state(session.user_id),
     )
 
 
-@router.post("")
+def _call_state(user_id: int) -> SuggestCall:
+    if user_id in _running:
+        return SuggestCall(running=True, found=None, error=None)
+    last = _calls.get(user_id)
+    error = None if last is None else last.error
+    return SuggestCall(
+        running=False,
+        found=None if last is None else last.found,
+        error=None
+        if error is None
+        else CallError(code=error.code, detail=error.detail, said=error.said),
+    )
+
+
+@router.post("", status_code=202)
 async def suggest_topics(
     request: Request, session: Annotated[Session, Depends(require_session)]
-) -> list[TopicSuggestion]:
-    """One call for new suggestions; answers those it stored, none when the
-    model found nothing worth a topic."""
-    ids = await suggest(request.app.state, session.user_id)
-    db = request.app.state.db.writer
-    return [s for s in pending(db, session.user_id) if s.id in ids]
+) -> SuggestCall:
+    """Starts one call for new suggestions, after the checks that need no
+    call, and answers it running: `GET` then says how it goes."""
+    state = request.app.state
+    user_id = session.user_id
+    db = state.db.writer
+    read_target(db, state.secrets, TOPIC_SUGGESTIONS.model)
+    _uncovered(db, user_id)
+    _start(user_id)
+    started = _Call()
+    _calls[user_id] = started
+    started.task = asyncio.create_task(
+        _run(state, user_id, started), name="topic-suggestions"
+    )
+    return _call_state(user_id)
+
+
+async def _run(state: State, user_id: int, started: _Call) -> None:
+    try:
+        found = await _suggest(state, user_id, False, Priority.USER)
+    except Problem as problem:
+        started.error = problem
+    except Exception:
+        log.exception("Topic suggestions failed")
+        started.error = Problem(
+            500, "internal_error", "The server failed to handle this request."
+        )
+    else:
+        started.found = len(found)
+    finally:
+        _running.discard(user_id)
+        started.task = None
 
 
 @router.delete("/{suggestion_id}", status_code=204)
@@ -172,22 +247,23 @@ async def suggest(
     """Runs one call on the app's `state` and stores what it suggests; the
     ids stored. Refused while another call of the user's runs, and without
     an uncovered story."""
-    if user_id in _running:
-        raise Problem(
-            409, "topic_suggestions_busy", "Topics are already being suggested."
-        )
-    _running.add(user_id)
+    _start(user_id)
     try:
         return await _suggest(state, user_id, automatic, priority)
     finally:
         _running.discard(user_id)
 
 
-async def _suggest(
-    state: State, user_id: int, automatic: bool, priority: Priority
-) -> list[int]:
-    db: sqlite3.Connection = state.db.writer
-    target, setting = read_target(db, state.secrets, TOPIC_SUGGESTIONS.model)
+def _start(user_id: int) -> None:
+    if user_id in _running:
+        raise Problem(
+            409, "topic_suggestions_busy", "Topics are already being suggested."
+        )
+    _running.add(user_id)
+
+
+def _uncovered(db: sqlite3.Connection, user_id: int) -> list[Headline]:
+    """The uncovered headlines; refused without one."""
     found = uncovered(db, user_id, datetime.now(UTC) - RECENT)
     if not found:
         raise Problem(
@@ -195,6 +271,15 @@ async def _suggest(
             "topic_suggestions_none_uncovered",
             "Every recent story has a topic.",
         )
+    return found
+
+
+async def _suggest(
+    state: State, user_id: int, automatic: bool, priority: Priority
+) -> list[int]:
+    db: sqlite3.Connection = state.db.writer
+    target, setting = read_target(db, state.secrets, TOPIC_SUGGESTIONS.model)
+    found = _uncovered(db, user_id)
     taken = suggested_names(db, user_id)
     prompt = TOPIC_SUGGESTIONS.prompt(
         headlines=found,

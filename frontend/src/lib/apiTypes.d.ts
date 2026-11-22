@@ -62,6 +62,12 @@ export type AutoSummaryPause = {
 	detail: string;
 };
 
+export type CallError = {
+	code: string;
+	detail: string;
+	said?: string | null;
+};
+
 export type Chat = {
 	messages: ChatMessage[];
 	text_changed: boolean;
@@ -736,6 +742,12 @@ export type StorySource = {
 	title: string;
 };
 
+export type SuggestCall = {
+	running: boolean;
+	found: number | null;
+	error: CallError | null;
+};
+
 export type SuggestionExample = {
 	item_id: number;
 	title: string;
@@ -822,6 +834,7 @@ export type TopicSuggestions = {
 	suggestions: TopicSuggestion[];
 	uncovered: number;
 	last_call: LastCall | null;
+	call: SuggestCall;
 };
 
 export type TopicSuggestionsJob = {
@@ -1143,7 +1156,7 @@ export interface paths {
 			path: never;
 			query: never;
 			body: never;
-			response: TopicSuggestion[];
+			response: SuggestCall;
 		};
 	};
 	"/api/topics/suggestions/{suggestion_id}": {
