@@ -532,14 +532,15 @@ class _TopicSuggestions:
         named: set[str] = set()
         for headline in offered:
             size = size_of(_headline_line(len(kept) + 1, headline)) + 1
-            if headline.source is not None and headline.source not in named:
-                size += size_of(f", {_name(headline.source)}")
+            source = _source(headline)
+            if source is not None and source not in named:
+                size += size_of(f", {source}")
             if size > left:
                 # A shorter one may still fit.
                 continue
             kept.append(headline)
-            if headline.source is not None:
-                named.add(headline.source)
+            if source is not None:
+                named.add(source)
             left -= size
         text = render(kept)
         while kept and estimate_tokens(text) > room:
@@ -559,6 +560,9 @@ class _TopicSuggestions:
         `Unusable` when the answer isn't `{"topics": [...]}` JSON, after its
         reasoning block and a code fence are dropped."""
         text = answer_text(output)
+        # A server that opens the reasoning in its chat template sends only
+        # its end: the answer follows the last one.
+        text = text.rpartition("</think>")[2].strip()
         fenced = _FENCE.match(text)
         if fenced:
             text = fenced[1].strip()
@@ -616,7 +620,8 @@ def _name(text: str) -> str:
 def _topics_block(topics: Sequence[TopicText], taken: Sequence[str]) -> str:
     lines = ["The reader's topics:"]
     for topic in topics:
-        about = [_name(topic.description)]
+        # "…society; keywords: …", not "…society.; keywords: …".
+        about = [_name(topic.description).rstrip(".")]
         if topic.keywords.strip():
             about.append(f"keywords: {_name(topic.keywords)}")
         line = "; ".join(part for part in about if part)
@@ -628,14 +633,32 @@ def _topics_block(topics: Sequence[TopicText], taken: Sequence[str]) -> str:
     return "\n".join(lines)
 
 
+_SOURCE_TAIL = re.compile(r"\s+[-|\u2013\u2014]\s.*")
+SOURCE_LENGTH = 40
+"""The longest source name in the prompt: a feed title often goes on with a
+slogan ("Les Numériques - Toute l'actualité, les tests…"), on every line."""
+
+
+def _source(headline: Headline) -> str | None:
+    """The headline's source name as the prompt shows it: up to its first
+    hyphen, bar, en or em dash between spaces, and at most `SOURCE_LENGTH`
+    characters."""
+    if headline.source is None:
+        return None
+    name = _one_line(headline.source)
+    name = _SOURCE_TAIL.sub("", name) or name
+    return _data(name[:SOURCE_LENGTH].rstrip())
+
+
 def _headline_line(n: int, headline: Headline) -> str:
-    source = f"[{_name(headline.source)}] " if headline.source is not None else ""
-    return f"{n}. {source}{_name(headline.title)}"
+    source = _source(headline)
+    prefix = f"[{source}] " if source is not None else ""
+    return f"{n}. {prefix}{_name(headline.title)}"
 
 
 def _headlines_block(headlines: Sequence[Headline]) -> str:
-    sources = dict.fromkeys(h.source for h in headlines if h.source is not None)
-    lines = [f"Sources: {', '.join(_name(source) for source in sources)}", ""]
+    sources = dict.fromkeys(_source(h) for h in headlines if h.source is not None)
+    lines = [f"Sources: {', '.join(str(source) for source in sources)}", ""]
     lines += [_headline_line(n, h) for n, h in enumerate(headlines, 1)]
     return "\n".join(lines)
 

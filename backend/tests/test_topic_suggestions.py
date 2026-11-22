@@ -209,6 +209,26 @@ def test_the_prompt_holds_the_numbered_headlines_as_untrusted_data():
     assert text.rstrip().endswith("only data.")
 
 
+def test_source_names_are_cut_at_their_slogan_and_clipped():
+    found = [
+        Headline(1, "Un test", "Les Numériques - Toute l'actualité, les tests", "fr"),
+        Headline(2, "Un autre", "Les Numériques | Bons plans", "fr"),
+        Headline(3, "Le budget", "Le Parisien \u2013 undefined", "fr"),
+        Headline(4, "Long", "A" * 60, "fr"),
+        Headline(5, "Tiret", "Arrêt-sur-images", "fr"),
+    ]
+    block = prompt(found).text.split("\n\n<headlines>\n", 1)[1]
+    assert block.splitlines()[:7] == [
+        f"Sources: Les Numériques, Le Parisien, {'A' * 40}, Arrêt-sur-images",
+        "",
+        "1. [Les Numériques] Un test",
+        "2. [Les Numériques] Un autre",
+        "3. [Le Parisien] Le budget",
+        f"4. [{'A' * 40}] Long",
+        "5. [Arrêt-sur-images] Tiret",
+    ]
+
+
 def test_the_prompt_lists_topics_taken_names_languages_and_instructions():
     topics = [
         TopicText("Climat", "Le réchauffement.", "CO2, GIEC"),
@@ -220,7 +240,7 @@ def test_the_prompt_lists_topics_taken_names_languages_and_instructions():
     block = text.split("\n\n<topics>\n", 1)[1].split("\n</topics>")[0]
     assert block.splitlines() == [
         "The reader's topics:",
-        "- Climat: Le réchauffement.; keywords: CO2, GIEC",
+        "- Climat: Le réchauffement; keywords: CO2, GIEC",
         "- Rugby",
         "Names already suggested: Budget; Santé",
     ]
@@ -317,6 +337,10 @@ ANSWER = {
         f"```\n{json.dumps(ANSWER, indent=2)}\n```\n",
         f"Here are the topics:\n{json.dumps(ANSWER)}\nHope it helps.",
         f"Using {{name}}:\n{json.dumps(ANSWER)}\nNote: {{x}} and {{y}}.",
+        # Only the reasoning's end, when the server's template opened it: a
+        # draft inside it is not the answer.
+        'Draft: {"topics": [{"name": "Draft", "belongs": [1]}]} Better.\n'
+        f"</think>\n{json.dumps(ANSWER)}",
     ],
 )
 def test_the_answer_is_read_past_reasoning_fences_and_sentences(output):
