@@ -32,7 +32,7 @@ import {
 import { useRefreshAll, useSources } from "../sources/useSources";
 import { useStatus } from "../status/useStatus";
 import { deviceTimeZone, systemNeedsAttention } from "../system/notices";
-import { NewTopicButton } from "../topics/TopicButtons";
+import { NewTopicButton, SuggestTopicsButton } from "../topics/TopicButtons";
 import { useTopics } from "../topics/topics";
 import styles from "./Sidebar.module.css";
 
@@ -103,7 +103,7 @@ export function Sidebar({
 	);
 
 	// A section of named views, alphabetical as the API sends them, shown once
-	// one exists or with a way to `add` one.
+	// one exists or with a way to `add` one (list items).
 	const named = (
 		view: "topic" | "saved",
 		heading: string,
@@ -133,7 +133,7 @@ export function Sidebar({
 							</NavLink>
 						</li>
 					))}
-					{add && <li>{add}</li>}
+					{add}
 				</ul>
 			</>
 		);
@@ -191,7 +191,16 @@ export function Sidebar({
 				topics,
 				<TagIcon />,
 				status?.unread.topics,
-				<NewTopicButton />,
+				<>
+					<li>
+						<NewTopicButton />
+					</li>
+					{status?.topic_suggestions != null && (
+						<li>
+							<SuggestTopicsButton count={status.topic_suggestions} />
+						</li>
+					)}
+				</>,
 			)}
 			{named(
 				"saved",

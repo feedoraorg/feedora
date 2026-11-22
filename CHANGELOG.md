@@ -6,6 +6,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 ### Added
 
+- **Suggest topics** in the sidebar, under New topic, once a text model is set up, with the count of pending suggestions. It asks Text generation for topics covering the recent stories no topic tags yet, from their headlines only. Each suggestion shows its description, keywords, about how many articles it would tag and a few headlines marked as belonging or not, which you can untick. **Add** creates the topic, **Review** opens it in the topic editor first, **Dismiss** removes it for good.
 - **Suggest new topics automatically** in Settings > AI models & usage, off by default. After a fetch, it asks Text generation for topic ideas at most once a week, and only once 30 new stories have no topic. It sends headlines only. A refused key or spending limit pauses it until the model changes or you switch it off and on, and the System page says why.
 
 ### Changed

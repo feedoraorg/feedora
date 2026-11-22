@@ -3,7 +3,8 @@ import type { Topic, TopicSuggestion } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
 import { Button } from "../../ui/Button";
 import { Dialog, DialogTrigger } from "../../ui/Dialog";
-import { PlusIcon } from "../../ui/icons/icons";
+import { PlusIcon, SparklesIcon } from "../../ui/icons/icons";
+import { NavButton } from "../../ui/NavLink";
 import { LoadFailed } from "../settings/SettingsPage";
 import { useTopics } from "./topics";
 
@@ -11,6 +12,13 @@ import { useTopics } from "./topics";
 const TopicEditor = lazy(() =>
 	import("./TopicEditor").then(
 		(module) => ({ default: module.TopicEditor }),
+		() => ({ default: LoadFailed }),
+	),
+);
+
+const SuggestionsDialog = lazy(() =>
+	import("./SuggestionsDialog").then(
+		(module) => ({ default: module.SuggestionsDialog }),
 		() => ({ default: LoadFailed }),
 	),
 );
@@ -91,5 +99,24 @@ export function ReviewSuggestionDialog({
 		>
 			{(close) => <Editor suggestion={suggestion} close={close} />}
 		</Dialog>
+	);
+}
+
+/** "Suggest topics" in the sidebar, with the count of pending suggestions:
+    shown once a text model is set up (`count` not null). */
+export function SuggestTopicsButton({ count }: { count: number }) {
+	return (
+		<DialogTrigger>
+			<NavButton icon={<SparklesIcon />} count={count}>
+				{t("suggestions.title")}
+			</NavButton>
+			<Dialog title={t("suggestions.title")} isWide>
+				{(close) => (
+					<Suspense fallback={<p>{t("savedSearch.loading")}</p>}>
+						<SuggestionsDialog onClose={close} />
+					</Suspense>
+				)}
+			</Dialog>
+		</DialogTrigger>
 	);
 }

@@ -100,7 +100,9 @@ export function TopicEditor({
 				// The open article shows its topics by name.
 				void queryClient.invalidateQueries({ queryKey: ITEM_KEY });
 			}
-			if (!topic) navigate({ view: "topic", id: saved.id, itemId: null });
+			// From the Suggest topics dialog, which stays for the other cards.
+			if (!topic && !suggestion)
+				navigate({ view: "topic", id: saved.id, itemId: null });
 			showToast(
 				similar_to
 					? t("topic.similar", { name: saved.name, other: similar_to.name })

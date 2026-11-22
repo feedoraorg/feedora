@@ -71,3 +71,10 @@ test("a suggestion opens filled with its articles marked, its draft its own", ()
 	keepDraft(SUGGESTION, savedDraft(SUGGESTION), savedDraft(SUGGESTION));
 	expect(openDraft(SUGGESTION)).toEqual(savedDraft(SUGGESTION));
 });
+
+test("a suggestion reviewed again with other ticks starts over", () => {
+	const draft = { ...openDraft(SUGGESTION), name: "Climat et énergie" };
+	keepDraft(SUGGESTION, savedDraft(SUGGESTION), draft);
+	const fewer = { ...SUGGESTION, examples: SUGGESTION.examples.slice(0, 1) };
+	expect(openDraft(fewer)).toEqual(savedDraft(fewer));
+});

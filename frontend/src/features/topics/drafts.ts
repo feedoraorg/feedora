@@ -58,7 +58,13 @@ export function savedDraft(subject?: DraftSubject): TopicDraft {
 export function openDraft(subject?: DraftSubject): TopicDraft {
 	const saved = savedDraft(subject);
 	const kept = drafts.get(keyOf(subject));
-	if (kept && sameFields(kept.base, saved)) return kept.draft;
+	// A suggestion reviewed again with other ticks on its card starts over.
+	if (
+		kept &&
+		sameFields(kept.base, saved) &&
+		sameMarks(kept.base.marks, saved.marks)
+	)
+		return kept.draft;
 	drafts.delete(keyOf(subject));
 	return saved;
 }
