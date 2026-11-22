@@ -82,6 +82,17 @@ export function ModelsSection({
 						/>
 					)}
 				</Row>
+				<Row label={t("models.autoTopics")} help={t("models.autoTopicsHelp")}>
+					{(labels) => (
+						<Switch
+							{...labels}
+							isSelected={settings.topic_suggestions_auto}
+							onChange={(topic_suggestions_auto) =>
+								onChange({ topic_suggestions_auto })
+							}
+						/>
+					)}
+				</Row>
 				<Row label={t("models.showModel")} help={t("models.showModelHelp")}>
 					{(labels) => (
 						<Switch

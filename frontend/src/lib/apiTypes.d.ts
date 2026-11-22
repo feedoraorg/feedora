@@ -609,6 +609,7 @@ export type Settings = {
 	region: "auto" | string;
 	hour_cycle: "auto" | "h12" | "h23";
 	automatic_language: "en" | "fr" | null;
+	topic_suggestions_auto: boolean;
 };
 
 export type SettingsChange = {
@@ -626,6 +627,7 @@ export type SettingsChange = {
 	region?: "auto" | string | null;
 	hour_cycle?: "auto" | "h12" | "h23" | null;
 	automatic_language?: "en" | "fr" | null;
+	topic_suggestions_auto?: boolean | null;
 };
 
 export type Setup = {
@@ -744,6 +746,7 @@ export type SystemOverview = {
 	prompts: PromptVersion[];
 	embedding_model: EmbeddingModel;
 	auto_summaries: AutoSummaries;
+	topic_suggestions: TopicSuggestionsJob;
 	started_at: string;
 };
 
@@ -816,6 +819,10 @@ export type TopicSuggestions = {
 	suggestions: TopicSuggestion[];
 	uncovered: number;
 	last_call: LastCall | null;
+};
+
+export type TopicSuggestionsJob = {
+	paused: AutoSummaryPause | null;
 };
 
 export type View = "stream" | "source" | "starred" | "saved" | "topic";

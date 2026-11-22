@@ -122,7 +122,7 @@ class AutoSummaryLoop:
         self.limited_until = None
         if not automatic_summaries(db):
             return Pass()
-        setting = _setting(db)
+        setting = text_setting(db)
         if setting is None:
             # No text model: woken once it is set up.
             return Pass()
@@ -341,7 +341,7 @@ class AutoSummaryLoop:
         return counted[key]
 
 
-def _setting(db: sqlite3.Connection) -> tuple | None:
+def text_setting(db: sqlite3.Connection) -> tuple | None:
     """The text model and its provider as they are now: a change resumes a
     paused loop. None without a text model."""
     row = db.execute(

@@ -79,6 +79,7 @@ def test_status_returns_the_version_the_time_zone_and_empty_counts(run, app, asg
             {"name": "retag", "backlog": 0, "failing": False},
             {"name": "retrain", "backlog": 0, "failing": False},
             {"name": "auto-summary", "backlog": 0, "failing": False},
+            {"name": "topic-suggest", "backlog": 0, "failing": False},
             {"name": "audio", "backlog": 0, "failing": False},
         ],
         "secret_changed_at": None,
@@ -219,6 +220,7 @@ def test_jobs_show_their_backlog_and_whether_they_fail(run, app, asgi_get):
         {"name": "retag", "backlog": 0, "failing": False},
         {"name": "retrain", "backlog": 0, "failing": False},
         {"name": "auto-summary", "backlog": 0, "failing": False},
+        {"name": "topic-suggest", "backlog": 0, "failing": False},
         {"name": "audio", "backlog": 0, "failing": False},
         {"name": "later", "backlog": 3, "failing": True},
     ]

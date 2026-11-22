@@ -14,6 +14,7 @@ import type {
 	SourceFetches,
 	SourceStats,
 	Status,
+	TopicSuggestionsJob,
 } from "../../lib/apiTypes";
 import { hasMessage, plural, t } from "../../lib/i18n";
 import { formatDate } from "../../lib/time";
@@ -75,6 +76,7 @@ export function SystemPage({ header }: { header: PageHeader }) {
 						<AiGroup
 							prompts={data.prompts}
 							auto={data.auto_summaries}
+							topics={data.topic_suggestions}
 							timeZone={timeZone}
 						/>
 					</>
@@ -315,10 +317,12 @@ function LocalAiGroup({
 function AiGroup({
 	prompts,
 	auto,
+	topics,
 	timeZone,
 }: {
 	prompts: PromptVersion[];
 	auto: AutoSummaries;
+	topics: TopicSuggestionsJob;
 	timeZone: string;
 }) {
 	const { locale } = useLocale();
@@ -373,6 +377,37 @@ function AiGroup({
 							)}
 						</span>
 					)}
+				</Row>
+			)}
+			{settings && (
+				<Row
+					label={t("models.autoTopics")}
+					help={
+						settings.topic_suggestions_auto && topics.paused
+							? t("system.autoTopicsPausedHelp", {
+									error: problemMessage(
+										topics.paused.code,
+										topics.paused.detail,
+										null,
+									),
+								})
+							: undefined
+					}
+				>
+					{() => {
+						const on = settings.topic_suggestions_auto;
+						return (
+							<span className={on && topics.paused ? styles.bad : styles.value}>
+								{t(
+									!on
+										? "system.autoTopicsOff"
+										: topics.paused
+											? "system.autoPaused"
+											: "system.autoTopicsOn",
+								)}
+							</span>
+						);
+					}}
 				</Row>
 			)}
 			<Row label={t("system.prompts")} help={t("system.promptsHelp")}>

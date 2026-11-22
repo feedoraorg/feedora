@@ -28,6 +28,7 @@ DEFAULTS = {
     "ai_output_language": "interface",
     "automatic_summaries": False,
     "automatic_summaries_per_day": 25,
+    "topic_suggestions_auto": False,
     "time_zone": None,
     "automatic_language": None,
 }

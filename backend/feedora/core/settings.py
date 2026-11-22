@@ -112,6 +112,9 @@ HOUSEKEEPING_JOB = "housekeeping"
 # The loop woken when automatic summaries or the output language change, and
 # when the text model or its provider does.
 AUTO_SUMMARY_JOB = "auto-summary"
+# The loop of automatic topic suggestions, woken after each scored fetch cycle
+# and when its setting is switched on.
+TOPIC_SUGGEST_JOB = "topic-suggest"
 # The loop of the audio digests, woken when one is asked for and when Keep
 # audio files changes, which applies at once.
 AUDIO_JOB = "audio"
@@ -147,6 +150,9 @@ class Settings(BaseModel):
     # until one has. The AI follows it while the interface language is
     # Automatic (ai/language.py).
     automatic_language: CatalogLanguage | None = None
+    # A topic suggestions call after a fetch, at most weekly (v0.5,
+    # topics/suggest_loop.py).
+    topic_suggestions_auto: bool = False
 
 
 # Every key not listed here is per user.
@@ -183,6 +189,7 @@ class SettingsChange(BaseModel):
     region: Region | None = None
     hour_cycle: HourCycle | None = None
     automatic_language: CatalogLanguage | None = None
+    topic_suggestions_auto: bool | None = None
 
 
 def read_settings(db: sqlite3.Connection, user_id: int) -> Settings:
@@ -310,10 +317,14 @@ async def change_settings(
     db = request.app.state.db.writer
     before = fetch_interval(db)
     was_on = automatic_summaries(db)
+    suggested = read_settings(db, session.user_id).topic_suggestions_auto
     save_settings(db, session.user_id, body)
     if not was_on and automatic_summaries(db):
         # Switched off and on: a pause ends, as after a topped-up credit.
         request.app.state.auto_summaries.resume()
+    if not suggested and read_settings(db, session.user_id).topic_suggestions_auto:
+        request.app.state.topic_suggest.resume()
+        request.app.state.jobs.wake(TOPIC_SUGGEST_JOB)
     if fetch_interval(db) != before:
         request.app.state.jobs.wake(FETCH_JOB)
     if body.time_zone is not None:

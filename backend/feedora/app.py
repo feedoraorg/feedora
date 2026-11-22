@@ -79,6 +79,9 @@ from feedora.topics import examples as topic_examples
 from feedora.topics import routes as topics
 from feedora.topics import suggestion_routes as topic_suggestions
 from feedora.topics.loop import RETAG_JOB, RetagLoop
+from feedora.topics.suggest_loop import MAX_RETRY_AFTER_ERROR as TOPIC_SUGGEST_MAX_RETRY
+from feedora.topics.suggest_loop import RETRY_AFTER_ERROR as TOPIC_SUGGEST_RETRY
+from feedora.topics.suggest_loop import TopicSuggestLoop
 
 log = logging.getLogger(__name__)
 
@@ -250,12 +253,17 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
         HousekeepingLoop(app.state).run_pass,
         retry_after_error=RETRY_AFTER_ERROR_SECONDS,
     )
+
+    def wake_after_scoring() -> None:
+        app.state.jobs.wake(settings.AUTO_SUMMARY_JOB)
+        app.state.jobs.wake(settings.TOPIC_SUGGEST_JOB)
+
     app.state.jobs.add(
         EMBED_JOB,
         EmbedLoop(
             app.state,
             on_topics_changed=lambda: app.state.jobs.wake(RETAG_JOB),
-            on_scored=lambda: app.state.jobs.wake(settings.AUTO_SUMMARY_JOB),
+            on_scored=wake_after_scoring,
             on_labels_embedded=app.state.retrain.now,
         ).run_pass,
         retry_after_error=RETRY_AFTER_ERROR,
@@ -271,6 +279,13 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
         settings.AUTO_SUMMARY_JOB,
         app.state.auto_summaries.run_pass,
         max_retry_after_error=AUTO_SUMMARY_MAX_RETRY,
+    )
+    app.state.topic_suggest = TopicSuggestLoop(app.state)
+    app.state.jobs.add(
+        settings.TOPIC_SUGGEST_JOB,
+        app.state.topic_suggest.run_pass,
+        retry_after_error=TOPIC_SUGGEST_RETRY,
+        max_retry_after_error=TOPIC_SUGGEST_MAX_RETRY,
     )
     app.state.jobs.add(settings.AUDIO_JOB, AudioLoop(app.state).run_pass)
     app.state.jobs.start()

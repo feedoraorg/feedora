@@ -143,6 +143,7 @@ const OVERVIEW: SystemOverview = {
 			too_short: 0,
 		},
 	},
+	topic_suggestions: { paused: null },
 	started_at: "2026-11-05T22:15:00Z",
 };
 
@@ -583,8 +584,54 @@ test("the System page says only Off when automatic summaries are off", async ({
 	});
 	await page.goto("/system");
 	const ai = page.getByRole("region", { name: "AI", exact: true });
-	await expect(ai).toContainText("Automatic summariesOffPrompt versions");
-	await expect(ai.getByText("Off", { exact: true })).not.toHaveClass(/bad/);
+	await expect(ai).toContainText(
+		"Automatic summariesOffSuggest new topics automaticallyOffPrompt versions",
+	);
+	await expect(ai.getByText("Off", { exact: true }).first()).not.toHaveClass(
+		/bad/,
+	);
+});
+
+test("the System page shows why automatic topic suggestions are paused", async ({
+	page,
+}) => {
+	await serveSystem(page, {
+		...OVERVIEW,
+		loops: [
+			...OVERVIEW.loops,
+			{
+				name: "topic-suggest",
+				last_run: "2026-11-06T08:06:00Z",
+				last_error: null,
+				failing: false,
+				backlog: 0,
+			},
+		],
+		topic_suggestions: {
+			paused: { code: "ai_bad_key", detail: "Bad key." },
+		},
+	});
+	await page.route("/api/settings", (route) =>
+		route.fulfill({
+			json: { ...DEFAULT_SETTINGS, topic_suggestions_auto: true },
+		}),
+	);
+	await page.goto("/system");
+	const ai = page.getByRole("region", { name: "AI", exact: true });
+	await expect(ai).toContainText(
+		"Suggest new topics automatically" +
+			"Your AI provider refused the API key." +
+			" It resumes once Text generation or its provider changes," +
+			" or once you switch it off and on.Paused",
+	);
+	await expect(ai.getByText("Paused", { exact: true })).toHaveClass(/bad/);
+	await expect(
+		page.getByRole("region", { name: "Background jobs" }),
+	).toContainText("Suggest new topics");
+	await settled(page);
+	await expectAccessibleInBothSchemes(page, {
+		screenshot: "system-topics-paused",
+	});
 });
 
 test("the System page says when this month's AI usage can't load", async ({

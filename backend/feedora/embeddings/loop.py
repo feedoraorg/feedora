@@ -71,10 +71,10 @@ class EmbedLoop:
     fetcher and vectors. `load` loads the model from its folder (a stub in
     tests). `on_topics_changed` wakes the retag loop once the model is loaded
     and when a topic's prototype must be computed again; `on_scored` wakes the
-    auto-summary loop when a pass leaves nothing to embed after articles were
-    scored: the end of a fetch cycle; `on_labels_embedded` makes each user due
-    for a retrain at that moment when articles they labeled got a vector, as
-    after `feedora reset-embeddings`."""
+    auto-summary and topic-suggest loops when a pass leaves nothing to embed
+    after articles were scored: the end of a fetch cycle; `on_labels_embedded`
+    makes each user due for a retrain at that moment when articles they
+    labeled got a vector, as after `feedora reset-embeddings`."""
 
     def __init__(
         self,

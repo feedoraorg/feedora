@@ -4,6 +4,10 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 ## Unreleased
 
+### Added
+
+- **Suggest new topics automatically** in Settings > AI models & usage, off by default. After a fetch, it asks Text generation for topic ideas at most once a week, and only once 30 new stories have no topic. It sends headlines only. A refused key or spending limit pauses it until the model changes or you switch it off and on, and the System page says why.
+
 ### Changed
 
 - A digest has **Mark these N as read** at its top too, next to **Listen**, so a long digest can be marked read without scrolling to its end.

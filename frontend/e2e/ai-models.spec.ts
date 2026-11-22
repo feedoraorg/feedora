@@ -147,6 +147,23 @@ test("Automatic summaries are off by default, and a daily number turns them on",
 		]);
 });
 
+test("Suggest new topics automatically is off by default, and a switch turns it on", async ({
+	page,
+}) => {
+	const { changes, section } = await open(page);
+	const auto = section.getByRole("switch", {
+		name: "Suggest new topics automatically",
+	});
+	await expect(auto).not.toBeChecked();
+	await expect(section).toContainText(
+		"once a week at most, and only once 30 new stories have no topic.",
+	);
+	await auto.press("Space");
+	await expect(auto).toBeChecked();
+	await expect.poll(() => changes).toEqual([{ topic_suggestions_auto: true }]);
+	await expectAccessibleInBothSchemes(page, { screenshot: "auto-topics" });
+});
+
 test("Automatic summaries show their stored daily number when on", async ({
 	page,
 }) => {

@@ -85,6 +85,12 @@ class AutoSummaries(BaseModel):
     skipped: dict[str, int]
 
 
+class TopicSuggestionsJob(BaseModel):
+    # The provider's error that paused automatic topic suggestions, until the
+    # text model or its provider changes.
+    paused: AutoSummaryPause | None
+
+
 class SystemOverview(BaseModel):
     # In the source list's order: by name.
     sources: list[SourceFetches]
@@ -95,6 +101,7 @@ class SystemOverview(BaseModel):
     prompts: list[PromptVersion]
     embedding_model: EmbeddingModel
     auto_summaries: AutoSummaries
+    topic_suggestions: TopicSuggestionsJob
     # When the server started: "Running since".
     started_at: datetime
 
@@ -135,6 +142,7 @@ async def system_overview(request: Request) -> SystemOverview:
         prompts=prompt_versions(db),
         embedding_model=_embedding_model(request),
         auto_summaries=_auto_summaries(request),
+        topic_suggestions=_topic_suggestions(request),
         started_at=request.app.state.started_at,
     )
 
@@ -159,6 +167,15 @@ def _auto_summaries(request: Request) -> AutoSummaries:
         else AutoSummaryPause(code=paused.code, detail=paused.detail),
         limited_until=loop.limited_until,
         skipped=loop.skipped,
+    )
+
+
+def _topic_suggestions(request: Request) -> TopicSuggestionsJob:
+    paused = request.app.state.topic_suggest.paused
+    return TopicSuggestionsJob(
+        paused=None
+        if paused is None
+        else AutoSummaryPause(code=paused.code, detail=paused.detail)
     )
 
 
