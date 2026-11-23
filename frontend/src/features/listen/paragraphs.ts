@@ -109,7 +109,9 @@ export function paragraphs<N extends TextNode>(
 function isSilent(node: TextNode): boolean {
 	return (
 		SILENT.has(node.nodeName.toUpperCase()) ||
-		node.getAttribute?.("aria-hidden") === "true"
+		node.getAttribute?.("aria-hidden") === "true" ||
+		// What the app writes around a model's text, as a digest's footers.
+		node.getAttribute?.("data-unspoken") != null
 	);
 }
 

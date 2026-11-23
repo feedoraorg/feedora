@@ -348,6 +348,8 @@
 	"digests.deleted": "Digest deleted",
 	"digests.deleteFailed": "Couldn't delete the digest.",
 	"digests.writeFrom": "Write digest",
+	"digests.readArticle": "Read article ›",
+	"digests.headlinesTitle": "Headlines",
 	"digests.audio.label": "Audio digest",
 	"digests.audio.create": "Create audio digest · ~{length}",
 	"digests.audio.createCost": "Create audio digest · ~{length} · ~{cost}",

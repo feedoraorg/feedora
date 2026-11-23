@@ -72,7 +72,7 @@ test("says a short note for code, tables and captions instead of their text", ()
 	]);
 });
 
-test("skips buttons, images and what is hidden from assistive technology", () => {
+test("skips buttons, images, what is hidden from assistive technology and what is unspoken", () => {
 	const root = el("div", [
 		el("p", [
 			"Text",
@@ -81,6 +81,8 @@ test("skips buttons, images and what is hidden from assistive technology", () =>
 			".",
 		]),
 		el("p", [el("img")]),
+		// What the app writes around the model's text, as a digest's footer.
+		el("p", ["Le Monde · Read article"], { "data-unspoken": "" }),
 	]);
 	expect(read(root)).toEqual([["p", "Text."]]);
 });

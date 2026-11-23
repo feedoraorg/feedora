@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocale } from "react-aria-components";
 import { goBack, navigate } from "../../app/router";
 import { ApiError, api } from "../../lib/api";
@@ -42,6 +42,7 @@ import type { SummarySize } from "../summary/useSummarize";
 import { minutesLabel, stopWatching } from "./audio";
 import { DigestAudio } from "./DigestAudio";
 import styles from "./Digests.module.css";
+import { DigestText } from "./DigestText";
 import {
 	DAYS,
 	DIGESTS_KEY,
@@ -344,7 +345,6 @@ function DigestView({ id }: { id: number }) {
 	const playing = usePlaying();
 	const isPhone = useMediaQuery("(width < 768px)");
 	const [isDeleting, setDeleting] = useState(false);
-	const items = useMemo(() => new Set(digest.data?.items), [digest.data]);
 	// Once the pressed Mark these as read is gone, ⋯ takes the focus.
 	const more = useRef<HTMLButtonElement>(null);
 	const marked = (ids: readonly number[], read: boolean) => {
@@ -459,14 +459,7 @@ function DigestView({ id }: { id: number }) {
 					<h2 className={styles.title}>{scopeLabel(data)}</h2>
 					<p className={styles.meta}>{meta(data, timeZone, locale)}</p>
 					<DigestAudio digest={data} />
-					<RenderedMarkdown
-						listen={`digest-${data.id}`}
-						className={styles.text}
-						markdown={data.text}
-						url=""
-						lang={data.lang}
-						items={items}
-					/>
+					<DigestText digest={data} listen={`digest-${data.id}`} />
 					{unread > 0 && (
 						<div className={styles.actions}>
 							<Button

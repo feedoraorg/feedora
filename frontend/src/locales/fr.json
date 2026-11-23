@@ -348,6 +348,8 @@
 	"digests.deleted": "Synthèse supprimée",
 	"digests.deleteFailed": "Impossible de supprimer la synthèse.",
 	"digests.writeFrom": "Écrire une synthèse",
+	"digests.readArticle": "Lire l'article ›",
+	"digests.headlinesTitle": "Titres",
 	"digests.audio.label": "Synthèse audio",
 	"digests.audio.create": "Créer la synthèse audio · ~{length}",
 	"digests.audio.createCost": "Créer la synthèse audio · ~{length} · ~{cost}",

@@ -6,6 +6,7 @@ import type {
 	DigestRow,
 	Estimate,
 	Item,
+	ItemRow,
 	Source,
 } from "../src/lib/apiTypes";
 import { expectAccessibleInBothSchemes } from "./axe";
@@ -43,7 +44,26 @@ const TEXT = `Une journée dominée par la politique budgétaire.
 Le Parlement a voté le budget mardi soir. [Le Monde](feedora:item/11)
 
 ## Le climat
-La COP a fixé un nouvel objectif. [Le Monde](feedora:item/12)`;
+La COP a fixé un nouvel objectif.
+[Le Monde](feedora:item/12)
+
+## Autres titres
+- La Bourse en hausse — [Le Monde](feedora:item/13)`;
+
+function story(id: number, title: string, read = false): ItemRow {
+	return {
+		id,
+		title,
+		url: `https://feedora.example.com/${id}`,
+		sources: [{ id: 1, title: "Le Monde" }],
+		published_at: "2026-11-20T07:00:00Z",
+		first_seen_at: "2026-11-20T07:10:00Z",
+		read,
+		starred: false,
+		label: null,
+		story_others: 0,
+	};
+}
 
 const DIGEST: Digest = {
 	id: 5,
@@ -54,8 +74,12 @@ const DIGEST: Digest = {
 	created_at: "2026-11-20T08:00:00Z",
 	articles: 2,
 	text: TEXT,
-	items: [11, 12],
-	stories: [],
+	items: [11, 12, 13],
+	stories: [
+		story(11, "Le budget adopté", true),
+		{ ...story(12, "La COP fixe un nouvel objectif"), story_others: 2 },
+		story(13, "La Bourse en hausse"),
+	],
 	unread: 2,
 	audio_seconds: null,
 	audio: {
@@ -205,8 +229,19 @@ test("a source's digest is written, read, marked read and deleted", async ({
 	).toBeVisible();
 	await expectAccessibleInBothSchemes(page, { screenshot: "digest" });
 
-	// Its links open the article in the app.
-	await digest.getByRole("link", { name: "Le Monde" }).nth(1).click();
+	// Each story ends with the app's footer, whose link opens the article
+	// in the app; the headlines only are listed apart.
+	const climate = digest.getByRole("article", { name: "Le climat" });
+	await expect(climate.getByRole("paragraph").last()).toContainText(
+		/Le Monde.*\+2 more.*Read article ›/,
+	);
+	const headlines = digest.getByRole("region", { name: "Headlines" });
+	await expect(headlines.getByRole("listitem")).toHaveText(
+		"La Bourse en hausseLe Monde",
+	);
+	await expect(headlines.getByRole("img", { name: "Unread" })).toHaveCount(1);
+	await expect(digest.getByText("Autres titres")).toHaveCount(0);
+	await climate.getByRole("link", { name: "Read article ›" }).click();
 	await expect(page).toHaveURL("/item/12");
 	await expect(
 		page.getByRole("heading", { name: "La COP fixe un nouvel objectif" }),
