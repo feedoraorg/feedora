@@ -166,6 +166,14 @@ test("Suggest topics reads the uncovered headlines and shows a card per suggesti
 	await expect(
 		sidebar.getByRole("button", { name: "Suggest topics 1" }),
 	).toBeVisible();
+	// The + comes first, as in the Sources heading.
+	expect(
+		await sidebar
+			.getByRole("button", { name: /^(New topic|Suggest topics)/ })
+			.evaluateAll((buttons) =>
+				buttons.map((button) => button.getAttribute("aria-label")),
+			),
+	).toEqual(["New topic", "Suggest topics 1"]);
 	await sidebar.getByRole("button", { name: /^Suggest topics/ }).click();
 	const dialog = page.getByRole("dialog", { name: "Suggest topics" });
 	await expect(dialog).toContainText(

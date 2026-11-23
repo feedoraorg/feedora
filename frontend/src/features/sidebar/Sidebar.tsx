@@ -241,11 +241,12 @@ export function Sidebar({
 					topics,
 					<TagIcon />,
 					status?.unread.topics,
+					// The + first, as in the Sources heading.
 					<>
+						<NewTopicButton />
 						{status?.topic_suggestions != null && (
 							<SuggestTopicsButton count={status.topic_suggestions} />
 						)}
-						<NewTopicButton />
 					</>,
 				)}
 				{named(
