@@ -1,17 +1,27 @@
 import { useCallback, useRef, useState } from "react";
+import { useStoredChoice } from "../features/list/filter";
 import { useMediaQuery } from "../lib/media";
 import { useShortcut } from "../lib/shortcuts";
 
 /** The width from which the sidebar is a pane rather than a drawer; the same
     breakpoint as Shell.module.css. */
 const WIDE = "(width >= 1200px)";
+const KEY = "feedora.sidebar";
+
+function stored(): boolean {
+	try {
+		return localStorage.getItem(KEY) !== null;
+	} catch {
+		return false;
+	}
+}
 
 /** The sidebar's state: from 1200 px a pane that `b` and the header's button
-    collapse, below a drawer that they open. The drawer closes when `url`
+    collapse, remembered on the device, below a drawer that they open. The drawer closes when `url`
     changes, Back and Forward included. */
 export function useSidebar(url: string) {
 	const isWide = useMediaQuery(WIDE);
-	const [isCollapsed, setCollapsed] = useState(false);
+	const [isCollapsed, setCollapsed] = useStoredChoice(KEY, "hidden", stored);
 	const [isDrawerOpen, setDrawerOpen] = useState(false);
 	// Whether the drawer was opened for its search box.
 	const [isDrawerSearch, setDrawerSearch] = useState(false);
@@ -34,8 +44,8 @@ export function useSidebar(url: string) {
 		if (paneRef.current?.contains(document.activeElement)) {
 			headerRef.current?.querySelector("button")?.focus();
 		}
-		setCollapsed((collapsed) => !collapsed);
-	}, []);
+		setCollapsed(!isCollapsed);
+	}, [isCollapsed, setCollapsed]);
 
 	useShortcut("sidebar", toggle);
 
@@ -55,7 +65,7 @@ export function useSidebar(url: string) {
 				.querySelector<HTMLInputElement>('nav input[type="search"]')
 				?.focus(),
 		);
-	}, []);
+	}, [setCollapsed]);
 	useShortcut("search", focusSearch);
 
 	return {

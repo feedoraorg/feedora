@@ -1,0 +1,22 @@
+/* Over the page's top corner, clear of a phone's status bar, under the
+   overlays. */
+.link {
+	position: absolute;
+	inset-block-start: calc(env(safe-area-inset-top) + var(--space-2));
+	inset-inline-start: var(--space-2);
+	z-index: 30;
+	min-block-size: 36px;
+	padding: 0 var(--space-4);
+	border: 1px solid var(--color-border-strong);
+	border-radius: var(--radius-md);
+	background: var(--color-bg);
+	color: var(--color-text);
+	font-size: var(--text-sm);
+	font-weight: var(--weight-semibold);
+	cursor: pointer;
+
+	&:not([data-focused]) {
+		opacity: 0;
+		pointer-events: none;
+	}
+}

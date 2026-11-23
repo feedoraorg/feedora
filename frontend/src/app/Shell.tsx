@@ -37,6 +37,7 @@ import { useShortcut } from "../lib/shortcuts";
 import { Drawer } from "../ui/Drawer";
 import { IconButton } from "../ui/IconButton";
 import { PanelLeftIcon } from "../ui/icons/icons";
+import { SkipLink } from "../ui/SkipLink";
 import { filterKey } from "./boot";
 import { useFocusMode } from "./focusMode";
 import { type ListRoute, type Route, routeUrl, useRoute } from "./router";
@@ -132,6 +133,17 @@ function SinglePage({ route }: { route: Route }) {
 	);
 }
 
+const ARTICLE_TITLE = "[data-pane=reader] h2";
+
+/** Moves the focus to the first of the `selectors` that shows: the page's
+    title, or the article's where the article shows alone, as on a phone. */
+function focusFirst(...selectors: string[]) {
+	for (const selector of selectors) {
+		const element = document.querySelector<HTMLElement>(selector);
+		if (element?.checkVisibility()) return element.focus();
+	}
+}
+
 /** The list a route shows, whichever article is open. */
 function listUrl(route: ListRoute): string {
 	return routeUrl({ ...route, itemId: null });
@@ -205,7 +217,7 @@ function Panes({ route }: { route: Route }) {
 			</span>
 			{/* A source's name is known once the sources load. */}
 			{name && (
-				<h1 className={styles.title} dir="auto">
+				<h1 className={styles.title} dir="auto" tabIndex={-1}>
 					{name}
 				</h1>
 			)}
@@ -329,6 +341,14 @@ function Panes({ route }: { route: Route }) {
 			className={styles.shell}
 			data-sidebar={sidebar.isCollapsed || isFocused ? "collapsed" : "shown"}
 		>
+			<SkipLink onPress={() => focusFirst("main h1", ARTICLE_TITLE)}>
+				{t("skip.content")}
+			</SkipLink>
+			{"itemId" in paneRoute && paneRoute.itemId !== null && (
+				<SkipLink onPress={() => focusFirst(ARTICLE_TITLE)}>
+					{t("skip.article")}
+				</SkipLink>
+			)}
 			{/* Rendered only when shown: on a phone the hidden sidebar's render
 			    alone made a long task (Lighthouse TBT 70-220 ms, else 20 ms). */}
 			{sidebar.isPane && !isFocused && (

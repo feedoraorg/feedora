@@ -219,6 +219,27 @@ test.describe("in a French browser", () => {
 	});
 });
 
+test("Skip to the article takes the keyboard past the sidebar and the list", async ({
+	page,
+}) => {
+	await serveItems(page, [item(1)]);
+	await page.goto("/item/1");
+	const title = reader(page).getByRole("heading", { level: 2 });
+	await expect(title).toBeVisible();
+	await page.keyboard.press("Tab");
+	await page.keyboard.press("Tab");
+	const skip = page.getByRole("button", { name: "Skip to the article" });
+	await expect(skip).toBeFocused();
+	await page.keyboard.press("Enter");
+	await expect(title).toBeFocused();
+	// On a phone the list is hidden: the content is the article too.
+	await page.getByRole("button", { name: "Skip to the content" }).focus();
+	await page.keyboard.press("Enter");
+	if ((page.viewportSize()?.width ?? 0) < 768)
+		await expect(title).toBeFocused();
+	else await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+});
+
 test("opening an article marks it read, and its row stays dimmed", async ({
 	page,
 	isMobile,

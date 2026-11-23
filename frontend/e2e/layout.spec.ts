@@ -303,6 +303,41 @@ test("b collapses and restores the sidebar on a wide screen", async ({
 	).toBeFocused();
 });
 
+test("a hidden sidebar stays hidden after a reload", async ({ page }) => {
+	await page.setViewportSize({ width: WIDTHS.desktop, height: 800 });
+	await open(page);
+	await page.keyboard.press("b");
+	await expect(sidebar(page)).toBeHidden();
+	await page.reload();
+	await expect(page.getByRole("main")).toBeVisible();
+	await expect(sidebar(page)).toBeHidden();
+	// / shows it again for its search box, and it stays shown.
+	await page.keyboard.press("/");
+	await expect(page.getByRole("searchbox")).toBeFocused();
+	await page.reload();
+	await expect(sidebar(page)).toBeVisible();
+});
+
+test("the first Tab stop skips the sidebar to the page's content", async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: WIDTHS.desktop, height: 800 });
+	await open(page);
+	const skip = page.getByRole("button", { name: "Skip to the content" });
+	// Shown only while it has the focus.
+	await expect(skip).toHaveCSS("opacity", "0");
+	await page.keyboard.press("Tab");
+	await expect(skip).toBeFocused();
+	await expect(skip).toHaveCSS("opacity", "1");
+	await expectAccessibleInBothSchemes(page);
+	await page.keyboard.press("Enter");
+	await expect(page.getByRole("heading", { name: "Stream" })).toBeFocused();
+	// No article is open.
+	await expect(
+		page.getByRole("button", { name: "Skip to the article" }),
+	).toHaveCount(0);
+});
+
 test("below 1200 px the sidebar is a drawer that closes on navigation", async ({
 	page,
 }) => {

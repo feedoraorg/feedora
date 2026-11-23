@@ -2,6 +2,8 @@
 	"app.name": "Feedora",
 	"title.named": "{name} · Feedora",
 	"title.counted": "({count}) {name} · Feedora",
+	"skip.content": "Skip to the content",
+	"skip.article": "Skip to the article",
 	"pane.sidebar": "Sources and views",
 	"pane.list": "Articles",
 	"pane.reader": "Article",
