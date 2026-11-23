@@ -1,4 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+	queryOptions,
+	useMutation,
+	useQuery,
+	useQueryClient,
+} from "@tanstack/react-query";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { useLocale } from "react-aria-components";
 import { ApiError, api } from "../../lib/api";
@@ -6,6 +11,7 @@ import type { Provider } from "../../lib/apiTypes";
 import { plural, t } from "../../lib/i18n";
 import { Button } from "../../ui/Button";
 import { Dialog, DialogActions, DialogTrigger } from "../../ui/Dialog";
+import { Link } from "../../ui/Link";
 import { Select } from "../../ui/Select";
 import { TextField } from "../../ui/TextField";
 import { FormError, messageOf } from "../settings/AccountSection";
@@ -31,9 +37,25 @@ export function useProviders() {
 	});
 }
 
+/** A provider's connection test, which lists its models for the model
+    settings to offer. It runs when asked: by Test connection, and at once
+    for a new provider or a new address or key (product §9). */
+const testOf = (id: number) =>
+	queryOptions({
+		queryKey: ["provider-test", id],
+		queryFn: () =>
+			api("post", "/api/providers/{provider_id}/test", {
+				path: { provider_id: id },
+			}),
+		enabled: false,
+		retry: false,
+		networkMode: "always",
+	});
+
 /** The AI providers, each with Test connection, Edit and Delete, and Add. */
 export function ProvidersSection() {
 	const providers = useProviders();
+	const queryClient = useQueryClient();
 	// Once a deleted provider's card is gone, with its dialog and the button
 	// the dialog would give the focus back to, the focus goes to Add provider.
 	const addId = useId();
@@ -82,7 +104,16 @@ export function ProvidersSection() {
 				<DialogTrigger>
 					<Button id={addId}>{t("providers.add")}</Button>
 					<Dialog title={t("providers.add")}>
-						{(close) => <ProviderForm onDone={close} onCancel={close} />}
+						{(close) => (
+							<ProviderForm
+								onDone={({ id }) => {
+									close();
+									// Its card shows the result; a failure too.
+									void queryClient.prefetchQuery(testOf(id));
+								}}
+								onCancel={close}
+							/>
+						)}
 					</Dialog>
 				</DialogTrigger>
 			</div>
@@ -100,13 +131,7 @@ function ProviderCard({
 	const queryClient = useQueryClient();
 	const { locale } = useLocale();
 	const id = useId();
-	const test = useMutation({
-		mutationFn: () =>
-			api("post", "/api/providers/{provider_id}/test", {
-				path: { provider_id: provider.id },
-			}),
-		networkMode: "always",
-	});
+	const test = useQuery(testOf(provider.id));
 	const remove = useMutation({
 		mutationFn: () =>
 			api("delete", "/api/providers/{provider_id}", {
@@ -116,6 +141,8 @@ function ProviderCard({
 		// Newly in use, or already gone: either way the list has changed.
 		onError: () => queryClient.invalidateQueries({ queryKey: PROVIDERS_KEY }),
 		onSuccess: async () => {
+			// A later provider may take its id.
+			queryClient.removeQueries(testOf(provider.id));
 			await queryClient.invalidateQueries({ queryKey: PROVIDERS_KEY });
 			onDeleted();
 		},
@@ -126,11 +153,12 @@ function ProviderCard({
 		provider.used_by.length > 0
 			? inUseMessage(provider.used_by, locale)
 			: remove.isError && messageOf(remove.error, locale);
-	const tested = test.data
-		? plural("providers.models", test.data.models, {
+	const tested = test.isError
+		? messageOf(test.error, locale)
+		: test.data &&
+			plural("providers.models", test.data.models, {
 				count: new Intl.NumberFormat(locale).format(test.data.models),
-			})
-		: test.isError && messageOf(test.error, locale);
+			});
 
 	return (
 		<li className={`${settings.card} ${styles.provider}`}>
@@ -146,13 +174,19 @@ function ProviderCard({
 					role="status"
 					className={test.isError ? styles.problem : settings.help}
 				>
-					{test.isPending ? "" : tested || ""}
+					{!test.isFetching && tested}
+					{!test.isFetching && test.isSuccess && (
+						<>
+							{" · "}
+							<Link href="/settings#models">{t("settings.models")}</Link>
+						</>
+					)}
 				</p>
 			</div>
 			<div className={styles.actions}>
 				<Button
-					isPending={test.isPending}
-					onPress={() => test.mutate()}
+					isPending={test.isFetching}
+					onPress={() => void test.refetch()}
 					aria-describedby={id}
 				>
 					{t("providers.test")}
@@ -163,10 +197,10 @@ function ProviderCard({
 						{(close) => (
 							<ProviderForm
 								provider={provider}
-								onDone={() => {
+								onDone={(_, isChanged) => {
 									close();
 									// A new address or key needs a new test.
-									test.reset();
+									if (isChanged) void test.refetch();
 								}}
 								onCancel={close}
 							/>
@@ -226,7 +260,8 @@ function ProviderForm({
 	onCancel,
 }: {
 	provider?: Provider;
-	onDone: () => void;
+	/** Runs once saved; `isChanged`: with another address or key. */
+	onDone: (saved: Provider, isChanged: boolean) => void;
 	onCancel: () => void;
 }) {
 	const queryClient = useQueryClient();
@@ -292,7 +327,13 @@ function ProviderForm({
 				: saved;
 		},
 		networkMode: "always",
-		onSuccess: onDone,
+		onSuccess: (saved) =>
+			onDone(
+				saved,
+				baseUrl !== provider?.base_url ||
+					keyChange === "remove" ||
+					(keyChange === "replace" && key.trim() !== ""),
+			),
 		// Also after a change whose key removal then failed.
 		onSettled: () => queryClient.invalidateQueries({ queryKey: PROVIDERS_KEY }),
 	});

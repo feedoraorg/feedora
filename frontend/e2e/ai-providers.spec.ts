@@ -147,17 +147,23 @@ test("a preset fills the name and base URL, and a Local one selects the host", a
 	await url.fill("http://192.168.1.20:11434/v1");
 	await dialog.getByRole("button", { name: "Add provider" }).click();
 	await expect(dialog).toBeHidden();
+	const card = section.getByRole("listitem");
+	await expect(card).toContainText("Ollama");
+	await expect(card).toContainText("http://192.168.1.20:11434/v1");
+	await expect(card).toContainText("No key");
+	// The new provider is tested at once, so that its models can be chosen.
+	await expect(card.getByRole("status")).toContainText("12 models");
+	await expect(
+		card.getByRole("link", { name: "AI models & usage" }),
+	).toHaveAttribute("href", "/settings#models");
 	expect(sent).toEqual([
 		{
 			method: "POST",
 			path: "/api/providers",
 			body: { name: "Ollama", base_url: "http://192.168.1.20:11434/v1" },
 		},
+		{ method: "POST", path: "/api/providers/10/test", body: null },
 	]);
-	const card = section.getByRole("listitem");
-	await expect(card).toContainText("Ollama");
-	await expect(card).toContainText("http://192.168.1.20:11434/v1");
-	await expect(card).toContainText("No key");
 });
 
 test("each provider shows its key, and Test connection the models or the error", async ({
@@ -172,7 +178,9 @@ test("each provider shows its key, and Test connection the models or the error",
 	await expect(local).toContainText("Re-enter key");
 
 	await openai.getByRole("button", { name: "Test connection" }).click();
-	await expect(openai.getByRole("status")).toHaveText("12 models");
+	await expect(openai.getByRole("status")).toHaveText(
+		"12 models · AI models & usage",
+	);
 	await local.getByRole("button", { name: "Test connection" }).click();
 	await expect(local.getByRole("status")).toHaveText(
 		"Enter this provider's key again.",
@@ -196,6 +204,8 @@ test("Edit keeps the key, replaces it, or removes it", async ({ page }) => {
 	await dialog.getByRole("button", { name: "Save" }).click();
 	await expect(dialog).toBeHidden();
 	await expect(card).toContainText("Key ••••wxyz");
+	// A new key is tested at once.
+	await expect(card.getByRole("status")).toContainText("12 models");
 
 	await card.getByRole("button", { name: "Edit" }).click();
 	dialog = page.getByRole("dialog", { name: "Edit OpenAI" });
@@ -210,20 +220,37 @@ test("Edit keeps the key, replaces it, or removes it", async ({ page }) => {
 	await dialog.getByRole("button", { name: "Save" }).click();
 	await expect(dialog).toBeHidden();
 	await expect(card).toContainText("No key");
+	await expect(card.getByRole("status")).toContainText("12 models");
+
+	// A new name alone needs no new test.
+	await card.getByRole("button", { name: "Edit" }).click();
+	dialog = page.getByRole("dialog", { name: "Edit OpenAI work" });
+	await dialog.getByLabel("Name").fill("OpenAI");
+	await dialog.getByRole("button", { name: "Save" }).click();
+	await expect(dialog).toBeHidden();
+	await expect(card).toContainText("OpenAI");
 
 	const base_url = OPENAI.base_url;
+	const test = { method: "POST", path: "/api/providers/1/test", body: null };
 	expect(sent).toEqual([
 		{
 			method: "PATCH",
 			path: "/api/providers/1",
 			body: { name: "OpenAI", base_url, api_key: "sk-new-wxyz" },
 		},
+		test,
 		{
 			method: "PATCH",
 			path: "/api/providers/1",
 			body: { name: "OpenAI work", base_url },
 		},
 		{ method: "DELETE", path: "/api/providers/1/key", body: null },
+		test,
+		{
+			method: "PATCH",
+			path: "/api/providers/1",
+			body: { name: "OpenAI", base_url },
+		},
 	]);
 });
 
@@ -272,8 +299,10 @@ test("a key to re-enter can be replaced or removed", async ({ page }) => {
 	await dialog.getByRole("button", { name: "Save" }).click();
 	await expect(dialog).toBeHidden();
 	await expect(card).toContainText("No key");
+	await expect(card.getByRole("status")).toContainText("12 models");
 	expect(sent.map(({ method, path }) => `${method} ${path}`)).toEqual([
 		"PATCH /api/providers/2",
 		"DELETE /api/providers/2/key",
+		"POST /api/providers/2/test",
 	]);
 });
