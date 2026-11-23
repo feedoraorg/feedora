@@ -39,7 +39,6 @@ import { SummaryCard, useSummaryFolded } from "../summary/SummaryCard";
 import { outputTag } from "../summary/summary";
 import { useSummarize } from "../summary/useSummarize";
 import { ArticleTopics } from "../topics/ArticleTopics";
-import { useTopics } from "../topics/topics";
 import {
 	ArticleToolbar,
 	PhoneBottomBar,
@@ -303,13 +302,9 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 		item?.lang,
 	);
 	const sources = useSources().data;
-	const [isPickingTopics, setPickingTopics] = useState(false);
 	const [isAskingWhy, setAskingWhy] = useState(false);
 	const onWhy = () => setAskingWhy(true);
 	useShortcut("why", item && !isAskingWhy ? onWhy : null);
-	const onEditTopics = useTopics().data?.length
-		? () => setPickingTopics(true)
-		: undefined;
 
 	if (!item) {
 		// A lost connection shows its banner and loads the article once back.
@@ -340,7 +335,6 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 					pane={pane}
 					onWhy={onWhy}
 					onSummarizeDiscussion={onSummarizeDiscussion}
-					onEditTopics={onEditTopics}
 				/>
 			) : (
 				<ArticleToolbar
@@ -349,7 +343,6 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 					onSummarize={onSummarize}
 					onWhy={onWhy}
 					onSummarizeDiscussion={onSummarizeDiscussion}
-					onEditTopics={onEditTopics}
 					onChat={onChat}
 					onListen={onListen}
 					focus={focus}
@@ -402,11 +395,7 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 							</Link>
 						)}
 					</p>
-					<ArticleTopics
-						item={item}
-						isPicking={isPickingTopics}
-						onPickingChange={setPickingTopics}
-					/>
+					<ArticleTopics item={item} />
 					<StoryList
 						itemId={item.id}
 						members={item.story}

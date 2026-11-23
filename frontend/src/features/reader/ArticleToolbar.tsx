@@ -54,12 +54,11 @@ type SummarizeProps = {
 	onChat: (() => void) | undefined;
 	onListen: (() => void) | undefined;
 };
-/** The ⋯ menu's Why this article?, Summarize discussion, on an article
-    with an HN thread, and Edit topics, once there is a topic. */
+/** The ⋯ menu's Why this article? and Summarize discussion, on an article
+    with an HN thread. */
 type DiscussionProps = {
 	onWhy: () => void;
 	onSummarizeDiscussion: (() => void) | undefined;
-	onEditTopics: (() => void) | undefined;
 };
 
 /** The open article's actions on a wide screen: one bar at the top. */
@@ -71,7 +70,6 @@ export function ArticleToolbar({
 	onListen,
 	onWhy,
 	onSummarizeDiscussion,
-	onEditTopics,
 	focus,
 }: ToolbarProps &
 	SummarizeProps &
@@ -98,7 +96,6 @@ export function ArticleToolbar({
 				close={() => navigate({ ...route, itemId: null }, { replace: true })}
 				onWhy={onWhy}
 				onSummarizeDiscussion={onSummarizeDiscussion}
-				onEditTopics={onEditTopics}
 			/>
 			{focus && (
 				<IconButton
@@ -148,7 +145,6 @@ export function PhoneTopBar({
 	pane,
 	onWhy,
 	onSummarizeDiscussion,
-	onEditTopics,
 }: ToolbarProps &
 	DiscussionProps & {
 		route: ListRoute;
@@ -185,7 +181,6 @@ export function PhoneTopBar({
 				close={() => goBack({ ...route, itemId: null })}
 				onWhy={onWhy}
 				onSummarizeDiscussion={onSummarizeDiscussion}
-				onEditTopics={onEditTopics}
 			/>
 		</Toolbar>
 	);
@@ -507,13 +502,13 @@ function EndButtons({
 	close,
 	onWhy,
 	onSummarizeDiscussion,
-	onEditTopics,
 }: ToolbarProps & DiscussionProps & { close: () => void }) {
 	const changeState = useChangeState();
 	const changeText = useTextChange();
 	const timeZone = useStatus().data?.time_zone ?? "UTC";
 	const savedPage = savedPageOf(item, useSources().data);
 	const [isDeleting, setDeleting] = useState(false);
+	const changes = textChanges(item, isWebUrl(item.url));
 	const onAction = (key: Key) => {
 		if (key === "read") changeState(item.id, { read: !item.read });
 		if (key === "deletePage") setDeleting(true);
@@ -523,10 +518,7 @@ function EndButtons({
 		if (key === "similar")
 			navigate({ view: "similar", id: item.id, itemId: null });
 		if (key === "why") onWhy();
-		if (key === "editTopics") onEditTopics?.();
 		if (key === "useFeedText" || key === "refetch") changeText(item.id, key);
-		// Pushed: Back returns to the article.
-		if (key === "settings") navigate({ view: "settings", section: "" });
 	};
 	return (
 		<span className={styles.toolbarEnd}>
@@ -548,18 +540,17 @@ function EndButtons({
 						<MenuItem id="share">{t("reader.share")}</MenuItem>
 					)}
 					<MenuItem id="copyMarkdown">{t("reader.copyMarkdown")}</MenuItem>
+					{/* What Feedora knows about it, then what changes its text. */}
+					<MenuSeparator />
 					<MenuItem id="similar">{t("reader.similar")}</MenuItem>
 					<MenuItem id="why">{t("reader.why")}</MenuItem>
-					{onEditTopics && (
-						<MenuItem id="editTopics">{t("reader.editTopics")}</MenuItem>
-					)}
-					{/* After Copy, before the text changes (product §5). */}
 					{onSummarizeDiscussion && (
 						<MenuItem id="summarizeDiscussion">
 							{t("reader.summarizeDiscussion")}
 						</MenuItem>
 					)}
-					{textChanges(item, isWebUrl(item.url)).map((change) => (
+					{(changes.length > 0 || savedPage) && <MenuSeparator />}
+					{changes.map((change) => (
 						<MenuItem key={change} id={change}>
 							{t(`reader.${change}`)}
 						</MenuItem>
@@ -567,9 +558,6 @@ function EndButtons({
 					{savedPage && (
 						<MenuItem id="deletePage">{t("pages.delete")}</MenuItem>
 					)}
-					{/* A place to go, apart from the actions. */}
-					<MenuSeparator />
-					<MenuItem id="settings">{t("view.settings")}</MenuItem>
 				</Menu>
 			</MenuTrigger>
 			{isDeleting && savedPage && (

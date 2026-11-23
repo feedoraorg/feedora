@@ -1,11 +1,11 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
 import { api } from "../../lib/api";
 import type { Item, ItemTopic } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
 import { PlainButton } from "../../ui/Button";
 import { PlusIcon, XIcon } from "../../ui/icons/icons";
-import { CheckMenuItem, ControlledMenuTrigger, Menu } from "../../ui/Menu";
+import { CheckMenuItem, Menu, MenuTrigger } from "../../ui/Menu";
 import { showToast } from "../../ui/toasts";
 import { itemKey } from "../list/items";
 import { isNetworkError, STATUS_KEY } from "../status/status";
@@ -13,32 +13,12 @@ import styles from "./ArticleTopics.module.css";
 import { useTopics } from "./topics";
 
 /** The article's topics in the reader's header, each with × to remove it,
-    and "+ Topic", whose picker checks the topics it has; Edit topics in the
-    ⋯ menu opens the same picker (`isPicking`). A choice shows at once, and
-    goes back if it can't be saved. */
-export function ArticleTopics({
-	item,
-	isPicking,
-	onPickingChange,
-}: {
-	item: Item;
-	isPicking: boolean;
-	onPickingChange: (isPicking: boolean) => void;
-}) {
+    and "+ Topic", whose picker checks the topics it has. A choice shows at
+    once, and goes back if it can't be saved. */
+export function ArticleTopics({ item }: { item: Item }) {
 	const topics = useTopics().data ?? [];
 	const choose = useChooseTopic(item.id);
 	const add = useRef<HTMLButtonElement>(null);
-	// Focus goes to "+ Topic" when what had it is gone: Edit topics in the
-	// closed ⋯ menu.
-	const keepFocus = () =>
-		requestAnimationFrame(() => {
-			if (!document.activeElement || document.activeElement === document.body)
-				add.current?.focus();
-		});
-	// Opened from the ⋯ menu, "+ Topic" may be out of view.
-	useEffect(() => {
-		if (isPicking) add.current?.scrollIntoView({ block: "nearest" });
-	}, [isPicking]);
 	if (topics.length === 0 && item.topics.length === 0) return null;
 	const has = new Set(item.topics.map((topic) => topic.id));
 	return (
@@ -64,13 +44,7 @@ export function ArticleTopics({
 				))}
 			</ul>
 			{topics.length > 0 && (
-				<ControlledMenuTrigger
-					isOpen={isPicking}
-					onOpenChange={(isOpen) => {
-						onPickingChange(isOpen);
-						if (!isOpen) keepFocus();
-					}}
-				>
+				<MenuTrigger>
 					<PlainButton
 						ref={add}
 						className={styles.add}
@@ -101,7 +75,7 @@ export function ArticleTopics({
 							</CheckMenuItem>
 						)}
 					</Menu>
-				</ControlledMenuTrigger>
+				</MenuTrigger>
 			)}
 		</div>
 	);

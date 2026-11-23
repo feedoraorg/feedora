@@ -16,7 +16,6 @@
 	"reader.addTopic": "Thème",
 	"reader.addTopicLabel": "Ajouter un thème",
 	"reader.removeTopic": "Retirer le thème {name}",
-	"reader.editTopics": "Modifier les thèmes",
 	"reader.topicFailed": "Impossible de modifier les thèmes de l’article.",
 	"reader.alsoOn": "· aussi sur {sources}",
 	"reader.story.title": "Aussi traité par",

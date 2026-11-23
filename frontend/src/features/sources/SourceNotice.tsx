@@ -66,7 +66,7 @@ export function SourceNotice({ source, onOpen }: SourceNoticeProps) {
 					<Button onPress={() => onOpen("editUrl")}>
 						{t("sourceDetails.editUrl")}
 					</Button>
-					<Button variant="danger" onPress={() => onOpen("delete")}>
+					<Button variant="dangerOutline" onPress={() => onOpen("delete")}>
 						{t("sourceDetails.delete")}
 					</Button>
 				</div>

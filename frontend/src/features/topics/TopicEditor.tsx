@@ -214,7 +214,7 @@ export function TopicEditor({
 				<DialogActions>
 					{topic && (
 						<Button
-							variant="danger"
+							variant="dangerOutline"
 							onPress={() => setDeleting(true)}
 							isDisabled={save.isPending}
 						>

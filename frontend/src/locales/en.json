@@ -16,7 +16,6 @@
 	"reader.addTopic": "Topic",
 	"reader.addTopicLabel": "Add a topic",
 	"reader.removeTopic": "Remove the topic {name}",
-	"reader.editTopics": "Edit topics",
 	"reader.topicFailed": "Couldn't change the article's topics.",
 	"reader.alsoOn": "· also on {sources}",
 	"reader.story.title": "Also covered by",

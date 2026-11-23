@@ -50,17 +50,6 @@ export function MenuSeparator() {
 	return <Separator className={styles.separator} />;
 }
 
-/** A MenuTrigger opened and closed by its owner too, such as from an item
-    of another menu. */
-export function ControlledMenuTrigger(
-	props: Omit<MenuTriggerProps, "defaultOpen"> & {
-		isOpen: boolean;
-		onOpenChange: (isOpen: boolean) => void;
-	},
-) {
-	return <AriaMenuTrigger {...props} />;
-}
-
 /** An item of a menu with `selectionMode`, checked while selected. */
 export function CheckMenuItem<T extends object>({
 	children,

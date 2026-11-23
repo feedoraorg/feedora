@@ -801,17 +801,6 @@ test("+ Topic opens a picker that checks the article's topics", async ({
 	expect(choices).toEqual([{ topic_id: 7, belongs: true }]);
 });
 
-test("Edit topics in the ⋯ menu opens the same picker", async ({ page }) => {
-	await serveArticleTopics(page);
-	await page.goto("/item/1");
-	await page.getByRole("button", { name: "More actions" }).click();
-	await page.getByRole("menuitem", { name: "Edit topics" }).click();
-	await expect(page.getByRole("menu", { name: "Add a topic" })).toBeVisible();
-	await expect(
-		page.getByRole("menuitemcheckbox", { name: KERNEL.name }),
-	).toHaveAttribute("aria-checked", "true");
-});
-
 test("a topic change the server refuses goes back, and says so", async ({
 	page,
 }) => {
@@ -849,24 +838,6 @@ test("the picker opens on the article's topic from the keyboard, and gives focus
 	).toBeFocused();
 	await page.keyboard.press("Escape");
 	await expect(add).toBeFocused();
-});
-
-test("closing the picker opened from the ⋯ menu keeps the focus", async ({
-	page,
-}) => {
-	await serveArticleTopics(page);
-	await page.goto("/item/1");
-	await page.getByRole("button", { name: "More actions" }).click();
-	await page.getByRole("menuitem", { name: "Edit topics" }).click();
-	await expect(page.getByRole("menu", { name: "Add a topic" })).toBeVisible();
-	await page.keyboard.press("Escape");
-	await expect(page.getByRole("menu", { name: "Add a topic" })).toBeHidden();
-	// Back on ⋯, or on "+ Topic" when ⋯ hadn't taken it back yet: never lost.
-	await expect
-		.poll(() =>
-			page.evaluate(() => document.activeElement?.getAttribute("aria-label")),
-		)
-		.toMatch(/^(More actions|Add a topic)$/);
 });
 
 test("removing a topic with × keeps the focus in the topics", async ({

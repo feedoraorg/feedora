@@ -119,7 +119,7 @@ export function EditSavedSearch({
 				/>
 				<DialogActions>
 					<Button
-						variant="danger"
+						variant="dangerOutline"
 						onPress={() => setDeleting(true)}
 						isDisabled={change.isPending}
 					>

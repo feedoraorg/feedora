@@ -264,7 +264,7 @@ function SourceDetails({
 						{t(isPaused ? "sourceDetails.resume" : "sourceDetails.pause")}
 					</Button>
 				)}
-				<Button variant="danger" onPress={() => setDeleting(true)}>
+				<Button variant="dangerOutline" onPress={() => setDeleting(true)}>
 					{t("sourceDetails.delete")}
 				</Button>
 			</div>
