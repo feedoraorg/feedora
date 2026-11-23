@@ -4,6 +4,8 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 ## Unreleased
 
+## 0.5.0 - 2026-11-23
+
 ### Added
 
 - **Summary detail** in Settings > AI models & usage: **Short** (only the key points), **Medium** (the main points with their context, the default and the length summaries had so far) or **Long** (nuance and supporting facts too). It sets the length of article summaries, discussion summaries and digests, whoever asks for them, with any provider. Existing summaries stay as they are: one written at another level offers **Regenerate as** the current one, and automatic summaries never summarize an article again for a new level. A Long digest writes sections for its 25 most relevant stories, the rest as headlines.

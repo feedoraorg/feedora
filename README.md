@@ -4,7 +4,7 @@ A self-hosted, AI-powered news reader for one person.
 
 Feedora collects RSS and Atom feeds and Hacker News, keeps the readable text of every article, and uses AI to rank, summarize, discuss and read aloud what it collects, so you stay informed without reading everything. It runs as a single Docker container on your own server, and your data stays there.
 
-> **Status:** 0.4, which adds digests and listening to the reader with AI on demand and local intelligence, is released. The public 1.0 comes next (see the roadmap below).
+> **Status:** 0.5, which adds AI topic suggestions to the reader with AI on demand, local intelligence, digests and listening, is released. The public 1.0 comes next (see the roadmap below).
 
 ## What it does
 
@@ -15,6 +15,7 @@ Feedora collects RSS and Atom feeds and Hacker News, keeps the readable text of 
 - **Fast on phone and desktop:** an installable web app with keyboard shortcuts, light and dark themes, and an English or French interface.
 - **AI on demand:** summaries and a chat about any article, through any OpenAI-compatible provider, cloud or local, within a monthly budget.
 - **Local intelligence:** duplicate stories merged, your own topics, and a personal ranking learned from your 👍 and 👎, all computed on your server.
+- **Topic suggestions:** the AI reads the headlines no topic covers yet and suggests topics for them, which you add, review or dismiss; weekly if you like.
 - **Digests and listening:** AI digests of your unread articles, as text or audio, and Listen, which reads articles, summaries and digests aloud with your device's own voice, for free.
 - **Audio:** listen to an article or its summary, or to an audio digest of the top stories.
 
@@ -118,6 +119,7 @@ Images are published to `ghcr.io/feedoraorg/feedora` for amd64 and arm64:
 | 0.2 | AI on demand: providers, usage, summaries, chat, discussion summaries |
 | 0.3 | Local intelligence: duplicates, topics, ranking, semantic search, automatic summaries |
 | 0.4 | Digests and listening: text and audio digests, Listen with the device's voice, the player |
+| 0.5 | Topic suggestions: topics suggested from uncovered stories, by hand or weekly |
 | 1.0 | Public release |
 
 ## Development
