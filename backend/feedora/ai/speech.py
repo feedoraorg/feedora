@@ -14,6 +14,7 @@ from tempfile import NamedTemporaryFile
 from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse
 
+from feedora import prompts
 from feedora.ai.calls import speak
 from feedora.ai.models import read_target
 from feedora.audio.formats import MEDIA_TYPES, SUFFIXES, suffix
@@ -24,12 +25,8 @@ router = APIRouter(prefix="/ai/speech-preview")
 AUDIO_DIR_NAME = "audio"
 PREVIEWS_DIR_NAME = "previews"
 
-# About $0.002 at ElevenLabs' price, in English whatever the output language:
-# a sample to judge the voice by.
-SENTENCE = (
-    "Hello! This is how this voice sounds in Feedora. Your audio digests"
-    " will be read aloud like this, at this pace and in this tone."
-)
+# About $0.002 at ElevenLabs' price.
+SENTENCE = prompts.part("speech", "preview")
 
 
 @router.post(

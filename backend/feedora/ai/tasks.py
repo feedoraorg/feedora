@@ -5,9 +5,8 @@ output is read. Long articles are shortened here to fit the model's limit."""
 import json
 import math
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
-from types import MappingProxyType
 from typing import Literal, Protocol
 
 import regex
@@ -25,10 +24,10 @@ character (3 bytes) or less, so bytes over 3 stays on the safe side in every
 script, with no tokenizer to ship; characters over any one ratio would either
 overflow on Chinese or cut French far too early."""
 
-OMITTED = "[… the middle of the article is left out …]"
+OMITTED = prompts.part("shared", "omitted")
 """Put where a long article's middle is cut. The prompts mention it."""
 
-NO_SUMMARY = "No summary has been written yet."
+NO_SUMMARY = prompts.part("chat", "no_summary")
 
 CHAT_ARTICLE_SHARE = 0.75
 """The share of the chat model's room the article may take; the rest is left
@@ -48,8 +47,8 @@ the rest are left out."""
 
 Detail = Literal["short", "medium", "long"]
 """How much a summary keeps: the `summary_detail` setting. The summary,
-discussion summary and digest prompts each have a line per level for it,
-asking for the same shape at every level."""
+discussion summary and digest prompts each have a part per level for it, in
+their parts file, asking for the same shape at every level."""
 
 DIGEST_SECTIONS = 50
 """The most stories a digest writes a section on, the best-ranked, from their
@@ -190,23 +189,6 @@ class _Summary:
     template: str = "summary"
     model: ModelKind = "text"
     max_output_tokens: int = 1_000
-    details: Mapping[Detail, str] = MappingProxyType(
-        {
-            "short": "Start with a TL;DR of one sentence that says what happened."
-            ' Then give 2 or 3 key points, each on its own line starting with "- ",'
-            " with only the most important facts: names, numbers, dates, places.",
-            "medium": "Start with a TL;DR of 2 or 3 sentences that says what"
-            " happened and why it matters. Then give 3 to 5 key points, each on its"
-            ' own line starting with "- ", with the concrete facts: names, numbers,'
-            " dates, places.",
-            "long": "Start with a TL;DR of 3 or 4 sentences that says what"
-            " happened, why it matters and its context. Then give 5 to 8 key"
-            ' points, each on its own line starting with "- ", with no sub-points,'
-            " each one or two sentences with the concrete facts (names, numbers,"
-            " dates, places), the reasons and evidence given, and the caveats,"
-            " disagreements or nuance the article brings.",
-        }
-    )
 
     def output_room(self, detail: Detail) -> int:
         """The answer's room: twice as much at the long level."""
@@ -228,7 +210,7 @@ class _Summary:
             article,
             output=self.output_room(detail),
             language=language.described(),
-            detail=self.details[detail],
+            detail=prompts.part(self.template, detail),
             extra_instructions=extra_instructions,
             title=_data(title),
         )
@@ -252,17 +234,6 @@ class _DiscussionSummary:
     template: str = "discussion_summary"
     model: ModelKind = "text"
     max_output_tokens: int = 1_500
-    details: Mapping[Detail, str] = MappingProxyType(
-        {
-            "short": "Be brief: give only the 3 or 4 main viewpoints, one short"
-            " line each, and the corrections only when they change the picture.",
-            "medium": "Give each viewpoint and correction in one or two sentences.",
-            "long": "Go into detail: give every significant viewpoint with the"
-            " reasoning, examples and figures the commenters give for it, in two"
-            " or three sentences each, and every correction or piece of context"
-            " they bring.",
-        }
-    )
 
     def output_room(self, detail: Detail) -> int:
         """The answer's room: twice as much at the long level."""
@@ -281,7 +252,7 @@ class _DiscussionSummary:
         text = prompts.render(
             self.template,
             language=language.described(),
-            detail=self.details[detail],
+            detail=prompts.part(self.template, detail),
             extra_instructions=extra_instructions,
             title=_data(title),
             discussion=_data(discussion),
@@ -347,20 +318,11 @@ class _Digest:
     template: str = "digest"
     model: ModelKind = "text"
     max_output_tokens: int = 8_000
-    details: Mapping[Detail, str] = MappingProxyType(
-        {
-            "short": "one or two sentences on what happened",
-            "medium": "a short paragraph on what happened and why it matters",
-            "long": "a fuller paragraph, or two, on what happened, why it matters"
-            " and its context, with the supporting facts (names, numbers, dates)"
-            " and any caveats",
-        }
-    )
 
     def prompt(
         self,
         *,
-        scope: str,
+        source: str | None,
         days: int,
         stories: Sequence[DigestStory],
         language: Language,
@@ -368,7 +330,8 @@ class _Digest:
         extra_instructions: str,
         max_input_tokens: int,
     ) -> DigestPrompt:
-        """The stories, best first: every headline that fits the limit, then
+        """The stories of `source`, named as its title, or of the Stream
+        (None), best first: every headline that fits the limit, then
         the texts of the best `digest_sections(detail)`, each shortened as chat
         shortens a story's other articles, in the room the headlines leave;
         the other stories are headlines only. Raises `LimitTooSmall` when not
@@ -376,10 +339,12 @@ class _Digest:
         sections = digest_sections(detail)
         variables = {
             "language": language.described(),
-            "detail": self.details[detail],
+            "detail": prompts.part(self.template, detail),
             "extra_instructions": extra_instructions,
-            "scope": scope,
-            "days": "day" if days == 1 else f"{days} days",
+            "scope": _scope(source),
+            "days": prompts.part(self.template, "day")
+            if days == 1
+            else prompts.part(self.template, "days", count=str(days)),
         }
         empty = prompts.render(self.template, stories="", **variables)
         left = _room(self, max_input_tokens, empty)
@@ -421,6 +386,14 @@ class _Digest:
 
     def parse(self, output: str) -> str:
         return output.strip()
+
+
+def _scope(source: str | None) -> str:
+    """Where a digest's articles come from, as its prompt says it."""
+    if source is None:
+        return prompts.part("digest", "stream")
+    name = unlinked(_data(_one_line(source)))
+    return prompts.part("digest", "source", name=name)
 
 
 SCRIPT_WORDS = 4_500
@@ -709,7 +682,7 @@ def _name(text: str) -> str:
 
 
 def _topics_block(topics: Sequence[TopicText], taken: Sequence[str]) -> str:
-    lines = ["The reader's topics:"]
+    lines = [prompts.part("topic_suggestions", "topics")]
     for topic in topics:
         # "…society; keywords: …", not "…society.; keywords: …".
         about = [_name(topic.description).rstrip(".")]
@@ -718,9 +691,11 @@ def _topics_block(topics: Sequence[TopicText], taken: Sequence[str]) -> str:
         line = "; ".join(part for part in about if part)
         lines.append(f"- {_name(topic.name)}" + (f": {line}" if line else ""))
     if not topics:
-        lines.append("(none yet)")
-    names = "; ".join(_name(name) for name in taken) or "(none)"
-    lines.append(f"Names already suggested: {names}")
+        lines.append(prompts.part("topic_suggestions", "no_topics"))
+    names = "; ".join(_name(name) for name in taken) or prompts.part(
+        "topic_suggestions", "no_names"
+    )
+    lines.append(prompts.part("topic_suggestions", "suggested", names=names))
     return "\n".join(lines)
 
 
@@ -749,7 +724,8 @@ def _headline_line(n: int, headline: Headline) -> str:
 
 def _headlines_block(headlines: Sequence[Headline]) -> str:
     sources = dict.fromkeys(_source(h) for h in headlines if h.source is not None)
-    lines = [f"Sources: {', '.join(str(source) for source in sources)}", ""]
+    listed = ", ".join(str(source) for source in sources)
+    lines = [prompts.part("topic_suggestions", "sources", sources=listed), ""]
     lines += [_headline_line(n, h) for n, h in enumerate(headlines, 1)]
     return "\n".join(lines)
 
@@ -857,7 +833,9 @@ def _story_block(other: StoryArticle, text: str) -> str:
     break in them can't fake another heading."""
     title = _data(_one_line(other.title))
     sources = ", ".join(_data(_one_line(source)) for source in other.sources)
-    source_line = f"From {sources}\n" if sources else ""
+    source_line = (
+        f"{prompts.part('chat', 'from', sources=sources)}\n" if sources else ""
+    )
     return f"\n<story>\n# {title}\n{source_line}\n{text}\n</story>\n"
 
 
@@ -867,7 +845,7 @@ def _digest_block(story: DigestStory, text: str) -> str:
     title = unlinked(_data(_one_line(story.title)))
     about = [unlinked(_data(_one_line(source))) for source in story.sources]
     about.append(story.date)
-    link = f"Link: feedora:item/{story.item_id}"
+    link = prompts.part("digest", "link", id=str(story.item_id))
     body = f"\n{text}\n" if text else ""
     return f"\n<story>\n# {title}\n{' · '.join(about)}\n{link}\n{body}</story>\n"
 

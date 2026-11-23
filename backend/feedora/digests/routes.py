@@ -16,7 +16,7 @@ from feedora.ai.client import Usage
 from feedora.ai.language import output_language
 from feedora.ai.models import ModelSetting, read_target
 from feedora.ai.summaries import ask, asks, sized, stream_answer
-from feedora.ai.tasks import DIGEST, DigestPrompt, Language, neutralized, unlinked
+from feedora.ai.tasks import DIGEST, DigestPrompt, Language
 from feedora.audio.job import remove_audio
 from feedora.audio.routes import AUDIO_COLUMNS, DigestAudio, digest_audio
 from feedora.auth.sessions import Session, require_session
@@ -284,20 +284,20 @@ def _prepared(
 ) -> tuple[Selection, DigestPrompt | None]:
     """The selection and its prompt, at the current detail level, none when it
     found nothing. Too small a limit for one headline: LimitTooSmall, a 409."""
-    scope = "the Stream, every source"
+    name = None
     if source is not None:
         row = db.execute(
             "SELECT coalesce(custom_title, title) FROM sources WHERE id = ?", (source,)
         ).fetchone()
         if row is None:
             raise Problem(404, "not_found", "This source doesn't exist.")
-        scope = f"the source “{unlinked(neutralized(' '.join(row[0].split())))}”"
+        name = row[0]
     detail = summary_detail(db)
     found = select(db, user_id, source, days, datetime.now(UTC), detail)
     if not found.stories:
         return found, None
     prompt = DIGEST.prompt(
-        scope=scope,
+        source=name,
         days=days,
         stories=found.stories,
         language=language,

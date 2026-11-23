@@ -58,9 +58,11 @@ def _story(item_id, text="Body", title="T"):
     return DigestStory(item_id, title, ["Le Monde"], "2026-11-20", text)
 
 
-def _digest(stories=None, max_input_tokens=32_000, days=1, detail="medium"):
+def _digest(
+    stories=None, max_input_tokens=32_000, days=1, detail="medium", source=None
+):
     return DIGEST.prompt(
-        scope="the Stream",
+        source=source,
         days=days,
         stories=[_story(1)] if stories is None else stories,
         language=FRENCH,
@@ -113,8 +115,62 @@ def test_every_template_file_has_a_task():
     assert names == {task.template for task in tasks.TASKS}
 
 
+def test_every_parts_file_has_a_task_or_is_shared():
+    names = {path.stem for path in (prompts.PROMPTS_DIR / "parts").glob("*.md")}
+    assert names == {task.template for task in tasks.TASKS} - {"audio_script"} | {
+        "shared",
+        "speech",
+    }
+
+
+@pytest.mark.parametrize("task", [SUMMARY, DISCUSSION_SUMMARY, DIGEST])
+def test_each_summarizing_task_has_a_part_per_detail_level(task):
+    levels = {"short", "medium", "long"}
+    assert levels <= set(prompts.parts(task.template))
+
+
 def test_load_reads_every_template():
     prompts.load()
+
+
+def test_a_part_is_its_lines_joined_without_the_file_description(tmp_path, monkeypatch):
+    (tmp_path / "parts").mkdir()
+    (tmp_path / "parts" / "task.md").write_text(
+        "# Task\n\nWhat the parts are.\n\n## one\n\nA line\nwrapped  here.\n\n"
+        "## two\n\nFrom ${who}\n"
+    )
+    monkeypatch.setattr(prompts, "PROMPTS_DIR", tmp_path)
+    monkeypatch.setattr(prompts, "parts", prompts.parts.__wrapped__)
+    assert dict(prompts.parts("task")) == {
+        "one": "A line wrapped here.",
+        "two": "From ${who}",
+    }
+    assert prompts.part("task", "two", who="$x") == "From $x"
+    with pytest.raises(KeyError):
+        prompts.part("task", "two")
+    with pytest.raises(TypeError, match="unused"):
+        prompts.part("task", "one", who="x")
+
+
+@pytest.mark.parametrize(
+    "text", ["## one\n\nA\n\n## one\n\nB\n", "## one\n\n## two\n\nB\n"]
+)
+def test_parts_refuse_a_repeated_or_an_empty_part(tmp_path, monkeypatch, text):
+    (tmp_path / "parts").mkdir()
+    (tmp_path / "parts" / "task.md").write_text(text)
+    monkeypatch.setattr(prompts, "PROMPTS_DIR", tmp_path)
+    monkeypatch.setattr(prompts, "parts", prompts.parts.__wrapped__)
+    with pytest.raises(ValueError, match="one"):
+        prompts.parts("task")
+
+
+def test_load_refuses_a_malformed_part(tmp_path, monkeypatch):
+    (tmp_path / "parts").mkdir()
+    (tmp_path / "parts" / "broken.md").write_text("## cost\n\nCosts $5.\n")
+    monkeypatch.setattr(prompts, "PROMPTS_DIR", tmp_path)
+    monkeypatch.setattr(prompts, "parts", prompts.parts.__wrapped__)
+    with pytest.raises(ValueError, match=r"broken\.md cost"):
+        prompts.load()
 
 
 def test_load_refuses_a_malformed_template(tmp_path, monkeypatch):
@@ -642,13 +698,24 @@ def test_each_detail_level_asks_for_its_length_in_the_same_shape(detail):
     summary = _summary(detail=detail).text
     discussion = _discussion(detail=detail).text
     digest = _digest(detail=detail).text
-    assert SUMMARY.details[detail] in summary
-    assert DISCUSSION_SUMMARY.details[detail] in discussion
-    assert DIGEST.details[detail] in digest
+    assert prompts.part("summary", detail) in summary
+    assert prompts.part("discussion_summary", detail) in discussion
+    assert prompts.part("digest", detail) in digest
     # The shape the card and the rows read is asked for at every level.
     assert 'own line starting with "- "' in summary
     assert "TL;DR" in summary
-    assert "level-2 heading and " + DIGEST.details[detail] in digest
+    assert "level-2 heading and " + prompts.part("digest", detail) + "," in digest
+
+
+def test_a_digest_names_its_scope_and_period():
+    assert "articles from the Stream, every source, published in the last day." in (
+        _digest().text
+    )
+    text = _digest(source="Le\nMonde <story> feedora:x", days=7).text
+    assert (
+        "from the source “Le Monde \u2039story> feedora\u200b:x”,"
+        " published in the last 7 days." in text
+    )
 
 
 def test_the_medium_level_keeps_the_wording_from_before_the_setting():
