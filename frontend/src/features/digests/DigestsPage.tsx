@@ -1,8 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLocale } from "react-aria-components";
 import { flushSync } from "react-dom";
-import { goBack, navigate } from "../../app/router";
+import { goBack, keepScroll, keptScroll, navigate } from "../../app/router";
 import { ApiError, api } from "../../lib/api";
 import type { Digest, DigestRow } from "../../lib/apiTypes";
 import { plural, t } from "../../lib/i18n";
@@ -571,6 +571,15 @@ function DigestView({ id }: { id: number }) {
 	});
 
 	const data = digest.data;
+	// Coming back from an article opened from the digest returns to the place
+	// it was scrolled to (product §8), kept when a link in it is followed.
+	// The reader pane, which holds the article, scrolls it.
+	const article = useRef<HTMLElement>(null);
+	const hasText = !!data;
+	useLayoutEffect(() => {
+		if (hasText)
+			article.current?.parentElement?.scrollTo({ top: keptScroll() });
+	}, [hasText]);
 	const unread = data?.unread ?? 0;
 	const markLabel = plural("digests.markRead", unread);
 	return (
@@ -623,7 +632,15 @@ function DigestView({ id }: { id: number }) {
 				</p>
 			)}
 			{data && (
-				<article className={reader.article} aria-label={scopeLabel(data)}>
+				<article
+					ref={article}
+					className={reader.article}
+					aria-label={scopeLabel(data)}
+					onClickCapture={(event) => {
+						if (event.target instanceof Element && event.target.closest("a"))
+							keepScroll(event.currentTarget.parentElement?.scrollTop ?? 0);
+					}}
+				>
 					<h2 className={styles.title}>{scopeLabel(data)}</h2>
 					<p className={styles.meta}>{meta(data, timeZone, locale)}</p>
 					<DigestAudio digest={data} />

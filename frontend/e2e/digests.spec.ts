@@ -272,6 +272,28 @@ test("a source's digest is written, read, marked read and deleted", async ({
 	await expect(rows).toContainText("Stream (all sources) · 3 days");
 });
 
+test("coming back from an article returns to the digest's place", async ({
+	page,
+}) => {
+	await serve(page);
+	// Short enough for the digest to scroll.
+	const width = page.viewportSize()?.width ?? 1280;
+	await page.setViewportSize({ width, height: 320 });
+	await page.goto("/digests/5");
+	const pane = page.getByRole("region", { name: "Digest", exact: true });
+	const link = pane
+		.getByRole("article", { name: "Le climat" })
+		.getByRole("link", { name: "Read article ›" });
+	await link.scrollIntoViewIfNeeded();
+	const top = await pane.evaluate((element) => element.scrollTop);
+	expect(top).toBeGreaterThan(0);
+	await link.click();
+	await expect(page).toHaveURL("/item/12");
+	await page.goBack();
+	await expect(link).toBeInViewport();
+	expect(await pane.evaluate((element) => element.scrollTop)).toBe(top);
+});
+
 test("the digests are listed as rows, read ones grey, with their audio", async ({
 	page,
 }, { project }) => {

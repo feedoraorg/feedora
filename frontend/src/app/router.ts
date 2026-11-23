@@ -167,6 +167,17 @@ export function goBack(fallback: Route) {
 	else navigate(fallback, { replace: true });
 }
 
+/** Keeps how far the page is scrolled on its history entry, before a link
+    leaves it, for keptScroll() to find on coming Back. */
+export function keepScroll(top: number) {
+	history.replaceState({ ...history.state, top }, "");
+}
+
+/** The scroll kept on the current history entry, 0 on a new one. */
+export function keptScroll(): number {
+	return typeof history.state?.top === "number" ? history.state.top : 0;
+}
+
 /** Opens an app URL, as links do through React Aria's RouterProvider. */
 export function openUrl(href: string) {
 	navigate(parseRoute(href));

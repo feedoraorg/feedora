@@ -21,6 +21,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 ### Fixed
 
+- Coming back from an article opened from a digest returns to the place the digest was scrolled to, instead of its top.
 - Speech models that return only raw audio, such as Gemini TTS on OpenRouter, work: Preview and audio digests no longer fail with "Your AI provider refused the request". Their audio is kept as WAV, about 3 MB a minute.
 - The topic editor's "very close to another topic" warning no longer shows for unrelated topics: it now compares topics the way tagging does, so it shows only for a real near-duplicate (such as Football next to Sport).
 - With OpenRouter as the Speech provider, the Speech model field now lists OpenRouter's speech models (such as `elevenlabs/eleven-v4`) with their price per 1M characters, and the voice field suggests each model's own voices. Text generation and Chat no longer list speech models. Run **Test connection** on the provider once to refresh its list.
