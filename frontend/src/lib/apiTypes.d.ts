@@ -113,9 +113,11 @@ export type Digest = {
 	model: string;
 	created_at: string;
 	articles: number;
+	unread: number;
+	audio_seconds: number | null;
 	text: string;
 	items: number[];
-	unread: number;
+	stories: ItemRow[];
 	audio: DigestAudio;
 };
 
@@ -143,6 +145,8 @@ export type DigestRow = {
 	model: string;
 	created_at: string;
 	articles: number;
+	unread: number;
+	audio_seconds: number | null;
 };
 
 export type DigestSource = {

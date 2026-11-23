@@ -25,6 +25,8 @@ const DIGEST: Digest = {
 		"La Bourse a fini en hausse.",
 	].join("\n\n"),
 	items: [],
+	stories: [],
+	audio_seconds: null,
 	unread: 0,
 	audio: {
 		status: "ready",

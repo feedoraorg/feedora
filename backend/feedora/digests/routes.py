@@ -24,7 +24,13 @@ from feedora.core.db import db_time, transaction
 from feedora.core.problems import Problem
 from feedora.core.sse import EventStream
 from feedora.digests.selection import Selection, select
-from feedora.items.listing import MAX_ID
+from feedora.items.listing import (
+    MAX_ID,
+    ItemRow,
+    item_row,
+    sources_of,
+    story_others_of,
+)
 from feedora.items.state import MarkedItems
 
 router = APIRouter(prefix="/digests")
@@ -86,14 +92,19 @@ class DigestRow(BaseModel):
     created_at: datetime
     # The articles it covers.
     articles: int
+    # Of those, the visible ones still unread, which Mark these as read marks;
+    # the list shows a digest with some as unread.
+    unread: int
+    # The length of its audio file; null without one.
+    audio_seconds: float | None
 
 
 class Digest(DigestRow):
     text: str
     # The articles it covers, in its order.
     items: list[int]
-    # Of those, the visible ones still unread, which Mark these as read marks.
-    unread: int
+    # The visible ones as list rows, in its order: each story's footer.
+    stories: list[ItemRow]
     audio: DigestAudio
 
 
@@ -361,13 +372,28 @@ def own_links(text: str, covered: set[int]) -> str:
 _COLUMNS = (
     "d.id, d.source_id, coalesce(s.custom_title, s.title), d.days, d.lang,"
     " d.model, d.created_at,"
-    " (SELECT count(*) FROM digest_items WHERE digest_id = d.id)"
+    " (SELECT count(*) FROM digest_items WHERE digest_id = d.id),"
+    " (SELECT count(*) FROM digest_items c JOIN items i ON i.id = c.item_id"
+    "  LEFT JOIN item_state t ON t.item_id = i.id AND t.user_id = d.user_id"
+    "  WHERE c.digest_id = d.id AND i.hidden_at IS NULL AND t.read_at IS NULL),"
+    " CASE WHEN d.audio_file IS NOT NULL THEN d.audio_seconds END"
 )
-_COLUMN_COUNT = 8
+_COLUMN_COUNT = 10
 
 
 def _row(row: tuple) -> DigestRow:
-    digest_id, source_id, title, days, lang, model, created_at, articles = row
+    (
+        digest_id,
+        source_id,
+        title,
+        days,
+        lang,
+        model,
+        created_at,
+        articles,
+        unread,
+        audio_seconds,
+    ) = row
     return DigestRow(
         id=digest_id,
         source=None if source_id is None else DigestSource(id=source_id, title=title),
@@ -376,6 +402,8 @@ def _row(row: tuple) -> DigestRow:
         model=model,
         created_at=datetime.fromisoformat(created_at),
         articles=articles,
+        unread=unread,
+        audio_seconds=audio_seconds,
     )
 
 
@@ -388,19 +416,32 @@ def _digest(db: sqlite3.Connection, user_id: int, digest_id: int) -> Digest:
     ).fetchone()
     if row is None:
         raise _not_found()
-    items = db.execute(
-        "SELECT d.item_id, i.hidden_at IS NULL AND s.read_at IS NULL"
+    items = [
+        item_id
+        for (item_id,) in db.execute(
+            "SELECT item_id FROM digest_items WHERE digest_id = ? ORDER BY position",
+            (digest_id,),
+        )
+    ]
+    visible = db.execute(
+        "SELECT i.id, i.title, i.url, i.published_at, i.first_seen_at,"
+        " i.content_from, s.read_at IS NOT NULL, s.starred_at IS NOT NULL"
         " FROM digest_items d JOIN items i ON i.id = d.item_id"
         " LEFT JOIN item_state s ON s.item_id = i.id AND s.user_id = ?"
-        " WHERE d.digest_id = ? ORDER BY d.position",
+        " WHERE d.digest_id = ? AND i.hidden_at IS NULL ORDER BY d.position",
         (user_id, digest_id),
     ).fetchall()
+    ids = [found[0] for found in visible]
+    sources, others = sources_of(db, ids), story_others_of(db, ids)
     return Digest(
         **_row(row[:_COLUMN_COUNT]).model_dump(),
         audio=digest_audio(row[_COLUMN_COUNT:-1]),
         text=row[-1],
-        items=[item_id for item_id, _ in items],
-        unread=sum(unread for _, unread in items),
+        items=items,
+        stories=[
+            item_row(found, sources.get(found[0], []), others.get(found[0], 0))
+            for found in visible
+        ],
     )
 
 

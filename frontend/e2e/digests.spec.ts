@@ -55,7 +55,9 @@ const DIGEST: Digest = {
 	articles: 2,
 	text: TEXT,
 	items: [11, 12],
+	stories: [],
 	unread: 2,
+	audio_seconds: null,
 	audio: {
 		status: null,
 		progress: null,
@@ -75,6 +77,8 @@ const OLDER: DigestRow = {
 	model: "gpt-5-mini",
 	created_at: "2026-11-19T08:00:00Z",
 	articles: 9,
+	unread: 0,
+	audio_seconds: null,
 };
 
 function stream(digest: Digest): string {

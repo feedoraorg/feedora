@@ -435,3 +435,40 @@ def test_mark_these_as_read_reads_whole_stories_and_undo_gives_them_back(
     assert json.loads(marked.body) == {"ids": sorted([covered, other, opened])}
     assert json.loads(undone.body) == {"ids": sorted([covered, other])}
     assert unread == [(covered,), (other,), (hidden,)]
+
+
+def test_rows_count_unread_and_the_digest_gives_its_articles_as_rows(
+    app, run, asgi_get
+):
+    async def body(db, headers):
+        first, second, ids = news(db)
+        db.execute(
+            "INSERT INTO item_sources (item_id, source_id, guid, first_seen_at)"
+            " VALUES (?, ?, 'also', ?)",
+            (ids["b"], second, db_time(NOW)),
+        )
+        set_up_model(app, answering("Rien."))
+        _, written = await post(app, asgi_get, headers, days=1)
+        digest_id = written[-1][1]["digest"]["id"]
+        set_state(db, ids["c"], read_at=NOW)
+        hide(db, ids["d"])
+        db.execute(
+            "UPDATE digests SET audio_file = 'x.mp3', audio_seconds = 61.5"
+            " WHERE id = ?",
+            (digest_id,),
+        )
+        listed = await get(app, asgi_get, headers, "/api/digests")
+        one = await get(app, asgi_get, headers, f"/api/digests/{digest_id}")
+        return first, second, ids, listed[1], one[1]
+
+    first, second, ids, listed, one = run(body)
+    # b unread; c read; d hidden counts no more.
+    assert (listed[0]["unread"], listed[0]["audio_seconds"]) == (1, 61.5)
+    assert (one["unread"], one["audio_seconds"]) == (1, 61.5)
+    # The visible ones, in its order, as list rows: their sources and story.
+    assert one["items"] == [ids["b"], ids["d"], ids["c"]]
+    rows = one["stories"]
+    assert [row["id"] for row in rows] == [ids["b"], ids["c"]]
+    assert [row["read"] for row in rows] == [False, True]
+    assert [source["id"] for source in rows[0]["sources"]] == [first, second]
+    assert (rows[0]["story_others"], rows[1]["story_others"]) == (1, 0)
