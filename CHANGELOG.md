@@ -6,6 +6,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 ### Changed
 
+- The System page shows how long the server has been running, in a single unit rounded up (**Running for** 3 hours, 12 days), instead of the date it started.
 - The **Topics** heading shows its **+** (New topic) before **Suggest topics**, as the Sources heading shows **+** Add source first.
 
 ## 0.5.0 - 2026-11-23

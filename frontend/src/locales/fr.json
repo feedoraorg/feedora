@@ -533,7 +533,7 @@
 	"system.noProblems": "Aucun avertissement ni erreur depuis le démarrage de Feedora.",
 	"system.showAllProblems": "Tout afficher ({count})",
 	"system.version": "Version",
-	"system.runningSince": "En service depuis",
+	"system.runningFor": "En service depuis",
 	"account.signOutEverywhere": "Se déconnecter partout",
 	"account.signOutEverywhereTitle": "Se déconnecter partout ?",
 	"account.signOutEverywhereText": "Chaque appareil, celui-ci compris, demandera à nouveau le mot de passe.",

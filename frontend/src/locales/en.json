@@ -533,7 +533,7 @@
 	"system.noProblems": "No warnings or errors since Feedora started.",
 	"system.showAllProblems": "Show all {count}",
 	"system.version": "Version",
-	"system.runningSince": "Running since",
+	"system.runningFor": "Running for",
 	"account.signOutEverywhere": "Sign out everywhere",
 	"account.signOutEverywhereTitle": "Sign out everywhere?",
 	"account.signOutEverywhereText": "Every device, this one included, will need the password again.",

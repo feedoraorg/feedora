@@ -14,7 +14,7 @@ import type {
 	TopicSuggestionsJob,
 } from "../../lib/apiTypes";
 import { hasMessage, plural, t } from "../../lib/i18n";
-import { formatDate } from "../../lib/time";
+import { elapsedUnit, formatDate } from "../../lib/time";
 import { Button } from "../../ui/Button";
 import { Link } from "../../ui/Link";
 import { showToast } from "../../ui/toasts";
@@ -73,11 +73,7 @@ export function SystemPage({ header }: { header: PageHeader }) {
 				)}
 				<DatabaseGroup />
 				{status && (
-					<VersionGroup
-						version={status.version}
-						startedAt={data?.started_at}
-						timeZone={status.time_zone}
-					/>
+					<VersionGroup version={status.version} startedAt={data?.started_at} />
 				)}
 				{data && timeZone && (
 					<ProblemsGroup problems={data.problems} timeZone={timeZone} />
@@ -87,15 +83,13 @@ export function SystemPage({ header }: { header: PageHeader }) {
 	);
 }
 
-/** The version and when the server started, once the overview is in. */
+/** The version and how long the server has run, once the overview is in. */
 function VersionGroup({
 	version,
 	startedAt,
-	timeZone,
 }: {
 	version: string;
 	startedAt: string | undefined;
-	timeZone: string;
 }) {
 	const { locale } = useLocale();
 	return (
@@ -104,10 +98,10 @@ function VersionGroup({
 				{() => <span className={styles.value}>{version}</span>}
 			</Row>
 			{startedAt && (
-				<Row label={t("system.runningSince")}>
+				<Row label={t("system.runningFor")}>
 					{() => (
 						<span className={styles.value}>
-							{formatDate(startedAt, timeZone, locale)}
+							{elapsedUnit(startedAt, Date.now(), locale)}
 						</span>
 					)}
 				</Row>

@@ -144,7 +144,8 @@ const OVERVIEW: SystemOverview = {
 		},
 	},
 	topic_suggestions: { paused: null },
-	started_at: "2026-11-05T22:15:00Z",
+	// 2 h 30 min ago: shown rounded up, "3 hours".
+	started_at: new Date(Date.now() - 2.5 * 60 * 60_000).toISOString(),
 };
 
 const STATS: SourceStats[] = [
@@ -263,7 +264,7 @@ test("the source list keeps its height while its lines load", async ({
 	expect((await first.boundingBox())?.height).toBe(before?.height);
 });
 
-test("the System page shows jobs, problems, the version and since when it runs", async ({
+test("the System page shows jobs, problems, the version and how long it has run", async ({
 	page,
 }, testInfo) => {
 	await serveSystem(page, OVERVIEW);
@@ -298,8 +299,8 @@ test("the System page shows jobs, problems, the version and since when it runs",
 		"source=2 status=503",
 	);
 	await expect(page.getByText(VERSION, { exact: true })).toBeVisible();
-	await expect(page.getByText("Running since")).toBeVisible();
-	await expect(page.getByText("Nov 5, 2026, 10:15 PM")).toBeVisible();
+	await expect(page.getByText("Running for")).toBeVisible();
+	await expect(page.getByText("3 hours", { exact: true })).toBeVisible();
 	// The notices name what fails, the reason for the dot: the job, and the
 	// sources that can't be fetched. None for the time zone, the device's.
 	const notices = page.getByRole("region", { name: "Notices" });

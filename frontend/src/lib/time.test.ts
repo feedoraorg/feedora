@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import {
 	articleTime,
+	elapsedUnit,
 	formatDate,
 	isoDate,
 	readingMinutes,
@@ -77,4 +78,24 @@ test("the ISO date is the calendar day in the app's time zone", () => {
 	expect(isoDate("2026-01-05T02:00:00Z", "America/New_York")).toBe(
 		"2026-01-04",
 	);
+});
+
+test("elapsedUnit shows one unit, rounded up", () => {
+	const HOUR = 60 * MINUTE;
+	const DAY = 24 * HOUR;
+	expect(elapsedUnit(ago(0), NOW, "en")).toBe("1 minute");
+	expect(elapsedUnit(ago(10_000), NOW, "en")).toBe("1 minute");
+	expect(elapsedUnit(ago(MINUTE + 1), NOW, "en")).toBe("2 minutes");
+	expect(elapsedUnit(ago(59 * MINUTE), NOW, "en")).toBe("59 minutes");
+	expect(elapsedUnit(ago(59 * MINUTE + 1), NOW, "en")).toBe("1 hour");
+	expect(elapsedUnit(ago(HOUR), NOW, "en")).toBe("1 hour");
+	expect(elapsedUnit(ago(2.5 * HOUR), NOW, "en")).toBe("3 hours");
+	expect(elapsedUnit(ago(23 * HOUR), NOW, "en")).toBe("23 hours");
+	expect(elapsedUnit(ago(23 * HOUR + 1), NOW, "en")).toBe("1 day");
+	expect(elapsedUnit(ago(DAY + 1), NOW, "en")).toBe("2 days");
+	expect(elapsedUnit(ago(12 * DAY), NOW, "en")).toBe("12 days");
+	// A clock a little behind the server's never shows less than a minute.
+	expect(elapsedUnit(ago(-5000), NOW, "en")).toBe("1 minute");
+	expect(elapsedUnit(ago(2.5 * HOUR), NOW, "fr")).toBe("3\u00a0heures");
+	expect(elapsedUnit(ago(DAY), NOW, "fr")).toBe("1\u00a0jour");
 });

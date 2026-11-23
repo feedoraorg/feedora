@@ -74,6 +74,28 @@ export function formatDate(iso: string, timeZone: string, locale: string) {
 	).format(new Date(iso));
 }
 
+/** How long it has been from `iso` to `now`, in a single unit rounded up:
+    minutes under an hour, hours under a day, then days ("1 minute",
+    "3 hours", "12 days"). */
+export function elapsedUnit(iso: string, now: number, locale: string): string {
+	const elapsed = Math.max(0, now - new Date(iso).getTime());
+	const count = (value: number, unit: "minute" | "hour" | "day") =>
+		cached(
+			`${locale} ${unit} long`,
+			() =>
+				new Intl.NumberFormat(locale, {
+					style: "unit",
+					unit,
+					unitDisplay: "long",
+				}),
+		).format(value);
+	const minutes = Math.max(1, Math.ceil(elapsed / MINUTE));
+	if (minutes < 60) return count(minutes, "minute");
+	const hours = Math.ceil(elapsed / HOUR);
+	if (hours < 24) return count(hours, "hour");
+	return count(Math.ceil(elapsed / DAY), "day");
+}
+
 /** The reading time shown for `seconds`: whole minutes, rounded up, at
     least 1. */
 export function readingMinutes(seconds: number): number {
