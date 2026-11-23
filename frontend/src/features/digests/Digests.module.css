@@ -1,26 +1,3 @@
-/* As wide as a settings section, as the System page. */
-.body {
-	box-sizing: content-box;
-	max-inline-size: 45rem;
-}
-
-.card {
-	padding: var(--space-4);
-	border: 1px solid var(--color-border);
-	border-radius: var(--radius-lg);
-	background: var(--color-bg-subtle);
-}
-
-.fields {
-	display: flex;
-	flex-wrap: wrap;
-	gap: var(--space-4);
-
-	& > * {
-		flex: 1 1 12rem;
-	}
-}
-
 .found,
 .muted,
 .failed {
@@ -46,31 +23,13 @@
 	}
 }
 
-.heading {
-	margin-block: var(--space-8) var(--space-2);
-	font-size: var(--text-md);
-	font-weight: var(--weight-semibold);
-}
-
-.list {
-	margin: 0;
-	padding: 0;
-	list-style: none;
-}
-
-.row {
+/* The dialog's buttons, the main one last, as DialogActions'. */
+.dialogActions {
 	display: flex;
-	flex-direction: column;
-	gap: var(--space-1);
-	padding-block: var(--space-3);
-
-	& + & {
-		border-block-start: 1px solid var(--color-border);
-	}
-}
-
-.name {
-	font-weight: var(--weight-medium);
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: var(--space-2);
+	margin-block-start: var(--space-2);
 }
 
 .muted,
@@ -79,7 +38,32 @@
 }
 
 .title {
-	font-size: var(--text-lg);
+	font-size: var(--text-2xl);
+	line-height: var(--leading-tight);
+	text-wrap: balance;
+}
+
+.meta {
+	margin: var(--space-2) 0 0;
+	color: var(--color-text-muted);
+	font-size: var(--text-sm);
+}
+
+/* The toolbar's ⋯ at its end, as in the reader. */
+.grow {
+	flex: 1;
+}
+
+/* A row's audio length, after its article count. */
+.length {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-1);
+
+	& svg {
+		inline-size: 14px;
+		block-size: 14px;
+	}
 }
 
 .text {
@@ -97,11 +81,32 @@
 	margin-block-start: 0;
 }
 
+/* One card for everything about the audio, as the summary card. */
 .audio {
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-2);
-	margin-block-start: var(--space-4);
+	margin-block-start: var(--space-6);
+	padding: var(--space-3) var(--space-4);
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius-lg);
+	background: var(--color-bg-subtle);
+	font-size: var(--text-md);
+}
+
+.audioTitle {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	margin: 0;
+	color: var(--color-text-muted);
+	font-size: var(--text-sm);
+	font-weight: var(--weight-semibold);
+
+	& svg {
+		inline-size: 16px;
+		block-size: 16px;
+	}
 }
 
 .audio > .failed {

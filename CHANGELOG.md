@@ -12,7 +12,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 ### Changed
 
-- A digest has **Mark these N as read** at its top too, next to **Listen**, so a long digest can be marked read without scrolling to its end.
+- The **Digests** page is laid out like the Stream: the digests as rows on the left, with an unread dot while some of their articles are unread and the audio's length, and the open digest on the right, full screen on a phone. **New digest** opens a dialog with two menus, the source or the Stream and how many days. The digest's toolbar has **Listen**, **Mark these N as read** and **⋯** › **Delete**, and its audio is one **Audio digest** card.
 - "The last N days" now counts by the date each article's row shows, its publication date, instead of when Feedora received it: in a digest's **Unread from the last**, search's **Date** filter, automatic summaries and the topic editor's preview. A source added today no longer puts its whole recent back catalog in "the last day". The topic editor's preview rows show the publication date too, like every other list.
 - Settings > Audio lists device voices only for the app's languages, English and French, plus the AI output language when it is another, instead of every language the browser has a voice for. Listen still reads other languages with the browser's own voice.
 

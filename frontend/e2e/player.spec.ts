@@ -145,7 +145,7 @@ test("another digest replaces the playing one, each keeping its position", async
 
 	await toDigests(page);
 	await page
-		.getByRole("region", { name: "Past digests" })
+		.getByRole("region", { name: "Digests" })
 		.getByRole("link", { name: /3 days/ })
 		.click();
 	await play.click();
@@ -183,7 +183,8 @@ test("deleting a playing digest closes the bar and forgets its position", async 
 	await player.getByRole("button", { name: "Pause" }).click();
 	expect(await position(page)).toBeGreaterThanOrEqual(15);
 
-	await page.getByRole("button", { name: "Delete", exact: true }).click();
+	await page.getByRole("button", { name: "More actions" }).click();
+	await page.getByRole("menuitem", { name: "Delete" }).click();
 	await page
 		.getByRole("alertdialog", { name: "Delete this digest?" })
 		.getByRole("button", { name: "Delete" })

@@ -186,7 +186,7 @@ test("a source's digest is written, read, marked read and deleted", async ({
 		await page.getByRole("menuitem", { name: "Write digest" }).click();
 	} else await list.getByRole("button", { name: "Write digest" }).click();
 	await expect(page).toHaveURL("/digests?source=1");
-	const form = page.getByRole("region", { name: "Write a digest" });
+	const form = page.getByRole("dialog", { name: "New digest" });
 	await expect(form.getByRole("button", { name: /From/ })).toContainText(
 		"Le Monde",
 	);
@@ -194,10 +194,7 @@ test("a source's digest is written, read, marked read and deleted", async ({
 		"4 unread articles · 3 stories",
 	);
 	expect(sent.estimates.at(-1)).toBe("?source=1&days=1");
-	await expect(
-		page.getByRole("region", { name: "Past digests" }).getByRole("link"),
-	).toHaveText(["Stream (all sources) · 3 days"]);
-	await expectAccessibleInBothSchemes(page, { screenshot: "digests" });
+	await expectAccessibleInBothSchemes(page, { screenshot: "digest-new" });
 
 	await form.getByRole("button", { name: /Write digest · ~\$0\.0012/ }).click();
 	await expect(page).toHaveURL("/digests/5");
@@ -216,48 +213,99 @@ test("a source's digest is written, read, marked read and deleted", async ({
 	).toBeVisible();
 	await page.goBack();
 
-	// At the top, next to Listen, and again at the end.
-	const markRead = digest.getByRole("button", {
+	// In the toolbar, and once at the end.
+	const markRead = page.getByRole("button", {
 		name: "Mark these 2 articles as read",
 	});
 	await expect(markRead).toHaveCount(2);
 	await markRead.last().click();
 	await expect(page.getByText("Marked 2 articles as read")).toBeVisible();
-	// The pressed button is gone; the focus moves on to Delete.
-	await expect(digest.getByRole("button", { name: "Delete" })).toBeFocused();
+	// The pressed button is gone; the focus moves on to ⋯.
+	const actions = page.getByRole("button", { name: "More actions" });
+	await expect(actions).toBeFocused();
 	expect(sent.marked).toBe(1);
-	await expect(digest.getByRole("button", { name: /Mark these/ })).toHaveCount(
-		0,
-	);
+	await expect(page.getByRole("button", { name: /Mark these/ })).toHaveCount(0);
 
-	await digest.getByRole("button", { name: "Delete" }).click();
+	await actions.click();
+	await page.getByRole("menuitem", { name: "Delete" }).click();
 	const dialog = page.getByRole("alertdialog", { name: "Delete this digest?" });
 	await dialog.getByRole("button", { name: "Delete" }).click();
-	// Back where it was written from.
-	await expect(page).toHaveURL("/digests?source=1");
-	const past = page.getByRole("region", { name: "Past digests" });
-	await expect(past.getByRole("link")).toHaveText([
-		"Stream (all sources) · 3 days",
-	]);
+	// Back to the digests, the source's pick spent.
+	await expect(page).toHaveURL("/digests");
+	const rows = page.getByRole("region", { name: "Digests" }).getByRole("link");
+	await expect(rows).toHaveCount(1);
+	await expect(rows).toContainText("Stream (all sources) · 3 days");
 });
 
-test("Mark these as read at the top keeps the focus there", async ({
+test("the digests are listed as rows, read ones grey, with their audio", async ({
+	page,
+}, { project }) => {
+	await serve(page);
+	await page.route("/api/digests", (route) =>
+		route.fulfill({
+			json: [
+				{ ...DIGEST, unread: 2, audio_seconds: 420 },
+				{ ...OLDER, unread: 0 },
+			],
+		}),
+	);
+	await page.goto("/digests");
+	const digests = page.getByRole("region", { name: "Digests" });
+	const rows = digests.getByRole("link");
+	await expect(rows).toHaveCount(2);
+	// Unread articles left: the dot; the audio's length.
+	await expect(rows.first().getByRole("img", { name: "Unread" })).toBeVisible();
+	await expect(rows.first()).toContainText("7 min");
+	await expect(rows.last().getByRole("img", { name: "Unread" })).toHaveCount(0);
+	// Beside the list; a phone shows the list alone.
+	if (project.name === "desktop")
+		await expect(
+			page.getByText("Select a digest to read it here."),
+		).toBeVisible();
+	await expectAccessibleInBothSchemes(page, { screenshot: "digests" });
+
+	await rows.first().click();
+	await expect(page).toHaveURL("/digests/5");
+	// The list stays beside it, its row current; a phone shows the digest.
+	if (project.name === "desktop")
+		await expect(rows.first()).toHaveAttribute("aria-current", "page");
+	await expect(
+		page.getByRole("article", { name: "Le Monde · 1 day" }),
+	).toBeVisible();
+});
+
+test("New digest opens the dialog, which writes from the Stream", async ({
+	page,
+}) => {
+	const sent = await serve(page);
+	await page.goto("/digests");
+	const digests = page.getByRole("region", { name: "Digests" });
+	await digests.getByRole("button", { name: "New digest" }).click();
+	const form = page.getByRole("dialog", { name: "New digest" });
+	await expect(form.getByRole("status")).toHaveText(
+		"4 unread articles · 3 stories",
+	);
+	await form.getByRole("button", { name: /Write digest/ }).click();
+	await expect(page).toHaveURL("/digests/5");
+	await expect(form).toHaveCount(0);
+	expect(sent.writes).toEqual([{ source: null, days: 1, confirmed: false }]);
+});
+
+test("the toolbar's Mark these as read gives the focus to ⋯", async ({
 	page,
 }) => {
 	const sent = await serve(page);
 	await page.goto("/digests/5");
-	const digest = page.getByRole("article", { name: "Le Monde · 1 day" });
-	await digest
+	const toolbar = page.getByRole("toolbar", { name: "Article actions" });
+	await toolbar
 		.getByRole("button", { name: "Mark these 2 articles as read" })
-		.first()
 		.click();
 	await expect(page.getByText("Marked 2 articles as read")).toBeVisible();
 	expect(sent.marked).toBe(1);
-	await expect(digest.getByRole("button", { name: /Mark these/ })).toHaveCount(
-		0,
-	);
-	// Listen, beside it, takes the focus, not Delete far below.
-	await expect(digest.getByRole("button", { name: "Listen" })).toBeFocused();
+	await expect(page.getByRole("button", { name: /Mark these/ })).toHaveCount(0);
+	await expect(
+		toolbar.getByRole("button", { name: "More actions" }),
+	).toBeFocused();
 });
 
 test("a source that no longer exists falls back to the Stream", async ({
@@ -265,7 +313,7 @@ test("a source that no longer exists falls back to the Stream", async ({
 }) => {
 	const sent = await serve(page);
 	await page.goto("/digests?source=99");
-	const form = page.getByRole("region", { name: "Write a digest" });
+	const form = page.getByRole("dialog", { name: "New digest" });
 	await expect(form.getByRole("button", { name: /From/ })).toContainText(
 		"Stream (all sources)",
 	);
@@ -356,7 +404,7 @@ test("an audio digest is made, with its progress, a toast and the transcript", a
 	});
 	await expect(toast).toBeVisible();
 	await expect(progress).toHaveCount(0);
-	await expect(audio.getByText("Audio digest · 12 min")).toBeVisible();
+	await expect(audio.getByText("12 min", { exact: true })).toBeVisible();
 	await expect(audio.getByRole("button", { name: /Create/ })).toHaveCount(0);
 	await audio.getByRole("button", { name: "Transcript" }).click();
 	await expect(audio.getByText("Le Parlement a voté")).toBeVisible();

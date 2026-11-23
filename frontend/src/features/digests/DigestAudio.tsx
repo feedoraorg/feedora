@@ -6,6 +6,7 @@ import type { Digest } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
 import { Button } from "../../ui/Button";
 import { Disclosure } from "../../ui/Disclosure";
+import { HeadphonesIcon } from "../../ui/icons/icons";
 import { ProgressBar } from "../../ui/ProgressBar";
 import { showToast } from "../../ui/toasts";
 import { formatUsd } from "../ai/usage";
@@ -115,7 +116,11 @@ export function DigestAudio({ digest }: { digest: Digest }) {
 				});
 
 	return (
-		<section className={styles.audio} aria-label={t("digests.audio.label")}>
+		<section className={styles.audio} aria-labelledby={`audio-${id}`}>
+			<h3 id={`audio-${id}`} className={styles.audioTitle}>
+				<HeadphonesIcon />
+				{t("digests.audio.label")}
+			</h3>
 			{making && (
 				<div className={styles.making} ref={cancelBox}>
 					<ProgressBar
@@ -138,9 +143,7 @@ export function DigestAudio({ digest }: { digest: Digest }) {
 						{t("digests.audio.play")}
 					</Button>
 					{audio.seconds !== null && (
-						<span className={styles.muted}>
-							{`${t("digests.audio.label")} · ${minutesLabel(audio.seconds)}`}
-						</span>
+						<span className={styles.muted}>{minutesLabel(audio.seconds)}</span>
 					)}
 				</div>
 			)}

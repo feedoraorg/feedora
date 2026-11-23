@@ -5,20 +5,31 @@ import { goBack, navigate } from "../../app/router";
 import { ApiError, api } from "../../lib/api";
 import type { Digest, DigestRow } from "../../lib/apiTypes";
 import { plural, t } from "../../lib/i18n";
+import { useMediaQuery } from "../../lib/media";
 import { formatDate } from "../../lib/time";
 import { useChatStream } from "../../lib/useChatStream";
 import { Button } from "../../ui/Button";
 import { Dialog, DialogActions } from "../../ui/Dialog";
 import { IconButton } from "../../ui/IconButton";
-import { ArrowLeftIcon } from "../../ui/icons/icons";
+import {
+	ArrowLeftIcon,
+	CheckCheckIcon,
+	EllipsisIcon,
+	HeadphonesIcon,
+	PlusIcon,
+} from "../../ui/icons/icons";
 import { Link } from "../../ui/Link";
+import { Menu, MenuItem, MenuTrigger } from "../../ui/Menu";
 import { Select } from "../../ui/Select";
+import { Toolbar } from "../../ui/Toolbar";
 import { showToast } from "../../ui/toasts";
 import { formatUsd } from "../ai/usage";
+import list from "../list/ItemList.module.css";
 import { patchItems } from "../list/items";
-import { ListenButton } from "../listen/ListenButton";
+import { canListen, listenTo } from "../listen/start";
 import { closePlayer, usePlaying } from "../player/player";
 import { clearPosition } from "../player/position";
+import reader from "../reader/Reader.module.css";
 import { RenderedMarkdown } from "../reader/RenderedMarkdown";
 import type { PageHeader } from "../settings/SettingsPage";
 import { sourceName } from "../sources/sources";
@@ -28,7 +39,7 @@ import { useStatus } from "../status/useStatus";
 import { SetupLinks } from "../summary/SummaryCard";
 import { sizeLabel } from "../summary/summary";
 import type { SummarySize } from "../summary/useSummarize";
-import { stopWatching } from "./audio";
+import { minutesLabel, stopWatching } from "./audio";
 import { DigestAudio } from "./DigestAudio";
 import styles from "./Digests.module.css";
 import {
@@ -48,31 +59,129 @@ import {
 export { PlayerBar } from "../player/PlayerBar";
 
 const ALL = "stream";
+const HOME = { view: "digests", id: null, source: null } as const;
 
-/** Digests (product §8): the form that writes one, and the past ones; or
-    digest `id`. `source`, from a source's menu, is the form's pick. */
+/** Digests (product §8), laid out as the Stream: the list of digests and
+    the open one, `id`. New digest opens the dialog that writes one, as does
+    `source`, a source's Write digest, with that source picked. */
+export type DigestsPageProps = {
+	id: number | null;
+	source: number | null;
+	header: PageHeader;
+	listClassName?: string;
+	readerClassName?: string;
+};
+
 export function DigestsPage({
 	id,
 	source,
 	header,
-}: {
-	id: number | null;
-	source: number | null;
-	header: PageHeader;
-}) {
-	if (id !== null) return <DigestView key={id} id={id} header={header} />;
+	listClassName,
+	readerClassName,
+}: DigestsPageProps) {
+	const [isNew, setNew] = useState(source !== null);
+	const open = (isOpen: boolean) => {
+		setNew(isOpen);
+		// The source's pick is spent once the dialog closes.
+		if (!isOpen && source !== null) navigate(HOME, { replace: true });
+	};
+	// A phone's narrow header has room for its + only.
+	const isPhone = useMediaQuery("(width < 768px)");
+	const controls = isPhone ? (
+		<IconButton
+			label={t("digests.new")}
+			icon={<PlusIcon />}
+			onPress={() => setNew(true)}
+		/>
+	) : (
+		<Button onPress={() => setNew(true)}>
+			<PlusIcon />
+			{t("digests.new")}
+		</Button>
+	);
 	return (
 		<>
-			{header()}
-			<div className={styles.body}>
-				<DigestForm key={source} source={source} />
-				<PastDigests />
-			</div>
+			<section className={listClassName} aria-label={t("view.digests")}>
+				{header(controls)}
+				<DigestList id={id} />
+			</section>
+			<section className={readerClassName} aria-label={t("digests.pane")}>
+				{id === null ? (
+					<>
+						<div className={reader.toolbar} />
+						<p className={`${reader.content} ${reader.empty}`}>
+							{t("digests.select")}
+						</p>
+					</>
+				) : (
+					<DigestView key={id} id={id} />
+				)}
+			</section>
+			<Dialog title={t("digests.new")} isOpen={isNew} onOpenChange={open}>
+				{(close) => (
+					<DigestForm source={source} onWritten={close} onCancel={close} />
+				)}
+			</Dialog>
 		</>
 	);
 }
 
-function DigestForm({ source }: { source: number | null }) {
+function DigestList({ id }: { id: number | null }) {
+	const digests = useDigests();
+	const { locale } = useLocale();
+	const timeZone = useStatus().data?.time_zone ?? "UTC";
+	if (digests.isError)
+		return <p className={list.empty}>{digests.error.message}</p>;
+	if (!digests.data) return null;
+	if (digests.data.length === 0)
+		return <p className={list.empty}>{t("digests.empty")}</p>;
+	return (
+		<ul className={list.items}>
+			{digests.data.map((digest) => {
+				const read = digest.unread === 0;
+				return (
+					<li key={digest.id} className={list.row}>
+						<Link
+							href={`/digests/${digest.id}`}
+							isCurrent={digest.id === id}
+							className={read ? `${list.link} ${list.read}` : list.link}
+						>
+							{!read && (
+								<span
+									role="img"
+									aria-label={t("list.unread")}
+									className={list.dot}
+								/>
+							)}
+							<span className={list.title} dir="auto">
+								{scopeLabel(digest)}
+							</span>
+							<span className={list.meta}>
+								{meta(digest, timeZone, locale)}
+								{digest.audio_seconds !== null && (
+									<span className={styles.length}>
+										<HeadphonesIcon />
+										{minutesLabel(digest.audio_seconds)}
+									</span>
+								)}
+							</span>
+						</Link>
+					</li>
+				);
+			})}
+		</ul>
+	);
+}
+
+function DigestForm({
+	source,
+	onWritten,
+	onCancel,
+}: {
+	source: number | null;
+	onWritten: () => void;
+	onCancel: () => void;
+}) {
 	const queryClient = useQueryClient();
 	const { locale } = useLocale();
 	const listed = useSources().data;
@@ -95,7 +204,9 @@ function DigestForm({ source }: { source: number | null }) {
 	useEffect(() => {
 		if (!refocus || stream.isStreaming) return;
 		setRefocus(false);
-		actions.current?.querySelector("button")?.focus();
+		actions.current
+			?.querySelector<HTMLButtonElement>("button:last-child")
+			?.focus();
 	}, [refocus, stream.isStreaming]);
 	const change = (next: FormChoice) => {
 		setChoice(next);
@@ -119,6 +230,7 @@ function DigestForm({ source }: { source: number | null }) {
 				const { digest } = data as { digest: Digest };
 				queryClient.setQueryData(digestKey(digest.id), digest);
 				void queryClient.invalidateQueries({ queryKey: DIGESTS_KEY });
+				onWritten();
 				navigate({ view: "digests", id: digest.id, source: null });
 			},
 		});
@@ -126,29 +238,27 @@ function DigestForm({ source }: { source: number | null }) {
 	const found = estimate.data;
 	const run = stream.run;
 	return (
-		<section className={styles.card} aria-label={t("digests.form")}>
-			<div className={styles.fields}>
-				<Select
-					label={t("digests.from")}
-					options={[
-						{ id: ALL, label: t("digests.stream") },
-						...sources.map((s) => ({ id: String(s.id), label: sourceName(s) })),
-					]}
-					value={choice.source === null ? ALL : String(choice.source)}
-					onChange={(id) =>
-						change({ ...choice, source: id === ALL ? null : Number(id) })
-					}
-				/>
-				<Select
-					label={t("digests.days")}
-					options={DAYS.map((days) => ({
-						id: String(days),
-						label: plural("digests.dayCount", days),
-					}))}
-					value={String(choice.days)}
-					onChange={(id) => change({ ...choice, days: Number(id) })}
-				/>
-			</div>
+		<>
+			<Select
+				label={t("digests.from")}
+				options={[
+					{ id: ALL, label: t("digests.stream") },
+					...sources.map((s) => ({ id: String(s.id), label: sourceName(s) })),
+				]}
+				value={choice.source === null ? ALL : String(choice.source)}
+				onChange={(id) =>
+					change({ ...choice, source: id === ALL ? null : Number(id) })
+				}
+			/>
+			<Select
+				label={t("digests.days")}
+				options={DAYS.map((days) => ({
+					id: String(days),
+					label: plural("digests.dayCount", days),
+				}))}
+				value={String(choice.days)}
+				onChange={(id) => change({ ...choice, days: Number(id) })}
+			/>
 			<p className={styles.found} role="status">
 				{estimate.isError ? (
 					<>
@@ -171,15 +281,24 @@ function DigestForm({ source }: { source: number | null }) {
 				) : null}
 			</p>
 			{asking ? (
-				<div className={styles.actions}>
+				<>
 					<p>{t("digests.big", { size: sizeLabel(asking, locale) })}</p>
-					<Button variant="primary" autoFocus onPress={() => write(true)}>
-						{t("digests.writeAnyway")}
-					</Button>
-					<Button onPress={cancel}>{t("digests.cancel")}</Button>
-				</div>
+					<DialogActions>
+						<Button onPress={cancel}>{t("digests.cancel")}</Button>
+						<Button variant="primary" autoFocus onPress={() => write(true)}>
+							{t("digests.writeAnyway")}
+						</Button>
+					</DialogActions>
+				</>
 			) : (
-				<div className={styles.actions} ref={actions}>
+				<div className={styles.dialogActions} ref={actions}>
+					{stream.isStreaming ? (
+						<Button autoFocus onPress={stop}>
+							{t("digests.stop")}
+						</Button>
+					) : (
+						<Button onPress={onCancel}>{t("digests.cancel")}</Button>
+					)}
 					<Button
 						variant="primary"
 						isDisabled={!found?.stories || stream.isStreaming}
@@ -189,11 +308,6 @@ function DigestForm({ source }: { source: number | null }) {
 							? t("digests.writeCost", { cost: formatUsd(found.cost, locale) })
 							: t("digests.write")}
 					</Button>
-					{stream.isStreaming && (
-						<Button autoFocus onPress={stop}>
-							{t("digests.stop")}
-						</Button>
-					)}
 				</div>
 			)}
 			{run?.status === "failed" && (
@@ -211,39 +325,7 @@ function DigestForm({ source }: { source: number | null }) {
 					isStreaming
 				/>
 			)}
-		</section>
-	);
-}
-
-function PastDigests() {
-	const digests = useDigests();
-	const { locale } = useLocale();
-	const timeZone = useStatus().data?.time_zone ?? "UTC";
-	if (digests.isError)
-		return <p className={styles.failed}>{digests.error.message}</p>;
-	if (!digests.data) return null;
-	return (
-		<section aria-labelledby="past-digests">
-			<h2 id="past-digests" className={styles.heading}>
-				{t("digests.past")}
-			</h2>
-			{digests.data.length === 0 ? (
-				<p className={styles.muted}>{t("digests.empty")}</p>
-			) : (
-				<ul className={styles.list}>
-					{digests.data.map((digest) => (
-						<li key={digest.id} className={styles.row}>
-							<Link href={`/digests/${digest.id}`} className={styles.name}>
-								{scopeLabel(digest)}
-							</Link>
-							<span className={styles.muted}>
-								{meta(digest, timeZone, locale)}
-							</span>
-						</li>
-					))}
-				</ul>
-			)}
-		</section>
+		</>
 	);
 }
 
@@ -254,30 +336,17 @@ function meta(digest: DigestRow, timeZone: string, locale: string): string {
 	)}`;
 }
 
-function DigestView({ id, header }: { id: number; header: PageHeader }) {
+function DigestView({ id }: { id: number }) {
 	const queryClient = useQueryClient();
 	const { locale } = useLocale();
 	const timeZone = useStatus().data?.time_zone ?? "UTC";
 	const digest = useDigest(id);
 	const playing = usePlaying();
+	const isPhone = useMediaQuery("(width < 768px)");
 	const [isDeleting, setDeleting] = useState(false);
 	const items = useMemo(() => new Set(digest.data?.items), [digest.data]);
-	const home = { view: "digests", id: null, source: null } as const;
-
-	const top = useRef<HTMLDivElement>(null);
-	const actions = useRef<HTMLDivElement>(null);
-	// Once the pressed Mark these as read is gone, the next button where it
-	// was takes the focus: Listen at the top, Delete at the end.
-	const [refocus, setRefocus] = useState<"top" | "end" | null>(null);
-	const unread = digest.data?.unread;
-	useEffect(() => {
-		if (!refocus || unread !== 0) return;
-		setRefocus(null);
-		const near = refocus === "top" ? top.current : null;
-		(
-			near?.querySelector("button") ?? actions.current?.querySelector("button")
-		)?.focus();
-	}, [refocus, unread]);
+	// Once the pressed Mark these as read is gone, ⋯ takes the focus.
+	const more = useRef<HTMLButtonElement>(null);
 	const marked = (ids: readonly number[], read: boolean) => {
 		patchItems(queryClient, ids, { read });
 		// At once, so that the button can't be pressed again meanwhile.
@@ -287,7 +356,7 @@ function DigestView({ id, header }: { id: number; header: PageHeader }) {
 				(old) => old && { ...old, unread: 0 },
 			);
 		void queryClient.invalidateQueries({ queryKey: STATUS_KEY });
-		void queryClient.invalidateQueries({ queryKey: digestKey(id) });
+		void queryClient.invalidateQueries({ queryKey: DIGESTS_KEY });
 	};
 	const failed = (message: string) => (error: unknown) => {
 		if (!isNetworkError(error)) showToast(message);
@@ -300,14 +369,14 @@ function DigestView({ id, header }: { id: number; header: PageHeader }) {
 		onError: failed(t("list.markAll.undoFailed")),
 	});
 	const markRead = useMutation({
-		mutationFn: (_from: "top" | "end") =>
+		mutationFn: () =>
 			api("post", "/api/digests/{digest_id}/mark-read", {
 				path: { digest_id: id },
 			}),
 		networkMode: "always",
-		onSuccess: ({ ids }, from) => {
+		onSuccess: ({ ids }) => {
 			marked(ids, true);
-			setRefocus(from);
+			more.current?.focus();
 			if (ids.length === 0) return showToast(t("list.markAll.none"));
 			showToast(plural("list.markAll.done", ids.length), {
 				onUndo: () => undo.mutate(ids),
@@ -328,75 +397,89 @@ function DigestView({ id, header }: { id: number; header: PageHeader }) {
 			queryClient.removeQueries({ queryKey: digestKey(id) });
 			void queryClient.invalidateQueries({ queryKey: DIGESTS_KEY });
 			showToast(t("digests.deleted"));
-			goBack(home);
+			goBack(HOME);
 		},
 		onError: failed(t("digests.deleteFailed")),
 	});
 
-	const back = (
-		<IconButton
-			label={t("digests.all")}
-			icon={<ArrowLeftIcon />}
-			onPress={() => goBack(home)}
-		/>
-	);
 	const data = digest.data;
+	const unread = data?.unread ?? 0;
+	const markLabel = plural("digests.markRead", unread);
 	return (
 		<>
-			{header(undefined, back)}
-			<div className={styles.body}>
-				{digest.isError && (
-					<p className={styles.failed}>{digest.error.message}</p>
+			<Toolbar label={t("reader.toolbar")} className={reader.toolbar}>
+				{isPhone && (
+					<IconButton
+						label={t("digests.all")}
+						icon={<ArrowLeftIcon />}
+						onPress={() => goBack(HOME)}
+					/>
 				)}
-				{data && (
-					<article aria-label={scopeLabel(data)}>
-						<h2 className={styles.title}>{scopeLabel(data)}</h2>
-						<p className={styles.muted}>{meta(data, timeZone, locale)}</p>
-						<div className={styles.actions} ref={top}>
-							<ListenButton
-								listenKey={`digest-${data.id}`}
-								title={scopeLabel(data)}
-								href={`/digests/${data.id}`}
-								unavailableClassName={styles.muted}
-							/>
-							{data.unread > 0 && (
-								<Button
-									isDisabled={markRead.isPending}
-									onPress={() => markRead.mutate("top")}
-								>
-									{plural("digests.markRead", data.unread)}
-								</Button>
-							)}
-						</div>
-						<DigestAudio digest={data} />
-						<RenderedMarkdown
-							listen={`digest-${data.id}`}
-							className={styles.text}
-							markdown={data.text}
-							url=""
-							lang={data.lang}
-							items={items}
-						/>
-						<div className={styles.actions} ref={actions}>
-							{data.unread > 0 && (
-								<Button
-									variant="primary"
-									isDisabled={markRead.isPending}
-									onPress={() => markRead.mutate("end")}
-								>
-									{plural("digests.markRead", data.unread)}
-								</Button>
-							)}
+				{data && canListen() && (
+					<IconButton
+						label={t("listen.start")}
+						icon={<HeadphonesIcon />}
+						onPress={() =>
+							listenTo({
+								key: `digest-${data.id}`,
+								title: scopeLabel(data),
+								href: `/digests/${data.id}`,
+							})
+						}
+					/>
+				)}
+				{unread > 0 && (
+					<IconButton
+						label={markLabel}
+						icon={<CheckCheckIcon />}
+						isDisabled={markRead.isPending}
+						onPress={() => markRead.mutate()}
+					/>
+				)}
+				<span className={styles.grow} />
+				<MenuTrigger>
+					<IconButton
+						ref={more}
+						label={t("reader.more")}
+						icon={<EllipsisIcon />}
+						isDisabled={!data}
+					/>
+					<Menu onAction={() => setDeleting(true)}>
+						<MenuItem id="delete">{t("digests.delete")}</MenuItem>
+					</Menu>
+				</MenuTrigger>
+			</Toolbar>
+			{digest.isError && (
+				<p role="alert" className={`${reader.content} ${reader.empty}`}>
+					{digest.error.message}
+				</p>
+			)}
+			{data && (
+				<article className={reader.article} aria-label={scopeLabel(data)}>
+					<h2 className={styles.title}>{scopeLabel(data)}</h2>
+					<p className={styles.meta}>{meta(data, timeZone, locale)}</p>
+					<DigestAudio digest={data} />
+					<RenderedMarkdown
+						listen={`digest-${data.id}`}
+						className={styles.text}
+						markdown={data.text}
+						url=""
+						lang={data.lang}
+						items={items}
+					/>
+					{unread > 0 && (
+						<div className={styles.actions}>
 							<Button
-								isDisabled={remove.isPending}
-								onPress={() => setDeleting(true)}
+								variant="primary"
+								isDisabled={markRead.isPending}
+								onPress={() => markRead.mutate()}
 							>
-								{t("digests.delete")}
+								{markLabel}
 							</Button>
 						</div>
-					</article>
-				)}
-			</div>
+					)}
+				</article>
+			)}
 			<Dialog
 				title={t("digests.deleteTitle")}
 				role="alertdialog"

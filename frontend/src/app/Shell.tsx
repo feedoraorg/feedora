@@ -9,6 +9,7 @@ import {
 } from "react";
 import { LoginPage } from "../features/auth/LoginPage";
 import { SetupPage } from "../features/auth/SetupPage";
+import type { DigestsPageProps } from "../features/digests/DigestsPage";
 import { listViewOf } from "../features/list/items";
 import { ListPane } from "../features/list/ListPane";
 import { SavePage } from "../features/pages/SavePage";
@@ -64,11 +65,11 @@ const DigestsPage = lazy(() =>
 	import("../features/digests/DigestsPage").then(
 		(module) => ({ default: module.DigestsPage }),
 		() => ({
-			default: ({ header }: { header: PageHeader }) => (
-				<>
+			default: ({ header, listClassName }: DigestsPageProps) => (
+				<section className={listClassName} aria-label={t("view.digests")}>
 					{header()}
 					<LoadFailed />
-				</>
+				</section>
 			),
 		}),
 	),
@@ -285,10 +286,28 @@ function Panes({ route }: { route: Route }) {
 			</main>
 		);
 	} else if (route.view === "digests") {
+		// As the Stream: the digests, and the open one beside them.
 		content = (
-			<main className={styles.page}>
-				<Suspense fallback={header()}>
-					<DigestsPage id={route.id} source={route.source} header={header} />
+			<main
+				className={styles.panes}
+				data-reader={route.id === null ? "closed" : "open"}
+			>
+				<Suspense
+					fallback={
+						<section className={styles.list} aria-label={t("view.digests")}>
+							{header()}
+						</section>
+					}
+				>
+					<DigestsPage
+						// A source's Write digest opens the dialog anew.
+						key={route.source ?? "digests"}
+						id={route.id}
+						source={route.source}
+						header={header}
+						listClassName={styles.list}
+						readerClassName={styles.reader}
+					/>
 				</Suspense>
 			</main>
 		);

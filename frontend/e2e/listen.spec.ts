@@ -180,7 +180,7 @@ test("Listen reads with the voice and speed chosen for the text's language", asy
 	});
 });
 
-test("without speech in the browser, Listen says why instead", async ({
+test("without speech in the browser, a digest has no Listen, as an article", async ({
 	page,
 }) => {
 	await page.addInitScript(() => {
@@ -189,7 +189,9 @@ test("without speech in the browser, Listen says why instead", async ({
 	});
 	await serve(page);
 	await openDigest(page);
-	await expect(page.getByText("This browser can't read aloud.")).toBeVisible();
+	await expect(
+		page.getByRole("button", { name: "More actions" }),
+	).toBeVisible();
 	await expect(page.getByRole("button", { name: "Listen" })).toHaveCount(0);
 });
 
