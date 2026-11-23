@@ -10,6 +10,7 @@ import { Group, Row } from "../settings/Rows";
 import rows from "../settings/Settings.module.css";
 import { SUMMARIES_PER_DAY, type SummariesPerDay } from "../settings/sections";
 import { useModelShown } from "../summary/SummaryCard";
+import { detailLabel, SUMMARY_DETAILS } from "../summary/summary";
 import { ModelSettingGroup, useModelSettings } from "./ModelSettingGroup";
 import {
 	languageOf,
@@ -42,6 +43,22 @@ export function ModelsSection({
 					interfaceSetting={settings.interface_language}
 					onChange={(ai_output_language) => onChange({ ai_output_language })}
 				/>
+				<Row
+					label={t("models.summaryDetail")}
+					help={t("models.summaryDetailHelp")}
+				>
+					{(labels) => (
+						<Select
+							{...labels}
+							options={SUMMARY_DETAILS.map((id) => ({
+								id,
+								label: detailLabel(id),
+							}))}
+							value={settings.summary_detail}
+							onChange={(summary_detail) => onChange({ summary_detail })}
+						/>
+					)}
+				</Row>
 				<Row
 					label={t("models.autoSummaries")}
 					help={t("models.autoSummariesHelp")}

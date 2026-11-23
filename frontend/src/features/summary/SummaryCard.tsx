@@ -21,8 +21,10 @@ import { useStoredChoice } from "../list/filter";
 import { type ListenTarget, listenTo } from "../listen/start";
 import { closePlayer, usePlaying } from "../player/player";
 import { RenderedMarkdown } from "../reader/RenderedMarkdown";
+import { useSettings } from "../settings/useSettings";
 import styles from "./Summary.module.css";
 import {
+	detailLabel,
 	languageName,
 	separatedBlocks,
 	sizeLabel,
@@ -402,9 +404,9 @@ function Progress({
 }
 
 /** What the stored summary may be out of: shortened for the model (the
-    article, or the discussion's comments), in another language than
-    the output language, or of an older text. Nothing is regenerated without
-    asking (product §6). */
+    article, or the discussion's comments), at another detail level than
+    Summary detail's, in another language than the output language, or of an
+    older text. Nothing is regenerated without asking (product §6). */
 function Notes({
 	kind,
 	summary,
@@ -417,6 +419,8 @@ function Notes({
 	onRegenerate: () => void;
 }) {
 	const [isModelShown] = useModelShown();
+	// The level Regenerate writes at.
+	const detail = useSettings().data?.summary_detail;
 	const { locale } = useLocale();
 	const regenerate = (label: string) => (
 		<PlainButton className={styles.action} onPress={onRegenerate}>
@@ -435,6 +439,13 @@ function Notes({
 					{t("summary.textChanged")}
 					{" · "}
 					{regenerate(t("summary.regenerateShort"))}
+				</p>
+			)}
+			{summary.other_detail && detail && (
+				<p className={styles.note}>
+					{regenerate(
+						t("summary.regenerateAs", { level: detailLabel(detail) }),
+					)}
 				</p>
 			)}
 			{summary.other_language && lang && (

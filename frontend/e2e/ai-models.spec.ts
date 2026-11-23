@@ -147,6 +147,25 @@ test("Automatic summaries are off by default, and a daily number turns them on",
 		]);
 });
 
+test("Summary detail is Medium by default, and Short or Long can be picked", async ({
+	page,
+}) => {
+	const { changes, section } = await open(page);
+	const detail = section.getByRole("button", { name: /Summary detail/ });
+	await expect(detail).toContainText("Medium");
+	await expect(section).toContainText("existing summaries stay as they are.");
+	await detail.click();
+	await expect(page.getByRole("option")).toHaveText([
+		"Short",
+		"Medium",
+		"Long",
+	]);
+	await page.getByRole("option", { name: "Long", exact: true }).click();
+	await expect(detail).toContainText("Long");
+	await expect.poll(() => changes).toEqual([{ summary_detail: "long" }]);
+	await expectAccessibleInBothSchemes(page, { screenshot: "summary-detail" });
+});
+
 test("Suggest new topics automatically is off by default, and a switch turns it on", async ({
 	page,
 }) => {

@@ -1,5 +1,5 @@
 import type { ArticleSummary, Settings } from "../../lib/apiTypes";
-import { plural } from "../../lib/i18n";
+import { plural, t } from "../../lib/i18n";
 import { formatUsd } from "../ai/usage";
 import type { SummarySize } from "./useSummarize";
 
@@ -76,6 +76,27 @@ export function outputTag(settings: Settings | undefined): string | undefined {
 	if (language !== "interface") return language.tag;
 	const shown = settings.interface_language;
 	return shown === "auto" ? "en" : shown;
+}
+
+export type SummaryDetail = Settings["summary_detail"];
+
+/** The Summary detail setting's levels, shortest first. */
+export const SUMMARY_DETAILS: readonly SummaryDetail[] = [
+	"short",
+	"medium",
+	"long",
+];
+
+/** A detail level's name, as Settings and the card's note show it. */
+export function detailLabel(detail: SummaryDetail): string {
+	switch (detail) {
+		case "short":
+			return t("models.detailShort");
+		case "medium":
+			return t("models.detailMedium");
+		case "long":
+			return t("models.detailLong");
+	}
 }
 
 /** A call's size as the card says it: "970,838 tokens · $0.49", tokens only

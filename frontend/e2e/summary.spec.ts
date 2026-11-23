@@ -365,6 +365,28 @@ test("a summary in another language or of an older text offers Regenerate", asyn
 	expect(asked()).toBe(1);
 });
 
+test("a summary at another detail level offers Regenerate at the current one", async ({
+	page,
+}) => {
+	const { asked } = await serve(
+		page,
+		{
+			...ITEM,
+			summary: { ...SUMMARY, detail: "short", other_detail: true },
+		},
+		[{ body: stream() }],
+	);
+	await page.goto("/item/1");
+	const card = reader(page).getByRole("region", { name: "Summary" });
+	const regenerate = card.getByRole("button", { name: "Regenerate as Medium" });
+	await expect(regenerate).toBeVisible();
+	await expectAccessibleInBothSchemes(page, { screenshot: "summary-detail" });
+	await regenerate.click();
+	await expect(card.locator('[lang="fr"]')).toContainText(SUMMARY.tldr);
+	await expect(regenerate).toHaveCount(0);
+	expect(asked()).toBe(1);
+});
+
 test("Copy as Markdown puts the summary before the text", async ({
 	page,
 	context,
