@@ -12,14 +12,19 @@ from pydantic import BaseModel
 
 from feedora.ai.language import output_language
 from feedora.ai.models import read_target
-from feedora.ai.tasks import AUDIO_SCRIPT, SCRIPT_WORDS, estimate_tokens, spoken_words
+from feedora.ai.tasks import (
+    AUDIO_SCRIPT,
+    SCRIPT_WORDS,
+    estimate_tokens,
+    spoken_digest,
+    spoken_words,
+)
 from feedora.audio.formats import MEDIA_TYPES
 from feedora.audio.job import audio_dir, no_voice, remove_audio
 from feedora.auth.sessions import Session, require_session
 from feedora.core.db import transaction
 from feedora.core.problems import Problem
 from feedora.core.settings import AUDIO_JOB
-from feedora.items.extraction import plain_text
 from feedora.items.listing import MAX_ID
 
 router = APIRouter(prefix="/digests")
@@ -113,7 +118,8 @@ async def estimate_audio(
             cost = len(written) * speech.price_in / 1e6
         seconds = spoken_words(written) / WORDS_A_MINUTE * 60
         return AudioEstimate(seconds=seconds, cost=cost)
-    spoken = plain_text(text)
+    # What the script is given: no source line or address is spoken.
+    spoken = spoken_digest(text)
     total = spoken_words(spoken)
     words = min(total, SCRIPT_WORDS)
     # The script is about as long as the digest, cut at SCRIPT_WORDS: its

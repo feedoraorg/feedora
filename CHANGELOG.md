@@ -15,6 +15,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 ### Changed
 
+- An audio digest no longer reads out the source line under each story, the headlines' sources or any web address; sources are named only where the digest's text names them.
 - An audio digest can be up to about 30 minutes long instead of 20.
 - A sidebar hidden with `b` or its button stays hidden after a reload, on that device.
 - In the sidebar, **Settings**, **System** and **Keyboard shortcuts** stay at the bottom while the views and sources scroll above them, in the phone's drawer too. **New topic**, **Suggest topics** and **Add source** are buttons beside the **Topics** and **Sources** headings instead of rows after the last topic or source. The current view's row is scrolled into view, as after a reload on a source far down the list.

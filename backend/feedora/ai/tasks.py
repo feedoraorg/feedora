@@ -464,7 +464,8 @@ class _AudioScript:
         }
         empty = prompts.render(self.template, digest="", **variables)
         text, shortened = _fit(
-            unlinked(_data(digest)), _room(self, max_input_tokens, empty)
+            unlinked(_data(spoken_digest(digest))),
+            _room(self, max_input_tokens, empty),
         )
         text = prompts.render(self.template, digest=text, **variables)
         return Prompt(text, estimate_tokens(text), shortened)
@@ -487,6 +488,56 @@ class _AudioScript:
             kept.append(paragraph)
             words += count
         return "\n\n".join(kept)
+
+
+_TEXT = r"(?:[^\[\]\n]|\[[^\[\]\n]*\])*"
+"""A link's text, which may hold one level of brackets, as `Reuters [EN]`."""
+_ITEM_LINK = regex.compile(
+    rf"\[{_TEXT}\]\(\s*<?feedora\p{{Cf}}*:item/\d+>?[^)\n]*\)", regex.IGNORECASE
+)
+_LINK = regex.compile(rf"!?\[({_TEXT})\]\((?:[^()\n]|\([^()\n]*\))*\)")
+# Printable ASCII but `<` and `>`: an address ends at a space or at Chinese
+# or Japanese punctuation.
+_ADDRESS = regex.compile(
+    r"(?<![A-Za-z0-9])<?(?:https?://|www\.|feedora\p{Cf}*:item/)[!-;=?-~]*>?",
+    regex.IGNORECASE,
+)
+_ADDRESS_END = ".,;:!?)]'\""
+"""Punctuation after an address, kept as the sentence's."""
+_GAP = re.compile(r"(?<=\S)[ \t]{2,}")
+_EMPTY_MARKS = re.compile(r"\*\*\*\*|____")
+_LEFT_OVER = re.compile(
+    r"[ \t]+(?=[.,\u3001\u3002\uff0c])|[ \t]*[\u2013\u2014-]+[ \t]*$"
+)
+_SPOKEN_TEXT = regex.compile(r"[\p{L}\p{N}]")
+_BLANK_LINES = re.compile(r"\n(?:[ \t]*\n)+")
+
+
+def _address_end(match: re.Match[str]) -> str:
+    address = match.group()
+    if address.endswith(">"):
+        return ""
+    return address[len(address.rstrip(_ADDRESS_END)) :]
+
+
+def spoken_digest(digest: str) -> str:
+    """The digest as its narration script is given it (architecture §12):
+    without the app's article links and their text (a story's source line, a
+    headline's source), with only the text of other links, and without web
+    addresses, so none of them is read aloud. A line left with nothing to
+    say goes."""
+    lines = []
+    for line in digest.split("\n"):
+        spoken = _ITEM_LINK.sub("", line)
+        spoken = _LINK.sub(r"\1", spoken)
+        spoken = _ADDRESS.sub(_address_end, spoken)
+        if spoken != line:
+            spoken = _GAP.sub(" ", _EMPTY_MARKS.sub("", spoken))
+            spoken = _LEFT_OVER.sub("", spoken).rstrip()
+            if not _SPOKEN_TEXT.search(spoken):
+                continue
+        lines.append(spoken)
+    return _BLANK_LINES.sub("\n\n", "\n".join(lines))
 
 
 SUGGESTED_TOPICS = 8

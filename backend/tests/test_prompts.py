@@ -574,6 +574,47 @@ def test_an_audio_script_rewrites_the_digest_as_data():
     assert not prompt.shortened
 
 
+def test_an_audio_script_reads_no_source_line_or_address():
+    digest = (
+        "Ce qui ressort.\n\n## Le budget\n\nVoté hier, voir"
+        " [le texte](https://example.com/loi) ou <https://example.com/a>"
+        " et www.example.com/b.\n\n[Le Monde](feedora:item/3)\n\n"
+        "## Titres\n\n- La loi passe [Libération](feedora:item/4)\n"
+    )
+    spoken = tasks.spoken_digest(digest)
+    assert spoken == (
+        "Ce qui ressort.\n\n## Le budget\n\nVoté hier, voir le texte ou et."
+        "\n\n## Titres\n\n- La loi passe\n"
+    )
+    text = _script(digest).text
+    for gone in ("Le Monde", "Libération", "example.com", "feedora"):
+        assert gone not in text.split("<digest>")[1]
+
+
+@pytest.mark.parametrize(
+    ("line", "spoken"),
+    [
+        ("详情见 https://x.com/a\uff0c然后继续。", "详情见\uff0c然后继续。"),
+        ("详情见https://x.com/a。然后继续。", "详情见。然后继续。"),
+        ("Fin [Reuters [EN]](feedora:item/3)", "Fin"),
+        ("- [Libération](feedora:item/4)", ""),
+        ("## [Le titre](feedora:item/4)", ""),
+        ("Voir **[Le Monde](feedora:item/3)**.", "Voir."),
+        ("- La loi passe — [Libération](feedora:item/4)", "- La loi passe"),
+        ('Fin [Le Monde](feedora:item/3 "x")', "Fin"),
+        ("Fin [Le Monde](feedora\u200b:item/3) et feedora\u200b:item/5", "Fin et"),
+        ("[wiki](https://fr.wikipedia.org/wiki/A_(b)) fin", "wiki fin"),
+        ("[la loi](https://x.com/a 'Officiel') fin", "la loi fin"),
+        ("Voir <https://x.com/a>, puis.", "Voir, puis."),
+        ("Le mot feedora: reste", "Le mot feedora: reste"),
+    ],
+)
+def test_an_audio_script_keeps_only_what_is_said(line, spoken):
+    assert tasks.spoken_digest(f"Avant.\n\n{line}\n\nAprès.") == (
+        f"Avant.\n\n{spoken}\n\nAprès." if spoken else "Avant.\n\nAprès."
+    )
+
+
 def test_an_audio_script_is_cut_after_its_last_paragraph_within_the_cap():
     paragraph = " ".join(["mot"] * 1_500)
     output = "\n\n".join([paragraph, paragraph, "Un.", paragraph, "Fin."])
