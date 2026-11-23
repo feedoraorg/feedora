@@ -229,18 +229,18 @@ def test_starting_needs_both_models_and_a_voice(app, run, asgi_get):
 def test_the_estimate_counts_the_script_call_and_the_speech(app, run, asgi_get):
     async def body(db, headers):
         set_up(app, Provider())
-        digest_id = add_digest(db, text=" ".join(["mot"] * 6_000))
+        digest_id = add_digest(db, text=" ".join(["mot"] * 9_000))
         reply = await call(
             app, asgi_get, headers, f"/api/digests/{digest_id}/audio/estimate"
         )
         return json.loads(reply.body)
 
     estimate = run(body)
-    # Capped at 3,000 words, at 150 a minute.
-    assert estimate["seconds"] == 20 * 60
+    # Capped at 4,500 words, at 150 a minute.
+    assert estimate["seconds"] == 30 * 60
     # The script's answer and its speech are capped the same way: half of the
-    # 23,999 characters, not all of them.
-    speech = 23_999 / 2 * 15 / 1e6
+    # 35,999 characters, not all of them.
+    speech = 35_999 / 2 * 15 / 1e6
     assert speech < estimate["cost"] < speech + 0.02
 
 

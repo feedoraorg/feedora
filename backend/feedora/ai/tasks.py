@@ -423,14 +423,14 @@ class _Digest:
         return output.strip()
 
 
-SCRIPT_WORDS = 3_000
-"""The longest narration script: about 20 minutes at 150 words a minute."""
+SCRIPT_WORDS = 4_500
+"""The longest narration script: about 30 minutes at 150 words a minute."""
 
 _SPOKEN_WORD = regex.compile(
     r"[\p{Han}\p{Hiragana}\p{Katakana}]|[^\s\p{Han}\p{Hiragana}\p{Katakana}]+"
 )
 """A word, or a Chinese or Japanese character, which have no spaces between
-words: counted one each, 3,000 of them make about 12 minutes."""
+words: counted one each, 4,500 of them make about 18 minutes."""
 
 
 def spoken_words(text: str) -> int:
@@ -445,7 +445,7 @@ class _AudioScript:
     # The script's words, in a language that takes two tokens a word, with
     # room for a reasoning model's thinking. An answer cut at the limit fails
     # (`ai_incomplete`) rather than ending mid-sentence.
-    max_output_tokens: int = 8_000
+    max_output_tokens: int = 12_000
 
     def prompt(
         self,
