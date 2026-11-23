@@ -223,7 +223,8 @@ test("the System page shows sources, jobs, problems, the version and since when 
 
 	// As wide as a Settings section, and as close to the header.
 	if (page.viewportSize()?.width === 1280) {
-		const box = await sources.boundingBox();
+		const first = page.getByRole("region", { name: "Notices" });
+		const box = await first.boundingBox();
 		expect(box?.width).toBe(720);
 		expect(box?.y).toBe(52 + 16);
 	}
@@ -249,8 +250,14 @@ test("the System page shows sources, jobs, problems, the version and since when 
 	await expect(page.getByText(VERSION, { exact: true })).toBeVisible();
 	await expect(page.getByText("Running since")).toBeVisible();
 	await expect(page.getByText("Nov 5, 2026, 10:15 PM")).toBeVisible();
-	// No notice: the device uses the same time zone.
-	await expect(page.getByRole("region", { name: "Notices" })).toHaveCount(0);
+	// The notices name what fails, the reason for the dot: the job, and the
+	// sources that can't be fetched. None for the time zone, the device's.
+	const notices = page.getByRole("region", { name: "Notices" });
+	await expect(notices).toContainText(
+		"Extract article textFailingLast error Nov 6, 2026, 8:00 AM: OperationalError",
+	);
+	await expect(notices).toContainText("1 source can't be fetched");
+	await expect(notices).not.toContainText("Time zone");
 
 	// The phone shows the sidebar in its drawer.
 	if (testInfo.project.name === "desktop") {
@@ -282,9 +289,12 @@ test.describe("on a device in another time zone", () => {
 		};
 		await serveSystem(page, working, "Europe/Paris");
 		await page.goto("/system");
-		await expect(page.getByRole("region", { name: "Notices" })).toContainText(
+		const notices = page.getByRole("region", { name: "Notices" });
+		await expect(notices).toContainText(
 			"Feedora uses Europe/Paris, this device America/New_York",
 		);
+		// No job fails.
+		await expect(notices).not.toContainText("Failing");
 		await expect(
 			page.getByRole("region", { name: "Recent problems" }),
 		).toContainText("No warnings or errors since Feedora started.");

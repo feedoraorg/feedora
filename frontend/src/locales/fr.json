@@ -492,6 +492,8 @@
 	"system.notices": "Avis",
 	"system.secretChanged": "Clé secrète modifiée",
 	"system.secretChangedHelp": "La clé secrète de Feedora a changé le {time} : les clés des fournisseurs d’IA enregistrées auparavant ne peuvent plus être lues. Saisissez à nouveau la clé de chaque fournisseur ; d’ici là, les fonctions d’IA de ce fournisseur sont indisponibles.",
+	"system.unfetched.one": "{count} source inaccessible",
+	"system.unfetched.other": "{count} sources inaccessibles",
 	"system.timeZone": "Fuseau horaire",
 	"system.timeZoneFromEnvHelp": "Feedora utilise {app}, cet appareil {device} : les heures dans Feedora suivent {app}. Changez TZ dans l’environnement du conteneur, ou retirez-le pour choisir dans Réglages > Langue et région.",
 	"system.timeZoneHelp": "Feedora utilise {app}, cet appareil {device} : les heures dans Feedora suivent {app}. Changez-le dans Réglages > Langue et région.",

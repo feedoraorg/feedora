@@ -57,7 +57,7 @@ export function SystemPage({ header }: { header: PageHeader }) {
 		<>
 			{header()}
 			<div className={styles.body}>
-				{status && <Notices status={status} />}
+				{status && <Notices status={status} loops={data?.loops} />}
 				{overview.isError && (
 					<p className={styles.failed}>
 						{t("system.loadFailed", { error: overview.error.message })}
@@ -126,15 +126,55 @@ function VersionGroup({
 	);
 }
 
-function Notices({ status }: { status: Status }) {
+/** A background job's name. */
+function loopName(name: string): string {
+	const key = `system.loop.${name}`;
+	return hasMessage(key) ? t(key) : name;
+}
+
+/** What needs action, the reasons for the sidebar's dot first: each job
+    whose last pass failed, with its error once the overview (`loops`) is
+    in. Then the sources that can't be fetched. */
+function Notices({ status, loops }: { status: Status; loops?: Loop[] }) {
 	const { locale } = useLocale();
+	const now = Date.now();
 	const device = deviceTimeZone();
-	const zoneDiffers = timeZoneDiffers(status.time_zone, device, Date.now());
+	const zoneDiffers = timeZoneDiffers(status.time_zone, device, now);
 	const secretChanged = status.secret_changed_at;
 	const modelChanged = status.embedding_model_changed;
-	if (!zoneDiffers && !secretChanged && !modelChanged) return null;
+	const failing = status.jobs.filter((job) => job.failing);
+	const unfetched = (useSources().data ?? []).filter(
+		(source) => sourceState(source, now) === "failing",
+	);
+	if (
+		!zoneDiffers &&
+		!secretChanged &&
+		!modelChanged &&
+		failing.length === 0 &&
+		unfetched.length === 0
+	)
+		return null;
 	return (
 		<Group title={t("system.notices")}>
+			{failing.map(({ name }) => {
+				const error = loops?.find((loop) => loop.name === name)?.last_error;
+				return (
+					<div key={name} className={styles.item}>
+						<div className={styles.heading}>
+							<span className={styles.name}>{loopName(name)}</span>
+							<span className={styles.bad}>{t("system.failing")}</span>
+						</div>
+						{error && (
+							<p className={styles.error}>
+								{t("system.lastError", {
+									time: formatDate(error.at, status.time_zone, locale),
+									error: error.error,
+								})}
+							</p>
+						)}
+					</div>
+				);
+			})}
 			{modelChanged && (
 				<div className={styles.item}>
 					<p className={styles.name}>{t("system.modelChanged")}</p>
@@ -151,6 +191,16 @@ function Notices({ status }: { status: Status }) {
 						{t("system.secretChangedHelp", {
 							time: formatDate(secretChanged, status.time_zone, locale),
 						})}
+					</p>
+				</div>
+			)}
+			{unfetched.length > 0 && (
+				<div className={styles.item}>
+					<p className={styles.name}>
+						{plural("system.unfetched", unfetched.length)}
+					</p>
+					<p className={styles.detail} dir="auto">
+						{new Intl.ListFormat(locale).format(unfetched.map(sourceName))}
 					</p>
 				</div>
 			)}
@@ -481,13 +531,10 @@ function LoopsGroup({ loops, timeZone }: { loops: Loop[]; timeZone: string }) {
 		<Group title={t("system.loops")}>
 			<ul className={styles.list}>
 				{loops.map((loop) => {
-					const key = `system.loop.${loop.name}`;
 					return (
 						<li key={loop.name} className={styles.item}>
 							<div className={styles.heading}>
-								<span className={styles.name}>
-									{hasMessage(key) ? t(key) : loop.name}
-								</span>
+								<span className={styles.name}>{loopName(loop.name)}</span>
 								{loop.failing && (
 									<span className={styles.bad}>{t("system.failing")}</span>
 								)}

@@ -492,6 +492,8 @@
 	"system.notices": "Notices",
 	"system.secretChanged": "Secret key changed",
 	"system.secretChangedHelp": "Feedora's secret key changed on {time}, so the AI provider keys saved before can no longer be read. Enter each provider's key again; until then, that provider's AI features are unavailable.",
+	"system.unfetched.one": "{count} source can't be fetched",
+	"system.unfetched.other": "{count} sources can't be fetched",
 	"system.timeZone": "Time zone",
 	"system.timeZoneFromEnvHelp": "Feedora uses {app}, this device {device}: times in Feedora follow {app}. Change TZ in the container's environment, or remove it to choose in Settings > Language and region.",
 	"system.timeZoneHelp": "Feedora uses {app}, this device {device}: times in Feedora follow {app}. Change it in Settings > Language and region.",
