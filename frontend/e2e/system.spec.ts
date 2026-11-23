@@ -200,12 +200,12 @@ async function serveSystem(
 	);
 }
 
-test("the System page shows sources, jobs, problems, the version and since when it runs", async ({
+test("Settings lists the sources with their fetches; a name opens its details", async ({
 	page,
-}, testInfo) => {
+}) => {
 	await serveSystem(page, OVERVIEW);
-	await page.goto("/system");
-	const sources = page.getByRole("region", { name: "Sources" });
+	await page.goto("/settings#sources");
+	const sources = page.getByRole("region", { name: "Sources", exact: true });
 	await expect(sources.getByRole("listitem").first()).toContainText(
 		"Le MondeLast fetch Nov 6, 2026, 8:00 AM · 1,250 articles",
 	);
@@ -220,6 +220,56 @@ test("the System page shows sources, jobs, problems, the version and since when 
 	await expect(failing).toContainText("Read as a browser");
 	await expect(page.getByText("Read as a browser")).toHaveCount(1);
 	await expect(failing).toContainText("The feed answered 503");
+	await expectAccessibleInBothSchemes(page);
+
+	await failing.getByRole("button", { name: "Old blog" }).click();
+	const details = page.getByRole("dialog", { name: "Source details" });
+	await expect(details.getByLabel("Name")).toBeVisible();
+	await details.getByRole("button", { name: "Done" }).click();
+	await expect(details).toBeHidden();
+	await expect(page).toHaveURL("/settings#sources");
+});
+
+test("the source list keeps its height while its lines load", async ({
+	page,
+}) => {
+	await serveSystem(page, OVERVIEW);
+	let answer = () => {};
+	const held = new Promise<void>((resolve) => {
+		answer = resolve;
+	});
+	for (const [path, json] of [
+		["/api/system", OVERVIEW],
+		["/api/sources/stats", STATS],
+	] as const) {
+		await page.route(path, async (route) => {
+			await held;
+			await route.fulfill({ json });
+		});
+	}
+	await page.goto("/settings#sources");
+	const sources = page.getByRole("region", { name: "Sources", exact: true });
+	const first = sources.getByRole("listitem").first();
+	await expect(sources.getByRole("listitem")).toHaveCount(SOURCES.length);
+	// The rest of the section is there too.
+	await expect(page.getByRole("region", { name: "Fetching" })).toBeVisible();
+	// Nothing is said of a source before its fetches are known.
+	await expect(sources).not.toContainText("Never fetched");
+	const before = await first.boundingBox();
+
+	answer();
+	await expect(first).toContainText("1,250 articles");
+	await expect(first).toContainText("read in 30 days");
+	expect((await first.boundingBox())?.height).toBe(before?.height);
+});
+
+test("the System page shows jobs, problems, the version and since when it runs", async ({
+	page,
+}, testInfo) => {
+	await serveSystem(page, OVERVIEW);
+	await page.goto("/system");
+	// The sources are listed in Settings.
+	await expect(page.getByRole("region", { name: "Sources" })).toHaveCount(0);
 
 	// As wide as a Settings section, and as close to the header.
 	if (page.viewportSize()?.width === 1280) {
@@ -257,6 +307,10 @@ test("the System page shows sources, jobs, problems, the version and since when 
 		"Extract article textFailingLast error Nov 6, 2026, 8:00 AM: OperationalError",
 	);
 	await expect(notices).toContainText("1 source can't be fetched");
+	await expect(notices).toContainText("Old blog");
+	await expect(
+		notices.getByRole("link", { name: "Sources & filters" }),
+	).toHaveAttribute("href", "/settings#sources");
 	await expect(notices).not.toContainText("Time zone");
 
 	// The phone shows the sidebar in its drawer.

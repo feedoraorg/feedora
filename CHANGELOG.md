@@ -24,6 +24,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 - A new AI provider is tested as soon as it is added, and again when its address or key changes, so its models can be chosen without pressing **Test connection** first. After a successful test, its card links to **AI models & usage**.
 - The article's **⋯** menu is grouped: Mark as unread, Share and Copy as Markdown; More like this, Why this article? and Summarize discussion; then Use feed text, Re-fetch article and Delete saved page. **Settings** and **Edit topics** left it: Settings is always at the bottom of the sidebar, and **+ Topic** under the title edits the topics.
 - **Delete** in Source details, on a gone source's notice, in the topic editor and in Edit saved search is outlined instead of solid red: it only opens the confirmation, whose own Delete stays red.
+- The list of every source, with its last fetch, its articles, its last 30 days and its last error, moved from the System page to the top of **Settings > Sources & filters**. A source's name there opens its **Source details**. The System notice about sources that can't be fetched links to it.
 
 ### Fixed
 

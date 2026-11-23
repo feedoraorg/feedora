@@ -237,6 +237,8 @@ export function ListPane({
 					id={view.id}
 					mode={details}
 					onModeChange={setDetails}
+					// Its view has nothing left to show.
+					onDeleted={() => navigate({ view: "stream", itemId: null })}
 				/>
 			)}
 			{view.view === "saved" && (

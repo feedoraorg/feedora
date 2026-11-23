@@ -10,9 +10,6 @@ import type {
 	Loop,
 	PromptVersion,
 	RecentProblem,
-	Source,
-	SourceFetches,
-	SourceStats,
 	Status,
 	TopicSuggestionsJob,
 } from "../../lib/apiTypes";
@@ -25,32 +22,26 @@ import { costLabel, monthTotal, taskName, useUsage } from "../ai/usage";
 import { Group, Row } from "../settings/Rows";
 import type { PageHeader } from "../settings/SettingsPage";
 import { useSettings } from "../settings/useSettings";
-import { SourceIcon } from "../sources/SourceIcon";
-import { statsLine, useSourceStats } from "../sources/sourceStats";
 import { sourceName, sourceState } from "../sources/sources";
 import { useSources } from "../sources/useSources";
-import { isNetworkError, STATUS_INTERVAL } from "../status/status";
+import { isNetworkError } from "../status/status";
 import { useStatus } from "../status/useStatus";
 import { deviceTimeZone, timeZoneDiffers } from "./notices";
 import styles from "./System.module.css";
 import { formatSize } from "./size";
+import { useSystem } from "./useSystem";
 
 const DATABASE_KEY = ["database"] as const;
-const SYSTEM_KEY = ["system"] as const;
 
 /** Recent problems shown before "Show all". */
 const FIRST_PROBLEMS = 50;
 
-/** The System page: notices, each source's fetches, the background jobs, the
+/** The System page: notices, the background jobs, the
     database with Compact database, the version, when the server started and
     the recent problems. */
 export function SystemPage({ header }: { header: PageHeader }) {
 	const status = useStatus().data;
-	const overview = useQuery({
-		queryKey: SYSTEM_KEY,
-		queryFn: ({ signal }) => api("get", "/api/system", { signal }),
-		refetchInterval: STATUS_INTERVAL,
-	});
+	const overview = useSystem();
 	const data = overview.data;
 	const timeZone = status?.time_zone;
 	return (
@@ -65,7 +56,6 @@ export function SystemPage({ header }: { header: PageHeader }) {
 				)}
 				{data && timeZone && (
 					<>
-						<SourcesGroup fetches={data.sources} timeZone={timeZone} />
 						<LoopsGroup loops={data.loops} timeZone={timeZone} />
 						<LocalAiGroup
 							model={data.embedding_model}
@@ -199,8 +189,14 @@ function Notices({ status, loops }: { status: Status; loops?: Loop[] }) {
 					<p className={styles.name}>
 						{plural("system.unfetched", unfetched.length)}
 					</p>
-					<p className={styles.detail} dir="auto">
-						{new Intl.ListFormat(locale).format(unfetched.map(sourceName))}
+					<p className={styles.detail}>
+						<span dir="auto">
+							{new Intl.ListFormat(locale).format(unfetched.map(sourceName))}
+						</span>
+						{" · "}
+						<Link href={routeUrl({ view: "settings", section: "sources" })}>
+							{t("settings.sources")}
+						</Link>
 					</p>
 				</div>
 			)}
@@ -221,104 +217,6 @@ function Notices({ status, loops }: { status: Status; loops?: Loop[] }) {
 	);
 }
 
-function SourcesGroup({
-	fetches,
-	timeZone,
-}: {
-	fetches: SourceFetches[];
-	timeZone: string;
-}) {
-	const { locale } = useLocale();
-	const sources = useSources().data;
-	const stats = useSourceStats().data;
-	if (!sources) return null;
-	const byId = new Map(fetches.map((f) => [f.id, f]));
-	const statsById = new Map(stats?.map((s) => [s.id, s]));
-	const now = Date.now();
-	return (
-		<Group title={t("system.sources")}>
-			{sources.length === 0 ? (
-				<p className={styles.item}>{t("system.noSources")}</p>
-			) : (
-				<ul className={styles.list}>
-					{sources.map((source) => (
-						<SourceItem
-							key={source.id}
-							source={source}
-							fetches={byId.get(source.id)}
-							stats={statsById.get(source.id)}
-							state={sourceState(source, now)}
-							timeZone={timeZone}
-							locale={locale}
-						/>
-					))}
-				</ul>
-			)}
-		</Group>
-	);
-}
-
-function SourceItem({
-	source,
-	fetches,
-	stats,
-	state,
-	timeZone,
-	locale,
-}: {
-	source: Source;
-	fetches: SourceFetches | undefined;
-	stats: SourceStats | undefined;
-	state: ReturnType<typeof sourceState>;
-	timeZone: string;
-	locale: string;
-}) {
-	// Saved pages is never fetched: it has no fetch to report.
-	const lastFetch =
-		source.kind === "pages"
-			? null
-			: fetches?.last_fetch_at
-				? t("system.lastFetch", {
-						time: formatDate(fetches.last_fetch_at, timeZone, locale),
-					})
-				: t("system.neverFetched");
-	const articles = fetches?.articles ?? 0;
-	return (
-		<li className={styles.item}>
-			<div className={styles.heading}>
-				<SourceIcon kind={source.kind} src={source.icon_url} />
-				<Link
-					href={routeUrl({ view: "source", id: source.id, itemId: null })}
-					className={styles.name}
-				>
-					<span dir="auto">{sourceName(source)}</span>
-				</Link>
-				{state && (
-					<span className={state === "failing" ? styles.bad : styles.badge}>
-						{t(`source.${state}`)}
-					</span>
-				)}
-			</div>
-			<p className={styles.detail}>
-				{lastFetch && `${lastFetch} · `}
-				{plural("system.articles", articles, {
-					count: articles.toLocaleString(locale),
-				})}
-			</p>
-			{stats && <p className={styles.detail}>{statsLine(stats, locale)}</p>}
-			{fetches?.as_browser && (
-				<p className={styles.detail}>{t("system.asBrowser")}</p>
-			)}
-			{source.last_error && (
-				<p className={state === "failing" ? styles.error : styles.detail}>
-					{source.last_error}
-				</p>
-			)}
-		</li>
-	);
-}
-
-/** The embedding model, its license and the articles it embedded. */
 function LocalAiGroup({
 	model,
 	backlog,

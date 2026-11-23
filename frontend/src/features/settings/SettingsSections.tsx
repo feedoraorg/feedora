@@ -14,6 +14,7 @@ import { FilterRules } from "../filters/FilterRules";
 import { RecentlyHidden } from "../filters/RecentlyHidden";
 import { SaveToFeedora } from "../pages/Bookmarklet";
 import { ImportOpmlButton } from "../sources/OpmlImport";
+import { SourceList } from "../sources/SourceList";
 import { isNetworkError, STATUS_KEY } from "../status/status";
 import { useStatus } from "../status/useStatus";
 import { AccountSection } from "./AccountSection";
@@ -122,7 +123,7 @@ export function SectionContent({
 
 	if (section === "sources") {
 		return (
-			<>
+			<SourceList>
 				<Group title={t("settings.fetching")}>
 					<Row
 						label={t("settings.fetchInterval")}
@@ -175,7 +176,7 @@ export function SectionContent({
 					</Row>
 				</Group>
 				<SaveToFeedora />
-			</>
+			</SourceList>
 		);
 	}
 

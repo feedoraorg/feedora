@@ -1,7 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { useLocale } from "react-aria-components";
-import { navigate } from "../../app/router";
 import { api } from "../../lib/api";
 import type { Source, SourceChange, SourceStats } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
@@ -52,6 +51,9 @@ export type SourceDetailsProps = {
 	/** Open while set; the source's notice opens it too. */
 	mode: DetailsMode | null;
 	onModeChange: (mode: DetailsMode | null) => void;
+	/** Runs once the source is deleted, as its view has nothing left to
+	    show. */
+	onDeleted?: () => void;
 };
 
 /** The source view's "Source details" dialog, opened from its header or
@@ -60,6 +62,7 @@ export function SourceDetailsDialog({
 	id,
 	mode,
 	onModeChange,
+	onDeleted,
 }: SourceDetailsProps) {
 	const source = useSources().data?.find((source) => source.id === id);
 	return (
@@ -75,6 +78,7 @@ export function SourceDetailsDialog({
 							source={source}
 							initial={mode ?? "details"}
 							onClose={close}
+							onDeleted={onDeleted}
 						/>
 					)}
 				</Dialog>
@@ -109,10 +113,12 @@ function SourceDetails({
 	source,
 	initial,
 	onClose,
+	onDeleted,
 }: {
 	source: Source;
 	initial: DetailsMode;
 	onClose: () => void;
+	onDeleted?: () => void;
 }) {
 	// One per field, so that each shows the value it is saving.
 	const renaming = useChangeSource(source.id);
@@ -275,7 +281,11 @@ function SourceDetails({
 			</DialogActions>
 			{/* Mounted while open only, so that it counts again each time. */}
 			{isDeleting && (
-				<DeleteSource source={source} onClose={() => setDeleting(false)} />
+				<DeleteSource
+					source={source}
+					onClose={() => setDeleting(false)}
+					onDeleted={onDeleted}
+				/>
 			)}
 		</>
 	);
@@ -334,14 +344,15 @@ function SourceFigures({
 	);
 }
 
-/** The confirmation, with what goes ("312 articles, 4 starred"); once
-    deleted, the stream opens. */
+/** The confirmation, with what goes ("312 articles, 4 starred"). */
 function DeleteSource({
 	source,
 	onClose,
+	onDeleted,
 }: {
 	source: Source;
 	onClose: () => void;
+	onDeleted?: () => void;
 }) {
 	const queryClient = useQueryClient();
 	const counts = useQuery({
@@ -360,7 +371,7 @@ function DeleteSource({
 			}),
 		networkMode: "always",
 		onSuccess: () => {
-			navigate({ view: "stream", itemId: null });
+			onDeleted?.();
 			showToast(t("sourceDetails.deleted", { name: sourceName(source) }));
 			// Its articles leave every list and count.
 			void queryClient.invalidateQueries({ queryKey: SOURCES_KEY });
