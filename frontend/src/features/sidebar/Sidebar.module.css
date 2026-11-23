@@ -37,23 +37,6 @@
 	list-style: none;
 }
 
-/* One height with or without buttons, which may be taller than the row,
-   so that every section starts alike. The buttons sit at the end. */
-.headingRow {
-	display: flex;
-	align-items: center;
-	block-size: var(--space-6);
-	margin-block-start: var(--space-2);
-}
-
-.heading {
-	margin-inline-end: auto;
-	padding-inline: var(--space-2);
-	color: var(--color-text-muted);
-	font-size: var(--text-xs);
-	font-weight: var(--weight-semibold);
-}
-
 .state {
 	display: inline-flex;
 	color: var(--color-icon);

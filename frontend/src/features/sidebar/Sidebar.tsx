@@ -18,7 +18,9 @@ import {
 	TagIcon,
 } from "../../ui/icons/icons";
 import { NavButton, NavLink } from "../../ui/NavLink";
+import { NavSection } from "../../ui/NavSection";
 import { SearchField } from "../../ui/SearchField";
+import { useStoredChoice } from "../list/filter";
 import { useSavedSearches } from "../search/savedSearches";
 import { MAX_QUERY, openSearch } from "../search/search";
 import { AddSourceButton } from "../sources/AddSourceButton";
@@ -54,6 +56,21 @@ export type SidebarProps = {
 	autoFocusSearch?: boolean;
 };
 
+/** Whether the section `name` is folded, remembered on this device. */
+function useFolded(name: string) {
+	const key = `feedora.sidebar.${name}`;
+	return useStoredChoice(key, "folded", () => {
+		try {
+			return localStorage.getItem(key) !== null;
+		} catch {
+			return false;
+		}
+	});
+}
+
+const total = (counts: SourceCount[] = []) =>
+	counts.reduce((sum, { count }) => sum + count, 0);
+
 // The pause in typing after which the results follow the words.
 const TYPING_PAUSE = 250;
 
@@ -68,6 +85,7 @@ export function Sidebar({
 	const refreshAll = useRefreshAll();
 	const status = useStatus().data;
 	const sources = useSources().data ?? [];
+	const listed = sources.filter(isListed);
 	const savedSearches = useSavedSearches().data ?? [];
 	const topics = useTopics().data ?? [];
 	const counts = new Map(status?.unread.sources.map((s) => [s.id, s.count]));
@@ -86,6 +104,33 @@ export function Sidebar({
 	useEffect(() => () => clearTimeout(typing.current), []);
 	// A space after the last word ends it, so only leading ones go.
 	const search = (value: string) => openSearch(value.trimStart());
+
+	const folds = {
+		topic: useFolded("topics"),
+		saved: useFolded("saved"),
+		source: useFolded("sources"),
+	};
+	// A folded section opens while the current view is one of its rows, so
+	// that the row shows, when the sidebar appears or the view changes, until
+	// its heading is pressed.
+	const section =
+		route.view === "topic" || route.view === "saved" || route.view === "source"
+			? route.view
+			: null;
+	const current = section && "id" in route ? `${section}/${route.id}` : null;
+	const [shown, setShown] = useState<string | null>(null);
+	const [opened, setOpened] = useState(section);
+	if (current !== shown) {
+		setShown(current);
+		setOpened(section);
+	}
+	const fold = (view: keyof typeof folds) => ({
+		isFolded: folds[view][0] && opened !== view,
+		onFoldedChange: (isFolded: boolean) => {
+			setOpened(null);
+			folds[view][1](isFolded);
+		},
+	});
 
 	// For views without an id, current with or without an open article.
 	const link = (to: Route, icon: ReactNode, name: ReactNode, count = 0) => (
@@ -113,11 +158,12 @@ export function Sidebar({
 		add?: ReactNode,
 	) =>
 		(views.length > 0 || add) && (
-			<>
-				<div className={styles.headingRow}>
-					<h2 className={styles.heading}>{heading}</h2>
-					{add}
-				</div>
+			<NavSection
+				title={heading}
+				{...fold(view)}
+				count={total(counts)}
+				actions={add}
+			>
 				<ul className={styles.list}>
 					{views.map(({ id, name }) => (
 						<li key={id}>
@@ -135,7 +181,7 @@ export function Sidebar({
 						</li>
 					))}
 				</ul>
-			</>
+			</NavSection>
 		);
 
 	return (
@@ -209,57 +255,68 @@ export function Sidebar({
 					<SearchIcon />,
 					status?.unread.saved,
 				)}
-				<div className={styles.headingRow}>
-					<h2 className={styles.heading}>{t("sidebar.sources")}</h2>
-					<AddSourceButton
-						onAdded={(source) => {
-							navigate({ view: "source", id: source.id, itemId: null });
-							onNavigate?.();
-						}}
-						// The drawer closes, so that Open on the notice shows the page.
-						onSaved={() => onNavigate?.()}
-					/>
-					<IconButton
-						label={t("sources.refreshAll")}
-						icon={<RefreshIcon />}
-						shortcut="refreshAll"
-						onPress={refreshAll}
-					/>
-				</div>
-				<ul className={styles.list}>
-					{sources.filter(isListed).map((source) => {
-						const state = sourceState(source, now);
-						const StateIcon = state && STATE_ICONS[state];
-						return (
-							<li key={source.id}>
-								<NavLink
-									href={routeUrl({
-										view: "source",
-										id: source.id,
-										itemId: null,
-									})}
-									icon={<SourceIcon kind={source.kind} src={source.icon_url} />}
-									count={counts.get(source.id)}
-									isCurrent={route.view === "source" && route.id === source.id}
-									onPress={onNavigate}
-								>
-									<span dir="auto" title={sourceName(source)}>
-										{sourceName(source)}
-									</span>
-									{StateIcon && (
-										<span
-											role="img"
-											aria-label={t(`source.${state}`)}
-											className={styles.state}
-										>
-											<StateIcon />
+				<NavSection
+					title={t("sidebar.sources")}
+					{...fold("source")}
+					count={listed.reduce((sum, { id }) => sum + (counts.get(id) ?? 0), 0)}
+					actions={
+						<>
+							<AddSourceButton
+								onAdded={(source) => {
+									navigate({ view: "source", id: source.id, itemId: null });
+									onNavigate?.();
+								}}
+								// The drawer closes, so that Open on the notice shows the page.
+								onSaved={() => onNavigate?.()}
+							/>
+							<IconButton
+								label={t("sources.refreshAll")}
+								icon={<RefreshIcon />}
+								shortcut="refreshAll"
+								onPress={refreshAll}
+							/>
+						</>
+					}
+				>
+					<ul className={styles.list}>
+						{listed.map((source) => {
+							const state = sourceState(source, now);
+							const StateIcon = state && STATE_ICONS[state];
+							return (
+								<li key={source.id}>
+									<NavLink
+										href={routeUrl({
+											view: "source",
+											id: source.id,
+											itemId: null,
+										})}
+										icon={
+											<SourceIcon kind={source.kind} src={source.icon_url} />
+										}
+										count={counts.get(source.id)}
+										isCurrent={
+											route.view === "source" && route.id === source.id
+										}
+										onPress={onNavigate}
+									>
+										<span dir="auto" title={sourceName(source)}>
+											{sourceName(source)}
 										</span>
-									)}
-								</NavLink>
-							</li>
-						);
-					})}
-				</ul>
+										{StateIcon && (
+											<span
+												role="img"
+												aria-label={t(`source.${state}`)}
+												className={styles.state}
+											>
+												<StateIcon />
+											</span>
+										)}
+									</NavLink>
+								</li>
+							);
+						})}
+					</ul>
+				</NavSection>
 			</div>
 			<ul className={`${styles.list} ${styles.footer}`}>
 				{link(

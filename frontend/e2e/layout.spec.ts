@@ -245,6 +245,41 @@ test("with many sources, the footer stays in view and the current row shows", as
 	});
 });
 
+test("a sidebar heading folds its section, remembered, with its unread total", async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: WIDTHS.desktop, height: 800 });
+	await open(page);
+	const nav = sidebar(page);
+	const heading = nav.getByRole("button", { name: "Sources" });
+	await expect(heading).toHaveAttribute("aria-expanded", "true");
+	await heading.click();
+	// Folded, the heading counts what its rows did: 7 and 5 unread.
+	await expect(heading).toHaveAttribute("aria-expanded", "false");
+	await expect(heading).toHaveText("Sources12");
+	await expect(nav.getByRole("link", { name: "Le Monde" })).toHaveCount(0);
+	// Its buttons stay.
+	await expect(nav.getByRole("button", { name: "Add source" })).toBeVisible();
+	await expectAccessibleInBothSchemes(page);
+
+	await page.reload();
+	await expect(heading).toHaveAttribute("aria-expanded", "false");
+
+	// A source's view opens the section for its row, until the heading is
+	// pressed; another view folds it again.
+	await page.goto("/source/2");
+	await expect(nav.getByRole("link", { name: "Le Monde" })).toHaveAttribute(
+		"aria-current",
+		"page",
+	);
+	await heading.click();
+	await expect(nav.getByRole("link", { name: "Le Monde" })).toHaveCount(0);
+	await heading.click();
+	await expect(nav.getByRole("link", { name: "Le Monde" })).toBeVisible();
+	await page.reload();
+	await expect(heading).toHaveAttribute("aria-expanded", "true");
+});
+
 test("a sidebar link opens its view without reloading", async ({ page }) => {
 	await page.setViewportSize({ width: WIDTHS.desktop, height: 800 });
 	await open(page);
