@@ -5,8 +5,9 @@ output is read. Long articles are shortened here to fit the model's limit."""
 import json
 import math
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from types import MappingProxyType
 from typing import Literal, Protocol
 
 import regex
@@ -42,13 +43,28 @@ kept: about 3,000 words of English, so most are whole, and 5 of them add at
 most 20k tokens to each question."""
 
 STORY_MIN_TOKENS = 250
+"""The least room worth giving one of the story's other articles; below it,
+the rest are left out."""
+
+Detail = Literal["short", "medium", "long"]
+"""How much a summary keeps: the `summary_detail` setting. The summary,
+discussion summary and digest prompts each have a line per level for it,
+asking for the same shape at every level."""
 
 DIGEST_SECTIONS = 50
 """The most stories a digest writes a section on, the best-ranked, from their
 text: about 100 words each fill its 8,000 output tokens. The others are listed
 by their headline."""
-"""The least room worth giving one of the story's other articles; below it,
-the rest are left out."""
+
+LONG_DIGEST_SECTIONS = 25
+"""`DIGEST_SECTIONS` at the long detail level, whose sections are about twice
+as long, so the answer still fits the same room: some models stop at 8k
+output tokens."""
+
+
+def digest_sections(detail: Detail) -> int:
+    return LONG_DIGEST_SECTIONS if detail == "long" else DIGEST_SECTIONS
+
 
 _HIDDEN = r"[\s\p{Cf}]*"
 """Spaces and invisible characters (zero-width, soft hyphen, bidi controls)."""
@@ -174,6 +190,27 @@ class _Summary:
     template: str = "summary"
     model: ModelKind = "text"
     max_output_tokens: int = 1_000
+    details: Mapping[Detail, str] = MappingProxyType(
+        {
+            "short": "Start with a TL;DR of one sentence that says what happened."
+            ' Then give 2 or 3 key points, each on its own line starting with "- ",'
+            " with only the most important facts: names, numbers, dates, places.",
+            "medium": "Start with a TL;DR of 2 or 3 sentences that says what"
+            " happened and why it matters. Then give 3 to 5 key points, each on its"
+            ' own line starting with "- ", with the concrete facts: names, numbers,'
+            " dates, places.",
+            "long": "Start with a TL;DR of 3 or 4 sentences that says what"
+            " happened, why it matters and its context. Then give 5 to 8 key"
+            ' points, each on its own line starting with "- ", with no sub-points,'
+            " each one or two sentences with the concrete facts (names, numbers,"
+            " dates, places), the reasons and evidence given, and the caveats,"
+            " disagreements or nuance the article brings.",
+        }
+    )
+
+    def output_room(self, detail: Detail) -> int:
+        """The answer's room: twice as much at the long level."""
+        return self.max_output_tokens * (2 if detail == "long" else 1)
 
     def prompt(
         self,
@@ -181,6 +218,7 @@ class _Summary:
         title: str,
         article: str,
         language: Language,
+        detail: Detail,
         extra_instructions: str,
         max_input_tokens: int,
     ) -> Prompt:
@@ -188,7 +226,9 @@ class _Summary:
             self,
             max_input_tokens,
             article,
+            output=self.output_room(detail),
             language=language.described(),
+            detail=self.details[detail],
             extra_instructions=extra_instructions,
             title=_data(title),
         )
@@ -212,6 +252,21 @@ class _DiscussionSummary:
     template: str = "discussion_summary"
     model: ModelKind = "text"
     max_output_tokens: int = 1_500
+    details: Mapping[Detail, str] = MappingProxyType(
+        {
+            "short": "Be brief: give only the 3 or 4 main viewpoints, one short"
+            " line each, and the corrections only when they change the picture.",
+            "medium": "Give each viewpoint and correction in one or two sentences.",
+            "long": "Go into detail: give every significant viewpoint with the"
+            " reasoning, examples and figures the commenters give for it, in two"
+            " or three sentences each, and every correction or piece of context"
+            " they bring.",
+        }
+    )
+
+    def output_room(self, detail: Detail) -> int:
+        """The answer's room: twice as much at the long level."""
+        return self.max_output_tokens * (2 if detail == "long" else 1)
 
     def prompt(
         self,
@@ -219,12 +274,14 @@ class _DiscussionSummary:
         title: str,
         discussion: str,
         language: Language,
+        detail: Detail,
         extra_instructions: str,
     ) -> Prompt:
         """The comments are trimmed by their caller, which keeps the earliest."""
         text = prompts.render(
             self.template,
             language=language.described(),
+            detail=self.details[detail],
             extra_instructions=extra_instructions,
             title=_data(title),
             discussion=_data(discussion),
@@ -290,6 +347,15 @@ class _Digest:
     template: str = "digest"
     model: ModelKind = "text"
     max_output_tokens: int = 8_000
+    details: Mapping[Detail, str] = MappingProxyType(
+        {
+            "short": "one or two sentences on what happened",
+            "medium": "a short paragraph on what happened and why it matters",
+            "long": "a fuller paragraph, or two, on what happened, why it matters"
+            " and its context, with the supporting facts (names, numbers, dates)"
+            " and any caveats",
+        }
+    )
 
     def prompt(
         self,
@@ -298,16 +364,19 @@ class _Digest:
         days: int,
         stories: Sequence[DigestStory],
         language: Language,
+        detail: Detail,
         extra_instructions: str,
         max_input_tokens: int,
     ) -> DigestPrompt:
         """The stories, best first: every headline that fits the limit, then
-        the texts of the best `DIGEST_SECTIONS`, each shortened as chat
+        the texts of the best `digest_sections(detail)`, each shortened as chat
         shortens a story's other articles, in the room the headlines leave;
         the other stories are headlines only. Raises `LimitTooSmall` when not
         even one headline fits."""
+        sections = digest_sections(detail)
         variables = {
             "language": language.described(),
+            "detail": self.details[detail],
             "extra_instructions": extra_instructions,
             "scope": scope,
             "days": "day" if days == 1 else f"{days} days",
@@ -328,7 +397,7 @@ class _Digest:
         for n, story in enumerate(kept):
             # A text adds at most one token more than its own estimate.
             space = min(left - 1, STORY_ARTICLE_TOKENS)
-            if n >= DIGEST_SECTIONS:
+            if n >= sections:
                 # Past the best: a headline, its text loaded or not.
                 headlines += 1
                 continue
@@ -700,22 +769,28 @@ def _fitted(
     task: LlmTask,
     max_input_tokens: int,
     article: str,
+    output: int | None = None,
     **variables: str,
 ) -> Prompt:
     """The prompt with as much of the article as fits the limit, which also
-    leaves room for the task's output: models prefill it with their context
-    length, which holds both. Over it, the beginning and end are kept."""
+    leaves room for the task's output (`output` tokens, else the task's):
+    models prefill it with their context length, which holds both. Over it,
+    the beginning and end are kept."""
     empty = prompts.render(task.template, article="", **variables)
-    room = _room(task, max_input_tokens, empty)
+    room = _room(task, max_input_tokens, empty, output)
     article, shortened = _fit(_data(article), room)
     text = prompts.render(task.template, article=article, **variables)
     return Prompt(text, estimate_tokens(text), shortened)
 
 
-def _room(task: LlmTask, max_input_tokens: int, empty: str) -> int:
+def _room(
+    task: LlmTask, max_input_tokens: int, empty: str, output: int | None = None
+) -> int:
     """The tokens the limit leaves for the data after the prompt `empty`
-    (rendered without it) and the task's output."""
-    return max_input_tokens - task.max_output_tokens - estimate_tokens(empty)
+    (rendered without it) and the task's output (`output`, else the task's)."""
+    if output is None:
+        output = task.max_output_tokens
+    return max_input_tokens - output - estimate_tokens(empty)
 
 
 def _fit(text: str, room: int) -> tuple[str, bool]:

@@ -26,6 +26,7 @@ DEFAULTS = {
     "region": "auto",
     "hour_cycle": "auto",
     "ai_output_language": "interface",
+    "summary_detail": "medium",
     "automatic_summaries": False,
     "automatic_summaries_per_day": 25,
     "topic_suggestions_auto": False,
@@ -112,11 +113,14 @@ def test_user_settings_are_each_users_and_instance_settings_shared(run, app, asg
             asgi_get,
             headers,
             "PATCH",
-            {"theme": "light", "fetch_interval_minutes": 60},
+            {"theme": "light", "fetch_interval_minutes": 60, "summary_detail": "long"},
         )
         return await send(app, asgi_get, other, "GET")
 
-    assert run(body) == (200, {**DEFAULTS, "fetch_interval_minutes": 60})
+    assert run(body) == (
+        200,
+        {**DEFAULTS, "fetch_interval_minutes": 60, "summary_detail": "long"},
+    )
 
 
 @pytest.mark.parametrize(
@@ -129,6 +133,7 @@ def test_user_settings_are_each_users_and_instance_settings_shared(run, app, asg
         {"fetch_interval_minutes": True},
         {"keep_text_days": 100},
         {"automatic_summaries_per_day": 7},
+        {"summary_detail": "huge"},
         {"interface_language": "xx"},
         {"region": "fr"},
         {"region": "FRA"},

@@ -17,6 +17,7 @@ from feedora.ai.summaries import (
 )
 from feedora.auth.sessions import Session, require_session
 from feedora.core.problems import Problem
+from feedora.core.settings import summary_detail
 from feedora.embeddings.vectors import Vectors
 from feedora.items.access import Blocked
 from feedora.items.extraction import plain_text
@@ -140,6 +141,7 @@ def find_item(
     ) = row
     text = decompress(text_z) if text_z is not None else None
     language = output_language(db, user_id)
+    detail = summary_detail(db)
     # Once each, a feed can list one article under two entries: the first
     # entry's discussion that has one.
     sources = db.execute(
@@ -178,9 +180,9 @@ def find_item(
         read=bool(read),
         starred=bool(starred),
         feedback=feedback,
-        summary=article_summary(db, item_id, text_hash, language),
+        summary=article_summary(db, item_id, text_hash, language, detail),
         has_discussion=bool(threads_of(db, item_id)),
-        discussion_summary=discussion_summary(db, item_id, language),
+        discussion_summary=discussion_summary(db, item_id, language, detail),
         story=story_members(db, user_id, item_id, vectors),
         topics=article_topics(db, user_id, item_id),
     )

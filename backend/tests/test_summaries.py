@@ -170,6 +170,8 @@ def test_a_summary_streams_and_is_stored(app, run, asgi_get):
         "lang": "en",
         "model": "gpt-4.1-mini",
         "other_language": False,
+        "detail": "medium",
+        "other_detail": False,
         "text_changed": False,
         "shortened": False,
     }
@@ -420,6 +422,39 @@ def test_the_flags_follow_the_language_and_the_text(app, run, asgi_get):
     summary = run(body)
     assert summary["other_language"] is True
     assert summary["text_changed"] is True
+
+
+def test_the_detail_level_sets_the_length_asked_and_flags_older_summaries(
+    app, run, asgi_get
+):
+    seen = []
+
+    async def body(db, headers):
+        item = set_up(app, answering(seen=seen))
+        await summarize(app, headers, item)
+        reply = await asgi_get(
+            app,
+            "/api/settings",
+            {**headers, "content-type": "application/json"},
+            method="PATCH",
+            content=json.dumps({"summary_detail": "long"}).encode(),
+        )
+        assert reply.status == 200, reply.body
+        before = json.loads((await asgi_get(app, f"/api/items/{item}", headers)).body)
+        # Nothing is written again until Regenerate, which uses the new level.
+        regenerated = await summarize(app, headers, item)
+        after = json.loads((await asgi_get(app, f"/api/items/{item}", headers)).body)
+        return before["summary"], regenerated, after["summary"]
+
+    before, (status, answer), after = run(body)
+    assert (before["detail"], before["other_detail"]) == ("medium", True)
+    assert len(seen) == 2
+    medium, long = (sent["messages"][0]["content"] for sent in seen)
+    assert "3 to 5 key points" in medium and "5 to 8 key points" not in medium
+    assert "5 to 8 key points" in long
+    assert status == 200
+    assert answer[-1][1]["summary"]["detail"] == "long"
+    assert (after["detail"], after["other_detail"]) == ("long", False)
 
 
 def test_a_long_article_is_flagged_shortened(app, run):

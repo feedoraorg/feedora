@@ -8,7 +8,7 @@ missing context or first-hand experience, write one short line naming them,
 such as "Corrections and context:" in ${language}, and list them the same way.
 Name no commenter. Use only what the comments say, and don't judge whether
 a claim is true: report what the commenters say about it, and the corrections
-they bring. Write no title and no introduction.
+they bring. Write no title and no introduction. ${detail}
 
 ${extra_instructions}
 

@@ -32,6 +32,7 @@ from feedora.ai.models import ModelSetting, read_target
 from feedora.ai.tasks import (
     DISCUSSION_SUMMARY,
     SUMMARY,
+    Detail,
     Language,
     LlmTask,
     Prompt,
@@ -40,6 +41,7 @@ from feedora.ai.tasks import (
 from feedora.auth.sessions import Session, require_session
 from feedora.core.db import db_time, transaction
 from feedora.core.problems import Problem
+from feedora.core.settings import summary_detail
 from feedora.core.sse import EventStream, event
 from feedora.items.listing import MAX_ID
 from feedora.items.storage import decompress
@@ -77,6 +79,9 @@ class ArticleSummary(BaseModel):
     created_at: datetime
     # Written in another language than the current output language.
     other_language: bool
+    # The detail level it was written at, and whether it isn't the current one.
+    detail: Detail
+    other_detail: bool
     # The article's text changed since.
     text_changed: bool
     # The article's middle was left out to fit the model's limit.
@@ -95,6 +100,8 @@ class DiscussionSummary(BaseModel):
     model: str
     created_at: datetime
     other_language: bool
+    detail: Detail
+    other_detail: bool
     # Only the earliest comments fitted the model's limit.
     shortened: bool
     # What the call that wrote it used, input and output, and cost in USD;
@@ -137,11 +144,13 @@ async def summarize(
     title, text_z, text_hash = row
     target, setting = read_target(db, state.secrets, SUMMARY.model)
     language = output_language(db, session.user_id)
+    detail = summary_detail(db)
     # Too long for the limit: LimitTooSmall, a 409.
     prompt = SUMMARY.prompt(
         title=title,
         article=decompress(text_z) if text_z is not None else "",
         language=language,
+        detail=detail,
         extra_instructions=setting.extra_instructions,
         max_input_tokens=setting.max_input_tokens,
     )
@@ -155,6 +164,7 @@ async def summarize(
         task=SUMMARY,
         item_id=item_id,
         language=language,
+        detail=detail,
         prompt=prompt,
         prompt_hash=prompts.prompt_hash(SUMMARY.template, setting.extra_instructions),
         text_hash=text_hash,
@@ -193,6 +203,7 @@ class Written:
     task: LlmTask
     item_id: int
     language: Language
+    detail: Detail
     prompt: Prompt
     prompt_hash: str
     # The article text's; none for a discussion.
@@ -277,13 +288,14 @@ def store_summary(
     created_at = datetime.now(UTC).replace(microsecond=0)
     with transaction(db):
         db.execute(
-            "INSERT OR REPLACE INTO summaries (item_id, kind, lang, text, model,"
-            " prompt_hash, text_hash, shortened, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT OR REPLACE INTO summaries (item_id, kind, lang, detail, text,"
+            " model, prompt_hash, text_hash, shortened, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 written.item_id,
                 written.kind,
                 written.language.tag,
+                written.detail,
                 text,
                 usage.model,
                 written.prompt_hash,
@@ -299,6 +311,8 @@ def store_summary(
             model=usage.model,
             created_at=created_at,
             other_language=False,
+            detail=written.detail,
+            other_detail=False,
             shortened=written.prompt.shortened,
             tokens=usage.tokens_in + usage.tokens_out,
             cost=usage.cost,
@@ -309,6 +323,8 @@ def store_summary(
         usage.model,
         created_at,
         other_language=False,
+        detail=written.detail,
+        other_detail=False,
         text_changed=False,
         shortened=written.prompt.shortened,
         used=(usage.tokens_in + usage.tokens_out, usage.cost),
@@ -316,24 +332,30 @@ def store_summary(
 
 
 def article_summary(
-    db: sqlite3.Connection, item_id: int, text_hash: str | None, language: Language
+    db: sqlite3.Connection,
+    item_id: int,
+    text_hash: str | None,
+    language: Language,
+    detail: Detail,
 ) -> ArticleSummary | None:
-    """The stored summary, flagged against the article's current text hash and
-    the current output language."""
+    """The stored summary, flagged against the article's current text hash,
+    the current output language and the current detail level."""
     row = db.execute(
-        "SELECT text, lang, model, created_at, text_hash, shortened FROM summaries"
-        " WHERE item_id = ? AND kind = 'article'",
+        "SELECT text, lang, detail, model, created_at, text_hash, shortened"
+        " FROM summaries WHERE item_id = ? AND kind = 'article'",
         (item_id,),
     ).fetchone()
     if row is None:
         return None
-    text, lang, model, created_at, made_from, shortened = row
+    text, lang, written_at, model, created_at, made_from, shortened = row
     return _summary(
         text,
         lang,
         model,
         datetime.fromisoformat(created_at),
         other_language=lang != language.tag,
+        detail=written_at,
+        other_detail=written_at != detail,
         text_changed=made_from != text_hash,
         shortened=bool(shortened),
         used=_used(db, item_id, SUMMARY, created_at),
@@ -341,18 +363,18 @@ def article_summary(
 
 
 def discussion_summary(
-    db: sqlite3.Connection, item_id: int, language: Language
+    db: sqlite3.Connection, item_id: int, language: Language, detail: Detail
 ) -> DiscussionSummary | None:
     """The stored discussion summary, flagged against the current output
-    language."""
+    language and detail level."""
     row = db.execute(
-        "SELECT text, lang, model, created_at, shortened FROM summaries"
+        "SELECT text, lang, detail, model, created_at, shortened FROM summaries"
         " WHERE item_id = ? AND kind = 'discussion'",
         (item_id,),
     ).fetchone()
     if row is None:
         return None
-    text, lang, model, created_at, shortened = row
+    text, lang, written_at, model, created_at, shortened = row
     tokens, cost = _used(db, item_id, DISCUSSION_SUMMARY, created_at)
     return DiscussionSummary(
         text=text,
@@ -360,6 +382,8 @@ def discussion_summary(
         model=model,
         created_at=datetime.fromisoformat(created_at),
         other_language=lang != language.tag,
+        detail=written_at,
+        other_detail=written_at != detail,
         shortened=bool(shortened),
         tokens=tokens,
         cost=cost,
@@ -388,6 +412,8 @@ def _summary(
     created_at: datetime,
     *,
     other_language: bool,
+    detail: Detail,
+    other_detail: bool,
     text_changed: bool,
     shortened: bool,
     used: tuple[int | None, float | None],
@@ -400,6 +426,8 @@ def _summary(
         model=model,
         created_at=created_at,
         other_language=other_language,
+        detail=detail,
+        other_detail=other_detail,
         text_changed=text_changed,
         shortened=shortened,
         tokens=used[0],

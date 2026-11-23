@@ -48,6 +48,8 @@ const LONG: ArticleSummary = {
 	model: "gpt-5-mini",
 	created_at: "2026-11-11T10:00:00Z",
 	other_language: false,
+	detail: "medium",
+	other_detail: false,
 	text_changed: false,
 	shortened: false,
 };
@@ -59,6 +61,8 @@ const SUMMARY: ArticleSummary = {
 	model: "gpt-5-mini",
 	created_at: "2026-11-11T10:00:00Z",
 	other_language: false,
+	detail: "medium",
+	other_detail: false,
 	text_changed: false,
 	shortened: false,
 };

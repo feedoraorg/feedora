@@ -61,6 +61,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	region: "auto",
 	hour_cycle: "auto",
 	ai_output_language: "interface",
+	summary_detail: "medium",
 	automatic_summaries: false,
 	automatic_summaries_per_day: 25,
 	topic_suggestions_auto: false,

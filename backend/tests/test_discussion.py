@@ -151,6 +151,8 @@ def test_a_recorded_thread_is_summarized_and_stored(app, run, asgi_get):
         "lang": "en",
         "model": "gpt-4.1-mini",
         "other_language": False,
+        "detail": "medium",
+        "other_detail": False,
         "shortened": False,
     }
     assert {k: done["summary"][k] for k in summary} == summary

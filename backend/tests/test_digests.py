@@ -85,15 +85,16 @@ async def get(app, asgi_get, headers, path):
 def test_the_selection_keeps_one_unread_article_per_story_in_top_order(run):
     async def body(db, headers):
         first, second, ids = news(db)
-        stream = select(db, 1, None, 1, NOW)
-        source = select(db, 1, first, 1, NOW)
-        week = select(db, 1, None, 7, NOW)
+        stream = select(db, 1, None, 1, NOW, "medium")
+        source = select(db, 1, first, 1, NOW, "medium")
+        week = select(db, 1, None, 7, NOW, "medium")
         for n in range(10, 70):
             set_text(db, add_item(db, second, n, seen=ago(6)), "Texte.")
-        many = select(db, 1, None, 1, NOW)
-        return ids, stream, source, week, many
+        many = select(db, 1, None, 1, NOW, "medium")
+        long = select(db, 1, None, 1, NOW, "long")
+        return ids, stream, source, week, many, long
 
-    ids, stream, source, week, many = run(body)
+    ids, stream, source, week, many, long = run(body)
     # b leads its story (0.9), then d (0.7), then the unscored c; the read,
     # hidden and older articles are left out.
     assert [story.item_id for story in stream.stories] == [ids["b"], ids["d"], ids["c"]]
@@ -105,6 +106,9 @@ def test_the_selection_keeps_one_unread_article_per_story_in_top_order(run):
     assert len(many.stories) == 63 and many.stories[0].item_id == ids["b"]
     with_text = [n for n, story in enumerate(many.stories) if story.text]
     assert with_text[-1] == 49 and len(with_text) == 49
+    # At the long detail level, of the best 25.
+    assert len(long.stories) == 63
+    assert [n for n, story in enumerate(long.stories) if story.text][-1] == 24
     [best, climate, budget] = stream.stories
     assert (best.title, best.sources, best.date) == (
         "La loi, suite",
@@ -127,8 +131,8 @@ def test_the_days_count_by_the_date_rows_show_not_the_arrival(run):
         return (
             today,
             last_week,
-            select(db, 1, None, 1, NOW),
-            select(db, 1, None, 7, NOW),
+            select(db, 1, None, 1, NOW, "medium"),
+            select(db, 1, None, 7, NOW, "medium"),
         )
 
     today, last_week, day, week = run(body)

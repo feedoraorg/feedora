@@ -26,6 +26,8 @@ export type ArticleSummary = {
 	model: string;
 	created_at: string;
 	other_language: boolean;
+	detail: "short" | "medium" | "long";
+	other_detail: boolean;
 	text_changed: boolean;
 	shortened: boolean;
 	tokens?: number | null;
@@ -160,6 +162,8 @@ export type DiscussionSummary = {
 	model: string;
 	created_at: string;
 	other_language: boolean;
+	detail: "short" | "medium" | "long";
+	other_detail: boolean;
 	shortened: boolean;
 	tokens?: number | null;
 	cost?: number | null;
@@ -612,6 +616,7 @@ export type Settings = {
 	keep_text_days: 0 | 182 | 365 | 730;
 	audio_keep_days: 0 | 7 | 30 | 91 | 365;
 	ai_output_language: "interface" | OutputLanguage;
+	summary_detail: "short" | "medium" | "long";
 	automatic_summaries: boolean;
 	automatic_summaries_per_day: 0 | 5 | 10 | 25 | 50 | 100;
 	time_zone: string | null;
@@ -630,6 +635,7 @@ export type SettingsChange = {
 	keep_text_days?: 0 | 182 | 365 | 730 | null;
 	audio_keep_days?: 0 | 7 | 30 | 91 | 365 | null;
 	ai_output_language?: "interface" | OutputLanguage | null;
+	summary_detail?: "short" | "medium" | "long" | null;
 	automatic_summaries?: boolean | null;
 	automatic_summaries_per_day?: 0 | 5 | 10 | 25 | 50 | 100 | null;
 	time_zone?: string | null;

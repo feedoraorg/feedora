@@ -6,7 +6,7 @@ import sqlite3
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from feedora.ai.tasks import DIGEST_SECTIONS, DigestStory
+from feedora.ai.tasks import Detail, DigestStory, digest_sections
 from feedora.core.db import db_time
 from feedora.items.listing import Scope, View, score_join, sources_of, view_sql
 from feedora.items.storage import decompress
@@ -17,8 +17,9 @@ class Selection:
     articles: int
     """The unread articles found, several in a story counted each."""
     stories: list[DigestStory]
-    """The stories they make, in Top order; only the best `DIGEST_SECTIONS`
-    have their text, the others are written as headlines."""
+    """The stories they make, in Top order; only the best
+    `digest_sections(detail)` have their text, the others are written as
+    headlines."""
 
 
 def select(
@@ -27,6 +28,7 @@ def select(
     source_id: int | None,
     days: int,
     now: datetime,
+    detail: Detail,
 ) -> Selection:
     """Each story is its best-ranked article found: scored before unscored,
     then by (score, id), the unscored by (listed_at, id), as Top orders them."""
@@ -53,7 +55,7 @@ def select(
     picked = list(best.values())
     ids = [row[0] for row in picked]
     sources = sources_of(db, ids)
-    sections = ids[:DIGEST_SECTIONS]
+    sections = ids[: digest_sections(detail)]
     texts = dict(
         db.execute(
             "SELECT item_id, content_md_z FROM item_texts"

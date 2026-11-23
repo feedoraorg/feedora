@@ -44,6 +44,7 @@ from feedora.ai.summaries import (
 from feedora.ai.tasks import (
     BYTES_PER_TOKEN,
     DISCUSSION_SUMMARY,
+    Detail,
     Language,
     Prompt,
     neutralized,
@@ -51,6 +52,7 @@ from feedora.ai.tasks import (
 from feedora.auth.sessions import Session, require_session
 from feedora.core.http import Fetcher, FetchError, Purpose
 from feedora.core.problems import Problem
+from feedora.core.settings import summary_detail
 from feedora.core.sse import EventStream, event
 from feedora.core.threads import on_parsing_thread
 from feedora.items.listing import MAX_ID
@@ -154,6 +156,7 @@ async def summarize_discussion(
         target=target,
         setting=setting,
         language=output_language(db, session.user_id),
+        detail=summary_detail(db),
         confirmed=confirmed,
     )
     return EventStream(_summary_events(state, db, wanted))
@@ -171,6 +174,7 @@ class Wanted:
     target: Target
     setting: ModelSetting
     language: Language
+    detail: Detail
     confirmed: bool
 
 
@@ -191,10 +195,11 @@ async def _summary_events(
     variables = {
         "title": asked.title,
         "language": asked.language,
+        "detail": asked.detail,
         "extra_instructions": setting.extra_instructions,
     }
     empty = DISCUSSION_SUMMARY.prompt(discussion="", **variables)
-    room = setting.max_input_tokens - DISCUSSION_SUMMARY.max_output_tokens
+    room = setting.max_input_tokens - DISCUSSION_SUMMARY.output_room(asked.detail)
     discussion, shortened = trimmed(threads, room - empty.tokens)
     if not discussion:
         yield _error(limit_too_small("comments"))
@@ -215,6 +220,7 @@ async def _summary_events(
         task=DISCUSSION_SUMMARY,
         item_id=asked.item_id,
         language=asked.language,
+        detail=asked.detail,
         prompt=Prompt(prompt.text, prompt.tokens, shortened),
         prompt_hash=prompts.prompt_hash(
             DISCUSSION_SUMMARY.template, setting.extra_instructions

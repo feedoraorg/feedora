@@ -44,7 +44,11 @@ from feedora.ai.tasks import SUMMARY, answer_text
 from feedora.core.db import db_time
 from feedora.core.jobs import Pass
 from feedora.core.problems import Problem
-from feedora.core.settings import automatic_summaries, automatic_summaries_per_day
+from feedora.core.settings import (
+    automatic_summaries,
+    automatic_summaries_per_day,
+    summary_detail,
+)
 from feedora.items.extraction import plain_text
 from feedora.items.storage import decompress
 from feedora.ranking.scores import STORY_SCORE, relevance_floor
@@ -220,10 +224,12 @@ class AutoSummaryLoop:
         ).fetchone()
         target, setting = read_target(db, state.secrets, SUMMARY.model)
         language = output_language(db, user_id)
+        detail = summary_detail(db)
         prompt = SUMMARY.prompt(
             title=title,
             article=decompress(text_z),
             language=language,
+            detail=detail,
             extra_instructions=setting.extra_instructions,
             max_input_tokens=setting.max_input_tokens,
         )
@@ -232,6 +238,7 @@ class AutoSummaryLoop:
             task=SUMMARY,
             item_id=item_id,
             language=language,
+            detail=detail,
             prompt=prompt,
             prompt_hash=prompts.prompt_hash(
                 SUMMARY.template, setting.extra_instructions

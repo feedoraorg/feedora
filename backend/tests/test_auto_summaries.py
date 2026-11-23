@@ -109,8 +109,9 @@ def test_the_eligible_articles_best_first_one_per_story(run, app):
         )
         french = article(db, source, 5, 0.6)
         db.execute(
-            "INSERT INTO summaries VALUES (?, 'article', 'fr', 'Résumé', 'm', 'h',"
-            " NULL, 0, '2026-11-01T10:00:00Z')",
+            "INSERT INTO summaries (item_id, kind, lang, text, model, prompt_hash,"
+            " text_hash, shortened, created_at) VALUES (?, 'article', 'fr',"
+            " 'Résumé', 'm', 'h', NULL, 0, '2026-11-01T10:00:00Z')",
             (french,),
         )
         read = article(db, source, 6, 0.95)
@@ -120,8 +121,11 @@ def test_the_eligible_articles_best_first_one_per_story(run, app):
         article(db, source, 9, 0.9, text=SHORT)
         english = article(db, source, 10, 0.9)
         db.execute(
-            "INSERT INTO summaries VALUES (?, 'article', 'en', 'Summary', 'm', 'h',"
-            " NULL, 0, '2026-11-01T10:00:00Z')",
+            # Written at another detail level: it still counts, nothing is
+            # summarized again for a new level.
+            "INSERT INTO summaries (item_id, kind, lang, detail, text, model,"
+            " prompt_hash, text_hash, shortened, created_at) VALUES (?, 'article',"
+            " 'en', 'long', 'Summary', 'm', 'h', NULL, 0, '2026-11-01T10:00:00Z')",
             (english,),
         )
         article(db, source, 11, 0.99, days=8)
@@ -307,8 +311,9 @@ def test_the_rules_hold_at_their_edges(run, app):
             "UPDATE items SET cluster_id = ? WHERE id IN (?, ?)", (done, done, sibling)
         )
         db.execute(
-            "INSERT INTO summaries VALUES (?, 'article', 'en', 'Summary', 'm', 'h',"
-            " NULL, 0, '2026-11-01T10:00:00Z')",
+            "INSERT INTO summaries (item_id, kind, lang, text, model, prompt_hash,"
+            " text_hash, shortened, created_at) VALUES (?, 'article', 'en',"
+            " 'Summary', 'm', 'h', NULL, 0, '2026-11-01T10:00:00Z')",
             (done,),
         )
         found = loop._eligible()

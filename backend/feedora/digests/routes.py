@@ -22,6 +22,7 @@ from feedora.audio.routes import AUDIO_COLUMNS, DigestAudio, digest_audio
 from feedora.auth.sessions import Session, require_session
 from feedora.core.db import db_time, transaction
 from feedora.core.problems import Problem
+from feedora.core.settings import summary_detail
 from feedora.core.sse import EventStream
 from feedora.digests.selection import Selection, select
 from feedora.items.listing import (
@@ -281,8 +282,8 @@ def _prepared(
     setting: ModelSetting,
     language: Language,
 ) -> tuple[Selection, DigestPrompt | None]:
-    """The selection and its prompt, none when it found nothing. Too small a
-    limit for one headline: LimitTooSmall, a 409."""
+    """The selection and its prompt, at the current detail level, none when it
+    found nothing. Too small a limit for one headline: LimitTooSmall, a 409."""
     scope = "the Stream, every source"
     if source is not None:
         row = db.execute(
@@ -291,7 +292,8 @@ def _prepared(
         if row is None:
             raise Problem(404, "not_found", "This source doesn't exist.")
         scope = f"the source “{unlinked(neutralized(' '.join(row[0].split())))}”"
-    found = select(db, user_id, source, days, datetime.now(UTC))
+    detail = summary_detail(db)
+    found = select(db, user_id, source, days, datetime.now(UTC), detail)
     if not found.stories:
         return found, None
     prompt = DIGEST.prompt(
@@ -299,6 +301,7 @@ def _prepared(
         days=days,
         stories=found.stories,
         language=language,
+        detail=detail,
         extra_instructions=setting.extra_instructions,
         max_input_tokens=setting.max_input_tokens,
     )

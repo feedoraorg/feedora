@@ -25,6 +25,7 @@ from pydantic import (
     ValidationError,
 )
 
+from feedora.ai.tasks import Detail
 from feedora.auth.sessions import Session, require_session
 from feedora.core.config import Config
 from feedora.core.db import transaction
@@ -131,6 +132,8 @@ class Settings(BaseModel):
     keep_text_days: KeepTextDays = 0
     audio_keep_days: AudioKeepDays = 30
     ai_output_language: AiOutputLanguage = "interface"
+    # How much summaries, discussion summaries and digests keep.
+    summary_detail: Detail = "medium"
     # Top articles summarized in the background (ai/auto_summaries.py).
     automatic_summaries: bool = False
     automatic_summaries_per_day: AutoSummariesPerDay = 25
@@ -162,6 +165,7 @@ INSTANCE_KEYS = frozenset(
         "keep_text_days",
         "audio_keep_days",
         "ai_output_language",
+        "summary_detail",
         "automatic_summaries",
         "automatic_summaries_per_day",
         "time_zone",
@@ -179,6 +183,7 @@ class SettingsChange(BaseModel):
     keep_text_days: KeepTextDays | None = None
     audio_keep_days: AudioKeepDays | None = None
     ai_output_language: AiOutputLanguage | None = None
+    summary_detail: Detail | None = None
     automatic_summaries: bool | None = None
     automatic_summaries_per_day: AutoSummariesPerDay | None = None
     time_zone: TimeZone | None = None
@@ -221,6 +226,10 @@ def keep_text_days(db: sqlite3.Connection) -> KeepTextDays:
 def audio_keep_days(db: sqlite3.Connection) -> AudioKeepDays:
     """How many days audio digests keep their MP3, 0 for Forever."""
     return _instance(db, "audio_keep_days")
+
+
+def summary_detail(db: sqlite3.Connection) -> Detail:
+    return _instance(db, "summary_detail")
 
 
 def automatic_summaries(db: sqlite3.Connection) -> bool:
