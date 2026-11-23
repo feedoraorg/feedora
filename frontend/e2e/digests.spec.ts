@@ -326,6 +326,102 @@ test("New digest opens the dialog, which writes from the Stream", async ({
 	expect(sent.writes).toEqual([{ source: null, days: 1, confirmed: false }]);
 });
 
+/** Answers the next digest write with its first half, then waits for
+    `finishDigest()` in the page to send the rest. */
+async function holdWrite(page: Page) {
+	const text = stream(DIGEST);
+	const cut = text.indexOf("\n\n") + 2;
+	await page.addInitScript(
+		([first, rest]) => {
+			const fetched = window.fetch;
+			window.fetch = (input, init) => {
+				const url = new URL(String(input), location.href);
+				if (url.pathname !== "/api/digests" || init?.method !== "POST")
+					return fetched(input, init);
+				const encoder = new TextEncoder();
+				const body = new ReadableStream({
+					start(controller) {
+						controller.enqueue(encoder.encode(first));
+						Object.assign(window, {
+							finishDigest: () => {
+								controller.enqueue(encoder.encode(rest));
+								controller.close();
+							},
+						});
+					},
+				});
+				return Promise.resolve(
+					new Response(body, {
+						headers: { "content-type": "text/event-stream" },
+					}),
+				);
+			};
+		},
+		[text.slice(0, cut), text.slice(cut)],
+	);
+}
+
+test("Write closes the dialog; the text streams into the reader pane", async ({
+	page,
+	isMobile,
+}) => {
+	await serve(page);
+	await holdWrite(page);
+	// On a phone, the list shows only without an open digest.
+	await page.goto(isMobile ? "/digests" : "/digests/5");
+	await page.getByRole("button", { name: "New digest" }).click();
+	const form = page.getByRole("dialog", { name: "New digest" });
+	await form.getByRole("button", { name: /Write digest/ }).click();
+	await expect(form).toHaveCount(0);
+	// The Writing… row, selected, in place of the digest that was open.
+	await expect(page).toHaveURL("/digests");
+	if (!isMobile) {
+		const row = page
+			.getByRole("region", { name: "Digests" })
+			.getByRole("link", { name: /Writing…/ });
+		await expect(row).toHaveAttribute("aria-current", "page");
+		await expect(row).toContainText("Stream (all sources) · 1 day");
+	}
+	const pane = page.getByRole("region", { name: "Digest", exact: true });
+	await expect(
+		pane.getByRole("heading", { name: "Stream (all sources) · 1 day" }),
+	).toBeVisible();
+	await expect(pane.getByText("Une journée dominée")).toBeVisible();
+	await expect(pane.getByRole("button", { name: "Stop" })).toBeVisible();
+	await expectAccessibleInBothSchemes(page);
+
+	await page.evaluate(() =>
+		(window as unknown as { finishDigest: () => void }).finishDigest(),
+	);
+	await expect(page).toHaveURL("/digests/5");
+	await expect(
+		page.getByRole("article", { name: "Le Monde · 1 day" }),
+	).toBeVisible();
+	await expect(page.getByText("Writing…")).toHaveCount(0);
+});
+
+test("Stop ends the writing, which leaves nothing behind", async ({
+	page,
+	isMobile,
+}) => {
+	await serve(page);
+	await holdWrite(page);
+	await page.goto("/digests");
+	await page.getByRole("button", { name: "New digest" }).click();
+	await page
+		.getByRole("dialog", { name: "New digest" })
+		.getByRole("button", { name: /Write digest/ })
+		.click();
+	const pane = page.getByRole("region", { name: "Digest", exact: true });
+	await pane.getByRole("button", { name: "Stop" }).click();
+	await expect(page.getByText("Writing…")).toHaveCount(0);
+	const digests = page.getByRole("region", { name: "Digests" });
+	// The list again on a phone; the first digest has the focus.
+	await expect(digests.getByRole("link").first()).toBeFocused();
+	if (!isMobile)
+		await expect(pane).toContainText("Select a digest to read it here.");
+});
+
 test("the toolbar's Mark these as read gives the focus to ⋯", async ({
 	page,
 }) => {

@@ -148,6 +148,8 @@ function Panes({ route }: { route: Route }) {
 			? shown
 			: route;
 	const sources = useSources().data;
+	// A digest being written shows in the reader pane, on a phone too.
+	const [isWriting, setWriting] = useState(false);
 	const savedSearches = useSavedSearches().data;
 	const topics = useTopics().data;
 	const status = useStatus().data;
@@ -290,7 +292,7 @@ function Panes({ route }: { route: Route }) {
 		content = (
 			<main
 				className={styles.panes}
-				data-reader={route.id === null ? "closed" : "open"}
+				data-reader={route.id === null && !isWriting ? "closed" : "open"}
 			>
 				<Suspense
 					fallback={
@@ -300,13 +302,12 @@ function Panes({ route }: { route: Route }) {
 					}
 				>
 					<DigestsPage
-						// A source's Write digest opens the dialog anew.
-						key={route.source ?? "digests"}
 						id={route.id}
 						source={route.source}
 						header={header}
 						listClassName={styles.list}
 						readerClassName={styles.reader}
+						onWriting={setWriting}
 					/>
 				</Suspense>
 			</main>

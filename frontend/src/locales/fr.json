@@ -332,6 +332,7 @@
 	"digests.write": "Écrire la synthèse",
 	"digests.writeCost": "Écrire la synthèse · ~{cost}",
 	"digests.writing": "Écriture de la synthèse…",
+	"digests.writingRow": "Rédaction…",
 	"digests.stop": "Arrêter",
 	"digests.big": "Cette synthèse lit beaucoup : environ {size}. L’écrire ?",
 	"digests.writeAnyway": "L’écrire",

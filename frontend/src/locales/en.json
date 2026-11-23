@@ -332,6 +332,7 @@
 	"digests.write": "Write digest",
 	"digests.writeCost": "Write digest · ~{cost}",
 	"digests.writing": "Writing the digest…",
+	"digests.writingRow": "Writing…",
 	"digests.stop": "Stop",
 	"digests.big": "This digest reads a lot: about {size}. Write it?",
 	"digests.writeAnyway": "Write it",

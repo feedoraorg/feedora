@@ -1,13 +1,14 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useLocale } from "react-aria-components";
+import { flushSync } from "react-dom";
 import { goBack, navigate } from "../../app/router";
 import { ApiError, api } from "../../lib/api";
 import type { Digest, DigestRow } from "../../lib/apiTypes";
 import { plural, t } from "../../lib/i18n";
 import { useMediaQuery } from "../../lib/media";
 import { formatDate } from "../../lib/time";
-import { useChatStream } from "../../lib/useChatStream";
+import { type StreamRun, useChatStream } from "../../lib/useChatStream";
 import { Button } from "../../ui/Button";
 import { Dialog, DialogActions } from "../../ui/Dialog";
 import { IconButton } from "../../ui/IconButton";
@@ -71,6 +72,9 @@ export type DigestsPageProps = {
 	header: PageHeader;
 	listClassName?: string;
 	readerClassName?: string;
+	/** Whether a digest is being written into the reader pane, which a phone
+	    then shows. */
+	onWriting?: (isWriting: boolean) => void;
 };
 
 export function DigestsPage({
@@ -79,13 +83,91 @@ export function DigestsPage({
 	header,
 	listClassName,
 	readerClassName,
+	onWriting,
 }: DigestsPageProps) {
+	const queryClient = useQueryClient();
 	const [isNew, setNew] = useState(source !== null);
+	// A source's Write digest, once more on this page.
+	useEffect(() => {
+		if (source !== null) setNew(true);
+	}, [source]);
 	const open = (isOpen: boolean) => {
 		setNew(isOpen);
 		// The source's pick is spent once the dialog closes.
 		if (!isOpen && source !== null) navigate(HOME, { replace: true });
 	};
+
+	// The digest being written: the dialog's until its text starts, then the
+	// list's Writing… row and the reader pane's (product §8).
+	const stream = useChatStream();
+	const [writing, setWriting] = useState<FormChoice | null>(null);
+	const pending = useRef<FormChoice | null>(null);
+	const shown = useRef(id);
+	shown.current = id;
+	const picked = useRef(source);
+	picked.current = source;
+	// As the dialog's closing does: the source's pick is spent.
+	const toDigest = (digestId: number | null) => {
+		if (picked.current !== null) navigate(HOME, { replace: true });
+		if (digestId !== null)
+			navigate({ view: "digests", id: digestId, source: null });
+		else if (shown.current !== null) navigate(HOME);
+	};
+	const listPane = useRef<HTMLElement>(null);
+	const run = stream.run;
+	const hasText = run?.status === "streaming" && run.text !== "";
+	useEffect(() => {
+		const choice = pending.current;
+		if (!hasText || !choice) return;
+		pending.current = null;
+		setWriting(choice);
+		setNew(false);
+		toDigest(null);
+	});
+	// Another digest opened: a failed writing is left behind.
+	useEffect(() => {
+		if (id !== null && !stream.isStreaming) setWriting(null);
+	}, [id, stream.isStreaming]);
+	useEffect(() => onWriting?.(writing !== null), [writing, onWriting]);
+	const write: Write = (choice, confirmed, onConfirm) => {
+		setWriting(null);
+		pending.current = choice;
+		stream.start("/api/digests", {
+			body: { ...choice, confirmed },
+			onConfirm: (data) => {
+				pending.current = null;
+				onConfirm(data as SummarySize);
+			},
+			onDone: (data) => {
+				const { digest } = data as { digest: Digest };
+				queryClient.setQueryData(digestKey(digest.id), digest);
+				// At once, in place of the Writing… row.
+				queryClient.setQueryData<DigestRow[]>(
+					DIGESTS_KEY,
+					(rows) => rows && [digest, ...rows.filter((r) => r.id !== digest.id)],
+				);
+				void queryClient.invalidateQueries({ queryKey: DIGESTS_KEY });
+				pending.current = null;
+				setNew(false);
+				setWriting(null);
+				if (shown.current === null) toDigest(digest.id);
+			},
+			onEnd: ({ status }) => {
+				pending.current = null;
+				if (status === "stopped") setWriting(null);
+			},
+		});
+	};
+	// Its pane gone, the focus goes to the list's first digest, which a
+	// phone shows again at once.
+	const stop = () => {
+		flushSync(() => {
+			stream.stop();
+			onWriting?.(false);
+		});
+		listPane.current?.querySelector<HTMLElement>(`.${list.link}`)?.focus();
+	};
+
 	// A phone's narrow header has room for its + only.
 	const isPhone = useMediaQuery("(width < 768px)");
 	const controls = isPhone ? (
@@ -102,42 +184,120 @@ export function DigestsPage({
 	);
 	return (
 		<>
-			<section className={listClassName} aria-label={t("view.digests")}>
+			<section
+				ref={listPane}
+				className={listClassName}
+				aria-label={t("view.digests")}
+			>
 				{header(controls)}
-				<DigestList id={id} />
+				<DigestList id={id} writing={stream.isStreaming ? writing : null} />
 			</section>
 			<section className={readerClassName} aria-label={t("digests.pane")}>
-				{id === null ? (
+				{id !== null ? (
+					<DigestView key={id} id={id} />
+				) : writing && run ? (
+					<WritingView choice={writing} run={run} onStop={stop} />
+				) : (
 					<>
 						<div className={reader.toolbar} />
 						<p className={`${reader.content} ${reader.empty}`}>
 							{t("digests.select")}
 						</p>
 					</>
-				) : (
-					<DigestView key={id} id={id} />
 				)}
 			</section>
 			<Dialog title={t("digests.new")} isOpen={isNew} onOpenChange={open}>
 				{(close) => (
-					<DigestForm source={source} onWritten={close} onCancel={close} />
+					<DigestForm
+						source={source}
+						// Its failure, until the text starts; then the reader pane's.
+						run={writing ? null : run}
+						onWrite={write}
+						onStop={stream.stop}
+						onCancel={close}
+					/>
 				)}
 			</Dialog>
 		</>
 	);
 }
 
-function DigestList({ id }: { id: number | null }) {
+type Write = (
+	choice: FormChoice,
+	confirmed: boolean,
+	onConfirm: (size: SummarySize) => void,
+) => void;
+
+/** The scope a digest being written covers, named as its row will be. */
+function useScope(choice: FormChoice): Pick<DigestRow, "source" | "days"> {
+	const found = useSources().data?.find((s) => s.id === choice.source);
+	return {
+		source: found ? { id: found.id, title: sourceName(found) } : null,
+		days: choice.days,
+	};
+}
+
+/** The digest being written, its text as it comes, and Stop; or why it
+    failed. */
+function WritingView({
+	choice,
+	run,
+	onStop,
+}: {
+	choice: FormChoice;
+	run: StreamRun;
+	onStop: () => void;
+}) {
+	const scope = useScope(choice);
+	return (
+		<>
+			<Toolbar label={t("reader.toolbar")} className={reader.toolbar}>
+				{run.status === "streaming" && (
+					<Button onPress={onStop}>{t("digests.stop")}</Button>
+				)}
+			</Toolbar>
+			<article className={reader.article} aria-label={scopeLabel(scope)}>
+				<h2 className={styles.title}>{scopeLabel(scope)}</h2>
+				{run.status === "failed" ? (
+					<p className={styles.failed} role="alert">
+						{run.error.message}
+						<SetupLinks code={run.error.code} />
+					</p>
+				) : (
+					<>
+						<p className={styles.meta}>{t("digests.writingRow")}</p>
+						<RenderedMarkdown
+							className={styles.text}
+							markdown={run.text}
+							url=""
+							lang={undefined}
+							isStreaming
+						/>
+					</>
+				)}
+			</article>
+		</>
+	);
+}
+
+function DigestList({
+	id,
+	writing,
+}: {
+	id: number | null;
+	writing: FormChoice | null;
+}) {
 	const digests = useDigests();
 	const { locale } = useLocale();
 	const timeZone = useStatus().data?.time_zone ?? "UTC";
 	if (digests.isError)
 		return <p className={list.empty}>{digests.error.message}</p>;
 	if (!digests.data) return null;
-	if (digests.data.length === 0)
+	if (digests.data.length === 0 && !writing)
 		return <p className={list.empty}>{t("digests.empty")}</p>;
 	return (
 		<ul className={list.items}>
+			{writing && <WritingRow choice={writing} isCurrent={id === null} />}
 			{digests.data.map((digest) => {
 				const read = digest.unread === 0;
 				return (
@@ -174,16 +334,39 @@ function DigestList({ id }: { id: number | null }) {
 	);
 }
 
+/** The digest being written, at the top of the list until it's done. */
+function WritingRow({
+	choice,
+	isCurrent,
+}: {
+	choice: FormChoice;
+	isCurrent: boolean;
+}) {
+	return (
+		<li className={list.row}>
+			<Link href="/digests" isCurrent={isCurrent} className={list.link}>
+				<span className={list.title} dir="auto">
+					{scopeLabel(useScope(choice))}
+				</span>
+				<span className={list.meta}>{t("digests.writingRow")}</span>
+			</Link>
+		</li>
+	);
+}
+
 function DigestForm({
 	source,
-	onWritten,
+	run,
+	onWrite,
+	onStop,
 	onCancel,
 }: {
 	source: number | null;
-	onWritten: () => void;
+	run: StreamRun | null;
+	onWrite: Write;
+	onStop: () => void;
 	onCancel: () => void;
 }) {
-	const queryClient = useQueryClient();
 	const { locale } = useLocale();
 	const listed = useSources().data;
 	const sources = listed ?? [];
@@ -197,18 +380,18 @@ function DigestForm({
 			? { ...picked, source: null }
 			: picked;
 	const estimate = useEstimate(choice);
-	const stream = useChatStream();
+	const isStreaming = run?.status === "streaming";
 	const [asking, setAsking] = useState<SummarySize | null>(null);
 	// Back to Write digest once the button that had the focus is gone.
 	const actions = useRef<HTMLDivElement>(null);
 	const [refocus, setRefocus] = useState(false);
 	useEffect(() => {
-		if (!refocus || stream.isStreaming) return;
+		if (!refocus || isStreaming) return;
 		setRefocus(false);
 		actions.current
 			?.querySelector<HTMLButtonElement>("button:last-child")
 			?.focus();
-	}, [refocus, stream.isStreaming]);
+	}, [refocus, isStreaming]);
 	const change = (next: FormChoice) => {
 		setChoice(next);
 		storeChoice(next);
@@ -219,25 +402,14 @@ function DigestForm({
 		setRefocus(true);
 	};
 	const stop = () => {
-		stream.stop();
+		onStop();
 		setRefocus(true);
 	};
 	const write = (confirmed: boolean) => {
 		setAsking(null);
-		stream.start("/api/digests", {
-			body: { ...choice, confirmed },
-			onConfirm: (data) => setAsking(data as SummarySize),
-			onDone: (data) => {
-				const { digest } = data as { digest: Digest };
-				queryClient.setQueryData(digestKey(digest.id), digest);
-				void queryClient.invalidateQueries({ queryKey: DIGESTS_KEY });
-				onWritten();
-				navigate({ view: "digests", id: digest.id, source: null });
-			},
-		});
+		onWrite(choice, confirmed, setAsking);
 	};
 	const found = estimate.data;
-	const run = stream.run;
 	return (
 		<>
 			<Select
@@ -293,7 +465,7 @@ function DigestForm({
 				</>
 			) : (
 				<div className={styles.dialogActions} ref={actions}>
-					{stream.isStreaming ? (
+					{isStreaming ? (
 						<Button autoFocus onPress={stop}>
 							{t("digests.stop")}
 						</Button>
@@ -302,7 +474,7 @@ function DigestForm({
 					)}
 					<Button
 						variant="primary"
-						isDisabled={!found?.stories || stream.isStreaming}
+						isDisabled={!found?.stories || isStreaming}
 						onPress={() => write(false)}
 					>
 						{found?.cost != null
@@ -317,14 +489,10 @@ function DigestForm({
 					<SetupLinks code={run.error.code} />
 				</p>
 			)}
-			{run?.status === "streaming" && (
-				<RenderedMarkdown
-					className={styles.text}
-					markdown={run.text || t("digests.writing")}
-					url=""
-					lang={undefined}
-					isStreaming
-				/>
+			{isStreaming && (
+				<p className={styles.muted} role="status">
+					{t("digests.writing")}
+				</p>
 			)}
 		</>
 	);
