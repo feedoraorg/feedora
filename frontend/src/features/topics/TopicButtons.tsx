@@ -1,10 +1,9 @@
 import { lazy, Suspense, useState } from "react";
 import type { Topic, TopicSuggestion } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
-import { Button } from "../../ui/Button";
 import { Dialog, DialogTrigger } from "../../ui/Dialog";
+import { IconButton } from "../../ui/IconButton";
 import { PlusIcon, SparklesIcon } from "../../ui/icons/icons";
-import { NavButton } from "../../ui/NavLink";
 import { LoadFailed } from "../settings/SettingsPage";
 import { useTopics } from "./topics";
 
@@ -39,14 +38,12 @@ function Editor({
 	);
 }
 
-/** "+ New topic" in the sidebar; the new topic's view opens once saved. */
+/** "+" beside the sidebar's Topics heading; the new topic's view opens once
+    saved. */
 export function NewTopicButton() {
 	return (
 		<DialogTrigger>
-			<Button variant="quiet">
-				<PlusIcon />
-				{t("topic.new")}
-			</Button>
+			<IconButton label={t("topic.new")} icon={<PlusIcon />} />
 			<Dialog title={t("topic.new")} isWide>
 				{(close) => <Editor close={close} />}
 			</Dialog>
@@ -102,14 +99,17 @@ export function ReviewSuggestionDialog({
 	);
 }
 
-/** "Suggest topics" in the sidebar, with the count of pending suggestions:
+/** "Suggest topics" beside the sidebar's Topics heading, with the count of
+    pending suggestions:
     shown once a text model is set up (`count` not null). */
 export function SuggestTopicsButton({ count }: { count: number }) {
 	return (
 		<DialogTrigger>
-			<NavButton icon={<SparklesIcon />} count={count}>
-				{t("suggestions.title")}
-			</NavButton>
+			<IconButton
+				label={t("suggestions.title")}
+				icon={<SparklesIcon />}
+				count={count}
+			/>
 			<Dialog title={t("suggestions.title")} isWide>
 				{(close) => (
 					<Suspense fallback={<p>{t("savedSearch.loading")}</p>}>

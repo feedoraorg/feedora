@@ -1,9 +1,21 @@
+/* As tall as its pane or drawer: the views scroll, the footer stays. */
 .sidebar {
 	display: flex;
 	flex-direction: column;
+	block-size: 100%;
+}
+
+/* The containing block of what it holds that is positioned absolutely, as
+   the panes are (Shell.module.css). */
+.views {
+	position: relative;
+	display: flex;
+	flex: 1;
+	flex-direction: column;
 	gap: var(--space-3);
-	min-block-size: 100%;
+	min-block-size: 0;
 	padding: 0 var(--space-3) var(--space-3);
+	overflow-y: auto;
 }
 
 .appName {
@@ -25,17 +37,17 @@
 	list-style: none;
 }
 
-/* One height with or without a button, which may be taller than the row,
-   so that every section starts alike. */
+/* One height with or without buttons, which may be taller than the row,
+   so that every section starts alike. The buttons sit at the end. */
 .headingRow {
 	display: flex;
 	align-items: center;
-	justify-content: space-between;
 	block-size: var(--space-6);
 	margin-block-start: var(--space-2);
 }
 
 .heading {
+	margin-inline-end: auto;
 	padding-inline: var(--space-2);
 	color: var(--color-text-muted);
 	font-size: var(--text-xs);
@@ -57,8 +69,8 @@
 }
 
 .footer {
-	margin-block-start: auto;
-	padding-block-start: var(--space-3);
+	flex: none;
+	padding: var(--space-3);
 	border-block-start: 1px solid var(--color-border);
 }
 

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import { Button, Link } from "react-aria-components";
 import styles from "./NavLink.module.css";
 
@@ -24,8 +24,15 @@ export function NavLink({
 	isCurrent = false,
 	onPress,
 }: NavLinkProps) {
+	const ref = useRef<HTMLAnchorElement>(null);
+	// The current row comes into view when its list appears or the page
+	// changes, as after a reload on a view far down a long list.
+	useEffect(() => {
+		if (isCurrent) ref.current?.scrollIntoView({ block: "nearest" });
+	}, [isCurrent]);
 	return (
 		<Link
+			ref={ref}
 			href={href}
 			onPress={onPress}
 			aria-current={isCurrent ? "page" : undefined}

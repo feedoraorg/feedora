@@ -50,6 +50,8 @@ export type IconButtonProps = Omit<
 		    than the eye does, such as the article a button in a list acts
 		    on. */
 		tooltip?: string;
+		/** Shown beside the icon when above 0, and read after the label. */
+		count?: number;
 		ref?: Ref<HTMLButtonElement>;
 	};
 
@@ -60,12 +62,18 @@ export function IconButton({
 	tooltip,
 	icon,
 	shortcut,
+	count = 0,
 	...props
 }: IconButtonProps) {
 	return (
 		<WithTooltip label={tooltip ?? label} shortcut={shortcut}>
-			<AriaButton {...props} aria-label={label} className={styles.button}>
+			<AriaButton
+				{...props}
+				aria-label={count > 0 ? `${label} ${count}` : label}
+				className={styles.button}
+			>
 				{icon}
+				{count > 0 && <span className={styles.count}>{count}</span>}
 			</AriaButton>
 		</WithTooltip>
 	);

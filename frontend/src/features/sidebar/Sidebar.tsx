@@ -103,7 +103,7 @@ export function Sidebar({
 	);
 
 	// A section of named views, alphabetical as the API sends them, shown once
-	// one exists or with a way to `add` one (list items).
+	// one exists or with a way to `add` one (buttons beside the heading).
 	const named = (
 		view: "topic" | "saved",
 		heading: string,
@@ -116,6 +116,7 @@ export function Sidebar({
 			<>
 				<div className={styles.headingRow}>
 					<h2 className={styles.heading}>{heading}</h2>
+					{add}
 				</div>
 				<ul className={styles.list}>
 					{views.map(({ id, name }) => (
@@ -133,121 +134,83 @@ export function Sidebar({
 							</NavLink>
 						</li>
 					))}
-					{add}
 				</ul>
 			</>
 		);
 
 	return (
 		<nav aria-label={t("pane.sidebar")} className={styles.sidebar}>
-			<p className={styles.appName}>{t("app.name")}</p>
-			<SearchField
-				autoFocus={autoFocusSearch}
-				label={t("search.label")}
-				placeholder={t("search.placeholder")}
-				value={query}
-				maxLength={MAX_QUERY}
-				onChange={(value) => {
-					setQuery(value);
-					clearTimeout(typing.current);
-					// From another view, once there are words to search.
-					if (isSearchAsYouType && (route.view === "search" || value.trim())) {
-						// Not once another page or article has opened meanwhile.
-						const at = location.href;
-						typing.current = setTimeout(() => {
-							if (location.href === at) search(value);
-						}, TYPING_PAUSE);
-					}
-				}}
-				onSubmit={(value) => {
-					clearTimeout(typing.current);
-					if (!value.trim() && route.view !== "search") return;
-					search(value);
-					onNavigate?.();
-				}}
-			/>
-			<ul className={styles.list}>
-				{link(
-					{ view: "stream", itemId: null },
-					<InboxIcon />,
-					<span>{t("view.stream")}</span>,
-					status?.unread.stream,
-				)}
-				{link(
-					{ view: "starred", itemId: null },
-					<StarIcon />,
-					<span>{t("view.starred")}</span>,
-					status?.starred,
-				)}
-				{link(
-					{ view: "digests", id: null, source: null },
-					<NewspaperIcon />,
-					<span>{t("view.digests")}</span>,
-				)}
-			</ul>
-			{named(
-				"topic",
-				t("sidebar.topics"),
-				topics,
-				<TagIcon />,
-				status?.unread.topics,
-				<>
-					<li>
-						<NewTopicButton />
-					</li>
-					{status?.topic_suggestions != null && (
-						<li>
-							<SuggestTopicsButton count={status.topic_suggestions} />
-						</li>
-					)}
-				</>,
-			)}
-			{named(
-				"saved",
-				t("sidebar.savedSearches"),
-				savedSearches,
-				<SearchIcon />,
-				status?.unread.saved,
-			)}
-			<div className={styles.headingRow}>
-				<h2 className={styles.heading}>{t("sidebar.sources")}</h2>
-				<IconButton
-					label={t("sources.refreshAll")}
-					icon={<RefreshIcon />}
-					shortcut="refreshAll"
-					onPress={refreshAll}
+			<div className={styles.views}>
+				<p className={styles.appName}>{t("app.name")}</p>
+				<SearchField
+					autoFocus={autoFocusSearch}
+					label={t("search.label")}
+					placeholder={t("search.placeholder")}
+					value={query}
+					maxLength={MAX_QUERY}
+					onChange={(value) => {
+						setQuery(value);
+						clearTimeout(typing.current);
+						// From another view, once there are words to search.
+						if (
+							isSearchAsYouType &&
+							(route.view === "search" || value.trim())
+						) {
+							// Not once another page or article has opened meanwhile.
+							const at = location.href;
+							typing.current = setTimeout(() => {
+								if (location.href === at) search(value);
+							}, TYPING_PAUSE);
+						}
+					}}
+					onSubmit={(value) => {
+						clearTimeout(typing.current);
+						if (!value.trim() && route.view !== "search") return;
+						search(value);
+						onNavigate?.();
+					}}
 				/>
-			</div>
-			<ul className={styles.list}>
-				{sources.filter(isListed).map((source) => {
-					const state = sourceState(source, now);
-					const StateIcon = state && STATE_ICONS[state];
-					return (
-						<li key={source.id}>
-							<NavLink
-								href={routeUrl({ view: "source", id: source.id, itemId: null })}
-								icon={<SourceIcon kind={source.kind} src={source.icon_url} />}
-								count={counts.get(source.id)}
-								isCurrent={route.view === "source" && route.id === source.id}
-								onPress={onNavigate}
-							>
-								<span dir="auto" title={sourceName(source)}>
-									{sourceName(source)}
-								</span>
-								{StateIcon && (
-									<span
-										role="img"
-										aria-label={t(`source.${state}`)}
-										className={styles.state}
-									>
-										<StateIcon />
-									</span>
-								)}
-							</NavLink>
-						</li>
-					);
-				})}
-				<li>
+				<ul className={styles.list}>
+					{link(
+						{ view: "stream", itemId: null },
+						<InboxIcon />,
+						<span>{t("view.stream")}</span>,
+						status?.unread.stream,
+					)}
+					{link(
+						{ view: "starred", itemId: null },
+						<StarIcon />,
+						<span>{t("view.starred")}</span>,
+						status?.starred,
+					)}
+					{link(
+						{ view: "digests", id: null, source: null },
+						<NewspaperIcon />,
+						<span>{t("view.digests")}</span>,
+					)}
+				</ul>
+				{named(
+					"topic",
+					t("sidebar.topics"),
+					topics,
+					<TagIcon />,
+					status?.unread.topics,
+					<>
+						{status?.topic_suggestions != null && (
+							<SuggestTopicsButton count={status.topic_suggestions} />
+						)}
+						<NewTopicButton />
+					</>,
+				)}
+				{named(
+					"saved",
+					t("sidebar.savedSearches"),
+					savedSearches,
+					<SearchIcon />,
+					status?.unread.saved,
+				)}
+				<div className={styles.headingRow}>
+					<h2 className={styles.heading}>{t("sidebar.sources")}</h2>
 					<AddSourceButton
 						onAdded={(source) => {
 							navigate({ view: "source", id: source.id, itemId: null });
@@ -256,8 +219,48 @@ export function Sidebar({
 						// The drawer closes, so that Open on the notice shows the page.
 						onSaved={() => onNavigate?.()}
 					/>
-				</li>
-			</ul>
+					<IconButton
+						label={t("sources.refreshAll")}
+						icon={<RefreshIcon />}
+						shortcut="refreshAll"
+						onPress={refreshAll}
+					/>
+				</div>
+				<ul className={styles.list}>
+					{sources.filter(isListed).map((source) => {
+						const state = sourceState(source, now);
+						const StateIcon = state && STATE_ICONS[state];
+						return (
+							<li key={source.id}>
+								<NavLink
+									href={routeUrl({
+										view: "source",
+										id: source.id,
+										itemId: null,
+									})}
+									icon={<SourceIcon kind={source.kind} src={source.icon_url} />}
+									count={counts.get(source.id)}
+									isCurrent={route.view === "source" && route.id === source.id}
+									onPress={onNavigate}
+								>
+									<span dir="auto" title={sourceName(source)}>
+										{sourceName(source)}
+									</span>
+									{StateIcon && (
+										<span
+											role="img"
+											aria-label={t(`source.${state}`)}
+											className={styles.state}
+										>
+											<StateIcon />
+										</span>
+									)}
+								</NavLink>
+							</li>
+						);
+					})}
+				</ul>
+			</div>
 			<ul className={`${styles.list} ${styles.footer}`}>
 				{link(
 					{ view: "settings", section: "" },

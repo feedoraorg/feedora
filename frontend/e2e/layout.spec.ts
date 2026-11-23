@@ -206,6 +206,45 @@ test("a long source name ends in an ellipsis, its full name on hover", async ({
 	}
 });
 
+test("with many sources, the footer stays in view and the current row shows", async ({
+	page,
+	isMobile,
+}) => {
+	const many = Array.from({ length: 60 }, (_, n) =>
+		source(n + 1, `Source ${String(n + 1).padStart(2, "0")}`),
+	);
+	await serveStatus(page, {}, many);
+	// A reload on a source far down the list.
+	await page.goto("/source/55");
+	await expect(page.getByRole("main")).toBeVisible();
+	if (isMobile) {
+		await page.getByRole("button", { name: "Show sidebar" }).click();
+	}
+	const nav = sidebar(page);
+	await expect(nav.getByRole("link", { name: "Source 55" })).toBeInViewport({
+		ratio: 1,
+	});
+	await expect(
+		nav.getByRole("link", { name: "Source 01" }),
+	).not.toBeInViewport();
+	// Settings and System stay reachable, and the lists scroll above them.
+	await expect(nav.getByRole("link", { name: "Settings" })).toBeInViewport({
+		ratio: 1,
+	});
+	await expect(nav.getByRole("link", { name: "System" })).toBeInViewport({
+		ratio: 1,
+	});
+	// The buttons that add are in the heading rows, not after the last row.
+	await nav.getByRole("link", { name: "Stream" }).scrollIntoViewIfNeeded();
+	await expect(nav.getByRole("button", { name: "New topic" })).toBeInViewport();
+	await expect(
+		nav.getByRole("button", { name: "Add source" }),
+	).toBeInViewport();
+	await expect(nav.getByRole("link", { name: "Settings" })).toBeInViewport({
+		ratio: 1,
+	});
+});
+
 test("a sidebar link opens its view without reloading", async ({ page }) => {
 	await page.setViewportSize({ width: WIDTHS.desktop, height: 800 });
 	await open(page);
