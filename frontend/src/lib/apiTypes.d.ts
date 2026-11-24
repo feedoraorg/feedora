@@ -540,6 +540,7 @@ export type ProposedFeed = {
 	source?: KnownSource | null;
 	same_as?: number[];
 	count: number;
+	untitled?: number;
 	fields: ("date" | "author" | "summary")[];
 	has_next: boolean;
 	headlines: feedora__sources__analysis__Headline[];

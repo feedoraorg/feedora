@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 import httpx2
 import pytest
 from test_digests import set_up_model
-from test_discovery import GOOD, PAGE
+from test_discovery import GOOD, PAGE, card
 from test_summaries import chunks
 
 from feedora.core.db import transaction
@@ -169,6 +169,22 @@ def test_an_analysis_proposes_what_its_rules_find_on_the_page(app, run, send, di
 
 
 RULES = ("item", "link", "title", "date", "author", "summary", "next")
+
+
+def test_a_list_says_how_many_headlines_fell_back_to_an_address(app, run, discover):
+    handler, _ = model(answer(GOOD))
+    page = PAGE.replace(card(2), card(2, title=False)).replace(
+        card(5), card(5, title=False)
+    )
+
+    async def body(db, headers):
+        set_up_model(app, handler)
+        return await discover(headers)
+
+    _, proposal = run(body, {URL: httpx2.Response(200, content=page, headers=HTML)})
+    [feed] = proposal["result"]["feeds"]
+    assert (feed["count"], feed["untitled"]) == (6, 2)
+    assert feed["headlines"][1]["title"] == "news.example.com/a/2"
 
 
 def test_the_model_gets_the_address_with_its_query_values_hidden(app, run, discover):

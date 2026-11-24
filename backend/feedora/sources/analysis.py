@@ -44,6 +44,7 @@ from feedora.items.access import answer_blocked, challenge_page
 from feedora.items.extraction import fetch_page
 from feedora.items.storage import Entry
 from feedora.sources.discovery import Checked, Feed, checked, sources_of
+from feedora.sources.rss import untitled
 from feedora.sources.rules import PageTooLarge, Rules
 from feedora.sources.skeleton import NeedsBrowser, Skeleton, shown_address, skeleton
 from feedora.sources.web import page_rules
@@ -93,6 +94,9 @@ class ProposedFeed(BaseModel):
     # that at least one has, whether the list goes on a next page, its first
     # headlines and what two of its articles' pages give.
     count: int
+    # How many of its articles took their address as headline: the rules
+    # found no title for them.
+    untitled: int = 0
     fields: list[Literal["date", "author", "summary"]]
     has_next: bool
     headlines: list[Headline]
@@ -331,6 +335,7 @@ async def _proposed(fetcher: Fetcher, feed: Feed, page: Fetched) -> ProposedFeed
         pattern=feed.pattern,
         rules=_written(feed.rules),
         count=len(entries),
+        untitled=sum(1 for e in entries if e.title == untitled(None, e.url)),
         fields=[
             name
             for name, has in (

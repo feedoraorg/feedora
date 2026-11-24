@@ -82,6 +82,25 @@ def test_a_date_without_a_time_or_in_words():
     assert guest.author is None and guest.content is None
 
 
+def test_a_date_that_starts_the_text_beside_the_link():
+    """SQLite's `<h3>2026-10-16 - <a>Version 3.54.1</a></h3>`, GnuPG's
+    "(2024-12-06)"; a number that isn't a day gives none."""
+    page = (
+        "<div><h3>2026-10-16 - <a href='/a'>Version 3.54.1</a></h3>"
+        "<h3>(2024-12-06) <a href='/b'>GnuPG 2.5.2</a></h3>"
+        "<h3>2026-13-40 - <a href='/c'>C</a></h3>"
+        "<h3>Released 2026-10-16 <a href='/d'>D</a></h3></div>"
+    )
+    found = listing(page, Rules(item="//h3", link="./a", date="./text()[1]"))
+
+    assert [entry.published_at for entry in found.entries] == [
+        datetime(2026, 10, 16, tzinfo=UTC),
+        datetime(2024, 12, 6, tzinfo=UTC),
+        None,
+        None,
+    ]
+
+
 def test_an_rfc_2822_date():
     page = (
         "<ul><li><a href='/a'>A</a><i>Mon, 23 Nov 2026 10:00:00 GMT</i></li>"

@@ -477,9 +477,25 @@ def _link_text(item: HtmlElement, raw: str | None) -> str:
     return ""
 
 
+_LEADING_DATE = re.compile(r"[\s(\[]*(\d{4}-\d{2}-\d{2})(?![\d:T])")
+
+
+def _leading_date(text: str) -> datetime | None:
+    """The `YYYY-MM-DD` day a text starts with, after a bracket, if any."""
+    match = _LEADING_DATE.match(text)
+    if match is None:
+        return None
+    try:
+        return datetime.fromisoformat(match[1])
+    except ValueError:
+        return None
+
+
 def _date(text: str) -> datetime | None:
     """A date written as ISO 8601 (a `datetime` attribute) or RFC 2822, in
-    UTC; one without a zone is taken as UTC. Dates in words are not read."""
+    UTC; one without a zone is taken as UTC. A text that starts with a
+    `YYYY-MM-DD` date, as a "date - title" heading does, gives that day.
+    Dates in words are not read."""
     if not text:
         return None
     try:
@@ -488,7 +504,9 @@ def _date(text: str) -> datetime | None:
         try:
             found = parsedate_to_datetime(text)
         except ValueError:
-            return None
+            found = _leading_date(text)
+            if found is None:
+                return None
     if found.tzinfo is None:
         return found.replace(tzinfo=UTC)
     try:

@@ -149,9 +149,21 @@ def test_names_are_one_clipped_line_and_lists_are_capped():
     assert len(found.feeds) == 5 and len(found.other) == 10
     first = found.feeds[0]
     assert first is not None
-    assert first.name.startswith("A name x") and len(first.name) == 100
-    assert len(first.pattern) == 200
+    # Cut at a word, else at the length, with "…".
+    assert first.name == "A name…"
+    assert first.pattern == "p" * 199 + "…"
+    assert found.feeds[3] is not None and found.feeds[3].name == GOOD["name"]
     assert found.feeds[1] is None and found.feeds[2] is None
+
+
+def test_a_pattern_is_cut_at_a_word():
+    words = " ".join(["Each card is shown as a hero block on desktop"] * 6)
+    found = FEED_DISCOVERY.parse(answer({**GOOD, "pattern": words}))
+    feed = found.feeds[0]
+
+    assert feed is not None and len(feed.pattern) <= 200
+    cut = feed.pattern.removesuffix("…")
+    assert words.startswith(cut) and words[len(cut)] == " "
 
 
 def test_a_list_the_rules_find_is_kept_with_what_they_found():

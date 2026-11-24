@@ -234,6 +234,8 @@
 	"discovery.undated.one": "Pas de dates : son article arrivera comme nouveau.",
 	"discovery.undated.other": "Pas de dates : les {count} articles arriveront tous comme nouveaux.",
 	"discovery.content.page": "Texte complet des articles",
+	"discovery.untitled.one": "{count} article n'a pas de titre à lui : son adresse est affichée.",
+	"discovery.untitled.other": "{count} articles n'ont pas de titre à eux : leur adresse est affichée.",
 	"discovery.content.none": "Titre seulement",
 	"discovery.content.paywall": "Articles réservés aux abonnés : le site n'en donne qu'une partie",
 	"discovery.rules": "Règles",

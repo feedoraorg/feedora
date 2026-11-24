@@ -934,8 +934,13 @@ _INVISIBLE = regex.compile(r"[\p{Cc}\p{Cf}\p{Cs}]")
 
 def _shown(text: str, length: int) -> str:
     """A model's line as the app shows it: one line of plain text, without
-    control and invisible characters, clipped."""
-    return _INVISIBLE.sub("", _one_line(text))[:length].rstrip()
+    control and invisible characters, cut at a word with "…" when longer
+    than `length`."""
+    shown = _INVISIBLE.sub("", _one_line(text)).strip()
+    if len(shown) <= length:
+        return shown
+    cut = shown.rfind(" ", 0, length)
+    return shown[: cut if cut > 0 else length - 1].rstrip(" ,;:") + "…"
 
 
 SUMMARY = _Summary()

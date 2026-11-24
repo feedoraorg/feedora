@@ -30,8 +30,9 @@ For each list, give:
   of this list and nothing else: the smallest element that holds the
   article's link and, when shown, its title, date, author and summary.
 - "link": from the item, the <a> element that leads to the article.
-- "title": from the item, the element that holds the title; null when the
-  link's text is the title.
+- "title": from the item, the element that holds the title; null only when
+  the link's text is the title. Give it whenever the link's text isn't the
+  headline, such as an empty link laid over a card or a label ("Featured").
 - "date": from the item, the date as ISO 8601 or RFC 2822, most often a
   datetime attribute; null when the item has none, since a date in words
   can't be read.

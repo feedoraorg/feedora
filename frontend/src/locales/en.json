@@ -235,6 +235,8 @@
 	"discovery.undated.other": "No dates: all {count} articles will arrive as new.",
 	"discovery.content.page": "Full article text",
 	"discovery.content.none": "Title only",
+	"discovery.untitled.one": "{count} article has no headline of its own: its address is shown.",
+	"discovery.untitled.other": "{count} articles have no headline of their own: their address is shown.",
 	"discovery.content.paywall": "Subscriber articles: the site gives only part of them",
 	"discovery.rules": "Rules",
 	"discovery.others": "Other pages of this site that may list articles:",

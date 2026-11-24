@@ -9,7 +9,7 @@ import type {
 	SavedPage,
 	Source,
 } from "../../lib/apiTypes";
-import { t } from "../../lib/i18n";
+import { plural, t } from "../../lib/i18n";
 import { timeAgo } from "../../lib/time";
 import { Button } from "../../ui/Button";
 import { DialogActions } from "../../ui/Dialog";
@@ -326,6 +326,13 @@ function Card({
 					</li>
 				))}
 			</ul>
+			{feed.untitled ? (
+				<p className={styles.help}>
+					{plural("discovery.untitled", feed.untitled, {
+						count: feed.untitled.toLocaleString(locale),
+					})}
+				</p>
+			) : null}
 			<p className={styles.help}>{contentLine(feed.samples)}</p>
 			<Disclosure title={t("discovery.rules")}>
 				<dl className={styles.rules}>

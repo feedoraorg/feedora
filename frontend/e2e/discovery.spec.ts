@@ -82,6 +82,7 @@ const FOUND = proposal({
 				pattern: "Each column is a list item of the opinion box.",
 				rules: { item: "//aside//li", link: "./a" },
 				count: 4,
+				untitled: 1,
 				fields: [],
 				has_next: false,
 				headlines: [
@@ -221,6 +222,11 @@ test("finds the articles of a page without a feed and adds a list", async ({
 	// The opinion box has no dates: its back catalogue would all be new.
 	await expect(
 		dialog.getByText("No dates: all 4 articles will arrive as new."),
+	).toBeVisible();
+	await expect(
+		dialog.getByText(
+			"1 article has no headline of its own: its address is shown.",
+		),
 	).toBeVisible();
 	await expect(dialog.getByText("Used 14,200 tokens · $0.05")).toBeVisible();
 	await card.getByRole("button", { name: "Rules" }).click();
