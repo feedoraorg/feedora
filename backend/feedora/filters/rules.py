@@ -32,7 +32,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from feedora.core.problems import Problem
 from feedora.items.storage import Entry
 from feedora.items.urls import url_key
-from feedora.sources.kinds import Kind
+from feedora.sources.kinds import FetchedKind
 
 log = logging.getLogger(__name__)
 
@@ -100,7 +100,7 @@ class Scope(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    kinds: Annotated[list[Kind], Field(max_length=len(get_args(Kind)))]
+    kinds: Annotated[list[FetchedKind], Field(max_length=len(get_args(FetchedKind)))]
     sources: Annotated[list[Annotated[int, Field(ge=1)]], Field(max_length=1000)]
 
     def covers(self, source_id: int, kind: str) -> bool:

@@ -331,3 +331,22 @@ test("Saved pages can only be renamed or deleted", async ({ page }) => {
 	await expect(dialog.getByText("Article text")).toHaveCount(0);
 	await expect(dialog).not.toContainText("feedora:pages");
 });
+
+test("a web page keeps its address and reads its articles' pages", async ({
+	page,
+}) => {
+	await serveSource(
+		page,
+		source({ kind: "web", url: "https://news.example.com/latest" }),
+	);
+	const dialog = await openDetails(page);
+	await expect(dialog).toContainText("Web page");
+	await expect(dialog).toContainText("https://news.example.com/latest");
+	await expect(dialog.getByRole("button", { name: "Edit URL" })).toHaveCount(0);
+	await expect(dialog.getByText("Article text", { exact: true })).toHaveCount(
+		0,
+	);
+	for (const name of ["Fetch now", "Pause", "Delete"]) {
+		await expect(dialog.getByRole("button", { name })).toBeVisible();
+	}
+});

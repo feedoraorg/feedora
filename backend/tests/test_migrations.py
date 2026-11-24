@@ -541,3 +541,59 @@ def test_upgrade_allows_the_feed_discovery_setting(tmp_path, db, migrations):
         db.writer.execute("INSERT INTO ai_models (kind) VALUES ('other')")
     indexes = {row[1] for row in db.writer.execute("PRAGMA index_list(ai_models)")}
     assert "ai_models_provider_id" in indexes
+
+
+def test_upgrade_allows_web_sources_and_their_rules(tmp_path, db, migrations):
+    for path in sorted(MIGRATIONS_DIR.glob("*.sql"))[:35]:
+        add(migrations, path.name, path.read_text())
+    migrate(db.writer, tmp_path / "backups", migrations)
+    db.writer.execute(
+        "INSERT INTO sources (id, kind, url, title, custom_title, etag, created_at,"
+        " as_browser) VALUES (1, 'rss', 'https://e.com/feed', 'Feed', 'Mine',"
+        " 'v1', '2026-11-01T10:00:00Z', 1)"
+    )
+    db.writer.execute(
+        "INSERT INTO items (id, url, url_key, title, first_seen_at, listed_at,"
+        " cluster_id) VALUES (1, 'https://e.com/1', 'e.com/1', 'A',"
+        " '2026-11-01T10:00:00Z', '2026-11-01T10:00:00Z', 1)"
+    )
+    db.writer.execute(
+        "INSERT INTO item_sources (item_id, source_id, guid, first_seen_at)"
+        " VALUES (1, 1, 'g1', '2026-11-01T10:00:00Z')"
+    )
+    with pytest.raises(sqlite3.IntegrityError):
+        db.writer.execute(
+            "INSERT INTO sources (kind, url, title, created_at)"
+            " VALUES ('web', 'https://e.com/news', 'News', '2026-11-01T10:00:00Z')"
+        )
+
+    migrate(db.writer, tmp_path / "backups")
+
+    assert db.writer.execute(
+        "SELECT kind, url, custom_title, etag, status, as_browser FROM sources"
+    ).fetchall() == [("rss", "https://e.com/feed", "Mine", "v1", "active", 1)]
+    assert db.writer.execute(
+        "SELECT item_id, source_id FROM item_sources"
+    ).fetchall() == [(1, 1)]
+    db.writer.execute(
+        "INSERT INTO sources (id, kind, url, title, created_at)"
+        " VALUES (2, 'web', 'https://e.com/news', 'News', '2026-11-01T10:00:00Z')"
+    )
+    db.writer.execute(
+        "INSERT INTO source_rules (source_id, rules_json, pattern, model,"
+        " prompt_hash, created_at, baseline_items)"
+        " VALUES (2, '{}', 'p', 'm', 'h', '2026-11-01T10:00:00Z', 4)"
+    )
+    db.writer.execute("DELETE FROM sources WHERE id = 2")
+    assert db.writer.execute("SELECT count(*) FROM source_rules").fetchone() == (0,)
+    # Still one Saved pages source at most.
+    for _ in range(2):
+        try:
+            db.writer.execute(
+                "INSERT INTO sources (kind, url, title, created_at) VALUES"
+                " ('pages', 'feedora:pages', 'Saved pages', '2026-11-01T10:00:00Z')"
+            )
+        except sqlite3.IntegrityError:
+            break
+    else:
+        pytest.fail("Two Saved pages sources were stored")

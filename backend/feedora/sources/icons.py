@@ -27,8 +27,8 @@ from feedora.core.db import db_time
 from feedora.core.http import Fetched, Fetcher, FetchError, Purpose, same_site
 from feedora.core.jobs import Pass
 from feedora.core.threads import on_parsing_thread
-from feedora.sources.kinds import Kind, SourceError, SourceKind, is_web
-from feedora.sources.registry import BY_NAME, KINDS
+from feedora.sources.kinds import FetchedKind, SourceError, SourceKind, is_web
+from feedora.sources.registry import BY_NAME
 from feedora.sources.rss import decode
 
 # The job's name, which Add and a new URL wake.
@@ -206,14 +206,14 @@ async def _icon_at(fetcher: Fetcher, url: str, as_browser: bool) -> Icon | None:
 @dataclass(frozen=True)
 class _Due:
     id: int
-    kind: Kind
+    kind: FetchedKind
     url: str
     as_browser: bool
 
 
 # The kinds whose sources have an icon of their own, and the sources whose
 # icon is looked for: gone ones are not.
-_WITH_ICONS = tuple(kind.name for kind in KINDS if kind.site_icons)
+_WITH_ICONS = tuple(kind.name for kind in BY_NAME.values() if kind.site_icons)
 _SEARCHED = f"status != 'gone' AND kind IN ({', '.join('?' * len(_WITH_ICONS))})"
 
 

@@ -1,0 +1,266 @@
+"""The `web` kind: a page that lists articles and has no feed, read with the
+rules an AI model wrote once for it (`rules.py`). No model is called here.
+
+A pasted URL never gives a `web` source: one is stored with its rules once an
+analysis of the page was approved. Each fetch asks the page as a page,
+conditionally, and reads its articles with the rules. When every article of
+the page is new and the source has articles already, the list moved on by
+more than a page since the last fetch: its next pages are read too, until one
+holds a known article, `MAX_PAGES` at most.
+"""
+
+import hashlib
+import sqlite3
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from urllib.parse import urlsplit
+
+from trafilatura.utils import load_html
+
+from feedora.core.db import db_time
+from feedora.core.http import (
+    REFUSED,
+    Fetched,
+    Fetcher,
+    FetchError,
+    Purpose,
+    mask_url,
+    same_site,
+)
+from feedora.core.threads import on_parsing_thread
+from feedora.items.urls import url_key
+from feedora.sources import rules
+from feedora.sources.kinds import (
+    Feed,
+    FeedLink,
+    FetchedKind,
+    NotAFeed,
+    Polled,
+    UnsupportedUrl,
+)
+from feedora.sources.rss import MAX_ENTRIES
+from feedora.sources.rules import Listing, PageTooLarge, RuleError, Rules
+
+MAX_PAGES = 3
+NAME: FetchedKind = "web"
+
+
+class Web:
+    name = NAME
+    default_icon = "globe"
+    site_icons = True
+    posts_own_text = False
+
+    def accepts(self, url: str) -> bool:
+        """Never: a page becomes a source through its analysis, not by its
+        address alone."""
+        return False
+
+    async def discover(self, fetcher: Fetcher, url: str) -> Feed | list[FeedLink]:
+        raise UnsupportedUrl(f"{mask_url(url)} is read with rules, not as a feed")
+
+    async def fetch(
+        self,
+        fetcher: Fetcher,
+        url: str,
+        headers: Mapping[str, str] | None = None,
+        as_browser: bool = False,
+    ) -> Polled:
+        """The page alone, which names no site or icon of its own: its
+        articles are read by `poll`, with the source's rules."""
+        fetched = await _get(fetcher, url, headers, as_browser)
+        return Polled(fetched, None, moved_to=fetched.moved_to)
+
+    def opml_url(self, url: str) -> str:
+        return url
+
+    def source_key(self, url: str) -> str:
+        """The page, whatever its rules: `same_list` tells two lists of one
+        page apart."""
+        try:
+            return url_key(url)
+        except ValueError as error:
+            raise UnsupportedUrl(f"{mask_url(url)} is not a web address") from error
+
+
+WEB = Web()
+
+
+@dataclass(frozen=True)
+class Known:
+    """What a source holds already, which decides whether a fetch reads the
+    list's next pages."""
+
+    any: bool
+    """Whether the source has an article."""
+    has: Callable[[str], bool]
+    """Whether it has the article with this guid."""
+
+
+async def poll(
+    fetcher: Fetcher,
+    url: str,
+    found: Rules,
+    known: Known,
+    headers: Mapping[str, str] | None = None,
+    as_browser: bool = False,
+) -> Polled:
+    """One fetch of a `web` source. Raises FetchError when no response came,
+    NotAFeed when the page can't be read with the rules."""
+    fetched = await _get(fetcher, url, headers, as_browser)
+    # A source keeps its address, wherever the page moved: the rules were
+    # written for it, and a move may lead to a page without any article.
+    if not 200 <= fetched.status < 300:
+        return Polled(fetched, None)
+    listing = await _listing(fetched, found, url)
+    entries = {entry.guid: entry for entry in listing.entries}
+    seen = {fetched.url}
+    for _ in range(MAX_PAGES - 1):
+        behind = known.any and listing.entries
+        if not behind or any(known.has(entry.guid) for entry in listing.entries):
+            break
+        # A list goes on within its site, and never in a circle.
+        more = listing.next_url
+        if more is None or more in seen or not same_site(more, fetched.url):
+            break
+        seen.add(more)
+        try:
+            page = await _get(fetcher, more, None, fetched.as_browser)
+            # A redirect off the site ends the list as a link off it does.
+            if not 200 <= page.status < 300 or not same_site(page.url, fetched.url):
+                break
+            listing = await _listing(page, found, more)
+        except (FetchError, NotAFeed):
+            # A catch-up is a best effort: what the pages before gave is
+            # stored, and the articles further back are not asked for again.
+            break
+        for entry in listing.entries:
+            entries.setdefault(entry.guid, entry)
+    feed = Feed(
+        url=url,
+        title=urlsplit(fetched.url).hostname or url,
+        entries=tuple(entries.values())[:MAX_ENTRIES],
+    )
+    return Polled(fetched, feed)
+
+
+async def _get(
+    fetcher: Fetcher, url: str, headers: Mapping[str, str] | None, as_browser: bool
+) -> Fetched:
+    return await fetcher.fetch(
+        url, Purpose.PAGE, headers, as_browser=as_browser, or_browser=REFUSED
+    )
+
+
+async def _listing(fetched: Fetched, found: Rules, url: str) -> Listing:
+    if fetched.pdf:
+        raise NotAFeed(f"{mask_url(url)} is a PDF, not a page that lists articles")
+    return await on_parsing_thread(_read, fetched, found, url)
+
+
+def _read(fetched: Fetched, found: Rules, url: str) -> Listing:
+    tree = load_html(fetched.body)
+    if tree is None:
+        raise NotAFeed(f"{mask_url(url)} is not a web page")
+    try:
+        return rules.read(tree, found, fetched.url)
+    except (RuleError, PageTooLarge) as error:
+        raise NotAFeed(f"{mask_url(url)} can't be read: {error}") from error
+
+
+def stored_rules(db: sqlite3.Connection, source_id: int) -> Rules:
+    """A `web` source's rules, checked again. Raises NotAFeed."""
+    row = db.execute(
+        "SELECT rules_json FROM source_rules WHERE source_id = ?", (source_id,)
+    ).fetchone()
+    if row is None:
+        raise NotAFeed("This source has no rules to read its page with")
+    try:
+        return Rules.from_json(row[0])
+    except RuleError as error:
+        raise NotAFeed(f"This source's rules can't be used: {error}") from error
+
+
+def known_of(db: sqlite3.Connection, source_id: int) -> Known:
+    def has(guid: str) -> bool:
+        row = db.execute(
+            "SELECT 1 FROM item_sources WHERE source_id = ? AND guid = ?",
+            (source_id, guid),
+        ).fetchone()
+        return row is not None
+
+    row = db.execute(
+        "SELECT 1 FROM item_sources WHERE source_id = ? LIMIT 1", (source_id,)
+    ).fetchone()
+    return Known(row is not None, has)
+
+
+def list_key(url: str, found: Rules) -> str:
+    """Equal for the `web` sources that read the same list: the same page, by
+    its `url_key`, with the same `item` rule. A page may hold several lists.
+    Raises ValueError for a URL that is no web address."""
+    item = hashlib.sha256(found.item.encode()).hexdigest()[:16]
+    return f"{url_key(url)}#{item}"
+
+
+def same_list(db: sqlite3.Connection, url: str, found: Rules) -> int | None:
+    """The `web` source that reads the same list already, if any."""
+    key = list_key(url, found)
+    rows = db.execute(
+        "SELECT s.id, s.url, r.rules_json FROM sources s"
+        " JOIN source_rules r ON r.source_id = s.id WHERE s.kind = ?",
+        (NAME,),
+    )
+    for source_id, stored_url, rules_json in rows:
+        try:
+            if list_key(stored_url, Rules.from_json(rules_json)) == key:
+                return source_id
+        except ValueError:  # RuleError too: rules that no longer pass
+            continue
+    return None
+
+
+@dataclass(frozen=True)
+class Origin:
+    """Where a source's rules come from, kept with them."""
+
+    pattern: str
+    """The model's line on what the rules select."""
+    model: str
+    prompt_hash: str
+    baseline_items: int
+    """How many articles the rules found on the page when approved."""
+
+
+def store_web_source(
+    db: sqlite3.Connection,
+    url: str,
+    title: str,
+    found: Rules,
+    origin: Origin,
+    as_browser: bool = False,
+) -> int:
+    """Stores a new `web` source with its rules, due at once, and returns its
+    id; the caller holds the transaction. The fetch loop's first fetch imports
+    its articles."""
+    now = db_time(datetime.now(UTC))
+    [source_id] = db.execute(
+        "INSERT INTO sources (kind, url, title, next_fetch_at, created_at,"
+        " as_browser) VALUES (?, ?, ?, ?, ?, ?) RETURNING id",
+        (NAME, url, title, now, now, as_browser),
+    ).fetchone()
+    db.execute(
+        "INSERT INTO source_rules (source_id, rules_json, pattern, model,"
+        " prompt_hash, created_at, baseline_items) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (
+            source_id,
+            found.to_json(),
+            origin.pattern,
+            origin.model,
+            origin.prompt_hash,
+            now,
+            origin.baseline_items,
+        ),
+    )
+    return source_id

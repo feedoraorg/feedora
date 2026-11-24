@@ -224,31 +224,38 @@ function SourceDetails({
 						<span className={styles.url} dir="ltr">
 							{source.url}
 						</span>
-						<Button
-							variant="quiet"
-							autoFocus={wasEditingUrl}
-							onPress={() => setEditingUrl(true)}
-						>
-							{t("sourceDetails.editUrl")}
-						</Button>
+						{/* A page read with rules keeps its address: the rules
+						    were written for it. */}
+						{source.kind !== "web" && (
+							<Button
+								variant="quiet"
+								autoFocus={wasEditingUrl}
+								onPress={() => setEditingUrl(true)}
+							>
+								{t("sourceDetails.editUrl")}
+							</Button>
+						)}
 					</div>
-					<div className={styles.field}>
-						<span id={`text-from-${source.id}`} className={styles.label}>
-							{t("sourceDetails.textFrom")}
-						</span>
-						<SegmentedControl
-							aria-labelledby={`text-from-${source.id}`}
-							aria-describedby={`text-from-help-${source.id}`}
-							options={textFromOptions()}
-							value={textFrom}
-							onChange={(value) =>
-								choosing.mutate({ text_from: value }, onError)
-							}
-						/>
-						<span id={`text-from-help-${source.id}`} className={styles.help}>
-							{t("sourceDetails.textFromHelp")}
-						</span>
-					</div>
+					{/* Nor a feed with texts of its own to read instead. */}
+					{source.kind !== "web" && (
+						<div className={styles.field}>
+							<span id={`text-from-${source.id}`} className={styles.label}>
+								{t("sourceDetails.textFrom")}
+							</span>
+							<SegmentedControl
+								aria-labelledby={`text-from-${source.id}`}
+								aria-describedby={`text-from-help-${source.id}`}
+								options={textFromOptions()}
+								value={textFrom}
+								onChange={(value) =>
+									choosing.mutate({ text_from: value }, onError)
+								}
+							/>
+							<span id={`text-from-help-${source.id}`} className={styles.help}>
+								{t("sourceDetails.textFromHelp")}
+							</span>
+						</div>
+					)}
 				</>
 			)}
 			{isPaused && <p className={styles.meta}>{t("sourceDetails.paused")}</p>}

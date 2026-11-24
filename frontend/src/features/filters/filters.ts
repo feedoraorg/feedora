@@ -77,7 +77,11 @@ export function daysOf(typed: string): number | null {
 }
 
 type SourceKind = Scope["kinds"][number];
-const SOURCE_KINDS = ["rss", "hn"] as const satisfies readonly SourceKind[];
+const SOURCE_KINDS = [
+	"rss",
+	"hn",
+	"web",
+] as const satisfies readonly SourceKind[];
 
 /** A scope entry as a chip id: `kind:hn` or `source:3`. */
 export type ScopeId = `kind:${SourceKind}` | `source:${number}`;

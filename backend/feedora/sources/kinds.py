@@ -76,13 +76,18 @@ class UnsupportedUrl(SourceError):
 
 # The kinds a pasted URL can be, and filter rules can be limited to.
 Kind = Literal["rss", "hn"]
+# The kinds that are fetched: those, and a page read with rules (web.py).
+FetchedKind = Literal["rss", "hn", "web"]
 # The values of `sources.kind`: those, and the one Saved pages source (pages/).
-StoredKind = Literal["rss", "hn", "pages"]
+StoredKind = Literal["rss", "hn", "web", "pages"]
 
 
 class SourceKind(Protocol):
-    name: Kind
-    """The value of `sources.kind`."""
+    @property
+    def name(self) -> FetchedKind:
+        """The value of `sources.kind`."""
+        ...
+
     default_icon: str
     """The frontend icon shown for a source of this kind that has none."""
     site_icons: bool

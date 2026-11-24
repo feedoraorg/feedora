@@ -35,7 +35,8 @@ from feedora.core.http import FetchError, mask_url
 from feedora.core.jobs import Pass
 from feedora.filters.rules import source_filters
 from feedora.items.storage import oldest_first, store_entries
-from feedora.sources.kinds import Kind, Polled, SourceError, SourceKind
+from feedora.sources import web
+from feedora.sources.kinds import FetchedKind, Polled, SourceError, SourceKind
 from feedora.sources.registry import BY_NAME
 
 JITTER = 0.1
@@ -52,7 +53,7 @@ log = logging.getLogger(__name__)
 @dataclass(frozen=True)
 class _Due:
     id: int
-    kind: Kind
+    kind: FetchedKind
     url: str
     etag: str | None
     last_modified: str | None
@@ -166,11 +167,8 @@ class FetchLoop:
             headers["If-None-Match"] = source.etag
         if source.last_modified:
             headers["If-Modified-Since"] = source.last_modified
-        kind = BY_NAME[source.kind]
         try:
-            polled = await kind.fetch(
-                self._state.fetcher, source.url, headers, bool(source.as_browser)
-            )
+            polled = await self._poll(source, headers)
             if self._unchanged(source):
                 self._answered(source, polled)
         except (FetchError, SourceError) as error:
@@ -186,6 +184,20 @@ class FetchLoop:
             )
             if self._unchanged(source):
                 self._failed(source, None, "Unexpected error while reading the feed")
+
+    async def _poll(self, source: _Due, headers: dict[str, str]) -> Polled:
+        fetcher, as_browser = self._state.fetcher, bool(source.as_browser)
+        if source.kind != web.NAME:
+            kind = BY_NAME[source.kind]
+            return await kind.fetch(fetcher, source.url, headers, as_browser)
+        return await web.poll(
+            fetcher,
+            source.url,
+            web.stored_rules(self._db, source.id),
+            web.known_of(self._db, source.id),
+            headers,
+            as_browser,
+        )
 
     def _unchanged(self, source: _Due) -> bool:
         """Whether the source still reads the URL fetched: while it was fetched,

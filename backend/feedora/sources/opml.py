@@ -130,10 +130,11 @@ async def import_opml(
 )
 async def export_opml(request: Request) -> Response:
     """Every source, by name, as plain OPML 2.0 with full URLs. Saved pages is
-    no feed, so it is left out."""
+    no feed, so it is left out, and so are the pages read with rules, which
+    another reader couldn't read."""
     rows = request.app.state.db.reader.execute(
         "SELECT kind, url, coalesce(custom_title, title) FROM sources"
-        " WHERE kind != 'pages'"
+        " WHERE kind NOT IN ('pages', 'web')"
         " ORDER BY coalesce(custom_title, title) COLLATE NOCASE, id"
     )
     now = datetime.now(UTC)

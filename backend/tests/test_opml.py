@@ -312,6 +312,17 @@ def test_export_writes_every_source_with_its_full_url(run, call):
     ]
 
 
+def test_export_leaves_out_the_pages_read_with_rules(run, call):
+    async def body(db, headers):
+        add_source(db, "web", "https://news.example.com/latest", "News")
+        add_source(db, "rss", "https://a.example.com/feed", "A")
+        return await call(headers, "GET", "/api/opml")
+
+    reply, _ = run(body)
+    outlines = ET.fromstring(reply.body).iterfind("body/outline")
+    assert [o.get("xmlUrl") for o in outlines] == ["https://a.example.com/feed"]
+
+
 def test_an_export_imports_back(run, call):
     async def body(db, headers):
         add_source(db, "rss", "https://blog.example.com/feed/", "Blog")

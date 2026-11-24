@@ -25,12 +25,13 @@ from feedora.filters.rules import Scope
 from feedora.items.listing import MAX_ID
 from feedora.items.storage import Entry
 from feedora.pages.saving import KIND as PAGES
+from feedora.sources import web
 from feedora.sources.fetching import same_source, schedule_now
 from feedora.sources.kinds import (
     SOURCE_ORDER,
     Feed,
     FeedLink,
-    Kind,
+    FetchedKind,
     SourceError,
     SourceKind,
     SourceRefused,
@@ -76,7 +77,8 @@ class Headline(BaseModel):
 
 
 class SourcePreview(BaseModel):
-    kind: Kind
+    # Never `web`: a pasted address gives no page read with rules.
+    kind: FetchedKind
     # The URL to add: the feed found, which for a page differs from the one
     # pasted. Unmasked, as it echoes the user's own input.
     url: str
@@ -228,6 +230,9 @@ async def change(
     fixed = (body.url, body.text_from, body.paused) != (None, None, None)
     if fixed and _is_saved_pages(db, source_id):
         raise Problem(409, "saved_pages", "Saved pages can only be renamed or deleted.")
+    if body.url is not None and _kind_of(db, source_id) == web.NAME:
+        # Its rules were written for this page alone.
+        raise Problem(409, "web_source", "A page read with rules keeps its address.")
     found = None
     url = body.url.strip() if body.url is not None else None
     # The URL as shown, sent back unchanged: the stored one stays. Without
@@ -454,10 +459,14 @@ def _status_of(db: sqlite3.Connection, source_id: int) -> SourceStatus:
     raise Problem(404, "not_found", "This source doesn't exist.")
 
 
+def _kind_of(db: sqlite3.Connection, source_id: int) -> str | None:
+    row = db.execute("SELECT kind FROM sources WHERE id = ?", (source_id,)).fetchone()
+    return row and row[0]
+
+
 def _is_saved_pages(db: sqlite3.Connection, source_id: int) -> bool:
     """Whether the source is Saved pages, which is never fetched."""
-    row = db.execute("SELECT kind FROM sources WHERE id = ?", (source_id,))
-    return row.fetchone() == (PAGES,)
+    return _kind_of(db, source_id) == PAGES
 
 
 def _masked_url(db: sqlite3.Connection, source_id: int) -> str:
