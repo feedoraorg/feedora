@@ -8,6 +8,8 @@ name and pattern line are clipped plain text. Two calls at most.
 """
 
 import asyncio
+import hashlib
+import json
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import aclosing
 from dataclasses import fields
@@ -71,6 +73,9 @@ class KnownSource(BaseModel):
 
 
 class ProposedFeed(BaseModel):
+    # Names the list for Add and Dismiss: a hash of the page's address and
+    # its rules.
+    id: str
     # The model's words, clipped: shown as plain text.
     name: str
     pattern: str
@@ -183,6 +188,13 @@ def shown(found: Found) -> Found:
     )
 
 
+def feed_id(url: str, rules: Rules) -> str:
+    """Names a proposed list by what it is, never by its place, which
+    changes as lists leave: a stale Add can't reach another list."""
+    named = json.dumps([url, _written(rules)], sort_keys=True)
+    return hashlib.sha256(named.encode()).hexdigest()[:16]
+
+
 def _model(used: Sequence[Usage], setting: ModelSetting) -> str:
     return used[-1].model or setting.model or ""
 
@@ -281,6 +293,7 @@ async def _proposed(fetcher: Fetcher, feed: Feed, page: Fetched) -> ProposedFeed
         *(_sample(fetcher, entry, page) for entry in entries[:SAMPLES])
     )
     return ProposedFeed(
+        id=feed_id(page.url, feed.rules),
         name=feed.name,
         pattern=feed.pattern,
         rules=_written(feed.rules),

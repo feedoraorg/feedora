@@ -533,6 +533,7 @@ export type Proposal = {
 };
 
 export type ProposedFeed = {
+	id: string;
 	name: string;
 	pattern: string;
 	rules: { [key: string]: string };
@@ -856,7 +857,7 @@ export type TitlePattern = {
 };
 
 export type ToAdd = {
-	feed: number;
+	feed: string;
 	name?: string;
 };
 
@@ -1299,7 +1300,7 @@ export interface paths {
 				proposal_id: number;
 			};
 			query: {
-				feed?: number | null;
+				feed?: string | null;
 			};
 			body: never;
 			response: null;

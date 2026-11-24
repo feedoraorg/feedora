@@ -50,6 +50,7 @@ const FOUND = proposal({
 		as_browser: false,
 		feeds: [
 			{
+				id: "1f0c5a7e9b2d4c63",
 				name: "Example News",
 				pattern: "Each article is an article element with the class post.",
 				rules: {
@@ -76,6 +77,7 @@ const FOUND = proposal({
 				],
 			},
 			{
+				id: "8a4e2b9d0c7f1e35",
 				name: "Example News: opinion",
 				pattern: "Each column is a list item of the opinion box.",
 				rules: { item: "//aside//li", link: "./a" },
@@ -149,7 +151,7 @@ async function serve(
 		}
 		sent.push({
 			method: request.method(),
-			path,
+			path: path + new URL(request.url()).search,
 			body: request.postDataJSON(),
 		});
 		if (request.method() === "DELETE") {
@@ -158,7 +160,7 @@ async function serve(
 			// One list of a proposal, or the whole of it.
 			if (feed === null || !current || !result) current = null;
 			else {
-				const feeds = result.feeds.filter((_, n) => n !== Number(feed));
+				const feeds = result.feeds.filter((kept) => kept.id !== feed);
 				steps = [{ ...current, result: { ...result, feeds } }];
 			}
 			return route.fulfill({ status: 204 });
@@ -238,7 +240,7 @@ test("finds the articles of a page without a feed and adds a list", async ({
 		{
 			method: "POST",
 			path: "/api/sources/discover/3/add",
-			body: { feed: 0, name: "My news" },
+			body: { feed: "1f0c5a7e9b2d4c63", name: "My news" },
 		},
 	]);
 });
@@ -262,8 +264,8 @@ test("shows a finished analysis again, and another page of the site", async ({
 		.getByRole("button", { name: "Dismiss" })
 		.click();
 	await expect(dialog.getByRole("article")).toHaveCount(1);
-	expect(new URL(page.url()).origin + sent.at(-1)?.path).toContain(
-		"/api/sources/discover/3",
+	expect(sent.at(-1)?.path).toBe(
+		"/api/sources/discover/3?feed=1f0c5a7e9b2d4c63",
 	);
 	// Still dismissed when the dialog opens again.
 	await dialog.getByRole("button", { name: "Close" }).click();
@@ -433,7 +435,7 @@ test("a page that changed is analyzed again for new rules", async ({
 		{
 			method: "POST",
 			path: "/api/sources/discover/3/add",
-			body: { feed: 0 },
+			body: { feed: "1f0c5a7e9b2d4c63" },
 		},
 		{
 			method: "POST",

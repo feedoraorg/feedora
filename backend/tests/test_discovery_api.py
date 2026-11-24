@@ -526,6 +526,11 @@ def act(app, asgi_get):
     return act
 
 
+def first_feed(proposal: dict) -> str:
+    """The `id` of a ready proposal's first feed."""
+    return proposal["result"]["feeds"][0]["id"]
+
+
 def test_a_proposed_feed_is_added_as_a_web_source_due_at_once(
     app, run, send, discover, act
 ):
@@ -535,7 +540,10 @@ def test_a_proposed_feed_is_added_as_a_web_source_due_at_once(
         set_up_model(app, handler)
         _, proposal = await discover(headers)
         added = await act(
-            headers, "POST", f"{proposal['id']}/add", {"feed": 0, "name": " My\nnews "}
+            headers,
+            "POST",
+            f"{proposal['id']}/add",
+            {"feed": first_feed(proposal), "name": " My\nnews "},
         )
         row = db.execute(
             "SELECT s.kind, s.url, s.title, s.next_fetch_at IS NOT NULL, r.pattern,"
@@ -549,7 +557,10 @@ def test_a_proposed_feed_is_added_as_a_web_source_due_at_once(
         _, again = await discover(headers)
         known = again["result"]["feeds"][0]["source"]
         twice = await act(
-            headers, "POST", f"{again['id']}/add", {"feed": 0, "name": "Again"}
+            headers,
+            "POST",
+            f"{again['id']}/add",
+            {"feed": first_feed(again), "name": "Again"},
         )
         return added, row, latest, known, twice
 
@@ -586,7 +597,10 @@ def test_a_source_analyzed_again_gets_new_rules_and_keeps_the_rest(
         set_up_model(app, handler)
         _, first = await discover(headers)
         _, source = await act(
-            headers, "POST", f"{first['id']}/add", {"feed": 0, "name": "My news"}
+            headers,
+            "POST",
+            f"{first['id']}/add",
+            {"feed": first_feed(first), "name": "My news"},
         )
         db.execute(
             "UPDATE sources SET status = 'gone', etag = 'v1', error_count = 4,"
@@ -600,7 +614,9 @@ def test_a_source_analyzed_again_gets_new_rules_and_keeps_the_rest(
         )
         # Its own page, whatever address comes with a proposal run again.
         _, again = await discover(headers, "", source=source["id"])
-        status, replaced = await act(headers, "POST", f"{again['id']}/add", {"feed": 0})
+        status, replaced = await act(
+            headers, "POST", f"{again['id']}/add", {"feed": first_feed(again)}
+        )
         stored = db.execute(
             "SELECT s.id, s.url, s.title, s.status, s.etag, s.error_count,"
             " s.error_since, s.last_error, s.next_fetch_at IS NOT NULL,"
@@ -617,7 +633,7 @@ def test_a_source_analyzed_again_gets_new_rules_and_keeps_the_rest(
         assert under_way.task is not None
         await under_way.task
         _, moved = await discover(headers, again=started["id"])
-        await act(headers, "POST", f"{moved['id']}/add", {"feed": 0})
+        await act(headers, "POST", f"{moved['id']}/add", {"feed": first_feed(moved)})
         urls = db.execute("SELECT id, url FROM sources").fetchall()
         return source, again, status, replaced, stored, latest, moved, urls
 
@@ -656,12 +672,17 @@ def test_only_a_web_source_is_analyzed_again_and_never_into_another(
         for _ in range(2):
             _, proposal = await discover(headers)
             _, source = await act(
-                headers, "POST", f"{proposal['id']}/add", {"feed": 0, "name": "News"}
+                headers,
+                "POST",
+                f"{proposal['id']}/add",
+                {"feed": first_feed(proposal), "name": "News"},
             )
             ids.append(source["id"])
         # The second source would read the first one's list.
         _, again = await discover(headers, "", source=ids[1])
-        same = await act(headers, "POST", f"{again['id']}/add", {"feed": 0})
+        same = await act(
+            headers, "POST", f"{again['id']}/add", {"feed": first_feed(again)}
+        )
         # An address as shown, its password hidden, would lose the password.
         masked = await send(headers, "POST", {"url": hidden, "source_id": ids[1]})
         return no_page, unknown, same, masked
@@ -684,18 +705,22 @@ def test_a_proposal_ends_with_its_last_feed(app, run, send, discover, act):
         _, proposal = await discover(headers)
         number = proposal["id"]
         names = [feed["name"] for feed in proposal["result"]["feeds"]]
-        none = await act(headers, "DELETE", f"{number}?feed=2")
-        added = await act(headers, "POST", f"{number}/add", {"feed": 0, "name": "A"})
+        main, side = (feed["id"] for feed in proposal["result"]["feeds"])
+        none = await act(headers, "DELETE", f"{number}?feed=0")
+        added = await act(headers, "POST", f"{number}/add", {"feed": main, "name": "A"})
         _, left = await send(headers, "GET")
-        dismissed = await act(headers, "DELETE", f"{number}?feed=0")
+        # A stale click on the list added, now that the other is first.
+        again = await act(headers, "POST", f"{number}/add", {"feed": main, "name": "A"})
+        dismissed = await act(headers, "DELETE", f"{number}?feed={side}")
         _, after = await send(headers, "GET")
-        return names, none[0], added[0], left["proposal"], dismissed[0], after
+        return names, none[0], added[0], left["proposal"], again, dismissed[0], after
 
-    names, none, added, left, dismissed, after = run(
+    names, none, added, left, (again, problem), dismissed, after = run(
         body, {URL: httpx2.Response(200, content=other, headers=HTML)}
     )
     assert names == ["Example News", "Sidebar"]
-    assert (none, added, dismissed) == (404, 201, 204)
+    assert (none, added, again, dismissed) == (404, 201, 404, 204)
+    assert problem["code"] == "not_found"
     assert [feed["name"] for feed in left["result"]["feeds"]] == ["Sidebar"]
     assert after["proposal"] is None
 
@@ -706,15 +731,21 @@ def test_only_a_feed_of_a_ready_proposal_can_be_added(app, run, discover, act):
     async def body(db, headers):
         set_up_model(app, handler)
         _, proposal = await discover(headers)
-        number = proposal["id"]
-        no_feed = await act(headers, "POST", f"{number}/add", {"feed": 1, "name": "A"})
-        other = await act(
-            headers, "POST", f"{number + 1}/add", {"feed": 0, "name": "A"}
+        number, feed = proposal["id"], first_feed(proposal)
+        no_feed = await act(
+            headers, "POST", f"{number}/add", {"feed": "1", "name": "A"}
         )
-        blank = await act(headers, "POST", f"{number}/add", {"feed": 0, "name": " \n"})
+        other = await act(
+            headers, "POST", f"{number + 1}/add", {"feed": feed, "name": "A"}
+        )
+        blank = await act(
+            headers, "POST", f"{number}/add", {"feed": feed, "name": " \n"}
+        )
         with transaction(db):
             db.execute("UPDATE feed_proposals SET status = 'failed'")
-        failed = await act(headers, "POST", f"{number}/add", {"feed": 0, "name": "A"})
+        failed = await act(
+            headers, "POST", f"{number}/add", {"feed": feed, "name": "A"}
+        )
         return (
             no_feed,
             other,

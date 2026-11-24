@@ -96,8 +96,8 @@ class Proposal(BaseModel):
 class ToAdd(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    # The place of the feed in the result's `feeds`, from 0.
-    feed: Annotated[int, Field(ge=0)]
+    # The feed's `id`.
+    feed: Annotated[str, Field(max_length=64)]
     # The source's name: the proposed one, or the user's. A source analyzed
     # again keeps its own.
     name: Annotated[str, Field(max_length=MAX_TITLE_LENGTH)] = ""
@@ -219,11 +219,10 @@ async def add(
         raise _gone()
     found = Found(**json.loads(row[0]))
     source_id = row[1]
-    if body.feed >= len(found.feeds):
-        raise _gone()
+    index = _feed_index(found, body.feed)
     if not name and source_id is None:
         raise Problem(422, "invalid_name", "Give the source a name.")
-    feed = found.feeds[body.feed]
+    feed = found.feeds[index]
     try:
         read = rules_from(feed.rules)
     except RuleError as error:
@@ -236,7 +235,7 @@ async def add(
             source_id = store_web_source(
                 db, found.url, name, read, origin, found.as_browser
             )
-            _take_off(db, proposal_id, found, body.feed)
+            _take_off(db, proposal_id, found, index)
         else:
             replace_rules(db, source_id, found.url, read, origin, found.as_browser)
             db.execute("DELETE FROM feed_proposals WHERE id = ?", (proposal_id,))
@@ -252,10 +251,10 @@ async def dismiss(
     proposal_id: int,
     request: Request,
     session: Annotated[Session, Depends(require_session)],
-    feed: Annotated[int | None, Query(ge=0)] = None,
+    feed: Annotated[str | None, Query(max_length=64)] = None,
 ) -> None:
     """Forgets a proposal, and stops its analysis if it is under way; with
-    `feed`, only that feed of a ready one."""
+    `feed`, a feed's `id`, only that feed of a ready one."""
     user_id = session.user_id
     db = request.app.state.db.writer
     if feed is not None:
@@ -264,11 +263,12 @@ async def dismiss(
             " WHERE id = ? AND user_id = ? AND status = 'ready'",
             (proposal_id, user_id),
         ).fetchone()
-        found = Found(**json.loads(row[0])) if row else None
-        if found is None or feed >= len(found.feeds):
+        if row is None:
             raise _gone()
+        found = Found(**json.loads(row[0]))
+        index = _feed_index(found, feed)
         with transaction(db):
-            _take_off(db, proposal_id, found, feed)
+            _take_off(db, proposal_id, found, index)
         return
     db.execute(
         "DELETE FROM feed_proposals WHERE id = ? AND user_id = ?",
@@ -294,6 +294,14 @@ def _take_off(
         "UPDATE feed_proposals SET result_json = ? WHERE id = ?",
         (found.model_copy(update={"feeds": left}).model_dump_json(), proposal_id),
     )
+
+
+def _feed_index(found: Found, feed: str) -> int:
+    """The place of the feed of this `id` in the proposal."""
+    for index, proposed in enumerate(found.feeds):
+        if proposed.id == feed:
+            return index
+    raise Problem(404, "not_found", "This list is no longer proposed.")
 
 
 def _page_of(db: sqlite3.Connection, source_id: int) -> str:

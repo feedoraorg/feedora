@@ -87,7 +87,7 @@ export function Discovery({
 	});
 	// The whole proposal, or one of its lists.
 	const dismiss = useMutation({
-		mutationFn: (feed?: number) =>
+		mutationFn: (feed?: string) =>
 			api("delete", "/api/sources/discover/{proposal_id}", {
 				path: { proposal_id: proposal.id },
 				query: { feed },
@@ -190,13 +190,11 @@ export function Discovery({
 			)}
 			{feeds.length > 0 && (
 				<ul className={styles.cards}>
-					{feeds.map((feed, index) => (
-						// A list has no id: its rules tell it from the others.
-						<li key={feed.rules.item}>
+					{feeds.map((feed) => (
+						<li key={feed.id}>
 							<Card
 								proposal={proposal}
 								feed={feed}
-								index={index}
 								isDisabled={isBusy}
 								onAdded={(source) => {
 									// The proposal goes on without this list, unless it
@@ -205,7 +203,7 @@ export function Discovery({
 									else void refresh();
 									onAdded(source);
 								}}
-								onDismiss={() => dismiss.mutate(index)}
+								onDismiss={() => dismiss.mutate(feed.id)}
 							/>
 						</li>
 					))}
@@ -262,14 +260,12 @@ export function Discovery({
 function Card({
 	proposal,
 	feed,
-	index,
 	isDisabled,
 	onAdded,
 	onDismiss,
 }: {
 	proposal: Proposal;
 	feed: ProposedFeed;
-	index: number;
 	/** While another step is under way. */
 	isDisabled: boolean;
 	onAdded: (source: Source) => void;
@@ -286,7 +282,7 @@ function Card({
 			api("post", "/api/sources/discover/{proposal_id}/add", {
 				path: { proposal_id: proposal.id },
 				// A source analyzed again keeps its name.
-				body: again ? { feed: index } : { feed: index, name },
+				body: again ? { feed: feed.id } : { feed: feed.id, name },
 			}),
 		networkMode: "always",
 		onSuccess: (source) => {
