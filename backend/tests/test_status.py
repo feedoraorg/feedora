@@ -70,6 +70,7 @@ def test_status_returns_the_version_the_time_zone_and_empty_counts(run, app, asg
         "time_zone_from_env": True,
         "unread": {"stream": 0, "sources": [], "saved": [], "topics": []},
         "starred": 0,
+        "unread_digests": 0,
         "newest": None,
         "new": None,
         "jobs": [

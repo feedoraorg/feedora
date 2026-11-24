@@ -796,6 +796,7 @@ export type Status = {
 	time_zone_from_env: boolean;
 	unread: Counts;
 	starred: number;
+	unread_digests: number;
 	newest: string | null;
 	new: Counts | null;
 	jobs: JobProgress[];

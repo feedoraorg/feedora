@@ -13,6 +13,7 @@ from feedora.ai.secrets import secret_changed_at
 from feedora.auth.sessions import Session, require_session
 from feedora.core.db import snapshot
 from feedora.core.settings import app_time_zone
+from feedora.digests.routes import unread_digests
 from feedora.items import counts
 from feedora.items.listing import decode_key, newest_marker
 
@@ -38,6 +39,8 @@ class Status(BaseModel):
     unread: counts.Counts
     # Every starred article, read or not, as the Starred view lists them.
     starred: int
+    # The digests with a visible article still unread, as their rows show.
+    unread_digests: int
     # Marks the newest article, null before the first one; the list pages carry
     # it too. A list passes back the one it was loaded with as `since`.
     newest: str | None
@@ -66,6 +69,7 @@ async def status(
     with snapshot(db):
         unread = counts.unread_counts(db, session.user_id)
         starred = counts.starred_count(db, session.user_id)
+        digests = unread_digests(db, session.user_id)
         newest = newest_marker(db)
         new = counts.new_counts(db, session.user_id, after) if after else None
         changed = secret_changed_at(db)
@@ -76,6 +80,7 @@ async def status(
         time_zone_from_env=request.app.state.config.tz is not None,
         unread=unread,
         starred=starred,
+        unread_digests=digests,
         newest=newest,
         new=new,
         jobs=[

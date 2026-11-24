@@ -507,3 +507,20 @@ def test_rows_count_unread_and_the_digest_gives_its_articles_as_rows(
     assert [row["read"] for row in rows] == [False, True]
     assert [source["id"] for source in rows[0]["sources"]] == [first, second]
     assert (rows[0]["story_others"], rows[1]["story_others"]) == (1, 0)
+
+
+def test_the_status_counts_the_digests_with_unread_articles(app, run, asgi_get):
+    async def body(db, headers):
+        news(db)
+        set_up_model(app, answering("Rien."))
+        await post(app, asgi_get, headers, days=1)
+        await post(app, asgi_get, headers, days=1)
+        counts = [(await get(app, asgi_get, headers, "/api/status"))[1]]
+        # The second covers what the first does: reading one reads both.
+        [first, _] = (await get(app, asgi_get, headers, "/api/digests"))[1]
+        path = f"/api/digests/{first['id']}/mark-read"
+        await asgi_get(app, path, headers, method="POST")
+        counts.append((await get(app, asgi_get, headers, "/api/status"))[1])
+        return [status["unread_digests"] for status in counts]
+
+    assert run(body) == [2, 0]

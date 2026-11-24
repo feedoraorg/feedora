@@ -15,6 +15,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 - An article that a source brings without a date takes the publication date its own page declares, once its text is read from that page. Where it shows in the lists doesn't change.
 - The System page shows how long the server has been running, in a single unit rounded up (**Running for** 3 hours, 12 days), instead of the date it started.
 - The **Topics** heading shows its **+** (New topic) before **Suggest topics**, as the Sources heading shows **+** Add source first.
+- The sidebar's **Digests** row counts the digests that still have unread articles, as the other views count theirs.
 
 ### Fixed
 

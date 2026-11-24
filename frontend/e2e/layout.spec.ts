@@ -51,6 +51,7 @@ async function open(page: Page, path = "/") {
 				topics: [],
 			},
 			starred: 3,
+			unread_digests: 2,
 		},
 		SOURCES,
 	);
@@ -100,7 +101,7 @@ test("the sidebar shows the counts and the sources' states", async ({
 	await expect(links).toHaveText([
 		"Stream12",
 		"Starred3",
-		"Digests",
+		"Digests2",
 		"Hacker News: Best7",
 		"Le Monde5",
 		"Old blog",

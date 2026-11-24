@@ -30,6 +30,7 @@ const status: Status = {
 		topics: [{ id: 2, count: 9 }],
 	},
 	starred: 3,
+	unread_digests: 0,
 	newest: null,
 	new: null,
 	jobs: [],

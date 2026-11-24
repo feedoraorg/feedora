@@ -147,6 +147,8 @@ export function DigestsPage({
 					(rows) => rows && [digest, ...rows.filter((r) => r.id !== digest.id)],
 				);
 				void queryClient.invalidateQueries({ queryKey: DIGESTS_KEY });
+				// The sidebar counts it.
+				void queryClient.invalidateQueries({ queryKey: STATUS_KEY });
 				pending.current = null;
 				setNew(false);
 				setWriting(null);
@@ -564,6 +566,7 @@ function DigestView({ id }: { id: number }) {
 			clearPosition(id);
 			queryClient.removeQueries({ queryKey: digestKey(id) });
 			void queryClient.invalidateQueries({ queryKey: DIGESTS_KEY });
+			void queryClient.invalidateQueries({ queryKey: STATUS_KEY });
 			showToast(t("digests.deleted"));
 			goBack(HOME);
 		},

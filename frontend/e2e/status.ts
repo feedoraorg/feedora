@@ -27,6 +27,7 @@ export function status(fields: Partial<Status> = {}): Status {
 		time_zone_from_env: false,
 		unread: { stream: 0, sources: [], saved: [], topics: [] },
 		starred: 0,
+		unread_digests: 0,
 		newest: null,
 		new: null,
 		jobs: [],

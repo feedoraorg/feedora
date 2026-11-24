@@ -234,6 +234,7 @@ export function Sidebar({
 						{ view: "digests", id: null, source: null },
 						<NewspaperIcon />,
 						<span>{t("view.digests")}</span>,
+						status?.unread_digests,
 					)}
 				</ul>
 				{named(

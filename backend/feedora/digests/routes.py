@@ -355,6 +355,16 @@ def _store(
     return _digest(db, user_id, digest_id)
 
 
+def unread_digests(db: sqlite3.Connection, user_id: int) -> int:
+    """The user's digests with a visible article still unread: the rows the
+    list shows as unread, which the sidebar counts."""
+    return db.execute(
+        f"SELECT count(*) FROM digests d WHERE d.user_id = ?"
+        f" AND EXISTS (SELECT 1{_UNREAD})",
+        (user_id,),
+    ).fetchone()[0]
+
+
 def own_links(text: str, covered: set[int]) -> str:
     """The text without its links to articles the digest doesn't cover: a
     Markdown link keeps its text, and any other form of the address (an
@@ -372,13 +382,17 @@ def own_links(text: str, covered: set[int]) -> str:
     return _ANY_TARGET.sub(other, _LINK.sub(link, text))
 
 
+# A digest's visible articles still unread, from `digest_items c` of `digests d`.
+_UNREAD = (
+    " FROM digest_items c JOIN items i ON i.id = c.item_id"
+    " LEFT JOIN item_state t ON t.item_id = i.id AND t.user_id = d.user_id"
+    " WHERE c.digest_id = d.id AND i.hidden_at IS NULL AND t.read_at IS NULL"
+)
 _COLUMNS = (
     "d.id, d.source_id, coalesce(s.custom_title, s.title), d.days, d.lang,"
     " d.model, d.created_at,"
     " (SELECT count(*) FROM digest_items WHERE digest_id = d.id),"
-    " (SELECT count(*) FROM digest_items c JOIN items i ON i.id = c.item_id"
-    "  LEFT JOIN item_state t ON t.item_id = i.id AND t.user_id = d.user_id"
-    "  WHERE c.digest_id = d.id AND i.hidden_at IS NULL AND t.read_at IS NULL),"
+    f" (SELECT count(*){_UNREAD}),"
     " CASE WHEN d.audio_file IS NOT NULL THEN d.audio_seconds END"
 )
 _COLUMN_COUNT = 10
