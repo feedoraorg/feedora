@@ -71,6 +71,58 @@ def test_a_run_of_alike_siblings_keeps_its_first_three():
     assert len(found.links) == 4 and found.links[-1].endswith("/a/3")
 
 
+def test_an_articles_own_number_doesnt_tell_siblings_apart():
+    found = outline(
+        "".join(
+            f"<article id='post-{n}' class='post-{n} post'>"
+            f"<h2><a href='/a/{n}'>Article {n}</a></h2></article>"
+            for n in range(1200, 1210)
+        )
+    )
+
+    lines = found.text.splitlines()
+    assert lines.count(" article#post-1200.post-1200.post") == 1
+    assert " (+ 7 more like the one above)" in lines
+    assert len(found.links) == 3
+
+
+def test_the_columns_of_a_grid_are_never_folded_into_one():
+    cards = "".join(
+        f"<div class='card'><a href='/a/{n}'>A {n}</a></div>" for n in range(30)
+    )
+    found = outline(
+        f"<div class='row'><div class='col-md-8'>{cards}</div>"
+        f"<div class='col-md-4'>{cards.replace('/a/', '/b/')}</div></div>",
+        room=200,
+    )
+
+    lines = found.text.splitlines()
+    assert any("div.col-md-8" in line for line in lines)
+    assert any("div.col-md-4" in line for line in lines)
+
+
+def test_a_repeating_group_of_siblings_folds_by_groups():
+    rows = "".join(
+        f"<tr class='story'><td><a href='/a/{n}'>Story {n}</a></td></tr>"
+        f"<tr><td class='sub'>{n} points</td></tr><tr class='spacer'></tr>"
+        for n in range(30)
+    )
+    found = outline(f"<table>{rows}</table><a href='/more' rel='next'>More</a>")
+
+    lines = found.text.splitlines()
+    assert lines.count("  tr.story") == 3
+    assert lines.count("  tr.spacer") == 3
+    assert "  (+ 27 more groups like the 3 siblings above)" in lines
+    assert found.links[-1] == "https://news.example.com/more"
+
+
+def test_a_group_that_doesnt_repeat_is_shown_whole():
+    found = outline("<h2>2026</h2><ul><li>a</li></ul><h2>2025</h2><p>b</p>" + LINKS)
+
+    assert " more" not in found.text
+    assert found.text.count(" h2") == 2
+
+
 def test_siblings_of_another_shape_start_a_new_run():
     found = outline(
         "".join(card(n) for n in (1, 2))
@@ -94,7 +146,10 @@ def test_what_the_model_must_not_see_is_left_out():
         "<a href='data:text/html,page-1'>d</a><a href='javascript:run()'>j</a>"
         "<a href='mailto:someone@feedora.example.com'>m</a>"
         "<b>x</b><a href='https://user:pass-1@news.example.com/a?token=key-1&p=2'>one</a>"
-        + "".join(f"<p><a href='/a/{n}'>A</a></p><div>x</div>" for n in range(4))
+        + "".join(
+            f"<p><a href='/a/{n}'>A</a></p><{tag}>x</{tag}>"
+            for n, tag in enumerate(("div", "span", "em", "u"))
+        )
     )
 
     for secret in (
@@ -135,7 +190,11 @@ def test_a_text_or_value_stays_on_its_line_and_within_its_quotes():
     assert "title" not in found.text
 
 
-LINKS = "".join(f"<a href='/a/{n}'>A{n}</a><b>x</b>" for n in range(5))
+# A link between other elements each time, so that nothing folds.
+LINKS = "".join(
+    f"<a href='/a/{n}'>A{n}</a><{tag}>x</{tag}>"
+    for n, tag in enumerate(("b", "i", "u", "s", "em"))
+)
 
 
 @pytest.mark.parametrize(
@@ -245,7 +304,7 @@ def test_too_many_elements_are_refused():
 @pytest.mark.parametrize("room", [3_000, 1_500, 700, 300])
 def test_the_outline_shrinks_to_its_room(room):
     sections = "".join(
-        f"<section class='s{s}'><h1>Section {s} "
+        f"<section class='{'abcdefgh'[s]}'><h1>Section {s} "
         + "long title " * 10
         + "</h1>"
         + "".join(card(n) for n in range(1, 6))

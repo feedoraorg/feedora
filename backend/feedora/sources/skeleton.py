@@ -29,6 +29,10 @@ MAX_VALUE = 40
 MAX_HREF = 100
 MAX_CLASSES = 6
 MAX_TAG = 20
+MAX_GROUP = 3
+"""The most siblings a repeating group may have to be folded as a run."""
+ID_NUMBER = re.compile(r"\d{3}")
+"""A number in a class that is an article's own (`post-1234`)."""
 MAX_QUERY_VALUE = 16
 """A longer value in a link's query is hidden: a page number or a category
 is short, a session or a signature is not."""
@@ -150,15 +154,18 @@ class _Outline:
             return
         start = 0
         while start < len(children):
-            end = start + 1
-            while end < len(children) and shapes[end] == shapes[start]:
-                end += 1
-            for child in children[start : min(end, start + self._keep)]:
+            size, count = _run(shapes, start)
+            for child in children[start : start + size * min(count, self._keep)]:
                 self.add(child, depth + 1)
-            if end - start > self._keep:
-                more = end - start - self._keep
-                self._line(depth + 1, f"(+ {more} more like the one above)")
-            start = end
+            if count > self._keep:
+                more = count - self._keep
+                self._line(
+                    depth + 1,
+                    f"(+ {more} more like the one above)"
+                    if size == 1
+                    else f"(+ {more} more groups like the {size} siblings above)",
+                )
+            start += size * count
 
     def _described(self, element: HtmlElement) -> str:
         parts = [_tag(element)]
@@ -274,12 +281,36 @@ def _classes(element: HtmlElement) -> list[str]:
     return [_value(name) for name in names]
 
 
+def _run(shapes: list[tuple[object, ...]], start: int) -> tuple[int, int]:
+    """The run of siblings from `start` on: the size of the group of 1 to
+    `MAX_GROUP` siblings that repeats there, such as a table's row and its
+    details row, and how many times it does in a row. The smallest group that
+    covers the most siblings wins."""
+    best = (1, 1)
+    for size in range(1, MAX_GROUP + 1):
+        group = shapes[start : start + size]
+        if len(group) < size:
+            break
+        count = 1
+        while shapes[start + size * count : start + size * (count + 1)] == group:
+            count += 1
+        if size * count > best[0] * best[1] and (size == 1 or count > 1):
+            best = (size, count)
+    return best
+
+
 def _shape(element: HtmlElement) -> tuple[object, ...]:
     """What makes siblings alike: their tag, classes and their children's
     tags, and `rel`, so that the one link to the next page isn't folded
-    away."""
+    away. A class with a number of 3 digits or more (`post-1234`) is left
+    out: it is an article's own. Smaller numbers are layout (`col-md-8`,
+    `mt-4`): they tell a page's columns apart."""
     children = tuple((child.tag, child.get("rel")) for child in element if _kept(child))
-    classes = frozenset((element.get("class") or "").split())
+    classes = frozenset(
+        name
+        for name in (element.get("class") or "").split()
+        if not ID_NUMBER.search(name)
+    )
     return element.tag, element.get("rel"), classes, children
 
 

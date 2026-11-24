@@ -305,6 +305,9 @@ def test_a_list_beside_a_login_box_is_analyzed(app, run, discover):
     assert proposal["status"] == "ready" and len(sent) == 1
 
 
+DIGITS_AS_LETTERS = str.maketrans("0123456789", "abcdefghij")
+
+
 def test_a_long_prompt_asks_before_the_call(app, run, discover):
     handler, sent = model(answer(GOOD))
 
@@ -322,7 +325,9 @@ def test_a_long_prompt_asks_before_the_call(app, run, discover):
         "</nav>",
         "</nav>"
         + "".join(
-            f"<p class='c{n}'><a href='/p/{n}'>{'word ' * 14}{n}</a></p>"
+            # A class of its own each, without a digit: no two fold.
+            f"<p class='{f'{n:04}'.translate(DIGITS_AS_LETTERS)}'>"
+            f"<a href='/p/{n}'>{'word ' * 14}{n}</a></p>"
             for n in range(4_000)
         ),
     )

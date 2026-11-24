@@ -9,9 +9,10 @@ its classes (the first 6), the attributes rel, role, itemprop and datetime
 when it has them, for a link its number in brackets and its address (href),
 then the start of its own text in quotes. A value that ends with "…" was
 cut. "(+ N more like the one above)" stands for N more siblings of the same
-shape that follow on the page, and a line with only "…" for content left
-out. Scripts, styles and forms are left out, and so are all other
-attributes. A link's address is shown resolved and shortened, not as the
+shape that follow on the page, "(+ N more groups like the 2 siblings
+above)" for N more repeats of that group of siblings, such as a table's row
+and its details row, and a line with only "…" for content left out.
+Scripts, styles and forms are left out, and so are all other attributes. A link's address is shown resolved and shortened, not as the
 page writes its href: select a link by its place and its classes, never by
 testing the value of @href.
 
