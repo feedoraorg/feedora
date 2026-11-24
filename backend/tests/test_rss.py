@@ -399,9 +399,50 @@ def test_without_feed_links_the_usual_paths_are_tried_in_order():
     assert found.url == "https://notes.example.com/atom.xml"
     assert site.asked == [
         "https://notes.example.com/about",
+        # Under the page's own path first.
+        "https://notes.example.com/about/feed",
+        "https://notes.example.com/about/rss",
+        "https://notes.example.com/about/feed.rss",
         "https://notes.example.com/feed",
         "https://notes.example.com/rss.xml",
         "https://notes.example.com/atom.xml",
+    ]
+
+
+def test_a_blogs_feed_under_its_own_path_is_found():
+    """Stripe's blog: `/blog/feed.rss`, and nothing at the site's root."""
+    site = Site(
+        {
+            "https://pay.example.com/blog?page=2": httpx2.Response(
+                200, headers=HTML, content=page("<title>Blog</title>")
+            ),
+            "https://pay.example.com/blog/feed.rss": httpx2.Response(
+                200, headers=XML, content=feed_file("rss.xml")
+            ),
+        }
+    )
+
+    found = discover(site, "https://pay.example.com/blog?page=2")
+
+    assert isinstance(found, Feed)
+    assert found.url == "https://pay.example.com/blog/feed.rss"
+    assert site.asked[1:] == [
+        "https://pay.example.com/blog/feed",
+        "https://pay.example.com/blog/rss",
+        "https://pay.example.com/blog/feed.rss",
+    ]
+
+
+def test_a_files_folder_is_its_page_path():
+    url = "https://notes.example.com/news/index.html"
+    site = Site({url: httpx2.Response(200, headers=HTML, content=page(""))})
+
+    with pytest.raises(NoFeedFound):
+        discover(site, url)
+    assert site.asked[1:4] == [
+        "https://notes.example.com/news/feed",
+        "https://notes.example.com/news/rss",
+        "https://notes.example.com/news/feed.rss",
     ]
 
 

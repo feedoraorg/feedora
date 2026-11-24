@@ -49,6 +49,9 @@ from feedora.sources.kinds import (
 FEED_TYPES = ("application/rss+xml", "application/atom+xml", "application/rdf+xml")
 # Tried in this order at the site's root when a page links to no feed.
 GUESSED_PATHS = ("/feed", "/rss.xml", "/atom.xml")
+# Tried first under a page's own path, where a blog's feed often is
+# (`/blog/feed.rss`) when the site's root has none.
+GUESSED_UNDER_PAGE = ("feed", "rss", "feed.rss")
 # A feed keeps its newest entries past this, so a huge or hostile feed can't
 # flood the database. News feeds carry far fewer.
 MAX_ENTRIES = 200
@@ -96,9 +99,8 @@ class Rss:
     async def _guessed_feed(
         self, fetcher: Fetcher, url: str, skip: str | None = None
     ) -> Feed | None:
-        """The first feed at GUESSED_PATHS on `url`'s site, `skip` not asked."""
-        for path in GUESSED_PATHS:
-            guess = urljoin(url, path)
+        """The first feed at the guessed addresses of `url`, `skip` not asked."""
+        for guess in _guesses(url):
             if guess == skip:
                 continue
             try:
@@ -142,6 +144,19 @@ class Rss:
 
 
 RSS = Rss()
+
+
+def _guesses(url: str) -> list[str]:
+    """Where a page's feed may be: under the page's own path first, for a
+    page with one, then at GUESSED_PATHS on its site; each once. A file's
+    path (`/blog/index.html`, a feed's `/rss.xml`) counts as its folder."""
+    path = urlsplit(url).path.rstrip("/")
+    if "." in path.rpartition("/")[2]:
+        path = path.rpartition("/")[0]
+    under = (
+        [f"{urljoin(url, path)}/{name}" for name in GUESSED_UNDER_PAGE] if path else []
+    )
+    return list(dict.fromkeys([*under, *(urljoin(url, p) for p in GUESSED_PATHS)]))
 
 
 async def _get(fetcher: Fetcher, url: str) -> Fetched:
