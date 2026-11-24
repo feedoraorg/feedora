@@ -3,6 +3,7 @@
 import asyncio
 import json
 import sqlite3
+from datetime import UTC, datetime
 
 import httpx2
 import pytest
@@ -109,12 +110,11 @@ def send(app, asgi_get):
 
 @pytest.fixture
 def discover(send):
-    async def discover(headers, url=URL, confirmed=False):
+    async def discover(headers, url=URL, confirmed=False, again=None):
         """Analyzes a page as the dialog does: the analysis starts, runs in
         the background, then `GET` says what it found."""
-        status, started = await send(
-            headers, "POST", {"url": url, "confirmed": confirmed}
-        )
+        asked = {"url": url} if again is None else {"proposal_id": again}
+        status, started = await send(headers, "POST", {**asked, "confirmed": confirmed})
         if status != 202:
             return status, started
         assert started["status"] == "running"
@@ -138,7 +138,7 @@ def test_an_analysis_proposes_what_its_rules_find_on_the_page(app, run, send, di
         return before, status, proposal, usage
 
     before, status, proposal, usage = run(body)
-    assert before == {"proposal": None}
+    assert before == {"proposal": None, "sent_to": None}
     assert (status, proposal["status"], proposal["error"]) == (200, "ready", None)
     assert proposal["url"] == URL
     result = proposal["result"]
@@ -271,7 +271,9 @@ def test_a_long_prompt_asks_before_the_call(app, run, discover):
             db.execute("UPDATE ai_models SET max_input_tokens = 400000")
         asked = await discover(headers)
         calls = len(sent)
-        return asked, calls, await discover(headers, confirmed=True)
+        again = asked[1]["id"]
+        gone = await discover(headers, again=again + 1)
+        return asked, calls, await discover(headers, confirmed=True, again=again), gone
 
     big = PAGE.replace(
         "</nav>",
@@ -281,12 +283,13 @@ def test_a_long_prompt_asks_before_the_call(app, run, discover):
             for n in range(4_000)
         ),
     )
-    (_, asked), calls, (_, proposal) = run(
+    (_, asked), calls, (_, proposal), (gone, _) = run(
         body, {URL: httpx2.Response(200, content=big, headers=HTML)}
     )
     assert (asked["status"], asked["result"], calls) == ("confirm", None, 0)
     assert asked["confirm"]["tokens"] > 50_000
     assert proposal["status"] == "ready" and len(sent) == 1
+    assert gone == 404
 
 
 @pytest.mark.parametrize(
@@ -308,7 +311,7 @@ def test_without_a_model_nothing_starts(run, send):
 
     status, problem, (_, latest) = run(body)
     assert (status, problem["code"]) == (409, "ai_not_configured")
-    assert latest == {"proposal": None}
+    assert latest == {"proposal": None, "sent_to": None}
 
 
 def test_one_analysis_at_a_time_and_a_new_one_replaces_the_last(
@@ -458,3 +461,191 @@ def test_a_proposal_goes_with_its_source_and_has_a_known_status(run):
         return db.execute("SELECT count(*) FROM feed_proposals").fetchone()
 
     assert run(body) == (0,)
+
+
+@pytest.fixture
+def act(app, asgi_get):
+    async def act(headers, method, path, body=None):
+        reply = await asgi_get(
+            app,
+            f"{PATH}/{path}",
+            {**headers, "content-type": "application/json"},
+            method=method,
+            content=json.dumps(body).encode() if body is not None else b"",
+        )
+        return reply.status, json.loads(reply.body) if reply.body else None
+
+    return act
+
+
+def test_a_proposed_feed_is_added_as_a_web_source_due_at_once(
+    app, run, send, discover, act
+):
+    handler, _ = model(answer(GOOD))
+
+    async def body(db, headers):
+        set_up_model(app, handler)
+        _, proposal = await discover(headers)
+        added = await act(
+            headers, "POST", f"{proposal['id']}/add", {"feed": 0, "name": " My\nnews "}
+        )
+        row = db.execute(
+            "SELECT s.kind, s.url, s.title, s.next_fetch_at IS NOT NULL, r.pattern,"
+            " r.model, r.baseline_items, r.rules_json FROM sources s"
+            " JOIN source_rules r ON r.source_id = s.id"
+        ).fetchone()
+        _, latest = await send(headers, "GET")
+        # The same list again is no second source.
+        _, again = await discover(headers)
+        twice = await act(
+            headers, "POST", f"{again['id']}/add", {"feed": 0, "name": "Again"}
+        )
+        return added, row, latest, twice
+
+    (status, source), row, latest, (twice, problem) = run(body)
+    assert (status, source["kind"], source["title"]) == (201, "web", "My news")
+    assert row[:7] == (
+        "web",
+        URL,
+        "My news",
+        1,
+        GOOD["pattern"],
+        "gpt-4.1-mini",
+        6,
+    )
+    assert json.loads(row[7])["item"] == GOOD["item"]
+    assert latest == {
+        "proposal": None,
+        "sent_to": {"provider": "A", "model": "gpt-4.1-mini"},
+    }
+    assert (twice, problem["code"]) == (409, "source_exists")
+
+
+def test_a_proposal_ends_with_its_last_feed(app, run, send, discover, act):
+    sidebar = {**GOOD, "name": "Sidebar", "item": "//aside//li", "link": "./a"}
+    other = PAGE.replace(
+        "<aside><ul>", "<aside><ul><li><a href='/b/1'>Only here</a></li>"
+    )
+    handler, _ = model(answer(GOOD, sidebar))
+
+    async def body(db, headers):
+        set_up_model(app, handler)
+        _, proposal = await discover(headers)
+        number = proposal["id"]
+        names = [feed["name"] for feed in proposal["result"]["feeds"]]
+        none = await act(headers, "DELETE", f"{number}?feed=2")
+        added = await act(headers, "POST", f"{number}/add", {"feed": 0, "name": "A"})
+        _, left = await send(headers, "GET")
+        dismissed = await act(headers, "DELETE", f"{number}?feed=0")
+        _, after = await send(headers, "GET")
+        return names, none[0], added[0], left["proposal"], dismissed[0], after
+
+    names, none, added, left, dismissed, after = run(
+        body, {URL: httpx2.Response(200, content=other, headers=HTML)}
+    )
+    assert names == ["Example News", "Sidebar"]
+    assert (none, added, dismissed) == (404, 201, 204)
+    assert [feed["name"] for feed in left["result"]["feeds"]] == ["Sidebar"]
+    assert after["proposal"] is None
+
+
+def test_only_a_feed_of_a_ready_proposal_can_be_added(app, run, discover, act):
+    handler, _ = model(answer(GOOD))
+
+    async def body(db, headers):
+        set_up_model(app, handler)
+        _, proposal = await discover(headers)
+        number = proposal["id"]
+        no_feed = await act(headers, "POST", f"{number}/add", {"feed": 1, "name": "A"})
+        other = await act(
+            headers, "POST", f"{number + 1}/add", {"feed": 0, "name": "A"}
+        )
+        blank = await act(headers, "POST", f"{number}/add", {"feed": 0, "name": " \n"})
+        with transaction(db):
+            db.execute("UPDATE feed_proposals SET status = 'failed'")
+        failed = await act(headers, "POST", f"{number}/add", {"feed": 0, "name": "A"})
+        return (
+            no_feed,
+            other,
+            blank,
+            failed,
+            db.execute("SELECT count(*) FROM sources WHERE kind = 'web'").fetchone(),
+        )
+
+    no_feed, other, blank, failed, sources = run(body)
+    assert [reply[0] for reply in (no_feed, other, blank, failed)] == [
+        404,
+        404,
+        422,
+        404,
+    ]
+    assert blank[1]["code"] == "invalid_name"
+    assert sources == (0,)
+
+
+def test_a_dismissed_proposal_is_gone_and_its_analysis_stopped(
+    app, run, send, discover, act
+):
+    handler, sent = model(answer(GOOD))
+
+    async def body(db, headers):
+        set_up_model(app, handler)
+        _, first = await send(headers, "POST", {"url": URL})
+        [stopped] = discovery_routes._running.values()
+        status, _ = await act(headers, "DELETE", str(first["id"]))
+        # Another may start at once, and the stopped one leaves it alone.
+        await send(headers, "POST", {"url": URL})
+        assert stopped.task is not None
+        await asyncio.gather(stopped.task, return_exceptions=True)
+        [run] = discovery_routes._running.values()
+        assert run.task is not None
+        await run.task
+        _, latest = await send(headers, "GET")
+        await act(headers, "DELETE", str(latest["proposal"]["id"]))
+        _, after = await send(headers, "GET")
+        return status, stopped.task.cancelled(), latest, after
+
+    status, cancelled, latest, after = run(body)
+    assert (status, cancelled) == (204, True)
+    assert latest["proposal"]["status"] == "ready" and len(sent) == 1
+    assert after["proposal"] is None
+
+
+def test_an_analysis_a_restart_cut_has_failed(app, run):
+    async def before(db, headers):
+        with transaction(db):
+            db.execute(
+                "INSERT INTO feed_proposals (user_id, url, status, created_at)"
+                " VALUES (1, ?, 'running', '2026-11-01T10:00:00Z')",
+                (URL,),
+            )
+
+    async def restarted():
+        async with app.router.lifespan_context(app):
+            return app.state.db.writer.execute(
+                "SELECT status, error_json FROM feed_proposals"
+            ).fetchone()
+
+    run(before)
+    status, error = asyncio.run(restarted())
+    assert (status, json.loads(error)["code"]) == (
+        "failed",
+        "feed_discovery_interrupted",
+    )
+
+
+def test_proposals_are_kept_a_day(run):
+    now = datetime(2026, 11, 2, 10, 0, tzinfo=UTC)
+
+    async def body(db, headers):
+        with transaction(db):
+            for at in ("2026-11-01T10:00:00Z", "2026-11-01T10:00:01Z"):
+                db.execute(
+                    "INSERT INTO feed_proposals (user_id, url, status, created_at)"
+                    " VALUES (1, ?, 'ready', ?)",
+                    (URL, at),
+                )
+        deleted = discovery_routes.purge_proposals(db, now)
+        return deleted, db.execute("SELECT created_at FROM feed_proposals").fetchall()
+
+    assert run(body) == (1, [("2026-11-01T10:00:01Z",)])

@@ -12,23 +12,28 @@ import contextlib
 import json
 import logging
 import sqlite3
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.datastructures import State
 
 from feedora.ai.models import read_target
+from feedora.ai.secrets import Secrets
 from feedora.ai.summaries import Confirm
 from feedora.ai.tasks import FEED_DISCOVERY
 from feedora.auth.sessions import Session, require_session
 from feedora.core.db import db_time, transaction
 from feedora.core.http import mask_url
 from feedora.core.problems import Problem
+from feedora.items.storage import one_line
 from feedora.items.urls import url_key
 from feedora.sources.analysis import Found, Step, analyze, shown
 from feedora.sources.kinds import is_web, with_scheme
+from feedora.sources.routes import MAX_TITLE_LENGTH, Source, load_sources
+from feedora.sources.rules import RuleError, rules_from
+from feedora.sources.web import Origin, same_list, store_web_source
 from feedora.topics.suggestion_routes import CallError
 
 log = logging.getLogger(__name__)
@@ -36,13 +41,16 @@ log = logging.getLogger(__name__)
 router = APIRouter(prefix="/sources/discover")
 
 MAX_URL = 2_000
+KEPT = timedelta(hours=24)
+"""How long a proposal waits for its user."""
 
 _running: dict[int, "_Run"] = {}
 """Each user's analysis under way."""
 
 
 class _Run:
-    def __init__(self) -> None:
+    def __init__(self, proposal_id: int) -> None:
+        self.proposal_id = proposal_id
         self.task: asyncio.Task | None = None
         self.step: Step = "fetching"
 
@@ -50,7 +58,10 @@ class _Run:
 class ToDiscover(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    url: Annotated[str, Field(min_length=1, max_length=MAX_URL)]
+    url: Annotated[str, Field(max_length=MAX_URL)] = ""
+    # In place of `url`: the address of this proposal again, to agree to its
+    # size or to try again. Its address may hold a password the API hides.
+    proposal_id: int | None = None
     # The user agreed to the size a `confirm` proposal gave.
     confirmed: bool = False
 
@@ -71,16 +82,47 @@ class Proposal(BaseModel):
     created_at: datetime
 
 
+class ToAdd(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # The place of the feed in the result's `feeds`, from 0.
+    feed: Annotated[int, Field(ge=0)]
+    # The source's name: the proposed one, or the user's.
+    name: Annotated[str, Field(min_length=1, max_length=MAX_TITLE_LENGTH)]
+
+
+class SentTo(BaseModel):
+    provider: str
+    model: str
+
+
 class Latest(BaseModel):
     # The user's latest proposal; null before the first, or once dismissed.
     proposal: Proposal | None
+    # Where an analysis sends a page's outline; null until a model is set up.
+    sent_to: SentTo | None
 
 
 @router.get("")
 async def latest(
     request: Request, session: Annotated[Session, Depends(require_session)]
 ) -> Latest:
-    return Latest(proposal=_latest(request.app.state.db.reader, session.user_id))
+    state = request.app.state
+    db = state.db.reader
+    return Latest(
+        proposal=_latest(db, session.user_id), sent_to=_sent_to(db, state.secrets)
+    )
+
+
+def _sent_to(db: sqlite3.Connection, secrets: Secrets) -> SentTo | None:
+    try:
+        target, _ = read_target(db, secrets, FEED_DISCOVERY.model)
+    except Problem:
+        return None
+    [name] = db.execute(
+        "SELECT name FROM providers WHERE id = ?", (target.provider_id,)
+    ).fetchone()
+    return SentTo(provider=name, model=target.model)
 
 
 @router.post("", status_code=202)
@@ -95,13 +137,22 @@ async def discover(
     state = request.app.state
     user_id = session.user_id
     db = state.db.writer
-    url = with_scheme(body.url.strip())
-    try:
-        url_key(url)
-    except ValueError:
-        url = ""
-    if not is_web(url):
-        raise Problem(422, "unsupported_url", "Paste the address of a web page.")
+    if body.proposal_id is not None:
+        row = db.execute(
+            "SELECT url FROM feed_proposals WHERE id = ? AND user_id = ?",
+            (body.proposal_id, user_id),
+        ).fetchone()
+        if row is None:
+            raise _gone()
+        [url] = row
+    else:
+        url = with_scheme(body.url.strip())
+        try:
+            url_key(url)
+        except ValueError:
+            url = ""
+        if not is_web(url):
+            raise Problem(422, "unsupported_url", "Paste the address of a web page.")
     read_target(db, state.secrets, FEED_DISCOVERY.model)
     if user_id in _running:
         raise Problem(409, "feed_discovery_busy", "A page is already being analyzed.")
@@ -112,7 +163,7 @@ async def discover(
             " VALUES (?, ?, 'running', ?) RETURNING id",
             (user_id, url, db_time(datetime.now(UTC))),
         ).fetchone()
-    run = _Run()
+    run = _Run(proposal_id)
     _running[user_id] = run
     run.task = asyncio.create_task(
         _run(state, user_id, proposal_id, url, body.confirmed, run),
@@ -121,6 +172,124 @@ async def discover(
     found = _latest(db, user_id)
     assert found is not None
     return found
+
+
+@router.post("/{proposal_id}/add", status_code=201)
+async def add(
+    proposal_id: int,
+    body: ToAdd,
+    request: Request,
+    session: Annotated[Session, Depends(require_session)],
+) -> Source:
+    """Stores one feed of a ready proposal as a `web` source, due at once, and
+    takes it off the proposal, which ends with its last feed. The rules are
+    checked again as they are read."""
+    state = request.app.state
+    db = state.db.writer
+    row = db.execute(
+        "SELECT result_json FROM feed_proposals"
+        " WHERE id = ? AND user_id = ? AND status = 'ready'",
+        (proposal_id, session.user_id),
+    ).fetchone()
+    name = one_line(body.name)
+    if row is None:
+        raise _gone()
+    found = Found(**json.loads(row[0]))
+    if body.feed >= len(found.feeds):
+        raise _gone()
+    if not name:
+        raise Problem(422, "invalid_name", "Give the source a name.")
+    feed = found.feeds[body.feed]
+    try:
+        read = rules_from(feed.rules)
+    except RuleError as error:
+        raise Problem(422, "invalid_rules", str(error)) from error
+    if same_list(db, found.url, read) is not None:
+        raise Problem(409, "source_exists", "This is already a source.")
+    origin = Origin(feed.pattern, found.model, found.prompt_hash, feed.count)
+    with transaction(db):
+        source_id = store_web_source(
+            db, found.url, name, read, origin, found.as_browser
+        )
+        _take_off(db, proposal_id, found, body.feed)
+    state.fetch_job.wake()
+    state.icon_job.wake()
+    [source] = load_sources(db, session.user_id, source_id)
+    return source
+
+
+@router.delete("/{proposal_id}", status_code=204)
+async def dismiss(
+    proposal_id: int,
+    request: Request,
+    session: Annotated[Session, Depends(require_session)],
+    feed: Annotated[int | None, Query(ge=0)] = None,
+) -> None:
+    """Forgets a proposal, and stops its analysis if it is under way; with
+    `feed`, only that feed of a ready one."""
+    user_id = session.user_id
+    db = request.app.state.db.writer
+    if feed is not None:
+        row = db.execute(
+            "SELECT result_json FROM feed_proposals"
+            " WHERE id = ? AND user_id = ? AND status = 'ready'",
+            (proposal_id, user_id),
+        ).fetchone()
+        found = Found(**json.loads(row[0])) if row else None
+        if found is None or feed >= len(found.feeds):
+            raise _gone()
+        with transaction(db):
+            _take_off(db, proposal_id, found, feed)
+        return
+    db.execute(
+        "DELETE FROM feed_proposals WHERE id = ? AND user_id = ?",
+        (proposal_id, user_id),
+    )
+    run = _running.get(user_id)
+    if run is not None and run.proposal_id == proposal_id:
+        del _running[user_id]
+        if run.task is not None:
+            run.task.cancel()
+
+
+def _take_off(
+    db: sqlite3.Connection, proposal_id: int, found: Found, feed: int
+) -> None:
+    """Removes a feed from a proposal, and the proposal with its last one;
+    the caller holds the transaction."""
+    left = [kept for index, kept in enumerate(found.feeds) if index != feed]
+    if not left:
+        db.execute("DELETE FROM feed_proposals WHERE id = ?", (proposal_id,))
+        return
+    db.execute(
+        "UPDATE feed_proposals SET result_json = ? WHERE id = ?",
+        (found.model_copy(update={"feeds": left}).model_dump_json(), proposal_id),
+    )
+
+
+def _gone() -> Problem:
+    return Problem(404, "not_found", "This proposal doesn't exist.")
+
+
+def interrupt(db: sqlite3.Connection) -> None:
+    """At start: an analysis the last run left under way has failed."""
+    error = CallError(
+        code="feed_discovery_interrupted",
+        detail="The analysis was interrupted.",
+        said=None,
+    )
+    db.execute(
+        "UPDATE feed_proposals SET status = 'failed', error_json = ?"
+        " WHERE status = 'running'",
+        (error.model_dump_json(),),
+    )
+
+
+def purge_proposals(db: sqlite3.Connection, now: datetime) -> int:
+    """Deletes the proposals older than `KEPT`. How many were deleted."""
+    return db.execute(
+        "DELETE FROM feed_proposals WHERE created_at <= ?", (db_time(now - KEPT),)
+    ).rowcount
 
 
 async def _run(
@@ -148,7 +317,9 @@ async def _run(
         status = "confirm" if isinstance(found, Confirm) else "ready"
         result = found.model_dump_json()
     finally:
-        _running.pop(user_id, None)
+        # Unless dismissed, with another already under way.
+        if _running.get(user_id) is run:
+            del _running[user_id]
         failed = None
         if error is not None:
             failed = CallError(code=error.code, detail=error.detail, said=error.said)

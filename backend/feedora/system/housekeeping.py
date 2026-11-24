@@ -33,6 +33,7 @@ from feedora.core.jobs import Pass
 from feedora.core.settings import app_time_zone, audio_keep_days, keep_text_days
 from feedora.filters.hidden import purge_hidden
 from feedora.items.retention import remove_old_texts
+from feedora.sources.discovery_routes import purge_proposals
 
 # The local time of the daily run, when nobody reads.
 RUN_AT = time(4)
@@ -102,6 +103,7 @@ def housekeep(
     texts = remove_old_texts(db, now, keep_text_days(db))
     audio = remove_old_audio(db, audio_dir, now, audio_keep_days(db))
     sessions = delete_expired_sessions(db, now)
+    proposals = purge_proposals(db, now)
     if merge_index:
         db.execute("INSERT INTO items_fts (items_fts) VALUES ('optimize')")
     db.execute("PRAGMA optimize")
@@ -112,6 +114,7 @@ def housekeep(
         "removed_texts": texts,
         "removed_audio": audio,
         "expired_sessions": sessions,
+        "old_proposals": proposals,
         "merged_index": merge_index,
         "ms": round((perf_counter() - start) * 1000),
     }

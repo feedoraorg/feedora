@@ -328,6 +328,7 @@ export type LastCall = {
 
 export type Latest = {
 	proposal: Proposal | null;
+	sent_to: SentTo | null;
 };
 
 export type LeftStory = {
@@ -655,6 +656,11 @@ export type Segment = {
 	match: boolean;
 };
 
+export type SentTo = {
+	provider: string;
+	model: string;
+};
+
 export type Settings = {
 	fetch_interval_minutes: 15 | 30 | 60 | 120 | 360 | 720;
 	keep_text_days: 0 | 182 | 365 | 730;
@@ -834,8 +840,14 @@ export type TitlePattern = {
 	terms: string[];
 };
 
+export type ToAdd = {
+	feed: number;
+	name: string;
+};
+
 export type ToDiscover = {
-	url: string;
+	url?: string;
+	proposal_id?: number | null;
 	confirmed?: boolean;
 };
 
@@ -1253,6 +1265,28 @@ export interface paths {
 			query: never;
 			body: ToDiscover;
 			response: Proposal;
+		};
+	};
+	"/api/sources/discover/{proposal_id}/add": {
+		post: {
+			path: {
+				proposal_id: number;
+			};
+			query: never;
+			body: ToAdd;
+			response: Source;
+		};
+	};
+	"/api/sources/discover/{proposal_id}": {
+		delete: {
+			path: {
+				proposal_id: number;
+			};
+			query: {
+				feed?: number | null;
+			};
+			body: never;
+			response: null;
 		};
 	};
 	"/api/topics": {

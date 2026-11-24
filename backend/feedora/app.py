@@ -214,6 +214,7 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
         app.state.db.close()
         raise
     prompts.load()
+    discovery_routes.interrupt(app.state.db.writer)
     app.state.embeddings = start_embeddings(app.state.db.writer, app.state.config)
     app.state.database_lock = database.start(app.state.config.data_dir)
     app.state.login_limiter = LoginLimiter()
