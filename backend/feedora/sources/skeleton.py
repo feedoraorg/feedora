@@ -272,7 +272,10 @@ def _shape(element: HtmlElement) -> tuple[object, ...]:
 
 def _value(value: str | None, length: int = MAX_VALUE) -> str:
     """An attribute's value on one line, cut, and unable to close its quotes."""
-    return _cut(one_line(value or "").replace('"', "'"), length)
+    # No "<": the prompt would swap one that opens a tag for a longer
+    # character, after the outline was measured.
+    shown = one_line(value or "").replace('"', "'").replace("<", "\u2039")
+    return _cut(shown, length)
 
 
 def _own_text(element: HtmlElement, length: int) -> str:

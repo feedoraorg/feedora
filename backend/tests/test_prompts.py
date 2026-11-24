@@ -9,6 +9,7 @@ from feedora.ai.tasks import (
     CHAT,
     DIGEST,
     DISCUSSION_SUMMARY,
+    FEED_DISCOVERY,
     SUMMARY,
     TOPIC_SUGGESTIONS,
     DigestStory,
@@ -92,7 +93,16 @@ def _suggestions():
     )
 
 
+def _discovery():
+    return FEED_DISCOVERY.prompt(
+        address="https://news.example.com/latest",
+        outline='body\n a [1] href="/a/1" "One"',
+        extra_instructions="",
+    )
+
+
 PROMPTS = {
+    "feed_discovery": _discovery,
     "audio_script": _script,
     "topic_suggestions": _suggestions,
     "summary": _summary,
@@ -526,6 +536,7 @@ def test_each_task_names_its_model_and_built_in_settings():
         "digest": "text",
         "audio_script": "text",
         "topic_suggestions": "text",
+        "feed_discovery": "discovery",
     }
     for task in tasks.TASKS:
         assert task.max_output_tokens > 0

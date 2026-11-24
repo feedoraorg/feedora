@@ -919,6 +919,7 @@
 	"usage.task.digest": "Digests",
 	"usage.task.audioScript": "Audio digest scripts",
 	"usage.task.topicSuggestions": "Topic suggestions",
+	"usage.task.feedDiscovery": "Feed discovery",
 	"system.ai": "AI",
 	"system.aiUsage": "AI usage this month",
 	"system.aiUsageValue.one": "{count} call · {cost}",

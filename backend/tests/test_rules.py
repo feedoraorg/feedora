@@ -284,7 +284,30 @@ def test_an_items_rules_must_be_relative(expression):
     with pytest.raises(RuleError, match="`title` must be relative to its item"):
         check("title", expression)
     # The page's own rules may start anywhere.
-    assert check("next", expression) == expression
+    assert check("item", expression) == expression
+
+
+@pytest.mark.parametrize(
+    ("name", "expression", "why"),
+    [
+        ("link", 'concat("https://other.example/?u=", .//a/@href)', "outside brackets"),
+        ("title", 'string("Written by the model")', "quoted string"),
+        ("next", '"http://169.254.169.254/latest"', "quoted string"),
+        ("link", "string(.//a/@href)", r"calls string\(\) outside brackets"),
+        ("link", ".//a/text()", r"calls text\(\) outside brackets"),
+        ("next", "normalize-space(//a[@rel='next']/@href)", "outside brackets"),
+    ],
+)
+def test_a_rule_selects_what_the_page_holds_and_writes_nothing(name, expression, why):
+    with pytest.raises(RuleError, match=f"`{name}` .*{why}"):
+        check(name, expression)
+
+
+def test_a_long_name_is_not_sent_back_whole():
+    with pytest.raises(RuleError) as error:
+        check("item", "//li[" + "x" * 280 + "()]")
+
+    assert len(str(error.value)) < 100
 
 
 @pytest.mark.parametrize(
@@ -429,8 +452,8 @@ def test_alternatives_are_read_in_their_order():
     [
         ("item", "//li[concat(@class)]"),
         ("item", "//li[position(1)]"),
-        ("link", "position()"),
-        ("next", "not()"),
+        ("title", "position(1)"),
+        ("summary", "not()"),
     ],
 )
 def test_a_rule_that_fails_as_it_runs(name, expression):

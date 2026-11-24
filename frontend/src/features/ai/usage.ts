@@ -26,6 +26,7 @@ export function taskName(task: string): string {
 	if (task === "digest") return t("usage.task.digest");
 	if (task === "audio_script") return t("usage.task.audioScript");
 	if (task === "topic_suggestions") return t("usage.task.topicSuggestions");
+	if (task === "feed_discovery") return t("usage.task.feedDiscovery");
 	return task;
 }
 

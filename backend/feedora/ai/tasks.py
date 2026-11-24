@@ -5,7 +5,7 @@ output is read. Long articles are shortened here to fit the model's limit."""
 import json
 import math
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
@@ -69,7 +69,16 @@ def digest_sections(detail: Detail) -> int:
 _HIDDEN = r"[\s\p{Cf}]*"
 """Spaces and invisible characters (zero-width, soft hyphen, bidi controls)."""
 
-_BLOCKS = ("article", "summary", "discussion", "story", "digest", "topics", "headlines")
+_BLOCKS = (
+    "article",
+    "summary",
+    "discussion",
+    "story",
+    "digest",
+    "topics",
+    "headlines",
+    "outline",
+)
 """The prompts' data blocks, each between its tags."""
 
 _DELIMITER = regex.compile(
@@ -649,30 +658,40 @@ class _TopicSuggestions:
         """The answer's entries, None for one of another shape. Raises
         `Unusable` when the answer isn't `{"topics": [...]}` JSON, after its
         reasoning block and a code fence are dropped."""
-        text = answer_text(output)
-        # A server that opens the reasoning in its chat template sends only
-        # its end: the answer follows the last one.
-        text = text.rpartition("</think>")[2].strip()
-        fenced = _FENCE.match(text)
-        if fenced:
-            text = fenced[1].strip()
-        found = _answer_object(text)
+        text = _json_text(output)
+        found = _answer_object(text, "topics")
         if found is None:
             raise Unusable
         return [_suggested(entry) for entry in found["topics"]]
 
 
-def _answer_object(text: str) -> dict | None:
-    """The first JSON object in the text with a `topics` list: the whole
+def _json_text(output: str) -> str:
+    """The answer where its JSON is: after its reasoning block, which a
+    server that opens the reasoning in its chat template sends only the end
+    of, and out of its code fence."""
+    text = answer_text(output).rpartition("</think>")[2].strip()
+    fenced = _FENCE.match(text)
+    return fenced[1].strip() if fenced else text
+
+
+_OBJECT_TRIES = 20
+
+
+def _answer_object(text: str, key: str) -> dict | None:
+    """The first JSON object in the text with a list under `key`: the whole
     text, or one with sentences around it."""
     decoder = json.JSONDecoder()
     start = text.find("{")
-    while start >= 0:
+    # Each try may read to the end of the text: an answer of nothing but
+    # opening braces is not read once from each.
+    for _ in range(_OBJECT_TRIES):
+        if start < 0:
+            break
         try:
             found, _ = decoder.raw_decode(text, start)
         except (ValueError, RecursionError):
             found = None
-        if isinstance(found, dict) and isinstance(found.get("topics"), list):
+        if isinstance(found, dict) and isinstance(found.get(key), list):
             return found
         start = text.find("{", start + 1)
     return None
@@ -760,11 +779,154 @@ def _numbers(found: object) -> tuple[int, ...]:
         return ()
     numbers = []
     for n in found:
-        if isinstance(n, str) and n.strip().isdecimal():
+        if isinstance(n, str) and n.strip().isdecimal() and len(n.strip()) < 10:
             n = int(n)
         if isinstance(n, int) and not isinstance(n, bool):
             numbers.append(n)
     return tuple(numbers)
+
+
+DISCOVERED_FEEDS = 5
+"""The most lists of articles one analysis keeps of a page."""
+
+OTHER_LISTINGS = 10
+"""The most other pages an answer may point to."""
+
+FEED_NAME_LENGTH = 100
+FEED_PATTERN_LENGTH = 200
+ANSWER_LENGTH = 8_000
+"""The most of its first answer the repair call sends back, in characters:
+five lists take about 2,500."""
+
+REPAIR_TOKENS = 500
+"""Room kept for what the repair call adds, beside the first answer."""
+
+MIN_OUTLINE_TOKENS = 500
+"""The least room worth giving a page's outline."""
+
+
+@dataclass(frozen=True)
+class DiscoveredFeed:
+    """One list of the answer, as the model wrote it: its rules are still
+    unchecked."""
+
+    name: str
+    pattern: str
+    rules: Mapping[str, object]
+    """Each rule's expression by its name, when the answer gave one."""
+
+
+@dataclass(frozen=True)
+class Discovery:
+    feeds: tuple[DiscoveredFeed | None, ...]
+    """None for an entry of another shape."""
+    other: tuple[int, ...]
+    """The numbers of the links to other pages that may list articles."""
+
+
+class DiscoveryUnusable(Problem):
+    """The model's answer about a page couldn't be read."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            502,
+            "feed_discovery_unusable",
+            "The model's answer couldn't be read.",
+        )
+
+
+class _FeedDiscovery:
+    name: str = "feed_discovery"
+    template: str = "feed_discovery"
+    model: ModelKind = "discovery"
+    # Five lists take about 1,000 tokens; the rest is room for a reasoning
+    # model's thinking.
+    max_output_tokens: int = 4_000
+
+    def room(
+        self, *, address: str, extra_instructions: str, max_input_tokens: int
+    ) -> int:
+        """The bytes the page's outline may take, which leave room for the
+        answer and for a repair call: it sends the prompt again with the
+        first answer. Raises `LimitTooSmall`."""
+        empty = self._render(address, "", extra_instructions)
+        room = _room(self, max_input_tokens, empty, 2 * self.max_output_tokens)
+        room -= REPAIR_TOKENS
+        if room < MIN_OUTLINE_TOKENS:
+            raise LimitTooSmall("page")
+        return room * BYTES_PER_TOKEN
+
+    def prompt(self, *, address: str, outline: str, extra_instructions: str) -> Prompt:
+        """The prompt for the page at `address` and its outline, which was
+        built to fit `room`."""
+        text = self._render(address, outline, extra_instructions)
+        return Prompt(text, estimate_tokens(text), shortened=False)
+
+    def _render(self, address: str, outline: str, extra_instructions: str) -> str:
+        return prompts.render(
+            self.template,
+            address=_data(_one_line(address)),
+            outline=_data(outline),
+            extra_instructions=extra_instructions,
+        )
+
+    def repair(
+        self, prompt: Prompt, answer: str, problems: Sequence[str]
+    ) -> list[dict[str, str]]:
+        """The messages of the one repair call: the first prompt, its answer
+        and what failed for each list, numbered as answered: sent only when
+        no list was kept, so `problems` has one line for each."""
+        failures = " ".join(
+            prompts.part(
+                self.template, "failure", number=str(n), problem=_data(problem)
+            )
+            for n, problem in enumerate(problems, 1)
+        )
+        return [
+            {"role": "user", "content": prompt.text},
+            {
+                "role": "assistant",
+                "content": _data(_json_text(answer)[:ANSWER_LENGTH]),
+            },
+            {
+                "role": "user",
+                "content": prompts.part(self.template, "repair", failures=failures),
+            },
+        ]
+
+    def parse(self, output: str) -> Discovery:
+        """The answer's lists, at most `DISCOVERED_FEEDS`, and the numbers of
+        its other listings. Raises `DiscoveryUnusable` when the answer isn't
+        `{"feeds": [...]}` JSON, after its reasoning block and a code fence
+        are dropped."""
+        found = _answer_object(_json_text(output), "feeds")
+        if found is None:
+            raise DiscoveryUnusable
+        feeds = [_discovered(entry) for entry in found["feeds"][:DISCOVERED_FEEDS]]
+        other = _numbers(found.get("other_listings"))[:OTHER_LISTINGS]
+        return Discovery(tuple(feeds), other)
+
+
+def _discovered(entry: object) -> DiscoveredFeed | None:
+    if not isinstance(entry, dict):
+        return None
+    name, pattern = entry.get("name") or "", entry.get("pattern") or ""
+    if not isinstance(name, str) or not isinstance(pattern, str):
+        return None
+    return DiscoveredFeed(
+        name=_shown(name, FEED_NAME_LENGTH),
+        pattern=_shown(pattern, FEED_PATTERN_LENGTH),
+        rules={key: value for key, value in entry.items() if isinstance(key, str)},
+    )
+
+
+_INVISIBLE = regex.compile(r"[\p{Cc}\p{Cf}\p{Cs}]")
+
+
+def _shown(text: str, length: int) -> str:
+    """A model's line as the app shows it: one line of plain text, without
+    control and invisible characters, clipped."""
+    return _INVISIBLE.sub("", _one_line(text))[:length].rstrip()
 
 
 SUMMARY = _Summary()
@@ -773,6 +935,7 @@ CHAT = _Chat()
 DIGEST = _Digest()
 AUDIO_SCRIPT = _AudioScript()
 TOPIC_SUGGESTIONS = _TopicSuggestions()
+FEED_DISCOVERY = _FeedDiscovery()
 TASKS: tuple[LlmTask, ...] = (
     SUMMARY,
     DISCUSSION_SUMMARY,
@@ -780,6 +943,7 @@ TASKS: tuple[LlmTask, ...] = (
     DIGEST,
     AUDIO_SCRIPT,
     TOPIC_SUGGESTIONS,
+    FEED_DISCOVERY,
 )
 
 

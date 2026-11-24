@@ -12,7 +12,9 @@ axis) from many nodes at once, or once per node inside brackets. So outside
 brackets an expression is cut into stages at those steps, and each stage runs
 from one node at a time under a time limit; inside brackets only `.//` at the
 start of a path walks far, and none steps to a parent, compares two paths
-or looks for one text of the page in another. A page over
+or looks for one text of the page in another. A rule only selects: it holds
+no text of its own outside brackets, and the rules that give an address call
+no function there, so an address is always one the page holds. A page over
 `MAX_PAGE_ELEMENTS` is not read at all.
 XPath 1.0 as run here reads the parsed page and nothing else: no file, no
 network, no extension function.
@@ -76,6 +78,9 @@ _TOKEN = re.compile(
 # Operators only after an operand; anywhere else they are an element's name.
 _OPERATOR_NAMES = frozenset({"and", "or", "div", "mod", "*"})
 _SEARCHES = ("contains", "starts-with")
+# Their value becomes an address the reader fetches: it must be the page's.
+_ADDRESSES = ("link", "next")
+_SHOWN_NAME = 40
 _COMPARISONS = ("=", "!=", "<", "<=", ">", ">=")
 _NOT_A_TOKEN = {
     '"': "has an unclosed string",
@@ -222,15 +227,26 @@ def _stages(name: str, expression: str) -> list[list[str]]:
         before = tokens[index - 1].text if index else ""
         after = tokens[index + 1].text if index + 1 < len(tokens) else ""
         starts = _starts_path(tokens, index)
+        if token.kind == "literal" and "[" not in opened:
+            # A rule selects what the page holds: it writes nothing itself.
+            raise RuleError(f"`{name}` has a quoted string outside brackets")
         if token.kind == "name" and after == "(":
             counts["call"] += 1
             if token.text not in FUNCTIONS:
                 raise RuleError(
-                    f"`{name}` uses the function {token.text}(), not allowed"
+                    f"`{name}` uses the function {token.text[:_SHOWN_NAME]}(),"
+                    " not allowed"
+                )
+            if name in _ADDRESSES and "[" not in opened:
+                raise RuleError(
+                    f"`{name}` calls {token.text}() outside brackets: it must"
+                    " select the <a> element or its href attribute"
                 )
         elif token.kind == "name" and after == "::":
             if token.text not in AXES:
-                raise RuleError(f"`{name}` uses the axis {token.text}::, not allowed")
+                raise RuleError(
+                    f"`{name}` uses the axis {token.text[:_SHOWN_NAME]}::, not allowed"
+                )
             if token.text == "parent":
                 up()
             if token.text in _SIBLINGS:
