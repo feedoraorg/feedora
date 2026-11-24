@@ -19,6 +19,7 @@ from typing import Any
 from urllib.parse import urljoin, urlsplit
 
 import feedparser
+from trafilatura.utils import load_html
 
 from feedora.core.http import (
     REFUSED,
@@ -31,6 +32,7 @@ from feedora.core.http import (
     mask_url,
 )
 from feedora.core.threads import on_parsing_thread
+from feedora.items.access import challenge_page
 from feedora.items.storage import Entry, one_line, primary_subtag
 from feedora.items.urls import url_key
 from feedora.sources.kinds import (
@@ -94,6 +96,8 @@ class Rss:
             return await self._feed_at(fetcher, link.url)
         if feed := await self._guessed_feed(fetcher, fetched.url):
             return feed
+        if await on_parsing_thread(_challenge, fetched):
+            raise SourceRefused(f"{mask_url(url)} doesn't allow feed readers")
         raise NoFeedFound(f"No feed found at {mask_url(url)}")
 
     async def _guessed_feed(
@@ -170,6 +174,12 @@ async def _get(fetcher: Fetcher, url: str) -> Fetched:
     if not 200 <= fetched.status < 300:
         raise SourceUnreachable(f"{mask_url(url)} answered {fetched.status}")
     return fetched
+
+
+def _challenge(fetched: Fetched) -> bool:
+    """Whether the page is a bot check that answered 200."""
+    tree = load_html(fetched.body)
+    return tree is not None and challenge_page(tree)
 
 
 def _read(fetched: Fetched, url: str) -> Feed | list[FeedLink]:

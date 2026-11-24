@@ -15,6 +15,7 @@ from contextlib import aclosing
 from dataclasses import fields
 from datetime import datetime
 from typing import Literal
+from urllib.parse import urlsplit
 
 from lxml.html import HtmlElement
 from pydantic import BaseModel
@@ -39,7 +40,7 @@ from feedora.core.http import (
 )
 from feedora.core.problems import Problem
 from feedora.core.threads import on_parsing_thread
-from feedora.items.access import answer_blocked
+from feedora.items.access import answer_blocked, challenge_page
 from feedora.items.extraction import fetch_page
 from feedora.items.storage import Entry
 from feedora.sources.discovery import Checked, Feed, checked, sources_of
@@ -47,6 +48,7 @@ from feedora.sources.rules import PageTooLarge, Rules
 from feedora.sources.skeleton import NeedsBrowser, Skeleton, shown_address, skeleton
 from feedora.sources.web import page_rules
 
+LOGIN_PATHS = frozenset({"login", "signin", "sign-in", "sign_in", "log-in", "session"})
 HEADLINES = 5
 SAMPLES = 2
 Step = Literal["fetching", "analyzing"]
@@ -220,9 +222,13 @@ async def _page(fetcher: Fetcher, url: str) -> Fetched:
     except FetchError as error:
         raise _unreachable(f"The page couldn't be fetched: {error}") from error
     if answer_blocked(fetched.status, fetched.headers) == "challenge":
-        raise _unreachable("The site asked for a bot check.")
-    if fetched.status == 401:
+        raise _refused()
+    if fetched.status == 401 and "www-authenticate" in fetched.headers:
         raise _needs_sign_in()
+    if fetched.status in (401, 403):
+        # A bot wall (DataDome) answers 401 too, without asking how to sign
+        # in, as HTTP has a 401 do.
+        raise _refused()
     if not 200 <= fetched.status < 300:
         raise _unreachable(f"The page answered with HTTP {fetched.status}.")
     if fetched.pdf:
@@ -232,6 +238,10 @@ async def _page(fetcher: Fetcher, url: str) -> Fetched:
 
 def _unreachable(detail: str) -> Problem:
     return Problem(502, "source_unreachable", detail)
+
+
+def _refused() -> Problem:
+    return Problem(502, "source_refused", "This site doesn't allow feed readers.")
 
 
 def _not_a_page() -> Problem:
@@ -253,11 +263,20 @@ def _asks_for_a_password(tree: HtmlElement) -> bool:
     )
 
 
+def _login_address(url: str) -> bool:
+    """Whether the address is a login page's, by its path's last segment."""
+    last = urlsplit(url).path.rstrip("/").rpartition("/")[2].lower()
+    return last in LOGIN_PATHS
+
+
 def _outline(fetched: Fetched, room: int) -> tuple[HtmlElement, Skeleton]:
     """The parsed page and its skeleton, on the parsing thread."""
     tree = load_html(fetched.body)
     if tree is None:
         raise _not_a_page()
+    # A redirect to a login page, whose footer may pass the link check.
+    if _login_address(fetched.url) and _asks_for_a_password(tree):
+        raise _needs_sign_in()
     try:
         return tree, skeleton(tree, fetched.url, room)
     except PageTooLarge as error:
@@ -267,6 +286,8 @@ def _outline(fetched: Fetched, room: int) -> tuple[HtmlElement, Skeleton]:
         # Beside a list, a password field is a login box, and the page public.
         if _asks_for_a_password(tree):
             raise _needs_sign_in() from error
+        if challenge_page(tree):
+            raise _refused() from error
         raise Problem(
             422,
             "page_needs_browser",

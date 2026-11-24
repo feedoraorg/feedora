@@ -265,7 +265,26 @@ def test_a_failed_call_is_the_proposals_error(
             ),
             "page_needs_browser",
         ),
-        (httpx2.Response(401, headers=HTML), "needs_sign_in"),
+        # A bot wall answers 401 or 403 too (DataDome, G2).
+        (httpx2.Response(401, headers=HTML), "source_refused"),
+        (httpx2.Response(403, headers=HTML), "source_refused"),
+        (
+            httpx2.Response(401, headers={**HTML, "WWW-Authenticate": "Basic"}),
+            "needs_sign_in",
+        ),
+        (
+            httpx2.Response(
+                200,
+                content="<html><head><script src='/_fs-ch-x/script.js'></script>"
+                "</head><body></body></html>",
+                headers=HTML,
+            ),
+            "source_refused",
+        ),
+        (
+            httpx2.Response(200, headers={**HTML, "cf-mitigated": "challenge"}),
+            "source_refused",
+        ),
         (
             httpx2.Response(
                 200,
@@ -288,6 +307,32 @@ def test_a_page_that_cant_be_read_fails_before_any_call(app, run, discover, page
 
     _, proposal = run(body, {URL: page})
     assert (proposal["status"], proposal["error"]["code"]) == ("failed", code)
+    assert sent == []
+
+
+def test_a_redirect_to_a_login_page_fails_before_any_call(app, run, discover):
+    """GitHub's login page has a footer of links, which pass the link check."""
+    handler, sent = model(answer(GOOD))
+    login = "https://news.example.com/login?return_to=%2Flatest"
+    footer = "".join(f"<a href='/about/{n}'>About {n}</a>" for n in range(6))
+    page = (
+        "<html><body><form action='/session'><input type='password'></form>"
+        f"<footer>{footer}</footer></body></html>"
+    )
+    pages = {
+        URL: httpx2.Response(302, headers={"Location": login}),
+        login: httpx2.Response(200, content=page, headers=HTML),
+    }
+
+    async def body(db, headers):
+        set_up_model(app, handler)
+        return await discover(headers)
+
+    _, proposal = run(body, pages)
+    assert (proposal["status"], proposal["error"]["code"]) == (
+        "failed",
+        "needs_sign_in",
+    )
     assert sent == []
 
 

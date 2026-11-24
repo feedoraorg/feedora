@@ -765,6 +765,46 @@ def test_a_guarded_page_whose_site_serves_no_feed_allows_no_feed_reader():
         discover(site, home)
 
 
+CHALLENGE = (
+    '<html><head><script src="/_fs-ch-1T1wmsGaOgGaSxcX/script.js"></script>'
+    "</head><body><noscript>Enable JavaScript</noscript></body></html>"
+)
+
+
+def test_a_bot_check_that_answers_200_allows_no_feed_reader():
+    """Fastly's challenge answers 200 with a page that only loads its script:
+    "no feed found" would tell the reader not to look further."""
+    home = "https://guarded.example.com/pixels/"
+    site = Site({home: httpx2.Response(200, headers=HTML, content=CHALLENGE)})
+
+    with pytest.raises(SourceRefused, match="doesn't allow feed readers"):
+        discover(site, home)
+
+
+def test_a_bot_check_that_answers_200_still_leads_to_a_guessed_feed():
+    home = "https://guarded.example.com/"
+    feed_url = "https://guarded.example.com/rss.xml"
+    site = Site(
+        {
+            home: httpx2.Response(200, headers=HTML, content=CHALLENGE),
+            feed_url: httpx2.Response(200, headers=XML, content=feed_file("rss.xml")),
+        }
+    )
+
+    assert isinstance(discover(site, home), Feed)
+
+
+def test_a_page_with_links_and_a_challenge_script_has_just_no_feed():
+    """Cloudflare adds its script to ordinary pages too."""
+    links = "".join(f"<a href='/a/{n}'>A {n}</a>" for n in range(6))
+    content = CHALLENGE.replace("<noscript>", links + "<noscript>")
+    home = "https://plain.example.com/"
+    site = Site({home: httpx2.Response(200, headers=HTML, content=content)})
+
+    with pytest.raises(NoFeedFound):
+        discover(site, home)
+
+
 def test_a_source_read_as_a_browser_is_fetched_as_one_at_once():
     url = "https://picky.example.com/rss.xml"
     answers = {url: httpx2.Response(200, headers=XML, content=feed_file("rss.xml"))}

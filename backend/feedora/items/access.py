@@ -1,6 +1,7 @@
 """Whether a page is blocked, told from its structure and its answer alone, never
 from phrases on it: a subscriber article by its schema.org markup, a bot check by
-Cloudflare's `cf-mitigated` header, a region block by a 451. A 401 or 402 is a
+Cloudflare's `cf-mitigated` header or a challenge script on a page without
+links, a region block by a 451. A 401 or 402 is a
 refusal like any other: bot blocks answer them, paywalls don't.
 """
 
@@ -11,6 +12,12 @@ from typing import Any, Literal
 from lxml.html import HtmlElement
 
 Blocked = Literal["paywall", "challenge", "region"]
+
+# The scripts of bot checks that answer 200 with a page of their own: Fastly's,
+# Cloudflare's and DataDome's. Cloudflare adds its script to ordinary pages too,
+# so a page is a bot check only with fewer links than any list has.
+CHALLENGE_SCRIPTS = ("/_fs-ch-", "/cdn-cgi/challenge-platform/", "captcha-delivery.com")
+CHALLENGE_LINKS = 5
 
 # How deep JSON-LD objects are looked for: a script's object or list of them,
 # and the `@graph` of its object. Deeper nesting is no article's.
@@ -24,6 +31,18 @@ def answer_blocked(status: int, headers: Mapping[str, str]) -> Blocked | None:
     if status == 451:
         return "region"
     return None
+
+
+def challenge_page(tree: HtmlElement) -> bool:
+    """Whether the page is a bot check of its own: it loads a challenge script
+    and holds fewer than `CHALLENGE_LINKS` links."""
+    loads = any(
+        marker in (script.get("src") or "")
+        for script in tree.iter("script")
+        for marker in CHALLENGE_SCRIPTS
+    )
+    links = sum(1 for link in tree.iter("a") if link.get("href"))
+    return loads and links < CHALLENGE_LINKS
 
 
 def declared_paywall(tree: HtmlElement) -> bool:
