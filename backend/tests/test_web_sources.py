@@ -265,6 +265,130 @@ def test_a_source_without_usable_rules_fails_the_fetch(world):
     assert "rules can't be used" in source(world.db, source_id)["last_error"]
 
 
+def counters(db):
+    return db.execute(
+        "SELECT empty_fetches, empty_since, broken_since, low_fetches FROM source_rules"
+    ).fetchone()
+
+
+def fetch_again(world, source_id, answer, after=timedelta(hours=1)):
+    world.clock.now += after
+    world.db.execute(
+        "UPDATE sources SET next_fetch_at = ? WHERE id = ?",
+        (db_time(world.clock.now), source_id),
+    )
+    world.run(Site({PAGE_URL: [answer]}))
+
+
+def test_a_page_without_articles_for_a_day_has_changed(world):
+    source_id = add_web(world.db, next_fetch_at=db_time(NOW))
+    world.run(Site({PAGE_URL: [html(page(2, 1))]}))
+    assert counters(world.db) == (0, None, None, 0)
+
+    # Three fetches in a row, though within the day: the list may be empty.
+    for _ in range(3):
+        fetch_again(world, source_id, html(page()))
+    first = db_time(NOW + timedelta(hours=1))
+    assert counters(world.db) == (3, first, None, 3)
+    # The page answered: the fetch itself did not fail.
+    assert source(world.db, source_id)["error_count"] == 0
+
+    # Not modified is no fetch of the page: it tells nothing.
+    fetch_again(world, source_id, httpx2.Response(304), timedelta(hours=24))
+    assert counters(world.db) == (3, first, None, 3)
+
+    fetch_again(world, source_id, html(page()))
+    assert counters(world.db) == (4, first, first, 4)
+
+    fetch_again(world, source_id, html(page(3, 2, 1)))
+    assert counters(world.db) == (0, None, None, 0)
+
+
+def test_the_third_empty_fetch_a_day_after_the_first_is_enough(world):
+    source_id = add_web(world.db, next_fetch_at=db_time(NOW))
+    world.run(Site({PAGE_URL: [html(page())]}))
+
+    fetch_again(world, source_id, html(page()), timedelta(hours=12))
+    fetch_again(world, source_id, html(page()), timedelta(hours=12))
+
+    assert counters(world.db) == (3, db_time(NOW), db_time(NOW), 3)
+
+
+def test_a_page_the_rules_cant_read_tells_nothing_of_its_articles(world):
+    source_id = add_web(world.db, next_fetch_at=db_time(NOW))
+    world.run(Site({PAGE_URL: [html(page())]}))
+    pdf = httpx2.Response(
+        200, headers={"Content-Type": "application/pdf"}, content=b"%PDF"
+    )
+
+    fetch_again(world, source_id, pdf)
+
+    assert counters(world.db) == (1, db_time(NOW), None, 1)
+    assert source(world.db, source_id)["error_count"] == 1
+
+
+def test_two_empty_fetches_a_day_apart_are_not_enough(world):
+    source_id = add_web(world.db, next_fetch_at=db_time(NOW))
+    world.run(Site({PAGE_URL: [html(page())]}))
+
+    fetch_again(world, source_id, html(page()), timedelta(hours=25))
+
+    assert counters(world.db) == (2, db_time(NOW), None, 2)
+
+
+def test_a_failed_fetch_tells_nothing_of_the_page(world):
+    source_id = add_web(world.db, next_fetch_at=db_time(NOW))
+    world.run(Site({PAGE_URL: [html(page())]}))
+
+    fetch_again(world, source_id, httpx2.Response(500))
+
+    assert counters(world.db) == (1, db_time(NOW), None, 1)
+
+
+def test_far_fewer_articles_than_at_first_are_counted(world):
+    # ORIGIN: the rules found 3 articles when approved.
+    source_id = add_web(world.db, next_fetch_at=db_time(NOW))
+    world.db.execute("UPDATE source_rules SET baseline_items = 7")
+    world.run(Site({PAGE_URL: [html(page(2, 1))]}))
+    assert counters(world.db) == (0, None, None, 1)
+
+    fetch_again(world, source_id, html(page(2, 1)))
+    fetch_again(world, source_id, html(page(3, 2, 1)))
+
+    # A third of them is enough.
+    assert counters(world.db) == (0, None, None, 0)
+
+
+def test_a_source_tells_its_rules_and_whether_the_page_changed(run, app, asgi_get):
+    async def body(db, headers):
+        add_web(db, next_fetch_at=None)
+        with transaction(db):
+            db.execute(
+                "INSERT INTO sources (kind, url, title, created_at)"
+                " VALUES ('rss', 'https://a.example.com/feed', 'A', ?)",
+                (db_time(NOW),),
+            )
+        before = await send(app, asgi_get, headers, "GET", "/api/sources")
+        db.execute(
+            "UPDATE source_rules SET broken_since = ?, low_fetches = 2",
+            (db_time(NOW),),
+        )
+        two = await send(app, asgi_get, headers, "GET", "/api/sources")
+        db.execute("UPDATE source_rules SET low_fetches = 3")
+        after = await send(app, asgi_get, headers, "GET", "/api/sources")
+        return before[1], two[1], after[1]
+
+    before, two, after = run(body)
+    assert [s["rules"]["finds_fewer"] for s in two if s["kind"] == "web"] == [False]
+    by_kind = {s["kind"]: s["rules"] for s in before}
+    assert by_kind["rss"] is None
+    written_at = by_kind["web"].pop("written_at")
+    assert written_at.endswith("Z")
+    assert by_kind["web"] == {"model": "m", "changed_since": None, "finds_fewer": False}
+    [changed] = [s["rules"] for s in after if s["kind"] == "web"]
+    assert (changed["changed_since"], changed["finds_fewer"]) == (db_time(NOW), True)
+
+
 def test_no_pasted_address_gives_a_web_source():
     assert BY_NAME["web"] is web.WEB
     assert web.WEB not in KINDS

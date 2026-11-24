@@ -264,6 +264,8 @@ class FetchLoop:
                 now,
                 filters.hiding_rule,
             )
+            if source.kind == web.NAME:
+                web.record(self._db, source.id, len(polled.feed.entries), now)
         headers = fetched.headers
         etag, last_modified = source.etag, source.last_modified
         if status != 304:

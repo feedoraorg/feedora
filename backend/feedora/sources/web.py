@@ -13,7 +13,7 @@ import hashlib
 import sqlite3
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from urllib.parse import urlsplit
 
 from trafilatura.utils import load_html
@@ -43,6 +43,10 @@ from feedora.sources.rss import MAX_ENTRIES
 from feedora.sources.rules import Listing, PageTooLarge, RuleError, Rules
 
 MAX_PAGES = 3
+# The page changed once this many fetches in a row found no article, the
+# first of them at least this long ago: a list may be empty for a while.
+BROKEN_FETCHES = 3
+BROKEN_AFTER = timedelta(hours=24)
 NAME: FetchedKind = "web"
 
 
@@ -194,6 +198,33 @@ def known_of(db: sqlite3.Connection, source_id: int) -> Known:
         "SELECT 1 FROM item_sources WHERE source_id = ? LIMIT 1", (source_id,)
     ).fetchone()
     return Known(row is not None, has)
+
+
+def record(db: sqlite3.Connection, source_id: int, found: int, now: datetime) -> None:
+    """Counts a fetch whose page answered with `found` articles, to tell a
+    page that changed: one that gives none `BROKEN_FETCHES` times in a row,
+    over `BROKEN_AFTER` at least, sets `broken_since` to the first of them.
+    An article clears it. A fetch under a third of what the rules found when
+    approved is counted apart: it shows a note, no more."""
+    db.execute(
+        "UPDATE source_rules SET"
+        " empty_fetches = CASE WHEN :found = 0 THEN empty_fetches + 1 ELSE 0 END,"
+        " empty_since = CASE WHEN :found = 0 THEN coalesce(empty_since, :now) END,"
+        " low_fetches = CASE WHEN :found * 3 < baseline_items"
+        "  THEN low_fetches + 1 ELSE 0 END"
+        " WHERE source_id = :id",
+        {"found": found, "now": db_time(now), "id": source_id},
+    )
+    db.execute(
+        "UPDATE source_rules SET broken_since = CASE"
+        " WHEN empty_fetches >= :fetches AND empty_since <= :before"
+        " THEN empty_since END WHERE source_id = :id",
+        {
+            "fetches": BROKEN_FETCHES,
+            "before": db_time(now - BROKEN_AFTER),
+            "id": source_id,
+        },
+    )
 
 
 def list_key(url: str, found: Rules) -> str:

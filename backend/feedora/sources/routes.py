@@ -102,6 +102,19 @@ class Preview(BaseModel):
     feeds: list[FeedChoice]
 
 
+class PageRules(BaseModel):
+    """The rules a `web` source reads its page with."""
+
+    # The model that wrote them, and when.
+    model: str
+    written_at: str
+    # Since when the page gives no article, once that shows it changed.
+    changed_since: str | None
+    # Whether the last fetches found far fewer articles than the rules did
+    # when they were approved.
+    finds_fewer: bool
+
+
 class Source(BaseModel):
     id: int
     kind: StoredKind
@@ -124,6 +137,8 @@ class Source(BaseModel):
     # frontend shows the kind's default icon. The URL changes with each fetch
     # of the icon, so that a new icon replaces the one the page shows.
     icon_url: str | None
+    # Of a `web` source only.
+    rules: PageRules | None
 
 
 class SourceChange(BaseModel):
@@ -525,8 +540,10 @@ def load_sources(
         "  AND a.item_id NOT IN (SELECT id FROM items WHERE hidden_at IS NOT NULL)),"
         " s.error_since, s.last_error,"
         " (SELECT max(a.first_seen_at) FROM item_sources a WHERE a.source_id = s.id),"
-        " CASE WHEN s.icon IS NOT NULL THEN s.icon_fetched_at END"
-        " FROM sources s WHERE :id IS NULL OR s.id = :id"
+        " CASE WHEN s.icon IS NOT NULL THEN s.icon_fetched_at END,"
+        " r.model, r.created_at, r.broken_since, r.low_fetches"
+        " FROM sources s LEFT JOIN source_rules r ON r.source_id = s.id"
+        " WHERE :id IS NULL OR s.id = :id"
         f" ORDER BY {SOURCE_ORDER}",
         {"user": user_id, "id": source_id},
     )
@@ -545,6 +562,14 @@ def load_sources(
             last_error=last_error,
             last_new_at=last_new_at,
             icon_url=_icon_url(id, icon_fetched_at),
+            rules=PageRules(
+                model=model,
+                written_at=written_at,
+                changed_since=changed_since,
+                finds_fewer=low_fetches >= web.BROKEN_FETCHES,
+            )
+            if model is not None
+            else None,
         )
         for (
             id,
@@ -560,6 +585,10 @@ def load_sources(
             last_error,
             last_new_at,
             icon_fetched_at,
+            model,
+            written_at,
+            changed_since,
+            low_fetches,
         ) in rows
     ]
 

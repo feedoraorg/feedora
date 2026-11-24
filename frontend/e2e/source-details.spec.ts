@@ -26,6 +26,7 @@ function source(fields: Partial<Source> = {}): Source {
 		last_error: null,
 		last_new_at: new Date(Date.now() - 3 * DAY - 60_000).toISOString(),
 		icon_url: null,
+		rules: null,
 		...fields,
 	};
 }
@@ -105,6 +106,7 @@ async function serveSource(page: Page, initial: Source) {
 					url: asked.url,
 					title: "Le Monde",
 					icon_url: null,
+					rules: null,
 					default_icon: "rss",
 					headlines: [],
 				},

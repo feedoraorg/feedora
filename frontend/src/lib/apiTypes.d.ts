@@ -480,6 +480,13 @@ export type OutputLanguage = {
 	name: string;
 };
 
+export type PageRules = {
+	model: string;
+	written_at: string;
+	changed_since: string | null;
+	finds_fewer: boolean;
+};
+
 export type PasswordChange = {
 	current_password: string;
 	new_password: string;
@@ -724,6 +731,7 @@ export type Source = {
 	last_error: string | null;
 	last_new_at: string | null;
 	icon_url: string | null;
+	rules: PageRules | null;
 };
 
 export type SourceChange = {

@@ -24,6 +24,7 @@ const SAVED_PAGES: Source = {
 	last_error: null,
 	last_new_at: null,
 	icon_url: null,
+	rules: null,
 };
 
 /** Serves the app signed in and saves as the backend does, or refuses with

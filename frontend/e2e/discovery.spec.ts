@@ -19,6 +19,12 @@ const WEB: Source = {
 	last_error: null,
 	last_new_at: null,
 	icon_url: null,
+	rules: {
+		model: "gpt-5",
+		written_at: "2026-11-02T10:00:00Z",
+		changed_since: null,
+		finds_fewer: false,
+	},
 };
 
 function proposal(fields: Partial<Proposal>): Proposal {
@@ -108,7 +114,14 @@ async function serve(page: Page, analysis: Proposal[], configured = true) {
 	let current: Proposal | null = null;
 	let asked = 0;
 	await serveStatus(page, {}, [
-		{ ...WEB, id: 1, kind: "rss", title: "A blog", feed_title: "A blog" },
+		{
+			...WEB,
+			id: 1,
+			kind: "rss",
+			title: "A blog",
+			feed_title: "A blog",
+			rules: null,
+		},
 	]);
 	await page.route("/api/sources/preview", (route) =>
 		route.fulfill({
