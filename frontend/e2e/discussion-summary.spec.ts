@@ -355,7 +355,7 @@ test("a big discussion asks first, with its size, then runs or is left", async (
 	const part = discussionPart(page);
 	await expect(
 		part.getByText(
-			"This discussion is long: about 970,838 tokens · $0.49. Summarize it?",
+			"This discussion is long: about 970,838 tokens ($0.49). Summarize it?",
 		),
 	).toBeVisible();
 	await expectAccessibleInBothSchemes(page, {
@@ -363,7 +363,7 @@ test("a big discussion asks first, with its size, then runs or is left", async (
 	});
 	await part.getByRole("button", { name: "Summarize discussion" }).click();
 	await expect(part.getByRole("listitem")).toHaveCount(3);
-	await expect(part.getByText("Used 970,838 tokens · $0.49")).toBeVisible();
+	await expect(part.getByText("Used 970,838 tokens ($0.49)")).toBeVisible();
 	expect(bodies).toEqual([null, { confirmed: true }]);
 	// Asked again, Not now leaves the stored summary as it was.
 	await part

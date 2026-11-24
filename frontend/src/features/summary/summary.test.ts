@@ -61,13 +61,13 @@ test("languageName names a language as Settings does, as in a sentence", () => {
 
 test("sizeLabel gives the tokens, and the cost when it is known", () => {
 	expect(sizeLabel({ tokens: 970838, cost: 0.488 }, "en-US")).toBe(
-		"970,838 tokens · $0.49",
+		"970,838 tokens ($0.49)",
 	);
 	expect(sizeLabel({ tokens: 120000, cost: null }, "en-US")).toBe(
 		"120,000 tokens",
 	);
 	expect(sizeLabel({ tokens: 1, cost: 0.0004 }, "en-US")).toBe(
-		"1 token · $0.0004",
+		"1 token ($0.0004)",
 	);
 });
 

@@ -228,7 +228,7 @@ test("finds the articles of a page without a feed and adds a list", async ({
 			"1 article has no headline of its own: its address is shown.",
 		),
 	).toBeVisible();
-	await expect(dialog.getByText("Used 14,200 tokens · $0.05")).toBeVisible();
+	await expect(dialog.getByText("Used 14,200 tokens ($0.05)")).toBeVisible();
 	await card.getByRole("button", { name: "Rules" }).click();
 	await expect(card.getByText(".//h2/a")).toBeVisible();
 	// The dialog alone: the announcer still holds the buttons of the form

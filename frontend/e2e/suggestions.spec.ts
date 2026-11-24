@@ -179,7 +179,7 @@ test("Suggest topics reads the uncovered headlines and shows a card per suggesti
 	await expect(dialog).toContainText(
 		"42 of the last 30 days' stories have no topic.",
 	);
-	await expect(dialog).toContainText("Used 9,800 tokens · $0.004");
+	await expect(dialog).toContainText("Used 9,800 tokens ($0.004)");
 	const chips = dialog.getByRole("article", { name: "Chips" });
 	await expect(chips).toContainText(
 		"Very close to “Hardware”: both would tag much the same articles.",

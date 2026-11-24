@@ -527,7 +527,7 @@ test("the System page shows this month's AI usage and the prompt versions", asyn
 	await page.goto("/system");
 	const ai = page.getByRole("region", { name: "AI", exact: true });
 	await expect(ai).toContainText(
-		"AI usage this month14 calls · At least $0.52",
+		"AI usage this month14 calls (At least $0.52)",
 	);
 	await expect(ai).toContainText("Summaries3f2a9c1d0b7e");
 	await expect(ai).toContainText("Discussion summaries9b1c4d2e8f0a");

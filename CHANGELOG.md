@@ -16,6 +16,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 - The System page shows how long the server has been running, in a single unit rounded up (**Running for** 3 hours, 12 days), instead of the date it started.
 - The **Topics** heading shows its **+** (New topic) before **Suggest topics**, as the Sources heading shows **+** Add source first.
 - The sidebar's **Digests** row counts the digests that still have unread articles, as the other views count theirs.
+- Prices are shown in brackets beside what they price, instead of after a "·": **Write digest (~$0.05)**, **Create audio digest (~12 min, ~$0.30)**, "Used 9,800 tokens ($0.004)", "14 calls ($0.52)".
 
 ### Fixed
 
