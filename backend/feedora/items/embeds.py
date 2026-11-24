@@ -23,6 +23,11 @@ from urllib.parse import parse_qs, urldefrag, urljoin, urlsplit
 
 from lxml.html import HtmlElement
 
+# Pages with more elements are neither extracted nor searched for articles:
+# trafilatura and XPath have no time limit off the main thread, and such a
+# tree can hold the parsing thread for seconds. Real pages stay far below it.
+MAX_PAGE_ELEMENTS = 50_000
+
 # The text that marks a link card; the reader names the host from the URL.
 VIDEO = "▶ Video · {}"
 # Where lazy-loading pages keep an iframe's real address.

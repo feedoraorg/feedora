@@ -64,7 +64,7 @@ from feedora.core.http import (
 from feedora.core.jobs import Pass
 from feedora.core.threads import on_parsing_thread
 from feedora.items.access import Blocked, answer_blocked, declared_paywall
-from feedora.items.embeds import prepare
+from feedora.items.embeds import MAX_PAGE_ELEMENTS, prepare
 from feedora.items.query import fold
 from feedora.items.storage import compress, decompress, merge_item, primary_subtag
 from feedora.items.urls import url_key
@@ -112,10 +112,6 @@ _LINK = re.compile(r"(?<![!\\])\[(?:[^\]\\]|\\.)*\]\((?:<[^>]*>|[^)\s]*)\)")
 # Without <article>, trafilatura drops images in <figure> or <div> and leading
 # headings; the opening <p> keeps text that comes before the first block.
 FRAGMENT_WRAPPER = "<html><body><article><p>{}</article></body></html>"
-# Pages with more elements are not extracted, as trafilatura has no time limit
-# off the main thread and such a tree can hold the parsing thread for seconds.
-# Real articles stay far below it.
-MAX_PAGE_ELEMENTS = 50_000
 
 # The kinds whose entry text is its post's own words (a Show HN write-up).
 _OWN_TEXT = tuple(kind.name for kind in KINDS if kind.posts_own_text)

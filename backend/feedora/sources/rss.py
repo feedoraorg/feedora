@@ -221,7 +221,7 @@ def _entry(raw: Mapping[str, Any], lang: str | None) -> Entry | None:
     return Entry(
         guid=raw.get("id") or url,
         url=url,
-        title=_text(raw, "title") or _untitled(value, url),
+        title=_text(raw, "title") or untitled(value, url),
         author=raw.get("author") or None,
         published_at=_time(raw.get("published_parsed")) or _time(updated),
         content=value,
@@ -239,7 +239,7 @@ def _text(element: Mapping[str, Any], name: str) -> str:
     return one_line(value)[:MAX_TITLE]
 
 
-def _untitled(content: str | None, url: str) -> str:
+def untitled(content: str | None, url: str) -> str:
     """The title of an entry that has none, such as a Mastodon or Bluesky post:
     the start of its text, cut at a word, else its address."""
     text = one_line(html.unescape(re.sub(r"<[^>]*>", " ", content or "")))
