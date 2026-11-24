@@ -4,7 +4,7 @@ import pytest
 from trafilatura.utils import load_html
 
 from feedora.sources.rules import PageTooLarge
-from feedora.sources.skeleton import NeedsBrowser, skeleton
+from feedora.sources.skeleton import NeedsBrowser, shown_address, skeleton
 
 URL = "https://news.example.com/latest"
 ROOM = 100_000
@@ -274,6 +274,24 @@ def test_a_deep_page_in_a_small_room_is_outlined_to_a_depth():
     )
 
     assert found.text.splitlines()[-1].strip() == "…"
+
+
+@pytest.mark.parametrize(
+    ("url", "shown"),
+    [
+        (
+            "https://u:pass-1@news.example.com/list?sid=0123456789abcdef0123&p=2",
+            "https://news.example.com/list?sid=***&p=2",
+        ),
+        (
+            "https://news.example.com/a?token=short#top",
+            "https://news.example.com/a?token=***",
+        ),
+        ("https://news.example.com:8443", "https://news.example.com:8443/"),
+    ],
+)
+def test_the_pages_own_address_is_masked_as_its_links_are(url, shown):
+    assert shown_address(url) == shown
 
 
 def test_links_never_take_the_pages_user_and_password():

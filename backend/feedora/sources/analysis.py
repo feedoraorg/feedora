@@ -42,7 +42,7 @@ from feedora.items.extraction import fetch_page
 from feedora.items.storage import Entry
 from feedora.sources.discovery import Checked, Feed, checked
 from feedora.sources.rules import PageTooLarge, Rules
-from feedora.sources.skeleton import NeedsBrowser, Skeleton, skeleton
+from feedora.sources.skeleton import NeedsBrowser, Skeleton, shown_address, skeleton
 
 HEADLINES = 5
 SAMPLES = 2
@@ -105,7 +105,7 @@ async def analyze(
     target, setting = read_target(db, state.secrets, FEED_DISCOVERY.model)
     on_step("fetching")
     fetched = await _page(state.fetcher, url)
-    address = mask_url(fetched.url)
+    address = shown_address(fetched.url)
     extra = setting.extra_instructions
     room = FEED_DISCOVERY.room(
         address=address,

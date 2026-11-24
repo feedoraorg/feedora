@@ -184,9 +184,7 @@ class _Outline:
             return None
         self.links.append(url)
         parts = urlsplit(url)
-        shown = parts.path or "/"
-        if parts.query:
-            shown += "?" + "&".join(_piece(p) for p in _PIECES.split(parts.query))
+        shown = _path(parts.path, parts.query)
         if parts.hostname != self._host:
             # Without the user and password an address may carry.
             shown = f"//{parts.hostname}{shown}"
@@ -203,6 +201,21 @@ class _Outline:
         del self.links[self._links_at[kept - 1] if kept else 0 :]
         del self.lines[kept:]
         self.size = sum(len(line.encode()) + 1 for line in self.lines)
+
+
+def shown_address(url: str) -> str:
+    """The page's own address as the model sees it: without the user and
+    password, its query values hidden as a link's are."""
+    parts = urlsplit(url)
+    host = parts.netloc.rpartition("@")[2]
+    return f"{parts.scheme}://{host}{_path(parts.path, parts.query)}"
+
+
+def _path(path: str, query: str) -> str:
+    """A path and its query, each long or secret-looking value hidden."""
+    if not query:
+        return path or "/"
+    return f"{path or '/'}?" + "&".join(_piece(p) for p in _PIECES.split(query))
 
 
 def _has_links(body: HtmlElement, base: str) -> bool:

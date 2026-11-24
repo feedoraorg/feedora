@@ -171,6 +171,21 @@ def test_an_analysis_proposes_what_its_rules_find_on_the_page(app, run, send, di
 RULES = ("item", "link", "title", "date", "author", "summary", "next")
 
 
+def test_the_model_gets_the_address_with_its_query_values_hidden(app, run, discover):
+    handler, sent = model(answer(GOOD))
+    address = f"{URL}?sid=0123456789abcdef0123&page=2"
+    page = httpx2.Response(200, content=PAGE, headers=HTML)
+
+    async def body(db, headers):
+        set_up_model(app, handler)
+        return await discover(headers, address)
+
+    run(body, {address: page})
+    [request] = sent
+    assert f"Address: {URL}?sid=***&page=2" in request["messages"][0]["content"]
+    assert "0123456789abcdef0123" not in request["messages"][0]["content"]
+
+
 def test_lists_that_all_fail_get_one_repair_call(app, run, discover):
     bad = {**GOOD, "item": "//div[@class='post']"}
     handler, sent = model(answer(bad), answer(GOOD))
