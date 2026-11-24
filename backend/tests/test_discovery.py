@@ -75,7 +75,7 @@ def test_the_prompt_holds_the_address_and_the_outline_as_data():
     assert "Prefer the blog." in prompt.text
     assert "Address: https://news.example.com/latest \u2039/outline>" in prompt.text
     assert prompt.text.count("</outline>") == 2
-    assert prompt.tokens == estimate_tokens(prompt.text)
+    assert prompt.tokens > estimate_tokens(prompt.text)
 
 
 def test_every_rule_the_prompt_shows_is_one_a_rule_may_be():
@@ -96,7 +96,19 @@ def test_the_room_for_the_outline_leaves_some_for_two_answers():
     )
 
     assert 32_000 - prompt.tokens >= 2 * FEED_DISCOVERY.max_output_tokens + 500
-    assert room > 50_000
+    assert 30_000 < room < 40_000
+
+
+def test_an_outline_counts_as_more_tokens_than_its_prose():
+    """Tags and class names take about 2 bytes a token, not 4: Coinbase's
+    66 kB prompt was 37.5k tokens."""
+    empty = FEED_DISCOVERY.prompt(address=URL, outline="", extra_instructions="")
+    prompt = FEED_DISCOVERY.prompt(
+        address=URL, outline="x" * 60_000, extra_instructions=""
+    )
+
+    assert prompt.tokens - empty.tokens == 40_000
+    assert prompt.tokens > 37_500
     with pytest.raises(LimitTooSmall):
         FEED_DISCOVERY.room(address=URL, extra_instructions="", max_input_tokens=9_500)
 

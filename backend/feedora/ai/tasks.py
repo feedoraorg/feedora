@@ -25,6 +25,12 @@ character (3 bytes) or less, so bytes over 3 stays on the safe side in every
 script, with no tokenizer to ship; characters over any one ratio would either
 overflow on Chinese or cut French far too early."""
 
+OUTLINE_BYTES_PER_TOKEN = 1.5
+"""The ratio for a page's outline in feed discovery: tags and generated class
+names take far more tokens than prose, 1.7 to 2.1 bytes a token on real pages
+(a 66 kB outline was 37.5k tokens), so 1.5 stays on the safe side as 3 does
+for text."""
+
 OMITTED = prompts.part("shared", "omitted")
 """Put where a long article's middle is cut. The prompts mention it."""
 
@@ -854,13 +860,16 @@ class _FeedDiscovery:
         room -= REPAIR_TOKENS
         if room < MIN_OUTLINE_TOKENS:
             raise LimitTooSmall("page")
-        return room * BYTES_PER_TOKEN
+        return math.floor(room * OUTLINE_BYTES_PER_TOKEN)
 
     def prompt(self, *, address: str, outline: str, extra_instructions: str) -> Prompt:
         """The prompt for the page at `address` and its outline, which was
-        built to fit `room`."""
+        built to fit `room`: the outline counted at `OUTLINE_BYTES_PER_TOKEN`,
+        the rest as any text."""
         text = self._render(address, outline, extra_instructions)
-        return Prompt(text, estimate_tokens(text), shortened=False)
+        rest = estimate_tokens(self._render(address, "", extra_instructions))
+        tokens = rest + math.ceil(len(outline.encode()) / OUTLINE_BYTES_PER_TOKEN)
+        return Prompt(text, tokens, shortened=False)
 
     def _render(self, address: str, outline: str, extra_instructions: str) -> str:
         return prompts.render(
