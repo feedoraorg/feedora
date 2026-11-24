@@ -1,8 +1,9 @@
 """RSS and Atom feeds, given directly or found from a page URL.
 
 A page is searched for `<link rel="alternate">` feed links in its head, then the
-site's `/feed`, `/rss.xml` and `/atom.xml` are tried. Parsing runs on the parsing
-thread and turns each entry into a plain `Entry`.
+site's `/feed`, `/rss.xml` and `/atom.xml` are tried. They are tried too when the
+page refuses Feedora, even as a browser. Parsing runs on the parsing thread and
+turns each entry into a plain `Entry`.
 """
 
 import codecs
@@ -72,7 +73,14 @@ class Rss:
         return is_web(url)
 
     async def discover(self, fetcher: Fetcher, url: str) -> Feed | list[FeedLink]:
-        fetched = await _get(fetcher, url)
+        try:
+            fetched = await _get(fetcher, url)
+        except SourceRefused:
+            # A site may guard its pages, as Cloudflare's challenge does, and
+            # still serve its feed to readers.
+            if feed := await self._guessed_feed(fetcher, url, skip=url):
+                return feed
+            raise
         found = await on_parsing_thread(_read, fetched, url)
         if isinstance(found, Feed):
             return replace(found, as_browser=fetched.as_browser)
@@ -81,13 +89,23 @@ class Rss:
         if found:
             [link] = found
             return await self._feed_at(fetcher, link.url)
+        if feed := await self._guessed_feed(fetcher, fetched.url):
+            return feed
+        raise NoFeedFound(f"No feed found at {mask_url(url)}")
+
+    async def _guessed_feed(
+        self, fetcher: Fetcher, url: str, skip: str | None = None
+    ) -> Feed | None:
+        """The first feed at GUESSED_PATHS on `url`'s site, `skip` not asked."""
         for path in GUESSED_PATHS:
-            guess = urljoin(fetched.url, path)
+            guess = urljoin(url, path)
+            if guess == skip:
+                continue
             try:
                 return await self._feed_at(fetcher, guess)
             except (SourceUnreachable, NotAFeed):
                 continue
-        raise NoFeedFound(f"No feed found at {mask_url(url)}")
+        return None
 
     async def _feed_at(self, fetcher: Fetcher, url: str) -> Feed:
         fetched = await _get(fetcher, url)

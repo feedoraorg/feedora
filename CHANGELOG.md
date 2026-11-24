@@ -18,6 +18,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 ### Fixed
 
+- Adding a site whose pages refuse Feedora, even as a browser (Product Hunt, behind Cloudflare's challenge), no longer fails with "doesn't allow feed readers" when the site serves a feed at `/feed`, `/rss.xml` or `/atom.xml`: those addresses are tried too.
 - A source whose address holds a user and password (`https://user:password@…`) no longer copies them into its articles' addresses, where Open original and Copy as Markdown showed them.
 - Writing a big digest (or summary, or chat answer) behind a proxy such as Cloudflare no longer fails with "Feedora can't be reached" when the model takes over 100 seconds to start writing: the stream now sends a small signal every 15 seconds while it waits.
 

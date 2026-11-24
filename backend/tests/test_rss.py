@@ -690,7 +690,38 @@ def test_a_site_that_refuses_browsers_too_allows_no_feed_reader():
 
     with pytest.raises(SourceRefused, match="doesn't allow feed readers"):
         discover(site, url)
-    assert site.asked == [url, url]
+    # The refused URL itself is not guessed again.
+    assert site.asked == [
+        url,
+        url,
+        "https://closed.example.com/feed",
+        "https://closed.example.com/atom.xml",
+    ]
+
+
+def test_a_guarded_page_leads_to_the_feed_its_site_serves():
+    home = "https://guarded.example.com/"
+    feed_url = "https://guarded.example.com/feed"
+    site = Site(
+        {
+            home: httpx2.Response(403, headers=HTML, content=page("Just a moment")),
+            feed_url: httpx2.Response(200, headers=XML, content=feed_file("rss.xml")),
+        }
+    )
+
+    feed = discover(site, home)
+
+    assert isinstance(feed, Feed)
+    assert (feed.url, feed.as_browser) == (feed_url, False)
+    assert site.asked == [home, home, feed_url]
+
+
+def test_a_guarded_page_whose_site_serves_no_feed_allows_no_feed_reader():
+    home = "https://guarded.example.com/"
+    site = Site({home: httpx2.Response(403)})
+
+    with pytest.raises(SourceRefused, match="doesn't allow feed readers"):
+        discover(site, home)
 
 
 def test_a_source_read_as_a_browser_is_fetched_as_one_at_once():
