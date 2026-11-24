@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useRef, useState } from "react";
+import { type FormEvent, lazy, Suspense, useRef, useState } from "react";
 import { ApiError, api } from "../../lib/api";
 import type {
 	FeedChoice,
@@ -10,13 +10,24 @@ import type {
 import { t } from "../../lib/i18n";
 import { Button } from "../../ui/Button";
 import { DialogActions } from "../../ui/Dialog";
+import { Link } from "../../ui/Link";
 import { RadioGroup } from "../../ui/RadioGroup";
 import { TextField } from "../../ui/TextField";
+import { DISCOVERY_KEY, useDiscovery } from "../discovery/discovery";
 import { savePage } from "../pages/saved";
+import { LoadFailed } from "../settings/SettingsPage";
 import { STATUS_KEY } from "../status/status";
 import styles from "./AddSourceForm.module.css";
 import { SourceIcon } from "./SourceIcon";
 import { MASK, SOURCES_KEY } from "./sources";
+
+// Loaded when a page is analyzed: most sources have a feed.
+const Discovery = lazy(() =>
+	import("../discovery/Discovery").then(
+		(module) => ({ default: module.Discovery }),
+		() => ({ default: LoadFailed }),
+	),
+);
 
 export type AddSourceFormProps = {
 	/** Runs once the source is added; the form is then empty again. */
@@ -32,7 +43,7 @@ export type AddSourceFormProps = {
 	source?: Source;
 };
 
-type Step = "previewing" | "choosing" | "adding" | "saving" | null;
+type Step = "previewing" | "choosing" | "adding" | "saving" | "finding" | null;
 
 /** Paste → preview (kind, title, icon, the last headlines, or the feeds of a
     page to pick from) → Add. Nothing is stored before Add. A pasted page,
@@ -85,6 +96,25 @@ export function AddSourceForm({
 		} finally {
 			if (id === latest.current) setPending(null);
 		}
+	};
+
+	// A page's analysis, under way or waiting for its review: shown in place
+	// of the form, also when the dialog was closed meanwhile.
+	// Not while a source's address is edited, whatever was asked before.
+	const asked = useDiscovery(!editing).data;
+	const discovery = editing ? undefined : asked;
+	// Back from an analysis, the field takes the focus its view had.
+	const wasFinding = useRef(false);
+
+	const find = async () => {
+		if (!page) return;
+		const proposal = await run(
+			"finding",
+			() => api("post", "/api/sources/discover", { body: { url: page } }),
+			setError,
+		);
+		if (proposal)
+			queryClient.setQueryData(DISCOVERY_KEY, { ...discovery, proposal });
 	};
 
 	const preview = (pasted: string) =>
@@ -170,7 +200,8 @@ export function AddSourceForm({
 		onSaved?.(saved);
 	};
 
-	const busy = pending === "adding" || pending === "saving";
+	const busy =
+		pending === "adding" || pending === "saving" || pending === "finding";
 
 	// Any change to the URL starts over.
 	const edit = (value: string) => {
@@ -186,6 +217,30 @@ export function AddSourceForm({
 		setPending(null);
 	};
 
+	if (discovery?.proposal) {
+		wasFinding.current = true;
+		return (
+			<Suspense fallback={<p>{t("savedSearch.loading")}</p>}>
+				<Discovery
+					proposal={discovery.proposal}
+					onAdded={(added) => {
+						edit("");
+						onAdded(added);
+					}}
+					onSaved={
+						onSaved &&
+						((saved) => {
+							edit("");
+							onSaved(saved);
+						})
+					}
+					onClose={onCancel}
+				/>
+			</Suspense>
+		);
+	}
+	// A page can be analyzed where it can be saved; `sentTo` is where to.
+	const sentTo = page && discovery ? discovery.sent_to : undefined;
 	return (
 		<form className={styles.form} onSubmit={submit}>
 			<div className={styles.paste}>
@@ -197,7 +252,7 @@ export function AddSourceForm({
 					inputMode="url"
 					autoComplete="off"
 					spellCheck="false"
-					autoFocus={autoFocus}
+					autoFocus={autoFocus || wasFinding.current}
 					isDisabled={busy}
 					isInvalid={urlError !== null}
 					errorMessage={urlError ?? undefined}
@@ -231,6 +286,15 @@ export function AddSourceForm({
 			{/* Always there, so that the note is announced when it appears. */}
 			<div role="status" className={styles.status}>
 				{noFeed && <p className={styles.meta}>{t("addSource.noFeed")}</p>}
+				{noFeed && sentTo === null && (
+					<p className={styles.meta}>
+						{t("discovery.setUp")}{" "}
+						<Link href="/settings#models">{t("settings.models")}</Link>
+					</p>
+				)}
+				{noFeed && sentTo && (
+					<p className={styles.meta}>{t("discovery.sends", sentTo)}</p>
+				)}
 			</div>
 			{error && (
 				<p role="alert" className={styles.error}>
@@ -243,10 +307,21 @@ export function AddSourceForm({
 						{t("dialog.cancel")}
 					</Button>
 				)}
+				{sentTo && (
+					<Button
+						variant={noFeed ? "secondary" : "quiet"}
+						isPending={pending === "finding"}
+						isDisabled={busy || pending === "choosing"}
+						onPress={find}
+					>
+						{t(noFeed ? "discovery.find" : "discovery.findInstead")}
+					</Button>
+				)}
 				{noFeed ? (
 					<Button
 						variant="primary"
 						isPending={pending === "saving"}
+						isDisabled={pending === "finding"}
 						onPress={save}
 					>
 						{t("addSource.savePage")}
@@ -256,7 +331,11 @@ export function AddSourceForm({
 						{page && (
 							<Button
 								isPending={pending === "saving"}
-								isDisabled={pending === "adding" || pending === "choosing"}
+								isDisabled={
+									pending === "adding" ||
+									pending === "choosing" ||
+									pending === "finding"
+								}
 								onPress={save}
 							>
 								{t("addSource.saveInstead")}
@@ -264,7 +343,9 @@ export function AddSourceForm({
 						)}
 						<Button
 							variant="primary"
-							isDisabled={!source || pending === "saving"}
+							isDisabled={
+								!source || pending === "saving" || pending === "finding"
+							}
 							isPending={pending === "adding"}
 							onPress={add}
 						>

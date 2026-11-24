@@ -6,6 +6,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 ### Added
 
+- **Find articles with AI** in Add source: a page that lists articles but has no feed can become a source. An AI model reads the page's outline once and writes the rules that find its articles; you review what the rules find (headlines, dates, what the articles contain) and name the source before adding it. Feedora then reads the page with those rules at every fetch, with no further AI call. Public pages only: no sign-in, no cookies.
 - A **Feed discovery** model setting in Settings > AI models & usage: the model that reads a site without a feed to write the rules that find its articles. It is the same as Text generation until it gets a provider of its own.
 
 ### Changed

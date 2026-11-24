@@ -107,6 +107,10 @@ export async function serveStatus(
 		route.fulfill({ json: [] }),
 	);
 	await page.route("/api/topics", (route) => route.fulfill({ json: [] }));
+	// The Add source form asks for an analysis under way.
+	await page.route("/api/sources/discover", (route) =>
+		route.fulfill({ json: { proposal: null, sent_to: null } }),
+	);
 	await page.route("/api/settings", (route) =>
 		route.fulfill({ json: DEFAULT_SETTINGS }),
 	);

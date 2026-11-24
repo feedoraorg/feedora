@@ -1,0 +1,338 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useId, useRef, useState } from "react";
+import { useLocale } from "react-aria-components";
+import { ApiError, api, problemMessage } from "../../lib/api";
+import type {
+	Latest,
+	Proposal,
+	ProposedFeed,
+	SavedPage,
+	Source,
+} from "../../lib/apiTypes";
+import { t } from "../../lib/i18n";
+import { timeAgo } from "../../lib/time";
+import { Button } from "../../ui/Button";
+import { DialogActions } from "../../ui/Dialog";
+import { Disclosure } from "../../ui/Disclosure";
+import { TextField } from "../../ui/TextField";
+import { formatUsd } from "../ai/usage";
+import { savePage } from "../pages/saved";
+import { MASK, SOURCES_KEY } from "../sources/sources";
+import { STATUS_KEY } from "../status/status";
+import { useStatus } from "../status/useStatus";
+import { SetupLinks } from "../summary/SummaryCard";
+import { sizeLabel } from "../summary/summary";
+import styles from "./Discovery.module.css";
+import { contentLine, DISCOVERY_KEY, foundLine } from "./discovery";
+
+type Props = {
+	proposal: Proposal;
+	onAdded: (source: Source) => void;
+	/** Runs once the page is saved as an article instead; without it, the
+	    page can't be saved from here. */
+	onSaved?: (saved: SavedPage) => void;
+	onClose?: () => void;
+};
+
+const RULES = [
+	"item",
+	"link",
+	"title",
+	"date",
+	"author",
+	"summary",
+	"next",
+] as const;
+
+/** An analysis of a page without a feed: how it goes, then a card for each
+    list of articles it found, to add as a source. */
+export function Discovery({ proposal, onAdded, onSaved, onClose }: Props) {
+	const queryClient = useQueryClient();
+	const { locale } = useLocale();
+	const others = useId();
+	// It takes the place of the form, whose focused button is gone.
+	const view = useRef<HTMLDivElement>(null);
+	useEffect(() => view.current?.focus(), []);
+	const show = (latest: Proposal | null) =>
+		queryClient.setQueryData<Latest>(
+			DISCOVERY_KEY,
+			(old) => old && { ...old, proposal: latest },
+		);
+	const refresh = () =>
+		queryClient.invalidateQueries({ queryKey: DISCOVERY_KEY });
+	// Only starts the analysis, which runs on in the background.
+	const start = useMutation({
+		mutationFn: (body: { url?: string; confirmed?: boolean }) =>
+			api("post", "/api/sources/discover", {
+				body: body.url ? body : { ...body, proposal_id: proposal.id },
+			}),
+		networkMode: "always",
+		// Each step starts without the problem of the one before.
+		onMutate: () => {
+			dismiss.reset();
+			save.reset();
+		},
+		onSuccess: show,
+	});
+	// The whole proposal, or one of its lists.
+	const dismiss = useMutation({
+		mutationFn: (feed?: number) =>
+			api("delete", "/api/sources/discover/{proposal_id}", {
+				path: { proposal_id: proposal.id },
+				query: { feed },
+			}),
+		networkMode: "always",
+		onMutate: () => {
+			start.reset();
+			save.reset();
+		},
+		onSuccess: (_, feed) => (feed === undefined ? show(null) : refresh()),
+	});
+	const save = useMutation({
+		mutationFn: () => savePage(queryClient, proposal.url),
+		networkMode: "always",
+		onMutate: () => {
+			start.reset();
+			dismiss.reset();
+		},
+		onSuccess: (saved) => {
+			dismiss.mutate(undefined);
+			onSaved?.(saved);
+		},
+	});
+	const failed = start.error ?? dismiss.error ?? save.error;
+	const refused =
+		failed instanceof ApiError
+			? { message: failed.message, code: failed.code ?? "" }
+			: failed
+				? { message: t("error.unknown"), code: "" }
+				: null;
+	const error =
+		refused ??
+		(proposal.error && {
+			message: problemMessage(
+				proposal.error.code,
+				proposal.error.detail,
+				proposal.error.said,
+			),
+			code: proposal.error.code,
+		});
+	const result = proposal.result;
+	const feeds = result?.feeds ?? [];
+	const isBusy = start.isPending || dismiss.isPending || save.isPending;
+	const isRunning = proposal.status === "running";
+	// An address shown with its password or key hidden can't be sent back.
+	const saveInstead = onSaved && !proposal.url.includes(MASK) && (
+		<Button isPending={save.isPending} onPress={() => save.mutate()}>
+			{t("addSource.savePage")}
+		</Button>
+	);
+
+	return (
+		<div className={styles.discovery} ref={view} tabIndex={-1}>
+			<p className={styles.help} dir="ltr">
+				{proposal.url}
+			</p>
+			{/* Always there, so that what it says is announced. */}
+			<p role="status" className={styles.help}>
+				{isRunning &&
+					t(
+						proposal.step === "analyzing"
+							? "discovery.analyzing"
+							: "discovery.fetching",
+					)}
+				{result && feeds.length === 0 && t("discovery.none")}
+			</p>
+			{proposal.confirm && (
+				<div className={styles.bar}>
+					<p className={styles.failure}>
+						{t("discovery.big", { size: sizeLabel(proposal.confirm, locale) })}
+					</p>
+					<Button
+						variant="primary"
+						isPending={start.isPending}
+						onPress={() => start.mutate({ confirmed: true })}
+					>
+						{t("discovery.find")}
+					</Button>
+				</div>
+			)}
+			{error && (
+				<div className={styles.bar}>
+					<p role="alert" className={styles.failure}>
+						{error.message}
+						<SetupLinks code={error.code} />
+					</p>
+					{proposal.status === "failed" && (
+						<Button
+							isPending={start.isPending}
+							onPress={() => start.mutate({})}
+						>
+							{t("summary.retry")}
+						</Button>
+					)}
+				</div>
+			)}
+			{feeds.length > 0 && (
+				<ul className={styles.cards}>
+					{feeds.map((feed, index) => (
+						// A list has no id: its rules tell it from the others.
+						<li key={feed.rules.item}>
+							<Card
+								proposal={proposal}
+								feed={feed}
+								index={index}
+								isDisabled={isBusy}
+								onAdded={(source) => {
+									// The proposal goes on without this list.
+									if (feeds.length === 1) show(null);
+									else void refresh();
+									onAdded(source);
+								}}
+								onDismiss={() => dismiss.mutate(index)}
+							/>
+						</li>
+					))}
+				</ul>
+			)}
+			{result && result.other.length > 0 && (
+				<section aria-labelledby={others}>
+					<p id={others} className={styles.help}>
+						{t("discovery.others")}
+					</p>
+					<ul className={styles.others}>
+						{result.other.map((url) => (
+							<li key={url}>
+								<Button
+									variant="quiet"
+									isDisabled={isBusy || url.includes(MASK)}
+									onPress={() => start.mutate({ url })}
+								>
+									<span dir="ltr">{url}</span>
+								</Button>
+							</li>
+						))}
+					</ul>
+				</section>
+			)}
+			{result && result.tokens > 0 && (
+				<p className={styles.help}>
+					{result.cost === null
+						? t("suggestions.used", {
+								tokens: result.tokens.toLocaleString(locale),
+							})
+						: t("suggestions.usedCost", {
+								tokens: result.tokens.toLocaleString(locale),
+								cost: formatUsd(result.cost, locale),
+							})}
+				</p>
+			)}
+			<DialogActions>
+				{onClose && <Button onPress={onClose}>{t("dialog.close")}</Button>}
+				{!isRunning && (feeds.length === 0 || error) && saveInstead}
+				<Button
+					isPending={dismiss.isPending}
+					onPress={() => dismiss.mutate(undefined)}
+				>
+					{t(isRunning ? "dialog.cancel" : "discovery.another")}
+				</Button>
+			</DialogActions>
+		</div>
+	);
+}
+
+/** One list of articles: its name to change, what the rules found on the
+    page, and Add or Dismiss. */
+function Card({
+	proposal,
+	feed,
+	index,
+	isDisabled,
+	onAdded,
+	onDismiss,
+}: {
+	proposal: Proposal;
+	feed: ProposedFeed;
+	index: number;
+	/** While another step is under way. */
+	isDisabled: boolean;
+	onAdded: (source: Source) => void;
+	onDismiss: () => void;
+}) {
+	const queryClient = useQueryClient();
+	const { locale } = useLocale();
+	const timeZone = useStatus().data?.time_zone ?? "UTC";
+	const found = useId();
+	const [name, setName] = useState(feed.name);
+	const add = useMutation({
+		mutationFn: () =>
+			api("post", "/api/sources/discover/{proposal_id}/add", {
+				path: { proposal_id: proposal.id },
+				body: { feed: index, name },
+			}),
+		networkMode: "always",
+		onSuccess: (source) => {
+			void queryClient.invalidateQueries({ queryKey: SOURCES_KEY });
+			void queryClient.invalidateQueries({ queryKey: STATUS_KEY });
+			onAdded(source);
+		},
+	});
+	const now = Date.now();
+	return (
+		<article className={styles.card} aria-describedby={found}>
+			<TextField
+				label={t("sourceDetails.name")}
+				value={name}
+				onChange={setName}
+				isDisabled={add.isPending}
+			/>
+			<p className={styles.help} dir="auto">
+				{feed.pattern}
+			</p>
+			<p id={found}>{foundLine(feed, locale)}</p>
+			<ul className={styles.headlines}>
+				{feed.headlines.map((headline) => (
+					<li key={headline.url}>
+						<span dir="auto">{headline.title}</span>
+						{headline.published_at && (
+							<span className={styles.date}>
+								{timeAgo(headline.published_at, now, timeZone, locale)}
+							</span>
+						)}
+					</li>
+				))}
+			</ul>
+			<p className={styles.help}>{contentLine(feed.samples)}</p>
+			<Disclosure title={t("discovery.rules")}>
+				<dl className={styles.rules}>
+					{RULES.filter((rule) => feed.rules[rule]).map((rule) => (
+						<div key={rule} className={styles.rule}>
+							<dt>{rule}</dt>
+							<dd dir="ltr">{feed.rules[rule]}</dd>
+						</div>
+					))}
+				</dl>
+			</Disclosure>
+			{add.error && (
+				<p role="alert" className={styles.failure}>
+					{add.error instanceof ApiError
+						? add.error.message
+						: t("error.unknown")}
+				</p>
+			)}
+			<div className={styles.bar}>
+				<Button
+					variant="primary"
+					isDisabled={!name.trim() || isDisabled}
+					isPending={add.isPending}
+					onPress={() => add.mutate()}
+				>
+					{t("addSource.add")}
+				</Button>
+				<Button isDisabled={add.isPending || isDisabled} onPress={onDismiss}>
+					{t("suggestion.dismiss")}
+				</Button>
+			</div>
+		</article>
+	);
+}
