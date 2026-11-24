@@ -9,7 +9,6 @@ more than a page since the last fetch: its next pages are read too, until one
 holds a known article, `MAX_PAGES` at most.
 """
 
-import hashlib
 import sqlite3
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -81,8 +80,8 @@ class Web:
         return url
 
     def source_key(self, url: str) -> str:
-        """The page, whatever its rules: `same_list` tells two lists of one
-        page apart."""
+        """The page, whatever its rules: two lists of one page are told
+        apart by the articles they find (`page_rules`)."""
         try:
             return url_key(url)
         except ValueError as error:
@@ -245,33 +244,24 @@ def record(db: sqlite3.Connection, source_id: int, found: int, now: datetime) ->
     )
 
 
-def list_key(url: str, found: Rules) -> str:
-    """Equal for the `web` sources that read the same list: the same page, by
-    its `url_key`, with the same `item` rule. A page may hold several lists.
-    Raises ValueError for a URL that is no web address."""
-    item = hashlib.sha256(found.item.encode()).hexdigest()[:16]
-    return f"{url_key(url)}#{item}"
-
-
-def same_list(
-    db: sqlite3.Connection, url: str, found: Rules, source_id: int | None = None
-) -> int | None:
-    """The `web` source, other than `source_id`, that reads the same list
-    already, if any."""
-    key = list_key(url, found)
+def page_rules(db: sqlite3.Connection, url: str) -> list[tuple[int, Rules]]:
+    """The `web` sources of the page at `url`, by its `url_key`, with their
+    rules: a page may hold several lists, and which one a source reads is
+    what its rules find there. Rules that no longer pass are left out."""
+    key = url_key(url)
     rows = db.execute(
         "SELECT s.id, s.url, r.rules_json FROM sources s"
-        " JOIN source_rules r ON r.source_id = s.id"
-        " WHERE s.kind = ? AND s.id IS NOT ?",
-        (NAME, source_id),
+        " JOIN source_rules r ON r.source_id = s.id WHERE s.kind = ?",
+        (NAME,),
     )
+    found = []
     for source_id, stored_url, rules_json in rows:
         try:
-            if list_key(stored_url, Rules.from_json(rules_json)) == key:
-                return source_id
-        except ValueError:  # RuleError too: rules that no longer pass
+            if url_key(stored_url) == key:
+                found.append((source_id, Rules.from_json(rules_json)))
+        except ValueError:  # RuleError too
             continue
-    return None
+    return found
 
 
 @dataclass(frozen=True)

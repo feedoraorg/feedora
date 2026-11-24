@@ -538,6 +538,7 @@ export type ProposedFeed = {
 	pattern: string;
 	rules: { [key: string]: string };
 	source?: KnownSource | null;
+	same_as?: number[];
 	count: number;
 	fields: ("date" | "author" | "summary")[];
 	has_next: boolean;

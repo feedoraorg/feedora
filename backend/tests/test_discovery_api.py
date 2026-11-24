@@ -652,10 +652,54 @@ def test_a_source_analyzed_again_gets_new_rules_and_keeps_the_rest(
     assert urls == [(source["id"], MOVED)]
 
 
+def test_a_list_written_with_other_rules_is_still_the_same_source(
+    app, run, send, discover, act
+):
+    """A model rewrites the same rule from one run to the next: the list is
+    the one its articles are."""
+    reworded = {
+        **GOOD,
+        "item": '//article[contains(concat(" ", normalize-space(@class), " "),'
+        ' " post ")]',
+        "link": "./h2/a",
+    }
+    handler, _ = model(answer(GOOD), answer(reworded))
+
+    async def body(db, headers):
+        set_up_model(app, handler)
+        _, first = await discover(headers)
+        _, source = await act(
+            headers,
+            "POST",
+            f"{first['id']}/add",
+            {"feed": first_feed(first), "name": "News"},
+        )
+        _, again = await discover(headers)
+        twice = await act(
+            headers,
+            "POST",
+            f"{again['id']}/add",
+            {"feed": first_feed(again), "name": "Again"},
+        )
+        # A source that is gone no longer counts.
+        db.execute("DELETE FROM sources")
+        _, latest = await send(headers, "GET")
+        return source, again, twice, latest
+
+    source, again, (status, problem), latest = run(body)
+    [feed] = again["result"]["feeds"]
+    assert feed["rules"]["item"] == reworded["item"]
+    assert feed["source"] == {"id": source["id"], "title": "News"}
+    assert (status, problem["code"]) == (409, "source_exists")
+    assert latest["proposal"]["result"]["feeds"][0]["source"] is None
+
+
 def test_only_a_web_source_is_analyzed_again_and_never_into_another(
     app, run, send, discover, act
 ):
     handler, _ = model(answer(GOOD), answer(ASIDE), answer(GOOD))
+    # The aside lists other articles than the main list.
+    page = PAGE.replace("<li><a href='/a/", "<li><a href='/b/")
 
     async def body(db, headers):
         set_up_model(app, handler)
@@ -687,7 +731,8 @@ def test_only_a_web_source_is_analyzed_again_and_never_into_another(
         masked = await send(headers, "POST", {"url": hidden, "source_id": ids[1]})
         return no_page, unknown, same, masked
 
-    no_page, unknown, (status, problem), masked = run(body)
+    pages = {URL: httpx2.Response(200, content=page, headers=HTML)}
+    no_page, unknown, (status, problem), masked = run(body, pages)
     assert (masked[0], masked[1]["code"]) == (422, "masked_url")
     assert (no_page[0], no_page[1]["code"]) == (404, "not_found")
     assert (unknown[0], unknown[1]["code"]) == (404, "not_found")

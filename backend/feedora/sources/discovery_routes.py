@@ -29,7 +29,14 @@ from feedora.core.http import MASK, mask_url
 from feedora.core.problems import Problem
 from feedora.items.storage import one_line
 from feedora.items.urls import url_key
-from feedora.sources.analysis import Found, KnownSource, Step, analyze, shown
+from feedora.sources.analysis import (
+    Found,
+    KnownSource,
+    ProposedFeed,
+    Step,
+    analyze,
+    shown,
+)
 from feedora.sources.kinds import is_web, with_scheme
 from feedora.sources.routes import MAX_TITLE_LENGTH, Source, load_sources
 from feedora.sources.rules import RuleError, rules_from
@@ -37,7 +44,6 @@ from feedora.sources.web import (
     NAME,
     Origin,
     replace_rules,
-    same_list,
     store_web_source,
 )
 from feedora.topics.suggestion_routes import CallError
@@ -227,7 +233,7 @@ async def add(
         read = rules_from(feed.rules)
     except RuleError as error:
         raise Problem(422, "invalid_rules", str(error)) from error
-    if same_list(db, found.url, read, source_id) is not None:
+    if _known(db, feed, source_id) is not None:
         raise Problem(409, "source_exists", "This is already a source.")
     origin = Origin(feed.pattern, found.model, found.prompt_hash, feed.count)
     with transaction(db):
@@ -416,10 +422,7 @@ def _with_sources(db: sqlite3.Connection, found: Found, source_id: int | None) -
     each of its lists already: Add would refuse it."""
     feeds = []
     for feed in found.feeds:
-        try:
-            known = same_list(db, found.url, rules_from(feed.rules), source_id)
-        except RuleError:
-            known = None
+        known = _known(db, feed, source_id)
         source = None
         if known is not None:
             [title] = db.execute(
@@ -429,3 +432,17 @@ def _with_sources(db: sqlite3.Connection, found: Found, source_id: int | None) -
             source = KnownSource(id=known, title=title)
         feeds.append(feed.model_copy(update={"source": source}))
     return found.model_copy(update={"feeds": feeds})
+
+
+def _known(
+    db: sqlite3.Connection, feed: ProposedFeed, source_id: int | None
+) -> int | None:
+    """The `web` source, other than `source_id`, that reads the list already:
+    the first of those the analysis found that is still there."""
+    for known in feed.same_as:
+        row = db.execute(
+            "SELECT 1 FROM sources WHERE id = ? AND kind = ?", (known, NAME)
+        ).fetchone()
+        if known != source_id and row is not None:
+            return known
+    return None

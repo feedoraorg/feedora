@@ -98,6 +98,42 @@ def checked(
     return Checked(tuple(feeds), tuple(problems), _other(found, url, links, articles))
 
 
+def sources_of(
+    feeds: Sequence[Feed],
+    stored: Sequence[tuple[int, Rules]],
+    tree: HtmlElement,
+    url: str,
+) -> tuple[tuple[int, ...], ...]:
+    """For each list kept, the sources of `stored` (their ids and rules,
+    sources of the same page) whose own rules find mostly the same articles
+    on the page parsed as `tree`, fetched from `url`: a model writes the same
+    rule differently from one run to the next, so the rules' text can't tell.
+    Runs on the parsing thread. A source whose rules fail here finds none."""
+    found: list[tuple[int, frozenset[str]]] = []
+    deadline = time.monotonic() + TOTAL_SECONDS
+    for source_id, read in stored:
+        left = deadline - time.monotonic()
+        if left <= 0:
+            break
+        try:
+            listing = rules.read(tree, read, url, min(SECONDS, left))
+        except (RuleError, PageTooLarge):
+            continue
+        found.append((source_id, frozenset(e.guid for e in listing.entries)))
+    return tuple(
+        tuple(
+            source_id
+            for source_id, articles in found
+            if articles and _repeats(_articles(feed), articles)
+        )
+        for feed in feeds
+    )
+
+
+def _articles(feed: Feed) -> frozenset[str]:
+    return frozenset(entry.guid for entry in feed.listing.entries)
+
+
 def _repeats(articles: frozenset[str], before: frozenset[str]) -> bool:
     """Whether over `MAX_SHARED` of the smaller of two lists is in the other."""
     shared = len(articles & before)

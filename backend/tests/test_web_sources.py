@@ -459,15 +459,13 @@ def test_no_pasted_address_gives_a_web_source():
     assert kind_for(PAGE_URL).name == "rss"
 
 
-def test_two_lists_of_one_page_are_two_sources(world):
-    first = add_web(world.db)
+def test_the_sources_of_a_page_come_with_their_rules(world):
     other = Rules(item="//aside//li", link="./a")
+    first = add_web(world.db)
+    second = add_web(world.db, "http://www.news.example.com/latest/", other)
+    add_web(world.db, PAGE_URL + "/2")
 
-    assert web.same_list(world.db, "http://www.news.example.com/latest/", RULES) == (
-        first
-    )
-    assert web.same_list(world.db, PAGE_URL, other) is None
-    assert web.same_list(world.db, PAGE_URL + "/2", RULES) is None
+    assert web.page_rules(world.db, PAGE_URL) == [(first, RULES), (second, other)]
 
 
 def test_a_web_source_is_listed_and_keeps_its_address(run, app, asgi_get):

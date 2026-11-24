@@ -42,9 +42,10 @@ from feedora.core.threads import on_parsing_thread
 from feedora.items.access import answer_blocked
 from feedora.items.extraction import fetch_page
 from feedora.items.storage import Entry
-from feedora.sources.discovery import Checked, Feed, checked
+from feedora.sources.discovery import Checked, Feed, checked, sources_of
 from feedora.sources.rules import PageTooLarge, Rules
 from feedora.sources.skeleton import NeedsBrowser, Skeleton, shown_address, skeleton
+from feedora.sources.web import page_rules
 
 HEADLINES = 5
 SAMPLES = 2
@@ -83,6 +84,9 @@ class ProposedFeed(BaseModel):
     # The `web` source that reads this list already, if any: found as the
     # proposal is read, never stored.
     source: KnownSource | None = None
+    # The `web` sources of the page whose rules found mostly the same
+    # articles on it, by id: `source` is the first one still there.
+    same_as: list[int] = []
     # What the rules found on the page: its articles, the optional fields
     # that at least one has, whether the list goes on a next page, its first
     # headlines and what two of its articles' pages give.
@@ -147,7 +151,15 @@ async def analyze(
         # Once: its answer is the last.
         again = FEED_DISCOVERY.repair(prompt, output, found.problems)
         _, found = await answered(again)
-    feeds = [await _proposed(state.fetcher, feed, fetched) for feed in found.feeds]
+    same_as = await on_parsing_thread(
+        sources_of, found.feeds, page_rules(db, fetched.url), tree, fetched.url
+    )
+    feeds = [
+        (await _proposed(state.fetcher, feed, fetched)).model_copy(
+            update={"same_as": list(same)}
+        )
+        for feed, same in zip(found.feeds, same_as, strict=True)
+    ]
     costs = [usage.cost for usage in used]
     return Found(
         url=fetched.url,
