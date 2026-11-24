@@ -25,6 +25,11 @@
 	display: contents;
 }
 
+.instead {
+	margin: 0;
+	font-size: var(--text-sm);
+}
+
 .feeds {
 	display: grid;
 	gap: var(--space-2);

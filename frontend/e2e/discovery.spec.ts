@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import type { Latest, Proposal, Source } from "../src/lib/apiTypes";
+import type { Latest, Preview, Proposal, Source } from "../src/lib/apiTypes";
 import { expectAccessibleInBothSchemes } from "./axe";
 import { serveStatus } from "./status";
 
@@ -302,6 +302,55 @@ test("a list that is a source already says so in place of Add", async ({
 	await expect(
 		dialog.getByRole("article").first().getByRole("button", { name: "Add" }),
 	).toBeVisible();
+});
+
+test("a page with a feed offers its articles as a link, not a button", async ({
+	page,
+	isMobile,
+}) => {
+	const sent = await serve(page, [FOUND]);
+	const preview: Preview = {
+		source: {
+			kind: "rss",
+			url: "https://news.example.com/feed.xml",
+			title: "My news",
+			icon_url: null,
+			default_icon: "rss",
+			headlines: [],
+		},
+		feeds: [],
+	};
+	await page.route("/api/sources/preview", (route) =>
+		route.fulfill({ json: preview }),
+	);
+	const dialog = await paste(page, isMobile);
+	await expect(dialog.getByRole("region", { name: "Preview" })).toBeVisible();
+
+	// The footer holds buttons alone, on one row.
+	const footer = ["Cancel", "Save this page instead", "Add"].map((name) =>
+		dialog.getByRole("button", { name, exact: true }),
+	);
+	const tops = await Promise.all(
+		footer.map(async (button) => (await button.boundingBox())?.y),
+	);
+	expect(new Set(tops).size).toBe(1);
+	await expect(
+		dialog.getByRole("button", { name: "Find articles with AI" }),
+	).toHaveCount(0);
+	const find = dialog.getByRole("button", {
+		name: "Look for articles on this page instead",
+	});
+	expect((await find.boundingBox())?.y).toBeLessThan(tops[0] ?? 0);
+	await expectAccessibleInBothSchemes(page, {
+		include: '[role="dialog"]',
+		screenshot: "find-instead",
+	});
+
+	await find.click();
+	await expect(dialog.getByRole("article")).toHaveCount(2);
+	expect(sent).toEqual([
+		{ method: "POST", path: "/api/sources/discover", body: { url: PAGE_URL } },
+	]);
 });
 
 test("says why a page can't be read, and goes back to the form", async ({

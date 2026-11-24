@@ -289,6 +289,20 @@ export function AddSourceForm({
 				</div>
 			)}
 			{source && <Preview source={source} />}
+			{/* The lesser way for a page with a feed: a link, not one more
+			    button among the dialog's. */}
+			{sentTo && !noFeed && (
+				<p className={styles.instead}>
+					<Button
+						variant="link"
+						isPending={pending === "finding"}
+						isDisabled={busy || pending === "choosing"}
+						onPress={find}
+					>
+						{t("discovery.findInstead")}
+					</Button>
+				</p>
+			)}
 			{/* Always there, so that the note is announced when it appears. */}
 			<div role="status" className={styles.status}>
 				{noFeed && <p className={styles.meta}>{t("addSource.noFeed")}</p>}
@@ -313,14 +327,13 @@ export function AddSourceForm({
 						{t("dialog.cancel")}
 					</Button>
 				)}
-				{sentTo && (
+				{sentTo && noFeed && (
 					<Button
-						variant={noFeed ? "secondary" : "quiet"}
 						isPending={pending === "finding"}
 						isDisabled={busy || pending === "choosing"}
 						onPress={find}
 					>
-						{t(noFeed ? "discovery.find" : "discovery.findInstead")}
+						{t("discovery.find")}
 					</Button>
 				)}
 				{noFeed ? (

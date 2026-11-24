@@ -6,12 +6,19 @@ import {
 } from "react-aria-components";
 import styles from "./Button.module.css";
 
-type Variant = "primary" | "secondary" | "danger" | "dangerOutline" | "quiet";
+type Variant =
+	| "primary"
+	| "secondary"
+	| "danger"
+	| "dangerOutline"
+	| "quiet"
+	| "link";
 
 export type ButtonProps = Omit<AriaButtonProps, "className" | "style"> & {
 	/** Primary for the main action of a view or dialog, danger for the button
 	    that deletes, dangerOutline for one that only opens its confirmation,
-	    quiet for an action among a navigation list's rows. */
+	    quiet for an action among a navigation list's rows, link for a lesser
+	    action set in text, away from the buttons. */
 	variant?: Variant;
 };
 

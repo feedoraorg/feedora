@@ -88,8 +88,30 @@
 	}
 }
 
+/* Looks like the app's links: a lesser action set in text. */
+.link {
+	display: inline;
+	min-block-size: 0;
+	padding: 0;
+	border: 0;
+	border-radius: var(--radius-sm);
+	background: none;
+	color: var(--color-accent);
+	font-size: inherit;
+	font-weight: var(--weight-regular);
+	white-space: normal;
+	text-align: start;
+	text-decoration: underline;
+
+	&[data-hovered],
+	&[data-pressed] {
+		background: none;
+		text-decoration-thickness: 2px;
+	}
+}
+
 @media (pointer: coarse) {
-	.button {
+	.button:not(.link) {
 		min-block-size: var(--hit-target);
 	}
 }
