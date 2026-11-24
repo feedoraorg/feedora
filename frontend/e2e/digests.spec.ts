@@ -79,7 +79,7 @@ const DIGEST: Digest = {
 	stories: [
 		story(11, "Le budget adopté", true),
 		{ ...story(12, "La COP fixe un nouvel objectif"), story_others: 2 },
-		story(13, "La Bourse en hausse"),
+		story(13, "Les marchés montent"),
 	],
 	unread: 2,
 	audio_seconds: null,
@@ -236,9 +236,10 @@ test("a source's digest is written, read, marked read and deleted", async ({
 	await expect(climate.getByRole("paragraph").last()).toContainText(
 		/Le Monde.*\+2 more.*Read article ›/,
 	);
+	// Under the article's own title, not the model's words.
 	const headlines = digest.getByRole("region", { name: "Headlines" });
 	await expect(headlines.getByRole("listitem")).toHaveText(
-		"La Bourse en hausseLe Monde",
+		"Les marchés montentLe Monde",
 	);
 	await expect(headlines.getByRole("img", { name: "Unread" })).toHaveCount(1);
 	await expect(digest.getByText("Autres titres")).toHaveCount(0);

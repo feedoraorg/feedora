@@ -62,6 +62,17 @@ describe("digestParts", () => {
 		]);
 	});
 
+	it("reads the app's own headline lines, their title unescaped", () => {
+		const { parts, headlines } = digestParts(
+			"## Le budget\nVoté. [Le Monde](feedora:item/3)\n\n- \\*\\*Gras\\*\\* \\[x\\] [·](feedora:item/7)",
+			ARTICLES,
+		);
+		expect(parts).toEqual([
+			{ kind: "story", markdown: "## Le budget\nVoté.", id: 3 },
+		]);
+		expect(headlines).toEqual([{ title: "**Gras** [x]", id: 7 }]);
+	});
+
 	it("keeps a list item with several links in its section", () => {
 		const list = "- A et B : [x](feedora:item/3), [y](feedora:item/4)";
 		const { parts, headlines } = digestParts(list, ARTICLES);

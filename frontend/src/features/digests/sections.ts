@@ -67,7 +67,11 @@ function unlink(text: string): string {
 		.trim();
 }
 
-/** A headline as plain text: without its emphasis marks. */
+/** A headline as plain text: without its emphasis marks, its escaped
+    characters (the app's own headline lines escape a title's) as written. */
 function plain(text: string): string {
-	return text.replace(/(\*\*|__|\*|`)/g, "").trim();
+	return text
+		.replace(/(?<!\\)(\*\*|__|\*|`)/g, "")
+		.replace(/\\([\\`*_[\]()<>#|~!])/g, "$1")
+		.trim();
 }

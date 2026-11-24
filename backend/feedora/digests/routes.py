@@ -5,6 +5,7 @@ Writing one changes no read state and records no ranking signal."""
 
 import re
 import sqlite3
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Annotated
 
@@ -16,7 +17,7 @@ from feedora.ai.client import Usage
 from feedora.ai.language import output_language
 from feedora.ai.models import ModelSetting, read_target
 from feedora.ai.summaries import ask, asks, sized, stream_answer
-from feedora.ai.tasks import DIGEST, DigestPrompt, Language
+from feedora.ai.tasks import DIGEST, DigestPrompt, Language, unlinked
 from feedora.audio.job import remove_audio
 from feedora.audio.routes import AUDIO_COLUMNS, DigestAudio, digest_audio
 from feedora.auth.sessions import Session, require_session
@@ -348,11 +349,47 @@ def _store(
                 "SELECT item_id FROM digest_items WHERE digest_id = ?", (digest_id,)
             )
         }
+        listed = with_headlines(db, text, prompt.covered)
         db.execute(
             "UPDATE digests SET text = ? WHERE id = ?",
-            (own_links(text, covered), digest_id),
+            (own_links(listed, covered), digest_id),
         )
     return _digest(db, user_id, digest_id)
+
+
+# The characters that would make a title Markdown.
+_MARKDOWN = re.compile(r"([\\`*_\[\]()<>#|~!])")
+
+
+def with_headlines(db: sqlite3.Connection, text: str, covered: Sequence[int]) -> str:
+    """The text with a headline line for each covered story it doesn't link,
+    in their order (architecture §12): the headline-only stories, and any the
+    model skipped, under their articles' own titles, so the digest names every
+    story it covers and its narration script reads them too."""
+    linked = {
+        int(found[1]) for found in _ANY_TARGET.finditer(text) if len(found[1]) < 20
+    }
+    missing = [item_id for item_id in covered if item_id not in linked]
+    if not missing:
+        return text
+    titles = dict(
+        db.execute(
+            f"SELECT id, title FROM items WHERE id IN ({','.join('?' * len(missing))})",
+            missing,
+        )
+    )
+    lines = [
+        f"- {_headline(titles[item_id])} [·](feedora:item/{item_id})"
+        for item_id in missing
+        if item_id in titles
+    ]
+    return f"{text.rstrip()}\n\n" + "\n".join(lines) if lines else text
+
+
+def _headline(title: str) -> str:
+    """An article's title as plain text on one Markdown line, unable to give
+    a link of its own."""
+    return _MARKDOWN.sub(r"\\\1", unlinked(" ".join(title.split())))
 
 
 def unread_digests(db: sqlite3.Connection, user_id: int) -> int:

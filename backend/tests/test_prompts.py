@@ -715,7 +715,9 @@ def test_each_detail_level_asks_for_its_length_in_the_same_shape(detail):
     # The shape the card and the rows read is asked for at every level.
     assert 'own line starting with "- "' in summary
     assert "TL;DR" in summary
-    assert "level-2 heading and " + prompts.part("digest", detail) + "," in digest
+    words = " ".join(digest.split())
+    assert "level-2 heading; right under it, a line holding only the link" in words
+    assert "then " + prompts.part("digest", detail) + ", from" in words
 
 
 def test_a_digest_names_its_scope_and_period():

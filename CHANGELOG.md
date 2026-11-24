@@ -19,6 +19,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 ### Fixed
 
+- A big digest lists every story it covers: the stories given as headlines only, and any the AI wrote no section for, are listed by the app under **Headlines** with their articles' own titles, so a long list can no longer skip a story or give one another's title. The AI also puts each story's link right under its heading, which keeps a long digest's sections on the right articles.
 - Adding a blog page whose feed isn't linked from it finds a feed under the page's own path too (`/blog/feed`, `/blog/rss`, `/blog/feed.rss`), before the site's `/feed`, `/rss.xml` and `/atom.xml`.
 - Adding a page that answers with a bot check of its own (a page that only loads Fastly's, Cloudflare's or DataDome's challenge script) says the site doesn't allow feed readers, instead of "No feed found", once its guessed feed addresses gave nothing.
 - Adding a site whose pages refuse Feedora, even as a browser (Product Hunt, behind Cloudflare's challenge), no longer fails with "doesn't allow feed readers" when the site serves a feed at `/feed`, `/rss.xml` or `/atom.xml`: those addresses are tried too.

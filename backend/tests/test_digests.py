@@ -11,7 +11,7 @@ from feedora.ai.client import Client
 from feedora.auth.accounts import create_account
 from feedora.core import sse
 from feedora.core.db import db_time, transaction
-from feedora.digests.routes import own_links
+from feedora.digests.routes import own_links, with_headlines
 from feedora.digests.selection import select
 
 NOW = datetime.now(UTC)
@@ -238,6 +238,11 @@ def test_a_digest_streams_and_is_stored_with_its_own_links(app, run, asgi_get):
     # The link to an article it doesn't cover is dropped, its text kept.
     assert f"[Le Monde](feedora:item/{ids['b']})" in digest["text"]
     assert "Rien. Inventé" in digest["text"] and "999999" not in digest["text"]
+    # The stories it didn't link, listed by the app in their order.
+    assert digest["text"].endswith(
+        f"Inventé\n\n- Le climat [·](feedora:item/{ids['d']})"
+        f"\n- Le budget [·](feedora:item/{ids['c']})"
+    )
     assert digest["items"] == [ids["b"], ids["d"], ids["c"]]
     assert (digest["source"], digest["days"], digest["lang"]) == (None, 1, "en")
     assert (digest["model"], digest["articles"]) == ("gpt-4.1-mini", 3)
@@ -507,6 +512,25 @@ def test_rows_count_unread_and_the_digest_gives_its_articles_as_rows(
     assert [row["read"] for row in rows] == [False, True]
     assert [source["id"] for source in rows[0]["sources"]] == [first, second]
     assert (rows[0]["story_others"], rows[1]["story_others"]) == (1, 0)
+
+
+def test_the_listed_headlines_are_plain_text_and_give_no_link(app, run):
+    async def body(db, headers):
+        source = add_source(db, "A")
+        a = add_item(db, source, 1, title="**Gras** [x](https://x.example)")
+        b = add_item(db, source, 2, title="Voir feedora:item/1\n# titre")
+        c = add_item(db, source, 3, title="Lié")
+        text = f"## C\n[s](feedora:item/{c})\nTexte."
+        # Every story linked already: the text as it was.
+        assert with_headlines(db, text, [c]) == text
+        return a, b, text, with_headlines(db, text, [c, a, b, 999])
+
+    a, b, text, listed = run(body)
+    assert listed == (
+        f"{text}\n\n"
+        f"- \\*\\*Gras\\*\\* \\[x\\]\\(https://x.example\\) [·](feedora:item/{a})\n"
+        f"- Voir feedora\u200b:item/1 \\# titre [·](feedora:item/{b})"
+    )
 
 
 def test_the_status_counts_the_digests_with_unread_articles(app, run, asgi_get):

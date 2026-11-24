@@ -95,7 +95,9 @@ export function DigestText({
 												className={list.dot}
 											/>
 										)}
-										<span dir="auto">{title}</span>
+										{/* The article's own title: a long list mixes up the
+										    model's (architecture §12). */}
+										<span dir="auto">{row?.title || title}</span>
 									</Link>
 									{row && <Source row={row} />}
 								</li>

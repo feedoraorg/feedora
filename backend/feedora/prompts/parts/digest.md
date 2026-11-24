@@ -1,8 +1,8 @@
 # Digest: detail levels, scope and story labels
 
 `short`, `medium` and `long` are the `${detail}` of `digest.md`, chosen by the
-Summary detail setting: what each story's section holds, after "a level-2
-heading and". `stream` or `source` is its `${scope}`, `day` or `days` its
+Summary detail setting: what each story's section holds, after its heading
+and link line. `stream` or `source` is its `${scope}`, `day` or `days` its
 `${days}`. `link` is a story's link line in the data.
 
 ## short
