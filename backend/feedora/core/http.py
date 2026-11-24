@@ -47,7 +47,7 @@ from enum import Enum
 from http.cookiejar import CookieJar, DefaultCookiePolicy
 from importlib.metadata import version
 from pathlib import Path
-from urllib.parse import unquote
+from urllib.parse import unquote, urlsplit, urlunsplit
 
 import httpcore2
 import httpx2
@@ -670,6 +670,19 @@ def _is_secret(name: str) -> bool:
         if word.endswith(("token", "secret", "password", "apikey")):
             return True
     return False
+
+
+def link_base(url: str) -> str:
+    """`url` without its user and password, to resolve the links of what it
+    answered: a relative link would take them otherwise, and an article's
+    address would carry the source's password. Split as `urljoin` splits."""
+    try:
+        parts = urlsplit(url)
+    except ValueError:  # such as a broken IPv6 address
+        return url
+    if "@" not in parts.netloc:
+        return url
+    return urlunsplit(parts._replace(netloc=parts.netloc.rpartition("@")[2]))
 
 
 def mask_url(url: str) -> str:

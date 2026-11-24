@@ -127,6 +127,15 @@ def test_links_resolve_against_the_base_href():
     assert found.next_url == "https://example.com/archive/2026/older"
 
 
+def test_links_never_take_the_pages_user_and_password():
+    page = "<li><a href='/2026/post'>Post</a></li><a id='n' href='?page=2'>Older</a>"
+    url = "https://reader:s3cret@example.com/blog/"
+    found = listing(page, Rules(item="//li", link="./a", next="//a[@id='n']"), url)
+
+    assert found.entries[0].url == "https://example.com/2026/post"
+    assert found.next_url == "https://example.com/blog/?page=2"
+
+
 def test_a_base_that_is_no_web_address_is_ignored():
     page = "<base href='javascript:void(0)'><li><a href='post'>Post</a></li>"
 

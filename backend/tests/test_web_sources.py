@@ -167,6 +167,30 @@ def test_a_page_of_only_new_articles_is_followed_to_a_known_one(world):
     assert sorted(items(world.db)) == [article(n) for n in range(1, 9)]
 
 
+def test_a_password_protected_list_is_followed_with_its_password(world):
+    url = "https://reader:pw@news.example.com/latest"
+    source_id = add_web(world.db, url, next_fetch_at=db_time(NOW))
+    world.run(Site({url: [html(page(2, 1))]}))
+    world.clock.now = NOW + timedelta(hours=1)
+    world.db.execute(
+        "UPDATE sources SET next_fetch_at = ? WHERE id = ?",
+        (db_time(world.clock.now), source_id),
+    )
+    site = Site(
+        {
+            url: [html(page(6, 5, more="/latest/2"))],
+            url + "/2": [html(page(4, 3, more="https://news.example.com/latest"))],
+        }
+    )
+
+    world.run(site)
+
+    # Page 2 gets the password; its link back to page 1 is no new page.
+    assert [str(request.url) for request in site.requests] == [url, url + "/2"]
+    assert all("authorization" in request.headers for request in site.requests)
+    assert sorted(items(world.db)) == [article(n) for n in range(1, 7)]
+
+
 def test_a_page_with_a_known_article_is_not_followed(world):
     source_id = add_web(world.db, next_fetch_at=db_time(NOW))
     world.run(Site({PAGE_URL: [html(page(2, 1))]}))

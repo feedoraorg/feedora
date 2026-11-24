@@ -274,3 +274,13 @@ def test_a_deep_page_in_a_small_room_is_outlined_to_a_depth():
     )
 
     assert found.text.splitlines()[-1].strip() == "…"
+
+
+def test_links_never_take_the_pages_user_and_password():
+    found = outline(
+        "".join(f"<a href='/a/{n}'>A</a>" for n in range(5)),
+        url="https://reader:pass-1@news.example.com/latest",
+    )
+
+    assert found.links[0] == "https://news.example.com/a/0"
+    assert "pass-1" not in found.text

@@ -107,6 +107,15 @@ def test_reads_an_rss_feed_into_plain_entries():
     )
 
 
+def test_relative_links_never_take_the_feeds_user_and_password():
+    url = "https://reader:s3cret@blog.example.com/feed/"
+    feed = parse(fetched(feed_file("rss.xml"), url), url)
+
+    assert feed is not None
+    assert feed.entries[1].url == "https://blog.example.com/2026/10/relative"
+    assert "s3cret" not in (feed.entries[0].content or "")
+
+
 def test_reads_an_atom_feed():
     feed = parse(fetched(feed_file("atom.xml"), "https://notes.example.com/a"), "u")
 

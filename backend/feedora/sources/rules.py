@@ -36,6 +36,7 @@ from urllib.parse import urljoin
 # `etree` through `lxml.html`: the type checker can't read the compiled module.
 from lxml.html import HtmlElement, etree
 
+from feedora.core.http import link_base
 from feedora.items.embeds import MAX_PAGE_ELEMENTS
 from feedora.items.storage import Entry, one_line
 from feedora.items.urls import url_key
@@ -398,7 +399,9 @@ def read(
 
 
 def base_url(tree: HtmlElement, url: str) -> str:
-    """What the page's relative links are resolved against."""
+    """What the page's relative links are resolved against, without the user
+    and password of the address it was fetched from."""
+    url = link_base(url)
     for href in tree.xpath("//base/@href"):
         try:
             base = urljoin(url, href.strip())

@@ -15,6 +15,7 @@ from feedora.core.http import (
     FetchError,
     Purpose,
     UnsupportedContentType,
+    link_base,
 )
 
 
@@ -925,3 +926,16 @@ def test_a_download_that_trickles_is_given_up(tmp_path, monkeypatch):
 
     with pytest.raises(http.Unreachable, match="Not downloaded"):
         download(handler, tmp_path / "model.onnx")
+
+
+@pytest.mark.parametrize(
+    ("url", "base"),
+    [
+        ("https://u:p@example.com/a/?q=1#f", "https://example.com/a/?q=1#f"),
+        ("https://u@example.com:8443/a", "https://example.com:8443/a"),
+        ("https://example.com/a?next=x@y", "https://example.com/a?next=x@y"),
+        ("https://example.com/", "https://example.com/"),
+    ],
+)
+def test_a_link_base_has_no_user_or_password(url, base):
+    assert link_base(url) == base

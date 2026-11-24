@@ -14,7 +14,7 @@ import sqlite3
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urlunsplit
 
 from trafilatura.utils import load_html
 
@@ -25,6 +25,7 @@ from feedora.core.http import (
     Fetcher,
     FetchError,
     Purpose,
+    link_base,
     mask_url,
     same_site,
 )
@@ -119,7 +120,8 @@ async def poll(
         return Polled(fetched, None)
     listing = await _listing(fetched, found, url)
     entries = {entry.guid: entry for entry in listing.entries}
-    seen = {fetched.url}
+    # Links come without the source's user and password (`link_base`).
+    seen = {link_base(fetched.url)}
     for _ in range(MAX_PAGES - 1):
         behind = known.any and listing.entries
         if not behind or any(known.has(entry.guid) for entry in listing.entries):
@@ -130,7 +132,7 @@ async def poll(
             break
         seen.add(more)
         try:
-            page = await _get(fetcher, more, None, fetched.as_browser)
+            page = await _get(fetcher, _signed(more, url), None, fetched.as_browser)
             # A redirect off the site ends the list as a link off it does.
             if not 200 <= page.status < 300 or not same_site(page.url, fetched.url):
                 break
@@ -147,6 +149,22 @@ async def poll(
         entries=tuple(entries.values())[:MAX_ENTRIES],
     )
     return Polled(fetched, feed)
+
+
+def _signed(link: str, url: str) -> str:
+    """A next page of the list with the user and password of the source's
+    address, when it is on the same origin: the list's own pages need them,
+    no other address gets them."""
+    source, page = urlsplit(url), urlsplit(link)
+    if "@" not in source.netloc or (
+        source.scheme,
+        source.netloc.rpartition("@")[2],
+    ) != (
+        page.scheme,
+        page.netloc,
+    ):
+        return link
+    return urlunsplit(page._replace(netloc=source.netloc))
 
 
 async def _get(

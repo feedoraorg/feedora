@@ -26,6 +26,7 @@ from feedora.core.http import (
     Fetcher,
     FetchError,
     Purpose,
+    link_base,
     mask_url,
 )
 from feedora.core.threads import on_parsing_thread
@@ -162,9 +163,10 @@ def parse(fetched: Fetched, url: str) -> Feed | None:
         # string as a URL to fetch.
         io.BytesIO(fetched.body),
         response_headers={
-            # The charset, and the base for relative links.
+            # The charset, and the base for relative links, which never
+            # take the feed's user and password.
             "content-type": fetched.headers.get("Content-Type", ""),
-            "content-location": fetched.url,
+            "content-location": link_base(fetched.url),
         },
         sanitize_html=False,
     )
