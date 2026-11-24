@@ -121,6 +121,26 @@ def test_refetch_replaces_the_text_its_search_row_and_hash(run, post):
     assert old == []
 
 
+def test_refetch_gives_an_article_without_a_date_its_page_s(run, post):
+    dated = PAGE.replace(
+        b"<title>",
+        b"<meta property='article:published_time' content='2026-10-30'><title>",
+    )
+
+    async def body(db, headers):
+        item_id = add_article(db)
+        reply = await post(headers, f"/api/items/{item_id}/refetch")
+        return reply, db.execute("SELECT published_at FROM items").fetchone()
+
+    (status, item), stored_date = run(
+        httpx2.Response(200, headers=HTML, content=dated), body
+    )
+
+    assert status == 200
+    assert stored_date == ("2026-10-30T00:00:00Z",)
+    assert item["published_at"] == "2026-10-30T00:00:00Z"
+
+
 @pytest.mark.parametrize(
     "answer",
     [

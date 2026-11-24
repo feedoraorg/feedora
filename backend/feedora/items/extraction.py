@@ -37,7 +37,7 @@ import json
 import logging
 import re
 import sqlite3
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Literal
@@ -172,6 +172,8 @@ class Page:
     description: str | None = None
     # Why the page gave no text, or only a part.
     blocked: Blocked | None = None
+    # When the page says it was published.
+    published_at: datetime | None = None
 
 
 def page_text(body: bytes, url: str) -> Page:
@@ -193,13 +195,72 @@ def tree_text(tree: HtmlElement, url: str) -> Page:
         return Page(None, lang, canonical)
     blocked: Blocked | None = "paywall" if declared_paywall(tree) else None
     description = declared_description(tree)
+    published_at = declared_date(tree)
     return Page(
         _markdown(tree, url, fragment=False),
         lang,
         canonical,
         description=description,
         blocked=blocked,
+        published_at=published_at,
     )
+
+
+# The <meta> names and properties that declare when an article was published,
+# lowercase. Only a declared date counts: a date guessed from the page's text,
+# such as a copyright year or another article's date, would misplace the page.
+DATE_META = frozenset(
+    {
+        "article:published_time",
+        "og:article:published_time",
+        "datepublished",
+        "date",
+        "pubdate",
+        "publish-date",
+        "dc.date",
+        "dc.date.issued",
+        "dcterms.created",
+        "dcterms.issued",
+        "parsely-pub-date",
+        "sailthru.date",
+    }
+)
+_JSON_LD_DATE = re.compile(r'"datePublished"\s*:\s*"([^"]+)"')
+
+
+def declared_date(tree: HtmlElement) -> datetime | None:
+    """The publication date the page declares: a <meta> of DATE_META, an
+    element with `itemprop="datePublished"`, or JSON-LD's `datePublished`; the
+    first that is a valid date."""
+    for value in _declared_dates(tree):
+        if moment := _date(value):
+            return moment
+    return None
+
+
+def _declared_dates(tree: HtmlElement) -> Iterator[str]:
+    for element in tree.iter("meta"):
+        name = element.get("property") or element.get("name") or ""
+        if name.strip().lower() in DATE_META:
+            yield element.get("content") or ""
+    for element in tree.xpath("//*[@itemprop='datePublished']"):
+        yield element.get("content") or element.get("datetime") or ""
+    for script in tree.iter("script"):
+        if (script.get("type") or "").strip().lower() == "application/ld+json":
+            yield from _JSON_LD_DATE.findall(script.text or "")
+
+
+def _date(value: str | None) -> datetime | None:
+    """An ISO 8601 date or time, in UTC; a day such as 2026-10-30 or a time
+    without offset as UTC. None for one that UTC can't hold, at either end of
+    the calendar."""
+    try:
+        moment = datetime.fromisoformat(value.strip()) if value else None
+        if moment and moment.tzinfo is None:
+            moment = moment.replace(tzinfo=UTC)
+        return moment.astimezone(UTC) if moment else None
+    except (ValueError, OverflowError):
+        return None
 
 
 def declared_description(tree: HtmlElement) -> str | None:
@@ -372,6 +433,9 @@ class Text:
     # Why the page read gave no text, or only a part. A text from the feed by
     # choice ("feed") leaves the stored reason as it is.
     blocked: Blocked | None = None
+    # When the page read says it was published: the date of an article that
+    # came without one.
+    published_at: datetime | None = None
 
 
 async def feed_text(item_id: int, url: str, feed_z: bytes | None) -> str | None:
@@ -457,11 +521,16 @@ def write_text(
     plain = plain_text(markdown) if markdown else ""
     # The page's language for its text, else the feed's (`feed_lang`).
     lang = text.lang if text.content_from == "page" else None
+    published_at = db_time(text.published_at) if text.published_at else None
     cursor = db.execute(
         "UPDATE items SET content_from = ?,"
         " content_len = ?, text_hash = ?, lang = coalesce(?, feed_lang),"
         " text_removed_at = NULL, page_retry_at = ?, page_tries = ?,"
-        " page_blocked = CASE WHEN ? THEN ? ELSE page_blocked END"
+        " page_blocked = CASE WHEN ? THEN ? ELSE page_blocked END,"
+        # Not a date after the article came, a day aside for a time written
+        # without its zone: a page can declare any.
+        " published_at = coalesce(published_at, CASE WHEN ? <= strftime("
+        "'%Y-%m-%dT%H:%M:%SZ', first_seen_at, '+1 day') THEN ? END)"
         " WHERE id = ?" + (" AND content_from IS NULL" if pending_only else ""),
         (
             text.content_from,
@@ -472,6 +541,8 @@ def write_text(
             tries,
             text.content_from != "feed",
             text.blocked,
+            published_at,
+            published_at,
             item_id,
         ),
     )
@@ -687,7 +758,12 @@ class ExtractLoop:
             return Text("fallback", feed, again=page.again, blocked=page.blocked)
         if page.markdown:
             return Text(
-                "page", page.markdown, page.lang, page.canonical, blocked=page.blocked
+                "page",
+                page.markdown,
+                page.lang,
+                page.canonical,
+                blocked=page.blocked,
+                published_at=page.published_at,
             )
         return Text(
             "none",

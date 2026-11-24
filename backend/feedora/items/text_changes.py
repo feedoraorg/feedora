@@ -42,7 +42,13 @@ async def refetch(
         session,
         item_id,
         title,
-        Text("page", page.markdown, page.lang, blocked=page.blocked),
+        Text(
+            "page",
+            page.markdown,
+            page.lang,
+            blocked=page.blocked,
+            published_at=page.published_at,
+        ),
     )
 
 

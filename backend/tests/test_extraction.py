@@ -3,7 +3,7 @@ import hashlib
 import json
 import sqlite3
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 import httpx2
 import pytest
@@ -241,6 +241,98 @@ def test_without_a_page_language_the_feed_language_stays(world):
     world.run(Site({ARTICLE_URL: httpx2.Response(200, headers=HTML, content=body)}))
 
     assert stored(world.db, item_id)["lang"] == "fr"
+
+
+DATED = page(
+    f"<p>{PARAGRAPH}</p><p>{SECOND}</p>",
+    head="<meta property='article:published_time' content='2026-10-30T08:00:00Z'>",
+)
+
+
+def dates(db, item_id):
+    return db.execute(
+        "SELECT published_at, listed_at FROM items WHERE id = ?", (item_id,)
+    ).fetchone()
+
+
+def test_an_article_without_a_date_takes_its_page_s(world):
+    item_id = add_item(world.db, add_source(world.db))
+    [_, listed_at] = dates(world.db, item_id)
+
+    world.run(Site({ARTICLE_URL: httpx2.Response(200, headers=HTML, content=DATED)}))
+
+    # Where it shows in the lists stays: it was listed when first seen.
+    assert dates(world.db, item_id) == ("2026-10-30T08:00:00Z", listed_at)
+
+
+def test_an_article_with_a_date_keeps_it(world):
+    published = datetime(2026, 10, 28, 7, tzinfo=UTC)
+    item_id = add_item(world.db, add_source(world.db), published_at=published)
+
+    world.run(Site({ARTICLE_URL: httpx2.Response(200, headers=HTML, content=DATED)}))
+
+    assert dates(world.db, item_id)[0] == "2026-10-28T07:00:00Z"
+
+
+@pytest.mark.parametrize(
+    "declared",
+    [
+        # Past what a time can hold once in UTC.
+        "0001-01-01T00:00:00+01:00",
+        "9999-12-31T23:59:59-01:00",
+        # Later than the article was seen, beyond what a time zone explains.
+        "2031-01-01",
+        "not a date",
+    ],
+)
+def test_a_date_no_article_can_have_is_not_taken(world, declared):
+    item_id = add_item(world.db, add_source(world.db))
+    body = page(
+        f"<p>{PARAGRAPH}</p><p>{SECOND}</p>",
+        head=f"<meta property='article:published_time' content='{declared}'>",
+    )
+
+    world.run(Site({ARTICLE_URL: httpx2.Response(200, headers=HTML, content=body)}))
+
+    assert stored(world.db, item_id)["content_from"] == "page"
+    assert dates(world.db, item_id)[0] is None
+
+
+def test_a_time_without_a_zone_may_run_a_day_ahead(world):
+    item_id = add_item(world.db, add_source(world.db))
+    ahead = (NOW + timedelta(hours=20)).strftime("%Y-%m-%dT%H:%M:%S")
+    body = page(
+        f"<p>{PARAGRAPH}</p><p>{SECOND}</p>",
+        head=f"<meta property='article:published_time' content='{ahead}'>",
+    )
+
+    world.run(Site({ARTICLE_URL: httpx2.Response(200, headers=HTML, content=body)}))
+
+    assert dates(world.db, item_id)[0] == ahead + "Z"
+
+
+def test_a_source_set_to_feed_text_gives_no_date(world):
+    source_id = add_source(world.db, text_from="feed")
+    item_id = add_item(world.db, source_id, content=f"<p>{PARAGRAPH}</p>")
+
+    world.run(Site({ARTICLE_URL: httpx2.Response(200, headers=HTML, content=DATED)}))
+
+    assert stored(world.db, item_id)["content_from"] == "feed"
+    assert dates(world.db, item_id)[0] is None
+
+
+def test_a_page_that_is_not_the_text_shown_gives_no_date(world):
+    feed = f"<p>{PARAGRAPH}</p><p>{SECOND}</p>"
+    item_id = add_item(world.db, add_source(world.db), content=feed)
+    body = page(
+        "<p>Subscribe to read.</p>",
+        head="<meta property='article:published_time' content='2026-10-30'>",
+    )
+
+    world.run(Site({ARTICLE_URL: httpx2.Response(200, headers=HTML, content=body)}))
+
+    assert stored(world.db, item_id)["content_from"] == "fallback"
+    assert dates(world.db, item_id)[0] is None
 
 
 def test_a_short_page_stays_when_the_feed_has_no_more(world):

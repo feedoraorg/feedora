@@ -9,10 +9,10 @@ from trafilatura.utils import load_html
 from feedora.ai import discussion
 from feedora.core.http import Fetcher
 from feedora.items import extraction
+from feedora.items.extraction import declared_date
 from feedora.items.storage import Entry, decompress, store_entry
 from feedora.items.urls import url_key
 from feedora.pages import saving
-from feedora.pages.saving import declared_date
 
 HTML = {"Content-Type": "text/html; charset=utf-8"}
 XML = {"Content-Type": "application/rss+xml"}
@@ -481,7 +481,8 @@ def test_only_saved_pages_can_be_deleted_one_by_one(run, call):
             "",
             '<time itemprop="datePublished" datetime="2024-10-07T09:30:00+02:00">'
             "Oct 7</time>",
-            "2024-10-07T09:30:00+02:00",
+            # In UTC.
+            "2024-10-07T07:30:00+00:00",
         ),
         (
             '<script type="application/ld+json">{"@type": "NewsArticle",'
