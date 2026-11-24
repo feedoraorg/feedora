@@ -90,6 +90,11 @@ export type ChatRequest = {
 	question?: string | null;
 };
 
+export type Confirm = {
+	tokens: number;
+	cost: number | null;
+};
+
 export type Counts = {
 	stream: number;
 	sources: SourceCount[];
@@ -208,10 +213,15 @@ export type FeedChoice = {
 	title: string | null;
 };
 
-export type Headline = {
-	title: string;
+export type Found = {
 	url: string;
-	published_at: string | null;
+	as_browser: boolean;
+	feeds: ProposedFeed[];
+	other: string[];
+	tokens: number;
+	cost: number | null;
+	model: string;
+	prompt_hash: string;
 };
 
 export type HiddenItem = {
@@ -314,6 +324,10 @@ export type LastCall = {
 	tokens: number;
 	cost: number | null;
 	at: string;
+};
+
+export type Latest = {
+	proposal: Proposal | null;
 };
 
 export type LeftStory = {
@@ -493,6 +507,28 @@ export type PromptVersion = {
 	hash: string;
 };
 
+export type Proposal = {
+	id: number;
+	url: string;
+	status: "running" | "confirm" | "ready" | "failed";
+	step: "fetching" | "analyzing" | null;
+	confirm: Confirm | null;
+	result: Found | null;
+	error: CallError | null;
+	created_at: string;
+};
+
+export type ProposedFeed = {
+	name: string;
+	pattern: string;
+	rules: { [key: string]: string };
+	count: number;
+	fields: ("date" | "author" | "summary")[];
+	has_next: boolean;
+	headlines: feedora__sources__analysis__Headline[];
+	samples: Sample[];
+};
+
 export type Provider = {
 	id: number;
 	name: string;
@@ -557,6 +593,13 @@ export type RuleChange = {
 	params?: MaxAge | TitlePattern | Domains | null;
 	scope?: Scope | null;
 	enabled?: boolean | null;
+};
+
+export type Sample = {
+	title: string;
+	url: string;
+	content: "page" | "none" | "paywall";
+	length: number | null;
 };
 
 export type SavedPage = {
@@ -702,7 +745,7 @@ export type SourcePreview = {
 	title: string;
 	icon_url: string | null;
 	default_icon: string;
-	headlines: Headline[];
+	headlines: feedora__sources__routes__Headline[];
 };
 
 export type SourceStats = {
@@ -791,6 +834,11 @@ export type TitlePattern = {
 	terms: string[];
 };
 
+export type ToDiscover = {
+	url: string;
+	confirmed?: boolean;
+};
+
 export type ToPreview = {
 	url: string;
 	source_id?: number | null;
@@ -858,6 +906,18 @@ export type View = "stream" | "source" | "starred" | "saved" | "topic";
 export type Why = {
 	trained: boolean;
 	reasons: Reason[];
+};
+
+export type feedora__sources__analysis__Headline = {
+	title: string;
+	url: string;
+	published_at: string | null;
+};
+
+export type feedora__sources__routes__Headline = {
+	title: string;
+	url: string;
+	published_at: string | null;
 };
 
 export interface paths {
@@ -1179,6 +1239,20 @@ export interface paths {
 			query: never;
 			body: never;
 			response: null;
+		};
+	};
+	"/api/sources/discover": {
+		get: {
+			path: never;
+			query: never;
+			body: never;
+			response: Latest;
+		};
+		post: {
+			path: never;
+			query: never;
+			body: ToDiscover;
+			response: Proposal;
 		};
 	};
 	"/api/topics": {

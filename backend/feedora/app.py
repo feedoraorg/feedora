@@ -67,7 +67,7 @@ from feedora.items.extraction import EXTRACT_JOB, ExtractLoop
 from feedora.pages import routes as pages
 from feedora.ranking import resets, similar, why
 from feedora.ranking.retrain import RETRAIN_JOB, Due, RetrainLoop
-from feedora.sources import opml
+from feedora.sources import discovery_routes, opml
 from feedora.sources import routes as sources
 from feedora.sources import stats as source_stats
 from feedora.sources.fetching import FetchLoop
@@ -159,6 +159,7 @@ def create_app(config: Config | None = None, static_dir: Path = STATIC_DIR) -> F
     signed_in.include_router(topic_examples.router)
     # Before topics, so /suggestions is never read as a topic id.
     signed_in.include_router(topic_suggestions.router)
+    signed_in.include_router(discovery_routes.router)
     signed_in.include_router(topics.router)
     signed_in.include_router(source_stats.router)
     signed_in.include_router(sources.router)

@@ -1,0 +1,292 @@
+"""The analysis of a page that has no feed (architecture §11.9): the page is
+fetched, an AI model reads its skeleton and writes rules, and Feedora runs
+them on the page to see what they find.
+
+What it gives is computed here from the page, never taken from the model's
+word: the count, the headlines and the samples of each list. The model's
+name and pattern line are clipped plain text. Two calls at most.
+"""
+
+import asyncio
+from collections.abc import Callable, Mapping, Sequence
+from contextlib import aclosing
+from dataclasses import fields
+from datetime import datetime
+from typing import Literal
+
+from lxml.html import HtmlElement
+from pydantic import BaseModel
+from starlette.datastructures import State
+from trafilatura.utils import load_html
+
+from feedora import prompts
+from feedora.ai.calls import call
+from feedora.ai.client import Target, Usage
+from feedora.ai.models import ModelSetting, read_target
+from feedora.ai.summaries import Confirm, asks, sized
+from feedora.ai.tasks import FEED_DISCOVERY
+from feedora.core.http import (
+    REFUSED,
+    Fetched,
+    Fetcher,
+    FetchError,
+    Purpose,
+    UnsupportedContentType,
+    mask_url,
+    same_site,
+)
+from feedora.core.problems import Problem
+from feedora.core.threads import on_parsing_thread
+from feedora.items.access import answer_blocked
+from feedora.items.extraction import fetch_page
+from feedora.items.storage import Entry
+from feedora.sources.discovery import Checked, Feed, checked
+from feedora.sources.rules import PageTooLarge, Rules
+from feedora.sources.skeleton import NeedsBrowser, Skeleton, skeleton
+
+HEADLINES = 5
+SAMPLES = 2
+Step = Literal["fetching", "analyzing"]
+
+
+class Headline(BaseModel):
+    title: str
+    url: str
+    published_at: datetime | None
+
+
+class Sample(BaseModel):
+    """What an article's page gives when read as the extract loop reads it."""
+
+    title: str
+    url: str
+    content: Literal["page", "none", "paywall"]
+    # The text's length in characters; null without a text.
+    length: int | None
+
+
+class ProposedFeed(BaseModel):
+    # The model's words, clipped: shown as plain text.
+    name: str
+    pattern: str
+    rules: dict[str, str]
+    # What the rules found on the page: its articles, the optional fields
+    # that at least one has, whether the list goes on a next page, its first
+    # headlines and what two of its articles' pages give.
+    count: int
+    fields: list[Literal["date", "author", "summary"]]
+    has_next: bool
+    headlines: list[Headline]
+    samples: list[Sample]
+
+
+class Found(BaseModel):
+    """A finished analysis."""
+
+    # The page after its redirects, and whether it was read as a browser.
+    url: str
+    as_browser: bool
+    feeds: list[ProposedFeed]
+    # Other pages of the site that may list articles.
+    other: list[str]
+    tokens: int
+    # USD; null when a call's cost is unknown.
+    cost: float | None
+    model: str
+    prompt_hash: str
+
+
+async def analyze(
+    state: State, url: str, confirmed: bool, on_step: Callable[[Step], None]
+) -> Found | Confirm:
+    """Analyzes the page at `url`: what it found, or the prompt's size when
+    it is long and not `confirmed`, before any call. Raises Problem."""
+    db = state.db.writer
+    target, setting = read_target(db, state.secrets, FEED_DISCOVERY.model)
+    on_step("fetching")
+    fetched = await _page(state.fetcher, url)
+    address = mask_url(fetched.url)
+    extra = setting.extra_instructions
+    room = FEED_DISCOVERY.room(
+        address=address,
+        extra_instructions=extra,
+        max_input_tokens=setting.max_input_tokens,
+    )
+    tree, outline = await on_parsing_thread(_outline, fetched, room)
+    prompt = FEED_DISCOVERY.prompt(
+        address=address, outline=outline.text, extra_instructions=extra
+    )
+    size = sized(setting, prompt.tokens)
+    if not confirmed and asks(size):
+        return size
+    on_step("analyzing")
+    used: list[Usage] = []
+
+    async def answered(messages: Sequence[Mapping[str, str]]) -> tuple[str, Checked]:
+        output = await _answer(state, target, messages, used)
+        found = FEED_DISCOVERY.parse(output)
+        return output, await on_parsing_thread(
+            checked, found, tree, fetched.url, outline.links
+        )
+
+    output, found = await answered([{"role": "user", "content": prompt.text}])
+    if found.problems and not found.feeds:
+        # Once: its answer is the last.
+        again = FEED_DISCOVERY.repair(prompt, output, found.problems)
+        _, found = await answered(again)
+    feeds = [await _proposed(state.fetcher, feed, fetched) for feed in found.feeds]
+    costs = [usage.cost for usage in used]
+    return Found(
+        url=fetched.url,
+        as_browser=fetched.as_browser,
+        feeds=feeds,
+        other=list(found.other),
+        tokens=sum(usage.tokens_in + usage.tokens_out for usage in used),
+        cost=None if None in costs else sum(c for c in costs if c is not None),
+        model=_model(used, setting),
+        prompt_hash=prompts.prompt_hash(FEED_DISCOVERY.template, extra),
+    )
+
+
+def shown(found: Found) -> Found:
+    """The analysis as the API answers it: its addresses without what an
+    address may hold of a password or a key, which the stored one keeps to
+    fetch the page again."""
+    feeds = [
+        feed.model_copy(
+            update={
+                "headlines": [
+                    h.model_copy(update={"url": mask_url(h.url)})
+                    for h in feed.headlines
+                ],
+                "samples": [
+                    s.model_copy(update={"url": mask_url(s.url)}) for s in feed.samples
+                ],
+            }
+        )
+        for feed in found.feeds
+    ]
+    return found.model_copy(
+        update={
+            "url": mask_url(found.url),
+            "feeds": feeds,
+            "other": [mask_url(url) for url in found.other],
+        }
+    )
+
+
+def _model(used: Sequence[Usage], setting: ModelSetting) -> str:
+    return used[-1].model or setting.model or ""
+
+
+async def _page(fetcher: Fetcher, url: str) -> Fetched:
+    """The page, as a saved page is fetched. Raises Problem."""
+    try:
+        fetched = await fetcher.fetch(url, Purpose.PAGE, or_browser=REFUSED, retry=True)
+    except UnsupportedContentType as error:
+        raise _not_a_page() from error
+    except FetchError as error:
+        raise _unreachable(f"The page couldn't be fetched: {error}") from error
+    if answer_blocked(fetched.status, fetched.headers) == "challenge":
+        raise _unreachable("The site asked for a bot check.")
+    if not 200 <= fetched.status < 300:
+        raise _unreachable(f"The page answered with HTTP {fetched.status}.")
+    if fetched.pdf:
+        raise _not_a_page()
+    return fetched
+
+
+def _unreachable(detail: str) -> Problem:
+    return Problem(502, "source_unreachable", detail)
+
+
+def _not_a_page() -> Problem:
+    return Problem(422, "not_a_page", "This address isn't a web page.")
+
+
+def _outline(fetched: Fetched, room: int) -> tuple[HtmlElement, Skeleton]:
+    """The parsed page and its skeleton, on the parsing thread."""
+    tree = load_html(fetched.body)
+    if tree is None:
+        raise _not_a_page()
+    try:
+        return tree, skeleton(tree, fetched.url, room)
+    except PageTooLarge as error:
+        raise Problem(422, "page_too_large", str(error)) from error
+    except NeedsBrowser as error:
+        raise Problem(
+            422,
+            "page_needs_browser",
+            "The page as fetched holds no list of links: it is built in the"
+            " browser, which Feedora can't do.",
+        ) from error
+
+
+async def _answer(
+    state: State,
+    target: Target,
+    messages: Sequence[Mapping[str, str]],
+    used: list[Usage],
+) -> str:
+    usage = Usage()
+    used.append(usage)
+    parts = []
+    async with aclosing(
+        call(
+            state.ai_client,
+            state.db.writer,
+            FEED_DISCOVERY,
+            target,
+            messages,
+            usage=usage,
+        )
+    ) as deltas:
+        async for delta in deltas:
+            parts.append(delta)
+    return "".join(parts)
+
+
+async def _proposed(fetcher: Fetcher, feed: Feed, page: Fetched) -> ProposedFeed:
+    entries = feed.listing.entries
+    samples = await asyncio.gather(
+        *(_sample(fetcher, entry, page) for entry in entries[:SAMPLES])
+    )
+    return ProposedFeed(
+        name=feed.name,
+        pattern=feed.pattern,
+        rules=_written(feed.rules),
+        count=len(entries),
+        fields=[
+            name
+            for name, has in (
+                ("date", lambda e: e.published_at is not None),
+                ("author", lambda e: e.author is not None),
+                ("summary", lambda e: e.content is not None),
+            )
+            if any(has(entry) for entry in entries)
+        ],
+        has_next=feed.listing.next_url is not None,
+        headlines=[
+            Headline(title=e.title, url=e.url, published_at=e.published_at)
+            for e in entries[:HEADLINES]
+        ],
+        samples=list(samples),
+    )
+
+
+def _written(found: Rules) -> dict[str, str]:
+    values = ((field.name, getattr(found, field.name)) for field in fields(found))
+    return {name: value for name, value in values if value is not None}
+
+
+async def _sample(fetcher: Fetcher, entry: Entry, listing: Fetched) -> Sample:
+    # As the extract loop would: as a browser only on the listing's own site.
+    as_browser = listing.as_browser and same_site(entry.url, listing.url)
+    page = await fetch_page(fetcher, 0, entry.url, as_browser)
+    content: Literal["page", "none", "paywall"] = "none"
+    length = None
+    if page is not None and page.markdown:
+        content, length = "page", len(page.markdown)
+    if page is not None and page.blocked == "paywall":
+        content = "paywall"
+    return Sample(title=entry.title, url=entry.url, content=content, length=length)
