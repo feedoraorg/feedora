@@ -645,7 +645,7 @@ export type SavedTopic = {
 };
 
 export type Scope = {
-	kinds: ("rss" | "hn" | "web")[];
+	kinds: ("rss" | "hn" | "youtube" | "web")[];
 	sources: number[];
 };
 
@@ -729,7 +729,7 @@ export type Similar = {
 
 export type Source = {
 	id: number;
-	kind: "rss" | "hn" | "web" | "pages";
+	kind: "rss" | "hn" | "youtube" | "web" | "pages";
 	url: string;
 	title: string;
 	feed_title: string;
@@ -764,7 +764,7 @@ export type SourceFetches = {
 };
 
 export type SourcePreview = {
-	kind: "rss" | "hn" | "web";
+	kind: "rss" | "hn" | "youtube" | "web";
 	url: string;
 	title: string;
 	icon_url: string | null;

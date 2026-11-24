@@ -93,7 +93,7 @@ class Rss:
             return found
         if found:
             [link] = found
-            return await self._feed_at(fetcher, link.url)
+            return await self.feed_at(fetcher, link.url)
         if feed := await self._guessed_feed(fetcher, fetched.url):
             return feed
         if await on_parsing_thread(_challenge, fetched):
@@ -108,12 +108,13 @@ class Rss:
             if guess == skip:
                 continue
             try:
-                return await self._feed_at(fetcher, guess)
+                return await self.feed_at(fetcher, guess)
             except (SourceUnreachable, NotAFeed):
                 continue
         return None
 
-    async def _feed_at(self, fetcher: Fetcher, url: str) -> Feed:
+    async def feed_at(self, fetcher: Fetcher, url: str) -> Feed:
+        """The feed at `url`. Raises NotAFeed for anything else."""
         fetched = await _get(fetcher, url)
         feed = await on_parsing_thread(_parse_or_raise, fetched, url)
         return replace(feed, as_browser=fetched.as_browser)

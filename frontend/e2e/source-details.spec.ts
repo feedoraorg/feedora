@@ -372,3 +372,23 @@ test("a web page says where its rules come from and reads its articles' pages", 
 		await expect(dialog.getByRole("button", { name })).toBeVisible();
 	}
 });
+
+test("a YouTube channel reads its videos' descriptions, with no Article text choice", async ({
+	page,
+}) => {
+	await serveSource(
+		page,
+		source({
+			kind: "youtube",
+			url: "https://www.youtube.com/feeds/videos.xml?channel_id=UCaaaaaaaaaaaaaaaaaaaaaa",
+		}),
+	);
+	const dialog = await openDetails(page);
+	await expect(dialog).toContainText("YouTube");
+	await expect(dialog.getByText("Article text", { exact: true })).toHaveCount(
+		0,
+	);
+	for (const name of ["Edit URL", "Fetch now", "Pause", "Delete"]) {
+		await expect(dialog.getByRole("button", { name })).toBeVisible();
+	}
+});

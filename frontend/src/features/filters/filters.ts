@@ -80,6 +80,7 @@ type SourceKind = Scope["kinds"][number];
 const SOURCE_KINDS = [
 	"rss",
 	"hn",
+	"youtube",
 	"web",
 ] as const satisfies readonly SourceKind[];
 

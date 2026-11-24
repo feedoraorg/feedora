@@ -193,6 +193,26 @@ def test_two_urls_of_the_same_feed_add_it_once(run, call):
     assert len(stored) == 1
 
 
+def test_a_youtube_feed_is_imported_as_a_youtube_source(run, call):
+    feed = "https://www.youtube.com/feeds/videos.xml?channel_id=UC" + "a" * 22
+    opml = f'<opml version="2.0"><body><outline xmlUrl="{feed}"/></body></opml>'
+    answers = {
+        "https://www.youtube.com/feeds/videos.xml": httpx2.Response(
+            200,
+            headers=XML,
+            content=(FIXTURES / "feeds" / "youtube.xml").read_bytes(),
+        )
+    }
+
+    async def body(db, headers):
+        reply = await call(headers, "POST", "/api/opml", {"opml": opml})
+        return json.loads(reply.body), sources(db)
+
+    (summary, stored), _ = run(body, answers)
+    assert [s["kind"] for s in summary["added"]] == ["youtube"]
+    assert stored == [("youtube", feed, "Example Channel")]
+
+
 def test_a_page_with_several_feeds_fails(run, call):
     page = (
         b"<html><head>"

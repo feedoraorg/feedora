@@ -294,8 +294,9 @@ function SourceDetails({
 							</span>
 						)}
 					</div>
-					{/* Nor a feed with texts of its own to read instead. */}
-					{source.kind !== "web" && (
+					{/* Nor a feed with texts of its own to read instead, nor
+					    videos, whose pages hold no text to read. */}
+					{source.kind !== "web" && source.kind !== "youtube" && (
 						<div className={styles.field}>
 							<span id={`text-from-${source.id}`} className={styles.label}>
 								{t("sourceDetails.textFrom")}

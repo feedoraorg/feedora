@@ -5,12 +5,14 @@ import {
 	GlobeIcon,
 	HackerNewsIcon,
 	RssIcon,
+	YouTubeIcon,
 } from "../../ui/icons/icons";
 import styles from "./SourceIcon.module.css";
 
 const ICONS: Record<Source["kind"], () => ReactNode> = {
 	rss: RssIcon,
 	hn: HackerNewsIcon,
+	youtube: YouTubeIcon,
 	pages: BookmarkIcon,
 	web: GlobeIcon,
 };

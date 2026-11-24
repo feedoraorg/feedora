@@ -597,3 +597,52 @@ def test_upgrade_allows_web_sources_and_their_rules(tmp_path, db, migrations):
             break
     else:
         pytest.fail("Two Saved pages sources were stored")
+
+
+def test_upgrade_reads_youtube_feeds_as_the_youtube_kind(tmp_path, db, migrations):
+    for path in sorted(MIGRATIONS_DIR.glob("*.sql"))[:38]:
+        add(migrations, path.name, path.read_text())
+    migrate(db.writer, tmp_path / "backups", migrations)
+    feed = "https://www.youtube.com/feeds/videos.xml?channel_id=UC1"
+    for source_id, url in [
+        (1, feed),
+        (2, "http://youtube.com/feeds/videos.xml?user=a"),
+        (3, "https://e.com/feeds/videos.xml?channel_id=UC1"),
+        (4, "https://www.youtube.com/feeds/other.xml"),
+        (5, "https://e.com/x?http://youtube.com/feeds/videos.xml?a"),
+    ]:
+        db.writer.execute(
+            "INSERT INTO sources (id, kind, url, title, icon, icon_type, created_at)"
+            " VALUES (?, 'rss', ?, 'Feed', x'00', 'image/png',"
+            " '2026-11-01T10:00:00Z')",
+            (source_id, url),
+        )
+    db.writer.execute(
+        "INSERT INTO items (id, url, url_key, title, first_seen_at, listed_at,"
+        " cluster_id) VALUES (1, 'https://e.com/1', 'e.com/1', 'A',"
+        " '2026-11-01T10:00:00Z', '2026-11-01T10:00:00Z', 1)"
+    )
+    db.writer.execute(
+        "INSERT INTO item_sources (item_id, source_id, guid, first_seen_at)"
+        " VALUES (1, 1, 'g1', '2026-11-01T10:00:00Z')"
+    )
+
+    migrate(db.writer, tmp_path / "backups")
+
+    assert db.writer.execute(
+        "SELECT id, kind, icon IS NULL FROM sources ORDER BY id"
+    ).fetchall() == [
+        (1, "youtube", 1),
+        (2, "youtube", 1),
+        (3, "rss", 0),
+        (4, "rss", 0),
+        (5, "rss", 0),
+    ]
+    assert db.writer.execute(
+        "SELECT item_id, source_id FROM item_sources"
+    ).fetchall() == [(1, 1)]
+    with pytest.raises(sqlite3.IntegrityError):
+        db.writer.execute(
+            "INSERT INTO sources (kind, url, title, created_at)"
+            " VALUES ('other', 'https://e.com/', 'E', '2026-11-01T10:00:00Z')"
+        )

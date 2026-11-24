@@ -492,6 +492,27 @@ def test_a_show_hn_post_s_write_up_is_its_text_its_link_its_address(world):
     assert url == (ARTICLE_URL,)
 
 
+def test_a_youtube_video_is_its_card_and_description_never_its_page(world):
+    video = "https://www.youtube.com/watch?v=abc"
+    item_id = add_item(
+        world.db,
+        add_source(world.db, kind="youtube"),
+        url=video,
+        content='<iframe src="https://www.youtube.com/embed/abc"></iframe>'
+        "<p>What this episode covers.</p>",
+    )
+    site = Site()
+
+    world.run(site)
+
+    assert site.requests == []
+    text = stored(world.db, item_id)
+    assert text["content_from"] == "feed"
+    assert text["text"] == (
+        f"[▶ Video · youtube.com]({video})\n\nWhat this episode covers."
+    )
+
+
 def test_an_hn_link_without_its_own_text_reads_its_page(world):
     hn = add_source(world.db, kind="hn")
     item_id = add_item(
