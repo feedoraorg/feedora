@@ -294,7 +294,32 @@ def test_two_lists_of_the_same_articles_are_one():
     found = check_of(answer(GOOD, again))
 
     assert [feed.name for feed in found.feeds] == ["Example News"]
-    assert found.problems == ("it finds the same articles as a list before it",)
+    assert found.problems == ("it finds mostly the same articles as a list before it",)
+
+
+def test_a_list_that_mostly_repeats_one_before_it_is_dropped():
+    def box(name: str, numbers: range) -> str:
+        links = "".join(f"<li><a href='/a/{n}'>Article {n}</a></li>" for n in numbers)
+        return f"<ul class='{name}'>{links}</ul>"
+
+    page = load_html(
+        "<html><body>"
+        + box("main", range(1, 11))
+        + box("most-read", range(1, 6))
+        + box("all", range(1, 13))
+        + box("related", range(9, 15))
+    )
+    assert page is not None
+    lists = [
+        {**GOOD, "name": name, "item": f"//ul[@class='{name}']/li", "link": "./a"}
+        for name in ("main", "most-read", "all", "related")
+    ]
+
+    found = checked(FEED_DISCOVERY.parse(answer(*lists)), page, URL, [])
+
+    # A subset and a superset of the main list go; half of it stays.
+    assert [feed.name for feed in found.feeds] == ["main", "related"]
+    assert len(found.problems) == 2
 
 
 def test_the_repair_call_sends_the_prompt_the_answer_and_what_failed():

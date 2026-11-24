@@ -670,9 +670,8 @@ def test_only_a_web_source_is_analyzed_again_and_never_into_another(
 
 def test_a_proposal_ends_with_its_last_feed(app, run, send, discover, act):
     sidebar = {**GOOD, "name": "Sidebar", "item": "//aside//li", "link": "./a"}
-    other = PAGE.replace(
-        "<aside><ul>", "<aside><ul><li><a href='/b/1'>Only here</a></li>"
-    )
+    # The sidebar lists other articles than the main list.
+    other = PAGE.replace("<li><a href='/a/", "<li><a href='/b/")
     handler, _ = model(answer(GOOD, sidebar))
 
     async def body(db, headers):

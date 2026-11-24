@@ -26,6 +26,10 @@ make a list worth proposing."""
 SECONDS = 0.5
 """What one list's rules may take on the page being analyzed."""
 
+MAX_SHARED = 0.8
+"""The share of a list's articles, the smaller of two, that another list
+kept before it may hold: past it, the list repeats that one."""
+
 TOTAL_SECONDS = 2.0
 """What all the lists of an answer may take together."""
 
@@ -56,10 +60,11 @@ def checked(
 ) -> Checked:
     """The answer's lists that work on the page parsed as `tree`, fetched
     from `url` after its redirects, whose outline numbered `links`. Runs on
-    the parsing thread. Two lists of the same articles are one."""
+    the parsing thread. A list that mostly repeats one kept before it, as a
+    "most read" box or a list of all the page's cards does, is dropped."""
     feeds: list[Feed] = []
     problems: list[str] = []
-    seen: set[frozenset[str]] = set()
+    kept: list[frozenset[str]] = []
     deadline = time.monotonic() + TOTAL_SECONDS
     for entry in found.feeds:
         if entry is None:
@@ -84,13 +89,19 @@ def checked(
             )
             continue
         articles = frozenset(e.guid for e in listing.entries)
-        if articles in seen:
-            problems.append("it finds the same articles as a list before it")
+        if any(_repeats(articles, before) for before in kept):
+            problems.append("it finds mostly the same articles as a list before it")
             continue
-        seen.add(articles)
+        kept.append(articles)
         feeds.append(Feed(entry.name, entry.pattern, read, listing))
     articles = [entry.guid for feed in feeds for entry in feed.listing.entries]
     return Checked(tuple(feeds), tuple(problems), _other(found, url, links, articles))
+
+
+def _repeats(articles: frozenset[str], before: frozenset[str]) -> bool:
+    """Whether over `MAX_SHARED` of the smaller of two lists is in the other."""
+    shared = len(articles & before)
+    return shared > MAX_SHARED * min(len(articles), len(before))
 
 
 def _other(
