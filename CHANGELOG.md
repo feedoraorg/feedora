@@ -13,6 +13,10 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 - The System page shows how long the server has been running, in a single unit rounded up (**Running for** 3 hours, 12 days), instead of the date it started.
 - The **Topics** heading shows its **+** (New topic) before **Suggest topics**, as the Sources heading shows **+** Add source first.
 
+### Fixed
+
+- Writing a big digest (or summary, or chat answer) behind a proxy such as Cloudflare no longer fails with "Feedora can't be reached" when the model takes over 100 seconds to start writing: the stream now sends a small signal every 15 seconds while it waits.
+
 ## 0.5.0 - 2026-11-23
 
 ### Added

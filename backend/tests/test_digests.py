@@ -1,3 +1,4 @@
+import asyncio
 import json
 from datetime import UTC, datetime, timedelta
 
@@ -8,6 +9,7 @@ from test_summaries import answering, events
 
 from feedora.ai.client import Client
 from feedora.auth.accounts import create_account
+from feedora.core import sse
 from feedora.core.db import db_time, transaction
 from feedora.digests.routes import own_links
 from feedora.digests.selection import select
@@ -249,6 +251,35 @@ def test_a_digest_streams_and_is_stored_with_its_own_links(app, run, asgi_get):
     # No read state, no ranking signal; a usage row under Text generation.
     assert state == (1,)  # the article read in `news`
     assert usage_rows == [("digest", None)]
+
+
+def test_a_slow_first_token_keeps_the_stream_alive(app, run, asgi_get, monkeypatch):
+    # A big digest's prompt can take the model longer than a proxy waits on a
+    # silent response (Cloudflare: 100 s): comments go out meanwhile.
+    monkeypatch.setattr(sse, "KEEPALIVE_SECONDS", 0.02)
+    answer = answering(OUTPUT.format(a=1))
+
+    async def slow(request):
+        await asyncio.sleep(0.15)
+        return answer(request)
+
+    async def body(db, headers):
+        news(db)
+        set_up_model(app, slow)
+        return await asgi_get(
+            app,
+            "/api/digests",
+            {**headers, "content-type": "application/json"},
+            method="POST",
+            content=json.dumps({"days": 1}).encode(),
+        )
+
+    reply = run(body)
+    assert reply.status == 200
+    head, _, rest = reply.body.partition(b"event: ")
+    assert head.startswith(b": keepalive\n\n")
+    assert set(head.split(b"\n\n")) == {b": keepalive", b""}
+    assert events(b"event: " + rest)[-1][0] == "done"
 
 
 def test_a_big_digest_asks_first(app, run, asgi_get):

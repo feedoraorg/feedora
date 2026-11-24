@@ -1,11 +1,19 @@
 """Server-sent events: the stream the AI answers come in (architecture §11.5)."""
 
+import asyncio
 import json
 from collections.abc import AsyncGenerator, Callable
-from contextlib import aclosing
+from contextlib import aclosing, suppress
 
 from fastapi.responses import StreamingResponse
-from starlette.types import Receive, Scope, Send
+from starlette.types import Message, Receive, Scope, Send
+
+# A stream silent this long sends a comment, which clients ignore: a reverse
+# proxy cuts a response that sends nothing for a while (Cloudflare after 100
+# s), and a big prompt or a reasoning model can take longer than that to write
+# its first text.
+KEEPALIVE_SECONDS = 15.0
+KEEPALIVE = b": keepalive\n\n"
 
 
 class EventStream(StreamingResponse):
@@ -14,7 +22,8 @@ class EventStream(StreamingResponse):
     client left, but when that happens during a send, the generator would be
     left suspended until garbage collection, with its upstream call open.
     `ended` runs when the response ends, also when its generator never
-    started."""
+    started. While the generator is silent, a comment goes out every
+    `KEEPALIVE_SECONDS`, so the connection isn't idle."""
 
     media_type = "text/event-stream"
 
@@ -32,6 +41,63 @@ class EventStream(StreamingResponse):
         finally:
             if self._ended is not None:
                 self._ended()
+
+    async def stream_response(self, send: Send) -> None:
+        loop = asyncio.get_running_loop()
+        streaming = asyncio.current_task()
+        lock = asyncio.Lock()
+        last, ended = loop.time(), False
+        lost: list[OSError] = []
+
+        async def relayed(message: Message) -> None:
+            nonlocal last, ended, pinger
+            async with lock:
+                ended = message["type"] == "http.response.body" and not message.get(
+                    "more_body", False
+                )
+                await send(message)
+                last = loop.time()
+            if pinger is None and message["type"] == "http.response.start":
+                pinger = asyncio.create_task(keep_alive())
+
+        async def keep_alive() -> None:
+            nonlocal last
+            while True:
+                await asyncio.sleep(last + KEEPALIVE_SECONDS - loop.time())
+                async with lock:
+                    if ended:
+                        return
+                    if loop.time() - last < KEEPALIVE_SECONDS:
+                        continue
+                    try:
+                        await send(
+                            {
+                                "type": "http.response.body",
+                                "body": KEEPALIVE,
+                                "more_body": True,
+                            }
+                        )
+                    except OSError as error:
+                        # The client left: the stream stops now, not at its
+                        # next event, which may be minutes away.
+                        lost.append(error)
+                        if streaming is not None:
+                            streaming.cancel()
+                        return
+                    last = loop.time()
+
+        pinger: asyncio.Task[None] | None = None
+        try:
+            await super().stream_response(relayed)
+        except asyncio.CancelledError:
+            if lost and streaming is not None and streaming.uncancel() == 0:
+                raise lost[0] from None
+            raise
+        finally:
+            if pinger is not None:
+                pinger.cancel()
+                with suppress(asyncio.CancelledError):
+                    await pinger
 
 
 def event(name: str, data: object) -> str:
