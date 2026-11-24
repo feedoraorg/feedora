@@ -363,7 +363,7 @@ def read(
     if sum(1 for _ in tree.iter()) > MAX_PAGE_ELEMENTS:
         raise PageTooLarge(f"The page has more than {MAX_PAGE_ELEMENTS} elements")
     deadline = time.monotonic() + seconds
-    base = _base(tree, url)
+    base = base_url(tree, url)
     items = _select("item", rules.item, tree, deadline)
     entries: dict[str, Entry] = {}
     for item in items:
@@ -381,7 +381,7 @@ def read(
     return Listing(tuple(entries.values()), len(items), next_url)
 
 
-def _base(tree: HtmlElement, url: str) -> str:
+def base_url(tree: HtmlElement, url: str) -> str:
     """What the page's relative links are resolved against."""
     for href in tree.xpath("//base/@href"):
         try:
