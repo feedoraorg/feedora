@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { hasMessage } from "../../lib/i18n";
-import { contentLine, foundLine } from "./discovery";
+import { contentLine, foundLine, undatedLine } from "./discovery";
 
 test("says what the rules found on the page", () => {
 	expect(foundLine({ count: 24, fields: [], has_next: false }, "en")).toBe(
@@ -15,6 +15,16 @@ test("says what the rules found on the page", () => {
 			"en",
 		),
 	).toBe("3 articles on this page, with dates, authors, and summaries");
+});
+
+test("warns that an undated list's articles all arrive as new", () => {
+	expect(undatedLine({ count: 57, fields: ["summary"] }, "en")).toBe(
+		"No dates: all 57 articles will arrive as new.",
+	);
+	expect(undatedLine({ count: 1, fields: [] }, "en")).toBe(
+		"No dates: its article will arrive as new.",
+	);
+	expect(undatedLine({ count: 24, fields: ["date"] }, "en")).toBeNull();
 });
 
 test("says what the articles will contain, a paywall first", () => {

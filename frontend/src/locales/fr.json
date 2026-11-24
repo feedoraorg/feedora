@@ -231,6 +231,8 @@
 	"discovery.field.author": "auteurs",
 	"discovery.field.summary": "résumés",
 	"discovery.morePages": "plusieurs pages",
+	"discovery.undated.one": "Pas de dates : son article arrivera comme nouveau.",
+	"discovery.undated.other": "Pas de dates : les {count} articles arriveront tous comme nouveaux.",
 	"discovery.content.page": "Texte complet des articles",
 	"discovery.content.none": "Titre seulement",
 	"discovery.content.paywall": "Articles réservés aux abonnés : le site n'en donne qu'une partie",

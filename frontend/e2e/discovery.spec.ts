@@ -218,6 +218,10 @@ test("finds the articles of a page without a feed and adds a list", async ({
 	await expect(
 		dialog.getByText("Subscriber articles: the site gives only part of them"),
 	).toBeVisible();
+	// The opinion box has no dates: its back catalogue would all be new.
+	await expect(
+		dialog.getByText("No dates: all 4 articles will arrive as new."),
+	).toBeVisible();
 	await expect(dialog.getByText("Used 14,200 tokens · $0.05")).toBeVisible();
 	await card.getByRole("button", { name: "Rules" }).click();
 	await expect(card.getByText(".//h2/a")).toBeVisible();

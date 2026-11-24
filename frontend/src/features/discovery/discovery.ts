@@ -38,6 +38,18 @@ export function foundLine(
 	return feed.has_next ? `${found} · ${t("discovery.morePages")}` : found;
 }
 
+/** The warning for a list without dates, whose articles all arrive unread:
+    nothing is marked read for the reader. */
+export function undatedLine(
+	feed: Pick<ProposedFeed, "count" | "fields">,
+	locale: string,
+): string | null {
+	if (feed.fields.includes("date")) return null;
+	return plural("discovery.undated", feed.count, {
+		count: feed.count.toLocaleString(locale),
+	});
+}
+
 /** What the list's articles will contain, from the pages of two of them. */
 export function contentLine(samples: ProposedFeed["samples"]): string {
 	if (samples.some((sample) => sample.content === "paywall"))

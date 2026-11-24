@@ -23,7 +23,12 @@ import { useStatus } from "../status/useStatus";
 import { SetupLinks } from "../summary/SummaryCard";
 import { sizeLabel } from "../summary/summary";
 import styles from "./Discovery.module.css";
-import { contentLine, DISCOVERY_KEY, foundLine } from "./discovery";
+import {
+	contentLine,
+	DISCOVERY_KEY,
+	foundLine,
+	undatedLine,
+} from "./discovery";
 
 type Props = {
 	proposal: Proposal;
@@ -292,6 +297,8 @@ function Card({
 		},
 	});
 	const now = Date.now();
+	// A source analyzed again keeps the articles it has.
+	const undated = again ? null : undatedLine(feed, locale);
 	return (
 		<article className={styles.card} aria-describedby={found}>
 			{!again && !feed.source && (
@@ -306,6 +313,7 @@ function Card({
 				{feed.pattern}
 			</p>
 			<p id={found}>{foundLine(feed, locale)}</p>
+			{undated && <p className={styles.help}>{undated}</p>}
 			<ul className={styles.headlines}>
 				{feed.headlines.map((headline) => (
 					<li key={headline.url}>
