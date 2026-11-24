@@ -41,6 +41,7 @@ test.each([
 	"not_a_page",
 	"page_too_large",
 	"page_needs_browser",
+	"needs_sign_in",
 	"feed_discovery_unusable",
 	"feed_discovery_busy",
 	"feed_discovery_interrupted",

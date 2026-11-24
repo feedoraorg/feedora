@@ -727,6 +727,7 @@
 	"error.unsupported_url": "Cette adresse n’est pas prise en charge. Collez l’adresse d’un flux ou d’une page web (https://…), une page news.ycombinator.com (/, /news, /newest, /show, /ask ou /best) ou une recherche hn.algolia.com.",
 	"error.page_too_large": "Cette page est trop grande pour être analysée.",
 	"error.page_needs_browser": "Cette page construit son contenu dans le navigateur. Feedora ne peut pas la lire.",
+	"error.needs_sign_in": "Cette page demande de se connecter. Feedora ne lit que les pages publiques.",
 	"error.feed_discovery_unusable": "La réponse du modèle n'a pas pu être lue. Réessayez, ou choisissez un modèle plus puissant pour la découverte de flux.",
 	"error.feed_discovery_busy": "Une page est déjà en cours d'analyse.",
 	"error.feed_discovery_interrupted": "L'analyse a été interrompue. Réessayez.",

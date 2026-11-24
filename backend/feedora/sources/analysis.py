@@ -189,6 +189,8 @@ async def _page(fetcher: Fetcher, url: str) -> Fetched:
         raise _unreachable(f"The page couldn't be fetched: {error}") from error
     if answer_blocked(fetched.status, fetched.headers) == "challenge":
         raise _unreachable("The site asked for a bot check.")
+    if fetched.status == 401:
+        raise _needs_sign_in()
     if not 200 <= fetched.status < 300:
         raise _unreachable(f"The page answered with HTTP {fetched.status}.")
     if fetched.pdf:
@@ -204,6 +206,21 @@ def _not_a_page() -> Problem:
     return Problem(422, "not_a_page", "This address isn't a web page.")
 
 
+def _needs_sign_in() -> Problem:
+    return Problem(
+        422,
+        "needs_sign_in",
+        "This page asks to sign in. Feedora reads public pages only.",
+    )
+
+
+def _asks_for_a_password(tree: HtmlElement) -> bool:
+    return any(
+        (field.get("type") or "").strip().lower() == "password"
+        for field in tree.iterfind(".//body//input")
+    )
+
+
 def _outline(fetched: Fetched, room: int) -> tuple[HtmlElement, Skeleton]:
     """The parsed page and its skeleton, on the parsing thread."""
     tree = load_html(fetched.body)
@@ -214,6 +231,10 @@ def _outline(fetched: Fetched, room: int) -> tuple[HtmlElement, Skeleton]:
     except PageTooLarge as error:
         raise Problem(422, "page_too_large", str(error)) from error
     except NeedsBrowser as error:
+        # A page with too few links that asks for a password is a login page.
+        # Beside a list, a password field is a login box, and the page public.
+        if _asks_for_a_password(tree):
+            raise _needs_sign_in() from error
         raise Problem(
             422,
             "page_needs_browser",

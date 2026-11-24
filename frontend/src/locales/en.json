@@ -727,6 +727,7 @@
 	"error.unsupported_url": "This address isn't supported. Paste a feed or web page address (https://…), a news.ycombinator.com page (/, /news, /newest, /show, /ask or /best) or an hn.algolia.com search.",
 	"error.page_too_large": "This page is too large to analyze.",
 	"error.page_needs_browser": "This page builds its content in the browser. Feedora can't read it.",
+	"error.needs_sign_in": "This page asks to sign in. Feedora reads public pages only.",
 	"error.feed_discovery_unusable": "The model's answer couldn't be read. Try again, or pick a stronger model for Feed discovery.",
 	"error.feed_discovery_busy": "A page is already being analyzed.",
 	"error.feed_discovery_interrupted": "The analysis was interrupted. Try again.",

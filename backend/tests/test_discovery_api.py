@@ -250,6 +250,18 @@ def test_a_failed_call_is_the_proposals_error(
             ),
             "page_needs_browser",
         ),
+        (httpx2.Response(401, headers=HTML), "needs_sign_in"),
+        (
+            httpx2.Response(
+                200,
+                content="<html><body><nav><a href='/'>Home</a></nav>"
+                "<form action='/login' method='post'><input name='user'>"
+                "<input type='Password' name='pass'><button>Sign in</button>"
+                "</form></body></html>",
+                headers=HTML,
+            ),
+            "needs_sign_in",
+        ),
     ],
 )
 def test_a_page_that_cant_be_read_fails_before_any_call(app, run, discover, page, code):
@@ -262,6 +274,20 @@ def test_a_page_that_cant_be_read_fails_before_any_call(app, run, discover, page
     _, proposal = run(body, {URL: page})
     assert (proposal["status"], proposal["error"]["code"]) == ("failed", code)
     assert sent == []
+
+
+def test_a_list_beside_a_login_box_is_analyzed(app, run, discover):
+    handler, sent = model(answer(GOOD))
+    page = PAGE.replace(
+        "</nav>", "</nav><form action='/login'><input type='password'></form>"
+    )
+
+    async def body(db, headers):
+        set_up_model(app, handler)
+        return await discover(headers)
+
+    _, proposal = run(body, {URL: httpx2.Response(200, content=page, headers=HTML)})
+    assert proposal["status"] == "ready" and len(sent) == 1
 
 
 def test_a_long_prompt_asks_before_the_call(app, run, discover):
