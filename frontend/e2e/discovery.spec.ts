@@ -31,6 +31,7 @@ function proposal(fields: Partial<Proposal>): Proposal {
 	return {
 		id: 3,
 		url: PAGE_URL,
+		source_id: null,
 		status: "running",
 		step: "fetching",
 		confirm: null,

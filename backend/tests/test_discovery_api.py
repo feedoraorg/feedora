@@ -110,10 +110,12 @@ def send(app, asgi_get):
 
 @pytest.fixture
 def discover(send):
-    async def discover(headers, url=URL, confirmed=False, again=None):
+    async def discover(headers, url=URL, confirmed=False, again=None, source=None):
         """Analyzes a page as the dialog does: the analysis starts, runs in
         the background, then `GET` says what it found."""
         asked = {"url": url} if again is None else {"proposal_id": again}
+        if source is not None:
+            asked["source_id"] = source
         status, started = await send(headers, "POST", {**asked, "confirmed": confirmed})
         if status != 202:
             return status, started
@@ -519,6 +521,106 @@ def test_a_proposed_feed_is_added_as_a_web_source_due_at_once(
         "sent_to": {"provider": "A", "model": "gpt-4.1-mini"},
     }
     assert (twice, problem["code"]) == (409, "source_exists")
+
+
+ASIDE = {**GOOD, "item": "//aside//li", "link": "./a", "date": None, "next": None}
+MOVED = "https://news.example.com/news"
+
+
+def test_a_source_analyzed_again_gets_new_rules_and_keeps_the_rest(
+    app, run, send, discover, act
+):
+    handler, _ = model(answer(GOOD), answer(ASIDE), answer(ASIDE))
+
+    async def body(db, headers):
+        set_up_model(app, handler)
+        _, first = await discover(headers)
+        _, source = await act(
+            headers, "POST", f"{first['id']}/add", {"feed": 0, "name": "My news"}
+        )
+        db.execute(
+            "UPDATE sources SET status = 'gone', etag = 'v1', error_count = 4,"
+            " error_since = '2026-11-01T10:00:00Z', last_error = 'Gone',"
+            " next_fetch_at = NULL"
+        )
+        db.execute(
+            "UPDATE source_rules SET empty_fetches = 5, low_fetches = 5,"
+            " empty_since = '2026-11-01T10:00:00Z',"
+            " broken_since = '2026-11-01T10:00:00Z'"
+        )
+        # Its own page, whatever address comes with a proposal run again.
+        _, again = await discover(headers, "", source=source["id"])
+        status, replaced = await act(headers, "POST", f"{again['id']}/add", {"feed": 0})
+        stored = db.execute(
+            "SELECT s.id, s.url, s.title, s.status, s.etag, s.error_count,"
+            " s.error_since, s.last_error, s.next_fetch_at IS NOT NULL,"
+            " r.baseline_items, r.empty_fetches, r.empty_since, r.broken_since,"
+            " r.low_fetches, r.rules_json FROM sources s"
+            " JOIN source_rules r ON r.source_id = s.id"
+        ).fetchall()
+        _, latest = await send(headers, "GET")
+        # At a new address, agreed to as a retry is: the source stays the one.
+        _, started = await send(
+            headers, "POST", {"url": MOVED, "source_id": source["id"]}
+        )
+        [under_way] = discovery_routes._running.values()
+        assert under_way.task is not None
+        await under_way.task
+        _, moved = await discover(headers, again=started["id"])
+        await act(headers, "POST", f"{moved['id']}/add", {"feed": 0})
+        urls = db.execute("SELECT id, url FROM sources").fetchall()
+        return source, again, status, replaced, stored, latest, moved, urls
+
+    pages = {MOVED: httpx2.Response(200, content=PAGE, headers=HTML)}
+    source, again, status, replaced, stored, latest, moved, urls = run(body, pages)
+    assert (again["source_id"], again["url"]) == (source["id"], URL)
+    assert (status, replaced["id"], replaced["title"]) == (201, source["id"], "My news")
+    [row] = stored
+    assert row[:14] == (
+        source["id"], URL, "My news", "active", None, 0, None, None, 1,
+        6, 0, None, None, 0,
+    )  # fmt: skip
+    assert json.loads(row[14])["item"] == ASIDE["item"]
+    assert latest["proposal"] is None
+    assert moved["source_id"] == source["id"]
+    assert urls == [(source["id"], MOVED)]
+
+
+def test_only_a_web_source_is_analyzed_again_and_never_into_another(
+    app, run, send, discover, act
+):
+    handler, _ = model(answer(GOOD), answer(ASIDE), answer(GOOD))
+
+    async def body(db, headers):
+        set_up_model(app, handler)
+        with transaction(db):
+            [feed] = db.execute(
+                "INSERT INTO sources (kind, url, title, created_at) VALUES"
+                " ('rss', 'https://a.example.com/feed', 'A', '2026-11-01T10:00:00Z')"
+                " RETURNING id"
+            ).fetchone()
+        no_page = await send(headers, "POST", {"source_id": feed})
+        hidden = "https://***@news.example.com/latest"
+        unknown = await send(headers, "POST", {"url": URL, "source_id": 999})
+        ids = []
+        for _ in range(2):
+            _, proposal = await discover(headers)
+            _, source = await act(
+                headers, "POST", f"{proposal['id']}/add", {"feed": 0, "name": "News"}
+            )
+            ids.append(source["id"])
+        # The second source would read the first one's list.
+        _, again = await discover(headers, "", source=ids[1])
+        same = await act(headers, "POST", f"{again['id']}/add", {"feed": 0})
+        # An address as shown, its password hidden, would lose the password.
+        masked = await send(headers, "POST", {"url": hidden, "source_id": ids[1]})
+        return no_page, unknown, same, masked
+
+    no_page, unknown, (status, problem), masked = run(body)
+    assert (masked[0], masked[1]["code"]) == (422, "masked_url")
+    assert (no_page[0], no_page[1]["code"]) == (404, "not_found")
+    assert (unknown[0], unknown[1]["code"]) == (404, "not_found")
+    assert (status, problem["code"]) == (409, "source_exists")
 
 
 def test_a_proposal_ends_with_its_last_feed(app, run, send, discover, act):

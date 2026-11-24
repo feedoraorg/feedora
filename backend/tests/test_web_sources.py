@@ -389,6 +389,45 @@ def test_a_source_tells_its_rules_and_whether_the_page_changed(run, app, asgi_ge
     assert (changed["changed_since"], changed["finds_fewer"]) == (db_time(NOW), True)
 
 
+def test_a_fetch_under_way_when_the_rules_are_replaced_counts_for_nothing(world):
+    source_id = add_web(world.db, next_fetch_at=db_time(NOW))
+    other = Rules(item="//aside//li", link="./a")
+
+    def site(request):
+        # The page is analyzed again while it is fetched with the old rules.
+        with transaction(world.db):
+            web.replace_rules(world.db, source_id, PAGE_URL, other, ORIGIN)
+        return html(page(), ETag='"old"')
+
+    world.run(site)
+
+    stored = source(world.db, source_id)
+    assert (stored["etag"], stored["last_fetch_at"]) == (None, None)
+    assert stored["next_fetch_at"] is not None
+    assert counters(world.db) == (0, None, None, 0)
+    assert web.stored_rules(world.db, source_id) == other
+
+
+def test_new_rules_start_the_source_over_and_keep_what_it_has(world):
+    source_id = add_web(world.db, next_fetch_at=db_time(NOW))
+    world.run(Site({PAGE_URL: [html(page(2, 1), ETag='"v1"')]}))
+    world.db.execute(
+        "UPDATE sources SET status = 'paused', custom_title = 'Mine', icon = x'00',"
+        " icon_type = 'image/png', icon_fetched_at = ?, as_browser = 0",
+        (db_time(NOW),),
+    )
+    moved = "https://other.example.org/news"
+
+    with transaction(world.db):
+        web.replace_rules(world.db, source_id, moved, RULES, ORIGIN, as_browser=True)
+
+    assert world.db.execute(
+        "SELECT url, status, custom_title, etag, icon, icon_fetched_at, as_browser"
+        " FROM sources"
+    ).fetchall() == [(moved, "paused", "Mine", None, None, None, 1)]
+    assert len(items(world.db)) == 2
+
+
 def test_no_pasted_address_gives_a_web_source():
     assert BY_NAME["web"] is web.WEB
     assert web.WEB not in KINDS

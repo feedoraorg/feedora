@@ -235,13 +235,17 @@ def list_key(url: str, found: Rules) -> str:
     return f"{url_key(url)}#{item}"
 
 
-def same_list(db: sqlite3.Connection, url: str, found: Rules) -> int | None:
-    """The `web` source that reads the same list already, if any."""
+def same_list(
+    db: sqlite3.Connection, url: str, found: Rules, source_id: int | None = None
+) -> int | None:
+    """The `web` source, other than `source_id`, that reads the same list
+    already, if any."""
     key = list_key(url, found)
     rows = db.execute(
         "SELECT s.id, s.url, r.rules_json FROM sources s"
-        " JOIN source_rules r ON r.source_id = s.id WHERE s.kind = ?",
-        (NAME,),
+        " JOIN source_rules r ON r.source_id = s.id"
+        " WHERE s.kind = ? AND s.id IS NOT ?",
+        (NAME, source_id),
     )
     for source_id, stored_url, rules_json in rows:
         try:
@@ -295,3 +299,43 @@ def store_web_source(
         ),
     )
     return source_id
+
+
+def replace_rules(
+    db: sqlite3.Connection,
+    source_id: int,
+    url: str,
+    found: Rules,
+    origin: Origin,
+    as_browser: bool = False,
+) -> None:
+    """Gives a `web` source the rules of a new analysis, of its page or of
+    the one at a new address, and makes it due at once; the caller holds the
+    transaction. Its articles, their read states and its name stay. What the
+    old rules counted and the old page's validators, errors and icon don't
+    apply to the new ones; a source that was gone is read again."""
+    now = db_time(datetime.now(UTC))
+    db.execute(
+        "UPDATE sources SET url = ?, as_browser = ?, etag = NULL,"
+        " last_modified = NULL, next_fetch_at = ?, error_count = 0,"
+        " error_since = NULL, last_error = NULL, icon = NULL, icon_type = NULL,"
+        " icon_fetched_at = NULL,"
+        " status = CASE status WHEN 'gone' THEN 'active' ELSE status END"
+        " WHERE id = ?",
+        (url, as_browser, now, source_id),
+    )
+    db.execute(
+        "UPDATE source_rules SET rules_json = ?, pattern = ?, model = ?,"
+        " prompt_hash = ?, created_at = ?, baseline_items = ?, empty_fetches = 0,"
+        " empty_since = NULL, broken_since = NULL, low_fetches = 0"
+        " WHERE source_id = ?",
+        (
+            found.to_json(),
+            origin.pattern,
+            origin.model,
+            origin.prompt_hash,
+            now,
+            origin.baseline_items,
+            source_id,
+        ),
+    )

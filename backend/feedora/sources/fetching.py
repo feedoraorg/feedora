@@ -167,12 +167,13 @@ class FetchLoop:
             headers["If-None-Match"] = source.etag
         if source.last_modified:
             headers["If-Modified-Since"] = source.last_modified
+        rules = self._rules(source)
         try:
             polled = await self._poll(source, headers)
-            if self._unchanged(source):
+            if self._unchanged(source, rules):
                 self._answered(source, polled)
         except (FetchError, SourceError) as error:
-            if self._unchanged(source):
+            if self._unchanged(source, rules):
                 self._failed(source, None, _masked(str(error)))
         except Exception as error:
             # A bug, such as a parser crash on one feed: the other sources go on.
@@ -182,7 +183,7 @@ class FetchLoop:
                 exc_info=error,
                 extra={"fields": {"source": source.id}},
             )
-            if self._unchanged(source):
+            if self._unchanged(source, rules):
                 self._failed(source, None, "Unexpected error while reading the feed")
 
     async def _poll(self, source: _Due, headers: dict[str, str]) -> Polled:
@@ -199,16 +200,24 @@ class FetchLoop:
             as_browser,
         )
 
-    def _unchanged(self, source: _Due) -> bool:
-        """Whether the source still reads the URL fetched: while it was fetched,
-        it may have been deleted, its id given to a new source, or its URL
-        changed. The answer then belongs to no source."""
+    def _rules(self, source: _Due) -> str | None:
+        """The rules a `web` source is read with, as stored."""
+        row = self._db.execute(
+            "SELECT rules_json FROM source_rules WHERE source_id = ?", (source.id,)
+        ).fetchone()
+        return row and row[0]
+
+    def _unchanged(self, source: _Due, rules: str | None) -> bool:
+        """Whether the source still reads the URL fetched, with the rules it
+        had: while it was fetched, it may have been deleted, its id given to
+        a new source, its URL changed or its page analyzed again. The answer
+        then belongs to no source."""
         return bool(
             self._db.execute(
                 "SELECT 1 FROM sources WHERE id = ? AND url = ?",
                 (source.id, source.url),
             ).fetchone()
-        )
+        ) and rules == self._rules(source)
 
     def _answered(self, source: _Due, polled: Polled) -> None:
         fetched = polled.fetched

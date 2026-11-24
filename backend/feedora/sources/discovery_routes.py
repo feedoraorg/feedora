@@ -25,7 +25,7 @@ from feedora.ai.summaries import Confirm
 from feedora.ai.tasks import FEED_DISCOVERY
 from feedora.auth.sessions import Session, require_session
 from feedora.core.db import db_time, transaction
-from feedora.core.http import mask_url
+from feedora.core.http import MASK, mask_url
 from feedora.core.problems import Problem
 from feedora.items.storage import one_line
 from feedora.items.urls import url_key
@@ -33,7 +33,13 @@ from feedora.sources.analysis import Found, Step, analyze, shown
 from feedora.sources.kinds import is_web, with_scheme
 from feedora.sources.routes import MAX_TITLE_LENGTH, Source, load_sources
 from feedora.sources.rules import RuleError, rules_from
-from feedora.sources.web import Origin, same_list, store_web_source
+from feedora.sources.web import (
+    NAME,
+    Origin,
+    replace_rules,
+    same_list,
+    store_web_source,
+)
 from feedora.topics.suggestion_routes import CallError
 
 log = logging.getLogger(__name__)
@@ -62,6 +68,9 @@ class ToDiscover(BaseModel):
     # In place of `url`: the address of this proposal again, to agree to its
     # size or to try again. Its address may hold a password the API hides.
     proposal_id: int | None = None
+    # Analyze again: the `web` source whose rules the analysis is to replace.
+    # Its own page is analyzed, or the one at `url`, its new address.
+    source_id: int | None = None
     # The user agreed to the size a `confirm` proposal gave.
     confirmed: bool = False
 
@@ -70,6 +79,8 @@ class Proposal(BaseModel):
     id: int
     # As typed, with its scheme; a password or a key in it hidden.
     url: str
+    # The `web` source whose rules a feed of it replaces, for Analyze again.
+    source_id: int | None
     status: Literal["running", "confirm", "ready", "failed"]
     # While running.
     step: Step | None
@@ -87,8 +98,9 @@ class ToAdd(BaseModel):
 
     # The place of the feed in the result's `feeds`, from 0.
     feed: Annotated[int, Field(ge=0)]
-    # The source's name: the proposed one, or the user's.
-    name: Annotated[str, Field(min_length=1, max_length=MAX_TITLE_LENGTH)]
+    # The source's name: the proposed one, or the user's. A source analyzed
+    # again keeps its own.
+    name: Annotated[str, Field(max_length=MAX_TITLE_LENGTH)] = ""
 
 
 class SentTo(BaseModel):
@@ -137,15 +149,25 @@ async def discover(
     state = request.app.state
     user_id = session.user_id
     db = state.db.writer
+    source_id = body.source_id
     if body.proposal_id is not None:
         row = db.execute(
-            "SELECT url FROM feed_proposals WHERE id = ? AND user_id = ?",
+            "SELECT url, source_id FROM feed_proposals WHERE id = ? AND user_id = ?",
             (body.proposal_id, user_id),
         ).fetchone()
         if row is None:
             raise _gone()
-        [url] = row
+        url, source_id = row
+    elif source_id is not None and not body.url.strip():
+        url = _page_of(db, source_id)
     else:
+        if source_id is not None:
+            _page_of(db, source_id)
+            if MASK in body.url:
+                # Saving it would lose the credentials it hides.
+                raise Problem(
+                    422, "masked_url", "Type the full URL again, with its credentials."
+                )
         url = with_scheme(body.url.strip())
         try:
             url_key(url)
@@ -159,9 +181,9 @@ async def discover(
     with transaction(db):
         db.execute("DELETE FROM feed_proposals WHERE user_id = ?", (user_id,))
         [proposal_id] = db.execute(
-            "INSERT INTO feed_proposals (user_id, url, status, created_at)"
-            " VALUES (?, ?, 'running', ?) RETURNING id",
-            (user_id, url, db_time(datetime.now(UTC))),
+            "INSERT INTO feed_proposals (user_id, url, source_id, status,"
+            " created_at) VALUES (?, ?, ?, 'running', ?) RETURNING id",
+            (user_id, url, source_id, db_time(datetime.now(UTC))),
         ).fetchone()
     run = _Run(proposal_id)
     _running[user_id] = run
@@ -182,12 +204,13 @@ async def add(
     session: Annotated[Session, Depends(require_session)],
 ) -> Source:
     """Stores one feed of a ready proposal as a `web` source, due at once, and
-    takes it off the proposal, which ends with its last feed. The rules are
-    checked again as they are read."""
+    takes it off the proposal, which ends with its last feed. For a source
+    analyzed again, the feed's rules replace the source's, and the proposal
+    ends. The rules are checked again as they are read."""
     state = request.app.state
     db = state.db.writer
     row = db.execute(
-        "SELECT result_json FROM feed_proposals"
+        "SELECT result_json, source_id FROM feed_proposals"
         " WHERE id = ? AND user_id = ? AND status = 'ready'",
         (proposal_id, session.user_id),
     ).fetchone()
@@ -195,23 +218,29 @@ async def add(
     if row is None:
         raise _gone()
     found = Found(**json.loads(row[0]))
+    source_id = row[1]
     if body.feed >= len(found.feeds):
         raise _gone()
-    if not name:
+    if not name and source_id is None:
         raise Problem(422, "invalid_name", "Give the source a name.")
     feed = found.feeds[body.feed]
     try:
         read = rules_from(feed.rules)
     except RuleError as error:
         raise Problem(422, "invalid_rules", str(error)) from error
-    if same_list(db, found.url, read) is not None:
+    if same_list(db, found.url, read, source_id) is not None:
         raise Problem(409, "source_exists", "This is already a source.")
     origin = Origin(feed.pattern, found.model, found.prompt_hash, feed.count)
     with transaction(db):
-        source_id = store_web_source(
-            db, found.url, name, read, origin, found.as_browser
-        )
-        _take_off(db, proposal_id, found, body.feed)
+        if source_id is None:
+            source_id = store_web_source(
+                db, found.url, name, read, origin, found.as_browser
+            )
+            _take_off(db, proposal_id, found, body.feed)
+        else:
+            replace_rules(db, source_id, found.url, read, origin, found.as_browser)
+            db.execute("DELETE FROM feed_proposals WHERE id = ?", (proposal_id,))
+            log.info("Source analyzed again", extra={"fields": {"source": source_id}})
     state.fetch_job.wake()
     state.icon_job.wake()
     [source] = load_sources(db, session.user_id, source_id)
@@ -265,6 +294,16 @@ def _take_off(
         "UPDATE feed_proposals SET result_json = ? WHERE id = ?",
         (found.model_copy(update={"feeds": left}).model_dump_json(), proposal_id),
     )
+
+
+def _page_of(db: sqlite3.Connection, source_id: int) -> str:
+    """The address of a `web` source, the only kind analyzed again."""
+    row = db.execute(
+        "SELECT url FROM sources WHERE id = ? AND kind = ?", (source_id, NAME)
+    ).fetchone()
+    if row is None:
+        raise Problem(404, "not_found", "This source doesn't exist.")
+    return row[0]
 
 
 def _gone() -> Problem:
@@ -341,17 +380,18 @@ async def _run(
 
 def _latest(db: sqlite3.Connection, user_id: int) -> Proposal | None:
     row = db.execute(
-        "SELECT id, url, status, result_json, error_json, created_at"
+        "SELECT id, url, source_id, status, result_json, error_json, created_at"
         " FROM feed_proposals WHERE user_id = ? ORDER BY id DESC LIMIT 1",
         (user_id,),
     ).fetchone()
     if row is None:
         return None
-    proposal_id, url, status, result, error, created_at = row
+    proposal_id, url, source_id, status, result, error, created_at = row
     run = _running.get(user_id)
     return Proposal(
         id=proposal_id,
         url=mask_url(url),
+        source_id=source_id,
         status=status,
         step=run.step if status == "running" and run is not None else None,
         confirm=Confirm(**json.loads(result)) if status == "confirm" else None,

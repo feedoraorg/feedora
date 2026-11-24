@@ -518,6 +518,7 @@ export type PromptVersion = {
 export type Proposal = {
 	id: number;
 	url: string;
+	source_id: number | null;
 	status: "running" | "confirm" | "ready" | "failed";
 	step: "fetching" | "analyzing" | null;
 	confirm: Confirm | null;
@@ -850,12 +851,13 @@ export type TitlePattern = {
 
 export type ToAdd = {
 	feed: number;
-	name: string;
+	name?: string;
 };
 
 export type ToDiscover = {
 	url?: string;
 	proposal_id?: number | null;
+	source_id?: number | null;
 	confirmed?: boolean;
 };
 
