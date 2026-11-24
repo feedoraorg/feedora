@@ -100,9 +100,15 @@ export function AddSourceForm({
 
 	// A page's analysis, under way or waiting for its review: shown in place
 	// of the form, also when the dialog was closed meanwhile.
-	// Not while a source's address is edited, whatever was asked before.
+	// Not while a source's address is edited, whatever was asked before; the
+	// analysis of a source's page shows in that source's details.
 	const asked = useDiscovery(!editing).data;
-	const discovery = editing ? undefined : asked;
+	const discovery = editing
+		? undefined
+		: asked && {
+				...asked,
+				proposal: asked.proposal?.source_id == null ? asked.proposal : null,
+			};
 	// Back from an analysis, the field takes the focus its view had.
 	const wasFinding = useRef(false);
 

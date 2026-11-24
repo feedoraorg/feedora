@@ -109,12 +109,11 @@ const FOUND = proposal({
 
 /** Serves a page without a feed and its analysis as the backend does: each
     `GET` gives the next of `steps`, then the last. Records what was sent. */
-async function serve(page: Page, analysis: Proposal[], configured = true) {
-	let steps = analysis;
-	const sent: { method: string; path: string; body: unknown }[] = [];
-	let current: Proposal | null = null;
-	let asked = 0;
-	await serveStatus(page, {}, [
+async function serve(
+	page: Page,
+	analysis: Proposal[],
+	configured = true,
+	sources: Source[] = [
 		{
 			...WEB,
 			id: 1,
@@ -123,7 +122,13 @@ async function serve(page: Page, analysis: Proposal[], configured = true) {
 			feed_title: "A blog",
 			rules: null,
 		},
-	]);
+	],
+) {
+	let steps = analysis;
+	const sent: { method: string; path: string; body: unknown }[] = [];
+	let current: Proposal | null = null;
+	let asked = 0;
+	await serveStatus(page, {}, sources);
 	await page.route("/api/sources/preview", (route) =>
 		route.fulfill({
 			status: 422,
@@ -164,7 +169,7 @@ async function serve(page: Page, analysis: Proposal[], configured = true) {
 		}
 		asked = 0;
 		steps = analysis;
-		current = proposal({});
+		current = proposal({ source_id: analysis[0]?.source_id ?? null });
 		return route.fulfill({ status: 202, json: current });
 	});
 	return sent;
@@ -319,4 +324,95 @@ test("without a model, points to the settings", async ({ page, isMobile }) => {
 	await expect(
 		dialog.getByRole("button", { name: "Save as article" }),
 	).toBeVisible();
+});
+
+test("a page that changed is analyzed again for new rules", async ({
+	page,
+	isMobile,
+}) => {
+	const changed: Source = {
+		...WEB,
+		rules: {
+			model: "gpt-5",
+			written_at: "2026-11-02T10:00:00Z",
+			changed_since: "2026-11-18T09:00:00Z",
+			finds_fewer: true,
+		},
+	};
+	const again = { ...FOUND, source_id: WEB.id };
+	const sent = await serve(page, [again], true, [changed]);
+	await page.route("/api/sources/stats", (route) =>
+		route.fulfill({ json: [] }),
+	);
+	await page.goto("/source/5");
+
+	const notice = page.getByRole("region", { name: "Source problem" });
+	await expect(notice).toContainText(
+		"The page changed: no article found since Nov 18, 2026.",
+	);
+	if (isMobile) {
+		await page.getByRole("button", { name: "Show sidebar" }).click();
+		await expect(
+			page.getByRole("img", { name: "The page changed" }),
+		).toBeVisible();
+		await page.keyboard.press("Escape");
+	} else {
+		await expect(
+			page.getByRole("img", { name: "The page changed" }),
+		).toBeVisible();
+	}
+	await expectAccessibleInBothSchemes(page, { screenshot: "page-changed" });
+
+	await notice.getByRole("button", { name: "Analyze again" }).click();
+	const dialog = page.getByRole("dialog", { name: "Source details" });
+	await expect(
+		dialog.getByText("sends this page's outline and headlines to OpenRouter"),
+	).toBeVisible();
+	await dialog.getByRole("button", { name: "Cancel" }).click();
+	await expect(
+		dialog.getByRole("button", { name: "Analyze again" }),
+	).toBeFocused();
+	await expect(
+		dialog.getByText(
+			"Read from the page with rules written by gpt-5 on Nov 2, 2026. Finds fewer articles than when it was added.",
+		),
+	).toBeVisible();
+
+	await dialog.getByRole("button", { name: "Analyze again" }).click();
+	await dialog.getByRole("button", { name: "Analyze again" }).click();
+	const card = dialog.getByRole("article").first();
+	await expect(card.getByText("24 articles on this page")).toBeVisible();
+	// The source keeps its name, and the proposal is this page's alone.
+	await expect(card.getByRole("textbox", { name: "Name" })).toHaveCount(0);
+	await expect(
+		dialog.getByRole("button", { name: "https://news.example.com/blog" }),
+	).toHaveCount(0);
+	await expectAccessibleInBothSchemes(page, {
+		include: '[role="dialog"]',
+		screenshot: "analyze-again",
+	});
+	await card.getByRole("button", { name: "Use these rules" }).click();
+	await expect(page.getByText("New rules saved.")).toBeVisible();
+	await expect(dialog.getByRole("button", { name: "Done" })).toBeVisible();
+
+	// A new address goes through an analysis too.
+	await dialog.getByRole("button", { name: "Edit URL" }).click();
+	await dialog
+		.getByRole("textbox", { name: "Address" })
+		.fill("https://news.example.com/news");
+	await dialog.getByRole("button", { name: "Analyze again" }).click();
+	await expect(dialog.getByRole("article")).toHaveCount(2);
+	expect(sent).toEqual([
+		{ method: "POST", path: "/api/sources/discover", body: { source_id: 5 } },
+		{
+			method: "POST",
+			path: "/api/sources/discover/3/add",
+			body: { feed: 0 },
+		},
+		{
+			method: "POST",
+			path: "/api/sources/discover",
+			body: { url: "https://news.example.com/news", source_id: 5 },
+		},
+	]);
 });

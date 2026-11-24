@@ -74,6 +74,14 @@ export function formatDate(iso: string, timeZone: string, locale: string) {
 	).format(new Date(iso));
 }
 
+/** The day of `iso` in `timeZone`, such as "Nov 3, 2026". */
+export function formatDay(iso: string, timeZone: string, locale: string) {
+	return cached(
+		`${locale} ${timeZone} day`,
+		() => new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone }),
+	).format(new Date(iso));
+}
+
 /** How long it has been from `iso` to `now`, in a single unit rounded up:
     minutes under an hour, hours under a day, then days ("1 minute",
     "3 hours", "12 days"). */

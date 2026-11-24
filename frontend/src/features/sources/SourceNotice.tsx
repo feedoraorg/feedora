@@ -1,11 +1,14 @@
 import { useMutation } from "@tanstack/react-query";
+import { useLocale } from "react-aria-components";
 import { api } from "../../lib/api";
 import type { Source } from "../../lib/apiTypes";
 import { plural, t } from "../../lib/i18n";
+import { formatDay } from "../../lib/time";
 import { Button } from "../../ui/Button";
 import { AlertIcon, BanIcon } from "../../ui/icons/icons";
 import { showToast } from "../../ui/toasts";
 import { isNetworkError } from "../status/status";
+import { useStatus } from "../status/useStatus";
 import type { DetailsMode } from "./SourceDetails";
 import styles from "./SourceNotice.module.css";
 import { failingDays, sourceState } from "./sources";
@@ -17,9 +20,12 @@ export type SourceNoticeProps = {
 	onOpen: (mode: DetailsMode) => void;
 };
 
-/** Above a failing source's articles, its last error and Retry now; above a
-    gone one's, Edit URL and Delete. Nothing for the others. */
+/** Above a failing source's articles, its last error and Retry now; above
+    those of a page that changed, Analyze again and Edit URL; above a gone
+    one's, Edit URL and Delete. Nothing for the others. */
 export function SourceNotice({ source, onOpen }: SourceNoticeProps) {
+	const { locale } = useLocale();
+	const timeZone = useStatus().data?.time_zone ?? "UTC";
 	const state = sourceState(source, Date.now());
 	// A retry, or the next fetch, may fix it.
 	useSources({ isWatched: state !== null });
@@ -52,6 +58,28 @@ export function SourceNotice({ source, onOpen }: SourceNoticeProps) {
 				<Button onPress={() => retry.mutate()} isPending={retry.isPending}>
 					{t("sourceNotice.retry")}
 				</Button>
+			</section>
+		);
+	}
+	if (state === "changed" && source.rules?.changed_since) {
+		return (
+			<section aria-label={t("sourceNotice.label")} className={styles.notice}>
+				<AlertIcon />
+				<div className={styles.text}>
+					<p className={styles.title}>
+						{t("sourceNotice.changed", {
+							date: formatDay(source.rules.changed_since, timeZone, locale),
+						})}
+					</p>
+				</div>
+				<div className={styles.buttons}>
+					<Button onPress={() => onOpen("analyze")}>
+						{t("sourceDetails.analyze")}
+					</Button>
+					<Button onPress={() => onOpen("editUrl")}>
+						{t("sourceDetails.editUrl")}
+					</Button>
+				</div>
 			</section>
 		);
 	}

@@ -1,17 +1,27 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import {
+	type FormEvent,
+	lazy,
+	Suspense,
+	useEffect,
+	useRef,
+	useState,
+} from "react";
 import { useLocale } from "react-aria-components";
 import { api } from "../../lib/api";
 import type { Source, SourceChange, SourceStats } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
+import { formatDay } from "../../lib/time";
 import { Button } from "../../ui/Button";
 import { Dialog, DialogActions } from "../../ui/Dialog";
 import { SegmentedControl } from "../../ui/SegmentedControl";
 import { TextField } from "../../ui/TextField";
 import { showToast } from "../../ui/toasts";
+import { useDiscovery } from "../discovery/discovery";
 import { ITEMS_KEY } from "../list/items";
 import { SAVED_SEARCHES_KEY } from "../search/savedSearches";
 import { isNetworkError, STATUS_KEY } from "../status/status";
+import { useStatus } from "../status/useStatus";
 import { AddSourceForm } from "./AddSourceForm";
 import styles from "./SourceDetails.module.css";
 import {
@@ -29,6 +39,13 @@ import {
 } from "./sources";
 import { useSources } from "./useSources";
 
+// With the analysis view, which few sources ever need.
+const AnalyzeAgain = lazy(() =>
+	import("../discovery/AnalyzeAgain").then((module) => ({
+		default: module.AnalyzeAgain,
+	})),
+);
+
 // Built on use, not at load: the interface language's catalog loads after
 // this module (lib/language.ts).
 const textFromOptions = () =>
@@ -42,9 +59,10 @@ const failed = (message: string) => (error: unknown) => {
 	if (!isNetworkError(error)) showToast(message);
 };
 
-/** What the dialog opens on: the details, the address form, or the delete
-    confirmation over the details. */
-export type DetailsMode = "details" | "editUrl" | "delete";
+/** What the dialog opens on: the details, the address form, a new analysis
+    of the page (a source read with rules), or the delete confirmation over
+    the details. */
+export type DetailsMode = "details" | "editUrl" | "analyze" | "delete";
 
 export type SourceDetailsProps = {
 	id: number;
@@ -128,6 +146,20 @@ function SourceDetails({
 	const [name, setName] = useState(source.custom_title ?? "");
 	const [isDeleting, setDeleting] = useState(initial === "delete");
 	const [isEditingUrl, setEditingUrl] = useState(initial === "editUrl");
+	const { locale } = useLocale();
+	const timeZone = useStatus().data?.time_zone ?? "UTC";
+	const rules = source.rules;
+	const [isAnalyzing, setAnalyzing] = useState(initial === "analyze");
+	// Focus returns to Analyze again once the analysis view closes.
+	const [wasAnalyzing, setWasAnalyzing] = useState(false);
+	const closeAnalysis = () => {
+		setAnalyzing(false);
+		if (isEditingUrl) closeUrlForm();
+		else setWasAnalyzing(true);
+	};
+	// An analysis of this source's page, started here before, shows again.
+	const proposal = useDiscovery(rules !== null).data?.proposal;
+	const isAnalyzed = proposal?.source_id === source.id;
 	// Focus returns to Edit URL once the address form closes.
 	const [wasEditingUrl, setWasEditingUrl] = useState(false);
 	const closeUrlForm = () => {
@@ -179,6 +211,23 @@ function SourceDetails({
 	// Saved pages is never fetched: it has no address, text choice or pause.
 	const isFeed = source.kind !== "pages";
 
+	if (rules && (isEditingUrl || isAnalyzing || isAnalyzed)) {
+		// A page read with rules gets its new address, as its new rules, from
+		// an analysis.
+		return (
+			<Suspense fallback={<p>{t("savedSearch.loading")}</p>}>
+				<AnalyzeAgain
+					source={source}
+					withAddress={isEditingUrl}
+					onCancel={closeAnalysis}
+					onDone={() => {
+						closeAnalysis();
+						showToast(t("sourceDetails.analyzed"));
+					}}
+				/>
+			</Suspense>
+		);
+	}
 	if (isEditingUrl) {
 		// The same paste and preview as adding a source.
 		return (
@@ -205,7 +254,11 @@ function SourceDetails({
 				<TextField
 					label={t("sourceDetails.name")}
 					description={t(
-						isFeed ? "sourceDetails.nameHelp" : "sourceDetails.nameHelpPages",
+						rules
+							? "sourceDetails.nameHelpWeb"
+							: isFeed
+								? "sourceDetails.nameHelp"
+								: "sourceDetails.nameHelpPages",
 						{
 							title: source.feed_title,
 						},
@@ -224,16 +277,21 @@ function SourceDetails({
 						<span className={styles.url} dir="ltr">
 							{source.url}
 						</span>
-						{/* A page read with rules keeps its address: the rules
-						    were written for it. */}
-						{source.kind !== "web" && (
-							<Button
-								variant="quiet"
-								autoFocus={wasEditingUrl}
-								onPress={() => setEditingUrl(true)}
-							>
-								{t("sourceDetails.editUrl")}
-							</Button>
+						<Button
+							variant="quiet"
+							autoFocus={wasEditingUrl}
+							onPress={() => setEditingUrl(true)}
+						>
+							{t("sourceDetails.editUrl")}
+						</Button>
+						{rules && (
+							<span className={styles.help}>
+								{t("sourceDetails.rules", {
+									model: rules.model,
+									date: formatDay(rules.written_at, timeZone, locale),
+								})}
+								{rules.finds_fewer && ` ${t("sourceDetails.findsFewer")}`}
+							</span>
 						)}
 					</div>
 					{/* Nor a feed with texts of its own to read instead. */}
@@ -267,6 +325,11 @@ function SourceDetails({
 						isDisabled={source.status !== "active" || isPaused}
 					>
 						{t("sourceDetails.fetchNow")}
+					</Button>
+				)}
+				{rules && (
+					<Button autoFocus={wasAnalyzing} onPress={() => setAnalyzing(true)}>
+						{t("sourceDetails.analyze")}
 					</Button>
 				)}
 				{/* A gone source is fetched again only with a new address. */}

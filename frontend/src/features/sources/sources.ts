@@ -30,16 +30,25 @@ export function sourceName(
 		: source.title;
 }
 
-export type SourceState = "failing" | "paused" | "gone";
+export type SourceState = "failing" | "changed" | "paused" | "gone";
 
-/** The state a source shows next to its name, if any, at time `now`. */
+/** The state a source shows next to its name, if any, at time `now`.
+    `changed`: its page answers, but the rules find no article on it any
+    more. */
 export function sourceState(
-	source: Pick<Source, "status" | "error_since">,
+	source: Pick<Source, "status" | "error_since" | "rules">,
 	now: number,
 ): SourceState | null {
 	if (source.status !== "active") return source.status;
 	const since = source.error_since && Date.parse(source.error_since);
-	return since && now - since >= WARNING_AFTER ? "failing" : null;
+	if (since && now - since >= WARNING_AFTER) return "failing";
+	return source.rules?.changed_since ? "changed" : null;
+}
+
+/** Whether a source brings nothing until it is looked at: it can't be
+    fetched, or its page changed. */
+export function isUnfetched(state: SourceState | null): boolean {
+	return state === "failing" || state === "changed";
 }
 
 /** For how many whole days every fetch of the source has failed. */

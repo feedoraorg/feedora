@@ -4,6 +4,7 @@ import {
 	deleteSummary,
 	failingDays,
 	isListed,
+	isUnfetched,
 	lastNewLabel,
 	sourceState,
 	WARNING_AFTER,
@@ -14,7 +15,7 @@ const ago = (ms: number) => new Date(now - ms).toISOString();
 
 test("a source failing for 3 days shows a warning, not before", () => {
 	const failing = (since: string | null) =>
-		sourceState({ status: "active", error_since: since }, now);
+		sourceState({ status: "active", error_since: since, rules: null }, now);
 	expect(failing(null)).toBeNull();
 	expect(failing(ago(WARNING_AFTER - 1000))).toBeNull();
 	expect(failing(ago(WARNING_AFTER))).toBe("failing");
@@ -22,11 +23,36 @@ test("a source failing for 3 days shows a warning, not before", () => {
 
 test("paused and gone sources show their status, failing or not", () => {
 	for (const status of ["paused", "gone"] as const) {
-		expect(sourceState({ status, error_since: null }, now)).toBe(status);
-		expect(sourceState({ status, error_since: ago(WARNING_AFTER) }, now)).toBe(
+		expect(sourceState({ status, error_since: null, rules: null }, now)).toBe(
 			status,
 		);
+		expect(
+			sourceState(
+				{ status, error_since: ago(WARNING_AFTER), rules: null },
+				now,
+			),
+		).toBe(status);
 	}
+});
+
+test("a page that changed says so, unless the source says more", () => {
+	const rules = (changed_since: string | null) => ({
+		model: "m",
+		written_at: ago(0),
+		changed_since,
+		finds_fewer: false,
+	});
+	const state = (
+		status: "active" | "paused",
+		error_since: string | null,
+		changed: string | null,
+	) => sourceState({ status, error_since, rules: rules(changed) }, now);
+	expect(state("active", null, null)).toBeNull();
+	expect(state("active", null, ago(1000))).toBe("changed");
+	expect(state("active", ago(WARNING_AFTER), ago(1000))).toBe("failing");
+	expect(state("paused", null, ago(1000))).toBe("paused");
+	expect(isUnfetched("changed") && isUnfetched("failing")).toBe(true);
+	expect(isUnfetched("paused") || isUnfetched(null)).toBe(false);
 });
 
 test("Saved pages is listed only while it holds an article", () => {

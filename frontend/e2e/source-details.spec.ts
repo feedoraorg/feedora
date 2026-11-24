@@ -334,21 +334,41 @@ test("Saved pages can only be renamed or deleted", async ({ page }) => {
 	await expect(dialog).not.toContainText("feedora:pages");
 });
 
-test("a web page keeps its address and reads its articles' pages", async ({
+test("a web page says where its rules come from and reads its articles' pages", async ({
 	page,
 }) => {
 	await serveSource(
 		page,
-		source({ kind: "web", url: "https://news.example.com/latest" }),
+		source({
+			kind: "web",
+			url: "https://news.example.com/latest",
+			rules: {
+				model: "gpt-5",
+				written_at: "2026-11-02T10:00:00Z",
+				changed_since: null,
+				finds_fewer: false,
+			},
+		}),
 	);
 	const dialog = await openDetails(page);
 	await expect(dialog).toContainText("Web page");
 	await expect(dialog).toContainText("https://news.example.com/latest");
-	await expect(dialog.getByRole("button", { name: "Edit URL" })).toHaveCount(0);
+	await expect(
+		dialog.getByText(
+			"Read from the page with rules written by gpt-5 on Nov 2, 2026.",
+			{ exact: true },
+		),
+	).toBeVisible();
 	await expect(dialog.getByText("Article text", { exact: true })).toHaveCount(
 		0,
 	);
-	for (const name of ["Fetch now", "Pause", "Delete"]) {
+	for (const name of [
+		"Edit URL",
+		"Fetch now",
+		"Analyze again",
+		"Pause",
+		"Delete",
+	]) {
 		await expect(dialog.getByRole("button", { name })).toBeVisible();
 	}
 });

@@ -22,7 +22,7 @@ import { costLabel, monthTotal, taskName, useUsage } from "../ai/usage";
 import { Group, Row } from "../settings/Rows";
 import type { PageHeader } from "../settings/SettingsPage";
 import { useSettings } from "../settings/useSettings";
-import { sourceName, sourceState } from "../sources/sources";
+import { isUnfetched, sourceName, sourceState } from "../sources/sources";
 import { useSources } from "../sources/useSources";
 import { isNetworkError } from "../status/status";
 import { useStatus } from "../status/useStatus";
@@ -127,8 +127,8 @@ function Notices({ status, loops }: { status: Status; loops?: Loop[] }) {
 	const secretChanged = status.secret_changed_at;
 	const modelChanged = status.embedding_model_changed;
 	const failing = status.jobs.filter((job) => job.failing);
-	const unfetched = (useSources().data ?? []).filter(
-		(source) => sourceState(source, now) === "failing",
+	const unfetched = (useSources().data ?? []).filter((source) =>
+		isUnfetched(sourceState(source, now)),
 	);
 	if (
 		!zoneDiffers &&

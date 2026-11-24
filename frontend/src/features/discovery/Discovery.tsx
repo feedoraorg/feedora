@@ -32,6 +32,8 @@ type Props = {
 	    page can't be saved from here. */
 	onSaved?: (saved: SavedPage) => void;
 	onClose?: () => void;
+	/** Runs once the proposal is dismissed, or its analysis stopped. */
+	onDismissed?: () => void;
 };
 
 const RULES = [
@@ -45,8 +47,17 @@ const RULES = [
 ] as const;
 
 /** An analysis of a page without a feed: how it goes, then a card for each
-    list of articles it found, to add as a source. */
-export function Discovery({ proposal, onAdded, onSaved, onClose }: Props) {
+    list of articles it found, to add as a source. The analysis of a source's
+    page (`source_id`) gives the source new rules instead: its cards have no
+    name, and the proposal is that page's alone. */
+export function Discovery({
+	proposal,
+	onAdded,
+	onSaved,
+	onClose,
+	onDismissed,
+}: Props) {
+	const again = proposal.source_id !== null;
 	const queryClient = useQueryClient();
 	const { locale } = useLocale();
 	const others = useId();
@@ -86,7 +97,11 @@ export function Discovery({ proposal, onAdded, onSaved, onClose }: Props) {
 			start.reset();
 			save.reset();
 		},
-		onSuccess: (_, feed) => (feed === undefined ? show(null) : refresh()),
+		onSuccess: (_, feed) => {
+			if (feed !== undefined) return void refresh();
+			show(null);
+			onDismissed?.();
+		},
 	});
 	const save = useMutation({
 		mutationFn: () => savePage(queryClient, proposal.url),
@@ -184,8 +199,9 @@ export function Discovery({ proposal, onAdded, onSaved, onClose }: Props) {
 								index={index}
 								isDisabled={isBusy}
 								onAdded={(source) => {
-									// The proposal goes on without this list.
-									if (feeds.length === 1) show(null);
+									// The proposal goes on without this list, unless it
+									// was for a source, which has its rules now.
+									if (again || feeds.length === 1) show(null);
 									else void refresh();
 									onAdded(source);
 								}}
@@ -195,7 +211,7 @@ export function Discovery({ proposal, onAdded, onSaved, onClose }: Props) {
 					))}
 				</ul>
 			)}
-			{result && result.other.length > 0 && (
+			{result && result.other.length > 0 && !again && (
 				<section aria-labelledby={others}>
 					<p id={others} className={styles.help}>
 						{t("discovery.others")}
@@ -234,7 +250,7 @@ export function Discovery({ proposal, onAdded, onSaved, onClose }: Props) {
 					isPending={dismiss.isPending}
 					onPress={() => dismiss.mutate(undefined)}
 				>
-					{t(isRunning ? "dialog.cancel" : "discovery.another")}
+					{t(isRunning || again ? "dialog.cancel" : "discovery.another")}
 				</Button>
 			</DialogActions>
 		</div>
@@ -263,12 +279,14 @@ function Card({
 	const { locale } = useLocale();
 	const timeZone = useStatus().data?.time_zone ?? "UTC";
 	const found = useId();
+	const again = proposal.source_id !== null;
 	const [name, setName] = useState(feed.name);
 	const add = useMutation({
 		mutationFn: () =>
 			api("post", "/api/sources/discover/{proposal_id}/add", {
 				path: { proposal_id: proposal.id },
-				body: { feed: index, name },
+				// A source analyzed again keeps its name.
+				body: again ? { feed: index } : { feed: index, name },
 			}),
 		networkMode: "always",
 		onSuccess: (source) => {
@@ -280,12 +298,14 @@ function Card({
 	const now = Date.now();
 	return (
 		<article className={styles.card} aria-describedby={found}>
-			<TextField
-				label={t("sourceDetails.name")}
-				value={name}
-				onChange={setName}
-				isDisabled={add.isPending}
-			/>
+			{!again && (
+				<TextField
+					label={t("sourceDetails.name")}
+					value={name}
+					onChange={setName}
+					isDisabled={add.isPending}
+				/>
+			)}
 			<p className={styles.help} dir="auto">
 				{feed.pattern}
 			</p>
@@ -323,11 +343,11 @@ function Card({
 			<div className={styles.bar}>
 				<Button
 					variant="primary"
-					isDisabled={!name.trim() || isDisabled}
+					isDisabled={(!again && !name.trim()) || isDisabled}
 					isPending={add.isPending}
 					onPress={() => add.mutate()}
 				>
-					{t("addSource.add")}
+					{t(again ? "discovery.replace" : "addSource.add")}
 				</Button>
 				<Button isDisabled={add.isPending || isDisabled} onPress={onDismiss}>
 					{t("suggestion.dismiss")}

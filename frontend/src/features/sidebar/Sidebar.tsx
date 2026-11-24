@@ -40,6 +40,7 @@ import styles from "./Sidebar.module.css";
 
 const STATE_ICONS: Record<SourceState, () => ReactNode> = {
 	failing: AlertIcon,
+	changed: AlertIcon,
 	paused: PauseIcon,
 	gone: BanIcon,
 };
