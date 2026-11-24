@@ -56,6 +56,7 @@ import {
 	useDigests,
 	useEstimate,
 } from "./digests";
+import { streamed } from "./sections";
 
 // For the app's lazy import (Shell.tsx).
 export { PlayerBar } from "../player/PlayerBar";
@@ -270,7 +271,7 @@ function WritingView({
 						<p className={styles.meta}>{t("digests.writingRow")}</p>
 						<RenderedMarkdown
 							className={styles.text}
-							markdown={run.text}
+							markdown={streamed(run.text)}
 							url=""
 							lang={undefined}
 							isStreaming

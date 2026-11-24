@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { digestParts } from "./sections";
+import { cleaned, digestParts, streamed } from "./sections";
 
 const ARTICLES = new Set([3, 4, 7, 8]);
 
@@ -78,5 +78,69 @@ describe("digestParts", () => {
 		const { parts, headlines } = digestParts(list, ARTICLES);
 		expect(parts).toEqual([{ kind: "text", markdown: list }]);
 		expect(headlines).toEqual([]);
+	});
+});
+
+describe("cleaned", () => {
+	it("gives every digest one shape", () => {
+		expect(
+			cleaned(
+				[
+					"# Le point",
+					"**Une journée chargée, avec beaucoup de nouvelles importantes à lire aujourd’hui.**",
+					"",
+					"### **Le budget**",
+					"Voté mardi.",
+					"---",
+					"",
+					"**La grève:**",
+					"Suivie.",
+					"***",
+					"- **Un séisme** — [NHK](feedora:item/7)",
+					"```",
+					"---",
+					"```",
+				].join("\n"),
+			),
+		).toBe(
+			[
+				"## Le point",
+				"Une journée chargée, avec beaucoup de nouvelles importantes à lire aujourd’hui.",
+				"",
+				"## Le budget",
+				"Voté mardi.",
+				"",
+				"## La grève",
+				"Suivie.",
+				"- **Un séisme** — [NHK](feedora:item/7)",
+				"```",
+				"---",
+				"```",
+			].join("\n"),
+		);
+	});
+
+	it("splits the stories of a digest with other headings", () => {
+		const { parts } = digestParts(
+			"### La loi\nVotée.\n[Le Monde](feedora:item/3)\n\n---\n\n**La grève**\nSuivie. [Libé](feedora:item/4)",
+			ARTICLES,
+		);
+		expect(parts).toEqual([
+			{ kind: "story", markdown: "## La loi\nVotée.", id: 3 },
+			{ kind: "story", markdown: "## La grève\nSuivie.", id: 4 },
+		]);
+	});
+});
+
+describe("streamed", () => {
+	it("shows no link while the text is written, nor half a link", () => {
+		expect(
+			streamed(
+				"## La loi\n[its source](feedora:item/3)\nVotée.\n\n## La grève\nSuivie.\n[Le Sou",
+			),
+		).toBe("## La loi\nVotée.\n\n## La grève\nSuivie.");
+		expect(streamed("## La loi\nVotée. [Le Monde](feedora:item/3")).toBe(
+			"## La loi\nVotée.",
+		);
 	});
 });

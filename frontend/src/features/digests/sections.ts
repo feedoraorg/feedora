@@ -20,7 +20,7 @@ export function digestParts(
 ): { parts: DigestPart[]; headlines: DigestHeadline[] } {
 	const parts: DigestPart[] = [];
 	const headlines: DigestHeadline[] = [];
-	for (const section of markdown.split(/\n(?=## )/)) {
+	for (const section of cleaned(markdown).split(/\n(?=## )/)) {
 		const kept: string[] = [];
 		let isListed = false;
 		for (const line of section.split("\n")) {
@@ -46,6 +46,64 @@ export function digestParts(
 	}
 	return { parts, headlines };
 }
+
+const FENCE = /^\s{0,3}(```|~~~)/;
+const HEADING = /^\s{0,3}#{1,6}\s+(.*?)(?:\s+#+)?\s*$/;
+// A separator line, or a setext underline that makes the line above a heading.
+const RULE = /^\s{0,3}(?:(?:[-*_]\s*){3,}|=+)\s*$/;
+const BOLD_LINE = /^\s*(\*\*|__)((?:(?!\1).)+)\1\s*$/;
+// The longest bold-only line taken as a heading; a sentence's end makes it a
+// paragraph.
+const HEADING_LENGTH = 150;
+const SENTENCE_END = /[.!?…。！？]$/;
+
+/** The model's Markdown in one shape whatever its habits (architecture §12):
+    any heading level, and a short bold-only line, as a section's heading;
+    no separator lines (nor the setext underlines that turn the paragraph
+    above them into a heading); no paragraph wholly in bold. Code blocks stay
+    as they are. */
+export function cleaned(markdown: string): string {
+	const lines: string[] = [];
+	let inCode = false;
+	for (const line of markdown.split("\n")) {
+		if (FENCE.test(line)) inCode = !inCode;
+		if (inCode || FENCE.test(line)) {
+			lines.push(line);
+			continue;
+		}
+		if (RULE.test(line)) continue;
+		const heading = line.match(HEADING)?.[1];
+		if (heading !== undefined) {
+			lines.push(`## ${plain(heading)}`);
+			continue;
+		}
+		const bold = line.match(BOLD_LINE)?.[2]?.trim();
+		if (bold === undefined) lines.push(line);
+		else if (bold.length <= HEADING_LENGTH && !SENTENCE_END.test(bold))
+			lines.push(`## ${bold.replace(/:$/, "")}`);
+		else lines.push(bold);
+	}
+	return lines.join("\n");
+}
+
+/** A digest's text while it streams: cleaned as the page cleans it, without
+    its links to articles, which the app replaces with its footers once it's
+    written, nor the link still being written at its end. */
+export function streamed(markdown: string): string {
+	return cleaned(markdown)
+		.replace(PARTIAL_LINK, "")
+		.split("\n")
+		.flatMap((line) => {
+			if (!line.includes("feedora:item/")) return [line];
+			const kept = unlink(line);
+			// A line that held only the link goes with it.
+			return kept ? [kept] : [];
+		})
+		.join("\n")
+		.trim();
+}
+
+const PARTIAL_LINK = /\[[^\]\n]*(?:\]\([^)\n]*)?$/;
 
 /** The ids of the digest's articles that `text` links to. */
 function linked(text: string, articles: ReadonlySet<number>): number[] {
