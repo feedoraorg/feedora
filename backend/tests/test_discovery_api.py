@@ -538,14 +538,17 @@ def test_a_proposed_feed_is_added_as_a_web_source_due_at_once(
             " JOIN source_rules r ON r.source_id = s.id"
         ).fetchone()
         _, latest = await send(headers, "GET")
-        # The same list again is no second source.
+        # The same list again is no second source, and says so by the name
+        # the user gave it.
+        db.execute("UPDATE sources SET custom_title = 'Renamed'")
         _, again = await discover(headers)
+        known = again["result"]["feeds"][0]["source"]
         twice = await act(
             headers, "POST", f"{again['id']}/add", {"feed": 0, "name": "Again"}
         )
-        return added, row, latest, twice
+        return added, row, latest, known, twice
 
-    (status, source), row, latest, (twice, problem) = run(body)
+    (status, source), row, latest, known, (twice, problem) = run(body)
     assert (status, source["kind"], source["title"]) == (201, "web", "My news")
     assert row[:7] == (
         "web",
@@ -561,6 +564,7 @@ def test_a_proposed_feed_is_added_as_a_web_source_due_at_once(
         "proposal": None,
         "sent_to": {"provider": "A", "model": "gpt-4.1-mini"},
     }
+    assert known == {"id": source["id"], "title": "Renamed"}
     assert (twice, problem["code"]) == (409, "source_exists")
 
 

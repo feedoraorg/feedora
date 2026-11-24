@@ -29,7 +29,7 @@ from feedora.core.http import MASK, mask_url
 from feedora.core.problems import Problem
 from feedora.items.storage import one_line
 from feedora.items.urls import url_key
-from feedora.sources.analysis import Found, Step, analyze, shown
+from feedora.sources.analysis import Found, KnownSource, Step, analyze, shown
 from feedora.sources.kinds import is_web, with_scheme
 from feedora.sources.routes import MAX_TITLE_LENGTH, Source, load_sources
 from feedora.sources.rules import RuleError, rules_from
@@ -395,7 +395,29 @@ def _latest(db: sqlite3.Connection, user_id: int) -> Proposal | None:
         status=status,
         step=run.step if status == "running" and run is not None else None,
         confirm=Confirm(**json.loads(result)) if status == "confirm" else None,
-        result=shown(Found(**json.loads(result))) if status == "ready" else None,
+        result=shown(_with_sources(db, Found(**json.loads(result)), source_id))
+        if status == "ready"
+        else None,
         error=CallError(**json.loads(error)) if error else None,
         created_at=datetime.fromisoformat(created_at),
     )
+
+
+def _with_sources(db: sqlite3.Connection, found: Found, source_id: int | None) -> Found:
+    """The proposal with the `web` source, other than `source_id`, that reads
+    each of its lists already: Add would refuse it."""
+    feeds = []
+    for feed in found.feeds:
+        try:
+            known = same_list(db, found.url, rules_from(feed.rules), source_id)
+        except RuleError:
+            known = None
+        source = None
+        if known is not None:
+            [title] = db.execute(
+                "SELECT coalesce(custom_title, title) FROM sources WHERE id = ?",
+                (known,),
+            ).fetchone()
+            source = KnownSource(id=known, title=title)
+        feeds.append(feed.model_copy(update={"source": source}))
+    return found.model_copy(update={"feeds": feeds})

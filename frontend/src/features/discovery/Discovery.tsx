@@ -298,7 +298,7 @@ function Card({
 	const now = Date.now();
 	return (
 		<article className={styles.card} aria-describedby={found}>
-			{!again && (
+			{!again && !feed.source && (
 				<TextField
 					label={t("sourceDetails.name")}
 					value={name}
@@ -341,14 +341,21 @@ function Card({
 				</p>
 			)}
 			<div className={styles.bar}>
-				<Button
-					variant="primary"
-					isDisabled={(!again && !name.trim()) || isDisabled}
-					isPending={add.isPending}
-					onPress={() => add.mutate()}
-				>
-					{t(again ? "discovery.replace" : "addSource.add")}
-				</Button>
+				{feed.source ? (
+					// Add would refuse it: the list is read already.
+					<p className={styles.help} dir="auto">
+						{t("discovery.known", { title: feed.source.title })}
+					</p>
+				) : (
+					<Button
+						variant="primary"
+						isDisabled={(!again && !name.trim()) || isDisabled}
+						isPending={add.isPending}
+						onPress={() => add.mutate()}
+					>
+						{t(again ? "discovery.replace" : "addSource.add")}
+					</Button>
+				)}
 				<Button isDisabled={add.isPending || isDisabled} onPress={onDismiss}>
 					{t("suggestion.dismiss")}
 				</Button>

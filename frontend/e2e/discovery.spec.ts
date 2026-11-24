@@ -276,6 +276,32 @@ test("shows a finished analysis again, and another page of the site", async ({
 	expect(sent.at(-1)?.body).toEqual({ url: "https://news.example.com/blog" });
 });
 
+test("a list that is a source already says so in place of Add", async ({
+	page,
+	isMobile,
+}) => {
+	await serve(page, [
+		{
+			...FOUND,
+			result: FOUND.result && {
+				...FOUND.result,
+				feeds: FOUND.result.feeds.map((feed, n) =>
+					n === 1 ? { ...feed, source: { id: 5, title: "My columns" } } : feed,
+				),
+			},
+		},
+	]);
+	const dialog = await paste(page, isMobile);
+	await dialog.getByRole("button", { name: "Find articles with AI" }).click();
+	const known = dialog.getByRole("article").nth(1);
+	await expect(known.getByText("Already a source: My columns")).toBeVisible();
+	await expect(known.getByRole("button", { name: "Add" })).toHaveCount(0);
+	await expect(known.getByRole("button", { name: "Dismiss" })).toBeVisible();
+	await expect(
+		dialog.getByRole("article").first().getByRole("button", { name: "Add" }),
+	).toBeVisible();
+});
+
 test("says why a page can't be read, and goes back to the form", async ({
 	page,
 	isMobile,

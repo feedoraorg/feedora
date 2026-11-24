@@ -320,6 +320,11 @@ export type JobProgress = {
 	failing: boolean;
 };
 
+export type KnownSource = {
+	id: number;
+	title: string;
+};
+
 export type LastCall = {
 	tokens: number;
 	cost: number | null;
@@ -531,6 +536,7 @@ export type ProposedFeed = {
 	name: string;
 	pattern: string;
 	rules: { [key: string]: string };
+	source?: KnownSource | null;
 	count: number;
 	fields: ("date" | "author" | "summary")[];
 	has_next: boolean;

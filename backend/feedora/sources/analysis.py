@@ -65,11 +65,19 @@ class Sample(BaseModel):
     length: int | None
 
 
+class KnownSource(BaseModel):
+    id: int
+    title: str
+
+
 class ProposedFeed(BaseModel):
     # The model's words, clipped: shown as plain text.
     name: str
     pattern: str
     rules: dict[str, str]
+    # The `web` source that reads this list already, if any: found as the
+    # proposal is read, never stored.
+    source: KnownSource | None = None
     # What the rules found on the page: its articles, the optional fields
     # that at least one has, whether the list goes on a next page, its first
     # headlines and what two of its articles' pages give.

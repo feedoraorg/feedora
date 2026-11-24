@@ -240,6 +240,7 @@
 	"discovery.again": "Une nouvelle analyse examine la page telle qu’elle est maintenant. Rien ne change tant que vous n’avez pas choisi les règles trouvées ; la source garde ses articles et son nom.",
 	"discovery.newAddress": "La page qui liste les articles désormais.",
 	"discovery.replace": "Utiliser ces règles",
+	"discovery.known": "Déjà une source : {title}",
 	"addSource.savePage": "Enregistrer comme article",
 	"addSource.saveInstead": "Enregistrer plutôt cette page",
 	"pages.saved": "Enregistrée",
