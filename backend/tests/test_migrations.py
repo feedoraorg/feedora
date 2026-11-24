@@ -512,3 +512,32 @@ def test_upgrade_drops_heard_tracking_and_keeps_the_state(tmp_path, db, migratio
     assert db.writer.execute(
         "SELECT user_id, item_id, read_at FROM item_state"
     ).fetchall() == [(1, 1, "2026-11-02T10:00:00Z")]
+
+
+def test_upgrade_allows_the_feed_discovery_setting(tmp_path, db, migrations):
+    for path in sorted(MIGRATIONS_DIR.glob("*.sql"))[:34]:
+        add(migrations, path.name, path.read_text())
+    migrate(db.writer, tmp_path / "backups", migrations)
+    db.writer.execute(
+        "INSERT INTO providers (id, name, base_url) VALUES (1, 'A', 'https://a')"
+    )
+    db.writer.execute(
+        "INSERT INTO ai_models (kind, provider_id, model, price_in, price_out,"
+        " max_input_tokens, extra_instructions, extra_json, voice, routing)"
+        " VALUES ('text', 1, 'm', 1.5, 2.5, 8000, 'Be brief', '{}', NULL, 'nitro')"
+    )
+    with pytest.raises(sqlite3.IntegrityError):
+        db.writer.execute("INSERT INTO ai_models (kind) VALUES ('discovery')")
+
+    migrate(db.writer, tmp_path / "backups")
+
+    assert db.writer.execute("SELECT * FROM ai_models").fetchall() == [
+        ("text", 1, "m", 1.5, 2.5, 8000, "Be brief", "{}", None, "nitro")
+    ]
+    db.writer.execute(
+        "INSERT INTO ai_models (kind, provider_id) VALUES ('discovery', 1)"
+    )
+    with pytest.raises(sqlite3.IntegrityError):
+        db.writer.execute("INSERT INTO ai_models (kind) VALUES ('other')")
+    indexes = {row[1] for row in db.writer.execute("PRAGMA index_list(ai_models)")}
+    assert "ai_models_provider_id" in indexes

@@ -4,6 +4,10 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 ## Unreleased
 
+### Added
+
+- A **Feed discovery** model setting in Settings > AI models & usage: the model that reads a site without a feed to write the rules that find its articles. It is the same as Text generation until it gets a provider of its own.
+
 ### Changed
 
 - The System page shows how long the server has been running, in a single unit rounded up (**Running for** 3 hours, 12 days), instead of the date it started.

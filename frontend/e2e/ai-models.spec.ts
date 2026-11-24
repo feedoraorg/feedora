@@ -325,6 +325,7 @@ async function serveModels(page: Page, providers: Provider[] = [PROVIDER]) {
 		text: EMPTY,
 		chat: EMPTY,
 		speech: EMPTY,
+		discovery: EMPTY,
 	};
 	const sent: { kind: string; body: ModelSettingChange }[] = [];
 	await page.route("/api/providers", (route) =>
@@ -510,6 +511,36 @@ test("Chat is the same as Text generation until it gets a provider", async ({
 			body: { provider_id: null },
 		});
 	await expect(chat.getByLabel("Max input tokens")).toHaveCount(0);
+});
+
+test("Feed discovery is the same as Text generation until it gets a provider", async ({
+	page,
+}) => {
+	let sent: Awaited<ReturnType<typeof serveModels>> = [];
+	const { section } = await open(
+		page,
+		{},
+		{
+			serve: async () => {
+				sent = await serveModels(page);
+			},
+		},
+	);
+	const discovery = section.getByRole("region", { name: "Feed discovery" });
+	const provider = discovery.getByRole("button", { name: /Provider/ });
+	await expect(provider).toContainText("Same as Text generation");
+	await expect(discovery.getByLabel("Voice")).toHaveCount(0);
+
+	await provider.click();
+	await page.getByRole("option", { name: "OpenAI" }).click();
+	const model = await modelBox(page, discovery);
+	await model.fill("a-coding-model");
+	await model.press("Enter");
+	await expect(discovery.getByLabel("Max input tokens")).toHaveValue("32000");
+	expect(sent.at(-1)).toMatchObject({
+		kind: "discovery",
+		body: { provider_id: 1, model: "a-coding-model" },
+	});
 });
 
 test("Speech takes a model, a voice and a price per character, with a Preview", async ({

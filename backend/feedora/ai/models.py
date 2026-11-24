@@ -2,8 +2,10 @@
 `ai_models`. Text generation does the background writing; Chat may use a
 stronger model, and with no provider it is the same as Text generation.
 Speech speaks audio digests in its voice; its input price is per 1M
-characters. On OpenRouter, Text generation and Chat may pick a routing mode:
-Nitro or Floor, sent as the model's suffix."""
+characters. On OpenRouter, every setting but Speech may pick a routing mode:
+Nitro or Floor, sent as the model's suffix. Feed discovery reads a page once
+to write the rules that find its articles; like Chat it may use a stronger
+model, and with no provider it is the same as Text generation."""
 
 import json
 import sqlite3
@@ -35,6 +37,7 @@ RESERVED_KEYS: dict[ModelKind, frozenset[str]] = {
     "text": frozenset({"model", "messages", "stream"}),
     "chat": frozenset({"model", "messages", "stream"}),
     "speech": frozenset({"model", "input", "voice", "response_format"}),
+    "discovery": frozenset({"model", "messages", "stream"}),
 }
 """Request body fields Feedora sets itself, which the extra JSON can't replace."""
 
@@ -65,7 +68,8 @@ Columns = (
 
 
 class ModelSetting(BaseModel):
-    # Null: not set up for Text generation, Same as Text generation for Chat.
+    # Null: not set up for Text generation and Speech, Same as Text generation
+    # for Chat and Feed discovery.
     provider_id: int | None
     model: str | None
     max_input_tokens: int
@@ -86,6 +90,7 @@ class ModelSettings(BaseModel):
     text: ModelSetting
     chat: ModelSetting
     speech: ModelSetting
+    discovery: ModelSetting
 
 
 class ModelSettingChange(BaseModel):
@@ -95,7 +100,8 @@ class ModelSettingChange(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    # With none, the other fields are cleared: for Chat, Text generation's apply.
+    # With none, the other fields are cleared: for Chat and Feed discovery,
+    # Text generation's apply.
     provider_id: Annotated[int, Field(ge=1, le=MAX_ID, strict=True)] | None = None
     model: ModelName | None = None
     max_input_tokens: (
@@ -107,7 +113,7 @@ class ModelSettingChange(BaseModel):
     extra_json: dict[str, Any] | None = None
     # Speech only; another setting stores none.
     voice: VoiceName | None = None
-    # Text generation and Chat on OpenRouter only; another stays balanced.
+    # Not for Speech, and on OpenRouter only; another stays balanced.
     routing: Routing = "balanced"
 
     @model_validator(mode="after")
@@ -129,7 +135,10 @@ class ModelSettingChange(BaseModel):
 async def get_models(request: Request) -> ModelSettings:
     db = request.app.state.db.reader
     return ModelSettings(
-        text=_read(db, "text"), chat=_read(db, "chat"), speech=_read(db, "speech")
+        text=_read(db, "text"),
+        chat=_read(db, "chat"),
+        speech=_read(db, "speech"),
+        discovery=_read(db, "discovery"),
     )
 
 
@@ -183,10 +192,10 @@ async def put_model(
 
 
 def read_model(db: sqlite3.Connection, kind: ModelKind) -> ModelSetting:
-    """The setting a task on `kind` runs on: Chat with no provider runs on
-    Text generation's."""
+    """The setting a task on `kind` runs on: Chat and Feed discovery with no
+    provider run on Text generation's."""
     setting = _read(db, kind)
-    if kind == "chat" and setting.provider_id is None:
+    if kind in ("chat", "discovery") and setting.provider_id is None:
         return _read(db, "text")
     return setting
 

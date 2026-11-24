@@ -2,6 +2,7 @@ import type {
 	Model,
 	ModelSetting,
 	ModelSettingChange,
+	ModelSettings,
 } from "../../lib/apiTypes";
 
 // The lowest limit the server takes.
@@ -117,7 +118,7 @@ export function withSpeechModel(
     for the others, and those whose provider doesn't say for all. */
 export function modelsFor(
 	models: readonly Model[],
-	kind: "text" | "chat" | "speech",
+	kind: keyof ModelSettings,
 ): Model[] {
 	const output = kind === "speech" ? "speech" : "text";
 	return models.filter((model) => model.outputs?.includes(output) ?? true);

@@ -39,6 +39,7 @@ SETTING_NAMES: dict[ModelKind, str] = {
     "text": "Text generation",
     "chat": "Chat",
     "speech": "Speech",
+    "discovery": "Feed discovery",
 }
 Name = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)

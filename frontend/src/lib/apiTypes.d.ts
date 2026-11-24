@@ -395,10 +395,11 @@ export type ModelSettings = {
 	text: ModelSetting;
 	chat: ModelSetting;
 	speech: ModelSetting;
+	discovery: ModelSetting;
 };
 
 export type ModelUsage = {
-	kind: "text" | "chat" | "speech";
+	kind: "text" | "chat" | "speech" | "discovery";
 	calls: number;
 	tokens_in: number;
 	tokens_out: number;
@@ -498,7 +499,7 @@ export type Provider = {
 	base_url: string;
 	key_last4: string | null;
 	needs_key: boolean;
-	used_by: ("text" | "chat" | "speech")[];
+	used_by: ("text" | "chat" | "speech" | "discovery")[];
 };
 
 export type ProviderChange = {
@@ -1513,7 +1514,7 @@ export interface paths {
 	"/api/ai/models/{kind}": {
 		put: {
 			path: {
-				kind: "text" | "chat" | "speech";
+				kind: "text" | "chat" | "speech" | "discovery";
 			};
 			query: never;
 			body: ModelSettingChange;

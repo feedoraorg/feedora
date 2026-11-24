@@ -60,7 +60,10 @@ def test_unset_models_have_no_provider_and_the_default_limit(run, app, asgi_get)
     async def body(db, headers):
         return await send(app, asgi_get, headers, "GET", BASE)
 
-    assert run(body) == (200, {"text": UNSET, "chat": UNSET, "speech": UNSET})
+    assert run(body) == (
+        200,
+        {"text": UNSET, "chat": UNSET, "speech": UNSET, "discovery": UNSET},
+    )
     assert DEFAULT_MAX_INPUT_TOKENS == 32_000
 
 
@@ -96,7 +99,12 @@ def test_a_model_setting_is_stored_and_read_back(run, app, asgi_get):
         "routing": "balanced",
     }
     assert saved == (200, expected)
-    assert read == {"text": expected, "chat": UNSET, "speech": UNSET}
+    assert read == {
+        "text": expected,
+        "chat": UNSET,
+        "speech": UNSET,
+        "discovery": UNSET,
+    }
 
 
 @pytest.mark.parametrize(
@@ -292,6 +300,50 @@ def test_chat_with_no_provider_runs_on_the_text_setting(run, app, asgi_get):
 
     same, own, text = run(body)
     assert (same.model, own.model, text.model) == ("small", "large", "small")
+
+
+def test_feed_discovery_with_no_provider_runs_on_the_text_setting(run, app, asgi_get):
+    async def body(db, headers):
+        provider_id = provider(db)
+        await send(
+            app,
+            asgi_get,
+            headers,
+            "PUT",
+            f"{BASE}/text",
+            {"provider_id": provider_id, "model": "small"},
+        )
+        same = read_model(db, "discovery")
+        saved = await send(
+            app,
+            asgi_get,
+            headers,
+            "PUT",
+            f"{BASE}/discovery",
+            {"provider_id": provider_id, "model": "coder", "extra_json": {"n": 1}},
+        )
+        voiced = await send(
+            app,
+            asgi_get,
+            headers,
+            "PUT",
+            f"{BASE}/discovery",
+            {"provider_id": provider_id, "model": "coder", "voice": "Ada"},
+        )
+        reserved = await send(
+            app,
+            asgi_get,
+            headers,
+            "PUT",
+            f"{BASE}/discovery",
+            {"provider_id": provider_id, "model": "coder", "extra_json": {"model": 1}},
+        )
+        return same, read_model(db, "discovery"), saved, voiced, reserved
+
+    same, own, (status, saved), voiced, reserved = run(body)
+    assert (same.model, own.model) == ("small", "coder")
+    assert (status, saved["model"], saved["extra_json"]) == (200, "coder", {"n": 1})
+    assert voiced[0] == reserved[0] == 422
 
 
 def test_no_provider_clears_the_other_fields(run, app, asgi_get):

@@ -232,6 +232,7 @@ def test_a_provider_used_by_a_model_setting_cant_be_deleted(run, app, asgi_get):
         one = await send(app, asgi_get, headers, "DELETE", f"{BASE}/{provider['id']}")
         use(db, "chat", provider["id"])
         two = await send(app, asgi_get, headers, "DELETE", f"{BASE}/{provider['id']}")
+        use(db, "discovery", provider["id"])
         _, listed = await send(app, asgi_get, headers, "GET", BASE)
         return one, two, listed
 
@@ -240,7 +241,7 @@ def test_a_provider_used_by_a_model_setting_cant_be_deleted(run, app, asgi_get):
     assert one["detail"] == "Text generation uses this provider: choose another first."
     assert (two_status, two["code"]) == (409, "provider_in_use")
     assert two["detail"].startswith("Text generation and Chat use this provider")
-    assert [p["used_by"] for p in listed] == [["text", "chat"]]
+    assert [p["used_by"] for p in listed] == [["text", "chat", "discovery"]]
 
 
 def test_unknown_providers_are_not_found(run, app, asgi_get):

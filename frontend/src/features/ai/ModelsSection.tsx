@@ -122,7 +122,7 @@ export function ModelsSection({
 			</Group>
 			{stored &&
 				providers &&
-				(["text", "chat", "speech"] as const).map((kind) => (
+				(["text", "chat", "speech", "discovery"] as const).map((kind) => (
 					<ModelSettingGroup
 						key={kind}
 						kind={kind}

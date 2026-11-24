@@ -38,8 +38,8 @@ import styles from "./Providers.module.css";
 export const MODELS_KEY = ["ai-models"] as const;
 type Kind = keyof ModelSettings;
 const ROUTINGS = ["balanced", "nitro", "floor"] as const;
-// The select's choice for no provider: not set up, or for Chat the same as
-// Text generation.
+// The select's choice for no provider: not set up, or for Chat and Feed
+// discovery the same as Text generation.
 const NONE = "none";
 
 /** The model settings, and their saving: each change replaces the whole
@@ -105,9 +105,10 @@ export function useModelSettings(onSaved: () => void) {
 	};
 }
 
-/** Text generation or Chat: a provider, then its model, limit and
-    instructions, with the prices and extra JSON folded away. Chat with no
-    provider is the same as Text generation, which hides the rest. Speech
+/** Text generation, Chat or Feed discovery: a provider, then its model,
+    limit and instructions, with the prices and extra JSON folded away. Chat
+    and Feed discovery with no provider are the same as Text generation,
+    which hides the rest. Speech
     has a voice and a Preview instead of the limit and instructions, and its
     one price is per 1M characters. */
 export function ModelSettingGroup({
