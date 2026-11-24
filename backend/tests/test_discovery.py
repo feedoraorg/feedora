@@ -157,6 +157,13 @@ def test_a_list_the_rules_find_is_kept_with_what_they_found():
     assert found.other == ("https://news.example.com/blog",)
 
 
+def test_other_listings_are_pages_of_the_site_that_are_no_article():
+    # 4 is on another site, 5 an article of the list, 2 the blog.
+    found = check_of(answer(GOOD, other=[4, 5, 2]))
+
+    assert found.other == ("https://news.example.com/blog",)
+
+
 def test_what_fails_is_said_for_each_list():
     found = check_of(
         answer(

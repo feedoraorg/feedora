@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from lxml.html import HtmlElement
 
 from feedora.ai.tasks import Discovery
+from feedora.core.http import same_site
 from feedora.items.urls import url_key
 from feedora.sources import rules
 from feedora.sources.rss import untitled
@@ -88,17 +89,22 @@ def checked(
             continue
         seen.add(articles)
         feeds.append(Feed(entry.name, entry.pattern, read, listing))
-    return Checked(tuple(feeds), tuple(problems), _other(found, url, links))
+    articles = [entry.guid for feed in feeds for entry in feed.listing.entries]
+    return Checked(tuple(feeds), tuple(problems), _other(found, url, links, articles))
 
 
-def _other(found: Discovery, url: str, links: Sequence[str]) -> tuple[str, ...]:
-    """The addresses the answer's numbers stand for, each page once and never
-    the page itself. A number that names no link is left out."""
-    pages = {url_key(url): ""}
+def _other(
+    found: Discovery, url: str, links: Sequence[str], articles: Sequence[str]
+) -> tuple[str, ...]:
+    """The addresses the answer's numbers stand for: pages of the page's site,
+    each once, never the page itself nor an article of a list kept (each
+    entry's guid is its `url_key`). A number that names no link is left out."""
+    pages = dict.fromkeys([url_key(url), *articles], "")
     for number in found.other:
-        if 1 <= number <= len(links):
-            try:
-                pages.setdefault(url_key(links[number - 1]), links[number - 1])
-            except ValueError:
-                continue
+        if not 1 <= number <= len(links) or not same_site(links[number - 1], url):
+            continue
+        try:
+            pages.setdefault(url_key(links[number - 1]), links[number - 1])
+        except ValueError:
+            continue
     return tuple(address for address in pages.values() if address)
