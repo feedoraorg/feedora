@@ -236,9 +236,11 @@ def row_facts(db: sqlite3.Connection, columns: Columns, ids: np.ndarray) -> RowF
         if source_id in column:
             sources[row[item_id], column[source_id]] = 1
     title_only = np.zeros((len(ids), 1))
+    # From `items`: `content_len` is NULL exactly when there is no text, and
+    # reading `item_texts` would take a page of that table for each article.
     for [item_id] in db.execute(
-        "SELECT i.id FROM items i LEFT JOIN item_texts t ON t.item_id = i.id"
-        " WHERE i.id IN (SELECT value FROM json_each(?)) AND t.content_md_z IS NULL",
+        "SELECT id FROM items"
+        " WHERE id IN (SELECT value FROM json_each(?)) AND content_len IS NULL",
         (listed,),
     ):
         title_only[row[item_id]] = 1

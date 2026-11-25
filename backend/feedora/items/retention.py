@@ -92,7 +92,9 @@ def remove_old_texts(db: sqlite3.Connection, now: datetime, days: int) -> int:
         )
         db.execute(f"DELETE FROM item_texts WHERE item_id IN ({_REMOVABLE})", (at,))
         return db.execute(
-            f"UPDATE items SET text_removed_at = ? WHERE id IN ({_REMOVABLE})",
+            # No text, no length: the ranking's title-only flag reads it.
+            "UPDATE items SET text_removed_at = ?, content_len = NULL"
+            f" WHERE id IN ({_REMOVABLE})",
             (db_time(now), at),
         ).rowcount
 

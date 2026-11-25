@@ -160,6 +160,8 @@ def embedded(writer, vectors, source):
         item_id = add_item(writer, source_id or source, next(count))
         with transaction(writer):
             set_texts(writer, item_id, content_md_z=b"\x00")
+            # The length written with a text: not title-only.
+            writer.execute("UPDATE items SET content_len = 1 WHERE id = ?", (item_id,))
             store(writer, item_id, vector)
         vectors.add(item_id, vector)
         return item_id
@@ -289,6 +291,7 @@ def test_the_features_are_vector_topics_sources_title_only(writer, embedded, sou
             (article, other, db_time(NOW)),
         )
         set_texts(writer, article, content_md_z=None)
+        writer.execute("UPDATE items SET content_len = NULL WHERE id = ?", (article,))
         [topic] = writer.execute(
             "INSERT INTO topics (user_id, name, description, keywords, threshold,"
             " prototype) VALUES (1, 'T', '', '', 0.77, ?) RETURNING id",

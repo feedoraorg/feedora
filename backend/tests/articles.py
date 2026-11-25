@@ -66,11 +66,13 @@ def set_state(db, item_id, read_at=None, starred_at=None, user_id=1):
 def fill_large(db, big: int, sparse: int) -> None:
     """LARGE articles, a minute apart, one in 50 in a story of two: one in 500
     in `sparse`, the others in `big`. The usual reader: everything read but the
-    newest 100, one in 100 starred."""
+    newest 100, one in 100 starred. Their text came with the feed, so the
+    extract loop doesn't fetch their pages while a test times its reads."""
     with transaction(db):
         db.executemany(
-            "INSERT INTO items (id, url, url_key, title, first_seen_at, listed_at)"
-            " VALUES (?, ?, ?, ?, ?, ?)",
+            "INSERT INTO items"
+            " (id, url, url_key, title, first_seen_at, listed_at, content_from)"
+            " VALUES (?, ?, ?, ?, ?, ?, 'feed')",
             (
                 (
                     n,
@@ -132,8 +134,9 @@ def set_text(db, item_id, markdown) -> None:
     """Gives an item its extracted text and search row, as the extract loop does."""
     [title] = db.execute("SELECT title FROM items WHERE id = ?", (item_id,)).fetchone()
     db.execute(
-        "UPDATE items SET content_from = 'page', text_hash = ? WHERE id = ?",
-        (text_hash(markdown), item_id),
+        "UPDATE items SET content_from = 'page', content_len = ?, text_hash = ?"
+        " WHERE id = ?",
+        (len(plain_text(markdown)), text_hash(markdown), item_id),
     )
     set_texts(db, item_id, content_md_z=compress(markdown))
     db.execute(
