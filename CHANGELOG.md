@@ -16,6 +16,8 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 ### Changed
 
+- Every list has the same header at every width: **Unread | All**, the Order menu and a **⋯** menu holding **Mark all as read** and the view's own action (Source details, Edit topic, Edit search). A wide list no longer shows them as separate icons. A source's list no longer offers **Write digest**: digests are written from **Digests > New digest**, which can pick any source.
+- Search uses the same Order menu (**Most relevant**, **Newest**) instead of its Best match | Newest toggle, and **Save search** moved into its **⋯** menu. **New digest** is a **+** button at every width.
 - The Order menu of the lists now says **Most relevant**, **Newest** and **Oldest** instead of Top, "Latest, newest first" and "Latest, oldest first", and search's Latest is now **Newest**. Most relevant stays the default.
 - An article that a source brings without a date takes the publication date its own page declares, once its text is read from that page. Where it shows in the lists doesn't change.
 - The System page shows how long the server has been running, in a single unit rounded up (**Running for** 3 hours, 12 days), instead of the date it started.

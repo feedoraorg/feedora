@@ -231,7 +231,7 @@ export function Sidebar({
 						status?.starred,
 					)}
 					{link(
-						{ view: "digests", id: null, source: null },
+						{ view: "digests", id: null },
 						<NewspaperIcon />,
 						<span>{t("view.digests")}</span>,
 						status?.unread_digests,

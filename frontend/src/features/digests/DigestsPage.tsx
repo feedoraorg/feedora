@@ -62,14 +62,12 @@ import { streamed } from "./sections";
 export { PlayerBar } from "../player/PlayerBar";
 
 const ALL = "stream";
-const HOME = { view: "digests", id: null, source: null } as const;
+const HOME = { view: "digests", id: null } as const;
 
 /** Digests (product §8), laid out as the Stream: the list of digests and
-    the open one, `id`. New digest opens the dialog that writes one, as does
-    `source`, a source's Write digest, with that source picked. */
+    the open one, `id`. New digest opens the dialog that writes one. */
 export type DigestsPageProps = {
 	id: number | null;
-	source: number | null;
 	header: PageHeader;
 	listClassName?: string;
 	readerClassName?: string;
@@ -80,23 +78,13 @@ export type DigestsPageProps = {
 
 export function DigestsPage({
 	id,
-	source,
 	header,
 	listClassName,
 	readerClassName,
 	onWriting,
 }: DigestsPageProps) {
 	const queryClient = useQueryClient();
-	const [isNew, setNew] = useState(source !== null);
-	// A source's Write digest, once more on this page.
-	useEffect(() => {
-		if (source !== null) setNew(true);
-	}, [source]);
-	const open = (isOpen: boolean) => {
-		setNew(isOpen);
-		// The source's pick is spent once the dialog closes.
-		if (!isOpen && source !== null) navigate(HOME, { replace: true });
-	};
+	const [isNew, setNew] = useState(false);
 
 	// The digest being written: the dialog's until its text starts, then the
 	// list's Writing… row and the reader pane's (product §8).
@@ -105,13 +93,8 @@ export function DigestsPage({
 	const pending = useRef<FormChoice | null>(null);
 	const shown = useRef(id);
 	shown.current = id;
-	const picked = useRef(source);
-	picked.current = source;
-	// As the dialog's closing does: the source's pick is spent.
 	const toDigest = (digestId: number | null) => {
-		if (picked.current !== null) navigate(HOME, { replace: true });
-		if (digestId !== null)
-			navigate({ view: "digests", id: digestId, source: null });
+		if (digestId !== null) navigate({ view: "digests", id: digestId });
 		else if (shown.current !== null) navigate(HOME);
 	};
 	const listPane = useRef<HTMLElement>(null);
@@ -171,19 +154,13 @@ export function DigestsPage({
 		listPane.current?.querySelector<HTMLElement>(`.${list.link}`)?.focus();
 	};
 
-	// A phone's narrow header has room for its + only.
-	const isPhone = useMediaQuery("(width < 768px)");
-	const controls = isPhone ? (
+	// As a list header's controls: an icon button (product §5).
+	const controls = (
 		<IconButton
 			label={t("digests.new")}
 			icon={<PlusIcon />}
 			onPress={() => setNew(true)}
 		/>
-	) : (
-		<Button onPress={() => setNew(true)}>
-			<PlusIcon />
-			{t("digests.new")}
-		</Button>
 	);
 	return (
 		<>
@@ -209,10 +186,9 @@ export function DigestsPage({
 					</>
 				)}
 			</section>
-			<Dialog title={t("digests.new")} isOpen={isNew} onOpenChange={open}>
+			<Dialog title={t("digests.new")} isOpen={isNew} onOpenChange={setNew}>
 				{(close) => (
 					<DigestForm
-						source={source}
 						// Its failure, until the text starts; then the reader pane's.
 						run={writing ? null : run}
 						onWrite={write}
@@ -358,13 +334,11 @@ function WritingRow({
 }
 
 function DigestForm({
-	source,
 	run,
 	onWrite,
 	onStop,
 	onCancel,
 }: {
-	source: number | null;
 	run: StreamRun | null;
 	onWrite: Write;
 	onStop: () => void;
@@ -373,11 +347,8 @@ function DigestForm({
 	const { locale } = useLocale();
 	const listed = useSources().data;
 	const sources = listed ?? [];
-	const [picked, setChoice] = useState<FormChoice>(() =>
-		source === null ? storedChoice() : { ...storedChoice(), source },
-	);
-	// A source deleted since it was picked, or an unknown one in the URL,
-	// falls back to the Stream.
+	const [picked, setChoice] = useState<FormChoice>(storedChoice);
+	// A source deleted since it was picked falls back to the Stream.
 	const choice =
 		listed && !listed.some((s) => s.id === picked.source)
 			? { ...picked, source: null }

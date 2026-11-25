@@ -196,25 +196,15 @@ function article(id: number): Item {
 	};
 }
 
-test("a source's digest is written, read, marked read and deleted", async ({
+test("a source's digest is written from Digests, read, marked read and deleted", async ({
 	page,
 }) => {
 	const sent = await serve(page);
-	// From the source's list, with the source picked.
-	await page.goto("/source/1");
-	const list = page.getByRole("region", { name: "Articles" });
-	await expect(list.getByRole("heading", { name: "Le Monde" })).toBeVisible();
-	// In the ⋯ menu on a narrow header, else a button of its own.
-	const more = list.getByRole("button", { name: "List actions" });
-	if (await more.isVisible()) {
-		await more.click();
-		await page.getByRole("menuitem", { name: "Write digest" }).click();
-	} else await list.getByRole("button", { name: "Write digest" }).click();
-	await expect(page).toHaveURL("/digests?source=1");
+	await page.goto("/digests");
+	await page.getByRole("button", { name: "New digest" }).click();
 	const form = page.getByRole("dialog", { name: "New digest" });
-	await expect(form.getByRole("button", { name: /From/ })).toContainText(
-		"Le Monde",
-	);
+	await form.getByRole("button", { name: /From/ }).click();
+	await page.getByRole("option", { name: "Le Monde" }).click();
 	await expect(form.getByRole("status")).toHaveText(
 		"4 unread articles · 3 stories",
 	);
@@ -465,11 +455,18 @@ test("the toolbar's Mark these as read gives the focus to ⋯", async ({
 	).toBeFocused();
 });
 
-test("a source that no longer exists falls back to the Stream", async ({
+test("a remembered source that no longer exists falls back to the Stream", async ({
 	page,
 }) => {
 	const sent = await serve(page);
-	await page.goto("/digests?source=99");
+	await page.addInitScript(() =>
+		localStorage.setItem(
+			"feedora.digest.form",
+			JSON.stringify({ source: 99, days: 1 }),
+		),
+	);
+	await page.goto("/digests");
+	await page.getByRole("button", { name: "New digest" }).click();
 	const form = page.getByRole("dialog", { name: "New digest" });
 	await expect(form.getByRole("button", { name: /From/ })).toContainText(
 		"Stream (all sources)",

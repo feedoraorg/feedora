@@ -26,8 +26,8 @@ export type Route =
 	| { view: "login"; next: string }
 	/** `url`: the http(s) address shared or pasted, or null for none. */
 	| { view: "save"; url: string | null }
-	/** The digests, or digest `id`; `source`: the form's source to pick. */
-	| { view: "digests"; id: number | null; source: number | null }
+	/** The digests, or digest `id`. */
+	| { view: "digests"; id: number | null }
 	| { view: "system" | "setup" | "notFound" };
 
 const pages = ["system", "setup"] as const;
@@ -49,14 +49,7 @@ export function parseRoute(url: string): Route {
 		id
 	)
 		return { view, id: Number(id), itemId };
-	if (view === "digests" && !item) {
-		const source = Number(searchParams.get("source"));
-		return {
-			view,
-			id: id ? Number(id) : null,
-			source: !id && Number.isSafeInteger(source) && source > 0 ? source : null,
-		};
-	}
+	if (view === "digests" && !item) return { view, id: id ? Number(id) : null };
 	if (id) return { view: "notFound" };
 	if (view === "starred") return { view, itemId };
 	if (view === "search")
@@ -86,10 +79,7 @@ export function routeUrl(route: Route): string {
 			? "/save"
 			: `/save?${new URLSearchParams({ url: route.url })}`;
 	if (route.view === "digests") {
-		if (route.id !== null) return `/digests/${route.id}`;
-		return route.source === null
-			? "/digests"
-			: `/digests?source=${route.source}`;
+		return route.id === null ? "/digests" : `/digests/${route.id}`;
 	}
 	if (!("itemId" in route))
 		return route.view === "notFound" ? "/" : `/${route.view}`;

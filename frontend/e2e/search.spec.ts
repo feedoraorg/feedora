@@ -140,7 +140,13 @@ test("the filters and Newest narrow and order the results", async ({
 	await page.goto("/search?q=linux");
 	await expect(results(page).getByRole("link")).toHaveCount(2);
 
-	await page.getByRole("radio", { name: "Newest" }).click();
+	// The list's Order menu, with search's two orders.
+	await page.getByRole("button", { name: "Order: Most relevant" }).click();
+	await expect(page.getByRole("menuitemradio")).toHaveText([
+		"Most relevant",
+		"Newest",
+	]);
+	await page.getByRole("menuitemradio", { name: "Newest" }).click();
 	await expect.poll(last).toBe("q=linux&order=latest");
 	await page.getByRole("button", { name: /All sources/ }).click();
 	await page.getByRole("option", { name: "LWN.net" }).click();

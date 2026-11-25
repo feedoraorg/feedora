@@ -59,7 +59,7 @@
 	block-size: var(--bar-height);
 	padding-inline: var(--space-2) var(--space-4);
 	border-block-end: 1px solid var(--color-border);
-	/* A list's controls fold into a ⋯ menu when narrow (ItemList.module.css). */
+	/* A narrow header sets its title smaller (below). */
 	container-type: inline-size;
 }
 

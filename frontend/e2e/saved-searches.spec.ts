@@ -129,8 +129,18 @@ test("Save search names the words and source, then opens the view", async ({
 	await page.getByRole("button", { name: /All sources/ }).click();
 	await page.getByRole("option", { name: "LWN.net" }).click();
 
-	await page.getByRole("button", { name: "Save search" }).click();
+	// In the header's ⋯ menu, as a list's actions; closed, it gives the
+	// focus back to ⋯.
+	const more = page.getByRole("button", { name: "List actions" });
 	const dialog = page.getByRole("dialog", { name: "Save search" });
+	await more.click();
+	await page.getByRole("menuitem", { name: "Save search" }).click();
+	await expect(dialog).toBeVisible();
+	await page.keyboard.press("Escape");
+	await expect(dialog).toBeHidden();
+	await expect(more).toBeFocused();
+	await more.click();
+	await page.getByRole("menuitem", { name: "Save search" }).click();
 	const name = dialog.getByRole("textbox", { name: "Name" });
 	await expect(name).toHaveValue("linux");
 	await expect(dialog).toContainText("the articles of LWN.net");
@@ -146,8 +156,9 @@ test("Save search names the words and source, then opens the view", async ({
 test("Save search waits for words to search", async ({ page }) => {
 	await serveSaved(page, []);
 	await page.goto("/search?q=%21%21%21");
+	await page.getByRole("button", { name: "List actions" }).click();
 	await expect(
-		page.getByRole("button", { name: "Save search" }),
+		page.getByRole("menuitem", { name: "Save search" }),
 	).toBeDisabled();
 });
 

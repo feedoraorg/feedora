@@ -8,15 +8,18 @@ import { useMediaQuery } from "../../lib/media";
 import { Banner } from "../../ui/Banner";
 import { IconButton } from "../../ui/IconButton";
 import {
-	CheckCheckIcon,
 	EllipsisIcon,
 	NewestFirstIcon,
-	NewspaperIcon,
 	OldestFirstIcon,
-	SlidersIcon,
 	TrendingUpIcon,
 } from "../../ui/icons/icons";
-import { CheckMenuItem, Menu, MenuItem, MenuTrigger } from "../../ui/Menu";
+import {
+	afterFocusOn,
+	CheckMenuItem,
+	Menu,
+	MenuItem,
+	MenuTrigger,
+} from "../../ui/Menu";
 import { SegmentedControl } from "../../ui/SegmentedControl";
 import { SavedSearchDialog } from "../search/SavedSearchButton";
 import { useSavedSearches } from "../search/savedSearches";
@@ -59,9 +62,9 @@ export type ListPaneProps = {
 	className?: string;
 };
 
-/** The list pane: header with Unread | All and the Order menu (Top, Latest
-    newest or oldest first; not in Starred), the "N new" banner and the
-    articles. */
+/** The list pane: header with Unread | All, the Order menu (Most relevant,
+    Newest, Oldest) and the ⋯ menu, the same at every width (none in
+    Starred), the "N new" banner and the articles. */
 export function ListPane({
 	route,
 	view,
@@ -139,10 +142,6 @@ export function ListPane({
 		void queryClient.refetchQueries({ queryKey: key });
 	};
 
-	// A source's digest opens the form with it picked.
-	const digestSource = view.view === "source" ? view.id : null;
-	const writeDigest = () =>
-		navigate({ view: "digests", id: null, source: digestSource });
 	// Starred has no choices, and nothing to mark read.
 	const controls = view.view !== "starred" && (
 		<>
@@ -179,58 +178,20 @@ export function ListPane({
 					)}
 				</Menu>
 			</MenuTrigger>
-			{/* On a narrow header they share one ⋯ menu, so that the view's
-			    name keeps its room (ItemList.module.css). */}
-			<span className={styles.wideControls}>
-				<IconButton
-					label={t("list.markAll")}
-					icon={<CheckCheckIcon />}
-					shortcut="markAllRead"
-					// Never disabled: the button would lose the focus that the
-					// dialog gives back to it once the count drops to 0.
-					onPress={markAll.ask}
-				/>
-				{own && (
-					<IconButton
-						label={own.label}
-						icon={<SlidersIcon />}
-						isDisabled={!own.found}
-						onPress={own.open}
-					/>
-				)}
-				{digestSource !== null && (
-					<IconButton
-						label={t("digests.writeFrom")}
-						icon={<NewspaperIcon />}
-						onPress={writeDigest}
-					/>
-				)}
-			</span>
-			<span className={styles.narrowControls}>
-				<MenuTrigger>
-					<IconButton
-						ref={more}
-						label={t("list.more")}
-						icon={<EllipsisIcon />}
-					/>
-					<Menu
-						disabledKeys={own?.found === false ? ["own"] : []}
-						onAction={(key) =>
-							key === "digest"
-								? writeDigest()
-								: afterFocusOn(more.current, () =>
-										key === "own" ? own?.open() : markAll.ask(),
-									)
-						}
-					>
-						<MenuItem id="markAll">{t("list.markAll")}</MenuItem>
-						{own && <MenuItem id="own">{own.label}</MenuItem>}
-						{digestSource !== null && (
-							<MenuItem id="digest">{t("digests.writeFrom")}</MenuItem>
-						)}
-					</Menu>
-				</MenuTrigger>
-			</span>
+			<MenuTrigger>
+				<IconButton ref={more} label={t("list.more")} icon={<EllipsisIcon />} />
+				<Menu
+					disabledKeys={own?.found === false ? ["own"] : []}
+					onAction={(key) =>
+						afterFocusOn(more.current, () =>
+							key === "own" ? own?.open() : markAll.ask(),
+						)
+					}
+				>
+					<MenuItem id="markAll">{t("list.markAll")}</MenuItem>
+					{own && <MenuItem id="own">{own.label}</MenuItem>}
+				</Menu>
+			</MenuTrigger>
 			{markAll.dialog}
 			{view.view === "source" && (
 				<SourceDetailsDialog
@@ -286,19 +247,4 @@ export function ListPane({
 			/>
 		</section>
 	);
-}
-
-/** Runs `then` once the closing menu has given the focus back to its
-    button, or after a few frames at most: a dialog opened from the menu then
-    gives the focus back to that button too. */
-function afterFocusOn(
-	button: HTMLElement | null,
-	then: () => void,
-	frames = 10,
-) {
-	if (!button || document.activeElement === button) then();
-	else if (frames === 0) {
-		button.focus();
-		then();
-	} else requestAnimationFrame(() => afterFocusOn(button, then, frames - 1));
 }

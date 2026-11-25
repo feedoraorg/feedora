@@ -311,11 +311,4 @@ test("Shift+R refreshes all sources, Shift+A asks to mark all read", async ({
 	const dialog = page.getByRole("alertdialog", { name: "Mark all as read?" });
 	await expect(dialog).toContainText("3 unread articles in Stream");
 	await dialog.getByRole("button", { name: "Cancel" }).click();
-
-	// The tooltips name the keys: on a header wide enough for the button.
-	await page.setViewportSize({ width: 1920, height: 1080 });
-	await page.getByRole("button", { name: "Mark all as read" }).hover();
-	await expect(page.getByRole("tooltip")).toHaveText(
-		"Mark all as read · Shift+A",
-	);
 });

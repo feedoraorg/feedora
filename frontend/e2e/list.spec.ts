@@ -374,26 +374,29 @@ test("Cancel marks nothing, and Starred has no Mark all as read", async ({
 	).toHaveCount(0);
 });
 
-test("a narrow header folds Mark all as read into a ⋯ menu", async ({
+test("the list header is the same at every width, its actions in ⋯", async ({
 	page,
 	isMobile,
 }) => {
 	await serveList(page, () => itemPage(ROWS));
 	await page.goto("/");
 	const header = list(page).locator("header");
-	const more = list(page).getByRole("button", { name: "List actions" });
-	const markAll = list(page).getByRole("button", { name: "Mark all as read" });
-	// A phone, or a desktop list beside the sidebar: the view's name keeps
-	// its room.
-	await expect(more).toBeVisible();
-	await expect(markAll).toBeHidden();
-	await more.click();
-	await expect(page.getByRole("menuitem")).toHaveText(["Mark all as read"]);
-	await page.keyboard.press("Escape");
+	const check = async () => {
+		await expect(header.getByRole("radiogroup")).toBeVisible();
+		await expect(
+			header.getByRole("button", { name: "Order: Most relevant" }),
+		).toBeVisible();
+		await expect(
+			header.getByRole("button", { name: "Mark all as read" }),
+		).toHaveCount(0);
+		await header.getByRole("button", { name: "List actions" }).click();
+		await expect(page.getByRole("menuitem")).toHaveText(["Mark all as read"]);
+		await page.keyboard.press("Escape");
+	};
+	await check();
 	if (isMobile) return;
-	// Wide enough: the button itself.
+	// A header wide enough for more has the same controls.
 	await page.setViewportSize({ width: 1920, height: 1080 });
-	await expect(markAll).toBeVisible();
-	await expect(more).toBeHidden();
 	expect((await header.boundingBox())?.width).toBeGreaterThan(480);
+	await check();
 });

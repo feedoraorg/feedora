@@ -315,7 +315,6 @@ function Panes({ route }: { route: Route }) {
 				>
 					<DigestsPage
 						id={route.id}
-						source={route.source}
 						header={header}
 						listClassName={styles.list}
 						readerClassName={styles.reader}

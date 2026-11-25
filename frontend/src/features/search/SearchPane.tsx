@@ -3,7 +3,9 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { ListRoute } from "../../app/router";
 import { api } from "../../lib/api";
 import { t } from "../../lib/i18n";
-import { SegmentedControl } from "../../ui/SegmentedControl";
+import { IconButton } from "../../ui/IconButton";
+import { NewestFirstIcon, TrendingUpIcon } from "../../ui/icons/icons";
+import { CheckMenuItem, Menu, MenuTrigger } from "../../ui/Menu";
 import { Select } from "../../ui/Select";
 import { Switch } from "../../ui/Switch";
 import { Rows } from "../list/ItemList";
@@ -11,8 +13,8 @@ import listStyles from "../list/ItemList.module.css";
 import { sourceName } from "../sources/sources";
 import { useSources } from "../sources/useSources";
 import { useStatus } from "../status/useStatus";
-import { SaveSearchButton } from "./SaveSearchButton";
 import styles from "./Search.module.css";
+import { SearchActions } from "./SearchActions";
 import {
 	DATE_RANGES,
 	isSearchable,
@@ -26,8 +28,16 @@ import {
 // this module (lib/language.ts).
 const orders = () =>
 	[
-		{ id: "relevance", label: t("search.order.relevance") },
-		{ id: "latest", label: t("search.order.latest") },
+		{
+			id: "relevance",
+			label: t("search.order.relevance"),
+			icon: <TrendingUpIcon />,
+		},
+		{
+			id: "latest",
+			label: t("search.order.latest"),
+			icon: <NewestFirstIcon />,
+		},
 	] as const;
 
 const dates = () =>
@@ -42,7 +52,7 @@ export type SearchPaneProps = {
 	className?: string;
 };
 
-/** The search view: Best match | Newest, the filters and the results with
+/** The search view: the Order menu (Most relevant, Newest), ⋯, the filters and the results with
     their snippets. The filters stay while the words change. */
 export function SearchPane({ route, header, className }: SearchPaneProps) {
 	const { q } = route;
@@ -89,6 +99,7 @@ export function SearchPane({ route, header, className }: SearchPaneProps) {
 		pane.current?.scrollTo({ top: 0 });
 	}, [key]);
 
+	const order = orders().find(({ id }) => id === filters.order) ?? orders()[0];
 	const change = (filter: Partial<SearchFilters>) =>
 		setFilters({ ...filters, ...filter });
 
@@ -96,13 +107,26 @@ export function SearchPane({ route, header, className }: SearchPaneProps) {
 		<section ref={pane} className={className} aria-label={t("pane.list")}>
 			{header(
 				<>
-					<SegmentedControl
-						label={t("search.order")}
-						options={orders()}
-						value={filters.order}
-						onChange={(order) => change({ order })}
-					/>
-					<SaveSearchButton
+					<MenuTrigger>
+						<IconButton
+							label={t("list.order", { order: order.label })}
+							icon={order.icon}
+						/>
+						<Menu
+							items={orders()}
+							selectionMode="single"
+							disallowEmptySelection
+							selectedKeys={[order.id]}
+							onAction={(id) => change({ order: id as SearchFilters["order"] })}
+						>
+							{(item) => (
+								<CheckMenuItem id={item.id} textValue={item.label}>
+									{item.label}
+								</CheckMenuItem>
+							)}
+						</Menu>
+					</MenuTrigger>
+					<SearchActions
 						q={q}
 						source={sources?.find((s) => s.id === filters.source) ?? null}
 					/>

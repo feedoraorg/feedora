@@ -123,6 +123,19 @@ async function openDetails(page: Page) {
 	return page.getByRole("dialog", { name: "Source details" });
 }
 
+test("a source's ⋯ holds Mark all as read and Source details, no digest", async ({
+	page,
+}) => {
+	await serveSource(page, source());
+	await page.goto("/source/2");
+	const list = page.getByRole("region", { name: "Articles" });
+	await list.getByRole("button", { name: "List actions" }).click();
+	await expect(page.getByRole("menuitem")).toHaveText([
+		"Mark all as read",
+		"Source details",
+	]);
+});
+
 test("source details have no accessibility violations", async ({ page }) => {
 	await serveSource(page, source());
 	const dialog = await openDetails(page);

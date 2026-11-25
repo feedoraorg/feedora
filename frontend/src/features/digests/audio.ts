@@ -76,7 +76,7 @@ export function watchAudio(queryClient: QueryClient, id: number): void {
 			{
 				action: {
 					label: t("digests.audio.open"),
-					onAction: () => navigate({ view: "digests", id, source: null }),
+					onAction: () => navigate({ view: "digests", id }),
 				},
 			},
 		);

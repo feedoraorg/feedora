@@ -66,3 +66,18 @@ export function CheckMenuItem<T extends object>({
 		</AriaMenuItem>
 	);
 }
+
+/** Runs `then` once the closing menu has given the focus back to its
+    button, or after a few frames at most: a dialog opened from the menu then
+    gives the focus back to that button too. */
+export function afterFocusOn(
+	button: HTMLElement | null,
+	then: () => void,
+	frames = 10,
+) {
+	if (!button || document.activeElement === button) then();
+	else if (frames === 0) {
+		button.focus();
+		then();
+	} else requestAnimationFrame(() => afterFocusOn(button, then, frames - 1));
+}

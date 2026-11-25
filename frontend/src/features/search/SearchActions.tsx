@@ -1,13 +1,14 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useRef, useState } from "react";
 import { navigate } from "../../app/router";
 import { api } from "../../lib/api";
 import type { Source } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
 import { Button } from "../../ui/Button";
-import { Dialog, DialogActions, DialogTrigger } from "../../ui/Dialog";
+import { Dialog, DialogActions } from "../../ui/Dialog";
 import { IconButton } from "../../ui/IconButton";
-import { PlusIcon } from "../../ui/icons/icons";
+import { EllipsisIcon } from "../../ui/icons/icons";
+import { afterFocusOn, Menu, MenuItem, MenuTrigger } from "../../ui/Menu";
 import { TextField } from "../../ui/TextField";
 import { showToast } from "../../ui/toasts";
 import { sourceName } from "../sources/sources";
@@ -15,26 +16,37 @@ import { isNetworkError, STATUS_KEY } from "../status/status";
 import { SAVED_SEARCHES_KEY } from "./savedSearches";
 import { isSearchable, MAX_NAME } from "./search";
 
-export type SaveSearchButtonProps = {
+export type SearchActionsProps = {
 	/** The words, as typed. */
 	q: string;
 	/** The source filter, kept with the words. */
 	source: Pick<Source, "id" | "title" | "kind" | "custom_title"> | null;
 };
 
-/** Save search: names the words and source filter, then opens the new view. */
-export function SaveSearchButton({ q, source }: SaveSearchButtonProps) {
+/** The search header's ⋯ menu, as a list's (product §5): Save search, which
+    names the words and source filter, then opens the new view. */
+export function SearchActions({ q, source }: SearchActionsProps) {
+	const more = useRef<HTMLButtonElement>(null);
+	const [isSaving, setSaving] = useState(false);
 	return (
-		<DialogTrigger>
-			<IconButton
-				label={t("saveSearch.open")}
-				icon={<PlusIcon />}
-				isDisabled={!isSearchable(q)}
-			/>
-			<Dialog title={t("saveSearch.title")}>
+		<>
+			<MenuTrigger>
+				<IconButton ref={more} label={t("list.more")} icon={<EllipsisIcon />} />
+				<Menu
+					disabledKeys={isSearchable(q) ? [] : ["save"]}
+					onAction={() => afterFocusOn(more.current, () => setSaving(true))}
+				>
+					<MenuItem id="save">{t("saveSearch.open")}</MenuItem>
+				</Menu>
+			</MenuTrigger>
+			<Dialog
+				title={t("saveSearch.title")}
+				isOpen={isSaving}
+				onOpenChange={setSaving}
+			>
 				{(close) => <SaveSearchForm q={q} source={source} onClose={close} />}
 			</Dialog>
-		</DialogTrigger>
+		</>
 	);
 }
 
@@ -42,7 +54,7 @@ function SaveSearchForm({
 	q,
 	source,
 	onClose,
-}: SaveSearchButtonProps & { onClose: () => void }) {
+}: SearchActionsProps & { onClose: () => void }) {
 	const queryClient = useQueryClient();
 	const [name, setName] = useState(() => q.trim().slice(0, MAX_NAME));
 	const save = useMutation({
