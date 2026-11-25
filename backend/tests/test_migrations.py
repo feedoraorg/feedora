@@ -1,5 +1,8 @@
 import asyncio
+import shutil
 import sqlite3
+from pathlib import Path
+from typing import cast
 
 import pytest
 
@@ -646,3 +649,77 @@ def test_upgrade_reads_youtube_feeds_as_the_youtube_kind(tmp_path, db, migration
             "INSERT INTO sources (kind, url, title, created_at)"
             " VALUES ('other', 'https://e.com/', 'E', '2026-11-01T10:00:00Z')"
         )
+
+
+class FullDisk:
+    """A connection whose `VACUUM INTO` stops part way, as on a full disk,
+    leaving its partial copy and journal."""
+
+    def __init__(self, connection: sqlite3.Connection) -> None:
+        self._connection = connection
+
+    def execute(self, sql: str, *args):
+        if sql.startswith("VACUUM INTO"):
+            [target] = args[0]
+            Path(target).write_bytes(b"part of a copy")
+            Path(f"{target}-journal").write_bytes(b"journal")
+            raise sqlite3.OperationalError("database or disk is full")
+        return self._connection.execute(sql, *args)
+
+    def __getattr__(self, name: str):
+        return getattr(self._connection, name)
+
+
+def test_a_copy_that_fails_part_way_leaves_nothing_behind(tmp_path, db, migrations):
+    backups = tmp_path / "backups"
+    add(migrations, "0001_first.sql", "CREATE TABLE a (x);")
+    migrate(db.writer, backups, migrations)
+    add(migrations, "0002_second.sql", "CREATE TABLE b (y);")
+
+    with pytest.raises(DatabaseError, match="disk is full"):
+        migrate(cast(sqlite3.Connection, FullDisk(db.writer)), backups, migrations)
+
+    assert version(db.writer) == 1
+    assert not list(backups.glob("*"))
+
+
+def test_a_copy_without_room_is_refused_before_it_starts(
+    tmp_path, db, migrations, monkeypatch
+):
+    backups = tmp_path / "backups"
+    add(migrations, "0001_first.sql", "CREATE TABLE a (x);")
+    migrate(db.writer, backups, migrations)
+    add(migrations, "0002_second.sql", "CREATE TABLE b (y);")
+    used = shutil.disk_usage(tmp_path)
+    # Room for the database, not for the margin.
+    room = 64 * 1024 * 1024 - 1
+    monkeypatch.setattr(
+        "feedora.core.db.shutil.disk_usage",
+        lambda path: used._replace(free=room),
+    )
+
+    with pytest.raises(
+        DatabaseError,
+        match=r"The copy before migrating needs 0\.1 GB free in .*backups,"
+        r" which has 0\.1 GB",
+    ):
+        migrate(db.writer, backups, migrations)
+
+    assert version(db.writer) == 1
+    assert not list(backups.glob("*"))
+
+
+def test_a_copy_left_part_way_by_an_earlier_version_is_deleted_first(
+    tmp_path, db, migrations
+):
+    backups = tmp_path / "backups"
+    add(migrations, "0001_first.sql", "CREATE TABLE a (x);")
+    migrate(db.writer, backups, migrations)
+    backups.mkdir()
+    (backups / "pre-0001.partial").write_bytes(b"part of a copy")
+    (backups / "pre-0001.partial-journal").write_bytes(b"journal")
+    add(migrations, "0002_second.sql", "CREATE TABLE b (y);")
+
+    migrate(db.writer, backups, migrations)
+
+    assert sorted(path.name for path in backups.iterdir()) == ["pre-0002.db"]

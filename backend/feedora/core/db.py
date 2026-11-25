@@ -16,6 +16,7 @@ import asyncio
 import logging
 import queue
 import re
+import shutil
 import sqlite3
 from collections.abc import AsyncGenerator, Callable, Generator
 from concurrent.futures import Future, ThreadPoolExecutor
@@ -31,6 +32,8 @@ BUSY_TIMEOUT_MS = 5000
 READ_THREADS = 2
 MIGRATIONS_DIR = Path(__file__).parent / "migrations"
 BACKUPS_DIR_NAME = "backups"
+# Free space asked beyond the copy's own size, for its journal and the rest.
+COPY_MARGIN = 64 * 1024 * 1024
 _MIGRATION_NAME = re.compile(r"(\d{4})_\w+\.sql")
 
 log = logging.getLogger(__name__)
@@ -345,16 +348,56 @@ def _back_up(
         return path
     # Under another name until complete, so a crash leaves no partial copy as `path`.
     partial = path.with_suffix(".partial")
+    copied = False
     try:
         backups_dir.mkdir(parents=True, exist_ok=True)
         path.unlink(missing_ok=True)
-        partial.unlink(missing_ok=True)
+        # Any copy left part way by an earlier attempt takes room this one needs.
+        for left in [partial, *backups_dir.glob("pre-*.partial")]:
+            _discard(left)
+        _check_space(connection, backups_dir)
         connection.execute("VACUUM INTO ?", (str(partial),))
         partial.rename(path)
+        copied = True
     except (sqlite3.Error, OSError) as e:
         raise DatabaseError(f"Copy before migrating to {path} failed: {e}") from e
+    finally:
+        # A copy that stopped part way could fill the disk it ran short of.
+        if not copied:
+            _discard(partial)
     log.info("Database copied before migrating", extra={"fields": {"path": path}})
     return path
+
+
+def _check_space(connection: sqlite3.Connection, backups_dir: Path) -> None:
+    """Refuse when `backups_dir` has less room than the copy takes: the
+    database's used pages, plus COPY_MARGIN."""
+    [[pages]] = connection.execute("PRAGMA page_count").fetchall()
+    [[unused]] = connection.execute("PRAGMA freelist_count").fetchall()
+    [[size]] = connection.execute("PRAGMA page_size").fetchall()
+    needed = (pages - unused) * size + COPY_MARGIN
+    free = shutil.disk_usage(backups_dir).free
+    if free < needed:
+        raise DatabaseError(
+            f"The copy before migrating needs {_gigabytes(needed)} free in"
+            f" {backups_dir}, which has {_gigabytes(free)}"
+        )
+
+
+def _gigabytes(count: int) -> str:
+    return f"{count / 1e9:.1f} GB"
+
+
+def _discard(partial: Path) -> None:
+    """Delete a partial copy and the journal SQLite keeps beside it."""
+    for path in (partial, partial.with_name(f"{partial.name}-journal")):
+        try:
+            path.unlink(missing_ok=True)
+        except OSError as e:
+            log.warning(
+                "Partial pre-migration copy not deleted",
+                extra={"fields": {"path": path, "error": e}},
+            )
 
 
 def _version_of(path: Path) -> int:
@@ -375,7 +418,11 @@ def _version_of(path: Path) -> int:
 def _delete_older_copies(backups_dir: Path, keep: Path) -> None:
     """Delete every pre-migration copy but `keep`, and partial ones. The migrations
     succeeded, so a file that cannot be deleted only earns a warning."""
-    for path in [*backups_dir.glob("pre-*.db"), *backups_dir.glob("pre-*.partial")]:
+    for path in [
+        *backups_dir.glob("pre-*.db"),
+        *backups_dir.glob("pre-*.partial"),
+        *backups_dir.glob("pre-*.partial-journal"),
+    ]:
         if path == keep:
             continue
         try:

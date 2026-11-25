@@ -32,6 +32,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 ### Fixed
 
+- Upgrading on a disk too short for the copy Feedora makes before migrating no longer fills the disk with a half-made copy: Feedora checks the room first and, when there isn't enough, says how much it needs and how much there is. A copy that fails part way, or one left by an earlier attempt, is deleted.
 - With a large archive, a search for a common word, or sorted by Newest, no longer holds up the rest of Feedora for seconds: its results are read beside the app's other work.
 - With a large archive, creating or deleting a topic, or rating articles, no longer freezes Feedora for minutes while it retrains: telling which articles have only a title read every stored article text from disk. It now reads that from the article's own row.
 - With a large archive, Feedora no longer looks through every article to find those waiting for their text or their vector: each batch of new articles used to pause it for over a second at a million articles. It now keeps a list of what is waiting.
