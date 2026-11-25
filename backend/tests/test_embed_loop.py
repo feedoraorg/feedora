@@ -514,6 +514,26 @@ def test_a_failed_match_stores_no_vector_and_is_tried_again(state, monkeypatch):
     assert len(state.embeddings.vectors) == 1
 
 
+def test_a_rolled_back_write_leaves_nothing_in_the_matrix(state, monkeypatch):
+    db = state.db.writer
+    extracted(db, add_source(db), 1)
+    loop = EmbedLoop(state, load=lambda folder, spec: Stub())
+
+    def fails(db, vectors, item_id):
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(loop_module, "join_story", fails)
+
+    async def body():
+        with pytest.raises(sqlite3.OperationalError):
+            await loop.run_pass()
+
+    asyncio.run(body())
+
+    assert stored(db) == []
+    assert len(state.embeddings.vectors) == 0
+
+
 @pytest.mark.parametrize("positive", [1, 0])
 def test_embedded_articles_are_tagged_and_examples_wait_for_a_new_prototype(
     state, positive

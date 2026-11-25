@@ -150,6 +150,8 @@ class Embeddings:
 def start_embeddings(db: sqlite3.Connection, config: Config) -> Embeddings:
     """Startup: every vector into memory, then the fingerprint check when the
     model is there. The built-in model's is checked once it is downloaded."""
+    # Before loading: what is deleted from here on is logged for the matrix.
+    db.execute("DELETE FROM dropped_vectors")
     embeddings = Embeddings(Vectors.load(db, model_spec(config).dimension))
     try:
         current = current_fingerprint(config)

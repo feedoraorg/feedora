@@ -114,9 +114,12 @@ def _empty(state: State) -> None:
     try:
         empty_database(state.db)
         log.warning("Feedora reset: every piece of data was deleted")
-        state.embeddings.forget()
         _delete_dirs(state.config.data_dir)
     finally:
+        # Even after a failure part way: the vectors in memory are dropped
+        # only through the log of deleted ones, which the copy replaced.
+        if not state.db.writer.execute("SELECT 1 FROM embeddings LIMIT 1").fetchone():
+            state.embeddings.forget()
         # Whatever failed, setup can follow once the account is gone.
         if state.setup_code is None:
             state.setup_code = issue_setup_code(state.db, state.config.public_url)

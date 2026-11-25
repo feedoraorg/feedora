@@ -105,6 +105,27 @@ def test_reset_deletes_everything_and_returns_to_first_launch(
     assert app.state.setup_code.matches(record.fields["code"])
 
 
+def test_a_reset_that_fails_after_the_copy_still_forgets_the_vectors(
+    started, asgi_get, monkeypatch
+):
+    emptied = reset.empty_database
+
+    def fails_after(db):
+        emptied(db)
+        raise sqlite3.OperationalError("disk I/O error")
+
+    monkeypatch.setattr(reset, "empty_database", fails_after)
+
+    async def body(app, db, headers):
+        embeddings = app.state.embeddings
+        embeddings.vectors.add(1, np.ones(embeddings.vectors.dimension, np.float32))
+        with pytest.raises(sqlite3.OperationalError):
+            await send(app, asgi_get, headers, "/api/reset", {"password": PASSWORD})
+        return len(embeddings.vectors)
+
+    assert started(body) == 0
+
+
 def test_the_new_database_is_the_one_of_a_first_launch(started, asgi_get, tmp_path):
     async def body(app, db, headers):
         await send(app, asgi_get, headers, "/api/reset", {"password": PASSWORD})

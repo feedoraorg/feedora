@@ -32,6 +32,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 ### Fixed
 
+- With a large archive, each batch of new articles no longer pauses Feedora while it reads every stored article vector (over a second at a million articles): only the vectors deleted since are looked at.
 - Settings opens faster on a phone: the code of its sections, which the phone's menu doesn't show, loads once the page is idle instead of during the start.
 - Add source and OPML import take `feed:` addresses, as a browser's or site's subscribe button writes them (`feed://example.com/rss`, `feed:https://example.com/rss`), instead of refusing them as no web address.
 - Adding a site whose page links no feed, or refuses Feedora, also finds the feed at the usual addresses of Tumblr and Ghost (`/rss`), Jekyll (`/feed.xml`), Hugo (`/index.xml`) and Discourse (`/latest.rss`).

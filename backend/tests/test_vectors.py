@@ -147,6 +147,68 @@ def test_vectors_deleted_with_their_articles_are_dropped(db):
     assert vectors.ids.tolist() == [b]
 
 
+def test_a_vector_deleted_for_a_new_text_is_dropped_and_logged_once(db):
+    [a, b] = items(db, 2)
+    with transaction(db):
+        store(db, a, vector(0.1))
+        store(db, b, vector(0.2))
+    vectors = Vectors.load(db, DIM)
+    with transaction(db):
+        delete(db, a)
+
+    vectors.drop_deleted(db)
+
+    assert vectors.ids.tolist() == [b]
+    assert db.execute("SELECT count(*) FROM dropped_vectors").fetchone() == (0,)
+
+
+def test_a_vector_stored_again_keeps_its_row(db):
+    [a] = items(db, 1)
+    with transaction(db):
+        store(db, a, vector(0.1))
+    vectors = Vectors.load(db, DIM)
+    with transaction(db):
+        delete(db, a)
+        store(db, a, vector(0.3))
+    vectors.add(a, vector(0.3))
+
+    vectors.drop_deleted(db)
+
+    kept = vectors.get(a)
+    assert kept is not None
+    assert kept.tolist() == vector(0.3).tolist()
+
+
+def test_dropping_reads_only_the_log_of_deleted_vectors(db):
+    [a, b] = items(db, 2)
+    with transaction(db):
+        store(db, a, vector(0.1))
+        store(db, b, vector(0.2))
+    vectors = Vectors.load(db, DIM)
+    statements = []
+    db.set_trace_callback(statements.append)
+    try:
+        vectors.drop_deleted(db)
+    finally:
+        db.set_trace_callback(None)
+
+    assert statements == ["SELECT max(rowid) FROM dropped_vectors"]
+    assert len(vectors) == 2
+
+
+def test_startup_empties_the_log_before_loading(db, config):
+    [a, b] = items(db, 2)
+    with transaction(db):
+        store(db, a, vector(0.1))
+        store(db, b, vector(0.2))
+        delete(db, a)
+
+    embeddings = start_embeddings(db, config)
+
+    assert embeddings.vectors.ids.tolist() == [b]
+    assert db.execute("SELECT count(*) FROM dropped_vectors").fetchone() == (0,)
+
+
 def test_the_fingerprint_hashes_the_model_then_its_parameters(tmp_path):
     (tmp_path / "m").write_bytes(b"model")
     (tmp_path / "p").write_bytes(b"params")

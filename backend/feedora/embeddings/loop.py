@@ -241,47 +241,54 @@ class EmbedLoop:
         """Stores the vectors of the articles whose text is still the one
         embedded, adds them to the matrix, puts each article in its story, tags
         and scores it, in one transaction: a vector is never stored without its
-        match, its topics and its scores. A vector added to the matrix by a rolled back
-        transaction is dropped at the next pass."""
+        match, its topics and its scores. Vectors added to the matrix by a
+        transaction that rolls back are removed from it at once."""
         vectors = self._embeddings.vectors
         examples = False
         embedded_ids = []
-        with transaction(self._db):
-            stored = stored_fingerprint(self._db)
-            if stored is None:
-                # Reset Feedora emptied the database: a first use again.
-                store_fingerprint(self._db, self._fingerprint)
-            elif stored != self._fingerprint:
-                # `feedora reset-embeddings` ran for another model: its
-                # vectors come after a restart.
-                self._embeddings.paused = True
-                log.warning(
-                    "Embedding fingerprint changed while running: restart Feedora"
-                )
-                return False
-            for (item_id, _, _, text_hash), vector in zip(batch, embedded, strict=True):
-                cursor = self._db.execute(
-                    "INSERT INTO embeddings (item_id, vec)"
-                    " SELECT id, ? FROM items i WHERE id = ? AND text_hash IS ?"
-                    f" AND {_WAITING}",
-                    (to_blob(vector), item_id, text_hash),
-                )
-                if cursor.rowcount:
-                    vectors.add(item_id, vector)
-                    # In order, so an article can join the story of one
-                    # embedded before it in the same batch.
-                    join_story(self._db, vectors, item_id)
-                    tag_item(self._db, vectors, item_id)
-                    examples |= forget_prototypes_of_example(self._db, item_id)
-                    embedded_ids.append(item_id)
-            score_items(self._db, vectors, embedded_ids)
-            labelers = self._db.execute(
-                "SELECT DISTINCT user_id FROM item_state"
-                " WHERE item_id IN (SELECT value FROM json_each(?))"
-                " AND (feedback IS NOT NULL OR ai_action_at IS NOT NULL"
-                " OR read_seconds > 0)",
-                (json.dumps(embedded_ids),),
-            ).fetchall()
+        try:
+            with transaction(self._db):
+                stored = stored_fingerprint(self._db)
+                if stored is None:
+                    # Reset Feedora emptied the database: a first use again.
+                    store_fingerprint(self._db, self._fingerprint)
+                elif stored != self._fingerprint:
+                    # `feedora reset-embeddings` ran for another model: its
+                    # vectors come after a restart.
+                    self._embeddings.paused = True
+                    log.warning(
+                        "Embedding fingerprint changed while running: restart Feedora"
+                    )
+                    return False
+                for (item_id, _, _, text_hash), vector in zip(
+                    batch, embedded, strict=True
+                ):
+                    cursor = self._db.execute(
+                        "INSERT INTO embeddings (item_id, vec)"
+                        " SELECT id, ? FROM items i WHERE id = ? AND text_hash IS ?"
+                        f" AND {_WAITING}",
+                        (to_blob(vector), item_id, text_hash),
+                    )
+                    if cursor.rowcount:
+                        vectors.add(item_id, vector)
+                        embedded_ids.append(item_id)
+                        # In order, so an article can join the story of one
+                        # embedded before it in the same batch.
+                        join_story(self._db, vectors, item_id)
+                        tag_item(self._db, vectors, item_id)
+                        examples |= forget_prototypes_of_example(self._db, item_id)
+                score_items(self._db, vectors, embedded_ids)
+                labelers = self._db.execute(
+                    "SELECT DISTINCT user_id FROM item_state"
+                    " WHERE item_id IN (SELECT value FROM json_each(?))"
+                    " AND (feedback IS NOT NULL OR ai_action_at IS NOT NULL"
+                    " OR read_seconds > 0)",
+                    (json.dumps(embedded_ids),),
+                ).fetchall()
+        except BaseException:
+            for item_id in embedded_ids:
+                vectors.remove(item_id)
+            raise
         self._labelers.update(user_id for [user_id] in labelers)
         if examples:
             self._on_topics_changed()

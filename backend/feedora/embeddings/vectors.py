@@ -2,9 +2,9 @@
 
 At startup every vector is loaded into one numpy matrix, a row per article, with
 an index from item id to row. The embed loop adds rows as it embeds; a vector
-deleted with its article (a source deleted, a hidden article purged) is dropped
-by `drop_deleted` at the loop's next pass. The matrix is changed on the event
-loop only.
+deleted from the database (its article deleted, its text changed or removed) is
+logged in `dropped_vectors` by a trigger, and `drop_deleted` removes it at the
+next pass. The matrix is changed on the event loop only.
 """
 
 import logging
@@ -205,11 +205,23 @@ class Vectors:
         self._finite = int(finite.sum())
 
     def drop_deleted(self, db: sqlite3.Connection) -> None:
-        """Removes the vectors no longer stored: their articles were deleted,
-        and a new article may get one of their ids."""
-        stored = {item_id for [item_id] in db.execute("SELECT item_id FROM embeddings")}
-        for item_id in [i for i in self._row_of if i not in stored]:
+        """Removes the vectors deleted since the last call: their article was
+        deleted, or its text changed or was removed. An id whose vector was
+        stored again since keeps its row, which the new vector replaced. Reads
+        only the log of deleted vectors, in the caller's transaction or
+        none."""
+        [last] = db.execute("SELECT max(rowid) FROM dropped_vectors").fetchone()
+        if last is None:
+            return
+        # Up to that row: another connection may log more meanwhile.
+        rows = db.execute(
+            "SELECT DISTINCT item_id FROM dropped_vectors d WHERE rowid <= ?"
+            " AND NOT EXISTS (SELECT 1 FROM embeddings e WHERE e.item_id = d.item_id)",
+            (last,),
+        )
+        for [item_id] in rows.fetchall():
             self.remove(item_id)
+        db.execute("DELETE FROM dropped_vectors WHERE rowid <= ?", (last,))
 
     def _grow(self, rows: int) -> None:
         if rows <= len(self._rows):
