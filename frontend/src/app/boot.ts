@@ -170,6 +170,21 @@ export function keepAppearance(appearance: Appearance) {
 	}
 }
 
+// The width from which Settings shows a section beside its menu, as in
+// Settings.module.css.
+const SIDE_BY_SIDE = "(width >= 768px)";
+
+/** Whether Settings opens on a section: a wide screen shows the first one
+    beside the menu, a phone the menu alone unless the URL's hash names one.
+    The menu alone doesn't need the sections' code. */
+export function opensSettingsSection(
+	pathname: string,
+	hash: string,
+	isWide: boolean,
+): boolean {
+	return /^\/settings\/?$/.test(pathname) && (isWide || hash.length > 1);
+}
+
 // Older requests are left alone: they were meant for the first screen only.
 const EARLY_FOR = 10_000;
 const early = new Map<string, { response: Promise<Response>; at: number }>();
@@ -225,8 +240,10 @@ if (
 		// Its only import is `marked`.
 		import("../features/reader/markdown").catch(() => {});
 	}
-	// The settings of Settings' sections load on demand.
-	if (/^\/settings\/?$/.test(location.pathname)) {
+	// The settings of Settings' sections load on demand: here only when one
+	// shows at once.
+	const isWide = matchMedia(SIDE_BY_SIDE).matches;
+	if (opensSettingsSection(location.pathname, location.hash, isWide)) {
 		import("../features/settings/SettingsSections").catch(() => {});
 	}
 }

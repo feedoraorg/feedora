@@ -7,6 +7,7 @@ import {
 	itemAt,
 	listQuery,
 	listViewAt,
+	opensSettingsSection,
 	orderKey,
 	sortKey,
 	storedAppearance,
@@ -46,6 +47,19 @@ test("finds the same list view as the router", () => {
 		const view = "itemId" in route ? listViewOf(route) : null;
 		expect(listViewAt(path), path).toEqual(view);
 	}
+});
+
+test("loads the Settings sections early only where one shows at once", () => {
+	// A wide screen shows the first section beside the menu.
+	expect(opensSettingsSection("/settings", "", true)).toBe(true);
+	expect(opensSettingsSection("/settings/", "#sources", true)).toBe(true);
+	// A phone shows the menu alone, unless the URL opens a section.
+	expect(opensSettingsSection("/settings", "", false)).toBe(false);
+	expect(opensSettingsSection("/settings", "#", false)).toBe(false);
+	expect(opensSettingsSection("/settings", "#reading", false)).toBe(true);
+	// Not on other pages.
+	expect(opensSettingsSection("/", "", true)).toBe(false);
+	expect(opensSettingsSection("/system", "#reading", true)).toBe(false);
 });
 
 test("builds the query string from the defined values", () => {

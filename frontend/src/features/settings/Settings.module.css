@@ -1,5 +1,5 @@
-/* The menu beside the open section; below 768 px (PHONE in SettingsPage.tsx)
-   one of them at a time. The page scrolls as a whole. */
+/* The menu beside the open section; below 768 px (PHONE in SettingsPage.tsx,
+   SIDE_BY_SIDE in app/boot.ts) one of them at a time. The page scrolls as a whole. */
 
 .body {
 	display: grid;
