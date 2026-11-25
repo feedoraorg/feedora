@@ -125,11 +125,17 @@ jobs:
         if: ${{ vars.IMAGE != '0' }}
         run: .github/check-image.sh
 
+  # One job per device, side by side: each is about half of the tests.
   e2e:
     needs: [tested]
     if: ${{ !cancelled() && !github.event.pull_request.draft && needs.tested.outputs.passed != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      # Both report, so that one run shows every failure.
+      fail-fast: false
+      matrix:
+        project: [desktop, phone]
     defaults:
       run:
         working-directory: frontend
@@ -150,13 +156,13 @@ jobs:
       - run: npx playwright install --with-deps chromium
       # Builds the frontend and starts the backend serving it. The checks that
       # time the app run in the checks job.
-      - run: npx playwright test --project=desktop --project=phone
+      - run: npx playwright test --project=${{ matrix.project }}
       # What a failure left (error context, screenshots), to read a flake from
       # CI.
       - if: ${{ failure() }}
         uses: actions/upload-artifact@v7
         with:
-          name: e2e-test-results
+          name: e2e-${{ matrix.project }}-test-results
           path: frontend/test-results/
           retention-days: 7
 
