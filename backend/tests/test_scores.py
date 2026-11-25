@@ -399,3 +399,18 @@ def test_a_vector_changed_during_its_step_keeps_the_newer_score(
     expected = None if change == "text removed" else (0.6, 0.6, 0)
     assert scores(writer).get(last) == expected
     assert sorted(scores(writer))[:4] == articles[:4]
+
+
+def test_a_rescore_writes_without_reading_the_vectors_table(writer, vectors, embedded):
+    articles = [embedded(at_cosine(0.8)) for _ in range(3)]
+    add_topic(writer, X)
+    statements: list[str] = []
+    writer.set_trace_callback(statements.append)
+    try:
+        rescore(writer, vectors)
+    finally:
+        writer.set_trace_callback(None)
+
+    assert sorted(scores(writer)) == articles
+    # Only the log of deleted vectors is read, never a row per article.
+    assert not [sql for sql in statements if "FROM embeddings" in sql]

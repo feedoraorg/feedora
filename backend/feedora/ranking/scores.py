@@ -61,16 +61,6 @@ _UPSERT = (
 )
 
 
-# The same, skipping an article whose vector was deleted meanwhile, with it or
-# with its text.
-_UPSERT_EMBEDDED = (
-    "INSERT INTO item_scores (user_id, item_id, score, first_score, model_version)"
-    " SELECT ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM embeddings WHERE item_id = ?)"
-    " ON CONFLICT (user_id, item_id) DO UPDATE"
-    " SET score = excluded.score, model_version = excluded.model_version"
-)
-
-
 @dataclass(frozen=True)
 class _Feedback:
     ids: np.ndarray
@@ -210,14 +200,18 @@ async def rescore_in_steps(
             values = await on_embedding_thread(cold.scores, part, matrix)
         if embeddings.paused or _version(db, user_id) != stored:
             return
-        # A vector replaced meanwhile was scored by the embed loop.
-        same = _unchanged(vectors, part, matrix)
-        part, values = part[same], values[same]
         with transaction(db):
+            # The matrix drops the vectors deleted meanwhile (an article gone,
+            # a text removed), so it holds exactly the stored ones: asking
+            # `embeddings` for each row would read a page of it per article.
+            vectors.drop_deleted(db)
+            # A vector replaced meanwhile was scored by the embed loop.
+            same = _unchanged(vectors, part, matrix)
+            part, values = part[same], values[same]
             db.executemany(
-                _UPSERT_EMBEDDED,
+                _UPSERT,
                 (
-                    (user_id, item_id, score, score, version, item_id)
+                    (user_id, item_id, score, score, version)
                     for item_id, score in zip(
                         part.tolist(), values.tolist(), strict=True
                     )
