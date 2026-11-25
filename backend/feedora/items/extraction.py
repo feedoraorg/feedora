@@ -68,6 +68,7 @@ from feedora.items.embeds import MAX_PAGE_ELEMENTS, prepare
 from feedora.items.query import fold
 from feedora.items.storage import compress, decompress, merge_item, primary_subtag
 from feedora.items.urls import url_key
+from feedora.sources import google_news
 from feedora.sources.registry import KINDS
 
 # The job's name, which the fetch loop wakes after storing new articles.
@@ -463,7 +464,10 @@ async def fetch_page(
 ) -> Page | None:
     """The page's text, empty when it could not be had, and `again` when that
     may not last; None for a PDF. `in_bulk` is for the loop's fetches, which
-    leave alone a host that keeps refusing."""
+    leave alone a host that keeps refusing. A Google News article is never
+    asked: its page only sends a browser on to the publisher."""
+    if google_news.is_article_link(url):
+        return Page(None)
     fields: dict[str, object] = {"item": item_id, "url": mask_url(url)}
     try:
         fetched = await fetcher.fetch(

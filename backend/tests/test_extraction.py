@@ -546,6 +546,40 @@ def test_a_feed_source_without_feed_text_is_title_only(world):
     assert stored(world.db, item_id)["content_from"] == "none"
 
 
+def test_a_google_news_article_is_never_fetched_and_is_title_only(world):
+    url = "https://news.google.com/rss/articles/CBMiXkFVX3lxTE1h?oc=5"
+    item_id = add_item(world.db, add_source(world.db), url=url)
+    site = Site({url: httpx2.Response(200, headers=HTML, content=ARTICLE)})
+
+    world.run(site)
+
+    assert site.requests == []
+    assert stored(world.db, item_id)["content_from"] == "none"
+
+
+def test_fetch_page_never_asks_a_google_news_article():
+    asked = []
+
+    def answer(request: httpx2.Request) -> httpx2.Response:
+        asked.append(str(request.url))
+        return httpx2.Response(200, headers=HTML, content=ARTICLE)
+
+    async def fetch():
+        fetcher = Fetcher(transport=httpx2.MockTransport(answer))
+        try:
+            return await extraction.fetch_page(
+                fetcher, 1, "https://news.google.com/articles/CBMiXkFV?hl=en-US"
+            )
+        finally:
+            await fetcher.aclose()
+
+    page = asyncio.run(fetch())
+
+    assert page is not None
+    assert (page.markdown, page.again) == (None, False)
+    assert asked == []
+
+
 def test_the_first_source_of_an_article_sets_its_mode(world):
     from_page = add_source(world.db)
     from_feed = add_source(world.db, text_from="feed")

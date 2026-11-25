@@ -1,6 +1,7 @@
 """RSS, Atom and JSON feeds, given directly or found from a page URL.
 
-A page is searched for `<link rel="alternate">` feed links in its head, then the
+A Google News page leads straight to its feed (`google_news`). Another page
+is searched for `<link rel="alternate">` feed links in its head, then the
 feeds its site keeps at documented addresses (`known_feeds`) and the usual
 paths, such as the site's `/feed`, are tried. They are tried too when the page
 refuses Feedora, even as a browser. Parsing runs on the parsing thread and
@@ -37,6 +38,7 @@ from feedora.core.threads import on_parsing_thread
 from feedora.items.access import challenge_page
 from feedora.items.storage import Entry, one_line, primary_subtag
 from feedora.items.urls import url_key
+from feedora.sources import google_news
 from feedora.sources.kinds import (
     Feed,
     FeedLink,
@@ -100,6 +102,12 @@ class Rss:
         return is_web(url)
 
     async def discover(self, fetcher: Fetcher, url: str) -> Feed | list[FeedLink]:
+        if news := google_news.feed_url(url):
+            # A Google News page is built in the browser; its feed is known.
+            return await self.feed_at(fetcher, news)
+        if google_news.is_page(url):
+            # Its site's guessed paths would lead to the home page's feed.
+            raise NoFeedFound(f"No feed found at {mask_url(url)}")
         try:
             fetched = await _get(fetcher, url)
         except SourceRefused:
@@ -335,7 +343,7 @@ def _json_entry(raw: Mapping[str, Any], base: str, lang: str | None) -> Entry | 
     authors = raw.get("authors")
     author = authors[0] if isinstance(authors, list) and authors else raw.get("author")
     name = _string(author, "name") if isinstance(author, dict) else ""
-    return Entry(
+    entry = Entry(
         guid=_id(raw.get("id")) or url,
         url=url,
         title=one_line(_string(raw, "title"))[:MAX_TITLE] or untitled(content, url),
@@ -344,6 +352,10 @@ def _json_entry(raw: Mapping[str, Any], base: str, lang: str | None) -> Entry | 
         or _rfc3339(_string(raw, "date_modified")),
         content=content or None,
         lang=primary_subtag(_string(raw, "language")) or lang,
+    )
+    # A JSON item names no publisher: a Google News one only loses its text.
+    return (
+        google_news.headline(entry, {}) if google_news.is_article_link(url) else entry
     )
 
 
@@ -411,7 +423,7 @@ def _entry(raw: Mapping[str, Any], lang: str | None) -> Entry | None:
     # Asked with `in` first: a missing `updated_parsed` is otherwise mapped to
     # `published_parsed`, with a deprecation warning.
     updated = raw.get("updated_parsed") if "updated_parsed" in raw else None
-    return Entry(
+    entry = Entry(
         guid=raw.get("id") or url,
         url=url,
         title=_text(raw, "title") or untitled(value, url),
@@ -420,6 +432,9 @@ def _entry(raw: Mapping[str, Any], lang: str | None) -> Entry | None:
         content=value,
         comments_url=comments if is_web(comments) else None,
         lang=lang,
+    )
+    return (
+        google_news.headline(entry, raw) if google_news.is_article_link(url) else entry
     )
 
 

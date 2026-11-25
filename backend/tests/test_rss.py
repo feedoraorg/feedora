@@ -1191,3 +1191,81 @@ def test_a_known_address_that_fails_falls_to_the_next_one():
 
     assert isinstance(found, Feed)
     assert found.url == f"{category}.rss"
+
+
+# Google News
+
+
+def test_google_news_entries_are_headlines_by_their_publisher():
+    url = "https://news.google.com/rss/search?q=%22raspberry+pi%22&hl=en-US"
+    feed = parse(fetched(feed_file("google-news.xml"), url), url)
+
+    assert feed is not None
+    assert [(e.title, e.author, e.content) for e in feed.entries] == [
+        ("Raspberry Pi 6 announced", "Example Times", None),
+        ("Pi - Pico - and more", "Daily Example", None),
+        ("A headline with no publisher", None, None),
+    ]
+    assert feed.entries[0].url == (
+        "https://news.google.com/rss/articles/CBMiXkFVX3lxTE1hYmNk?oc=5"
+    )
+
+
+def test_a_google_news_page_leads_straight_to_its_feed():
+    page_url = "https://news.google.com/search?q=raspberry+pi&hl=en-US&gl=US"
+    feed_url = "https://news.google.com/rss/search?q=raspberry+pi&hl=en-US&gl=US"
+    site = Site(
+        {
+            feed_url: httpx2.Response(
+                200, headers=XML, content=feed_file("google-news.xml")
+            )
+        }
+    )
+
+    found = discover(site, page_url)
+
+    assert isinstance(found, Feed)
+    assert found.url == feed_url
+    assert site.asked == [feed_url]
+
+
+def test_a_google_news_page_whose_feed_fails_is_reported():
+    site = Site({})
+
+    with pytest.raises(SourceUnreachable):
+        discover(site, "https://news.google.com/topics/CAAq?hl=en-US")
+
+    assert site.asked == ["https://news.google.com/rss/topics/CAAq?hl=en-US"]
+
+
+def test_a_google_news_page_without_a_feed_is_no_source():
+    site = Site({})
+
+    with pytest.raises(NoFeedFound):
+        discover(site, "https://news.google.com/stories/CAAq?hl=en-US")
+
+    assert site.asked == []
+
+
+def test_a_json_feeds_google_news_item_keeps_no_text():
+    url = "https://example.com/feed.json"
+    body = json.dumps(
+        {
+            "version": "https://jsonfeed.org/version/1.1",
+            "title": "News",
+            "items": [
+                {
+                    "id": "1",
+                    "url": "https://news.google.com/rss/articles/CBMi?oc=5",
+                    "title": "A headline",
+                    "content_text": "A headline  Example Times",
+                }
+            ],
+        }
+    ).encode()
+
+    feed = parse(fetched(body, url, {"Content-Type": "application/feed+json"}), url)
+
+    assert feed is not None
+    [entry] = feed.entries
+    assert (entry.title, entry.content) == ("A headline", None)

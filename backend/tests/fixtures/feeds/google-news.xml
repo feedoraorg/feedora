@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<rss xmlns:media="http://search.yahoo.com/mrss/" version="2.0">
+<channel>
+<generator>NFE/5.0</generator>
+<title>"raspberry pi" - Google News</title>
+<link>https://news.google.com/search?q=%22raspberry+pi%22&amp;hl=en-US&amp;gl=US&amp;ceid=US:en</link>
+<language>en-US</language>
+<webMaster>news-webmaster@google.com</webMaster>
+<copyright>Copyright © 2026 Google. All rights reserved.</copyright>
+<lastBuildDate>Tue, 25 Nov 2026 16:00:00 GMT</lastBuildDate>
+<description>Google News</description>
+<item>
+<title>Raspberry Pi 6 announced - Example Times</title>
+<link>https://news.google.com/rss/articles/CBMiXkFVX3lxTE1hYmNk?oc=5</link>
+<guid isPermaLink="false">CBMiXkFVX3lxTE1hYmNk</guid>
+<pubDate>Tue, 25 Nov 2026 14:00:00 GMT</pubDate>
+<description>&lt;a href="https://news.google.com/rss/articles/CBMiXkFVX3lxTE1hYmNk?oc=5" target="_blank"&gt;Raspberry Pi 6 announced&lt;/a&gt;&amp;nbsp;&amp;nbsp;&lt;font color="#6f6f6f"&gt;Example Times&lt;/font&gt;</description>
+<source url="https://www.example.com">Example Times</source>
+</item>
+<item>
+<title>Pi - Pico - and more - Daily Example</title>
+<link>https://news.google.com/rss/articles/CBMiQkFVX3lxTFBxcnN0?oc=5</link>
+<guid isPermaLink="false">CBMiQkFVX3lxTFBxcnN0</guid>
+<pubDate>Tue, 25 Nov 2026 12:00:00 GMT</pubDate>
+<description>&lt;ol&gt;&lt;li&gt;&lt;a href="https://news.google.com/rss/articles/CBMiQkFVX3lxTFBxcnN0?oc=5" target="_blank"&gt;Pi - Pico - and more&lt;/a&gt;&amp;nbsp;&amp;nbsp;&lt;font color="#6f6f6f"&gt;Daily Example&lt;/font&gt;&lt;/li&gt;&lt;/ol&gt;</description>
+<source url="https://daily.example.org">Daily Example</source>
+</item>
+<item>
+<title>A headline with no publisher</title>
+<link>https://news.google.com/rss/articles/CBMiOkFVX3lxTHV2d3h5?oc=5</link>
+<guid isPermaLink="false">CBMiOkFVX3lxTHV2d3h5</guid>
+<pubDate>Tue, 25 Nov 2026 10:00:00 GMT</pubDate>
+<description>&lt;a href="https://news.google.com/rss/articles/CBMiOkFVX3lxTHV2d3h5?oc=5"&gt;A headline with no publisher&lt;/a&gt;</description>
+</item>
+</channel>
+</rss>
