@@ -138,6 +138,8 @@ def test_two_slow_reads_run_side_by_side(database):
     [
         ("/api/status", "feedora.system.status", "_read"),
         ("/api/items?view=stream", "feedora.items.listing", "find_page"),
+        ("/api/search?q=word", "feedora.items.search", "find_page"),
+        ("/api/search?q=word&order=latest", "feedora.items.search", "find_page"),
         ("/api/sources", "feedora.sources.routes", "load_sources"),
         ("/api/system", "feedora.system.overview", "_source_rows"),
     ],

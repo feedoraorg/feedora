@@ -144,8 +144,12 @@ async def search(
         if fused_after is not None:
             # Semantic results went away between pages: the list ends.
             return SearchPage(items=[], next_cursor=None)
-    with snapshot(db):
-        return find_page(db, session.user_id, query, order, filters, after)
+    # On a read thread: a common word or a phrase by newest takes seconds on a
+    # large archive. The semantic part above stays on the loop, which owns the
+    # vector matrix.
+    return await request.app.state.db.reads.run(
+        find_page, session.user_id, query, order, filters, after
+    )
 
 
 @dataclass(frozen=True)
