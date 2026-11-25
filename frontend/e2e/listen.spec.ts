@@ -101,12 +101,12 @@ test("Listen reads a digest paragraph by paragraph, with a note for a table", as
 	await player.getByRole("button", { name: "Play", exact: true }).click();
 	expect((await spoken(page)).at(-1)).toBe("Table skipped.");
 
-	// The speed is kept on the device and applies at once.
+	// The player's one speed is kept on the device and applies at once.
 	await player.getByRole("button", { name: "Speed: 1×" }).click();
 	await page.getByRole("menuitemradio", { name: "1.5×" }).click();
 	expect(await page.evaluate(() => window.spoken.at(-1)?.rate)).toBe(1.5);
 	expect(
-		await page.evaluate(() => localStorage.getItem("feedora.listen.rate")),
+		await page.evaluate(() => localStorage.getItem("feedora.player.rate")),
 	).toBe("1.5");
 
 	// To the end: back to the start, paused, nothing highlighted.
@@ -165,7 +165,7 @@ test("Listen reads with the voice and speed chosen for the text's language", asy
 			"feedora.listen.voices",
 			JSON.stringify({ fr: "stub:Thomas" }),
 		);
-		localStorage.setItem("feedora.listen.rate", "1.3");
+		localStorage.setItem("feedora.player.rate", "1.2");
 	});
 	await serve(page);
 	await openDigest(page);
@@ -175,7 +175,7 @@ test("Listen reads with the voice and speed chosen for the text's language", asy
 	);
 	expect(await page.evaluate(() => window.spoken[0])).toMatchObject({
 		lang: "fr",
-		rate: 1.3,
+		rate: 1.2,
 		voice: "Thomas",
 	});
 });

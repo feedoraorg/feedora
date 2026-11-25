@@ -1,5 +1,7 @@
+import { useSyncExternalStore } from "react";
+
 /** The player's per-device memory (architecture §12): each digest's
-    position, and the speed. */
+    position, and the one speed of audio digests and Listen. */
 
 export const SKIP_SECONDS = 15;
 export const SAVE_EVERY_SECONDS = 15;
@@ -43,10 +45,25 @@ export function readRate(): number {
 	}
 }
 
+const rateListeners = new Set<() => void>();
+
+/** Keeps `rate` on this device; what plays and the bar follow. */
 export function storeRate(rate: number): void {
 	try {
 		localStorage.setItem(RATE_KEY, String(rate));
 	} catch {}
+	for (const listener of rateListeners) listener();
+}
+
+/** Calls `listener` on each change of the rate; returns how to stop. */
+export function onRate(listener: () => void): () => void {
+	rateListeners.add(listener);
+	return () => rateListeners.delete(listener);
+}
+
+/** The rate, kept up to date. */
+export function useRate(): number {
+	return useSyncExternalStore(onRate, readRate);
 }
 
 /** "3:05", or "1:02:05" past an hour; "0:00" while unknown. */

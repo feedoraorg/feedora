@@ -4,22 +4,17 @@ import type { Settings } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
 import { Button } from "../../ui/Button";
 import { Select } from "../../ui/Select";
-import { Slider } from "../../ui/Slider";
 import { canListen } from "../listen/start";
 import {
 	appLanguages,
 	byLanguage,
 	chooseVoice,
 	preview,
-	RATE_MAX,
-	RATE_MIN,
 	readVoices,
-	storeListenRate,
-	useListenRate,
 	useVoices,
 } from "../listen/voices";
 import { closePlayer, usePlaying } from "../player/player";
-import { speedLabel } from "../player/SpeedMenu";
+import { readRate } from "../player/position";
 import { outputTag } from "../summary/summary";
 import { Group, Row } from "./Rows";
 import styles from "./Settings.module.css";
@@ -28,8 +23,8 @@ import styles from "./Settings.module.css";
 const BROWSER = "browser";
 
 /** Device voices (product §8): Listen's voice for each of the app's
-    languages the browser has voices for, with a free Preview, and its
-    speed, on this device. */
+    languages the browser has voices for, with a free Preview at the
+    player's speed, on this device. */
 export function DeviceVoices({ settings }: { settings: Settings }) {
 	if (!canListen())
 		return (
@@ -41,10 +36,8 @@ export function DeviceVoices({ settings }: { settings: Settings }) {
 function Voices({ languages: offered }: { languages: readonly string[] }) {
 	const voices = useVoices();
 	const [chosen, setChosen] = useState(readVoices);
-	const rate = useListenRate();
 	const playing = usePlaying();
 	const { locale } = useLocale();
-	const speed = speedLabel(locale);
 	const names = languageNames(locale);
 	const languages = [...byLanguage(voices, offered)]
 		.map(([language, list]) => ({ language, list, name: names(language) }))
@@ -52,31 +45,10 @@ function Voices({ languages: offered }: { languages: readonly string[] }) {
 	const say = (language: string, voice: SpeechSynthesisVoice | undefined) => {
 		// Not over what Listen reads; a paused Listen keeps its place.
 		if (playing?.kind === "listen" && speechSynthesis.speaking) closePlayer();
-		preview(language, voice, rate);
+		preview(language, voice, readRate());
 	};
 	return (
 		<Group title={t("voices.title")} description={t("voices.help")}>
-			<Row label={t("voices.speed")}>
-				{() => (
-					<span className={styles.speed}>
-						<Slider
-							label={t("voices.speed")}
-							value={rate}
-							min={RATE_MIN}
-							max={RATE_MAX}
-							step={0.1}
-							valueText={speed(rate)}
-							onChange={(value) => {
-								// 0.1 steps, without the float's tail.
-								storeListenRate(Math.round(value * 10) / 10);
-							}}
-						/>
-						<span className={styles.value} aria-hidden>
-							{speed(rate)}
-						</span>
-					</span>
-				)}
-			</Row>
 			{languages.length === 0 && (
 				<p className={styles.row}>{t("voices.none")}</p>
 			)}

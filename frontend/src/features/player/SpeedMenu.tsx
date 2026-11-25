@@ -11,8 +11,7 @@ export function speedLabel(locale: string) {
 	return (value: number) => `${format.format(value)}×`;
 }
 
-/** The speed, chosen from SPEEDS in a menu: one set in Settings › Audio,
-    between them, checks none. */
+/** The speed, chosen from SPEEDS in a menu. */
 export function SpeedMenu({
 	rate,
 	onChange,

@@ -23,11 +23,14 @@ async function openAudio(page: Page, settings = {}) {
 
 const said = (page: Page) => page.evaluate(() => window.spoken);
 
-test("Settings › Audio chooses a voice per language, with a Preview, and the speed", async ({
+test("Settings › Audio chooses a voice per language, with a Preview at the player's speed", async ({
 	page,
 }) => {
 	// Listed only after voiceschanged, as Chrome does.
 	await stubSpeech(page, { voices: VOICES, late: true });
+	await page.addInitScript(() =>
+		localStorage.setItem("feedora.player.rate", "1.2"),
+	);
 	const voices = await openAudio(page);
 	// The picker, named by its value then its language.
 	const french = voices.getByRole("button", { name: /^(?!Preview).* French$/ });
@@ -47,13 +50,8 @@ test("Settings › Audio chooses a voice per language, with a Preview, and the s
 	await page.getByRole("option", { name: "Thomas" }).click();
 	await expect(french).toContainText("Thomas");
 
-	const speed = voices.getByRole("slider", { name: "Speed" });
-	await expect(speed).toHaveAttribute("aria-valuetext", "1×");
-	await speed.focus();
-	await page.keyboard.press("ArrowRight");
-	await page.keyboard.press("ArrowRight");
-	await expect(speed).toHaveAttribute("aria-valuetext", "1.2×");
-	await expect(voices).toContainText("1.2×");
+	// The speed is set only in the player.
+	await expect(voices.getByRole("slider")).toHaveCount(0);
 
 	await voices.getByRole("button", { name: "Preview French" }).click();
 	const [preview] = await said(page);
@@ -63,7 +61,6 @@ test("Settings › Audio chooses a voice per language, with a Preview, and the s
 	// Kept on this device.
 	await page.reload();
 	await expect(french).toContainText("Thomas");
-	await expect(speed).toHaveAttribute("aria-valuetext", "1.2×");
 
 	// Back to the browser's own voice.
 	await french.click();

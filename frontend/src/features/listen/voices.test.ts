@@ -4,7 +4,6 @@ import {
 	appLanguages,
 	byLanguage,
 	languageOf,
-	parseRate,
 	parseVoices,
 	previewText,
 	voiceFor,
@@ -69,21 +68,13 @@ test("the voice chosen for a language reads its texts, while the browser has it"
 	expect(voiceFor("", voices, chosen)).toBeUndefined();
 });
 
-test("stored choices and rates are read safely", () => {
+test("stored choices are read safely", () => {
 	expect(parseVoices('{"fr":"uri-Thomas","en":3}')).toEqual({
 		fr: "uri-Thomas",
 	});
 	expect(parseVoices("not json")).toEqual({});
 	expect(parseVoices('["uri"]')).toEqual({});
 	expect(parseVoices(null)).toEqual({});
-	expect(parseRate("1.3")).toBe(1.3);
-	expect(parseRate("1.75")).toBe(1.75);
-	expect(parseRate("0.8")).toBe(0.8);
-	expect(parseRate("2")).toBe(2);
-	expect(parseRate("0.5")).toBe(1);
-	expect(parseRate("3")).toBe(1);
-	expect(parseRate("fast")).toBe(1);
-	expect(parseRate(null)).toBe(1);
 });
 
 test("a preview says the language's name and today's date in it", () => {

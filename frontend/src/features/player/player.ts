@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { readPosition, readRate, storePosition } from "./position";
+import { onRate, readPosition, readRate, storePosition } from "./position";
 
 /** What the player bar plays (architecture §12): an audio digest, or a
     text read by Listen (features/listen), whose `key` names it there.
@@ -40,6 +40,13 @@ export function audioElement(): HTMLAudioElement {
 	}
 	return audio;
 }
+
+// The speed, from wherever it is set, applies to the audio at once.
+onRate(() => {
+	if (!audio) return;
+	audio.defaultPlaybackRate = readRate();
+	audio.playbackRate = audio.defaultPlaybackRate;
+});
 
 /** Keeps where the digest playing is, unless it ended or never started. */
 function keepPosition() {

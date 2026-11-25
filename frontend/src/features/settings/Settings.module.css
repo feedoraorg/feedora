@@ -158,17 +158,6 @@
 	font-size: var(--text-sm);
 }
 
-/* The device voices' speed, its value beside it. */
-.speed {
-	display: flex;
-	align-items: center;
-	gap: var(--space-3);
-
-	& input {
-		inline-size: 10rem;
-	}
-}
-
 /* A language's voice, and its Preview. */
 .voice {
 	display: flex;

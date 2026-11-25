@@ -1,13 +1,14 @@
 import { useSyncExternalStore } from "react";
 import { t } from "../../lib/i18n";
 import { onListenStop } from "../player/player";
+import { onRate, readRate } from "../player/position";
 import { type Paragraph, paragraphs } from "./paragraphs";
-import { onListenRate, readListenRate, voiceFor } from "./voices";
+import { voiceFor } from "./voices";
 
 /** Listen (architecture §12): the device's voice reads a rendered text, one
     utterance per paragraph part, highlighting the paragraph it reads.
-    Nothing reaches the server; only the voices and the speed are kept
-    (./voices). The text is the element marked `data-listen={key}`; the
+    Nothing reaches the server; only the voices (./voices) and the
+    player's speed are kept. The text is the element marked `data-listen={key}`; the
     player bar (./ListenBar) starts it and shows what reads. Pausing cancels, and play starts the
     paragraph again: pause() and resume() don't work on every phone. */
 
@@ -114,7 +115,7 @@ function say(text: string, done: () => void) {
 	// The voice chosen in Settings › Audio for the text's language.
 	const voice = voiceFor(lang, speechSynthesis.getVoices());
 	if (voice) utterance.voice = voice;
-	utterance.rate = readListenRate();
+	utterance.rate = readRate();
 	utterance.onend = done;
 	// A voice that fails on one part goes on with the next.
 	utterance.onerror = (event) => {
@@ -149,9 +150,9 @@ export function stepListening(by: number) {
 	speak(index, 0);
 }
 
-// A new rate, from the bar or Settings, reads the current part again at it,
+// A new rate, from the bar, reads the current part again at it,
 // unless paused.
-onListenRate(() => {
+onRate(() => {
 	if (state && !state.paused) speak(state.index, part);
 });
 

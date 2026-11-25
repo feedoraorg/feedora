@@ -10,12 +10,12 @@ import styles from "./PlayerBar.module.css";
 import { audioElement, closePlayer, type Playing } from "./player";
 import {
 	clearPosition,
-	readRate,
 	SAVE_EVERY_SECONDS,
 	SKIP_SECONDS,
 	storePosition,
 	storeRate,
 	timeLabel,
+	useRate,
 } from "./position";
 import { SpeedMenu } from "./SpeedMenu";
 
@@ -44,7 +44,7 @@ function DigestBar({
 	const [paused, setPaused] = useState(audio.paused);
 	const [time, setTime] = useState(audio.currentTime);
 	const [duration, setDuration] = useState(known(audio.duration));
-	const [rate, setRate] = useState(readRate);
+	const rate = useRate();
 	const [failed, setFailed] = useState(false);
 	const saved = useRef(audio.currentTime);
 	const { id, title } = playing;
@@ -211,15 +211,7 @@ function DigestBar({
 					isDisabled={duration === 0}
 					onPress={() => seek(audio.currentTime + SKIP_SECONDS)}
 				/>
-				<SpeedMenu
-					rate={rate}
-					onChange={(next) => {
-						setRate(next);
-						storeRate(next);
-						audio.defaultPlaybackRate = next;
-						audio.playbackRate = next;
-					}}
-				/>
+				<SpeedMenu rate={rate} onChange={storeRate} />
 			</div>
 			<div className={styles.close}>
 				<IconButton

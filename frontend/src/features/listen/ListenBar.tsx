@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { t } from "../../lib/i18n";
 import { IconButton } from "../../ui/IconButton";
 import { XIcon } from "../../ui/icons/icons";
@@ -11,6 +11,7 @@ import {
 } from "../player/icons";
 import styles from "../player/PlayerBar.module.css";
 import { closePlayer, type Playing } from "../player/player";
+import { storeRate, useRate } from "../player/position";
 import { SpeedMenu } from "../player/SpeedMenu";
 import {
 	pauseListening,
@@ -19,7 +20,6 @@ import {
 	stepListening,
 	useListening,
 } from "./listen";
-import { storeListenRate, useListenRate } from "./voices";
 
 /** Listen in the player bar (architecture §12): play/pause, the previous
     and next paragraph, speed, the text's title and close. It starts each
@@ -31,7 +31,7 @@ export function ListenBar({
 	playing: Extract<Playing, { kind: "listen" }>;
 }) {
 	const listening = useListening();
-	const rate = useListenRate();
+	const rate = useRate();
 	const paused = listening?.paused ?? true;
 	const index = listening?.index ?? 0;
 	const total = listening?.total ?? 0;
@@ -101,12 +101,7 @@ export function ListenBar({
 					icon={<NextIcon />}
 					onPress={() => stepListening(1)}
 				/>
-				<SpeedMenu
-					rate={rate}
-					onChange={(next) => {
-						storeListenRate(next);
-					}}
-				/>
+				<SpeedMenu rate={rate} onChange={storeRate} />
 			</div>
 			<div className={styles.close}>
 				<IconButton

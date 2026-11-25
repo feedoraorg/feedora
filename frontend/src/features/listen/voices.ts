@@ -2,14 +2,12 @@ import { useSyncExternalStore } from "react";
 import { LANGUAGES } from "../../lib/i18n";
 
 /** Device voices (architecture §6, §12): the voice Listen reads each
-    language with, and its rate, kept in this browser only. A language is
+    language with, kept in this browser only; the speed is the player's
+    (../player/position). A language is
     the first part of a tag: "fr" for fr-FR and fr-CA. Without a choice, the
     browser picks its own voice for the text's language. */
 
 const VOICES_KEY = "feedora.listen.voices";
-const RATE_KEY = "feedora.listen.rate";
-export const RATE_MIN = 0.8;
-export const RATE_MAX = 2;
 
 /** The part of a browser voice this module reads. */
 export type Voice = { voiceURI: string; name: string; lang: string };
@@ -94,41 +92,6 @@ export function voiceFor<V extends Voice>(
 	return uri === undefined
 		? undefined
 		: voices.find((voice) => voice.voiceURI === uri);
-}
-
-/** The rate as stored: 1 unless it is within RATE_MIN and RATE_MAX. */
-export function parseRate(raw: string | null): number {
-	const rate = Number(raw);
-	return raw !== null && rate >= RATE_MIN && rate <= RATE_MAX ? rate : 1;
-}
-
-export function readListenRate(): number {
-	try {
-		return parseRate(localStorage.getItem(RATE_KEY));
-	} catch {
-		return 1;
-	}
-}
-
-const rateListeners = new Set<() => void>();
-
-/** Keeps `rate` on this device; Listen, the player bar and Settings follow. */
-export function storeListenRate(rate: number): void {
-	try {
-		localStorage.setItem(RATE_KEY, String(rate));
-	} catch {}
-	for (const listener of rateListeners) listener();
-}
-
-/** Calls `listener` on each change of the rate; returns how to stop. */
-export function onListenRate(listener: () => void): () => void {
-	rateListeners.add(listener);
-	return () => rateListeners.delete(listener);
-}
-
-/** The rate, kept up to date. */
-export function useListenRate(): number {
-	return useSyncExternalStore(onListenRate, readListenRate);
 }
 
 /** What a preview says, in `language` itself: its name and today's date,
