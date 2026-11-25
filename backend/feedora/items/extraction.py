@@ -625,22 +625,19 @@ class ExtractLoop:
     def _db(self) -> sqlite3.Connection:
         return self._state.db.writer
 
-    # The articles a pass may take: visible, and without a text yet or due for
-    # another try of their page.
-    _WAITING = (
-        "i.hidden_at IS NULL AND (i.content_from IS NULL OR i.page_retry_at <= :now)"
-    )
+    # The articles a pass may take: visible, and without a text yet (through
+    # the partial index items_unextracted), or extracted and due for another
+    # try of their page (items_page_retry_at). Both newest first.
+    _UNEXTRACTED = "hidden_at IS NULL AND content_from IS NULL"
+    _RETRY = "hidden_at IS NULL AND content_from IS NOT NULL AND page_retry_at <= :now"
 
     async def run_pass(self) -> Pass:
         now = db_time(self._now())
         # Those without a text first, newest first, as the reader is most
         # likely to open those; a restored article is new again.
-        waiting = self._db.execute(
-            f"SELECT i.id, i.url FROM items i WHERE {self._WAITING}"
-            " ORDER BY i.content_from IS NOT NULL, i.first_seen_at DESC, i.id DESC"
-            " LIMIT :limit",
-            {"now": now, "limit": WINDOW + 1},
-        ).fetchall()
+        waiting = self._waiting(self._UNEXTRACTED, now, WINDOW + 1)
+        if len(waiting) <= WINDOW:
+            waiting += self._waiting(self._RETRY, now, WINDOW + 1 - len(waiting))
         chosen = _spread(waiting[:WINDOW])
         pending = self._load(chosen)
         async with asyncio.TaskGroup() as group:
@@ -648,11 +645,19 @@ class ExtractLoop:
                 group.create_task(self._extract(item))
         if len(waiting) > len(chosen):
             [backlog] = self._db.execute(
-                f"SELECT count(*) FROM items i WHERE {self._WAITING}",
+                f"SELECT (SELECT count(*) FROM items WHERE {self._UNEXTRACTED})"
+                f" + (SELECT count(*) FROM items WHERE {self._RETRY})",
                 {"now": db_time(self._now())},
             ).fetchone()
             return Pass(backlog=backlog, next_check=0)
         return Pass(next_check=self._until_next())
+
+    def _waiting(self, where: str, now: str, limit: int) -> list[tuple[int, str]]:
+        return self._db.execute(
+            f"SELECT id, url FROM items WHERE {where}"
+            " ORDER BY first_seen_at DESC, id DESC LIMIT :limit",
+            {"now": now, "limit": limit},
+        ).fetchall()
 
     def _until_next(self) -> float | None:
         """The seconds until the next page is due for another try, if any."""

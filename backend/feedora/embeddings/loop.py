@@ -1,8 +1,9 @@
 """The embed loop: a vector for each visible article that has its text.
 
 It takes the visible extracted articles without a vector whose text is still
-there, newest first, a batch per pass. The model is needed once vectors exist
-(after a restart, for search and topics) or an article waits (a new install):
+there, newest first, a batch per pass, from `embed_queue`, which triggers keep.
+The model is needed once vectors exist (after a restart, for search and topics)
+or an article waits (a new install):
 the first such pass gets it (downloaded on first use), checks its fingerprint
 and loads it; a failed download is the loop's error, tried again after a
 growing wait. The embedding thread embeds, the loop writes the vectors, adds
@@ -59,6 +60,8 @@ RETRY_AFTER_ERROR = 60.0
 MAX_RETRY_AFTER_ERROR = 6 * 60 * 60.0
 
 # The articles to embed: visible, extracted, with their text, without a vector.
+# The `embed_queue` table holds them, kept by triggers; this checks one
+# article before its vector is written.
 _WAITING = (
     "i.hidden_at IS NULL AND i.content_from IS NOT NULL"
     " AND i.text_removed_at IS NULL"
@@ -122,9 +125,9 @@ class EmbedLoop:
         rows = self._db.execute(
             "SELECT i.id, i.title,"
             " (SELECT content_md_z FROM item_texts WHERE item_id = i.id),"
-            " i.text_hash FROM items i"
-            f" WHERE {_WAITING} AND i.id NOT IN (SELECT value FROM json_each(?))"
-            " ORDER BY i.first_seen_at DESC, i.id DESC LIMIT ?",
+            " i.text_hash FROM embed_queue q JOIN items i ON i.id = q.item_id"
+            " WHERE q.item_id NOT IN (SELECT value FROM json_each(?))"
+            " ORDER BY q.first_seen_at DESC, q.item_id DESC LIMIT ?",
             (json.dumps(sorted(self._failed)), PER_PASS + 1),
         ).fetchall()
         # Search, topics and their preview need the model once vectors exist,
@@ -151,8 +154,8 @@ class EmbedLoop:
         if len(rows) <= PER_PASS:
             return self._cycle_ended()
         [backlog] = self._db.execute(
-            f"SELECT count(*) FROM items i WHERE {_WAITING}"
-            " AND i.id NOT IN (SELECT value FROM json_each(?))",
+            "SELECT count(*) FROM embed_queue"
+            " WHERE item_id NOT IN (SELECT value FROM json_each(?))",
             (json.dumps(sorted(self._failed)),),
         ).fetchone()
         return Pass(backlog=backlog, next_check=0)
