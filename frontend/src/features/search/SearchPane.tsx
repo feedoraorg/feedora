@@ -42,7 +42,7 @@ export type SearchPaneProps = {
 	className?: string;
 };
 
-/** The search view: Best match | Latest, the filters and the results with
+/** The search view: Best match | Newest, the filters and the results with
     their snippets. The filters stay while the words change. */
 export function SearchPane({ route, header, className }: SearchPaneProps) {
 	const { q } = route;

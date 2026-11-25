@@ -176,31 +176,33 @@ test("the Order menu is remembered per view, Starred has none", async ({
 		await page.getByRole("menuitemradio", { name }).click();
 	};
 	await page.goto("/");
-	// Top by default.
-	await expect(button).toHaveAccessibleName("Order: Top");
+	// Most relevant by default.
+	await expect(button).toHaveAccessibleName("Order: Most relevant");
 	expect(last()).toBe("view=stream&unread=true&order=top");
 	await button.click();
-	await expect(page.getByRole("menuitemradio", { name: "Top" })).toBeChecked();
+	await expect(
+		page.getByRole("menuitemradio", { name: "Most relevant" }),
+	).toBeChecked();
 	await expectAccessibleInBothSchemes(page);
 	await page.keyboard.press("Escape");
 
-	await choose("Latest, newest first");
+	await choose("Newest");
 	await expect.poll(last).toBe("view=stream&unread=true");
-	await choose("Latest, oldest first");
+	await choose("Oldest");
 	await expect.poll(last).toBe("view=stream&unread=true&order=oldest");
-	await expect(button).toHaveAccessibleName("Order: Latest, oldest first");
+	await expect(button).toHaveAccessibleName("Order: Oldest");
 	// The boot script's request asks for the same order.
 	await page.reload();
-	await expect(button).toHaveAccessibleName("Order: Latest, oldest first");
+	await expect(button).toHaveAccessibleName("Order: Oldest");
 	expect(requests.map(String).slice(-1)).toEqual([
 		"view=stream&unread=true&order=oldest",
 	]);
 
-	await choose("Top");
+	await choose("Most relevant");
 	await expect.poll(last).toBe("view=stream&unread=true&order=top");
 
 	await page.goto("/source/1");
-	await expect(button).toHaveAccessibleName("Order: Top");
+	await expect(button).toHaveAccessibleName("Order: Most relevant");
 	// The view's name stays in the header beside its controls.
 	await expect(page.getByRole("heading", { name: "Le Monde" })).toBeVisible();
 	await page.goto("/starred");

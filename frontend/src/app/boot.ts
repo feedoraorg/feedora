@@ -51,8 +51,8 @@ export function itemAt(pathname: string): number | null {
 	return id && Number.isSafeInteger(Number(id)) ? Number(id) : null;
 }
 
-/** A list's choices, remembered per view and device: Unread | All, Top |
-    Latest, and the direction of Latest. */
+/** A list's choices, remembered per view and device: Unread | All, Most
+    relevant | Newest | Oldest. */
 export type ListChoice = { unread: boolean; top: boolean; oldest: boolean };
 
 function viewKey(view: ListView): string {

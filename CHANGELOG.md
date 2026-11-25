@@ -16,6 +16,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 ### Changed
 
+- The Order menu of the lists now says **Most relevant**, **Newest** and **Oldest** instead of Top, "Latest, newest first" and "Latest, oldest first", and search's Latest is now **Newest**. Most relevant stays the default.
 - An article that a source brings without a date takes the publication date its own page declares, once its text is read from that page. Where it shows in the lists doesn't change.
 - The System page shows how long the server has been running, in a single unit rounded up (**Running for** 3 hours, 12 days), instead of the date it started.
 - The **Topics** heading shows its **+** (New topic) before **Suggest topics**, as the Sources heading shows **+** Add source first.

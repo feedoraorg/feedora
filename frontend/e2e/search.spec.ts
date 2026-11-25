@@ -132,7 +132,7 @@ test("results show their snippet with the matches marked", async ({ page }) => {
 	await expectAccessibleInBothSchemes(page);
 });
 
-test("the filters and Latest narrow and order the results", async ({
+test("the filters and Newest narrow and order the results", async ({
 	page,
 }) => {
 	const requests = await serveSearch(page);
@@ -140,7 +140,7 @@ test("the filters and Latest narrow and order the results", async ({
 	await page.goto("/search?q=linux");
 	await expect(results(page).getByRole("link")).toHaveCount(2);
 
-	await page.getByRole("radio", { name: "Latest" }).click();
+	await page.getByRole("radio", { name: "Newest" }).click();
 	await expect.poll(last).toBe("q=linux&order=latest");
 	await page.getByRole("button", { name: /All sources/ }).click();
 	await page.getByRole("option", { name: "LWN.net" }).click();

@@ -92,7 +92,7 @@ If the model changes, through `FEEDORA_EMBEDDING_MODEL` or a Feedora update that
 docker exec -it feedora feedora reset-embeddings
 ```
 
-To check how well Top ranks, print, for each of the last 8 weeks, how many of the stories that arrived you read among the top 10% and among all of them, and the ratio of the two (1.5x or more means Top puts what you read first):
+To check how well the Most relevant order ranks, print, for each of the last 8 weeks, how many of the stories that arrived you read among the top 10% and among all of them, and the ratio of the two (1.5x or more means Most relevant puts what you read first):
 
 ```sh
 docker exec -it feedora feedora ranking-quality
