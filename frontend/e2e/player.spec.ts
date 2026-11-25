@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import type { Digest, DigestRow } from "../src/lib/apiTypes";
 import { expectAccessibleInBothSchemes } from "./axe";
+import { mediaTitle, pressMedia, recordMediaSession } from "./mediaSession";
 import { serveMp3 } from "./mp3";
 import { serveStatus } from "./status";
 
@@ -102,6 +103,37 @@ test("an audio digest plays in the bar, across pages, from where it was left", a
 	await expect
 		.poll(async () => Number(await player.getByRole("slider").inputValue()))
 		.toBeGreaterThanOrEqual(15);
+});
+
+test("the lock screen plays, pauses and seeks the audio digest", async ({
+	page,
+}) => {
+	await recordMediaSession(page);
+	await serve(page);
+	await page.goto("/digests/5");
+	await page
+		.getByRole("region", { name: "Audio digest" })
+		.getByRole("button", { name: "Play" })
+		.click();
+	const player = page.getByRole("region", { name: "Player" });
+	await expect(player.getByRole("button", { name: "Pause" })).toBeVisible();
+	expect(await mediaTitle(page)).toBe("Le Monde · 1 day");
+
+	await pressMedia(page, "pause");
+	await expect(
+		player.getByRole("button", { name: "Play", exact: true }),
+	).toBeVisible();
+	const seek = player.getByRole("slider", { name: "Position" });
+	await pressMedia(page, "seekto", { seekTime: 20 });
+	await expect.poll(async () => Number(await seek.inputValue())).toBe(20);
+	await pressMedia(page, "seekbackward");
+	await expect.poll(async () => Number(await seek.inputValue())).toBe(5);
+	await pressMedia(page, "play");
+	await expect(player.getByRole("button", { name: "Pause" })).toBeVisible();
+
+	await player.getByRole("button", { name: "Close the player" }).click();
+	expect(await mediaTitle(page)).toBeNull();
+	expect(await page.evaluate(() => window.mediaHandlers.play)).toBeNull();
 });
 
 test("the speed is chosen from a menu and kept on the device", async ({

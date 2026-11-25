@@ -6,6 +6,7 @@ import { Link } from "../../ui/Link";
 import { Slider } from "../../ui/Slider";
 import { ListenBar } from "../listen/ListenBar";
 import { BackIcon, ForwardIcon, PauseBarsIcon, PlayIcon } from "./icons";
+import { useMediaSession } from "./mediaSession";
 import styles from "./PlayerBar.module.css";
 import { audioElement, closePlayer, type Playing } from "./player";
 import {
@@ -120,47 +121,15 @@ function DigestBar({
 	};
 
 	// The lock screen's and the headset's controls, where the browser has them.
-	const seekRef = useRef(seek);
-	seekRef.current = seek;
-	useEffect(() => {
-		if (!("mediaSession" in navigator)) return;
-		const session = navigator.mediaSession;
-		session.metadata = new MediaMetadata({ title, artist: "Feedora" });
-		const handlers: [MediaSessionAction, MediaSessionActionHandler][] = [
-			["play", () => audio.play().catch(() => {})],
-			["pause", () => audio.pause()],
-			[
-				"seekbackward",
-				(details) =>
-					seekRef.current(
-						audio.currentTime - (details.seekOffset ?? SKIP_SECONDS),
-					),
-			],
-			[
-				"seekforward",
-				(details) =>
-					seekRef.current(
-						audio.currentTime + (details.seekOffset ?? SKIP_SECONDS),
-					),
-			],
-			["seekto", (details) => seekRef.current(details.seekTime ?? 0)],
-		];
-		for (const [action, handler] of handlers) {
-			try {
-				session.setActionHandler(action, handler);
-			} catch {
-				// An action this browser doesn't know.
-			}
-		}
-		return () => {
-			session.metadata = null;
-			for (const [action] of handlers) {
-				try {
-					session.setActionHandler(action, null);
-				} catch {}
-			}
-		};
-	}, [audio, title]);
+	useMediaSession(title, {
+		play: () => audio.play().catch(() => {}),
+		pause: () => audio.pause(),
+		seekbackward: (details) =>
+			seek(audio.currentTime - (details.seekOffset ?? SKIP_SECONDS)),
+		seekforward: (details) =>
+			seek(audio.currentTime + (details.seekOffset ?? SKIP_SECONDS)),
+		seekto: (details) => seek(details.seekTime ?? 0),
+	});
 
 	const shown = Math.min(time, duration);
 	// In the order they show on a wide screen: the title, the controls, close.

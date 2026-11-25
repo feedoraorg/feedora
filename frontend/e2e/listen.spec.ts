@@ -6,6 +6,7 @@ import type {
 	ItemRow,
 } from "../src/lib/apiTypes";
 import { expectAccessibleInBothSchemes } from "./axe";
+import { mediaTitle, pressMedia, recordMediaSession } from "./mediaSession";
 import { serveMp3 } from "./mp3";
 import { spoken, stubSpeech } from "./speech";
 import { serveStatus } from "./status";
@@ -124,6 +125,37 @@ test("Listen reads a digest paragraph by paragraph, with a note for a table", as
 	expect(await page.evaluate(() => window.speaking)).toBe(false);
 	await expect(page.locator("[data-listening]")).toHaveCount(0);
 	await expect(listen).toBeFocused();
+});
+
+test("the lock screen plays, pauses and steps through Listen's paragraphs", async ({
+	page,
+}) => {
+	await recordMediaSession(page);
+	await stubSpeech(page);
+	await serve(page);
+	await openDigest(page);
+	await page.getByRole("button", { name: "Listen" }).click();
+	const player = page.getByRole("region", { name: "Player" });
+	await expect(player.getByRole("button", { name: "Pause" })).toBeVisible();
+	expect(await mediaTitle(page)).toBe("Le Monde · 1 day");
+
+	await pressMedia(page, "nexttrack");
+	await expect(page.getByRole("heading", { name: "Économie" })).toHaveAttribute(
+		"data-listening",
+	);
+	await pressMedia(page, "previoustrack");
+	await expect(
+		page.getByText("Une journée dominée par la politique."),
+	).toHaveAttribute("data-listening");
+	await pressMedia(page, "pause");
+	await expect(
+		player.getByRole("button", { name: "Play", exact: true }),
+	).toBeVisible();
+	await pressMedia(page, "play");
+	await expect(player.getByRole("button", { name: "Pause" })).toBeVisible();
+
+	await player.getByRole("button", { name: "Close the player" }).click();
+	expect(await mediaTitle(page)).toBeNull();
 });
 
 test("Listen and an audio digest replace each other", async ({ page }) => {

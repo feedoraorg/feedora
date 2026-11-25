@@ -9,6 +9,7 @@ import {
 	PlayIcon,
 	PreviousIcon,
 } from "../player/icons";
+import { useMediaSession } from "../player/mediaSession";
 import styles from "../player/PlayerBar.module.css";
 import { closePlayer, type Playing } from "../player/player";
 import { storeRate, useRate } from "../player/position";
@@ -45,30 +46,12 @@ export function ListenBar({
 
 	// The lock screen's and the headset's controls, where the browser has
 	// them for speech.
-	useEffect(() => {
-		if (!("mediaSession" in navigator)) return;
-		const session = navigator.mediaSession;
-		session.metadata = new MediaMetadata({ title, artist: "Feedora" });
-		const handlers: [MediaSessionAction, MediaSessionActionHandler][] = [
-			["play", resumeListening],
-			["pause", pauseListening],
-			["previoustrack", () => stepListening(-1)],
-			["nexttrack", () => stepListening(1)],
-		];
-		for (const [action, handler] of handlers) {
-			try {
-				session.setActionHandler(action, handler);
-			} catch {}
-		}
-		return () => {
-			session.metadata = null;
-			for (const [action] of handlers) {
-				try {
-					session.setActionHandler(action, null);
-				} catch {}
-			}
-		};
-	}, [title]);
+	useMediaSession(title, {
+		play: resumeListening,
+		pause: pauseListening,
+		previoustrack: () => stepListening(-1),
+		nexttrack: () => stepListening(1),
+	});
 	// Speech has no media element: the lock screen learns the state here.
 	useEffect(() => {
 		if ("mediaSession" in navigator)
