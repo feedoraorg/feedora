@@ -308,7 +308,7 @@ test.describe("in a French browser", () => {
 	});
 });
 
-test("List rows is kept on this device, not in the account", async ({
+test("List rows and Layout are kept on this device, not in the account", async ({
 	page,
 }) => {
 	await page.setViewportSize(DESKTOP);
@@ -327,6 +327,13 @@ test("List rows is kept on this device, not in the account", async ({
 	expect(
 		await page.evaluate(() => localStorage.getItem("feedora.compact")),
 	).toBeNull();
+
+	const layout = page.getByRole("radiogroup", { name: "Layout" });
+	await expect(layout.getByRole("radio", { name: "Split" })).toBeChecked();
+	await layout.getByRole("radio", { name: "List" }).click();
+	expect(
+		await page.evaluate(() => localStorage.getItem("feedora.listLayout")),
+	).toBe("1");
 	expect(changes).toEqual([]);
 });
 

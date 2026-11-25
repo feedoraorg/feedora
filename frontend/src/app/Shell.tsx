@@ -41,6 +41,7 @@ import { PanelLeftIcon } from "../ui/icons/icons";
 import { SkipLink } from "../ui/SkipLink";
 import { filterKey } from "./boot";
 import { useFocusMode } from "./focusMode";
+import { useListLayout } from "./listLayout";
 import { type ListRoute, type Route, routeUrl, useRoute } from "./router";
 import styles from "./Shell.module.css";
 import { ShortcutsDialog } from "./ShortcutsDialog";
@@ -193,6 +194,7 @@ function Panes({ route }: { route: Route }) {
 		"itemId" in paneRoute && paneRoute.itemId !== null,
 	);
 	const isFocused = focus?.isFocused ?? false;
+	const isListLayout = useListLayout();
 	const [isHelpOpen, setHelpOpen] = useState(false);
 	const playing = usePlaying();
 	useShortcut("help", () => setHelpOpen(true));
@@ -241,6 +243,7 @@ function Panes({ route }: { route: Route }) {
 				className={styles.panes}
 				data-reader={paneRoute.itemId === null ? "closed" : "open"}
 				data-focus={isFocused || undefined}
+				data-layout={isListLayout ? "list" : undefined}
 			>
 				{view ? (
 					<ListPane

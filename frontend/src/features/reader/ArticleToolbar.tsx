@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import {
 	type RefObject,
+	useCallback,
 	useEffect,
 	useLayoutEffect,
 	useRef,
@@ -8,6 +9,7 @@ import {
 } from "react";
 import type { Key } from "react-aria-components";
 import type { FocusMode } from "../../app/focusMode";
+import { useEscape, useListLayout } from "../../app/listLayout";
 import { goBack, type ListRoute, navigate } from "../../app/router";
 import { viewName } from "../../app/title";
 import type { Item, StateChange } from "../../lib/apiTypes";
@@ -68,8 +70,8 @@ type DiscussionProps = {
 };
 
 /** The open article's actions on a wide screen: one bar at the top, laid
-    out as the list's header: Focus first where the sidebar button is, the
-    title area, then the actions and ⋯ last. On a narrow pane, Summarize,
+    out as the list's header: Focus first where the sidebar button is (Back
+    before it in List layout), the title area, then the actions and ⋯ last. On a narrow pane, Summarize,
     Chat, Listen and Open original move into ⋯ rather than shrink. */
 export function ArticleToolbar({
 	item,
@@ -92,8 +94,20 @@ export function ArticleToolbar({
 	const bar = useRef<HTMLElement>(null);
 	const isNarrow = useNarrow(bar);
 	const actions = { onSummarize, onChat, onListen };
+	// List layout: the article took the list's place, as on a phone. Escape
+	// leaves Focus first.
+	const isListLayout = useListLayout();
+	const back = useCallback(() => goBack({ ...route, itemId: null }), [route]);
+	useEscape(isListLayout && !focus?.isFocused ? back : null);
 	return (
 		<Bar ref={bar} label={t("reader.toolbar")} className={styles.paneToolbar}>
+			{isListLayout && (
+				<IconButton
+					label={t("reader.back")}
+					icon={<ArrowLeftIcon />}
+					onPress={back}
+				/>
+			)}
 			{focus && (
 				<IconButton
 					label={t(focus.isFocused ? "reader.leaveFocus" : "reader.focus")}

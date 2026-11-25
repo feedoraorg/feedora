@@ -1845,6 +1845,64 @@ test("Focus hides the sidebar and the list, and stays on", async ({
 	await expect(list).toBeVisible();
 });
 
+test("List layout shows the list or the article, and Back returns where it was", async ({
+	page,
+	isMobile,
+}) => {
+	test.skip(isMobile, "the phone shows one pane at a time");
+	await page.setViewportSize({ width: 1600, height: 800 });
+	await page.addInitScript(() =>
+		localStorage.setItem("feedora.listLayout", "1"),
+	);
+	const items = Array.from({ length: 40 }, (_, i) =>
+		item(i + 1, { title: `Article ${i + 1}` }),
+	);
+	await serveItems(page, items);
+	await page.goto("/");
+	const list = page.getByRole("region", { name: "Articles" });
+	const nav = page.getByRole("navigation", { name: "Sources and views" });
+	await expect(list.getByRole("link")).toHaveCount(40);
+	await expect(reader(page)).toBeHidden();
+	// The rows are capped at a readable width, 64rem.
+	const rowWidth = (await list.getByRole("link").first().boundingBox())?.width;
+	expect(rowWidth).toBe(1024);
+
+	await list.evaluate((pane) => {
+		pane.scrollTop = 600;
+	});
+	await list.getByRole("link", { name: /Article 20 / }).click();
+	await expect(page).toHaveURL("/item/20");
+	await expect(list).toBeHidden();
+	await expect(nav).toBeVisible();
+	const back = toolbar(page).getByRole("button", { name: "Back to the list" });
+	await expect(back).toBeVisible();
+	await expect(toolbar(page).getByRole("button").first()).toHaveAccessibleName(
+		"Back to the list",
+	);
+	await expectAccessibleInBothSchemes(page);
+
+	// Next replaces the article; Escape returns to the list where it was.
+	await toolbar(page).getByRole("button", { name: "Next article" }).click();
+	await expect(page).toHaveURL("/item/21");
+	await reader(page).click({ position: { x: 600, y: 400 } });
+	await page.keyboard.press("Escape");
+	await expect(page).toHaveURL("/");
+	await expect(reader(page)).toBeHidden();
+	await expect(list).toBeVisible();
+	expect(await list.evaluate((pane) => pane.scrollTop)).toBe(600);
+
+	// Escape leaves Focus first; Back returns too.
+	await list.getByRole("link", { name: /Article 20 / }).click();
+	await page.keyboard.press("f");
+	await expect(nav).toBeHidden();
+	await page.keyboard.press("Escape");
+	await expect(nav).toBeVisible();
+	await expect(page).toHaveURL("/item/20");
+	await back.click();
+	await expect(page).toHaveURL("/");
+	await expect(list).toBeVisible();
+});
+
 test("Previous and Next work on an article opened by its URL", async ({
 	page,
 	isMobile,

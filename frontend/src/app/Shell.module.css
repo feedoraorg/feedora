@@ -120,6 +120,30 @@
 	border-inline-end: none;
 }
 
+/* List layout (listLayout.ts): the list or the open article, one at a time,
+   from 768 px; the rows are capped at a readable width. With an article
+   open, the list stays laid out at its width, out of sight and reach, so
+   that Back finds it scrolled where it was. */
+.panes[data-layout="list"] {
+	position: relative;
+	grid-template-columns: minmax(0, 1fr);
+
+	& > .list {
+		padding-inline: max(0px, (100% - 64rem) / 2);
+		border-inline-end: none;
+	}
+}
+
+.panes[data-layout="list"][data-reader="closed"] > .reader {
+	display: none;
+}
+
+.panes[data-layout="list"][data-reader="open"] > .list {
+	position: absolute;
+	inset: 0;
+	visibility: hidden;
+}
+
 /* On a phone the open reader fills the screen, so Chrome scrolls it as the
    page itself and reads overscroll-behavior from the document. */
 :root:has(.panes[data-reader="open"]) {
