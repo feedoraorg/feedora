@@ -99,7 +99,7 @@ export function play(next: Extract<Playing, { kind: "digest" }>): void {
 }
 
 /** Shows Listen for `next` in the bar, in place of what plays: the bar
-    (features/listen/ListenBar) loads Listen and reads it. */
+    (features/listen/controls) loads Listen and reads it. */
 export function listen(
 	next: Omit<Extract<Playing, { kind: "listen" }>, "kind" | "press">,
 ): void {

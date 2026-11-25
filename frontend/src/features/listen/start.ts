@@ -1,7 +1,7 @@
 import { listen } from "../player/player";
 
 /** Starts Listen from the code the app loads first: the player bar shows
-    it, and loads the rest of Listen (./ListenBar, ./listen), which reads.
+    it, and loads the rest of Listen (./controls, ./listen), which reads.
     A silent utterance, spoken within the press, lets the browsers that
     speak only from a user's gesture speak once it has loaded. */
 

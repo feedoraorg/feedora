@@ -1,10 +1,11 @@
+import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import { t } from "../../lib/i18n";
 import { IconButton } from "../../ui/IconButton";
 import { XIcon } from "../../ui/icons/icons";
 import { Link } from "../../ui/Link";
 import { Slider } from "../../ui/Slider";
-import { ListenBar } from "../listen/ListenBar";
+import { useListenControls } from "../listen/controls";
 import { BackIcon, ForwardIcon, PauseBarsIcon, PlayIcon } from "./icons";
 import { useMediaSession } from "./mediaSession";
 import styles from "./PlayerBar.module.css";
@@ -32,20 +33,120 @@ export function PlayerBar({ playing }: PlayerBarProps) {
 	);
 }
 
-/** An audio digest, in the app's one audio element (./player): play/pause,
-    a seek bar, ±15 s, speed, the digest's title and close, and the lock
-    screen's controls. The position is kept on this device, every 15 s and
-    on pause. */
-function DigestBar({
-	playing,
-}: {
-	playing: Extract<Playing, { kind: "digest" }>;
-}) {
+function DigestBar({ playing }: { playing: DigestPlaying }) {
+	return <Bar {...useDigestControls(playing)} />;
+}
+
+function ListenBar({ playing }: { playing: ListenPlaying }) {
+	return <Bar {...useListenControls(playing)} />;
+}
+
+type DigestPlaying = Extract<Playing, { kind: "digest" }>;
+type ListenPlaying = Extract<Playing, { kind: "listen" }>;
+
+/** A step back or forward: by 15 s, or by a paragraph. */
+type Step = {
+	label: string;
+	icon: ReactNode;
+	onPress: () => void;
+	isDisabled?: boolean;
+};
+
+/** What the bar shows and does, from what plays. */
+export type Controls = {
+	title: string;
+	href: string;
+	paused: boolean;
+	onToggle: () => void;
+	back: Step;
+	forward: Step;
+	/** Where it is: the time, or the paragraph. Nothing to move through
+	    (an unknown length, a single paragraph) disables it. */
+	position: {
+		value: number;
+		max: number;
+		/** The labels before and after the slider. */
+		start: string;
+		end: string;
+		/** What a screen reader says, such as "3:12 of 11:30". */
+		valueText: string;
+		onChange: (value: number) => void;
+	};
+	/** Shown beside the title when it can't play. */
+	problem?: string | null;
+};
+
+/** The one bar (architecture §12): the title and a problem, then play or
+    pause, back, the position, forward and speed, then close; in the same
+    places whatever plays. */
+export function Bar({
+	title,
+	href,
+	paused,
+	onToggle,
+	back,
+	forward,
+	position,
+	problem,
+}: Controls) {
+	const rate = useRate();
+	const idle = position.max === 0;
+	// In the order they show on a wide screen: the title, the controls, close.
+	return (
+		<section className={styles.bar} aria-label={t("player.label")}>
+			<div className={styles.top}>
+				<Link href={href} className={styles.title}>
+					{title}
+				</Link>
+				{problem && (
+					<span className={styles.failed} role="alert">
+						{problem}
+					</span>
+				)}
+			</div>
+			<div className={styles.controls}>
+				<IconButton
+					label={t(paused ? "player.play" : "player.pause")}
+					icon={paused ? <PlayIcon /> : <PauseBarsIcon />}
+					onPress={onToggle}
+				/>
+				<IconButton {...back} />
+				<span className={styles.time} aria-hidden>
+					{position.start}
+				</span>
+				<Slider
+					label={t("player.seek")}
+					value={position.value}
+					max={position.max}
+					isDisabled={idle}
+					valueText={position.valueText}
+					onChange={position.onChange}
+				/>
+				<span className={styles.time} aria-hidden>
+					{position.end}
+				</span>
+				<IconButton {...forward} />
+				<SpeedMenu rate={rate} onChange={storeRate} />
+			</div>
+			<div className={styles.close}>
+				<IconButton
+					label={t("player.close")}
+					icon={<XIcon />}
+					onPress={closePlayer}
+				/>
+			</div>
+		</section>
+	);
+}
+
+/** An audio digest, in the app's one audio element (./player): ±15 s and
+    the time, and the lock screen's play, pause and seeking. The position
+    is kept on this device, every 15 s and on pause. */
+function useDigestControls(playing: DigestPlaying): Controls {
 	const audio = audioElement();
 	const [paused, setPaused] = useState(audio.paused);
 	const [time, setTime] = useState(audio.currentTime);
 	const [duration, setDuration] = useState(known(audio.duration));
-	const rate = useRate();
 	const [failed, setFailed] = useState(false);
 	const saved = useRef(audio.currentTime);
 	const { id, title } = playing;
@@ -120,7 +221,6 @@ function DigestBar({
 		else audio.pause();
 	};
 
-	// The lock screen's and the headset's controls, where the browser has them.
 	useMediaSession(title, {
 		play: () => audio.play().catch(() => {}),
 		pause: () => audio.pause(),
@@ -132,65 +232,36 @@ function DigestBar({
 	});
 
 	const shown = Math.min(time, duration);
-	// In the order they show on a wide screen: the title, the controls, close.
-	return (
-		<section className={styles.bar} aria-label={t("player.label")}>
-			<div className={styles.top}>
-				<Link href={`/digests/${id}`} className={styles.title}>
-					{title}
-				</Link>
-				{failed && (
-					<span className={styles.failed} role="alert">
-						{t("player.failed")}
-					</span>
-				)}
-			</div>
-			<div className={styles.controls}>
-				<IconButton
-					label={t(paused ? "player.play" : "player.pause")}
-					icon={paused ? <PlayIcon /> : <PauseBarsIcon />}
-					onPress={toggle}
-				/>
-				<IconButton
-					label={t("player.back")}
-					icon={<BackIcon />}
-					isDisabled={duration === 0}
-					onPress={() => seek(audio.currentTime - SKIP_SECONDS)}
-				/>
-				<span className={styles.time} aria-hidden>
-					{timeLabel(shown)}
-				</span>
-				<Slider
-					label={t("player.seek")}
-					value={shown}
-					max={duration}
-					isDisabled={duration === 0}
-					valueText={t("player.position", {
-						time: timeLabel(shown),
-						total: timeLabel(duration),
-					})}
-					onChange={seek}
-				/>
-				<span className={styles.time} aria-hidden>
-					{timeLabel(duration)}
-				</span>
-				<IconButton
-					label={t("player.forward")}
-					icon={<ForwardIcon />}
-					isDisabled={duration === 0}
-					onPress={() => seek(audio.currentTime + SKIP_SECONDS)}
-				/>
-				<SpeedMenu rate={rate} onChange={storeRate} />
-			</div>
-			<div className={styles.close}>
-				<IconButton
-					label={t("player.close")}
-					icon={<XIcon />}
-					onPress={closePlayer}
-				/>
-			</div>
-		</section>
-	);
+	return {
+		title,
+		href: `/digests/${id}`,
+		paused,
+		onToggle: toggle,
+		back: {
+			label: t("player.back"),
+			icon: <BackIcon />,
+			onPress: () => seek(audio.currentTime - SKIP_SECONDS),
+			isDisabled: duration === 0,
+		},
+		forward: {
+			label: t("player.forward"),
+			icon: <ForwardIcon />,
+			onPress: () => seek(audio.currentTime + SKIP_SECONDS),
+			isDisabled: duration === 0,
+		},
+		position: {
+			value: shown,
+			max: duration,
+			start: timeLabel(shown),
+			end: timeLabel(duration),
+			valueText: t("player.position", {
+				time: timeLabel(shown),
+				total: timeLabel(duration),
+			}),
+			onChange: seek,
+		},
+		problem: failed ? t("player.failed") : null,
+	};
 }
 
 /** A length, 0 while unknown. */

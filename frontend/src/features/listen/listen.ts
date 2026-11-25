@@ -9,7 +9,7 @@ import { voiceFor } from "./voices";
     utterance per paragraph part, highlighting the paragraph it reads.
     Nothing reaches the server; only the voices (./voices) and the
     player's speed are kept. The text is the element marked `data-listen={key}`; the
-    player bar (./ListenBar) starts it and shows what reads. Pausing cancels, and play starts the
+    player bar (./controls) starts it and shows what reads. Pausing cancels, and play starts the
     paragraph again: pause() and resume() don't work on every phone. */
 
 export type Listening = {
@@ -30,6 +30,9 @@ let speaking: SpeechSynthesisUtterance | null = null;
 // cancelled before, which some browsers fire at once and others later, are
 // ignored.
 let generation = 0;
+// A paragraph chosen on the slider, read once it stops moving.
+let seeking: ReturnType<typeof setTimeout> | undefined;
+const SEEK_DELAY_MS = 250;
 const listeners = new Set<() => void>();
 
 function set(next: Listening | null) {
@@ -82,6 +85,7 @@ function notes() {
     unless `cancel` is false. */
 function quiet(cancel = true) {
 	generation += 1;
+	clearTimeout(seeking);
 	if (speaking) speaking.onend = speaking.onerror = null;
 	speaking = null;
 	// Only when needed: some browsers drop what is spoken right after it.
@@ -148,6 +152,21 @@ export function stepListening(by: number) {
 	if (!state) return;
 	const index = Math.min(Math.max(state.index + by, 0), read.length - 1);
 	speak(index, 0);
+}
+
+/** Goes to paragraph `index`, as the bar's slider moves: highlighted at
+    once, read once the slider has stopped for a moment, so a drag doesn't
+    start an utterance at each step. Paused, it stays paused there, and
+    play reads from it. */
+export function seekListening(index: number) {
+	if (!state) return;
+	const to = Math.min(Math.max(index, 0), read.length - 1);
+	const reading = !state.paused;
+	quiet();
+	part = 0;
+	set({ ...state, index: to });
+	highlight(to);
+	if (reading) seeking = setTimeout(() => speak(to, 0), SEEK_DELAY_MS);
 }
 
 // A new rate, from the bar, reads the current part again at it,

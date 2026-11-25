@@ -16,6 +16,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 ### Changed
 
+- The player bar looks and works the same for an audio digest and for Listen: play/pause, back, a position slider, forward and speed, in the same places. In Listen, back and forward go to the previous and next paragraph, and the slider moves through the paragraphs (its labels show the paragraph and the count); a paragraph chosen on it is highlighted at once and read once you let go, or stays waiting while paused.
 - One playback speed for everything you listen to: the speed chosen in the player bar applies to audio digests and to Listen alike. Settings > Audio no longer has its own speed slider; a device voice's **Preview** plays at the player's speed. A speed set only for Listen before is not kept.
 - **Starred** no longer shows a star on each row, since every article there is starred. An article you unstar (in the reader, with `s` or by a swipe) leaves Starred at once, without a refresh; the open article stays in the list until you move on, so Previous and Next keep their place, and Undo brings it back.
 - Every list has the same header at every width: **Unread | All**, the Order menu and a **⋯** menu holding **Mark all as read** and the view's own action (Source details, Edit topic, Edit search). A wide list no longer shows them as separate icons. A source's list no longer offers **Write digest**: digests are written from **Digests > New digest**, which can pick any source.
