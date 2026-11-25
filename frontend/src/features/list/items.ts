@@ -16,8 +16,9 @@ export function itemKey(id: number) {
 export type ItemPatch = Partial<Pick<Item, "read" | "starred" | "feedback">>;
 
 /** Changes an article's state wherever it is loaded: in every list, where its
-    row stays in place (a read row is dimmed until the next refresh), and in
-    the reader. Other rows keep their objects, so only its row re-renders. */
+    row stays in place (a read row is dimmed until the next refresh; Starred
+    hides an unstarred one, starredPages()), and in the reader. Other rows
+    keep their objects, so only its row re-renders. */
 export function patchItem(
 	queryClient: QueryClient,
 	id: number,
@@ -61,6 +62,22 @@ export function patchItems(
 			(item) => item && { ...item, ...patch },
 		);
 	}
+}
+
+/** The rows Starred shows: an article unstarred since the list loaded
+    leaves it at once, unless it is the open one, which stays until the
+    reader moves on so that Previous and Next keep their place. The cached
+    pages keep every row, so Undo brings one back in place. The same pages
+    come back while nothing is unstarred. */
+export function starredPages<
+	T extends { items: { id: number; starred: boolean }[] },
+>(pages: readonly T[], open: number | null): readonly T[] {
+	const kept = (item: { id: number; starred: boolean }) =>
+		item.starred || item.id === open;
+	if (pages.every((page) => page.items.every(kept))) return pages;
+	return pages.map((page) =>
+		page.items.every(kept) ? page : { ...page, items: page.items.filter(kept) },
+	);
 }
 
 /** Whether reloading the query would move rows under the user: a loaded

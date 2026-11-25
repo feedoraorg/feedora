@@ -117,6 +117,31 @@ test("swiping a row left toggles the star; z undoes it", async ({ page }) => {
 	await expect(page).toHaveURL("/");
 });
 
+test("a row unstarred by a swipe leaves Starred; Undo brings it back", async ({
+	page,
+}) => {
+	const changes = await serveRows(page, [
+		row(1, { starred: true }),
+		row(2, { starred: true }),
+	]);
+	await page.goto("/starred");
+	const link = rowLink(page, "Article 1");
+	// Every row of Starred is starred: none shows the star.
+	await expect(link).not.toHaveAccessibleName(/ Starred$/);
+	await drag(page, link, -200);
+	const toast = page.getByRole("alertdialog");
+	await expect(toast).toContainText("Removed the star");
+	await expect(link).toHaveCount(0);
+	await toast.getByRole("button", { name: "Undo" }).click();
+	await expect(
+		page.getByRole("region", { name: "Articles" }).getByRole("link"),
+	).toHaveText([/^Article 1/, /^Article 2/]);
+	expect(changes).toEqual([
+		[1, { starred: false }],
+		[1, { starred: true }],
+	]);
+});
+
 test("a short swipe slides back and does nothing", async ({ page }) => {
 	const changes = await serveRows(page, [row(1)]);
 	await page.goto("/");

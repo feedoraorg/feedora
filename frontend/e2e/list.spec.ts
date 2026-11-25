@@ -80,7 +80,12 @@ async function serveList(
 		(route) => {
 			const query = new URL(route.request().url()).searchParams;
 			requests.push(query);
-			return route.fulfill({ json: answer(query) });
+			const json = answer(query);
+			// As on the server, Starred lists starred articles only.
+			if (query.get("view") === "starred") {
+				json.items = json.items.map((item) => ({ ...item, starred: true }));
+			}
+			return route.fulfill({ json });
 		},
 	);
 	return requests;

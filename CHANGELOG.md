@@ -16,6 +16,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 ### Changed
 
+- **Starred** no longer shows a star on each row, since every article there is starred. An article you unstar (in the reader, with `s` or by a swipe) leaves Starred at once, without a refresh; the open article stays in the list until you move on, so Previous and Next keep their place, and Undo brings it back.
 - Every list has the same header at every width: **Unread | All**, the Order menu and a **⋯** menu holding **Mark all as read** and the view's own action (Source details, Edit topic, Edit search). A wide list no longer shows them as separate icons. A source's list no longer offers **Write digest**: digests are written from **Digests > New digest**, which can pick any source.
 - Search uses the same Order menu (**Most relevant**, **Newest**) instead of its Best match | Newest toggle, and **Save search** moved into its **⋯** menu. **New digest** is a **+** button at every width.
 - The Order menu of the lists now says **Most relevant**, **Newest** and **Oldest** instead of Top, "Latest, newest first" and "Latest, oldest first", and search's Latest is now **Newest**. Most relevant stays the default.

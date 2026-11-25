@@ -23,7 +23,7 @@ import { openStep, type Step } from "../reader/step";
 import { isNetworkError, setStatusSince } from "../status/status";
 import styles from "./ItemList.module.css";
 import { ItemRow } from "./ItemRow";
-import { itemsKey, stepTo } from "./items";
+import { itemsKey, starredPages, stepTo } from "./items";
 import { showList } from "./shownList";
 import { useSwipeActions } from "./swipe";
 
@@ -99,6 +99,7 @@ export function ItemList({
 			empty={empty}
 			timeZone={timeZone}
 			scrollRoot={scrollRoot}
+			isStarred={view.view === "starred"}
 		/>
 	);
 }
@@ -114,12 +115,27 @@ export type RowsProps = {
 	timeZone: string;
 	/** The pane that scrolls the rows. */
 	scrollRoot: RefObject<HTMLElement | null>;
+	/** Starred: its rows show no star, and unstarred ones leave it
+	    (starredPages()). */
+	isStarred?: boolean;
 };
 
 /** The rows of a paged query, with the next page loading as the end comes
     near, and the list's shortcuts. */
-export function Rows({ route, query, empty, timeZone, scrollRoot }: RowsProps) {
+export function Rows({
+	route,
+	query,
+	empty,
+	timeZone,
+	scrollRoot,
+	isStarred = false,
+}: RowsProps) {
 	const { data, hasNextPage, isFetching, fetchNextPage } = query;
+	const open = route.itemId;
+	const pages = useMemo(
+		() => (data && isStarred ? starredPages(data.pages, open) : data?.pages),
+		[data, isStarred, open],
+	);
 	// A failed page waits for Try again. Nothing loads while Refresh reloads
 	// the first page, which a next page would cancel.
 	const canLoadMore = hasNextPage && !query.isFetchNextPageError && !isFetching;
@@ -127,8 +143,8 @@ export function Rows({ route, query, empty, timeZone, scrollRoot }: RowsProps) {
 	const onSwipe = useSwipeActions();
 	const end = useRef<HTMLDivElement>(null);
 	const rows = useRef<HTMLOListElement>(null);
-	useListShortcuts(route, data?.pages, rows);
-	useShowList(data?.pages, canLoadMore ? fetchNextPage : null);
+	useListShortcuts(route, pages, rows);
+	useShowList(pages, canLoadMore ? fetchNextPage : null);
 
 	useEffect(() => {
 		const target = end.current;
@@ -144,7 +160,7 @@ export function Rows({ route, query, empty, timeZone, scrollRoot }: RowsProps) {
 		return () => observer.disconnect();
 	}, [canLoadMore, fetchNextPage, scrollRoot]);
 
-	if (!data) {
+	if (!pages) {
 		// A lost connection shows its banner and reloads the list once back.
 		return query.isError && !isNetworkError(query.error) ? (
 			<p role="alert" className={styles.empty}>
@@ -152,8 +168,9 @@ export function Rows({ route, query, empty, timeZone, scrollRoot }: RowsProps) {
 			</p>
 		) : null;
 	}
-	const items = data.pages.flatMap((page) => page.items);
-	if (items.length === 0) return empty;
+	const items = pages.flatMap((page) => page.items);
+	// Starred may hide every loaded row: the end still loads the next page.
+	if (items.length === 0 && !hasNextPage) return empty;
 	return (
 		<>
 			<ol ref={rows} className={styles.items}>
@@ -166,6 +183,7 @@ export function Rows({ route, query, empty, timeZone, scrollRoot }: RowsProps) {
 						now={now}
 						timeZone={timeZone}
 						onSwipe={onSwipe}
+						showsStar={!isStarred}
 					/>
 				))}
 			</ol>

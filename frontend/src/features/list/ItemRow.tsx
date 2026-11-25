@@ -21,6 +21,9 @@ export type ItemRowProps = {
 	timeZone: string;
 	/** What a touch swipe does to the article (features/list/swipe.ts). */
 	onSwipe?: (id: number, action: SwipeAction) => void;
+	/** Whether a starred row shows its star: not in Starred, where every
+	    row is starred. */
+	showsStar?: boolean;
 };
 
 /** One article of the list. Memoized: patching an article re-renders only
@@ -32,6 +35,7 @@ export const ItemRow = memo(function ItemRow({
 	now,
 	timeZone,
 	onSwipe,
+	showsStar = true,
 }: ItemRowProps) {
 	const { locale } = useLocale();
 	const [source] = item.sources;
@@ -92,7 +96,7 @@ export const ItemRow = memo(function ItemRow({
 							{t(`list.label.${item.label}`)}
 						</span>
 					)}
-					{item.starred && (
+					{showsStar && item.starred && (
 						<span
 							role="img"
 							aria-label={t("list.starred")}

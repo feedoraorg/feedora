@@ -1117,6 +1117,45 @@ test("beside the list on a narrow tablet, the toolbar fits the reader", async ({
 	).toBe(0);
 });
 
+test("an article unstarred in the reader leaves Starred once the reader moves on", async ({
+	page,
+	isMobile,
+}) => {
+	const changes = await serveItems(page, [
+		item(1, { title: "First", starred: true }),
+		item(2, { title: "Second", starred: true }),
+	]);
+	await page.goto("/starred");
+	const list = page.getByRole("region", { name: "Articles" });
+	const rows = list.getByRole("link");
+	await rows.first().click();
+	await expect(reader(page).getByRole("heading", { level: 2 })).toHaveText(
+		"First",
+	);
+	// Starred rows show no star: every one of them is starred.
+	await expect(list.getByRole("img", { name: "Starred" })).toHaveCount(0);
+	const star = page.getByRole("button", { name: "Star", exact: true });
+	await star.click();
+	await expect(star).toHaveAttribute("aria-pressed", "false");
+	if (!isMobile) {
+		// The open article keeps its row, so Previous and Next keep their place.
+		await expect(rows).toHaveText([/^First/, /^Second/]);
+	}
+	await page.getByRole("button", { name: "Next article" }).click();
+	await expect(reader(page).getByRole("heading", { level: 2 })).toHaveText(
+		"Second",
+	);
+	if (!isMobile) await expect(rows).toHaveText([/^Second/]);
+	await expect(
+		page.getByRole("button", { name: "Previous article" }),
+	).toBeDisabled();
+	// Back returns to the list, without the unstarred article.
+	await page.goBack();
+	await expect(page).toHaveURL("/starred");
+	await expect(rows).toHaveText([/^Second/]);
+	expect(changes).toContainEqual([1, { starred: false }]);
+});
+
 test("Starred shows no unread articles left", async ({ page }) => {
 	await serveItems(page, [item(1, { title: "First", starred: true })]);
 	await page.goto("/starred/item/1");
