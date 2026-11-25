@@ -34,6 +34,7 @@ import { useTopics } from "../features/topics/topics";
 import { t } from "../lib/i18n";
 import { whenIdle } from "../lib/idle";
 import { useShortcut } from "../lib/shortcuts";
+import { Bar } from "../ui/Bar";
 import { Drawer } from "../ui/Drawer";
 import { IconButton } from "../ui/IconButton";
 import { PanelLeftIcon } from "../ui/icons/icons";
@@ -201,7 +202,7 @@ function Panes({ route }: { route: Route }) {
 
 	// `back`, on a phone, replaces the sidebar button.
 	const header = (controls?: ReactNode, back?: ReactNode) => (
-		<header
+		<Bar
 			ref={sidebar.headerRef}
 			className={styles.header}
 			data-back={back ? "" : undefined}
@@ -222,7 +223,7 @@ function Panes({ route }: { route: Route }) {
 				</h1>
 			)}
 			{controls && <div className={styles.controls}>{controls}</div>}
-		</header>
+		</Bar>
 	);
 
 	let content: ReactNode;

@@ -9,6 +9,7 @@ import { plural, t } from "../../lib/i18n";
 import { useMediaQuery } from "../../lib/media";
 import { formatDate } from "../../lib/time";
 import { type StreamRun, useChatStream } from "../../lib/useChatStream";
+import { Bar } from "../../ui/Bar";
 import { Button } from "../../ui/Button";
 import { Dialog, DialogActions } from "../../ui/Dialog";
 import { IconButton } from "../../ui/IconButton";
@@ -22,7 +23,6 @@ import {
 import { Link } from "../../ui/Link";
 import { Menu, MenuItem, MenuTrigger } from "../../ui/Menu";
 import { Select } from "../../ui/Select";
-import { Toolbar } from "../../ui/Toolbar";
 import { showToast } from "../../ui/toasts";
 import { formatUsd } from "../ai/usage";
 import list from "../list/ItemList.module.css";
@@ -179,7 +179,7 @@ export function DigestsPage({
 					<WritingView choice={writing} run={run} onStop={stop} />
 				) : (
 					<>
-						<div className={reader.toolbar} />
+						<Bar />
 						<p className={`${reader.content} ${reader.empty}`}>
 							{t("digests.select")}
 						</p>
@@ -230,11 +230,11 @@ function WritingView({
 	const scope = useScope(choice);
 	return (
 		<>
-			<Toolbar label={t("reader.toolbar")} className={reader.toolbar}>
+			<Bar label={t("reader.toolbar")}>
 				{run.status === "streaming" && (
 					<Button onPress={onStop}>{t("digests.stop")}</Button>
 				)}
-			</Toolbar>
+			</Bar>
 			<article className={reader.article} aria-label={scopeLabel(scope)}>
 				<h2 className={styles.title}>{scopeLabel(scope)}</h2>
 				{run.status === "failed" ? (
@@ -559,7 +559,7 @@ function DigestView({ id }: { id: number }) {
 	const markLabel = plural("digests.markRead", unread);
 	return (
 		<>
-			<Toolbar label={t("reader.toolbar")} className={reader.toolbar}>
+			<Bar label={t("reader.toolbar")}>
 				{isPhone && (
 					<IconButton
 						label={t("digests.all")}
@@ -600,7 +600,7 @@ function DigestView({ id }: { id: number }) {
 						<MenuItem id="delete">{t("digests.delete")}</MenuItem>
 					</Menu>
 				</MenuTrigger>
-			</Toolbar>
+			</Bar>
 			{digest.isError && (
 				<p role="alert" className={`${reader.content} ${reader.empty}`}>
 					{digest.error.message}

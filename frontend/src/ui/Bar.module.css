@@ -1,0 +1,33 @@
+/* Every bar of the app (Bar.tsx): one height, and 8 px from each edge to
+   its first and last control, as the player bar. Its controls are 4 px
+   apart unless the caller sets --bar-gap. */
+.bar {
+	display: flex;
+	align-items: center;
+	gap: var(--bar-gap, var(--space-1));
+	block-size: var(--bar-height);
+	padding-inline: var(--space-2);
+	background: var(--color-bg);
+}
+
+/* At the top of its pane, staying in view while the pane scrolls. */
+.top {
+	position: sticky;
+	inset-block-start: 0;
+	z-index: 1;
+	border-block-end: 1px solid var(--color-border);
+}
+
+/* Across the phone's bottom: its first and last buttons under the top
+   bar's, the edges narrowing where 8 buttons of 44 px leave no room: they
+   fit a 360 px screen only without gaps. */
+.bottom {
+	justify-content: space-between;
+	gap: 0;
+	padding-inline: clamp(
+		0px,
+		(100% - 8 * var(--hit-target)) /
+		2,
+		var(--space-2)
+	);
+}

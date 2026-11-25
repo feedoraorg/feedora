@@ -25,6 +25,7 @@ import { useMediaQuery } from "../../lib/media";
 import { sendReadingTime, startReadingTimer } from "../../lib/readingTimer";
 import { useShortcut } from "../../lib/shortcuts";
 import { articleTime, formatDate, readingMinutes } from "../../lib/time";
+import { Bar } from "../../ui/Bar";
 import { ImageViewer } from "../../ui/ImageViewer";
 import { Link } from "../../ui/Link";
 import { itemKey, patchItems } from "../list/items";
@@ -314,7 +315,7 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 			</p>
 		) : (
 			// The toolbar's place, so that nothing moves once the article loads.
-			<div className={styles.toolbar} />
+			<Bar />
 		);
 	}
 	const [first, ...others] = item.sources;

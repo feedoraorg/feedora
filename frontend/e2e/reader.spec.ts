@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import type { Item, ItemRow, Source } from "../src/lib/apiTypes";
 import { expectAccessibleInBothSchemes } from "./axe";
 import { settled } from "./settled";
@@ -1165,6 +1165,37 @@ test("Starred shows no unread articles left", async ({ page }) => {
 	await expect(reader(page).getByText(/ left$|All read/)).toHaveCount(0);
 });
 
+test("every bar keeps its buttons 8 px from its edges", async ({
+	page,
+	isMobile,
+}) => {
+	test.skip(isMobile, "the phone's bars line up in their own test");
+	await serveItems(page, [item(1)]);
+	await page.goto("/item/1");
+	const list = page.getByRole("region", { name: "Articles" });
+	const bars = [
+		{
+			bar: list.locator("header"),
+			first: list.getByRole("button", { name: "Hide sidebar" }),
+			last: list.getByRole("button", { name: "List actions" }),
+		},
+		{
+			bar: toolbar(page),
+			first: toolbar(page).getByRole("button", { name: "Previous article" }),
+			last: toolbar(page).getByRole("button", { name: "Focus" }),
+		},
+	];
+	for (const { bar, first, last } of bars) {
+		const [b, f, l] = await Promise.all(
+			[bar, first, last].map((locator) => locator.boundingBox()),
+		);
+		if (!b || !f || !l) throw new Error("not laid out");
+		expect(f.x - b.x).toBe(8);
+		expect(b.x + b.width - (l.x + l.width)).toBe(8);
+		expect(b.height).toBe(52);
+	}
+});
+
 test.describe("on the phone", () => {
 	test.skip(({ isMobile }) => !isMobile, "the phone's bars");
 
@@ -1250,6 +1281,58 @@ test.describe("on the phone", () => {
 			.toBe(0);
 		await expect(toTop).toBeHidden();
 		await expect(left).toHaveCSS("opacity", "1");
+	});
+
+	test("the bars are one height, and their buttons line up with the list's", async ({
+		page,
+	}) => {
+		await serveItems(page, [item(1), item(2, { title: "Second" })]);
+		await page.goto("/");
+		const box = async (locator: Locator) => {
+			const found = await locator.boundingBox();
+			if (!found) throw new Error("not laid out");
+			return found;
+		};
+		const header = page.getByRole("region", { name: "Articles" });
+		const sidebar = await box(
+			header.getByRole("button", { name: "Show sidebar" }),
+		);
+		const listMore = await box(
+			header.getByRole("button", { name: "List actions" }),
+		);
+		await header.getByRole("link", { name: /Second/ }).click();
+		const top = reader(page).getByRole("toolbar", { name: "Article options" });
+		const bottom = toolbar(page);
+		await expect(top).toBeVisible();
+		const back = await box(
+			top.getByRole("button", { name: "Back to the list" }),
+		);
+		const more = await box(top.getByRole("button", { name: "More actions" }));
+		const previous = await box(
+			bottom.getByRole("button", { name: "Previous article" }),
+		);
+		const next = await box(
+			bottom.getByRole("button", { name: "Next article" }),
+		);
+		// Back takes the sidebar button's place, ⋯ the list's ⋯.
+		expect(back.x).toBe(sidebar.x);
+		expect(more.x + more.width).toBe(listMore.x + listMore.width);
+		// Previous sits under Back and Next under ⋯, 8 px from the edges.
+		expect(back.x).toBe(8);
+		expect(previous.x).toBe(back.x);
+		expect(next.x + next.width).toBe(more.x + more.width);
+		expect((await box(top)).height).toBe(52);
+		expect((await box(bottom)).height).toBe(52);
+		// The 8 buttons of 44 px still fit a 360 px screen, 4 px from its edges.
+		await page.setViewportSize({ width: 360, height: 740 });
+		await expect
+			.poll(async () => {
+				const last = await box(
+					bottom.getByRole("button", { name: "Next article" }),
+				);
+				return last.x + last.width;
+			})
+			.toBe(356);
 	});
 
 	test("Next and Previous keep the focus and announce the title", async ({

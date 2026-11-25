@@ -46,19 +46,10 @@
 	grid-template-columns: minmax(0, 1fr);
 }
 
-/* The top of the list pane or the page: the sidebar button and the view's
-   name, at a fixed height so that nothing below moves, staying in view. */
+/* The top of the list pane or the page (ui/Bar): the sidebar button and the
+   view's name, then its controls. */
 .header {
-	position: sticky;
-	inset-block-start: 0;
-	z-index: 1;
-	background: var(--color-bg);
-	display: flex;
-	align-items: center;
-	gap: var(--space-2);
-	block-size: var(--bar-height);
-	padding-inline: var(--space-2) var(--space-4);
-	border-block-end: 1px solid var(--color-border);
+	--bar-gap: var(--space-2);
 	/* A narrow header sets its title smaller (below). */
 	container-type: inline-size;
 }

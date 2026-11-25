@@ -7,6 +7,7 @@ import { viewName } from "../../app/title";
 import type { Item, StateChange } from "../../lib/apiTypes";
 import { plural, t } from "../../lib/i18n";
 import { useShortcut } from "../../lib/shortcuts";
+import { Bar } from "../../ui/Bar";
 import { PlainButton } from "../../ui/Button";
 import { IconButton, IconLink, IconToggle } from "../../ui/IconButton";
 import {
@@ -25,7 +26,6 @@ import {
 	ThumbsUpIcon,
 } from "../../ui/icons/icons";
 import { Menu, MenuItem, MenuSeparator, MenuTrigger } from "../../ui/Menu";
-import { Toolbar } from "../../ui/Toolbar";
 import { useShownList } from "../list/shownList";
 import { type KnownState, knownState, useChangeState } from "../list/state";
 import { canListen } from "../listen/start";
@@ -76,10 +76,7 @@ export function ArticleToolbar({
 	DiscussionProps & { route: ListRoute; focus: FocusMode | null }) {
 	const steps = useSteps(item, route);
 	return (
-		<Toolbar
-			label={t("reader.toolbar")}
-			className={`${styles.toolbar} ${styles.paneToolbar}`}
-		>
+		<Bar label={t("reader.toolbar")} className={styles.paneToolbar}>
 			<span className={styles.toolbarSteps}>
 				<StepButton step="previous" steps={steps} />
 				<StepButton step="next" steps={steps} />
@@ -106,7 +103,7 @@ export function ArticleToolbar({
 					data-focus-mode=""
 				/>
 			)}
-		</Toolbar>
+		</Bar>
 	);
 }
 
@@ -151,7 +148,7 @@ export function PhoneTopBar({
 		pane: RefObject<HTMLElement | null>;
 	}) {
 	return (
-		<Toolbar label={t("reader.topBar")} className={styles.toolbar}>
+		<Bar label={t("reader.topBar")}>
 			<IconButton
 				label={t("reader.back")}
 				icon={<ArrowLeftIcon />}
@@ -182,7 +179,7 @@ export function PhoneTopBar({
 				onWhy={onWhy}
 				onSummarizeDiscussion={onSummarizeDiscussion}
 			/>
-		</Toolbar>
+		</Bar>
 	);
 }
 
@@ -281,7 +278,7 @@ export function PhoneBottomBar({
 				data-hidden={hidden || undefined}
 				inert={hidden}
 			>
-				<Toolbar label={t("reader.toolbar")} className={styles.bottomTools}>
+				<Bar label={t("reader.toolbar")} edge="bottom">
 					<StepButton step="previous" steps={steps} />
 					<StateButtons
 						item={item}
@@ -290,7 +287,7 @@ export function PhoneBottomBar({
 						onListen={onListen}
 					/>
 					<StepButton step="next" steps={steps} />
-				</Toolbar>
+				</Bar>
 			</div>
 			{/* The title is announced once the article opens (ReaderPane). */}
 			<div ref={hint} className={styles.pull} aria-hidden="true">
