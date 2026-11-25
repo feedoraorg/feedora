@@ -409,8 +409,8 @@ def _etags(header: str) -> set[str]:
 async def list_sources(
     request: Request, session: Annotated[Session, Depends(require_session)]
 ) -> list[Source]:
-    """Every source, by name."""
-    return load_sources(request.app.state.db.reader, session.user_id)
+    """Every source, by name, read on a read thread."""
+    return await request.app.state.db.reads.run(load_sources, session.user_id)
 
 
 async def discover(

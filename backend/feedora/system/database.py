@@ -45,10 +45,12 @@ async def compact(request: Request) -> DatabaseSize:
     on the writer, on the event loop, so nothing else runs until it is done:
     seconds for the database of years of reading.
 
-    It waits for a download's copy, whose read transaction would hold up the
-    checkpoint below on the event loop for the whole busy timeout."""
-    writer = request.app.state.db.writer
-    async with request.app.state.database_lock:
+    It waits for a download's copy and for the read threads' reads, whose
+    read transactions would hold up the checkpoint below on the event loop
+    for the whole busy timeout."""
+    db = request.app.state.db
+    writer = db.writer
+    async with request.app.state.database_lock, db.reads.paused():
         before = _size(writer)
         writer.execute("VACUUM")
         # VACUUM writes the new database to the WAL: folding it in shrinks the file.

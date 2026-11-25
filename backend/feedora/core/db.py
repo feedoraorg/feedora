@@ -2,25 +2,33 @@
 
 Both connections run in autocommit mode: each read sees the latest committed
 snapshot, unless a `snapshot` block groups reads, and writes open their
-transactions explicitly. They stay on the event
-loop's thread (`check_same_thread`), since threads never touch the database.
+transactions explicitly. They stay on the event loop's thread
+(`check_same_thread`). The request reads that grow with the archive run on
+`ReadThreads` instead, each thread with a read-only connection of its own, so
+a slow count delays only its request (architecture §2).
 
 The schema is built by the numbered SQL files in `migrations/`, forward only.
 `PRAGMA user_version` holds the number of the last one applied. Each file runs
 inside a transaction, so it cannot hold BEGIN, COMMIT or VACUUM.
 """
 
+import asyncio
 import logging
+import queue
 import re
 import sqlite3
-from collections.abc import Generator
-from contextlib import contextmanager
+from collections.abc import AsyncGenerator, Callable, Generator
+from concurrent.futures import Future, ThreadPoolExecutor
+from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
 FILE_NAME = "feedora.db"
 BUSY_TIMEOUT_MS = 5000
+# The read threads: the reference chip has 4 cores, and the embedding and
+# parsing threads take their share.
+READ_THREADS = 2
 MIGRATIONS_DIR = Path(__file__).parent / "migrations"
 BACKUPS_DIR_NAME = "backups"
 _MIGRATION_NAME = re.compile(r"(\d{4})_\w+\.sql")
@@ -32,13 +40,91 @@ class DatabaseError(Exception):
     """The database cannot be opened the way Feedora needs it."""
 
 
+class ReadThreads:
+    """Threads that run request reads, each on a read-only connection of its
+    own: `run` takes a function of a connection and runs it on a free thread,
+    all its reads on one snapshot. SQLite releases the GIL while it works, so
+    the event loop goes on meanwhile. Only reads: the connections are opened
+    read-only."""
+
+    def __init__(self, database: str, count: int = READ_THREADS) -> None:
+        self._connections: list[sqlite3.Connection] = []
+        try:
+            for _ in range(count):
+                self._connections.append(
+                    _connect(f"{database}?mode=ro", check_same_thread=False)
+                )
+        except BaseException:
+            self._close_connections()
+            raise
+        # As many as the threads, so a thread never waits for a connection.
+        self._free: queue.SimpleQueue[sqlite3.Connection] = queue.SimpleQueue()
+        for connection in self._connections:
+            self._free.put(connection)
+        self._threads = ThreadPoolExecutor(max_workers=count, thread_name_prefix="read")
+        # The reads under way, until their thread is done, even when the
+        # request that asked went; cleared while `paused`.
+        self._running: set[Future] = set()
+        self._open = asyncio.Event()
+        self._open.set()
+
+    async def run[**P, T](
+        self,
+        function: Callable[P, T],
+        *args: P.args,
+        **kwargs: P.kwargs,
+    ) -> T:
+        """`function(connection, *args, **kwargs)` on a read thread. It must
+        not open a snapshot itself: it runs in one."""
+        await self._open.wait()
+        loop = asyncio.get_running_loop()
+        future = self._threads.submit(self._call, function, *args, **kwargs)
+        self._running.add(future)
+        future.add_done_callback(
+            lambda done: loop.call_soon_threadsafe(self._running.discard, done)
+        )
+        return await asyncio.wrap_future(future)
+
+    @asynccontextmanager
+    async def paused(self) -> AsyncGenerator[None]:
+        """No read runs during the block: those under way end first, and new
+        ones wait for its end. For what needs no reader on the database:
+        Compact's checkpoint, Reset's new database."""
+        self._open.clear()
+        try:
+            if self._running:
+                await asyncio.wait([asyncio.wrap_future(f) for f in self._running])
+            yield
+        finally:
+            self._open.set()
+
+    def _call(self, function: Callable, *args, **kwargs):
+        connection = self._free.get()
+        try:
+            with snapshot(connection):
+                return function(connection, *args, **kwargs)
+        finally:
+            self._free.put(connection)
+
+    def close(self) -> None:
+        """Waits for the reads under way, then closes the connections."""
+        self._threads.shutdown(wait=True)
+        self._close_connections()
+
+    def _close_connections(self) -> None:
+        for connection in self._connections:
+            connection.close()
+
+
 @dataclass(frozen=True)
 class Database:
     writer: sqlite3.Connection
     reader: sqlite3.Connection
+    reads: ReadThreads
 
     def close(self) -> None:
         """Fold the WAL into the database file, so a stopped database is one file."""
+        self.reads.close()
         self.reader.close()
         [busy, _, _] = self.writer.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
         if busy:
@@ -73,7 +159,13 @@ def open_database(data_dir: Path) -> Database:
     except BaseException:
         writer.close()
         raise
-    return Database(writer=writer, reader=reader)
+    try:
+        reads = ReadThreads(path.as_uri())
+    except BaseException:
+        reader.close()
+        writer.close()
+        raise
+    return Database(writer=writer, reader=reader, reads=reads)
 
 
 def open_existing(data_dir: Path) -> sqlite3.Connection:
@@ -113,8 +205,10 @@ def empty_database(db: Database) -> None:
         log.warning("Emptied database not checkpointed: a reader is still open")
 
 
-def _connect(database: str) -> sqlite3.Connection:
-    connection = sqlite3.connect(database, autocommit=True, uri=True)
+def _connect(database: str, check_same_thread: bool = True) -> sqlite3.Connection:
+    connection = sqlite3.connect(
+        database, autocommit=True, uri=True, check_same_thread=check_same_thread
+    )
     connection.execute(f"PRAGMA busy_timeout = {BUSY_TIMEOUT_MS}")
     return connection
 

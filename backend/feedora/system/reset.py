@@ -98,9 +98,11 @@ async def reset(
                 "Other requests are still running. Nothing was deleted: try again.",
             ) from None
         try:
-            # No pass that started before may write to the new database.
+            # No pass that started before may write to the new database, and
+            # no read of a request that went is still reading the old one.
             await state.jobs.pause()
-            _empty(state)
+            async with state.db.reads.paused():
+                _empty(state)
         finally:
             state.database_lock.release()
     finally:

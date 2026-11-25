@@ -25,7 +25,6 @@ from fastapi import APIRouter, Depends, Path, Query, Request
 from pydantic import BaseModel
 
 from feedora.auth.sessions import Session, require_session
-from feedora.core.db import snapshot
 from feedora.core.problems import Problem
 from feedora.items.query import parse
 
@@ -162,7 +161,6 @@ async def list_items(
     search of the saved view or the topic of the topic view. `unread` keeps
     only unread articles. `order` is Latest's direction or Top, which Starred
     ignores."""
-    db = request.app.state.db.reader
     order = _order(view, order)
     after = None
     if cursor:
@@ -170,9 +168,23 @@ async def list_items(
         after = (
             decode_position(cursor, "cursor") if top else decode_key(cursor, "cursor")
         )
-    with snapshot(db):
-        scope = check_view(db, session.user_id, view, id)
-        return find_page(db, session.user_id, view, scope, unread, order, after)
+    return await request.app.state.db.reads.run(
+        _view_page, session.user_id, view, id, unread, order, after
+    )
+
+
+def _view_page(
+    db: sqlite3.Connection,
+    user_id: int,
+    view: View,
+    view_id: int | None,
+    unread: bool,
+    order: ListOrder,
+    after: tuple[str | float, int] | None,
+) -> ItemPage:
+    """`list_items`' reads, on a read thread."""
+    scope = check_view(db, user_id, view, view_id)
+    return find_page(db, user_id, view, scope, unread, order, after)
 
 
 def find_page(
@@ -338,32 +350,41 @@ async def item_neighbors(
     """Previous and Next of an article opened by its URL, which the loaded list
     may not hold (pages away, or read in an Unread view): the articles around
     its place in the view, whether or not the view lists it."""
-    db = request.app.state.db.reader
-    order = _order(view, order)
-    with snapshot(db):
-        scope = check_view(db, session.user_id, view, id)
-        if (
-            db.execute("SELECT 1 FROM items WHERE id = ?", (item_id,)).fetchone()
-            is None
-        ):
-            raise Problem(404, "not_found", "This article doesn't exist.")
-        if order is ListOrder.TOP:
-            return _top_neighbors(db, session.user_id, view, scope, unread, item_id)
-        if view is View.STARRED:
-            row = db.execute(
-                "SELECT starred_at FROM item_state"
-                " WHERE user_id = ? AND item_id = ? AND starred_at IS NOT NULL",
-                (session.user_id, item_id),
-            ).fetchone()
-        else:
-            row = db.execute(
-                "SELECT listed_at FROM items WHERE id = ?", (item_id,)
-            ).fetchone()
-        if row is None:
-            return Neighbors(previous=None, next=None)
-        at = (row[0], item_id)
-        newer = _beside(db, session.user_id, view, scope, unread, at, newer=True)
-        older = _beside(db, session.user_id, view, scope, unread, at, newer=False)
+    return await request.app.state.db.reads.run(
+        _neighbors, session.user_id, item_id, view, id, unread, _order(view, order)
+    )
+
+
+def _neighbors(
+    db: sqlite3.Connection,
+    user_id: int,
+    item_id: int,
+    view: View,
+    view_id: int | None,
+    unread: bool,
+    order: ListOrder,
+) -> Neighbors:
+    """`item_neighbors`' reads, on a read thread."""
+    scope = check_view(db, user_id, view, view_id)
+    if db.execute("SELECT 1 FROM items WHERE id = ?", (item_id,)).fetchone() is None:
+        raise Problem(404, "not_found", "This article doesn't exist.")
+    if order is ListOrder.TOP:
+        return _top_neighbors(db, user_id, view, scope, unread, item_id)
+    if view is View.STARRED:
+        row = db.execute(
+            "SELECT starred_at FROM item_state"
+            " WHERE user_id = ? AND item_id = ? AND starred_at IS NOT NULL",
+            (user_id, item_id),
+        ).fetchone()
+    else:
+        row = db.execute(
+            "SELECT listed_at FROM items WHERE id = ?", (item_id,)
+        ).fetchone()
+    if row is None:
+        return Neighbors(previous=None, next=None)
+    at = (row[0], item_id)
+    newer = _beside(db, user_id, view, scope, unread, at, newer=True)
+    older = _beside(db, user_id, view, scope, unread, at, newer=False)
     if order is ListOrder.OLDEST:
         return Neighbors(previous=older, next=newer)
     return Neighbors(previous=newer, next=older)

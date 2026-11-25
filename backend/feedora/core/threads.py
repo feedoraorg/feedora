@@ -1,8 +1,9 @@
 """The threads that run CPU-bound work off the event loop.
 
-Threads never touch the database's two connections: the loop reads their
-inputs and writes their results. Download database copies it on a worker thread,
-on a connection of its own.
+These threads never touch the database: the loop reads their inputs and
+writes their results. Download database copies it on a worker thread, on a
+connection of its own, and request reads that grow with the archive run on the
+read threads of `core.db.ReadThreads`.
 """
 
 import asyncio

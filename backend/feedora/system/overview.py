@@ -1,6 +1,7 @@
 """`GET /api/system`: what the System page shows besides the database, the
 version and the notices, which come from `/api/database` and `/api/status`."""
 
+import sqlite3
 from datetime import datetime
 
 from fastapi import APIRouter, Request
@@ -108,15 +109,8 @@ class SystemOverview(BaseModel):
 
 @router.get("/system")
 async def system_overview(request: Request) -> SystemOverview:
-    db = request.app.state.db.reader
-    rows = db.execute(
-        "SELECT s.id, s.last_fetch_at, s.as_browser,"
-        " (SELECT count(DISTINCT a.item_id) FROM item_sources a"
-        "  JOIN items i ON i.id = a.item_id"
-        "  WHERE a.source_id = s.id AND i.hidden_at IS NULL)"
-        " FROM sources s"
-        f" ORDER BY {SOURCE_ORDER}"
-    ).fetchall()
+    # The article counts grow with the archive: on a read thread.
+    rows = await request.app.state.db.reads.run(_source_rows)
     return SystemOverview(
         sources=[
             SourceFetches(
@@ -139,12 +133,23 @@ async def system_overview(request: Request) -> SystemOverview:
             )
             for p in reversed(recent_problems.problems())
         ],
-        prompts=prompt_versions(db),
+        prompts=prompt_versions(request.app.state.db.reader),
         embedding_model=_embedding_model(request),
         auto_summaries=_auto_summaries(request),
         topic_suggestions=_topic_suggestions(request),
         started_at=request.app.state.started_at,
     )
+
+
+def _source_rows(db: sqlite3.Connection) -> list[tuple]:
+    return db.execute(
+        "SELECT s.id, s.last_fetch_at, s.as_browser,"
+        " (SELECT count(DISTINCT a.item_id) FROM item_sources a"
+        "  JOIN items i ON i.id = a.item_id"
+        "  WHERE a.source_id = s.id AND i.hidden_at IS NULL)"
+        " FROM sources s"
+        f" ORDER BY {SOURCE_ORDER}"
+    ).fetchall()
 
 
 def _embedding_model(request: Request) -> EmbeddingModel:

@@ -11,7 +11,6 @@ from pydantic import BaseModel
 
 from feedora.ai.secrets import secret_changed_at
 from feedora.auth.sessions import Session, require_session
-from feedora.core.db import snapshot
 from feedora.core.settings import app_time_zone
 from feedora.digests.routes import unread_digests
 from feedora.items import counts
@@ -64,19 +63,15 @@ async def status(
     session: Annotated[Session, Depends(require_session)],
     since: Annotated[str | None, Query(max_length=200)] = None,
 ) -> Status:
-    db = request.app.state.db.reader
     after = decode_key(since, "since") if since else None
-    with snapshot(db):
-        unread = counts.unread_counts(db, session.user_id)
-        starred = counts.starred_count(db, session.user_id)
-        digests = unread_digests(db, session.user_id)
-        newest = newest_marker(db)
-        new = counts.new_counts(db, session.user_id, after) if after else None
-        changed = secret_changed_at(db)
-        suggestions = _pending_suggestions(db, session.user_id)
+    # The counts grow with the archive: on a read thread.
+    read = await request.app.state.db.reads.run(_read, session.user_id, after)
+    unread, starred, digests, newest, new, changed, suggestions = read
     return Status(
         version=VERSION,
-        time_zone=app_time_zone(db, request.app.state.config).key,
+        time_zone=app_time_zone(
+            request.app.state.db.reader, request.app.state.config
+        ).key,
         time_zone_from_env=request.app.state.config.tz is not None,
         unread=unread,
         starred=starred,
@@ -90,6 +85,18 @@ async def status(
         secret_changed_at=changed,
         embedding_model_changed=request.app.state.embeddings.paused,
         topic_suggestions=suggestions,
+    )
+
+
+def _read(db: sqlite3.Connection, user_id: int, after: tuple[str, int] | None):
+    return (
+        counts.unread_counts(db, user_id),
+        counts.starred_count(db, user_id),
+        unread_digests(db, user_id),
+        newest_marker(db),
+        counts.new_counts(db, user_id, after) if after else None,
+        secret_changed_at(db),
+        _pending_suggestions(db, user_id),
     )
 
 
