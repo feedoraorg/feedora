@@ -373,10 +373,11 @@ def test_a_page_with_a_byte_order_mark_is_decoded_by_it():
         }
     )
 
-    # The one link found is fetched, and turns out to be no feed.
+    # The one link found is fetched, and turns out to be no feed (nor are the
+    # guessed addresses tried after it).
     with pytest.raises(NotAFeed):
         discover(site, "https://example.com/")
-    assert site.asked == ["https://example.com/", "https://example.com/f"]
+    assert site.asked[:2] == ["https://example.com/", "https://example.com/f"]
 
 
 def test_without_feed_links_the_usual_paths_are_tried_in_order():
@@ -1084,3 +1085,61 @@ def test_a_refused_page_still_leads_to_its_known_feeds():
 
     assert isinstance(found, Feed)
     assert found.url == f"{user}.atom"
+
+
+def test_a_wrong_feed_link_falls_back_to_the_known_address():
+    """arXiv's archive pages link `/rss/`, which is no feed."""
+    archive = "https://arxiv.org/archive/astro-ph"
+    feed_url = "https://rss.arxiv.org/rss/astro-ph"
+    head = '<link rel="alternate" type="application/rss+xml" href="/rss/">'
+    site = Site(
+        {
+            archive: httpx2.Response(200, headers=HTML, content=page(head)),
+            "https://arxiv.org/rss/": httpx2.Response(
+                200, headers=HTML, content=page("")
+            ),
+            feed_url: httpx2.Response(200, headers=XML, content=feed_file("rss.xml")),
+        }
+    )
+
+    found = discover(site, archive)
+
+    assert isinstance(found, Feed)
+    assert found.url == feed_url
+    assert site.asked == [archive, "https://arxiv.org/rss/", feed_url]
+
+
+def test_an_arxiv_list_leads_to_its_categorys_feed():
+    page_url = "https://arxiv.org/list/cs.AI/recent"
+    feed_url = "https://rss.arxiv.org/rss/cs.AI"
+    site = Site(
+        {
+            page_url: httpx2.Response(200, headers=HTML, content=page("")),
+            feed_url: httpx2.Response(200, headers=XML, content=feed_file("rss.xml")),
+        }
+    )
+
+    found = discover(site, page_url)
+
+    assert isinstance(found, Feed)
+    assert found.url == feed_url
+    assert site.asked == [page_url, feed_url]
+
+
+def test_a_known_address_that_fails_falls_to_the_next_one():
+    """A Discourse category isn't a Lemmy community."""
+    category = "https://forum.example.com/c/news"
+    site = Site(
+        {
+            category: httpx2.Response(200, headers=HTML, content=page("")),
+            "https://forum.example.com/feeds/c/news.xml": httpx2.Response(404),
+            f"{category}.rss": httpx2.Response(
+                200, headers=XML, content=feed_file("rss.xml")
+            ),
+        }
+    )
+
+    found = discover(site, category)
+
+    assert isinstance(found, Feed)
+    assert found.url == f"{category}.rss"

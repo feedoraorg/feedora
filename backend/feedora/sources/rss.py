@@ -105,7 +105,14 @@ class Rss:
             return found
         if found:
             [link] = found
-            return await self.feed_at(fetcher, link.url)
+            try:
+                return await self.feed_at(fetcher, link.url)
+            except (SourceUnreachable, NotAFeed):
+                # A page may link a wrong feed (arXiv's archive pages link
+                # `/rss/`, no feed) where its site keeps the right one.
+                if guessed := await self._guessed_feed(fetcher, fetched.url, link.url):
+                    return guessed
+                raise
         if guessed := await self._guessed_feed(fetcher, fetched.url):
             return guessed
         if await on_parsing_thread(_challenge, fetched):

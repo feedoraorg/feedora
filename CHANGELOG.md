@@ -11,6 +11,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 - **YouTube channels and playlists** as sources: paste a channel's address (`youtube.com/@name`, `/channel/…`, `/c/…`, `/user/…`) or a playlist's (`/playlist?list=…`) in Add source. Feedora reads YouTube's own feed of the 15 newest videos; each video's text is its description, under a card that opens the video on YouTube, and nothing loads from YouTube until you open it. Transcripts aren't read. YouTube feeds already added as RSS feeds become YouTube sources.
 - **JSON Feed** sources: a JSON feed's address (such as Daring Fireball's), or a page that links only a JSON feed, is read like an RSS or Atom feed, in Add source and OPML import. A page that also links an RSS or Atom feed still goes straight to that one.
 - **GitHub** in Add source: paste a repository's address (or any page in it) to pick its releases, tags or commits feed, or a user's address for their public activity. Their pages link no feed, so Feedora used to answer "No feed found".
+- More sites found from their pages in Add source, at the feed addresses they document but don't link: an **arXiv** category's list, a **Stack Exchange** tag (Stack Overflow and the other sites), a **Medium** tag, a **Lemmy** community or **Discourse** category, and a **Steam** game's news.
 - A **Feed discovery** model setting in Settings > AI models & usage: the model that reads a site without a feed to write the rules that find its articles. It is the same as Text generation until it gets a provider of its own.
 
 ### Changed
