@@ -411,6 +411,46 @@ def test_without_feed_links_the_usual_paths_are_tried_in_order():
     ]
 
 
+@pytest.mark.parametrize(
+    "path",
+    ["/rss", "/feed.xml", "/index.xml", "/latest.rss"],
+    ids=["tumblr-ghost", "jekyll", "hugo", "discourse"],
+)
+def test_a_generators_usual_feed_path_is_found(path):
+    home = "https://site.example.com/"
+    site = Site(
+        {
+            home: httpx2.Response(200, headers=HTML, content=page("")),
+            f"https://site.example.com{path}": httpx2.Response(
+                200, headers=XML, content=feed_file("rss.xml")
+            ),
+        }
+    )
+
+    found = discover(site, home)
+
+    assert isinstance(found, Feed)
+    assert found.url == f"https://site.example.com{path}"
+
+
+def test_a_refused_page_leads_to_a_generators_feed():
+    """Tumblr refuses Feedora's page fetch but serves its feed at /rss."""
+    home = "https://staff.example.com/"
+    site = Site(
+        {
+            home: httpx2.Response(403),
+            "https://staff.example.com/rss": httpx2.Response(
+                200, headers=XML, content=feed_file("rss.xml")
+            ),
+        }
+    )
+
+    found = discover(site, home)
+
+    assert isinstance(found, Feed)
+    assert found.url == "https://staff.example.com/rss"
+
+
 def test_a_blogs_feed_under_its_own_path_is_found():
     """Stripe's blog: `/blog/feed.rss`, and nothing at the site's root."""
     site = Site(
@@ -462,7 +502,7 @@ def test_no_feed_found_names_the_url_masked():
         discover(site, "https://example.com/?token=s3cret")
 
     assert str(raised.value) == "No feed found at https://example.com/?token=***"
-    assert len(site.asked) == 4
+    assert len(site.asked) == 8
 
 
 def test_a_single_feed_link_that_is_no_feed_is_reported():
@@ -739,6 +779,10 @@ def test_a_site_that_refuses_browsers_too_allows_no_feed_reader():
         url,
         "https://closed.example.com/feed",
         "https://closed.example.com/atom.xml",
+        "https://closed.example.com/rss",
+        "https://closed.example.com/feed.xml",
+        "https://closed.example.com/index.xml",
+        "https://closed.example.com/latest.rss",
     ]
 
 
@@ -1031,6 +1075,10 @@ def test_a_github_repository_without_feeds_falls_back_to_the_usual_guesses():
         "https://github.com/feed",
         "https://github.com/rss.xml",
         "https://github.com/atom.xml",
+        "https://github.com/rss",
+        "https://github.com/feed.xml",
+        "https://github.com/index.xml",
+        "https://github.com/latest.rss",
     ]
 
 

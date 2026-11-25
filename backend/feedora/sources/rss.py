@@ -61,8 +61,18 @@ FEED_TYPES = (
 JSON_TYPE = "application/feed+json"
 # How a JSON Feed's `version` starts (1.0 and 1.1).
 JSON_FEED = "https://jsonfeed.org/version/"
-# Tried in this order at the site's root when a page links to no feed.
-GUESSED_PATHS = ("/feed", "/rss.xml", "/atom.xml")
+# Tried in this order at the site's root when a page links to no feed: the
+# usual paths of WordPress and Substack, then of other blog and site
+# generators (Tumblr and Ghost, Jekyll, Hugo, Discourse).
+GUESSED_PATHS = (
+    "/feed",
+    "/rss.xml",
+    "/atom.xml",
+    "/rss",
+    "/feed.xml",
+    "/index.xml",
+    "/latest.rss",
+)
 # Tried first under a page's own path, where a blog's feed often is
 # (`/blog/feed.rss`) when the site's root has none.
 GUESSED_UNDER_PAGE = ("feed", "rss", "feed.rss")

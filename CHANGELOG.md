@@ -25,6 +25,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 ### Fixed
 
 - Add source and OPML import take `feed:` addresses, as a browser's or site's subscribe button writes them (`feed://example.com/rss`, `feed:https://example.com/rss`), instead of refusing them as no web address.
+- Adding a site whose page links no feed, or refuses Feedora, also finds the feed at the usual addresses of Tumblr and Ghost (`/rss`), Jekyll (`/feed.xml`), Hugo (`/index.xml`) and Discourse (`/latest.rss`).
 - A big digest lists every story it covers: the stories given as headlines only, and any the AI wrote no section for, are listed by the app under **Headlines** with their articles' own titles, so a long list can no longer skip a story or give one another's title. The AI also puts each story's link right under its heading, which keeps a long digest's sections on the right articles.
 - Every digest looks the same whatever the model's habits: no body text in bold, no separator lines (which made the paragraph above them a bold heading), and each story split out whatever heading the model gave it. While a digest is written, its stories no longer show the model's link text ("its source", "Le Source") under them.
 - Adding a blog page whose feed isn't linked from it finds a feed under the page's own path too (`/blog/feed`, `/blog/rss`, `/blog/feed.rss`), before the site's `/feed`, `/rss.xml` and `/atom.xml`.
