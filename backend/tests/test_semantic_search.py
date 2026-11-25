@@ -4,6 +4,7 @@ the full-text matches by reciprocal rank fusion."""
 import asyncio
 import json
 import math
+import threading
 import time
 from urllib.parse import quote
 
@@ -11,8 +12,10 @@ import numpy as np
 import pytest
 from articles import add_item, add_source, hide, set_text
 
+from feedora.core.db import transaction
 from feedora.core.threads import on_embedding_thread
 from feedora.embeddings.vectors import Vectors, store
+from feedora.items import search as search_module
 from feedora.items import semantic
 
 DIM = 4
@@ -286,3 +289,57 @@ def test_a_fused_cursor_without_semantic_results_ends_the_list(
     after, latest = run(body)
     assert after == (200, {"items": [], "next_cursor": None})
     assert (latest[0], latest[1]["code"]) == (422, "validation_error")
+
+
+def test_a_fused_page_reads_on_a_read_thread(run, app, asgi_get, monkeypatch):
+    threads: list[tuple[str, str]] = []
+    for name in ("_candidates", "_fused_rows"):
+        original = getattr(search_module, name)
+
+        def recorded(*args, original=original, name=name, **kwargs):
+            threads.append((name, threading.current_thread().name))
+            return original(*args, **kwargs)
+
+        monkeypatch.setattr(search_module, name, recorded)
+
+    async def body(db, headers):
+        ready(app)
+        _, (title, text, near, far) = articles(app, db)
+        return (text, title, near, far), await ids(app, asgi_get, headers, "q=kernel")
+
+    expected, found = run(body)
+    assert found == list(expected)
+    assert [name for name, _ in threads] == ["_candidates", "_fused_rows"]
+    assert all(thread.startswith("read") for _, thread in threads)
+
+
+@pytest.mark.parametrize("change", ["deleted", "hidden"])
+def test_an_article_deleted_or_hidden_between_the_reads_is_left_out(
+    run, app, asgi_get, monkeypatch, change
+):
+    original = semantic.nearest
+    deleted = 0
+
+    def then_deleted(*args, **kwargs):
+        # On the loop, between the two reads.
+        found = original(*args, **kwargs)
+        with transaction(app.state.db.writer):
+            if change == "deleted":
+                app.state.db.writer.execute(
+                    "DELETE FROM items WHERE id = ?", (deleted,)
+                )
+            else:
+                hide(app.state.db.writer, deleted)
+        return found
+
+    monkeypatch.setattr(semantic, "nearest", then_deleted)
+
+    async def body(db, headers):
+        nonlocal deleted
+        ready(app)
+        _, (title, text, near, far) = articles(app, db)
+        deleted = near
+        return [text, title, far], await ids(app, asgi_get, headers, "q=kernel")
+
+    expected, found = run(body)
+    assert found == expected

@@ -24,6 +24,7 @@ from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Concatenate
 
 FILE_NAME = "feedora.db"
 BUSY_TIMEOUT_MS = 5000
@@ -73,7 +74,7 @@ class ReadThreads:
 
     async def run[**P, T](
         self,
-        function: Callable[P, T],
+        function: Callable[Concatenate[sqlite3.Connection, P], T],
         *args: P.args,
         **kwargs: P.kwargs,
     ) -> T:

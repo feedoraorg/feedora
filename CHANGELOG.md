@@ -35,6 +35,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 ### Fixed
 
+- With a large archive, a search sorted by Most relevant no longer holds up the rest of Feedora while it looks for matches: like the other searches, its results are read beside the app's other work.
 - With a large archive, the rescore after a retrain no longer freezes Feedora for seconds at a time: writing each step's scores checked every article's stored vector on disk. It now checks the vectors already in memory.
 - Upgrading on a disk too short for the copy Feedora makes before migrating no longer fills the disk with a half-made copy: Feedora checks the room first and, when there isn't enough, says how much it needs and how much there is. A copy that fails part way, or one left by an earlier attempt, is deleted.
 - With a large archive, a search for a common word, or sorted by Newest, no longer holds up the rest of Feedora for seconds: its results are read beside the app's other work.

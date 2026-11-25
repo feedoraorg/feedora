@@ -22,7 +22,7 @@ from fastapi import APIRouter, Depends, Query, Request
 from pydantic import AwareDatetime, BaseModel
 
 from feedora.auth.sessions import Session, require_session
-from feedora.core.db import db_time, snapshot
+from feedora.core.db import ReadThreads, db_time
 from feedora.core.problems import Problem
 from feedora.embeddings.vectors import Vectors
 from feedora.items import semantic
@@ -131,22 +131,20 @@ async def search(
         wait = semantic.WAIT if fused_after is None else None
         vector = await semantic.query_vector(embeddings, query.wanted, wait=wait)
         if vector is not None:
-            with snapshot(db):
-                return fused_page(
-                    db,
-                    embeddings.vectors,
-                    vector,
-                    session.user_id,
-                    query,
-                    filters,
-                    fused_after,
-                )
+            return await fused_page(
+                request.app.state.db.reads,
+                embeddings.vectors,
+                vector,
+                session.user_id,
+                query,
+                filters,
+                fused_after,
+            )
         if fused_after is not None:
             # Semantic results went away between pages: the list ends.
             return SearchPage(items=[], next_cursor=None)
     # On a read thread: a common word or a phrase by newest takes seconds on a
-    # large archive. The semantic part above stays on the loop, which owns the
-    # vector matrix.
+    # large archive.
     return await request.app.state.db.reads.run(
         find_page, session.user_id, query, order, filters, after
     )
@@ -203,8 +201,8 @@ def find_page(
     )
 
 
-def fused_page(
-    db: sqlite3.Connection,
+async def fused_page(
+    reads: ReadThreads,
     vectors: Vectors,
     vector: np.ndarray,
     user_id: int,
@@ -214,7 +212,35 @@ def fused_page(
 ) -> SearchPage:
     """A page of the full-text matches and the articles nearest the query's
     vector, merged by reciprocal rank fusion, with the same filters. A nearest
-    article that doesn't match is left out if it has an excluded term."""
+    article that doesn't match is left out if it has an excluded term. The
+    reads run on a read thread; the nearest are found and fused on the loop,
+    which owns the vector matrix."""
+    matched, among, without = await reads.run(_candidates, user_id, query, filters)
+    near = semantic.nearest(
+        vectors, vector, semantic.SEMANTIC, among=among, without=without
+    )
+    ranked = semantic.fuse(matched, near)
+    if after:
+        beyond = (-after[0], after[1])
+        ranked = itertools.dropwhile(lambda pair: (-pair[0], pair[1]) <= beyond, ranked)
+    # One more row than a page tells whether another page follows.
+    taken = list(itertools.islice(ranked, PAGE_SIZE + 1))
+    page = taken[:PAGE_SIZE]
+    last = page[-1] if len(taken) > PAGE_SIZE else None
+    items = await reads.run(
+        _fused_rows, user_id, query, [item_id for _, item_id in page], set(matched)
+    )
+    return SearchPage(
+        items=items,
+        next_cursor=encode_key([FUSED, last[0]], last[1]) if last else None,
+    )
+
+
+def _candidates(
+    db: sqlite3.Connection, user_id: int, query: "Parsed", filters: Filters
+) -> tuple[list[int], np.ndarray | None, np.ndarray | None]:
+    """The full-text matches by rank, and the articles a semantic match may
+    be: those `among` the result, or all but those `without` it."""
     bound = _bound(user_id, query, filters)
     joined = (
         " LEFT JOIN item_state s ON s.item_id = i.id AND s.user_id = :user"
@@ -238,38 +264,35 @@ def fused_page(
     # filters, the hidden ones are fewer to list.
     if filters == NO_FILTERS and not query.excluded:
         hidden = _ids(db, "SELECT id FROM items WHERE hidden_at IS NOT NULL", {})
-        near = semantic.nearest(vectors, vector, semantic.SEMANTIC, without=hidden)
-    else:
-        allowed = _ids(
-            db,
-            f"SELECT i.id FROM items i{joined}{excluded}",
-            {**bound, "excluded": query.excluded},
-        )
-        near = semantic.nearest(vectors, vector, semantic.SEMANTIC, among=allowed)
-    ranked = semantic.fuse(matched, near)
-    if after:
-        beyond = (-after[0], after[1])
-        ranked = itertools.dropwhile(lambda pair: (-pair[0], pair[1]) <= beyond, ranked)
-    # One more row than a page tells whether another page follows.
-    taken = list(itertools.islice(ranked, PAGE_SIZE + 1))
-    page = taken[:PAGE_SIZE]
-    ids = [item_id for _, item_id in page]
+        return matched, None, hidden
+    allowed = _ids(
+        db,
+        f"SELECT i.id FROM items i{joined}{excluded}",
+        {**bound, "excluded": query.excluded},
+    )
+    return matched, allowed, None
+
+
+def _fused_rows(
+    db: sqlite3.Connection,
+    user_id: int,
+    query: "Parsed",
+    ids: list[int],
+    matched: set[int],
+) -> list[SearchRow]:
+    """The results `ids`, in that order; one deleted or hidden since the
+    first read is left out."""
     rows = {
         row[0]: row
         for row in db.execute(
             f"SELECT {_COLUMNS} FROM items i"
             " LEFT JOIN item_state s ON s.item_id = i.id AND s.user_id = :user"
-            " WHERE i.id IN (SELECT value FROM json_each(:ids))",
+            " WHERE i.id IN (SELECT value FROM json_each(:ids))"
+            " AND i.hidden_at IS NULL",
             {"user": user_id, "ids": json.dumps(ids)},
         )
     }
-    last = page[-1] if len(taken) > PAGE_SIZE else None
-    return SearchPage(
-        items=_rows(
-            db, [rows[i] for i in ids if i in rows], query, matched=set(matched)
-        ),
-        next_cursor=encode_key([FUSED, last[0]], last[1]) if last else None,
-    )
+    return _rows(db, [rows[i] for i in ids if i in rows], query, matched=matched)
 
 
 def _ids(db: sqlite3.Connection, sql: str, bound: dict[str, object]) -> np.ndarray:
