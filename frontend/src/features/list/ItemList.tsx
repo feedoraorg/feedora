@@ -21,6 +21,7 @@ import { useShortcut } from "../../lib/shortcuts";
 import { Button } from "../../ui/Button";
 import { openStep, type Step } from "../reader/step";
 import { isNetworkError, setStatusSince } from "../status/status";
+import { useCompactRows } from "./density";
 import styles from "./ItemList.module.css";
 import { ItemRow } from "./ItemRow";
 import { itemsKey, starredPages, stepTo } from "./items";
@@ -140,6 +141,7 @@ export function Rows({
 	// the first page, which a next page would cancel.
 	const canLoadMore = hasNextPage && !query.isFetchNextPageError && !isFetching;
 	const now = useMinuteClock();
+	const [isCompact] = useCompactRows();
 	const onSwipe = useSwipeActions();
 	const end = useRef<HTMLDivElement>(null);
 	const rows = useRef<HTMLOListElement>(null);
@@ -173,7 +175,11 @@ export function Rows({
 	if (items.length === 0 && !hasNextPage) return empty;
 	return (
 		<>
-			<ol ref={rows} className={styles.items}>
+			<ol
+				ref={rows}
+				className={styles.items}
+				data-density={isCompact ? "compact" : undefined}
+			>
 				{items.map((item) => (
 					<ItemRow
 						key={item.id}

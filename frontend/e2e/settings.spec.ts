@@ -308,6 +308,28 @@ test.describe("in a French browser", () => {
 	});
 });
 
+test("List rows is kept on this device, not in the account", async ({
+	page,
+}) => {
+	await page.setViewportSize(DESKTOP);
+	const changes = await open(page, "/settings#appearance");
+	const density = page.getByRole("radiogroup", { name: "List rows" });
+	await expect(
+		density.getByRole("radio", { name: "Comfortable" }),
+	).toBeChecked();
+	await density.getByRole("radio", { name: "Compact" }).click();
+	expect(
+		await page.evaluate(() => localStorage.getItem("feedora.compact")),
+	).toBe("1");
+	await page.reload();
+	await expect(density.getByRole("radio", { name: "Compact" })).toBeChecked();
+	await density.getByRole("radio", { name: "Comfortable" }).click();
+	expect(
+		await page.evaluate(() => localStorage.getItem("feedora.compact")),
+	).toBeNull();
+	expect(changes).toEqual([]);
+});
+
 test("System follows the device again", async ({ page }) => {
 	await page.setViewportSize(DESKTOP);
 	await open(page, "/settings#appearance");

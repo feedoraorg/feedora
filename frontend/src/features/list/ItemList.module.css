@@ -171,6 +171,58 @@
 	}
 }
 
+/* Compact (Settings › Appearance): each row on one line, the title cut
+   short and its source and time after it; a search result's snippet under
+   them. Still a 44 px touch target. */
+.items[data-density="compact"] {
+	& .row {
+		contain-intrinsic-size: auto 45px;
+	}
+
+	& .link {
+		grid-template-columns: var(--space-4) minmax(0, 1fr) auto;
+		align-items: center;
+		column-gap: var(--space-3);
+		min-block-size: 44px;
+		padding-block: var(--space-2);
+	}
+
+	& .dot {
+		align-self: center;
+		margin-block-start: 0;
+	}
+
+	& .title {
+		overflow: hidden;
+		overflow-wrap: normal;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	& .meta {
+		grid-row: 1;
+		grid-column: 3;
+		max-inline-size: 14rem;
+	}
+
+	& .snippet {
+		grid-column: 2 / -1;
+	}
+}
+
+/* A phone leaves the title more room: the time, label and star only. The
+   source and "+N more" stay in the row's name for screen readers. */
+@media (width < 768px) {
+	.items[data-density="compact"] .meta > :not(time, .label, .star) {
+		position: absolute;
+		inline-size: 1px;
+		block-size: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+}
+
 .end {
 	display: flex;
 	justify-content: center;

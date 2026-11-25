@@ -20,6 +20,7 @@ import { isNetworkError, STATUS_KEY } from "../status/status";
 import { useStatus } from "../status/useStatus";
 import { AccountSection } from "./AccountSection";
 import { DangerZoneSection } from "./DangerZoneSection";
+import { DeviceAppearance } from "./DeviceAppearance";
 import { DeviceVoices } from "./DeviceVoices";
 import { KeepAudioRow } from "./KeepAudio";
 import { KeepTextRow } from "./KeepText";
@@ -191,36 +192,42 @@ export function SectionContent({
 	}
 
 	return (
-		<Group>
-			<Row label={t("settings.theme")}>
-				{(labels) => (
-					<SegmentedControl
-						{...labels}
-						options={[
-							{ id: "light", label: t("settings.theme.light") },
-							{ id: "dark", label: t("settings.theme.dark") },
-							{ id: "system", label: t("settings.theme.system") },
-						]}
-						value={settings.theme}
-						onChange={(theme) => onChange({ theme })}
-					/>
-				)}
-			</Row>
-			<Row label={t("settings.readerSize")} help={t("settings.readerSizeHelp")}>
-				{(labels) => (
-					<SegmentedControl
-						{...labels}
-						options={[
-							{ id: "s", label: t("settings.readerSize.s") },
-							{ id: "m", label: t("settings.readerSize.m") },
-							{ id: "l", label: t("settings.readerSize.l") },
-						]}
-						value={settings.reader_size}
-						onChange={(reader_size) => onChange({ reader_size })}
-					/>
-				)}
-			</Row>
-		</Group>
+		<>
+			<Group>
+				<Row label={t("settings.theme")}>
+					{(labels) => (
+						<SegmentedControl
+							{...labels}
+							options={[
+								{ id: "light", label: t("settings.theme.light") },
+								{ id: "dark", label: t("settings.theme.dark") },
+								{ id: "system", label: t("settings.theme.system") },
+							]}
+							value={settings.theme}
+							onChange={(theme) => onChange({ theme })}
+						/>
+					)}
+				</Row>
+				<Row
+					label={t("settings.readerSize")}
+					help={t("settings.readerSizeHelp")}
+				>
+					{(labels) => (
+						<SegmentedControl
+							{...labels}
+							options={[
+								{ id: "s", label: t("settings.readerSize.s") },
+								{ id: "m", label: t("settings.readerSize.m") },
+								{ id: "l", label: t("settings.readerSize.l") },
+							]}
+							value={settings.reader_size}
+							onChange={(reader_size) => onChange({ reader_size })}
+						/>
+					)}
+				</Row>
+			</Group>
+			<DeviceAppearance />
+		</>
 	);
 }
 

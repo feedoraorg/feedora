@@ -124,6 +124,52 @@ test("the list shows each article's state", async ({ page }) => {
 	await expectAccessibleInBothSchemes(page);
 });
 
+test("Compact sets each row on one line, a phone leaving out the source", async ({
+	page,
+	isMobile,
+}) => {
+	await page.addInitScript(() => localStorage.setItem("feedora.compact", "1"));
+	await serveList(page, () => itemPage(ROWS));
+	await page.goto("/");
+	const rows = list(page).getByRole("listitem");
+	await expect(rows).toHaveCount(4);
+	const boxes = await rows.evaluateAll((items) =>
+		items.map((item) => {
+			const middle = (element: HTMLElement) => {
+				const { top, bottom } = element.getBoundingClientRect();
+				return (top + bottom) / 2;
+			};
+			const link = item.querySelector("a") as HTMLElement;
+			const [title, meta] = [
+				link.querySelector("[dir=auto]") as HTMLElement,
+				link.lastElementChild as HTMLElement,
+			];
+			return {
+				height: item.getBoundingClientRect().height,
+				// The title and the source and time share one line, centered.
+				offset: Math.abs(middle(title) - middle(meta)),
+			};
+		}),
+	);
+	for (const box of boxes) {
+		// A 44 px touch target, plus the separator.
+		expect(box.height).toBe(45);
+		expect(box.offset).toBeLessThanOrEqual(1);
+	}
+	// The row still names everything, its title in full.
+	const first = list(page).getByRole("link").first();
+	await expect(first).toHaveAccessibleName(
+		"Unread Le noyau Linux 6.18 améliore la gestion de l'énergie Le Monde +1 more 7 min",
+	);
+	const width = await first
+		.getByText("Le Monde", { exact: true })
+		.evaluate((source) => source.getBoundingClientRect().width);
+	if (isMobile) expect(width).toBeLessThanOrEqual(1);
+	else expect(width).toBeGreaterThan(40);
+
+	await expectAccessibleInBothSchemes(page);
+});
+
 test("opening an article marks its row as current", async ({
 	page,
 	isMobile,

@@ -12,6 +12,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 - **JSON Feed** sources: a JSON feed's address (such as Daring Fireball's), or a page that links only a JSON feed, is read like an RSS or Atom feed, in Add source and OPML import. A page that also links an RSS or Atom feed still goes straight to that one.
 - **GitHub** in Add source: paste a repository's address (or any page in it) to pick its releases, tags or commits feed, or a user's address for their public activity. Their pages link no feed, so Feedora used to answer "No feed found".
 - More sites found from their pages in Add source, at the feed addresses they document but don't link: an **arXiv** category's list, a **Stack Exchange** tag (Stack Overflow and the other sites), a **Medium** tag, a **Lemmy** community or **Discourse** category, and a **Steam** game's news.
+- **Compact rows** in Settings > Appearance > On this device: each article in a list on one line, its title cut short and its source and time after it, so more fit on screen. On a phone the line shows the time only. Comfortable, the two-line row, stays the default.
 - A **Feed discovery** model setting in Settings > AI models & usage: the model that reads a site without a feed to write the rules that find its articles. It is the same as Text generation until it gets a provider of its own.
 
 ### Changed
