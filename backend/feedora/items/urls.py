@@ -1,5 +1,9 @@
 """URL normalization: the key that makes one article out of the same link seen in
-several feeds, or several times."""
+several feeds, or several times.
+
+Source keys are built from it and stored (`sources.source_key`): a change to
+what it keeps or drops needs a migration that sets the keys back to NULL, so
+startup computes them again (architecture §7.2)."""
 
 import re
 import string

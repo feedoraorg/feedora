@@ -32,6 +32,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 ### Fixed
 
+- Adding a source or importing an OPML file no longer slows down as sources pile up: checking whether a feed is already a source took Feedora's attention for every source stored, so with tens of thousands of sources one 500-feed import froze the app for minutes. It is now one lookup.
 - With a large archive, each batch of new articles no longer pauses Feedora while it reads every stored article vector (over a second at a million articles): only the vectors deleted since are looked at.
 - Settings opens faster on a phone: the code of its sections, which the phone's menu doesn't show, loads once the page is idle instead of during the start.
 - Add source and OPML import take `feed:` addresses, as a browser's or site's subscribe button writes them (`feed://example.com/rss`, `feed:https://example.com/rss`), instead of refusing them as no web address.

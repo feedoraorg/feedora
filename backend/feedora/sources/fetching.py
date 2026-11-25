@@ -36,7 +36,13 @@ from feedora.core.jobs import Pass
 from feedora.filters.rules import source_filters
 from feedora.items.storage import oldest_first, store_entries
 from feedora.sources import web
-from feedora.sources.kinds import FetchedKind, Polled, SourceError, SourceKind
+from feedora.sources.kinds import (
+    FetchedKind,
+    Polled,
+    SourceError,
+    SourceKind,
+    key_of,
+)
 from feedora.sources.registry import BY_NAME
 
 JITTER = 0.1
@@ -236,8 +242,8 @@ class FetchLoop:
                 )
             else:
                 self._db.execute(
-                    "UPDATE sources SET url = ? WHERE id = ?",
-                    (polled.moved_to, source.id),
+                    "UPDATE sources SET url = ?, source_key = ? WHERE id = ?",
+                    (polled.moved_to, key_of(kind, polled.moved_to), source.id),
                 )
                 log.info(
                     "Source moved",
@@ -334,21 +340,35 @@ def same_source(
     db: sqlite3.Connection, kind: SourceKind, url: str, source_id: int | None
 ) -> int | None:
     """The source of this kind, other than `source_id`, that reads the same
-    source as `url`, if any. Sources are few, so each stored URL's key is
-    computed here."""
+    source as `url`, if any: one indexed lookup of the stored keys. A source
+    without a stored key (before startup fills it, or a URL that maps to no
+    source) has its key computed here."""
     key = kind.source_key(url)
     rows = db.execute(
-        "SELECT id, url FROM sources WHERE kind = ? AND id IS NOT ?",
-        (kind.name, source_id),
+        "SELECT id, url, source_key FROM sources WHERE kind = ? AND id IS NOT ?"
+        " AND (source_key = ? OR source_key IS NULL) ORDER BY id",
+        (kind.name, source_id, key),
     )
-    for other, stored in rows:
-        try:
-            if kind.source_key(stored) == key:
-                return other
-        except SourceError:
-            # A stored URL that no longer maps to a source, after an update.
-            continue
+    for other, stored, stored_key in rows:
+        if (stored_key or key_of(kind, stored)) == key:
+            return other
     return None
+
+
+def fill_source_keys(db: sqlite3.Connection) -> None:
+    """Startup: stores the key of each source that has none, as after the
+    migration that added them or one that cleared a kind's keys because its
+    key function changed. A URL that maps to no source keeps none."""
+    rows = db.execute(
+        "SELECT id, kind, url FROM sources WHERE source_key IS NULL"
+    ).fetchall()
+    with transaction(db):
+        for source_id, kind_name, url in rows:
+            kind = BY_NAME.get(kind_name)
+            if kind is not None and (key := key_of(kind, url)) is not None:
+                db.execute(
+                    "UPDATE sources SET source_key = ? WHERE id = ?", (key, source_id)
+                )
 
 
 def schedule_now(

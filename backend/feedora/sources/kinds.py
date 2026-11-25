@@ -128,6 +128,14 @@ class SourceKind(Protocol):
         ...
 
 
+def key_of(kind: SourceKind, url: str) -> str | None:
+    """The URL's `source_key` as stored, None for one that maps to no source."""
+    try:
+        return kind.source_key(url)
+    except SourceError:
+        return None
+
+
 # What starts an address typed without its scheme: a host name with a dot, such
 # as `example.com` or `blog.example.co.uk:8443`, then a path, query or nothing.
 _BARE_HOST = re.compile(

@@ -24,7 +24,7 @@ from feedora.core.db import transaction
 from feedora.core.http import mask_url
 from feedora.core.problems import Problem
 from feedora.core.settings import app_time_zone
-from feedora.sources.kinds import Feed, FeedLink, SourceError, SourceKind
+from feedora.sources.kinds import Feed, FeedLink, SourceKind, key_of
 from feedora.sources.registry import BY_NAME
 from feedora.sources.routes import (
     MAX_URL_LENGTH,
@@ -196,15 +196,13 @@ def feed_urls(text: str) -> list[str]:
 
 def _source_keys(db: sqlite3.Connection) -> set[tuple[str, str]]:
     """The kind and key of every source read from a URL, as routes compare them
-    on Add, computed once for the whole file. Saved pages has none."""
+    on Add, read once for the whole file. Saved pages has none."""
     keys = set()
-    rows = db.execute("SELECT kind, url FROM sources WHERE kind != 'pages'")
-    for kind_name, url in rows:
-        try:
-            keys.add((kind_name, BY_NAME[kind_name].source_key(url)))
-        except SourceError:
-            # A stored URL that no longer maps to a source, after an update.
-            continue
+    rows = db.execute("SELECT kind, url, source_key FROM sources WHERE kind != 'pages'")
+    for kind_name, url, stored in rows:
+        # Computed for a source without one: a URL that maps to no source.
+        if key := stored or key_of(BY_NAME[kind_name], url):
+            keys.add((kind_name, key))
     return keys
 
 

@@ -70,7 +70,7 @@ from feedora.ranking.retrain import RETRAIN_JOB, Due, RetrainLoop
 from feedora.sources import discovery_routes, opml
 from feedora.sources import routes as sources
 from feedora.sources import stats as source_stats
-from feedora.sources.fetching import FetchLoop
+from feedora.sources.fetching import FetchLoop, fill_source_keys
 from feedora.sources.icons import ICON_JOB, IconLoop
 from feedora.stories import routes as stories
 from feedora.system import database, health, overview, reset, status
@@ -205,6 +205,7 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
             "Database not usable, Feedora stops", extra={"fields": {"error": e}}
         )
         raise
+    fill_source_keys(app.state.db.writer)
     try:
         app.state.secrets = start_secrets(app.state.db.writer, app.state.config)
     except SecretError as e:

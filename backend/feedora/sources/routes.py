@@ -38,6 +38,7 @@ from feedora.sources.kinds import (
     SourceUnreachable,
     StoredKind,
     UnsupportedUrl,
+    key_of,
     with_scheme,
 )
 from feedora.sources.registry import kind_for
@@ -275,7 +276,8 @@ async def change(
             status = "active" if status == "gone" else status
             # The old feed's validators, errors and icon don't apply to the new one.
             db.execute(
-                "UPDATE sources SET kind = ?, url = ?, status = ?, etag = NULL,"
+                "UPDATE sources SET kind = ?, url = ?, source_key = ?,"
+                " status = ?, etag = NULL,"
                 " last_modified = NULL, next_fetch_at = ?, error_count = 0,"
                 " error_since = NULL, last_error = NULL, icon = NULL,"
                 " icon_type = NULL, icon_fetched_at = NULL, as_browser = ?"
@@ -283,6 +285,7 @@ async def change(
                 (
                     kind.name,
                     feed.url,
+                    key_of(kind, feed.url),
                     status,
                     db_time(datetime.now(UTC)),
                     feed.as_browser,
@@ -452,9 +455,17 @@ def store_source(db: sqlite3.Connection, kind: SourceKind, feed: Feed) -> int:
     """Stores a new source, due at once, and returns its id."""
     now = db_time(datetime.now(UTC))
     [source_id] = db.execute(
-        "INSERT INTO sources (kind, url, title, next_fetch_at, created_at,"
-        " as_browser) VALUES (?, ?, ?, ?, ?, ?) RETURNING id",
-        (kind.name, feed.url, feed.title, now, now, feed.as_browser),
+        "INSERT INTO sources (kind, url, source_key, title, next_fetch_at,"
+        " created_at, as_browser) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id",
+        (
+            kind.name,
+            feed.url,
+            key_of(kind, feed.url),
+            feed.title,
+            now,
+            now,
+            feed.as_browser,
+        ),
     ).fetchone()
     return source_id
 

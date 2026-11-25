@@ -38,6 +38,7 @@ from feedora.sources.kinds import (
     NotAFeed,
     Polled,
     UnsupportedUrl,
+    key_of,
 )
 from feedora.sources.rss import MAX_ENTRIES
 from feedora.sources.rules import Listing, PageTooLarge, RuleError, Rules
@@ -289,9 +290,9 @@ def store_web_source(
     its articles."""
     now = db_time(datetime.now(UTC))
     [source_id] = db.execute(
-        "INSERT INTO sources (kind, url, title, next_fetch_at, created_at,"
-        " as_browser) VALUES (?, ?, ?, ?, ?, ?) RETURNING id",
-        (NAME, url, title, now, now, as_browser),
+        "INSERT INTO sources (kind, url, source_key, title, next_fetch_at,"
+        " created_at, as_browser) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id",
+        (NAME, url, key_of(WEB, url), title, now, now, as_browser),
     ).fetchone()
     db.execute(
         "INSERT INTO source_rules (source_id, rules_json, pattern, model,"
@@ -324,13 +325,13 @@ def replace_rules(
     apply to the new ones; a source that was gone is read again."""
     now = db_time(datetime.now(UTC))
     db.execute(
-        "UPDATE sources SET url = ?, as_browser = ?, etag = NULL,"
+        "UPDATE sources SET url = ?, source_key = ?, as_browser = ?, etag = NULL,"
         " last_modified = NULL, next_fetch_at = ?, error_count = 0,"
         " error_since = NULL, last_error = NULL, icon = NULL, icon_type = NULL,"
         " icon_fetched_at = NULL,"
         " status = CASE status WHEN 'gone' THEN 'active' ELSE status END"
         " WHERE id = ?",
-        (url, as_browser, now, source_id),
+        (url, key_of(WEB, url), as_browser, now, source_id),
     )
     db.execute(
         "UPDATE source_rules SET rules_json = ?, pattern = ?, model = ?,"

@@ -11,6 +11,7 @@ from feedora.core.config import load_config
 from feedora.core.db import db_time
 from feedora.core.http import Fetcher
 from feedora.items.storage import Entry, store_entry
+from feedora.sources.rss import RSS
 
 FIXTURES = Path(__file__).parent / "fixtures"
 RSS_FEED = (FIXTURES / "feeds" / "rss.xml").read_bytes()
@@ -1015,10 +1016,14 @@ def test_a_new_url_is_checked_and_restarts_a_gone_source(run, call):
         )
         await until(lambda: item_count(db) > 1 and icon_searched(db))
         starred = db.execute("SELECT starred_at FROM item_state").fetchall()
-        return status, changed, stored_source(db, source_id), starred
+        [key] = db.execute(
+            "SELECT source_key FROM sources WHERE id = ?", (source_id,)
+        ).fetchone()
+        return status, changed, stored_source(db, source_id), starred, key
 
-    status, changed, stored, starred = run(site, body)
+    status, changed, stored, starred, key = run(site, body)
     assert status == 200, changed
+    assert key == RSS.source_key(OTHER_URL)
     assert (changed["url"], changed["title"], changed["status"]) == (
         OTHER_URL,
         "Mine",

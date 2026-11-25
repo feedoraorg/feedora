@@ -641,6 +641,12 @@ def test_permanent_redirects_rewrite_the_url(world, chain, stored_url):
     stored = source(world.db, source_id)
     assert stored["url"] == stored_url
     assert stored["last_error"] is None
+    # A move stores the new URL's key; a source that stays keeps its own,
+    # none for this one, added as before keys were stored.
+    moved = stored_url != FEED_URL
+    assert world.db.execute(
+        "SELECT source_key FROM sources WHERE id = ?", (source_id,)
+    ).fetchone() == (rss.RSS.source_key(stored_url) if moved else None,)
 
 
 def test_a_hacker_news_source_keeps_its_url_after_a_redirect(world):
