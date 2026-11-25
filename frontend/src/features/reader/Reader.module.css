@@ -1,7 +1,7 @@
 /* The reader's text grows with a wide pane, at about 80 characters a line.
    The pane (Shell.module.css) is the size container. */
 
-/* The phone's top bar shows the article's title once its own one has
+/* The reader's top bar shows the article's title once its own one has
    scrolled under the bar, in place of "12 left". A scroll-driven animation
    follows the title's way out, so the swap tracks the finger with no
    script; a browser without them shows "12 left" only, as before. The
@@ -104,29 +104,22 @@
 	margin-inline-start: auto;
 }
 
-/* The wide screen's toolbar never outgrows its pane: beside the list on a
-   tablet the pane is narrower than the buttons at their full size (44 px on
-   a touch screen), so they share its width, and "12 left" and the gaps go. */
-.paneToolbar {
-	& :is(a, button),
-	& > span {
-		flex-shrink: 1;
-		min-inline-size: 0;
-	}
+/* Star, 👍 and 👎; Summarize, Chat and Listen (ArticleToolbar.tsx). A wide
+   bar sets its groups and its end 12 px apart, with the bar's gap; the
+   phone's bottom bar spreads their buttons alike. */
+.group {
+	display: contents;
 }
 
-@container (width < 34rem) {
-	.paneToolbar {
-		--bar-gap: 0;
+.paneToolbar {
+	& .group {
+		display: flex;
+		gap: var(--space-1);
+	}
 
-		& > span {
-			gap: 0;
-			margin-inline-end: 0;
-		}
-
-		& .left {
-			display: none;
-		}
+	& .group + .group,
+	& .group + .toolbarEnd {
+		margin-inline-start: var(--space-2);
 	}
 }
 
@@ -510,15 +503,7 @@
 	white-space: nowrap;
 }
 
-/* Previous and Next, at the start of the wide screen's toolbar. */
-.toolbarSteps {
-	display: flex;
-	align-items: center;
-	gap: var(--space-1);
-	margin-inline-end: var(--space-3);
-}
-
-/* "12 left", beside Previous and Next. */
+/* "12 left", in the bar's title area. */
 .left {
 	padding-inline: var(--space-1);
 	color: var(--color-text-muted);

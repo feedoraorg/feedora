@@ -347,6 +347,7 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 					onChat={onChat}
 					onListen={onListen}
 					focus={focus}
+					pane={pane}
 				/>
 			)}
 			<article className={styles.article} data-cjk={cjk}>

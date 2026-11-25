@@ -1181,8 +1181,9 @@ test("every bar keeps its buttons 8 px from its edges", async ({
 		},
 		{
 			bar: toolbar(page),
-			first: toolbar(page).getByRole("button", { name: "Previous article" }),
-			last: toolbar(page).getByRole("button", { name: "Focus" }),
+			// Focus where the list's sidebar button is, ⋯ last.
+			first: toolbar(page).getByRole("button", { name: "Focus" }),
+			last: toolbar(page).getByRole("button", { name: "More actions" }),
 		},
 	];
 	for (const { bar, first, last } of bars) {
@@ -1194,6 +1195,72 @@ test("every bar keeps its buttons 8 px from its edges", async ({
 		expect(b.x + b.width - (l.x + l.width)).toBe(8);
 		expect(b.height).toBe(52);
 	}
+});
+
+test("the wide bar shows the title once it scrolls away, and pressing it scrolls back up", async ({
+	page,
+	isMobile,
+}) => {
+	test.skip(isMobile, "the phone's top bar has its own test");
+	await serveItems(page, [
+		item(1, { title: "A long title", text: TEXT.repeat(8) }),
+	]);
+	await page.goto("/item/1");
+	const bar = toolbar(page);
+	const toTop = bar.getByRole("button", {
+		name: "A long title, back to the top",
+	});
+	await expect(reader(page).getByRole("heading", { level: 2 })).toBeVisible();
+	await expect(toTop).toBeHidden();
+	await reader(page).evaluate((pane) => pane.scrollTo(0, 400));
+	await expect(toTop).toBeVisible();
+	await toTop.click();
+	await expect
+		.poll(() => reader(page).evaluate((pane) => pane.scrollTop))
+		.toBe(0);
+	await expect(toTop).toBeHidden();
+});
+
+test("a narrow reader pane moves Summarize, Chat, Listen and Open original into ⋯", async ({
+	page,
+	isMobile,
+}) => {
+	test.skip(isMobile, "the phone has its bottom bar");
+	await serveItems(page, [item(1)]);
+	await page.goto("/item/1");
+	const bar = toolbar(page);
+	await expect(bar.getByRole("button", { name: "Summarize" })).toBeVisible();
+	await expect(bar.getByRole("link", { name: "Open original" })).toBeVisible();
+
+	// Beside the list at 900 px the reader pane is about 520 px wide.
+	await page.setViewportSize({ width: 900, height: 800 });
+	await expect(bar.getByRole("button", { name: "Summarize" })).toHaveCount(0);
+	await expect(bar.getByRole("button", { name: "Chat" })).toHaveCount(0);
+	await expect(bar.getByRole("link", { name: "Open original" })).toHaveCount(0);
+	// Star, 👍 and 👎 stay, at their full size, and the bar doesn't overflow.
+	await expect(bar.getByRole("button", { name: "Star" })).toBeVisible();
+	const { scrollWidth, clientWidth } = await bar.evaluate((element) => ({
+		scrollWidth: element.scrollWidth,
+		clientWidth: element.clientWidth,
+	}));
+	expect(scrollWidth).toBe(clientWidth);
+	await bar.getByRole("button", { name: "More actions" }).click();
+	const menu = page.getByRole("menu");
+	await expect(menu.getByRole("menuitem").first()).toHaveText("Summarize");
+	await expect(menu.getByRole("menuitem", { name: "Chat" })).toBeVisible();
+	await expect(
+		menu.getByRole("menuitem", { name: "Open original" }),
+	).toHaveAttribute("href", "https://feedora.example.com/1");
+	await expectAccessibleInBothSchemes(page, { include: '[role="menu"]' });
+	await page.keyboard.press("Escape");
+
+	// Wide again, the buttons come back and ⋯ holds only its own items.
+	await page.setViewportSize({ width: 1280, height: 800 });
+	await expect(bar.getByRole("button", { name: "Summarize" })).toBeVisible();
+	await bar.getByRole("button", { name: "More actions" }).click();
+	await expect(
+		page.getByRole("menu").getByRole("menuitem", { name: "Summarize" }),
+	).toHaveCount(0);
 });
 
 test.describe("on the phone", () => {

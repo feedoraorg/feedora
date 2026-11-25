@@ -1,5 +1,11 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { type RefObject, useEffect, useRef, useState } from "react";
+import {
+	type RefObject,
+	useEffect,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
 import type { Key } from "react-aria-components";
 import type { FocusMode } from "../../app/focusMode";
 import { goBack, type ListRoute, navigate } from "../../app/router";
@@ -61,10 +67,14 @@ type DiscussionProps = {
 	onSummarizeDiscussion: (() => void) | undefined;
 };
 
-/** The open article's actions on a wide screen: one bar at the top. */
+/** The open article's actions on a wide screen: one bar at the top, laid
+    out as the list's header: Focus first where the sidebar button is, the
+    title area, then the actions and ⋯ last. On a narrow pane, Summarize,
+    Chat, Listen and Open original move into ⋯ rather than shrink. */
 export function ArticleToolbar({
 	item,
 	route,
+	pane,
 	onSummarize,
 	onChat,
 	onListen,
@@ -73,27 +83,17 @@ export function ArticleToolbar({
 	focus,
 }: ToolbarProps &
 	SummarizeProps &
-	DiscussionProps & { route: ListRoute; focus: FocusMode | null }) {
+	DiscussionProps & {
+		route: ListRoute;
+		pane: RefObject<HTMLElement | null>;
+		focus: FocusMode | null;
+	}) {
 	const steps = useSteps(item, route);
+	const bar = useRef<HTMLElement>(null);
+	const isNarrow = useNarrow(bar);
+	const actions = { onSummarize, onChat, onListen };
 	return (
-		<Bar label={t("reader.toolbar")} className={styles.paneToolbar}>
-			<span className={styles.toolbarSteps}>
-				<StepButton step="previous" steps={steps} />
-				<StepButton step="next" steps={steps} />
-				<UnreadLeft route={route} />
-			</span>
-			<StateButtons
-				item={item}
-				onSummarize={onSummarize}
-				onChat={onChat}
-				onListen={onListen}
-			/>
-			<EndButtons
-				item={item}
-				close={() => navigate({ ...route, itemId: null }, { replace: true })}
-				onWhy={onWhy}
-				onSummarizeDiscussion={onSummarizeDiscussion}
-			/>
+		<Bar ref={bar} label={t("reader.toolbar")} className={styles.paneToolbar}>
 			{focus && (
 				<IconButton
 					label={t(focus.isFocused ? "reader.leaveFocus" : "reader.focus")}
@@ -103,12 +103,47 @@ export function ArticleToolbar({
 					data-focus-mode=""
 				/>
 			)}
+			<StepButton step="previous" steps={steps} />
+			<StepButton step="next" steps={steps} />
+			<BarMiddle item={item} route={route} pane={pane} />
+			<StateButtons item={item} {...actions} isFolded={isNarrow} />
+			<EndButtons
+				item={item}
+				close={() => navigate({ ...route, itemId: null }, { replace: true })}
+				onWhy={onWhy}
+				onSummarizeDiscussion={onSummarizeDiscussion}
+				folded={isNarrow ? actions : null}
+			/>
 		</Bar>
 	);
 }
 
-/** "12 left": the unread articles left in the view, beside Previous and
-    Next. It follows each change of state and the status poll, quietly:
+// Under this width the wide bar's eleven 44 px touch buttons leave "12 left"
+// no room, as beside the list on a tablet (768 px leaves the reader 388 px).
+const NARROW_REM = 40;
+
+/** Whether the bar is too narrow for all its buttons. Measured before the
+    first paint, so the buttons never show and then move. */
+function useNarrow(bar: RefObject<HTMLElement | null>): boolean {
+	const [isNarrow, setNarrow] = useState(false);
+	useLayoutEffect(() => {
+		const element = bar.current;
+		if (!element) return;
+		const rem = Number.parseFloat(
+			getComputedStyle(document.documentElement).fontSize,
+		);
+		const measure = () => setNarrow(element.clientWidth < NARROW_REM * rem);
+		// At once, before the paint; then on each change of width.
+		measure();
+		const observer = new ResizeObserver(measure);
+		observer.observe(element);
+		return () => observer.disconnect();
+	}, [bar]);
+	return isNarrow;
+}
+
+/** "12 left": the unread articles left in the view, in the bar's title
+    area. It follows each change of state and the status poll, quietly:
     opening the next article already announces its title. */
 function UnreadLeft({ route }: { route: ListRoute }) {
 	const left = unreadLeft(route, useStatus().data);
@@ -133,9 +168,39 @@ function UnreadLeft({ route }: { route: ListRoute }) {
 	);
 }
 
-/** The phone's top bar: Back to the list, Open original and ⋯. Once the
-    article's title scrolls under the bar, the bar shows it in place of
-    "12 left", and pressing it scrolls back to the top (Reader.module.css). */
+/** The bar's title area: "12 left", and in its place the article's title
+    once its own one scrolls under the bar; pressing it scrolls back to the
+    top (Reader.module.css). */
+function BarMiddle({
+	item,
+	route,
+	pane,
+}: ToolbarProps & { route: ListRoute; pane: RefObject<HTMLElement | null> }) {
+	return (
+		<span className={styles.barMiddle}>
+			<UnreadLeft route={route} />
+			<PlainButton
+				className={styles.barTitle}
+				aria-label={t("reader.toTop", { title: item.title })}
+				onPress={() =>
+					pane.current?.scrollTo({
+						top: 0,
+						behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
+							? "instant"
+							: "smooth",
+					})
+				}
+			>
+				<span lang={item.lang ?? undefined} dir="auto">
+					{item.title}
+				</span>
+			</PlainButton>
+		</span>
+	);
+}
+
+/** The phone's top bar: Back to the list, the title area, Open original
+    and ⋯. */
 export function PhoneTopBar({
 	item,
 	route,
@@ -154,25 +219,7 @@ export function PhoneTopBar({
 				icon={<ArrowLeftIcon />}
 				onPress={() => goBack({ ...route, itemId: null })}
 			/>
-			<span className={styles.barMiddle}>
-				<UnreadLeft route={route} />
-				<PlainButton
-					className={styles.barTitle}
-					aria-label={t("reader.toTop", { title: item.title })}
-					onPress={() =>
-						pane.current?.scrollTo({
-							top: 0,
-							behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
-								? "instant"
-								: "smooth",
-						})
-					}
-				>
-					<span lang={item.lang ?? undefined} dir="auto">
-						{item.title}
-					</span>
-				</PlainButton>
-			</span>
+			<BarMiddle item={item} route={route} pane={pane} />
 			<EndButtons
 				item={item}
 				close={() => goBack({ ...route, itemId: null })}
@@ -431,75 +478,87 @@ export function useArticleShortcuts(item: Item | undefined) {
 }
 
 /** Star, 👍 and 👎, each shown at once and rolled back with a toast if it
-    fails (features/list/state.ts), then Summarize. */
+    fails (features/list/state.ts), then Summarize, Chat and Listen: two
+    groups, set apart on a wide bar. Folded, the second is in ⋯ instead. */
 function StateButtons({
 	item,
 	onSummarize,
 	onChat,
 	onListen,
-}: ToolbarProps & SummarizeProps) {
+	isFolded = false,
+}: ToolbarProps & SummarizeProps & { isFolded?: boolean }) {
 	const changeState = useChangeState();
 	const change = (body: Parameters<typeof changeState>[1]) =>
 		changeState(item.id, body);
 	return (
 		<>
-			<IconToggle
-				label={t("reader.star")}
-				icon={<StarIcon />}
-				shortcut="star"
-				isSelected={item.starred}
-				onChange={(starred) => change({ starred })}
-			/>
-			<IconToggle
-				label={t("reader.like")}
-				icon={<ThumbsUpIcon />}
-				shortcut="like"
-				isSelected={item.feedback === 1}
-				onChange={(liked) => change({ feedback: liked ? 1 : null })}
-			/>
-			<IconToggle
-				label={t("reader.dislike")}
-				icon={<ThumbsDownIcon />}
-				shortcut="dislike"
-				isSelected={item.feedback === -1}
-				onChange={(disliked) => change({ feedback: disliked ? -1 : null })}
-			/>
-			<IconButton
-				label={t("reader.summarize")}
-				icon={<SparklesIcon />}
-				shortcut="summarize"
-				isDisabled={!onSummarize}
-				onPress={onSummarize}
-			/>
-			<IconButton
-				label={t("reader.chat")}
-				icon={<MessageIcon />}
-				shortcut="chat"
-				isDisabled={!onChat}
-				onPress={onChat}
-			/>
-			{/* Not there where the browser can't read aloud. */}
-			{canListen() && (
-				<IconButton
-					label={t("reader.listen")}
-					icon={<HeadphonesIcon />}
-					shortcut="listen"
-					isDisabled={!onListen}
-					onPress={onListen}
+			<span className={styles.group}>
+				<IconToggle
+					label={t("reader.star")}
+					icon={<StarIcon />}
+					shortcut="star"
+					isSelected={item.starred}
+					onChange={(starred) => change({ starred })}
 				/>
+				<IconToggle
+					label={t("reader.like")}
+					icon={<ThumbsUpIcon />}
+					shortcut="like"
+					isSelected={item.feedback === 1}
+					onChange={(liked) => change({ feedback: liked ? 1 : null })}
+				/>
+				<IconToggle
+					label={t("reader.dislike")}
+					icon={<ThumbsDownIcon />}
+					shortcut="dislike"
+					isSelected={item.feedback === -1}
+					onChange={(disliked) => change({ feedback: disliked ? -1 : null })}
+				/>
+			</span>
+			{!isFolded && (
+				<span className={styles.group}>
+					<IconButton
+						label={t("reader.summarize")}
+						icon={<SparklesIcon />}
+						shortcut="summarize"
+						isDisabled={!onSummarize}
+						onPress={onSummarize}
+					/>
+					<IconButton
+						label={t("reader.chat")}
+						icon={<MessageIcon />}
+						shortcut="chat"
+						isDisabled={!onChat}
+						onPress={onChat}
+					/>
+					{/* Not there where the browser can't read aloud. */}
+					{canListen() && (
+						<IconButton
+							label={t("reader.listen")}
+							icon={<HeadphonesIcon />}
+							shortcut="listen"
+							isDisabled={!onListen}
+							onPress={onListen}
+						/>
+					)}
+				</span>
 			)}
 		</>
 	);
 }
 
 /** Open original and the ⋯ menu, at the bar's end. `close` closes the
-    reader, as Back does on a phone, once its saved page is deleted. */
+    reader, as Back does on a phone, once its saved page is deleted.
+    `folded`: the actions a narrow bar moves to the top of ⋯, with Open
+    original. */
 function EndButtons({
 	item,
 	close,
 	onWhy,
 	onSummarizeDiscussion,
-}: ToolbarProps & DiscussionProps & { close: () => void }) {
+	folded = null,
+}: ToolbarProps &
+	DiscussionProps & { close: () => void; folded?: SummarizeProps | null }) {
 	const changeState = useChangeState();
 	const changeText = useTextChange();
 	const timeZone = useStatus().data?.time_zone ?? "UTC";
@@ -516,10 +575,13 @@ function EndButtons({
 			navigate({ view: "similar", id: item.id, itemId: null });
 		if (key === "why") onWhy();
 		if (key === "useFeedText" || key === "refetch") changeText(item.id, key);
+		if (key === "summarize") folded?.onSummarize?.();
+		if (key === "chat") folded?.onChat?.();
+		if (key === "listen") folded?.onListen?.();
 	};
 	return (
 		<span className={styles.toolbarEnd}>
-			{isWebUrl(item.url) && (
+			{isWebUrl(item.url) && !folded && (
 				<IconLink
 					label={t("reader.openOriginal")}
 					icon={<ExternalLinkIcon />}
@@ -530,6 +592,32 @@ function EndButtons({
 			<MenuTrigger>
 				<IconButton label={t("reader.more")} icon={<EllipsisIcon />} />
 				<Menu onAction={onAction}>
+					{folded && (
+						<>
+							<MenuItem id="summarize" isDisabled={!folded.onSummarize}>
+								{t("reader.summarize")}
+							</MenuItem>
+							<MenuItem id="chat" isDisabled={!folded.onChat}>
+								{t("reader.chat")}
+							</MenuItem>
+							{canListen() && (
+								<MenuItem id="listen" isDisabled={!folded.onListen}>
+									{t("reader.listen")}
+								</MenuItem>
+							)}
+							{isWebUrl(item.url) && (
+								<MenuItem
+									id="original"
+									href={item.url}
+									target="_blank"
+									rel="noopener noreferrer"
+								>
+									{t("reader.openOriginal")}
+								</MenuItem>
+							)}
+							<MenuSeparator />
+						</>
+					)}
 					<MenuItem id="read">
 						{t(item.read ? "reader.markUnread" : "reader.markRead")}
 					</MenuItem>
