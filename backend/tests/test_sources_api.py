@@ -142,13 +142,20 @@ def test_preview_shows_a_feed_without_storing_anything(run, call):
     }
 
 
-def test_an_address_without_its_scheme_is_read_as_https(run, call):
+@pytest.mark.parametrize(
+    "url",
+    [
+        "blog.example.com/feed/",
+        # As browsers' subscribe buttons write it.
+        "feed://blog.example.com/feed/",
+        "FEED:https://blog.example.com/feed/",
+    ],
+)
+def test_an_address_without_its_scheme_is_read_as_https(run, call, url):
     site = Site({FEED_URL: httpx2.Response(200, headers=XML, content=RSS_FEED)})
 
     async def body(db, headers):
-        return await call(
-            headers, "POST", "/api/sources/preview", {"url": "blog.example.com/feed/"}
-        )
+        return await call(headers, "POST", "/api/sources/preview", {"url": url})
 
     status, preview = run(site, body)
     assert status == 200, preview

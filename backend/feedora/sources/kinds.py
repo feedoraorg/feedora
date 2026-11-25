@@ -137,7 +137,16 @@ _BARE_HOST = re.compile(
 
 def with_scheme(text: str) -> str:
     """A pasted address, with `https://` added when it is typed without a scheme,
-    such as `simonwillison.net` or `example.com/feed`; anything else as given."""
+    such as `simonwillison.net` or `example.com/feed`, and a `feed:` address
+    as browsers' subscribe buttons write it read as a web address
+    (`feed://example.com/rss`, `feed:https://example.com/rss`); anything else
+    as given."""
+    if text[:5].lower() == "feed:":
+        rest = text[5:]
+        if rest.startswith("//"):
+            return f"https:{rest}"
+        if rest[:8].lower() == "https://" or rest[:7].lower() == "http://":
+            return rest
     if "://" in text or any(c.isspace() for c in text):
         return text
     host = re.split(r"[/?#]", text, maxsplit=1)[0]
