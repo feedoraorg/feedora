@@ -835,3 +835,124 @@ def test_a_rate_limited_source_is_not_fetched_as_a_browser():
 
     assert (polled.fetched.status, polled.feed) == (429, None)
     assert len(site.asked) == 1
+
+
+# Known feed addresses
+
+
+GITHUB_REPO = "https://github.com/astral-sh/uv"
+ATOM = {"Content-Type": "application/atom+xml; charset=utf-8"}
+
+
+def test_a_github_repository_offers_its_releases_tags_and_commits():
+    """Its page links no feed."""
+    site = Site(
+        {
+            GITHUB_REPO: httpx2.Response(200, headers=HTML, content=page("")),
+            **{
+                f"{GITHUB_REPO}/{name}.atom": httpx2.Response(
+                    200, headers=ATOM, content=feed_file("atom.xml")
+                )
+                for name in ("releases", "tags", "commits")
+            },
+        }
+    )
+
+    found = discover(site, GITHUB_REPO)
+
+    assert found == [
+        FeedLink(f"{GITHUB_REPO}/releases.atom", "Notes & links"),
+        FeedLink(f"{GITHUB_REPO}/tags.atom", "Notes & links"),
+        FeedLink(f"{GITHUB_REPO}/commits.atom", "Notes & links"),
+    ]
+    assert site.asked[1:] == [
+        f"{GITHUB_REPO}/releases.atom",
+        f"{GITHUB_REPO}/tags.atom",
+        f"{GITHUB_REPO}/commits.atom",
+    ]
+
+
+def test_a_github_repository_with_one_feed_that_parses_is_that_feed():
+    site = Site(
+        {
+            f"{GITHUB_REPO}/tree/main": httpx2.Response(
+                200, headers=HTML, content=page("")
+            ),
+            f"{GITHUB_REPO}/commits.atom": httpx2.Response(
+                200, headers=ATOM, content=feed_file("atom.xml")
+            ),
+        }
+    )
+
+    found = discover(site, f"{GITHUB_REPO}/tree/main")
+
+    assert isinstance(found, Feed)
+    assert found.url == f"{GITHUB_REPO}/commits.atom"
+
+
+def test_a_github_repository_without_feeds_falls_back_to_the_usual_guesses():
+    site = Site({GITHUB_REPO: httpx2.Response(200, headers=HTML, content=page(""))})
+
+    with pytest.raises(NoFeedFound):
+        discover(site, GITHUB_REPO)
+    assert site.asked[4:] == [
+        f"{GITHUB_REPO}/feed",
+        f"{GITHUB_REPO}/rss",
+        f"{GITHUB_REPO}/feed.rss",
+        "https://github.com/feed",
+        "https://github.com/rss.xml",
+        "https://github.com/atom.xml",
+    ]
+
+
+def test_a_pages_own_feed_links_win_over_known_addresses():
+    releases = f"{GITHUB_REPO}/releases"
+    head = f'<link rel="alternate" type="application/atom+xml" href="{releases}.atom">'
+    site = Site(
+        {
+            releases: httpx2.Response(200, headers=HTML, content=page(head)),
+            f"{releases}.atom": httpx2.Response(
+                200, headers=ATOM, content=feed_file("atom.xml")
+            ),
+        }
+    )
+
+    found = discover(site, releases)
+
+    assert isinstance(found, Feed)
+    assert site.asked == [releases, f"{releases}.atom"]
+
+
+def test_a_github_user_leads_to_their_activity_feed():
+    user = "https://github.com/torvalds"
+    site = Site(
+        {
+            user: httpx2.Response(200, headers=HTML, content=page("")),
+            f"{user}.atom": httpx2.Response(
+                200, headers=ATOM, content=feed_file("atom.xml")
+            ),
+        }
+    )
+
+    found = discover(site, user)
+
+    assert isinstance(found, Feed)
+    assert found.url == f"{user}.atom"
+    assert site.asked == [user, f"{user}.atom"]
+
+
+def test_a_refused_page_still_leads_to_its_known_feeds():
+    user = "https://github.com/torvalds"
+    site = Site(
+        {
+            user: httpx2.Response(403),
+            f"{user}.atom": httpx2.Response(
+                200, headers=ATOM, content=feed_file("atom.xml")
+            ),
+        }
+    )
+
+    found = discover(site, user)
+
+    assert isinstance(found, Feed)
+    assert found.url == f"{user}.atom"

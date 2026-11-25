@@ -1,8 +1,9 @@
 """RSS and Atom feeds, given directly or found from a page URL.
 
 A page is searched for `<link rel="alternate">` feed links in its head, then the
-site's `/feed`, `/rss.xml` and `/atom.xml` are tried. They are tried too when the
-page refuses Feedora, even as a browser. Parsing runs on the parsing thread and
+feeds its site keeps at documented addresses (`known_feeds`) and the usual
+paths, such as the site's `/feed`, are tried. They are tried too when the page
+refuses Feedora, even as a browser. Parsing runs on the parsing thread and
 turns each entry into a plain `Entry`.
 """
 
@@ -47,6 +48,7 @@ from feedora.sources.kinds import (
     UnsupportedUrl,
     is_web,
 )
+from feedora.sources.known_feeds import known_feeds
 
 FEED_TYPES = ("application/rss+xml", "application/atom+xml", "application/rdf+xml")
 # Tried in this order at the site's root when a page links to no feed.
@@ -83,8 +85,8 @@ class Rss:
         except SourceRefused:
             # A site may guard its pages, as Cloudflare's challenge does, and
             # still serve its feed to readers.
-            if feed := await self._guessed_feed(fetcher, url, skip=url):
-                return feed
+            if guessed := await self._guessed_feed(fetcher, url, skip=url):
+                return guessed
             raise
         found = await on_parsing_thread(_read, fetched, url)
         if isinstance(found, Feed):
@@ -94,24 +96,37 @@ class Rss:
         if found:
             [link] = found
             return await self.feed_at(fetcher, link.url)
-        if feed := await self._guessed_feed(fetcher, fetched.url):
-            return feed
+        if guessed := await self._guessed_feed(fetcher, fetched.url):
+            return guessed
         if await on_parsing_thread(_challenge, fetched):
             raise SourceRefused(f"{mask_url(url)} doesn't allow feed readers")
         raise NoFeedFound(f"No feed found at {mask_url(url)}")
 
     async def _guessed_feed(
         self, fetcher: Fetcher, url: str, skip: str | None = None
-    ) -> Feed | None:
-        """The first feed at the guessed addresses of `url`, `skip` not asked."""
-        for guess in _guesses(url):
-            if guess == skip:
-                continue
-            try:
-                return await self.feed_at(fetcher, guess)
-            except (SourceUnreachable, NotAFeed):
-                continue
+    ) -> Feed | list[FeedLink] | None:
+        """The feeds at the known addresses of `url`, else the first feed at its
+        guessed ones, `skip` not asked."""
+        known = known_feeds(url)
+        if known.every:
+            found = [
+                f for u in known.urls if (f := await self._feed_or_none(fetcher, u))
+            ]
+            if len(found) > 1:
+                return [FeedLink(feed.url, feed.title) for feed in found]
+            if found:
+                return found[0]
+        first = () if known.every else known.urls
+        for guess in dict.fromkeys([*first, *_guesses(url)]):
+            if guess != skip and (feed := await self._feed_or_none(fetcher, guess)):
+                return feed
         return None
+
+    async def _feed_or_none(self, fetcher: Fetcher, url: str) -> Feed | None:
+        try:
+            return await self.feed_at(fetcher, url)
+        except (SourceUnreachable, NotAFeed):
+            return None
 
     async def feed_at(self, fetcher: Fetcher, url: str) -> Feed:
         """The feed at `url`. Raises NotAFeed for anything else."""
