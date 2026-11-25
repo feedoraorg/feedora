@@ -1,5 +1,6 @@
 import asyncio
 import codecs
+import json
 import threading
 from datetime import UTC, datetime
 from pathlib import Path
@@ -835,6 +836,133 @@ def test_a_rate_limited_source_is_not_fetched_as_a_browser():
 
     assert (polled.fetched.status, polled.feed) == (429, None)
     assert len(site.asked) == 1
+
+
+# JSON Feed
+
+JSON = {"Content-Type": "application/feed+json"}
+JSON_VERSION = "https://jsonfeed.org/version/1.1"
+
+
+def test_reads_a_json_feed_into_plain_entries():
+    url = "https://json.example.com/feed.json"
+    feed = parse(fetched(feed_file("feed.json"), url, JSON), url)
+
+    assert feed is not None
+    assert (feed.title, feed.icon_url, feed.site_url) == (
+        "Le Carnet JSON",
+        "https://json.example.com/icon-512.png",
+        "https://json.example.com/",
+    )
+    # Items without an http(s) page, and members that are no item, are skipped.
+    assert feed.entries == (
+        Entry(
+            guid="post-1",
+            url="https://json.example.com/2026/11/elephants",
+            title="Éléphants & girafes",
+            author="Ada",
+            published_at=datetime(2026, 11, 1, 7, 30, tzinfo=UTC),
+            content="<p>The full text</p>",
+            lang="en",
+        ),
+        # A number as id; a relative link; plain text as escaped paragraphs and
+        # its start as the title; 1.0's author; a time without a zone is UTC.
+        Entry(
+            guid="42",
+            url="https://json.example.com/2026/10/relative",
+            title="First paragraph <b>not bold</b>. Second one.",
+            author="Linus",
+            published_at=datetime(2026, 10, 2, 10, 0, tzinfo=UTC),
+            content="<p>First paragraph &lt;b&gt;not bold&lt;/b&gt;.</p>"
+            "<p>Second one.</p>",
+            lang="fr",
+        ),
+        Entry(
+            guid="external",
+            url="https://elsewhere.example.org/story",
+            title="Elsewhere",
+            content="<p>Only a summary</p>",
+            lang="fr",
+        ),
+    )
+
+
+def test_a_json_feed_is_read_whatever_its_content_type():
+    url = "https://daring.example.com/feeds/json"
+    body = b'\xef\xbb\xbf \n{"version": "https://jsonfeed.org/version/1", "items": []}'
+
+    feed = parse(fetched(body, url, {"Content-Type": "text/plain"}), url)
+
+    assert feed is not None
+    assert (feed.title, feed.entries, feed.icon_url) == ("daring.example.com", (), None)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        b'{"version": "1.1", "items": []}',
+        b'{"title": "No version"}',
+        b'{"version": "https://jsonfeed.org/version/1.1", "items": [',
+        b"[1, 2]",
+        b"{" * 100_000,
+        b'{"version": "https://jsonfeed.org/version/1.1", "items": {"a": 1}}',
+    ],
+)
+def test_other_json_is_no_feed(body):
+    parsed = parse(fetched(body, "u", {"Content-Type": "application/json"}), "u")
+
+    assert parsed is None or parsed.entries == ()
+
+
+def test_a_json_feed_keeps_only_its_newest_entries(monkeypatch):
+    monkeypatch.setattr(rss, "MAX_ENTRIES", 2)
+    items = [
+        {
+            "id": str(day),
+            "url": f"https://j.example.com/{day}",
+            "date_published": f"2026-11-0{day}T00:00:00Z",
+        }
+        for day in (1, 3, 2)
+    ]
+    body = json.dumps({"version": JSON_VERSION, "items": items}).encode()
+
+    feed = parse(fetched(body, "u", JSON), "u")
+
+    assert feed is not None
+    assert [e.guid for e in feed.entries] == ["3", "2"]
+
+
+def test_a_page_links_its_json_feed_but_not_other_json():
+    head = (
+        '<link rel="alternate" type="application/json" href="/wp-json/wp/v2/posts/1">'
+        '<link rel="alternate" type="application/feed+json" href="/feed.json">'
+    )
+    links = feed_links(fetched(page(head), "https://json.example.com/", HTML))
+
+    assert links == [FeedLink("https://json.example.com/feed.json", None)]
+
+
+def test_a_pages_json_feed_link_gives_way_to_its_rss_one():
+    """Mostly the same feed again: one link leads to its feed, no picker."""
+    head = (
+        '<link rel="alternate" type="application/feed+json" href="/feed.json">'
+        '<link rel="alternate" type="application/atom+xml" href="/atom.xml">'
+    )
+    links = feed_links(fetched(page(head), "https://json.example.com/", HTML))
+
+    assert links == [FeedLink("https://json.example.com/atom.xml", None)]
+
+
+def test_a_json_feed_url_is_the_source():
+    url = "https://json.example.com/feed.json"
+    site = Site(
+        {url: httpx2.Response(200, headers=JSON, content=feed_file("feed.json"))}
+    )
+
+    found = discover(site, url)
+
+    assert isinstance(found, Feed)
+    assert (found.url, len(found.entries)) == (url, 3)
 
 
 # Known feed addresses

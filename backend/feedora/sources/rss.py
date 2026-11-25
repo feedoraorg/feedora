@@ -1,4 +1,4 @@
-"""RSS and Atom feeds, given directly or found from a page URL.
+"""RSS, Atom and JSON feeds, given directly or found from a page URL.
 
 A page is searched for `<link rel="alternate">` feed links in its head, then the
 feeds its site keeps at documented addresses (`known_feeds`) and the usual
@@ -10,6 +10,7 @@ turns each entry into a plain `Entry`.
 import codecs
 import html
 import io
+import json
 import re
 from collections.abc import Mapping
 from dataclasses import replace
@@ -50,7 +51,16 @@ from feedora.sources.kinds import (
 )
 from feedora.sources.known_feeds import known_feeds
 
-FEED_TYPES = ("application/rss+xml", "application/atom+xml", "application/rdf+xml")
+FEED_TYPES = (
+    "application/rss+xml",
+    "application/atom+xml",
+    "application/rdf+xml",
+    # Not `application/json`: WordPress declares its REST API so.
+    "application/feed+json",
+)
+JSON_TYPE = "application/feed+json"
+# How a JSON Feed's `version` starts (1.0 and 1.1).
+JSON_FEED = "https://jsonfeed.org/version/"
 # Tried in this order at the site's root when a page links to no feed.
 GUESSED_PATHS = ("/feed", "/rss.xml", "/atom.xml")
 # Tried first under a page's own path, where a blog's feed often is
@@ -215,8 +225,10 @@ def parse(fetched: Fetched, url: str) -> Feed | None:
 
     feedparser tolerates malformed feeds. Its HTML sanitizer is off: the feed
     content is stored as given, and the extractor later reads it, iframes
-    included, as untrusted HTML.
+    included, as untrusted HTML. feedparser reads no JSON Feed, read here.
     """
+    if fetched.body.lstrip(b"\xef\xbb\xbf \t\r\n").startswith(b"{"):
+        return _json_feed(fetched, url)
     parsed = feedparser.parse(
         # A stream: bytes or a string would be tried as a file name, and a
         # string as a URL to fetch.
@@ -235,15 +247,118 @@ def parse(fetched: Fetched, url: str) -> Feed | None:
     channel = parsed.feed
     feed_lang = primary_subtag(channel.get("language"))
     entries = [e for raw in parsed.entries if (e := _entry(raw, feed_lang))]
-    if len(entries) > MAX_ENTRIES:
-        # Newest first; undated entries keep their place in the feed, after them.
-        entries.sort(key=lambda e: e.published_at or _UNDATED, reverse=True)
     return Feed(
         url=url,
         title=_text(channel, "title") or urlsplit(url).hostname or url,
-        entries=tuple(entries[:MAX_ENTRIES]),
+        entries=_newest(entries),
         icon_url=_icon_url(channel),
         site_url=_site_url(channel),
+    )
+
+
+def _newest(entries: list[Entry]) -> tuple[Entry, ...]:
+    """At most MAX_ENTRIES of a feed's entries: in the feed's order when all
+    are kept, else the newest, undated ones after them in the feed's order."""
+    if len(entries) > MAX_ENTRIES:
+        entries = sorted(
+            entries, key=lambda e: e.published_at or _UNDATED, reverse=True
+        )
+    return tuple(entries[:MAX_ENTRIES])
+
+
+def _json_feed(fetched: Fetched, url: str) -> Feed | None:
+    """The JSON Feed (1.0 or 1.1) in a response's body, or None for any other
+    JSON or text."""
+    try:
+        # JSON is UTF-8 whatever the header says; `loads` reads its BOM.
+        document = json.loads(fetched.body)
+    except (ValueError, RecursionError):
+        return None
+    if not isinstance(document, dict):
+        return None
+    version = document.get("version")
+    if not isinstance(version, str) or not version.startswith(JSON_FEED):
+        return None
+    items = document.get("items")
+    base = link_base(fetched.url)
+    lang = primary_subtag(_string(document, "language"))
+    entries = [
+        e
+        for raw in (items if isinstance(items, list) else [])
+        if isinstance(raw, dict) and (e := _json_entry(raw, base, lang))
+    ]
+    site = urljoin(base, _string(document, "home_page_url") or "")
+    icons = (_string(document, "icon"), _string(document, "favicon"))
+    return Feed(
+        url=url,
+        title=one_line(_string(document, "title") or "")[:MAX_TITLE]
+        or urlsplit(url).hostname
+        or url,
+        entries=_newest(entries),
+        icon_url=next((i for i in icons if urlsplit(i).scheme == "https"), None),
+        site_url=site if is_web(site) else None,
+    )
+
+
+def _json_entry(raw: Mapping[str, Any], base: str, lang: str | None) -> Entry | None:
+    link = _string(raw, "url") or _string(raw, "external_url")
+    if not link:
+        return None
+    try:
+        url = urljoin(base, link)
+    except ValueError:  # such as a broken IPv6 address
+        return None
+    # An item without a web page is not an article.
+    if not is_web(url):
+        return None
+    content = _string(raw, "content_html") or _paragraphs(
+        _string(raw, "content_text") or _string(raw, "summary")
+    )
+    # 1.1 lists `authors`; 1.0 has one `author`.
+    authors = raw.get("authors")
+    author = authors[0] if isinstance(authors, list) and authors else raw.get("author")
+    name = _string(author, "name") if isinstance(author, dict) else ""
+    return Entry(
+        guid=_id(raw.get("id")) or url,
+        url=url,
+        title=one_line(_string(raw, "title"))[:MAX_TITLE] or untitled(content, url),
+        author=one_line(name) or None,
+        published_at=_rfc3339(_string(raw, "date_published"))
+        or _rfc3339(_string(raw, "date_modified")),
+        content=content or None,
+        lang=primary_subtag(_string(raw, "language")) or lang,
+    )
+
+
+def _string(value: Mapping[str, Any], name: str) -> str:
+    """A member that is a string, else an empty one: a feed may hold anything."""
+    member = value.get(name)
+    return member.strip() if isinstance(member, str) else ""
+
+
+def _id(value: object) -> str:
+    """An item's id: a string, or a number as some feeds write it."""
+    if isinstance(value, str):
+        return value.strip()
+    if isinstance(value, int) and not isinstance(value, bool):
+        return str(value)
+    return ""
+
+
+def _paragraphs(text: str) -> str:
+    """Plain text as HTML, a paragraph at each blank line."""
+    blocks = (b.strip() for b in re.split(r"\n\s*\n", text))
+    return "".join(f"<p>{html.escape(b)}</p>" for b in blocks if b)
+
+
+def _rfc3339(value: str) -> datetime | None:
+    """A JSON Feed date; a time without a zone is UTC."""
+    try:
+        moment = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    return (
+        moment.replace(tzinfo=UTC) if moment.tzinfo is None else moment.astimezone(UTC)
     )
 
 
@@ -324,12 +439,15 @@ def _time(value: struct_time | None) -> datetime | None:
 
 
 def feed_links(fetched: Fetched) -> list[FeedLink]:
-    """The RSS and Atom links in a page's head, in order and without repeats."""
+    """The RSS and Atom links in a page's head, in order and without repeats;
+    its JSON Feed links only when it has none, as they are mostly the same
+    feed again."""
     finder = _LinkFinder()
     finder.feed(decode(fetched))
     finder.close()
+    xml = [found for found in finder.found if found[2] != JSON_TYPE]
     links: dict[str, FeedLink] = {}
-    for href, title in finder.found:
+    for href, title, _ in xml or finder.found:
         try:
             url = urljoin(fetched.url, href.strip())
         except ValueError:  # such as a broken IPv6 address
@@ -362,7 +480,8 @@ def decode(fetched: Fetched) -> str:
 class _LinkFinder(HTMLParser):
     def __init__(self) -> None:
         super().__init__()
-        self.found: list[tuple[str, str]] = []
+        # Each link's address, title and type.
+        self.found: list[tuple[str, str, str]] = []
         self._in_body = False
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
@@ -374,4 +493,4 @@ class _LinkFinder(HTMLParser):
         rel = values.get("rel", "").lower().split()
         kind = values.get("type", "").partition(";")[0].strip().lower()
         if "alternate" in rel and kind in FEED_TYPES and values.get("href"):
-            self.found.append((values["href"], values.get("title", "")))
+            self.found.append((values["href"], values.get("title", ""), kind))

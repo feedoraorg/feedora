@@ -1,0 +1,38 @@
+{
+  "version": "https://jsonfeed.org/version/1.1",
+  "title": "  Le Carnet\nJSON ",
+  "home_page_url": "https://json.example.com/",
+  "feed_url": "https://json.example.com/feed.json",
+  "icon": "https://json.example.com/icon-512.png",
+  "favicon": "https://json.example.com/favicon.ico",
+  "language": "fr-FR",
+  "items": [
+    {
+      "id": "post-1",
+      "url": "https://json.example.com/2026/11/elephants",
+      "title": "Éléphants & girafes",
+      "content_html": "<p>The full text</p>",
+      "content_text": "Ignored when there is HTML",
+      "date_published": "2026-11-01T08:30:00+01:00",
+      "authors": [{"name": "Ada"}, {"name": "Grace"}],
+      "language": "en-GB"
+    },
+    {
+      "id": 42,
+      "url": "/2026/10/relative",
+      "content_text": "First paragraph <b>not bold</b>.\n\nSecond one.",
+      "date_modified": "2026-10-02T10:00:00",
+      "author": {"name": "Linus"}
+    },
+    {
+      "id": "external",
+      "external_url": "https://elsewhere.example.org/story",
+      "title": "Elsewhere",
+      "summary": "Only a summary",
+      "date_published": "not a date"
+    },
+    {"id": "no-link", "title": "No web page"},
+    {"id": "mail", "url": "mailto:ada@example.com", "title": "Not a page"},
+    "not an item"
+  ]
+}
