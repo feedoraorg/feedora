@@ -100,6 +100,7 @@ async function serveArticles(page: Page, rows: SearchRow[]) {
 			text_removed: false,
 			page_blocked: null,
 			has_feed_text: false,
+			media: null,
 			lang: "fr",
 			expected_seconds: 1,
 			feedback: null,

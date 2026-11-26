@@ -76,6 +76,7 @@ def test_an_article_comes_with_its_text_sources_and_state(run, app, asgi_get):
         "page_blocked": None,
         "has_feed_text": False,
         "lang": "fr",
+        "media": None,
         "expected_seconds": 1,
         "read": True,
         "starred": True,

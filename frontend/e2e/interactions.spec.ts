@@ -108,6 +108,7 @@ function item(id: number): Item {
 		text_removed: false,
 		page_blocked: null,
 		has_feed_text: false,
+		media: null,
 		lang: "fr",
 		expected_seconds: 2700,
 		read: false,

@@ -10,6 +10,7 @@ from datetime import datetime
 from enum import StrEnum
 
 from feedora.core.db import db_time, transaction
+from feedora.items.media import Media
 from feedora.items.urls import url_key
 
 
@@ -27,6 +28,8 @@ class Entry:
     comments_url: str | None = None
     # The declared language, as a primary subtag such as "fr".
     lang: str | None = None
+    # Its audio or video file, such as a podcast episode's.
+    media: Media | None = None
 
 
 def oldest_first(entries: Sequence[Entry]) -> list[Entry]:
@@ -120,6 +123,8 @@ def _store(
     content = compress(entry.content) if entry.content else None
     published_at = db_time(entry.published_at) if entry.published_at else None
     seen_at = db_time(now)
+    media = entry.media
+    media_row = (media.url, media.type, media.seconds) if media else (None,) * 3
     row = connection.execute(
         "SELECT item_id FROM item_sources WHERE source_id = ? AND guid = ?",
         (source_id, entry.guid),
@@ -144,8 +149,8 @@ def _store(
             [item_id] = connection.execute(
                 "INSERT INTO items (url, url_key, title, author, published_at,"
                 " first_seen_at, listed_at, lang, feed_lang,"
-                " hidden_by_rule_id, hidden_at)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+                " hidden_by_rule_id, hidden_at, media_url, media_type, media_seconds)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
                 " RETURNING id",
                 (
                     entry.url,
@@ -161,6 +166,7 @@ def _store(
                     entry.lang,
                     rule_id,
                     seen_at if rule_id else None,
+                    *media_row,
                 ),
             ).fetchone()
             connection.execute(
@@ -181,6 +187,13 @@ def _store(
             " WHERE id = ?",
             (entry.author, published_at, entry.lang, entry.lang, item_id),
         )
+        if media:
+            # A file once known stays: only an article without one gets it.
+            connection.execute(
+                "UPDATE items SET media_url = ?, media_type = ?, media_seconds = ?"
+                " WHERE id = ? AND media_url IS NULL",
+                (*media_row, item_id),
+            )
     if content is not None:
         # A text already kept stays.
         connection.execute(
@@ -223,6 +236,13 @@ def merge_item(connection: sqlite3.Connection, item_id: int, into: int) -> None:
         "  read_seconds_at, excluded.read_seconds_at),"
         " ai_action_at = coalesce(ai_action_at, excluded.ai_action_at)",
         (into, item_id),
+    )
+    # Its media file goes over to an article without one.
+    connection.execute(
+        "UPDATE items SET (media_url, media_type, media_seconds) ="
+        " (SELECT media_url, media_type, media_seconds FROM items WHERE id = ?)"
+        " WHERE id = ? AND media_url IS NULL",
+        (item_id, into),
     )
     connection.execute("DELETE FROM items_fts WHERE rowid = ?", (item_id,))
     connection.execute("DELETE FROM items WHERE id = ?", (item_id,))

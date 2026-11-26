@@ -36,6 +36,7 @@ from feedora.core.http import (
 )
 from feedora.core.threads import on_parsing_thread
 from feedora.items.access import challenge_page
+from feedora.items.media import Media, duration, media
 from feedora.items.storage import Entry, one_line, primary_subtag
 from feedora.items.urls import url_key
 from feedora.sources import google_news
@@ -327,15 +328,17 @@ def _json_feed(fetched: Fetched, url: str) -> Feed | None:
 
 def _json_entry(raw: Mapping[str, Any], base: str, lang: str | None) -> Entry | None:
     link = _string(raw, "url") or _string(raw, "external_url")
-    if not link:
-        return None
+    file = _json_media(raw, base)
     try:
-        url = urljoin(base, link)
+        url = urljoin(base, link) if link else ""
     except ValueError:  # such as a broken IPv6 address
-        return None
-    # An item without a web page is not an article.
+        url = ""
+    # An item without a web page is not an article, unless it carries a media
+    # file, which is then its address.
     if not is_web(url):
-        return None
+        if file is None:
+            return None
+        url = file.url
     content = _string(raw, "content_html") or _paragraphs(
         _string(raw, "content_text") or _string(raw, "summary")
     )
@@ -352,6 +355,7 @@ def _json_entry(raw: Mapping[str, Any], base: str, lang: str | None) -> Entry | 
         or _rfc3339(_string(raw, "date_modified")),
         content=content or None,
         lang=primary_subtag(_string(raw, "language")) or lang,
+        media=file,
     )
     # A JSON item names no publisher: a Google News one only loses its text.
     return (
@@ -412,9 +416,18 @@ _UNDATED = datetime.min.replace(tzinfo=UTC)
 
 def _entry(raw: Mapping[str, Any], lang: str | None) -> Entry | None:
     url: str = raw.get("link") or ""
-    # An entry without a web page is not an article.
+    file = _media(raw)
+    # A link made from the guid, which RSS takes for a permalink unless told
+    # otherwise, is no page of an episode: podcast guids are mostly ids,
+    # which feedparser resolves into made-up addresses. The file stands in.
+    if file and raw.get("guidislink"):
+        url = ""
+    # An entry without a web page is not an article, unless it carries a
+    # media file, as podcast feeds may: the file is then its address.
     if not is_web(url):
-        return None
+        if file is None:
+            return None
+        url = file.url
     # The full content when the feed has it, else the summary; HTML first.
     contents = raw.get("content") or [raw.get("summary_detail") or {}]
     content = next((c for c in contents if "html" in c.get("type", "")), contents[0])
@@ -432,10 +445,54 @@ def _entry(raw: Mapping[str, Any], lang: str | None) -> Entry | None:
         content=value,
         comments_url=comments if is_web(comments) else None,
         lang=lang,
+        media=file,
     )
     return (
         google_news.headline(entry, raw) if google_news.is_article_link(url) else entry
     )
+
+
+def _media(raw: Mapping[str, Any]) -> Media | None:
+    """The entry's media file: its first audio or video enclosure, else its
+    first such `media:content`, with the length `itunes:duration` gives."""
+    seconds = duration(raw.get("itunes_duration"))
+    for enclosure in raw.get("enclosures") or []:
+        if isinstance(enclosure, Mapping) and (
+            found := media(enclosure.get("href"), enclosure.get("type"), seconds)
+        ):
+            return found
+    for content in raw.get("media_content") or []:
+        if not isinstance(content, Mapping):
+            continue
+        declared = content.get("type") or (
+            # `medium` says audio or video without a type: the extension tells.
+            None if content.get("medium") in ("audio", "video") else "none/none"
+        )
+        if found := media(content.get("url"), declared, seconds):
+            return found
+    return None
+
+
+def _json_media(raw: Mapping[str, Any], base: str) -> Media | None:
+    """A JSON item's first audio or video attachment, its address resolved
+    against the feed's."""
+    attachments = raw.get("attachments")
+    for attachment in attachments if isinstance(attachments, list) else []:
+        if not isinstance(attachment, Mapping):
+            continue
+        if not (link := _string(attachment, "url")):
+            continue
+        try:
+            url = urljoin(base, link)
+        except ValueError:  # such as a broken IPv6 address
+            continue
+        if found := media(
+            url,
+            attachment.get("mime_type"),
+            duration(attachment.get("duration_in_seconds")),
+        ):
+            return found
+    return None
 
 
 def _text(element: Mapping[str, Any], name: str) -> str:

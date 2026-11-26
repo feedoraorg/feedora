@@ -53,6 +53,16 @@ class ItemSource(BaseModel):
     comments_site: str | None
 
 
+class ItemMedia(BaseModel):
+    """The article's audio or video file, such as a podcast episode's."""
+
+    url: str
+    # Its MIME type, such as "audio/mpeg".
+    type: str
+    # Its length, when the feed says.
+    seconds: int | None
+
+
 class Item(BaseModel):
     id: int
     title: str
@@ -74,6 +84,8 @@ class Item(BaseModel):
     has_feed_text: bool
     # The declared language as a primary subtag, such as "fr".
     lang: str | None
+    # Its audio or video file, which the reader plays.
+    media: ItemMedia | None
     # The time `text` takes to read, 0 without text.
     expected_seconds: int
     read: bool
@@ -114,7 +126,8 @@ def find_item(
         "SELECT i.title, i.url, i.author, i.published_at, i.first_seen_at,"
         " t.content_md_z, i.content_from, t.feed_content_z IS NOT NULL, i.lang,"
         " i.text_hash, i.text_removed_at IS NOT NULL, s.read_at IS NOT NULL,"
-        " s.starred_at IS NOT NULL, s.feedback, i.page_blocked"
+        " s.starred_at IS NOT NULL, s.feedback, i.page_blocked,"
+        " i.media_url, i.media_type, i.media_seconds"
         " FROM items i LEFT JOIN item_texts t ON t.item_id = i.id"
         " LEFT JOIN item_state s ON s.item_id = i.id AND s.user_id = ?"
         " WHERE i.id = ?",
@@ -138,6 +151,9 @@ def find_item(
         starred,
         feedback,
         page_blocked,
+        media_url,
+        media_type,
+        media_seconds,
     ) = row
     text = decompress(text_z) if text_z is not None else None
     language = output_language(db, user_id)
@@ -176,6 +192,9 @@ def find_item(
         page_blocked=page_blocked,
         has_feed_text=bool(has_feed_text),
         lang=lang,
+        media=ItemMedia(url=media_url, type=media_type, seconds=media_seconds)
+        if media_url
+        else None,
         expected_seconds=expected_seconds(text) if text else 0,
         read=bool(read),
         starred=bool(starred),

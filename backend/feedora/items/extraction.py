@@ -677,7 +677,8 @@ class ExtractLoop:
         """The chosen articles, in their order. Text comes from the feed when
         the first source that brought the article is set to "Feed", or is of a
         kind whose entry text is the post's own and the article has some, or
-        when an appearance's discussion is the article itself."""
+        when an appearance's discussion is the article itself, or when the
+        article's address is its media file."""
         own = ", ".join("?" * len(_OWN_TEXT))
         rows = self._db.execute(
             "SELECT i.id, i.url, i.url_key, i.title, t.feed_content_z,"
@@ -691,7 +692,8 @@ class ExtractLoop:
             " (SELECT CASE WHEN s.as_browser THEN s.url END FROM item_sources a"
             "  JOIN sources s ON s.id = a.source_id WHERE a.item_id = i.id"
             "  ORDER BY a.first_seen_at, s.id LIMIT 1),"
-            " CASE WHEN i.content_from IS NULL THEN 0 ELSE i.page_tries END"
+            " CASE WHEN i.content_from IS NULL THEN 0 ELSE i.page_tries END,"
+            " i.media_url IS NOT NULL AND i.media_url = i.url"
             " FROM items i LEFT JOIN item_texts t ON t.item_id = i.id"
             f" WHERE i.id IN ({', '.join('?' * len(ids))})",
             (*_OWN_TEXT, *ids),
@@ -703,7 +705,10 @@ class ExtractLoop:
                 key=key,
                 title=title,
                 feed_z=feed_z,
-                from_feed=bool(feed_source) or _links_back(key, json.loads(comments)),
+                # An entry whose address is its media file has no page.
+                from_feed=bool(feed_source)
+                or bool(is_file)
+                or _links_back(key, json.loads(comments)),
                 as_browser=bool(browser_site) and same_site(url, browser_site),
                 tries=tries,
             )
@@ -717,6 +722,7 @@ class ExtractLoop:
                 comments,
                 browser_site,
                 tries,
+                is_file,
             ) in rows
         }
         return [by_id[item_id] for item_id in ids if item_id in by_id]

@@ -165,7 +165,10 @@ def test_the_migration_queues_the_articles_already_waiting(tmp_path):
         hide(db, ids[1])
         store(db, ids[2], np.ones(4, np.float32))
 
-        migrate(db, tmp_path / "backups")
+        # Only this migration, not the later ones the database already has.
+        queue = MIGRATIONS_DIR / "0042_embed_queue.sql"
+        (migrations / queue.name).write_text(queue.read_text())
+        migrate(db, tmp_path / "backups", migrations)
 
         assert queued(db) == [ids[0], ids[3]] == waiting(db)
     finally:

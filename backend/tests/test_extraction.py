@@ -16,6 +16,7 @@ from feedora.core.jobs import Pass
 from feedora.filters.hidden import restore_items
 from feedora.items import extraction
 from feedora.items.extraction import ExtractLoop, plain_text, without_title
+from feedora.items.media import Media
 from feedora.items.storage import Entry, decompress, store_entry
 
 HTML = {"Content-Type": "text/html; charset=utf-8"}
@@ -511,6 +512,52 @@ def test_a_youtube_video_is_its_card_and_description_never_its_page(world):
     assert text["text"] == (
         f"[▶ Video · youtube.com]({video})\n\nWhat this episode covers."
     )
+
+
+def test_an_episode_whose_address_is_its_file_is_never_fetched(world):
+    file = "https://cdn.example.com/episode-1.mp3"
+    item_id = add_item(
+        world.db,
+        add_source(world.db),
+        url=file,
+        content="<p>What this episode covers.</p>",
+        media=Media(file, "audio/mpeg"),
+    )
+    site = Site()
+
+    world.run(site)
+
+    assert site.requests == []
+    text = stored(world.db, item_id)
+    assert text["content_from"] == "feed"
+    assert text["text"] == "What this episode covers."
+
+
+def test_an_episode_without_a_page_or_notes_is_title_only(world):
+    file = "https://cdn.example.com/episode-2.mp3"
+    item_id = add_item(
+        world.db, add_source(world.db), url=file, media=Media(file, "audio/mpeg")
+    )
+    site = Site()
+
+    world.run(site)
+
+    assert site.requests == []
+    assert stored(world.db, item_id)["content_from"] == "none"
+
+
+def test_an_episode_with_a_page_reads_its_page(world):
+    item_id = add_item(
+        world.db,
+        add_source(world.db),
+        media=Media("https://cdn.example.com/episode-1.mp3", "audio/mpeg"),
+    )
+    site = Site({ARTICLE_URL: httpx2.Response(200, headers=HTML, content=ARTICLE)})
+
+    world.run(site)
+
+    assert site.requests == [ARTICLE_URL]
+    assert stored(world.db, item_id)["content_from"] == "page"
 
 
 def test_an_hn_link_without_its_own_text_reads_its_page(world):

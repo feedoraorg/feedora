@@ -264,6 +264,7 @@ export type Item = {
 	page_blocked: "paywall" | "challenge" | "region" | null;
 	has_feed_text: boolean;
 	lang: string | null;
+	media: ItemMedia | null;
 	expected_seconds: number;
 	read: boolean;
 	starred: boolean;
@@ -273,6 +274,12 @@ export type Item = {
 	discussion_summary: DiscussionSummary | null;
 	story: StoryMember[];
 	topics: ItemTopic[];
+};
+
+export type ItemMedia = {
+	url: string;
+	type: string;
+	seconds: number | null;
 };
 
 export type ItemPage = {

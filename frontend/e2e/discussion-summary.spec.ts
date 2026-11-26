@@ -28,6 +28,7 @@ const ITEM: Item = {
 	text_removed: false,
 	page_blocked: null,
 	has_feed_text: false,
+	media: null,
 	lang: "fr",
 	expected_seconds: 100,
 	read: true,
