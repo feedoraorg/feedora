@@ -46,18 +46,23 @@ def _one_line(text: str) -> str:
     return text.replace("\r", "\\r").replace("\n", "\\n")
 
 
-class _SkipHealthChecks(logging.Filter):
-    """Keeps the container's periodic `GET /healthz` out of uvicorn's access log."""
+class _AccessLog(logging.Filter):
+    """Keeps the container's periodic `GET /healthz` out of uvicorn's access
+    log, and the token of a feed's address (architecture §13), which is its
+    key, out of every line."""
 
     def filter(self, record: logging.LogRecord) -> bool:
         # uvicorn logs (client, method, path with query, HTTP version, status).
         args = record.args
         if isinstance(args, tuple) and len(args) == 5:
-            return str(args[2]).partition("?")[0] != "/healthz"
+            path = str(args[2]).partition("?")[0]
+            if path.startswith("/feeds/"):
+                record.args = (*args[:2], "/feeds/•••", *args[3:])
+            return path != "/healthz"
         return True
 
 
-_skip_health_checks = _SkipHealthChecks()
+_access_log = _AccessLog()
 
 RECENT_PROBLEMS = 500
 # The libraries that read article pages, whose warnings and errors are about a
@@ -122,7 +127,7 @@ recent_problems = RecentProblems()
 def setup_logging(level: int) -> None:
     """Send every logger, uvicorn's included, to stdout in the line format, and
     keep the recent problems even when stdout shows only errors."""
-    logging.getLogger("uvicorn.access").addFilter(_skip_health_checks)
+    logging.getLogger("uvicorn.access").addFilter(_access_log)
     handler = logging.StreamHandler(sys.stdout)
     handler.setFormatter(LineFormatter())
     handler.setLevel(level)

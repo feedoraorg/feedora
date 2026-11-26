@@ -43,7 +43,7 @@ MAX_OPML_LENGTH = 2_000_000
 MAX_FEEDS = 500
 MEDIA_TYPE = "text/x-opml"
 # The characters XML 1.0 can't hold, which a feed's title may carry.
-_NOT_XML = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f￾￿]")
+NOT_XML = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f￾￿]")
 
 
 class OpmlFile(BaseModel):
@@ -144,14 +144,14 @@ async def export_opml(request: Request) -> Response:
     ET.SubElement(head, "dateCreated").text = format_datetime(now, usegmt=True)
     feeds = ET.SubElement(opml, "body")
     for kind, url, title in rows:
-        title = _NOT_XML.sub("", title)
+        title = NOT_XML.sub("", title)
         ET.SubElement(
             feeds,
             "outline",
             type="rss",
             text=title,
             title=title,
-            xmlUrl=_NOT_XML.sub("", BY_NAME[kind].opml_url(url)),
+            xmlUrl=NOT_XML.sub("", BY_NAME[kind].opml_url(url)),
         )
     ET.indent(opml)
     state = request.app.state

@@ -155,3 +155,18 @@ def test_recent_problems_keep_warnings_whatever_the_log_level(level, capsys):
     assert [p.message for p in recent_problems.problems()].count("Started") == 0
     out = capsys.readouterr().out
     assert ("Disk slow" in out) == (level == logging.INFO)
+
+
+def test_feed_tokens_stay_out_of_the_access_log(capsys):
+    setup_logging(logging.INFO)
+    access = logging.getLogger("uvicorn.access")
+    line = '%s - "%s %s HTTP/%s" %d'
+    token = "a" * 43
+    access.info(line, "127.0.0.1:5000", "GET", f"/feeds/{token}", "1.1", 200)
+    access.info(line, "127.0.0.1:5000", "HEAD", f"/feeds/{token}?x=1", "1.1", 304)
+    out = capsys.readouterr().out
+    assert token not in out
+    assert [line.split('"')[1] for line in out.splitlines()] == [
+        "GET /feeds/••• HTTP/1.1",
+        "HEAD /feeds/••• HTTP/1.1",
+    ]

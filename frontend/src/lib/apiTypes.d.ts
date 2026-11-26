@@ -213,6 +213,11 @@ export type FeedChoice = {
 	title: string | null;
 };
 
+export type FeedList = {
+	view: "starred" | "topic" | "saved";
+	id?: number | null;
+};
+
 export type Found = {
 	url: string;
 	as_browser: boolean;
@@ -345,6 +350,14 @@ export type Latest = {
 
 export type LeftStory = {
 	read: boolean;
+};
+
+export type ListFeed = {
+	id: number;
+	view: "starred" | "topic" | "saved";
+	list_id: number | null;
+	name: string | null;
+	url: string;
 };
 
 export type ListOrder = "newest" | "oldest" | "top";
@@ -1236,6 +1249,40 @@ export interface paths {
 			query: never;
 			body: SavedSearchChange;
 			response: SavedSearch;
+		};
+	};
+	"/api/list-feeds": {
+		get: {
+			path: never;
+			query: never;
+			body: never;
+			response: ListFeed[];
+		};
+		post: {
+			path: never;
+			query: never;
+			body: FeedList;
+			response: ListFeed;
+		};
+	};
+	"/api/list-feeds/{list_feed_id}/address": {
+		post: {
+			path: {
+				list_feed_id: number;
+			};
+			query: never;
+			body: never;
+			response: ListFeed;
+		};
+	};
+	"/api/list-feeds/{list_feed_id}": {
+		delete: {
+			path: {
+				list_feed_id: number;
+			};
+			query: never;
+			body: never;
+			response: null;
 		};
 	};
 	"/api/items/{item_id}/topics": {

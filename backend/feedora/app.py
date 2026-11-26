@@ -65,6 +65,7 @@ from feedora.items import (
 )
 from feedora.items.extraction import EXTRACT_JOB, ExtractLoop
 from feedora.pages import routes as pages
+from feedora.published import addresses, atom
 from feedora.ranking import resets, similar, why
 from feedora.ranking.retrain import RETRAIN_JOB, Due, RetrainLoop
 from feedora.sources import discovery_routes, opml
@@ -135,6 +136,8 @@ def create_app(config: Config | None = None, static_dir: Path = STATIC_DIR) -> F
     # Last, so that it times what every other layer adds.
     app.add_middleware(_SlowRequests)
     app.include_router(health.router)
+    # A published list's feed: the token in its address is the key.
+    app.include_router(atom.router)
     # Login and setup are the only API routes open without a session.
     app.include_router(setup.router, prefix="/api")
     app.include_router(login.router, prefix="/api")
@@ -156,6 +159,7 @@ def create_app(config: Config | None = None, static_dir: Path = STATIC_DIR) -> F
     signed_in.include_router(retention.router)
     signed_in.include_router(search.router)
     signed_in.include_router(saved_searches.router)
+    signed_in.include_router(addresses.router)
     signed_in.include_router(topic_examples.router)
     # Before topics, so /suggestions is never read as a topic id.
     signed_in.include_router(topic_suggestions.router)
