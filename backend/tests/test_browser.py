@@ -313,6 +313,49 @@ def test_a_cancelled_user_still_ends_its_session(run):
     assert run(body) is None
 
 
+def test_a_command_that_cant_connect_makes_it_unreachable_at_once():
+    driver = FakeDriver()
+    browser = _browser(driver)
+
+    async def run():
+        await browser.check()
+        driver.down = True
+        with pytest.raises(BrowserError):
+            await browser.call("POST", "/session", {})
+        seen = browser.availability
+        await browser.aclose()
+        return seen
+
+    assert asyncio.run(run()) is Availability.UNREACHABLE
+
+
+def test_checked_often_while_down_and_seldom_while_up(run, monkeypatch):
+    driver = FakeDriver()
+    driver.ready = False
+    browser = _browser(driver)
+    monkeypatch.setattr(webdriver, "RECHECK_INTERVAL", 0.01)
+    monkeypatch.setattr(webdriver, "CHECK_INTERVAL", 60.0)
+
+    def checks():
+        return len([r for r in driver.requests if r[1] == "/status"])
+
+    async def body(db, headers):
+        watch = asyncio.create_task(browser.watch(db))
+        while checks() < 3:
+            await asyncio.sleep(0.01)
+        driver.ready = True
+        while browser.availability is not Availability.READY:
+            await asyncio.sleep(0.01)
+        seen = checks()
+        await asyncio.sleep(0.1)
+        watch.cancel()
+        await browser.aclose()
+        return seen, checks()
+
+    seen, later = run(body)
+    assert later == seen
+
+
 def test_checks_go_on_after_an_unexpected_error(run, monkeypatch, caplog):
     driver = FakeDriver()
     browser = _browser(driver)
