@@ -426,6 +426,23 @@ def test_a_read_says_when_it_waits_and_when_its_session_opens(tmp_path, monkeypa
     assert told == [True, False]
 
 
+def test_a_page_that_says_it_blocked_the_browser_is_a_bot_check(world):
+    # Reddit's first visit of an unknown browser, with its header's links.
+    source_id = add_browser_source(world.db, next_fetch_at=db_time(NOW))
+    world.state.driver.pages[PAGE_URL] = [
+        LINKS_ONLY.replace("</nav>", "</nav><h1>Prove your humanity</h1>")
+    ]
+
+    run(world)
+
+    stored = source(world.db, source_id)
+    assert stored["error_count"] == 1
+    assert stored["last_error"] == "The site said it blocked the browser"
+    assert world.db.execute(
+        "SELECT empty_fetches FROM source_rules WHERE source_id = ?", (source_id,)
+    ).fetchone() == (0,)
+
+
 def test_a_long_page_is_cut_between_two_characters(monkeypatch):
     monkeypatch.setitem(pages.BODY_CAPS, pages.Purpose.PAGE, 5)
     assert pages._capped("abcdé") == b"abcd"

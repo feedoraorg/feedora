@@ -51,6 +51,7 @@ from feedora.sources.skeleton import (
     has_links,
     links_to_sign_in,
     login_address,
+    says_blocked,
 )
 
 MAX_PAGES = 3
@@ -214,10 +215,10 @@ def _finds(page: bytes, found: Rules, url: str) -> int:
 def _read_shown(fetched: Fetched, found: Rules, url: str) -> tuple[Listing, bool]:
     """The articles of a page as the browser showed it, and whether it links
     to a sign-in. A page with none that loads a bot check, or holds too few
-    links for any list, is a bot check: a signed-in site shows that, or a
-    page it built to stop the browser. A login page, by its address or as a
-    password field without a list, means the browser was signed out (§11.9's
-    two tests)."""
+    links for any list, or says it blocked the browser, is a bot check: a
+    signed-in site shows that, or a page it built to stop the browser. A
+    login page, by its address or as a password field without a list, means
+    the browser was signed out (§11.9's two tests)."""
     tree = load_html(fetched.body)
     if tree is None:
         raise NotAFeed(f"{mask_url(url)} is not a web page")
@@ -229,6 +230,9 @@ def _read_shown(fetched: Fetched, found: Rules, url: str) -> tuple[Listing, bool
         listing = rules.read(tree, found, fetched.url)
     except (RuleError, PageTooLarge) as error:
         raise NotAFeed(f"{mask_url(url)} can't be read: {error}") from error
+    if not listing.entries and says_blocked(tree):
+        # Reddit's "Prove your humanity" holds links enough for a list.
+        raise BotCheck("The site said it blocked the browser")
     if not listing.entries and not has_links(tree, fetched.url):
         if asks_for_a_password(tree):
             raise SignedOut("The site asked to sign in again")
