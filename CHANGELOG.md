@@ -4,6 +4,8 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 ## Unreleased
 
+## 0.6.0 - 2026-11-26
+
 ### Added
 
 - **Feeds of lists:** Starred, a topic or a saved search can be followed in any feed reader. **Feed address…** in its ⋯ menu publishes it as a private Atom feed at a secret address: its 50 newest articles, with the TL;DR of their summary when they have one. **New address** stops a leaked one, and Settings > Account lists the **Published feeds** to copy or turn off. Nothing is published until you turn it on, and reading there marks nothing read in Feedora.

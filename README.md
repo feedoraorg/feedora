@@ -4,11 +4,12 @@ A self-hosted, AI-powered news reader for one person.
 
 Feedora collects RSS and Atom feeds and Hacker News, keeps the readable text of every article, and uses AI to rank, summarize, discuss and read aloud what it collects, so you stay informed without reading everything. It runs as a single Docker container on your own server, and your data stays there.
 
-> **Status:** 0.5, which adds AI topic suggestions to the reader with AI on demand, local intelligence, digests and listening, is released. The public 1.0 comes next (see the roadmap below).
+> **Status:** 0.6, which adds sites without a feed (articles found with AI), YouTube channels and podcasts and videos played in the reader, is released. The public 1.0 comes next (see the roadmap below).
 
 ## What it does
 
-- **Sources defined by a URL:** paste a feed, a web page (its feed is found automatically) or a Hacker News page, or import an OPML file.
+- **Sources defined by a URL:** paste a feed, a web page (its feed is found automatically), a YouTube channel or playlist, a Google News page or a Hacker News page, or import an OPML file.
+- **Sites without a feed:** an AI model reads a page that lists articles once and writes the rules that find them; you review what they find before adding the source, and later fetches make no AI call.
 - **Saved pages:** save any web page as an article, from the app, from Android's share menu or with a bookmarklet.
 - **A full-text archive:** the readable text of every article is kept and searchable, and searches can be saved as views.
 - **Filters that hide, never delete:** age, title keywords and blocked domains, with a view to restore anything hidden.
@@ -18,6 +19,8 @@ Feedora collects RSS and Atom feeds and Hacker News, keeps the readable text of 
 - **Topic suggestions:** the AI reads the headlines no topic covers yet and suggests topics for them, which you add, review or dismiss; weekly if you like.
 - **Digests and listening:** AI digests of your unread articles, as text or audio, and Listen, which reads articles, summaries and digests aloud with your device's own voice, for free.
 - **Audio:** listen to an article or its summary, or to an audio digest of the top stories.
+- **Podcasts and videos:** podcast episodes and audio files play in the player bar, videos in place, and platform players (YouTube, Vimeo, Spotify and more) on request.
+- **Feeds of lists:** follow Starred, a topic or a saved search in any feed reader, at a private address.
 
 ## Quick start
 
@@ -120,6 +123,7 @@ Images are published to `ghcr.io/feedoraorg/feedora` for amd64 and arm64:
 | 0.3 | Local intelligence: duplicates, topics, ranking, semantic search, automatic summaries |
 | 0.4 | Digests and listening: text and audio digests, Listen with the device's voice, the player |
 | 0.5 | Topic suggestions: topics suggested from uncovered stories, by hand or weekly |
+| 0.6 | Sites without a feed: articles found with rules an AI writes once, YouTube, podcasts and videos in the reader |
 | 1.0 | Public release |
 
 ## Development
