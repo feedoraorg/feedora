@@ -143,6 +143,9 @@ def test_a_session_opens_on_the_profile_and_ends(run):
     # A window on the screen, never headless: Reddit blocks headless Chrome.
     assert not any(arg.startswith("--headless") for arg in chrome["args"])
     assert "--window-size=1280,800" in chrome["args"]
+    # No automation bar, and `navigator.webdriver` false.
+    assert "--disable-blink-features=AutomationControlled" in chrome["args"]
+    assert chrome["excludeSwitches"] == ["enable-automation"]
     # Images off for the session only: never saved in the profile, where the
     # sign-in window would find them blocked.
     assert "--blink-settings=imagesEnabled=false" in chrome["args"]

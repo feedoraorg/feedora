@@ -105,6 +105,9 @@ def test_a_sign_in_shows_the_window_until_done(db):
     assert "--window-size=1280,800" in options["args"]
     assert options["prefs"] == {"profile.managed_default_content_settings.images": 1}
     assert not any(arg.startswith("--blink-settings") for arg in options["args"])
+    # The window shows no "controlled by automated test software" bar.
+    assert options["excludeSwitches"] == ["enable-automation"]
+    assert "--disable-blink-features=AutomationControlled" in options["args"]
     assert opened_urls(driver) == [SITE]
     assert driver.sessions == set()
     assert ended == [1]

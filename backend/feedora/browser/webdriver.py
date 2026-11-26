@@ -287,7 +287,13 @@ def _capabilities(
 ) -> dict[str, Any]:
     # Never headless: sites such as Reddit answer headless Chrome with a block
     # page. Every session is a window on the image's screen.
-    args = [f"--user-data-dir={PROFILE}", f"--window-size={window[0]},{window[1]}"]
+    # As the maintainer's own browser: no "controlled by automated test
+    # software" bar in the sign-in window, and `navigator.webdriver` false.
+    args = [
+        f"--user-data-dir={PROFILE}",
+        f"--window-size={window[0]},{window[1]}",
+        "--disable-blink-features=AutomationControlled",
+    ]
     if not images:
         # A switch, for this session alone: a preference would be saved in
         # the profile and block images in the sign-in window too.
@@ -295,6 +301,7 @@ def _capabilities(
     # Images allowed in the profile, undoing a block an earlier version saved.
     options: dict[str, Any] = {
         "args": args,
+        "excludeSwitches": ["enable-automation"],
         "prefs": {"profile.managed_default_content_settings.images": 1},
     }
     return {
