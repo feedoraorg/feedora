@@ -1897,6 +1897,9 @@ test("List layout shows the list or the article, and Back returns where it was",
 	await list.getByRole("link", { name: /Article 20 / }).click();
 	await page.keyboard.press("f");
 	await expect(nav).toBeHidden();
+	// From the article: on the Leave focus button, which focus may have moved
+	// to, the first Escape closes its tooltip.
+	await reader(page).click({ position: { x: 600, y: 400 } });
 	await page.keyboard.press("Escape");
 	await expect(nav).toBeVisible();
 	await expect(page).toHaveURL("/item/20");
