@@ -17,10 +17,10 @@ def card(number: int) -> str:
     )
 
 
-def outline(body: str, room: int = ROOM, url: str = URL):
+def outline(body: str, room: int = ROOM, url: str = URL, from_main: bool = False):
     tree = load_html(f"<html><head><title>T</title></head><body>{body}</body></html>")
     assert tree is not None
-    return skeleton(tree, url, room)
+    return skeleton(tree, url, room, from_main)
 
 
 def test_an_outline_of_tags_attributes_and_texts_with_numbered_links():
@@ -361,6 +361,32 @@ def test_links_never_take_the_pages_user_and_password():
 
     assert found.links[0] == "https://news.example.com/a/0"
     assert "pass-1" not in found.text
+
+
+# A page a browser built: a navigation heavy enough to fill the room, then its
+# list in `<main>`.
+BUILT = (
+    "<header><nav>"
+    + "".join(
+        f"<a href='/c/{n}' class='nav-item x{n}'>Community {n}</a>" for n in range(300)
+    )
+    + "</nav></header><main>"
+    + "".join(card(n) for n in range(1, 11))
+    + "</main>"
+)
+
+
+def test_a_browser_page_is_outlined_from_its_main():
+    links = outline(BUILT, room=2_000, from_main=True).links
+    assert links[:3] == tuple(f"https://news.example.com/a/{n}" for n in (1, 2, 3))
+    # Without it, the room ends in the navigation.
+    assert not any("/a/" in link for link in outline(BUILT, room=2_000).links)
+
+
+def test_a_main_without_a_list_leaves_the_whole_page():
+    page = "".join(card(n) for n in range(1, 11)) + "<main><p>About us</p></main>"
+    links = outline(page, from_main=True).links
+    assert links[0] == "https://news.example.com/a/1"
 
 
 @pytest.mark.parametrize(

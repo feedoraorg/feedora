@@ -324,7 +324,7 @@ def _outline(
     if login_address(fetched.url) and asks_for_a_password(tree):
         raise _needs_sign_in(via_browser)
     try:
-        return tree, skeleton(tree, fetched.url, room)
+        return tree, skeleton(tree, fetched.url, room, from_main=via_browser)
     except PageTooLarge as error:
         raise Problem(422, "page_too_large", str(error)) from error
     except NeedsBrowser as error:

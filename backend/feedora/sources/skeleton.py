@@ -78,10 +78,14 @@ class Skeleton:
     """The address of each numbered link: `[1]` is the first."""
 
 
-def skeleton(tree: HtmlElement, url: str, room: int) -> Skeleton:
+def skeleton(
+    tree: HtmlElement, url: str, room: int, from_main: bool = False
+) -> Skeleton:
     """The skeleton of the page parsed as `tree`, fetched from `url` after its
-    redirects, in at most `room` bytes. Runs on the parsing thread. Raises
-    PageTooLarge and NeedsBrowser."""
+    redirects, in at most `room` bytes. With `from_main`, for a page a browser
+    built, it starts at the page's `<main>` when that holds links enough for a
+    list: such a page's header and navigation can fill the room. Runs on the
+    parsing thread. Raises PageTooLarge and NeedsBrowser."""
     if sum(1 for _ in tree.iter()) > MAX_PAGE_ELEMENTS:
         raise PageTooLarge(f"The page has more than {MAX_PAGE_ELEMENTS} elements")
     body = next(tree.iter("body"), tree)
@@ -89,6 +93,10 @@ def skeleton(tree: HtmlElement, url: str, room: int) -> Skeleton:
     # Counted on the page, not on its outline, which folds a list's links.
     if not _has_links(body, base):
         raise NeedsBrowser(f"The page as fetched has fewer than {MIN_LINKS} links")
+    if from_main:
+        main = next(body.iter("main"), None)
+        if main is not None and _has_links(main, base):
+            body = main
     # Each element's kept children and their shapes, read once for all rungs.
     families: _Families = {}
     outline = _Outline(base, room, families, *_LADDER[0])
