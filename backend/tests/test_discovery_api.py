@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 
 import httpx2
 import pytest
+import test_discovery_api
 from test_digests import set_up_model
 from test_discovery import GOOD, PAGE, card
 from test_summaries import chunks
@@ -437,6 +438,80 @@ def test_a_long_prompt_asks_before_the_call(app, run, discover):
     assert asked["confirm"]["tokens"] > 50_000
     assert proposal["status"] == "ready" and len(sent) == 1
     assert gone == 404
+
+
+def big_page() -> str:
+    return PAGE.replace(
+        "</nav>",
+        "</nav>"
+        + "".join(
+            f"<p class='{f'{n:04}'.translate(DIGITS_AS_LETTERS)}'>"
+            f"<a href='/p/{n}'>{'word ' * 14}{n}</a></p>"
+            for n in range(4_000)
+        ),
+    )
+
+
+def ratio(db) -> list[tuple[str, float]]:
+    return db.execute("SELECT model, ratio FROM discovery_ratios").fetchall()
+
+
+def test_a_models_billed_tokens_scale_the_size_it_asks_about(app, run, discover):
+    handler, sent = model(answer(GOOD))
+
+    async def body(db, headers):
+        set_up_model(app, handler)
+        with transaction(db):
+            db.execute("UPDATE ai_models SET max_input_tokens = 400000")
+        # A model billed more than the estimate: twice it, at most.
+        with transaction(db):
+            db.execute(
+                "INSERT INTO discovery_ratios VALUES"
+                " ((SELECT id FROM providers), (SELECT model FROM ai_models"
+                " WHERE kind = 'text'), 5.0, '2026-11-26T00:00:00Z')"
+            )
+        _, scaled = await discover(headers)
+        with transaction(db):
+            db.execute("DELETE FROM discovery_ratios")
+        _, plain = await discover(headers)
+        return plain, scaled
+
+    plain, scaled = run(
+        body, {URL: httpx2.Response(200, content=big_page(), headers=HTML)}
+    )
+    assert plain["status"] == scaled["status"] == "confirm"
+    assert scaled["confirm"]["tokens"] == plain["confirm"]["tokens"] * 5
+    assert sent == []
+
+
+@pytest.mark.parametrize(("billed", "learned"), [(1, 0.1), (10_000_000, 2.0)])
+def test_an_analysis_learns_its_models_ratio_within_bounds(
+    app, run, discover, monkeypatch, billed, learned
+):
+    monkeypatch.setitem(USAGE, "prompt_tokens", billed)
+    handler, sent = model(answer(GOOD))
+
+    async def body(db, headers):
+        set_up_model(app, handler)
+        _, found = await discover(headers)
+        return found, ratio(db)
+
+    found, stored = run(body)
+    assert found["status"] == "ready" and len(sent) == 1
+    assert stored == [(sent[0]["model"], learned)]
+
+
+def test_no_ratio_is_learned_without_reported_usage(app, run, discover, monkeypatch):
+    monkeypatch.setattr(test_discovery_api, "USAGE", {})
+    handler, sent = model(answer(GOOD))
+
+    async def body(db, headers):
+        set_up_model(app, handler)
+        _, found = await discover(headers)
+        return found, ratio(db)
+
+    found, stored = run(body)
+    assert (found["status"], len(sent), stored) == ("ready", 1, [])
 
 
 @pytest.mark.parametrize(

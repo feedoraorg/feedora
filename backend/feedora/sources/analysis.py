@@ -10,10 +10,12 @@ name and pattern line are clipped plain text. Two calls at most.
 import asyncio
 import hashlib
 import json
+import math
+import sqlite3
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import aclosing
 from dataclasses import fields, replace
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Literal
 
 from lxml.html import HtmlElement
@@ -30,6 +32,7 @@ from feedora.ai.tasks import FEED_DISCOVERY
 from feedora.browser.pages import read_page
 from feedora.browser.sign_in import LIMIT as SIGN_IN_LIMIT
 from feedora.browser.webdriver import Availability, BrowserError
+from feedora.core.db import db_time
 from feedora.core.http import (
     REFUSED,
     Fetched,
@@ -159,7 +162,7 @@ async def analyze(
     prompt = FEED_DISCOVERY.prompt(
         address=address, outline=outline.text, extra_instructions=extra
     )
-    size = sized(setting, prompt.tokens)
+    size = sized(setting, math.ceil(prompt.tokens * _ratio(db, target)))
     if not confirmed and asks(size):
         return size
     on_step("analyzing")
@@ -173,6 +176,7 @@ async def analyze(
         )
 
     output, found = await answered([{"role": "user", "content": prompt.text}])
+    _learn(db, target, prompt.tokens, used[0])
     if found.problems and not found.feeds:
         # Once: its answer is the last, unless it finds nothing where the
         # first found part of a list.
@@ -372,6 +376,38 @@ def _outline(
             "The page as fetched holds no list of links: it is built in the"
             " browser, which Feedora can't do.",
         ) from error
+
+
+# The bounds of a model's learned ratio: a provider's odd usage figure never
+# makes a prompt look free, nor many times its size.
+RATIOS = (0.1, 2.0)
+
+
+def _ratio(db: sqlite3.Connection, target: Target) -> float:
+    """The model's billed input tokens over the estimate on its last
+    analysis: 1 until one was reported."""
+    row = db.execute(
+        "SELECT ratio FROM discovery_ratios WHERE provider_id = ? AND model = ?",
+        (target.provider_id, target.model),
+    ).fetchone()
+    return 1.0 if row is None else row[0]
+
+
+def _learn(
+    db: sqlite3.Connection, target: Target, estimated: int, usage: Usage
+) -> None:
+    """Stores the model's ratio, from a call whose input tokens the
+    provider reported."""
+    if not usage.reported or usage.tokens_in <= 0 or estimated <= 0:
+        return
+    low, high = RATIOS
+    ratio = min(max(usage.tokens_in / estimated, low), high)
+    db.execute(
+        "INSERT INTO discovery_ratios (provider_id, model, ratio, updated_at)"
+        " VALUES (?, ?, ?, ?) ON CONFLICT (provider_id, model) DO UPDATE SET"
+        " ratio = excluded.ratio, updated_at = excluded.updated_at",
+        (target.provider_id, target.model, ratio, db_time(datetime.now(UTC))),
+    )
 
 
 async def _answer(
