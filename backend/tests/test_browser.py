@@ -332,31 +332,28 @@ def test_a_command_that_cant_connect_makes_it_unreachable_at_once():
     assert asyncio.run(run()) is Availability.UNREACHABLE
 
 
-def test_checked_often_while_down_and_seldom_while_up(run, monkeypatch):
+def test_an_idle_browser_that_stops_is_seen_unreachable_at_the_next_check(
+    run, monkeypatch
+):
     driver = FakeDriver()
-    driver.ready = False
     browser = _browser(driver)
-    monkeypatch.setattr(webdriver, "RECHECK_INTERVAL", 0.01)
-    monkeypatch.setattr(webdriver, "CHECK_INTERVAL", 60.0)
-
-    def checks():
-        return len([r for r in driver.requests if r[1] == "/status"])
+    monkeypatch.setattr(webdriver, "CHECK_INTERVAL", 0.01)
 
     async def body(db, headers):
         watch = asyncio.create_task(browser.watch(db))
-        while checks() < 3:
-            await asyncio.sleep(0.01)
-        driver.ready = True
         while browser.availability is not Availability.READY:
             await asyncio.sleep(0.01)
-        seen = checks()
-        await asyncio.sleep(0.1)
+        # Stopped while nothing uses it.
+        driver.down = True
+        while browser.availability is not Availability.UNREACHABLE:
+            await asyncio.sleep(0.01)
+        driver.down = False
+        while browser.availability is not Availability.READY:
+            await asyncio.sleep(0.01)
         watch.cancel()
         await browser.aclose()
-        return seen, checks()
 
-    seen, later = run(body)
-    assert later == seen
+    run(body)
 
 
 def test_checks_go_on_after_an_unexpected_error(run, monkeypatch, caplog):

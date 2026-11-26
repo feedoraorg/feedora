@@ -22,10 +22,9 @@ from feedora.core.threads import on_parsing_thread
 
 log = logging.getLogger(__name__)
 
-# How often the browser's availability is checked while it answers, and while
-# it doesn't: a start or a stop shows within half a minute.
-CHECK_INTERVAL = 300.0
-RECHECK_INTERVAL = 30.0
+# How often the browser's availability is checked: a start or a stop shows
+# within half a minute.
+CHECK_INTERVAL = 30.0
 # chromedriver answers its status at once; a new session starts Chromium.
 STATUS_TIMEOUT = 5.0
 COMMAND_TIMEOUT = 60.0
@@ -133,9 +132,8 @@ class Browser:
         return self.availability
 
     async def watch(self, writer: sqlite3.Connection) -> None:
-        """Checks the browser now and every `CHECK_INTERVAL` while it answers,
-        every `RECHECK_INTERVAL` while it doesn't; while it answers, ends a
-        session a restart or a lost answer left open."""
+        """Checks the browser now and every `CHECK_INTERVAL`; while it answers,
+        ends a session a restart or a lost answer left open."""
         while True:
             try:
                 if await self.check() is Availability.READY and not self.lock.locked():
@@ -143,8 +141,7 @@ class Browser:
                         await self._end_left_behind(writer)
             except Exception:
                 log.exception("Checking the signed-in browser failed")
-            ready = self.availability is Availability.READY
-            await asyncio.sleep(CHECK_INTERVAL if ready else RECHECK_INTERVAL)
+            await asyncio.sleep(CHECK_INTERVAL)
 
     async def _end_left_behind(self, writer: sqlite3.Connection) -> None:
         """Ends the session whose id is stored, if any; called under the lock.
