@@ -11,6 +11,11 @@ loads from the host until the link is followed. trafilatura drops a link that
 stands alone in a block as boilerplate, so a placeholder word holds the link's
 place through extraction, and the link replaces it in the Markdown.
 
+An embed of a known audio host becomes a `▶ Audio · <host>` card the same way.
+An `<audio>` or `<video>` element, which trafilatura drops, becomes a link to
+its file, `♪ Audio file` or `▶ Video file`; a video's size and poster ride on
+the URL as `#feedora-media&…`, which the reader plays it with.
+
 An image's declared `width` and `height` are kept as `#feedora-size=WxH` on its
 URL, which the reader turns back into attributes to reserve the image's space.
 """
@@ -19,17 +24,31 @@ import re
 import secrets
 from collections.abc import Callable
 from dataclasses import dataclass
-from urllib.parse import parse_qs, urldefrag, urljoin, urlsplit
+from urllib.parse import parse_qs, urldefrag, urlencode, urljoin, urlsplit
 
 from lxml.html import HtmlElement
+
+from feedora.items.media import media_type
 
 # Pages with more elements are neither extracted nor searched for articles:
 # trafilatura and XPath have no time limit off the main thread, and such a
 # tree can hold the parsing thread for seconds. Real pages stay far below it.
 MAX_PAGE_ELEMENTS = 50_000
 
-# The text that marks a link card; the reader names the host from the URL.
+# The texts that mark a link card; the reader names the host from the URL.
 VIDEO = "▶ Video · {}"
+AUDIO = "▶ Audio · {}"
+# The texts of a link to an `<audio>` or `<video>` element's file.
+AUDIO_FILE = "♪ Audio file"
+VIDEO_FILE = "▶ Video file"
+# The names cards give the hosts of platforms' pages.
+_SHOWN = {
+    "open.spotify.com": "spotify.com",
+    "w.soundcloud.com": "soundcloud.com",
+    "clips.twitch.tv": "twitch.tv",
+}
+# The audio platforms, whose cards say Audio.
+_AUDIO_HOSTS = {"spotify.com", "soundcloud.com", "podcasts.apple.com"}
 # Where lazy-loading pages keep an iframe's real address.
 _IFRAME_SOURCES = ("src", "data-src", "data-lazy-src")
 # Elements an embed can sit in as part of a running text; elsewhere, its
@@ -44,7 +63,7 @@ _HOSTNAME = re.compile(
     r"[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*"
 )
 # The sizes the reader accepts.
-_SIZE = re.compile(r"[1-9]\d{0,4}")
+_SIZE = re.compile(r"[1-9][0-9]{0,4}")
 
 _Watch = Callable[[str, str, dict[str, list[str]]], str | None]
 
@@ -91,6 +110,70 @@ def _peertube(host: str, path: str) -> str | None:
     return f"https://{host}/videos/watch/{match[1]}" if match else None
 
 
+def _twitch(_host: str, path: str, query: dict[str, list[str]]) -> str | None:
+    if path not in ("", "/"):
+        return None
+    video = query.get("video", [""])[0].removeprefix("v")
+    if re.fullmatch(r"[0-9]+", video):
+        return f"https://www.twitch.tv/videos/{video}"
+    channel = query.get("channel", [""])[0]
+    if re.fullmatch(r"\w+", channel, re.ASCII):
+        return f"https://www.twitch.tv/{channel}"
+    return None
+
+
+def _twitch_clip(_host: str, path: str, query: dict[str, list[str]]) -> str | None:
+    clip = query.get("clip", [""])[0]
+    if path != "/embed" or not re.fullmatch(r"[\w-]+", clip, re.ASCII):
+        return None
+    return f"https://clips.twitch.tv/{clip}"
+
+
+def _streamable(_host: str, path: str, _query: dict[str, list[str]]) -> str | None:
+    match = re.fullmatch(r"/[eo]/(\w+)", path, re.ASCII)
+    return f"https://streamable.com/{match[1]}" if match else None
+
+
+def _spotify(_host: str, path: str, _query: dict[str, list[str]]) -> str | None:
+    match = re.fullmatch(
+        r"/embed(?:-podcast)?/(episode|show|track|album|playlist)/(\w+)",
+        path,
+        re.ASCII,
+    )
+    return f"https://open.spotify.com/{match[1]}/{match[2]}" if match else None
+
+
+def _soundcloud(_host: str, path: str, query: dict[str, list[str]]) -> str | None:
+    if path != "/player":
+        return None
+    try:
+        parts = urlsplit(query.get("url", [""])[0])
+        host = parts.hostname
+    except ValueError:  # such as an unclosed `[` in the host
+        return None
+    if parts.scheme not in ("http", "https"):
+        return None
+    page = re.fullmatch(r"(?:/[\w-]+){2,3}", parts.path, re.ASCII)
+    if host in ("soundcloud.com", "www.soundcloud.com", "m.soundcloud.com") and page:
+        return f"https://soundcloud.com{parts.path}"
+    # The API address most embeds name has no page of its own without a key:
+    # the player, on its own page, plays it.
+    match = re.fullmatch(r"/(tracks|playlists)/([0-9]+)", parts.path)
+    if host == "api.soundcloud.com" and match:
+        item = f"https://api.soundcloud.com/{match[1]}/{match[2]}"
+        return f"https://w.soundcloud.com/player/?{urlencode({'url': item})}"
+    return None
+
+
+def _apple_podcasts(_host: str, path: str, query: dict[str, list[str]]) -> str | None:
+    match = re.fullmatch(r"/[a-z]{2}/podcast/(?:[\w%-]+/)?id[0-9]+", path, re.ASCII)
+    if not match:
+        return None
+    episode = query.get("i", [""])[0]
+    tail = f"?i={episode}" if re.fullmatch(r"[0-9]+", episode) else ""
+    return f"https://podcasts.apple.com{path}{tail}"
+
+
 _HOSTS: dict[str, _Watch] = {
     "youtube.com": _youtube,
     "m.youtube.com": _youtube,
@@ -98,6 +181,12 @@ _HOSTS: dict[str, _Watch] = {
     "player.vimeo.com": _vimeo,
     "dailymotion.com": _dailymotion,
     "geo.dailymotion.com": _dailymotion,
+    "player.twitch.tv": _twitch,
+    "clips.twitch.tv": _twitch_clip,
+    "streamable.com": _streamable,
+    "open.spotify.com": _spotify,
+    "w.soundcloud.com": _soundcloud,
+    "embed.podcasts.apple.com": _apple_podcasts,
 }
 
 
@@ -106,7 +195,8 @@ def _bare(host: str) -> str:
 
 
 def _video_page(url: str) -> str | None:
-    """The page of the video an embed URL plays, when its host is known."""
+    """The page of the video or audio an embed URL plays, when its host is
+    known."""
     parts = urlsplit(url)
     host = parts.hostname or ""
     if not _HOSTNAME.fullmatch(host):
@@ -149,7 +239,9 @@ def _iframe_url(iframe: HtmlElement, base_url: str) -> str | None:
 
 
 def _card(page: str) -> str:
-    text = VIDEO.format(_bare(urlsplit(page).hostname or ""))
+    host = _bare(urlsplit(page).hostname or "")
+    shown = _SHOWN.get(host, host)
+    text = (AUDIO if shown in _AUDIO_HOSTS else VIDEO).format(shown)
     return f"[{text}]({_target(page)})"
 
 
@@ -246,6 +338,40 @@ def _keep_size(image: HtmlElement) -> None:
             image.set(attribute, _sized(value, width, height))
 
 
+def _media_file(element: HtmlElement, base_url: str) -> str | None:
+    """The address of an `<audio>` or `<video>` element's file: its `src`, else
+    its first `<source>` of a playable type or extension; http(s) only."""
+    url = _address(element.get("src") or "", base_url)
+    if url:
+        return url
+    for source in element.iter("source"):
+        url = _address(source.get("src") or "", base_url)
+        if url and media_type(source.get("type"), url):
+            return url
+    return None
+
+
+def _media_link(element: HtmlElement, base_url: str) -> str | None:
+    """The link an `<audio>` or `<video>` element becomes, None without a file:
+    a video's declared size and its poster ride on the URL."""
+    url = _media_file(element, base_url)
+    if url is None:
+        return None
+    url = urldefrag(url).url
+    if element.tag == "audio":
+        return f"[{AUDIO_FILE}]({_target(url)})"
+    marker: dict[str, str] = {}
+    width = (element.get("width") or "").strip()
+    height = (element.get("height") or "").strip()
+    if _SIZE.fullmatch(width) and _SIZE.fullmatch(height):
+        marker |= {"width": width, "height": height}
+    poster = _address(element.get("poster") or "", base_url)
+    if poster:
+        marker["poster"] = urldefrag(poster).url
+    fragment = "&".join(("feedora-media", urlencode(marker))).rstrip("&")
+    return f"[{VIDEO_FILE}]({_target(f'{url}#{fragment}')})"
+
+
 def prepare(tree: HtmlElement, base_url: str) -> Embeds:
     """Rewrites a parsed page or feed fragment in place for extraction, and
     returns the links its extracted text gets back; `base_url` resolves relative
@@ -274,6 +400,19 @@ def prepare(tree: HtmlElement, base_url: str) -> Embeds:
             iframe.drop_tree()  # keeps the text that follows it
             continue
         replace(iframe, link)
+    for element in list(tree.iter("audio", "video")):
+        if element.getparent() is None or element.getroottree().getroot() is not tree:
+            continue  # inside one already replaced
+        link = _media_link(element, base_url)
+        figure = next(element.iterancestors("figure"), None)
+        if link is not None and figure is not None:
+            # trafilatura drops a figure's caption: as a paragraph, it stays.
+            for caption in figure.iter("figcaption"):
+                caption.tag = "p"
+        if link is None:
+            element.drop_tree()  # keeps the text that follows it
+            continue
+        replace(element, link)
     for image in tree.iter("img"):
         _keep_size(image)
     return Embeds(links)

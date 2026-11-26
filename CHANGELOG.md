@@ -21,6 +21,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 ### Changed
 
+- Audio and video in an article's text are no longer lost: an audio or video player in its page becomes a link to its file, and a Spotify, SoundCloud, Apple Podcasts, Twitch or Streamable player a link to its page there, as YouTube's, Vimeo's and the other video players already do. Articles read before keep their text; **Re-fetch article** reads one again.
 - The player bar looks and works the same for an audio digest and for Listen: play/pause, back, a position slider, forward and speed, in the same places. In Listen, back and forward go to the previous and next paragraph, and the slider moves through the paragraphs (its labels show the paragraph and the count); a paragraph chosen on it is highlighted at once and read once you let go, or stays waiting while paused.
 - One playback speed for everything you listen to: the speed chosen in the player bar applies to audio digests and to Listen alike. Settings > Audio no longer has its own speed slider; a device voice's **Preview** plays at the player's speed. A speed set only for Listen before is not kept.
 - **Starred** no longer shows a star on each row, since every article there is starred. An article you unstar (in the reader, with `s` or by a swipe) leaves Starred at once, without a refresh; the open article stays in the list until you move on, so Previous and Next keep their place, and Undo brings it back.
