@@ -44,6 +44,8 @@ class Availability(StrEnum):
     READY = "ready"
     # It answered before and stopped: the System page says so.
     UNREACHABLE = "unreachable"
+    # A sign-in is open (only in the status poll, sign_in.py).
+    SIGNING_IN = "signing_in"
 
 
 class BrowserError(Exception):
@@ -161,9 +163,11 @@ class Browser:
         window: tuple[int, int] = (1280, 1600),
         page_load_timeout: float = 30.0,
         on_wait: Callable[[], None] | None = None,
+        max_wait: float | None = None,
     ) -> AsyncGenerator[Session]:
         """Opens a session on the profile, waiting for any other one to end, and
-        ends it on the way out. `on_wait` is called when it has to wait.
+        ends it on the way out. `on_wait` is called when it has to wait; past
+        `max_wait` seconds of waiting it raises BrowserError `busy`.
 
         Opening and ending run to their end even when the caller is cancelled:
         a session left open would keep the profile from every later one. Its id
@@ -171,18 +175,39 @@ class Browser:
         next session or the next check."""
         if self.lock.locked() and on_wait is not None:
             on_wait()
-        async with self.lock:
+        try:
+            await asyncio.wait_for(self.lock.acquire(), max_wait)
+        except TimeoutError as e:
+            raise BrowserError("The browser is busy", "busy") from e
+        try:
             await self._end_left_behind(writer)
             capabilities = _capabilities(headless, images, window, page_load_timeout)
-            session_id = await asyncio.shield(
-                asyncio.ensure_future(self._open(writer, capabilities))
-            )
+            opening = asyncio.ensure_future(self._open(writer, capabilities))
+            try:
+                session_id = await asyncio.shield(opening)
+            except asyncio.CancelledError:
+                # Ended as soon as it opens: no session outlives its caller.
+                await asyncio.shield(
+                    asyncio.ensure_future(self._end_opened(writer, opening))
+                )
+                raise
             try:
                 yield Session(self, session_id)
             finally:
                 await asyncio.shield(
                     asyncio.ensure_future(self._end(writer, session_id))
                 )
+        finally:
+            self.lock.release()
+
+    async def _end_opened(
+        self, writer: sqlite3.Connection, opening: "asyncio.Future[str]"
+    ) -> None:
+        try:
+            session_id = await opening
+        except Exception:
+            return
+        await self._end(writer, session_id)
 
     async def _open(self, writer: sqlite3.Connection, capabilities: dict) -> str:
         value = await self.call("POST", "/session", capabilities)

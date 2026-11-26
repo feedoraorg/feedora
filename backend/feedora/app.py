@@ -40,6 +40,8 @@ from feedora.auth import account, login, setup
 from feedora.auth.limiter import LoginLimiter
 from feedora.auth.origin import check_origin
 from feedora.auth.sessions import RenewSessionCookie, require_session
+from feedora.browser import routes as browser_routes
+from feedora.browser.sign_in import SignIns
 from feedora.browser.webdriver import Browser
 from feedora.core import problems, settings
 from feedora.core.config import Config, load_config
@@ -171,6 +173,7 @@ def create_app(config: Config | None = None, static_dir: Path = STATIC_DIR) -> F
     # Before topics, so /suggestions is never read as a topic id.
     signed_in.include_router(topic_suggestions.router)
     signed_in.include_router(discovery_routes.router)
+    signed_in.include_router(browser_routes.router)
     signed_in.include_router(topics.router)
     signed_in.include_router(source_stats.router)
     signed_in.include_router(sources.router)
@@ -307,12 +310,18 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
     )
     app.state.jobs.add(settings.AUDIO_JOB, AudioLoop(app.state).run_pass)
     app.state.jobs.start()
+    app.state.sign_ins = SignIns(
+        app.state.browser,
+        app.state.db.writer,
+        on_end=lambda: app.state.jobs.wake(BROWSER_FETCH_JOB),
+    )
     browser_watch = asyncio.create_task(app.state.browser.watch(app.state.db.writer))
     try:
         yield
     finally:
         # Before the WAL checkpoint, so no loop writes to a closing database.
         await app.state.jobs.stop()
+        await app.state.sign_ins.close()
         browser_watch.cancel()
         # It logs its own errors; none stops the shutdown.
         with contextlib.suppress(asyncio.CancelledError, Exception):

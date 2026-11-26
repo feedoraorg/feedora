@@ -1,0 +1,229 @@
+"""Sign-in sessions of the signed-in browser (architecture §7.6): the browser's
+window, visible, on a site the maintainer signs in to, for 15 minutes at most.
+
+The session holds the browser's lock while it is open, so fetches and analyses
+through the browser wait for it. Feedora drives nothing in it: the person
+types and clicks through the view relay. When it ends, by Done or by its time
+limit, the sources of that site that were signed out are fetched again.
+"""
+
+import asyncio
+import contextlib
+import logging
+import sqlite3
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
+
+import httpx2
+
+from feedora.browser.pages import Check
+from feedora.browser.webdriver import Browser, BrowserError, Session
+from feedora.core.db import db_time, transaction
+from feedora.core.http import check_public_url, same_site
+
+LIMIT = timedelta(minutes=15)
+# What Sign out of every site waits for a fetch or an analysis under way.
+SIGN_OUT_WAIT = 90.0
+# The screen of the browser's container (browser/Dockerfile), shown whole.
+WINDOW = (1280, 800)
+
+log = logging.getLogger(__name__)
+
+
+class Busy(Exception):
+    """A sign-in is open already."""
+
+
+class Ended(Exception):
+    """The sign-in was ended before its window showed."""
+
+
+class SignIn:
+    """The open sign-in: the task that holds the browser's session."""
+
+    def __init__(self, url: str, expires_at: datetime) -> None:
+        self.url = url
+        self.expires_at = expires_at
+        self.task: asyncio.Task[None] | None = None
+        self.done = asyncio.Event()
+        # Whether its window showed: until then, ending it cancels it.
+        self.shown = False
+
+
+class SignIns:
+    """At most one sign-in at a time, on the app's browser and writer.
+    `on_end` runs once a sign-in has ended, with the sources it made due."""
+
+    def __init__(
+        self,
+        browser: Browser,
+        writer: sqlite3.Connection,
+        on_end: Callable[[], None] = lambda: None,
+        check: Check = check_public_url,
+        now: Callable[[], datetime] = lambda: datetime.now(UTC),
+        limit: timedelta = LIMIT,
+    ) -> None:
+        self._browser = browser
+        self._writer = writer
+        self._on_end = on_end
+        self._check = check
+        self._now = now
+        self._limit = limit
+        self.open: SignIn | None = None
+
+    async def start(self, url: str) -> SignIn:
+        """Opens a visible session on `url`, once it passes the SSRF guard, and
+        answers once the page is loading. Raises Busy, Ended, BlockedAddress,
+        Unreachable or BrowserError."""
+        if self.open is not None:
+            raise Busy
+        # Claimed before any wait, so a second request is refused at once.
+        sign_in = SignIn(url, self._now() + self._limit)
+        self.open = sign_in
+        try:
+            sign_in.url = await self._check(url)
+        except BaseException:
+            self.open = None
+            raise
+        opened: asyncio.Future[None] = asyncio.get_running_loop().create_future()
+        sign_in.task = asyncio.create_task(
+            self._hold(sign_in, opened), name="browser-sign-in"
+        )
+        try:
+            # Shielded: a request that goes away ends the sign-in below.
+            await asyncio.shield(opened)
+        except asyncio.CancelledError:
+            self._stop(sign_in)
+            # Its outcome is no one's now.
+            opened.add_done_callback(lambda f: f.cancelled() or f.exception())
+            raise
+        except BaseException:
+            sign_in.done.set()
+            raise
+        # The limit runs from the moment the window shows.
+        sign_in.expires_at = self._now() + self._limit
+        return sign_in
+
+    def _stop(self, sign_in: SignIn) -> None:
+        """Ends a sign-in: one whose window hasn't shown yet is cancelled
+        while it waits, so it never shows."""
+        sign_in.done.set()
+        if not sign_in.shown and sign_in.task is not None:
+            sign_in.task.cancel()
+
+    async def end(self) -> None:
+        """Ends the open sign-in, if any, and waits until its session is
+        deleted."""
+        sign_in = self.open
+        if sign_in is None or sign_in.task is None:
+            return
+        self._stop(sign_in)
+        with contextlib.suppress(Exception, asyncio.CancelledError):
+            await asyncio.shield(sign_in.task)
+
+    async def close(self) -> None:
+        """At shutdown: the open sign-in ends."""
+        sign_in = self.open
+        if sign_in is None or sign_in.task is None:
+            return
+        sign_in.task.cancel()
+        with contextlib.suppress(asyncio.CancelledError, Exception):
+            await sign_in.task
+
+    async def _hold(self, sign_in: SignIn, opened: asyncio.Future[None]) -> None:
+        shown = False
+        try:
+            async with self._browser.session(
+                self._writer, headless=False, images=True, window=WINDOW
+            ) as session:
+                await _open(session, sign_in.url)
+                shown = True
+                if not opened.done():
+                    opened.set_result(None)
+                with contextlib.suppress(TimeoutError):
+                    await asyncio.wait_for(
+                        sign_in.done.wait(), self._limit.total_seconds()
+                    )
+        except BaseException as error:
+            if not opened.done():
+                ended = isinstance(error, asyncio.CancelledError)
+                opened.set_exception(Ended() if ended else error)
+            if not isinstance(error, Exception):
+                raise
+            log.warning(
+                "The sign-in session failed",
+                extra={"fields": {"error": type(error).__name__}},
+            )
+        finally:
+            if self.open is sign_in:
+                self.open = None
+            if shown:
+                with contextlib.suppress(sqlite3.ProgrammingError):
+                    due = due_after_sign_in(self._writer, sign_in.url, self._now())
+                    log.info("Sign-in ended", extra={"fields": {"sources_due": due}})
+                    self._on_end()
+
+
+async def _open(session: Session, url: str) -> None:
+    try:
+        await session.navigate(url)
+    except BrowserError as error:
+        # A page still loading is shown as it is: the person is there.
+        if error.code != "timeout":
+            raise
+
+
+def due_after_sign_in(db: sqlite3.Connection, url: str, now: datetime) -> int:
+    """Makes due at once each source read through the browser, signed out,
+    on the site signed in to (its subdomains too), unless its site is paused
+    after a bot check: then at the pause's end. How many."""
+    rows = db.execute(
+        "SELECT s.id, s.url FROM sources s JOIN source_rules r"
+        " ON r.source_id = s.id WHERE r.via_browser AND r.signed_out_since"
+        " IS NOT NULL AND s.status = 'active'"
+    ).fetchall()
+    due = [source_id for source_id, other in rows if same_site(other, url)]
+    with transaction(db):
+        for source_id in due:
+            db.execute(
+                "UPDATE sources SET next_fetch_at = max(:now, coalesce((SELECT"
+                " paused_until FROM source_rules WHERE source_id = :id), :now))"
+                " WHERE id = :id",
+                {"now": db_time(now), "id": source_id},
+            )
+    return len(due)
+
+
+async def sign_out_all(browser: Browser, writer: sqlite3.Connection) -> None:
+    """Clears every cookie of the browser's profile, and the storage of the
+    origin of each source read through it (architecture §7.6). Raises
+    BrowserError."""
+    rows = writer.execute(
+        "SELECT s.url FROM sources s JOIN source_rules r"
+        " ON r.source_id = s.id WHERE r.via_browser"
+    ).fetchall()
+    origins = sorted({origin for [url] in rows if (origin := _origin(url))})
+    # A sign-in that started meanwhile holds the browser: not waited for.
+    async with browser.session(writer, max_wait=SIGN_OUT_WAIT) as session:
+        await session.cdp("Storage.clearCookies", {})
+        for origin in origins:
+            await session.cdp(
+                "Storage.clearDataForOrigin",
+                {"origin": origin, "storageTypes": "all"},
+            )
+
+
+def _origin(url: str) -> str | None:
+    """The origin as browsers write it: scheme and host in lower case, the
+    port only when it isn't the scheme's own."""
+    try:
+        parts = httpx2.URL(url)
+    except httpx2.InvalidURL:
+        return None
+    if parts.scheme not in ("http", "https") or not parts.host:
+        return None
+    host = parts.raw_host.decode("ascii").lower()
+    if ":" in host:
+        host = f"[{host}]"
+    port = f":{parts.port}" if parts.port is not None else ""
+    return f"{parts.scheme}://{host}{port}"

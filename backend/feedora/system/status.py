@@ -89,7 +89,9 @@ async def status(
         secret_changed_at=changed,
         embedding_model_changed=request.app.state.embeddings.paused,
         topic_suggestions=suggestions,
-        browser=request.app.state.browser.availability,
+        browser=Availability.SIGNING_IN
+        if request.app.state.sign_ins.open is not None
+        else request.app.state.browser.availability,
     )
 
 

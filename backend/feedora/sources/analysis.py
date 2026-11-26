@@ -29,6 +29,7 @@ from feedora.ai.models import ModelSetting, read_target
 from feedora.ai.summaries import Confirm, asks, sized
 from feedora.ai.tasks import FEED_DISCOVERY
 from feedora.browser.pages import read_page
+from feedora.browser.sign_in import LIMIT as SIGN_IN_LIMIT
 from feedora.browser.webdriver import Availability, BrowserError
 from feedora.core.http import (
     REFUSED,
@@ -262,10 +263,17 @@ async def _browser_page(state: State, url: str) -> Fetched:
             503, "browser_unreachable", "The signed-in browser isn't reachable."
         )
     try:
-        return await read_page(state.browser, state.db.writer, url)
+        # A sign-in holds the browser 15 minutes at most.
+        return await read_page(
+            state.browser, state.db.writer, url, max_wait=SIGN_IN_LIMIT.total_seconds()
+        )
     except FetchError as error:
         raise _unreachable(f"The page couldn't be read: {error}") from error
     except BrowserError as error:
+        if error.code == "busy":
+            raise Problem(
+                409, "browser_busy", "A sign-in is open in the browser."
+            ) from error
         if error.code == "too large":
             raise Problem(422, "page_too_large", str(error)) from error
         raise Problem(

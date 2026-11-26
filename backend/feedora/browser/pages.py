@@ -41,15 +41,17 @@ async def read_page(
     url: str,
     shows: Callable[[bytes], Awaitable[bool]] | None = None,
     check: Check = check_public_url,
+    max_wait: float | None = None,
 ) -> Fetched:
     """The page at `url` as the browser shows it, as a fetched page: its
     address after the load, status 200 and no headers (WebDriver gives
     neither). `shows` tells when the page holds what the caller looks for;
-    without it the page gets `SETTLE` seconds after its load. Only the first
+    without it the page gets `SETTLE` seconds after its load. Waiting for the
+    browser over `max_wait` seconds raises BrowserError `busy`. Only the first
     5 MB of the page are read, as for a fetched page. Raises BlockedAddress,
     Unreachable or BrowserError."""
     target = await check(url)
-    async with browser.session(writer) as session:
+    async with browser.session(writer, max_wait=max_wait) as session:
         try:
             await session.navigate(target)
         except BrowserError as error:

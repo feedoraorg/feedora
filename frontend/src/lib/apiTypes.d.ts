@@ -64,7 +64,7 @@ export type AutoSummaryPause = {
 	detail: string;
 };
 
-export type Availability = "absent" | "ready" | "unreachable";
+export type Availability = "absent" | "ready" | "unreachable" | "signing_in";
 
 export type CallError = {
 	code: string;
@@ -497,6 +497,10 @@ export type NewTopic = {
 	suggestion_id?: number | null;
 };
 
+export type OpenSignIn = {
+	sign_in: SigningIn | null;
+};
+
 export type OpmlFile = {
 	opml: string;
 };
@@ -749,6 +753,11 @@ export type Setup = {
 	time_zone?: string | null;
 };
 
+export type SigningIn = {
+	url: string;
+	expires_at: string;
+};
+
 export type Similar = {
 	items: ItemRow[];
 };
@@ -905,6 +914,10 @@ export type ToPreview = {
 };
 
 export type ToSave = {
+	url: string;
+};
+
+export type ToSignIn = {
 	url: string;
 };
 
@@ -1367,6 +1380,36 @@ export interface paths {
 			query: {
 				feed?: string | null;
 			};
+			body: never;
+			response: null;
+		};
+	};
+	"/api/browser/sign-in": {
+		get: {
+			path: never;
+			query: never;
+			body: never;
+			response: OpenSignIn;
+		};
+		post: {
+			path: never;
+			query: never;
+			body: ToSignIn;
+			response: SigningIn;
+		};
+	};
+	"/api/browser/sign-in/done": {
+		post: {
+			path: never;
+			query: never;
+			body: never;
+			response: null;
+		};
+	};
+	"/api/browser/sign-out-all": {
+		post: {
+			path: never;
+			query: never;
 			body: never;
 			response: null;
 		};
