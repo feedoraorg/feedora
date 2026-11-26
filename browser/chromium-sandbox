@@ -1,0 +1,7 @@
+# Read by Debian's chromium launcher. Chromium's sandbox needs user, PID and
+# network namespaces, which Docker's default seccomp profile refuses;
+# chromium.json, beside compose.yaml, allows them. Without them, Chromium runs
+# without its sandbox, inside this container only.
+if ! unshare --user --map-root-user --pid --net --fork true 2>/dev/null; then
+	export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --no-sandbox"
+fi

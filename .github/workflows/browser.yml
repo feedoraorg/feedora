@@ -1,0 +1,121 @@
+name: Browser image
+
+# The signed-in browser's image (browser/). A change to it is built and checked;
+# every day the image is rebuilt and published when Debian ships a newer
+# Chromium. Release tags publish it from release.yml, after their checks.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths: [browser/**, chromium.json, .github/workflows/browser.yml, .github/check-browser.sh]
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: browser-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/feedoraorg/feedora-browser
+
+defaults:
+  run:
+    # -e and -o pipefail: an empty version would otherwise publish every day.
+    shell: bash
+
+jobs:
+  # Builds the image for amd64, checks it, then builds both platforms.
+  check:
+    if: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/build-push-action@v7
+        with:
+          context: browser
+          load: true
+          tags: ${{ env.IMAGE }}:check
+      - name: A WebDriver session reads a page, with and without the sandbox
+        run: .github/check-browser.sh "$IMAGE:check"
+      - uses: docker/build-push-action@v7
+        with:
+          context: browser
+          platforms: linux/amd64,linux/arm64
+
+  # Publishes latest and a dated tag when Debian's Chromium differs from the
+  # published image's.
+  publish:
+    if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Chromium in Debian, and in the published image
+        id: chromium
+        run: |
+          debian=$(docker run --rm debian:trixie-slim sh -c \
+            'apt-get update -qq && apt-cache policy chromium' | awk '/Candidate:/ { print $2 }')
+          if [[ -z $debian || $debian == "(none)" ]]; then
+            echo "::error::No Chromium version found in Debian"
+            exit 1
+          fi
+          if ! inspected=$(docker buildx imagetools inspect "$IMAGE:latest" --format '{{ json .Image }}' 2>&1); then
+            if ! grep --quiet --ignore-case 'not found' <<<"$inspected"; then
+              echo "::error::Couldn't read the published image: $inspected"
+              exit 1
+            fi
+            # Never published yet.
+            inspected=null
+          fi
+          # A multi-arch image has one configuration per platform: any will do.
+          published=$(jq --raw-output \
+            'first(.. | objects | .Labels? | objects | .["dev.feedora.chromium"] // empty) // ""' <<<"$inspected")
+          echo "Debian: $debian, published: ${published:-none}"
+          echo "debian=$debian" >> "$GITHUB_OUTPUT"
+          echo "day=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+          echo "changed=$([[ $debian != "$published" ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      - if: ${{ steps.chromium.outputs.changed == 'true' }}
+        uses: docker/setup-qemu-action@v4
+      - if: ${{ steps.chromium.outputs.changed == 'true' }}
+        uses: docker/setup-buildx-action@v4
+      - if: ${{ steps.chromium.outputs.changed == 'true' }}
+        uses: docker/build-push-action@v7
+        with:
+          context: browser
+          load: true
+          tags: ${{ env.IMAGE }}:check
+      - name: A WebDriver session reads a page, and the image has Debian's Chromium
+        if: ${{ steps.chromium.outputs.changed == 'true' }}
+        env:
+          DEBIAN: ${{ steps.chromium.outputs.debian }}
+        run: |
+          .github/check-browser.sh "$IMAGE:check"
+          built=$(docker run --rm --entrypoint cat "$IMAGE:check" /etc/chromium-version)
+          if [[ $built != "$DEBIAN" ]]; then
+            echo "::error::The image has Chromium $built, not $DEBIAN: Debian changed during the run"
+            exit 1
+          fi
+      - if: ${{ steps.chromium.outputs.changed == 'true' }}
+        uses: docker/build-push-action@v7
+        with:
+          context: browser
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ env.IMAGE }}:latest,${{ env.IMAGE }}:${{ steps.chromium.outputs.day }}
+          labels: |
+            dev.feedora.chromium=${{ steps.chromium.outputs.debian }}
+            org.opencontainers.image.revision=${{ github.sha }}
