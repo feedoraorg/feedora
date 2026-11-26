@@ -17,16 +17,13 @@ from datetime import UTC, datetime, timedelta
 import httpx2
 
 from feedora.browser.pages import Check
-from feedora.browser.webdriver import Browser, BrowserError, Session
+from feedora.browser.webdriver import SCREEN, Browser, BrowserError, Session
 from feedora.core.db import db_time, transaction
 from feedora.core.http import check_public_url, same_site
 
 LIMIT = timedelta(minutes=15)
 # What Sign out of every site waits for a fetch or an analysis under way.
 SIGN_OUT_WAIT = 90.0
-# The screen of the browser's container (browser/Dockerfile), shown whole.
-WINDOW = (1280, 800)
-
 log = logging.getLogger(__name__)
 
 
@@ -136,7 +133,7 @@ class SignIns:
         shown = False
         try:
             async with self._browser.session(
-                self._writer, headless=False, images=True, window=WINDOW
+                self._writer, images=True, window=SCREEN
             ) as session:
                 await _open(session, sign_in.url)
                 shown = sign_in.shown = True

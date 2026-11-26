@@ -127,6 +127,34 @@ def test_a_sign_in_page_in_the_browser_needs_a_sign_in_again(
     assert sent == []
 
 
+# Reddit's answer to a browser it blocks (headless Chrome, for one).
+BLOCKED = (
+    "<html><body><h1>whoa there, pardner!</h1><p>You\u2019ve been blocked by"
+    " network security.</p><p>If you think you've been blocked by mistake,"
+    " <a href='https://support.example.com/ticket'>file a ticket below</a>.</p>"
+    "</body></html>"
+)
+
+
+def test_a_page_that_says_the_browser_is_blocked_is_refused(
+    app,
+    run,  # noqa: F811
+    discover,  # noqa: F811
+):
+    handler, sent = model(answer(GOOD))
+    driver = FakeDriver()
+    driver.pages[URL] = [BLOCKED]
+
+    async def body(db, headers):
+        set_up_model(app, handler)
+        with_browser(app, driver)
+        return await discover(headers, via_browser=True)
+
+    _, proposal = run(body)
+    assert proposal["error"]["code"] == "source_refused"
+    assert sent == []
+
+
 def test_a_source_read_through_the_browser_is_analyzed_again_through_it(
     app,
     run,  # noqa: F811

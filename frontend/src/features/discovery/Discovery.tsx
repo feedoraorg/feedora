@@ -135,11 +135,13 @@ export function Discovery({
 	const error =
 		refused ??
 		(proposal.error && {
-			message: problemMessage(
-				proposal.error.code,
-				proposal.error.detail,
-				proposal.error.said,
-			),
+			message:
+				(proposal.via_browser && browserProblem(proposal.error.code)) ||
+				problemMessage(
+					proposal.error.code,
+					proposal.error.detail,
+					proposal.error.said,
+				),
 			code: proposal.error.code,
 		});
 	// A page that asks to sign in, or is built in the browser, can be read
@@ -416,4 +418,19 @@ function Card({
 			</div>
 		</article>
 	);
+}
+
+/** What a problem means once the page was read through the signed-in
+    browser too: the general message says Feedora can't do what it just did. */
+function browserProblem(code: string): string | null {
+	switch (code) {
+		case "page_needs_browser":
+			return t("discovery.browserNoList");
+		case "needs_sign_in":
+			return t("discovery.browserSignIn");
+		case "source_refused":
+			return t("discovery.browserRefused");
+		default:
+			return null;
+	}
 }

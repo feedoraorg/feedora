@@ -4,7 +4,7 @@ import pytest
 from trafilatura.utils import load_html
 
 from feedora.sources.rules import PageTooLarge
-from feedora.sources.skeleton import NeedsBrowser, shown_address, skeleton
+from feedora.sources.skeleton import NeedsBrowser, says_blocked, shown_address, skeleton
 
 URL = "https://news.example.com/latest"
 ROOM = 100_000
@@ -361,3 +361,17 @@ def test_links_never_take_the_pages_user_and_password():
 
     assert found.links[0] == "https://news.example.com/a/0"
     assert "pass-1" not in found.text
+
+
+@pytest.mark.parametrize(
+    ("text", "blocked"),
+    [
+        ("You\u2019ve been blocked by network security.", True),
+        ("You've  been blocked\nby network security", True),
+        ("You've been blocked from posting.", False),
+    ],
+)
+def test_a_page_that_says_the_site_blocked_the_browser(text, blocked):
+    tree = load_html(f"<html><body><p>{text}</p></body></html>")
+    assert tree is not None
+    assert says_blocked(tree) is blocked

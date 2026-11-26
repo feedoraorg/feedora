@@ -235,6 +235,19 @@ def asks_for_a_password(tree: HtmlElement) -> bool:
     )
 
 
+# What sites say on the page they answer a browser they block with, folded to
+# lower case and plain apostrophes. Looked for only on a page that fails the
+# link check, so an article quoting it is never taken for one.
+BLOCK_TEXTS = ("you've been blocked by network security",)
+
+
+def says_blocked(tree: HtmlElement) -> bool:
+    """Whether the page says its site blocked the browser that loaded it."""
+    body = next(tree.iter("body"), tree)
+    text = " ".join(body.text_content().split()).lower().replace("\u2019", "'")
+    return any(phrase in text for phrase in BLOCK_TEXTS)
+
+
 def login_address(url: str) -> bool:
     """Whether the address is a login page's, by its path's last segment."""
     last = urlsplit(url).path.rstrip("/").rpartition("/")[2].lower()

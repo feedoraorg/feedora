@@ -459,6 +459,45 @@ test("a page built in the browser is analyzed again through it", async ({
 	});
 });
 
+test("a page the browser read in vain says the browser was tried", async ({
+	page,
+	isMobile,
+}) => {
+	const failed = (via_browser: boolean) =>
+		proposal({
+			status: "failed",
+			step: null,
+			via_browser,
+			error: {
+				code: "page_needs_browser",
+				detail: "The page holds no list of links.",
+				said: null,
+			},
+		});
+	await serve(
+		page,
+		[failed(false)],
+		undefined,
+		undefined,
+		{ browser: "ready" },
+		[failed(true)],
+	);
+	const dialog = await paste(page, isMobile);
+	await dialog.getByRole("button", { name: "Find articles with AI" }).click();
+	await dialog
+		.getByRole("button", { name: "Analyze with the browser" })
+		.click();
+
+	await expect(
+		dialog.getByText(
+			"The page shows no list of links, even in the signed-in browser.",
+		),
+	).toBeVisible();
+	await expect(
+		dialog.getByRole("button", { name: "Analyze with the browser" }),
+	).toHaveCount(0);
+});
+
 test("a page that asks to sign in offers to sign in first", async ({
 	page,
 	isMobile,

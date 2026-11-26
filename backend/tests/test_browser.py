@@ -140,7 +140,9 @@ def test_a_session_opens_on_the_profile_and_ends(run):
     options = driver.new_session()
     chrome = options["goog:chromeOptions"]
     assert "--user-data-dir=/profile" in chrome["args"]
-    assert "--headless=new" in chrome["args"]
+    # A window on the screen, never headless: Reddit blocks headless Chrome.
+    assert not any(arg.startswith("--headless") for arg in chrome["args"])
+    assert "--window-size=1280,800" in chrome["args"]
     assert chrome["prefs"] == {"profile.managed_default_content_settings.images": 2}
     assert options["timeouts"] == {"pageLoad": 30000}
 
@@ -150,7 +152,7 @@ def test_a_visible_session_shows_images(run):
     browser = _browser(driver)
 
     async def body(db, headers):
-        async with browser.session(db, headless=False, images=True, window=(1280, 800)):
+        async with browser.session(db, images=True, window=(1280, 800)):
             pass
         await browser.aclose()
 

@@ -33,6 +33,8 @@ MAX_ANSWER = 32 * 1024 * 1024
 ANSWER_ON_THREAD = 256 * 1024
 # The profile, in the browser's own volume (browser/Dockerfile).
 PROFILE = "/profile"
+# The image's screen (Xvfb, browser/entrypoint.sh), which every window fills.
+SCREEN = (1280, 800)
 # The instance setting that holds the open session's id, so that a session left
 # behind by a restart is ended at the next start.
 SESSION_KEY = "browser_session"
@@ -158,9 +160,8 @@ class Browser:
         self,
         writer: sqlite3.Connection,
         *,
-        headless: bool = True,
         images: bool = False,
-        window: tuple[int, int] = (1280, 1600),
+        window: tuple[int, int] = SCREEN,
         page_load_timeout: float = 30.0,
         on_wait: Callable[[], None] | None = None,
         max_wait: float | None = None,
@@ -181,7 +182,7 @@ class Browser:
             raise BrowserError("The browser is busy", "busy") from e
         try:
             await self._end_left_behind(writer)
-            capabilities = _capabilities(headless, images, window, page_load_timeout)
+            capabilities = _capabilities(images, window, page_load_timeout)
             opening = asyncio.ensure_future(self._open(writer, capabilities))
             try:
                 session_id = await asyncio.shield(opening)
@@ -272,11 +273,11 @@ class Browser:
 
 
 def _capabilities(
-    headless: bool, images: bool, window: tuple[int, int], page_load_timeout: float
+    images: bool, window: tuple[int, int], page_load_timeout: float
 ) -> dict[str, Any]:
+    # Never headless: sites such as Reddit answer headless Chrome with a block
+    # page. Every session is a window on the image's screen.
     args = [f"--user-data-dir={PROFILE}", f"--window-size={window[0]},{window[1]}"]
-    if headless:
-        args.append("--headless=new")
     options: dict[str, Any] = {"args": args}
     if not images:
         options["prefs"] = {"profile.managed_default_content_settings.images": 2}

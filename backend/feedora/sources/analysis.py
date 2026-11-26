@@ -53,6 +53,7 @@ from feedora.sources.skeleton import (
     Skeleton,
     asks_for_a_password,
     login_address,
+    says_blocked,
     shown_address,
     skeleton,
 )
@@ -331,7 +332,8 @@ def _outline(
         # Beside a list, a password field is a login box, and the page public.
         if asks_for_a_password(tree):
             raise _needs_sign_in(via_browser) from error
-        if challenge_page(tree):
+        # Only the browser can tell: a fetch that says so may still pass there.
+        if challenge_page(tree) or (via_browser and says_blocked(tree)):
             raise _refused() from error
         if via_browser:
             raise Problem(
