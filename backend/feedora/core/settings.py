@@ -137,6 +137,9 @@ class Settings(BaseModel):
     # Top articles summarized in the background (ai/auto_summaries.py).
     automatic_summaries: bool = False
     automatic_summaries_per_day: AutoSummariesPerDay = 25
+    # The platforms' players in the reader (§14); the page's CSP allows frames
+    # only while it is on, from the next load.
+    reader_embeds: bool = False
     # The app time zone unless TZ is set (`app_time_zone`); null: UTC. Account
     # setup stores the browser's.
     time_zone: TimeZone | None = None
@@ -168,6 +171,7 @@ INSTANCE_KEYS = frozenset(
         "summary_detail",
         "automatic_summaries",
         "automatic_summaries_per_day",
+        "reader_embeds",
         "time_zone",
     }
 )
@@ -186,6 +190,7 @@ class SettingsChange(BaseModel):
     summary_detail: Detail | None = None
     automatic_summaries: bool | None = None
     automatic_summaries_per_day: AutoSummariesPerDay | None = None
+    reader_embeds: bool | None = None
     time_zone: TimeZone | None = None
     theme: Theme | None = None
     reader_size: ReaderSize | None = None
@@ -226,6 +231,11 @@ def keep_text_days(db: sqlite3.Connection) -> KeepTextDays:
 def audio_keep_days(db: sqlite3.Connection) -> AudioKeepDays:
     """How many days audio digests keep their MP3, 0 for Forever."""
     return _instance(db, "audio_keep_days")
+
+
+def reader_embeds(db: sqlite3.Connection) -> bool:
+    """Whether the reader plays the platforms' players."""
+    return _instance(db, "reader_embeds")
 
 
 def summary_detail(db: sqlite3.Connection) -> Detail:

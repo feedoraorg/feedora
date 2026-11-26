@@ -129,6 +129,42 @@ def test_every_response_has_the_security_headers(get, path):
     assert headers["referrer-policy"] == "no-referrer"
 
 
+def test_the_page_allows_frames_only_while_platform_players_are_on(app, asgi_get):
+    def store(value: str) -> None:
+        db = app.state.db.writer
+        db.execute("DELETE FROM settings WHERE key = 'reader_embeds'")
+        db.execute(
+            "INSERT INTO settings (user_id, key, value_json)"
+            " VALUES (NULL, 'reader_embeds', ?)",
+            (value,),
+        )
+
+    pages = [("/item/3", "GET"), ("/", "HEAD"), ("/index.html", "GET")]
+    others = ["/assets/index-BQKC97Ph.js", "/manifest.webmanifest", "/api/missing"]
+
+    async def policies():
+        replies = [await asgi_get(app, path, None, method) for path, method in pages]
+        replies += [await asgi_get(app, path) for path in others]
+        return [reply.headers["content-security-policy"] for reply in replies]
+
+    async def run():
+        async with app.router.lifespan_context(app):
+            before = await policies()
+            store("true")
+            on = await policies()
+            store('"maybe"')
+            invalid = await policies()
+            store("false")
+            return before, on, invalid, await policies()
+
+    before, on, invalid, off = asyncio.run(run())
+    framed = f"{CSP}; frame-src https:"
+    # Read as the page loads: the next load of the app has it.
+    assert on == [framed] * len(pages) + [CSP] * len(others)
+    for policies in (before, invalid, off):
+        assert policies == [CSP] * (len(pages) + len(others))
+
+
 def test_without_a_build_only_the_api_is_served(tmp_path, asgi_get):
     app = make_app(tmp_path, tmp_path / "no-build")
 
