@@ -6,6 +6,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 ### Added
 
+- **Sign in to sites** in the optional signed-in browser, from Settings > Sources & filters > Signed-in browser: type a site's address and **Sign in** opens the browser's window inside Feedora for 15 minutes at most; sign in there as on any site, then press **Done**. The browser keeps the sign-in; Feedora relays what you type and never stores it, nor any password or cookie. On a phone, a **Type** box sends text to the field in focus. **Sign out of every site** clears them all. In Add source, a page that asks to sign in offers **Sign in first** beside Analyze with the browser.
 - **Analyze with the browser** in Add source, with the optional signed-in browser: a page that asks to sign in, or builds its content in the browser, can be analyzed as the browser shows it. Its source is then read through the browser, the first screen of its page at most hourly, and its articles' text is the list's. A site that answers with a bot check is left alone for an hour, then longer.
 
 ## 0.6.0 - 2026-11-26

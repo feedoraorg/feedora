@@ -457,6 +457,42 @@ test("a page built in the browser is analyzed again through it", async ({
 	});
 });
 
+test("a page that asks to sign in offers to sign in first", async ({
+	page,
+	isMobile,
+}) => {
+	await serve(
+		page,
+		[
+			proposal({
+				status: "failed",
+				step: null,
+				error: {
+					code: "needs_sign_in",
+					detail: "This page asks to sign in.",
+					said: null,
+				},
+			}),
+		],
+		undefined,
+		undefined,
+		{ browser: "ready" },
+	);
+	await page.route("/api/browser/sign-in", (route) =>
+		route.fulfill({ status: 503, json: { code: "browser_unreachable" } }),
+	);
+	const dialog = await paste(page, isMobile);
+	await dialog.getByRole("button", { name: "Find articles with AI" }).click();
+	await expect(
+		dialog.getByRole("button", { name: "Analyze with the browser" }),
+	).toBeVisible();
+	await dialog.getByRole("button", { name: "Sign in first" }).click();
+	await expect(page).toHaveURL(
+		`/sign-in?${new URLSearchParams({ url: PAGE_URL })}`,
+	);
+	await expect(dialog).toHaveCount(0);
+});
+
 test("without the browser, a page built in it offers no second try", async ({
 	page,
 	isMobile,

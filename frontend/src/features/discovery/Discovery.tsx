@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
 import { useLocale } from "react-aria-components";
+import { navigate } from "../../app/router";
 import { ApiError, api, problemMessage } from "../../lib/api";
 import type {
 	Latest,
@@ -204,6 +205,20 @@ export function Discovery({
 							{t("discovery.withBrowser")}
 						</Button>
 					)}
+					{/* An address shown with its password hidden can't be opened. */}
+					{withBrowser &&
+						error.code === "needs_sign_in" &&
+						!proposal.url.includes(MASK) && (
+							<Button
+								onPress={() => {
+									// The dialog closes first: Done comes back to where it was.
+									onClose?.();
+									navigate({ view: "signIn", url: proposal.url });
+								}}
+							>
+								{t("discovery.signInFirst")}
+							</Button>
+						)}
 					{proposal.status === "failed" && (
 						<Button
 							isDisabled={start.isPending}

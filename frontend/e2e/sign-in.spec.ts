@@ -314,3 +314,78 @@ test("F6 leaves the window, which takes every other key", async ({
 	await page.keyboard.press("F6");
 	await expect(page.getByRole("button", { name: "Done" })).toBeFocused();
 });
+
+test("Settings sign in to a site, and out of every one", async ({
+	page,
+	isMobile,
+}) => {
+	await serve(page);
+	const signedOut: string[] = [];
+	await page.route("/api/browser/sign-out-all", (route) => {
+		signedOut.push(route.request().method());
+		return route.fulfill({ status: 204 });
+	});
+	await page.goto("/settings#sources");
+	const section = page.getByRole("region", { name: "Signed-in browser" });
+	await section
+		.getByRole("textbox", { name: "Site address" })
+		.fill("reddit.com");
+	await section.scrollIntoViewIfNeeded();
+	await expectAccessibleInBothSchemes(page, {
+		include: 'section:has(input[placeholder="reddit.com"])',
+		screenshot: isMobile
+			? "settings-browser-phone"
+			: "settings-browser-desktop",
+	});
+
+	await section.getByRole("button", { name: "Sign out of every site" }).click();
+	const confirm = page.getByRole("alertdialog", {
+		name: "Sign out of every site?",
+	});
+	await confirm.getByRole("button", { name: "Sign out of every site" }).click();
+	await expect(page.getByText("Signed out of every site.")).toBeVisible();
+	expect(signedOut).toEqual(["POST"]);
+	await section.getByRole("button", { name: "Sign in" }).click();
+	await expect(page).toHaveURL("/sign-in?url=reddit.com");
+	await expect(page.getByRole("application")).toBeVisible();
+});
+
+test("without the browser, Settings show nothing of it", async ({ page }) => {
+	await serveStatus(page);
+	await page.goto("/settings#sources");
+	await expect(
+		page.getByRole("heading", { name: "Save to Feedora" }),
+	).toBeVisible();
+	await expect(page.getByText("Signed-in browser")).toHaveCount(0);
+});
+
+test("while a sign-in is open, Settings show it again", async ({ page }) => {
+	await serve(page, {
+		open: {
+			url: "https://x.com/login",
+			expires_at: new Date(Date.now() + 5 * 60_000).toISOString(),
+		},
+	});
+	await page.route("/api/browser/sign-out-all", (route) =>
+		route.fulfill({
+			status: 409,
+			contentType: "application/problem+json",
+			json: { status: 409, code: "browser_busy", detail: "Busy" },
+		}),
+	);
+	await page.goto("/settings#sources");
+	const section = page.getByRole("region", { name: "Signed-in browser" });
+	await expect(section.getByRole("textbox")).toHaveCount(0);
+	await section.getByRole("button", { name: "Sign out of every site" }).click();
+	const confirm = page.getByRole("alertdialog");
+	await confirm.getByRole("button", { name: "Sign out of every site" }).click();
+	await expect(
+		confirm.getByText(
+			"A sign-in is open in the signed-in browser. Try again once it ends.",
+		),
+	).toBeVisible();
+	await confirm.getByRole("button", { name: "Cancel" }).click();
+	await section.getByRole("button", { name: "A sign-in is open" }).click();
+	await expect(page).toHaveURL("/sign-in");
+	await expect(page.getByText("x.com", { exact: true })).toBeVisible();
+});
