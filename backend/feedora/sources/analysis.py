@@ -12,7 +12,7 @@ import hashlib
 import json
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import aclosing
-from dataclasses import fields
+from dataclasses import fields, replace
 from datetime import datetime
 from typing import Literal
 
@@ -174,9 +174,15 @@ async def analyze(
 
     output, found = await answered([{"role": "user", "content": prompt.text}])
     if found.problems and not found.feeds:
-        # Once: its answer is the last.
+        # Once: its answer is the last, unless it finds nothing where the
+        # first found part of a list.
         again = FEED_DISCOVERY.repair(prompt, output, found.problems)
+        first = found
         _, found = await answered(again)
+        # Nothing whole: the repair's partial lists, or else the first's.
+        short = next((c for c in (found, first) if c.short), None)
+        if not found.feeds and short is not None:
+            found = replace(short, feeds=short.short, problems=())
     same_as = await on_parsing_thread(
         sources_of, found.feeds, page_rules(db, fetched.url), tree, fetched.url
     )

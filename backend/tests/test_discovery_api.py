@@ -10,10 +10,13 @@ import pytest
 from test_digests import set_up_model
 from test_discovery import GOOD, PAGE, card
 from test_summaries import chunks
+from trafilatura.utils import load_html
 
+from feedora.ai.tasks import FEED_DISCOVERY
 from feedora.core.db import transaction
 from feedora.core.http import Fetcher
 from feedora.sources import discovery_routes
+from feedora.sources.discovery import checked
 
 PATH = "/api/sources/discover"
 URL = "https://news.example.com/latest"
@@ -219,6 +222,37 @@ def test_lists_that_all_fail_get_one_repair_call(app, run, discover):
     assert proposal["result"]["tokens"] == 2_000
     assert [len(request["messages"]) for request in sent] == [1, 3]
     assert "List 1: `item` matched 0 elements" in sent[1]["messages"][2]["content"]
+
+
+# A list loaded in parts: its first 3 posts in the feed, the rest in a batch.
+BATCHED = PAGE.replace(
+    "<main>" + "".join(card(n) for n in range(1, 7)) + "</main>",
+    "<main><div class='feed'>"
+    + "".join(card(n) for n in range(1, 4))
+    + "<div class='batch'>"
+    + "".join(card(n) for n in range(4, 13))
+    + "</div></div></main>",
+)
+FIRST_PART = {**GOOD, "item": "//div[@class='feed']/article"}
+
+
+@pytest.mark.parametrize(
+    ("second", "count"), [(answer(GOOD), 12), (answer(FIRST_PART), 3)]
+)
+def test_a_rule_that_reaches_part_of_a_list_is_repaired(
+    app, run, discover, second, count
+):
+    # Repaired, or, when the repair does no better, kept as it was.
+    handler, sent = model(answer(FIRST_PART), second)
+
+    async def body(db, headers):
+        set_up_model(app, handler)
+        return await discover(headers)
+
+    _, proposal = run(body, {URL: httpx2.Response(200, content=BATCHED, headers=HTML)})
+    assert [feed["count"] for feed in proposal["result"]["feeds"]] == [count]
+    assert len(sent) == 2
+    assert "the page holds 12 with the same tag" in sent[1]["messages"][2]["content"]
 
 
 def test_a_second_failure_is_the_last_and_proposes_nothing(app, run, discover):
@@ -941,3 +975,28 @@ def test_proposals_are_kept_a_day(run):
         return deleted, db.execute("SELECT created_at FROM feed_proposals").fetchall()
 
     assert run(body) == (1, [("2026-11-01T10:00:01Z",)])
+
+
+def test_beside_a_whole_list_one_reaching_part_of_its_own_is_kept():
+    aside = {**GOOD, "name": "Most read", "item": "//aside//li", "link": "./a"}
+    # The box's own articles, not the list's.
+    page = load_html(BATCHED.replace("<li><a href='/a/", "<li><a href='/b/"))
+    assert page is not None
+    found = checked(FEED_DISCOVERY.parse(answer(FIRST_PART, aside)), page, URL, ())
+    # No repair call: both are proposed, the aside's plain `li` unchecked.
+    assert [len(feed.listing.entries) for feed in found.feeds] == [3, 6]
+
+
+def test_look_alikes_outside_the_list_are_not_its_rest():
+    # Six posts, then twenty more of the same kind in a box below the list.
+    more = "".join(card(n) for n in range(10, 30))
+    page = load_html(PAGE.replace("</main>", f"</main><section>{more}</section>"))
+    assert page is not None
+    found = checked(
+        FEED_DISCOVERY.parse(answer({**GOOD, "item": "//main/article"})),
+        page,
+        URL,
+        (),
+    )
+    assert [len(feed.listing.entries) for feed in found.feeds] == [6]
+    assert found.short == ()

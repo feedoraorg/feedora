@@ -53,6 +53,9 @@ class Checked:
     sends them."""
     other: tuple[str, ...]
     """The addresses of the other pages that may list articles."""
+    short: tuple[Feed, ...] = ()
+    """The lists that work but leave out elements like theirs, kept for when
+    the repair call finds nothing better."""
 
 
 def checked(
@@ -63,6 +66,8 @@ def checked(
     the parsing thread. A list that mostly repeats one kept before it, as a
     "most read" box or a list of all the page's cards does, is dropped."""
     feeds: list[Feed] = []
+    short: list[Feed] = []
+    working: list[Feed] = []
     problems: list[str] = []
     kept: list[frozenset[str]] = []
     deadline = time.monotonic() + TOTAL_SECONDS
@@ -93,9 +98,73 @@ def checked(
             problems.append("it finds mostly the same articles as a list before it")
             continue
         kept.append(articles)
-        feeds.append(Feed(entry.name, entry.pattern, read, listing))
-    articles = [entry.guid for feed in feeds for entry in feed.listing.entries]
-    return Checked(tuple(feeds), tuple(problems), _other(found, url, links, articles))
+        feed = Feed(entry.name, entry.pattern, read, listing)
+        # Past the answer's time, a list is kept unjudged.
+        alike = _alike(tree, read, min(SECONDS, deadline - time.monotonic()))
+        if alike:
+            # A list loaded in parts: its first items, then batches deeper.
+            short.append(feed)
+            working.append(feed)
+            problems.append(
+                f"`item` selects {listing.items} elements, but the page holds"
+                f" {alike} with the same tag and classes, some elsewhere: if"
+                " they are items of the same list, as a list loaded in parts"
+                " has, make `item` select them all"
+            )
+            continue
+        feeds.append(feed)
+        working.append(feed)
+    if feeds:
+        # Beside a list that works whole, one that doesn't is kept as it is:
+        # no repair call is made.
+        feeds = working
+    articles = [entry.guid for feed in working for entry in feed.listing.entries]
+    return Checked(
+        tuple(feeds),
+        tuple(problems),
+        _other(found, url, links, articles),
+        tuple(short),
+    )
+
+
+def _alike(tree: HtmlElement, read: Rules, seconds: float) -> int | None:
+    """How many elements share the tag and classes of the first one `item`
+    selects, within the closest element that holds all it selects, when that
+    is at least twice as many and `MIN_ARTICLES` more: the rule reaches only
+    part of the list, the rest deeper in it. Look-alikes elsewhere, such as a
+    "more" box below, aren't counted. An element of a common tag without a
+    class says too little of what it is."""
+    if seconds <= 0:
+        return None
+    try:
+        items = rules.select_items(tree, read, seconds)
+    except RuleError:
+        return None
+    if not items or not isinstance(items[0].tag, str):
+        return None
+    tag, classes = items[0].tag, _classes(items[0])
+    if not classes and "-" not in tag:
+        return None
+    holder = _holder(items)
+    if holder is None:
+        return None
+    alike = sum(1 for element in holder.iter(tag) if _classes(element) == classes)
+    if alike >= 2 * len(items) and alike - len(items) >= MIN_ARTICLES:
+        return alike
+    return None
+
+
+def _holder(items: Sequence[HtmlElement]) -> HtmlElement | None:
+    """The closest element that holds every one of `items`."""
+    shared: set[HtmlElement] | None = None
+    for item in items:
+        above = set(item.iterancestors())
+        shared = above if shared is None else shared & above
+    return next((a for a in items[0].iterancestors() if a in (shared or set())), None)
+
+
+def _classes(element: HtmlElement) -> frozenset[str]:
+    return frozenset((element.get("class") or "").split())
 
 
 def sources_of(

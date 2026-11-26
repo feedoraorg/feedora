@@ -398,6 +398,17 @@ def read(
     return Listing(tuple(entries.values()), len(items), next_url)
 
 
+def select_items(tree: HtmlElement, rules: Rules, seconds: float) -> list[HtmlElement]:
+    """The elements `item` selects on the page parsed as `tree`, within
+    `seconds`. Raises RuleError."""
+    deadline = time.monotonic() + seconds
+    return [
+        item
+        for item in _select("item", rules.item, tree, deadline)
+        if isinstance(item, HtmlElement)
+    ]
+
+
 def base_url(tree: HtmlElement, url: str) -> str:
     """What the page's relative links are resolved against, without the user
     and password of the address it was fetched from."""
