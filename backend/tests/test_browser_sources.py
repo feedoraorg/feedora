@@ -1,0 +1,429 @@
+"""Sources read through the signed-in browser (architecture §7.6)."""
+
+import asyncio
+from datetime import timedelta
+
+import httpx2
+import pytest
+from starlette.datastructures import State
+from test_browser import FakeDriver
+from test_fetching import INTERVAL, NOW, Clock, Jitter, Site, World, items, source
+from test_login import _problem
+from test_web_sources import PAGE_URL, add_web, article, page
+
+from feedora.browser import pages, webdriver
+from feedora.browser.pages import read_page
+from feedora.browser.webdriver import Availability, Browser, BrowserError
+from feedora.core.db import db_time, start_database
+from feedora.core.http import BlockedAddress, Unreachable
+from feedora.sources.fetching import FetchLoop, schedule_now
+
+LATER = db_time(NOW + timedelta(days=365))
+OTHER_URL = "https://news.example.com/world"
+CHALLENGE = (
+    b"<html><head><script src='/cdn-cgi/challenge-platform/x.js'></script></head>"
+    b"<body><p>Checking your browser</p></body></html>"
+)
+LINKS_ONLY = (
+    "<html><body><nav>"
+    + "".join(f"<a href='/s/{n}'>Section {n}</a>" for n in range(8))
+    + "</nav></body></html>"
+)
+
+
+async def no_check(url: str) -> str:
+    return url
+
+
+@pytest.fixture
+def world(tmp_path, monkeypatch):
+    monkeypatch.setattr(pages, "POLL_INTERVAL", 0.0)
+    monkeypatch.setattr(pages, "SETTLE", 0.0)
+    # A page that never shows an article is read as it is at once.
+    monkeypatch.setattr(pages, "SHOW_TIMEOUT", 0.0)
+    db = start_database(tmp_path)
+    state = State()
+    state.db = db
+    state.driver = FakeDriver()
+    clock, jitter = Clock(), Jitter()
+    loop = FetchLoop(state, lambda: INTERVAL, now=clock, rng=jitter, check=no_check)
+    yield World(db.writer, state, clock, jitter, loop)
+    db.close()
+
+
+def run(world: World, ready: bool = True) -> Site:
+    """One pass of the fetch loop and one of the browser's, with the browser
+    at `world.state.driver` and no site answering a plain fetch."""
+    site = Site({})
+
+    async def one():
+        world.state.browser = Browser(
+            "http://browser:4444",
+            transport=httpx2.MockTransport(world.state.driver.handler),
+        )
+        if ready:
+            world.state.browser.availability = Availability.READY
+        world.state.fetcher = None
+        try:
+            await world.loop.run_pass()
+            await world.loop.run_browser_pass()
+        finally:
+            await world.state.browser.aclose()
+
+    asyncio.run(one())
+    return site
+
+
+def add_browser_source(db, url=PAGE_URL, **fields) -> int:
+    source_id = add_web(db, url, **fields)
+    db.execute(
+        "UPDATE source_rules SET via_browser = 1 WHERE source_id = ?", (source_id,)
+    )
+    db.execute("UPDATE sources SET text_from = 'feed' WHERE id = ?", (source_id,))
+    return source_id
+
+
+def test_a_source_is_read_through_the_browser_at_most_hourly(world):
+    source_id = add_browser_source(world.db, next_fetch_at=db_time(NOW))
+    world.state.driver.pages[PAGE_URL] = [page(3, 2, 1).decode()]
+
+    run(world)
+
+    assert items(world.db) == [article(1), article(2), article(3)]
+    stored = source(world.db, source_id)
+    assert stored["error_count"] == 0
+    # The 30-minute interval is under the floor: an hour and half the chance.
+    assert stored["next_fetch_at"] == db_time(NOW + timedelta(hours=1, minutes=5))
+    assert world.state.driver.sessions == set()
+
+
+def test_the_browser_waits_until_the_rules_find_articles(world, monkeypatch):
+    monkeypatch.setattr(pages, "SHOW_TIMEOUT", 10.0)
+    add_browser_source(world.db, next_fetch_at=db_time(NOW))
+    empty = "<html><body><main>Loading…</main></body></html>"
+    world.state.driver.pages[PAGE_URL] = [empty, empty, page(1).decode()]
+
+    run(world)
+
+    assert items(world.db) == [article(1)]
+    reads = [r for r in world.state.driver.requests if r[1].endswith("/source")]
+    assert len(reads) == 3
+
+
+def test_without_the_browser_the_fetch_fails_and_waits_an_hour(world):
+    source_id = add_browser_source(world.db, next_fetch_at=db_time(NOW))
+
+    run(world, ready=False)
+
+    stored = source(world.db, source_id)
+    assert stored["last_error"] == "The signed-in browser isn't reachable"
+    assert stored["next_fetch_at"] == db_time(NOW + timedelta(hours=1, minutes=5))
+    assert world.state.driver.requests == []
+
+
+def test_a_bot_check_leaves_the_site_alone_an_hour_then_two(world):
+    checked = add_browser_source(world.db, next_fetch_at=db_time(NOW))
+    sibling = add_browser_source(
+        world.db, OTHER_URL, next_fetch_at=db_time(NOW + timedelta(minutes=5))
+    )
+    plain = add_web(world.db, "https://news.example.com/plain", next_fetch_at=LATER)
+    world.state.driver.pages[PAGE_URL] = [CHALLENGE.decode()]
+
+    run(world)
+
+    stored = source(world.db, checked)
+    assert stored["last_error"] == "The site asked to check for a robot"
+    # Its own backoff never comes under the floor and its chance.
+    assert stored["next_fetch_at"] == db_time(NOW + timedelta(hours=1, minutes=5))
+    assert source(world.db, sibling)["next_fetch_at"] == db_time(
+        NOW + timedelta(hours=1)
+    )
+    assert source(world.db, plain)["next_fetch_at"] == LATER
+    # It counts for nothing toward a changed page.
+    assert world.db.execute(
+        "SELECT empty_fetches FROM source_rules WHERE source_id = ?", (checked,)
+    ).fetchone() == (0,)
+
+    world.state.driver.pages[OTHER_URL] = [page(1).decode()]
+    world.clock.now = NOW + timedelta(hours=1, minutes=5)
+    run(world)
+
+    # The second in a row: two hours, for the sibling read just before too.
+    until = db_time(world.clock.now + timedelta(hours=2))
+    assert source(world.db, checked)["next_fetch_at"] == until
+    assert source(world.db, sibling)["next_fetch_at"] == until
+
+
+def test_a_page_without_any_list_is_a_bot_check(world):
+    source_id = add_browser_source(world.db, next_fetch_at=db_time(NOW))
+    world.state.driver.pages[PAGE_URL] = ["<html><body><p>One moment</p></body></html>"]
+
+    run(world)
+
+    assert source(world.db, source_id)["last_error"].startswith(
+        "The site showed no list"
+    )
+
+
+def test_a_page_with_links_but_no_article_is_an_empty_fetch(world):
+    source_id = add_browser_source(world.db, next_fetch_at=db_time(NOW))
+    world.state.driver.pages[PAGE_URL] = [LINKS_ONLY]
+
+    run(world)
+
+    assert source(world.db, source_id)["error_count"] == 0
+    assert world.db.execute(
+        "SELECT empty_fetches FROM source_rules WHERE source_id = ?", (source_id,)
+    ).fetchone() == (1,)
+
+
+def test_fetch_now_brings_a_browser_source_no_earlier_than_an_hour(world):
+    last = NOW - timedelta(minutes=10)
+    browser = add_browser_source(
+        world.db, last_fetch_at=db_time(last), next_fetch_at=db_time(NOW + INTERVAL * 4)
+    )
+    plain = add_web(
+        world.db,
+        "https://news.example.com/plain",
+        last_fetch_at=db_time(last),
+        next_fetch_at=db_time(NOW + INTERVAL),
+    )
+
+    assert schedule_now(world.db, NOW) == 2
+
+    assert source(world.db, browser)["next_fetch_at"] == db_time(
+        last + timedelta(hours=1)
+    )
+    assert source(world.db, plain)["next_fetch_at"] == db_time(NOW)
+
+
+def test_a_longer_interval_applies_but_never_under_the_floor(world):
+    browser = add_browser_source(
+        world.db,
+        last_fetch_at=db_time(NOW),
+        next_fetch_at=db_time(NOW + timedelta(hours=1, minutes=5)),
+    )
+    world.loop._seen = INTERVAL
+    world.loop._interval = lambda: timedelta(minutes=45)
+    run(world)
+    assert source(world.db, browser)["next_fetch_at"] == db_time(
+        NOW + timedelta(hours=1, minutes=5)
+    )
+
+    world.loop._interval = lambda: timedelta(hours=3)
+    run(world)
+    assert source(world.db, browser)["next_fetch_at"] == db_time(
+        NOW + timedelta(hours=3)
+    )
+
+
+def test_a_page_the_browser_ends_on_a_private_address_is_refused(tmp_path):
+    driver = FakeDriver()
+    driver.redirects[PAGE_URL] = "http://192.168.0.1/admin"
+    checked = []
+
+    async def check(url: str) -> str:
+        checked.append(url)
+        if "192.168." in url:
+            raise BlockedAddress("private")
+        return url
+
+    async def read():
+        db = start_database(tmp_path)
+        browser = Browser(
+            "http://browser:4444", transport=httpx2.MockTransport(driver.handler)
+        )
+        try:
+            with pytest.raises(BlockedAddress):
+                await read_page(browser, db.writer, PAGE_URL, check=check)
+        finally:
+            await browser.aclose()
+            db.close()
+
+    asyncio.run(read())
+    assert checked == [PAGE_URL, "http://192.168.0.1/admin"]
+    assert driver.sessions == set()
+
+
+def test_a_page_whose_address_is_private_is_never_opened(tmp_path):
+    driver = FakeDriver()
+
+    async def check(url: str) -> str:
+        raise BlockedAddress("private")
+
+    async def read():
+        db = start_database(tmp_path)
+        browser = Browser(
+            "http://browser:4444", transport=httpx2.MockTransport(driver.handler)
+        )
+        try:
+            with pytest.raises(BlockedAddress):
+                await read_page(browser, db.writer, "http://10.0.0.1/", check=check)
+        finally:
+            await browser.aclose()
+            db.close()
+
+    asyncio.run(read())
+    assert driver.requests == []
+
+
+def test_text_from_page_is_refused_for_a_browser_source(run, app, asgi_get):
+    async def body(db, headers):
+        source_id = add_browser_source(db)
+        return await asgi_get(
+            app,
+            f"/api/sources/{source_id}",
+            headers={**headers, "content-type": "application/json"},
+            method="PATCH",
+            content=b'{"text_from": "page"}',
+        )
+
+    _problem(run(body), 409, "browser_source")
+
+
+def test_a_bot_check_stops_the_sources_of_its_site_due_in_the_same_pass(world):
+    first = add_browser_source(world.db, next_fetch_at=db_time(NOW))
+    second = add_browser_source(world.db, OTHER_URL, next_fetch_at=db_time(NOW))
+    world.state.driver.pages[PAGE_URL] = [CHALLENGE.decode()]
+    world.state.driver.pages[OTHER_URL] = [page(1).decode()]
+
+    run(world)
+
+    opened = [
+        b["url"]
+        for m, p, b in world.state.driver.requests
+        if p.endswith("/url") and m == "POST"
+    ]
+    assert opened == [PAGE_URL]
+    assert source(world.db, first)["error_count"] == 1
+    assert source(world.db, second)["next_fetch_at"] == db_time(
+        NOW + timedelta(hours=1)
+    )
+
+
+def test_fetch_now_keeps_a_sites_pause(world):
+    add_browser_source(world.db, next_fetch_at=db_time(NOW))
+    sibling = add_browser_source(world.db, OTHER_URL, next_fetch_at=LATER)
+    world.state.driver.pages[PAGE_URL] = [CHALLENGE.decode()]
+    run(world)
+
+    schedule_now(world.db, NOW + timedelta(minutes=30))
+
+    # Never fetched: no last fetch holds it, the pause does.
+    assert source(world.db, sibling)["next_fetch_at"] == db_time(
+        NOW + timedelta(hours=1)
+    )
+
+
+def test_the_floor_holds_at_the_lowest_jitter(world):
+    world.jitter.at = 0.0
+    browser = add_browser_source(
+        world.db,
+        last_fetch_at=db_time(NOW),
+        next_fetch_at=db_time(NOW + timedelta(hours=2)),
+    )
+    world.loop._seen = timedelta(hours=2)
+    world.loop._interval = lambda: timedelta(minutes=30)
+    world.state.driver.down = True
+    run(world)
+
+    assert source(world.db, browser)["next_fetch_at"] == db_time(
+        NOW + timedelta(hours=1)
+    )
+
+    world.clock.now = NOW + timedelta(hours=1)
+    run(world)
+
+    # A failure's first backoff is no shorter.
+    assert source(world.db, browser)["next_fetch_at"] == db_time(
+        world.clock.now + timedelta(hours=1)
+    )
+
+
+def test_a_load_that_failed_is_unreachable(tmp_path):
+    driver = FakeDriver()
+    driver.redirects[PAGE_URL] = "chrome-error://chromewebdata/"
+
+    async def read():
+        db = start_database(tmp_path)
+        browser = Browser(
+            "http://browser:4444", transport=httpx2.MockTransport(driver.handler)
+        )
+        try:
+            with pytest.raises(Unreachable, match="The page didn't load"):
+                await read_page(browser, db.writer, PAGE_URL, check=no_check)
+        finally:
+            await browser.aclose()
+            db.close()
+
+    asyncio.run(read())
+
+
+def test_a_long_page_is_cut_between_two_characters(monkeypatch):
+    monkeypatch.setitem(pages.BODY_CAPS, pages.Purpose.PAGE, 5)
+    assert pages._capped("abcdé") == b"abcd"
+    assert pages._capped("abcé") == "abcé".encode()
+    assert pages._capped("a\ud800") == b"a?"
+
+
+def test_a_page_too_large_for_memory_is_refused(tmp_path, monkeypatch):
+    monkeypatch.setattr(webdriver, "MAX_ANSWER", 1000)
+    driver = FakeDriver()
+    driver.pages[PAGE_URL] = ["x" * 2000]
+
+    async def read():
+        db = start_database(tmp_path)
+        browser = Browser(
+            "http://browser:4444", transport=httpx2.MockTransport(driver.handler)
+        )
+        try:
+            with pytest.raises(BrowserError, match="too large"):
+                await read_page(browser, db.writer, PAGE_URL, check=no_check)
+        finally:
+            await browser.aclose()
+            db.close()
+
+    asyncio.run(read())
+    assert driver.sessions == set()
+
+
+def test_a_browser_failure_is_the_sources_own(world):
+    source_id = add_browser_source(world.db, next_fetch_at=db_time(NOW))
+    world.state.driver.down = True
+
+    run(world)
+
+    stored = source(world.db, source_id)
+    assert stored["error_count"] == 1
+    assert stored["last_error"].startswith("The browser didn't answer")
+
+
+def test_the_fetch_loop_leaves_browser_sources_to_their_own(world):
+    add_browser_source(world.db, next_fetch_at=db_time(NOW))
+    world.state.browser = None
+    world.state.fetcher = None
+
+    passed = asyncio.run(world.loop.run_pass())
+
+    assert world.state.driver.requests == []
+    assert passed.next_check is None
+
+
+def test_a_shorter_interval_never_ends_a_sites_pause(world):
+    world.loop._interval = lambda: timedelta(hours=6)
+    add_browser_source(world.db, next_fetch_at=db_time(NOW))
+    sibling = add_browser_source(
+        world.db,
+        OTHER_URL,
+        last_fetch_at=db_time(NOW - timedelta(hours=1)),
+        next_fetch_at=db_time(NOW + timedelta(hours=5)),
+    )
+    world.state.driver.pages[PAGE_URL] = [CHALLENGE.decode()]
+    run(world)
+
+    world.loop._interval = lambda: timedelta(hours=1)
+    run(world)
+
+    assert source(world.db, sibling)["next_fetch_at"] == db_time(
+        NOW + timedelta(hours=1)
+    )

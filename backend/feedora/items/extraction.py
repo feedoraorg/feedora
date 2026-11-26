@@ -675,14 +675,16 @@ class ExtractLoop:
 
     def _load(self, ids: list[int]) -> list[_Pending]:
         """The chosen articles, in their order. Text comes from the feed when
-        the first source that brought the article is set to "Feed", or is of a
+        the first source that brought the article is set to "Feed" or read through
+        the signed-in browser (whose pages Feedora never fetches), or is of a
         kind whose entry text is the post's own and the article has some, or
         when an appearance's discussion is the article itself, or when the
         article's address is its media file."""
         own = ", ".join("?" * len(_OWN_TEXT))
         rows = self._db.execute(
             "SELECT i.id, i.url, i.url_key, i.title, t.feed_content_z,"
-            " (SELECT s.text_from = 'feed' OR (s.kind IN ("
+            " (SELECT s.text_from = 'feed' OR s.id IN (SELECT source_id"
+            "  FROM source_rules WHERE via_browser) OR (s.kind IN ("
             + own
             + ") AND t.feed_content_z IS NOT NULL) FROM item_sources a"
             "  JOIN sources s ON s.id = a.source_id WHERE a.item_id = i.id"

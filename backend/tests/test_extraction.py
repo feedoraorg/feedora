@@ -322,6 +322,24 @@ def test_a_source_set_to_feed_text_gives_no_date(world):
     assert dates(world.db, item_id)[0] is None
 
 
+def test_a_source_read_through_the_browser_never_has_its_pages_fetched(world):
+    # Its pages are behind a sign-in Feedora doesn't hold (architecture §7.6).
+    source_id = add_source(world.db, kind="web")
+    world.db.execute(
+        "INSERT INTO source_rules (source_id, rules_json, pattern, model,"
+        " prompt_hash, created_at, baseline_items, via_browser)"
+        " VALUES (?, '{}', 'list', 'm', 'h', '2026-11-01T09:00:00Z', 1, 1)",
+        (source_id,),
+    )
+    item_id = add_item(world.db, source_id, content=f"<p>{PARAGRAPH}</p>")
+    site = Site({ARTICLE_URL: httpx2.Response(200, headers=HTML, content=DATED)})
+
+    world.run(site)
+
+    assert stored(world.db, item_id)["content_from"] == "feed"
+    assert site.requests == []
+
+
 def test_a_page_that_is_not_the_text_shown_gives_no_date(world):
     feed = f"<p>{PARAGRAPH}</p><p>{SECOND}</p>"
     item_id = add_item(world.db, add_source(world.db), content=feed)

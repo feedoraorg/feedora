@@ -119,6 +119,7 @@ def test_loops_show_their_last_run_error_and_backlog(run, app, asgi_get, problem
     loops = run(body)["loops"]
     assert [loop["name"] for loop in loops] == [
         "fetch",
+        "browser-fetch",
         "extract",
         "icons",
         "housekeeping",

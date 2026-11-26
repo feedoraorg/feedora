@@ -18,6 +18,7 @@ from typing import Any
 import httpx2
 
 from feedora.core.db import transaction
+from feedora.core.threads import on_parsing_thread
 
 log = logging.getLogger(__name__)
 
@@ -26,6 +27,10 @@ CHECK_INTERVAL = 300.0
 # chromedriver answers its status at once; a new session starts Chromium.
 STATUS_TIMEOUT = 5.0
 COMMAND_TIMEOUT = 60.0
+# The largest answer read, such as the source of a page built to fill memory;
+# a large one is decoded on the parsing thread, off the event loop.
+MAX_ANSWER = 32 * 1024 * 1024
+ANSWER_ON_THREAD = 256 * 1024
 # The profile, in the browser's own volume (browser/Dockerfile).
 PROFILE = "/profile"
 # The instance setting that holds the open session's id, so that a session left
@@ -42,7 +47,12 @@ class Availability(StrEnum):
 
 
 class BrowserError(Exception):
-    """The browser didn't answer, or refused a command."""
+    """The browser didn't answer, or refused a command. `code` is WebDriver's
+    error code when it refused, such as `timeout`."""
+
+    def __init__(self, message: str, code: str | None = None) -> None:
+        super().__init__(message)
+        self.code = code
 
 
 class SessionGone(BrowserError):
@@ -203,24 +213,36 @@ class Browser:
         timeout: float = COMMAND_TIMEOUT,
     ) -> Any:
         """A WebDriver command; returns its `value`."""
+        data = bytearray()
         try:
-            response = await self._client.request(
+            async with self._client.stream(
                 method,
                 f"{self.url}{path}",
                 json=body if method == "POST" else None,
                 timeout=timeout,
-            )
+            ) as response:
+                async for chunk in response.aiter_bytes():
+                    data += chunk
+                    if len(data) > MAX_ANSWER:
+                        raise BrowserError("The page was too large", "too large")
         except httpx2.HTTPError as e:
             raise BrowserError(f"The browser didn't answer: {type(e).__name__}") from e
         try:
-            value = response.json()["value"]
+            if len(data) > ANSWER_ON_THREAD:
+                answer = await on_parsing_thread(json.loads, bytes(data))
+            else:
+                answer = json.loads(data)
+            value = answer["value"]
         except (ValueError, KeyError, TypeError) as e:
             raise BrowserError(f"The browser answered {response.status_code}") from e
         if response.status_code >= 400:
             error = value.get("error") if isinstance(value, dict) else None
             if error == "invalid session id":
                 raise SessionGone("The browser has no such session")
-            raise BrowserError(f"The browser refused: {error or response.status_code}")
+            raise BrowserError(
+                f"The browser refused: {error or response.status_code}",
+                error if isinstance(error, str) else None,
+            )
         return value
 
 

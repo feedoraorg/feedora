@@ -75,6 +75,7 @@ def test_status_returns_the_version_the_time_zone_and_empty_counts(run, app, asg
         "new": None,
         "jobs": [
             {"name": "fetch", "backlog": 0, "failing": False},
+            {"name": "browser-fetch", "backlog": 0, "failing": False},
             {"name": "extract", "backlog": 0, "failing": False},
             {"name": "icons", "backlog": 0, "failing": False},
             {"name": "housekeeping", "backlog": 0, "failing": False},
@@ -218,6 +219,7 @@ def test_jobs_show_their_backlog_and_whether_they_fail(run, app, asgi_get):
 
     assert run(body)["jobs"] == [
         {"name": "fetch", "backlog": 0, "failing": False},
+        {"name": "browser-fetch", "backlog": 0, "failing": False},
         {"name": "extract", "backlog": 0, "failing": False},
         {"name": "icons", "backlog": 0, "failing": False},
         {"name": "housekeeping", "backlog": 0, "failing": False},

@@ -249,6 +249,12 @@ async def change(
     if body.url is not None and _kind_of(db, source_id) == web.NAME:
         # Its rules were written for this page alone.
         raise Problem(409, "web_source", "A page read with rules keeps its address.")
+    if body.text_from not in (None, "feed") and _via_browser(db, source_id):
+        # Its articles' own pages would answer a feed reader with a sign-in
+        # or a bot check: their text is what the list shows (§7.6).
+        raise Problem(
+            409, "browser_source", "A page read through the browser keeps Feed."
+        )
     found = None
     url = body.url.strip() if body.url is not None else None
     # The URL as shown, sent back unchanged: the stored one stays. Without
@@ -488,6 +494,13 @@ def _status_of(db: sqlite3.Connection, source_id: int) -> SourceStatus:
 def _kind_of(db: sqlite3.Connection, source_id: int) -> str | None:
     row = db.execute("SELECT kind FROM sources WHERE id = ?", (source_id,)).fetchone()
     return row and row[0]
+
+
+def _via_browser(db: sqlite3.Connection, source_id: int) -> bool:
+    row = db.execute(
+        "SELECT via_browser FROM source_rules WHERE source_id = ?", (source_id,)
+    ).fetchone()
+    return bool(row and row[0])
 
 
 def _is_saved_pages(db: sqlite3.Connection, source_id: int) -> bool:

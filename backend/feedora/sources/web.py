@@ -17,6 +17,8 @@ from urllib.parse import urlsplit, urlunsplit
 
 from trafilatura.utils import load_html
 
+from feedora.browser.pages import Check, read_page
+from feedora.browser.webdriver import Browser
 from feedora.core.db import db_time
 from feedora.core.http import (
     REFUSED,
@@ -24,11 +26,13 @@ from feedora.core.http import (
     Fetcher,
     FetchError,
     Purpose,
+    check_public_url,
     link_base,
     mask_url,
     same_site,
 )
 from feedora.core.threads import on_parsing_thread
+from feedora.items.access import challenge_page
 from feedora.items.urls import url_key
 from feedora.sources import rules
 from feedora.sources.kinds import (
@@ -42,6 +46,7 @@ from feedora.sources.kinds import (
 )
 from feedora.sources.rss import MAX_ENTRIES
 from feedora.sources.rules import Listing, PageTooLarge, RuleError, Rules
+from feedora.sources.skeleton import has_links
 
 MAX_PAGES = 3
 # The page changed once this many fetches in a row found no article, the
@@ -149,6 +154,66 @@ async def poll(
         entries=tuple(entries.values())[:MAX_ENTRIES],
     )
     return Polled(fetched, feed)
+
+
+class BotCheck(NotAFeed):
+    """The page read through the browser was a bot check, or showed no list
+    where the rules found one before: the site is left alone a while."""
+
+
+async def poll_browser(
+    browser: Browser,
+    writer: sqlite3.Connection,
+    url: str,
+    found: Rules,
+    check: Check = check_public_url,
+) -> Polled:
+    """One fetch of a `web` source read through the signed-in browser
+    (architecture §7.6): its first screen only, never its next pages. Raises
+    BotCheck, NotAFeed, FetchError or BrowserError."""
+
+    async def shows(page: bytes) -> bool:
+        return await on_parsing_thread(_finds, page, found, url)
+
+    fetched = await read_page(browser, writer, url, shows, check)
+    listing = await on_parsing_thread(_read_shown, fetched, found, url)
+    feed = Feed(
+        url=url,
+        title=urlsplit(fetched.url).hostname or url,
+        entries=listing.entries[:MAX_ENTRIES],
+    )
+    return Polled(fetched, feed)
+
+
+def _finds(page: bytes, found: Rules, url: str) -> bool:
+    """Whether the rules find an article on the page as shown so far."""
+    tree = load_html(page)
+    if tree is None:
+        return False
+    try:
+        return bool(rules.read(tree, found, url).entries)
+    except (RuleError, PageTooLarge):
+        return False
+
+
+def _read_shown(fetched: Fetched, found: Rules, url: str) -> Listing:
+    """The articles of a page as the browser showed it. A page with none that
+    loads a bot check, or holds too few links for any list, is a bot check:
+    a signed-in site shows that, or a page it built to stop the browser."""
+    tree = load_html(fetched.body)
+    if tree is None:
+        raise NotAFeed(f"{mask_url(url)} is not a web page")
+    if challenge_page(tree):
+        raise BotCheck("The site asked to check for a robot")
+    try:
+        listing = rules.read(tree, found, fetched.url)
+    except (RuleError, PageTooLarge) as error:
+        raise NotAFeed(f"{mask_url(url)} can't be read: {error}") from error
+    if not listing.entries and not has_links(tree, fetched.url):
+        raise BotCheck(
+            "The site showed no list: it may have asked to check for a robot"
+        )
+    return listing
 
 
 def _signed(link: str, url: str) -> str:

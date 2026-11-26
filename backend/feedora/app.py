@@ -74,7 +74,7 @@ from feedora.ranking.retrain import RETRAIN_JOB, Due, RetrainLoop
 from feedora.sources import discovery_routes, opml
 from feedora.sources import routes as sources
 from feedora.sources import stats as source_stats
-from feedora.sources.fetching import FetchLoop, fill_source_keys
+from feedora.sources.fetching import BROWSER_FETCH_JOB, FetchLoop, fill_source_keys
 from feedora.sources.icons import ICON_JOB, IconLoop
 from feedora.stories import routes as stories
 from feedora.system import database, health, overview, reset, status
@@ -252,9 +252,11 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
         app.state,
         interval=lambda: settings.fetch_interval(app.state.db.writer),
         on_new=lambda: app.state.jobs.wake(EXTRACT_JOB),
+        wake_browser=lambda: app.state.jobs.wake(BROWSER_FETCH_JOB),
     )
     fetching.spread_overdue()
     app.state.fetch_job = app.state.jobs.add(settings.FETCH_JOB, fetching.run_pass)
+    app.state.jobs.add(BROWSER_FETCH_JOB, fetching.run_browser_pass)
     extracting = ExtractLoop(app.state)
 
     async def extract_then_embed() -> Pass:

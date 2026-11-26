@@ -11,6 +11,7 @@ from feedora.core.http import (
     FetchError,
     PinnedTransport,
     Purpose,
+    Unreachable,
     blocked_reason,
     mask_url,
 )
@@ -418,3 +419,62 @@ def test_hosts_not_proxied_get_the_full_guard(proxy_env):
 )
 def test_mask_url(url, masked):
     assert mask_url(url) == masked
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://127.0.0.1/",
+        "http://192.168.0.1:8080/admin",
+        "http://localhost/",
+        "http://[::1]/",
+        "http://2130706433/",
+        "file:///etc/passwd",
+        "chrome://settings",
+        "about:blank",
+        # Read as 127.0.0.1 by a browser, as evil.example.com by Feedora.
+        "http://127.0.0.1\\@evil.example.com/",
+        "http://user:secret@good.example.com/",
+        # Decoded by a browser to localhost and the metadata address.
+        "http://%6c%6focalhost/",
+        "http://169.254.169.%32%35%34/",
+    ],
+)
+def test_an_address_for_the_browser_must_be_public(url, monkeypatch):
+    async def resolve(host, port):
+        return ["93.184.216.34"]
+
+    monkeypatch.setattr(http, "_resolve", resolve)
+    with pytest.raises(BlockedAddress):
+        asyncio.run(http.check_public_url(url))
+
+
+def test_an_address_for_the_browser_is_resolved_and_checked(monkeypatch):
+    async def resolve(host, port):
+        return {"good.example.com": ["93.184.216.34"], "bad.example.com": ["10.0.0.7"]}[
+            host
+        ]
+
+    monkeypatch.setattr(http, "_resolve", resolve)
+    checked = asyncio.run(http.check_public_url("https://Good.example.com/r/a b"))
+    # The string to open is the one checked.
+    assert checked == "https://good.example.com/r/a%20b"
+    with pytest.raises(BlockedAddress, match=r"10\.0\.0\.7"):
+        asyncio.run(http.check_public_url("https://bad.example.com/"))
+
+
+def test_behind_a_proxy_an_address_for_the_browser_is_still_resolved(
+    proxy_env, monkeypatch
+):
+    # The browser connects itself: Feedora's proxy doesn't resolve for it.
+    async def resolve(host, port):
+        return ["10.0.0.7"]
+
+    monkeypatch.setattr(http, "_resolve", resolve)
+    with pytest.raises(BlockedAddress, match=r"10\.0\.0\.7"):
+        asyncio.run(http.check_public_url("https://bad.example.com/"))
+
+
+def test_an_unencodable_host_for_the_browser_is_unreachable():
+    with pytest.raises(Unreachable):
+        asyncio.run(http.check_public_url(f"https://{'b' * 64}.example.com/"))

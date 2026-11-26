@@ -13,9 +13,14 @@ A source whose site refuses Feedora's identity and answers a browser's is
 marked `as_browser`, at Add or at the fetch that finds it out: its feed is then
 asked as a browser, and so are its articles' pages on the same site.
 
+A source read through the signed-in browser (architecture §7.6) is fetched by
+its own loop, one at a time, so that it holds up no other source: at most
+hourly, and never while its site is paused after a bot check.
+
 Refresh all and Fetch now make sources due at once, except those fetched in the
-last 2 minutes. At startup, the overdue sources are spread over the first 5
-minutes rather than all fetched together.
+last 2 minutes; one read through the browser comes an hour after its last
+fetch at the earliest, and after its site's pause. At startup, the overdue
+sources are spread over the first 5 minutes rather than all fetched together.
 """
 
 import asyncio
@@ -27,11 +32,14 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
+from urllib.parse import urlsplit
 
 from starlette.datastructures import State
 
+from feedora.browser.pages import Check
+from feedora.browser.webdriver import Availability, BrowserError
 from feedora.core.db import db_time, transaction
-from feedora.core.http import FetchError, mask_url
+from feedora.core.http import FetchError, check_public_url, mask_url
 from feedora.core.jobs import Pass
 from feedora.filters.rules import source_filters
 from feedora.items.storage import oldest_first, store_entries
@@ -41,6 +49,7 @@ from feedora.sources.kinds import (
     Polled,
     SourceError,
     SourceKind,
+    SourceUnreachable,
     key_of,
 )
 from feedora.sources.registry import BY_NAME
@@ -49,6 +58,15 @@ JITTER = 0.1
 MAX_DELAY = timedelta(hours=12)
 STARTUP_SPREAD = timedelta(minutes=5)
 RECENT = timedelta(minutes=2)
+# A source read through the signed-in browser (architecture §7.6) is fetched at
+# most hourly, with up to 10 minutes of chance added; a bot check leaves its
+# site alone an hour, doubling up to a day.
+BROWSER_FLOOR = timedelta(hours=1)
+BROWSER_JITTER = timedelta(minutes=10)
+BOT_CHECK_PAUSE = timedelta(hours=1)
+MAX_BOT_CHECK_PAUSE = timedelta(hours=24)
+# The loop of the sources read through the signed-in browser.
+BROWSER_FETCH_JOB = "browser-fetch"
 # Sources fetched in one pass; the Fetcher's own limits set how many at once.
 # A longer backlog goes on in the next pass, at once.
 PER_PASS = 50
@@ -65,13 +83,15 @@ class _Due:
     last_modified: str | None
     error_count: int
     as_browser: bool
+    via_browser: bool
 
 
 class FetchLoop:
     """The pass of the `fetch` job, on the app's writer connection and shared
     fetcher. `interval` gives the global fetch interval as currently set,
     `on_new` is called when a source's fetch stored new articles, `now` and
-    `rng` are the clock and the jitter."""
+    `rng` are the clock and the jitter. Its `run_browser_pass` is the pass of
+    the `browser-fetch` job, which the fetch job's passes wake."""
 
     def __init__(
         self,
@@ -80,8 +100,14 @@ class FetchLoop:
         on_new: Callable[[], None] = lambda: None,
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
         rng: random.Random | None = None,
+        check: Check = check_public_url,
+        wake_browser: Callable[[], None] = lambda: None,
     ) -> None:
         self._state = state
+        # Wakes the `browser-fetch` job, whose sources the fetch job leaves.
+        self._wake_browser = wake_browser
+        # The SSRF guard for the addresses the browser opens.
+        self._check = check
         self._interval = interval
         self._on_new = on_new
         self._now = now
@@ -113,26 +139,53 @@ class FetchLoop:
         if self._seen is not None and interval != self._seen:
             self._reschedule(self._seen, interval)
         self._seen = interval
-        now = db_time(self._now())
-        rows = self._db.execute(
-            "SELECT id, kind, url, etag, last_modified, error_count, as_browser"
-            " FROM sources"
-            " WHERE status = 'active' AND next_fetch_at <= ?"
-            " ORDER BY next_fetch_at, id LIMIT ?",
-            (now, PER_PASS + 1),
-        ).fetchall()
-        due = [_Due(*row) for row in rows]
+        # A wake of this job may be for a source read through the browser, and
+        # a changed interval may have moved one.
+        if self._db.execute(
+            "SELECT 1 FROM source_rules WHERE via_browser LIMIT 1"
+        ).fetchone():
+            self._wake_browser()
+        due = self._due(via_browser=False, limit=PER_PASS + 1)
         async with asyncio.TaskGroup() as group:
             for source in due[:PER_PASS]:
                 group.create_task(self._fetch(source))
         if len(due) > PER_PASS:
-            [backlog] = self._db.execute(
-                "SELECT count(*) FROM sources WHERE status = 'active'"
-                " AND next_fetch_at <= ?",
-                (db_time(self._now()),),
-            ).fetchone()
-            return Pass(backlog=backlog, next_check=0)
-        return Pass(next_check=self._until_next())
+            return Pass(backlog=self._backlog(via_browser=False), next_check=0)
+        return Pass(next_check=self._until_next(via_browser=False))
+
+    async def run_browser_pass(self) -> Pass:
+        """The due sources read through the signed-in browser, one at a time:
+        it opens one page at a time, and a sign-in may hold it. Each is chosen
+        when its turn comes, so a site paused by a bot check during the pass
+        isn't opened again."""
+        for _ in range(PER_PASS):
+            due = self._due(via_browser=True, limit=1)
+            if not due:
+                return Pass(next_check=self._until_next(via_browser=True))
+            await self._fetch(due[0])
+        return Pass(backlog=self._backlog(via_browser=True), next_check=0)
+
+    def _due(self, via_browser: bool, limit: int) -> list[_Due]:
+        rows = self._db.execute(
+            "SELECT id, kind, url, etag, last_modified, error_count, as_browser,"
+            " coalesce(r.via_browser, 0) FROM sources s"
+            " LEFT JOIN source_rules r ON r.source_id = s.id"
+            " WHERE status = 'active' AND next_fetch_at <= ?"
+            " AND coalesce(r.via_browser, 0) = ?"
+            " ORDER BY next_fetch_at, id LIMIT ?",
+            (db_time(self._now()), via_browser, limit),
+        ).fetchall()
+        return [_Due(*row) for row in rows]
+
+    def _backlog(self, via_browser: bool) -> int:
+        [backlog] = self._db.execute(
+            "SELECT count(*) FROM sources s"
+            " LEFT JOIN source_rules r ON r.source_id = s.id"
+            " WHERE status = 'active' AND next_fetch_at <= ?"
+            " AND coalesce(r.via_browser, 0) = ?",
+            (db_time(self._now()), via_browser),
+        ).fetchone()
+        return backlog
 
     def _reschedule(self, before: timedelta, after: timedelta) -> None:
         """Apply a changed interval at once to the sources whose next fetch came
@@ -141,24 +194,42 @@ class FetchLoop:
         backoff keeps its time."""
         now = self._now()
         rows = self._db.execute(
-            "SELECT id, last_fetch_at, next_fetch_at FROM sources"
+            "SELECT id, last_fetch_at, next_fetch_at, coalesce(r.via_browser, 0),"
+            " r.paused_until"
+            " FROM sources s LEFT JOIN source_rules r ON r.source_id = s.id"
             " WHERE status = 'active' AND error_count = 0"
             " AND last_fetch_at IS NOT NULL AND next_fetch_at IS NOT NULL"
         ).fetchall()
         with transaction(self._db):
-            for source_id, last_at, next_at in rows:
+            for source_id, last_at, next_at, via_browser, paused_until in rows:
+                old, new = before, after
+                if via_browser:
+                    # The floor holds whatever the interval.
+                    old, new = max(old, BROWSER_FLOOR), max(new, BROWSER_FLOOR)
+                    if old == new:
+                        continue
                 last = datetime.fromisoformat(last_at)
-                if datetime.fromisoformat(next_at) - last > before * (1 + JITTER):
+                slack = BROWSER_JITTER if via_browser else timedelta()
+                if datetime.fromisoformat(next_at) - last > old * (1 + JITTER) + slack:
                     continue
-                at = max(last + self._jittered(after), now)
+                delay = self._jittered(new)
+                if via_browser:
+                    delay = max(delay, self._browser_floor())
+                at = max(last + delay, now)
+                if paused_until is not None:
+                    # A changed interval never ends a site's pause.
+                    at = max(at, datetime.fromisoformat(paused_until))
                 self._db.execute(
                     "UPDATE sources SET next_fetch_at = ? WHERE id = ?",
                     (db_time(at), source_id),
                 )
 
-    def _until_next(self) -> float | None:
+    def _until_next(self, via_browser: bool) -> float | None:
         [next_at] = self._db.execute(
-            "SELECT min(next_fetch_at) FROM sources WHERE status = 'active'"
+            "SELECT min(next_fetch_at) FROM sources s"
+            " LEFT JOIN source_rules r ON r.source_id = s.id"
+            " WHERE status = 'active' AND coalesce(r.via_browser, 0) = ?",
+            (via_browser,),
         ).fetchone()
         if next_at is None:
             return None
@@ -178,6 +249,9 @@ class FetchLoop:
             polled = await self._poll(source, headers)
             if self._unchanged(source, rules):
                 self._answered(source, polled)
+        except web.BotCheck as error:
+            if self._unchanged(source, rules):
+                self._bot_check(source, str(error))
         except (FetchError, SourceError) as error:
             if self._unchanged(source, rules):
                 self._failed(source, None, _masked(str(error)))
@@ -197,6 +271,20 @@ class FetchLoop:
         if source.kind != web.NAME:
             kind = BY_NAME[source.kind]
             return await kind.fetch(fetcher, source.url, headers, as_browser)
+        if source.via_browser:
+            browser = self._state.browser
+            if browser.availability is not Availability.READY:
+                raise SourceUnreachable("The signed-in browser isn't reachable")
+            try:
+                return await web.poll_browser(
+                    browser,
+                    self._db,
+                    source.url,
+                    web.stored_rules(self._db, source.id),
+                    self._check,
+                )
+            except BrowserError as error:
+                raise SourceUnreachable(str(error)) from error
         return await web.poll(
             fetcher,
             source.url,
@@ -206,14 +294,16 @@ class FetchLoop:
             as_browser,
         )
 
-    def _rules(self, source: _Due) -> str | None:
-        """The rules a `web` source is read with, as stored."""
+    def _rules(self, source: _Due) -> tuple[str, int] | None:
+        """The rules a `web` source is read with, as stored, and whether
+        through the browser."""
         row = self._db.execute(
-            "SELECT rules_json FROM source_rules WHERE source_id = ?", (source.id,)
+            "SELECT rules_json, via_browser FROM source_rules WHERE source_id = ?",
+            (source.id,),
         ).fetchone()
-        return row and row[0]
+        return row and (row[0], row[1])
 
-    def _unchanged(self, source: _Due, rules: str | None) -> bool:
+    def _unchanged(self, source: _Due, rules: tuple[str, int] | None) -> bool:
         """Whether the source still reads the URL fetched, with the rules it
         had: while it was fetched, it may have been deleted, its id given to
         a new source, its URL changed or its page analyzed again. The answer
@@ -287,6 +377,8 @@ class FetchLoop:
             etag = _validator(headers.get("ETag"))
             last_modified = _validator(headers.get("Last-Modified"))
         delay = max(self._jittered(self._interval()), _server_delay(polled, now))
+        if source.via_browser:
+            delay = max(delay, self._browser_floor())
         self._db.execute(
             "UPDATE sources SET etag = ?, last_modified = ?, last_fetch_at = ?,"
             " next_fetch_at = ?, error_count = 0, error_since = NULL,"
@@ -308,8 +400,13 @@ class FetchLoop:
     def _failed(self, source: _Due, polled: Polled | None, error: str) -> None:
         now = self._now()
         errors = source.error_count + 1
-        backoff = self._interval() * 2 ** min(errors - 1, 16)
+        interval = self._interval()
+        if source.via_browser:
+            interval = max(interval, BROWSER_FLOOR)
+        backoff = interval * 2 ** min(errors - 1, 16)
         delay = max(self._jittered(backoff), _server_delay(polled, now))
+        if source.via_browser:
+            delay = max(delay, self._browser_floor())
         gone = polled is not None and polled.fetched.status == 410
         self._db.execute(
             "UPDATE sources SET status = CASE WHEN ? THEN 'gone' ELSE status END,"
@@ -331,6 +428,41 @@ class FetchLoop:
             "Source fetch failed",
             extra={"fields": {"source": source.id, "error": error, "errors": errors}},
         )
+
+    def _bot_check(self, source: _Due, error: str) -> None:
+        """Counts the failure, then leaves every source of the site read
+        through the browser alone for the pause: an hour, doubling with each
+        failure of this source in a row, a day at most. Refresh all and Fetch
+        now keep it."""
+        self._failed(source, None, error)
+        errors = source.error_count + 1
+        pause = min(BOT_CHECK_PAUSE * 2 ** min(errors - 1, 16), MAX_BOT_CHECK_PAUSE)
+        until = db_time(self._now() + pause)
+        host = urlsplit(source.url).hostname
+        rows = self._db.execute(
+            "SELECT s.id, s.url FROM sources s JOIN source_rules r"
+            " ON r.source_id = s.id WHERE r.via_browser AND s.status = 'active'"
+        ).fetchall()
+        for source_id, url in rows:
+            if urlsplit(url).hostname == host:
+                self._db.execute(
+                    "UPDATE sources SET next_fetch_at ="
+                    " max(coalesce(next_fetch_at, :until), :until) WHERE id = :id",
+                    {"until": until, "id": source_id},
+                )
+                self._db.execute(
+                    "UPDATE source_rules SET paused_until ="
+                    " max(coalesce(paused_until, :until), :until)"
+                    " WHERE source_id = :id",
+                    {"until": until, "id": source_id},
+                )
+        log.info(
+            "Site paused after a bot check",
+            extra={"fields": {"source": source.id, "until": until}},
+        )
+
+    def _browser_floor(self) -> timedelta:
+        return BROWSER_FLOOR + BROWSER_JITTER * self._rng.random()
 
     def _jittered(self, delay: timedelta) -> timedelta:
         return delay * self._rng.uniform(1 - JITTER, 1 + JITTER)
@@ -375,16 +507,32 @@ def schedule_now(
     db: sqlite3.Connection, now: datetime, source_id: int | None = None
 ) -> int:
     """Make the active sources due at once, or the one given, except those fetched
-    in the last 2 minutes. Saved pages is never fetched. Returns how many were
-    made due; the caller wakes the loop."""
+    in the last 2 minutes. Saved pages is never fetched. A source read through
+    the browser comes an hour after its last fetch at the earliest, and after
+    its site's pause. Returns how many were moved earlier; the caller wakes
+    the loop."""
     cursor = db.execute(
         "UPDATE sources SET next_fetch_at = :now WHERE status = 'active'"
         " AND kind != 'pages' AND (:id IS NULL OR id = :id)"
         " AND (last_fetch_at IS NULL OR last_fetch_at <= :recent)"
-        " AND (next_fetch_at IS NULL OR next_fetch_at > :now)",
+        " AND (next_fetch_at IS NULL OR next_fetch_at > :now)"
+        " AND id NOT IN (SELECT source_id FROM source_rules WHERE via_browser)",
         {"now": db_time(now), "recent": db_time(now - RECENT), "id": source_id},
     )
-    return cursor.rowcount
+    # Architecture §7.6. One hour is BROWSER_FLOOR.
+    earliest = (
+        "max(:now, coalesce(strftime('%Y-%m-%dT%H:%M:%SZ', last_fetch_at,"
+        " '+1 hour'), :now), coalesce((SELECT paused_until FROM source_rules"
+        " WHERE source_id = sources.id), :now))"
+    )
+    browser = db.execute(
+        f"UPDATE sources SET next_fetch_at = {earliest}"
+        " WHERE status = 'active' AND (:id IS NULL OR id = :id)"
+        " AND id IN (SELECT source_id FROM source_rules WHERE via_browser)"
+        f" AND (next_fetch_at IS NULL OR next_fetch_at > {earliest})",
+        {"now": db_time(now), "id": source_id},
+    )
+    return cursor.rowcount + browser.rowcount
 
 
 def _server_delay(polled: Polled | None, now: datetime) -> timedelta:

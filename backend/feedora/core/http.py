@@ -506,6 +506,50 @@ def blocked_reason(address: str) -> str | None:
     return None
 
 
+async def check_public_url(url: str) -> str:
+    """The SSRF guard for an address something other than this module opens,
+    such as the signed-in browser: an http(s) URL, without a user name, a
+    backslash or a percent-escaped host (which browsers read differently),
+    whose host resolves to public addresses only. It always resolves: what
+    opens it may not use Feedora's outbound proxy. Returns the URL as
+    checked, to open that string rather than the one given. Raises
+    BlockedAddress, or Unreachable when it can't be resolved."""
+    if "\\" in url:
+        raise BlockedAddress("Not a web address")
+    try:
+        parts = httpx2.URL(url)
+    except httpx2.InvalidURL as error:
+        raise BlockedAddress("Not a web address") from error
+    host = parts.host
+    if parts.scheme not in ("http", "https") or not host or parts.userinfo:
+        raise BlockedAddress("Not a web address")
+    # A browser decodes a percent-escaped host (`%6c%6focalhost`) before it
+    # reads it: only plain names and IP literals are opened.
+    raw = parts.raw_host.decode("ascii", "replace")
+    if not _PLAIN_HOST.fullmatch(raw) and not _is_ip(host):
+        raise BlockedAddress("Not a web address")
+    _check_hostname(host)
+    port = parts.port or (443 if parts.scheme == "https" else 80)
+    try:
+        addresses = await _resolve(host, port)
+    except (OSError, UnicodeError) as error:
+        raise Unreachable(f"{host} couldn't be resolved") from error
+    for address in addresses:
+        _check_address(host, address)
+    return str(parts)
+
+
+_PLAIN_HOST = re.compile(r"[a-z0-9_-]+(\.[a-z0-9_-]+)*\.?", re.I)
+
+
+def _is_ip(host: str) -> bool:
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return True
+
+
 def _check_address(host: str, address: str) -> None:
     if reason := blocked_reason(address):
         raise BlockedAddress(f"{host} is a {reason} address ({address})")

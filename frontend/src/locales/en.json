@@ -570,6 +570,7 @@
 	"system.articles.other": "{count} articles",
 	"system.loops": "Background jobs",
 	"system.loop.fetch": "Fetch sources",
+	"system.loop.browser-fetch": "Fetch through the signed-in browser",
 	"system.loop.extract": "Extract article text",
 	"system.loop.icons": "Find site icons",
 	"system.loop.housekeeping": "Housekeeping",

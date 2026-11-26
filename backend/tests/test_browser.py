@@ -21,6 +21,11 @@ class FakeDriver:
         self.requests: list[tuple[str, str, dict | None]] = []
         self.sessions: set[str] = set()
         self.page = "<html><body><p>Read</p></body></html>"
+        # Pages by address, each a list of what it shows at each read (the
+        # last one stays); `page` for any other address.
+        self.pages: dict[str, list[str]] = {}
+        self.current = "about:blank"
+        self.redirects: dict[str, str] = {}
         self._next = 0
 
     def new_session(self) -> dict:
@@ -51,10 +56,17 @@ class FakeDriver:
         if request.method == "DELETE" and rest == "":
             self.sessions.discard(session)
             return _value(None)
+        if rest == "/url" and request.method == "POST":
+            assert body is not None
+            self.current = self.redirects.get(body["url"], body["url"])
+            return _value(None)
         if rest == "/url":
-            return _value(None if request.method == "POST" else "https://example.com/")
+            return _value(self.current)
         if rest == "/source":
-            return _value(self.page)
+            shown = self.pages.get(self.current)
+            if not shown:
+                return _value(self.page)
+            return _value(shown.pop(0) if len(shown) > 1 else shown[0])
         if rest == "/goog/cdp/execute":
             return _value({})
         return httpx2.Response(404, json={"value": {"error": "unknown command"}})

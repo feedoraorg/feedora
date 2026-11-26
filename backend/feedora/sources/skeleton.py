@@ -225,6 +225,13 @@ def _path(path: str, query: str) -> str:
     return f"{path or '/'}?" + "&".join(_piece(p) for p in _PIECES.split(query))
 
 
+def has_links(tree: HtmlElement, url: str) -> bool:
+    """Whether the page parsed as `tree`, from `url`, passes the link check:
+    `MIN_LINKS` links to web addresses outside its scripts, forms and the
+    like. A page that fails it is built in the browser, or no list."""
+    return _has_links(next(tree.iter("body"), tree), base_url(tree, url))
+
+
 def _has_links(body: HtmlElement, base: str) -> bool:
     """Whether the outlined part of a page holds `MIN_LINKS` links to web
     addresses."""
