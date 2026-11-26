@@ -21,6 +21,7 @@ import {
 	MenuTrigger,
 } from "../../ui/Menu";
 import { SegmentedControl } from "../../ui/SegmentedControl";
+import { FeedAddressDialog } from "../published/FeedAddressDialog";
 import { SavedSearchDialog } from "../search/SavedSearchButton";
 import { useSavedSearches } from "../search/savedSearches";
 import {
@@ -63,8 +64,8 @@ export type ListPaneProps = {
 };
 
 /** The list pane: header with Unread | All, the Order menu (Most relevant,
-    Newest, Oldest) and the ⋯ menu, the same at every width (none in
-    Starred), the "N new" banner and the articles. */
+    Newest, Oldest) and the ⋯ menu, the same at every width (Starred has only
+    the ⋯ menu, with Feed address…), the "N new" banner and the articles. */
 export function ListPane({
 	route,
 	view,
@@ -106,6 +107,14 @@ export function ListPane({
 	const more = useRef<HTMLButtonElement>(null);
 	const topics = useTopics().data;
 	const savedSearches = useSavedSearches().data;
+	// Feed address…, for the lists that can be published (product §13).
+	const [isFeedOpen, setFeedOpen] = useState(false);
+	const feedList =
+		view.view === "starred"
+			? { view: view.view }
+			: view.view === "topic" || view.view === "saved"
+				? { view: view.view, id: view.id }
+				: null;
 	const own =
 		view.view === "source"
 			? {
@@ -142,82 +151,107 @@ export function ListPane({
 		void queryClient.refetchQueries({ queryKey: key });
 	};
 
-	// Starred has no choices, and nothing to mark read.
-	const controls = view.view !== "starred" && (
-		<>
-			<SegmentedControl
-				label={t("list.filter")}
-				options={filters()}
-				value={unread ? "unread" : "all"}
-				onChange={(value) => {
-					pane.current?.scrollTo({ top: 0 });
-					setUnread(value === "unread");
-				}}
-			/>
-			<MenuTrigger>
-				<IconButton
-					label={t("list.order", { order: order.label })}
-					icon={order.icon}
-				/>
-				<Menu
-					items={orders()}
-					selectionMode="single"
-					disallowEmptySelection
-					selectedKeys={[order.id]}
-					onAction={(id) => {
-						pane.current?.scrollTo({ top: 0 });
-						setTop(id === "top");
-						// Latest keeps its direction while Top is chosen.
-						if (id !== "top") setOldest(id === "oldest");
-					}}
-				>
-					{(item) => (
-						<CheckMenuItem id={item.id} textValue={item.label}>
-							{item.label}
-						</CheckMenuItem>
-					)}
-				</Menu>
-			</MenuTrigger>
-			<MenuTrigger>
-				<IconButton ref={more} label={t("list.more")} icon={<EllipsisIcon />} />
-				<Menu
-					disabledKeys={own?.found === false ? ["own"] : []}
-					onAction={(key) =>
-						afterFocusOn(more.current, () =>
-							key === "own" ? own?.open() : markAll.ask(),
-						)
-					}
-				>
+	const moreMenu = (
+		<MenuTrigger>
+			<IconButton ref={more} label={t("list.more")} icon={<EllipsisIcon />} />
+			<Menu
+				disabledKeys={own?.found === false ? ["own"] : []}
+				onAction={(key) =>
+					afterFocusOn(more.current, () =>
+						key === "own"
+							? own?.open()
+							: key === "feed"
+								? setFeedOpen(true)
+								: markAll.ask(),
+					)
+				}
+			>
+				{view.view !== "starred" && (
 					<MenuItem id="markAll">{t("list.markAll")}</MenuItem>
-					{own && <MenuItem id="own">{own.label}</MenuItem>}
-				</Menu>
-			</MenuTrigger>
-			{markAll.dialog}
-			{view.view === "source" && (
-				<SourceDetailsDialog
-					id={view.id}
-					mode={details}
-					onModeChange={setDetails}
-					// Its view has nothing left to show.
-					onDeleted={() => navigate({ view: "stream", itemId: null })}
-				/>
-			)}
-			{view.view === "saved" && (
-				<SavedSearchDialog
-					id={view.id}
-					isOpen={isEditing}
-					onOpenChange={setEditing}
-				/>
-			)}
-			{view.view === "topic" && (
-				<EditTopicDialog
-					id={view.id}
-					isOpen={isEditing}
-					onOpenChange={setEditing}
-				/>
-			)}
-		</>
+				)}
+				{own && <MenuItem id="own">{own.label}</MenuItem>}
+				{feedList && <MenuItem id="feed">{t("listFeed.open")}</MenuItem>}
+			</Menu>
+		</MenuTrigger>
 	);
+	const feedDialog = feedList && (
+		<FeedAddressDialog
+			list={feedList}
+			isOpen={isFeedOpen}
+			onOpenChange={setFeedOpen}
+		/>
+	);
+
+	// Starred has no choices, and nothing to mark read.
+	const controls =
+		view.view === "starred" ? (
+			<>
+				{moreMenu}
+				{feedDialog}
+			</>
+		) : (
+			<>
+				<SegmentedControl
+					label={t("list.filter")}
+					options={filters()}
+					value={unread ? "unread" : "all"}
+					onChange={(value) => {
+						pane.current?.scrollTo({ top: 0 });
+						setUnread(value === "unread");
+					}}
+				/>
+				<MenuTrigger>
+					<IconButton
+						label={t("list.order", { order: order.label })}
+						icon={order.icon}
+					/>
+					<Menu
+						items={orders()}
+						selectionMode="single"
+						disallowEmptySelection
+						selectedKeys={[order.id]}
+						onAction={(id) => {
+							pane.current?.scrollTo({ top: 0 });
+							setTop(id === "top");
+							// Latest keeps its direction while Top is chosen.
+							if (id !== "top") setOldest(id === "oldest");
+						}}
+					>
+						{(item) => (
+							<CheckMenuItem id={item.id} textValue={item.label}>
+								{item.label}
+							</CheckMenuItem>
+						)}
+					</Menu>
+				</MenuTrigger>
+				{moreMenu}
+				{markAll.dialog}
+				{feedDialog}
+				{view.view === "source" && (
+					<SourceDetailsDialog
+						id={view.id}
+						mode={details}
+						onModeChange={setDetails}
+						// Its view has nothing left to show.
+						onDeleted={() => navigate({ view: "stream", itemId: null })}
+					/>
+				)}
+				{view.view === "saved" && (
+					<SavedSearchDialog
+						id={view.id}
+						isOpen={isEditing}
+						onOpenChange={setEditing}
+					/>
+				)}
+				{view.view === "topic" && (
+					<EditTopicDialog
+						id={view.id}
+						isOpen={isEditing}
+						onOpenChange={setEditing}
+					/>
+				)}
+			</>
+		);
 
 	return (
 		<section ref={pane} className={className} aria-label={t("pane.list")}>

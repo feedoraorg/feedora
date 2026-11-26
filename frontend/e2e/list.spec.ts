@@ -419,10 +419,9 @@ test("Cancel marks nothing, and Starred has no Mark all as read", async ({
 	await expect(
 		page.getByRole("button", { name: "Mark all as read" }),
 	).toHaveCount(0);
-	await expect(page.getByRole("menuitem")).toHaveCount(0);
-	await expect(
-		list(page).getByRole("button", { name: "List actions" }),
-	).toHaveCount(0);
+	// Starred's ⋯ holds Feed address… alone.
+	await list(page).getByRole("button", { name: "List actions" }).click();
+	await expect(page.getByRole("menuitem")).toHaveText(["Feed address…"]);
 });
 
 test("the list header is the same at every width, its actions in ⋯", async ({
