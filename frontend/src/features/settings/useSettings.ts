@@ -8,11 +8,26 @@ import { setLocaleChoice } from "../../lib/locale";
 
 export const SETTINGS_KEY = ["settings"] as const;
 
+// Whether the platforms' players were on as the app loaded, from the first
+// settings it read: the page's CSP allows their frames only then (§15), so
+// a change made since waits for the next load.
+let playersAtLoad: boolean | undefined;
+
+/** Whether the platforms' players were on as the app loaded; false until
+    the settings have loaded. */
+export function playersOnAtLoad(): boolean {
+	return playersAtLoad ?? false;
+}
+
 /** The signed-in user's settings with the instance's, every key filled. */
 export function useSettings() {
 	return useQuery({
 		queryKey: SETTINGS_KEY,
-		queryFn: ({ signal }) => api("get", "/api/settings", { signal }),
+		queryFn: async ({ signal }) => {
+			const settings = await api("get", "/api/settings", { signal });
+			playersAtLoad ??= settings.reader_embeds;
+			return settings;
+		},
 	});
 }
 

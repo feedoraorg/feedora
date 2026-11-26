@@ -369,6 +369,23 @@ test("reading activity for recommendations turns off and on", async ({
 		.toEqual([{ use_reading_activity: false }, { use_reading_activity: true }]);
 });
 
+test("platform players are off until turned on, from the next load", async ({
+	page,
+}) => {
+	await page.setViewportSize(DESKTOP);
+	const changes = await open(page, "/settings#reading");
+	const players = page.getByRole("switch", {
+		name: "Play videos and audio in the reader",
+	});
+	await expect(players).not.toBeChecked();
+	await expect(
+		page.getByText("Takes effect the next time the app loads."),
+	).toBeVisible();
+	await players.press("Space");
+	await expect(players).toBeChecked();
+	await expect.poll(() => changes).toEqual([{ reader_embeds: true }]);
+});
+
 test("the fetch interval saves at once", async ({ page }) => {
 	await page.setViewportSize(DESKTOP);
 	const changes = await open(page, "/settings#sources");

@@ -56,6 +56,7 @@ import {
 	loadMarkdown,
 	markdownLabels,
 	markdownModule,
+	playersHost,
 	textNote,
 } from "./reader";
 import { useRevealCard } from "./revealCard";
@@ -290,7 +291,10 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 		: null;
 	const onListen = listen && item?.text ? () => listenTo(listen) : undefined;
 	useShortcut("listen", onListen ?? null);
-	const outputLang = outputTag(useSettings().data);
+	const settings = useSettings().data;
+	const outputLang = outputTag(settings);
+	// Read again once the settings have loaded.
+	const players = settings ? playersHost() : undefined;
 	// Another article starts at the top.
 	useLayoutEffect(() => {
 		if (pane.current) pane.current.scrollTop = 0;
@@ -468,6 +472,7 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 						url={item.url}
 						itemId={item.id}
 						title={item.title}
+						players={players}
 						lang={lang}
 						listen={listen?.key}
 						listenTitle={listen ? `${listen.key}-title` : undefined}
@@ -503,12 +508,33 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 	);
 }
 
+/** The platform's player a card's Play asks for (architecture §14), on the
+    address the renderer rebuilt, sandboxed; it takes the Play's place, above
+    the card. */
+function platformFrame(play: HTMLElement): HTMLIFrameElement {
+	const frame = document.createElement("iframe");
+	frame.src = play.dataset.player ?? "";
+	frame.title = play.dataset.title ?? "";
+	frame.setAttribute(
+		"sandbox",
+		"allow-scripts allow-same-origin allow-presentation allow-popups",
+	);
+	frame.allow = "autoplay; fullscreen; picture-in-picture; encrypted-media";
+	frame.allowFullscreen = true;
+	// YouTube refuses to play without the app's origin as referrer.
+	frame.referrerPolicy = "strict-origin";
+	frame.dataset.kind = play.dataset.kind === "audio" ? "audio" : "video";
+	return frame;
+}
+
 type ArticleBodyProps = {
 	markdown: string;
 	url: string;
 	/** The article's, for an audio file its text plays in the bar. */
 	itemId: number;
 	title: string;
+	/** The app's host name with the platforms' players on. */
+	players?: string;
 	lang?: string;
 	/** Names the text for Listen (features/listen). */
 	listen?: string;
@@ -525,6 +551,7 @@ const ArticleBody = memo(function ArticleBody({
 	url,
 	itemId,
 	title,
+	players,
 	lang,
 	listen,
 	listenTitle,
@@ -550,8 +577,10 @@ const ArticleBody = memo(function ArticleBody({
 
 	// The heavy part, once per text.
 	const html = useMemo(
-		() => module?.renderMarkdown(markdown, url, markdownLabels()) ?? null,
-		[module, markdown, url],
+		() =>
+			module?.renderMarkdown(markdown, url, markdownLabels(), { players }) ??
+			null,
+		[module, markdown, url, players],
 	);
 
 	// Before the browser runs anything else, so that no image fails unseen.
@@ -584,6 +613,14 @@ const ArticleBody = memo(function ArticleBody({
 					clearTimeout(opening);
 					opening = setTimeout(open, DOUBLE_TAP_GAP);
 				} else open();
+				return;
+			}
+			const player = target?.closest<HTMLElement>("button[data-player]");
+			if (player?.dataset.player) {
+				const frame = platformFrame(player);
+				player.replaceWith(frame);
+				// The button pressed is gone: the focus goes to the player.
+				frame.focus();
 				return;
 			}
 			const audio = target?.closest<HTMLElement>("button[data-play]");

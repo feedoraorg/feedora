@@ -2,7 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 import type { Item, ItemMedia, ItemRow } from "../src/lib/apiTypes";
 import { expectAccessibleInBothSchemes } from "./axe";
 import { serveMp3 } from "./mp3";
-import { serveStatus } from "./status";
+import { DEFAULT_SETTINGS, serveStatus } from "./status";
 
 // An article's own audio or video file (architecture §14).
 
@@ -276,4 +276,113 @@ test("audio and video in an article's text play like its own file", async ({
 	await expect(
 		player.getByRole("button", { name: "Play", exact: true }),
 	).toBeVisible();
+});
+
+test("with platform players on, Play shows the platform's player above its card", async ({
+	page,
+}) => {
+	await serve(page, [
+		{
+			...item(1, null),
+			text: "[▶ Video · youtube.com](https://www.youtube.com/watch?v=abc)",
+		},
+	]);
+	await page.route("/api/settings", (route) =>
+		route.fulfill({ json: { ...DEFAULT_SETTINGS, reader_embeds: true } }),
+	);
+	// The page as the server sends it with the setting on (test_web.py).
+	await page.route("/item/1", async (route) => {
+		const response = await route.fetch();
+		const headers = response.headers();
+		const policy = `${headers["content-security-policy"]}; frame-src https:`;
+		await route.fulfill({
+			response,
+			headers: { ...headers, "content-security-policy": policy },
+		});
+	});
+	const framed: string[] = [];
+	await page.route("https://www.youtube-nocookie.com/**", (route) => {
+		framed.push(route.request().url());
+		return route.fulfill({ contentType: "text/html", body: "<p>Player</p>" });
+	});
+	await page.goto("/item/1");
+	const play = article(page).getByRole("button", {
+		name: "Play Video · youtube.com",
+	});
+	await expect(play).toBeVisible();
+	await expectAccessibleInBothSchemes(page, { screenshot: "platform-card" });
+	// Nothing is framed before the press.
+	expect(framed).toEqual([]);
+
+	await play.click();
+	const frame = article(page).locator("iframe");
+	await expect(frame).toHaveAttribute(
+		"src",
+		"https://www.youtube-nocookie.com/embed/abc",
+	);
+	await expect(frame).toHaveAttribute(
+		"sandbox",
+		"allow-scripts allow-same-origin allow-presentation allow-popups",
+	);
+	await expect(frame).toHaveAttribute("referrerpolicy", "strict-origin");
+	await expect(frame).toHaveAttribute("title", "Video · youtube.com");
+	// The button pressed is gone: the focus is on the player.
+	await expect(frame).toBeFocused();
+	await expect.poll(() => framed).toHaveLength(1);
+	// The card stays, the link to the platform.
+	await expect(
+		article(page).getByRole("link", { name: /Video · youtube\.com/ }),
+	).toHaveAttribute("href", "https://www.youtube.com/watch?v=abc");
+	await expect(play).toHaveCount(0);
+});
+
+test("platform players stay off by default: the card alone", async ({
+	page,
+}) => {
+	await serve(page, [
+		{
+			...item(1, null),
+			text: "[▶ Video · youtube.com](https://www.youtube.com/watch?v=abc)",
+		},
+	]);
+	await page.goto("/item/1");
+	await expect(
+		article(page).getByRole("link", { name: /Video · youtube\.com/ }),
+	).toBeVisible();
+	await expect(
+		article(page).getByRole("button", { name: /^Play/ }),
+	).toHaveCount(0);
+});
+
+test("platform players turned on wait for the next load", async ({ page }) => {
+	await serve(page, [
+		{
+			...item(1, null),
+			text: "[▶ Video · youtube.com](https://www.youtube.com/watch?v=abc)",
+		},
+	]);
+	let settings = DEFAULT_SETTINGS;
+	await page.route("/api/settings", async (route) => {
+		if (route.request().method() === "PATCH")
+			settings = { ...settings, ...route.request().postDataJSON() };
+		await route.fulfill({ json: settings });
+	});
+	await page.goto("/settings#reading");
+	const players = page.getByRole("switch", {
+		name: "Play videos and audio in the reader",
+	});
+	await players.press("Space");
+	await expect(players).toBeChecked();
+
+	// The page's policy still refuses frames: no Play until the next load.
+	await page.evaluate(() => {
+		history.pushState({ inApp: true }, "", "/item/1");
+		dispatchEvent(new PopStateEvent("popstate"));
+	});
+	await expect(
+		article(page).getByRole("link", { name: /Video · youtube\.com/ }),
+	).toBeVisible();
+	await expect(
+		article(page).getByRole("button", { name: /^Play/ }),
+	).toHaveCount(0);
 });

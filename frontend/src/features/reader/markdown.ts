@@ -8,6 +8,7 @@
 // its own.
 import { Marked, Renderer } from "marked";
 import { httpsUrl } from "./mediaUrl";
+import { playerOf } from "./platformPlayers";
 
 const LINK_PROTOCOLS = new Set(["http:", "https:", "mailto:"]);
 const IMAGE_PROTOCOLS = new Set(["http:", "https:"]);
@@ -127,6 +128,8 @@ export type Labels = {
 	/** An audio file's text beside its Play, naming its host. */
 	audioFile: (host: string) => string;
 	play: string;
+	/** Play's name on a platform's card, naming the card. */
+	playOn: (card: string) => string;
 	/** The link to a media file, for one the browser can't play. */
 	openFile: string;
 	/** The name of a button that opens an image without alt text full size. */
@@ -145,7 +148,14 @@ export function renderMarkdown(
 	{
 		hasImages = true,
 		items,
-	}: { hasImages?: boolean; items?: ReadonlySet<number> } = {},
+		players,
+	}: {
+		hasImages?: boolean;
+		items?: ReadonlySet<number>;
+		/** With the platforms' players on (§14), the app's host name, which
+		    some of them need. */
+		players?: string;
+	} = {},
 ): string {
 	let base = "";
 	try {
@@ -186,17 +196,25 @@ export function renderMarkdown(
 						? null
 						: mediaFile(text, url, labels);
 				if (media) return media;
-				if (AUDIO.test(text) && url.protocol !== "mailto:") {
+				const card = AUDIO.test(text)
+					? labels.audio(hostName(url))
+					: VIDEO.test(text)
+						? labels.video(hostName(url))
+						: null;
+				if (card !== null && url.protocol !== "mailto:") {
 					// Nothing loads from the platform until the card is clicked.
-					return `<a ${attrs} data-video><span aria-hidden="true">▶</span> ${escapeHtml(
-						labels.audio(hostName(url)),
+					const link = `<a ${attrs} data-video><span aria-hidden="true">▶</span> ${escapeHtml(
+						card,
 					)}</a>`;
-				}
-				if (VIDEO.test(text) && url.protocol !== "mailto:") {
-					// Nothing loads from the video host until the card is clicked.
-					return `<a ${attrs} data-video><span aria-hidden="true">▶</span> ${escapeHtml(
-						labels.video(hostName(url)),
-					)}</a>`;
+					const player = players !== undefined ? playerOf(url, players) : null;
+					if (!player) return link;
+					// Play puts the player above the card (the reader's
+					// listener), which stays as the link to the platform.
+					return `<span data-player-card><button type="button" data-player="${escapeHtml(
+						player.url,
+					)}" data-kind="${player.kind}" data-title="${escapeHtml(card)}" aria-label="${escapeHtml(
+						labels.playOn(card),
+					)}"><span aria-hidden="true">▶</span> ${escapeHtml(labels.play)}</button>${link}</span>`;
 				}
 				return `<a ${attrs}>${content}</a>`;
 			},

@@ -128,6 +128,15 @@ export function SectionContent({
 						/>
 					)}
 				</Row>
+				<Row label={t("reading.players")} help={t("reading.playersHelp")}>
+					{(labels) => (
+						<Switch
+							{...labels}
+							isSelected={settings.reader_embeds}
+							onChange={(reader_embeds) => onChange({ reader_embeds })}
+						/>
+					)}
+				</Row>
 			</Group>
 		);
 	}

@@ -2,6 +2,7 @@ import type { ListRoute } from "../../app/router";
 import type { Item, Status } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
 import { listViewOf, markAllCount } from "../list/items";
+import { playersOnAtLoad } from "../settings/useSettings";
 import type { Labels } from "./markdown";
 
 type Markdown = typeof import("./markdown");
@@ -17,9 +18,16 @@ export const markdownLabels = (): Labels => ({
 	audio: (host) => t("reader.audio", { host }),
 	audioFile: (host) => t("reader.media.audioFile", { host }),
 	play: t("reader.media.play"),
+	playOn: (card) => t("reader.playOn", { card }),
 	openFile: t("player.openFile"),
 	image: t("reader.openImage"),
 });
+
+/** The app's host name for the platforms' players when they were on as the
+    app loaded (settings/useSettings), undefined otherwise. */
+export function playersHost(): string | undefined {
+	return playersOnAtLoad() ? location.hostname : undefined;
+}
 
 let loaded: Markdown | undefined;
 let loading: Promise<Markdown> | undefined;

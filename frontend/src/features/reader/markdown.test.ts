@@ -8,6 +8,7 @@ const LABELS = {
 	audio: (host: string) => `Audio · ${host}`,
 	audioFile: (host: string) => `Audio file · ${host}`,
 	play: "Play",
+	playOn: (card: string) => `Play ${card}`,
 	openFile: "Open file",
 	image: "Open image",
 };
@@ -297,4 +298,38 @@ test("a poster's quotes and brackets stay inside its attribute", () => {
 	expect(html).toContain(
 		'poster="https://cdn.example.com/p.jpg%22%3E%3Cscript%3E"',
 	);
+});
+
+test("with the platforms' players on, a known card gets Play above it", () => {
+	const html = renderMarkdown(
+		"[▶ Video · youtube.com](https://www.youtube.com/watch?v=abc)",
+		ARTICLE,
+		LABELS,
+		{ players: "feedora.example.com" },
+	).trim();
+	expect(html).toBe(
+		'<p><span data-player-card><button type="button" data-player="https://www.youtube-nocookie.com/embed/abc" data-kind="video" data-title="Video · youtube.com" aria-label="Play Video · youtube.com"><span aria-hidden="true">▶</span> Play</button><a href="https://www.youtube.com/watch?v=abc" target="_blank" rel="noopener noreferrer" data-video><span aria-hidden="true">▶</span> Video · youtube.com</a></span></p>',
+	);
+	// Off, or a card no pattern reads: the card alone.
+	expect(
+		render("[▶ Video · youtube.com](https://www.youtube.com/watch?v=abc)"),
+	).not.toContain("data-player");
+	expect(
+		renderMarkdown(
+			"[▶ Video · example.com](https://example.com/talk)",
+			ARTICLE,
+			LABELS,
+			{ players: "feedora.example.com" },
+		),
+	).not.toContain("data-player");
+});
+
+test("a card on a host named like an object's own key stays a card", () => {
+	for (const host of ["constructor", "__proto__", "toString"]) {
+		expect(
+			renderMarkdown(`[▶ Video · x](https://${host}/x)`, ARTICLE, LABELS, {
+				players: "feedora.example.com",
+			}),
+		).not.toContain("data-player");
+	}
 });

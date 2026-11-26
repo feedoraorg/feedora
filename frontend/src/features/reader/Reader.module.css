@@ -423,7 +423,8 @@
 	}
 
 	/* As a primary Button (ui/Button). */
-	& [data-play] {
+	& [data-play],
+	& [data-player] {
 		display: inline-flex;
 		align-items: center;
 		gap: var(--space-2);
@@ -438,12 +439,14 @@
 		cursor: pointer;
 	}
 
-	& [data-play]:hover {
+	& [data-play]:hover,
+	& [data-player]:hover {
 		border-color: var(--color-accent-hover);
 		background: var(--color-accent-hover);
 	}
 
-	& [data-play]:focus-visible {
+	& [data-play]:focus-visible,
+	& [data-player]:focus-visible {
 		box-shadow: var(--focus-ring);
 	}
 
@@ -465,6 +468,32 @@
 
 	& :where([data-video-file] video:not([width])) {
 		aspect-ratio: 16 / 9;
+	}
+
+	/* A platform's card with Play (platform players on): the player takes
+	   Play's place, above the card. */
+	& [data-player-card] {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+	}
+
+	& [data-player] {
+		align-self: flex-start;
+	}
+
+	& :where([data-player-card] > iframe) {
+		display: block;
+		inline-size: 100%;
+		aspect-ratio: 16 / 9;
+		border: 0;
+		border-radius: var(--radius-md);
+		background: var(--color-bg-subtle);
+	}
+
+	& :where([data-player-card] > iframe[data-kind="audio"]) {
+		aspect-ratio: auto;
+		block-size: 175px;
 	}
 
 	& [data-table] {
