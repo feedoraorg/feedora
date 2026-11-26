@@ -46,17 +46,29 @@ async def read_page(
     counts: Callable[[bytes], Awaitable[int]],
     check: Check = check_public_url,
     max_wait: float | None = None,
+    on_wait: Callable[[bool], None] | None = None,
 ) -> Fetched:
     """The page at `url` as the browser shows it, as a fetched page: its
     address after the load, status 200 and no headers (WebDriver gives
     neither). `counts` counts what the caller looks for on the page as shown
     so far (the rules' articles, or links), and the page is read once that
     count stops growing (`_shown`). Waiting for the browser over `max_wait`
-    seconds raises BrowserError `busy`. Only the first 5 MB of the page are
-    read, as for a fetched page. Raises BlockedAddress, Unreachable or
-    BrowserError."""
+    seconds raises BrowserError `busy`; `on_wait(True)` is called when it
+    has to wait, and `on_wait(False)` once its session opens. Only the first
+    5 MB of the page are read, as for a fetched page. Raises BlockedAddress,
+    Unreachable or BrowserError."""
     target = await check(url)
-    async with browser.session(writer, max_wait=max_wait) as session:
+    waited = False
+
+    def waits() -> None:
+        nonlocal waited
+        waited = True
+        if on_wait is not None:
+            on_wait(True)
+
+    async with browser.session(writer, max_wait=max_wait, on_wait=waits) as session:
+        if waited and on_wait is not None:
+            on_wait(False)
         try:
             await session.navigate(target)
         except BrowserError as error:

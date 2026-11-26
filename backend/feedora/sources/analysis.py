@@ -61,7 +61,7 @@ from feedora.sources.web import page_rules
 
 HEADLINES = 5
 SAMPLES = 2
-Step = Literal["fetching", "analyzing"]
+Step = Literal["fetching", "waiting", "analyzing"]
 
 
 class Headline(BaseModel):
@@ -145,7 +145,7 @@ async def analyze(
     target, setting = read_target(db, state.secrets, FEED_DISCOVERY.model)
     on_step("fetching")
     if via_browser:
-        fetched = await _browser_page(state, url)
+        fetched = await _browser_page(state, url, on_step)
     else:
         fetched = await _page(state.fetcher, url)
     address = shown_address(fetched.url)
@@ -267,10 +267,13 @@ async def _page(fetcher: Fetcher, url: str) -> Fetched:
     return fetched
 
 
-async def _browser_page(state: State, url: str) -> Fetched:
+async def _browser_page(
+    state: State, url: str, on_step: Callable[[Step], None]
+) -> Fetched:
     """The page as the signed-in browser shows it, once its links stop
     growing in number: a list's rest can come by script after its first
-    items. Raises Problem."""
+    items. The step is `waiting` while a sign-in or another read holds the
+    browser. Raises Problem."""
     if state.browser.availability is not Availability.READY:
         raise Problem(
             503, "browser_unreachable", "The signed-in browser isn't reachable."
@@ -283,6 +286,7 @@ async def _browser_page(state: State, url: str) -> Fetched:
             url,
             _links,
             max_wait=SIGN_IN_LIMIT.total_seconds(),
+            on_wait=lambda waits: on_step("waiting" if waits else "fetching"),
         )
     except FetchError as error:
         raise _unreachable(f"The page couldn't be read: {error}") from error

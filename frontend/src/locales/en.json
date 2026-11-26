@@ -239,6 +239,7 @@
 	"discovery.sends": "Find articles with AI sends this page's outline and headlines to {provider} · {model}.",
 	"discovery.setUp": "To find its articles with AI, set up a model:",
 	"discovery.fetching": "Reading the page…",
+	"discovery.waiting": "Waiting for the signed-in browser. If a sign-in is open, press Done there.",
 	"discovery.analyzing": "Looking for articles…",
 	"discovery.big": "This page makes a long prompt ({size}).",
 	"discovery.none": "No list of articles found on this page.",

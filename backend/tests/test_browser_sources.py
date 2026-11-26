@@ -381,6 +381,51 @@ def test_a_load_that_failed_is_unreachable(tmp_path):
     asyncio.run(read())
 
 
+def test_a_read_says_when_it_waits_and_when_its_session_opens(tmp_path, monkeypatch):
+    monkeypatch.setattr(pages, "POLL_INTERVAL", 0.0)
+    monkeypatch.setattr(pages, "SETTLE", 0.0)
+    driver = FakeDriver()
+    told: list[bool] = []
+
+    async def read():
+        db = start_database(tmp_path)
+        browser = Browser(
+            "http://browser:4444", transport=httpx2.MockTransport(driver.handler)
+        )
+        try:
+            await read_page(
+                browser,
+                db.writer,
+                PAGE_URL,
+                counted,
+                check=no_check,
+                on_wait=told.append,
+            )
+            assert told == []
+            await browser.lock.acquire()
+            reading = asyncio.create_task(
+                read_page(
+                    browser,
+                    db.writer,
+                    PAGE_URL,
+                    counted,
+                    check=no_check,
+                    on_wait=told.append,
+                )
+            )
+            while not told:
+                await asyncio.sleep(0.01)
+            assert told == [True]
+            browser.lock.release()
+            await reading
+        finally:
+            await browser.aclose()
+            db.close()
+
+    asyncio.run(read())
+    assert told == [True, False]
+
+
 def test_a_long_page_is_cut_between_two_characters(monkeypatch):
     monkeypatch.setitem(pages.BODY_CAPS, pages.Purpose.PAGE, 5)
     assert pages._capped("abcdé") == b"abcd"

@@ -174,7 +174,9 @@ export function Discovery({
 					t(
 						proposal.step === "analyzing"
 							? "discovery.analyzing"
-							: "discovery.fetching",
+							: proposal.step === "waiting"
+								? "discovery.waiting"
+								: "discovery.fetching",
 					)}
 				{result && feeds.length === 0 && t("discovery.none")}
 			</p>

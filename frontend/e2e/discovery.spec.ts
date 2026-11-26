@@ -436,13 +436,19 @@ test("a page built in the browser is analyzed again through it", async ({
 		undefined,
 		undefined,
 		{ browser: "ready" },
-		[read],
+		[proposal({ via_browser: true, step: "waiting" }), read],
 	);
 	const dialog = await paste(page, isMobile);
 	await dialog.getByRole("button", { name: "Find articles with AI" }).click();
 	await dialog
 		.getByRole("button", { name: "Analyze with the browser" })
 		.click();
+	// A sign-in left open holds the browser: the dialog says what it waits for.
+	await expect(
+		dialog.getByText(
+			"Waiting for the signed-in browser. If a sign-in is open, press Done there.",
+		),
+	).toBeVisible();
 
 	await expect(
 		dialog.getByText("Read through the signed-in browser").first(),

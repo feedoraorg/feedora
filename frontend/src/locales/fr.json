@@ -239,6 +239,7 @@
 	"discovery.sends": "Trouver les articles avec l'IA envoie le plan et les titres de cette page à {provider} · {model}.",
 	"discovery.setUp": "Pour trouver ses articles avec l'IA, configurez un modèle :",
 	"discovery.fetching": "Lecture de la page…",
+	"discovery.waiting": "En attente du navigateur connecté. Si une connexion est ouverte, appuyez sur Terminé.",
 	"discovery.analyzing": "Recherche des articles…",
 	"discovery.big": "Cette page donne un long prompt ({size}).",
 	"discovery.none": "Aucune liste d'articles trouvée sur cette page.",

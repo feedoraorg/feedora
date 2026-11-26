@@ -1,6 +1,7 @@
 """Analyze with the browser (architecture §11.9, Through the browser): the
 page is read through the signed-in browser, here a fake chromedriver."""
 
+import asyncio
 from datetime import UTC, datetime, timedelta
 
 import httpx2
@@ -23,6 +24,7 @@ from feedora.browser import pages
 from feedora.browser.webdriver import Availability, Browser
 from feedora.core import http
 from feedora.core.db import db_time
+from feedora.sources import discovery_routes
 
 LOGIN = (
     "<html><body><form><input name='user'><input type='password' name='p'>"
@@ -108,6 +110,37 @@ def test_without_the_browser_nothing_starts(app, run, send):  # noqa: F811
     status, problem = run(body)
     assert (status, problem["code"]) == (503, "browser_unreachable")
     assert sent == []
+
+
+def test_an_analysis_says_it_waits_for_the_browser(
+    app,
+    run,  # noqa: F811
+    send,  # noqa: F811
+):
+    handler, _ = model(answer(GOOD))
+    driver = FakeDriver()
+    driver.pages[URL] = [PAGE]
+
+    async def body(db, headers):
+        set_up_model(app, handler)
+        with_browser(app, driver)
+        browser = app.state.browser
+        # A sign-in holds the browser.
+        await browser.lock.acquire()
+        status, _ = await send(headers, "POST", {"url": URL, "via_browser": True})
+        steps = []
+        while not steps or steps[-1] != "waiting":
+            await asyncio.sleep(0.01)
+            _, latest = await send(headers, "GET")
+            steps.append(latest["proposal"]["step"])
+        browser.lock.release()
+        [running] = discovery_routes._running.values()
+        assert running.task is not None
+        await running.task
+        _, latest = await send(headers, "GET")
+        return status, steps[-1], latest["proposal"]["status"]
+
+    assert run(body) == (202, "waiting", "ready")
 
 
 def test_a_sign_in_page_in_the_browser_needs_a_sign_in_again(

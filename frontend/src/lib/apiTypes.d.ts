@@ -555,7 +555,7 @@ export type Proposal = {
 	source_id: number | null;
 	via_browser: boolean;
 	status: "running" | "confirm" | "ready" | "failed";
-	step: "fetching" | "analyzing" | null;
+	step: "fetching" | "waiting" | "analyzing" | null;
 	confirm: Confirm | null;
 	result: Found | null;
 	error: CallError | null;
