@@ -13,6 +13,7 @@
 	"reader.copyFailed": "Impossible de copier : le navigateur ne le permet qu’en https.",
 	"reader.textFailed": "Le texte n’a pas pu se charger. Rouvrez l’article pour réessayer",
 	"reader.video": "Vidéo · {host}",
+	"reader.audio": "Audio · {host}",
 	"reader.openImage": "Ouvrir l’image",
 	"reader.topics": "Thèmes",
 	"reader.addTopic": "Thème",
@@ -1024,5 +1025,6 @@
 	"similar.none": "Pas encore d’articles similaires.",
 	"player.openFile": "Ouvrir le fichier",
 	"reader.media.play": "Écouter",
-	"reader.media.audio": "Fichier audio"
+	"reader.media.audio": "Fichier audio",
+	"reader.media.audioFile": "Fichier audio · {host}"
 }

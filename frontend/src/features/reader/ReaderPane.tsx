@@ -31,6 +31,7 @@ import { Link } from "../../ui/Link";
 import { itemKey, patchItems } from "../list/items";
 import { useChangeState } from "../list/state";
 import { canListen, listenTo } from "../listen/start";
+import { pausePlayer, play } from "../player/player";
 import { useSettings } from "../settings/useSettings";
 import { SourceIcon } from "../sources/SourceIcon";
 import { sourceName } from "../sources/sources";
@@ -48,12 +49,12 @@ import {
 } from "./ArticleToolbar";
 import { copyText } from "./clipboard";
 import { MediaFile } from "./MediaFile";
-import type { Labels } from "./markdown";
 import styles from "./Reader.module.css";
 import {
 	discussion,
 	isWebUrl,
 	loadMarkdown,
+	markdownLabels,
 	markdownModule,
 	textNote,
 } from "./reader";
@@ -71,11 +72,6 @@ const ChatDrawer = lazy(() =>
 
 // Built on use, not at load: the interface language's catalog loads after
 // this module (lib/language.ts).
-const labels = (): Labels => ({
-	copy: t("reader.copy"),
-	video: (host) => t("reader.video", { host }),
-	image: t("reader.openImage"),
-});
 const COPIED_FOR = 2000;
 // One pane at a time, as in Shell.module.css: the toolbar is split in two.
 const PHONE = "(width < 768px)";
@@ -470,6 +466,8 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 					<ArticleBody
 						markdown={item.text}
 						url={item.url}
+						itemId={item.id}
+						title={item.title}
 						lang={lang}
 						listen={listen?.key}
 						listenTitle={listen ? `${listen.key}-title` : undefined}
@@ -508,6 +506,9 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 type ArticleBodyProps = {
 	markdown: string;
 	url: string;
+	/** The article's, for an audio file its text plays in the bar. */
+	itemId: number;
+	title: string;
 	lang?: string;
 	/** Names the text for Listen (features/listen). */
 	listen?: string;
@@ -522,6 +523,8 @@ type ArticleBodyProps = {
 const ArticleBody = memo(function ArticleBody({
 	markdown,
 	url,
+	itemId,
+	title,
 	lang,
 	listen,
 	listenTitle,
@@ -547,7 +550,7 @@ const ArticleBody = memo(function ArticleBody({
 
 	// The heavy part, once per text.
 	const html = useMemo(
-		() => module?.renderMarkdown(markdown, url, labels()) ?? null,
+		() => module?.renderMarkdown(markdown, url, markdownLabels()) ?? null,
 		[module, markdown, url],
 	);
 
@@ -583,6 +586,17 @@ const ArticleBody = memo(function ArticleBody({
 				} else open();
 				return;
 			}
+			const audio = target?.closest<HTMLElement>("button[data-play]");
+			if (audio?.dataset.play && audio.dataset.file) {
+				play({
+					kind: "episode",
+					url: audio.dataset.play,
+					published: audio.dataset.file,
+					title,
+					href: `/item/${itemId}`,
+				});
+				return;
+			}
 			const button = target?.closest("button[data-copy]");
 			const code = button?.parentElement?.querySelector("code");
 			if (!button || !code) return;
@@ -614,14 +628,17 @@ const ArticleBody = memo(function ArticleBody({
 		});
 		element.addEventListener("click", onClick);
 		element.addEventListener("error", onError, true);
+		// A video of the text starting pauses the bar; play doesn't bubble.
+		element.addEventListener("play", pausePlayer, true);
 		return () => {
 			clearTimeout(opening);
 			element.removeEventListener("pointerdown", onPointerDown);
 			removeEventListener("touchstart", onTouchStart, { capture: true });
 			element.removeEventListener("click", onClick);
 			element.removeEventListener("error", onError, true);
+			element.removeEventListener("play", pausePlayer, true);
 		};
-	}, [setImageOpen]);
+	}, [setImageOpen, itemId, title]);
 
 	if (failed) {
 		return (

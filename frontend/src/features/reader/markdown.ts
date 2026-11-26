@@ -4,8 +4,10 @@
 // targets, and images only to http(s) ones. The reader loads this module on
 // demand, so `marked` stays out of the initial bundle.
 
-// It imports only `marked`, so that it can load on its own.
+// It imports only `marked` and the media URL check, so that it can load on
+// its own.
 import { Marked, Renderer } from "marked";
+import { httpsUrl } from "./mediaUrl";
 
 const LINK_PROTOCOLS = new Set(["http:", "https:", "mailto:"]);
 const IMAGE_PROTOCOLS = new Set(["http:", "https:"]);
@@ -13,8 +15,15 @@ const IMAGE_PROTOCOLS = new Set(["http:", "https:"]);
 const SIZE = /^#feedora-size=([1-9]\d{0,4})x([1-9]\d{0,4})$/;
 // A digest's link to one of its articles (architecture §12).
 const APP_LINK = /^feedora:item\/([1-9]\d{0,18})$/;
-// The text the extraction gives the link that replaces an embedded video.
+// The texts the extraction gives the links that replace an embedded video or
+// audio player, and an `<audio>` or `<video>` element (architecture §7.4).
 const VIDEO = /^▶ Video\b/;
+const AUDIO = /^▶ Audio\b/;
+const VIDEO_FILE = "▶ Video file";
+const AUDIO_FILE = "♪ Audio file";
+// A video file's size and poster, on its URL: `#feedora-media&width=…`.
+const MEDIA = /^#feedora-media(?:&|$)/;
+const MEDIA_SIZE = /^[1-9]\d{0,4}$/;
 
 const ESCAPES: Record<string, string> = {
 	"&": "&amp;",
@@ -73,11 +82,53 @@ function hostName(url: URL): string {
 	return url.hostname.replace(/^www\./, "");
 }
 
+/** The element an `<audio>` or `<video>` element's file link becomes
+    (architecture §14), or null for a link that is no such file's. Nothing
+    loads before Play; the attributes are Feedora's own. */
+function mediaFile(text: string, url: URL, labels: Labels): string | null {
+	if (text !== VIDEO_FILE && text !== AUDIO_FILE) return null;
+	const marker = url.hash;
+	const file = new URL(url.href);
+	file.hash = "";
+	const src = httpsUrl(file.href);
+	if (!src) return null;
+	// Listen reads neither the link nor the host beside Play.
+	const open = `<a href="${escapeHtml(file.href)}" target="_blank" rel="noopener noreferrer" data-unspoken>${escapeHtml(labels.openFile)}</a>`;
+	if (text === AUDIO_FILE)
+		// The reader's listener plays it in the player bar.
+		return `<span data-audio-file><button type="button" data-play="${escapeHtml(
+			src,
+		)}" data-file="${escapeHtml(file.href)}"><span aria-hidden="true">▶</span> ${escapeHtml(
+			labels.play,
+		)}</button> <span data-unspoken>${escapeHtml(labels.audioFile(hostName(file)))}</span> ${open}</span>`;
+	if (!MEDIA.test(marker)) return null;
+	const params = new URLSearchParams(
+		marker.slice(1).replace(/^feedora-media&?/, ""),
+	);
+	const width = params.get("width") ?? "";
+	const height = params.get("height") ?? "";
+	const size =
+		MEDIA_SIZE.test(width) && MEDIA_SIZE.test(height)
+			? ` width="${width}" height="${height}"`
+			: "";
+	const poster = httpsUrl(params.get("poster") ?? "");
+	return `<span data-video-file><video src="${escapeHtml(src)}" controls playsinline preload="none"${
+		poster ? ` poster="${escapeHtml(poster)}"` : ""
+	}${size}></video>${open}</span>`;
+}
+
 /** The UI strings the HTML contains. */
 export type Labels = {
 	copy: string;
 	/** A video link card's text, naming the video's site. */
 	video: (host: string) => string;
+	/** An audio link card's text, naming its site. */
+	audio: (host: string) => string;
+	/** An audio file's text beside its Play, naming its host. */
+	audioFile: (host: string) => string;
+	play: string;
+	/** The link to a media file, for one the browser can't play. */
+	openFile: string;
 	/** The name of a button that opens an image without alt text full size. */
 	image: string;
 };
@@ -128,6 +179,19 @@ export function renderMarkdown(
 					title ? ` title="${escapeHtml(decodeEntities(title))}"` : ""
 				} target="_blank" rel="noopener noreferrer"`;
 				const text = this.parser.parseInline(tokens, this.parser.textRenderer);
+				// Not in an AI answer: a poster would load at once, as an image
+				// would, and nothing there plays.
+				const media =
+					url.protocol === "mailto:" || !hasImages
+						? null
+						: mediaFile(text, url, labels);
+				if (media) return media;
+				if (AUDIO.test(text) && url.protocol !== "mailto:") {
+					// Nothing loads from the platform until the card is clicked.
+					return `<a ${attrs} data-video><span aria-hidden="true">▶</span> ${escapeHtml(
+						labels.audio(hostName(url)),
+					)}</a>`;
+				}
 				if (VIDEO.test(text) && url.protocol !== "mailto:") {
 					// Nothing loads from the video host until the card is clicked.
 					return `<a ${attrs} data-video><span aria-hidden="true">▶</span> ${escapeHtml(

@@ -403,6 +403,70 @@
 		color: var(--color-text);
 	}
 
+	/* An audio file of the text (markdown.ts): Play in the bar, its host,
+	   Open file; as the article's own audio file (.mediaAudio). */
+	& [data-audio-file] {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-2) var(--space-3);
+		padding: var(--space-3) var(--space-4);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-md);
+		font-size: var(--text-sm);
+	}
+
+	/* Low specificity, as for other lists' spans and videos further down. */
+	& :where([data-audio-file] > span) {
+		flex: 1;
+		color: var(--color-text-muted);
+	}
+
+	/* As a primary Button (ui/Button). */
+	& [data-play] {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-2);
+		min-block-size: 36px;
+		padding: 0 var(--space-4);
+		border: 1px solid var(--color-accent);
+		border-radius: var(--radius-md);
+		background: var(--color-accent);
+		color: var(--color-accent-text);
+		font: inherit;
+		font-weight: var(--weight-semibold);
+		cursor: pointer;
+	}
+
+	& [data-play]:hover {
+		border-color: var(--color-accent-hover);
+		background: var(--color-accent-hover);
+	}
+
+	& [data-play]:focus-visible {
+		box-shadow: var(--focus-ring);
+	}
+
+	/* A video file of the text: the column's width, its declared shape, else
+	   a 16:9 box until it loads; Open file under it. */
+	& [data-video-file] {
+		display: block;
+		font-size: var(--text-sm);
+	}
+
+	& :where([data-video-file] video) {
+		display: block;
+		inline-size: 100%;
+		block-size: auto;
+		margin-block-end: var(--space-1);
+		border-radius: var(--radius-md);
+		background: var(--color-bg-subtle);
+	}
+
+	& :where([data-video-file] video:not([width])) {
+		aspect-ratio: 16 / 9;
+	}
+
 	& [data-table] {
 		max-inline-size: 100%;
 		overflow-x: auto;

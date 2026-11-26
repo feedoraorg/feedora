@@ -5,6 +5,7 @@ import { Link } from "../../ui/Link";
 import { PlayIcon } from "../player/icons";
 import { pausePlayer, play } from "../player/player";
 import { timeLabel } from "../player/position";
+import { httpsUrl } from "./mediaUrl";
 import styles from "./Reader.module.css";
 
 // The names people know a format by; others show their subtype.
@@ -20,20 +21,6 @@ const FORMATS: Record<string, string> = {
 	"audio/x-wav": "WAV",
 	"audio/flac": "FLAC",
 };
-
-/** `url` over https, as images are (architecture §14): the CSP allows only
-    https media; null for an address that is no web address. */
-export function httpsUrl(url: string): string | null {
-	let parsed: URL;
-	try {
-		parsed = new URL(url);
-	} catch {
-		return null;
-	}
-	if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
-	parsed.protocol = "https:";
-	return parsed.href;
-}
 
 /** "MP3 · cdn.example.com", with the length first when known. */
 export function audioDetails(media: ItemMedia, url: string): string {

@@ -13,6 +13,7 @@
 	"reader.copyFailed": "Couldn't copy: the browser allows it only over https.",
 	"reader.textFailed": "The text couldn't load. Open the article again to retry",
 	"reader.video": "Video · {host}",
+	"reader.audio": "Audio · {host}",
 	"reader.openImage": "Open image",
 	"reader.topics": "Topics",
 	"reader.addTopic": "Topic",
@@ -1024,5 +1025,6 @@
 	"similar.none": "No similar articles yet.",
 	"player.openFile": "Open file",
 	"reader.media.play": "Play",
-	"reader.media.audio": "Audio file"
+	"reader.media.audio": "Audio file",
+	"reader.media.audioFile": "Audio file · {host}"
 }

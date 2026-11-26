@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
-import { audioDetails, httpsUrl } from "./MediaFile";
+import { audioDetails } from "./MediaFile";
+import { httpsUrl } from "./mediaUrl";
 
 test("a file's address is played over https, and only a web address", () => {
 	expect(httpsUrl("http://cdn.example.com/a.mp3")).toBe(

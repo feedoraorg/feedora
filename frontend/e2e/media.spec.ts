@@ -231,3 +231,49 @@ test("an episode whose address is its file has nothing to re-fetch", async ({
 		page.getByRole("menuitem", { name: "Re-fetch article" }),
 	).toHaveCount(0);
 });
+
+test("audio and video in an article's text play like its own file", async ({
+	page,
+}) => {
+	await serve(page, [
+		{
+			...item(1, null),
+			text: [
+				"Listen first:",
+				`[♪ Audio file](${AUDIO})`,
+				"Then the demo:",
+				`[▶ Video file](${VIDEO}#feedora-media&width=640&height=360&poster=https%3A%2F%2Fcdn.example.com%2Fp.jpg)`,
+				"[▶ Audio · spotify.com](https://open.spotify.com/episode/abc)",
+			].join("\n\n"),
+		},
+	]);
+	await page.goto("/item/1");
+	const video = article(page).locator("video");
+	await expect(video).toHaveAttribute("preload", "none");
+	await expect(video).toHaveAttribute(
+		"poster",
+		"https://cdn.example.com/p.jpg",
+	);
+	const box = await video.boundingBox();
+	expect(box && Math.round((box.width / box.height) * 9)).toBe(16);
+	await expect(
+		article(page).getByRole("link", { name: /Audio · open\.spotify\.com/ }),
+	).toHaveAttribute("href", "https://open.spotify.com/episode/abc");
+	await expect(
+		article(page).getByRole("link", { name: "Open file" }),
+	).toHaveCount(2);
+	await expectAccessibleInBothSchemes(page, { screenshot: "media-text" });
+
+	// From the keyboard, as with a click.
+	await article(page).getByRole("button", { name: "Play" }).press("Enter");
+	const player = page.getByRole("region", { name: "Player" });
+	await expect(player.getByRole("button", { name: "Pause" })).toBeVisible();
+	await expect(player.getByRole("link").first()).toHaveText(
+		"Episode 1: Rust drivers in the kernel",
+	);
+	// The text's video starting pauses the bar.
+	await video.evaluate((element) => element.dispatchEvent(new Event("play")));
+	await expect(
+		player.getByRole("button", { name: "Play", exact: true }),
+	).toBeVisible();
+});

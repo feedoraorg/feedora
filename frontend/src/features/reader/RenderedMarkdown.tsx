@@ -2,14 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { openUrl } from "../../app/router";
 import { t } from "../../lib/i18n";
 import { copyText } from "./clipboard";
-import type { Labels } from "./markdown";
-import { loadMarkdown, markdownModule } from "./reader";
-
-const labels = (): Labels => ({
-	copy: t("reader.copy"),
-	video: (host) => t("reader.video", { host }),
-	image: t("reader.openImage"),
-});
+import { loadMarkdown, markdownLabels, markdownModule } from "./reader";
 
 /** A model's Markdown, as chat answers and summaries show it: rendered
     with the reader's renderer, without images, so that what a hostile
@@ -50,7 +43,7 @@ export function RenderedMarkdown({
 	}, [module]);
 	const html = useMemo(
 		() =>
-			module?.renderMarkdown(markdown, url, labels(), {
+			module?.renderMarkdown(markdown, url, markdownLabels(), {
 				hasImages: false,
 				items,
 			}) ?? null,

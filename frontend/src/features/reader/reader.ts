@@ -1,12 +1,25 @@
 import type { ListRoute } from "../../app/router";
 import type { Item, Status } from "../../lib/apiTypes";
+import { t } from "../../lib/i18n";
 import { listViewOf, markAllCount } from "../list/items";
+import type { Labels } from "./markdown";
 
 type Markdown = typeof import("./markdown");
 
 // A text read in less time than this, about 50 French words, is an excerpt
 // rather than the article.
 const SHORT_SECONDS = 15;
+
+/** The UI strings the renderer's HTML holds (./markdown). */
+export const markdownLabels = (): Labels => ({
+	copy: t("reader.copy"),
+	video: (host) => t("reader.video", { host }),
+	audio: (host) => t("reader.audio", { host }),
+	audioFile: (host) => t("reader.media.audioFile", { host }),
+	play: t("reader.media.play"),
+	openFile: t("player.openFile"),
+	image: t("reader.openImage"),
+});
 
 let loaded: Markdown | undefined;
 let loading: Promise<Markdown> | undefined;

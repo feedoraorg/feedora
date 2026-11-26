@@ -5,6 +5,10 @@ const ARTICLE = "https://blog.example.com/posts/hello";
 const LABELS = {
 	copy: "Copy",
 	video: (host: string) => `Video · ${host}`,
+	audio: (host: string) => `Audio · ${host}`,
+	audioFile: (host: string) => `Audio file · ${host}`,
+	play: "Play",
+	openFile: "Open file",
 	image: "Open image",
 };
 
@@ -183,7 +187,7 @@ test("without images, an image is its alt text and loads nothing", () => {
 	const html = renderMarkdown(
 		"See ![the chart](https://e.com/c.png?data=secret) here.",
 		"https://e.com/a",
-		{ copy: "Copy", video: (host) => host, image: "Open image" },
+		LABELS,
 		{ hasImages: false },
 	);
 	expect(html).toBe("<p>See the chart here.</p>\n");
@@ -209,4 +213,88 @@ test("a digest's links open only its own articles in the app", () => {
 	}
 	// Elsewhere, such a link is text.
 	expect(render("[x](feedora:item/7)")).toBe("<p>x</p>");
+});
+
+test("an audio platform's card names its host and loads nothing", () => {
+	expect(
+		render("[▶ Audio · spotify.com](https://open.spotify.com/episode/abc)"),
+	).toBe(
+		'<p><a href="https://open.spotify.com/episode/abc" target="_blank" rel="noopener noreferrer" data-video><span aria-hidden="true">▶</span> Audio · open.spotify.com</a></p>',
+	);
+});
+
+test("an audio file of the text is a Play for the bar, over https", () => {
+	expect(render("[♪ Audio file](http://cdn.example.com/a%20b.mp3)")).toBe(
+		'<p><span data-audio-file><button type="button" data-play="https://cdn.example.com/a%20b.mp3" data-file="http://cdn.example.com/a%20b.mp3"><span aria-hidden="true">▶</span> Play</button> <span data-unspoken>Audio file · cdn.example.com</span> <a href="http://cdn.example.com/a%20b.mp3" target="_blank" rel="noopener noreferrer" data-unspoken>Open file</a></span></p>',
+	);
+	// Relative to the article, as other links.
+	expect(render("[♪ Audio file](/e.mp3)")).toContain(
+		'data-play="https://blog.example.com/e.mp3"',
+	);
+});
+
+test("a video file of the text plays in place with its size and poster", () => {
+	expect(
+		render(
+			"[▶ Video file](https://cdn.example.com/v.mp4#feedora-media&width=1280&height=720&poster=http%3A%2F%2Fcdn.example.com%2Fp.jpg)",
+		),
+	).toBe(
+		'<p><span data-video-file><video src="https://cdn.example.com/v.mp4" controls playsinline preload="none" poster="https://cdn.example.com/p.jpg" width="1280" height="720"></video><a href="https://cdn.example.com/v.mp4" target="_blank" rel="noopener noreferrer" data-unspoken>Open file</a></span></p>',
+	);
+	expect(
+		render("[▶ Video file](https://cdn.example.com/v.mp4#feedora-media)"),
+	).toContain(
+		'<video src="https://cdn.example.com/v.mp4" controls playsinline preload="none"></video>',
+	);
+});
+
+test("a video marker gives only what it may", () => {
+	const html = render(
+		"[▶ Video file](https://cdn.example.com/v.mp4#feedora-media&width=0&height=9e9&poster=javascript%3Aalert(1)&autoplay=1)",
+	);
+	expect(html).toContain(
+		'<video src="https://cdn.example.com/v.mp4" controls playsinline preload="none"></video>',
+	);
+	expect(html).not.toContain("autoplay");
+	expect(html).not.toContain("javascript");
+});
+
+test("a media file link that isn't one stays a link or text", () => {
+	// No marker: the extraction made no such video.
+	expect(render("[▶ Video file](https://cdn.example.com/v.mp4)")).toContain(
+		"data-video",
+	);
+	expect(render("[♪ Audio file](javascript:alert(1))")).toBe(
+		"<p>♪ Audio file</p>",
+	);
+	expect(render("[♪ Audio file](mailto:a@example.com)")).toBe(
+		'<p><a href="mailto:a@example.com" target="_blank" rel="noopener noreferrer">♪ Audio file</a></p>',
+	);
+	// A quote in the address can't leave its attribute.
+	expect(render('[♪ Audio file](https://e.com/a"b.mp3)')).toContain(
+		'data-play="https://e.com/a%22b.mp3"',
+	);
+});
+
+test("an AI answer's media file links stay links: no poster loads", () => {
+	const answer = (markdown: string) =>
+		renderMarkdown(markdown, "https://e.com/a", LABELS, { hasImages: false });
+	const video = answer(
+		"[▶ Video file](https://x.example.com/v.mp4#feedora-media&poster=https%3A%2F%2Fattacker.example.com%2F%3Fd%3Dsecret)",
+	);
+	expect(video).not.toContain("<video");
+	expect(video).not.toContain(' poster="');
+	const audio = answer("[♪ Audio file](https://x.example.com/a.mp3)");
+	expect(audio).not.toContain("data-play");
+	expect(audio).toContain('href="https://x.example.com/a.mp3"');
+});
+
+test("a poster's quotes and brackets stay inside its attribute", () => {
+	const html = render(
+		"[▶ Video file](https://cdn.example.com/v.mp4#feedora-media&poster=https%3A%2F%2Fcdn.example.com%2Fp.jpg%22%3E%3Cscript%3E)",
+	);
+	expect(html).not.toContain("<script");
+	expect(html).toContain(
+		'poster="https://cdn.example.com/p.jpg%22%3E%3Cscript%3E"',
+	);
 });

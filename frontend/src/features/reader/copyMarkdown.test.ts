@@ -60,6 +60,20 @@ test("the size marker goes from images with a title or in a link", () => {
 	expect(markdown).toContain("[![B](https://e.com/b.png)](https://e.com)");
 });
 
+test("a video file's marker goes too, its link stays", () => {
+	const markdown = articleMarkdown(
+		{
+			...ARTICLE,
+			text: "[▶ Video file](https://e.com/v.mp4#feedora-media&width=1280&height=720&poster=https%3A%2F%2Fe.com%2Fp.jpg) and [▶ Video file](https://e.com/w.mp4#feedora-media)",
+		},
+		"UTC",
+	);
+	expect(markdown).not.toContain("feedora-media");
+	expect(markdown).toContain(
+		"[▶ Video file](https://e.com/v.mp4) and [▶ Video file](https://e.com/w.mp4)",
+	);
+});
+
 test("a title or source can't break the heading or the link", () => {
 	const markdown = articleMarkdown(
 		{

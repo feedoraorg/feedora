@@ -20,6 +20,8 @@ type Article = Pick<
 // The extraction keeps an image's declared size on its URL (markdown.ts),
 // which means nothing outside Feedora.
 const SIZE_MARKER = /#feedora-size=\d{1,5}x\d{1,5}(?=[)\s])/g;
+// …and a video file's size and poster (#feedora-media&…).
+const MEDIA_MARKER = /#feedora-media(?:&[^)\s]*)?(?=[)\s])/g;
 
 /** The article as Markdown for a notes app: its title as a heading, a line
     with the source linked to the original, the date and the author, its
@@ -46,7 +48,10 @@ export function articleMarkdown(item: Article, timeZone: string): string {
 			separatedBlocks(item.discussion_summary.text).trim(),
 		);
 	}
-	const text = item.text?.replace(SIZE_MARKER, "").trim();
+	const text = item.text
+		?.replace(SIZE_MARKER, "")
+		.replace(MEDIA_MARKER, "")
+		.trim();
 	if (text) blocks.push(text);
 	return `${blocks.join("\n\n")}\n`;
 }
