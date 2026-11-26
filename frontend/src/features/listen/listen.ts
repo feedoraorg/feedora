@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { t } from "../../lib/i18n";
-import { onListenStop } from "../player/player";
+import { onListenStop, pauseVideos } from "../player/player";
 import { onRate, readRate } from "../player/position";
 import { type Paragraph, paragraphs } from "./paragraphs";
 import { voiceFor } from "./voices";
@@ -96,6 +96,7 @@ function quiet(cancel = true) {
 /** Speaks paragraph `index` from its part `from`. */
 function speak(index: number, from: number, cancel = true) {
 	if (!state) return;
+	pauseVideos();
 	quiet(cancel);
 	const current = generation;
 	part = from;
@@ -182,7 +183,7 @@ function stopListening() {
 	read = [];
 	set(null);
 }
-onListenStop(stopListening);
+onListenStop(stopListening, pauseListening);
 
 /** Marks paragraph `index` as the one read, on the page as it is now: the
     text may have been shown again since it started. */

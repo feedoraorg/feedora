@@ -1,13 +1,30 @@
 import { useSyncExternalStore } from "react";
-import { onRate, readPosition, readRate, storePosition } from "./position";
+import {
+	type Kept,
+	onRate,
+	readPosition,
+	readRate,
+	storePosition,
+} from "./position";
 
-/** What the player bar plays (architecture §12): an audio digest, or a
-    text read by Listen (features/listen), whose `key` names it there.
+/** What the player bar plays (architecture §12): an audio digest, an
+    article's audio file (an episode), or a text read by Listen
+    (features/listen), whose `key` names it there.
     This module, with ./position, is all the app loads until something
     plays: the bar itself loads then. It owns the app's one audio element,
     so that a press of Play starts it within the press, as Safari requires. */
 export type Playing =
 	| { kind: "digest"; id: number; title: string }
+	| {
+			kind: "episode";
+			/** The audio file, https. */
+			url: string;
+			/** Its address as published, which Open file opens. */
+			published: string;
+			title: string;
+			/** The article it belongs to. */
+			href: string;
+	  }
 	| {
 			kind: "listen";
 			key: string;
@@ -20,8 +37,9 @@ export type Playing =
 
 let playing: Playing | null = null;
 let audio: HTMLAudioElement | null = null;
-// Stops Listen: set once Listen has loaded (features/listen).
+// Stop and pause Listen: set once Listen has loaded (features/listen).
 let stopListen: (() => void) | null = null;
+let pauseListen: (() => void) | null = null;
 let presses = 0;
 // The Play last pressed, which gets the focus back when the bar closes.
 let before: HTMLElement | null = null;
@@ -37,6 +55,9 @@ export function audioElement(): HTMLAudioElement {
 	if (!audio) {
 		audio = new Audio();
 		audio.preload = "metadata";
+		// However it starts (Play, the bar, the lock screen), a video in
+		// the reader pauses.
+		audio.addEventListener("play", pauseVideos);
 	}
 	return audio;
 }
@@ -48,15 +69,32 @@ onRate(() => {
 	audio.playbackRate = audio.defaultPlaybackRate;
 });
 
-/** Keeps where the digest playing is, unless it ended or never started. */
+/** What plays from a file, in the app's audio element. */
+export type FilePlaying = Extract<Playing, { kind: "digest" | "episode" }>;
+
+/** Where the position of what plays from a file is kept. */
+export function kept(playing: FilePlaying): Kept {
+	return playing.kind === "digest"
+		? { kind: "digest", id: playing.id }
+		: { kind: "episode", url: playing.url };
+}
+
+function fileOf(playing: FilePlaying): string {
+	return playing.kind === "digest"
+		? `/api/digests/${playing.id}/audio`
+		: playing.url;
+}
+
+/** Keeps where the file playing is, unless it ended or never started. */
 function keepPosition() {
 	if (
-		playing?.kind === "digest" &&
+		playing &&
+		playing.kind !== "listen" &&
 		audio &&
 		!audio.ended &&
 		audio.currentTime > 0
 	)
-		storePosition(playing.id, audio.currentTime);
+		storePosition(kept(playing), audio.currentTime);
 }
 
 /** Stops what plays, keeping a digest's position. */
@@ -74,13 +112,17 @@ function remember() {
 }
 
 /** Plays `next` in the bar, in place of what plays, from where it was left
-    on this device; the same again resumes it. */
-export function play(next: Extract<Playing, { kind: "digest" }>): void {
+    on this device; the same again resumes it. A video playing in the reader
+    pauses. */
+export function play(next: FilePlaying): void {
 	const element = audioElement();
-	if (playing?.kind !== "digest" || playing.id !== next.id) {
+	if (
+		playing?.kind !== next.kind ||
+		fileOf(playing as FilePlaying) !== fileOf(next)
+	) {
 		stop();
-		element.src = `/api/digests/${next.id}/audio`;
-		const position = readPosition(next.id);
+		element.src = fileOf(next);
+		const position = readPosition(kept(next));
 		element.addEventListener(
 			"loadedmetadata",
 			() => {
@@ -98,6 +140,18 @@ export function play(next: Extract<Playing, { kind: "digest" }>): void {
 	set(next);
 }
 
+/** Pauses the videos playing in the reader, as the bar starts. */
+export function pauseVideos(): void {
+	for (const video of document.querySelectorAll("video")) video.pause();
+}
+
+/** Pauses what the bar plays, file or Listen, as a video starts in the
+    reader. */
+export function pausePlayer(): void {
+	audio?.pause();
+	if (playing?.kind === "listen") pauseListen?.();
+}
+
 /** Shows Listen for `next` in the bar, in place of what plays: the bar
     (features/listen/controls) loads Listen and reads it. */
 export function listen(
@@ -109,9 +163,11 @@ export function listen(
 	set({ kind: "listen", ...next, press: presses });
 }
 
-/** How Listen stops when something else starts or the bar closes. */
-export function onListenStop(stopping: () => void): void {
+/** How Listen stops when something else starts or the bar closes, and
+    pauses when a video starts. */
+export function onListenStop(stopping: () => void, pausing: () => void): void {
 	stopListen = stopping;
+	pauseListen = pausing;
 }
 
 /** Closes the bar, stopping what plays; the focus goes back to the control

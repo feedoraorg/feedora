@@ -47,6 +47,7 @@ import {
 	useArticleShortcuts,
 } from "./ArticleToolbar";
 import { copyText } from "./clipboard";
+import { MediaFile } from "./MediaFile";
 import type { Labels } from "./markdown";
 import styles from "./Reader.module.css";
 import {
@@ -407,6 +408,9 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 						onAlone={() => title.current?.focus()}
 					/>
 				</header>
+				{item.media && (
+					<MediaFile media={item.media} title={item.title} itemId={item.id} />
+				)}
 				{(item.summary ||
 					summarize.run ||
 					summarize.asking ||

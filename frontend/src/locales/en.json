@@ -1021,5 +1021,8 @@
 	"why.disliked.other": "Similar to {count} articles you disliked",
 	"reader.why": "Why this article?",
 	"shortcuts.why": "Why this article?",
-	"similar.none": "No similar articles yet."
+	"similar.none": "No similar articles yet.",
+	"player.openFile": "Open file",
+	"reader.media.play": "Play",
+	"reader.media.audio": "Audio file"
 }

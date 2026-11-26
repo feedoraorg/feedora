@@ -619,3 +619,39 @@
 		color: var(--color-text);
 	}
 }
+
+/* An article's audio file (MediaFile): Play, its details, Open file. */
+.mediaAudio {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-2) var(--space-3);
+	margin-block-start: var(--space-4);
+	padding: var(--space-3) var(--space-4);
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius-md);
+	font-size: var(--text-sm);
+}
+
+.mediaDetails {
+	flex: 1;
+	color: var(--color-text-muted);
+}
+
+/* An article's video file: the column's width, a 16:9 box until it loads. */
+.mediaVideo {
+	margin: var(--space-4) 0 0;
+	font-size: var(--text-sm);
+
+	& video {
+		display: block;
+		inline-size: 100%;
+		aspect-ratio: 16 / 9;
+		border-radius: var(--radius-md);
+		background: var(--color-bg-subtle);
+	}
+
+	& figcaption {
+		margin-block-start: var(--space-1);
+	}
+}

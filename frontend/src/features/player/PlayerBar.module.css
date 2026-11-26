@@ -55,6 +55,11 @@
 	white-space: nowrap;
 }
 
+.file {
+	font-size: var(--text-sm);
+	white-space: nowrap;
+}
+
 .controls {
 	grid-area: controls;
 	display: flex;

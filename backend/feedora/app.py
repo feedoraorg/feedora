@@ -97,7 +97,7 @@ STYLE_HASHES = (
 SECURITY_HEADERS = {
     "Content-Security-Policy": (
         f"default-src 'self'; style-src 'self' {' '.join(STYLE_HASHES)}; "
-        "img-src 'self' https: data:; media-src 'self' blob:; "
+        "img-src 'self' https: data:; media-src 'self' blob: https:; "
         "font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
     ),
     "X-Content-Type-Options": "nosniff",

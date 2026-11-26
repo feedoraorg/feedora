@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 
-/** The player's per-device memory (architecture §12): each digest's
-    position, and the one speed of audio digests and Listen. */
+/** The player's per-device memory (architecture §12): the position of each
+    audio digest and episode, and the one speed of all that plays. */
 
 export const SKIP_SECONDS = 15;
 export const SAVE_EVERY_SECONDS = 15;
@@ -9,30 +9,38 @@ export const SPEEDS = [0.8, 1, 1.2, 1.5, 1.75, 2] as const;
 
 const RATE_KEY = "feedora.player.rate";
 
-function positionKey(id: number) {
-	return `feedora.player.digest.${id}`;
+/** Where a position is kept: a digest's by its id, an episode's by its
+    file's address. */
+export type Kept =
+	| { kind: "digest"; id: number }
+	| { kind: "episode"; url: string };
+
+function positionKey(kept: Kept) {
+	return kept.kind === "digest"
+		? `feedora.player.digest.${kept.id}`
+		: `feedora.player.episode.${kept.url}`;
 }
 
-export function readPosition(id: number): number {
+export function readPosition(kept: Kept): number {
 	try {
-		const position = Number(localStorage.getItem(positionKey(id)));
+		const position = Number(localStorage.getItem(positionKey(kept)));
 		return Number.isFinite(position) && position > 0 ? position : 0;
 	} catch {
 		return 0;
 	}
 }
 
-export function storePosition(id: number, seconds: number): void {
+export function storePosition(kept: Kept, seconds: number): void {
 	try {
-		localStorage.setItem(positionKey(id), String(Math.floor(seconds)));
+		localStorage.setItem(positionKey(kept), String(Math.floor(seconds)));
 	} catch {
 		// Not kept: it starts from the beginning next time.
 	}
 }
 
-export function clearPosition(id: number): void {
+export function clearPosition(kept: Kept): void {
 	try {
-		localStorage.removeItem(positionKey(id));
+		localStorage.removeItem(positionKey(kept));
 	} catch {}
 }
 

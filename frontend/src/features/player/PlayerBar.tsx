@@ -9,7 +9,13 @@ import { useListenControls } from "../listen/controls";
 import { BackIcon, ForwardIcon, PauseBarsIcon, PlayIcon } from "./icons";
 import { useMediaSession } from "./mediaSession";
 import styles from "./PlayerBar.module.css";
-import { audioElement, closePlayer, type Playing } from "./player";
+import {
+	audioElement,
+	closePlayer,
+	type FilePlaying,
+	kept,
+	type Playing,
+} from "./player";
 import {
 	clearPosition,
 	SAVE_EVERY_SECONDS,
@@ -23,25 +29,24 @@ import { SpeedMenu } from "./SpeedMenu";
 
 export type PlayerBarProps = { playing: Playing };
 
-/** The bar at the bottom of the app (architecture §12), for an audio digest
-    or for Listen; keyed by what plays, so that the next starts afresh. */
+/** The bar at the bottom of the app (architecture §12), for an audio
+    digest, an episode or Listen; keyed by what plays, so that the next starts
+    afresh. */
 export function PlayerBar({ playing }: PlayerBarProps) {
-	return playing.kind === "digest" ? (
-		<DigestBar key={playing.id} playing={playing} />
-	) : (
-		<ListenBar key={playing.key} playing={playing} />
-	);
+	if (playing.kind === "listen")
+		return <ListenBar key={playing.key} playing={playing} />;
+	const key = playing.kind === "digest" ? `digest ${playing.id}` : playing.url;
+	return <FileBar key={key} playing={playing} />;
 }
 
-function DigestBar({ playing }: { playing: DigestPlaying }) {
-	return <Bar {...useDigestControls(playing)} />;
+function FileBar({ playing }: { playing: FilePlaying }) {
+	return <Bar {...useFileControls(playing)} />;
 }
 
 function ListenBar({ playing }: { playing: ListenPlaying }) {
 	return <Bar {...useListenControls(playing)} />;
 }
 
-type DigestPlaying = Extract<Playing, { kind: "digest" }>;
 type ListenPlaying = Extract<Playing, { kind: "listen" }>;
 
 /** A step back or forward: by 15 s, or by a paragraph. */
@@ -74,6 +79,8 @@ export type Controls = {
 	};
 	/** Shown beside the title when it can't play. */
 	problem?: string | null;
+	/** The file itself, offered beside the problem. */
+	file?: string;
 };
 
 /** The one bar (architecture §12): the title and a problem, then play or
@@ -88,6 +95,7 @@ export function Bar({
 	forward,
 	position,
 	problem,
+	file,
 }: Controls) {
 	const rate = useRate();
 	const idle = position.max === 0;
@@ -102,6 +110,11 @@ export function Bar({
 					<span className={styles.failed} role="alert">
 						{problem}
 					</span>
+				)}
+				{problem && file && (
+					<Link href={file} isExternal className={styles.file}>
+						{t("player.openFile")}
+					</Link>
 				)}
 			</div>
 			<div className={styles.controls}>
@@ -139,20 +152,21 @@ export function Bar({
 	);
 }
 
-/** An audio digest, in the app's one audio element (./player): ±15 s and
-    the time, and the lock screen's play, pause and seeking. The position
-    is kept on this device, every 15 s and on pause. */
-function useDigestControls(playing: DigestPlaying): Controls {
+/** An audio digest or an episode, in the app's one audio element
+    (./player): ±15 s and the time, and the lock screen's play, pause and
+    seeking. The position is kept on this device, every 15 s and on pause. */
+function useFileControls(playing: FilePlaying): Controls {
 	const audio = audioElement();
 	const [paused, setPaused] = useState(audio.paused);
 	const [time, setTime] = useState(audio.currentTime);
 	const [duration, setDuration] = useState(known(audio.duration));
 	const [failed, setFailed] = useState(false);
 	const saved = useRef(audio.currentTime);
-	const { id, title } = playing;
+	const { title } = playing;
 
 	// The element's events, read again on mount: it may have moved on before.
 	useEffect(() => {
+		const where = kept(playing);
 		const sync = () => {
 			setPaused(audio.paused);
 			setTime(audio.currentTime);
@@ -163,7 +177,7 @@ function useDigestControls(playing: DigestPlaying): Controls {
 			const now = audio.currentTime;
 			if (Math.abs(now - saved.current) >= SAVE_EVERY_SECONDS) {
 				saved.current = now;
-				storePosition(id, now);
+				storePosition(where, now);
 			}
 			const length = known(audio.duration);
 			if ("mediaSession" in navigator && length > 0)
@@ -178,9 +192,9 @@ function useDigestControls(playing: DigestPlaying): Controls {
 		const onPause = () => {
 			sync();
 			if (!audio.ended && audio.currentTime > 0)
-				storePosition(id, audio.currentTime);
+				storePosition(where, audio.currentTime);
 		};
-		const onEnded = () => clearPosition(id);
+		const onEnded = () => clearPosition(where);
 		const onPlay = () => {
 			setFailed(false);
 			sync();
@@ -203,11 +217,13 @@ function useDigestControls(playing: DigestPlaying): Controls {
 		];
 		for (const [name, handler] of events) audio.addEventListener(name, handler);
 		sync();
+		// A file that failed before the bar listened, as a missing one can.
+		if (audio.error && audio.getAttribute("src")) setFailed(true);
 		return () => {
 			for (const [name, handler] of events)
 				audio.removeEventListener(name, handler);
 		};
-	}, [audio, id]);
+	}, [audio, playing]);
 
 	const seek = (to: number) => {
 		const length = known(audio.duration);
@@ -234,7 +250,7 @@ function useDigestControls(playing: DigestPlaying): Controls {
 	const shown = Math.min(time, duration);
 	return {
 		title,
-		href: `/digests/${id}`,
+		href: playing.kind === "digest" ? `/digests/${playing.id}` : playing.href,
 		paused,
 		onToggle: toggle,
 		back: {
@@ -261,6 +277,7 @@ function useDigestControls(playing: DigestPlaying): Controls {
 			onChange: seek,
 		},
 		problem: failed ? t("player.failed") : null,
+		file: playing.kind === "episode" ? playing.published : undefined,
 	};
 }
 

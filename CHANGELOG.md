@@ -16,6 +16,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 - **Compact rows** in Settings > Appearance > On this device: each article in a list on one line, its title cut short and its source and time after it, so more fit on screen. On a phone the line shows the time only. Comfortable, the two-line row, stays the default.
 - **List layout** in Settings > Appearance > On this device: on a wider screen, the list fills the space beside the sidebar, its rows at a readable width, and an article you open takes its place. **Back** at the start of the reader's bar, Esc or the browser's Back returns to the list where you left it. Split, the list and reader side by side, stays the default; a phone is unchanged.
 - A **Feed discovery** model setting in Settings > AI models & usage: the model that reads a site without a feed to write the rules that find its articles. It is the same as Text generation until it gets a provider of its own.
+- **Podcast episodes play in the reader**: an article that carries an audio file, such as a podcast episode, shows a **Play** card above its text with the file's length, format and host. It plays in the player bar, like an audio digest: it keeps playing while you read on, steps 15 seconds back and forward, remembers where you stopped on this device and has lock-screen controls. A video file plays in place with the browser's own controls. Nothing is fetched from the file's host before you press Play, and a file that can't be played offers **Open file**.
 
 ### Changed
 

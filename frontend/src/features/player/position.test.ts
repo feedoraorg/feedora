@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { onRate, readRate, storeRate } from "./position";
+import {
+	clearPosition,
+	onRate,
+	readPosition,
+	readRate,
+	storePosition,
+	storeRate,
+} from "./position";
 
 let stored: Map<string, string>;
 
@@ -8,6 +15,7 @@ beforeEach(() => {
 	vi.stubGlobal("localStorage", {
 		getItem: (key: string) => stored.get(key) ?? null,
 		setItem: (key: string, value: string) => stored.set(key, value),
+		removeItem: (key: string) => stored.delete(key),
 	});
 });
 
@@ -35,4 +43,27 @@ test("a stored speed tells whoever follows it, until it stops", () => {
 	storeRate(2);
 	expect(heard).toEqual([1.75]);
 	expect(readRate()).toBe(2);
+});
+
+test("a digest's and an episode's positions are kept apart, whole seconds", () => {
+	const digest = { kind: "digest", id: 7 } as const;
+	const episode = {
+		kind: "episode",
+		url: "https://cdn.example.com/7",
+	} as const;
+	storePosition(digest, 61.8);
+	storePosition(episode, 125.2);
+	expect(stored.get("feedora.player.digest.7")).toBe("61");
+	expect(stored.get("feedora.player.episode.https://cdn.example.com/7")).toBe(
+		"125",
+	);
+	expect(readPosition(digest)).toBe(61);
+	expect(readPosition(episode)).toBe(125);
+
+	clearPosition(episode);
+	expect(readPosition(episode)).toBe(0);
+	expect(readPosition(digest)).toBe(61);
+	// Anything but a positive number starts from the beginning.
+	stored.set("feedora.player.digest.7", "soon");
+	expect(readPosition(digest)).toBe(0);
 });

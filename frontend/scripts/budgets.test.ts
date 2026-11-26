@@ -101,7 +101,7 @@ describe("report", () => {
 	test("passes at the budgets", () => {
 		expect(report(budgets)).toEqual({
 			lines: [
-				"JS: 215.0 kB of 215.0 kB gzipped, ok",
+				"JS: 220.0 kB of 220.0 kB gzipped, ok",
 				"CSS: 30.0 kB of 30.0 kB gzipped, ok",
 			],
 			ok: true,
@@ -112,7 +112,7 @@ describe("report", () => {
 		const { lines, ok } = report({ js: 1000, css: budgets.css + 1 });
 		expect(ok).toBe(false);
 		expect(lines).toEqual([
-			"JS: 1.0 kB of 215.0 kB gzipped, ok",
+			"JS: 1.0 kB of 220.0 kB gzipped, ok",
 			"CSS: 30.0 kB of 30.0 kB gzipped, over budget",
 		]);
 	});

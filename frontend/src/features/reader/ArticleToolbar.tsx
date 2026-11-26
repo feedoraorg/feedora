@@ -578,7 +578,11 @@ function EndButtons({
 	const timeZone = useStatus().data?.time_zone ?? "UTC";
 	const savedPage = savedPageOf(item, useSources().data);
 	const [isDeleting, setDeleting] = useState(false);
-	const changes = textChanges(item, isWebUrl(item.url));
+	// An article whose address is its audio or video file has no page to read.
+	const changes = textChanges(
+		item,
+		isWebUrl(item.url) && item.media?.url !== item.url,
+	);
 	const onAction = (key: Key) => {
 		if (key === "read") changeState(item.id, { read: !item.read });
 		if (key === "deletePage") setDeleting(true);

@@ -12,7 +12,7 @@ CSP = (
     "default-src 'self'; style-src 'self' "
     "'sha256-38RhXrc7EdReTKsOm23ZPOCUgniTUUcjky8QOOrQx6o=' "
     "'sha256-gYiS/BvZvRcK27JIXTuwhZ3hs2+VJ1X+2gUlE+farlg='; "
-    "img-src 'self' https: data:; media-src 'self' blob:; "
+    "img-src 'self' https: data:; media-src 'self' blob: https:; "
     "font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 )
 INDEX = b"<!doctype html><title>Feedora</title>" + b" " * 2000
