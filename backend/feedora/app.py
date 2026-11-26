@@ -41,6 +41,7 @@ from feedora.auth.limiter import LoginLimiter
 from feedora.auth.origin import check_origin
 from feedora.auth.sessions import RenewSessionCookie, require_session
 from feedora.browser import routes as browser_routes
+from feedora.browser import view as browser_view
 from feedora.browser.sign_in import SignIns
 from feedora.browser.webdriver import Browser
 from feedora.core import problems, settings
@@ -197,6 +198,8 @@ def create_app(config: Config | None = None, static_dir: Path = STATIC_DIR) -> F
     signed_in.include_router(audio.router)
     signed_in.include_router(audio_retention.router)
     app.include_router(signed_in)
+    # The one WebSocket: it checks the session and the Origin itself.
+    app.include_router(browser_view.router)
     # Last, since its fallback answers every path the routes above don't.
     if static_dir.is_dir():
         _serve_frontend(app, static_dir)

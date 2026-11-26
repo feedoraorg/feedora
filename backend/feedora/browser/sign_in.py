@@ -48,6 +48,8 @@ class SignIn:
         self.done = asyncio.Event()
         # Whether its window showed: until then, ending it cancels it.
         self.shown = False
+        # Whether a page shows it through the view relay: one at a time.
+        self.viewed = False
 
 
 class SignIns:
@@ -137,7 +139,7 @@ class SignIns:
                 self._writer, headless=False, images=True, window=WINDOW
             ) as session:
                 await _open(session, sign_in.url)
-                shown = True
+                shown = sign_in.shown = True
                 if not opened.done():
                     opened.set_result(None)
                 with contextlib.suppress(TimeoutError):

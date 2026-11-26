@@ -5,7 +5,7 @@ by Origin. With the SameSite=Strict cookie, this replaces CSRF tokens."""
 import logging
 from urllib.parse import urlsplit
 
-from fastapi import Request
+from starlette.requests import HTTPConnection
 
 from feedora.core.config import origin_of
 from feedora.core.problems import Problem
@@ -18,10 +18,11 @@ TRUSTED_FETCH_SITES = frozenset({"same-origin", "none"})
 log = logging.getLogger(__name__)
 
 
-async def check_origin(request: Request) -> None:
+async def check_origin(request: HTTPConnection) -> None:
     """The dependency of every route: refuses an unsafe method unless it comes
-    from Feedora's pages (`same_origin`)."""
-    if request.method not in UNSAFE_METHODS:
+    from Feedora's pages (`same_origin`). A WebSocket checks its own Origin
+    (`same_origin_websocket`)."""
+    if request.scope["type"] != "http" or request.scope["method"] not in UNSAFE_METHODS:
         return
     public_url = request.app.state.config.public_url
     if same_origin(request, public_url):
@@ -43,7 +44,7 @@ async def check_origin(request: Request) -> None:
     )
 
 
-def same_origin(request: Request, public_url: str | None) -> bool:
+def same_origin(request: HTTPConnection, public_url: str | None) -> bool:
     """Whether the browser says the request comes from a page of this origin.
 
     `Origin`, else the origin of `Referer`, must equal `public_url` when set,
@@ -65,6 +66,25 @@ def same_origin(request: Request, public_url: str | None) -> bool:
     if public_url is not None:
         return True
     host = request.headers.get("host")
+    return host is not None and urlsplit(origin).netloc in _netlocs(host)
+
+
+def same_origin_websocket(connection: HTTPConnection, public_url: str | None) -> bool:
+    """Whether a WebSocket's handshake comes from a page of this origin.
+    Browsers send `Origin` with every one, from any site, and no SameSite rule
+    keeps the cookie off it, so `Origin` must equal `public_url` when set, else
+    name the request's `Host`. A `Sec-Fetch-Site` other than `same-origin` is
+    refused too."""
+    header = connection.headers.get("origin")
+    origin = origin_of(header) if header else None
+    if origin is None:
+        return False
+    site = connection.headers.get("sec-fetch-site")
+    if site is not None and site != "same-origin":
+        return False
+    if public_url is not None:
+        return origin == public_url
+    host = connection.headers.get("host")
     return host is not None and urlsplit(origin).netloc in _netlocs(host)
 
 

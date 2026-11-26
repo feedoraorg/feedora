@@ -73,7 +73,13 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "serve":
         uvicorn.run(
-            create_app(config), host=config.host, port=config.port, log_config=None
+            create_app(config),
+            host=config.host,
+            port=config.port,
+            log_config=None,
+            ws="wsproto",
+            # VNC frames are encoded already: compressing them again costs CPU.
+            ws_per_message_deflate=False,
         )
     else:
         uvicorn.run(
@@ -84,6 +90,9 @@ def main(argv: list[str] | None = None) -> int:
             host=config.host,
             port=config.port,
             log_config=None,
+            ws="wsproto",
+            # VNC frames are encoded already: compressing them again costs CPU.
+            ws_per_message_deflate=False,
         )
     return 0
 
