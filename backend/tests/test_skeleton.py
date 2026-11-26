@@ -4,7 +4,13 @@ import pytest
 from trafilatura.utils import load_html
 
 from feedora.sources.rules import PageTooLarge
-from feedora.sources.skeleton import NeedsBrowser, says_blocked, shown_address, skeleton
+from feedora.sources.skeleton import (
+    NeedsBrowser,
+    links_to_sign_in,
+    says_blocked,
+    shown_address,
+    skeleton,
+)
 
 URL = "https://news.example.com/latest"
 ROOM = 100_000
@@ -395,9 +401,37 @@ def test_a_main_without_a_list_leaves_the_whole_page():
         ("You\u2019ve been blocked by network security.", True),
         ("You've  been blocked\nby network security", True),
         ("You've been blocked from posting.", False),
+        # Reddit's page for a browser it doesn't know yet.
+        ("Prove your humanity", True),
     ],
 )
 def test_a_page_that_says_the_site_blocked_the_browser(text, blocked):
     tree = load_html(f"<html><body><p>{text}</p></body></html>")
     assert tree is not None
     assert says_blocked(tree) is blocked
+
+
+@pytest.mark.parametrize(
+    ("link", "to_sign_in"),
+    [
+        # Reddit's, signed out.
+        ("<a href='https://www.reddit.com/login/'>Log In</a>", True),
+        ("<a href='/account/sign-in?dest=%2F'>Sign in</a>", True),
+        ("<form><a href='/login'>Log In</a></form>", True),
+        ("<a href='https://old.reddit.com/login'>Log In</a>", True),
+        # Another site's login, as a post may link to.
+        ("<a href='https://github.com/login'>GitHub</a>", False),
+        ("<template><a href='/login'>Log In</a></template>", False),
+        ("<script>var a = '<a href=\"/login\">';</script>", False),
+        ("<a href='/r/rss/comments/1/login_problems/'>Login problems</a>", False),
+        ("<a href='/user/me'>Profile</a>", False),
+        ("<a href='https://x.com/i/flow/login'>Log in</a>", False),
+        ("<a href='/i/flow/login'>Log in</a>", True),
+        # A post titled "Login".
+        ("<a href='/r/rss/comments/1abc/login/'>Login</a>", False),
+    ],
+)
+def test_a_page_that_links_to_sign_in(link, to_sign_in):
+    tree = load_html(f"<html><body><nav>{link}</nav><p>Posts</p></body></html>")
+    assert tree is not None
+    assert links_to_sign_in(tree, "https://www.reddit.com/r/rss/new/") is to_sign_in

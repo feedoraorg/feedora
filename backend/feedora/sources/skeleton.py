@@ -17,7 +17,7 @@ from urllib.parse import urljoin, urlsplit
 
 from lxml.html import HtmlElement
 
-from feedora.core.http import MASK, mask_url
+from feedora.core.http import MASK, mask_url, same_site
 from feedora.items.embeds import MAX_PAGE_ELEMENTS
 from feedora.items.storage import one_line
 from feedora.sources.kinds import is_web
@@ -246,7 +246,7 @@ def asks_for_a_password(tree: HtmlElement) -> bool:
 # What sites say on the page they answer a browser they block with, folded to
 # lower case and plain apostrophes. Looked for only on a page that fails the
 # link check, so an article quoting it is never taken for one.
-BLOCK_TEXTS = ("you've been blocked by network security",)
+BLOCK_TEXTS = ("you've been blocked by network security", "prove your humanity")
 
 
 def says_blocked(tree: HtmlElement) -> bool:
@@ -260,6 +260,40 @@ def login_address(url: str) -> bool:
     """Whether the address is a login page's, by its path's last segment."""
     last = urlsplit(url).path.rstrip("/").rpartition("/")[2].lower()
     return last in LOGIN_PATHS
+
+
+def links_to_sign_in(tree: HtmlElement, url: str) -> bool:
+    """Whether the page links to a login page of its own site (its
+    subdomains too), as a public page shows a signed-out visitor: Reddit
+    has no password field, only its "Log In". Scripts and templates aside;
+    a link to another site's login, as a post may hold, isn't one, nor a
+    long path that ends as a login's does."""
+    base = base_url(tree, url)
+    stack = [next(tree.iter("body"), tree)]
+    while stack:
+        element = stack.pop()
+        if element.tag == "a":
+            address = _address(base, element.get("href"))
+            if address and _sign_in(address) and same_site(address, url):
+                return True
+        stack += [
+            child
+            for child in element
+            if isinstance(child.tag, str) and child.tag not in _UNSHOWN
+        ]
+    return False
+
+
+# What a page never shows as it is.
+_UNSHOWN = frozenset({"script", "style", "noscript", "template"})
+# A sign-in's path is short (`/login`, `/account/login`, X's `/i/flow/login`);
+# a longer one is a page about it, such as a post titled "Login".
+SIGN_IN_DEPTH = 3
+
+
+def _sign_in(address: str) -> bool:
+    segments = [part for part in urlsplit(address).path.split("/") if part]
+    return len(segments) <= SIGN_IN_DEPTH and login_address(address)
 
 
 def has_links(tree: HtmlElement, url: str) -> bool:

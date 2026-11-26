@@ -46,7 +46,12 @@ from feedora.sources.kinds import (
 )
 from feedora.sources.rss import MAX_ENTRIES
 from feedora.sources.rules import Listing, PageTooLarge, RuleError, Rules
-from feedora.sources.skeleton import asks_for_a_password, has_links, login_address
+from feedora.sources.skeleton import (
+    asks_for_a_password,
+    has_links,
+    links_to_sign_in,
+    login_address,
+)
 
 MAX_PAGES = 3
 # The page changed once this many fetches in a row found no article, the
@@ -172,22 +177,27 @@ async def poll_browser(
     url: str,
     found: Rules,
     check: Check = check_public_url,
+    signed_in_seen: bool = False,
 ) -> Polled:
     """One fetch of a `web` source read through the signed-in browser
-    (architecture §7.6): its first screen only, never its next pages. Raises
-    SignedOut, BotCheck, NotAFeed, FetchError or BrowserError."""
+    (architecture §7.6): its first screen only, never its next pages. Once
+    the source was `signed_in_seen`, a link to sign in means signed out.
+    Raises SignedOut, BotCheck, NotAFeed, FetchError or BrowserError."""
 
     async def counts(page: bytes) -> int:
         return await on_parsing_thread(_finds, page, found, url)
 
     fetched = await read_page(browser, writer, url, counts, check)
-    listing = await on_parsing_thread(_read_shown, fetched, found, url)
+    listing, to_sign_in = await on_parsing_thread(_read_shown, fetched, found, url)
+    if to_sign_in and signed_in_seen:
+        # Public signed out, as Reddit is: what it shows isn't the source's.
+        raise SignedOut("The site shows a link to sign in again")
     feed = Feed(
         url=url,
         title=urlsplit(fetched.url).hostname or url,
         entries=listing.entries[:MAX_ENTRIES],
     )
-    return Polled(fetched, feed)
+    return Polled(fetched, feed, signed_in=bool(listing.entries) and not to_sign_in)
 
 
 def _finds(page: bytes, found: Rules, url: str) -> int:
@@ -201,12 +211,13 @@ def _finds(page: bytes, found: Rules, url: str) -> int:
         return 0
 
 
-def _read_shown(fetched: Fetched, found: Rules, url: str) -> Listing:
-    """The articles of a page as the browser showed it. A page with none that
-    loads a bot check, or holds too few links for any list, is a bot check:
-    a signed-in site shows that, or a page it built to stop the browser. A
-    login page, by its address or as a password field without a list, means
-    the browser was signed out (§11.9's two tests)."""
+def _read_shown(fetched: Fetched, found: Rules, url: str) -> tuple[Listing, bool]:
+    """The articles of a page as the browser showed it, and whether it links
+    to a sign-in. A page with none that loads a bot check, or holds too few
+    links for any list, is a bot check: a signed-in site shows that, or a
+    page it built to stop the browser. A login page, by its address or as a
+    password field without a list, means the browser was signed out (§11.9's
+    two tests)."""
     tree = load_html(fetched.body)
     if tree is None:
         raise NotAFeed(f"{mask_url(url)} is not a web page")
@@ -224,7 +235,7 @@ def _read_shown(fetched: Fetched, found: Rules, url: str) -> Listing:
         raise BotCheck(
             "The site showed no list: it may have asked to check for a robot"
         )
-    return listing
+    return listing, links_to_sign_in(tree, fetched.url)
 
 
 def _signed(link: str, url: str) -> str:

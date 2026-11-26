@@ -285,6 +285,7 @@ class FetchLoop:
                     source.url,
                     web.stored_rules(self._db, source.id),
                     self._check,
+                    self._signed_in_seen(source),
                 )
             except BrowserError as error:
                 raise SourceUnreachable(str(error)) from error
@@ -296,6 +297,13 @@ class FetchLoop:
             headers,
             as_browser,
         )
+
+    def _signed_in_seen(self, source: _Due) -> bool:
+        row = self._db.execute(
+            "SELECT signed_in_seen FROM source_rules WHERE source_id = ?",
+            (source.id,),
+        ).fetchone()
+        return bool(row and row[0])
 
     def _rules(self, source: _Due) -> tuple[str, int] | None:
         """The rules a `web` source is read with, as stored, and whether
@@ -375,11 +383,12 @@ class FetchLoop:
             if source.kind == web.NAME:
                 web.record(self._db, source.id, len(polled.feed.entries), now)
             if source.via_browser:
-                # The page answered without asking to sign in: signed in again.
+                # The page answered without asking to sign in: signed in again,
+                # and seen signed in when it showed no link to sign in.
                 self._db.execute(
-                    "UPDATE source_rules SET signed_out_since = NULL"
-                    " WHERE source_id = ?",
-                    (source.id,),
+                    "UPDATE source_rules SET signed_out_since = NULL,"
+                    " signed_in_seen = signed_in_seen OR ? WHERE source_id = ?",
+                    (polled.signed_in, source.id),
                 )
         headers = fetched.headers
         etag, last_modified = source.etag, source.last_modified

@@ -574,6 +574,71 @@ def test_a_page_that_no_longer_asks_to_sign_in_clears_signed_out(world):
     assert signed_out_since(world.db, source_id) is None
 
 
+def signed_in_seen(db, source_id: int) -> int:
+    return db.execute(
+        "SELECT signed_in_seen FROM source_rules WHERE source_id = ?", (source_id,)
+    ).fetchone()[0]
+
+
+def with_sign_in_link(shown: bytes, href: str = "/login/") -> str:
+    return shown.decode().replace("</main>", f"</main><a href='{href}'>Log In</a>")
+
+
+def again(world: World, source_id: int) -> None:
+    world.clock.now += timedelta(hours=2)
+    world.db.execute(
+        "UPDATE sources SET next_fetch_at = ? WHERE id = ?",
+        (db_time(world.clock.now), source_id),
+    )
+    run(world)
+
+
+def test_a_source_seen_signed_in_is_signed_out_by_a_link_to_sign_in(world):
+    # Reddit signed out: public posts, no password field, a "Log In" link.
+    source_id = add_browser_source(world.db, next_fetch_at=db_time(NOW))
+    driver = world.state.driver
+    driver.pages[PAGE_URL] = [page(2, 1).decode()]
+    run(world)
+    assert signed_in_seen(world.db, source_id) == 1
+
+    driver.pages[PAGE_URL] = [with_sign_in_link(page(7, 8, 9))]
+    again(world, source_id)
+
+    assert signed_out_since(world.db, source_id) == db_time(world.clock.now)
+    assert items(world.db) == [article(1), article(2)]
+    stored = source(world.db, source_id)
+    assert (stored["error_count"], stored["last_error"]) == (0, None)
+
+    # Signed in again: read, and no longer signed out.
+    driver.pages[PAGE_URL] = [page(3, 2, 1).decode()]
+    again(world, source_id)
+    assert signed_out_since(world.db, source_id) is None
+    assert items(world.db) == [article(1), article(2), article(3)]
+
+
+def test_a_page_always_public_is_read_with_its_link_to_sign_in(world):
+    source_id = add_browser_source(world.db, next_fetch_at=db_time(NOW))
+    driver = world.state.driver
+    driver.pages[PAGE_URL] = [with_sign_in_link(page(1))]
+    run(world)
+    driver.pages[PAGE_URL] = [with_sign_in_link(page(2, 1))]
+    again(world, source_id)
+
+    assert items(world.db) == [article(1), article(2)]
+    assert signed_in_seen(world.db, source_id) == 0
+    assert signed_out_since(world.db, source_id) is None
+
+
+def test_a_link_to_another_sites_login_is_no_sign_in(world):
+    source_id = add_browser_source(world.db, next_fetch_at=db_time(NOW))
+    world.state.driver.pages[PAGE_URL] = [
+        with_sign_in_link(page(1), "https://github.com/login")
+    ]
+    run(world)
+    assert signed_in_seen(world.db, source_id) == 1
+    assert items(world.db) == [article(1)]
+
+
 def test_signed_out_ends_an_earlier_failure(world):
     # The browser was unreachable for days; back, the site signed it out.
     source_id = add_browser_source(world.db, next_fetch_at=db_time(NOW))

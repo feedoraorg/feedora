@@ -47,6 +47,9 @@ class Polled:
     feed: Feed | None
     moved_to: str | None = None
     """The URL to store for the source from now on, after a permanent redirect."""
+    signed_in: bool = False
+    """Read through the signed-in browser with articles and no link to sign in
+    (architecture §7.6, Signed out)."""
 
 
 class SourceError(Exception):
