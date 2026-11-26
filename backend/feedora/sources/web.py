@@ -177,10 +177,10 @@ async def poll_browser(
     (architecture §7.6): its first screen only, never its next pages. Raises
     SignedOut, BotCheck, NotAFeed, FetchError or BrowserError."""
 
-    async def shows(page: bytes) -> bool:
+    async def counts(page: bytes) -> int:
         return await on_parsing_thread(_finds, page, found, url)
 
-    fetched = await read_page(browser, writer, url, shows, check)
+    fetched = await read_page(browser, writer, url, counts, check)
     listing = await on_parsing_thread(_read_shown, fetched, found, url)
     feed = Feed(
         url=url,
@@ -190,15 +190,15 @@ async def poll_browser(
     return Polled(fetched, feed)
 
 
-def _finds(page: bytes, found: Rules, url: str) -> bool:
-    """Whether the rules find an article on the page as shown so far."""
+def _finds(page: bytes, found: Rules, url: str) -> int:
+    """How many articles the rules find on the page as shown so far."""
     tree = load_html(page)
     if tree is None:
-        return False
+        return 0
     try:
-        return bool(rules.read(tree, found, url).entries)
+        return len(rules.read(tree, found, url).entries)
     except (RuleError, PageTooLarge):
-        return False
+        return 0
 
 
 def _read_shown(fetched: Fetched, found: Rules, url: str) -> Listing:

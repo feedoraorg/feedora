@@ -27,8 +27,12 @@ from feedora.core.http import (
 # How long a page may take to show what is waited for, after its load.
 SHOW_TIMEOUT = 15.0
 POLL_INTERVAL = 1.0
-# What an analysis waits after the load, with no rules to wait for yet.
+# The least a page gets after its load: a list's first items can be in the
+# page as served (Reddit's first 3 posts) and the rest come by script after.
 SETTLE = 3.0
+# How many reads in a row must count the same, more than none, for the page
+# to be shown whole.
+STEADY_READS = 3
 
 Check = Callable[[str], Awaitable[str]]
 # What a load that failed leaves the browser on, rather than a page.
@@ -39,17 +43,18 @@ async def read_page(
     browser: Browser,
     writer: sqlite3.Connection,
     url: str,
-    shows: Callable[[bytes], Awaitable[bool]] | None = None,
+    counts: Callable[[bytes], Awaitable[int]],
     check: Check = check_public_url,
     max_wait: float | None = None,
 ) -> Fetched:
     """The page at `url` as the browser shows it, as a fetched page: its
     address after the load, status 200 and no headers (WebDriver gives
-    neither). `shows` tells when the page holds what the caller looks for;
-    without it the page gets `SETTLE` seconds after its load. Waiting for the
-    browser over `max_wait` seconds raises BrowserError `busy`. Only the first
-    5 MB of the page are read, as for a fetched page. Raises BlockedAddress,
-    Unreachable or BrowserError."""
+    neither). `counts` counts what the caller looks for on the page as shown
+    so far (the rules' articles, or links), and the page is read once that
+    count stops growing (`_shown`). Waiting for the browser over `max_wait`
+    seconds raises BrowserError `busy`. Only the first 5 MB of the page are
+    read, as for a fetched page. Raises BlockedAddress, Unreachable or
+    BrowserError."""
     target = await check(url)
     async with browser.session(writer, max_wait=max_wait) as session:
         try:
@@ -60,11 +65,7 @@ async def read_page(
             if error.code != "timeout":
                 raise
         await _check_shown(session, check)
-        if shows is None:
-            await asyncio.sleep(SETTLE)
-            body = _capped(await session.source())
-        else:
-            body = await _shown(session.source, shows)
+        body = await _shown(session.source, counts)
         address = await _check_shown(session, check)
     return Fetched(
         url=address,
@@ -83,14 +84,20 @@ async def _check_shown(session: Session, check: Check) -> str:
 
 
 async def _shown(
-    source: Callable[[], Awaitable[str]], shows: Callable[[bytes], Awaitable[bool]]
+    source: Callable[[], Awaitable[str]], counts: Callable[[bytes], Awaitable[int]]
 ) -> bytes:
-    """The page's first 5 MB once `shows` finds them complete, or as they are
-    after `SHOW_TIMEOUT`."""
-    end = time.monotonic() + SHOW_TIMEOUT
+    """The page's first 5 MB once, `SETTLE` seconds at least after its load,
+    `counts` found the same number, more than none, `STEADY_READS` reads in a
+    row; or as they are after `SHOW_TIMEOUT`."""
+    start = time.monotonic()
+    counted: list[int] = []
     while True:
         body = _capped(await source())
-        if await shows(body) or time.monotonic() >= end:
+        counted.append(await counts(body))
+        last = counted[-STEADY_READS:]
+        steady = len(last) == STEADY_READS and last[0] > 0 and len(set(last)) == 1
+        elapsed = time.monotonic() - start
+        if (steady and elapsed >= SETTLE) or elapsed >= SHOW_TIMEOUT:
             return body
         await asyncio.sleep(POLL_INTERVAL)
 

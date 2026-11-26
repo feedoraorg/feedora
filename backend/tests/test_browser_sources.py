@@ -33,6 +33,11 @@ LINKS_ONLY = (
 )
 
 
+async def counted(page: bytes) -> int:
+    """Counts one thing on any page: it is read once it settles."""
+    return 1
+
+
 async def no_check(url: str) -> str:
     return url
 
@@ -108,8 +113,21 @@ def test_the_browser_waits_until_the_rules_find_articles(world, monkeypatch):
     run(world)
 
     assert items(world.db) == [article(1)]
+    # Then as many three times in a row.
     reads = [r for r in world.state.driver.requests if r[1].endswith("/source")]
-    assert len(reads) == 3
+    assert len(reads) == 5
+
+
+def test_the_browser_waits_until_the_list_stops_growing(world, monkeypatch):
+    # Reddit's first posts come with the page, the rest by script after.
+    monkeypatch.setattr(pages, "SHOW_TIMEOUT", 10.0)
+    add_browser_source(world.db, next_fetch_at=db_time(NOW))
+    first, whole = page(1, 2, 3).decode(), page(*range(1, 28)).decode()
+    world.state.driver.pages[PAGE_URL] = [first, first, whole]
+
+    run(world)
+
+    assert len(items(world.db)) == 27
 
 
 def test_without_the_browser_the_fetch_fails_and_waits_an_hour(world):
@@ -237,7 +255,7 @@ def test_a_page_the_browser_ends_on_a_private_address_is_refused(tmp_path):
         )
         try:
             with pytest.raises(BlockedAddress):
-                await read_page(browser, db.writer, PAGE_URL, check=check)
+                await read_page(browser, db.writer, PAGE_URL, counted, check=check)
         finally:
             await browser.aclose()
             db.close()
@@ -260,7 +278,9 @@ def test_a_page_whose_address_is_private_is_never_opened(tmp_path):
         )
         try:
             with pytest.raises(BlockedAddress):
-                await read_page(browser, db.writer, "http://10.0.0.1/", check=check)
+                await read_page(
+                    browser, db.writer, "http://10.0.0.1/", counted, check=check
+                )
         finally:
             await browser.aclose()
             db.close()
@@ -353,7 +373,7 @@ def test_a_load_that_failed_is_unreachable(tmp_path):
         )
         try:
             with pytest.raises(Unreachable, match="The page didn't load"):
-                await read_page(browser, db.writer, PAGE_URL, check=no_check)
+                await read_page(browser, db.writer, PAGE_URL, counted, check=no_check)
         finally:
             await browser.aclose()
             db.close()
@@ -380,7 +400,7 @@ def test_a_page_too_large_for_memory_is_refused(tmp_path, monkeypatch):
         )
         try:
             with pytest.raises(BrowserError, match="too large"):
-                await read_page(browser, db.writer, PAGE_URL, check=no_check)
+                await read_page(browser, db.writer, PAGE_URL, counted, check=no_check)
         finally:
             await browser.aclose()
             db.close()

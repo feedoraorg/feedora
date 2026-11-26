@@ -262,8 +262,9 @@ async def _page(fetcher: Fetcher, url: str) -> Fetched:
 
 
 async def _browser_page(state: State, url: str) -> Fetched:
-    """The page as the signed-in browser shows it, a few seconds after its
-    load. Raises Problem."""
+    """The page as the signed-in browser shows it, once its links stop
+    growing in number: a list's rest can come by script after its first
+    items. Raises Problem."""
     if state.browser.availability is not Availability.READY:
         raise Problem(
             503, "browser_unreachable", "The signed-in browser isn't reachable."
@@ -271,7 +272,11 @@ async def _browser_page(state: State, url: str) -> Fetched:
     try:
         # A sign-in holds the browser 15 minutes at most.
         return await read_page(
-            state.browser, state.db.writer, url, max_wait=SIGN_IN_LIMIT.total_seconds()
+            state.browser,
+            state.db.writer,
+            url,
+            _links,
+            max_wait=SIGN_IN_LIMIT.total_seconds(),
         )
     except FetchError as error:
         raise _unreachable(f"The page couldn't be read: {error}") from error
@@ -285,6 +290,16 @@ async def _browser_page(state: State, url: str) -> Fetched:
         raise Problem(
             503, "browser_unreachable", "The signed-in browser didn't answer."
         ) from error
+
+
+async def _links(page: bytes) -> int:
+    return await on_parsing_thread(_count_links, page)
+
+
+def _count_links(page: bytes) -> int:
+    """How many links the page as shown so far holds."""
+    tree = load_html(page)
+    return 0 if tree is None else sum(1 for a in tree.iter("a") if a.get("href"))
 
 
 def _unreachable(detail: str) -> Problem:

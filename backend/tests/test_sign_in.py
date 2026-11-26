@@ -28,6 +28,11 @@ SITE = "https://www.reddit.com/"
 NOW = datetime(2026, 11, 26, 12, 0, tzinfo=UTC)
 
 
+async def counted(page: bytes) -> int:
+    """Counts one thing on any page: it is read once it settles."""
+    return 1
+
+
 async def public(url: str) -> str:
     return url
 
@@ -136,8 +141,10 @@ def test_fetches_wait_for_a_sign_in_and_an_analysis_gives_up(db, monkeypatch):
         try:
             await sign_ins.start(SITE)
             with pytest.raises(BrowserError) as busy:
-                await read_page(browser, db, SITE, check=public, max_wait=0.05)
-            waiting = asyncio.create_task(read_page(browser, db, SITE, check=public))
+                await read_page(browser, db, SITE, counted, check=public, max_wait=0.05)
+            waiting = asyncio.create_task(
+                read_page(browser, db, SITE, counted, check=public)
+            )
             await asyncio.sleep(0.05)
             before = waiting.done()
             await sign_ins.end()

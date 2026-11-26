@@ -37,6 +37,9 @@ def public(monkeypatch):
 
     monkeypatch.setattr(http, "_resolve", resolve)
     monkeypatch.setattr(pages, "SETTLE", 0.0)
+    monkeypatch.setattr(pages, "POLL_INTERVAL", 0.0)
+    # A page whose links never settle is read as it is at once.
+    monkeypatch.setattr(pages, "SHOW_TIMEOUT", 0.0)
 
 
 def with_browser(app, driver: FakeDriver, ready: bool = True) -> None:
