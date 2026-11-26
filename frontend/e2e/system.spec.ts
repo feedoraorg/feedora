@@ -4,6 +4,7 @@ import type {
 	AiUsage,
 	Source,
 	SourceStats,
+	Status,
 	SystemOverview,
 } from "../src/lib/apiTypes";
 import { expectAccessibleInBothSchemes } from "./axe";
@@ -178,10 +179,12 @@ async function serveSystem(
 	timeZone = "UTC",
 	secretChangedAt: string | null = null,
 	modelChanged = false,
+	browser: Status["browser"] = "absent",
 ) {
 	await serveStatus(
 		page,
 		{
+			browser,
 			time_zone: timeZone,
 			secret_changed_at: secretChangedAt,
 			embedding_model_changed: modelChanged,
@@ -719,4 +722,38 @@ test("the System page says when this month's AI usage can't load", async ({
 		// After the query's 3 retries, about 7 seconds.
 		{ timeout: 15_000 },
 	);
+});
+
+test("the signed-in browser shows once it answers, with a notice when it stops", async ({
+	page,
+}) => {
+	const working = {
+		...OVERVIEW,
+		loops: OVERVIEW.loops.map((loop) => ({ ...loop, failing: false })),
+	};
+	await serveSystem(page, working);
+	await page.goto("/system");
+	await expect(page.getByText("Running for")).toBeVisible();
+	await expect(page.getByText("Signed-in browser")).toHaveCount(0);
+
+	await page.unrouteAll();
+	await serveSystem(page, working, "UTC", null, false, "ready");
+	await page.reload();
+	await expect(page.getByText("Signed-in browser")).toBeVisible();
+	await expect(page.getByText("Ready", { exact: true })).toBeVisible();
+	await expect(page.getByRole("region", { name: "Notices" })).not.toContainText(
+		"Signed-in browser",
+	);
+
+	await page.unrouteAll();
+	await serveSystem(page, working, "UTC", null, false, "unreachable");
+	await page.reload();
+	const notices = page.getByRole("region", { name: "Notices" });
+	await expect(notices).toContainText("Signed-in browser not reachable");
+	await expect(notices).toContainText("docker compose ps");
+	await expect(page.getByText("Not reachable", { exact: true })).toBeVisible();
+	await expectAccessibleInBothSchemes(page, {
+		include: "main",
+		screenshot: "system-browser-unreachable",
+	});
 });

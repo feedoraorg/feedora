@@ -35,6 +35,8 @@ export function status(fields: Partial<Status> = {}): Status {
 		embedding_model_changed: false,
 		// No text model: the Suggest topics row stays hidden.
 		topic_suggestions: null,
+		// No browser container: nothing of it shows.
+		browser: "absent",
 		...fields,
 	};
 }

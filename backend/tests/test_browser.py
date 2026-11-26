@@ -1,0 +1,323 @@
+import asyncio
+import json
+import sqlite3
+
+import httpx2
+import pytest
+
+from feedora.browser import webdriver
+from feedora.browser.webdriver import Availability, Browser, BrowserError
+from feedora.core.config import ConfigError, load_config
+
+PUBLIC_URL = {"FEEDORA_PUBLIC_URL": "https://feedora.example.com"}
+
+
+class FakeDriver:
+    """A chromedriver answering the commands Feedora sends."""
+
+    def __init__(self) -> None:
+        self.ready = True
+        self.down = False
+        self.requests: list[tuple[str, str, dict | None]] = []
+        self.sessions: set[str] = set()
+        self.page = "<html><body><p>Read</p></body></html>"
+        self._next = 0
+
+    def new_session(self) -> dict:
+        """The capabilities of the first session asked."""
+        body = next(b for m, p, b in self.requests if p == "/session")
+        assert body is not None
+        return body["capabilities"]["alwaysMatch"]
+
+    def handler(self, request: httpx2.Request) -> httpx2.Response:
+        if self.down:
+            raise httpx2.ConnectError("refused", request=request)
+        body = json.loads(request.content) if request.content else None
+        path = request.url.path
+        self.requests.append((request.method, path, body))
+        if path == "/status":
+            return _value({"ready": self.ready, "message": ""})
+        if request.method == "POST" and path == "/session":
+            self._next += 1
+            session = f"s{self._next}"
+            self.sessions.add(session)
+            return _value({"sessionId": session, "capabilities": {}})
+        session = path.split("/")[2]
+        if session not in self.sessions:
+            return httpx2.Response(
+                404, json={"value": {"error": "invalid session id", "message": ""}}
+            )
+        rest = path.removeprefix(f"/session/{session}")
+        if request.method == "DELETE" and rest == "":
+            self.sessions.discard(session)
+            return _value(None)
+        if rest == "/url":
+            return _value(None if request.method == "POST" else "https://example.com/")
+        if rest == "/source":
+            return _value(self.page)
+        if rest == "/goog/cdp/execute":
+            return _value({})
+        return httpx2.Response(404, json={"value": {"error": "unknown command"}})
+
+
+def _value(value) -> httpx2.Response:
+    return httpx2.Response(200, json={"value": value})
+
+
+def _browser(driver: FakeDriver) -> Browser:
+    return Browser(
+        "http://browser:4444", transport=httpx2.MockTransport(driver.handler)
+    )
+
+
+def _stored_session(db) -> str | None:
+    row = db.execute(
+        "SELECT value_json FROM settings WHERE user_id IS NULL AND key = ?",
+        (webdriver.SESSION_KEY,),
+    ).fetchone()
+    return None if row is None else json.loads(row[0])
+
+
+def test_absent_until_it_answers_then_unreachable_when_it_stops():
+    driver = FakeDriver()
+    driver.down = True
+    browser = _browser(driver)
+
+    async def run():
+        seen = [await browser.check()]
+        driver.down = False
+        seen.append(await browser.check())
+        driver.down = True
+        seen.append(await browser.check())
+        driver.down = False
+        driver.ready = False
+        seen.append(await browser.check())
+        driver.ready = True
+        seen.append(await browser.check())
+        await browser.aclose()
+        return seen
+
+    assert asyncio.run(run()) == [
+        Availability.ABSENT,
+        Availability.READY,
+        Availability.UNREACHABLE,
+        Availability.UNREACHABLE,
+        Availability.READY,
+    ]
+
+
+def test_a_session_opens_on_the_profile_and_ends(run):
+    driver = FakeDriver()
+    browser = _browser(driver)
+
+    async def body(db, headers):
+        async with browser.session(db) as session:
+            stored = _stored_session(db)
+            await session.navigate("https://example.com/")
+            page = await session.source()
+            address = await session.current_url()
+        await browser.aclose()
+        return stored, page, address, _stored_session(db)
+
+    stored, page, address, after = run(body)
+    assert stored == "s1"
+    assert "<p>Read</p>" in page
+    assert address == "https://example.com/"
+    assert after is None
+    assert driver.sessions == set()
+    options = driver.new_session()
+    chrome = options["goog:chromeOptions"]
+    assert "--user-data-dir=/profile" in chrome["args"]
+    assert "--headless=new" in chrome["args"]
+    assert chrome["prefs"] == {"profile.managed_default_content_settings.images": 2}
+    assert options["timeouts"] == {"pageLoad": 30000}
+
+
+def test_a_visible_session_shows_images(run):
+    driver = FakeDriver()
+    browser = _browser(driver)
+
+    async def body(db, headers):
+        async with browser.session(db, headless=False, images=True, window=(1280, 800)):
+            pass
+        await browser.aclose()
+
+    run(body)
+    chrome = driver.new_session()["goog:chromeOptions"]
+    assert "--headless=new" not in chrome["args"]
+    assert "--window-size=1280,800" in chrome["args"]
+    assert "prefs" not in chrome
+
+
+def test_one_session_at_a_time(run):
+    driver = FakeDriver()
+    browser = _browser(driver)
+    order = []
+    waited = []
+
+    async def use(db, name):
+        async with browser.session(db, on_wait=lambda: waited.append(name)):
+            order.append(f"{name} open {len(driver.sessions)}")
+            await asyncio.sleep(0.01)
+        order.append(f"{name} closed")
+
+    async def body(db, headers):
+        await asyncio.gather(use(db, "first"), use(db, "second"))
+        await browser.aclose()
+
+    run(body)
+    assert order == ["first open 1", "first closed", "second open 1", "second closed"]
+    assert waited == ["second"]
+
+
+def test_the_session_ends_when_its_user_fails(run):
+    driver = FakeDriver()
+    browser = _browser(driver)
+
+    async def body(db, headers):
+        with pytest.raises(RuntimeError):
+            async with browser.session(db):
+                raise RuntimeError("page check failed")
+        await browser.aclose()
+        return _stored_session(db)
+
+    assert run(body) is None
+    assert driver.sessions == set()
+
+
+def test_a_session_left_by_a_restart_is_ended_when_the_browser_answers(run):
+    driver = FakeDriver()
+    driver.sessions.add("left")
+    browser = _browser(driver)
+
+    async def body(db, headers):
+        db.execute(
+            "INSERT INTO settings (user_id, key, value_json) VALUES (NULL, ?, ?)",
+            (webdriver.SESSION_KEY, json.dumps("left")),
+        )
+        watch = asyncio.create_task(browser.watch(db))
+        while driver.sessions:
+            await asyncio.sleep(0.01)
+        watch.cancel()
+        await browser.aclose()
+        return _stored_session(db)
+
+    assert run(body) is None
+    assert ("DELETE", "/session/left", None) in driver.requests
+
+
+def test_a_refused_command_raises(run):
+    driver = FakeDriver()
+    browser = _browser(driver)
+
+    async def body(db, headers):
+        async with browser.session(db) as session:
+            driver.sessions.clear()
+            with pytest.raises(BrowserError, match="no such session"):
+                await session.source()
+        await browser.aclose()
+
+    run(body)
+
+
+def test_an_answer_that_is_not_webdriver_raises():
+    def handler(request):
+        return httpx2.Response(502, text="Bad gateway")
+
+    browser = Browser("http://browser:4444", transport=httpx2.MockTransport(handler))
+
+    async def run():
+        with pytest.raises(BrowserError, match="502"):
+            await browser.call("GET", "/status")
+        await browser.aclose()
+
+    asyncio.run(run())
+
+
+def test_browser_url_defaults_to_the_compose_service():
+    assert load_config(PUBLIC_URL).browser_url == "http://browser:4444"
+
+
+def test_browser_url_can_be_changed():
+    env = {**PUBLIC_URL, "FEEDORA_BROWSER_URL": " http://localhost:9515/ "}
+    assert load_config(env).browser_url == "http://localhost:9515"
+
+
+@pytest.mark.parametrize("value", ["browser:4444", "ftp://browser", "http://"])
+def test_invalid_browser_url(value):
+    with pytest.raises(ConfigError, match="FEEDORA_BROWSER_URL"):
+        load_config({**PUBLIC_URL, "FEEDORA_BROWSER_URL": value})
+
+
+def test_a_session_whose_end_failed_is_ended_before_the_next(run):
+    driver = FakeDriver()
+    browser = _browser(driver)
+
+    async def body(db, headers):
+        async with browser.session(db):
+            driver.down = True
+        stored = _stored_session(db)
+        driver.down = False
+        async with browser.session(db):
+            open_then = set(driver.sessions)
+        await browser.aclose()
+        return stored, open_then, _stored_session(db)
+
+    stored, open_then, after = run(body)
+    assert stored == "s1"
+    assert open_then == {"s2"}
+    assert after is None
+    assert driver.sessions == set()
+
+
+def test_a_cancelled_user_still_ends_its_session(run):
+    driver = FakeDriver()
+    browser = _browser(driver)
+    opened = asyncio.Event()
+
+    async def use(db):
+        async with browser.session(db):
+            opened.set()
+            await asyncio.sleep(10)
+
+    async def body(db, headers):
+        task = asyncio.create_task(use(db))
+        await opened.wait()
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        # The shielded end finishes on its own.
+        while driver.sessions:
+            await asyncio.sleep(0.01)
+        await browser.aclose()
+        return _stored_session(db)
+
+    assert run(body) is None
+
+
+def test_checks_go_on_after_an_unexpected_error(run, monkeypatch, caplog):
+    driver = FakeDriver()
+    browser = _browser(driver)
+    monkeypatch.setattr(webdriver, "CHECK_INTERVAL", 0.01)
+    checks = []
+
+    def locked(writer):
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(webdriver, "_forget_session", locked)
+
+    async def body(db, headers):
+        db.execute(
+            "INSERT INTO settings (user_id, key, value_json) VALUES (NULL, ?, ?)",
+            (webdriver.SESSION_KEY, json.dumps("gone")),
+        )
+        watch = asyncio.create_task(browser.watch(db))
+        while len([r for r in driver.requests if r[1] == "/status"]) < 3:
+            await asyncio.sleep(0.01)
+        checks.append(watch.done())
+        watch.cancel()
+        await browser.aclose()
+
+    run(body)
+    assert checks == [False]
+    assert "Checking the signed-in browser failed" in caplog.text

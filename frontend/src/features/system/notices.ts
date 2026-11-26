@@ -58,7 +58,11 @@ export function timeZoneDiffers(
 export function systemNeedsAttention(
 	status: Pick<
 		Status,
-		"jobs" | "time_zone" | "secret_changed_at" | "embedding_model_changed"
+		| "jobs"
+		| "time_zone"
+		| "secret_changed_at"
+		| "embedding_model_changed"
+		| "browser"
 	>,
 	deviceZone: string,
 	now: number,
@@ -67,6 +71,7 @@ export function systemNeedsAttention(
 		status.jobs.some((job) => job.failing) ||
 		status.secret_changed_at !== null ||
 		status.embedding_model_changed ||
+		status.browser === "unreachable" ||
 		timeZoneDiffers(status.time_zone, deviceZone, now)
 	);
 }

@@ -28,7 +28,11 @@ describe("timeZoneDiffers", () => {
 
 describe("systemNeedsAttention", () => {
 	const job = { name: "fetch", backlog: 0, failing: false };
-	const kept = { secret_changed_at: null, embedding_model_changed: false };
+	const kept = {
+		secret_changed_at: null,
+		embedding_model_changed: false,
+		browser: "absent" as const,
+	};
 
 	it("is false while every loop works and the zones match", () => {
 		const status = { jobs: [job], time_zone: "UTC", ...kept };
@@ -55,6 +59,7 @@ describe("systemNeedsAttention", () => {
 			time_zone: "UTC",
 			secret_changed_at: "2026-11-10T18:00:00Z",
 			embedding_model_changed: false,
+			browser: "absent" as const,
 		};
 		expect(systemNeedsAttention(status, "UTC", WINTER)).toBe(true);
 	});
@@ -65,7 +70,22 @@ describe("systemNeedsAttention", () => {
 			time_zone: "UTC",
 			secret_changed_at: null,
 			embedding_model_changed: true,
+			browser: "absent" as const,
 		};
 		expect(systemNeedsAttention(status, "UTC", WINTER)).toBe(true);
+	});
+
+	it("is true when the signed-in browser stopped answering, not while absent", () => {
+		const status = { jobs: [job], time_zone: "UTC", ...kept };
+		expect(
+			systemNeedsAttention(
+				{ ...status, browser: "unreachable" },
+				"UTC",
+				WINTER,
+			),
+		).toBe(true);
+		expect(
+			systemNeedsAttention({ ...status, browser: "ready" }, "UTC", WINTER),
+		).toBe(false);
 	});
 });

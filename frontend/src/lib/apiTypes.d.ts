@@ -64,6 +64,8 @@ export type AutoSummaryPause = {
 	detail: string;
 };
 
+export type Availability = "absent" | "ready" | "unreachable";
+
 export type CallError = {
 	code: string;
 	detail: string;
@@ -825,6 +827,7 @@ export type Status = {
 	secret_changed_at: string | null;
 	embedding_model_changed: boolean;
 	topic_suggestions: number | null;
+	browser: Availability;
 };
 
 export type Story = {

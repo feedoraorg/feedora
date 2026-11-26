@@ -19,6 +19,8 @@ LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")
 NO_FALLBACK = "off"
 # The shortest FEEDORA_SECRET_KEY, or content of /data/secret.key.
 SECRET_MIN_LENGTH = 32
+# The signed-in browser's WebDriver address, as compose.yaml names its service.
+DEFAULT_BROWSER_URL = "http://browser:4444"
 
 
 class ConfigError(Exception):
@@ -42,6 +44,9 @@ class Config:
     fallback_user_agent: str | None = DEFAULT_FALLBACK_USER_AGENT
     # The folder of another embedding model; None: the built-in one.
     embedding_model: Path | None = None
+    # The signed-in browser's WebDriver address; its block in compose.yaml
+    # needs no change.
+    browser_url: str = DEFAULT_BROWSER_URL
 
 
 def load_config(env: Mapping[str, str]) -> Config:
@@ -59,7 +64,19 @@ def load_config(env: Mapping[str, str]) -> Config:
         embedding_model=_embedding_model(
             env.get("FEEDORA_EMBEDDING_MODEL", "").strip()
         ),
+        browser_url=_browser_url(env.get("FEEDORA_BROWSER_URL", "").strip()),
     )
+
+
+def _browser_url(value: str) -> str:
+    if not value:
+        return DEFAULT_BROWSER_URL
+    if origin_of(value) is None:
+        raise ConfigError(
+            "FEEDORA_BROWSER_URL must be an http(s) address,"
+            f" such as {DEFAULT_BROWSER_URL}"
+        )
+    return value.rstrip("/")
 
 
 def _public_url(value: str) -> str | None:

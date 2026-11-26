@@ -11,6 +11,7 @@ from pydantic import BaseModel
 
 from feedora.ai.secrets import secret_changed_at
 from feedora.auth.sessions import Session, require_session
+from feedora.browser.webdriver import Availability
 from feedora.core.settings import app_time_zone
 from feedora.digests.routes import unread_digests
 from feedora.items import counts
@@ -55,6 +56,9 @@ class Status(BaseModel):
     # The pending topic suggestions, for the sidebar's Suggest topics row;
     # null while no text model is set up, which hides the row.
     topic_suggestions: int | None
+    # The signed-in browser: absent hides it everywhere, unreachable is a
+    # System page notice.
+    browser: Availability
 
 
 @router.get("/status")
@@ -85,6 +89,7 @@ async def status(
         secret_changed_at=changed,
         embedding_model_changed=request.app.state.embeddings.paused,
         topic_suggestions=suggestions,
+        browser=request.app.state.browser.availability,
     )
 
 

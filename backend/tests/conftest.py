@@ -5,6 +5,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
+import httpx2
 import numpy as np
 import pytest
 from starlette.datastructures import Headers
@@ -14,6 +15,7 @@ from feedora.app import create_app
 from feedora.auth.accounts import create_account
 from feedora.auth.passwords import hash_password
 from feedora.auth.sessions import COOKIE_NAME, create_session
+from feedora.browser import webdriver
 from feedora.core import http
 from feedora.core.config import load_config
 from feedora.core.db import transaction
@@ -55,6 +57,24 @@ class _NoEmbedding:
 
     async def run_pass(self) -> Pass:
         return Pass()
+
+
+class _NoBrowser(webdriver.Browser):
+    """The app's signed-in browser in tests: nothing answers, as without its
+    container. test_browser.py drives a fake chromedriver."""
+
+    def __init__(self, url: str) -> None:
+        super().__init__(url, transport=_NoBrowserTransport())
+
+
+class _NoBrowserTransport(httpx2.AsyncBaseTransport):
+    async def handle_async_request(self, request):
+        raise httpx2.ConnectError("No browser in tests", request=request)
+
+
+@pytest.fixture(autouse=True)
+def no_browser(monkeypatch):
+    monkeypatch.setattr(app_module, "Browser", _NoBrowser)
 
 
 @pytest.fixture(autouse=True)

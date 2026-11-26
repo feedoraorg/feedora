@@ -1,5 +1,7 @@
 """The FastAPI app."""
 
+import asyncio
+import contextlib
 import logging
 import math
 import os
@@ -38,6 +40,7 @@ from feedora.auth import account, login, setup
 from feedora.auth.limiter import LoginLimiter
 from feedora.auth.origin import check_origin
 from feedora.auth.sessions import RenewSessionCookie, require_session
+from feedora.browser.webdriver import Browser
 from feedora.core import problems, settings
 from feedora.core.config import Config, load_config
 from feedora.core.db import DatabaseError, start_database
@@ -236,6 +239,8 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
     app.state.fetcher = Fetcher(
         fallback_user_agent=app.state.config.fallback_user_agent
     )
+    # The signed-in browser, checked in the background: nothing waits on it.
+    app.state.browser = Browser(app.state.config.browser_url)
     # AI providers, which may be on the home network.
     app.state.ai_client = AiClient()
     # Discussion threads awaiting the reader's go-ahead for a big call.
@@ -300,11 +305,17 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
     )
     app.state.jobs.add(settings.AUDIO_JOB, AudioLoop(app.state).run_pass)
     app.state.jobs.start()
+    browser_watch = asyncio.create_task(app.state.browser.watch(app.state.db.writer))
     try:
         yield
     finally:
         # Before the WAL checkpoint, so no loop writes to a closing database.
         await app.state.jobs.stop()
+        browser_watch.cancel()
+        # It logs its own errors; none stops the shutdown.
+        with contextlib.suppress(asyncio.CancelledError, Exception):
+            await browser_watch
+        await app.state.browser.aclose()
         await app.state.fetcher.aclose()
         await app.state.ai_client.aclose()
         app.state.db.close()

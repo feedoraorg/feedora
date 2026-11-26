@@ -75,6 +75,23 @@ export function SystemPage({ header }: { header: PageHeader }) {
 				{status && (
 					<VersionGroup version={status.version} startedAt={data?.started_at} />
 				)}
+				{status && status.browser !== "absent" && (
+					<Group>
+						<Row label={t("system.browser")}>
+							{() => (
+								<span
+									className={
+										status.browser === "unreachable" ? styles.bad : styles.value
+									}
+								>
+									{status.browser === "ready"
+										? t("system.browser.ready")
+										: t("system.browser.unreachable")}
+								</span>
+							)}
+						</Row>
+					</Group>
+				)}
 				{data && timeZone && (
 					<ProblemsGroup problems={data.problems} timeZone={timeZone} />
 				)}
@@ -126,6 +143,7 @@ function Notices({ status, loops }: { status: Status; loops?: Loop[] }) {
 	const zoneDiffers = timeZoneDiffers(status.time_zone, device, now);
 	const secretChanged = status.secret_changed_at;
 	const modelChanged = status.embedding_model_changed;
+	const browserLost = status.browser === "unreachable";
 	const failing = status.jobs.filter((job) => job.failing);
 	const unfetched = (useSources().data ?? []).filter((source) =>
 		isUnfetched(sourceState(source, now)),
@@ -134,6 +152,7 @@ function Notices({ status, loops }: { status: Status; loops?: Loop[] }) {
 		!zoneDiffers &&
 		!secretChanged &&
 		!modelChanged &&
+		!browserLost &&
 		failing.length === 0 &&
 		unfetched.length === 0
 	)
@@ -166,6 +185,12 @@ function Notices({ status, loops }: { status: Status; loops?: Loop[] }) {
 					<pre className={styles.command}>
 						<code>docker exec -it feedora feedora reset-embeddings</code>
 					</pre>
+				</div>
+			)}
+			{browserLost && (
+				<div className={styles.item}>
+					<p className={styles.name}>{t("system.browserLost")}</p>
+					<p className={styles.detail}>{t("system.browserLostHelp")}</p>
 				</div>
 			)}
 			{secretChanged && (

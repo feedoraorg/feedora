@@ -1,0 +1,268 @@
+"""The signed-in browser's WebDriver client (architecture §7.6).
+
+The W3C WebDriver protocol is plain HTTP and JSON, so chromedriver is called
+with httpx2, without the Selenium library. One session is open at a time: the
+browser's profile can't be opened twice. Feedora only drives the browser
+through the commands below, and never reads its cookies or storage.
+"""
+
+import asyncio
+import contextlib
+import json
+import logging
+import sqlite3
+from collections.abc import AsyncGenerator, Callable
+from enum import StrEnum
+from typing import Any
+
+import httpx2
+
+from feedora.core.db import transaction
+
+log = logging.getLogger(__name__)
+
+# How often the browser's availability is checked.
+CHECK_INTERVAL = 300.0
+# chromedriver answers its status at once; a new session starts Chromium.
+STATUS_TIMEOUT = 5.0
+COMMAND_TIMEOUT = 60.0
+# The profile, in the browser's own volume (browser/Dockerfile).
+PROFILE = "/profile"
+# The instance setting that holds the open session's id, so that a session left
+# behind by a restart is ended at the next start.
+SESSION_KEY = "browser_session"
+
+
+class Availability(StrEnum):
+    # Nothing has answered since Feedora started: nothing of it shows.
+    ABSENT = "absent"
+    READY = "ready"
+    # It answered before and stopped: the System page says so.
+    UNREACHABLE = "unreachable"
+
+
+class BrowserError(Exception):
+    """The browser didn't answer, or refused a command."""
+
+
+class SessionGone(BrowserError):
+    """The session named no longer exists."""
+
+
+class Session:
+    """An open WebDriver session; `Browser.session` opens and ends it."""
+
+    def __init__(self, browser: "Browser", session_id: str) -> None:
+        self._browser = browser
+        self.id = session_id
+
+    async def navigate(self, url: str) -> None:
+        """Opens `url` as it is: the caller checks it with the SSRF guard first,
+        and the page's address after it (architecture §7.6)."""
+        await self._command("POST", "/url", {"url": url})
+
+    async def current_url(self) -> str:
+        return _text(await self._command("GET", "/url"))
+
+    async def source(self) -> str:
+        return _text(await self._command("GET", "/source"))
+
+    async def cdp(self, command: str, params: dict[str, Any]) -> Any:
+        """A Chrome DevTools command, through chromedriver's own endpoint."""
+        return await self._command(
+            "POST", "/goog/cdp/execute", {"cmd": command, "params": params}
+        )
+
+    async def _command(
+        self, method: str, path: str, body: dict[str, Any] | None = None
+    ) -> Any:
+        return await self._browser.call(method, f"/session/{self.id}{path}", body)
+
+
+class Browser:
+    def __init__(
+        self,
+        url: str,
+        transport: httpx2.AsyncBaseTransport | None = None,
+    ) -> None:
+        self.url = url.rstrip("/")
+        self.availability = Availability.ABSENT
+        # One session at a time, whatever opens it.
+        self.lock = asyncio.Lock()
+        self._client = httpx2.AsyncClient(
+            timeout=httpx2.Timeout(COMMAND_TIMEOUT, connect=STATUS_TIMEOUT),
+            follow_redirects=False,
+            # On the compose network: never through an outbound proxy.
+            trust_env=False,
+            transport=transport,
+        )
+
+    async def aclose(self) -> None:
+        await self._client.aclose()
+
+    async def check(self) -> Availability:
+        """Asks chromedriver whether it can open a session."""
+        try:
+            value = await self.call("GET", "/status", timeout=STATUS_TIMEOUT)
+            ready = isinstance(value, dict) and value.get("ready") is True
+        except BrowserError:
+            ready = False
+        if ready:
+            if self.availability is not Availability.READY:
+                log.info("The signed-in browser is ready")
+            self.availability = Availability.READY
+        elif self.availability is Availability.READY:
+            log.warning("The signed-in browser stopped answering")
+            self.availability = Availability.UNREACHABLE
+        return self.availability
+
+    async def watch(self, writer: sqlite3.Connection) -> None:
+        """Checks the browser now and every `CHECK_INTERVAL`; while it answers,
+        ends a session a restart or a lost answer left open."""
+        while True:
+            try:
+                if await self.check() is Availability.READY and not self.lock.locked():
+                    async with self.lock:
+                        await self._end_left_behind(writer)
+            except Exception:
+                log.exception("Checking the signed-in browser failed")
+            await asyncio.sleep(CHECK_INTERVAL)
+
+    async def _end_left_behind(self, writer: sqlite3.Connection) -> None:
+        """Ends the session whose id is stored, if any; called under the lock.
+        A session that is already gone counts as ended."""
+        row = writer.execute(
+            "SELECT value_json FROM settings WHERE user_id IS NULL AND key = ?",
+            (SESSION_KEY,),
+        ).fetchone()
+        if row is None:
+            return
+        with contextlib.suppress(SessionGone):
+            await self.call("DELETE", f"/session/{json.loads(row[0])}")
+        _forget_session(writer)
+
+    @contextlib.asynccontextmanager
+    async def session(
+        self,
+        writer: sqlite3.Connection,
+        *,
+        headless: bool = True,
+        images: bool = False,
+        window: tuple[int, int] = (1280, 1600),
+        page_load_timeout: float = 30.0,
+        on_wait: Callable[[], None] | None = None,
+    ) -> AsyncGenerator[Session]:
+        """Opens a session on the profile, waiting for any other one to end, and
+        ends it on the way out. `on_wait` is called when it has to wait.
+
+        Opening and ending run to their end even when the caller is cancelled:
+        a session left open would keep the profile from every later one. Its id
+        is stored while it is open, so one that still escapes is ended by the
+        next session or the next check."""
+        if self.lock.locked() and on_wait is not None:
+            on_wait()
+        async with self.lock:
+            await self._end_left_behind(writer)
+            capabilities = _capabilities(headless, images, window, page_load_timeout)
+            session_id = await asyncio.shield(
+                asyncio.ensure_future(self._open(writer, capabilities))
+            )
+            try:
+                yield Session(self, session_id)
+            finally:
+                await asyncio.shield(
+                    asyncio.ensure_future(self._end(writer, session_id))
+                )
+
+    async def _open(self, writer: sqlite3.Connection, capabilities: dict) -> str:
+        value = await self.call("POST", "/session", capabilities)
+        session_id = value.get("sessionId") if isinstance(value, dict) else None
+        if not isinstance(session_id, str) or not session_id:
+            raise BrowserError("The browser opened no session")
+        _remember_session(writer, session_id)
+        return session_id
+
+    async def _end(self, writer: sqlite3.Connection, session_id: str) -> None:
+        try:
+            await self.call("DELETE", f"/session/{session_id}")
+        except SessionGone:
+            pass
+        except BrowserError as e:
+            # Its id stays stored: the next session or check ends it.
+            log.warning(
+                "The browser didn't end its session", extra={"fields": {"error": e}}
+            )
+            return
+        _forget_session(writer)
+
+    async def call(
+        self,
+        method: str,
+        path: str,
+        body: dict[str, Any] | None = None,
+        timeout: float = COMMAND_TIMEOUT,
+    ) -> Any:
+        """A WebDriver command; returns its `value`."""
+        try:
+            response = await self._client.request(
+                method,
+                f"{self.url}{path}",
+                json=body if method == "POST" else None,
+                timeout=timeout,
+            )
+        except httpx2.HTTPError as e:
+            raise BrowserError(f"The browser didn't answer: {type(e).__name__}") from e
+        try:
+            value = response.json()["value"]
+        except (ValueError, KeyError, TypeError) as e:
+            raise BrowserError(f"The browser answered {response.status_code}") from e
+        if response.status_code >= 400:
+            error = value.get("error") if isinstance(value, dict) else None
+            if error == "invalid session id":
+                raise SessionGone("The browser has no such session")
+            raise BrowserError(f"The browser refused: {error or response.status_code}")
+        return value
+
+
+def _capabilities(
+    headless: bool, images: bool, window: tuple[int, int], page_load_timeout: float
+) -> dict[str, Any]:
+    args = [f"--user-data-dir={PROFILE}", f"--window-size={window[0]},{window[1]}"]
+    if headless:
+        args.append("--headless=new")
+    options: dict[str, Any] = {"args": args}
+    if not images:
+        options["prefs"] = {"profile.managed_default_content_settings.images": 2}
+    return {
+        "capabilities": {
+            "alwaysMatch": {
+                "browserName": "chrome",
+                "pageLoadStrategy": "normal",
+                "timeouts": {"pageLoad": int(page_load_timeout * 1000)},
+                "goog:chromeOptions": options,
+            }
+        }
+    }
+
+
+def _text(value: Any) -> str:
+    if not isinstance(value, str):
+        raise BrowserError("The browser gave no text")
+    return value
+
+
+def _remember_session(writer: sqlite3.Connection, session_id: str) -> None:
+    with transaction(writer):
+        writer.execute(
+            "INSERT INTO settings (user_id, key, value_json) VALUES (NULL, ?, ?)"
+            " ON CONFLICT (ifnull(user_id, 0), key)"
+            " DO UPDATE SET value_json = excluded.value_json",
+            (SESSION_KEY, json.dumps(session_id)),
+        )
+
+
+def _forget_session(writer: sqlite3.Connection) -> None:
+    with transaction(writer):
+        writer.execute(
+            "DELETE FROM settings WHERE user_id IS NULL AND key = ?", (SESSION_KEY,)
+        )
