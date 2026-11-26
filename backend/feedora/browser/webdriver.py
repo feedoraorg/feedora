@@ -278,9 +278,15 @@ def _capabilities(
     # Never headless: sites such as Reddit answer headless Chrome with a block
     # page. Every session is a window on the image's screen.
     args = [f"--user-data-dir={PROFILE}", f"--window-size={window[0]},{window[1]}"]
-    options: dict[str, Any] = {"args": args}
     if not images:
-        options["prefs"] = {"profile.managed_default_content_settings.images": 2}
+        # A switch, for this session alone: a preference would be saved in
+        # the profile and block images in the sign-in window too.
+        args.append("--blink-settings=imagesEnabled=false")
+    # Images allowed in the profile, undoing a block an earlier version saved.
+    options: dict[str, Any] = {
+        "args": args,
+        "prefs": {"profile.managed_default_content_settings.images": 1},
+    }
     return {
         "capabilities": {
             "alwaysMatch": {

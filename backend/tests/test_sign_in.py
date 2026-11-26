@@ -103,7 +103,8 @@ def test_a_sign_in_shows_the_window_until_done(db):
     options = driver.new_session()["goog:chromeOptions"]
     assert "--headless=new" not in options["args"]
     assert "--window-size=1280,800" in options["args"]
-    assert "prefs" not in options
+    assert options["prefs"] == {"profile.managed_default_content_settings.images": 1}
+    assert not any(arg.startswith("--blink-settings") for arg in options["args"])
     assert opened_urls(driver) == [SITE]
     assert driver.sessions == set()
     assert ended == [1]

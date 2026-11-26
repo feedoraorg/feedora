@@ -126,7 +126,7 @@ Then run `docker compose up -d` again. Nothing else needs to be set: Feedora fin
 Once it answers, Settings > Sources & filters > Signed-in browser opens a site in the browser's window, inside Feedora, to sign in there as on any site; press Done when signed in. The browser keeps the sign-ins in its `browser` volume; Feedora never sees or stores a password or a cookie. **Find articles with AI** then offers **Analyze with the browser** for a page that asks to sign in, and such a source is read through the browser at most once an hour. When a site signs you out, its sources say "Signed out: sign in again".
 
 - **Chromium's sandbox:** the block runs Chromium without its own sandbox, inside the container. To keep the sandbox, uncomment `security_opt` too, and save [`chromium.json`](chromium.json) from this repository beside `compose.yaml`.
-- **What it costs:** about 70 MB of memory at rest and up to about 500 MB while it reads a page, on an Intel N150; about 1 GB of disk for its image. The block caps it at 2.5 GB.
+- **What it costs:** about 180 MB of memory at rest and up to about 1 GB while it reads a page such as Reddit's, on an Intel N150; about 1 GB of disk for its image. The block caps it at 2.5 GB.
 - **Site rules:** a site's terms may forbid reading it with a program, even signed in; that is your choice for your own account. Facebook, Instagram and LinkedIn quickly block such browsers.
 
 ### Image tags

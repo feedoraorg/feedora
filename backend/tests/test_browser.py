@@ -143,7 +143,10 @@ def test_a_session_opens_on_the_profile_and_ends(run):
     # A window on the screen, never headless: Reddit blocks headless Chrome.
     assert not any(arg.startswith("--headless") for arg in chrome["args"])
     assert "--window-size=1280,800" in chrome["args"]
-    assert chrome["prefs"] == {"profile.managed_default_content_settings.images": 2}
+    # Images off for the session only: never saved in the profile, where the
+    # sign-in window would find them blocked.
+    assert "--blink-settings=imagesEnabled=false" in chrome["args"]
+    assert chrome["prefs"] == {"profile.managed_default_content_settings.images": 1}
     assert options["timeouts"] == {"pageLoad": 30000}
 
 
@@ -160,7 +163,8 @@ def test_a_visible_session_shows_images(run):
     chrome = driver.new_session()["goog:chromeOptions"]
     assert "--headless=new" not in chrome["args"]
     assert "--window-size=1280,800" in chrome["args"]
-    assert "prefs" not in chrome
+    assert "--blink-settings=imagesEnabled=false" not in chrome["args"]
+    assert chrome["prefs"] == {"profile.managed_default_content_settings.images": 1}
 
 
 def test_one_session_at_a_time(run):
