@@ -57,6 +57,7 @@ These optional environment variables configure the deployment; add the ones you 
 | `FEEDORA_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR` or `CRITICAL` |
 | `FEEDORA_FALLBACK_USER_AGENT` | a current Chrome on Windows | The browser User-Agent used for the sites that refuse feed readers; `off` to never use one |
 | `FEEDORA_EMBEDDING_MODEL` | unset: the built-in model | A folder holding another embedding model: `model.onnx`, `tokenizer.json` and a `feedora-model.toml` with the keys of the built-in one's |
+| `FEEDORA_BROWSER_URL` | `http://browser:4444` | The WebDriver address of the signed-in browser (Signed-in browser, below) |
 | `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY` | unset | An outbound proxy for all of Feedora's requests |
 
 Feedora asks every site as itself, `Feedora/<version>`. Some sites answer 403 to any client that is no browser, feed readers included. When a feed does, Feedora asks it once more with a browser's User-Agent and, if that works, keeps reading that source this way: its feed, and its articles on the same site, never another site. The System page says which sources are read as a browser. `FEEDORA_FALLBACK_USER_AGENT` sets another browser's User-Agent, and `off` makes Feedora ask as itself only; those sites then can't be added.
@@ -100,6 +101,33 @@ To check how well the Most relevant order ranks, print, for each of the last 8 w
 ```sh
 docker exec -it feedora feedora ranking-quality
 ```
+
+### Signed-in browser
+
+Some sites show their pages only to signed-in readers (Reddit, X), or build them in the browser. An optional second container, a Chromium that Feedora drives, reads them. To add it, uncomment the `browser` service and the `browser` volume in the repository's `compose.yaml`, or add them to yours:
+
+```yaml
+services:
+  browser:
+    image: ghcr.io/feedoraorg/feedora-browser:latest
+    container_name: feedora-browser
+    restart: unless-stopped
+    shm_size: 2g
+    mem_limit: 2.5g
+    volumes:
+      - browser:/profile
+
+volumes:
+  browser:
+```
+
+Then run `docker compose up -d` again. Nothing else needs to be set: Feedora finds it at `http://browser:4444` on the compose network, and neither of its ports is published. `FEEDORA_BROWSER_URL` points Feedora at another address.
+
+Once it answers, Settings > Sources & filters > Signed-in browser opens a site in the browser's window, inside Feedora, to sign in there as on any site; press Done when signed in. The browser keeps the sign-ins in its `browser` volume; Feedora never sees or stores a password or a cookie. **Find articles with AI** then offers **Analyze with the browser** for a page that asks to sign in, and such a source is read through the browser at most once an hour. When a site signs you out, its sources say "Signed out: sign in again".
+
+- **Chromium's sandbox:** the block runs Chromium without its own sandbox, inside the container. To keep the sandbox, uncomment `security_opt` too, and save [`chromium.json`](chromium.json) from this repository beside `compose.yaml`.
+- **What it costs:** about 70 MB of memory at rest and up to about 500 MB while it reads a page, on an Intel N150; about 1 GB of disk for its image. The block caps it at 2.5 GB.
+- **Site rules:** a site's terms may forbid reading it with a program, even signed in; that is your choice for your own account. Facebook, Instagram and LinkedIn quickly block such browsers.
 
 ### Image tags
 

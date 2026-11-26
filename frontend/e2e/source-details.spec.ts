@@ -255,6 +255,44 @@ test("Delete says what goes, then opens the stream", async ({ page }) => {
 	expect(requests).toEqual(["DELETE"]);
 });
 
+test("a source its site signed out says so, with Sign in", async ({
+	page,
+	isMobile,
+}) => {
+	await serveSource(
+		page,
+		source({
+			kind: "web",
+			url: "https://www.reddit.com/r/selfhosted/",
+			rules: {
+				model: "gpt-5",
+				written_at: "2026-11-02T10:00:00Z",
+				changed_since: null,
+				finds_fewer: false,
+				via_browser: true,
+				signed_out_since: "2026-11-20T10:00:00Z",
+			},
+		}),
+	);
+	await page.route("/api/browser/sign-in", (route) =>
+		route.fulfill({ json: { sign_in: null } }),
+	);
+	await page.goto("/source/2");
+	const notice = page.getByRole("region", { name: "Source problem" });
+	await expect(notice).toContainText("Signed out since");
+	if (!isMobile)
+		await expect(
+			page.getByRole("img", { name: "Signed out: sign in again" }),
+		).toBeVisible();
+	await expectAccessibleInBothSchemes(page, {
+		screenshot: isMobile ? "signed-out-phone" : "signed-out-desktop",
+	});
+	await notice.getByRole("button", { name: "Sign in" }).click();
+	await expect(page).toHaveURL(
+		`/sign-in?${new URLSearchParams({ url: "https://www.reddit.com/r/selfhosted/" })}`,
+	);
+});
+
 test("a source failing for 3 days says why, with Retry now", async ({
 	page,
 }) => {
@@ -360,6 +398,8 @@ test("a web page says where its rules come from and reads its articles' pages", 
 				written_at: "2026-11-02T10:00:00Z",
 				changed_since: null,
 				finds_fewer: false,
+				via_browser: false,
+				signed_out_since: null,
 			},
 		}),
 	);

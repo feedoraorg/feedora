@@ -1,6 +1,7 @@
 """Sources read through the signed-in browser (architecture §7.6)."""
 
 import asyncio
+import json
 from datetime import timedelta
 
 import httpx2
@@ -9,13 +10,14 @@ from starlette.datastructures import State
 from test_browser import FakeDriver
 from test_fetching import INTERVAL, NOW, Clock, Jitter, Site, World, items, source
 from test_login import _problem
-from test_web_sources import PAGE_URL, add_web, article, page
+from test_web_sources import ORIGIN, PAGE_URL, RULES, add_web, article, page
 
 from feedora.browser import pages, webdriver
 from feedora.browser.pages import read_page
 from feedora.browser.webdriver import Availability, Browser, BrowserError
-from feedora.core.db import db_time, start_database
+from feedora.core.db import db_time, start_database, transaction
 from feedora.core.http import BlockedAddress, Unreachable
+from feedora.sources import web
 from feedora.sources.fetching import FetchLoop, schedule_now
 
 LATER = db_time(NOW + timedelta(days=365))
@@ -427,3 +429,148 @@ def test_a_shorter_interval_never_ends_a_sites_pause(world):
     assert source(world.db, sibling)["next_fetch_at"] == db_time(
         NOW + timedelta(hours=1)
     )
+
+
+LOGIN_FORM = (
+    "<html><body><form><input name='user'><input type='password' name='p'>"
+    "<button>Log in</button></form></body></html>"
+)
+LOGIN_URL = "https://news.example.com/account/login"
+
+
+def signed_out_since(db, source_id: int) -> str | None:
+    return db.execute(
+        "SELECT signed_out_since FROM source_rules WHERE source_id = ?",
+        (source_id,),
+    ).fetchone()[0]
+
+
+@pytest.mark.parametrize("to_login", [False, True])
+def test_a_page_that_asks_to_sign_in_marks_the_source_signed_out(world, to_login):
+    source_id = add_browser_source(world.db, next_fetch_at=db_time(NOW))
+    driver = world.state.driver
+    if to_login:
+        # Sent to a login page, whose footer has links enough for a list.
+        driver.redirects[PAGE_URL] = LOGIN_URL
+        driver.pages[LOGIN_URL] = [
+            LOGIN_FORM.replace("</form>", "</form>" + LINKS_ONLY)
+        ]
+    else:
+        driver.pages[PAGE_URL] = [LOGIN_FORM]
+
+    run(world)
+
+    stored = source(world.db, source_id)
+    assert signed_out_since(world.db, source_id) == db_time(NOW)
+    assert items(world.db) == []
+    # Neither a failure nor an empty fetch: the page didn't change.
+    assert (stored["error_count"], stored["last_error"]) == (0, None)
+    assert stored["last_fetch_at"] == db_time(NOW)
+    assert stored["next_fetch_at"] == db_time(NOW + timedelta(hours=1, minutes=5))
+    assert world.db.execute(
+        "SELECT empty_fetches FROM source_rules WHERE source_id = ?", (source_id,)
+    ).fetchone() == (0,)
+
+    # Still signed out later: since the first time.
+    world.clock.now = NOW + timedelta(hours=2)
+    world.db.execute(
+        "UPDATE sources SET next_fetch_at = ? WHERE id = ?",
+        (db_time(world.clock.now), source_id),
+    )
+    run(world)
+    assert signed_out_since(world.db, source_id) == db_time(NOW)
+
+
+def test_a_fetch_with_articles_clears_signed_out(world):
+    source_id = add_browser_source(world.db, next_fetch_at=db_time(NOW))
+    world.db.execute(
+        "UPDATE source_rules SET signed_out_since = ? WHERE source_id = ?",
+        (db_time(NOW - timedelta(days=1)), source_id),
+    )
+    world.state.driver.pages[PAGE_URL] = [page(1).decode()]
+
+    run(world)
+
+    assert signed_out_since(world.db, source_id) is None
+    assert items(world.db) == [article(1)]
+
+
+def test_a_page_that_no_longer_asks_to_sign_in_clears_signed_out(world):
+    # Signed in again, on a page that lists nothing for now.
+    source_id = add_browser_source(world.db, next_fetch_at=db_time(NOW))
+    world.db.execute(
+        "UPDATE source_rules SET signed_out_since = ? WHERE source_id = ?",
+        (db_time(NOW - timedelta(days=1)), source_id),
+    )
+    world.state.driver.pages[PAGE_URL] = [LINKS_ONLY]
+
+    run(world)
+
+    assert signed_out_since(world.db, source_id) is None
+
+
+def test_signed_out_ends_an_earlier_failure(world):
+    # The browser was unreachable for days; back, the site signed it out.
+    source_id = add_browser_source(world.db, next_fetch_at=db_time(NOW))
+    world.db.execute(
+        "UPDATE sources SET error_count = 5, error_since = ?, last_error = 'down'"
+        " WHERE id = ?",
+        (db_time(NOW - timedelta(days=3)), source_id),
+    )
+    world.state.driver.pages[PAGE_URL] = [LOGIN_FORM]
+
+    run(world)
+
+    stored = source(world.db, source_id)
+    assert (stored["error_count"], stored["error_since"], stored["last_error"]) == (
+        0,
+        None,
+        None,
+    )
+    assert signed_out_since(world.db, source_id) == db_time(NOW)
+
+
+def test_a_login_page_with_a_bot_check_script_is_signed_out(world):
+    source_id = add_browser_source(world.db, next_fetch_at=db_time(NOW))
+    world.state.driver.redirects[PAGE_URL] = LOGIN_URL
+    world.state.driver.pages[LOGIN_URL] = [
+        LOGIN_FORM.replace(
+            "<body>",
+            "<head><script src='/cdn-cgi/challenge-platform/x.js'></script></head>"
+            "<body>",
+        )
+    ]
+
+    run(world)
+
+    assert signed_out_since(world.db, source_id) == db_time(NOW)
+    assert source(world.db, source_id)["error_count"] == 0
+
+
+def test_new_rules_end_signed_out(world):
+    source_id = add_browser_source(world.db, next_fetch_at=LATER)
+    world.db.execute(
+        "UPDATE source_rules SET signed_out_since = ? WHERE source_id = ?",
+        (db_time(NOW), source_id),
+    )
+
+    with transaction(world.db):
+        web.replace_rules(world.db, source_id, PAGE_URL, RULES, ORIGIN)
+
+    assert signed_out_since(world.db, source_id) is None
+
+
+def test_a_sources_row_says_since_when_it_is_signed_out(run, app, asgi_get):
+    async def body(db, headers):
+        source_id = add_browser_source(db, next_fetch_at=LATER)
+        db.execute(
+            "UPDATE source_rules SET signed_out_since = '2026-11-26T08:00:00Z'"
+            " WHERE source_id = ?",
+            (source_id,),
+        )
+        reply = await asgi_get(app, "/api/sources", headers)
+        return json.loads(reply.body)
+
+    [row] = run(body)
+    assert row["rules"]["via_browser"] is True
+    assert row["rules"]["signed_out_since"] == "2026-11-26T08:00:00Z"

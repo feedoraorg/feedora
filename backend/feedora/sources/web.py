@@ -46,7 +46,7 @@ from feedora.sources.kinds import (
 )
 from feedora.sources.rss import MAX_ENTRIES
 from feedora.sources.rules import Listing, PageTooLarge, RuleError, Rules
-from feedora.sources.skeleton import has_links
+from feedora.sources.skeleton import asks_for_a_password, has_links, login_address
 
 MAX_PAGES = 3
 # The page changed once this many fetches in a row found no article, the
@@ -161,6 +161,11 @@ class BotCheck(NotAFeed):
     where the rules found one before: the site is left alone a while."""
 
 
+class SignedOut(NotAFeed):
+    """The page read through the browser asked to sign in again: the site
+    signed the browser out (architecture §7.6)."""
+
+
 async def poll_browser(
     browser: Browser,
     writer: sqlite3.Connection,
@@ -170,7 +175,7 @@ async def poll_browser(
 ) -> Polled:
     """One fetch of a `web` source read through the signed-in browser
     (architecture §7.6): its first screen only, never its next pages. Raises
-    BotCheck, NotAFeed, FetchError or BrowserError."""
+    SignedOut, BotCheck, NotAFeed, FetchError or BrowserError."""
 
     async def shows(page: bytes) -> bool:
         return await on_parsing_thread(_finds, page, found, url)
@@ -199,10 +204,14 @@ def _finds(page: bytes, found: Rules, url: str) -> bool:
 def _read_shown(fetched: Fetched, found: Rules, url: str) -> Listing:
     """The articles of a page as the browser showed it. A page with none that
     loads a bot check, or holds too few links for any list, is a bot check:
-    a signed-in site shows that, or a page it built to stop the browser."""
+    a signed-in site shows that, or a page it built to stop the browser. A
+    login page, by its address or as a password field without a list, means
+    the browser was signed out (§11.9's two tests)."""
     tree = load_html(fetched.body)
     if tree is None:
         raise NotAFeed(f"{mask_url(url)} is not a web page")
+    if login_address(fetched.url) and asks_for_a_password(tree):
+        raise SignedOut("The site asked to sign in again")
     if challenge_page(tree):
         raise BotCheck("The site asked to check for a robot")
     try:
@@ -210,6 +219,8 @@ def _read_shown(fetched: Fetched, found: Rules, url: str) -> Listing:
     except (RuleError, PageTooLarge) as error:
         raise NotAFeed(f"{mask_url(url)} can't be read: {error}") from error
     if not listing.entries and not has_links(tree, fetched.url):
+        if asks_for_a_password(tree):
+            raise SignedOut("The site asked to sign in again")
         raise BotCheck(
             "The site showed no list: it may have asked to check for a robot"
         )
@@ -439,7 +450,7 @@ def replace_rules(
         "UPDATE source_rules SET rules_json = ?, pattern = ?, model = ?,"
         " prompt_hash = ?, created_at = ?, baseline_items = ?, empty_fetches = 0,"
         " empty_since = NULL, broken_since = NULL, low_fetches = 0,"
-        " via_browser = ? WHERE source_id = ?",
+        " via_browser = ?, signed_out_since = NULL WHERE source_id = ?",
         (
             found.to_json(),
             origin.pattern,

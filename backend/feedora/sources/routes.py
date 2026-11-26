@@ -114,6 +114,10 @@ class PageRules(BaseModel):
     # Whether the last fetches found far fewer articles than the rules did
     # when they were approved.
     finds_fewer: bool
+    # Read through the signed-in browser (v0.7), and since when its page asks
+    # to sign in again.
+    via_browser: bool
+    signed_out_since: str | None
 
 
 class Source(BaseModel):
@@ -565,7 +569,8 @@ def load_sources(
         " s.error_since, s.last_error,"
         " (SELECT max(a.first_seen_at) FROM item_sources a WHERE a.source_id = s.id),"
         " CASE WHEN s.icon IS NOT NULL THEN s.icon_fetched_at END,"
-        " r.model, r.created_at, r.broken_since, r.low_fetches"
+        " r.model, r.created_at, r.broken_since, r.low_fetches, r.via_browser,"
+        " r.signed_out_since"
         " FROM sources s LEFT JOIN source_rules r ON r.source_id = s.id"
         " WHERE :id IS NULL OR s.id = :id"
         f" ORDER BY {SOURCE_ORDER}",
@@ -591,6 +596,8 @@ def load_sources(
                 written_at=written_at,
                 changed_since=changed_since,
                 finds_fewer=low_fetches >= web.BROKEN_FETCHES,
+                via_browser=bool(via_browser),
+                signed_out_since=signed_out_since,
             )
             if model is not None
             else None,
@@ -613,6 +620,8 @@ def load_sources(
             written_at,
             changed_since,
             low_fetches,
+            via_browser,
+            signed_out_since,
         ) in rows
     ]
 

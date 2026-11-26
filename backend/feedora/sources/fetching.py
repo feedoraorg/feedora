@@ -249,6 +249,9 @@ class FetchLoop:
             polled = await self._poll(source, headers)
             if self._unchanged(source, rules):
                 self._answered(source, polled)
+        except web.SignedOut:
+            if self._unchanged(source, rules):
+                self._signed_out(source)
         except web.BotCheck as error:
             if self._unchanged(source, rules):
                 self._bot_check(source, str(error))
@@ -371,6 +374,13 @@ class FetchLoop:
             )
             if source.kind == web.NAME:
                 web.record(self._db, source.id, len(polled.feed.entries), now)
+            if source.via_browser:
+                # The page answered without asking to sign in: signed in again.
+                self._db.execute(
+                    "UPDATE source_rules SET signed_out_since = NULL"
+                    " WHERE source_id = ?",
+                    (source.id,),
+                )
         headers = fetched.headers
         etag, last_modified = source.etag, source.last_modified
         if status != 304:
@@ -428,6 +438,28 @@ class FetchLoop:
             "Source fetch failed",
             extra={"fields": {"source": source.id, "error": error, "errors": errors}},
         )
+
+    def _signed_out(self, source: _Due) -> None:
+        """A page read through the browser asked to sign in again: the source
+        says so from the first time, stores nothing, and isn't an empty fetch
+        nor a failure: an earlier failure ends, so the notice to sign in
+        shows. It is fetched again at its usual interval, and at once after a
+        sign-in to its site (browser/sign_in.py)."""
+        now = self._now()
+        delay = max(self._jittered(self._interval()), self._browser_floor())
+        with transaction(self._db):
+            self._db.execute(
+                "UPDATE source_rules SET signed_out_since ="
+                " coalesce(signed_out_since, ?) WHERE source_id = ?",
+                (db_time(now), source.id),
+            )
+            self._db.execute(
+                "UPDATE sources SET last_fetch_at = ?, next_fetch_at = ?,"
+                " error_count = 0, error_since = NULL, last_error = NULL"
+                " WHERE id = ?",
+                (db_time(now), db_time(now + min(delay, MAX_DELAY)), source.id),
+            )
+        log.info("Source signed out", extra={"fields": {"source": source.id}})
 
     def _bot_check(self, source: _Due, error: str) -> None:
         """Counts the failure, then leaves every source of the site read

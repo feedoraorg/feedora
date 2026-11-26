@@ -23,6 +23,9 @@ from feedora.items.storage import one_line
 from feedora.sources.kinds import is_web
 from feedora.sources.rules import PageTooLarge, base_url
 
+# The last path segment of a login page's address (architecture §11.9).
+LOGIN_PATHS = frozenset({"login", "signin", "sign-in", "sign_in", "log-in", "session"})
+
 MIN_LINKS = 5
 MAX_TEXT = 80
 MAX_VALUE = 40
@@ -223,6 +226,19 @@ def _path(path: str, query: str) -> str:
     if not query:
         return path or "/"
     return f"{path or '/'}?" + "&".join(_piece(p) for p in _PIECES.split(query))
+
+
+def asks_for_a_password(tree: HtmlElement) -> bool:
+    return any(
+        (field.get("type") or "").strip().lower() == "password"
+        for field in tree.iterfind(".//body//input")
+    )
+
+
+def login_address(url: str) -> bool:
+    """Whether the address is a login page's, by its path's last segment."""
+    last = urlsplit(url).path.rstrip("/").rpartition("/")[2].lower()
+    return last in LOGIN_PATHS
 
 
 def has_links(tree: HtmlElement, url: str) -> bool:

@@ -30,6 +30,8 @@ const WEB: Source = {
 		written_at: "2026-11-02T10:00:00Z",
 		changed_since: null,
 		finds_fewer: false,
+		via_browser: false,
+		signed_out_since: null,
 	},
 };
 
@@ -546,6 +548,8 @@ test("a page that changed is analyzed again for new rules", async ({
 			written_at: "2026-11-02T10:00:00Z",
 			changed_since: "2026-11-18T09:00:00Z",
 			finds_fewer: true,
+			via_browser: false,
+			signed_out_since: null,
 		},
 	};
 	const again = { ...FOUND, source_id: WEB.id };

@@ -30,11 +30,17 @@ export function sourceName(
 		: source.title;
 }
 
-export type SourceState = "failing" | "changed" | "paused" | "gone";
+export type SourceState =
+	| "failing"
+	| "signedOut"
+	| "changed"
+	| "paused"
+	| "gone";
 
 /** The state a source shows next to its name, if any, at time `now`.
     `changed`: its page answers, but the rules find no article on it any
-    more. */
+    more. `signedOut`: read through the signed-in browser, its page asks to
+    sign in again. */
 export function sourceState(
 	source: Pick<Source, "status" | "error_since" | "rules">,
 	now: number,
@@ -42,13 +48,14 @@ export function sourceState(
 	if (source.status !== "active") return source.status;
 	const since = source.error_since && Date.parse(source.error_since);
 	if (since && now - since >= WARNING_AFTER) return "failing";
+	if (source.rules?.signed_out_since) return "signedOut";
 	return source.rules?.changed_since ? "changed" : null;
 }
 
 /** Whether a source brings nothing until it is looked at: it can't be
-    fetched, or its page changed. */
+    fetched, its site signed the browser out, or its page changed. */
 export function isUnfetched(state: SourceState | null): boolean {
-	return state === "failing" || state === "changed";
+	return state === "failing" || state === "signedOut" || state === "changed";
 }
 
 /** For how many whole days every fetch of the source has failed. */
@@ -83,4 +90,15 @@ export function deleteSummary({
 			? count
 			: plural("sourceDetails.delete.starred", starred, { what: count });
 	return t("sourceDetails.delete.body", { what });
+}
+
+/** Where a signed-out source's Sign in opens: its page, or its site's home
+    when the address shown hides a password, which can't be opened. */
+export function signInUrl(url: string): string {
+	if (!url.includes(MASK)) return url;
+	try {
+		return `${new URL(url).origin}/`;
+	} catch {
+		return url;
+	}
 }

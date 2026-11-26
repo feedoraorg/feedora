@@ -517,6 +517,8 @@ export type PageRules = {
 	written_at: string;
 	changed_since: string | null;
 	finds_fewer: boolean;
+	via_browser: boolean;
+	signed_out_since: string | null;
 };
 
 export type PasswordChange = {

@@ -408,7 +408,13 @@ def test_a_source_tells_its_rules_and_whether_the_page_changed(run, app, asgi_ge
     assert by_kind["rss"] is None
     written_at = by_kind["web"].pop("written_at")
     assert written_at.endswith("Z")
-    assert by_kind["web"] == {"model": "m", "changed_since": None, "finds_fewer": False}
+    assert by_kind["web"] == {
+        "model": "m",
+        "changed_since": None,
+        "finds_fewer": False,
+        "via_browser": False,
+        "signed_out_since": None,
+    }
     [changed] = [s["rules"] for s in after if s["kind"] == "web"]
     assert (changed["changed_since"], changed["finds_fewer"]) == (db_time(NOW), True)
 

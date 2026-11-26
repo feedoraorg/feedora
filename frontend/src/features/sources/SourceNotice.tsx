@@ -1,5 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { useLocale } from "react-aria-components";
+import { navigate } from "../../app/router";
 import { api } from "../../lib/api";
 import type { Source } from "../../lib/apiTypes";
 import { plural, t } from "../../lib/i18n";
@@ -11,7 +12,7 @@ import { isNetworkError } from "../status/status";
 import { useStatus } from "../status/useStatus";
 import type { DetailsMode } from "./SourceDetails";
 import styles from "./SourceNotice.module.css";
-import { failingDays, sourceState } from "./sources";
+import { failingDays, signInUrl, sourceState } from "./sources";
 import { useSources } from "./useSources";
 
 export type SourceNoticeProps = {
@@ -21,6 +22,7 @@ export type SourceNoticeProps = {
 };
 
 /** Above a failing source's articles, its last error and Retry now; above
+    a signed-out one's, Sign in on its page; above
     those of a page that changed, Analyze again and Edit URL; above a gone
     one's, Edit URL and Delete. Nothing for the others. */
 export function SourceNotice({ source, onOpen }: SourceNoticeProps) {
@@ -57,6 +59,28 @@ export function SourceNotice({ source, onOpen }: SourceNoticeProps) {
 				</div>
 				<Button onPress={() => retry.mutate()} isPending={retry.isPending}>
 					{t("sourceNotice.retry")}
+				</Button>
+			</section>
+		);
+	}
+	if (state === "signedOut" && source.rules?.signed_out_since) {
+		return (
+			<section aria-label={t("sourceNotice.label")} className={styles.notice}>
+				<AlertIcon />
+				<div className={styles.text}>
+					<p className={styles.title}>
+						{t("sourceNotice.signedOut", {
+							date: formatDay(source.rules.signed_out_since, timeZone, locale),
+						})}
+					</p>
+				</div>
+				<Button
+					variant="primary"
+					onPress={() =>
+						navigate({ view: "signIn", url: signInUrl(source.url) })
+					}
+				>
+					{t("sourceNotice.signIn")}
 				</Button>
 			</section>
 		);

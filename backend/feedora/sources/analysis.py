@@ -15,7 +15,6 @@ from contextlib import aclosing
 from dataclasses import fields
 from datetime import datetime
 from typing import Literal
-from urllib.parse import urlsplit
 
 from lxml.html import HtmlElement
 from pydantic import BaseModel
@@ -49,10 +48,16 @@ from feedora.items.storage import Entry
 from feedora.sources.discovery import Checked, Feed, checked, sources_of
 from feedora.sources.rss import untitled
 from feedora.sources.rules import PageTooLarge, Rules
-from feedora.sources.skeleton import NeedsBrowser, Skeleton, shown_address, skeleton
+from feedora.sources.skeleton import (
+    NeedsBrowser,
+    Skeleton,
+    asks_for_a_password,
+    login_address,
+    shown_address,
+    skeleton,
+)
 from feedora.sources.web import page_rules
 
-LOGIN_PATHS = frozenset({"login", "signin", "sign-in", "sign_in", "log-in", "session"})
 HEADLINES = 5
 SAMPLES = 2
 Step = Literal["fetching", "analyzing"]
@@ -307,19 +312,6 @@ def _needs_sign_in(via_browser: bool = False) -> Problem:
     )
 
 
-def _asks_for_a_password(tree: HtmlElement) -> bool:
-    return any(
-        (field.get("type") or "").strip().lower() == "password"
-        for field in tree.iterfind(".//body//input")
-    )
-
-
-def _login_address(url: str) -> bool:
-    """Whether the address is a login page's, by its path's last segment."""
-    last = urlsplit(url).path.rstrip("/").rpartition("/")[2].lower()
-    return last in LOGIN_PATHS
-
-
 def _outline(
     fetched: Fetched, room: int, via_browser: bool = False
 ) -> tuple[HtmlElement, Skeleton]:
@@ -328,7 +320,7 @@ def _outline(
     if tree is None:
         raise _not_a_page()
     # A redirect to a login page, whose footer may pass the link check.
-    if _login_address(fetched.url) and _asks_for_a_password(tree):
+    if login_address(fetched.url) and asks_for_a_password(tree):
         raise _needs_sign_in(via_browser)
     try:
         return tree, skeleton(tree, fetched.url, room)
@@ -337,7 +329,7 @@ def _outline(
     except NeedsBrowser as error:
         # A page with too few links that asks for a password is a login page.
         # Beside a list, a password field is a login box, and the page public.
-        if _asks_for_a_password(tree):
+        if asks_for_a_password(tree):
             raise _needs_sign_in(via_browser) from error
         if challenge_page(tree):
             raise _refused() from error

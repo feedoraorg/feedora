@@ -6,6 +6,7 @@ import {
 	isListed,
 	isUnfetched,
 	lastNewLabel,
+	signInUrl,
 	sourceState,
 	WARNING_AFTER,
 } from "./sources";
@@ -36,11 +37,16 @@ test("paused and gone sources show their status, failing or not", () => {
 });
 
 test("a page that changed says so, unless the source says more", () => {
-	const rules = (changed_since: string | null) => ({
+	const rules = (
+		changed_since: string | null,
+		signed_out: string | null = null,
+	) => ({
 		model: "m",
 		written_at: ago(0),
 		changed_since,
 		finds_fewer: false,
+		via_browser: signed_out !== null,
+		signed_out_since: signed_out,
 	});
 	const state = (
 		status: "active" | "paused",
@@ -51,7 +57,25 @@ test("a page that changed says so, unless the source says more", () => {
 	expect(state("active", null, ago(1000))).toBe("changed");
 	expect(state("active", ago(WARNING_AFTER), ago(1000))).toBe("failing");
 	expect(state("paused", null, ago(1000))).toBe("paused");
+	// Signed out of a site read through the browser: before a page change.
+	expect(
+		sourceState(
+			{ status: "active", error_since: null, rules: rules(ago(9), ago(5)) },
+			now,
+		),
+	).toBe("signedOut");
+	expect(
+		sourceState(
+			{
+				status: "active",
+				error_since: ago(WARNING_AFTER),
+				rules: rules(null, ago(5)),
+			},
+			now,
+		),
+	).toBe("failing");
 	expect(isUnfetched("changed") && isUnfetched("failing")).toBe(true);
+	expect(isUnfetched("signedOut")).toBe(true);
 	expect(isUnfetched("paused") || isUnfetched(null)).toBe(false);
 });
 
@@ -101,4 +125,13 @@ test("a failing source counts the whole days since its first failure", () => {
 	expect(failingDays({ error_since: null }, now)).toBe(0);
 	expect(failingDays({ error_since: ago(4 * day - 1000) }, now)).toBe(3);
 	expect(failingDays({ error_since: ago(4 * day) }, now)).toBe(4);
+});
+
+test("Sign in opens the source's page, or its site's home behind a password", () => {
+	expect(signInUrl("https://www.reddit.com/r/selfhosted/")).toBe(
+		"https://www.reddit.com/r/selfhosted/",
+	);
+	expect(signInUrl("https://***@news.example.com/latest")).toBe(
+		"https://news.example.com/",
+	);
 });
