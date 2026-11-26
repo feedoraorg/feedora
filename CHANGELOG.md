@@ -4,6 +4,10 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 ## Unreleased
 
+### Added
+
+- **Analyze with the browser** in Add source, with the optional signed-in browser: a page that asks to sign in, or builds its content in the browser, can be analyzed as the browser shows it. Its source is then read through the browser, the first screen of its page at most hourly, and its articles' text is the list's. A site that answers with a bot check is left alone for an hour, then longer.
+
 ## 0.6.0 - 2026-11-26
 
 ### Added

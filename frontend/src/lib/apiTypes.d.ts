@@ -223,6 +223,7 @@ export type FeedList = {
 export type Found = {
 	url: string;
 	as_browser: boolean;
+	via_browser?: boolean;
 	feeds: ProposedFeed[];
 	other: string[];
 	tokens: number;
@@ -546,6 +547,7 @@ export type Proposal = {
 	id: number;
 	url: string;
 	source_id: number | null;
+	via_browser: boolean;
 	status: "running" | "confirm" | "ready" | "failed";
 	step: "fetching" | "analyzing" | null;
 	confirm: Confirm | null;
@@ -894,6 +896,7 @@ export type ToDiscover = {
 	proposal_id?: number | null;
 	source_id?: number | null;
 	confirmed?: boolean;
+	via_browser?: boolean;
 };
 
 export type ToPreview = {

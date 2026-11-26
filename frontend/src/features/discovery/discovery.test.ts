@@ -59,6 +59,7 @@ test.each([
 	"invalid_name",
 	"invalid_rules",
 	"source_exists",
+	"browser_unreachable",
 ])("an analysis shows %s in the app's words", (code) => {
 	expect(hasMessage(`error.${code}`)).toBe(true);
 });

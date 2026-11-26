@@ -110,12 +110,16 @@ def send(app, asgi_get):
 
 @pytest.fixture
 def discover(send):
-    async def discover(headers, url=URL, confirmed=False, again=None, source=None):
+    async def discover(
+        headers, url=URL, confirmed=False, again=None, source=None, via_browser=None
+    ):
         """Analyzes a page as the dialog does: the analysis starts, runs in
         the background, then `GET` says what it found."""
         asked = {"url": url} if again is None else {"proposal_id": again}
         if source is not None:
             asked["source_id"] = source
+        if via_browser is not None:
+            asked["via_browser"] = via_browser
         status, started = await send(headers, "POST", {**asked, "confirmed": confirmed})
         if status != 202:
             return status, started

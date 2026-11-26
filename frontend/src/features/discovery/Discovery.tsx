@@ -78,7 +78,11 @@ export function Discovery({
 		queryClient.invalidateQueries({ queryKey: DISCOVERY_KEY });
 	// Only starts the analysis, which runs on in the background.
 	const start = useMutation({
-		mutationFn: (body: { url?: string; confirmed?: boolean }) =>
+		mutationFn: (body: {
+			url?: string;
+			confirmed?: boolean;
+			via_browser?: boolean;
+		}) =>
 			api("post", "/api/sources/discover", {
 				body: body.url ? body : { ...body, proposal_id: proposal.id },
 			}),
@@ -137,6 +141,14 @@ export function Discovery({
 			),
 			code: proposal.error.code,
 		});
+	// A page that asks to sign in, or is built in the browser, can be read
+	// through the signed-in browser while it is ready.
+	const browserReady = useStatus().data?.browser === "ready";
+	const withBrowser =
+		browserReady &&
+		!proposal.via_browser &&
+		proposal.status === "failed" &&
+		(error?.code === "needs_sign_in" || error?.code === "page_needs_browser");
 	const result = proposal.result;
 	const feeds = result?.feeds ?? [];
 	const isBusy = start.isPending || dismiss.isPending || save.isPending;
@@ -183,9 +195,18 @@ export function Discovery({
 						{error.message}
 						<SetupLinks code={error.code} />
 					</p>
+					{withBrowser && (
+						<Button
+							variant="primary"
+							isPending={start.isPending}
+							onPress={() => start.mutate({ via_browser: true })}
+						>
+							{t("discovery.withBrowser")}
+						</Button>
+					)}
 					{proposal.status === "failed" && (
 						<Button
-							isPending={start.isPending}
+							isDisabled={start.isPending}
 							onPress={() => start.mutate({})}
 						>
 							{t("summary.retry")}
@@ -333,7 +354,14 @@ function Card({
 					})}
 				</p>
 			) : null}
-			<p className={styles.help}>{contentLine(feed.samples)}</p>
+			{proposal.result?.via_browser && (
+				<p className={styles.help}>{t("discovery.viaBrowser")}</p>
+			)}
+			<p className={styles.help}>
+				{proposal.result?.via_browser
+					? t("discovery.content.feed")
+					: contentLine(feed.samples)}
+			</p>
 			<Disclosure title={t("discovery.rules")}>
 				<dl className={styles.rules}>
 					{RULES.filter((rule) => feed.rules[rule]).map((rule) => (

@@ -24,6 +24,7 @@ from feedora.ai.secrets import Secrets
 from feedora.ai.summaries import Confirm
 from feedora.ai.tasks import FEED_DISCOVERY
 from feedora.auth.sessions import Session, require_session
+from feedora.browser.webdriver import Availability
 from feedora.core.db import db_time, transaction
 from feedora.core.http import MASK, mask_url
 from feedora.core.problems import Problem
@@ -79,6 +80,9 @@ class ToDiscover(BaseModel):
     source_id: int | None = None
     # The user agreed to the size a `confirm` proposal gave.
     confirmed: bool = False
+    # Read the page through the signed-in browser (architecture §7.6). A
+    # proposal or a source read through it is read through it again.
+    via_browser: bool = False
 
 
 class Proposal(BaseModel):
@@ -87,6 +91,8 @@ class Proposal(BaseModel):
     url: str
     # The `web` source whose rules a feed of it replaces, for Analyze again.
     source_id: int | None
+    # The page is read through the signed-in browser.
+    via_browser: bool
     status: Literal["running", "confirm", "ready", "failed"]
     # While running.
     step: Step | None
@@ -156,14 +162,17 @@ async def discover(
     user_id = session.user_id
     db = state.db.writer
     source_id = body.source_id
+    via_browser = body.via_browser
     if body.proposal_id is not None:
         row = db.execute(
-            "SELECT url, source_id FROM feed_proposals WHERE id = ? AND user_id = ?",
+            "SELECT url, source_id, via_browser FROM feed_proposals"
+            " WHERE id = ? AND user_id = ?",
             (body.proposal_id, user_id),
         ).fetchone()
         if row is None:
             raise _gone()
-        url, source_id = row
+        url, source_id, stored = row
+        via_browser = via_browser or bool(stored)
     elif source_id is not None and not body.url.strip():
         url = _page_of(db, source_id)
     else:
@@ -181,20 +190,26 @@ async def discover(
             url = ""
         if not is_web(url):
             raise Problem(422, "unsupported_url", "Paste the address of a web page.")
+    if source_id is not None:
+        via_browser = via_browser or _via_browser(db, source_id)
     read_target(db, state.secrets, FEED_DISCOVERY.model)
+    if via_browser and state.browser.availability is not Availability.READY:
+        raise Problem(
+            503, "browser_unreachable", "The signed-in browser isn't reachable."
+        )
     if user_id in _running:
         raise Problem(409, "feed_discovery_busy", "A page is already being analyzed.")
     with transaction(db):
         db.execute("DELETE FROM feed_proposals WHERE user_id = ?", (user_id,))
         [proposal_id] = db.execute(
-            "INSERT INTO feed_proposals (user_id, url, source_id, status,"
-            " created_at) VALUES (?, ?, ?, 'running', ?) RETURNING id",
-            (user_id, url, source_id, db_time(datetime.now(UTC))),
+            "INSERT INTO feed_proposals (user_id, url, source_id, via_browser,"
+            " status, created_at) VALUES (?, ?, ?, ?, 'running', ?) RETURNING id",
+            (user_id, url, source_id, via_browser, db_time(datetime.now(UTC))),
         ).fetchone()
     run = _Run(proposal_id)
     _running[user_id] = run
     run.task = asyncio.create_task(
-        _run(state, user_id, proposal_id, url, body.confirmed, run),
+        _run(state, user_id, proposal_id, url, body.confirmed, via_browser, run),
         name="feed-discovery",
     )
     found = _latest(db, user_id)
@@ -239,11 +254,19 @@ async def add(
     with transaction(db):
         if source_id is None:
             source_id = store_web_source(
-                db, found.url, name, read, origin, found.as_browser
+                db, found.url, name, read, origin, found.as_browser, found.via_browser
             )
             _take_off(db, proposal_id, found, index)
         else:
-            replace_rules(db, source_id, found.url, read, origin, found.as_browser)
+            replace_rules(
+                db,
+                source_id,
+                found.url,
+                read,
+                origin,
+                found.as_browser,
+                found.via_browser,
+            )
             db.execute("DELETE FROM feed_proposals WHERE id = ?", (proposal_id,))
             log.info("Source analyzed again", extra={"fields": {"source": source_id}})
     state.fetch_job.wake()
@@ -320,6 +343,13 @@ def _page_of(db: sqlite3.Connection, source_id: int) -> str:
     return row[0]
 
 
+def _via_browser(db: sqlite3.Connection, source_id: int) -> bool:
+    row = db.execute(
+        "SELECT via_browser FROM source_rules WHERE source_id = ?", (source_id,)
+    ).fetchone()
+    return bool(row and row[0])
+
+
 def _gone() -> Problem:
     return Problem(404, "not_found", "This proposal doesn't exist.")
 
@@ -346,14 +376,20 @@ def purge_proposals(db: sqlite3.Connection, now: datetime) -> int:
 
 
 async def _run(
-    state: State, user_id: int, proposal_id: int, url: str, confirmed: bool, run: _Run
+    state: State,
+    user_id: int,
+    proposal_id: int,
+    url: str,
+    confirmed: bool,
+    via_browser: bool,
+    run: _Run,
 ) -> None:
     def on_step(step: Step) -> None:
         run.step = step
 
     status, result, error = "failed", None, None
     try:
-        found = await analyze(state, url, confirmed, on_step)
+        found = await analyze(state, url, confirmed, on_step, via_browser)
     except Problem as problem:
         error = problem
     except asyncio.CancelledError:
@@ -394,18 +430,19 @@ async def _run(
 
 def _latest(db: sqlite3.Connection, user_id: int) -> Proposal | None:
     row = db.execute(
-        "SELECT id, url, source_id, status, result_json, error_json, created_at"
-        " FROM feed_proposals WHERE user_id = ? ORDER BY id DESC LIMIT 1",
+        "SELECT id, url, source_id, via_browser, status, result_json, error_json,"
+        " created_at FROM feed_proposals WHERE user_id = ? ORDER BY id DESC LIMIT 1",
         (user_id,),
     ).fetchone()
     if row is None:
         return None
-    proposal_id, url, source_id, status, result, error, created_at = row
+    proposal_id, url, source_id, via_browser, status, result, error, created_at = row
     run = _running.get(user_id)
     return Proposal(
         id=proposal_id,
         url=mask_url(url),
         source_id=source_id,
+        via_browser=bool(via_browser),
         status=status,
         step=run.step if status == "running" and run is not None else None,
         confirm=Confirm(**json.loads(result)) if status == "confirm" else None,

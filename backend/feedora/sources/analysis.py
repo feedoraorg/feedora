@@ -28,6 +28,8 @@ from feedora.ai.client import Target, Usage
 from feedora.ai.models import ModelSetting, read_target
 from feedora.ai.summaries import Confirm, asks, sized
 from feedora.ai.tasks import FEED_DISCOVERY
+from feedora.browser.pages import read_page
+from feedora.browser.webdriver import Availability, BrowserError
 from feedora.core.http import (
     REFUSED,
     Fetched,
@@ -109,6 +111,9 @@ class Found(BaseModel):
     # The page after its redirects, and whether it was read as a browser.
     url: str
     as_browser: bool
+    # Read through the signed-in browser (architecture §7.6): its lists'
+    # articles take their text from the list, and have no samples.
+    via_browser: bool = False
     feeds: list[ProposedFeed]
     # Other pages of the site that may list articles.
     other: list[str]
@@ -120,14 +125,22 @@ class Found(BaseModel):
 
 
 async def analyze(
-    state: State, url: str, confirmed: bool, on_step: Callable[[Step], None]
+    state: State,
+    url: str,
+    confirmed: bool,
+    on_step: Callable[[Step], None],
+    via_browser: bool = False,
 ) -> Found | Confirm:
-    """Analyzes the page at `url`: what it found, or the prompt's size when
-    it is long and not `confirmed`, before any call. Raises Problem."""
+    """Analyzes the page at `url`, through the signed-in browser when
+    `via_browser`: what it found, or the prompt's size when it is long and
+    not `confirmed`, before any call. Raises Problem."""
     db = state.db.writer
     target, setting = read_target(db, state.secrets, FEED_DISCOVERY.model)
     on_step("fetching")
-    fetched = await _page(state.fetcher, url)
+    if via_browser:
+        fetched = await _browser_page(state, url)
+    else:
+        fetched = await _page(state.fetcher, url)
     address = shown_address(fetched.url)
     extra = setting.extra_instructions
     room = FEED_DISCOVERY.room(
@@ -135,7 +148,7 @@ async def analyze(
         extra_instructions=extra,
         max_input_tokens=setting.max_input_tokens,
     )
-    tree, outline = await on_parsing_thread(_outline, fetched, room)
+    tree, outline = await on_parsing_thread(_outline, fetched, room, via_browser)
     prompt = FEED_DISCOVERY.prompt(
         address=address, outline=outline.text, extra_instructions=extra
     )
@@ -161,7 +174,7 @@ async def analyze(
         sources_of, found.feeds, page_rules(db, fetched.url), tree, fetched.url
     )
     feeds = [
-        (await _proposed(state.fetcher, feed, fetched)).model_copy(
+        (await _proposed(state.fetcher, feed, fetched, via_browser)).model_copy(
             update={"same_as": list(same)}
         )
         for feed, same in zip(found.feeds, same_as, strict=True)
@@ -170,6 +183,7 @@ async def analyze(
     return Found(
         url=fetched.url,
         as_browser=fetched.as_browser,
+        via_browser=via_browser,
         feeds=feeds,
         other=list(found.other),
         tokens=sum(usage.tokens_in + usage.tokens_out for usage in used),
@@ -240,6 +254,25 @@ async def _page(fetcher: Fetcher, url: str) -> Fetched:
     return fetched
 
 
+async def _browser_page(state: State, url: str) -> Fetched:
+    """The page as the signed-in browser shows it, a few seconds after its
+    load. Raises Problem."""
+    if state.browser.availability is not Availability.READY:
+        raise Problem(
+            503, "browser_unreachable", "The signed-in browser isn't reachable."
+        )
+    try:
+        return await read_page(state.browser, state.db.writer, url)
+    except FetchError as error:
+        raise _unreachable(f"The page couldn't be read: {error}") from error
+    except BrowserError as error:
+        if error.code == "too large":
+            raise Problem(422, "page_too_large", str(error)) from error
+        raise Problem(
+            503, "browser_unreachable", "The signed-in browser didn't answer."
+        ) from error
+
+
 def _unreachable(detail: str) -> Problem:
     return Problem(502, "source_unreachable", detail)
 
@@ -252,7 +285,13 @@ def _not_a_page() -> Problem:
     return Problem(422, "not_a_page", "This address isn't a web page.")
 
 
-def _needs_sign_in() -> Problem:
+def _needs_sign_in(via_browser: bool = False) -> Problem:
+    if via_browser:
+        return Problem(
+            422,
+            "needs_sign_in",
+            "This page asks to sign in, in the signed-in browser too.",
+        )
     return Problem(
         422,
         "needs_sign_in",
@@ -273,14 +312,16 @@ def _login_address(url: str) -> bool:
     return last in LOGIN_PATHS
 
 
-def _outline(fetched: Fetched, room: int) -> tuple[HtmlElement, Skeleton]:
+def _outline(
+    fetched: Fetched, room: int, via_browser: bool = False
+) -> tuple[HtmlElement, Skeleton]:
     """The parsed page and its skeleton, on the parsing thread."""
     tree = load_html(fetched.body)
     if tree is None:
         raise _not_a_page()
     # A redirect to a login page, whose footer may pass the link check.
     if _login_address(fetched.url) and _asks_for_a_password(tree):
-        raise _needs_sign_in()
+        raise _needs_sign_in(via_browser)
     try:
         return tree, skeleton(tree, fetched.url, room)
     except PageTooLarge as error:
@@ -289,9 +330,15 @@ def _outline(fetched: Fetched, room: int) -> tuple[HtmlElement, Skeleton]:
         # A page with too few links that asks for a password is a login page.
         # Beside a list, a password field is a login box, and the page public.
         if _asks_for_a_password(tree):
-            raise _needs_sign_in() from error
+            raise _needs_sign_in(via_browser) from error
         if challenge_page(tree):
             raise _refused() from error
+        if via_browser:
+            raise Problem(
+                422,
+                "page_needs_browser",
+                "The page holds no list of links, even in the signed-in browser.",
+            ) from error
         raise Problem(
             422,
             "page_needs_browser",
@@ -324,11 +371,17 @@ async def _answer(
     return "".join(parts)
 
 
-async def _proposed(fetcher: Fetcher, feed: Feed, page: Fetched) -> ProposedFeed:
+async def _proposed(
+    fetcher: Fetcher, feed: Feed, page: Fetched, via_browser: bool
+) -> ProposedFeed:
     entries = feed.listing.entries
-    samples = await asyncio.gather(
-        *(_sample(fetcher, entry, page) for entry in entries[:SAMPLES])
-    )
+    # Through the browser, the articles' pages are never fetched: their text
+    # is the list's.
+    samples: list[Sample] = []
+    if not via_browser:
+        samples = await asyncio.gather(
+            *(_sample(fetcher, entry, page) for entry in entries[:SAMPLES])
+        )
     return ProposedFeed(
         id=feed_id(page.url, feed.rules),
         name=feed.name,

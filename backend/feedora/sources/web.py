@@ -349,19 +349,23 @@ def store_web_source(
     found: Rules,
     origin: Origin,
     as_browser: bool = False,
+    via_browser: bool = False,
 ) -> int:
     """Stores a new `web` source with its rules, due at once, and returns its
     id; the caller holds the transaction. The fetch loop's first fetch imports
-    its articles."""
+    its articles. One read through the signed-in browser takes its articles'
+    text from the list (architecture §7.6)."""
     now = db_time(datetime.now(UTC))
     [source_id] = db.execute(
         "INSERT INTO sources (kind, url, source_key, title, next_fetch_at,"
-        " created_at, as_browser) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id",
-        (NAME, url, key_of(WEB, url), title, now, now, as_browser),
+        " created_at, as_browser, text_from) VALUES (?, ?, ?, ?, ?, ?, ?,"
+        " CASE WHEN ? THEN 'feed' ELSE 'page' END) RETURNING id",
+        (NAME, url, key_of(WEB, url), title, now, now, as_browser, via_browser),
     ).fetchone()
     db.execute(
         "INSERT INTO source_rules (source_id, rules_json, pattern, model,"
-        " prompt_hash, created_at, baseline_items) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        " prompt_hash, created_at, baseline_items, via_browser)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
         (
             source_id,
             found.to_json(),
@@ -370,9 +374,38 @@ def store_web_source(
             origin.prompt_hash,
             now,
             origin.baseline_items,
+            via_browser,
         ),
     )
+    if via_browser:
+        wait_for_site(db, source_id, url)
     return source_id
+
+
+def wait_for_site(db: sqlite3.Connection, source_id: int, url: str) -> None:
+    """A source read through the browser joins its site's pause after a bot
+    check, if any, and comes no earlier than an hour after its last fetch
+    (architecture §7.6); the caller holds the transaction."""
+    host = urlsplit(url).hostname
+    rows = db.execute(
+        "SELECT s.url, r.paused_until FROM sources s JOIN source_rules r"
+        " ON r.source_id = s.id WHERE r.via_browser AND r.paused_until IS NOT NULL"
+    ).fetchall()
+    pause = max(
+        (until for other, until in rows if urlsplit(other).hostname == host),
+        default=None,
+    )
+    db.execute(
+        "UPDATE source_rules SET paused_until = ? WHERE source_id = ?",
+        (pause, source_id),
+    )
+    # One hour is BROWSER_FLOOR (sources/fetching.py).
+    db.execute(
+        "UPDATE sources SET next_fetch_at = max(next_fetch_at,"
+        " coalesce(strftime('%Y-%m-%dT%H:%M:%SZ', last_fetch_at, '+1 hour'), ''),"
+        " coalesce(?, '')) WHERE id = ?",
+        (pause, source_id),
+    )
 
 
 def replace_rules(
@@ -382,27 +415,31 @@ def replace_rules(
     found: Rules,
     origin: Origin,
     as_browser: bool = False,
+    via_browser: bool = False,
 ) -> None:
     """Gives a `web` source the rules of a new analysis, of its page or of
     the one at a new address, and makes it due at once; the caller holds the
     transaction. Its articles, their read states and its name stay. What the
     old rules counted and the old page's validators, errors and icon don't
-    apply to the new ones; a source that was gone is read again."""
+    apply to the new ones; a source that was gone is read again. One read
+    through the signed-in browser takes its text from the list, and waits
+    for its site's pause (architecture §7.6)."""
     now = db_time(datetime.now(UTC))
     db.execute(
         "UPDATE sources SET url = ?, source_key = ?, as_browser = ?, etag = NULL,"
         " last_modified = NULL, next_fetch_at = ?, error_count = 0,"
         " error_since = NULL, last_error = NULL, icon = NULL, icon_type = NULL,"
         " icon_fetched_at = NULL,"
+        " text_from = CASE WHEN ? THEN 'feed' ELSE text_from END,"
         " status = CASE status WHEN 'gone' THEN 'active' ELSE status END"
         " WHERE id = ?",
-        (url, key_of(WEB, url), as_browser, now, source_id),
+        (url, key_of(WEB, url), as_browser, now, via_browser, source_id),
     )
     db.execute(
         "UPDATE source_rules SET rules_json = ?, pattern = ?, model = ?,"
         " prompt_hash = ?, created_at = ?, baseline_items = ?, empty_fetches = 0,"
-        " empty_since = NULL, broken_since = NULL, low_fetches = 0"
-        " WHERE source_id = ?",
+        " empty_since = NULL, broken_since = NULL, low_fetches = 0,"
+        " via_browser = ? WHERE source_id = ?",
         (
             found.to_json(),
             origin.pattern,
@@ -410,6 +447,9 @@ def replace_rules(
             origin.prompt_hash,
             now,
             origin.baseline_items,
+            via_browser,
             source_id,
         ),
     )
+    if via_browser:
+        wait_for_site(db, source_id, url)

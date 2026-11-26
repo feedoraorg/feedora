@@ -1,5 +1,11 @@
 import { expect, type Page, test } from "@playwright/test";
-import type { Latest, Preview, Proposal, Source } from "../src/lib/apiTypes";
+import type {
+	Latest,
+	Preview,
+	Proposal,
+	Source,
+	Status,
+} from "../src/lib/apiTypes";
 import { expectAccessibleInBothSchemes } from "./axe";
 import { serveStatus } from "./status";
 
@@ -32,6 +38,7 @@ function proposal(fields: Partial<Proposal>): Proposal {
 		id: 3,
 		url: PAGE_URL,
 		source_id: null,
+		via_browser: false,
 		status: "running",
 		step: "fetching",
 		confirm: null,
@@ -126,12 +133,15 @@ async function serve(
 			rules: null,
 		},
 	],
+	status: Partial<Status> = {},
+	/** The analysis a request through the signed-in browser gives. */
+	viaBrowser: Proposal[] = analysis,
 ) {
 	let steps = analysis;
 	const sent: { method: string; path: string; body: unknown }[] = [];
 	let current: Proposal | null = null;
 	let asked = 0;
-	await serveStatus(page, {}, sources);
+	await serveStatus(page, status, sources);
 	await page.route("/api/sources/preview", (route) =>
 		route.fulfill({
 			status: 422,
@@ -171,7 +181,7 @@ async function serve(
 			return route.fulfill({ status: 201, json: WEB });
 		}
 		asked = 0;
-		steps = analysis;
+		steps = request.postDataJSON()?.via_browser ? viaBrowser : analysis;
 		current = proposal({ source_id: analysis[0]?.source_id ?? null });
 		return route.fulfill({ status: 202, json: current });
 	});
@@ -393,6 +403,82 @@ test("says why a page can't be read, and goes back to the form", async ({
 		method: "DELETE",
 		path: "/api/sources/discover/3",
 	});
+});
+
+test("a page built in the browser is analyzed again through it", async ({
+	page,
+	isMobile,
+}) => {
+	const failed = proposal({
+		status: "failed",
+		step: null,
+		error: {
+			code: "page_needs_browser",
+			detail: "The page as fetched holds no list of links.",
+			said: null,
+		},
+	});
+	const read = FOUND.result && {
+		...FOUND,
+		via_browser: true,
+		result: {
+			...FOUND.result,
+			via_browser: true,
+			feeds: FOUND.result.feeds.map((feed) => ({ ...feed, samples: [] })),
+		},
+	};
+	if (!read) throw new Error("FOUND has a result");
+	const sent = await serve(
+		page,
+		[failed],
+		undefined,
+		undefined,
+		{ browser: "ready" },
+		[read],
+	);
+	const dialog = await paste(page, isMobile);
+	await dialog.getByRole("button", { name: "Find articles with AI" }).click();
+	await dialog
+		.getByRole("button", { name: "Analyze with the browser" })
+		.click();
+
+	await expect(
+		dialog.getByText("Read through the signed-in browser").first(),
+	).toBeVisible();
+	await expect(dialog.getByText("Text from the list").first()).toBeVisible();
+	expect(sent.at(-1)).toMatchObject({
+		method: "POST",
+		path: "/api/sources/discover",
+		body: { via_browser: true, proposal_id: 3 },
+	});
+	await expectAccessibleInBothSchemes(page, {
+		include: '[role="dialog"]',
+		screenshot: "discovery-browser",
+	});
+});
+
+test("without the browser, a page built in it offers no second try", async ({
+	page,
+	isMobile,
+}) => {
+	await serve(page, [
+		proposal({
+			status: "failed",
+			step: null,
+			error: {
+				code: "needs_sign_in",
+				detail: "This page asks to sign in.",
+				said: null,
+			},
+		}),
+	]);
+	const dialog = await paste(page, isMobile);
+	await dialog.getByRole("button", { name: "Find articles with AI" }).click();
+
+	await expect(dialog.getByText("This page asks to sign in.")).toBeVisible();
+	await expect(
+		dialog.getByRole("button", { name: "Analyze with the browser" }),
+	).toHaveCount(0);
 });
 
 test("without a model, points to the settings", async ({ page, isMobile }) => {
