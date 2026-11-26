@@ -41,12 +41,37 @@ function bootEntry(): Plugin {
 	};
 }
 
+// noVNC's client awaits a check of the browser's H.264 decoder at its module's
+// top level. A top-level await anywhere in the build kept the app's shared
+// modules out of their chunks, adding 19 kB gzipped to the initial JavaScript;
+// the check now settles in the background instead. Only its H.264 decoder
+// reads the result, which x11vnc's encodings never use.
+const NOVNC_CHECK =
+	"supportsWebCodecsH264Decode = await _checkWebCodecsH264DecodeSupport();";
+
+function novncWithoutTopLevelAwait(): Plugin {
+	return {
+		name: "feedora-novnc-without-top-level-await",
+		transform(code, id) {
+			if (!/[\\/]@novnc[\\/]novnc[\\/]core[\\/]util[\\/]browser\.js$/.test(id))
+				return;
+			if (!code.includes(NOVNC_CHECK))
+				throw new Error("noVNC's decoder check changed: see vite.config.ts");
+			return code.replace(
+				NOVNC_CHECK,
+				"_checkWebCodecsH264DecodeSupport().then((supported) => { supportsWebCodecsH264Decode = supported; });",
+			);
+		},
+	};
+}
+
 export default defineConfig({
-	plugins: [react(), bootEntry()],
+	plugins: [react(), bootEntry(), novncWithoutTopLevelAwait()],
 	define: { "import.meta.env.FEEDORA_VERSION": JSON.stringify(version) },
 	server: {
 		// The backend's default listen port (FEEDORA_PORT).
-		proxy: { "/api": "http://127.0.0.1:8080" },
+		// `ws`: the sign-in's view is a WebSocket.
+		proxy: { "/api": { target: "http://127.0.0.1:8080", ws: true } },
 	},
 	build: {
 		// scripts/budgets.ts reads the manifest to find the initial files.

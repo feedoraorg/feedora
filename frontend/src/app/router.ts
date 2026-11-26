@@ -26,6 +26,9 @@ export type Route =
 	| { view: "login"; next: string }
 	/** `url`: the http(s) address shared or pasted, or null for none. */
 	| { view: "save"; url: string | null }
+	/** Signing in to a site in the signed-in browser; `url`: the address to
+	    open, or null to show the sign-in already open. */
+	| { view: "signIn"; url: string | null }
 	/** The digests, or digest `id`. */
 	| { view: "digests"; id: number | null }
 	| { view: "system" | "setup" | "notFound" };
@@ -63,6 +66,8 @@ export function parseRoute(url: string): Route {
 			view,
 			url: sharedUrl(searchParams.get("url"), searchParams.get("text")),
 		};
+	if (pathname === "/sign-in")
+		return { view: "signIn", url: searchParams.get("url")?.trim() || null };
 	const page = pages.find((name) => name === view);
 	return page && !item ? { view: page } : { view: "notFound" };
 }
@@ -78,6 +83,10 @@ export function routeUrl(route: Route): string {
 		return route.url === null
 			? "/save"
 			: `/save?${new URLSearchParams({ url: route.url })}`;
+	if (route.view === "signIn")
+		return route.url === null
+			? "/sign-in"
+			: `/sign-in?${new URLSearchParams({ url: route.url })}`;
 	if (route.view === "digests") {
 		return route.id === null ? "/digests" : `/digests/${route.id}`;
 	}

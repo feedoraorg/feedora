@@ -36,6 +36,8 @@ const routes: [string, Route][] = [
 		"/save?url=https%3A%2F%2Ffeedora.example.com%2Fa%3Fb%3D1",
 		{ view: "save", url: "https://feedora.example.com/a?b=1" },
 	],
+	["/sign-in", { view: "signIn", url: null }],
+	["/sign-in?url=reddit.com", { view: "signIn", url: "reddit.com" }],
 	[
 		"/login?next=%2Fsave%3Furl%3Dhttps%253A%252F%252Ffeedora.example.com%252F",
 		{ view: "login", next: "/save?url=https%3A%2F%2Ffeedora.example.com%2F" },
@@ -68,6 +70,7 @@ describe("parseRoute", () => {
 		"/digests/item/5",
 		"/login/2",
 		"/save/item/5",
+		"/sign-in/item/5",
 		"/source/99999999999999999999",
 		"/item/99999999999999999999",
 	])("%s is not found", (url) => {

@@ -1,0 +1,316 @@
+import { expect, type Page, test, type WebSocketRoute } from "@playwright/test";
+import type { SigningIn } from "../src/lib/apiTypes";
+import { expectAccessibleInBothSchemes } from "./axe";
+import { serveStatus } from "./status";
+
+const WIDTH = 1280;
+const HEIGHT = 800;
+
+/** x11vnc behind the view relay: the RFB 3.8 handshake without security,
+    one picture of a sign-in form, and the keys it receives. */
+function fakeScreen(ws: WebSocketRoute, keys: number[]) {
+	let step: "version" | "security" | "init" | "messages" = "version";
+	let buffer = Buffer.alloc(0);
+	let drawn = false;
+	ws.send(Buffer.from("RFB 003.008\n"));
+	ws.onMessage((message) => {
+		buffer = Buffer.concat([buffer, Buffer.from(message)]);
+		for (;;) {
+			if (step === "version") {
+				if (buffer.length < 12) return;
+				buffer = buffer.subarray(12);
+				step = "security";
+				// One security type: None.
+				ws.send(Buffer.from([1, 1]));
+			} else if (step === "security") {
+				if (buffer.length < 1) return;
+				buffer = buffer.subarray(1);
+				step = "init";
+				ws.send(Buffer.alloc(4));
+			} else if (step === "init") {
+				if (buffer.length < 1) return;
+				buffer = buffer.subarray(1);
+				step = "messages";
+				ws.send(serverInit());
+			} else {
+				const length = messageLength(buffer);
+				if (length === null || buffer.length < length) return;
+				const type = buffer[0];
+				if (type === 4 && buffer[1] === 1) keys.push(buffer.readUInt32BE(4));
+				if (type === 3 && !drawn) {
+					drawn = true;
+					ws.send(picture());
+				}
+				buffer = buffer.subarray(length);
+			}
+		}
+	});
+}
+
+function messageLength(buffer: Buffer): number | null {
+	if (buffer.length < 4) return null;
+	switch (buffer[0]) {
+		case 0:
+			return 20;
+		case 2:
+			return 4 + 4 * buffer.readUInt16BE(2);
+		case 3:
+			return 10;
+		case 4:
+			return 8;
+		case 5:
+			return 6;
+		case 6:
+			return buffer.length < 8 ? null : 8 + Math.abs(buffer.readInt32BE(4));
+		default:
+			throw new Error(`message ${buffer[0]}`);
+	}
+}
+
+function serverInit(): Buffer {
+	const name = Buffer.from("browser");
+	const init = Buffer.alloc(24);
+	init.writeUInt16BE(WIDTH, 0);
+	init.writeUInt16BE(HEIGHT, 2);
+	// 32 bits per pixel, depth 24, little-endian, true colour, 8 bits each.
+	init.set([32, 24, 0, 1], 4);
+	init.writeUInt16BE(255, 8);
+	init.writeUInt16BE(255, 10);
+	init.writeUInt16BE(255, 12);
+	init.set([16, 8, 0], 14);
+	init.writeUInt32BE(name.length, 20);
+	return Buffer.concat([init, name]);
+}
+
+/** A page with a sign-in box and its button, as raw pixels in noVNC's own
+    format (red, green, blue, padding). */
+function picture(): Buffer {
+	const header = Buffer.alloc(16);
+	header.writeUInt16BE(1, 2);
+	header.writeUInt16BE(WIDTH, 8);
+	header.writeUInt16BE(HEIGHT, 10);
+	const pixels = Buffer.alloc(WIDTH * HEIGHT * 4);
+	const box = (x: number, y: number, w: number, h: number, rgb: number[]) => {
+		for (let row = y; row < y + h; row++)
+			for (let col = x; col < x + w; col++)
+				pixels.set(rgb, (row * WIDTH + col) * 4);
+	};
+	box(0, 0, WIDTH, HEIGHT, [250, 250, 250]);
+	box(0, 0, WIDTH, 56, [255, 69, 0]);
+	box(440, 200, 400, 360, [255, 255, 255]);
+	box(480, 260, 320, 44, [230, 230, 230]);
+	box(480, 330, 320, 44, [230, 230, 230]);
+	box(480, 440, 320, 48, [0, 121, 211]);
+	return Buffer.concat([header, pixels]);
+}
+
+type Served = {
+	started: string[];
+	ended: number;
+	keys: number[];
+	/** Ends the sign-in as its time limit does: the relay closes. */
+	expire: () => Promise<void>;
+};
+
+/** The sign-in routes as the backend answers them, `open` the sign-in
+    open before the page loads, and the view's fake screen. */
+async function serve(
+	page: Page,
+	{
+		open = null,
+		start = "open",
+		done = 204,
+	}: {
+		open?: SigningIn | null;
+		start?: "open" | "busy";
+		done?: number;
+	} = {},
+): Promise<Served> {
+	let current = open;
+	let view: WebSocketRoute | null = null;
+	const served: Served = {
+		started: [],
+		ended: 0,
+		keys: [],
+		expire: async () => {
+			current = null;
+			await view?.close();
+		},
+	};
+	await serveStatus(page, { browser: current ? "signing_in" : "ready" });
+	await page.route("/api/browser/sign-in", (route) => {
+		if (route.request().method() === "GET")
+			return route.fulfill({ json: { sign_in: current } });
+		served.started.push(route.request().postDataJSON().url);
+		if (start === "busy")
+			return route.fulfill({
+				status: 409,
+				contentType: "application/problem+json",
+				json: { status: 409, code: "browser_busy", detail: "Busy" },
+			});
+		current = {
+			url: "https://reddit.com",
+			expires_at: new Date(Date.now() + 15 * 60_000).toISOString(),
+		};
+		return route.fulfill({ status: 201, json: current });
+	});
+	await page.route("/api/browser/sign-in/done", async (route) => {
+		served.ended += 1;
+		if (done !== 204)
+			return route.fulfill({
+				status: done,
+				contentType: "application/problem+json",
+				json: { status: done, code: "browser_unreachable", detail: "No" },
+			});
+		// The session ends, which closes the view, before the answer comes.
+		await served.expire();
+		return route.fulfill({ status: 204 });
+	});
+	await page.routeWebSocket("/api/browser/view", (ws) => {
+		view = ws;
+		fakeScreen(ws, served.keys);
+	});
+	// noVNC looks for a socket's members on its class's own prototype, where
+	// Playwright's stand-in for WebSocket doesn't define them: they are copied
+	// there from further up.
+	await page.addInitScript(() => {
+		const own = WebSocket.prototype;
+		for (const name of [
+			"send",
+			"close",
+			"binaryType",
+			"onerror",
+			"onmessage",
+			"onopen",
+			"onclose",
+			"protocol",
+			"readyState",
+		]) {
+			if (Object.hasOwn(own, name)) continue;
+			for (
+				let up = Object.getPrototypeOf(own);
+				up;
+				up = Object.getPrototypeOf(up)
+			) {
+				const member = Object.getOwnPropertyDescriptor(up, name);
+				if (member) {
+					Object.defineProperty(own, name, member);
+					break;
+				}
+			}
+		}
+	});
+	return served;
+}
+
+test("a sign-in shows the browser's window until Done", async ({
+	page,
+	isMobile,
+}) => {
+	const served = await serve(page);
+	await page.goto("/sign-in?url=reddit.com");
+	await expect(
+		page.getByRole("heading", { name: "Sign in to a site" }),
+	).toBeVisible();
+	await expect(page.getByText("reddit.com", { exact: true })).toBeVisible();
+	await expect(page.getByText(/^1[45]:\d\d left$/)).toBeVisible();
+	const screen = page.getByRole("application", {
+		name: "The signed-in browser's window",
+	});
+	await expect(screen.locator("canvas")).toBeVisible();
+	// The window keeps its shape at any width.
+	const box = await screen.boundingBox();
+	expect(box && box.width / box.height).toBeCloseTo(1.6, 1);
+	expect(served.started).toEqual(["reddit.com"]);
+	await expectAccessibleInBothSchemes(page, {
+		screenshot: isMobile ? "sign-in-phone" : "sign-in-desktop",
+	});
+
+	await page.getByRole("button", { name: "Done" }).click();
+	await expect(page).toHaveURL(/\/settings#sources$/);
+	await expect(page.getByText("The sign-in ended.")).toBeVisible();
+	expect(served.ended).toBe(1);
+});
+
+test("on a touch screen, the Type box types into the window", async ({
+	page,
+	isMobile,
+}) => {
+	const served = await serve(page);
+	await page.goto("/sign-in?url=reddit.com");
+	const type = page.getByRole("textbox", { name: "Type" });
+	if (!isMobile) {
+		// With a keyboard and mouse, the window takes the keys itself.
+		await expect(page.getByRole("application")).toBeVisible();
+		await expect(type).toHaveCount(0);
+		return;
+	}
+	await expect(page.getByRole("application").locator("canvas")).toBeVisible();
+	await type.fill("Ab é");
+	await page.getByRole("button", { name: "Send" }).click();
+	await expect(type).toHaveValue("");
+	await expect.poll(() => served.keys).toEqual([0x41, 0x62, 0x20, 0xe9]);
+});
+
+test("a sign-in already open shows again, without opening another", async ({
+	page,
+}) => {
+	const served = await serve(page, {
+		open: {
+			url: "https://x.com/login",
+			expires_at: new Date(Date.now() + 5 * 60_000).toISOString(),
+		},
+	});
+	await page.goto("/sign-in?url=reddit.com");
+	await expect(page.getByText("x.com", { exact: true })).toBeVisible();
+	await expect(page.getByText(/^[45]:\d\d left$/)).toBeVisible();
+	expect(served.started).toEqual([]);
+});
+
+test("a busy browser says so", async ({ page }) => {
+	await serve(page, { start: "busy" });
+	await page.goto("/sign-in?url=reddit.com");
+	await expect(page.getByRole("alert")).toHaveText(
+		"A sign-in is open in the signed-in browser. Try again once it ends.",
+	);
+	await page.getByRole("button", { name: "Back to Settings" }).click();
+	await expect(page).toHaveURL(/\/settings#sources$/);
+});
+
+test("a sign-in that ends by itself says so", async ({ page }) => {
+	const served = await serve(page);
+	await page.goto("/sign-in?url=reddit.com");
+	await expect(page.getByRole("application").locator("canvas")).toBeVisible();
+	await served.expire();
+	await expect(
+		page.getByRole("status").filter({ hasText: "15 minutes at most" }),
+	).toBeVisible();
+});
+
+test("Done that fails keeps the window and says why", async ({ page }) => {
+	const served = await serve(page, { done: 503 });
+	await page.goto("/sign-in?url=reddit.com");
+	await expect(page.getByRole("application").locator("canvas")).toBeVisible();
+	await page.getByRole("button", { name: "Done" }).click();
+	await expect(
+		page.getByText("The signed-in browser isn't reachable."),
+	).toBeVisible();
+	await expect(page).toHaveURL(/\/sign-in\?url=reddit.com$/);
+	await expect(page.getByRole("button", { name: "Done" })).toBeEnabled();
+	expect(served.ended).toBe(1);
+});
+
+test("F6 leaves the window, which takes every other key", async ({
+	page,
+	isMobile,
+}) => {
+	test.skip(isMobile, "A keyboard's key");
+	await serve(page);
+	await page.goto("/sign-in?url=reddit.com");
+	const canvas = page.getByRole("application").locator("canvas");
+	await canvas.click();
+	await page.keyboard.press("Tab");
+	await expect(canvas).toBeFocused();
+	await page.keyboard.press("F6");
+	await expect(page.getByRole("button", { name: "Done" })).toBeFocused();
+});

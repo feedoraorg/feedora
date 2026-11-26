@@ -63,6 +63,21 @@ const SystemPage = lazy(() =>
 	),
 );
 
+// With noVNC's client: loaded only to sign in to a site.
+const SignInPage = lazy(() =>
+	import("../features/browser/SignInPage").then(
+		(module) => ({ default: module.SignInPage }),
+		() => ({
+			default: ({ header }: { header: PageHeader }) => (
+				<>
+					{header()}
+					<LoadFailed />
+				</>
+			),
+		}),
+	),
+);
+
 // As System, the digests load when they open.
 const DigestsPage = lazy(() =>
 	import("../features/digests/DigestsPage").then(
@@ -324,6 +339,15 @@ function Panes({ route }: { route: Route }) {
 						readerClassName={styles.reader}
 						onWriting={setWriting}
 					/>
+				</Suspense>
+			</main>
+		);
+	} else if (route.view === "signIn") {
+		content = (
+			<main className={styles.page}>
+				<Suspense fallback={header()}>
+					{/* Another address is another sign-in. */}
+					<SignInPage key={route.url} url={route.url} header={header} />
 				</Suspense>
 			</main>
 		);

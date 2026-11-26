@@ -1,0 +1,84 @@
+.page {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--space-3);
+	/* The browser's 1280 × 800 window at its own size on a wide screen. */
+	max-inline-size: 80rem;
+}
+
+.help {
+	margin: 0;
+	color: var(--color-text-muted);
+	font-size: var(--text-sm);
+}
+
+.error {
+	margin: 0;
+	color: var(--color-danger);
+}
+
+.actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-2);
+}
+
+.bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-2) var(--space-4);
+}
+
+.site {
+	margin: 0;
+	font-weight: var(--weight-semibold);
+	overflow-wrap: anywhere;
+}
+
+.left {
+	margin: 0;
+	margin-inline-end: auto;
+	color: var(--color-text-muted);
+	font-variant-numeric: tabular-nums;
+}
+
+/* The window keeps its 16:10 shape; noVNC scales its canvas into it. */
+.screen {
+	aspect-ratio: 1280 / 800;
+	inline-size: 100%;
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius-md);
+	background: var(--color-bg-subtle);
+	overflow: hidden;
+}
+
+.cut {
+	display: grid;
+	justify-items: start;
+	gap: var(--space-2);
+	aspect-ratio: 1280 / 800;
+	align-content: center;
+	padding: var(--space-4);
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius-md);
+}
+
+.cut p {
+	margin: 0;
+}
+
+.type {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-end;
+	gap: var(--space-2);
+}
+
+.type > :first-child {
+	flex: 1 1 14rem;
+}
+
+.type > .help {
+	flex-basis: 100%;
+}

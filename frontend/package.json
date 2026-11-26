@@ -10,6 +10,7 @@
 		"api-types": "uv run --locked --project ../backend python -m feedora.core.api_types src/lib/apiTypes.d.ts"
 	},
 	"dependencies": {
+		"@novnc/novnc": "1.7.0",
 		"@tanstack/react-query": "5.108.0",
 		"marked": "18.2.1",
 		"react": "19.3.1",
