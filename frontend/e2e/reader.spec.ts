@@ -1253,6 +1253,13 @@ test("a narrow reader pane moves Summarize, Chat, Listen and Open original into 
 	await expect(
 		menu.getByRole("menuitem", { name: "Open original" }),
 	).toHaveAttribute("href", "https://feedora.example.com/1");
+	// A link among the items looks like them: no link color, no underline.
+	const looks = (name: RegExp) =>
+		menu.getByRole("menuitem", { name }).evaluate((element) => {
+			const style = getComputedStyle(element);
+			return [style.color, style.textDecorationLine];
+		});
+	expect(await looks(/^Open original$/)).toEqual(await looks(/^Mark as/));
 	await expectAccessibleInBothSchemes(page, { include: '[role="menu"]' });
 	await page.keyboard.press("Escape");
 

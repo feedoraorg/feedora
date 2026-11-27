@@ -14,6 +14,10 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 - **Saved searches** now come before **Topics** in the sidebar and the phone's drawer, so a long list of topics no longer pushes them out of view.
 
+### Fixed
+
+- **Open original** in the reader's ⋯ menu, where a narrow reader pane moves it, looks like the menu's other items instead of an underlined link.
+
 ## 0.6.0 - 2026-11-26
 
 ### Added

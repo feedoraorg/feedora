@@ -9,7 +9,10 @@
 	min-block-size: 34px;
 	padding: 0 var(--space-3);
 	border-radius: var(--radius-sm);
+	/* An item with `href` is a link: it keeps the look of the others. */
+	color: inherit;
 	font-size: var(--text-sm);
+	text-decoration: none;
 	cursor: pointer;
 	outline: none;
 
