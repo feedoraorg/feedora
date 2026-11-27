@@ -229,4 +229,8 @@
 		color: var(--color-text-muted);
 		font-size: var(--text-sm);
 	}
+
+	& .brief {
+		margin: 0;
+	}
 }

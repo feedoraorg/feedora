@@ -49,7 +49,7 @@ La COP a fixé un nouvel objectif.
 [Le Monde](feedora:item/12)
 
 ## Autres titres
-- La Bourse en hausse — [Le Monde](feedora:item/13)`;
+- La Bourse gagne 2 % après le vote. [·](feedora:item/13)`;
 
 function story(id: number, title: string, read = false): ItemRow {
 	return {
@@ -197,6 +197,25 @@ function article(id: number): Item {
 	};
 }
 
+test("the dialog says how many stories were left out and what to do", async ({
+	page,
+}) => {
+	await serve(page);
+	await page.route(
+		(url) => url.pathname === "/api/digests/estimate",
+		(route) =>
+			route.fulfill({
+				json: { ...ESTIMATE, stories: 300, headlines: 174, left_out: 100 },
+			}),
+	);
+	await page.goto("/digests");
+	await page.getByRole("button", { name: "New digest" }).click();
+	const form = page.getByRole("dialog", { name: "New digest" });
+	await expect(form.getByRole("status")).toHaveText(
+		"4 unread articles · 300 stories · 174 in brief · 100 left out: mark this digest as read, then write another",
+	);
+});
+
 test("a source's digest is written from Digests, read, marked read and deleted", async ({
 	page,
 }) => {
@@ -227,10 +246,10 @@ test("a source's digest is written from Digests, read, marked read and deleted",
 	await expect(climate.getByRole("paragraph").last()).toContainText(
 		/Le Monde.*\+2 more.*Read article ›/,
 	);
-	// Under the article's own title, not the model's words.
+	// Under the article's own title, the model's brief under it.
 	const headlines = digest.getByRole("region", { name: "Headlines" });
 	await expect(headlines.getByRole("listitem")).toHaveText(
-		"Les marchés montentLe Monde",
+		"Les marchés montentLa Bourse gagne 2 % après le vote.Le Monde",
 	);
 	await expect(headlines.getByRole("img", { name: "Unread" })).toHaveCount(1);
 	await expect(digest.getByText("Autres titres")).toHaveCount(0);

@@ -11,7 +11,7 @@ import { SourceIcon } from "../sources/SourceIcon";
 import { useSourceName, useSources } from "../sources/useSources";
 import { useStatus } from "../status/useStatus";
 import styles from "./Digests.module.css";
-import { digestParts } from "./sections";
+import { digestParts, isBrief } from "./sections";
 
 /** A digest's text (product §8): its opening, then each story as a row
     whose footer the app writes, its source and time and a link to read the
@@ -99,6 +99,11 @@ export function DigestText({
 										    model's (architecture §12). */}
 										<span dir="auto">{row?.title || title}</span>
 									</Link>
+									{row && isBrief(title, row.title) && (
+										<p dir="auto" className={styles.brief}>
+											{title}
+										</p>
+									)}
 									{row && <Source row={row} />}
 								</li>
 							);

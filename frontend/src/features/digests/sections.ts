@@ -133,3 +133,12 @@ function plain(text: string): string {
 		.replace(/\\([\\`*_[\]()<>#|~!])/g, "$1")
 		.trim();
 }
+
+/** Whether a headline line holds the model's brief sentence rather than the
+    article's title, which the app's own lines give. */
+export function isBrief(text: string, title: string): boolean {
+	// As the line's text is read: without emphasis marks, spaces as one.
+	const words = (value: string) =>
+		value.replace(/[*_`]/g, "").split(/\s+/).join(" ").trim();
+	return !!text && words(text) !== words(title);
+}

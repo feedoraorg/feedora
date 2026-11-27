@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleaned, digestParts, streamed } from "./sections";
+import { cleaned, digestParts, isBrief, streamed } from "./sections";
 
 const ARTICLES = new Set([3, 4, 7, 8]);
 
@@ -142,5 +142,30 @@ describe("streamed", () => {
 		expect(streamed("## La loi\nVotée. [Le Monde](feedora:item/3")).toBe(
 			"## La loi\nVotée.",
 		);
+	});
+});
+
+describe("isBrief", () => {
+	it("tells the model's brief from the app's own title line", () => {
+		const { headlines } = digestParts(
+			[
+				"## La loi",
+				"[Le Monde](feedora:item/3)",
+				"Votée.",
+				"",
+				"- La grève a été très suivie mardi. [·](feedora:item/4)",
+				"- **Gras** \\[x\\] [·](feedora:item/7)",
+			].join("\n"),
+			ARTICLES,
+		);
+		expect(headlines.map(({ title }) => title)).toEqual([
+			"La grève a été très suivie mardi.",
+			"Gras [x]",
+		]);
+		expect(
+			isBrief("La grève a été très suivie mardi.", "Grève nationale"),
+		).toBe(true);
+		expect(isBrief("Gras [x]", "**Gras** [x]")).toBe(false);
+		expect(isBrief("", "Grève")).toBe(false);
 	});
 });
