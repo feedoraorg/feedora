@@ -304,6 +304,51 @@ def test_upgrade_deletes_the_platform_players_setting(tmp_path, db, migrations):
     assert [key for [key] in rows] == ["summary_detail"]
 
 
+def test_a_new_database_has_no_filter_rule(tmp_path):
+    db = start_database(tmp_path)
+    try:
+        rules = db.reader.execute("SELECT * FROM filter_rules").fetchall()
+    finally:
+        db.close()
+    assert rules == []
+
+
+def test_upgrade_deletes_too_old_when_first_seen_only_as_seeded(
+    tmp_path, db, migrations
+):
+    for path in sorted(MIGRATIONS_DIR.glob("*.sql"))[:49]:
+        add(migrations, path.name, path.read_text())
+    migrate(db.writer, tmp_path / "backups", migrations)
+    every = '{"kinds":[],"sources":[]}'
+    db.writer.executemany(
+        "INSERT INTO filter_rules (kind, params_json, scope_json) VALUES (?, ?, ?)",
+        [
+            ("max_age", '{"days":30}', every),
+            ("max_age", '{"days":14}', '{"kinds":["hn"],"sources":[]}'),
+            ("title_pattern", '{"terms":["x"]}', every),
+        ],
+    )
+    seen = "2026-11-01T09:00:00Z"
+    db.writer.executemany(
+        "INSERT INTO items (url, url_key, title, first_seen_at, listed_at,"
+        " hidden_by_rule_id, hidden_at) VALUES (?, ?, 'A', ?, ?, ?, ?)",
+        [
+            (f"https://example.com/{n}", f"example.com/{n}", seen, seen, rule, seen)
+            for n, rule in ((1, 1), (2, 2))
+        ],
+    )
+
+    migrate(db.writer, tmp_path / "backups")
+
+    rules = db.writer.execute("SELECT id FROM filter_rules ORDER BY id").fetchall()
+    assert rules == [(2,), (3,), (4,)]
+    hidden = db.writer.execute(
+        "SELECT hidden_by_rule_id, hidden_at IS NOT NULL FROM items ORDER BY id"
+    ).fetchall()
+    # Still hidden, under a deleted rule, as when a rule is deleted.
+    assert hidden == [(None, 1), (2, 1)]
+
+
 def test_a_rebuilt_table_keeps_the_rows_that_reference_it(tmp_path, db, migrations):
     # SQLite's way to change a constraint: a table dropped with foreign keys on
     # would delete the rows that reference it.

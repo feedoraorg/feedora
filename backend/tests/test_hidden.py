@@ -2,7 +2,7 @@ import json
 from datetime import timedelta
 
 import pytest
-from articles import NOW, add_item, add_source, hide
+from articles import NOW, add_item, add_source, add_too_old_rule, hide
 
 from feedora.core.db import db_time
 from feedora.filters import hidden
@@ -17,6 +17,7 @@ def clock(monkeypatch):
 
 
 def hide_at(db, item_id, at, rule_id=1) -> None:
+    add_too_old_rule(db)
     db.execute(
         "UPDATE items SET hidden_by_rule_id = ?, hidden_at = ? WHERE id = ?",
         (rule_id, db_time(at), item_id),
@@ -24,6 +25,8 @@ def hide_at(db, item_id, at, rule_id=1) -> None:
 
 
 def add_rule(db) -> int:
+    """A title rule, after rule 1."""
+    add_too_old_rule(db)
     [rule_id] = db.execute(
         "INSERT INTO filter_rules (kind, params_json)"
         " VALUES ('title_pattern', '{\"terms\":[\"ask hn\"]}') RETURNING id"

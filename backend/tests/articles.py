@@ -41,8 +41,18 @@ def add_item(db, source_id, n, seen=NOW, url=None, title=None, published=None) -
     return store_entry(db, source_id, entry, seen).item_id
 
 
+def add_too_old_rule(db) -> None:
+    """Rule 1: Too old when first seen, as Add rule makes it, unless there is
+    one already."""
+    db.execute(
+        "INSERT OR IGNORE INTO filter_rules (id, kind, params_json)"
+        " VALUES (1, 'max_age', '{\"days\":14}')"
+    )
+
+
 def hide(db, item_id, rule_id=1) -> None:
-    """Hides an item as a filter rule would; rule 1 is the default one."""
+    """Hides an item as a filter rule would; rule 1 is Too old when first seen."""
+    add_too_old_rule(db)
     db.execute(
         "UPDATE items SET hidden_by_rule_id = ?, hidden_at = first_seen_at"
         " WHERE id = ?",

@@ -137,8 +137,8 @@ def test_the_new_database_is_the_one_of_a_first_launch(started, asgi_get, tmp_pa
     tables, rules = started(body)
 
     assert tables == {"sources": [], "items": [], "item_state": [], "settings": []}
-    # The default rule comes back, as the migrations create it.
-    assert rules == [("max_age", '{"days":14}')]
+    # No rule is left, as on a first launch.
+    assert rules == []
     # Once Feedora stops, the file holds nothing of the old database.
     stored = (tmp_path / FILE_NAME).read_bytes()
     assert MARK.encode() not in stored

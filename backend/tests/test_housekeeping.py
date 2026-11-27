@@ -4,7 +4,7 @@ from datetime import UTC, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
-from articles import add_item, add_source
+from articles import add_item, add_source, add_too_old_rule
 from starlette.datastructures import State
 
 from feedora.auth.sessions import create_session
@@ -256,6 +256,7 @@ def test_without_tz_or_setting_the_run_is_at_0400_utc(tmp_path):
 
 
 def hidden_at(db, item_id, at: datetime) -> None:
+    add_too_old_rule(db)
     db.execute(
         "UPDATE items SET hidden_by_rule_id = 1, hidden_at = ? WHERE id = ?",
         (db_time(at), item_id),

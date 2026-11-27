@@ -14,6 +14,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 ### Changed
 
+- Feedora no longer starts with a **Too old when first seen** filter rule, so a newly added feed shows its older articles too. The rule is deleted on existing installs where it was still as first set (on, 14 days, every source); **Add rule** in Settings > Sources & filters > Filter rules makes it again. Articles it already hid stay in Recently hidden, where Restore brings them back.
 - **Add source** lists its three ways to add a source as numbered steps: **1 Preview**, **2 Find articles with AI** and, with the signed-in browser, **3 Analyze with the browser**. Each step shows what it found, and the next one to take has the orange button: Find articles with AI for a page without a feed, Analyze with the browser at once for a site that refuses Feedora, such as Reddit. A step under way shows a spinner and what it is doing, says when a site answers slowly, and **Stop** ends it.
 - The player's **back and forward 15 seconds** buttons show a circular arrow with **15** inside, as podcast apps do, so they say how far they jump.
 - **Listen** with a device voice shows "Paragraph 3 of 12" over a thin progress line in the player bar, instead of a slider labelled with bare numbers. Click or tap a paragraph of the text it reads to read from there.

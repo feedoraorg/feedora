@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 
 import httpx2
 import pytest
-from articles import NOW
+from articles import NOW, hide
 from starlette.datastructures import State
 
 from feedora.core.db import db_time, start_database
@@ -732,11 +732,7 @@ def test_hidden_articles_are_no_backlog(world, monkeypatch):
 
 def test_a_restored_article_is_extracted(world):
     item_id = add_item(world.db, add_source(world.db))
-    world.db.execute(
-        "UPDATE items SET hidden_by_rule_id = 1, hidden_at = first_seen_at"
-        " WHERE id = ?",
-        (item_id,),
-    )
+    hide(world.db, item_id)
     site = Site({ARTICLE_URL: httpx2.Response(200, headers=HTML, content=ARTICLE)})
     world.run(site)
     restore_items(world.db, "id = ?", (item_id,))
@@ -1052,11 +1048,7 @@ def test_a_hidden_article_with_the_canonical_url_takes_nothing(world):
     add_user(world.db)
     source = add_source(world.db)
     hidden = add_item(world.db, source, url=CANONICAL_URL)
-    world.db.execute(
-        "UPDATE items SET hidden_by_rule_id = 1, hidden_at = first_seen_at"
-        " WHERE id = ?",
-        (hidden,),
-    )
+    hide(world.db, hidden)
     item_id = add_item(world.db, source, guid="g2")
     world.db.execute(
         "INSERT INTO item_state (user_id, item_id, starred_at)"

@@ -11,7 +11,8 @@ from feedora.filters.rules import source_filters
 from feedora.items.storage import Entry, store_entry
 from feedora.items.urls import url_key
 
-DEFAULT_RULE = {
+# Too old when first seen as Add rule makes it, the first rule a test adds.
+TOO_OLD = {
     "id": 1,
     "kind": "max_age",
     "params": {"days": 14},
@@ -88,8 +89,9 @@ def hidden(db, item_id):
 # The rules
 
 
-def test_the_default_rule_hides_articles_too_old_when_first_seen(db):
+def test_too_old_when_first_seen_hides_articles_published_long_before(db):
     source_id = add_source(db)
+    add_rule(db, "max_age", {"days": 14})
 
     assert store(db, source_id, age=timedelta(days=14, minutes=1)) == 1
     assert store(db, source_id, age=timedelta(days=14)) is None
@@ -198,11 +200,11 @@ async def send(app, asgi_get, headers, method, path="", body=None):
     return reply.status, json.loads(reply.body) if reply.body else None
 
 
-def test_the_default_rule_is_listed(run, app, asgi_get):
+def test_there_is_no_rule_at_first(run, app, asgi_get):
     async def body(db, headers):
         return await send(app, asgi_get, headers, "GET")
 
-    assert run(body) == (200, [DEFAULT_RULE])
+    assert run(body) == (200, [])
 
 
 def test_a_rule_is_added_with_its_parameters_normalized(run, app, asgi_get):
@@ -231,14 +233,14 @@ def test_a_rule_is_added_with_its_parameters_normalized(run, app, asgi_get):
     (status, rule), (_, rules) = run(body)
     assert status == 201
     assert rule == {
-        "id": 2,
+        "id": 1,
         "kind": "domain",
         "params": {"domains": ["youtube.com", "vimeo.com", "xn--bcher-kva.example"]},
         "scope": {"kinds": ["hn"], "sources": [1]},
         "enabled": True,
         "hidden": 0,
     }
-    assert rules == [DEFAULT_RULE, rule]
+    assert rules == [rule]
 
 
 @pytest.mark.parametrize(
@@ -290,7 +292,7 @@ def test_a_rule_that_isnt_valid_is_refused(run, app, asgi_get, rule, code, detai
     assert (status, problem["code"]) == (422, code)
     if detail:
         assert problem["detail"] == detail
-    assert rules == [DEFAULT_RULE]
+    assert rules == []
 
 
 def test_a_regex_that_backtracks_too_long_hides_nothing_and_is_reported(db, caplog):
@@ -353,6 +355,7 @@ def test_a_regex_is_saved_unless_its_repeat_counts_are_too_large(
 def test_a_rule_is_changed_field_by_field(run, app, asgi_get):
     async def body(db, headers):
         source_id = add_source(db)
+        add_rule(db, "max_age", {"days": 14})
         return [
             await send(app, asgi_get, headers, "PATCH", "/1", {"enabled": False}),
             await send(app, asgi_get, headers, "PATCH", "/1", {"params": {"days": 30}}),
@@ -371,12 +374,12 @@ def test_a_rule_is_changed_field_by_field(run, app, asgi_get):
         ]
 
     disabled, longer, scoped, other_kind, missing = run(body)
-    assert disabled == (200, {**DEFAULT_RULE, "enabled": False})
-    assert longer == (200, {**DEFAULT_RULE, "enabled": False, "params": {"days": 30}})
+    assert disabled == (200, {**TOO_OLD, "enabled": False})
+    assert longer == (200, {**TOO_OLD, "enabled": False, "params": {"days": 30}})
     assert scoped == (
         200,
         {
-            **DEFAULT_RULE,
+            **TOO_OLD,
             "enabled": False,
             "params": {"days": 30},
             "scope": {"kinds": ["rss"], "sources": [1]},
@@ -391,7 +394,7 @@ def test_a_changed_pattern_is_checked_too(run, app, asgi_get):
     async def body(db, headers):
         add_rule(db, "title_pattern", {"terms": []})
         return await send(
-            app, asgi_get, headers, "PATCH", "/2", {"params": {"terms": ["/(/"]}}
+            app, asgi_get, headers, "PATCH", "/1", {"params": {"terms": ["/(/"]}}
         )
 
     status, problem = run(body)
@@ -401,12 +404,13 @@ def test_a_changed_pattern_is_checked_too(run, app, asgi_get):
 def test_deleting_a_rule_keeps_or_restores_its_articles(run, app, asgi_get):
     async def body(db, headers):
         source_id = add_source(db)
+        add_rule(db, "max_age", {"days": 14})
         old = timedelta(days=30)
         kept = add_rule(db, "title_pattern", {"terms": ["kept"]})
         restored = add_rule(db, "title_pattern", {"terms": ["restored"]})
         store(db, source_id, title="kept")
         store(db, source_id, title="restored")
-        store(db, source_id, age=old)  # hidden by the default rule, which stays
+        store(db, source_id, age=old)  # hidden by Too old when first seen, which stays
         replies = [
             await send(app, asgi_get, headers, "DELETE", f"/{kept}?restore=false"),
             await send(app, asgi_get, headers, "DELETE", f"/{restored}?restore=true"),
@@ -426,13 +430,12 @@ def test_deleting_a_rule_keeps_or_restores_its_articles(run, app, asgi_get):
         ("restored", None, 0),
         ("A post", 1, 1),
     ]
-    assert listed == (200, [{**DEFAULT_RULE, "hidden": 1}])
+    assert listed == (200, [{**TOO_OLD, "hidden": 1}])
 
 
 def test_restoring_a_rules_articles_keeps_those_another_rule_hides(run, app, asgi_get):
     async def body(db, headers):
         one, other = add_source(db), add_source(db)
-        db.execute("UPDATE filter_rules SET enabled = 0 WHERE id = 1")
         deleted = add_rule(db, "title_pattern", {"terms": ["both", "only", "old"]})
         domain = add_rule(db, "domain", {"domains": ["blocked.example"]}, sources=[one])
         add_rule(db, "title_pattern", {"terms": ["both"]}, enabled=False)

@@ -5,6 +5,7 @@ from pathlib import Path
 
 import httpx2
 import pytest
+from articles import add_too_old_rule
 
 from feedora.app import create_app
 from feedora.core.config import load_config
@@ -699,6 +700,7 @@ def test_hidden_articles_are_not_counted_unread(run, call):
         shown = Entry("g0", "https://a.example.com/0", "A0")
         store_entry(db, source_id, shown, now)
         hidden = Entry("g1", "https://a.example.com/1", "A1")
+        add_too_old_rule(db)
         store_entry(db, source_id, hidden, now, hide=lambda *_: 1)
         return await call(headers, "GET", "/api/sources")
 
@@ -1212,6 +1214,7 @@ def test_delete_preview_counts_the_articles_in_no_other_source(run, call):
         # Shared, and starred: it stays, so it isn't counted.
         store_entry(db, other, Entry("o", "https://blog.example.com/0", "A"), NOW)
         hidden = Entry("h", "https://blog.example.com/h", "H")
+        add_too_old_rule(db)
         store_entry(db, source_id, hidden, NOW, hide=lambda *_: 1)
         db.executemany(
             "INSERT INTO item_state (user_id, item_id, starred_at)"
@@ -1293,9 +1296,7 @@ def test_delete_removes_the_source_from_filter_scopes(run, call):
         alone = rule([source_id])
         by_kind = rule([source_id], kinds=["hn"])
         await call(headers, "DELETE", f"/api/sources/{source_id}")
-        scopes = db.execute(
-            "SELECT id, scope_json FROM filter_rules WHERE id != 1"
-        ).fetchall()
+        scopes = db.execute("SELECT id, scope_json FROM filter_rules").fetchall()
         return scopes, (both, alone, by_kind, other)
 
     scopes, (both, alone, by_kind, other) = run(Site({}), body)

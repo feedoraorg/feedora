@@ -229,7 +229,11 @@ def test_entries_already_stored_are_not_stored_again(world):
 
 def test_entries_go_through_the_filters_of_the_source(world):
     add_source(world.db)
-    # Rule 1, the default one, hides articles 14 days old when first seen.
+    # Rule 1 hides articles 14 days old when first seen.
+    world.db.execute(
+        "INSERT INTO filter_rules (kind, params_json) VALUES ('max_age', ?)",
+        ('{"days":14}',),
+    )
     old = format_datetime(NOW - timedelta(days=20))
     posts = POSTS.replace(
         b"<title>Post 1</title>",
