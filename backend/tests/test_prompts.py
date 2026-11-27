@@ -558,11 +558,14 @@ def test_a_leading_reasoning_block_is_left_out_of_an_answer(output, kept):
 def test_a_digest_holds_each_story_with_its_link():
     prompt = _digest([_story(7, "Le texte", "Un titre"), _story(9, None)], days=3)
     assert "last 3 days" in prompt.text and "French (fr)" in prompt.text
-    block = "# Un titre\nLe Monde · 2026-11-20\nLink: feedora:item/7\n\nLe texte\n"
+    block = (
+        "# Un titre\nLe Monde · 2026-11-20\nLink: feedora:item/7\n"
+        "Write: a section\n\nLe texte\n"
+    )
     assert block in prompt.text
-    # Without a text, its headline alone, not counted as cut.
-    assert "Link: feedora:item/9\n</story>" in prompt.text
-    assert (prompt.covered, prompt.headlines, prompt.shortened) == ((7, 9), 0, False)
+    # Without a text, its headline alone, written as a brief.
+    assert "Link: feedora:item/9\nWrite: a brief\n</story>" in prompt.text
+    assert (prompt.covered, prompt.headlines) == ((7, 9), 1)
     assert "last day." in _digest().text
 
 
@@ -578,28 +581,62 @@ def test_digest_stories_past_the_limit_are_headlines_then_left_out():
     text = "mot " * 3_000  # 4,000 tokens
     stories = [_story(n, text, f"Titre {n}") for n in range(1, 41)]
     prompt = _digest(stories, max_input_tokens=12_000)
-    # The best ones whole, then headlines, all within the limit.
+    # Every headline, then texts in the room left, all within the limit.
     assert prompt.tokens <= 12_000 - DIGEST.max_output_tokens
-    blocks = prompt.text.split("\n<story>\n")[1:]
-    with_text = [n for n, block in enumerate(blocks, 1) if "mot mot" in block]
-    assert prompt.headlines > 0 and prompt.shortened
-    assert with_text == list(range(1, len(with_text) + 1))
-    assert len(with_text) + prompt.headlines == len(prompt.covered)
-    assert prompt.covered == tuple(range(1, len(prompt.covered) + 1))
+    assert prompt.covered == tuple(range(1, 41)) and prompt.shortened
     # With room for a few headlines only, the rest are left out.
     few = _digest(stories, max_input_tokens=DIGEST.max_output_tokens + 900)
     assert 0 < len(few.covered) < 40 and few.headlines == len(few.covered)
 
 
-def test_digest_stories_past_the_best_50_count_as_headlines_without_a_text():
-    # As the selection gives them: a text loaded for the best 50 only.
-    stories = [
-        _story(n, "Le texte" if n <= tasks.DIGEST_SECTIONS else None)
-        for n in range(1, 61)
-    ]
-    prompt = _digest(stories, max_input_tokens=100_000)
-    assert len(prompt.covered) == 60
-    assert prompt.headlines == 10
+def test_digest_sections_share_the_room_evenly():
+    """On a small model, every section gets a shorter text, rather than the
+    first few a whole one and the rest none."""
+    text = "mot " * 3_000  # 4,000 tokens
+    stories = [_story(n, text, f"Titre {n}") for n in range(1, 41)]
+    prompt = _digest(stories, max_input_tokens=32_000)
+    blocks = prompt.text.split("\n<story>\n")[1:]
+    sizes = [block.count("mot") for block in blocks]
+    assert all("Write: a section" in block for block in blocks)
+    assert prompt.headlines == 0
+    assert min(sizes) > 300 and max(sizes) - min(sizes) < 30
+    assert prompt.tokens <= 32_000 - DIGEST.max_output_tokens
+
+
+def test_a_short_text_passes_its_share_on():
+    stories = [_story(1, "Court."), _story(2, "mot " * 3_000)]
+    prompt = _digest(stories, max_input_tokens=12_000)
+    # The long one takes most of what the short one left.
+    assert prompt.text.count("mot") > 2_000
+
+
+@pytest.mark.parametrize(
+    ("detail", "stories", "sections"),
+    [
+        ("medium", 20, 20),
+        ("medium", 60, 54),
+        ("medium", 130, 40),
+        ("medium", 200, 26),
+        ("short", 130, 122),
+        ("long", 60, 24),
+        ("long", 200, 12),
+    ],
+)
+def test_the_story_count_sizes_the_sections(detail, stories, sections):
+    assert tasks.digest_sections(detail, stories) == sections
+
+
+def test_the_stories_past_the_sections_are_briefs_with_their_opening():
+    opening = "Le début. " + "mot " * 3_000
+    stories = [_story(n, opening, f"Titre {n}") for n in range(1, 131)]
+    prompt = _digest(stories, max_input_tokens=1_000_000)
+    blocks = prompt.text.split("\n<story>\n")[1:]
+    marks = ["Write: a section" in block for block in blocks]
+    assert marks == [True] * 40 + [False] * 90
+    assert prompt.headlines == 90
+    brief = blocks[-1]
+    assert "Write: a brief\n\nLe début. mot" in brief and brief.count("mot") < 300
+    assert tasks.OMITTED not in brief and "…" in brief
 
 
 def test_a_digest_refuses_a_limit_without_room_for_one_headline():
@@ -616,18 +653,10 @@ def test_a_digest_story_cant_close_its_block_or_give_a_link():
     # The template names the tag once; each block closes once.
     assert prompt.text.count("</story>") == 1 + 2
     assert "<|" not in prompt.text
-    # The template names the link once; each story gives its own.
-    assert prompt.text.count("feedora:item/") == 1 + 2
+    # The template names the link twice (a section's, a brief's); each story
+    # gives its own.
+    assert prompt.text.count("feedora:item/") == 2 + 2
     assert "Link: feedora:item/1\n" in prompt.text
-
-
-def test_a_digest_writes_sections_on_the_best_stories_and_lists_the_others():
-    stories = [_story(n, "Le texte.", f"Titre {n}") for n in range(1, 81)]
-    prompt = _digest(stories, max_input_tokens=200_000)
-    blocks = prompt.text.split("\n<story>\n")[1:]
-    with_text = [n for n, block in enumerate(blocks, 1) if "Le texte." in block]
-    assert with_text == list(range(1, tasks.DIGEST_SECTIONS + 1))
-    assert len(prompt.covered) == 80 and prompt.headlines == 30
 
 
 def test_an_audio_script_rewrites_the_digest_as_data():
@@ -752,11 +781,9 @@ def test_a_long_summary_leaves_twice_the_room_for_its_answer():
     assert DISCUSSION_SUMMARY.output_room("long") == 3_000
 
 
-def test_a_long_digest_writes_sections_on_the_best_25():
+def test_a_long_digest_writes_fewer_sections():
     stories = [_story(n, "Le texte.", f"Titre {n}") for n in range(1, 81)]
-    prompt = _digest(stories, max_input_tokens=200_000, detail="long")
-    blocks = prompt.text.split("\n<story>\n")[1:]
-    with_text = [n for n, block in enumerate(blocks, 1) if "Le texte." in block]
-    assert with_text == list(range(1, tasks.LONG_DIGEST_SECTIONS + 1))
-    assert len(prompt.covered) == 80 and prompt.headlines == 55
-    assert tasks.digest_sections("short") == tasks.digest_sections("medium") == 50
+    medium = _digest(stories, max_input_tokens=200_000)
+    long = _digest(stories, max_input_tokens=200_000, detail="long")
+    assert medium.headlines == 80 - tasks.digest_sections("medium", 80)
+    assert long.headlines == 80 - tasks.digest_sections("long", 80) > medium.headlines

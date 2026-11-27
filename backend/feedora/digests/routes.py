@@ -55,9 +55,9 @@ class Estimate(BaseModel):
     # The unread articles found, then the stories they make, one article each.
     articles: int
     stories: int
-    # Of those, the stories passed as their headline only (every one past
-    # the best 50, and those whose text found no room), and those left out,
-    # past the model's max input tokens.
+    # Of those, the stories written as a brief (every one past the sections,
+    # and the sections whose text found no room), and those left out, past
+    # the best 200 or the model's max input tokens.
     headlines: int
     left_out: int
     # The prompt's size, and its cost in USD at the input price; null when it
@@ -145,9 +145,9 @@ async def estimate_digest(
     size = sized(setting, prompt.tokens)
     return Estimate(
         articles=found.articles,
-        stories=len(found.stories),
+        stories=found.found,
         headlines=prompt.headlines,
-        left_out=len(found.stories) - len(prompt.covered),
+        left_out=found.found - len(prompt.covered),
         tokens=size.tokens,
         cost=size.cost,
         asks=asks(size),
@@ -294,7 +294,7 @@ def _prepared(
             raise Problem(404, "not_found", "This source doesn't exist.")
         name = row[0]
     detail = summary_detail(db)
-    found = select(db, user_id, source, days, datetime.now(UTC), detail)
+    found = select(db, user_id, source, days, datetime.now(UTC))
     if not found.stories:
         return found, None
     prompt = DIGEST.prompt(

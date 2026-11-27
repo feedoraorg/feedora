@@ -87,16 +87,15 @@ async def get(app, asgi_get, headers, path):
 def test_the_selection_keeps_one_unread_article_per_story_in_top_order(run):
     async def body(db, headers):
         first, second, ids = news(db)
-        stream = select(db, 1, None, 1, NOW, "medium")
-        source = select(db, 1, first, 1, NOW, "medium")
-        week = select(db, 1, None, 7, NOW, "medium")
+        stream = select(db, 1, None, 1, NOW)
+        source = select(db, 1, first, 1, NOW)
+        week = select(db, 1, None, 7, NOW)
         for n in range(10, 70):
             set_text(db, add_item(db, second, n, seen=ago(6)), "Texte.")
-        many = select(db, 1, None, 1, NOW, "medium")
-        long = select(db, 1, None, 1, NOW, "long")
-        return ids, stream, source, week, many, long
+        many = select(db, 1, None, 1, NOW)
+        return ids, stream, source, week, many
 
-    ids, stream, source, week, many, long = run(body)
+    ids, stream, source, week, many = run(body)
     # b leads its story (0.9), then d (0.7), then the unscored c; the read,
     # hidden and older articles are left out.
     assert [story.item_id for story in stream.stories] == [ids["b"], ids["d"], ids["c"]]
@@ -104,13 +103,10 @@ def test_the_selection_keeps_one_unread_article_per_story_in_top_order(run):
     assert [story.item_id for story in source.stories] == [ids["b"], ids["d"]]
     assert [story.item_id for story in week.stories][-1] == ids["old"]
     assert (week.articles, len(week.stories)) == (5, 4)
-    # Every story, the text of the best 50 only.
-    assert len(many.stories) == 63 and many.stories[0].item_id == ids["b"]
-    with_text = [n for n, story in enumerate(many.stories) if story.text]
-    assert with_text[-1] == 49 and len(with_text) == 49
-    # At the long detail level, of the best 25.
-    assert len(long.stories) == 63
-    assert [n for n, story in enumerate(long.stories) if story.text][-1] == 24
+    # Every story, with its text.
+    assert len(many.stories) == many.found == 63
+    assert many.stories[0].item_id == ids["b"]
+    assert sum(1 for story in many.stories if story.text) == 62
     [best, climate, budget] = stream.stories
     assert (best.title, best.sources, best.date) == (
         "La loi, suite",
@@ -119,6 +115,22 @@ def test_the_selection_keeps_one_unread_article_per_story_in_top_order(run):
     )
     assert best.text == f"Le texte de {ids['b']}." and climate.text is None
     assert budget.sources == ["B"]
+
+
+def test_a_digest_holds_the_best_200_stories_and_counts_the_others(app, run, asgi_get):
+    async def body(db, headers):
+        source = add_source(db, "A")
+        for n in range(1, 206):
+            add_item(db, source, n, seen=ago(2))
+        set_up_model(app, answering())
+        found = select(db, 1, None, 1, NOW)
+        estimate = await get(app, asgi_get, headers, "/api/digests/estimate")
+        return found, estimate
+
+    found, (status, estimate) = run(body)
+    assert (len(found.stories), found.found) == (200, 205)
+    assert status == 200
+    assert (estimate["stories"], estimate["left_out"]) == (205, 5)
 
 
 def test_the_days_count_by_the_date_rows_show_not_the_arrival(run):
@@ -133,8 +145,8 @@ def test_the_days_count_by_the_date_rows_show_not_the_arrival(run):
         return (
             today,
             last_week,
-            select(db, 1, None, 1, NOW, "medium"),
-            select(db, 1, None, 7, NOW, "medium"),
+            select(db, 1, None, 1, NOW),
+            select(db, 1, None, 7, NOW),
         )
 
     today, last_week, day, week = run(body)
@@ -159,7 +171,8 @@ def test_the_estimate_counts_the_prompt_and_asks_as_a_summary_does(app, run, asg
     assert stream[0] == 200
     estimate = stream[1]
     assert (estimate["articles"], estimate["stories"]) == (4, 3)
-    assert (estimate["headlines"], estimate["left_out"]) == (0, 0)
+    # The unscored story has no text: a brief.
+    assert (estimate["headlines"], estimate["left_out"]) == (1, 0)
     assert estimate["cost"] == estimate["tokens"] * 2.0 / 1e6
     assert 300 < estimate["tokens"] < 1_000 and estimate["asks"] is False
     assert (source[1]["articles"], source[1]["stories"]) == (4, 3)

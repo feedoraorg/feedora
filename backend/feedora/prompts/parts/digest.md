@@ -3,7 +3,8 @@
 `short`, `medium` and `long` are the `${detail}` of `digest.md`, chosen by the
 Summary detail setting: what each story's section holds, after its heading
 and link line. `stream` or `source` is its `${scope}`, `day` or `days` its
-`${days}`. `link` is a story's link line in the data.
+`${days}`. `link` is a story's link line in the data; `section` and
+`brief` are the line that says which of the two to write on it.
 
 ## short
 
@@ -37,3 +38,11 @@ ${count} days
 ## link
 
 Link: feedora:item/${id}
+
+## section
+
+Write: a section
+
+## brief
+
+Write: a brief
