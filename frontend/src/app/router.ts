@@ -260,13 +260,14 @@ export function keptScroll(): number {
 	return typeof history.state?.top === "number" ? history.state.top : 0;
 }
 
-/** How a link opens its URL: `as: "view"` for the sidebar's (openView). */
-export type LinkOptions = { as?: "view" };
+/** How a link opens its URL: `as: "view"` for the sidebar's (openView),
+    `replace` for another item in place of the open one. */
+export type LinkOptions = { as?: "view"; replace?: boolean };
 
 /** Opens an app URL, as links do through React Aria's RouterProvider. */
 export function openUrl(href: string, options?: LinkOptions) {
 	if (options?.as === "view") openView(parseRoute(href));
-	else navigate(parseRoute(href));
+	else navigate(parseRoute(href), { replace: options?.replace === true });
 }
 
 /** The current route; re-renders on navigate() and on Back and Forward. */

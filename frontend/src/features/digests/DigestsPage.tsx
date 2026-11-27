@@ -69,6 +69,7 @@ export { PlayerBar } from "../player/PlayerBar";
 
 const ALL = "stream";
 const HOME = { view: "digests", id: null } as const;
+const REPLACE = { replace: true };
 
 /** Digests (product §8), laid out as the Stream: the list of digests and
     the open one, `id`. New digest opens the dialog that writes one. */
@@ -295,6 +296,9 @@ function DigestList({
 					<li key={digest.id} className={list.row}>
 						<Link
 							href={`/digests/${digest.id}`}
+							// Another digest takes the open one's place: Back returns to
+							// the list (product.md, Back).
+							routerOptions={id === null ? undefined : REPLACE}
 							isCurrent={digest.id === id}
 							className={read ? `${list.link} ${list.read}` : list.link}
 						>

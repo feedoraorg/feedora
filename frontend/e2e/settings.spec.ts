@@ -114,6 +114,12 @@ test("a wide screen shows the menu beside the first section", async ({
 	await expect(page).toHaveURL("/settings#appearance");
 	await expect(section(page, "Appearance")).toBeVisible();
 	await expect(page.getByRole("button", { name: "All settings" })).toBeHidden();
+
+	// Another section takes its place: Back leaves Settings.
+	await menu(page).getByRole("link", { name: "Audio" }).click();
+	await expect(page).toHaveURL("/settings#audio");
+	await page.goBack();
+	await expect(page).not.toHaveURL(/\/settings/);
 });
 
 test("a phone shows the menu, then the section in its place", async ({

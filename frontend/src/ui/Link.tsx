@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { Link as AriaLink } from "react-aria-components";
 
 export type LinkProps = {
@@ -13,6 +13,8 @@ export type LinkProps = {
 	/** The accessible name, when the text needs context the eye gets from
 	    around it. */
 	label?: string;
+	/** How the app's router opens it (UiProvider's `navigate`). */
+	routerOptions?: ComponentProps<typeof AriaLink>["routerOptions"];
 };
 
 /** A link that navigates through the app's router; a middle or modified click
@@ -24,10 +26,12 @@ export function Link({
 	isCurrent,
 	isExternal,
 	label,
+	routerOptions,
 }: LinkProps) {
 	return (
 		<AriaLink
 			href={href}
+			routerOptions={routerOptions}
 			className={className}
 			aria-label={label}
 			aria-current={isCurrent ? "page" : undefined}

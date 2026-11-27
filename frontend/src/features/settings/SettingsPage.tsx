@@ -144,6 +144,9 @@ export function SettingsPage({ section: hash, header }: SettingsPageProps) {
 								<li key={section}>
 									<NavLink
 										href={sectionUrl(section)}
+										// Beside a section, another takes its place: Back leaves
+										// Settings (product.md, Back).
+										routerOptions={isPhone ? undefined : REPLACE}
 										icon={<Icon />}
 										// A phone shows the menu alone until a section opens.
 										isCurrent={section === (isPhone ? open : shown)}
@@ -178,6 +181,8 @@ export function SettingsPage({ section: hash, header }: SettingsPageProps) {
 		</>
 	);
 }
+
+const REPLACE = { replace: true };
 
 function sectionUrl(section: Section | ""): string {
 	return routeUrl({ view: "settings", section });

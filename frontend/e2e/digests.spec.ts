@@ -355,6 +355,15 @@ test("the digests are listed as rows, read ones grey, with their audio", async (
 	await expect(
 		page.getByRole("article", { name: "Le Monde · 1 day" }),
 	).toBeVisible();
+
+	// Another digest beside the list takes the open one's place: Back returns
+	// to the list.
+	if (project.name === "desktop") {
+		await rows.last().click();
+		await expect(page).toHaveURL(`/digests/${OLDER.id}`);
+		await page.goBack();
+		await expect(page).toHaveURL("/digests");
+	}
 });
 
 test("New digest opens the dialog, which writes from the Stream", async ({

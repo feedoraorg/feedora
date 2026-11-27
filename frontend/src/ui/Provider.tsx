@@ -6,15 +6,19 @@ import { useLocaleChoice } from "../lib/locale";
 declare module "react-aria-components" {
 	interface RouterConfig {
 		/** `as: "view"`: a view opened from the sidebar, in place of the one
-		    shown (app/router.ts openView). */
-		routerOptions: { as?: "view" };
+		    shown (app/router.ts openView); `replace`: in place of the page
+		    shown. */
+		routerOptions: { as?: "view"; replace?: boolean };
 	}
 }
 
 export type UiProviderProps = {
 	/** Opens an app URL without reloading, for links, with the link's
 	    `routerOptions`. Without it links load the page. */
-	navigate?: (href: string, options?: { as?: "view" }) => void;
+	navigate?: (
+		href: string,
+		options?: { as?: "view"; replace?: boolean },
+	) => void;
 	children: ReactNode;
 };
 

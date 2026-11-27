@@ -22,6 +22,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 - Prices follow a hyphen instead of brackets, with a plain "$" in every language (no more "US$" or "$US"): **Write digest - ~$0.05**, **Create audio digest · ~12 min - ~$0.03**, "Used 9,800 tokens - $0.004", "14 calls - $0.52".
 - **Back** no longer walks through every view opened from the sidebar: a view opened there (or a source just added, a topic or saved search just saved) takes the place of the one shown, so Back from any view returns to Stream, and once more leaves the app. Links inside a page still lead Back to where they were opened.
 - YouTube, Vimeo, Dailymotion, Twitch, Streamable, Spotify, SoundCloud and Apple Podcasts cards in an article always have a **Play** button that shows the platform's own player. The **Play videos and audio in the reader** setting is gone: nothing loads from the platform until you press Play, as before.
+- Picking another digest beside the Digests list, or another Settings section beside the section list, takes the open one's place, as articles do: Back returns to the list, or leaves Settings.
 - **Long lists in Settings and on the System page** (Sources, Recently hidden, Recent problems) show their first 10 rows, then **Show more** adds 50 at a time, with how many are shown ("10 of 143") beside it. Recent problems used to show 50, then all of them.
 
 ### Fixed
