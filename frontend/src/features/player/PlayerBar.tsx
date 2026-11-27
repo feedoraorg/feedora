@@ -6,7 +6,7 @@ import { XIcon } from "../../ui/icons/icons";
 import { Link } from "../../ui/Link";
 import { Slider } from "../../ui/Slider";
 import { useListenControls } from "../listen/controls";
-import { BackIcon, ForwardIcon, PauseBarsIcon, PlayIcon } from "./icons";
+import { PauseBarsIcon, PlayIcon } from "./icons";
 import { useMediaSession } from "./mediaSession";
 import styles from "./PlayerBar.module.css";
 import {
@@ -26,6 +26,7 @@ import {
 	useRate,
 } from "./position";
 import { SpeedMenu } from "./SpeedMenu";
+import { BackIcon, ForwardIcon } from "./skipIcons";
 
 export type PlayerBarProps = { playing: Playing };
 

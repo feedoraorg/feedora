@@ -14,6 +14,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 ### Changed
 
+- The player's **back and forward 15 seconds** buttons show a circular arrow with **15** inside, as podcast apps do, so they say how far they jump.
 - **Saved searches** now come before **Topics** in the sidebar and the phone's drawer, so a long list of topics no longer pushes them out of view.
 - An article you unstar in the reader beside the list now leaves **Starred** at once, its row included, instead of staying until you move on. The reader keeps it open, Previous and Next still step from its place, and starring it again brings its row back.
 - Prices follow a hyphen instead of brackets, with a plain "$" in every language (no more "US$" or "$US"): **Write digest - ~$0.05**, **Create audio digest · ~12 min - ~$0.03**, "Used 9,800 tokens - $0.004", "14 calls - $0.52".

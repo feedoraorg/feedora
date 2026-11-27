@@ -79,6 +79,11 @@ test("an audio digest plays in the bar, across pages, from where it was left", a
 	const seek = player.getByRole("slider", { name: "Position" });
 	await expect(seek).toHaveAttribute("aria-valuetext", /of 0:40$/);
 
+	// The skips show how far they jump: touch screens have no tooltips.
+	for (const name of ["Back 15 seconds", "Forward 15 seconds"])
+		await expect(
+			player.getByRole("button", { name }).locator("svg text"),
+		).toHaveText("15");
 	await player.getByRole("button", { name: "Forward 15 seconds" }).click();
 	await expect
 		.poll(async () => Number(await seek.inputValue()))
