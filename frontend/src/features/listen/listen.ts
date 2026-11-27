@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react";
 import { t } from "../../lib/i18n";
 import { onListenStop, pauseVideos } from "../player/player";
 import { onRate, readRate } from "../player/position";
+import { DOUBLE_TAP_GAP } from "../reader/step";
 import { type Paragraph, paragraphs } from "./paragraphs";
 import { voiceFor } from "./voices";
 
@@ -30,9 +31,8 @@ let speaking: SpeechSynthesisUtterance | null = null;
 // cancelled before, which some browsers fire at once and others later, are
 // ignored.
 let generation = 0;
-// A paragraph chosen on the slider, read once it stops moving.
-let seeking: ReturnType<typeof setTimeout> | undefined;
-const SEEK_DELAY_MS = 250;
+// A paragraph clicked or tapped, read once no second press follows.
+let tapped: ReturnType<typeof setTimeout> | undefined;
 const listeners = new Set<() => void>();
 
 function set(next: Listening | null) {
@@ -85,7 +85,7 @@ function notes() {
     unless `cancel` is false. */
 function quiet(cancel = true) {
 	generation += 1;
-	clearTimeout(seeking);
+	clearTimeout(tapped);
 	if (speaking) speaking.onend = speaking.onerror = null;
 	speaking = null;
 	// Only when needed: some browsers drop what is spoken right after it.
@@ -155,20 +155,59 @@ export function stepListening(by: number) {
 	speak(index, 0);
 }
 
-/** Goes to paragraph `index`, as the bar's slider moves: highlighted at
-    once, read once the slider has stopped for a moment, so a drag doesn't
-    start an utterance at each step. Paused, it stays paused there, and
-    play reads from it. */
-export function seekListening(index: number) {
-	if (!state) return;
-	const to = Math.min(Math.max(index, 0), read.length - 1);
-	const reading = !state.paused;
-	quiet();
-	part = 0;
-	set({ ...state, index: to });
-	highlight(to);
-	if (reading) seeking = setTimeout(() => speak(to, 0), SEEK_DELAY_MS);
+// What a press on the text may not land on to read from there: what a
+// press already does something with, and code, which is often selected.
+const NOT_TEXT =
+	'a, button, input, select, textarea, summary, label, img, video, iframe, pre, code, [role="button"]';
+
+/** The paragraph read that holds `node`, the innermost; -1 for none. The
+    text shown again since it started (written again, or re-rendered) is
+    taken as it is now, so that what is read is what was pressed. */
+function paragraphOf(node: Element): number {
+	if (!state) return -1;
+	if (read.some(({ element }) => !element.isConnected)) {
+		const root = textOf(state.key);
+		const now = root ? readable(root, lang || undefined) : [];
+		if (now.length === 0) return -1;
+		read = now;
+		set({
+			...state,
+			index: Math.min(state.index, read.length - 1),
+			total: read.length,
+		});
+	}
+	let index = -1;
+	read.forEach(({ element }, at) => {
+		const held = read[index]?.element;
+		// The first of an element's paragraphs, and the innermost element.
+		if (
+			element.contains(node) &&
+			(!held || (held !== element && held.contains(element)))
+		)
+			index = at;
+	});
+	return index;
 }
+
+// A click or tap on a paragraph of the text reads from it, playing if
+// paused; after the double-tap gap, so that the reader's double-tap and a
+// double-click, whose second press cancels it, don't jump. A press while
+// text is selected only clears the selection: by the click, it's gone.
+let selected = false;
+document.addEventListener("pointerdown", () => {
+	clearTimeout(tapped);
+	selected = Boolean(getSelection()?.toString());
+});
+document.addEventListener("click", (event) => {
+	const target = event.target;
+	if (!state || !(target instanceof Element) || target.closest(NOT_TEXT))
+		return;
+	if (selected || getSelection()?.toString()) return;
+	const index = paragraphOf(target);
+	if (index < 0) return;
+	clearTimeout(tapped);
+	tapped = setTimeout(() => speak(index, 0), DOUBLE_TAP_GAP);
+});
 
 // A new rate, from the bar, reads the current part again at it,
 // unless paused.

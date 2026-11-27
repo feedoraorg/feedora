@@ -7,14 +7,13 @@ import { closePlayer, type Playing } from "../player/player";
 import {
 	pauseListening,
 	resumeListening,
-	seekListening,
 	startListening,
 	stepListening,
 	useListening,
 } from "./listen";
 
 /** Listen in the player bar (architecture §12): the previous and next
-    paragraph and the paragraph as the position, and the lock screen's
+    paragraph and "Paragraph N of M" as the position, and the lock screen's
     play, pause and tracks. It starts each Listen pressed; a text that
     isn't on the page, or not rendered yet, closes it. */
 export function useListenControls(
@@ -60,12 +59,9 @@ export function useListenControls(
 			onPress: () => stepListening(1),
 		},
 		position: {
-			value: index,
-			max: Math.max(total - 1, 0),
-			start: String(index + 1),
-			end: String(total),
-			valueText: t("listen.paragraph", { index: index + 1, total }),
-			onChange: seekListening,
+			label: t("listen.paragraph", { index: index + 1, total }),
+			value: Math.min(index + 1, total),
+			max: total,
 		},
 	};
 }

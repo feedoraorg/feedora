@@ -72,6 +72,31 @@
 	}
 }
 
+/* Listen's "Paragraph 3 of 12", over a thin line filled up to it. */
+.count {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--space-1);
+	min-inline-size: 0;
+	color: var(--color-text-muted);
+	font-size: var(--text-xs);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+.line {
+	inline-size: 100%;
+	block-size: 0.25rem;
+	border-radius: var(--radius-full);
+	background: linear-gradient(
+		to right,
+		var(--color-accent) var(--fill),
+		var(--color-border) var(--fill)
+	);
+}
+
 .time {
 	color: var(--color-text-muted);
 	font-size: var(--text-xs);

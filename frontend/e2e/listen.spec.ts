@@ -48,9 +48,8 @@ async function serve(page: Page) {
 	await page.route("/api/digests/5/audio", serveMp3);
 }
 
-/** The player's position slider: the time, or Listen's paragraph. */
-const position = (player: Locator) =>
-	player.getByRole("slider", { name: "Position" });
+/** Listen's paragraph in the player bar: "Paragraph N of M". */
+const paragraph = (player: Locator) => player.getByText(/^Paragraph \d+ of/);
 
 /** The digest's text, rendered (not the plain text shown before). */
 async function openDigest(page: Page) {
@@ -69,10 +68,7 @@ test("Listen reads a digest paragraph by paragraph, with a note for a table", as
 
 	const player = page.getByRole("region", { name: "Player" });
 	await expect(player.getByRole("link")).toHaveText("Le Monde · 1 day");
-	await expect(position(player)).toHaveAttribute(
-		"aria-valuetext",
-		"Paragraph 1 of 4",
-	);
+	await expect(paragraph(player)).toHaveText("Paragraph 1 of 4");
 	await expect(player.getByRole("button", { name: "Pause" })).toBeVisible();
 	const first = page.getByText("Une journée dominée par la politique.");
 	await expect(first).toHaveAttribute("data-listening");
@@ -85,25 +81,16 @@ test("Listen reads a digest paragraph by paragraph, with a note for a table", as
 
 	// Each paragraph follows the last; the table is a note.
 	await page.evaluate(() => window.finish());
-	await expect(position(player)).toHaveAttribute(
-		"aria-valuetext",
-		"Paragraph 2 of 4",
-	);
+	await expect(paragraph(player)).toHaveText("Paragraph 2 of 4");
 	await expect(first).not.toHaveAttribute("data-listening");
 	await expect(page.getByRole("heading", { name: "Économie" })).toHaveAttribute(
 		"data-listening",
 	);
 	await player.getByRole("button", { name: "Next paragraph" }).click();
-	await expect(position(player)).toHaveAttribute(
-		"aria-valuetext",
-		"Paragraph 3 of 4",
-	);
+	await expect(paragraph(player)).toHaveText("Paragraph 3 of 4");
 	await player.getByRole("button", { name: "Next paragraph" }).click();
 	await player.getByRole("button", { name: "Previous paragraph" }).click();
-	await expect(position(player)).toHaveAttribute(
-		"aria-valuetext",
-		"Paragraph 3 of 4",
-	);
+	await expect(paragraph(player)).toHaveText("Paragraph 3 of 4");
 	expect(await spoken(page)).toEqual([
 		"Une journée dominée par la politique.",
 		"Économie",
@@ -129,10 +116,7 @@ test("Listen reads a digest paragraph by paragraph, with a note for a table", as
 	// To the end: back to the start, paused, nothing highlighted.
 	await player.getByRole("button", { name: "Next paragraph" }).click();
 	await page.evaluate(() => window.finish());
-	await expect(position(player)).toHaveAttribute(
-		"aria-valuetext",
-		"Paragraph 1 of 4",
-	);
+	await expect(paragraph(player)).toHaveText("Paragraph 1 of 4");
 	await expect(
 		player.getByRole("button", { name: "Play", exact: true }),
 	).toBeVisible();
@@ -187,10 +171,7 @@ test("Listen picks up the paragraph it was on when the app is on screen again", 
 	const player = page.getByRole("region", { name: "Player" });
 	await expect.poll(() => spoken(page)).toHaveLength(1);
 	await page.evaluate(() => window.finish());
-	await expect(position(player)).toHaveAttribute(
-		"aria-valuetext",
-		"Paragraph 2 of 4",
-	);
+	await expect(paragraph(player)).toHaveText("Paragraph 2 of 4");
 
 	// Off screen, the browser stops the voice; back, it reads that
 	// paragraph again.
@@ -204,10 +185,7 @@ test("Listen picks up the paragraph it was on when the app is on screen again", 
 		"Économie",
 		"Économie",
 	]);
-	await expect(position(player)).toHaveAttribute(
-		"aria-valuetext",
-		"Paragraph 2 of 4",
-	);
+	await expect(paragraph(player)).toHaveText("Paragraph 2 of 4");
 
 	// Paused, it stays paused.
 	await player.getByRole("button", { name: "Pause" }).click();
@@ -220,7 +198,7 @@ test("Listen picks up the paragraph it was on when the app is on screen again", 
 	).toBeVisible();
 });
 
-test("Listen's slider goes to a paragraph, read once it stops", async ({
+test("a click on a paragraph reads from it, unless a second press follows", async ({
 	page,
 }) => {
 	await stubSpeech(page);
@@ -228,38 +206,46 @@ test("Listen's slider goes to a paragraph, read once it stops", async ({
 	await openDigest(page);
 	await page.getByRole("button", { name: "Listen" }).click();
 	const player = page.getByRole("region", { name: "Player" });
-	await expect(position(player)).toHaveAttribute(
-		"aria-valuetext",
-		"Paragraph 1 of 4",
-	);
-	// The paragraph and the count beside the slider, as an audio digest's
-	// times.
-	await expect(player.getByText("4", { exact: true })).toBeVisible();
+	await expect(paragraph(player)).toHaveText("Paragraph 1 of 4");
+	// A count, not a slider: Listen moves by paragraphs.
+	await expect(player.getByRole("slider")).toHaveCount(0);
 
-	// Moved while reading: highlighted at once, then read.
-	await position(player).fill("3");
-	await expect(position(player)).toHaveAttribute(
-		"aria-valuetext",
-		"Paragraph 4 of 4",
-	);
-	await expect(page.getByText("La Bourse a fini en hausse.")).toHaveAttribute(
-		"data-listening",
-	);
+	// Clicked while reading: read from there.
+	const last = page.getByText("La Bourse a fini en hausse.");
+	await last.click();
+	await expect(paragraph(player)).toHaveText("Paragraph 4 of 4");
+	await expect(last).toHaveAttribute("data-listening");
 	await expect
 		.poll(async () => (await spoken(page)).at(-1))
 		.toBe("La Bourse a fini en hausse.");
-	await expect(player.getByRole("button", { name: "Pause" })).toBeVisible();
 
-	// Moved while paused: it stays paused there, and Play reads from it.
+	// A double-click, as a double-tap, doesn't jump.
 	await player.getByRole("button", { name: "Pause" }).click();
 	const before = (await spoken(page)).length;
-	await position(player).fill("1");
-	await expect(page.getByRole("heading", { name: "Économie" })).toHaveAttribute(
-		"data-listening",
-	);
+	await page.getByRole("heading", { name: "Économie" }).dblclick();
 	await page.waitForTimeout(400);
 	expect(await spoken(page)).toHaveLength(before);
-	await player.getByRole("button", { name: "Play", exact: true }).click();
+	await expect(paragraph(player)).toHaveText("Paragraph 4 of 4");
+
+	// A click that clears a selection doesn't jump either.
+	await page.evaluate(() => {
+		const range = document.createRange();
+		const text = [...document.querySelectorAll("p")].find((p) =>
+			p.textContent?.startsWith("Une journée"),
+		);
+		if (text) range.selectNodeContents(text);
+		getSelection()?.removeAllRanges();
+		getSelection()?.addRange(range);
+	});
+	await last.click();
+	await page.waitForTimeout(400);
+	expect(await spoken(page)).toHaveLength(before);
+
+	// Clicked while paused: it plays from there.
+	await page.evaluate(() => getSelection()?.removeAllRanges());
+	await page.getByRole("heading", { name: "Économie" }).click();
+	await expect(paragraph(player)).toHaveText("Paragraph 2 of 4");
+	await expect(player.getByRole("button", { name: "Pause" })).toBeVisible();
 	expect((await spoken(page)).at(-1)).toBe("Économie");
 });
 
@@ -275,10 +261,7 @@ test("Listen and an audio digest replace each other", async ({ page }) => {
 	await expect(player.getByRole("slider", { name: "Position" })).toBeVisible();
 
 	await page.getByRole("button", { name: "Listen" }).click();
-	await expect(position(player)).toHaveAttribute(
-		"aria-valuetext",
-		"Paragraph 1 of 4",
-	);
+	await expect(paragraph(player)).toHaveText("Paragraph 1 of 4");
 	expect(await page.evaluate(() => window.speaking)).toBe(true);
 
 	await page
@@ -310,8 +293,8 @@ test("Listen reads with the voice and speed chosen for the text's language", asy
 	await openDigest(page);
 	await page.getByRole("button", { name: "Listen", exact: true }).click();
 	await expect(
-		position(page.getByRole("region", { name: "Player" })),
-	).toHaveAttribute("aria-valuetext", /^Paragraph 1 of/);
+		paragraph(page.getByRole("region", { name: "Player" })),
+	).toHaveText(/^Paragraph 1 of/);
 	expect(await page.evaluate(() => window.spoken[0])).toMatchObject({
 		lang: "fr",
 		rate: 1.2,
@@ -410,19 +393,13 @@ test("the reader's Listen and l read the article's title, then its text", async 
 		.click();
 	const player = page.getByRole("region", { name: "Player" });
 	await expect(player.getByRole("link")).toHaveText(ITEM.title);
-	await expect(position(player)).toHaveAttribute(
-		"aria-valuetext",
-		"Paragraph 1 of 3",
-	);
+	await expect(paragraph(player)).toHaveText("Paragraph 1 of 3");
 	await expect(page.getByRole("heading", { name: ITEM.title })).toHaveAttribute(
 		"data-listening",
 	);
 	expect(await spoken(page)).toEqual([ITEM.title]);
 	await page.evaluate(() => window.finish());
-	await expect(position(player)).toHaveAttribute(
-		"aria-valuetext",
-		"Paragraph 2 of 3",
-	);
+	await expect(paragraph(player)).toHaveText("Paragraph 2 of 3");
 	await expect(
 		page.getByText("Le noyau consomme moins d'énergie en veille."),
 	).toHaveAttribute("data-listening");
@@ -434,10 +411,7 @@ test("the reader's Listen and l read the article's title, then its text", async 
 	await player.getByRole("button", { name: "Close the player" }).click();
 
 	await page.keyboard.press("l");
-	await expect(position(player)).toHaveAttribute(
-		"aria-valuetext",
-		"Paragraph 1 of 3",
-	);
+	await expect(paragraph(player)).toHaveText("Paragraph 1 of 3");
 	expect((await spoken(page)).at(-1)).toBe(ITEM.title);
 });
 
@@ -447,16 +421,10 @@ test("the summary card's Listen reads only the summary", async ({ page }) => {
 	const card = page.getByRole("region", { name: "Summary" });
 	await card.getByRole("button", { name: "Listen to the summary" }).click();
 	const player = page.getByRole("region", { name: "Player" });
-	await expect(position(player)).toHaveAttribute(
-		"aria-valuetext",
-		"Paragraph 1 of 3",
-	);
+	await expect(paragraph(player)).toHaveText("Paragraph 1 of 3");
 	await page.evaluate(() => window.finish());
 	await page.evaluate(() => window.finish());
-	await expect(position(player)).toHaveAttribute(
-		"aria-valuetext",
-		"Paragraph 3 of 3",
-	);
+	await expect(paragraph(player)).toHaveText("Paragraph 3 of 3");
 	await page.evaluate(() => window.finish());
 	await expect(
 		player.getByRole("button", { name: "Play", exact: true }),
@@ -486,10 +454,7 @@ test("a summary written again stops its Listen, which waits for it in place", as
 	const listen = card.getByRole("button", { name: "Listen to the summary" });
 	await listen.click();
 	const player = page.getByRole("region", { name: "Player" });
-	await expect(position(player)).toHaveAttribute(
-		"aria-valuetext",
-		"Paragraph 1 of 3",
-	);
+	await expect(paragraph(player)).toHaveText("Paragraph 1 of 3");
 
 	await card.getByRole("button", { name: "Regenerate summary" }).click();
 	await expect(player).toHaveCount(0);

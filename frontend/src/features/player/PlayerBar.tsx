@@ -66,18 +66,21 @@ export type Controls = {
 	onToggle: () => void;
 	back: Step;
 	forward: Step;
-	/** Where it is: the time, or the paragraph. Nothing to move through
-	    (an unknown length, a single paragraph) disables it. */
-	position: {
-		value: number;
-		max: number;
-		/** The labels before and after the slider. */
-		start: string;
-		end: string;
-		/** What a screen reader says, such as "3:12 of 11:30". */
-		valueText: string;
-		onChange: (value: number) => void;
-	};
+	/** Where it is, as a slider: the time. An unknown length disables it. */
+	position:
+		| {
+				value: number;
+				max: number;
+				/** The labels before and after the slider. */
+				start: string;
+				end: string;
+				/** What a screen reader says, such as "3:12 of 11:30". */
+				valueText: string;
+				onChange: (value: number) => void;
+		  }
+		/** Or as a count, which moves by its own steps: Listen's paragraph,
+		    "Paragraph 3 of 12" over a thin line. */
+		| { label: string; value: number; max: number };
 	/** Shown beside the title when it can't play. */
 	problem?: string | null;
 	/** The file itself, offered beside the problem. */
@@ -99,7 +102,6 @@ export function Bar({
 	file,
 }: Controls) {
 	const rate = useRate();
-	const idle = position.max === 0;
 	// In the order they show on a wide screen: the title, the controls, close.
 	return (
 		<section className={styles.bar} aria-label={t("player.label")}>
@@ -125,20 +127,37 @@ export function Bar({
 					onPress={onToggle}
 				/>
 				<IconButton {...back} />
-				<span className={styles.time} aria-hidden>
-					{position.start}
-				</span>
-				<Slider
-					label={t("player.seek")}
-					value={position.value}
-					max={position.max}
-					isDisabled={idle}
-					valueText={position.valueText}
-					onChange={position.onChange}
-				/>
-				<span className={styles.time} aria-hidden>
-					{position.end}
-				</span>
+				{"label" in position ? (
+					<span className={styles.count}>
+						{position.label}
+						<span
+							className={styles.line}
+							aria-hidden
+							style={
+								{
+									"--fill": `${position.max > 0 ? (position.value / position.max) * 100 : 0}%`,
+								} as object
+							}
+						/>
+					</span>
+				) : (
+					<>
+						<span className={styles.time} aria-hidden>
+							{position.start}
+						</span>
+						<Slider
+							label={t("player.seek")}
+							value={position.value}
+							max={position.max}
+							isDisabled={position.max === 0}
+							valueText={position.valueText}
+							onChange={position.onChange}
+						/>
+						<span className={styles.time} aria-hidden>
+							{position.end}
+						</span>
+					</>
+				)}
 				<IconButton {...forward} />
 				<SpeedMenu rate={rate} onChange={storeRate} />
 			</div>
