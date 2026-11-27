@@ -67,7 +67,6 @@ export const DEFAULT_SETTINGS: Settings = {
 	summary_detail: "medium",
 	automatic_summaries: false,
 	automatic_summaries_per_day: 25,
-	reader_embeds: false,
 	topic_suggestions_auto: false,
 	time_zone: null,
 	// The language Automatic chooses in the tests' en-US browser.

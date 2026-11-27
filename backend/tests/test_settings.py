@@ -29,7 +29,6 @@ DEFAULTS = {
     "summary_detail": "medium",
     "automatic_summaries": False,
     "automatic_summaries_per_day": 25,
-    "reader_embeds": False,
     "topic_suggestions_auto": False,
     "time_zone": None,
     "automatic_language": None,
@@ -118,7 +117,6 @@ def test_user_settings_are_each_users_and_instance_settings_shared(run, app, asg
                 "theme": "light",
                 "fetch_interval_minutes": 60,
                 "summary_detail": "long",
-                "reader_embeds": True,
             },
         )
         return await send(app, asgi_get, other, "GET")
@@ -129,7 +127,6 @@ def test_user_settings_are_each_users_and_instance_settings_shared(run, app, asg
             **DEFAULTS,
             "fetch_interval_minutes": 60,
             "summary_detail": "long",
-            "reader_embeds": True,
         },
     )
 
@@ -145,7 +142,6 @@ def test_user_settings_are_each_users_and_instance_settings_shared(run, app, asg
         {"keep_text_days": 100},
         {"automatic_summaries_per_day": 7},
         {"summary_detail": "huge"},
-        {"reader_embeds": "maybe"},
         {"interface_language": "xx"},
         {"region": "fr"},
         {"region": "FRA"},

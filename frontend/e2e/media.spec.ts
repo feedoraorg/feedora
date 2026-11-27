@@ -2,7 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 import type { Item, ItemMedia, ItemRow } from "../src/lib/apiTypes";
 import { expectAccessibleInBothSchemes } from "./axe";
 import { serveMp3 } from "./mp3";
-import { DEFAULT_SETTINGS, serveStatus } from "./status";
+import { serveStatus } from "./status";
 
 // An article's own audio or video file (architecture §14).
 
@@ -265,7 +265,9 @@ test("audio and video in an article's text play like its own file", async ({
 	await expectAccessibleInBothSchemes(page, { screenshot: "media-text" });
 
 	// From the keyboard, as with a click.
-	await article(page).getByRole("button", { name: "Play" }).press("Enter");
+	await article(page)
+		.getByRole("button", { name: "Play", exact: true })
+		.press("Enter");
 	const player = page.getByRole("region", { name: "Player" });
 	await expect(player.getByRole("button", { name: "Pause" })).toBeVisible();
 	await expect(player.getByRole("link").first()).toHaveText(
@@ -278,7 +280,7 @@ test("audio and video in an article's text play like its own file", async ({
 	).toBeVisible();
 });
 
-test("with platform players on, Play shows the platform's player above its card", async ({
+test("Play shows the platform's player above its card, framing nothing before", async ({
 	page,
 }) => {
 	await serve(page, [
@@ -287,19 +289,6 @@ test("with platform players on, Play shows the platform's player above its card"
 			text: "[▶ Video · youtube.com](https://www.youtube.com/watch?v=abc)",
 		},
 	]);
-	await page.route("/api/settings", (route) =>
-		route.fulfill({ json: { ...DEFAULT_SETTINGS, reader_embeds: true } }),
-	);
-	// The page as the server sends it with the setting on (test_web.py).
-	await page.route("/item/1", async (route) => {
-		const response = await route.fetch();
-		const headers = response.headers();
-		const policy = `${headers["content-security-policy"]}; frame-src https:`;
-		await route.fulfill({
-			response,
-			headers: { ...headers, "content-security-policy": policy },
-		});
-	});
 	const framed: string[] = [];
 	await page.route("https://www.youtube-nocookie.com/**", (route) => {
 		framed.push(route.request().url());
@@ -334,55 +323,4 @@ test("with platform players on, Play shows the platform's player above its card"
 		article(page).getByRole("link", { name: /Video · youtube\.com/ }),
 	).toHaveAttribute("href", "https://www.youtube.com/watch?v=abc");
 	await expect(play).toHaveCount(0);
-});
-
-test("platform players stay off by default: the card alone", async ({
-	page,
-}) => {
-	await serve(page, [
-		{
-			...item(1, null),
-			text: "[▶ Video · youtube.com](https://www.youtube.com/watch?v=abc)",
-		},
-	]);
-	await page.goto("/item/1");
-	await expect(
-		article(page).getByRole("link", { name: /Video · youtube\.com/ }),
-	).toBeVisible();
-	await expect(
-		article(page).getByRole("button", { name: /^Play/ }),
-	).toHaveCount(0);
-});
-
-test("platform players turned on wait for the next load", async ({ page }) => {
-	await serve(page, [
-		{
-			...item(1, null),
-			text: "[▶ Video · youtube.com](https://www.youtube.com/watch?v=abc)",
-		},
-	]);
-	let settings = DEFAULT_SETTINGS;
-	await page.route("/api/settings", async (route) => {
-		if (route.request().method() === "PATCH")
-			settings = { ...settings, ...route.request().postDataJSON() };
-		await route.fulfill({ json: settings });
-	});
-	await page.goto("/settings#reading");
-	const players = page.getByRole("switch", {
-		name: "Play videos and audio in the reader",
-	});
-	await players.press("Space");
-	await expect(players).toBeChecked();
-
-	// The page's policy still refuses frames: no Play until the next load.
-	await page.evaluate(() => {
-		history.pushState({ inApp: true }, "", "/item/1");
-		dispatchEvent(new PopStateEvent("popstate"));
-	});
-	await expect(
-		article(page).getByRole("link", { name: /Video · youtube\.com/ }),
-	).toBeVisible();
-	await expect(
-		article(page).getByRole("button", { name: /^Play/ }),
-	).toHaveCount(0);
 });

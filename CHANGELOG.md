@@ -17,6 +17,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 - **Saved searches** now come before **Topics** in the sidebar and the phone's drawer, so a long list of topics no longer pushes them out of view.
 - An article you unstar in the reader beside the list now leaves **Starred** at once, its row included, instead of staying until you move on. The reader keeps it open, Previous and Next still step from its place, and starring it again brings its row back.
 - Prices follow a hyphen instead of brackets, with a plain "$" in every language (no more "US$" or "$US"): **Write digest - ~$0.05**, **Create audio digest · ~12 min - ~$0.03**, "Used 9,800 tokens - $0.004", "14 calls - $0.52".
+- YouTube, Vimeo, Dailymotion, Twitch, Streamable, Spotify, SoundCloud and Apple Podcasts cards in an article always have a **Play** button that shows the platform's own player. The **Play videos and audio in the reader** setting is gone: nothing loads from the platform until you press Play, as before.
 - **Long lists in Settings and on the System page** (Sources, Recently hidden, Recent problems) show their first 10 rows, then **Show more** adds 50 at a time, with how many are shown ("10 of 143") beside it. Recent problems used to show 50, then all of them.
 
 ### Fixed

@@ -717,7 +717,6 @@ export type Settings = {
 	summary_detail: "short" | "medium" | "long";
 	automatic_summaries: boolean;
 	automatic_summaries_per_day: 0 | 5 | 10 | 25 | 50 | 100;
-	reader_embeds: boolean;
 	time_zone: string | null;
 	theme: "system" | "light" | "dark";
 	reader_size: "s" | "m" | "l";
@@ -737,7 +736,6 @@ export type SettingsChange = {
 	summary_detail?: "short" | "medium" | "long" | null;
 	automatic_summaries?: boolean | null;
 	automatic_summaries_per_day?: 0 | 5 | 10 | 25 | 50 | 100 | null;
-	reader_embeds?: boolean | null;
 	time_zone?: string | null;
 	theme?: "system" | "light" | "dark" | null;
 	reader_size?: "s" | "m" | "l" | null;

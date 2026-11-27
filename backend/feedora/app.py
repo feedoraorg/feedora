@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from time import perf_counter
 
-from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
+from fastapi import APIRouter, Depends, FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.datastructures import MutableHeaders
@@ -101,14 +101,26 @@ STYLE_HASHES = (
     "'sha256-38RhXrc7EdReTKsOm23ZPOCUgniTUUcjky8QOOrQx6o='",
     "'sha256-gYiS/BvZvRcK27JIXTuwhZ3hs2+VJ1X+2gUlE+farlg='",
 )
+# The hosts of the platforms' players (architecture §14), the only frames:
+# the renderer makes them on Play, on the addresses it rebuilds. The
+# frontend's platformPlayers.test.ts checks them against its patterns.
+PLAYER_HOSTS = (
+    "https://www.youtube-nocookie.com",
+    "https://player.vimeo.com",
+    "https://www.dailymotion.com",
+    "https://player.twitch.tv",
+    "https://clips.twitch.tv",
+    "https://streamable.com",
+    "https://open.spotify.com",
+    "https://w.soundcloud.com",
+    "https://embed.podcasts.apple.com",
+)
 POLICY = (
     f"default-src 'self'; style-src 'self' {' '.join(STYLE_HASHES)}; "
     "img-src 'self' https: data:; media-src 'self' blob: https:; "
-    "font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+    f"font-src 'self'; frame-src {' '.join(PLAYER_HOSTS)}; "
+    "frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 )
-# The page's, while the platforms' players are on (§15): only the renderer
-# makes frames, on the player addresses it rebuilds.
-EMBEDS_POLICY = f"{POLICY}; frame-src https:"
 SECURITY_HEADERS = {
     "Content-Security-Policy": POLICY,
     "X-Content-Type-Options": "nosniff",
@@ -421,12 +433,8 @@ def _serve_frontend(app: FastAPI, static_dir: Path) -> None:
     index = static_dir / "index.html"
 
     @app.api_route("/{path:path}", methods=["GET", "HEAD"], include_in_schema=False)
-    async def frontend(path: str, request: Request) -> FileResponse:
+    async def frontend(path: str) -> FileResponse:
         if path == "api" or path.startswith("api/"):
             raise HTTPException(status_code=404)
         file = files.get(path, index)
-        headers = {"Cache-Control": "no-cache"}
-        # The page itself: the setting is read as it loads (§15).
-        if file == index and settings.reader_embeds(request.app.state.db.reader):
-            headers["Content-Security-Policy"] = EMBEDS_POLICY
-        return FileResponse(file, headers=headers)
+        return FileResponse(file, headers={"Cache-Control": "no-cache"})

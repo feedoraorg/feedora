@@ -56,7 +56,6 @@ import {
 	loadMarkdown,
 	markdownLabels,
 	markdownModule,
-	playersHost,
 	textNote,
 } from "./reader";
 import { useRevealCard } from "./revealCard";
@@ -293,8 +292,6 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 	useShortcut("listen", onListen ?? null);
 	const settings = useSettings().data;
 	const outputLang = outputTag(settings);
-	// Read again once the settings have loaded.
-	const players = settings ? playersHost() : undefined;
 	// Another article starts at the top.
 	useLayoutEffect(() => {
 		if (pane.current) pane.current.scrollTop = 0;
@@ -472,7 +469,7 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 						url={item.url}
 						itemId={item.id}
 						title={item.title}
-						players={players}
+						players={location.hostname}
 						lang={lang}
 						listen={listen?.key}
 						listenTitle={listen ? `${listen.key}-title` : undefined}
@@ -533,8 +530,8 @@ type ArticleBodyProps = {
 	/** The article's, for an audio file its text plays in the bar. */
 	itemId: number;
 	title: string;
-	/** The app's host name with the platforms' players on. */
-	players?: string;
+	/** The app's host name, which some platforms' players need. */
+	players: string;
 	lang?: string;
 	/** Names the text for Listen (features/listen). */
 	listen?: string;

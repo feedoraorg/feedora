@@ -152,8 +152,8 @@ export function renderMarkdown(
 	}: {
 		hasImages?: boolean;
 		items?: ReadonlySet<number>;
-		/** With the platforms' players on (§14), the app's host name, which
-		    some of them need. */
+		/** For the platforms' players (§14), the app's host name, which some
+		    of them need; left out, as for AI answers, the cards stay links. */
 		players?: string;
 	} = {},
 ): string {

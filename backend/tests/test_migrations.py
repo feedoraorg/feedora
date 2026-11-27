@@ -289,6 +289,21 @@ def test_upgrade_drops_the_web_vitals_table(tmp_path, db, migrations):
     assert indexes == []
 
 
+def test_upgrade_deletes_the_platform_players_setting(tmp_path, db, migrations):
+    for path in sorted(MIGRATIONS_DIR.glob("*.sql"))[:47]:
+        add(migrations, path.name, path.read_text())
+    migrate(db.writer, tmp_path / "backups", migrations)
+    db.writer.executemany(
+        "INSERT INTO settings (user_id, key, value_json) VALUES (NULL, ?, ?)",
+        [("reader_embeds", "true"), ("summary_detail", '"long"')],
+    )
+
+    migrate(db.writer, tmp_path / "backups")
+
+    rows = db.writer.execute("SELECT key FROM settings WHERE user_id IS NULL")
+    assert [key for [key] in rows] == ["summary_detail"]
+
+
 def test_a_rebuilt_table_keeps_the_rows_that_reference_it(tmp_path, db, migrations):
     # SQLite's way to change a constraint: a table dropped with foreign keys on
     # would delete the rows that reference it.

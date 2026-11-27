@@ -3,7 +3,6 @@ import type { Item, Status } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
 import { SCROLL_SLOP } from "../../lib/scroll";
 import { listViewOf, markAllCount } from "../list/items";
-import { playersOnAtLoad } from "../settings/useSettings";
 import type { Labels } from "./markdown";
 
 type Markdown = typeof import("./markdown");
@@ -23,12 +22,6 @@ export const markdownLabels = (): Labels => ({
 	openFile: t("player.openFile"),
 	image: t("reader.openImage"),
 });
-
-/** The app's host name for the platforms' players when they were on as the
-    app loaded (settings/useSettings), undefined otherwise. */
-export function playersHost(): string | undefined {
-	return playersOnAtLoad() ? location.hostname : undefined;
-}
 
 let loaded: Markdown | undefined;
 let loading: Promise<Markdown> | undefined;
