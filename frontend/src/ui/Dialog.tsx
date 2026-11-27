@@ -1,4 +1,4 @@
-import { type ReactNode, useDeferredValue } from "react";
+import { type ReactNode, useDeferredValue, useRef } from "react";
 import {
 	Dialog as AriaDialog,
 	DialogTrigger as AriaDialogTrigger,
@@ -10,6 +10,7 @@ import {
 import { useBackWhileOpen } from "../app/router";
 import styles from "./Dialog.module.css";
 import { useOpenState } from "./openState";
+import { ReturnFocus } from "./ReturnFocus";
 
 /** Opens and closes its Dialog or Popover as a transition (./openState).
     Back closes it. */
@@ -39,7 +40,7 @@ export type DialogProps = {
 
 /** A modal dialog. Escape and Back close it, and so does a click outside
     unless it is an alert dialog. Focus stays inside and returns to the
-    trigger. */
+    trigger as it starts to close. */
 export function Dialog({
 	title,
 	children,
@@ -51,6 +52,7 @@ export function Dialog({
 }: DialogProps) {
 	// Inside a DialogTrigger, the trigger's state has its entry.
 	useBackWhileOpen(isOpen === true, () => onOpenChange?.(false));
+	const modal = useRef<HTMLDivElement>(null);
 	return (
 		<ModalOverlay
 			// Opens and closes as a transition (./openState).
@@ -60,22 +62,27 @@ export function Dialog({
 			className={styles.overlay}
 		>
 			<Modal
+				ref={modal}
 				className={isWide ? `${styles.modal} ${styles.wide}` : styles.modal}
 			>
-				<AriaDialog
-					role={role}
-					aria-describedby={describedBy}
-					className={styles.dialog}
-				>
-					{({ close }) => (
-						<>
-							<Heading slot="title" className={styles.title}>
-								{title}
-							</Heading>
-							{typeof children === "function" ? children(close) : children}
-						</>
-					)}
-				</AriaDialog>
+				{({ isExiting }) => (
+					<ReturnFocus overlay={modal} isExiting={isExiting}>
+						<AriaDialog
+							role={role}
+							aria-describedby={describedBy}
+							className={styles.dialog}
+						>
+							{({ close }) => (
+								<>
+									<Heading slot="title" className={styles.title}>
+										{title}
+									</Heading>
+									{typeof children === "function" ? children(close) : children}
+								</>
+							)}
+						</AriaDialog>
+					</ReturnFocus>
+				)}
 			</Modal>
 		</ModalOverlay>
 	);

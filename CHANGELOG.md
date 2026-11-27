@@ -35,6 +35,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 ### Fixed
 
+- Closing a dialog or the phone's sidebar drawer gives the focus back at once to the button that opened it, instead of a moment later, so a key pressed right away (Escape to close the drawer after **Add source**'s Cancel) is no longer lost, and the drawer no longer keeps the focus for itself.
 - A source just added no longer says "All caught up" until a refresh: its view (and Stream on a new install) says "Getting the first articles…" until its first fetch is done, then shows them. An empty list now shows new articles as soon as they arrive, without the "N new" banner.
 - **Published feed addresses** start with `https://` behind a reverse proxy that serves Feedora over HTTPS, instead of `http://`, when `FEEDORA_PUBLIC_URL` isn't set. The proxy's `X-Forwarded-Proto` header gives the scheme.
 - A site read through the signed-in browser never sees Feedora's name: Feedora's own requests to it, for its icon or Re-fetch article, go as a browser, as the signed-in browser itself names itself as Chrome.

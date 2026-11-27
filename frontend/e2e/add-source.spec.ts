@@ -292,14 +292,12 @@ test("Back closes Add source, then the drawer, and never opens them again", asyn
 	await openDialog();
 	await dialog.getByRole("button", { name: "Cancel" }).click();
 	await expect(dialog).toBeHidden();
+	// Back on Add source the moment the dialog is gone, not a frame later,
+	// so that a key pressed at once, as Escape, reaches the drawer.
+	expect(
+		await page.evaluate(() => document.activeElement?.ariaLabel ?? null),
+	).toBe("Add source");
 	if (isMobile) {
-		// Escape reaches the drawer once the focus is back in it, which the
-		// dialog's close does a moment after it hides.
-		await page.waitForFunction(() =>
-			document
-				.querySelector('[role="dialog"][aria-label="Sources and views"]')
-				?.contains(document.activeElement),
-		);
 		await page.keyboard.press("Escape");
 		await expect(drawer).toBeHidden();
 	}

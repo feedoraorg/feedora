@@ -1,10 +1,11 @@
-import { type ReactNode, useDeferredValue } from "react";
+import { type ReactNode, useDeferredValue, useRef } from "react";
 import {
 	Dialog as AriaDialog,
 	Modal,
 	ModalOverlay,
 } from "react-aria-components";
 import styles from "./Drawer.module.css";
+import { ReturnFocus } from "./ReturnFocus";
 
 export type DrawerProps = {
 	/** The drawer's accessible name. */
@@ -18,7 +19,8 @@ export type DrawerProps = {
 };
 
 /** A panel that slides in over the page from one edge. Escape or a click
-    outside closes it; focus stays inside and returns to the trigger. */
+    outside closes it; focus stays inside and returns to the trigger as it
+    starts to close. */
 export function Drawer({
 	label,
 	children,
@@ -26,6 +28,7 @@ export function Drawer({
 	onOpenChange,
 	side = "start",
 }: DrawerProps) {
+	const modal = useRef<HTMLDivElement>(null);
 	return (
 		<ModalOverlay
 			// Opens and closes as a transition (./openState).
@@ -34,10 +37,14 @@ export function Drawer({
 			isDismissable
 			className={styles.overlay}
 		>
-			<Modal className={styles.drawer} data-side={side}>
-				<AriaDialog aria-label={label} className={styles.dialog}>
-					{children}
-				</AriaDialog>
+			<Modal ref={modal} className={styles.drawer} data-side={side}>
+				{({ isExiting }) => (
+					<ReturnFocus overlay={modal} isExiting={isExiting}>
+						<AriaDialog aria-label={label} className={styles.dialog}>
+							{children}
+						</AriaDialog>
+					</ReturnFocus>
+				)}
 			</Modal>
 		</ModalOverlay>
 	);
