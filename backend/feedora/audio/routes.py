@@ -14,8 +14,8 @@ from feedora.ai.language import output_language
 from feedora.ai.models import read_target
 from feedora.ai.tasks import (
     AUDIO_SCRIPT,
-    SCRIPT_WORDS,
     estimate_tokens,
+    script_plan,
     spoken_digest,
     spoken_words,
 )
@@ -24,7 +24,7 @@ from feedora.audio.job import audio_dir, no_voice, remove_audio
 from feedora.auth.sessions import Session, require_session
 from feedora.core.db import transaction
 from feedora.core.problems import Problem
-from feedora.core.settings import AUDIO_JOB
+from feedora.core.settings import AUDIO_JOB, summary_detail
 from feedora.items.listing import MAX_ID
 
 router = APIRouter(prefix="/digests")
@@ -121,13 +121,15 @@ async def estimate_audio(
     # What the script is given: no source line or address is spoken.
     spoken = spoken_digest(text)
     total = spoken_words(spoken)
-    words = min(total, SCRIPT_WORDS)
-    # The script is about as long as the digest, cut at SCRIPT_WORDS: its
-    # answer and its speech shrink by that share.
+    detail = summary_detail(db)
+    # The script is about as long as the digest, at most each story's spoken
+    # share (`script_plan`): its answer and its speech shrink by that share.
+    words = min(total, script_plan(text, detail).words)
     share = words / total if total else 1.0
     prompt = AUDIO_SCRIPT.prompt(
         digest=text,
         language=output_language(db, session.user_id),
+        detail=detail,
         extra_instructions=script.extra_instructions,
         max_input_tokens=script.max_input_tokens,
     )

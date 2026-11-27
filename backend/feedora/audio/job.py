@@ -43,7 +43,7 @@ from feedora.audio.retention import remove_old_audio
 from feedora.core.db import db_time, transaction
 from feedora.core.jobs import Pass
 from feedora.core.problems import Problem
-from feedora.core.settings import audio_keep_days
+from feedora.core.settings import audio_keep_days, summary_detail
 
 log = logging.getLogger(__name__)
 
@@ -185,6 +185,7 @@ class AudioLoop:
         prompt = AUDIO_SCRIPT.prompt(
             digest=asked.text,
             language=language,
+            detail=summary_detail(db),
             extra_instructions=setting.extra_instructions,
             max_input_tokens=setting.max_input_tokens,
         )

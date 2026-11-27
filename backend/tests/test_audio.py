@@ -236,11 +236,11 @@ def test_the_estimate_counts_the_script_call_and_the_speech(app, run, asgi_get):
         return json.loads(reply.body)
 
     estimate = run(body)
-    # Capped at 4,500 words, at 150 a minute.
-    assert estimate["seconds"] == 30 * 60
-    # The script's answer and its speech are capped the same way: half of the
-    # 35,999 characters, not all of them.
-    speech = 35_999 / 2 * 15 / 1e6
+    # Capped at 3,000 words, at 150 a minute.
+    assert estimate["seconds"] == 20 * 60
+    # The script's answer and its speech are capped the same way: a third of
+    # the 35,999 characters, not all of them.
+    speech = 35_999 / 3 * 15 / 1e6
     assert speech < estimate["cost"] < speech + 0.02
 
 

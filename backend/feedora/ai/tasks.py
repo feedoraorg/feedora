@@ -446,8 +446,65 @@ def _scope(source: str | None) -> str:
     return prompts.part("digest", "source", name=name)
 
 
-SCRIPT_WORDS = 4_500
-"""The longest narration script: about 30 minutes at 150 words a minute."""
+SCRIPT_WORDS = 3_000
+"""The longest narration script: about 20 minutes at 150 words a minute."""
+
+FRAME_WORDS = 100
+"""The script's words for its greeting and sign-off."""
+
+BRIEF_SPOKEN_WORDS = 12
+"""About what a brief is given aloud: one short sentence."""
+
+BRIEF_SPOKEN_MIN = 8
+"""The least a brief is given when every story at `BRIEF_SPOKEN_WORDS`
+doesn't fit."""
+
+
+@dataclass(frozen=True)
+class ScriptPlan:
+    """Each story's spoken share of a narration script, so that it names every
+    story within `SCRIPT_WORDS`."""
+
+    sections: int
+    briefs: int
+    section_words: int
+    brief_words: int
+
+    @property
+    def words(self) -> int:
+        """About how long the script is: the cap for a digest with no story
+        found in it, read as it is."""
+        if not self.sections + self.briefs:
+            return SCRIPT_WORDS
+        return min(
+            SCRIPT_WORDS,
+            FRAME_WORDS
+            + self.sections * self.section_words
+            + self.briefs * self.brief_words,
+        )
+
+
+_SECTION_LINE = re.compile(r"^## ", re.MULTILINE)
+_BRIEF_LINE = re.compile(r"^- .*\]\(\s*<?feedora:item/\d+", re.MULTILINE)
+
+
+def script_plan(digest: str, detail: Detail) -> ScriptPlan:
+    """The digest's sections (its level-2 headings) and briefs (its lines
+    linking an article: the model's briefs and the app's headlines), and the
+    words each gets aloud: about `BRIEF_SPOKEN_WORDS` a brief (down to
+    `BRIEF_SPOKEN_MIN` when there are too many), the rest split over the
+    sections, at most the detail level's `SECTION_WORDS`."""
+    sections = len(_SECTION_LINE.findall(digest))
+    briefs = len(_BRIEF_LINE.findall(digest))
+    room = SCRIPT_WORDS - FRAME_WORDS
+    brief = BRIEF_SPOKEN_WORDS
+    if (sections + briefs) * brief > room:
+        brief = max(BRIEF_SPOKEN_MIN, room // (sections + briefs))
+    section = SECTION_WORDS[detail]
+    if sections:
+        section = max(brief, min(section, (room - briefs * brief) // sections))
+    return ScriptPlan(sections, briefs, section, brief)
+
 
 _SPOKEN_WORD = regex.compile(
     r"[\p{Han}\p{Hiragana}\p{Katakana}]|[^\s\p{Han}\p{Hiragana}\p{Katakana}]+"
@@ -475,15 +532,22 @@ class _AudioScript:
         *,
         digest: str,
         language: Language,
+        detail: Detail,
         extra_instructions: str,
         max_input_tokens: int,
     ) -> Prompt:
-        """The digest to rewrite for the ear, shortened at its middle if it
-        doesn't fit, which a digest's own size limit makes rare."""
+        """The digest to rewrite for the ear, with each story's spoken share
+        (`script_plan`), shortened at its middle if it doesn't fit, which a
+        digest's own size limit makes rare."""
+        plan = script_plan(digest, detail)
         variables = {
             "language": language.described(),
             "extra_instructions": extra_instructions,
             "words": f"{SCRIPT_WORDS:,}",
+            "sections": str(plan.sections),
+            "briefs": str(plan.briefs),
+            "section_words": str(plan.section_words),
+            "brief_words": str(plan.brief_words),
         }
         empty = prompts.render(self.template, digest="", **variables)
         text, shortened = _fit(
