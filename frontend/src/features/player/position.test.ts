@@ -6,6 +6,7 @@ import {
 	readRate,
 	storePosition,
 	storeRate,
+	toSpeed,
 } from "./position";
 
 let stored: Map<string, string>;
@@ -23,25 +24,37 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 });
 
-test("the one speed is one of the menu's steps, 1 otherwise", () => {
+test("the one speed is a tenth from 0.5 to 2, the nearest one, 1 otherwise", () => {
 	expect(readRate()).toBe(1);
-	stored.set("feedora.player.rate", "1.5");
-	expect(readRate()).toBe(1.5);
-	// A Listen speed set in Settings before (0.1 steps) isn't a step.
 	stored.set("feedora.player.rate", "1.3");
-	expect(readRate()).toBe(1);
+	expect(readRate()).toBe(1.3);
+	// A step of the older menu, between two tenths, goes to the nearest.
+	stored.set("feedora.player.rate", "1.75");
+	expect(readRate()).toBe(1.8);
+	stored.set("feedora.player.rate", "0.2");
+	expect(readRate()).toBe(0.5);
+	stored.set("feedora.player.rate", "3");
+	expect(readRate()).toBe(2);
 	stored.set("feedora.player.rate", "fast");
 	expect(readRate()).toBe(1);
+	stored.set("feedora.player.rate", "0");
+	expect(readRate()).toBe(1);
+});
+
+test("a speed is kept on its step", () => {
+	expect(toSpeed(0.7000000000000001)).toBe(0.7);
+	storeRate(1.1 + 0.1);
+	expect(stored.get("feedora.player.rate")).toBe("1.2");
 });
 
 test("a stored speed tells whoever follows it, until it stops", () => {
 	const heard: number[] = [];
 	const stop = onRate(() => heard.push(readRate()));
-	storeRate(1.75);
-	expect(heard).toEqual([1.75]);
+	storeRate(1.7);
+	expect(heard).toEqual([1.7]);
 	stop();
 	storeRate(2);
-	expect(heard).toEqual([1.75]);
+	expect(heard).toEqual([1.7]);
 	expect(readRate()).toBe(2);
 });
 

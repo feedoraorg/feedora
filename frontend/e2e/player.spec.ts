@@ -141,7 +141,7 @@ test("the lock screen plays, pauses and seeks the audio digest", async ({
 	expect(await page.evaluate(() => window.mediaHandlers.play)).toBeNull();
 });
 
-test("the speed is chosen from a menu and kept on the device", async ({
+test("the speed is set by tenths from 0.5 to 2× and kept on the device", async ({
 	page,
 }) => {
 	await serve(page);
@@ -152,7 +152,19 @@ test("the speed is chosen from a menu and kept on the device", async ({
 		.click();
 	const player = page.getByRole("region", { name: "Player" });
 	await player.getByRole("button", { name: "Speed: 1×" }).click();
-	await page.getByRole("menuitemradio", { name: "1.5×" }).click();
+	const speed = page.getByRole("dialog", { name: "Speed" });
+	const slider = speed.getByRole("slider", { name: "Speed" });
+	await speed.getByRole("button", { name: "Faster" }).click();
+	await expect(speed.getByRole("status")).toHaveText("1.1×");
+	await slider.fill("0.5");
+	// At the end, Slower stays, doing nothing, so focus stays on it.
+	await speed.getByRole("button", { name: "Slower" }).click();
+	await expect(speed.getByRole("status")).toHaveText("0.5×");
+	await expect(speed.getByRole("button", { name: "Slower" })).toBeFocused();
+	await slider.fill("1.4");
+	await speed.getByRole("button", { name: "Faster" }).click();
+	await expectAccessibleInBothSchemes(page, { screenshot: "speed" });
+	await page.keyboard.press("Escape");
 	await expect(
 		player.getByRole("button", { name: "Speed: 1.5×" }),
 	).toBeVisible();

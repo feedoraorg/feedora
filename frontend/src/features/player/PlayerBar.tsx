@@ -25,7 +25,7 @@ import {
 	timeLabel,
 	useRate,
 } from "./position";
-import { SpeedMenu } from "./SpeedMenu";
+import { Speed } from "./Speed";
 import { BackIcon, ForwardIcon } from "./skipIcons";
 
 export type PlayerBarProps = { playing: Playing };
@@ -159,7 +159,7 @@ export function Bar({
 					</>
 				)}
 				<IconButton {...forward} />
-				<SpeedMenu rate={rate} onChange={storeRate} />
+				<Speed rate={rate} onChange={storeRate} />
 			</div>
 			<div className={styles.close}>
 				<IconButton

@@ -5,7 +5,15 @@ import { useSyncExternalStore } from "react";
 
 export const SKIP_SECONDS = 15;
 export const SAVE_EVERY_SECONDS = 15;
-export const SPEEDS = [0.8, 1, 1.2, 1.5, 1.75, 2] as const;
+export const MIN_SPEED = 0.5;
+export const MAX_SPEED = 2;
+export const SPEED_STEP = 0.1;
+
+/** `rate` on the speed's steps: 0.5 to 2 by 0.1, the nearest one. */
+export function toSpeed(rate: number): number {
+	// Tenths, counted whole: 1.75 / 0.1 is 17.4999…
+	return Math.min(Math.max(Math.round(rate * 10) / 10, MIN_SPEED), MAX_SPEED);
+}
 
 const RATE_KEY = "feedora.player.rate";
 
@@ -46,8 +54,9 @@ export function clearPosition(kept: Kept): void {
 
 export function readRate(): number {
 	try {
-		const rate = Number(localStorage.getItem(RATE_KEY));
-		return (SPEEDS as readonly number[]).includes(rate) ? rate : 1;
+		const rate = Number(localStorage.getItem(RATE_KEY) || 1);
+		// One kept between steps, as 1.75 was, goes to the nearest.
+		return Number.isFinite(rate) && rate > 0 ? toSpeed(rate) : 1;
 	} catch {
 		return 1;
 	}
@@ -58,7 +67,7 @@ const rateListeners = new Set<() => void>();
 /** Keeps `rate` on this device; what plays and the bar follow. */
 export function storeRate(rate: number): void {
 	try {
-		localStorage.setItem(RATE_KEY, String(rate));
+		localStorage.setItem(RATE_KEY, String(toSpeed(rate)));
 	} catch {}
 	for (const listener of rateListeners) listener();
 }

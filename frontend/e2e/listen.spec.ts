@@ -105,13 +105,22 @@ test("Listen reads a digest paragraph by paragraph, with a note for a table", as
 	await player.getByRole("button", { name: "Play", exact: true }).click();
 	expect((await spoken(page)).at(-1)).toBe("Table skipped.");
 
-	// The player's one speed is kept on the device and applies at once.
+	// The player's one speed is kept on the device and applies once the
+	// slider stops: a drag reads the part again once, not at each step.
 	await player.getByRole("button", { name: "Speed: 1×" }).click();
-	await page.getByRole("menuitemradio", { name: "1.5×" }).click();
-	expect(await page.evaluate(() => window.spoken.at(-1)?.rate)).toBe(1.5);
+	const before = (await spoken(page)).length;
+	const slider = page
+		.getByRole("dialog", { name: "Speed" })
+		.getByRole("slider", { name: "Speed" });
+	for (const step of ["1.1", "1.2", "1.3"]) await slider.fill(step);
+	await expect
+		.poll(() => page.evaluate(() => window.spoken.at(-1)?.rate))
+		.toBe(1.3);
+	expect(await spoken(page)).toHaveLength(before + 1);
+	await page.keyboard.press("Escape");
 	expect(
 		await page.evaluate(() => localStorage.getItem("feedora.player.rate")),
-	).toBe("1.5");
+	).toBe("1.3");
 
 	// To the end: back to the start, paused, nothing highlighted.
 	await player.getByRole("button", { name: "Next paragraph" }).click();

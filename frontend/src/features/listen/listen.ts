@@ -209,10 +209,16 @@ document.addEventListener("click", (event) => {
 	tapped = setTimeout(() => speak(index, 0), DOUBLE_TAP_GAP);
 });
 
-// A new rate, from the bar, reads the current part again at it,
-// unless paused.
+// A new rate, from the bar, reads the current part again at it, unless
+// paused; once the speed slider has stopped for a moment, so that a drag
+// doesn't cancel and speak again at each step.
+let rated: ReturnType<typeof setTimeout> | undefined;
+const RATE_DELAY_MS = 250;
 onRate(() => {
-	if (state && !state.paused) speak(state.index, part);
+	clearTimeout(rated);
+	rated = setTimeout(() => {
+		if (state && !state.paused) speak(state.index, part);
+	}, RATE_DELAY_MS);
 });
 
 /** Stops reading: when something else starts or the bar closes. */
