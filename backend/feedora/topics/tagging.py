@@ -16,8 +16,9 @@ import numpy as np
 
 from feedora.embeddings.vectors import DTYPE, Vectors, centered_cosines, to_blob
 
-# The best description-only threshold on the maintainer's eval set, centered.
-DEFAULT_THRESHOLD = 0.15
+# Below it a broad topic's matches are mostly its neighbours' subject, and a
+# feed no topic covers gets loose tags (decision log 2026-11-27).
+DEFAULT_THRESHOLD = 0.25
 
 # Examples it takes before the threshold is learned from them.
 MIN_EXAMPLES = 5

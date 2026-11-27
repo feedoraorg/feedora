@@ -129,6 +129,8 @@ def test_the_prototype_is_the_normalized_mean_of_definition_and_examples():
         (DEFAULT_THRESHOLD + 0.001, True),
         (DEFAULT_THRESHOLD, True),
         (DEFAULT_THRESHOLD - 0.001, False),
+        # A loose match, such as a broad topic's neighbouring subject.
+        (0.2, False),
     ],
 )
 def test_the_topic_threshold(writer, cosine, tagged):
@@ -366,22 +368,22 @@ def test_another_model_stored_meanwhile_pauses_the_retag(state, writer):
 
 @pytest.mark.parametrize(
     ("positives", "negatives", "threshold"),
-    # Cosines 0.62 below the 0.77 these were written for: the same gaps.
+    # Cosines 0.52 below the 0.77 these were written for: the same gaps.
     [
         # Separable: the starting threshold, when it separates them.
-        ([0.28, 0.23, 0.18], [-0.02, -0.12], DEFAULT_THRESHOLD),
-        ([0.37, 0.36, 0.35, 0.34], [-0.42], DEFAULT_THRESHOLD),
+        ([0.38, 0.33, 0.28], [0.08, -0.02], DEFAULT_THRESHOLD),
+        ([0.47, 0.46, 0.45, 0.44], [-0.32], DEFAULT_THRESHOLD),
         # Else as close to it as separates them.
-        ([0.37, 0.33, 0.28], [0.23, -0.12], 0.24),
-        ([0.13, 0.08, 0.06], [-0.02, -0.12], 0.06),
+        ([0.47, 0.43, 0.38], [0.33, -0.02], 0.34),
+        ([0.23, 0.18, 0.16], [0.08, -0.02], 0.16),
         # Confirmations alone lower it only as far as one needs.
-        ([0.28, 0.23, 0.18, 0.17, -0.02], [], -0.02),
-        ([0.28, 0.23, 0.18, 0.17, 0.16], [], DEFAULT_THRESHOLD),
+        ([0.38, 0.33, 0.28, 0.27, 0.08], [], 0.08),
+        ([0.38, 0.33, 0.28, 0.27, 0.26], [], DEFAULT_THRESHOLD),
         # Removals alone raise it only just past one.
-        ([], [-0.12, -0.02, 0.08, 0.13, 0.18], 0.19),
-        ([], [-0.12, -0.02, 0.08, 0.13, 0.14], DEFAULT_THRESHOLD),
+        ([], [-0.02, 0.08, 0.18, 0.23, 0.28], 0.29),
+        ([], [-0.02, 0.08, 0.18, 0.23, 0.24], DEFAULT_THRESHOLD),
         # Overlapping: the widest of the gaps with the fewest errors.
-        ([0.28, 0.23, 0.08], [0.18, -0.02, -0.12], 0.08),
+        ([0.38, 0.33, 0.18], [0.28, 0.08, -0.02], 0.18),
     ],
 )
 def test_the_threshold_that_best_separates_the_examples(

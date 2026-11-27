@@ -425,11 +425,36 @@ def test_existing_topics_are_retagged_from_the_centered_start(tmp_path, db, migr
         "INSERT INTO topics (user_id, name, description, keywords, threshold,"
         " prototype) VALUES (1, 'T', '', '', 0.83, x'00000000')"
     )
+    path = sorted(MIGRATIONS_DIR.glob("*.sql"))[24]
+    add(migrations, path.name, path.read_text())
 
-    migrate(db.writer, tmp_path / "backups")
+    migrate(db.writer, tmp_path / "backups", migrations)
 
     assert db.writer.execute("SELECT threshold, prototype FROM topics").fetchall() == [
         (0.15, None)
+    ]
+
+
+def test_existing_topics_are_retagged_from_the_new_start(tmp_path, db, migrations):
+    for path in sorted(MIGRATIONS_DIR.glob("*.sql"))[:48]:
+        add(migrations, path.name, path.read_text())
+    migrate(db.writer, tmp_path / "backups", migrations)
+    db.writer.execute(
+        "INSERT INTO users (id, username, password_hash, role, created_at)"
+        " VALUES (1, 'Reader', 'hash', 'admin', '2026-11-01T10:00:00Z')"
+    )
+    db.writer.execute(
+        "INSERT INTO topics (user_id, name, description, keywords, threshold,"
+        " prototype) VALUES (1, 'T', '', '', 0.15, x'00000000')"
+    )
+    path = sorted(MIGRATIONS_DIR.glob("*.sql"))[48]
+    assert path.name == "0049_topic_start_025.sql"
+    add(migrations, path.name, path.read_text())
+
+    migrate(db.writer, tmp_path / "backups", migrations)
+
+    assert db.writer.execute("SELECT threshold, prototype FROM topics").fetchall() == [
+        (0.25, None)
     ]
 
 

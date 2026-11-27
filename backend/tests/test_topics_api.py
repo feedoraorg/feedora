@@ -619,14 +619,14 @@ def test_the_preview_counts_what_the_topic_would_tag(app, run, send):
         vectors = app.state.embeddings.vectors
         source = add_source(db, "Feed")
         now = datetime.now(UTC)
-        # Reaching 0.15: three recent ones; one too old, one hidden.
+        # Reaching 0.25: three recent ones; one too old, one hidden.
         items = []
         for n, (cosine, seen) in enumerate(
             [
                 (0.9, now),
                 (0.5, now),
-                (0.16, now - timedelta(days=29)),
-                (0.14, now),
+                (0.26, now - timedelta(days=29)),
+                (0.24, now),
                 (0.9, now - timedelta(days=31)),
             ]
         ):
