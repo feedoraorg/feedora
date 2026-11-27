@@ -356,7 +356,10 @@ test("the dialog says when every story has a topic, and when none was found", as
 	await expect(dialog).not.toContainText("Used");
 
 	state.uncovered = 3;
+	// Closing goes back over the dialog's history entry: the next page waits.
+	const entry = await page.evaluate(() => history.state?.overlay);
 	await dialog.getByRole("button", { name: "Close" }).click();
+	await page.waitForFunction((open) => history.state?.overlay !== open, entry);
 	const again = await open(page, isMobile);
 	await again.getByRole("button", { name: "Suggest topics" }).click();
 	await expect(again.getByRole("status")).toHaveText("No new topic found.");

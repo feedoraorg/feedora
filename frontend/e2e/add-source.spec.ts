@@ -247,6 +247,49 @@ test("Back from sources just added returns to Stream, then leaves", async ({
 	await expect(page).toHaveURL("about:blank");
 });
 
+test("Back closes Add source, then the drawer, and never opens them again", async ({
+	page,
+	isMobile,
+}) => {
+	await serveSources(page, [source(1, "Hacker News")], found);
+	await page.goto("/starred");
+	await page.goto("/");
+	await expect(page.getByRole("heading", { name: "Stream" })).toBeVisible();
+	const drawer = page.getByRole("dialog", { name: "Sources and views" });
+	const dialog = page.getByRole("dialog", { name: "Add a source" });
+	const openDialog = async () => {
+		if (isMobile) {
+			await page.getByRole("button", { name: "Show sidebar" }).click();
+			await expect(drawer).toBeVisible();
+		}
+		await page.getByRole("button", { name: "Add source" }).click();
+		await expect(dialog).toBeVisible();
+	};
+
+	await openDialog();
+	await page.goBack();
+	await expect(dialog).toBeHidden();
+	await expect(page).toHaveURL("/");
+	if (isMobile) {
+		await expect(drawer).toBeVisible();
+		await page.goBack();
+		await expect(drawer).toBeHidden();
+		await expect(page).toHaveURL("/");
+	}
+
+	// Closed by Cancel or Escape, nothing is left for Back to open again.
+	await openDialog();
+	await dialog.getByRole("button", { name: "Cancel" }).click();
+	await expect(dialog).toBeHidden();
+	if (isMobile) await page.keyboard.press("Escape");
+	await page.goBack();
+	await expect(page).toHaveURL("/starred");
+	await page.goForward();
+	await expect(page).toHaveURL("/");
+	await expect(dialog).toBeHidden();
+	await expect(drawer).toBeHidden();
+});
+
 test("a feed that fails to preview can be picked again", async ({ page }) => {
 	let failures = 1;
 	await serveSources(page, [], (url) => {

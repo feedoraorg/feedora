@@ -176,7 +176,35 @@ function atStream() {
 	return location.pathname === "/" && location.search === "";
 }
 
-let goingBack = false;
+// While the app goes back over entries (goBackBy), what would read or change
+// the history waits for it to land.
+let isMoving = false;
+let waiting: (() => void)[] = [];
+
+/** Goes back `count` entries, then runs `then`; with none, runs it now. */
+function goBackBy(count: number, then: () => void) {
+	if (count <= 0) return then();
+	isMoving = true;
+	addEventListener(
+		"popstate",
+		() => {
+			isMoving = false;
+			then();
+			const queued = waiting;
+			waiting = [];
+			for (const run of queued) run();
+		},
+		{ once: true },
+	);
+	history.go(-count);
+}
+
+/** Runs `run` once the app has landed, if it is going back. */
+function whenLanded(run: () => void): boolean {
+	if (!isMoving) return false;
+	waiting.push(run);
+	return true;
+}
 
 function notify() {
 	for (const listener of listeners) listener();
@@ -188,6 +216,8 @@ function notify() {
     overlay that is gone, unless the overlay reopens there. Views from the
     sidebar open with openView() instead. */
 export function navigate(route: Route, { replace = false } = {}) {
+	if (whenLanded(() => navigate(route, { replace }))) return;
+	if (pastOverlays(() => navigate(route, { replace }))) return;
 	const url = routeUrl(route);
 	const current = location.pathname + location.search + location.hash;
 	const stack = stackOf(history.state, atStream());
@@ -196,10 +226,13 @@ export function navigate(route: Route, { replace = false } = {}) {
 		// Another page in its place: an overlay entry is no longer its own.
 		const { overlay: _, reopen: __, ...state } = history.state ?? {};
 		history.replaceState({ ...state, ...stack }, "", url);
-	} else if (history.state?.overlay && !history.state.reopen)
-		// The overlay's entry is already one over its page.
+	} else if (history.state?.overlay && !history.state.reopen) {
+		// The overlay's entry is already one over its page, and no longer the
+		// overlay's.
+		const token = history.state.overlay;
+		overlays = overlays.filter((overlay) => overlay.token !== token);
 		history.replaceState({ ...IN_APP, ...stack }, "", url);
-	else
+	} else
 		history.pushState({ ...IN_APP, ...stack, depth: stack.depth + 1 }, "", url);
 	notify();
 }
@@ -208,12 +241,10 @@ export function navigate(route: Route, { replace = false } = {}) {
     shown and whatever was opened over it, so Back from any view returns to
     Stream, and from Stream leaves the app. */
 export function openView(route: Route) {
-	// A second press while going back would go back from where it lands.
-	if (goingBack) return;
+	if (whenLanded(() => openView(route))) return;
 	const toStream = route.view === "stream" && route.itemId === null;
 	const { back, open } = viewMove(stackOf(history.state, atStream()), toStream);
-	const finish = () => {
-		goingBack = false;
+	goBackBy(back, () => {
 		if (open === null) return;
 		const url = routeUrl(route);
 		const { overlay: _, reopen: __, top: ___, ...state } = history.state ?? {};
@@ -233,18 +264,14 @@ export function openView(route: Route) {
 				url,
 			);
 		notify();
-	};
-	if (back === 0) finish();
-	else {
-		goingBack = true;
-		addEventListener("popstate", finish, { once: true });
-		history.go(-back);
-	}
+	});
 }
 
 /** Goes back to the app's previous page, or opens `fallback` in place of the
     current one when the app was opened on it, as from a link. */
 export function goBack(fallback: Route) {
+	if (whenLanded(() => goBack(fallback))) return;
+	if (pastOverlays(() => goBack(fallback))) return;
 	if (history.state?.inApp === true) history.back();
 	else navigate(fallback, { replace: true });
 }
@@ -331,4 +358,109 @@ export function useBackClosable(name?: string) {
 		[name],
 	);
 	return { isOpen, onOpenChange };
+}
+
+// The overlays open over the page with an entry of their own
+// (useBackWhileOpen), and the depth of that entry.
+type Overlay = { token: string; depth: number };
+let overlays: Overlay[] = [];
+
+let isWatching = false;
+
+/** From the first overlay on, before the overlays' own listeners: Back, or
+    going back over them, drops the overlays whose entry was left. */
+function watchOverlays() {
+	if (isWatching) return;
+	isWatching = true;
+	addEventListener("popstate", () => {
+		const { depth } = stackOf(history.state, atStream());
+		overlays = overlays.filter(
+			(overlay) =>
+				overlay.depth < depth ||
+				(overlay.depth === depth && history.state?.overlay === overlay.token),
+		);
+	});
+}
+
+/** From over open overlays (useBackWhileOpen), goes back past their entries
+    first, then runs `then`, so a page opened from a dialog, or Back from it,
+    leaves no step that was the dialog's. */
+function pastOverlays(then: () => void): boolean {
+	if (!overlays.some((open) => open.token === history.state?.overlay))
+		return false;
+	const lowest = Math.min(...overlays.map((open) => open.depth));
+	const { depth } = stackOf(history.state, atStream());
+	overlays = [];
+	goBackBy(depth - lowest + 1, then);
+	return true;
+}
+
+/** Leaves `overlay`'s entry, and any above it, unless it was left already. */
+function leave(overlay: Overlay) {
+	if (!overlays.includes(overlay)) return;
+	if (whenLanded(() => leave(overlay))) return;
+	overlays = overlays.filter((open) => open.depth < overlay.depth);
+	const { depth } = stackOf(history.state, atStream());
+	goBackBy(depth - overlay.depth + 1, () => {});
+}
+
+/** Makes an overlay that something else opens and closes close on Back, as
+    phone apps do (product.md, Back): while `isOpen`, it has a history entry
+    on the same URL, and Back calls `close`. Closed any other way, the app
+    goes back over that entry, so Back and Forward never open it again. The
+    entry is added once, StrictMode's second effect finding it there. */
+export function useBackWhileOpen(isOpen: boolean, close: () => void) {
+	const mine = useRef<Overlay | null>(null);
+	const onClose = useRef(close);
+	useEffect(() => {
+		onClose.current = close;
+	});
+	useEffect(() => {
+		if (!isOpen) {
+			if (mine.current) leave(mine.current);
+			mine.current = null;
+			return;
+		}
+		watchOverlays();
+		if (!mine.current || !overlays.includes(mine.current)) {
+			const stack = stackOf(history.state, atStream());
+			const overlay = {
+				token: `${Date.now()}-${Math.random()}`,
+				depth: stack.depth + 1,
+			};
+			history.pushState(
+				{
+					...history.state,
+					...stack,
+					depth: overlay.depth,
+					overlay: overlay.token,
+				},
+				"",
+			);
+			overlays.push(overlay);
+			mine.current = overlay;
+		}
+		const onPopState = () => {
+			if (mine.current && !overlays.includes(mine.current)) {
+				mine.current = null;
+				onClose.current();
+			}
+		};
+		addEventListener("popstate", onPopState);
+		return () => removeEventListener("popstate", onPopState);
+	}, [isOpen]);
+	// Unmounted while open, as a dialog its page stops showing: its entry
+	// goes too, after StrictMode's remount had its chance to keep it.
+	const isMounted = useRef(false);
+	useEffect(() => {
+		isMounted.current = true;
+		return () => {
+			isMounted.current = false;
+			queueMicrotask(() => {
+				if (isMounted.current || !mine.current) return;
+				leave(mine.current);
+				mine.current = null;
+			});
+		};
+	}, []);
 }

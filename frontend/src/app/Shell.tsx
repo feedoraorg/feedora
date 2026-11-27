@@ -45,7 +45,13 @@ import { SkipLink } from "../ui/SkipLink";
 import { filterKey } from "./boot";
 import { useFocusMode } from "./focusMode";
 import { useListLayout } from "./listLayout";
-import { type ListRoute, type Route, routeUrl, useRoute } from "./router";
+import {
+	type ListRoute,
+	type Route,
+	routeUrl,
+	useBackWhileOpen,
+	useRoute,
+} from "./router";
 import styles from "./Shell.module.css";
 import { ShortcutsDialog } from "./ShortcutsDialog";
 import { documentTitle, unreadCount, viewName } from "./title";
@@ -208,6 +214,8 @@ function Panes({ route }: { route: Route }) {
 		: viewName(paneRoute, sources, savedSearches, topics, similarTo);
 	useDocumentTitle(documentTitle(name, unreadCount(paneRoute, status)));
 	const sidebar = useSidebar(routeUrl(route));
+	// Back closes the drawer, as phone apps do (product.md, Back).
+	useBackWhileOpen(sidebar.isDrawerOpen, () => sidebar.setDrawerOpen(false));
 	const focus = useFocusMode(
 		"itemId" in paneRoute && paneRoute.itemId !== null,
 	);

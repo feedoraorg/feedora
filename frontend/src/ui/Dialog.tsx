@@ -7,15 +7,19 @@ import {
 	Modal,
 	ModalOverlay,
 } from "react-aria-components";
+import { useBackWhileOpen } from "../app/router";
 import styles from "./Dialog.module.css";
 import { useOpenState } from "./openState";
 
-/** Opens and closes its Dialog or Popover as a transition (./openState). */
+/** Opens and closes its Dialog or Popover as a transition (./openState).
+    Back closes it. */
 export function DialogTrigger({
 	onOpenChange,
 	...props
 }: Omit<DialogTriggerProps, "isOpen" | "defaultOpen">) {
-	return <AriaDialogTrigger {...props} {...useOpenState(onOpenChange)} />;
+	const state = useOpenState(onOpenChange);
+	useBackWhileOpen(state.isOpen, () => state.onOpenChange(false));
+	return <AriaDialogTrigger {...props} {...state} />;
 }
 
 export type DialogProps = {
@@ -33,8 +37,9 @@ export type DialogProps = {
 	"aria-describedby"?: string;
 };
 
-/** A modal dialog. Escape closes it, and so does a click outside unless it is
-    an alert dialog. Focus stays inside and returns to the trigger. */
+/** A modal dialog. Escape and Back close it, and so does a click outside
+    unless it is an alert dialog. Focus stays inside and returns to the
+    trigger. */
 export function Dialog({
 	title,
 	children,
@@ -44,6 +49,8 @@ export function Dialog({
 	isOpen,
 	onOpenChange,
 }: DialogProps) {
+	// Inside a DialogTrigger, the trigger's state has its entry.
+	useBackWhileOpen(isOpen === true, () => onOpenChange?.(false));
 	return (
 		<ModalOverlay
 			// Opens and closes as a transition (./openState).

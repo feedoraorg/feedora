@@ -399,9 +399,12 @@ test("below 1200 px the sidebar is a drawer that closes on navigation", async ({
 	await expect(drawer).toBeHidden();
 	await expect(page.getByRole("heading", { level: 1 })).toHaveText("Settings");
 
-	// Back closes it too.
+	// Back closes it, and only it; the next Back leaves the page.
 	await page.getByRole("button", { name: "Show sidebar" }).click();
 	await expect(drawer).toBeVisible();
+	await page.goBack();
+	await expect(drawer).toBeHidden();
+	await expect(page).toHaveURL("/settings");
 	await page.goBack();
 	await expect(page).toHaveURL("/");
 	await expect(drawer).toBeHidden();
