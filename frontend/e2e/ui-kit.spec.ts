@@ -101,6 +101,47 @@ test("text fields are 16 px on a touch screen and never the browser's own look",
 	await expect(search).toHaveCSS("appearance", "none");
 });
 
+// The browser's own clear button is hidden, so the box's × is the only one.
+test("the search box's clear button shows with text and keeps the focus", async ({
+	page,
+}) => {
+	await page.goto("/ui-kit.html");
+	const search = page.getByRole("searchbox", { name: "Search articles" });
+	const clear = page.getByRole("button", { name: "Clear search" });
+	await expect(clear).toHaveCount(0);
+
+	await search.fill("linux desktop");
+	await expect(clear).toBeVisible();
+	// The words stop before the button.
+	const [box, button] = await Promise.all([
+		search.boundingBox(),
+		clear.boundingBox(),
+	]);
+	const padding = await search.evaluate((input) =>
+		Number.parseFloat(getComputedStyle(input).paddingInlineEnd),
+	);
+	expect(box && button).toBeTruthy();
+	if (box && button) {
+		expect(box.x + box.width - padding).toBeLessThanOrEqual(button.x);
+		expect(button.y).toBeGreaterThanOrEqual(box.y);
+		expect(button.y + button.height).toBeLessThanOrEqual(box.y + box.height);
+	}
+
+	await clear.click();
+	await expect(search).toHaveValue("");
+	await expect(search).toBeFocused();
+	await expect(clear).toHaveCount(0);
+
+	// From the keyboard, Escape clears: Tab goes past the button.
+	await search.fill("rust");
+	await search.press("Tab");
+	await expect(clear).not.toBeFocused();
+	await search.focus();
+	await search.press("Escape");
+	await expect(search).toHaveValue("");
+	await expect(clear).toHaveCount(0);
+});
+
 test("a select changes its value from the keyboard", async ({ page }) => {
 	await page.goto("/ui-kit.html");
 	const select = page.getByRole("button", { name: /Check for new articles/ });

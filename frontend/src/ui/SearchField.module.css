@@ -9,6 +9,14 @@
 		color: var(--color-icon);
 		pointer-events: none;
 	}
+
+	/* The clear button, inside the box's border and its rounded corners. */
+	& > button {
+		position: absolute;
+		inset-inline-end: 3px;
+		inline-size: 30px;
+		block-size: 30px;
+	}
 }
 
 .input {
@@ -20,9 +28,26 @@
 		appearance: none;
 	}
 
-	/* Escape clears the box; the browser's own clear button would be a second,
-	   unlabeled control. */
+	/* The box's own × clears it: the browser's clear button would be a
+	   second, unlabeled one. */
 	&::-webkit-search-cancel-button {
 		appearance: none;
+	}
+}
+
+/* Room for the clear button, so the words never run under it. */
+.field:has(> button) .input {
+	padding-inline-end: 38px;
+}
+
+@media (pointer: coarse) {
+	.field > button {
+		inset-inline-end: 1px;
+		inline-size: var(--hit-target);
+		block-size: calc(var(--hit-target) - 2px);
+	}
+
+	.field:has(> button) .input {
+		padding-inline-end: calc(var(--hit-target) + 2px);
 	}
 }

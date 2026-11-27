@@ -211,6 +211,7 @@
 	"topic.deleteFailed": "Couldn't delete the topic.",
 	"search.label": "Search articles",
 	"search.placeholder": "Search",
+	"search.clear": "Clear search",
 	"search.order.relevance": "Most relevant",
 	"search.order.latest": "Newest",
 	"search.source": "Source",

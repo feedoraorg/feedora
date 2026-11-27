@@ -205,6 +205,25 @@ test("the results follow the words as they are typed", async ({
 	await expect(page).toHaveURL("/starred");
 });
 
+test("the box's clear button empties the search and keeps typing there", async ({
+	page,
+	isMobile,
+}) => {
+	test.skip(isMobile, "The phone's drawer searches on Enter.");
+	await serveSearch(page);
+	await page.goto("/search?q=linux");
+	await expect(results(page).getByRole("link")).toHaveCount(2);
+	const box = page.getByRole("searchbox", { name: "Search articles" });
+	await expect(box).toHaveValue("linux");
+	await page.getByRole("button", { name: "Clear search" }).click();
+	await expect(box).toHaveValue("");
+	await expect(box).toBeFocused();
+	// As Escape does: the search view waits for new words.
+	await expect(results(page)).toContainText("Type words to search");
+	await box.pressSequentially("rust");
+	await expect(page).toHaveURL("/search?q=rust");
+});
+
 test("the drawer's box searches on Enter", async ({ page, isMobile }) => {
 	test.skip(!isMobile, "The desktop's sidebar is a pane.");
 	await serveSearch(page);

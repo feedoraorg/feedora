@@ -211,6 +211,7 @@
 	"topic.deleteFailed": "Impossible de supprimer le thème.",
 	"search.label": "Rechercher des articles",
 	"search.placeholder": "Rechercher",
+	"search.clear": "Effacer la recherche",
 	"search.order.relevance": "Plus pertinents",
 	"search.order.latest": "Plus récents",
 	"search.source": "Source",
