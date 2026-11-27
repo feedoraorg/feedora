@@ -239,6 +239,13 @@ export function Sidebar({
 					)}
 				</ul>
 				{named(
+					"saved",
+					t("sidebar.savedSearches"),
+					savedSearches,
+					<SearchIcon />,
+					status?.unread.saved,
+				)}
+				{named(
 					"topic",
 					t("sidebar.topics"),
 					topics,
@@ -251,13 +258,6 @@ export function Sidebar({
 							<SuggestTopicsButton count={status.topic_suggestions} />
 						)}
 					</>,
-				)}
-				{named(
-					"saved",
-					t("sidebar.savedSearches"),
-					savedSearches,
-					<SearchIcon />,
-					status?.unread.saved,
 				)}
 				<NavSection
 					title={t("sidebar.sources")}

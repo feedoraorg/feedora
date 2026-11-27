@@ -10,6 +10,10 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 - **Analyze with the browser** in Add source, with the optional signed-in browser: a page that asks to sign in, or builds its content in the browser, can be analyzed as the browser shows it. Its source is then read through the browser, the first screen of its page at most hourly, and its articles' text is the list's. A site that answers with a bot check is left alone for an hour, then longer.
 - **Signed out** badge: when a site read through the signed-in browser asks to sign in again, its sources say "Signed out: sign in again", with **Sign in** to open that site in the browser. Their articles stay, and the next fetch after you sign in again clears it. `compose.yaml` holds the browser as a commented block, and the README says how to add it.
 
+### Changed
+
+- **Saved searches** now come before **Topics** in the sidebar and the phone's drawer, so a long list of topics no longer pushes them out of view.
+
 ## 0.6.0 - 2026-11-26
 
 ### Added

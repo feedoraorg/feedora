@@ -133,10 +133,10 @@ test("a topic is a list view in the sidebar", async ({ page, isMobile }) => {
 	);
 
 	const sidebar = await showSidebar(page, isMobile);
-	// Between Starred and Saved searches.
+	// After Saved searches, before Sources.
 	await expect(sidebar.getByRole("heading")).toHaveText([
-		"Topics",
 		"Saved searches",
+		"Topics",
 		"Sources",
 	]);
 	const links = sidebar.getByRole("link", { name: /Climate|Kernel/ });
@@ -185,8 +185,8 @@ test("with no topic, the group offers New topic", async ({
 	await page.goto("/");
 	const sidebar = await showSidebar(page, isMobile);
 	await expect(sidebar.getByRole("heading")).toHaveText([
-		"Topics",
 		"Saved searches",
+		"Topics",
 		"Sources",
 	]);
 	await expect(
