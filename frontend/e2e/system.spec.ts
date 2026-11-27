@@ -30,6 +30,7 @@ function source(id: number, title: string, fields: Partial<Source> = {}) {
 		error_since: null,
 		last_error: null,
 		last_new_at: null,
+		fetched: true,
 		icon_url: null,
 		rules: null,
 		...fields,

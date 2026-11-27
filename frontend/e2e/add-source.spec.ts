@@ -1,6 +1,11 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
-import type { Preview, Source, SourcePreview } from "../src/lib/apiTypes";
+import type {
+	ItemRow,
+	Preview,
+	Source,
+	SourcePreview,
+} from "../src/lib/apiTypes";
 import { expectAccessibleInBothSchemes } from "./axe";
 import { settled } from "./settled";
 import { serveStatus } from "./status";
@@ -38,6 +43,7 @@ function source(id: number, title: string, url = FEED): Source {
 		error_since: null,
 		last_error: null,
 		last_new_at: null,
+		fetched: true,
 		icon_url: null,
 		rules: null,
 	};
@@ -57,6 +63,7 @@ async function serveSources(
 	page: Page,
 	sources: Source[],
 	preview: (url: string) => Preview | ReturnType<typeof problem>,
+	fields: Partial<Source> = {},
 ) {
 	const previewed: string[] = [];
 	const added: string[] = [];
@@ -67,7 +74,10 @@ async function serveSources(
 		}
 		const { url } = route.request().postDataJSON();
 		added.push(url);
-		const created = source(sources.length + 1, "Le Monde", url);
+		const created = {
+			...source(sources.length + 1, "Le Monde", url),
+			...fields,
+		};
 		sources.push(created);
 		return route.fulfill({ status: 201, json: created });
 	});
@@ -337,4 +347,46 @@ test("a source added from the sidebar ends the first launch", async ({
 	}
 	await page.getByRole("link", { name: "Stream" }).click();
 	await expect(page.getByRole("heading", { name: "Stream" })).toBeVisible();
+});
+
+test("a source just added shows its first articles once fetched", async ({
+	page,
+	isMobile,
+}) => {
+	const sources = [source(1, "Hacker News")];
+	await serveSources(page, sources, found, { fetched: false });
+	const rows: ItemRow[] = [];
+	await page.route(
+		(url) => url.pathname === "/api/items",
+		(route) =>
+			route.fulfill({ json: { items: rows, next_cursor: null, newest: null } }),
+	);
+	await page.goto("/");
+	if (isMobile) {
+		await page.getByRole("button", { name: "Show sidebar" }).click();
+	}
+	await page.getByRole("button", { name: "Add source" }).click();
+	await paste(page, FEED);
+	await page.getByRole("button", { name: "Add", exact: true }).click();
+	await expect(page).toHaveURL("/source/2");
+	const list = page.getByRole("region", { name: "Articles" });
+	// Its first fetch hasn't run yet: not "All caught up".
+	await expect(list).toContainText("Getting the first articles…");
+	await expect(list).not.toContainText("All caught up");
+
+	// The fetch loop imports them; the list shows them without a refresh.
+	rows.push({
+		id: 1,
+		title: "Headline 1",
+		url: "https://feedora.example.com/1",
+		sources: [{ id: 2, title: "Le Monde" }],
+		published_at: null,
+		first_seen_at: new Date().toISOString(),
+		read: false,
+		starred: false,
+		label: null,
+		story_others: 0,
+	});
+	sources[1] = { ...(sources[1] as Source), fetched: true };
+	await expect(list.getByRole("link", { name: /Headline 1/ })).toBeVisible();
 });

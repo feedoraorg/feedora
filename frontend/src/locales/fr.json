@@ -97,6 +97,7 @@
 	"list.newRegion": "Nouveaux articles",
 	"list.refresh": "Actualiser",
 	"list.caughtUp": "Vous êtes à jour",
+	"list.firstFetch": "Récupération des premiers articles…",
 	"list.showAll": "Afficher tous les articles",
 	"list.noArticles": "Pas encore d’articles.",
 	"list.noStarred": "Pas encore de favoris.",

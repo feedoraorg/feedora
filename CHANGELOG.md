@@ -32,6 +32,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 ### Fixed
 
+- A source just added no longer says "All caught up" until a refresh: its view (and Stream on a new install) says "Getting the first articles…" until its first fetch is done, then shows them. An empty list now shows new articles as soon as they arrive, without the "N new" banner.
 - **Published feed addresses** start with `https://` behind a reverse proxy that serves Feedora over HTTPS, instead of `http://`, when `FEEDORA_PUBLIC_URL` isn't set. The proxy's `X-Forwarded-Proto` header gives the scheme.
 - A site read through the signed-in browser never sees Feedora's name: Feedora's own requests to it, for its icon or Re-fetch article, go as a browser, as the signed-in browser itself names itself as Chrome.
 - Back after Settings' ← on a phone no longer opens the section again: the arrow is now the system Back.

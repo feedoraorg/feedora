@@ -90,6 +90,14 @@ export function ListPane({
 	const shown = { unread: shownUnread, top: shownTop, oldest: shownOldest };
 	const pane = useRef<HTMLElement>(null);
 	const count = newCount(view, status);
+	// An empty list loads new articles by itself (ItemList): no banner. Read
+	// on each status change, which is when the count changes.
+	const shownPages = queryClient.getQueryData<InfiniteData<ItemPage>>(
+		itemsKey(view, shown),
+	)?.pages;
+	const isEmpty =
+		shownPages?.every((page) => page.items.length === 0) === true &&
+		!shownPages.at(-1)?.next_cursor;
 	const [details, setDetails] = useState<DetailsMode | null>(null);
 	const source = useSources().data?.find(
 		(source) => view.view === "source" && source.id === view.id,
@@ -264,7 +272,7 @@ export function ListPane({
 				aria-label={t("list.newRegion")}
 				className={styles.newRegion}
 			>
-				{count > 0 && (
+				{count > 0 && !isEmpty && (
 					<Banner action={{ label: t("list.refresh"), onPress: refresh }}>
 						{plural("list.new", count)}
 					</Banner>

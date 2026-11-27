@@ -776,6 +776,7 @@ export type Source = {
 	error_since: string | null;
 	last_error: string | null;
 	last_new_at: string | null;
+	fetched: boolean;
 	icon_url: string | null;
 	rules: PageRules | null;
 };

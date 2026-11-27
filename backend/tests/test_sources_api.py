@@ -539,6 +539,7 @@ def test_add_stores_the_source_for_the_fetch_loop(run, call):
         "error_since": None,
         "last_error": None,
         "last_new_at": None,
+        "fetched": False,
         "icon_url": None,
         "rules": None,
     }
@@ -733,6 +734,20 @@ def test_each_source_says_when_it_last_brought_a_new_article(run, call):
         "2026-11-01T10:00:00Z",
         None,
     ]
+
+
+def test_each_source_says_whether_it_was_fetched_once(run, call):
+    async def body(db, headers):
+        for name, last_fetch_at in (("a", None), ("b", "2026-11-01T09:05:00Z")):
+            db.execute(
+                "INSERT INTO sources (kind, url, title, created_at, last_fetch_at)"
+                " VALUES ('rss', ?, ?, '2026-11-01T09:00:00Z', ?)",
+                (f"https://{name}.example.com/feed", name, last_fetch_at),
+            )
+        return await call(headers, "GET", "/api/sources")
+
+    status, sources = run(Site({}), body)
+    assert (status, [s["fetched"] for s in sources]) == (200, [False, True])
 
 
 def test_sources_need_a_session(app, asgi_get):

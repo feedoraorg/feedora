@@ -138,6 +138,9 @@ class Source(BaseModel):
     last_error: str | None
     # When the source last brought an article it hadn't carried before.
     last_new_at: str | None
+    # Whether a fetch has run since it was added, whatever its outcome: until
+    # then, its view waits for its first articles.
+    fetched: bool
     # Where the site's icon is served, if it has one; without one, the
     # frontend shows the kind's default icon. The URL changes with each fetch
     # of the icon, so that a new icon replaces the one the page shows.
@@ -568,6 +571,7 @@ def load_sources(
         "  AND a.item_id NOT IN (SELECT id FROM items WHERE hidden_at IS NOT NULL)),"
         " s.error_since, s.last_error,"
         " (SELECT max(a.first_seen_at) FROM item_sources a WHERE a.source_id = s.id),"
+        " s.last_fetch_at IS NOT NULL,"
         " CASE WHEN s.icon IS NOT NULL THEN s.icon_fetched_at END,"
         " r.model, r.created_at, r.broken_since, r.low_fetches, r.via_browser,"
         " r.signed_out_since"
@@ -590,6 +594,7 @@ def load_sources(
             error_since=error_since,
             last_error=last_error,
             last_new_at=last_new_at,
+            fetched=bool(fetched),
             icon_url=_icon_url(id, icon_fetched_at),
             rules=PageRules(
                 model=model,
@@ -615,6 +620,7 @@ def load_sources(
             error_since,
             last_error,
             last_new_at,
+            fetched,
             icon_fetched_at,
             model,
             written_at,

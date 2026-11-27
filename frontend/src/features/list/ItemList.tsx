@@ -21,10 +21,12 @@ import { useShortcut } from "../../lib/shortcuts";
 import { Button } from "../../ui/Button";
 import { openStep, type Step } from "../reader/step";
 import { isNetworkError, setStatusSince } from "../status/status";
+import { useStatus } from "../status/useStatus";
 import { useCompactRows } from "./density";
+import { useFirstFetch } from "./firstFetch";
 import styles from "./ItemList.module.css";
 import { ItemRow } from "./ItemRow";
-import { itemsKey, starredPages, stepTo } from "./items";
+import { itemsKey, newCount, starredPages, stepTo } from "./items";
 import { showList } from "./shownList";
 import { useSwipeActions } from "./swipe";
 
@@ -77,9 +79,25 @@ export function ItemList({
 		if (newest !== undefined) setStatusSince(newest, queryClient);
 	}, [newest, queryClient]);
 	useEffect(() => () => setStatusSince(null, queryClient), [queryClient]);
+	const isEmpty =
+		query.data?.pages.every((page) => page.items.length === 0) === true &&
+		!query.hasNextPage;
+	const isWaiting = useFirstFetch(view, isEmpty);
+	useReloadWhenEmpty(
+		query,
+		isEmpty,
+		isWaiting,
+		newCount(view, useStatus().data),
+	);
 
 	let empty: ReactNode;
-	if (!choice.unread) {
+	if (isWaiting) {
+		empty = (
+			<p role="status" className={styles.empty}>
+				{t("list.firstFetch")}
+			</p>
+		);
+	} else if (!choice.unread) {
 		empty = (
 			<p className={styles.empty}>
 				{t(view.view === "starred" ? "list.noStarred" : "list.noArticles")}
@@ -103,6 +121,25 @@ export function ItemList({
 			isStarred={view.view === "starred"}
 		/>
 	);
+}
+
+/** An empty list has no rows to move under the user, so it loads its first
+    page again, rather than offering Refresh, once the status poll counts new
+    articles in its view (`newCount`), and once the source fetch it waited
+    for is done. */
+function useReloadWhenEmpty(
+	query: { refetch: () => Promise<unknown> },
+	isEmpty: boolean,
+	isWaiting: boolean,
+	newCount: number,
+) {
+	const { refetch } = query;
+	const waited = useRef(isWaiting);
+	useEffect(() => {
+		const isFetched = waited.current && !isWaiting;
+		waited.current = isWaiting;
+		if (isEmpty && (isFetched || newCount > 0)) void refetch();
+	}, [isEmpty, isWaiting, newCount, refetch]);
 }
 
 /** A page of rows: a list's, or a search's with snippets. */

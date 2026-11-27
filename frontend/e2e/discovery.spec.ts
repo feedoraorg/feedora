@@ -24,6 +24,7 @@ const WEB: Source = {
 	error_since: null,
 	last_error: null,
 	last_new_at: null,
+	fetched: true,
 	icon_url: null,
 	rules: {
 		model: "gpt-5",

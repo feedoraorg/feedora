@@ -97,6 +97,7 @@
 	"list.newRegion": "New articles",
 	"list.refresh": "Refresh",
 	"list.caughtUp": "All caught up",
+	"list.firstFetch": "Getting the first articles…",
 	"list.showAll": "Show all articles",
 	"list.noArticles": "No articles yet.",
 	"list.noStarred": "No starred articles yet.",

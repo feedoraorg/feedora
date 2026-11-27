@@ -27,6 +27,7 @@ function source(id: number, kind: Source["kind"], title: string): Source {
 		error_since: null,
 		last_error: null,
 		last_new_at: null,
+		fetched: true,
 		icon_url: null,
 		rules: null,
 	};
@@ -211,6 +212,7 @@ test("the sidebar lists Saved pages first, only once it holds an article", async
 			title: "Zz later",
 			custom_title: "Zz later",
 			last_new_at: null,
+			fetched: true,
 		},
 		source(1, "rss", "A blog"),
 	];

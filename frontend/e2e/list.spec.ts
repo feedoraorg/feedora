@@ -25,6 +25,7 @@ const SOURCES: Source[] = [
 		error_since: null,
 		last_error: null,
 		last_new_at: null,
+		fetched: true,
 		icon_url: null,
 		rules: null,
 	},
@@ -367,6 +368,40 @@ test('"N new" overlays the list until Refresh loads them', async ({ page }) => {
 	await page.clock.runFor(60_000);
 	await expect.poll(() => since.at(-1)).toBe("newest-2");
 	await expect(banner).toBeEmpty();
+});
+
+test("an empty list shows new articles at once, without a banner", async ({
+	page,
+}) => {
+	await page.clock.install();
+	let newest = "newest-1";
+	let rows: ItemRow[] = [];
+	await serveList(page, () => itemPage(rows, { newest }));
+	await page.route(isStatus, (route) => {
+		const query = new URL(route.request().url()).searchParams;
+		const arrived = query.get("since") === newest ? 0 : 2;
+		return route.fulfill({
+			json: status({
+				newest,
+				new: query.has("since")
+					? {
+							stream: arrived,
+							sources: [{ id: 1, count: arrived }],
+							saved: [],
+							topics: [],
+						}
+					: null,
+			}),
+		});
+	});
+	await page.goto("/");
+	await expect(list(page)).toContainText("All caught up");
+
+	newest = "newest-2";
+	rows = [row(10, { title: "Fresh" }), row(11, { title: "Fresher" })];
+	await page.clock.runFor(60_000);
+	await expect(list(page).getByRole("link")).toHaveCount(2);
+	await expect(page.getByRole("status", { name: "New articles" })).toBeEmpty();
 });
 
 test("Mark all as read confirms the count, and Undo restores the rows", async ({

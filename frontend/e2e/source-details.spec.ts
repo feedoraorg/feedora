@@ -25,6 +25,7 @@ function source(fields: Partial<Source> = {}): Source {
 		error_since: null,
 		last_error: null,
 		last_new_at: new Date(Date.now() - 3 * DAY - 60_000).toISOString(),
+		fetched: true,
 		icon_url: null,
 		rules: null,
 		...fields,
