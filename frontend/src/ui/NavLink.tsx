@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef } from "react";
+import { type ComponentProps, type ReactNode, useEffect, useRef } from "react";
 import { Button, Link } from "react-aria-components";
 import styles from "./NavLink.module.css";
 
@@ -12,6 +12,8 @@ export type NavLinkProps = {
 	/** Whether the link leads to the current page. */
 	isCurrent?: boolean;
 	onPress?: () => void;
+	/** How the app's router opens it (UiProvider's `navigate`). */
+	routerOptions?: ComponentProps<typeof Link>["routerOptions"];
 };
 
 /** A row of a navigation list: icon, name and count. It navigates through the
@@ -23,6 +25,7 @@ export function NavLink({
 	count = 0,
 	isCurrent = false,
 	onPress,
+	routerOptions,
 }: NavLinkProps) {
 	const ref = useRef<HTMLAnchorElement>(null);
 	// The current row comes into view when its list appears or the page
@@ -35,6 +38,7 @@ export function NavLink({
 			ref={ref}
 			href={href}
 			onPress={onPress}
+			routerOptions={routerOptions}
 			aria-current={isCurrent ? "page" : undefined}
 			className={styles.link}
 		>

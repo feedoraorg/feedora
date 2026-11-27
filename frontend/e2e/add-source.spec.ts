@@ -222,6 +222,31 @@ test("Add source in the sidebar adds one and opens it", async ({
 	expect(added).toEqual([FEED]);
 });
 
+test("Back from sources just added returns to Stream, then leaves", async ({
+	page,
+	isMobile,
+}) => {
+	await serveSources(page, [source(1, "Hacker News")], found);
+	await page.goto("/");
+	await expect(page.getByRole("heading", { name: "Stream" })).toBeVisible();
+	const dialog = page.getByRole("dialog", { name: "Add a source" });
+	for (const n of [1, 2]) {
+		if (isMobile) {
+			await page.getByRole("button", { name: "Show sidebar" }).click();
+		}
+		await page.getByRole("button", { name: "Add source" }).click();
+		await paste(page, `${FEED}?${n}`);
+		await dialog.getByRole("button", { name: "Add", exact: true }).click();
+		await expect(page).toHaveURL(`/source/${n + 1}`);
+	}
+
+	await page.goBack();
+	await expect(page).toHaveURL("/");
+	await expect(page.getByRole("heading", { name: "Stream" })).toBeVisible();
+	await page.goBack();
+	await expect(page).toHaveURL("about:blank");
+});
+
 test("a feed that fails to preview can be picked again", async ({ page }) => {
 	let failures = 1;
 	await serveSources(page, [], (url) => {

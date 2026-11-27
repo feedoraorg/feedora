@@ -190,6 +190,37 @@ test("opening an article marks its row as current", async ({
 	else await expect(row).toBeVisible();
 });
 
+test("a view opened from the sidebar takes the place of the article and its view", async ({
+	page,
+	isMobile,
+}) => {
+	// A phone's reader covers the sidebar.
+	test.skip(isMobile);
+	await serveList(page, () => itemPage(ROWS));
+	await page.goto("/");
+	const sidebar = page.getByRole("navigation", { name: "Sources and views" });
+	await sidebar.getByRole("link", { name: /Starred/ }).click();
+	await expect(page).toHaveURL("/starred");
+	await list(page)
+		.getByRole("link", { name: /HTTP caching/ })
+		.click();
+	await expect(page).toHaveURL("/starred/item/2");
+	await sidebar.getByRole("link", { name: /Le Monde/ }).click();
+	await expect(page).toHaveURL("/source/1");
+
+	await page.goBack();
+	await expect(page).toHaveURL("/");
+	// Forward has nothing that went back over: Stream shows.
+	await expect(page.getByRole("heading", { name: "Stream" })).toBeVisible();
+
+	// Stream from a view goes back to Stream's own entry.
+	await sidebar.getByRole("link", { name: /Starred/ }).click();
+	await sidebar.getByRole("link", { name: /Stream/ }).click();
+	await expect(page).toHaveURL("/");
+	await page.goBack();
+	await expect(page).toHaveURL("about:blank");
+});
+
 test("Unread | All is remembered per view on this device", async ({ page }) => {
 	const requests = await serveList(page, () => itemPage(ROWS));
 	const last = () => String(requests.at(-1));

@@ -3,10 +3,18 @@ import { I18nProvider, RouterProvider } from "react-aria-components";
 import { formatLocale } from "../lib/i18n";
 import { useLocaleChoice } from "../lib/locale";
 
+declare module "react-aria-components" {
+	interface RouterConfig {
+		/** `as: "view"`: a view opened from the sidebar, in place of the one
+		    shown (app/router.ts openView). */
+		routerOptions: { as?: "view" };
+	}
+}
+
 export type UiProviderProps = {
-	/** Opens an app URL without reloading, for links. Without it links load
-	    the page. */
-	navigate?: (href: string) => void;
+	/** Opens an app URL without reloading, for links, with the link's
+	    `routerOptions`. Without it links load the page. */
+	navigate?: (href: string, options?: { as?: "view" }) => void;
 	children: ReactNode;
 };
 

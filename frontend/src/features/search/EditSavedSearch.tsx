@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useId, useState } from "react";
-import { navigate } from "../../app/router";
+import { openView } from "../../app/router";
 import { ApiError, api } from "../../lib/api";
 import type { SavedSearch } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
@@ -166,7 +166,7 @@ function DeleteSavedSearch({
 			}),
 		networkMode: "always",
 		onSuccess: () => {
-			navigate({ view: "stream", itemId: null });
+			openView({ view: "stream", itemId: null });
 			showToast(t("savedSearch.deleted", { name: saved.name }));
 			void queryClient.invalidateQueries({ queryKey: SAVED_SEARCHES_KEY });
 		},

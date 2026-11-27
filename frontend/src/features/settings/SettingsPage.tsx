@@ -6,7 +6,7 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { navigate, routeUrl } from "../../app/router";
+import { goBack, routeUrl } from "../../app/router";
 import { t } from "../../lib/i18n";
 import { useMediaQuery } from "../../lib/media";
 import { Button } from "../../ui/Button";
@@ -123,7 +123,8 @@ export function SettingsPage({ section: hash, header }: SettingsPageProps) {
 		<IconButton
 			label={t("settings.all")}
 			icon={<ArrowLeftIcon />}
-			onPress={() => navigate({ view: "settings", section: "" })}
+			// The system Back: the section list, or back where Settings opened from.
+			onPress={() => goBack({ view: "settings", section: "" })}
 		/>
 	);
 

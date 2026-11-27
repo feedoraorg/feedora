@@ -1,5 +1,11 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { navigate, type Route, routeUrl, useRoute } from "../../app/router";
+import {
+	type LinkOptions,
+	openView,
+	type Route,
+	routeUrl,
+	useRoute,
+} from "../../app/router";
 import type { SourceCount } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
 import { IconButton } from "../../ui/IconButton";
@@ -76,6 +82,9 @@ const total = (counts: SourceCount[] = []) =>
 // The pause in typing after which the results follow the words.
 const TYPING_PAUSE = 250;
 
+// Its views open in place of the one shown (product.md, Back).
+const AS_VIEW: LinkOptions = { as: "view" };
+
 /** Search, the views with their counts, the sources and the app's pages. */
 export function Sidebar({
 	onNavigate,
@@ -143,6 +152,7 @@ export function Sidebar({
 				count={count}
 				isCurrent={route.view === to.view}
 				onPress={onNavigate}
+				routerOptions={AS_VIEW}
 			>
 				{name}
 			</NavLink>
@@ -175,6 +185,7 @@ export function Sidebar({
 								count={counts.find((c) => c.id === id)?.count}
 								isCurrent={route.view === view && route.id === id}
 								onPress={onNavigate}
+								routerOptions={AS_VIEW}
 							>
 								<span dir="auto" title={name}>
 									{name}
@@ -267,7 +278,7 @@ export function Sidebar({
 						<>
 							<AddSourceButton
 								onAdded={(source) => {
-									navigate({ view: "source", id: source.id, itemId: null });
+									openView({ view: "source", id: source.id, itemId: null });
 									onNavigate?.();
 								}}
 								// The drawer closes, so that Open on the notice shows the page.
@@ -302,6 +313,7 @@ export function Sidebar({
 											route.view === "source" && route.id === source.id
 										}
 										onPress={onNavigate}
+										routerOptions={AS_VIEW}
 									>
 										<span dir="auto" title={sourceName(source)}>
 											{sourceName(source)}

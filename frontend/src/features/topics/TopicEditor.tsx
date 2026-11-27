@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
-import { navigate } from "../../app/router";
+import { openView } from "../../app/router";
 import { ApiError, api } from "../../lib/api";
 import type { SavedTopic, Topic, TopicSuggestion } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
@@ -102,7 +102,7 @@ export function TopicEditor({
 			}
 			// From the Suggest topics dialog, which stays for the other cards.
 			if (!topic && !suggestion)
-				navigate({ view: "topic", id: saved.id, itemId: null });
+				openView({ view: "topic", id: saved.id, itemId: null });
 			showToast(
 				similar_to
 					? t("topic.similar", { name: saved.name, other: similar_to.name })
@@ -123,7 +123,7 @@ export function TopicEditor({
 				} else if (topic && (await topicGone(topic.id))) {
 					end();
 					onClose();
-					navigate({ view: "stream", itemId: null });
+					openView({ view: "stream", itemId: null });
 					showToast(t("topic.gone"));
 				} else {
 					// The preview loads again without it, which drops its mark.
@@ -275,7 +275,7 @@ function DeleteTopic({
 		networkMode: "always",
 		onSuccess: () => {
 			onDeleted();
-			navigate({ view: "stream", itemId: null });
+			openView({ view: "stream", itemId: null });
 			showToast(t("topic.deleted", { name: topic.name }));
 			void queryClient.invalidateQueries({ queryKey: TOPICS_KEY });
 			void queryClient.invalidateQueries({ queryKey: ITEM_KEY });

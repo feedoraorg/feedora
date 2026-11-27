@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useRef, useState } from "react";
-import { navigate } from "../../app/router";
+import { openView } from "../../app/router";
 import { api } from "../../lib/api";
 import type { Source } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
@@ -68,7 +68,7 @@ function SaveSearchForm({
 			void queryClient.invalidateQueries({ queryKey: SAVED_SEARCHES_KEY });
 			// Its count comes with the next status.
 			void queryClient.invalidateQueries({ queryKey: STATUS_KEY });
-			navigate({ view: "saved", id: saved.id, itemId: null });
+			openView({ view: "saved", id: saved.id, itemId: null });
 		},
 		onError: (error) => {
 			// A lost connection shows its banner instead.

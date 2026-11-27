@@ -1,7 +1,7 @@
 import { type InfiniteData, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useDeferredValue, useRef, useState } from "react";
 import type { ListView } from "../../app/boot";
-import { type ListRoute, navigate } from "../../app/router";
+import { type ListRoute, openView } from "../../app/router";
 import type { ItemPage } from "../../lib/apiTypes";
 import { plural, t } from "../../lib/i18n";
 import { useMediaQuery } from "../../lib/media";
@@ -234,7 +234,7 @@ export function ListPane({
 						mode={details}
 						onModeChange={setDetails}
 						// Its view has nothing left to show.
-						onDeleted={() => navigate({ view: "stream", itemId: null })}
+						onDeleted={() => openView({ view: "stream", itemId: null })}
 					/>
 				)}
 				{view.view === "saved" && (

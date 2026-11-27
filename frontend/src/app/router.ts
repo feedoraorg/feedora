@@ -141,22 +141,105 @@ function subscribe(listener: () => void) {
 // app's previous page.
 const IN_APP = { inApp: true } as const;
 
+/** Where a history entry sits (architecture §14, Router): `depth` entries
+    the app pushed over its view, the stack resting on Stream's own entry
+    (`home`) or on a view opened over Stream (`overHome`). */
+export type Stack = { depth: number; home: boolean; overHome: boolean };
+
+/** The stack of an entry's `state`, or of one the app didn't write (opened
+    from outside): a view of its own, which is Stream's when `atStream`. */
+export function stackOf(state: unknown, atStream: boolean): Stack {
+	const s = (state ?? {}) as Partial<Record<keyof Stack, unknown>>;
+	if (typeof s.depth !== "number")
+		return { depth: 0, home: atStream, overHome: false };
+	return {
+		depth: s.depth,
+		home: s.home === true,
+		overHome: s.overHome === true,
+	};
+}
+
+/** How the sidebar opens a view from `stack`: the entries to go back over,
+    then the view in place of the one landed on ("replace"), over Stream
+    ("push"), or nothing more, when going back lands on Stream. */
+export function viewMove(
+	stack: Stack,
+	toStream: boolean,
+): { back: number; open: "replace" | "push" | null } {
+	if (toStream && !stack.home && stack.overHome)
+		return { back: stack.depth + 1, open: null };
+	if (!toStream && stack.home) return { back: stack.depth, open: "push" };
+	return { back: stack.depth, open: "replace" };
+}
+
+function atStream() {
+	return location.pathname === "/" && location.search === "";
+}
+
+let goingBack = false;
+
+function notify() {
+	for (const listener of listeners) listener();
+}
+
 /** Opens `route`; going to the current URL replaces it, so Back never repeats
     it. Leaving from an open overlay takes the entry it added (see
     useBackClosable), so Back returns to the page under it, not to an
-    overlay that is gone, unless the overlay reopens there. */
+    overlay that is gone, unless the overlay reopens there. Views from the
+    sidebar open with openView() instead. */
 export function navigate(route: Route, { replace = false } = {}) {
 	const url = routeUrl(route);
 	const current = location.pathname + location.search + location.hash;
+	const stack = stackOf(history.state, atStream());
 	if (url === current) history.replaceState(history.state, "", url);
 	else if (replace) {
 		// Another page in its place: an overlay entry is no longer its own.
 		const { overlay: _, reopen: __, ...state } = history.state ?? {};
-		history.replaceState(state, "", url);
+		history.replaceState({ ...state, ...stack }, "", url);
 	} else if (history.state?.overlay && !history.state.reopen)
-		history.replaceState(IN_APP, "", url);
-	else history.pushState(IN_APP, "", url);
-	for (const listener of listeners) listener();
+		// The overlay's entry is already one over its page.
+		history.replaceState({ ...IN_APP, ...stack }, "", url);
+	else
+		history.pushState({ ...IN_APP, ...stack, depth: stack.depth + 1 }, "", url);
+	notify();
+}
+
+/** Opens a view as the sidebar does (product.md, Back): in place of the view
+    shown and whatever was opened over it, so Back from any view returns to
+    Stream, and from Stream leaves the app. */
+export function openView(route: Route) {
+	// A second press while going back would go back from where it lands.
+	if (goingBack) return;
+	const toStream = route.view === "stream" && route.itemId === null;
+	const { back, open } = viewMove(stackOf(history.state, atStream()), toStream);
+	const finish = () => {
+		goingBack = false;
+		if (open === null) return;
+		const url = routeUrl(route);
+		const { overlay: _, reopen: __, top: ___, ...state } = history.state ?? {};
+		const root = stackOf(state, atStream());
+		if (open === "push")
+			history.pushState(
+				{ ...IN_APP, depth: 0, home: false, overHome: true },
+				"",
+				url,
+			);
+		else
+			history.replaceState(
+				toStream
+					? { ...state, depth: 0, home: true, overHome: false }
+					: { ...state, depth: 0, home: false, overHome: root.overHome },
+				"",
+				url,
+			);
+		notify();
+	};
+	if (back === 0) finish();
+	else {
+		goingBack = true;
+		addEventListener("popstate", finish, { once: true });
+		history.go(-back);
+	}
 }
 
 /** Goes back to the app's previous page, or opens `fallback` in place of the
@@ -177,9 +260,13 @@ export function keptScroll(): number {
 	return typeof history.state?.top === "number" ? history.state.top : 0;
 }
 
+/** How a link opens its URL: `as: "view"` for the sidebar's (openView). */
+export type LinkOptions = { as?: "view" };
+
 /** Opens an app URL, as links do through React Aria's RouterProvider. */
-export function openUrl(href: string) {
-	navigate(parseRoute(href));
+export function openUrl(href: string, options?: LinkOptions) {
+	if (options?.as === "view") openView(parseRoute(href));
+	else navigate(parseRoute(href));
 }
 
 /** The current route; re-renders on navigate() and on Back and Forward. */
@@ -221,8 +308,15 @@ export function useBackClosable(name?: string) {
 			if (open) {
 				entry.current = `${Date.now()}-${Math.random()}`;
 				// The entry keeps the page's own state, so goBack() still knows it.
+				const stack = stackOf(history.state, atStream());
 				history.pushState(
-					{ ...history.state, overlay: entry.current, reopen: name },
+					{
+						...history.state,
+						...stack,
+						depth: stack.depth + 1,
+						overlay: entry.current,
+						reopen: name,
+					},
 					"",
 				);
 				setIsOpen(true);

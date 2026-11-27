@@ -144,6 +144,10 @@ test("a phone shows the menu, then the section in its place", async ({
 	await expect(
 		page.getByRole("button", { name: "Show sidebar" }),
 	).toBeVisible();
+
+	// The arrow went Back: Back now leaves Settings, not into the section.
+	await page.goBack();
+	await expect(page).not.toHaveURL(/\/settings/);
 });
 
 test("an unknown section shows the first one on a wide screen", async ({

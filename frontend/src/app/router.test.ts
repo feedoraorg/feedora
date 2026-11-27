@@ -1,5 +1,12 @@
 import { describe, expect, test } from "vitest";
-import { parseRoute, type Route, routeUrl, sharedUrl } from "./router";
+import {
+	parseRoute,
+	type Route,
+	routeUrl,
+	sharedUrl,
+	stackOf,
+	viewMove,
+} from "./router";
 
 const routes: [string, Route][] = [
 	["/", { view: "stream", itemId: null }],
@@ -163,5 +170,68 @@ describe("the address shared to /save", () => {
 				`/save?${new URLSearchParams({ title: "A title", text: "A title https://feedora.example.com/a" })}`,
 			),
 		).toEqual({ view: "save", url: "https://feedora.example.com/a" });
+	});
+});
+
+describe("stackOf", () => {
+	test("an entry the app didn't write is a view of its own", () => {
+		expect(stackOf(null, true)).toEqual({
+			depth: 0,
+			home: true,
+			overHome: false,
+		});
+		expect(stackOf({ top: 120 }, false)).toEqual({
+			depth: 0,
+			home: false,
+			overHome: false,
+		});
+	});
+
+	test("an app entry keeps its place", () => {
+		expect(stackOf({ inApp: true, depth: 2, overHome: true }, true)).toEqual({
+			depth: 2,
+			home: false,
+			overHome: true,
+		});
+	});
+});
+
+describe("viewMove", () => {
+	const at = (depth: number, home: boolean, overHome = false) => ({
+		depth,
+		home,
+		overHome,
+	});
+
+	test("a view opens over Stream, after going back to it", () => {
+		expect(viewMove(at(0, true), false)).toEqual({ back: 0, open: "push" });
+		expect(viewMove(at(2, true), false)).toEqual({ back: 2, open: "push" });
+	});
+
+	test("a view replaces another view and what was opened over it", () => {
+		expect(viewMove(at(0, false, true), false)).toEqual({
+			back: 0,
+			open: "replace",
+		});
+		expect(viewMove(at(3, false, true), false)).toEqual({
+			back: 3,
+			open: "replace",
+		});
+	});
+
+	test("Stream is the entry under a view opened over it", () => {
+		expect(viewMove(at(0, false, true), true)).toEqual({
+			back: 1,
+			open: null,
+		});
+		expect(viewMove(at(2, false, true), true)).toEqual({
+			back: 3,
+			open: null,
+		});
+		expect(viewMove(at(1, true), true)).toEqual({ back: 1, open: "replace" });
+	});
+
+	test("with no Stream under it, Stream takes the view's place", () => {
+		expect(viewMove(at(1, false), true)).toEqual({ back: 1, open: "replace" });
 	});
 });
