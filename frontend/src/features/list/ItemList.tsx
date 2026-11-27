@@ -133,9 +133,15 @@ export function Rows({
 }: RowsProps) {
 	const { data, hasNextPage, isFetching, fetchNextPage } = query;
 	const open = route.itemId;
+	// Starred shows no unstarred row, the open article's neither; Previous
+	// and Next still step from its place until the reader moves on.
 	const pages = useMemo(
 		() => (data && isStarred ? starredPages(data.pages, open) : data?.pages),
 		[data, isStarred, open],
+	);
+	const shown = useMemo(
+		() => (pages && isStarred ? starredPages(pages, null) : pages),
+		[pages, isStarred],
 	);
 	// A failed page waits for Try again. Nothing loads while Refresh reloads
 	// the first page, which a next page would cancel.
@@ -170,7 +176,7 @@ export function Rows({
 			</p>
 		) : null;
 	}
-	const items = pages.flatMap((page) => page.items);
+	const items = (shown ?? pages).flatMap((page) => page.items);
 	// Starred may hide every loaded row: the end still loads the next page.
 	if (items.length === 0 && !hasNextPage) return empty;
 	return (

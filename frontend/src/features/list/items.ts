@@ -64,9 +64,10 @@ export function patchItems(
 	}
 }
 
-/** The rows Starred shows: an article unstarred since the list loaded
-    leaves it at once, unless it is the open one, which stays until the
-    reader moves on so that Previous and Next keep their place. The cached
+/** Starred's rows without the articles unstarred since the list loaded,
+    except `open`: the list passes null for the rows it shows, and the open
+    article for the ones Previous and Next step through, so that they keep
+    their place until the reader moves on. The cached
     pages keep every row, so Undo brings one back in place. The same pages
     come back while nothing is unstarred. */
 export function starredPages<

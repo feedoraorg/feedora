@@ -1119,7 +1119,7 @@ test("beside the list on a narrow tablet, the toolbar fits the reader", async ({
 	).toBe(0);
 });
 
-test("an article unstarred in the reader leaves Starred once the reader moves on", async ({
+test("an article unstarred in the reader leaves Starred at once, beside the reader too", async ({
 	page,
 	isMobile,
 }) => {
@@ -1140,9 +1140,20 @@ test("an article unstarred in the reader leaves Starred once the reader moves on
 	await star.click();
 	await expect(star).toHaveAttribute("aria-pressed", "false");
 	if (!isMobile) {
-		// The open article keeps its row, so Previous and Next keep their place.
+		// Split view: its row leaves the list beside it at once, while the
+		// reader keeps the article.
+		await expect(rows).toHaveText([/^Second/]);
+		await expect(reader(page).getByRole("heading", { level: 2 })).toHaveText(
+			"First",
+		);
+		// Starring it again brings its row back in place.
+		await star.click();
+		await expect(star).toHaveAttribute("aria-pressed", "true");
 		await expect(rows).toHaveText([/^First/, /^Second/]);
+		await star.click();
+		await expect(rows).toHaveText([/^Second/]);
 	}
+	// Previous and Next still step from its place.
 	await page.getByRole("button", { name: "Next article" }).click();
 	await expect(reader(page).getByRole("heading", { level: 2 })).toHaveText(
 		"Second",

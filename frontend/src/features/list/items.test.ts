@@ -189,7 +189,7 @@ test("j and k open the next and previous article, else the first", () => {
 	expect(stepTo([], null, 1)).toBeNull();
 });
 
-test("Starred drops unstarred rows, except the open article's", () => {
+test("Starred drops unstarred rows, the open article's on request", () => {
 	const rows = (...ids: [number, boolean][]) => ({
 		items: ids.map(([id, starred]) => ({ id, starred })),
 	});
@@ -197,7 +197,7 @@ test("Starred drops unstarred rows, except the open article's", () => {
 	const ids = (open: number | null) =>
 		starredPages(pages, open).map((page) => page.items.map((i) => i.id));
 	expect(ids(null)).toEqual([[1], [3]]);
-	// The open article stays until the reader moves on.
+	// Kept for Previous and Next until the reader moves on.
 	expect(ids(2)).toEqual([[1, 2], [3]]);
 	// Pages with nothing to drop keep their objects.
 	const some = [rows([1, true]), rows([2, false])];
