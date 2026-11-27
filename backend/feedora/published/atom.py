@@ -49,7 +49,7 @@ class Entry:
 @dataclass(frozen=True)
 class Feed:
     id: int
-    # Its topic's or saved search's name, or None for Starred.
+    # Its topic's, saved search's or source's name, or None for Starred.
     name: str | None
     # The list's path in the app.
     path: str
@@ -87,17 +87,20 @@ async def feed(
 def _read(db: sqlite3.Connection, token: str) -> Feed | None:
     """The feed of `token`, on a read thread: all its reads on one snapshot."""
     row = db.execute(
-        "SELECT f.id, f.user_id, f.topic_id, f.saved_search_id, f.created_at,"
-        " coalesce(t.name, s.name)"
+        "SELECT f.id, f.user_id, f.topic_id, f.saved_search_id, f.source_id,"
+        " f.created_at, coalesce(t.name, s.name, o.custom_title, o.title)"
         " FROM list_feeds f LEFT JOIN topics t ON t.id = f.topic_id"
         " LEFT JOIN saved_searches s ON s.id = f.saved_search_id"
+        " LEFT JOIN sources o ON o.id = f.source_id"
         " WHERE f.token = ?",
         (token,),
     ).fetchone()
     if row is None:
         return None
-    feed_id, user_id, topic_id, saved_search_id, created_at, name = row
-    if topic_id:
+    feed_id, user_id, topic_id, saved_search_id, source_id, created_at, name = row
+    if source_id:
+        view, list_id, path = View.SOURCE, source_id, f"/source/{source_id}"
+    elif topic_id:
         view, list_id, path = View.TOPIC, topic_id, f"/topic/{topic_id}"
     elif saved_search_id:
         view, list_id, path = View.SAVED, saved_search_id, f"/saved/{saved_search_id}"

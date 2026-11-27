@@ -121,7 +121,10 @@ export function ListPane({
 	const feedList =
 		view.view === "starred"
 			? { view: view.view }
-			: view.view === "topic" || view.view === "saved"
+			: view.view === "topic" ||
+					view.view === "saved" ||
+					// A source read from a page has no feed of its own.
+					(view.view === "source" && source?.kind === "web")
 				? { view: view.view, id: view.id }
 				: null;
 	const own =

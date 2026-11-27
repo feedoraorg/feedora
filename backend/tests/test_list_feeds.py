@@ -370,6 +370,84 @@ def test_another_users_feed_cannot_be_changed(run, asgi_get, app):
     run(body)
 
 
+def make_web(db, source_id) -> None:
+    with transaction(db):
+        db.execute("UPDATE sources SET kind = 'web' WHERE id = ?", (source_id,))
+
+
+def test_a_web_source_is_published_under_its_name(run, asgi_get, app):
+    async def body(db, headers):
+        source = add_source(db, "Page title", custom_title="Lab news")
+        make_web(db, source)
+        add_item(db, source, 1, title="First")
+        other = add_source(db, "Other")
+        add_item(db, other, 2, title="Elsewhere")
+        feed = await publish(app, asgi_get, headers, view="source", id=source)
+        assert feed["view"] == "source"
+        assert feed["list_id"] == source and feed["name"] == "Lab news"
+        again = await publish(app, asgi_get, headers, view="source", id=source)
+        assert again["id"] == feed["id"]
+        # Starred's feed is still its own.
+        starred = await publish(app, asgi_get, headers, view="starred")
+        assert starred["id"] != feed["id"]
+        reply = await fetch(app, asgi_get, feed["url"])
+        assert reply.status == 200
+        root = ET.fromstring(reply.body)
+        assert root.findtext(f"{A}title") == "Lab news · Feedora"
+        assert entries(reply) == [("First", "https://example.com/1")]
+        related = [
+            link.get("href")
+            for link in root.iter(f"{A}link")
+            if link.get("rel") == "related"
+        ]
+        assert related == [f"https://feedora.example.com/source/{source}/item/1"]
+
+    run(body)
+
+
+def test_a_source_with_a_feed_of_its_own_is_refused(run, asgi_get, app):
+    async def body(db, headers):
+        source = add_source(db)
+        status, problem = await send(
+            app,
+            asgi_get,
+            headers,
+            "POST",
+            "/api/list-feeds",
+            {"view": "source", "id": source},
+        )
+        assert status == 422 and problem["code"] == "not_published"
+        status, _ = await send(
+            app, asgi_get, headers, "POST", "/api/list-feeds", {"view": "source"}
+        )
+        assert status == 422
+        status, _ = await send(
+            app,
+            asgi_get,
+            headers,
+            "POST",
+            "/api/list-feeds",
+            {"view": "source", "id": 99},
+        )
+        assert status == 404
+
+    run(body)
+
+
+def test_deleting_the_source_deletes_its_feed(run, asgi_get, app):
+    async def body(db, headers):
+        source = add_source(db)
+        make_web(db, source)
+        feed = await publish(app, asgi_get, headers, view="source", id=source)
+        with transaction(db):
+            db.execute("DELETE FROM sources WHERE id = ?", (source,))
+        assert (await fetch(app, asgi_get, feed["url"])).status == 404
+        status, feeds = await send(app, asgi_get, headers, "GET", "/api/list-feeds")
+        assert status == 200 and feeds == []
+
+    run(body)
+
+
 @pytest.mark.parametrize(
     ("proto", "scheme"),
     [

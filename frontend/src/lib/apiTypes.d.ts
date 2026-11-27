@@ -216,7 +216,7 @@ export type FeedChoice = {
 };
 
 export type FeedList = {
-	view: "starred" | "topic" | "saved";
+	view: "starred" | "topic" | "saved" | "source";
 	id?: number | null;
 };
 
@@ -358,7 +358,7 @@ export type LeftStory = {
 
 export type ListFeed = {
 	id: number;
-	view: "starred" | "topic" | "saved";
+	view: "starred" | "topic" | "saved" | "source";
 	list_id: number | null;
 	name: string | null;
 	url: string;

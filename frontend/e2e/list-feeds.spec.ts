@@ -1,5 +1,10 @@
 import { expect, type Page, test } from "@playwright/test";
-import type { FeedList, ListFeed, SavedSearch } from "../src/lib/apiTypes";
+import type {
+	FeedList,
+	ListFeed,
+	SavedSearch,
+	Source,
+} from "../src/lib/apiTypes";
 import { expectAccessibleInBothSchemes } from "./axe";
 import { listAction } from "./listActions";
 import { settled } from "./settled";
@@ -10,6 +15,32 @@ const KERNEL: SavedSearch = {
 	name: "Kernel",
 	query: "linux",
 	source_id: null,
+};
+
+// A source read from a page: it has no feed of its own.
+const WEB: Source = {
+	id: 7,
+	kind: "web",
+	url: "https://lab.example.com/news",
+	title: "Lab news",
+	feed_title: "Lab news",
+	custom_title: null,
+	text_from: "page",
+	status: "active",
+	unread: 0,
+	error_since: null,
+	last_error: null,
+	last_new_at: null,
+	icon_url: null,
+	fetched: true,
+	rules: {
+		model: "gpt-5",
+		written_at: "2026-11-02T10:00:00Z",
+		changed_since: null,
+		finds_fewer: false,
+		via_browser: false,
+		signed_out_since: null,
+	},
 };
 
 /** Serves the published feeds as the server keeps them, and records the
@@ -31,7 +62,12 @@ async function serveFeeds(page: Page, feeds: ListFeed[] = []) {
 			id: feeds.length + 1,
 			view: list.view,
 			list_id: list.id ?? null,
-			name: list.view === "saved" ? KERNEL.name : null,
+			name:
+				list.view === "saved"
+					? KERNEL.name
+					: list.view === "source"
+						? WEB.title
+						: null,
 			url: url(),
 		};
 		feeds = [...feeds, feed];
@@ -104,6 +140,44 @@ test("a saved search's feed gets a new address", async ({ page }) => {
 		page.getByText("The old address no longer works."),
 	).toBeVisible();
 	expect(sent).toEqual([`publish saved ${KERNEL.id}`, "new address 1"]);
+});
+
+test("a source read from a page is published; one with a feed is not", async ({
+	page,
+}) => {
+	const sent = await serveFeeds(page);
+	const RSS: Source = {
+		...WEB,
+		id: 8,
+		kind: "rss",
+		title: "Blog",
+		rules: null,
+	};
+	await page.route("/api/sources", (route) =>
+		route.fulfill({ json: [WEB, RSS] }),
+	);
+	await page.goto(`/source/${WEB.id}`);
+	await listAction(page, "Feed address…");
+	const dialog = page.getByRole("dialog", { name: "Feed address" });
+	await dialog
+		.getByRole("switch", { name: "Publish as a feed" })
+		.press("Space");
+	await expect(dialog.getByRole("textbox", { name: "Address" })).toHaveValue(
+		"https://feedora.example.com/feeds/token1",
+	);
+	expect(sent).toEqual([`publish source ${WEB.id}`]);
+	await dialog.getByRole("button", { name: "Done" }).click();
+	await page.goto(`/source/${RSS.id}`);
+	await page
+		.getByRole("region", { name: "Articles" })
+		.getByRole("button", { name: "List actions" })
+		.click();
+	await expect(
+		page.getByRole("menuitem", { name: "Source details" }),
+	).toBeVisible();
+	await expect(
+		page.getByRole("menuitem", { name: "Feed address…" }),
+	).toHaveCount(0);
 });
 
 test("Settings › Account lists the published feeds to turn off", async ({

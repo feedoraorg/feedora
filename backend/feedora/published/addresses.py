@@ -19,11 +19,12 @@ from feedora.items.listing import MAX_ID, View, check_view
 router = APIRouter(prefix="/list-feeds")
 ListFeedId = Annotated[int, Path(ge=1, le=MAX_ID)]
 # The lists that can be published.
-ListView = Literal["starred", "topic", "saved"]
+ListView = Literal["starred", "topic", "saved", "source"]
 
 
 class FeedList(BaseModel):
-    """A list: Starred, or a topic or saved search named by `id`."""
+    """A list: Starred, or a topic, saved search or `web` source named by
+    `id`."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -34,10 +35,10 @@ class FeedList(BaseModel):
 class ListFeed(BaseModel):
     id: int
     view: ListView
-    # The topic's or saved search's id; null for Starred.
+    # The topic's, saved search's or source's id; null for Starred.
     list_id: int | None
-    # The topic's or saved search's name; null for Starred, which the
-    # interface names.
+    # The topic's, saved search's or source's name; null for Starred, which
+    # the interface names.
     name: str | None
     # The feed's address, to give a feed reader.
     url: str
@@ -50,8 +51,7 @@ async def list_feeds(
     """The published feeds: Starred's first, then by name."""
     rows = request.app.state.db.reader.execute(
         f"{_SELECT} WHERE f.user_id = ?"
-        " ORDER BY coalesce(t.name, s.name) IS NOT NULL,"
-        " coalesce(t.name, s.name) COLLATE NOCASE, f.id",
+        f" ORDER BY {_NAME} IS NOT NULL, {_NAME} COLLATE NOCASE, f.id",
         (session.user_id,),
     )
     base = base_url(request)
@@ -72,21 +72,25 @@ async def publish(
         check_view(db, session.user_id, View(body.view), body.id)
         topic_id = body.id if body.view == "topic" else None
         saved_search_id = body.id if body.view == "saved" else None
+        source_id = body.id if body.view == "source" else None
+        if source_id is not None:
+            _check_published(db, source_id)
         row = db.execute(
             "SELECT id FROM list_feeds WHERE user_id = ?"
-            " AND topic_id IS ? AND saved_search_id IS ?",
-            (session.user_id, topic_id, saved_search_id),
+            " AND topic_id IS ? AND saved_search_id IS ? AND source_id IS ?",
+            (session.user_id, topic_id, saved_search_id, source_id),
         ).fetchone()
         if row is None:
             row = db.execute(
-                "INSERT INTO list_feeds"
-                " (user_id, token, topic_id, saved_search_id, created_at)"
-                " VALUES (?, ?, ?, ?, ?) RETURNING id",
+                "INSERT INTO list_feeds (user_id, token, topic_id,"
+                " saved_search_id, source_id, created_at)"
+                " VALUES (?, ?, ?, ?, ?, ?) RETURNING id",
                 (
                     session.user_id,
                     new_token(),
                     topic_id,
                     saved_search_id,
+                    source_id,
                     db_time(datetime.now(UTC)),
                 ),
             ).fetchone()
@@ -157,11 +161,26 @@ def feed_url(base: str, token: str) -> str:
     return f"{base}/feeds/{token}"
 
 
+# The list's name: a source's own, else its feed's title.
+_NAME = "coalesce(t.name, s.name, o.custom_title, o.title)"
 _SELECT = (
-    "SELECT f.id, f.token, f.topic_id, f.saved_search_id, coalesce(t.name, s.name)"
+    f"SELECT f.id, f.token, f.topic_id, f.saved_search_id, f.source_id, {_NAME}"
     " FROM list_feeds f LEFT JOIN topics t ON t.id = f.topic_id"
     " LEFT JOIN saved_searches s ON s.id = f.saved_search_id"
+    " LEFT JOIN sources o ON o.id = f.source_id"
 )
+
+
+def _check_published(db: sqlite3.Connection, source_id: int) -> None:
+    """Refuses a source that has a feed of its own: only a page read with
+    rules (`web`) gets one from Feedora."""
+    [kind] = db.execute(
+        "SELECT kind FROM sources WHERE id = ?", (source_id,)
+    ).fetchone()
+    if kind != "web":
+        raise Problem(
+            422, "not_published", "Only a source read from a page gets a feed here."
+        )
 
 
 def _find(db: sqlite3.Connection, user_id: int, list_feed_id: int, base: str):
@@ -172,12 +191,20 @@ def _find(db: sqlite3.Connection, user_id: int, list_feed_id: int, base: str):
 
 
 def _list_feed(row: tuple, base: str) -> ListFeed:
-    list_feed_id, token, topic_id, saved_search_id, name = row
-    view: ListView = "topic" if topic_id else "saved" if saved_search_id else "starred"
+    list_feed_id, token, topic_id, saved_search_id, source_id, name = row
+    view: ListView = (
+        "topic"
+        if topic_id
+        else "saved"
+        if saved_search_id
+        else "source"
+        if source_id
+        else "starred"
+    )
     return ListFeed(
         id=list_feed_id,
         view=view,
-        list_id=topic_id or saved_search_id,
+        list_id=topic_id or saved_search_id or source_id,
         name=name,
         url=feed_url(base, token),
     )
