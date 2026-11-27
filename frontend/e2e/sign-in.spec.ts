@@ -8,7 +8,7 @@ const HEIGHT = 800;
 
 /** x11vnc behind the view relay: the RFB 3.8 handshake without security,
     one picture of a sign-in form, and the keys it receives. */
-function fakeScreen(ws: WebSocketRoute, keys: number[]) {
+function fakeScreen(ws: WebSocketRoute, keys: number[], ready: () => void) {
 	let step: "version" | "security" | "init" | "messages" = "version";
 	let buffer = Buffer.alloc(0);
 	let drawn = false;
@@ -40,6 +40,7 @@ function fakeScreen(ws: WebSocketRoute, keys: number[]) {
 				if (type === 3 && !drawn) {
 					drawn = true;
 					ws.send(picture());
+					ready();
 				}
 				buffer = buffer.subarray(length);
 			}
@@ -65,6 +66,15 @@ function messageLength(buffer: Buffer): number | null {
 		default:
 			throw new Error(`message ${buffer[0]}`);
 	}
+}
+
+/** What the window copied, as x11vnc sends it: ServerCutText, Latin-1. */
+function cutText(text: string): Buffer {
+	const body = Buffer.from(text, "latin1");
+	const header = Buffer.alloc(8);
+	header[0] = 3;
+	header.writeUInt32BE(body.length, 4);
+	return Buffer.concat([header, body]);
 }
 
 function serverInit(): Buffer {
@@ -108,6 +118,8 @@ type Served = {
 	started: string[];
 	ended: number;
 	keys: number[];
+	/** Sends what the window copied, once it shows. */
+	copy: (text: string) => Promise<void>;
 	/** Ends the sign-in as its time limit does: the relay closes. */
 	expire: () => Promise<void>;
 };
@@ -128,10 +140,18 @@ async function serve(
 ): Promise<Served> {
 	let current = open;
 	let view: WebSocketRoute | null = null;
+	let shown: () => void = () => {};
+	const drawn = new Promise<void>((resolve) => {
+		shown = resolve;
+	});
 	const served: Served = {
 		started: [],
 		ended: 0,
 		keys: [],
+		copy: async (text) => {
+			await drawn;
+			view?.send(cutText(text));
+		},
 		expire: async () => {
 			current = null;
 			await view?.close();
@@ -168,7 +188,7 @@ async function serve(
 	});
 	await page.routeWebSocket("/api/browser/view", (ws) => {
 		view = ws;
-		fakeScreen(ws, served.keys);
+		fakeScreen(ws, served.keys, shown);
 	});
 	// noVNC looks for a socket's members on its class's own prototype, where
 	// Playwright's stand-in for WebSocket doesn't define them: they are copied
@@ -232,24 +252,52 @@ test("a sign-in shows the browser's window until Done", async ({
 	expect(served.ended).toBe(1);
 });
 
-test("on a touch screen, the Type box types into the window", async ({
-	page,
-	isMobile,
-}) => {
+test("the Type or paste box types into the window", async ({ page }) => {
 	const served = await serve(page);
 	await page.goto("/sign-in?url=reddit.com");
-	const type = page.getByRole("textbox", { name: "Type" });
-	if (!isMobile) {
-		// With a keyboard and mouse, the window takes the keys itself.
-		await expect(page.getByRole("application")).toBeVisible();
-		await expect(type).toHaveCount(0);
-		return;
-	}
 	await expect(page.getByRole("application").locator("canvas")).toBeVisible();
-	await type.fill("Ab é");
+	const type = page.getByRole("textbox", { name: "Type or paste" });
+	// As a password pasted from the device's clipboard.
+	await type.fill("Ab é€");
 	await page.getByRole("button", { name: "Send" }).click();
 	await expect(type).toHaveValue("");
-	await expect.poll(() => served.keys).toEqual([0x41, 0x62, 0x20, 0xe9]);
+	await expect
+		.poll(() => served.keys)
+		.toEqual([0x41, 0x62, 0x20, 0xe9, 0x1000000 + 0x20ac]);
+});
+
+test("what the window copies shows, and Copy puts it in the clipboard", async ({
+	page,
+	context,
+	isMobile,
+}) => {
+	await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+	const served = await serve(page);
+	await page.goto("/sign-in?url=reddit.com");
+	await expect(page.getByRole("application").locator("canvas")).toBeVisible();
+	const copied = page.getByRole("textbox", { name: "Copied in the window" });
+	await expect(copied).toHaveCount(0);
+
+	await served.copy("123 456");
+	await expect(copied).toHaveValue("123 456");
+	await expect(copied).toHaveAttribute("readonly");
+	// Never put there by itself: a page in the browser can copy too.
+	await page.evaluate(() => navigator.clipboard.writeText("before"));
+	await served.copy("Café");
+	await expect(copied).toHaveValue("Café");
+	await copied.scrollIntoViewIfNeeded();
+	await expectAccessibleInBothSchemes(page, {
+		screenshot: isMobile ? "sign-in-copied-phone" : "sign-in-copied-desktop",
+	});
+	expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+		"before",
+	);
+
+	await page.getByRole("button", { name: "Copy", exact: true }).click();
+	await expect(page.getByText("Copied", { exact: true })).toBeVisible();
+	expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+		"Café",
+	);
 });
 
 test("a sign-in already open shows again, without opening another", async ({

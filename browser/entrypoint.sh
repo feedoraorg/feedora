@@ -29,7 +29,8 @@ while [[ ! -S /tmp/.X11-unix/X99 ]]; do
 done
 
 # -add_keysyms: characters the US keymap lacks (é, €) are typed too.
-x11vnc -display :99 -rfbport 5900 -forever -shared -nopw -noxdamage -add_keysyms -quiet &
+# -noprimary: only what is copied goes to the view, not each selection.
+x11vnc -display :99 -rfbport 5900 -forever -shared -nopw -noxdamage -add_keysyms -noprimary -quiet &
 x11vnc=$!
 
 # Answers only on the compose network (compose.yaml publishes no port), and

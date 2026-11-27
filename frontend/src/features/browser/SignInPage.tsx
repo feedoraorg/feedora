@@ -4,11 +4,11 @@ import { goBack } from "../../app/router";
 import { ApiError } from "../../lib/api";
 import type { SigningIn } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
-import { useMediaQuery } from "../../lib/media";
 import { Button } from "../../ui/Button";
 import { TextField } from "../../ui/TextField";
 import { showToast } from "../../ui/toasts";
 import { toSignIn } from "../auth/signIn";
+import { copyText } from "../reader/clipboard";
 import type { PageHeader } from "../settings/SettingsPage";
 import styles from "./SignInPage.module.css";
 import {
@@ -28,6 +28,8 @@ type State =
 	| { kind: "failed"; message: string };
 
 const TO_SETTINGS = { view: "settings", section: "sources" } as const;
+// How long Copy waits after what the window copied changes.
+const SETTLE_MS = 1000;
 
 /** `/sign-in?url=`: the signed-in browser's window on a site, for the person
     to sign in there, until Done or its 15 minutes. Without `url`, or when a
@@ -153,7 +155,8 @@ function OpenSignIn({
 	const [attempt, setAttempt] = useState(0);
 	const [isCut, setCut] = useState(false);
 	const rfb = useRef<RFB | null>(null);
-	const isTouch = useMediaQuery("(pointer: coarse)");
+	// What the window copied last, null until it copies.
+	const [copied, setCopied] = useState<string | null>(null);
 	const left = timeLeft(signIn.expires_at, now);
 
 	useEffect(() => {
@@ -213,10 +216,12 @@ function OpenSignIn({
 					key={attempt}
 					rfb={rfb}
 					onClosed={closed}
+					onCopied={setCopied}
 					onLeave={() => bar.current?.querySelector("button")?.focus()}
 				/>
 			)}
-			{isTouch && <TypeBox rfb={rfb} />}
+			<TypeBox rfb={rfb} />
+			{copied !== null && <CopiedBox text={copied} />}
 		</>
 	);
 }
@@ -225,10 +230,13 @@ function OpenSignIn({
 function Screen({
 	rfb,
 	onClosed,
+	onCopied,
 	onLeave,
 }: {
 	rfb: { current: RFB | null };
 	onClosed: () => void;
+	/** The text the window put in its clipboard. */
+	onCopied: (text: string) => void;
 	/** F6: the window takes every other key, Tab included. */
 	onLeave: () => void;
 }) {
@@ -236,6 +244,8 @@ function Screen({
 	const leaveHint = useId();
 	const closedRef = useRef(onClosed);
 	closedRef.current = onClosed;
+	const copiedRef = useRef(onCopied);
+	copiedRef.current = onCopied;
 
 	useEffect(() => {
 		if (!target.current) return;
@@ -251,6 +261,12 @@ function Screen({
 		});
 		client.addEventListener("disconnect", () => {
 			if (!isLeaving) closedRef.current();
+		});
+		// Shown, never put in the device's clipboard by itself: a page in the
+		// browser can copy too.
+		client.addEventListener("clipboard", (event) => {
+			const text = (event as CustomEvent<{ text: unknown }>).detail?.text;
+			if (!isLeaving && typeof text === "string") copiedRef.current(text);
 		});
 		return () => {
 			isLeaving = true;
@@ -282,8 +298,9 @@ function Screen({
 	);
 }
 
-/** On a touch screen: what is typed here goes to the field in focus in the
-    browser's window, where the phone's keyboard doesn't reach. */
+/** What is typed or pasted here is typed into the field in focus in the
+    browser's window: a phone's keyboard doesn't reach the window, and the
+    window's Ctrl+V pastes the browser's own clipboard, not the device's. */
 function TypeBox({ rfb }: { rfb: { current: RFB | null } }) {
 	const [text, setText] = useState("");
 	const send = (event?: FormEvent) => {
@@ -308,5 +325,34 @@ function TypeBox({ rfb }: { rfb: { current: RFB | null } }) {
 			</Button>
 			<p className={styles.help}>{t("signIn.typeHelp")}</p>
 		</form>
+	);
+}
+
+/** What the window copied last, with Copy to put it in the device's
+    clipboard. The field can be selected too, where Copy needs https. Copy
+    waits a moment after each change: a page in the browser could otherwise
+    swap the text just before the press. */
+function CopiedBox({ text }: { text: string }) {
+	// The text that has stayed unchanged for SETTLE_MS.
+	const [settled, setSettled] = useState<string | null>(null);
+	useEffect(() => {
+		const timer = setTimeout(() => setSettled(text), SETTLE_MS);
+		return () => clearTimeout(timer);
+	}, [text]);
+	return (
+		<div className={styles.type}>
+			<TextField
+				label={t("signIn.copied")}
+				value={text}
+				isReadOnly
+				isMultiline
+			/>
+			<Button
+				isDisabled={settled !== text}
+				onPress={() => copyText(text, t("reader.copied"))}
+			>
+				{t("reader.copy")}
+			</Button>
+		</div>
 	);
 }
