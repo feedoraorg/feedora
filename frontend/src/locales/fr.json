@@ -82,6 +82,7 @@
 	"list.filter.unread": "Non lus",
 	"list.filter.all": "Tous",
 	"list.order": "Ordre : {order}",
+	"list.toTop": "Retour en haut",
 	"list.order.top": "Plus pertinents",
 	"list.order.newest": "Plus récents",
 	"list.order.oldest": "Plus anciens",

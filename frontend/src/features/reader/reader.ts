@@ -1,6 +1,7 @@
 import type { ListRoute } from "../../app/router";
 import type { Item, Status } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
+import { SCROLL_SLOP } from "../../lib/scroll";
 import { listViewOf, markAllCount } from "../list/items";
 import { playersOnAtLoad } from "../settings/useSettings";
 import type { Labels } from "./markdown";
@@ -134,9 +135,6 @@ export function neighbors<T extends { id: number }>(
 		next: articles[index + 1] ?? null,
 	};
 }
-
-// Scrolling less than this, as a finger's jitter, changes nothing.
-const SCROLL_SLOP = 8;
 
 /** Whether the phone's bottom bar hides after the reader scrolled by `delta`
     pixels (positive: down): it hides while reading on and comes back on

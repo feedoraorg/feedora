@@ -270,14 +270,21 @@ test("the check measures a slow interaction", async ({ page }) => {
 	const before = await fastest();
 	await throttle(page);
 	expect(await fastest()).toBeGreaterThan(2.5 * before);
-	// A click the page takes 300 ms to answer, at the slowed-down speed too.
-	await page.evaluate(() =>
+	// A click the page takes 300 ms to answer, at the slowed-down speed too,
+	// on a plain element of the test's own: the app's controls may stop a
+	// click before it reaches the window.
+	await page.evaluate(() => {
+		const target = document.createElement("div");
+		target.id = "slow";
+		target.style.cssText =
+			"position: fixed; inset: 0 auto auto 0; z-index: 9999; inline-size: 40px; block-size: 40px";
+		document.body.append(target);
 		addEventListener("click", () => {
 			const end = performance.now() + 300;
 			while (performance.now() < end);
-		}),
-	);
-	await press(page, page.getByRole("heading", { level: 1 }).first());
+		});
+	});
+	await press(page, page.locator("#slow"));
 	expect(await inp(page)).toBeGreaterThanOrEqual(300);
 });
 

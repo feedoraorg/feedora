@@ -82,6 +82,7 @@
 	"list.filter.unread": "Unread",
 	"list.filter.all": "All",
 	"list.order": "Order: {order}",
+	"list.toTop": "Back to the top",
 	"list.order.top": "Most relevant",
 	"list.order.newest": "Newest",
 	"list.order.oldest": "Oldest",

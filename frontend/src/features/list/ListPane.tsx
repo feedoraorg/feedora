@@ -5,6 +5,7 @@ import { type ListRoute, navigate } from "../../app/router";
 import type { ItemPage } from "../../lib/apiTypes";
 import { plural, t } from "../../lib/i18n";
 import { useMediaQuery } from "../../lib/media";
+import { BackToTop } from "../../ui/BackToTop";
 import { Banner } from "../../ui/Banner";
 import { IconButton } from "../../ui/IconButton";
 import {
@@ -279,6 +280,7 @@ export function ListPane({
 				scrollRoot={pane}
 				onShowAll={() => setUnread(false)}
 			/>
+			<BackToTop />
 		</section>
 	);
 }

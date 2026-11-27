@@ -287,6 +287,39 @@ test("coming back from an article returns to the digest's place", async ({
 	expect(await pane.evaluate((element) => element.scrollTop)).toBe(top);
 });
 
+test("Back to the top shows in an open digest scrolled back up", async ({
+	page,
+}) => {
+	await serve(page);
+	// Long enough to be several screens long.
+	await page.route("/api/digests/5", (route) =>
+		route.fulfill({ json: { ...DIGEST, text: TEXT.repeat(20) } }),
+	);
+	await page.goto("/digests/5");
+	const pane = page.getByRole("region", { name: "Digest", exact: true });
+	const title = pane.getByRole("heading", { level: 2 });
+	await expect(title).toBeVisible();
+	const scroll = (heights: number) =>
+		pane.evaluate(
+			(element, to) =>
+				new Promise<void>((done) => {
+					element.addEventListener("scroll", () => done(), { once: true });
+					element.scrollTo(0, Math.round(to * element.clientHeight));
+				}),
+			heights,
+		);
+	expect(
+		await pane.evaluate((e) => e.scrollHeight / e.clientHeight),
+	).toBeGreaterThan(3.5);
+	const toTop = pane.getByRole("button", { name: "Back to the top" });
+	await scroll(3);
+	await expect(toTop).toBeHidden();
+	await scroll(2.6);
+	await toTop.click();
+	await expect.poll(() => pane.evaluate((e) => e.scrollTop)).toBe(0);
+	await expect(title).toBeFocused();
+});
+
 test("the digests are listed as rows, read ones grey, with their audio", async ({
 	page,
 }, { project }) => {

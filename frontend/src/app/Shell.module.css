@@ -64,6 +64,22 @@
 	white-space: nowrap;
 }
 
+/* Looks as the title it is; pressing it scrolls the list back up. */
+.titleButton {
+	display: block;
+	max-inline-size: 100%;
+	overflow: hidden;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: start;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	cursor: pointer;
+}
+
 .controls {
 	display: flex;
 	align-items: center;

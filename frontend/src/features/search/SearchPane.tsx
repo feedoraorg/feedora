@@ -49,12 +49,20 @@ export type SearchPaneProps = {
 	route: Extract<ListRoute, { view: "search" }>;
 	/** The pane's header, with the order at its end. */
 	header: (controls: ReactNode) => ReactNode;
+	/** Back to the top, from the shell, which keeps its controls out of
+	    this chunk's share of the libraries (vite.config.ts). */
+	backToTop: ReactNode;
 	className?: string;
 };
 
 /** The search view: the Order menu (Most relevant, Newest), ⋯, the filters and the results with
     their snippets. The filters stay while the words change. */
-export function SearchPane({ route, header, className }: SearchPaneProps) {
+export function SearchPane({
+	route,
+	header,
+	backToTop,
+	className,
+}: SearchPaneProps) {
 	const { q } = route;
 	const timeZone = useStatus().data?.time_zone ?? "UTC";
 	const sources = useSources().data;
@@ -177,6 +185,7 @@ export function SearchPane({ route, header, className }: SearchPaneProps) {
 					{t("search.hint")}
 				</p>
 			)}
+			{backToTop}
 		</section>
 	);
 }

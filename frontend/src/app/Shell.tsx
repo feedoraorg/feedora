@@ -33,8 +33,11 @@ import { useStatus } from "../features/status/useStatus";
 import { useTopics } from "../features/topics/topics";
 import { t } from "../lib/i18n";
 import { whenIdle } from "../lib/idle";
+import { scrollToTop } from "../lib/scroll";
 import { useShortcut } from "../lib/shortcuts";
+import { BackToTop } from "../ui/BackToTop";
 import { Bar } from "../ui/Bar";
+import { PlainButton } from "../ui/Button";
 import { Drawer } from "../ui/Drawer";
 import { IconButton } from "../ui/IconButton";
 import { PanelLeftIcon } from "../ui/icons/icons";
@@ -217,6 +220,9 @@ function Panes({ route }: { route: Route }) {
 	useAppearance();
 	useEffect(() => whenIdle(() => void loadSections().catch(() => {})), []);
 
+	// A list's title scrolls it back to the top (product §5).
+	const isList =
+		!welcome && ("itemId" in paneRoute || paneRoute.view === "digests");
 	// `back`, on a phone, replaces the sidebar button.
 	const header = (controls?: ReactNode, back?: ReactNode) => (
 		<Bar
@@ -236,7 +242,20 @@ function Panes({ route }: { route: Route }) {
 			{/* A source's name is known once the sources load. */}
 			{name && (
 				<h1 className={styles.title} dir="auto" tabIndex={-1}>
-					{name}
+					{isList ? (
+						// As the reader's bar title, for a pointer: Home does it from the keys.
+						<PlainButton
+							className={styles.titleButton}
+							excludeFromTabOrder
+							onPress={(event) =>
+								scrollToTop(event.target.closest(`.${styles.list}`))
+							}
+						>
+							{name}
+						</PlainButton>
+					) : (
+						name
+					)}
 				</h1>
 			)}
 			{controls && <div className={styles.controls}>{controls}</div>}
@@ -282,12 +301,14 @@ function Panes({ route }: { route: Route }) {
 							<SearchPane
 								route={paneRoute}
 								header={header}
+								backToTop={<BackToTop />}
 								className={styles.list}
 							/>
 						) : (
 							<SimilarPane
 								route={paneRoute}
 								header={header}
+								backToTop={<BackToTop />}
 								className={styles.list}
 							/>
 						)}
@@ -335,6 +356,7 @@ function Panes({ route }: { route: Route }) {
 					<DigestsPage
 						id={route.id}
 						header={header}
+						backToTop={<BackToTop />}
 						listClassName={styles.list}
 						readerClassName={styles.reader}
 						onWriting={setWriting}

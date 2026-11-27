@@ -1,5 +1,11 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+	type ReactNode,
+	useEffect,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
 import { useLocale } from "react-aria-components";
 import { flushSync } from "react-dom";
 import { goBack, keepScroll, keptScroll, navigate } from "../../app/router";
@@ -69,6 +75,10 @@ const HOME = { view: "digests", id: null } as const;
 export type DigestsPageProps = {
 	id: number | null;
 	header: PageHeader;
+	/** Back to the top, for the list and the open digest, from the shell,
+	    which keeps its controls out of this chunk's share of the libraries
+	    (vite.config.ts). */
+	backToTop: ReactNode;
 	listClassName?: string;
 	readerClassName?: string;
 	/** Whether a digest is being written into the reader pane, which a phone
@@ -79,6 +89,7 @@ export type DigestsPageProps = {
 export function DigestsPage({
 	id,
 	header,
+	backToTop,
 	listClassName,
 	readerClassName,
 	onWriting,
@@ -171,10 +182,11 @@ export function DigestsPage({
 			>
 				{header(controls)}
 				<DigestList id={id} writing={stream.isStreaming ? writing : null} />
+				{backToTop}
 			</section>
 			<section className={readerClassName} aria-label={t("digests.pane")}>
 				{id !== null ? (
-					<DigestView key={id} id={id} />
+					<DigestView key={id} id={id} backToTop={backToTop} />
 				) : writing && run ? (
 					<WritingView choice={writing} run={run} onStop={stop} />
 				) : (
@@ -479,7 +491,7 @@ function meta(digest: DigestRow, timeZone: string, locale: string): string {
 	)}`;
 }
 
-function DigestView({ id }: { id: number }) {
+function DigestView({ id, backToTop }: { id: number; backToTop: ReactNode }) {
 	const queryClient = useQueryClient();
 	const { locale } = useLocale();
 	const timeZone = useStatus().data?.time_zone ?? "UTC";
@@ -616,7 +628,9 @@ function DigestView({ id }: { id: number }) {
 							keepScroll(event.currentTarget.parentElement?.scrollTop ?? 0);
 					}}
 				>
-					<h2 className={styles.title}>{scopeLabel(data)}</h2>
+					<h2 className={styles.title} tabIndex={-1}>
+						{scopeLabel(data)}
+					</h2>
 					<p className={styles.meta}>{meta(data, timeZone, locale)}</p>
 					<DigestAudio digest={data} />
 					<DigestText digest={data} listen={`digest-${data.id}`} />
@@ -633,6 +647,7 @@ function DigestView({ id }: { id: number }) {
 					)}
 				</article>
 			)}
+			{backToTop}
 			<Dialog
 				title={t("digests.deleteTitle")}
 				role="alertdialog"

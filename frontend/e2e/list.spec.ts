@@ -450,3 +450,65 @@ test("the list header is the same at every width, its actions in ⋯", async ({
 	expect((await header.boundingBox())?.width).toBeGreaterThan(480);
 	await check();
 });
+
+/** Scrolls the list pane to `top` of its heights down, and waits for its
+    scroll event. */
+async function scrollList(page: Page, top: number) {
+	await list(page).evaluate(
+		(pane, heights) =>
+			new Promise<void>((done) => {
+				pane.addEventListener("scroll", () => done(), { once: true });
+				pane.scrollTo(0, Math.round(heights * pane.clientHeight));
+			}),
+		top,
+	);
+}
+
+test("Back to the top shows on scrolling up far down, and moves to the title", async ({
+	page,
+}) => {
+	const rows = Array.from({ length: 150 }, (_, index) => row(index + 1));
+	await serveList(page, () => itemPage(rows));
+	await page.goto("/");
+	await expect(list(page).getByRole("listitem")).toHaveCount(150);
+	const toTop = list(page).getByRole("button", { name: "Back to the top" });
+
+	// Reading on, however far, it stays out of the way.
+	await scrollList(page, 3);
+	await expect(toTop).toBeHidden();
+	// Scrolling back up shows it.
+	await scrollList(page, 2.8);
+	await expect(toTop).toBeVisible();
+	await expectAccessibleInBothSchemes(page);
+	// Scrolling down again hides it.
+	await scrollList(page, 3);
+	await expect(toTop).toBeHidden();
+
+	await scrollList(page, 2.8);
+	await toTop.click();
+	await expect
+		.poll(() => list(page).evaluate((pane) => pane.scrollTop))
+		.toBe(0);
+	await expect(list(page).getByRole("heading", { level: 1 })).toBeFocused();
+	await expect(toTop).toBeHidden();
+	// The rows already loaded stay.
+	await expect(list(page).getByRole("listitem")).toHaveCount(150);
+});
+
+test("pressing the list's title scrolls it back to the top", async ({
+	page,
+}) => {
+	const rows = Array.from({ length: 60 }, (_, index) => row(index + 1));
+	await serveList(page, () => itemPage(rows));
+	await page.goto("/");
+	await expect(list(page).getByRole("listitem")).toHaveCount(60);
+	const title = list(page).getByRole("heading", { level: 1 });
+	// The heading keeps its name, and the title adds no Tab stop.
+	await expect(title).toHaveAccessibleName("Stream");
+	await expect(title.getByRole("button")).toHaveAttribute("tabindex", "-1");
+	await scrollList(page, 1);
+	await title.click();
+	await expect
+		.poll(() => list(page).evaluate((pane) => pane.scrollTop))
+		.toBe(0);
+});

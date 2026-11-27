@@ -11,6 +11,9 @@ import { useStatus } from "../status/useStatus";
 export type SimilarPaneProps = {
 	route: Extract<ListRoute, { view: "similar" }>;
 	header: (controls: ReactNode) => ReactNode;
+	/** Back to the top, from the shell, which keeps its controls out of
+	    this chunk's share of the libraries (vite.config.ts). */
+	backToTop: ReactNode;
 	className?: string;
 };
 
@@ -18,7 +21,12 @@ export type SimilarPaneProps = {
     most similar first, in one page, without Unread | All or an order. Its
     key is a list's, so that reading or starring an article patches its row
     here too. */
-export function SimilarPane({ route, header, className }: SimilarPaneProps) {
+export function SimilarPane({
+	route,
+	header,
+	backToTop,
+	className,
+}: SimilarPaneProps) {
 	const timeZone = useStatus().data?.time_zone ?? "UTC";
 	const pane = useRef<HTMLElement>(null);
 	const similar = useInfiniteQuery({
@@ -53,6 +61,7 @@ export function SimilarPane({ route, header, className }: SimilarPaneProps) {
 				timeZone={timeZone}
 				scrollRoot={pane}
 			/>
+			{backToTop}
 		</section>
 	);
 }

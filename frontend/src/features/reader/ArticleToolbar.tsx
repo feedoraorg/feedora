@@ -14,6 +14,7 @@ import { goBack, type ListRoute, navigate } from "../../app/router";
 import { viewName } from "../../app/title";
 import type { Item, StateChange } from "../../lib/apiTypes";
 import { plural, t } from "../../lib/i18n";
+import { scrollToTop } from "../../lib/scroll";
 import { useShortcut } from "../../lib/shortcuts";
 import { Bar } from "../../ui/Bar";
 import { PlainButton } from "../../ui/Button";
@@ -196,14 +197,7 @@ function BarMiddle({
 			<PlainButton
 				className={styles.barTitle}
 				aria-label={t("reader.toTop", { title: item.title })}
-				onPress={() =>
-					pane.current?.scrollTo({
-						top: 0,
-						behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
-							? "instant"
-							: "smooth",
-					})
-				}
+				onPress={() => scrollToTop(pane.current)}
 			>
 				<span lang={item.lang ?? undefined} dir="auto">
 					{item.title}
