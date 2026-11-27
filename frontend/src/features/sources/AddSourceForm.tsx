@@ -1,5 +1,14 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, lazy, Suspense, useRef, useState } from "react";
+import {
+	type FormEvent,
+	lazy,
+	type ReactNode,
+	Suspense,
+	useEffect,
+	useRef,
+	useState,
+} from "react";
+import { navigate } from "../../app/router";
 import { ApiError, api } from "../../lib/api";
 import type {
 	FeedChoice,
@@ -17,6 +26,7 @@ import { DISCOVERY_KEY, useDiscovery } from "../discovery/discovery";
 import { savePage } from "../pages/saved";
 import { LoadFailed } from "../settings/SettingsPage";
 import { STATUS_KEY } from "../status/status";
+import { useStatusData } from "../status/useStatus";
 import styles from "./AddSourceForm.module.css";
 import { SourceIcon } from "./SourceIcon";
 import { MASK, SOURCES_KEY } from "./sources";
@@ -28,6 +38,9 @@ const Discovery = lazy(() =>
 		() => ({ default: LoadFailed }),
 	),
 );
+
+/** After this long, a step under way says that some sites are slow. */
+const SLOW_MS = 5_000;
 
 export type AddSourceFormProps = {
 	/** Runs once the source is added; the form is then empty again. */
@@ -43,11 +56,25 @@ export type AddSourceFormProps = {
 	source?: Source;
 };
 
-type Step = "previewing" | "choosing" | "adding" | "saving" | "finding" | null;
+type Step =
+	| "previewing"
+	| "choosing"
+	| "adding"
+	| "saving"
+	| "finding"
+	| "browsing"
+	| null;
 
-/** Paste → preview (kind, title, icon, the last headlines, or the feeds of a
-    page to pick from) → Add. Nothing is stored before Add. A pasted page,
-    with or without a feed, can be saved as an article instead. */
+/** What Preview found at the pasted address: a feed (or feeds to pick from),
+    no feed on the page, or a site that refused Feedora. */
+type Found = "feed" | "noFeed" | "refused" | null;
+
+/** Paste, then three numbered steps (product §1): 1 Preview (kind, title,
+    icon, the last headlines, or the feeds of a page to pick from) → Add;
+    2 Find articles with AI; 3 Analyze with the browser, while it answers.
+    The step to take next has the one primary button. Nothing is stored
+    before Add. A pasted page, with or without a feed, can be saved as an
+    article instead. */
 export function AddSourceForm({
 	onAdded,
 	onSaved,
@@ -64,28 +91,42 @@ export function AddSourceForm({
 	const [feeds, setFeeds] = useState<FeedChoice[]>([]);
 	const [chosen, setChosen] = useState<string | null>(null);
 	const [source, setSource] = useState<SourcePreview | null>(null);
-	// The pasted page, when it can be saved: it has no feed (`noFeed`), or it
-	// is a page that links to one.
+	// The pasted address when it is a page, which steps 2 and 3 analyze and
+	// which can be saved: it has no feed, refused Feedora, or links to a feed.
 	const [page, setPage] = useState<string | null>(null);
-	const [noFeed, setNoFeed] = useState(false);
-	// The pasted URL's problem shows on the field, a later step's below.
+	const [found, setFound] = useState<Found>(null);
+	// The pasted URL's problem shows on the field, the refusal in step 1, a
+	// later step's below.
 	const [urlError, setUrlError] = useState<string | null>(null);
+	const [refusal, setRefusal] = useState<string | null>(null);
 	const [error, setError] = useState<string | null>(null);
 	const [pending, setPending] = useState<Step>(null);
+	const [isSlow, setSlow] = useState(false);
 	// Answers to a request made before the latest change are dropped.
 	const latest = useRef(0);
+	const request = useRef<AbortController | null>(null);
+
+	useEffect(() => {
+		setSlow(false);
+		if (pending === null) return;
+		const timer = setTimeout(() => setSlow(true), SLOW_MS);
+		return () => clearTimeout(timer);
+	}, [pending]);
 
 	const run = async <T,>(
 		step: Step,
-		request: () => Promise<T>,
+		send: (signal: AbortSignal) => Promise<T>,
 		onError: (message: string, code: string | null) => void,
 	): Promise<T | undefined> => {
 		const id = ++latest.current;
+		request.current?.abort();
+		const controller = new AbortController();
+		request.current = controller;
 		setPending(step);
 		setUrlError(null);
 		setError(null);
 		try {
-			const result = await request();
+			const result = await send(controller.signal);
 			return id === latest.current ? result : undefined;
 		} catch (failure) {
 			if (id === latest.current) {
@@ -96,6 +137,16 @@ export function AddSourceForm({
 		} finally {
 			if (id === latest.current) setPending(null);
 		}
+	};
+
+	// Stops the preview under way; the address stays, and the field takes
+	// the focus from Stop, which goes.
+	const paste = useRef<HTMLDivElement>(null);
+	const stop = () => {
+		latest.current++;
+		request.current?.abort();
+		setPending(null);
+		paste.current?.querySelector("input")?.focus();
 	};
 
 	// A page's analysis, under way or waiting for its review: shown in place
@@ -109,66 +160,81 @@ export function AddSourceForm({
 				...asked,
 				proposal: asked.proposal?.source_id == null ? asked.proposal : null,
 			};
+	// Step 3 is listed while the signed-in browser answers; it reads pages
+	// only once no sign-in holds it.
+	const browser = useStatusData()?.browser;
+	const hasBrowser =
+		!editing && (browser === "ready" || browser === "signing_in");
+	const isSigningIn = browser === "signing_in";
 	// Back from an analysis, the field takes the focus its view had.
 	const wasFinding = useRef(false);
 
-	const find = async () => {
+	const find = async (viaBrowser: boolean) => {
 		if (!page) return;
 		const proposal = await run(
-			"finding",
-			() => api("post", "/api/sources/discover", { body: { url: page } }),
+			viaBrowser ? "browsing" : "finding",
+			(signal) =>
+				api("post", "/api/sources/discover", {
+					body: viaBrowser ? { url: page, via_browser: true } : { url: page },
+					signal,
+				}),
 			setError,
 		);
 		if (proposal)
 			queryClient.setQueryData(DISCOVERY_KEY, { ...discovery, proposal });
 	};
 
-	const preview = (pasted: string) =>
+	const preview = (pasted: string, signal: AbortSignal) =>
 		api("post", "/api/sources/preview", {
 			body: { url: pasted, source_id: editing?.id },
+			signal,
 		});
 
 	const submit = async (event: FormEvent<HTMLFormElement>) => {
 		event.preventDefault();
 		const pasted = url.trim();
 		if (!pasted || pending === "adding" || pending === "saving") return;
-		setFeeds([]);
-		setChosen(null);
-		setSource(null);
-		setPage(null);
-		setNoFeed(false);
-		const savable = onSaved !== undefined && !editing;
-		const found = await run(
+		clear();
+		const previewed = await run(
 			"previewing",
-			() => preview(pasted),
+			(signal) => preview(pasted, signal),
 			(message, code) => {
-				if (savable && code === "no_feed_found") {
+				// A source's address must lead to a feed.
+				if (!editing && code === "no_feed_found") {
 					setPage(pasted);
-					setNoFeed(true);
+					setFound("noFeed");
+				} else if (!editing && code === "source_refused") {
+					setPage(pasted);
+					setFound("refused");
+					setRefusal(message);
 				} else setUrlError(message);
 			},
 		);
-		if (!found) return;
-		setFeeds(found.feeds);
-		setSource(found.source);
-		// A feed's own address is no page to save.
-		if (savable && (found.feeds.length > 0 || found.source?.url !== pasted))
+		if (!previewed) return;
+		setFound("feed");
+		setFeeds(previewed.feeds);
+		setSource(previewed.source);
+		// A feed's own address is no page to analyze or save.
+		if (
+			!editing &&
+			(previewed.feeds.length > 0 || previewed.source?.url !== pasted)
+		)
 			setPage(pasted);
 	};
 
 	const choose = async (feed: string) => {
 		setChosen(feed);
 		setSource(null);
-		const found = await run(
+		const previewed = await run(
 			"choosing",
-			() => preview(feed),
+			(signal) => preview(feed, signal),
 			(message) => {
 				// Picking the same feed again retries it.
 				setChosen(null);
 				setError(message);
 			},
 		);
-		if (found) setSource(found.source);
+		if (previewed) setSource(previewed.source);
 	};
 
 	const add = async () => {
@@ -207,20 +273,27 @@ export function AddSourceForm({
 	};
 
 	const busy =
-		pending === "adding" || pending === "saving" || pending === "finding";
+		pending === "adding" ||
+		pending === "saving" ||
+		pending === "finding" ||
+		pending === "browsing";
 
-	// Any change to the URL starts over.
-	const edit = (value: string) => {
-		latest.current++;
-		setUrl(value);
+	const clear = () => {
 		setFeeds([]);
 		setChosen(null);
 		setSource(null);
 		setPage(null);
-		setNoFeed(false);
+		setFound(null);
+		setRefusal(null);
 		setUrlError(null);
 		setError(null);
-		setPending(null);
+	};
+
+	// Any change to the URL starts over.
+	const edit = (value: string) => {
+		stop();
+		setUrl(value);
+		clear();
 	};
 
 	if (discovery?.proposal) {
@@ -245,31 +318,55 @@ export function AddSourceForm({
 			</Suspense>
 		);
 	}
-	// A page can be analyzed where it can be saved; `sentTo` is where to.
-	const sentTo = page && discovery ? discovery.sent_to : undefined;
-	return (
-		<form className={styles.form} onSubmit={submit}>
-			<div className={styles.paste}>
-				<TextField
-					label={t("addSource.url")}
-					description={t("addSource.urlHelp")}
-					value={url}
-					onChange={edit}
-					inputMode="url"
-					autoComplete="off"
-					spellCheck="false"
-					autoFocus={autoFocus || wasFinding.current}
-					isDisabled={busy}
-					isInvalid={urlError !== null}
-					errorMessage={urlError ?? undefined}
-				/>
-				<Button
-					type="submit"
-					isPending={pending === "previewing"}
-					isDisabled={busy}
-				>
-					{t("addSource.preview")}
-				</Button>
+	// Where an analysis is sent: undefined until known, null without a model.
+	const sentTo = discovery?.sent_to;
+	const canSave = onSaved !== undefined && page !== null;
+	const canAnalyze = page !== null && !page.includes(MASK);
+	// While a step runs, its number turns into a spinner and the other steps
+	// wait. Only Preview can be stopped here: an analysis, once started, shows
+	// in place of the form with its own Cancel.
+	const running = (step: Step, doing: string) =>
+		pending === step ? (
+			<p className={styles.meta}>
+				{doing}
+				{isSlow && ` ${t("addSource.slow")}`}
+				{step === "previewing" && (
+					<>
+						{" "}
+						<Button variant="link" onPress={stop}>
+							{t("addSource.stop")}
+						</Button>
+					</>
+				)}
+			</p>
+		) : null;
+	// Why steps 2 and 3 can't help with a feed's own address.
+	const isFeed = found === "feed" && !canAnalyze && (
+		<p className={styles.meta}>{t("addSource.step.isFeed")}</p>
+	);
+	const setUpModel = sentTo === null && (
+		<p className={styles.meta}>
+			{t("discovery.setUp")}{" "}
+			<Link href="/settings#models">{t("settings.models")}</Link>
+		</p>
+	);
+	const sends = sentTo && (
+		<p className={styles.meta}>{t("addSource.sends", sentTo)}</p>
+	);
+	const waits = pending !== null;
+
+	const previewStep = (
+		<>
+			{/* Always there, so that what it says is announced. */}
+			<div role="status" className={styles.status}>
+				{running("previewing", t("addSource.looking")) ??
+					(found === null && !editing && (
+						<p className={styles.meta}>{t("addSource.step.preview")}</p>
+					))}
+				{found === "noFeed" && (
+					<p className={styles.meta}>{t("addSource.noFeed")}</p>
+				)}
+				{found === "refused" && <p className={styles.error}>{refusal}</p>}
 			</div>
 			{feeds.length > 0 && (
 				<div className={styles.feeds}>
@@ -289,33 +386,153 @@ export function AddSourceForm({
 				</div>
 			)}
 			{source && <Preview source={source} />}
-			{/* The lesser way for a page with a feed: a link, not one more
-			    button among the dialog's. */}
-			{sentTo && !noFeed && (
-				<p className={styles.instead}>
-					<Button
-						variant="link"
-						isPending={pending === "finding"}
-						isDisabled={busy || pending === "choosing"}
-						onPress={find}
-					>
-						{t("discovery.findInstead")}
-					</Button>
-				</p>
-			)}
-			{/* Always there, so that the note is announced when it appears. */}
-			<div role="status" className={styles.status}>
-				{noFeed && <p className={styles.meta}>{t("addSource.noFeed")}</p>}
-				{noFeed && sentTo === null && (
-					<p className={styles.meta}>
-						{t("discovery.setUp")}{" "}
-						<Link href="/settings#models">{t("settings.models")}</Link>
-					</p>
-				)}
-				{noFeed && sentTo && (
-					<p className={styles.meta}>{t("discovery.sends", sentTo)}</p>
-				)}
+		</>
+	);
+
+	return (
+		<form className={styles.form} onSubmit={submit}>
+			<div className={styles.paste} ref={paste}>
+				<TextField
+					label={t("addSource.url")}
+					description={t("addSource.urlHelp")}
+					value={url}
+					onChange={edit}
+					inputMode="url"
+					autoComplete="off"
+					spellCheck="false"
+					autoFocus={autoFocus || wasFinding.current}
+					isDisabled={busy}
+					isInvalid={urlError !== null}
+					errorMessage={urlError ?? undefined}
+				/>
+				<Button
+					type="submit"
+					variant={found === null && !editing ? "primary" : "secondary"}
+					isPending={pending === "previewing"}
+					isDisabled={busy}
+				>
+					{t("addSource.preview")}
+				</Button>
 			</div>
+			{editing ? (
+				previewStep
+			) : (
+				<ol aria-label={t("addSource.steps")} className={styles.steps}>
+					<StepRow
+						number={1}
+						name={t("addSource.preview")}
+						state={
+							pending === "previewing"
+								? "running"
+								: found === "refused"
+									? "failed"
+									: found
+										? "done"
+										: "next"
+						}
+					>
+						{previewStep}
+					</StepRow>
+					<StepRow
+						number={2}
+						name={t("discovery.find")}
+						state={
+							pending === "finding"
+								? "running"
+								: found === "noFeed" && sentTo
+									? "current"
+									: found === "refused"
+										? "off"
+										: "next"
+						}
+					>
+						<div role="status" className={styles.status}>
+							{running("finding", t("discovery.fetching")) ??
+								(found === null ? (
+									<p className={styles.meta}>{t("addSource.step.find")}</p>
+								) : found === "refused" ? (
+									<p className={styles.meta}>{t("addSource.step.cannot")}</p>
+								) : (
+									<>
+										{found === "feed" && canAnalyze && (
+											<p className={styles.meta}>
+												{t("addSource.step.findInstead")}
+											</p>
+										)}
+										{canAnalyze && (setUpModel || sends)}
+										{isFeed}
+									</>
+								))}
+						</div>
+						{found !== "refused" && canAnalyze && sentTo && (
+							<div className={styles.row}>
+								<Button
+									variant={found === "noFeed" ? "primary" : "secondary"}
+									isDisabled={waits}
+									onPress={() => void find(false)}
+								>
+									{t("discovery.find")}
+								</Button>
+							</div>
+						)}
+					</StepRow>
+					{hasBrowser && (
+						<StepRow
+							number={3}
+							name={t("discovery.withBrowser")}
+							state={
+								pending === "browsing"
+									? "running"
+									: found === "refused" && sentTo
+										? "current"
+										: "next"
+							}
+						>
+							<div role="status" className={styles.status}>
+								{running("browsing", t("discovery.fetching")) ??
+									(found === null ? (
+										<p className={styles.meta}>{t("addSource.step.browser")}</p>
+									) : (
+										<>
+											{isFeed || (
+												<p className={styles.meta}>
+													{t("addSource.step.browserNow")}
+												</p>
+											)}
+											{canAnalyze &&
+												(setUpModel || (found === "refused" && sends))}
+											{canAnalyze && isSigningIn && (
+												<p className={styles.meta}>{t("browser.openHelp")}</p>
+											)}
+										</>
+									))}
+							</div>
+							{canAnalyze && sentTo && (
+								<div className={styles.row}>
+									<Button
+										variant={found === "refused" ? "primary" : "secondary"}
+										isDisabled={waits || isSigningIn}
+										onPress={() => void find(true)}
+									>
+										{t("discovery.withBrowser")}
+									</Button>
+									<Button
+										isDisabled={waits}
+										onPress={() => {
+											// The dialog closes first: Done comes back to where it
+											// was.
+											onCancel?.();
+											navigate({ view: "signIn", url: page });
+										}}
+									>
+										{t("discovery.signInFirst")}
+									</Button>
+								</div>
+							)}
+						</StepRow>
+					)}
+				</ol>
+			)}
 			{error && (
 				<p role="alert" className={styles.error}>
 					{error}
@@ -327,53 +544,59 @@ export function AddSourceForm({
 						{t("dialog.cancel")}
 					</Button>
 				)}
-				{sentTo && noFeed && (
+				{canSave && found !== "refused" && (
 					<Button
-						isPending={pending === "finding"}
-						isDisabled={busy || pending === "choosing"}
-						onPress={find}
-					>
-						{t("discovery.find")}
-					</Button>
-				)}
-				{noFeed ? (
-					<Button
-						variant="primary"
 						isPending={pending === "saving"}
-						isDisabled={pending === "finding"}
+						isDisabled={waits && pending !== "saving"}
 						onPress={save}
 					>
-						{t("addSource.savePage")}
-					</Button>
-				) : (
-					<>
-						{page && (
-							<Button
-								isPending={pending === "saving"}
-								isDisabled={
-									pending === "adding" ||
-									pending === "choosing" ||
-									pending === "finding"
-								}
-								onPress={save}
-							>
-								{t("addSource.saveInstead")}
-							</Button>
+						{t(
+							found === "noFeed"
+								? "addSource.savePage"
+								: "addSource.saveInstead",
 						)}
-						<Button
-							variant="primary"
-							isDisabled={
-								!source || pending === "saving" || pending === "finding"
-							}
-							isPending={pending === "adding"}
-							onPress={add}
-						>
-							{t(editing ? "dialog.save" : "addSource.add")}
-						</Button>
-					</>
+					</Button>
+				)}
+				{(editing || found === "feed") && (
+					<Button
+						variant="primary"
+						isDisabled={!source || (waits && pending !== "adding")}
+						isPending={pending === "adding"}
+						onPress={add}
+					>
+						{t(editing ? "dialog.save" : "addSource.add")}
+					</Button>
 				)}
 			</DialogActions>
 		</form>
+	);
+}
+
+type StepState = "next" | "current" | "running" | "done" | "failed" | "off";
+
+/** One numbered step: its number (a check once done, a spinner while it
+    runs), its name, then what it found or what it is for. */
+function StepRow({
+	number,
+	name,
+	state,
+	children,
+}: {
+	number: number;
+	name: string;
+	state: StepState;
+	children: ReactNode;
+}) {
+	return (
+		<li className={styles.step} data-state={state}>
+			<span className={styles.number} aria-hidden>
+				{state === "done" ? "✓" : state === "failed" ? "!" : number}
+			</span>
+			<div className={styles.body}>
+				<p className={styles.name}>{name}</p>
+				{children}
+			</div>
+		</li>
 	);
 }
 

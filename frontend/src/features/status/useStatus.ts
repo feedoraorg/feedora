@@ -30,3 +30,15 @@ export function useStatus() {
 			query.failureCount > 0 && isNetworkError(query.failureReason),
 	};
 }
+
+/** The latest status, for a part of the page that only reads it: it never
+ * asks the server itself, so the polling stays the shell's alone (each
+ * polling observer would keep a timer of its own). */
+export function useStatusData() {
+	return useQuery({
+		queryKey: STATUS_KEY,
+		queryFn: ({ signal }) =>
+			api("get", "/api/status", { signal, query: { since: statusSince() } }),
+		enabled: false,
+	}).data;
+}

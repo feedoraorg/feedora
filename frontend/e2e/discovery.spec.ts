@@ -327,7 +327,7 @@ test("a list that is a source already says so in place of Add", async ({
 	).toBeVisible();
 });
 
-test("a page with a feed offers its articles as a link, not a button", async ({
+test("a page with a feed offers Find articles with AI as its second step", async ({
 	page,
 	isMobile,
 }) => {
@@ -357,23 +357,103 @@ test("a page with a feed offers its articles as a link, not a button", async ({
 		footer.map(async (button) => (await button.boundingBox())?.y),
 	);
 	expect(new Set(tops).size).toBe(1);
-	await expect(
-		dialog.getByRole("button", { name: "Find articles with AI" }),
-	).toHaveCount(0);
-	const find = dialog.getByRole("button", {
-		name: "Look for articles on this page instead",
-	});
+	const steps = dialog.getByRole("list", { name: "Ways to add it" });
+	await expect(steps.getByRole("listitem")).toHaveCount(2);
+	await expect(steps.getByRole("listitem").nth(1)).toContainText(
+		"Not the articles you want?",
+	);
+	const find = steps.getByRole("button", { name: "Find articles with AI" });
 	expect((await find.boundingBox())?.y).toBeLessThan(tops[0] ?? 0);
 	await expectAccessibleInBothSchemes(page, {
 		include: '[role="dialog"]',
 		screenshot: "find-instead",
 	});
-
 	await find.click();
 	await expect(dialog.getByRole("article")).toHaveCount(2);
 	expect(sent).toEqual([
 		{ method: "POST", path: "/api/sources/discover", body: { url: PAGE_URL } },
 	]);
+});
+
+test("a site that refuses Feedora is analyzed with the browser at once", async ({
+	page,
+	isMobile,
+}) => {
+	const sent = await serve(
+		page,
+		[FOUND],
+		undefined,
+		undefined,
+		{ browser: "ready" },
+		[proposal({ via_browser: true, step: "waiting" }), FOUND],
+	);
+	await page.route("/api/sources/preview", (route) =>
+		route.fulfill({
+			status: 502,
+			contentType: "application/problem+json",
+			json: {
+				status: 502,
+				code: "source_refused",
+				detail: "This site doesn't allow feed readers.",
+			},
+		}),
+	);
+	const dialog = await paste(page, isMobile);
+	const steps = dialog.getByRole("list", { name: "Ways to add it" });
+	await expect(steps.getByRole("listitem")).toHaveCount(3);
+	await expect(steps.getByRole("listitem").first()).toContainText(
+		"This site doesn't allow feed readers",
+	);
+	await expect(steps.getByRole("listitem").nth(1)).toContainText(
+		"Feedora can't read this page by itself.",
+	);
+	await expect(
+		dialog.getByRole("button", { name: "Find articles with AI" }),
+	).toHaveCount(0);
+	await expect(
+		dialog.getByRole("button", { name: "Save as article" }),
+	).toHaveCount(0);
+	await expect(
+		dialog.getByRole("button", { name: "Sign in first" }),
+	).toBeVisible();
+	await expectAccessibleInBothSchemes(page, { include: '[role="dialog"]' });
+	await dialog
+		.getByRole("button", { name: "Analyze with the browser" })
+		.click();
+	await expect(dialog.getByRole("article")).toHaveCount(2);
+	expect(sent).toEqual([
+		{
+			method: "POST",
+			path: "/api/sources/discover",
+			body: { url: PAGE_URL, via_browser: true },
+		},
+	]);
+});
+
+test("a slow preview says it runs, and Stop keeps the address", async ({
+	page,
+	isMobile,
+}) => {
+	await page.clock.install();
+	await serve(page, [FOUND]);
+	await page.route("/api/sources/preview", () => {
+		// Never answers.
+	});
+	const dialog = await paste(page, isMobile);
+	const first = dialog
+		.getByRole("list", { name: "Ways to add it" })
+		.getByRole("listitem")
+		.first();
+	await expect(first).toContainText("Looking for a feed…");
+	await expect(first).not.toContainText("Some sites answer slowly.");
+	await page.clock.runFor(5_000);
+	await expect(first).toContainText("Some sites answer slowly.");
+	await first.getByRole("button", { name: "Stop" }).click();
+	await expect(first).not.toContainText("Looking for a feed…");
+	const field = dialog.getByRole("textbox", { name: "Address" });
+	await expect(field).toHaveValue(PAGE_URL);
+	await expect(field).toBeFocused();
+	await expect(dialog.getByRole("button", { name: "Preview" })).toBeEnabled();
 });
 
 test("says why a page can't be read, and goes back to the form", async ({

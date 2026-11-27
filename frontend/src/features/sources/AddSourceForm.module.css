@@ -25,9 +25,106 @@
 	display: contents;
 }
 
-.instead {
+/* The three ways to add a source, numbered, joined by a line. */
+.steps {
+	display: grid;
 	margin: 0;
-	font-size: var(--text-sm);
+	padding: 0;
+	list-style: none;
+}
+
+.step {
+	position: relative;
+	display: grid;
+	grid-template-columns: 24px minmax(0, 1fr);
+	column-gap: var(--space-3);
+	padding-block-end: var(--space-4);
+
+	&:last-child {
+		padding-block-end: 0;
+	}
+
+	&:not(:last-child)::before {
+		content: "";
+		position: absolute;
+		inset-block: 28px 4px;
+		inset-inline-start: 11.5px;
+		inline-size: 1px;
+		background: var(--color-border-strong);
+	}
+}
+
+.number {
+	display: grid;
+	place-items: center;
+	inline-size: 24px;
+	block-size: 24px;
+	border: 1px solid var(--color-border-strong);
+	border-radius: var(--radius-full);
+	background: var(--color-bg);
+	color: var(--color-text-muted);
+	font-size: var(--text-xs);
+	font-weight: var(--weight-semibold);
+
+	[data-state="current"] > & {
+		border-color: var(--color-accent);
+		background: var(--color-accent);
+		color: var(--color-accent-text);
+	}
+
+	[data-state="done"] > & {
+		border-color: var(--color-accent);
+		color: var(--color-accent);
+	}
+
+	[data-state="failed"] > & {
+		border-color: var(--color-danger);
+		color: var(--color-danger);
+	}
+
+	/* A spinner in place of the number while the step runs. */
+	[data-state="running"] > & {
+		border: 2px solid var(--color-border-strong);
+		border-block-start-color: var(--color-accent);
+		color: transparent;
+		animation: spin 0.8s linear infinite;
+	}
+}
+
+@keyframes spin {
+	to {
+		transform: rotate(1turn);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.number {
+		animation-duration: 3s;
+	}
+}
+
+.body {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 6px;
+	min-inline-size: 0;
+	padding-block-start: 1px;
+}
+
+.name {
+	margin: 0;
+	font-weight: var(--weight-semibold);
+
+	[data-state="off"] & {
+		color: var(--color-text-muted);
+	}
+}
+
+.row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-2);
+	margin-block-start: 2px;
 }
 
 .feeds {

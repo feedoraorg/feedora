@@ -105,9 +105,10 @@ test("the first launch adds the first sources", async ({ page }) => {
 	await expect(
 		page.getByRole("heading", { name: "Add your first sources" }),
 	).toBeVisible();
+	// Add comes once a feed is found.
 	await expect(
 		page.getByRole("button", { name: "Add", exact: true }),
-	).toBeDisabled();
+	).toHaveCount(0);
 
 	await paste(page, "  feedora.example.com  ");
 	const preview = page.getByRole("region", { name: "Preview" });
@@ -311,13 +312,13 @@ test("a feed that fails to preview can be picked again", async ({ page }) => {
 	await page.goto("/");
 	await paste(page, "https://feedora.example.com/");
 	const feed = page.getByRole("radio", { name: "Articles" });
-	await page.getByText("Articles").click();
+	await page.getByText("Articles", { exact: true }).click();
 	await expect(page.getByRole("alert")).toHaveText(
 		"This address couldn't be reached. Check it and try again.",
 	);
 	await expect(feed).not.toBeChecked();
 
-	await page.getByText("Articles").click();
+	await page.getByText("Articles", { exact: true }).click();
 	await expect(page.getByRole("region", { name: "Preview" })).toBeVisible();
 	await expect(page.getByRole("alert")).toBeHidden();
 });

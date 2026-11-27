@@ -87,9 +87,7 @@ test("a page without a feed is saved as an article", async ({
 		() => null,
 	);
 	const dialog = await openAddSource(page, isMobile);
-	await expect(dialog).toContainText(
-		"This page has no feed. You can save it as an article.",
-	);
+	await expect(dialog).toContainText("This page has no feed.");
 	const field = dialog.getByRole("textbox", { name: "Address" });
 	await expect(field).not.toHaveAttribute("aria-invalid", "true");
 	await expect(
