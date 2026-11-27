@@ -31,18 +31,23 @@ export function hiddenBy(
 	return rule ? ruleName(rule.kind) : t("filters.deletedRule");
 }
 
-/** The loaded pages of Recently hidden without the article `id`. */
+/** The loaded pages of Recently hidden without the article `id`, each
+    counting one fewer; the same pages when none holds it. */
 export function withoutItem(
 	data: InfiniteData<HiddenPage, string | null>,
 	id: number,
 ): InfiniteData<HiddenPage, string | null> {
+	const holds = (page: HiddenPage) => page.items.some((item) => item.id === id);
+	if (!data.pages.some(holds)) return data;
 	return {
 		...data,
-		pages: data.pages.map((page) =>
-			page.items.some((item) => item.id === id)
-				? { ...page, items: page.items.filter((item) => item.id !== id) }
-				: page,
-		),
+		pages: data.pages.map((page) => ({
+			...page,
+			items: holds(page)
+				? page.items.filter((item) => item.id !== id)
+				: page.items,
+			total: Math.max(page.total - 1, 0),
+		})),
 	};
 }
 

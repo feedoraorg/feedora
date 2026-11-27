@@ -57,19 +57,25 @@ test("names no rule while the rules load", () => {
 	expect(hiddenBy(1, undefined)).toBeNull();
 });
 
-test("takes a restored article out of the loaded pages", () => {
-	const first = { items: [item(5), item(4)], next_cursor: "a" };
-	const second = { items: [item(3)], next_cursor: null };
+test("takes a restored article out of the loaded pages and the count", () => {
+	const first = { items: [item(5), item(4)], next_cursor: "a", total: 3 };
+	const second = { items: [item(3)], next_cursor: null, total: 3 };
 	const data = { pages: [first, second], pageParams: [null, "a"] };
 	const left = withoutItem(data, 4);
 	expect(left.pages.map((page) => page.items.map((i) => i.id))).toEqual([
 		[5],
 		[3],
 	]);
+	// Every page counts one fewer: "2 of 2", not "2 of 3".
+	expect(left.pages.map((page) => page.total)).toEqual([2, 2]);
 	expect(left.pages[0]?.next_cursor).toBe("a");
-	// A page without it stays the same object, and so do the cursors.
-	expect(left.pages[1]).toBe(second);
 	expect(left.pageParams).toBe(data.pageParams);
+});
+
+test("leaves the count as it is for an article not loaded", () => {
+	const page = { items: [item(5)], next_cursor: null, total: 1 };
+	const data = { pages: [page], pageParams: [null] };
+	expect(withoutItem(data, 4).pages[0]).toBe(page);
 });
 
 const SOURCES = [

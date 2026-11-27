@@ -4,6 +4,7 @@ import type { Source, SourceFetches, SourceStats } from "../../lib/apiTypes";
 import { plural, t } from "../../lib/i18n";
 import { formatDate } from "../../lib/time";
 import { PlainButton } from "../../ui/Button";
+import { ShowMore, useShownRows } from "../../ui/ShowMore";
 import { Group } from "../settings/Rows";
 import { useStatus } from "../status/useStatus";
 import card from "../system/System.module.css";
@@ -15,9 +16,9 @@ import { statsLine, useSourceStats } from "./sourceStats";
 import { sourceName, sourceState } from "./sources";
 import { useSources } from "./useSources";
 
-/** Every source, in the sidebar's order, with its last fetch, its articles,
-    its last 30 days and its last error (product §7); a name opens the
-    source's details. What comes under the list is shown with it, once the
+/** Every source, in the sidebar's order (the first 10, then Show more),
+    with its last fetch, its articles, its last 30 days and its last error
+    (product §7); a name opens the source's details. What comes under the list is shown with it, once the
     sources are known, and each row keeps the place of its lines while they
     load: the list would push the rest down. */
 export function SourceList({ children }: { children: ReactNode }) {
@@ -27,6 +28,7 @@ export function SourceList({ children }: { children: ReactNode }) {
 	const system = useSystem();
 	const timeZone = useStatus().data?.time_zone ?? "UTC";
 	const [open, setOpen] = useState<number | null>(null);
+	const { shown, more, listRef } = useShownRows();
 	if (sources.isPending) return null;
 	if (!sources.data) return children;
 	const byId = new Map(system.data?.sources.map((f) => [f.id, f]));
@@ -38,8 +40,8 @@ export function SourceList({ children }: { children: ReactNode }) {
 				{sources.data.length === 0 ? (
 					<p className={card.item}>{t("system.noSources")}</p>
 				) : (
-					<ul className={card.list}>
-						{sources.data.map((source) => (
+					<ul ref={listRef} className={card.list}>
+						{sources.data.slice(0, shown).map((source) => (
 							<SourceItem
 								key={source.id}
 								source={source}
@@ -54,6 +56,13 @@ export function SourceList({ children }: { children: ReactNode }) {
 							/>
 						))}
 					</ul>
+				)}
+				{sources.data.length > shown && (
+					<ShowMore
+						shown={shown}
+						total={sources.data.length}
+						onPress={() => more(shown)}
+					/>
 				)}
 				{open !== null && (
 					<SourceDetailsDialog

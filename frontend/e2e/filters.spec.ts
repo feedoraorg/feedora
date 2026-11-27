@@ -34,10 +34,15 @@ async function serveHidden(
 		(url) => url.pathname === "/api/filters/hidden",
 		(route) => {
 			const cursor = new URL(route.request().url()).searchParams.get("cursor");
+			const total = left(first).length + left(second).length;
 			const json: HiddenPage =
 				cursor === "next"
-					? { items: left(second), next_cursor: null }
-					: { items: left(first), next_cursor: second.length ? "next" : null };
+					? { items: left(second), next_cursor: null, total }
+					: {
+							items: left(first),
+							next_cursor: second.length ? "next" : null,
+							total,
+						};
 			return route.fulfill({ json });
 		},
 	);
@@ -136,8 +141,10 @@ test("restoring every loaded row still offers the next page", async ({
 	await expect(section.getByText("No article was hidden")).toHaveCount(0);
 	const more = section.getByRole("button", { name: "Show more" });
 	await expect(more).toBeFocused();
-	await more.click();
+	await more.press("Enter");
 	await expect(section.getByRole("listitem")).toContainText("Hidden article 2");
+	// The first of the rows it loaded, not the 11th.
+	await expect(section.getByRole("listitem")).toBeFocused();
 });
 
 test("Show more loads the next page", async ({ page }) => {
@@ -149,6 +156,29 @@ test("Show more loads the next page", async ({ page }) => {
 	await expect(section.getByRole("button", { name: "Show more" })).toHaveCount(
 		0,
 	);
+});
+
+test("Recently hidden shows 10, then loads the next page once the loaded rows run out", async ({
+	page,
+}) => {
+	const ids = (from: number, count: number) =>
+		Array.from({ length: count }, (_, n) => hidden(from + n));
+	await serveHidden(page, ids(1, 50), ids(51, 15));
+	await page.goto("/settings#sources");
+	const section = recentlyHidden(page);
+	const rows = section.getByRole("listitem");
+	await expect(rows).toHaveCount(10);
+	const more = section.getByRole("button", { name: "Show more" });
+	await expect(more).toHaveAccessibleDescription("10 of 65");
+	await more.click();
+	await expect(rows).toHaveCount(60);
+	await expect(more).toHaveAccessibleDescription("60 of 65");
+	// A restore counts one fewer.
+	await rows.first().getByRole("button", { name: "Restore" }).click();
+	await expect(more).toHaveAccessibleDescription("60 of 64");
+	await more.click();
+	await expect(rows).toHaveCount(64);
+	await expect(more).toHaveCount(0);
 });
 
 for (const [layout, size] of Object.entries({

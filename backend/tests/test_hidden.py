@@ -99,6 +99,7 @@ def test_the_last_30_days_are_listed_last_hidden_first_with_the_rule(
             },
         ],
         "next_cursor": None,
+        "total": 4,
     }
 
 
@@ -116,6 +117,8 @@ def test_recently_hidden_comes_in_pages(run, app, asgi_get, monkeypatch):
             status, page = await send(app, asgi_get, headers, "GET", path)
             assert status == 200
             pages.append([item["id"] for item in page["items"]])
+            # Every page counts them all, so the list can say "10 of 143".
+            assert page["total"] == 5
             if page["next_cursor"] is None:
                 return pages
             path = f"/api/filters/hidden?cursor={page['next_cursor']}"

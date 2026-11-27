@@ -235,6 +235,27 @@ test("Settings lists the sources with their fetches; a name opens its details", 
 	await expect(page).toHaveURL("/settings#sources");
 });
 
+test("a long source list shows 10, then 50 more with each Show more", async ({
+	page,
+}) => {
+	await serveSystem(page, OVERVIEW);
+	const many = Array.from({ length: 63 }, (_, n) =>
+		source(n + 1, `Source ${n + 1}`),
+	);
+	await page.route("/api/sources", (route) => route.fulfill({ json: many }));
+	await page.goto("/settings#sources");
+	const sources = page.getByRole("region", { name: "Sources", exact: true });
+	await expect(sources.getByRole("listitem")).toHaveCount(10);
+	const more = sources.getByRole("button", { name: "Show more" });
+	await expect(more).toHaveAccessibleDescription("10 of 63");
+	await more.click();
+	await expect(sources.getByRole("listitem")).toHaveCount(60);
+	await expect(more).toHaveAccessibleDescription("60 of 63");
+	await more.click();
+	await expect(sources.getByRole("listitem")).toHaveCount(63);
+	await expect(more).toHaveCount(0);
+});
+
 test("the source list keeps its height while its lines load", async ({
 	page,
 }) => {
@@ -365,6 +386,36 @@ test.describe("on a device in another time zone", () => {
 			).toBeVisible();
 		}
 	});
+});
+
+test("recent problems show 10, and Show more moves the focus to the first new one", async ({
+	page,
+}) => {
+	const problem = OVERVIEW.problems[0];
+	if (!problem) throw new Error("OVERVIEW has a problem");
+	await serveSystem(page, {
+		...OVERVIEW,
+		problems: Array.from({ length: 70 }, (_, n) => ({
+			...problem,
+			message: `Problem ${n + 1}`,
+		})),
+	});
+	await page.goto("/system");
+	const problems = page.getByRole("region", { name: "Recent problems" });
+	const rows = problems.getByRole("listitem");
+	await expect(rows).toHaveCount(10);
+	const more = problems.getByRole("button", { name: "Show more" });
+	await expect(more).toHaveAccessibleDescription("10 of 70");
+	await more.press("Enter");
+	await expect(rows).toHaveCount(60);
+	// The button stays, but the reader goes on with the new rows.
+	await expect(rows.nth(10)).toBeFocused();
+	await expect(rows.nth(10)).toContainText("Problem 11");
+	await more.press("Enter");
+	await expect(rows).toHaveCount(70);
+	// The button went: the focus did not go with it.
+	await expect(rows.nth(60)).toBeFocused();
+	await expect(more).toHaveCount(0);
 });
 
 test("a changed secret key asks for the AI provider keys again", async ({

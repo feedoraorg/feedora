@@ -39,6 +39,8 @@ class HiddenPage(BaseModel):
     items: list[HiddenItem]
     # Passed back as `cursor` for the next page; null on the last page.
     next_cursor: str | None
+    # How many articles were hidden in the last 30 days, on every page.
+    total: int
 
 
 def now() -> datetime:
@@ -91,6 +93,10 @@ async def list_hidden(
         ).fetchall()
         page = rows[:PAGE_SIZE]
         sources = sources_of(db, [row[0] for row in page])
+        # Read from the partial index on hidden_at alone.
+        (total,) = db.execute(
+            "SELECT count(*) FROM items WHERE hidden_at >= ?", (recent_cutoff(),)
+        ).fetchone()
     last = page[-1] if len(rows) > PAGE_SIZE else None
     return HiddenPage(
         items=[
@@ -105,6 +111,7 @@ async def list_hidden(
             for item_id, title, url, hidden_at, rule_id in page
         ],
         next_cursor=encode_key(last[3], last[0]) if last else None,
+        total=total,
     )
 
 

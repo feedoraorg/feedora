@@ -1,5 +1,4 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
 import { useLocale } from "react-aria-components";
 import { routeUrl } from "../../app/router";
 import { api, problemMessage } from "../../lib/api";
@@ -17,6 +16,7 @@ import { hasMessage, plural, t } from "../../lib/i18n";
 import { elapsedUnit, formatDate } from "../../lib/time";
 import { Button } from "../../ui/Button";
 import { Link } from "../../ui/Link";
+import { ShowMore, useShownRows } from "../../ui/ShowMore";
 import { showToast } from "../../ui/toasts";
 import { costLabel, monthTotal, taskName, useUsage } from "../ai/usage";
 import { Group, Row } from "../settings/Rows";
@@ -32,9 +32,6 @@ import { formatSize } from "./size";
 import { useSystem } from "./useSystem";
 
 const DATABASE_KEY = ["database"] as const;
-
-/** Recent problems shown before "Show all". */
-const FIRST_PROBLEMS = 50;
 
 /** The System page: notices, the background jobs, the
     database with Compact database, the version, when the server started and
@@ -487,15 +484,14 @@ function ProblemsGroup({
 	timeZone: string;
 }) {
 	const { locale } = useLocale();
-	const [showAll, setShowAll] = useState(false);
-	const shown = showAll ? problems : problems.slice(0, FIRST_PROBLEMS);
+	const { shown, more, listRef } = useShownRows();
 	return (
 		<Group title={t("system.problems")} description={t("system.problemsHelp")}>
 			{problems.length === 0 ? (
 				<p className={styles.item}>{t("system.noProblems")}</p>
 			) : (
-				<ol className={styles.list}>
-					{shown.map((problem, i) => (
+				<ol ref={listRef} className={styles.list}>
+					{problems.slice(0, shown).map((problem, i) => (
 						// Rows hold no state, so a key that shifts when new problems
 						// come first only re-renders them.
 						// biome-ignore lint/suspicious/noArrayIndexKey: see above
@@ -528,14 +524,12 @@ function ProblemsGroup({
 					))}
 				</ol>
 			)}
-			{!showAll && problems.length > FIRST_PROBLEMS && (
-				<div className={styles.item}>
-					<Button onPress={() => setShowAll(true)}>
-						{t("system.showAllProblems", {
-							count: problems.length.toLocaleString(locale),
-						})}
-					</Button>
-				</div>
+			{problems.length > shown && (
+				<ShowMore
+					shown={shown}
+					total={problems.length}
+					onPress={() => more(shown)}
+				/>
 			)}
 		</Group>
 	);

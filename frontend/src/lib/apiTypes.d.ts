@@ -244,6 +244,7 @@ export type HiddenItem = {
 export type HiddenPage = {
 	items: HiddenItem[];
 	next_cursor: string | null;
+	total: number;
 };
 
 export type ImportFailure = {

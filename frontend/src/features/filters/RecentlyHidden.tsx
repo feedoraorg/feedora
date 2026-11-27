@@ -5,18 +5,21 @@ import { t } from "../../lib/i18n";
 import { timeAgo } from "../../lib/time";
 import { Button } from "../../ui/Button";
 import { Link } from "../../ui/Link";
+import { MORE_ROWS, ShowMore, useShownRows } from "../../ui/ShowMore";
 import { useStatus } from "../status/useStatus";
 import styles from "./Filters.module.css";
 import { hiddenBy } from "./filters";
 import { useHidden, useRestore, useRules } from "./useFilters";
 
 /** Settings › Sources & filters › Recently hidden: the articles the rules hid
-    in the last 30 days, each with its rule and Restore. */
+    in the last 30 days, each with its rule and Restore; the first 10, then
+    Show more, which loads the next page when the loaded rows run out. */
 export function RecentlyHidden() {
 	const hidden = useHidden();
 	const rules = useRules().data;
 	const timeZone = useStatus().data?.time_zone ?? "UTC";
 	const { locale } = useLocale();
+	const { shown, more, listRef } = useShownRows();
 	// What follows the rows: Show more, or the empty list's text.
 	const endRef = useRef<HTMLElement>(null);
 	// Where the focus goes once a restored row is gone: another row's
@@ -45,25 +48,29 @@ export function RecentlyHidden() {
 	}
 	const items = hidden.data.pages.flatMap((page) => page.items);
 	const now = Date.now();
-	const more = hidden.hasNextPage && (
-		<div
+	const total = Math.max(hidden.data.pages.at(-1)?.total ?? 0, items.length);
+	const rows = items.slice(0, shown);
+	const end = (rows.length < items.length || hidden.hasNextPage) && (
+		<ShowMore
 			ref={(element) => {
 				endRef.current = element;
 			}}
-			className={items.length ? styles.more : styles.empty}
-		>
-			<Button
-				onPress={() => void hidden.fetchNextPage()}
-				isPending={hidden.isFetchingNextPage}
-			>
-				{t("hidden.more")}
-			</Button>
-		</div>
+			shown={rows.length}
+			total={total}
+			onPress={() => {
+				more(rows.length);
+				// The next 50 rows go past the loaded ones.
+				if (rows.length + MORE_ROWS > items.length && hidden.hasNextPage) {
+					void hidden.fetchNextPage();
+				}
+			}}
+			isPending={hidden.isFetchingNextPage}
+		/>
 	);
 	if (items.length === 0) {
 		// Every loaded article may have been restored while more remain.
 		return (
-			more || (
+			end || (
 				<p
 					ref={(element) => {
 						endRef.current = element;
@@ -78,8 +85,8 @@ export function RecentlyHidden() {
 	}
 	return (
 		<>
-			<ul className={styles.hidden}>
-				{items.map((item) => (
+			<ul ref={listRef} className={styles.hidden}>
+				{rows.map((item) => (
 					<HiddenRow
 						key={item.id}
 						item={item}
@@ -91,7 +98,7 @@ export function RecentlyHidden() {
 					/>
 				))}
 			</ul>
-			{more}
+			{end}
 		</>
 	);
 }

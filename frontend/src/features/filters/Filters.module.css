@@ -58,11 +58,6 @@
 	color: var(--color-text-muted);
 }
 
-.more {
-	padding: var(--space-3) var(--space-4);
-	border-block-start: 1px solid var(--color-border);
-}
-
 /* A filter rule's card: its name, switch and count, then its fields. */
 .rule {
 	display: grid;
