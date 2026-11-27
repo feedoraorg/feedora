@@ -212,9 +212,7 @@ test("a source's digest is written from Digests, read, marked read and deleted",
 	expect(sent.estimates.at(-1)).toBe("?source=1&days=1");
 	await expectAccessibleInBothSchemes(page, { screenshot: "digest-new" });
 
-	await form
-		.getByRole("button", { name: /Write digest \(~\$0\.0012\)/ })
-		.click();
+	await form.getByRole("button", { name: /Write digest - ~\$0\.0012/ }).click();
 	await expect(page).toHaveURL("/digests/5");
 	expect(sent.writes).toEqual([{ source: 1, days: 1, confirmed: false }]);
 	const digest = page.getByRole("article", { name: "Le Monde · 1 day" });
@@ -544,7 +542,7 @@ test("an audio digest is made, with its progress, a toast and the transcript", a
 	await page.goto("/digests/5");
 	const audio = page.getByRole("region", { name: "Audio digest" });
 	await audio
-		.getByRole("button", { name: "Create audio digest (~12 min, ~$0.03)" })
+		.getByRole("button", { name: "Create audio digest · ~12 min - ~$0.03" })
 		.click();
 	const progress = audio.getByRole("progressbar", {
 		name: "Making the audio digest…",
@@ -587,7 +585,7 @@ test("a pruned audio digest keeps its transcript, with Re-create audio", async (
 	const audio = page.getByRole("region", { name: "Audio digest" });
 	await expect(audio.getByText(/Its audio file was deleted/)).toBeVisible();
 	await expect(
-		audio.getByRole("button", { name: "Re-create audio (~12 min, ~$0.03)" }),
+		audio.getByRole("button", { name: "Re-create audio · ~12 min - ~$0.03" }),
 	).toBeVisible();
 	await audio.getByRole("button", { name: "Transcript" }).click();
 	await expect(audio.getByText("Le Parlement a voté")).toBeVisible();
@@ -617,7 +615,7 @@ test("a failed first audio keeps its transcript and offers Create again", async 
 	const audio = page.getByRole("region", { name: "Audio digest" });
 	await expect(
 		audio.getByRole("button", {
-			name: "Create audio digest (~12 min, ~$0.03)",
+			name: "Create audio digest · ~12 min - ~$0.03",
 		}),
 	).toBeVisible();
 	await audio.getByRole("button", { name: "Transcript" }).click();

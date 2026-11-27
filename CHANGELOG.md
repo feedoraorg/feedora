@@ -14,6 +14,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 ### Changed
 
 - **Saved searches** now come before **Topics** in the sidebar and the phone's drawer, so a long list of topics no longer pushes them out of view.
+- Prices follow a hyphen instead of brackets, with a plain "$" in every language (no more "US$" or "$US"): **Write digest - ~$0.05**, **Create audio digest · ~12 min - ~$0.03**, "Used 9,800 tokens - $0.004", "14 calls - $0.52".
 - **Long lists in Settings and on the System page** (Sources, Recently hidden, Recent problems) show their first 10 rows, then **Show more** adds 50 at a time, with how many are shown ("10 of 143") beside it. Recent problems used to show 50, then all of them.
 
 ### Fixed

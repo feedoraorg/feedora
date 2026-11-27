@@ -99,7 +99,7 @@ export function detailLabel(detail: SummaryDetail): string {
 	}
 }
 
-/** A call's size as the card says it: "970,838 tokens ($0.49)", tokens only
+/** A call's size as the card says it: "970,838 tokens - $0.49", tokens only
     when its cost is unknown. */
 export function sizeLabel(size: SummarySize, locale: string): string {
 	const tokens = plural("discussion.tokens", size.tokens, {
@@ -107,5 +107,5 @@ export function sizeLabel(size: SummarySize, locale: string): string {
 	});
 	return size.cost === null
 		? tokens
-		: `${tokens} (${formatUsd(size.cost, locale)})`;
+		: `${tokens} - ${formatUsd(size.cost, locale)}`;
 }

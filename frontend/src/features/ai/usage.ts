@@ -41,13 +41,15 @@ export function monthName(month: string, locale: string): string {
 	}).format(Date.UTC(year, number - 1, 1));
 }
 
-/** An amount in USD, with the regional format: cents from one cent up, two
-    significant digits below, since one call often costs a fraction of a cent. */
+/** An amount in USD, with a plain "$" (never "US$" or "$US") and the regional
+    number format: cents from one cent up, two significant digits below, since
+    one call often costs a fraction of a cent. */
 export function formatUsd(amount: number, locale: string): string {
 	const small = amount > 0 && amount < 0.01;
 	return new Intl.NumberFormat(locale, {
 		style: "currency",
 		currency: "USD",
+		currencyDisplay: "narrowSymbol",
 		...(small
 			? { maximumSignificantDigits: 2 }
 			: { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
