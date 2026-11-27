@@ -66,6 +66,19 @@ for mode in default seccomp; do
 	webdriver GET "/session/$session/source" | jq --raw-output '.value' | grep --quiet 'Read by Feedora'
 	webdriver DELETE "/session/$session" >/dev/null
 
+	# In a window, as Feedora opens it, Chromium names itself as Chrome on
+	# Linux does, with nothing of Debian or of Feedora added.
+	session=$(webdriver POST /session '{"capabilities": {"alwaysMatch": {"goog:chromeOptions": {"args": ["--user-data-dir=/profile"], "excludeSwitches": ["enable-automation"]}}}}' \
+		| jq --raw-output '.value.sessionId')
+	agent=$(webdriver POST "/session/$session/execute/sync" '{"script": "return navigator.userAgent", "args": []}' \
+		| jq --raw-output '.value')
+	webdriver DELETE "/session/$session" >/dev/null
+	echo "User-Agent: $agent"
+	if ! grep --quiet --extended-regexp '^Mozilla/5\.0 \(X11; Linux x86_64\) AppleWebKit/537\.36 \(KHTML, like Gecko\) Chrome/[0-9]+\.0\.0\.0 Safari/537\.36$' <<<"$agent"; then
+		echo "Chromium's User-Agent isn't Chrome's own" >&2
+		exit 1
+	fi
+
 	# A page in Chromium sends its own Origin: chromedriver must refuse it, so
 	# no page can drive the browser from inside the container.
 	if docker run --rm --network "$network" "$curl_image" --fail --silent --max-time 10 \

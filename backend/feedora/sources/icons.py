@@ -30,6 +30,7 @@ from feedora.core.threads import on_parsing_thread
 from feedora.sources.kinds import FetchedKind, SourceError, SourceKind, is_web
 from feedora.sources.registry import BY_NAME
 from feedora.sources.rss import decode
+from feedora.sources.web import AS_BROWSER_SQL
 
 # The job's name, which Add and a new URL wake.
 ICON_JOB = "icons"
@@ -234,7 +235,7 @@ class IconLoop:
     async def run_pass(self) -> Pass:
         stale = db_time(self._now() - REFRESH)
         rows = self._db.execute(
-            f"SELECT id, kind, url, as_browser FROM sources WHERE {_SEARCHED}"
+            f"SELECT id, kind, url, {AS_BROWSER_SQL} FROM sources s WHERE {_SEARCHED}"
             " AND (icon_fetched_at IS NULL OR icon_fetched_at <= ?)"
             " ORDER BY icon_fetched_at IS NOT NULL, icon_fetched_at, id LIMIT ?",
             (*_WITH_ICONS, stale, PER_PASS + 1),

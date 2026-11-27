@@ -102,6 +102,14 @@ class Web:
 
 WEB = Web()
 
+# Whether the source `s` has its site asked as a browser when Feedora fetches
+# from it itself (an icon, Re-fetch article): one that refuses feed readers,
+# or one read through the signed-in browser, whose site never sees Feedora's
+# own identity (architecture §7.6).
+AS_BROWSER_SQL = (
+    "(s.as_browser OR s.id IN (SELECT source_id FROM source_rules WHERE via_browser))"
+)
+
 
 @dataclass(frozen=True)
 class Known:

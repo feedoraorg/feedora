@@ -70,6 +70,7 @@ from feedora.items.storage import compress, decompress, merge_item, primary_subt
 from feedora.items.urls import url_key
 from feedora.sources import google_news
 from feedora.sources.registry import KINDS
+from feedora.sources.web import AS_BROWSER_SQL
 
 # The job's name, which the fetch loop wakes after storing new articles.
 EXTRACT_JOB = "extract"
@@ -497,9 +498,10 @@ async def fetch_page(
 
 def page_as_browser(db: sqlite3.Connection, item_id: int, url: str) -> bool:
     """Whether the article's page is asked as a browser: the first source that
-    brought it is read as one, and the page is on that source's site."""
+    brought it is read as one, or through the signed-in browser, and the page
+    is on that source's site."""
     row = db.execute(
-        "SELECT s.url, s.as_browser FROM item_sources a"
+        f"SELECT s.url, {AS_BROWSER_SQL} FROM item_sources a"
         " JOIN sources s ON s.id = a.source_id WHERE a.item_id = ?"
         " ORDER BY a.first_seen_at, s.id LIMIT 1",
         (item_id,),
@@ -691,7 +693,7 @@ class ExtractLoop:
             "  ORDER BY a.first_seen_at, s.id LIMIT 1),"
             " (SELECT json_group_array(a.comments_url) FROM item_sources a"
             "  WHERE a.item_id = i.id AND a.comments_url IS NOT NULL),"
-            " (SELECT CASE WHEN s.as_browser THEN s.url END FROM item_sources a"
+            f" (SELECT CASE WHEN {AS_BROWSER_SQL} THEN s.url END FROM item_sources a"
             "  JOIN sources s ON s.id = a.source_id WHERE a.item_id = i.id"
             "  ORDER BY a.first_seen_at, s.id LIMIT 1),"
             " CASE WHEN i.content_from IS NULL THEN 0 ELSE i.page_tries END,"

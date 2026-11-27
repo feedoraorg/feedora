@@ -481,3 +481,26 @@ def test_a_source_read_as_a_browser_has_its_own_site_asked_as_one():
         "https://picky.example.com/": "Mozilla",
         icon_url: "Feedora",
     }
+
+
+def test_a_source_read_through_the_signed_in_browser_has_its_site_asked_as_one(world):
+    # Its site never sees Feedora's own identity (architecture §7.6).
+    page_url = "https://social.example.com/r/news/"
+    source_id = world.add(url=page_url, kind="web")
+    world.db.execute(
+        "INSERT INTO source_rules (source_id, rules_json, pattern, model,"
+        " prompt_hash, created_at, baseline_items, via_browser)"
+        " VALUES (?, '{}', 'list', 'm', 'h', ?, 1, 1)",
+        (source_id, db_time(NOW)),
+    )
+    agents = {}
+    site = Site({})
+
+    def asked(request: httpx2.Request) -> httpx2.Response:
+        agents[str(request.url)] = request.headers["user-agent"].split("/")[0]
+        return site(request)
+
+    world.run(asked)
+
+    assert agents
+    assert set(agents.values()) == {"Mozilla"}

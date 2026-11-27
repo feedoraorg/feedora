@@ -1286,6 +1286,21 @@ def test_page_as_browser_follows_the_first_source_that_brought_the_article(world
     assert not extraction.page_as_browser(world.db, item_id + 1, ARTICLE_URL)
 
 
+def test_page_as_browser_counts_a_source_read_through_the_signed_in_browser(world):
+    # Re-fetch article on its site never names Feedora (architecture §7.6).
+    source_id = add_source(world.db, kind="web")
+    world.db.execute(
+        "INSERT INTO source_rules (source_id, rules_json, pattern, model,"
+        " prompt_hash, created_at, baseline_items, via_browser)"
+        " VALUES (?, '{}', 'list', 'm', 'h', '2026-11-01T09:00:00Z', 1, 1)",
+        (source_id,),
+    )
+    item_id = add_item(world.db, source_id)
+
+    assert extraction.page_as_browser(world.db, item_id, ARTICLE_URL)
+    assert not extraction.page_as_browser(world.db, item_id, "https://other.example/")
+
+
 # A feed text much longer than the page's
 
 
