@@ -23,6 +23,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 ### Fixed
 
+- **Listen** with a device voice no longer sits on Playing in silence after the phone locks or you switch apps: the browser stops the voice there, and Listen now reads that paragraph again from its start when you come back.
 - **Open original** in the reader's ⋯ menu, where a narrow reader pane moves it, looks like the menu's other items instead of an underlined link.
 
 ## 0.6.0 - 2026-11-26

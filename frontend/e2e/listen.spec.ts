@@ -177,6 +177,49 @@ test("the lock screen plays, pauses and steps through Listen's paragraphs", asyn
 	expect(await mediaTitle(page)).toBeNull();
 });
 
+test("Listen picks up the paragraph it was on when the app is on screen again", async ({
+	page,
+}) => {
+	await stubSpeech(page);
+	await serve(page);
+	await openDigest(page);
+	await page.getByRole("button", { name: "Listen" }).click();
+	const player = page.getByRole("region", { name: "Player" });
+	await expect.poll(() => spoken(page)).toHaveLength(1);
+	await page.evaluate(() => window.finish());
+	await expect(position(player)).toHaveAttribute(
+		"aria-valuetext",
+		"Paragraph 2 of 4",
+	);
+
+	// Off screen, the browser stops the voice; back, it reads that
+	// paragraph again.
+	await page.evaluate(() => {
+		window.stopAll();
+		document.dispatchEvent(new Event("visibilitychange"));
+	});
+	await expect.poll(() => page.evaluate(() => window.speaking)).toBe(true);
+	expect(await spoken(page)).toEqual([
+		"Une journée dominée par la politique.",
+		"Économie",
+		"Économie",
+	]);
+	await expect(position(player)).toHaveAttribute(
+		"aria-valuetext",
+		"Paragraph 2 of 4",
+	);
+
+	// Paused, it stays paused.
+	await player.getByRole("button", { name: "Pause" }).click();
+	await page.evaluate(() =>
+		document.dispatchEvent(new Event("visibilitychange")),
+	);
+	expect(await page.evaluate(() => window.speaking)).toBe(false);
+	await expect(
+		player.getByRole("button", { name: "Play", exact: true }),
+	).toBeVisible();
+});
+
 test("Listen's slider goes to a paragraph, read once it stops", async ({
 	page,
 }) => {

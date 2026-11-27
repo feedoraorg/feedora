@@ -202,6 +202,20 @@ function highlight(index: number | null) {
 // Some browsers go on speaking after the page has gone.
 addEventListener("pagehide", pauseListening);
 
+// Chrome on Android stops every voice once the app isn't on screen, and
+// Safari on iOS alike, ending the utterance as "interrupted": back on
+// screen, the paragraph it was reading is read again from its start.
+document.addEventListener("visibilitychange", () => {
+	if (
+		document.visibilityState === "visible" &&
+		state &&
+		!state.paused &&
+		!speechSynthesis.speaking &&
+		!speechSynthesis.pending
+	)
+		speak(state.index, 0);
+});
+
 function subscribe(listener: () => void) {
 	listeners.add(listener);
 	return () => listeners.delete(listener);

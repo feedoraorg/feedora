@@ -6,6 +6,9 @@ declare global {
 		speaking: boolean;
 		/** Ends the utterance being spoken. */
 		finish: () => void;
+		/** Stops all speech, as Chrome on Android does once the app is off
+		    screen: the utterance reports "interrupted". */
+		stopAll: () => void;
 	}
 }
 
@@ -37,6 +40,12 @@ export async function stubSpeech(
 				current = null;
 				window.speaking = false;
 				done?.onend?.();
+			};
+			window.stopAll = () => {
+				const stopped = current;
+				current = null;
+				window.speaking = false;
+				stopped?.onerror?.({ error: "interrupted" });
 			};
 			class Utterance {
 				text: string;
