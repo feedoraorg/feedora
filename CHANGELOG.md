@@ -31,6 +31,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 ### Fixed
 
+- **Published feed addresses** start with `https://` behind a reverse proxy that serves Feedora over HTTPS, instead of `http://`, when `FEEDORA_PUBLIC_URL` isn't set. The proxy's `X-Forwarded-Proto` header gives the scheme.
 - Back after Settings' ← on a phone no longer opens the section again: the arrow is now the system Back.
 - **Listen** with a device voice no longer sits on Playing in silence after the phone locks or you switch apps: the browser stops the voice there, and Listen now reads that paragraph again from its start when you come back.
 - **Open original** in the reader's ⋯ menu, where a narrow reader pane moves it, looks like the menu's other items instead of an underlined link.

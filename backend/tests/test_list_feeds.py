@@ -368,3 +368,35 @@ def test_another_users_feed_cannot_be_changed(run, asgi_get, app):
         assert (await asgi_get(app, "/feeds/" + "t" * 43)).status == 200
 
     run(body)
+
+
+@pytest.mark.parametrize(
+    ("proto", "scheme"),
+    [
+        ({"x-forwarded-proto": "https"}, "https"),  # TLS ends at the reverse proxy
+        ({"x-forwarded-proto": "HTTPS, http"}, "https"),  # proxies one behind another
+        ({}, "http"),
+        ({"x-forwarded-proto": "javascript"}, "http"),  # anything else is ignored
+    ],
+)
+def test_without_a_public_url_addresses_take_the_proxys_scheme(
+    tmp_path, sign_in, asgi_get, proto, scheme
+):
+    app = create_app(load_config({"FEEDORA_DATA_DIR": str(tmp_path)}))
+
+    async def body(headers):
+        feed = await publish(app, asgi_get, {**headers, **proto}, view="starred")
+        token = feed["url"].rpartition("/")[2]
+        reply = await asgi_get(app, f"/feeds/{token}", proto)
+        root = ET.fromstring(reply.body)
+        links = {link.get("rel"): link.get("href") for link in root.iter(f"{A}link")}
+        return feed["url"], token, links
+
+    async def started():
+        async with app.router.lifespan_context(app):
+            return await body(sign_in(app))
+
+    url, token, links = asyncio.run(started())
+    base = f"{scheme}://feedora.example.com"
+    assert url == f"{base}/feeds/{token}"
+    assert links == {"self": url, "alternate": f"{base}/starred"}

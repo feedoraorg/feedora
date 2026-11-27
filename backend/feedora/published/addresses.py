@@ -136,9 +136,21 @@ def new_token() -> str:
 
 def base_url(request: Request) -> str:
     """Where Feedora is reached: FEEDORA_PUBLIC_URL, else the request's scheme
-    and Host."""
+    and Host.
+
+    TLS ends at the reverse proxy, so the scheme is the one its first
+    `X-Forwarded-Proto` names, when that is `https` or `http`. Only links
+    written out read it: a forged value spoils only its own response's links.
+    """
     public = request.app.state.config.public_url
-    return public or str(request.base_url).rstrip("/")
+    if public:
+        return public
+    base = request.base_url
+    forwarded = request.headers.get("x-forwarded-proto", "")
+    scheme = forwarded.split(",")[0].strip().lower()
+    if scheme in ("https", "http"):
+        base = base.replace(scheme=scheme)
+    return str(base).rstrip("/")
 
 
 def feed_url(base: str, token: str) -> str:

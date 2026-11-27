@@ -68,6 +68,8 @@ Without `FEEDORA_SECRET_KEY`, Feedora writes 32 random bytes, in base64, to `/da
 
 Put Feedora behind your reverse proxy, which terminates TLS and forwards to port 8080. Until the 1.0 security review, keep it on a private network, for example behind a VPN. Docker publishes port 8080 on every interface of the host, past its firewall: if the proxy runs on the same host, outside Docker, change the port line to `"127.0.0.1:8080:8080"`.
 
+The addresses of published feeds take their scheme from the proxy's `X-Forwarded-Proto` header, which Caddy and Traefik send on their own; with nginx, add `proxy_set_header X-Forwarded-Proto $scheme;`. Setting `FEEDORA_PUBLIC_URL` fixes the whole address instead.
+
 ### Data and backups
 
 Everything Feedora keeps is in `/data`, the `data` volume in `compose.yaml` (Docker names it `feedora_data` when the folder is `feedora`): the database `feedora.db`, the secret key `secret.key` unless `FEEDORA_SECRET_KEY` is set, the embedding model in `models/`, and, later, audio. Keep the secret key with the database: without it the AI provider keys in a restored copy can't be read. To back it up, stop the container and copy the volume, or take a snapshot of the filesystem it lives on, then start the container again. To restore, stop the container, put the database back at `/data/feedora.db` and start it. An older copy is upgraded when Feedora starts; a copy made by a newer Feedora is refused.
