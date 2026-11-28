@@ -12,12 +12,17 @@ from feedora.ai.tasks import (
     DIGEST_SECTIONS,
     DISCUSSION_SUMMARY,
     FEED_DISCOVERY,
+    SCRIPT_BRIEFS,
+    SCRIPT_SECTIONS,
+    SCRIPT_THEMES,
     SUMMARY,
     TOPIC_SUGGESTIONS,
     DigestStory,
     Headline,
     Language,
     Numbered,
+    SpokenBrief,
+    SpokenSection,
     StoryArticle,
     answer_text,
 )
@@ -106,6 +111,39 @@ def _script(digest="## Le budget\nVoté. [Le Monde](feedora:item/3)", detail="me
     )
 
 
+def _script_sections(greeting=3):
+    return SCRIPT_SECTIONS.prompt(
+        sections=[SpokenSection(1, "La loi", "Votée mardi.", "Le Monde")],
+        greeting=greeting,
+        sign_off=True,
+        words=90,
+        language=FRENCH,
+        extra_instructions="",
+        max_input_tokens=32_000,
+    )
+
+
+def _script_briefs(lead_in=True, sign_off=True):
+    return SCRIPT_BRIEFS.prompt(
+        briefs=[SpokenBrief(2, "Le budget est voté.")],
+        lead_in=lead_in,
+        sign_off=sign_off,
+        words=15,
+        language=FRENCH,
+        extra_instructions="",
+        max_input_tokens=32_000,
+    )
+
+
+def _script_themes():
+    return SCRIPT_THEMES.prompt(
+        briefs=[SpokenBrief(3, "Il pleut.")],
+        language=FRENCH,
+        extra_instructions="",
+        max_input_tokens=32_000,
+    )
+
+
 def _suggestions():
     return TOPIC_SUGGESTIONS.prompt(
         headlines=[Headline(1, "La loi", "Le Monde")],
@@ -128,6 +166,9 @@ def _discovery():
 PROMPTS = {
     "feed_discovery": _discovery,
     "audio_script": _script,
+    "audio_sections": _script_sections,
+    "audio_briefs": _script_briefs,
+    "audio_themes": _script_themes,
     "topic_suggestions": _suggestions,
     "summary": _summary,
     "chat": _chat,
@@ -154,11 +195,13 @@ def test_every_template_file_has_a_task():
 def test_every_parts_file_has_a_task_or_is_shared():
     names = {path.stem for path in (prompts.PROMPTS_DIR / "parts").glob("*.md")}
     templates = {task.template for task in tasks.TASKS}
-    assert names == templates - {"audio_script"} - {
+    assert names == templates - {"audio_script", "audio_sections"} - {
+        "audio_briefs",
+        "audio_themes",
         "digest_opening",
         "digest_sections",
         "digest_briefs",
-    } | {"shared", "speech", "digest"}
+    } | {"shared", "speech", "digest", "audio"}
 
 
 @pytest.mark.parametrize("parts", ["summary", "discussion_summary", "digest"])
@@ -565,6 +608,9 @@ def test_each_task_names_its_model_and_built_in_settings():
         "digest_sections": "text",
         "digest_briefs": "text",
         "audio_script": "text",
+        "audio_sections": "text",
+        "audio_briefs": "text",
+        "audio_themes": "text",
         "topic_suggestions": "text",
         "feed_discovery": "discovery",
     }

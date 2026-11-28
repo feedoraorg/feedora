@@ -99,6 +99,7 @@ _BLOCKS = (
     "topics",
     "headlines",
     "outline",
+    "items",
 )
 """The prompts' data blocks, each between its tags."""
 
@@ -822,6 +823,305 @@ class _AudioScript:
         return "\n\n".join(kept)
 
 
+SCRIPT_SECTION_BATCH = 5
+"""The most sections one script call says."""
+
+SCRIPT_BRIEF_BATCH = 60
+"""The most briefs one script call says in full."""
+
+THEME_SENTENCES = 8
+"""The most sentences the other briefs are summed up in."""
+
+THEME_SENTENCE_WORDS = 25
+"""About how long one of those sentences is."""
+
+
+@dataclass(frozen=True)
+class SpokenSection:
+    """A section as its script call reads it: its number, the digest's heading
+    and text, and the site of the article it links, from the database."""
+
+    number: int
+    heading: str
+    text: str
+    site: str | None
+
+
+@dataclass(frozen=True)
+class SpokenBrief:
+    """A brief as its script call reads it: its number and the digest's line,
+    its sentence or its title."""
+
+    number: int
+    text: str
+
+
+@dataclass(frozen=True)
+class Tagged:
+    """A brief batch's answer: its paragraphs with the numbers each covers,
+    its lead-in (`[0]`) and its sign-off (`[end]`), when asked."""
+
+    paragraphs: tuple[tuple[str, tuple[int, ...]], ...]
+    lead_in: str | None
+    sign_off: str | None
+
+
+_TAG_BODY = r"\[\s*(end|\d{1,4}(?:\s*,\s*\d{1,4})*)\s*\]"
+_STOPS = r"[.!?\u2026\u3002\uff01\uff1f]"
+_TAG = regex.compile(rf"{_TAG_BODY}\s*{_STOPS}*\s*$", regex.IGNORECASE)
+# A tag after a stop takes the stops after it; else they end the sentence.
+_ANY_TAG = regex.compile(
+    rf"(?<={_STOPS})[ \t]*{_TAG_BODY}{_STOPS}*|[ \t]*{_TAG_BODY}", regex.IGNORECASE
+)
+_RUN_ON = regex.compile(rf"({_TAG_BODY}{_STOPS}*)[ \t]+(?=\S)", regex.IGNORECASE)
+
+
+def _untagged(output: str) -> str:
+    """The answer without its sign-off line."""
+    return "\n".join(
+        line
+        for line in _tag_lines(output)
+        if not ((tag := _TAG.search(line)) and tag[1].lower() == "end")
+    )
+
+
+def _tag_lines(output: str) -> list[str]:
+    """The answer's lines, a line split after each tag that text follows."""
+    return _RUN_ON.sub(r"\1\n", answer_text(output)).split("\n")
+
+
+def spoken(text: str) -> str:
+    """Text as the narrator reads it: no Markdown, links, code fences, lines
+    in square brackets (the shortened-article line) or number tags; one line a
+    paragraph."""
+    lines = []
+    for line in plain(text).split("\n"):
+        line = _GAP.sub(" ", _ANY_TAG.sub("", line)).strip()
+        if line.startswith("```") or (line.startswith("[") and line.endswith("]")):
+            continue
+        if _SPOKEN_TEXT.search(line):
+            lines.append(line)
+    return "\n\n".join(lines)
+
+
+def _spoken_items(lines: Sequence[str]) -> str:
+    return "".join(f"{unlinked(_data(_one_line(line)))}\n" for line in lines)
+
+
+class _ScriptSections:
+    name: str = "audio_sections"
+    template: str = "audio_sections"
+    model: ModelKind = "text"
+    # Five parts and the greeting, with room for a reasoning model's thinking.
+    max_output_tokens: int = 6_000
+
+    def prompt(
+        self,
+        *,
+        sections: Sequence[SpokenSection],
+        greeting: int | None,
+        sign_off: bool,
+        words: int,
+        language: Language,
+        extra_instructions: str,
+        max_input_tokens: int,
+    ) -> Prompt:
+        """The sections to say, each about `words` words; with `greeting`, the
+        digest's count of sections, part 0 greets the listener too, and with
+        `sign_off` (no brief follows) a last line signs off. Raises
+        `LimitTooSmall` when they don't fit; the caller then sends fewer."""
+        variables = {
+            "language": language.described(),
+            "extra_instructions": extra_instructions,
+            "words": str(words),
+            "greeting": ""
+            if greeting is None
+            else prompts.part("audio", "greeting", sections=str(greeting)) + " ",
+            "sign_off": prompts.part("audio", "sign_off_last") + " "
+            if sign_off
+            else "",
+        }
+        empty = prompts.render(self.template, stories="", **variables)
+        blocks = "".join(map(_spoken_block, sections))
+        if estimate_tokens(blocks) > _room(self, max_input_tokens, empty):
+            raise LimitTooSmall("stories")
+        text = prompts.render(self.template, stories=blocks, **variables)
+        return Prompt(text, estimate_tokens(text), shortened=False)
+
+    def parse(self, output: str) -> str:
+        return output.strip()
+
+    def answers(self, output: str, asked: Sequence[int]) -> dict[int, str]:
+        """Each asked part's spoken text (0, the greeting, when asked); the
+        sign-off line isn't one."""
+        found = {}
+        for number, part in numbered(_untagged(output), asked).items():
+            text = spoken(part)
+            if text:
+                found[number] = text
+        return found
+
+    def sign_off(self, output: str) -> str | None:
+        """The answer's last line tagged `[end]`, when it was asked."""
+        found = None
+        for line in _tag_lines(output):
+            tag = _TAG.search(line)
+            if tag is not None and tag[1].lower() == "end":
+                found = spoken(line) or found
+        return found
+
+
+class _ScriptBriefs:
+    name: str = "audio_briefs"
+    template: str = "audio_briefs"
+    model: ModelKind = "text"
+    # Sixty briefs in a few paragraphs, with room for a reasoning model's
+    # thinking.
+    max_output_tokens: int = 6_000
+
+    def prompt(
+        self,
+        *,
+        briefs: Sequence[SpokenBrief],
+        lead_in: bool,
+        sign_off: bool,
+        words: int,
+        language: Language,
+        extra_instructions: str,
+        max_input_tokens: int,
+    ) -> Prompt:
+        """The briefs to say in full, each about `words` words, by theme; the
+        first batch leads in, the last signs off when no theme call
+        follows."""
+        variables = {
+            "language": language.described(),
+            "extra_instructions": extra_instructions,
+            "words": str(words),
+            "lead_in": prompts.part("audio", "lead_in") + " " if lead_in else "",
+            "sign_off": prompts.part("audio", "sign_off") + " " if sign_off else "",
+        }
+        empty = prompts.render(self.template, items="", **variables)
+        items = _spoken_items([f"{brief.number}: {brief.text}" for brief in briefs])
+        if estimate_tokens(items) > _room(self, max_input_tokens, empty):
+            raise LimitTooSmall("stories")
+        text = prompts.render(self.template, items=items, **variables)
+        return Prompt(text, estimate_tokens(text), shortened=False)
+
+    def parse(self, output: str) -> str:
+        return output.strip()
+
+    def answers(self, output: str, asked: Sequence[int]) -> Tagged:
+        """The paragraphs whose tag names an asked number not said before,
+        tagged with those; the lead-in and sign-off lines. A tag on a line of
+        its own closes the paragraph before it, and text after a tag starts a
+        new one; an untagged paragraph, or one saying only numbers already
+        said, is left out. A paragraph that also names a story said before is
+        kept: the story is then heard twice rather than one lost."""
+        wanted = set(asked)
+        said: set[int] = set()
+        paragraphs: list[tuple[str, tuple[int, ...]]] = []
+        lead_in = sign_off = None
+        pending: list[str] = []
+        before: list[str] = []
+        for line in _tag_lines(output):
+            found = _TAG.search(line)
+            if found is None:
+                if line.strip():
+                    pending.append(line)
+                elif pending:
+                    before, pending = pending, []
+                continue
+            if not pending and not _TAG.sub("", line).strip():
+                pending = before  # a tag on its own line, after a blank one
+            text = spoken("\n".join([*pending, line]))
+            pending, before = [], []
+            if not text:
+                continue
+            if found[1].lower() == "end":
+                sign_off = text
+                continue
+            numbers = [int(n) for n in found[1].split(",")]
+            if numbers == [0]:
+                lead_in = text
+                continue
+            new = tuple(n for n in dict.fromkeys(numbers) if n in wanted - said)
+            if new:
+                said.update(new)
+                paragraphs.append((" ".join(text.split("\n\n")), new))
+        return Tagged(tuple(paragraphs), lead_in, sign_off)
+
+
+class _ScriptThemes:
+    name: str = "audio_themes"
+    template: str = "audio_themes"
+    model: ModelKind = "text"
+    # Eight sentences and a sign-off, with room for a reasoning model's
+    # thinking.
+    max_output_tokens: int = 3_000
+
+    def prompt(
+        self,
+        *,
+        briefs: Sequence[SpokenBrief],
+        language: Language,
+        extra_instructions: str,
+        max_input_tokens: int,
+    ) -> Prompt:
+        """The other briefs' lines, as many as fit, to sum up by theme."""
+        variables = {
+            "language": language.described(),
+            "extra_instructions": extra_instructions,
+            "sentences": str(THEME_SENTENCES),
+            "words": str(THEME_SENTENCE_WORDS),
+        }
+        empty = prompts.render(self.template, items="", count="", **variables)
+        left = _room(self, max_input_tokens, empty)
+        lines = []
+        for brief in briefs:
+            line = _spoken_items([brief.text])
+            if estimate_tokens(line) > left:
+                break
+            lines.append(line)
+            left -= estimate_tokens(line)
+        if not lines:
+            raise LimitTooSmall("stories")
+        text = prompts.render(
+            self.template, items="".join(lines), count=str(len(lines)), **variables
+        )
+        return Prompt(text, estimate_tokens(text), len(lines) < len(briefs))
+
+    def parse(self, output: str) -> str:
+        return output.strip()
+
+    def answers(self, output: str) -> tuple[tuple[str, ...], str | None]:
+        """At most `THEME_SENTENCES` theme lines, and the sign-off line (an
+        `[end]` on its own line closes the line before it)."""
+        lines: list[str] = []
+        sign_off = None
+        for line in _tag_lines(output):
+            found = _TAG.search(line)
+            text = spoken(line)
+            if found is not None and found[1].lower() == "end":
+                if not text and lines:
+                    text = lines.pop()
+                sign_off = text or sign_off
+            elif found is None and text:
+                lines.append(text)
+        return tuple(lines[:THEME_SENTENCES]), sign_off
+
+
+def _spoken_block(section: SpokenSection) -> str:
+    """The section in its block: its number, heading and source on a line
+    each, then its text."""
+    number = prompts.part("digest", "number", number=str(section.number))
+    head = f"# {_one_line(section.heading)}"
+    if section.site:
+        head += "\n" + prompts.part("audio", "source", name=_one_line(section.site))
+    head = unlinked(_data(head))
+    text = unlinked(_data(section.text))
+    return f"\n<story>\n{number}\n{head}\n\n{text}\n</story>\n"
+
+
 _TEXT = r"(?:[^\[\]\n]|\[[^\[\]\n]*\])*"
 """A link's text, which may hold one level of brackets, as `Reuters [EN]`."""
 _ITEM_LINK = regex.compile(
@@ -1293,6 +1593,9 @@ DIGEST_OPENING = _DigestOpening()
 DIGEST_SECTIONS = _DigestSections()
 DIGEST_BRIEFS = _DigestBriefs()
 AUDIO_SCRIPT = _AudioScript()
+SCRIPT_SECTIONS = _ScriptSections()
+SCRIPT_BRIEFS = _ScriptBriefs()
+SCRIPT_THEMES = _ScriptThemes()
 TOPIC_SUGGESTIONS = _TopicSuggestions()
 FEED_DISCOVERY = _FeedDiscovery()
 TASKS: tuple[LlmTask, ...] = (
@@ -1303,6 +1606,9 @@ TASKS: tuple[LlmTask, ...] = (
     DIGEST_SECTIONS,
     DIGEST_BRIEFS,
     AUDIO_SCRIPT,
+    SCRIPT_SECTIONS,
+    SCRIPT_BRIEFS,
+    SCRIPT_THEMES,
     TOPIC_SUGGESTIONS,
     FEED_DISCOVERY,
 )
