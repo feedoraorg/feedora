@@ -5,17 +5,144 @@ from feedora.ai.tasks import (
     SCRIPT_SECTIONS,
     SCRIPT_THEMES,
     Language,
+    LimitTooSmall,
     SpokenBrief,
     SpokenSection,
     spoken,
 )
+from feedora.audio.script import (
+    DigestBrief,
+    DigestSection,
+    read_digest,
+    script_calls,
+    script_plan,
+)
 
 FRENCH = Language("fr", "French")
+
+DIGEST = (
+    "Une journée chargée.\n\n"
+    "## La *loi* votée\n[Le Monde](feedora:item/12)\n\nVotée mardi.\n\n"
+    "Le texte passe au Sénat.\n\n"
+    "## Le budget\n[Inventé](feedora:item/14)\n\nAdopté.\n\n"
+    "- Il pleut \\*\\*fort\\*\\*. [·](feedora:item/3)\n"
+    "- Le match est reporté. [·](feedora:item/4)"
+)
+
+
+def test_the_stored_digest_is_read_back_as_its_parts():
+    parts = read_digest(DIGEST)
+    assert parts.opening == "Une journée chargée."
+    assert parts.sections == (
+        DigestSection("La loi votée", "Votée mardi.\n\nLe texte passe au Sénat.", 12),
+        DigestSection("Le budget", "Adopté.", 14),
+    )
+    assert parts.briefs == (
+        DigestBrief("Il pleut fort.", 3),
+        DigestBrief("Le match est reporté.", 4),
+    )
+
+
+def test_an_older_digest_reads_its_links_inline_and_skips_other_headings():
+    older = (
+        "Bonjour.\n\n## La loi\nVotée. [Le Monde](feedora:item/1)\n\n"
+        "### Brèves\n- Il pleut. [Météo](feedora:item/2)\n*Note : la suite.*"
+    )
+    parts = read_digest(older)
+    assert parts.sections == (DigestSection("La loi", "Votée.", 1),)
+    assert parts.briefs == (DigestBrief("Il pleut.", 2),)
 
 
 def test_spoken_text_has_no_marks_tags_fences_or_bracketed_lines():
     text = "**Gras** et *ici*. [3, 4]\n```\n[… le milieu est omis …]\nFin [end]"
     assert spoken(text) == "Gras et ici.\n\nFin"
+
+
+@pytest.mark.parametrize(
+    ("sections", "briefs", "detail", "pace", "expected"),
+    [
+        # 2,400 words: everything fits.
+        (10, 50, "medium", 120, (90, 50, 0)),
+        # Sections over two thirds of 2,300 words get fewer, at least 30.
+        (30, 0, "medium", 120, (51, 0, 0)),
+        (100, 10, "short", 120, (30, 0, 10)),
+        # Briefs best first, 200 words kept for the others.
+        (10, 177, "medium", 120, (90, 80, 97)),
+        # A faster voice fits more.
+        (10, 177, "medium", 150, (90, 120, 57)),
+    ],
+)
+def test_the_plan_fits_20_minutes_at_the_voice_s_pace(
+    sections, briefs, detail, pace, expected
+):
+    plan = script_plan(sections, briefs, detail, pace)
+    assert (plan.section_words, plan.full, plan.themed) == expected
+    assert plan.words == 20 * pace
+    # Unless the sections alone run over, which the script's cap then cuts.
+    if sections * plan.section_words < plan.words:
+        assert plan.planned <= plan.words
+
+
+def _parts(sections, briefs, text="Texte."):
+    return read_digest(
+        "\n\n".join(
+            [f"## S{n}\n[A](feedora:item/{n})\n\n{text}" for n in range(sections)]
+            + [f"- Brève {n}. [·](feedora:item/{1000 + n})" for n in range(briefs)]
+        )
+    )
+
+
+def _calls(parts, max_input_tokens=32_000):
+    return script_calls(
+        parts,
+        {n: f"Site {n}" for n in range(20)},
+        detail="medium",
+        pace=120,
+        language=FRENCH,
+        extra_instructions="",
+        max_input_tokens=max_input_tokens,
+    )
+
+
+def test_the_calls_number_sections_then_briefs_and_ask_each_frame_once():
+    calls = _calls(_parts(12, 177))
+    kinds = [(call.kind, call.numbers[:1], len(call.numbers)) for call in calls.calls]
+    # 12 sections at 90 words leave 1,220: 68 briefs in full, 109 summed up.
+    assert kinds == [
+        ("sections", (1,), 5),
+        ("sections", (6,), 5),
+        ("sections", (11,), 2),
+        ("briefs", (13,), 60),
+        ("briefs", (73,), 8),
+        ("themes", (), 0),
+    ]
+    texts = [call.prompt.text for call in calls.calls]
+    assert "part 0" in texts[0] and "part 0" not in texts[1]
+    assert "Source: Site 1" in texts[0] and "feedora:" not in "".join(texts)
+    assert '"[0]"' in texts[3] and '"[0]"' not in texts[4]
+    assert '"[end]"' not in texts[4] and "109 more news items" in texts[5]
+
+
+def test_the_last_section_batch_signs_off_without_briefs():
+    calls = _calls(_parts(7, 0))
+    texts = [call.prompt.text for call in calls.calls]
+    assert ['"[end]"' in text for text in texts] == [False, True]
+
+
+def test_the_last_brief_batch_signs_off_when_none_are_summed_up():
+    calls = _calls(_parts(2, 3))
+    assert [call.kind for call in calls.calls] == ["sections", "briefs"]
+    brief = calls.calls[1].prompt.text
+    assert '"[0]"' in brief and 'ending with "[end]"' in brief
+
+
+def test_a_batch_too_big_for_the_room_is_halved():
+    # About 200 tokens a text: two of them fit beside the prompt.
+    long = "mot " * 150
+    calls = _calls(_parts(5, 0, long), max_input_tokens=6_000 + 500 + 450)
+    assert [len(call.numbers) for call in calls.calls] == [2, 2, 1]
+    with pytest.raises(LimitTooSmall):
+        _calls(_parts(1, 0, long), max_input_tokens=6_000 + 500)
 
 
 def test_section_answers_keep_spoken_text_by_number():
