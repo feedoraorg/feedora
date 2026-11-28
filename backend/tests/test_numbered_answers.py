@@ -1,0 +1,80 @@
+"""Answers read by their numbers (architecture §12, Checks): what the digest
+and narration calls give back, whatever the model's habits."""
+
+import pytest
+
+from feedora.ai import tasks
+
+
+@pytest.mark.parametrize(
+    ("output", "found"),
+    [
+        ("1: Un.\n2: Deux.\n3: Trois.", {1: "Un.", 2: "Deux.", 3: "Trois."}),
+        # List marks, bold and headings before the number.
+        ("- **1:** Un.\n## 2: Deux.\n* 3: Trois.", {1: "Un.", 2: "Deux.", 3: "Trois."}),
+        # Run together on one line, split at the next number.
+        ("1: Un. 2: Deux. 3: Trois.", {1: "Un.", 2: "Deux.", 3: "Trois."}),
+        # A number answered twice keeps its first part; others go.
+        ("1: Un.\n1: Encore.\n7: Non.\n3: Trois.", {1: "Un.", 3: "Trois."}),
+        # Text before the first part, and a note after a dropped part, go.
+        ("Voici :\n2: Deux.\n2: Bis.\nFin.", {2: "Deux."}),
+        # A numbered list inside a part stays in it.
+        ("1: Un\n1. point\n5. point", {1: "Un\n1. point\n5. point"}),
+        ("<think>1: non</think>1: Un.", {1: "Un."}),
+        # The data's label copied.
+        ("Number: 1: Un.\n**Number: 2:** Deux.", {1: "Un.", 2: "Deux."}),
+        # A list counting up inside a part, a decimal: no new part.
+        ("1: Un\n1. a\n2. b\n3. c\n2: Deux", {1: "Un\n1. a\n2. b\n3. c", 2: "Deux"}),
+        ("1: A\n2.5 million\n2: B", {1: "A\n2.5 million", 2: "B"}),
+        # Without any colon, numbered lines are the parts.
+        ("1. Un.\n2) Deux.\n3. Trois.", {1: "Un.", 2: "Deux.", 3: "Trois."}),
+        # "Part 2: …" mid-sentence is text, not the next part.
+        (
+            "1: Marvel\nThe film, Part 2: Secret Wars, opens.\n2: B",
+            {1: "Marvel\nThe film, Part 2: Secret Wars, opens.", 2: "B"},
+        ),
+    ],
+)
+def test_an_answer_is_read_by_its_numbers(output, found):
+    assert tasks.numbered(output, [1, 2, 3]) == found
+
+
+def test_plain_text_keeps_no_markdown():
+    text = (
+        "## **La loi** passe\n- un *point*\n---\n> [Le Monde](https://x.example) `dit`"
+    )
+    assert tasks.plain(text) == "La loi passe\nun point\nLe Monde dit"
+    assert tasks.plain("2 * 3 = 6, a_b") == "2 * 3 = 6, a_b"
+    assert tasks.plain("2**10, my__var__x") == "2**10, my__var__x"
+
+
+@pytest.mark.parametrize(
+    ("text", "first"),
+    [
+        ("La loi passe. Elle entre en vigueur.", "La loi passe."),
+        ("Les U.S. troops partent.", "Les U.S. troops partent."),
+        ("Il a dit « oui ». « Non », dit-elle.", "Il a dit « oui »."),
+        ("Prix : 3.5 %. 12 pays signent.", "Prix : 3.5 %."),
+        ("中国发布。日本回应。", "中国发布。"),
+        ("Dr. Smith arrived. He spoke.", "Dr. Smith arrived."),
+        ("The U.S. President spoke. Then left.", "The U.S. President spoke."),
+        (
+            "J. Doe and No. 5 won on Jan. 5. Fans cheered.",
+            "J. Doe and No. 5 won on Jan. 5.",
+        ),
+        ("Apple Inc. Reported a loss.", "Apple Inc. Reported a loss."),
+        ("No stop at all", "No stop at all"),
+    ],
+)
+def test_a_first_sentence_ends_where_another_begins(text, first):
+    assert tasks.first_sentence(text) == first
+
+
+def test_a_looping_answer_is_seen_on_its_third_repeat():
+    line = "- Best deals [·](feedora:item/769)\n"
+    assert not tasks.looping("1: a\n" + line * 2)
+    assert tasks.looping("1: a\n" + line * 3)
+    # The line being written doesn't count yet.
+    assert not tasks.looping(line * 2 + line.strip())
+    # Separators and short labels may repeat.
+    assert not tasks.looping("---\na\n---\nb\n---\n**\n**\n**\nSources:\n" * 3)

@@ -349,6 +349,150 @@ class _Chat:
         return output.strip()
 
 
+_NUMBER = regex.compile(
+    r"^[\s>*_#\-\u2022]*(?:\*\*|__)?(?:Number:[ \t]*)?(\d{1,4})(?:\*\*|__)?"
+    r"[ \t]*(:|[.)](?=[ \t]))[ \t]*(?:\*\*|__)?"
+)
+"""A part's start: its number and a colon, after any list mark, bold or
+heading marks and the data's own `Number:` label, or a dot or a bracket and a
+space in an answer that uses no colon (`2.5 million` is no start)."""
+
+_STOP = r"(?<=[.!?\u2026)\]\"\u201d\u00bb\u3002][ \t]*)"
+"""Right after a sentence's end, where a run-together answer's next part may
+start: "Part 2: Secret Wars" is no new part."""
+
+
+def numbered(output: str, asked: Sequence[int]) -> dict[int, str]:
+    """An answer read by its numbers (architecture §12, Checks): a line that
+    starts with an asked number not answered yet starts that number's part,
+    and a run-together line is split where the next asked number follows a
+    sentence's end. A number answered twice keeps its first part; text
+    before the first part goes."""
+    order = list(dict.fromkeys(asked))
+    lines = answer_text(output).splitlines()
+    colons = any(
+        (found := _NUMBER.match(line)) and found[2] == ":" and int(found[1]) in order
+        for line in lines
+    )
+    parts: dict[int, list[str]] = {}
+    current: int | None = None
+
+    def following() -> int | None:
+        return next((n for n in order if n not in parts), None)
+
+    for line in lines:
+        while True:
+            match = _NUMBER.match(line)
+            if match and colons and match[2] != ":":
+                match = None
+            number = int(match[1]) if match else None
+            if match and number in order and number not in parts:
+                current = number
+                parts[current] = []
+                line = line[match.end() :]
+            elif match and number in parts:
+                # Answered twice: the second part is dropped.
+                current = None
+                break
+            nxt = following()
+            cut = None
+            if current is not None and nxt is not None:
+                cut = regex.search(rf"{_STOP}\b{nxt}[ \t]*:[ \t]", line)
+            if cut is None or cut.start() == 0:
+                if current is not None:
+                    parts[current].append(line)
+                break
+            assert current is not None
+            parts[current].append(line[: cut.start()])
+            line = line[cut.start() :]
+    return {n: "\n".join(lines).strip() for n, lines in parts.items() if n in order}
+
+
+_MARKS = regex.compile(
+    r"(?<![\w*])(?:\*\*|__)(?=\S)|(?<=\S)(?:\*\*|__)(?![\w*])"
+    r"|(?<![\w*])\*(?=\S)|(?<=\S)\*(?![\w*])|`"
+)
+_LINE_MARKS = regex.compile(r"^[ \t]*(?:#{1,6}[ \t]+|[-*+\u2022][ \t]+|>[ \t]*)")
+_RULE = regex.compile(r"^[ \t]*(?:[-*_=][ \t]*){3,}$")
+
+
+def plain(text: str) -> str:
+    """Text without Markdown: no bold, emphasis or code marks, no heading,
+    list or quote marks, no rules or links (their text kept); one line a
+    paragraph, blank lines gone."""
+    lines = []
+    for line in text.splitlines():
+        if _RULE.match(line):
+            continue
+        line = _LINE_MARKS.sub("", line)
+        line = _LINK.sub(r"\1", line)
+        line = _MARKS.sub("", line).strip()
+        if line:
+            lines.append(line)
+    return "\n".join(lines)
+
+
+_SENTENCE = regex.compile(
+    r"(?<=[.!?\u2026])\s+(?=[\p{Lu}\p{Lo}\d\"\u201c\u00ab])"
+    r"|(?<=[\u3002\uff01\uff1f])\s*(?=\S)"
+)
+"""Where a sentence ends: after its stop, before a capital, a digit or a
+quote; Chinese and Japanese stops need no space."""
+
+
+_ABBREVIATIONS = frozenset(
+    {
+        *("dr", "mr", "mrs", "ms", "mme", "mlle", "st", "no", "nos", "jr", "sr"),
+        *("inc", "ltd", "co", "corp", "vs", "etc", "prof", "gen", "gov", "sen"),
+        *("rep", "mt", "jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep"),
+        *("sept", "oct", "nov", "dec", "av", "ave", "fig", "cf", "eg", "ie"),
+    }
+)
+"""Words a stop doesn't end a sentence after, without their dots."""
+
+
+def first_sentence(text: str) -> str:
+    """The text's first sentence: up to where a sentence ends and another
+    begins with a capital, a digit or a quote, not after an abbreviation, an
+    initial or a dotted acronym ("Dr. Smith", "J. Doe", "the U.S. Senate")."""
+    for found in _SENTENCE.finditer(text):
+        before = text[: found.start()].rstrip()
+        word = before.split()[-1] if before.split() else ""
+        bare = word.strip("\"'\u201c\u00ab(").rstrip(".").lower()
+        if before.endswith(".") and (
+            bare.replace(".", "") in _ABBREVIATIONS
+            or (len(bare) == 1 and bare.isalpha())
+            or "." in bare
+        ):
+            continue
+        return before.strip()
+    return text.strip()
+
+
+REPEATED_LINES = 3
+"""A call that writes one line this many times is looping, and is stopped."""
+
+LOOP_LINE = 20
+"""The shortest line counted as a repeat."""
+
+
+def looping(text: str) -> bool:
+    """Whether a line of the answer so far comes back `REPEATED_LINES` times:
+    complete lines only, of `LOOP_LINE` characters or more with a letter or a
+    digit, so separators and short labels repeat freely."""
+    lines = [
+        line
+        for line in (part.strip() for part in text.split("\n")[:-1])
+        if len(line) >= LOOP_LINE and _SPOKEN_TEXT.search(line)
+    ]
+    counts: dict[str, int] = {}
+    for line in lines:
+        counts[line] = counts.get(line, 0) + 1
+        if counts[line] >= REPEATED_LINES:
+            return True
+    return False
+
+
 class _Digest:
     name: str = "digest"
     template: str = "digest"
