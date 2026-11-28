@@ -2,6 +2,7 @@ import asyncio
 import json
 import logging
 from datetime import UTC, datetime
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -225,8 +226,15 @@ def test_the_system_page_needs_a_session(run, app, asgi_get, problems):
 
 def test_automatic_summaries_say_until_when_the_daily_limit_holds(run, app, asgi_get):
     async def body(db, headers):
+        loop = app.state.auto_summaries
         before = (await get(app, asgi_get, headers))["auto_summaries"]
-        app.state.auto_summaries.limited_until = datetime(2026, 11, 6, 9, tzinfo=UTC)
+        # A stand-in: the running loop starts each pass by clearing its own
+        # limited_until, which it may do between these two lines.
+        app.state.auto_summaries = SimpleNamespace(
+            paused=None,
+            limited_until=datetime(2026, 11, 6, 9, tzinfo=UTC),
+            skipped=loop.skipped,
+        )
         return before, (await get(app, asgi_get, headers))["auto_summaries"]
 
     before, after = run(body)

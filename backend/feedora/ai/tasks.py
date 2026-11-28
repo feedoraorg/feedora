@@ -57,7 +57,7 @@ Detail = Literal["short", "medium", "long"]
 discussion summary and digest prompts each have a part per level for it, in
 their parts file, asking for the same shape at every level."""
 
-DIGEST_STORIES = 200
+DIGEST_STORIES = 100
 """The most stories a digest holds, the best-ranked: past them, the others are
 left out, so even the biggest leaves room to say something on each."""
 

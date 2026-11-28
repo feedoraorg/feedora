@@ -61,7 +61,7 @@ class Estimate(BaseModel):
     stories: int
     # Of those, the stories written as a brief (every one past the sections,
     # and the sections whose text found no room), and those left out, past
-    # the best 200 or the model's max input tokens.
+    # the best 100 or the model's max input tokens.
     headlines: int
     left_out: int
     # The tokens of its calls, input and expected answer, and their cost in

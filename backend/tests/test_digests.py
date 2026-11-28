@@ -150,10 +150,10 @@ def test_the_selection_keeps_one_unread_article_per_story_in_top_order(run):
     assert budget.sources == ["B"]
 
 
-def test_a_digest_holds_the_best_200_stories_and_counts_the_others(app, run, asgi_get):
+def test_a_digest_holds_the_best_100_stories_and_counts_the_others(app, run, asgi_get):
     async def body(db, headers):
         source = add_source(db, "A")
-        for n in range(1, 206):
+        for n in range(1, 106):
             add_item(db, source, n, seen=ago(2))
         set_up_model(app, answering())
         found = select(db, 1, None, 1, NOW)
@@ -161,9 +161,9 @@ def test_a_digest_holds_the_best_200_stories_and_counts_the_others(app, run, asg
         return found, estimate
 
     found, (status, estimate) = run(body)
-    assert (len(found.stories), found.found) == (200, 205)
+    assert (len(found.stories), found.found) == (100, 105)
     assert status == 200
-    assert (estimate["stories"], estimate["left_out"]) == (205, 5)
+    assert (estimate["stories"], estimate["left_out"]) == (105, 5)
 
 
 def test_the_days_count_by_the_date_rows_show_not_the_arrival(run):
