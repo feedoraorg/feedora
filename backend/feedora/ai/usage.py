@@ -30,6 +30,8 @@ KINDS: dict[str, ModelKind] = {
     # (architecture §12).
     "digest": "text",
     "audio_script": "text",
+    # An older audio script's calls on its briefs.
+    "audio_briefs": "text",
 }
 """Each task's model setting, in the order of the tasks. Speech counts
 characters as its input tokens."""

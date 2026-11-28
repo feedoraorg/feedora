@@ -11,7 +11,6 @@ from feedora.ai.tasks import (
     DIGEST_SECTIONS,
     DISCUSSION_SUMMARY,
     FEED_DISCOVERY,
-    SCRIPT_BRIEFS,
     SCRIPT_SECTIONS,
     SCRIPT_THEMES,
     SUMMARY,
@@ -20,7 +19,6 @@ from feedora.ai.tasks import (
     Headline,
     Language,
     Numbered,
-    SpokenBrief,
     SpokenSection,
     StoryArticle,
     answer_text,
@@ -112,21 +110,9 @@ def _script_sections(greeting=3):
     )
 
 
-def _script_briefs(lead_in=True, sign_off=True):
-    return SCRIPT_BRIEFS.prompt(
-        briefs=[SpokenBrief(2, "Le budget est voté.")],
-        lead_in=lead_in,
-        sign_off=sign_off,
-        words=15,
-        language=FRENCH,
-        extra_instructions="",
-        max_input_tokens=32_000,
-    )
-
-
 def _script_themes():
     return SCRIPT_THEMES.prompt(
-        briefs=[SpokenBrief(3, "Il pleut.")],
+        items=["Le budget est voté."],
         language=FRENCH,
         extra_instructions="",
         max_input_tokens=32_000,
@@ -155,7 +141,6 @@ def _discovery():
 PROMPTS = {
     "feed_discovery": _discovery,
     "audio_sections": _script_sections,
-    "audio_briefs": _script_briefs,
     "audio_themes": _script_themes,
     "topic_suggestions": _suggestions,
     "summary": _summary,
@@ -184,7 +169,6 @@ def test_every_parts_file_has_a_task_or_is_shared():
     names = {path.stem for path in (prompts.PROMPTS_DIR / "parts").glob("*.md")}
     templates = {task.template for task in tasks.TASKS}
     assert names == templates - {"audio_sections"} - {
-        "audio_briefs",
         "audio_themes",
         "digest_opening",
         "digest_sections",
@@ -596,7 +580,6 @@ def test_each_task_names_its_model_and_built_in_settings():
         "digest_sections": "text",
         "digest_briefs": "text",
         "audio_sections": "text",
-        "audio_briefs": "text",
         "audio_themes": "text",
         "topic_suggestions": "text",
         "feed_discovery": "discovery",

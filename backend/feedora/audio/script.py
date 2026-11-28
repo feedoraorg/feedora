@@ -1,7 +1,6 @@
-"""A narration script's plan and calls (architecture §12, Audio digest): the
-stored digest read back as its opening, sections and briefs, the words each
-gets within 20 minutes at the voice's pace, and the batches of the calls that
-say them."""
+"""A narration script's calls (architecture §12, Audio digest): the stored
+digest read back as its opening, sections and briefs, and the calls that say
+the top of it: its best sections one by one, then the rest's themes."""
 
 import asyncio
 import json
@@ -16,8 +15,6 @@ from feedora.ai.calls import call
 from feedora.ai.client import Client, ProviderError, Target, Usage, summed
 from feedora.ai.models import ModelSetting
 from feedora.ai.tasks import (
-    SCRIPT_BRIEF_BATCH,
-    SCRIPT_BRIEFS,
     SCRIPT_SECTION_BATCH,
     SCRIPT_SECTIONS,
     SCRIPT_THEMES,
@@ -27,42 +24,21 @@ from feedora.ai.tasks import (
     LimitTooSmall,
     LlmTask,
     Prompt,
-    SpokenBrief,
     SpokenSection,
-    Tagged,
     answer_text,
     looping,
     spoken,
     spoken_digest,
-    spoken_words,
 )
 
-SCRIPT_MINUTES = 20
-"""How long a script is planned to read at the voice's pace."""
-
-SCRIPT_SLACK = 0.1
-"""How far past its plan a script may run (22 minutes) before it loses theme
-sentences: sections often run a little long. Nothing else is ever cut, so
-sections and briefs far over their plan still pass it."""
-
-FIRST_PACE = 120
-"""Words a minute until a voice's own pace is learned."""
+AUDIO_SECTIONS = 10
+"""The sections said one by one: the digest's best."""
 
 FRAME_WORDS = 100
-"""The script's words for its greeting, its lead-in to the briefs and its
-sign-off."""
+"""The script's words for its greeting and its sign-off."""
 
-SECTION_SHARE = 2 / 3
-"""The most of the room the sections take, so the briefs keep some."""
-
-SECTION_MIN_WORDS = 30
-"""The least a section is given aloud."""
-
-BRIEF_SPOKEN_WORDS = 15
-"""About what a brief said in full is given: one spoken sentence."""
-
-THEME_WORDS = 200
-"""The words kept for the briefs summed up by theme."""
+THEME_WORDS = 125
+"""The words of the paragraph on the stories not read out."""
 
 
 @dataclass(frozen=True)
@@ -143,63 +119,30 @@ def read_digest(text: str) -> DigestParts:
 
 
 @dataclass(frozen=True)
-class ScriptPlan:
-    """Each part's spoken share within `words`."""
-
-    words: int
-    """The most the script says: `SCRIPT_MINUTES` at the voice's pace."""
-    sections: int
-    section_words: int
-    full: int
-    """The best briefs, said in full."""
-    themed: int
-    """The other briefs, summed up by theme."""
-
-    @property
-    def planned(self) -> int:
-        """About how long the script is."""
-        themes = THEME_WORDS if self.themed else 0
-        full = self.full * BRIEF_SPOKEN_WORDS
-        return FRAME_WORDS + self.sections * self.section_words + full + themes
-
-
-def script_plan(
-    sections: int, briefs: int, detail: Detail, pace: float = FIRST_PACE
-) -> ScriptPlan:
-    """The sections at the detail level's words, fewer when they'd take more
-    than `SECTION_SHARE` of the room (at least `SECTION_MIN_WORDS`); then the
-    best briefs at `BRIEF_SPOKEN_WORDS` each, as many as fit while
-    `THEME_WORDS` are kept for the others, when any are left."""
-    words = round(SCRIPT_MINUTES * pace)
-    room = words - FRAME_WORDS
-    section = SECTION_WORDS[detail]
-    share = int(room * SECTION_SHARE)
-    if sections and sections * section > share:
-        section = max(SECTION_MIN_WORDS, share // sections)
-    rest = room - sections * section
-    full = briefs
-    if briefs * BRIEF_SPOKEN_WORDS > rest:
-        full = max(0, min(briefs, (rest - THEME_WORDS) // BRIEF_SPOKEN_WORDS))
-    return ScriptPlan(words, sections, section, full, briefs - full)
-
-
-@dataclass(frozen=True)
 class ScriptCall:
-    kind: Literal["sections", "briefs", "themes"]
+    kind: Literal["sections", "themes"]
     numbers: tuple[int, ...]
-    """The numbers it says: sections from 1, then the briefs said in full;
-    none for the themes."""
+    """The sections it says, from 1; none for the themes."""
     prompt: Prompt
 
 
 @dataclass(frozen=True)
 class ScriptCalls:
-    plan: ScriptPlan
     parts: DigestParts
     sections: tuple[SpokenSection, ...]
-    full: tuple[SpokenBrief, ...]
-    themed: tuple[SpokenBrief, ...]
+    """The sections said one by one."""
+    rest: tuple[str, ...]
+    """The stories not read out: the other sections' headings, then the
+    briefs."""
+    section_words: int
+    """The words each section is given: its detail level's."""
     calls: tuple[ScriptCall, ...]
+
+    @property
+    def words(self) -> int:
+        """About how long the script is."""
+        themes = THEME_WORDS if self.rest else 0
+        return FRAME_WORDS + len(self.sections) * self.section_words + themes
 
     @property
     def tokens(self) -> int:
@@ -212,18 +155,16 @@ def script_calls(
     sites: dict[int, str],
     *,
     detail: Detail,
-    pace: float,
     language: Language,
     extra_instructions: str,
     max_input_tokens: int,
 ) -> ScriptCalls:
-    """The calls that say the digest's parts within its plan: its sections
-    in batches of `SCRIPT_SECTION_BATCH`, the first with the greeting; the
-    briefs said in full in batches of `SCRIPT_BRIEF_BATCH`, the first with
-    the lead-in, the last with the sign-off when none are summed up; then one
-    call on the others, with the sign-off. `sites` names the site of each
-    article a section links."""
-    plan = script_plan(len(parts.sections), len(parts.briefs), detail, pace)
+    """The calls that say the top of the digest: its first `AUDIO_SECTIONS`
+    sections in batches of `SCRIPT_SECTION_BATCH`, the first with the
+    greeting; then one call on the rest's themes, with the sign-off, or with
+    nothing left the last section batch signs off. `sites` names the site of
+    each article a section links."""
+    section_words = SECTION_WORDS[detail]
     sections = tuple(
         SpokenSection(
             n,
@@ -231,32 +172,20 @@ def script_calls(
             section.text,
             None if section.item_id is None else sites.get(section.item_id),
         )
-        for n, section in enumerate(parts.sections, 1)
+        for n, section in enumerate(parts.sections[:AUDIO_SECTIONS], 1)
     )
-    first = len(sections) + 1
-    briefs = [SpokenBrief(n, brief.text) for n, brief in enumerate(parts.briefs, first)]
-    full, themed = tuple(briefs[: plan.full]), tuple(briefs[plan.full :])
+    rest = tuple(s.heading for s in parts.sections[AUDIO_SECTIONS:] if s.heading)
+    rest += tuple(brief.text for brief in parts.briefs)
+    stories = len(parts.sections) + len(parts.briefs)
 
     def section_prompt(chunk: Sequence[SpokenSection]) -> Prompt:
-        # The greeting is told the whole digest's count, not its batch's.
-        greeting = len(sections) + len(briefs) if chunk[0] is sections[0] else None
         return SCRIPT_SECTIONS.prompt(
             sections=chunk,
-            greeting=greeting,
-            # No brief follows: the last section batch signs off.
-            sign_off=chunk[-1] is sections[-1] and not briefs,
-            words=plan.section_words,
-            language=language,
-            extra_instructions=extra_instructions,
-            max_input_tokens=max_input_tokens,
-        )
-
-    def brief_prompt(chunk: Sequence[SpokenBrief]) -> Prompt:
-        return SCRIPT_BRIEFS.prompt(
-            briefs=chunk,
-            lead_in=chunk[0] is full[0],
-            sign_off=chunk[-1] is full[-1] and not themed,
-            words=BRIEF_SPOKEN_WORDS,
+            # The greeting is told the whole digest's count, not its batch's.
+            greeting=stories if chunk[0] is sections[0] else None,
+            # Nothing left for the themes: the last section batch signs off.
+            sign_off=chunk[-1] is sections[-1] and not rest,
+            words=section_words,
             language=language,
             extra_instructions=extra_instructions,
             max_input_tokens=max_input_tokens,
@@ -266,24 +195,15 @@ def script_calls(
         ScriptCall("sections", tuple(s.number for s in chunk), built)
         for chunk, built in _batches(sections, SCRIPT_SECTION_BATCH, section_prompt)
     ]
-    calls += [
-        ScriptCall("briefs", tuple(b.number for b in chunk), built)
-        for chunk, built in _batches(full, SCRIPT_BRIEF_BATCH, brief_prompt)
-    ]
-    if themed:
-        calls.append(
-            ScriptCall(
-                "themes",
-                (),
-                SCRIPT_THEMES.prompt(
-                    briefs=themed,
-                    language=language,
-                    extra_instructions=extra_instructions,
-                    max_input_tokens=max_input_tokens,
-                ),
-            )
+    if rest:
+        themes = SCRIPT_THEMES.prompt(
+            items=rest,
+            language=language,
+            extra_instructions=extra_instructions,
+            max_input_tokens=max_input_tokens,
         )
-    return ScriptCalls(plan, parts, sections, full, themed, tuple(calls))
+        calls.append(ScriptCall("themes", (), themes))
+    return ScriptCalls(parts, sections, rest, section_words, tuple(calls))
 
 
 def _batches[T](
@@ -331,9 +251,8 @@ async def write_script(
     check: Callable[[], None],
 ) -> Script:
     """The script, its calls at most `SCRIPT_CALLS` at once and `check`ed
-    before each: every section and full brief said once, the missing ones
-    asked once more, then read from the digest's own text; joined in order
-    within the plan's words."""
+    before each: every section said once, the missing ones asked once more,
+    then read from the digest's own text; joined in order."""
     writer = _Script(client, db, target, planned, check)
     writer.common = {
         "language": language,
@@ -357,7 +276,7 @@ class _Script:
         self.gate = asyncio.Semaphore(SCRIPT_CALLS)
         self.usages: list[Usage] = []
         self.whole = True
-        # The last section batch's, when no brief follows.
+        # The last section batch's, when nothing is left for the themes.
         self.sign_off: str | None = None
         self.common: dict = {}
 
@@ -371,24 +290,17 @@ class _Script:
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
         said: dict[int, str] = {}
-        paragraphs: list[tuple[str, tuple[int, ...]]] = []
         themes: tuple[str, ...] = ()
-        lead_in = sign_off = None
+        sign_off = None
         for result in results:
-            if isinstance(result, Tagged):
-                paragraphs.extend(result.paragraphs)
-                lead_in = lead_in or result.lead_in
-                sign_off = result.sign_off or sign_off
-            elif isinstance(result, dict):
+            if isinstance(result, dict):
                 said.update(result)
             else:
                 themes, sign_off = result[0], result[1] or sign_off
         # Without its own, the digest's opening greets the listener.
         greeting = said.pop(0, None) or planned.parts.opening or None
         sign_off = sign_off or self.sign_off
-        text = _joined(
-            planned, greeting, said, lead_in, paragraphs, list(themes), sign_off
-        )
+        text = _joined(planned, greeting, said, themes, sign_off)
         if not text:
             raise ProviderError("ai_bad_response", "The model wrote no script.")
         return Script(text, summed(self.usages), self.whole)
@@ -412,89 +324,57 @@ class _Script:
 
     async def _call(
         self, planned: ScriptCall
-    ) -> dict[int, str] | Tagged | tuple[tuple[str, ...], str | None]:
-        """The call's answers, the numbers it left out asked once more."""
+    ) -> dict[int, str] | tuple[tuple[str, ...], str | None]:
+        """The call's answers, the sections it left out asked once more."""
         if planned.kind == "themes":
-            return SCRIPT_THEMES.answers(
+            themes = SCRIPT_THEMES.answers(
                 await self._ask(SCRIPT_THEMES, planned.prompt.text)
             )
-        if planned.kind == "sections":
-            asked = list(planned.numbers)
-            if asked[0] == 1:
-                asked.insert(0, 0)
-            answer = await self._ask(SCRIPT_SECTIONS, planned.prompt.text)
-            found = SCRIPT_SECTIONS.answers(answer, asked)
-            self.sign_off = SCRIPT_SECTIONS.sign_off(answer) or self.sign_off
-            missing = [n for n in planned.numbers if n not in found]
-            if missing:
+            if not all(themes):
+                # No theme or no sign-off: not as planned, so not learned from.
                 self.whole = False
-                by_number = {s.number: s for s in self.planned.sections}
-                retry = SCRIPT_SECTIONS.prompt(
-                    sections=[by_number[n] for n in missing],
-                    greeting=None,
-                    sign_off=False,
-                    words=self.planned.plan.section_words,
-                    **self.common,
-                )
-                again = SCRIPT_SECTIONS.answers(
-                    await self._ask(SCRIPT_SECTIONS, retry.text), missing
-                )
-                found.update(again)
-            return found
-        first = await self._ask(SCRIPT_BRIEFS, planned.prompt.text)
-        tagged = SCRIPT_BRIEFS.answers(first, planned.numbers)
-        covered = {n for _, numbers in tagged.paragraphs for n in numbers}
-        missing = [n for n in planned.numbers if n not in covered]
-        if not missing:
-            return tagged
-        self.whole = False
-        by_number = {b.number: b for b in self.planned.full}
-        retry = SCRIPT_BRIEFS.prompt(
-            briefs=[by_number[n] for n in missing],
-            lead_in=False,
-            sign_off=False,
-            words=BRIEF_SPOKEN_WORDS,
-            **self.common,
-        )
-        again = SCRIPT_BRIEFS.answers(
-            await self._ask(SCRIPT_BRIEFS, retry.text), missing
-        )
-        return Tagged(
-            tagged.paragraphs + again.paragraphs, tagged.lead_in, tagged.sign_off
-        )
+            return themes
+        asked = list(planned.numbers)
+        if asked[0] == 1:
+            asked.insert(0, 0)
+        answer = await self._ask(SCRIPT_SECTIONS, planned.prompt.text)
+        found = SCRIPT_SECTIONS.answers(answer, asked)
+        self.sign_off = SCRIPT_SECTIONS.sign_off(answer) or self.sign_off
+        missing = [n for n in planned.numbers if n not in found]
+        if missing:
+            self.whole = False
+            by_number = {s.number: s for s in self.planned.sections}
+            retry = SCRIPT_SECTIONS.prompt(
+                sections=[by_number[n] for n in missing],
+                greeting=None,
+                sign_off=False,
+                words=self.planned.section_words,
+                **self.common,
+            )
+            again = SCRIPT_SECTIONS.answers(
+                await self._ask(SCRIPT_SECTIONS, retry.text), missing
+            )
+            found.update(again)
+        return found
 
 
 def _joined(
     planned: ScriptCalls,
     greeting: str | None,
     said: dict[int, str],
-    lead_in: str | None,
-    paragraphs: list[tuple[str, tuple[int, ...]]],
-    themes: list[str],
+    themes: Sequence[str],
     sign_off: str | None,
 ) -> str:
-    """The script in order: greeting, sections, lead-in, briefs, themes,
-    sign-off; a section or full brief never said reads the digest's own text.
-    Past the plan's words and its slack, theme sentences go, from the last;
-    never a section, a full brief or the sign-off."""
+    """The script in order: greeting, sections, the rest's themes as one
+    paragraph, sign-off; a section never said reads the digest's own text.
+    Nothing is dropped, however long it runs."""
     sections = [
         said.get(s.number) or s.text
         for s in planned.sections
         if said.get(s.number) or s.text
     ]
-    covered = {n for _, numbers in paragraphs for n in numbers}
-    briefs = [text for text, _ in paragraphs]
-    briefs += [b.text for b in planned.full if b.number not in covered]
-    head = [p for p in (greeting, *sections, lead_in if briefs else None) if p]
-    tail = [sign_off] if sign_off else []
-
-    def words() -> int:
-        return sum(spoken_words(p) for p in (*head, *briefs, *themes, *tail))
-
-    most = planned.plan.words * (1 + SCRIPT_SLACK)
-    while themes and words() > most:
-        themes.pop()
-    return "\n\n".join([*head, *briefs, *themes, *tail])
+    paragraphs = [greeting, *sections, " ".join(themes), sign_off]
+    return "\n\n".join(p for p in paragraphs if p)
 
 
 def spoken_site(title: str | None) -> str:
@@ -520,7 +400,6 @@ def planned_script(
     detail: Detail,
     language: Language,
     setting: ModelSetting,
-    pace: float = FIRST_PACE,
 ) -> ScriptCalls:
     """The stored digest's script calls, each section's site read from the
     database: the first source of the article it links, as said aloud."""
@@ -543,7 +422,6 @@ def planned_script(
         parts,
         sites,
         detail=detail,
-        pace=pace,
         language=language,
         extra_instructions=setting.extra_instructions,
         max_input_tokens=setting.max_input_tokens,

@@ -123,9 +123,8 @@ async def estimate_audio(
         detail=detail,
         language=output_language(db, session.user_id),
         setting=script,
-        pace=words_a_minute,
     )
-    words = planned.plan.planned
+    words = planned.words
     answer = expected(db, script, OUTPUT_TASK, words)
     cost = None
     if None not in (script.price_in, answer.cost, speech_price):

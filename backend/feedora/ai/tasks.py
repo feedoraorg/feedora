@@ -711,11 +711,8 @@ def spoken_words(text: str) -> int:
 SCRIPT_SECTION_BATCH = 5
 """The most sections one script call says."""
 
-SCRIPT_BRIEF_BATCH = 60
-"""The most briefs one script call says in full."""
-
-THEME_SENTENCES = 8
-"""The most sentences the other briefs are summed up in."""
+THEME_SENTENCES = 5
+"""The most sentences the stories not read out are summed up in."""
 
 THEME_SENTENCE_WORDS = 25
 """About how long one of those sentences is."""
@@ -730,25 +727,6 @@ class SpokenSection:
     heading: str
     text: str
     site: str | None
-
-
-@dataclass(frozen=True)
-class SpokenBrief:
-    """A brief as its script call reads it: its number and the digest's line,
-    its sentence or its title."""
-
-    number: int
-    text: str
-
-
-@dataclass(frozen=True)
-class Tagged:
-    """A brief batch's answer: its paragraphs with the numbers each covers,
-    its lead-in (`[0]`) and its sign-off (`[end]`), when asked."""
-
-    paragraphs: tuple[tuple[str, tuple[int, ...]], ...]
-    lead_in: str | None
-    sign_off: str | None
 
 
 _TAG_BODY = r"\[\s*(end|\d{1,4}(?:\s*,\s*\d{1,4})*)\s*\]"
@@ -814,7 +792,7 @@ class _ScriptSections:
     ) -> Prompt:
         """The sections to say, each about `words` words; with `greeting`, the
         digest's count of stories, part 0 greets the listener too, and with
-        `sign_off` (no brief follows) a last line signs off. Raises
+        `sign_off` (nothing left for the themes) a last line signs off. Raises
         `LimitTooSmall` when they don't fit; the caller then sends fewer."""
         variables = {
             "language": language.described(),
@@ -857,103 +835,24 @@ class _ScriptSections:
         return found
 
 
-class _ScriptBriefs:
-    name: str = "audio_briefs"
-    template: str = "audio_briefs"
-    model: ModelKind = "text"
-    # Sixty briefs in a few paragraphs, with room for a reasoning model's
-    # thinking.
-    max_output_tokens: int = 6_000
-
-    def prompt(
-        self,
-        *,
-        briefs: Sequence[SpokenBrief],
-        lead_in: bool,
-        sign_off: bool,
-        words: int,
-        language: Language,
-        extra_instructions: str,
-        max_input_tokens: int,
-    ) -> Prompt:
-        """The briefs to say in full, each about `words` words, by theme; the
-        first batch leads in, the last signs off when no theme call
-        follows."""
-        variables = {
-            "language": language.described(),
-            "extra_instructions": extra_instructions,
-            "words": str(words),
-            "lead_in": prompts.part("audio", "lead_in") + " " if lead_in else "",
-            "sign_off": prompts.part("audio", "sign_off") + " " if sign_off else "",
-        }
-        empty = prompts.render(self.template, items="", **variables)
-        items = _spoken_items([f"{brief.number}: {brief.text}" for brief in briefs])
-        if estimate_tokens(items) > _room(self, max_input_tokens, empty):
-            raise LimitTooSmall("stories")
-        text = prompts.render(self.template, items=items, **variables)
-        return Prompt(text, estimate_tokens(text), shortened=False)
-
-    def parse(self, output: str) -> str:
-        return output.strip()
-
-    def answers(self, output: str, asked: Sequence[int]) -> Tagged:
-        """The paragraphs whose tag names an asked number not said before,
-        tagged with those; the lead-in and sign-off lines. A tag on a line of
-        its own closes the paragraph before it, and text after a tag starts a
-        new one; an untagged paragraph, or one saying only numbers already
-        said, is left out. A paragraph that also names a story said before is
-        kept: the story is then heard twice rather than one lost."""
-        wanted = set(asked)
-        said: set[int] = set()
-        paragraphs: list[tuple[str, tuple[int, ...]]] = []
-        lead_in = sign_off = None
-        pending: list[str] = []
-        before: list[str] = []
-        for line in _tag_lines(output):
-            found = _TAG.search(line)
-            if found is None:
-                if line.strip():
-                    pending.append(line)
-                elif pending:
-                    before, pending = pending, []
-                continue
-            if not pending and not _TAG.sub("", line).strip():
-                pending = before  # a tag on its own line, after a blank one
-            text = spoken("\n".join([*pending, line]))
-            pending, before = [], []
-            if not text:
-                continue
-            if found[1].lower() == "end":
-                sign_off = text
-                continue
-            numbers = [int(n) for n in found[1].split(",")]
-            if numbers == [0]:
-                lead_in = text
-                continue
-            new = tuple(n for n in dict.fromkeys(numbers) if n in wanted - said)
-            if new:
-                said.update(new)
-                paragraphs.append((" ".join(text.split("\n\n")), new))
-        return Tagged(tuple(paragraphs), lead_in, sign_off)
-
-
 class _ScriptThemes:
     name: str = "audio_themes"
     template: str = "audio_themes"
     model: ModelKind = "text"
-    # Eight sentences and a sign-off, with room for a reasoning model's
+    # Five sentences and a sign-off, with room for a reasoning model's
     # thinking.
     max_output_tokens: int = 3_000
 
     def prompt(
         self,
         *,
-        briefs: Sequence[SpokenBrief],
+        items: Sequence[str],
         language: Language,
         extra_instructions: str,
         max_input_tokens: int,
     ) -> Prompt:
-        """The other briefs' lines, as many as fit, to sum up by theme."""
+        """The lines of the stories not read out (the other sections'
+        headings, then the briefs), as many as fit, to sum up by theme."""
         variables = {
             "language": language.described(),
             "extra_instructions": extra_instructions,
@@ -963,8 +862,8 @@ class _ScriptThemes:
         empty = prompts.render(self.template, items="", count="", **variables)
         left = _room(self, max_input_tokens, empty)
         lines = []
-        for brief in briefs:
-            line = _spoken_items([brief.text])
+        for item in items:
+            line = _spoken_items([item])
             if estimate_tokens(line) > left:
                 break
             lines.append(line)
@@ -974,7 +873,7 @@ class _ScriptThemes:
         text = prompts.render(
             self.template, items="".join(lines), count=str(len(lines)), **variables
         )
-        return Prompt(text, estimate_tokens(text), len(lines) < len(briefs))
+        return Prompt(text, estimate_tokens(text), len(lines) < len(items))
 
     def parse(self, output: str) -> str:
         return output.strip()
@@ -1479,7 +1378,6 @@ DIGEST_OPENING = _DigestOpening()
 DIGEST_SECTIONS = _DigestSections()
 DIGEST_BRIEFS = _DigestBriefs()
 SCRIPT_SECTIONS = _ScriptSections()
-SCRIPT_BRIEFS = _ScriptBriefs()
 SCRIPT_THEMES = _ScriptThemes()
 TOPIC_SUGGESTIONS = _TopicSuggestions()
 FEED_DISCOVERY = _FeedDiscovery()
@@ -1491,7 +1389,6 @@ TASKS: tuple[LlmTask, ...] = (
     DIGEST_SECTIONS,
     DIGEST_BRIEFS,
     SCRIPT_SECTIONS,
-    SCRIPT_BRIEFS,
     SCRIPT_THEMES,
     TOPIC_SUGGESTIONS,
     FEED_DISCOVERY,

@@ -261,7 +261,7 @@ def test_starting_needs_both_models_and_a_voice(app, run, asgi_get):
     assert status is None
 
 
-def test_the_estimate_counts_the_planned_script_and_its_speech(app, run, asgi_get):
+def test_the_estimate_counts_the_top_of_the_digest_and_its_speech(app, run, asgi_get):
     async def body(db, headers):
         set_up(app, Provider())
         sections = "\n\n".join(
@@ -279,17 +279,18 @@ def test_the_estimate_counts_the_planned_script_and_its_speech(app, run, asgi_ge
         ]
 
     big, small = run(body)
-    # Within 20 minutes at 120 words a minute: 2,400 words.
-    assert big["seconds"] == 20 * 60
+    # 10 sections at 90 words, the rest's themes and the frame make 1,125
+    # words, at 120 a minute.
+    assert big["seconds"] == 1_125 / 120 * 60
     # The answer at 4 tokens a word and 1.6 a million, its speech at 6
     # characters a word and 15 a million, and the prompts on top.
-    least = 2_400 * 4 * 1.6 / 1e6 + 2_400 * 6 * 15 / 1e6
+    least = 1_125 * 4 * 1.6 / 1e6 + 1_125 * 6 * 15 / 1e6
     assert least < big["cost"] < least + 0.01
     # One Medium section and the frame: 190 words.
     assert small["seconds"] == 190 / 120 * 60
 
 
-def test_the_estimate_plans_at_the_voice_learned_pace(app, run, asgi_get):
+def test_the_estimate_reads_at_the_voice_learned_pace(app, run, asgi_get):
     async def body(db, headers):
         set_up(app, Provider())
         target, _ = read_target(db, app.state.secrets, "speech")
@@ -565,8 +566,8 @@ def test_a_pcm_only_speech_model_makes_a_wav_digest(app, run, asgi_get):
 
 
 def narrator(seen, skip=()):
-    """A model that answers each script call by its numbers, leaving out the
-    numbers in `skip` the first time they are asked."""
+    """A model that answers each section call by its numbers, leaving out the
+    numbers in `skip` the first time they are asked, and the themes call."""
 
     def answer(content):
         _, tag, items = content.rpartition("<items>")
@@ -582,13 +583,9 @@ def narrator(seen, skip=()):
             if '"[end]"' in content:
                 parts.append("Bonne nuit. [end]")
             return "\n\n".join(parts)
-        if "Say each news item" in content:
-            lines = ["On passe aux brèves. [0]"] if '"[0]"' in content else []
-            lines += [f"Brève {n} dite. [{n}]" for n in fresh]
-            if 'ending with "[end]"' in content:
-                lines.append("À demain. [end]")
-            return "\n\n".join(lines)
-        return "Un thème.\nUn autre thème.\nBonne soirée. [end]"
+        if "Sum up" in content:
+            return "Aussi au menu, un thème.\nUn autre thème.\nBonne soirée. [end]"
+        raise AssertionError(content)
 
     def handler(request):
         if request.url.path.endswith("/chat/completions"):
@@ -618,11 +615,11 @@ def a_digest(sections, briefs):
     return "\n\n".join(parts)
 
 
-def test_a_script_is_said_in_order_each_story_once(app, run, asgi_get):
+def test_a_script_is_said_in_order_each_section_once(app, run, asgi_get):
     seen = []
 
     async def body(db, headers):
-        set_up(app, narrator(seen, skip=(2, 5)))
+        set_up(app, narrator(seen, skip=(2,)))
         digest_id = add_digest(db, text=a_digest(2, 3))
         await call(app, asgi_get, headers, f"/api/digests/{digest_id}/audio", "POST")
         await made(db, digest_id)
@@ -635,21 +632,47 @@ def test_a_script_is_said_in_order_each_story_once(app, run, asgi_get):
         "Bonjour, voici le journal.",
         "Section 1 dite.",
         "Section 2 dite.",
-        "On passe aux brèves.",
-        "Brève 3 dite.",
-        "Brève 4 dite.",
-        "Brève 5 dite.",
-        "À demain.",
+        "Aussi au menu, un thème. Un autre thème.",
+        "Bonne soirée.",
     ]
-    # Section 2 and brief 5 were asked once more; nothing learned from that.
-    assert rows.count("audio_sections") == 2 and rows.count("audio_briefs") == 2
+    # Section 2 was asked once more; nothing learned from that.
+    assert rows.count("audio_sections") == 2 and rows.count("audio_themes") == 1
     assert ratios == (0,)
 
 
-def test_the_other_briefs_are_summed_up_by_theme_within_20_minutes(app, run, asgi_get):
+def test_a_themes_answer_without_a_sign_off_is_not_learned_from(app, run, asgi_get):
+    def provider(request):
+        if request.url.path.endswith("/chat/completions"):
+            content = json.loads(request.content)["messages"][0]["content"]
+            if "Sum up" in content:
+                usage = {"prompt_tokens": 500, "completion_tokens": 400}
+                return httpx2.Response(
+                    200,
+                    content=chunks("Aussi au menu, un thème.", usage),
+                    headers={"Content-Type": "text/event-stream"},
+                )
+        return narrator([])(request)
+
+    async def body(db, headers):
+        set_up(app, provider)
+        digest_id = add_digest(db, text=a_digest(2, 3))
+        await call(app, asgi_get, headers, f"/api/digests/{digest_id}/audio", "POST")
+        await made(db, digest_id)
+        [script] = db.execute("SELECT script FROM digests").fetchone()
+        ratios = db.execute("SELECT count(*) FROM output_ratios").fetchone()
+        return script, ratios
+
+    script, ratios = run(body)
+    assert script.endswith("Section 2 dite.\n\nAussi au menu, un thème.")
+    assert ratios == (0,)
+
+
+def test_a_big_digest_says_its_ten_best_sections_then_the_rest_s_themes(
+    app, run, asgi_get
+):
     async def body(db, headers):
         set_up(app, narrator([]))
-        digest_id = add_digest(db, text=a_digest(10, 200))
+        digest_id = add_digest(db, text=a_digest(40, 60))
         await call(app, asgi_get, headers, f"/api/digests/{digest_id}/audio", "POST")
         await made(db, digest_id)
         [script] = db.execute("SELECT script FROM digests").fetchone()
@@ -658,11 +681,14 @@ def test_the_other_briefs_are_summed_up_by_theme_within_20_minutes(app, run, asg
 
     script, rows, ratios = run(body)
     paragraphs = script.split("\n\n")
-    # 10 sections at 90 words leave 1,400: 80 briefs in full, 120 by theme.
-    assert paragraphs[11] == "On passe aux brèves."
-    assert paragraphs[12] == "Brève 11 dite." and paragraphs[91] == "Brève 90 dite."
-    assert paragraphs[92:] == ["Un thème.", "Un autre thème.", "Bonne soirée."]
-    assert rows.count("audio_themes") == 1
+    assert paragraphs[1] == "Section 1 dite." and paragraphs[10] == "Section 10 dite."
+    assert paragraphs[11:] == [
+        "Aussi au menu, un thème. Un autre thème.",
+        "Bonne soirée.",
+    ]
+    assert [r for r in rows if r != "speech"] == ["audio_sections"] * 2 + [
+        "audio_themes"
+    ]
     # Each call answered as planned: the ratio is learned for the script.
     [(task, ratio)] = ratios
     assert task == "audio_script" and 1 <= ratio <= 10
@@ -709,7 +735,7 @@ def test_a_failed_script_call_fails_the_job_and_speaks_nothing(app, run, asgi_ge
     def provider(request):
         if request.url.path.endswith("/chat/completions"):
             content = json.loads(request.content)["messages"][0]["content"]
-            if "Say each news item" in content:
+            if "Sum up" in content:
                 return httpx2.Response(500, json={"error": {"message": "down"}})
         else:
             spoken.append(request)

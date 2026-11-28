@@ -111,6 +111,15 @@ def test_both_summaries_add_up_under_text_generation(run):
     assert chat == zero("chat")
 
 
+def test_an_older_audio_script_s_brief_call_still_counts_under_text(run):
+    async def body(db, headers):
+        record(db, "audio_briefs", datetime(2026, 11, 2, tzinfo=UTC), cost=0.01)
+        return monthly_usage(db, PARIS, NOW)
+
+    text, *_ = run(body).months[0].models
+    assert (text.calls, text.cost) == (1, 0.01)
+
+
 def test_chat_counts_under_chat_even_when_it_is_same_as_text(run):
     async def body(db, headers):
         # No chat model row: chat runs on Text generation's model.
@@ -165,7 +174,7 @@ def test_prompt_versions_follow_each_model_s_extra_instructions(run, app, asgi_g
         ),
         *(
             {"task": task, "hash": prompt_hash(task, "Be brief.")}
-            for task in ("audio_sections", "audio_briefs", "audio_themes")
+            for task in ("audio_sections", "audio_themes")
         ),
         {
             "task": "topic_suggestions",

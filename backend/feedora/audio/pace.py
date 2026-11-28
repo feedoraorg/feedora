@@ -1,16 +1,18 @@
 """A voice's speaking pace, learned from the audio digests it reads
-(architecture §12, Pace), so a script's plan and its estimate fit 20 minutes
-for that voice."""
+(architecture §12, Pace), so an audio digest's estimated length fits that
+voice."""
 
 import sqlite3
 from datetime import UTC, datetime
 
 from feedora.ai.client import Target
-from feedora.audio.script import FIRST_PACE
 from feedora.core.db import db_time
 
+FIRST_PACE = 120
+"""Words a minute until a voice's own pace is learned."""
+
 PACES = (80.0, 200.0)
-"""The bounds of a learned pace: an odd file never plans a script far too
+"""The bounds of a learned pace: an odd file never makes an estimate far too
 short or too long."""
 
 
