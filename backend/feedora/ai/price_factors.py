@@ -1,8 +1,9 @@
 """How much more (or less) a model's calls cost than its stored prices say,
-learned per provider and model from the last digest or audio script whose
-provider reported its cost (the `price_factors` table, architecture §12,
-Estimate): a router can send a call to a provider dearer than the one price
-it lists."""
+learned per provider and model from the digests and audio scripts whose
+provider reported their cost: the ratio of the running totals of what was
+billed and of the same tokens at the stored prices (the `price_factors`
+table, architecture §12, Estimate). A router can send a call to a provider
+dearer than the one price it lists."""
 
 import sqlite3
 from datetime import UTC, datetime
@@ -19,17 +20,21 @@ look free, nor many times too dear."""
 def factor(db: sqlite3.Connection, setting: ModelSetting) -> float:
     """1 until a cost is learned."""
     row = db.execute(
-        "SELECT factor FROM price_factors WHERE provider_id = ? AND model = ?",
+        "SELECT reported_cost / listed_cost FROM price_factors"
+        " WHERE provider_id = ? AND model = ?",
         (setting.provider_id, setting.model),
     ).fetchone()
-    return 1.0 if row is None else row[0]
+    if row is None:
+        return 1.0
+    low, high = FACTORS
+    return min(max(row[0], low), high)
 
 
 def learn_factor(db: sqlite3.Connection, setting: ModelSetting, usage: Usage) -> None:
-    """Stores the factor of calls whose provider reported their cost, when
-    both prices are set; nothing for a provider deleted meanwhile, nor for a
-    cost of 0, which a provider reports for calls billed elsewhere (a key of
-    the user's own on OpenRouter)."""
+    """Adds calls whose provider reported their cost to the totals, when both
+    prices are set; nothing for a provider deleted meanwhile, nor for a cost
+    of 0, which a provider reports for calls billed elsewhere (a key of the
+    user's own on OpenRouter)."""
     if not usage.cost_reported or not usage.cost:
         return
     if setting.provider_id is None or setting.model is None:
@@ -41,12 +46,21 @@ def learn_factor(db: sqlite3.Connection, setting: ModelSetting, usage: Usage) ->
     ) / 1e6
     if listed <= 0:
         return
-    low, high = FACTORS
-    value = min(max(usage.cost / listed, low), high)
+    # One absurd bill adds at most the top of the bound, so it can't hold the
+    # factor at 5 for every later batch.
+    reported = min(usage.cost, listed * FACTORS[1])
     db.execute(
-        "INSERT INTO price_factors (provider_id, model, factor, updated_at)"
-        " SELECT id, ?, ?, ? FROM providers WHERE id = ?"
+        "INSERT INTO price_factors (provider_id, model, reported_cost, listed_cost,"
+        " updated_at) SELECT id, ?, ?, ?, ? FROM providers WHERE id = ?"
         " ON CONFLICT (provider_id, model) DO UPDATE"
-        " SET factor = excluded.factor, updated_at = excluded.updated_at",
-        (setting.model, value, db_time(datetime.now(UTC)), setting.provider_id),
+        " SET reported_cost = reported_cost + excluded.reported_cost,"
+        " listed_cost = listed_cost + excluded.listed_cost,"
+        " updated_at = excluded.updated_at",
+        (
+            setting.model,
+            reported,
+            listed,
+            db_time(datetime.now(UTC)),
+            setting.provider_id,
+        ),
     )

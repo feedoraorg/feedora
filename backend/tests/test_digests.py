@@ -250,7 +250,9 @@ def test_a_reported_cost_teaches_the_estimate_its_price_factor(app, run, asgi_ge
         await post(app, asgi_get, headers, days=1)
         db.execute("DELETE FROM output_ratios")
         after = await get(app, asgi_get, headers, path)
-        factors = db.execute("SELECT factor FROM price_factors").fetchall()
+        factors = db.execute(
+            "SELECT reported_cost / listed_cost FROM price_factors"
+        ).fetchall()
         return before, after, factors
 
     (_, before), (_, after), factors = run(body)

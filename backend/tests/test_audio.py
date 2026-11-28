@@ -298,8 +298,9 @@ def test_the_estimate_prices_the_script_at_the_learned_factor(app, run, asgi_get
         before = json.loads((await call(app, asgi_get, headers, path)).body)
         with transaction(db):
             db.execute(
-                "INSERT INTO price_factors (provider_id, model, factor, updated_at)"
-                " SELECT provider_id, model, 2.0, '2026-11-28T00:00:00.000Z'"
+                "INSERT INTO price_factors (provider_id, model, reported_cost,"
+                " listed_cost, updated_at) SELECT provider_id, model, 2.0, 1.0,"
+                " '2026-11-28T00:00:00.000Z'"
                 " FROM ai_models WHERE kind = 'text'"
             )
         after = json.loads((await call(app, asgi_get, headers, path)).body)
@@ -670,7 +671,9 @@ def test_a_script_teaches_the_estimate_its_price_factor(app, run, asgi_get):
         digest_id = add_digest(db, text=a_digest(2, 3))
         await call(app, asgi_get, headers, f"/api/digests/{digest_id}/audio", "POST")
         await made(db, digest_id)
-        return db.execute("SELECT factor FROM price_factors").fetchall()
+        return db.execute(
+            "SELECT reported_cost / listed_cost FROM price_factors"
+        ).fetchall()
 
     assert run(body) == [(pytest.approx(2.0),)]
 

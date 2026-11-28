@@ -163,8 +163,9 @@ def test_saving_a_model_forgets_its_learned_price_factor(run, app, asgi_get):
         provider_id = provider(db, [listed("a/model", 200_000)])
         with transaction(db):
             db.execute(
-                "INSERT INTO price_factors (provider_id, model, factor, updated_at)"
-                " VALUES (?, 'a/model', 1.9, '2026-11-28T00:00:00.000Z')",
+                "INSERT INTO price_factors (provider_id, model, reported_cost,"
+                " listed_cost, updated_at)"
+                " VALUES (?, 'a/model', 1.9, 1.0, '2026-11-28T00:00:00.000Z')",
                 (provider_id,),
             )
         change = {"provider_id": provider_id, "model": "a/model", "price_in": 0.1}

@@ -26,14 +26,18 @@ def billed(cost, reported=True):
     return usage
 
 
-def test_a_price_factor_is_learned_per_model_from_reported_costs(run):
+def _provider(db):
+    with transaction(db):
+        [provider] = db.execute(
+            "INSERT INTO providers (name, base_url)"
+            " VALUES ('A', 'https://ai.example/v1') RETURNING id"
+        ).fetchone()
+    return provider
+
+
+def test_a_price_factor_is_the_ratio_of_running_totals(run):
     async def body(db, headers):
-        with transaction(db):
-            [provider] = db.execute(
-                "INSERT INTO providers (name, base_url)"
-                " VALUES ('A', 'https://ai.example/v1') RETURNING id"
-            ).fetchone()
-        model = setting(provider)
+        model = setting(_provider(db))
         first = factor(db, model)
         # A cost from the stored prices, not the provider's: nothing.
         learn_factor(db, model, billed(9.0, reported=False))
@@ -41,25 +45,48 @@ def test_a_price_factor_is_learned_per_model_from_reported_costs(run):
         # Listed at 1 + 2 = 3 dollars, billed 5.7.
         learn_factor(db, model, billed(5.7))
         learned = factor(db, model)
-        learn_factor(db, model, billed(300.0))
-        high = factor(db, model)
-        learn_factor(db, model, billed(0.1))
-        low = factor(db, model)
-        # A cost of 0, billed elsewhere: nothing learned.
+        # Then a batch billed at the listed price: the totals settle between,
+        # 8.7 over 6, instead of the last batch's 1.
+        learn_factor(db, model, billed(3.0))
+        settled = factor(db, model)
+        # A cost of 0, billed elsewhere: nothing added.
         learn_factor(db, model, billed(0.0))
         free = factor(db, model)
         # Without both prices there is nothing to compare with.
-        learn_factor(db, setting(provider, price_out=None), billed(5.7))
+        learn_factor(db, setting(model.provider_id, price_out=None), billed(5.7))
         unpriced = factor(db, model)
         # A provider deleted meanwhile: nothing to store.
-        learn_factor(db, setting(provider + 1), billed(5.7))
+        learn_factor(db, setting(model.provider_id + 1), billed(5.7))
         [rows] = db.execute("SELECT count(*) FROM price_factors").fetchone()
-        return first, unreported, learned, high, low, free, unpriced, rows
+        return first, unreported, learned, settled, free, unpriced, rows
 
-    first, unreported, learned, high, low, free, unpriced, rows = run(body)
+    first, unreported, learned, settled, free, unpriced, rows = run(body)
     assert first == unreported == 1.0
     assert learned == pytest.approx(1.9)
-    assert (high, low, free, unpriced, rows) == (5.0, 0.5, 0.5, 0.5, 1)
+    assert settled == free == unpriced == pytest.approx(8.7 / 6)
+    assert rows == 1
+
+
+def test_a_price_factor_is_kept_within_its_bounds(run):
+    async def body(db, headers):
+        dear, cheap = setting(_provider(db)), setting(_provider(db))
+        learn_factor(db, dear, billed(300.0))
+        learn_factor(db, cheap, billed(0.1))
+        return factor(db, dear), factor(db, cheap)
+
+    assert run(body) == (5.0, 0.5)
+
+
+def test_one_absurd_bill_does_not_hold_the_factor_at_its_top(run):
+    async def body(db, headers):
+        model = setting(_provider(db))
+        # Listed at 3 dollars, billed 100 times that: it adds 5 times, 15.
+        learn_factor(db, model, billed(300.0))
+        learn_factor(db, model, billed(3.0))
+        learn_factor(db, model, billed(3.0))
+        return factor(db, model)
+
+    assert run(body) == pytest.approx(21 / 9)
 
 
 def test_calls_count_as_reported_only_when_every_one_is():
