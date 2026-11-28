@@ -27,7 +27,7 @@ def select(db: sqlite3.Connection, user_id: int, view: View, scope: Scope) -> Se
     _, _, join, where = view_sql(view, scope, unread=True)
     rows = db.execute(
         "SELECT i.id, i.title, coalesce(i.cluster_id, i.id),"
-        " coalesce(i.published_at, i.first_seen_at)"
+        " coalesce(i.published_at, i.first_seen_at), i.listed_at"
         f" FROM items i {join}{score_join()} WHERE {' AND '.join(where)}"
         " ORDER BY sc.score IS NULL, sc.score DESC,"
         " CASE WHEN sc.score IS NULL THEN i.listed_at END DESC, i.id DESC",
@@ -54,7 +54,8 @@ def select(db: sqlite3.Connection, user_id: int, view: View, scope: Scope) -> Se
             sources=[source.title for source in sources.get(item_id, [])],
             date=date[:10],
             text=decompress(texts[item_id]) if item_id in texts else None,
+            listed_at=listed_at,
         )
-        for item_id, title, _, date in picked
+        for item_id, title, _, date, listed_at in picked
     ]
     return Selection(len(rows), stories, len(best))

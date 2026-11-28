@@ -184,6 +184,8 @@ class DigestStory:
     sources: list[str]
     date: str
     text: str | None
+    listed_at: str = ""
+    """The date its row shows, which the digest orders its stories by."""
 
 
 class LlmTask(Protocol):

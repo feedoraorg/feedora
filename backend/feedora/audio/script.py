@@ -15,6 +15,7 @@ from feedora.ai.calls import call
 from feedora.ai.client import Client, ProviderError, Target, Usage, summed
 from feedora.ai.models import ModelSetting
 from feedora.ai.tasks import (
+    DIGEST_STORIES,
     SCRIPT_SECTION_BATCH,
     SCRIPT_SECTIONS,
     SCRIPT_THEMES,
@@ -153,18 +154,29 @@ class ScriptCalls:
 def script_calls(
     parts: DigestParts,
     sites: dict[int, str],
+    ranks: dict[int, int],
     *,
     detail: Detail,
     language: Language,
     extra_instructions: str,
     max_input_tokens: int,
 ) -> ScriptCalls:
-    """The calls that say the top of the digest: its first `AUDIO_SECTIONS`
-    sections in batches of `SCRIPT_SECTION_BATCH`, the first with the
-    greeting; then one call on the rest's themes, with the sign-off, or with
-    nothing left the last section batch signs off. `sites` names the site of
-    each article a section links."""
+    """The calls that say the top of the digest: its `AUDIO_SECTIONS`
+    best-ranked sections, in its own order, in batches of
+    `SCRIPT_SECTION_BATCH`, the first with the greeting; then one call on the
+    rest's themes, with the sign-off, or with nothing left the last section
+    batch signs off. `sites` names the site of each article a section links,
+    `ranks` its place in Top order (none in a digest from before ranks: its
+    first sections)."""
     section_words = SECTION_WORDS[detail]
+    # Above any rank: a section whose article is gone goes last.
+    unranked = DIGEST_STORIES + 1
+
+    def rank(at: int) -> tuple[int, int]:
+        item_id = parts.sections[at].item_id
+        return ranks.get(item_id, unranked) if item_id is not None else unranked, at
+
+    top = sorted(sorted(range(len(parts.sections)), key=rank)[:AUDIO_SECTIONS])
     sections = tuple(
         SpokenSection(
             n,
@@ -172,9 +184,14 @@ def script_calls(
             section.text,
             None if section.item_id is None else sites.get(section.item_id),
         )
-        for n, section in enumerate(parts.sections[:AUDIO_SECTIONS], 1)
+        for n, section in enumerate((parts.sections[at] for at in top), 1)
     )
-    rest = tuple(s.heading for s in parts.sections[AUDIO_SECTIONS:] if s.heading)
+    chosen = set(top)
+    rest = tuple(
+        s.heading
+        for at, s in enumerate(parts.sections)
+        if at not in chosen and s.heading
+    )
     rest += tuple(brief.text for brief in parts.briefs)
     stories = len(parts.sections) + len(parts.briefs)
 
@@ -395,6 +412,7 @@ OUTPUT_TASK = "audio_script"
 
 def planned_script(
     db: sqlite3.Connection,
+    digest_id: int,
     digest: str,
     *,
     detail: Detail,
@@ -418,9 +436,17 @@ def planned_script(
         name = custom.strip() if custom and custom.strip() else spoken_site(title)
         if name:
             sites.setdefault(item_id, name)
+    ranks = dict(
+        db.execute(
+            "SELECT item_id, rank FROM digest_items"
+            " WHERE digest_id = ? AND rank IS NOT NULL",
+            (digest_id,),
+        ).fetchall()
+    )
     return script_calls(
         parts,
         sites,
+        ranks,
         detail=detail,
         language=language,
         extra_instructions=setting.extra_instructions,

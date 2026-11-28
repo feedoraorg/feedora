@@ -331,17 +331,22 @@ def test_a_digest_streams_and_is_stored_with_its_own_links(app, run, asgi_get):
         ).fetchone()
         usage_rows = db.execute("SELECT task, item_id FROM llm_usage").fetchall()
         detail = db.execute("SELECT detail FROM digests").fetchone()
-        return ids, status, answer, listed, one, state, usage_rows, detail
+        ranks = db.execute(
+            "SELECT item_id, rank FROM digest_items ORDER BY position"
+        ).fetchall()
+        return ids, status, answer, listed, one, state, usage_rows, detail, ranks
 
-    ids, status, answer, listed, one, state, usage_rows, detail = run(body)
+    ids, status, answer, listed, one, state, usage_rows, detail, ranks = run(body)
     assert status == 200
-    # Stories b and c, with a text, are sections; d, without, a brief.
+    # Stories b and c, with a text, are sections, c the older first; d,
+    # without, a brief. Each keeps its place in Top order: b, d, c.
     text = (
         "Une journée chargée.\n\n"
-        f"## Titre its source\n[A](feedora:item/{ids['b']})\n\nTexte 1.\n\n"
-        f"## Titre its source\n[B](feedora:item/{ids['c']})\n\nTexte 3.\n\n"
-        f"- Phrase 2. [·](feedora:item/{ids['d']})"
+        f"## Titre its source\n[B](feedora:item/{ids['c']})\n\nTexte 1.\n\n"
+        f"## Titre its source\n[A](feedora:item/{ids['b']})\n\nTexte 2.\n\n"
+        f"- Phrase 3. [·](feedora:item/{ids['d']})"
     )
+    assert ranks == [(ids["c"], 3), (ids["b"], 1), (ids["d"], 2)]
     deltas = [data["text"] for event, data in answer if event == "delta"]
     assert len(deltas) == 3 and "".join(deltas).strip() == text
     event, done = answer[-1]
@@ -349,17 +354,18 @@ def test_a_digest_streams_and_is_stored_with_its_own_links(app, run, asgi_get):
     assert event == "done" and (done["tokens_in"], done["tokens_out"]) == (2400, 270)
     digest = done["digest"]
     assert digest["text"] == text
-    assert digest["items"] == [ids["b"], ids["d"], ids["c"]]
+    assert digest["items"] == [ids["c"], ids["b"], ids["d"]]
     assert digest["scope"] == {"view": "stream", "id": None, "name": ""}
     assert digest["lang"] == "en"
     assert (digest["model"], digest["articles"]) == ("gpt-4.1-mini", 3)
     assert one == (200, digest)
     assert listed == (200, [{k: v for k, v in digest.items() if k in listed[1][0]}])
     assert detail == ("medium",)
-    # The stories by number, best first; no call names an article's id.
+    # The opening sees the stories best first, the calls by number; no call
+    # names an article's id.
     opening, *calls = sent
     assert opening.index("La loi, suite") < opening.index("Le climat")
-    assert sorted(numbers(c) for c in calls) == [[1, 3], [2]]
+    assert sorted(numbers(c) for c in calls) == [[1, 2], [3]]
     assert not any(f"item/{ids['c']}" in content for content in sent)
     # No read state, no ranking signal; a usage row for each call.
     assert state == (1,)  # the article read in `news`
@@ -410,14 +416,16 @@ def test_a_section_never_written_is_listed_with_the_briefs(app, run, asgi_get):
             item = add_item(db, source, n, seen=ago(n), title=f"Titre {n}")
             if n != 2:
                 set_text(db, item, "Le texte." + " Suite." * 180)
-        set_up_model(app, writer(sections=lambda n: "" if n == 1 else f"{n}: H\nT."))
+        # Sections 1 and 3 have a text: section 3, the older, comes first,
+        # numbered 1, then 1, numbered 2; the brief on 2 is 3.
+        set_up_model(app, writer(sections=lambda n: "" if n == 2 else f"{n}: H\nT."))
         _, answer = await post(app, asgi_get, headers)
         return answer
 
     text = run(body)[-1][1]["digest"]["text"]
     assert "## H" in text and "Titre 1" in text
-    # In the digest's order: the untold section 1, then the brief on 2.
-    assert text.index("- Titre 1 [·]") < text.index("- Phrase 2. [·]")
+    # In the digest's order: the untold section, then the brief on 2.
+    assert text.index("- Titre 1 [·]") < text.index("- Phrase 3. [·]")
 
 
 def test_a_call_that_loops_is_stopped_and_kept(app, run, asgi_get):
@@ -432,7 +440,8 @@ def test_a_call_that_loops_is_stopped_and_kept(app, run, asgi_get):
 
     text = run(body)[-1][1]["digest"]["text"]
     assert "Deals" not in text and "769" not in text
-    assert "- Phrase 1. [·]" in text and "- Titre 2 [·]" in text
+    # 2, the older, is brief 1.
+    assert "- Phrase 1. [·]" in text and "- Titre 1 [·]" in text
 
 
 def test_a_digest_the_model_wrote_nothing_for_stores_nothing(app, run, asgi_get):
@@ -700,12 +709,12 @@ def test_rows_count_unread_and_the_digest_gives_its_articles_as_rows(
     assert (listed[0]["unread"], listed[0]["audio_seconds"]) == (1, 61.5)
     assert (one["unread"], one["audio_seconds"]) == (1, 61.5)
     # The visible ones, in its order, as list rows: their sources and story.
-    assert one["items"] == [ids["b"], ids["d"], ids["c"]]
+    assert one["items"] == [ids["c"], ids["b"], ids["d"]]
     rows = one["stories"]
-    assert [row["id"] for row in rows] == [ids["b"], ids["c"]]
-    assert [row["read"] for row in rows] == [False, True]
-    assert [source["id"] for source in rows[0]["sources"]] == [first, second]
-    assert (rows[0]["story_others"], rows[1]["story_others"]) == (1, 0)
+    assert [row["id"] for row in rows] == [ids["c"], ids["b"]]
+    assert [row["read"] for row in rows] == [True, False]
+    assert [source["id"] for source in rows[1]["sources"]] == [first, second]
+    assert (rows[0]["story_others"], rows[1]["story_others"]) == (0, 1)
 
 
 def test_the_status_counts_the_digests_with_unread_articles(app, run, asgi_get):

@@ -348,11 +348,13 @@ def _store(
             ),
         ).fetchone()
         db.executemany(
-            "INSERT INTO digest_items (digest_id, item_id, position)"
-            " SELECT ?, id, ? FROM items WHERE id = ?",
+            "INSERT INTO digest_items (digest_id, item_id, position, rank)"
+            " SELECT ?, id, ?, ? FROM items WHERE id = ?",
             (
-                (digest_id, position, item_id)
-                for position, item_id in enumerate(digest.covered)
+                (digest_id, position, rank, item_id)
+                for position, (item_id, rank) in enumerate(
+                    zip(digest.covered, digest.ranks, strict=True)
+                )
             ),
         )
         covered = {

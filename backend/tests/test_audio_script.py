@@ -86,10 +86,11 @@ def _parts(sections, briefs, text="Texte."):
     )
 
 
-def _calls(parts, max_input_tokens=32_000, detail="medium"):
+def _calls(parts, max_input_tokens=32_000, detail="medium", ranks=None):
     return script_calls(
         parts,
         {n: f"Site {n}" for n in range(20)},
+        ranks or {},
         detail=detail,
         language=FRENCH,
         extra_instructions="",
@@ -109,6 +110,24 @@ def test_the_calls_say_ten_sections_then_the_rest_s_themes():
     # Sections 11 and 12 go to the themes by heading, with the briefs.
     assert "\nS10\n" in texts[2] and "\nBrève 0.\n" in texts[2]
     assert "179 more stories" in texts[2] and "[end]" not in texts[1]
+
+
+def test_the_audio_says_the_best_ranked_sections_in_the_digest_s_order():
+    # Sections 0 and 1, the oldest, ranked last.
+    ranks = {n: n - 1 for n in range(2, 12)} | {0: 11, 1: 12}
+    calls = _calls(_parts(12, 0), ranks=ranks)
+    said = [s.heading for s in calls.sections]
+    assert said == [f"S{n}" for n in range(2, 12)]
+    themes = calls.calls[-1].prompt.text
+    assert "\nS0\n" in themes and "\nS1\n" in themes and "\nS2\n" not in themes
+    # A section whose article is gone has no rank: it goes after every
+    # ranked one, however far down Top order they are.
+    sparse = {n: 1 + 5 * n for n in range(14)}
+    gone = _calls(_parts(15, 0), ranks=sparse)
+    assert [s.heading for s in gone.sections] == [f"S{n}" for n in range(10)]
+    # A digest from before ranks: its first ten.
+    unranked = _calls(_parts(12, 0))
+    assert [s.heading for s in unranked.sections] == [f"S{n}" for n in range(10)]
 
 
 @pytest.mark.parametrize(

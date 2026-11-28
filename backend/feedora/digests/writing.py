@@ -57,6 +57,8 @@ class DigestPlan:
 
     stories: tuple[DigestStory, ...]
     """Every story it holds, in its order: story N is `stories[N - 1]`."""
+    ranks: tuple[int, ...]
+    """Each story's place in Top order, from 1, as `stories`."""
     opening: Prompt
     batches: tuple[Batch, ...]
     name: str
@@ -104,11 +106,12 @@ def plan(
     extra_instructions: str,
     max_input_tokens: int,
 ) -> DigestPlan:
-    """The best `digest_sections` stories with at least the level's section
-    words of text as sections, in batches of `DIGEST_SECTIONS.batch_size`;
-    the others as briefs, in batches of `BRIEF_BATCH`; either fewer at once
-    when a batch doesn't fit. Raises `LimitTooSmall` when not even one story
-    fits a call."""
+    """`stories` in Top order: the best `digest_sections` with at least the
+    level's section words of text as sections, in batches of
+    `DIGEST_SECTIONS.batch_size`; the others as briefs, in batches of
+    `BRIEF_BATCH`; either fewer at once when a batch doesn't fit. Each part
+    is ordered oldest first (architecture §12). Raises `LimitTooSmall` when
+    not even one story fits a call."""
     opening = DIGEST_OPENING.prompt(
         scope=scope,
         name=name,
@@ -118,15 +121,20 @@ def plan(
         max_input_tokens=max_input_tokens,
     )
     count = digest_sections(detail, len(stories))
-    numbered = [
-        Numbered(n, story, story.text or "") for n, story in enumerate(stories, 1)
-    ]
     # A story too thin to fill a section is a brief: the next with enough
-    # text takes its section.
+    # text takes its section. Relevance chooses; the digest then shows its
+    # sections, then its briefs, oldest first, numbered in that order.
     least = SECTION_WORDS[detail]
-    sections = [e for e in numbered if spoken_words(e.text) >= least][:count]
-    taken = {entry.number for entry in sections}
-    briefs = [entry for entry in numbered if entry.number not in taken]
+    chosen = [s for s in stories if spoken_words(s.text or "") >= least][:count]
+    taken = {story.item_id for story in chosen}
+    rest = [story for story in stories if story.item_id not in taken]
+    rank = {story.item_id: n for n, story in enumerate(stories, 1)}
+    ordered = sorted(chosen, key=_by_date) + sorted(rest, key=_by_date)
+    numbered = [
+        Numbered(n, story, story.text or "") for n, story in enumerate(ordered, 1)
+    ]
+    sections = numbered[: len(chosen)]
+    briefs = numbered[len(chosen) :]
     batches = _batches(
         "sections",
         sections,
@@ -151,7 +159,8 @@ def plan(
         ),
     )
     return DigestPlan(
-        stories=tuple(stories),
+        stories=tuple(ordered),
+        ranks=tuple(rank[story.item_id] for story in ordered),
         opening=opening,
         batches=tuple(batches),
         name=name,
@@ -160,6 +169,10 @@ def plan(
         extra_instructions=extra_instructions,
         max_input_tokens=max_input_tokens,
     )
+
+
+def _by_date(story: DigestStory) -> tuple[str, int]:
+    return story.listed_at, story.item_id
 
 
 def _batches(

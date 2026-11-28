@@ -120,6 +120,7 @@ async def estimate_audio(
         )
     planned = planned_script(
         db,
+        digest_id,
         text,
         detail=detail,
         language=output_language(db, session.user_id),

@@ -191,6 +191,7 @@ class AudioLoop:
             language = Language(asked.lang, asked.lang)
         planned = planned_script(
             db,
+            asked.digest_id,
             asked.text,
             detail=asked.detail,
             language=language,

@@ -38,14 +38,18 @@ def test_sections_and_briefs_are_batched_in_order_by_number():
     assert kinds == ["sections"] * len(sections) + ["briefs"] * len(briefs)
     assert all(len(batch.stories) <= tasks.SECTION_BATCH for batch in sections)
     # The best with a text are sections (story 7 has none: a brief, and the
-    # next with a text takes its section).
-    written = [entry.number for batch in sections for entry in batch.stories]
+    # next with a text takes its section), numbered first.
+    written = [entry.story.item_id for batch in sections for entry in batch.stories]
     assert written == [n for n in range(1, 31) if n % 7]
-    listed = [entry.number for batch in briefs for entry in batch.stories]
+    listed = [entry.story.item_id for batch in briefs for entry in batch.stories]
     assert listed == sorted(set(range(1, 201)) - set(written))
+    numbers = [entry.number for batch in digest.batches for entry in batch.stories]
+    assert numbers == list(range(1, 201))
     assert [len(batch.stories) for batch in briefs] == [60, 60, 54]
     assert (digest.sections, digest.briefs) == (26, 174)
-    assert digest.covered == tuple(range(1, 201))
+    assert digest.covered == (*written, *listed)
+    # Given in Top order: each story's rank is its id.
+    assert digest.ranks == digest.covered
     assert digest.tokens == digest.opening.tokens + sum(
         batch.prompt.tokens for batch in digest.batches
     )
@@ -88,7 +92,7 @@ def test_a_story_too_thin_for_a_section_is_a_brief_and_passes_it_on(detail):
     count = tasks.digest_sections(detail, 200)
     digest = _plan(stories, detail=detail)
     written = [
-        entry.number
+        entry.story.item_id
         for batch in digest.batches
         if batch.kind == "sections"
         for entry in batch.stories
@@ -96,3 +100,36 @@ def test_a_story_too_thin_for_a_section_is_a_brief_and_passes_it_on(detail):
     # Story 7 and its multiples have no text: their sections are passed on too.
     assert written == [n for n in range(2, 200) if n % 7][:count]
     assert digest.sections == count
+
+
+def test_relevance_chooses_the_sections_and_the_digest_shows_them_oldest_first():
+    # Given best first, the best ones the newest.
+    stories = [
+        DigestStory(
+            n,
+            f"Titre {n}",
+            ["Le Monde"],
+            "2026-11-20",
+            "mot " * 90 if n <= 3 else None,
+            listed_at=f"2026-11-{30 - n:02d}T08:00:00Z",
+        )
+        for n in range(1, 7)
+    ]
+    digest = _plan(stories)
+    assert digest.covered == (3, 2, 1, 6, 5, 4)
+    assert digest.ranks == (3, 2, 1, 6, 5, 4)
+    numbered = {
+        entry.number: (batch.kind, entry.story.item_id)
+        for batch in digest.batches
+        for entry in batch.stories
+    }
+    assert numbered == {
+        1: ("sections", 3),
+        2: ("sections", 2),
+        3: ("sections", 1),
+        4: ("briefs", 6),
+        5: ("briefs", 5),
+        6: ("briefs", 4),
+    }
+    # The opening still sees them best first.
+    assert digest.opening.text.index("Titre 1") < digest.opening.text.index("Titre 3")
