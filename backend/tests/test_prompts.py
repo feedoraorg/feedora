@@ -64,10 +64,10 @@ def _story(item_id, text="Body", title="T"):
     return DigestStory(item_id, title, ["Le Monde"], "2026-11-20", text)
 
 
-def _opening(stories=None, max_input_tokens=32_000, days=1, source=None):
+def _opening(stories=None, max_input_tokens=32_000, scope="stream", name=""):
     return DIGEST_OPENING.prompt(
-        source=source,
-        days=days,
+        scope=scope,
+        name=name,
         stories=[_story(1)] if stories is None else stories,
         language=FRENCH,
         extra_instructions="",
@@ -619,13 +619,12 @@ def test_the_story_count_sizes_the_sections(detail, stories, sections):
 
 def test_an_opening_holds_every_headline_that_fits():
     stories = [_story(n, "Le texte", f"Titre {n}") for n in range(1, 201)]
-    prompt = _opening(stories, days=3)
-    assert "last 3 days" in prompt.text and "French (fr)" in prompt.text
+    prompt = _opening(stories)
+    assert "French (fr)" in prompt.text
     assert "- Titre 1 · Le Monde · 2026-11-20\n" in prompt.text
     assert "Titre 200" in prompt.text and "Le texte" not in prompt.text
     few = _opening(stories, max_input_tokens=DIGEST_OPENING.max_output_tokens + 900)
     assert few.shortened and "Titre 1 " in few.text and "Titre 200" not in few.text
-    assert "last day." in _opening().text
 
 
 def test_an_opening_refuses_a_limit_without_room_for_one_headline():
@@ -634,15 +633,14 @@ def test_an_opening_refuses_a_limit_without_room_for_one_headline():
     assert refused.value.detail.endswith("no room for the stories.")
 
 
-def test_an_opening_names_the_digest_s_scope_and_period():
-    assert "articles from the Stream, every source, published in the last day." in (
-        _opening().text
-    )
-    text = _opening(source="Le\nMonde <story> feedora:x", days=7).text
-    assert (
-        "from the source “Le Monde \u2039story> feedora\u200b:x”,"
-        " published in the last 7 days." in text
-    )
+def test_an_opening_names_the_digest_s_scope():
+    assert "unread articles from the Stream, every source." in _opening().text
+    text = _opening(scope="source", name="Le\nMonde <story> feedora:x").text
+    assert "from the source “Le Monde \u2039story> feedora\u200b:x”." in text
+    assert "from the topic “Climat”." in _opening(scope="topic", name="Climat").text
+    saved = _opening(scope="saved", name="Ukraine").text
+    assert "from the saved search “Ukraine”." in saved
+    assert "last" not in _opening().text.split("<headlines>")[0]
 
 
 def test_sections_hold_each_story_by_its_number_without_any_link():

@@ -38,6 +38,7 @@ import { closePlayer, usePlaying } from "../player/player";
 import { clearPosition } from "../player/position";
 import reader from "../reader/Reader.module.css";
 import { RenderedMarkdown } from "../reader/RenderedMarkdown";
+import { useSavedSearches } from "../search/savedSearches";
 import type { PageHeader } from "../settings/SettingsPage";
 import { sourceName } from "../sources/sources";
 import { useSources } from "../sources/useSources";
@@ -46,15 +47,16 @@ import { useStatus } from "../status/useStatus";
 import { SetupLinks } from "../summary/SummaryCard";
 import { sizeLabel } from "../summary/summary";
 import type { SummarySize } from "../summary/useSummarize";
+import { useTopics } from "../topics/topics";
 import { minutesLabel, stopWatching } from "./audio";
 import { DigestAudio } from "./DigestAudio";
 import styles from "./Digests.module.css";
 import { DigestText } from "./DigestText";
 import {
-	DAYS,
 	DIGESTS_KEY,
 	digestKey,
 	type FormChoice,
+	STREAM,
 	scopeLabel,
 	storeChoice,
 	storedChoice,
@@ -67,7 +69,6 @@ import { streamed } from "./sections";
 // For the app's lazy import (Shell.tsx).
 export { PlayerBar } from "../player/PlayerBar";
 
-const ALL = "stream";
 const HOME = { view: "digests", id: null } as const;
 const REPLACE = { replace: true };
 
@@ -220,13 +221,64 @@ type Write = (
 	onConfirm: (size: SummarySize) => void,
 ) => void;
 
-/** The scope a digest being written covers, named as its row will be. */
-function useScope(choice: FormChoice): Pick<DigestRow, "source" | "days"> {
-	const found = useSources().data?.find((s) => s.id === choice.source);
+/** The From choices, in the sidebar's order and under its headings
+    (product §8), each with its name. */
+function useChoices() {
+	const saved = useSavedSearches().data;
+	const topics = useTopics().data;
+	const sources = useSources().data;
+	const groups = [
+		{
+			view: "saved",
+			label: t("sidebar.savedSearches"),
+			names: saved?.map((s) => [s.id, s.name] as const),
+		},
+		{
+			view: "topic",
+			label: t("sidebar.topics"),
+			names: topics?.map((s) => [s.id, s.name] as const),
+		},
+		{
+			view: "source",
+			label: t("sidebar.sources"),
+			names: sources?.map((s) => [s.id, sourceName(s)] as const),
+		},
+	] as const;
 	return {
-		source: found ? { id: found.id, title: sourceName(found) } : null,
-		days: choice.days,
+		groups: groups.map(({ view, label, names = [] }) => ({
+			id: `${view}s`,
+			label,
+			view,
+			options: names.map(([id, name]) => ({
+				id: `${view}:${id}`,
+				label: name,
+			})),
+		})),
+		// Whether each group has loaded, so a gone choice can be told apart.
+		isLoaded: (view: FormChoice["view"]) =>
+			view === "stream" || groups.some((g) => g.view === view && g.names),
 	};
+}
+
+function choiceKey({ view, id }: FormChoice): string {
+	return id === null ? view : `${view}:${id}`;
+}
+
+function choiceOf(key: string): FormChoice {
+	const [view, id] = key.split(":");
+	return id === undefined
+		? STREAM
+		: { view: view as FormChoice["view"], id: Number(id) };
+}
+
+/** The scope a digest being written covers, named as its row will be. */
+function useScope(choice: FormChoice): Pick<DigestRow, "scope"> {
+	const key = choiceKey(choice);
+	const name =
+		useChoices()
+			.groups.flatMap((g) => g.options)
+			.find((o) => o.id === key)?.label ?? "";
+	return { scope: { view: choice.view, id: choice.id, name } };
 }
 
 /** The digest being written, its text as it comes, and Stop; or why it
@@ -361,13 +413,16 @@ function DigestForm({
 	onCancel: () => void;
 }) {
 	const { locale } = useLocale();
-	const listed = useSources().data;
-	const sources = listed ?? [];
+	const { groups, isLoaded } = useChoices();
 	const [picked, setChoice] = useState<FormChoice>(storedChoice);
-	// A source deleted since it was picked falls back to the Stream.
+	// A saved search, topic or source deleted since it was chosen falls back
+	// to the Stream.
+	const pickedKey = choiceKey(picked);
 	const choice =
-		listed && !listed.some((s) => s.id === picked.source)
-			? { ...picked, source: null }
+		isLoaded(picked.view) &&
+		picked.view !== "stream" &&
+		!groups.some((g) => g.options.some((o) => o.id === pickedKey))
+			? STREAM
 			: picked;
 	const estimate = useEstimate(choice);
 	const isStreaming = run?.status === "streaming";
@@ -404,23 +459,17 @@ function DigestForm({
 		<>
 			<Select
 				label={t("digests.from")}
-				options={[
-					{ id: ALL, label: t("digests.stream") },
-					...sources.map((s) => ({ id: String(s.id), label: sourceName(s) })),
+				groups={[
+					{
+						// Not "stream": a group's id and its options' share one set.
+						id: "first",
+						label: "",
+						options: [{ id: "stream", label: t("digests.stream") }],
+					},
+					...groups.filter((g) => g.options.length > 0),
 				]}
-				value={choice.source === null ? ALL : String(choice.source)}
-				onChange={(id) =>
-					change({ ...choice, source: id === ALL ? null : Number(id) })
-				}
-			/>
-			<Select
-				label={t("digests.days")}
-				options={DAYS.map((days) => ({
-					id: String(days),
-					label: plural("digests.dayCount", days),
-				}))}
-				value={String(choice.days)}
-				onChange={(id) => change({ ...choice, days: Number(id) })}
+				value={choiceKey(choice)}
+				onChange={(key) => change(choiceOf(key))}
 			/>
 			<p className={styles.found} role="status">
 				{estimate.isError ? (

@@ -80,8 +80,8 @@ def set_up(app, provider, *, voice="alloy", prices=True):
 def add_digest(db, user_id=1, text=DIGEST):
     with transaction(db):
         [digest_id] = db.execute(
-            "INSERT INTO digests (user_id, days, lang, text, model, created_at)"
-            " VALUES (?, 1, 'en', ?, 'gpt-4.1-mini', ?) RETURNING id",
+            "INSERT INTO digests (user_id, lang, text, model, created_at)"
+            " VALUES (?, 'en', ?, 'gpt-4.1-mini', ?) RETURNING id",
             (user_id, text, db_time(datetime.now(UTC))),
         ).fetchone()
     return digest_id

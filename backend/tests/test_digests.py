@@ -15,6 +15,7 @@ from feedora.core.db import db_time, transaction
 from feedora.digests.routes import own_links
 from feedora.digests.selection import select
 from feedora.digests.writing import markdown_paragraphs, markdown_text
+from feedora.items.listing import Scope, View, saved_scope
 
 NOW = datetime.now(UTC)
 OUTPUT = (
@@ -76,14 +77,12 @@ def set_up_model(app, handler, *, price_in=None, price_out=None, max_tokens=None
 
 def news(db):
     """Two sources: in A, a story of two (b scored above a), one read, one
-    hidden, one too old; in B, one unscored."""
+    hidden, one unscored without text; in B, one unscored."""
     first, second = add_source(db, "A"), add_source(db, "B")
     a = add_item(db, first, 1, seen=ago(2), title="La loi")
     b = add_item(db, first, 2, seen=ago(3), title="La loi, suite")
     read = add_item(db, first, 3, seen=ago(1))
     hidden = add_item(db, first, 4, seen=ago(1))
-    old = add_item(db, first, 5, seen=ago(30))
-    add_item(db, first, 8, seen=ago(24 * 7 + 1))  # past a week
     c = add_item(db, second, 6, seen=ago(5), title="Le budget")
     d = add_item(db, first, 7, seen=ago(4), title="Le climat")
     db.execute("UPDATE items SET cluster_id = ? WHERE id IN (?, ?)", (a, a, b))
@@ -97,7 +96,7 @@ def news(db):
     for item in (a, b, c):
         # Long enough for a section at every level.
         set_text(db, item, f"Le texte de {item}." + " Suite." * 180)
-    return first, second, {"a": a, "b": b, "c": c, "d": d, "old": old}
+    return first, second, {"a": a, "b": b, "c": c, "d": d}
 
 
 async def post(app, asgi_get, headers, **body):
@@ -113,6 +112,10 @@ async def post(app, asgi_get, headers, **body):
     return reply.status, json.loads(reply.body)
 
 
+def stream(db):
+    return select(db, 1, View.STREAM, Scope())
+
+
 async def get(app, asgi_get, headers, path):
     reply = await asgi_get(app, path, headers)
     return reply.status, json.loads(reply.body)
@@ -121,27 +124,30 @@ async def get(app, asgi_get, headers, path):
 def test_the_selection_keeps_one_unread_article_per_story_in_top_order(run):
     async def body(db, headers):
         first, second, ids = news(db)
-        stream = select(db, 1, None, 1, NOW)
-        source = select(db, 1, first, 1, NOW)
-        week = select(db, 1, None, 7, NOW)
+        ids["old"] = add_item(db, first, 5, seen=ago(24 * 60))
+        everything = stream(db)
+        source = select(db, 1, View.SOURCE, Scope(source=first))
         for n in range(10, 70):
             set_text(db, add_item(db, second, n, seen=ago(6)), "Texte.")
-        many = select(db, 1, None, 1, NOW)
-        return ids, stream, source, week, many
+        many = stream(db)
+        return ids, everything, source, many
 
-    ids, stream, source, week, many = run(body)
-    # b leads its story (0.9), then d (0.7), then the unscored c; the read,
-    # hidden and older articles are left out.
-    assert [story.item_id for story in stream.stories] == [ids["b"], ids["d"], ids["c"]]
-    assert stream.articles == 4
-    assert [story.item_id for story in source.stories] == [ids["b"], ids["d"]]
-    assert [story.item_id for story in week.stories][-1] == ids["old"]
-    assert (week.articles, len(week.stories)) == (5, 4)
+    ids, everything, source, many = run(body)
+    # b leads its story (0.9), then d (0.7), then the unscored, newest first,
+    # however old; the read and hidden articles are left out.
+    found = [story.item_id for story in everything.stories]
+    assert found[:4] == [ids["b"], ids["d"], ids["c"], ids["old"]]
+    assert (everything.articles, len(found)) == (5, 4)
+    assert [story.item_id for story in source.stories] == [
+        ids["b"],
+        ids["d"],
+        ids["old"],
+    ]
     # Every story, with its text.
-    assert len(many.stories) == many.found == 63
+    assert len(many.stories) == many.found == 64
     assert many.stories[0].item_id == ids["b"]
     assert sum(1 for story in many.stories if story.text) == 62
-    [best, climate, budget] = stream.stories
+    [best, climate, budget, *_] = everything.stories
     assert (best.title, best.sources, best.date) == (
         "La loi, suite",
         ["A"],
@@ -157,7 +163,7 @@ def test_a_digest_holds_the_best_100_stories_and_counts_the_others(app, run, asg
         for n in range(1, 106):
             add_item(db, source, n, seen=ago(2))
         set_up_model(app, answering())
-        found = select(db, 1, None, 1, NOW)
+        found = stream(db)
         estimate = await get(app, asgi_get, headers, "/api/digests/estimate")
         return found, estimate
 
@@ -167,26 +173,26 @@ def test_a_digest_holds_the_best_100_stories_and_counts_the_others(app, run, asg
     assert (estimate["stories"], estimate["left_out"]) == (105, 5)
 
 
-def test_the_days_count_by_the_date_rows_show_not_the_arrival(run):
-    """A new feed's recent back catalog arrives at once, but each article
-    falls on the day it was published, as its row shows."""
-
+def test_a_digest_takes_a_topic_s_or_a_saved_search_s_unread_articles(run):
     async def body(db, headers):
-        source = add_source(db, "A")
-        today = add_item(db, source, 1, seen=ago(1))
-        last_week = add_item(db, source, 2, seen=ago(1), published=ago(24 * 5))
-        add_item(db, source, 3, seen=ago(1), published=ago(24 * 40))
+        _, _, ids = news(db)
+        [topic] = db.execute(
+            "INSERT INTO topics (user_id, name, description, keywords, threshold)"
+            " VALUES (1, 'Lois', '', '', 0.77) RETURNING id"
+        ).fetchone()
+        db.executemany(
+            "INSERT INTO item_topics (item_id, topic_id, source) VALUES (?, ?, 'user')",
+            [(ids["b"], topic), (ids["c"], topic)],
+        )
         return (
-            today,
-            last_week,
-            select(db, 1, None, 1, NOW),
-            select(db, 1, None, 7, NOW),
+            ids,
+            select(db, 1, View.TOPIC, Scope(topic=topic)),
+            select(db, 1, View.SAVED, saved_scope("budget", None)),
         )
 
-    today, last_week, day, week = run(body)
-    assert [story.item_id for story in day.stories] == [today]
-    assert [story.item_id for story in week.stories] == [today, last_week]
-    assert (day.articles, week.articles) == (1, 2)
+    ids, topic, saved = run(body)
+    assert [story.item_id for story in topic.stories] == [ids["b"], ids["c"]]
+    assert [story.item_id for story in saved.stories] == [ids["c"]]
 
 
 def test_the_estimate_counts_the_prompt_and_answer_and_asks_on_the_prompt(
@@ -197,10 +203,10 @@ def test_the_estimate_counts_the_prompt_and_answer_and_asks_on_the_prompt(
         set_up_model(app, answering(), price_in=2.0, price_out=8.0)
         path = "/api/digests/estimate"
         return (
-            await get(app, asgi_get, headers, f"{path}?days=1"),
-            await get(app, asgi_get, headers, f"{path}?source={first}&days=7"),
-            await get(app, asgi_get, headers, f"{path}?source=999&days=1"),
-            await get(app, asgi_get, headers, f"{path}?days=31"),
+            await get(app, asgi_get, headers, path),
+            await get(app, asgi_get, headers, f"{path}?view=source&id={first}"),
+            await get(app, asgi_get, headers, f"{path}?view=source&id=999"),
+            await get(app, asgi_get, headers, f"{path}?view=source"),
         )
 
     stream, source, missing, too_long = run(body)
@@ -215,7 +221,7 @@ def test_the_estimate_counts_the_prompt_and_answer_and_asks_on_the_prompt(
     prompt = estimate["tokens"] - answer
     assert 1_000 < prompt < 2_500 and estimate["asks"] is False
     assert estimate["cost"] == pytest.approx(prompt * 2.0 / 1e6 + answer * 8.0 / 1e6)
-    assert (source[1]["articles"], source[1]["stories"]) == (4, 3)
+    assert (source[1]["articles"], source[1]["stories"]) == (3, 2)
     assert missing[0] == 404 and too_long[0] == 422
 
 
@@ -227,7 +233,7 @@ def test_a_written_digest_teaches_the_estimate_its_answer_s_size(app, run, asgi_
         set_up_model(app, writer(usage=usage), price_out=8.0)
         path = "/api/digests/estimate"
         before = await get(app, asgi_get, headers, path)
-        await post(app, asgi_get, headers, days=1)
+        await post(app, asgi_get, headers)
         after = await get(app, asgi_get, headers, path)
         ratios = db.execute("SELECT task, ratio FROM output_ratios").fetchall()
         return before, after, ratios
@@ -248,7 +254,7 @@ def test_a_reported_cost_teaches_the_estimate_its_price_factor(app, run, asgi_ge
         set_up_model(app, writer(usage=usage), price_in=2.0, price_out=8.0)
         path = "/api/digests/estimate"
         before = await get(app, asgi_get, headers, path)
-        await post(app, asgi_get, headers, days=1)
+        await post(app, asgi_get, headers)
         db.execute("DELETE FROM output_ratios")
         after = await get(app, asgi_get, headers, path)
         factors = db.execute(
@@ -273,7 +279,7 @@ def test_an_empty_scope_estimates_nothing(app, run, asgi_get):
 def test_an_empty_scope_writes_nothing(app, run, asgi_get):
     async def body(db, headers):
         set_up_model(app, answering())
-        return await post(app, asgi_get, headers, days=1)
+        return await post(app, asgi_get, headers)
 
     status, problem = run(body)
     assert status == 409 and problem["code"] == "digest_empty"
@@ -283,9 +289,9 @@ def test_a_digest_outlives_its_source_and_loses_deleted_articles(run):
     async def body(db, headers):
         first, _, ids = news(db)
         [digest] = db.execute(
-            "INSERT INTO digests (user_id, source_id, days, lang, text, model,"
-            " created_at) VALUES (1, ?, 1, 'en', 'Rien.', 'm', '2026-11-20T10:00:00Z')"
-            " RETURNING id",
+            "INSERT INTO digests (user_id, scope, scope_id, scope_name, lang, text,"
+            " model, created_at) VALUES (1, 'source', ?, 'A', 'en', 'Rien.', 'm',"
+            " '2026-11-20T10:00:00Z') RETURNING id",
             (first,),
         ).fetchone()
         db.executemany(
@@ -296,12 +302,13 @@ def test_a_digest_outlives_its_source_and_loses_deleted_articles(run):
         db.execute("DELETE FROM sources WHERE id = ?", (first,))
         return (
             ids,
-            db.execute("SELECT source_id FROM digests").fetchall(),
+            first,
+            db.execute("SELECT scope, scope_id, scope_name FROM digests").fetchall(),
             db.execute("SELECT item_id FROM digest_items").fetchall(),
         )
 
-    ids, digests, items = run(body)
-    assert digests == [(None,)] and items == [(ids["b"],)]
+    ids, first, digests, items = run(body)
+    assert digests == [("source", first, "A")] and items == [(ids["b"],)]
 
 
 def test_a_digest_streams_and_is_stored_with_its_own_links(app, run, asgi_get):
@@ -314,7 +321,7 @@ def test_a_digest_streams_and_is_stored_with_its_own_links(app, run, asgi_get):
     async def body(db, headers):
         _, _, ids = news(db)
         set_up_model(app, writer(sent, sections=sections))
-        status, answer = await post(app, asgi_get, headers, days=1)
+        status, answer = await post(app, asgi_get, headers)
         digest_id = answer[-1][1]["digest"]["id"]
         listed = await get(app, asgi_get, headers, "/api/digests")
         one = await get(app, asgi_get, headers, f"/api/digests/{digest_id}")
@@ -343,7 +350,8 @@ def test_a_digest_streams_and_is_stored_with_its_own_links(app, run, asgi_get):
     digest = done["digest"]
     assert digest["text"] == text
     assert digest["items"] == [ids["b"], ids["d"], ids["c"]]
-    assert (digest["source"], digest["days"], digest["lang"]) == (None, 1, "en")
+    assert digest["scope"] == {"view": "stream", "id": None, "name": ""}
+    assert digest["lang"] == "en"
     assert (digest["model"], digest["articles"]) == ("gpt-4.1-mini", 3)
     assert one == (200, digest)
     assert listed == (200, [{k: v for k, v in digest.items() if k in listed[1][0]}])
@@ -377,7 +385,7 @@ def test_missing_answers_are_asked_once_more_then_get_their_title(app, run, asgi
         ):
             add_item(db, source, n, seen=ago(n), title=title)
         set_up_model(app, writer(sent, briefs=briefs))
-        _, answer = await post(app, asgi_get, headers, days=1)
+        _, answer = await post(app, asgi_get, headers)
         ratios = db.execute("SELECT count(*) FROM output_ratios").fetchone()
         return answer, ratios
 
@@ -403,7 +411,7 @@ def test_a_section_never_written_is_listed_with_the_briefs(app, run, asgi_get):
             if n != 2:
                 set_text(db, item, "Le texte." + " Suite." * 180)
         set_up_model(app, writer(sections=lambda n: "" if n == 1 else f"{n}: H\nT."))
-        _, answer = await post(app, asgi_get, headers, days=1)
+        _, answer = await post(app, asgi_get, headers)
         return answer
 
     text = run(body)[-1][1]["digest"]["text"]
@@ -419,7 +427,7 @@ def test_a_call_that_loops_is_stopped_and_kept(app, run, asgi_get):
             add_item(db, source, n, seen=ago(n), title=f"Titre {n}")
         looped = "1: Phrase 1.\n" + "- Deals [·](feedora:item/769)\n" * 75 + "2: Non."
         set_up_model(app, writer(briefs=lambda n: looped if n == 1 else ""))
-        _, answer = await post(app, asgi_get, headers, days=1)
+        _, answer = await post(app, asgi_get, headers)
         return answer
 
     text = run(body)[-1][1]["digest"]["text"]
@@ -431,7 +439,7 @@ def test_a_digest_the_model_wrote_nothing_for_stores_nothing(app, run, asgi_get)
     async def body(db, headers):
         news(db)
         set_up_model(app, answering(""))
-        _, answer = await post(app, asgi_get, headers, days=1)
+        _, answer = await post(app, asgi_get, headers)
         return answer, db.execute("SELECT count(*) FROM digests").fetchone()
 
     answer, stored = run(body)
@@ -457,7 +465,7 @@ def test_a_slow_first_token_keeps_the_stream_alive(app, run, asgi_get, monkeypat
             "/api/digests",
             {**headers, "content-type": "application/json"},
             method="POST",
-            content=json.dumps({"days": 1}).encode(),
+            content=json.dumps({}).encode(),
         )
 
     reply = run(body)
@@ -479,8 +487,8 @@ def test_a_big_digest_asks_first(app, run, asgi_get):
             item = add_item(db, source, n, seen=ago(1))
             set_text(db, item, "mot " * 6_000)
         set_up_model(app, writer(sent), max_tokens=200_000)
-        asked = await post(app, asgi_get, headers, days=1)
-        confirmed = await post(app, asgi_get, headers, days=1, confirmed=True)
+        asked = await post(app, asgi_get, headers)
+        confirmed = await post(app, asgi_get, headers, confirmed=True)
         return asked, confirmed
 
     (status, asked), (_, confirmed) = run(body)
@@ -498,7 +506,7 @@ def test_a_failed_digest_stores_nothing(app, run, asgi_get):
     async def body(db, headers):
         news(db)
         set_up_model(app, refused)
-        _, answer = await post(app, asgi_get, headers, days=1)
+        _, answer = await post(app, asgi_get, headers)
         stored = db.execute("SELECT count(*) FROM digests").fetchone()
         return answer, stored
 
@@ -511,8 +519,8 @@ def test_a_digest_is_deleted_and_outlives_its_source(app, run, asgi_get):
     async def body(db, headers):
         first, _, ids = news(db)
         set_up_model(app, answering("Rien."))
-        _, written = await post(app, asgi_get, headers, source=first, days=1)
-        _, other = await post(app, asgi_get, headers, days=1)
+        _, written = await post(app, asgi_get, headers, view="source", id=first)
+        _, other = await post(app, asgi_get, headers)
         kept, gone = written[-1][1]["digest"]["id"], other[-1][1]["digest"]["id"]
         with transaction(db):
             db.execute("DELETE FROM items WHERE id = ?", (ids["d"],))
@@ -533,11 +541,13 @@ def test_a_digest_is_deleted_and_outlives_its_source(app, run, asgi_get):
         )
 
     first, ids, kept, written, deleted, again, listed, after = run(body)
-    assert written[-1][1]["digest"]["source"] == {"id": first, "title": "A"}
+    scope = {"view": "source", "id": first, "name": "A"}
+    assert written[-1][1]["digest"]["scope"] == scope
     assert deleted.status == 204 and again.status == 404
     assert [row["id"] for row in listed[1]] == [kept]
-    # The source deleted: the digest stays, with its other articles.
-    assert after[1]["source"] is None
+    # The source deleted: the digest stays, under its name, with its other
+    # articles.
+    assert after[1]["scope"] == scope
     assert ids["d"] not in after[1]["items"]
 
 
@@ -564,12 +574,12 @@ def test_digests_are_listed_newest_first_and_only_the_user_s(app, run, asgi_get)
     async def body(db, headers):
         news(db)
         set_up_model(app, answering("Rien."))
-        _, first = await post(app, asgi_get, headers, days=1)
-        _, second = await post(app, asgi_get, headers, days=1)
+        _, first = await post(app, asgi_get, headers)
+        _, second = await post(app, asgi_get, headers)
         user = create_account(db, "Other", "x", "user", NOW)
         [other] = db.execute(
-            "INSERT INTO digests (user_id, days, lang, text, model, created_at)"
-            " VALUES (?, 1, 'en', 'Theirs.', 'm', ?) RETURNING id",
+            "INSERT INTO digests (user_id, lang, text, model, created_at)"
+            " VALUES (?, 'en', 'Theirs.', 'm', ?) RETURNING id",
             (user, db_time(NOW)),
         ).fetchone()
         listed = await get(app, asgi_get, headers, "/api/digests")
@@ -589,7 +599,7 @@ def test_mark_these_as_read_marks_the_digest_s_unread_articles(app, run, asgi_ge
     async def body(db, headers):
         _, _, ids = news(db)
         set_up_model(app, answering("Rien."))
-        _, written = await post(app, asgi_get, headers, days=1)
+        _, written = await post(app, asgi_get, headers)
         digest = written[-1][1]["digest"]
         set_state(db, ids["d"], read_at=NOW)
         path = f"/api/digests/{digest['id']}"
@@ -632,7 +642,7 @@ def test_mark_these_as_read_reads_whole_stories_and_undo_gives_them_back(
         )
         hide(db, hidden)
         set_up_model(app, answering("Rien."))
-        _, written = await post(app, asgi_get, headers, days=1)
+        _, written = await post(app, asgi_get, headers)
         digest = written[-1][1]["digest"]
         path = f"/api/digests/{digest['id']}"
         marked = await asgi_get(app, f"{path}/mark-read", headers, method="POST")
@@ -672,7 +682,7 @@ def test_rows_count_unread_and_the_digest_gives_its_articles_as_rows(
             (ids["b"], second, db_time(NOW)),
         )
         set_up_model(app, answering("Rien."))
-        _, written = await post(app, asgi_get, headers, days=1)
+        _, written = await post(app, asgi_get, headers)
         digest_id = written[-1][1]["digest"]["id"]
         set_state(db, ids["c"], read_at=NOW)
         hide(db, ids["d"])
@@ -702,8 +712,8 @@ def test_the_status_counts_the_digests_with_unread_articles(app, run, asgi_get):
     async def body(db, headers):
         news(db)
         set_up_model(app, answering("Rien."))
-        await post(app, asgi_get, headers, days=1)
-        await post(app, asgi_get, headers, days=1)
+        await post(app, asgi_get, headers)
+        await post(app, asgi_get, headers)
         counts = [(await get(app, asgi_get, headers, "/api/status"))[1]]
         # The second covers what the first does: reading one reads both.
         [first, _] = (await get(app, asgi_get, headers, "/api/digests"))[1]
@@ -731,7 +741,7 @@ def test_a_failed_call_stops_the_others_at_once(app, run, asgi_get):
             item = add_item(db, source, n, seen=ago(1), title=f"Titre {n}")
             set_text(db, item, "Le texte." + " Suite." * 180)
         set_up_model(app, handler, max_tokens=200_000)
-        _, events = await post(app, asgi_get, headers, days=1)
+        _, events = await post(app, asgi_get, headers)
         return events, db.execute("SELECT count(*) FROM digests").fetchone()
 
     events, stored = run(body)
@@ -766,3 +776,92 @@ def test_the_cost_is_unknown_when_one_call_s_is():
     known, unknown = Usage(cost=0.5, model="m"), Usage(cost=None)
     assert summed([known, known]).cost == 1.0
     assert summed([known, unknown]).cost is None
+
+
+def test_a_digest_keeps_the_name_it_was_written_with(app, run, asgi_get):
+    async def body(db, headers):
+        _, _, ids = news(db)
+        [topic] = db.execute(
+            "INSERT INTO topics (user_id, name, description, keywords, threshold)"
+            " VALUES (1, 'Lois', '', '', 0.77) RETURNING id"
+        ).fetchone()
+        db.execute(
+            "INSERT INTO item_topics (item_id, topic_id, source) VALUES (?, ?, 'user')",
+            (ids["b"], topic),
+        )
+        answer = writer()
+
+        # Renamed while the digest is written.
+        def renaming(request):
+            db.execute("UPDATE topics SET name = 'Climat' WHERE id = ?", (topic,))
+            return answer(request)
+
+        set_up_model(app, renaming)
+        _, written = await post(app, asgi_get, headers, view="topic", id=topic)
+        return written
+
+    written = run(body)
+    assert written[-1][1]["digest"]["scope"]["name"] == "Lois"
+
+
+def test_a_saved_search_s_digest_takes_its_articles_and_only_its_own(
+    app, run, asgi_get
+):
+    async def body(db, headers):
+        _, _, ids = news(db)
+        [saved] = db.execute(
+            "INSERT INTO saved_searches (user_id, name, query, created_at)"
+            " VALUES (1, 'Budget', 'budget', '2026-11-01T09:00:00Z') RETURNING id"
+        ).fetchone()
+        [other] = db.execute(
+            "INSERT INTO users (username, password_hash, role, created_at)"
+            " VALUES ('other', 'x', 'admin', '2026-11-01T09:00:00Z') RETURNING id"
+        ).fetchone()
+        [theirs] = db.execute(
+            "INSERT INTO saved_searches (user_id, name, query, created_at)"
+            " VALUES (?, 'Theirs', 'budget', '2026-11-01T09:00:00Z') RETURNING id",
+            (other,),
+        ).fetchone()
+        set_up_model(app, writer())
+        path = "/api/digests/estimate"
+        estimate = await get(app, asgi_get, headers, f"{path}?view=saved&id={saved}")
+        foreign = await get(app, asgi_get, headers, f"{path}?view=saved&id={theirs}")
+        _, written = await post(app, asgi_get, headers, view="saved", id=saved)
+        return ids, saved, estimate, foreign, written
+
+    ids, saved, estimate, foreign, written = run(body)
+    assert (estimate[0], estimate[1]["stories"]) == (200, 1)
+    assert foreign[0] == 404
+    digest = written[-1][1]["digest"]
+    assert digest["scope"] == {"view": "saved", "id": saved, "name": "Budget"}
+    assert digest["items"] == [ids["c"]]
+
+
+def test_a_topic_s_digest_keeps_its_name_once_the_topic_is_gone(app, run, asgi_get):
+    async def body(db, headers):
+        _, _, ids = news(db)
+        [topic] = db.execute(
+            "INSERT INTO topics (user_id, name, description, keywords, threshold)"
+            " VALUES (1, 'Lois', '', '', 0.77) RETURNING id"
+        ).fetchone()
+        db.execute(
+            "INSERT INTO item_topics (item_id, topic_id, source) VALUES (?, ?, 'user')",
+            (ids["b"], topic),
+        )
+        set_up_model(app, writer())
+        path = "/api/digests/estimate"
+        estimate = await get(app, asgi_get, headers, f"{path}?view=topic&id={topic}")
+        missing = await get(app, asgi_get, headers, f"{path}?view=topic&id=999")
+        stray = await get(app, asgi_get, headers, f"{path}?view=stream&id={topic}")
+        _, written = await post(app, asgi_get, headers, view="topic", id=topic)
+        db.execute("DELETE FROM topics WHERE id = ?", (topic,))
+        _, listed = await get(app, asgi_get, headers, "/api/digests")
+        return ids, topic, estimate, missing, stray, written, listed
+
+    ids, topic, estimate, missing, stray, written, listed = run(body)
+    assert estimate[0] == 200 and estimate[1]["stories"] == 1
+    assert (missing[0], stray[0]) == (404, 422)
+    digest = written[-1][1]["digest"]
+    assert digest["scope"] == {"view": "topic", "id": topic, "name": "Lois"}
+    assert digest["items"] == [ids["b"]]
+    assert listed[0]["scope"] == digest["scope"]

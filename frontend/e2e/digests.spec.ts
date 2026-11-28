@@ -69,8 +69,7 @@ function story(id: number, title: string, read = false): ItemRow {
 
 const DIGEST: Digest = {
 	id: 5,
-	source: { id: 1, title: "Le Monde" },
-	days: 1,
+	scope: { view: "source", id: 1, name: "Le Monde" },
 	lang: "fr",
 	model: "gpt-5-mini",
 	created_at: "2026-11-20T08:00:00Z",
@@ -97,8 +96,7 @@ const DIGEST: Digest = {
 
 const OLDER: DigestRow = {
 	id: 4,
-	source: null,
-	days: 3,
+	scope: { view: "stream", id: null, name: "" },
 	lang: "fr",
 	model: "gpt-5-mini",
 	created_at: "2026-11-19T08:00:00Z",
@@ -229,13 +227,13 @@ test("a source's digest is written from Digests, read, marked read and deleted",
 	await expect(form.getByRole("status")).toHaveText(
 		"4 unread articles · 3 stories",
 	);
-	expect(sent.estimates.at(-1)).toBe("?source=1&days=1");
+	expect(sent.estimates.at(-1)).toBe("?view=source&id=1");
 	await expectAccessibleInBothSchemes(page, { screenshot: "digest-new" });
 
 	await form.getByRole("button", { name: /Write digest - ~\$0\.0012/ }).click();
 	await expect(page).toHaveURL("/digests/5");
-	expect(sent.writes).toEqual([{ source: 1, days: 1, confirmed: false }]);
-	const digest = page.getByRole("article", { name: "Le Monde · 1 day" });
+	expect(sent.writes).toEqual([{ view: "source", id: 1, confirmed: false }]);
+	const digest = page.getByRole("article", { name: "Le Monde" });
 	await expect(
 		digest.getByRole("heading", { name: "Le budget adopté" }),
 	).toBeVisible();
@@ -282,7 +280,7 @@ test("a source's digest is written from Digests, read, marked read and deleted",
 	await expect(page).toHaveURL("/digests");
 	const rows = page.getByRole("region", { name: "Digests" }).getByRole("link");
 	await expect(rows).toHaveCount(1);
-	await expect(rows).toContainText("Stream (all sources) · 3 days");
+	await expect(rows).toContainText("Stream (all sources)");
 });
 
 test("coming back from an article returns to the digest's place", async ({
@@ -372,9 +370,7 @@ test("the digests are listed as rows, read ones grey, with their audio", async (
 	// The list stays beside it, its row current; a phone shows the digest.
 	if (project.name === "desktop")
 		await expect(rows.first()).toHaveAttribute("aria-current", "page");
-	await expect(
-		page.getByRole("article", { name: "Le Monde · 1 day" }),
-	).toBeVisible();
+	await expect(page.getByRole("article", { name: "Le Monde" })).toBeVisible();
 
 	// Another digest beside the list takes the open one's place: Back returns
 	// to the list.
@@ -400,7 +396,49 @@ test("New digest opens the dialog, which writes from the Stream", async ({
 	await form.getByRole("button", { name: /Write digest/ }).click();
 	await expect(page).toHaveURL("/digests/5");
 	await expect(form).toHaveCount(0);
-	expect(sent.writes).toEqual([{ source: null, days: 1, confirmed: false }]);
+	expect(sent.writes).toEqual([{ view: "stream", id: null, confirmed: false }]);
+});
+
+test("From offers saved searches, topics and sources under their headings", async ({
+	page,
+}) => {
+	const sent = await serve(page);
+	await page.route("/api/saved-searches", (route) =>
+		route.fulfill({
+			json: [{ id: 4, name: "Budget", query: "budget", source_id: null }],
+		}),
+	);
+	await page.route("/api/topics", (route) =>
+		route.fulfill({ json: [{ id: 7, name: "Climat" }] }),
+	);
+	await page.goto("/digests");
+	await page.getByRole("button", { name: "New digest" }).click();
+	const form = page.getByRole("dialog", { name: "New digest" });
+	await form.getByRole("button", { name: /From/ }).click();
+	const listbox = page.getByRole("listbox");
+	await expect(listbox.getByRole("option")).toHaveText([
+		"Stream (all sources)",
+		"Budget",
+		"Climat",
+		"Le Monde",
+	]);
+	await expect(
+		listbox.getByRole("group", { name: "Saved searches" }),
+	).toContainText("Budget");
+	await expect(listbox.getByRole("group", { name: "Topics" })).toContainText(
+		"Climat",
+	);
+	await expect(listbox.getByRole("group", { name: "Sources" })).toContainText(
+		"Le Monde",
+	);
+	await page.getByRole("option", { name: "Climat" }).click();
+	await expect(form.getByRole("status")).toHaveText(
+		"4 unread articles · 3 stories",
+	);
+	expect(sent.estimates.at(-1)).toBe("?view=topic&id=7");
+	await form.getByRole("button", { name: /Write digest/ }).click();
+	await expect(page).toHaveURL("/digests/5");
+	expect(sent.writes).toEqual([{ view: "topic", id: 7, confirmed: false }]);
 });
 
 /** Answers the next digest write with its first half, then waits for
@@ -457,11 +495,11 @@ test("Write closes the dialog; the text streams into the reader pane", async ({
 			.getByRole("region", { name: "Digests" })
 			.getByRole("link", { name: /Writing…/ });
 		await expect(row).toHaveAttribute("aria-current", "page");
-		await expect(row).toContainText("Stream (all sources) · 1 day");
+		await expect(row).toContainText("Stream (all sources)");
 	}
 	const pane = page.getByRole("region", { name: "Digest", exact: true });
 	await expect(
-		pane.getByRole("heading", { name: "Stream (all sources) · 1 day" }),
+		pane.getByRole("heading", { name: "Stream (all sources)" }),
 	).toBeVisible();
 	await expect(pane.getByText("Une journée dominée")).toBeVisible();
 	await expect(pane.getByRole("button", { name: "Stop" })).toBeVisible();
@@ -471,9 +509,7 @@ test("Write closes the dialog; the text streams into the reader pane", async ({
 		(window as unknown as { finishDigest: () => void }).finishDigest(),
 	);
 	await expect(page).toHaveURL("/digests/5");
-	await expect(
-		page.getByRole("article", { name: "Le Monde · 1 day" }),
-	).toBeVisible();
+	await expect(page.getByRole("article", { name: "Le Monde" })).toBeVisible();
 	await expect(page.getByText("Writing…")).toHaveCount(0);
 });
 
@@ -523,7 +559,7 @@ test("a remembered source that no longer exists falls back to the Stream", async
 	await page.addInitScript(() =>
 		localStorage.setItem(
 			"feedora.digest.form",
-			JSON.stringify({ source: 99, days: 1 }),
+			JSON.stringify({ view: "source", id: 99 }),
 		),
 	);
 	await page.goto("/digests");
@@ -535,7 +571,7 @@ test("a remembered source that no longer exists falls back to the Stream", async
 	await expect(form.getByRole("status")).toHaveText(
 		"4 unread articles · 3 stories",
 	);
-	expect(sent.estimates.at(-1)).toBe("?days=1");
+	expect(sent.estimates.at(-1)).toBe("?view=stream");
 });
 
 const AUDIO_ESTIMATE: AudioEstimate = { seconds: 700, cost: 0.034 };

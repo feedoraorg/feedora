@@ -2,8 +2,8 @@
 
 `short`, `medium` and `long` are the `${detail}` of `digest_sections.md`,
 chosen by the Summary detail setting: what each section holds, after its
-heading. `stream` or `source` is the `${scope}` of `digest_opening.md`, `day`
-or `days` its `${days}`. `number` is a story's first line in the data of
+heading. `stream`, `source`, `topic` or `saved` is the `${scope}` of
+`digest_opening.md`. `number` is a story's first line in the data of
 `digest_sections.md` and `digest_briefs.md`: the number its answer gives.
 
 ## short
@@ -27,13 +27,13 @@ the Stream, every source
 
 the source “${name}”
 
-## day
+## topic
 
-day
+the topic “${name}”
 
-## days
+## saved
 
-${count} days
+the saved search “${name}”
 
 ## number
 

@@ -13,8 +13,7 @@ import { serveStatus } from "./status";
 
 const DIGEST: Digest = {
 	id: 5,
-	source: { id: 1, title: "Le Monde" },
-	days: 1,
+	scope: { view: "source", id: 1, name: "Le Monde" },
 	lang: "fr",
 	model: "gpt-5-mini",
 	created_at: "2026-11-20T08:00:00Z",
@@ -67,7 +66,7 @@ test("Listen reads a digest paragraph by paragraph, with a note for a table", as
 	await listen.click();
 
 	const player = page.getByRole("region", { name: "Player" });
-	await expect(player.getByRole("link")).toHaveText("Le Monde · 1 day");
+	await expect(player.getByRole("link")).toHaveText("Le Monde");
 	await expect(paragraph(player)).toHaveText("Paragraph 1 of 4");
 	await expect(player.getByRole("button", { name: "Pause" })).toBeVisible();
 	const first = page.getByText("Une journée dominée par la politique.");
@@ -149,7 +148,7 @@ test("the lock screen plays, pauses and steps through Listen's paragraphs", asyn
 	await page.getByRole("button", { name: "Listen" }).click();
 	const player = page.getByRole("region", { name: "Player" });
 	await expect(player.getByRole("button", { name: "Pause" })).toBeVisible();
-	expect(await mediaTitle(page)).toBe("Le Monde · 1 day");
+	expect(await mediaTitle(page)).toBe("Le Monde");
 
 	await pressMedia(page, "nexttrack");
 	await expect(page.getByRole("heading", { name: "Économie" })).toHaveAttribute(

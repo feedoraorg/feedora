@@ -21,6 +21,8 @@ import styles from "./Select.module.css";
 
 export type OptionGroup<K extends string> = {
 	id: string;
+	/** Its heading; "" for a group without one, such as a first choice above
+	    the headed ones. */
 	label: string;
 	options: readonly Option<K>[];
 };
@@ -98,7 +100,9 @@ export function Select<K extends string>({
 					<ListBox className={styles.list} items={groups}>
 						{(group) => (
 							<ListBoxSection className={styles.section}>
-								<Header className={styles.header}>{group.label}</Header>
+								{group.label && (
+									<Header className={styles.header}>{group.label}</Header>
+								)}
 								<Collection items={group.options}>{item}</Collection>
 							</ListBoxSection>
 						)}

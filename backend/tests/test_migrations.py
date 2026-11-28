@@ -808,3 +808,40 @@ def test_a_copy_left_part_way_by_an_earlier_version_is_deleted_first(
     migrate(db.writer, backups, migrations)
 
     assert sorted(path.name for path in backups.iterdir()) == ["pre-0002.db"]
+
+
+def test_upgrade_names_each_digest_s_scope_and_keeps_its_articles(
+    tmp_path, db, migrations
+):
+    paths = sorted(MIGRATIONS_DIR.glob("*.sql"))
+    assert paths[56].name == "0057_digest_scopes.sql"
+    for path in paths[:56]:
+        add(migrations, path.name, path.read_text())
+    migrate(db.writer, tmp_path / "backups", migrations)
+    db.writer.executescript(
+        "INSERT INTO users (id, username, password_hash, role, created_at)"
+        " VALUES (1, 'Reader', 'hash', 'admin', '2026-11-01T10:00:00Z');"
+        "INSERT INTO sources (id, kind, url, title, custom_title, created_at)"
+        " VALUES (4, 'rss', 'https://e.com/feed', 'E', 'Mine',"
+        " '2026-11-01T10:00:00Z');"
+        "INSERT INTO items (id, url, url_key, title, first_seen_at, listed_at)"
+        " VALUES (7, 'https://e.com/1', 'e.com/1', 'T', '2026-11-01T10:00:00Z',"
+        " '2026-11-01T10:00:00Z');"
+        "INSERT INTO digests (id, user_id, source_id, days, lang, text, model,"
+        " created_at, detail) VALUES"
+        " (1, 1, 4, 3, 'en', 'A.', 'm', '2026-11-02T10:00:00Z', 'long'),"
+        " (2, 1, NULL, 1, 'fr', 'B.', 'm', '2026-11-03T10:00:00Z', 'short');"
+        "INSERT INTO digest_items (digest_id, item_id, position) VALUES (1, 7, 0);"
+    )
+    add(migrations, paths[56].name, paths[56].read_text())
+
+    migrate(db.writer, tmp_path / "backups", migrations)
+
+    assert db.writer.execute(
+        "SELECT id, scope, scope_id, scope_name, lang, detail, text FROM digests"
+        " ORDER BY id"
+    ).fetchall() == [
+        (1, "source", 4, "Mine", "en", "long", "A."),
+        (2, "stream", None, "", "fr", "short", "B."),
+    ]
+    assert db.writer.execute("SELECT * FROM digest_items").fetchall() == [(1, 7, 0)]

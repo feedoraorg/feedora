@@ -21,8 +21,8 @@ def _stories(count, text="mot " * 180):
 def _plan(stories, max_input_tokens=128_000, detail="medium", extra=""):
     return plan(
         stories,
-        source=None,
-        days=1,
+        scope="stream",
+        name="",
         language=FRENCH,
         detail=detail,
         extra_instructions=extra,

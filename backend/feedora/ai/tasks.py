@@ -373,8 +373,8 @@ class _DigestOpening:
     def prompt(
         self,
         *,
-        source: str | None,
-        days: int,
+        scope: str,
+        name: str,
         stories: Sequence[DigestStory],
         language: Language,
         extra_instructions: str,
@@ -385,10 +385,7 @@ class _DigestOpening:
         variables = {
             "language": language.described(),
             "extra_instructions": extra_instructions,
-            "scope": _scope(source),
-            "days": prompts.part("digest", "day")
-            if days == 1
-            else prompts.part("digest", "days", count=str(days)),
+            "scope": _scope(scope, name),
         }
         empty = prompts.render(self.template, headlines="", **variables)
         left = _room(self, max_input_tokens, empty)
@@ -688,12 +685,12 @@ def looping(text: str) -> bool:
     return False
 
 
-def _scope(source: str | None) -> str:
-    """Where a digest's articles come from, as its prompt says it."""
-    if source is None:
+def _scope(scope: str, name: str) -> str:
+    """Where a digest's articles come from, as its prompt says it: the Stream,
+    or the source, topic or saved search named."""
+    if scope == "stream":
         return prompts.part("digest", "stream")
-    name = unlinked(_data(_one_line(source)))
-    return prompts.part("digest", "source", name=name)
+    return prompts.part("digest", scope, name=unlinked(_data(_one_line(name))))
 
 
 _SPOKEN_WORD = regex.compile(

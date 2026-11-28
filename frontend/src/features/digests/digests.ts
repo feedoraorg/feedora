@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../lib/api";
 import type { DigestRow } from "../../lib/apiTypes";
-import { plural, t } from "../../lib/i18n";
+import { t } from "../../lib/i18n";
 
 export const DIGESTS_KEY = ["digests"] as const;
 
@@ -9,23 +9,26 @@ export function digestKey(id: number) {
 	return ["digests", id] as const;
 }
 
-/** The days a digest can look back, as the form offers them. */
-export const DAYS = [1, 2, 3, 7, 14, 30] as const;
-
 const FORM_KEY = "feedora.digest.form";
 
-/** The form's last scope and days, remembered on this device. */
-export type FormChoice = { source: number | null; days: number };
+/** The list views a digest can be of (product §8). */
+export type DigestView = "stream" | "source" | "topic" | "saved";
+const VIEWS: readonly DigestView[] = ["stream", "source", "topic", "saved"];
+
+/** The form's last From, remembered on this device: a view and its id
+    (null for the Stream). */
+export type FormChoice = { view: DigestView; id: number | null };
+
+export const STREAM: FormChoice = { view: "stream", id: null };
 
 export function storedChoice(): FormChoice {
 	try {
-		const { source, days } = JSON.parse(localStorage.getItem(FORM_KEY) ?? "{}");
-		return {
-			source: Number.isSafeInteger(source) && source > 0 ? source : null,
-			days: DAYS.includes(days) ? days : 1,
-		};
+		const { view, id } = JSON.parse(localStorage.getItem(FORM_KEY) ?? "{}");
+		if (VIEWS.includes(view) && view !== "stream")
+			return Number.isSafeInteger(id) && id > 0 ? { view, id } : STREAM;
+		return STREAM;
 	} catch {
-		return { source: null, days: 1 };
+		return STREAM;
 	}
 }
 
@@ -33,7 +36,7 @@ export function storeChoice(choice: FormChoice) {
 	try {
 		localStorage.setItem(FORM_KEY, JSON.stringify(choice));
 	} catch {
-		// Not remembered: the form opens on the Stream and 1 day.
+		// Not remembered: the form opens on the Stream.
 	}
 }
 
@@ -55,17 +58,16 @@ export function useDigest(id: number) {
 	});
 }
 
-export function useEstimate({ source, days }: FormChoice) {
+export function useEstimate({ view, id }: FormChoice) {
 	return useQuery({
-		queryKey: ["digests", "estimate", source, days],
+		queryKey: ["digests", "estimate", view, id],
 		queryFn: ({ signal }) =>
-			api("get", "/api/digests/estimate", { query: { source, days }, signal }),
+			api("get", "/api/digests/estimate", { query: { view, id }, signal }),
 		retry: false,
 	});
 }
 
-/** What a digest is of: "Le Monde · 3 days". */
-export function scopeLabel(digest: Pick<DigestRow, "source" | "days">): string {
-	const scope = digest.source?.title ?? t("digests.stream");
-	return `${scope} · ${plural("digests.dayCount", digest.days)}`;
+/** What a digest is of: "Hacker News", "Stream (all sources)". */
+export function scopeLabel(digest: Pick<DigestRow, "scope">): string {
+	return digest.scope.name || t("digests.stream");
 }

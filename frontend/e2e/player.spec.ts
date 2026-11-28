@@ -7,8 +7,7 @@ import { serveStatus } from "./status";
 
 const DIGEST: Digest = {
 	id: 5,
-	source: { id: 1, title: "Le Monde" },
-	days: 1,
+	scope: { view: "source", id: 1, name: "Le Monde" },
 	lang: "fr",
 	model: "gpt-5-mini",
 	created_at: "2026-11-20T08:00:00Z",
@@ -29,10 +28,14 @@ const DIGEST: Digest = {
 	},
 };
 
-const OTHER: Digest = { ...DIGEST, id: 6, source: null, days: 3 };
+const OTHER: Digest = {
+	...DIGEST,
+	id: 6,
+	scope: { view: "stream", id: null, name: "" },
+};
 
-function row({ id, source, days, lang, model, created_at, articles }: Digest) {
-	return { id, source, days, lang, model, created_at, articles } as DigestRow;
+function row({ id, scope, lang, model, created_at, articles }: Digest) {
+	return { id, scope, lang, model, created_at, articles } as DigestRow;
 }
 
 async function serve(page: Page) {
@@ -75,7 +78,7 @@ test("an audio digest plays in the bar, across pages, from where it was left", a
 		.click();
 	const player = page.getByRole("region", { name: "Player" });
 	await expect(player.getByRole("button", { name: "Pause" })).toBeVisible();
-	await expect(player.getByRole("link")).toHaveText("Le Monde · 1 day");
+	await expect(player.getByRole("link")).toHaveText("Le Monde");
 	const seek = player.getByRole("slider", { name: "Position" });
 	await expect(seek).toHaveAttribute("aria-valuetext", /of 0:40$/);
 
@@ -122,7 +125,7 @@ test("the lock screen plays, pauses and seeks the audio digest", async ({
 		.click();
 	const player = page.getByRole("region", { name: "Player" });
 	await expect(player.getByRole("button", { name: "Pause" })).toBeVisible();
-	expect(await mediaTitle(page)).toBe("Le Monde · 1 day");
+	expect(await mediaTitle(page)).toBe("Le Monde");
 
 	await pressMedia(page, "pause");
 	await expect(
@@ -195,12 +198,10 @@ test("another digest replaces the playing one, each keeping its position", async
 	await toDigests(page);
 	await page
 		.getByRole("region", { name: "Digests" })
-		.getByRole("link", { name: /3 days/ })
+		.getByRole("link", { name: /Stream \(all sources\)/ })
 		.click();
 	await play.click();
-	await expect(player.getByRole("link")).toHaveText(
-		"Stream (all sources) · 3 days",
-	);
+	await expect(player.getByRole("link")).toHaveText("Stream (all sources)");
 	// Digest 6 goes on from its 20 s; digest 5 kept its own.
 	await expect
 		.poll(async () => Number(await seek.inputValue()))

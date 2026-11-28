@@ -6,7 +6,7 @@ Writing one changes no read state and records no ranking signal."""
 import re
 import sqlite3
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Path, Query, Request, Response
 from fastapi.responses import StreamingResponse
@@ -31,6 +31,8 @@ from feedora.digests.writing import DigestPlan, plan, write
 from feedora.items.listing import (
     MAX_ID,
     ItemRow,
+    View,
+    check_view,
     item_row,
     sources_of,
     story_others_of,
@@ -40,8 +42,11 @@ from feedora.items.state import MarkedItems
 router = APIRouter(prefix="/digests")
 
 DigestId = Annotated[int, Path(ge=1, le=MAX_ID)]
-SourceId = Annotated[int | None, Query(ge=1, le=MAX_ID)]
-Days = Annotated[int, Query(ge=1, le=30)]
+ScopeId = Annotated[int | None, Query(ge=1, le=MAX_ID)]
+
+DigestView = Literal["stream", "source", "topic", "saved"]
+"""The list views a digest is written from: the Stream, or a source, topic
+or saved search named by its id."""
 
 # A link to an article, as Markdown, an autolink or a bare address, its colon
 # maybe written as an HTML entity.
@@ -76,23 +81,26 @@ class Estimate(BaseModel):
 class DigestRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    # None: the Stream.
-    source: int | None = Field(default=None, ge=1, le=MAX_ID)
-    days: int = Field(default=1, ge=1, le=30)
+    view: DigestView = "stream"
+    # The source's, topic's or saved search's; none for the Stream.
+    id: int | None = Field(default=None, ge=1, le=MAX_ID)
     # The reader agreed to the size a `confirm` event gave.
     confirmed: bool = False
 
 
-class DigestSource(BaseModel):
-    id: int
-    title: str
+class DigestScope(BaseModel):
+    view: Literal["stream", "picked", "source", "topic", "saved"]
+    # The source's, topic's or saved search's, which may be gone since; null
+    # for the Stream and the picked articles.
+    id: int | None
+    # Its name when the digest was written; empty for the Stream and the
+    # picked articles, which the interface names.
+    name: str
 
 
 class DigestRow(BaseModel):
     id: int
-    # Null for the Stream's, and once the source is deleted.
-    source: DigestSource | None
-    days: int
+    scope: DigestScope
     # The output language's tag it was written in.
     lang: str
     model: str
@@ -129,14 +137,14 @@ class DigestDone(BaseModel):
 async def estimate_digest(
     request: Request,
     session: Annotated[Session, Depends(require_session)],
-    source: SourceId = None,
-    days: Days = 1,
+    view: DigestView = "stream",
+    id: ScopeId = None,
 ) -> Estimate:
     state = request.app.state
     db = state.db.reader
     _, setting = read_target(db, state.secrets, DIGEST_SECTIONS.model)
     language = output_language(db, session.user_id)
-    found, digest = _prepared(db, session.user_id, source, days, setting, language)
+    found, digest = _prepared(db, session.user_id, view, id, setting, language)
     if digest is None:
         return Estimate(
             articles=0,
@@ -182,9 +190,7 @@ async def write_digest(
     db = state.db.writer
     target, setting = read_target(db, state.secrets, DIGEST_SECTIONS.model)
     language = output_language(db, session.user_id)
-    _, digest = _prepared(
-        db, session.user_id, asked.source, asked.days, setting, language
-    )
+    _, digest = _prepared(db, session.user_id, asked.view, asked.id, setting, language)
     if digest is None:
         raise Problem(409, "digest_empty", "No unread articles for this digest.")
     size = sized(setting, digest.tokens)
@@ -213,7 +219,7 @@ async def list_digests(
     """The user's digests, newest first."""
     db = request.app.state.db.reader
     rows = db.execute(
-        f"SELECT {_COLUMNS} FROM digests d LEFT JOIN sources s ON s.id = d.source_id"
+        f"SELECT {_COLUMNS} FROM digests d"
         " WHERE d.user_id = ? ORDER BY d.created_at DESC, d.id DESC",
         (session.user_id,),
     ).fetchall()
@@ -287,29 +293,24 @@ async def delete_digest(
 def _prepared(
     db: sqlite3.Connection,
     user_id: int,
-    source: int | None,
-    days: int,
+    view: DigestView,
+    view_id: int | None,
     setting: ModelSetting,
     language: Language,
 ) -> tuple[Selection, DigestPlan | None]:
     """The selection and its calls, at the current detail level, none when it
-    found nothing. Too small a limit for one story: LimitTooSmall, a 409."""
-    name = None
-    if source is not None:
-        row = db.execute(
-            "SELECT coalesce(custom_title, title) FROM sources WHERE id = ?", (source,)
-        ).fetchone()
-        if row is None:
-            raise Problem(404, "not_found", "This source doesn't exist.")
-        name = row[0]
+    found nothing. A scope that doesn't exist is a 404, an id given or missing
+    wrongly a 422; too small a limit for one story: LimitTooSmall, a 409."""
+    scope = check_view(db, user_id, View(view), view_id)
+    name = scope_name(db, view, view_id)
     detail = summary_detail(db)
-    found = select(db, user_id, source, days, datetime.now(UTC))
+    found = select(db, user_id, View(view), scope)
     if not found.stories:
         return found, None
     digest = plan(
         found.stories,
-        source=name,
-        days=days,
+        scope=view,
+        name=name,
         language=language,
         detail=detail,
         extra_instructions=setting.extra_instructions,
@@ -332,13 +333,14 @@ def _store(
     assert usage.model is not None
     with transaction(db):
         [digest_id] = db.execute(
-            "INSERT INTO digests (user_id, source_id, days, lang, detail, text,"
-            " model, created_at) SELECT ?, (SELECT id FROM sources WHERE id = ?),"
-            " ?, ?, ?, '', ?, ? RETURNING id",
+            "INSERT INTO digests (user_id, scope, scope_id, scope_name, lang,"
+            " detail, text, model, created_at) VALUES (?, ?, ?, ?, ?, ?, '', ?, ?)"
+            " RETURNING id",
             (
                 user_id,
-                asked.source,
-                asked.days,
+                asked.view,
+                asked.id,
+                digest.name,
                 language.tag,
                 digest.detail,
                 usage.model,
@@ -364,6 +366,20 @@ def _store(
             (own_links(text, covered), digest_id),
         )
     return _digest(db, user_id, digest_id)
+
+
+def scope_name(db: sqlite3.Connection, view: str, view_id: int | None) -> str:
+    """The name of a source, topic or saved search as the sidebar shows it, ""
+    for the Stream or one deleted meanwhile."""
+    query = {
+        "source": "SELECT coalesce(custom_title, title) FROM sources WHERE id = ?",
+        "topic": "SELECT name FROM topics WHERE id = ?",
+        "saved": "SELECT name FROM saved_searches WHERE id = ?",
+    }.get(view)
+    if query is None:
+        return ""
+    row = db.execute(query, (view_id,)).fetchone()
+    return "" if row is None else row[0]
 
 
 def unread_digests(db: sqlite3.Connection, user_id: int) -> int:
@@ -400,7 +416,7 @@ _UNREAD = (
     " WHERE c.digest_id = d.id AND i.hidden_at IS NULL AND t.read_at IS NULL"
 )
 _COLUMNS = (
-    "d.id, d.source_id, coalesce(s.custom_title, s.title), d.days, d.lang,"
+    "d.id, d.scope, d.scope_id, d.scope_name, d.lang,"
     " d.model, d.created_at,"
     " (SELECT count(*) FROM digest_items WHERE digest_id = d.id),"
     f" (SELECT count(*){_UNREAD}),"
@@ -412,9 +428,9 @@ _COLUMN_COUNT = 10
 def _row(row: tuple) -> DigestRow:
     (
         digest_id,
-        source_id,
-        title,
-        days,
+        view,
+        view_id,
+        name,
         lang,
         model,
         created_at,
@@ -424,8 +440,7 @@ def _row(row: tuple) -> DigestRow:
     ) = row
     return DigestRow(
         id=digest_id,
-        source=None if source_id is None else DigestSource(id=source_id, title=title),
-        days=days,
+        scope=DigestScope(view=view, id=view_id, name=name),
         lang=lang,
         model=model,
         created_at=datetime.fromisoformat(created_at),
@@ -438,7 +453,6 @@ def _row(row: tuple) -> DigestRow:
 def _digest(db: sqlite3.Connection, user_id: int, digest_id: int) -> Digest:
     row = db.execute(
         f"SELECT {_COLUMNS}, {AUDIO_COLUMNS}, d.text FROM digests d"
-        " LEFT JOIN sources s ON s.id = d.source_id"
         " WHERE d.id = ? AND d.user_id = ?",
         (digest_id, user_id),
     ).fetchone()

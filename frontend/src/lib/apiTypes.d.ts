@@ -116,8 +116,7 @@ export type DeletePreview = {
 
 export type Digest = {
 	id: number;
-	source: DigestSource | null;
-	days: number;
+	scope: DigestScope;
 	lang: string;
 	model: string;
 	created_at: string;
@@ -141,15 +140,14 @@ export type DigestAudio = {
 };
 
 export type DigestRequest = {
-	source?: number | null;
-	days?: number;
+	view?: "stream" | "source" | "topic" | "saved";
+	id?: number | null;
 	confirmed?: boolean;
 };
 
 export type DigestRow = {
 	id: number;
-	source: DigestSource | null;
-	days: number;
+	scope: DigestScope;
 	lang: string;
 	model: string;
 	created_at: string;
@@ -158,9 +156,10 @@ export type DigestRow = {
 	audio_seconds: number | null;
 };
 
-export type DigestSource = {
-	id: number;
-	title: string;
+export type DigestScope = {
+	view: "stream" | "picked" | "source" | "topic" | "saved";
+	id: number | null;
+	name: string;
 };
 
 export type DiscussionSummary = {
@@ -1836,8 +1835,8 @@ export interface paths {
 		get: {
 			path: never;
 			query: {
-				source?: number | null;
-				days?: number;
+				view?: "stream" | "source" | "topic" | "saved";
+				id?: number | null;
 			};
 			body: never;
 			response: Estimate;

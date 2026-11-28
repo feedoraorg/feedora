@@ -59,6 +59,8 @@ class DigestPlan:
     """Every story it holds, in its order: story N is `stories[N - 1]`."""
     opening: Prompt
     batches: tuple[Batch, ...]
+    name: str
+    """Its scope's name as the opening gives it, which it is stored under."""
     language: Language
     detail: Detail
     extra_instructions: str
@@ -95,8 +97,8 @@ class DigestPlan:
 def plan(
     stories: Sequence[DigestStory],
     *,
-    source: str | None,
-    days: int,
+    scope: str,
+    name: str,
     language: Language,
     detail: Detail,
     extra_instructions: str,
@@ -108,8 +110,8 @@ def plan(
     when a batch doesn't fit. Raises `LimitTooSmall` when not even one story
     fits a call."""
     opening = DIGEST_OPENING.prompt(
-        source=source,
-        days=days,
+        scope=scope,
+        name=name,
         stories=stories,
         language=language,
         extra_instructions=extra_instructions,
@@ -152,6 +154,7 @@ def plan(
         stories=tuple(stories),
         opening=opening,
         batches=tuple(batches),
+        name=name,
         language=language,
         detail=detail,
         extra_instructions=extra_instructions,
