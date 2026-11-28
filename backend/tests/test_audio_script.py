@@ -172,6 +172,12 @@ def test_a_spoken_section_loses_a_copied_source_label(part, said):
     assert SCRIPT_SECTIONS.answers(f"1: {part}", [1]) == {1: said}
 
 
+def test_a_section_names_its_site_exactly_as_given():
+    # "The espn.com reports…": 4 of 10 sections added an article.
+    text = _calls(_parts(1, 0)).calls[0].prompt.text
+    assert "exactly as its" in text and "espn.com reports that" in text
+
+
 def test_the_greeting_is_told_the_story_count_only():
     text = _calls(_parts(12, 177)).calls[0].prompt.text
     assert "189 stories in all" in text and "starting with" not in text

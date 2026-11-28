@@ -3,8 +3,9 @@ listener.
 
 For each story below, write what the narrator says about it: a line starting
 with its number and a colon, then about ${words} words of plain spoken text,
-from that story's text only, naming its source aloud as its "Source:" line
-gives it ("Le Monde reports that…"). ${greeting}Write the parts in the order
+from that story's text only, naming its source aloud exactly as its "Source:"
+line gives it, with no "the" before it ("Le Monde reports that…",
+"espn.com reports that…"). ${greeting}Write the parts in the order
 given, each story once, and nothing else: no heading or note.
 ${sign_off}Each story stands alone: don't begin one with "meanwhile", "also" or "next", or
 refer to a story before it. Write numbers, dates, prices and abbreviations as
