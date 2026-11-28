@@ -80,6 +80,7 @@ def test_an_article_comes_with_its_text_sources_and_state(run, app, asgi_get):
         "expected_seconds": 1,
         "read": True,
         "starred": True,
+        "picked": False,
         "feedback": -1,
         "summary": None,
         "has_discussion": True,

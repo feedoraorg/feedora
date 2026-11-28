@@ -91,6 +91,7 @@ function item(id: number, fields: Partial<Item> = {}): Item {
 		expected_seconds: 100,
 		read: false,
 		starred: false,
+		picked: false,
 		feedback: null,
 		summary: null,
 		has_discussion: false,
@@ -111,6 +112,7 @@ function row({ id, title, url, read, starred }: Item): ItemRow {
 		first_seen_at: new Date().toISOString(),
 		read,
 		starred,
+		picked: false,
 		label: null,
 		story_others: 0,
 	};

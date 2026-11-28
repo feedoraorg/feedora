@@ -901,9 +901,9 @@ def test_a_canonical_url_another_article_has_merges_into_it(world):
     )
     world.db.execute(
         "INSERT INTO item_state (user_id, item_id, read_at, read_via, starred_at,"
-        " feedback, feedback_at, read_seconds)"
+        " feedback, feedback_at, read_seconds, picked_at)"
         " VALUES (1, ?, '2026-11-01T10:01:00Z', 'manual', '2026-11-01T10:02:00Z',"
-        " 1, '2026-11-01T10:03:00Z', 40)",
+        " 1, '2026-11-01T10:03:00Z', 40, '2026-11-01T10:04:00Z')",
         (item_id,),
     )
     body = with_canonical(CANONICAL_URL)
@@ -919,12 +919,19 @@ def test_a_canonical_url_another_article_has_merges_into_it(world):
         (blog, "g1", None),
         (hn, "hn1", "https://news.ycombinator.com/item?id=1"),
     ]
-    # Read and starred both stay, the known article's own reading first.
+    # Read, starred and picked all stay, the known article's own reading first.
     assert world.db.execute(
-        "SELECT read_at, read_via, starred_at, feedback, read_seconds"
+        "SELECT read_at, read_via, starred_at, feedback, read_seconds, picked_at"
         " FROM item_state WHERE item_id = ?",
         (known,),
-    ).fetchone() == ("2026-11-01T10:05:00Z", "open", "2026-11-01T10:02:00Z", 1, 40)
+    ).fetchone() == (
+        "2026-11-01T10:05:00Z",
+        "open",
+        "2026-11-01T10:02:00Z",
+        1,
+        40,
+        "2026-11-01T10:04:00Z",
+    )
     assert world.db.execute("SELECT count(*) FROM item_state").fetchone() == (1,)
     assert found(world.db, "post") == [known]
 

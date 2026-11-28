@@ -67,9 +67,14 @@ class View(StrEnum):
     STREAM = "stream"  # every article
     SOURCE = "source"  # the articles of one source, given by `id`
     STARRED = "starred"  # starred articles, by star time
+    PICKED = "picked"  # articles picked for the next digest, by pick time
     SAVED = "saved"  # the articles matching a saved search, given by `id`
     TOPIC = "topic"  # the articles tagged with a topic, given by `id`
 
+
+# The views of the user's own marks, ordered by when each was made: the
+# item_state column of each.
+_BY_STATE = {View.STARRED: "starred_at", View.PICKED: "picked_at"}
 
 # The views of one source, saved search or topic, named by `id`.
 _WITH_ID = (View.SOURCE, View.SAVED, View.TOPIC)
@@ -115,6 +120,8 @@ class ItemRow(BaseModel):
     first_seen_at: str
     read: bool
     starred: bool
+    # Picked for the next digest.
+    picked: bool
     # title_only: no readable text could be extracted.
     label: Label | None
     # Its story's other visible articles; with its own sources after the first,
@@ -222,7 +229,7 @@ def find_page(
 
 _COLUMNS = (
     "i.id, i.title, i.url, i.published_at, i.first_seen_at, i.content_from,"
-    " s.read_at IS NOT NULL, s.starred_at IS NOT NULL"
+    " s.read_at IS NOT NULL, s.starred_at IS NOT NULL, s.picked_at IS NOT NULL"
 )
 
 
@@ -370,10 +377,11 @@ def _neighbors(
         raise Problem(404, "not_found", "This article doesn't exist.")
     if order is ListOrder.TOP:
         return _top_neighbors(db, user_id, view, scope, unread, item_id)
-    if view is View.STARRED:
+    if view in _BY_STATE:
+        column = _BY_STATE[view]
         row = db.execute(
-            "SELECT starred_at FROM item_state"
-            " WHERE user_id = ? AND item_id = ? AND starred_at IS NOT NULL",
+            f"SELECT {column} FROM item_state"
+            f" WHERE user_id = ? AND item_id = ? AND {column} IS NOT NULL",
             (user_id, item_id),
         ).fetchone()
     else:
@@ -391,10 +399,8 @@ def _neighbors(
 
 
 def _order(view: View, order: ListOrder) -> ListOrder:
-    """Starred, ordered by star time, has no Top."""
-    return (
-        ListOrder.NEWEST if view is View.STARRED and order is ListOrder.TOP else order
-    )
+    """Starred and Picked, ordered by star or pick time, have no Top."""
+    return ListOrder.NEWEST if view in _BY_STATE and order is ListOrder.TOP else order
 
 
 def _top_neighbors(
@@ -474,10 +480,11 @@ def view_sql(
     search matches, another's is only checked against them. Values are bound
     as :user, :source, :match and :topic. With `from_scope`, the articles are
     found from their source or topic rather than checked against it."""
-    if view is View.STARRED:
-        key, item = f"{s}.starred_at", f"{s}.item_id"
+    if view in _BY_STATE:
+        column = _BY_STATE[view]
+        key, item = f"{s}.{column}", f"{s}.item_id"
         join = f"JOIN item_state {s} ON {s}.item_id = {i}.id AND {s}.user_id = :user"
-        where = [f"{s}.starred_at IS NOT NULL", f"{i}.hidden_at IS NULL"]
+        where = [f"{s}.{column} IS NOT NULL", f"{i}.hidden_at IS NULL"]
     else:
         key, item = f"{i}.listed_at", f"{i}.id"
         join = (
@@ -524,9 +531,9 @@ def story_rows(view: View, scope: Scope, unread: bool, top: bool = False) -> lis
     """The condition that keeps one row per story in a view of `view_sql`: the
     story's first member (its cluster id's article), or when the view doesn't
     list it, the view's earliest member; in Top (`top`, with `score_join`'s
-    `sc`), its best-ranked member. Starred keeps every starred article, since
-    a star is the user's own choice."""
-    if view is View.STARRED:
+    `sc`), its best-ranked member. Starred and Picked keep every article in
+    them, since a star or a pick is the user's own choice."""
+    if view in _BY_STATE:
         return []
     _, _, join, where = view_sql(view, scope, unread, i="m", s="ms")
     if top:
@@ -555,10 +562,10 @@ def newest_marker(db: sqlite3.Connection) -> str | None:
 
 def item_row(row: tuple, sources: list[RowSource], story_others: int) -> ItemRow:
     """An article's row from its id, title, url, published_at, first_seen_at,
-    content_from, read and starred, in that order; later columns are ignored."""
-    (item_id, title, url, published_at, first_seen_at, content_from, read, starred) = (
-        row[:8]
-    )
+    content_from, read, starred and picked, in that order; later columns are
+    ignored."""
+    (item_id, title, url, published_at, first_seen_at, content_from) = row[:6]
+    read, starred, picked = row[6:9]
     return ItemRow(
         id=item_id,
         title=title,
@@ -568,6 +575,7 @@ def item_row(row: tuple, sources: list[RowSource], story_others: int) -> ItemRow
         first_seen_at=first_seen_at,
         read=bool(read),
         starred=bool(starred),
+        picked=bool(picked),
         label=_LABELS.get(content_from),
         story_others=story_others,
     )

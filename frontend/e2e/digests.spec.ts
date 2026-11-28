@@ -62,6 +62,7 @@ function story(id: number, title: string, read = false): ItemRow {
 		first_seen_at: "2026-11-20T07:10:00Z",
 		read,
 		starred: false,
+		picked: false,
 		label: null,
 		story_others: 0,
 	};
@@ -187,6 +188,7 @@ function article(id: number): Item {
 		expected_seconds: 60,
 		read: false,
 		starred: false,
+		picked: false,
 		feedback: null,
 		summary: null,
 		has_discussion: false,

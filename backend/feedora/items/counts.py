@@ -35,6 +35,15 @@ def starred_count(db: sqlite3.Connection, user_id: int) -> int:
     return count
 
 
+def picked_count(db: sqlite3.Connection, user_id: int) -> int:
+    [count] = db.execute(
+        "SELECT count(*) FROM item_state s JOIN items i ON i.id = s.item_id"
+        " WHERE s.user_id = ? AND s.picked_at IS NOT NULL AND i.hidden_at IS NULL",
+        (user_id,),
+    ).fetchone()
+    return count
+
+
 def unread_counts(db: sqlite3.Connection, user_id: int) -> Counts:
     # Both read the user's read articles and the few hidden ones once, rather
     # than looking up each article: about 20 ms on 50k articles, however many

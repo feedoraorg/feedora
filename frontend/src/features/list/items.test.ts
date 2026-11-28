@@ -64,6 +64,7 @@ function row(id: number): ItemRow {
 		first_seen_at: "2026-11-03T10:00:00Z",
 		read: false,
 		starred: false,
+		picked: false,
 		label: null,
 		story_others: 0,
 	};

@@ -114,6 +114,7 @@ function item(id: number): Item {
 		expected_seconds: 2700,
 		read: false,
 		starred: false,
+		picked: false,
 		feedback: null,
 		summary: null,
 		has_discussion: false,
@@ -133,6 +134,7 @@ function row(id: number): ItemRow {
 		first_seen_at: new Date(Date.now() - id * 60_000).toISOString(),
 		read: false,
 		starred: false,
+		picked: false,
 		label: null,
 		story_others: 0,
 	};

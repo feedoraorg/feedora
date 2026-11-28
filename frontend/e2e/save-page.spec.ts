@@ -256,6 +256,7 @@ function article(id: number, sources: Source[]): Item {
 		expected_seconds: 10,
 		read: false,
 		starred: true,
+		picked: false,
 		feedback: null,
 		summary: null,
 		has_discussion: false,
@@ -277,6 +278,7 @@ async function serveArticles(page: Page, items: Item[]) {
 		first_seen_at: "2026-11-09T08:00:00Z",
 		read,
 		starred,
+		picked: false,
 		label: null,
 		story_others: 0,
 	}));

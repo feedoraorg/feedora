@@ -688,10 +688,10 @@ def looping(text: str) -> bool:
 
 
 def _scope(scope: str, name: str) -> str:
-    """Where a digest's articles come from, as its prompt says it: the Stream,
-    or the source, topic or saved search named."""
-    if scope == "stream":
-        return prompts.part("digest", "stream")
+    """What a digest covers, as its prompt says it: the Stream, the picked
+    articles, or the source, topic or saved search named."""
+    if scope in ("stream", "picked"):
+        return prompts.part("digest", scope)
     return prompts.part("digest", scope, name=unlinked(_data(_one_line(name))))
 
 

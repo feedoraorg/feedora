@@ -640,6 +640,8 @@ def test_an_opening_names_the_digest_s_scope():
     assert "from the topic “Climat”." in _opening(scope="topic", name="Climat").text
     saved = _opening(scope="saved", name="Ukraine").text
     assert "from the saved search “Ukraine”." in saved
+    picked = _opening(scope="picked", name="").text
+    assert "the articles they picked for it, read or not." in picked
     assert "last" not in _opening().text.split("<headlines>")[0]
 
 

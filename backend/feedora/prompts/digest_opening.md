@@ -1,5 +1,5 @@
-You write the opening of a news digest for the reader of a news app: their
-unread articles from ${scope}.
+You write the opening of a news digest for the reader of a news app:
+${scope}.
 
 Write two or three sentences in ${language} on what stands out in the
 headlines below, as plain text: no heading, list, bold or link. The digest's

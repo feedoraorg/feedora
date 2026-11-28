@@ -62,6 +62,7 @@ def test_opening_marks_an_article_read(run, app, asgi_get):
     assert answer == {
         "read": True,
         "starred": False,
+        "picked": False,
         "feedback": None,
         "story_changed": [],
     }
@@ -106,6 +107,7 @@ def test_marking_unread_clears_the_read_state_only(run, app, asgi_get):
     assert answer == {
         "read": False,
         "starred": True,
+        "picked": False,
         "feedback": None,
         "story_changed": [],
     }
@@ -122,6 +124,7 @@ def test_starring_keeps_the_first_star_time_and_unstarring_clears_it(
     assert star[1] == {
         "read": False,
         "starred": True,
+        "picked": False,
         "feedback": None,
         "story_changed": [],
     }
@@ -142,6 +145,7 @@ def test_a_thumbs_up_leaves_an_unread_article_unread(run, app, asgi_get):
     assert answer == {
         "read": False,
         "starred": False,
+        "picked": False,
         "feedback": 1,
         "story_changed": [],
     }
@@ -154,6 +158,7 @@ def test_a_thumbs_down_also_marks_an_unread_article_read(run, app, asgi_get):
     assert answer == {
         "read": True,
         "starred": False,
+        "picked": False,
         "feedback": -1,
         "story_changed": [],
     }
@@ -180,6 +185,7 @@ def test_undoing_a_thumbs_down_with_mark_unread(run, app, asgi_get):
     assert answer == {
         "read": False,
         "starred": False,
+        "picked": False,
         "feedback": None,
         "story_changed": [],
     }
@@ -201,7 +207,13 @@ def test_feedback_switches_and_keeps_its_time_when_unchanged(run, app, asgi_get)
         {"feedback": None},
     )
     assert same[2] == down[2]
-    assert up[1] == {"read": True, "starred": False, "feedback": 1, "story_changed": []}
+    assert up[1] == {
+        "read": True,
+        "starred": False,
+        "picked": False,
+        "feedback": 1,
+        "story_changed": [],
+    }
     assert back[1]["feedback"] is None
     assert back[2]["feedback_at"] is None
     # Taking 👍 back leaves the article read.
@@ -216,6 +228,7 @@ def test_a_change_that_changes_nothing_writes_no_row(run, app, asgi_get):
     assert answer == {
         "read": False,
         "starred": False,
+        "picked": False,
         "feedback": None,
         "story_changed": [],
     }
@@ -293,6 +306,7 @@ def test_state_is_kept_per_user(run, app, asgi_get):
     assert answer == {
         "read": False,
         "starred": False,
+        "picked": False,
         "feedback": 1,
         "story_changed": [],
     }
@@ -549,3 +563,64 @@ def test_reading_time_for_an_unknown_article_is_not_found(run, app, asgi_get):
 
     status, problem = run(body)
     assert (status, problem["code"]) == (404, "not_found")
+
+
+def test_picking_keeps_the_first_pick_time_and_unpicking_clears_it(run, app, asgi_get):
+    def picked_at(db, item_id):
+        return db.execute(
+            "SELECT picked_at FROM item_state WHERE item_id = ?", (item_id,)
+        ).fetchone()[0]
+
+    async def body(db, headers):
+        item_id = add_item(db, add_source(db), 1)
+        path = f"/api/items/{item_id}/state"
+        replies = []
+        for change in ({"picked": True}, {"picked": True}, {"picked": False}):
+            reply = await send(app, asgi_get, headers, "PUT", path, change)
+            replies.append((*reply, picked_at(db, item_id), state_of(db, item_id)))
+        return replies
+
+    pick, again, unpick = run(body)
+    assert pick[1] == {
+        "read": False,
+        "starred": False,
+        "picked": True,
+        "feedback": None,
+        "story_changed": [],
+    }
+    assert pick[2] is not None and again[2] == pick[2]
+    # No read state, star or feedback: a pick is no ranking signal.
+    assert (pick[3]["read_at"], pick[3]["starred_at"], pick[3]["feedback"]) == (
+        None,
+        None,
+        None,
+    )
+    assert unpick[1]["picked"] is False and unpick[2] is None
+
+
+def test_clear_picks_unpicks_every_article_of_the_user_only(run, app, asgi_get):
+    async def body(db, headers):
+        source = add_source(db)
+        items = [add_item(db, source, n) for n in range(1, 4)]
+        set_state(db, items[2], read_at=NOW)
+        [other] = db.execute(
+            "INSERT INTO users (username, password_hash, role, created_at)"
+            " VALUES ('other', 'x', 'admin', '2026-11-01T09:00:00Z') RETURNING id"
+        ).fetchone()
+        db.executemany(
+            "INSERT INTO item_state (user_id, item_id, picked_at)"
+            " VALUES (?, ?, '2026-11-01T09:00:00Z') ON CONFLICT (user_id, item_id)"
+            " DO UPDATE SET picked_at = excluded.picked_at",
+            [(1, items[0]), (1, items[2]), (other, items[1])],
+        )
+        reply = await send(app, asgi_get, headers, "POST", "/api/items/clear-picks", {})
+        left = db.execute(
+            "SELECT user_id, item_id FROM item_state WHERE picked_at IS NOT NULL"
+        ).fetchall()
+        read = state_of(db, items[2])["read_at"]
+        return items, other, reply, left, read
+
+    items, other, reply, left, read = run(body)
+    assert reply == (200, {"ids": [items[0], items[2]]})
+    assert left == [(other, items[1])]
+    assert read is not None

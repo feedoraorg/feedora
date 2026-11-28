@@ -41,6 +41,7 @@ function row(id: number, fields: Partial<ItemRow> = {}): ItemRow {
 		first_seen_at: new Date(Date.now() - id * 7 * MINUTE).toISOString(),
 		read: false,
 		starred: false,
+		picked: false,
 		label: null,
 		story_others: 0,
 		...fields,

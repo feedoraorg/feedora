@@ -2,8 +2,8 @@
 
 `short`, `medium` and `long` are the `${detail}` of `digest_sections.md`,
 chosen by the Summary detail setting: what each section holds, after its
-heading. `stream`, `source`, `topic` or `saved` is the `${scope}` of
-`digest_opening.md`. `number` is a story's first line in the data of
+heading. `stream`, `picked`, `source`, `topic` or `saved` is the `${scope}`
+of `digest_opening.md`: what the digest covers. `number` is a story's first line in the data of
 `digest_sections.md` and `digest_briefs.md`: the number its answer gives.
 
 ## short
@@ -21,19 +21,23 @@ with the supporting facts (names, numbers, dates) and any caveats
 
 ## stream
 
-the Stream, every source
+their unread articles from the Stream, every source
+
+## picked
+
+the articles they picked for it, read or not
 
 ## source
 
-the source “${name}”
+their unread articles from the source “${name}”
 
 ## topic
 
-the topic “${name}”
+their unread articles from the topic “${name}”
 
 ## saved
 
-the saved search “${name}”
+their unread articles from the saved search “${name}”
 
 ## number
 

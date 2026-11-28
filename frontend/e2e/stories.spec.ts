@@ -67,6 +67,7 @@ function item(story: StoryMember[]): Item {
 		expected_seconds: 10,
 		read: true,
 		starred: false,
+		picked: false,
 		feedback: null,
 		summary: null,
 		has_discussion: false,
@@ -88,6 +89,7 @@ const ROW: ItemRow = {
 	first_seen_at: new Date().toISOString(),
 	read: false,
 	starred: false,
+	picked: false,
 	label: null,
 	story_others: 2,
 };

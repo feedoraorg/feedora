@@ -140,7 +140,7 @@ export type DigestAudio = {
 };
 
 export type DigestRequest = {
-	view?: "stream" | "source" | "topic" | "saved";
+	view?: "stream" | "picked" | "source" | "topic" | "saved";
 	id?: number | null;
 	confirmed?: boolean;
 };
@@ -276,6 +276,7 @@ export type Item = {
 	expected_seconds: number;
 	read: boolean;
 	starred: boolean;
+	picked: boolean;
 	feedback: -1 | 1 | null;
 	summary: ArticleSummary | null;
 	has_discussion: boolean;
@@ -305,6 +306,7 @@ export type ItemRow = {
 	first_seen_at: string;
 	read: boolean;
 	starred: boolean;
+	picked: boolean;
 	label: "title_only" | "pdf" | null;
 	story_others: number;
 };
@@ -319,6 +321,7 @@ export type ItemSource = {
 export type ItemState = {
 	read: boolean;
 	starred: boolean;
+	picked: boolean;
 	feedback: -1 | 1 | null;
 	story_changed?: number[];
 };
@@ -693,6 +696,7 @@ export type SearchRow = {
 	first_seen_at: string;
 	read: boolean;
 	starred: boolean;
+	picked: boolean;
 	label: "title_only" | "pdf" | null;
 	story_others: number;
 	snippet: Segment[];
@@ -823,6 +827,7 @@ export type StateChange = {
 	read?: boolean | null;
 	read_via?: "open" | "manual";
 	starred?: boolean | null;
+	picked?: boolean | null;
 	feedback?: -1 | 1 | null;
 };
 
@@ -832,6 +837,7 @@ export type Status = {
 	time_zone_from_env: boolean;
 	unread: Counts;
 	starred: number;
+	picked: number;
 	unread_digests: number;
 	newest: string | null;
 	new: Counts | null;
@@ -975,7 +981,7 @@ export type TopicSuggestionsJob = {
 	paused: AutoSummaryPause | null;
 };
 
-export type View = "stream" | "source" | "starred" | "saved" | "topic";
+export type View = "stream" | "source" | "starred" | "picked" | "saved" | "topic";
 
 export type Why = {
 	trained: boolean;
@@ -1161,6 +1167,14 @@ export interface paths {
 			path: never;
 			query: never;
 			body: MarkUnread;
+			response: MarkedItems;
+		};
+	};
+	"/api/items/clear-picks": {
+		post: {
+			path: never;
+			query: never;
+			body: never;
 			response: MarkedItems;
 		};
 	};
@@ -1835,7 +1849,7 @@ export interface paths {
 		get: {
 			path: never;
 			query: {
-				view?: "stream" | "source" | "topic" | "saved";
+				view?: "stream" | "picked" | "source" | "topic" | "saved";
 				id?: number | null;
 			};
 			body: never;

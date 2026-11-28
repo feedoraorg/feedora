@@ -3,6 +3,7 @@ streamed like a summary and stored when it ends, and the stored digests.
 
 Writing one changes no read state and records no ranking signal."""
 
+import json
 import re
 import sqlite3
 from datetime import UTC, datetime
@@ -44,9 +45,9 @@ router = APIRouter(prefix="/digests")
 DigestId = Annotated[int, Path(ge=1, le=MAX_ID)]
 ScopeId = Annotated[int | None, Query(ge=1, le=MAX_ID)]
 
-DigestView = Literal["stream", "source", "topic", "saved"]
-"""The list views a digest is written from: the Stream, or a source, topic
-or saved search named by its id."""
+DigestView = Literal["stream", "picked", "source", "topic", "saved"]
+"""The list views a digest is written from: the Stream, the picked articles,
+or a source, topic or saved search named by its id."""
 
 # A link to an article, as Markdown, an autolink or a bare address, its colon
 # maybe written as an HTML entity.
@@ -190,15 +191,20 @@ async def write_digest(
     db = state.db.writer
     target, setting = read_target(db, state.secrets, DIGEST_SECTIONS.model)
     language = output_language(db, session.user_id)
+    # Picks made from now on stay for the next digest.
+    started = db_time(datetime.now(UTC))
     _, digest = _prepared(db, session.user_id, asked.view, asked.id, setting, language)
     if digest is None:
-        raise Problem(409, "digest_empty", "No unread articles for this digest.")
+        what = "picked" if asked.view == "picked" else "unread"
+        raise Problem(409, "digest_empty", f"No {what} articles for this digest.")
     size = sized(setting, digest.tokens)
     if not asked.confirmed and asks(size):
         return EventStream(ask(size))
 
     def done(usage: Usage, text: str, whole: bool) -> DigestDone:
-        stored = _store(db, session.user_id, asked, language, digest, usage, text)
+        stored = _store(
+            db, session.user_id, asked, language, digest, usage, text, started
+        )
         if whole:
             learn(db, setting, OUTPUT_TASK, digest.words, usage)
         learn_factor(db, setting, usage)
@@ -327,9 +333,12 @@ def _store(
     digest: DigestPlan,
     usage: Usage,
     text: str,
+    started: str,
 ) -> Digest:
     """Stored with the model that answered, set once the call ended, and the
-    articles it covers that weren't deleted while it was written."""
+    articles it covers that weren't deleted while it was written. A digest of
+    the picked articles unpicks those it covers that were picked before it
+    `started`."""
     assert usage.model is not None
     with transaction(db):
         [digest_id] = db.execute(
@@ -367,6 +376,18 @@ def _store(
             "UPDATE digests SET text = ? WHERE id = ?",
             (own_links(text, covered), digest_id),
         )
+        if asked.view == "picked":
+            # Its stories' other picked articles too, so the next digest
+            # doesn't tell a story again. Times are to the second: a pick of
+            # the same second as the start is taken as before it.
+            db.execute(
+                "UPDATE item_state SET picked_at = NULL WHERE user_id = ?"
+                " AND picked_at <= ? AND item_id IN (SELECT m.id FROM items i"
+                " JOIN items m ON coalesce(m.cluster_id, m.id)"
+                " = coalesce(i.cluster_id, i.id)"
+                " WHERE i.id IN (SELECT value FROM json_each(?)))",
+                (user_id, started, json.dumps(sorted(covered))),
+            )
     return _digest(db, user_id, digest_id)
 
 
@@ -469,7 +490,8 @@ def _digest(db: sqlite3.Connection, user_id: int, digest_id: int) -> Digest:
     ]
     visible = db.execute(
         "SELECT i.id, i.title, i.url, i.published_at, i.first_seen_at,"
-        " i.content_from, s.read_at IS NOT NULL, s.starred_at IS NOT NULL"
+        " i.content_from, s.read_at IS NOT NULL, s.starred_at IS NOT NULL,"
+        " s.picked_at IS NOT NULL"
         " FROM digest_items d JOIN items i ON i.id = d.item_id"
         " LEFT JOIN item_state s ON s.item_id = i.id AND s.user_id = ?"
         " WHERE d.digest_id = ? AND i.hidden_at IS NULL ORDER BY d.position",

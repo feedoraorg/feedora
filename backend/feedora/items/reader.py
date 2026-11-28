@@ -90,6 +90,7 @@ class Item(BaseModel):
     expected_seconds: int
     read: bool
     starred: bool
+    picked: bool
     feedback: Feedback | None
     # The stored summary with its flags, null before the first one.
     summary: ArticleSummary | None
@@ -127,6 +128,7 @@ def find_item(
         " t.content_md_z, i.content_from, t.feed_content_z IS NOT NULL, i.lang,"
         " i.text_hash, i.text_removed_at IS NOT NULL, s.read_at IS NOT NULL,"
         " s.starred_at IS NOT NULL, s.feedback, i.page_blocked,"
+        " s.picked_at IS NOT NULL,"
         " i.media_url, i.media_type, i.media_seconds"
         " FROM items i LEFT JOIN item_texts t ON t.item_id = i.id"
         " LEFT JOIN item_state s ON s.item_id = i.id AND s.user_id = ?"
@@ -151,6 +153,7 @@ def find_item(
         starred,
         feedback,
         page_blocked,
+        picked,
         media_url,
         media_type,
         media_seconds,
@@ -198,6 +201,7 @@ def find_item(
         expected_seconds=expected_seconds(text) if text else 0,
         read=bool(read),
         starred=bool(starred),
+        picked=bool(picked),
         feedback=feedback,
         summary=article_summary(db, item_id, text_hash, language, detail),
         has_discussion=bool(threads_of(db, item_id)),

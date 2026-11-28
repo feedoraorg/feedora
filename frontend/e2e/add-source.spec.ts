@@ -393,6 +393,7 @@ test("a source just added shows its first articles once fetched", async ({
 		first_seen_at: new Date().toISOString(),
 		read: false,
 		starred: false,
+		picked: false,
 		label: null,
 		story_others: 0,
 	});

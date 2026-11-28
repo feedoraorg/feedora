@@ -36,6 +36,7 @@ function row(id: number, fields: Partial<SearchRow> = {}): SearchRow {
 		first_seen_at: new Date(Date.now() - id * 3_600_000).toISOString(),
 		read: false,
 		starred: false,
+		picked: false,
 		label: null,
 		story_others: 0,
 		snippet: [],
@@ -92,6 +93,7 @@ async function serveArticles(page: Page, rows: SearchRow[]) {
 		const found = rows.find((r) => r.id === id);
 		const item: Item | undefined = found && {
 			...found,
+			picked: false,
 			author: null,
 			sources: [
 				{ id: 1, title: "Le Monde", comments_url: null, comments_site: null },

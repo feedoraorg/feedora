@@ -88,6 +88,7 @@ def test_the_stream_lists_every_article_newest_first_with_its_row(run, app, asgi
                 "first_seen_at": "2026-11-01T10:00:00Z",
                 "read": False,
                 "starred": False,
+                "picked": False,
                 "label": "pdf",
                 "story_others": 0,
             },
@@ -103,6 +104,7 @@ def test_the_stream_lists_every_article_newest_first_with_its_row(run, app, asgi
                 "first_seen_at": "2026-11-01T10:00:00Z",
                 "read": True,
                 "starred": True,
+                "picked": False,
                 "label": None,
                 "story_others": 0,
             },
@@ -115,6 +117,7 @@ def test_the_stream_lists_every_article_newest_first_with_its_row(run, app, asgi
                 "first_seen_at": "2026-11-01T09:00:00Z",
                 "read": False,
                 "starred": False,
+                "picked": False,
                 "label": "title_only",
                 "story_others": 0,
             },
@@ -446,3 +449,31 @@ def test_the_neighbors_of_an_unknown_article_are_not_found(run, app, asgi_get):
         return await asgi_get(app, "/api/items/999/neighbors?view=stream", headers)
 
     assert run(body).status == 404
+
+
+def test_picked_lists_picked_articles_read_or_not_by_pick_time(run, app, asgi_get):
+    async def body(db, headers):
+        source = add_source(db)
+        items = [add_item(db, source, n, NOW + timedelta(seconds=n)) for n in range(5)]
+        set_state(db, items[1], read_at=NOW)
+        for n, item_id in enumerate(items[:3]):
+            db.execute(
+                "INSERT INTO item_state (user_id, item_id, picked_at) VALUES (1, ?, ?)"
+                " ON CONFLICT (user_id, item_id)"
+                " DO UPDATE SET picked_at = excluded.picked_at",
+                (item_id, db_time(NOW + timedelta(minutes=n))),
+            )
+        newest, _ = await ids(app, asgi_get, headers, "view=picked")
+        oldest, _ = await ids(app, asgi_get, headers, "view=picked&order=oldest")
+        # Picked has no Top: by pick time, newest first.
+        top, _ = await ids(app, asgi_get, headers, "view=picked&order=top")
+        # Every list's rows say which are picked.
+        _, stream = await get(app, asgi_get, headers, "view=stream")
+        flags = {row["id"]: row["picked"] for row in stream["items"]}
+        return items, newest, oldest, top, flags
+
+    items, newest, oldest, top, flags = run(body)
+    assert [flags[item] for item in items] == [True, True, True, False, False]
+    assert newest == [items[2], items[1], items[0]]
+    assert oldest == [items[0], items[1], items[2]]
+    assert top == newest

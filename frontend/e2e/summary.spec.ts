@@ -27,6 +27,7 @@ const ITEM: Item = {
 	expected_seconds: 100,
 	read: true,
 	starred: false,
+	picked: false,
 	feedback: null,
 	summary: null,
 	has_discussion: false,
@@ -99,6 +100,7 @@ async function serve(page: Page, item: Item, answers: Answer[]) {
 		first_seen_at: new Date().toISOString(),
 		read: item.read,
 		starred: item.starred,
+		picked: false,
 		label: null,
 		story_others: 0,
 	};

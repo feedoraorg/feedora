@@ -874,3 +874,76 @@ def test_a_topic_s_digest_keeps_its_name_once_the_topic_is_gone(app, run, asgi_g
     assert digest["scope"] == {"view": "topic", "id": topic, "name": "Lois"}
     assert digest["items"] == [ids["b"]]
     assert listed[0]["scope"] == digest["scope"]
+
+
+def test_a_picked_digest_takes_the_picks_read_or_not_and_empties_them(
+    app, run, asgi_get
+):
+    async def body(db, headers):
+        _, _, ids = news(db)
+        read = db.execute(
+            "SELECT item_id FROM item_state WHERE read_at IS NOT NULL"
+        ).fetchone()[0]
+        # b and a are one story: b, the best, is told, and a goes with it.
+        # d is picked in the very second the digest starts.
+        now = db_time(datetime.now(UTC))
+        for item_id, at in (
+            (ids["d"], now),
+            (read, "2026-11-01T09:00:00Z"),
+            (ids["b"], "2026-11-01T09:00:00Z"),
+            (ids["a"], "2026-11-01T09:00:00Z"),
+        ):
+            db.execute(
+                "INSERT INTO item_state (user_id, item_id, picked_at) VALUES (1, ?, ?)"
+                " ON CONFLICT (user_id, item_id)"
+                " DO UPDATE SET picked_at = excluded.picked_at",
+                (item_id, at),
+            )
+        answer = writer()
+
+        # Picked while the digest is written: it stays for the next one.
+        def picking(request):
+            db.execute(
+                "INSERT INTO item_state (user_id, item_id, picked_at)"
+                " VALUES (1, ?, '2999-01-01T00:00:00Z') ON CONFLICT DO NOTHING",
+                (ids["c"],),
+            )
+            return answer(request)
+
+        set_up_model(app, picking)
+        estimate = await get(
+            app, asgi_get, headers, "/api/digests/estimate?view=picked"
+        )
+        _, written = await post(app, asgi_get, headers, view="picked")
+        left = db.execute(
+            "SELECT item_id FROM item_state WHERE picked_at IS NOT NULL"
+        ).fetchall()
+        status = await get(app, asgi_get, headers, "/api/status")
+        return ids, read, estimate, written, left, status
+
+    ids, read, estimate, written, left, status = run(body)
+    assert (estimate[0], estimate[1]["stories"]) == (200, 3)
+    digest = written[-1][1]["digest"]
+    assert digest["scope"] == {"view": "picked", "id": None, "name": ""}
+    assert sorted(digest["items"]) == sorted([ids["b"], ids["d"], read])
+    assert left == [(ids["c"],)]
+    assert status[1]["picked"] == 1
+
+
+def test_a_picked_digest_takes_no_id(app, run, asgi_get):
+    async def body(db, headers):
+        news(db)
+        set_up_model(app, writer())
+        path = "/api/digests/estimate"
+        return (
+            await get(app, asgi_get, headers, f"{path}?view=picked&id=3"),
+            await get(app, asgi_get, headers, f"{path}?view=picked"),
+            await post(app, asgi_get, headers, view="picked"),
+        )
+
+    with_id, empty, written = run(body)
+    assert with_id[0] == 422
+    # Nothing picked: nothing to digest.
+    assert (empty[0], empty[1]["stories"]) == (200, 0)
+    assert written == (409, written[1])
+    assert written[1]["detail"] == "No picked articles for this digest."

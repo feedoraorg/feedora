@@ -1,8 +1,8 @@
-"""A user's state actions on articles: read, star, 👍/👎, Mark all as read and its
-Undo, and reading time.
+"""A user's state actions on articles: read, star, pick, 👍/👎, Mark all as read
+and its Undo, Clear picks, and reading time.
 
 The state is one `item_state` row per user and article, written only when it
-changes: no row means unread, unstarred and no feedback.
+changes: no row means unread, unstarred, unpicked and no feedback.
 """
 
 import json
@@ -39,6 +39,8 @@ class StateChange(BaseModel):
     # How it was read, with `read: true`. `open` is for the reader opening it.
     read_via: Literal["open", "manual"] = "manual"
     starred: StrictBool | None = None
+    # Picked for the next digest: no ranking signal.
+    picked: StrictBool | None = None
     # null takes the feedback back. 👎 on an unread article also marks it read.
     feedback: Feedback | None = None
 
@@ -52,6 +54,7 @@ class StateChange(BaseModel):
 class ItemState(BaseModel):
     read: bool
     starred: bool
+    picked: bool
     feedback: Feedback | None
     # The story's other articles the change marked read, or unread with
     # `read: false`, ascending.
@@ -96,7 +99,8 @@ async def change_state(
     request: Request,
     session: Annotated[Session, Depends(require_session)],
 ) -> ItemState:
-    """Mark read or unread, star or unstar, give or take back 👍/👎. Returns the
+    """Mark read or unread, star or unstar, pick or unpick, give or take back
+    👍/👎. Returns the
     state after the change."""
     state = apply_change(
         request.app.state.db.writer,
@@ -124,12 +128,12 @@ def apply_change(
     with transaction(db):
         check_item(db, item_id)
         row = db.execute(
-            "SELECT read_at, read_via, starred_at, feedback, feedback_at"
+            "SELECT read_at, read_via, starred_at, feedback, feedback_at, picked_at"
             " FROM item_state WHERE user_id = ? AND item_id = ?",
             (user_id, item_id),
         ).fetchone()
-        before = row or (None,) * 5
-        read_at, read_via, starred_at, feedback, feedback_at = before
+        before = row or (None,) * 6
+        read_at, read_via, starred_at, feedback, feedback_at, picked_at = before
         if "feedback" in given and change.feedback != feedback:
             feedback = change.feedback
             feedback_at = at if feedback is not None else None
@@ -148,7 +152,11 @@ def apply_change(
             starred_at = starred_at or at
         elif change.starred is False:
             starred_at = None
-        after = (read_at, read_via, starred_at, feedback, feedback_at)
+        if change.picked is True:
+            picked_at = picked_at or at
+        elif change.picked is False:
+            picked_at = None
+        after = (read_at, read_via, starred_at, feedback, feedback_at, picked_at)
         if after != before:
             _write_state(db, user_id, item_id, after)
         # A row stands for its story: opening, marking read or 👎 reads it
@@ -165,6 +173,7 @@ def apply_change(
     return ItemState(
         read=read_at is not None,
         starred=starred_at is not None,
+        picked=picked_at is not None,
         feedback=feedback,
         story_changed=sorted(story_changed),
     )
@@ -175,10 +184,11 @@ def _write_state(
 ) -> None:
     db.execute(
         "INSERT INTO item_state (user_id, item_id, read_at, read_via, starred_at,"
-        " feedback, feedback_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
+        " feedback, feedback_at, picked_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
         " ON CONFLICT (user_id, item_id) DO UPDATE SET read_at = excluded.read_at,"
         " read_via = excluded.read_via, starred_at = excluded.starred_at,"
-        " feedback = excluded.feedback, feedback_at = excluded.feedback_at",
+        " feedback = excluded.feedback, feedback_at = excluded.feedback_at,"
+        " picked_at = excluded.picked_at",
         (user_id, item_id, *state),
     )
 
@@ -285,6 +295,22 @@ async def mark_unread(
             " AND item_id IN (SELECT value FROM json_each(?))"
             " RETURNING item_id",
             (session.user_id, json.dumps(body.ids)),
+        ).fetchall()
+    return MarkedItems(ids=sorted(item_id for [item_id] in rows))
+
+
+@router.post("/items/clear-picks")
+async def clear_picks(
+    request: Request,
+    session: Annotated[Session, Depends(require_session)],
+) -> MarkedItems:
+    """Clear picks: Picked is emptied. Returns the ids it unpicked."""
+    db = request.app.state.db.writer
+    with transaction(db):
+        rows = db.execute(
+            "UPDATE item_state SET picked_at = NULL"
+            " WHERE user_id = ? AND picked_at IS NOT NULL RETURNING item_id",
+            (session.user_id,),
         ).fetchall()
     return MarkedItems(ids=sorted(item_id for [item_id] in rows))
 

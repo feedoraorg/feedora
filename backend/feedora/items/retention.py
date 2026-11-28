@@ -29,10 +29,11 @@ _REMOVABLE = (
     "SELECT i.id FROM items i"
     " WHERE i.first_seen_at < ? AND i.text_removed_at IS NULL"
     " AND i.content_from IS NOT NULL AND i.hidden_at IS NULL"
-    # Unread or starred by any user: kept.
+    # Unread, starred or picked by any user: kept.
     " AND NOT EXISTS (SELECT 1 FROM users u"
     "  LEFT JOIN item_state s ON s.user_id = u.id AND s.item_id = i.id"
-    "  WHERE s.read_at IS NULL OR s.starred_at IS NOT NULL)"
+    "  WHERE s.read_at IS NULL OR s.starred_at IS NOT NULL"
+    "  OR s.picked_at IS NOT NULL)"
     " AND NOT EXISTS (SELECT 1 FROM item_sources a"
     "  JOIN sources src ON src.id = a.source_id"
     "  WHERE a.item_id = i.id AND src.kind = 'pages')"

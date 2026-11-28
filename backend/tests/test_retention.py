@@ -111,10 +111,15 @@ def test_old_read_articles_lose_their_text_and_what_was_made_from_it(db):
     assert remove_old_texts(db, NOW, 365) == 0
 
 
-def test_unread_starred_and_saved_articles_keep_their_text(db):
+def test_unread_starred_picked_and_saved_articles_keep_their_text(db):
     unread = article(db, 1, read=False)
     starred = article(db, 2, starred=True)
+    picked = article(db, 4)
     with transaction(db):
+        db.execute(
+            "UPDATE item_state SET picked_at = ? WHERE item_id = ?",
+            ("2026-01-01T00:00:00Z", picked),
+        )
         [pages] = db.execute(
             "INSERT INTO sources (kind, url, title, created_at) VALUES"
             " ('pages', '', 'Saved pages', '2026-01-01T00:00:00Z') RETURNING id"
@@ -122,7 +127,7 @@ def test_unread_starred_and_saved_articles_keep_their_text(db):
     saved = article(db, 3, source=pages)
 
     assert remove_old_texts(db, NOW, 365) == 0
-    assert not any(removed(db, item) for item in (unread, starred, saved))
+    assert not any(removed(db, item) for item in (unread, starred, picked, saved))
 
 
 def test_forever_removes_nothing(db):

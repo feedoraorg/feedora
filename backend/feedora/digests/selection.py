@@ -1,6 +1,6 @@
 """What a digest covers: the user's unread, visible articles of a list view
-(the Stream, a source, a topic or a saved search), however old, one per story,
-in Top order, the best `DIGEST_STORIES`."""
+(the Stream, a source, a topic or a saved search), however old, or the picked
+ones, read or not; one per story, in Top order, the best `DIGEST_STORIES`."""
 
 import sqlite3
 from dataclasses import dataclass
@@ -24,7 +24,7 @@ class Selection:
 def select(db: sqlite3.Connection, user_id: int, view: View, scope: Scope) -> Selection:
     """Each story is its best-ranked article found: scored before unscored,
     then by (score, id), the unscored by (listed_at, id), as Top orders them."""
-    _, _, join, where = view_sql(view, scope, unread=True)
+    _, _, join, where = view_sql(view, scope, unread=view is not View.PICKED)
     rows = db.execute(
         "SELECT i.id, i.title, coalesce(i.cluster_id, i.id),"
         " coalesce(i.published_at, i.first_seen_at), i.listed_at"

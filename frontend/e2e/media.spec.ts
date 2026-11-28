@@ -35,6 +35,7 @@ function item(id: number, media: ItemMedia | null): Item {
 		expected_seconds: 5,
 		read: false,
 		starred: false,
+		picked: false,
 		feedback: null,
 		summary: null,
 		has_discussion: false,
@@ -54,6 +55,7 @@ function row({ id, title, url }: Item): ItemRow {
 		first_seen_at: new Date().toISOString(),
 		read: false,
 		starred: false,
+		picked: false,
 		label: null,
 		story_others: 0,
 	};

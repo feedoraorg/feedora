@@ -51,6 +51,7 @@ function row(id: number, fields: Partial<ItemRow> = {}): ItemRow {
 		first_seen_at: "2026-11-03T10:00:00Z",
 		read: false,
 		starred: false,
+		picked: false,
 		label: null,
 		story_others: 0,
 		...fields,
@@ -107,7 +108,7 @@ test("a story read or unread with an article shows in its rows and card", () => 
 			{ id: 4, read: false },
 		],
 	} as Item);
-	const state = { read: true, starred: false, feedback: null };
+	const state = { read: true, starred: false, picked: false, feedback: null };
 	showStoryChange(queryClient, 1, { ...state, story_changed: [2, 4] });
 	const page = queryClient.getQueryData<InfiniteData<ItemPage>>(key)?.pages[0];
 	expect(page?.items.map((i) => i.read)).toEqual([false, true, false]);
