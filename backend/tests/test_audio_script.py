@@ -255,7 +255,7 @@ def test_a_last_section_batch_signs_off_when_no_brief_follows():
     assert SCRIPT_SECTIONS.sign_off("1: Rien.") is None
 
 
-def test_over_its_words_the_script_drops_themes_then_the_last_briefs():
+def test_a_script_keeps_every_brief_and_loses_themes_only_past_its_slack():
     planned = _calls(_parts(2, 4))
     paragraphs: list[tuple[str, tuple[int, ...]]] = [
         (f"Brève {b.number}. " + "mot " * 500, (b.number,)) for b in planned.full
@@ -267,23 +267,19 @@ def test_over_its_words_the_script_drops_themes_then_the_last_briefs():
             planned, "Bonjour.", said, "Les brèves.", paragraphs, themes, "Fin."
         )
 
-    text = joined(paragraphs, ["Thème " + "mot " * 500])
-    # 2,400 words: four briefs of 501 fit, the theme sentence doesn't.
+    # 2,400 words planned, 2,640 at most: four briefs of 501 and a theme
+    # sentence of 401 run over the plan, within the slack.
+    text = joined(paragraphs, ["Thème " + "mot " * 400])
     assert text.split("\n\n")[:4] == ["Bonjour.", "Un.", "Deux.", "Les brèves."]
-    assert "Thème" not in text and text.endswith("Fin.") and text.count("Brève") == 4
-    # Longer briefs: the last go, the sections and the sign-off stay.
-    longer: list[tuple[str, tuple[int, ...]]] = [
-        (t + "mot " * 300, n) for t, n in paragraphs
-    ]
-    text = joined(longer, [])
-    assert text.count("Brève") == 2 and "Un." in text and text.endswith("Fin.")
-    # None left: no lead-in either.
+    assert "Thème" in text and text.endswith("Fin.") and text.count("Brève") == 4
+    # Past the slack, the last theme sentences go, from the last.
+    text = joined(paragraphs, ["Thème A " + "mot " * 400, "Thème B " + "mot " * 400])
+    assert "Thème A" in text and "Thème B" not in text
+    # Never a brief: far over, every one stays, with the sections and the end.
     huge: list[tuple[str, tuple[int, ...]]] = [
         (t + "mot " * 3_000, n) for t, n in paragraphs
     ]
-    assert joined(huge, []).split("\n\n") == [
-        "Bonjour.",
-        "Un.",
-        "Deux.",
-        "Fin.",
-    ]
+    text = joined(huge, ["Thème " + "mot " * 10])
+    assert text.count("Brève") == 4 and "Les brèves." in text and "Thème" not in text
+    assert text.split("\n\n")[:3] == ["Bonjour.", "Un.", "Deux."]
+    assert text.endswith("Fin.")

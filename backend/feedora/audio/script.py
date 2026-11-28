@@ -38,7 +38,12 @@ from feedora.ai.tasks import (
 from feedora.items.listing import sources_of
 
 SCRIPT_MINUTES = 20
-"""How long a script reads at the voice's pace, at most."""
+"""How long a script is planned to read at the voice's pace."""
+
+SCRIPT_SLACK = 0.1
+"""How far past its plan a script may run (22 minutes) before it loses theme
+sentences: sections often run a little long. Nothing else is ever cut, so
+sections and briefs far over their plan still pass it."""
 
 FIRST_PACE = 120
 """Words a minute until a voice's own pace is learned."""
@@ -469,8 +474,8 @@ def _joined(
 ) -> str:
     """The script in order: greeting, sections, lead-in, briefs, themes,
     sign-off; a section or full brief never said reads the digest's own text.
-    Over the plan's words, theme sentences go first, then the last briefs,
-    never a section or the sign-off."""
+    Past the plan's words and its slack, theme sentences go, from the last;
+    never a section, a full brief or the sign-off."""
     sections = [
         said.get(s.number) or s.text
         for s in planned.sections
@@ -485,12 +490,9 @@ def _joined(
     def words() -> int:
         return sum(spoken_words(p) for p in (*head, *briefs, *themes, *tail))
 
-    while themes and words() > planned.plan.words:
+    most = planned.plan.words * (1 + SCRIPT_SLACK)
+    while themes and words() > most:
         themes.pop()
-    while briefs and words() > planned.plan.words:
-        briefs.pop()
-    if not briefs and lead_in in head:
-        head.remove(lead_in)
     return "\n\n".join([*head, *briefs, *themes, *tail])
 
 
