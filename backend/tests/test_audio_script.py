@@ -17,6 +17,7 @@ from feedora.audio.script import (
     read_digest,
     script_calls,
     script_plan,
+    spoken_site,
 )
 
 FRENCH = Language("fr", "French")
@@ -119,9 +120,27 @@ def test_the_calls_number_sections_then_briefs_and_ask_each_frame_once():
     ]
     texts = [call.prompt.text for call in calls.calls]
     assert "part 0" in texts[0] and "part 0" not in texts[1]
+    # The greeting is told the whole digest, not its batch of 5.
+    assert "189 stories in all" in texts[0]
     assert "Source: Site 1" in texts[0] and "feedora:" not in "".join(texts)
     assert '"[0]"' in texts[3] and '"[0]"' not in texts[4]
     assert '"[end]"' not in texts[4] and "109 more news items" in texts[5]
+
+
+@pytest.mark.parametrize(
+    ("title", "said"),
+    [
+        ("World news | The Guardian", "The Guardian"),
+        ("www.espn.com - TOP", "espn.com"),
+        ("Ars Technica \u2013 All content", "Ars Technica"),
+        ("Actualités | Le Monde \u2014 À la une", "Le Monde"),
+        ("Hacker News", "Hacker News"),
+        ("WWW.Example.org", "Example.org"),
+        (None, ""),
+    ],
+)
+def test_a_feed_title_is_said_without_its_section(title, said):
+    assert spoken_site(title) == said
 
 
 def test_the_last_section_batch_signs_off_without_briefs():

@@ -813,7 +813,7 @@ class _ScriptSections:
         max_input_tokens: int,
     ) -> Prompt:
         """The sections to say, each about `words` words; with `greeting`, the
-        digest's count of sections, part 0 greets the listener too, and with
+        digest's count of stories, part 0 greets the listener too, and with
         `sign_off` (no brief follows) a last line signs off. Raises
         `LimitTooSmall` when they don't fit; the caller then sends fewer."""
         variables = {
@@ -822,7 +822,7 @@ class _ScriptSections:
             "words": str(words),
             "greeting": ""
             if greeting is None
-            else prompts.part("audio", "greeting", sections=str(greeting)) + " ",
+            else prompts.part("audio", "greeting", stories=str(greeting)) + " ",
             "sign_off": prompts.part("audio", "sign_off_last") + " "
             if sign_off
             else "",

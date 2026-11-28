@@ -11,8 +11,8 @@ Source: ${name}
 
 ## greeting
 
-First write part 0: a greeting and one or two sentences on what is coming,
-starting with these ${sections} stories.
+First write part 0: a greeting and one or two sentences on what is coming:
+${stories} stories in all, starting with the ones below.
 
 ## lead_in
 

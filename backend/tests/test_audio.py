@@ -677,10 +677,13 @@ def test_the_script_s_sections_name_their_site_from_the_database(app, run, asgi_
         return narrator([])(request)
 
     async def body(db, headers):
-        source = add_source(db, "Le Monde diplomatique")
+        source = add_source(db, "International | Le Monde diplomatique")
         add_item(db, source, 1)
+        # A name the user gave is said as it is.
+        named = add_source(db, "Feed - Local", custom_title="Mon journal - local")
+        add_item(db, named, 2)
         set_up(app, provider)
-        digest_id = add_digest(db, text=a_digest(1, 0))
+        digest_id = add_digest(db, text=a_digest(2, 0))
         await call(app, asgi_get, headers, f"/api/digests/{digest_id}/audio", "POST")
         await made(db, digest_id)
 
@@ -688,12 +691,14 @@ def test_the_script_s_sections_name_their_site_from_the_database(app, run, asgi_
         return script
 
     script = run(body)
-    assert "Source: Le Monde diplomatique" in sent[0]
+    assert "Source: Le Monde diplomatique\n" in sent[0]
+    assert "Source: Mon journal - local\n" in sent[0]
     assert "feedora:" not in sent[0]
     # No brief follows: the section call signs off.
     assert script.split("\n\n") == [
         "Bonjour, voici le journal.",
         "Section 1 dite.",
+        "Section 2 dite.",
         "Bonne nuit.",
     ]
 

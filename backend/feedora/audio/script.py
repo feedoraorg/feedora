@@ -4,6 +4,7 @@ gets within 20 minutes at the voice's pace, and the batches of the calls that
 say them."""
 
 import asyncio
+import json
 import re
 import sqlite3
 from collections.abc import Callable, Sequence
@@ -35,7 +36,6 @@ from feedora.ai.tasks import (
     spoken_digest,
     spoken_words,
 )
-from feedora.items.listing import sources_of
 
 SCRIPT_MINUTES = 20
 """How long a script is planned to read at the voice's pace."""
@@ -238,7 +238,8 @@ def script_calls(
     full, themed = tuple(briefs[: plan.full]), tuple(briefs[plan.full :])
 
     def section_prompt(chunk: Sequence[SpokenSection]) -> Prompt:
-        greeting = len(sections) if chunk[0] is sections[0] else None
+        # The greeting is told the whole digest's count, not its batch's.
+        greeting = len(sections) + len(briefs) if chunk[0] is sections[0] else None
         return SCRIPT_SECTIONS.prompt(
             sections=chunk,
             greeting=greeting,
@@ -496,6 +497,18 @@ def _joined(
     return "\n\n".join([*head, *briefs, *themes, *tail])
 
 
+def spoken_site(title: str | None) -> str:
+    """A feed's title as its site is named aloud: without the feed's section
+    part (`World news | The Guardian`, `www.espn.com - TOP`) or a leading
+    `www.`. A name the user gave is said as it is."""
+    name = (title or "").strip()
+    name = name.rsplit(" | ", 1)[-1]
+    for dash in (" - ", " \u2013 ", " \u2014 "):
+        name = name.split(dash, 1)[0]
+    name = name.strip()
+    return name[4:] if name.lower().startswith("www.") else name
+
+
 OUTPUT_TASK = "audio_script"
 """The task a script's output ratio is learned for, all its calls together."""
 
@@ -510,14 +523,22 @@ def planned_script(
     pace: float = FIRST_PACE,
 ) -> ScriptCalls:
     """The stored digest's script calls, each section's site read from the
-    database: the first source of the article it links."""
+    database: the first source of the article it links, as said aloud."""
     parts = read_digest(digest)
     linked = [s.item_id for s in parts.sections if s.item_id is not None]
-    sites = {
-        item_id: found[0].title
-        for item_id, found in sources_of(db, linked).items()
-        if found
-    }
+    rows = db.execute(
+        # First seen first, as an article's sources are listed.
+        "SELECT a.item_id, s.custom_title, s.title FROM item_sources a"
+        " JOIN sources s ON s.id = a.source_id"
+        " WHERE a.item_id IN (SELECT value FROM json_each(?))"
+        " GROUP BY a.item_id, s.id ORDER BY min(a.first_seen_at), s.id",
+        (json.dumps(linked),),
+    )
+    sites: dict[int, str] = {}
+    for item_id, custom, title in rows:
+        name = custom.strip() if custom and custom.strip() else spoken_site(title)
+        if name:
+            sites.setdefault(item_id, name)
     return script_calls(
         parts,
         sites,
