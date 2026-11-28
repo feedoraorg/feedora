@@ -772,6 +772,11 @@ def _spoken_items(lines: Sequence[str]) -> str:
     return "".join(f"{unlinked(_data(_one_line(line)))}\n" for line in lines)
 
 
+_SOURCE_LABEL = regex.compile(rf"^\s*sources?{_SPACE}*:{_SPACE}*", regex.IGNORECASE)
+"""The source line's label, which a spoken section may copy from its data
+(`Source: espn.com. The Lakers…`)."""
+
+
 class _ScriptSections:
     name: str = "audio_sections"
     template: str = "audio_sections"
@@ -816,11 +821,12 @@ class _ScriptSections:
         return output.strip()
 
     def answers(self, output: str, asked: Sequence[int]) -> dict[int, str]:
-        """Each asked part's spoken text (0, the greeting, when asked); the
-        sign-off line isn't one."""
+        """Each asked part's spoken text (0, the greeting, when asked), without
+        a leading `Source:` label copied from the data; the sign-off line
+        isn't one."""
         found = {}
         for number, part in numbered(_untagged(output), asked).items():
-            text = spoken(part)
+            text = spoken(_SOURCE_LABEL.sub("", part, count=1))
             if text:
                 found[number] = text
         return found

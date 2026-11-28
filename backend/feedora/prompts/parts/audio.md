@@ -11,8 +11,8 @@ Source: ${name}
 
 ## greeting
 
-First write part 0: a greeting and one or two sentences on what is coming:
-${stories} stories in all, starting with the ones below.
+First write part 0: a short greeting that says this digest has ${stories}
+stories in all, and nothing about which ones come first.
 
 ## sign_off_last
 

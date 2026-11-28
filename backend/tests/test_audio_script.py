@@ -155,6 +155,28 @@ def test_section_answers_keep_spoken_text_by_number():
     }
 
 
+@pytest.mark.parametrize(
+    ("part", "said"),
+    [
+        ("Source: espn.com. Les Lakers gagnent.", "espn.com. Les Lakers gagnent."),
+        ("Source\u00a0: Le Monde\nLa loi passe.", "Le Monde\n\nLa loi passe."),
+        ("SOURCES: AFP. Il pleut.", "AFP. Il pleut."),
+        # Only a leading label: one later in the text stays.
+        (
+            "Le Monde cite sa source: un ministre.",
+            "Le Monde cite sa source: un ministre.",
+        ),
+    ],
+)
+def test_a_spoken_section_loses_a_copied_source_label(part, said):
+    assert SCRIPT_SECTIONS.answers(f"1: {part}", [1]) == {1: said}
+
+
+def test_the_greeting_is_told_the_story_count_only():
+    text = _calls(_parts(12, 177)).calls[0].prompt.text
+    assert "189 stories in all" in text and "starting with" not in text
+
+
 def test_theme_answers_keep_five_sentences_and_the_sign_off():
     lines = "\n".join(f"Thème {n}." for n in range(8))
     sentences, sign_off = SCRIPT_THEMES.answers(f"{lines}\nBonne soirée. [end]")
