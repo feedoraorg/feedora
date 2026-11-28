@@ -36,9 +36,10 @@ from feedora.ai.language import output_language
 from feedora.ai.models import read_target
 from feedora.ai.output_ratios import learn
 from feedora.ai.speech import AUDIO_DIR_NAME, store_whole
-from feedora.ai.tasks import SCRIPT_SECTIONS, Detail, Language
+from feedora.ai.tasks import SCRIPT_SECTIONS, Detail, Language, spoken_words
 from feedora.audio.formats import SUFFIXES, join, seconds, suffix
 from feedora.audio.mp3 import segments
+from feedora.audio.pace import learn_pace, pace
 from feedora.audio.retention import remove_old_audio
 from feedora.audio.script import OUTPUT_TASK, planned_script, write_script
 from feedora.core.db import db_time, transaction
@@ -139,7 +140,7 @@ class AudioLoop:
         script = asked.script
         written = 0
         if script is None:
-            script = await self._script(asked)
+            script = await self._script(asked, pace(db, target, voice))
             written = 1
         pieces = segments(script)
         if not pieces:
@@ -159,6 +160,7 @@ class AudioLoop:
             ) from None
         path = audio_path(state.config.data_dir, asked.digest_id, suffix(data))
         await asyncio.to_thread(store_whole, path, data)
+        length = seconds(data)
         with transaction(db):
             stored = db.execute(
                 "UPDATE digests SET audio_status = 'ready', audio_progress = 1,"
@@ -168,16 +170,18 @@ class AudioLoop:
                 (
                     voice,
                     path.name,
-                    seconds(data),
+                    length,
                     db_time(datetime.now(UTC)),
                     asked.digest_id,
                     asked.job,
                 ),
             ).rowcount
+            if stored:
+                learn_pace(db, target, voice, spoken_words(script), length)
         if not stored:
             path.unlink(missing_ok=True)
 
-    async def _script(self, asked: _Asked) -> str:
+    async def _script(self, asked: _Asked, pace: float) -> str:
         db, state = self._db, self._state
         target, setting = read_target(db, state.secrets, SCRIPT_SECTIONS.model)
         language = output_language(db, asked.user_id)
@@ -185,7 +189,12 @@ class AudioLoop:
             # The output language changed since the digest was written.
             language = Language(asked.lang, asked.lang)
         planned = planned_script(
-            db, asked.text, detail=asked.detail, language=language, setting=setting
+            db,
+            asked.text,
+            detail=asked.detail,
+            language=language,
+            setting=setting,
+            pace=pace,
         )
         script = await write_script(
             state.ai_client,

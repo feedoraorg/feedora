@@ -11,9 +11,11 @@ from test_summaries import chunks
 
 from feedora.ai.client import Client
 from feedora.ai.limits import ProviderLimits
+from feedora.ai.models import read_target
 from feedora.audio import job
 from feedora.audio.formats import join
 from feedora.audio.job import audio_path
+from feedora.audio.pace import learn_pace
 from feedora.auth.accounts import create_account
 from feedora.core.db import db_time, transaction
 
@@ -287,6 +289,20 @@ def test_the_estimate_counts_the_planned_script_and_its_speech(app, run, asgi_ge
     assert small["seconds"] == 190 / 120 * 60
 
 
+def test_the_estimate_plans_at_the_voice_learned_pace(app, run, asgi_get):
+    async def body(db, headers):
+        set_up(app, Provider())
+        target, _ = read_target(db, app.state.secrets, "speech")
+        with transaction(db):
+            learn_pace(db, target, "alloy", 1_500, 600.0)  # 150 words a minute
+        digest_id = add_digest(db)
+        path = f"/api/digests/{digest_id}/audio/estimate"
+        return json.loads((await call(app, asgi_get, headers, path)).body)
+
+    # One Medium section and the frame, 190 words, at 150 a minute.
+    assert run(body)["seconds"] == 190 / 150 * 60
+
+
 def test_the_estimate_without_a_voice_answers_like_starting(app, run, asgi_get):
     async def body(db, headers):
         set_up(app, Provider(), voice=None)
@@ -396,9 +412,10 @@ def test_creating_again_keeps_the_script_and_speaks_it_without_a_new_one(
     )
     # Only the first start wrote a script; the others spoke it.
     assert [task for task, _ in rows].count("audio_sections") == 1
-    # With a script: its length and its speech alone.
+    # With a script: its length and its speech alone, at the voice's pace
+    # learned from the first file (its fixture's few frames: the top bound).
     assert json.loads(estimate.body) == {
-        "seconds": 1_500 / 120 * 60,
+        "seconds": 1_500 / 200 * 60,
         "cost": len(SCRIPT) * 15 / 1e6,
     }
 

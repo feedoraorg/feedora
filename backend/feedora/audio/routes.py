@@ -16,7 +16,8 @@ from feedora.ai.output_ratios import expected
 from feedora.ai.tasks import SCRIPT_SECTIONS, spoken_words
 from feedora.audio.formats import MEDIA_TYPES
 from feedora.audio.job import audio_dir, no_voice, remove_audio
-from feedora.audio.script import FIRST_PACE, OUTPUT_TASK, planned_script
+from feedora.audio.pace import pace
+from feedora.audio.script import OUTPUT_TASK, planned_script
 from feedora.auth.sessions import Session, require_session
 from feedora.core.db import transaction
 from feedora.core.problems import Problem
@@ -101,25 +102,28 @@ async def estimate_audio(
     db = state.db.reader
     text = _text(db, session.user_id, digest_id)
     _, script = read_target(db, state.secrets, SCRIPT_SECTIONS.model)
-    _, speech = read_target(db, state.secrets, "speech")
+    voice_target, speech = read_target(db, state.secrets, "speech")
     # As starting would: the page then shows the setup link, not a button.
     if speech.voice is None:
         raise no_voice()
     written, detail = db.execute(
         "SELECT script, detail FROM digests WHERE id = ?", (digest_id,)
     ).fetchone()
-    pace = FIRST_PACE
+    words_a_minute = pace(db, voice_target, speech.voice)
     speech_price = speech.price_in
     if written is not None:
         # Spoken again, with no script call.
         cost = None if speech_price is None else len(written) * speech_price / 1e6
-        return AudioEstimate(seconds=spoken_words(written) / pace * 60, cost=cost)
+        return AudioEstimate(
+            seconds=spoken_words(written) / words_a_minute * 60, cost=cost
+        )
     planned = planned_script(
         db,
         text,
         detail=detail,
         language=output_language(db, session.user_id),
         setting=script,
+        pace=words_a_minute,
     )
     words = planned.plan.planned
     answer = expected(db, script, OUTPUT_TASK, words)
@@ -130,7 +134,7 @@ async def estimate_audio(
             + (answer.cost or 0)
             + words * SPOKEN_WORD_CHARACTERS * (speech_price or 0) / 1e6
         )
-    return AudioEstimate(seconds=words / pace * 60, cost=cost)
+    return AudioEstimate(seconds=words / words_a_minute * 60, cost=cost)
 
 
 @router.post("/{digest_id}/audio", status_code=202)
