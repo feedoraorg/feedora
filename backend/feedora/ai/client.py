@@ -187,6 +187,21 @@ class Usage:
     text: list[str] = field(default_factory=list, repr=False)
 
 
+def summed(usages: Sequence[Usage]) -> Usage:
+    """What several calls used, under the model that answered the first."""
+    costs = [usage.cost for usage in usages]
+    model = next((usage.model for usage in usages if usage.model), None)
+    return Usage(
+        tokens_in=sum(usage.tokens_in for usage in usages),
+        tokens_out=sum(usage.tokens_out for usage in usages),
+        # Unknown when any call's is.
+        cost=None if None in costs else sum(c for c in costs if c is not None),
+        reported=all(usage.reported for usage in usages),
+        accepted=True,
+        model=model,
+    )
+
+
 class Client:
     def __init__(self, transport: httpx2.AsyncBaseTransport | None = None) -> None:
         self.limits = ProviderLimits()

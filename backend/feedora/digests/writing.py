@@ -13,7 +13,7 @@ from typing import Literal
 from pydantic import BaseModel
 
 from feedora.ai.calls import call
-from feedora.ai.client import Client, ProviderError, Target, Usage
+from feedora.ai.client import Client, ProviderError, Target, Usage, summed
 from feedora.ai.tasks import (
     BRIEF_BATCH,
     BRIEF_WORDS,
@@ -255,7 +255,7 @@ class _Writing:
             await _cancel(tasks)
         try:
             text = "".join(written).strip()
-            stored = done(_summed(self.usages), text, self.whole)
+            stored = done(summed(self.usages), text, self.whole)
         except sqlite3.Error:
             yield event("error", {"code": "internal_error", "detail": "Not saved."})
             return
@@ -375,21 +375,6 @@ async def _cancel(tasks: Sequence[asyncio.Future[object]]) -> None:
 
 def _task(batch: Batch) -> LlmTask:
     return DIGEST_SECTIONS if batch.kind == "sections" else DIGEST_BRIEFS
-
-
-def _summed(usages: Sequence[Usage]) -> Usage:
-    """What all the calls used, under the model that answered the first."""
-    costs = [usage.cost for usage in usages]
-    model = next((usage.model for usage in usages if usage.model), None)
-    return Usage(
-        tokens_in=sum(usage.tokens_in for usage in usages),
-        tokens_out=sum(usage.tokens_out for usage in usages),
-        # Unknown when any call's is.
-        cost=None if None in costs else sum(c for c in costs if c is not None),
-        reported=all(usage.reported for usage in usages),
-        accepted=True,
-        model=model,
-    )
 
 
 _MARKDOWN = re.compile(r"([\\`*_\[\]()<>#|~!])")

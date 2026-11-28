@@ -24,26 +24,27 @@ import json
 import logging
 import sqlite3
 import time
-from contextlib import aclosing
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
 from starlette.datastructures import State
 
-from feedora.ai.calls import call, speak
-from feedora.ai.client import ProviderError, Target, Usage
+from feedora.ai.calls import speak
+from feedora.ai.client import ProviderError, Target
 from feedora.ai.language import output_language
 from feedora.ai.models import read_target
+from feedora.ai.output_ratios import learn
 from feedora.ai.speech import AUDIO_DIR_NAME, store_whole
-from feedora.ai.tasks import AUDIO_SCRIPT, Language, answer_text
+from feedora.ai.tasks import SCRIPT_SECTIONS, Detail, Language
 from feedora.audio.formats import SUFFIXES, join, seconds, suffix
 from feedora.audio.mp3 import segments
 from feedora.audio.retention import remove_old_audio
+from feedora.audio.script import OUTPUT_TASK, planned_script, write_script
 from feedora.core.db import db_time, transaction
 from feedora.core.jobs import Pass
 from feedora.core.problems import Problem
-from feedora.core.settings import audio_keep_days, summary_detail
+from feedora.core.settings import audio_keep_days
 
 log = logging.getLogger(__name__)
 
@@ -87,6 +88,7 @@ class _Asked:
     user_id: int
     lang: str
     text: str
+    detail: Detail
     # Written before: spoken again, with no script call.
     script: str | None
 
@@ -111,7 +113,7 @@ class AudioLoop:
         folder = audio_dir(self._state.config.data_dir)
         remove_old_audio(db, folder, datetime.now(UTC), audio_keep_days(db))
         rows = self._db.execute(
-            "SELECT id, audio_job, user_id, lang, text, script FROM digests"
+            "SELECT id, audio_job, user_id, lang, text, detail, script FROM digests"
             " WHERE audio_status = 'making' ORDER BY id"
         ).fetchall()
         if not rows:
@@ -177,35 +179,27 @@ class AudioLoop:
 
     async def _script(self, asked: _Asked) -> str:
         db, state = self._db, self._state
-        target, setting = read_target(db, state.secrets, AUDIO_SCRIPT.model)
+        target, setting = read_target(db, state.secrets, SCRIPT_SECTIONS.model)
         language = output_language(db, asked.user_id)
         if language.tag != asked.lang:
             # The output language changed since the digest was written.
             language = Language(asked.lang, asked.lang)
-        prompt = AUDIO_SCRIPT.prompt(
-            digest=asked.text,
+        planned = planned_script(
+            db, asked.text, detail=asked.detail, language=language, setting=setting
+        )
+        script = await write_script(
+            state.ai_client,
+            db,
+            target,
+            planned,
             language=language,
-            detail=summary_detail(db),
             extra_instructions=setting.extra_instructions,
             max_input_tokens=setting.max_input_tokens,
+            check=lambda: self._check(asked),
         )
-        parts = []
-        async with aclosing(
-            call(
-                state.ai_client,
-                db,
-                AUDIO_SCRIPT,
-                target,
-                [{"role": "user", "content": prompt.text}],
-                usage=Usage(),
-            )
-        ) as deltas:
-            async for delta in deltas:
-                parts.append(delta)
-        script = AUDIO_SCRIPT.parse(answer_text("".join(parts)))
-        if not script:
-            raise ProviderError("ai_bad_response", "The model wrote no script.")
-        return script
+        if script.whole:
+            learn(db, setting, OUTPUT_TASK, planned.plan.planned, script.usage)
+        return script.text
 
     async def _speak(
         self, asked: _Asked, target: Target, text: str, voice: str

@@ -12,36 +12,33 @@ from pydantic import BaseModel
 
 from feedora.ai.language import output_language
 from feedora.ai.models import read_target
-from feedora.ai.tasks import (
-    AUDIO_SCRIPT,
-    estimate_tokens,
-    script_plan,
-    spoken_digest,
-    spoken_words,
-)
+from feedora.ai.output_ratios import expected
+from feedora.ai.tasks import SCRIPT_SECTIONS, spoken_words
 from feedora.audio.formats import MEDIA_TYPES
 from feedora.audio.job import audio_dir, no_voice, remove_audio
+from feedora.audio.script import FIRST_PACE, OUTPUT_TASK, planned_script
 from feedora.auth.sessions import Session, require_session
 from feedora.core.db import transaction
 from feedora.core.problems import Problem
-from feedora.core.settings import AUDIO_JOB, summary_detail
+from feedora.core.settings import AUDIO_JOB
 from feedora.items.listing import MAX_ID
 
 router = APIRouter(prefix="/digests")
 
 DigestId = Annotated[int, Path(ge=1, le=MAX_ID)]
 
-WORDS_A_MINUTE = 150
+SPOKEN_WORD_CHARACTERS = 6
+"""About the characters a spoken word takes, its space included."""
 
 
 class AudioEstimate(BaseModel):
-    # The narration's expected length: the digest's words, up to the cap, or
-    # the stored script's.
+    # The narration's expected length: the planned script's words, or the
+    # stored script's, at the voice's pace.
     seconds: float
-    # USD: the script call (its prompt, and an answer as long as the digest)
-    # and the digest's characters at the Speech price, or with a stored
-    # script its characters at the Speech price alone; null when a price
-    # isn't set.
+    # USD: the script calls (their prompts, and the planned words at the
+    # model's output tokens a word) and the planned words' characters at the
+    # Speech price, or with a stored script its characters at the Speech
+    # price alone; null when a price isn't set.
     cost: float | None
 
 
@@ -103,46 +100,37 @@ async def estimate_audio(
     state = request.app.state
     db = state.db.reader
     text = _text(db, session.user_id, digest_id)
-    _, script = read_target(db, state.secrets, AUDIO_SCRIPT.model)
+    _, script = read_target(db, state.secrets, SCRIPT_SECTIONS.model)
     _, speech = read_target(db, state.secrets, "speech")
     # As starting would: the page then shows the setup link, not a button.
     if speech.voice is None:
         raise no_voice()
-    [written] = db.execute(
-        "SELECT script FROM digests WHERE id = ?", (digest_id,)
+    written, detail = db.execute(
+        "SELECT script, detail FROM digests WHERE id = ?", (digest_id,)
     ).fetchone()
+    pace = FIRST_PACE
+    speech_price = speech.price_in
     if written is not None:
         # Spoken again, with no script call.
-        cost = None
-        if speech.price_in is not None:
-            cost = len(written) * speech.price_in / 1e6
-        seconds = spoken_words(written) / WORDS_A_MINUTE * 60
-        return AudioEstimate(seconds=seconds, cost=cost)
-    # What the script is given: no source line or address is spoken.
-    spoken = spoken_digest(text)
-    total = spoken_words(spoken)
-    detail = summary_detail(db)
-    # The script is about as long as the digest, at most each story's spoken
-    # share (`script_plan`): its answer and its speech shrink by that share.
-    words = min(total, script_plan(text, detail).words)
-    share = words / total if total else 1.0
-    prompt = AUDIO_SCRIPT.prompt(
-        digest=text,
-        language=output_language(db, session.user_id),
+        cost = None if speech_price is None else len(written) * speech_price / 1e6
+        return AudioEstimate(seconds=spoken_words(written) / pace * 60, cost=cost)
+    planned = planned_script(
+        db,
+        text,
         detail=detail,
-        extra_instructions=script.extra_instructions,
-        max_input_tokens=script.max_input_tokens,
+        language=output_language(db, session.user_id),
+        setting=script,
     )
-    price_in, price_out = script.price_in, script.price_out
-    speech_price = speech.price_in
+    words = planned.plan.planned
+    answer = expected(db, script, OUTPUT_TASK, words)
     cost = None
-    if price_in is not None and price_out is not None and speech_price is not None:
+    if None not in (script.price_in, answer.cost, speech_price):
         cost = (
-            prompt.tokens * price_in
-            + estimate_tokens(spoken) * share * price_out
-            + len(spoken) * share * speech_price
-        ) / 1e6
-    return AudioEstimate(seconds=words / WORDS_A_MINUTE * 60, cost=cost)
+            planned.tokens * (script.price_in or 0) / 1e6
+            + (answer.cost or 0)
+            + words * SPOKEN_WORD_CHARACTERS * (speech_price or 0) / 1e6
+        )
+    return AudioEstimate(seconds=words / pace * 60, cost=cost)
 
 
 @router.post("/{digest_id}/audio", status_code=202)
@@ -157,7 +145,7 @@ async def start_audio(
     state = request.app.state
     db = state.db.writer
     _text(db, session.user_id, digest_id)
-    read_target(db, state.secrets, AUDIO_SCRIPT.model)
+    read_target(db, state.secrets, SCRIPT_SECTIONS.model)
     _, speech = read_target(db, state.secrets, "speech")
     if speech.voice is None:
         raise no_voice()

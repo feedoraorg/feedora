@@ -8,13 +8,13 @@ import pytest
 from articles import add_item, add_source, hide, set_state, set_text
 from test_summaries import answering, chunks, events
 
-from feedora.ai.client import Client, Usage
+from feedora.ai.client import Client, Usage, summed
 from feedora.auth.accounts import create_account
 from feedora.core import sse
 from feedora.core.db import db_time, transaction
 from feedora.digests.routes import own_links
 from feedora.digests.selection import select
-from feedora.digests.writing import _summed, markdown_paragraphs, markdown_text
+from feedora.digests.writing import markdown_paragraphs, markdown_text
 
 NOW = datetime.now(UTC)
 OUTPUT = (
@@ -741,5 +741,5 @@ def test_a_brief_s_sentence_starts_no_list():
 
 def test_the_cost_is_unknown_when_one_call_s_is():
     known, unknown = Usage(cost=0.5, model="m"), Usage(cost=None)
-    assert _summed([known, known]).cost == 1.0
-    assert _summed([known, unknown]).cost is None
+    assert summed([known, known]).cost == 1.0
+    assert summed([known, unknown]).cost is None

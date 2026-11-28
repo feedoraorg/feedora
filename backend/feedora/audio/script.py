@@ -3,12 +3,16 @@ stored digest read back as its opening, sections and briefs, the words each
 gets within 20 minutes at the voice's pace, and the batches of the calls that
 say them."""
 
+import asyncio
 import re
 import sqlite3
 from collections.abc import Callable, Sequence
+from contextlib import aclosing
 from dataclasses import dataclass
 from typing import Literal
 
+from feedora.ai.calls import call
+from feedora.ai.client import Client, ProviderError, Target, Usage, summed
 from feedora.ai.models import ModelSetting
 from feedora.ai.tasks import (
     SCRIPT_BRIEF_BATCH,
@@ -20,11 +24,16 @@ from feedora.ai.tasks import (
     Detail,
     Language,
     LimitTooSmall,
+    LlmTask,
     Prompt,
     SpokenBrief,
     SpokenSection,
+    Tagged,
+    answer_text,
+    looping,
     spoken,
     spoken_digest,
+    spoken_words,
 )
 from feedora.items.listing import sources_of
 
@@ -290,6 +299,199 @@ def _batches[T](
         batches.append((chunk, built))
         start += len(chunk)
     return batches
+
+
+SCRIPT_CALLS = 2
+"""The most calls of one script out at once."""
+
+
+@dataclass(frozen=True)
+class Script:
+    text: str
+    usage: Usage
+    whole: bool
+    """Every call answered as planned: none asked again or stopped."""
+
+
+async def write_script(
+    client: Client,
+    db: sqlite3.Connection,
+    target: Target,
+    planned: ScriptCalls,
+    *,
+    language: Language,
+    extra_instructions: str,
+    max_input_tokens: int,
+    check: Callable[[], None],
+) -> Script:
+    """The script, its calls at most `SCRIPT_CALLS` at once and `check`ed
+    before each: every section and full brief said once, the missing ones
+    asked once more, then read from the digest's own text; joined in order
+    within the plan's words."""
+    writer = _Script(client, db, target, planned, check)
+    writer.common = {
+        "language": language,
+        "extra_instructions": extra_instructions,
+        "max_input_tokens": max_input_tokens,
+    }
+    return await writer.run()
+
+
+class _Script:
+    def __init__(
+        self,
+        client: Client,
+        db: sqlite3.Connection,
+        target: Target,
+        planned: ScriptCalls,
+        check: Callable[[], None],
+    ) -> None:
+        self.client, self.db, self.target = client, db, target
+        self.planned, self.check = planned, check
+        self.gate = asyncio.Semaphore(SCRIPT_CALLS)
+        self.usages: list[Usage] = []
+        self.whole = True
+        # The last section batch's, when no brief follows.
+        self.sign_off: str | None = None
+        self.common: dict = {}
+
+    async def run(self) -> Script:
+        planned = self.planned
+        tasks = [asyncio.ensure_future(self._call(call)) for call in planned.calls]
+        try:
+            results = await asyncio.gather(*tasks)
+        finally:
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+        said: dict[int, str] = {}
+        paragraphs: list[tuple[str, tuple[int, ...]]] = []
+        themes: tuple[str, ...] = ()
+        lead_in = sign_off = None
+        for result in results:
+            if isinstance(result, Tagged):
+                paragraphs.extend(result.paragraphs)
+                lead_in = lead_in or result.lead_in
+                sign_off = result.sign_off or sign_off
+            elif isinstance(result, dict):
+                said.update(result)
+            else:
+                themes, sign_off = result[0], result[1] or sign_off
+        # Without its own, the digest's opening greets the listener.
+        greeting = said.pop(0, None) or planned.parts.opening or None
+        sign_off = sign_off or self.sign_off
+        text = _joined(
+            planned, greeting, said, lead_in, paragraphs, list(themes), sign_off
+        )
+        if not text:
+            raise ProviderError("ai_bad_response", "The model wrote no script.")
+        return Script(text, summed(self.usages), self.whole)
+
+    async def _ask(self, task: LlmTask, prompt: str) -> str:
+        """One call's answer, stopped once it loops."""
+        async with self.gate:
+            self.check()
+            usage, parts = Usage(), []
+            self.usages.append(usage)
+            messages = [{"role": "user", "content": prompt}]
+            async with aclosing(
+                call(self.client, self.db, task, self.target, messages, usage=usage)
+            ) as deltas:
+                async for delta in deltas:
+                    parts.append(delta)
+                    if "\n" in delta and looping("".join(parts)):
+                        self.whole = False
+                        break
+            return answer_text("".join(parts))
+
+    async def _call(
+        self, planned: ScriptCall
+    ) -> dict[int, str] | Tagged | tuple[tuple[str, ...], str | None]:
+        """The call's answers, the numbers it left out asked once more."""
+        if planned.kind == "themes":
+            return SCRIPT_THEMES.answers(
+                await self._ask(SCRIPT_THEMES, planned.prompt.text)
+            )
+        if planned.kind == "sections":
+            asked = list(planned.numbers)
+            if asked[0] == 1:
+                asked.insert(0, 0)
+            answer = await self._ask(SCRIPT_SECTIONS, planned.prompt.text)
+            found = SCRIPT_SECTIONS.answers(answer, asked)
+            self.sign_off = SCRIPT_SECTIONS.sign_off(answer) or self.sign_off
+            missing = [n for n in planned.numbers if n not in found]
+            if missing:
+                self.whole = False
+                by_number = {s.number: s for s in self.planned.sections}
+                retry = SCRIPT_SECTIONS.prompt(
+                    sections=[by_number[n] for n in missing],
+                    greeting=None,
+                    sign_off=False,
+                    words=self.planned.plan.section_words,
+                    **self.common,
+                )
+                again = SCRIPT_SECTIONS.answers(
+                    await self._ask(SCRIPT_SECTIONS, retry.text), missing
+                )
+                found.update(again)
+            return found
+        first = await self._ask(SCRIPT_BRIEFS, planned.prompt.text)
+        tagged = SCRIPT_BRIEFS.answers(first, planned.numbers)
+        covered = {n for _, numbers in tagged.paragraphs for n in numbers}
+        missing = [n for n in planned.numbers if n not in covered]
+        if not missing:
+            return tagged
+        self.whole = False
+        by_number = {b.number: b for b in self.planned.full}
+        retry = SCRIPT_BRIEFS.prompt(
+            briefs=[by_number[n] for n in missing],
+            lead_in=False,
+            sign_off=False,
+            words=BRIEF_SPOKEN_WORDS,
+            **self.common,
+        )
+        again = SCRIPT_BRIEFS.answers(
+            await self._ask(SCRIPT_BRIEFS, retry.text), missing
+        )
+        return Tagged(
+            tagged.paragraphs + again.paragraphs, tagged.lead_in, tagged.sign_off
+        )
+
+
+def _joined(
+    planned: ScriptCalls,
+    greeting: str | None,
+    said: dict[int, str],
+    lead_in: str | None,
+    paragraphs: list[tuple[str, tuple[int, ...]]],
+    themes: list[str],
+    sign_off: str | None,
+) -> str:
+    """The script in order: greeting, sections, lead-in, briefs, themes,
+    sign-off; a section or full brief never said reads the digest's own text.
+    Over the plan's words, theme sentences go first, then the last briefs,
+    never a section or the sign-off."""
+    sections = [
+        said.get(s.number) or s.text
+        for s in planned.sections
+        if said.get(s.number) or s.text
+    ]
+    covered = {n for _, numbers in paragraphs for n in numbers}
+    briefs = [text for text, _ in paragraphs]
+    briefs += [b.text for b in planned.full if b.number not in covered]
+    head = [p for p in (greeting, *sections, lead_in if briefs else None) if p]
+    tail = [sign_off] if sign_off else []
+
+    def words() -> int:
+        return sum(spoken_words(p) for p in (*head, *briefs, *themes, *tail))
+
+    while themes and words() > planned.plan.words:
+        themes.pop()
+    while briefs and words() > planned.plan.words:
+        briefs.pop()
+    if not briefs and lead_in in head:
+        head.remove(lead_in)
+    return "\n\n".join([*head, *briefs, *themes, *tail])
 
 
 OUTPUT_TASK = "audio_script"

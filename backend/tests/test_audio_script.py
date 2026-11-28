@@ -13,6 +13,7 @@ from feedora.ai.tasks import (
 from feedora.audio.script import (
     DigestBrief,
     DigestSection,
+    _joined,
     read_digest,
     script_calls,
     script_plan,
@@ -250,3 +251,37 @@ def test_a_last_section_batch_signs_off_when_no_brief_follows():
     }
     assert SCRIPT_SECTIONS.sign_off(output) == "À demain."
     assert SCRIPT_SECTIONS.sign_off("1: Rien.") is None
+
+
+def test_over_its_words_the_script_drops_themes_then_the_last_briefs():
+    planned = _calls(_parts(2, 4))
+    paragraphs: list[tuple[str, tuple[int, ...]]] = [
+        (f"Brève {b.number}. " + "mot " * 500, (b.number,)) for b in planned.full
+    ]
+
+    def joined(paragraphs: list[tuple[str, tuple[int, ...]]], themes: list[str]):
+        said = {1: "Un.", 2: "Deux."}
+        return _joined(
+            planned, "Bonjour.", said, "Les brèves.", paragraphs, themes, "Fin."
+        )
+
+    text = joined(paragraphs, ["Thème " + "mot " * 500])
+    # 2,400 words: four briefs of 501 fit, the theme sentence doesn't.
+    assert text.split("\n\n")[:4] == ["Bonjour.", "Un.", "Deux.", "Les brèves."]
+    assert "Thème" not in text and text.endswith("Fin.") and text.count("Brève") == 4
+    # Longer briefs: the last go, the sections and the sign-off stay.
+    longer: list[tuple[str, tuple[int, ...]]] = [
+        (t + "mot " * 300, n) for t, n in paragraphs
+    ]
+    text = joined(longer, [])
+    assert text.count("Brève") == 2 and "Un." in text and text.endswith("Fin.")
+    # None left: no lead-in either.
+    huge: list[tuple[str, tuple[int, ...]]] = [
+        (t + "mot " * 3_000, n) for t, n in paragraphs
+    ]
+    assert joined(huge, []).split("\n\n") == [
+        "Bonjour.",
+        "Un.",
+        "Deux.",
+        "Fin.",
+    ]

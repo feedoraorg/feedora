@@ -1,10 +1,12 @@
 import asyncio
 import json
+import re
 from datetime import UTC, datetime
 from pathlib import Path
 
 import httpx2
 import pytest
+from articles import add_item, add_source
 from test_summaries import chunks
 
 from feedora.ai.client import Client
@@ -23,9 +25,17 @@ DIGEST = "Une journée chargée.\n\n## La loi\nVotée mardi. [Le Monde](feedora:
 SCRIPT = "\n\n".join(" ".join(["mot"] * 750) for _ in range(2))
 
 
+def sectioned(script):
+    """The script as the answer of the digest's one section call: its first
+    paragraph the greeting, the others section 1."""
+    first, _, rest = script.partition("\n\n")
+    return f"0: {first}\n\n1: {rest}" if rest else script
+
+
 class Provider:
-    """The text and speech models' provider: the script as the chat answer,
-    the fixture MP3 for each speech call, unless `speak` answers otherwise."""
+    """The text and speech models' provider: the script as the section
+    call's answer, the fixture MP3 for each speech call, unless `speak`
+    answers otherwise."""
 
     def __init__(self, script=SCRIPT, speak=None):
         self.script = script
@@ -36,7 +46,7 @@ class Provider:
         if request.url.path.endswith("/chat/completions"):
             return httpx2.Response(
                 200,
-                content=chunks(self.script, size=500),
+                content=chunks(sectioned(self.script), size=500),
                 headers={"Content-Type": "text/event-stream"},
             )
         self.spoken.append(json.loads(request.content)["input"])
@@ -125,7 +135,11 @@ def test_an_audio_digest_is_scripted_spoken_in_segments_and_served(app, run, asg
     assert whole.headers["content-type"] == "audio/mpeg"
     assert (part.status, part.body) == (206, whole.body[:100])
     # One script call, then a speech row per segment, counting characters.
-    assert rows == [("audio_script", rows[0][1]), ("speech", 2_999), ("speech", 2_999)]
+    assert rows == [
+        ("audio_sections", rows[0][1]),
+        ("speech", 2_999),
+        ("speech", 2_999),
+    ]
 
 
 def test_cancel_stops_after_the_current_call_and_keeps_only_the_script(
@@ -161,7 +175,7 @@ def test_cancel_stops_after_the_current_call_and_keeps_only_the_script(
     # The script is kept for the next start; no partial file.
     assert (row, file) == ((SCRIPT, None), False)
     # What was spent is in the usage.
-    assert [task for task, _ in rows] == ["audio_script", "speech"]
+    assert [task for task, _ in rows] == ["audio_sections", "speech"]
 
 
 def test_the_cancel_route_marks_a_job_being_made(app, run, asgi_get):
@@ -199,12 +213,29 @@ def test_a_failed_speech_call_fails_the_job_with_its_problem(app, run, asgi_get)
     assert (audio["script"], audio["file"], file) == (SCRIPT, False, 404)
 
 
-def test_an_empty_script_fails_the_job(app, run, asgi_get):
+def test_a_section_the_model_never_says_reads_the_digest_s_text(app, run, asgi_get):
     provider = Provider(script="  ")
 
     async def body(db, headers):
         set_up(app, provider)
         digest_id = add_digest(db)
+        await call(app, asgi_get, headers, f"/api/digests/{digest_id}/audio", "POST")
+        status = await made(db, digest_id)
+        return status, [task for task, _ in usage_rows(db)]
+
+    status, rows = run(body)
+    # Asked once more, then read as the digest wrote it, its opening the
+    # greeting.
+    assert status == "ready" and rows.count("audio_sections") == 2
+    assert provider.spoken == ["Une journée chargée.\n\nVotée mardi."]
+
+
+def test_a_digest_with_nothing_to_say_fails_the_job(app, run, asgi_get):
+    provider = Provider(script="  ")
+
+    async def body(db, headers):
+        set_up(app, provider)
+        digest_id = add_digest(db, text="[Le Monde](feedora:item/1)")
         await call(app, asgi_get, headers, f"/api/digests/{digest_id}/audio", "POST")
         return await made(db, digest_id)
 
@@ -228,22 +259,32 @@ def test_starting_needs_both_models_and_a_voice(app, run, asgi_get):
     assert status is None
 
 
-def test_the_estimate_counts_the_script_call_and_the_speech(app, run, asgi_get):
+def test_the_estimate_counts_the_planned_script_and_its_speech(app, run, asgi_get):
     async def body(db, headers):
         set_up(app, Provider())
-        digest_id = add_digest(db, text=" ".join(["mot"] * 9_000))
-        reply = await call(
-            app, asgi_get, headers, f"/api/digests/{digest_id}/audio/estimate"
+        sections = "\n\n".join(
+            f"## Titre {n}\n[Le Monde](feedora:item/{n})\n\nTexte." for n in range(10)
         )
-        return json.loads(reply.body)
+        briefs = "\n".join(
+            f"- Phrase {n}. [·](feedora:item/{100 + n})" for n in range(300)
+        )
+        big = add_digest(db, text=f"{sections}\n\n{briefs}")
+        small = add_digest(db)
+        path = "/api/digests/{}/audio/estimate"
+        return [
+            json.loads((await call(app, asgi_get, headers, path.format(d))).body)
+            for d in (big, small)
+        ]
 
-    estimate = run(body)
-    # Capped at 3,000 words, at 150 a minute.
-    assert estimate["seconds"] == 20 * 60
-    # The script's answer and its speech are capped the same way: a third of
-    # the 35,999 characters, not all of them.
-    speech = 35_999 / 3 * 15 / 1e6
-    assert speech < estimate["cost"] < speech + 0.02
+    big, small = run(body)
+    # Within 20 minutes at 120 words a minute: 2,400 words.
+    assert big["seconds"] == 20 * 60
+    # The answer at 4 tokens a word and 1.6 a million, its speech at 6
+    # characters a word and 15 a million, and the prompts on top.
+    least = 2_400 * 4 * 1.6 / 1e6 + 2_400 * 6 * 15 / 1e6
+    assert least < big["cost"] < least + 0.01
+    # One Medium section and the frame: 190 words.
+    assert small["seconds"] == 190 / 120 * 60
 
 
 def test_the_estimate_without_a_voice_answers_like_starting(app, run, asgi_get):
@@ -319,7 +360,7 @@ def test_a_job_started_again_mid_call_gives_way_to_the_new_one(app, run, asgi_ge
     # and made the whole file.
     assert len(provider.spoken) == 3
     assert file == join([MP3, MP3])
-    assert [task for task, _ in rows].count("audio_script") == 1
+    assert [task for task, _ in rows].count("audio_sections") == 1
 
 
 def test_creating_again_keeps_the_script_and_speaks_it_without_a_new_one(
@@ -354,10 +395,10 @@ def test_creating_again_keeps_the_script_and_speaks_it_without_a_new_one(
         False,
     )
     # Only the first start wrote a script; the others spoke it.
-    assert [task for task, _ in rows].count("audio_script") == 1
+    assert [task for task, _ in rows].count("audio_sections") == 1
     # With a script: its length and its speech alone.
     assert json.loads(estimate.body) == {
-        "seconds": 1_500 / 150 * 60,
+        "seconds": 1_500 / 120 * 60,
         "cost": len(SCRIPT) * 15 / 1e6,
     }
 
@@ -504,3 +545,159 @@ def test_a_pcm_only_speech_model_makes_a_wav_digest(app, run, asgi_get):
     assert file.body[:4] == b"RIFF"
     assert len(file.body) == 44 + 2 * len(pcm)
     assert left == []
+
+
+def narrator(seen, skip=()):
+    """A model that answers each script call by its numbers, leaving out the
+    numbers in `skip` the first time they are asked."""
+
+    def answer(content):
+        _, tag, items = content.rpartition("<items>")
+        items = items if tag else ""
+        asked = re.findall(r"^Number: (\d+)$", content, re.MULTILINE)
+        asked += re.findall(r"^(\d+): ", items, re.MULTILINE)
+        numbers = [int(n) for n in asked]
+        fresh = [n for n in numbers if n not in skip or seen.count(n)]
+        seen.extend(numbers)
+        if "narrator says about it" in content:
+            parts = ["0: Bonjour, voici le journal."] if "part 0" in content else []
+            parts += [f"{n}: Section {n} dite." for n in fresh]
+            if '"[end]"' in content:
+                parts.append("Bonne nuit. [end]")
+            return "\n\n".join(parts)
+        if "Say each news item" in content:
+            lines = ["On passe aux brèves. [0]"] if '"[0]"' in content else []
+            lines += [f"Brève {n} dite. [{n}]" for n in fresh]
+            if 'ending with "[end]"' in content:
+                lines.append("À demain. [end]")
+            return "\n\n".join(lines)
+        return "Un thème.\nUn autre thème.\nBonne soirée. [end]"
+
+    def handler(request):
+        if request.url.path.endswith("/chat/completions"):
+            content = json.loads(request.content)["messages"][0]["content"]
+            usage = {"prompt_tokens": 500, "completion_tokens": 400}
+            return httpx2.Response(
+                200,
+                content=chunks(answer(content), usage),
+                headers={"Content-Type": "text/event-stream"},
+            )
+        return httpx2.Response(200, content=MP3, headers={"Content-Type": "audio/mpeg"})
+
+    return handler
+
+
+def a_digest(sections, briefs):
+    parts = ["Ce qui ressort."]
+    parts += [
+        f"## Titre {n}\n[Le Monde](feedora:item/{n})\n\nTexte {n}."
+        for n in range(1, sections + 1)
+    ]
+    parts.append(
+        "\n".join(
+            f"- Phrase {n}. [·](feedora:item/{n})" for n in range(101, 101 + briefs)
+        )
+    )
+    return "\n\n".join(parts)
+
+
+def test_a_script_is_said_in_order_each_story_once(app, run, asgi_get):
+    seen = []
+
+    async def body(db, headers):
+        set_up(app, narrator(seen, skip=(2, 5)))
+        digest_id = add_digest(db, text=a_digest(2, 3))
+        await call(app, asgi_get, headers, f"/api/digests/{digest_id}/audio", "POST")
+        await made(db, digest_id)
+        [script] = db.execute("SELECT script FROM digests").fetchone()
+        ratios = db.execute("SELECT count(*) FROM output_ratios").fetchone()
+        return script, [task for task, _ in usage_rows(db)], ratios
+
+    script, rows, ratios = run(body)
+    assert script.split("\n\n") == [
+        "Bonjour, voici le journal.",
+        "Section 1 dite.",
+        "Section 2 dite.",
+        "On passe aux brèves.",
+        "Brève 3 dite.",
+        "Brève 4 dite.",
+        "Brève 5 dite.",
+        "À demain.",
+    ]
+    # Section 2 and brief 5 were asked once more; nothing learned from that.
+    assert rows.count("audio_sections") == 2 and rows.count("audio_briefs") == 2
+    assert ratios == (0,)
+
+
+def test_the_other_briefs_are_summed_up_by_theme_within_20_minutes(app, run, asgi_get):
+    async def body(db, headers):
+        set_up(app, narrator([]))
+        digest_id = add_digest(db, text=a_digest(10, 200))
+        await call(app, asgi_get, headers, f"/api/digests/{digest_id}/audio", "POST")
+        await made(db, digest_id)
+        [script] = db.execute("SELECT script FROM digests").fetchone()
+        ratios = db.execute("SELECT task, ratio FROM output_ratios").fetchall()
+        return script, [task for task, _ in usage_rows(db)], ratios
+
+    script, rows, ratios = run(body)
+    paragraphs = script.split("\n\n")
+    # 10 sections at 90 words leave 1,400: 80 briefs in full, 120 by theme.
+    assert paragraphs[11] == "On passe aux brèves."
+    assert paragraphs[12] == "Brève 11 dite." and paragraphs[91] == "Brève 90 dite."
+    assert paragraphs[92:] == ["Un thème.", "Un autre thème.", "Bonne soirée."]
+    assert rows.count("audio_themes") == 1
+    # Each call answered as planned: the ratio is learned for the script.
+    [(task, ratio)] = ratios
+    assert task == "audio_script" and 1 <= ratio <= 10
+
+
+def test_the_script_s_sections_name_their_site_from_the_database(app, run, asgi_get):
+    sent = []
+
+    def provider(request):
+        if request.url.path.endswith("/chat/completions"):
+            sent.append(json.loads(request.content)["messages"][0]["content"])
+        return narrator([])(request)
+
+    async def body(db, headers):
+        source = add_source(db, "Le Monde diplomatique")
+        add_item(db, source, 1)
+        set_up(app, provider)
+        digest_id = add_digest(db, text=a_digest(1, 0))
+        await call(app, asgi_get, headers, f"/api/digests/{digest_id}/audio", "POST")
+        await made(db, digest_id)
+
+        [script] = db.execute("SELECT script FROM digests").fetchone()
+        return script
+
+    script = run(body)
+    assert "Source: Le Monde diplomatique" in sent[0]
+    assert "feedora:" not in sent[0]
+    # No brief follows: the section call signs off.
+    assert script.split("\n\n") == [
+        "Bonjour, voici le journal.",
+        "Section 1 dite.",
+        "Bonne nuit.",
+    ]
+
+
+def test_a_failed_script_call_fails_the_job_and_speaks_nothing(app, run, asgi_get):
+    spoken = []
+
+    def provider(request):
+        if request.url.path.endswith("/chat/completions"):
+            content = json.loads(request.content)["messages"][0]["content"]
+            if "Say each news item" in content:
+                return httpx2.Response(500, json={"error": {"message": "down"}})
+        else:
+            spoken.append(request)
+        return narrator([])(request)
+
+    async def body(db, headers):
+        set_up(app, provider)
+        digest_id = add_digest(db, text=a_digest(6, 3))
+        await call(app, asgi_get, headers, f"/api/digests/{digest_id}/audio", "POST")
+        return await made(db, digest_id)
+
+    assert run(body) == "failed"
+    assert spoken == []
