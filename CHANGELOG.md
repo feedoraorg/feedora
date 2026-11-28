@@ -37,6 +37,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 - An audio digest read by a slower voice (such as Kokoro) could run past 20 minutes, and its estimated length was off: Feedora now learns each voice's pace from the audio it makes, and plans the next script and estimate with it.
 - A French digest could show some stories as briefs with their English titles instead of sections: the AI's answers written with a no-break space before the colon, as French typography does, are now read.
+- A big audio digest made with a reasoning model (such as gpt-oss on OpenRouter) could fail with "Its answer is too large": the limit now counts the answer's text, not the much bigger stream that carries it.
 - An audio digest made with a voice that sends its sound in many pieces (such as Kokoro) now shows its real length in every player, and seeking works across it: players showed a second or two, or a length several minutes short.
 - A digest's estimated cost now counts the answer as well as the prompt, with a reasoning model's thinking: it was often a few times below the real cost. Each digest written tells Feedora how long that model's answers run, so the next estimate is closer.
 - Closing a dialog or the phone's sidebar drawer gives the focus back at once to the button that opened it, instead of a moment later, so a key pressed right away (Escape to close the drawer after **Add source**'s Cancel) is no longer lost, and the drawer no longer keeps the focus for itself.

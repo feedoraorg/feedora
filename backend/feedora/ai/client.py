@@ -79,8 +79,14 @@ MAX_NAME_LENGTH = 100
 # is no overall cap.
 FIRST_TOKEN_TIMEOUT = 120.0
 IDLE_TIMEOUT = 60.0
-# Far over any task's output, so only a broken stream reaches it.
-MAX_STREAM_BYTES = 4 * 1024 * 1024
+# Far over any task's output, so only a broken stream reaches them: the
+# answer's text (reasoning included), the raw stream, which can be 100 times
+# bigger (OpenRouter sends a JSON chunk of 400-600 bytes for each reasoning
+# token), and one line of it: a line read in small pieces is split again at
+# each, so 256 kB keeps the worst stream's work where a 4 MB stream had it.
+MAX_STREAM_TEXT = 4 * 1024 * 1024
+MAX_STREAM_BYTES = 64 * 1024 * 1024
+MAX_LINE_BYTES = 256 * 1024
 # Read of an error answer, to tell an unknown model.
 MAX_ERROR_BYTES = 64 * 1024
 # Of a provider's own reason, as shown after Feedora's message.
@@ -537,7 +543,7 @@ async def _deltas(
     media_type = response.headers.get("Content-Type", "").partition(";")[0].strip()
     if media_type == "application/json":
         async with asyncio.timeout_at(deadline):
-            chunk = _json(await _read_capped(response, MAX_STREAM_BYTES))
+            chunk = _json(await _read_capped(response, MAX_STREAM_TEXT))
         if isinstance(chunk, dict) and chunk.get("error"):
             usage.accepted = False
             raise _stream_error(chunk, "It answered with an error.")
@@ -557,6 +563,8 @@ async def _deltas(
     # The last finish reason, and whether `[DONE]` came: the usage chunk may
     # follow a finish reason, so the answer is judged at its end.
     finished, done = None, False
+    # The characters of its text and reasoning so far.
+    written = 0
     while buffer is not None:
         # Never around the yield: the consumer's own awaits aren't timed.
         async with asyncio.timeout_at(deadline):
@@ -569,6 +577,8 @@ async def _deltas(
                 raise _bad_response("Its answer is too large.")
             # A "\r" at the end may be the first half of "\r\n": kept for later.
             *lines, buffer = LINE_BREAK.split(buffer + read)
+            if max(map(len, [*lines, buffer])) > MAX_LINE_BYTES:
+                raise _bad_response("Its answer is too large.")
             if started:
                 deadline = loop.time() + IDLE_TIMEOUT
         for line in lines:
@@ -589,6 +599,9 @@ async def _deltas(
             _read_model(chunk, usage)
             _read_usage(chunk, usage)
             finished = _finish_reason(chunk) or finished
+            written += _written(chunk)
+            if written > MAX_STREAM_TEXT:
+                raise _bad_response("Its answer is too large.")
             if text := _text(chunk, "delta"):
                 usage.text.append(text)
                 yield text
@@ -658,6 +671,18 @@ def _text(chunk: Any, part: str) -> str | None:
     content = _choice(chunk).get(part)
     text = content.get("content") if isinstance(content, dict) else None
     return text if isinstance(text, str) else None
+
+
+def _written(chunk: Any) -> int:
+    """The characters a stream's chunk adds to the answer: its text and its
+    reasoning (`reasoning`, as OpenRouter names it, or `reasoning_content`)."""
+    content = _choice(chunk).get("delta")
+    if not isinstance(content, dict):
+        return 0
+    fields = (
+        content.get(name) for name in ("content", "reasoning", "reasoning_content")
+    )
+    return sum(len(field) for field in fields if isinstance(field, str))
 
 
 def _finish_reason(chunk: Any) -> str | None:

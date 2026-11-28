@@ -604,6 +604,43 @@ def test_a_long_line_hits_the_cap_as_it_comes(monkeypatch):
     assert len(sent) <= 11
 
 
+def _chunks(*deltas: dict, padding: int = 0) -> bytes:
+    """An event stream of these deltas, each chunk padded as OpenRouter's
+    are (its id, provider and model on every chunk), then `[DONE]`."""
+    lines = [
+        json.dumps({"pad": "p" * padding, "choices": [{"delta": delta}]})
+        for delta in deltas
+    ]
+    lines.append(json.dumps({"choices": [{"delta": {}, "finish_reason": "stop"}]}))
+    return "".join(f"data: {line}\n\n" for line in lines).encode() + b"data: [DONE]\n\n"
+
+
+def test_a_long_reasoning_stream_is_capped_by_its_text_not_its_bytes(monkeypatch):
+    monkeypatch.setattr(client_module, "MAX_STREAM_TEXT", 1_000)
+    # 600 reasoning tokens in chunks of 500 bytes: 300 kB of stream, 600
+    # characters of text.
+    thinking = [{"reasoning": "x"} for _ in range(600)]
+    body = _chunks(*thinking, {"content": "Réponse."}, padding=450)
+    assert len(body) > 300_000
+    deltas, _ = streamed(answering(body))
+    assert "".join(deltas) == "Réponse."
+    # Past the text cap, reasoning counted: too large.
+    longer = _chunks(*thinking, *thinking, {"content": "Réponse."})
+    error = refused(answering(longer))
+    assert (error.code, str(error)) == ("ai_bad_response", "Its answer is too large.")
+    either = _chunks({"reasoning_content": "y" * 600}, {"content": "z" * 600})
+    assert refused(answering(either)).code == "ai_bad_response"
+
+
+def test_one_line_over_its_cap_is_refused(monkeypatch):
+    monkeypatch.setattr(client_module, "MAX_LINE_BYTES", 1_000)
+    error = refused(answering(_chunks({"content": "x"}, padding=2_000)))
+    assert error.code == "ai_bad_response"
+    assert (
+        "".join(streamed(answering(_chunks({"content": "x"}, padding=900)))[0]) == "x"
+    )
+
+
 def test_a_page_instead_of_a_stream_is_a_bad_response():
     page = answering(b"<html>Open WebUI</html>", headers={"Content-Type": "text/html"})
     assert refused(page).code == "ai_bad_response"
