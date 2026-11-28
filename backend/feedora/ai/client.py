@@ -119,8 +119,9 @@ MAX_RETRY_SECONDS = 24 * 3600
 USAGE_BYTES_PER_TOKEN = 4
 # Each per-token price per 1M tokens, as the model settings hold them.
 PER_MILLION = 1_000_000
-# One speech segment, from the request to the last byte of its MP3 (§11.1).
-SPEECH_TIMEOUT = 120.0
+# One speech segment, from the request to the last byte of its MP3 (§11.1): a
+# slow voice such as Kokoro takes 1 to 2 minutes for one.
+SPEECH_TIMEOUT = 300.0
 # A segment is under 4,000 characters, about 5 min: some 5 MB at 128 kbit/s.
 MAX_SPEECH_BYTES = 32 * 1024 * 1024
 # Where providers report a model's context length: OpenRouter `context_length`,

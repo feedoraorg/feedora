@@ -8,8 +8,9 @@ import httpx2
 import pytest
 
 from feedora.ai.calls import speak
-from feedora.ai.client import Client, ProviderError, Target, Usage
+from feedora.ai.client import SPEECH_TIMEOUT, Client, ProviderError, Target, Usage
 from feedora.ai.speech import SENTENCE, preview_path
+from feedora.audio.mp3 import SEGMENT_CHARS
 from feedora.core.db import transaction
 
 FIXTURES = Path(__file__).parent / "fixtures" / "ai"
@@ -143,6 +144,13 @@ def test_a_segment_over_its_time_is_unreachable(monkeypatch):
     error, _ = speaking(slow)
     assert isinstance(error, ProviderError)
     assert error.code == "ai_unreachable"
+
+
+def test_a_slow_voice_s_segment_has_five_minutes():
+    # Kokoro took 119 s for 3,728 characters: cut at 120 s, it was sent
+    # again and billed twice.
+    # A whole segment at that pace still fits.
+    assert SEGMENT_CHARS / 3_728 * 119 < SPEECH_TIMEOUT
 
 
 def test_speak_writes_one_usage_row_per_accepted_call(run):

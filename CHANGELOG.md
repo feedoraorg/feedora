@@ -36,6 +36,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 ### Fixed
 
 - Digest and audio digest cost estimates could be about half the real cost with OpenRouter's balanced routing, which sends calls to providers dearer than the price it lists: Feedora now learns each model's real price from the costs its provider reports, and estimates with it.
+- An audio digest made with a slow voice (such as Kokoro) could pay for a part of its speech twice: a part taking over 2 minutes was cut and sent again. Each part now has 5 minutes.
 - An audio digest's estimated length was off with a slower voice (such as Kokoro): Feedora now learns each voice's pace from the audio it makes, and estimates the next one with it.
 - A French digest could show some stories as briefs with their English titles instead of sections: the AI's answers written with a no-break space before the colon, as French typography does, are now read.
 - A big audio digest made with a reasoning model (such as gpt-oss on OpenRouter) could fail with "Its answer is too large": the limit now counts the answer's text, not the much bigger stream that carries it.
