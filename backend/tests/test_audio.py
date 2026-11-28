@@ -10,6 +10,7 @@ from test_summaries import chunks
 from feedora.ai.client import Client
 from feedora.ai.limits import ProviderLimits
 from feedora.audio import job
+from feedora.audio.formats import join
 from feedora.audio.job import audio_path
 from feedora.auth.accounts import create_account
 from feedora.core.db import db_time, transaction
@@ -118,10 +119,11 @@ def test_an_audio_digest_is_scripted_spoken_in_segments_and_served(app, run, asg
     audio = digest["audio"]
     assert audio["script"] == SCRIPT
     assert (audio["status"], audio["file"], audio["error"]) == ("ready", True, None)
-    assert audio["seconds"] == pytest.approx(2 * len(MP3) * 8 / 128_000)
-    assert (whole.status, whole.body) == (200, MP3 + MP3)
+    # The fixture's 3 frames of 1,152 samples at 44.1 kHz, twice.
+    assert audio["seconds"] == pytest.approx(6 * 1_152 / 44_100)
+    assert (whole.status, whole.body) == (200, join([MP3, MP3]))
     assert whole.headers["content-type"] == "audio/mpeg"
-    assert (part.status, part.body) == (206, MP3[:100])
+    assert (part.status, part.body) == (206, whole.body[:100])
     # One script call, then a speech row per segment, counting characters.
     assert rows == [("audio_script", rows[0][1]), ("speech", 2_999), ("speech", 2_999)]
 
@@ -316,7 +318,7 @@ def test_a_job_started_again_mid_call_gives_way_to_the_new_one(app, run, asgi_ge
     # The first job stopped after its call; the new one spoke its script again
     # and made the whole file.
     assert len(provider.spoken) == 3
-    assert file == MP3 + MP3
+    assert file == join([MP3, MP3])
     assert [task for task, _ in rows].count("audio_script") == 1
 
 

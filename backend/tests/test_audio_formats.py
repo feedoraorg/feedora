@@ -19,9 +19,13 @@ def test_pcm_becomes_a_wav_of_its_rate():
     assert (suffix(data), seconds(data)) == (".wav", 1.0)
 
 
-def test_mp3_segments_are_joined_as_bytes():
-    assert join([MP3, MP3]) == MP3 + MP3
-    assert suffix(MP3) == ".mp3"
+def test_mp3_segments_are_joined_as_their_frames_under_one_header():
+    joined = join([MP3, MP3])
+    assert joined.endswith(MP3 + MP3) and joined.count(b"Xing") == 1
+    assert (suffix(joined), seconds(joined)) == (
+        ".mp3",
+        pytest.approx(0.1567, abs=1e-4),
+    )
 
 
 def test_wav_segments_are_joined_as_their_samples_under_one_header():

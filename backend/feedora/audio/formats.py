@@ -6,6 +6,7 @@ dependency."""
 import io
 import wave
 
+from feedora.audio import mp3
 from feedora.audio.mp3 import mp3_seconds
 
 PCM_RATE = 24_000
@@ -32,14 +33,14 @@ def suffix(data: bytes) -> str:
 
 
 def join(parts: list[bytes]) -> bytes:
-    """Segments as one file: MP3s by concatenation, which players take as one
-    stream; WAVs as their samples under one header. ValueError for segments
-    of different formats or WAV parameters."""
+    """Segments as one file: MP3s as their audio frames under one Xing
+    frame; WAVs as their samples under one header. ValueError for segments
+    of different formats or rates, or an MP3 without frames."""
     suffixes = {suffix(part) for part in parts}
     if len(suffixes) > 1:
         raise ValueError("segments of different formats")
     if suffixes != {".wav"}:
-        return b"".join(parts)
+        return mp3.join(parts)
     params, frames = None, []
     for part in parts:
         with wave.open(io.BytesIO(part)) as wav:
@@ -59,8 +60,8 @@ def join(parts: list[bytes]) -> bytes:
 
 
 def seconds(data: bytes) -> float | None:
-    """The audio's length: a WAV's frames over its rate, a constant-bitrate
-    MP3's from its first frame; None when it can't be read."""
+    """The audio's length: a WAV's frames over its rate, an MP3's counted
+    from its frames; None when it can't be read."""
     if suffix(data) == ".mp3":
         return mp3_seconds(data)
     try:
