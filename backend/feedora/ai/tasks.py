@@ -540,15 +540,19 @@ class _DigestBriefs:
         return found
 
 
+_SPACE = r"[ \t\u00a0\u202f]"
+"""A space within a line, no-break ones included: French puts one before a
+colon (`31\u202f: text`)."""
+
 _NUMBER = regex.compile(
-    r"^[\s>*_#\-\u2022]*(?:\*\*|__)?(?:Number:[ \t]*)?(\d{1,4})(?:\*\*|__)?"
-    r"[ \t]*(:|[.)](?=[ \t]))[ \t]*(?:\*\*|__)?"
+    rf"^[\s>*_#\-\u2022]*(?:\*\*|__)?(?:Number:{_SPACE}*)?(\d{{1,4}})(?:\*\*|__)?"
+    rf"{_SPACE}*(:|[.)](?={_SPACE})){_SPACE}*(?:\*\*|__)?"
 )
 """A part's start: its number and a colon, after any list mark, bold or
 heading marks and the data's own `Number:` label, or a dot or a bracket and a
 space in an answer that uses no colon (`2.5 million` is no start)."""
 
-_STOP = r"(?<=[.!?\u2026)\]\"\u201d\u00bb\u3002][ \t]*)"
+_STOP = rf"(?<=[.!?\u2026)\]\"\u201d\u00bb\u3002]{_SPACE}*)"
 """Right after a sentence's end, where a run-together answer's next part may
 start: "Part 2: Secret Wars" is no new part."""
 
@@ -588,7 +592,7 @@ def numbered(output: str, asked: Sequence[int]) -> dict[int, str]:
             nxt = following()
             cut = None
             if current is not None and nxt is not None:
-                cut = regex.search(rf"{_STOP}\b{nxt}[ \t]*:[ \t]", line)
+                cut = regex.search(rf"{_STOP}\b{nxt}{_SPACE}*:{_SPACE}", line)
             if cut is None or cut.start() == 0:
                 if current is not None:
                     parts[current].append(line)
@@ -752,9 +756,10 @@ _STOPS = r"[.!?\u2026\u3002\uff01\uff1f]"
 _TAG = regex.compile(rf"{_TAG_BODY}\s*{_STOPS}*\s*$", regex.IGNORECASE)
 # A tag after a stop takes the stops after it; else they end the sentence.
 _ANY_TAG = regex.compile(
-    rf"(?<={_STOPS})[ \t]*{_TAG_BODY}{_STOPS}*|[ \t]*{_TAG_BODY}", regex.IGNORECASE
+    rf"(?<={_STOPS}){_SPACE}*{_TAG_BODY}{_STOPS}*|{_SPACE}*{_TAG_BODY}",
+    regex.IGNORECASE,
 )
-_RUN_ON = regex.compile(rf"({_TAG_BODY}{_STOPS}*)[ \t]+(?=\S)", regex.IGNORECASE)
+_RUN_ON = regex.compile(rf"({_TAG_BODY}{_STOPS}*){_SPACE}+(?=\S)", regex.IGNORECASE)
 
 
 def _untagged(output: str) -> str:

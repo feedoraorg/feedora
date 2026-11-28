@@ -218,6 +218,8 @@ def test_the_prompts_keep_their_data_inside_its_blocks():
         ("A. [3]…", (("A.", (3,)),)),
         ("Il pleut. [3].", (("Il pleut.", (3,)),)),
         ("Il pleut [3].", (("Il pleut.", (3,)),)),
+        # No-break spaces around a tag, as French writes them.
+        ("A.\u00a0[3]\u202fB.\u202f[4]", (("A.", (3,)), ("B.", (4,)))),
         # A paragraph that starts with brackets is still said.
         ("[Reuters] annonce la pluie. [3]", (("[Reuters] annonce la pluie.", (3,)),)),
     ],

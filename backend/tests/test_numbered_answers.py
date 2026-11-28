@@ -28,6 +28,13 @@ from feedora.ai import tasks
         ("1: A\n2.5 million\n2: B", {1: "A\n2.5 million", 2: "B"}),
         # Without any colon, numbered lines are the parts.
         ("1. Un.\n2) Deux.\n3. Trois.", {1: "Un.", 2: "Deux.", 3: "Trois."}),
+        # French typography: a no-break space (narrow or not) before the colon.
+        (
+            "1\u202f: Un.\n2\u00a0: Deux.\n3 : Trois.",
+            {1: "Un.", 2: "Deux.", 3: "Trois."},
+        ),
+        ("1\u202f: Un. 2\u202f: Deux.", {1: "Un.", 2: "Deux."}),
+        ("**1\u202f:**\u00a0Un.", {1: "Un."}),
         # "Part 2: …" mid-sentence is text, not the next part.
         (
             "1: Marvel\nThe film, Part 2: Secret Wars, opens.\n2: B",
