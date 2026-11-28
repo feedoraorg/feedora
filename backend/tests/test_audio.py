@@ -290,6 +290,27 @@ def test_the_estimate_counts_the_top_of_the_digest_and_its_speech(app, run, asgi
     assert small["seconds"] == 190 / 120 * 60
 
 
+def test_the_estimate_prices_the_script_at_the_learned_factor(app, run, asgi_get):
+    async def body(db, headers):
+        set_up(app, Provider())
+        digest_id = add_digest(db)
+        path = f"/api/digests/{digest_id}/audio/estimate"
+        before = json.loads((await call(app, asgi_get, headers, path)).body)
+        with transaction(db):
+            db.execute(
+                "INSERT INTO price_factors (provider_id, model, factor, updated_at)"
+                " SELECT provider_id, model, 2.0, '2026-11-28T00:00:00.000Z'"
+                " FROM ai_models WHERE kind = 'text'"
+            )
+        after = json.loads((await call(app, asgi_get, headers, path)).body)
+        return before["cost"], after["cost"]
+
+    before, after = run(body)
+    # Only the script's calls cost twice as much, not the speech.
+    speech = 190 * 6 * 15 / 1e6
+    assert after - speech == pytest.approx(2 * (before - speech))
+
+
 def test_the_estimate_reads_at_the_voice_learned_pace(app, run, asgi_get):
     async def body(db, headers):
         set_up(app, Provider())
@@ -565,7 +586,7 @@ def test_a_pcm_only_speech_model_makes_a_wav_digest(app, run, asgi_get):
     assert left == []
 
 
-def narrator(seen, skip=()):
+def narrator(seen, skip=(), cost=None):
     """A model that answers each section call by its numbers, leaving out the
     numbers in `skip` the first time they are asked, and the themes call."""
 
@@ -591,6 +612,8 @@ def narrator(seen, skip=()):
         if request.url.path.endswith("/chat/completions"):
             content = json.loads(request.content)["messages"][0]["content"]
             usage = {"prompt_tokens": 500, "completion_tokens": 400}
+            if cost is not None:
+                usage["cost"] = cost
             return httpx2.Response(
                 200,
                 content=chunks(answer(content), usage),
@@ -638,6 +661,18 @@ def test_a_script_is_said_in_order_each_section_once(app, run, asgi_get):
     # Section 2 was asked once more; nothing learned from that.
     assert rows.count("audio_sections") == 2 and rows.count("audio_themes") == 1
     assert ratios == (0,)
+
+
+def test_a_script_teaches_the_estimate_its_price_factor(app, run, asgi_get):
+    async def body(db, headers):
+        # Each call billed twice its tokens at the stored 0.4 and 1.6.
+        set_up(app, narrator([], cost=2 * (500 * 0.4 + 400 * 1.6) / 1e6))
+        digest_id = add_digest(db, text=a_digest(2, 3))
+        await call(app, asgi_get, headers, f"/api/digests/{digest_id}/audio", "POST")
+        await made(db, digest_id)
+        return db.execute("SELECT factor FROM price_factors").fetchall()
+
+    assert run(body) == [(pytest.approx(2.0),)]
 
 
 def test_a_themes_answer_without_a_sign_off_is_not_learned_from(app, run, asgi_get):

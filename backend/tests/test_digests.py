@@ -238,6 +238,26 @@ def test_a_written_digest_teaches_the_estimate_its_answer_s_size(app, run, asgi_
     assert before["cost"] is None
 
 
+def test_a_reported_cost_teaches_the_estimate_its_price_factor(app, run, asgi_get):
+    async def body(db, headers):
+        news(db)
+        # Each call billed twice its tokens at the stored prices.
+        listed = (800 * 2.0 + 90 * 8.0) / 1e6
+        usage = {"prompt_tokens": 800, "completion_tokens": 90, "cost": 2 * listed}
+        set_up_model(app, writer(usage=usage), price_in=2.0, price_out=8.0)
+        path = "/api/digests/estimate"
+        before = await get(app, asgi_get, headers, path)
+        await post(app, asgi_get, headers, days=1)
+        db.execute("DELETE FROM output_ratios")
+        after = await get(app, asgi_get, headers, path)
+        factors = db.execute("SELECT factor FROM price_factors").fetchall()
+        return before, after, factors
+
+    (_, before), (_, after), factors = run(body)
+    assert factors == [(pytest.approx(2.0),)]
+    assert after["cost"] == pytest.approx(2 * before["cost"])
+
+
 def test_an_empty_scope_estimates_nothing(app, run, asgi_get):
     async def body(db, headers):
         set_up_model(app, answering())

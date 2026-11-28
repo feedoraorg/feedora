@@ -13,6 +13,7 @@ from pydantic import BaseModel
 from feedora.ai.language import output_language
 from feedora.ai.models import read_target
 from feedora.ai.output_ratios import expected
+from feedora.ai.price_factors import factor
 from feedora.ai.tasks import SCRIPT_SECTIONS, spoken_words
 from feedora.audio.formats import MEDIA_TYPES
 from feedora.audio.job import audio_dir, no_voice, remove_audio
@@ -128,11 +129,10 @@ async def estimate_audio(
     answer = expected(db, script, OUTPUT_TASK, words)
     cost = None
     if None not in (script.price_in, answer.cost, speech_price):
-        cost = (
-            planned.tokens * (script.price_in or 0) / 1e6
-            + (answer.cost or 0)
-            + words * SPOKEN_WORD_CHARACTERS * (speech_price or 0) / 1e6
-        )
+        script_cost = planned.tokens * (script.price_in or 0) / 1e6
+        cost = (script_cost + (answer.cost or 0)) * factor(
+            db, script
+        ) + words * SPOKEN_WORD_CHARACTERS * (speech_price or 0) / 1e6
     return AudioEstimate(seconds=words / words_a_minute * 60, cost=cost)
 
 

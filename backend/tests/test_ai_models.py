@@ -158,6 +158,22 @@ def test_a_given_limit_wins_over_the_model_list(run, app, asgi_get):
     assert (status, setting["max_input_tokens"]) == (200, 50_000)
 
 
+def test_saving_a_model_forgets_its_learned_price_factor(run, app, asgi_get):
+    async def body(db, headers):
+        provider_id = provider(db, [listed("a/model", 200_000)])
+        with transaction(db):
+            db.execute(
+                "INSERT INTO price_factors (provider_id, model, factor, updated_at)"
+                " VALUES (?, 'a/model', 1.9, '2026-11-28T00:00:00.000Z')",
+                (provider_id,),
+            )
+        change = {"provider_id": provider_id, "model": "a/model", "price_in": 0.1}
+        await send(app, asgi_get, headers, "PUT", f"{BASE}/text", change)
+        return db.execute("SELECT count(*) FROM price_factors").fetchone()
+
+    assert run(body) == (0,)
+
+
 def test_a_malformed_model_list_gives_the_default_limit(run, app, asgi_get):
     async def body(db, headers):
         provider_id = provider(db)

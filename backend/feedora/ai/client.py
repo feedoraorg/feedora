@@ -184,6 +184,8 @@ class Usage:
     cost: float | None = None
     # From the provider's final chunk, rather than estimated from the text.
     reported: bool = False
+    # The cost is the provider's own figure.
+    cost_reported: bool = False
     # The provider took the call, so it bills it, finished or stopped.
     accepted: bool = False
     # The model that answered, as the provider names it: a router or a local
@@ -203,6 +205,7 @@ def summed(usages: Sequence[Usage]) -> Usage:
         # Unknown when any call's is.
         cost=None if None in costs else sum(c for c in costs if c is not None),
         reported=all(usage.reported for usage in usages),
+        cost_reported=all(usage.cost_reported for usage in usages),
         accepted=True,
         model=model,
     )
@@ -710,7 +713,7 @@ def _read_usage(chunk: Any, usage: Usage) -> None:
     usage.tokens_in, usage.tokens_out, usage.reported = tokens_in, tokens_out, True
     cost = reported.get("cost")
     if isinstance(cost, (int, float)) and not isinstance(cost, bool) and cost >= 0:
-        usage.cost = float(cost)
+        usage.cost, usage.cost_reported = float(cost), True
 
 
 def _count(value: Any) -> bool:

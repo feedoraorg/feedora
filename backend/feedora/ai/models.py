@@ -179,6 +179,12 @@ async def put_model(
             else json.dumps(body.extra_json),
             "routing": None if body.routing == "balanced" else body.routing,
         }
+        # Its prices or routing may change: the factor learned against them
+        # is learned again from the next digest or audio script.
+        db.execute(
+            "DELETE FROM price_factors WHERE provider_id = ? AND model = ?",
+            (body.provider_id, body.model),
+        )
         db.execute(
             f"INSERT INTO ai_models (kind, {', '.join(Columns)})"
             f" VALUES (:kind, {', '.join(f':{c}' for c in Columns)})"

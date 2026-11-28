@@ -35,6 +35,7 @@ from feedora.ai.client import ProviderError, Target
 from feedora.ai.language import output_language
 from feedora.ai.models import read_target
 from feedora.ai.output_ratios import learn
+from feedora.ai.price_factors import learn_factor
 from feedora.ai.speech import AUDIO_DIR_NAME, store_whole
 from feedora.ai.tasks import SCRIPT_SECTIONS, Detail, Language, spoken_words
 from feedora.audio.formats import SUFFIXES, join, seconds, suffix
@@ -207,6 +208,7 @@ class AudioLoop:
         )
         if script.whole:
             learn(db, setting, OUTPUT_TASK, planned.words, script.usage)
+        learn_factor(db, setting, script.usage)
         return script.text
 
     async def _speak(

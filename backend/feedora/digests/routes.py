@@ -16,6 +16,7 @@ from feedora.ai.client import Usage
 from feedora.ai.language import output_language
 from feedora.ai.models import ModelSetting, read_target
 from feedora.ai.output_ratios import expected, learn
+from feedora.ai.price_factors import factor, learn_factor
 from feedora.ai.summaries import ask, asks, sized
 from feedora.ai.tasks import DIGEST_SECTIONS, Language
 from feedora.audio.job import remove_audio
@@ -148,6 +149,8 @@ async def estimate_digest(
         )
     size = sized(setting, digest.tokens)
     answer = expected(db, setting, OUTPUT_TASK, digest.words)
+    # What the model's provider really bills, against its stored prices.
+    priced = factor(db, setting)
     return Estimate(
         articles=found.articles,
         stories=found.found,
@@ -156,7 +159,7 @@ async def estimate_digest(
         tokens=size.tokens + answer.tokens,
         cost=None
         if size.cost is None or answer.cost is None
-        else size.cost + answer.cost,
+        else (size.cost + answer.cost) * priced,
         asks=asks(size),
     )
 
@@ -192,6 +195,7 @@ async def write_digest(
         stored = _store(db, session.user_id, asked, language, digest, usage, text)
         if whole:
             learn(db, setting, OUTPUT_TASK, digest.words, usage)
+        learn_factor(db, setting, usage)
         return DigestDone(
             tokens_in=usage.tokens_in,
             tokens_out=usage.tokens_out,
