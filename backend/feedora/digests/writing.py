@@ -31,6 +31,7 @@ from feedora.ai.tasks import (
     Section,
     digest_sections,
     looping,
+    spoken_words,
     unlinked,
 )
 from feedora.core.problems import Problem
@@ -101,10 +102,11 @@ def plan(
     extra_instructions: str,
     max_input_tokens: int,
 ) -> DigestPlan:
-    """The best `digest_sections` stories with a text as sections, in batches
-    of `DIGEST_SECTIONS.batch_size`; the others as briefs, in batches of
-    `BRIEF_BATCH`; either fewer at once when a batch doesn't fit. Raises
-    `LimitTooSmall` when not even one story fits a call."""
+    """The best `digest_sections` stories with at least the level's section
+    words of text as sections, in batches of `DIGEST_SECTIONS.batch_size`;
+    the others as briefs, in batches of `BRIEF_BATCH`; either fewer at once
+    when a batch doesn't fit. Raises `LimitTooSmall` when not even one story
+    fits a call."""
     opening = DIGEST_OPENING.prompt(
         source=source,
         days=days,
@@ -117,7 +119,10 @@ def plan(
     numbered = [
         Numbered(n, story, story.text or "") for n, story in enumerate(stories, 1)
     ]
-    sections = [entry for entry in numbered[:count] if entry.text]
+    # A story too thin to fill a section is a brief: the next with enough
+    # text takes its section.
+    least = SECTION_WORDS[detail]
+    sections = [e for e in numbered if spoken_words(e.text) >= least][:count]
     taken = {entry.number for entry in sections}
     briefs = [entry for entry in numbered if entry.number not in taken]
     batches = _batches(

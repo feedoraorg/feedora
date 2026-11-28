@@ -95,7 +95,8 @@ def news(db):
     set_state(db, read, read_at=NOW)
     hide(db, hidden)
     for item in (a, b, c):
-        set_text(db, item, f"Le texte de {item}.")
+        # Long enough for a section at every level.
+        set_text(db, item, f"Le texte de {item}." + " Suite." * 180)
     return first, second, {"a": a, "b": b, "c": c, "d": d, "old": old}
 
 
@@ -146,7 +147,7 @@ def test_the_selection_keeps_one_unread_article_per_story_in_top_order(run):
         ["A"],
         ago(3).date().isoformat(),
     )
-    assert best.text == f"Le texte de {ids['b']}." and climate.text is None
+    assert best.text.startswith(f"Le texte de {ids['b']}.") and climate.text is None
     assert budget.sources == ["B"]
 
 
@@ -212,7 +213,7 @@ def test_the_estimate_counts_the_prompt_and_answer_and_asks_on_the_prompt(
     # of 15, at 4 tokens a word until a digest has been written.
     answer = (60 + 2 * 90 + 15) * 4
     prompt = estimate["tokens"] - answer
-    assert 300 < prompt < 1_000 and estimate["asks"] is False
+    assert 1_000 < prompt < 2_500 and estimate["asks"] is False
     assert estimate["cost"] == pytest.approx(prompt * 2.0 / 1e6 + answer * 8.0 / 1e6)
     assert (source[1]["articles"], source[1]["stories"]) == (4, 3)
     assert missing[0] == 404 and too_long[0] == 422
@@ -400,7 +401,7 @@ def test_a_section_never_written_is_listed_with_the_briefs(app, run, asgi_get):
         for n in range(1, 4):
             item = add_item(db, source, n, seen=ago(n), title=f"Titre {n}")
             if n != 2:
-                set_text(db, item, "Le texte.")
+                set_text(db, item, "Le texte." + " Suite." * 180)
         set_up_model(app, writer(sections=lambda n: "" if n == 1 else f"{n}: H\nT."))
         _, answer = await post(app, asgi_get, headers, days=1)
         return answer
@@ -728,7 +729,7 @@ def test_a_failed_call_stops_the_others_at_once(app, run, asgi_get):
         source = add_source(db, "A")
         for n in range(1, 41):
             item = add_item(db, source, n, seen=ago(1), title=f"Titre {n}")
-            set_text(db, item, "Le texte.")
+            set_text(db, item, "Le texte." + " Suite." * 180)
         set_up_model(app, handler, max_tokens=200_000)
         _, events = await post(app, asgi_get, headers, days=1)
         return events, db.execute("SELECT count(*) FROM digests").fetchone()
