@@ -5,7 +5,6 @@ Writing one changes no read state and records no ranking signal."""
 
 import re
 import sqlite3
-from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Annotated
 
@@ -16,8 +15,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from feedora.ai.client import Usage
 from feedora.ai.language import output_language
 from feedora.ai.models import ModelSetting, read_target
-from feedora.ai.summaries import ask, asks, sized, stream_answer
-from feedora.ai.tasks import DIGEST, DigestPrompt, Language, unlinked
+from feedora.ai.summaries import ask, asks, sized
+from feedora.ai.tasks import DIGEST_SECTIONS, Language
 from feedora.audio.job import remove_audio
 from feedora.audio.routes import AUDIO_COLUMNS, DigestAudio, digest_audio
 from feedora.auth.sessions import Session, require_session
@@ -26,6 +25,7 @@ from feedora.core.problems import Problem
 from feedora.core.settings import summary_detail
 from feedora.core.sse import EventStream
 from feedora.digests.selection import Selection, select
+from feedora.digests.writing import DigestPlan, plan, write
 from feedora.items.listing import (
     MAX_ID,
     ItemRow,
@@ -129,10 +129,10 @@ async def estimate_digest(
 ) -> Estimate:
     state = request.app.state
     db = state.db.reader
-    _, setting = read_target(db, state.secrets, DIGEST.model)
+    _, setting = read_target(db, state.secrets, DIGEST_SECTIONS.model)
     language = output_language(db, session.user_id)
-    found, prompt = _prepared(db, session.user_id, source, days, setting, language)
-    if prompt is None:
+    found, digest = _prepared(db, session.user_id, source, days, setting, language)
+    if digest is None:
         return Estimate(
             articles=0,
             stories=0,
@@ -142,12 +142,12 @@ async def estimate_digest(
             cost=None,
             asks=False,
         )
-    size = sized(setting, prompt.tokens)
+    size = sized(setting, digest.tokens)
     return Estimate(
         articles=found.articles,
         stories=found.found,
-        headlines=prompt.headlines,
-        left_out=found.found - len(prompt.covered),
+        headlines=digest.briefs,
+        left_out=found.found - len(digest.covered),
         tokens=size.tokens,
         cost=size.cost,
         asks=asks(size),
@@ -166,35 +166,31 @@ async def write_digest(
     session: Annotated[Session, Depends(require_session)],
 ) -> EventStream:
     """The digest, streamed like a summary: `delta` events, then `done` with
-    the stored digest, its links to articles it doesn't cover dropped, or
-    `error`. A big prompt asks first, as a summary does."""
+    the stored digest, or `error`. A big input asks first, as a summary does
+    (architecture §12, Writing)."""
     state = request.app.state
     db = state.db.writer
-    target, setting = read_target(db, state.secrets, DIGEST.model)
+    target, setting = read_target(db, state.secrets, DIGEST_SECTIONS.model)
     language = output_language(db, session.user_id)
-    _, prompt = _prepared(
+    _, digest = _prepared(
         db, session.user_id, asked.source, asked.days, setting, language
     )
-    if prompt is None:
+    if digest is None:
         raise Problem(409, "digest_empty", "No unread articles for this digest.")
-    size = sized(setting, prompt.tokens)
+    size = sized(setting, digest.tokens)
     if not asked.confirmed and asks(size):
         return EventStream(ask(size))
 
     def done(usage: Usage, text: str) -> DigestDone:
-        digest = _store(
-            db, session.user_id, asked, language, prompt, usage, DIGEST.parse(text)
-        )
+        stored = _store(db, session.user_id, asked, language, digest, usage, text)
         return DigestDone(
             tokens_in=usage.tokens_in,
             tokens_out=usage.tokens_out,
             cost=usage.cost,
-            digest=digest,
+            digest=stored,
         )
 
-    return EventStream(
-        stream_answer(state.ai_client, db, DIGEST, target, prompt.text, done)
-    )
+    return EventStream(write(state.ai_client, db, target, digest, done))
 
 
 @router.get("")
@@ -282,9 +278,9 @@ def _prepared(
     days: int,
     setting: ModelSetting,
     language: Language,
-) -> tuple[Selection, DigestPrompt | None]:
-    """The selection and its prompt, at the current detail level, none when it
-    found nothing. Too small a limit for one headline: LimitTooSmall, a 409."""
+) -> tuple[Selection, DigestPlan | None]:
+    """The selection and its calls, at the current detail level, none when it
+    found nothing. Too small a limit for one story: LimitTooSmall, a 409."""
     name = None
     if source is not None:
         row = db.execute(
@@ -297,16 +293,16 @@ def _prepared(
     found = select(db, user_id, source, days, datetime.now(UTC))
     if not found.stories:
         return found, None
-    prompt = DIGEST.prompt(
+    digest = plan(
+        found.stories,
         source=name,
         days=days,
-        stories=found.stories,
         language=language,
         detail=detail,
         extra_instructions=setting.extra_instructions,
         max_input_tokens=setting.max_input_tokens,
     )
-    return found, prompt
+    return found, digest
 
 
 def _store(
@@ -314,7 +310,7 @@ def _store(
     user_id: int,
     asked: DigestRequest,
     language: Language,
-    prompt: DigestPrompt,
+    digest: DigestPlan,
     usage: Usage,
     text: str,
 ) -> Digest:
@@ -323,14 +319,15 @@ def _store(
     assert usage.model is not None
     with transaction(db):
         [digest_id] = db.execute(
-            "INSERT INTO digests (user_id, source_id, days, lang, text, model,"
-            " created_at) SELECT ?, (SELECT id FROM sources WHERE id = ?), ?, ?, '',"
-            " ?, ? RETURNING id",
+            "INSERT INTO digests (user_id, source_id, days, lang, detail, text,"
+            " model, created_at) SELECT ?, (SELECT id FROM sources WHERE id = ?),"
+            " ?, ?, ?, '', ?, ? RETURNING id",
             (
                 user_id,
                 asked.source,
                 asked.days,
                 language.tag,
+                digest.detail,
                 usage.model,
                 db_time(datetime.now(UTC)),
             ),
@@ -340,7 +337,7 @@ def _store(
             " SELECT ?, id, ? FROM items WHERE id = ?",
             (
                 (digest_id, position, item_id)
-                for position, item_id in enumerate(prompt.covered)
+                for position, item_id in enumerate(digest.covered)
             ),
         )
         covered = {
@@ -349,47 +346,11 @@ def _store(
                 "SELECT item_id FROM digest_items WHERE digest_id = ?", (digest_id,)
             )
         }
-        listed = with_headlines(db, text, prompt.covered)
         db.execute(
             "UPDATE digests SET text = ? WHERE id = ?",
-            (own_links(listed, covered), digest_id),
+            (own_links(text, covered), digest_id),
         )
     return _digest(db, user_id, digest_id)
-
-
-# The characters that would make a title Markdown.
-_MARKDOWN = re.compile(r"([\\`*_\[\]()<>#|~!])")
-
-
-def with_headlines(db: sqlite3.Connection, text: str, covered: Sequence[int]) -> str:
-    """The text with a headline line for each covered story it doesn't link,
-    in their order (architecture §12): the headline-only stories, and any the
-    model skipped, under their articles' own titles, so the digest names every
-    story it covers and its narration script reads them too."""
-    linked = {
-        int(found[1]) for found in _ANY_TARGET.finditer(text) if len(found[1]) < 20
-    }
-    missing = [item_id for item_id in covered if item_id not in linked]
-    if not missing:
-        return text
-    titles = dict(
-        db.execute(
-            f"SELECT id, title FROM items WHERE id IN ({','.join('?' * len(missing))})",
-            missing,
-        )
-    )
-    lines = [
-        f"- {_headline(titles[item_id])} [·](feedora:item/{item_id})"
-        for item_id in missing
-        if item_id in titles
-    ]
-    return f"{text.rstrip()}\n\n" + "\n".join(lines) if lines else text
-
-
-def _headline(title: str) -> str:
-    """An article's title as plain text on one Markdown line, unable to give
-    a link of its own."""
-    return _MARKDOWN.sub(r"\\\1", unlinked(" ".join(title.split())))
 
 
 def unread_digests(db: sqlite3.Connection, user_id: int) -> int:

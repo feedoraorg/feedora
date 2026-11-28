@@ -1,24 +1,57 @@
 import asyncio
 import json
+import re
 from datetime import UTC, datetime, timedelta
 
 import httpx2
 import pytest
 from articles import add_item, add_source, hide, set_state, set_text
-from test_summaries import answering, events
+from test_summaries import answering, chunks, events
 
-from feedora.ai.client import Client
+from feedora.ai.client import Client, Usage
 from feedora.auth.accounts import create_account
 from feedora.core import sse
 from feedora.core.db import db_time, transaction
-from feedora.digests.routes import own_links, with_headlines
+from feedora.digests.routes import own_links
 from feedora.digests.selection import select
+from feedora.digests.writing import _summed, markdown_paragraphs, markdown_text
 
 NOW = datetime.now(UTC)
 OUTPUT = (
     "Une journée chargée.\n\n## La loi\nVotée mardi. [Le Monde](feedora:item/{a})\n\n"
     "## Ailleurs\nRien. [Inventé](feedora:item/999999)"
 )
+
+
+def numbers(content):
+    return [int(n) for n in re.findall(r"^Number: (\d+)$", content, re.MULTILINE)]
+
+
+def writer(seen=None, usage=None, sections=None, briefs=None):
+    """A model that answers each call of a digest by its numbers: `sections`
+    and `briefs` give each number's answer, by default its own."""
+    usage = usage or {"prompt_tokens": 800, "completion_tokens": 90}
+
+    def handler(request):
+        body = json.loads(request.content)
+        content = body["messages"][0]["content"]
+        if seen is not None:
+            seen.append(content)
+        if "<headlines>" in content:
+            text = "Une journée chargée."
+        elif "sections of a news digest" in content:
+            answer = sections or (lambda n: f"{n}: Titre {n}\nTexte {n}.")
+            text = "\n\n".join(answer(n) for n in numbers(content))
+        else:
+            answer = briefs or (lambda n: f"{n}: Phrase {n}.")
+            text = "\n".join(answer(n) for n in numbers(content))
+        return httpx2.Response(
+            200,
+            content=chunks(text, usage),
+            headers={"Content-Type": "text/event-stream"},
+        )
+
+    return handler
 
 
 def ago(hours):
@@ -225,11 +258,13 @@ def test_a_digest_outlives_its_source_and_loses_deleted_articles(run):
 def test_a_digest_streams_and_is_stored_with_its_own_links(app, run, asgi_get):
     sent = []
 
+    def sections(n):
+        # The model's own link is no link: the app writes the story's.
+        return f"{n}: Titre [its source](feedora:item/999999)\nTexte **{n}**."
+
     async def body(db, headers):
         _, _, ids = news(db)
-        output = OUTPUT.format(a=ids["b"])
-        usage = {"prompt_tokens": 800, "completion_tokens": 90}
-        set_up_model(app, answering(output, usage, sent))
+        set_up_model(app, writer(sent, sections=sections))
         status, answer = await post(app, asgi_get, headers, days=1)
         digest_id = answer[-1][1]["digest"]["id"]
         listed = await get(app, asgi_get, headers, "/api/digests")
@@ -239,36 +274,117 @@ def test_a_digest_streams_and_is_stored_with_its_own_links(app, run, asgi_get):
             " OR read_at IS NOT NULL"
         ).fetchone()
         usage_rows = db.execute("SELECT task, item_id FROM llm_usage").fetchall()
-        return ids, output, status, answer, listed, one, state, usage_rows
+        detail = db.execute("SELECT detail FROM digests").fetchone()
+        return ids, status, answer, listed, one, state, usage_rows, detail
 
-    ids, output, status, answer, listed, one, state, usage_rows = run(body)
+    ids, status, answer, listed, one, state, usage_rows, detail = run(body)
     assert status == 200
-    deltas = [data["text"] for event, data in answer if event == "delta"]
-    assert "".join(deltas) == output
-    event, done = answer[-1]
-    assert event == "done" and (done["tokens_in"], done["tokens_out"]) == (800, 90)
-    digest = done["digest"]
-    # The link to an article it doesn't cover is dropped, its text kept.
-    assert f"[Le Monde](feedora:item/{ids['b']})" in digest["text"]
-    assert "Rien. Inventé" in digest["text"] and "999999" not in digest["text"]
-    # The stories it didn't link, listed by the app in their order.
-    assert digest["text"].endswith(
-        f"Inventé\n\n- Le climat [·](feedora:item/{ids['d']})"
-        f"\n- Le budget [·](feedora:item/{ids['c']})"
+    # Stories b and c, with a text, are sections; d, without, a brief.
+    text = (
+        "Une journée chargée.\n\n"
+        f"## Titre its source\n[A](feedora:item/{ids['b']})\n\nTexte 1.\n\n"
+        f"## Titre its source\n[B](feedora:item/{ids['c']})\n\nTexte 3.\n\n"
+        f"- Phrase 2. [·](feedora:item/{ids['d']})"
     )
+    deltas = [data["text"] for event, data in answer if event == "delta"]
+    assert len(deltas) == 3 and "".join(deltas).strip() == text
+    event, done = answer[-1]
+    # Three calls: the opening, the sections, the briefs.
+    assert event == "done" and (done["tokens_in"], done["tokens_out"]) == (2400, 270)
+    digest = done["digest"]
+    assert digest["text"] == text
     assert digest["items"] == [ids["b"], ids["d"], ids["c"]]
     assert (digest["source"], digest["days"], digest["lang"]) == (None, 1, "en")
     assert (digest["model"], digest["articles"]) == ("gpt-4.1-mini", 3)
     assert one == (200, digest)
     assert listed == (200, [{k: v for k, v in digest.items() if k in listed[1][0]}])
-    # One message holding the stories, best first.
-    [message] = sent[0]["messages"]
-    content = message["content"]
-    assert content.index("La loi, suite") < content.index("Le climat")
-    assert f"feedora:item/{ids['c']}" in content
-    # No read state, no ranking signal; a usage row under Text generation.
+    assert detail == ("medium",)
+    # The stories by number, best first; no call names an article's id.
+    opening, *calls = sent
+    assert opening.index("La loi, suite") < opening.index("Le climat")
+    assert sorted(numbers(c) for c in calls) == [[1, 3], [2]]
+    assert not any(f"item/{ids['c']}" in content for content in sent)
+    # No read state, no ranking signal; a usage row for each call.
     assert state == (1,)  # the article read in `news`
-    assert usage_rows == [("digest", None)]
+    assert sorted(usage_rows) == [
+        ("digest_briefs", None),
+        ("digest_opening", None),
+        ("digest_sections", None),
+    ]
+
+
+def test_missing_answers_are_asked_once_more_then_get_their_title(app, run, asgi_get):
+    sent = []
+
+    def briefs(n):
+        # Story 3 is answered on the second ask only; 2 never is.
+        asked = sum(f"Number: {n}\n" in content for content in sent)
+        return f"{n}: Phrase {n}." if n == 1 or (n == 3 and asked > 1) else ""
+
+    async def body(db, headers):
+        source = add_source(db, "A")
+        for n, title in enumerate(
+            ["Un", "**Gras** [x](https://x.example)", "Trois"], 1
+        ):
+            add_item(db, source, n, seen=ago(n), title=title)
+        set_up_model(app, writer(sent, briefs=briefs))
+        _, answer = await post(app, asgi_get, headers, days=1)
+        return answer
+
+    answer = run(body)
+    text = answer[-1][1]["digest"]["text"]
+    lines = text.split("\n\n", 1)[1].split("\n")
+    assert [line.split(" [·]")[0] for line in lines] == [
+        "- Phrase 1.",
+        "- \\*\\*Gras\\*\\* \\[x\\]\\(https://x.example\\)",
+        "- Phrase 3.",
+    ]
+    # One call, then one more for the missing two, and the opening.
+    assert [numbers(c) for c in sent if "Number:" in c] == [[1, 2, 3], [2, 3]]
+
+
+def test_a_section_never_written_is_listed_with_the_briefs(app, run, asgi_get):
+    async def body(db, headers):
+        source = add_source(db, "A")
+        for n in range(1, 4):
+            item = add_item(db, source, n, seen=ago(n), title=f"Titre {n}")
+            if n != 2:
+                set_text(db, item, "Le texte.")
+        set_up_model(app, writer(sections=lambda n: "" if n == 1 else f"{n}: H\nT."))
+        _, answer = await post(app, asgi_get, headers, days=1)
+        return answer
+
+    text = run(body)[-1][1]["digest"]["text"]
+    assert "## H" in text and "Titre 1" in text
+    # In the digest's order: the untold section 1, then the brief on 2.
+    assert text.index("- Titre 1 [·]") < text.index("- Phrase 2. [·]")
+
+
+def test_a_call_that_loops_is_stopped_and_kept(app, run, asgi_get):
+    async def body(db, headers):
+        source = add_source(db, "A")
+        for n in range(1, 3):
+            add_item(db, source, n, seen=ago(n), title=f"Titre {n}")
+        looped = "1: Phrase 1.\n" + "- Deals [·](feedora:item/769)\n" * 75 + "2: Non."
+        set_up_model(app, writer(briefs=lambda n: looped if n == 1 else ""))
+        _, answer = await post(app, asgi_get, headers, days=1)
+        return answer
+
+    text = run(body)[-1][1]["digest"]["text"]
+    assert "Deals" not in text and "769" not in text
+    assert "- Phrase 1. [·]" in text and "- Titre 2 [·]" in text
+
+
+def test_a_digest_the_model_wrote_nothing_for_stores_nothing(app, run, asgi_get):
+    async def body(db, headers):
+        news(db)
+        set_up_model(app, answering(""))
+        _, answer = await post(app, asgi_get, headers, days=1)
+        return answer, db.execute("SELECT count(*) FROM digests").fetchone()
+
+    answer, stored = run(body)
+    assert answer[-1][0] == "error" and answer[-1][1]["code"] == "ai_bad_response"
+    assert stored == (0,)
 
 
 def test_a_slow_first_token_keeps_the_stream_alive(app, run, asgi_get, monkeypatch):
@@ -297,6 +413,8 @@ def test_a_slow_first_token_keeps_the_stream_alive(app, run, asgi_get, monkeypat
     head, _, rest = reply.body.partition(b"event: ")
     assert head.startswith(b": keepalive\n\n")
     assert set(head.split(b"\n\n")) == {b": keepalive", b""}
+    # Each of its calls waits as long: comments between them too.
+    rest = rest.replace(b": keepalive\n\n", b"")
     assert events(b"event: " + rest)[-1][0] == "done"
 
 
@@ -308,7 +426,7 @@ def test_a_big_digest_asks_first(app, run, asgi_get):
         for n in range(1, 21):
             item = add_item(db, source, n, seen=ago(1))
             set_text(db, item, "mot " * 6_000)
-        set_up_model(app, answering(seen=sent), max_tokens=200_000)
+        set_up_model(app, writer(sent), max_tokens=200_000)
         asked = await post(app, asgi_get, headers, days=1)
         confirmed = await post(app, asgi_get, headers, days=1, confirmed=True)
         return asked, confirmed
@@ -317,7 +435,8 @@ def test_a_big_digest_asks_first(app, run, asgi_get):
     assert status == 200
     [(event, size)] = asked
     assert event == "confirm" and size["tokens"] > 50_000
-    assert confirmed[-1][0] == "done" and len(sent) == 1
+    # Twenty sections in batches of five, and the opening.
+    assert confirmed[-1][0] == "done" and len(sent) == 5
 
 
 def test_a_failed_digest_stores_nothing(app, run, asgi_get):
@@ -527,25 +646,6 @@ def test_rows_count_unread_and_the_digest_gives_its_articles_as_rows(
     assert (rows[0]["story_others"], rows[1]["story_others"]) == (1, 0)
 
 
-def test_the_listed_headlines_are_plain_text_and_give_no_link(app, run):
-    async def body(db, headers):
-        source = add_source(db, "A")
-        a = add_item(db, source, 1, title="**Gras** [x](https://x.example)")
-        b = add_item(db, source, 2, title="Voir feedora:item/1\n# titre")
-        c = add_item(db, source, 3, title="Lié")
-        text = f"## C\n[s](feedora:item/{c})\nTexte."
-        # Every story linked already: the text as it was.
-        assert with_headlines(db, text, [c]) == text
-        return a, b, text, with_headlines(db, text, [c, a, b, 999])
-
-    a, b, text, listed = run(body)
-    assert listed == (
-        f"{text}\n\n"
-        f"- \\*\\*Gras\\*\\* \\[x\\]\\(https://x.example\\) [·](feedora:item/{a})\n"
-        f"- Voir feedora\u200b:item/1 \\# titre [·](feedora:item/{b})"
-    )
-
-
 def test_the_status_counts_the_digests_with_unread_articles(app, run, asgi_get):
     async def body(db, headers):
         news(db)
@@ -561,3 +661,56 @@ def test_the_status_counts_the_digests_with_unread_articles(app, run, asgi_get):
         return [status["unread_digests"] for status in counts]
 
     assert run(body) == [2, 0]
+
+
+def test_a_failed_call_stops_the_others_at_once(app, run, asgi_get):
+    sent = []
+    answer = writer(sent)
+
+    def handler(request):
+        content = json.loads(request.content)["messages"][0]["content"]
+        if "<headlines>" not in content and numbers(content)[0] == 1:
+            return httpx2.Response(402, json={"error": {"message": "No credits"}})
+        return answer(request)
+
+    async def body(db, headers):
+        source = add_source(db, "A")
+        for n in range(1, 41):
+            item = add_item(db, source, n, seen=ago(1), title=f"Titre {n}")
+            set_text(db, item, "Le texte.")
+        set_up_model(app, handler, max_tokens=200_000)
+        _, events = await post(app, asgi_get, headers, days=1)
+        return events, db.execute("SELECT count(*) FROM digests").fetchone()
+
+    events, stored = run(body)
+    assert events[-1][0] == "error" and events[-1][1]["code"] == "ai_spending_limit"
+    assert stored == (0,)
+    # Eight section batches: the first fails, and no later one is sent.
+    assert len(sent) < 5
+
+
+@pytest.mark.parametrize(
+    ("text", "shown"),
+    [
+        ("## ## Titre", "\\## ## Titre"),
+        ("- - Faux [·][a]", "\\- - Faux [·][a]"),
+        ("[a]: feedora:item/7", "\\[a]: feedora\u200b:item/7"),
+        ("1. Un\n> cité\n| a | b |", "1\\. Un\n\n\\> cité\n\n\\| a | b |"),
+        ("<h2>x</h2> <feedora:item/7>", "\\<h2>x\\</h2> \\<feedora\u200b:item/7>"),
+        ("    du code", "du code"),
+    ],
+)
+def test_the_model_s_paragraphs_make_no_markdown_structure(text, shown):
+    assert markdown_paragraphs(text) == shown
+
+
+def test_a_brief_s_sentence_starts_no_list():
+    assert markdown_text("- x") == "\\- x"
+    assert markdown_text("2. Deux") == "2\\. Deux"
+    assert markdown_text("**Gras** [x](y)") == "\\*\\*Gras\\*\\* \\[x\\]\\(y\\)"
+
+
+def test_the_cost_is_unknown_when_one_call_s_is():
+    known, unknown = Usage(cost=0.5, model="m"), Usage(cost=None)
+    assert _summed([known, known]).cost == 1.0
+    assert _summed([known, unknown]).cost is None

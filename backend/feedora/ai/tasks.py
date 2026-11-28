@@ -62,8 +62,7 @@ DIGEST_STORIES = 200
 left out, so even the biggest leaves room to say something on each."""
 
 DIGEST_WORDS = 5_000
-"""About what the digest's 8,000 output tokens hold, which its sections and
-briefs share."""
+"""About how long a digest reads, which its sections and briefs share."""
 
 SECTION_WORDS: dict[str, int] = {"short": 40, "medium": 90, "long": 180}
 """About how long a section is at each detail level."""
@@ -77,10 +76,6 @@ BRIEF_OPENING_TOKENS = 300
 BRIEF_MIN_TOKENS = 50
 """The least opening worth giving a brief; below it, the briefs have their
 headlines only."""
-
-BRIEF_SHARE = 0.25
-"""The most of the texts' room the briefs' openings take, before the
-sections share the rest."""
 
 
 def digest_sections(detail: Detail, stories: int) -> int:
@@ -188,16 +183,6 @@ class DigestStory:
     sources: list[str]
     date: str
     text: str | None
-
-
-@dataclass(frozen=True)
-class DigestPrompt(Prompt):
-    covered: tuple[int, ...] = ()
-    """The articles of the stories it holds, whole, shortened or as
-    headlines, in their order."""
-    headlines: int = 0
-    """The stories it holds as briefs: every one past the sections, and the
-    sections whose text found no room."""
 
 
 class LlmTask(Protocol):
@@ -696,95 +681,6 @@ def looping(text: str) -> bool:
         if counts[line] >= REPEATED_LINES:
             return True
     return False
-
-
-class _Digest:
-    name: str = "digest"
-    template: str = "digest"
-    model: ModelKind = "text"
-    max_output_tokens: int = 8_000
-
-    def prompt(
-        self,
-        *,
-        source: str | None,
-        days: int,
-        stories: Sequence[DigestStory],
-        language: Language,
-        detail: Detail,
-        extra_instructions: str,
-        max_input_tokens: int,
-    ) -> DigestPrompt:
-        """The stories of `source`, named as its title, or of the Stream
-        (None), best first: every headline that fits the limit; then, in the
-        room left, the openings of the briefs (the stories past the best
-        `digest_sections`), then the texts of the sections, sharing the rest
-        evenly, each shortened as chat shortens a story's other articles. A
-        section without a text or without room is a brief. Raises
-        `LimitTooSmall` when not even one headline fits."""
-        variables = {
-            "language": language.described(),
-            "detail": prompts.part(self.template, detail),
-            "extra_instructions": extra_instructions,
-            "scope": _scope(source),
-            "days": prompts.part(self.template, "day")
-            if days == 1
-            else prompts.part(self.template, "days", count=str(days)),
-        }
-        empty = prompts.render(self.template, stories="", **variables)
-        left = _room(self, max_input_tokens, empty)
-        blocks = []
-        for story in stories:
-            block = _digest_block(story, "", brief=True)
-            if estimate_tokens(block) > left:
-                break
-            blocks.append(block)
-            left -= estimate_tokens(block)
-        if not blocks:
-            raise LimitTooSmall("stories")
-        kept = stories[: len(blocks)]
-        sections = digest_sections(detail, len(kept))
-        written_on: set[int] = set()
-
-        def give(n: int, text: str, brief: bool) -> None:
-            nonlocal left
-            if not brief:
-                written_on.add(n)
-            block = _digest_block(kept[n], text, brief=brief)
-            left -= estimate_tokens(block) - estimate_tokens(blocks[n])
-            blocks[n] = block
-
-        briefs = [n for n, story in enumerate(kept) if n >= sections and story.text]
-        if briefs:
-            share = min(BRIEF_OPENING_TOKENS, int(left * BRIEF_SHARE) // len(briefs))
-            if share >= BRIEF_MIN_TOKENS:
-                for n in briefs:
-                    text = kept[n].text
-                    assert text is not None
-                    give(n, _opening(unlinked(_data(text)), share), brief=True)
-        written = [n for n in range(sections) if kept[n].text]
-        for done, n in enumerate(written):
-            # An even share of what is left; a text adds at most one token
-            # more than its own estimate.
-            space = min(STORY_ARTICLE_TOKENS, (left - 1) // (len(written) - done))
-            if space < STORY_MIN_TOKENS:
-                continue
-            text = kept[n].text
-            assert text is not None
-            text, _ = _fit(unlinked(_data(text)), space)
-            give(n, text, brief=False)
-        headlines = len(kept) - len(written_on)
-        text = prompts.render(self.template, stories="".join(blocks), **variables)
-        return DigestPrompt(
-            text,
-            estimate_tokens(text),
-            shortened=headlines > 0 or len(kept) < len(stories),
-            covered=tuple(story.item_id for story in kept),
-            headlines=headlines,
-        )
-
-    def parse(self, output: str) -> str:
-        return output.strip()
 
 
 def _scope(source: str | None) -> str:
@@ -1393,7 +1289,6 @@ def _shown(text: str, length: int) -> str:
 SUMMARY = _Summary()
 DISCUSSION_SUMMARY = _DiscussionSummary()
 CHAT = _Chat()
-DIGEST = _Digest()
 DIGEST_OPENING = _DigestOpening()
 DIGEST_SECTIONS = _DigestSections()
 DIGEST_BRIEFS = _DigestBriefs()
@@ -1404,7 +1299,6 @@ TASKS: tuple[LlmTask, ...] = (
     SUMMARY,
     DISCUSSION_SUMMARY,
     CHAT,
-    DIGEST,
     DIGEST_OPENING,
     DIGEST_SECTIONS,
     DIGEST_BRIEFS,
@@ -1469,24 +1363,6 @@ def _story_block(other: StoryArticle, text: str) -> str:
         f"{prompts.part('chat', 'from', sources=sources)}\n" if sources else ""
     )
     return f"\n<story>\n# {title}\n{source_line}\n{text}\n</story>\n"
-
-
-def _digest_block(story: DigestStory, text: str, *, brief: bool) -> str:
-    """The story in its block: its title, its sources and date, its link and
-    what to write on it, each on a line, then its text, if any."""
-    title = unlinked(_data(_one_line(story.title)))
-    about = [unlinked(_data(_one_line(source))) for source in story.sources]
-    about.append(story.date)
-    link = prompts.part("digest", "link", id=str(story.item_id))
-    mark = _BRIEF_MARK if brief else _SECTION_MARK
-    body = f"\n{text}\n" if text else ""
-    return (
-        f"\n<story>\n# {title}\n{' · '.join(about)}\n{link}\n{mark}\n{body}</story>\n"
-    )
-
-
-_SECTION_MARK = prompts.part("digest", "section")
-_BRIEF_MARK = prompts.part("digest", "brief")
 
 
 def _story_line(story: DigestStory) -> str:

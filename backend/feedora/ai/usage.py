@@ -26,6 +26,8 @@ MONTHS = 6
 KINDS: dict[str, ModelKind] = {
     **{task.name: task.model for task in TASKS},
     SPEECH_TASK: "speech",
+    # A digest's one call, before its batches (architecture §12).
+    "digest": "text",
 }
 """Each task's model setting, in the order of the tasks. Speech counts
 characters as its input tokens."""
