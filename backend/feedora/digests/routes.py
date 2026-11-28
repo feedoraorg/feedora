@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from feedora.ai.client import Usage
 from feedora.ai.language import output_language
 from feedora.ai.models import ModelSetting, read_target
+from feedora.ai.output_ratios import expected, learn
 from feedora.ai.summaries import ask, asks, sized
 from feedora.ai.tasks import DIGEST_SECTIONS, Language
 from feedora.audio.job import remove_audio
@@ -43,6 +44,9 @@ Days = Annotated[int, Query(ge=1, le=30)]
 
 # A link to an article, as Markdown, an autolink or a bare address, its colon
 # maybe written as an HTML entity.
+OUTPUT_TASK = "digest"
+"""The task its output ratio is learned for."""
+
 _TARGET = r"feedora(?::|&#0*58;|&#x0*3a;|&colon;)item/([0-9]+)"
 _LINK = re.compile(
     rf"\[([^\]\n]*)\]\(\s*<?{_TARGET}>?(?:\s+(?:\"[^\"\n]*\"|'[^'\n]*'))?\s*\)",
@@ -60,8 +64,8 @@ class Estimate(BaseModel):
     # the best 200 or the model's max input tokens.
     headlines: int
     left_out: int
-    # The prompt's size, and its cost in USD at the input price; null when it
-    # isn't set.
+    # The tokens of its calls, input and expected answer, and their cost in
+    # USD; null when a price isn't set.
     tokens: int
     cost: float | None
     # Writing it asks first (a `confirm` event), as a long summary does.
@@ -143,13 +147,16 @@ async def estimate_digest(
             asks=False,
         )
     size = sized(setting, digest.tokens)
+    answer = expected(db, setting, OUTPUT_TASK, digest.words)
     return Estimate(
         articles=found.articles,
         stories=found.found,
         headlines=digest.briefs,
         left_out=found.found - len(digest.covered),
-        tokens=size.tokens,
-        cost=size.cost,
+        tokens=size.tokens + answer.tokens,
+        cost=None
+        if size.cost is None or answer.cost is None
+        else size.cost + answer.cost,
         asks=asks(size),
     )
 
@@ -181,8 +188,10 @@ async def write_digest(
     if not asked.confirmed and asks(size):
         return EventStream(ask(size))
 
-    def done(usage: Usage, text: str) -> DigestDone:
+    def done(usage: Usage, text: str, whole: bool) -> DigestDone:
         stored = _store(db, session.user_id, asked, language, digest, usage, text)
+        if whole:
+            learn(db, setting, OUTPUT_TASK, digest.words, usage)
         return DigestDone(
             tokens_in=usage.tokens_in,
             tokens_out=usage.tokens_out,

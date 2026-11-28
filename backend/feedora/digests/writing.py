@@ -16,9 +16,11 @@ from feedora.ai.calls import call
 from feedora.ai.client import Client, ProviderError, Target, Usage
 from feedora.ai.tasks import (
     BRIEF_BATCH,
+    BRIEF_WORDS,
     DIGEST_BRIEFS,
     DIGEST_OPENING,
     DIGEST_SECTIONS,
+    SECTION_WORDS,
     Detail,
     DigestStory,
     Language,
@@ -36,6 +38,9 @@ from feedora.core.sse import event
 
 DIGEST_CALLS = 2
 """The most calls of one digest out at once."""
+
+OPENING_WORDS = 60
+"""About how long the opening is: two or three sentences."""
 
 
 @dataclass(frozen=True)
@@ -74,6 +79,16 @@ class DigestPlan:
     def tokens(self) -> int:
         """The estimated input of all its calls, retries aside."""
         return self.opening.tokens + sum(b.prompt.tokens for b in self.batches)
+
+    @property
+    def words(self) -> int:
+        """The words planned for its answers: the opening, then each section
+        at its detail level and each brief."""
+        return (
+            OPENING_WORDS
+            + self.sections * SECTION_WORDS[self.detail]
+            + self.briefs * BRIEF_WORDS
+        )
 
 
 def plan(
@@ -168,12 +183,13 @@ def write(
     db: sqlite3.Connection,
     target: Target,
     digest: DigestPlan,
-    done: Callable[[Usage, str], BaseModel],
+    done: Callable[[Usage, str, bool], BaseModel],
 ) -> AsyncGenerator[str]:
     """The digest's events: a `delta` for each of its parts once it and every
     part before it have come back, then `done` with what `done` stores from
-    the whole text, or `error`. Nothing is stored when a call fails or the
-    reader leaves before the end."""
+    the whole text (and whether the model wrote it as planned: no call asked
+    again or stopped, no section left unwritten), or `error`. Nothing is
+    stored when a call fails or the reader leaves before the end."""
     return _Writing(client, db, target, digest).events(done)
 
 
@@ -188,9 +204,11 @@ class _Writing:
         self.untold: list[int] = []
         # The first call that failed, which ends the digest.
         self.failure: Problem | None = None
+        # Every call answered as planned, so its usage measures the plan.
+        self.whole = True
 
     async def events(
-        self, done: Callable[[Usage, str], BaseModel]
+        self, done: Callable[[Usage, str, bool], BaseModel]
     ) -> AsyncGenerator[str]:
         plan = self.plan
         # Started inside their tasks, so a task cancelled first leaves none.
@@ -236,7 +254,8 @@ class _Writing:
         finally:
             await _cancel(tasks)
         try:
-            stored = done(_summed(self.usages), "".join(written).strip())
+            text = "".join(written).strip()
+            stored = done(_summed(self.usages), text, self.whole)
         except sqlite3.Error:
             yield event("error", {"code": "internal_error", "detail": "Not saved."})
             return
@@ -271,6 +290,7 @@ class _Writing:
                 async for delta in deltas:
                     parts.append(delta)
                     if "\n" in delta and looping("".join(parts)):
+                        self.whole = False
                         break
             return "".join(parts)
 
@@ -282,6 +302,7 @@ class _Writing:
         )
         missing = [entry for entry in batch.stories if entry.number not in found]
         if missing:
+            self.whole = False
             retry = self._prompt(batch.kind, missing)
             numbers = [entry.number for entry in missing]
             found.update(
@@ -316,6 +337,7 @@ class _Writing:
                 section = found.get(entry.number)
                 if section is None:
                     self.untold.append(entry.number)
+                    self.whole = False
                     continue
                 blocks.append(self._section(entry.story, section))
             return "".join(blocks)

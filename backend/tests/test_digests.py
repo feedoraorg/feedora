@@ -58,7 +58,7 @@ def ago(hours):
     return NOW - timedelta(hours=hours)
 
 
-def set_up_model(app, handler, *, price_in=None, max_tokens=None):
+def set_up_model(app, handler, *, price_in=None, price_out=None, max_tokens=None):
     db = app.state.db.writer
     app.state.ai_client = Client(transport=httpx2.MockTransport(handler))
     with transaction(db):
@@ -67,10 +67,10 @@ def set_up_model(app, handler, *, price_in=None, max_tokens=None):
             " RETURNING id"
         ).fetchone()
         db.execute(
-            "INSERT INTO ai_models (kind, provider_id, model, price_in,"
+            "INSERT INTO ai_models (kind, provider_id, model, price_in, price_out,"
             " extra_instructions, max_input_tokens)"
-            " VALUES ('text', ?, 'gpt-4.1-mini', ?, '', ?)",
-            (provider_id, price_in, max_tokens),
+            " VALUES ('text', ?, 'gpt-4.1-mini', ?, ?, '', ?)",
+            (provider_id, price_in, price_out, max_tokens),
         )
 
 
@@ -188,10 +188,12 @@ def test_the_days_count_by_the_date_rows_show_not_the_arrival(run):
     assert (day.articles, week.articles) == (1, 2)
 
 
-def test_the_estimate_counts_the_prompt_and_asks_as_a_summary_does(app, run, asgi_get):
+def test_the_estimate_counts_the_prompt_and_answer_and_asks_on_the_prompt(
+    app, run, asgi_get
+):
     async def body(db, headers):
         first, _, _ = news(db)
-        set_up_model(app, answering(), price_in=2.0)
+        set_up_model(app, answering(), price_in=2.0, price_out=8.0)
         path = "/api/digests/estimate"
         return (
             await get(app, asgi_get, headers, f"{path}?days=1"),
@@ -206,10 +208,34 @@ def test_the_estimate_counts_the_prompt_and_asks_as_a_summary_does(app, run, asg
     assert (estimate["articles"], estimate["stories"]) == (4, 3)
     # The unscored story has no text: a brief.
     assert (estimate["headlines"], estimate["left_out"]) == (1, 0)
-    assert estimate["cost"] == estimate["tokens"] * 2.0 / 1e6
-    assert 300 < estimate["tokens"] < 1_000 and estimate["asks"] is False
+    # The answer: 60 words of opening, two Medium sections of 90 and a brief
+    # of 15, at 4 tokens a word until a digest has been written.
+    answer = (60 + 2 * 90 + 15) * 4
+    prompt = estimate["tokens"] - answer
+    assert 300 < prompt < 1_000 and estimate["asks"] is False
+    assert estimate["cost"] == pytest.approx(prompt * 2.0 / 1e6 + answer * 8.0 / 1e6)
     assert (source[1]["articles"], source[1]["stories"]) == (4, 3)
     assert missing[0] == 404 and too_long[0] == 422
+
+
+def test_a_written_digest_teaches_the_estimate_its_answer_s_size(app, run, asgi_get):
+    async def body(db, headers):
+        news(db)
+        # Each of the three calls answers 170 tokens: 510 for 255 planned words.
+        usage = {"prompt_tokens": 800, "completion_tokens": 170}
+        set_up_model(app, writer(usage=usage), price_out=8.0)
+        path = "/api/digests/estimate"
+        before = await get(app, asgi_get, headers, path)
+        await post(app, asgi_get, headers, days=1)
+        after = await get(app, asgi_get, headers, path)
+        ratios = db.execute("SELECT task, ratio FROM output_ratios").fetchall()
+        return before, after, ratios
+
+    (_, before), (_, after), ratios = run(body)
+    assert ratios == [("digest", 2.0)]
+    assert before["tokens"] - after["tokens"] == 255 * 4 - 255 * 2
+    # Without an input price the cost is unknown.
+    assert before["cost"] is None
 
 
 def test_an_empty_scope_estimates_nothing(app, run, asgi_get):
@@ -329,9 +355,12 @@ def test_missing_answers_are_asked_once_more_then_get_their_title(app, run, asgi
             add_item(db, source, n, seen=ago(n), title=title)
         set_up_model(app, writer(sent, briefs=briefs))
         _, answer = await post(app, asgi_get, headers, days=1)
-        return answer
+        ratios = db.execute("SELECT count(*) FROM output_ratios").fetchone()
+        return answer, ratios
 
-    answer = run(body)
+    answer, ratios = run(body)
+    # Asked twice, its answers don't measure the plan: no ratio is learned.
+    assert ratios == (0,)
     text = answer[-1][1]["digest"]["text"]
     lines = text.split("\n\n", 1)[1].split("\n")
     assert [line.split(" [·]")[0] for line in lines] == [
