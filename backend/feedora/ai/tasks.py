@@ -349,6 +349,211 @@ class _Chat:
         return output.strip()
 
 
+SECTION_BATCH = 5
+"""The most sections one call writes."""
+
+BRIEF_BATCH = 60
+"""The most briefs one call writes."""
+
+SECTION_BATCH_ROOM = 1_000
+"""The least room a story takes in a section call: a model whose room holds
+fewer than `SECTION_BATCH` of them writes fewer at once."""
+
+
+@dataclass(frozen=True)
+class Numbered:
+    """A story of a digest call, as the number the model answers to."""
+
+    number: int
+    story: DigestStory
+    text: str
+    """What the call reads of its text: a section's text, a brief's opening,
+    or nothing."""
+
+
+@dataclass(frozen=True)
+class Section:
+    heading: str
+    text: str
+
+
+class _DigestOpening:
+    name: str = "digest_opening"
+    template: str = "digest_opening"
+    model: ModelKind = "text"
+    # A few sentences, with room for a reasoning model's thinking.
+    max_output_tokens: int = 2_000
+
+    def prompt(
+        self,
+        *,
+        source: str | None,
+        days: int,
+        stories: Sequence[DigestStory],
+        language: Language,
+        extra_instructions: str,
+        max_input_tokens: int,
+    ) -> Prompt:
+        """Every story's headline that fits the limit, best first. Raises
+        `LimitTooSmall` when not even one fits."""
+        variables = {
+            "language": language.described(),
+            "extra_instructions": extra_instructions,
+            "scope": _scope(source),
+            "days": prompts.part("digest", "day")
+            if days == 1
+            else prompts.part("digest", "days", count=str(days)),
+        }
+        empty = prompts.render(self.template, headlines="", **variables)
+        left = _room(self, max_input_tokens, empty)
+        lines = []
+        for story in stories:
+            line = f"- {_story_line(story)}\n"
+            if estimate_tokens(line) > left:
+                break
+            lines.append(line)
+            left -= estimate_tokens(line)
+        if not lines:
+            raise LimitTooSmall("stories")
+        text = prompts.render(self.template, headlines="".join(lines), **variables)
+        return Prompt(text, estimate_tokens(text), len(lines) < len(stories))
+
+    def parse(self, output: str) -> str:
+        """The opening as plain paragraphs: marks, headings and lists gone."""
+        return "\n\n".join(plain(answer_text(output)).split("\n"))
+
+
+class _DigestSections:
+    name: str = "digest_sections"
+    template: str = "digest_sections"
+    model: ModelKind = "text"
+    # Five sections, twice as long at the long level, with room for a
+    # reasoning model's thinking.
+    max_output_tokens: int = 6_000
+
+    def output_room(self, detail: Detail) -> int:
+        return self.max_output_tokens * (2 if detail == "long" else 1)
+
+    def batch_size(self, max_input_tokens: int, detail: Detail) -> int:
+        """How many sections one call writes within the model's limit."""
+        room = max_input_tokens - self.output_room(detail)
+        return max(1, min(SECTION_BATCH, room // SECTION_BATCH_ROOM))
+
+    def prompt(
+        self,
+        *,
+        stories: Sequence[Numbered],
+        language: Language,
+        detail: Detail,
+        extra_instructions: str,
+        max_input_tokens: int,
+    ) -> Prompt:
+        """The stories with their texts, sharing the room evenly (an article
+        shorter than its share passes the rest on), at most
+        `STORY_ARTICLE_TOKENS` each, shortened as chat shortens a story's
+        other articles. Raises `LimitTooSmall` when a text would get less
+        than `STORY_MIN_TOKENS`."""
+        variables = {
+            "language": language.described(),
+            "extra_instructions": extra_instructions,
+            "detail": prompts.part("digest", detail),
+            "words": str(SECTION_WORDS[detail]),
+        }
+        empty = prompts.render(self.template, stories="", **variables)
+        left = _room(self, max_input_tokens, empty, self.output_room(detail))
+        heads = [_numbered_block(entry, "") for entry in stories]
+        left -= sum(estimate_tokens(head) for head in heads)
+        blocks, shortened = [], False
+        for done, entry in enumerate(stories):
+            space = min(STORY_ARTICLE_TOKENS, (left - 1) // (len(stories) - done))
+            if space < STORY_MIN_TOKENS:
+                raise LimitTooSmall("stories")
+            text, cut = _fit(unlinked(_data(entry.text)), space)
+            shortened = shortened or cut
+            block = _numbered_block(entry, text)
+            left -= estimate_tokens(block) - estimate_tokens(heads[done])
+            blocks.append(block)
+        text = prompts.render(self.template, stories="".join(blocks), **variables)
+        return Prompt(text, estimate_tokens(text), shortened)
+
+    def parse(self, output: str) -> str:
+        return output.strip()
+
+    def answers(self, output: str, asked: Sequence[int]) -> dict[int, Section]:
+        """Each asked story's heading (its part's first line) and paragraphs.
+        A heading line too long to be one, or a part of one line, is the
+        text, under the article's own title (an empty heading). Neither can
+        give a link: the app writes each story's own."""
+        found = {}
+        for number, part in numbered(output, asked).items():
+            first, _, rest = plain(part).partition("\n")
+            heading, text = first, rest
+            if not rest or spoken_words(heading) > HEADING_WORDS:
+                heading, text = "", plain(part)
+            if text:
+                text = unlinked("\n\n".join(text.split("\n")))
+                found[number] = Section(unlinked(heading), text)
+        return found
+
+
+HEADING_WORDS = 16
+"""The longest a section's heading line is; a longer one is its text."""
+
+
+class _DigestBriefs:
+    name: str = "digest_briefs"
+    template: str = "digest_briefs"
+    model: ModelKind = "text"
+    # Sixty short lines, with room for a reasoning model's thinking.
+    max_output_tokens: int = 6_000
+
+    def prompt(
+        self,
+        *,
+        stories: Sequence[Numbered],
+        language: Language,
+        extra_instructions: str,
+        max_input_tokens: int,
+    ) -> Prompt:
+        """The stories with their openings, at most `BRIEF_OPENING_TOKENS`
+        each from an even share of the room, none below `BRIEF_MIN_TOKENS`.
+        Raises `LimitTooSmall` when their headlines alone don't fit; the
+        caller then sends fewer at once."""
+        variables = {
+            "language": language.described(),
+            "extra_instructions": extra_instructions,
+        }
+        empty = prompts.render(self.template, stories="", **variables)
+        heads = [_numbered_block(entry, "") for entry in stories]
+        left = _room(self, max_input_tokens, empty) - sum(map(estimate_tokens, heads))
+        if left < 0:
+            raise LimitTooSmall("stories")
+        # Each opening's line breaks, and its estimate rounding up, on top.
+        share = min(BRIEF_OPENING_TOKENS, (left - 2 * len(stories)) // len(stories))
+        blocks = []
+        for entry, head in zip(stories, heads, strict=True):
+            if share < BRIEF_MIN_TOKENS or not entry.text:
+                blocks.append(head)
+                continue
+            opening = _opening(unlinked(_data(entry.text)), share)
+            blocks.append(_numbered_block(entry, opening))
+        text = prompts.render(self.template, stories="".join(blocks), **variables)
+        return Prompt(text, estimate_tokens(text), shortened=False)
+
+    def parse(self, output: str) -> str:
+        return output.strip()
+
+    def answers(self, output: str, asked: Sequence[int]) -> dict[int, str]:
+        """Each asked story's sentence: the first of its part, plain, unable to
+        give a link."""
+        found = {}
+        for number, part in numbered(output, asked).items():
+            sentence = first_sentence(" ".join(plain(part).split()))
+            if sentence:
+                found[number] = unlinked(sentence)
+        return found
+
+
 _NUMBER = regex.compile(
     r"^[\s>*_#\-\u2022]*(?:\*\*|__)?(?:Number:[ \t]*)?(\d{1,4})(?:\*\*|__)?"
     r"[ \t]*(:|[.)](?=[ \t]))[ \t]*(?:\*\*|__)?"
@@ -1189,6 +1394,9 @@ SUMMARY = _Summary()
 DISCUSSION_SUMMARY = _DiscussionSummary()
 CHAT = _Chat()
 DIGEST = _Digest()
+DIGEST_OPENING = _DigestOpening()
+DIGEST_SECTIONS = _DigestSections()
+DIGEST_BRIEFS = _DigestBriefs()
 AUDIO_SCRIPT = _AudioScript()
 TOPIC_SUGGESTIONS = _TopicSuggestions()
 FEED_DISCOVERY = _FeedDiscovery()
@@ -1197,6 +1405,9 @@ TASKS: tuple[LlmTask, ...] = (
     DISCUSSION_SUMMARY,
     CHAT,
     DIGEST,
+    DIGEST_OPENING,
+    DIGEST_SECTIONS,
+    DIGEST_BRIEFS,
     AUDIO_SCRIPT,
     TOPIC_SUGGESTIONS,
     FEED_DISCOVERY,
@@ -1276,6 +1487,25 @@ def _digest_block(story: DigestStory, text: str, *, brief: bool) -> str:
 
 _SECTION_MARK = prompts.part("digest", "section")
 _BRIEF_MARK = prompts.part("digest", "brief")
+
+
+def _story_line(story: DigestStory) -> str:
+    """The story's title, its sources and date on one line, as data."""
+    about = [unlinked(_data(_one_line(source))) for source in story.sources]
+    about.append(story.date)
+    return " · ".join([unlinked(_data(_one_line(story.title))), *about])
+
+
+def _numbered_block(entry: Numbered, text: str) -> str:
+    """The story in its block: its number, its title, its sources and date,
+    each on a line, then its text, if any."""
+    number = prompts.part("digest", "number", number=str(entry.number))
+    title = _one_line(entry.story.title)
+    about = " · ".join([*map(_one_line, entry.story.sources), entry.story.date])
+    # As one piece of data: a tag can't start on one line and end on the next.
+    head = unlinked(_data(f"# {title}\n{about}"))
+    body = f"\n{text}\n" if text else ""
+    return f"\n<story>\n{number}\n{head}\n{body}</story>\n"
 
 
 def _opening(text: str, room: int) -> str:

@@ -160,6 +160,10 @@ def test_prompt_versions_follow_each_model_s_extra_instructions(run, app, asgi_g
         # Chat with no provider of its own runs on Text generation's.
         {"task": "chat", "hash": prompt_hash("chat", "Be brief.")},
         {"task": "digest", "hash": prompt_hash("digest", "Be brief.")},
+        *(
+            {"task": task, "hash": prompt_hash(task, "Be brief.")}
+            for task in ("digest_opening", "digest_sections", "digest_briefs")
+        ),
         {"task": "audio_script", "hash": prompt_hash("audio_script", "Be brief.")},
         {
             "task": "topic_suggestions",
