@@ -1121,5 +1121,10 @@
 	"shortcuts.pick": "Pick for the next digest",
 	"pick.picked": "Picked",
 	"pick.unpicked": "Removed the pick",
-	"pick.cleared": "Picks cleared"
+	"pick.cleared": "Picks cleared",
+	"view.pick": "Pick articles",
+	"digests.pickArticles": "Pick articles…",
+	"pick.done.one": "Done · {count} picked",
+	"pick.done.other": "Done · {count} picked",
+	"shortcuts.tick": "Tick the highlighted article (Pick articles)"
 }

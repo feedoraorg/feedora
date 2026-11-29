@@ -1,7 +1,7 @@
 import { type InfiniteData, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useDeferredValue, useRef, useState } from "react";
 import { isMarkView, type ListView } from "../../app/boot";
-import { type ListRoute, openView } from "../../app/router";
+import { type ListRoute, navigate, openView } from "../../app/router";
 import type { ItemPage } from "../../lib/apiTypes";
 import { plural, t } from "../../lib/i18n";
 import { useMediaQuery } from "../../lib/media";
@@ -34,7 +34,7 @@ import { useSources } from "../sources/useSources";
 import { useStatus } from "../status/useStatus";
 import { EditTopicDialog } from "../topics/TopicButtons";
 import { useTopics } from "../topics/topics";
-import { useOldestFirst, useTop, useUnreadOnly } from "./filter";
+import { useListChoice, useOldestFirst, useTop, useUnreadOnly } from "./filter";
 import { ItemList } from "./ItemList";
 import styles from "./ItemList.module.css";
 import { itemsKey, newCount } from "./items";
@@ -79,12 +79,8 @@ export function ListPane({
 	const queryClient = useQueryClient();
 	const status = useStatus().data;
 	const [unread, setUnread] = useUnreadOnly(view);
-	const [top, setTop] = useTop(view);
-	const [oldest, setOldest] = useOldestFirst(view);
-	const choice = { unread, top, oldest };
-	const order = orders().find(
-		({ id }) => id === (top ? "top" : oldest ? "oldest" : "newest"),
-	) as ReturnType<typeof orders>[number];
+	const choice = useListChoice(view);
+	const { top, oldest } = choice;
 	// The other choice's list renders as a transition (architecture §14).
 	const shownUnread = useDeferredValue(unread);
 	const shownTop = useDeferredValue(top);
@@ -151,6 +147,7 @@ export function ListPane({
 						}
 					: null;
 
+	const toTop = () => pane.current?.scrollTo({ top: 0 });
 	const refresh = () => {
 		pane.current?.scrollTo({ top: 0 });
 		const key = itemsKey(view, choice);
@@ -177,14 +174,19 @@ export function ListPane({
 							? own?.open()
 							: key === "feed"
 								? setFeedOpen(true)
-								: key === "clearPicks"
-									? clearPicks()
-									: markAll.ask(),
+								: key === "pickArticles"
+									? navigate({ view: "pick" })
+									: key === "clearPicks"
+										? clearPicks()
+										: markAll.ask(),
 					)
 				}
 			>
 				{!isMarkView(view) && (
 					<MenuItem id="markAll">{t("list.markAll")}</MenuItem>
+				)}
+				{view.view === "picked" && (
+					<MenuItem id="pickArticles">{t("digests.pickArticles")}</MenuItem>
 				)}
 				{view.view === "picked" && (
 					<MenuItem id="clearPicks">{t("list.clearPicks")}</MenuItem>
@@ -210,39 +212,7 @@ export function ListPane({
 		</>
 	) : (
 		<>
-			<SegmentedControl
-				label={t("list.filter")}
-				options={filters()}
-				value={unread ? "unread" : "all"}
-				onChange={(value) => {
-					pane.current?.scrollTo({ top: 0 });
-					setUnread(value === "unread");
-				}}
-			/>
-			<MenuTrigger>
-				<IconButton
-					label={t("list.order", { order: order.label })}
-					icon={order.icon}
-				/>
-				<Menu
-					items={orders()}
-					selectionMode="single"
-					disallowEmptySelection
-					selectedKeys={[order.id]}
-					onAction={(id) => {
-						pane.current?.scrollTo({ top: 0 });
-						setTop(id === "top");
-						// Latest keeps its direction while Top is chosen.
-						if (id !== "top") setOldest(id === "oldest");
-					}}
-				>
-					{(item) => (
-						<CheckMenuItem id={item.id} textValue={item.label}>
-							{item.label}
-						</CheckMenuItem>
-					)}
-				</Menu>
-			</MenuTrigger>
+			<ListChoices view={view} onChange={toTop} />
 			{moreMenu}
 			{markAll.dialog}
 			{feedDialog}
@@ -300,5 +270,59 @@ export function ListPane({
 			/>
 			<BackToTop />
 		</section>
+	);
+}
+
+/** A list's Unread | All and its Order menu (Most relevant, Newest,
+    Oldest), remembered for `view`; `onChange` runs on each change. */
+export function ListChoices({
+	view,
+	onChange,
+}: {
+	view: ListView;
+	onChange: () => void;
+}) {
+	const [unread, setUnread] = useUnreadOnly(view);
+	const [top, setTop] = useTop(view);
+	const [oldest, setOldest] = useOldestFirst(view);
+	const order = orders().find(
+		({ id }) => id === (top ? "top" : oldest ? "oldest" : "newest"),
+	) as ReturnType<typeof orders>[number];
+	return (
+		<>
+			<SegmentedControl
+				label={t("list.filter")}
+				options={filters()}
+				value={unread ? "unread" : "all"}
+				onChange={(value) => {
+					onChange();
+					setUnread(value === "unread");
+				}}
+			/>
+			<MenuTrigger>
+				<IconButton
+					label={t("list.order", { order: order.label })}
+					icon={order.icon}
+				/>
+				<Menu
+					items={orders()}
+					selectionMode="single"
+					disallowEmptySelection
+					selectedKeys={[order.id]}
+					onAction={(id) => {
+						onChange();
+						setTop(id === "top");
+						// Latest keeps its direction while Top is chosen.
+						if (id !== "top") setOldest(id === "oldest");
+					}}
+				>
+					{(item) => (
+						<CheckMenuItem id={item.id} textValue={item.label}>
+							{item.label}
+						</CheckMenuItem>
+					)}
+				</Menu>
+			</MenuTrigger>
+		</>
 	);
 }

@@ -57,3 +57,24 @@ test("a press that confirms an input method's composition is composing", () => {
 	expect(isComposingPress(press({ key: "Enter", keyCode: 229 }))).toBe(true);
 	expect(isComposingPress(press({ key: "Enter", keyCode: 13 }))).toBe(false);
 });
+
+test("a press on a checkbox is a shortcut: it takes only Space", () => {
+	// A checkbox matches `input` alone, not `input:not([type=checkbox])`.
+	const checkbox = {
+		closest: (selector: string) =>
+			selector.split(",").some((part) => part.trim() === "input") ? {} : null,
+	};
+	expect(
+		isShortcutPress(press({ target: checkbox as unknown as EventTarget })),
+	).toBe(true);
+});
+
+test("a press on a switch is not a shortcut", () => {
+	const onSwitch = {
+		closest: (selector: string) =>
+			selector.includes("[role=switch]") ? {} : null,
+	};
+	expect(
+		isShortcutPress(press({ target: onSwitch as unknown as EventTarget })),
+	).toBe(false);
+});

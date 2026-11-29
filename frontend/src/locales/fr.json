@@ -1121,5 +1121,10 @@
 	"shortcuts.pick": "Choisir pour la prochaine synthèse",
 	"pick.picked": "Choisi",
 	"pick.unpicked": "Retiré du choix",
-	"pick.cleared": "Choix vidés"
+	"pick.cleared": "Choix vidés",
+	"view.pick": "Choisir des articles",
+	"digests.pickArticles": "Choisir des articles…",
+	"pick.done.one": "Terminé · {count} choisi",
+	"pick.done.other": "Terminé · {count} choisis",
+	"shortcuts.tick": "Cocher l’article en surbrillance (Choisir des articles)"
 }

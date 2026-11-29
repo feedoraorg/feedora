@@ -423,6 +423,7 @@ test("From offers saved searches, topics and sources under their headings", asyn
 		"Budget",
 		"Climat",
 		"Le Monde",
+		"Pick articles…",
 	]);
 	await expect(
 		listbox.getByRole("group", { name: "Saved searches" }),
@@ -459,6 +460,7 @@ test("From offers Picked while it holds articles, and writes from it", async ({
 		"Stream (all sources)",
 		"Picked (2)",
 		"Le Monde",
+		"Pick articles…",
 	]);
 	await page.getByRole("option", { name: "Picked (2)" }).click();
 	await expect.poll(() => sent.estimates.at(-1)).toBe("?view=picked");

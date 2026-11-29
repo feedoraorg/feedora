@@ -25,6 +25,7 @@ const routes: [string, Route][] = [
 	["/search/item/6?q=rust", { view: "search", q: "rust", itemId: 6 }],
 	["/digests", { view: "digests", id: null }],
 	["/digests/4", { view: "digests", id: 4 }],
+	["/digests/pick", { view: "pick" }],
 	["/settings", { view: "settings", section: "" }],
 	["/settings#providers", { view: "settings", section: "providers" }],
 	["/system", { view: "system" }],

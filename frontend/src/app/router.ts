@@ -33,6 +33,8 @@ export type Route =
 	| { view: "signIn"; url: string | null }
 	/** The digests, or digest `id`. */
 	| { view: "digests"; id: number | null }
+	/** Picking articles for the next digest. */
+	| { view: "pick" }
 	| { view: "system" | "setup" | "notFound" };
 
 const pages = ["system", "setup"] as const;
@@ -68,6 +70,7 @@ export function parseRoute(url: string): Route {
 			view,
 			url: sharedUrl(searchParams.get("url"), searchParams.get("text")),
 		};
+	if (pathname === "/digests/pick") return { view: "pick" };
 	if (pathname === "/sign-in")
 		return { view: "signIn", url: searchParams.get("url")?.trim() || null };
 	const page = pages.find((name) => name === view);
@@ -89,6 +92,7 @@ export function routeUrl(route: Route): string {
 		return route.url === null
 			? "/sign-in"
 			: `/sign-in?${new URLSearchParams({ url: route.url })}`;
+	if (route.view === "pick") return "/digests/pick";
 	if (route.view === "digests") {
 		return route.id === null ? "/digests" : `/digests/${route.id}`;
 	}

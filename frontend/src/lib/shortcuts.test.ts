@@ -67,7 +67,7 @@ test("Enter on a link or button is the control's own", () => {
 
 test("presses that aren't shortcuts run nothing", () => {
 	expect(shortcutOf(press("j", { ctrlKey: true }))).toBe(null);
-	expect(shortcutOf(press("x"))).toBe(null);
+	expect(shortcutOf(press("q"))).toBe(null);
 	const inField = target(() => true);
 	expect(shortcutOf(press("j", { target: inField as never }))).toBe(null);
 });

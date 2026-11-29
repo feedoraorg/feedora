@@ -111,6 +111,22 @@ async function serve(page: Page) {
 		}
 		return route.fulfill({ json: found });
 	});
+	await page.route("/api/digests", (route) => route.fulfill({ json: [] }));
+	await page.route(
+		(url) => url.pathname === "/api/digests/estimate",
+		(route) =>
+			route.fulfill({
+				json: {
+					articles: picks().length,
+					stories: picks().length,
+					headlines: 0,
+					left_out: 0,
+					tokens: 1000,
+					cost: 0.001,
+					asks: false,
+				},
+			}),
+	);
 	await page.route("/api/items/clear-picks", (route) => {
 		const ids = picks().map((i) => i.id);
 		for (const found of picks()) found.picked = false;
@@ -177,4 +193,88 @@ test("unpicking from the reader's ⋯ says so, and Undo picks it again", async (
 	await expect.poll(() => second.picked).toBe(false);
 	await toast.getByRole("button", { name: "Undo" }).click();
 	await expect.poll(() => second.picked).toBe(true);
+});
+
+test("Pick articles… in From ticks articles, x and j included, and Done returns with Picked", async ({
+	page,
+	isMobile,
+}) => {
+	const items = await serve(page);
+	await page.goto("/digests");
+	await page.getByRole("button", { name: "New digest" }).click();
+	const form = page.getByRole("dialog", { name: "New digest" });
+	await form.getByRole("button", { name: /From/ }).click();
+	await page.getByRole("option", { name: "Pick articles…" }).click();
+	await expect(page).toHaveURL("/digests/pick");
+	await expect(
+		page.getByRole("heading", { name: "Pick articles" }),
+	).toBeVisible();
+	const second = page.getByRole("checkbox", { name: "Article 2" });
+	// A press anywhere on the row ticks it, and picks it at once.
+	await page
+		.getByText("The text of article 2")
+		.or(page.getByText("Article 2", { exact: true }))
+		.click();
+	await expect(second).toBeChecked();
+	await expect.poll(() => items[1].picked).toBe(true);
+	await expect(
+		page.getByRole("button", { name: "Done · 1 picked" }),
+	).toBeVisible();
+	if (!isMobile) {
+		await page.keyboard.press("k");
+		await page.keyboard.press("x");
+		await expect(
+			page.getByRole("checkbox", { name: "Article 1" }),
+		).toBeChecked();
+		await expect.poll(() => items[0].picked).toBe(true);
+	}
+	await expectAccessibleInBothSchemes(page, { screenshot: "picking" });
+	// Twice, quickly: it goes back once.
+	await page.getByRole("button", { name: /^Done/ }).dblclick();
+	await expect(page).toHaveURL("/digests");
+	await expect(form.getByRole("button", { name: /From/ })).toContainText(
+		isMobile ? "Picked (1)" : "Picked (2)",
+	);
+	// Back from the picking view returns to New digest as well.
+	await form.getByRole("button", { name: /From/ }).click();
+	await page.getByRole("option", { name: "Pick articles…" }).click();
+	await expect(page).toHaveURL("/digests/pick");
+	await page.goBack();
+	await expect(page).toHaveURL("/digests");
+	await expect(form).toBeVisible();
+});
+
+test("Picked's ⋯ opens Pick articles…, and Escape opens New digest", async ({
+	page,
+	isMobile,
+}) => {
+	test.skip(isMobile, "Escape is a key");
+	const items = await serve(page);
+	items[0].picked = true;
+	await page.goto("/picked");
+	const list = page.getByRole("region", { name: "Articles" });
+	await list.getByRole("button", { name: "List actions" }).click();
+	await page.getByRole("menuitem", { name: "Pick articles…" }).click();
+	await expect(page).toHaveURL("/digests/pick");
+	// Starred has no choices, as its list.
+	await page.getByRole("button", { name: /From/ }).click();
+	await page.getByRole("option", { name: "Picked" }).click();
+	await expect(page.getByRole("button", { name: /^Order/ })).toHaveCount(0);
+	await expect(page.getByRole("checkbox")).toHaveCount(1);
+	await page.getByRole("checkbox", { name: "Article 1" }).focus();
+	await page.keyboard.press("Space");
+	await expect.poll(() => items[0].picked).toBe(false);
+	// Still listed: the tick can be made again.
+	await expect(
+		page.getByRole("checkbox", { name: "Article 1" }),
+	).not.toBeChecked();
+	await page.keyboard.press("x");
+	await expect.poll(() => items[0].picked).toBe(true);
+	await page.keyboard.press("Escape");
+	await expect(page).toHaveURL("/digests");
+	await expect(
+		page
+			.getByRole("dialog", { name: "New digest" })
+			.getByRole("button", { name: /From/ }),
+	).toContainText("Picked (1)");
 });

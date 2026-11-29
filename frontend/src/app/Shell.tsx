@@ -347,12 +347,14 @@ function Panes({ route }: { route: Route }) {
 				<SavePage url={route.url} />
 			</main>
 		);
-	} else if (route.view === "digests") {
-		// As the Stream: the digests, and the open one beside them.
+	} else if (route.view === "digests" || route.view === "pick") {
+		// As the Stream: the digests, and the open one beside them; Pick
+		// articles… as a page, the same element keeping New digest's state.
+		const id = route.view === "digests" ? route.id : null;
 		content = (
 			<main
-				className={styles.panes}
-				data-reader={route.id === null && !isWriting ? "closed" : "open"}
+				className={route.view === "pick" ? styles.page : styles.panes}
+				data-reader={id === null && !isWriting ? "closed" : "open"}
 			>
 				<Suspense
 					fallback={
@@ -362,7 +364,8 @@ function Panes({ route }: { route: Route }) {
 					}
 				>
 					<DigestsPage
-						id={route.id}
+						id={id}
+						isPicking={route.view === "pick"}
 						header={header}
 						backToTop={<BackToTop />}
 						listClassName={styles.list}

@@ -65,6 +65,7 @@ import {
 	useDigests,
 	useEstimate,
 } from "./digests";
+import { PickingView } from "./PickingView";
 import { streamed } from "./sections";
 
 // For the app's lazy import (Shell.tsx).
@@ -77,6 +78,8 @@ const REPLACE = { replace: true };
     the open one, `id`. New digest opens the dialog that writes one. */
 export type DigestsPageProps = {
 	id: number | null;
+	/** Pick articles… shows (/digests/pick), New digest kept for Back. */
+	isPicking?: boolean;
 	header: PageHeader;
 	/** Back to the top, for the list and the open digest, from the shell,
 	    which keeps its controls out of this chunk's share of the libraries
@@ -91,6 +94,7 @@ export type DigestsPageProps = {
 
 export function DigestsPage({
 	id,
+	isPicking = false,
 	header,
 	backToTop,
 	listClassName,
@@ -99,6 +103,34 @@ export function DigestsPage({
 }: DigestsPageProps) {
 	const queryClient = useQueryClient();
 	const [isNew, setNew] = useState(false);
+	// Pick articles… from New digest opens it again on Done or Back, Picked
+	// chosen; from elsewhere, Done opens it too.
+	const reopen = useRef(false);
+	const fromForm = useRef(false);
+	const leaving = useRef(false);
+	useEffect(() => {
+		leaving.current = false;
+		if (isPicking || !reopen.current) return;
+		reopen.current = false;
+		fromForm.current = false;
+		setNew(true);
+	}, [isPicking]);
+	const pickArticles = () => {
+		storeChoice(PICKED);
+		reopen.current = true;
+		fromForm.current = true;
+		navigate({ view: "pick" });
+	};
+	const donePicking = () => {
+		// Once: a second Done before Back lands would go back past it.
+		if (leaving.current) return;
+		leaving.current = true;
+		storeChoice(PICKED);
+		reopen.current = true;
+		if (fromForm.current) goBack(HOME);
+		else navigate(HOME, REPLACE);
+	};
+	const choices = useChoices();
 
 	// The digest being written: the dialog's until its text starts, then the
 	// list's Writing… row and the reader pane's (product §8).
@@ -107,6 +139,8 @@ export function DigestsPage({
 	const pending = useRef<FormChoice | null>(null);
 	const shown = useRef(id);
 	shown.current = id;
+	const picking = useRef(isPicking);
+	picking.current = isPicking;
 	const toDigest = (digestId: number | null) => {
 		if (digestId !== null) navigate({ view: "digests", id: digestId });
 		else if (shown.current !== null) navigate(HOME);
@@ -156,7 +190,8 @@ export function DigestsPage({
 				pending.current = null;
 				setNew(false);
 				setWriting(null);
-				if (shown.current === null) toDigest(digest.id);
+				// Not away from Pick articles…, where the user went on.
+				if (shown.current === null && !picking.current) toDigest(digest.id);
 			},
 			onEnd: ({ status }) => {
 				pending.current = null;
@@ -182,6 +217,14 @@ export function DigestsPage({
 			onPress={() => setNew(true)}
 		/>
 	);
+	if (isPicking)
+		return (
+			<PickingView
+				header={header}
+				groups={choices.groups}
+				onDone={donePicking}
+			/>
+		);
 	return (
 		<>
 			<section
@@ -215,6 +258,7 @@ export function DigestsPage({
 						onWrite={write}
 						onStop={stream.stop}
 						onCancel={close}
+						onPickArticles={pickArticles}
 					/>
 				)}
 			</Dialog>
@@ -412,11 +456,13 @@ function DigestForm({
 	onWrite,
 	onStop,
 	onCancel,
+	onPickArticles,
 }: {
 	run: StreamRun | null;
 	onWrite: Write;
 	onStop: () => void;
 	onCancel: () => void;
+	onPickArticles: () => void;
 }) {
 	const { locale } = useLocale();
 	const { groups, isLoaded } = useChoices();
@@ -489,9 +535,16 @@ function DigestForm({
 						],
 					},
 					...groups.filter((g) => g.options.length > 0),
+					{
+						id: "last",
+						label: "",
+						options: [{ id: "pickArticles", label: t("digests.pickArticles") }],
+					},
 				]}
 				value={choiceKey(choice)}
-				onChange={(key) => change(choiceOf(key))}
+				onChange={(key) =>
+					key === "pickArticles" ? onPickArticles() : change(choiceOf(key))
+				}
 			/>
 			<p className={styles.found} role="status">
 				{estimate.isError ? (
