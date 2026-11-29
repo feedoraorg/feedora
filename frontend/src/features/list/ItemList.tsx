@@ -12,7 +12,12 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { type ListChoice, type ListView, listQuery } from "../../app/boot";
+import {
+	isMarkView,
+	type ListChoice,
+	type ListView,
+	listQuery,
+} from "../../app/boot";
 import { type ListRoute, navigate, routeUrl } from "../../app/router";
 import { api } from "../../lib/api";
 import type { ItemRow as Row, SearchRow } from "../../lib/apiTypes";
@@ -26,7 +31,7 @@ import { useCompactRows } from "./density";
 import { useFirstFetch } from "./firstFetch";
 import styles from "./ItemList.module.css";
 import { ItemRow } from "./ItemRow";
-import { itemsKey, newCount, starredPages, stepTo } from "./items";
+import { itemsKey, markedPages, newCount, stepTo } from "./items";
 import { showList } from "./shownList";
 import { useSwipeActions } from "./swipe";
 
@@ -100,7 +105,13 @@ export function ItemList({
 	} else if (!choice.unread) {
 		empty = (
 			<p className={styles.empty}>
-				{t(view.view === "starred" ? "list.noStarred" : "list.noArticles")}
+				{t(
+					view.view === "starred"
+						? "list.noStarred"
+						: view.view === "picked"
+							? "list.noPicked"
+							: "list.noArticles",
+				)}
 			</p>
 		);
 	} else {
@@ -118,7 +129,7 @@ export function ItemList({
 			empty={empty}
 			timeZone={timeZone}
 			scrollRoot={scrollRoot}
-			isStarred={view.view === "starred"}
+			mark={isMarkView(view) ? view.view : undefined}
 		/>
 	);
 }
@@ -153,9 +164,9 @@ export type RowsProps = {
 	timeZone: string;
 	/** The pane that scrolls the rows. */
 	scrollRoot: RefObject<HTMLElement | null>;
-	/** Starred: its rows show no star, and unstarred ones leave it
-	    (starredPages()). */
-	isStarred?: boolean;
+	/** Starred or Picked: unstarred or unpicked rows leave it (markedPages());
+	    Starred's rows show no star. */
+	mark?: "starred" | "picked";
 };
 
 /** The rows of a paged query, with the next page loading as the end comes
@@ -166,19 +177,20 @@ export function Rows({
 	empty,
 	timeZone,
 	scrollRoot,
-	isStarred = false,
+	mark,
 }: RowsProps) {
 	const { data, hasNextPage, isFetching, fetchNextPage } = query;
 	const open = route.itemId;
 	// Starred shows no unstarred row, the open article's neither; Previous
-	// and Next still step from its place until the reader moves on.
+	// and Next still step from its place until the reader moves on. Picked
+	// alike.
 	const pages = useMemo(
-		() => (data && isStarred ? starredPages(data.pages, open) : data?.pages),
-		[data, isStarred, open],
+		() => (data && mark ? markedPages(data.pages, open, mark) : data?.pages),
+		[data, mark, open],
 	);
 	const shown = useMemo(
-		() => (pages && isStarred ? starredPages(pages, null) : pages),
-		[pages, isStarred],
+		() => (pages && mark ? markedPages(pages, null, mark) : pages),
+		[pages, mark],
 	);
 	// A failed page waits for Try again. Nothing loads while Refresh reloads
 	// the first page, which a next page would cancel.
@@ -232,7 +244,7 @@ export function Rows({
 						now={now}
 						timeZone={timeZone}
 						onSwipe={onSwipe}
-						showsStar={!isStarred}
+						showsStar={mark !== "starred"}
 					/>
 				))}
 			</ol>

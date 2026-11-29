@@ -39,6 +39,7 @@ export const SHORTCUTS = {
 	},
 	toggleRead: { group: "article", label: "shortcuts.toggleRead", keys: ["m"] },
 	star: { group: "article", label: "shortcuts.star", keys: ["s"] },
+	pick: { group: "article", label: "shortcuts.pick", keys: ["p"] },
 	like: { group: "article", label: "shortcuts.like", keys: ["+"] },
 	dislike: { group: "article", label: "shortcuts.dislike", keys: ["-"] },
 	markAllRead: {

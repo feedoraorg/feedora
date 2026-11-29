@@ -41,6 +41,7 @@ export function withNewText(loaded: Item | undefined, changed: Item): Item {
 				...changed,
 				read: loaded.read,
 				starred: loaded.starred,
+				picked: loaded.picked,
 				feedback: loaded.feedback,
 			}
 		: changed;

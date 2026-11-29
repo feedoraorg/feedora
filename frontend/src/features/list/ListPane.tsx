@@ -1,6 +1,6 @@
 import { type InfiniteData, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useDeferredValue, useRef, useState } from "react";
-import type { ListView } from "../../app/boot";
+import { isMarkView, type ListView } from "../../app/boot";
 import { type ListRoute, openView } from "../../app/router";
 import type { ItemPage } from "../../lib/apiTypes";
 import { plural, t } from "../../lib/i18n";
@@ -39,6 +39,7 @@ import { ItemList } from "./ItemList";
 import styles from "./ItemList.module.css";
 import { itemsKey, newCount } from "./items";
 import { useMarkAllRead } from "./MarkAllRead";
+import { useClearPicks } from "./picks";
 
 // Built on use, not at load: the interface language's catalog loads after
 // this module (lib/language.ts).
@@ -66,7 +67,8 @@ export type ListPaneProps = {
 
 /** The list pane: header with Unread | All, the Order menu (Most relevant,
     Newest, Oldest) and the ⋯ menu, the same at every width (Starred has only
-    the ⋯ menu, with Feed address…), the "N new" banner and the articles. */
+    the ⋯ menu, with Feed address…; Picked only the ⋯ menu, with Clear
+    picks), the "N new" banner and the articles. */
 export function ListPane({
 	route,
 	view,
@@ -127,6 +129,7 @@ export function ListPane({
 					(view.view === "source" && source?.kind === "web")
 				? { view: view.view, id: view.id }
 				: null;
+	const clearPicks = useClearPicks();
 	const own =
 		view.view === "source"
 			? {
@@ -174,12 +177,17 @@ export function ListPane({
 							? own?.open()
 							: key === "feed"
 								? setFeedOpen(true)
-								: markAll.ask(),
+								: key === "clearPicks"
+									? clearPicks()
+									: markAll.ask(),
 					)
 				}
 			>
-				{view.view !== "starred" && (
+				{!isMarkView(view) && (
 					<MenuItem id="markAll">{t("list.markAll")}</MenuItem>
+				)}
+				{view.view === "picked" && (
+					<MenuItem id="clearPicks">{t("list.clearPicks")}</MenuItem>
 				)}
 				{own && <MenuItem id="own">{own.label}</MenuItem>}
 				{feedList && <MenuItem id="feed">{t("listFeed.open")}</MenuItem>}
@@ -194,76 +202,75 @@ export function ListPane({
 		/>
 	);
 
-	// Starred has no choices, and nothing to mark read.
-	const controls =
-		view.view === "starred" ? (
-			<>
-				{moreMenu}
-				{feedDialog}
-			</>
-		) : (
-			<>
-				<SegmentedControl
-					label={t("list.filter")}
-					options={filters()}
-					value={unread ? "unread" : "all"}
-					onChange={(value) => {
-						pane.current?.scrollTo({ top: 0 });
-						setUnread(value === "unread");
-					}}
+	// Starred and Picked have no choices, and nothing to mark read.
+	const controls = isMarkView(view) ? (
+		<>
+			{moreMenu}
+			{feedDialog}
+		</>
+	) : (
+		<>
+			<SegmentedControl
+				label={t("list.filter")}
+				options={filters()}
+				value={unread ? "unread" : "all"}
+				onChange={(value) => {
+					pane.current?.scrollTo({ top: 0 });
+					setUnread(value === "unread");
+				}}
+			/>
+			<MenuTrigger>
+				<IconButton
+					label={t("list.order", { order: order.label })}
+					icon={order.icon}
 				/>
-				<MenuTrigger>
-					<IconButton
-						label={t("list.order", { order: order.label })}
-						icon={order.icon}
-					/>
-					<Menu
-						items={orders()}
-						selectionMode="single"
-						disallowEmptySelection
-						selectedKeys={[order.id]}
-						onAction={(id) => {
-							pane.current?.scrollTo({ top: 0 });
-							setTop(id === "top");
-							// Latest keeps its direction while Top is chosen.
-							if (id !== "top") setOldest(id === "oldest");
-						}}
-					>
-						{(item) => (
-							<CheckMenuItem id={item.id} textValue={item.label}>
-								{item.label}
-							</CheckMenuItem>
-						)}
-					</Menu>
-				</MenuTrigger>
-				{moreMenu}
-				{markAll.dialog}
-				{feedDialog}
-				{view.view === "source" && (
-					<SourceDetailsDialog
-						id={view.id}
-						mode={details}
-						onModeChange={setDetails}
-						// Its view has nothing left to show.
-						onDeleted={() => openView({ view: "stream", itemId: null })}
-					/>
-				)}
-				{view.view === "saved" && (
-					<SavedSearchDialog
-						id={view.id}
-						isOpen={isEditing}
-						onOpenChange={setEditing}
-					/>
-				)}
-				{view.view === "topic" && (
-					<EditTopicDialog
-						id={view.id}
-						isOpen={isEditing}
-						onOpenChange={setEditing}
-					/>
-				)}
-			</>
-		);
+				<Menu
+					items={orders()}
+					selectionMode="single"
+					disallowEmptySelection
+					selectedKeys={[order.id]}
+					onAction={(id) => {
+						pane.current?.scrollTo({ top: 0 });
+						setTop(id === "top");
+						// Latest keeps its direction while Top is chosen.
+						if (id !== "top") setOldest(id === "oldest");
+					}}
+				>
+					{(item) => (
+						<CheckMenuItem id={item.id} textValue={item.label}>
+							{item.label}
+						</CheckMenuItem>
+					)}
+				</Menu>
+			</MenuTrigger>
+			{moreMenu}
+			{markAll.dialog}
+			{feedDialog}
+			{view.view === "source" && (
+				<SourceDetailsDialog
+					id={view.id}
+					mode={details}
+					onModeChange={setDetails}
+					// Its view has nothing left to show.
+					onDeleted={() => openView({ view: "stream", itemId: null })}
+				/>
+			)}
+			{view.view === "saved" && (
+				<SavedSearchDialog
+					id={view.id}
+					isOpen={isEditing}
+					onOpenChange={setEditing}
+				/>
+			)}
+			{view.view === "topic" && (
+				<EditTopicDialog
+					id={view.id}
+					isOpen={isEditing}
+					onOpenChange={setEditing}
+				/>
+			)}
+		</>
+	);
 
 	return (
 		<section ref={pane} className={className} aria-label={t("pane.list")}>

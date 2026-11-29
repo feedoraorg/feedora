@@ -14,6 +14,8 @@ export type ListRoute = { itemId: number | null } & (
 	| { view: "saved"; id: number }
 	| { view: "topic"; id: number }
 	| { view: "starred" }
+	/** The articles picked for the next digest. */
+	| { view: "picked" }
 	| { view: "search"; q: string }
 	/** More like this: the articles nearest article `id`. */
 	| { view: "similar"; id: number }
@@ -54,7 +56,7 @@ export function parseRoute(url: string): Route {
 		return { view, id: Number(id), itemId };
 	if (view === "digests" && !item) return { view, id: id ? Number(id) : null };
 	if (id) return { view: "notFound" };
-	if (view === "starred") return { view, itemId };
+	if (view === "starred" || view === "picked") return { view, itemId };
 	if (view === "search")
 		return { view, q: searchParams.get("q") ?? "", itemId };
 	// Settings sections are fixed slugs, so the hash needs no decoding.

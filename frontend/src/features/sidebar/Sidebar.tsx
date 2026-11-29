@@ -15,6 +15,7 @@ import {
 	BanIcon,
 	InboxIcon,
 	KeyboardIcon,
+	ListCheckIcon,
 	NewspaperIcon,
 	PauseIcon,
 	RefreshIcon,
@@ -242,6 +243,14 @@ export function Sidebar({
 						<span>{t("view.starred")}</span>,
 						status?.starred,
 					)}
+					{/* Only while it holds articles, or is open (product §8). */}
+					{(!!status?.picked || route.view === "picked") &&
+						link(
+							{ view: "picked", itemId: null },
+							<ListCheckIcon />,
+							<span>{t("view.picked")}</span>,
+							status?.picked,
+						)}
 					{link(
 						{ view: "digests", id: null },
 						<NewspaperIcon />,

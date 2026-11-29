@@ -400,6 +400,7 @@
 	"digests.pane": "Synthèse",
 	"digests.from": "Depuis",
 	"digests.stream": "Flux (toutes les sources)",
+	"digests.picked": "Choisis ({count})",
 	"digests.articles.one": "{count} article non lu",
 	"digests.articles.other": "{count} articles non lus",
 	"digests.stories.one": "{count} sujet",
@@ -639,7 +640,7 @@
 	"settings.preview": "Aperçu",
 	"keepText.title": "Stockage",
 	"keepText.label": "Conserver le texte des articles",
-	"keepText.help": "Une fois lus, les articles plus anciens perdent chaque nuit leur texte, leurs résumés et leur discussion. Leur titre, leur lien et leur état de lecture restent. Les articles non lus, favoris ou enregistrés gardent tout.",
+	"keepText.help": "Une fois lus, les articles plus anciens perdent chaque nuit leur texte, leurs résumés et leur discussion. Leur titre, leur lien et leur état de lecture restent. Les articles non lus, favoris, choisis ou enregistrés gardent tout.",
 	"keepText.0": "Toujours",
 	"keepText.182": "6 mois",
 	"keepText.365": "1 an",
@@ -1111,5 +1112,14 @@
 	"player.openFile": "Ouvrir le fichier",
 	"reader.media.play": "Écouter",
 	"reader.media.audio": "Fichier audio",
-	"reader.media.audioFile": "Fichier audio · {host}"
+	"reader.media.audioFile": "Fichier audio · {host}",
+	"view.picked": "Choisis",
+	"list.noPicked": "Aucun article choisi. Choisissez-en avec p ou le menu ⋯ du lecteur.",
+	"list.clearPicks": "Vider les choix",
+	"reader.pick": "Choisir pour la prochaine synthèse",
+	"reader.unpick": "Retirer du choix",
+	"shortcuts.pick": "Choisir pour la prochaine synthèse",
+	"pick.picked": "Choisi",
+	"pick.unpicked": "Retiré du choix",
+	"pick.cleared": "Choix vidés"
 }

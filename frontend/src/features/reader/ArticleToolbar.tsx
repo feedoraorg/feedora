@@ -35,6 +35,7 @@ import {
 	ThumbsUpIcon,
 } from "../../ui/icons/icons";
 import { Menu, MenuItem, MenuSeparator, MenuTrigger } from "../../ui/Menu";
+import { usePick } from "../list/picks";
 import { useShownList } from "../list/shownList";
 import { type KnownState, knownState, useChangeState } from "../list/state";
 import { canListen } from "../listen/start";
@@ -450,10 +451,11 @@ function useHiddenOnScroll(pane: RefObject<HTMLElement | null>): boolean {
 }
 
 /** The open article's shortcuts: `v` opens the original, `m` toggles read,
-    `s` star, `+` 👍 and `-` 👎, as the toolbar does. */
+    `s` star, `p` pick, `+` 👍 and `-` 👎, as the toolbar does. */
 export function useArticleShortcuts(item: Item | undefined) {
 	const queryClient = useQueryClient();
 	const changeState = useChangeState();
+	const pick = usePick();
 	// The state as patched by a key pressed just before, which the article
 	// may not show yet.
 	const on = (run: (state: KnownState) => StateChange) =>
@@ -474,6 +476,12 @@ export function useArticleShortcuts(item: Item | undefined) {
 	useShortcut(
 		"star",
 		on(({ starred }) => ({ starred: !starred })),
+	);
+	useShortcut(
+		"pick",
+		item
+			? () => pick(item.id, !(knownState(queryClient, item.id) ?? item).picked)
+			: null,
 	);
 	useShortcut(
 		"like",
@@ -568,6 +576,7 @@ function EndButtons({
 }: ToolbarProps &
 	DiscussionProps & { close: () => void; folded?: SummarizeProps | null }) {
 	const changeState = useChangeState();
+	const pick = usePick();
 	const changeText = useTextChange();
 	const timeZone = useStatus().data?.time_zone ?? "UTC";
 	const savedPage = savedPageOf(item, useSources().data);
@@ -579,6 +588,7 @@ function EndButtons({
 	);
 	const onAction = (key: Key) => {
 		if (key === "read") changeState(item.id, { read: !item.read });
+		if (key === "pick") pick(item.id, !item.picked);
 		if (key === "deletePage") setDeleting(true);
 		if (key === "share") void share(item);
 		if (key === "copyMarkdown") void copyMarkdown(item, timeZone);
@@ -632,6 +642,9 @@ function EndButtons({
 					)}
 					<MenuItem id="read">
 						{t(item.read ? "reader.markUnread" : "reader.markRead")}
+					</MenuItem>
+					<MenuItem id="pick">
+						{t(item.picked ? "reader.unpick" : "reader.pick")}
 					</MenuItem>
 					{isWebUrl(item.url) && (
 						<MenuItem id="share">{t("reader.share")}</MenuItem>

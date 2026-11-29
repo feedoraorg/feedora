@@ -32,7 +32,7 @@ import { Select } from "../../ui/Select";
 import { showToast } from "../../ui/toasts";
 import { formatUsd } from "../ai/usage";
 import list from "../list/ItemList.module.css";
-import { patchItems } from "../list/items";
+import { ITEM_KEY, ITEMS_KEY, patchItems } from "../list/items";
 import { canListen, listenTo } from "../listen/start";
 import { closePlayer, usePlaying } from "../player/player";
 import { clearPosition } from "../player/position";
@@ -56,6 +56,7 @@ import {
 	DIGESTS_KEY,
 	digestKey,
 	type FormChoice,
+	PICKED,
 	STREAM,
 	scopeLabel,
 	storeChoice,
@@ -144,8 +145,14 @@ export function DigestsPage({
 					(rows) => rows && [digest, ...rows.filter((r) => r.id !== digest.id)],
 				);
 				void queryClient.invalidateQueries({ queryKey: DIGESTS_KEY });
-				// The sidebar counts it.
+				// The sidebar counts it, and Picked's count drops.
 				void queryClient.invalidateQueries({ queryKey: STATUS_KEY });
+				// A digest of Picked unpicks the articles it took and their
+				// stories' other picks, which only the server knows.
+				if (choice.view === "picked") {
+					void queryClient.invalidateQueries({ queryKey: ITEMS_KEY });
+					void queryClient.invalidateQueries({ queryKey: ITEM_KEY });
+				}
 				pending.current = null;
 				setNew(false);
 				setWriting(null);
@@ -266,9 +273,8 @@ function choiceKey({ view, id }: FormChoice): string {
 
 function choiceOf(key: string): FormChoice {
 	const [view, id] = key.split(":");
-	return id === undefined
-		? STREAM
-		: { view: view as FormChoice["view"], id: Number(id) };
+	if (id === undefined) return view === "picked" ? PICKED : STREAM;
+	return { view: view as FormChoice["view"], id: Number(id) };
 }
 
 /** The scope a digest being written covers, named as its row will be. */
@@ -414,16 +420,21 @@ function DigestForm({
 }) {
 	const { locale } = useLocale();
 	const { groups, isLoaded } = useChoices();
-	const [picked, setChoice] = useState<FormChoice>(storedChoice);
+	const [chosen, setChoice] = useState<FormChoice>(storedChoice);
+	const picks = useStatus().data?.picked;
 	// A saved search, topic or source deleted since it was chosen falls back
-	// to the Stream.
-	const pickedKey = choiceKey(picked);
+	// to the Stream, and so does Picked once it is empty.
+	const chosenKey = choiceKey(chosen);
 	const choice =
-		isLoaded(picked.view) &&
-		picked.view !== "stream" &&
-		!groups.some((g) => g.options.some((o) => o.id === pickedKey))
-			? STREAM
-			: picked;
+		chosen.view === "picked"
+			? picks === 0
+				? STREAM
+				: chosen
+			: isLoaded(chosen.view) &&
+					chosen.view !== "stream" &&
+					!groups.some((g) => g.options.some((o) => o.id === chosenKey))
+				? STREAM
+				: chosen;
 	const estimate = useEstimate(choice);
 	const isStreaming = run?.status === "streaming";
 	const [asking, setAsking] = useState<SummarySize | null>(null);
@@ -464,7 +475,18 @@ function DigestForm({
 						// Not "stream": a group's id and its options' share one set.
 						id: "first",
 						label: "",
-						options: [{ id: "stream", label: t("digests.stream") }],
+						options: [
+							{ id: "stream", label: t("digests.stream") },
+							// While articles are picked (product §8).
+							...(picks || chosen.view === "picked"
+								? [
+										{
+											id: "picked",
+											label: t("digests.picked", { count: picks ?? 0 }),
+										},
+									]
+								: []),
+						],
 					},
 					...groups.filter((g) => g.options.length > 0),
 				]}

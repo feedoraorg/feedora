@@ -6,10 +6,10 @@ import {
 	itemKey,
 	itemsKey,
 	markAllCount,
+	markedPages,
 	newCount,
 	patchItem,
 	patchItems,
-	starredPages,
 	stepTo,
 } from "./items";
 
@@ -192,16 +192,35 @@ test("j and k open the next and previous article, else the first", () => {
 
 test("Starred drops unstarred rows, the open article's on request", () => {
 	const rows = (...ids: [number, boolean][]) => ({
-		items: ids.map(([id, starred]) => ({ id, starred })),
+		items: ids.map(([id, starred]) => ({ id, starred, picked: false })),
 	});
 	const pages = [rows([1, true], [2, false]), rows([3, true], [4, false])];
 	const ids = (open: number | null) =>
-		starredPages(pages, open).map((page) => page.items.map((i) => i.id));
+		markedPages(pages, open, "starred").map((page) =>
+			page.items.map((i) => i.id),
+		);
 	expect(ids(null)).toEqual([[1], [3]]);
 	// Kept for Previous and Next until the reader moves on.
 	expect(ids(2)).toEqual([[1, 2], [3]]);
 	// Pages with nothing to drop keep their objects.
 	const some = [rows([1, true]), rows([2, false])];
-	expect(starredPages(some, 2)).toBe(some);
-	expect(starredPages(some, null)[0]).toBe(some[0]);
+	expect(markedPages(some, 2, "starred")).toBe(some);
+	expect(markedPages(some, null, "starred")[0]).toBe(some[0]);
+});
+
+test("Picked drops unpicked rows", () => {
+	const pages = [
+		{
+			items: [
+				{ id: 1, starred: false, picked: true },
+				{ id: 2, starred: true, picked: false },
+			],
+		},
+	];
+	const ids = (open: number | null) =>
+		markedPages(pages, open, "picked").map((page) =>
+			page.items.map((i) => i.id),
+		);
+	expect(ids(null)).toEqual([[1]]);
+	expect(ids(2)).toEqual([[1, 2]]);
 });

@@ -15,7 +15,16 @@ export type ListView =
 	| { view: "source"; id: number }
 	| { view: "saved"; id: number }
 	| { view: "topic"; id: number }
-	| { view: "starred" };
+	| { view: "starred" }
+	| { view: "picked" };
+
+/** Starred and Picked: the user's own marks, by when each was made, with no
+    unread, sort or order choice. */
+export function isMarkView(view: ListView): view is {
+	view: "starred" | "picked";
+} {
+	return view.view === "starred" || view.view === "picked";
+}
 
 type Query = Record<string, string | number | boolean | null | undefined>;
 
@@ -32,17 +41,19 @@ export function apiUrl(route: string, query: object = {}): string {
 /** The list view of an app path, with or without an open article. */
 export function listViewAt(pathname: string): ListView | null {
 	const match =
-		/^(?:\/(source|saved|topic)\/(\d+)|\/(starred))?(?:\/item\/(\d+))?\/?$/.exec(
+		/^(?:\/(source|saved|topic)\/(\d+)|\/(starred|picked))?(?:\/item\/(\d+))?\/?$/.exec(
 			pathname,
 		);
 	if (!match) return null;
-	const [, kind, id, starred, item] = match;
+	const [, kind, id, mark, item] = match;
 	if ([id, item].some((n) => n && !Number.isSafeInteger(Number(n)))) {
 		return null;
 	}
 	if (kind === "source" || kind === "saved" || kind === "topic")
 		return { view: kind, id: Number(id) };
-	return starred ? { view: "starred" } : { view: "stream" };
+	return mark === "starred" || mark === "picked"
+		? { view: mark }
+		: { view: "stream" };
 }
 
 /** The id of the article an app path opens, if any. */
@@ -86,19 +97,19 @@ function stored(key: string): string | null {
 /** Whether the view shows only unread articles: the default, unless All was
     chosen on this device. Starred has no choice and shows every article. */
 export function storedUnread(view: ListView): boolean {
-	return view.view !== "starred" && stored(filterKey(view)) !== "all";
+	return !isMarkView(view) && stored(filterKey(view)) !== "all";
 }
 
 /** Whether the view lists by Top: the default, unless Latest was chosen on
     this device. Starred, by star time, has no choice. */
 export function storedTop(view: ListView): boolean {
-	return view.view !== "starred" && stored(sortKey(view)) !== "latest";
+	return !isMarkView(view) && stored(sortKey(view)) !== "latest";
 }
 
 /** Whether Latest lists the oldest first: only once chosen on this device.
     Starred, by star time, has no choice. */
 export function storedOldest(view: ListView): boolean {
-	return view.view !== "starred" && stored(orderKey(view)) === "oldest";
+	return !isMarkView(view) && stored(orderKey(view)) === "oldest";
 }
 
 /** The first list page's URL; later pages add their cursor. */

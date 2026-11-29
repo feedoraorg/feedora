@@ -34,14 +34,20 @@ export function knownState(
 ): KnownState | undefined {
 	const item = queryClient.getQueryData<Item>(itemKey(id));
 	if (item) {
-		return { read: item.read, starred: item.starred, feedback: item.feedback };
+		return {
+			read: item.read,
+			starred: item.starred,
+			picked: item.picked,
+			feedback: item.feedback,
+		};
 	}
 	for (const [, data] of queryClient.getQueriesData<InfiniteData<ItemPage>>({
 		queryKey: ITEMS_KEY,
 	})) {
 		for (const page of data?.pages ?? []) {
 			const row = page.items.find((i) => i.id === id);
-			if (row) return { read: row.read, starred: row.starred };
+			if (row)
+				return { read: row.read, starred: row.starred, picked: row.picked };
 		}
 	}
 	return undefined;
@@ -55,6 +61,8 @@ export function patchOf(change: StateChange, state?: KnownState): ItemPatch {
 		patch.read = change.read;
 	if (change.starred !== undefined && change.starred !== null)
 		patch.starred = change.starred;
+	if (change.picked !== undefined && change.picked !== null)
+		patch.picked = change.picked;
 	if (change.feedback !== undefined) {
 		patch.feedback = change.feedback;
 		if (change.feedback === -1 && state?.read === false && !("read" in patch))
@@ -120,7 +128,7 @@ export function useChangeState() {
 		},
 		onSuccess: (state, { id }) => {
 			showStoryChange(queryClient, id, state);
-			// The unread and starred counts.
+			// The unread, starred and picked counts.
 			return queryClient.invalidateQueries({ queryKey: STATUS_KEY });
 		},
 	});

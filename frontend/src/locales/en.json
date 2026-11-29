@@ -400,6 +400,7 @@
 	"digests.pane": "Digest",
 	"digests.from": "From",
 	"digests.stream": "Stream (all sources)",
+	"digests.picked": "Picked ({count})",
 	"digests.articles.one": "{count} unread article",
 	"digests.articles.other": "{count} unread articles",
 	"digests.stories.one": "{count} story",
@@ -639,7 +640,7 @@
 	"settings.preview": "Preview",
 	"keepText.title": "Storage",
 	"keepText.label": "Keep article text",
-	"keepText.help": "Once read, articles older than this lose their text, summaries and chat, each night. Their title, link and read state stay. Unread, starred and saved articles keep everything.",
+	"keepText.help": "Once read, articles older than this lose their text, summaries and chat, each night. Their title, link and read state stay. Unread, starred, picked and saved articles keep everything.",
 	"keepText.0": "Forever",
 	"keepText.182": "6 months",
 	"keepText.365": "1 year",
@@ -1111,5 +1112,14 @@
 	"player.openFile": "Open file",
 	"reader.media.play": "Play",
 	"reader.media.audio": "Audio file",
-	"reader.media.audioFile": "Audio file · {host}"
+	"reader.media.audioFile": "Audio file · {host}",
+	"view.picked": "Picked",
+	"list.noPicked": "No picked articles. Pick one with p or the reader's ⋯ menu.",
+	"list.clearPicks": "Clear picks",
+	"reader.pick": "Pick for the next digest",
+	"reader.unpick": "Unpick",
+	"shortcuts.pick": "Pick for the next digest",
+	"pick.picked": "Picked",
+	"pick.unpicked": "Removed the pick",
+	"pick.cleared": "Picks cleared"
 }

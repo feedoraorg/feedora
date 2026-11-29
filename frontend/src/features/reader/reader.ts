@@ -1,3 +1,4 @@
+import { isMarkView } from "../../app/boot";
 import type { ListRoute } from "../../app/router";
 import type { Item, Status } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
@@ -149,6 +150,6 @@ export function barHidden(
     unread count (Starred, search) and until the status loads. */
 export function unreadLeft(route: ListRoute, status?: Status): number | null {
 	const view = listViewOf(route);
-	if (!view || view.view === "starred" || !status) return null;
+	if (!view || isMarkView(view) || !status) return null;
 	return markAllCount(view, status);
 }

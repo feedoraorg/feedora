@@ -1,5 +1,10 @@
 import type { InfiniteData, QueryClient } from "@tanstack/react-query";
-import { filterKey, type ListChoice, type ListView } from "../../app/boot";
+import {
+	filterKey,
+	isMarkView,
+	type ListChoice,
+	type ListView,
+} from "../../app/boot";
 import type { ListRoute } from "../../app/router";
 import type { Counts, Item, ItemPage, Status } from "../../lib/apiTypes";
 
@@ -13,11 +18,13 @@ export function itemKey(id: number) {
 	return [...ITEM_KEY, id] as const;
 }
 
-export type ItemPatch = Partial<Pick<Item, "read" | "starred" | "feedback">>;
+export type ItemPatch = Partial<
+	Pick<Item, "read" | "starred" | "picked" | "feedback">
+>;
 
 /** Changes an article's state wherever it is loaded: in every list, where its
     row stays in place (a read row is dimmed until the next refresh; Starred
-    hides an unstarred one, starredPages()), and in the reader. Other rows
+    hides an unstarred one, Picked an unpicked one, markedPages()), and in the reader. Other rows
     keep their objects, so only its row re-renders. */
 export function patchItem(
 	queryClient: QueryClient,
@@ -64,17 +71,21 @@ export function patchItems(
 	}
 }
 
-/** Starred's rows without the articles unstarred since the list loaded,
-    except `open`: the list passes null for the rows it shows, and the open
-    article for the ones Previous and Next step through, so that they keep
-    their place until the reader moves on. The cached
-    pages keep every row, so Undo brings one back in place. The same pages
-    come back while nothing is unstarred. */
-export function starredPages<
-	T extends { items: { id: number; starred: boolean }[] },
->(pages: readonly T[], open: number | null): readonly T[] {
-	const kept = (item: { id: number; starred: boolean }) =>
-		item.starred || item.id === open;
+/** Starred's or Picked's rows (`mark`) without the articles unstarred or
+    unpicked since the list loaded, except `open`: the list passes null for
+    the rows it shows, and the open article for the ones Previous and Next
+    step through, so that they keep their place until the reader moves on.
+    The cached pages keep every row, so Undo brings one back in place. The
+    same pages come back while nothing is taken out. */
+export function markedPages<
+	T extends { items: { id: number; starred: boolean; picked: boolean }[] },
+>(
+	pages: readonly T[],
+	open: number | null,
+	mark: "starred" | "picked",
+): readonly T[] {
+	const kept = (item: { id: number; starred: boolean; picked: boolean }) =>
+		item[mark] || item.id === open;
 	if (pages.every((page) => page.items.every(kept))) return pages;
 	return pages.map((page) =>
 		page.items.every(kept) ? page : { ...page, items: page.items.filter(kept) },
@@ -101,6 +112,7 @@ export function listViewOf(route: ListRoute): ListView | null {
 	switch (route.view) {
 		case "stream":
 		case "starred":
+		case "picked":
 			return { view: route.view };
 		case "source":
 		case "saved":
@@ -115,14 +127,14 @@ export function listViewOf(route: ListRoute): ListView | null {
     "N new" banner. New articles aren't starred. */
 export function newCount(view: ListView, status?: Status): number {
 	const counts = status?.new;
-	if (!counts || view.view === "starred") return 0;
+	if (!counts || isMarkView(view)) return 0;
 	return viewCount(view, counts);
 }
 
 /** A view's count in the status poll's `unread` or `new` counts. */
 function viewCount(view: ListView, counts: Counts): number {
 	if (view.view === "stream") return counts.stream;
-	if (view.view === "starred") return 0;
+	if (isMarkView(view)) return 0;
 	const views =
 		view.view === "source"
 			? counts.sources

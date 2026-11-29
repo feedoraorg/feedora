@@ -36,11 +36,18 @@ describe("withNewText", () => {
 		text: "Old",
 		read: true,
 		starred: true,
+		picked: true,
 		feedback: 1,
 	} as Item;
 
 	it("keeps the state as loaded", () => {
-		const changed = { ...item, text: "New", read: false, starred: false };
+		const changed = {
+			...item,
+			text: "New",
+			read: false,
+			starred: false,
+			picked: false,
+		};
 		expect(withNewText(item, { ...changed, feedback: null })).toEqual({
 			...item,
 			text: "New",

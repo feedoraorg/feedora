@@ -10,7 +10,7 @@ import type {
 	Source,
 } from "../src/lib/apiTypes";
 import { expectAccessibleInBothSchemes } from "./axe";
-import { serveStatus } from "./status";
+import { isStatus, serveStatus, status } from "./status";
 
 const SOURCE: Source = {
 	id: 1,
@@ -441,6 +441,30 @@ test("From offers saved searches, topics and sources under their headings", asyn
 	await form.getByRole("button", { name: /Write digest/ }).click();
 	await expect(page).toHaveURL("/digests/5");
 	expect(sent.writes).toEqual([{ view: "topic", id: 7, confirmed: false }]);
+});
+
+test("From offers Picked while it holds articles, and writes from it", async ({
+	page,
+}) => {
+	const sent = await serve(page);
+	await page.route(isStatus, (route) =>
+		route.fulfill({ json: status({ time_zone: "Europe/Paris", picked: 2 }) }),
+	);
+	await page.goto("/digests");
+	await page.getByRole("button", { name: "New digest" }).click();
+	const form = page.getByRole("dialog", { name: "New digest" });
+	await form.getByRole("button", { name: /From/ }).click();
+	const listbox = page.getByRole("listbox");
+	await expect(listbox.getByRole("option")).toHaveText([
+		"Stream (all sources)",
+		"Picked (2)",
+		"Le Monde",
+	]);
+	await page.getByRole("option", { name: "Picked (2)" }).click();
+	await expect.poll(() => sent.estimates.at(-1)).toBe("?view=picked");
+	await form.getByRole("button", { name: /Write digest/ }).click();
+	await expect(page).toHaveURL("/digests/5");
+	expect(sent.writes).toEqual([{ view: "picked", id: null, confirmed: false }]);
 });
 
 /** Answers the next digest write with its first half, then waits for

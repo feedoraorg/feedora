@@ -708,6 +708,7 @@ test("the ⋯ menu groups its actions, without Settings or Edit topics", async (
 	const menu = page.getByRole("menu");
 	await expect(menu.getByRole("menuitem")).toHaveText([
 		"Mark as unread",
+		"Pick for the next digest",
 		"Share",
 		"Copy as Markdown",
 		"More like this",

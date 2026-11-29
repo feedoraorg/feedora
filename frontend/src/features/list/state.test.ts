@@ -73,16 +73,22 @@ test("the known state comes from the reader, else from a list", () => {
 			pageParams: [null],
 		},
 	);
-	expect(knownState(queryClient, 2)).toEqual({ read: false, starred: true });
+	expect(knownState(queryClient, 2)).toEqual({
+		read: false,
+		starred: true,
+		picked: false,
+	});
 	queryClient.setQueryData(itemKey(2), {
 		id: 2,
 		read: true,
 		starred: true,
+		picked: true,
 		feedback: 1,
 	} as Item);
 	expect(knownState(queryClient, 2)).toEqual({
 		read: true,
 		starred: true,
+		picked: true,
 		feedback: 1,
 	});
 	expect(knownState(queryClient, 3)).toBeUndefined();
