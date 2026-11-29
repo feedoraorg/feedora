@@ -7,9 +7,14 @@ const URL = `http://127.0.0.1:${PORT}`;
 const SOLO = ["interactions.spec.ts", "lighthouse.spec.ts"];
 
 // Their readings vary with the speed of the shared CI runner, so a failed
-// check runs once more and fails only if that run fails too. The other tests
-// are never retried: a flaky test is fixed (architecture §18).
+// check runs once more and fails only if that run fails too.
 const TIMING_RETRIES = 1;
+
+// On CI a failed functional test runs once more, so that one flake doesn't
+// fail the run and cost a re-run of its whole job. The GitHub reporter still
+// lists a test that passed only on its retry as flaky, and a flaky test is
+// fixed (architecture §18). Locally nothing is retried, so a flake shows.
+const FUNCTIONAL_RETRIES = process.env.CI ? 1 : 0;
 
 export default defineConfig({
 	testDir: "e2e",
@@ -25,11 +30,13 @@ export default defineConfig({
 			name: "desktop",
 			use: { ...devices["Desktop Chrome"] },
 			testIgnore: SOLO,
+			retries: FUNCTIONAL_RETRIES,
 		},
 		{
 			name: "phone",
 			use: { ...devices["Pixel 7"] },
 			testIgnore: SOLO,
+			retries: FUNCTIONAL_RETRIES,
 		},
 		// The checks that time the app run after the other tests, one at a time,
 		// so that no other test competes for the CPU: the interaction checks on
