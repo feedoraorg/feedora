@@ -5,9 +5,10 @@ import styles from "./BackToTop.module.css";
 import { IconButton } from "./IconButton";
 import { ChevronUpIcon } from "./icons/icons";
 
-/** Back to the top (product §5), the last child of the pane it scrolls: it
-    shows at the pane's bottom end on scrolling back up far down, and moves
-    the focus to the pane's first heading. */
+/** Back to the top (product §5), the last child of the pane it scrolls (a
+    list, an open digest or the reader): it shows at the pane's bottom end on
+    scrolling back up far down, and moves the focus to the pane's first
+    heading. */
 export function BackToTop() {
 	const anchor = useRef<HTMLDivElement>(null);
 	const [isShown, setShown] = useState(false);

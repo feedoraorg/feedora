@@ -25,6 +25,7 @@ import { useMediaQuery } from "../../lib/media";
 import { sendReadingTime, startReadingTimer } from "../../lib/readingTimer";
 import { useShortcut } from "../../lib/shortcuts";
 import { articleTime, formatDate, readingMinutes } from "../../lib/time";
+import { BackToTop } from "../../ui/BackToTop";
 import { Bar } from "../../ui/Bar";
 import { ImageViewer } from "../../ui/ImageViewer";
 import { Link } from "../../ui/Link";
@@ -139,6 +140,7 @@ export function ReaderPane({
 					/>
 				)}
 			</Fragment>
+			<BackToTop />
 		</section>
 	);
 }

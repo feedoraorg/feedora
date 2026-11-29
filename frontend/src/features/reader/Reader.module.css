@@ -140,10 +140,12 @@
 	}
 }
 
-/* Toasts and the player bar show above the bar while it shows. */
+/* Toasts, the player bar and Back to the top show above the bar while it
+   shows. */
 :root:has(.bottomBar:not([data-hidden])) {
 	--toast-lift: var(--bar-height);
 	--player-lift: var(--bar-height);
+	--to-top-lift: var(--bar-height);
 }
 
 @media (prefers-reduced-motion: reduce) {

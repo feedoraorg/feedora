@@ -1239,6 +1239,58 @@ test("the wide bar shows the title once it scrolls away, and pressing it scrolls
 	await expect(toTop).toBeHidden();
 });
 
+test("Back to the top shows in a long article scrolled back up, above the phone's bottom bar", async ({
+	page,
+	isMobile,
+}) => {
+	await serveItems(page, [
+		item(1, { title: "A long title", text: TEXT.repeat(30) }),
+	]);
+	await page.goto("/item/1");
+	const pane = reader(page);
+	const title = pane.getByRole("heading", { level: 2 });
+	await expect(title).toBeVisible();
+	const scroll = (heights: number) =>
+		pane.evaluate(
+			(element, to) =>
+				new Promise<void>((done) => {
+					element.addEventListener("scroll", () => done(), { once: true });
+					element.scrollTo(0, Math.round(to * element.clientHeight));
+				}),
+			heights,
+		);
+	expect(
+		await pane.evaluate((e) => e.scrollHeight / e.clientHeight),
+	).toBeGreaterThan(3.5);
+	// Exact: the bar's title is "A long title, back to the top".
+	const toTop = pane.getByRole("button", {
+		name: "Back to the top",
+		exact: true,
+	});
+	await scroll(3);
+	await expect(toTop).toBeHidden();
+	await scroll(2.6);
+	await expect(toTop).toBeVisible();
+	if (isMobile) {
+		// Clear of the bottom bar, which came back on the same scroll up.
+		const bottom = page.getByRole("toolbar", { name: "Article actions" });
+		await expect
+			.poll(async () => {
+				const [button, bar] = await Promise.all([
+					toTop.boundingBox(),
+					bottom.boundingBox(),
+				]);
+				return button && bar ? bar.y - (button.y + button.height) : null;
+			})
+			.toBe(16);
+	}
+	await expectAccessibleInBothSchemes(page);
+	await toTop.click();
+	await expect.poll(() => pane.evaluate((e) => e.scrollTop)).toBe(0);
+	await expect(title).toBeFocused();
+	await expect(toTop).toBeHidden();
+});
+
 test("a narrow reader pane moves Summarize, Chat, Listen and Open original into ⋯", async ({
 	page,
 	isMobile,
