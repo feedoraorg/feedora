@@ -33,12 +33,14 @@ hostname is checked.
 """
 
 import asyncio
+import functools
 import hashlib
 import ipaddress
 import os
 import platform
 import re
 import socket
+import ssl
 import time
 from collections.abc import AsyncGenerator, Awaitable, Callable, Iterable, Mapping
 from contextlib import asynccontextmanager
@@ -169,7 +171,9 @@ class Fetcher:
             mounts = {
                 pattern: None
                 if proxy is None
-                else _HostnameChecked(httpx2.AsyncHTTPTransport(proxy=proxy))
+                else _HostnameChecked(
+                    httpx2.AsyncHTTPTransport(proxy=proxy, verify=tls_context())
+                )
                 for pattern, proxy in get_environment_proxies().items()
             }
         self._client = httpx2.AsyncClient(
@@ -646,6 +650,15 @@ class _PinnedBackend(httpcore2.AsyncNetworkBackend):
         await self._network.sleep(seconds)
 
 
+@functools.cache
+def tls_context() -> ssl.SSLContext:
+    """The trusted certificates and TLS settings, loaded once for every client:
+    each load reads the whole CA bundle (a few milliseconds and its memory).
+    httpcore sets its ALPN protocols on every connection: harmless while no
+    client asks for HTTP/2, but one that does would change them for all."""
+    return httpx2.create_ssl_context()
+
+
 class PinnedTransport(httpx2.AsyncHTTPTransport):
     """The direct transport, with connections made through `_PinnedBackend`."""
 
@@ -654,12 +667,12 @@ class PinnedTransport(httpx2.AsyncHTTPTransport):
         resolve: Resolver = _resolve,
         network: httpcore2.AsyncNetworkBackend | None = None,
     ) -> None:
-        super().__init__()
+        super().__init__(verify=tls_context())
         # The parent's default pool settings, with the guarded network backend.
         # (`httpcore2.AnyIOBackend` is the same class, but typed as a fallback stub.)
         limits = httpx2.Limits(max_connections=100, max_keepalive_connections=20)
         self._pool = httpcore2.AsyncConnectionPool(
-            ssl_context=httpx2.create_ssl_context(),
+            ssl_context=tls_context(),
             max_connections=limits.max_connections,
             max_keepalive_connections=limits.max_keepalive_connections,
             keepalive_expiry=limits.keepalive_expiry,

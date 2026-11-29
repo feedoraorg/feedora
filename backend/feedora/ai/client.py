@@ -38,7 +38,7 @@ import httpx2
 
 from feedora.ai.limits import Priority, ProviderLimits
 from feedora.audio.formats import PCM_RATE, from_pcm
-from feedora.core.http import USER_AGENT
+from feedora.core.http import USER_AGENT, tls_context
 from feedora.core.problems import Problem
 from feedora.items.storage import one_line
 
@@ -222,6 +222,7 @@ class Client:
             timeout=httpx2.Timeout(READ_TIMEOUT, connect=CONNECT_TIMEOUT),
             follow_redirects=False,
             trust_env=True,
+            verify=tls_context(),
             transport=transport,
         )
 

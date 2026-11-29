@@ -1,9 +1,11 @@
 import asyncio
+import ssl
 
 import httpcore2
 import httpx2
 import pytest
 
+from feedora.ai.client import Client
 from feedora.core import http
 from feedora.core.http import (
     BlockedAddress,
@@ -478,3 +480,29 @@ def test_behind_a_proxy_an_address_for_the_browser_is_still_resolved(
 def test_an_unencodable_host_for_the_browser_is_unreachable():
     with pytest.raises(Unreachable):
         asyncio.run(http.check_public_url(f"https://{'b' * 64}.example.com/"))
+
+
+def test_every_client_checks_certificates_with_one_shared_context(proxy_env):
+    fetcher, ai = Fetcher(), Client()
+    try:
+        direct = fetcher._client._transport_for_url(
+            httpx2.URL("https://direct.example.com/")
+        )
+        proxied = fetcher._client._transport_for_url(
+            httpx2.URL("https://feed.example.com/")
+        )
+        provider = ai._client._transport_for_url(httpx2.URL("https://api.example.com/"))
+        assert isinstance(direct, PinnedTransport)
+        assert isinstance(proxied, http._HostnameChecked)
+        assert isinstance(proxied._transport, httpx2.AsyncHTTPTransport)
+        assert isinstance(provider, httpx2.AsyncHTTPTransport)
+        ai_direct = ai._client._transport
+        assert isinstance(ai_direct, httpx2.AsyncHTTPTransport)
+        for transport in (direct, proxied._transport, provider, ai_direct):
+            assert isinstance(transport._pool, httpcore2.AsyncConnectionPool)
+            assert transport._pool._ssl_context is http.tls_context()
+        assert http.tls_context().verify_mode == ssl.CERT_REQUIRED
+        assert http.tls_context().check_hostname
+    finally:
+        asyncio.run(fetcher.aclose())
+        asyncio.run(ai.aclose())

@@ -1,6 +1,7 @@
 import asyncio
 import functools
 import logging
+import shutil
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -18,7 +19,7 @@ from feedora.auth.sessions import COOKIE_NAME, create_session
 from feedora.browser import webdriver
 from feedora.core import http
 from feedora.core.config import load_config
-from feedora.core.db import transaction
+from feedora.core.db import FILE_NAME, start_database, transaction
 from feedora.core.jobs import Pass
 from feedora.embeddings.vectors import Vectors
 
@@ -178,8 +179,19 @@ def _password_hash() -> str:
     return hash_password(PASSWORD)
 
 
+@pytest.fixture(scope="session")
+def migrated_database(tmp_path_factory):
+    """A database file with every migration applied, made once for the run: a
+    fresh one per test spent about 30 ms migrating. It holds no secret check,
+    so each test's app starts with a key of its own."""
+    data_dir = tmp_path_factory.mktemp("migrated")
+    start_database(data_dir).close()
+    return data_dir / FILE_NAME
+
+
 @pytest.fixture
-def app(tmp_path):
+def app(tmp_path, migrated_database):
+    shutil.copyfile(migrated_database, tmp_path / FILE_NAME)
     env = {
         "FEEDORA_PUBLIC_URL": "https://feedora.example.com",
         "FEEDORA_DATA_DIR": str(tmp_path),
