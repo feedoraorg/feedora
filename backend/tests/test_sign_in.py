@@ -101,6 +101,9 @@ def test_a_sign_in_shows_the_window_until_done(db):
     assert (is_open, len(sessions), locked) == (True, 1, True)
     # Visible, with images, at the screen's size.
     options = driver.new_session()["goog:chromeOptions"]
+    # Through Debian's launcher, which turns the sandbox off where the
+    # container can't give it one.
+    assert options["binary"] == "/usr/bin/chromium"
     assert "--headless=new" not in options["args"]
     assert "--window-size=1280,800" in options["args"]
     assert options["prefs"] == {"profile.managed_default_content_settings.images": 1}

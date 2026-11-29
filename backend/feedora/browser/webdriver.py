@@ -34,6 +34,10 @@ MAX_ANSWER = 32 * 1024 * 1024
 ANSWER_ON_THREAD = 256 * 1024
 # The profile, in the browser's own volume (browser/Dockerfile).
 PROFILE = "/profile"
+# Debian's launcher, which reads /etc/chromium.d (browser/chromium-sandbox: no
+# sandbox where the container can't give it one). chromedriver would start the
+# binary behind it, which then exits without a usable sandbox.
+CHROMIUM = "/usr/bin/chromium"
 # The image's screen (Xvfb, browser/entrypoint.sh), which every window fills.
 SCREEN = (1280, 800)
 # The instance setting that holds the open session's id, so that a session left
@@ -297,6 +301,7 @@ def _capabilities(
         args.append("--blink-settings=imagesEnabled=false")
     # Images allowed in the profile, undoing a block an earlier version saved.
     options: dict[str, Any] = {
+        "binary": CHROMIUM,
         "args": args,
         "excludeSwitches": ["enable-automation"],
         "prefs": {"profile.managed_default_content_settings.images": 1},

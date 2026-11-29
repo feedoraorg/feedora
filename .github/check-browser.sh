@@ -60,7 +60,7 @@ for mode in default seccomp; do
 			|| { docker logs browser; echo "Chromium's sandbox is off with chromium.json" >&2; exit 1; }
 	fi
 
-	session=$(webdriver POST /session '{"capabilities": {"alwaysMatch": {"goog:chromeOptions": {"args": ["--headless=new", "--user-data-dir=/profile"]}}}}' \
+	session=$(webdriver POST /session '{"capabilities": {"alwaysMatch": {"goog:chromeOptions": {"binary": "/usr/bin/chromium", "args": ["--headless=new", "--user-data-dir=/profile"]}}}}' \
 		| jq --raw-output '.value.sessionId')
 	webdriver POST "/session/$session/url" '{"url": "data:text/html,<title>Check</title><p>Read by Feedora</p>"}' >/dev/null
 	webdriver GET "/session/$session/source" | jq --raw-output '.value' | grep --quiet 'Read by Feedora'
@@ -68,7 +68,7 @@ for mode in default seccomp; do
 
 	# In a window, as Feedora opens it, Chromium names itself as Chrome on
 	# Linux does, with nothing of Debian or of Feedora added.
-	session=$(webdriver POST /session '{"capabilities": {"alwaysMatch": {"goog:chromeOptions": {"args": ["--user-data-dir=/profile"], "excludeSwitches": ["enable-automation"]}}}}' \
+	session=$(webdriver POST /session '{"capabilities": {"alwaysMatch": {"goog:chromeOptions": {"binary": "/usr/bin/chromium", "args": ["--user-data-dir=/profile"], "excludeSwitches": ["enable-automation"]}}}}' \
 		| jq --raw-output '.value.sessionId')
 	agent=$(webdriver POST "/session/$session/execute/sync" '{"script": "return navigator.userAgent", "args": []}' \
 		| jq --raw-output '.value')
