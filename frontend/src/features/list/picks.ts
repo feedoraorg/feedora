@@ -23,22 +23,36 @@ export function usePick() {
 }
 
 /** Clear picks: Picked is emptied at once, with a toast to pick them all
-    again. */
+    again, each at its own time, so Picked keeps its order. */
 export function useClearPicks() {
 	const queryClient = useQueryClient();
-	const changeState = useChangeState();
 	return useCallback(async () => {
+		const failed = (error: unknown) => {
+			if (!isNetworkError(error)) showToast(t("item.changeFailed"));
+		};
 		try {
-			const { ids } = await api("post", "/api/items/clear-picks");
-			patchItems(queryClient, ids, { picked: false });
+			const { picks } = await api("post", "/api/items/clear-picks");
+			patchItems(
+				queryClient,
+				picks.map(({ id }) => id),
+				{ picked: false },
+			);
 			void queryClient.invalidateQueries({ queryKey: STATUS_KEY });
 			showToast(t("pick.cleared"), {
-				onUndo: () => {
-					for (const id of ids) changeState(id, { picked: true });
+				onUndo: async () => {
+					try {
+						const { ids } = await api("post", "/api/items/restore-picks", {
+							body: { picks },
+						});
+						patchItems(queryClient, ids, { picked: true });
+						void queryClient.invalidateQueries({ queryKey: STATUS_KEY });
+					} catch (error) {
+						failed(error);
+					}
 				},
 			});
 		} catch (error) {
-			if (!isNetworkError(error)) showToast(t("item.changeFailed"));
+			failed(error);
 		}
-	}, [queryClient, changeState]);
+	}, [queryClient]);
 }

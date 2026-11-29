@@ -11,7 +11,15 @@ from datetime import UTC, datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Request
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictBool,
+    field_validator,
+    model_validator,
+)
 
 from feedora.auth.sessions import Session, require_session
 from feedora.core.db import db_time, transaction
@@ -26,6 +34,10 @@ MAX_READING_SECONDS = 24 * 60 * 60
 # Marking an article read again keeps the first time but takes the stronger
 # `read_via`: an opened article is a ranking signal, and an article marked read by
 # hand stays read when Mark all as read is undone.
+# Undo of Clear picks: no pick is older than the app, and one request stays
+# short for the writer.
+EARLIEST_PICK = datetime(2020, 1, 1, tzinfo=UTC)
+MAX_PICKS = 10_000
 _READ_VIA_STRENGTH = {"bulk": 0, "cluster": 0, "manual": 1, "open": 2}
 
 
@@ -83,6 +95,29 @@ class MarkUnread(BaseModel):
 class MarkedItems(BaseModel):
     # Ascending.
     ids: list[int]
+
+
+class Pick(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: Annotated[int, Field(ge=1, le=MAX_ID)]
+    # As Clear picks returned it.
+    picked_at: AwareDatetime
+
+    @field_validator("picked_at")
+    @classmethod
+    def _after_any_pick(cls, value: datetime) -> datetime:
+        # Year 1 at +01:00 has no UTC time to store.
+        if value < EARLIEST_PICK:
+            raise ValueError("picked_at: before any pick")
+        return value
+
+
+class Picks(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # Ascending by id.
+    picks: Annotated[list[Pick], Field(max_length=MAX_PICKS)]
 
 
 class ReadingTime(BaseModel):
@@ -303,16 +338,50 @@ async def mark_unread(
 async def clear_picks(
     request: Request,
     session: Annotated[Session, Depends(require_session)],
-) -> MarkedItems:
-    """Clear picks: Picked is emptied. Returns the ids it unpicked."""
+) -> Picks:
+    """Clear picks: Picked is emptied. Returns each article it unpicked with
+    its pick time, for Undo."""
     db = request.app.state.db.writer
     with transaction(db):
+        # RETURNING gives the new values: the times are read first.
         rows = db.execute(
-            "UPDATE item_state SET picked_at = NULL"
-            " WHERE user_id = ? AND picked_at IS NOT NULL RETURNING item_id",
+            "SELECT item_id, picked_at FROM item_state"
+            " WHERE user_id = ? AND picked_at IS NOT NULL",
             (session.user_id,),
         ).fetchall()
-    return MarkedItems(ids=sorted(item_id for [item_id] in rows))
+        db.execute(
+            "UPDATE item_state SET picked_at = NULL"
+            " WHERE user_id = ? AND picked_at IS NOT NULL",
+            (session.user_id,),
+        )
+    return Picks(picks=[Pick(id=i, picked_at=at) for i, at in sorted(rows)])
+
+
+@router.post("/items/restore-picks")
+async def restore_picks(
+    body: Picks,
+    request: Request,
+    session: Annotated[Session, Depends(require_session)],
+) -> MarkedItems:
+    """Undo of Clear picks: each article is picked again at its own time, so
+    Picked keeps its order, unless it was picked again meanwhile; a time
+    ahead of now is now. Returns the ids picked again."""
+    now = datetime.now(UTC)
+    db = request.app.state.db.writer
+    with transaction(db):
+        restored = [
+            row[0]
+            for pick in body.picks
+            for row in db.execute(
+                "INSERT INTO item_state (user_id, item_id, picked_at)"
+                " SELECT ?, id, ? FROM items WHERE id = ?"
+                " ON CONFLICT (user_id, item_id) DO UPDATE"
+                " SET picked_at = excluded.picked_at WHERE picked_at IS NULL"
+                " RETURNING item_id",
+                (session.user_id, db_time(min(pick.picked_at, now)), pick.id),
+            ).fetchall()
+        ]
+    return MarkedItems(ids=sorted(restored))
 
 
 @router.post("/items/{item_id}/reading-time", status_code=204)

@@ -127,23 +127,35 @@ async function serve(page: Page) {
 				},
 			}),
 	);
+	const restored: unknown[] = [];
 	await page.route("/api/items/clear-picks", (route) => {
-		const ids = picks().map((i) => i.id);
+		const cleared = picks().map(({ id }) => ({
+			id,
+			picked_at: `2026-11-03T10:0${id}:00Z`,
+		}));
 		for (const found of picks()) found.picked = false;
+		return route.fulfill({ json: { picks: cleared } });
+	});
+	// Undo: each article picked again at the time Clear picks gave.
+	await page.route("/api/items/restore-picks", (route) => {
+		const { picks: back } = route.request().postDataJSON();
+		restored.push(...back);
+		const ids = back.map(({ id }: { id: number }) => id);
+		for (const found of items) if (ids.includes(found.id)) found.picked = true;
 		return route.fulfill({ json: { ids } });
 	});
-	return items;
+	return Object.assign(items, { restored });
 }
 
 function sidebarPicked(page: Page) {
 	return page.getByRole("navigation").getByRole("link", { name: /^Picked/ });
 }
 
-test("p and the reader's ⋯ pick an article, and Picked shows it until cleared", async ({
+test("p and the reader's ⋯ pick an article, and Picked shows it until cleared, with Undo", async ({
 	page,
 	isMobile,
 }) => {
-	await serve(page);
+	const items = await serve(page);
 	await page.goto("/item/1");
 	const reader = page.getByRole("region", { name: "Article", exact: true });
 	await expect(
@@ -173,10 +185,15 @@ test("p and the reader's ⋯ pick an article, and Picked shows it until cleared"
 	// Clear picks empties it.
 	await list.getByRole("button", { name: "List actions" }).click();
 	await page.getByRole("menuitem", { name: "Clear picks" }).click();
-	await expect(
-		page.getByRole("alertdialog", { name: "Picks cleared" }),
-	).toBeVisible();
+	const cleared = page.getByRole("alertdialog", { name: "Picks cleared" });
+	await expect(cleared).toBeVisible();
 	await expect(list.getByRole("link")).toHaveCount(0);
+	// Undo picks it again at its own time.
+	await cleared.getByRole("button", { name: "Undo" }).click();
+	await expect(list.getByRole("link")).toHaveText([/Article 1/]);
+	expect(items.restored).toEqual([
+		{ id: 1, picked_at: "2026-11-03T10:01:00Z" },
+	]);
 });
 
 test("unpicking from the reader's ⋯ says so, and Undo picks it again", async ({

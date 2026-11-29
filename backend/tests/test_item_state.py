@@ -621,6 +621,74 @@ def test_clear_picks_unpicks_every_article_of_the_user_only(run, app, asgi_get):
         return items, other, reply, left, read
 
     items, other, reply, left, read = run(body)
-    assert reply == (200, {"ids": [items[0], items[2]]})
+    at = "2026-11-01T09:00:00Z"
+    assert reply == (
+        200,
+        {
+            "picks": [
+                {"id": items[0], "picked_at": at},
+                {"id": items[2], "picked_at": at},
+            ]
+        },
+    )
     assert left == [(other, items[1])]
     assert read is not None
+
+
+def test_undo_of_clear_picks_restores_each_pick_time(run, app, asgi_get):
+    async def body(db, headers):
+        source = add_source(db)
+        items = [add_item(db, source, n) for n in range(1, 5)]
+        db.executemany(
+            "INSERT INTO item_state (user_id, item_id, picked_at) VALUES (1, ?, ?)",
+            [(items[0], "2026-11-01T09:00:00Z"), (items[1], "2026-11-01T09:05:00Z")],
+        )
+        cleared = await send(
+            app, asgi_get, headers, "POST", "/api/items/clear-picks", {}
+        )
+        # Picked again meanwhile: that newer pick stays.
+        db.execute(
+            "UPDATE item_state SET picked_at = '2026-11-02T08:00:00Z'"
+            " WHERE item_id = ?",
+            (items[1],),
+        )
+        picks = [
+            *cleared[1]["picks"],
+            # A time ahead of now is taken as now; a gone article is left out.
+            {"id": items[2], "picked_at": "2999-01-01T00:00:00Z"},
+            {"id": 999_999, "picked_at": "2026-11-01T09:00:00Z"},
+        ]
+        reply = await send(
+            app, asgi_get, headers, "POST", "/api/items/restore-picks", {"picks": picks}
+        )
+        times = db.execute(
+            "SELECT item_id, picked_at FROM item_state WHERE picked_at IS NOT NULL"
+            " ORDER BY item_id"
+        ).fetchall()
+        bad = await send(
+            app,
+            asgi_get,
+            headers,
+            "POST",
+            "/api/items/restore-picks",
+            {"picks": [{"id": items[3], "picked_at": "2026-11-01T09:00:00"}]},
+        )
+        ancient = await send(
+            app,
+            asgi_get,
+            headers,
+            "POST",
+            "/api/items/restore-picks",
+            {"picks": [{"id": items[3], "picked_at": "0001-01-01T00:00:00+01:00"}]},
+        )
+        return items, reply, times, (bad, ancient)
+
+    items, reply, times, bad = run(body)
+    assert reply == (200, {"ids": [items[0], items[2]]})
+    assert times[:2] == [
+        (items[0], "2026-11-01T09:00:00Z"),
+        (items[1], "2026-11-02T08:00:00Z"),
+    ]
+    assert times[2][0] == items[2] and times[2][1] < "2999"
+    # A time without its zone is no time, nor one before any pick.
+    assert [answer[0] for answer in bad] == [422, 422]

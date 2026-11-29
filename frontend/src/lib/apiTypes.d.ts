@@ -533,6 +533,15 @@ export type Pasted = {
 	url: string;
 };
 
+export type Pick = {
+	id: number;
+	picked_at: string;
+};
+
+export type Picks = {
+	picks: Pick[];
+};
+
 export type Preview = {
 	source: SourcePreview | null;
 	feeds: FeedChoice[];
@@ -1175,6 +1184,14 @@ export interface paths {
 			path: never;
 			query: never;
 			body: never;
+			response: Picks;
+		};
+	};
+	"/api/items/restore-picks": {
+		post: {
+			path: never;
+			query: never;
+			body: Picks;
 			response: MarkedItems;
 		};
 	};
