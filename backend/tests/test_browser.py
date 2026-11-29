@@ -26,6 +26,11 @@ class FakeDriver:
         self.pages: dict[str, list[str]] = {}
         self.current = "about:blank"
         self.redirects: dict[str, str] = {}
+        # The session's windows, oldest first, and the current one.
+        self.windows = ["w1"]
+        self.window = "w1"
+        # DevTools answers by command; {} for any other.
+        self.cdp: dict[str, object] = {}
         self._next = 0
 
     def new_session(self) -> dict:
@@ -68,7 +73,19 @@ class FakeDriver:
                 return _value(self.page)
             return _value(shown.pop(0) if len(shown) > 1 else shown[0])
         if rest == "/goog/cdp/execute":
-            return _value({})
+            assert body is not None
+            if self.window not in self.windows:
+                return httpx2.Response(
+                    404, json={"value": {"error": "no such window", "message": ""}}
+                )
+            answer = self.cdp.get(body["cmd"], {})
+            return _value(answer(self) if callable(answer) else answer)
+        if rest == "/window" and request.method == "POST":
+            assert body is not None
+            self.window = body["handle"]
+            return _value(None)
+        if rest == "/window/handles":
+            return _value(self.windows)
         return httpx2.Response(404, json={"value": {"error": "unknown command"}})
 
 

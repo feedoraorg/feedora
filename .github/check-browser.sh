@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # Checks the signed-in browser image: no setuid or setgid file, then, without
 # and with chromium.json as its seccomp profile, a WebDriver session from
-# another container reads a page, a page's Origin is refused, and the VNC port
-# answers.
+# another container reads a page, any text is typed into it (a tab to the next
+# field) and copied back through DevTools, a page's Origin is refused, and the VNC port answers.
 set -euo pipefail
 
 image=${1:-ghcr.io/feedoraorg/feedora-browser:latest}
 network=feedora-browser-check
 curl_image=curlimages/curl:8.11.1
+busybox_image=busybox:1.37.0
 
 privileged=$(docker run --rm --user 0 --entrypoint find "$image" / -xdev -type f -perm /6000)
 if [[ -n $privileged ]]; then
@@ -17,7 +18,7 @@ if [[ -n $privileged ]]; then
 fi
 
 cleanup() {
-	docker rm --force browser >/dev/null 2>&1 || true
+	docker rm --force browser-page browser >/dev/null 2>&1 || true
 	docker network rm "$network" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
@@ -76,6 +77,57 @@ for mode in default seccomp; do
 	echo "User-Agent: $agent"
 	if ! grep --quiet --extended-regexp '^Mozilla/5\.0 \(X11; Linux x86_64\) AppleWebKit/537\.36 \(KHTML, like Gecko\) Chrome/[0-9]+\.0\.0\.0 Safari/537\.36$' <<<"$agent"; then
 		echo "Chromium's User-Agent isn't Chrome's own" >&2
+		exit 1
+	fi
+
+	# Typed and copied as the Sign in page does it, through DevTools (sign_in.py):
+	# any character goes in, a tab moves to the next field, and what the window
+	# copies comes back as it was.
+	first='Żółć 中文 😀'
+	second='l’été — ok'
+	session=$(webdriver POST /session '{"capabilities": {"alwaysMatch": {"goog:chromeOptions": {"binary": "/usr/bin/chromium", "args": ["--user-data-dir=/profile", "--window-size=1280,800", "--disable-blink-features=AutomationControlled"], "excludeSwitches": ["enable-automation"]}}}}' \
+		| jq --raw-output '.value.sessionId')
+	cdp() {
+		webdriver POST "/session/$session/goog/cdp/execute" "$(jq --null-input --compact-output \
+			--arg cmd "$1" --argjson params "$2" '{cmd: $cmd, params: $params}')"
+	}
+	insert() {
+		cdp Input.insertText "$(jq --null-input --compact-output --arg text "$1" '{text: $text}')" >/dev/null
+	}
+	key() {
+		cdp Input.dispatchKeyEvent "$1" >/dev/null
+	}
+	# Served on localhost in the browser's own network, a secure context as
+	# https sites are: the clipboard is only there.
+	page=$(mktemp -d)
+	echo '<input autofocus><input>' >"$page/index.html"
+	chmod -R a+rX "$page"
+	docker run --detach --name browser-page --network container:browser --volume "$page:/www:ro" \
+		"$busybox_image" httpd -f -p 127.0.0.1:8000 -h /www >/dev/null
+	sleep 1
+	webdriver POST "/session/$session/url" '{"url": "http://localhost:8000/"}' >/dev/null
+	insert "$first"
+	key '{"type": "keyDown", "key": "Tab", "code": "Tab", "windowsVirtualKeyCode": 9, "text": "\t"}'
+	key '{"type": "keyUp", "key": "Tab", "code": "Tab", "windowsVirtualKeyCode": 9}'
+	insert "$second"
+	typed=$(webdriver POST "/session/$session/execute/sync" '{"script": "const [a, b] = document.querySelectorAll(\"input\"); b.select(); return [a.value, b.value]", "args": []}' \
+		| jq --compact-output '.value')
+	key '{"type": "keyDown", "key": "c", "code": "KeyC", "windowsVirtualKeyCode": 67, "modifiers": 2, "commands": ["copy"]}'
+	key '{"type": "keyUp", "key": "c", "code": "KeyC", "windowsVirtualKeyCode": 67, "modifiers": 2}'
+	frame=$(cdp Page.getFrameTree '{}' | jq --compact-output '.value.frameTree.frame')
+	cdp Browser.grantPermissions "$(jq --compact-output '{permissions: ["clipboardReadWrite"], origin: .securityOrigin}' <<<"$frame")" >/dev/null
+	world=$(cdp Page.createIsolatedWorld "$(jq --compact-output '{frameId: .id, worldName: "feedora"}' <<<"$frame")" \
+		| jq --raw-output '.value.executionContextId')
+	copied=$(cdp Runtime.evaluate "{\"expression\": \"navigator.clipboard.readText()\", \"contextId\": $world, \"awaitPromise\": true, \"returnByValue\": true}" \
+		| jq --compact-output '.value')
+	cdp Browser.resetPermissions '{}' >/dev/null
+	webdriver DELETE "/session/$session" >/dev/null
+	docker rm --force browser-page >/dev/null
+	rm -rf "$page"
+	want=$(jq --null-input --compact-output --arg a "$first" --arg b "$second" '[$a, $b]')
+	if [[ $typed != "$want" || $(jq --raw-output '.result.value' <<<"$copied") != "$second" ]]; then
+		echo "Typed $want, the fields hold $typed" >&2
+		echo "Copied $second, the clipboard gave $copied" >&2
 		exit 1
 	fi
 

@@ -441,3 +441,198 @@ def test_a_sign_in_keeps_a_sites_pause(db):
 )
 def test_an_origin_is_written_as_browsers_write_it(url, origin):
     assert sign_in_module._origin(url) == origin
+
+
+def cdp_calls(driver: FakeDriver) -> list[tuple[str, dict]]:
+    return [
+        (b["cmd"], b["params"])
+        for m, p, b in driver.requests
+        if p.endswith("/goog/cdp/execute") and b is not None
+    ]
+
+
+def test_any_text_is_inserted_and_lines_and_tabs_are_keys(with_driver):
+    driver = FakeDriver()
+
+    async def body(send):
+        await send("POST", "/api/browser/sign-in", {"url": "reddit.com"})
+        driver.requests.clear()
+        return await send(
+            "POST",
+            "/api/browser/sign-in/type",
+            {"text": "Żółć 中文 😀\tl\u2019été\r\nok"},
+        )
+
+    assert with_driver(body, driver) == (204, None)
+    calls = cdp_calls(driver)
+    assert calls[0] == ("Input.insertText", {"text": "Żółć 中文 😀"})
+    assert [c[1].get("key") for c in calls[1:3]] == ["Tab", "Tab"]
+    assert [c[1]["type"] for c in calls[1:3]] == ["keyDown", "keyUp"]
+    assert calls[3] == ("Input.insertText", {"text": "l\u2019été"})
+    # One Enter for a CRLF.
+    assert [c[1].get("key") for c in calls[4:6]] == ["Enter", "Enter"]
+    assert calls[6:] == [("Input.insertText", {"text": "ok"})]
+
+
+def test_text_goes_to_the_newest_window(with_driver):
+    driver = FakeDriver()
+
+    def close_popup(driver: FakeDriver) -> dict:
+        driver.windows.remove("w2")
+        return {}
+
+    async def body(send):
+        await send("POST", "/api/browser/sign-in", {"url": "reddit.com"})
+        # A sign-in popup opened on top.
+        driver.windows = ["w1", "w2"]
+        to_popup = await send("POST", "/api/browser/sign-in/type", {"text": "a"})
+        in_popup = driver.window
+        # It closed: back to the window Feedora opened.
+        driver.windows = ["w1"]
+        to_main = await send("POST", "/api/browser/sign-in/type", {"text": "b"})
+        in_main = driver.window
+        # It closes while the text goes in.
+        driver.windows = ["w1", "w2"]
+        driver.cdp = {"Input.insertText": close_popup}
+        closing = await send("POST", "/api/browser/sign-in/type", {"text": "cd\nef"})
+        return to_popup, in_popup, to_main, in_main, closing
+
+    to_popup, in_popup, to_main, in_main, closing = with_driver(body, driver)
+    assert (to_popup, in_popup) == ((204, None), "w2")
+    assert (to_main, in_main) == ((204, None), "w1")
+    assert (closing[0], closing[1]["code"]) == (409, "window_closed")
+
+
+def test_the_windows_clipboard_is_read_for_its_origin_only(with_driver):
+    driver = FakeDriver()
+    driver.cdp = {
+        "Page.getFrameTree": {
+            "frameTree": {"frame": {"id": "F1", "securityOrigin": "https://reddit.com"}}
+        },
+        "Page.createIsolatedWorld": {"executionContextId": 7},
+        "Runtime.evaluate": {
+            "result": {"type": "string", "value": "l\u2019œuvre 中文 😀"}
+        },
+    }
+
+    async def body(send):
+        await send("POST", "/api/browser/sign-in", {"url": "reddit.com"})
+        driver.requests.clear()
+        return await send("GET", "/api/browser/sign-in/copied")
+
+    assert with_driver(body, driver) == (200, {"text": "l\u2019œuvre 中文 😀"})
+    calls = dict(cdp_calls(driver))
+    assert [cmd for cmd, _ in cdp_calls(driver)] == [
+        "Page.getFrameTree",
+        "Browser.grantPermissions",
+        "Page.createIsolatedWorld",
+        "Runtime.evaluate",
+        "Browser.resetPermissions",
+    ]
+    assert calls["Browser.grantPermissions"] == {
+        "permissions": ["clipboardReadWrite"],
+        "origin": "https://reddit.com",
+    }
+    # In Feedora's own world: the page's scripts can't replace readText.
+    assert calls["Page.createIsolatedWorld"]["frameId"] == "F1"
+    assert calls["Runtime.evaluate"]["contextId"] == 7
+    assert calls["Runtime.evaluate"]["expression"] == "navigator.clipboard.readText()"
+
+
+def test_a_clipboard_that_cant_be_read_says_so_and_takes_the_permission_back(
+    with_driver,
+):
+    driver = FakeDriver()
+    driver.cdp = {
+        "Page.getFrameTree": {
+            "frameTree": {"frame": {"id": "F1", "securityOrigin": "https://x.com"}}
+        },
+        "Page.createIsolatedWorld": {"executionContextId": 7},
+        "Runtime.evaluate": {
+            "result": {"type": "object"},
+            "exceptionDetails": {"text": "NotAllowedError"},
+        },
+    }
+
+    async def body(send):
+        await send("POST", "/api/browser/sign-in", {"url": "x.com"})
+        return await send("GET", "/api/browser/sign-in/copied")
+
+    status, problem = with_driver(body, driver)
+    assert (status, problem["code"]) == (502, "copy_failed")
+    assert cdp_calls(driver)[-1] == ("Browser.resetPermissions", {})
+
+
+@pytest.mark.parametrize("text", ["", "a" * 10_001])
+def test_typed_text_has_a_size(with_driver, text):
+    async def body(send):
+        await send("POST", "/api/browser/sign-in", {"url": "reddit.com"})
+        return await send("POST", "/api/browser/sign-in/type", {"text": text})
+
+    status, _ = with_driver(body, FakeDriver())
+    assert status == 422
+
+
+def test_without_a_sign_in_nothing_is_typed_or_read(with_driver):
+    driver = FakeDriver()
+
+    async def body(send):
+        typed = await send("POST", "/api/browser/sign-in/type", {"text": "a"})
+        copied = await send("GET", "/api/browser/sign-in/copied")
+        return typed, copied
+
+    typed, copied = with_driver(body, driver)
+    assert (typed[0], typed[1]["code"]) == (409, "no_sign_in")
+    assert (copied[0], copied[1]["code"]) == (409, "no_sign_in")
+    assert cdp_calls(driver) == []
+
+
+@pytest.mark.parametrize("origin", ["null", "://", "chrome-error://chromewebdata"])
+def test_a_page_without_an_origin_is_never_granted_the_clipboard(with_driver, origin):
+    driver = FakeDriver()
+    driver.cdp = {
+        "Page.getFrameTree": {
+            "frameTree": {"frame": {"id": "F", "securityOrigin": origin}}
+        }
+    }
+
+    async def body(send):
+        await send("POST", "/api/browser/sign-in", {"url": "reddit.com"})
+        return await send("GET", "/api/browser/sign-in/copied")
+
+    status, problem = with_driver(body, driver)
+    assert (status, problem["code"]) == (502, "copy_failed")
+    assert "Browser.grantPermissions" not in [c for c, _ in cdp_calls(driver)]
+
+
+def test_a_popup_that_closes_after_copying_still_has_the_grant_taken_back(
+    with_driver,
+):
+    driver = FakeDriver()
+
+    def read_and_close(driver: FakeDriver) -> dict:
+        driver.windows.remove("w2")
+        return {"result": {"type": "string", "value": "code 123"}}
+
+    driver.cdp = {
+        "Page.getFrameTree": {
+            "frameTree": {"frame": {"id": "F", "securityOrigin": "https://x.com"}}
+        },
+        "Page.createIsolatedWorld": {"executionContextId": 3},
+        "Runtime.evaluate": read_and_close,
+    }
+
+    async def body(send):
+        await send("POST", "/api/browser/sign-in", {"url": "x.com"})
+        driver.windows = ["w1", "w2"]
+        return await send("GET", "/api/browser/sign-in/copied")
+
+    assert with_driver(body, driver) == (200, {"text": "code 123"})
+    resets = [
+        (m, p, b)
+        for m, p, b in driver.requests
+        if b and b.get("cmd") == "Browser.resetPermissions"
+    ]
+    # Refused by the closed window, then sent through the other one.
+    assert len(resets) == 2
+    assert driver.window == "w1"

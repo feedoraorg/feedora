@@ -8,8 +8,15 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from feedora.auth.sessions import Session, require_session
-from feedora.browser.sign_in import Busy, Ended, sign_out_all
-from feedora.browser.webdriver import Availability, BrowserError
+from feedora.browser.sign_in import (
+    Busy,
+    CopyFailed,
+    Ended,
+    NoSignIn,
+    WindowClosed,
+    sign_out_all,
+)
+from feedora.browser.webdriver import Availability, BrowserError, SessionGone
 from feedora.core.http import FetchError, mask_url
 from feedora.core.problems import Problem
 from feedora.sources.kinds import is_web, with_scheme
@@ -17,6 +24,8 @@ from feedora.sources.kinds import is_web, with_scheme
 router = APIRouter(prefix="/browser")
 
 MAX_URL = 2_000
+# What the Type or paste box sends at once: a password, a code, a few lines.
+MAX_TYPED = 10_000
 
 
 class ToSignIn(BaseModel):
@@ -31,6 +40,17 @@ class SigningIn(BaseModel):
     url: str
     # When the sign-in ends by itself.
     expires_at: datetime
+
+
+class ToType(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    text: Annotated[str, Field(min_length=1, max_length=MAX_TYPED)]
+
+
+class Copied(BaseModel):
+    # What the window copied last, as text; empty when it copied nothing.
+    text: str
 
 
 class OpenSignIn(BaseModel):
@@ -92,6 +112,44 @@ async def done(
     await request.app.state.sign_ins.end()
 
 
+@router.post("/sign-in/type", status_code=204)
+async def type_text(
+    body: ToType,
+    request: Request,
+    session: Annotated[Session, Depends(require_session)],
+) -> None:
+    """Types the text into the field in focus in the sign-in's newest window:
+    any character, a new line as Enter and a tab as Tab. Never logged."""
+    try:
+        await request.app.state.sign_ins.type(body.text)
+    except (NoSignIn, SessionGone) as error:
+        raise _no_sign_in() from error
+    except WindowClosed as error:
+        raise _window_closed() from error
+    except BrowserError as error:
+        raise _unreachable() from error
+
+
+@router.get("/sign-in/copied")
+async def copied(
+    request: Request, session: Annotated[Session, Depends(require_session)]
+) -> Copied:
+    """What the sign-in's newest window copied last, read from the
+    browser's clipboard. Never logged."""
+    try:
+        return Copied(text=await request.app.state.sign_ins.copied())
+    except (NoSignIn, SessionGone) as error:
+        raise _no_sign_in() from error
+    except WindowClosed as error:
+        raise _window_closed() from error
+    except CopyFailed as error:
+        raise Problem(
+            502, "copy_failed", "The window's clipboard couldn't be read."
+        ) from error
+    except BrowserError as error:
+        raise _unreachable() from error
+
+
 @router.post("/sign-out-all", status_code=204)
 async def sign_out(
     request: Request, session: Annotated[Session, Depends(require_session)]
@@ -113,6 +171,14 @@ async def sign_out(
 
 def _busy() -> Problem:
     return Problem(409, "browser_busy", "A sign-in is open in the browser.")
+
+
+def _no_sign_in() -> Problem:
+    return Problem(409, "no_sign_in", "No sign-in is open.")
+
+
+def _window_closed() -> Problem:
+    return Problem(409, "window_closed", "The window closed meanwhile. Try again.")
 
 
 def _unreachable() -> Problem:

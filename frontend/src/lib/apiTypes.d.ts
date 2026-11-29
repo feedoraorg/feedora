@@ -97,6 +97,10 @@ export type Confirm = {
 	cost: number | null;
 };
 
+export type Copied = {
+	text: string;
+};
+
 export type Counts = {
 	stream: number;
 	sources: SourceCount[];
@@ -937,6 +941,10 @@ export type ToSignIn = {
 	url: string;
 };
 
+export type ToType = {
+	text: string;
+};
+
 export type Topic = {
 	id: number;
 	name: string;
@@ -1436,6 +1444,22 @@ export interface paths {
 			query: never;
 			body: never;
 			response: null;
+		};
+	};
+	"/api/browser/sign-in/type": {
+		post: {
+			path: never;
+			query: never;
+			body: ToType;
+			response: null;
+		};
+	};
+	"/api/browser/sign-in/copied": {
+		get: {
+			path: never;
+			query: never;
+			body: never;
+			response: Copied;
 		};
 	};
 	"/api/browser/sign-out-all": {

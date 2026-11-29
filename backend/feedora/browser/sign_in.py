@@ -2,22 +2,31 @@
 window, visible, on a site the maintainer signs in to, for 15 minutes at most.
 
 The session holds the browser's lock while it is open, so fetches and analyses
-through the browser wait for it. Feedora drives nothing in it: the person
-types and clicks through the view relay. When it ends, by Done or by its time
+through the browser wait for it. The person types and clicks through the view
+relay; Feedora only inserts what the Type or paste box sends and reads what
+the window copied, when asked. When it ends, by Done or by its time
 limit, the sources of that site that were signed out are fetched again.
 """
 
 import asyncio
 import contextlib
 import logging
+import re
 import sqlite3
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import httpx2
 
 from feedora.browser.pages import Check
-from feedora.browser.webdriver import SCREEN, Browser, BrowserError, Session
+from feedora.browser.webdriver import (
+    SCREEN,
+    Browser,
+    BrowserError,
+    Session,
+    SessionGone,
+)
 from feedora.core.db import db_time, transaction
 from feedora.core.http import check_public_url, same_site
 
@@ -35,6 +44,18 @@ class Ended(Exception):
     """The sign-in was ended before its window showed."""
 
 
+class NoSignIn(Exception):
+    """No sign-in's window shows."""
+
+
+class WindowClosed(Exception):
+    """The window closed while Feedora acted on it."""
+
+
+class CopyFailed(Exception):
+    """The window's clipboard couldn't be read."""
+
+
 class SignIn:
     """The open sign-in: the task that holds the browser's session."""
 
@@ -47,6 +68,8 @@ class SignIn:
         self.shown = False
         # Whether a page shows it through the view relay: one at a time.
         self.viewed = False
+        # The browser's session, once its window shows.
+        self.session: Session | None = None
 
 
 class SignIns:
@@ -136,6 +159,7 @@ class SignIns:
                 self._writer, images=True, window=SCREEN
             ) as session:
                 await _open(session, sign_in.url)
+                sign_in.session = session
                 shown = sign_in.shown = True
                 if not opened.done():
                     opened.set_result(None)
@@ -154,6 +178,7 @@ class SignIns:
                 extra={"fields": {"error": type(error).__name__}},
             )
         finally:
+            sign_in.session = None
             if self.open is sign_in:
                 self.open = None
             if shown:
@@ -161,6 +186,140 @@ class SignIns:
                     due = due_after_sign_in(self._writer, sign_in.url, self._now())
                     log.info("Sign-in ended", extra={"fields": {"sources_due": due}})
                     self._on_end()
+
+    async def type(self, text: str) -> None:
+        """Types `text` into the field in focus in the newest window. Raises
+        NoSignIn, WindowClosed or BrowserError."""
+        session = await self._newest()
+        await _on_window(type_text(session, text))
+
+    async def copied(self) -> str:
+        """What the newest window copied last. Raises NoSignIn, WindowClosed,
+        CopyFailed or BrowserError."""
+        session = await self._newest()
+        return await _on_window(copied_text(session))
+
+    async def _newest(self) -> Session:
+        sign_in = self.open
+        session = sign_in.session if sign_in is not None else None
+        if session is None:
+            raise NoSignIn
+        try:
+            await newest_window(session)
+        except SessionGone as error:
+            raise NoSignIn from error
+        return session
+
+
+async def _on_window[T](action: Awaitable[T]) -> T:
+    """Runs an action on the current window: one the site closed meanwhile is
+    WindowClosed, a session ended meanwhile NoSignIn."""
+    try:
+        return await action
+    except SessionGone as error:
+        raise NoSignIn from error
+    except BrowserError as error:
+        if error.code == "no such window":
+            raise WindowClosed from error
+        raise
+
+
+async def newest_window(session: Session) -> None:
+    """Makes the newest window the current one: a sign-in popup while it is
+    open, else the window Feedora opened. It is the one on top, where the
+    person is signing in. Decided by the browser alone: a page's scripts
+    can't move what is typed elsewhere."""
+    handles = await session.windows()
+    if not handles:
+        raise WindowClosed
+    await session.switch_to(handles[-1])
+
+
+# A new line, as any device writes it, or a tab: each typed as its key.
+KEYS = re.compile(r"(\r\n|\r|\n|\t)")
+ENTER = {"key": "Enter", "code": "Enter", "windowsVirtualKeyCode": 13}
+TAB = {"key": "Tab", "code": "Tab", "windowsVirtualKeyCode": 9}
+
+
+async def type_text(session: Session, text: str) -> None:
+    """Inserts `text` into the field in focus as an input method does: any
+    character, in a frame of another site too. Never logged."""
+    for part in KEYS.split(text):
+        if part == "":
+            continue
+        if part == "\t":
+            await _press(session, TAB, "\t")
+        elif part in ("\r\n", "\r", "\n"):
+            await _press(session, ENTER, "\r")
+        else:
+            await session.cdp("Input.insertText", {"text": part})
+
+
+async def _press(session: Session, key: dict[str, Any], text: str) -> None:
+    down = {"type": "keyDown", **key, "text": text}
+    await session.cdp("Input.dispatchKeyEvent", down)
+    await session.cdp("Input.dispatchKeyEvent", {"type": "keyUp", **key})
+
+
+async def copied_text(session: Session) -> str:
+    """Reads the browser's clipboard as text, in an isolated world of the
+    window's page (the page's scripts can't replace `readText` there), with
+    the permission granted to its origin for that read only. Never logged."""
+    tree = await session.cdp("Page.getFrameTree", {})
+    try:
+        frame = tree["frameTree"]["frame"]
+        frame_id, origin = frame["id"], frame["securityOrigin"]
+    except (KeyError, TypeError) as error:
+        raise CopyFailed from error
+    # An error page, about:blank or data: has no origin to grant.
+    if not isinstance(origin, str) or not origin.startswith(("https://", "http://")):
+        raise CopyFailed
+    await session.cdp(
+        "Browser.grantPermissions",
+        {"permissions": ["clipboardReadWrite"], "origin": origin},
+    )
+    try:
+        world = await session.cdp(
+            "Page.createIsolatedWorld", {"frameId": frame_id, "worldName": "feedora"}
+        )
+        try:
+            context = world["executionContextId"]
+        except (KeyError, TypeError) as error:
+            raise CopyFailed from error
+        answer = await session.cdp(
+            "Runtime.evaluate",
+            {
+                "expression": "navigator.clipboard.readText()",
+                "contextId": context,
+                "awaitPromise": True,
+                "returnByValue": True,
+            },
+        )
+    finally:
+        await _reset_permissions(session)
+    try:
+        text = answer["result"]["value"]
+    except (KeyError, TypeError) as error:
+        raise CopyFailed from error
+    if "exceptionDetails" in answer or not isinstance(text, str):
+        raise CopyFailed
+    return text
+
+
+async def _reset_permissions(session: Session) -> None:
+    """Takes the grant back, for the whole browser. A window that closed
+    meanwhile can't carry the command: another one does."""
+    try:
+        await session.cdp("Browser.resetPermissions", {})
+        return
+    except SessionGone:
+        # The session, and Chromium with its grants, ended.
+        return
+    except BrowserError as error:
+        if error.code != "no such window":
+            raise
+    await newest_window(session)
+    await session.cdp("Browser.resetPermissions", {})
 
 
 async def _open(session: Session, url: str) -> None:

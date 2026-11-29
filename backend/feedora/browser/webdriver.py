@@ -86,6 +86,16 @@ class Session:
     async def source(self) -> str:
         return _text(await self._command("GET", "/source"))
 
+    async def windows(self) -> list[str]:
+        """Every window's handle, in the order they opened."""
+        value = await self._command("GET", "/window/handles")
+        if not isinstance(value, list) or not all(isinstance(h, str) for h in value):
+            raise BrowserError("The browser gave no windows")
+        return value
+
+    async def switch_to(self, handle: str) -> None:
+        await self._command("POST", "/window", {"handle": handle})
+
     async def cdp(self, command: str, params: dict[str, Any]) -> Any:
         """A Chrome DevTools command, through chromedriver's own endpoint."""
         return await self._command(
