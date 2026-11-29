@@ -17,6 +17,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 ### Changed
 
+- The French interface writes its apostrophe as ’ everywhere: about twenty strings, most on the Sign in page and in Signed-in browser, still had a straight `'`.
 - **An open digest's bar now matches the article reader's:** Focus first on a wide screen (also `f`), so a long digest can fill the window; then "2 left", the digest's unread articles, which gives way to the digest's name once its heading scrolls under the bar (tapping it scrolls back to the top); then Mark these as read, Listen and ⋯, in the reader's order.
 - A digest shows its stories **oldest article first**: the sections, then the briefs, each by date. Relevance still chooses the 100 stories and which get a section, and the audio digest still reads the 10 most relevant sections, now in the digest's date order.
 - **Digests of topics and saved searches:** New digest's **From** offers each saved search, topic and source under its heading, in the sidebar's order, after **Stream (all sources)**. The days option is gone: a digest takes the unread articles its list shows, however old, so a source that posts every ten days has its articles too. The 100-story cap and **Mark these N as read** keep digests moving. A digest's title is its list's name, kept even if the list is renamed or deleted.

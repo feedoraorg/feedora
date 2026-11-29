@@ -31,3 +31,8 @@ for (const [language, catalog] of Object.entries(CATALOGS)) {
 		}
 	});
 }
+
+test("French writes its apostrophe as ’, never '", () => {
+	for (const [key, message] of Object.entries(fr))
+		expect(message, key).not.toContain("'");
+});
