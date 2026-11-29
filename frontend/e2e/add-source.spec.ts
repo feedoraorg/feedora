@@ -233,7 +233,7 @@ test("Add source in the sidebar adds one and opens it", async ({
 	expect(added).toEqual([FEED]);
 });
 
-test("Back from sources just added returns to Stream, then leaves", async ({
+test("sources added one after another take one Back step, then Stream", async ({
 	page,
 	isMobile,
 }) => {

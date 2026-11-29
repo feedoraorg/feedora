@@ -192,7 +192,7 @@ test("opening an article marks its row as current", async ({
 	else await expect(row).toBeVisible();
 });
 
-test("a view opened from the sidebar takes the place of the article and its view", async ({
+test("Back retraces the views opened from the sidebar, the article in them too", async ({
 	page,
 	isMobile,
 }) => {
@@ -211,8 +211,11 @@ test("a view opened from the sidebar takes the place of the article and its view
 	await expect(page).toHaveURL("/source/1");
 
 	await page.goBack();
+	await expect(page).toHaveURL("/starred/item/2");
+	await page.goBack();
+	await expect(page).toHaveURL("/starred");
+	await page.goBack();
 	await expect(page).toHaveURL("/");
-	// Forward has nothing that went back over: Stream shows.
 	await expect(page.getByRole("heading", { name: "Stream" })).toBeVisible();
 
 	// Stream from a view goes back to Stream's own entry.
@@ -221,6 +224,50 @@ test("a view opened from the sidebar takes the place of the article and its view
 	await expect(page).toHaveURL("/");
 	await page.goBack();
 	await expect(page).toHaveURL("about:blank");
+});
+
+test("a view opened again moves to the top of Back's way, never twice", async ({
+	page,
+	isMobile,
+}) => {
+	await serveList(page, () => itemPage(ROWS));
+	await serveStatus(page, {}, [
+		...SOURCES,
+		{
+			...(SOURCES[0] as Source),
+			id: 2,
+			title: "Hacker News",
+			feed_title: "Hacker News",
+		},
+	]);
+	await page.goto("/");
+	await expect(page.getByRole("heading", { name: "Stream" })).toBeVisible();
+	const sidebar = page.getByRole("navigation", { name: "Sources and views" });
+	const pick = async (name: RegExp, url: string) => {
+		if (isMobile)
+			await page.getByRole("button", { name: "Show sidebar" }).click();
+		await sidebar.getByRole("link", { name }).click();
+		await expect(page).toHaveURL(url);
+	};
+	const back = async (url: string) => {
+		await page.goBack();
+		await expect(page).toHaveURL(url);
+	};
+	await pick(/Le Monde/, "/source/1");
+	await pick(/Hacker News/, "/source/2");
+	await pick(/Starred/, "/starred");
+	await back("/source/2");
+	await back("/source/1");
+	await back("/");
+
+	// Le Monde, Starred, Le Monde again: Starred, then Stream.
+	await pick(/Le Monde/, "/source/1");
+	await pick(/Starred/, "/starred");
+	await pick(/Le Monde/, "/source/1");
+	await back("/starred");
+	await back("/");
+	await expect(page.getByRole("heading", { name: "Stream" })).toBeVisible();
+	await back("about:blank");
 });
 
 test("Unread | All is remembered per view on this device", async ({ page }) => {

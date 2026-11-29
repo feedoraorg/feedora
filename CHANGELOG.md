@@ -28,7 +28,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 - **Saved searches** now come before **Topics** in the sidebar and the phone's drawer, so a long list of topics no longer pushes them out of view.
 - An article you unstar in the reader beside the list now leaves **Starred** at once, its row included, instead of staying until you move on. The reader keeps it open, Previous and Next still step from its place, and starring it again brings its row back.
 - Prices follow a hyphen instead of brackets, with a plain "$" in every language (no more "US$" or "$US"): **Write digest - ~$0.05**, **Create audio digest · ~12 min - ~$0.03**, "Used 9,800 tokens - $0.004", "14 calls - $0.52".
-- **Back** no longer walks through every view opened from the sidebar: a view opened there (or a source just added, a topic or saved search just saved) takes the place of the one shown, so Back from any view returns to Stream, and once more leaves the app. Links inside a page still lead Back to where they were opened.
+- **Back** retraces the views opened from the sidebar in order, each only once: opening a view that is already further back moves it to the top, so source → topic → source, then Back, gives the topic, then Stream. Sources added one after another take a single Back step. Links inside a page still lead Back to where they were opened.
 - YouTube, Vimeo, Dailymotion, Twitch, Streamable, Spotify, SoundCloud and Apple Podcasts cards in an article always have a **Play** button that shows the platform's own player. The **Play videos and audio in the reader** setting is gone: nothing loads from the platform until you press Play, as before.
 - **Topics** tag an article only when it matches more closely: a feed on a subject none of your topics covers no longer gets loose, unrelated topics. Broad topics tag fewer weak matches; adding an article to a topic still lowers its bar. Every topic is tagged again once after the update.
 - Picking another digest beside the Digests list, or another Settings section beside the section list, takes the open one's place, as articles do: Back returns to the list, or leaves Settings.
@@ -40,6 +40,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 ### Fixed
 
+- On a phone, the Back swipe no longer shows the sidebar drawer open over the page it returns to: a view picked in the drawer now opens once the drawer has closed.
 - A digest's **cost estimate** no longer jumps after a small digest: the output tokens a model writes per planned word are learned from all its digests together, not the last one, whose fixed thinking could make it ten times too high.
 - **Undo** after **Clear picks** picks the articles again in their order: each gets its own pick time back instead of the time of the Undo.
 - Digest and audio digest cost estimates could be about half the real cost with OpenRouter's balanced routing, which sends calls to providers dearer than the price it lists: Feedora now learns each model's real price from the costs its provider reports, and estimates with it.

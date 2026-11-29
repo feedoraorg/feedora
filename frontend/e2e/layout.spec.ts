@@ -376,6 +376,49 @@ test("the first Tab stop skips the sidebar to the page's content", async ({
 	).toHaveCount(0);
 });
 
+test("a view picked in the drawer opens once the drawer is gone", async ({
+	page,
+}) => {
+	// Android Chrome's Back gesture shows a picture of the page an entry
+	// left: the drawer must not be in it.
+	await page.addInitScript(() => {
+		const seen: boolean[] = [];
+		Object.assign(window, { drawerAtNavigation: seen });
+		const note = () =>
+			seen.push(
+				document.querySelector(
+					'[aria-label="Sources and views"][role=dialog]',
+				) !== null,
+			);
+		for (const name of ["pushState", "replaceState"] as const) {
+			const original = history[name].bind(history);
+			history[name] = (...args: Parameters<History["pushState"]>) => {
+				if (args[2] !== undefined) note();
+				original(...args);
+			};
+		}
+	});
+	await page.setViewportSize({ width: WIDTHS.tablet, height: 800 });
+	await open(page);
+	const drawer = page.getByRole("dialog", { name: "Sources and views" });
+	for (const [name, url] of [
+		["Starred", "/starred"],
+		["Settings", "/settings"],
+	] as const) {
+		await page.getByRole("button", { name: "Show sidebar" }).click();
+		await expect(drawer).toBeVisible();
+		await drawer.getByRole("link", { name }).click();
+		await expect(page).toHaveURL(url);
+	}
+	expect(
+		await page.evaluate(
+			() =>
+				(window as unknown as { drawerAtNavigation: boolean[] })
+					.drawerAtNavigation,
+		),
+	).toEqual([false, false]);
+});
+
 test("below 1200 px the sidebar is a drawer that closes on navigation", async ({
 	page,
 }) => {

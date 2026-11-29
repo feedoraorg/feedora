@@ -1,10 +1,11 @@
 import { describe, expect, test } from "vitest";
 import {
 	parseRoute,
+	placeOf,
 	type Route,
 	routeUrl,
 	sharedUrl,
-	stackOf,
+	viewKey,
 	viewMove,
 } from "./router";
 
@@ -174,65 +175,125 @@ describe("the address shared to /save", () => {
 	});
 });
 
-describe("stackOf", () => {
-	test("an entry the app didn't write is a view of its own", () => {
-		expect(stackOf(null, true)).toEqual({
-			depth: 0,
-			home: true,
-			overHome: false,
+describe("viewKey", () => {
+	test.each([
+		["/", "/"],
+		["/item/5", "/"],
+		["/source/12/item/9", "/source/12"],
+		["/settings#models", "/settings"],
+		["/search?q=rust", "/search?q=rust"],
+		["/search/item/6?q=rust", "/search?q=rust"],
+		["/starred?x=1", "/starred"],
+	])("%s is %s", (url, key) => {
+		expect(viewKey(url)).toBe(key);
+	});
+});
+
+describe("placeOf", () => {
+	test("an entry the app didn't write is a view of its own at 0", () => {
+		expect(placeOf(null, "/source/3")).toEqual({
+			n: 0,
+			views: [{ url: "/source/3", n: 0 }],
 		});
-		expect(stackOf({ top: 120 }, false)).toEqual({
-			depth: 0,
-			home: false,
-			overHome: false,
+		expect(placeOf({ top: 120 }, "/")).toEqual({
+			n: 0,
+			views: [{ url: "/", n: 0 }],
 		});
 	});
 
 	test("an app entry keeps its place", () => {
-		expect(stackOf({ inApp: true, depth: 2, overHome: true }, true)).toEqual({
-			depth: 2,
-			home: false,
-			overHome: true,
+		const views = [
+			{ url: "/", n: 0 },
+			{ url: "/starred", n: 1 },
+		];
+		expect(placeOf({ inApp: true, n: 2, views }, "/x")).toEqual({
+			n: 2,
+			views,
 		});
 	});
 });
 
 describe("viewMove", () => {
-	const at = (depth: number, home: boolean, overHome = false) => ({
-		depth,
-		home,
-		overHome,
+	const place = (n: number, ...urls: string[]) => ({
+		n,
+		views: urls.map((url, i) => ({ url, n: i })),
 	});
+	const stay = { again: [] };
 
-	test("a view opens over Stream, after going back to it", () => {
-		expect(viewMove(at(0, true), false)).toEqual({ back: 0, open: "push" });
-		expect(viewMove(at(2, true), false)).toEqual({ back: 2, open: "push" });
-	});
-
-	test("a view replaces another view and what was opened over it", () => {
-		expect(viewMove(at(0, false, true), false)).toEqual({
+	test("a new view is pushed over the page shown", () => {
+		expect(viewMove(place(1, "/", "/source/1"), "/topic/7")).toEqual({
 			back: 0,
-			open: "replace",
+			...stay,
+			open: "push",
 		});
-		expect(viewMove(at(3, false, true), false)).toEqual({
-			back: 3,
-			open: "replace",
+		// Over an open article too: Back returns to it.
+		expect(viewMove(place(2, "/", "/source/1"), "/topic/7")).toEqual({
+			back: 0,
+			...stay,
+			open: "push",
 		});
 	});
 
-	test("Stream is the entry under a view opened over it", () => {
-		expect(viewMove(at(0, false, true), true)).toEqual({
+	test("a view further back moves to the top, the views after it kept", () => {
+		const shown = place(3, "/", "/source/1", "/topic/7", "/starred");
+		expect(viewMove(shown, "/source/1")).toEqual({
+			back: 3,
+			again: [
+				{ url: "/topic/7", n: 2 },
+				{ url: "/starred", n: 3 },
+			],
+			open: "push",
+		});
+		expect(viewMove(shown, "/topic/7")).toEqual({
+			back: 2,
+			again: [{ url: "/starred", n: 3 }],
+			open: "push",
+		});
+	});
+
+	test("the first view and the view shown are gone back to", () => {
+		expect(viewMove(place(2, "/", "/source/1", "/topic/7"), "/")).toEqual({
+			back: 2,
+			...stay,
+			open: null,
+		});
+		// The view shown, with an article open: back to its list.
+		expect(viewMove(place(2, "/", "/source/1"), "/source/1")).toEqual({
 			back: 1,
+			...stay,
 			open: null,
 		});
-		expect(viewMove(at(2, false, true), true)).toEqual({
-			back: 3,
-			open: null,
-		});
-		expect(viewMove(at(1, true), true)).toEqual({ back: 1, open: "replace" });
 	});
 
-	test("with no Stream under it, Stream takes the view's place", () => {
-		expect(viewMove(at(1, false), true)).toEqual({ back: 1, open: "replace" });
+	test("a source added over one just added takes its place", () => {
+		const added = {
+			n: 2,
+			views: [
+				{ url: "/", n: 0 },
+				{ url: "/source/2", n: 1, added: true },
+			],
+		};
+		expect(viewMove(added, "/source/3", { added: true })).toEqual({
+			back: 1,
+			...stay,
+			open: "replace",
+		});
+		expect(
+			viewMove(place(1, "/", "/topic/7"), "/source/3", { added: true }),
+		).toEqual({
+			back: 0,
+			...stay,
+			open: "push",
+		});
+	});
+
+	test("with replace, the view takes the shown view's place", () => {
+		expect(
+			viewMove(place(1, "/", "/topic/7"), "/digests", { replace: true }),
+		).toEqual({
+			back: 0,
+			...stay,
+			open: "replace",
+		});
 	});
 });

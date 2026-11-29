@@ -287,7 +287,10 @@ export function Sidebar({
 						<>
 							<AddSourceButton
 								onAdded={(source) => {
-									openView({ view: "source", id: source.id, itemId: null });
+									openView(
+										{ view: "source", id: source.id, itemId: null },
+										{ added: true },
+									);
 									onNavigate?.();
 								}}
 								// The drawer closes, so that Open on the notice shows the page.

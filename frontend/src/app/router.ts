@@ -147,39 +147,61 @@ function subscribe(listener: () => void) {
 // app's previous page.
 const IN_APP = { inApp: true } as const;
 
-/** Where a history entry sits (architecture §14, Router): `depth` entries
-    the app pushed over its view, the stack resting on Stream's own entry
-    (`home`) or on a view opened over Stream (`overHome`). */
-export type Stack = { depth: number; home: boolean; overHome: boolean };
+/** A view on Back's way: its key (viewKey) and its entry's `n`; `added`
+    for a source opened by Add source. */
+export type ViewMark = { url: string; n: number; added?: boolean };
 
-/** The stack of an entry's `state`, or of one the app didn't write (opened
-    from outside): a view of its own, which is Stream's when `atStream`. */
-export function stackOf(state: unknown, atStream: boolean): Stack {
-	const s = (state ?? {}) as Partial<Record<keyof Stack, unknown>>;
-	if (typeof s.depth !== "number")
-		return { depth: 0, home: atStream, overHome: false };
-	return {
-		depth: s.depth,
-		home: s.home === true,
-		overHome: s.overHome === true,
-	};
+/** Where a history entry sits (architecture §14, Router): `n`, its place
+    among the app's entries, and `views`, the views under it and its own. */
+export type Place = { n: number; views: ViewMark[] };
+
+/** The view an app URL shows, without its open article or Settings
+    section: Back's way holds each view once. */
+export function viewKey(url: string): string {
+	const { pathname, search } = new URL(url, "http://localhost");
+	const path = pathname.replace(/\/item\/\d+\/?$/, "") || "/";
+	return path + (path === "/search" ? search : "");
 }
 
-/** How the sidebar opens a view from `stack`: the entries to go back over,
-    then the view in place of the one landed on ("replace"), over Stream
-    ("push"), or nothing more, when going back lands on Stream. */
+/** The place of an entry's `state`, or of one the app didn't write (opened
+    from outside): a view of its own, `key`, at 0. */
+export function placeOf(state: unknown, key: string): Place {
+	const s = (state ?? {}) as Partial<Record<keyof Place, unknown>>;
+	if (typeof s.n === "number" && Array.isArray(s.views) && s.views.length > 0)
+		return { n: s.n, views: s.views as ViewMark[] };
+	return { n: 0, views: [{ url: key, n: 0 }] };
+}
+
+/** How openView() opens view `key` from `place`: the entries to go back
+    over, the views to open again from there (`again`), then the view pushed
+    over them ("push"), in place of the view shown ("replace"), or nothing
+    more, when going back lands on it. A view already on Back's way moves to
+    its top: Back retraces the views opened, each once, at its newest visit. */
 export function viewMove(
-	stack: Stack,
-	toStream: boolean,
-): { back: number; open: "replace" | "push" | null } {
-	if (toStream && !stack.home && stack.overHome)
-		return { back: stack.depth + 1, open: null };
-	if (!toStream && stack.home) return { back: stack.depth, open: "push" };
-	return { back: stack.depth, open: "replace" };
+	place: Place,
+	key: string,
+	{ replace = false, added = false } = {},
+): { back: number; again: ViewMark[]; open: "replace" | "push" | null } {
+	const { views } = place;
+	const at = views.findIndex((view) => view.url === key);
+	const earlier = views[at];
+	const under = views[at - 1];
+	if (earlier && (under === undefined || at === views.length - 1))
+		return { back: place.n - earlier.n, again: [], open: null };
+	if (earlier && under)
+		return {
+			back: place.n - under.n,
+			again: views.slice(at + 1),
+			open: "push",
+		};
+	const shown = views.at(-1) ?? { url: key, n: place.n };
+	if (replace || (added && shown.added))
+		return { back: place.n - shown.n, again: [], open: "replace" };
+	return { back: 0, again: [], open: "push" };
 }
 
-function atStream() {
-	return location.pathname === "/" && location.search === "";
+function here(): Place {
+	return placeOf(history.state, viewKey(location.href));
 }
 
 // While the app goes back over entries (goBackBy), what would read or change
@@ -187,22 +209,45 @@ function atStream() {
 let isMoving = false;
 let waiting: (() => void)[] = [];
 
-/** Goes back `count` entries, then runs `then`; with none, runs it now. */
-function goBackBy(count: number, then: () => void) {
+/** Goes back `count` entries, then runs `then`; with none, runs it now.
+    With `settle`, `then` waits for the overlays gone over to finish closing
+    (whenClosed). */
+function goBackBy(count: number, then: () => void, { settle = false } = {}) {
 	if (count <= 0) return then();
 	isMoving = true;
-	addEventListener(
-		"popstate",
-		() => {
-			isMoving = false;
-			then();
-			const queued = waiting;
-			waiting = [];
-			for (const run of queued) run();
-		},
-		{ once: true },
-	);
+	const land = () => {
+		isMoving = false;
+		then();
+		const queued = waiting;
+		waiting = [];
+		for (const run of queued) run();
+	};
+	addEventListener("popstate", () => (settle ? whenClosed(land) : land()), {
+		once: true,
+	});
 	history.go(-count);
+}
+
+// Long enough for the drawer's 180 ms exit, short enough for an overlay
+// that stays open.
+const MAX_CLOSING = 500;
+
+/** Runs `run` once no overlay is closing and a frame without it has painted,
+    at most MAX_CLOSING later. The browser keeps a picture of the page an
+    entry leaves, which Android Chrome shows during its Back gesture: a view
+    opened from the drawer this way never leaves the drawer in it. */
+function whenClosed(run: () => void) {
+	const start = performance.now();
+	let frames = 0;
+	const check = () => {
+		frames += 1;
+		const isClosing =
+			frames < 3 || document.querySelector("[data-exiting]") !== null;
+		if (isClosing && performance.now() - start < MAX_CLOSING)
+			requestAnimationFrame(check);
+		else requestAnimationFrame(run);
+	};
+	requestAnimationFrame(check);
 }
 
 /** Runs `run` once the app has landed, if it is going back. */
@@ -226,51 +271,86 @@ export function navigate(route: Route, { replace = false } = {}) {
 	if (pastOverlays(() => navigate(route, { replace }))) return;
 	const url = routeUrl(route);
 	const current = location.pathname + location.search + location.hash;
-	const stack = stackOf(history.state, atStream());
+	const place = here();
 	if (url === current) history.replaceState(history.state, "", url);
 	else if (replace) {
 		// Another page in its place: an overlay entry is no longer its own.
 		const { overlay: _, reopen: __, ...state } = history.state ?? {};
-		history.replaceState({ ...state, ...stack }, "", url);
+		history.replaceState({ ...state, ...retitled(place, url) }, "", url);
 	} else if (history.state?.overlay && !history.state.reopen) {
 		// The overlay's entry is already one over its page, and no longer the
 		// overlay's.
 		const token = history.state.overlay;
 		overlays = overlays.filter((overlay) => overlay.token !== token);
-		history.replaceState({ ...IN_APP, ...stack }, "", url);
+		history.replaceState({ ...IN_APP, ...place }, "", url);
 	} else
-		history.pushState({ ...IN_APP, ...stack, depth: stack.depth + 1 }, "", url);
+		history.pushState(
+			{ ...IN_APP, n: place.n + 1, views: place.views },
+			"",
+			url,
+		);
 	notify();
 }
 
-/** Opens a view as the sidebar does (product.md, Back): in place of the view
-    shown and whatever was opened over it, so Back from any view returns to
-    Stream, and from Stream leaves the app. */
-export function openView(route: Route) {
-	if (whenLanded(() => openView(route))) return;
-	const toStream = route.view === "stream" && route.itemId === null;
-	const { back, open } = viewMove(stackOf(history.state, atStream()), toStream);
-	goBackBy(back, () => {
-		if (open === null) return;
-		const url = routeUrl(route);
-		const { overlay: _, reopen: __, top: ___, ...state } = history.state ?? {};
-		const root = stackOf(state, atStream());
-		if (open === "push")
-			history.pushState(
-				{ ...IN_APP, depth: 0, home: false, overHome: true },
-				"",
-				url,
-			);
-		else
-			history.replaceState(
-				toStream
-					? { ...state, depth: 0, home: true, overHome: false }
-					: { ...state, depth: 0, home: false, overHome: root.overHome },
-				"",
-				url,
-			);
-		notify();
-	});
+/** `place` with `url` in its entry: a view's own entry that shows another
+    view (a search's new words, a saved page in place of /save) becomes it. */
+function retitled(place: Place, url: string): Place {
+	const views = [...place.views];
+	const shown = views.at(-1);
+	if (shown?.n === place.n)
+		views[views.length - 1] = { url: viewKey(url), n: shown.n };
+	return { n: place.n, views };
+}
+
+/** Opens a view as the sidebar does (product.md, Back): over the page shown,
+    so Back retraces the views opened, each once (viewMove). `replace` puts it in the shown view's place (the view after a
+    delete); `added`, for a source Add source opened, does so over another
+    one just added. */
+export function openView(
+	route: Route,
+	options: { replace?: boolean; added?: boolean } = {},
+) {
+	if (whenLanded(() => openView(route, options))) return;
+	// Past the drawer first, once it has closed (whenClosed).
+	if (pastOverlays(() => openView(route, options), { settle: true })) return;
+	const url = routeUrl(route);
+	const key = viewKey(url);
+	const { back, again, open } = viewMove(here(), key, options);
+	goBackBy(
+		back,
+		() => {
+			let place = here();
+			const push = (mark: ViewMark, to: string) => {
+				const n = place.n + 1;
+				const views = [...place.views, { ...mark, n }];
+				history.pushState({ ...IN_APP, n, views }, "", to);
+				place = { n, views };
+			};
+			if (open === "push") {
+				for (const mark of again) push(mark, mark.url);
+				push({ url: key, n: 0, added: options.added }, url);
+			} else {
+				const {
+					overlay: _,
+					reopen: __,
+					top: ___,
+					...state
+				} = history.state ?? {};
+				const views = [...place.views];
+				if (open === "replace")
+					views[views.length - 1] = {
+						url: key,
+						n: place.n,
+						added: options.added,
+					};
+				// Landing on the view, its article closes.
+				if (open === "replace" || url !== location.pathname + location.search)
+					history.replaceState({ ...state, n: place.n, views }, "", url);
+			}
+			notify();
+		},
+		{ settle: true },
+	);
 }
 
 /** Goes back to the app's previous page, or opens `fallback` in place of the
@@ -342,12 +422,12 @@ export function useBackClosable(name?: string) {
 			if (open) {
 				entry.current = `${Date.now()}-${Math.random()}`;
 				// The entry keeps the page's own state, so goBack() still knows it.
-				const stack = stackOf(history.state, atStream());
+				const place = here();
 				history.pushState(
 					{
 						...history.state,
-						...stack,
-						depth: stack.depth + 1,
+						...place,
+						n: place.n + 1,
 						overlay: entry.current,
 						reopen: name,
 					},
@@ -367,8 +447,8 @@ export function useBackClosable(name?: string) {
 }
 
 // The overlays open over the page with an entry of their own
-// (useBackWhileOpen), and the depth of that entry.
-type Overlay = { token: string; depth: number };
+// (useBackWhileOpen), and the `n` of that entry.
+type Overlay = { token: string; n: number };
 let overlays: Overlay[] = [];
 
 let isWatching = false;
@@ -379,11 +459,11 @@ function watchOverlays() {
 	if (isWatching) return;
 	isWatching = true;
 	addEventListener("popstate", () => {
-		const { depth } = stackOf(history.state, atStream());
+		const { n } = here();
 		overlays = overlays.filter(
 			(overlay) =>
-				overlay.depth < depth ||
-				(overlay.depth === depth && history.state?.overlay === overlay.token),
+				overlay.n < n ||
+				(overlay.n === n && history.state?.overlay === overlay.token),
 		);
 	});
 }
@@ -391,13 +471,12 @@ function watchOverlays() {
 /** From over open overlays (useBackWhileOpen), goes back past their entries
     first, then runs `then`, so a page opened from a dialog, or Back from it,
     leaves no step that was the dialog's. */
-function pastOverlays(then: () => void): boolean {
+function pastOverlays(then: () => void, { settle = false } = {}): boolean {
 	if (!overlays.some((open) => open.token === history.state?.overlay))
 		return false;
-	const lowest = Math.min(...overlays.map((open) => open.depth));
-	const { depth } = stackOf(history.state, atStream());
+	const lowest = Math.min(...overlays.map((open) => open.n));
 	overlays = [];
-	goBackBy(depth - lowest + 1, then);
+	goBackBy(here().n - lowest + 1, then, { settle });
 	return true;
 }
 
@@ -405,9 +484,8 @@ function pastOverlays(then: () => void): boolean {
 function leave(overlay: Overlay) {
 	if (!overlays.includes(overlay)) return;
 	if (whenLanded(() => leave(overlay))) return;
-	overlays = overlays.filter((open) => open.depth < overlay.depth);
-	const { depth } = stackOf(history.state, atStream());
-	goBackBy(depth - overlay.depth + 1, () => {});
+	overlays = overlays.filter((open) => open.n < overlay.n);
+	goBackBy(here().n - overlay.n + 1, () => {});
 }
 
 /** Makes an overlay that something else opens and closes close on Back, as
@@ -429,16 +507,16 @@ export function useBackWhileOpen(isOpen: boolean, close: () => void) {
 		}
 		watchOverlays();
 		if (!mine.current || !overlays.includes(mine.current)) {
-			const stack = stackOf(history.state, atStream());
+			const place = here();
 			const overlay = {
 				token: `${Date.now()}-${Math.random()}`,
-				depth: stack.depth + 1,
+				n: place.n + 1,
 			};
 			history.pushState(
 				{
 					...history.state,
-					...stack,
-					depth: overlay.depth,
+					...place,
+					n: overlay.n,
 					overlay: overlay.token,
 				},
 				"",
