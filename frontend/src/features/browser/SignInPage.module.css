@@ -79,6 +79,11 @@
 	flex: 1 1 14rem;
 }
 
+/* The copied text spans the width, its buttons under it. */
+.copied > :first-child {
+	flex-basis: 100%;
+}
+
 .type > .help {
 	flex-basis: 100%;
 }

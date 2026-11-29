@@ -21,24 +21,15 @@ export function viewUrl(page: Pick<Location, "protocol" | "host">): string {
 	return `${scheme}://${page.host}/api/browser/view`;
 }
 
-/** The X keysym that types `char`: Latin-1 is its own code, any other
-    character its code point plus 0x1000000; a new line is Return and a tab
-    Tab. Null for another control character, which types nothing. */
-export function keysymOf(char: string): number | null {
-	if (char === "\n") return 0xff0d;
-	if (char === "\t") return 0xff09;
-	const code = char.codePointAt(0) ?? 0;
-	if (code < 0x20 || (code >= 0x7f && code < 0xa0)) return null;
-	if ((code >= 0x20 && code <= 0x7e) || (code >= 0xa0 && code <= 0xff))
-		return code;
-	return 0x1000000 + code;
+/** Types `text` into the field in focus in the browser's window, through
+    the browser itself: any character, a new line as Enter. */
+export function typeText(text: string): Promise<null> {
+	return api("post", "/api/browser/sign-in/type", { body: { text } });
 }
 
-/** The keysyms that type `text`, one per character. */
-export function keysymsOf(text: string): number[] {
-	return [...text.replace(/\r\n?/g, "\n")]
-		.map(keysymOf)
-		.filter((keysym) => keysym !== null);
+/** What the browser's window copied last, as text. */
+export async function copiedText(): Promise<string> {
+	return (await api("get", "/api/browser/sign-in/copied")).text;
 }
 
 /** What is left until `expiresAt`, as `m:ss`, never under 0:00. */

@@ -1,29 +1,5 @@
-import { describe, expect, test } from "vitest";
-import { keysymOf, keysymsOf, siteOf, timeLeft, viewUrl } from "./signIn";
-
-describe("the keysym of a character", () => {
-	test.each([
-		["a", 0x61],
-		["Z", 0x5a],
-		[" ", 0x20],
-		["@", 0x40],
-		["é", 0xe9],
-		["€", 0x10020ac],
-		["😀", 0x101f600],
-		["\n", 0xff0d],
-		["\t", 0xff09],
-		["\u0007", null],
-		["\u007f", null],
-	])("%s", (char, keysym) => {
-		expect(keysymOf(char)).toBe(keysym);
-	});
-
-	test("a text is typed character by character, a CRLF as one Return", () => {
-		expect(keysymsOf("a😀\r\nb\u0000")).toEqual([
-			0x61, 0x101f600, 0xff0d, 0x62,
-		]);
-	});
-});
+import { expect, test } from "vitest";
+import { siteOf, timeLeft, viewUrl } from "./signIn";
 
 test("the time left counts down to 0:00", () => {
 	const at = "2026-11-26T12:15:00Z";

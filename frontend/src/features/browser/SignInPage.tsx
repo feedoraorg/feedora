@@ -12,12 +12,13 @@ import { copyText } from "../reader/clipboard";
 import type { PageHeader } from "../settings/SettingsPage";
 import styles from "./SignInPage.module.css";
 import {
+	copiedText,
 	endSignIn,
-	keysymsOf,
 	openSignIn,
 	siteOf,
 	startSignIn,
 	timeLeft,
+	typeText,
 	viewUrl,
 } from "./signIn";
 
@@ -154,9 +155,6 @@ function OpenSignIn({
 	// Remounts the view after it was cut off.
 	const [attempt, setAttempt] = useState(0);
 	const [isCut, setCut] = useState(false);
-	const rfb = useRef<RFB | null>(null);
-	// What the window copied last, null until it copies.
-	const [copied, setCopied] = useState<string | null>(null);
 	const left = timeLeft(signIn.expires_at, now);
 
 	useEffect(() => {
@@ -214,29 +212,22 @@ function OpenSignIn({
 			) : (
 				<Screen
 					key={attempt}
-					rfb={rfb}
 					onClosed={closed}
-					onCopied={setCopied}
 					onLeave={() => bar.current?.querySelector("button")?.focus()}
 				/>
 			)}
-			<TypeBox rfb={rfb} />
-			{copied !== null && <CopiedBox text={copied} />}
+			<TypeBox />
+			<CopiedBox />
 		</>
 	);
 }
 
 /** The browser's window, drawn by noVNC's client from the view relay. */
 function Screen({
-	rfb,
 	onClosed,
-	onCopied,
 	onLeave,
 }: {
-	rfb: { current: RFB | null };
 	onClosed: () => void;
-	/** The text the window put in its clipboard. */
-	onCopied: (text: string) => void;
 	/** F6: the window takes every other key, Tab included. */
 	onLeave: () => void;
 }) {
@@ -244,8 +235,6 @@ function Screen({
 	const leaveHint = useId();
 	const closedRef = useRef(onClosed);
 	closedRef.current = onClosed;
-	const copiedRef = useRef(onCopied);
-	copiedRef.current = onCopied;
 
 	useEffect(() => {
 		if (!target.current) return;
@@ -255,25 +244,14 @@ function Screen({
 		client.scaleViewport = true;
 		client.background = "transparent";
 		let isLeaving = false;
-		// Keys sent while it connects would be lost: the Type box waits.
-		client.addEventListener("connect", () => {
-			if (!isLeaving) rfb.current = client;
-		});
 		client.addEventListener("disconnect", () => {
 			if (!isLeaving) closedRef.current();
 		});
-		// Shown, never put in the device's clipboard by itself: a page in the
-		// browser can copy too.
-		client.addEventListener("clipboard", (event) => {
-			const text = (event as CustomEvent<{ text: unknown }>).detail?.text;
-			if (!isLeaving && typeof text === "string") copiedRef.current(text);
-		});
 		return () => {
 			isLeaving = true;
-			rfb.current = null;
 			client.disconnect();
 		};
-	}, [rfb]);
+	}, []);
 
 	return (
 		<>
@@ -298,17 +276,28 @@ function Screen({
 	);
 }
 
-/** What is typed or pasted here is typed into the field in focus in the
-    browser's window: a phone's keyboard doesn't reach the window, and the
-    window's Ctrl+V pastes the browser's own clipboard, not the device's. */
-function TypeBox({ rfb }: { rfb: { current: RFB | null } }) {
+/** What is typed or pasted here goes into the field in focus in the
+    browser's window, through the browser itself, so any character does: a
+    phone's keyboard doesn't reach the window, and the window's Ctrl+V pastes
+    the browser's own clipboard, not the device's. */
+function TypeBox() {
 	const [text, setText] = useState("");
-	const send = (event?: FormEvent) => {
+	const [isSending, setSending] = useState(false);
+	const send = async (event?: FormEvent) => {
 		event?.preventDefault();
-		const client = rfb.current;
-		if (!client || text === "") return;
-		for (const keysym of keysymsOf(text)) client.sendKey(keysym, null);
-		setText("");
+		if (text === "" || isSending) return;
+		setSending(true);
+		try {
+			await typeText(text);
+			setText("");
+		} catch (failure) {
+			toSignIn(failure);
+			showToast(
+				failure instanceof ApiError ? failure.message : t("error.unknown"),
+			);
+		} finally {
+			setSending(false);
+		}
 	};
 	return (
 		<form className={styles.type} onSubmit={send}>
@@ -320,7 +309,7 @@ function TypeBox({ rfb }: { rfb: { current: RFB | null } }) {
 				autoCorrect="off"
 				spellCheck="false"
 			/>
-			<Button type="submit" isDisabled={text === ""}>
+			<Button type="submit" isDisabled={text === ""} isPending={isSending}>
 				{t("signIn.send")}
 			</Button>
 			<p className={styles.help}>{t("signIn.typeHelp")}</p>
@@ -328,31 +317,52 @@ function TypeBox({ rfb }: { rfb: { current: RFB | null } }) {
 	);
 }
 
-/** What the window copied last, with Copy to put it in the device's
-    clipboard. The field can be selected too, where Copy needs https. Copy
-    waits a moment after each change: a page in the browser could otherwise
-    swap the text just before the press. */
-function CopiedBox({ text }: { text: string }) {
+/** What the window copied (Ctrl+C), read from the browser when asked, with
+    Copy to put it in the device's clipboard. The field can be selected too,
+    where Copy needs https. Copy waits a moment after each change, so a press
+    meant for the text shown never copies another. */
+function CopiedBox() {
+	const [text, setText] = useState<string | null>(null);
+	const [isGetting, setGetting] = useState(false);
 	// The text that has stayed unchanged for SETTLE_MS.
 	const [settled, setSettled] = useState<string | null>(null);
 	useEffect(() => {
 		const timer = setTimeout(() => setSettled(text), SETTLE_MS);
 		return () => clearTimeout(timer);
 	}, [text]);
+	const get = async () => {
+		setGetting(true);
+		try {
+			setText(await copiedText());
+		} catch (failure) {
+			toSignIn(failure);
+			showToast(
+				failure instanceof ApiError ? failure.message : t("error.unknown"),
+			);
+		} finally {
+			setGetting(false);
+		}
+	};
 	return (
-		<div className={styles.type}>
+		<div className={`${styles.type} ${styles.copied}`}>
 			<TextField
 				label={t("signIn.copied")}
-				value={text}
+				value={text ?? ""}
 				isReadOnly
 				isMultiline
 			/>
-			<Button
-				isDisabled={settled !== text}
-				onPress={() => copyText(text, t("reader.copied"))}
-			>
-				{t("reader.copy")}
-			</Button>
+			<div className={styles.actions}>
+				<Button onPress={get} isPending={isGetting}>
+					{t("signIn.getCopied")}
+				</Button>
+				<Button
+					isDisabled={!text || settled !== text}
+					onPress={() => text && copyText(text, t("reader.copied"))}
+				>
+					{t("reader.copy")}
+				</Button>
+			</div>
+			<p className={styles.help}>{t("signIn.copiedHelp")}</p>
 		</div>
 	);
 }

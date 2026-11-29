@@ -11,8 +11,6 @@ declare module "@novnc/novnc" {
 		scaleViewport: boolean;
 		background: string;
 		disconnect(): void;
-		/** Presses and releases `keysym` when `down` is left out. */
-		sendKey(keysym: number, code: string | null, down?: boolean): void;
 		focus(): void;
 	}
 }
