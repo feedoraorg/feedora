@@ -2,7 +2,8 @@
 # Checks the signed-in browser image: no setuid or setgid file, then, without
 # and with chromium.json as its seccomp profile, a WebDriver session from
 # another container reads a page, any text is typed into it (a tab to the next
-# field) and copied back through DevTools, a page's Origin is refused, and the VNC port answers.
+# field) and copied back through DevTools, a page's Origin is refused, the VNC
+# port answers, and accented characters typed over VNC reach a field.
 set -euo pipefail
 
 image=${1:-ghcr.io/feedoraorg/feedora-browser:latest}
@@ -25,16 +26,35 @@ trap cleanup EXIT
 docker network create "$network" >/dev/null
 
 # Run from another container on the network, as Feedora calls it.
+# A failed request shows chromedriver's answer and the container's log.
 webdriver() {
-	local method=$1 path=$2 body=${3:-}
-	docker run --rm --network "$network" "$curl_image" --fail-with-body --silent --show-error \
+	local method=$1 path=$2 body=${3:-} answer
+	if ! answer=$(docker run --rm --network "$network" "$curl_image" --fail-with-body --silent --show-error \
 		--max-time 60 --request "$method" --header 'Content-Type: application/json' \
-		${body:+--data "$body"} "http://browser:4444$path"
+		${body:+--data "$body"} "http://browser:4444$path"); then
+		echo "$method $path answered: $answer" >&2
+		if [[ $path != /status ]]; then
+			docker logs browser >&2
+			# The same request again, to a chromedriver that logs what Chromium says.
+			if [[ -n $body ]]; then
+				echo "The same request to a verbose chromedriver:" >&2
+				docker exec --detach browser chromedriver --port=9516 --allowed-ips= --allowed-origins=http://browser:9516 --verbose \
+					--enable-chrome-logs --log-path=/tmp/chromedriver-check.log
+				sleep 2
+				docker run --rm --network "$network" "$curl_image" --silent --max-time 60 \
+					--request "$method" --header 'Content-Type: application/json' \
+					--data "$body" "http://browser:9516$path" >/dev/null || true
+				docker exec browser tail -n 60 /tmp/chromedriver-check.log >&2 || true
+			fi
+		fi
+		return 1
+	fi
+	echo "$answer"
 }
 
 for mode in default seccomp; do
 	echo "== $mode seccomp profile"
-	options=(--detach --name browser --network "$network" --shm-size 2g)
+	options=(--detach --name browser --network "$network" --shm-size 2g --publish 127.0.0.1::5900)
 	if [[ $mode == seccomp ]]; then
 		options+=(--security-opt seccomp=chromium.json)
 	fi
@@ -145,6 +165,30 @@ for mode in default seccomp; do
 		echo "VNC didn't answer on 5900 (got: $banner)" >&2
 		exit 1
 	fi
+
+	# Typed over VNC as the Sign in page does, in both of its spellings, each
+	# character reaches the field the first time: a key added to the keymap
+	# while Chromium runs loses its first press.
+	vnc_port=$(docker port browser 5900/tcp | head -n 1 | cut -d : -f 2)
+	text='àâäçéèêëîïôöùûüÿæœÀÂÄÇÉÈÊËÎÏÔÖÙÛÜŸÆŒ«»‹›’‘“”„‚…–—€°¿¡ßẞñÑ×÷©®™•†‡ Déjà vu'
+	session=$(webdriver POST /session '{"capabilities": {"alwaysMatch": {"goog:chromeOptions": {"binary": "/usr/bin/chromium", "args": ["--user-data-dir=/profile"], "excludeSwitches": ["enable-automation"]}}}}' \
+		| jq --raw-output '.value.sessionId')
+	webdriver POST "/session/$session/window/rect" '{"x": 0, "y": 0, "width": 1280, "height": 800}' >/dev/null
+	webdriver POST "/session/$session/url" '{"url": "data:text/html,<body style=\"margin:0\"><textarea autofocus style=\"width:100vw;height:100vh\"></textarea>"}' >/dev/null
+	for spelling in novnc type-box; do
+		webdriver POST "/session/$session/execute/sync" '{"script": "const field = document.querySelector(\"textarea\"); field.value = \"\"; field.focus()", "args": []}' >/dev/null
+		python3 -I .github/vnc-type.py 127.0.0.1 "$vnc_port" "$spelling" "$text"
+		sleep 1
+		typed=$(webdriver POST "/session/$session/execute/sync" '{"script": "return document.querySelector(\"textarea\").value", "args": []}' \
+			| jq --raw-output '.value')
+		if [[ $typed != "$text" ]]; then
+			echo "Typed over VNC ($spelling): $text" >&2
+			echo "The field got:            $typed" >&2
+			webdriver POST "/session/$session/execute/sync" '{"script": "return {focus: document.hasFocus(), active: document.activeElement.tagName}", "args": []}' >&2
+			exit 1
+		fi
+	done
+	webdriver DELETE "/session/$session" >/dev/null
 
 	[[ $(docker exec browser id -u) == 1200 ]]
 	docker rm --force browser >/dev/null

@@ -6,7 +6,7 @@ name: Browser image
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-    paths: [browser/**, chromium.json, .github/workflows/browser.yml, .github/check-browser.sh]
+    paths: [browser/**, chromium.json, .github/workflows/browser.yml, .github/check-browser.sh, .github/vnc-type.py]
   schedule:
     - cron: "17 5 * * *"
   workflow_dispatch:

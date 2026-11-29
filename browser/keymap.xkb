@@ -1,0 +1,90 @@
+// The signed-in browser's keymap: US, plus the characters people type that it
+// lacks, each on a key of its own, small letter then capital (Shift).
+// x11vnc's -add_keysyms adds a missing character on first use, but Chromium
+// reads the changed map late: that first press is dropped, or a capital typed
+// as its small letter. Loaded before x11vnc and Chromium start.
+//
+// The keys are media and launch keys. Back, Forward and Reload keep their own
+// symbols (as do Home, Mail and Search): Chromium acts on those keycodes
+// whatever they type, and x11vnc's -add_keysyms only takes a key that has
+// none, such as those the US map leaves empty.
+xkb_keymap {
+	xkb_keycodes { include "evdev+aliases(qwerty)" };
+	xkb_types { include "complete" };
+	xkb_compat { include "complete" };
+	xkb_symbols {
+		include "pc+us+inet(evdev)"
+		// Latin-1 letters.
+		override key <I147> { [ agrave, Agrave ] };
+		override key <I148> { [ aacute, Aacute ] };
+		override key <I150> { [ acircumflex, Acircumflex ] };
+		override key <I151> { [ atilde, Atilde ] };
+		override key <I153> { [ adiaeresis, Adiaeresis ] };
+		override key <I155> { [ aring, Aring ] };
+		override key <I156> { [ ae, AE ] };
+		override key <I157> { [ ccedilla, Ccedilla ] };
+		override key <I159> { [ egrave, Egrave ] };
+		override key <I160> { [ eacute, Eacute ] };
+		override key <I161> { [ ecircumflex, Ecircumflex ] };
+		override key <I162> { [ ediaeresis, Ediaeresis ] };
+		override key <I165> { [ igrave, Igrave ] };
+		override key <I169> { [ iacute, Iacute ] };
+		override key <I170> { [ icircumflex, Icircumflex ] };
+		override key <I171> { [ idiaeresis, Idiaeresis ] };
+		override key <I172> { [ eth, ETH ] };
+		override key <I173> { [ ntilde, Ntilde ] };
+		override key <I174> { [ ograve, Ograve ] };
+		override key <I175> { [ oacute, Oacute ] };
+		override key <I176> { [ ocircumflex, Ocircumflex ] };
+		override key <I177> { [ otilde, Otilde ] };
+		override key <I179> { [ odiaeresis, Odiaeresis ] };
+		override key <I182> { [ oslash, Oslash ] };
+		override key <I185> { [ ugrave, Ugrave ] };
+		override key <I186> { [ uacute, Uacute ] };
+		override key <I189> { [ ucircumflex, Ucircumflex ] };
+		override key <I190> { [ udiaeresis, Udiaeresis ] };
+		override key <FK13> { [ yacute, Yacute ] };
+		override key <FK14> { [ thorn, THORN ] };
+		override key <FK15> { [ ydiaeresis, Ydiaeresis ] };
+		override key <FK16> { [ oe, OE ] };
+		override key <FK17> { [ ssharp, U1E9E ] };
+		// Latin-1 signs.
+		override key <FK18> { [ nobreakspace, exclamdown ] };
+		override key <FK20> { [ cent, sterling ] };
+		override key <FK21> { [ currency, yen ] };
+		override key <FK22> { [ brokenbar, section ] };
+		override key <FK23> { [ diaeresis, copyright ] };
+		override key <I208> { [ ordfeminine, guillemetleft ] };
+		override key <I209> { [ notsign, hyphen ] };
+		override key <I210> { [ registered, macron ] };
+		override key <I211> { [ degree, plusminus ] };
+		override key <I212> { [ twosuperior, threesuperior ] };
+		override key <I213> { [ acute, mu ] };
+		override key <I214> { [ paragraph, periodcentered ] };
+		override key <I215> { [ cedilla, onesuperior ] };
+		override key <I216> { [ masculine, guillemetright ] };
+		override key <I218> { [ onequarter, onehalf ] };
+		override key <I220> { [ threequarters, questiondown ] };
+		override key <I221> { [ multiply, division ] };
+		// Beyond Latin-1, as noVNC's keyboard sends them (legacy keysyms).
+		override key <I224> { [ EuroSign, U202F ] };
+		override key <I227> { [ leftsinglequotemark, rightsinglequotemark ] };
+		override key <I228> { [ singlelowquotemark, doublelowquotemark ] };
+		override key <I229> { [ leftdoublequotemark, rightdoublequotemark ] };
+		override key <I231> { [ ellipsis, enfilledcircbullet ] };
+		override key <I232> { [ endash, emdash ] };
+		override key <I233> { [ U2039, U203A ] };
+		override key <I234> { [ dagger, doubledagger ] };
+		override key <I235> { [ trademark ] };
+		// The same, as the Type or paste box sends them (code point + 0x1000000).
+		override key <I236> { [ U0153, U0152 ] };
+		override key <I237> { [ U0178, U20AC ] };
+		override key <I238> { [ U2018, U2019 ] };
+		override key <I239> { [ U201A, U201E ] };
+		override key <I240> { [ U201C, U201D ] };
+		override key <I241> { [ U2026, U2022 ] };
+		override key <I242> { [ U2013, U2014 ] };
+		override key <I243> { [ U2122, U2020 ] };
+		override key <I244> { [ U2021 ] };
+	};
+};

@@ -19,6 +19,7 @@ RUN apt-get update \
 	&& dpkg-query --show --showformat='${Version}' chromium | tee /etc/chromium-version
 
 COPY chromium-sandbox /etc/chromium.d/feedora-sandbox
+COPY keymap.xkb /etc/feedora-browser/keymap.xkb
 COPY entrypoint.sh /usr/local/bin/feedora-browser
 
 LABEL org.opencontainers.image.source="https://github.com/feedoraorg/feedora" \

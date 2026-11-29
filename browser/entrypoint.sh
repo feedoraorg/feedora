@@ -16,7 +16,8 @@ echo "Chromium $(cat /etc/chromium-version)"
 rm -f /profile/SingletonLock /profile/SingletonSocket /profile/SingletonCookie
 rm -f /tmp/.X99-lock /tmp/.X11-unix/X99
 
-Xvfb :99 -screen 0 1280x800x24 -nolisten tcp &
+# -noreset: the server would otherwise reset its keymap when xkbcomp leaves.
+Xvfb :99 -screen 0 1280x800x24 -nolisten tcp -noreset &
 xvfb=$!
 tries=0
 while [[ ! -S /tmp/.X11-unix/X99 ]]; do
@@ -28,7 +29,12 @@ while [[ ! -S /tmp/.X11-unix/X99 ]]; do
 	sleep 0.1
 done
 
-# -add_keysyms: characters the US keymap lacks (é, €) are typed too.
+# Accented letters and typographic marks get keys before anything reads the
+# keymap (see keymap.xkb); -add_keysyms still adds any other character.
+xkbcomp -w 0 /etc/feedora-browser/keymap.xkb "$DISPLAY"
+
+# -add_keysyms: a character the keymap lacks (ą, an emoji) is typed too, though
+# Chromium may miss its first press.
 # -noprimary: only what is copied goes to the view, not each selection.
 x11vnc -display :99 -rfbport 5900 -forever -shared -nopw -noxdamage -add_keysyms -noprimary -quiet &
 x11vnc=$!
