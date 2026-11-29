@@ -51,5 +51,29 @@ def test_a_ratio_is_learned_per_model_and_task_within_bounds(run):
     assert (first.tokens, first.cost) == (400, 400 * 10.0 / 1e6)
     assert unreported == FIRST_RATIO
     assert learned.tokens == 250 and other_task == FIRST_RATIO
-    assert (high, low) == (10.0, 1.0)
+    # Each answer adds at most 10 and at least 1 times its words: 5,000
+    # counts as 1,000 and 20 as 100.
+    assert (high, low) == ((250 + 1_000) / 200, (250 + 1_000 + 100) / 300)
     assert unpriced.cost is None
+
+
+def test_the_ratio_is_that_of_running_totals_so_a_small_answer_weighs_little(run):
+    async def body(db, headers):
+        with transaction(db):
+            [provider] = db.execute(
+                "INSERT INTO providers (name, base_url)"
+                " VALUES ('A', 'https://ai.example/v1') RETURNING id"
+            ).fetchone()
+        model = setting(provider)
+        # A large digest at 2 tokens a word, then a small one whose fixed
+        # thinking makes 10 a word.
+        learn(db, model, "digest", 3_000, reported(6_000))
+        learn(db, model, "digest", 600, reported(6_081))
+        after_small = ratio(db, model, "digest")
+        # An absurd answer adds at most 10 times its words.
+        learn(db, model, "digest", 400, reported(1_000_000))
+        return after_small, ratio(db, model, "digest")
+
+    after_small, after_absurd = run(body)
+    assert after_small == (6_000 + 6_000) / 3_600
+    assert after_absurd == (6_000 + 6_000 + 4_000) / 4_000

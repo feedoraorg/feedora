@@ -39,6 +39,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 ### Fixed
 
+- A digest's **cost estimate** no longer jumps after a small digest: the output tokens a model writes per planned word are learned from all its digests together, not the last one, whose fixed thinking could make it ten times too high.
 - **Undo** after **Clear picks** picks the articles again in their order: each gets its own pick time back instead of the time of the Undo.
 - Digest and audio digest cost estimates could be about half the real cost with OpenRouter's balanced routing, which sends calls to providers dearer than the price it lists: Feedora now learns each model's real price from the costs its provider reports, and estimates with it.
 - An audio digest made with a slow voice (such as Kokoro) could pay for a part of its speech twice: a part taking over 2 minutes was cut and sent again. Each part now has 5 minutes.

@@ -845,3 +845,23 @@ def test_upgrade_names_each_digest_s_scope_and_keeps_its_articles(
         (2, "stream", None, "", "fr", "short", "B."),
     ]
     assert db.writer.execute("SELECT * FROM digest_items").fetchall() == [(1, 7, 0)]
+
+
+def test_upgrade_keeps_a_learned_output_ratio_as_totals(tmp_path, db, migrations):
+    for path in sorted(MIGRATIONS_DIR.glob("*.sql"))[:59]:
+        add(migrations, path.name, path.read_text())
+    migrate(db.writer, tmp_path / "backups", migrations)
+    [provider] = db.writer.execute(
+        "INSERT INTO providers (name, base_url)"
+        " VALUES ('A', 'https://ai.example/v1') RETURNING id"
+    ).fetchone()
+    db.writer.execute(
+        "INSERT INTO output_ratios (provider_id, model, task, ratio, updated_at)"
+        " VALUES (?, 'm', 'digest', 2.5, '2026-11-28T10:00:00Z')",
+        (provider,),
+    )
+
+    migrate(db.writer, tmp_path / "backups")
+
+    rows = db.writer.execute("SELECT task, tokens, words FROM output_ratios").fetchall()
+    assert rows == [("digest", 2_500.0, 1_000.0)]

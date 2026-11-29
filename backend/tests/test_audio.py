@@ -714,7 +714,7 @@ def test_a_big_digest_says_its_ten_best_sections_then_the_rest_s_themes(
         await call(app, asgi_get, headers, f"/api/digests/{digest_id}/audio", "POST")
         await made(db, digest_id)
         [script] = db.execute("SELECT script FROM digests").fetchone()
-        ratios = db.execute("SELECT task, ratio FROM output_ratios").fetchall()
+        ratios = db.execute("SELECT task, tokens / words FROM output_ratios").fetchall()
         return script, [task for task, _ in usage_rows(db)], ratios
 
     script, rows, ratios = run(body)

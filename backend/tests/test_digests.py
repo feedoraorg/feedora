@@ -235,7 +235,7 @@ def test_a_written_digest_teaches_the_estimate_its_answer_s_size(app, run, asgi_
         before = await get(app, asgi_get, headers, path)
         await post(app, asgi_get, headers)
         after = await get(app, asgi_get, headers, path)
-        ratios = db.execute("SELECT task, ratio FROM output_ratios").fetchall()
+        ratios = db.execute("SELECT task, tokens / words FROM output_ratios").fetchall()
         return before, after, ratios
 
     (_, before), (_, after), ratios = run(body)
