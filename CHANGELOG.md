@@ -17,6 +17,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 ### Changed
 
+- **Estimates and prices read more easily:** **Write digest**, **Create audio digest** and **Re-create audio** say only their action, with the estimate beside them ("About 12 min, $0.03"). A comma, not a hyphen, separates a price from what it prices ("Used 120,000 tokens, $0.12", "14 calls, $0.52"), and prices are in cents: below one cent, "less than $0.01". Every price uses a plain "$" in every language (no more "US$" or "$US").
 - The French interface writes its apostrophe as ’ everywhere: about twenty strings, most on the Sign in page and in Signed-in browser, still had a straight `'`.
 - **An open digest's bar now matches the article reader's:** Focus first on a wide screen (also `f`), so a long digest can fill the window; then "2 left", the digest's unread articles, which gives way to the digest's name once its heading scrolls under the bar (tapping it scrolls back to the top); then Mark these as read, Listen and ⋯, in the reader's order.
 - A digest shows its stories **oldest article first**: the sections, then the briefs, each by date. Relevance still chooses the 100 stories and which get a section, and the audio digest still reads the 10 most relevant sections, now in the digest's date order.
@@ -28,7 +29,6 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 - The player's **speed** goes from 0.5× to 2× in 0.1× steps, set with − and + or a slider in a small popover. A speed of 1.75× kept from before becomes 1.8×.
 - **Saved searches** now come before **Topics** in the sidebar and the phone's drawer, so a long list of topics no longer pushes them out of view.
 - An article you unstar in the reader beside the list now leaves **Starred** at once, its row included, instead of staying until you move on. The reader keeps it open, Previous and Next still step from its place, and starring it again brings its row back.
-- Prices follow a hyphen instead of brackets, with a plain "$" in every language (no more "US$" or "$US"): **Write digest - ~$0.05**, **Create audio digest · ~12 min - ~$0.03**, "Used 9,800 tokens - $0.004", "14 calls - $0.52".
 - **Back** retraces the views opened from the sidebar in order, each only once: opening a view that is already further back moves it to the top, so source → topic → source, then Back, gives the topic, then Stream. Sources added one after another take a single Back step. Links inside a page still lead Back to where they were opened.
 - YouTube, Vimeo, Dailymotion, Twitch, Streamable, Spotify, SoundCloud and Apple Podcasts cards in an article always have a **Play** button that shows the platform's own player. The **Play videos and audio in the reader** setting is gone: nothing loads from the platform until you press Play, as before.
 - **Topics** tag an article only when it matches more closely: a feed on a subject none of your topics covers no longer gets loose, unrelated topics. Broad topics tag fewer weak matches; adding an article to a topic still lowers its bar. Every topic is tagged again once after the update.

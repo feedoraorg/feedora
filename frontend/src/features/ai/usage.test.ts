@@ -6,13 +6,14 @@ import { costLabel, formatUsd, kindName, monthName, monthTotal } from "./usage";
 const NBSP = " ";
 const NNBSP = " ";
 
-test("money is in USD with a plain $ and the regional format, small amounts to two digits", () => {
+test("money is in USD with a plain $, the regional format and cents", () => {
 	expect(formatUsd(0.51, "en-US")).toBe("$0.51");
 	expect(formatUsd(12.5, "en-US")).toBe("$12.50");
 	expect(formatUsd(0, "en-US")).toBe("$0.00");
-	expect(formatUsd(0.00213, "en-US")).toBe("$0.0021");
+	expect(formatUsd(0.00213, "en-US")).toBe("less than $0.01");
+	expect(formatUsd(0.0099, "en-US")).toBe("less than $0.01");
+	expect(formatUsd(0.01, "en-US")).toBe("$0.01");
 	expect(formatUsd(1234.5, "fr-FR")).toBe(`1${NNBSP}234,50${NBSP}$`);
-	expect(formatUsd(0.00213, "fr-FR")).toBe(`0,0021${NBSP}$`);
 	// Never "US$" or "$US", whatever the region.
 	expect(formatUsd(0.05, "en-GB")).toBe("$0.05");
 	expect(formatUsd(0.05, "en-CA")).toBe("$0.05");
@@ -23,20 +24,25 @@ test("a cost is unknown without any price, a lower bound with some", () => {
 	const calls = { calls: 3, uncosted_calls: 0 };
 	expect(costLabel({ ...calls, cost: 0.25 }, "en-US")).toBe("$0.25");
 	expect(costLabel({ ...calls, cost: null, uncosted_calls: 3 }, "en-US")).toBe(
-		"Unknown",
+		"unknown",
 	);
 	expect(costLabel({ ...calls, cost: 0.25, uncosted_calls: 1 }, "en-US")).toBe(
-		"At least $0.25",
+		"at least $0.25",
 	);
 	// No calls cost nothing, priced or not.
 	expect(costLabel({ calls: 0, cost: null, uncosted_calls: 0 }, "en-US")).toBe(
 		"$0.00",
 	);
+	// "At least" a part below one cent says nothing.
+	expect(costLabel({ ...calls, cost: 0.004, uncosted_calls: 1 }, "en-US")).toBe(
+		"unknown",
+	);
 	setCatalog("fr", fr);
 	try {
 		expect(
 			costLabel({ ...calls, cost: 0.25, uncosted_calls: 1 }, "fr-FR"),
-		).toBe(`Au moins 0,25${NBSP}$`);
+		).toBe(`au moins 0,25${NBSP}$`);
+		expect(formatUsd(0.00213, "fr-FR")).toBe(`moins de 0,01${NBSP}$`);
 	} finally {
 		setCatalog("en", {});
 	}

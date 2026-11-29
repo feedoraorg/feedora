@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useLocale } from "react-aria-components";
 import { ApiError, api, problemMessage } from "../../lib/api";
 import type { Digest } from "../../lib/apiTypes";
@@ -37,6 +37,7 @@ export function DigestAudio({ digest }: { digest: Digest }) {
 	// once it shows and can be pressed.
 	const cancelBox = useRef<HTMLDivElement>(null);
 	const createBox = useRef<HTMLDivElement>(null);
+	const estimateId = useId();
 	const [refocus, setRefocus] = useState<"cancel" | "create" | null>(null);
 	useEffect(() => {
 		if (!refocus) return;
@@ -104,16 +105,14 @@ export function DigestAudio({ digest }: { digest: Digest }) {
 	// Made before and deleted by Keep audio files; a kept script alone, after
 	// a failure or Cancel, is a first audio still.
 	const again = pruned;
-	const label = !length
+	const estimateLabel = !length
 		? null
 		: found?.cost != null
-			? t(again ? "digests.audio.recreateCost" : "digests.audio.createCost", {
+			? t("digests.audio.estimateCost", {
 					length,
 					cost: formatUsd(found.cost, locale),
 				})
-			: t(again ? "digests.audio.recreate" : "digests.audio.create", {
-					length,
-				});
+			: t("digests.audio.estimate", { length });
 
 	return (
 		<section className={styles.audio} aria-labelledby={`audio-${id}`}>
@@ -175,13 +174,19 @@ export function DigestAudio({ digest }: { digest: Digest }) {
 						</p>
 					)
 				) : (
-					<div ref={createBox}>
+					<div className={styles.ready} ref={createBox}>
 						<Button
-							isDisabled={!label || start.isPending}
+							isDisabled={!estimateLabel || start.isPending}
 							onPress={() => start.mutate()}
+							aria-describedby={estimateLabel ? estimateId : undefined}
 						>
-							{label ?? t("digests.audio.label")}
+							{t(again ? "digests.audio.recreate" : "digests.audio.create")}
 						</Button>
+						{estimateLabel && (
+							<span id={estimateId} className={styles.muted}>
+								{estimateLabel}
+							</span>
+						)}
 					</div>
 				))}
 			{audio.script && (

@@ -230,9 +230,12 @@ test("a source's digest is written from Digests, read, marked read and deleted",
 		"4 unread articles · 3 stories",
 	);
 	expect(sent.estimates.at(-1)).toBe("?view=source&id=1");
+	// Below one cent, the estimate beside the button says so.
+	const write = form.getByRole("button", { name: "Write digest" });
+	await expect(write).toHaveAccessibleDescription("Less than $0.01");
 	await expectAccessibleInBothSchemes(page, { screenshot: "digest-new" });
 
-	await form.getByRole("button", { name: /Write digest - ~\$0\.0012/ }).click();
+	await write.click();
 	await expect(page).toHaveURL("/digests/5");
 	expect(sent.writes).toEqual([{ view: "source", id: 1, confirmed: false }]);
 	const digest = page.getByRole("article", { name: "Le Monde" });
@@ -751,9 +754,13 @@ test("an audio digest is made, with its progress, a toast and the transcript", a
 	const sent = await serveAudio(page, DIGEST.audio, [making, MADE]);
 	await page.goto("/digests/5");
 	const audio = page.getByRole("region", { name: "Audio digest" });
-	await audio
-		.getByRole("button", { name: "Create audio digest · ~12 min - ~$0.03" })
-		.click();
+	// The button says its action; the estimate is beside it.
+	const create = audio.getByRole("button", { name: "Create audio digest" });
+	await expect(create).toHaveAccessibleDescription("About 12 min, $0.03");
+	await expectAccessibleInBothSchemes(page, {
+		screenshot: "digest-audio-offer",
+	});
+	await create.click();
 	const progress = audio.getByRole("progressbar", {
 		name: "Making the audio digest…",
 	});
@@ -795,7 +802,7 @@ test("a pruned audio digest keeps its transcript, with Re-create audio", async (
 	const audio = page.getByRole("region", { name: "Audio digest" });
 	await expect(audio.getByText(/Its audio file was deleted/)).toBeVisible();
 	await expect(
-		audio.getByRole("button", { name: "Re-create audio · ~12 min - ~$0.03" }),
+		audio.getByRole("button", { name: "Re-create audio" }),
 	).toBeVisible();
 	await audio.getByRole("button", { name: "Transcript" }).click();
 	await expect(audio.getByText("Le Parlement a voté")).toBeVisible();
@@ -825,7 +832,7 @@ test("a failed first audio keeps its transcript and offers Create again", async 
 	const audio = page.getByRole("region", { name: "Audio digest" });
 	await expect(
 		audio.getByRole("button", {
-			name: "Create audio digest · ~12 min - ~$0.03",
+			name: "Create audio digest",
 		}),
 	).toBeVisible();
 	await audio.getByRole("button", { name: "Transcript" }).click();

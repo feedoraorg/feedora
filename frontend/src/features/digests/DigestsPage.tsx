@@ -3,6 +3,7 @@ import {
 	type ReactNode,
 	type RefObject,
 	useEffect,
+	useId,
 	useLayoutEffect,
 	useRef,
 	useState,
@@ -512,6 +513,7 @@ function DigestForm({
 	const [asking, setAsking] = useState<SummarySize | null>(null);
 	// Back to Write digest once the button that had the focus is gone.
 	const actions = useRef<HTMLDivElement>(null);
+	const estimateId = useId();
 	const [refocus, setRefocus] = useState(false);
 	useEffect(() => {
 		if (!refocus || isStreaming) return;
@@ -538,6 +540,13 @@ function DigestForm({
 		onWrite(choice, confirmed, setAsking);
 	};
 	const found = estimate.data;
+	const cost = found?.stories && !isStreaming ? found.cost : null;
+	const estimateText =
+		cost === null
+			? null
+			: cost > 0 && cost < 0.01
+				? t("digests.estimateSmall", { cost: formatUsd(0.01, locale) })
+				: t("digests.estimate", { cost: formatUsd(cost, locale) });
 	return (
 		<>
 			<Select
@@ -605,6 +614,11 @@ function DigestForm({
 				</>
 			) : (
 				<div className={styles.dialogActions} ref={actions}>
+					{estimateText && (
+						<span id={estimateId} className={styles.estimate}>
+							{estimateText}
+						</span>
+					)}
 					{isStreaming ? (
 						<Button autoFocus onPress={stop}>
 							{t("digests.stop")}
@@ -616,10 +630,9 @@ function DigestForm({
 						variant="primary"
 						isDisabled={!found?.stories || isStreaming}
 						onPress={() => write(false)}
+						aria-describedby={estimateText ? estimateId : undefined}
 					>
-						{found?.cost != null
-							? t("digests.writeCost", { cost: formatUsd(found.cost, locale) })
-							: t("digests.write")}
+						{t("digests.write")}
 					</Button>
 				</div>
 			)}

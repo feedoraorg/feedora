@@ -46,21 +46,22 @@ export function monthName(month: string, locale: string): string {
 }
 
 /** An amount in USD, with a plain "$" (never "US$" or "$US") and the regional
-    number format: cents from one cent up, two significant digits below, since
-    one call often costs a fraction of a cent. */
+    number format, in cents: "less than $0.01" below one cent. */
 export function formatUsd(amount: number, locale: string): string {
-	const small = amount > 0 && amount < 0.01;
-	return new Intl.NumberFormat(locale, {
-		style: "currency",
-		currency: "USD",
-		currencyDisplay: "narrowSymbol",
-		...(small
-			? { maximumSignificantDigits: 2 }
-			: { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
-	}).format(amount);
+	const cents = (value: number) =>
+		new Intl.NumberFormat(locale, {
+			style: "currency",
+			currency: "USD",
+			currencyDisplay: "narrowSymbol",
+			minimumFractionDigits: 2,
+			maximumFractionDigits: 2,
+		}).format(value);
+	return amount > 0 && amount < 0.01
+		? t("usage.lessThan", { cost: cents(0.01) })
+		: cents(amount);
 }
 
-/** The estimated cost: unknown when no call had a price, at least the known
+/** The estimated cost, in lowercase to read inside a sentence too: unknown when no call had a price, at least the known
     part when some had none. */
 export function costLabel(
 	usage: Pick<ModelUsage, "calls" | "cost" | "uncosted_calls">,
@@ -69,7 +70,9 @@ export function costLabel(
 	if (usage.calls === 0) return formatUsd(0, locale);
 	if (usage.cost === null) return t("usage.unknown");
 	const cost = formatUsd(usage.cost, locale);
-	return usage.uncosted_calls > 0 ? t("usage.atLeast", { cost }) : cost;
+	if (usage.uncosted_calls === 0) return cost;
+	// "At least less than $0.01" says nothing: the known part rounds to nothing.
+	return usage.cost < 0.01 ? t("usage.unknown") : t("usage.atLeast", { cost });
 }
 
 export type Counts = Omit<ModelUsage, "kind">;

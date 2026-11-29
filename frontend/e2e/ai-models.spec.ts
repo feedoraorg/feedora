@@ -615,7 +615,7 @@ test("Speech takes a model, a voice and a price per character, with a Preview", 
 		"Your AI provider refused the API key",
 	);
 	await preview.click();
-	await expect(speech.getByRole("status")).toContainText("about $0.002");
+	await expect(speech.getByRole("status")).toContainText("less than $0.01");
 	expect(previews).toBe(2);
 
 	await speech
@@ -947,9 +947,9 @@ test("the usage table shows a month by model setting, as an estimate", async ({
 	const october = group.getByRole("table", { name: "October 2026" });
 	await expect(october.getByRole("row")).toHaveText([
 		"FeatureCallsEstimated costInput tokensOutput tokens",
-		"Text generation31$0.0042152,00012,400",
-		"Chat2Unknown9,000800",
-		"Total33At least $0.0042161,00013,200",
+		"Text generation31less than $0.01152,00012,400",
+		"Chat2unknown9,000800",
+		"Total33unknown161,00013,200",
 	]);
 	await expectAccessibleInBothSchemes(page, { screenshot: "usage" });
 });

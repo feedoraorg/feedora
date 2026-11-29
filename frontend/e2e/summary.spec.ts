@@ -446,13 +446,13 @@ test("a big article asks first, with its size, then runs or is left", async ({
 	const card = reader(page).getByRole("region", { name: "Summary" });
 	await expect(
 		card.getByText(
-			"This article is long: about 120,000 tokens - $0.12. Summarize it?",
+			"This article is long: about 120,000 tokens, $0.12. Summarize it?",
 		),
 	).toBeVisible();
 	await expectAccessibleInBothSchemes(page, { screenshot: "summary-asks" });
 	await card.getByRole("button", { name: "Summarize" }).click();
 	await expect(card.getByRole("listitem")).toHaveText(SUMMARY.points);
-	await expect(card.getByText("Used 120,000 tokens - $0.12")).toBeVisible();
+	await expect(card.getByText("Used 120,000 tokens, $0.12")).toBeVisible();
 	expect(bodies).toEqual([null, { confirmed: true }]);
 	// Asked again, Not now leaves the stored summary as it was.
 	await card.getByRole("button", { name: "Regenerate summary" }).click();
