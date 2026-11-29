@@ -13,11 +13,9 @@ import { useEscape, useListLayout } from "../../app/listLayout";
 import { goBack, type ListRoute, navigate } from "../../app/router";
 import { viewName } from "../../app/title";
 import type { Item, StateChange } from "../../lib/apiTypes";
-import { plural, t } from "../../lib/i18n";
-import { scrollToTop } from "../../lib/scroll";
+import { t } from "../../lib/i18n";
 import { useShortcut } from "../../lib/shortcuts";
 import { Bar } from "../../ui/Bar";
-import { PlainButton } from "../../ui/Button";
 import { IconButton, IconLink, IconToggle } from "../../ui/IconButton";
 import {
 	ArrowLeftIcon,
@@ -26,9 +24,7 @@ import {
 	EllipsisIcon,
 	ExternalLinkIcon,
 	HeadphonesIcon,
-	MaximizeIcon,
 	MessageIcon,
-	MinimizeIcon,
 	SparklesIcon,
 	StarIcon,
 	ThumbsDownIcon,
@@ -45,6 +41,7 @@ import { useSavedSearches } from "../search/savedSearches";
 import { useSources } from "../sources/useSources";
 import { useStatus } from "../status/useStatus";
 import { useTopics } from "../topics/topics";
+import { BarMiddle, FocusButton, UnreadLeft } from "./BarMiddle";
 import { copyText } from "./clipboard";
 import { copyMarkdown } from "./copyMarkdown";
 import type { PullTarget } from "./pull";
@@ -110,18 +107,10 @@ export function ArticleToolbar({
 					onPress={back}
 				/>
 			)}
-			{focus && (
-				<IconButton
-					label={t(focus.isFocused ? "reader.leaveFocus" : "reader.focus")}
-					icon={focus.isFocused ? <MinimizeIcon /> : <MaximizeIcon />}
-					shortcut="focus"
-					onPress={focus.toggle}
-					data-focus-mode=""
-				/>
-			)}
+			{focus && <FocusButton focus={focus} />}
 			<StepButton step="previous" steps={steps} />
 			<StepButton step="next" steps={steps} />
-			<BarMiddle item={item} route={route} pane={pane} />
+			<ArticleBarMiddle item={item} route={route} pane={pane} />
 			<StateButtons item={item} {...actions} isFolded={isNarrow} />
 			<EndButtons
 				item={item}
@@ -159,9 +148,8 @@ function useNarrow(bar: RefObject<HTMLElement | null>): boolean {
 }
 
 /** "12 left": the unread articles left in the view, in the bar's title
-    area. It follows each change of state and the status poll, quietly:
-    opening the next article already announces its title. */
-function UnreadLeft({ route }: { route: ListRoute }) {
+    area. It follows each change of state and the status poll. */
+function ViewLeft({ route }: { route: ListRoute }) {
 	const left = unreadLeft(route, useStatus().data);
 	const view = viewName(
 		route,
@@ -170,41 +158,22 @@ function UnreadLeft({ route }: { route: ListRoute }) {
 		useTopics().data,
 	);
 	if (left === null || view === null) return null;
-	const label =
-		left === 0
-			? t("reader.left.label.none", { view })
-			: plural("reader.left.label", left, { view });
-	return (
-		<span className={styles.left}>
-			<span aria-hidden="true">
-				{left === 0 ? t("reader.left.none") : plural("reader.left", left)}
-			</span>
-			<span className={styles.hiddenLabel}>{label}</span>
-		</span>
-	);
+	return <UnreadLeft left={left} view={view} />;
 }
 
-/** The bar's title area: "12 left", and in its place the article's title
-    once its own one scrolls under the bar; pressing it scrolls back to the
-    top (Reader.module.css). */
-function BarMiddle({
+/** The bar's title area: "12 left", then the article's title. */
+function ArticleBarMiddle({
 	item,
 	route,
 	pane,
 }: ToolbarProps & { route: ListRoute; pane: RefObject<HTMLElement | null> }) {
 	return (
-		<span className={styles.barMiddle}>
-			<UnreadLeft route={route} />
-			<PlainButton
-				className={styles.barTitle}
-				aria-label={t("reader.toTop", { title: item.title })}
-				onPress={() => scrollToTop(pane.current)}
-			>
-				<span lang={item.lang ?? undefined} dir="auto">
-					{item.title}
-				</span>
-			</PlainButton>
-		</span>
+		<BarMiddle
+			left={<ViewLeft route={route} />}
+			title={item.title}
+			lang={item.lang ?? undefined}
+			pane={pane}
+		/>
 	);
 }
 
@@ -228,7 +197,7 @@ export function PhoneTopBar({
 				icon={<ArrowLeftIcon />}
 				onPress={() => goBack({ ...route, itemId: null })}
 			/>
-			<BarMiddle item={item} route={route} pane={pane} />
+			<ArticleBarMiddle item={item} route={route} pane={pane} />
 			<EndButtons
 				item={item}
 				close={() => goBack({ ...route, itemId: null })}

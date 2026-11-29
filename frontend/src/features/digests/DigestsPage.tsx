@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
 	type ReactNode,
+	type RefObject,
 	useEffect,
 	useLayoutEffect,
 	useRef,
@@ -8,6 +9,7 @@ import {
 } from "react";
 import { useLocale } from "react-aria-components";
 import { flushSync } from "react-dom";
+import type { FocusMode } from "../../app/focusMode";
 import { goBack, keepScroll, keptScroll, navigate } from "../../app/router";
 import { ApiError, api } from "../../lib/api";
 import type { Digest, DigestRow } from "../../lib/apiTypes";
@@ -36,6 +38,7 @@ import { ITEM_KEY, ITEMS_KEY, patchItems } from "../list/items";
 import { canListen, listenTo } from "../listen/start";
 import { closePlayer, usePlaying } from "../player/player";
 import { clearPosition } from "../player/position";
+import { BarMiddle, FocusButton, UnreadLeft } from "../reader/BarMiddle";
 import reader from "../reader/Reader.module.css";
 import { RenderedMarkdown } from "../reader/RenderedMarkdown";
 import { useSavedSearches } from "../search/savedSearches";
@@ -90,6 +93,8 @@ export type DigestsPageProps = {
 	/** Whether a digest is being written into the reader pane, which a phone
 	    then shows. */
 	onWriting?: (isWriting: boolean) => void;
+	/** Focus, while a digest is open on a wide screen (product §5). */
+	focus?: FocusMode | null;
 };
 
 export function DigestsPage({
@@ -100,6 +105,7 @@ export function DigestsPage({
 	listClassName,
 	readerClassName,
 	onWriting,
+	focus = null,
 }: DigestsPageProps) {
 	const queryClient = useQueryClient();
 	const [isNew, setNew] = useState(false);
@@ -146,6 +152,7 @@ export function DigestsPage({
 		else if (shown.current !== null) navigate(HOME);
 	};
 	const listPane = useRef<HTMLElement>(null);
+	const readerPane = useRef<HTMLElement>(null);
 	const run = stream.run;
 	const hasText = run?.status === "streaming" && run.text !== "";
 	useEffect(() => {
@@ -236,18 +243,32 @@ export function DigestsPage({
 				<DigestList id={id} writing={stream.isStreaming ? writing : null} />
 				{backToTop}
 			</section>
-			<section className={readerClassName} aria-label={t("digests.pane")}>
+			<section
+				ref={readerPane}
+				className={`${readerClassName ?? ""} ${reader.pane}`}
+				aria-label={t("digests.pane")}
+				data-pane="reader"
+			>
 				{id !== null ? (
-					<DigestView key={id} id={id} backToTop={backToTop} />
+					<DigestView
+						key={id}
+						id={id}
+						pane={readerPane}
+						focus={focus}
+						backToTop={backToTop}
+					/>
 				) : writing && run ? (
-					<WritingView choice={writing} run={run} onStop={stop} />
+					<WritingView
+						choice={writing}
+						run={run}
+						pane={readerPane}
+						onStop={stop}
+					/>
 				) : (
-					<>
-						<Bar />
-						<p className={`${reader.content} ${reader.empty}`}>
-							{t("digests.select")}
-						</p>
-					</>
+					// As the article reader's, with no bar.
+					<p className={`${reader.content} ${reader.empty}`}>
+						{t("digests.select")}
+					</p>
 				)}
 			</section>
 			<Dialog title={t("digests.new")} isOpen={isNew} onOpenChange={setNew}>
@@ -336,18 +357,23 @@ function useScope(choice: FormChoice): Pick<DigestRow, "scope"> {
 function WritingView({
 	choice,
 	run,
+	pane,
 	onStop,
 }: {
 	choice: FormChoice;
 	run: StreamRun;
+	pane: RefObject<HTMLElement | null>;
 	onStop: () => void;
 }) {
 	const scope = useScope(choice);
 	return (
 		<>
-			<Bar label={t("reader.toolbar")}>
+			<Bar label={t("reader.toolbar")} className={reader.paneToolbar}>
+				<BarMiddle left={null} title={scopeLabel(scope)} pane={pane} />
 				{run.status === "streaming" && (
-					<Button onPress={onStop}>{t("digests.stop")}</Button>
+					<span className={reader.toolbarEnd}>
+						<Button onPress={onStop}>{t("digests.stop")}</Button>
+					</span>
 				)}
 			</Bar>
 			<article className={reader.article} aria-label={scopeLabel(scope)}>
@@ -619,7 +645,20 @@ function meta(digest: DigestRow, timeZone: string, locale: string): string {
 	)}`;
 }
 
-function DigestView({ id, backToTop }: { id: number; backToTop: ReactNode }) {
+/** An open digest, its bar laid out as the article reader's (product §5,
+    Bars): Back on a phone or Focus, the title area ("12 left", then the
+    digest's title), Mark these N as read, Listen and ⋯. */
+function DigestView({
+	id,
+	pane,
+	focus,
+	backToTop,
+}: {
+	id: number;
+	pane: RefObject<HTMLElement | null>;
+	focus: FocusMode | null;
+	backToTop: ReactNode;
+}) {
 	const queryClient = useQueryClient();
 	const { locale } = useLocale();
 	const timeZone = useStatus().data?.time_zone ?? "UTC";
@@ -697,9 +736,13 @@ function DigestView({ id, backToTop }: { id: number; backToTop: ReactNode }) {
 	}, [hasText]);
 	const unread = data?.unread ?? 0;
 	const markLabel = plural("digests.markRead", unread);
+	const title = data ? scopeLabel(data) : "";
 	return (
 		<>
-			<Bar label={t("reader.toolbar")}>
+			<Bar
+				label={t("reader.toolbar")}
+				className={isPhone ? undefined : reader.paneToolbar}
+			>
 				{isPhone && (
 					<IconButton
 						label={t("digests.all")}
@@ -707,39 +750,50 @@ function DigestView({ id, backToTop }: { id: number; backToTop: ReactNode }) {
 						onPress={() => goBack(HOME)}
 					/>
 				)}
-				{data && canListen() && (
-					<IconButton
-						label={t("listen.start")}
-						icon={<HeadphonesIcon />}
-						onPress={() =>
-							listenTo({
-								key: `digest-${data.id}`,
-								title: scopeLabel(data),
-								href: `/digests/${data.id}`,
-							})
-						}
-					/>
-				)}
+				{focus && <FocusButton focus={focus} />}
+				<BarMiddle
+					left={data && <UnreadLeft left={unread} view={title} />}
+					title={title}
+					pane={pane}
+				/>
 				{unread > 0 && (
-					<IconButton
-						label={markLabel}
-						icon={<CheckCheckIcon />}
-						isDisabled={markRead.isPending}
-						onPress={() => markRead.mutate()}
-					/>
+					<span className={reader.group}>
+						<IconButton
+							label={markLabel}
+							icon={<CheckCheckIcon />}
+							isDisabled={markRead.isPending}
+							onPress={() => markRead.mutate()}
+						/>
+					</span>
 				)}
-				<span className={styles.grow} />
-				<MenuTrigger>
-					<IconButton
-						ref={more}
-						label={t("reader.more")}
-						icon={<EllipsisIcon />}
-						isDisabled={!data}
-					/>
-					<Menu onAction={() => setDeleting(true)}>
-						<MenuItem id="delete">{t("digests.delete")}</MenuItem>
-					</Menu>
-				</MenuTrigger>
+				{data && canListen() && (
+					<span className={reader.group}>
+						<IconButton
+							label={t("listen.start")}
+							icon={<HeadphonesIcon />}
+							onPress={() =>
+								listenTo({
+									key: `digest-${data.id}`,
+									title,
+									href: `/digests/${data.id}`,
+								})
+							}
+						/>
+					</span>
+				)}
+				<span className={reader.toolbarEnd}>
+					<MenuTrigger>
+						<IconButton
+							ref={more}
+							label={t("reader.more")}
+							icon={<EllipsisIcon />}
+							isDisabled={!data}
+						/>
+						<Menu onAction={() => setDeleting(true)}>
+							<MenuItem id="delete">{t("digests.delete")}</MenuItem>
+						</Menu>
+					</MenuTrigger>
+				</span>
 			</Bar>
 			{digest.isError && (
 				<p role="alert" className={`${reader.content} ${reader.empty}`}>

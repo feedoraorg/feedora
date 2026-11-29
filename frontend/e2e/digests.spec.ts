@@ -331,7 +331,10 @@ test("Back to the top shows in an open digest scrolled back up", async ({
 	expect(
 		await pane.evaluate((e) => e.scrollHeight / e.clientHeight),
 	).toBeGreaterThan(3.5);
-	const toTop = pane.getByRole("button", { name: "Back to the top" });
+	const toTop = pane.getByRole("button", {
+		name: "Back to the top",
+		exact: true,
+	});
 	await scroll(3);
 	await expect(toTop).toBeHidden();
 	await scroll(2.6);
@@ -578,6 +581,87 @@ test("the toolbar's Mark these as read gives the focus to ⋯", async ({
 	await expect(
 		toolbar.getByRole("button", { name: "More actions" }),
 	).toBeFocused();
+});
+
+test("an open digest's bar is laid out as the reader's", async ({
+	page,
+	isMobile,
+}) => {
+	await serve(page);
+	await page.goto("/digests/5");
+	const pane = page.getByRole("region", { name: "Digest", exact: true });
+	const bar = pane.getByRole("toolbar", { name: "Article actions" });
+	// Back on a phone, Focus beside the list, where the reader has them; ⋯
+	// last, both 8 px from the bar's edges.
+	const first = bar.getByRole("button", {
+		name: isMobile ? "All digests" : "Focus",
+	});
+	const last = bar.getByRole("button", { name: "More actions" });
+	await expect(first).toBeVisible();
+	const [b, f, l] = await Promise.all(
+		[bar, first, last].map((locator) => locator.boundingBox()),
+	);
+	if (!b || !f || !l) throw new Error("not laid out");
+	expect(f.x - b.x).toBe(8);
+	expect(b.x + b.width - (l.x + l.width)).toBe(8);
+	expect(b.height).toBe(52);
+	// The title area counts the digest's unread articles, then Mark these
+	// as read and Listen, in the reader's order of state then AI.
+	await expect(bar.getByText("2 left", { exact: true })).toBeVisible();
+	const mark = bar.getByRole("button", {
+		name: "Mark these 2 articles as read",
+	});
+	const listen = bar.getByRole("button", { name: "Listen" });
+	const [m, n] = await Promise.all([mark.boundingBox(), listen.boundingBox()]);
+	if (!m || !n) throw new Error("not laid out");
+	expect(m.x).toBeLessThan(n.x);
+	expect(n.x).toBeLessThan(l.x);
+	await mark.click();
+	await expect(bar.getByText("All read", { exact: true })).toBeVisible();
+});
+
+test("an open digest's bar shows its title once it scrolls away", async ({
+	page,
+}) => {
+	await serve(page);
+	await page.route("/api/digests/5", (route) =>
+		route.fulfill({ json: { ...DIGEST, text: TEXT.repeat(8) } }),
+	);
+	await page.goto("/digests/5");
+	const pane = page.getByRole("region", { name: "Digest", exact: true });
+	const toTop = pane
+		.getByRole("toolbar", { name: "Article actions" })
+		.getByRole("button", { name: "Le Monde, back to the top" });
+	await expect(pane.getByRole("heading", { level: 2 })).toBeVisible();
+	await expect(toTop).toBeHidden();
+	await pane.evaluate((element) => element.scrollTo(0, 400));
+	await expect(toTop).toBeVisible();
+	await toTop.click();
+	await expect.poll(() => pane.evaluate((e) => e.scrollTop)).toBe(0);
+	await expect(toTop).toBeHidden();
+});
+
+test("Focus shows an open digest alone", async ({ page, isMobile }) => {
+	test.skip(isMobile, "the phone shows one pane at a time");
+	await page.setViewportSize({ width: 1280, height: 800 });
+	await serve(page);
+	await page.goto("/digests/5");
+	const list = page.getByRole("region", { name: "Digests" });
+	const pane = page.getByRole("region", { name: "Digest", exact: true });
+	const nav = page.getByRole("navigation", { name: "Sources and views" });
+	await expect(list).toBeVisible();
+	await pane.getByRole("button", { name: "Focus" }).click();
+	await expect(list).toBeHidden();
+	await expect(nav).toBeHidden();
+	expect((await pane.boundingBox())?.width).toBe(1280);
+	await page.keyboard.press("Escape");
+	await expect(list).toBeVisible();
+	await expect(pane.getByRole("button", { name: "Focus" })).toBeFocused();
+	// With no digest open, the list always shows.
+	await page.keyboard.press("f");
+	await expect(list).toBeHidden();
+	await page.goto("/digests");
+	await expect(list).toBeVisible();
 });
 
 test("a remembered source that no longer exists falls back to the Stream", async ({

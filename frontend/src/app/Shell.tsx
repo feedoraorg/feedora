@@ -216,8 +216,10 @@ function Panes({ route }: { route: Route }) {
 	const sidebar = useSidebar(routeUrl(route));
 	// Back closes the drawer, as phone apps do (product.md, Back).
 	useBackWhileOpen(sidebar.isDrawerOpen, () => sidebar.setDrawerOpen(false));
+	// An open article, or an open digest (product §5).
 	const focus = useFocusMode(
-		"itemId" in paneRoute && paneRoute.itemId !== null,
+		("itemId" in paneRoute && paneRoute.itemId !== null) ||
+			(route.view === "digests" && route.id !== null),
 	);
 	const isFocused = focus?.isFocused ?? false;
 	const isListLayout = useListLayout();
@@ -355,6 +357,7 @@ function Panes({ route }: { route: Route }) {
 			<main
 				className={route.view === "pick" ? styles.page : styles.panes}
 				data-reader={id === null && !isWriting ? "closed" : "open"}
+				data-focus={isFocused || undefined}
 			>
 				<Suspense
 					fallback={
@@ -371,6 +374,7 @@ function Panes({ route }: { route: Route }) {
 						listClassName={styles.list}
 						readerClassName={styles.reader}
 						onWriting={setWriting}
+						focus={focus}
 					/>
 				</Suspense>
 			</main>
