@@ -7,9 +7,11 @@ on:
     branches: [main]
 
 # A new push cancels the run before it, on main too: the newest commit holds
-# every change merged before it, and each was tested on its PR.
+# every change merged before it, and each was tested on its PR. A draft's runs,
+# which run no jobs, have a group of their own: a push made as the PR is marked
+# ready would otherwise cancel the ready run.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.ref }}${{ github.event.pull_request.draft && '-draft' || '' }}
   cancel-in-progress: true
 
 permissions:
