@@ -104,7 +104,7 @@ docker exec -it feedora feedora ranking-quality
 
 ### Signed-in browser
 
-Some sites show their pages only to signed-in readers (Reddit, X), or build them in the browser. An optional second container, a Chromium that Feedora drives, reads them. To add it, uncomment the `browser` service and the `browser` volume in the repository's `compose.yaml`, or add them to yours:
+Some sites refuse feed readers or build their pages in the browser (Reddit), and some show their pages only to signed-in readers (X). An optional second container, a Chromium that Feedora drives, reads them. To add it, uncomment the `browser` service and the `browser` volume in the repository's `compose.yaml`, or add them to yours:
 
 ```yaml
 services:
@@ -123,7 +123,7 @@ volumes:
 
 Then run `docker compose up -d` again. Nothing else needs to be set: Feedora finds it at `http://browser:4444` on the compose network, and neither of its ports is published. `FEEDORA_BROWSER_URL` points Feedora at another address.
 
-Once it answers, Settings > Sources & filters > Signed-in browser opens a site in the browser's window, inside Feedora, to sign in there as on any site; press Done when signed in. The browser keeps the sign-ins in its `browser` volume; Feedora never sees or stores a password or a cookie. **Find articles with AI** then offers **Analyze with the browser** for a page that asks to sign in, and such a source is read through the browser at most once an hour. When a site signs you out, its sources say "Signed out: sign in again".
+Once it answers, Settings > Sources & filters > Signed-in browser opens a site in the browser's window, inside Feedora, to sign in there as on any site; press Done when signed in. A sign-in is needed only for what an account alone sees, such as Reddit's home page or X; a public subreddit is read without one. The browser keeps the sign-ins in its `browser` volume; Feedora never sees or stores a password or a cookie. Add source then offers **Analyze with the browser** for a page that refuses feed readers, builds its list by script or asks to sign in, and such a source is read through the browser at most once an hour. When a site signs you out, its sources say "Signed out: sign in again".
 
 - **Chromium's sandbox:** the block runs Chromium without its own sandbox, inside the container. To keep the sandbox, uncomment `security_opt` too, and save [`chromium.json`](chromium.json) from this repository beside `compose.yaml`.
 - **What it costs:** about 180 MB of memory at rest and up to about 1 GB while it reads a page such as Reddit's, on an Intel N150; about 1 GB of disk for its image. The block caps it at 2.5 GB.

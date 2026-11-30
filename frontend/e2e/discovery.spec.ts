@@ -407,6 +407,13 @@ test("a site that refuses Feedora is analyzed with the browser at once", async (
 	await expect(steps.getByRole("listitem").nth(1)).toContainText(
 		"Feedora can't read this page by itself.",
 	);
+	// A site that refuses feed readers needs the browser, not a sign-in.
+	await expect(steps.getByRole("listitem").nth(2)).toContainText(
+		"for a page that refuses feed readers",
+	);
+	await expect(steps.getByRole("listitem").nth(2)).toContainText(
+		"Sign in first only if the page shows its articles to an account alone.",
+	);
 	await expect(
 		dialog.getByRole("button", { name: "Find articles with AI" }),
 	).toHaveCount(0);
