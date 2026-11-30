@@ -4,7 +4,7 @@ import { showToast } from "../../ui/toasts";
 import { copyText } from "../reader/clipboard";
 import { Group, Row } from "../settings/Rows";
 import styles from "../settings/Settings.module.css";
-import { useListFeedChanges, useListFeeds } from "./listFeeds";
+import { feedAddress, useListFeedChanges, useListFeeds } from "./listFeeds";
 
 /** Settings › Account › Published feeds: every list published as a feed, to
     copy its address or turn it off (product §13). */
@@ -26,7 +26,9 @@ export function PublishedFeeds() {
 							<div className={styles.buttons}>
 								<Button
 									aria-describedby={labels["aria-labelledby"]}
-									onPress={() => void copyText(feed.url, t("listFeed.copied"))}
+									onPress={() =>
+										void copyText(feedAddress(feed.url), t("listFeed.copied"))
+									}
 								>
 									{t("listFeed.copyAddress")}
 								</Button>

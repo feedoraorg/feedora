@@ -52,7 +52,8 @@ async function serveFeeds(page: Page, feeds: ListFeed[] = []) {
 	);
 	const sent: string[] = [];
 	let address = 0;
-	const url = () => `https://feedora.example.com/feeds/token${++address}`;
+	// Relative, as without FEEDORA_PUBLIC_URL: the app writes the origin.
+	const url = () => `/feeds/token${++address}`;
 	await page.route("/api/list-feeds", (route) => {
 		const request = route.request();
 		if (request.method() === "GET") return route.fulfill({ json: feeds });
@@ -104,7 +105,7 @@ test("Starred is published, its address copied and turned off from its menu", as
 	await expect(dialog.getByRole("textbox")).toHaveCount(0);
 	await publish.press("Space");
 	const address = dialog.getByRole("textbox", { name: "Address" });
-	await expect(address).toHaveValue("https://feedora.example.com/feeds/token1");
+	await expect(address).toHaveValue(new URL("/feeds/token1", page.url()).href);
 	await expect(address).toHaveAttribute("readonly");
 	await expect(dialog).toContainText(
 		"Anyone with this address can read this list.",
@@ -114,7 +115,7 @@ test("Starred is published, its address copied and turned off from its menu", as
 	await dialog.getByRole("button", { name: "Copy", exact: true }).click();
 	await expect(page.getByText("Address copied")).toBeVisible();
 	expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
-		"https://feedora.example.com/feeds/token1",
+		new URL("/feeds/token1", page.url()).href,
 	);
 	await publish.press("Space");
 	await expect(publish).not.toBeChecked();
@@ -133,9 +134,9 @@ test("a saved search's feed gets a new address", async ({ page }) => {
 		.getByRole("switch", { name: "Publish as a feed" })
 		.press("Space");
 	const address = dialog.getByRole("textbox", { name: "Address" });
-	await expect(address).toHaveValue("https://feedora.example.com/feeds/token1");
+	await expect(address).toHaveValue(new URL("/feeds/token1", page.url()).href);
 	await dialog.getByRole("button", { name: "New address" }).click();
-	await expect(address).toHaveValue("https://feedora.example.com/feeds/token2");
+	await expect(address).toHaveValue(new URL("/feeds/token2", page.url()).href);
 	await expect(
 		page.getByText("The old address no longer works."),
 	).toBeVisible();
@@ -163,7 +164,7 @@ test("a source read from a page is published; one with a feed is not", async ({
 		.getByRole("switch", { name: "Publish as a feed" })
 		.press("Space");
 	await expect(dialog.getByRole("textbox", { name: "Address" })).toHaveValue(
-		"https://feedora.example.com/feeds/token1",
+		new URL("/feeds/token1", page.url()).href,
 	);
 	expect(sent).toEqual([`publish source ${WEB.id}`]);
 	await dialog.getByRole("button", { name: "Done" }).click();

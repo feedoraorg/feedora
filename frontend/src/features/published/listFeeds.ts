@@ -22,6 +22,13 @@ export function feedOf(
 	);
 }
 
+/** The address to give a feed reader. The server gives it relative unless
+    FEEDORA_PUBLIC_URL is set: TLS ends at the reverse proxy, out of its
+    sight, while the browser knows the scheme and host it uses. */
+export function feedAddress(url: string, origin = location.origin): string {
+	return new URL(url, origin).href;
+}
+
 /** Publish a list, give its feed a new address, or turn it off; each then
     reads the feeds again. */
 export function useListFeedChanges() {

@@ -40,7 +40,8 @@ class ListFeed(BaseModel):
     # The topic's, saved search's or source's name; null for Starred, which
     # the interface names.
     name: str | None
-    # The feed's address, to give a feed reader.
+    # The feed's address, to give a feed reader: relative, unless
+    # FEEDORA_PUBLIC_URL is set; the app resolves it against its origin.
     url: str
 
 
@@ -139,22 +140,14 @@ def new_token() -> str:
 
 
 def base_url(request: Request) -> str:
-    """Where Feedora is reached: FEEDORA_PUBLIC_URL, else the request's scheme
-    and Host.
+    """What Feedora's addresses start with: FEEDORA_PUBLIC_URL, else nothing,
+    so they are relative.
 
-    TLS ends at the reverse proxy, so the scheme is the one its first
-    `X-Forwarded-Proto` names, when that is `https` or `http`. Only links
-    written out read it: a forged value spoils only its own response's links.
+    TLS ends at the reverse proxy, which may not say so: the app resolves an
+    address against its own origin, and a feed reader against the address it
+    fetched, each with the scheme it really uses.
     """
-    public = request.app.state.config.public_url
-    if public:
-        return public
-    base = request.base_url
-    forwarded = request.headers.get("x-forwarded-proto", "")
-    scheme = forwarded.split(",")[0].strip().lower()
-    if scheme in ("https", "http"):
-        base = base.replace(scheme=scheme)
-    return str(base).rstrip("/")
+    return request.app.state.config.public_url or ""
 
 
 def feed_url(base: str, token: str) -> str:

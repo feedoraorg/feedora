@@ -76,7 +76,8 @@ async def feed(
     if found is None:
         raise _not_found()
     base = base_url(request)
-    body = document(found, base, feed_url(base, token))
+    host = urlsplit(base).hostname if base else request.url.hostname
+    body = document(found, base, host or "localhost", feed_url(base, token))
     etag = '"' + hashlib.sha256(body).hexdigest()[:32] + '"'
     headers = {"ETag": etag, "Cache-Control": CACHE, "X-Robots-Tag": "noindex"}
     if if_none_match and etag in _tags(if_none_match):
@@ -126,10 +127,10 @@ def _read(db: sqlite3.Connection, token: str) -> Feed | None:
     return Feed(feed_id, name, path, created_at, entries)
 
 
-def document(feed: Feed, base: str, self_url: str) -> bytes:
-    """The Atom document. Built only from the feed, so the same feed gives the
-    same bytes, which the ETag hashes."""
-    host = urlsplit(base).hostname
+def document(feed: Feed, base: str, host: str, self_url: str) -> bytes:
+    """The Atom document, its links on `base` (empty: relative, resolved
+    against the address the reader fetched) and its id on `host`. Built only
+    from these, so the same feed gives the same bytes, which the ETag hashes."""
     root = ET.Element("feed", xmlns=ATOM)
     # With its creation time: a feed turned off and on again may get the id
     # of another that was deleted.

@@ -449,32 +449,45 @@ def test_deleting_the_source_deletes_its_feed(run, asgi_get, app):
 
 
 @pytest.mark.parametrize(
-    ("proto", "scheme"),
+    "proto",
     [
-        ({"x-forwarded-proto": "https"}, "https"),  # TLS ends at the reverse proxy
-        ({"x-forwarded-proto": "HTTPS, http"}, "https"),  # proxies one behind another
-        ({}, "http"),
-        ({"x-forwarded-proto": "javascript"}, "http"),  # anything else is ignored
+        {},
+        # A proxy header names no scheme Feedora writes: there is none to name.
+        {"x-forwarded-proto": "https"},
     ],
 )
-def test_without_a_public_url_addresses_take_the_proxys_scheme(
-    tmp_path, sign_in, asgi_get, proto, scheme
+def test_without_a_public_url_addresses_are_relative(
+    tmp_path, sign_in, asgi_get, proto
 ):
+    """TLS ends at the reverse proxy, which may not say so: the app writes the
+    address from the browser's own origin, and a feed reader resolves the
+    feed's links against the address it fetched."""
     app = create_app(load_config({"FEEDORA_DATA_DIR": str(tmp_path)}))
 
-    async def body(headers):
+    async def body(db, headers):
+        source = add_source(db)
+        set_state(db, item := add_item(db, source, 1), starred_at=NOW)
         feed = await publish(app, asgi_get, {**headers, **proto}, view="starred")
-        token = feed["url"].rpartition("/")[2]
-        reply = await asgi_get(app, f"/feeds/{token}", proto)
+        reply = await asgi_get(app, feed["url"], proto)
         root = ET.fromstring(reply.body)
-        links = {link.get("rel"): link.get("href") for link in root.iter(f"{A}link")}
-        return feed["url"], token, links
+        links = {
+            (parent.tag, link.get("rel")): link.get("href")
+            for parent in (root, one(root, f"{A}entry"))
+            for link in parent.findall(f"{A}link")
+        }
+        return feed["url"], root.findtext(f"{A}id"), links, item
 
     async def started():
         async with app.router.lifespan_context(app):
-            return await body(sign_in(app))
+            return await body(app.state.db.writer, sign_in(app))
 
-    url, token, links = asyncio.run(started())
-    base = f"{scheme}://feedora.example.com"
-    assert url == f"{base}/feeds/{token}"
-    assert links == {"self": url, "alternate": f"{base}/starred"}
+    url, feed_id, links, item = asyncio.run(started())
+    assert url.startswith("/feeds/")
+    assert links == {
+        (f"{A}feed", "self"): url,
+        (f"{A}feed", "alternate"): "/starred",
+        (f"{A}entry", "alternate"): "https://example.com/1",
+        (f"{A}entry", "related"): f"/starred/item/{item}",
+    }
+    # The id names the request's Host, as it did before: it never changes.
+    assert feed_id.startswith("tag:feedora.example.com,2026:feed/")

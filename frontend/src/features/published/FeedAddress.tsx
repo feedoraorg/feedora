@@ -6,7 +6,12 @@ import { Switch } from "../../ui/Switch";
 import { TextField } from "../../ui/TextField";
 import { showToast } from "../../ui/toasts";
 import { copyText } from "../reader/clipboard";
-import { feedOf, useListFeedChanges, useListFeeds } from "./listFeeds";
+import {
+	feedAddress,
+	feedOf,
+	useListFeedChanges,
+	useListFeeds,
+} from "./listFeeds";
 
 /** The Feed address dialog's content: the Publish as a feed switch, then the
     address, Copy and New address (product §13). */
@@ -40,7 +45,7 @@ export function FeedAddress({
 				<TextField
 					label={t("listFeed.address")}
 					description={t("listFeed.warning")}
-					value={feed.url}
+					value={feedAddress(feed.url)}
 					isReadOnly
 				/>
 			)}
@@ -62,7 +67,9 @@ export function FeedAddress({
 				{feed && (
 					<Button
 						variant="primary"
-						onPress={() => void copyText(feed.url, t("listFeed.copied"))}
+						onPress={() =>
+							void copyText(feedAddress(feed.url), t("listFeed.copied"))
+						}
 					>
 						{t("listFeed.copy")}
 					</Button>
