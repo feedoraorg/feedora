@@ -65,6 +65,7 @@ from feedora.core.jobs import Pass
 from feedora.core.threads import on_parsing_thread
 from feedora.items.access import Blocked, answer_blocked, declared_paywall
 from feedora.items.embeds import MAX_PAGE_ELEMENTS, prepare
+from feedora.items.fences import code_fences
 from feedora.items.query import fold
 from feedora.items.storage import compress, decompress, merge_item, primary_subtag
 from feedora.items.urls import url_key
@@ -156,7 +157,7 @@ def _markdown(tree: HtmlElement, url: str, fragment: bool) -> str | None:
         favor_recall=fragment,
         config=_FRAGMENT_CONFIG if fragment else _PAGE_CONFIG,
     )
-    return embeds.restore(text).strip() or None if text else None
+    return embeds.restore(code_fences(text)).strip() or None if text else None
 
 
 @dataclass(frozen=True)
