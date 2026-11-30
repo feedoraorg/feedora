@@ -205,6 +205,9 @@ def test_one_page_at_a_time_shows_the_screen(app, relay):
     assert again["type"] == "websocket.accept"
 
 
+# Its limit runs from the moment the window shows, before the view opens: with
+# other tests on the same cores, a short one can end before the view greets.
+@pytest.mark.timing
 def test_the_view_closes_at_the_sign_ins_limit(app, relay):
     async def body(headers, vnc):
         socket = Socket(app, headers)
@@ -214,7 +217,7 @@ def test_the_view_closes_at_the_sign_ins_limit(app, relay):
         await socket.leave()
         return closed, app.state.sign_ins.open
 
-    closed, still_open = relay(body, limit=timedelta(seconds=0.3))
+    closed, still_open = relay(body, limit=timedelta(seconds=1))
     assert closed["type"] == "websocket.close"
     assert still_open is None
 
