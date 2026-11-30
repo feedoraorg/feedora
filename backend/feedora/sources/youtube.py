@@ -201,7 +201,9 @@ def _video(entry: Entry) -> Entry:
         if video
         else f'<p><a href="{html.escape(entry.url)}">{html.escape(entry.url)}</a></p>'
     )
-    return replace(entry, content=embed + description_html(entry.content or ""))
+    # feedparser hands the plain-text description over HTML-escaped.
+    description = html.unescape(entry.content or "")
+    return replace(entry, content=embed + description_html(description))
 
 
 def video_id(entry: Entry) -> str | None:

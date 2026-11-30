@@ -252,6 +252,14 @@ def test_a_videos_text_is_a_card_then_its_description():
     assert "[https://example.com/a?b=1&c=2](https://example.com/a?b=1&c=2)." in text
 
 
+def test_a_videos_description_is_escaped_once():
+    # The feed's description reaches the entry HTML-escaped, as `&amp;`.
+    feed = discover(Site({FEED: a_feed()}), FEED)
+    [video] = feed.entries
+
+    assert 'href="https://example.com/a?b=1&amp;c=2"' in (video.content or "")
+
+
 def test_a_description_keeps_its_paragraphs_breaks_and_links():
     html = description_html(
         "One <b>\r\nTwo (https://e.com/x).\n\n\nThree http://e.com/?a=1&b=2"
