@@ -160,9 +160,20 @@ function useAnnounceStep(
 	}, [id, item, failed, announce]);
 }
 
+// How often an article whose text isn't extracted yet is asked again.
+const PENDING_TEXT_POLL_MS = 5_000;
+
 /** The article, as the reader shows it; not asked while `enabled` is false.
-    `staleTime`: how long a loaded one is kept without asking again. */
-export function useItem(id: number, enabled = true, staleTime = 0) {
+    `staleTime`: how long a loaded one is kept without asking again.
+    `waitForText`: while its text isn't extracted yet it is asked again, so the
+    open article's text replaces the note on its own (only while the tab is in
+    view). */
+export function useItem(
+	id: number,
+	enabled = true,
+	staleTime = 0,
+	waitForText = false,
+) {
 	return useQuery({
 		enabled,
 		staleTime,
@@ -171,6 +182,12 @@ export function useItem(id: number, enabled = true, staleTime = 0) {
 			api("get", "/api/items/{item_id}", { signal, path: { item_id: id } }),
 		retry: retryServerErrors,
 		refetchOnWindowFocus: false,
+		refetchInterval: (query) =>
+			waitForText &&
+			query.state.data?.content_from === null &&
+			!query.state.data.text_removed
+				? PENDING_TEXT_POLL_MS
+				: false,
 	});
 }
 
@@ -236,7 +253,7 @@ type ArticleProps = {
 function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 	const { locale } = useLocale();
 	const isPhone = useMediaQuery(PHONE);
-	const query = useItem(id);
+	const query = useItem(id, true, 0, true);
 	const item = query.data;
 	useMarkReadOnOpen(item);
 	useReadingTime(item);

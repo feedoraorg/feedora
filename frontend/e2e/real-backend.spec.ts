@@ -212,15 +212,11 @@ test("set up, add a feed, read its article, and it stays read", async ({
 	await expect(row).toBeVisible({ timeout: 30_000 });
 	await row.click();
 
-	// The Reader shows the article's own page, extracted by the backend. The
-	// article may be opened before its extraction ends: the Reader asks again
-	// when it is opened again.
+	// The Reader shows the article's own page, extracted by the backend, even
+	// when it was opened before the extraction ended.
 	const reader = page.getByRole("article");
 	await expect(reader.getByRole("heading", { name: TITLE })).toBeVisible();
-	await expect(async () => {
-		if (!(await reader.getByText(SENTENCE).isVisible())) await page.reload();
-		await expect(reader.getByText(SENTENCE)).toBeVisible({ timeout: 2_000 });
-	}).toPass({ timeout: 30_000 });
+	await expect(reader.getByText(SENTENCE)).toBeVisible({ timeout: 30_000 });
 
 	// Opening it marked it read, on the server: after a reload the Unread
 	// Stream is empty.

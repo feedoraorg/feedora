@@ -41,6 +41,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 ### Fixed
 
+- An article opened before its text was extracted now shows the text as soon as it arrives, instead of "Text not extracted yet" until it was opened again.
 - On a phone, the Back swipe no longer shows the sidebar drawer open over the page it returns to: a view picked in the drawer now opens once the drawer has closed.
 - A digest's **cost estimate** no longer jumps after a small digest: the output tokens a model writes per planned word are learned from all its digests together, not the last one, whose fixed thinking could make it ten times too high.
 - **Undo** after **Clear picks** picks the articles again in their order: each gets its own pick time back instead of the time of the Undo.

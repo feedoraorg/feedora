@@ -2037,3 +2037,34 @@ test("Previous and Next work on an article opened by its URL", async ({
 	await page.keyboard.press("k");
 	await expect(heading).toHaveText("First");
 });
+
+test("text extracted after the article opened replaces the note on its own", async ({
+	page,
+}) => {
+	await page.clock.install();
+	const pending = item(1, { text: null, content_from: null });
+	const items = [pending];
+	await serveItems(page, items);
+	let asked = 0;
+	page.on("request", (request) => {
+		if (/\/api\/items\/1$/.test(request.url()) && request.method() === "GET")
+			asked += 1;
+	});
+	await page.goto("/item/1");
+	const article = reader(page);
+	await expect(article).toContainText("Text not extracted yet");
+
+	// Still pending: asked again, the note stays.
+	await page.clock.runFor(5_000);
+	await expect.poll(() => asked).toBe(2);
+	await expect(article).toContainText("Text not extracted yet");
+
+	// Extracted: the text replaces the note, and nothing more is asked.
+	items[0] = item(1);
+	await page.clock.runFor(5_000);
+	await expect(article.getByText("Text not extracted yet")).toHaveCount(0);
+	await expect(article.getByRole("heading", { level: 2 })).toBeVisible();
+	await expect(article).toContainText("Le noyau consomme moins");
+	await page.clock.runFor(15_000);
+	expect(asked).toBe(3);
+});
