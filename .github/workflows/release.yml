@@ -18,7 +18,7 @@ permissions:
 jobs:
   image:
     if: ${{ !github.event.pull_request.draft }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 30
     outputs:
       tags: ${{ steps.tags.outputs.tags }}
@@ -108,7 +108,7 @@ jobs:
   browser:
     needs: [image]
     if: ${{ github.event_name == 'push' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 40
     permissions:
       contents: read

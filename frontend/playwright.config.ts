@@ -24,7 +24,9 @@ export default defineConfig({
 	// a job of their own steps on CI (--no-deps --workers=1).
 	workers: 2,
 	reporter: process.env.CI ? "github" : "list",
-	use: { baseURL: URL },
+	// The time zone of every test browser, whatever the machine's: the test server
+	// runs in UTC, and a self-hosted runner may be set to its own zone.
+	use: { baseURL: URL, timezoneId: "UTC" },
 	projects: [
 		{
 			name: "desktop",

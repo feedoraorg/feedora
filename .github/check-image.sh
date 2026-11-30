@@ -22,6 +22,9 @@ fi
 # The image compose.yaml names, which must not be pulled.
 docker tag ghcr.io/feedoraorg/feedora:latest "$(docker compose config --images)"
 trap 'docker compose logs' ERR
+# Nothing stays running or kept on a self-hosted runner, which runs the next job
+# on the same Docker.
+trap 'docker compose down --volumes --timeout 5' EXIT
 docker compose up --no-build --wait --wait-timeout 90
 # The frontend build is in the image.
 page=$(curl --fail --silent --show-error http://localhost:8080/)
