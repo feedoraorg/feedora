@@ -265,6 +265,37 @@ def test_a_page_the_browser_ends_on_a_private_address_is_refused(tmp_path):
     assert driver.sessions == set()
 
 
+@pytest.mark.parametrize(
+    ("said", "raised", "match"),
+    [
+        ("net::ERR_CONNECTION_REFUSED", Unreachable, "ERR_CONNECTION_REFUSED"),
+        ("net::ERR_HTTP2_PROTOCOL_ERROR", Unreachable, "ERR_HTTP2_PROTOCOL_ERROR$"),
+        # Any other failure is the browser's own.
+        ("chrome not reachable", BrowserError, None),
+    ],
+)
+def test_a_page_chromium_cant_load_is_unreachable_not_the_browser(
+    tmp_path, said, raised, match
+):
+    driver = FakeDriver()
+    driver.failing[PAGE_URL] = said
+
+    async def read():
+        db = start_database(tmp_path)
+        browser = Browser(
+            "http://browser:4444", transport=httpx2.MockTransport(driver.handler)
+        )
+        try:
+            with pytest.raises(raised, match=match):
+                await read_page(browser, db.writer, PAGE_URL, counted, check=no_check)
+        finally:
+            await browser.aclose()
+            db.close()
+
+    asyncio.run(read())
+    assert driver.sessions == set()
+
+
 def test_a_page_whose_address_is_private_is_never_opened(tmp_path):
     driver = FakeDriver()
 

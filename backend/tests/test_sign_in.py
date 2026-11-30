@@ -328,6 +328,22 @@ def test_the_routes_open_and_end_a_sign_in(with_driver):
     assert driver.sessions == set()
 
 
+def test_a_site_chromium_cant_open_is_unreachable_not_the_browser(with_driver):
+    driver = FakeDriver()
+    driver.failing["https://reddit.com"] = "net::ERR_CERT_DATE_INVALID"
+
+    async def body(send):
+        reply = await send("POST", "/api/browser/sign-in", {"url": "reddit.com"})
+        _, current = await send("GET", "/api/browser/sign-in")
+        return reply, current
+
+    (status, problem), current = with_driver(body, driver)
+    assert (status, problem["code"]) == (502, "source_unreachable")
+    assert "ERR_CERT_DATE_INVALID" in problem["detail"]
+    assert current == {"sign_in": None}
+    assert driver.sessions == set()
+
+
 @pytest.mark.parametrize("url", ["", "ftp://example.com/", "javascript:alert(1)"])
 def test_a_sign_in_needs_a_web_address(with_driver, url):
     async def body(send):
@@ -585,6 +601,40 @@ def test_without_a_sign_in_nothing_is_typed_or_read(with_driver):
     assert (typed[0], typed[1]["code"]) == (409, "no_sign_in")
     assert (copied[0], copied[1]["code"]) == (409, "no_sign_in")
     assert cdp_calls(driver) == []
+
+
+@pytest.mark.parametrize(
+    ("origin", "secure"),
+    [
+        ("http://example.com", False),
+        ("http://192.168.1.10:8080", False),
+        ("http://localhost:8200", True),
+        ("http://127.0.0.1:8200", True),
+        ("http://[::1]:8200", True),
+    ],
+)
+def test_a_page_that_isnt_secure_says_its_copy_cant_be_read(
+    with_driver, origin, secure
+):
+    driver = FakeDriver()
+    driver.cdp = {
+        "Page.getFrameTree": {
+            "frameTree": {"frame": {"id": "F", "securityOrigin": origin}}
+        },
+        "Page.createIsolatedWorld": {"executionContextId": 7},
+        "Runtime.evaluate": {"result": {"type": "string", "value": "code 123"}},
+    }
+
+    async def body(send):
+        await send("POST", "/api/browser/sign-in", {"url": "reddit.com"})
+        return await send("GET", "/api/browser/sign-in/copied")
+
+    status, answer = with_driver(body, driver)
+    granted = "Browser.grantPermissions" in [c for c, _ in cdp_calls(driver)]
+    if secure:
+        assert (status, answer, granted) == (200, {"text": "code 123"}, True)
+    else:
+        assert (status, answer["code"], granted) == (409, "copy_not_secure", False)
 
 
 @pytest.mark.parametrize("origin", ["null", "://", "chrome-error://chromewebdata"])

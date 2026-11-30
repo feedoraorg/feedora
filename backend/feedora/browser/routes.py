@@ -11,6 +11,7 @@ from feedora.auth.sessions import Session, require_session
 from feedora.browser.sign_in import (
     Busy,
     CopyFailed,
+    CopyNotSecure,
     Ended,
     NoSignIn,
     WindowClosed,
@@ -145,6 +146,12 @@ async def copied(
     except CopyFailed as error:
         raise Problem(
             502, "copy_failed", "The window's clipboard couldn't be read."
+        ) from error
+    except CopyNotSecure as error:
+        raise Problem(
+            409,
+            "copy_not_secure",
+            "This page isn't secure (http), so what it copied can't be read.",
         ) from error
     except BrowserError as error:
         raise _unreachable() from error

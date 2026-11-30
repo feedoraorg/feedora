@@ -10,6 +10,7 @@ import asyncio
 import contextlib
 import json
 import logging
+import re
 import sqlite3
 from collections.abc import AsyncGenerator, Callable
 from enum import StrEnum
@@ -18,6 +19,7 @@ from typing import Any
 import httpx2
 
 from feedora.core.db import transaction
+from feedora.core.http import Unreachable
 from feedora.core.threads import on_parsing_thread
 
 log = logging.getLogger(__name__)
@@ -44,6 +46,9 @@ SCREEN = (1280, 800)
 # behind by a restart is ended at the next start.
 SESSION_KEY = "browser_session"
 
+# Chromium's reason for a navigation that failed, in chromedriver's message.
+_NET_ERROR = re.compile(r"net::ERR_[A-Z0-9_]+")
+
 
 class Availability(StrEnum):
     # Nothing has answered since Feedora started: nothing of it shows.
@@ -57,11 +62,12 @@ class Availability(StrEnum):
 
 class BrowserError(Exception):
     """The browser didn't answer, or refused a command. `code` is WebDriver's
-    error code when it refused, such as `timeout`."""
+    error code when it refused, such as `timeout`, and `said` its message."""
 
-    def __init__(self, message: str, code: str | None = None) -> None:
+    def __init__(self, message: str, code: str | None = None, said: str = "") -> None:
         super().__init__(message)
         self.code = code
+        self.said = said
 
 
 class SessionGone(BrowserError):
@@ -77,8 +83,18 @@ class Session:
 
     async def navigate(self, url: str) -> None:
         """Opens `url` as it is: the caller checks it with the SSRF guard first,
-        and the page's address after it (architecture §7.6)."""
-        await self._command("POST", "/url", {"url": url})
+        and the page's address after it (architecture §7.6). A site Chromium
+        can't load (refused, reset, a certificate error) raises Unreachable:
+        the browser answered, the site didn't."""
+        try:
+            await self._command("POST", "/url", {"url": url})
+        except BrowserError as error:
+            reason = (
+                _NET_ERROR.search(error.said) if error.code == "unknown error" else None
+            )
+            if reason is None:
+                raise
+            raise Unreachable(f"The page didn't load: {reason[0]}") from error
 
     async def current_url(self) -> str:
         return _text(await self._command("GET", "/url"))
@@ -286,9 +302,11 @@ class Browser:
             error = value.get("error") if isinstance(value, dict) else None
             if error == "invalid session id":
                 raise SessionGone("The browser has no such session")
+            said = value.get("message") if isinstance(value, dict) else None
             raise BrowserError(
                 f"The browser refused: {error or response.status_code}",
                 error if isinstance(error, str) else None,
+                said if isinstance(said, str) else "",
             )
         return value
 

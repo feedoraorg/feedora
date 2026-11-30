@@ -10,12 +10,14 @@ limit, the sources of that site that were signed out are fetched again.
 
 import asyncio
 import contextlib
+import ipaddress
 import logging
 import re
 import sqlite3
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx2
 
@@ -54,6 +56,11 @@ class WindowClosed(Exception):
 
 class CopyFailed(Exception):
     """The window's clipboard couldn't be read."""
+
+
+class CopyNotSecure(Exception):
+    """The window's page isn't a secure context, which Chrome shares no
+    clipboard with."""
 
 
 class SignIn:
@@ -195,7 +202,7 @@ class SignIns:
 
     async def copied(self) -> str:
         """What the newest window copied last. Raises NoSignIn, WindowClosed,
-        CopyFailed or BrowserError."""
+        CopyFailed, CopyNotSecure or BrowserError."""
         session = await self._newest()
         return await _on_window(copied_text(session))
 
@@ -274,6 +281,8 @@ async def copied_text(session: Session) -> str:
     # An error page, about:blank or data: has no origin to grant.
     if not isinstance(origin, str) or not origin.startswith(("https://", "http://")):
         raise CopyFailed
+    if not _secure(origin):
+        raise CopyNotSecure
     await session.cdp(
         "Browser.grantPermissions",
         {"permissions": ["clipboardReadWrite"], "origin": origin},
@@ -304,6 +313,20 @@ async def copied_text(session: Session) -> str:
     if "exceptionDetails" in answer or not isinstance(text, str):
         raise CopyFailed
     return text
+
+
+def _secure(origin: str) -> bool:
+    """Whether Chrome counts the origin as a secure context: https, or plain
+    http on localhost or a loopback address."""
+    if origin.startswith("https://"):
+        return True
+    host = urlsplit(origin).hostname or ""
+    if host == "localhost" or host.endswith(".localhost"):
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
 
 
 async def _reset_permissions(session: Session) -> None:

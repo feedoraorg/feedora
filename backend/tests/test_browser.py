@@ -26,6 +26,8 @@ class FakeDriver:
         self.pages: dict[str, list[str]] = {}
         self.current = "about:blank"
         self.redirects: dict[str, str] = {}
+        # Addresses Chromium can't load, with its reason (net::ERR_…).
+        self.failing: dict[str, str] = {}
         # The session's windows, oldest first, and the current one.
         self.windows = ["w1"]
         self.window = "w1"
@@ -63,6 +65,12 @@ class FakeDriver:
             return _value(None)
         if rest == "/url" and request.method == "POST":
             assert body is not None
+            if body["url"] in self.failing:
+                said = self.failing[body["url"]]
+                message = f"unknown error: {said}\n  (Session info: chrome=156)"
+                return httpx2.Response(
+                    500, json={"value": {"error": "unknown error", "message": message}}
+                )
             self.current = self.redirects.get(body["url"], body["url"])
             return _value(None)
         if rest == "/url":
