@@ -636,3 +636,68 @@ def test_a_popup_that_closes_after_copying_still_has_the_grant_taken_back(
     # Refused by the closed window, then sent through the other one.
     assert len(resets) == 2
     assert driver.window == "w1"
+
+
+def _raising(error: Exception):
+    async def fail(*args, **kwargs):
+        raise error
+
+    return fail
+
+
+@pytest.mark.parametrize(
+    ("error", "status", "code"),
+    [
+        (Busy(), 409, "browser_busy"),
+        (Ended(), 409, "sign_in_ended"),
+        (BrowserError("gone"), 503, "browser_unreachable"),
+        (BlockedAddress("private"), 502, "source_unreachable"),
+    ],
+)
+def test_a_sign_in_that_fails_to_open_says_why(with_driver, app, error, status, code):
+    async def body(send):
+        app.state.sign_ins.start = _raising(error)
+        reply = await send("POST", "/api/browser/sign-in", {"url": "reddit.com"})
+        _, current = await send("GET", "/api/browser/sign-in")
+        return reply, current
+
+    (got, problem), current = with_driver(body, FakeDriver())
+    assert (got, problem["code"]) == (status, code)
+    assert current == {"sign_in": None}
+
+
+@pytest.mark.parametrize(
+    ("error", "status", "code"),
+    [
+        (BrowserError("refused", code="busy"), 409, "browser_busy"),
+        (BrowserError("gone"), 503, "browser_unreachable"),
+    ],
+)
+def test_a_sign_out_the_browser_refuses_says_why(
+    with_driver, app, monkeypatch, error, status, code
+):
+    from feedora.browser import routes
+
+    monkeypatch.setattr(routes, "sign_out_all", _raising(error))
+
+    async def body(send):
+        app.state.browser.availability = Availability.READY
+        return await send("POST", "/api/browser/sign-out-all")
+
+    got, problem = with_driver(body, FakeDriver())
+    assert (got, problem["code"]) == (status, code)
+
+
+def test_without_the_browser_nothing_is_signed_out(with_driver, app, monkeypatch):
+    from feedora.browser import routes
+
+    calls = []
+    monkeypatch.setattr(routes, "sign_out_all", lambda *args: calls.append(args))
+
+    async def body(send):
+        app.state.browser.availability = Availability.UNREACHABLE
+        return await send("POST", "/api/browser/sign-out-all")
+
+    status, problem = with_driver(body, FakeDriver())
+    assert (status, problem["code"]) == (503, "browser_unreachable")
+    assert calls == []

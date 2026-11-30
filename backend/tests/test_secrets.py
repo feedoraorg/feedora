@@ -245,3 +245,20 @@ def test_a_damaged_check_value_counts_as_a_changed_secret(tmp_path):
         assert stored(db.writer, "secret_changed_at")
     finally:
         db.close()
+
+
+def test_startup_stops_on_an_unusable_secret_and_closes_the_database(
+    tmp_path, app, caplog
+):
+    (tmp_path / SECRET_FILE_NAME).write_text("short")
+
+    async def run():
+        async with app.router.lifespan_context(app):
+            pass
+
+    with pytest.raises(SecretError, match="at least"):
+        asyncio.run(run())
+    [record] = [r for r in caplog.records if r.levelname == "CRITICAL"]
+    assert record.getMessage() == "Secret key not usable, Feedora stops"
+    # Closed: the WAL was folded back into the database file.
+    assert not (tmp_path / "feedora.db-wal").exists()

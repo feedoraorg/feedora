@@ -865,3 +865,67 @@ def test_upgrade_keeps_a_learned_output_ratio_as_totals(tmp_path, db, migrations
 
     rows = db.writer.execute("SELECT task, tokens, words FROM output_ratios").fetchall()
     assert rows == [("digest", 2_500.0, 1_000.0)]
+
+
+def upgraded_to(tmp_path, db, migrations, name: str) -> None:
+    """Migrates to the version just before the named migration."""
+    paths = sorted(MIGRATIONS_DIR.glob("*.sql"))
+    before = [path.name for path in paths].index(name)
+    for path in paths[:before]:
+        add(migrations, path.name, path.read_text())
+    migrate(db.writer, tmp_path / "backups", migrations)
+
+
+def test_upgrade_keeps_the_feeds_language_where_the_text_is_the_feeds(
+    tmp_path, db, migrations
+):
+    upgraded_to(tmp_path, db, migrations, "0015_feed_lang.sql")
+    db.writer.executemany(
+        "INSERT INTO items (id, url, url_key, title, first_seen_at, listed_at,"
+        " lang, content_from)"
+        " VALUES (?, ?, ?, 'T', '2026-11-01T10:00:00Z', '2026-11-01T10:00:00Z', ?, ?)",
+        [
+            (n, f"https://e.com/{n}", f"e.com/{n}", lang, content_from)
+            for n, lang, content_from in [
+                (1, "fr", None),
+                (2, "fr", "feed"),
+                (3, "de", "page"),
+                (4, "en", "fallback"),
+            ]
+        ],
+    )
+
+    migrate(db.writer, tmp_path / "backups")
+
+    # A page's text took the page's language: the feed's is lost.
+    assert db.writer.execute(
+        "SELECT id, lang, feed_lang FROM items ORDER BY id"
+    ).fetchall() == [(1, "fr", "fr"), (2, "fr", "fr"), (3, "de", None), (4, "en", "en")]
+
+
+@pytest.mark.parametrize(
+    ("setting", "detail"),
+    [('"long"', "long"), ('"short"', "short"), ('"huge"', "medium"), (None, "medium")],
+)
+def test_upgrade_gives_earlier_digests_the_summary_detail_setting(
+    tmp_path, db, migrations, setting, detail
+):
+    upgraded_to(tmp_path, db, migrations, "0052_digest_detail.sql")
+    db.writer.execute(
+        "INSERT INTO users (id, username, password_hash, role, created_at)"
+        " VALUES (1, 'Reader', 'hash', 'admin', '2026-11-01T10:00:00Z')"
+    )
+    db.writer.execute(
+        "INSERT INTO digests (user_id, days, lang, text, model, created_at)"
+        " VALUES (1, 1, 'en', 'Digest', 'm', '2026-11-01T10:00:00Z')"
+    )
+    if setting is not None:
+        db.writer.execute(
+            "INSERT INTO settings (user_id, key, value_json)"
+            " VALUES (NULL, 'summary_detail', ?)",
+            (setting,),
+        )
+
+    migrate(db.writer, tmp_path / "backups")
+
+    assert db.writer.execute("SELECT detail FROM digests").fetchall() == [(detail,)]
