@@ -2068,3 +2068,57 @@ test("text extracted after the article opened replaces the note on its own", asy
 	await page.clock.runFor(15_000);
 	expect(asked).toBe(3);
 });
+
+test("an article gone while its text was awaited isn't asked again", async ({
+	page,
+}) => {
+	await page.clock.install();
+	const items = [item(1, { text: null, content_from: null })];
+	await serveItems(page, items);
+	let asked = 0;
+	page.on("request", (request) => {
+		if (/\/api\/items\/1$/.test(request.url()) && request.method() === "GET")
+			asked += 1;
+	});
+	await page.goto("/item/1");
+	await expect(reader(page)).toContainText("Text not extracted yet");
+
+	// Merged into another article by its address: Not found from now on.
+	items.length = 0;
+	await page.clock.runFor(5_000);
+	await expect.poll(() => asked).toBe(2);
+	await page.clock.runFor(30_000);
+	await page.evaluate(() => 0);
+	expect(asked).toBe(2);
+});
+
+test("a star given while the waiting article is asked again stays", async ({
+	page,
+}) => {
+	await page.clock.install();
+	const pending = item(1, { text: null, content_from: null, read: true });
+	await serveItems(page, [pending]);
+	// The second load answers only after the star, with the state before it.
+	let release = () => {};
+	const held = new Promise<void>((resolve) => {
+		release = resolve;
+	});
+	let loads = 0;
+	await page.route(/\/api\/items\/1$/, async (route) => {
+		if (route.request().method() !== "GET") return route.fallback();
+		loads += 1;
+		if (loads === 2) await held;
+		return route.fulfill({ json: pending });
+	});
+	await page.goto("/item/1");
+	await expect(reader(page)).toContainText("Text not extracted yet");
+	await page.clock.runFor(5_000);
+	await expect.poll(() => loads).toBe(2);
+
+	const star = toolbar(page).getByRole("button", { name: "Star" });
+	await star.click();
+	await expect(star).toHaveAttribute("aria-pressed", "true");
+	release();
+	await page.evaluate(() => 0);
+	await expect(star).toHaveAttribute("aria-pressed", "true");
+});

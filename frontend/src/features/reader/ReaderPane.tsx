@@ -30,7 +30,7 @@ import { Bar } from "../../ui/Bar";
 import { ImageViewer } from "../../ui/ImageViewer";
 import { Link } from "../../ui/Link";
 import { itemKey, patchItems } from "../list/items";
-import { useChangeState } from "../list/state";
+import { isChangingState, useChangeState } from "../list/state";
 import { canListen, listenTo } from "../listen/start";
 import { pausePlayer, play } from "../player/player";
 import { useSettings } from "../settings/useSettings";
@@ -160,30 +160,40 @@ function useAnnounceStep(
 	}, [id, item, failed, announce]);
 }
 
-// How often an article whose text isn't extracted yet is asked again.
+// How often the open article is asked again while its text is still to be
+// extracted, so that the text shows once it is, without reopening it.
 const PENDING_TEXT_POLL_MS = 5_000;
 
 /** The article, as the reader shows it; not asked while `enabled` is false.
     `staleTime`: how long a loaded one is kept without asking again.
-    `waitForText`: while its text isn't extracted yet it is asked again, so the
-    open article's text replaces the note on its own (only while the tab is in
-    view). */
+    `untilExtracted`: asked again while its text is still to be extracted
+    (only while the tab is in view). */
 export function useItem(
 	id: number,
-	enabled = true,
-	staleTime = 0,
-	waitForText = false,
+	{ enabled = true, staleTime = 0, untilExtracted = false } = {},
 ) {
+	const queryClient = useQueryClient();
 	return useQuery({
 		enabled,
 		staleTime,
 		queryKey: itemKey(id),
-		queryFn: ({ signal }) =>
-			api("get", "/api/items/{item_id}", { signal, path: { item_id: id } }),
+		queryFn: ({ signal }) => {
+			// While a change of its state is on its way, the copy shown stays:
+			// an answer loaded now may predate the change and undo it.
+			const shown = queryClient.getQueryData<Item>(itemKey(id));
+			if (shown && isChangingState(queryClient, id)) return shown;
+			return api("get", "/api/items/{item_id}", {
+				signal,
+				path: { item_id: id },
+			});
+		},
 		retry: retryServerErrors,
 		refetchOnWindowFocus: false,
+		// Not after a failed load: an article merged into another one meanwhile
+		// is gone for good.
 		refetchInterval: (query) =>
-			waitForText &&
+			untilExtracted &&
+			query.state.status === "success" &&
 			query.state.data?.content_from === null &&
 			!query.state.data.text_removed
 				? PENDING_TEXT_POLL_MS
@@ -253,7 +263,7 @@ type ArticleProps = {
 function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 	const { locale } = useLocale();
 	const isPhone = useMediaQuery(PHONE);
-	const query = useItem(id, true, 0, true);
+	const query = useItem(id, { untilExtracted: true });
 	const item = query.data;
 	useMarkReadOnOpen(item);
 	useReadingTime(item);

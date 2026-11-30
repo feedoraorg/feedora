@@ -109,7 +109,10 @@ export function useChangeState() {
 		scope: { id: "item-state" },
 		// Fails at once without a connection, rather than waiting for it.
 		networkMode: "always",
-		onMutate: ({ id, change }) => {
+		onMutate: async ({ id, change }) => {
+			// A load of the article under way would answer with its state
+			// before the change, and undo it on arrival.
+			await queryClient.cancelQueries({ queryKey: itemKey(id) });
 			const before = knownState(queryClient, id);
 			const patch = patchOf(change, before);
 			patchItem(queryClient, id, patch);
@@ -136,6 +139,18 @@ export function useChangeState() {
 		(id: number, change: StateChange, options: { failed?: string } = {}) =>
 			mutate({ id, change, ...options }),
 		[mutate],
+	);
+}
+
+/** Whether a change to the article's state is on its way to the server. An
+    answer loaded meanwhile may predate it, so the reader keeps its copy. */
+export function isChangingState(queryClient: QueryClient, id: number) {
+	return (
+		queryClient.isMutating({
+			predicate: (mutation) =>
+				mutation.options.scope?.id === "item-state" &&
+				(mutation.state.variables as Change | undefined)?.id === id,
+		}) > 0
 	);
 }
 

@@ -193,8 +193,10 @@ function Panes({ route }: { route: Route }) {
 	const status = useStatus().data;
 	const isSimilar = paneRoute.view === "similar";
 	// Its title only, as the reader loaded it, mostly.
-	const similarTo = useItem(isSimilar ? paneRoute.id : 0, isSimilar, Infinity)
-		.data?.title;
+	const similarTo = useItem(isSimilar ? paneRoute.id : 0, {
+		enabled: isSimilar,
+		staleTime: Infinity,
+	}).data?.title;
 	// The first launch, decided once the sources first load: with none, the
 	// stream is "Add your first sources" until the user starts reading or
 	// opens another view once there is a source.
