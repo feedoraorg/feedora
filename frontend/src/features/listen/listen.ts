@@ -3,6 +3,7 @@ import { t } from "../../lib/i18n";
 import { onListenStop, pauseVideos } from "../player/player";
 import { onRate, readRate } from "../player/position";
 import { DOUBLE_TAP_GAP } from "../reader/step";
+import { follow, onScreen } from "./follow";
 import { type Paragraph, paragraphs } from "./paragraphs";
 import { voiceFor } from "./voices";
 
@@ -33,6 +34,11 @@ let speaking: SpeechSynthesisUtterance | null = null;
 let generation = 0;
 // A paragraph clicked or tapped, read once no second press follows.
 let tapped: ReturnType<typeof setTimeout> | undefined;
+/** When the paragraph read is scrolled into view (./follow): always, after
+    a press; while following, when it reads on by itself, only if the one
+    read before is still on screen, so that someone who scrolled away to
+    read elsewhere is left there; never, when it is read again. */
+type Show = "always" | "following" | "never";
 const listeners = new Set<() => void>();
 
 function set(next: Listening | null) {
@@ -58,7 +64,7 @@ export function startListening(key: string): boolean {
 	set({ key, index: 0, total: read.length, paused: false });
 	// After the silent utterance of the press (./start), not cancelling it:
 	// some browsers drop what is spoken right after a cancel.
-	speak(0, 0, false);
+	speak(0, 0, "always", false);
 	return true;
 }
 
@@ -93,22 +99,28 @@ function quiet(cancel = true) {
 		speechSynthesis.cancel();
 }
 
-/** Speaks paragraph `index` from its part `from`. */
-function speak(index: number, from: number, cancel = true) {
+/** Speaks paragraph `index` from its part `from`, showing it as `show`
+    says. */
+function speak(index: number, from: number, show: Show, cancel = true) {
 	if (!state) return;
+	const before = elementOf(state.index);
+	const shown =
+		show === "always" ||
+		(show === "following" && before !== undefined && onScreen(before));
 	pauseVideos();
 	quiet(cancel);
 	const current = generation;
 	part = from;
 	set({ ...state, index, paused: false });
-	highlight(index);
+	const element = highlight(index);
+	if (shown && element) follow(element);
 	const next = () => {
 		if (current !== generation || !state) return;
 		const paragraph = read[index];
 		if (paragraph && part + 1 < paragraph.parts.length) {
 			part += 1;
 			say(paragraph.parts[part] ?? "", next);
-		} else if (index + 1 < read.length) speak(index + 1, 0);
+		} else if (index + 1 < read.length) speak(index + 1, 0, "following");
 		else finish();
 	};
 	say(read[index]?.parts[from] ?? "", next);
@@ -139,7 +151,7 @@ function finish() {
 
 /** Plays from the start of the paragraph. */
 export function resumeListening() {
-	if (state?.paused) speak(state.index, 0);
+	if (state?.paused) speak(state.index, 0, "always");
 }
 
 export function pauseListening() {
@@ -152,7 +164,7 @@ export function pauseListening() {
 export function stepListening(by: number) {
 	if (!state) return;
 	const index = Math.min(Math.max(state.index + by, 0), read.length - 1);
-	speak(index, 0);
+	speak(index, 0, "always");
 }
 
 // What a press on the text may not land on to read from there: what a
@@ -206,7 +218,7 @@ document.addEventListener("click", (event) => {
 	const index = paragraphOf(target);
 	if (index < 0) return;
 	clearTimeout(tapped);
-	tapped = setTimeout(() => speak(index, 0), DOUBLE_TAP_GAP);
+	tapped = setTimeout(() => speak(index, 0, "always"), DOUBLE_TAP_GAP);
 });
 
 // A new rate, from the bar, reads the current part again at it, unless
@@ -217,7 +229,7 @@ const RATE_DELAY_MS = 250;
 onRate(() => {
 	clearTimeout(rated);
 	rated = setTimeout(() => {
-		if (state && !state.paused) speak(state.index, part);
+		if (state && !state.paused) speak(state.index, part, "never");
 	}, RATE_DELAY_MS);
 });
 
@@ -231,17 +243,23 @@ function stopListening() {
 onListenStop(stopListening, pauseListening);
 
 /** Marks paragraph `index` as the one read, on the page as it is now: the
-    text may have been shown again since it started. */
-function highlight(index: number | null) {
+    text may have been shown again since it started. Returns it. */
+function highlight(index: number | null): Element | undefined {
 	for (const element of document.querySelectorAll("[data-listening]"))
 		element.removeAttribute("data-listening");
-	if (index === null || !state) return;
-	let element: Element | undefined = read[index]?.element;
-	if (element && !element.isConnected) {
-		const root = textOf(state.key);
-		element = root ? readable(root)[index]?.element : undefined;
-	}
+	if (index === null) return;
+	const element = elementOf(index);
 	element?.setAttribute("data-listening", "");
+	return element;
+}
+
+/** Paragraph `index`'s element on the page as it is now. */
+function elementOf(index: number): Element | undefined {
+	if (!state) return;
+	const element = read[index]?.element;
+	if (!element || element.isConnected) return element;
+	const root = textOf(state.key);
+	return root ? readable(root)[index]?.element : undefined;
 }
 
 // Some browsers go on speaking after the page has gone.
@@ -258,7 +276,7 @@ document.addEventListener("visibilitychange", () => {
 		!speechSynthesis.speaking &&
 		!speechSynthesis.pending
 	)
-		speak(state.index, 0);
+		speak(state.index, 0, "following");
 });
 
 function subscribe(listener: () => void) {

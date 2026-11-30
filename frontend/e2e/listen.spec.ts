@@ -257,6 +257,62 @@ test("a click on a paragraph reads from it, unless a second press follows", asyn
 	expect((await spoken(page)).at(-1)).toBe("Économie");
 });
 
+/** The scroll position of the pane that scrolls `locator`; set to `top`
+    first, if given. */
+function paneScroll(locator: Locator, top?: number) {
+	return locator.evaluate((element, top) => {
+		let pane = element.parentElement;
+		while (pane && !/auto|scroll/.test(getComputedStyle(pane).overflowY))
+			pane = pane.parentElement;
+		const scroller = pane ?? document.documentElement;
+		if (top !== undefined) scroller.scrollTop = top;
+		return scroller.scrollTop;
+	}, top);
+}
+
+test("Listen scrolls the paragraph it reads into view while it is followed", async ({
+	page,
+}) => {
+	await page.emulateMedia({ reducedMotion: "reduce" });
+	await stubSpeech(page);
+	await serveStatus(page, { time_zone: "Europe/Paris" });
+	// Paragraphs enough to run well past a screen, each read in one part.
+	const long = {
+		...DIGEST,
+		text: Array.from(
+			{ length: 30 },
+			(_, at) => `Paragraphe ${at + 1}. ${"Une phrase de plus. ".repeat(9)}`,
+		).join("\n\n"),
+	};
+	await page.route("/api/digests/5", (route) => route.fulfill({ json: long }));
+	await page.goto("/digests/5");
+	const text = (n: number) => page.getByText(`Paragraphe ${n}.`);
+	await expect(text(1)).toBeVisible();
+	await page.getByRole("button", { name: "Listen" }).click();
+	const player = page.getByRole("region", { name: "Player" });
+	await expect(paragraph(player)).toHaveText("Paragraph 1 of 30");
+
+	// Reading on, the text follows: each paragraph comes into view.
+	for (let n = 2; n <= 12; n++) {
+		await page.evaluate(() => window.finish());
+		await expect(text(n)).toHaveAttribute("data-listening");
+		await expect(text(n)).toBeInViewport({ ratio: 1 });
+	}
+	expect(await paneScroll(text(1))).toBeGreaterThan(0);
+
+	// Scrolled away to read elsewhere: left there as it reads on.
+	await paneScroll(text(1), 0);
+	await page.evaluate(() => window.finish());
+	await expect(text(13)).toHaveAttribute("data-listening");
+	expect(await paneScroll(text(1))).toBe(0);
+	await expect(text(13)).not.toBeInViewport();
+
+	// A paragraph button brings it back.
+	await player.getByRole("button", { name: "Next paragraph" }).click();
+	await expect(text(14)).toHaveAttribute("data-listening");
+	await expect(text(14)).toBeInViewport({ ratio: 1 });
+});
+
 test("Listen and an audio digest replace each other", async ({ page }) => {
 	await stubSpeech(page);
 	await serve(page);
@@ -367,7 +423,7 @@ const ITEM: Item = {
 	topics: [],
 };
 
-async function serveArticle(page: Page) {
+async function serveArticle(page: Page, item: Item = ITEM) {
 	const row: ItemRow = {
 		id: ITEM.id,
 		title: ITEM.title,
@@ -386,9 +442,9 @@ async function serveArticle(page: Page) {
 		next_cursor: null,
 		newest: "newest-1",
 	});
-	await page.route("/api/items/1", (route) => route.fulfill({ json: ITEM }));
+	await page.route("/api/items/1", (route) => route.fulfill({ json: item }));
 	await page.goto("/item/1");
-	await expect(page.getByText("Un nouveau pilote arrive aussi.")).toBeVisible();
+	await expect(page.getByRole("heading", { name: item.title })).toBeVisible();
 }
 
 test("the reader's Listen and l read the article's title, then its text", async ({
@@ -423,6 +479,40 @@ test("the reader's Listen and l read the article's title, then its text", async 
 	await page.keyboard.press("l");
 	await expect(paragraph(player)).toHaveText("Paragraph 1 of 3");
 	expect((await spoken(page)).at(-1)).toBe(ITEM.title);
+});
+
+test("the reader's Listen follows a table in the article's pane", async ({
+	page,
+}) => {
+	await page.emulateMedia({ reducedMotion: "reduce" });
+	await stubSpeech(page);
+	// A table, which scrolls sideways in a box of its own, past a screen.
+	const text = (n: number) => page.getByText(`Paragraphe ${n}.`);
+	await serveArticle(page, {
+		...ITEM,
+		text: [
+			...Array.from(
+				{ length: 14 },
+				(_, at) => `Paragraphe ${at + 1}. ${"Une phrase de plus. ".repeat(9)}`,
+			),
+			"| Indice | Clôture |\n| --- | --- |\n| CAC 40 | +1,2 % |",
+			`Paragraphe 15. ${"Une phrase de plus. ".repeat(9)}`,
+		].join("\n\n"),
+	});
+	await page.keyboard.press("l");
+	const player = page.getByRole("region", { name: "Player" });
+	await expect(paragraph(player)).toHaveText("Paragraph 1 of 17");
+	const next = player.getByRole("button", { name: "Next paragraph" });
+	for (let n = 2; n <= 16; n++) await next.click();
+	const table = page.getByRole("table");
+	await expect(table).toHaveAttribute("data-listening");
+	await expect(table).toBeInViewport({ ratio: 1 });
+
+	// Scrolled away from, it is left there as it reads on.
+	await paneScroll(text(1), 0);
+	await page.evaluate(() => window.finish());
+	await expect(text(15)).toHaveAttribute("data-listening");
+	expect(await paneScroll(text(1))).toBe(0);
 });
 
 test("the summary card's Listen reads only the summary", async ({ page }) => {

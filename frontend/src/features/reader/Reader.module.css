@@ -171,6 +171,12 @@
 		--pad: var(--space-4);
 	}
 
+	/* Listen brings its paragraph into view clear of the bottom bar too
+	   (listen/follow.ts). */
+	.pane :global([data-listening]) {
+		scroll-margin-block-end: calc(var(--bar-height) + var(--space-4));
+	}
+
 	/* The end of the article scrolls clear of the bottom bar; the pane
 	   already ends above the system's (Shell.module.css). */
 	.article {

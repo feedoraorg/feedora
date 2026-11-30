@@ -52,8 +52,11 @@ pre {
 }
 
 /* The paragraph Listen reads (features/listen). The outline shows in
-   forced-colors mode, which drops backgrounds. */
+   forced-colors mode, which drops backgrounds. Its scroll margin is the
+   top bar over its pane, under which Listen brings it into view
+   (listen/follow.ts); the phone reader adds its bottom bar's. */
 [data-listening] {
+	scroll-margin-block-start: calc(var(--bar-height) + var(--space-4));
 	background: var(--color-accent-subtle);
 	outline: 2px solid transparent;
 	box-shadow: 0 0 0 4px var(--color-accent-subtle);
