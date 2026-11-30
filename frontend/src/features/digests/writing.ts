@@ -1,0 +1,144 @@
+import { useSyncExternalStore } from "react";
+import { queryClient } from "../../app/queryClient";
+import { navigate } from "../../app/router";
+import type { Digest, DigestRow } from "../../lib/apiTypes";
+import { t } from "../../lib/i18n";
+import { createChatStream, useStream } from "../../lib/useChatStream";
+import { showToast } from "../../ui/toasts";
+import { ITEM_KEY, ITEMS_KEY } from "../list/items";
+import { STATUS_KEY } from "../status/status";
+import type { SummarySize } from "../summary/useSummarize";
+import { DIGESTS_KEY, digestKey, type FormChoice } from "./digests";
+
+/** The digest being written (product §8). It belongs to no component, so it
+    goes on while another view is open. Stop ends it and keeps nothing, as a
+    reload or a closed page does. */
+const stream = createChatStream();
+
+/** What the Digests page does with the writing, while it is open. */
+export type WritingPage = {
+	/** The text started: the dialog closes, the Writing… row shows. */
+	onText: () => void;
+	/** The digest is stored. */
+	onDone: (digest: Digest) => void;
+};
+
+let page: WritingPage | null = null;
+// Its choice once its text started: the list's Writing… row and the reader
+// pane's, also its failure there. Until then, the dialog's.
+let writing: FormChoice | null = null;
+let pending: FormChoice | null = null;
+const listeners = new Set<() => void>();
+
+function setWriting(choice: FormChoice | null) {
+	writing = choice;
+	for (const listener of listeners) listener();
+}
+
+stream.subscribe(() => {
+	const run = stream.run();
+	if (!pending || run?.status !== "streaming" || run.text === "") return;
+	const choice = pending;
+	pending = null;
+	setWriting(choice);
+	page?.onText();
+});
+
+/** The Digests page, while it is open: null when it goes. */
+export function setWritingPage(next: WritingPage | null) {
+	page = next;
+}
+
+export function writeDigest(
+	choice: FormChoice,
+	confirmed: boolean,
+	onConfirm: (size: SummarySize) => void,
+) {
+	setWriting(null);
+	pending = choice;
+	stream.start("/api/digests", {
+		body: { ...choice, confirmed },
+		onConfirm: (data) => {
+			pending = null;
+			onConfirm(data as SummarySize);
+		},
+		onDone: (data) => {
+			const { digest } = data as { digest: Digest };
+			queryClient.setQueryData(digestKey(digest.id), digest);
+			// At once, in place of the Writing… row.
+			queryClient.setQueryData<DigestRow[]>(
+				DIGESTS_KEY,
+				(rows) => rows && [digest, ...rows.filter((r) => r.id !== digest.id)],
+			);
+			stored(choice);
+			pending = null;
+			setWriting(null);
+			if (page) page.onDone(digest);
+			else
+				showToast(t("digests.written"), {
+					action: {
+						label: t("digests.open"),
+						onAction: () => navigate({ view: "digests", id: digest.id }),
+					},
+				});
+		},
+		onEnd: ({ status }) => {
+			pending = null;
+			if (status === "stopped") {
+				setWriting(null);
+				// Stopped as it was stored: it shows, Picked shrinks.
+				stored(choice);
+				showToast(t("digests.stopped"));
+			} else if (status === "failed" && !page) {
+				// Away from Digests: the reader pane shows why, or the
+				// dialog would have.
+				const run = stream.run();
+				if (writing)
+					showToast(t("digests.notWritten"), {
+						action: {
+							label: t("digests.show"),
+							onAction: () => navigate({ view: "digests", id: null }),
+						},
+					});
+				else if (run?.status === "failed") {
+					showToast(run.error.message);
+					// Told: New digest opens without it.
+					stream.clear();
+				}
+			}
+		},
+	});
+}
+
+/** Refreshes what a stored digest changes. */
+function stored(choice: FormChoice) {
+	void queryClient.invalidateQueries({ queryKey: DIGESTS_KEY });
+	// The sidebar counts it, and Picked's count drops.
+	void queryClient.invalidateQueries({ queryKey: STATUS_KEY });
+	// A digest of Picked unpicks the articles it took and their stories'
+	// other picks, which only the server knows.
+	if (choice.view === "picked") {
+		void queryClient.invalidateQueries({ queryKey: ITEMS_KEY });
+		void queryClient.invalidateQueries({ queryKey: ITEM_KEY });
+	}
+}
+
+/** Leaves a failed writing behind, once another digest opens. */
+export function clearFailedWriting() {
+	if (!writing || stream.run()?.status === "streaming") return;
+	stream.clear();
+	setWriting(null);
+}
+
+function subscribe(listener: () => void) {
+	listeners.add(listener);
+	return () => listeners.delete(listener);
+}
+
+/** The writing: its stream, and its choice once its text started. */
+export function useWriting() {
+	return {
+		...useStream(stream),
+		writing: useSyncExternalStore(subscribe, () => writing),
+	};
+}

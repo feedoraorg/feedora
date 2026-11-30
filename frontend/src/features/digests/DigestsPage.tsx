@@ -17,7 +17,7 @@ import type { Digest, DigestRow } from "../../lib/apiTypes";
 import { plural, t } from "../../lib/i18n";
 import { useMediaQuery } from "../../lib/media";
 import { formatDate } from "../../lib/time";
-import { type StreamRun, useChatStream } from "../../lib/useChatStream";
+import type { StreamRun } from "../../lib/useChatStream";
 import { Bar } from "../../ui/Bar";
 import { Button } from "../../ui/Button";
 import { Dialog, DialogActions } from "../../ui/Dialog";
@@ -35,7 +35,7 @@ import { Select } from "../../ui/Select";
 import { showToast } from "../../ui/toasts";
 import { formatUsd } from "../ai/usage";
 import list from "../list/ItemList.module.css";
-import { ITEM_KEY, ITEMS_KEY, patchItems } from "../list/items";
+import { patchItems } from "../list/items";
 import { canListen, listenTo } from "../listen/start";
 import { closePlayer, usePlaying } from "../player/player";
 import { clearPosition } from "../player/position";
@@ -71,6 +71,12 @@ import {
 } from "./digests";
 import { PickingView } from "./PickingView";
 import { streamed } from "./sections";
+import {
+	clearFailedWriting,
+	setWritingPage,
+	useWriting,
+	writeDigest,
+} from "./writing";
 
 // For the app's lazy import (Shell.tsx).
 export { PlayerBar } from "../player/PlayerBar";
@@ -108,7 +114,6 @@ export function DigestsPage({
 	onWriting,
 	focus = null,
 }: DigestsPageProps) {
-	const queryClient = useQueryClient();
 	const [isNew, setNew] = useState(false);
 	// Pick articles… from New digest opens it again on Done or Back, Picked
 	// chosen; from elsewhere, Done opens it too.
@@ -140,10 +145,10 @@ export function DigestsPage({
 	const choices = useChoices();
 
 	// The digest being written: the dialog's until its text starts, then the
-	// list's Writing… row and the reader pane's (product §8).
-	const stream = useChatStream();
-	const [writing, setWriting] = useState<FormChoice | null>(null);
-	const pending = useRef<FormChoice | null>(null);
+	// list's Writing… row and the reader pane's (product §8). It goes on
+	// while another view is open.
+	const stream = useWriting();
+	const writing = stream.writing;
 	const shown = useRef(id);
 	shown.current = id;
 	const picking = useRef(isPicking);
@@ -155,58 +160,26 @@ export function DigestsPage({
 	const listPane = useRef<HTMLElement>(null);
 	const readerPane = useRef<HTMLElement>(null);
 	const run = stream.run;
-	const hasText = run?.status === "streaming" && run.text !== "";
 	useEffect(() => {
-		const choice = pending.current;
-		if (!hasText || !choice) return;
-		pending.current = null;
-		setWriting(choice);
-		setNew(false);
-		toDigest(null);
-	});
-	// Another digest opened: a failed writing is left behind.
-	useEffect(() => {
-		if (id !== null && !stream.isStreaming) setWriting(null);
-	}, [id, stream.isStreaming]);
-	useEffect(() => onWriting?.(writing !== null), [writing, onWriting]);
-	const write: Write = (choice, confirmed, onConfirm) => {
-		setWriting(null);
-		pending.current = choice;
-		stream.start("/api/digests", {
-			body: { ...choice, confirmed },
-			onConfirm: (data) => {
-				pending.current = null;
-				onConfirm(data as SummarySize);
-			},
-			onDone: (data) => {
-				const { digest } = data as { digest: Digest };
-				queryClient.setQueryData(digestKey(digest.id), digest);
-				// At once, in place of the Writing… row.
-				queryClient.setQueryData<DigestRow[]>(
-					DIGESTS_KEY,
-					(rows) => rows && [digest, ...rows.filter((r) => r.id !== digest.id)],
-				);
-				void queryClient.invalidateQueries({ queryKey: DIGESTS_KEY });
-				// The sidebar counts it, and Picked's count drops.
-				void queryClient.invalidateQueries({ queryKey: STATUS_KEY });
-				// A digest of Picked unpicks the articles it took and their
-				// stories' other picks, which only the server knows.
-				if (choice.view === "picked") {
-					void queryClient.invalidateQueries({ queryKey: ITEMS_KEY });
-					void queryClient.invalidateQueries({ queryKey: ITEM_KEY });
-				}
-				pending.current = null;
+		setWritingPage({
+			onText: () => {
 				setNew(false);
-				setWriting(null);
+				toDigest(null);
+			},
+			onDone: (digest) => {
+				setNew(false);
 				// Not away from Pick articles…, where the user went on.
 				if (shown.current === null && !picking.current) toDigest(digest.id);
 			},
-			onEnd: ({ status }) => {
-				pending.current = null;
-				if (status === "stopped") setWriting(null);
-			},
 		});
-	};
+		return () => setWritingPage(null);
+	});
+	// Another digest opened: a failed writing is left behind.
+	useEffect(() => {
+		if (id !== null && !stream.isStreaming) clearFailedWriting();
+	}, [id, stream.isStreaming]);
+	// Before the paint, so that a phone shows the right pane at once.
+	useLayoutEffect(() => onWriting?.(writing !== null), [writing, onWriting]);
 	// Its pane gone, the focus goes to the list's first digest, which a
 	// phone shows again at once.
 	const stop = () => {
@@ -277,7 +250,7 @@ export function DigestsPage({
 					<DigestForm
 						// Its failure, until the text starts; then the reader pane's.
 						run={writing ? null : run}
-						onWrite={write}
+						onWrite={writeDigest}
 						onStop={stream.stop}
 						onCancel={close}
 						onPickArticles={pickArticles}

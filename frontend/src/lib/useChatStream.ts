@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { onRequestError } from "../app/queryClient";
 import { ApiError } from "./api";
 import { t } from "./i18n";
@@ -27,24 +27,38 @@ type Options = {
 	onEnd?: (end: StreamEnd) => void;
 };
 
-/** A streamed AI answer, summary or chat (architecture §11.5): its text is
-    shown at most once per frame. `start` does nothing while one streams;
-    `stop`, or leaving the component, aborts it. A failure stays shown in
-    `run` until the next start, and goes to the app's error handling too
-    (sign-in, connection banner). */
-export function useChatStream() {
-	const [run, setRun] = useState<StreamRun | null>(null);
-	const current = useRef<AbortController | null>(null);
-	const ended = useRef<((end: StreamEnd) => void) | null>(null);
-	const written = useRef("");
-	useEffect(() => () => current.current?.abort(), []);
+/** A streamed AI answer that no component owns: its text is shown at most
+    once per frame. `start` does nothing while one streams. `stop` aborts it
+    and ends it as `stopped`; `abort` only aborts it, as a page that goes
+    away does. A failure stays in `run` until the next start, and goes to
+    the app's error handling too (sign-in, connection banner). */
+export type ChatStream = {
+	run: () => StreamRun | null;
+	subscribe: (listener: () => void) => () => void;
+	start: (path: string, options: Options) => void;
+	stop: () => void;
+	abort: () => void;
+	/** Forgets a failure, once it has been told. */
+	clear: () => void;
+};
 
-	const start = useCallback((path: string, options: Options) => {
-		if (current.current) return;
+export function createChatStream(): ChatStream {
+	let run: StreamRun | null = null;
+	let current: AbortController | null = null;
+	let ended: ((end: StreamEnd) => void) | null = null;
+	let written = "";
+	const listeners = new Set<() => void>();
+	const setRun = (next: StreamRun | null) => {
+		run = next;
+		for (const listener of listeners) listener();
+	};
+
+	const start = (path: string, options: Options) => {
+		if (current) return;
 		const controller = new AbortController();
-		current.current = controller;
-		ended.current = options.onEnd ?? null;
-		written.current = "";
+		current = controller;
+		ended = options.onEnd ?? null;
+		written = "";
 		let step: string | undefined;
 		let frame = 0;
 		let failed: ApiError | null = null;
@@ -52,13 +66,13 @@ export function useChatStream() {
 		setRun({ status: "streaming", text: "" });
 		const show = () => {
 			frame = 0;
-			setRun({ status: "streaming", text: written.current, step });
+			setRun({ status: "streaming", text: written, step });
 		};
 		postStream(
 			path,
 			({ event, data }) => {
 				if (event === "delta") {
-					written.current += (data as { text: string }).text;
+					written += (data as { text: string }).text;
 					frame ||= requestAnimationFrame(show);
 				} else if (event === "step") {
 					step = (data as { step?: string }).step;
@@ -94,23 +108,58 @@ export function useChatStream() {
 			.finally(() => {
 				cancelAnimationFrame(frame);
 				if (controller.signal.aborted) return;
-				current.current = null;
+				current = null;
 				setRun(failed ? { status: "failed", error: failed } : null);
 				options.onEnd?.({
 					status: failed ? "failed" : "done",
-					text: written.current,
+					text: written,
 				});
 				if (failed) onRequestError(failed);
 			});
-	}, []);
+	};
 
-	const stop = useCallback(() => {
-		if (!current.current) return;
-		current.current.abort();
-		current.current = null;
+	const abort = () => {
+		current?.abort();
+		current = null;
+	};
+
+	const stop = () => {
+		if (!current) return;
+		abort();
 		setRun(null);
-		ended.current?.({ status: "stopped", text: written.current });
-	}, []);
+		ended?.({ status: "stopped", text: written });
+	};
 
-	return { run, start, stop, isStreaming: run?.status === "streaming" };
+	return {
+		run: () => run,
+		subscribe: (listener) => {
+			listeners.add(listener);
+			return () => listeners.delete(listener);
+		},
+		start,
+		stop,
+		abort,
+		clear: () => {
+			if (run?.status === "failed") setRun(null);
+		},
+	};
+}
+
+/** A streamed AI answer, summary or chat (architecture §11.5), which ends
+    with its component: leaving it aborts the stream. */
+export function useChatStream() {
+	const [stream] = useState(createChatStream);
+	useEffect(() => stream.abort, [stream]);
+	return useStream(stream);
+}
+
+/** A stream's state for a component, with its controls. */
+export function useStream(stream: ChatStream) {
+	const run = useSyncExternalStore(stream.subscribe, stream.run);
+	return {
+		run,
+		start: stream.start,
+		stop: stream.stop,
+		isStreaming: run?.status === "streaming",
+	};
 }

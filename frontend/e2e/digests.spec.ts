@@ -567,6 +567,44 @@ test("Stop ends the writing, which leaves nothing behind", async ({
 	await expect(digests.getByRole("link").first()).toBeFocused();
 	if (!isMobile)
 		await expect(pane).toContainText("Select a digest to read it here.");
+	await expect(
+		page.getByText("Digest stopped. Nothing was saved."),
+	).toBeVisible();
+});
+
+test("a digest goes on writing while another view is open", async ({
+	page,
+	isMobile,
+}) => {
+	await serve(page);
+	await holdWrite(page);
+	await page.goto("/");
+	const nav = page.getByRole("navigation", { name: "Sources and views" });
+	if (isMobile)
+		await page.getByRole("button", { name: "Show sidebar" }).click();
+	await nav.getByRole("link", { name: /^Digests/ }).click();
+	await page.getByRole("button", { name: "New digest" }).click();
+	await page
+		.getByRole("dialog", { name: "New digest" })
+		.getByRole("button", { name: /Write digest/ })
+		.click();
+	const pane = page.getByRole("region", { name: "Digest", exact: true });
+	await expect(pane.getByRole("button", { name: "Stop" })).toBeVisible();
+	// Back to the Stream: Back on a phone, the sidebar beside the panes.
+	if (isMobile) await page.goBack();
+	else await nav.getByRole("link", { name: /^Stream/ }).click();
+	await expect(page.getByRole("heading", { name: "Stream" })).toBeVisible();
+
+	await page.evaluate(() =>
+		(window as unknown as { finishDigest: () => void }).finishDigest(),
+	);
+	const toast = page
+		.getByRole("alertdialog")
+		.filter({ hasText: "Digest written" });
+	await toast.getByRole("button", { name: "Open" }).click();
+	await expect(page).toHaveURL("/digests/5");
+	await expect(page.getByRole("article", { name: "Le Monde" })).toBeVisible();
+	await expect(page.getByText("Writing…")).toHaveCount(0);
 });
 
 test("the toolbar's Mark these as read gives the focus to ⋯", async ({

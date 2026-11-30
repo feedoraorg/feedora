@@ -17,6 +17,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 ### Changed
 
+- **A digest goes on writing while you read elsewhere:** leaving Digests for another view (the sidebar, or Back on a phone) no longer stops a digest being written. A notice says when it is ready, with **Open**. **Stop** is the one way to drop it early, and now says so: "Digest stopped. Nothing was saved."
 - **Listen keeps its paragraph in view:** when the device's voice moves to a paragraph that isn't fully on screen, the text scrolls it up under the top bar. If you scroll away to read elsewhere, it leaves you there as it reads on; Play, the paragraph buttons and a tap on a paragraph bring it back.
 - **Estimates and prices read more easily:** **Write digest**, **Create audio digest** and **Re-create audio** say only their action, with the estimate beside them ("About 12 min, $0.03"). A comma, not a hyphen, separates a price from what it prices ("Used 120,000 tokens, $0.12", "14 calls, $0.52"), and prices are in cents: below one cent, "less than $0.01". Every price uses a plain "$" in every language (no more "US$" or "$US").
 - The French interface writes its apostrophe as ’ everywhere: about twenty strings, most on the Sign in page and in Signed-in browser, still had a straight `'`.
