@@ -277,6 +277,7 @@ def test_a_deleted_source_leaves_its_saved_searches_over_every_source(
     assert view == [on_kept]
 
 
+@pytest.mark.timing
 def test_saved_views_and_their_counts_answer_within_100_ms_on_50k_articles(
     run, app, asgi_get
 ):

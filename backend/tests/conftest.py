@@ -1,7 +1,9 @@
 import asyncio
 import functools
+import ipaddress
 import logging
 import shutil
+import socket
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -34,6 +36,58 @@ def restore_logging():
     yield
     root.handlers[:] = handlers
     root.setLevel(level)
+
+
+def _is_loopback(address) -> bool:
+    if not isinstance(address, tuple):
+        return True  # A Unix socket.
+    try:
+        return ipaddress.ip_address(address[0]).is_loopback
+    except ValueError:
+        return False  # A host name: a real lookup.
+
+
+async def _never(host: str, port: int) -> list[str]:
+    await asyncio.Event().wait()
+    return []
+
+
+@pytest.fixture(autouse=True)
+def no_network(monkeypatch):
+    """A test can't reach the internet: a connection to anything but a loopback
+    address fails, and fails the test, even when the code under test reports
+    it as a network error. A missing mock shows at once, not as a slow test."""
+    attempts = []
+    connect, connect_ex = socket.socket.connect, socket.socket.connect_ex
+
+    def refuse(address):
+        attempts.append(address)
+        raise ConnectionRefusedError(f"Tests don't reach the network: {address}")
+
+    def guarded_connect(sock, address):
+        if not _is_loopback(address):
+            refuse(address)
+        return connect(sock, address)
+
+    def guarded_connect_ex(sock, address):
+        if not _is_loopback(address):
+            refuse(address)
+        return connect_ex(sock, address)
+
+    monkeypatch.setattr(socket.socket, "connect", guarded_connect)
+    monkeypatch.setattr(socket.socket, "connect_ex", guarded_connect_ex)
+    # A proxy on this machine would carry requests out through loopback.
+    for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"):
+        monkeypatch.delenv(name, raising=False)
+        monkeypatch.delenv(name.lower(), raising=False)
+    # A fetch without a mock, such as a background loop's in a started app,
+    # never gets an answer, as on a slow network: whatever the machine's
+    # network, it can't change what a test reads.
+    monkeypatch.setattr(
+        http, "PinnedTransport", functools.partial(http.PinnedTransport, resolve=_never)
+    )
+    yield
+    assert not attempts, f"The test tried to reach the network: {attempts}"
 
 
 @pytest.fixture(autouse=True)

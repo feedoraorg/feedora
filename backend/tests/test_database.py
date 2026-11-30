@@ -45,15 +45,20 @@ def test_download_is_the_whole_database_gzipped(run, asgi_get, app, tmp_path):
         headers = {**headers, "accept-encoding": "gzip"}
         return await asgi_get(app, "/api/database/download", headers)
 
+    # The date of the app's time zone, a day ahead of UTC's for half the day;
+    # midnight there may come during the request.
+    def today():
+        return datetime.now(ZoneInfo("Pacific/Kiritimati")).date().isoformat()
+
+    before = today()
     reply = run(body)
+    after = today()
 
     assert reply.status == 200
     assert reply.headers["content-type"] == "application/gzip"
-    # The date of the app's time zone, a day ahead of UTC's for half the day.
-    today = datetime.now(ZoneInfo("Pacific/Kiritimati")).date().isoformat()
-    assert reply.headers["content-disposition"] == (
-        f'attachment; filename="feedora-{today}.db.gz"'
-    )
+    assert reply.headers["content-disposition"] in {
+        f'attachment; filename="feedora-{day}.db.gz"' for day in (before, after)
+    }
     assert "content-encoding" not in reply.headers
     copy = tmp_path / "copy.db"
     copy.write_bytes(gzip.decompress(reply.body))

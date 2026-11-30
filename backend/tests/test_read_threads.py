@@ -121,6 +121,7 @@ def test_the_connections_only_read(database):
         asyncio.run(database.reads.run(write))
 
 
+@pytest.mark.timing
 def test_two_slow_reads_run_side_by_side(database):
     def slow(db):
         time.sleep(0.3)

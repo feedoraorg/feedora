@@ -76,8 +76,9 @@ jobs:
       - uses: docker/setup-buildx-action@v4
       # The image is started and checked before anything is pushed, since CI
       # skips this when the repository variable IMAGE is 0. The amd64 build is
-      # reused below.
-      - uses: docker/build-push-action@v7
+      # reused below. On a PR CI's checks job builds and checks it already.
+      - if: ${{ github.event_name == 'push' || vars.IMAGE == '0' }}
+        uses: docker/build-push-action@v7
         with:
           context: .
           load: true
@@ -85,6 +86,7 @@ jobs:
           tags: ghcr.io/feedoraorg/feedora:latest
           cache-from: type=gha
       - name: The image has SQLite 3.43 or later and the tz database, and starts healthy with compose.yaml
+        if: ${{ github.event_name == 'push' || vars.IMAGE == '0' }}
         run: .github/check-image.sh
       - if: ${{ github.event_name == 'push' }}
         uses: docker/login-action@v4
@@ -95,7 +97,8 @@ jobs:
       - uses: docker/build-push-action@v7
         with:
           context: .
-          platforms: linux/amd64,linux/arm64
+          # On a PR, only what CI's checks job doesn't build.
+          platforms: ${{ (github.event_name == 'pull_request' && vars.IMAGE != '0') && 'linux/arm64' || 'linux/amd64,linux/arm64' }}
           push: ${{ github.event_name == 'push' }}
           tags: ${{ steps.tags.outputs.tags }}
           labels: org.opencontainers.image.revision=${{ github.sha }}

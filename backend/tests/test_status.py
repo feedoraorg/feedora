@@ -290,6 +290,7 @@ def test_the_status_needs_a_session(run, app, asgi_get):
     assert run(body).status == 401
 
 
+@pytest.mark.timing
 @pytest.mark.parametrize("read", ["usual", "nothing"])
 def test_the_status_answers_within_100_ms_on_50k_articles(run, app, asgi_get, read):
     """The acceptance bound for the usual reader, and for one who has read

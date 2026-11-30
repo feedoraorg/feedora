@@ -149,6 +149,7 @@ def test_the_figures_need_a_session(run, app, asgi_get):
     assert run(body).status == 401
 
 
+@pytest.mark.timing
 def test_the_figures_come_quickly_on_a_large_database(run, app, asgi_get):
     async def body(db, headers):
         big, sparse = paused_source(db, "Big"), paused_source(db, "Sparse")

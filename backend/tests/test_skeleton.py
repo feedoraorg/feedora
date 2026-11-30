@@ -262,6 +262,7 @@ def test_form_controls_outside_a_form_are_left_out():
         assert value not in found.text
 
 
+@pytest.mark.timing
 def test_a_hostile_page_is_not_walked_to_its_end_at_every_rung():
     body = "".join(
         f"<a class='c{n} d{n}' href='/a/{n}?x={n}'>Article {n}</a>"

@@ -295,6 +295,7 @@ def test_a_rule_that_isnt_valid_is_refused(run, app, asgi_get, rule, code, detai
     assert rules == []
 
 
+@pytest.mark.timing
 def test_a_regex_that_backtracks_too_long_hides_nothing_and_is_reported(db, caplog):
     source_id = add_source(db)
     rule = add_rule(db, "title_pattern", {"terms": ["/(a|aa)+$/"]})
@@ -310,6 +311,7 @@ def test_a_regex_that_backtracks_too_long_hides_nothing_and_is_reported(db, capl
     assert store(db, source_id, title="aaa") == rule
 
 
+@pytest.mark.timing
 def test_a_regex_that_ran_out_of_time_is_skipped_for_the_rest_of_the_fetch(db, caplog):
     source_id = add_source(db)
     rule = add_rule(db, "title_pattern", {"terms": ["/(a|aa)+$/", "news"]})

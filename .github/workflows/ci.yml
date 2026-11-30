@@ -96,7 +96,11 @@ jobs:
         working-directory: frontend
       - run: npm run budgets
         working-directory: frontend
-      - run: uv run pytest
+      # On the runner's 3 cores; the tests that time requests then run alone,
+      # so their readings don't share the CPU.
+      - run: uv run pytest -n 3 -m "not timing"
+        working-directory: backend
+      - run: uv run pytest -m timing
         working-directory: backend
       # The checks that time the app (playwright.config.ts), one at a time and
       # before the Docker build, so that nothing competes for the CPU. They

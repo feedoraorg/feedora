@@ -292,6 +292,7 @@ def test_neighbors_follow_top_across_the_unscored(run, app, asgi_get):
     ]
 
 
+@pytest.mark.timing
 def test_top_answers_within_100_ms_on_50k_articles(run, app, asgi_get):
     async def body(db, headers):
         big, sparse = add_source(db, "Big"), add_source(db, "Sparse")

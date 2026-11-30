@@ -185,6 +185,7 @@ def test_search_takes_a_topic_filter(run, app, asgi_get):
     assert missing == 404
 
 
+@pytest.mark.timing
 def test_topic_views_and_counts_answer_within_100_ms_on_50k_articles(
     run, app, asgi_get
 ):

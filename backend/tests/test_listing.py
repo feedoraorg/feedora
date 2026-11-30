@@ -356,6 +356,7 @@ def test_another_users_state_is_not_shown(run, app, asgi_get):
     assert starred == ([], None)
 
 
+@pytest.mark.timing
 def test_each_view_answers_within_100_ms_on_50k_articles(run, app, asgi_get):
     """The acceptance bound, on the slowest shapes: a source holding nearly every
     article, a sparse one, and Unread with nothing unread past the first page."""
