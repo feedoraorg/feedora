@@ -21,7 +21,7 @@ from urllib.parse import urlsplit
 
 import httpx2
 
-from feedora.browser.pages import Check
+from feedora.browser.pages import Check, loaded
 from feedora.browser.webdriver import (
     SCREEN,
     Browser,
@@ -346,12 +346,15 @@ async def _reset_permissions(session: Session) -> None:
 
 
 async def _open(session: Session, url: str) -> None:
+    """Opens `url` in the window; a load that left it on Chromium's own
+    error page (an empty response) is Unreachable, and never shown."""
     try:
         await session.navigate(url)
     except BrowserError as error:
         # A page still loading is shown as it is: the person is there.
         if error.code != "timeout":
             raise
+    await loaded(session)
 
 
 def due_after_sign_in(db: sqlite3.Connection, url: str, now: datetime) -> int:

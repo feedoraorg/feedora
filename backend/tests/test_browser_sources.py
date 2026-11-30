@@ -26,6 +26,13 @@ CHALLENGE = (
     b"<html><head><script src='/cdn-cgi/challenge-platform/x.js'></script></head>"
     b"<body><p>Checking your browser</p></body></html>"
 )
+# Chromium's own page after an empty response, as WebDriver reads it.
+CHROME_ERROR = (
+    "<html><body><div id='main-message'><h1>This page isn&#8217;t working</h1>"
+    "<p>neverssl.com didn&#8217;t send any data.</p>"
+    "<div class='error-code' jscontent='errorCode'>ERR_EMPTY_RESPONSE</div>"
+    "</div></body></html>"
+)
 LINKS_ONLY = (
     "<html><body><nav>"
     + "".join(f"<a href='/s/{n}'>Section {n}</a>" for n in range(8))
@@ -113,9 +120,9 @@ def test_the_browser_waits_until_the_rules_find_articles(world, monkeypatch):
     run(world)
 
     assert items(world.db) == [article(1)]
-    # Then as many three times in a row.
+    # Then as many three times in a row, then three more after the scroll.
     reads = [r for r in world.state.driver.requests if r[1].endswith("/source")]
-    assert len(reads) == 5
+    assert len(reads) == 8
 
 
 def test_the_browser_waits_until_the_list_stops_growing(world, monkeypatch):
@@ -128,6 +135,70 @@ def test_the_browser_waits_until_the_list_stops_growing(world, monkeypatch):
     run(world)
 
     assert len(items(world.db)) == 27
+
+
+def test_the_page_is_scrolled_to_its_end_once_and_read_again(world, monkeypatch):
+    # Signed out, Reddit loads posts 4 to 27 only on a scroll.
+    monkeypatch.setattr(pages, "SHOW_TIMEOUT", 10.0)
+    add_browser_source(world.db, next_fetch_at=db_time(NOW))
+    driver = world.state.driver
+    driver.pages[PAGE_URL] = [page(1, 2, 3).decode()]
+    driver.scrolled[PAGE_URL] = [page(*range(1, 28)).decode()]
+
+    run(world)
+
+    assert len(items(world.db)) == 27
+    scrolls = [r for r in driver.requests if r[1].endswith("/execute/sync")]
+    assert len(scrolls) == 1
+
+
+def test_a_page_that_moves_by_script_is_read_where_it_lands(world, monkeypatch):
+    # Reddit's JS challenge leads back to the subreddit a moment later.
+    monkeypatch.setattr(pages, "SHOW_TIMEOUT", 20.0)
+    add_browser_source(world.db, next_fetch_at=db_time(NOW))
+    driver = world.state.driver
+    challenge = f"{PAGE_URL}?js_challenge=1"
+    driver.redirects[PAGE_URL] = challenge
+    driver.pages[challenge] = [page(1).decode()]
+    # It holds 3 reads, is scrolled, then moves before it holds again.
+    driver.moves[challenge] = (5, PAGE_URL)
+    driver.pages[PAGE_URL] = [page(1, 2, 3).decode()]
+    driver.scrolled[PAGE_URL] = [page(*range(1, 28)).decode()]
+
+    run(world)
+
+    # The page it landed on is counted from its first read, and scrolled.
+    assert len(items(world.db)) == 27
+
+
+def test_a_page_the_browser_cant_scroll_is_read_as_it_is(tmp_path):
+    driver = FakeDriver()
+    driver.pages[PAGE_URL] = [page(1, 2).decode()]
+
+    def refuse(request: httpx2.Request) -> httpx2.Response:
+        if request.url.path.endswith("/execute/sync"):
+            driver.requests.append(("POST", request.url.path, None))
+            return httpx2.Response(
+                500, json={"value": {"error": "javascript error", "message": ""}}
+            )
+        return driver.handler(request)
+
+    async def read():
+        db = start_database(tmp_path)
+        browser = Browser("http://browser:4444", transport=httpx2.MockTransport(refuse))
+        try:
+            return await read_page(
+                browser, db.writer, PAGE_URL, counted, check=no_check
+            )
+        finally:
+            await browser.aclose()
+            db.close()
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(pages, "POLL_INTERVAL", 0.0)
+        patch.setattr(pages, "SETTLE", 0.0)
+        fetched = asyncio.run(read())
+    assert fetched.body == page(1, 2)
 
 
 def test_without_the_browser_the_fetch_fails_and_waits_an_hour(world):
@@ -393,9 +464,17 @@ def test_the_floor_holds_at_the_lowest_jitter(world):
     )
 
 
-def test_a_load_that_failed_is_unreachable(tmp_path):
+@pytest.mark.parametrize(
+    ("shown", "match"),
+    [
+        (CHROME_ERROR, "The page didn't load: ERR_EMPTY_RESPONSE$"),
+        ("<html><body></body></html>", "The page didn't load$"),
+    ],
+)
+def test_a_load_that_failed_is_unreachable(tmp_path, shown, match):
     driver = FakeDriver()
     driver.redirects[PAGE_URL] = "chrome-error://chromewebdata/"
+    driver.pages["chrome-error://chromewebdata/"] = [shown]
 
     async def read():
         db = start_database(tmp_path)
@@ -403,7 +482,7 @@ def test_a_load_that_failed_is_unreachable(tmp_path):
             "http://browser:4444", transport=httpx2.MockTransport(driver.handler)
         )
         try:
-            with pytest.raises(Unreachable, match="The page didn't load"):
+            with pytest.raises(Unreachable, match=match):
                 await read_page(browser, db.writer, PAGE_URL, counted, check=no_check)
         finally:
             await browser.aclose()

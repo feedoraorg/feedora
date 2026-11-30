@@ -102,6 +102,12 @@ class Session:
     async def source(self) -> str:
         return _text(await self._command("GET", "/source"))
 
+    async def execute(self, script: str) -> Any:
+        """Runs `script` in the page, as WebDriver's synchronous script."""
+        return await self._command(
+            "POST", "/execute/sync", {"script": script, "args": []}
+        )
+
     async def windows(self) -> list[str]:
         """Every window's handle, in the order they opened."""
         value = await self._command("GET", "/window/handles")

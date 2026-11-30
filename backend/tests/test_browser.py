@@ -33,6 +33,11 @@ class FakeDriver:
         self.window = "w1"
         # DevTools answers by command; {} for any other.
         self.cdp: dict[str, object] = {}
+        # What a page shows once scrolled to its end, as `pages`.
+        self.scrolled: dict[str, list[str]] = {}
+        # Pages that move to another address by script after so many reads.
+        self.moves: dict[str, tuple[int, str]] = {}
+        self._reads = 0
         self._next = 0
 
     def new_session(self) -> dict:
@@ -72,14 +77,25 @@ class FakeDriver:
                     500, json={"value": {"error": "unknown error", "message": message}}
                 )
             self.current = self.redirects.get(body["url"], body["url"])
+            self._reads = 0
             return _value(None)
         if rest == "/url":
             return _value(self.current)
         if rest == "/source":
             shown = self.pages.get(self.current)
+            self._reads += 1
+            if self.current in self.moves:
+                after, target = self.moves[self.current]
+                if self._reads >= after:
+                    self.current, self._reads = target, 0
             if not shown:
                 return _value(self.page)
             return _value(shown.pop(0) if len(shown) > 1 else shown[0])
+        if rest == "/execute/sync":
+            assert body is not None
+            if "scrollTo" in body["script"] and self.current in self.scrolled:
+                self.pages[self.current] = self.scrolled.pop(self.current)
+            return _value(None)
         if rest == "/goog/cdp/execute":
             assert body is not None
             if self.window not in self.windows:

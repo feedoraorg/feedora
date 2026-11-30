@@ -8,6 +8,7 @@ from datetime import UTC, datetime, timedelta
 import httpx2
 import pytest
 from test_browser import FakeDriver
+from test_browser_sources import CHROME_ERROR
 from test_web_sources import add_web
 
 from feedora.browser import pages
@@ -340,6 +341,26 @@ def test_a_site_chromium_cant_open_is_unreachable_not_the_browser(with_driver):
     (status, problem), current = with_driver(body, driver)
     assert (status, problem["code"]) == (502, "source_unreachable")
     assert "ERR_CERT_DATE_INVALID" in problem["detail"]
+    assert current == {"sign_in": None}
+    assert driver.sessions == set()
+
+
+def test_a_sign_in_onto_chromiums_error_page_is_unreachable(with_driver):
+    # An empty response: the navigation succeeds, into Chromium's own page.
+    driver = FakeDriver()
+    driver.redirects["http://neverssl.com/"] = "chrome-error://chromewebdata/"
+    driver.pages["chrome-error://chromewebdata/"] = [CHROME_ERROR]
+
+    async def body(send):
+        reply = await send(
+            "POST", "/api/browser/sign-in", {"url": "http://neverssl.com/"}
+        )
+        _, current = await send("GET", "/api/browser/sign-in")
+        return reply, current
+
+    (status, problem), current = with_driver(body, driver)
+    assert (status, problem["code"]) == (502, "source_unreachable")
+    assert problem["detail"].endswith("ERR_EMPTY_RESPONSE")
     assert current == {"sign_in": None}
     assert driver.sessions == set()
 
