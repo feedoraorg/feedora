@@ -130,3 +130,19 @@ def test_the_fallback_user_agent_can_be_changed_or_turned_off():
 def test_invalid_fallback_user_agent(value):
     with pytest.raises(ConfigError, match="FEEDORA_FALLBACK_USER_AGENT"):
         load_config({**PUBLIC_URL, "FEEDORA_FALLBACK_USER_AGENT": value})
+
+
+@pytest.mark.parametrize(
+    ("value", "on"), [(None, False), ("", False), ("0", False), ("1", True)]
+)
+def test_the_loopback_switch_is_off_unless_set_to_1(value, on):
+    env = (
+        PUBLIC_URL if value is None else {**PUBLIC_URL, "FEEDORA_TEST_LOOPBACK": value}
+    )
+    assert load_config(env).test_loopback is on
+
+
+@pytest.mark.parametrize("value", ["true", "yes", "2"])
+def test_an_unclear_loopback_switch_stops_startup(value):
+    with pytest.raises(ConfigError, match="FEEDORA_TEST_LOOPBACK"):
+        load_config({**PUBLIC_URL, "FEEDORA_TEST_LOOPBACK": value})

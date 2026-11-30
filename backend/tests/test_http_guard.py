@@ -506,3 +506,100 @@ def test_every_client_checks_certificates_with_one_shared_context(proxy_env):
     finally:
         asyncio.run(fetcher.aclose())
         asyncio.run(ai.aclose())
+
+
+# FEEDORA_TEST_LOOPBACK, for the end-to-end tests' server only (architecture §7.3).
+
+
+def fetch_allowing_loopback(url, resolver, network):
+    async def run():
+        transport = PinnedTransport(resolver, network, allow_loopback=True)
+        fetcher = Fetcher(transport=transport)
+        try:
+            return await fetcher.fetch(url, Purpose.FEED)
+        finally:
+            await fetcher.aclose()
+
+    return asyncio.run(run())
+
+
+@pytest.mark.parametrize(
+    "url", ["http://127.0.0.1:8090/feed", "http://127.0.0.2/feed", "http://[::1]/feed"]
+)
+def test_the_test_switch_lets_loopback_addresses_through(url):
+    host = httpx2.URL(url).host
+    network = Network({host: OK})
+    # The real lookup returns an IP literal as it is.
+    fetched = fetch_allowing_loopback(url, Resolver({host: [[host]]}), network)
+    assert fetched.body == b"ok"
+    assert [address for address, _ in network.connects] == [host]
+
+
+def test_the_test_switch_lets_a_name_resolving_to_loopback_through():
+    network = Network({"127.0.0.1": OK})
+    resolver = Resolver({"feeds.test": [["127.0.0.1"]]})
+    assert (
+        fetch_allowing_loopback("http://feeds.test/", resolver, network).body == b"ok"
+    )
+
+
+@pytest.mark.parametrize(
+    ("url", "answers"),
+    [
+        ("http://localhost/feed", {}),
+        ("http://app.localhost/feed", {}),
+        ("http://10.0.0.1/feed", {}),
+        ("http://169.254.169.254/latest/meta-data/", {}),
+        ("http://[fe80::1]/feed", {}),
+        ("http://0.0.0.0/feed", {}),
+        # One private address among loopback ones refuses the host.
+        ("http://mixed.test/feed", {"mixed.test": [["127.0.0.1", "192.168.1.1"]]}),
+    ],
+)
+def test_the_test_switch_still_refuses_everything_else_private(url, answers):
+    network = Network({})
+    with pytest.raises(BlockedAddress):
+        fetch_allowing_loopback(url, Resolver(answers), network)
+    assert network.connects == []
+
+
+def test_without_the_switch_loopback_is_refused():
+    network = Network({"127.0.0.1": OK})
+    with pytest.raises(BlockedAddress, match="loopback"):
+        fetch("http://127.0.0.1:8090/feed", Resolver({}), network)
+    assert network.connects == []
+
+
+def test_a_redirect_to_a_private_address_is_refused_with_the_switch():
+    network = Network({"127.0.0.1": redirect("http://192.168.1.1/feed")})
+    resolver = Resolver({"127.0.0.1": [["127.0.0.1"]]})
+    with pytest.raises(BlockedAddress):
+        fetch_allowing_loopback("http://127.0.0.1/feed", resolver, network)
+    assert [address for address, _ in network.connects] == ["127.0.0.1"]
+
+
+@pytest.mark.parametrize("on", [False, True])
+def test_the_app_fetches_loopback_only_with_the_switch_and_says_so(
+    tmp_path, migrated_database, caplog, on
+):
+    import shutil
+
+    from feedora.app import create_app
+    from feedora.core.config import load_config
+    from feedora.core.db import FILE_NAME
+
+    shutil.copyfile(migrated_database, tmp_path / FILE_NAME)
+    env = {"FEEDORA_PUBLIC_URL": "https://feedora.example.com"}
+    env["FEEDORA_DATA_DIR"] = str(tmp_path)
+    if on:
+        env["FEEDORA_TEST_LOOPBACK"] = "1"
+    app = create_app(load_config(env))
+
+    async def run():
+        async with app.router.lifespan_context(app):
+            transport = app.state.fetcher._client._transport
+            return transport._pool._network_backend._allow_loopback
+
+    assert asyncio.run(run()) is on
+    warned = [r for r in caplog.records if "FEEDORA_TEST_LOOPBACK" in r.getMessage()]
+    assert len(warned) == (1 if on else 0)

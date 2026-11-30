@@ -254,8 +254,15 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
         app.state.db, app.state.config.public_url
     )
     # Feeds, pages and icons, for requests and loops alike.
+    if app.state.config.test_loopback:
+        log.warning(
+            "FEEDORA_TEST_LOOPBACK is on: feeds and pages on this machine, Feedora's"
+            " own port included, can be fetched. It is for the end-to-end tests"
+            " only: never set it on a deployment"
+        )
     app.state.fetcher = Fetcher(
-        fallback_user_agent=app.state.config.fallback_user_agent
+        fallback_user_agent=app.state.config.fallback_user_agent,
+        allow_loopback=app.state.config.test_loopback,
     )
     # The signed-in browser, checked in the background: nothing waits on it.
     app.state.browser = Browser(app.state.config.browser_url)

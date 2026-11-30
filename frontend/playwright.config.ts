@@ -37,7 +37,8 @@ export default defineConfig({
 		{
 			name: "phone",
 			use: { ...devices["Pixel 7"] },
-			testIgnore: SOLO,
+			// The real-backend flow starts a server of its own: once is enough.
+			testIgnore: [...SOLO, "real-backend.spec.ts"],
 			retries: FUNCTIONAL_RETRIES,
 		},
 		// The checks that time the app run after the other tests, one at a time,

@@ -161,12 +161,14 @@ class Fetcher:
         self,
         transport: httpx2.AsyncBaseTransport | None = None,
         fallback_user_agent: str | None = DEFAULT_FALLBACK_USER_AGENT,
+        allow_loopback: bool = False,
     ) -> None:
+        """`allow_loopback`: only for the end-to-end tests (FEEDORA_TEST_LOOPBACK)."""
         self._fallback_user_agent = fallback_user_agent
         # With a transport given (tests), proxies are not used.
         mounts = None
         if transport is None:
-            transport = PinnedTransport()
+            transport = PinnedTransport(allow_loopback=allow_loopback)
             # Hosts in NO_PROXY map to None: the client then uses `transport`.
             mounts = {
                 pattern: None
@@ -587,9 +589,25 @@ async def _resolve(host: str, port: int) -> list[str]:
 class _PinnedBackend(httpcore2.AsyncNetworkBackend):
     """Resolves once, checks every address, then connects to a checked one."""
 
-    def __init__(self, resolve: Resolver, network: httpcore2.AsyncNetworkBackend):
+    def __init__(
+        self,
+        resolve: Resolver,
+        network: httpcore2.AsyncNetworkBackend,
+        allow_loopback: bool = False,
+    ):
         self._resolve = resolve
         self._network = network
+        self._allow_loopback = allow_loopback
+
+    def _loopback_allowed(self, address: str) -> bool:
+        """A loopback address (127.0.0.0/8, ::1), for the end-to-end tests only:
+        never `localhost` by name, nor any other private or local range."""
+        if not self._allow_loopback:
+            return False
+        try:
+            return ipaddress.ip_address(address).is_loopback
+        except ValueError:
+            return False
 
     async def connect_tcp(
         self,
@@ -599,7 +617,8 @@ class _PinnedBackend(httpcore2.AsyncNetworkBackend):
         local_address: str | None = None,
         socket_options: Iterable[httpcore2.SOCKET_OPTION] | None = None,
     ) -> httpcore2.AsyncNetworkStream:
-        _check_hostname(host)
+        if not self._loopback_allowed(host):
+            _check_hostname(host)
         # One connect timeout covers the lookup and every attempt.
         try:
             async with asyncio.timeout(timeout):
@@ -623,7 +642,8 @@ class _PinnedBackend(httpcore2.AsyncNetworkBackend):
             raise httpcore2.ConnectError(f"Could not resolve {host}")
         # One bad address refuses the host, whichever one would be used.
         for address in addresses:
-            _check_address(host, address)
+            if not self._loopback_allowed(address):
+                _check_address(host, address)
         failure = None
         for address in addresses:
             try:
@@ -666,6 +686,7 @@ class PinnedTransport(httpx2.AsyncHTTPTransport):
         self,
         resolve: Resolver = _resolve,
         network: httpcore2.AsyncNetworkBackend | None = None,
+        allow_loopback: bool = False,
     ) -> None:
         super().__init__(verify=tls_context())
         # The parent's default pool settings, with the guarded network backend.
@@ -676,7 +697,9 @@ class PinnedTransport(httpx2.AsyncHTTPTransport):
             max_connections=limits.max_connections,
             max_keepalive_connections=limits.max_keepalive_connections,
             keepalive_expiry=limits.keepalive_expiry,
-            network_backend=_PinnedBackend(resolve, network or AnyIOBackend()),
+            network_backend=_PinnedBackend(
+                resolve, network or AnyIOBackend(), allow_loopback
+            ),
         )
 
 
