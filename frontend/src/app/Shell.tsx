@@ -218,10 +218,10 @@ function Panes({ route }: { route: Route }) {
 	const sidebar = useSidebar(routeUrl(route));
 	// Back closes the drawer, as phone apps do (product.md, Back).
 	useBackWhileOpen(sidebar.isDrawerOpen, () => sidebar.setDrawerOpen(false));
-	// An open article, or an open digest (product §5).
+	// An open article, or an open digest or one being written (product §5).
 	const focus = useFocusMode(
 		("itemId" in paneRoute && paneRoute.itemId !== null) ||
-			(route.view === "digests" && route.id !== null),
+			(route.view === "digests" && (route.id !== null || isWriting)),
 	);
 	const isFocused = focus?.isFocused ?? false;
 	const isListLayout = useListLayout();

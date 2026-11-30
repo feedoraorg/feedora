@@ -470,33 +470,46 @@ test("From offers Picked while it holds articles, and writes from it", async ({
 	]);
 	await page.getByRole("option", { name: "Picked (2)" }).click();
 	await expect.poll(() => sent.estimates.at(-1)).toBe("?view=picked");
+	// Picked takes read articles too: its count doesn't say unread.
+	await expect(form.getByRole("status")).toHaveText("4 articles · 3 stories");
 	await form.getByRole("button", { name: /Write digest/ }).click();
 	await expect(page).toHaveURL("/digests/5");
 	expect(sent.writes).toEqual([{ view: "picked", id: null, confirmed: false }]);
 });
 
-/** Answers the next digest write with its first half, then waits for
-    `finishDigest()` in the page to send the rest. */
+/** Answers the next digest write with its first piece, then waits for
+    `moreDigest()` in the page to send the next one and `finishDigest()`
+    to send the rest. */
 async function holdWrite(page: Page) {
 	const text = stream(DIGEST);
 	const cut = text.indexOf("\n\n") + 2;
+	const next = text.indexOf("\n\n", cut) + 2;
 	await page.addInitScript(
-		([first, rest]) => {
+		([first, more, rest]) => {
 			const fetched = window.fetch;
 			window.fetch = (input, init) => {
 				const url = new URL(String(input), location.href);
 				if (url.pathname !== "/api/digests" || init?.method !== "POST")
 					return fetched(input, init);
 				const encoder = new TextEncoder();
+				let isMoreSent = false;
 				const body = new ReadableStream({
 					start(controller) {
 						controller.enqueue(encoder.encode(first));
 						Object.assign(window, {
+							moreDigest: () => {
+								isMoreSent = true;
+								controller.enqueue(encoder.encode(more));
+							},
 							finishDigest: () => {
 								controller.enqueue(encoder.encode(rest));
 								controller.close();
 							},
 						});
+					},
+					// Asked for more once the page has read what was sent.
+					pull() {
+						if (isMoreSent) Object.assign(window, { isMoreRead: true });
 					},
 				});
 				return Promise.resolve(
@@ -506,7 +519,7 @@ async function holdWrite(page: Page) {
 				);
 			};
 		},
-		[text.slice(0, cut), text.slice(cut)],
+		[text.slice(0, cut), text.slice(cut, next), text.slice(next)],
 	);
 }
 
@@ -605,6 +618,59 @@ test("a digest goes on writing while another view is open", async ({
 	await expect(page).toHaveURL("/digests/5");
 	await expect(page.getByRole("article", { name: "Le Monde" })).toBeVisible();
 	await expect(page.getByText("Writing…")).toHaveCount(0);
+});
+
+test("a digest being written has Back or Focus; Back shows the list", async ({
+	page,
+	isMobile,
+}) => {
+	await serve(page);
+	await holdWrite(page);
+	await page.goto("/digests");
+	await page.getByRole("button", { name: "New digest" }).click();
+	await page
+		.getByRole("dialog", { name: "New digest" })
+		.getByRole("button", { name: /Write digest/ })
+		.click();
+	const pane = page.getByRole("region", { name: "Digest", exact: true });
+	const bar = pane.getByRole("toolbar", { name: "Article actions" });
+	await expect(bar.getByRole("button", { name: "Stop" })).toBeVisible();
+	if (!isMobile) {
+		await bar.getByRole("button", { name: "Focus" }).click();
+		await expect(page.getByRole("region", { name: "Digests" })).toBeHidden();
+		await page.keyboard.press("Escape");
+		await expect(page.getByRole("region", { name: "Digests" })).toBeVisible();
+		return;
+	}
+	// The list, with its Writing… row, while the digest is written.
+	await bar.getByRole("button", { name: "All digests" }).click();
+	const row = page
+		.getByRole("region", { name: "Digests" })
+		.getByRole("link", { name: /Writing…/ });
+	await expect(row).toBeVisible();
+	await expect(pane.getByRole("button", { name: "Stop" })).toBeHidden();
+	// More text keeps the list.
+	await page.evaluate(() =>
+		(window as unknown as { moreDigest: () => void }).moreDigest(),
+	);
+	await page.waitForFunction(
+		() => (window as unknown as { isMoreRead: boolean }).isMoreRead,
+	);
+	// The text is shown at the next frame.
+	await page.evaluate(
+		() => new Promise((done) => requestAnimationFrame(() => setTimeout(done))),
+	);
+	await expect(row).toBeVisible();
+	await expect(pane.getByRole("button", { name: "Stop" })).toBeHidden();
+	// Its row shows it again.
+	await row.click();
+	await expect(pane.getByRole("button", { name: "Stop" })).toBeVisible();
+	await bar.getByRole("button", { name: "All digests" }).click();
+	await page.evaluate(() =>
+		(window as unknown as { finishDigest: () => void }).finishDigest(),
+	);
+	await expect(page).toHaveURL("/digests/5");
+	await expect(page.getByRole("article", { name: "Le Monde" })).toBeVisible();
 });
 
 test("the toolbar's Mark these as read gives the focus to ⋯", async ({

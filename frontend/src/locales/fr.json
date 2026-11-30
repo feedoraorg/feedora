@@ -871,7 +871,7 @@
 	"signIn.getCopied": "Récupérer le texte copié",
 	"signIn.copiedHelp": "Copiez du texte dans la fenêtre avec Ctrl+C, puis récupérez-le ici, avec tous ses caractères.",
 	"browser.title": "Navigateur connecté",
-	"browser.help": "Lit les pages qui demandent une connexion, comme Reddit ou X. Connectez-vous à un site ici : le navigateur garde la connexion, et Feedora ne voit jamais son mot de passe ni ses cookies.",
+	"browser.help": "Lit les pages que seul un vrai navigateur affiche, comme un subreddit, et, une fois connecté à un site ici, celles qu’un compte seul voit, comme X. Le navigateur garde la connexion, et Feedora ne voit jamais son mot de passe ni ses cookies.",
 	"browser.address": "Adresse du site",
 	"browser.signIn": "Se connecter",
 	"browser.open": "Une connexion est ouverte",

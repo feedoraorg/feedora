@@ -178,8 +178,20 @@ export function DigestsPage({
 	useEffect(() => {
 		if (id !== null && !stream.isStreaming) clearFailedWriting();
 	}, [id, stream.isStreaming]);
+	// Back on a phone shows the list while the digest is written; its
+	// Writing… row shows it again, and so does the next digest written.
+	// Each piece of text makes a new run, so only a start counts.
+	const [isWritingHidden, setWritingHidden] = useState(false);
+	const isRunning = run !== null;
+	useEffect(() => {
+		if (isRunning) setWritingHidden(false);
+	}, [isRunning]);
+	const isWritingShown = writing !== null && !isWritingHidden;
 	// Before the paint, so that a phone shows the right pane at once.
-	useLayoutEffect(() => onWriting?.(writing !== null), [writing, onWriting]);
+	useLayoutEffect(
+		() => onWriting?.(isWritingShown),
+		[isWritingShown, onWriting],
+	);
 	// Its pane gone, the focus goes to the list's first digest, which a
 	// phone shows again at once.
 	const stop = () => {
@@ -214,7 +226,11 @@ export function DigestsPage({
 				aria-label={t("view.digests")}
 			>
 				{header(controls)}
-				<DigestList id={id} writing={stream.isStreaming ? writing : null} />
+				<DigestList
+					id={id}
+					writing={stream.isStreaming ? writing : null}
+					onShowWriting={() => setWritingHidden(false)}
+				/>
 				{backToTop}
 			</section>
 			<section
@@ -236,6 +252,8 @@ export function DigestsPage({
 						choice={writing}
 						run={run}
 						pane={readerPane}
+						focus={focus}
+						onBack={() => setWritingHidden(true)}
 						onStop={stop}
 					/>
 				) : (
@@ -327,22 +345,39 @@ function useScope(choice: FormChoice): Pick<DigestRow, "scope"> {
 }
 
 /** The digest being written, its text as it comes, and Stop; or why it
-    failed. */
+    failed. Its bar starts as an open digest's: Back on a phone, which shows
+    the list while it is written, or Focus. */
 function WritingView({
 	choice,
 	run,
 	pane,
+	focus,
+	onBack,
 	onStop,
 }: {
 	choice: FormChoice;
 	run: StreamRun;
 	pane: RefObject<HTMLElement | null>;
+	focus: FocusMode | null;
+	onBack: () => void;
 	onStop: () => void;
 }) {
 	const scope = useScope(choice);
+	const isPhone = useMediaQuery("(width < 768px)");
 	return (
 		<>
-			<Bar label={t("reader.toolbar")} className={reader.paneToolbar}>
+			<Bar
+				label={t("reader.toolbar")}
+				className={isPhone ? undefined : reader.paneToolbar}
+			>
+				{isPhone && (
+					<IconButton
+						label={t("digests.all")}
+						icon={<ArrowLeftIcon />}
+						onPress={onBack}
+					/>
+				)}
+				{focus && <FocusButton focus={focus} />}
 				<BarMiddle left={null} title={scopeLabel(scope)} pane={pane} />
 				{run.status === "streaming" && (
 					<span className={reader.toolbarEnd}>
@@ -377,9 +412,11 @@ function WritingView({
 function DigestList({
 	id,
 	writing,
+	onShowWriting,
 }: {
 	id: number | null;
 	writing: FormChoice | null;
+	onShowWriting: () => void;
 }) {
 	const digests = useDigests();
 	const { locale } = useLocale();
@@ -391,7 +428,13 @@ function DigestList({
 		return <p className={list.empty}>{t("digests.empty")}</p>;
 	return (
 		<ul className={list.items}>
-			{writing && <WritingRow choice={writing} isCurrent={id === null} />}
+			{writing && (
+				<WritingRow
+					choice={writing}
+					isCurrent={id === null}
+					onPress={onShowWriting}
+				/>
+			)}
 			{digests.data.map((digest) => {
 				const read = digest.unread === 0;
 				return (
@@ -435,13 +478,20 @@ function DigestList({
 function WritingRow({
 	choice,
 	isCurrent,
+	onPress,
 }: {
 	choice: FormChoice;
 	isCurrent: boolean;
+	onPress: () => void;
 }) {
 	return (
 		<li className={list.row}>
-			<Link href="/digests" isCurrent={isCurrent} className={list.link}>
+			<Link
+				href="/digests"
+				isCurrent={isCurrent}
+				className={list.link}
+				onPress={onPress}
+			>
 				<span className={list.title} dir="auto">
 					{scopeLabel(useScope(choice))}
 				</span>
@@ -566,7 +616,13 @@ function DigestForm({
 					t("digests.none")
 				) : found ? (
 					[
-						plural("digests.articles", found.articles),
+						// Picked takes read articles too (product §8).
+						plural(
+							choice.view === "picked"
+								? "digests.articles.covered"
+								: "digests.articles",
+							found.articles,
+						),
 						plural("digests.stories", found.stories),
 						found.headlines > 0 && plural("digests.headlines", found.headlines),
 						found.left_out > 0 && plural("digests.leftOut", found.left_out),

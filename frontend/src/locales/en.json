@@ -871,7 +871,7 @@
 	"signIn.getCopied": "Get copied text",
 	"signIn.copiedHelp": "Copy text in the window with Ctrl+C, then get it here, with every character.",
 	"browser.title": "Signed-in browser",
-	"browser.help": "Reads pages that need a sign-in, such as Reddit or X. Sign in to a site here: the browser keeps the sign-in, and Feedora never sees its password or cookies.",
+	"browser.help": "Reads pages only a full browser shows, such as a subreddit, and, once you sign in to a site here, pages an account alone sees, such as X. The browser keeps the sign-in, and Feedora never sees its password or cookies.",
 	"browser.address": "Site address",
 	"browser.signIn": "Sign in",
 	"browser.open": "A sign-in is open",

@@ -15,6 +15,8 @@ export type LinkProps = {
 	label?: string;
 	/** How the app's router opens it (UiProvider's `navigate`). */
 	routerOptions?: ComponentProps<typeof AriaLink>["routerOptions"];
+	/** Called as it is followed, as well as navigating. */
+	onPress?: () => void;
 };
 
 /** A link that navigates through the app's router; a middle or modified click
@@ -27,11 +29,13 @@ export function Link({
 	isExternal,
 	label,
 	routerOptions,
+	onPress,
 }: LinkProps) {
 	return (
 		<AriaLink
 			href={href}
 			routerOptions={routerOptions}
+			onPress={onPress}
 			className={className}
 			aria-label={label}
 			aria-current={isCurrent ? "page" : undefined}
