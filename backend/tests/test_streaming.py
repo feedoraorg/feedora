@@ -8,7 +8,14 @@ import httpx2
 import pytest
 
 from feedora.ai import client as client_module
-from feedora.ai.client import Client, ProviderError, Target, Usage
+from feedora.ai.client import (
+    Client,
+    ProviderError,
+    Target,
+    Usage,
+    paused_for,
+    paused_model,
+)
 from feedora.ai.limits import Priority, ProviderLimits
 
 STREAMS = Path(__file__).parent / "fixtures" / "ai" / "streams"
@@ -798,3 +805,18 @@ def test_the_model_asked_for_is_kept_when_the_provider_names_none():
     body = b'data: {"choices":[{"delta":{"content":"Oui"}}]}\n\ndata: [DONE]\n\n'
     _, usage = streamed(answering(body))
     assert usage.model == "m"
+
+
+def test_openrouter_pauses_the_model_that_got_a_429_and_others_the_provider():
+    limits = ProviderLimits()
+    openrouter = Target(1, "https://openrouter.ai/api/v1", None, "meta/llama-3b")
+    other_model = Target(1, "https://openrouter.ai/api/v1", None, "openai/gpt-5")
+    elsewhere = Target(2, "https://api.openai.com/v1", None, "gpt-5")
+    elsewhere_other = Target(2, "https://api.openai.com/v1", None, "gpt-5-mini")
+
+    limits.rate_limited(1, 30, paused_model(openrouter))
+    limits.rate_limited(2, 30, paused_model(elsewhere))
+
+    assert paused_for(limits, openrouter) == 30
+    assert paused_for(limits, other_model) is None
+    assert paused_for(limits, elsewhere_other) == 30

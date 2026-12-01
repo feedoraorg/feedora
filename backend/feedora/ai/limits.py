@@ -1,6 +1,7 @@
 """Per-provider limits: at most 2 calls in flight, user calls ahead of background
-work, and a pause after a 429 (architecture §11.1). In memory: a restart forgets
-a pause, which the provider's next 429 sets again."""
+work, and a pause after a 429 (architecture §11.1), of the provider or, where its
+limits are per model, of the model that got it. In memory: a restart forgets a
+pause, which the provider's next 429 sets again."""
 
 import asyncio
 import time
@@ -64,37 +65,47 @@ class _Slots:
         self._free += 1
 
 
+type Paused = tuple[int, str | None]
+"""What a 429 pauses: a provider, and the model that got it where the
+provider's limits are per model, else None."""
+
+
 class ProviderLimits:
     def __init__(self, clock=time.monotonic) -> None:
         self._clock = clock
         self._slots: dict[int, _Slots] = {}
-        self._paused_until: dict[int, float] = {}
-        self._backoffs: dict[int, int] = {}
+        self._paused_until: dict[Paused, float] = {}
+        self._backoffs: dict[Paused, int] = {}
 
     def slot(self, provider_id: int, priority: Priority):
         """Wait for one of the provider's slots, as `async with`."""
         slots = self._slots.setdefault(provider_id, _Slots(CALLS_PER_PROVIDER))
         return slots.slot(priority)
 
-    def paused_for(self, provider_id: int) -> int | None:
-        """Whole seconds left in the provider's pause, None when not paused."""
-        left = self._paused_until.get(provider_id, 0.0) - self._clock()
+    def paused_for(self, provider_id: int, model: str | None = None) -> int | None:
+        """Whole seconds left in the provider's pause, or its model's, None
+        when not paused."""
+        left = self._paused_until.get((provider_id, model), 0.0) - self._clock()
         return max(1, round(left)) if left > 0 else None
 
-    def rate_limited(self, provider_id: int, retry_after: int | None) -> int:
-        """Pause the provider after a 429, for its Retry-After or else the next
-        backoff step. Returns the pause in seconds. Calls that were already out
-        don't step the backoff further."""
-        if (paused := self.paused_for(provider_id)) is not None and retry_after is None:
+    def rate_limited(
+        self, provider_id: int, retry_after: int | None, model: str | None = None
+    ) -> int:
+        """Pause the provider, or its model, after a 429, for its Retry-After
+        or else the next backoff step. Returns the pause in seconds. Calls that
+        were already out don't step the backoff further."""
+        key = (provider_id, model)
+        paused = self.paused_for(provider_id, model)
+        if paused is not None and retry_after is None:
             return paused
         if retry_after is None:
-            step = self._backoffs.get(provider_id, 0)
-            self._backoffs[provider_id] = step + 1
+            step = self._backoffs.get(key, 0)
+            self._backoffs[key] = step + 1
             seconds = min(FIRST_BACKOFF_SECONDS * 2**step, MAX_BACKOFF_SECONDS)
         else:
             seconds = float(retry_after)
-        self._paused_until[provider_id] = self._clock() + seconds
+        self._paused_until[key] = self._clock() + seconds
         return round(seconds)
 
-    def succeeded(self, provider_id: int) -> None:
-        self._backoffs.pop(provider_id, None)
+    def succeeded(self, provider_id: int, model: str | None = None) -> None:
+        self._backoffs.pop((provider_id, model), None)

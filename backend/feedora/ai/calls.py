@@ -5,15 +5,17 @@ provider bills each. A call refused before its answer started writes none.
 `speak()` does the same for one speech call, its characters as `tokens_in`.
 """
 
+import asyncio
 import logging
 import sqlite3
-from collections.abc import AsyncGenerator, Mapping, Sequence
+from collections.abc import AsyncGenerator, Callable, Mapping, Sequence
 from contextlib import aclosing
+from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from feedora.ai.client import Client, Target, Usage
+from feedora.ai.client import Client, ProviderError, Target, Usage, paused_for
 from feedora.ai.limits import Priority
-from feedora.ai.tasks import LlmTask
+from feedora.ai.tasks import LlmTask, looping
 from feedora.core.db import db_time, transaction
 from feedora.core.settings import read_settings
 
@@ -54,6 +56,83 @@ async def call(
                     "AI usage not recorded",
                     extra={"fields": {"task": task.name, "error": error}},
                 )
+
+
+SENT_AGAIN = frozenset({"ai_rate_limited", "ai_incomplete"})
+"""The failures a call of a digest or an audio script is sent once more after:
+one 429 or one cut answer would otherwise lose every other call's work."""
+
+MAX_PAUSE_WAITED = 60.0
+"""The longest pause waited for before sending again; a longer one fails."""
+
+
+@dataclass(frozen=True)
+class Answered:
+    text: str
+    whole: bool
+    """Answered on its first try and to its end: neither cut short and sent
+    again nor stopped as it looped, so its usage measures the plan."""
+
+
+async def answer(
+    client: Client,
+    db: sqlite3.Connection,
+    task: LlmTask,
+    target: Target,
+    prompt: str,
+    usages: list[Usage],
+    *,
+    check: Callable[[], None] = lambda: None,
+) -> Answered:
+    """One call of a digest or an audio script (architecture §12, Writing):
+    its answer, stopped once it loops, sent once more after a failure in
+    `SENT_AGAIN` (a rate limit once its pause ends). Each try first waits
+    out a pause of `MAX_PAUSE_WAITED` at most. Each try's usage goes to
+    `usages`; `check` runs before each try and while it waits."""
+    whole = True
+    for tried in (False, True):
+        # A pause another call set is waited out first: refused before it
+        # goes out, this call would spend its one retry unsent.
+        await _pause_waited(client, target, check)
+        check()
+        usage, parts = Usage(), []
+        usages.append(usage)
+        messages = [{"role": "user", "content": prompt}]
+        try:
+            async with aclosing(
+                call(client, db, task, target, messages, usage=usage)
+            ) as deltas:
+                async for delta in deltas:
+                    parts.append(delta)
+                    if "\n" in delta and looping("".join(parts)):
+                        whole = False
+                        break
+            return Answered("".join(parts), whole)
+        except ProviderError as error:
+            if tried or error.code not in SENT_AGAIN:
+                raise
+            if error.code == "ai_incomplete":
+                whole = False
+            elif not await _pause_waited(client, target, check):
+                raise
+    raise AssertionError("unreachable")
+
+
+async def _pause_waited(
+    client: Client, target: Target, check: Callable[[], None]
+) -> bool:
+    """Waits for the pause that holds the target's calls to end; False, at
+    once, when it is longer than `MAX_PAUSE_WAITED`."""
+    left = paused_for(client.limits, target)
+    if left is not None and left > MAX_PAUSE_WAITED:
+        return False
+    while (left := paused_for(client.limits, target)) is not None:
+        await _sleep(min(1.0, left))
+        check()
+    return True
+
+
+_sleep = asyncio.sleep
 
 
 SPEECH_TASK = "speech"

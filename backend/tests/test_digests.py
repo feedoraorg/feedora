@@ -760,6 +760,117 @@ def test_a_failed_call_stops_the_others_at_once(app, run, asgi_get):
     assert len(sent) < 5
 
 
+# No finish reason and no [DONE]: the answer was cut short.
+CUT = b'data: {"choices":[{"delta":{"content":"1: Ti"}}]}\n\n'
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        httpx2.Response(429, headers={"Retry-After": "1"}),
+        httpx2.Response(
+            200, content=CUT, headers={"Content-Type": "text/event-stream"}
+        ),
+    ],
+    ids=["rate-limited", "cut-short"],
+)
+def test_a_call_that_fails_once_is_sent_again_and_the_digest_is_whole(
+    app, run, asgi_get, failure
+):
+    sent, failed = [], []
+    answer = writer(sent)
+
+    def handler(request):
+        content = json.loads(request.content)["messages"][0]["content"]
+        if "<headlines>" not in content and not failed:
+            failed.append(content)
+            return failure
+        return answer(request)
+
+    async def body(db, headers):
+        news(db)
+        set_up_model(app, handler)
+        _, events = await post(app, asgi_get, headers)
+        return events, db.execute("SELECT count(*) FROM digests").fetchone()
+
+    events, stored = run(body)
+    assert events[-1][0] == "done" and stored == (1,)
+    assert failed[0] in sent
+    text = events[-1][1]["digest"]["text"]
+    assert "Titre 1" in text and "Titre" not in text.split("## ")[0]
+
+
+def test_calls_queued_behind_a_pause_wait_for_it_before_their_try(app, run, asgi_get):
+    # The first two batches to reach the provider get a 429 each: each, sent
+    # again, is answered, and so is every batch queued meanwhile, which
+    # waits for the pause rather than spending its retry on it.
+    answer = writer()
+    refused = []
+
+    def handler(request):
+        content = json.loads(request.content)["messages"][0]["content"]
+        first = numbers(content)[0] if "<headlines>" not in content else None
+        if first is not None and first not in refused and len(refused) < 2:
+            refused.append(first)
+            return httpx2.Response(429, headers={"Retry-After": "1"})
+        return answer(request)
+
+    async def body(db, headers):
+        source = add_source(db, "A")
+        for n in range(1, 21):
+            item = add_item(db, source, n, seen=ago(1), title=f"Titre {n}")
+            set_text(db, item, "Le texte." + " Suite." * 180)
+        set_up_model(app, handler, max_tokens=200_000)
+        _, events = await post(app, asgi_get, headers)
+        return events
+
+    events = run(body)
+    assert events[-1][0] == "done" and len(refused) == 2
+
+
+def test_a_call_that_fails_twice_fails_the_digest(app, run, asgi_get):
+    answer = writer()
+    tries = []
+
+    def handler(request):
+        content = json.loads(request.content)["messages"][0]["content"]
+        if "<headlines>" not in content:
+            tries.append(1)
+            return httpx2.Response(
+                200, content=CUT, headers={"Content-Type": "text/event-stream"}
+            )
+        return answer(request)
+
+    async def body(db, headers):
+        news(db)
+        set_up_model(app, handler)
+        _, events = await post(app, asgi_get, headers)
+        return events, db.execute("SELECT count(*) FROM digests").fetchone()
+
+    events, stored = run(body)
+    assert events[-1][0] == "error" and events[-1][1]["code"] == "ai_incomplete"
+    assert stored == (0,) and len(tries) == 2
+
+
+def test_a_pause_over_a_minute_fails_the_digest_at_once(app, run, asgi_get):
+    answer = writer()
+
+    def handler(request):
+        content = json.loads(request.content)["messages"][0]["content"]
+        if "<headlines>" not in content:
+            return httpx2.Response(429, headers={"Retry-After": "120"})
+        return answer(request)
+
+    async def body(db, headers):
+        news(db)
+        set_up_model(app, handler)
+        _, events = await post(app, asgi_get, headers)
+        return events
+
+    events = run(body)
+    assert events[-1][0] == "error" and events[-1][1]["code"] == "ai_rate_limited"
+
+
 @pytest.mark.parametrize(
     ("text", "shown"),
     [

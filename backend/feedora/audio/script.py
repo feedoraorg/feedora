@@ -7,11 +7,10 @@ import json
 import re
 import sqlite3
 from collections.abc import Callable, Sequence
-from contextlib import aclosing
 from dataclasses import dataclass
 from typing import Literal
 
-from feedora.ai.calls import call
+from feedora.ai.calls import answer
 from feedora.ai.client import Client, ProviderError, Target, Usage, summed
 from feedora.ai.models import ModelSetting
 from feedora.ai.tasks import (
@@ -27,7 +26,6 @@ from feedora.ai.tasks import (
     Prompt,
     SpokenSection,
     answer_text,
-    looping,
     spoken,
     spoken_digest,
 )
@@ -323,21 +321,20 @@ class _Script:
         return Script(text, summed(self.usages), self.whole)
 
     async def _ask(self, task: LlmTask, prompt: str) -> str:
-        """One call's answer, stopped once it loops."""
+        """One call's answer, stopped once it loops, sent once more after a
+        rate limit or a cut answer."""
         async with self.gate:
-            self.check()
-            usage, parts = Usage(), []
-            self.usages.append(usage)
-            messages = [{"role": "user", "content": prompt}]
-            async with aclosing(
-                call(self.client, self.db, task, self.target, messages, usage=usage)
-            ) as deltas:
-                async for delta in deltas:
-                    parts.append(delta)
-                    if "\n" in delta and looping("".join(parts)):
-                        self.whole = False
-                        break
-            return answer_text("".join(parts))
+            answered = await answer(
+                self.client,
+                self.db,
+                task,
+                self.target,
+                prompt,
+                self.usages,
+                check=self.check,
+            )
+            self.whole = self.whole and answered.whole
+            return answer_text(answered.text)
 
     async def _call(
         self, planned: ScriptCall

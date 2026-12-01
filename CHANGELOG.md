@@ -43,6 +43,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 ### Fixed
 
+- **One busy or cut answer no longer loses a whole digest:** a digest or audio script call that the provider rate-limits or cuts short is sent once more (after the provider's pause, when it is a minute at most) before the digest fails. On OpenRouter a "Too many requests" pauses only the model that got it, so digests on other models go on.
 - A site that opens on the browser's own error page ("This page isn't working", an empty response) no longer opens the **Sign in** window: Sign in says the page didn't load and names the error. A page that moves on by script after it opens, as Reddit's check sometimes does, is read where it lands.
 - **Code samples in lists no longer turn the rest of an article into code:** on a page with a code block inside a bullet or numbered list, such as a tutorial's steps, everything after it could show as one long block of code. Articles read before keep their text until **Re-fetch article**.
 - An article opened before its text was extracted now shows the text as soon as it arrives, instead of "Text not extracted yet" until it was opened again.

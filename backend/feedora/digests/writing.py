@@ -6,13 +6,12 @@ import asyncio
 import re
 import sqlite3
 from collections.abc import AsyncGenerator, Awaitable, Callable, Sequence
-from contextlib import aclosing
 from dataclasses import dataclass
 from typing import Literal
 
 from pydantic import BaseModel
 
-from feedora.ai.calls import call
+from feedora.ai.calls import answer
 from feedora.ai.client import Client, ProviderError, Target, Usage, summed
 from feedora.ai.tasks import (
     BRIEF_BATCH,
@@ -30,7 +29,6 @@ from feedora.ai.tasks import (
     Prompt,
     Section,
     digest_sections,
-    looping,
     spoken_words,
     unlinked,
 )
@@ -300,20 +298,14 @@ class _Writing:
             raise
 
     async def _ask(self, task: LlmTask, prompt: str) -> str:
-        """One call's answer, stopped once it loops."""
+        """One call's answer, stopped once it loops, sent once more after a
+        rate limit or a cut answer."""
         async with self.gate:
-            usage, parts = Usage(), []
-            self.usages.append(usage)
-            messages = [{"role": "user", "content": prompt}]
-            async with aclosing(
-                call(self.client, self.db, task, self.target, messages, usage=usage)
-            ) as deltas:
-                async for delta in deltas:
-                    parts.append(delta)
-                    if "\n" in delta and looping("".join(parts)):
-                        self.whole = False
-                        break
-            return "".join(parts)
+            answered = await answer(
+                self.client, self.db, task, self.target, prompt, self.usages
+            )
+            self.whole = self.whole and answered.whole
+            return answered.text
 
     async def _batch(self, batch: Batch) -> dict[int, Section] | dict[int, str]:
         """The batch's answers by number, the missing ones asked once more."""

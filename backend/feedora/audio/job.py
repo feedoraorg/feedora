@@ -31,7 +31,7 @@ from pathlib import Path
 from starlette.datastructures import State
 
 from feedora.ai.calls import speak
-from feedora.ai.client import ProviderError, Target
+from feedora.ai.client import ProviderError, Target, paused_for
 from feedora.ai.language import output_language
 from feedora.ai.models import read_target
 from feedora.ai.output_ratios import learn
@@ -229,10 +229,7 @@ class AudioLoop:
                 if error.code != "ai_rate_limited":
                     wait = SERVER_WAIT_SECONDS * 2 ** (attempt - 1)
             until = _now() + wait
-            while (
-                client.limits.paused_for(target.provider_id) is not None
-                or _now() < until
-            ):
+            while paused_for(client.limits, target) is not None or _now() < until:
                 await _sleep(1.0)
                 self._check(asked)
         raise AssertionError("unreachable")

@@ -62,6 +62,9 @@ KEY_CHECKS = {"openrouter.ai": "/key"}
 # Hosts whose model list needs a query to hold more than text models:
 # OpenRouter lists only those by default, so its speech models went missing.
 MODEL_QUERIES = {"openrouter.ai": {"output_modalities": "text,speech"}}
+# Hosts whose rate limits are per model: OpenRouter's are its upstream
+# providers', so a 429 pauses only the model that got it.
+PER_MODEL_LIMITS = frozenset({"openrouter.ai"})
 MAX_MODELS = 5000
 # Speech answers that are raw PCM (16-bit little-endian), and those that are
 # a playable file whatever was asked.
@@ -317,7 +320,7 @@ class Client:
                             yield delta
                 finally:
                     await response.aclose()
-            limits.succeeded(target.provider_id)
+            limits.succeeded(target.provider_id, paused_model(target))
         except httpx2.DecodingError:
             raise _bad_response("Its answer can't be decoded.") from None
         except TimeoutError:
@@ -400,7 +403,7 @@ class Client:
                         audio = await _audio(response, audio_format)
                     finally:
                         await response.aclose()
-            limits.succeeded(target.provider_id)
+            limits.succeeded(target.provider_id, paused_model(target))
             return audio
         except httpx2.DecodingError:
             raise _bad_response("Its answer can't be decoded.") from None
@@ -446,8 +449,23 @@ class Client:
             ) from None
 
 
+def paused_model(target: Target) -> str | None:
+    """The model a 429 pauses on its own, on a provider whose limits are per
+    model; None for the whole provider."""
+    try:
+        host = httpx2.URL(target.base_url).host
+    except httpx2.InvalidURL:
+        return None
+    return target.model if host in PER_MODEL_LIMITS else None
+
+
+def paused_for(limits: ProviderLimits, target: Target) -> int | None:
+    """Whole seconds left in the pause that holds the target's calls."""
+    return limits.paused_for(target.provider_id, paused_model(target))
+
+
 def _check_pause(limits: ProviderLimits, target: Target) -> None:
-    if (paused := limits.paused_for(target.provider_id)) is not None:
+    if (paused := paused_for(limits, target)) is not None:
         raise _rate_limited(paused)
 
 
@@ -473,7 +491,9 @@ async def _check_completion(
             if "insufficient_quota" in error:
                 raise _spending_limit()
             seconds = limits.rate_limited(
-                target.provider_id, retry_after(response.headers)
+                target.provider_id,
+                retry_after(response.headers),
+                paused_model(target),
             )
             raise _rate_limited(seconds)
         if (named := _named_error(error)) is not None:
