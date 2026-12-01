@@ -91,6 +91,7 @@ def test_status_returns_the_version_the_time_zone_and_empty_counts(run, app, asg
         "embedding_model_changed": False,
         "topic_suggestions": None,
         "browser": "absent",
+        "writing_digest": None,
     }
 
 

@@ -860,6 +860,7 @@ export type Status = {
 	embedding_model_changed: boolean;
 	topic_suggestions: number | null;
 	browser: Availability;
+	writing_digest: WritingDigest | null;
 };
 
 export type Story = {
@@ -1004,6 +1005,11 @@ export type View = "stream" | "source" | "starred" | "picked" | "saved" | "topic
 export type Why = {
 	trained: boolean;
 	reasons: Reason[];
+};
+
+export type WritingDigest = {
+	view: string;
+	id: number | null;
 };
 
 export type feedora__sources__analysis__Headline = {
@@ -1910,6 +1916,20 @@ export interface paths {
 			query: never;
 			body: DigestRequest;
 			response: unknown;
+		};
+	};
+	"/api/digests/writing": {
+		get: {
+			path: never;
+			query: never;
+			body: never;
+			response: unknown;
+		};
+		delete: {
+			path: never;
+			query: never;
+			body: never;
+			response: null;
 		};
 	};
 	"/api/digests/{digest_id}": {

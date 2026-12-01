@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { queryClient } from "../../app/queryClient";
 import { navigate } from "../../app/router";
+import { api } from "../../lib/api";
 import type { Digest, DigestRow } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
 import { createChatStream, useStream } from "../../lib/useChatStream";
@@ -10,9 +11,9 @@ import { STATUS_KEY } from "../status/status";
 import type { SummarySize } from "../summary/useSummarize";
 import { DIGESTS_KEY, digestKey, type FormChoice } from "./digests";
 
-/** The digest being written (product §8). It belongs to no component, so it
-    goes on while another view is open. Stop ends it and keeps nothing, as a
-    reload or a closed page does. */
+/** The digest being written (product §8), followed here: the server writes
+    it, so it goes on while another view is open, and its stream's end
+    doesn't stop it. Stop asks the server to, and keeps nothing. */
 const stream = createChatStream();
 
 /** What the Digests page does with the writing, while it is open. */
@@ -107,6 +108,16 @@ export function writeDigest(
 				}
 			}
 		},
+	});
+}
+
+/** Stops the digest being written: the server cancels its calls and
+    stores nothing; the stream here ends as stopped. */
+export function stopWriting() {
+	if (!stream.run()) return;
+	stream.stop();
+	void api("delete", "/api/digests/writing").catch(() => {
+		// Ended meanwhile, or Feedora can't be reached: as it is told there.
 	});
 }
 

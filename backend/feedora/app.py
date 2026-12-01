@@ -51,6 +51,7 @@ from feedora.core.http import Fetcher
 from feedora.core.jobs import Pass, Runner
 from feedora.core.logging import setup_logging
 from feedora.digests import routes as digests
+from feedora.digests.jobs import DigestJobs
 from feedora.embeddings.loop import (
     EMBED_JOB,
     MAX_RETRY_AFTER_ERROR,
@@ -332,6 +333,7 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
     )
     app.state.jobs.add(settings.AUDIO_JOB, AudioLoop(app.state).run_pass)
     app.state.jobs.start()
+    app.state.digest_jobs = DigestJobs()
     app.state.sign_ins = SignIns(
         app.state.browser,
         app.state.db.writer,
@@ -343,6 +345,7 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
     finally:
         # Before the WAL checkpoint, so no loop writes to a closing database.
         await app.state.jobs.stop()
+        await app.state.digest_jobs.close()
         await app.state.sign_ins.close()
         browser_watch.cancel()
         # It logs its own errors; none stops the shutdown.

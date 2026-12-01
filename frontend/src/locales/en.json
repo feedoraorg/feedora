@@ -796,6 +796,7 @@
 	"opml.unreadable": "Couldn't read this file.",
 	"error.network_error": "Feedora can't be reached. Check your connection and try again.",
 	"error.not_found": "This no longer exists.",
+	"error.digest_writing": "A digest is being written. Stop it, or wait for it to end.",
 	"error.unsupported_url": "This address isn't supported. Paste a feed or web page address (https://…), a news.ycombinator.com page (/, /news, /newest, /show, /ask or /best), an hn.algolia.com search, or a YouTube channel or playlist (a single video is no source).",
 	"error.page_too_large": "This page is too large to analyze.",
 	"error.page_needs_browser": "This page builds its content in the browser. Feedora can't read it.",

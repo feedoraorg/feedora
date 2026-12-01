@@ -40,6 +40,7 @@ const status: Status = {
 	topic_suggestions: null,
 	embedding_model_changed: false,
 	browser: "absent",
+	writing_digest: null,
 };
 
 test("the title shows the view's unread count, hidden at 0", () => {

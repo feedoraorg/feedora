@@ -27,6 +27,7 @@ from feedora.core.db import db_time, transaction
 from feedora.core.problems import Problem
 from feedora.core.settings import summary_detail
 from feedora.core.sse import EventStream
+from feedora.digests.jobs import Choice, DigestJobs
 from feedora.digests.selection import Selection, select
 from feedora.digests.writing import DigestPlan, plan, write
 from feedora.items.listing import (
@@ -179,10 +180,14 @@ async def write_digest(
     request: Request,
     session: Annotated[Session, Depends(require_session)],
 ) -> EventStream:
-    """The digest, streamed like a summary: `delta` events, then `done` with
-    the stored digest, or `error`. A big input asks first, as a summary does
-    (architecture §12, Writing)."""
+    """Starts the digest as the user's job and streams it like a summary:
+    `delta` events, then `done` with the stored digest, or `error`. The
+    stream's end doesn't stop it. A big input asks first, as a summary does;
+    one already being written is `digest_writing` (architecture §12,
+    Writing)."""
     state = request.app.state
+    jobs: DigestJobs = state.digest_jobs
+    jobs.check(session.user_id)
     db = state.db.writer
     target, setting = read_target(db, state.secrets, DIGEST_SECTIONS.model)
     language = output_language(db, session.user_id)
@@ -210,7 +215,38 @@ async def write_digest(
             digest=stored,
         )
 
-    return EventStream(write(state.ai_client, db, target, digest, done))
+    job = jobs.start(
+        session.user_id,
+        Choice(asked.view, asked.id),
+        write(state.ai_client, db, target, digest, done),
+    )
+    return EventStream(job.follow())
+
+
+@router.get(
+    "/writing",
+    response_class=StreamingResponse,
+    responses={200: {"content": {"text/event-stream": {}}}},
+)
+async def follow_writing(
+    request: Request, session: Annotated[Session, Depends(require_session)]
+) -> EventStream:
+    """The user's last digest job's events from its first, then each as it
+    comes: a page joins one being written, or learns how one ended."""
+    job = request.app.state.digest_jobs.last(session.user_id)
+    if job is None:
+        raise Problem(404, "not_found", "No digest is being written.")
+    return EventStream(job.follow())
+
+
+@router.delete("/writing", status_code=204)
+async def stop_writing(
+    request: Request, session: Annotated[Session, Depends(require_session)]
+) -> Response:
+    """Stops the digest being written: nothing is stored. One that ended is
+    left as it ended."""
+    request.app.state.digest_jobs.stop(session.user_id)
+    return Response(status_code=204)
 
 
 @router.get("")

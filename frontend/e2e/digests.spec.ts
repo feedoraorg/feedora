@@ -566,6 +566,13 @@ test("Stop ends the writing, which leaves nothing behind", async ({
 }) => {
 	await serve(page);
 	await holdWrite(page);
+	// The server writes it: Stop asks it to stop.
+	let stops = 0;
+	await page.route("**/api/digests/writing", (route) => {
+		if (route.request().method() !== "DELETE") return route.fallback();
+		stops += 1;
+		return route.fulfill({ status: 204 });
+	});
 	await page.goto("/digests");
 	await page.getByRole("button", { name: "New digest" }).click();
 	await page
@@ -575,6 +582,7 @@ test("Stop ends the writing, which leaves nothing behind", async ({
 	const pane = page.getByRole("region", { name: "Digest", exact: true });
 	await pane.getByRole("button", { name: "Stop" }).click();
 	await expect(page.getByText("Writing…")).toHaveCount(0);
+	await expect.poll(() => stops).toBe(1);
 	const digests = page.getByRole("region", { name: "Digests" });
 	// The list again on a phone; the first digest has the focus.
 	await expect(digests.getByRole("link").first()).toBeFocused();

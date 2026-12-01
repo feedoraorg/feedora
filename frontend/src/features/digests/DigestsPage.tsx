@@ -74,6 +74,7 @@ import { streamed } from "./sections";
 import {
 	clearFailedWriting,
 	setWritingPage,
+	stopWriting,
 	useWriting,
 	writeDigest,
 } from "./writing";
@@ -196,7 +197,7 @@ export function DigestsPage({
 	// phone shows again at once.
 	const stop = () => {
 		flushSync(() => {
-			stream.stop();
+			stopWriting();
 			onWriting?.(false);
 		});
 		listPane.current?.querySelector<HTMLElement>(`.${list.link}`)?.focus();
@@ -269,7 +270,7 @@ export function DigestsPage({
 						// Its failure, until the text starts; then the reader pane's.
 						run={writing ? null : run}
 						onWrite={writeDigest}
-						onStop={stream.stop}
+						onStop={stopWriting}
 						onCancel={close}
 						onPickArticles={pickArticles}
 					/>

@@ -13,6 +13,7 @@ from feedora.ai.secrets import secret_changed_at
 from feedora.auth.sessions import Session, require_session
 from feedora.browser.webdriver import Availability
 from feedora.core.settings import app_time_zone
+from feedora.digests.jobs import DigestJobs
 from feedora.digests.routes import unread_digests
 from feedora.items import counts
 from feedora.items.listing import decode_key, newest_marker
@@ -27,6 +28,13 @@ class JobProgress(BaseModel):
     backlog: int
     # Whether its last pass failed: the System link then shows a dot.
     failing: bool
+
+
+class WritingDigest(BaseModel):
+    """The digest being written: the view and id it was asked for."""
+
+    view: str
+    id: int | None
 
 
 class Status(BaseModel):
@@ -61,6 +69,9 @@ class Status(BaseModel):
     # The signed-in browser: absent hides it everywhere, unreachable is a
     # System page notice.
     browser: Availability
+    # The digest being written, which a page opened meanwhile joins; null
+    # while none is.
+    writing_digest: WritingDigest | None
 
 
 @router.get("/status")
@@ -95,7 +106,13 @@ async def status(
         browser=Availability.SIGNING_IN
         if request.app.state.sign_ins.open is not None
         else request.app.state.browser.availability,
+        writing_digest=_writing(request.app.state.digest_jobs, session.user_id),
     )
+
+
+def _writing(jobs: DigestJobs, user_id: int) -> WritingDigest | None:
+    choice = jobs.running(user_id)
+    return None if choice is None else WritingDigest(view=choice.view, id=choice.id)
 
 
 def _read(db: sqlite3.Connection, user_id: int, after: tuple[str, int] | None):

@@ -38,6 +38,7 @@ export function status(fields: Partial<Status> = {}): Status {
 		topic_suggestions: null,
 		// No browser container: nothing of it shows.
 		browser: "absent",
+		writing_digest: null,
 		...fields,
 	};
 }
