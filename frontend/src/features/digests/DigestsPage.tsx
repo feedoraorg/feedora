@@ -625,7 +625,14 @@ function DigestForm({
 						),
 						plural("digests.stories", found.stories),
 						found.headlines > 0 && plural("digests.headlines", found.headlines),
-						found.left_out > 0 && plural("digests.leftOut", found.left_out),
+						// Picked's left out stay picked (product §8).
+						found.left_out > 0 &&
+							plural(
+								choice.view === "picked"
+									? "digests.leftOut.picked"
+									: "digests.leftOut",
+								found.left_out,
+							),
 					]
 						.filter(Boolean)
 						.join(" · ")

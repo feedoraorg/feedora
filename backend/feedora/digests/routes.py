@@ -18,7 +18,7 @@ from feedora.ai.language import output_language
 from feedora.ai.models import ModelSetting, read_target
 from feedora.ai.output_ratios import expected, learn
 from feedora.ai.price_factors import factor, learn_factor
-from feedora.ai.summaries import ask, asks, sized
+from feedora.ai.summaries import Confirm, ask, asks, sized
 from feedora.ai.tasks import DIGEST_SECTIONS, Language
 from feedora.audio.job import remove_audio
 from feedora.audio.routes import AUDIO_COLUMNS, DigestAudio, digest_audio
@@ -156,20 +156,15 @@ async def estimate_digest(
             cost=None,
             asks=False,
         )
-    size = sized(setting, digest.tokens)
-    answer = expected(db, setting, OUTPUT_TASK, digest.words)
-    # What the model's provider really bills, against its stored prices.
-    priced = factor(db, setting)
+    whole = _estimated(db, setting, digest)
     return Estimate(
         articles=found.articles,
         stories=found.found,
         headlines=digest.briefs,
         left_out=found.found - len(digest.covered),
-        tokens=size.tokens + answer.tokens,
-        cost=None
-        if size.cost is None or answer.cost is None
-        else (size.cost + answer.cost) * priced,
-        asks=asks(size),
+        tokens=whole.tokens,
+        cost=whole.cost,
+        asks=asks(sized(setting, digest.tokens)),
     )
 
 
@@ -197,9 +192,9 @@ async def write_digest(
     if digest is None:
         what = "picked" if asked.view == "picked" else "unread"
         raise Problem(409, "digest_empty", f"No {what} articles for this digest.")
-    size = sized(setting, digest.tokens)
-    if not asked.confirmed and asks(size):
-        return EventStream(ask(size))
+    if not asked.confirmed and asks(sized(setting, digest.tokens)):
+        # The question gives the estimate shown beside Write digest.
+        return EventStream(ask(_estimated(db, setting, digest)))
 
     def done(usage: Usage, text: str, whole: bool) -> DigestDone:
         stored = _store(
@@ -294,6 +289,21 @@ async def delete_digest(
         raise _not_found()
     remove_audio(request.app.state.config.data_dir, digest_id)
     return Response(status_code=204)
+
+
+def _estimated(
+    db: sqlite3.Connection, setting: ModelSetting, digest: DigestPlan
+) -> Confirm:
+    """The tokens of the digest's calls, input and expected answer, and their
+    cost at the model's prices times its price factor (architecture §12,
+    Estimate); the cost is null when a price isn't set."""
+    size = sized(setting, digest.tokens)
+    answer = expected(db, setting, OUTPUT_TASK, digest.words)
+    # What the model's provider really bills, against its stored prices.
+    cost = None
+    if size.cost is not None and answer.cost is not None:
+        cost = (size.cost + answer.cost) * factor(db, setting)
+    return Confirm(tokens=size.tokens + answer.tokens, cost=cost)
 
 
 def _prepared(

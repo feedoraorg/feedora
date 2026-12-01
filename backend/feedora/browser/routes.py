@@ -98,8 +98,9 @@ async def sign_in(
     except BrowserError as error:
         raise _unreachable() from error
     except FetchError as error:
+        # Why, in the guard's or Chromium's words: the page quotes them.
         raise Problem(
-            502, "source_unreachable", f"The site can't be opened: {error}"
+            502, "source_unreachable", "The site can't be opened.", said=str(error)
         ) from error
     return SigningIn(url=mask_url(opened.url), expires_at=opened.expires_at)
 

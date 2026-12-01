@@ -340,7 +340,7 @@ def test_a_site_chromium_cant_open_is_unreachable_not_the_browser(with_driver):
 
     (status, problem), current = with_driver(body, driver)
     assert (status, problem["code"]) == (502, "source_unreachable")
-    assert "ERR_CERT_DATE_INVALID" in problem["detail"]
+    assert "ERR_CERT_DATE_INVALID" in problem["said"]
     assert current == {"sign_in": None}
     assert driver.sessions == set()
 
@@ -360,7 +360,7 @@ def test_a_sign_in_onto_chromiums_error_page_is_unreachable(with_driver):
 
     (status, problem), current = with_driver(body, driver)
     assert (status, problem["code"]) == (502, "source_unreachable")
-    assert problem["detail"].endswith("ERR_EMPTY_RESPONSE")
+    assert problem["said"].endswith("ERR_EMPTY_RESPONSE")
     assert current == {"sign_in": None}
     assert driver.sessions == set()
 

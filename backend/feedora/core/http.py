@@ -558,7 +558,9 @@ def _is_ip(host: str) -> bool:
 
 def _check_address(host: str, address: str) -> None:
     if reason := blocked_reason(address):
-        raise BlockedAddress(f"{host} is a {reason} address ({address})")
+        # The address a name resolved to; an address typed as one is named once.
+        resolved = "" if address == host else f" ({address})"
+        raise BlockedAddress(f"{host} is a {reason} address{resolved}")
 
 
 def _check_hostname(host: str) -> None:

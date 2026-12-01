@@ -295,3 +295,33 @@ test("Picked's ⋯ opens Pick articles…, and Escape opens New digest", async (
 			.getByRole("button", { name: /From/ }),
 	).toContainText("Picked (1)");
 });
+
+test("Pick articles… fits a phone's width whatever a row's source is called", async ({
+	page,
+}) => {
+	await serve(page);
+	// A row's meta line doesn't wrap: it once widened the whole view.
+	const source = "Engadget - Technology News & Expert Reviews and Much More";
+	await page.route(
+		(url) => url.pathname === "/api/items",
+		(route) =>
+			route.fulfill({
+				json: {
+					items: [1, 2].map((id) => ({
+						...row(item(id)),
+						sources: [{ id: 1, title: source }],
+					})),
+					next_cursor: null,
+					newest: "n",
+				},
+			}),
+	);
+	await page.setViewportSize({ width: 412, height: 860 });
+	await page.goto("/digests/pick");
+	const tick = page.getByRole("checkbox", { name: "Article 1" });
+	await expect(tick).toBeAttached();
+	const right = await page
+		.getByText("Article 1", { exact: true })
+		.evaluate((title) => title.closest("li")?.getBoundingClientRect().right);
+	expect(right).toBeLessThanOrEqual(412);
+});

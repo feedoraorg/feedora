@@ -34,6 +34,8 @@ export class ApiError extends Error {
 		readonly code: string,
 		message: string,
 		readonly retryAfter: number | null = null,
+		/** Another service's own words about it (`said`), untranslated. */
+		readonly said: string | null = null,
 	) {
 		super(message);
 	}
@@ -102,6 +104,7 @@ export async function failure(response: Response): Promise<ApiError> {
 		code,
 		problemMessage(code, problem.detail, problem.said),
 		retryAfter,
+		typeof problem.said === "string" && problem.said ? problem.said : null,
 	);
 }
 

@@ -180,6 +180,12 @@ def test_rebinding_between_fetches_is_checked_again():
     assert network.connects == [(PUBLIC, 80)]
 
 
+def test_a_refused_address_names_what_it_resolved_to_only_for_a_name():
+    typed = r"^192\.168\.0\.1 is a private address$"
+    with pytest.raises(BlockedAddress, match=typed):
+        fetch("http://192.168.0.1/", Resolver({}), Network({}))
+
+
 def test_one_private_address_refuses_the_host():
     resolver = Resolver({"feed.example.com": [[PUBLIC, "10.0.0.5"]]})
     network = Network({PUBLIC: OK})

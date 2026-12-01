@@ -61,10 +61,11 @@ class Asked(BaseModel):
 
 
 class Confirm(BaseModel):
-    """The `confirm` event's data: the prompt's size."""
+    """The `confirm` event's data: the prompt's size, or for a digest its
+    estimate, the expected answer included."""
 
     tokens: int
-    # USD, at the model setting's input price; null when it isn't set.
+    # USD, at the model setting's prices; null when one isn't set.
     cost: float | None
 
 

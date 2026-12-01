@@ -495,15 +495,18 @@ def test_a_big_digest_asks_first(app, run, asgi_get):
         for n in range(1, 21):
             item = add_item(db, source, n, seen=ago(1))
             set_text(db, item, "mot " * 6_000)
-        set_up_model(app, writer(sent), max_tokens=200_000)
+        set_up_model(app, writer(sent), max_tokens=200_000, price_in=0.1, price_out=0.4)
+        _, estimate = await get(app, asgi_get, headers, "/api/digests/estimate")
         asked = await post(app, asgi_get, headers)
         confirmed = await post(app, asgi_get, headers, confirmed=True)
-        return asked, confirmed
+        return estimate, asked, confirmed
 
-    (status, asked), (_, confirmed) = run(body)
+    estimate, (status, asked), (_, confirmed) = run(body)
     assert status == 200
     [(event, size)] = asked
     assert event == "confirm" and size["tokens"] > 50_000
+    # The question gives the estimate shown beside Write digest.
+    assert size == {"tokens": estimate["tokens"], "cost": estimate["cost"]}
     # Twenty sections in batches of five, and the opening.
     assert confirmed[-1][0] == "done" and len(sent) == 5
 

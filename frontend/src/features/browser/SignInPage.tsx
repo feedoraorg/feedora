@@ -15,6 +15,7 @@ import {
 	copiedText,
 	endSignIn,
 	openSignIn,
+	signInFailure,
 	siteOf,
 	startSignIn,
 	timeLeft,
@@ -129,11 +130,7 @@ async function open(url: string | null): Promise<State> {
 			const current = await openSignIn().catch(() => null);
 			if (current) return { kind: "open", signIn: current };
 		}
-		return {
-			kind: "failed",
-			message:
-				failure instanceof ApiError ? failure.message : t("error.unknown"),
-		};
+		return { kind: "failed", message: signInFailure(failure) };
 	}
 }
 
