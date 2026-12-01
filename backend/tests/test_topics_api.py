@@ -580,9 +580,11 @@ def test_the_preview_lists_the_best_recent_matches(app, run, send):
         archive = add_item(db, source, 5, seen=now, published=now - timedelta(days=31))
         embed(db, vectors, archive, unit(0.98, (1 - 0.98**2) ** 0.5))
         for n in range(30):
-            embed(db, vectors, add_item(db, source, 100 + n), unit(0.1, 0.995))
+            embed(
+                db, vectors, add_item(db, source, 100 + n, seen=now), unit(0.1, 0.995)
+            )
         # Its vector is no longer stored (a new text): the matrix's is stale.
-        stale = add_item(db, source, 200)
+        stale = add_item(db, source, 200, seen=now)
         vectors.add(stale, unit(1, 0))
         status, answer = await send(
             headers, "POST", "/api/topics/preview", {"name": "Security"}
