@@ -77,6 +77,8 @@ MAX_MODEL_ID_LENGTH = 500
 # models list tens of voices).
 MAX_OUTPUTS = 10
 MAX_VOICES = 200
+# The parameters a model takes, read for `reasoning` (OpenRouter lists 10 to 30).
+MAX_PARAMETERS = 100
 MAX_NAME_LENGTH = 100
 # From the request to the first text, then between two chunks (§11.1). There
 # is no overall cap.
@@ -161,6 +163,9 @@ class ModelInfo:
     outputs: tuple[str, ...] | None = None
     # The voices of a speech model, when the provider lists them.
     voices: tuple[str, ...] = ()
+    # A reasoning model, which thinks before it answers (OpenRouter lists
+    # `reasoning` in its `supported_parameters`).
+    reasoning: bool = False
 
 
 @dataclass(frozen=True)
@@ -842,6 +847,8 @@ def _model(entry: Any) -> ModelInfo | None:
         price_out=_price(pricing.get("completion")),
         outputs=outputs or None,
         voices=_names(entry.get("supported_voices"), MAX_VOICES),
+        reasoning="reasoning"
+        in _names(entry.get("supported_parameters"), MAX_PARAMETERS, lower=True),
     )
 
 

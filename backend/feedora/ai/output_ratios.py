@@ -9,12 +9,17 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from feedora.ai.client import Usage
-from feedora.ai.models import ModelSetting
+from feedora.ai.models import ModelSetting, reasons
 from feedora.core.db import db_time
 
 FIRST_RATIO = 4.0
 """Until an answer is reported: about 1.3 tokens a word, three times over
 for a reasoning model's thinking."""
+
+FIRST_RATIO_REASONING = 8.0
+"""The same for a model its provider lists as reasoning: at 4, the first
+answers of GLM 5.3 Flash, GPT-5 nano and Qwen 3.7 Flash took 2 to 4 times the
+tokens planned."""
 
 RATIOS = (1.0, 10.0)
 """The bounds of an answer's ratio as it is added to the totals: an odd usage
@@ -36,7 +41,9 @@ def ratio(db: sqlite3.Connection, setting: ModelSetting, task: str) -> float:
         " AND task = ?",
         (setting.provider_id, setting.model, task),
     ).fetchone()
-    return FIRST_RATIO if row is None else row[0]
+    if row is not None:
+        return row[0]
+    return FIRST_RATIO_REASONING if reasons(db, setting) else FIRST_RATIO
 
 
 def expected(

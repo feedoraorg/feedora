@@ -248,6 +248,9 @@ class Model(BaseModel):
     outputs: list[str] | None = None
     # A speech model's voices, when the provider lists them.
     voices: list[str] = []
+    # A reasoning model, as the provider lists it: its first estimate
+    # counts more output tokens a word.
+    reasoning: bool = False
 
 
 class Models(BaseModel):

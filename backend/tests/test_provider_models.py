@@ -287,6 +287,7 @@ def test_testing_a_provider_keeps_its_model_list(run, app, asgi_get):
         "price_out": 0.0,
         "outputs": ["speech"],
         "voices": ["george", "sarah", "adam"],
+        "reasoning": False,
     }
     assert models["models"][2] == {
         "id": "openai/gpt-4.1-mini",
@@ -295,6 +296,7 @@ def test_testing_a_provider_keeps_its_model_list(run, app, asgi_get):
         "price_out": 1.6,
         "outputs": ["text"],
         "voices": [],
+        "reasoning": False,
     }
     assert seen == [f"Bearer {KEY}"]
 
@@ -325,6 +327,8 @@ def test_a_list_kept_before_output_kinds_reads_them_as_unknown(run, app, asgi_ge
             "price_out": None,
             "outputs": None,
             "voices": [],
+            # Not listed then: read as not reasoning.
+            "reasoning": False,
         }
     ]
 
@@ -618,3 +622,18 @@ def test_odd_output_kinds_and_voices_are_tolerated(entry, outputs, voices):
         assert len(model.voices) == 200 and model.voices[0] == "v"
     else:
         assert model.voices == voices
+
+
+@pytest.mark.parametrize(
+    ("parameters", "reasoning"),
+    [
+        (["max_tokens", "Reasoning", "include_reasoning"], True),
+        (["max_tokens", "temperature"], False),
+        (None, False),
+        ("reasoning", False),
+    ],
+)
+def test_a_model_listed_as_reasoning_is_kept_so(parameters, reasoning):
+    entry = {"id": "m", "supported_parameters": parameters}
+    (model,) = listing(answering(json.dumps({"data": [entry]}).encode()))
+    assert model.reasoning is reasoning

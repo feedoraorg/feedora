@@ -245,6 +245,22 @@ def test_a_written_digest_teaches_the_estimate_its_answer_s_size(app, run, asgi_
     assert before["cost"] is None
 
 
+def test_a_reasoning_model_s_first_estimate_counts_its_thinking(app, run, asgi_get):
+    async def body(db, headers):
+        news(db)
+        set_up_model(app, writer(), price_out=8.0)
+        path = "/api/digests/estimate"
+        before = await get(app, asgi_get, headers, path)
+        listed = [{"id": "gpt-4.1-mini", "reasoning": True}]
+        db.execute("UPDATE providers SET models_json = ?", (json.dumps(listed),))
+        after = await get(app, asgi_get, headers, path)
+        return before, after
+
+    (_, before), (_, after) = run(body)
+    # 255 planned words at 8 tokens a word, not 4.
+    assert after["tokens"] - before["tokens"] == 255 * 8 - 255 * 4
+
+
 def test_a_reported_cost_teaches_the_estimate_its_price_factor(app, run, asgi_get):
     async def body(db, headers):
         news(db)

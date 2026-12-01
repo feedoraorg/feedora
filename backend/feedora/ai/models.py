@@ -309,17 +309,30 @@ def _invalid(detail: str) -> Problem:
 def _context_length(models_json: str | None, model: str | None) -> int | None:
     """The model's context length in the provider's cached model list (written
     by Test connection), if it reports one."""
+    length = _listed(models_json, model).get("context_length")
+    # A bool is an int too.
+    return length if type(length) is int and length > 0 else None
+
+
+def reasons(db: sqlite3.Connection, setting: ModelSetting) -> bool:
+    """Whether the provider's cached model list says the setting's model is a
+    reasoning one."""
+    row = db.execute(
+        "SELECT models_json FROM providers WHERE id = ?", (setting.provider_id,)
+    ).fetchone()
+    return row is not None and _listed(row[0], setting.model).get("reasoning") is True
+
+
+def _listed(models_json: str | None, model: str | None) -> dict[str, Any]:
+    """The model's entry in a provider's cached model list, empty when it
+    isn't there."""
     try:
         models = json.loads(models_json or "[]")
     except ValueError:
-        return None
+        return {}
     if not isinstance(models, list):
-        return None
+        return {}
     for entry in models:
         if isinstance(entry, dict) and entry.get("id") == model:
-            length = entry.get("context_length")
-            # A bool is an int too.
-            if type(length) is int and length > 0:
-                return length
-            return None
-    return None
+            return entry
+    return {}

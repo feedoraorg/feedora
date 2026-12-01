@@ -155,10 +155,10 @@ def test_the_last_section_batch_signs_off_when_nothing_is_left():
 def test_a_batch_too_big_for_the_room_is_halved():
     # About 200 tokens a text: two of them fit beside the prompt.
     long = "mot " * 150
-    calls = _calls(_parts(5, 0, long), max_input_tokens=6_000 + 500 + 450)
+    calls = _calls(_parts(5, 0, long), max_input_tokens=6_000 + 550 + 450)
     assert [len(call.numbers) for call in calls.calls] == [2, 2, 1]
     with pytest.raises(LimitTooSmall):
-        _calls(_parts(1, 0, long), max_input_tokens=6_000 + 500)
+        _calls(_parts(1, 0, long), max_input_tokens=6_000 + 600)
 
 
 def test_section_answers_keep_spoken_text_by_number():

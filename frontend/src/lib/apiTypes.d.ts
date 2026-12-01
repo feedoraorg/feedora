@@ -415,6 +415,7 @@ export type Model = {
 	price_out: number | null;
 	outputs?: string[] | null;
 	voices?: string[];
+	reasoning?: boolean;
 };
 
 export type ModelSetting = {

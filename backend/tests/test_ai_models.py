@@ -3,8 +3,14 @@ import json
 import pytest
 
 from feedora.ai.auto_summaries import text_setting
-from feedora.ai.models import DEFAULT_MAX_INPUT_TOKENS, read_model, read_target
-from feedora.core.db import transaction
+from feedora.ai.models import (
+    DEFAULT_MAX_INPUT_TOKENS,
+    ModelSetting,
+    read_model,
+    read_target,
+    reasons,
+)
+from feedora.core.db import start_database, transaction
 
 BASE = "/api/ai/models"
 
@@ -590,3 +596,40 @@ def test_a_routing_change_counts_as_a_text_setting_change(run, app, asgi_get):
 
     before, after = run(body)
     assert before != after
+
+
+@pytest.mark.parametrize(
+    ("models_json", "reasoning"),
+    [
+        ('[{"id": "m", "reasoning": true}]', True),
+        ('[{"id": "m", "reasoning": "true"}]', False),
+        ('[{"id": "other", "reasoning": true}]', False),
+        ('{"id": "m", "reasoning": true}', False),
+        ("not json", False),
+        (None, False),
+    ],
+)
+def test_a_model_reasons_only_as_its_listed_entry_says(
+    tmp_path, models_json, reasoning
+):
+    db = start_database(tmp_path)
+    try:
+        [provider_id] = db.writer.execute(
+            "INSERT INTO providers (name, base_url, models_json)"
+            " VALUES ('A', 'https://ai.example/v1', ?) RETURNING id",
+            (models_json,),
+        ).fetchone()
+        setting = ModelSetting(
+            provider_id=provider_id,
+            model="m",
+            max_input_tokens=32_000,
+            price_in=None,
+            price_out=None,
+            extra_instructions="",
+            extra_json=None,
+            voice=None,
+            routing="balanced",
+        )
+        assert reasons(db.writer, setting) is reasoning
+    finally:
+        db.close()
