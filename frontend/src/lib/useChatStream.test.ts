@@ -16,7 +16,7 @@ const open = vi.hoisted(() => ({
 }));
 vi.mock("./stream", async (actual) => ({
 	...(await actual<typeof import("./stream")>()),
-	postStream: (
+	fetchStream: (
 		_path: string,
 		onEvent: (event: StreamEvent) => void,
 		signal: AbortSignal,

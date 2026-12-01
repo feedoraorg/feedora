@@ -137,3 +137,29 @@ def test_a_digest_stopped_as_it_starts_ends_stopped(run):
 
     followed, running = run(body)
     assert followed == [event("error", STOPPED)] and running is None
+
+
+def test_a_stopped_digest_is_no_longer_written_while_its_calls_end(run):
+    async def body(db, headers):
+        ending = asyncio.Event()
+
+        async def writing():
+            try:
+                yield event("delta", {"text": "Une"})
+                await asyncio.Event().wait()
+            finally:
+                # A model's stream, closed slowly.
+                await ending.wait()
+
+        jobs = DigestJobs()
+        job = jobs.start(1, Choice("stream", None), writing())
+        await asyncio.sleep(0)
+        jobs.stop(1)
+        # The status says so at once: a page doesn't join it again.
+        during = jobs.running(1), job.ended
+        ending.set()
+        followed = [text async for text in job.follow()]
+        return during, followed[-1]
+
+    during, last = run(body)
+    assert during == (None, False) and last == event("error", STOPPED)

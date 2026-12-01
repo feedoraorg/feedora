@@ -81,6 +81,9 @@ import {
 
 // For the app's lazy import (Shell.tsx).
 export { PlayerBar } from "../player/PlayerBar";
+// The Shell follows a digest the server writes from this chunk, whose
+// writing module it is: one of its own added 1.8 kB to the initial JS.
+export { joinWriting } from "./writing";
 
 const HOME = { view: "digests", id: null } as const;
 const REPLACE = { replace: true };

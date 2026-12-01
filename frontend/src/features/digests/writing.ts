@@ -55,14 +55,55 @@ export function writeDigest(
 	confirmed: boolean,
 	onConfirm: (size: SummarySize) => void,
 ) {
+	if (stream.run()?.status === "streaming") {
+		// One followed from a reload or another device: the server writes
+		// one at a time.
+		showToast(t("error.digest_writing"));
+		return;
+	}
 	setWriting(null);
 	pending = choice;
-	stream.start("/api/digests", {
+	follow(choice, "/api/digests", {
 		body: { ...choice, confirmed },
 		onConfirm: (data) => {
 			pending = null;
 			onConfirm(data as SummarySize);
 		},
+	});
+}
+
+/** Follows the digest the server is writing, started before a reload or on
+    another device: its text again from the first, then the rest as it
+    comes. Nothing while this page follows one, or stops one. */
+export function joinWriting(choice: FormChoice) {
+	if (stopping || stream.run()?.status === "streaming") return;
+	pending = null;
+	setWriting(choice);
+	follow(choice, "/api/digests/writing", { method: "GET" });
+}
+
+// The connection lost once while following: joined again, and again only
+// once it has shown text.
+let rejoined = false;
+// Stop on its way to the server, which may still say it writes.
+let stopping: Promise<unknown> | null = null;
+
+stream.subscribe(() => {
+	const run = stream.run();
+	if (run?.status === "streaming" && run.text !== "") rejoined = false;
+});
+
+function follow(
+	choice: FormChoice,
+	path: "/api/digests" | "/api/digests/writing",
+	options: {
+		method?: "GET";
+		body?: unknown;
+		onConfirm?: (data: unknown) => void;
+	},
+) {
+	stream.start(path, {
+		...options,
 		onDone: (data) => {
 			const { digest } = data as { digest: Digest };
 			queryClient.setQueryData(digestKey(digest.id), digest);
@@ -90,10 +131,29 @@ export function writeDigest(
 				// Stopped as it was stored: it shows, Picked shrinks.
 				stored(choice);
 				showToast(t("digests.stopped"));
-			} else if (status === "failed" && !page) {
+				return;
+			}
+			if (status !== "failed") return;
+			const run = stream.run();
+			const code = run?.status === "failed" ? run.error.code : null;
+			if (writing && code === "network_error" && !rejoined) {
+				// A phone put to sleep, a connection lost: the server writes on.
+				rejoined = true;
+				stream.clear();
+				joinWriting(choice);
+			} else if (
+				writing &&
+				(code === "not_found" || code === "digest_stopped")
+			) {
+				// Gone with a restart, or stopped on another device.
+				setWriting(null);
+				stream.clear();
+				showToast(
+					t(code === "not_found" ? "digests.restarted" : "digests.stopped"),
+				);
+			} else if (!page) {
 				// Away from Digests: the reader pane shows why, or the
 				// dialog would have.
-				const run = stream.run();
 				if (writing)
 					showToast(t("digests.notWritten"), {
 						action: {
@@ -116,9 +176,15 @@ export function writeDigest(
 export function stopWriting() {
 	if (!stream.run()) return;
 	stream.stop();
-	void api("delete", "/api/digests/writing").catch(() => {
-		// Ended meanwhile, or Feedora can't be reached: as it is told there.
-	});
+	stopping = api("delete", "/api/digests/writing")
+		.catch(() => {
+			// Ended meanwhile, or Feedora can't be reached: as it is told there.
+		})
+		.finally(() => {
+			stopping = null;
+			// Its writing_digest, which would join it again, is gone now.
+			void queryClient.invalidateQueries({ queryKey: STATUS_KEY });
+		});
 }
 
 /** Refreshes what a stored digest changes. */

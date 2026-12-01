@@ -628,6 +628,57 @@ test("a digest goes on writing while another view is open", async ({
 	await expect(page.getByText("Writing…")).toHaveCount(0);
 });
 
+test("a digest being written is followed again after a reload", async ({
+	page,
+}) => {
+	await serve(page);
+	// Started before the reload: the server writes it, and says so until
+	// it is stored.
+	let joins = 0;
+	await page.route(isStatus, (route) =>
+		route.fulfill({
+			json: status({
+				time_zone: "Europe/Paris",
+				writing_digest: joins ? null : { view: "stream", id: null },
+			}),
+		}),
+	);
+	await page.route("/api/digests/writing", (route) => {
+		joins += 1;
+		return route.fulfill({
+			contentType: "text/event-stream",
+			body: stream(DIGEST),
+		});
+	});
+	await page.goto("/");
+	const toast = page
+		.getByRole("alertdialog")
+		.filter({ hasText: "Digest written" });
+	await toast.getByRole("button", { name: "Open" }).click();
+	await expect(page).toHaveURL("/digests/5");
+	await expect(page.getByRole("article", { name: "Le Monde" })).toBeVisible();
+	expect(joins).toBe(1);
+});
+
+test("a digest gone with a restart says so", async ({ page }) => {
+	await serve(page);
+	await page.route(isStatus, (route) =>
+		route.fulfill({
+			json: status({
+				time_zone: "Europe/Paris",
+				writing_digest: { view: "stream", id: null },
+			}),
+		}),
+	);
+	// The status asked before the restart; the job went with it.
+	await page.goto("/");
+	await expect(
+		page.getByText(
+			"The digest stopped when Feedora restarted. Nothing was saved.",
+		),
+	).toBeVisible();
+});
+
 test("a digest being written has Back or Focus; Back shows the list", async ({
 	page,
 	isMobile,

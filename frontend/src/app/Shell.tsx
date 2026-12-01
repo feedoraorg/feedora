@@ -190,7 +190,8 @@ function Panes({ route }: { route: Route }) {
 	const [isWriting, setWriting] = useState(false);
 	const savedSearches = useSavedSearches().data;
 	const topics = useTopics().data;
-	const status = useStatus().data;
+	const statusQuery = useStatus();
+	const status = statusQuery.data;
 	const isSimilar = paneRoute.view === "similar";
 	// Its title only, as the reader loaded it, mostly.
 	const similarTo = useItem(isSimilar ? paneRoute.id : 0, {
@@ -231,6 +232,22 @@ function Panes({ route }: { route: Route }) {
 	useShortcut("refreshAll", useRefreshAll());
 	useAppearance();
 	useEffect(() => whenIdle(() => void loadSections().catch(() => {})), []);
+	// A digest the server writes, started before a reload or on another
+	// device: followed here too (product §8). Asked again on each status
+	// while it writes, so a follow that failed, a phone woken offline,
+	// joins again; one that runs here already ignores it.
+	const writingView = status?.writing_digest?.view;
+	const writingId = status?.writing_digest?.id ?? null;
+	const statusAt = statusQuery.dataUpdatedAt;
+	useEffect(() => {
+		if (!writingView || !statusAt) return;
+		void import("../features/digests/DigestsPage").then(
+			(module) => module.joinWriting({ view: writingView, id: writingId }),
+			() => {
+				// Not loaded: the Digests page shows why when it opens.
+			},
+		);
+	}, [writingView, writingId, statusAt]);
 
 	// A list's title scrolls it back to the top (product §5).
 	const isList =

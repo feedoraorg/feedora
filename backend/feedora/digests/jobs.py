@@ -31,6 +31,8 @@ class DigestJob:
     choice: Choice
     events: list[str] = field(default_factory=list)
     ended: bool = False
+    # Stop asked: no longer written, though its calls may still be ending.
+    stopped: bool = False
     _changed: asyncio.Event = field(default_factory=asyncio.Event)
     _task: asyncio.Task[None] | None = None
 
@@ -87,7 +89,7 @@ class DigestJobs:
 
     def running(self, user_id: int) -> Choice | None:
         job = self._jobs.get(user_id)
-        return None if job is None or job.ended else job.choice
+        return None if job is None or job.ended or job.stopped else job.choice
 
     def check(self, user_id: int) -> None:
         """Raises `digest_writing` while one is written."""
@@ -111,6 +113,7 @@ class DigestJobs:
         it ended."""
         job = self._jobs.get(user_id)
         if job is not None and not job.ended and job._task is not None:
+            job.stopped = True
             job._task.cancel()
 
     async def close(self) -> None:

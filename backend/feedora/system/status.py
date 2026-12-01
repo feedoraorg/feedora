@@ -14,7 +14,7 @@ from feedora.auth.sessions import Session, require_session
 from feedora.browser.webdriver import Availability
 from feedora.core.settings import app_time_zone
 from feedora.digests.jobs import DigestJobs
-from feedora.digests.routes import unread_digests
+from feedora.digests.routes import DigestView, unread_digests
 from feedora.items import counts
 from feedora.items.listing import decode_key, newest_marker
 
@@ -33,7 +33,7 @@ class JobProgress(BaseModel):
 class WritingDigest(BaseModel):
     """The digest being written: the view and id it was asked for."""
 
-    view: str
+    view: DigestView
     id: int | None
 
 
@@ -112,7 +112,11 @@ async def status(
 
 def _writing(jobs: DigestJobs, user_id: int) -> WritingDigest | None:
     choice = jobs.running(user_id)
-    return None if choice is None else WritingDigest(view=choice.view, id=choice.id)
+    return (
+        None
+        if choice is None
+        else WritingDigest.model_validate({"view": choice.view, "id": choice.id})
+    )
 
 
 def _read(db: sqlite3.Connection, user_id: int, after: tuple[str, int] | None):

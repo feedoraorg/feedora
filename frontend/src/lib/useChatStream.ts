@@ -2,7 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { onRequestError } from "../app/queryClient";
 import { ApiError } from "./api";
 import { t } from "./i18n";
-import { postStream, streamError } from "./stream";
+import { fetchStream, streamError } from "./stream";
 
 /** An answer being written, or one that failed. `step` is what the server
     said it is doing before the model writes, such as `fetching` a
@@ -18,6 +18,8 @@ export type StreamEnd = {
 };
 
 type Options = {
+	/** GET joins a stream already on its way; POST, the default, starts it. */
+	method?: "GET" | "POST";
 	body?: unknown;
 	/** The `done` event's data. */
 	onDone: (data: unknown) => void;
@@ -68,7 +70,7 @@ export function createChatStream(): ChatStream {
 			frame = 0;
 			setRun({ status: "streaming", text: written, step });
 		};
-		postStream(
+		fetchStream(
 			path,
 			({ event, data }) => {
 				if (event === "delta") {
@@ -90,6 +92,7 @@ export function createChatStream(): ChatStream {
 			},
 			controller.signal,
 			options.body,
+			options.method,
 		)
 			.then(
 				() => {

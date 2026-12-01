@@ -418,6 +418,7 @@
 	"digests.writing": "Écriture de la synthèse…",
 	"digests.writingRow": "Rédaction…",
 	"digests.stop": "Arrêter",
+	"digests.restarted": "La synthèse s’est arrêtée au redémarrage de Feedora. Rien n’a été enregistré.",
 	"digests.stopped": "Synthèse arrêtée. Rien n’a été enregistré.",
 	"digests.written": "Synthèse rédigée",
 	"digests.open": "Ouvrir",

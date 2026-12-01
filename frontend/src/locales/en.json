@@ -418,6 +418,7 @@
 	"digests.writing": "Writing the digest…",
 	"digests.writingRow": "Writing…",
 	"digests.stop": "Stop",
+	"digests.restarted": "The digest stopped when Feedora restarted. Nothing was saved.",
 	"digests.stopped": "Digest stopped. Nothing was saved.",
 	"digests.written": "Digest written",
 	"digests.open": "Open",

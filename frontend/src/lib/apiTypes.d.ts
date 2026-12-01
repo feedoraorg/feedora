@@ -1008,7 +1008,7 @@ export type Why = {
 };
 
 export type WritingDigest = {
-	view: string;
+	view: "stream" | "picked" | "source" | "topic" | "saved";
 	id: number | null;
 };
 
