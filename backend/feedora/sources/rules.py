@@ -1,8 +1,9 @@
 """The rules that read a page's articles: a `web` source's configuration.
 
 A site without a feed lists its articles on a page. A rule set says where:
-`item` selects one element per article, and `link`, `title`, `date`, `author`
-and `summary`, each relative to an item, give its fields; `next` gives the
+`item` selects one element per article, and `link`, `title`, `date`, `author`,
+`summary` and `comments` (its discussion, when the list links it apart from
+the article), each relative to an item, give its fields; `next` gives the
 address of the list's next page. They are XPath 1.0 expressions, run by lxml.
 
 The expressions are not written by Feedora, and libxml2 can't be stopped once
@@ -80,7 +81,7 @@ _TOKEN = re.compile(
 _OPERATOR_NAMES = frozenset({"and", "or", "div", "mod", "*"})
 _SEARCHES = ("contains", "starts-with")
 # Their value becomes an address the reader fetches: it must be the page's.
-_ADDRESSES = ("link", "next")
+_ADDRESSES = ("link", "comments", "next")
 _SHOWN_NAME = 40
 _COMPARISONS = ("=", "!=", "<", "<=", ">", ">=")
 _NOT_A_TOKEN = {
@@ -110,6 +111,7 @@ class Rules:
     date: str | None = None
     author: str | None = None
     summary: str | None = None
+    comments: str | None = None
     next: str | None = None
 
     def to_json(self) -> str:
@@ -443,6 +445,13 @@ def _entry(item: HtmlElement, rules: Rules, base: str, deadline: float) -> Entry
 
     title = value("title") or _link_text(item, raw)
     summary = value("summary")
+    comments = None
+    if rules.comments:
+        found = _select("comments", rules.comments, item, deadline)
+        comments = _address(_first(found, "href", or_text=False), base)
+    if comments is not None and _key(comments) in (guid, None):
+        # A post without a link of its own is its discussion page.
+        comments = None
     return Entry(
         guid=guid,
         url=url,
@@ -450,7 +459,15 @@ def _entry(item: HtmlElement, rules: Rules, base: str, deadline: float) -> Entry
         author=value("author")[:MAX_AUTHOR] or None,
         published_at=_date(value("date", "datetime")),
         content=html.escape(summary[:MAX_SUMMARY]) if summary else None,
+        comments_url=comments,
     )
+
+
+def _key(url: str) -> str | None:
+    try:
+        return url_key(url)
+    except ValueError:
+        return None
 
 
 def _first(

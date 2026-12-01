@@ -322,22 +322,84 @@ def test_a_source_set_to_feed_text_gives_no_date(world):
     assert dates(world.db, item_id)[0] is None
 
 
-def test_a_source_read_through_the_browser_never_has_its_pages_fetched(world):
-    # Its pages are behind a sign-in Feedora doesn't hold (architecture §7.6).
-    source_id = add_source(world.db, kind="web")
-    world.db.execute(
+def browser_source(db) -> int:
+    """A page read through the signed-in browser, as Add stores it: Feed text."""
+    source_id = add_source(db, text_from="feed", kind="web")
+    db.execute(
         "INSERT INTO source_rules (source_id, rules_json, pattern, model,"
         " prompt_hash, created_at, baseline_items, via_browser)"
         " VALUES (?, '{}', 'list', 'm', 'h', '2026-11-01T09:00:00Z', 1, 1)",
         (source_id,),
     )
-    item_id = add_item(world.db, source_id, content=f"<p>{PARAGRAPH}</p>")
+    return source_id
+
+
+def test_a_source_read_through_the_browser_never_has_its_pages_fetched(world):
+    # Its pages are behind a sign-in Feedora doesn't hold (architecture §7.6).
+    item_id = add_item(
+        world.db, browser_source(world.db), content=f"<p>{PARAGRAPH}</p>"
+    )
     site = Site({ARTICLE_URL: httpx2.Response(200, headers=HTML, content=DATED)})
 
     world.run(site)
 
     assert stored(world.db, item_id)["content_from"] == "feed"
     assert site.requests == []
+
+
+def test_a_browser_sources_link_post_off_its_site_is_read_from_its_page(world):
+    # A subreddit's link post: the page it shares (architecture §7.6).
+    shared = "https://news.example.org/story"
+    item_id = add_item(
+        world.db,
+        browser_source(world.db),
+        url=shared,
+        content="<p>A post</p>",
+        comments_url="https://blog.example.com/comments/abc",
+    )
+    body = page("".join(f"<p>{PARAGRAPH} {n}</p>" for n in range(4)))
+    site = Site({shared: httpx2.Response(200, headers=HTML, content=body)})
+
+    world.run(site)
+
+    assert stored(world.db, item_id)["content_from"] == "page"
+    assert site.requests == [shared]
+
+
+def test_a_link_post_that_leads_back_onto_the_browsers_site_keeps_its_list_text(
+    world,
+):
+    # `v.redd.it/…` sends a reader on to the post's comments, on the site
+    # that refuses feed readers: read once, never asked again.
+    video = "https://video.example.org/abc"
+    item_id = add_item(
+        world.db, browser_source(world.db), url=video, content=f"<p>{PARAGRAPH}</p>"
+    )
+    site = Site(
+        {
+            video: httpx2.Response(302, headers={"Location": ARTICLE_URL}),
+            ARTICLE_URL: httpx2.Response(403, headers=HTML, content=b"Blocked"),
+        }
+    )
+
+    world.run(site)
+
+    assert stored(world.db, item_id)["content_from"] in ("feed", "fallback")
+    assert world.db.execute(
+        "SELECT page_retry_at FROM items WHERE id = ?", (item_id,)
+    ).fetchone() == (None,)
+
+
+def test_a_link_post_whose_page_fails_keeps_its_list_text(world):
+    shared = "https://news.example.org/story"
+    item_id = add_item(
+        world.db, browser_source(world.db), url=shared, content=f"<p>{PARAGRAPH}</p>"
+    )
+
+    world.run(Site({shared: httpx2.Response(404, headers=HTML, content=b"Gone")}))
+
+    text = stored(world.db, item_id)
+    assert text["content_from"] == "fallback" and PARAGRAPH in text["text"]
 
 
 def test_a_page_that_is_not_the_text_shown_gives_no_date(world):

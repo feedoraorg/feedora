@@ -72,6 +72,42 @@ def test_reads_each_article_once_in_page_order():
     assert found.next_url == "https://example.com/blog/?page=2"
 
 
+def test_a_comments_rule_gives_each_articles_discussion():
+    """A subreddit's link post: the shared page, with the post's comments as
+    its discussion; a post with no link of its own is its comments page."""
+    page = (
+        "<div class='post'><a class='out' href='https://news.example.org/a'>A</a>"
+        "<a class='c' href='/r/x/comments/abc/a/'>12 comments</a></div>"
+        "<div class='post'><a class='out' href='/r/x/comments/def/b/'>B</a>"
+        "<a class='c' href='/r/x/comments/def/b/'>3 comments</a></div>"
+        "<div class='post'><a class='out' href='/c'>C</a></div>"
+        "<div class='post'><a class='out' href='/d'>D</a>"
+        "<a class='c' href='mailto:me@example.com'>Mail</a></div>"
+    )
+    found = listing(
+        page,
+        Rules(
+            item="//div[@class='post']",
+            link="./a[@class='out']",
+            comments="./a[@class='c']",
+        ),
+        "https://www.reddit.com/r/x/",
+    )
+
+    assert [entry.comments_url for entry in found.entries] == [
+        "https://www.reddit.com/r/x/comments/abc/a/",
+        None,
+        None,
+        None,
+    ]
+
+
+def test_a_comments_rule_writes_no_address():
+    with pytest.raises(RuleError):
+        rules_from({"item": "//li", "link": "./a", "comments": "concat('/', ./a)"})
+    assert rules_from({"item": "//li", "link": "./a", "comments": "./a[2]"}).comments
+
+
 def test_a_date_without_a_time_or_in_words():
     [_, first, guest] = listing().entries
 

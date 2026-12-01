@@ -118,6 +118,7 @@ FRAGMENT_WRAPPER = "<html><body><article><p>{}</article></body></html>"
 
 # The kinds whose entry text is its post's own words (a Show HN write-up).
 _OWN_TEXT = tuple(kind.name for kind in KINDS if kind.posts_own_text)
+_VIA_BROWSER_SQL = "s.id IN (SELECT source_id FROM source_rules WHERE via_browser)"
 
 ContentFrom = Literal["page", "feed", "fallback", "none", "pdf"]
 
@@ -418,6 +419,9 @@ class _Pending:
     from_feed: bool
     # Whether its page is asked as a browser.
     as_browser: bool = False
+    # The page of the source read through the signed-in browser that brought
+    # it: its page is never read on that site, even after a redirect.
+    via_site: str | None = None
     # The tries already made for its page: one or more for an article that
     # shows its feed text, or none, while it waits for another.
     tries: int = 0
@@ -463,11 +467,15 @@ async def fetch_page(
     url: str,
     as_browser: bool = False,
     in_bulk: bool = False,
+    not_on: str | None = None,
 ) -> Page | None:
     """The page's text, empty when it could not be had, and `again` when that
     may not last; None for a PDF. `in_bulk` is for the loop's fetches, which
     leave alone a host that keeps refusing. A Google News article is never
-    asked: its page only sends a browser on to the publisher."""
+    asked: its page only sends a browser on to the publisher. A page that a
+    redirect leads onto the site of `not_on`, a page read only through the
+    signed-in browser, is not read and not asked again: that site refuses
+    feed readers (a subreddit's `v.redd.it` link leads to its comments)."""
     if google_news.is_article_link(url):
         return Page(None)
     fields: dict[str, object] = {"item": item_id, "url": mask_url(url)}
@@ -478,6 +486,12 @@ async def fetch_page(
     except FetchError as error:
         log.info("Page not fetched", extra={"fields": {**fields, "error": error}})
         return Page(None, again=isinstance(error, (Unreachable, HostPaused)))
+    if not_on is not None and same_site(fetched.url, not_on):
+        log.info(
+            "Page not read: its site is read through the browser",
+            extra={"fields": fields},
+        )
+        return Page(None)
     if fetched.pdf:
         return None
     blocked = answer_blocked(fetched.status, fetched.headers)
@@ -678,20 +692,24 @@ class ExtractLoop:
 
     def _load(self, ids: list[int]) -> list[_Pending]:
         """The chosen articles, in their order. Text comes from the feed when
-        the first source that brought the article is set to "Feed" or read through
-        the signed-in browser (whose pages Feedora never fetches), or is of a
-        kind whose entry text is the post's own and the article has some, or
-        when an appearance's discussion is the article itself, or when the
-        article's address is its media file."""
+        the first source that brought the article is set to "Feed", or is read
+        through the signed-in browser and the article is on its site (whose
+        pages Feedora never fetches; a link post leading off it is fetched),
+        or is of a kind whose entry text is the post's own and the article has
+        some, or when an appearance's discussion is the article itself, or
+        when the article's address is its media file."""
         own = ", ".join("?" * len(_OWN_TEXT))
         rows = self._db.execute(
             "SELECT i.id, i.url, i.url_key, i.title, t.feed_content_z,"
-            " (SELECT s.text_from = 'feed' OR s.id IN (SELECT source_id"
-            "  FROM source_rules WHERE via_browser) OR (s.kind IN ("
+            f" (SELECT (s.text_from = 'feed' AND NOT {_VIA_BROWSER_SQL})"
+            "  OR (s.kind IN ("
             + own
             + ") AND t.feed_content_z IS NOT NULL) FROM item_sources a"
             "  JOIN sources s ON s.id = a.source_id WHERE a.item_id = i.id"
             "  ORDER BY a.first_seen_at, s.id LIMIT 1),"
+            f" (SELECT CASE WHEN {_VIA_BROWSER_SQL} THEN s.url END"
+            "  FROM item_sources a JOIN sources s ON s.id = a.source_id"
+            "  WHERE a.item_id = i.id ORDER BY a.first_seen_at, s.id LIMIT 1),"
             " (SELECT json_group_array(a.comments_url) FROM item_sources a"
             "  WHERE a.item_id = i.id AND a.comments_url IS NOT NULL),"
             f" (SELECT CASE WHEN {AS_BROWSER_SQL} THEN s.url END FROM item_sources a"
@@ -712,9 +730,11 @@ class ExtractLoop:
                 feed_z=feed_z,
                 # An entry whose address is its media file has no page.
                 from_feed=bool(feed_source)
+                or (via_site is not None and same_site(url, via_site))
                 or bool(is_file)
                 or _links_back(key, json.loads(comments)),
                 as_browser=bool(browser_site) and same_site(url, browser_site),
+                via_site=via_site,
                 tries=tries,
             )
             for (
@@ -724,6 +744,7 @@ class ExtractLoop:
                 title,
                 feed_z,
                 feed_source,
+                via_site,
                 comments,
                 browser_site,
                 tries,
@@ -754,7 +775,12 @@ class ExtractLoop:
             feed = await feed_text(item.id, item.url, item.feed_z)
             return Text("feed", feed) if feed else Text("none")
         page = await fetch_page(
-            self._state.fetcher, item.id, item.url, item.as_browser, in_bulk=True
+            self._state.fetcher,
+            item.id,
+            item.url,
+            item.as_browser,
+            in_bulk=True,
+            not_on=item.via_site,
         )
         if page is None:
             return Text("pdf")

@@ -589,7 +589,7 @@ export type ProposedFeed = {
 	same_as?: number[];
 	count: number;
 	untitled?: number;
-	fields: ("date" | "author" | "summary")[];
+	fields: ("date" | "author" | "summary" | "comments")[];
 	has_next: boolean;
 	headlines: feedora__sources__analysis__Headline[];
 	samples: Sample[];

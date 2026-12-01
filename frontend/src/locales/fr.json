@@ -265,6 +265,7 @@
 	"discovery.field.date": "dates",
 	"discovery.field.author": "auteurs",
 	"discovery.field.summary": "résumés",
+	"discovery.field.comments": "discussions",
 	"discovery.morePages": "plusieurs pages",
 	"discovery.undated.one": "Pas de dates : son article arrivera comme nouveau.",
 	"discovery.undated.other": "Pas de dates : les {count} articles arriveront tous comme nouveaux.",

@@ -109,7 +109,7 @@ class ProposedFeed(BaseModel):
     # How many of its articles took their address as headline: the rules
     # found no title for them.
     untitled: int = 0
-    fields: list[Literal["date", "author", "summary"]]
+    fields: list[Literal["date", "author", "summary", "comments"]]
     has_next: bool
     headlines: list[Headline]
     samples: list[Sample]
@@ -458,6 +458,7 @@ async def _proposed(
                 ("date", lambda e: e.published_at is not None),
                 ("author", lambda e: e.author is not None),
                 ("summary", lambda e: e.content is not None),
+                ("comments", lambda e: e.comments_url is not None),
             )
             if any(has(entry) for entry in entries)
         ],

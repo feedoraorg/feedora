@@ -37,6 +37,10 @@ For each list, give:
   datetime attribute; null when the item has none, since a date in words
   can't be read.
 - "author", "summary": from the item, their elements; null when not shown.
+- "comments": from the item, the <a> element that leads to the article's
+  discussion when the item links it apart from the article, such as a post
+  that shares a page and links its own comments; "link" is then the shared
+  page. Null when the item has no such link or it leads to the same page.
 - "next": from the page's root, the <a> element that leads to the next page
   of older articles; null when there is none.
 
@@ -51,7 +55,7 @@ item start with ".", as in ".//h2/a". Only this much of XPath is accepted:
   last() counted);
 - "|" between whole paths, for what either selects;
 - outside brackets: no function but text() and no quoted string, and in
-  "link" and "next" not even text(); no sibling axis right after "//";
+  "link", "comments" and "next" not even text(); no sibling axis right after "//";
 - inside brackets: no path that starts with "/", no ".." or parent axis, no
   sibling axis, no brackets that hold "//", and "//" only as ".//" at the
   start of a path;
@@ -74,7 +78,7 @@ or Archive, when this page lists none or only a few. Name a page by its
 link's number only: an address you write is not read.
 
 Answer with only this JSON, no other text:
-{"feeds": [{"name": "…", "pattern": "…", "item": "…", "link": "…", "title": null, "date": null, "author": null, "summary": null, "next": null}], "other_listings": []}
+{"feeds": [{"name": "…", "pattern": "…", "item": "…", "link": "…", "title": null, "date": null, "author": null, "summary": null, "comments": null, "next": null}], "other_listings": []}
 
 ${extra_instructions}
 

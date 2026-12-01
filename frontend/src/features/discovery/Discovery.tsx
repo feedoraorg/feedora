@@ -49,6 +49,7 @@ const RULES = [
 	"date",
 	"author",
 	"summary",
+	"comments",
 	"next",
 ] as const;
 
