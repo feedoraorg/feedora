@@ -268,10 +268,21 @@ async def _press(session: Session, key: dict[str, Any], text: str) -> None:
     await session.cdp("Input.dispatchKeyEvent", {"type": "keyUp", **key})
 
 
+# Ctrl+C, carrying Chrome's own copy command: the key alone copies nothing.
+COPY = {
+    "key": "c",
+    "code": "KeyC",
+    "windowsVirtualKeyCode": 67,
+    "modifiers": 2,
+}
+
+
 async def copied_text(session: Session) -> str:
-    """Reads the browser's clipboard as text, in an isolated world of the
-    window's page (the page's scripts can't replace `readText` there), with
-    the permission granted to its origin for that read only. Never logged."""
+    """Copies the window's selection, as Ctrl+C does (with nothing selected the
+    clipboard keeps what it held), then reads the browser's clipboard as text,
+    in an isolated world of the window's page (the page's scripts can't
+    replace `readText` there), with the permission granted to its origin for
+    that read only. Never logged."""
     tree = await session.cdp("Page.getFrameTree", {})
     try:
         frame = tree["frameTree"]["frame"]
@@ -283,6 +294,10 @@ async def copied_text(session: Session) -> str:
         raise CopyFailed
     if not _secure(origin):
         raise CopyNotSecure
+    await session.cdp(
+        "Input.dispatchKeyEvent", {"type": "rawKeyDown", **COPY, "commands": ["copy"]}
+    )
+    await session.cdp("Input.dispatchKeyEvent", {"type": "keyUp", **COPY})
     await session.cdp(
         "Browser.grantPermissions",
         {"permissions": ["clipboardReadWrite"], "origin": origin},

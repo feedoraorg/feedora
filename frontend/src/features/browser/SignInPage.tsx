@@ -5,6 +5,7 @@ import { ApiError } from "../../lib/api";
 import type { SigningIn } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
 import { Button } from "../../ui/Button";
+import { Switch } from "../../ui/Switch";
 import { TextField } from "../../ui/TextField";
 import { showToast } from "../../ui/toasts";
 import { toSignIn } from "../auth/signIn";
@@ -152,6 +153,10 @@ function OpenSignIn({
 	// Remounts the view after it was cut off.
 	const [attempt, setAttempt] = useState(0);
 	const [isCut, setCut] = useState(false);
+	// At its own size where Fit would draw a field a few pixels tall.
+	const [size, setSize] = useState<WindowSize>(() =>
+		matchMedia(NARROW).matches ? "actual" : "fit",
+	);
 	const left = timeLeft(signIn.expires_at, now);
 
 	useEffect(() => {
@@ -194,6 +199,15 @@ function OpenSignIn({
 				</Button>
 			</div>
 			<p className={styles.help}>{t("signIn.help")}</p>
+			<Switch
+				isSelected={size === "actual"}
+				onChange={(isActual) => setSize(isActual ? "actual" : "fit")}
+			>
+				{t("signIn.actualSize")}
+			</Switch>
+			{size === "actual" && (
+				<p className={styles.help}>{t("signIn.sizeHelp")}</p>
+			)}
 			{isCut ? (
 				<div className={styles.cut}>
 					<p role="alert">{t("signIn.cut")}</p>
@@ -209,6 +223,7 @@ function OpenSignIn({
 			) : (
 				<Screen
 					key={attempt}
+					size={size}
 					onClosed={closed}
 					onLeave={() => bar.current?.querySelector("button")?.focus()}
 				/>
@@ -219,16 +234,27 @@ function OpenSignIn({
 	);
 }
 
-/** The browser's window, drawn by noVNC's client from the view relay. */
+type WindowSize = "fit" | "actual";
+
+/** Where Actual size is the default: Fit draws the 1280-pixel window at a
+    third of its size or less. */
+const NARROW = "(width < 40rem)";
+
+/** The browser's window, drawn by noVNC's client from the view relay: whole
+    (Fit), or at its own size in a view that a drag moves (Actual size), with
+    noVNC's own options. */
 function Screen({
+	size,
 	onClosed,
 	onLeave,
 }: {
+	size: WindowSize;
 	onClosed: () => void;
 	/** F6: the window takes every other key, Tab included. */
 	onLeave: () => void;
 }) {
 	const target = useRef<HTMLDivElement>(null);
+	const rfb = useRef<RFB | null>(null);
 	const leaveHint = useId();
 	const closedRef = useRef(onClosed);
 	closedRef.current = onClosed;
@@ -238,23 +264,34 @@ function Screen({
 		const client = new RFB(target.current, viewUrl(location), {
 			shared: true,
 		});
-		client.scaleViewport = true;
 		client.background = "transparent";
+		rfb.current = client;
 		let isLeaving = false;
 		client.addEventListener("disconnect", () => {
 			if (!isLeaving) closedRef.current();
 		});
 		return () => {
 			isLeaving = true;
+			rfb.current = null;
 			client.disconnect();
 		};
 	}, []);
+
+	useEffect(() => {
+		const client = rfb.current;
+		if (!client) return;
+		const isActual = size === "actual";
+		client.scaleViewport = !isActual;
+		client.clipViewport = isActual;
+		// A drag moves the view; a tap still clicks.
+		client.dragViewport = isActual;
+	}, [size]);
 
 	return (
 		<>
 			<div
 				ref={target}
-				className={styles.screen}
+				className={`${styles.screen} ${size === "actual" ? styles.actual : ""}`}
 				role="application"
 				aria-label={t("signIn.screen")}
 				aria-describedby={leaveHint}

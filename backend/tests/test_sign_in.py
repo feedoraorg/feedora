@@ -561,6 +561,8 @@ def test_the_windows_clipboard_is_read_for_its_origin_only(with_driver):
     calls = dict(cdp_calls(driver))
     assert [cmd for cmd, _ in cdp_calls(driver)] == [
         "Page.getFrameTree",
+        "Input.dispatchKeyEvent",
+        "Input.dispatchKeyEvent",
         "Browser.grantPermissions",
         "Page.createIsolatedWorld",
         "Runtime.evaluate",
@@ -570,6 +572,10 @@ def test_the_windows_clipboard_is_read_for_its_origin_only(with_driver):
         "permissions": ["clipboardReadWrite"],
         "origin": "https://reddit.com",
     }
+    # The selection copied first, as Ctrl+C does, so a phone can copy too.
+    copy = [p for c, p in cdp_calls(driver) if c == "Input.dispatchKeyEvent"]
+    assert copy[0]["type"] == "rawKeyDown" and copy[0]["commands"] == ["copy"]
+    assert copy[0]["modifiers"] == 2 and copy[1]["type"] == "keyUp"
     # In Feedora's own world: the page's scripts can't replace readText.
     assert calls["Page.createIsolatedWorld"]["frameId"] == "F1"
     assert calls["Runtime.evaluate"]["contextId"] == 7
@@ -651,11 +657,24 @@ def test_a_page_that_isnt_secure_says_its_copy_cant_be_read(
         return await send("GET", "/api/browser/sign-in/copied")
 
     status, answer = with_driver(body, driver)
-    granted = "Browser.grantPermissions" in [c for c, _ in cdp_calls(driver)]
+    called = [c for c, _ in cdp_calls(driver)]
+    granted = "Browser.grantPermissions" in called
+    copied = "Input.dispatchKeyEvent" in called
     if secure:
-        assert (status, answer, granted) == (200, {"text": "code 123"}, True)
+        assert (status, answer, granted, copied) == (
+            200,
+            {"text": "code 123"},
+            True,
+            True,
+        )
     else:
-        assert (status, answer["code"], granted) == (409, "copy_not_secure", False)
+        # Nothing is copied that couldn't be read back.
+        assert (status, answer["code"], granted, copied) == (
+            409,
+            "copy_not_secure",
+            False,
+            False,
+        )
 
 
 @pytest.mark.parametrize("origin", ["null", "://", "chrome-error://chromewebdata"])

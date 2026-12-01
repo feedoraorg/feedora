@@ -9,6 +9,10 @@ declare module "@novnc/novnc" {
 		);
 		/** Fits the remote screen to the element, keeping its proportions. */
 		scaleViewport: boolean;
+		/** Draws the part of the remote screen the element holds, at 1:1. */
+		clipViewport: boolean;
+		/** A drag moves the clipped view instead of reaching the screen. */
+		dragViewport: boolean;
 		background: string;
 		disconnect(): void;
 		focus(): void;

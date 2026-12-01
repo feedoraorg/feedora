@@ -53,6 +53,14 @@
 	overflow: hidden;
 }
 
+/* At its own size, as wide as the page and 70% of its height at most: a drag
+   moves the view. */
+.actual {
+	aspect-ratio: auto;
+	block-size: min(70dvh, 800px);
+	max-inline-size: 1280px;
+}
+
 .cut {
 	display: grid;
 	justify-items: start;

@@ -227,9 +227,14 @@ test("a sign-in shows the browser's window until Done", async ({
 		name: "The signed-in browser's window",
 	});
 	await expect(screen.locator("canvas")).toBeVisible();
-	// The window keeps its shape at any width.
-	const box = await screen.boundingBox();
-	expect(box && box.width / box.height).toBeCloseTo(1.6, 1);
+	// Whole on a wide screen, keeping its shape; at its own size on a phone.
+	const actualSize = page.getByRole("switch", { name: "Actual size" });
+	if (isMobile) await expect(actualSize).toBeChecked();
+	else await expect(actualSize).not.toBeChecked();
+	if (!isMobile) {
+		const box = await screen.boundingBox();
+		expect(box && box.width / box.height).toBeCloseTo(1.6, 1);
+	}
 	expect(served.started).toEqual(["reddit.com"]);
 	await expectAccessibleInBothSchemes(page, {
 		screenshot: isMobile ? "sign-in-phone" : "sign-in-desktop",
@@ -239,6 +244,42 @@ test("a sign-in shows the browser's window until Done", async ({
 	await expect(page).toHaveURL(/\/settings#sources$/);
 	await expect(page.getByText("The sign-in ended.")).toBeVisible();
 	expect(served.ended).toBe(1);
+});
+
+test("Actual size draws the window at its own size, or whole", async ({
+	page,
+	isMobile,
+}) => {
+	await serve(page);
+	await page.goto("/sign-in?url=reddit.com");
+	const screen = page.getByRole("application", {
+		name: "The signed-in browser's window",
+	});
+	const canvas = screen.locator("canvas");
+	await expect(canvas).toBeVisible();
+	// The canvas's drawn width over its own pixels: 1 at the window's size.
+	const scale = () =>
+		canvas.evaluate(
+			(element: HTMLCanvasElement) =>
+				element.getBoundingClientRect().width / element.width,
+		);
+
+	const actualSize = page.getByRole("switch", { name: "Actual size" });
+	// On at first on a phone; its label pressed as a person does.
+	if (!isMobile) await page.getByText("Actual size", { exact: true }).click();
+	await expect(actualSize).toBeChecked();
+	await expect(page.getByText(/^Drag to move the view/)).toBeVisible();
+	await expect.poll(scale).toBeCloseTo(1, 2);
+	await expectAccessibleInBothSchemes(page, {
+		screenshot: isMobile ? "sign-in-actual-phone" : "sign-in-actual-desktop",
+	});
+
+	await page.getByText("Actual size", { exact: true }).click();
+	await expect(actualSize).not.toBeChecked();
+	await expect(page.getByText(/^Drag to move the view/)).toHaveCount(0);
+	// Whole: the 1,280 pixels in the view's width, the border aside.
+	const width = ((await screen.boundingBox())?.width ?? 0) - 2;
+	await expect.poll(scale).toBeCloseTo(width / 1280, 2);
 });
 
 test("the Type or paste box types any character into the window", async ({
