@@ -743,6 +743,24 @@ def test_a_section_answer_gives_a_heading_and_plain_paragraphs():
     assert "feedora:" not in DIGEST_BRIEFS.answers("1: Voir feedora:item/3.", [1])[1]
 
 
+@pytest.mark.parametrize(
+    ("heading", "kept"),
+    [
+        # Twenty Japanese characters: a heading, not twenty words.
+        ("東京の新しい再生可能エネルギー計画が発表される予定", True),
+        ("気候変動に関する新しい国際的な合意が各国の代表者によって" * 2, False),
+        ("中国新能源汽车出口创历史新高", True),
+        (" ".join(["mot"] * 16), True),
+        (" ".join(["mot"] * 17), False),
+        # Words and characters together share the limit.
+        ("Apple " * 10 + "新型の発表会が開催" * 2, False),
+    ],
+)
+def test_a_heading_line_is_measured_in_words_or_cjk_characters(heading, kept):
+    found = DIGEST_SECTIONS.answers(f"1: {heading}\n本文です。", [1])
+    assert (found[1].heading == heading.strip()) is kept
+
+
 def test_a_brief_answer_keeps_one_sentence():
     output = (
         "1: **La loi** passe. Elle entre en vigueur.\n2: Les U.S. troops partent.\n3:"

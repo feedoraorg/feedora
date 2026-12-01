@@ -473,7 +473,7 @@ class _DigestSections:
         for number, part in numbered(output, asked).items():
             first, _, rest = plain(part).partition("\n")
             heading, text = first, rest
-            if not rest or spoken_words(heading) > HEADING_WORDS:
+            if not rest or not _heading_fits(heading):
                 heading, text = "", plain(part)
             if text:
                 text = unlinked("\n\n".join(text.split("\n")))
@@ -482,7 +482,20 @@ class _DigestSections:
 
 
 HEADING_WORDS = 16
-"""The longest a section's heading line is; a longer one is its text."""
+"""The longest a section's heading line is, in words; a longer one is its
+text."""
+
+HEADING_CJK_CHARACTERS = 40
+"""The same limit for Chinese or Japanese, which have no spaces: a heading of
+20 characters is short, not 20 words."""
+
+
+def _heading_fits(line: str) -> bool:
+    """Whether a line is short enough to be a heading: its words and its
+    Chinese or Japanese characters, each against their own limit, share it."""
+    characters = len(_CJK.findall(line))
+    words = spoken_words(line) - characters
+    return words / HEADING_WORDS + characters / HEADING_CJK_CHARACTERS <= 1
 
 
 class _DigestBriefs:
@@ -551,6 +564,17 @@ _NUMBER = regex.compile(
 heading marks and the data's own `Number:` label, or a dot or a bracket and a
 space in an answer that uses no colon (`2.5 million` is no start)."""
 
+
+def _counts_on(number: int, after: str, asked: Sequence[int]) -> bool:
+    """Whether a numbered line not asked carries the answer's list on past its
+    last asked number, by no more than as many again, with a space or the
+    line's end after its mark: "6: …" after 1 to 5 does, and a year
+    ("2024: a record"), a time ("10:30") or a list in the text doesn't."""
+    last = max(asked)
+    spaced = not after or after[0].isspace()
+    return spaced and last < number <= last + len(asked)
+
+
 _STOP = rf"(?<=[.!?\u2026)\]\"\u201d\u00bb\u3002]{_SPACE}*)"
 """Right after a sentence's end, where a run-together answer's next part may
 start: "Part 2: Secret Wars" is no new part."""
@@ -560,8 +584,9 @@ def numbered(output: str, asked: Sequence[int]) -> dict[int, str]:
     """An answer read by its numbers (architecture §12, Checks): a line that
     starts with an asked number not answered yet starts that number's part,
     and a run-together line is split where the next asked number follows a
-    sentence's end. A number answered twice keeps its first part; text
-    before the first part goes."""
+    sentence's end. A number answered twice keeps its first part; a line
+    that counts on past the asked numbers (`_counts_on`) ends the part
+    before it, and its own goes, as does text before the first part."""
     order = list(dict.fromkeys(asked))
     lines = answer_text(output).splitlines()
     colons = any(
@@ -584,8 +609,13 @@ def numbered(output: str, asked: Sequence[int]) -> dict[int, str]:
                 current = number
                 parts[current] = []
                 line = line[match.end() :]
-            elif match and number in parts:
-                # Answered twice: the second part is dropped.
+            elif match and (
+                number in parts
+                or _counts_on(int(match[1]), line[match.end(2) :], order)
+            ):
+                # Answered twice, or the list counted on past what was asked
+                # (a model asked for 1 to 5 went on with 6 to 9): that part
+                # is dropped.
                 current = None
                 break
             nxt = following()
@@ -599,7 +629,7 @@ def numbered(output: str, asked: Sequence[int]) -> dict[int, str]:
             assert current is not None
             parts[current].append(line[: cut.start()])
             line = line[cut.start() :]
-    return {n: "\n".join(lines).strip() for n, lines in parts.items() if n in order}
+    return {n: "\n".join(lines).strip() for n, lines in parts.items()}
 
 
 _MARKS = regex.compile(
@@ -695,9 +725,9 @@ def _scope(scope: str, name: str) -> str:
     return prompts.part("digest", scope, name=unlinked(_data(_one_line(name))))
 
 
-_SPOKEN_WORD = regex.compile(
-    r"[\p{Han}\p{Hiragana}\p{Katakana}]|[^\s\p{Han}\p{Hiragana}\p{Katakana}]+"
-)
+_CJK_LETTERS = r"\p{Han}\p{Hiragana}\p{Katakana}"
+_CJK = regex.compile(rf"[{_CJK_LETTERS}]")
+_SPOKEN_WORD = regex.compile(rf"[{_CJK_LETTERS}]|[^\s{_CJK_LETTERS}]+")
 """A word, or a Chinese or Japanese character, which have no spaces between
 words: counted one each, 4,500 of them make about 18 minutes."""
 
@@ -775,6 +805,14 @@ _SOURCE_LABEL = regex.compile(rf"^\s*sources?{_SPACE}*:{_SPACE}*", regex.IGNOREC
 """The source line's label, which a spoken section may copy from its data
 (`Source: espn.com. The Lakers…`)."""
 
+_SOURCE_LINE_END = regex.compile(
+    rf"(?:^|(?<=\n)|(?<=[.!?\u2026\u3002]){_SPACE}+)sources?{_SPACE}*:"
+    rf"(?:(?![.!?\u2026\u3002]\s)[^\n])*$",
+    regex.IGNORECASE,
+)
+"""The same label and a site as a part's closing sentence
+(`… Source: Space.com.`)."""
+
 
 class _ScriptSections:
     name: str = "audio_sections"
@@ -821,11 +859,12 @@ class _ScriptSections:
 
     def answers(self, output: str, asked: Sequence[int]) -> dict[int, str]:
         """Each asked part's spoken text (0, the greeting, when asked), without
-        a leading `Source:` label copied from the data; the sign-off line
-        isn't one."""
+        a leading `Source:` label copied from the data, nor a closing sentence
+        that is only that label and a site; the sign-off line isn't one."""
         found = {}
         for number, part in numbered(_untagged(output), asked).items():
-            text = spoken(_SOURCE_LABEL.sub("", part, count=1))
+            part = _SOURCE_LABEL.sub("", part.strip(), count=1)
+            text = spoken(_SOURCE_LINE_END.sub("", part))
             if text:
                 found[number] = text
         return found

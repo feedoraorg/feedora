@@ -46,6 +46,32 @@ def test_an_answer_is_read_by_its_numbers(output, found):
     assert tasks.numbered(output, [1, 2, 3]) == found
 
 
+def test_a_number_not_asked_ends_the_part_before_it():
+    # Llama 3.1 8B, asked for 1 to 5, went on with four made-up stories.
+    output = (
+        "4: La loi passe.\n5: Le budget est voté.\nLe Sénat suit.\n"
+        "6: L'UE taxe le plastique.\nUn texte inventé.\n**7:** La Fed agit."
+    )
+    assert tasks.numbered(output, [4, 5]) == {
+        4: "La loi passe.",
+        5: "Le budget est voté.\nLe Sénat suit.",
+    }
+    # An asked number after an unasked one starts its part again.
+    assert tasks.numbered("1: A\n3: Non.\n2: B", [1, 2]) == {1: "A", 2: "B"}
+
+
+@pytest.mark.parametrize(
+    "line",
+    ["2024: a record year.", "10:30 talks begin.", "9: far past the list.", "7. Do."],
+)
+def test_a_number_that_doesnt_count_on_stays_in_its_part(line):
+    output = f"1: The rover lands.\n{line}\nIt goes on.\n2: B"
+    assert tasks.numbered(output, [1, 2]) == {
+        1: f"The rover lands.\n{line}\nIt goes on.",
+        2: "B",
+    }
+
+
 def test_plain_text_keeps_no_markdown():
     text = (
         "## **La loi** passe\n- un *point*\n---\n> [Le Monde](https://x.example) `dit`"

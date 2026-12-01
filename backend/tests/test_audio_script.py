@@ -180,6 +180,12 @@ def test_section_answers_keep_spoken_text_by_number():
         ("Source: espn.com. Les Lakers gagnent.", "espn.com. Les Lakers gagnent."),
         ("Source\u00a0: Le Monde\nLa loi passe.", "Le Monde\n\nLa loi passe."),
         ("SOURCES: AFP. Il pleut.", "AFP. Il pleut."),
+        # A closing sentence that is only the label and the site goes too.
+        (
+            "La NASA lance Artemis. Source: Space.com.",
+            "La NASA lance Artemis.",
+        ),
+        ("Il pleut.\nSource : Le Monde", "Il pleut."),
         # Only a leading label: one later in the text stays.
         (
             "Le Monde cite sa source: un ministre.",

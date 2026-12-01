@@ -43,6 +43,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 ### Fixed
 
+- **Digests keep only the stories they asked for:** a model that went on past its stories with made-up ones ("6: …" after story 5) no longer has them glued onto the last real story, in the text or spoken in the audio digest. Chinese and Japanese digests keep their headings, which were moved into the text when longer than 16 characters, and an audio digest no longer ends a story with "Source: Space.com."
 - **One busy or cut answer no longer loses a whole digest:** a digest or audio script call that the provider rate-limits or cuts short is sent once more (after the provider's pause, when it is a minute at most) before the digest fails. On OpenRouter a "Too many requests" pauses only the model that got it, so digests on other models go on.
 - A site that opens on the browser's own error page ("This page isn't working", an empty response) no longer opens the **Sign in** window: Sign in says the page didn't load and names the error. A page that moves on by script after it opens, as Reddit's check sometimes does, is read where it lands.
 - **Code samples in lists no longer turn the rest of an article into code:** on a page with a code block inside a bullet or numbered list, such as a tutorial's steps, everything after it could show as one long block of code. Articles read before keep their text until **Re-fetch article**.
