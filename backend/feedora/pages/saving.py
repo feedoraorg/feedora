@@ -174,6 +174,7 @@ def _save_post(db: sqlite3.Connection, post: Entry) -> Saved:
     text is the post's, converted as a feed's (fragment mode)."""
     key = url_key(post.url)
     if saved := _attach(db, key, post.comments_url):
+        _fill_text(db, saved.item_id, post)
         return saved
     now = datetime.now(UTC)
     source_id = _source(db, now)
@@ -188,9 +189,11 @@ def _save_post(db: sqlite3.Connection, post: Entry) -> Saved:
     )
     stored = store_entry(db, source_id, entry, now, listed_now=True)
     if stored.outcome is not Outcome.NEW:
-        return _attach(db, key, post.comments_url) or Saved(
+        saved = _attach(db, key, post.comments_url) or Saved(
             stored.item_id, True, source_id
         )
+        _fill_text(db, saved.item_id, post)
+        return saved
     markdown = fragment_text(post.content, post.url) if post.content else None
     text = Text("feed", markdown) if markdown else Text("none")
     with transaction(db):
@@ -224,6 +227,23 @@ def delete_page(db: sqlite3.Connection, item_id: int) -> bool:
             # Cascades to its state and appearance.
             db.execute("DELETE FROM items WHERE id = ?", (item_id,))
         return True
+
+
+def _fill_text(db: sqlite3.Connection, item_id: int, post: Entry) -> None:
+    """Gives an article stored without text, or not yet extracted (a
+    subreddit's post read from its list, title only), the text of the post
+    saved as it. A text it has keeps."""
+    markdown = fragment_text(post.content, post.url) if post.content else None
+    if not markdown:
+        return
+    with transaction(db):
+        row = db.execute(
+            "SELECT title FROM items WHERE id = ?"
+            " AND (content_from IS NULL OR content_from = 'none')",
+            (item_id,),
+        ).fetchone()
+        if row is not None:
+            write_text(db, item_id, row[0], Text("feed", markdown), pending_only=False)
 
 
 def _attach(

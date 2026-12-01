@@ -330,6 +330,7 @@ def test_an_unsupported_url_is_refused_without_fetching(run, call, url):
     [
         "https://news.ycombinator.com/item?id=8863",
         "http://news.ycombinator.com/item?id=8863",
+        "https://www.reddit.com/r/selfhosted/comments/1y0g6t5/a_title/",
     ],
 )
 def test_a_discussion_thread_is_no_feed_without_fetching(run, call, url):
@@ -340,7 +341,8 @@ def test_a_discussion_thread_is_no_feed_without_fetching(run, call, url):
 
     status, problem = run(site, body)
     # The add dialog offers to save it as an article instead.
-    assert (status, problem["code"]) == (422, "no_feed_found")
+    assert (status, problem["code"]) == (422, "discussion_thread")
+    assert "This is a discussion on " in problem["detail"]
     assert site.asked == []
 
 

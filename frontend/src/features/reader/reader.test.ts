@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import type { Status } from "../../lib/apiTypes";
 import {
 	barHidden,
-	discussion,
+	discussions,
 	isWebUrl,
 	neighbors,
 	textNote,
@@ -42,9 +42,9 @@ test("the discussion is the first web page an appearance links to", () => {
 		comments_url: string | null,
 		comments_site: string | null = null,
 	) => ({ id: 1, title, comments_url, comments_site });
-	expect(discussion({ sources: [source("Blog", null)] })).toBeNull();
+	expect(discussions({ sources: [source("Blog", null)] })).toEqual([]);
 	expect(
-		discussion({
+		discussions({
 			sources: [
 				source("Blog", null),
 				source("Bad", "javascript:alert(1)"),
@@ -55,16 +55,37 @@ test("the discussion is the first web page an appearance links to", () => {
 				),
 			],
 		}),
-	).toEqual({
-		url: "https://news.ycombinator.com/item?id=1",
-		site: "Hacker News",
-	});
+	).toEqual([
+		{
+			url: "https://news.ycombinator.com/item?id=1",
+			site: "Hacker News",
+		},
+	]);
 	// A comments link on no site Feedora knows is named after its source.
 	expect(
-		discussion({
+		discussions({
 			sources: [source("Blog", "https://blog.example.com/1#comments")],
 		}),
-	).toEqual({ url: "https://blog.example.com/1#comments", site: "Blog" });
+	).toEqual([{ url: "https://blog.example.com/1#comments", site: "Blog" }]);
+	// One link per site, in the order of the sources.
+	expect(
+		discussions({
+			sources: [
+				source("Lobsters", "https://lobste.rs/s/abc", "Lobsters"),
+				source("HN", "https://news.ycombinator.com/item?id=2", "Hacker News"),
+				source(
+					"Front page",
+					"https://news.ycombinator.com/item?id=3",
+					"Hacker News",
+				),
+				source(
+					"r/programming",
+					"https://www.reddit.com/comments/x1/",
+					"Reddit",
+				),
+			],
+		}).map((thread) => thread.site),
+	).toEqual(["Lobsters", "Hacker News", "Reddit"]);
 });
 
 test("only http(s) URLs are web pages", () => {

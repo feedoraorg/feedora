@@ -99,21 +99,21 @@ function textKind(
 	}
 }
 
-/** The discussion of the article, such as its Hacker News thread, with the
-    name it is shown by: its discussion site's, else that of the source it
-    was found on. */
-export function discussion(
+/** The discussions of the article, such as its Hacker News and Reddit
+    threads, one per name they are shown by: their discussion site's, else
+    that of the source they were found on; in the order of its sources. */
+export function discussions(
 	item: Pick<Item, "sources">,
-): { url: string; site: string } | null {
+): { url: string; site: string }[] {
+	const found: { url: string; site: string }[] = [];
 	for (const source of item.sources) {
-		if (source.comments_url && isWebUrl(source.comments_url)) {
-			return {
-				url: source.comments_url,
-				site: source.comments_site ?? source.title,
-			};
+		if (!source.comments_url || !isWebUrl(source.comments_url)) continue;
+		const site = source.comments_site ?? source.title;
+		if (!found.some((thread) => thread.site === site)) {
+			found.push({ url: source.comments_url, site });
 		}
 	}
-	return null;
+	return found;
 }
 
 /** The articles before and after article `id` in the loaded list, null at

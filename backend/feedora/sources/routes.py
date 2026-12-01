@@ -32,6 +32,7 @@ from feedora.sources.kinds import (
     Feed,
     FeedLink,
     FetchedKind,
+    IsThread,
     SourceError,
     SourceKind,
     SourceRefused,
@@ -450,6 +451,8 @@ async def discover(
         raise Problem(502, "source_refused", str(error)) from error
     except SourceUnreachable as error:
         raise Problem(502, "source_unreachable", str(error)) from error
+    except IsThread as error:
+        raise Problem(422, "discussion_thread", str(error)) from error
     except SourceError as error:  # NoFeedFound, NotAFeed
         raise Problem(422, "no_feed_found", str(error)) from error
     return found

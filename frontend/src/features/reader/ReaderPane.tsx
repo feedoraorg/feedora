@@ -52,7 +52,7 @@ import { copyText } from "./clipboard";
 import { MediaFile } from "./MediaFile";
 import styles from "./Reader.module.css";
 import {
-	discussion,
+	discussions,
 	isWebUrl,
 	loadMarkdown,
 	markdownLabels,
@@ -351,7 +351,7 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 		const known = sources?.find((s) => s.id === source.id);
 		return known ? sourceName(known) : source.title;
 	};
-	const thread = discussion(item);
+	const threads = discussions(item);
 	const note = textNote(item);
 	const lang = item.lang ?? undefined;
 	return (
@@ -418,11 +418,16 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 								})}
 							</span>
 						)}
-						{thread && (
-							<Link href={thread.url} isExternal className={styles.link}>
+						{threads.map((thread) => (
+							<Link
+								key={thread.site}
+								href={thread.url}
+								isExternal
+								className={styles.link}
+							>
 								{t("reader.discussion", { site: thread.site })}
 							</Link>
-						)}
+						))}
 					</p>
 					<ArticleTopics item={item} />
 					<StoryList

@@ -15,7 +15,10 @@ from feedora.ai.threads import POST, Comment
 from feedora.browser import pages
 from feedora.browser.webdriver import Availability, Browser, BrowserError
 from feedora.core import http
+from feedora.core.db import transaction
 from feedora.core.http import Fetcher
+from feedora.items.extraction import Text, write_text
+from feedora.items.storage import decompress
 
 POST_URL = "https://www.reddit.com/r/selfhosted/comments/1y0g6t5/a_faster_sqlite/"
 JSON_URL = "https://www.reddit.com/comments/1y0g6t5/.json?limit=500&raw_json=1"
@@ -349,3 +352,51 @@ def test_a_time_out_of_range_counts_as_none():
     thing = answer(comments=[t1("a", "b", created=float("inf"))])
 
     assert reddit.comments(thing)[0].created == 1_794_211_000
+
+
+@pytest.mark.parametrize(
+    ("before", "content_from", "kept"),
+    [
+        (None, "feed", "Which NAS do you run?"),
+        (Text("none"), "feed", "Which NAS do you run?"),
+        (Text("page", "The page's own text."), "page", "The page's own text."),
+    ],
+)
+def test_saving_a_post_known_without_text_gives_it_the_posts_text(
+    app, run, asgi_get, before, content_from, kept
+):
+    """A subreddit's post read from its list is title only, or not yet
+    extracted; saved, it gains the post's own text. A text it has stays."""
+    text_post = answer(
+        {
+            "is_self": True,
+            "url": POST_URL,
+            "selftext_html": "<p>Which NAS do you run?</p>",
+        }
+    )
+
+    async def body(db, headers):
+        with_browser(app, driver_showing(shown(text_post)))
+        item = appear(db, POST_URL, POST_URL)
+        if before is not None:
+            with transaction(db):
+                write_text(db, item, "A faster SQLite", before, pending_only=False)
+        reply = await asgi_get(
+            app,
+            "/api/pages",
+            {**headers, "content-type": "application/json"},
+            method="POST",
+            content=json.dumps({"url": POST_URL}).encode(),
+        )
+        saved = json.loads(reply.body)
+        row = db.execute(
+            "SELECT i.content_from, t.content_md_z FROM items i"
+            " JOIN item_texts t ON t.item_id = i.id WHERE i.id = ?",
+            (item,),
+        ).fetchone()
+        return saved["known"], saved["item_id"] == item, row
+
+    known, same, (stored_from, text) = run(body)
+
+    assert known and same
+    assert stored_from == content_from and kept in decompress(text)

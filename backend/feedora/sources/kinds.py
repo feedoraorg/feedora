@@ -60,6 +60,11 @@ class NoFeedFound(SourceError):
     pass
 
 
+class IsThread(NoFeedFound):
+    """A discussion thread, which can be saved as an article. The message
+    names its site."""
+
+
 class NotAFeed(SourceError):
     """A source's URL answered with something that isn't its feed."""
 

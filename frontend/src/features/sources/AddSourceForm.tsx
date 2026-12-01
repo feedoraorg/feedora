@@ -67,7 +67,7 @@ type Step =
 
 /** What Preview found at the pasted address: a feed (or feeds to pick from),
     no feed on the page, or a site that refused Feedora. */
-type Found = "feed" | "noFeed" | "refused" | null;
+type Found = "feed" | "noFeed" | "thread" | "refused" | null;
 
 /** Paste, then three numbered steps (product §1): 1 Preview (kind, title,
     icon, the last headlines, or the feeds of a page to pick from) → Add;
@@ -203,6 +203,13 @@ export function AddSourceForm({
 				if (!editing && code === "no_feed_found") {
 					setPage(pasted);
 					setFound("noFeed");
+				} else if (!editing && code === "discussion_thread") {
+					// Its post is saved as an article; no step reads a thread.
+					setPage(pasted);
+					setFound("thread");
+				} else if (code === "discussion_thread") {
+					// A source's new address: there is no Save here.
+					setUrlError(t("error.no_feed_found"));
 				} else if (!editing && code === "source_refused") {
 					setPage(pasted);
 					setFound("refused");
@@ -366,6 +373,9 @@ export function AddSourceForm({
 				{found === "noFeed" && (
 					<p className={styles.meta}>{t("addSource.noFeed")}</p>
 				)}
+				{found === "thread" && (
+					<p className={styles.meta}>{t("error.discussion_thread")}</p>
+				)}
 				{found === "refused" && <p className={styles.error}>{refusal}</p>}
 			</div>
 			{feeds.length > 0 && (
@@ -441,7 +451,7 @@ export function AddSourceForm({
 								? "running"
 								: found === "noFeed" && sentTo
 									? "current"
-									: found === "refused"
+									: found === "refused" || found === "thread"
 										? "off"
 										: "next"
 						}
@@ -452,6 +462,8 @@ export function AddSourceForm({
 									<p className={styles.meta}>{t("addSource.step.find")}</p>
 								) : found === "refused" ? (
 									<p className={styles.meta}>{t("addSource.step.cannot")}</p>
+								) : found === "thread" ? (
+									<p className={styles.meta}>{t("addSource.step.thread")}</p>
 								) : (
 									<>
 										{found === "feed" && canAnalyze && (
@@ -464,17 +476,20 @@ export function AddSourceForm({
 									</>
 								))}
 						</div>
-						{found !== "refused" && canAnalyze && sentTo && (
-							<div className={styles.row}>
-								<Button
-									variant={found === "noFeed" ? "primary" : "secondary"}
-									isDisabled={waits}
-									onPress={() => void find(false)}
-								>
-									{t("discovery.find")}
-								</Button>
-							</div>
-						)}
+						{found !== "refused" &&
+							found !== "thread" &&
+							canAnalyze &&
+							sentTo && (
+								<div className={styles.row}>
+									<Button
+										variant={found === "noFeed" ? "primary" : "secondary"}
+										isDisabled={waits}
+										onPress={() => void find(false)}
+									>
+										{t("discovery.find")}
+									</Button>
+								</div>
+							)}
 					</StepRow>
 					{hasBrowser && (
 						<StepRow
@@ -485,13 +500,17 @@ export function AddSourceForm({
 									? "running"
 									: found === "refused" && sentTo
 										? "current"
-										: "next"
+										: found === "thread"
+											? "off"
+											: "next"
 							}
 						>
 							<div role="status" className={styles.status}>
 								{running("browsing", t("discovery.fetching")) ??
 									(found === null ? (
 										<p className={styles.meta}>{t("addSource.step.browser")}</p>
+									) : found === "thread" ? (
+										<p className={styles.meta}>{t("addSource.step.thread")}</p>
 									) : (
 										<>
 											{isFeed || (
@@ -507,7 +526,7 @@ export function AddSourceForm({
 										</>
 									))}
 							</div>
-							{canAnalyze && sentTo && (
+							{canAnalyze && sentTo && found !== "thread" && (
 								<div className={styles.row}>
 									<Button
 										variant={found === "refused" ? "primary" : "secondary"}
@@ -546,12 +565,13 @@ export function AddSourceForm({
 				)}
 				{canSave && found !== "refused" && (
 					<Button
+						variant={found === "thread" ? "primary" : "secondary"}
 						isPending={pending === "saving"}
 						isDisabled={waits && pending !== "saving"}
 						onPress={save}
 					>
 						{t(
-							found === "noFeed"
+							found === "noFeed" || found === "thread"
 								? "addSource.savePage"
 								: "addSource.saveInstead",
 						)}

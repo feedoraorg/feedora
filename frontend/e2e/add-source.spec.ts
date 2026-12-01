@@ -192,6 +192,29 @@ test("a refused address shows why, in the app's words", async ({ page }) => {
 	await expect(field).not.toHaveAttribute("aria-invalid", "true");
 });
 
+test("a discussion's address offers to save its post, not to find a feed", async ({
+	page,
+}) => {
+	await serveSources(page, [], () => problem(422, "discussion_thread"));
+	await page.goto("/");
+
+	await paste(page, "https://www.reddit.com/r/selfhosted/comments/abc/x/");
+	await expect(
+		page
+			.getByText(
+				"This is a discussion, not a feed: save its post as an article.",
+			)
+			.first(),
+	).toBeVisible();
+	await expect(
+		page.getByRole("button", { name: "Save as article" }),
+	).toBeVisible();
+	await expect(page.getByRole("button", { name: /Find with AI/ })).toBeHidden();
+	await expect(
+		page.getByRole("textbox", { name: "Address" }),
+	).not.toHaveAttribute("aria-invalid", "true");
+});
+
 test("Add source in the sidebar adds one and opens it", async ({
 	page,
 	isMobile,

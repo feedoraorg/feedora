@@ -90,6 +90,7 @@ test("Saved pages is listed only while it holds an article", () => {
 test.each([
 	"unsupported_url",
 	"no_feed_found",
+	"discussion_thread",
 	"source_unreachable",
 	"source_refused",
 	"source_exists",
