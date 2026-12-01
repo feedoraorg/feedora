@@ -23,6 +23,7 @@ import trafilatura
 from trafilatura.utils import load_html
 
 from feedora.ai.discussion import NoPost, thread_at
+from feedora.ai.threads import Reach
 from feedora.core.db import db_time, transaction
 from feedora.core.http import Fetcher, FetchError, Purpose, UnsupportedContentType
 from feedora.core.problems import Problem
@@ -85,18 +86,22 @@ class _Read:
         return self.text.canonical or self.url
 
 
-async def save_page(db: sqlite3.Connection, fetcher: Fetcher, url: str) -> Saved:
+async def save_page(db: sqlite3.Connection, reach: Reach, url: str) -> Saved:
     """Saves the page at the http(s) `url`, or the post of the discussion thread
     it is. Raises PageError, NoPost for a thread link without one, ValueError
     for a URL that isn't http(s). The caller wakes the extract loop when
     `known`, for an article a filter hid."""
     url_key(url)
+    fetcher = reach.fetcher
     if (thread := thread_at(url)) is None:
         return await _save(db, fetcher, url, None)
     site, key = thread
     try:
-        post = await site.post(fetcher, site, key)
+        post = await site.post(reach, site, key)
     except Problem as error:
+        if error.code != "discussion_unreachable":
+            # Reddit's: the browser, or a sign-in, which the client names.
+            raise
         raise Unreachable(error.detail) from error
     if post is None:
         raise NoPost(f"{site.name} has no post at this address.")

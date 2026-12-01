@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 
 from feedora.ai.discussion import NoPost
+from feedora.ai.threads import Reach
 from feedora.auth.sessions import Session, require_session
 from feedora.core.problems import Problem
 from feedora.embeddings.loop import EMBED_JOB
@@ -45,7 +46,7 @@ async def save(
         raise Problem(422, "unsupported_url", "Paste the address of a web page.")
     state = request.app.state
     try:
-        saved = await save_page(state.db.writer, state.fetcher, url)
+        saved = await save_page(state.db.writer, Reach.of(state), url)
     except ValueError as error:  # an address url_key can't read
         raise Problem(
             422, "unsupported_url", "Paste the address of a web page."

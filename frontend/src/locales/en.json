@@ -851,6 +851,7 @@
 	"error.discussion_removed": "This discussion was removed from its site.",
 	"error.no_post": "There's no post at this discussion address. Check the link.",
 	"error.discussion_unreachable": "The discussion's site didn't answer. Try again.",
+	"error.discussion_needs_sign_in": "Sign in to the discussion's site in the signed-in browser, then try again.",
 	"error.chat_busy": "A question on this article is still being answered, maybe in another tab. Try again once it ends.",
 	"error.browser_unreachable": "The signed-in browser isn't reachable.",
 	"error.browser_busy": "A sign-in is open in the signed-in browser. Try again once it ends.",

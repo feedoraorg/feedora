@@ -524,7 +524,9 @@ export function SetupLinks({ code }: { code: string }) {
 							"speech_no_voice",
 						].includes(code)
 					? (["models"] as const)
-					: [];
+					: code === "discussion_needs_sign_in"
+						? (["sources"] as const)
+						: [];
 	return links.map((section) => (
 		<span key={section}>
 			{" · "}

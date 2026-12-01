@@ -9,16 +9,15 @@ as an `error` event. A big call asks first, as an article's does
 (ai/summaries.py); the confirmed request runs it on the threads just fetched,
 kept for `KEPT_SECONDS`, so the site is asked once.
 
-A thread is an appearance's comments link on a site of `SITES`, in any source.
-Hacker News is the only one; another site adds an entry that recognizes its
-links and fetches a thread as comments, and nothing else changes."""
+A thread is an appearance's comments link on a site of `SITES`, in any source:
+Hacker News, and Reddit (ai/reddit.py), read through the signed-in browser.
+Another site adds an entry that recognizes its links and fetches a thread as
+comments, and nothing else changes."""
 
-import html
 import json
-import re
 import sqlite3
 import time
-from collections.abc import AsyncGenerator, Awaitable, Callable
+from collections.abc import AsyncGenerator
 from contextlib import aclosing
 from dataclasses import dataclass
 from typing import Annotated, Any
@@ -28,6 +27,7 @@ from fastapi import APIRouter, Body, Depends, Path, Request
 from fastapi.responses import StreamingResponse
 
 from feedora import prompts
+from feedora.ai import reddit
 from feedora.ai.calls import mark_ai_action
 from feedora.ai.client import Target
 from feedora.ai.language import output_language
@@ -47,10 +47,18 @@ from feedora.ai.tasks import (
     Detail,
     Language,
     Prompt,
-    neutralized,
+)
+from feedora.ai.threads import (
+    POST,
+    Comment,
+    Reach,
+    Site,
+    no_discussion,
+    plain,
+    unreachable,
 )
 from feedora.auth.sessions import Session, require_session
-from feedora.core.http import Fetcher, FetchError, Purpose
+from feedora.core.http import FetchError, Purpose
 from feedora.core.problems import Problem
 from feedora.core.settings import summary_detail
 from feedora.core.sse import EventStream, event
@@ -62,51 +70,6 @@ from feedora.sources.hn import API, SITE, item_entry
 router = APIRouter()
 
 KEPT_SECONDS = 10 * 60
-
-_BREAK = re.compile(r"<(?:p|br|pre)\b[^>]*>", re.IGNORECASE)
-_TAG = re.compile(r"<[^>]*>")
-
-
-POST = -1
-"""The depth of a thread's post, its own text above the comments (Ask and
-Show HN), which every comment of the thread follows."""
-
-
-@dataclass(frozen=True)
-class Comment:
-    depth: int
-    """0 answers the article itself; `POST` is the thread's post."""
-    author: str
-    text: str
-    created: int
-    """Its Unix time, which orders the comments of one level when not all
-    fit; one without its own has that of the comment it answers."""
-    parent: int | None
-    """The index in its thread of the comment it answers, if that one is
-    listed."""
-
-    def line(self) -> str:
-        """As the prompt lists it, one per line, unable to close its block."""
-        mark = "post" if self.depth == POST else self.depth
-        return neutralized(f"[{mark}] {self.author}: {self.text}")
-
-
-@dataclass(frozen=True)
-class Site:
-    """A discussion site: its name, for errors, the thread a comments link
-    points to, if it is one of its own, whether a link is one of its thread
-    addresses at all, valid or not, the fetch of a thread's comments, in
-    thread order, or None when the site no longer has the thread, and that of
-    its post as a feed entry, which Saved pages store (pages/saving.py), None
-    when the site has no such post. A link to an item of a thread that is no
-    post, such as a comment, gives the post it belongs to. A fetch that fails
-    raises `unreachable(site)`."""
-
-    name: str
-    thread: Callable[[str], str | None]
-    is_thread_address: Callable[[str], bool]
-    fetch: Callable[[Fetcher, "Site", str], Awaitable[list[Comment] | None]]
-    post: Callable[[Fetcher, "Site", str], Awaitable[Entry | None]]
 
 
 class Fetched:
@@ -146,7 +109,7 @@ async def summarize_discussion(
         raise Problem(404, "not_found", "This article doesn't exist.")
     found = threads_of(db, item_id)
     if not found:
-        raise _no_discussion("This article has no discussion thread.")
+        raise no_discussion("This article has no discussion thread.")
     target, setting = read_target(db, state.secrets, DISCUSSION_SUMMARY.model)
     wanted = Wanted(
         item_id=item_id,
@@ -187,7 +150,7 @@ async def _summary_events(
     if not threads:
         yield event("step", {"step": "fetching"})
         try:
-            threads = await _fetched(state.fetcher, asked.threads)
+            threads = await _fetched(Reach.of(state), asked.threads)
         except Problem as error:
             yield _error(error)
             return
@@ -235,11 +198,11 @@ async def _summary_events(
 
 
 async def _fetched(
-    fetcher: Fetcher, threads: list[tuple["Site", str]]
+    reach: Reach, threads: list[tuple[Site, str]]
 ) -> list[list[Comment]]:
     """The comments of the threads the sites still have. Raises the problem
     for none left: removed, or without comments."""
-    fetched = [(site, await site.fetch(fetcher, site, key)) for site, key in threads]
+    fetched = [(site, await site.fetch(reach, site, key)) for site, key in threads]
     kept = [comments for _, comments in fetched if comments is not None]
     if not kept:
         site = fetched[0][0]
@@ -249,7 +212,7 @@ async def _fetched(
             f"This discussion was removed from {site.name}.",
         )
     if not any(c.depth != POST for comments in kept for c in comments):
-        raise _no_discussion("Its discussion threads have no comments yet.")
+        raise no_discussion("Its discussion threads have no comments yet.")
     return kept
 
 
@@ -324,18 +287,18 @@ def _hn_story(url: str) -> str | None:
     return str(int(value))
 
 
-async def _hn_fetch(fetcher: Fetcher, site: Site, story: str) -> list[Comment] | None:
+async def _hn_fetch(reach: Reach, site: Site, story: str) -> list[Comment] | None:
     """The story's comments, through Algolia's items API; None when HN no
     longer has the story."""
-    item = await _hn_item(fetcher, site, story)
+    item = await _hn_item(reach, site, story)
     return None if item is None else flattened(item)
 
 
-async def _hn_post(fetcher: Fetcher, site: Site, story: str) -> Entry | None:
+async def _hn_post(reach: Reach, site: Site, story: str) -> Entry | None:
     """The story as the HN source kind stores it: its link, else its own text
     (Ask HN), with the thread as its comments link. The id of a comment gives
     its story, Algolia's `story_id`."""
-    item = await _hn_item(fetcher, site, story)
+    item = await _hn_item(reach, site, story)
     if item is None:
         return None
     if (entry := item_entry(item)) is not None:
@@ -348,16 +311,18 @@ async def _hn_post(fetcher: Fetcher, site: Site, story: str) -> Entry | None:
         or str(of) == story
     ):
         return None
-    item = await _hn_item(fetcher, site, str(of))
+    item = await _hn_item(reach, site, str(of))
     return None if item is None else item_entry(item)
 
 
-async def _hn_item(fetcher: Fetcher, site: Site, story: str) -> dict[str, Any] | None:
+async def _hn_item(reach: Reach, site: Site, story: str) -> dict[str, Any] | None:
     """The story with its comments, from Algolia's items API, which may be slow
     (one retry); None when HN no longer has the story (404: killed, deleted
     or never there)."""
     try:
-        fetched = await fetcher.fetch(f"{API}/items/{story}", Purpose.FEED, retry=True)
+        fetched = await reach.fetcher.fetch(
+            f"{API}/items/{story}", Purpose.FEED, retry=True
+        )
     except FetchError as error:
         raise unreachable(site) from error
     if fetched.status == 404:
@@ -408,21 +373,15 @@ def _comment(
 ) -> Comment | None:
     """The node as a comment, or None without an author or a text."""
     author, text = node.get("author"), node.get("text")
-    plain = _plain(text) if isinstance(text, str) else ""
-    if not (isinstance(author, str) and author and plain):
+    words = plain(text) if isinstance(text, str) else ""
+    if not (isinstance(author, str) and author and words):
         return None
-    return Comment(depth, author, plain, time, parent)
+    return Comment(depth, author, words, time, parent)
 
 
 def _children(node: dict[str, Any]) -> list[object]:
     children = node.get("children")
     return children if isinstance(children, list) else []
-
-
-def _plain(text: str) -> str:
-    """A comment's HTML as one line of plain text."""
-    text = html.unescape(_TAG.sub("", _BREAK.sub(" ", text)))
-    return " ".join(text.split())
 
 
 def trimmed(threads: list[list[Comment]], room: int) -> tuple[str, bool]:
@@ -464,17 +423,8 @@ def trimmed(threads: list[list[Comment]], room: int) -> tuple[str, bool]:
     return text, len(kept) < len(order)
 
 
-def _no_discussion(detail: str) -> Problem:
-    return Problem(409, "no_discussion", detail)
-
-
-def unreachable(site: Site) -> Problem:
-    return Problem(
-        502, "discussion_unreachable", f"{site.name} didn't answer: try again."
-    )
-
-
 SITES: tuple[Site, ...] = (
     Site("Hacker News", _hn_story, _hn_item_address, _hn_fetch, _hn_post),
+    Site("Reddit", reddit.thread, reddit.is_thread_address, reddit.fetch, reddit.post),
 )
 """The discussion sites, tried in this order on each comments link."""

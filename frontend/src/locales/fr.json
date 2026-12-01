@@ -851,6 +851,7 @@
 	"error.discussion_removed": "Cette discussion a été retirée de son site.",
 	"error.no_post": "Il n’y a aucun message à cette adresse de discussion. Vérifiez le lien.",
 	"error.discussion_unreachable": "Le site de la discussion n’a pas répondu. Réessayez.",
+	"error.discussion_needs_sign_in": "Connectez-vous au site de la discussion dans le navigateur connecté, puis réessayez.",
 	"error.chat_busy": "Une question sur cet article reçoit encore sa réponse, peut-être dans un autre onglet. Réessayez une fois terminée.",
 	"error.browser_unreachable": "Le navigateur connecté est injoignable.",
 	"error.browser_busy": "Une connexion est ouverte dans le navigateur connecté. Réessayez quand elle sera terminée.",

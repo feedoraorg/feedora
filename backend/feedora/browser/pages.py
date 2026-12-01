@@ -54,6 +54,7 @@ async def read_page(
     check: Check = check_public_url,
     max_wait: float | None = None,
     on_wait: Callable[[bool], None] | None = None,
+    served_whole: bool = False,
 ) -> Fetched:
     """The page at `url` as the browser shows it, as a fetched page: its
     address after the load, status 200 and no headers (WebDriver gives
@@ -62,7 +63,9 @@ async def read_page(
     count stops growing (`_shown`). Waiting for the browser over `max_wait`
     seconds raises BrowserError `busy`; `on_wait(True)` is called when it
     has to wait, and `on_wait(False)` once its session opens. Only the first
-    5 MB of the page are read, as for a fetched page. Raises BlockedAddress,
+    5 MB of the page are read, as for a fetched page. A page `served_whole`,
+    never built by script (a thread's JSON), is read as soon as `counts`
+    finds anything on it, without a scroll. Raises BlockedAddress,
     Unreachable or BrowserError."""
     target = await check(url)
     waited = False
@@ -84,7 +87,7 @@ async def read_page(
             if error.code != "timeout":
                 raise
         await _check_shown(session, check)
-        body, read_at = await _shown(session, counts)
+        body, read_at = await _shown(session, counts, served_whole)
         await _check_shown(session, check)
         # Where the body was read, which a script may have left since.
         address = await check(read_at)
@@ -115,7 +118,9 @@ async def loaded(session: Session) -> str:
 
 
 async def _shown(
-    session: Session, counts: Callable[[bytes], Awaitable[int]]
+    session: Session,
+    counts: Callable[[bytes], Awaitable[int]],
+    served_whole: bool = False,
 ) -> tuple[bytes, str]:
     """The page's first 5 MB, and the address it was read at, once,
     `SETTLE` seconds at least after its load, `counts` found the same number,
@@ -132,6 +137,8 @@ async def _shown(
             address, counted, scrolled = shown_at, [], False
         body = _capped(await session.source())
         counted.append(await counts(body))
+        if served_whole and counted[-1] > 0:
+            return body, shown_at
         last = counted[-STEADY_READS:]
         steady = len(last) == STEADY_READS and last[0] > 0 and len(set(last)) == 1
         elapsed = time.monotonic() - start
