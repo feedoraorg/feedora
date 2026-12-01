@@ -56,7 +56,7 @@ test("Settings › Audio chooses a voice per language, with a Preview at the pla
 	await voices.getByRole("button", { name: "Preview French" }).click();
 	const [preview] = await said(page);
 	expect(preview).toMatchObject({ lang: "fr-FR", rate: 1.2, voice: "Thomas" });
-	expect(preview?.text).toMatch(/^français\. \w+ \d+ \w+ \d{4}\.$/);
+	expect(preview?.text).toMatch(/^français\. \p{L}+ \d+ \p{L}+ \d{4}\.$/u);
 
 	// Kept on this device.
 	await page.reload();

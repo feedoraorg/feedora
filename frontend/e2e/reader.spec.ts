@@ -2042,7 +2042,9 @@ test("text extracted after the article opened replaces the note on its own", asy
 	page,
 }) => {
 	await page.clock.install();
-	const pending = item(1, { text: null, content_from: null });
+	// Read already: a poll due while Mark read is on its way shows the copy
+	// it has, so its request would wait for the next poll.
+	const pending = item(1, { text: null, content_from: null, read: true });
 	const items = [pending];
 	await serveItems(page, items);
 	let asked = 0;
@@ -2060,7 +2062,7 @@ test("text extracted after the article opened replaces the note on its own", asy
 	await expect(article).toContainText("Text not extracted yet");
 
 	// Extracted: the text replaces the note, and nothing more is asked.
-	items[0] = item(1);
+	items[0] = item(1, { read: true });
 	await page.clock.runFor(5_000);
 	await expect(article.getByText("Text not extracted yet")).toHaveCount(0);
 	await expect(article.getByRole("heading", { level: 2 })).toBeVisible();
@@ -2073,7 +2075,7 @@ test("an article gone while its text was awaited isn't asked again", async ({
 	page,
 }) => {
 	await page.clock.install();
-	const items = [item(1, { text: null, content_from: null })];
+	const items = [item(1, { text: null, content_from: null, read: true })];
 	await serveItems(page, items);
 	let asked = 0;
 	page.on("request", (request) => {
