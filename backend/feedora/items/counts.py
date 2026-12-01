@@ -1,13 +1,21 @@
-"""The counts in the status poll: unread stories per view (Stream, sources,
-saved searches and topics), starred articles, and the rows that arrived after the newest
-article a list was loaded with. A story counts once, as the lists show it."""
+"""The counts in the status poll: unread stories per view (Stream, Today,
+sources, saved searches and topics), starred articles, and the rows that
+arrived after the newest article a list was loaded with. A story counts once,
+as the lists show it."""
 
 import sqlite3
 
 from pydantic import BaseModel
 
 from feedora.items import saved_searches
-from feedora.items.listing import FIRST_IN_STORY, IN_A_STORY
+from feedora.items.listing import (
+    FIRST_IN_STORY,
+    IN_A_STORY,
+    Scope,
+    View,
+    story_rows,
+    view_sql,
+)
 from feedora.topics import counts as topic_counts
 
 
@@ -18,6 +26,7 @@ class SourceCount(BaseModel):
 
 class Counts(BaseModel):
     stream: int
+    today: int
     # Only the sources with a count above zero.
     sources: list[SourceCount]
     # Only the user's saved searches with a count above zero.
@@ -44,7 +53,8 @@ def picked_count(db: sqlite3.Connection, user_id: int) -> int:
     return count
 
 
-def unread_counts(db: sqlite3.Connection, user_id: int) -> Counts:
+def unread_counts(db: sqlite3.Connection, user_id: int, today: Scope) -> Counts:
+    """Each view's unread stories, Today's in `today`, its scope."""
     # Both read the user's read articles and the few hidden ones once, rather
     # than looking up each article: about 20 ms on 50k articles, however many
     # are read.
@@ -67,16 +77,20 @@ def unread_counts(db: sqlite3.Connection, user_id: int) -> Counts:
     extra, by_source = _extra_members(db, "s.read_at IS NULL", {"user": user_id})
     return Counts(
         stream=stream - extra,
+        today=_today(db, user_id, today, unread=True),
         sources=_source_counts(rows, by_source),
         saved=_by_id(saved_searches.unread_counts(db, user_id)),
         topics=_by_id(topic_counts.unread_counts(db, user_id)),
     )
 
 
-def new_counts(db: sqlite3.Connection, user_id: int, after: tuple[str, int]) -> Counts:
+def new_counts(
+    db: sqlite3.Connection, user_id: int, after: tuple[str, int], today: Scope
+) -> Counts:
     """The rows after marker `after` in the Latest order, read or not: the
     visible articles that arrived since and are their story's row, the story
-    of an older first member staying in its place."""
+    of an older first member staying in its place. Today's are in `today`, its
+    scope."""
     new = "(i.first_seen_at, i.id) > (:seen_at, :last) AND i.hidden_at IS NULL"
     params = {"seen_at": after[0], "last": after[1]}
     [stream] = db.execute(
@@ -94,10 +108,33 @@ def new_counts(db: sqlite3.Connection, user_id: int, after: tuple[str, int]) -> 
     )
     return Counts(
         stream=stream,
+        today=_today(db, user_id, today, unread=False, after=after),
         sources=_source_counts(rows, {}),
         saved=_by_id(saved_searches.new_counts(db, user_id, after)),
         topics=_by_id(topic_counts.new_counts(db, user_id, after)),
     )
+
+
+def _today(
+    db: sqlite3.Connection,
+    user_id: int,
+    today: Scope,
+    unread: bool,
+    after: tuple[str, int] | None = None,
+) -> int:
+    """Today's rows, as its list shows them: the unread ones, or those after
+    marker `after`. Its date bounds the scan (index items_listed_at)."""
+    _, _, join, where = view_sql(View.TODAY, today, unread)
+    where = [*where, *story_rows(View.TODAY, today, unread)]
+    params: dict[str, object] = {"user": user_id, **today.bound()}
+    if after is not None:
+        where.append("(i.first_seen_at, i.id) > (:seen_at, :last)")
+        params |= {"seen_at": after[0], "last": after[1]}
+    # Only fixed fragments are joined into the SQL; values are bound.
+    [count] = db.execute(
+        f"SELECT count(*) FROM items i {join} WHERE {' AND '.join(where)}", params
+    ).fetchone()
+    return count
 
 
 def _first_in_view(join: str) -> str:

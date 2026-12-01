@@ -149,6 +149,7 @@ async function serveLongList(page: Page) {
 		{
 			unread: {
 				stream: ROW_COUNT,
+				today: 0,
 				sources: [{ id: 1, count: ROW_COUNT }],
 				saved: [],
 				topics: [],

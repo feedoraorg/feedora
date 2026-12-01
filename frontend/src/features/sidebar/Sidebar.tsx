@@ -22,6 +22,7 @@ import {
 	SearchIcon,
 	SettingsIcon,
 	StarIcon,
+	SunIcon,
 	TagIcon,
 } from "../../ui/icons/icons";
 import { NavButton, NavLink } from "../../ui/NavLink";
@@ -236,6 +237,12 @@ export function Sidebar({
 						<InboxIcon />,
 						<span>{t("view.stream")}</span>,
 						status?.unread.stream,
+					)}
+					{link(
+						{ view: "today", itemId: null },
+						<SunIcon />,
+						<span>{t("view.today")}</span>,
+						status?.unread.today,
 					)}
 					{link(
 						{ view: "starred", itemId: null },

@@ -111,6 +111,7 @@ export function itemsKey(view: ListView, { unread, top, oldest }: ListChoice) {
 export function listViewOf(route: ListRoute): ListView | null {
 	switch (route.view) {
 		case "stream":
+		case "today":
 		case "starred":
 		case "picked":
 			return { view: route.view };
@@ -134,6 +135,7 @@ export function newCount(view: ListView, status?: Status): number {
 /** A view's count in the status poll's `unread` or `new` counts. */
 function viewCount(view: ListView, counts: Counts): number {
 	if (view.view === "stream") return counts.stream;
+	if (view.view === "today") return counts.today;
 	if (isMarkView(view)) return 0;
 	const views =
 		view.view === "source"

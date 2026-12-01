@@ -12,19 +12,27 @@ export function digestKey(id: number) {
 const FORM_KEY = "feedora.digest.form";
 
 /** The list views a digest can be of (product §8). */
-export type DigestView = "stream" | "picked" | "source" | "topic" | "saved";
+export type DigestView =
+	| "stream"
+	| "today"
+	| "picked"
+	| "source"
+	| "topic"
+	| "saved";
 const VIEWS: readonly DigestView[] = ["source", "topic", "saved"];
 
 /** The form's last From, remembered on this device: a view and its id
-    (null for the Stream and Picked). */
+    (null for the Stream, Today and Picked). */
 export type FormChoice = { view: DigestView; id: number | null };
 
 export const STREAM: FormChoice = { view: "stream", id: null };
+export const TODAY: FormChoice = { view: "today", id: null };
 export const PICKED: FormChoice = { view: "picked", id: null };
 
 export function storedChoice(): FormChoice {
 	try {
 		const { view, id } = JSON.parse(localStorage.getItem(FORM_KEY) ?? "{}");
+		if (view === "today") return TODAY;
 		if (view === "picked") return PICKED;
 		if (VIEWS.includes(view))
 			return Number.isSafeInteger(id) && id > 0 ? { view, id } : STREAM;
@@ -69,8 +77,16 @@ export function useEstimate({ view, id }: FormChoice) {
 	});
 }
 
-/** What a digest is of: "Hacker News", "Stream (all sources)", "Picked". */
+/** What a digest is of: "Hacker News", "Stream (all sources)", "Today",
+    "Picked". */
 export function scopeLabel(digest: Pick<DigestRow, "scope">): string {
 	if (digest.scope.name) return digest.scope.name;
-	return t(digest.scope.view === "picked" ? "view.picked" : "digests.stream");
+	const { view } = digest.scope;
+	return t(
+		view === "picked"
+			? "view.picked"
+			: view === "today"
+				? "view.today"
+				: "digests.stream",
+	);
 }

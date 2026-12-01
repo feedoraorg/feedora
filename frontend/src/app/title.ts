@@ -40,6 +40,7 @@ export function viewName(
 export function unreadCount(route: Route, status?: Status): number {
 	if (!status) return 0;
 	if (route.view === "stream") return status.unread.stream;
+	if (route.view === "today") return status.unread.today;
 	if (
 		route.view === "source" ||
 		route.view === "saved" ||

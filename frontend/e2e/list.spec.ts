@@ -384,6 +384,7 @@ test('"N new" overlays the list until Refresh loads them', async ({ page }) => {
 				new: query.has("since")
 					? {
 							stream: arrived,
+							today: 0,
 							sources: [{ id: 1, count: arrived }],
 							saved: [],
 							topics: [],
@@ -434,6 +435,7 @@ test("an empty list shows new articles at once, without a banner", async ({
 				new: query.has("since")
 					? {
 							stream: arrived,
+							today: 0,
 							sources: [{ id: 1, count: arrived }],
 							saved: [],
 							topics: [],
@@ -459,7 +461,7 @@ test("Mark all as read confirms the count, and Undo restores the rows", async ({
 	await page.route(isStatus, (route) =>
 		route.fulfill({
 			json: status({
-				unread: { stream: 3, sources: [], saved: [], topics: [] },
+				unread: { stream: 3, today: 0, sources: [], saved: [], topics: [] },
 			}),
 		}),
 	);
@@ -499,6 +501,51 @@ test("Mark all as read confirms the count, and Undo restores the rows", async ({
 	).toBeFocused();
 });
 
+test("Today, after Stream in the sidebar, lists today's articles and marks only them read", async ({
+	page,
+	isMobile,
+}) => {
+	const requests = await serveList(page, (query) =>
+		itemPage(query.get("view") === "today" ? ROWS.slice(0, 2) : ROWS),
+	);
+	await page.route(isStatus, (route) =>
+		route.fulfill({
+			json: status({
+				unread: { stream: 4, today: 2, sources: [], saved: [], topics: [] },
+			}),
+		}),
+	);
+	const posts: unknown[] = [];
+	await page.route(/\/api\/items\/mark-read$/, (route) => {
+		posts.push(route.request().postDataJSON());
+		return route.fulfill({ json: { ids: [1, 2] } });
+	});
+	await page.goto("/");
+	if (isMobile)
+		await page.getByRole("button", { name: "Show sidebar" }).click();
+	const sidebar = page.getByRole("navigation");
+	await expect(sidebar.getByRole("link").nth(1)).toHaveText(/^Today\s*2$/);
+	await sidebar.getByRole("link", { name: /^Today/ }).click();
+	await expect(page).toHaveURL("/today");
+	await expect(page).toHaveTitle("(2) Today · Feedora");
+	await expect(
+		list(page).getByRole("heading", { name: "Today" }),
+	).toBeVisible();
+	await expect(list(page).getByRole("link")).toHaveCount(2);
+	expect(requests.at(-1)?.get("view")).toBe("today");
+	await expectAccessibleInBothSchemes(page, { screenshot: "today" });
+
+	await listAction(page, "Mark all as read");
+	const dialog = page.getByRole("alertdialog", { name: "Mark all as read?" });
+	await expect(dialog).toContainText(
+		"2 unread articles in Today will be marked as read.",
+	);
+	await dialog.getByRole("button", { name: "Mark as read" }).click();
+	await expect
+		.poll(() => posts)
+		.toEqual([{ view: "today", up_to: "newest-1" }]);
+});
+
 test("Cancel marks nothing, and Starred has no Mark all as read", async ({
 	page,
 }) => {
@@ -506,7 +553,7 @@ test("Cancel marks nothing, and Starred has no Mark all as read", async ({
 	await page.route(isStatus, (route) =>
 		route.fulfill({
 			json: status({
-				unread: { stream: 3, sources: [], saved: [], topics: [] },
+				unread: { stream: 3, today: 0, sources: [], saved: [], topics: [] },
 			}),
 		}),
 	);

@@ -82,6 +82,7 @@ async function serveItems(page: Page) {
 		{
 			unread: {
 				stream: 3,
+				today: 0,
 				sources: [{ id: 1, count: 3 }],
 				saved: [],
 				topics: [],

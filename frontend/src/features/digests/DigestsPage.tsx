@@ -65,6 +65,7 @@ import {
 	scopeLabel,
 	storeChoice,
 	storedChoice,
+	TODAY,
 	useDigest,
 	useDigests,
 	useEstimate,
@@ -324,7 +325,9 @@ function useChoices() {
 		})),
 		// Whether each group has loaded, so a gone choice can be told apart.
 		isLoaded: (view: FormChoice["view"]) =>
-			view === "stream" || groups.some((g) => g.view === view && g.names),
+			view === "stream" ||
+			view === "today" ||
+			groups.some((g) => g.view === view && g.names),
 	};
 }
 
@@ -334,7 +337,8 @@ function choiceKey({ view, id }: FormChoice): string {
 
 function choiceOf(key: string): FormChoice {
 	const [view, id] = key.split(":");
-	if (id === undefined) return view === "picked" ? PICKED : STREAM;
+	if (id === undefined)
+		return view === "picked" ? PICKED : view === "today" ? TODAY : STREAM;
 	return { view: view as FormChoice["view"], id: Number(id) };
 }
 
@@ -532,6 +536,7 @@ function DigestForm({
 				: chosen
 			: isLoaded(chosen.view) &&
 					chosen.view !== "stream" &&
+					chosen.view !== "today" &&
 					!groups.some((g) => g.options.some((o) => o.id === chosenKey))
 				? STREAM
 				: chosen;
@@ -585,6 +590,7 @@ function DigestForm({
 						label: "",
 						options: [
 							{ id: "stream", label: t("digests.stream") },
+							{ id: "today", label: t("view.today") },
 							// While articles are picked (product §8).
 							...(picks || chosen.view === "picked"
 								? [

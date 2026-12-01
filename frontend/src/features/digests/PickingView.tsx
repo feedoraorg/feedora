@@ -106,6 +106,7 @@ export function PickingView({ header, groups, onDone }: PickingViewProps) {
 								label: "",
 								options: [
 									{ id: "stream", label: t("digests.stream") },
+									{ id: "today", label: t("view.today") },
 									{ id: "starred", label: t("view.starred") },
 									{ id: "picked", label: t("view.picked") },
 								],
@@ -160,7 +161,8 @@ export function PickingView({ header, groups, onDone }: PickingViewProps) {
 }
 
 function viewOf(key: string): ListView {
-	if (key === "starred" || key === "picked") return { view: key };
+	if (key === "today" || key === "starred" || key === "picked")
+		return { view: key };
 	const [view, id] = key.split(":");
 	return view === "source" || view === "saved" || view === "topic"
 		? { view, id: Number(id) }

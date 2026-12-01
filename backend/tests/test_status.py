@@ -68,7 +68,7 @@ def test_status_returns_the_version_the_time_zone_and_empty_counts(run, app, asg
         "version": version("feedora"),
         "time_zone": "Europe/Paris",
         "time_zone_from_env": True,
-        "unread": {"stream": 0, "sources": [], "saved": [], "topics": []},
+        "unread": {"stream": 0, "today": 0, "sources": [], "saved": [], "topics": []},
         "starred": 0,
         "picked": 0,
         "unread_digests": 0,
@@ -148,6 +148,7 @@ def test_unread_counts_each_article_once_per_view(run, app, asgi_get):
     (one, two), status = run(body)
     assert status["unread"] == {
         "stream": 4,
+        "today": 0,
         "sources": [{"id": one, "count": 2}, {"id": two, "count": 3}],
         "saved": [],
         "topics": [],
@@ -176,12 +177,19 @@ def test_new_counts_the_articles_after_the_marker(run, app, asgi_get):
     # Read or not: the banner counts what the list doesn't show yet.
     assert later["new"] == {
         "stream": 2,
+        "today": 0,
         "sources": [{"id": one, "count": 2}, {"id": two, "count": 1}],
         "saved": [],
         "topics": [],
     }
     assert later["newest"] != first["newest"]
-    assert latest["new"] == {"stream": 0, "sources": [], "saved": [], "topics": []}
+    assert latest["new"] == {
+        "stream": 0,
+        "today": 0,
+        "sources": [],
+        "saved": [],
+        "topics": [],
+    }
 
 
 def test_hidden_articles_are_not_counted(run, app, asgi_get):
@@ -197,13 +205,20 @@ def test_hidden_articles_are_not_counted(run, app, asgi_get):
     marker, status = run(body)
     assert status["unread"] == {
         "stream": 1,
+        "today": 0,
         "sources": [{"id": 1, "count": 1}],
         "saved": [],
         "topics": [],
     }
     assert status["starred"] == 0
     # The banner and the marker skip it too.
-    assert status["new"] == {"stream": 0, "sources": [], "saved": [], "topics": []}
+    assert status["new"] == {
+        "stream": 0,
+        "today": 0,
+        "sources": [],
+        "saved": [],
+        "topics": [],
+    }
     assert status["newest"] == marker
 
 
@@ -251,6 +266,7 @@ def test_an_article_that_takes_a_deleted_ones_id_is_new(run, app, asgi_get):
     assert later == deleted
     assert status["new"] == {
         "stream": 1,
+        "today": 0,
         "sources": [{"id": source, "count": 1}],
         "saved": [],
         "topics": [],
@@ -271,7 +287,13 @@ def test_a_list_page_carries_the_newest_article_of_any_view(run, app, asgi_get):
 
     page, status = run(body)
     assert page["newest"] == status["newest"]
-    assert status["new"] == {"stream": 0, "sources": [], "saved": [], "topics": []}
+    assert status["new"] == {
+        "stream": 0,
+        "today": 0,
+        "sources": [],
+        "saved": [],
+        "topics": [],
+    }
 
 
 @pytest.mark.parametrize("since", ["-1", "x", "WzEsMV0", "a" * 201])
@@ -302,6 +324,13 @@ def test_the_status_answers_within_100_ms_on_50k_articles(run, app, asgi_get, re
         fill_large(db, big, sparse)
         if read == "nothing":
             db.execute("UPDATE item_state SET read_at = NULL")
+        # The newest 300 published today, for Today, the others a year earlier,
+        # in the same order.
+        db.execute(
+            "UPDATE items SET listed_at = CASE WHEN id > :day THEN :now"
+            " ELSE strftime('%Y-%m-%dT%H:%M:%SZ', listed_at, '-1 year') END",
+            {"day": LARGE - 300, "now": db_time(datetime.now(UTC))},
+        )
         status = {}
 
         async def request(n):
@@ -314,6 +343,7 @@ def test_the_status_answers_within_100_ms_on_50k_articles(run, app, asgi_get, re
     print(f"{read}: {p95 * 1000:.1f} ms")
     # Stories: one article in 50 shares the story of the one before it.
     assert status["unread"]["stream"] == (98 if read == "usual" else LARGE * 49 // 50)
+    assert status["unread"]["today"] == (98 if read == "usual" else 294)
     assert status["new"]["stream"] == 38
     assert p95 <= 0.1
 

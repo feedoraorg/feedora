@@ -44,6 +44,7 @@ async function open(page: Page, path = "/") {
 		{
 			unread: {
 				stream: 12,
+				today: 4,
 				sources: [
 					{ id: 1, count: 7 },
 					{ id: 2, count: 5 },
@@ -101,6 +102,7 @@ test("the sidebar shows the counts and the sources' states", async ({
 	const links = nav.getByRole("link");
 	await expect(links).toHaveText([
 		"Stream12",
+		"Today4",
 		"Starred3",
 		"Digests2",
 		"Hacker News: Best7",
@@ -176,6 +178,7 @@ test("a long source name ends in an ellipsis, its full name on hover", async ({
 		{
 			unread: {
 				stream: 873,
+				today: 0,
 				sources: [{ id: 1, count: 873 }],
 				saved: [],
 				topics: [],

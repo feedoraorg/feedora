@@ -157,18 +157,21 @@ test("Mark all as read counts the view's unread articles listed", () => {
 	const status = {
 		unread: {
 			stream: 12,
+			today: 7,
 			sources: [{ id: 2, count: 4 }],
 			saved: [{ id: 2, count: 6 }],
 			topics: [{ id: 3, count: 5 }],
 		},
 		new: {
 			stream: 3,
+			today: 2,
 			sources: [{ id: 2, count: 1 }],
 			saved: [{ id: 9, count: 1 }],
 			topics: [{ id: 3, count: 2 }],
 		},
 	} as Status;
 	expect(markAllCount({ view: "stream" }, status)).toBe(9);
+	expect(markAllCount({ view: "today" }, status)).toBe(5);
 	expect(markAllCount({ view: "source", id: 2 }, status)).toBe(3);
 	expect(markAllCount({ view: "source", id: 5 }, status)).toBe(0);
 	expect(markAllCount({ view: "saved", id: 2 }, status)).toBe(6);

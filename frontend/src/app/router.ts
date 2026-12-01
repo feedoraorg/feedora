@@ -10,6 +10,8 @@ import {
 /** Views that list articles; an open article appends `/item/:id` to their path. */
 export type ListRoute = { itemId: number | null } & (
 	| { view: "stream" }
+	/** The Stream's articles published today. */
+	| { view: "today" }
 	| { view: "source"; id: number }
 	| { view: "saved"; id: number }
 	| { view: "topic"; id: number }
@@ -58,7 +60,8 @@ export function parseRoute(url: string): Route {
 		return { view, id: Number(id), itemId };
 	if (view === "digests" && !item) return { view, id: id ? Number(id) : null };
 	if (id) return { view: "notFound" };
-	if (view === "starred" || view === "picked") return { view, itemId };
+	if (view === "today" || view === "starred" || view === "picked")
+		return { view, itemId };
 	if (view === "search")
 		return { view, q: searchParams.get("q") ?? "", itemId };
 	// Settings sections are fixed slugs, so the hash needs no decoding.

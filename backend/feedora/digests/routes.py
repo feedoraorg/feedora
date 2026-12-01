@@ -23,6 +23,7 @@ from feedora.ai.tasks import DIGEST_SECTIONS, Language
 from feedora.audio.job import remove_audio
 from feedora.audio.routes import AUDIO_COLUMNS, DigestAudio, digest_audio
 from feedora.auth.sessions import Session, require_session
+from feedora.core.config import Config
 from feedora.core.db import db_time, transaction
 from feedora.core.problems import Problem
 from feedora.core.settings import summary_detail
@@ -46,8 +47,8 @@ router = APIRouter(prefix="/digests")
 DigestId = Annotated[int, Path(ge=1, le=MAX_ID)]
 ScopeId = Annotated[int | None, Query(ge=1, le=MAX_ID)]
 
-DigestView = Literal["stream", "picked", "source", "topic", "saved"]
-"""The list views a digest is written from: the Stream, the picked articles,
+DigestView = Literal["stream", "today", "picked", "source", "topic", "saved"]
+"""The list views a digest is written from: the Stream, Today, the picked articles,
 or a source, topic or saved search named by its id."""
 
 # A link to an article, as Markdown, an autolink or a bare address, its colon
@@ -91,12 +92,12 @@ class DigestRequest(BaseModel):
 
 
 class DigestScope(BaseModel):
-    view: Literal["stream", "picked", "source", "topic", "saved"]
+    view: DigestView
     # The source's, topic's or saved search's, which may be gone since; null
-    # for the Stream and the picked articles.
+    # for the Stream, Today and the picked articles.
     id: int | None
-    # Its name when the digest was written; empty for the Stream and the
-    # picked articles, which the interface names.
+    # Its name when the digest was written; empty for the Stream, Today and
+    # the picked articles, which the interface names.
     name: str
 
 
@@ -146,7 +147,9 @@ async def estimate_digest(
     db = state.db.reader
     _, setting = read_target(db, state.secrets, DIGEST_SECTIONS.model)
     language = output_language(db, session.user_id)
-    found, digest = _prepared(db, session.user_id, view, id, setting, language)
+    found, digest = _prepared(
+        db, state.config, session.user_id, view, id, setting, language
+    )
     if digest is None:
         return Estimate(
             articles=0,
@@ -193,7 +196,9 @@ async def write_digest(
     language = output_language(db, session.user_id)
     # Picks made from now on stay for the next digest.
     started = db_time(datetime.now(UTC))
-    _, digest = _prepared(db, session.user_id, asked.view, asked.id, setting, language)
+    _, digest = _prepared(
+        db, state.config, session.user_id, asked.view, asked.id, setting, language
+    )
     if digest is None:
         what = "picked" if asked.view == "picked" else "unread"
         raise Problem(409, "digest_empty", f"No {what} articles for this digest.")
@@ -344,6 +349,7 @@ def _estimated(
 
 def _prepared(
     db: sqlite3.Connection,
+    config: Config,
     user_id: int,
     view: DigestView,
     view_id: int | None,
@@ -353,7 +359,7 @@ def _prepared(
     """The selection and its calls, at the current detail level, none when it
     found nothing. A scope that doesn't exist is a 404, an id given or missing
     wrongly a 422; too small a limit for one story: LimitTooSmall, a 409."""
-    scope = check_view(db, user_id, View(view), view_id)
+    scope = check_view(db, user_id, View(view), view_id, config)
     name = scope_name(db, view, view_id)
     detail = summary_detail(db)
     found = select(db, user_id, View(view), scope)
@@ -439,7 +445,7 @@ def _store(
 
 def scope_name(db: sqlite3.Connection, view: str, view_id: int | None) -> str:
     """The name of a source, topic or saved search as the sidebar shows it, ""
-    for the Stream or one deleted meanwhile."""
+    for the Stream, Today, Picked or one deleted meanwhile."""
     query = {
         "source": "SELECT coalesce(custom_title, title) FROM sources WHERE id = ?",
         "topic": "SELECT name FROM topics WHERE id = ?",

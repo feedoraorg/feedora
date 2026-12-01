@@ -79,6 +79,7 @@ async function serve(page: Page) {
 			json: status({
 				unread: {
 					stream: 2,
+					today: 0,
 					sources: [{ id: 1, count: 2 }],
 					saved: [],
 					topics: [],

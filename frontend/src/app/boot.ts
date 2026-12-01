@@ -12,6 +12,8 @@ import type { Settings } from "../lib/apiTypes";
 /** The views the list API serves. */
 export type ListView =
 	| { view: "stream" }
+	/** The Stream's articles published today (product §5). */
+	| { view: "today" }
 	| { view: "source"; id: number }
 	| { view: "saved"; id: number }
 	| { view: "topic"; id: number }
@@ -41,7 +43,7 @@ export function apiUrl(route: string, query: object = {}): string {
 /** The list view of an app path, with or without an open article. */
 export function listViewAt(pathname: string): ListView | null {
 	const match =
-		/^(?:\/(source|saved|topic)\/(\d+)|\/(starred|picked))?(?:\/item\/(\d+))?\/?$/.exec(
+		/^(?:\/(source|saved|topic)\/(\d+)|\/(today|starred|picked))?(?:\/item\/(\d+))?\/?$/.exec(
 			pathname,
 		);
 	if (!match) return null;
@@ -51,7 +53,7 @@ export function listViewAt(pathname: string): ListView | null {
 	}
 	if (kind === "source" || kind === "saved" || kind === "topic")
 		return { view: kind, id: Number(id) };
-	return mark === "starred" || mark === "picked"
+	return mark === "today" || mark === "starred" || mark === "picked"
 		? { view: mark }
 		: { view: "stream" };
 }

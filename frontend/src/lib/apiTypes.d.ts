@@ -103,6 +103,7 @@ export type Copied = {
 
 export type Counts = {
 	stream: number;
+	today: number;
 	sources: SourceCount[];
 	saved: SourceCount[];
 	topics: SourceCount[];
@@ -144,7 +145,7 @@ export type DigestAudio = {
 };
 
 export type DigestRequest = {
-	view?: "stream" | "picked" | "source" | "topic" | "saved";
+	view?: "stream" | "today" | "picked" | "source" | "topic" | "saved";
 	id?: number | null;
 	confirmed?: boolean;
 };
@@ -161,7 +162,7 @@ export type DigestRow = {
 };
 
 export type DigestScope = {
-	view: "stream" | "picked" | "source" | "topic" | "saved";
+	view: "stream" | "today" | "picked" | "source" | "topic" | "saved";
 	id: number | null;
 	name: string;
 };
@@ -1000,7 +1001,7 @@ export type TopicSuggestionsJob = {
 	paused: AutoSummaryPause | null;
 };
 
-export type View = "stream" | "source" | "starred" | "picked" | "saved" | "topic";
+export type View = "stream" | "today" | "source" | "starred" | "picked" | "saved" | "topic";
 
 export type Why = {
 	trained: boolean;
@@ -1008,7 +1009,7 @@ export type Why = {
 };
 
 export type WritingDigest = {
-	view: "stream" | "picked" | "source" | "topic" | "saved";
+	view: "stream" | "today" | "picked" | "source" | "topic" | "saved";
 	id: number | null;
 };
 
@@ -1897,7 +1898,7 @@ export interface paths {
 		get: {
 			path: never;
 			query: {
-				view?: "stream" | "picked" | "source" | "topic" | "saved";
+				view?: "stream" | "today" | "picked" | "source" | "topic" | "saved";
 				id?: number | null;
 			};
 			body: never;

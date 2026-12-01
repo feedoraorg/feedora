@@ -426,6 +426,7 @@ test("From offers saved searches, topics and sources under their headings", asyn
 	const listbox = page.getByRole("listbox");
 	await expect(listbox.getByRole("option")).toHaveText([
 		"Stream (all sources)",
+		"Today",
 		"Budget",
 		"Climat",
 		"Le Monde",
@@ -464,6 +465,7 @@ test("From offers Picked while it holds articles, and writes from it", async ({
 	const listbox = page.getByRole("listbox");
 	await expect(listbox.getByRole("option")).toHaveText([
 		"Stream (all sources)",
+		"Today",
 		"Picked (2)",
 		"Le Monde",
 		"Pick articles…",
@@ -475,6 +477,24 @@ test("From offers Picked while it holds articles, and writes from it", async ({
 	await form.getByRole("button", { name: /Write digest/ }).click();
 	await expect(page).toHaveURL("/digests/5");
 	expect(sent.writes).toEqual([{ view: "picked", id: null, confirmed: false }]);
+});
+
+test("From offers Today after the Stream, and writes from it", async ({
+	page,
+}) => {
+	const sent = await serve(page);
+	await page.goto("/digests");
+	await page.getByRole("button", { name: "New digest" }).click();
+	const form = page.getByRole("dialog", { name: "New digest" });
+	await form.getByRole("button", { name: /From/ }).click();
+	await page.getByRole("option", { name: "Today" }).click();
+	await expect.poll(() => sent.estimates.at(-1)).toBe("?view=today");
+	await expect(form.getByRole("status")).toHaveText(
+		"4 unread articles · 3 stories",
+	);
+	await form.getByRole("button", { name: /Write digest/ }).click();
+	await expect(page).toHaveURL("/digests/5");
+	expect(sent.writes).toEqual([{ view: "today", id: null, confirmed: false }]);
 });
 
 /** Answers the next digest write with its first piece, then waits for

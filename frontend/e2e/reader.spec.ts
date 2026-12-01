@@ -1074,7 +1074,13 @@ test("beside Previous and Next, the unread articles left in the view", async ({
 		const unread = items.filter((i) => !read.get(i.id)).length;
 		return route.fulfill({
 			json: status({
-				unread: { stream: unread, sources: [], saved: [], topics: [] },
+				unread: {
+					stream: unread,
+					today: 0,
+					sources: [],
+					saved: [],
+					topics: [],
+				},
 			}),
 		});
 	});
@@ -1396,7 +1402,7 @@ test.describe("on the phone", () => {
 		await page.route(isStatus, (route) =>
 			route.fulfill({
 				json: status({
-					unread: { stream: 3, sources: [], saved: [], topics: [] },
+					unread: { stream: 3, today: 0, sources: [], saved: [], topics: [] },
 				}),
 			}),
 		);

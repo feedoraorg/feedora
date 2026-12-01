@@ -391,6 +391,7 @@
 	"sourceNotice.signIn": "Se connecter",
 	"view.stream": "Fil",
 	"view.starred": "Favoris",
+	"view.today": "Aujourd’hui",
 	"view.search": "Recherche",
 	"view.searchFor": "« {query} »",
 	"view.similar": "Proche de : {title}",

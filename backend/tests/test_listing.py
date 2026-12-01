@@ -1,10 +1,19 @@
 import asyncio
 import json
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from unittest.mock import ANY
 
 import pytest
-from articles import NOW, add_item, add_source, fill_large, hide, request_p95, set_state
+from articles import (
+    LARGE,
+    NOW,
+    add_item,
+    add_source,
+    fill_large,
+    hide,
+    request_p95,
+    set_state,
+)
 
 from feedora.app import create_app
 from feedora.core.config import load_config
@@ -364,6 +373,13 @@ def test_each_view_answers_within_100_ms_on_50k_articles(run, app, asgi_get):
     async def body(db, headers):
         big, sparse = add_source(db), add_source(db)
         fill_large(db, big, sparse)
+        # The newest 300 published today, for Today, the others a year earlier,
+        # in the same order.
+        db.execute(
+            "UPDATE items SET listed_at = CASE WHEN id > :day THEN :now"
+            " ELSE strftime('%Y-%m-%dT%H:%M:%SZ', listed_at, '-1 year') END",
+            {"day": LARGE - 300, "now": db_time(datetime.now(UTC))},
+        )
 
         def following(query):
             """Requests the pages of `query` one after the other, from the first
@@ -385,6 +401,7 @@ def test_each_view_answers_within_100_ms_on_50k_articles(run, app, asgi_get):
             f"view=source&id={big}",
             f"view=source&id={sparse}",
             "view=starred",
+            "view=today",
         ):
             for query in (view, view + "&unread=true"):
                 timings[query] = await request_p95(following(query), 40)

@@ -320,6 +320,7 @@ def test_the_counts_count_stories(run, app, asgi_get):
     # The story, the article alone and the one not matched yet.
     assert before["unread"] == {
         "stream": 3,
+        "today": 0,
         "sources": [
             {"id": one, "count": 2},
             {"id": two, "count": 2},
@@ -337,6 +338,7 @@ def test_the_counts_count_stories(run, app, asgi_get):
     # sources without it.
     assert after["new"] == {
         "stream": 2,
+        "today": 0,
         "sources": [
             {"id": one, "count": 1},
             {"id": two, "count": 2},

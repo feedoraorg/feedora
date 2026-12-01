@@ -12,11 +12,12 @@ from pydantic import BaseModel
 from feedora.ai.secrets import secret_changed_at
 from feedora.auth.sessions import Session, require_session
 from feedora.browser.webdriver import Availability
+from feedora.core.config import Config
 from feedora.core.settings import app_time_zone
 from feedora.digests.jobs import DigestJobs
 from feedora.digests.routes import DigestView, unread_digests
 from feedora.items import counts
-from feedora.items.listing import decode_key, newest_marker
+from feedora.items.listing import decode_key, newest_marker, today_scope
 
 router = APIRouter()
 VERSION = version("feedora")
@@ -82,7 +83,9 @@ async def status(
 ) -> Status:
     after = decode_key(since, "since") if since else None
     # The counts grow with the archive: on a read thread.
-    read = await request.app.state.db.reads.run(_read, session.user_id, after)
+    read = await request.app.state.db.reads.run(
+        _read, request.app.state.config, session.user_id, after
+    )
     unread, starred, picked, digests, newest, new, changed, suggestions = read
     return Status(
         version=VERSION,
@@ -119,14 +122,21 @@ def _writing(jobs: DigestJobs, user_id: int) -> WritingDigest | None:
     )
 
 
-def _read(db: sqlite3.Connection, user_id: int, after: tuple[str, int] | None):
+def _read(
+    db: sqlite3.Connection,
+    config: Config,
+    user_id: int,
+    after: tuple[str, int] | None,
+):
+    zone = app_time_zone(db, config)
+    today = today_scope(zone, datetime.now(zone))
     return (
-        counts.unread_counts(db, user_id),
+        counts.unread_counts(db, user_id, today),
         counts.starred_count(db, user_id),
         counts.picked_count(db, user_id),
         unread_digests(db, user_id),
         newest_marker(db),
-        counts.new_counts(db, user_id, after) if after else None,
+        counts.new_counts(db, user_id, after, today) if after else None,
         secret_changed_at(db),
         _pending_suggestions(db, user_id),
     )

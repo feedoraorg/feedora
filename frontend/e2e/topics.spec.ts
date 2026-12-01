@@ -62,6 +62,7 @@ const ARTICLE: Item = {
 async function serveTopics(page: Page, topics: Topic[]) {
 	const counts = (count: number): Status["unread"] => ({
 		stream: 3,
+		today: 0,
 		sources: [],
 		saved: [{ id: SAVED.id, count }],
 		topics: topics.length ? [{ id: KERNEL.id, count }] : [],

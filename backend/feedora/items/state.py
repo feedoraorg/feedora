@@ -283,7 +283,9 @@ async def mark_read(
     """Mark all as read: every unread article of the view that arrived up to
     the `up_to` marker. Returns the ids it marked, for Undo."""
     db = request.app.state.db.writer
-    scope = check_view(db, session.user_id, body.view, body.id)
+    scope = check_view(
+        db, session.user_id, body.view, body.id, request.app.state.config
+    )
     seen_at, last = decode_key(body.up_to, "up_to")
     _, _, join, where = view_sql(body.view, scope, unread=False)
     params = {

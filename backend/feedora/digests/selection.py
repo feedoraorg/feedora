@@ -1,6 +1,7 @@
 """What a digest covers: the user's unread, visible articles of a list view
-(the Stream, a source, a topic or a saved search), however old, or the picked
-ones, read or not; one per story, in Top order, the best `DIGEST_STORIES`."""
+(the Stream, Today, a source, a topic or a saved search), however old, or the
+picked ones, read or not; one per story, in Top order, the best
+`DIGEST_STORIES`."""
 
 import sqlite3
 from dataclasses import dataclass

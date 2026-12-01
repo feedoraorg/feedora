@@ -26,6 +26,7 @@ const status: Status = {
 	time_zone_from_env: false,
 	unread: {
 		stream: 12,
+		today: 4,
 		sources: [{ id: 2, count: 5 }],
 		saved: [{ id: 2, count: 7 }],
 		topics: [{ id: 2, count: 9 }],
@@ -55,6 +56,7 @@ test("a source, saved search or topic view is named once they load", () => {
 	expect(viewName(route)).toBeNull();
 	expect(viewName({ ...route, id: 3 }, [source])).toBeNull();
 	expect(viewName({ view: "starred", itemId: 4 })).toBe("Starred");
+	expect(viewName({ view: "today", itemId: null })).toBe("Today");
 	const saved = { id: 2, name: "Rust", query: "rust", source_id: null };
 	expect(viewName({ view: "saved", id: 2, itemId: null }, [], [saved])).toBe(
 		"Rust",
@@ -98,6 +100,7 @@ test("Saved pages is named in the interface language until renamed", () => {
 
 test("stream, sources, saved searches and topics count their unread articles, other views none", () => {
 	expect(unreadCount({ view: "stream", itemId: null }, status)).toBe(12);
+	expect(unreadCount({ view: "today", itemId: 3 }, status)).toBe(4);
 	expect(unreadCount({ view: "source", id: 2, itemId: 1 }, status)).toBe(5);
 	expect(unreadCount({ view: "source", id: 3, itemId: null }, status)).toBe(0);
 	expect(unreadCount({ view: "saved", id: 2, itemId: null }, status)).toBe(7);
