@@ -38,9 +38,16 @@ For each list, give:
   can't be read.
 - "author", "summary": from the item, their elements; null when not shown.
 - "comments": from the item, the <a> element that leads to the article's
-  discussion when the item links it apart from the article, such as a post
-  that shares a page and links its own comments; "link" is then the shared
-  page. Null when the item has no such link or it leads to the same page.
+  discussion when the item links it apart from the article; null otherwise.
+  An aggregator or a forum that shares links (a subreddit, Hacker News,
+  Lobsters) lists posts with a headline, a link to the page the post shares,
+  often shown with that page's domain, and a link to the post's own page,
+  often its comments count. There the article is the shared page: "link"
+  selects only the shared page's link, never the post's own page, and
+  "comments" the link to the post's own page. A post that shares no page
+  (a text post) then has no "link" and is read as its comments page. With
+  "comments", always give "title": the shared page's link text is often a
+  domain or a picture, not the headline.
 - "next": from the page's root, the <a> element that leads to the next page
   of older articles; null when there is none.
 

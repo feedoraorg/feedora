@@ -93,6 +93,14 @@ def checked(
                 f" {MIN_ARTICLES} are needed"
             )
             continue
+        if read.comments and (
+            read.title is None or 2 * len(titled) < len(listing.entries)
+        ):
+            problems.append(
+                "`title` must give the headline: with `comments`, the link's text"
+                " isn't it"
+            )
+            continue
         articles = frozenset(e.guid for e in listing.entries)
         if any(_repeats(articles, before) for before in kept):
             problems.append("it finds mostly the same articles as a list before it")

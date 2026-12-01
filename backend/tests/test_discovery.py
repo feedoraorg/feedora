@@ -312,6 +312,20 @@ def test_articles_without_a_title_don_t_make_a_list():
     assert "6 elements, and 0 of them" in found.problems[0]
 
 
+def test_a_list_with_discussions_needs_a_title_rule():
+    """The shared page's link text is often its domain: without a `title`
+    rule, the addresses would be the headlines."""
+    with_comments = {**GOOD, "comments": ".//time/.."}
+    titled = {**with_comments, "title": ".//h2/a"}
+
+    without = check_of(answer(with_comments))
+    found = check_of(answer(titled))
+
+    assert without.feeds == ()
+    assert "`title` must give the headline" in without.problems[0]
+    assert [feed.name for feed in found.feeds] == ["Example News"]
+
+
 def test_two_lists_of_the_same_articles_are_one():
     again = {**GOOD, "name": "Sidebar", "item": "//aside//li", "link": "./a"}
 

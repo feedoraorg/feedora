@@ -74,7 +74,7 @@ def test_reads_each_article_once_in_page_order():
 
 def test_a_comments_rule_gives_each_articles_discussion():
     """A subreddit's link post: the shared page, with the post's comments as
-    its discussion; a post with no link of its own is its comments page."""
+    its discussion; a text post is its comments page, its discussion too."""
     page = (
         "<div class='post'><a class='out' href='https://news.example.org/a'>A</a>"
         "<a class='c' href='/r/x/comments/abc/a/'>12 comments</a></div>"
@@ -96,10 +96,77 @@ def test_a_comments_rule_gives_each_articles_discussion():
 
     assert [entry.comments_url for entry in found.entries] == [
         "https://www.reddit.com/r/x/comments/abc/a/",
-        None,
+        # A text post linking to its own comments page is its discussion.
+        "https://www.reddit.com/r/x/comments/def/b/",
         None,
         None,
     ]
+
+
+def test_a_post_that_shares_no_page_is_its_comments_page():
+    page = (
+        "<div class='post'><h3>Ask: which NAS?</h3>"
+        "<a class='c' href='/r/x/comments/ghi/ask/'>8 comments</a></div>"
+    )
+    found = listing(
+        page,
+        Rules(
+            item="//div[@class='post']",
+            link="./a[@class='out']",
+            title="./h3",
+            comments="./a[@class='c']",
+        ),
+        "https://www.reddit.com/r/x/",
+    )
+
+    [post] = found.entries
+    thread = "https://www.reddit.com/r/x/comments/ghi/ask/"
+    assert (post.url, post.title, post.comments_url) == (
+        thread,
+        "Ask: which NAS?",
+        thread,
+    )
+
+
+def test_a_post_whose_link_is_its_comments_page_keeps_its_discussion():
+    page = (
+        "<div class='post'><a class='t' href='/r/x/comments/ghi/ask/'>Which NAS?</a>"
+        "<a class='c' href='/r/x/comments/ghi/ask/'>8 comments</a></div>"
+        "<div class='post'><a class='t' href='/blog/a'>A post</a>"
+        "<a class='c' href='/blog/a#comments'>2 comments</a></div>"
+    )
+    found = listing(
+        page,
+        Rules(
+            item="//div[@class='post']",
+            link="./a[@class='t']",
+            comments="./a[@class='c']",
+        ),
+        "https://old.reddit.com/r/x/",
+    )
+
+    thread = "https://old.reddit.com/r/x/comments/ghi/ask/"
+    assert [(e.url, e.title, e.comments_url) for e in found.entries] == [
+        (thread, "Which NAS?", thread),
+        # A link to a part of its own page is no discussion apart from it.
+        ("https://old.reddit.com/blog/a", "A post", None),
+    ]
+
+
+def test_a_text_post_without_a_title_rule_is_titled_by_its_comments_link():
+    page = "<div class='post'><a>Menu</a><a class='c' href='/c/1'>Which NAS?</a></div>"
+    found = listing(
+        page,
+        Rules(
+            item="//div[@class='post']",
+            link="./a[@class='out']",
+            comments="./a[@class='c']",
+        ),
+        "https://forum.example.com/",
+    )
+
+    [post] = found.entries
+    assert (post.url, post.title) == ("https://forum.example.com/c/1", "Which NAS?")
 
 
 def test_a_comments_rule_writes_no_address():

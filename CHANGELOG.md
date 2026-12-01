@@ -17,6 +17,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 - **Reddit discussions:** Summarize discussion works on Reddit threads as on Hacker News, and a pasted Reddit post link (`reddit.com/r/…/comments/…`, `redd.it/…`) saves the page it shares, or its text, with its comments as its discussion. Reddit shows a whole thread only to an account, so both read it through the optional signed-in browser, signed in to Reddit there (Settings > Sources & filters > Signed-in browser), with up to 500 comments a thread. Signed out, the card says to sign in.
 - A **Clear search** (×) button at the end of the search box, shown while it holds text: it empties the box and keeps the cursor there, as Escape does, on a phone too.
 - **Back to the top:** far down a list, a search, the Digests list, an open digest or an article, scrolling back up shows a round button with an up chevron at the bottom right that scrolls to the top. It stays out of the way while you read on. Pressing a list's title in its header scrolls it to the top too.
+- **Sites without a feed find discussions better:** the AI is told how aggregators and forums such as a subreddit list their posts, so a link post becomes the page it shares with the post as its discussion. A post that shares no page is read as its own page, with its discussion there. Such rules must give each article its headline, or the review asks the AI again.
 
 ### Changed
 

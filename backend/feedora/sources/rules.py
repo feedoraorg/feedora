@@ -430,6 +430,15 @@ def _entry(item: HtmlElement, rules: Rules, base: str, deadline: float) -> Entry
     found = _select("link", rules.link, item, deadline)
     raw = _first(found, "href", or_text=False)
     url = _address(raw, base)
+    comments = raw_comments = None
+    if rules.comments:
+        found = _select("comments", rules.comments, item, deadline)
+        raw_comments = _first(found, "href", or_text=False)
+        comments = _address(raw_comments, base)
+    if url is None and comments is not None:
+        # A post that shares no page, such as a subreddit's text post, is its
+        # comments page, its discussion there too.
+        url, raw = comments, raw_comments
     if url is None:
         return None
     try:
@@ -445,12 +454,12 @@ def _entry(item: HtmlElement, rules: Rules, base: str, deadline: float) -> Entry
 
     title = value("title") or _link_text(item, raw)
     summary = value("summary")
-    comments = None
-    if rules.comments:
-        found = _select("comments", rules.comments, item, deadline)
-        comments = _address(_first(found, "href", or_text=False), base)
-    if comments is not None and _key(comments) in (guid, None):
-        # A post without a link of its own is its discussion page.
+    if comments is not None and (
+        _key(comments) is None or (_key(comments) == guid and "#" in comments)
+    ):
+        # A link to a part of the article's page, such as a blog's `#comments`,
+        # is no discussion apart from it; a post whose own link is its
+        # comments page is its discussion, whichever rule gave it.
         comments = None
     return Entry(
         guid=guid,
