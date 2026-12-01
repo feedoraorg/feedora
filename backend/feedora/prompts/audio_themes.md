@@ -5,9 +5,8 @@ Below are ${count} more stories from the same digest, not read out. Sum up
 their main themes in one short spoken paragraph: at most ${sentences}
 sentences of about ${words} words, one a line, starting with a lead-in such as
 "Also in your digest" and saying the full list is in the text digest. Then end
-with one short sign-off line, ending with "[end]". Write numbers, dates and
-abbreviations as they are said. Keep to what the stories say, and add nothing
-to them. No Markdown, lists, links, addresses or emoji.
+with one short sign-off line, ending with "[end]". Keep to what the stories
+say, and add nothing to them. No Markdown, lists, links, addresses or emoji.
 
 For example:
 

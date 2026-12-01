@@ -15,6 +15,7 @@ from feedora.ai.models import read_target
 from feedora.audio import job
 from feedora.audio.formats import join
 from feedora.audio.job import audio_path
+from feedora.audio.lengths import learn_length, written_share
 from feedora.audio.pace import learn_pace
 from feedora.auth.accounts import create_account
 from feedora.core.db import db_time, transaction
@@ -23,8 +24,9 @@ MP3 = (
     Path(__file__).parent / "fixtures" / "ai" / "speech" / "silence.mp3"
 ).read_bytes()
 DIGEST = "Une journée chargée.\n\n## La loi\nVotée mardi. [Le Monde](feedora:item/1)"
-# Two paragraphs of 2,999 characters: two speech calls.
-SCRIPT = "\n\n".join(" ".join(["mot"] * 750) for _ in range(2))
+# A greeting of 3,599 characters and a section of 599, within its words: two
+# speech calls.
+SCRIPT = " ".join(["mot"] * 900) + "\n\n" + " ".join(["mot"] * 150)
 
 
 def sectioned(script):
@@ -139,8 +141,8 @@ def test_an_audio_digest_is_scripted_spoken_in_segments_and_served(app, run, asg
     # One script call, then a speech row per segment, counting characters.
     assert rows == [
         ("audio_sections", rows[0][1]),
-        ("speech", 2_999),
-        ("speech", 2_999),
+        ("speech", 3_599),
+        ("speech", 599),
     ]
 
 
@@ -326,6 +328,53 @@ def test_the_estimate_reads_at_the_voice_learned_pace(app, run, asgi_get):
     assert run(body)["seconds"] == 190 / 150 * 60
 
 
+def test_the_estimate_says_the_words_the_script_model_writes(app, run, asgi_get):
+    async def body(db, headers):
+        set_up(app, Provider())
+        _, setting = read_target(db, app.state.secrets, "text")
+        digest_id = add_digest(db)
+        path = f"/api/digests/{digest_id}/audio/estimate"
+        before = json.loads((await call(app, asgi_get, headers, path)).body)
+        with transaction(db):
+            learn_length(db, setting, 1_000, 500)
+            learn_length(db, setting, 1_000, 700)
+        after = json.loads((await call(app, asgi_get, headers, path)).body)
+        return before, after
+
+    before, after = run(body)
+    # Its scripts said 1,200 of 2,000 planned words: 0.6 of 190.
+    assert after["seconds"] == pytest.approx(190 * 0.6 / 120 * 60)
+    # The speech costs 0.6 of its words; the script's answer is still priced
+    # on the planned words.
+    speech = 190 * 6 * 15 / 1e6
+    assert after["cost"] == pytest.approx(before["cost"] - 0.4 * speech)
+
+
+@pytest.mark.parametrize(("written", "share"), [(10, 0.3), (5_000, 1.5)])
+def test_one_odd_script_moves_the_written_share_within_bounds(app, run, written, share):
+    async def body(db, headers):
+        set_up(app, Provider())
+        _, setting = read_target(db, app.state.secrets, "text")
+        with transaction(db):
+            learn_length(db, setting, 1_000, written)
+        return written_share(db, setting)
+
+    assert run(body) == pytest.approx(share)
+
+
+def test_a_script_written_as_planned_teaches_its_written_share(app, run, asgi_get):
+    async def body(db, headers):
+        set_up(app, narrator([]))
+        digest_id = add_digest(db, text=a_digest(2, 3))
+        await call(app, asgi_get, headers, f"/api/digests/{digest_id}/audio", "POST")
+        await made(db, digest_id)
+        return db.execute("SELECT written, planned FROM script_lengths").fetchall()
+
+    # The frame, two Medium sections and the themes plan 405 words; the
+    # model's 27 count as 0.3 of them, the least one script adds.
+    assert run(body) == [(pytest.approx(0.3 * 405), 405)]
+
+
 def test_the_estimate_without_a_voice_answers_like_starting(app, run, asgi_get):
     async def body(db, headers):
         set_up(app, Provider(), voice=None)
@@ -438,7 +487,7 @@ def test_creating_again_keeps_the_script_and_speaks_it_without_a_new_one(
     # With a script: its length and its speech alone, at the voice's pace
     # learned from the first file (its fixture's few frames: the top bound).
     assert json.loads(estimate.body) == {
-        "seconds": 1_500 / 200 * 60,
+        "seconds": 1_050 / 200 * 60,
         "cost": len(SCRIPT) * 15 / 1e6,
     }
 
@@ -587,9 +636,10 @@ def test_a_pcm_only_speech_model_makes_a_wav_digest(app, run, asgi_get):
     assert left == []
 
 
-def narrator(seen, skip=(), cost=None):
+def narrator(seen, skip=(), cost=None, pasted=()):
     """A model that answers each section call by its numbers, leaving out the
-    numbers in `skip` the first time they are asked, and the themes call."""
+    numbers in `skip` the first time they are asked, and pasting a whole
+    article for those in `pasted`, and the themes call."""
 
     def answer(content):
         _, tag, items = content.rpartition("<items>")
@@ -601,7 +651,10 @@ def narrator(seen, skip=(), cost=None):
         seen.extend(numbers)
         if "narrator says about it" in content:
             parts = ["0: Bonjour, voici le journal."] if "part 0" in content else []
-            parts += [f"{n}: Section {n} dite." for n in fresh]
+            parts += [
+                f"{n}: " + ("Un mot. " * 400 if n in pasted else f"Section {n} dite.")
+                for n in fresh
+            ]
             if '"[end]"' in content:
                 parts.append("Bonne nuit. [end]")
             return "\n\n".join(parts)
@@ -662,6 +715,26 @@ def test_a_script_is_said_in_order_each_section_once(app, run, asgi_get):
     # Section 2 was asked once more; nothing learned from that.
     assert rows.count("audio_sections") == 2 and rows.count("audio_themes") == 1
     assert ratios == (0,)
+
+
+def test_a_part_far_over_its_words_reads_the_digest_s_text(app, run, asgi_get):
+    seen = []
+
+    async def body(db, headers):
+        set_up(app, narrator(seen, pasted=(2,)))
+        digest_id = add_digest(db, text=a_digest(2, 3))
+        await call(app, asgi_get, headers, f"/api/digests/{digest_id}/audio", "POST")
+        await made(db, digest_id)
+        [script] = db.execute("SELECT script FROM digests").fetchone()
+        lengths = db.execute("SELECT count(*) FROM script_lengths").fetchone()
+        return script, [task for task, _ in usage_rows(db)], lengths
+
+    script, rows, lengths = run(body)
+    # 800 words for a part of 90, over 3 times: asked once more, then the
+    # digest's own text.
+    assert script.split("\n\n")[1:3] == ["Section 1 dite.", "Texte 2."]
+    assert rows.count("audio_sections") == 2
+    assert lengths == (0,)
 
 
 def test_a_script_teaches_the_estimate_its_price_factor(app, run, asgi_get):

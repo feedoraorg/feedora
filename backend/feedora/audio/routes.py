@@ -17,6 +17,7 @@ from feedora.ai.price_factors import factor
 from feedora.ai.tasks import SCRIPT_SECTIONS, spoken_words
 from feedora.audio.formats import MEDIA_TYPES
 from feedora.audio.job import audio_dir, no_voice, remove_audio
+from feedora.audio.lengths import written_share
 from feedora.audio.pace import pace
 from feedora.audio.script import OUTPUT_TASK, planned_script
 from feedora.auth.sessions import Session, require_session
@@ -126,15 +127,17 @@ async def estimate_audio(
         language=output_language(db, session.user_id),
         setting=script,
     )
-    words = planned.words
-    answer = expected(db, script, OUTPUT_TASK, words)
+    answer = expected(db, script, OUTPUT_TASK, planned.words)
+    # Spoken: the words the model writes for those planned, its output
+    # tokens learned on the planned ones.
+    said = planned.words * written_share(db, script)
     cost = None
     if None not in (script.price_in, answer.cost, speech_price):
         script_cost = planned.tokens * (script.price_in or 0) / 1e6
         cost = (script_cost + (answer.cost or 0)) * factor(
             db, script
-        ) + words * SPOKEN_WORD_CHARACTERS * (speech_price or 0) / 1e6
-    return AudioEstimate(seconds=words / words_a_minute * 60, cost=cost)
+        ) + said * SPOKEN_WORD_CHARACTERS * (speech_price or 0) / 1e6
+    return AudioEstimate(seconds=said / words_a_minute * 60, cost=cost)
 
 
 @router.post("/{digest_id}/audio", status_code=202)

@@ -9,12 +9,9 @@ exactly as its "Source:" line gives it, with no "the" before it ("Le Monde
 reports that…", "espn.com reports that…"). ${greeting}Write the parts in the order
 given, each story once, and nothing else: no heading or note.
 ${sign_off}Each story stands alone: don't begin one with "meanwhile", "also"
-or "next", or refer to a story before it. Write numbers, dates, prices,
-percentages and abbreviations as they are said in ${language}: in English,
-"150 billion euros", not "€150 billion"; "65 percent", not "65 %"; "7 in the
-evening", not "7 p.m.". Say what a code such as a CVE number names ("a
-security flaw") rather than reading it out. Keep to what the stories say, and
-add nothing to them. No Markdown, lists, links, addresses or emoji.
+or "next", or refer to a story before it. Say what a code such as a CVE
+number names ("a security flaw") rather than reading it out. Keep to what the
+stories say, and add nothing to them. No Markdown, lists, links, addresses or emoji.
 
 For example, for stories 4 and 5:
 

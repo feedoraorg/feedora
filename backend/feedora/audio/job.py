@@ -39,6 +39,7 @@ from feedora.ai.price_factors import learn_factor
 from feedora.ai.speech import AUDIO_DIR_NAME, store_whole
 from feedora.ai.tasks import SCRIPT_SECTIONS, Detail, Language, spoken_words
 from feedora.audio.formats import SUFFIXES, join, seconds, suffix
+from feedora.audio.lengths import learn_length
 from feedora.audio.mp3 import segments
 from feedora.audio.pace import learn_pace
 from feedora.audio.retention import remove_old_audio
@@ -209,6 +210,7 @@ class AudioLoop:
         )
         if script.whole:
             learn(db, setting, OUTPUT_TASK, planned.words, script.usage)
+            learn_length(db, setting, planned.words, spoken_words(script.text))
         learn_factor(db, setting, script.usage)
         return script.text
 

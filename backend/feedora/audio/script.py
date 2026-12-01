@@ -28,6 +28,7 @@ from feedora.ai.tasks import (
     answer_text,
     spoken,
     spoken_digest,
+    spoken_words,
 )
 
 AUDIO_SECTIONS = 10
@@ -38,6 +39,11 @@ FRAME_WORDS = 100
 
 THEME_WORDS = 125
 """The words of the paragraph on the stories not read out."""
+
+LONGEST_PART = 3
+"""A spoken section's most words, as a multiple of those it is asked for:
+room for a wordy model, and for Chinese or Japanese, whose characters count
+as words, while a whole article pasted is over it."""
 
 
 @dataclass(frozen=True)
@@ -352,7 +358,7 @@ class _Script:
         if asked[0] == 1:
             asked.insert(0, 0)
         answer = await self._ask(SCRIPT_SECTIONS, planned.prompt.text)
-        found = SCRIPT_SECTIONS.answers(answer, asked)
+        found = self._fitting(SCRIPT_SECTIONS.answers(answer, asked))
         self.sign_off = SCRIPT_SECTIONS.sign_off(answer) or self.sign_off
         missing = [n for n in planned.numbers if n not in found]
         if missing:
@@ -368,8 +374,19 @@ class _Script:
             again = SCRIPT_SECTIONS.answers(
                 await self._ask(SCRIPT_SECTIONS, retry.text), missing
             )
-            found.update(again)
+            found.update(self._fitting(again))
         return found
+
+    def _fitting(self, found: dict[int, str]) -> dict[int, str]:
+        """The parts within `LONGEST_PART` times their words: a longer one,
+        such as a whole article pasted, counts as missing. The greeting, 0,
+        is kept."""
+        most = LONGEST_PART * self.planned.section_words
+        return {
+            number: text
+            for number, text in found.items()
+            if number == 0 or spoken_words(text) <= most
+        }
 
 
 def _joined(
