@@ -22,8 +22,8 @@ export function viewUrl(page: Pick<Location, "protocol" | "host">): string {
 	return `${scheme}://${page.host}/api/browser/view`;
 }
 
-/** Types `text` into the field in focus in the browser's window, through
-    the browser itself: any character, a new line as Enter. */
+/** Types `text` where the browser's window has its focus: a page's field
+    (any character) or the address bar. A new line is Enter. */
 export function typeText(text: string): Promise<null> {
 	return api("post", "/api/browser/sign-in/type", { body: { text } });
 }

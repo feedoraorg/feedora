@@ -3,7 +3,7 @@ window, visible, on a site the maintainer signs in to, for 15 minutes at most.
 
 The session holds the browser's lock while it is open, so fetches and analyses
 through the browser wait for it. The person types and clicks through the view
-relay; Feedora only inserts what the Type or paste box sends and reads what
+relay; Feedora only types what the Type or paste box sends and reads what
 the window copied, when asked. When it ends, by Done or by its time
 limit, the sources of that site that were signed out are fetched again.
 """
@@ -22,6 +22,7 @@ from urllib.parse import urlsplit
 import httpx2
 
 from feedora.browser.pages import Check, loaded
+from feedora.browser.screen import type_keys
 from feedora.browser.webdriver import (
     SCREEN,
     Browser,
@@ -33,6 +34,8 @@ from feedora.core.db import db_time, transaction
 from feedora.core.http import check_public_url, same_site
 
 LIMIT = timedelta(minutes=15)
+# What is typed as keys on the screen: an address, search words, a code.
+MAX_KEYS = 2_000
 # What Sign out of every site waits for a fetch or an analysis under way.
 SIGN_OUT_WAIT = 90.0
 log = logging.getLogger(__name__)
@@ -52,6 +55,14 @@ class NoSignIn(Exception):
 
 class WindowClosed(Exception):
     """The window closed while Feedora acted on it."""
+
+
+class Typing(Exception):
+    """Text is being typed already."""
+
+
+class TooLongForKeys(Exception):
+    """Text too long to type as keys, which take 40 ms a character."""
 
 
 class CopyFailed(Exception):
@@ -77,6 +88,10 @@ class SignIn:
         self.viewed = False
         # The browser's session, once its window shows.
         self.session: Session | None = None
+        # Held while text is typed: one text at a time, and the session ends
+        # only once none is being typed, so no key reaches what the browser
+        # shows next.
+        self.typing = asyncio.Lock()
 
 
 class SignIns:
@@ -170,10 +185,16 @@ class SignIns:
                 shown = sign_in.shown = True
                 if not opened.done():
                     opened.set_result(None)
-                with contextlib.suppress(TimeoutError):
-                    await asyncio.wait_for(
-                        sign_in.done.wait(), self._limit.total_seconds()
-                    )
+                try:
+                    with contextlib.suppress(TimeoutError):
+                        await asyncio.wait_for(
+                            sign_in.done.wait(), self._limit.total_seconds()
+                        )
+                finally:
+                    # Keys being typed stop at the next one.
+                    sign_in.done.set()
+                    async with sign_in.typing:
+                        pass
         except BaseException as error:
             if not opened.done():
                 ended = isinstance(error, asyncio.CancelledError)
@@ -195,10 +216,26 @@ class SignIns:
                     self._on_end()
 
     async def type(self, text: str) -> None:
-        """Types `text` into the field in focus in the newest window. Raises
-        NoSignIn, WindowClosed or BrowserError."""
-        session = await self._newest()
-        await _on_window(type_text(session, text))
+        """Types `text` where the newest window's focus is: into the page's
+        field in focus through DevTools, else (the address bar, a browser
+        dialog) as keys on the screen, which DevTools can't reach. Raises
+        NoSignIn, WindowClosed, Typing, TooLongForKeys or BrowserError."""
+        sign_in = self.open
+        if sign_in is None:
+            raise NoSignIn
+        if sign_in.typing.locked():
+            raise Typing
+        async with sign_in.typing:
+            if sign_in.done.is_set():
+                raise NoSignIn
+            session = await self._newest()
+            if await _on_window(focus_in_a_page(session)):
+                await _on_window(type_text(session, text))
+                return
+            if len(text) > MAX_KEYS:
+                raise TooLongForKeys
+            host = urlsplit(self._browser.url).hostname or ""
+            await type_keys(host, text, sign_in.done)
 
     async def copied(self) -> str:
         """What the newest window copied last. Raises NoSignIn, WindowClosed,
@@ -240,6 +277,71 @@ async def newest_window(session: Session) -> None:
     if not handles:
         raise WindowClosed
     await session.switch_to(handles[-1])
+
+
+async def focus_in_a_page(session: Session) -> bool:
+    """Whether a page holds the focus: the newest window's, or another
+    window's (then the text still goes to the newest window's page through
+    DevTools, never as keys into another site's window). None does while the
+    person is in the browser's own bar: the address bar, a browser dialog.
+    Leaves the newest window current."""
+    if await page_has_focus(session):
+        return True
+    handles = await session.windows()
+    found = False
+    for handle in handles[:-1]:
+        try:
+            await session.switch_to(handle)
+            found = await page_has_focus(session)
+        except BrowserError as error:
+            if isinstance(error, SessionGone):
+                raise
+        if found:
+            break
+    await newest_window(session)
+    return found
+
+
+async def page_has_focus(session: Session) -> bool:
+    """Whether the current window's page holds the focus, asked in an
+    isolated world (the page's scripts can't answer for it). A page that
+    can't be asked (one loading meanwhile, a dialog open) counts as holding
+    it."""
+    try:
+        return await _asked_focus(session)
+    except SessionGone:
+        raise
+    except BrowserError as error:
+        if error.code == "no such window":
+            raise
+        return True
+
+
+async def _asked_focus(session: Session) -> bool:
+    tree = await session.cdp("Page.getFrameTree", {})
+    try:
+        frame_id = tree["frameTree"]["frame"]["id"]
+    except (KeyError, TypeError):
+        return True
+    world = await session.cdp(
+        "Page.createIsolatedWorld", {"frameId": frame_id, "worldName": "feedora"}
+    )
+    try:
+        context = world["executionContextId"]
+    except (KeyError, TypeError):
+        return True
+    answer = await session.cdp(
+        "Runtime.evaluate",
+        {
+            "expression": "document.hasFocus()",
+            "contextId": context,
+            "returnByValue": True,
+        },
+    )
+    try:
+        return answer["result"]["value"] is not False
+    except (KeyError, TypeError):
+        return True
 
 
 # A new line, as any device writes it, or a tab: each typed as its key.

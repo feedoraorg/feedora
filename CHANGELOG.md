@@ -49,6 +49,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 ### Fixed
 
+- **Sign in: Type or paste reaches the address bar.** With the address bar (or another part of the browser's own window) clicked, **Send** typed nothing there: the text went into the page, or nowhere. It now types into the address bar, as the keyboard does; into a page's field it still takes any character.
 - **Audio digests stay in your output language:** the script no longer slips English words into another language, such as "reports that" after a French source name.
 - **Reddit and other discussions:** saving the link of a text post Feedora already listed without its text (from a subreddit read by its page) now gives the article the post's text. Pasting a discussion's address in Add source says it is a discussion, not a feed, and offers **Save as article** first, instead of Find with AI. An article discussed on several sites (Hacker News, Lobsters, Reddit) shows a link to each discussion in the reader, not only the first.
 - **Sign in on a phone:** **Actual size** shows the browser's window at its own size (on by default on a phone, where the whole window made a field a few pixels tall), with a drag to move the view; off, it shows whole. **Get copied text** copies what is selected in the window first, so a phone, without Ctrl+C, can copy a code shown on the page.

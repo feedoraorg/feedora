@@ -268,14 +268,14 @@ def test_only_signed_out_sources_of_the_site_are_due(db):
 @pytest.fixture
 def with_driver(app, sign_in, asgi_get, monkeypatch):
     """Runs `body(send)` in the started app, its browser a fake chromedriver
-    and the guard letting any address through."""
+    at `url` and the guard letting any address through."""
     from feedora.browser import sign_in as module
 
-    async def run(body, driver: FakeDriver):
+    async def run(body, driver: FakeDriver, url: str):
         async with app.router.lifespan_context(app):
             await app.state.browser.aclose()
             app.state.browser = Browser(
-                "http://browser:4444", transport=httpx2.MockTransport(driver.handler)
+                url, transport=httpx2.MockTransport(driver.handler)
             )
             app.state.sign_ins = module.SignIns(
                 app.state.browser, app.state.db.writer, check=public
@@ -297,7 +297,9 @@ def with_driver(app, sign_in, asgi_get, monkeypatch):
             finally:
                 await app.state.sign_ins.close()
 
-    return lambda body, driver: asyncio.run(run(body, driver))
+    return lambda body, driver, url="http://browser:4444": asyncio.run(
+        run(body, driver, url)
+    )
 
 
 def test_the_routes_open_and_end_a_sign_in(with_driver):
@@ -488,6 +490,10 @@ def cdp_calls(driver: FakeDriver) -> list[tuple[str, dict]]:
     ]
 
 
+def input_calls(driver: FakeDriver) -> list[tuple[str, dict]]:
+    return [(c, p) for c, p in cdp_calls(driver) if c.startswith("Input.")]
+
+
 def test_any_text_is_inserted_and_lines_and_tabs_are_keys(with_driver):
     driver = FakeDriver()
 
@@ -501,7 +507,7 @@ def test_any_text_is_inserted_and_lines_and_tabs_are_keys(with_driver):
         )
 
     assert with_driver(body, driver) == (204, None)
-    calls = cdp_calls(driver)
+    calls = input_calls(driver)
     assert calls[0] == ("Input.insertText", {"text": "Żółć 中文 😀"})
     assert [c[1].get("key") for c in calls[1:3]] == ["Tab", "Tab"]
     assert [c[1]["type"] for c in calls[1:3]] == ["keyDown", "keyUp"]
@@ -509,6 +515,167 @@ def test_any_text_is_inserted_and_lines_and_tabs_are_keys(with_driver):
     # One Enter for a CRLF.
     assert [c[1].get("key") for c in calls[4:6]] == ["Enter", "Enter"]
     assert calls[6:] == [("Input.insertText", {"text": "ok"})]
+
+
+def test_text_goes_in_the_page_while_it_holds_the_focus(with_driver):
+    driver = FakeDriver()
+    driver.cdp = {
+        "Page.getFrameTree": {"frameTree": {"frame": {"id": "F1"}}},
+        "Page.createIsolatedWorld": {"executionContextId": 7},
+        "Runtime.evaluate": {"result": {"type": "boolean", "value": True}},
+    }
+
+    async def body(send):
+        await send("POST", "/api/browser/sign-in", {"url": "reddit.com"})
+        driver.requests.clear()
+        return await send("POST", "/api/browser/sign-in/type", {"text": "a"})
+
+    assert with_driver(body, driver) == (204, None)
+    calls = cdp_calls(driver)
+    # Asked in Feedora's own world: the page's scripts can't answer for it.
+    assert calls[1] == (
+        "Page.createIsolatedWorld",
+        {"frameId": "F1", "worldName": "feedora"},
+    )
+    assert calls[2][1]["contextId"] == 7
+    assert calls[2][1]["expression"] == "document.hasFocus()"
+    assert calls[3:] == [("Input.insertText", {"text": "a"})]
+
+
+def test_text_for_the_address_bar_is_typed_as_keys_on_the_screen(
+    with_driver, monkeypatch
+):
+    """The person clicked the address bar: the page has lost the focus, and
+    DevTools would insert the text into the page, never the bar."""
+    from test_browser_screen import FakeX11vnc
+
+    from feedora.browser import screen
+
+    driver = FakeDriver()
+    driver.cdp = {
+        "Page.getFrameTree": {"frameTree": {"frame": {"id": "F1"}}},
+        "Page.createIsolatedWorld": {"executionContextId": 7},
+        "Runtime.evaluate": {"result": {"type": "boolean", "value": False}},
+    }
+    vnc = FakeX11vnc()
+    monkeypatch.setattr(screen, "KEY_GAP", 0)
+
+    async def body(send):
+        monkeypatch.setattr(screen, "VNC_PORT", await vnc.start())
+        await send("POST", "/api/browser/sign-in", {"url": "reddit.com"})
+        typed = await send("POST", "/api/browser/sign-in/type", {"text": "x.fr\n"})
+        await asyncio.sleep(0.05)
+        assert vnc.server is not None
+        vnc.server.close()
+        # The screen can't be reached.
+        vnc.server = None
+        monkeypatch.setattr(screen, "VNC_PORT", 1)
+        unreachable = await send("POST", "/api/browser/sign-in/type", {"text": "a"})
+        return typed, unreachable
+
+    # The screen is on the browser's host.
+    typed, unreachable = with_driver(body, driver, "http://127.0.0.1:4444")
+    assert typed == (204, None)
+    assert input_calls(driver) == []
+    pressed = [keysym for down, keysym in vnc.keys if down]
+    assert pressed == [ord("x"), ord("."), ord("f"), ord("r"), 0xFF0D]
+    assert len(vnc.keys) == 2 * len(pressed)
+    assert (unreachable[0], unreachable[1]["code"]) == (503, "browser_unreachable")
+
+
+def focused_in(*windows: str) -> dict:
+    """DevTools answers where the pages of `windows` hold the focus."""
+    return {
+        "Page.getFrameTree": {"frameTree": {"frame": {"id": "F1"}}},
+        "Page.createIsolatedWorld": {"executionContextId": 7},
+        "Runtime.evaluate": lambda driver: {
+            "result": {"type": "boolean", "value": driver.window in windows}
+        },
+    }
+
+
+def test_text_goes_in_a_page_that_cant_be_asked(with_driver):
+    """A page loading meanwhile, or with a dialog open, counts as holding the
+    focus, as before."""
+    driver = FakeDriver()
+    driver.cdp = {
+        **focused_in(),
+        "Runtime.evaluate": httpx2.Response(
+            500,
+            json={"value": {"error": "unknown error", "message": "no context"}},
+        ),
+    }
+
+    async def body(send):
+        await send("POST", "/api/browser/sign-in", {"url": "reddit.com"})
+        return await send("POST", "/api/browser/sign-in/type", {"text": "a"})
+
+    assert with_driver(body, driver) == (204, None)
+    assert input_calls(driver) == [("Input.insertText", {"text": "a"})]
+
+
+def test_text_never_goes_as_keys_into_another_windows_page(with_driver):
+    """A popup is the newest window, but its opener's page holds the focus:
+    the text goes into the popup's page, as before, never as keys typed into
+    the opener's field."""
+    driver = FakeDriver()
+    driver.cdp = focused_in("w1")
+
+    async def body(send):
+        await send("POST", "/api/browser/sign-in", {"url": "reddit.com"})
+        driver.windows = ["w1", "w2"]
+        typed = await send("POST", "/api/browser/sign-in/type", {"text": "a"})
+        return typed, driver.window
+
+    assert with_driver(body, driver) == ((204, None), "w2")
+    inserted = [
+        (m, p)
+        for m, p, b in driver.requests
+        if b and b.get("cmd") == "Input.insertText"
+    ]
+    assert len(inserted) == 1
+
+
+def test_keys_for_the_bar_have_a_size_and_one_text_goes_at_a_time(
+    with_driver, monkeypatch
+):
+    from test_browser_screen import FakeX11vnc
+
+    from feedora.browser import screen
+    from feedora.browser import sign_in as module
+
+    driver = FakeDriver()
+    driver.cdp = focused_in()
+    vnc = FakeX11vnc()
+    monkeypatch.setattr(screen, "KEY_GAP", 0.01)
+
+    async def body(send):
+        monkeypatch.setattr(screen, "VNC_PORT", await vnc.start())
+        await send("POST", "/api/browser/sign-in", {"url": "reddit.com"})
+        too_long = await send(
+            "POST", "/api/browser/sign-in/type", {"text": "a" * (module.MAX_KEYS + 1)}
+        )
+        first = asyncio.create_task(
+            send("POST", "/api/browser/sign-in/type", {"text": "abcdefghij"})
+        )
+        await asyncio.sleep(0.05)
+        second = await send("POST", "/api/browser/sign-in/type", {"text": "x"})
+        # Done while keys are typed: they stop, and the session ends after.
+        await send("POST", "/api/browser/sign-in/done")
+        assert first.done()
+        await first
+        await asyncio.wait_for(vnc.left.wait(), 5)
+        assert vnc.server is not None
+        vnc.server.close()
+        return too_long, second
+
+    too_long, second = with_driver(body, driver, "http://127.0.0.1:4444")
+    assert (too_long[0], too_long[1]["code"]) == (422, "too_long_for_bar")
+    assert (second[0], second[1]["code"]) == (409, "typing")
+    pressed = [keysym for down, keysym in vnc.keys if down]
+    assert 0 < len(pressed) < 10 and chr(pressed[0]) == "a"
+    # Every key pressed was released.
+    assert len(vnc.keys) == 2 * len(pressed)
 
 
 def test_text_goes_to_the_newest_window(with_driver):

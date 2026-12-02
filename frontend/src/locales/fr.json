@@ -879,7 +879,7 @@
 	"signIn.endedByItself": "La connexion est terminée : elle dure 15 minutes au plus. Reconnectez-vous depuis Réglages › Sources et filtres.",
 	"signIn.back": "Retour aux réglages",
 	"signIn.type": "Saisir ou coller",
-	"signIn.typeHelp": "Saisit le texte dans le champ actif de la fenêtre. Collez ici un mot de passe ou un code.",
+	"signIn.typeHelp": "Saisit le texte là où se trouve le focus de la fenêtre : un champ ou la barre d’adresse. Collez ici un mot de passe ou un code.",
 	"signIn.send": "Envoyer",
 	"signIn.copied": "Copié dans la fenêtre",
 	"signIn.getCopied": "Récupérer le texte copié",

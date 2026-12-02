@@ -188,6 +188,24 @@ for mode in default seccomp; do
 			exit 1
 		fi
 	done
+
+	# The address bar is the browser's own, out of DevTools' reach: with the
+	# keyboard there, the page says it lost the focus (asked as sign_in.py asks
+	# it), and keys on the screen reach the bar (screen.py).
+	python3 -I .github/vnc-type.py 127.0.0.1 "$vnc_port" type-box 'chrome://version/' --bar
+	frame=$(cdp Page.getFrameTree '{}' | jq --compact-output '.value.frameTree.frame')
+	world=$(cdp Page.createIsolatedWorld "$(jq --compact-output '{frameId: .id, worldName: "feedora"}' <<<"$frame")" \
+		| jq '.value.executionContextId')
+	focus=$(cdp Runtime.evaluate "{\"expression\": \"document.hasFocus()\", \"contextId\": $world, \"returnByValue\": true}" \
+		| jq '.value.result.value')
+	python3 -I .github/vnc-type.py 127.0.0.1 "$vnc_port" type-box $'\n' --no-click
+	sleep 1
+	url=$(webdriver GET "/session/$session/url" | jq --raw-output '.value')
+	if [[ $focus != false || $url != chrome://version/ ]]; then
+		echo "With the keyboard in the address bar, the page has the focus: $focus" >&2
+		echo "Typed chrome://version/ there, the window shows $url" >&2
+		exit 1
+	fi
 	webdriver DELETE "/session/$session" >/dev/null
 
 	[[ $(docker exec browser id -u) == 1200 ]]

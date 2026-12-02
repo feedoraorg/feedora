@@ -9,11 +9,14 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from feedora.auth.sessions import Session, require_session
 from feedora.browser.sign_in import (
+    MAX_KEYS,
     Busy,
     CopyFailed,
     CopyNotSecure,
     Ended,
     NoSignIn,
+    TooLongForKeys,
+    Typing,
     WindowClosed,
     sign_out_all,
 )
@@ -120,14 +123,25 @@ async def type_text(
     request: Request,
     session: Annotated[Session, Depends(require_session)],
 ) -> None:
-    """Types the text into the field in focus in the sign-in's newest window:
-    any character, a new line as Enter and a tab as Tab. Never logged."""
+    """Types the text where the sign-in's newest window has its focus: a
+    page's field (any character) or the address bar. A new line is Enter and
+    a tab Tab. Never logged."""
     try:
         await request.app.state.sign_ins.type(body.text)
     except (NoSignIn, SessionGone) as error:
         raise _no_sign_in() from error
     except WindowClosed as error:
         raise _window_closed() from error
+    except Typing as error:
+        raise Problem(
+            409, "typing", "Text is still being typed in the window."
+        ) from error
+    except TooLongForKeys as error:
+        raise Problem(
+            422,
+            "too_long_for_bar",
+            f"The address bar takes {MAX_KEYS:,} characters at most.",
+        ) from error
     except BrowserError as error:
         raise _unreachable() from error
 

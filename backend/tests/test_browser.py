@@ -31,7 +31,8 @@ class FakeDriver:
         # The session's windows, oldest first, and the current one.
         self.windows = ["w1"]
         self.window = "w1"
-        # DevTools answers by command; {} for any other.
+        # DevTools answers by command (a value, a function of the driver, or
+        # a refusal as a Response); {} for any other.
         self.cdp: dict[str, object] = {}
         # What a page shows once scrolled to its end, as `pages`.
         self.scrolled: dict[str, list[str]] = {}
@@ -103,7 +104,11 @@ class FakeDriver:
                     404, json={"value": {"error": "no such window", "message": ""}}
                 )
             answer = self.cdp.get(body["cmd"], {})
-            return _value(answer(self) if callable(answer) else answer)
+            answer = answer(self) if callable(answer) else answer
+            # A refusal, as chromedriver answers it.
+            if isinstance(answer, httpx2.Response):
+                return answer
+            return _value(answer)
         if rest == "/window" and request.method == "POST":
             assert body is not None
             self.window = body["handle"]

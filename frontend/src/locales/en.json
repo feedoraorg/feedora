@@ -879,7 +879,7 @@
 	"signIn.endedByItself": "The sign-in ended: it lasts 15 minutes at most. Sign in again from Settings › Sources & filters.",
 	"signIn.back": "Back to Settings",
 	"signIn.type": "Type or paste",
-	"signIn.typeHelp": "Types the text into the field in focus in the window. Paste a password or a code here.",
+	"signIn.typeHelp": "Types the text where the window’s focus is: a field, or the address bar. Paste a password or a code here.",
 	"signIn.send": "Send",
 	"signIn.copied": "Copied in the window",
 	"signIn.getCopied": "Get copied text",

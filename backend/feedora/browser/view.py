@@ -19,11 +19,11 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from feedora.auth.origin import same_origin_websocket
 from feedora.auth.sessions import COOKIE_NAME, find_session
+from feedora.browser.screen import VNC_PORT
 from feedora.browser.sign_in import SignIn
 
 router = APIRouter(prefix="/api/browser")
 
-VNC_PORT = 5900
 CONNECT_TIMEOUT = 5.0
 # How often the session is checked again while the view is open: signing out
 # or a reset closes the view within this.

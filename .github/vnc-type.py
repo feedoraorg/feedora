@@ -1,10 +1,13 @@
 """Types text into the signed-in browser's screen over VNC, one key per
 character, as the Sign in page does: `novnc` spells each character as noVNC's
-keyboard does (a legacy keysym where X has one), `type-box` as its Type or
-paste box does (Latin-1 as itself, any other character its code point plus
-0x1000000). It clicks the middle of the screen first.
+keyboard does (a legacy keysym where X has one), `type-box` as Feedora types
+its Type or paste box's text into the browser's own bar (screen.py: Latin-1 as
+itself, any other character its code point plus 0x1000000), a new line as
+Return. It clicks the middle of the screen first,
+unless --no-click; with --bar it then presses Ctrl+L, which puts the keyboard
+in the address bar, as a click on it does.
 
-Usage: vnc-type.py HOST PORT novnc|type-box TEXT
+Usage: vnc-type.py HOST PORT novnc|type-box TEXT [--bar] [--no-click]
 """
 
 import socket
@@ -35,7 +38,13 @@ LEGACY = {
 }
 
 
+RETURN = 0xFF0D
+CONTROL_L = 0xFFE3
+
+
 def keysym(char: str, spelling: str) -> int:
+    if char == "\n":
+        return RETURN
     code = ord(char)
     if code <= 0xFF:
         return code
@@ -56,6 +65,9 @@ def receive(sock: socket.socket, size: int) -> bytes:
 
 def main() -> None:
     host, port, spelling, text = sys.argv[1], int(sys.argv[2]), sys.argv[3], sys.argv[4]
+    flags = set(sys.argv[5:])
+    if not flags <= {"--bar", "--no-click"}:
+        raise SystemExit(f"unknown flags: {' '.join(flags)}")
     if spelling not in ("novnc", "type-box"):
         raise SystemExit(f"unknown spelling: {spelling}")
     with socket.create_connection((host, port), timeout=10) as sock:
@@ -75,10 +87,16 @@ def main() -> None:
         receive(sock, struct.unpack(">I", server_init[20:24])[0])
         # A click in the middle of the screen first, as a person clicks the
         # field: the window may not hold the X keyboard focus until then.
-        for buttons in (0, 1, 0):
-            sock.sendall(struct.pack(">BBHH", 5, buttons, width // 2, height // 2))
-            time.sleep(0.05)
-        time.sleep(0.5)
+        if "--no-click" not in flags:
+            for buttons in (0, 1, 0):
+                sock.sendall(struct.pack(">BBHH", 5, buttons, width // 2, height // 2))
+                time.sleep(0.05)
+            time.sleep(0.5)
+        if "--bar" in flags:
+            for down, key in ((1, CONTROL_L), (1, ord("l")), (0, ord("l")), (0, CONTROL_L)):
+                sock.sendall(struct.pack(">BBxxI", 4, down, key))
+                time.sleep(0.02)
+            time.sleep(0.5)
         for char in text:
             for down in (1, 0):
                 sock.sendall(struct.pack(">BBxxI", 4, down, keysym(char, spelling)))

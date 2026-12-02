@@ -310,10 +310,10 @@ function Screen({
 	);
 }
 
-/** What is typed or pasted here goes into the field in focus in the
-    browser's window, through the browser itself, so any character does: a
-    phone's keyboard doesn't reach the window, and the window's Ctrl+V pastes
-    the browser's own clipboard, not the device's. */
+/** What is typed or pasted here goes where the browser's window has its
+    focus: a page's field, through the browser itself so any character does,
+    or the address bar. A phone's keyboard doesn't reach the window, and the
+    window's Ctrl+V pastes the browser's own clipboard, not the device's. */
 function TypeBox() {
 	const [text, setText] = useState("");
 	const [isSending, setSending] = useState(false);
