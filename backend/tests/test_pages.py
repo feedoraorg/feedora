@@ -581,6 +581,38 @@ def test_a_saved_ask_hn_thread_is_its_own_text(run, call):
     assert site.asked == [ITEM_API]
 
 
+@pytest.mark.parametrize(
+    "landing",
+    [
+        # Reddit's share links land on its script check, or a refusal.
+        httpx2.Response(200, headers=HTML, content=article("<title>Reddit</title>")),
+        httpx2.Response(403, headers=HTML, content=b"blocked"),
+    ],
+)
+def test_a_link_that_redirects_to_a_thread_saves_its_post(run, call, landing):
+    share = "https://sho.rt/s/fNjApFwm28"
+    site = Site(
+        {
+            share: httpx2.Response(301, headers={"Location": THREAD_URL}),
+            THREAD_URL: landing,
+            ITEM_API: hn_item(PAGE_URL),
+            PAGE_URL: httpx2.Response(200, headers=HTML, content=STORY),
+        }
+    )
+
+    async def body(db, headers):
+        status, saved = await call(headers, "POST", "/api/pages", {"url": share})
+        assert status == 200, saved
+        _, item = await call(headers, "GET", f"/api/items/{saved['item_id']}")
+        [count] = db.execute("SELECT count(*) FROM items").fetchone()
+        return item, count, discussions(db, saved["item_id"])
+
+    item, count, rows = run(site, body)
+    assert (item["url"], item["title"], count) == (PAGE_URL, "A story", 1)
+    assert rows == [("pages", THREAD_URL)]
+    assert site.asked == [share, THREAD_URL, ITEM_API, PAGE_URL]
+
+
 def test_a_saved_thread_link_to_a_known_article_adds_its_discussion(run, call):
     site = Site({ITEM_API: hn_item(PAGE_URL)})
 

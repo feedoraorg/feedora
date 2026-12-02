@@ -9,8 +9,9 @@ a filter hid it.
 A discussion thread's link, such as an HN item page, saves the thread's post
 rather than the site's page: the page it links to, or the post's own text (Ask
 HN), with the thread as the appearance's comments link, as a feed of the site
-would have brought it. The discussion-site table (ai/discussion.py) gives the
-post, so a new site needs nothing here.
+would have brought it, and so does a link whose fetch lands on one (Reddit's
+share links). The discussion-site table (ai/discussion.py) gives the post, so a
+new site needs nothing here.
 """
 
 import sqlite3
@@ -23,9 +24,15 @@ import trafilatura
 from trafilatura.utils import load_html
 
 from feedora.ai.discussion import NoPost, thread_at
-from feedora.ai.threads import Reach
+from feedora.ai.threads import Reach, Site
 from feedora.core.db import db_time, transaction
-from feedora.core.http import Fetcher, FetchError, Purpose, UnsupportedContentType
+from feedora.core.http import (
+    Fetched,
+    Fetcher,
+    FetchError,
+    Purpose,
+    UnsupportedContentType,
+)
 from feedora.core.problems import Problem
 from feedora.core.threads import on_parsing_thread
 from feedora.filters.hidden import restore_items
@@ -88,14 +95,25 @@ class _Read:
 
 async def save_page(db: sqlite3.Connection, reach: Reach, url: str) -> Saved:
     """Saves the page at the http(s) `url`, or the post of the discussion thread
-    it is. Raises PageError, NoPost for a thread link without one, ValueError
-    for a URL that isn't http(s). The caller wakes the extract loop when
-    `known`, for an article a filter hid."""
-    url_key(url)
-    fetcher = reach.fetcher
+    it is or redirects to. Raises PageError, NoPost for a thread link without
+    one, ValueError for a URL that isn't http(s). The caller wakes the extract
+    loop when `known`, for an article a filter hid."""
+    key = url_key(url)
     if (thread := thread_at(url)) is None:
-        return await _save(db, fetcher, url, None)
-    site, key = thread
+        if saved := _attach(db, key):
+            return saved
+        fetched = await _fetch(reach.fetcher, url)
+        # A link that leads to a thread, such as Reddit's share links, is that
+        # thread, whatever its page answers: often a bot check.
+        if (thread := thread_at(fetched.url)) is None:
+            return await _save_read(db, await _read(fetched), None, "")
+    return await _save_thread(db, reach, *thread)
+
+
+async def _save_thread(
+    db: sqlite3.Connection, reach: Reach, site: Site, key: str
+) -> Saved:
+    """Saves the post of the site's thread `key`."""
     try:
         post = await site.post(reach, site, key)
     except Problem as error:
@@ -107,7 +125,7 @@ async def save_page(db: sqlite3.Connection, reach: Reach, url: str) -> Saved:
         raise NoPost(f"{site.name} has no post at this address.")
     assert post.comments_url is not None
     if _links_away(post):
-        return await _save(db, fetcher, post.url, post.comments_url, post.title)
+        return await _save(db, reach.fetcher, post.url, post.comments_url, post.title)
     # The post is the article, at its thread's address.
     return _save_post(db, replace(post, url=post.comments_url))
 
@@ -134,10 +152,17 @@ async def _save(
 ) -> Saved:
     """Saves the page at `url`, whose discussion is `comments_url`, if any,
     titled `known_title` (the post's) when the page gives no title."""
-    key = url_key(url)
-    if saved := _attach(db, key, comments_url):
+    if saved := _attach(db, url_key(url), comments_url):
         return saved
-    read = await _read(fetcher, url)
+    read = await _read(await _fetch(fetcher, url))
+    return await _save_read(db, read, comments_url, known_title)
+
+
+async def _save_read(
+    db: sqlite3.Connection, read: _Read, comments_url: str | None, known_title: str
+) -> Saved:
+    """Saves the page `read`, unless its address after redirects or its
+    canonical one is known."""
     # The address after redirects, and the canonical one, may be known too.
     for known_url in (read.url, read.address):
         if saved := _attach(db, url_key(known_url), comments_url):
@@ -280,13 +305,16 @@ def _source(db: sqlite3.Connection, now: datetime) -> int:
         return source_id
 
 
-async def _read(fetcher: Fetcher, url: str) -> _Read:
+async def _fetch(fetcher: Fetcher, url: str) -> Fetched:
     try:
-        fetched = await fetcher.fetch(url, Purpose.PAGE)
+        return await fetcher.fetch(url, Purpose.PAGE)
     except UnsupportedContentType as error:
         raise NotAPage("This address isn't a web page.") from error
     except FetchError as error:
         raise Unreachable(f"The page couldn't be fetched: {error}") from error
+
+
+async def _read(fetched: Fetched) -> _Read:
     if answer_blocked(fetched.status, fetched.headers) == "challenge":
         # A bot check is no page to save, whatever its status, and usually
         # answers 403: it is named before the status is.
