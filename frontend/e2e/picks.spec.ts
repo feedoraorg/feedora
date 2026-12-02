@@ -128,6 +128,24 @@ async function serve(page: Page) {
 				},
 			}),
 	);
+	// Pick articles…'s Cancel: the picks as they were, then put back.
+	const putBack: unknown[] = [];
+	await page.route("/api/picks", (route) => {
+		if (route.request().method() === "GET")
+			return route.fulfill({
+				json: {
+					picks: picks().map(({ id }) => ({
+						id,
+						picked_at: `2026-11-03T10:0${id}:00Z`,
+					})),
+				},
+			});
+		const { picks: back } = route.request().postDataJSON();
+		putBack.push(...back);
+		const ids = back.map(({ id }: { id: number }) => id);
+		for (const found of items) found.picked = ids.includes(found.id);
+		return route.fulfill({ json: { ids } });
+	});
 	const restored: unknown[] = [];
 	await page.route("/api/items/clear-picks", (route) => {
 		const cleared = picks().map(({ id }) => ({
@@ -145,7 +163,7 @@ async function serve(page: Page) {
 		for (const found of items) if (ids.includes(found.id)) found.picked = true;
 		return route.fulfill({ json: { ids } });
 	});
-	return Object.assign(items, { restored });
+	return Object.assign(items, { restored, putBack });
 }
 
 function sidebarPicked(page: Page) {
@@ -327,7 +345,49 @@ test("Pick articles… in From ticks articles, x and j included, and Done return
 	await expect(form).toBeVisible();
 });
 
-test("Picked's ⋯ opens Pick articles…, and Escape opens New digest", async ({
+test("Cancel, Back and Escape in Pick articles… put the picks back as they were", async ({
+	page,
+	isMobile,
+}) => {
+	const items = await serve(page);
+	items[0].picked = true;
+	await page.goto("/digests");
+	await page.getByRole("button", { name: "New digest" }).click();
+	const form = page.getByRole("dialog", { name: "New digest" });
+	await form.getByRole("button", { name: /From/ }).click();
+	await page.getByRole("option", { name: "Pick articles…" }).click();
+	await expect(page).toHaveURL("/digests/pick");
+	const first = page.getByRole("checkbox", { name: "Article 1" });
+	const second = page.getByRole("checkbox", { name: "Article 2" });
+	await expect(first).toBeChecked();
+	await page.getByText("Article 2", { exact: true }).click();
+	await page.getByText("Article 1", { exact: true }).click();
+	await expect.poll(() => items.map((i) => i.picked)).toEqual([false, true]);
+	await expect(second).toBeChecked();
+	await page.getByRole("button", { name: "Cancel" }).click();
+	await expect(page).toHaveURL("/digests");
+	await expect(form).toBeVisible();
+	expect(items.putBack).toEqual([{ id: 1, picked_at: "2026-11-03T10:01:00Z" }]);
+	expect(items.map((i) => i.picked)).toEqual([true, false]);
+	await expect(form.getByRole("button", { name: /From/ })).toContainText(
+		"Picked (1)",
+	);
+	// Back does the same, and so does Escape on a keyboard.
+	for (const leave of isMobile ? ["back"] : ["back", "escape"]) {
+		await form.getByRole("button", { name: /From/ }).click();
+		await page.getByRole("option", { name: "Pick articles…" }).click();
+		await expect(second).toBeEnabled();
+		await page.getByText("Article 2", { exact: true }).click();
+		await expect.poll(() => items[1].picked).toBe(true);
+		if (leave === "back") await page.goBack();
+		else await page.keyboard.press("Escape");
+		await expect(page).toHaveURL("/digests");
+		await expect(form).toBeVisible();
+		await expect.poll(() => items.map((i) => i.picked)).toEqual([true, false]);
+	}
+});
+
+test("Picked's ⋯ opens Pick articles…, and Escape cancels into New digest", async ({
 	page,
 	isMobile,
 }) => {

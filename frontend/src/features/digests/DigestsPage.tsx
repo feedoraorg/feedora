@@ -144,11 +144,12 @@ export function DigestsPage({
 		fromForm.current = true;
 		navigate({ view: "pick" });
 	};
-	const donePicking = () => {
+	// Cancel leaves as Done does, with From as it was.
+	const donePicking = (isCancelled = false) => {
 		// Once: a second Done before Back lands would go back past it.
 		if (leaving.current) return;
 		leaving.current = true;
-		storeChoice(PICKED);
+		if (!isCancelled) storeChoice(PICKED);
 		reopen.current = true;
 		if (fromForm.current) goBack(HOME);
 		else navigate(HOME, REPLACE);
@@ -229,7 +230,8 @@ export function DigestsPage({
 			<PickingView
 				header={header}
 				groups={choices.groups}
-				onDone={donePicking}
+				onDone={() => donePicking()}
+				onCancel={() => donePicking(true)}
 			/>
 		);
 	return (

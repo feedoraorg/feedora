@@ -357,6 +357,53 @@ async def clear_picks(
     return Picks(picks=[Pick(id=i, picked_at=at) for i, at in sorted(rows)])
 
 
+@router.get("/picks")
+async def get_picks(
+    request: Request,
+    session: Annotated[Session, Depends(require_session)],
+) -> Picks:
+    """The articles picked, each with its pick time: how Pick articles…
+    found them, which its Cancel puts back (set_picks)."""
+    rows = request.app.state.db.reader.execute(
+        "SELECT item_id, picked_at FROM item_state"
+        " WHERE user_id = ? AND picked_at IS NOT NULL ORDER BY item_id",
+        (session.user_id,),
+    )
+    return Picks(picks=[Pick(id=i, picked_at=at) for i, at in rows])
+
+
+@router.put("/picks")
+async def set_picks(
+    body: Picks,
+    request: Request,
+    session: Annotated[Session, Depends(require_session)],
+) -> MarkedItems:
+    """Cancel in Pick articles…: Picked holds these articles again, each at
+    its own time (a time ahead of now is now), and no others. Returns the
+    ids picked."""
+    now = datetime.now(UTC)
+    db = request.app.state.db.writer
+    with transaction(db):
+        db.execute(
+            "UPDATE item_state SET picked_at = NULL"
+            " WHERE user_id = ? AND picked_at IS NOT NULL",
+            (session.user_id,),
+        )
+        picked = [
+            row[0]
+            for pick in body.picks
+            for row in db.execute(
+                "INSERT INTO item_state (user_id, item_id, picked_at)"
+                " SELECT ?, id, ? FROM items WHERE id = ?"
+                " ON CONFLICT (user_id, item_id) DO UPDATE"
+                " SET picked_at = excluded.picked_at"
+                " RETURNING item_id",
+                (session.user_id, db_time(min(pick.picked_at, now)), pick.id),
+            ).fetchall()
+        ]
+    return MarkedItems(ids=sorted(picked))
+
+
 @router.post("/items/restore-picks")
 async def restore_picks(
     body: Picks,

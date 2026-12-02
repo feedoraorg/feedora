@@ -1158,6 +1158,7 @@
 	"digests.basket.picks.other": "{count} articles pour votre prochaine synthèse",
 	"digests.basket.empty": "Choisissez des articles pour en faire une synthèse",
 	"list.writeDigest": "Écrire une synthèse",
+	"pick.cancel": "Annuler",
 	"pick.done.one": "Terminé · {count} choisi",
 	"pick.done.other": "Terminé · {count} choisis",
 	"shortcuts.tick": "Cocher l’article en surbrillance (Choisir des articles)"

@@ -1204,6 +1204,20 @@ export interface paths {
 			response: Picks;
 		};
 	};
+	"/api/picks": {
+		get: {
+			path: never;
+			query: never;
+			body: never;
+			response: Picks;
+		};
+		put: {
+			path: never;
+			query: never;
+			body: Picks;
+			response: MarkedItems;
+		};
+	};
 	"/api/items/restore-picks": {
 		post: {
 			path: never;

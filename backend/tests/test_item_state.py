@@ -692,3 +692,71 @@ def test_undo_of_clear_picks_restores_each_pick_time(run, app, asgi_get):
     assert times[2][0] == items[2] and times[2][1] < "2999"
     # A time without its zone is no time, nor one before any pick.
     assert [answer[0] for answer in bad] == [422, 422]
+
+
+def test_cancel_of_pick_articles_puts_the_picks_back_as_they_were(run, app, asgi_get):
+    async def body(db, headers):
+        source = add_source(db)
+        items = [add_item(db, source, n) for n in range(1, 6)]
+        [other] = db.execute(
+            "INSERT INTO users (username, password_hash, role, created_at)"
+            " VALUES ('other', 'x', 'admin', '2026-11-01T09:00:00Z') RETURNING id"
+        ).fetchone()
+        db.execute(
+            "INSERT INTO item_state (user_id, item_id, picked_at)"
+            " VALUES (?, ?, '2026-11-01T09:00:00Z')",
+            (other, items[2]),
+        )
+        db.executemany(
+            "INSERT INTO item_state (user_id, item_id, picked_at) VALUES (1, ?, ?)",
+            [(items[0], "2026-11-01T09:00:00Z"), (items[1], "2026-11-01T09:05:00Z")],
+        )
+        found = await send(app, asgi_get, headers, "GET", "/api/picks", None)
+        # Pick articles… unticks one and ticks two others.
+        db.execute(
+            "UPDATE item_state SET picked_at = NULL WHERE item_id = ?", (items[0],)
+        )
+        db.executemany(
+            "INSERT INTO item_state (user_id, item_id, picked_at)"
+            " VALUES (1, ?, '2026-11-02T08:00:00Z') ON CONFLICT (user_id, item_id)"
+            " DO UPDATE SET picked_at = excluded.picked_at",
+            [(items[2],), (items[3],)],
+        )
+        picks = [
+            *found[1]["picks"],
+            # A time ahead of now is taken as now; a gone article is left out.
+            {"id": items[4], "picked_at": "2999-01-01T00:00:00Z"},
+            {"id": 999_999, "picked_at": "2026-11-01T09:00:00Z"},
+        ]
+        reply = await send(
+            app, asgi_get, headers, "PUT", "/api/picks", {"picks": picks}
+        )
+        times = db.execute(
+            "SELECT item_id, picked_at FROM item_state"
+            " WHERE user_id = 1 AND picked_at IS NOT NULL ORDER BY item_id"
+        ).fetchall()
+        others = db.execute(
+            "SELECT item_id FROM item_state"
+            " WHERE user_id = ? AND picked_at IS NOT NULL",
+            (other,),
+        ).fetchall()
+        return items, found, reply, times, others
+
+    items, found, reply, times, others = run(body)
+    assert found == (
+        200,
+        {
+            "picks": [
+                {"id": items[0], "picked_at": "2026-11-01T09:00:00Z"},
+                {"id": items[1], "picked_at": "2026-11-01T09:05:00Z"},
+            ]
+        },
+    )
+    assert reply == (200, {"ids": [items[0], items[1], items[4]]})
+    assert times[:2] == [
+        (items[0], "2026-11-01T09:00:00Z"),
+        (items[1], "2026-11-01T09:05:00Z"),
+    ]
+    assert times[2][0] == items[4] and times[2][1] < "2999"
+    # Another user's picks are theirs.
+    assert others == [(items[2],)]

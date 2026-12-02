@@ -1,19 +1,29 @@
+import {
+	type Mutation,
+	type QueryClient,
+	useQueryClient,
+} from "@tanstack/react-query";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useLocale } from "react-aria-components";
 import type { ListView } from "../../app/boot";
 import { isMarkView } from "../../app/boot";
 import { useEscape } from "../../app/listLayout";
+import { api } from "../../lib/api";
+import type { Picks } from "../../lib/apiTypes";
 import { plural, t } from "../../lib/i18n";
 import { useShortcut } from "../../lib/shortcuts";
 import { articleTime, timeAgo } from "../../lib/time";
 import { Button } from "../../ui/Button";
 import { Checkbox } from "../../ui/Checkbox";
 import { type OptionGroup, Select } from "../../ui/Select";
+import { showToast } from "../../ui/toasts";
 import { useListChoice } from "../list/filter";
 import { useItems } from "../list/ItemList";
+import { patchItems } from "../list/items";
 import { ListChoices } from "../list/ListPane";
 import { useChangeState } from "../list/state";
 import { useSourceName } from "../sources/useSources";
+import { isNetworkError, STATUS_KEY } from "../status/status";
 import { useStatus } from "../status/useStatus";
 import styles from "./Picking.module.css";
 
@@ -22,11 +32,19 @@ export type PickingViewProps = {
 	/** The saved searches, topics and sources, as New digest's From has them. */
 	groups: readonly OptionGroup<string>[];
 	onDone: () => void;
+	/** After Cancel has put the picks back. */
+	onCancel: () => void;
 };
 
 /** Pick articles… (product §8): any list, a checkbox on each row; a tick
-    picks the article at once, so ticks stay while the list changes. */
-export function PickingView({ header, groups, onDone }: PickingViewProps) {
+    picks the article at once, so ticks stay while the list changes. Cancel,
+    Esc and Back put the picks back as they were when it opened. */
+export function PickingView({
+	header,
+	groups,
+	onDone,
+	onCancel,
+}: PickingViewProps) {
 	const [key, setKey] = useState("stream");
 	const view = viewOf(key);
 	const choice = useListChoice(view);
@@ -38,12 +56,76 @@ export function PickingView({ header, groups, onDone }: PickingViewProps) {
 	const { locale } = useLocale();
 	const nameOf = useSourceName();
 	const changeState = useChangeState();
+	const queryClient = useQueryClient();
+	// The picks as they were, with their times, and the articles ticked or
+	// unticked since: Cancel's to put back.
+	const [found, setFound] = useState<Picks | null>(null);
+	const ticked = useRef(new Set<number>());
+	useEffect(() => {
+		let isGone = false;
+		api("get", "/api/picks").then(
+			(picks) => isGone || setFound(picks),
+			() => {
+				// No Cancel: Done keeps the ticks, as before.
+			},
+		);
+		return () => {
+			isGone = true;
+		};
+	}, []);
+	const [isCancelling, setCancelling] = useState(false);
+	// Left by Done or Cancel: anything else, such as Back, cancels.
+	const isLeft = useRef(false);
+	const putBack = async (picks: Picks) => {
+		// After the ticks still on their way, which would pick again.
+		await ticksSent(queryClient);
+		const { ids } = await api("put", "/api/picks", { body: picks });
+		const picked = new Set(ids);
+		const changed = [...ticked.current];
+		patchItems(
+			queryClient,
+			changed.filter((id) => picked.has(id)),
+			{ picked: true },
+		);
+		patchItems(
+			queryClient,
+			changed.filter((id) => !picked.has(id)),
+			{ picked: false },
+		);
+		void queryClient.invalidateQueries({ queryKey: STATUS_KEY });
+	};
+	const cancel = async () => {
+		if (!found || isCancelling) return;
+		setCancelling(true);
+		try {
+			await putBack(found);
+			isLeft.current = true;
+			onCancel();
+		} catch (error) {
+			setCancelling(false);
+			if (!isNetworkError(error)) showToast(t("item.changeFailed"));
+		}
+	};
+	const done = () => {
+		isLeft.current = true;
+		onDone();
+	};
+	// Back, or another view opened: Cancel, once the view is gone.
+	const leaving = useRef(() => {});
+	leaving.current = () => {
+		if (isLeft.current || !found || ticked.current.size === 0) return;
+		putBack(found).catch((error) => {
+			if (!isNetworkError(error)) showToast(t("item.changeFailed"));
+		});
+	};
+	useEffect(() => () => leaving.current(), []);
 	const list = useRef<HTMLOListElement>(null);
 	const end = useRef<HTMLDivElement>(null);
 	const pane = useRef<HTMLDivElement>(null);
 	const toTop = () => pane.current?.closest("main")?.scrollTo({ top: 0 });
 	const [now] = useState(Date.now);
-	useEscape(onDone);
+	// Not while Cancel puts the picks back: it leaves itself.
+	useEscape(isCancelling ? null : () => void cancel());
 	// The page's title has the focus, as on any page: New digest is gone.
 	useEffect(() => {
 		document.querySelector<HTMLElement>("main h1")?.focus();
@@ -92,9 +174,14 @@ export function PickingView({ header, groups, onDone }: PickingViewProps) {
 	return (
 		<>
 			{header(
-				<Button variant="primary" onPress={onDone}>
-					{plural("pick.done", picks)}
-				</Button>,
+				<>
+					<Button isDisabled={!found || isCancelling} onPress={cancel}>
+						{t("pick.cancel")}
+					</Button>
+					<Button variant="primary" isDisabled={isCancelling} onPress={done}>
+						{plural("pick.done", picks)}
+					</Button>
+				</>,
 			)}
 			<div ref={pane} className={styles.picking}>
 				<div className={styles.choices}>
@@ -135,8 +222,13 @@ export function PickingView({ header, groups, onDone }: PickingViewProps) {
 								<Checkbox
 									aria-label={item.title}
 									isSelected={item.picked}
+									// Once the picks as they were are known, until Cancel.
+									isDisabled={!found || isCancelling}
 									// A PUT each, rolled back on failure (useChangeState).
-									onChange={(picked) => changeState(item.id, { picked })}
+									onChange={(picked) => {
+										ticked.current.add(item.id);
+										changeState(item.id, { picked });
+									}}
 								>
 									<span className={styles.title} dir="auto">
 										{item.title}
@@ -167,4 +259,20 @@ function viewOf(key: string): ListView {
 	return view === "source" || view === "saved" || view === "topic"
 		? { view, id: Number(id) }
 		: { view: "stream" };
+}
+
+/** Resolves once every article state change sent has had its answer. */
+function ticksSent(queryClient: QueryClient): Promise<void> {
+	const filters = {
+		predicate: (mutation: Mutation<unknown, unknown, unknown, unknown>) =>
+			mutation.options.scope?.id === "item-state",
+	};
+	return new Promise((resolve) => {
+		if (queryClient.isMutating(filters) === 0) return resolve();
+		const stop = queryClient.getMutationCache().subscribe(() => {
+			if (queryClient.isMutating(filters) > 0) return;
+			stop();
+			resolve();
+		});
+	});
 }
