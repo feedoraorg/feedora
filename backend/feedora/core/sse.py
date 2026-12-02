@@ -30,7 +30,8 @@ class EventStream(StreamingResponse):
     def __init__(
         self, events: AsyncGenerator[str], ended: Callable[[], None] | None = None
     ) -> None:
-        super().__init__(events)
+        # An nginx in front would hold the events back in its buffer.
+        super().__init__(events, headers={"X-Accel-Buffering": "no"})
         self._events = events
         self._ended = ended
 

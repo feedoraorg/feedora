@@ -61,6 +61,8 @@ export function createChatStream(): ChatStream {
 		current = controller;
 		ended = options.onEnd ?? null;
 		written = "";
+		// A digest's part being written (`draft` events), after `written`.
+		let draft = "";
 		let step: string | undefined;
 		let frame = 0;
 		let failed: ApiError | null = null;
@@ -68,13 +70,18 @@ export function createChatStream(): ChatStream {
 		setRun({ status: "streaming", text: "" });
 		const show = () => {
 			frame = 0;
-			setRun({ status: "streaming", text: written, step });
+			setRun({ status: "streaming", text: written + draft, step });
 		};
 		fetchStream(
 			path,
 			({ event, data }) => {
 				if (event === "delta") {
 					written += (data as { text: string }).text;
+					draft = "";
+					frame ||= requestAnimationFrame(show);
+				} else if (event === "draft") {
+					const { keep, text } = data as { keep: number; text: string };
+					draft = draft.slice(0, keep) + text;
 					frame ||= requestAnimationFrame(show);
 				} else if (event === "step") {
 					step = (data as { step?: string }).step;

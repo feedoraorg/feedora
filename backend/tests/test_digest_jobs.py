@@ -5,7 +5,7 @@ from test_digests import get, news, post, set_up_model, writer
 from test_summaries import events
 
 from feedora.core.sse import event
-from feedora.digests.jobs import STOPPED, Choice, DigestJobs
+from feedora.digests.jobs import STOPPED, Choice, DigestJobs, Draft, draft_event
 
 
 def held(gate: asyncio.Event):
@@ -163,3 +163,51 @@ def test_a_stopped_digest_is_no_longer_written_while_its_calls_end(run):
 
     during, last = run(body)
     assert during == (None, False) and last == event("error", STOPPED)
+
+
+def test_a_page_that_joins_gets_the_parts_sent_then_the_draft(run):
+    async def body(db, headers):
+        going = asyncio.Event()
+
+        async def writing():
+            yield event("delta", {"text": "Une "})
+            yield Draft("journée")
+            yield Draft("journée chargée")
+            await going.wait()
+            yield event("delta", {"text": "journée chargée."})
+
+        jobs = DigestJobs()
+        job = jobs.start(1, Choice("stream", None), writing())
+        await asyncio.sleep(0)
+        joined = job.follow()
+        first = [await anext(joined), await anext(joined)]
+        going.set()
+        rest = [text async for text in joined]
+        return first, rest
+
+    first, rest = run(body)
+    # The sent parts, then the latest draft whole; the draft ends with the
+    # next part.
+    assert first == [
+        event("delta", {"text": "Une "}),
+        event("draft", {"keep": 0, "text": "journée chargée"}),
+    ]
+    assert rest == [event("delta", {"text": "journée chargée."})]
+
+
+def test_a_draft_keeps_what_the_page_shows_in_its_own_units():
+    assert draft_event("Un 🎉 jour", "Un 🎉 journal") == event(
+        "draft", {"keep": 10, "text": "nal"}
+    )
+    assert draft_event("Titre", "Texte") == event("draft", {"keep": 1, "text": "exte"})
+
+
+def test_a_stream_asks_a_proxy_in_front_not_to_buffer_it(app, run, asgi_get):
+    async def body(db, headers):
+        news(db)
+        set_up_model(app, writer())
+        await post(app, asgi_get, headers)
+        return await asgi_get(app, "/api/digests/writing", headers)
+
+    reply = run(body)
+    assert reply.status == 200 and reply.headers.get("x-accel-buffering") == "no"

@@ -26,10 +26,32 @@ class Choice:
     id: int | None
 
 
+@dataclass(frozen=True)
+class Draft:
+    """The part of the digest being written, after the last one sent
+    (architecture §11.5, `draft`): it replaces the one before."""
+
+    text: str
+
+
+def draft_event(shown: str, text: str) -> str:
+    """The `draft` event that turns the draft `shown` into `text`: what they
+    share kept, counted in UTF-16 code units as the page counts them, then
+    the rest of `text`."""
+    kept = next(
+        (n for n, (a, b) in enumerate(zip(shown, text, strict=False)) if a != b),
+        min(len(shown), len(text)),
+    )
+    keep = len(text[:kept].encode("utf-16-le")) // 2
+    return event("draft", {"keep": keep, "text": text[kept:]})
+
+
 @dataclass
 class DigestJob:
     choice: Choice
     events: list[str] = field(default_factory=list)
+    # The part being written, after the last `delta`: only the latest.
+    draft: str = ""
     ended: bool = False
     # Stop asked: no longer written, though its calls may still be ending.
     stopped: bool = False
@@ -37,31 +59,46 @@ class DigestJob:
     _task: asyncio.Task[None] | None = None
 
     async def follow(self) -> AsyncGenerator[str]:
-        """Its events from the first, then each as it comes, until it ends.
-        A follower that leaves changes nothing for the job."""
-        sent = 0
+        """Its events from the first, then each as it comes, until it ends;
+        its draft after them, as it changes. A follower that leaves changes
+        nothing for the job."""
+        sent, shown = 0, ""
         while True:
             changed = self._changed
             while sent < len(self.events):
                 yield self.events[sent]
                 sent += 1
+                # A `delta` empties the page's draft.
+                shown = ""
             if self.ended:
                 return
+            if self.draft != shown:
+                yield draft_event(shown, self.draft)
+                shown = self.draft
+                continue
             await changed.wait()
 
     def _add(self, text: str) -> None:
         self.events.append(text)
+        self.draft = ""
+        self._changed_now()
+
+    def _changed_now(self) -> None:
         self._changed.set()
         self._changed = asyncio.Event()
 
     def _end(self) -> None:
         self.ended = True
-        self._changed.set()
+        self._changed_now()
 
-    async def _run(self, events: AsyncGenerator[str]) -> None:
+    async def _run(self, events: AsyncGenerator[str | Draft]) -> None:
         try:
-            async for text in events:
-                self._add(text)
+            async for item in events:
+                if isinstance(item, Draft):
+                    self.draft = item.text
+                    self._changed_now()
+                else:
+                    self._add(item)
         except Exception:
             log.exception("Writing a digest failed")
             self._add(
@@ -97,7 +134,7 @@ class DigestJobs:
             raise Problem(409, "digest_writing", "A digest is being written.")
 
     def start(
-        self, user_id: int, choice: Choice, events: AsyncGenerator[str]
+        self, user_id: int, choice: Choice, events: AsyncGenerator[str | Draft]
     ) -> DigestJob:
         """Writes the digest of `events` as the user's job; raises
         `digest_writing` while another is written."""

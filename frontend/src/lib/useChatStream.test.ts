@@ -84,3 +84,24 @@ test("clear forgets a failure, never a stream under way", async () => {
 	stream.clear();
 	expect(stream.run()).toBeNull();
 });
+
+test("a draft shows after the text sent, until the next part replaces it", () => {
+	const { stream } = started();
+	open.send({ event: "draft", data: { keep: 0, text: " char" } });
+	expect(stream.run()).toEqual({
+		status: "streaming",
+		text: "Une journée char",
+	});
+	// Only its new words, kept by UTF-16 units as the server counts them.
+	open.send({ event: "draft", data: { keep: 5, text: "gée 🎉" } });
+	open.send({ event: "draft", data: { keep: 11, text: "!" } });
+	expect(stream.run()).toEqual({
+		status: "streaming",
+		text: "Une journée chargée 🎉!",
+	});
+	open.send({ event: "delta", data: { text: " chargée." } });
+	expect(stream.run()).toEqual({
+		status: "streaming",
+		text: "Une journée chargée.",
+	});
+});

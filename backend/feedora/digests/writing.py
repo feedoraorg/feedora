@@ -1,17 +1,18 @@
 """Writing a digest (architecture §12, Writing): its calls planned from the
 selected stories, run at most `DIGEST_CALLS` at once, their answers read by
-number, and the Markdown the app builds from them, streamed in order."""
+number as they come, and the Markdown the app builds from them, streamed in
+order: each part once fixed, the one being written as a draft."""
 
 import asyncio
 import re
 import sqlite3
 from collections.abc import AsyncGenerator, Awaitable, Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal
 
 from pydantic import BaseModel
 
-from feedora.ai.calls import answer
+from feedora.ai.calls import answer as answer_call
 from feedora.ai.client import Client, ProviderError, Target, Usage, summed
 from feedora.ai.tasks import (
     BRIEF_BATCH,
@@ -29,11 +30,13 @@ from feedora.ai.tasks import (
     Prompt,
     Section,
     digest_sections,
+    numbered,
     spoken_words,
     unlinked,
 )
 from feedora.core.problems import Problem
 from feedora.core.sse import event
+from feedora.digests.jobs import Draft
 
 DIGEST_CALLS = 2
 """The most calls of one digest out at once."""
@@ -203,13 +206,26 @@ def write(
     target: Target,
     digest: DigestPlan,
     done: Callable[[Usage, str, bool], BaseModel],
-) -> AsyncGenerator[str]:
-    """The digest's events: a `delta` for each of its parts once it and every
-    part before it have come back, then `done` with what `done` stores from
-    the whole text (and whether the model wrote it as planned: no call asked
-    again or stopped, no section left unwritten), or `error`. Nothing is
-    stored when a call fails or the reader leaves before the end."""
+) -> AsyncGenerator[str | Draft]:
+    """The digest's events as its calls write: a `delta` for each of its
+    parts once it is fixed (the next part of its answer started, or its call
+    ended) and every part before it is sent, a `Draft` of the part being
+    written after them, then `done` with what `done` stores from the whole
+    text (and whether the model wrote it as planned: no call asked again or
+    stopped, no section left unwritten), or `error`. A fixed part stays as it
+    was sent, so the stored text is the one streamed. Nothing is stored when
+    a call fails or the reader leaves before the end."""
     return _Writing(client, db, target, digest).events(done)
+
+
+@dataclass
+class _Answer:
+    """A call's answer as it comes: the parts fixed so far by number, and the
+    one being written."""
+
+    found: dict = field(default_factory=dict)
+    output: str = ""
+    current: tuple[int, str] | None = None
 
 
 class _Writing:
@@ -225,35 +241,63 @@ class _Writing:
         self.failure: Problem | None = None
         # Every call answered as planned, so its usage measures the plan.
         self.whole = True
+        # The opening's, then each batch's, answer so far.
+        self.answers = [_Answer() for _ in range(len(plan.batches) + 1)]
+        self._changed = asyncio.Event()
+
+    def _seen(self) -> None:
+        self._changed.set()
+        self._changed = asyncio.Event()
 
     async def events(
         self, done: Callable[[Usage, str, bool], BaseModel]
-    ) -> AsyncGenerator[str]:
+    ) -> AsyncGenerator[str | Draft]:
         plan = self.plan
         # Started inside their tasks, so a task cancelled first leaves none.
         jobs: list[Callable[[], Awaitable[object]]] = [
-            lambda: self._ask(DIGEST_OPENING, plan.opening.text)
+            lambda: self._opening(self.answers[0])
         ]
-        jobs += [lambda batch=batch: self._batch(batch) for batch in plan.batches]
+        jobs += [
+            lambda batch=batch, n=n: self._batch(batch, self.answers[n])
+            for n, batch in enumerate(plan.batches, 1)
+        ]
         tasks: list[asyncio.Future[object]] = []
         tasks += [asyncio.ensure_future(self._failing(job, tasks)) for job in jobs]
+        for task in tasks:
+            task.add_done_callback(lambda _: self._seen())
         written, wrote = [], False
         try:
-            opening = await tasks[0]
-            assert isinstance(opening, str)
-            text = markdown_paragraphs(DIGEST_OPENING.parse(opening))
-            if text:
-                wrote = True
-                written.append(text + "\n\n")
-                yield event("delta", {"text": written[-1]})
-            for batch, task in zip(plan.batches, tasks[1:], strict=True):
+            for n, task in enumerate(tasks):
+                # Shown as it comes: its fixed parts, then a draft of the
+                # part being written.
+                sent, draft = "", ""
+                while not task.done():
+                    changed = self._changed
+                    fixed, writing = self._shown(n)
+                    if len(fixed) > len(sent):
+                        yield event("delta", {"text": fixed[len(sent) :]})
+                        sent, draft = fixed, ""
+                    if writing != draft:
+                        yield Draft(writing)
+                        draft = writing
+                    if not task.done():
+                        await changed.wait()
                 found = await task
-                assert isinstance(found, dict)
-                wrote = wrote or bool(found)
-                part = self._part(batch, found)
+                if n == 0:
+                    assert isinstance(found, str)
+                    part = markdown_paragraphs(DIGEST_OPENING.parse(found))
+                    wrote = bool(part)
+                    part = part and part + "\n\n"
+                else:
+                    assert isinstance(found, dict)
+                    wrote = wrote or bool(found)
+                    part = self._part(plan.batches[n - 1], found)
                 if part:
                     written.append(part)
-                    yield event("delta", {"text": part})
+                if part[len(sent) :]:
+                    yield event("delta", {"text": part[len(sent) :]})
+                elif draft:
+                    yield Draft("")
             if self.untold:
                 written.append(self._lines(self.untold, {}))
                 yield event("delta", {"text": written[-1]})
@@ -280,6 +324,30 @@ class _Writing:
             return
         yield event("done", stored.model_dump(mode="json"))
 
+    def _shown(self, n: int) -> tuple[str, str]:
+        """What call `n` shows while it writes: the Markdown of its parts
+        fixed in a row from its first, and a draft of the part being written
+        when it comes next."""
+        answer = self.answers[n]
+        if n == 0:
+            return "", markdown_paragraphs(DIGEST_OPENING.parse(answer.output))
+        batch = self.plan.batches[n - 1]
+        fixed, draft = [], ""
+        if batch.kind == "briefs":
+            # The untold sections come first, as `_part` lists them.
+            fixed.append(self._lines(self.untold, {}))
+        for entry in batch.stories:
+            if entry.number in answer.found:
+                if batch.kind == "sections":
+                    fixed.append(self._section(entry.story, answer.found[entry.number]))
+                else:
+                    fixed.append(self._lines([entry.number], answer.found))
+                continue
+            if answer.current is not None and answer.current[0] == entry.number:
+                draft = self._draft(batch.kind, entry.story, answer.current[1])
+            break
+        return "".join(fixed), draft
+
     async def _failing(
         self,
         job: Callable[[], Awaitable[object]],
@@ -297,33 +365,83 @@ class _Writing:
                         task.cancel()
             raise
 
-    async def _ask(self, task: LlmTask, prompt: str) -> str:
+    async def _ask(
+        self, task: LlmTask, prompt: str, seen: Callable[[str], None]
+    ) -> str:
         """One call's answer, stopped once it loops, sent once more after a
-        rate limit or a cut answer."""
+        rate limit or a cut answer; `seen` gets it as it comes."""
+
+        def shown(text: str) -> None:
+            seen(text)
+            self._seen()
+
         async with self.gate:
-            answered = await answer(
-                self.client, self.db, task, self.target, prompt, self.usages
+            answered = await answer_call(
+                self.client, self.db, task, self.target, prompt, self.usages, seen=shown
             )
             self.whole = self.whole and answered.whole
             return answered.text
 
-    async def _batch(self, batch: Batch) -> dict[int, Section] | dict[int, str]:
-        """The batch's answers by number, the missing ones asked once more."""
-        asked = [entry.number for entry in batch.stories]
-        found = self._parse(
-            batch.kind, await self._ask(_task(batch), batch.prompt.text), asked
-        )
-        missing = [entry for entry in batch.stories if entry.number not in found]
+    async def _opening(self, answer: _Answer) -> str:
+        def seen(text: str) -> None:
+            answer.output = text
+
+        return await self._ask(DIGEST_OPENING, self.plan.opening.text, seen)
+
+    async def _batch(
+        self, batch: Batch, answer: _Answer
+    ) -> dict[int, Section] | dict[int, str]:
+        """The batch's answers by number, the missing ones asked once more.
+        Each part is fixed in `answer.found` once the next one starts, and
+        stays as it was sent (a call sent again, a later read)."""
+
+        def asking(stories: Sequence[Numbered]) -> Callable[[str], None]:
+            asked = [entry.number for entry in stories]
+
+            def seen(text: str) -> None:
+                answer.output = text
+                self._fix(batch.kind, answer, asked, final=False)
+
+            return seen
+
+        def ended(stories: Sequence[Numbered], text: str) -> None:
+            answer.output = text
+            asked = [entry.number for entry in stories]
+            self._fix(batch.kind, answer, asked, final=True)
+
+        text = await self._ask(_task(batch), batch.prompt.text, asking(batch.stories))
+        ended(batch.stories, text)
+        missing = [e for e in batch.stories if e.number not in answer.found]
         if missing:
             self.whole = False
             retry = self._prompt(batch.kind, missing)
-            numbers = [entry.number for entry in missing]
-            found.update(
-                self._parse(
-                    batch.kind, await self._ask(_task(batch), retry.text), numbers
-                )
+            ended(missing, await self._ask(_task(batch), retry.text, asking(missing)))
+        return answer.found
+
+    def _fix(self, kind: str, answer: _Answer, asked: list[int], final: bool) -> None:
+        """Fixes the answer's parts the next one follows, or all once its call
+        ended; notes the part being written."""
+        parts = list(numbered(answer.output, asked).items())
+        answer.current = None if final or not parts else parts[-1]
+        for number, part in parts if final else parts[:-1]:
+            value = (
+                DIGEST_SECTIONS.section(part)
+                if kind == "sections"
+                else DIGEST_BRIEFS.sentence(part)
             )
-        return found
+            if value:
+                answer.found.setdefault(number, value)
+
+    def _draft(self, kind: str, story: DigestStory, part: str) -> str:
+        """The Markdown of a part being written, as far as it goes."""
+        if kind == "briefs":
+            sentence = DIGEST_BRIEFS.sentence(part)
+            return f"- {markdown_text(sentence)}\n" if sentence else ""
+        heading = DIGEST_SECTIONS.heading(part)
+        if heading is not None:
+            return self._section(story, Section(heading, ""))
+        section = DIGEST_SECTIONS.section(part)
+        return self._section(story, section) if section else ""
 
     def _prompt(self, kind: str, stories: Sequence[Numbered]) -> Prompt:
         plan = self.plan
@@ -336,12 +454,6 @@ class _Writing:
         if kind == "sections":
             return DIGEST_SECTIONS.prompt(detail=plan.detail, **common)
         return DIGEST_BRIEFS.prompt(**common)
-
-    @staticmethod
-    def _parse(kind: str, output: str, asked: Sequence[int]) -> dict:
-        if kind == "sections":
-            return DIGEST_SECTIONS.answers(output, asked)
-        return DIGEST_BRIEFS.answers(output, asked)
 
     def _part(self, batch: Batch, found: dict) -> str:
         if batch.kind == "sections":
@@ -365,9 +477,9 @@ class _Writing:
     def _section(story: DigestStory, section: Section) -> str:
         heading = markdown_text(section.heading) if section.heading else _title(story)
         site = markdown_text(story.sources[0]) if story.sources else heading
-        return (
-            f"## {heading}\n[{site}](feedora:item/{story.item_id})\n\n"
-            f"{markdown_paragraphs(section.text)}\n\n"
+        text = markdown_paragraphs(section.text)
+        return f"## {heading}\n[{site}](feedora:item/{story.item_id})\n\n" + (
+            f"{text}\n\n" if text else ""
         )
 
     def _lines(self, numbers: Sequence[int], found: dict) -> str:

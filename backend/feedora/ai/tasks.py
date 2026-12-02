@@ -471,14 +471,28 @@ class _DigestSections:
         give a link: the app writes each story's own."""
         found = {}
         for number, part in numbered(output, asked).items():
-            first, _, rest = plain(part).partition("\n")
-            heading, text = first, rest
-            if not rest or not _heading_fits(heading):
-                heading, text = "", plain(part)
-            if text:
-                text = unlinked("\n\n".join(text.split("\n")))
-                found[number] = Section(unlinked(heading), text)
+            if section := self.section(part):
+                found[number] = section
         return found
+
+    def section(self, part: str) -> Section | None:
+        """One story's part as `answers` reads it, or None without text."""
+        first, _, rest = plain(part).partition("\n")
+        heading, text = first, rest
+        if not rest or not _heading_fits(heading):
+            heading, text = "", plain(part)
+        if not text:
+            return None
+        return Section(unlinked(heading), unlinked("\n\n".join(text.split("\n"))))
+
+    def heading(self, part: str) -> str | None:
+        """The heading a part being written starts with, while its first line
+        is all there is of it: None once it has a text, or when that line is
+        too long to be one."""
+        line = plain(part)
+        if "\n" in line or not line or not _heading_fits(line):
+            return None
+        return unlinked(line)
 
 
 HEADING_WORDS = 16
@@ -546,10 +560,14 @@ class _DigestBriefs:
         give a link."""
         found = {}
         for number, part in numbered(output, asked).items():
-            sentence = first_sentence(" ".join(plain(part).split()))
-            if sentence:
-                found[number] = unlinked(sentence)
+            if sentence := self.sentence(part):
+                found[number] = sentence
         return found
+
+    def sentence(self, part: str) -> str | None:
+        """One story's part as `answers` reads it, or None without text."""
+        sentence = first_sentence(" ".join(plain(part).split()))
+        return unlinked(sentence) if sentence else None
 
 
 _SPACE = r"[ \t\u00a0\u202f]"

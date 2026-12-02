@@ -83,12 +83,14 @@ async def answer(
     usages: list[Usage],
     *,
     check: Callable[[], None] = lambda: None,
+    seen: Callable[[str], None] = lambda text: None,
 ) -> Answered:
     """One call of a digest or an audio script (architecture §12, Writing):
     its answer, stopped once it loops, sent once more after a failure in
     `SENT_AGAIN` (a rate limit once its pause ends). Each try first waits
     out a pause of `MAX_PAUSE_WAITED` at most. Each try's usage goes to
-    `usages`; `check` runs before each try and while it waits."""
+    `usages`; `check` runs before each try and while it waits; `seen` gets
+    the try's answer so far as each chunk comes."""
     whole = True
     for tried in (False, True):
         # A pause another call set is waited out first: refused before it
@@ -104,9 +106,11 @@ async def answer(
             ) as deltas:
                 async for delta in deltas:
                     parts.append(delta)
-                    if "\n" in delta and looping("".join(parts)):
+                    so_far = "".join(parts)
+                    if "\n" in delta and looping(so_far):
                         whole = False
                         break
+                    seen(so_far)
             return Answered("".join(parts), whole)
         except ProviderError as error:
             if tried or error.code not in SENT_AGAIN:

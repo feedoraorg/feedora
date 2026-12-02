@@ -1077,3 +1077,137 @@ def test_a_picked_digest_takes_no_id(app, run, asgi_get):
     assert (empty[0], empty[1]["stories"]) == (200, 0)
     assert written == (409, written[1])
     assert written[1]["detail"] == "No picked articles for this digest."
+
+
+def paced(text, usage=None):
+    """A provider's stream of `text` in pieces of 7 characters, a little
+    apart, as a model writes."""
+
+    async def stream():
+        for line in chunks(text, usage).split(b"\n\n"):
+            if line:
+                yield line + b"\n\n"
+                await asyncio.sleep(0.005)
+
+    return httpx2.Response(
+        200, content=stream(), headers={"Content-Type": "text/event-stream"}
+    )
+
+
+def shown(events):
+    """What the page shows after each event: the text sent, then the draft;
+    every sent text is the start of the stored one."""
+    sent, draft, seen = "", "", []
+    stored = events[-1][1]["digest"]["text"]
+    for name, data in events:
+        if name == "delta":
+            sent, draft = sent + data["text"], ""
+            assert stored.startswith(sent.strip()) or sent.startswith(stored)
+        elif name == "draft":
+            draft = draft[: data["keep"]] + data["text"]
+        seen.append(sent + draft)
+    assert sent.strip() == stored and draft == ""
+    return seen
+
+
+def test_a_digest_streams_each_part_as_the_model_writes_it(app, run, asgi_get):
+    answer = writer()
+
+    def handler(request):
+        content = json.loads(request.content)["messages"][0]["content"]
+        if "sections of a news digest" not in content:
+            return answer(request)
+        text = "1: Titre un\nTexte un, long.\n\n2: Titre deux\nTexte deux."
+        return paced(text, {"prompt_tokens": 800, "completion_tokens": 90})
+
+    async def body(db, headers):
+        _, _, ids = news(db)
+        set_up_model(app, handler)
+        _, events = await post(app, asgi_get, headers)
+        return ids, events
+
+    ids, events = run(body)
+    seen = shown(events)
+    first = f"## Titre un\n[B](feedora:item/{ids['c']})\n\n"
+    # The heading shows before its text, then its text grows as it comes.
+    link = f"[B](feedora:item/{ids['c']})\n\n"
+    assert any(s.endswith(link) and "Texte un" not in s for s in seen)
+    assert any(s.endswith(first + "Texte un,\n\n") for s in seen)
+    # The first section is sent once the second starts, before that is done.
+    deltas = [data["text"] for name, data in events if name == "delta"]
+    assert first + "Texte un, long.\n\n" in deltas
+    assert any("Titre deux" in s and "Texte deux" not in s for s in seen)
+
+
+def test_a_story_missing_from_the_answer_holds_the_drafts_after_it(app, run, asgi_get):
+    sent = []
+
+    def sections(n):
+        # Story 1 is answered on the second ask only.
+        return f"{n}: Titre {n}\nTexte {n}." if n == 2 or len(sent) > 3 else ""
+
+    answer = writer(sent, sections=sections)
+
+    def handler(request):
+        content = json.loads(request.content)["messages"][0]["content"]
+        response = answer(request)
+        if "sections of a news digest" not in content:
+            return response
+        return paced(re.sub(r"\n\n+", "\n\n", _text(response)))
+
+    async def body(db, headers):
+        news(db)
+        set_up_model(app, handler)
+        _, events = await post(app, asgi_get, headers)
+        return events
+
+    events = run(body)
+    seen = shown(events)
+    text = events[-1][1]["digest"]["text"]
+    # Story 2 waits for story 1, asked again: it never shows before it.
+    assert text.index("Titre 1") < text.index("Titre 2")
+    assert not any("Titre 2" in s and "Titre 1" not in s for s in seen)
+
+
+def _text(response):
+    """The text of a provider's stream."""
+    found = []
+    for block in response.content.decode().split("\n\n"):
+        data = block.removeprefix("data: ")
+        if data and data != "[DONE]":
+            for choice in json.loads(data)["choices"]:
+                found.append(choice["delta"]["content"])
+    return "".join(found)
+
+
+def test_a_part_sent_stays_when_its_call_is_sent_again(app, run, asgi_get):
+    tries = []
+    answer = writer()
+
+    def handler(request):
+        content = json.loads(request.content)["messages"][0]["content"]
+        if "sections of a news digest" not in content:
+            return answer(request)
+        tries.append(content)
+        if len(tries) == 1:
+            # Cut short: no finish reason and no [DONE].
+            part = json.dumps("1: Titre A\nTexte A.\n\n2: Ti")
+            body = f'data: {{"choices":[{{"delta":{{"content":{part}}}}}]}}\n\n'
+            return httpx2.Response(
+                200,
+                content=body.encode(),
+                headers={"Content-Type": "text/event-stream"},
+            )
+        return paced("1: Titre B\nTexte B.\n\n2: Titre 2\nTexte 2.")
+
+    async def body(db, headers):
+        news(db)
+        set_up_model(app, handler)
+        _, events = await post(app, asgi_get, headers)
+        return events
+
+    events = run(body)
+    shown(events)
+    text = events[-1][1]["digest"]["text"]
+    assert len(tries) == 2
+    assert "Titre A" in text and "Titre B" not in text and "Titre 2" in text
