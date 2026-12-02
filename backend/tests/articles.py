@@ -114,6 +114,13 @@ def fill_large(db, big: int, sparse: int) -> None:
             "UPDATE items SET cluster_id = CASE WHEN id % 50 = 0 THEN id - 1"
             " ELSE id END"
         )
+        # The newest 300 published in the last 24 hours, for Today, whatever
+        # the day the tests run; the others a year earlier, in the same order.
+        db.execute(
+            "UPDATE items SET listed_at = CASE WHEN id > :day THEN :now"
+            " ELSE strftime('%Y-%m-%dT%H:%M:%SZ', listed_at, '-1 year') END",
+            {"day": LARGE - 300, "now": db_time(datetime.now(UTC))},
+        )
     db.execute("PRAGMA optimize")
     # A full garbage collection of the test session's heap takes about 100 ms:
     # done now, none falls inside the requests the caller times.

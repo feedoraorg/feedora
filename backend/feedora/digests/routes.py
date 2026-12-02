@@ -23,7 +23,6 @@ from feedora.ai.tasks import DIGEST_SECTIONS, Language
 from feedora.audio.job import remove_audio
 from feedora.audio.routes import AUDIO_COLUMNS, DigestAudio, digest_audio
 from feedora.auth.sessions import Session, require_session
-from feedora.core.config import Config
 from feedora.core.db import db_time, transaction
 from feedora.core.problems import Problem
 from feedora.core.settings import summary_detail
@@ -147,9 +146,7 @@ async def estimate_digest(
     db = state.db.reader
     _, setting = read_target(db, state.secrets, DIGEST_SECTIONS.model)
     language = output_language(db, session.user_id)
-    found, digest = _prepared(
-        db, state.config, session.user_id, view, id, setting, language
-    )
+    found, digest = _prepared(db, session.user_id, view, id, setting, language)
     if digest is None:
         return Estimate(
             articles=0,
@@ -196,9 +193,7 @@ async def write_digest(
     language = output_language(db, session.user_id)
     # Picks made from now on stay for the next digest.
     started = db_time(datetime.now(UTC))
-    _, digest = _prepared(
-        db, state.config, session.user_id, asked.view, asked.id, setting, language
-    )
+    _, digest = _prepared(db, session.user_id, asked.view, asked.id, setting, language)
     if digest is None:
         what = "picked" if asked.view == "picked" else "unread"
         raise Problem(409, "digest_empty", f"No {what} articles for this digest.")
@@ -349,7 +344,6 @@ def _estimated(
 
 def _prepared(
     db: sqlite3.Connection,
-    config: Config,
     user_id: int,
     view: DigestView,
     view_id: int | None,
@@ -359,7 +353,7 @@ def _prepared(
     """The selection and its calls, at the current detail level, none when it
     found nothing. A scope that doesn't exist is a 404, an id given or missing
     wrongly a 422; too small a limit for one story: LimitTooSmall, a 409."""
-    scope = check_view(db, user_id, View(view), view_id, config)
+    scope = check_view(db, user_id, View(view), view_id)
     name = scope_name(db, view, view_id)
     detail = summary_detail(db)
     found = select(db, user_id, View(view), scope)

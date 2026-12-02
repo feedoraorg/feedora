@@ -70,9 +70,7 @@ async def publish(
     with transaction(db):
         # The same refusals as the list's: an id only with a topic or saved
         # search, and one of the user's.
-        check_view(
-            db, session.user_id, View(body.view), body.id, request.app.state.config
-        )
+        check_view(db, session.user_id, View(body.view), body.id)
         topic_id = body.id if body.view == "topic" else None
         saved_search_id = body.id if body.view == "saved" else None
         source_id = body.id if body.view == "source" else None

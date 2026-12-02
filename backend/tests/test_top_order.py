@@ -3,7 +3,7 @@ newest first (items/listing.py)."""
 
 import json
 import random
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 
 import pytest
 from articles import (
@@ -16,7 +16,7 @@ from articles import (
     set_state,
 )
 
-from feedora.core.db import db_time, transaction
+from feedora.core.db import transaction
 from feedora.items.listing import decode_position, encode_key
 
 
@@ -304,13 +304,6 @@ def test_top_answers_within_100_ms_on_50k_articles(run, app, asgi_get):
                 "INSERT INTO item_scores (user_id, item_id, score, first_score,"
                 " model_version) VALUES (1, ?, ?, 0, 0)",
                 ((n, rng.random()) for n in range(1, LARGE - 50)),
-            )
-            # The newest 300 published today, for Today, the others a year earlier,
-            # in the same order.
-            db.execute(
-                "UPDATE items SET listed_at = CASE WHEN id > :day THEN :now"
-                " ELSE strftime('%Y-%m-%dT%H:%M:%SZ', listed_at, '-1 year') END",
-                {"day": LARGE - 300, "now": db_time(datetime.now(UTC))},
             )
 
         def following(query):

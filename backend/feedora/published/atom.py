@@ -15,7 +15,6 @@ from fastapi import APIRouter, Header, Request, Response
 
 from feedora.ai.language import output_language
 from feedora.ai.tasks import SUMMARY
-from feedora.core.config import Config
 from feedora.core.problems import Problem
 from feedora.items.listing import (
     ItemRow,
@@ -73,7 +72,7 @@ async def feed(
     """The list's 50 newest articles, as the list shows them."""
     if not _TOKEN.fullmatch(token):
         raise _not_found()
-    found = await request.app.state.db.reads.run(_read, request.app.state.config, token)
+    found = await request.app.state.db.reads.run(_read, token)
     if found is None:
         raise _not_found()
     base = base_url(request)
@@ -86,7 +85,7 @@ async def feed(
     return Response(body, media_type=f"{MEDIA_TYPE}; charset=utf-8", headers=headers)
 
 
-def _read(db: sqlite3.Connection, config: Config, token: str) -> Feed | None:
+def _read(db: sqlite3.Connection, token: str) -> Feed | None:
     """The feed of `token`, on a read thread: all its reads on one snapshot."""
     row = db.execute(
         "SELECT f.id, f.user_id, f.topic_id, f.saved_search_id, f.source_id,"
@@ -108,7 +107,7 @@ def _read(db: sqlite3.Connection, config: Config, token: str) -> Feed | None:
         view, list_id, path = View.SAVED, saved_search_id, f"/saved/{saved_search_id}"
     else:
         view, list_id, path = View.STARRED, None, "/starred"
-    scope = check_view(db, user_id, view, list_id, config)
+    scope = check_view(db, user_id, view, list_id)
     page = find_page(db, user_id, view, scope, False, ListOrder.NEWEST, None)
     language = output_language(db, user_id).tag
     extras = {

@@ -1,11 +1,10 @@
 import asyncio
 import json
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from unittest.mock import ANY
 
 import pytest
 from articles import (
-    LARGE,
     NOW,
     add_item,
     add_source,
@@ -373,13 +372,6 @@ def test_each_view_answers_within_100_ms_on_50k_articles(run, app, asgi_get):
     async def body(db, headers):
         big, sparse = add_source(db), add_source(db)
         fill_large(db, big, sparse)
-        # The newest 300 published today, for Today, the others a year earlier,
-        # in the same order.
-        db.execute(
-            "UPDATE items SET listed_at = CASE WHEN id > :day THEN :now"
-            " ELSE strftime('%Y-%m-%dT%H:%M:%SZ', listed_at, '-1 year') END",
-            {"day": LARGE - 300, "now": db_time(datetime.now(UTC))},
-        )
 
         def following(query):
             """Requests the pages of `query` one after the other, from the first

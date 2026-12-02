@@ -324,13 +324,6 @@ def test_the_status_answers_within_100_ms_on_50k_articles(run, app, asgi_get, re
         fill_large(db, big, sparse)
         if read == "nothing":
             db.execute("UPDATE item_state SET read_at = NULL")
-        # The newest 300 published today, for Today, the others a year earlier,
-        # in the same order.
-        db.execute(
-            "UPDATE items SET listed_at = CASE WHEN id > :day THEN :now"
-            " ELSE strftime('%Y-%m-%dT%H:%M:%SZ', listed_at, '-1 year') END",
-            {"day": LARGE - 300, "now": db_time(datetime.now(UTC))},
-        )
         status = {}
 
         async def request(n):

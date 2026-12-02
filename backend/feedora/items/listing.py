@@ -18,19 +18,16 @@ import json
 import math
 import sqlite3
 from dataclasses import dataclass
-from datetime import datetime, time
+from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from typing import Annotated, Literal
-from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Path, Query, Request
 from pydantic import BaseModel
 
 from feedora.auth.sessions import Session, require_session
-from feedora.core.config import Config
 from feedora.core.db import db_time
 from feedora.core.problems import Problem
-from feedora.core.settings import app_time_zone
 from feedora.items.query import parse
 
 router = APIRouter()
@@ -70,7 +67,7 @@ def score_join(i: str = "i", sc: str = "sc", kind: str = "LEFT JOIN") -> str:
 
 class View(StrEnum):
     STREAM = "stream"  # every article
-    TODAY = "today"  # the articles listed since midnight in the app time zone
+    TODAY = "today"  # the articles published in the last 24 hours
     SOURCE = "source"  # the articles of one source, given by `id`
     STARRED = "starred"  # starred articles, by star time
     PICKED = "picked"  # articles picked for the next digest, by pick time
@@ -107,11 +104,14 @@ class Scope:
         }
 
 
-def today_scope(zone: ZoneInfo, now: datetime) -> Scope:
-    """The Today view's scope at `now`: the articles listed (`listed_at`, the
-    date rows show) since midnight in `zone`, the app time zone."""
-    midnight = datetime.combine(now.astimezone(zone).date(), time(), zone)
-    return Scope(since=db_time(midnight))
+# How far back Today reaches.
+DAY = timedelta(hours=24)
+
+
+def today_scope(now: datetime) -> Scope:
+    """The Today view's scope at `now`: the articles whose row date (the
+    publisher's, never later than the arrival) is in the 24 hours before."""
+    return Scope(since=db_time(now - DAY))
 
 
 class ListOrder(StrEnum):
@@ -197,7 +197,6 @@ async def list_items(
         )
     return await request.app.state.db.reads.run(
         _view_page,
-        request.app.state.config,
         session.user_id,
         view,
         id,
@@ -209,7 +208,6 @@ async def list_items(
 
 def _view_page(
     db: sqlite3.Connection,
-    config: Config,
     user_id: int,
     view: View,
     view_id: int | None,
@@ -218,7 +216,7 @@ def _view_page(
     after: tuple[str | float, int] | None,
 ) -> ItemPage:
     """`list_items`' reads, on a read thread."""
-    scope = check_view(db, user_id, view, view_id, config)
+    scope = check_view(db, user_id, view, view_id)
     return find_page(db, user_id, view, scope, unread, order, after)
 
 
@@ -388,7 +386,6 @@ async def item_neighbors(
     its place in the view, whether or not the view lists it."""
     return await request.app.state.db.reads.run(
         _neighbors,
-        request.app.state.config,
         session.user_id,
         item_id,
         view,
@@ -400,7 +397,6 @@ async def item_neighbors(
 
 def _neighbors(
     db: sqlite3.Connection,
-    config: Config,
     user_id: int,
     item_id: int,
     view: View,
@@ -409,7 +405,7 @@ def _neighbors(
     order: ListOrder,
 ) -> Neighbors:
     """`item_neighbors`' reads, on a read thread."""
-    scope = check_view(db, user_id, view, view_id, config)
+    scope = check_view(db, user_id, view, view_id)
     if db.execute("SELECT 1 FROM items WHERE id = ?", (item_id,)).fetchone() is None:
         raise Problem(404, "not_found", "This article doesn't exist.")
     if order is ListOrder.TOP:
@@ -560,7 +556,10 @@ def view_sql(
             f" WHERE t.item_id = {i}.id AND t.topic_id = :topic)"
         )
     if scope.since is not None:
+        # listed_at bounds the scan; a publisher's date filled in later, which
+        # the row shows, may be older.
         where.append(f"{i}.listed_at >= :since")
+        where.append(f"coalesce({i}.published_at, {i}.listed_at) >= :since")
     if unread:
         where.append(f"{s}.read_at IS NULL")
     return key, item, join, where
@@ -655,9 +654,8 @@ def check_view(
     user_id: int,
     view: View,
     view_id: int | None,
-    config: Config,
 ) -> Scope:
-    """The scope of a view, Today's from midnight in the app time zone.
+    """The scope of a view, Today's from 24 hours ago.
     Refuses an id without the source, saved or topic view or the reverse, and a
     source or the user's saved search or topic that doesn't exist."""
     if (view in _WITH_ID) != (view_id is not None):
@@ -687,8 +685,7 @@ def check_view(
             raise Problem(404, "not_found", "This topic doesn't exist.")
         return Scope(topic=view_id)
     if view is View.TODAY:
-        zone = app_time_zone(db, config)
-        return today_scope(zone, datetime.now(zone))
+        return today_scope(datetime.now(UTC))
     return Scope()
 
 

@@ -1,10 +1,10 @@
-"""Today: the Stream's articles listed since midnight in the app time zone
-(items/listing.py), in its list, Mark all as read, the status and digests."""
+"""Today: the Stream's articles published in the last 24 hours, by the date
+rows show (items/listing.py), in its list, Mark all as read, the status and
+digests."""
 
 import asyncio
 import json
 from datetime import UTC, datetime, timedelta
-from zoneinfo import ZoneInfo
 
 import pytest
 from articles import add_item, add_source, set_state
@@ -12,9 +12,8 @@ from test_digests import post, set_up_model, writer
 
 from feedora.app import create_app
 from feedora.core.config import load_config
+from feedora.core.db import db_time
 from feedora.items.listing import encode_key, today_scope
-
-PARIS = ZoneInfo("Europe/Paris")
 
 
 @pytest.fixture
@@ -39,27 +38,29 @@ def run(app, sign_in):
     return run
 
 
-def midnight() -> datetime:
-    """Today's start in Paris, as the server finds it while the test runs."""
-    since = today_scope(PARIS, datetime.now(PARIS)).since
-    assert since is not None
-    return datetime.fromisoformat(since)
-
-
 def day(db):
-    """Articles that arrive now: two published today, one undated, one dated
-    tomorrow, one published just before midnight and one from a back catalog;
-    the first two in one story."""
-    now, start = datetime.now(UTC), midnight()
+    """Articles that arrive now: two published in the last 24 hours, one
+    undated, one dated tomorrow, one published 25 hours ago, one from a back
+    catalog and one dated three days back after it was stored; the first two
+    in one story."""
+    now = datetime.now(UTC)
+    start = now - timedelta(hours=24)
     source, other = add_source(db, "A"), add_source(db, "B")
     ids = {
-        "today": add_item(db, source, 1, now, published=start + timedelta(seconds=1)),
+        "today": add_item(db, source, 1, now, published=start + timedelta(hours=1)),
         "undated": add_item(db, source, 2, now),
         "future": add_item(db, source, 3, now, published=now + timedelta(days=1)),
-        "late": add_item(db, source, 4, now, published=start - timedelta(minutes=10)),
+        "late": add_item(db, source, 4, now, published=start - timedelta(hours=1)),
         "old": add_item(db, source, 5, now, published=start - timedelta(days=30)),
-        "also": add_item(db, other, 6, now, published=start + timedelta(seconds=2)),
+        "also": add_item(db, other, 6, now, published=start + timedelta(hours=2)),
+        "filled": add_item(db, source, 7, now),
     }
+    # Stored without a date, then dated three days back (another feed, or
+    # its page): its row shows that date.
+    db.execute(
+        "UPDATE items SET published_at = ? WHERE id = ?",
+        (db_time(now - timedelta(days=3)), ids["filled"]),
+    )
     db.execute(
         "UPDATE items SET cluster_id = ? WHERE id IN (?, ?)",
         (ids["today"], ids["today"], ids["also"]),
@@ -74,22 +75,9 @@ async def get(app, asgi_get, headers, path):
     return body
 
 
-def test_today_starts_at_midnight_in_the_app_time_zone():
-    def since(now):
-        return today_scope(PARIS, datetime.fromisoformat(now)).since
-
-    assert since("2026-12-01T10:00:00Z") == "2026-11-30T23:00:00Z"
-    # Already the next day in Paris.
-    assert since("2026-11-30T23:30:00Z") == "2026-11-30T23:00:00Z"
-    assert since("2026-11-30T22:59:59Z") == "2026-11-29T23:00:00Z"
-    # The day summer time starts: midnight was still at +01:00.
-    assert since("2026-03-29T12:00:00Z") == "2026-03-28T23:00:00Z"
-    assert (
-        today_scope(
-            ZoneInfo("Asia/Tokyo"), datetime.fromisoformat("2026-12-01T10:00:00Z")
-        ).since
-        == "2026-11-30T15:00:00Z"
-    )
+def test_today_reaches_24_hours_back():
+    now = datetime.fromisoformat("2026-12-02T10:00:00Z")
+    assert today_scope(now).since == "2026-12-01T10:00:00Z"
 
 
 def test_today_lists_the_articles_published_today_one_row_per_story(run, app, asgi_get):
@@ -103,14 +91,14 @@ def test_today_lists_the_articles_published_today_one_row_per_story(run, app, as
         return ids, every, unread, top, stream
 
     ids, every, unread, top, stream = run(body)
-    # Undated and future-dated articles count on the day they arrive; one
-    # published before midnight or long ago keeps its own day.
+    # Undated and future-dated articles count from when they arrive; one
+    # published 25 hours or days ago keeps its own date, as its row shows.
     shown = {ids["today"], ids["undated"], ids["future"]}
     assert {row["id"] for row in every["items"]} == shown
     assert {row["id"] for row in unread["items"]} == shown - {ids["undated"]}
     # Top shows a story by its best-ranked member, here the newest.
     assert {row["id"] for row in top["items"]} == shown - {ids["today"]} | {ids["also"]}
-    assert len(stream["items"]) == 5
+    assert len(stream["items"]) == 6
 
 
 def test_a_view_id_with_today_is_refused(run, app, asgi_get):
@@ -152,7 +140,7 @@ def test_mark_all_as_read_in_today_leaves_the_other_days(run, app, asgi_get):
 def test_the_status_counts_today_s_unread_and_new_rows(run, app, asgi_get):
     async def body(db, headers):
         source = add_source(db)
-        add_item(db, source, 0, datetime.now(UTC), published=midnight())
+        add_item(db, source, 0, datetime.now(UTC))
         first = await get(app, asgi_get, headers, "/api/status")
         ids = day(db)
         set_state(db, ids["undated"], read_at=datetime.now(UTC))
@@ -164,8 +152,8 @@ def test_the_status_counts_today_s_unread_and_new_rows(run, app, asgi_get):
     first, later = run(body)
     assert (first["unread"]["today"], first["unread"]["stream"]) == (1, 1)
     # A story counts once; a read article leaves Unread but is still new.
-    assert (later["unread"]["today"], later["unread"]["stream"]) == (3, 5)
-    assert (later["new"]["today"], later["new"]["stream"]) == (3, 5)
+    assert (later["unread"]["today"], later["unread"]["stream"]) == (3, 6)
+    assert (later["new"]["today"], later["new"]["stream"]) == (3, 6)
 
 
 def test_a_today_digest_takes_today_s_unread_articles(app, run, asgi_get):
