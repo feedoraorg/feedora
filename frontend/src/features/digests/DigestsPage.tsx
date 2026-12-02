@@ -54,6 +54,7 @@ import { sizeLabel } from "../summary/summary";
 import type { SummarySize } from "../summary/useSummarize";
 import { useTopics } from "../topics/topics";
 import { minutesLabel, stopWatching } from "./audio";
+import { coverage } from "./coverage";
 import { DigestAudio } from "./DigestAudio";
 import styles from "./Digests.module.css";
 import { DigestText } from "./DigestText";
@@ -655,27 +656,7 @@ function DigestForm({
 				) : found?.stories === 0 ? (
 					t("digests.none")
 				) : found ? (
-					[
-						// Picked takes read articles too (product §8).
-						plural(
-							choice.view === "picked"
-								? "digests.articles.covered"
-								: "digests.articles",
-							found.articles,
-						),
-						plural("digests.stories", found.stories),
-						found.headlines > 0 && plural("digests.headlines", found.headlines),
-						// Picked's left out stay picked (product §8).
-						found.left_out > 0 &&
-							plural(
-								choice.view === "picked"
-									? "digests.leftOut.picked"
-									: "digests.leftOut",
-								found.left_out,
-							),
-					]
-						.filter(Boolean)
-						.join(" · ")
+					coverage(found, choice.view === "picked", locale)
 				) : null}
 			</p>
 			{asking ? (

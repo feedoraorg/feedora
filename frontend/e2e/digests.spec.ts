@@ -198,7 +198,7 @@ function article(id: number): Item {
 	};
 }
 
-test("the dialog says how many stories were left out and what to do", async ({
+test("the dialog says how many stories it covers, how, and what to do with the rest", async ({
 	page,
 }) => {
 	await serve(page);
@@ -213,7 +213,7 @@ test("the dialog says how many stories were left out and what to do", async ({
 	await page.getByRole("button", { name: "New digest" }).click();
 	const form = page.getByRole("dialog", { name: "New digest" });
 	await expect(form.getByRole("status")).toHaveText(
-		"4 unread articles · 300 stories · 174 in brief · 100 left out: mark this digest as read, then write another",
+		"Covers 200 of 300 stories (4 unread articles): 26 with a section, 174 in brief. 100 left out: mark this digest as read, then write another.",
 	);
 });
 
@@ -227,7 +227,7 @@ test("a source's digest is written from Digests, read, marked read and deleted",
 	await form.getByRole("button", { name: /From/ }).click();
 	await page.getByRole("option", { name: "Le Monde" }).click();
 	await expect(form.getByRole("status")).toHaveText(
-		"4 unread articles · 3 stories",
+		"Covers 3 stories (4 unread articles).",
 	);
 	expect(sent.estimates.at(-1)).toBe("?view=source&id=1");
 	// Below one cent, the estimate beside the button is exact still.
@@ -410,7 +410,7 @@ test("New digest opens the dialog, which writes from the Stream", async ({
 	await digests.getByRole("button", { name: "New digest" }).click();
 	const form = page.getByRole("dialog", { name: "New digest" });
 	await expect(form.getByRole("status")).toHaveText(
-		"4 unread articles · 3 stories",
+		"Covers 3 stories (4 unread articles).",
 	);
 	await form.getByRole("button", { name: /Write digest/ }).click();
 	await expect(page).toHaveURL("/digests/5");
@@ -454,7 +454,7 @@ test("From offers saved searches, topics and sources under their headings", asyn
 	);
 	await page.getByRole("option", { name: "Climat" }).click();
 	await expect(form.getByRole("status")).toHaveText(
-		"4 unread articles · 3 stories",
+		"Covers 3 stories (4 unread articles).",
 	);
 	expect(sent.estimates.at(-1)).toBe("?view=topic&id=7");
 	await form.getByRole("button", { name: /Write digest/ }).click();
@@ -488,7 +488,9 @@ test("From offers Picked while it holds articles, and writes from it", async ({
 	await page.getByRole("option", { name: "Picked (2)" }).click();
 	await expect.poll(() => sent.estimates.at(-1)).toBe("?view=picked");
 	// Picked takes read articles too: its count doesn't say unread.
-	await expect(form.getByRole("status")).toHaveText("4 articles · 3 stories");
+	await expect(form.getByRole("status")).toHaveText(
+		"Covers 3 stories (4 articles).",
+	);
 	await form.getByRole("button", { name: /Write digest/ }).click();
 	await expect(page).toHaveURL("/digests/5");
 	expect(sent.writes).toEqual([{ view: "picked", id: null, confirmed: false }]);
@@ -505,7 +507,7 @@ test("From offers Today after the Stream, and writes from it", async ({
 	await page.getByRole("option", { name: "Today" }).click();
 	await expect.poll(() => sent.estimates.at(-1)).toBe("?view=today");
 	await expect(form.getByRole("status")).toHaveText(
-		"4 unread articles · 3 stories",
+		"Covers 3 stories (4 unread articles).",
 	);
 	await form.getByRole("button", { name: /Write digest/ }).click();
 	await expect(page).toHaveURL("/digests/5");
@@ -885,7 +887,7 @@ test("a remembered source that no longer exists falls back to the Stream", async
 		"Stream (all sources)",
 	);
 	await expect(form.getByRole("status")).toHaveText(
-		"4 unread articles · 3 stories",
+		"Covers 3 stories (4 unread articles).",
 	);
 	expect(sent.estimates.at(-1)).toBe("?view=stream");
 });
