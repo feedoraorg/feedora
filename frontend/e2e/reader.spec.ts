@@ -1275,7 +1275,8 @@ test("Back to the top shows in a long article scrolled back up, above the phone'
 	});
 	await scroll(3);
 	await expect(toTop).toBeHidden();
-	await scroll(2.6);
+	// Any scroll up past the first height shows it, far from the end too.
+	await scroll(1.6);
 	await expect(toTop).toBeVisible();
 	if (isMobile) {
 		// Clear of the bottom bar, which came back on the same scroll up.

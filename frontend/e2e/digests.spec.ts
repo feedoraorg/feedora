@@ -340,7 +340,8 @@ test("Back to the top shows in an open digest scrolled back up", async ({
 	});
 	await scroll(3);
 	await expect(toTop).toBeHidden();
-	await scroll(2.6);
+	// Any scroll up past the first height shows it, far from the end too.
+	await scroll(1.6);
 	await toTop.click();
 	await expect.poll(() => pane.evaluate((e) => e.scrollTop)).toBe(0);
 	await expect(title).toBeFocused();

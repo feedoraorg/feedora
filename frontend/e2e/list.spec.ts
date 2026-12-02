@@ -625,7 +625,7 @@ async function scrollList(page: Page, top: number) {
 	);
 }
 
-test("Back to the top shows on scrolling up far down, and moves to the title", async ({
+test("Back to the top shows on scrolling up, and moves to the title", async ({
 	page,
 }) => {
 	const rows = Array.from({ length: 150 }, (_, index) => row(index + 1));
@@ -637,8 +637,8 @@ test("Back to the top shows on scrolling up far down, and moves to the title", a
 	// Reading on, however far, it stays out of the way.
 	await scrollList(page, 3);
 	await expect(toTop).toBeHidden();
-	// Scrolling back up shows it.
-	await scrollList(page, 2.8);
+	// Scrolling back up shows it, past the first height.
+	await scrollList(page, 1.6);
 	await expect(toTop).toBeVisible();
 	await expectAccessibleInBothSchemes(page);
 	// Scrolling down again hides it.

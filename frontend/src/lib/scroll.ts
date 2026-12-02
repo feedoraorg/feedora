@@ -12,19 +12,15 @@ export function scrollToTop(pane: Element | null | undefined) {
 }
 
 /** Whether Back to the top shows after the pane scrolled by `delta` pixels
-    (positive: down) to `top`, given its own `height` and the `scrollHeight`
-    of what it holds (product §5): once it is more than two heights down and
-    scrolls up, until it scrolls down again or comes within one height of the
-    top. Never in a pane shorter than three heights. */
+    (positive: down) to `top`, given its own `height` (product §5): as soon
+    as it scrolls up past its first height, until it scrolls down again or
+    comes within one height of the top. */
 export function backToTopShown(
 	shown: boolean,
 	top: number,
 	delta: number,
 	height: number,
-	scrollHeight: number,
 ): boolean {
-	if (scrollHeight < 3 * height || top <= height) return false;
-	if (delta > SCROLL_SLOP) return false;
-	if (delta < -SCROLL_SLOP) return shown || top > 2 * height;
-	return shown;
+	if (top <= height || delta > SCROLL_SLOP) return false;
+	return delta < -SCROLL_SLOP || shown;
 }

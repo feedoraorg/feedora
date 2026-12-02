@@ -6,9 +6,9 @@ import { IconButton } from "./IconButton";
 import { ChevronUpIcon } from "./icons/icons";
 
 /** Back to the top (product §5), the last child of the pane it scrolls (a
-    list, an open digest or the reader): it shows at the pane's bottom end on
-    scrolling back up far down, and moves the focus to the pane's first
-    heading. */
+    list, an open digest or the reader): it shows at the pane's bottom end as
+    soon as the pane is scrolled back up, and moves the focus to the pane's
+    first heading. */
 export function BackToTop() {
 	const anchor = useRef<HTMLDivElement>(null);
 	const [isShown, setShown] = useState(false);
@@ -21,13 +21,7 @@ export function BackToTop() {
 		let shown = false;
 		const onScroll = () => {
 			const top = pane.scrollTop;
-			shown = backToTopShown(
-				shown,
-				top,
-				top - last,
-				pane.clientHeight,
-				pane.scrollHeight,
-			);
+			shown = backToTopShown(shown, top, top - last, pane.clientHeight);
 			if (Math.abs(top - last) > SCROLL_SLOP) last = top;
 			// Scrolled away by a key while focused: the focus goes where
 			// pressing it would have put it, not to the page.
