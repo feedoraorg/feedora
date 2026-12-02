@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to Feedora are listed here. Versions follow [Semantic Versioning](https://semver.org/).
+All notable changes to Feedora are listed here. Versions follow [Semantic Versioning](https://semver.org/). Changes not released yet have a note each in [`changes/`](changes/), until their release gathers them here.
 
 ## Unreleased
 
