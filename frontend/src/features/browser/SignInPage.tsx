@@ -4,12 +4,12 @@ import { goBack } from "../../app/router";
 import { ApiError } from "../../lib/api";
 import type { SigningIn } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
+import { useMediaQuery } from "../../lib/media";
 import { Button } from "../../ui/Button";
 import { Switch } from "../../ui/Switch";
 import { TextField } from "../../ui/TextField";
 import { showToast } from "../../ui/toasts";
 import { toSignIn } from "../auth/signIn";
-import { copyText } from "../reader/clipboard";
 import type { PageHeader } from "../settings/SettingsPage";
 import styles from "./SignInPage.module.css";
 import {
@@ -31,8 +31,6 @@ type State =
 	| { kind: "failed"; message: string };
 
 const TO_SETTINGS = { view: "settings", section: "sources" } as const;
-// How long Copy waits after what the window copied changes.
-const SETTLE_MS = 1000;
 
 /** `/sign-in?url=`: the signed-in browser's window on a site, for the person
     to sign in there, until Done or its 15 minutes. Without `url`, or when a
@@ -157,6 +155,7 @@ function OpenSignIn({
 	const [size, setSize] = useState<WindowSize>(() =>
 		matchMedia(NARROW).matches ? "actual" : "fit",
 	);
+	const scrolls = useMediaQuery(POINTER);
 	const left = timeLeft(signIn.expires_at, now);
 
 	useEffect(() => {
@@ -206,7 +205,9 @@ function OpenSignIn({
 				{t("signIn.actualSize")}
 			</Switch>
 			{size === "actual" && (
-				<p className={styles.help}>{t("signIn.sizeHelp")}</p>
+				<p className={styles.help}>
+					{t(scrolls ? "signIn.scrollHelp" : "signIn.sizeHelp")}
+				</p>
 			)}
 			{isCut ? (
 				<div className={styles.cut}>
@@ -224,12 +225,12 @@ function OpenSignIn({
 				<Screen
 					key={attempt}
 					size={size}
+					scrolls={scrolls}
 					onClosed={closed}
 					onLeave={() => bar.current?.querySelector("button")?.focus()}
 				/>
 			)}
-			<TypeBox />
-			<CopiedBox />
+			<Clipboard />
 		</>
 	);
 }
@@ -240,15 +241,23 @@ type WindowSize = "fit" | "actual";
     third of its size or less. */
 const NARROW = "(width < 40rem)";
 
+/** A mouse or a trackpad: Actual size then scrolls with scrollbars, and a
+    drag selects in the window. A touch screen drags the view instead, as
+    its touches all go to the window. */
+const POINTER = "(pointer: fine)";
+
 /** The browser's window, drawn by noVNC's client from the view relay: whole
     (Fit), or at its own size in a view that a drag moves (Actual size), with
     noVNC's own options. */
 function Screen({
 	size,
+	scrolls,
 	onClosed,
 	onLeave,
 }: {
 	size: WindowSize;
+	/** Actual size scrolls with scrollbars, rather than a drag. */
+	scrolls: boolean;
 	onClosed: () => void;
 	/** F6: the window takes every other key, Tab included. */
 	onLeave: () => void;
@@ -282,10 +291,11 @@ function Screen({
 		if (!client) return;
 		const isActual = size === "actual";
 		client.scaleViewport = !isActual;
-		client.clipViewport = isActual;
-		// A drag moves the view; a tap still clicks.
-		client.dragViewport = isActual;
-	}, [size]);
+		// With a mouse, noVNC's own box scrolls, with scrollbars; by touch, a
+		// drag moves the view, a tap still clicks.
+		client.clipViewport = isActual && !scrolls;
+		client.dragViewport = isActual && !scrolls;
+	}, [size, scrolls]);
 
 	return (
 		<>
@@ -310,13 +320,28 @@ function Screen({
 	);
 }
 
-/** What is typed or pasted here goes where the browser's window has its
-    focus: a page's field, through the browser itself so any character does,
-    or the address bar. A phone's keyboard doesn't reach the window, and the
-    window's Ctrl+V pastes the browser's own clipboard, not the device's. */
-function TypeBox() {
+/** Below the window, one row: what is typed or pasted goes where the
+    window's focus is (Send), and Copy from window puts what is selected
+    there in the device's clipboard in one press (a phone's keyboard doesn't
+    reach the window, and the window's Ctrl+V pastes the browser's own
+    clipboard, not the device's). Where the device's clipboard can't be
+    written (plain http), the text shows to copy by hand. */
+function Clipboard() {
 	const [text, setText] = useState("");
 	const [isSending, setSending] = useState(false);
+	const [isCopying, setCopying] = useState(false);
+	const [byHand, setByHand] = useState<string | null>(null);
+	// Selected as it shows, to copy at once.
+	const byHandBox = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
+	useEffect(() => {
+		if (byHand !== null) byHandBox.current?.select();
+	}, [byHand]);
+	const failed = (failure: unknown) => {
+		toSignIn(failure);
+		showToast(
+			failure instanceof ApiError ? failure.message : t("error.unknown"),
+		);
+	};
 	const send = async (event?: FormEvent) => {
 		event?.preventDefault();
 		if (text === "" || isSending) return;
@@ -325,78 +350,84 @@ function TypeBox() {
 			await typeText(text);
 			setText("");
 		} catch (failure) {
-			toSignIn(failure);
-			showToast(
-				failure instanceof ApiError ? failure.message : t("error.unknown"),
-			);
+			failed(failure);
 		} finally {
 			setSending(false);
 		}
 	};
-	return (
-		<form className={styles.type} onSubmit={send}>
-			<TextField
-				label={t("signIn.type")}
-				value={text}
-				onChange={setText}
-				autoComplete="off"
-				autoCorrect="off"
-				spellCheck="false"
-			/>
-			<Button type="submit" isDisabled={text === ""} isPending={isSending}>
-				{t("signIn.send")}
-			</Button>
-			<p className={styles.help}>{t("signIn.typeHelp")}</p>
-		</form>
-	);
-}
-
-/** What the window copied (Ctrl+C), read from the browser when asked, with
-    Copy to put it in the device's clipboard. The field can be selected too,
-    where Copy needs https. Copy waits a moment after each change, so a press
-    meant for the text shown never copies another. */
-function CopiedBox() {
-	const [text, setText] = useState<string | null>(null);
-	const [isGetting, setGetting] = useState(false);
-	// The text that has stayed unchanged for SETTLE_MS.
-	const [settled, setSettled] = useState<string | null>(null);
-	useEffect(() => {
-		const timer = setTimeout(() => setSettled(text), SETTLE_MS);
-		return () => clearTimeout(timer);
-	}, [text]);
-	const get = async () => {
-		setGetting(true);
+	const copy = async () => {
+		setCopying(true);
+		setByHand(null);
+		const copied = copiedText();
 		try {
-			setText(await copiedText());
+			const isWritten = await toDeviceClipboard(copied);
+			const text = await copied;
+			if (text === "") showToast(t("signIn.nothingCopied"));
+			else if (isWritten) showToast(t("signIn.copiedHere"));
+			else setByHand(text);
 		} catch (failure) {
-			toSignIn(failure);
-			showToast(
-				failure instanceof ApiError ? failure.message : t("error.unknown"),
-			);
+			failed(failure);
 		} finally {
-			setGetting(false);
+			setCopying(false);
 		}
 	};
 	return (
-		<div className={`${styles.type} ${styles.copied}`}>
-			<TextField
-				label={t("signIn.copied")}
-				value={text ?? ""}
-				isReadOnly
-				isMultiline
-			/>
-			<div className={styles.actions}>
-				<Button onPress={get} isPending={isGetting}>
-					{t("signIn.getCopied")}
+		<div className={styles.clipboard}>
+			<form className={styles.type} onSubmit={send}>
+				<TextField
+					label={t("signIn.type")}
+					value={text}
+					onChange={setText}
+					autoComplete="off"
+					autoCorrect="off"
+					spellCheck="false"
+				/>
+				<Button type="submit" isDisabled={text === ""} isPending={isSending}>
+					{t("signIn.send")}
 				</Button>
-				<Button
-					isDisabled={!text || settled !== text}
-					onPress={() => text && copyText(text, t("reader.copied"))}
-				>
-					{t("reader.copy")}
+				<Button onPress={copy} isPending={isCopying}>
+					{t("signIn.copyFromWindow")}
 				</Button>
-			</div>
-			<p className={styles.help}>{t("signIn.copiedHelp")}</p>
+			</form>
+			<p className={styles.help}>{t("signIn.clipboardHelp")}</p>
+			{byHand !== null && (
+				<TextField
+					label={t("signIn.copied")}
+					value={byHand}
+					isReadOnly
+					isMultiline
+					boxRef={byHandBox}
+				/>
+			)}
 		</div>
 	);
+}
+
+/** Writes `text`, once it comes, to the device's clipboard. A ClipboardItem
+    holds the promise itself, so Safari keeps the press's permission while
+    the window's text is asked for. Resolves to whether it was written:
+    never without https (or localhost), nor an empty text. */
+async function toDeviceClipboard(text: Promise<string>): Promise<boolean> {
+	const blob = text.then((value) => {
+		if (value === "") throw new Error("nothing copied");
+		return new Blob([value], { type: "text/plain" });
+	});
+	// Its failure is the request's own, or nothing copied: told by the caller.
+	blob.catch(() => {});
+	try {
+		if (!navigator.clipboard) return false;
+		if (typeof ClipboardItem === "function" && navigator.clipboard.write) {
+			await navigator.clipboard.write([
+				new ClipboardItem({ "text/plain": blob }),
+			]);
+		} else {
+			const value = await text;
+			// Nothing copied leaves the device's clipboard as it was.
+			if (value === "") return false;
+			await navigator.clipboard.writeText(value);
+		}
+		return true;
+	} catch {
+		return false;
+	}
 }

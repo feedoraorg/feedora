@@ -268,8 +268,29 @@ test("Actual size draws the window at its own size, or whole", async ({
 	// On at first on a phone; its label pressed as a person does.
 	if (!isMobile) await page.getByText("Actual size", { exact: true }).click();
 	await expect(actualSize).toBeChecked();
-	await expect(page.getByText(/^Drag to move the view/)).toBeVisible();
 	await expect.poll(scale).toBeCloseTo(1, 2);
+	// noVNC's own box, around the canvas.
+	const view = canvas.locator("..");
+	const scrolls = () =>
+		view.evaluate(
+			(element) =>
+				element.scrollWidth > element.clientWidth &&
+				element.scrollHeight > element.clientHeight,
+		);
+	if (isMobile) {
+		// A touch screen drags the view: its touches all go to the window.
+		await expect(page.getByText(/^Drag to move the view/)).toBeVisible();
+		expect(await scrolls()).toBe(false);
+	} else {
+		// A mouse scrolls it, with scrollbars, and a drag selects in it.
+		await expect(page.getByText(/^Scroll the view/)).toBeVisible();
+		await page.setViewportSize({ width: 1000, height: 700 });
+		await expect.poll(scrolls).toBe(true);
+		await view.evaluate((element) => element.scrollTo(200, 100));
+		expect(await view.evaluate((e) => [e.scrollLeft, e.scrollTop])).toEqual([
+			200, 100,
+		]);
+	}
 	await expectAccessibleInBothSchemes(page, {
 		screenshot: isMobile ? "sign-in-actual-phone" : "sign-in-actual-desktop",
 	});
@@ -277,6 +298,7 @@ test("Actual size draws the window at its own size, or whole", async ({
 	await page.getByText("Actual size", { exact: true }).click();
 	await expect(actualSize).not.toBeChecked();
 	await expect(page.getByText(/^Drag to move the view/)).toHaveCount(0);
+	await expect(page.getByText(/^Scroll the view/)).toHaveCount(0);
 	// Whole: the 1,280 pixels in the view's width, the border aside.
 	const width = ((await screen.boundingBox())?.width ?? 0) - 2;
 	await expect.poll(scale).toBeCloseTo(width / 1280, 2);
@@ -319,7 +341,7 @@ test("a window closed meanwhile keeps what was typed", async ({ page }) => {
 	await expect(type).toHaveValue("secret");
 });
 
-test("what the window copied shows when asked, and Copy puts it in the clipboard", async ({
+test("Copy from window puts what the window copied in the device's clipboard", async ({
 	page,
 	context,
 	isMobile,
@@ -328,30 +350,59 @@ test("what the window copied shows when asked, and Copy puts it in the clipboard
 	const served = await serve(page);
 	await page.goto("/sign-in?url=reddit.com");
 	await expect(page.getByRole("application").locator("canvas")).toBeVisible();
-	const copied = page.getByRole("textbox", { name: "Copied in the window" });
-	const copy = page.getByRole("button", { name: "Copy", exact: true });
-	await expect(copied).toHaveValue("");
-	await expect(copied).toHaveAttribute("readonly");
-	await expect(copy).toBeDisabled();
+	const copy = page.getByRole("button", { name: "Copy from window" });
+	// One row: the field, Send and Copy from window.
+	const field = await page
+		.getByRole("textbox", { name: "Type or paste" })
+		.boundingBox();
+	const button = await copy.boundingBox();
+	if (!isMobile && field && button) {
+		expect(button.y).toBeLessThan(field.y + field.height);
+		expect(field.y).toBeLessThan(button.y + button.height);
+	}
 
 	// Never put in the device's clipboard by itself.
 	await page.evaluate(() => navigator.clipboard.writeText("before"));
-	served.clipboard = "l’œuvre — 中文 😀";
-	await page.getByRole("button", { name: "Get copied text" }).click();
-	await expect(copied).toHaveValue("l’œuvre — 中文 😀");
-	await copied.scrollIntoViewIfNeeded();
-	await expectAccessibleInBothSchemes(page, {
-		screenshot: isMobile ? "sign-in-copied-phone" : "sign-in-copied-desktop",
-	});
+	await copy.click();
+	await expect(
+		page.getByText("Nothing is selected or copied in the window."),
+	).toBeVisible();
 	expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
 		"before",
 	);
 
+	served.clipboard = "l’œuvre — 中文 😀";
 	await copy.click();
-	await expect(page.getByText("Copied", { exact: true })).toBeVisible();
+	await expect(page.getByText("Copied to this device")).toBeVisible();
 	expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
 		"l’œuvre — 中文 😀",
 	);
+	// The text shows only when it can't be put there.
+	await expect(
+		page.getByRole("textbox", { name: "Copied in the window" }),
+	).toHaveCount(0);
+	await copy.scrollIntoViewIfNeeded();
+	await expectAccessibleInBothSchemes(page, {
+		screenshot: isMobile ? "sign-in-copied-phone" : "sign-in-copied-desktop",
+	});
+});
+
+test("a device clipboard that can't be written shows the text to copy by hand", async ({
+	page,
+}) => {
+	const served = await serve(page);
+	served.clipboard = "482913\nsecond line";
+	await page.addInitScript(() => {
+		Object.defineProperty(navigator, "clipboard", { value: undefined });
+	});
+	await page.goto("/sign-in?url=reddit.com");
+	await expect(page.getByRole("application").locator("canvas")).toBeVisible();
+	await page.getByRole("button", { name: "Copy from window" }).click();
+	const copied = page.getByRole("textbox", { name: "Copied in the window" });
+	await expect(copied).toHaveValue("482913\nsecond line");
+	await expect(copied).toHaveAttribute("readonly");
+	// Selected, to copy at once.
+	await expect(copied).toBeFocused();
 });
 
 test("a sign-in already open shows again, without opening another", async ({

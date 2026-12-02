@@ -1,0 +1,3 @@
+### Changed
+
+- **Sign in is simpler to move around and to copy from:** with a mouse or a trackpad, **Actual size** shows the window with scrollbars, and a drag selects text in it as in any browser (on a touch screen a drag still moves the view). Below the window, one row holds **Type or paste**, **Send** and **Copy from window**, which puts what is selected or copied in the window in this device's clipboard in one press, replacing Get copied text, the Copied in the window box and its Copy. The text shows to copy by hand only where the device's clipboard can't be written (Feedora on plain http).
