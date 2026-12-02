@@ -2,7 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { onRequestError } from "../app/queryClient";
 import { ApiError } from "./api";
 import { t } from "./i18n";
-import { fetchStream, streamError } from "./stream";
+import { fetchStream, type StreamEvent, streamError } from "./stream";
 
 /** An answer being written, or one that failed. `step` is what the server
     said it is doing before the model writes, such as `fetching` a
@@ -27,6 +27,13 @@ type Options = {
 	    one (a big discussion summary). */
 	onConfirm?: (data: unknown) => void;
 	onEnd?: (end: StreamEnd) => void;
+	/** A digest the server goes on writing: when its connection is lost
+	    once its text came, it is followed again at `path` (GET) each time
+	    `wait` (`./rejoin`) resolves true; it never rejects. */
+	rejoin?: {
+		path: string;
+		wait: (tried: number, signal: AbortSignal) => Promise<boolean>;
+	};
 };
 
 /** A streamed AI answer that no component owns: its text is shown at most
@@ -72,60 +79,82 @@ export function createChatStream(): ChatStream {
 			frame = 0;
 			setRun({ status: "streaming", text: written + draft, step });
 		};
-		fetchStream(
-			path,
-			({ event, data }) => {
+		// Followed again: its events come from the first, in place of the
+		// text shown meanwhile.
+		let replaying = false;
+		const onEvent = ({ event, data }: StreamEvent) => {
+			if (replaying) {
+				replaying = false;
+				written = draft = "";
+			}
+			if (event === "delta" || event === "draft") {
+				const { keep, text } = data as { keep?: number; text: string };
+				// A `delta` ends the draft; a `draft` keeps its first `keep`.
 				if (event === "delta") {
-					written += (data as { text: string }).text;
+					written += text;
 					draft = "";
-					frame ||= requestAnimationFrame(show);
-				} else if (event === "draft") {
-					const { keep, text } = data as { keep: number; text: string };
-					draft = draft.slice(0, keep) + text;
-					frame ||= requestAnimationFrame(show);
-				} else if (event === "step") {
-					step = (data as { step?: string }).step;
-					cancelAnimationFrame(frame);
-					show();
-				} else if (event === "done") {
-					isDone = true;
-					options.onDone(data);
-				} else if (event === "confirm") {
-					isDone = true;
-					options.onConfirm?.(data);
-				} else if (event === "error") {
-					failed = streamError(data);
-				}
-			},
-			controller.signal,
-			options.body,
-			options.method,
-		)
-			.then(
-				() => {
-					// The connection ended before the answer did.
-					if (!isDone) failed ??= streamError({ code: "network_error" });
-				},
-				(error) => {
-					// Stored already: only the end of the connection was lost.
-					if (isDone) return;
-					failed =
-						error instanceof ApiError
-							? error
-							: new ApiError(0, "unknown", t("error.unknown"));
-				},
-			)
-			.finally(() => {
+				} else draft = draft.slice(0, keep) + text;
+				frame ||= requestAnimationFrame(show);
+			} else if (event === "step") {
+				step = (data as { step?: string }).step;
 				cancelAnimationFrame(frame);
-				if (controller.signal.aborted) return;
-				current = null;
-				setRun(failed ? { status: "failed", error: failed } : null);
-				options.onEnd?.({
-					status: failed ? "failed" : "done",
-					text: written,
-				});
-				if (failed) onRequestError(failed);
+				show();
+			} else if (event === "done") {
+				isDone = true;
+				options.onDone(data);
+			} else if (event === "confirm") {
+				isDone = true;
+				options.onConfirm?.(data);
+			} else if (event === "error") {
+				failed = streamError(data);
+			}
+		};
+		const { signal } = controller;
+		const follow = async (
+			path: string,
+			method: Options["method"],
+			body: unknown,
+			tried: number,
+		): Promise<void> => {
+			try {
+				await fetchStream(path, onEvent, signal, body, method);
+				// The connection ended before the answer did.
+				if (!isDone) failed ??= streamError({ code: "network_error" });
+			} catch (error) {
+				// Stored already: only the end of the connection was lost.
+				if (isDone) return;
+				// An `error` event's problem stays, however the connection
+				// ended.
+				failed ??=
+					error instanceof ApiError
+						? error
+						: new ApiError(0, "unknown", t("error.unknown"));
+			}
+			// Lost once its job's text came: followed again, that text shown
+			// meanwhile.
+			const { rejoin } = options;
+			if (
+				written + draft &&
+				failed?.code === "network_error" &&
+				rejoin &&
+				(await rejoin.wait(tried, signal))
+			) {
+				failed = null;
+				replaying = true;
+				return follow(rejoin.path, "GET", undefined, tried + 1);
+			}
+		};
+		follow(path, options.method, options.body, 0).finally(() => {
+			cancelAnimationFrame(frame);
+			if (signal.aborted) return;
+			current = null;
+			setRun(failed ? { status: "failed", error: failed } : null);
+			options.onEnd?.({
+				status: failed ? "failed" : "done",
+				text: written,
 			});
+			if (failed) onRequestError(failed);
+		});
 	};
 
 	const abort = () => {

@@ -700,6 +700,39 @@ test("a digest being written is followed again after a reload", async ({
 	expect(joins).toBe(1);
 });
 
+test("a digest whose connection is lost is followed until Feedora answers", async ({
+	page,
+}) => {
+	await serve(page);
+	// Its stream ends before it does, as a phone put to sleep loses it.
+	const text = stream(DIGEST);
+	await page.route("/api/digests", (route) =>
+		route.request().method() === "POST"
+			? route.fulfill({
+					contentType: "text/event-stream",
+					body: text.slice(0, text.indexOf("\n\n") + 2),
+				})
+			: route.fallback(),
+	);
+	// Back from the background, the network isn't there at first.
+	let joins = 0;
+	await page.route("/api/digests/writing", (route) => {
+		joins += 1;
+		if (joins === 1) return route.abort("internetdisconnected");
+		return route.fulfill({ contentType: "text/event-stream", body: text });
+	});
+	await page.goto("/digests");
+	await page.getByRole("button", { name: "New digest" }).click();
+	await page
+		.getByRole("dialog", { name: "New digest" })
+		.getByRole("button", { name: /Write digest/ })
+		.click();
+	await expect(page).toHaveURL("/digests/5");
+	await expect(page.getByRole("article", { name: "Le Monde" })).toBeVisible();
+	expect(joins).toBe(2);
+	await expect(page.getByText("Feedora can't be reached")).toHaveCount(0);
+});
+
 test("a digest gone with a restart says so", async ({ page }) => {
 	await serve(page);
 	await page.route(isStatus, (route) =>

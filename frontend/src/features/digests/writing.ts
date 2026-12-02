@@ -4,6 +4,7 @@ import { navigate } from "../../app/router";
 import { api } from "../../lib/api";
 import type { Digest, DigestRow } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
+import { rejoinWait } from "../../lib/rejoin";
 import { createChatStream, useStream } from "../../lib/useChatStream";
 import { showToast } from "../../ui/toasts";
 import { ITEM_KEY, ITEMS_KEY } from "../list/items";
@@ -82,16 +83,8 @@ export function joinWriting(choice: FormChoice) {
 	follow(choice, "/api/digests/writing", { method: "GET" });
 }
 
-// The connection lost once while following: joined again, and again only
-// once it has shown text.
-let rejoined = false;
 // Stop on its way to the server, which may still say it writes.
 let stopping: Promise<unknown> | null = null;
-
-stream.subscribe(() => {
-	const run = stream.run();
-	if (run?.status === "streaming" && run.text !== "") rejoined = false;
-});
 
 function follow(
 	choice: FormChoice,
@@ -104,6 +97,9 @@ function follow(
 ) {
 	stream.start(path, {
 		...options,
+		// A phone put to sleep, a connection lost: the server writes on, and
+		// the stream follows it again until Feedora answers.
+		rejoin: { path: "/api/digests/writing", wait: rejoinWait },
 		onDone: (data) => {
 			const { digest } = data as { digest: Digest };
 			queryClient.setQueryData(digestKey(digest.id), digest);
@@ -136,15 +132,7 @@ function follow(
 			if (status !== "failed") return;
 			const run = stream.run();
 			const code = run?.status === "failed" ? run.error.code : null;
-			if (writing && code === "network_error" && !rejoined) {
-				// A phone put to sleep, a connection lost: the server writes on.
-				rejoined = true;
-				stream.clear();
-				joinWriting(choice);
-			} else if (
-				writing &&
-				(code === "not_found" || code === "digest_stopped")
-			) {
+			if (writing && (code === "not_found" || code === "digest_stopped")) {
 				// Gone with a restart, or stopped on another device.
 				setWriting(null);
 				stream.clear();
