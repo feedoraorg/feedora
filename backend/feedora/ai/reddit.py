@@ -4,19 +4,23 @@ through the signed-in browser, signed in to Reddit.
 Signed out, Reddit refuses its old site and its thread data, and its new site
 shows only a big thread's first comments, so a thread is read as its JSON in
 the browser, signed in: up to 500 comments, the most Reddit gives on one page.
+A post alone, for Saved pages, is public: signed out, it is read from its
+thread's page, unless it is over 18.
 """
 
 import json
 import re
+from collections.abc import Awaitable, Callable
 from typing import Any, Literal
 from urllib.parse import urlsplit
 
-from lxml.html import HtmlElement, fromstring
+# `etree` through `lxml.html`: the type checker can't read the compiled module.
+from lxml.html import HtmlElement, etree, fromstring, tostring
 
 from feedora.ai.threads import POST, Comment, Reach, Site, unreachable
 from feedora.browser.pages import read_page
 from feedora.browser.webdriver import Availability, BrowserError
-from feedora.core.http import FetchError
+from feedora.core.http import Fetched, FetchError
 from feedora.core.problems import Problem
 from feedora.core.threads import on_parsing_thread
 from feedora.items.storage import Entry, one_line
@@ -38,6 +42,8 @@ SHORT_HOST = "redd.it"
 _THREAD_PATH = re.compile(r"/(?:(?:r|user)/[^/]+/)?comments(?:/([^/]*))?(?:/.*)?")
 _POST_ID = re.compile(r"[0-9a-z]{1,13}", re.ASCII)
 THREAD = "https://www.reddit.com/comments/{post}/.json?limit=500&raw_json=1"
+# The thread's page, which shows its post to anyone signed out.
+PAGE = "https://www.reddit.com/comments/{post}/"
 # A sign-in or a source's fetch holds the browser for a while; a reader who
 # asked waits this long at most.
 MAX_WAIT = 30.0
@@ -93,40 +99,28 @@ async def fetch(reach: Reach, site: Site, post_id: str) -> list[Comment] | None:
 
 async def post(reach: Reach, site: Site, post_id: str) -> Entry | None:
     """The post as a feed entry: the page it links to, else its own text, with
-    its comments as its discussion."""
-    answer = await _answer(reach, site, post_id)
+    its comments as its discussion. Signed out, from its page."""
+    try:
+        answer = await _answer(reach, site, post_id)
+    except Problem as error:
+        if error.code != "discussion_needs_sign_in":
+            raise
+        page = await _browsed(reach, site, PAGE.format(post=post_id), _posts)
+        read = await on_parsing_thread(page_entry, page.body, page.url, post_id)
+        if read == "signed out":
+            raise
+        if read is None:
+            raise unreachable(site) from error
+        return read
     return None if answer is None else post_entry(answer)
 
 
 async def _answer(reach: Reach, site: Site, post_id: str) -> list[Any] | None:
     """The thread's JSON, the post's listing and its comments', as the
     browser shows it; None when Reddit has no such post."""
-    if reach.browser.availability is not Availability.READY:
-        raise Problem(
-            503,
-            "browser_unreachable",
-            f"{site.name} discussions are read through the signed-in browser,"
-            " which isn't reachable.",
-        )
-    try:
-        page = await read_page(
-            reach.browser,
-            reach.writer,
-            THREAD.format(post=post_id),
-            _shown,
-            max_wait=MAX_WAIT,
-            served_whole=True,
-        )
-    except BrowserError as error:
-        if error.code == "busy":
-            raise Problem(
-                409, "browser_busy", "The signed-in browser is busy: try again."
-            ) from error
-        raise Problem(
-            503, "browser_unreachable", "The signed-in browser didn't answer."
-        ) from error
-    except FetchError as error:
-        raise unreachable(site) from error
+    page = await _browsed(
+        reach, site, THREAD.format(post=post_id), _shown, served_whole=True
+    )
     read = await on_parsing_thread(_read, page.body, page.url)
     if read == "signed out":
         raise Problem(
@@ -148,6 +142,42 @@ async def _answer(reach: Reach, site: Site, post_id: str) -> list[Any] | None:
     return read
 
 
+async def _browsed(
+    reach: Reach,
+    site: Site,
+    url: str,
+    counts: Callable[[bytes], Awaitable[int]],
+    served_whole: bool = False,
+) -> Fetched:
+    """The page at `url` as the browser shows it. Raises Problem."""
+    if reach.browser.availability is not Availability.READY:
+        raise Problem(
+            503,
+            "browser_unreachable",
+            f"{site.name} discussions are read through the signed-in browser,"
+            " which isn't reachable.",
+        )
+    try:
+        return await read_page(
+            reach.browser,
+            reach.writer,
+            url,
+            counts,
+            max_wait=MAX_WAIT,
+            served_whole=served_whole,
+        )
+    except BrowserError as error:
+        if error.code == "busy":
+            raise Problem(
+                409, "browser_busy", "The signed-in browser is busy: try again."
+            ) from error
+        raise Problem(
+            503, "browser_unreachable", "The signed-in browser didn't answer."
+        ) from error
+    except FetchError as error:
+        raise unreachable(site) from error
+
+
 async def _shown(body: bytes) -> int:
     """1 once the page shows the thread's JSON, or a page that says why not:
     Reddit serves either whole, never built by script."""
@@ -159,11 +189,8 @@ def _read(
 ) -> list[Any] | dict[str, Any] | Literal["signed out", "blocked"] | None:
     """The JSON Chromium shows in the page's `<pre>`, else "signed out" for
     Reddit's block or login page, else None."""
-    try:
-        tree = fromstring(body)
-    except ValueError:  # an empty page, lxml's ParserError
-        return None
-    if not isinstance(tree, HtmlElement):
+    tree = _tree(body)
+    if tree is None:
         return None
     pre = next(tree.iter("pre"), None)
     if pre is not None:
@@ -290,3 +317,71 @@ def post_entry(answer: list[Any]) -> Entry | None:
         content=None if is_link or not text.strip() else text,
         comments_url=discussion,
     )
+
+
+async def _posts(body: bytes) -> int:
+    """How many posts the page as shown so far holds, 1 for a page that says
+    why it holds none (Reddit's block page), which won't change."""
+    return await on_parsing_thread(_count_posts, body)
+
+
+def _count_posts(body: bytes) -> int:
+    tree = _tree(body)
+    if tree is None:
+        return 0
+    posts = sum(1 for _ in tree.iter("shreddit-post"))
+    return posts or int(_read(body, "") in ("signed out", "blocked"))
+
+
+def page_entry(
+    body: bytes, url: str, post_id: str
+) -> Entry | Literal["signed out"] | None:
+    """The post `post_id` as its thread's page shows it signed out, as the feed
+    entry `post_entry` gives; "signed out" for a post over 18, which Reddit
+    blurs, or a login or block page; None for any other page."""
+    tree = _tree(body)
+    if tree is None:
+        return None
+    post = next(
+        (p for p in tree.iter("shreddit-post") if p.get("id") == f"t3_{post_id}"),
+        None,
+    )
+    if post is None:
+        return "signed out" if _read(body, url) == "signed out" else None
+    if post.get("nsfw") is not None or any(
+        a.tag == "shreddit-blurred-container" for a in post.iterancestors()
+    ):
+        return "signed out"
+    title = one_line(post.get("post-title") or "")
+    permalink = post.get("permalink") or ""
+    if not title or not permalink.startswith("/"):
+        return None
+    discussion = f"https://www.reddit.com{permalink}"
+    link = post.get("content-href") or ""
+    is_link = is_web(link) and not _on_reddit(link)
+    body_html = next(
+        (
+            (element.text or "")
+            + "".join(tostring(child, encoding="unicode") for child in element)
+            for element in post.iter()
+            if element.get("property") == "schema:articleBody"
+        ),
+        "",
+    )
+    author = post.get("author") or ""
+    return Entry(
+        guid=post_id,
+        url=link if is_link else discussion,
+        title=title[:MAX_TITLE],
+        author=author if author and author not in _GONE else None,
+        content=None if is_link or not body_html.strip() else body_html,
+        comments_url=discussion,
+    )
+
+
+def _tree(body: bytes) -> HtmlElement | None:
+    try:
+        tree = fromstring(body)
+    except (ValueError, etree.ParserError):  # an empty page
+        return None
+    return tree if isinstance(tree, HtmlElement) else None

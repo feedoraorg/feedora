@@ -4,6 +4,7 @@ saved from a pasted link."""
 
 import html
 import json
+from pathlib import Path
 
 import httpx2
 import pytest
@@ -255,21 +256,6 @@ def test_a_pasted_reddit_link_saves_the_page_its_post_shares(app, run, asgi_get)
     assert rows == [(SHARED, POST_URL)]
 
 
-def test_a_pasted_reddit_link_signed_out_says_to_sign_in(app, run, asgi_get):
-    async def body(db, headers):
-        with_browser(app, driver_showing(BLOCKED))
-        reply = await asgi_get(
-            app,
-            "/api/pages",
-            {**headers, "content-type": "application/json"},
-            method="POST",
-            content=json.dumps({"url": POST_URL}).encode(),
-        )
-        return reply.status, json.loads(reply.body)["code"]
-
-    assert run(body) == (409, "discussion_needs_sign_in")
-
-
 PROVE = "<html><body><h1>Prove your humanity</h1><p>Check the box.</p></body></html>"
 LOGIN = (
     "<html><body><form><input name='u'><input type='password' name='p'>"
@@ -400,3 +386,122 @@ def test_saving_a_post_known_without_text_gives_it_the_posts_text(
 
     assert known and same
     assert stored_from == content_from and kept in decompress(text)
+
+
+FIXTURES = Path(__file__).parent / "fixtures" / "reddit"
+# Thread pages as Reddit serves them signed out, trimmed to the post.
+TEXT_POST = (FIXTURES / "text-post.html").read_bytes()
+LINK_POST = (FIXTURES / "link-post.html").read_bytes()
+TEXT_THREAD = (
+    "https://www.reddit.com/r/selfhosted/comments/1y9xuvx/"
+    "need_help_with_getting_jellyfin_up_and_running_on/"
+)
+
+
+def test_a_text_post_s_page_gives_its_text_signed_out():
+    entry = reddit.page_entry(TEXT_POST, reddit.PAGE.format(post="1y9xuvx"), "1y9xuvx")
+
+    assert not isinstance(entry, str) and entry is not None
+    assert (entry.guid, entry.url, entry.comments_url) == (
+        "1y9xuvx",
+        TEXT_THREAD,
+        TEXT_THREAD,
+    )
+    assert entry.title.startswith("Need help with getting Jellyfin")
+    assert entry.author == "poster"
+    assert entry.content is not None
+    assert "easiest to <em>set up</em>" in entry.content
+    assert entry.content.startswith("<p>I tried")
+
+
+def test_a_link_post_s_page_gives_the_page_it_shares():
+    entry = reddit.page_entry(LINK_POST, reddit.PAGE.format(post="1xwyhpm"), "1xwyhpm")
+
+    assert not isinstance(entry, str) and entry is not None
+    assert entry.url == "https://py-code.org/blog/removed-stdlib-modules-pypi/"
+    assert entry.comments_url is not None
+    assert entry.comments_url.startswith(
+        "https://www.reddit.com/r/programming/comments/1xwyhpm/"
+    )
+    assert entry.content is None
+
+
+def over_18(page: bytes, how: str) -> bytes:
+    if how == "marked":
+        return page.replace(b"<shreddit-post ", b"<shreddit-post nsfw ", 1)
+    return page.replace(
+        b"<main>", b'<main><shreddit-blurred-container blurred reason="nsfw">', 1
+    ).replace(b"</main>", b"</shreddit-blurred-container></main>", 1)
+
+
+@pytest.mark.parametrize("how", ["marked", "blurred"])
+def test_an_over_18_post_s_page_needs_a_sign_in(how):
+    page = over_18(TEXT_POST, how)
+
+    assert reddit.page_entry(page, "https://www.reddit.com/", "1y9xuvx") == (
+        "signed out"
+    )
+
+
+@pytest.mark.parametrize(
+    ("page", "post", "read"),
+    [
+        (TEXT_POST, "1xwyhpm", None),
+        (BLOCKED.encode(), "1y9xuvx", "signed out"),
+        (LOGIN.encode(), "1y9xuvx", "signed out"),
+        (PROVE.encode(), "1y9xuvx", None),
+        (b"", "1y9xuvx", None),
+    ],
+)
+def test_a_page_without_the_post_gives_none_or_says_signed_out(page, post, read):
+    assert reddit.page_entry(page, "https://www.reddit.com/", post) == read
+
+
+def save(app, asgi_get, headers, url):
+    return asgi_get(
+        app,
+        "/api/pages",
+        {**headers, "content-type": "application/json"},
+        method="POST",
+        content=json.dumps({"url": url}).encode(),
+    )
+
+
+def signed_out_driver(page: bytes) -> FakeDriver:
+    driver = FakeDriver()
+    driver.pages[
+        "https://www.reddit.com/comments/1y9xuvx/.json?limit=500&raw_json=1"
+    ] = [BLOCKED]
+    driver.pages[reddit.PAGE.format(post="1y9xuvx")] = [page.decode()]
+    return driver
+
+
+def test_a_pasted_reddit_link_signed_out_saves_the_post_from_its_page(
+    app, run, asgi_get
+):
+    async def body(db, headers):
+        with_browser(app, signed_out_driver(TEXT_POST))
+        reply = await save(app, asgi_get, headers, TEXT_THREAD)
+        assert reply.status == 200, reply.body
+        saved = json.loads(reply.body)
+        _, item = await call_item(app, asgi_get, headers, saved["item_id"])
+        return item
+
+    item = run(body)
+    assert (item["url"], item["content_from"]) == (TEXT_THREAD, "feed")
+    assert "Which one is the easiest" in item["text"]
+
+
+def test_an_over_18_post_signed_out_says_to_sign_in(app, run, asgi_get):
+    async def body(db, headers):
+        with_browser(app, signed_out_driver(over_18(TEXT_POST, "marked")))
+        reply = await save(app, asgi_get, headers, TEXT_THREAD)
+        [count] = db.execute("SELECT count(*) FROM items").fetchone()
+        return reply.status, json.loads(reply.body)["code"], count
+
+    assert run(body) == (409, "discussion_needs_sign_in", 0)
+
+
+async def call_item(app, asgi_get, headers, item_id):
+    reply = await asgi_get(app, f"/api/items/{item_id}", headers)
+    return reply.status, json.loads(reply.body)
