@@ -27,10 +27,12 @@ jobs:
   # A PR's run records the tree (the files) of the merge commit it tested, once
   # ci passes (the ci job). On main, a commit whose tree a PR's run recorded has
   # exactly the files tested there, so the tests are not run again. If the check
-  # can't tell, the tests run.
+  # can't tell, the tests run. This job and the ci job, a few seconds each, run
+  # on GitHub's runners: on the self-hosted one they would wait behind other
+  # PRs' full runs before main or a PR could go on.
   tested:
     if: ${{ github.event_name == 'push' }}
-    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: read
@@ -183,7 +185,7 @@ jobs:
   ci:
     if: ${{ !cancelled() && !github.event.pull_request.draft }}
     needs: [tested, checks, e2e]
-    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - if: >-
