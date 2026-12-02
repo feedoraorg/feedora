@@ -1,3 +1,5 @@
+import re
+
 import pytest
 
 from feedora.ai.tasks import (
@@ -200,7 +202,21 @@ def test_a_spoken_section_loses_a_copied_source_label(part, said):
 def test_a_section_names_its_site_exactly_as_given():
     # "The espn.com reports…": 4 of 10 sections added an article.
     text = _calls(_parts(1, 0)).calls[0].prompt.text
-    assert "exactly as its" in text and "espn.com reports that" in text
+    assert "exactly as its" in text and "no article added" in text
+
+
+def test_the_script_prompts_quote_no_words_for_the_model_to_copy():
+    # A French script said "Rom Game : flux RSS reports that la communauté…",
+    # copying the English glue of a quoted example; any output language can
+    # be asked, so the prompts describe the wording and quote none of it.
+    calls = _calls(_parts(12, 3)).calls
+    assert {call.kind for call in calls} == {"sections", "themes"}
+    for call in calls:
+        text = call.prompt.text
+        instructions = text[: text.index("follow")]
+        assert text.startswith("You write") and "in French" in text.split("\n")[0]
+        quoted = re.findall(r'"([^"]*)"', instructions)
+        assert set(quoted) <= {"Source:", "[end]"}, quoted
 
 
 def test_the_greeting_is_told_the_story_count_only():
