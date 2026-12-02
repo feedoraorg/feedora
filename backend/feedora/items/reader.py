@@ -7,7 +7,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, Path, Request
 from pydantic import BaseModel
 
-from feedora.ai.discussion import site_of, threads_of
+from feedora.ai.discussion import discussion_link, site_of, threads_of
 from feedora.ai.language import output_language
 from feedora.ai.summaries import (
     ArticleSummary,
@@ -173,6 +173,10 @@ def find_item(
         " WHERE a.item_id = ? GROUP BY s.id ORDER BY seen, s.id",
         (item_id,),
     )
+    shown = [
+        (source_id, source_title, discussion_link(comments_url, url))
+        for source_id, source_title, comments_url, _ in sources
+    ]
     return Item(
         id=item_id,
         title=title,
@@ -187,7 +191,7 @@ def find_item(
                 comments_url=comments_url,
                 comments_site=site_of(comments_url) if comments_url else None,
             )
-            for source_id, source_title, comments_url, _ in sources
+            for source_id, source_title, comments_url in shown
         ],
         text=text,
         content_from=content_from,

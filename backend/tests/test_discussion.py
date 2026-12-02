@@ -411,6 +411,24 @@ def test_only_hn_item_links_count_as_threads(app, run):
     assert run(body) == [("Hacker News", "8")]
 
 
+def test_an_article_that_is_a_thread_is_its_discussion_after_the_others(app, run):
+    async def body(db, headers):
+        post = "https://old.reddit.com/r/programming/comments/9xyz/t/"
+        item = appear(db, post, None, 1)
+        appear(db, post, hn(5), 2)
+        return [(site.name, key) for site, key in threads_of(db, item)]
+
+    assert run(body) == [("Hacker News", "5"), ("Reddit", "9xyz")]
+
+
+def test_an_article_that_is_a_thread_adds_it_only_without_a_comments_link(app, run):
+    async def body(db, headers):
+        item = appear(db, "https://www.reddit.com/r/x/comments/9xyz/t/", hn(5), 1)
+        return [(site.name, key) for site, key in threads_of(db, item)]
+
+    assert run(body) == [("Hacker News", "5")]
+
+
 async def no_post(fetcher, site, key):
     return None
 

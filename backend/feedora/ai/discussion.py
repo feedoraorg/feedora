@@ -9,7 +9,8 @@ as an `error` event. A big call asks first, as an article's does
 (ai/summaries.py); the confirmed request runs it on the threads just fetched,
 kept for `KEPT_SECONDS`, so the site is asked once.
 
-A thread is an appearance's comments link on a site of `SITES`, in any source:
+A thread is an appearance's comments link on a site of `SITES`, in any source,
+or the article's own address on one for an appearance without such a link:
 Hacker News, and Reddit (ai/reddit.py), read through the signed-in browser.
 Another site adds an entry that recognizes its links and fetches a thread as
 comments, and nothing else changes."""
@@ -240,19 +241,33 @@ def thread_at(url: str) -> tuple[Site, str] | None:
 def threads_of(db: sqlite3.Connection, item_id: int) -> list[tuple[Site, str]]:
     """The discussion threads of the article's appearances, each once, in the
     order it was seen in them: from any source whose comments link is a
-    thread on a known site."""
+    thread on a known site; then the article itself, when its address is one
+    and an appearance has no comments link (`discussion_link`)."""
     threads: list[tuple[Site, str]] = []
-    for [url] in db.execute(
-        "SELECT comments_url FROM item_sources"
-        " WHERE item_id = ? AND comments_url IS NOT NULL"
-        " ORDER BY first_seen_at, source_id",
+    rows = db.execute(
+        "SELECT a.comments_url, i.url FROM item_sources a"
+        " JOIN items i ON i.id = a.item_id WHERE a.item_id = ?"
+        " ORDER BY a.first_seen_at, a.source_id",
         (item_id,),
-    ):
+    ).fetchall()
+    links = [url for url, _ in rows if url is not None]
+    if len(links) < len(rows):
+        links.append(rows[0][1])
+    for url in links:
         for site in SITES:
             key = site.thread(url)
             if key is not None and (site, key) not in threads:
                 threads.append((site, key))
     return threads
+
+
+def discussion_link(comments_url: str | None, url: str) -> str | None:
+    """An appearance's discussion: its comments link, else the article's own
+    address when that is a thread on a known site, as a subreddit's post is,
+    read from its feed or from a list whose rules give no comments link."""
+    if comments_url is not None or site_of(url) is None:
+        return comments_url
+    return url
 
 
 def site_of(url: str) -> str | None:

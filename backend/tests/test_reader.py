@@ -153,3 +153,45 @@ def test_reading_leaves_out_link_targets_and_markdown_marks():
     assert expected_seconds(markdown * 99) == round(28 * 99 * 60 / 990)
     # trafilatura writes `](<url>)` for a URL with parentheses.
     assert expected_seconds("![](<https://e.example/a_(b)_c.png>) A chart" * 99) == 36
+
+
+def test_an_article_that_is_a_thread_is_its_own_discussion(run, app, asgi_get):
+    # A subreddit's newest posts, read with rules that give no comments link,
+    # or a subreddit's feed: each post is its own comments page.
+    thread = "https://www.reddit.com/r/selfhosted/comments/1abcde/a_post/"
+
+    async def body(db, headers):
+        source = add_source(db, title="r/selfhosted new")
+        item_id = store_entry(
+            db, source, Entry(guid="g1", url=thread, title="A post"), NOW
+        ).item_id
+        return await get(app, asgi_get, headers, item_id)
+
+    status, item = run(body)
+    assert status == 200
+    assert item["sources"] == [
+        {
+            "id": 1,
+            "title": "r/selfhosted new",
+            "comments_url": thread,
+            "comments_site": "Reddit",
+        }
+    ]
+    assert item["has_discussion"] is True
+
+
+def test_an_article_elsewhere_gains_no_discussion_of_its_own(run, app, asgi_get):
+    async def body(db, headers):
+        source = add_source(db, title="Blog")
+        item_id = store_entry(
+            db,
+            source,
+            Entry(guid="g1", url="https://www.reddit.com/r/selfhosted/", title="r"),
+            NOW,
+        ).item_id
+        return await get(app, asgi_get, headers, item_id)
+
+    status, item = run(body)
+    assert status == 200
+    assert item["sources"][0]["comments_url"] is None
+    assert item["has_discussion"] is False
