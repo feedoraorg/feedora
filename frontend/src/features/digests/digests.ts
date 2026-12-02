@@ -42,6 +42,26 @@ export function storedChoice(): FormChoice {
 	}
 }
 
+// Write digest in Picked's header: the Digests page opens on New digest.
+let isNewDigestAsked = false;
+
+/** Opens New digest, which opens on Picked while articles are picked,
+    from Picked's own header (product §8). */
+export function askNewDigest() {
+	isNewDigestAsked = true;
+}
+
+/** Whether New digest was asked for, until answered. */
+export function newDigestAsked(): boolean {
+	return isNewDigestAsked;
+}
+
+/** New digest opened, or another view did before the Digests page
+    showed: it was answered. */
+export function answerNewDigest() {
+	isNewDigestAsked = false;
+}
+
 export function storeChoice(choice: FormChoice) {
 	try {
 		localStorage.setItem(FORM_KEY, JSON.stringify(choice));

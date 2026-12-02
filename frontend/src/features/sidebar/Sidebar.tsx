@@ -13,9 +13,9 @@ import {
 	ActivityIcon,
 	AlertIcon,
 	BanIcon,
+	BasketIcon,
 	InboxIcon,
 	KeyboardIcon,
-	ListCheckIcon,
 	NewspaperIcon,
 	PauseIcon,
 	RefreshIcon,
@@ -250,19 +250,26 @@ export function Sidebar({
 						<span>{t("view.starred")}</span>,
 						status?.starred,
 					)}
-					{/* Only while it holds articles, or is open (product §8). */}
-					{(!!status?.picked || route.view === "picked") &&
-						link(
-							{ view: "picked", itemId: null },
-							<ListCheckIcon />,
-							<span>{t("view.picked")}</span>,
-							status?.picked,
-						)}
 					{link(
 						{ view: "digests", id: null },
 						<NewspaperIcon />,
 						<span>{t("view.digests")}</span>,
 						status?.unread_digests,
+					)}
+					{/* Under Digests, while it holds articles or is open (product §8). */}
+					{(!!status?.picked || route.view === "picked") && (
+						<li className={styles.child}>
+							<NavLink
+								href={routeUrl({ view: "picked", itemId: null })}
+								icon={<BasketIcon />}
+								count={status?.picked}
+								isCurrent={route.view === "picked"}
+								onPress={onNavigate}
+								routerOptions={AS_VIEW}
+							>
+								<span>{t("view.picked")}</span>
+							</NavLink>
+						</li>
 					)}
 				</ul>
 				{named(

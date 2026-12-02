@@ -1151,6 +1151,11 @@
 	"pick.cleared": "Choix vidés",
 	"view.pick": "Choisir des articles",
 	"digests.pickArticles": "Choisir des articles…",
+	"digests.basket": "Articles choisis",
+	"digests.basket.picks.one": "{count} article pour votre prochaine synthèse",
+	"digests.basket.picks.other": "{count} articles pour votre prochaine synthèse",
+	"digests.basket.empty": "Choisissez des articles pour en faire une synthèse",
+	"list.writeDigest": "Écrire une synthèse",
 	"pick.done.one": "Terminé · {count} choisi",
 	"pick.done.other": "Terminé · {count} choisis",
 	"shortcuts.tick": "Cocher l’article en surbrillance (Choisir des articles)"

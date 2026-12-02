@@ -63,3 +63,9 @@
 		display: none;
 	}
 }
+
+/* Picked, under Digests: its icon under the name of Digests (an 18 px
+   icon and NavLink's 10 px gap). */
+.child {
+	padding-inline-start: 28px;
+}

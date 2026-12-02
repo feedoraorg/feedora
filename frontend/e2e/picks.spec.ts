@@ -197,6 +197,71 @@ test("p and the reader's ⋯ pick an article, and Picked shows it until cleared,
 	]);
 });
 
+test("Picked belongs to Digests: first in its list, under it in the sidebar, and Write digest opens New digest on Picked", async ({
+	page,
+	isMobile,
+}) => {
+	const items = await serve(page);
+	await page.goto("/digests");
+	const digests = page.getByRole("region", { name: "Digests" });
+	const basket = digests.getByRole("link").first();
+	// Shown with no picks too, saying how to make some.
+	await expect(basket).toHaveText(
+		/Picked articles\s*Pick articles to write a digest of them/,
+	);
+	items[0].picked = true;
+	await page.reload();
+	await expect(basket).toHaveText(
+		/Picked articles\s*1 article for your next digest/,
+	);
+	// In the sidebar, Picked comes right after Digests.
+	if (isMobile)
+		await page.getByRole("button", { name: "Show sidebar" }).click();
+	const names = await page
+		.getByRole("navigation")
+		.getByRole("link")
+		.allInnerTexts();
+	const digestsAt = names.findIndex((name) => name.startsWith("Digests"));
+	expect(names[digestsAt + 1]).toMatch(/^Picked\s*1$/);
+	if (isMobile) await page.keyboard.press("Escape");
+	await expectAccessibleInBothSchemes(page, { screenshot: "picked-basket" });
+
+	await basket.click();
+	await expect(page).toHaveURL("/picked");
+	await page
+		.getByRole("region", { name: "Articles" })
+		.getByRole("button", { name: "Write digest" })
+		.click();
+	await expect(page).toHaveURL("/digests");
+	const form = page.getByRole("dialog", { name: "New digest" });
+	await expect(form.getByRole("button", { name: /From/ })).toContainText(
+		"Picked (1)",
+	);
+	await expect.poll(() => items[0].picked).toBe(true);
+	// Once: closed, it doesn't open again on the next visit, in the app.
+	await form.getByRole("button", { name: "Cancel" }).click();
+	await expect(form).toHaveCount(0);
+	await digests.getByRole("link", { name: /^Picked articles/ }).click();
+	await expect(page).toHaveURL("/picked");
+	await page.goBack();
+	await expect(page).toHaveURL("/digests");
+	await expect(digests.getByRole("link").first()).toBeVisible();
+	await expect(form).toHaveCount(0);
+	// Empty, Picked has no Write digest.
+	await page.goForward();
+	await page
+		.getByRole("region", { name: "Articles" })
+		.getByRole("button", { name: "List actions" })
+		.click();
+	await page.getByRole("menuitem", { name: "Clear picks" }).click();
+	await expect(
+		page.getByRole("region", { name: "Articles" }).getByRole("link"),
+	).toHaveCount(0);
+	await expect(page.getByRole("button", { name: "Write digest" })).toHaveCount(
+		0,
+	);
+});
+
 test("unpicking from the reader's ⋯ says so, and Undo picks it again", async ({
 	page,
 }) => {

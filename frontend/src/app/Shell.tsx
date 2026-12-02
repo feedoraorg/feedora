@@ -10,6 +10,7 @@ import {
 import { LoginPage } from "../features/auth/LoginPage";
 import { SetupPage } from "../features/auth/SetupPage";
 import type { DigestsPageProps } from "../features/digests/DigestsPage";
+import { answerNewDigest } from "../features/digests/digests";
 import { listViewOf } from "../features/list/items";
 import { ListPane } from "../features/list/ListPane";
 import { SavePage } from "../features/pages/SavePage";
@@ -232,6 +233,11 @@ function Panes({ route }: { route: Route }) {
 	useShortcut("refreshAll", useRefreshAll());
 	useAppearance();
 	useEffect(() => whenIdle(() => void loadSections().catch(() => {})), []);
+	// Write digest in Picked is answered once another view shows instead of
+	// Digests, so that it can't open New digest on a later visit.
+	useEffect(() => {
+		if (route.view !== "digests") answerNewDigest();
+	}, [route.view]);
 	// A digest the server writes, started before a reload or on another
 	// device: followed here too (product §8). Asked again on each status
 	// while it writes, so a follow that failed, a phone woken offline,

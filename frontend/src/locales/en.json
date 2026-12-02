@@ -1151,6 +1151,11 @@
 	"pick.cleared": "Picks cleared",
 	"view.pick": "Pick articles",
 	"digests.pickArticles": "Pick articles…",
+	"digests.basket.picks.one": "{count} article for your next digest",
+	"digests.basket.picks.other": "{count} articles for your next digest",
+	"digests.basket.empty": "Pick articles to write a digest of them",
+	"list.writeDigest": "Write digest",
+	"digests.basket": "Picked articles",
 	"pick.done.one": "Done · {count} picked",
 	"pick.done.other": "Done · {count} picked",
 	"shortcuts.tick": "Tick the highlighted article (Pick articles)"

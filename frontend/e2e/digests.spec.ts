@@ -283,7 +283,11 @@ test("a source's digest is written from Digests, read, marked read and deleted",
 	await dialog.getByRole("button", { name: "Delete" }).click();
 	// Back to the digests, the source's pick spent.
 	await expect(page).toHaveURL("/digests");
-	const rows = page.getByRole("region", { name: "Digests" }).getByRole("link");
+	const rows = page
+		.getByRole("region", { name: "Digests" })
+		.getByRole("link")
+		// Not Picked articles, always first.
+		.filter({ hasNotText: "Picked articles" });
 	await expect(rows).toHaveCount(1);
 	await expect(rows).toContainText("Stream (all sources)");
 });
@@ -361,7 +365,13 @@ test("the digests are listed as rows, read ones grey, with their audio", async (
 	);
 	await page.goto("/digests");
 	const digests = page.getByRole("region", { name: "Digests" });
-	const rows = digests.getByRole("link");
+	// Picked articles first, then the digests.
+	await expect(digests.getByRole("link").first()).toHaveText(
+		/^Picked articles/,
+	);
+	const rows = digests
+		.getByRole("link")
+		.filter({ hasNotText: "Picked articles" });
 	await expect(rows).toHaveCount(2);
 	// Unread articles left: the dot; the audio's length.
 	await expect(rows.first().getByRole("img", { name: "Unread" })).toBeVisible();
@@ -462,6 +472,10 @@ test("From offers Picked while it holds articles, and writes from it", async ({
 	await page.goto("/digests");
 	await page.getByRole("button", { name: "New digest" }).click();
 	const form = page.getByRole("dialog", { name: "New digest" });
+	// It opens on Picked while articles are picked, whatever was chosen last.
+	await expect(form.getByRole("button", { name: /From/ })).toContainText(
+		"Picked (2)",
+	);
 	await form.getByRole("button", { name: /From/ }).click();
 	const listbox = page.getByRole("listbox");
 	await expect(listbox.getByRole("option")).toHaveText([
@@ -605,8 +619,11 @@ test("Stop ends the writing, which leaves nothing behind", async ({
 	await expect(page.getByText("Writing…")).toHaveCount(0);
 	await expect.poll(() => stops).toBe(1);
 	const digests = page.getByRole("region", { name: "Digests" });
-	// The list again on a phone; the first digest has the focus.
-	await expect(digests.getByRole("link").first()).toBeFocused();
+	// The list again on a phone; the first digest has the focus, not
+	// Picked articles above it.
+	await expect(
+		digests.getByRole("link").filter({ hasNotText: "Picked articles" }).first(),
+	).toBeFocused();
 	if (!isMobile)
 		await expect(pane).toContainText("Select a digest to read it here.");
 	await expect(

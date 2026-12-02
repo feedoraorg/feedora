@@ -7,6 +7,7 @@ import { plural, t } from "../../lib/i18n";
 import { useMediaQuery } from "../../lib/media";
 import { BackToTop } from "../../ui/BackToTop";
 import { Banner } from "../../ui/Banner";
+import { Button } from "../../ui/Button";
 import { IconButton } from "../../ui/IconButton";
 import {
 	EllipsisIcon,
@@ -22,6 +23,7 @@ import {
 	MenuTrigger,
 } from "../../ui/Menu";
 import { SegmentedControl } from "../../ui/SegmentedControl";
+import { askNewDigest } from "../digests/digests";
 import { FeedAddressDialog } from "../published/FeedAddressDialog";
 import { SavedSearchDialog } from "../search/SavedSearchButton";
 import { useSavedSearches } from "../search/savedSearches";
@@ -207,6 +209,18 @@ export function ListPane({
 	// Starred and Picked have no choices, and nothing to mark read.
 	const controls = isMarkView(view) ? (
 		<>
+			{/* While it holds articles: the digest is of them. */}
+			{view.view === "picked" && !!status?.picked && (
+				<Button
+					variant="primary"
+					onPress={() => {
+						askNewDigest();
+						navigate({ view: "digests", id: null });
+					}}
+				>
+					{t("list.writeDigest")}
+				</Button>
+			)}
 			{moreMenu}
 			{feedDialog}
 		</>

@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import {
+	answerNewDigest,
+	askNewDigest,
+	newDigestAsked,
 	PICKED,
 	STREAM,
 	scopeLabel,
@@ -32,6 +35,20 @@ test("From is remembered on the device, the Stream when it can't be", () => {
 	expect(storedChoice()).toEqual(STREAM);
 	stored.set("feedora.digest.form", '{"view":"nope"}');
 	expect(storedChoice()).toEqual(STREAM);
+});
+
+test("Write digest in Picked asks for New digest, until answered, and keeps From", () => {
+	storeChoice(TODAY);
+	expect(newDigestAsked()).toBe(false);
+	askNewDigest();
+	expect(newDigestAsked()).toBe(true);
+	// The choice remembered stays: New digest opens on Picked while articles
+	// are picked.
+	expect(storedChoice()).toEqual(TODAY);
+	// Asked again on a second render, as React's strict mode makes one.
+	expect(newDigestAsked()).toBe(true);
+	answerNewDigest();
+	expect(newDigestAsked()).toBe(false);
 });
 
 test("a digest is named after its scope, as it was when written", () => {
