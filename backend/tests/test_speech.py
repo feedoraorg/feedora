@@ -9,7 +9,8 @@ import pytest
 
 from feedora.ai.calls import speak
 from feedora.ai.client import SPEECH_TIMEOUT, Client, ProviderError, Target, Usage
-from feedora.ai.speech import SENTENCE, preview_path
+from feedora.ai.models import PREVIEW_SENTENCE as SENTENCE
+from feedora.ai.speech import preview_path
 from feedora.audio.mp3 import SEGMENT_CHARS
 from feedora.core.db import transaction
 

@@ -29,14 +29,16 @@ import {
 	parseExtraJson,
 	parsePrice,
 	parseTokens,
+	priceText,
 	voicesFor,
 	withModel,
 	withSpeechModel,
 } from "./modelSettings";
 import styles from "./Providers.module.css";
+import { formatUsd } from "./usage";
 
 export const MODELS_KEY = ["ai-models"] as const;
-type Kind = keyof ModelSettings;
+type Kind = Exclude<keyof ModelSettings, "preview_characters">;
 const ROUTINGS = ["balanced", "nitro", "floor"] as const;
 // The select's choice for no provider: not set up, or for Chat and Feed
 // discovery the same as Text generation.
@@ -114,11 +116,13 @@ export function useModelSettings(onSaved: () => void) {
 export function ModelSettingGroup({
 	kind,
 	setting,
+	previewCharacters,
 	providers,
 	onSave,
 }: {
 	kind: Kind;
 	setting: ModelSetting;
+	previewCharacters: number;
 	providers: readonly Provider[];
 	onSave: (change: ModelSettingChange) => void;
 }) {
@@ -130,6 +134,7 @@ export function ModelSettingGroup({
 		setPicked(null);
 	}
 	const providerId = picked ?? setting.provider_id;
+	const { locale } = useLocale();
 	const routes =
 		kind !== "speech" &&
 		isOpenRouter(
@@ -199,6 +204,7 @@ export function ModelSettingGroup({
 					{picked === null && kind === "speech" && (
 						<SpeechFields
 							setting={setting}
+							previewCharacters={previewCharacters}
 							providerId={providerId}
 							onSave={whole}
 						/>
@@ -238,7 +244,7 @@ export function ModelSettingGroup({
 								<DraftField
 									label={t("models.priceIn")}
 									description={t("models.priceHelp")}
-									stored={setting.price_in?.toString() ?? ""}
+									stored={priceText(setting.price_in, locale)}
 									inputMode="decimal"
 									read={parsePrice}
 									error={t("models.priceInvalid")}
@@ -247,7 +253,7 @@ export function ModelSettingGroup({
 								<DraftField
 									label={t("models.priceOut")}
 									description={t("models.priceHelp")}
-									stored={setting.price_out?.toString() ?? ""}
+									stored={priceText(setting.price_out, locale)}
 									inputMode="decimal"
 									read={parsePrice}
 									error={t("models.priceInvalid")}
@@ -269,13 +275,16 @@ export function ModelSettingGroup({
 /** The voice, the price per 1M characters, the extra JSON and Preview. */
 function SpeechFields({
 	setting,
+	previewCharacters,
 	providerId,
 	onSave,
 }: {
 	setting: ModelSetting;
+	previewCharacters: number;
 	providerId: number;
 	onSave: (change: Partial<ModelSettingChange>) => void;
 }) {
+	const { locale } = useLocale();
 	const stored = setting.voice ?? "";
 	const { text, setText, isLeft, leave } = useDraft(stored);
 	const typed = text.trim().toLowerCase();
@@ -304,12 +313,14 @@ function SpeechFields({
 				// Not while a typed voice is unsaved: the server would speak the
 				// stored one.
 				isReady={setting.voice !== null && text.trim() === stored}
+				characters={previewCharacters}
+				price={setting.price_in}
 			/>
 			<Disclosure title={t("models.more")}>
 				<DraftField
 					label={t("models.speechPrice")}
 					description={t("models.speechPriceHelp")}
-					stored={setting.price_in?.toString() ?? ""}
+					stored={priceText(setting.price_in, locale)}
 					inputMode="decimal"
 					read={parsePrice}
 					error={t("models.priceInvalid")}
@@ -325,10 +336,18 @@ function SpeechFields({
 	);
 }
 
-/** Preview: the voice saying one sentence, paid the first time for each
-    provider, model and voice, then played from the server's copy. One plays
-    at a time. */
-function SpeechPreview({ isReady }: { isReady: boolean }) {
+/** Preview: the voice saying one sentence of `characters`, paid the first
+    time for each provider, model and voice (its cost at `price` per 1M
+    characters), then played from the server's copy. One plays at a time. */
+function SpeechPreview({
+	isReady,
+	characters,
+	price,
+}: {
+	isReady: boolean;
+	characters: number;
+	price: number | null;
+}) {
 	const { locale } = useLocale();
 	const playing = useRef<HTMLAudioElement | null>(null);
 	useEffect(() => () => stop(playing.current), []);
@@ -354,6 +373,9 @@ function SpeechPreview({ isReady }: { isReady: boolean }) {
 		},
 		networkMode: "always",
 	});
+	const count = new Intl.NumberFormat(locale, {
+		numberingSystem: "latn",
+	}).format(characters);
 	const problem =
 		preview.isError &&
 		(preview.error instanceof ApiError
@@ -369,7 +391,13 @@ function SpeechPreview({ isReady }: { isReady: boolean }) {
 				{t("models.preview")}
 			</Button>
 			<p role="status" className={problem ? styles.problem : rows.help}>
-				{problem || t("models.previewHelp")}
+				{problem ||
+					(price === null
+						? t("models.previewHelp", { count })
+						: t("models.previewHelpCost", {
+								count,
+								cost: formatUsd((characters * price) / 1e6, locale),
+							}))}
 			</p>
 		</div>
 	);

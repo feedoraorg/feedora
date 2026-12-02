@@ -326,6 +326,7 @@ async function serveModels(page: Page, providers: Provider[] = [PROVIDER]) {
 		chat: EMPTY,
 		speech: EMPTY,
 		discovery: EMPTY,
+		preview_characters: 128,
 	};
 	const sent: { kind: string; body: ModelSettingChange }[] = [];
 	await page.route("/api/providers", (route) =>
@@ -615,7 +616,10 @@ test("Speech takes a model, a voice and a price per character, with a Preview", 
 		"Your AI provider refused the API key",
 	);
 	await preview.click();
-	await expect(speech.getByRole("status")).toContainText("less than $0.01");
+	// Without a price, the call's size; its cost once one is set.
+	await expect(speech.getByRole("status")).toContainText(
+		"a paid call of 128 characters;",
+	);
 	expect(previews).toBe(2);
 
 	await speech
@@ -625,6 +629,9 @@ test("Speech takes a model, a voice and a price per character, with a Preview", 
 	const json = speech.getByLabel("Extra request JSON", { exact: true });
 	await json.click();
 	await expect.poll(() => sent.at(-1)?.body.price_in).toBe(30);
+	await expect(speech.getByRole("status")).toContainText(
+		"a paid call of 128 characters, $0.0038 at the price set;",
+	);
 	await json.fill('{"voice": "x"}');
 	await json.blur();
 	await expect(
@@ -947,9 +954,9 @@ test("the usage table shows a month by model setting, as an estimate", async ({
 	const october = group.getByRole("table", { name: "October 2026" });
 	await expect(october.getByRole("row")).toHaveText([
 		"FeatureCallsEstimated costInput tokensOutput tokens",
-		"Text generation31less than $0.01152,00012,400",
+		"Text generation31$0.0042152,00012,400",
 		"Chat2unknown9,000800",
-		"Total33unknown161,00013,200",
+		"Total33$0.0042, plus 2 calls without a price161,00013,200",
 	]);
 	await expectAccessibleInBothSchemes(page, { screenshot: "usage" });
 });

@@ -14,9 +14,8 @@ from tempfile import NamedTemporaryFile
 from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse
 
-from feedora import prompts
 from feedora.ai.calls import speak
-from feedora.ai.models import read_target
+from feedora.ai.models import PREVIEW_SENTENCE, read_target
 from feedora.audio.formats import MEDIA_TYPES, SUFFIXES, suffix
 from feedora.core.problems import Problem
 
@@ -24,9 +23,6 @@ router = APIRouter(prefix="/ai/speech-preview")
 
 AUDIO_DIR_NAME = "audio"
 PREVIEWS_DIR_NAME = "previews"
-
-# About $0.002 at ElevenLabs' price.
-SENTENCE = prompts.part("speech", "preview")
 
 
 @router.post(
@@ -60,7 +56,9 @@ async def speech_preview(
     if found:
         path = found[0]
     else:
-        audio = await speak(state.ai_client, db, target, SENTENCE, setting.voice)
+        audio = await speak(
+            state.ai_client, db, target, PREVIEW_SENTENCE, setting.voice
+        )
         path = preview_path(
             state.config.data_dir,
             target.base_url,

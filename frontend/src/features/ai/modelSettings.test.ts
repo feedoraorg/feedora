@@ -7,6 +7,7 @@ import {
 	parseExtraJson,
 	parsePrice,
 	parseTokens,
+	priceText,
 	voicesFor,
 	withModel,
 	withSpeechModel,
@@ -82,6 +83,16 @@ test("reads a price per 1M tokens, empty for unknown", () => {
 	expect(parsePrice("0,25")).toBe(0.25);
 	expect(parsePrice("-1")).toBeUndefined();
 	expect(parsePrice("abc")).toBeUndefined();
+});
+
+test("a price field shows the regional decimal separator and reads it back", () => {
+	expect(priceText(null, "fr-FR")).toBe("");
+	expect(priceText(0.25, "en-US")).toBe("0.25");
+	expect(priceText(0.25, "fr-FR")).toBe("0,25");
+	// No grouping, and every digit kept.
+	expect(priceText(1234.5678, "fr-FR")).toBe("1234,5678");
+	expect(priceText(0.0000375, "en-US")).toBe("0.0000375");
+	expect(parsePrice(priceText(1234.5678, "de-DE"))).toBe(1234.5678);
 });
 
 test("reads extra request JSON as an object Feedora's own fields stay out of", () => {

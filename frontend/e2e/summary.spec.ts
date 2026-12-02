@@ -446,7 +446,7 @@ test("a big article asks first, with its size, then runs or is left", async ({
 	const card = reader(page).getByRole("region", { name: "Summary" });
 	await expect(
 		card.getByText(
-			"This article is long: about 120,000 tokens, $0.12. Summarize it?",
+			"This article makes a long prompt: an estimated 120,000 tokens, $0.12. Summarize it?",
 		),
 	).toBeVisible();
 	await expectAccessibleInBothSchemes(page, { screenshot: "summary-asks" });

@@ -127,6 +127,7 @@ export function ModelsSection({
 						key={kind}
 						kind={kind}
 						setting={stored[kind]}
+						previewCharacters={stored.preview_characters}
 						providers={providers}
 						onSave={(change) => save(kind, change)}
 					/>

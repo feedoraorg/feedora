@@ -576,9 +576,7 @@ function DigestForm({
 	const estimateText =
 		cost === null
 			? null
-			: cost > 0 && cost < 0.01
-				? t("digests.estimateSmall", { cost: formatUsd(0.01, locale) })
-				: t("digests.estimate", { cost: formatUsd(cost, locale) });
+			: t("digests.estimate", { cost: formatUsd(cost, locale) });
 	return (
 		<>
 			<Select

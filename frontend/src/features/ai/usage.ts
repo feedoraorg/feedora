@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../lib/api";
 import type { ModelUsage, MonthUsage } from "../../lib/apiTypes";
-import { t } from "../../lib/i18n";
+import { plural, t } from "../../lib/i18n";
 
 export const USAGE_KEY = ["ai", "usage"] as const;
 
@@ -45,24 +45,26 @@ export function monthName(month: string, locale: string): string {
 	}).format(Date.UTC(year, number - 1, 1));
 }
 
-/** An amount in USD, with a plain "$" (never "US$" or "$US") and the regional
-    number format, in cents: "less than $0.01" below one cent. */
+/** An amount in USD, exact, with a plain "$" (never "US$" or "$US") and the
+    regional number format: in cents from one cent up ("$0.52", "$0.00"),
+    and below one cent with its first two significant digits ("$0.0042").
+    Every price in the app goes through it (product §11). */
 export function formatUsd(amount: number, locale: string): string {
-	const cents = (value: number) =>
-		new Intl.NumberFormat(locale, {
-			style: "currency",
-			currency: "USD",
-			currencyDisplay: "narrowSymbol",
-			minimumFractionDigits: 2,
-			maximumFractionDigits: 2,
-		}).format(value);
-	return amount > 0 && amount < 0.01
-		? t("usage.lessThan", { cost: cents(0.01) })
-		: cents(amount);
+	const small = amount !== 0 && Math.abs(amount) < 0.01;
+	return new Intl.NumberFormat(locale, {
+		style: "currency",
+		currency: "USD",
+		currencyDisplay: "narrowSymbol",
+		numberingSystem: "latn",
+		...(small
+			? { maximumSignificantDigits: 2 }
+			: { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+	}).format(amount);
 }
 
-/** The estimated cost, in lowercase to read inside a sentence too: unknown when no call had a price, at least the known
-    part when some had none. */
+/** The cost, in lowercase to read inside a sentence too: unknown when no
+    call had a price; the known part and how many calls had none, when some
+    had none ("$0.52, plus 3 calls without a price"). */
 export function costLabel(
 	usage: Pick<ModelUsage, "calls" | "cost" | "uncosted_calls">,
 	locale: string,
@@ -71,8 +73,12 @@ export function costLabel(
 	if (usage.cost === null) return t("usage.unknown");
 	const cost = formatUsd(usage.cost, locale);
 	if (usage.uncosted_calls === 0) return cost;
-	// "At least less than $0.01" says nothing: the known part rounds to nothing.
-	return usage.cost < 0.01 ? t("usage.unknown") : t("usage.atLeast", { cost });
+	return plural("usage.unpriced", usage.uncosted_calls, {
+		cost,
+		count: new Intl.NumberFormat(locale, { numberingSystem: "latn" }).format(
+			usage.uncosted_calls,
+		),
+	});
 }
 
 export type Counts = Omit<ModelUsage, "kind">;

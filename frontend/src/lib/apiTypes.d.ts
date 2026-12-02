@@ -448,6 +448,7 @@ export type ModelSettings = {
 	chat: ModelSetting;
 	speech: ModelSetting;
 	discovery: ModelSetting;
+	preview_characters: number;
 };
 
 export type ModelUsage = {

@@ -163,6 +163,19 @@ export function parsePrice(text: string): number | null | undefined {
 	return Number(trimmed);
 }
 
+/** A stored price as its field shows it: in the regional format, with no
+    grouping, so `parsePrice` reads it back ("0,25" in French); empty when
+    unknown. */
+export function priceText(price: number | null, locale: string): string {
+	return price === null
+		? ""
+		: new Intl.NumberFormat(locale, {
+				useGrouping: false,
+				maximumFractionDigits: 20,
+				numberingSystem: "latn",
+			}).format(price);
+}
+
 /** Typed extra request JSON: null when empty, else an object without the
     fields Feedora sets itself. */
 export function parseExtraJson(

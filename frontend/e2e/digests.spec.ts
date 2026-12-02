@@ -230,9 +230,9 @@ test("a source's digest is written from Digests, read, marked read and deleted",
 		"4 unread articles · 3 stories",
 	);
 	expect(sent.estimates.at(-1)).toBe("?view=source&id=1");
-	// Below one cent, the estimate beside the button says so.
+	// Below one cent, the estimate beside the button is exact still.
 	const write = form.getByRole("button", { name: "Write digest" });
-	await expect(write).toHaveAccessibleDescription("Less than $0.01");
+	await expect(write).toHaveAccessibleDescription("Estimated $0.0012");
 	await expectAccessibleInBothSchemes(page, { screenshot: "digest-new" });
 
 	await write.click();
@@ -940,7 +940,7 @@ test("an audio digest is made, with its progress, a toast and the transcript", a
 	const audio = page.getByRole("region", { name: "Audio digest" });
 	// The button says its action; the estimate is beside it.
 	const create = audio.getByRole("button", { name: "Create audio digest" });
-	await expect(create).toHaveAccessibleDescription("About 12 min, $0.03");
+	await expect(create).toHaveAccessibleDescription("Estimated 12 min, $0.03");
 	await expectAccessibleInBothSchemes(page, {
 		screenshot: "digest-audio-offer",
 	});

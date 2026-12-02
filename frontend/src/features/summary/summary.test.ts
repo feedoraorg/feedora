@@ -67,7 +67,7 @@ test("sizeLabel gives the tokens, and the cost when it is known", () => {
 		"120,000 tokens",
 	);
 	expect(sizeLabel({ tokens: 1, cost: 0.0004 }, "en-US")).toBe(
-		"1 token, less than $0.01",
+		"1 token, $0.0004",
 	);
 });
 

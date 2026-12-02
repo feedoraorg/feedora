@@ -358,7 +358,7 @@ test("a big discussion asks first, with its size, then runs or is left", async (
 	const part = discussionPart(page);
 	await expect(
 		part.getByText(
-			"This discussion is long: about 970,838 tokens, $0.49. Summarize it?",
+			"This discussion makes a long prompt: an estimated 970,838 tokens, $0.49. Summarize it?",
 		),
 	).toBeVisible();
 	await expectAccessibleInBothSchemes(page, {

@@ -5,6 +5,7 @@ import pytest
 from feedora.ai.auto_summaries import text_setting
 from feedora.ai.models import (
     DEFAULT_MAX_INPUT_TOKENS,
+    PREVIEW_SENTENCE,
     ModelSetting,
     read_model,
     read_target,
@@ -68,7 +69,14 @@ def test_unset_models_have_no_provider_and_the_default_limit(run, app, asgi_get)
 
     assert run(body) == (
         200,
-        {"text": UNSET, "chat": UNSET, "speech": UNSET, "discovery": UNSET},
+        {
+            "text": UNSET,
+            "chat": UNSET,
+            "speech": UNSET,
+            "discovery": UNSET,
+            # What Preview's first call bills, for its help's price.
+            "preview_characters": len(PREVIEW_SENTENCE),
+        },
     )
     assert DEFAULT_MAX_INPUT_TOKENS == 32_000
 
@@ -110,6 +118,7 @@ def test_a_model_setting_is_stored_and_read_back(run, app, asgi_get):
         "chat": UNSET,
         "speech": UNSET,
         "discovery": UNSET,
+        "preview_characters": len(PREVIEW_SENTENCE),
     }
 
 

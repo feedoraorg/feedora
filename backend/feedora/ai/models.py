@@ -16,6 +16,7 @@ from cryptography.fernet import InvalidToken
 from fastapi import APIRouter, Path, Request
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
+from feedora import prompts
 from feedora.ai.client import Target
 from feedora.ai.secrets import Secrets
 from feedora.ai.tasks import ModelKind
@@ -25,6 +26,9 @@ from feedora.core.settings import AUTO_SUMMARY_JOB
 from feedora.items.listing import MAX_ID
 
 router = APIRouter(prefix="/ai/models")
+
+PREVIEW_SENTENCE = prompts.part("speech", "preview")
+"""What Speech's Preview says: about $0.002 at ElevenLabs' price."""
 
 DEFAULT_MAX_INPUT_TOKENS = 32_000
 """The limit when the provider's model list gives no context length."""
@@ -91,6 +95,9 @@ class ModelSettings(BaseModel):
     chat: ModelSetting
     speech: ModelSetting
     discovery: ModelSetting
+    # The characters of Speech's preview, what its first call for a voice
+    # bills: Preview's help gives its cost at the speech price.
+    preview_characters: int
 
 
 class ModelSettingChange(BaseModel):
@@ -139,6 +146,7 @@ async def get_models(request: Request) -> ModelSettings:
         chat=_read(db, "chat"),
         speech=_read(db, "speech"),
         discovery=_read(db, "discovery"),
+        preview_characters=len(PREVIEW_SENTENCE),
     )
 
 
