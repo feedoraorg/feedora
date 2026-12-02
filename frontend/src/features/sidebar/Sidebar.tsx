@@ -202,7 +202,12 @@ export function Sidebar({
 	return (
 		<nav aria-label={t("pane.sidebar")} className={styles.sidebar}>
 			<div className={styles.views}>
-				<p className={styles.appName}>{t("app.name")}</p>
+				<p className={styles.appName}>
+					{/* The app's icon, as on the sign-in page: the favicon the browser
+					    already has, so no script carries it. */}
+					<img src="/favicon.svg" alt="" width={24} height={24} />
+					{t("app.name")}
+				</p>
 				<SearchField
 					autoFocus={autoFocusSearch}
 					label={t("search.label")}

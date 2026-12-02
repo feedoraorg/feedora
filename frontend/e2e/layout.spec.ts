@@ -129,6 +129,26 @@ test("the sidebar shows the counts and the sources' states", async ({
 	await expect(page).toHaveTitle("(12) Stream · Feedora");
 });
 
+test("the sidebar starts with the logo: the app's icon and its name", async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: WIDTHS.desktop, height: 800 });
+	await open(page);
+	const name = sidebar(page).getByText("Feedora", { exact: true });
+	await expect(name).toHaveCSS("font-size", "18px");
+	await expect(name).toHaveCSS("font-weight", "700");
+	const icon = name.locator("img");
+	await expect(icon).toHaveAttribute("src", "/favicon.svg");
+	await expect(icon).toHaveAttribute("alt", "");
+	// Loaded, at 24 px.
+	await expect
+		.poll(() => icon.evaluate((img: HTMLImageElement) => img.naturalWidth))
+		.toBeGreaterThan(0);
+	const box = await icon.boundingBox();
+	expect(box?.width).toBe(24);
+	expect(box?.height).toBe(24);
+});
+
 test("the sidebar shows each site's icon, or its kind's", async ({ page }) => {
 	await page.setViewportSize({ width: WIDTHS.desktop, height: 800 });
 	// A 1x1 PNG for Le Monde; Security's icon is missing (the 404 of

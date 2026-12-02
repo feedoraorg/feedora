@@ -18,12 +18,16 @@
 	overflow-y: auto;
 }
 
+/* The logo: the app's icon beside its name, in a row taller than a bar. */
 .appName {
 	display: flex;
+	flex: none;
+	gap: 10px;
 	align-items: center;
-	block-size: var(--bar-height);
+	block-size: 60px;
 	padding-inline: var(--space-2);
-	font-weight: var(--weight-semibold);
+	font-size: 1.125rem;
+	font-weight: var(--weight-bold);
 }
 
 /* One column as wide as the sidebar, so that a long name ends in an ellipsis
