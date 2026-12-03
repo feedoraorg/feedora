@@ -3,12 +3,12 @@ everything made from it, after the period the setting gives.
 
 An article is removed once first seen before the period, read by every user,
 starred by none, out of Saved pages and not hidden (the hidden purge deletes
-those). Its text, feed copy, search text, summaries, chats, vector, model tags
-and scores go; the row stays, with its title, link, appearances and state, so
-that a feed still listing it finds it known rather than new, and title search
-still finds it. `content_from`
-stays, so the extract loop never picks it up again. Re-fetch article brings the
-text back (items/extraction.py `write_text` clears `text_removed_at`).
+those). Its text, feed copy, search text, summaries, translations, chats,
+vector, model tags and scores go; the row stays, with its title, link,
+appearances and state, so that a feed still listing it finds it known rather
+than new, and title search still finds it. `content_from` stays, so the
+extract loop never picks it up again. Re-fetch article brings the text back
+(items/extraction.py `write_text` clears `text_removed_at`).
 """
 
 import sqlite3
@@ -45,6 +45,7 @@ class TextRemoval(BaseModel):
 
     articles: int
     summaries: int
+    translations: int
     chats: int
 
 
@@ -59,21 +60,27 @@ def text_removal(db: sqlite3.Connection, now: datetime, days: int) -> TextRemova
     [summaries] = db.execute(
         f"SELECT count(*) FROM summaries WHERE item_id IN ({_REMOVABLE})", (at,)
     ).fetchone()
+    [translations] = db.execute(
+        f"SELECT count(*) FROM translations WHERE item_id IN ({_REMOVABLE})", (at,)
+    ).fetchone()
     [chats] = db.execute(
         f"SELECT count(*) FROM chats WHERE item_id IN ({_REMOVABLE})", (at,)
     ).fetchone()
-    return TextRemoval(articles=articles, summaries=summaries, chats=chats)
+    return TextRemoval(
+        articles=articles, summaries=summaries, translations=translations, chats=chats
+    )
 
 
 def remove_old_texts(db: sqlite3.Connection, now: datetime, days: int) -> int:
     """Remove the text older than `days`, with its search text, summaries,
-    chats, vector, scores and model topic tags, in one transaction on the writer. How
-    many articles lost theirs."""
+    translations, chats, vector, scores and model topic tags, in one
+    transaction on the writer. How many articles lost theirs."""
     if not days:
         return 0
     at = cutoff(now, days)
     with transaction(db):
         db.execute(f"DELETE FROM summaries WHERE item_id IN ({_REMOVABLE})", (at,))
+        db.execute(f"DELETE FROM translations WHERE item_id IN ({_REMOVABLE})", (at,))
         db.execute(f"DELETE FROM chats WHERE item_id IN ({_REMOVABLE})", (at,))
         db.execute(f"DELETE FROM embeddings WHERE item_id IN ({_REMOVABLE})", (at,))
         # Scored from the vector.
@@ -109,7 +116,7 @@ async def get_text_removal(
     """What Keep article text set to `days` would remove tonight, for the
     confirmation; nothing for Forever (0)."""
     if not days:
-        return TextRemoval(articles=0, summaries=0, chats=0)
+        return TextRemoval(articles=0, summaries=0, translations=0, chats=0)
     db = request.app.state.db.reader
     with snapshot(db):
         return text_removal(db, datetime.now(UTC), days)

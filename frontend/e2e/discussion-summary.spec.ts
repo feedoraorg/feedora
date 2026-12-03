@@ -38,6 +38,7 @@ const ITEM: Item = {
 	summary: null,
 	has_discussion: true,
 	discussion_summary: null,
+	translations: [],
 	story: [],
 	topics: [],
 };

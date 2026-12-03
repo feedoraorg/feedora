@@ -104,6 +104,7 @@ function item(id: number, fields: Partial<Item> = {}): Item {
 		summary: null,
 		has_discussion: false,
 		discussion_summary: null,
+		translations: [],
 		story: [],
 		topics: [],
 		...fields,

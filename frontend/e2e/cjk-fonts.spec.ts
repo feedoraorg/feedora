@@ -155,6 +155,7 @@ test("the reader takes the article's declared language", async ({ page }) => {
 		summary: null,
 		has_discussion: false,
 		discussion_summary: null,
+		translations: [],
 		story: [],
 		topics: [],
 	};

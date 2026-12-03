@@ -114,6 +114,7 @@ async function serveArticles(page: Page, rows: SearchRow[]) {
 			summary: null,
 			has_discussion: false,
 			discussion_summary: null,
+			translations: [],
 			story: [],
 			topics: [],
 		};

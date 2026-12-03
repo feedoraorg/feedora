@@ -197,6 +197,7 @@ function article(id: number): Item {
 		summary: null,
 		has_discussion: false,
 		discussion_summary: null,
+		translations: [],
 		story: [],
 		topics: [],
 	};

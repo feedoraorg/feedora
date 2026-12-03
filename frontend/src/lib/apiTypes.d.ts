@@ -12,6 +12,7 @@ export type AccountChange = {
 
 export type AiOutputs = {
 	summaries: number;
+	translations: number;
 	chats: number;
 };
 
@@ -34,8 +35,13 @@ export type ArticleSummary = {
 	cost?: number | null;
 };
 
-export type Asked = {
-	confirmed?: boolean;
+export type ArticleTranslation = {
+	lang: string;
+	title: string;
+	text: string;
+	model: string;
+	created_at: string;
+	text_changed: boolean;
 };
 
 export type AudioError = {
@@ -296,6 +302,7 @@ export type Item = {
 	summary: ArticleSummary | null;
 	has_discussion: boolean;
 	discussion_summary: DiscussionSummary | null;
+	translations: ArticleTranslation[];
 	story: StoryMember[];
 	topics: ItemTopic[];
 };
@@ -928,6 +935,7 @@ export type TestResult = {
 export type TextRemoval = {
 	articles: number;
 	summaries: number;
+	translations: number;
 	chats: number;
 };
 
@@ -1028,6 +1036,15 @@ export type Why = {
 export type WritingDigest = {
 	view: "stream" | "today" | "picked" | "source" | "topic" | "saved" | "category";
 	id: number | null;
+};
+
+export type feedora__ai__summaries__Asked = {
+	confirmed?: boolean;
+};
+
+export type feedora__ai__translations__Asked = {
+	language?: OutputLanguage | null;
+	confirmed?: boolean;
 };
 
 export type feedora__sources__analysis__Headline = {
@@ -1881,7 +1898,17 @@ export interface paths {
 				item_id: number;
 			};
 			query: never;
-			body: Asked | null;
+			body: feedora__ai__summaries__Asked | null;
+			response: unknown;
+		};
+	};
+	"/api/items/{item_id}/translation": {
+		post: {
+			path: {
+				item_id: number;
+			};
+			query: never;
+			body: feedora__ai__translations__Asked | null;
 			response: unknown;
 		};
 	};
@@ -1891,7 +1918,7 @@ export interface paths {
 				item_id: number;
 			};
 			query: never;
-			body: Asked | null;
+			body: feedora__ai__summaries__Asked | null;
 			response: unknown;
 		};
 	};

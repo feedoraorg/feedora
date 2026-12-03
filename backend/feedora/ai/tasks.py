@@ -1434,6 +1434,35 @@ def _shown(text: str, length: int) -> str:
     return shown[: cut if cut > 0 else length - 1].rstrip(" ,;:") + "…"
 
 
+class _Translation:
+    """One batch of an article's text, translated (ai/translations.py)."""
+
+    name: str = "translation"
+    template: str = "translation"
+    model: ModelKind = "text"
+    max_output_tokens: int = 1_000
+    """The least room left for a batch's answer: it is about as long as the
+    batch, so each batch leaves twice its own size."""
+
+    def output_room(self, text: str) -> int:
+        return max(self.max_output_tokens, 2 * estimate_tokens(text))
+
+    def prompt(
+        self, *, text: str, first: bool, language: Language, extra_instructions: str
+    ) -> Prompt:
+        filled = prompts.render(
+            self.template,
+            language=language.described(),
+            start=prompts.part(self.template, "first" if first else "rest"),
+            extra_instructions=extra_instructions,
+            text=_data(text),
+        )
+        return Prompt(filled, estimate_tokens(filled), shortened=False)
+
+    def parse(self, output: str) -> str:
+        return answer_text(output)
+
+
 SUMMARY = _Summary()
 DISCUSSION_SUMMARY = _DiscussionSummary()
 CHAT = _Chat()
@@ -1444,6 +1473,7 @@ SCRIPT_SECTIONS = _ScriptSections()
 SCRIPT_THEMES = _ScriptThemes()
 TOPIC_SUGGESTIONS = _TopicSuggestions()
 FEED_DISCOVERY = _FeedDiscovery()
+TRANSLATION = _Translation()
 TASKS: tuple[LlmTask, ...] = (
     SUMMARY,
     DISCUSSION_SUMMARY,
@@ -1455,6 +1485,7 @@ TASKS: tuple[LlmTask, ...] = (
     SCRIPT_THEMES,
     TOPIC_SUGGESTIONS,
     FEED_DISCOVERY,
+    TRANSLATION,
 )
 
 

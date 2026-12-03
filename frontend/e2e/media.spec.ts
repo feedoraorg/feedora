@@ -40,6 +40,7 @@ function item(id: number, media: ItemMedia | null): Item {
 		summary: null,
 		has_discussion: false,
 		discussion_summary: null,
+		translations: [],
 		story: [],
 		topics: [],
 	};

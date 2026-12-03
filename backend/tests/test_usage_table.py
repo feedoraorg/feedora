@@ -182,6 +182,7 @@ def test_prompt_versions_follow_each_model_s_extra_instructions(run, app, asgi_g
         },
         # So does Feed discovery.
         {"task": "feed_discovery", "hash": prompt_hash("feed_discovery", "Be brief.")},
+        {"task": "translation", "hash": prompt_hash("translation", "Be brief.")},
     ]
     assert shown == [v.model_dump() for v in versions]
 

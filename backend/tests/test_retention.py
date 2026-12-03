@@ -25,7 +25,8 @@ def db(tmp_path):
 
 
 def article(db, n, seen=OLD, read=True, starred=False, source=None) -> int:
-    """A read article with a text, its search row, a summary and a chat."""
+    """A read article with a text, its search row, a summary, a translation and
+    a chat."""
     item_id = add_item(db, source or add_source(db), n, seen=seen)
     with transaction(db):
         write_text(db, item_id, f"A{n}", Text("page", TEXT), pending_only=False)
@@ -41,6 +42,12 @@ def article(db, n, seen=OLD, read=True, starred=False, source=None) -> int:
             "INSERT INTO summaries (item_id, kind, lang, text, model, prompt_hash,"
             " shortened, created_at) VALUES (?, 'article', 'en', 'TL;DR', 'm', 'p',"
             " 0, '2026-01-01T00:00:00Z')",
+            (item_id,),
+        )
+        db.execute(
+            "INSERT INTO translations (item_id, lang, title, text, model,"
+            " prompt_hash, created_at) VALUES (?, 'fr', 'T', 'Texte', 'm', 'p',"
+            " '2026-01-01T00:00:00Z')",
             (item_id,),
         )
         db.execute(
@@ -91,6 +98,7 @@ def test_old_read_articles_lose_their_text_and_what_was_made_from_it(db):
     assert text_removal(db, NOW, 365).model_dump() == {
         "articles": 1,
         "summaries": 1,
+        "translations": 1,
         "chats": 1,
     }
     assert remove_old_texts(db, NOW, 365) == 1
@@ -98,6 +106,10 @@ def test_old_read_articles_lose_their_text_and_what_was_made_from_it(db):
     assert removed(db, old) and not removed(db, recent)
     assert (count(db, "summaries", old), count(db, "chats", old)) == (0, 0)
     assert (count(db, "summaries", recent), count(db, "chats", recent)) == (1, 1)
+    assert (count(db, "translations", old), count(db, "translations", recent)) == (
+        0,
+        1,
+    )
     assert (count(db, "embeddings", old), count(db, "embeddings", recent)) == (0, 1)
     assert (count(db, "item_scores", old), count(db, "item_scores", recent)) == (0, 1)
     # The title stays searchable, the text no longer is.
@@ -163,8 +175,18 @@ def test_the_confirmation_counts_and_the_reader_tells(run, app, asgi_get):
 
     counts, forever, other, item = run(body)
 
-    assert json.loads(counts.body) == {"articles": 1, "summaries": 1, "chats": 1}
-    assert json.loads(forever.body) == {"articles": 0, "summaries": 0, "chats": 0}
+    assert json.loads(counts.body) == {
+        "articles": 1,
+        "summaries": 1,
+        "translations": 1,
+        "chats": 1,
+    }
+    assert json.loads(forever.body) == {
+        "articles": 0,
+        "summaries": 0,
+        "translations": 0,
+        "chats": 0,
+    }
     assert other.status == 422
     assert (item["text_removed"], item["text"], item["has_feed_text"]) == (
         True,

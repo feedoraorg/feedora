@@ -15,6 +15,7 @@ from feedora.ai.summaries import (
     discussion_summary,
 )
 from feedora.ai.thread_sites import discussion_link, site_of, threads_of
+from feedora.ai.translations import ArticleTranslation, article_translations
 from feedora.auth.sessions import Session, require_session
 from feedora.core.problems import Problem
 from feedora.core.settings import summary_detail
@@ -98,6 +99,8 @@ class Item(BaseModel):
     has_discussion: bool
     # The stored summary of its Hacker News threads, null before the first one.
     discussion_summary: DiscussionSummary | None
+    # Its translations, newest first (ai/translations.py).
+    translations: list[ArticleTranslation]
     # Its story's other visible articles, the most similar first.
     story: list[StoryMember]
     # The user's topics it has, by name.
@@ -210,6 +213,7 @@ def find_item(
         summary=article_summary(db, item_id, text_hash, language, detail),
         has_discussion=bool(threads_of(db, item_id)),
         discussion_summary=discussion_summary(db, item_id, language, detail),
+        translations=article_translations(db, item_id, text_hash),
         story=story_members(db, user_id, item_id, vectors),
         topics=article_topics(db, user_id, item_id),
     )

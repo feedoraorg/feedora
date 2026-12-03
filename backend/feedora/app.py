@@ -27,6 +27,7 @@ from feedora.ai import (
     providers,
     speech,
     summaries,
+    translations,
     usage,
 )
 from feedora.ai.auto_summaries import MAX_RETRY_AFTER_ERROR as AUTO_SUMMARY_MAX_RETRY
@@ -203,6 +204,7 @@ def create_app(config: Config | None = None, static_dir: Path = STATIC_DIR) -> F
     signed_in.include_router(providers.router)
     signed_in.include_router(models.router)
     signed_in.include_router(summaries.router)
+    signed_in.include_router(translations.router)
     signed_in.include_router(discussion.router)
     signed_in.include_router(chats.router)
     signed_in.include_router(usage.router)

@@ -419,6 +419,7 @@ const ITEM: Item = {
 	summary: SUMMARY,
 	has_discussion: false,
 	discussion_summary: null,
+	translations: [],
 	story: [],
 	topics: [],
 };
