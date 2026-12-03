@@ -21,10 +21,8 @@ from urllib.parse import urlsplit
 
 from feedora.core.http import (
     REFUSED,
-    REFUSED_AT_FIRST,
     Fetched,
     Fetcher,
-    FetchError,
     Purpose,
     mask_url,
 )
@@ -38,13 +36,11 @@ from feedora.sources.kinds import (
     NoFeedFound,
     NotAFeed,
     Polled,
-    SourceRefused,
-    SourceUnreachable,
     UnsupportedUrl,
-    is_web,
 )
 from feedora.sources.rss import MAX_TITLE, decode, untitled
-from feedora.sources.youtube import description_html
+from feedora.sources.sites import fetch_page, json_at, on_hosts
+from feedora.sources.text import description_html
 
 HOSTS = (
     "x.com",
@@ -106,11 +102,13 @@ class X:
     def accepts(self, url: str) -> bool:
         """Any address on X's site: `discover` refuses the ones that are no
         account with the supported forms."""
-        return is_web(url) and (urlsplit(url).hostname or "").lower() in HOSTS
+        return on_hosts(url, HOSTS)
 
     async def discover(self, fetcher: Fetcher, url: str) -> Feed | list[FeedLink]:
         page = profile_page(url)
-        fetched = await _page(fetcher, page)
+        fetched = await fetch_page(
+            fetcher, page, retry=True, missing=f"No X account at {page}"
+        )
         account = await on_parsing_thread(_read, fetched)
         if isinstance(account, str):
             raise NoFeedFound(account)
@@ -171,22 +169,6 @@ def profile_page(url: str, lower: bool = False) -> str:
     return f"{SITE}/{name}"
 
 
-async def _page(fetcher: Fetcher, page: str) -> Fetched:
-    try:
-        fetched = await fetcher.fetch(
-            page, Purpose.PAGE, or_browser=REFUSED_AT_FIRST, retry=True
-        )
-    except FetchError as error:
-        raise SourceUnreachable(f"Could not fetch {page}: {error}") from error
-    if fetched.status in REFUSED:
-        raise SourceRefused(f"{page} doesn't allow feed readers")
-    if fetched.status == 404:
-        raise NoFeedFound(f"No X account at {page}")
-    if not 200 <= fetched.status < 300:
-        raise SourceUnreachable(f"{page} answered {fetched.status}")
-    return fetched
-
-
 def _read(fetched: Fetched) -> Feed | str:
     """The account's feed, or why the page gives none."""
     return read_page(decode(fetched))
@@ -198,7 +180,7 @@ def read_page(page: str) -> Feed | str:
         result
         for document in _results(page)
         if isinstance(
-            result := _at(document, "data", "user_result_by_screen_name", "result"),
+            result := json_at(document, "data", "user_result_by_screen_name", "result"),
             dict,
         )
     ]
@@ -209,19 +191,19 @@ def read_page(page: str) -> Feed | str:
     user: dict[str, Any] = {}
     for result in users:
         _merge(user, result)
-    handle = _at(user, "core", "screen_name")
+    handle = json_at(user, "core", "screen_name")
     user_id = user.get("rest_id")
     if not isinstance(handle, str) or not isinstance(user_id, str):
         return "X changed its page: the account has no handle or id"
-    if _at(user, "privacy", "protected"):
+    if json_at(user, "privacy", "protected"):
         return f"@{handle}'s posts are protected"
-    instructions = _at(
+    instructions = json_at(
         user, "profile_user_originals_timeline", "timeline", "instructions"
     )
     if not isinstance(instructions, list):
         return "X changed its page: no posts found in it"
-    name = _at(user, "core", "name") or handle
-    avatar = _at(user, "avatar", "image_url")
+    name = json_at(user, "core", "name") or handle
+    avatar = json_at(user, "avatar", "image_url")
     entries = tuple(
         entry for post in _posts(instructions) if (entry := _entry(post)) is not None
     )
@@ -250,15 +232,6 @@ def _json_escape(match: re.Match[str]) -> str:
     return match[1] or f"\\u00{match[2]}"
 
 
-def _at(value: Any, *keys: str) -> Any:
-    """The value at `keys` in nested objects, else None."""
-    for key in keys:
-        if not isinstance(value, dict):
-            return None
-        value = value.get(key)
-    return value
-
-
 def _merge(into: dict[str, Any], other: Mapping[str, Any]) -> None:
     """The page holds the account several times, each with other fields: the
     first value of each wins."""
@@ -272,15 +245,15 @@ def _merge(into: dict[str, Any], other: Mapping[str, Any]) -> None:
 def _posts(instructions: list[Any]) -> Iterator[dict[str, Any]]:
     """The timeline's posts in its order: the pinned one first."""
     for instruction in instructions:
-        kind = _at(instruction, "__typename")
+        kind = json_at(instruction, "__typename")
         if kind == "TimelinePinEntry":
-            entries = [_at(instruction, "entry")]
+            entries = [json_at(instruction, "entry")]
         elif kind == "TimelineAddEntries":
-            entries = _at(instruction, "entries") or []
+            entries = json_at(instruction, "entries") or []
         else:
             continue
         for entry in entries:
-            result = _at(entry, "content", "content", "tweet_results", "result")
+            result = json_at(entry, "content", "content", "tweet_results", "result")
             if (post := _post(result)) is not None:
                 yield post
 
@@ -288,15 +261,16 @@ def _posts(instructions: list[Any]) -> Iterator[dict[str, Any]]:
 def _post(result: Any) -> dict[str, Any] | None:
     """A post, out of its wrapper; None for one withheld, deleted, or named
     by its id alone."""
-    if _at(result, "__typename") == "TweetWithVisibilityResults":
-        result = _at(result, "tweet")
+    if json_at(result, "__typename") == "TweetWithVisibilityResults":
+        result = json_at(result, "tweet")
     if (
-        _at(result, "__typename") != "Tweet"
-        or not isinstance(_at(result, "rest_id"), str)
+        json_at(result, "__typename") != "Tweet"
+        or not isinstance(json_at(result, "rest_id"), str)
         or not isinstance(
-            _at(result, "core", "user_results", "result", "core", "screen_name"), str
+            json_at(result, "core", "user_results", "result", "core", "screen_name"),
+            str,
         )
-        or not isinstance(_at(result, "details", "created_at_ms"), int)
+        or not isinstance(json_at(result, "details", "created_at_ms"), int)
     ):
         return None
     return result
@@ -309,7 +283,7 @@ class _Author:
 
 
 def _author(post: dict[str, Any]) -> _Author:
-    core = _at(post, "core", "user_results", "result", "core")
+    core = json_at(post, "core", "user_results", "result", "core")
     handle = core["screen_name"]
     name = core.get("name")
     return _Author(name if isinstance(name, str) and name else handle, handle)
@@ -323,7 +297,7 @@ def _entry(post: dict[str, Any]) -> Entry | None:
     author = _author(post)
     text = post_text(post)
     content = _html(post, text)
-    lang = _at(post, "legacy", "lang")
+    lang = json_at(post, "legacy", "lang")
     lang = None if not isinstance(lang, str) or _NO_LANGUAGE.fullmatch(lang) else lang
     return Entry(
         guid=f"{SITE}/i/status/{post['rest_id']}",
@@ -342,20 +316,20 @@ def post_text(post: dict[str, Any]) -> str:
     """A post's whole text: a long post's own, else the shown part of the
     short one, its t.co links replaced by where they lead and any other t.co
     link, a photo's or a quoted post's, removed."""
-    note = _at(post, "note_tweet", "note_tweet_results", "result")
-    if isinstance(_at(note, "text"), str):
+    note = json_at(post, "note_tweet", "note_tweet_results", "result")
+    if isinstance(json_at(note, "text"), str):
         text = note["text"]
-        links = _at(note, "entity_set", "urls")
+        links = json_at(note, "entity_set", "urls")
     else:
-        text = _at(post, "details", "full_text")
+        text = json_at(post, "details", "full_text")
         if not isinstance(text, str):
             return ""
-        shown = _at(post, "details", "display_text_range")
+        shown = json_at(post, "details", "display_text_range")
         if isinstance(shown, list) and len(shown) == 2:
             text = text[shown[0] : shown[1]]
         links = post.get("url_entities")
     for link in links if isinstance(links, list) else []:
-        short, target = _at(link, "url"), _at(link, "expanded_url")
+        short, target = json_at(link, "url"), json_at(link, "expanded_url")
         if isinstance(short, str) and isinstance(target, str):
             text = text.replace(short, target)
     text = _TCO.sub("", text)
@@ -366,7 +340,7 @@ def _html(post: dict[str, Any], text: str, quoted: bool = False) -> str:
     """A post's text as paragraphs with links, its photos and videos, then the
     post it quotes; in a quoted post, what that one quotes is only a link."""
     parts = [description_html(text), *_media(post)]
-    inner = _at(post, "quoted_tweet_results", "result")
+    inner = json_at(post, "quoted_tweet_results", "result")
     if not quoted and (quote := _post(inner)) is not None:
         author = _author(quote)
         link = html.escape(_link(quote))
@@ -384,12 +358,12 @@ def _quoted_link(post: dict[str, Any], inner: Any) -> str:
     """The address of the post `post` quotes when the page holds it in part or
     not at all: a quote's own quote is there only as its id, its whole post
     beside it."""
-    nested = _post(_at(post, "nested_quoted_tweet_results", "result"))
+    nested = _post(json_at(post, "nested_quoted_tweet_results", "result"))
     if nested is not None:
         return _link(nested)
-    if isinstance(post_id := _at(inner, "rest_id"), str) and post_id.isdigit():
+    if isinstance(post_id := json_at(inner, "rest_id"), str) and post_id.isdigit():
         return f"{SITE}/i/status/{post_id}"
-    link = _at(post, "legacy", "quoted_status_permalink", "expanded")
+    link = json_at(post, "legacy", "quoted_status_permalink", "expanded")
     return link if isinstance(link, str) and link.startswith("https://") else ""
 
 
@@ -398,22 +372,22 @@ def _media(post: dict[str, Any]) -> Iterator[str]:
     of its best MP4, its picture as poster."""
     media = post.get("media_entities2")
     for item in media if isinstance(media, list) else []:
-        picture = _at(item, "media_url_https")
+        picture = json_at(item, "media_url_https")
         if not isinstance(picture, str) or not picture.startswith("https://"):
             continue
-        if _at(item, "type") == "photo":
+        if json_at(item, "type") == "photo":
             yield f'<p><img src="{html.escape(picture)}?name=orig" alt=""></p>'
             continue
-        variants = _at(item, "video_info", "variants")
+        variants = json_at(item, "video_info", "variants")
         files = [
             v
             for v in (variants if isinstance(variants, list) else [])
-            if _at(v, "content_type") == "video/mp4"
-            and isinstance(_at(v, "url"), str)
+            if json_at(v, "content_type") == "video/mp4"
+            and isinstance(json_at(v, "url"), str)
             and v["url"].startswith("https://")
         ]
         if files:
-            best = max(files, key=lambda v: _at(v, "bitrate") or 0)
+            best = max(files, key=lambda v: json_at(v, "bitrate") or 0)
             yield (
                 f'<video controls poster="{html.escape(picture)}"'
                 f' src="{html.escape(best["url"])}"></video>'

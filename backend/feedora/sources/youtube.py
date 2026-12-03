@@ -14,12 +14,7 @@ from dataclasses import replace
 from urllib.parse import parse_qs, urlsplit
 
 from feedora.core.http import (
-    REFUSED,
-    REFUSED_AT_FIRST,
-    Fetched,
     Fetcher,
-    FetchError,
-    Purpose,
     mask_url,
 )
 from feedora.core.threads import on_parsing_thread
@@ -31,12 +26,11 @@ from feedora.sources.kinds import (
     Kind,
     NoFeedFound,
     Polled,
-    SourceRefused,
-    SourceUnreachable,
     UnsupportedUrl,
-    is_web,
 )
 from feedora.sources.rss import RSS, decode
+from feedora.sources.sites import fetch_page, on_hosts
+from feedora.sources.text import description_html
 
 HOSTS = ("youtube.com", "www.youtube.com", "m.youtube.com")
 FEED = "https://www.youtube.com/feeds/videos.xml"
@@ -63,9 +57,6 @@ _IDS_IN_PAGE = (
 # The pages of a channel known by a name: its handle, custom or user address,
 # with any tab after it (`/videos`).
 _NAMED = re.compile(r"/(@[^/]+|c/[^/]+|user/[^/]+)(/[^/]*)?/?")
-# An address in a description, without the punctuation that ends a sentence.
-_ADDRESS = re.compile(r"https?://[^\s<>\"']+")
-_TRAILING = ".,;:!?]}'\""
 
 
 class YouTube:
@@ -79,7 +70,7 @@ class YouTube:
     def accepts(self, url: str) -> bool:
         """Any address on YouTube's site: `discover` refuses the ones that are
         no channel or playlist with the supported forms."""
-        return is_web(url) and (urlsplit(url).hostname or "").lower() in HOSTS
+        return on_hosts(url, HOSTS)
 
     async def discover(self, fetcher: Fetcher, url: str) -> Feed | list[FeedLink]:
         feed_url = feed_for(url) or await self._channel_feed(fetcher, url)
@@ -91,14 +82,14 @@ class YouTube:
         page = named_page(url)
         if page is None:
             raise UnsupportedUrl(SUPPORTED)
-        fetched = await _page(fetcher, page)
+        fetched = await fetch_page(fetcher, page, CONSENT)
         channel = channel_in(decode(fetched))
         # A redirect drops the consent cookie, as it drops any the site didn't
         # set itself, and `/c/Name` often leads to the channel's handle: the
         # page it led to is asked once more, with the cookie.
         moved = named_page(fetched.url)
         if channel is None and moved not in (None, page):
-            channel = channel_in(decode(await _page(fetcher, moved)))
+            channel = channel_in(decode(await fetch_page(fetcher, moved, CONSENT)))
         if channel is None:
             raise NoFeedFound(f"No channel found at {page}")
         return f"{FEED}?channel_id={channel}"
@@ -129,21 +120,6 @@ class YouTube:
 
 
 YOUTUBE = YouTube()
-
-
-async def _page(fetcher: Fetcher, page: str) -> Fetched:
-    """A channel's page, asked with the consent answer."""
-    try:
-        fetched = await fetcher.fetch(
-            page, Purpose.PAGE, CONSENT, or_browser=REFUSED_AT_FIRST
-        )
-    except FetchError as error:
-        raise SourceUnreachable(f"Could not fetch {page}: {error}") from error
-    if fetched.status in REFUSED:
-        raise SourceRefused(f"{page} doesn't allow feed readers")
-    if not 200 <= fetched.status < 300:
-        raise SourceUnreachable(f"{page} answered {fetched.status}")
-    return fetched
 
 
 def feed_for(url: str) -> str | None:
@@ -219,30 +195,3 @@ def video_id(entry: Entry) -> str | None:
         if re.fullmatch(_VIDEO_ID, candidate):
             return candidate
     return None
-
-
-def description_html(text: str) -> str:
-    """A plain-text description as HTML: blank lines part paragraphs, other
-    line breaks stay, and http(s) addresses become links."""
-    paragraphs = re.split(r"\n\s*\n", text.replace("\r\n", "\n").strip())
-    return "".join(
-        "<p>" + "<br>".join(_linked(line) for line in p.split("\n")) + "</p>"
-        for p in paragraphs
-        if p.strip()
-    )
-
-
-def _linked(line: str) -> str:
-    parts, end = [], 0
-    for match in _ADDRESS.finditer(line):
-        address = match[0].rstrip(_TRAILING)
-        # A closing bracket ends the sentence's, unless the address opened it
-        # (`…/wiki/Foo_(bar)`).
-        while address.endswith(")") and address.count(")") > address.count("("):
-            address = address[:-1].rstrip(_TRAILING)
-        parts.append(html.escape(line[end : match.start()]))
-        escaped = html.escape(address)
-        parts.append(f'<a href="{escaped}">{escaped}</a>')
-        end = match.start() + len(address)
-    parts.append(html.escape(line[end:]))
-    return "".join(parts)

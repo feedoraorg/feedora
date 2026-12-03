@@ -24,10 +24,8 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 
 from feedora.core.http import (
     REFUSED,
-    REFUSED_AT_FIRST,
     Fetched,
     Fetcher,
-    FetchError,
     Purpose,
     mask_url,
 )
@@ -41,13 +39,11 @@ from feedora.sources.kinds import (
     NoFeedFound,
     NotAFeed,
     Polled,
-    SourceRefused,
-    SourceUnreachable,
     UnsupportedUrl,
-    is_web,
 )
 from feedora.sources.rss import MAX_TITLE, decode, untitled
-from feedora.sources.youtube import description_html
+from feedora.sources.sites import fetch_page, https, on_hosts, string
+from feedora.sources.text import description_html
 
 HOSTS = frozenset(
     f"{prefix}{domain}"
@@ -139,11 +135,13 @@ class Facebook:
     def accepts(self, url: str) -> bool:
         """Any address on Facebook's site: `discover` refuses the ones that
         are no Page with the supported forms."""
-        return is_web(url) and (urlsplit(url).hostname or "").lower() in HOSTS
+        return on_hosts(url, HOSTS)
 
     async def discover(self, fetcher: Fetcher, url: str) -> Feed | list[FeedLink]:
         address = page_address(url)
-        fetched = await _plugin(fetcher, address)
+        fetched = await fetch_page(
+            fetcher, plugin_url(address), shown=address, retry=True
+        )
         page = await on_parsing_thread(_read, fetched)
         if isinstance(page, str):
             raise NotAFeed(page) if page.startswith(CHANGED) else NoFeedFound(page)
@@ -233,20 +231,6 @@ def plugin_url(address: str) -> str:
     return f"{PLUGIN}?{urlencode(query)}"
 
 
-async def _plugin(fetcher: Fetcher, address: str) -> Fetched:
-    try:
-        fetched = await fetcher.fetch(
-            plugin_url(address), Purpose.PAGE, or_browser=REFUSED_AT_FIRST, retry=True
-        )
-    except FetchError as error:
-        raise SourceUnreachable(f"Could not fetch {address}: {error}") from error
-    if fetched.status in REFUSED:
-        raise SourceRefused(f"{address} doesn't allow feed readers")
-    if not 200 <= fetched.status < 300:
-        raise SourceUnreachable(f"{address} answered {fetched.status}")
-    return fetched
-
-
 def _read(fetched: Fetched) -> Feed | str:
     """The Page's feed, or why the plugin gives none."""
     return read_plugin(decode(fetched))
@@ -269,12 +253,12 @@ def read_plugin(page: str) -> Feed | str:
     if not isinstance(posts, list):
         return f"{CHANGED}: no posts found in it"
     name = name if isinstance(name, str) and name else "Facebook Page"
-    legacy = _LEGACY_URL.match(_text(props.get("pageURL")))
+    legacy = _LEGACY_URL.match(string(props.get("pageURL")))
     url = f"{SITE}/{legacy[1]}" if legacy else f"{SITE}/profile.php?id={page_id}"
     own = _OWN_LINK.search(page)
     # A Page without a name links its `profile.php?id=…`: its id address is it.
     site = own[1] if own and not own[1].endswith(".php") else url
-    icon = _text(props.get("profilePicURL"))
+    icon = string(props.get("profilePicURL"))
     entries = tuple(
         entry
         for post in posts
@@ -326,15 +310,6 @@ def _at_list(value: Any) -> list[Any]:
     return value if isinstance(value, list) else []
 
 
-def _text(value: Any) -> str:
-    return value if isinstance(value, str) else ""
-
-
-def _image(value: Any) -> str:
-    """An https image address, else an empty one."""
-    return value if isinstance(value, str) and value.startswith("https://") else ""
-
-
 def _entry(post: dict[str, Any], page_id: str, name: str, site: str) -> Entry | None:
     created = post.get("createdTime")
     if not isinstance(created, int) or isinstance(created, bool):
@@ -343,7 +318,7 @@ def _entry(post: dict[str, Any], page_id: str, name: str, site: str) -> Entry | 
         published = datetime.fromtimestamp(created, UTC)
     except (OverflowError, OSError, ValueError):
         return None
-    text = _text(post.get("message")).strip()
+    text = string(post.get("message")).strip()
     shared = post.get("attachedStory")
     shared = shared if isinstance(shared, dict) else None
     link = f"{site}{'&' if '?' in site else '?'}feedora_post={created}"
@@ -352,8 +327,8 @@ def _entry(post: dict[str, Any], page_id: str, name: str, site: str) -> Entry | 
         return None
     title = (
         text
-        or (_text(shared.get("message")).strip() if shared else "")
-        or _text(post.get("linkTitle")).strip()
+        or (string(shared.get("message")).strip() if shared else "")
+        or string(post.get("linkTitle")).strip()
     )
     return Entry(
         guid=f"facebook:{page_id}:{created}",
@@ -372,9 +347,9 @@ def _html(
     photos, a video's picture, a link card, the post it shares."""
     parts = [description_html(text)] if text else []
     kind = post.get("attachmentType")
-    photo = _image(post.get("photoURL"))
+    photo = https(post.get("photoURL"))
     if kind == "album":
-        photos = [p for p in map(_image, _at_list(post.get("albumPhotoURLs"))) if p]
+        photos = [p for p in map(https, _at_list(post.get("albumPhotoURLs"))) if p]
         parts.extend(_img(p) for p in photos or [photo] if p)
         count = post.get("albumPhotoCount")
         if isinstance(count, int) and count > len(photos):
@@ -386,17 +361,17 @@ def _html(
             f'<p><a href="{html.escape(link)}">'
             f"{_duration(post.get('videoDurationMs'))}</a></p>"
         )
-    title, domain = _text(post.get("linkTitle")), _text(post.get("linkDomain"))
+    title, domain = string(post.get("linkTitle")), string(post.get("linkDomain"))
     if kind == "link_share" and (title or domain):
         lines = [f"<strong>{html.escape(title)}</strong>"] if title else []
         lines += [html.escape(domain)] if domain else []
         parts.append(f"<p>{'<br>'.join(lines)}</p>")
     if shared is not None:
-        inner = [description_html(m)] if (m := _text(shared.get("message"))) else []
-        if picture := _image(shared.get("photoURL")):
+        inner = [description_html(m)] if (m := string(shared.get("message"))) else []
+        if picture := https(shared.get("photoURL")):
             inner.append(_img(picture))
         if inner:
-            author = html.escape(_text(shared.get("actorName")) or "Shared post")
+            author = html.escape(string(shared.get("actorName")) or "Shared post")
             parts.append(f"<blockquote><p>{author}</p>{''.join(inner)}</blockquote>")
     return "".join(parts)
 

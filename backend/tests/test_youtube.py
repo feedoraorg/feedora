@@ -11,11 +11,11 @@ from feedora.sources.kinds import (
     UnsupportedUrl,
 )
 from feedora.sources.registry import kind_for
+from feedora.sources.text import description_html
 from feedora.sources.youtube import (
     YOUTUBE,
     _video,
     channel_in,
-    description_html,
     feed_for,
     video_id,
 )
