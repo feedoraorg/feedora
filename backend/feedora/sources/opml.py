@@ -1,9 +1,10 @@
 """`/api/opml`: import sources from an OPML file, and export them all as one.
 
 Import takes each feed's `xmlUrl` as if it were pasted, so a page URL finds its
-feed and an HN URL its search; folders are ignored. Export writes plain OPML
-2.0, which Feedora and other readers import back. It keeps the full URLs,
-credentials included, so that the sources still work once imported.
+feed and an HN URL its search; a feed's folder is its category. Export writes
+plain OPML 2.0, each category a folder, which Feedora and other readers import
+back. It keeps the full URLs, credentials included, so that the sources still
+work once imported.
 """
 
 import asyncio
@@ -24,6 +25,8 @@ from feedora.core.db import transaction
 from feedora.core.http import mask_url
 from feedora.core.problems import Problem
 from feedora.core.settings import app_time_zone
+from feedora.sources import categories
+from feedora.sources.categories import MAX_NAME_LENGTH
 from feedora.sources.kinds import Feed, FeedLink, SourceKind, key_of
 from feedora.sources.registry import BY_NAME
 from feedora.sources.routes import (
@@ -76,7 +79,8 @@ async def import_opml(
 ) -> ImportSummary:
     """Add each feed of the file as if its URL were pasted. Feeds are checked
     at once, each by the same fetch as Add, and stored together at the end."""
-    urls = feed_urls(body.opml)
+    outlines = feed_outlines(body.opml)
+    urls = list(outlines)
     if len(urls) > MAX_FEEDS:
         raise Problem(
             422, "too_many_feeds", f"An OPML file can hold {MAX_FEEDS} feeds at most."
@@ -98,7 +102,11 @@ async def import_opml(
                     skipped += 1
                     continue
                 keys.add(key)
-                added.append(store_source(db, kind, feed))
+                source_id = store_source(db, kind, feed)
+                # A source already there keeps its own category.
+                if category := outlines[url]:
+                    categories.assign(db, source_id, category)
+                added.append(source_id)
             except Problem as problem:
                 if problem.code == "source_exists":
                     skipped += 1
@@ -129,13 +137,16 @@ async def import_opml(
     responses={200: {"content": {MEDIA_TYPE: {}}, "description": "The sources."}},
 )
 async def export_opml(request: Request) -> Response:
-    """Every source, by name, as plain OPML 2.0 with full URLs. Saved pages is
-    no feed, so it is left out, and so are the pages read with rules, which
-    another reader couldn't read."""
+    """Every source, by name, as plain OPML 2.0 with full URLs: the sources of
+    each category, by name, in a folder named after it, then the others. Saved
+    pages is no feed, so it is left out, and so are the pages read with rules,
+    which another reader couldn't read."""
     rows = request.app.state.db.reader.execute(
-        "SELECT kind, url, coalesce(custom_title, title) FROM sources"
-        " WHERE kind NOT IN ('pages', 'web')"
-        " ORDER BY coalesce(custom_title, title) COLLATE NOCASE, id"
+        "SELECT s.kind, s.url, coalesce(s.custom_title, s.title), c.id, c.name"
+        " FROM sources s LEFT JOIN categories c ON c.id = s.category_id"
+        " WHERE s.kind NOT IN ('pages', 'web')"
+        " ORDER BY c.id IS NULL, c.name COLLATE NOCASE, c.id,"
+        " coalesce(s.custom_title, s.title) COLLATE NOCASE, s.id"
     )
     now = datetime.now(UTC)
     opml = ET.Element("opml", version="2.0")
@@ -143,10 +154,19 @@ async def export_opml(request: Request) -> Response:
     ET.SubElement(head, "title").text = "Feedora sources"
     ET.SubElement(head, "dateCreated").text = format_datetime(now, usegmt=True)
     feeds = ET.SubElement(opml, "body")
-    for kind, url, title in rows:
+    folders: dict[int, ET.Element] = {}
+    for kind, url, title, category_id, category in rows:
         title = NOT_XML.sub("", title)
+        parent = feeds
+        if category_id is not None:
+            if category_id not in folders:
+                name = NOT_XML.sub("", category)
+                folders[category_id] = ET.SubElement(
+                    feeds, "outline", text=name, title=name
+                )
+            parent = folders[category_id]
         ET.SubElement(
-            feeds,
+            parent,
             "outline",
             type="rss",
             text=title,
@@ -164,17 +184,33 @@ async def export_opml(request: Request) -> Response:
     )
 
 
-def feed_urls(text: str) -> list[str]:
-    """The `xmlUrl` of each outline, at any depth, once each and in order.
-    Raises the `not_opml` problem for a file that isn't OPML."""
-    urls: dict[str, None] = {}
+def feed_outlines(text: str) -> dict[str, str]:
+    """The `xmlUrl` of each outline, at any depth, once each and in order, with
+    its category: the name of its nearest enclosing outline without one, its
+    `text` else its `title`, trimmed and cut to a category's length ("" for
+    none). Raises the `not_opml` problem for a file that isn't OPML."""
+    urls: dict[str, str] = {}
     root: list[str] = []
+    # Each open outline's folder name, None for a feed's.
+    folders: list[str | None] = []
 
     def start(name: str, attributes: dict[str, str]) -> None:
         if not root:
             root.append(name)
-        if name == "outline" and (url := attributes.get("xmlUrl", "").strip()):
-            urls[url] = None
+        if name != "outline":
+            return
+        url = attributes.get("xmlUrl", "").strip()
+        if not url:
+            text, title = (attributes.get(key, "").strip() for key in ("text", "title"))
+            folders.append((text or title)[:MAX_NAME_LENGTH].strip())
+            return
+        folders.append(None)
+        if url not in urls:
+            urls[url] = next((f for f in reversed(folders) if f is not None), "")
+
+    def end(name: str) -> None:
+        if name == "outline":
+            folders.pop()
 
     def refuse_entities(*_: object) -> NoReturn:
         # Entities could make a small file expand into gigabytes.
@@ -183,6 +219,7 @@ def feed_urls(text: str) -> list[str]:
     # The text is decoded already, whatever encoding the file declares.
     parser = expat.ParserCreate(encoding="UTF-8")
     parser.StartElementHandler = start
+    parser.EndElementHandler = end
     parser.EntityDeclHandler = refuse_entities
     parser.UnparsedEntityDeclHandler = refuse_entities
     try:
@@ -191,7 +228,7 @@ def feed_urls(text: str) -> list[str]:
         raise _not_opml() from error
     if root != ["opml"]:
         raise _not_opml()
-    return list(urls)
+    return urls
 
 
 def _source_keys(db: sqlite3.Connection) -> set[tuple[str, str]]:

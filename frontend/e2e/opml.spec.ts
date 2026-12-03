@@ -114,10 +114,16 @@ test("Settings imports and exports OPML", async ({ page }) => {
 		group.getByRole("link", { name: "Export OPML" }),
 	).toHaveAttribute("href", "/api/opml");
 
+	let categoryReads = 0;
+	page.on("request", (request) => {
+		if (new URL(request.url()).pathname === "/api/categories") categoryReads++;
+	});
 	await pickFile(page, OPML);
 	const summary = page.getByRole("dialog", { name: "OPML imported" });
 	await expect(summary.getByRole("definition")).toHaveText(["2", "1", "0"]);
 	await expect(summary.getByRole("listitem")).toHaveCount(0);
+	// The file's folders may have made categories.
+	await expect.poll(() => categoryReads).toBeGreaterThan(0);
 });
 
 test("a file that isn't OPML is refused with a toast", async ({ page }) => {

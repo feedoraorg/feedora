@@ -816,7 +816,7 @@
 	"sources.refreshFailed": "Impossible d’actualiser les sources.",
 	"opml.title": "OPML",
 	"opml.import": "Importer un OPML",
-	"opml.importHelp": "Ajoute les flux d’un fichier OPML, comme en exporte un autre lecteur. Les dossiers sont ignorés. Chaque flux est d’abord vérifié, ce qui peut prendre une minute.",
+	"opml.importHelp": "Ajoute les flux d’un fichier OPML, comme en exporte un autre lecteur. Chaque dossier devient une catégorie. Chaque flux est d’abord vérifié, ce qui peut prendre une minute.",
 	"opml.export": "Exporter en OPML",
 	"opml.exportHelp": "Télécharge toutes les sources dans un fichier OPML. Il contient les adresses complètes, avec les mots de passe ou jetons qu’elles contiennent : gardez-le privé.",
 	"opml.exportWeb.one": "{count} page web lue avec des règles n’est pas dans le fichier : aucun autre lecteur ne pourrait la lire.",

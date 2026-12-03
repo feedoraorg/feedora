@@ -7,6 +7,7 @@ import { Button } from "../../ui/Button";
 import { Dialog, DialogActions } from "../../ui/Dialog";
 import { FileButton } from "../../ui/FileButton";
 import { showToast } from "../../ui/toasts";
+import { CATEGORIES_KEY } from "../categories/categories";
 import { isNetworkError, STATUS_KEY } from "../status/status";
 import styles from "./OpmlImport.module.css";
 import { SOURCES_KEY } from "./sources";
@@ -34,6 +35,8 @@ export function ImportOpmlButton({
 			if (summary.added.length > 0) {
 				void queryClient.invalidateQueries({ queryKey: SOURCES_KEY });
 				void queryClient.invalidateQueries({ queryKey: STATUS_KEY });
+				// Made from the file's folders.
+				void queryClient.invalidateQueries({ queryKey: CATEGORIES_KEY });
 			}
 		},
 		onError: (error) => {
@@ -41,6 +44,7 @@ export function ImportOpmlButton({
 			// on a long import that the server still completes.
 			if (isNetworkError(error)) {
 				void queryClient.invalidateQueries({ queryKey: SOURCES_KEY });
+				void queryClient.invalidateQueries({ queryKey: CATEGORIES_KEY });
 			} else {
 				showToast(error.message);
 			}

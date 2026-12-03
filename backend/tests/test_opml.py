@@ -10,7 +10,7 @@ import pytest
 from feedora.core.db import db_time
 from feedora.core.http import Fetcher
 from feedora.core.problems import Problem
-from feedora.sources.opml import MAX_FEEDS, feed_urls
+from feedora.sources.opml import MAX_FEEDS, feed_outlines
 
 ORIGIN = "https://feedora.example.com"
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -97,13 +97,31 @@ def sources(db):
 # Reading the file
 
 
-def test_feed_urls_ignore_folders_and_repeats():
-    assert feed_urls(SAMPLE) == [
-        "https://blog.example.com/feed/",
-        "https://news.example.com/",
-        "https://news.ycombinator.com/",
-        "https://gone.example.com/feed",
-    ]
+def test_each_feed_once_with_its_nearest_folder():
+    assert feed_outlines(SAMPLE) == {
+        "https://blog.example.com/feed/": "Tech",
+        "https://news.example.com/": "Deeper",
+        "https://news.ycombinator.com/": "",
+        "https://gone.example.com/feed": "",
+    }
+
+
+def test_a_folder_s_name_is_its_text_else_its_title_trimmed_and_cut():
+    text = (
+        '<opml version="2.0"><body>'
+        '<outline title=" Blogs "><outline xmlUrl="https://a.example.com/"/></outline>'
+        f'<outline text="{"x" * 120}"><outline xmlUrl="https://b.example.com/"/>'
+        "</outline>"
+        '<outline text="  "><outline xmlUrl="https://c.example.com/"/></outline>'
+        '<outline text=" " title="Tech"><outline xmlUrl="https://d.example.com/"/>'
+        "</outline></body></opml>"
+    )
+    assert feed_outlines(text) == {
+        "https://a.example.com/": "Blogs",
+        "https://b.example.com/": "x" * 100,
+        "https://c.example.com/": "",
+        "https://d.example.com/": "Tech",
+    }
 
 
 @pytest.mark.parametrize(
@@ -117,7 +135,7 @@ def test_feed_urls_ignore_folders_and_repeats():
 )
 def test_a_file_that_isnt_opml_is_refused(text):
     with pytest.raises(Problem) as raised:
-        feed_urls(text)
+        feed_outlines(text)
     assert raised.value.code == "not_opml"
 
 
@@ -129,7 +147,7 @@ def test_entities_are_refused():
         '<opml><body><outline xmlUrl="https://example.com/&b;"/></body></opml>'
     )
     with pytest.raises(Problem) as raised:
-        feed_urls(text)
+        feed_outlines(text)
     assert raised.value.code == "not_opml"
 
 
@@ -138,7 +156,7 @@ def test_a_declared_encoding_doesnt_apply_to_the_decoded_text():
         '<?xml version="1.0" encoding="ISO-8859-1"?><opml version="2.0"><body>'
         '<outline text="Café" xmlUrl="https://café.example.com/feed"/></body></opml>'
     )
-    assert feed_urls(text) == ["https://café.example.com/feed"]
+    assert list(feed_outlines(text)) == ["https://café.example.com/feed"]
 
 
 # Import
@@ -173,6 +191,21 @@ def test_import_adds_each_feed_as_if_pasted(run, call):
     ]
     # A source already added needs no fetch.
     assert "https://blog.example.com/feed/" not in asked
+
+
+def test_import_puts_each_new_source_in_its_folder_s_category(run, call):
+    async def body(db, headers):
+        add_source(db, "rss", "https://www.blog.example.com/feed", "Blog")
+        reply = await call(headers, "POST", "/api/opml", {"opml": SAMPLE})
+        assert reply.status == 200
+        return db.execute(
+            "SELECT s.title, c.name FROM sources s"
+            " LEFT JOIN categories c ON c.id = s.category_id ORDER BY s.id"
+        ).fetchall()
+
+    stored, _ = run(body)
+    # The blog, a source already, keeps its own (none): Tech isn't made.
+    assert stored == [("Blog", None), ("News", "Deeper"), ("Hacker News", None)]
 
 
 def test_two_urls_of_the_same_feed_add_it_once(run, call):
@@ -332,6 +365,29 @@ def test_export_writes_every_source_with_its_full_url(run, call):
     ]
 
 
+def test_export_writes_each_category_as_a_folder_first(run, call):
+    async def body(db, headers):
+        add_source(db, "rss", "https://a.example.com/feed", "A")
+        add_source(db, "rss", "https://b.example.com/feed", "B")
+        add_source(db, "rss", "https://c.example.com/feed", "C")
+        add_source(db, "rss", "https://d.example.com/feed", "D")
+        for name, created in (("Zines", 1), ("blogs", 2)):
+            db.execute(
+                "INSERT INTO categories (name, created_at) VALUES (?, ?)",
+                (name, f"2026-11-0{created}T00:00:00Z"),
+            )
+        db.execute("UPDATE sources SET category_id = 1 WHERE title IN ('A', 'D')")
+        db.execute("UPDATE sources SET category_id = 2 WHERE title = 'C'")
+        return await call(headers, "GET", "/api/opml")
+
+    reply, _ = run(body)
+    tree = [
+        (o.get("text"), [c.get("text") for c in o.iterfind("outline")])
+        for o in ET.fromstring(reply.body).iterfind("body/outline")
+    ]
+    assert tree == [("blogs", ["C"]), ("Zines", ["A", "D"]), ("B", [])]
+
+
 def test_export_leaves_out_the_pages_read_with_rules(run, call):
     async def body(db, headers):
         add_source(db, "web", "https://news.example.com/latest", "News")
@@ -347,16 +403,28 @@ def test_an_export_imports_back(run, call):
     async def body(db, headers):
         add_source(db, "rss", "https://blog.example.com/feed/", "Blog")
         add_source(db, "hn", "https://news.ycombinator.com/", "Hacker News")
+        db.execute(
+            "INSERT INTO categories (name, created_at)"
+            " VALUES ('Tech', '2026-11-01T00:00:00Z')"
+        )
+        db.execute("UPDATE sources SET category_id = 1 WHERE kind = 'hn'")
         exported = (await call(headers, "GET", "/api/opml")).body.decode()
         db.execute("DELETE FROM sources")
+        db.execute("DELETE FROM categories")
         reply = await call(headers, "POST", "/api/opml", {"opml": exported})
-        return json.loads(reply.body), sources(db)
+        categorized = db.execute(
+            "SELECT s.kind, c.name FROM sources s"
+            " JOIN categories c ON c.id = s.category_id"
+        ).fetchall()
+        return json.loads(reply.body), sources(db), categorized
 
-    (summary, stored), _ = run(body)
+    (summary, stored, categorized), _ = run(body)
+    assert categorized == [("hn", "Tech")]
     assert len(summary["added"]) == 2
+    # Tech's first.
     assert stored == [
-        ("rss", "https://blog.example.com/feed/", "Le Journal d'exemple"),
         ("hn", "https://news.ycombinator.com/", "Hacker News"),
+        ("rss", "https://blog.example.com/feed/", "Le Journal d'exemple"),
     ]
 
 

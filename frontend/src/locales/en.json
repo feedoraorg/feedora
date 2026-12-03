@@ -816,7 +816,7 @@
 	"sources.refreshFailed": "Couldn't refresh the sources.",
 	"opml.title": "OPML",
 	"opml.import": "Import OPML",
-	"opml.importHelp": "Adds the feeds of an OPML file, such as another reader exports. Folders are ignored. Each feed is checked first, which can take a minute.",
+	"opml.importHelp": "Adds the feeds of an OPML file, such as another reader exports. Each folder becomes a category. Each feed is checked first, which can take a minute.",
 	"opml.export": "Export OPML",
 	"opml.exportHelp": "Downloads every source as an OPML file. It holds the full addresses, with any password or token they contain: keep it private.",
 	"opml.exportWeb.one": "{count} web page read with rules isn't in the file: no other reader could read it.",
