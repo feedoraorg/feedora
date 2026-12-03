@@ -99,6 +99,8 @@ class Rss:
     posts_own_text = False
     # An entry links to its article's page.
     text_choice = True
+    site = "Feeds"
+    enabled = True
 
     def accepts(self, url: str) -> bool:
         """Any http(s) URL: the kinds with their own sites are asked first."""

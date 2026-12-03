@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import httpx2
@@ -672,3 +673,17 @@ def test_threads_without_comments_end_the_stream_with_no_discussion(app, run, as
         "Its discussion threads have no comments yet.",
     )
     assert sent == [] and actions == (0,)
+
+
+def test_a_thread_of_a_site_turned_off_is_no_discussion(monkeypatch):
+    thread = "https://news.ycombinator.com/item?id=1"
+    assert thread_sites.thread_at(thread) is not None
+    off = tuple(
+        replace(site, enabled=False) if site.name == "Hacker News" else site
+        for site in thread_sites.SITES
+    )
+    monkeypatch.setattr(thread_sites, "SITES", off)
+
+    assert thread_sites.thread_at(thread) is None
+    assert thread_sites.site_of(thread) is None
+    assert thread_sites.discussion_link(None, thread) is None

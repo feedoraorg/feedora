@@ -39,10 +39,12 @@ from feedora.sources.analysis import (
     shown,
 )
 from feedora.sources.kinds import is_web, with_scheme
+from feedora.sources.registry import turned_off
 from feedora.sources.routes import MAX_TITLE_LENGTH, Source, load_sources
 from feedora.sources.rules import RuleError, rules_from
 from feedora.sources.web import (
     NAME,
+    WEB,
     Origin,
     replace_rules,
     store_web_source,
@@ -158,6 +160,8 @@ async def discover(
     """Starts the analysis of the page at `url`, after the checks that need
     no fetch, and answers it running: `GET` then says how it goes. It
     replaces the user's earlier proposal."""
+    if not WEB.enabled:
+        raise Problem(422, "site_turned_off", turned_off(WEB))
     state = request.app.state
     user_id = session.user_id
     db = state.db.writer

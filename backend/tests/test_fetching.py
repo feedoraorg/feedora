@@ -338,6 +338,25 @@ def test_sources_not_due_paused_or_gone_are_not_fetched(world):
     assert done.next_check == 1.0
 
 
+def test_a_source_of_a_site_turned_off_waits_until_a_version_turns_it_on(
+    world, monkeypatch
+):
+    source_id = add_source(world.db)
+    monkeypatch.setattr(rss.RSS, "enabled", False)
+    site = Site({FEED_URL: [httpx2.Response(200, headers=XML, content=POSTS)]})
+
+    [done] = world.run(site)
+
+    assert site.requests == []
+    assert done == Pass(backlog=0, next_check=None)
+    assert source(world.db, source_id)["next_fetch_at"] == db_time(NOW)
+
+    monkeypatch.setattr(rss.RSS, "enabled", True)
+    world.run(site)
+
+    assert len(site.requests) == 1
+
+
 def test_with_no_active_source_the_loop_waits_to_be_woken(world):
     add_source(world.db, status="paused")
 

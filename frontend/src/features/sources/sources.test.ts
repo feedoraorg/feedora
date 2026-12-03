@@ -16,7 +16,10 @@ const ago = (ms: number) => new Date(now - ms).toISOString();
 
 test("a source failing for 3 days shows a warning, not before", () => {
 	const failing = (since: string | null) =>
-		sourceState({ status: "active", error_since: since, rules: null }, now);
+		sourceState(
+			{ status: "active", error_since: since, rules: null, turned_off: false },
+			now,
+		);
 	expect(failing(null)).toBeNull();
 	expect(failing(ago(WARNING_AFTER - 1000))).toBeNull();
 	expect(failing(ago(WARNING_AFTER))).toBe("failing");
@@ -24,12 +27,20 @@ test("a source failing for 3 days shows a warning, not before", () => {
 
 test("paused and gone sources show their status, failing or not", () => {
 	for (const status of ["paused", "gone"] as const) {
-		expect(sourceState({ status, error_since: null, rules: null }, now)).toBe(
-			status,
-		);
 		expect(
 			sourceState(
-				{ status, error_since: ago(WARNING_AFTER), rules: null },
+				{ status, error_since: null, rules: null, turned_off: false },
+				now,
+			),
+		).toBe(status);
+		expect(
+			sourceState(
+				{
+					status,
+					error_since: ago(WARNING_AFTER),
+					rules: null,
+					turned_off: false,
+				},
 				now,
 			),
 		).toBe(status);
@@ -52,7 +63,11 @@ test("a page that changed says so, unless the source says more", () => {
 		status: "active" | "paused",
 		error_since: string | null,
 		changed: string | null,
-	) => sourceState({ status, error_since, rules: rules(changed) }, now);
+	) =>
+		sourceState(
+			{ status, error_since, rules: rules(changed), turned_off: false },
+			now,
+		);
 	expect(state("active", null, null)).toBeNull();
 	expect(state("active", null, ago(1000))).toBe("changed");
 	expect(state("active", ago(WARNING_AFTER), ago(1000))).toBe("failing");
@@ -60,7 +75,12 @@ test("a page that changed says so, unless the source says more", () => {
 	// Signed out of a site read through the browser: before a page change.
 	expect(
 		sourceState(
-			{ status: "active", error_since: null, rules: rules(ago(9), ago(5)) },
+			{
+				status: "active",
+				error_since: null,
+				rules: rules(ago(9), ago(5)),
+				turned_off: false,
+			},
 			now,
 		),
 	).toBe("signedOut");
@@ -70,6 +90,7 @@ test("a page that changed says so, unless the source says more", () => {
 				status: "active",
 				error_since: ago(WARNING_AFTER),
 				rules: rules(null, ago(5)),
+				turned_off: false,
 			},
 			now,
 		),
@@ -135,4 +156,21 @@ test("Sign in opens the source's page, or its site's home behind a password", ()
 	expect(signInUrl("https://***@news.example.com/latest")).toBe(
 		"https://news.example.com/",
 	);
+});
+
+test("a source of a site turned off says so first, and brings nothing", () => {
+	for (const status of ["active", "paused", "gone"] as const) {
+		expect(
+			sourceState(
+				{
+					status,
+					error_since: ago(WARNING_AFTER),
+					rules: null,
+					turned_off: true,
+				},
+				now,
+			),
+		).toBe("turnedOff");
+	}
+	expect(isUnfetched("turnedOff")).toBe(true);
 });

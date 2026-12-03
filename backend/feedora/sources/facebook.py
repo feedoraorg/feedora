@@ -133,6 +133,8 @@ class Facebook:
     posts_own_text = True
     # A post's link opens the Page: no text to read.
     text_choice = False
+    site = "Facebook"
+    enabled = True
 
     def accepts(self, url: str) -> bool:
         """Any address on Facebook's site: `discover` refuses the ones that

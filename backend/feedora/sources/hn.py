@@ -167,6 +167,8 @@ class HackerNews:
     posts_own_text = True
     # A story links to its article's page.
     text_choice = True
+    site = "Hacker News"
+    enabled = True
 
     def accepts(self, url: str) -> bool:
         """The HN pages of `PAGES`, and any http(s) URL of its search, whose

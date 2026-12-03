@@ -20,16 +20,22 @@ SITES: tuple[Site, ...] = (
 """The discussion sites, tried in this order on each comments link."""
 
 
+def turned_on() -> tuple[Site, ...]:
+    """The sites this version reads: a turned-off one's links are no thread."""
+    return tuple(site for site in SITES if site.enabled)
+
+
 class NoPost(Exception):
     """A discussion site has no post at this address. The message can be shown
     to the user."""
 
 
-def thread_at(url: str) -> tuple[Site, str] | None:
-    """The discussion site and thread a link is, if it is one. Raises NoPost
-    for one of a site's thread addresses that names no thread, such as
-    `item?id=abc`: it is no page of its own either."""
-    for site in SITES:
+def thread_at(url: str, turned_off_too: bool = False) -> tuple[Site, str] | None:
+    """The discussion site and thread a link is, if it is one, on a site this
+    version reads, or on any with `turned_off_too`. Raises NoPost for one of
+    a site's thread addresses that names no thread, such as `item?id=abc`: it
+    is no page of its own either."""
+    for site in SITES if turned_off_too else turned_on():
         if (key := site.thread(url)) is not None:
             return site, key
         if site.is_thread_address(url):
@@ -53,7 +59,7 @@ def threads_of(db: sqlite3.Connection, item_id: int) -> list[tuple[Site, str]]:
     if len(links) < len(rows):
         links.append(rows[0][1])
     for url in links:
-        for site in SITES:
+        for site in turned_on():
             key = site.thread(url)
             if key is not None and (site, key) not in threads:
                 threads.append((site, key))
@@ -72,4 +78,6 @@ def discussion_link(comments_url: str | None, url: str) -> str | None:
 def site_of(url: str) -> str | None:
     """The name of the discussion site a comments link is a thread on, if
     any."""
-    return next((site.name for site in SITES if site.thread(url) is not None), None)
+    return next(
+        (site.name for site in turned_on() if site.thread(url) is not None), None
+    )

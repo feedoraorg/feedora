@@ -31,6 +31,7 @@ export function sourceName(
 }
 
 export type SourceState =
+	| "turnedOff"
 	| "failing"
 	| "signedOut"
 	| "changed"
@@ -40,11 +41,12 @@ export type SourceState =
 /** The state a source shows next to its name, if any, at time `now`.
     `changed`: its page answers, but the rules find no article on it any
     more. `signedOut`: read through the signed-in browser, its page asks to
-    sign in again. */
+    sign in again. `turnedOff`: this version turned its site off. */
 export function sourceState(
-	source: Pick<Source, "status" | "error_since" | "rules">,
+	source: Pick<Source, "status" | "error_since" | "rules" | "turned_off">,
 	now: number,
 ): SourceState | null {
+	if (source.turned_off) return "turnedOff";
 	if (source.status !== "active") return source.status;
 	const since = source.error_since && Date.parse(source.error_since);
 	if (since && now - since >= WARNING_AFTER) return "failing";
@@ -53,9 +55,15 @@ export function sourceState(
 }
 
 /** Whether a source brings nothing until it is looked at: it can't be
-    fetched, its site signed the browser out, or its page changed. */
+    fetched, its site signed the browser out or is turned off, or its page
+    changed. */
 export function isUnfetched(state: SourceState | null): boolean {
-	return state === "failing" || state === "signedOut" || state === "changed";
+	return (
+		state === "failing" ||
+		state === "signedOut" ||
+		state === "changed" ||
+		state === "turnedOff"
+	);
 }
 
 /** For how many whole days every fetch of the source has failed. */

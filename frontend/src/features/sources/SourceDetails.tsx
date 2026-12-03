@@ -376,12 +376,17 @@ function SourceDetails({
 				</>
 			)}
 			{isPaused && <p className={styles.meta}>{t("sourceDetails.paused")}</p>}
+			{source.turned_off && (
+				<p className={styles.meta}>{t("source.turnedOff")}</p>
+			)}
 			<div className={styles.buttons}>
 				{isFeed && (
 					<Button
 						onPress={() => fetchNow.mutate()}
 						isPending={fetchNow.isPending}
-						isDisabled={source.status !== "active" || isPaused}
+						isDisabled={
+							source.status !== "active" || isPaused || source.turned_off
+						}
 					>
 						{t("sourceDetails.fetchNow")}
 					</Button>

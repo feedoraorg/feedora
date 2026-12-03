@@ -24,6 +24,7 @@ sources are spread over the first 5 minutes rather than all fetched together.
 """
 
 import asyncio
+import json
 import logging
 import random
 import re
@@ -52,7 +53,7 @@ from feedora.sources.kinds import (
     SourceUnreachable,
     key_of,
 )
-from feedora.sources.registry import BY_NAME
+from feedora.sources.registry import BY_NAME, turned_off_kinds
 
 JITTER = 0.1
 MAX_DELAY = timedelta(hours=12)
@@ -72,6 +73,14 @@ BROWSER_FETCH_JOB = "browser-fetch"
 PER_PASS = 50
 
 log = logging.getLogger(__name__)
+
+# The sources of a site this version turned off are never due (§7.7): they
+# keep their time, so a version that turns it on again reads them at once.
+_TURNED_ON = " AND kind NOT IN (SELECT value FROM json_each(?))"
+
+
+def _off() -> str:
+    return json.dumps(turned_off_kinds())
 
 
 @dataclass(frozen=True)
@@ -124,8 +133,9 @@ class FetchLoop:
         now = self._now()
         with transaction(self._db):
             overdue = self._db.execute(
-                "SELECT id FROM sources WHERE status = 'active' AND next_fetch_at <= ?",
-                (db_time(now),),
+                "SELECT id FROM sources WHERE status = 'active' AND next_fetch_at <= ?"
+                + _TURNED_ON,
+                (db_time(now), _off()),
             ).fetchall()
             for [source_id] in overdue:
                 at = now + self._rng.random() * STARTUP_SPREAD
@@ -172,8 +182,9 @@ class FetchLoop:
             " LEFT JOIN source_rules r ON r.source_id = s.id"
             " WHERE status = 'active' AND next_fetch_at <= ?"
             " AND coalesce(r.via_browser, 0) = ?"
-            " ORDER BY next_fetch_at, id LIMIT ?",
-            (db_time(self._now()), via_browser, limit),
+            + _TURNED_ON
+            + " ORDER BY next_fetch_at, id LIMIT ?",
+            (db_time(self._now()), via_browser, _off(), limit),
         ).fetchall()
         return [_Due(*row) for row in rows]
 
@@ -182,8 +193,8 @@ class FetchLoop:
             "SELECT count(*) FROM sources s"
             " LEFT JOIN source_rules r ON r.source_id = s.id"
             " WHERE status = 'active' AND next_fetch_at <= ?"
-            " AND coalesce(r.via_browser, 0) = ?",
-            (db_time(self._now()), via_browser),
+            " AND coalesce(r.via_browser, 0) = ?" + _TURNED_ON,
+            (db_time(self._now()), via_browser, _off()),
         ).fetchone()
         return backlog
 
@@ -228,8 +239,8 @@ class FetchLoop:
         [next_at] = self._db.execute(
             "SELECT min(next_fetch_at) FROM sources s"
             " LEFT JOIN source_rules r ON r.source_id = s.id"
-            " WHERE status = 'active' AND coalesce(r.via_browser, 0) = ?",
-            (via_browser,),
+            " WHERE status = 'active' AND coalesce(r.via_browser, 0) = ?" + _TURNED_ON,
+            (via_browser, _off()),
         ).fetchone()
         if next_at is None:
             return None

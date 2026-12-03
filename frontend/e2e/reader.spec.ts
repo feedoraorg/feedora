@@ -29,6 +29,7 @@ const SOURCES: Source[] = [
 		text_choice: true,
 		category_id: null,
 		in_stream: true,
+		turned_off: false,
 	},
 	{
 		id: 2,
@@ -49,6 +50,7 @@ const SOURCES: Source[] = [
 		text_choice: true,
 		category_id: null,
 		in_stream: true,
+		turned_off: false,
 	},
 ];
 

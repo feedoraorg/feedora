@@ -34,6 +34,7 @@ from feedora.sources.kinds import (
     FeedLink,
     FetchedKind,
     IsThread,
+    SiteTurnedOff,
     SourceError,
     SourceKind,
     SourceRefused,
@@ -43,7 +44,7 @@ from feedora.sources.kinds import (
     key_of,
     with_scheme,
 )
-from feedora.sources.registry import BY_NAME, kind_for
+from feedora.sources.registry import BY_NAME, kind_for, turned_off
 
 router = APIRouter(prefix="/sources")
 SourceId = Annotated[int, Path(ge=1, le=MAX_ID)]
@@ -156,6 +157,9 @@ class Source(BaseModel):
     category_id: int | None
     # Whether its articles are in Stream and Today (Show in Stream).
     in_stream: bool
+    # Whether this version turned its site off: it keeps its articles but is
+    # never fetched (architecture §7.7).
+    turned_off: bool
 
 
 class SourceChange(BaseModel):
@@ -245,8 +249,11 @@ async def fetch_now(source_id: SourceId, request: Request) -> None:
     """Fetch now: the source is fetched at once, unless it is paused or gone, or
     was fetched in the last 2 minutes."""
     db = request.app.state.db.writer
-    if not db.execute("SELECT 1 FROM sources WHERE id = ?", (source_id,)).fetchone():
+    row = db.execute("SELECT kind FROM sources WHERE id = ?", (source_id,)).fetchone()
+    if row is None:
         raise Problem(404, "not_found", "This source doesn't exist.")
+    if (kind := BY_NAME.get(row[0])) is not None and not kind.enabled:
+        raise Problem(409, "site_turned_off", turned_off(kind))
     schedule_now(db, datetime.now(UTC), source_id)
     request.app.state.fetch_job.wake()
 
@@ -471,6 +478,8 @@ async def discover(
             return kind, found
     except UnsupportedUrl as error:
         raise Problem(422, "unsupported_url", str(error)) from error
+    except SiteTurnedOff as error:
+        raise Problem(422, "site_turned_off", str(error)) from error
     except NoPost as error:
         raise Problem(422, "no_post", str(error)) from error
     except SourceRefused as error:
@@ -638,6 +647,7 @@ def load_sources(
             text_choice=kind in BY_NAME and BY_NAME[kind].text_choice,
             category_id=category_id,
             in_stream=bool(in_stream),
+            turned_off=kind in BY_NAME and not BY_NAME[kind].enabled,
         )
         for (
             id,

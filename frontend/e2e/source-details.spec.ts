@@ -31,6 +31,7 @@ function source(fields: Partial<Source> = {}): Source {
 		text_choice: true,
 		category_id: null,
 		in_stream: true,
+		turned_off: false,
 		...fields,
 	};
 }
@@ -264,6 +265,28 @@ test("Delete says what goes, then opens the stream", async ({ page }) => {
 	expect(requests).toEqual(["DELETE"]);
 });
 
+test("a source of a site turned off says so and can't be fetched", async ({
+	page,
+	isMobile,
+}) => {
+	await serveSource(
+		page,
+		source({ kind: "x", text_choice: false, turned_off: true }),
+	);
+	await page.goto("/source/2");
+	const notice = page.getByRole("region", { name: "Source problem" });
+	await expect(notice).toContainText("Turned off in this version");
+	if (!isMobile)
+		await expect(
+			page.getByRole("img", { name: "Turned off in this version" }),
+		).toBeVisible();
+	const dialog = await openDetails(page);
+	await expect(dialog).toContainText("Turned off in this version");
+	await expect(
+		dialog.getByRole("button", { name: "Fetch now" }),
+	).toBeDisabled();
+});
+
 test("a source its site signed out says so, with Sign in", async ({
 	page,
 	isMobile,
@@ -273,6 +296,7 @@ test("a source its site signed out says so, with Sign in", async ({
 		source({
 			kind: "web",
 			text_choice: false,
+			turned_off: false,
 			url: "https://www.reddit.com/r/selfhosted/",
 			rules: {
 				model: "gpt-5",
@@ -379,6 +403,7 @@ test("Saved pages can only be renamed or deleted", async ({ page }) => {
 		source({
 			kind: "pages",
 			text_choice: false,
+			turned_off: false,
 			url: "feedora:pages",
 			title: "Saved pages",
 			feed_title: "Saved pages",
@@ -404,6 +429,7 @@ test("a web page says where its rules come from and reads its articles' pages", 
 		source({
 			kind: "web",
 			text_choice: false,
+			turned_off: false,
 			url: "https://news.example.com/latest",
 			rules: {
 				model: "gpt-5",
@@ -446,6 +472,7 @@ test("a YouTube channel reads its videos' descriptions, with no Article text cho
 		source({
 			kind: "youtube",
 			text_choice: false,
+			turned_off: false,
 			url: "https://www.youtube.com/feeds/videos.xml?channel_id=UCaaaaaaaaaaaaaaaaaaaaaa",
 		}),
 	);
@@ -468,6 +495,7 @@ test("an X account reads its posts' own text, with no Article text choice", asyn
 			kind: "x",
 			url: "https://x.com/i/user/11348282",
 			text_choice: false,
+			turned_off: false,
 		}),
 	);
 	const dialog = await openDetails(page);
@@ -489,6 +517,7 @@ test("a Facebook Page reads its posts' own text, with no Article text choice", a
 			kind: "facebook",
 			url: "https://www.facebook.com/54971236771",
 			text_choice: false,
+			turned_off: false,
 		}),
 	);
 	const dialog = await openDetails(page);

@@ -100,6 +100,8 @@ class X:
     posts_own_text = True
     # A post's page is built in the browser: no text to read.
     text_choice = False
+    site = "X"
+    enabled = True
 
     def accepts(self, url: str) -> bool:
         """Any address on X's site: `discover` refuses the ones that are no

@@ -50,6 +50,7 @@ import { CategoryRows } from "./CategoryRows";
 import styles from "./Sidebar.module.css";
 
 const STATE_ICONS: Record<SourceState, () => ReactNode> = {
+	turnedOff: BanIcon,
 	failing: AlertIcon,
 	signedOut: AlertIcon,
 	changed: AlertIcon,

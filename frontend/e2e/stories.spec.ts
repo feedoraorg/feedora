@@ -22,6 +22,7 @@ const SOURCE: Source = {
 	text_choice: true,
 	category_id: null,
 	in_stream: true,
+	turned_off: false,
 };
 
 // The open article's story: Hacker News, the most similar, then Ars

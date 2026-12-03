@@ -65,13 +65,16 @@ class Site:
     its post as a feed entry, which Saved pages store (pages/saving.py), None
     when the site has no such post. A link to an item of a thread that is no
     post, such as a comment, gives the post it belongs to. A fetch that fails
-    raises a Problem, `unreachable(site)` unless another says more."""
+    raises a Problem, `unreachable(site)` unless another says more.
+    `enabled` is False when this version turns the site off (§7.7): its
+    threads are then no discussion, and its links plain pages."""
 
     name: str
     thread: Callable[[str], str | None]
     is_thread_address: Callable[[str], bool]
     fetch: Callable[[Reach, "Site", str], Awaitable[list[Comment] | None]]
     post: Callable[[Reach, "Site", str], Awaitable[Entry | None]]
+    enabled: bool = True
 
 
 def plain(text: str) -> str:

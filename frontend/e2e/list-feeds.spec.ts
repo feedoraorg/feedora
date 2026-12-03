@@ -44,6 +44,7 @@ const WEB: Source = {
 	text_choice: false,
 	category_id: null,
 	in_stream: true,
+	turned_off: false,
 };
 
 /** Serves the published feeds as the server keeps them, and records the
@@ -159,6 +160,7 @@ test("a source read from a page is published; one with a feed is not", async ({
 		text_choice: true,
 		category_id: null,
 		in_stream: true,
+		turned_off: false,
 	};
 	await page.route("/api/sources", (route) =>
 		route.fulfill({ json: [WEB, RSS] }),

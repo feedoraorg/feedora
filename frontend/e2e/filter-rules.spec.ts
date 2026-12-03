@@ -23,6 +23,7 @@ function source(id: number, title: string, kind: Source["kind"]): Source {
 		text_choice: kind === "rss" || kind === "hn",
 		category_id: null,
 		in_stream: true,
+		turned_off: false,
 	};
 }
 

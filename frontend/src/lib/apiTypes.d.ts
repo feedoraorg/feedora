@@ -811,6 +811,7 @@ export type Source = {
 	text_choice: boolean;
 	category_id: number | null;
 	in_stream: boolean;
+	turned_off: boolean;
 };
 
 export type SourceChange = {

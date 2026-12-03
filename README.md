@@ -144,7 +144,7 @@ Most sites are read through their feed. A few are read in their own way, and the
 | Reddit | The signed-in browser | Summarizing a discussion needs a Reddit sign-in there |
 | Pages without a feed | Rules an AI model writes once | They stop finding articles when the page's layout changes; Feedora then says so |
 
-A site can change what it serves at any time. When it does, the source says what failed, and a later Feedora version follows the change. To check these sites at once (Reddit, which needs the signed-in browser, and pages without a feed aside), from the host:
+A site can change what it serves at any time. When it does, the source says what failed, and a later Feedora version follows the change. A site that can no longer be read, or may no longer be, is turned off in a release: its addresses are refused, and its sources say "Turned off in this version" and keep their articles. To check these sites at once (Reddit, which needs the signed-in browser, and pages without a feed aside), from the host:
 
 ```sh
 docker exec -it feedora feedora check-sites

@@ -12,6 +12,7 @@ Fetches run on the event loop, the page's parsing on the parsing thread.
 """
 
 import asyncio
+import json
 import logging
 import re
 import sqlite3
@@ -28,7 +29,7 @@ from feedora.core.http import Fetched, Fetcher, FetchError, Purpose, same_site
 from feedora.core.jobs import Pass
 from feedora.core.threads import on_parsing_thread
 from feedora.sources.kinds import FetchedKind, SourceError, SourceKind, is_web
-from feedora.sources.registry import BY_NAME
+from feedora.sources.registry import BY_NAME, turned_off_kinds
 from feedora.sources.rss import decode
 from feedora.sources.web import AS_BROWSER_SQL
 
@@ -215,7 +216,15 @@ class _Due:
 # The kinds whose sources have an icon of their own, and the sources whose
 # icon is looked for: gone ones are not.
 _WITH_ICONS = tuple(kind.name for kind in BY_NAME.values() if kind.site_icons)
-_SEARCHED = f"status != 'gone' AND kind IN ({', '.join('?' * len(_WITH_ICONS))})"
+# Nor are those of a site turned off (§7.7), which is never asked.
+_SEARCHED = (
+    f"status != 'gone' AND kind IN ({', '.join('?' * len(_WITH_ICONS))})"
+    " AND kind NOT IN (SELECT value FROM json_each(?))"
+)
+
+
+def _off() -> str:
+    return json.dumps(turned_off_kinds())
 
 
 class IconLoop:
@@ -238,7 +247,7 @@ class IconLoop:
             f"SELECT id, kind, url, {AS_BROWSER_SQL} FROM sources s WHERE {_SEARCHED}"
             " AND (icon_fetched_at IS NULL OR icon_fetched_at <= ?)"
             " ORDER BY icon_fetched_at IS NOT NULL, icon_fetched_at, id LIMIT ?",
-            (*_WITH_ICONS, stale, PER_PASS + 1),
+            (*_WITH_ICONS, _off(), stale, PER_PASS + 1),
         ).fetchall()
         due = [_Due(*row) for row in rows]
         async with asyncio.TaskGroup() as group:
@@ -248,7 +257,7 @@ class IconLoop:
             [backlog] = self._db.execute(
                 f"SELECT count(*) FROM sources WHERE {_SEARCHED}"
                 " AND (icon_fetched_at IS NULL OR icon_fetched_at <= ?)",
-                (*_WITH_ICONS, stale),
+                (*_WITH_ICONS, _off(), stale),
             ).fetchone()
             return Pass(backlog=backlog, next_check=0)
         return Pass(next_check=self._until_next())
@@ -257,7 +266,7 @@ class IconLoop:
         row = self._db.execute(
             f"SELECT icon_fetched_at FROM sources WHERE {_SEARCHED}"
             " ORDER BY icon_fetched_at IS NOT NULL, icon_fetched_at LIMIT 1",
-            _WITH_ICONS,
+            (*_WITH_ICONS, _off()),
         ).fetchone()
         if row is None:
             return None

@@ -32,10 +32,10 @@ from feedora.sources.kinds import (
     SourceRefused,
     SourceUnreachable,
 )
-from feedora.sources.registry import kind_for
+from feedora.sources.registry import BY_NAME, kind_for
 
 REFUSED_STATUSES = frozenset({401, 403, 429})
-Outcome = Literal["ok", "changed", "refused", "unreachable", "failed", "skipped"]
+Outcome = Literal["ok", "changed", "refused", "unreachable", "failed", "skipped", "off"]
 FAILED: frozenset[Outcome] = frozenset({"changed", "refused", "unreachable", "failed"})
 
 
@@ -111,6 +111,8 @@ async def check(probe: Probe, reach: Reach) -> Checked:
     """The probe's outcome; never raises for what the site answers."""
     try:
         if probe.kind is not None:
+            if not BY_NAME[probe.kind].enabled:
+                return Checked(probe, "off", "turned off in this version")
             kind = kind_for(probe.address)
             if kind.name != probe.kind:
                 return Checked(probe, "failed", f"read as {kind.name} now")
@@ -138,6 +140,9 @@ async def check(probe: Probe, reach: Reach) -> Checked:
 
 
 async def _discussion(probe: Probe, reach: Reach) -> Checked:
+    off = thread_at(probe.address, turned_off_too=True)
+    if off is not None and not off[0].enabled:
+        return Checked(probe, "off", "turned off in this version")
     found = thread_at(probe.address)
     if found is None:
         return Checked(probe, "failed", "no discussion thread at this address")

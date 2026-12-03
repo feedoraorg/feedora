@@ -148,3 +148,26 @@ def test_the_command_prints_each_line_and_fails_only_on_a_failure(tmp_path):
     ]
     assert check_sites.run(config(tmp_path), None, lines.append, (moved,)) == 1
     assert lines[-1] == "failed      X: read as hn now"
+
+
+def test_a_site_turned_off_is_not_asked(tmp_path, monkeypatch):
+    from dataclasses import replace
+
+    from feedora.ai import thread_sites
+    from feedora.sources.x import X_KIND
+
+    monkeypatch.setattr(X_KIND, "enabled", False)
+    monkeypatch.setattr(
+        thread_sites,
+        "SITES",
+        tuple(replace(site, enabled=False) for site in thread_sites.SITES),
+    )
+    probes = (
+        Probe("X", X_PAGE, "x"),
+        Probe("HN", "https://news.ycombinator.com/item?id=1"),
+    )
+
+    results = checked(tmp_path, {}, probes)
+
+    assert [r.outcome for r in results] == ["off", "off"]
+    assert not any(r.outcome in FAILED for r in results)

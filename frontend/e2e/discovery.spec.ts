@@ -37,6 +37,7 @@ const WEB: Source = {
 	text_choice: false,
 	category_id: null,
 	in_stream: true,
+	turned_off: false,
 };
 
 function proposal(fields: Partial<Proposal>): Proposal {
@@ -140,6 +141,7 @@ async function serve(
 			text_choice: true,
 			category_id: null,
 			in_stream: true,
+			turned_off: false,
 		},
 	],
 	status: Partial<Status> = {},

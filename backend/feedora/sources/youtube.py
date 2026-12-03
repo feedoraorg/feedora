@@ -68,6 +68,8 @@ class YouTube:
     posts_own_text = True
     # A video's page holds no text to read.
     text_choice = False
+    site = "YouTube"
+    enabled = True
 
     def accepts(self, url: str) -> bool:
         """Any address on YouTube's site: `discover` refuses the ones that are

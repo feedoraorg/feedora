@@ -1,5 +1,6 @@
 import asyncio
 import json
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -7,12 +8,14 @@ import httpx2
 import pytest
 from articles import add_too_old_rule
 
+from feedora.ai import thread_sites
 from feedora.app import create_app
 from feedora.core.config import load_config
 from feedora.core.db import db_time
 from feedora.core.http import Fetcher
 from feedora.items.storage import Entry, store_entry
 from feedora.sources.rss import RSS
+from feedora.sources.x import X_KIND
 
 FIXTURES = Path(__file__).parent / "fixtures"
 RSS_FEED = (FIXTURES / "feeds" / "rss.xml").read_bytes()
@@ -305,6 +308,40 @@ def test_preview_shows_the_icon_a_feed_declares(run, call):
 # Problems
 
 
+@pytest.mark.parametrize("path", ["/api/sources/preview", "/api/sources"])
+def test_an_address_of_a_site_turned_off_is_refused_naming_it(
+    run, call, monkeypatch, path
+):
+    monkeypatch.setattr(X_KIND, "enabled", False)
+    site = Site({})
+
+    async def body(db, headers):
+        return await call(headers, "POST", path, {"url": "https://x.com/NASA"})
+
+    status, problem = run(site, body)
+    assert (status, problem["code"]) == (422, "site_turned_off")
+    assert "turned off X" in problem["detail"]
+    assert site.asked == []
+
+
+def test_a_source_of_a_site_turned_off_keeps_its_row_and_says_so(
+    run, call, monkeypatch
+):
+    monkeypatch.setattr(X_KIND, "enabled", False)
+
+    async def body(db, headers):
+        db.execute(
+            "INSERT INTO sources (kind, url, title, created_at) VALUES"
+            " ('x', 'https://x.com/i/user/1', 'N', '2026-11-01T09:00Z'),"
+            " ('rss', 'https://example.com/feed', 'R', '2026-11-01T09:00Z')"
+        )
+        return await call(headers, "GET", "/api/sources")
+
+    status, sources = run(Site({}), body)
+    assert status == 200, sources
+    assert {s["kind"]: s["turned_off"] for s in sources} == {"x": True, "rss": False}
+
+
 @pytest.mark.parametrize(
     "url",
     [
@@ -548,6 +585,7 @@ def test_add_stores_the_source_for_the_fetch_loop(run, call):
         "text_choice": True,
         "category_id": None,
         "in_stream": True,
+        "turned_off": False,
     }
     [(kind, url, title, next_fetch_at)] = stored
     assert (kind, url, title) == ("rss", FEED_URL, "Le Journal d'exemple")
@@ -918,6 +956,33 @@ def test_fetch_now_of_an_unknown_source_is_not_found(run, call):
 
     status, problem = run(Site({}), body)
     assert (status, problem["code"]) == (404, "not_found")
+
+
+def test_fetch_now_of_a_source_of_a_site_turned_off_is_refused(run, call, monkeypatch):
+    monkeypatch.setattr(RSS, "enabled", False)
+    site = Site({FEED_URL: httpx2.Response(200, headers=XML, content=RSS_FEED)})
+
+    async def body(db, headers):
+        source_id = add_fetched_source(db, FEED_URL, timedelta(minutes=10))
+        return await call(headers, "POST", f"/api/sources/{source_id}/fetch")
+
+    status, problem = run(site, body)
+    assert (status, problem["code"]) == (409, "site_turned_off")
+    assert site.feeds_asked == []
+
+
+def test_a_thread_of_a_site_turned_off_is_still_no_source(run, call, monkeypatch):
+    off = tuple(replace(s, enabled=False) for s in thread_sites.SITES)
+    monkeypatch.setattr(thread_sites, "SITES", off)
+    site = Site({})
+
+    async def body(db, headers):
+        url = "https://news.ycombinator.com/item?id=1"
+        return await call(headers, "POST", "/api/sources/preview", {"url": url})
+
+    status, problem = run(site, body)
+    assert (status, problem["code"]) == (422, "discussion_thread")
+    assert site.asked == []
 
 
 # Changing

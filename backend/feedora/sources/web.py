@@ -69,6 +69,8 @@ class Web:
     posts_own_text = False
     # Its articles' text comes as its rules and page give it (§11.9).
     text_choice = False
+    site = "Pages read with rules"
+    enabled = True
 
     def accepts(self, url: str) -> bool:
         """Never: a page becomes a source through its analysis, not by its

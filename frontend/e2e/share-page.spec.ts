@@ -29,6 +29,7 @@ const SAVED_PAGES: Source = {
 	text_choice: false,
 	category_id: null,
 	in_stream: true,
+	turned_off: false,
 };
 
 /** Serves the app signed in and saves as the backend does, or refuses with

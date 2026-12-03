@@ -77,6 +77,10 @@ class SourceRefused(SourceUnreachable):
     """The site refuses feed readers: it answered 403 to every identity tried."""
 
 
+class SiteTurnedOff(SourceError):
+    """A URL of a site this version turned off; the message names the site."""
+
+
 class UnsupportedUrl(SourceError):
     """A URL of a known site that maps to no source; the message lists the forms
     that do."""
@@ -108,6 +112,13 @@ class SourceKind(Protocol):
     text_choice: bool
     """Whether its sources offer the Article text choice: an entry links to a
     page whose text can be read instead of the feed's (§7.7)."""
+
+    site: str
+    """The site it reads, as messages name it."""
+    enabled: bool
+    """False when this version turns the site off, for a legal issue or a site
+    that broke: its addresses are refused and its sources never due (§7.7).
+    Set in a release only, never by a setting."""
 
     def accepts(self, url: str) -> bool:
         """Whether a pasted URL is for this kind."""

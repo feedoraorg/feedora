@@ -332,6 +332,17 @@ def test_hacker_news_and_gone_sources_are_not_searched(world):
     assert done == Pass(next_check=None)
 
 
+def test_sources_of_a_site_turned_off_are_not_searched(world, monkeypatch):
+    monkeypatch.setattr(BY_NAME["rss"], "enabled", False)
+    world.add()
+    site = Site({})
+
+    done = world.run(site)
+
+    assert done == Pass(next_check=None)
+    assert site.asked == []
+
+
 def test_a_long_backlog_goes_on_in_the_next_pass(world):
     for n in range(PER_PASS + 3):
         world.add(url=f"https://blog{n}.example.com/feed")

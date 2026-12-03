@@ -31,6 +31,7 @@ const SOURCE: Source = {
 	text_choice: true,
 	category_id: null,
 	in_stream: true,
+	turned_off: false,
 };
 
 const ESTIMATE: Estimate = {

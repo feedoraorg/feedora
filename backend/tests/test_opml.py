@@ -371,3 +371,18 @@ def test_opml_needs_a_session(app, asgi_get):
             ]
 
     assert asyncio.run(body()) == [401, 401]
+
+
+def test_an_outline_of_a_site_turned_off_fails_with_its_code(run, call, monkeypatch):
+    from feedora.sources.x import X_KIND
+
+    monkeypatch.setattr(X_KIND, "enabled", False)
+    opml = '<opml><body><outline xmlUrl="https://x.com/NASA"/></body></opml>'
+
+    async def body(db, headers):
+        reply = await call(headers, "POST", "/api/opml", {"opml": opml})
+        return json.loads(reply.body)
+
+    summary, _ = run(body)
+    assert [f["code"] for f in summary["failed"]] == ["site_turned_off"]
+    assert summary["added"] == []

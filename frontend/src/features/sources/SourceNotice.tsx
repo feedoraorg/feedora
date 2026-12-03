@@ -107,6 +107,16 @@ export function SourceNotice({ source, onOpen }: SourceNoticeProps) {
 			</section>
 		);
 	}
+	if (state === "turnedOff") {
+		return (
+			<section aria-label={t("sourceNotice.label")} className={styles.notice}>
+				<BanIcon />
+				<div className={styles.text}>
+					<p className={styles.title}>{t("sourceNotice.turnedOff")}</p>
+				</div>
+			</section>
+		);
+	}
 	if (state === "gone") {
 		return (
 			<section aria-label={t("sourceNotice.label")} className={styles.notice}>

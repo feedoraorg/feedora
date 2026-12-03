@@ -36,6 +36,7 @@ function source(id: number, title: string, fields: Partial<Source> = {}) {
 		text_choice: true,
 		category_id: null,
 		in_stream: true,
+		turned_off: false,
 		...fields,
 	} satisfies Source;
 }
