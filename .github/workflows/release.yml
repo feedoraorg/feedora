@@ -133,6 +133,7 @@ jobs:
         run: |
           .github/check-browser.sh ghcr.io/feedoraorg/feedora-browser:check
           echo "chromium=$(docker run --rm --entrypoint cat ghcr.io/feedoraorg/feedora-browser:check /etc/chromium-version)" >> "$GITHUB_OUTPUT"
+          echo "files=$(git rev-parse HEAD:browser)" >> "$GITHUB_OUTPUT"
           echo "tags=${TAGS//ghcr.io\/feedoraorg\/feedora:/ghcr.io\/feedoraorg\/feedora-browser:}" >> "$GITHUB_OUTPUT"
       - uses: docker/login-action@v4
         with:
@@ -147,4 +148,5 @@ jobs:
           tags: ${{ steps.check.outputs.tags }}
           labels: |
             dev.feedora.chromium=${{ steps.check.outputs.chromium }}
+            dev.feedora.browser-files=${{ steps.check.outputs.files }}
             org.opencontainers.image.revision=${{ github.sha }}

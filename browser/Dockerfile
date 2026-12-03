@@ -18,6 +18,10 @@ RUN apt-get update \
 	&& find / -xdev -type f -perm /6000 -exec chmod a-s {} + \
 	&& dpkg-query --show --showformat='${Version}' chromium | tee /etc/chromium-version
 
+# chromedriver's page marker renamed, anew at each build (rename-marker.sh).
+COPY rename-marker.sh /tmp/rename-marker.sh
+RUN /tmp/rename-marker.sh && rm /tmp/rename-marker.sh
+
 COPY chromium-sandbox /etc/chromium.d/feedora-sandbox
 COPY keymap.xkb /etc/feedora-browser/keymap.xkb
 COPY entrypoint.sh /usr/local/bin/feedora-browser

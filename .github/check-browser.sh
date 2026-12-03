@@ -2,8 +2,9 @@
 # Checks the signed-in browser image: no setuid or setgid file, then, without
 # and with chromium.json as its seccomp profile, a WebDriver session from
 # another container reads a page, any text is typed into it (a tab to the next
-# field) and copied back through DevTools, a page's Origin is refused, the VNC
-# port answers, and accented characters typed over VNC reach a field.
+# field) and copied back through DevTools, chromedriver's page globals carry
+# the image's own name, a page's Origin is refused, the VNC port answers, and
+# accented characters typed over VNC reach a field.
 set -euo pipefail
 
 image=${1:-ghcr.io/feedoraorg/feedora-browser:latest}
@@ -93,7 +94,17 @@ for mode in default seccomp; do
 		| jq --raw-output '.value.sessionId')
 	agent=$(webdriver POST "/session/$session/execute/sync" '{"script": "return navigator.userAgent", "args": []}' \
 		| jq --raw-output '.value')
+	# chromedriver's own page globals carry the name the image drew
+	# (rename-marker.sh), none the cdc_ prefix sites look for.
+	webdriver POST "/session/$session/url" '{"url": "data:text/html,<title>Check</title>"}' >/dev/null
+	globals=$(webdriver POST "/session/$session/execute/sync" '{"script": "return Object.getOwnPropertyNames(window).filter((name) => /^(cdc_|[a-z]{26}_[A-Z])/.test(name))", "args": []}' \
+		| jq --compact-output '.value')
 	webdriver DELETE "/session/$session" >/dev/null
+	echo "chromedriver's globals: $globals"
+	if jq --exit-status 'any(startswith("cdc_")) or length == 0' <<<"$globals" >/dev/null; then
+		echo "Pages don't show chromedriver's globals under the image's own name" >&2
+		exit 1
+	fi
 	echo "User-Agent: $agent"
 	if ! grep --quiet --extended-regexp '^Mozilla/5\.0 \(X11; Linux x86_64\) AppleWebKit/537\.36 \(KHTML, like Gecko\) Chrome/[0-9]+\.0\.0\.0 Safari/537\.36$' <<<"$agent"; then
 		echo "Chromium's User-Agent isn't Chrome's own" >&2

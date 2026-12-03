@@ -2,7 +2,8 @@ name: Browser image
 
 # The signed-in browser's image (browser/). A change to it is built and checked;
 # every day the image is rebuilt and published when Debian ships a newer
-# Chromium. Release tags publish it from release.yml, after their checks.
+# Chromium, or when browser/ changed on main since the published image.
+# Release tags publish it from release.yml, after their checks.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -48,8 +49,8 @@ jobs:
           context: browser
           platforms: linux/amd64,linux/arm64
 
-  # Publishes latest and a dated tag when Debian's Chromium differs from the
-  # published image's.
+  # Publishes latest and a dated tag when Debian's Chromium or the browser/
+  # folder differs from the published image's.
   publish:
     if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
     runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
@@ -67,6 +68,8 @@ jobs:
       - name: Chromium in Debian, and in the published image
         id: chromium
         run: |
+          # The folder's git tree: any change to the image's files changes it.
+          files=$(git rev-parse HEAD:browser)
           debian=$(docker run --rm debian:trixie-slim sh -c \
             'apt-get update -qq && apt-cache policy chromium' | awk '/Candidate:/ { print $2 }')
           if [[ -z $debian || $debian == "(none)" ]]; then
@@ -84,10 +87,14 @@ jobs:
           # A multi-arch image has one configuration per platform: any will do.
           published=$(jq --raw-output \
             'first(.. | objects | .Labels? | objects | .["dev.feedora.chromium"] // empty) // ""' <<<"$inspected")
+          published_files=$(jq --raw-output \
+            'first(.. | objects | .Labels? | objects | .["dev.feedora.browser-files"] // empty) // ""' <<<"$inspected")
           echo "Debian: $debian, published: ${published:-none}"
+          echo "browser/: $files, published: ${published_files:-none}"
           echo "debian=$debian" >> "$GITHUB_OUTPUT"
+          echo "files=$files" >> "$GITHUB_OUTPUT"
           echo "day=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
-          echo "changed=$([[ $debian != "$published" ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "changed=$([[ $debian != "$published" || $files != "$published_files" ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
       - if: ${{ steps.chromium.outputs.changed == 'true' }}
         uses: docker/setup-qemu-action@v4
       - if: ${{ steps.chromium.outputs.changed == 'true' }}
@@ -118,4 +125,5 @@ jobs:
           tags: ${{ env.IMAGE }}:latest,${{ env.IMAGE }}:${{ steps.chromium.outputs.day }}
           labels: |
             dev.feedora.chromium=${{ steps.chromium.outputs.debian }}
+            dev.feedora.browser-files=${{ steps.chromium.outputs.files }}
             org.opencontainers.image.revision=${{ github.sha }}
