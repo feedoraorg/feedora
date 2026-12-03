@@ -5,16 +5,17 @@ from feedora.sources.hn import HN
 from feedora.sources.kinds import IsThread, SourceKind, UnsupportedUrl
 from feedora.sources.rss import RSS
 from feedora.sources.web import WEB
+from feedora.sources.x import X_KIND
 from feedora.sources.youtube import YOUTUBE
 
 # Asked in order: RSS accepts any web address, so the kinds with their own sites
 # come first.
-KINDS: tuple[SourceKind, ...] = (HN, YOUTUBE, RSS)
+KINDS: tuple[SourceKind, ...] = (HN, YOUTUBE, X_KIND, RSS)
 # By `sources.kind`: those, and the kind no pasted URL gives.
 BY_NAME: dict[str, SourceKind] = {kind.name: kind for kind in (*KINDS, WEB)}
 SUPPORTED = (
     "Paste the address of an RSS or Atom feed, a web page that links to one, or "
-    "a Hacker News page or a YouTube channel."
+    "a Hacker News page, a YouTube channel or an X account."
 )
 
 

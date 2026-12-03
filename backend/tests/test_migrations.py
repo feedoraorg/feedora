@@ -929,3 +929,31 @@ def test_upgrade_gives_earlier_digests_the_summary_detail_setting(
     migrate(db.writer, tmp_path / "backups")
 
     assert db.writer.execute("SELECT detail FROM digests").fetchall() == [(detail,)]
+
+
+def test_upgrade_keeps_sources_and_their_keys_and_takes_the_x_kind(
+    tmp_path, db, migrations
+):
+    upgraded_to(tmp_path, db, migrations, "0063_x_sources.sql")
+    db.writer.execute(
+        "INSERT INTO sources (id, kind, url, title, created_at, source_key)"
+        " VALUES (1, 'rss', 'https://e.com/feed', 'E', '2026-11-01T10:00:00Z',"
+        " 'e.com/feed')"
+    )
+
+    migrate(db.writer, tmp_path / "backups")
+    db.writer.execute(
+        "INSERT INTO sources (id, kind, url, title, created_at)"
+        " VALUES (2, 'x', 'https://x.com/i/user/1', 'A (@a)', '2026-11-01T10:00:00Z')"
+    )
+
+    assert db.writer.execute(
+        "SELECT id, kind, source_key FROM sources ORDER BY id"
+    ).fetchall() == [(1, "rss", "e.com/feed"), (2, "x", None)]
+    assert {
+        name
+        for [name] in db.writer.execute(
+            "SELECT name FROM sqlite_master"
+            " WHERE type = 'index' AND tbl_name = 'sources'"
+        )
+    } == {"sources_one_pages", "sources_key"}

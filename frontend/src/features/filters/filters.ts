@@ -86,6 +86,7 @@ const SOURCE_KINDS = [
 	"rss",
 	"hn",
 	"youtube",
+	"x",
 	"web",
 ] as const satisfies readonly SourceKind[];
 

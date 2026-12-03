@@ -295,26 +295,31 @@ function SourceDetails({
 						)}
 					</div>
 					{/* Nor a feed with texts of its own to read instead, nor
-					    videos, whose pages hold no text to read. */}
-					{source.kind !== "web" && source.kind !== "youtube" && (
-						<div className={styles.field}>
-							<span id={`text-from-${source.id}`} className={styles.label}>
-								{t("sourceDetails.textFrom")}
-							</span>
-							<SegmentedControl
-								aria-labelledby={`text-from-${source.id}`}
-								aria-describedby={`text-from-help-${source.id}`}
-								options={textFromOptions()}
-								value={textFrom}
-								onChange={(value) =>
-									choosing.mutate({ text_from: value }, onError)
-								}
-							/>
-							<span id={`text-from-help-${source.id}`} className={styles.help}>
-								{t("sourceDetails.textFromHelp")}
-							</span>
-						</div>
-					)}
+					    videos or X posts, whose pages hold no text to read. */}
+					{source.kind !== "web" &&
+						source.kind !== "youtube" &&
+						source.kind !== "x" && (
+							<div className={styles.field}>
+								<span id={`text-from-${source.id}`} className={styles.label}>
+									{t("sourceDetails.textFrom")}
+								</span>
+								<SegmentedControl
+									aria-labelledby={`text-from-${source.id}`}
+									aria-describedby={`text-from-help-${source.id}`}
+									options={textFromOptions()}
+									value={textFrom}
+									onChange={(value) =>
+										choosing.mutate({ text_from: value }, onError)
+									}
+								/>
+								<span
+									id={`text-from-help-${source.id}`}
+									className={styles.help}
+								>
+									{t("sourceDetails.textFromHelp")}
+								</span>
+							</div>
+						)}
 				</>
 			)}
 			{isPaused && <p className={styles.meta}>{t("sourceDetails.paused")}</p>}

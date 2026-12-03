@@ -446,3 +446,20 @@ test("a YouTube channel reads its videos' descriptions, with no Article text cho
 		await expect(dialog.getByRole("button", { name })).toBeVisible();
 	}
 });
+
+test("an X account reads its posts' own text, with no Article text choice", async ({
+	page,
+}) => {
+	await serveSource(
+		page,
+		source({ kind: "x", url: "https://x.com/i/user/11348282" }),
+	);
+	const dialog = await openDetails(page);
+	await expect(dialog).toContainText("X ·");
+	await expect(dialog.getByText("Article text", { exact: true })).toHaveCount(
+		0,
+	);
+	for (const name of ["Edit URL", "Fetch now", "Pause", "Delete"]) {
+		await expect(dialog.getByRole("button", { name })).toBeVisible();
+	}
+});

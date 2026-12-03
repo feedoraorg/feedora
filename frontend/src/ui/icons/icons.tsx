@@ -340,6 +340,16 @@ export function YouTubeIcon() {
 	);
 }
 
+/** X's logo, after Tabler's `brand-x` (MIT): no Lucide icon draws it. */
+export function XLogoIcon() {
+	return (
+		<Svg>
+			<path d="M4 4l11.733 16h4.267l-11.733-16z" />
+			<path d="M4 20l6.768-6.768m2.46-2.46L20 4" />
+		</Svg>
+	);
+}
+
 export function AlertIcon() {
 	return (
 		<Svg>
