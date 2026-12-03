@@ -1,4 +1,4 @@
-"""What a discussion site of `ai/discussion.py` is made of: its comments, what
+"""What a discussion site of `ai/thread_sites.py` is made of: its comments, what
 its fetches reach, and the problems a fetch raises."""
 
 import html

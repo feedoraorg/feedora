@@ -6,7 +6,7 @@ import pytest
 from articles import NOW, add_source, hide, set_state
 from trafilatura.utils import load_html
 
-from feedora.ai import discussion
+from feedora.ai import thread_sites, threads
 from feedora.core.http import Fetcher
 from feedora.items import extraction
 from feedora.items.extraction import declared_date
@@ -797,7 +797,7 @@ def test_another_discussion_site_s_thread_is_saved_from_its_entry(
     async def no_comments(fetcher, site, key):
         return []
 
-    forum = discussion.Site(
+    forum = threads.Site(
         "Forum",
         lambda url: (
             url.removeprefix("https://forum.example/t/") or None
@@ -808,7 +808,7 @@ def test_another_discussion_site_s_thread_is_saved_from_its_entry(
         no_comments,
         post,
     )
-    monkeypatch.setattr(discussion, "SITES", (*discussion.SITES, forum))
+    monkeypatch.setattr(thread_sites, "SITES", (*thread_sites.SITES, forum))
     site = Site({PAGE_URL: httpx2.Response(200, headers=HTML, content=STORY)})
 
     async def body(db, headers):

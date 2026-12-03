@@ -10,7 +10,7 @@ A discussion thread's link, such as an HN item page, saves the thread's post
 rather than the site's page: the page it links to, or the post's own text (Ask
 HN), with the thread as the appearance's comments link, as a feed of the site
 would have brought it, and so does a link whose fetch lands on one (Reddit's
-share links). The discussion-site table (ai/discussion.py) gives the post, so a
+share links). The discussion-site table (ai/thread_sites.py) gives the post, so a
 new site needs nothing here.
 """
 
@@ -23,7 +23,7 @@ from urllib.parse import unquote, urlsplit
 import trafilatura
 from trafilatura.utils import load_html
 
-from feedora.ai.discussion import NoPost, thread_at
+from feedora.ai.thread_sites import NoPost, thread_at
 from feedora.ai.threads import Reach, Site
 from feedora.core.db import db_time, transaction
 from feedora.core.http import (

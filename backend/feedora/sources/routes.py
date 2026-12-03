@@ -16,7 +16,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, Path, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
-from feedora.ai.discussion import NoPost
+from feedora.ai.thread_sites import NoPost
 from feedora.auth.sessions import Session, require_session
 from feedora.core.db import db_time, snapshot, transaction
 from feedora.core.http import MASK, mask_url

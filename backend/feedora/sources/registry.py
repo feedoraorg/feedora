@@ -1,6 +1,6 @@
 """The source kinds, and which one a pasted URL is for."""
 
-from feedora.ai.discussion import thread_at
+from feedora.ai.thread_sites import thread_at
 from feedora.sources.facebook import FACEBOOK
 from feedora.sources.hn import HN
 from feedora.sources.kinds import IsThread, SourceKind, UnsupportedUrl

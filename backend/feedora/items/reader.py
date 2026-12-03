@@ -7,7 +7,6 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, Path, Request
 from pydantic import BaseModel
 
-from feedora.ai.discussion import discussion_link, site_of, threads_of
 from feedora.ai.language import output_language
 from feedora.ai.summaries import (
     ArticleSummary,
@@ -15,6 +14,7 @@ from feedora.ai.summaries import (
     article_summary,
     discussion_summary,
 )
+from feedora.ai.thread_sites import discussion_link, site_of, threads_of
 from feedora.auth.sessions import Session, require_session
 from feedora.core.problems import Problem
 from feedora.core.settings import summary_detail

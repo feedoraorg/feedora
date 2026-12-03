@@ -5,7 +5,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 
-from feedora.ai.discussion import NoPost
+from feedora.ai.thread_sites import NoPost
 from feedora.ai.threads import Reach
 from feedora.auth.sessions import Session, require_session
 from feedora.core.problems import Problem

@@ -6,9 +6,12 @@ import pytest
 from articles import NOW, add_source
 from test_summaries import answering, events, stored
 
-from feedora.ai import discussion
+from feedora.ai import thread_sites
 from feedora.ai.client import Client
-from feedora.ai.discussion import Site, flattened, threads_of, trimmed
+from feedora.ai.discussion import trimmed
+from feedora.ai.hn_threads import flattened
+from feedora.ai.thread_sites import threads_of
+from feedora.ai.threads import Site
 from feedora.core import http
 from feedora.core.db import transaction
 from feedora.core.http import Fetcher
@@ -448,7 +451,7 @@ def test_another_discussion_site_needs_only_its_entry(app, run, asgi_get, monkey
         fetch,
         post=no_post,
     )
-    monkeypatch.setattr(discussion, "SITES", (*discussion.SITES, forum))
+    monkeypatch.setattr(thread_sites, "SITES", (*thread_sites.SITES, forum))
     sent = []
 
     async def body(db, headers):
