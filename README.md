@@ -105,7 +105,7 @@ docker exec -it feedora feedora ranking-quality
 
 ### Signed-in browser
 
-Some sites refuse feed readers or build their pages in the browser (Reddit), and some show their pages only to signed-in readers (X). An optional second container, a Chromium that Feedora drives, reads them. To add it, uncomment the `browser` service and the `browser` volume in the repository's `compose.yaml`, or add them to yours:
+Some sites refuse feed readers or build their pages in the browser (Reddit), and some show their pages only to signed-in readers (X's home page). An optional second container, a Chromium that Feedora drives, reads them. To add it, uncomment the `browser` service and the `browser` volume in the repository's `compose.yaml`, or add them to yours:
 
 ```yaml
 services:
@@ -124,11 +124,33 @@ volumes:
 
 Then run `docker compose up -d` again. Nothing else needs to be set: Feedora finds it at `http://browser:4444` on the compose network, and neither of its ports is published. `FEEDORA_BROWSER_URL` points Feedora at another address.
 
-Once it answers, Settings > Sources & filters > Signed-in browser opens a site in the browser's window, inside Feedora, to sign in there as on any site; press Done when signed in. A sign-in is needed only for what an account alone sees, such as Reddit's home page or X; a public subreddit is read without one. Summarizing a Reddit discussion does need a Reddit sign-in there: signed out, Reddit shows only a thread's first comments. Saving a Reddit post's link doesn't, unless the post is marked over 18. The browser keeps the sign-ins in its `browser` volume; Feedora never sees or stores a password or a cookie. Add source then offers **Analyze with the browser** for a page that refuses feed readers, builds its list by script or asks to sign in, and such a source is read through the browser at most once an hour. When a site signs you out, its sources say "Signed out: sign in again".
+Once it answers, Settings > Sources & filters > Signed-in browser opens a site in the browser's window, inside Feedora, to sign in there as on any site; press Done when signed in. A sign-in is needed only for what an account alone sees, such as Reddit's or X's home page; a public subreddit or an X account is read without one. Summarizing a Reddit discussion does need a Reddit sign-in there: signed out, Reddit shows only a thread's first comments. Saving a Reddit post's link doesn't, unless the post is marked over 18. The browser keeps the sign-ins in its `browser` volume; Feedora never sees or stores a password or a cookie. Add source then offers **Analyze with the browser** for a page that refuses feed readers, builds its list by script or asks to sign in, and such a source is read through the browser at most once an hour. When a site signs you out, its sources say "Signed out: sign in again".
 
 - **Chromium's sandbox:** the block runs Chromium without its own sandbox, inside the container. To keep the sandbox, uncomment `security_opt` too, and save [`chromium.json`](chromium.json) from this repository beside `compose.yaml`.
 - **What it costs:** about 180 MB of memory at rest and up to about 1 GB while it reads a page such as Reddit's, on an Intel N150; about 1 GB of disk for its image. The block caps it at 2.5 GB.
 - **Site rules:** a site's terms may forbid reading it with a program, even signed in; that is your choice for your own account. Facebook, Instagram and LinkedIn quickly block such browsers.
+
+### Supported sites and their limits
+
+Most sites are read through their feed. A few are read in their own way, and these depend on the site keeping what Feedora reads:
+
+| Site | How Feedora reads it | Limits |
+|---|---|---|
+| Hacker News | Algolia's search and items API | The newest 50 stories of a page at each fetch |
+| YouTube | The channel's or playlist's feed | The 15 newest videos; no transcripts |
+| Google News, GitHub | Their own feeds, found from the page's address | Google News gives headlines, not articles |
+| X | The account's public page, signed out; best effort | Its pinned post and newest posts only (5), so posts between two fetches can be missed; no reposts or replies |
+| Facebook | The Page Plugin Facebook offers to sites, signed out; best effort | A Page's 5 latest posts, so posts between two fetches can be missed; no link to a single post; images stop loading after a few days; no groups or personal profiles |
+| Reddit | The signed-in browser | Summarizing a discussion needs a Reddit sign-in there |
+| Pages without a feed | Rules an AI model writes once | They stop finding articles when the page's layout changes; Feedora then says so |
+
+A site can change what it serves at any time. When it does, the source says what failed, and a later Feedora version follows the change. To check these sites at once (Reddit, which needs the signed-in browser, and pages without a feed aside), from the host:
+
+```sh
+docker exec -it feedora feedora check-sites
+```
+
+It prints one line per site, `ok` or what went wrong, and needs network access.
 
 ### Image tags
 

@@ -16,6 +16,7 @@ from feedora.core.config import Config, ConfigError, load_config
 from feedora.core.logging import setup_logging
 from feedora.embeddings.state import reset_embeddings
 from feedora.ranking.quality import print_ranking_quality
+from feedora.sources import check_sites
 
 # `feedora dev` runs next to the Vite dev server, which serves the app and proxies /api.
 DEV_DEFAULTS = {
@@ -47,6 +48,17 @@ def main(argv: list[str] | None = None) -> int:
         help="print how often the top 10%% of stories were read against all"
         " stories, for each of the last 8 weeks",
     )
+    check = commands.add_parser(
+        "check-sites",
+        help="check each site Feedora reads in its own way against the real site,"
+        " and exit with 1 if any failed",
+    )
+    check.add_argument(
+        "--save",
+        type=Path,
+        metavar="DIR",
+        help="write each page received to DIR, for new test fixtures",
+    )
     commands.add_parser(
         "healthcheck", help="exit with 0 if the running server is healthy, else 1"
     )
@@ -61,6 +73,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"feedora: {e}", file=sys.stderr)
         # Docker reads 1 as unhealthy and reserves 2.
         return 1 if args.command == "healthcheck" else 2
+    if args.command == "check-sites":
+        return check_sites.run(config, args.save, print)
     if args.command == "healthcheck":
         return _healthcheck(config)
     if args.command == "reset-password":
