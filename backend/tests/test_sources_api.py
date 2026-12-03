@@ -545,6 +545,7 @@ def test_add_stores_the_source_for_the_fetch_loop(run, call):
         "fetched": False,
         "icon_url": None,
         "rules": None,
+        "text_choice": True,
         "category_id": None,
         "in_stream": True,
     }
@@ -1417,3 +1418,29 @@ def test_a_new_url_sets_whether_the_source_is_read_as_a_browser(run, call):
         return flags
 
     assert run(site, body) == [0, 1, 0]
+
+
+@pytest.mark.parametrize(
+    ("kind", "url", "choice"),
+    [
+        ("rss", "https://example.com/feed", True),
+        ("hn", "https://news.ycombinator.com/", True),
+        ("youtube", "https://www.youtube.com/feeds/videos.xml?channel_id=1", False),
+        ("x", "https://x.com/i/user/1", False),
+        ("facebook", "https://www.facebook.com/1", False),
+        ("web", "https://example.com/news", False),
+        ("pages", "feedora:pages", False),
+    ],
+)
+def test_a_source_offers_the_text_choice_by_its_kind(run, call, kind, url, choice):
+    async def body(db, headers):
+        db.execute(
+            "INSERT INTO sources (kind, url, title, created_at)"
+            " VALUES (?, ?, 'S', '2026-11-01T09:00Z')",
+            (kind, url),
+        )
+        return await call(headers, "GET", "/api/sources")
+
+    status, sources = run(Site({}), body)
+    assert status == 200, sources
+    assert [s["text_choice"] for s in sources] == [choice]

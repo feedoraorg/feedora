@@ -105,6 +105,10 @@ class SourceKind(Protocol):
     write-up, which is the article's text, rather than an excerpt of the page
     it links to."""
 
+    text_choice: bool
+    """Whether its sources offer the Article text choice: an entry links to a
+    page whose text can be read instead of the feed's (§7.7)."""
+
     def accepts(self, url: str) -> bool:
         """Whether a pasted URL is for this kind."""
         ...

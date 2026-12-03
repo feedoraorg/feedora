@@ -15,6 +15,8 @@ from feedora.core.db import (
     open_database,
     start_database,
 )
+from feedora.pages.saving import KIND as PAGES_KIND
+from feedora.sources.registry import BY_NAME
 
 
 @pytest.fixture
@@ -986,3 +988,63 @@ def test_upgrade_keeps_sources_and_their_keys_and_takes_the_facebook_kind(
             " WHERE type = 'index' AND tbl_name = 'sources'"
         )
     } == {"sources_one_pages", "sources_key", "sources_category_id"}
+
+
+def test_upgrade_keeps_sources_and_makes_their_kind_reference_the_kinds_table(
+    tmp_path, db, migrations
+):
+    upgraded_to(tmp_path, db, migrations, "0067_source_kinds.sql")
+    db.writer.execute(
+        "INSERT INTO categories (id, name, created_at)"
+        " VALUES (3, 'News', '2026-11-01T10:00:00Z')"
+    )
+    db.writer.execute(
+        "INSERT INTO sources (id, kind, url, title, created_at, source_key,"
+        " category_id, in_stream) VALUES (1, 'facebook', 'https://www.facebook.com/1',"
+        " 'P', '2026-11-01T10:00:00Z', 'www.facebook.com/1', 3, 0)"
+    )
+    db.writer.execute(
+        "INSERT INTO items (id, url, url_key, title, first_seen_at, listed_at)"
+        " VALUES (7, 'https://e.com/7', 'e.com/7', 'T',"
+        " '2026-11-01T10:00:00Z', '2026-11-01T10:00:00Z')"
+    )
+    db.writer.execute(
+        "INSERT INTO item_sources (item_id, source_id, guid, first_seen_at)"
+        " VALUES (7, 1, 'g', '2026-11-01T10:00:00Z')"
+    )
+
+    migrate(db.writer, tmp_path / "backups")
+
+    assert db.writer.execute(
+        "SELECT id, kind, source_key, category_id, in_stream FROM sources"
+    ).fetchall() == [(1, "facebook", "www.facebook.com/1", 3, 0)]
+    # The rows that name a source still name it.
+    assert db.writer.execute(
+        "SELECT item_id, source_id FROM item_sources"
+    ).fetchall() == [(7, 1)]
+    assert db.writer.execute("PRAGMA foreign_key_check").fetchall() == []
+    with pytest.raises(sqlite3.IntegrityError):
+        db.writer.execute(
+            "INSERT INTO sources (kind, url, title, created_at)"
+            " VALUES ('gopher', 'gopher://a', 'G', '2026-11-01T10:00:00Z')"
+        )
+    db.writer.execute("INSERT INTO source_kinds (name) VALUES ('gopher')")
+    db.writer.execute(
+        "INSERT INTO sources (kind, url, title, created_at)"
+        " VALUES ('gopher', 'gopher://a', 'G', '2026-11-01T10:00:00Z')"
+    )
+    assert {
+        name
+        for [name] in db.writer.execute(
+            "SELECT name FROM sqlite_master"
+            " WHERE type = 'index' AND tbl_name = 'sources'"
+        )
+    } == {"sources_one_pages", "sources_key", "sources_category_id"}
+
+
+def test_the_kinds_table_holds_every_source_kind(tmp_path, db):
+    migrate(db.writer, tmp_path / "backups")
+
+    stored = {name for [name] in db.writer.execute("SELECT name FROM source_kinds")}
+
+    assert stored == {*BY_NAME, PAGES_KIND}

@@ -808,6 +808,7 @@ export type Source = {
 	fetched: boolean;
 	icon_url: string | null;
 	rules: PageRules | null;
+	text_choice: boolean;
 	category_id: number | null;
 	in_stream: boolean;
 };

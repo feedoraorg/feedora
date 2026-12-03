@@ -1,25 +1,7 @@
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 import type { Source } from "../../lib/apiTypes";
-import {
-	BookmarkIcon,
-	FacebookIcon,
-	GlobeIcon,
-	HackerNewsIcon,
-	RssIcon,
-	XLogoIcon,
-	YouTubeIcon,
-} from "../../ui/icons/icons";
 import styles from "./SourceIcon.module.css";
-
-const ICONS: Record<Source["kind"], () => ReactNode> = {
-	rss: RssIcon,
-	hn: HackerNewsIcon,
-	youtube: YouTubeIcon,
-	x: XLogoIcon,
-	facebook: FacebookIcon,
-	pages: BookmarkIcon,
-	web: GlobeIcon,
-};
+import { SOURCE_KINDS } from "./sourceKinds";
 
 export type SourceIconProps = {
 	kind: Source["kind"];
@@ -32,7 +14,7 @@ export type SourceIconProps = {
 export function SourceIcon({ kind, src }: SourceIconProps) {
 	const [failed, setFailed] = useState<string | null>(null);
 	if (!src || failed === src) {
-		const Icon = ICONS[kind];
+		const Icon = SOURCE_KINDS[kind].icon;
 		return <Icon />;
 	}
 	return (

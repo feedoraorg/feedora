@@ -98,6 +98,8 @@ class X:
     site_icons = True
     # A post's text is its own: its page is built in the browser.
     posts_own_text = True
+    # A post's page is built in the browser: no text to read.
+    text_choice = False
 
     def accepts(self, url: str) -> bool:
         """Any address on X's site: `discover` refuses the ones that are no

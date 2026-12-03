@@ -22,6 +22,7 @@ function source(id: number, title: string, in_stream: boolean): Source {
 		rules: null,
 		category_id: null,
 		in_stream,
+		text_choice: true,
 	};
 }
 

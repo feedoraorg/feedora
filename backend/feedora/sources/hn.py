@@ -165,6 +165,8 @@ class HackerNews:
     site_icons = False
     # A story's text is its author's write-up (Show HN), not the linked page's.
     posts_own_text = True
+    # A story links to its article's page.
+    text_choice = True
 
     def accepts(self, url: str) -> bool:
         """The HN pages of `PAGES`, and any http(s) URL of its search, whose

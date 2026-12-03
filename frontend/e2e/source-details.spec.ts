@@ -28,6 +28,7 @@ function source(fields: Partial<Source> = {}): Source {
 		fetched: true,
 		icon_url: null,
 		rules: null,
+		text_choice: true,
 		category_id: null,
 		in_stream: true,
 		...fields,
@@ -206,7 +207,10 @@ test("source details show the last 30 days", async ({ page }) => {
 });
 
 test("Saved pages counts pages saved, never hidden", async ({ page }) => {
-	await serveSource(page, source({ kind: "pages", url: "feedora:pages" }));
+	await serveSource(
+		page,
+		source({ kind: "pages", url: "feedora:pages", text_choice: false }),
+	);
 	const dialog = await openDetails(page);
 	const figures = dialog.getByRole("region", { name: "Last 30 days" });
 	await expect(figures).toContainText("Pages saved84 · about 20 a week");
@@ -268,6 +272,7 @@ test("a source its site signed out says so, with Sign in", async ({
 		page,
 		source({
 			kind: "web",
+			text_choice: false,
 			url: "https://www.reddit.com/r/selfhosted/",
 			rules: {
 				model: "gpt-5",
@@ -373,6 +378,7 @@ test("Saved pages can only be renamed or deleted", async ({ page }) => {
 		page,
 		source({
 			kind: "pages",
+			text_choice: false,
 			url: "feedora:pages",
 			title: "Saved pages",
 			feed_title: "Saved pages",
@@ -397,6 +403,7 @@ test("a web page says where its rules come from and reads its articles' pages", 
 		page,
 		source({
 			kind: "web",
+			text_choice: false,
 			url: "https://news.example.com/latest",
 			rules: {
 				model: "gpt-5",
@@ -438,6 +445,7 @@ test("a YouTube channel reads its videos' descriptions, with no Article text cho
 		page,
 		source({
 			kind: "youtube",
+			text_choice: false,
 			url: "https://www.youtube.com/feeds/videos.xml?channel_id=UCaaaaaaaaaaaaaaaaaaaaaa",
 		}),
 	);
@@ -456,7 +464,11 @@ test("an X account reads its posts' own text, with no Article text choice", asyn
 }) => {
 	await serveSource(
 		page,
-		source({ kind: "x", url: "https://x.com/i/user/11348282" }),
+		source({
+			kind: "x",
+			url: "https://x.com/i/user/11348282",
+			text_choice: false,
+		}),
 	);
 	const dialog = await openDetails(page);
 	await expect(dialog).toContainText("X ·");
@@ -473,7 +485,11 @@ test("a Facebook Page reads its posts' own text, with no Article text choice", a
 }) => {
 	await serveSource(
 		page,
-		source({ kind: "facebook", url: "https://www.facebook.com/54971236771" }),
+		source({
+			kind: "facebook",
+			url: "https://www.facebook.com/54971236771",
+			text_choice: false,
+		}),
 	);
 	const dialog = await openDetails(page);
 	await expect(dialog).toContainText("Facebook ·");

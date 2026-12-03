@@ -131,6 +131,8 @@ class Facebook:
     site_icons = True
     # A post's text is its own: its link opens the Page.
     posts_own_text = True
+    # A post's link opens the Page: no text to read.
+    text_choice = False
 
     def accepts(self, url: str) -> bool:
         """Any address on Facebook's site: `discover` refuses the ones that

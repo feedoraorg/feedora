@@ -66,6 +66,8 @@ class YouTube:
     site_icons = False
     # A video's text is its description: its page is built in the browser.
     posts_own_text = True
+    # A video's page holds no text to read.
+    text_choice = False
 
     def accepts(self, url: str) -> bool:
         """Any address on YouTube's site: `discover` refuses the ones that are

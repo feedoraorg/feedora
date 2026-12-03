@@ -63,6 +63,7 @@ const SOURCES: Source[] = [
 		fetched: true,
 		icon_url: null,
 		rules: null,
+		text_choice: true,
 		category_id: null,
 		in_stream: true,
 	},

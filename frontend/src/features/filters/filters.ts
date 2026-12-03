@@ -8,6 +8,7 @@ import type {
 } from "../../lib/apiTypes";
 import { plural, t } from "../../lib/i18n";
 import type { Option } from "../../ui/Option";
+import { FILTER_KINDS, type FilterKind } from "../sources/sourceKinds";
 
 export const RULES_KEY = ["filter-rules"] as const;
 export const HIDDEN_KEY = ["hidden"] as const;
@@ -81,18 +82,8 @@ export function daysOf(typed: string): number | null {
 	return days >= 1 && days <= MAX_DAYS ? days : null;
 }
 
-type SourceKind = Scope["kinds"][number];
-const SOURCE_KINDS = [
-	"rss",
-	"hn",
-	"youtube",
-	"x",
-	"facebook",
-	"web",
-] as const satisfies readonly SourceKind[];
-
 /** A scope entry as a chip id: `kind:hn` or `source:3`. */
-export type ScopeId = `kind:${SourceKind}` | `source:${number}`;
+export type ScopeId = `kind:${FilterKind}` | `source:${number}`;
 
 /** A scope's chips: its kinds, then its sources by name. A source deleted
     meanwhile still shows, as its id still limits the rule. */
@@ -120,7 +111,7 @@ export function scopeChoices(
 	sources: readonly Pick<Source, "id" | "title">[],
 ): Option<ScopeId>[] {
 	return [
-		...SOURCE_KINDS.filter((kind) => !scope.kinds.includes(kind)).map(
+		...FILTER_KINDS.filter((kind) => !scope.kinds.includes(kind)).map(
 			(kind) => ({
 				id: `kind:${kind}` as const,
 				label: t(`filters.scope.${kind}`),
@@ -139,7 +130,7 @@ export function scopeChoices(
 export function withScope(scope: Scope, id: ScopeId, add: boolean): Scope {
 	const [type, value] = id.split(":") as ["kind" | "source", string];
 	if (type === "kind") {
-		const kind = value as SourceKind;
+		const kind = value as FilterKind;
 		const kinds = scope.kinds.filter((k) => k !== kind);
 		return { ...scope, kinds: add ? [...kinds, kind] : kinds };
 	}

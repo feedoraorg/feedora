@@ -41,6 +41,7 @@ const WEB: Source = {
 		via_browser: false,
 		signed_out_since: null,
 	},
+	text_choice: false,
 	category_id: null,
 	in_stream: true,
 };
@@ -155,6 +156,7 @@ test("a source read from a page is published; one with a feed is not", async ({
 		kind: "rss",
 		title: "Blog",
 		rules: null,
+		text_choice: true,
 		category_id: null,
 		in_stream: true,
 	};

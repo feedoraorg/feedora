@@ -34,6 +34,7 @@ const WEB: Source = {
 		via_browser: false,
 		signed_out_since: null,
 	},
+	text_choice: false,
 	category_id: null,
 	in_stream: true,
 };
@@ -136,6 +137,7 @@ async function serve(
 			title: "A blog",
 			feed_title: "A blog",
 			rules: null,
+			text_choice: true,
 			category_id: null,
 			in_stream: true,
 		},

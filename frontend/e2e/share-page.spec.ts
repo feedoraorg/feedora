@@ -26,6 +26,7 @@ const SAVED_PAGES: Source = {
 	fetched: true,
 	icon_url: null,
 	rules: null,
+	text_choice: false,
 	category_id: null,
 	in_stream: true,
 };

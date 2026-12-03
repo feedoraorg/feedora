@@ -43,7 +43,7 @@ from feedora.sources.kinds import (
     key_of,
     with_scheme,
 )
-from feedora.sources.registry import kind_for
+from feedora.sources.registry import BY_NAME, kind_for
 
 router = APIRouter(prefix="/sources")
 SourceId = Annotated[int, Path(ge=1, le=MAX_ID)]
@@ -149,6 +149,9 @@ class Source(BaseModel):
     icon_url: str | None
     # Of a `web` source only.
     rules: PageRules | None
+    # Whether Source details offers the Article text choice: its kind's
+    # entries link to pages to read (architecture §7.7).
+    text_choice: bool
     # Its category (GET /api/categories names it), if it has one.
     category_id: int | None
     # Whether its articles are in Stream and Today (Show in Stream).
@@ -632,6 +635,7 @@ def load_sources(
             )
             if model is not None
             else None,
+            text_choice=kind in BY_NAME and BY_NAME[kind].text_choice,
             category_id=category_id,
             in_stream=bool(in_stream),
         )

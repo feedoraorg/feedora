@@ -351,34 +351,28 @@ function SourceDetails({
 							</span>
 						)}
 					</div>
-					{/* Nor a feed with texts of its own to read instead, nor
-					    videos or X and Facebook posts, whose pages hold no text to
-					    read. */}
-					{source.kind !== "web" &&
-						source.kind !== "youtube" &&
-						source.kind !== "x" &&
-						source.kind !== "facebook" && (
-							<div className={styles.field}>
-								<span id={`text-from-${source.id}`} className={styles.label}>
-									{t("sourceDetails.textFrom")}
-								</span>
-								<SegmentedControl
-									aria-labelledby={`text-from-${source.id}`}
-									aria-describedby={`text-from-help-${source.id}`}
-									options={textFromOptions()}
-									value={textFrom}
-									onChange={(value) =>
-										choosing.mutate({ text_from: value }, onError)
-									}
-								/>
-								<span
-									id={`text-from-help-${source.id}`}
-									className={styles.help}
-								>
-									{t("sourceDetails.textFromHelp")}
-								</span>
-							</div>
-						)}
+					{/* Only where an entry links to a page to read: never a
+					    video or a post, whose page holds no text (its kind's
+					    `text_choice`). */}
+					{source.text_choice && (
+						<div className={styles.field}>
+							<span id={`text-from-${source.id}`} className={styles.label}>
+								{t("sourceDetails.textFrom")}
+							</span>
+							<SegmentedControl
+								aria-labelledby={`text-from-${source.id}`}
+								aria-describedby={`text-from-help-${source.id}`}
+								options={textFromOptions()}
+								value={textFrom}
+								onChange={(value) =>
+									choosing.mutate({ text_from: value }, onError)
+								}
+							/>
+							<span id={`text-from-help-${source.id}`} className={styles.help}>
+								{t("sourceDetails.textFromHelp")}
+							</span>
+						</div>
+					)}
 				</>
 			)}
 			{isPaused && <p className={styles.meta}>{t("sourceDetails.paused")}</p>}
