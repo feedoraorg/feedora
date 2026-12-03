@@ -105,3 +105,16 @@ test("a draft shows after the text sent, until the next part replaces it", () =>
 		text: "Une journée chargée.",
 	});
 });
+
+test("a part replaces the text its deltas showed", () => {
+	const stream = createChatStream();
+	const parts = vi.fn();
+	stream.start("/api/items/1/translation", { onDone: () => {}, onPart: parts });
+	open.send({ event: "delta", data: { text: "# Titre\n\nUn" } });
+	open.send({ event: "part", data: { index: 0, text: "Un texte." } });
+	expect(parts).toHaveBeenCalledWith({ index: 0, text: "Un texte." });
+	expect(stream.run()).toEqual({ status: "streaming", text: "" });
+	open.send({ event: "delta", data: { text: "Deux" } });
+	expect(stream.run()).toEqual({ status: "streaming", text: "Deux" });
+	stream.abort();
+});

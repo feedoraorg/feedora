@@ -722,6 +722,8 @@ test("the ⋯ menu groups its actions, without Settings or Edit topics", async (
 		"Copy as Markdown",
 		"More like this",
 		"Why this article?",
+		"Translate to English",
+		"Translate to…",
 		"Re-fetch article",
 	]);
 	// About the article, what Feedora knows of it, what changes its text.

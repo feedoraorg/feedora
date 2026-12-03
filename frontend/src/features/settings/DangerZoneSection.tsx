@@ -168,7 +168,7 @@ function EraseSignals({ onDone }: { onDone: () => void }) {
 	);
 }
 
-/** How many summaries and chats go, then Delete. Every query is refreshed
+/** How many summaries, translations and chats go, then Delete. Every query is refreshed
     after, so no article shows a summary or chat that is gone. */
 function DeleteOutputs({ onDone }: { onDone: () => void }) {
 	const { locale } = useLocale();
@@ -188,7 +188,8 @@ function DeleteOutputs({ onDone }: { onDone: () => void }) {
 		},
 	});
 	const data = counts.data;
-	const none = data !== undefined && data.summaries + data.chats === 0;
+	const none =
+		data !== undefined && data.summaries + data.translations + data.chats === 0;
 	const error = remove.isError
 		? messageOf(remove.error, locale)
 		: counts.isError
@@ -202,6 +203,10 @@ function DeleteOutputs({ onDone }: { onDone: () => void }) {
 						? t("aiOutputs.none")
 						: t("aiOutputs.text", {
 								summaries: plural("aiOutputs.summaries", data.summaries),
+								translations: plural(
+									"aiOutputs.translations",
+									data.translations,
+								),
 								chats: plural("aiOutputs.chats", data.chats),
 							})}
 				</p>

@@ -30,11 +30,15 @@ async function openDialog(page: Page) {
 
 test("Delete AI outputs shows what goes, then deletes it", async ({ page }) => {
 	await serveStatus(page);
-	const deletes = await serveOutputs(page, { summaries: 12, chats: 1 });
+	const deletes = await serveOutputs(page, {
+		summaries: 12,
+		translations: 2,
+		chats: 1,
+	});
 	const dialog = await openDialog(page);
 	await expect(
 		dialog.getByText(
-			"12 summaries and 1 chat are deleted. Articles and AI usage stay.",
+			"12 summaries, 2 translations and 1 chat are deleted. Articles and AI usage stay.",
 			{ exact: false },
 		),
 	).toBeVisible();
@@ -53,10 +57,16 @@ test("Delete AI outputs has nothing to delete without any", async ({
 	page,
 }) => {
 	await serveStatus(page);
-	const deletes = await serveOutputs(page, { summaries: 0, chats: 0 });
+	const deletes = await serveOutputs(page, {
+		summaries: 0,
+		translations: 0,
+		chats: 0,
+	});
 	const dialog = await openDialog(page);
 	await expect(
-		dialog.getByText("There are no summaries or chats to delete."),
+		dialog.getByText(
+			"There are no summaries, translations or chats to delete.",
+		),
 	).toBeVisible();
 	await expect(dialog.getByRole("button", { name: "Delete" })).toBeDisabled();
 	await dialog.getByRole("button", { name: "Cancel" }).click();

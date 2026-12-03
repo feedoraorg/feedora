@@ -1,0 +1,45 @@
+/* The line above an article's title that says it is translated. */
+.line {
+	margin: 0 0 var(--space-2);
+	color: var(--color-text-muted);
+	font-size: var(--text-sm);
+}
+
+/* A button that reads as a link, inside the line. */
+.action {
+	display: inline;
+	min-block-size: 24px;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--color-accent);
+	font: inherit;
+	text-decoration: underline;
+	text-underline-offset: 2px;
+	cursor: pointer;
+
+	&[data-hovered] {
+		color: var(--color-accent-hover);
+	}
+
+	&[data-focus-visible] {
+		border-radius: var(--radius-sm);
+		box-shadow: var(--focus-ring);
+	}
+}
+
+.asking {
+	margin: 0 0 var(--space-4);
+}
+
+.choices {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-2);
+	margin-block-start: var(--space-2);
+}
+
+.form {
+	display: grid;
+	gap: var(--space-4);
+}

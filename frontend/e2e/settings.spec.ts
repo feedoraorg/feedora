@@ -401,7 +401,9 @@ test("a shorter Keep article text asks first, with what goes", async ({
 	const asked: string[] = [];
 	await page.route("/api/settings/text-removal?*", (route) => {
 		asked.push(new URL(route.request().url()).search);
-		return route.fulfill({ json: { articles: 1240, summaries: 35, chats: 1 } });
+		return route.fulfill({
+			json: { articles: 1240, summaries: 35, translations: 3, chats: 1 },
+		});
 	});
 	const keep = page.getByRole("button", { name: /Keep article text/ });
 	await expect(keep).toContainText("2 years");
@@ -419,7 +421,7 @@ test("a shorter Keep article text asks first, with what goes", async ({
 		name: "Remove old article text?",
 	});
 	await expect(dialog).toContainText(
-		"Tonight, 1,240 articles lose their text, with 35 summaries and 1 chat.",
+		"Tonight, 1,240 articles lose their text, with 35 summaries, 3 translations and 1 chat.",
 	);
 	await dialog.getByRole("button", { name: "Cancel" }).click();
 	await expect(dialog).toBeHidden();

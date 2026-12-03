@@ -95,6 +95,7 @@ function Confirm({
 					{t("keepText.text", {
 						articles: counted("keepText.articles", data.articles),
 						summaries: counted("keepText.summaries", data.summaries),
+						translations: counted("keepText.translations", data.translations),
 						chats: counted("keepText.chats", data.chats),
 					})}
 				</p>

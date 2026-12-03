@@ -31,6 +31,7 @@ export function taskName(task: string): string {
 	if (task === "audio_themes") return t("usage.task.audioThemes");
 	if (task === "topic_suggestions") return t("usage.task.topicSuggestions");
 	if (task === "feed_discovery") return t("usage.task.feedDiscovery");
+	if (task === "translation") return t("usage.task.translation");
 	return task;
 }
 

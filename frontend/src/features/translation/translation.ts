@@ -1,0 +1,55 @@
+import type { ArticleTranslation, Item } from "../../lib/apiTypes";
+
+/** A run of a translation as the server stored it (`part` events). */
+export type Part = { index: number; text: string; title?: string };
+
+/** The language a tag names, without its script or region: `fr-CA` is
+    French. */
+export function primary(tag: string): string {
+	return tag.split("-")[0]?.toLowerCase() ?? "";
+}
+
+/** Whether Translate to the AI output language `target` is offered: the
+    article is in another language, or says none (product §6). */
+export function offersTranslation(item: Item, target: string): boolean {
+	return !item.lang || primary(item.lang) !== primary(target);
+}
+
+/** The translation shown: the one in `chosen`, else the newest; none when
+    the original is chosen (`null`). */
+export function shownTranslation(
+	translations: ArticleTranslation[],
+	chosen: string | null | undefined,
+): ArticleTranslation | null {
+	if (chosen === null) return null;
+	return (
+		translations.find((each) => each.lang === chosen) ?? translations[0] ?? null
+	);
+}
+
+/** The text of a translation being written: the runs stored, then the batch
+    being written, its title line left out while the first batch writes it.
+    The runs join by line breaks, as the server joins them. */
+export function writtenSoFar(parts: Part[], writing: string): string {
+	const text = parts.length > 0 ? writing : writing.replace(/^# [^\n]*\n?/, "");
+	return [...parts.map((part) => part.text), text].join("\n").trim();
+}
+
+const PICKED_KEY = "feedora.translateTo";
+
+/** The language last picked in Translate to…, on this device. */
+export function pickedLanguage(): string | null {
+	try {
+		return localStorage.getItem(PICKED_KEY);
+	} catch {
+		return null;
+	}
+}
+
+export function rememberLanguage(tag: string): void {
+	try {
+		localStorage.setItem(PICKED_KEY, tag);
+	} catch {
+		// Not remembered, as in a private window.
+	}
+}

@@ -1,0 +1,115 @@
+import { useLocale } from "react-aria-components";
+import type { ArticleTranslation, Item } from "../../lib/apiTypes";
+import { t } from "../../lib/i18n";
+import { Button, PlainButton } from "../../ui/Button";
+import { languageName, sizeLabel } from "../summary/summary";
+import styles from "./Translation.module.css";
+import type { Target, useTranslate } from "./useTranslate";
+
+type Translate = ReturnType<typeof useTranslate>;
+
+/** Above the title: what is translated, and the way back to the original
+    (product §6, Translation); a long translation's question; a failure.
+    Each press replaces the line's buttons, so `onAction` moves focus on. */
+export function TranslationLine({
+	item,
+	translate,
+	shown,
+	onAction,
+}: {
+	item: Item;
+	translate: Translate;
+	shown: ArticleTranslation | null;
+	onAction: () => void;
+}) {
+	const { locale } = useLocale();
+	const language = document.documentElement.lang;
+	const { run, asking, target } = translate;
+	const then = (onPress: () => void) => () => {
+		onPress();
+		onAction();
+	};
+	const action = (label: string, onPress: () => void) => (
+		<PlainButton className={styles.action} onPress={then(onPress)}>
+			{label}
+		</PlainButton>
+	);
+	if (asking && !run) {
+		return (
+			<div className={styles.asking}>
+				<p className={styles.line}>
+					{t("translation.big", { size: sizeLabel(asking, locale) })}
+				</p>
+				<div className={styles.choices}>
+					<Button variant="primary" onPress={then(translate.confirm)}>
+						{t("translation.translate")}
+					</Button>
+					<Button onPress={then(translate.cancel)}>
+						{t("summary.notNow")}
+					</Button>
+				</div>
+			</div>
+		);
+	}
+	if (run?.status === "streaming" && target) {
+		return (
+			<p role="status" className={styles.line}>
+				{t("translation.writing", {
+					language: languageName(target.tag, language),
+				})}
+			</p>
+		);
+	}
+	if (run?.status === "failed") {
+		return (
+			<p role="alert" className={styles.line}>
+				{run.error.message}
+				{target && (
+					<>
+						{" · "}
+						{action(t("summary.retry"), () => translate.start(target))}
+					</>
+				)}
+			</p>
+		);
+	}
+	if (shown) {
+		return (
+			<p className={styles.line}>
+				{item.lang
+					? t("translation.from", {
+							language: languageName(item.lang, language),
+						})
+					: t("translation.to", {
+							language: languageName(shown.lang, language),
+						})}
+				{" · "}
+				{action(t("reader.showOriginal"), () => translate.choose(null))}
+				{shown.text_changed && (
+					<>
+						{" · "}
+						{t("translation.changed")}
+						{" · "}
+						{action(t("translation.again"), () =>
+							translate.start(targetOf(shown.lang)),
+						)}
+					</>
+				)}
+			</p>
+		);
+	}
+	if (item.translations.length > 0) {
+		return (
+			<p className={styles.line}>
+				{action(t("reader.showTranslation"), () => translate.choose(undefined))}
+			</p>
+		);
+	}
+	return null;
+}
+
+/** The target that translates into `tag` again, with the English name the
+    server's prompt takes. */
+export function targetOf(tag: string): Target {
+	return { language: { tag, name: languageName(tag, "en") }, tag };
+}

@@ -17,7 +17,7 @@ import { useLocale } from "react-aria-components";
 import type { FocusMode } from "../../app/focusMode";
 import { type ListRoute, routeUrl, useBackClosable } from "../../app/router";
 import { api, retryServerErrors } from "../../lib/api";
-import type { Item } from "../../lib/apiTypes";
+import type { ArticleTranslation, Item } from "../../lib/apiTypes";
 import { useCjkFont } from "../../lib/cjkFonts";
 import { t } from "../../lib/i18n";
 import { whenIdle } from "../../lib/idle";
@@ -39,13 +39,21 @@ import { sourceName } from "../sources/sources";
 import { useSources } from "../sources/useSources";
 import { isNetworkError } from "../status/status";
 import { SummaryCard, useSummaryFolded } from "../summary/SummaryCard";
-import { outputTag } from "../summary/summary";
+import { languageName, outputTag } from "../summary/summary";
 import { useSummarize } from "../summary/useSummarize";
 import { ArticleTopics } from "../topics/ArticleTopics";
+import { TranslationLine } from "../translation/TranslationLine";
+import {
+	offersTranslation,
+	shownTranslation,
+	writtenSoFar,
+} from "../translation/translation";
+import { useTranslate } from "../translation/useTranslate";
 import {
 	ArticleToolbar,
 	PhoneBottomBar,
 	PhoneTopBar,
+	type TranslationMenu,
 	useArticleShortcuts,
 } from "./ArticleToolbar";
 import { copyText } from "./clipboard";
@@ -69,6 +77,14 @@ import { WhyDialog } from "./WhyDialog";
 const loadChat = () => import("../chat/ChatDrawer");
 const ChatDrawer = lazy(() =>
 	loadChat().then((module) => ({ default: module.ChatDrawer })),
+);
+
+// Its own chunk, loaded when Translate to… is first chosen: its select is
+// in no other chunk the reader loads.
+const TranslateDialog = lazy(() =>
+	import("../translation/TranslateDialog").then((module) => ({
+		default: module.TranslateDialog,
+	})),
 );
 
 // Built on use, not at load: the interface language's catalog loads after
@@ -264,7 +280,11 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 	const { locale } = useLocale();
 	const isPhone = useMediaQuery(PHONE);
 	const query = useItem(id, { untilExtracted: true });
-	const item = query.data;
+	const translate = useTranslate(id);
+	const [isPickingLanguage, setPickingLanguage] = useState(false);
+	// The article as shown: its translation, or the one being written, in
+	// place of its title, text and language (product §6, Translation).
+	const item = useShownItem(query.data, translate);
 	useMarkReadOnOpen(item);
 	useReadingTime(item);
 	useArticleShortcuts(item);
@@ -354,6 +374,17 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 	const threads = discussions(item);
 	const note = textNote(item);
 	const lang = item.lang ?? undefined;
+	const original = query.data ?? item;
+	const shown =
+		translate.run?.status === "streaming"
+			? null
+			: shownTranslation(original.translations, translate.chosen);
+	const translation: TranslationMenu | undefined = original.text
+		? {
+				...translationToggle(original, shown, outputLang, translate),
+				onPick: () => setPickingLanguage(true),
+			}
+		: undefined;
 	return (
 		<>
 			{isPhone ? (
@@ -363,6 +394,7 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 					pane={pane}
 					onWhy={onWhy}
 					onSummarizeDiscussion={onSummarizeDiscussion}
+					translation={translation}
 				/>
 			) : (
 				<ArticleToolbar
@@ -371,6 +403,7 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 					onSummarize={onSummarize}
 					onWhy={onWhy}
 					onSummarizeDiscussion={onSummarizeDiscussion}
+					translation={translation}
 					onChat={onChat}
 					onListen={onListen}
 					focus={focus}
@@ -379,6 +412,12 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 			)}
 			<article className={styles.article} data-cjk={cjk}>
 				<header>
+					<TranslationLine
+						item={original}
+						translate={translate}
+						shown={shown}
+						onAction={() => title.current?.focus()}
+					/>
 					{first && (
 						<p className={styles.sources}>
 							{firstSource && (
@@ -535,8 +574,82 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 				isOpen={isAskingWhy}
 				onOpenChange={setAskingWhy}
 			/>
+			{isPickingLanguage && (
+				<Suspense>
+					<TranslateDialog
+						isOpen
+						onOpenChange={setPickingLanguage}
+						preset={outputLang}
+						onTranslate={translate.start}
+					/>
+				</Suspense>
+			)}
 		</>
 	);
+}
+
+/** The article with the translation shown, or the one being written, in
+    place of its title, text and language; as it is without one. */
+function useShownItem(
+	item: Item | undefined,
+	translate: ReturnType<typeof useTranslate>,
+): Item | undefined {
+	const { run, parts, target, chosen } = translate;
+	const writing = run?.status === "streaming" ? run.text : null;
+	return useMemo(() => {
+		if (!item) return item;
+		if (writing !== null && target) {
+			// The original, in its language, until the first part is written.
+			const text = writtenSoFar(parts, writing);
+			return text
+				? {
+						...item,
+						title: parts[0]?.title ?? item.title,
+						text,
+						lang: target.tag,
+					}
+				: item;
+		}
+		const shown =
+			run?.status === "streaming"
+				? null
+				: shownTranslation(item.translations, chosen);
+		return shown
+			? { ...item, title: shown.title, text: shown.text, lang: shown.lang }
+			: item;
+	}, [item, run, writing, parts, target, chosen]);
+}
+
+/** The ⋯ menu's first translation item: Show original while a translation
+    shows, Show translation when one is hidden, else Translate to the AI
+    output language when the article is in another. */
+function translationToggle(
+	item: Item,
+	shown: ArticleTranslation | null,
+	outputLang: string | undefined,
+	translate: ReturnType<typeof useTranslate>,
+): Omit<TranslationMenu, "onPick"> {
+	if (shown) {
+		return {
+			label: t("reader.showOriginal"),
+			onToggle: () => translate.choose(null),
+		};
+	}
+	if (item.translations.length > 0) {
+		return {
+			label: t("reader.showTranslation"),
+			onToggle: () => translate.choose(undefined),
+		};
+	}
+	if (!outputLang || !offersTranslation(item, outputLang)) {
+		return { label: "", onToggle: undefined };
+	}
+	return {
+		label: t("reader.translateInto", {
+			language: languageName(outputLang, document.documentElement.lang),
+		}),
+		onToggle: () => translate.start({ language: null, tag: outputLang }),
+	};
 }
 
 /** The platform's player a card's Play asks for (architecture §14), on the

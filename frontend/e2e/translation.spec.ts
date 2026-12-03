@@ -1,0 +1,236 @@
+import { expect, type Page, test } from "@playwright/test";
+import type { ArticleTranslation, Item, ItemRow } from "../src/lib/apiTypes";
+import { expectAccessibleInBothSchemes } from "./axe";
+import { DEFAULT_SETTINGS, serveStatus } from "./status";
+
+const ITEM: Item = {
+	id: 1,
+	title: "Der Kernel spart Energie",
+	url: "https://feedora.example.com/1",
+	author: null,
+	published_at: "2026-11-03T09:30:00Z",
+	first_seen_at: "2026-11-03T09:45:00Z",
+	sources: [{ id: 1, title: "Heise", comments_url: null, comments_site: null }],
+	text: "Der Kernel verbraucht im Ruhezustand weniger Energie.\n\n```\nsleep()\n```\n\nEin neuer Treiber kommt hinzu.",
+	content_from: "page",
+	text_removed: false,
+	page_blocked: null,
+	has_feed_text: false,
+	media: null,
+	lang: "de",
+	expected_seconds: 60,
+	read: true,
+	starred: false,
+	picked: false,
+	feedback: null,
+	summary: null,
+	has_discussion: false,
+	discussion_summary: null,
+	translations: [],
+	story: [],
+	topics: [],
+};
+
+const TRANSLATION: ArticleTranslation = {
+	lang: "fr",
+	title: "Le noyau économise l'énergie",
+	text: "Le noyau consomme moins d'énergie en veille.\n\n```\nsleep()\n```\n\nUn nouveau pilote arrive.",
+	model: "gpt-5-mini",
+	created_at: "2026-12-03T10:00:00Z",
+	text_changed: false,
+};
+
+/** The stream the server sends: the first batch with its title, the code
+    kept, the last batch, then `done`. */
+function stream(translation = TRANSLATION): string {
+	const events: [string, unknown][] = [
+		["delta", { text: `# ${translation.title}\n\nLe noyau consomme` }],
+		[
+			"part",
+			{
+				index: 0,
+				text: "Le noyau consomme moins d'énergie en veille.",
+				title: translation.title,
+			},
+		],
+		["part", { index: 1, text: "\n```\nsleep()\n```\n" }],
+		["delta", { text: "Un nouveau pilote arrive." }],
+		["part", { index: 2, text: "Un nouveau pilote arrive." }],
+		["done", { tokens_in: 100, tokens_out: 40, cost: null, translation }],
+	];
+	return events
+		.map(([name, data]) => `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`)
+		.join("");
+}
+
+/** Serves the article and answers the translation requests with `answers`
+    in turn, the last one again after, recording the requests' bodies. */
+async function serve(page: Page, item: Item, ...answers: string[]) {
+	const row: ItemRow = {
+		id: item.id,
+		title: item.title,
+		url: item.url,
+		sources: [{ id: 1, title: "Heise" }],
+		published_at: null,
+		first_seen_at: new Date().toISOString(),
+		read: true,
+		starred: false,
+		picked: false,
+		label: null,
+		story_others: 0,
+	};
+	await serveStatus(page, { time_zone: "Europe/Paris" }, [], {
+		items: [row],
+		next_cursor: null,
+		newest: "newest-1",
+	});
+	await page.route("/api/settings", (route) =>
+		route.fulfill({
+			json: {
+				...DEFAULT_SETTINGS,
+				ai_output_language: { tag: "fr", name: "French" },
+			},
+		}),
+	);
+	await page.route(`/api/items/${item.id}`, (route) =>
+		route.fulfill({ json: item }),
+	);
+	const bodies: unknown[] = [];
+	await page.route(`/api/items/${item.id}/translation`, (route) => {
+		bodies.push(route.request().postDataJSON());
+		const body = answers[Math.min(bodies.length, answers.length) - 1];
+		return route.fulfill({ contentType: "text/event-stream", body });
+	});
+	return bodies;
+}
+
+function reader(page: Page) {
+	return page.getByRole("region", { name: "Article", exact: true });
+}
+
+async function menu(page: Page, item: string) {
+	await reader(page).getByRole("button", { name: "More actions" }).click();
+	await page.getByRole("menuitem", { name: item }).click();
+}
+
+test("Translate replaces the article with its translation, and Show original brings it back", async ({
+	page,
+}) => {
+	const bodies = await serve(page, ITEM, stream());
+	await page.goto("/item/1");
+	const article = reader(page);
+	await expect(article.getByText(/weniger Energie/)).toBeVisible();
+
+	await menu(page, "Translate to French");
+	const title = article.getByRole("heading", { level: 2 });
+	await expect(title).toHaveText(TRANSLATION.title);
+	await expect(title).toHaveAttribute("lang", "fr");
+	await expect(article.getByText("Un nouveau pilote arrive.")).toBeVisible();
+	await expect(article.getByText("sleep()")).toBeVisible();
+	await expect(article.getByText(/weniger Energie/)).toHaveCount(0);
+	await expect(article.getByText(/Translated from German/)).toBeVisible();
+	// The AI output language: the server takes it when none is named.
+	expect(bodies).toEqual([{}]);
+	await expectAccessibleInBothSchemes(page, { screenshot: "translated" });
+
+	await article.getByRole("button", { name: "Show original" }).click();
+	await expect(title).toHaveText(ITEM.title);
+	await expect(article.getByText(/weniger Energie/)).toBeVisible();
+	await menu(page, "Show translation");
+	await expect(title).toHaveText(TRANSLATION.title);
+});
+
+test("an article with a translation opens on it, and a changed text offers Translate again", async ({
+	page,
+}) => {
+	const bodies = await serve(
+		page,
+		{ ...ITEM, translations: [{ ...TRANSLATION, text_changed: true }] },
+		stream(),
+	);
+	await page.goto("/item/1");
+	const article = reader(page);
+	await expect(article.getByRole("heading", { level: 2 })).toHaveText(
+		TRANSLATION.title,
+	);
+	await expect(
+		article.getByText(/Text changed since this translation/),
+	).toBeVisible();
+	await article.getByRole("button", { name: "Translate again" }).click();
+	await expect(
+		article.getByText(/Text changed since this translation/),
+	).toHaveCount(0);
+	expect(bodies).toEqual([{ language: { tag: "fr", name: "French" } }]);
+});
+
+test("Translate to… translates into the language picked, remembered on the device", async ({
+	page,
+}) => {
+	const spanish = { ...TRANSLATION, lang: "es", title: "El núcleo ahorra" };
+	const bodies = await serve(page, ITEM, stream(spanish));
+	await page.goto("/item/1");
+	await menu(page, "Translate to…");
+	const dialog = page.getByRole("dialog", { name: "Translate to…" });
+	await dialog.getByRole("button", { name: /Language/ }).click();
+	await page.getByRole("option", { name: "Spanish" }).click();
+	await dialog.getByRole("button", { name: "Translate" }).click();
+	await expect(reader(page).getByRole("heading", { level: 2 })).toHaveText(
+		spanish.title,
+	);
+	expect(bodies).toEqual([{ language: { tag: "es", name: "Spanish" } }]);
+	await menu(page, "Translate to…");
+	await expect(dialog.getByRole("button", { name: /Language/ })).toContainText(
+		"Spanish",
+	);
+});
+
+test("a long translation asks first, and runs when confirmed", async ({
+	page,
+}) => {
+	const confirm = `event: confirm\ndata: ${JSON.stringify({ tokens: 62_000, cost: 0.06 })}\n\n`;
+	const bodies = await serve(page, ITEM, confirm, confirm, stream());
+	await page.goto("/item/1");
+	await menu(page, "Translate to French");
+	const article = reader(page);
+	const question = article.getByText(
+		/an estimated 62,000 tokens, \$0\.06\. Translate it\?/,
+	);
+	await expect(question).toBeVisible();
+	await article.getByRole("button", { name: "Not now" }).click();
+	await expect(question).toHaveCount(0);
+	// The line's buttons go with it: focus moves to the title.
+	const title = article.getByRole("heading", { level: 2 });
+	await expect(title).toBeFocused();
+
+	await menu(page, "Translate to French");
+	await article.getByRole("button", { name: "Translate", exact: true }).click();
+	await expect(title).toHaveText(TRANSLATION.title);
+	expect(bodies).toEqual([{}, {}, { confirmed: true }]);
+});
+
+test("a failed translation keeps the stored one, and Show original moves focus to the title", async ({
+	page,
+}) => {
+	const failed = `event: error\ndata: ${JSON.stringify({ code: "ai_unreachable", detail: "The AI provider can't be reached." })}\n\n`;
+	await serve(
+		page,
+		{ ...ITEM, translations: [{ ...TRANSLATION, text_changed: true }] },
+		failed,
+	);
+	await page.goto("/item/1");
+	const article = reader(page);
+	const title = article.getByRole("heading", { level: 2 });
+	await expect(title).toHaveText(TRANSLATION.title);
+	await article.getByRole("button", { name: "Translate again" }).click();
+	await expect(article.getByRole("alert")).toBeVisible();
+	await expect(title).toHaveText(TRANSLATION.title);
+
+	await menu(page, "Show original");
+	await expect(article.getByRole("alert")).toHaveCount(0);
+	await expect(title).toHaveText(ITEM.title);
+	await menu(page, "Show translation");
+	await expect(title).toHaveText(TRANSLATION.title);
+	await article.getByRole("button", { name: "Show original" }).click();
+	await expect(title).toHaveText(ITEM.title);
+	await expect(title).toBeFocused();
+});

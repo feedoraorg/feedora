@@ -67,6 +67,17 @@ type SummarizeProps = {
 type DiscussionProps = {
 	onWhy: () => void;
 	onSummarizeDiscussion: (() => void) | undefined;
+	/** Translate, Show original or Show translation, and Translate to…;
+	    none for an article without text. */
+	translation?: TranslationMenu;
+};
+
+/** The ⋯ menu's translation items: `label` names the first, which does
+    `onToggle`, left out without it. */
+export type TranslationMenu = {
+	label: string;
+	onToggle: (() => void) | undefined;
+	onPick: () => void;
 };
 
 /** The open article's actions on a wide screen: one bar at the top, laid
@@ -82,6 +93,7 @@ export function ArticleToolbar({
 	onListen,
 	onWhy,
 	onSummarizeDiscussion,
+	translation,
 	focus,
 }: ToolbarProps &
 	SummarizeProps &
@@ -118,6 +130,7 @@ export function ArticleToolbar({
 				close={() => navigate({ ...route, itemId: null }, { replace: true })}
 				onWhy={onWhy}
 				onSummarizeDiscussion={onSummarizeDiscussion}
+				translation={translation}
 				folded={isNarrow ? actions : null}
 			/>
 		</Bar>
@@ -188,6 +201,7 @@ export function PhoneTopBar({
 	pane,
 	onWhy,
 	onSummarizeDiscussion,
+	translation,
 }: ToolbarProps &
 	DiscussionProps & {
 		route: ListRoute;
@@ -206,6 +220,7 @@ export function PhoneTopBar({
 				close={() => goBack({ ...route, itemId: null })}
 				onWhy={onWhy}
 				onSummarizeDiscussion={onSummarizeDiscussion}
+				translation={translation}
 			/>
 		</Bar>
 	);
@@ -544,6 +559,7 @@ function EndButtons({
 	close,
 	onWhy,
 	onSummarizeDiscussion,
+	translation,
 	folded = null,
 }: ToolbarProps &
 	DiscussionProps & { close: () => void; folded?: SummarizeProps | null }) {
@@ -565,6 +581,8 @@ function EndButtons({
 		if (key === "share") void share(item);
 		if (key === "copyMarkdown") void copyMarkdown(item, timeZone);
 		if (key === "summarizeDiscussion") onSummarizeDiscussion?.();
+		if (key === "translate") translation?.onToggle?.();
+		if (key === "translateTo") translation?.onPick();
 		if (key === "similar")
 			navigate({ view: "similar", id: item.id, itemId: null });
 		if (key === "why") onWhy();
@@ -630,6 +648,12 @@ function EndButtons({
 						<MenuItem id="summarizeDiscussion">
 							{t("reader.summarizeDiscussion")}
 						</MenuItem>
+					)}
+					{translation?.onToggle && (
+						<MenuItem id="translate">{translation.label}</MenuItem>
+					)}
+					{translation && (
+						<MenuItem id="translateTo">{t("reader.translateTo")}</MenuItem>
 					)}
 					{(changes.length > 0 || savedPage) && <MenuSeparator />}
 					{changes.map((change) => (

@@ -27,6 +27,9 @@ type Options = {
 	    one (a big discussion summary). */
 	onConfirm?: (data: unknown) => void;
 	onEnd?: (end: StreamEnd) => void;
+	/** A translation's `part` event's data: a run of the text as stored,
+	    which replaces the text its `delta` events showed. */
+	onPart?: (data: unknown) => void;
 	/** A digest the server goes on writing: when its connection is lost
 	    once its text came, it is followed again at `path` (GET) each time
 	    `wait` (`./rejoin`) resolves true; it never rejects. */
@@ -95,6 +98,11 @@ export function createChatStream(): ChatStream {
 					draft = "";
 				} else draft = draft.slice(0, keep) + text;
 				frame ||= requestAnimationFrame(show);
+			} else if (event === "part") {
+				written = draft = "";
+				options.onPart?.(data);
+				cancelAnimationFrame(frame);
+				show();
 			} else if (event === "step") {
 				step = (data as { step?: string }).step;
 				cancelAnimationFrame(frame);
@@ -199,6 +207,7 @@ export function useStream(stream: ChatStream) {
 		run,
 		start: stream.start,
 		stop: stream.stop,
+		clear: stream.clear,
 		isStreaming: run?.status === "streaming",
 	};
 }
