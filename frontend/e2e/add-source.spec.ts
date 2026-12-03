@@ -46,6 +46,7 @@ function source(id: number, title: string, url = FEED): Source {
 		fetched: true,
 		icon_url: null,
 		rules: null,
+		category_id: null,
 	};
 }
 

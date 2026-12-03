@@ -28,6 +28,7 @@ const SOURCE: Source = {
 	fetched: true,
 	icon_url: null,
 	rules: null,
+	category_id: null,
 };
 
 const ESTIMATE: Estimate = {

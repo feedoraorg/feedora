@@ -26,6 +26,7 @@ const SAVED_PAGES: Source = {
 	fetched: true,
 	icon_url: null,
 	rules: null,
+	category_id: null,
 };
 
 /** Serves the app signed in and saves as the backend does, or refuses with

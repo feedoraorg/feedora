@@ -41,6 +41,7 @@ const WEB: Source = {
 		via_browser: false,
 		signed_out_since: null,
 	},
+	category_id: null,
 };
 
 /** Serves the published feeds as the server keeps them, and records the
@@ -153,6 +154,7 @@ test("a source read from a page is published; one with a feed is not", async ({
 		kind: "rss",
 		title: "Blog",
 		rules: null,
+		category_id: null,
 	};
 	await page.route("/api/sources", (route) =>
 		route.fulfill({ json: [WEB, RSS] }),

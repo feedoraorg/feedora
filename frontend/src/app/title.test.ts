@@ -18,6 +18,7 @@ const source: Source = {
 	fetched: true,
 	icon_url: null,
 	rules: null,
+	category_id: null,
 };
 
 const status: Status = {
@@ -30,6 +31,7 @@ const status: Status = {
 		sources: [{ id: 2, count: 5 }],
 		saved: [{ id: 2, count: 7 }],
 		topics: [{ id: 2, count: 9 }],
+		categories: [],
 	},
 	starred: 3,
 	picked: 0,

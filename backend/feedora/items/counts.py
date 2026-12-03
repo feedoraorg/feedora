@@ -1,5 +1,5 @@
 """The counts in the status poll: unread stories per view (Stream, Today,
-sources, saved searches and topics), starred articles, and the rows that
+sources, saved searches, topics and categories), starred articles, and the rows that
 arrived after the newest article a list was loaded with. A story counts once,
 as the lists show it."""
 
@@ -16,6 +16,7 @@ from feedora.items.listing import (
     story_rows,
     view_sql,
 )
+from feedora.sources import categories
 from feedora.topics import counts as topic_counts
 
 
@@ -33,6 +34,8 @@ class Counts(BaseModel):
     saved: list[SourceCount]
     # Only the user's topics with a count above zero.
     topics: list[SourceCount]
+    # Only the categories with a count above zero.
+    categories: list[SourceCount]
 
 
 def starred_count(db: sqlite3.Connection, user_id: int) -> int:
@@ -81,6 +84,7 @@ def unread_counts(db: sqlite3.Connection, user_id: int, today: Scope) -> Counts:
         sources=_source_counts(rows, by_source),
         saved=_by_id(saved_searches.unread_counts(db, user_id)),
         topics=_by_id(topic_counts.unread_counts(db, user_id)),
+        categories=_by_id(categories.unread_counts(db, user_id)),
     )
 
 
@@ -112,6 +116,7 @@ def new_counts(
         sources=_source_counts(rows, {}),
         saved=_by_id(saved_searches.new_counts(db, user_id, after)),
         topics=_by_id(topic_counts.new_counts(db, user_id, after)),
+        categories=_by_id(categories.new_counts(db, user_id, after)),
     )
 
 

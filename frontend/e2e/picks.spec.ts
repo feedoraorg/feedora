@@ -19,6 +19,7 @@ const SOURCE: Source = {
 	fetched: true,
 	icon_url: null,
 	rules: null,
+	category_id: null,
 };
 
 function item(id: number): Item {
@@ -83,6 +84,7 @@ async function serve(page: Page) {
 					sources: [{ id: 1, count: 2 }],
 					saved: [],
 					topics: [],
+					categories: [],
 				},
 				picked: picks().length,
 			}),

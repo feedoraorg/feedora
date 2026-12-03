@@ -75,7 +75,7 @@ from feedora.pages import routes as pages
 from feedora.published import addresses, atom
 from feedora.ranking import resets, similar, why
 from feedora.ranking.retrain import RETRAIN_JOB, Due, RetrainLoop
-from feedora.sources import discovery_routes, opml
+from feedora.sources import categories, discovery_routes, opml
 from feedora.sources import routes as sources
 from feedora.sources import stats as source_stats
 from feedora.sources.fetching import BROWSER_FETCH_JOB, FetchLoop, fill_source_keys
@@ -191,6 +191,7 @@ def create_app(config: Config | None = None, static_dir: Path = STATIC_DIR) -> F
     signed_in.include_router(topics.router)
     signed_in.include_router(source_stats.router)
     signed_in.include_router(sources.router)
+    signed_in.include_router(categories.router)
     signed_in.include_router(opml.router)
     signed_in.include_router(pages.router)
     signed_in.include_router(hidden.router)

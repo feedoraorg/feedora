@@ -34,6 +34,7 @@ const WEB: Source = {
 		via_browser: false,
 		signed_out_since: null,
 	},
+	category_id: null,
 };
 
 function proposal(fields: Partial<Proposal>): Proposal {
@@ -134,6 +135,7 @@ async function serve(
 			title: "A blog",
 			feed_title: "A blog",
 			rules: null,
+			category_id: null,
 		},
 	],
 	status: Partial<Status> = {},

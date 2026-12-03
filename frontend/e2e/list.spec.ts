@@ -28,6 +28,7 @@ const SOURCES: Source[] = [
 		fetched: true,
 		icon_url: null,
 		rules: null,
+		category_id: null,
 	},
 ];
 
@@ -388,6 +389,7 @@ test('"N new" overlays the list until Refresh loads them', async ({ page }) => {
 							sources: [{ id: 1, count: arrived }],
 							saved: [],
 							topics: [],
+							categories: [],
 						}
 					: null,
 			}),
@@ -439,6 +441,7 @@ test("an empty list shows new articles at once, without a banner", async ({
 							sources: [{ id: 1, count: arrived }],
 							saved: [],
 							topics: [],
+							categories: [],
 						}
 					: null,
 			}),
@@ -461,7 +464,14 @@ test("Mark all as read confirms the count, and Undo restores the rows", async ({
 	await page.route(isStatus, (route) =>
 		route.fulfill({
 			json: status({
-				unread: { stream: 3, today: 0, sources: [], saved: [], topics: [] },
+				unread: {
+					stream: 3,
+					today: 0,
+					sources: [],
+					saved: [],
+					topics: [],
+					categories: [],
+				},
 			}),
 		}),
 	);
@@ -511,7 +521,14 @@ test("Today, after Stream in the sidebar, lists today's articles and marks only 
 	await page.route(isStatus, (route) =>
 		route.fulfill({
 			json: status({
-				unread: { stream: 4, today: 2, sources: [], saved: [], topics: [] },
+				unread: {
+					stream: 4,
+					today: 2,
+					sources: [],
+					saved: [],
+					topics: [],
+					categories: [],
+				},
 			}),
 		}),
 	);
@@ -553,7 +570,14 @@ test("Cancel marks nothing, and Starred has no Mark all as read", async ({
 	await page.route(isStatus, (route) =>
 		route.fulfill({
 			json: status({
-				unread: { stream: 3, today: 0, sources: [], saved: [], topics: [] },
+				unread: {
+					stream: 3,
+					today: 0,
+					sources: [],
+					saved: [],
+					topics: [],
+					categories: [],
+				},
 			}),
 		}),
 	);

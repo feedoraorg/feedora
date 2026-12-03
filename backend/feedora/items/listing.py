@@ -73,25 +73,33 @@ class View(StrEnum):
     PICKED = "picked"  # articles picked for the next digest, by pick time
     SAVED = "saved"  # the articles matching a saved search, given by `id`
     TOPIC = "topic"  # the articles tagged with a topic, given by `id`
+    CATEGORY = "category"  # the articles of a category's sources, given by `id`
 
 
 # The views of the user's own marks, ordered by when each was made: the
 # item_state column of each.
 _BY_STATE = {View.STARRED: "starred_at", View.PICKED: "picked_at"}
 
-# The views of one source, saved search or topic, named by `id`.
-_WITH_ID = (View.SOURCE, View.SAVED, View.TOPIC)
+# The views of one source, saved search, topic or category, named by `id`.
+_WITH_ID = (View.SOURCE, View.SAVED, View.TOPIC, View.CATEGORY)
+
+# Article {i} comes from a source of category :category.
+IN_CATEGORY = (
+    "EXISTS (SELECT 1 FROM item_sources a JOIN sources so ON so.id = a.source_id"
+    " WHERE a.item_id = {i}.id AND so.category_id = :category)"
+)
 
 
 @dataclass(frozen=True)
 class Scope:
     """What narrows a view to some articles: a source, a search's FTS
-    expression, or both, or a topic; or, for Today, the stored time its
-    articles are listed from."""
+    expression, or both, or a topic, or a category; or, for Today, the stored
+    time its articles are listed from."""
 
     source: int | None = None
     match: str | None = None
     topic: int | None = None
+    category: int | None = None
     since: str | None = None
 
     def bound(self) -> dict[str, object]:
@@ -100,6 +108,7 @@ class Scope:
             "source": self.source,
             "match": self.match,
             "topic": self.topic,
+            "category": self.category,
             "since": self.since,
         }
 
@@ -348,6 +357,11 @@ def _small_scope(db: sqlite3.Connection, scope: Scope) -> bool:
         )
     elif scope.topic is not None:
         count = "SELECT count(*) FROM item_topics WHERE topic_id = :topic"
+    elif scope.category is not None:
+        count = (
+            "SELECT count(DISTINCT a.item_id) FROM item_sources a"
+            " JOIN sources so ON so.id = a.source_id WHERE so.category_id = :category"
+        )
     else:
         return False
     [size] = db.execute(count, scope.bound()).fetchone()
@@ -511,8 +525,9 @@ def view_sql(
     as fixed SQL fragments, hidden articles left out. `i` and `s` name the
     items and item_state tables: the main query's `i` may be found from the
     search matches, another's is only checked against them. Values are bound
-    as :user, :source, :match, :topic and :since. With `from_scope`, the articles are
-    found from their source or topic rather than checked against it."""
+    as :user, :source, :match, :topic, :category and :since. With `from_scope`, the
+    articles are found from their source, topic or category rather than checked
+    against it."""
     if view in _BY_STATE:
         column = _BY_STATE[view]
         key, item = f"{s}.{column}", f"{s}.item_id"
@@ -555,6 +570,14 @@ def view_sql(
             "EXISTS (SELECT 1 FROM item_topics t"
             f" WHERE t.item_id = {i}.id AND t.topic_id = :topic)"
         )
+    if scope.category is not None and from_scope:
+        where.append(
+            f"{i}.id IN (SELECT a.item_id FROM item_sources a"
+            " JOIN sources so ON so.id = a.source_id WHERE so.category_id = :category)"
+        )
+    elif scope.category is not None:
+        # As for a source, EXISTS lets the scan follow the sort order.
+        where.append(IN_CATEGORY.format(i=i))
     if scope.since is not None:
         # listed_at bounds the scan; a publisher's date filled in later, which
         # the row shows, may be older.
@@ -656,13 +679,14 @@ def check_view(
     view_id: int | None,
 ) -> Scope:
     """The scope of a view, Today's from 24 hours ago.
-    Refuses an id without the source, saved or topic view or the reverse, and a
-    source or the user's saved search or topic that doesn't exist."""
+    Refuses an id without the source, saved, topic or category view or the
+    reverse, and a source, category or the user's saved search or topic that
+    doesn't exist."""
     if (view in _WITH_ID) != (view_id is not None):
         raise Problem(
             422,
             "validation_error",
-            "id: given with view=source, saved or topic, and only then",
+            "id: given with view=source, saved, topic or category, and only then",
         )
     if view is View.SOURCE:
         row = db.execute("SELECT 1 FROM sources WHERE id = ?", (view_id,))
@@ -684,6 +708,11 @@ def check_view(
         if row is None:
             raise Problem(404, "not_found", "This topic doesn't exist.")
         return Scope(topic=view_id)
+    if view is View.CATEGORY:
+        row = db.execute("SELECT 1 FROM categories WHERE id = ?", (view_id,))
+        if row.fetchone() is None:
+            raise Problem(404, "not_found", "This category doesn't exist.")
+        return Scope(category=view_id)
     if view is View.TODAY:
         return today_scope(datetime.now(UTC))
     return Scope()

@@ -24,6 +24,7 @@ const SOURCES: Source[] = [
 		fetched: true,
 		icon_url: null,
 		rules: null,
+		category_id: null,
 	},
 ];
 
@@ -86,6 +87,7 @@ async function serveItems(page: Page) {
 				sources: [{ id: 1, count: 3 }],
 				saved: [],
 				topics: [],
+				categories: [],
 			},
 		},
 		SOURCES,

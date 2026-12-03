@@ -25,7 +25,8 @@ from feedora.filters.rules import Scope
 from feedora.items.listing import MAX_ID
 from feedora.items.storage import Entry
 from feedora.pages.saving import KIND as PAGES
-from feedora.sources import web
+from feedora.sources import categories, web
+from feedora.sources.categories import CategoryName
 from feedora.sources.fetching import same_source, schedule_now
 from feedora.sources.kinds import (
     SOURCE_ORDER,
@@ -148,6 +149,8 @@ class Source(BaseModel):
     icon_url: str | None
     # Of a `web` source only.
     rules: PageRules | None
+    # Its category (GET /api/categories names it), if it has one.
+    category_id: int | None
 
 
 class SourceChange(BaseModel):
@@ -161,6 +164,9 @@ class SourceChange(BaseModel):
     paused: bool | None = None
     # Checked by the same fetch as preview. Articles, stars and name are kept.
     url: str | None = Field(None, max_length=MAX_URL_LENGTH)
+    # The category's name, found ignoring case and accents or made; empty for
+    # none.
+    category: CategoryName | None = None
 
 
 class DeletePreview(BaseModel):
@@ -251,7 +257,7 @@ async def change(
     once."""
     db = request.app.state.db.writer
     is_gone = _status_of(db, source_id) == "gone"
-    fixed = (body.url, body.text_from, body.paused) != (None, None, None)
+    fixed = (body.url, body.text_from, body.paused, body.category) != (None,) * 4
     if fixed and _is_saved_pages(db, source_id):
         raise Problem(409, "saved_pages", "Saved pages can only be renamed or deleted.")
     if body.url is not None and _kind_of(db, source_id) == web.NAME:
@@ -315,6 +321,8 @@ async def change(
                 "UPDATE sources SET custom_title = ? WHERE id = ?",
                 (body.custom_title.strip() or None, source_id),
             )
+        if body.category is not None:
+            categories.assign(db, source_id, body.category)
         if body.text_from is not None:
             db.execute(
                 "UPDATE sources SET text_from = ? WHERE id = ?",
@@ -376,6 +384,7 @@ async def delete(source_id: SourceId, request: Request) -> None:
         # Cascades to the appearances of articles also in other sources.
         db.execute("DELETE FROM sources WHERE id = ?", (source_id,))
         _remove_from_scopes(db, source_id)
+        categories.drop_unused(db)
     log.info(
         "Source deleted", extra={"fields": {"source": source_id, "articles": articles}}
     )
@@ -577,7 +586,7 @@ def load_sources(
         " s.last_fetch_at IS NOT NULL,"
         " CASE WHEN s.icon IS NOT NULL THEN s.icon_fetched_at END,"
         " r.model, r.created_at, r.broken_since, r.low_fetches, r.via_browser,"
-        " r.signed_out_since"
+        " r.signed_out_since, s.category_id"
         " FROM sources s LEFT JOIN source_rules r ON r.source_id = s.id"
         " WHERE :id IS NULL OR s.id = :id"
         f" ORDER BY {SOURCE_ORDER}",
@@ -609,6 +618,7 @@ def load_sources(
             )
             if model is not None
             else None,
+            category_id=category_id,
         )
         for (
             id,
@@ -631,6 +641,7 @@ def load_sources(
             low_fetches,
             via_browser,
             signed_out_since,
+            category_id,
         ) in rows
     ]
 

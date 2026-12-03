@@ -28,6 +28,7 @@ function source(fields: Partial<Source> = {}): Source {
 		fetched: true,
 		icon_url: null,
 		rules: null,
+		category_id: null,
 		...fields,
 	};
 }
@@ -108,6 +109,7 @@ async function serveSource(page: Page, initial: Source) {
 					title: "Le Monde",
 					icon_url: null,
 					rules: null,
+					category_id: null,
 					default_icon: "rss",
 					headlines: [],
 				},

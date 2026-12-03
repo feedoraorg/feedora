@@ -328,6 +328,7 @@ def test_the_counts_count_stories(run, app, asgi_get):
         ],
         "saved": [{"id": saved, "count": 2}],
         "topics": [{"id": topic, "count": 2}],
+        "categories": [],
     }
     assert before["starred"] == 2
     # Read, its first member no longer counts; the story still does.
@@ -346,6 +347,7 @@ def test_the_counts_count_stories(run, app, asgi_get):
         ],
         "saved": [{"id": saved, "count": 1}],
         "topics": [{"id": topic, "count": 1}],
+        "categories": [],
     }
 
 

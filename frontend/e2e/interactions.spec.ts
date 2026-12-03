@@ -63,6 +63,7 @@ const SOURCES: Source[] = [
 		fetched: true,
 		icon_url: null,
 		rules: null,
+		category_id: null,
 	},
 ];
 
@@ -153,6 +154,7 @@ async function serveLongList(page: Page) {
 				sources: [{ id: 1, count: ROW_COUNT }],
 				saved: [],
 				topics: [],
+				categories: [],
 			},
 		},
 		SOURCES,

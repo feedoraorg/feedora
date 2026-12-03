@@ -72,6 +72,15 @@ export type CallError = {
 	said?: string | null;
 };
 
+export type Category = {
+	id: number;
+	name: string;
+};
+
+export type CategoryChange = {
+	name: string;
+};
+
 export type Chat = {
 	messages: ChatMessage[];
 	text_changed: boolean;
@@ -107,6 +116,7 @@ export type Counts = {
 	sources: SourceCount[];
 	saved: SourceCount[];
 	topics: SourceCount[];
+	categories: SourceCount[];
 };
 
 export type DatabaseSize = {
@@ -798,6 +808,7 @@ export type Source = {
 	fetched: boolean;
 	icon_url: string | null;
 	rules: PageRules | null;
+	category_id: number | null;
 };
 
 export type SourceChange = {
@@ -805,6 +816,7 @@ export type SourceChange = {
 	text_from?: "page" | "feed" | null;
 	paused?: boolean | null;
 	url?: string | null;
+	category?: string | null;
 };
 
 export type SourceCount = {
@@ -1002,7 +1014,7 @@ export type TopicSuggestionsJob = {
 	paused: AutoSummaryPause | null;
 };
 
-export type View = "stream" | "today" | "source" | "starred" | "picked" | "saved" | "topic";
+export type View = "stream" | "today" | "source" | "starred" | "picked" | "saved" | "topic" | "category";
 
 export type Why = {
 	trained: boolean;
@@ -1609,6 +1621,32 @@ export interface paths {
 			query: never;
 			body: never;
 			response: unknown;
+		};
+	};
+	"/api/categories": {
+		get: {
+			path: never;
+			query: never;
+			body: never;
+			response: Category[];
+		};
+	};
+	"/api/categories/{category_id}": {
+		delete: {
+			path: {
+				category_id: number;
+			};
+			query: never;
+			body: never;
+			response: null;
+		};
+		patch: {
+			path: {
+				category_id: number;
+			};
+			query: never;
+			body: CategoryChange;
+			response: Category;
 		};
 	};
 	"/api/opml": {

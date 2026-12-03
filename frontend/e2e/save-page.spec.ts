@@ -30,6 +30,7 @@ function source(id: number, kind: Source["kind"], title: string): Source {
 		fetched: true,
 		icon_url: null,
 		rules: null,
+		category_id: null,
 	};
 }
 

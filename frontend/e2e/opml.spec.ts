@@ -25,6 +25,7 @@ function source(id: number, title: string): Source {
 		fetched: true,
 		icon_url: null,
 		rules: null,
+		category_id: null,
 	};
 }
 

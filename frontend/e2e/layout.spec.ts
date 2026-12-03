@@ -23,6 +23,7 @@ function source(id: number, title: string, fields: Partial<Source> = {}) {
 		fetched: true,
 		icon_url: null,
 		rules: null,
+		category_id: null,
 		...fields,
 	} satisfies Source;
 }
@@ -51,6 +52,7 @@ async function open(page: Page, path = "/") {
 				],
 				saved: [],
 				topics: [],
+				categories: [],
 			},
 			starred: 3,
 			unread_digests: 2,
@@ -202,6 +204,7 @@ test("a long source name ends in an ellipsis, its full name on hover", async ({
 				sources: [{ id: 1, count: 873 }],
 				saved: [],
 				topics: [],
+				categories: [],
 			},
 		},
 		[source(1, name, { status: "paused" })],

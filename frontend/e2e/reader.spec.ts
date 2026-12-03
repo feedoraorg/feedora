@@ -26,6 +26,7 @@ const SOURCES: Source[] = [
 		fetched: true,
 		icon_url: null,
 		rules: null,
+		category_id: null,
 	},
 	{
 		id: 2,
@@ -43,6 +44,7 @@ const SOURCES: Source[] = [
 		fetched: true,
 		icon_url: null,
 		rules: null,
+		category_id: null,
 	},
 ];
 
@@ -1080,6 +1082,7 @@ test("beside Previous and Next, the unread articles left in the view", async ({
 					sources: [],
 					saved: [],
 					topics: [],
+					categories: [],
 				},
 			}),
 		});
@@ -1403,7 +1406,14 @@ test.describe("on the phone", () => {
 		await page.route(isStatus, (route) =>
 			route.fulfill({
 				json: status({
-					unread: { stream: 3, today: 0, sources: [], saved: [], topics: [] },
+					unread: {
+						stream: 3,
+						today: 0,
+						sources: [],
+						saved: [],
+						topics: [],
+						categories: [],
+					},
 				}),
 			}),
 		);

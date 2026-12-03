@@ -21,6 +21,7 @@ function source(id: number, title: string): Source {
 		fetched: true,
 		icon_url: null,
 		rules: null,
+		category_id: null,
 	};
 }
 
@@ -45,6 +46,7 @@ async function serveSaved(page: Page, saved: SavedSearch[]) {
 				sources: [{ id: 2, count: 3 }],
 				saved: saved.slice(0, 1).map(({ id }) => ({ id, count: 3 })),
 				topics: [],
+				categories: [],
 			},
 		},
 		SOURCES,

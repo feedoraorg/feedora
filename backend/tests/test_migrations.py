@@ -956,7 +956,7 @@ def test_upgrade_keeps_sources_and_their_keys_and_takes_the_x_kind(
             "SELECT name FROM sqlite_master"
             " WHERE type = 'index' AND tbl_name = 'sources'"
         )
-    } == {"sources_one_pages", "sources_key"}
+    } == {"sources_one_pages", "sources_key", "sources_category_id"}
 
 
 def test_upgrade_keeps_sources_and_their_keys_and_takes_the_facebook_kind(
@@ -985,4 +985,4 @@ def test_upgrade_keeps_sources_and_their_keys_and_takes_the_facebook_kind(
             "SELECT name FROM sqlite_master"
             " WHERE type = 'index' AND tbl_name = 'sources'"
         )
-    } == {"sources_one_pages", "sources_key"}
+    } == {"sources_one_pages", "sources_key", "sources_category_id"}

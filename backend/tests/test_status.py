@@ -68,7 +68,14 @@ def test_status_returns_the_version_the_time_zone_and_empty_counts(run, app, asg
         "version": version("feedora"),
         "time_zone": "Europe/Paris",
         "time_zone_from_env": True,
-        "unread": {"stream": 0, "today": 0, "sources": [], "saved": [], "topics": []},
+        "unread": {
+            "stream": 0,
+            "today": 0,
+            "sources": [],
+            "saved": [],
+            "topics": [],
+            "categories": [],
+        },
         "starred": 0,
         "picked": 0,
         "unread_digests": 0,
@@ -152,6 +159,7 @@ def test_unread_counts_each_article_once_per_view(run, app, asgi_get):
         "sources": [{"id": one, "count": 2}, {"id": two, "count": 3}],
         "saved": [],
         "topics": [],
+        "categories": [],
     }
     assert status["starred"] == 2
 
@@ -181,6 +189,7 @@ def test_new_counts_the_articles_after_the_marker(run, app, asgi_get):
         "sources": [{"id": one, "count": 2}, {"id": two, "count": 1}],
         "saved": [],
         "topics": [],
+        "categories": [],
     }
     assert later["newest"] != first["newest"]
     assert latest["new"] == {
@@ -189,6 +198,7 @@ def test_new_counts_the_articles_after_the_marker(run, app, asgi_get):
         "sources": [],
         "saved": [],
         "topics": [],
+        "categories": [],
     }
 
 
@@ -209,6 +219,7 @@ def test_hidden_articles_are_not_counted(run, app, asgi_get):
         "sources": [{"id": 1, "count": 1}],
         "saved": [],
         "topics": [],
+        "categories": [],
     }
     assert status["starred"] == 0
     # The banner and the marker skip it too.
@@ -218,6 +229,7 @@ def test_hidden_articles_are_not_counted(run, app, asgi_get):
         "sources": [],
         "saved": [],
         "topics": [],
+        "categories": [],
     }
     assert status["newest"] == marker
 
@@ -270,6 +282,7 @@ def test_an_article_that_takes_a_deleted_ones_id_is_new(run, app, asgi_get):
         "sources": [{"id": source, "count": 1}],
         "saved": [],
         "topics": [],
+        "categories": [],
     }
 
 
@@ -293,6 +306,7 @@ def test_a_list_page_carries_the_newest_article_of_any_view(run, app, asgi_get):
         "sources": [],
         "saved": [],
         "topics": [],
+        "categories": [],
     }
 
 
