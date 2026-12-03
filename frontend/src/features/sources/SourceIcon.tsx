@@ -2,6 +2,7 @@ import { type ReactNode, useState } from "react";
 import type { Source } from "../../lib/apiTypes";
 import {
 	BookmarkIcon,
+	FacebookIcon,
 	GlobeIcon,
 	HackerNewsIcon,
 	RssIcon,
@@ -15,6 +16,7 @@ const ICONS: Record<Source["kind"], () => ReactNode> = {
 	hn: HackerNewsIcon,
 	youtube: YouTubeIcon,
 	x: XLogoIcon,
+	facebook: FacebookIcon,
 	pages: BookmarkIcon,
 	web: GlobeIcon,
 };

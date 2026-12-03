@@ -463,3 +463,20 @@ test("an X account reads its posts' own text, with no Article text choice", asyn
 		await expect(dialog.getByRole("button", { name })).toBeVisible();
 	}
 });
+
+test("a Facebook Page reads its posts' own text, with no Article text choice", async ({
+	page,
+}) => {
+	await serveSource(
+		page,
+		source({ kind: "facebook", url: "https://www.facebook.com/54971236771" }),
+	);
+	const dialog = await openDetails(page);
+	await expect(dialog).toContainText("Facebook ·");
+	await expect(dialog.getByText("Article text", { exact: true })).toHaveCount(
+		0,
+	);
+	for (const name of ["Edit URL", "Fetch now", "Pause", "Delete"]) {
+		await expect(dialog.getByRole("button", { name })).toBeVisible();
+	}
+});

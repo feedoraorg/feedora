@@ -110,7 +110,14 @@ test("shows a scope's kinds, then its sources, a deleted one named so", () => {
 test("offers what a scope doesn't hold yet", () => {
 	expect(
 		scopeChoices({ kinds: ["hn"], sources: [3] }, SOURCES).map((o) => o.id),
-	).toEqual(["kind:rss", "kind:youtube", "kind:x", "kind:web", "source:2"]);
+	).toEqual([
+		"kind:rss",
+		"kind:youtube",
+		"kind:x",
+		"kind:facebook",
+		"kind:web",
+		"source:2",
+	]);
 });
 
 test("adds and removes a scope entry, once each", () => {

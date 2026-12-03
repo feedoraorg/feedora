@@ -295,10 +295,12 @@ function SourceDetails({
 						)}
 					</div>
 					{/* Nor a feed with texts of its own to read instead, nor
-					    videos or X posts, whose pages hold no text to read. */}
+					    videos or X and Facebook posts, whose pages hold no text to
+					    read. */}
 					{source.kind !== "web" &&
 						source.kind !== "youtube" &&
-						source.kind !== "x" && (
+						source.kind !== "x" &&
+						source.kind !== "facebook" && (
 							<div className={styles.field}>
 								<span id={`text-from-${source.id}`} className={styles.label}>
 									{t("sourceDetails.textFrom")}

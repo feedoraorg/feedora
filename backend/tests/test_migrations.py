@@ -957,3 +957,32 @@ def test_upgrade_keeps_sources_and_their_keys_and_takes_the_x_kind(
             " WHERE type = 'index' AND tbl_name = 'sources'"
         )
     } == {"sources_one_pages", "sources_key"}
+
+
+def test_upgrade_keeps_sources_and_their_keys_and_takes_the_facebook_kind(
+    tmp_path, db, migrations
+):
+    upgraded_to(tmp_path, db, migrations, "0064_facebook_sources.sql")
+    db.writer.execute(
+        "INSERT INTO sources (id, kind, url, title, created_at, source_key)"
+        " VALUES (1, 'x', 'https://x.com/i/user/1', 'A (@a)', '2026-11-01T10:00:00Z',"
+        " 'x.com/i/user/1')"
+    )
+
+    migrate(db.writer, tmp_path / "backups")
+    db.writer.execute(
+        "INSERT INTO sources (id, kind, url, title, created_at)"
+        " VALUES (2, 'facebook', 'https://www.facebook.com/1', 'P',"
+        " '2026-11-01T10:00:00Z')"
+    )
+
+    assert db.writer.execute(
+        "SELECT id, kind, source_key FROM sources ORDER BY id"
+    ).fetchall() == [(1, "x", "x.com/i/user/1"), (2, "facebook", None)]
+    assert {
+        name
+        for [name] in db.writer.execute(
+            "SELECT name FROM sqlite_master"
+            " WHERE type = 'index' AND tbl_name = 'sources'"
+        )
+    } == {"sources_one_pages", "sources_key"}
