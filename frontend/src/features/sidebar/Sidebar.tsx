@@ -6,7 +6,7 @@ import {
 	routeUrl,
 	useRoute,
 } from "../../app/router";
-import type { SourceCount } from "../../lib/apiTypes";
+import type { Source, SourceCount } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
 import { IconButton } from "../../ui/IconButton";
 import {
@@ -28,6 +28,7 @@ import {
 import { NavButton, NavLink } from "../../ui/NavLink";
 import { NavSection } from "../../ui/NavSection";
 import { SearchField } from "../../ui/SearchField";
+import { useCategories } from "../categories/categories";
 import { useStoredChoice } from "../list/filter";
 import { useSavedSearches } from "../search/savedSearches";
 import { MAX_QUERY, openSearch } from "../search/search";
@@ -44,6 +45,7 @@ import { useStatus } from "../status/useStatus";
 import { deviceTimeZone, systemNeedsAttention } from "../system/notices";
 import { NewTopicButton, SuggestTopicsButton } from "../topics/TopicButtons";
 import { useTopics } from "../topics/topics";
+import { CategoryRows } from "./CategoryRows";
 import styles from "./Sidebar.module.css";
 
 const STATE_ICONS: Record<SourceState, () => ReactNode> = {
@@ -101,6 +103,10 @@ export function Sidebar({
 	const listed = sources.filter(isListed);
 	const savedSearches = useSavedSearches().data ?? [];
 	const topics = useTopics().data ?? [];
+	const categories = useCategories().data ?? [];
+	const categoryCounts = new Map(
+		status?.unread.categories.map((c) => [c.id, c.count]),
+	);
 	const counts = new Map(status?.unread.sources.map((s) => [s.id, s.count]));
 	const now = Date.now();
 	// The box shows the search view's query, and keeps what is typed until
@@ -127,10 +133,15 @@ export function Sidebar({
 	// that the row shows, when the sidebar appears or the view changes, until
 	// its heading is pressed.
 	const section =
-		route.view === "topic" || route.view === "saved" || route.view === "source"
-			? route.view
+		route.view === "topic" ||
+		route.view === "saved" ||
+		route.view === "source" ||
+		route.view === "category"
+			? route.view === "category"
+				? "source"
+				: route.view
 			: null;
-	const current = section && "id" in route ? `${section}/${route.id}` : null;
+	const current = section && "id" in route ? `${route.view}/${route.id}` : null;
 	const [shown, setShown] = useState<string | null>(null);
 	const [opened, setOpened] = useState(section);
 	if (current !== shown) {
@@ -198,6 +209,41 @@ export function Sidebar({
 				</ul>
 			</NavSection>
 		);
+
+	// A source's row; `isChild` under its category.
+	const sourceRow = (source: Source, isChild = false) => {
+		const state = sourceState(source, now);
+		const StateIcon = state && STATE_ICONS[state];
+		return (
+			<li key={source.id} className={isChild ? styles.child : undefined}>
+				<NavLink
+					href={routeUrl({
+						view: "source",
+						id: source.id,
+						itemId: null,
+					})}
+					icon={<SourceIcon kind={source.kind} src={source.icon_url} />}
+					count={counts.get(source.id)}
+					isCurrent={route.view === "source" && route.id === source.id}
+					onPress={onNavigate}
+					routerOptions={AS_VIEW}
+				>
+					<span dir="auto" title={sourceName(source)}>
+						{sourceName(source)}
+					</span>
+					{StateIcon && (
+						<span
+							role="img"
+							aria-label={t(`source.${state}`)}
+							className={styles.state}
+						>
+							<StateIcon />
+						</span>
+					)}
+				</NavLink>
+			</li>
+		);
+	};
 
 	return (
 		<nav aria-label={t("pane.sidebar")} className={styles.sidebar}>
@@ -325,43 +371,34 @@ export function Sidebar({
 					}
 				>
 					<ul className={styles.list}>
-						{listed.map((source) => {
-							const state = sourceState(source, now);
-							const StateIcon = state && STATE_ICONS[state];
-							return (
-								<li key={source.id}>
-									<NavLink
-										href={routeUrl({
-											view: "source",
-											id: source.id,
-											itemId: null,
-										})}
-										icon={
-											<SourceIcon kind={source.kind} src={source.icon_url} />
-										}
-										count={counts.get(source.id)}
-										isCurrent={
-											route.view === "source" && route.id === source.id
-										}
-										onPress={onNavigate}
-										routerOptions={AS_VIEW}
-									>
-										<span dir="auto" title={sourceName(source)}>
-											{sourceName(source)}
-										</span>
-										{StateIcon && (
-											<span
-												role="img"
-												aria-label={t(`source.${state}`)}
-												className={styles.state}
-											>
-												<StateIcon />
-											</span>
-										)}
-									</NavLink>
-								</li>
-							);
-						})}
+						{/* Saved pages first, then the categories, then the sources
+						    without one (product §5). */}
+						{listed
+							.filter((source) => source.kind === "pages")
+							.map((source) => sourceRow(source))}
+						{categories.map((category) => (
+							<CategoryRows
+								key={category.id}
+								category={category}
+								count={categoryCounts.get(category.id)}
+								route={route}
+								onNavigate={onNavigate}
+								sourceIds={listed
+									.filter((source) => source.category_id === category.id)
+									.map(({ id }) => id)}
+							>
+								{listed
+									.filter((source) => source.category_id === category.id)
+									.map((source) => sourceRow(source, true))}
+							</CategoryRows>
+						))}
+						{listed
+							.filter(
+								(source) =>
+									source.kind !== "pages" &&
+									!categories.some(({ id }) => id === source.category_id),
+							)
+							.map((source) => sourceRow(source))}
 					</ul>
 				</NavSection>
 			</div>

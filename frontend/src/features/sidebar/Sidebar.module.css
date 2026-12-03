@@ -73,3 +73,14 @@
 .child {
 	padding-inline-start: 28px;
 }
+
+/* A category's row: its link, then the chevron that shows its sources. */
+.category {
+	display: flex;
+	align-items: center;
+
+	& > a {
+		flex: 1;
+		min-inline-size: 0;
+	}
+}

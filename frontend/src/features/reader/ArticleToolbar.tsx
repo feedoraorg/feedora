@@ -31,6 +31,7 @@ import {
 	ThumbsUpIcon,
 } from "../../ui/icons/icons";
 import { Menu, MenuItem, MenuSeparator, MenuTrigger } from "../../ui/Menu";
+import { useCategories } from "../categories/categories";
 import { usePick } from "../list/picks";
 import { useShownList } from "../list/shownList";
 import { type KnownState, knownState, useChangeState } from "../list/state";
@@ -156,6 +157,8 @@ function ViewLeft({ route }: { route: ListRoute }) {
 		useSources().data,
 		useSavedSearches().data,
 		useTopics().data,
+		undefined,
+		useCategories().data,
 	);
 	if (left === null || view === null) return null;
 	return <UnreadLeft left={left} view={view} />;

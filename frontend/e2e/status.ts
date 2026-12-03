@@ -92,7 +92,8 @@ export const DEFAULT_RULE: Rule = {
 	hidden: 0,
 };
 
-/** Answers the status poll, the sources, no saved searches or topics, the settings (the defaults), the
+/** Answers the status poll, the sources, no saved searches, topics or
+    categories, the settings (the defaults), the
     filter rules (the default one) with no hidden article, and the article list
     (empty unless given), which need a session the tests don't
     have. Any other API request finds nothing: the server, which has no
@@ -119,6 +120,7 @@ export async function serveStatus(
 		route.fulfill({ json: [] }),
 	);
 	await page.route("/api/topics", (route) => route.fulfill({ json: [] }));
+	await page.route("/api/categories", (route) => route.fulfill({ json: [] }));
 	await page.route("/api/list-feeds", (route) => route.fulfill({ json: [] }));
 	// The Add source form asks for an analysis under way.
 	await page.route("/api/sources/discover", (route) =>

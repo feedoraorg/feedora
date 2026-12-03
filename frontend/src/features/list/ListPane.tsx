@@ -23,6 +23,8 @@ import {
 	MenuTrigger,
 } from "../../ui/Menu";
 import { SegmentedControl } from "../../ui/SegmentedControl";
+import { CategoryDialog } from "../categories/CategoryDialog";
+import { useCategories } from "../categories/categories";
 import { askNewDigest } from "../digests/digests";
 import { FeedAddressDialog } from "../published/FeedAddressDialog";
 import { SavedSearchDialog } from "../search/SavedSearchButton";
@@ -110,12 +112,13 @@ export function ListPane({
 		name: name ?? "",
 		hasShortcut: !isHidden,
 	});
-	// The view's own dialog: Source details, or Edit for a saved search or a
-	// topic.
+	// The view's own dialog: Source details, or Edit for a saved search, a
+	// topic or a category.
 	const [isEditing, setEditing] = useState(false);
 	const more = useRef<HTMLButtonElement>(null);
 	const topics = useTopics().data;
 	const savedSearches = useSavedSearches().data;
+	const categories = useCategories().data;
 	// Feed address…, for the lists that can be published (product §13).
 	const [isFeedOpen, setFeedOpen] = useState(false);
 	const feedList =
@@ -147,7 +150,13 @@ export function ListPane({
 							found: !!topics?.some(({ id }) => id === view.id),
 							open: () => setEditing(true),
 						}
-					: null;
+					: view.view === "category"
+						? {
+								label: t("category.edit"),
+								found: !!categories?.some(({ id }) => id === view.id),
+								open: () => setEditing(true),
+							}
+						: null;
 
 	const toTop = () => pane.current?.scrollTo({ top: 0 });
 	const refresh = () => {
@@ -248,6 +257,13 @@ export function ListPane({
 			)}
 			{view.view === "topic" && (
 				<EditTopicDialog
+					id={view.id}
+					isOpen={isEditing}
+					onOpenChange={setEditing}
+				/>
+			)}
+			{view.view === "category" && (
+				<CategoryDialog
 					id={view.id}
 					isOpen={isEditing}
 					onOpenChange={setEditing}

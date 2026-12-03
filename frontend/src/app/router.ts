@@ -15,6 +15,8 @@ export type ListRoute = { itemId: number | null } & (
 	| { view: "source"; id: number }
 	| { view: "saved"; id: number }
 	| { view: "topic"; id: number }
+	/** The articles of a category's sources. */
+	| { view: "category"; id: number }
 	| { view: "starred" }
 	/** The articles picked for the next digest. */
 	| { view: "picked" }
@@ -54,6 +56,7 @@ export function parseRoute(url: string): Route {
 		(view === "source" ||
 			view === "saved" ||
 			view === "topic" ||
+			view === "category" ||
 			view === "similar") &&
 		id
 	)

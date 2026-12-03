@@ -17,6 +17,7 @@ import { Dialog, DialogActions } from "../../ui/Dialog";
 import { SegmentedControl } from "../../ui/SegmentedControl";
 import { TextField } from "../../ui/TextField";
 import { showToast } from "../../ui/toasts";
+import { CATEGORIES_KEY } from "../categories/categories";
 import { useDiscovery } from "../discovery/discovery";
 import { ITEMS_KEY } from "../list/items";
 import { SAVED_SEARCHES_KEY } from "../search/savedSearches";
@@ -38,6 +39,13 @@ import {
 	sourceName,
 } from "./sources";
 import { useSources } from "./useSources";
+
+// With React Aria's ComboBox, which the initial JavaScript leaves out.
+const CategoryField = lazy(() =>
+	import("../categories/CategoryField").then((module) => ({
+		default: module.CategoryField,
+	})),
+);
 
 // With the analysis view, which few sources ever need.
 const AnalyzeAgain = lazy(() =>
@@ -115,12 +123,18 @@ export function useChangeSource(id: number) {
 				body: change,
 			}),
 		networkMode: "always",
-		onSuccess: (saved) => {
+		onSuccess: (saved, change) => {
 			queryClient.setQueryData<Source[]>(SOURCES_KEY, (sources) =>
 				sources?.map((source) => (source.id === id ? saved : source)),
 			);
 			// A new name changes the order.
 			void queryClient.invalidateQueries({ queryKey: SOURCES_KEY });
+			if (change.category !== undefined) {
+				// Made or left empty, and counted; here, as the dialog may be
+				// closed by then.
+				void queryClient.invalidateQueries({ queryKey: CATEGORIES_KEY });
+				void queryClient.invalidateQueries({ queryKey: STATUS_KEY });
+			}
 		},
 	});
 }
@@ -142,6 +156,8 @@ function SourceDetails({
 	const renaming = useChangeSource(source.id);
 	const choosing = useChangeSource(source.id);
 	const pausing = useChangeSource(source.id);
+	const categorizing = useChangeSource(source.id);
+	const queryClient = useQueryClient();
 	const onError = { onError: failed(t("sourceDetails.saveFailed")) };
 	const [name, setName] = useState(source.custom_title ?? "");
 	const [isDeleting, setDeleting] = useState(initial === "delete");
@@ -270,6 +286,24 @@ function SourceDetails({
 					autoComplete="off"
 				/>
 			</form>
+			{isFeed && (
+				<Suspense fallback={null}>
+					<CategoryField
+						categoryId={source.category_id}
+						onSave={(category, onFailed) =>
+							categorizing.mutate(
+								{ category },
+								{
+									onError: (error) => {
+										onFailed();
+										onError.onError(error);
+									},
+								},
+							)
+						}
+					/>
+				</Suspense>
+			)}
 			{isFeed && (
 				<>
 					<div className={styles.field}>
@@ -457,6 +491,8 @@ function DeleteSource({
 			void queryClient.invalidateQueries({ queryKey: ITEMS_KEY });
 			// Its saved searches now cover every source.
 			void queryClient.invalidateQueries({ queryKey: SAVED_SEARCHES_KEY });
+			// A category it was the last of is gone.
+			void queryClient.invalidateQueries({ queryKey: CATEGORIES_KEY });
 		},
 		onError: failed(t("sourceDetails.deleteFailed")),
 	});

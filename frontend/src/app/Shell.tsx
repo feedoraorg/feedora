@@ -9,6 +9,7 @@ import {
 } from "react";
 import { LoginPage } from "../features/auth/LoginPage";
 import { SetupPage } from "../features/auth/SetupPage";
+import { useCategories } from "../features/categories/categories";
 import type { DigestsPageProps } from "../features/digests/DigestsPage";
 import { answerNewDigest } from "../features/digests/digests";
 import { listViewOf } from "../features/list/items";
@@ -191,6 +192,7 @@ function Panes({ route }: { route: Route }) {
 	const [isWriting, setWriting] = useState(false);
 	const savedSearches = useSavedSearches().data;
 	const topics = useTopics().data;
+	const categories = useCategories().data;
 	const statusQuery = useStatus();
 	const status = statusQuery.data;
 	const isSimilar = paneRoute.view === "similar";
@@ -215,7 +217,14 @@ function Panes({ route }: { route: Route }) {
 		paneRoute.itemId === null;
 	const name = welcome
 		? t("firstSources.title")
-		: viewName(paneRoute, sources, savedSearches, topics, similarTo);
+		: viewName(
+				paneRoute,
+				sources,
+				savedSearches,
+				topics,
+				similarTo,
+				categories,
+			);
 	useDocumentTitle(documentTitle(name, unreadCount(paneRoute, status)));
 	const sidebar = useSidebar(routeUrl(route));
 	// Back closes the drawer, as phone apps do (product.md, Back).
