@@ -424,6 +424,7 @@
 	"digests.select": "Select a digest to read it here.",
 	"digests.pane": "Digest",
 	"digests.from": "From",
+	"digests.categories": "Categories",
 	"digests.stream": "Stream (all sources)",
 	"digests.picked": "Picked ({count})",
 	"digests.articles.one": "{count} unread article",

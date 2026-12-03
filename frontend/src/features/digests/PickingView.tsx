@@ -258,7 +258,10 @@ function viewOf(key: string): ListView {
 	if (key === "today" || key === "starred" || key === "picked")
 		return { view: key };
 	const [view, id] = key.split(":");
-	return view === "source" || view === "saved" || view === "topic"
+	return view === "source" ||
+		view === "saved" ||
+		view === "topic" ||
+		view === "category"
 		? { view, id: Number(id) }
 		: { view: "stream" };
 }

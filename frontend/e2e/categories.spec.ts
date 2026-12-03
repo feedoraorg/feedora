@@ -221,3 +221,23 @@ test("deleting a category asks first, then opens the Stream", async ({
 	await expect(page).toHaveURL("/");
 	expect(deleted).toBe(true);
 });
+
+test("a category has a feed address and can be a digest's From", async ({
+	page,
+}) => {
+	await serveCategories(page);
+	await page.goto("/category/4");
+	await listAction(page, "Feed address…");
+	await expect(
+		page.getByRole("switch", { name: "Publish as a feed" }),
+	).toBeVisible();
+	await page.keyboard.press("Escape");
+
+	await page.goto("/digests");
+	await page.getByRole("button", { name: "New digest" }).click();
+	const form = page.getByRole("dialog", { name: "New digest" });
+	await form.getByRole("button", { name: /From/ }).click();
+	await expect(
+		page.getByRole("listbox").getByRole("group", { name: "Categories" }),
+	).toContainText("News sites");
+});

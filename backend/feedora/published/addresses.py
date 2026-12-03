@@ -19,12 +19,12 @@ from feedora.items.listing import MAX_ID, View, check_view
 router = APIRouter(prefix="/list-feeds")
 ListFeedId = Annotated[int, Path(ge=1, le=MAX_ID)]
 # The lists that can be published.
-ListView = Literal["starred", "topic", "saved", "source"]
+ListView = Literal["starred", "topic", "saved", "source", "category"]
 
 
 class FeedList(BaseModel):
-    """A list: Starred, or a topic, saved search or `web` source named by
-    `id`."""
+    """A list: Starred, or a topic, saved search, `web` source or category
+    named by `id`."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -35,9 +35,9 @@ class FeedList(BaseModel):
 class ListFeed(BaseModel):
     id: int
     view: ListView
-    # The topic's, saved search's or source's id; null for Starred.
+    # The topic's, saved search's, source's or category's id; null for Starred.
     list_id: int | None
-    # The topic's, saved search's or source's name; null for Starred, which
+    # The list's name; null for Starred, which
     # the interface names.
     name: str | None
     # The feed's address, to give a feed reader: relative, unless
@@ -74,24 +74,27 @@ async def publish(
         topic_id = body.id if body.view == "topic" else None
         saved_search_id = body.id if body.view == "saved" else None
         source_id = body.id if body.view == "source" else None
+        category_id = body.id if body.view == "category" else None
         if source_id is not None:
             _check_published(db, source_id)
         row = db.execute(
             "SELECT id FROM list_feeds WHERE user_id = ?"
-            " AND topic_id IS ? AND saved_search_id IS ? AND source_id IS ?",
-            (session.user_id, topic_id, saved_search_id, source_id),
+            " AND topic_id IS ? AND saved_search_id IS ? AND source_id IS ?"
+            " AND category_id IS ?",
+            (session.user_id, topic_id, saved_search_id, source_id, category_id),
         ).fetchone()
         if row is None:
             row = db.execute(
                 "INSERT INTO list_feeds (user_id, token, topic_id,"
-                " saved_search_id, source_id, created_at)"
-                " VALUES (?, ?, ?, ?, ?, ?) RETURNING id",
+                " saved_search_id, source_id, category_id, created_at)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id",
                 (
                     session.user_id,
                     new_token(),
                     topic_id,
                     saved_search_id,
                     source_id,
+                    category_id,
                     db_time(datetime.now(UTC)),
                 ),
             ).fetchone()
@@ -155,12 +158,14 @@ def feed_url(base: str, token: str) -> str:
 
 
 # The list's name: a source's own, else its feed's title.
-_NAME = "coalesce(t.name, s.name, o.custom_title, o.title)"
+_NAME = "coalesce(t.name, s.name, c.name, o.custom_title, o.title)"
 _SELECT = (
-    f"SELECT f.id, f.token, f.topic_id, f.saved_search_id, f.source_id, {_NAME}"
+    "SELECT f.id, f.token, f.topic_id, f.saved_search_id, f.source_id,"
+    f" f.category_id, {_NAME}"
     " FROM list_feeds f LEFT JOIN topics t ON t.id = f.topic_id"
     " LEFT JOIN saved_searches s ON s.id = f.saved_search_id"
     " LEFT JOIN sources o ON o.id = f.source_id"
+    " LEFT JOIN categories c ON c.id = f.category_id"
 )
 
 
@@ -184,7 +189,7 @@ def _find(db: sqlite3.Connection, user_id: int, list_feed_id: int, base: str):
 
 
 def _list_feed(row: tuple, base: str) -> ListFeed:
-    list_feed_id, token, topic_id, saved_search_id, source_id, name = row
+    list_feed_id, token, topic_id, saved_search_id, source_id, category_id, name = row
     view: ListView = (
         "topic"
         if topic_id
@@ -192,12 +197,14 @@ def _list_feed(row: tuple, base: str) -> ListFeed:
         if saved_search_id
         else "source"
         if source_id
+        else "category"
+        if category_id
         else "starred"
     )
     return ListFeed(
         id=list_feed_id,
         view=view,
-        list_id=topic_id or saved_search_id or source_id,
+        list_id=topic_id or saved_search_id or source_id or category_id,
         name=name,
         url=feed_url(base, token),
     )

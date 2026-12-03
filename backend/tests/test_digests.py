@@ -1006,6 +1006,26 @@ def test_a_topic_s_digest_keeps_its_name_once_the_topic_is_gone(app, run, asgi_g
     assert listed[0]["scope"] == digest["scope"]
 
 
+def test_a_category_s_digest_takes_its_sources_unread_articles(app, run, asgi_get):
+    async def body(db, headers):
+        _, second, ids = news(db)
+        [category] = db.execute(
+            "INSERT INTO categories (name, created_at)"
+            " VALUES ('Budget', '2026-11-01T00:00:00Z') RETURNING id"
+        ).fetchone()
+        db.execute(
+            "UPDATE sources SET category_id = ? WHERE id = ?", (category, second)
+        )
+        set_up_model(app, writer())
+        _, written = await post(app, asgi_get, headers, view="category", id=category)
+        return ids, category, written
+
+    ids, category, written = run(body)
+    digest = written[-1][1]["digest"]
+    assert digest["scope"] == {"view": "category", "id": category, "name": "Budget"}
+    assert digest["items"] == [ids["c"]]
+
+
 def test_a_picked_digest_takes_the_picks_read_or_not_and_empties_them(
     app, run, asgi_get
 ):

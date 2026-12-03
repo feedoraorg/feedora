@@ -18,8 +18,9 @@ export type DigestView =
 	| "picked"
 	| "source"
 	| "topic"
-	| "saved";
-const VIEWS: readonly DigestView[] = ["source", "topic", "saved"];
+	| "saved"
+	| "category";
+const VIEWS: readonly DigestView[] = ["source", "topic", "saved", "category"];
 
 /** The form's last From, remembered on this device: a view and its id
     (null for the Stream, Today and Picked). */

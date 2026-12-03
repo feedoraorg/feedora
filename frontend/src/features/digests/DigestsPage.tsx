@@ -35,6 +35,7 @@ import { Menu, MenuItem, MenuTrigger } from "../../ui/Menu";
 import { Select } from "../../ui/Select";
 import { showToast } from "../../ui/toasts";
 import { formatUsd } from "../ai/usage";
+import { useCategories } from "../categories/categories";
 import list from "../list/ItemList.module.css";
 import { patchItems } from "../list/items";
 import { canListen, listenTo } from "../listen/start";
@@ -308,6 +309,7 @@ function useChoices() {
 	const saved = useSavedSearches().data;
 	const topics = useTopics().data;
 	const sources = useSources().data;
+	const categories = useCategories().data;
 	const groups = [
 		{
 			view: "saved",
@@ -318,6 +320,11 @@ function useChoices() {
 			view: "topic",
 			label: t("sidebar.topics"),
 			names: topics?.map((s) => [s.id, s.name] as const),
+		},
+		{
+			view: "category",
+			label: t("digests.categories"),
+			names: categories?.map((c) => [c.id, c.name] as const),
 		},
 		{
 			view: "source",

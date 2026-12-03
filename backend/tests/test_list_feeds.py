@@ -175,6 +175,44 @@ def test_topic_feed_has_its_articles_and_goes_with_the_topic(run, asgi_get, app)
     run(body)
 
 
+def test_category_feed_has_its_sources_articles_and_goes_with_it(run, asgi_get, app):
+    async def body(db, headers):
+        inside, outside = add_source(db, "In"), add_source(db, "Out")
+        add_item(db, inside, 1)
+        add_item(db, outside, 2)
+        status, _ = await send(
+            app,
+            asgi_get,
+            headers,
+            "PATCH",
+            f"/api/sources/{inside}",
+            {"category": "News"},
+        )
+        assert status == 200
+        [category] = db.execute("SELECT id FROM categories").fetchone()
+        feed = await publish(app, asgi_get, headers, view="category", id=category)
+        assert (feed["view"], feed["list_id"], feed["name"]) == (
+            "category",
+            category,
+            "News",
+        )
+        reply = await fetch(app, asgi_get, feed["url"])
+        assert entries(reply) == [("A1", "https://example.com/1")]
+        alternate = one(ET.fromstring(reply.body), f"{A}link[@rel='alternate']")
+        assert (
+            alternate.get("href") == f"https://feedora.example.com/category/{category}"
+        )
+        # Left by its last source, the category goes, and its feed.
+        await send(
+            app, asgi_get, headers, "PATCH", f"/api/sources/{inside}", {"category": ""}
+        )
+        assert (await fetch(app, asgi_get, feed["url"])).status == 404
+        _, listed = await send(app, asgi_get, headers, "GET", "/api/list-feeds")
+        assert listed == []
+
+    run(body)
+
+
 def test_saved_search_feed_has_its_matches_and_goes_with_it(run, asgi_get, app):
     async def body(db, headers):
         source = add_source(db)

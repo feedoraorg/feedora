@@ -424,6 +424,7 @@
 	"digests.select": "Choisissez une synthèse pour la lire ici.",
 	"digests.pane": "Synthèse",
 	"digests.from": "Depuis",
+	"digests.categories": "Catégories",
 	"digests.stream": "Flux (toutes les sources)",
 	"digests.picked": "Choisis ({count})",
 	"digests.articles.one": "{count} article non lu",

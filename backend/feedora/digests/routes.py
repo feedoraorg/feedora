@@ -46,7 +46,9 @@ router = APIRouter(prefix="/digests")
 DigestId = Annotated[int, Path(ge=1, le=MAX_ID)]
 ScopeId = Annotated[int | None, Query(ge=1, le=MAX_ID)]
 
-DigestView = Literal["stream", "today", "picked", "source", "topic", "saved"]
+DigestView = Literal[
+    "stream", "today", "picked", "source", "topic", "saved", "category"
+]
 """The list views a digest is written from: the Stream, Today, the picked articles,
 or a source, topic or saved search named by its id."""
 
@@ -438,12 +440,14 @@ def _store(
 
 
 def scope_name(db: sqlite3.Connection, view: str, view_id: int | None) -> str:
-    """The name of a source, topic or saved search as the sidebar shows it, ""
+    """The name of a source, topic, saved search or category as the sidebar
+    shows it, ""
     for the Stream, Today, Picked or one deleted meanwhile."""
     query = {
         "source": "SELECT coalesce(custom_title, title) FROM sources WHERE id = ?",
         "topic": "SELECT name FROM topics WHERE id = ?",
         "saved": "SELECT name FROM saved_searches WHERE id = ?",
+        "category": "SELECT name FROM categories WHERE id = ?",
     }.get(view)
     if query is None:
         return ""

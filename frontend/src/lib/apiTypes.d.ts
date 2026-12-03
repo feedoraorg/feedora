@@ -155,7 +155,7 @@ export type DigestAudio = {
 };
 
 export type DigestRequest = {
-	view?: "stream" | "today" | "picked" | "source" | "topic" | "saved";
+	view?: "stream" | "today" | "picked" | "source" | "topic" | "saved" | "category";
 	id?: number | null;
 	confirmed?: boolean;
 };
@@ -172,7 +172,7 @@ export type DigestRow = {
 };
 
 export type DigestScope = {
-	view: "stream" | "today" | "picked" | "source" | "topic" | "saved";
+	view: "stream" | "today" | "picked" | "source" | "topic" | "saved" | "category";
 	id: number | null;
 	name: string;
 };
@@ -230,7 +230,7 @@ export type FeedChoice = {
 };
 
 export type FeedList = {
-	view: "starred" | "topic" | "saved" | "source";
+	view: "starred" | "topic" | "saved" | "source" | "category";
 	id?: number | null;
 };
 
@@ -375,7 +375,7 @@ export type LeftStory = {
 
 export type ListFeed = {
 	id: number;
-	view: "starred" | "topic" | "saved" | "source";
+	view: "starred" | "topic" | "saved" | "source" | "category";
 	list_id: number | null;
 	name: string | null;
 	url: string;
@@ -1025,7 +1025,7 @@ export type Why = {
 };
 
 export type WritingDigest = {
-	view: "stream" | "today" | "picked" | "source" | "topic" | "saved";
+	view: "stream" | "today" | "picked" | "source" | "topic" | "saved" | "category";
 	id: number | null;
 };
 
@@ -1954,7 +1954,7 @@ export interface paths {
 		get: {
 			path: never;
 			query: {
-				view?: "stream" | "today" | "picked" | "source" | "topic" | "saved";
+				view?: "stream" | "today" | "picked" | "source" | "topic" | "saved" | "category";
 				id?: number | null;
 			};
 			body: never;
