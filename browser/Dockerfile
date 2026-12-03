@@ -23,6 +23,7 @@ COPY rename-marker.sh /tmp/rename-marker.sh
 RUN /tmp/rename-marker.sh && rm /tmp/rename-marker.sh
 
 COPY chromium-sandbox /etc/chromium.d/feedora-sandbox
+COPY chromium-time-zone /etc/chromium.d/feedora-time-zone
 COPY keymap.xkb /etc/feedora-browser/keymap.xkb
 COPY entrypoint.sh /usr/local/bin/feedora-browser
 

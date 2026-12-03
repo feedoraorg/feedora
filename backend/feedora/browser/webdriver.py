@@ -135,8 +135,12 @@ class Browser:
         self,
         url: str,
         transport: httpx2.AsyncBaseTransport | None = None,
+        time_zone: Callable[[sqlite3.Connection], str] = lambda _db: "UTC",
     ) -> None:
         self.url = url.rstrip("/")
+        # Feedora's time zone, read at each session: a change applies at the
+        # next one.
+        self._time_zone = time_zone
         self.availability = Availability.ABSENT
         # One session at a time, whatever opens it.
         self.lock = asyncio.Lock()
@@ -219,7 +223,9 @@ class Browser:
             raise BrowserError("The browser is busy", "busy") from e
         try:
             await self._end_left_behind(writer)
-            capabilities = _capabilities(images, window, page_load_timeout)
+            capabilities = _capabilities(
+                images, window, page_load_timeout, self._time_zone(writer)
+            )
             opening = asyncio.ensure_future(self._open(writer, capabilities))
             try:
                 session_id = await asyncio.shield(opening)
@@ -318,7 +324,7 @@ class Browser:
 
 
 def _capabilities(
-    images: bool, window: tuple[int, int], page_load_timeout: float
+    images: bool, window: tuple[int, int], page_load_timeout: float, time_zone: str
 ) -> dict[str, Any]:
     # Never headless: sites such as Reddit answer headless Chrome with a block
     # page. Every session is a window on the image's screen.
@@ -328,6 +334,10 @@ def _capabilities(
         f"--user-data-dir={PROFILE}",
         f"--window-size={window[0]},{window[1]}",
         "--disable-blink-features=AutomationControlled",
+        # Feedora's own switch, which Chromium ignores: the image's launcher
+        # sets TZ from it (browser/chromium-time-zone), so the browser runs in
+        # Feedora's time zone.
+        f"--feedora-time-zone={time_zone}",
     ]
     if not images:
         # A switch, for this session alone: a preference would be saved in

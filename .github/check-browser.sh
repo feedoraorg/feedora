@@ -3,7 +3,8 @@
 # and with chromium.json as its seccomp profile, a WebDriver session from
 # another container reads a page, any text is typed into it (a tab to the next
 # field) and copied back through DevTools, chromedriver's page globals carry
-# the image's own name, a page's Origin is refused, the VNC port answers, and
+# the image's own name, a page reads the time zone a session names, a page's
+# Origin is refused, the VNC port answers, and
 # accented characters typed over VNC reach a field.
 set -euo pipefail
 
@@ -110,6 +111,25 @@ for mode in default seccomp; do
 		echo "Chromium's User-Agent isn't Chrome's own" >&2
 		exit 1
 	fi
+
+	# The zone a session names (webdriver.py) is Chromium's, with its offsets
+	# (chromium-time-zone); without one, or with one that isn't a zone's name,
+	# Chromium keeps the container's UTC (named UTC or Etc/UTC).
+	zone_script='{"script": "return [Intl.DateTimeFormat().resolvedOptions().timeZone, new Date(Date.UTC(2026, 0, 15)).getTimezoneOffset(), new Date(Date.UTC(2026, 6, 15)).getTimezoneOffset()].join(\" \")", "args": []}'
+	for case in 'Europe/Paris:^Europe/Paris -60 -120$' 'x;y:^(Etc/)?UTC 0 0$' ':^(Etc/)?UTC 0 0$'; do
+		named=${case%%:*}
+		session=$(webdriver POST /session "$(jq --null-input --compact-output --arg zone "$named" \
+			'{capabilities: {alwaysMatch: {"goog:chromeOptions": {binary: "/usr/bin/chromium", args: (["--user-data-dir=/profile"] + (if $zone == "" then [] else ["--feedora-time-zone=" + $zone] end))}}}}')" \
+			| jq --raw-output '.value.sessionId')
+		webdriver POST "/session/$session/url" '{"url": "data:text/html,<title>Check</title>"}' >/dev/null
+		zone=$(webdriver POST "/session/$session/execute/sync" "$zone_script" | jq --raw-output '.value')
+		webdriver DELETE "/session/$session" >/dev/null
+		echo "Time zone named ${named:-(none)}: $zone"
+		if ! grep --quiet --extended-regexp "${case#*:}" <<<"$zone"; then
+			echo "Chromium's time zone doesn't match ${case#*:}" >&2
+			exit 1
+		fi
+	done
 
 	# Typed and copied as the Sign in page does it, through DevTools (sign_in.py):
 	# any character goes in, a tab moves to the next field, and what the window

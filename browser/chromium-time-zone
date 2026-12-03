@@ -1,0 +1,14 @@
+# Read by Debian's chromium launcher, with its arguments. Feedora names its own
+# time zone in each session's switches (--feedora-time-zone=Europe/Paris), and
+# Chromium takes it from TZ, so the browser runs in Feedora's time zone. A value
+# of anything but a zone's characters is left out: Chromium keeps UTC.
+for feedora_arg in "$@"; do
+	case "$feedora_arg" in
+		--feedora-time-zone=*) feedora_zone=${feedora_arg#*=} ;;
+	esac
+done
+case "${feedora_zone:-}" in
+	"" | *[!A-Za-z0-9_+/-]*) ;;
+	*) export TZ="$feedora_zone" ;;
+esac
+unset feedora_arg feedora_zone

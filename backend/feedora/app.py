@@ -266,7 +266,11 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
         allow_loopback=app.state.config.test_loopback,
     )
     # The signed-in browser, checked in the background: nothing waits on it.
-    app.state.browser = Browser(app.state.config.browser_url)
+    # Chromium runs in Feedora's time zone.
+    app.state.browser = Browser(
+        app.state.config.browser_url,
+        time_zone=lambda db: settings.app_time_zone(db, app.state.config).key,
+    )
     # AI providers, which may be on the home network.
     app.state.ai_client = AiClient()
     # Discussion threads awaiting the reader's go-ahead for a big call.

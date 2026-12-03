@@ -7,6 +7,7 @@ import socket
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import Any
 
 import httpx2
 import numpy as np
@@ -118,8 +119,8 @@ class _NoBrowser(webdriver.Browser):
     """The app's signed-in browser in tests: nothing answers, as without its
     container. test_browser.py drives a fake chromedriver."""
 
-    def __init__(self, url: str) -> None:
-        super().__init__(url, transport=_NoBrowserTransport())
+    def __init__(self, url: str, **options: Any) -> None:
+        super().__init__(url, transport=_NoBrowserTransport(), **options)
 
 
 class _NoBrowserTransport(httpx2.AsyncBaseTransport):

@@ -8,6 +8,8 @@ import pytest
 from feedora.browser import webdriver
 from feedora.browser.webdriver import Availability, Browser, BrowserError
 from feedora.core.config import ConfigError, load_config
+from feedora.core.db import transaction
+from feedora.core.settings import store_time_zone
 
 PUBLIC_URL = {"FEEDORA_PUBLIC_URL": "https://feedora.example.com"}
 
@@ -214,6 +216,48 @@ def test_a_visible_session_shows_images(run):
     assert "--window-size=1280,800" in chrome["args"]
     assert "--blink-settings=imagesEnabled=false" not in chrome["args"]
     assert chrome["prefs"] == {"profile.managed_default_content_settings.images": 1}
+
+
+def test_a_session_runs_in_feedoras_time_zone(run):
+    driver = FakeDriver()
+    zones = iter(["Europe/Paris", "America/New_York"])
+    browser = Browser(
+        "http://browser:4444",
+        transport=httpx2.MockTransport(driver.handler),
+        time_zone=lambda _db: next(zones),
+    )
+    switches = []
+
+    async def body(db, headers):
+        for _ in range(2):
+            async with browser.session(db):
+                pass
+        await browser.aclose()
+
+    run(body)
+    for _method, path, sent in driver.requests:
+        if path == "/session":
+            assert sent is not None
+            chrome = sent["capabilities"]["alwaysMatch"]["goog:chromeOptions"]
+            switches.append(
+                [a for a in chrome["args"] if a.startswith("--feedora-time-zone")]
+            )
+    # Read at each session: a changed setting applies at the next one.
+    assert switches == [
+        ["--feedora-time-zone=Europe/Paris"],
+        ["--feedora-time-zone=America/New_York"],
+    ]
+
+
+def test_the_app_gives_the_browser_its_time_zone_setting(app, run):
+    async def body(db, headers):
+        zone = app.state.browser._time_zone
+        before = zone(db)
+        with transaction(db):
+            store_time_zone(db, "Europe/Paris")
+        return before, zone(db)
+
+    assert run(body) == ("UTC", "Europe/Paris")
 
 
 def test_one_session_at_a_time(run):
