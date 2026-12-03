@@ -14,6 +14,7 @@ import {
 	AlertIcon,
 	BanIcon,
 	BasketIcon,
+	EyeOffIcon,
 	InboxIcon,
 	KeyboardIcon,
 	NewspaperIcon,
@@ -238,6 +239,15 @@ export function Sidebar({
 							className={styles.state}
 						>
 							<StateIcon />
+						</span>
+					)}
+					{!source.in_stream && (
+						<span
+							role="img"
+							aria-label={t("source.notInStream")}
+							className={styles.state}
+						>
+							<EyeOffIcon />
 						</span>
 					)}
 				</NavLink>

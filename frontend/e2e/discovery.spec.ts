@@ -35,6 +35,7 @@ const WEB: Source = {
 		signed_out_since: null,
 	},
 	category_id: null,
+	in_stream: true,
 };
 
 function proposal(fields: Partial<Proposal>): Proposal {
@@ -136,6 +137,7 @@ async function serve(
 			feed_title: "A blog",
 			rules: null,
 			category_id: null,
+			in_stream: true,
 		},
 	],
 	status: Partial<Status> = {},

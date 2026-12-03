@@ -47,6 +47,13 @@ const CategoryField = lazy(() =>
 	})),
 );
 
+// With React Aria's Switch, in the same chunk as the ComboBox.
+const StreamSwitch = lazy(() =>
+	import("../categories/CategoryField").then((module) => ({
+		default: module.StreamSwitch,
+	})),
+);
+
 // With the analysis view, which few sources ever need.
 const AnalyzeAgain = lazy(() =>
 	import("../discovery/AnalyzeAgain").then((module) => ({
@@ -129,6 +136,12 @@ export function useChangeSource(id: number) {
 			);
 			// A new name changes the order.
 			void queryClient.invalidateQueries({ queryKey: SOURCES_KEY });
+			if (change.in_stream !== undefined) {
+				// Stream, Today and their counts change.
+				void queryClient.invalidateQueries({ queryKey: ITEMS_KEY });
+				void queryClient.invalidateQueries({ queryKey: STATUS_KEY });
+				void queryClient.invalidateQueries({ queryKey: ["neighbors"] });
+			}
 			if (change.category !== undefined) {
 				// Made or left empty, and counted; here, as the dialog may be
 				// closed by then.
@@ -157,6 +170,7 @@ function SourceDetails({
 	const choosing = useChangeSource(source.id);
 	const pausing = useChangeSource(source.id);
 	const categorizing = useChangeSource(source.id);
+	const showing = useChangeSource(source.id);
 	const queryClient = useQueryClient();
 	const onError = { onError: failed(t("sourceDetails.saveFailed")) };
 	const [name, setName] = useState(source.custom_title ?? "");
@@ -223,6 +237,10 @@ function SourceDetails({
 	const isPaused =
 		(pausing.isPending ? pausing.variables.paused : null) ??
 		source.status === "paused";
+
+	const isInStream =
+		(showing.isPending ? showing.variables.in_stream : null) ??
+		source.in_stream;
 
 	// Saved pages is never fetched: it has no address, text choice or pause.
 	const isFeed = source.kind !== "pages";
@@ -301,6 +319,11 @@ function SourceDetails({
 								},
 							)
 						}
+					/>
+					<StreamSwitch
+						sourceId={source.id}
+						isSelected={isInStream}
+						onChange={(on) => showing.mutate({ in_stream: on }, onError)}
 					/>
 				</Suspense>
 			)}

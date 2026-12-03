@@ -546,6 +546,7 @@ def test_add_stores_the_source_for_the_fetch_loop(run, call):
         "icon_url": None,
         "rules": None,
         "category_id": None,
+        "in_stream": True,
     }
     [(kind, url, title, next_fetch_at)] = stored
     assert (kind, url, title) == ("rss", FEED_URL, "Le Journal d'exemple")

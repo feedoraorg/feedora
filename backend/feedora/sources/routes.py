@@ -151,6 +151,8 @@ class Source(BaseModel):
     rules: PageRules | None
     # Its category (GET /api/categories names it), if it has one.
     category_id: int | None
+    # Whether its articles are in Stream and Today (Show in Stream).
+    in_stream: bool
 
 
 class SourceChange(BaseModel):
@@ -167,6 +169,7 @@ class SourceChange(BaseModel):
     # The category's name, found ignoring case and accents or made; empty for
     # none.
     category: CategoryName | None = None
+    in_stream: bool | None = None
 
 
 class DeletePreview(BaseModel):
@@ -257,7 +260,13 @@ async def change(
     once."""
     db = request.app.state.db.writer
     is_gone = _status_of(db, source_id) == "gone"
-    fixed = (body.url, body.text_from, body.paused, body.category) != (None,) * 4
+    fixed = (
+        body.url,
+        body.text_from,
+        body.paused,
+        body.category,
+        body.in_stream,
+    ) != (None,) * 5
     if fixed and _is_saved_pages(db, source_id):
         raise Problem(409, "saved_pages", "Saved pages can only be renamed or deleted.")
     if body.url is not None and _kind_of(db, source_id) == web.NAME:
@@ -323,6 +332,11 @@ async def change(
             )
         if body.category is not None:
             categories.assign(db, source_id, body.category)
+        if body.in_stream is not None:
+            db.execute(
+                "UPDATE sources SET in_stream = ? WHERE id = ?",
+                (body.in_stream, source_id),
+            )
         if body.text_from is not None:
             db.execute(
                 "UPDATE sources SET text_from = ? WHERE id = ?",
@@ -586,7 +600,7 @@ def load_sources(
         " s.last_fetch_at IS NOT NULL,"
         " CASE WHEN s.icon IS NOT NULL THEN s.icon_fetched_at END,"
         " r.model, r.created_at, r.broken_since, r.low_fetches, r.via_browser,"
-        " r.signed_out_since, s.category_id"
+        " r.signed_out_since, s.category_id, s.in_stream"
         " FROM sources s LEFT JOIN source_rules r ON r.source_id = s.id"
         " WHERE :id IS NULL OR s.id = :id"
         f" ORDER BY {SOURCE_ORDER}",
@@ -619,6 +633,7 @@ def load_sources(
             if model is not None
             else None,
             category_id=category_id,
+            in_stream=bool(in_stream),
         )
         for (
             id,
@@ -642,6 +657,7 @@ def load_sources(
             via_browser,
             signed_out_since,
             category_id,
+            in_stream,
         ) in rows
     ]
 

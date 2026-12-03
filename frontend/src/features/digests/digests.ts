@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../lib/api";
-import type { DigestRow } from "../../lib/apiTypes";
+import type { DigestRow, Source } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
 
 export const DIGESTS_KEY = ["digests"] as const;
@@ -95,6 +95,16 @@ export function useEstimate({ view, id }: FormChoice) {
 			api("get", "/api/digests/estimate", { query: { view, id }, signal }),
 		retry: false,
 	});
+}
+
+/** The From choice of Stream: "Stream (all sources)", or "Stream" while a
+    source is left out of it (product §8). */
+export function streamChoiceLabel(sources: readonly Source[] | undefined) {
+	return t(
+		sources?.some(({ in_stream }) => !in_stream)
+			? "view.stream"
+			: "digests.stream",
+	);
 }
 
 /** What a digest is of: "Hacker News", "Stream (all sources)", "Today",

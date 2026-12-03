@@ -20,6 +20,7 @@ const SOURCE: Source = {
 	icon_url: null,
 	rules: null,
 	category_id: null,
+	in_stream: true,
 };
 
 // The open article's story: Hacker News, the most similar, then Ars

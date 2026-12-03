@@ -69,6 +69,7 @@ import {
 	scopeLabel,
 	storeChoice,
 	storedChoice,
+	streamChoiceLabel,
 	TODAY,
 	useDigest,
 	useDigests,
@@ -556,6 +557,7 @@ function DigestForm({
 }) {
 	const { locale } = useLocale();
 	const { groups, isLoaded } = useChoices();
+	const sources = useSources();
 	const picks = useStatus().data?.picked;
 	// While articles are picked, New digest opens on them (product §8).
 	const [chosen, setChoice] = useState<FormChoice>(() =>
@@ -622,7 +624,7 @@ function DigestForm({
 						id: "first",
 						label: "",
 						options: [
-							{ id: "stream", label: t("digests.stream") },
+							{ id: "stream", label: streamChoiceLabel(sources.data) },
 							{ id: "today", label: t("view.today") },
 							// While articles are picked (product §8).
 							...(picks || chosen.view === "picked"

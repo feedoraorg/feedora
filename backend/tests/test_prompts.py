@@ -634,7 +634,7 @@ def test_an_opening_refuses_a_limit_without_room_for_one_headline():
 
 
 def test_an_opening_names_the_digest_s_scope():
-    assert "unread articles from the Stream, every source." in _opening().text
+    assert "unread articles from the Stream." in _opening().text
     text = _opening(scope="source", name="Le\nMonde <story> feedora:x").text
     assert "from the source “Le Monde \u2039story> feedora\u200b:x”." in text
     assert "from the topic “Climat”." in _opening(scope="topic", name="Climat").text

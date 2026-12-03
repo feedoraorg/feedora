@@ -17,7 +17,7 @@ import binascii
 import json
 import math
 import sqlite3
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from typing import Annotated, Literal
@@ -83,6 +83,12 @@ _BY_STATE = {View.STARRED: "starred_at", View.PICKED: "picked_at"}
 # The views of one source, saved search, topic or category, named by `id`.
 _WITH_ID = (View.SOURCE, View.SAVED, View.TOPIC, View.CATEGORY)
 
+# Article {i} comes from a source shown in Stream.
+IN_STREAM = (
+    "EXISTS (SELECT 1 FROM item_sources a JOIN sources so ON so.id = a.source_id"
+    " WHERE a.item_id = {i}.id AND so.in_stream)"
+)
+
 # Article {i} comes from a source of category :category.
 IN_CATEGORY = (
     "EXISTS (SELECT 1 FROM item_sources a JOIN sources so ON so.id = a.source_id"
@@ -94,13 +100,16 @@ IN_CATEGORY = (
 class Scope:
     """What narrows a view to some articles: a source, a search's FTS
     expression, or both, or a topic, or a category; or, for Today, the stored
-    time its articles are listed from."""
+    time its articles are listed from. `shown`: only the articles a source
+    shown in Stream brought, for Stream and Today while a source is left out
+    (`stream_scope`)."""
 
     source: int | None = None
     match: str | None = None
     topic: int | None = None
     category: int | None = None
     since: str | None = None
+    shown: bool = False
 
     def bound(self) -> dict[str, object]:
         """The values `view_sql` binds."""
@@ -578,6 +587,8 @@ def view_sql(
     elif scope.category is not None:
         # As for a source, EXISTS lets the scan follow the sort order.
         where.append(IN_CATEGORY.format(i=i))
+    if scope.shown:
+        where.append(IN_STREAM.format(i=i))
     if scope.since is not None:
         # listed_at bounds the scan; a publisher's date filled in later, which
         # the row shows, may be older.
@@ -714,8 +725,17 @@ def check_view(
             raise Problem(404, "not_found", "This category doesn't exist.")
         return Scope(category=view_id)
     if view is View.TODAY:
-        return today_scope(datetime.now(UTC))
+        return stream_scope(db, today_scope(datetime.now(UTC)))
+    if view is View.STREAM:
+        return stream_scope(db, Scope())
     return Scope()
+
+
+def stream_scope(db: sqlite3.Connection, scope: Scope) -> Scope:
+    """Stream's or Today's `scope`, left to the articles of sources shown in
+    Stream while one isn't; with every source shown, its SQL is unchanged."""
+    left_out = db.execute("SELECT 1 FROM sources WHERE NOT in_stream LIMIT 1")
+    return replace(scope, shown=True) if left_out.fetchone() else scope
 
 
 def saved_scope(query: str, source_id: int | None) -> Scope:

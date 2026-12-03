@@ -809,6 +809,7 @@ export type Source = {
 	icon_url: string | null;
 	rules: PageRules | null;
 	category_id: number | null;
+	in_stream: boolean;
 };
 
 export type SourceChange = {
@@ -817,6 +818,7 @@ export type SourceChange = {
 	paused?: boolean | null;
 	url?: string | null;
 	category?: string | null;
+	in_stream?: boolean | null;
 };
 
 export type SourceCount = {

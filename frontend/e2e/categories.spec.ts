@@ -22,6 +22,7 @@ function source(id: number, title: string, category_id: number | null): Source {
 		icon_url: null,
 		rules: null,
 		category_id,
+		in_stream: true,
 	};
 }
 

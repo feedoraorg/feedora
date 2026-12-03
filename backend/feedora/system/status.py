@@ -16,7 +16,12 @@ from feedora.core.settings import app_time_zone
 from feedora.digests.jobs import DigestJobs
 from feedora.digests.routes import DigestView, unread_digests
 from feedora.items import counts
-from feedora.items.listing import decode_key, newest_marker, today_scope
+from feedora.items.listing import (
+    decode_key,
+    newest_marker,
+    stream_scope,
+    today_scope,
+)
 
 router = APIRouter()
 VERSION = version("feedora")
@@ -120,7 +125,7 @@ def _writing(jobs: DigestJobs, user_id: int) -> WritingDigest | None:
 
 
 def _read(db: sqlite3.Connection, user_id: int, after: tuple[str, int] | None):
-    today = today_scope(datetime.now(UTC))
+    today = stream_scope(db, today_scope(datetime.now(UTC)))
     return (
         counts.unread_counts(db, user_id, today),
         counts.starred_count(db, user_id),

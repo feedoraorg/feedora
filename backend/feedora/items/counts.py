@@ -57,17 +57,11 @@ def picked_count(db: sqlite3.Connection, user_id: int) -> int:
 
 
 def unread_counts(db: sqlite3.Connection, user_id: int, today: Scope) -> Counts:
-    """Each view's unread stories, Today's in `today`, its scope."""
-    # Both read the user's read articles and the few hidden ones once, rather
+    """Each view's unread stories, Today's in `today`, its scope (`stream_scope`:
+    while a source is left out of Stream, Stream's too)."""
+    # These read the user's read articles and the few hidden ones once, rather
     # than looking up each article: about 20 ms on 50k articles, however many
     # are read.
-    [stream] = db.execute(
-        "SELECT (SELECT count(*) FROM items WHERE hidden_at IS NULL)"
-        " - (SELECT count(*) FROM item_state s JOIN items i ON i.id = s.item_id"
-        "    WHERE s.user_id = :user AND s.read_at IS NOT NULL"
-        "    AND i.hidden_at IS NULL)",
-        {"user": user_id},
-    ).fetchone()
     rows = db.execute(
         # DISTINCT: an article can appear twice in a source, under two guids.
         "SELECT source_id, count(DISTINCT item_id) FROM item_sources"
@@ -78,9 +72,21 @@ def unread_counts(db: sqlite3.Connection, user_id: int, today: Scope) -> Counts:
         {"user": user_id},
     )
     extra, by_source = _extra_members(db, "s.read_at IS NULL", {"user": user_id})
+    if today.shown:
+        # Some articles are left out: the shown sources' are counted.
+        stream = _shown_unread(db, user_id)
+    else:
+        [stream] = db.execute(
+            "SELECT (SELECT count(*) FROM items WHERE hidden_at IS NULL)"
+            " - (SELECT count(*) FROM item_state s JOIN items i ON i.id = s.item_id"
+            "    WHERE s.user_id = :user AND s.read_at IS NOT NULL"
+            "    AND i.hidden_at IS NULL)",
+            {"user": user_id},
+        ).fetchone()
+        stream -= extra
     return Counts(
-        stream=stream - extra,
-        today=_today(db, user_id, today, unread=True),
+        stream=stream,
+        today=_count(db, user_id, View.TODAY, today, unread=True),
         sources=_source_counts(rows, by_source),
         saved=_by_id(saved_searches.unread_counts(db, user_id)),
         topics=_by_id(topic_counts.unread_counts(db, user_id)),
@@ -94,13 +100,18 @@ def new_counts(
     """The rows after marker `after` in the Latest order, read or not: the
     visible articles that arrived since and are their story's row, the story
     of an older first member staying in its place. Today's are in `today`, its
-    scope."""
+    scope, which says whether a source is left out of Stream (`stream_scope`)."""
     new = "(i.first_seen_at, i.id) > (:seen_at, :last) AND i.hidden_at IS NULL"
     params = {"seen_at": after[0], "last": after[1]}
-    [stream] = db.execute(
-        f"SELECT count(*) FROM items i WHERE {new} AND {_first_in_view('')}",
-        params,
-    ).fetchone()
+    if today.shown:
+        stream = _count(
+            db, user_id, View.STREAM, Scope(shown=True), unread=False, after=after
+        )
+    else:
+        [stream] = db.execute(
+            f"SELECT count(*) FROM items i WHERE {new} AND {_first_in_view('')}",
+            params,
+        ).fetchone()
     in_source = "JOIN item_sources b ON b.item_id = m.id AND b.source_id = a.source_id"
     rows = db.execute(
         # CROSS JOIN keeps this order: the few new articles, then their sources.
@@ -112,7 +123,7 @@ def new_counts(
     )
     return Counts(
         stream=stream,
-        today=_today(db, user_id, today, unread=False, after=after),
+        today=_count(db, user_id, View.TODAY, today, unread=False, after=after),
         sources=_source_counts(rows, {}),
         saved=_by_id(saved_searches.new_counts(db, user_id, after)),
         topics=_by_id(topic_counts.new_counts(db, user_id, after)),
@@ -120,24 +131,44 @@ def new_counts(
     )
 
 
-def _today(
+def _count(
     db: sqlite3.Connection,
     user_id: int,
-    today: Scope,
+    view: View,
+    scope: Scope,
     unread: bool,
     after: tuple[str, int] | None = None,
 ) -> int:
-    """Today's rows, as its list shows them: the unread ones, or those after
-    marker `after`. Its date bounds the scan (index items_listed_at)."""
-    _, _, join, where = view_sql(View.TODAY, today, unread)
-    where = [*where, *story_rows(View.TODAY, today, unread)]
-    params: dict[str, object] = {"user": user_id, **today.bound()}
+    """A view's rows, as its list shows them: the unread ones, or those after
+    marker `after`. Today's date bounds the scan (index items_listed_at)."""
+    _, _, join, where = view_sql(view, scope, unread)
+    where = [*where, *story_rows(view, scope, unread)]
+    params: dict[str, object] = {"user": user_id, **scope.bound()}
     if after is not None:
         where.append("(i.first_seen_at, i.id) > (:seen_at, :last)")
         params |= {"seen_at": after[0], "last": after[1]}
     # Only fixed fragments are joined into the SQL; values are bound.
     [count] = db.execute(
         f"SELECT count(*) FROM items i {join} WHERE {' AND '.join(where)}", params
+    ).fetchone()
+    return count
+
+
+def _shown_unread(db: sqlite3.Connection, user_id: int) -> int:
+    """Stream's unread stories while a source is left out: the shown sources'
+    unread articles, each once, a story's members giving way to their story
+    (as categories.unread_counts, which reads the read articles once)."""
+    [count] = db.execute(
+        "SELECT count(*) - count(CASE WHEN shared THEN 1 END)"
+        " + count(DISTINCT CASE WHEN shared THEN cluster_id END)"
+        " FROM (SELECT DISTINCT i.id, i.cluster_id,"
+        f" {IN_A_STORY} AS shared"
+        " FROM sources so JOIN item_sources a ON a.source_id = so.id"
+        " JOIN items i ON i.id = a.item_id"
+        " WHERE so.in_stream AND i.hidden_at IS NULL"
+        " AND a.item_id NOT IN (SELECT item_id FROM item_state"
+        "  WHERE user_id = :user AND read_at IS NOT NULL))",
+        {"user": user_id},
     ).fetchone()
     return count
 

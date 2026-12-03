@@ -22,9 +22,10 @@ import { useItems } from "../list/ItemList";
 import { patchItems } from "../list/items";
 import { ListChoices } from "../list/ListPane";
 import { useChangeState } from "../list/state";
-import { useSourceName } from "../sources/useSources";
+import { useSourceName, useSources } from "../sources/useSources";
 import { isNetworkError, STATUS_KEY } from "../status/status";
 import { useStatus } from "../status/useStatus";
+import { streamChoiceLabel } from "./digests";
 import styles from "./Picking.module.css";
 
 export type PickingViewProps = {
@@ -55,6 +56,7 @@ export function PickingView({
 	const timeZone = status?.time_zone ?? "UTC";
 	const { locale } = useLocale();
 	const nameOf = useSourceName();
+	const sources = useSources();
 	const changeState = useChangeState();
 	const queryClient = useQueryClient();
 	// The picks as they were, with their times, and the articles ticked or
@@ -192,7 +194,7 @@ export function PickingView({
 								id: "first",
 								label: "",
 								options: [
-									{ id: "stream", label: t("digests.stream") },
+									{ id: "stream", label: streamChoiceLabel(sources.data) },
 									{ id: "today", label: t("view.today") },
 									{ id: "starred", label: t("view.starred") },
 									{ id: "picked", label: t("view.picked") },

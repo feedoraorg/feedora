@@ -21,7 +21,7 @@ with the supporting facts (names, numbers, dates) and any caveats
 
 ## stream
 
-their unread articles from the Stream, every source
+their unread articles from the Stream
 
 ## today
 
