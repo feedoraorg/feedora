@@ -1,5 +1,4 @@
 import { useSyncExternalStore } from "react";
-import { LANGUAGES } from "../../lib/i18n";
 
 /** Device voices (architecture §6, §12): the voice Listen reads each
     language with, kept in this browser only; the speed is the player's
@@ -17,14 +16,15 @@ export function languageOf(tag: string): string {
 	return tag.split(/[-_]/)[0]?.toLowerCase() ?? "";
 }
 
-/** The languages the app offers voices for (product §8): the interface
-    catalogs' languages, so a new catalog adds its own, then the AI output
-    language `output` when it is another. */
-export function appLanguages(output: string | undefined): string[] {
-	const languages: string[] = [...LANGUAGES];
-	const extra = output === undefined ? "" : languageOf(output);
-	if (extra && !languages.includes(extra)) languages.push(extra);
-	return languages;
+/** The languages the app offers voices for (product §8): English, the
+    interface language `shown` and the AI output language `output`, each
+    once. */
+export function appLanguages(
+	shown: string,
+	output: string | undefined,
+): string[] {
+	const languages = ["en", languageOf(shown), languageOf(output ?? "")];
+	return [...new Set(languages.filter(Boolean))];
 }
 
 /** `voices` by language, each language's sorted by name; with `only`, the

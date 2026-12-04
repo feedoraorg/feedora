@@ -66,6 +66,9 @@ test("names each interface language in itself", () => {
 		{ id: "auto", label: "Automatic (Français)" },
 		{ id: "en", label: "English" },
 		{ id: "fr", label: "Français" },
+		{ id: "ar", label: "العربية" },
+		{ id: "zh-Hans", label: "简体中文" },
+		{ id: "zh-Hant", label: "繁體中文" },
 	]);
 });
 

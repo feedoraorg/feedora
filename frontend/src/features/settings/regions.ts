@@ -94,7 +94,8 @@ function ownName(code: string): string {
 }
 
 /** The interface languages offered: Automatic, naming what it chose, then
-    each language by its own name. */
+    each language by its own name, whatever the interface's language: those
+    in Latin letters first, alphabetically, then the other scripts'. */
 export function languageOptions(
 	autoLanguage: Language,
 ): Option<"auto" | Language>[] {
@@ -103,7 +104,9 @@ export function languageOptions(
 			id: "auto",
 			label: t("settings.automaticChoice", { choice: ownName(autoLanguage) }),
 		},
-		...LANGUAGES.map((code) => ({ id: code, label: ownName(code) })),
+		...LANGUAGES.map((code) => ({ id: code, label: ownName(code) })).sort(
+			(a, b) => a.label.localeCompare(b.label, "en"),
+		),
 	];
 }
 

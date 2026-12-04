@@ -30,7 +30,8 @@ export function DeviceVoices({ settings }: { settings: Settings }) {
 		return (
 			<Group title={t("voices.title")} description={t("listen.unavailable")} />
 		);
-	return <Voices languages={appLanguages(outputTag(settings))} />;
+	const shown = document.documentElement.lang;
+	return <Voices languages={appLanguages(shown, outputTag(settings))} />;
 }
 
 function Voices({ languages: offered }: { languages: readonly string[] }) {

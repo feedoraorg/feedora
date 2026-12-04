@@ -31,14 +31,16 @@ test("Settings › Audio chooses a voice per language, with a Preview at the pla
 	await page.addInitScript(() =>
 		localStorage.setItem("feedora.player.rate", "1.2"),
 	);
-	const voices = await openAudio(page);
+	const voices = await openAudio(page, {
+		ai_output_language: { tag: "fr", name: "French" },
+	});
 	// The picker, named by its value then its language.
 	const french = voices.getByRole("button", { name: /^(?!Preview).* French$/ });
 	await expect(french).toContainText("Browser's choice");
 	await expect(
 		voices.getByRole("button", { name: "Browser's choice English" }),
 	).toBeVisible();
-	// Only the app's languages: no German or Portuguese row.
+	// English and the AI output language only: no German or Portuguese row.
 	await expect(voices.getByRole("button", { name: /^Preview/ })).toHaveText([
 		"Preview",
 		"Preview",
@@ -80,7 +82,9 @@ test("Device voices also offer the AI output language", async ({ page }) => {
 	await expect(
 		voices.getByRole("button", { name: "Preview Portuguese" }),
 	).toBeVisible();
-	await expect(voices.getByRole("button", { name: /^Preview/ })).toHaveCount(3);
+	// With English shown, English and Portuguese: no French or German row.
+	await expect(voices.getByRole("button", { name: /^Preview/ })).toHaveCount(2);
+	await expect(voices).not.toContainText("French");
 	await expect(voices).not.toContainText("German");
 });
 

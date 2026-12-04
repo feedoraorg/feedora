@@ -48,11 +48,12 @@ AutoSummariesPerDay = Literal[0, 5, 10, 25, 50, 100]
 Theme = Literal["system", "light", "dark"]
 # The reader's three text sizes.
 ReaderSize = Literal["s", "m", "l"]
-# The interface languages with a catalog, or "auto": the browser's first
-# language that has one.
-InterfaceLanguage = Literal["auto", "en", "fr"]
-# A language with an interface catalog.
-CatalogLanguage = Literal["en", "fr"]
+# A language with an interface catalog: the AI output language's tags
+# (ai/language.py names them).
+CatalogLanguage = Literal["ar", "en", "fr", "zh-Hans", "zh-Hant"]
+# An interface language, or "auto": the browser's first language that has a
+# catalog.
+InterfaceLanguage = Literal["auto"] | CatalogLanguage
 # "auto" (the browser's region) or an ISO 3166 alpha-2 region, such as "FR".
 Region = Literal["auto"] | Annotated[str, StringConstraints(pattern=r"^[A-Z]{2}$")]
 # "auto" or a Unicode hour cycle: 12-hour (h12) or 24-hour (h23).

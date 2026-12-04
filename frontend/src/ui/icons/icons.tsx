@@ -4,10 +4,17 @@
 import type { ReactNode } from "react";
 import styles from "./Icon.module.css";
 
-export function Svg({ children }: { children: ReactNode }) {
+/** An icon; `mirrored` for one that points a way, which flips right to left. */
+export function Svg({
+	children,
+	mirrored,
+}: {
+	children: ReactNode;
+	mirrored?: boolean;
+}) {
 	return (
 		<svg
-			className={styles.icon}
+			className={mirrored ? `${styles.icon} ${styles.mirrored}` : styles.icon}
 			viewBox="0 0 24 24"
 			aria-hidden="true"
 			focusable="false"
@@ -85,7 +92,7 @@ export function OldestFirstIcon() {
 
 export function ArrowLeftIcon() {
 	return (
-		<Svg>
+		<Svg mirrored>
 			<path d="m12 19-7-7 7-7" />
 			<path d="M19 12H5" />
 		</Svg>
@@ -122,7 +129,7 @@ export function PlusIcon() {
 
 export function PanelLeftIcon() {
 	return (
-		<Svg>
+		<Svg mirrored>
 			<rect width="18" height="18" x="3" y="3" rx="2" />
 			<path d="M9 3v18" />
 		</Svg>
@@ -541,7 +548,7 @@ export function FolderIcon() {
 
 export function ChevronRightIcon() {
 	return (
-		<Svg>
+		<Svg mirrored>
 			<path d="m9 18 6-6-6-6" />
 		</Svg>
 	);

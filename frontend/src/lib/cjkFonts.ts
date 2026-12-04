@@ -20,6 +20,17 @@ const SCRIPTS: Record<string, CjkLanguage> = {
 	Hant: "zh-Hant",
 };
 
+/** The CJK fonts a language is written with, by its likely script, or null:
+    `ja`, `zh-TW` (Traditional), but not `fr`. */
+export function cjkOfLanguage(lang: string): CjkLanguage | null {
+	try {
+		const { script } = new Intl.Locale(lang).maximize();
+		return (script && SCRIPTS[script]) || null;
+	} catch {
+		return null;
+	}
+}
+
 const CJK = /[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}]/u;
 const KANA = /[\p{sc=Hiragana}\p{sc=Katakana}]/u;
 const HANGUL = /\p{sc=Hangul}/u;
@@ -33,15 +44,9 @@ export function cjkLanguage(
 	lang?: string | null,
 ): CjkLanguage | null {
 	if (!CJK.test(text)) return null;
-	if (lang) {
-		try {
-			const { script } = new Intl.Locale(lang).maximize();
-			const declared = script && SCRIPTS[script];
-			if (declared) return declared;
-		} catch {
-			// Not a language tag: the text decides.
-		}
-	}
+	// Else, or for a tag that isn't one, the text decides.
+	const declared = lang && cjkOfLanguage(lang);
+	if (declared) return declared;
 	if (KANA.test(text)) return "ja";
 	if (HANGUL.test(text)) return "ko";
 	return "zh-Hans";

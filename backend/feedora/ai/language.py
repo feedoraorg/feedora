@@ -6,8 +6,18 @@ from feedora.ai.tasks import Language
 from feedora.core.settings import read_settings
 
 ENGLISH = Language("en", "English")
-# The interface catalogs' languages, as the prompts name them.
-INTERFACE_LANGUAGES = {"en": ENGLISH, "fr": Language("fr", "French")}
+# The interface catalogs' languages, as the prompts name them: the names the
+# AI output language's select gives them (English Intl.DisplayNames).
+INTERFACE_LANGUAGES = {
+    language.tag: language
+    for language in (
+        Language("ar", "Arabic"),
+        ENGLISH,
+        Language("fr", "French"),
+        Language("zh-Hans", "Simplified Chinese"),
+        Language("zh-Hant", "Traditional Chinese"),
+    )
+}
 
 
 def output_language(db: sqlite3.Connection, user_id: int) -> Language:

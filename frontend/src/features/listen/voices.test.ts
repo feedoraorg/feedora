@@ -1,5 +1,4 @@
 import { expect, test } from "vitest";
-import { LANGUAGES } from "../../lib/i18n";
 import {
 	appLanguages,
 	byLanguage,
@@ -40,18 +39,19 @@ test("voices are grouped by language, each sorted by name", () => {
 	]);
 });
 
-test("only the app's languages are offered: the interface ones and the output language", () => {
-	expect(appLanguages(undefined)).toEqual([...LANGUAGES]);
-	expect(appLanguages("fr")).toEqual([...LANGUAGES]);
-	expect(appLanguages("pt-BR")).toEqual([...LANGUAGES, "pt"]);
-	expect(appLanguages("zh-Hans")).toEqual([...LANGUAGES, "zh"]);
+test("only the app's languages are offered: English, the interface's and the output language", () => {
+	expect(appLanguages("en", undefined)).toEqual(["en"]);
+	expect(appLanguages("fr", "fr")).toEqual(["en", "fr"]);
+	expect(appLanguages("fr", "pt-BR")).toEqual(["en", "fr", "pt"]);
+	expect(appLanguages("zh-Hant", "zh-Hans")).toEqual(["en", "zh"]);
+	expect(appLanguages("en", "ja")).toEqual(["en", "ja"]);
 	const voices = [
 		voice("Thomas", "fr-FR"),
 		voice("Anna", "de-DE"),
 		voice("Samantha", "en-US"),
 		voice("Luciana", "pt-BR"),
 	];
-	expect([...byLanguage(voices, appLanguages("pt-BR")).keys()]).toEqual([
+	expect([...byLanguage(voices, appLanguages("fr", "pt-BR")).keys()]).toEqual([
 		"fr",
 		"en",
 		"pt",

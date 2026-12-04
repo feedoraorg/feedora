@@ -1,4 +1,6 @@
+import { cjkOfLanguage, loadCjkFonts } from "./cjkFonts";
 import {
+	directionOf,
 	interfaceLanguage,
 	LANGUAGES,
 	type Language,
@@ -12,7 +14,9 @@ export const LANGUAGE_KEY = "feedora.language";
 export function storedLanguage(): string | null {
 	try {
 		const stored = localStorage.getItem(LANGUAGE_KEY);
-		return stored && /^(auto|[a-z]{2})$/.test(stored) ? stored : null;
+		return stored && /^(auto|[a-z]{2}(-[A-Z][a-z]{3})?)$/.test(stored)
+			? stored
+			: null;
 	} catch {
 		// Storage can be blocked by the browser.
 		return null;
@@ -35,13 +39,20 @@ function keepLanguage(setting: string): boolean {
 let started: Language = "en";
 
 // Every catalog but English, which is in the initial bundle, loads on demand.
-const CATALOGS = {
+const CATALOGS: Record<
+	Exclude<Language, "en">,
+	() => Promise<{ default: Record<string, string> }>
+> = {
+	ar: () => import("../locales/ar.json"),
 	fr: () => import("../locales/fr.json"),
+	"zh-Hans": () => import("../locales/zh-Hans.json"),
+	"zh-Hant": () => import("../locales/zh-Hant.json"),
 };
 
 /** Loads the interface language this device last saw, or Automatic's
-    choice, and sets the page's `lang`: before the first render, so that it
-    shows in that language. A catalog that can't load leaves English. */
+    choice, and sets the page's `lang` and `dir`: before the first render, so
+    that it shows in that language. A catalog that can't load leaves English.
+    A Chinese, Japanese or Korean interface loads its fonts at once. */
 export async function loadLanguage() {
 	const language = interfaceLanguage(
 		storedLanguage() ?? "auto",
@@ -55,7 +66,14 @@ export async function loadLanguage() {
 			return;
 		}
 	}
-	document.documentElement.lang = language;
+	const root = document.documentElement;
+	root.lang = language;
+	root.dir = directionOf(language);
+	const cjk = cjkOfLanguage(language);
+	if (cjk) {
+		root.dataset.cjk = cjk;
+		loadCjkFonts(cjk);
+	}
 }
 
 /** Keeps the interface language `setting` on this device and, when it

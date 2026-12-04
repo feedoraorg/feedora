@@ -8,9 +8,37 @@ let messages: Record<MessageKey, string> & Record<string, string> = en;
 // The interface language, which lists and plurals follow.
 let catalogLanguage = "en";
 
-/** The interface languages: one catalog each in locales/. */
-export const LANGUAGES = ["en", "fr"] as const;
+/** The interface languages: one catalog each in locales/, by the AI output
+    language's tags (features/ai/outputLanguage.ts). */
+export const LANGUAGES = ["ar", "en", "fr", "zh-Hans", "zh-Hant"] as const;
 export type Language = (typeof LANGUAGES)[number];
+
+/** The languages written right to left. */
+const RIGHT_TO_LEFT: readonly string[] = ["ar"];
+
+/** The page's direction in `language`. */
+export function directionOf(language: string): "rtl" | "ltr" {
+	return RIGHT_TO_LEFT.includes(language) ? "rtl" : "ltr";
+}
+
+function isLanguage(code: string): code is Language {
+	return (LANGUAGES as readonly string[]).includes(code);
+}
+
+/** The catalog a browser language tag reads best: its language with its
+    likely script when a catalog has that (zh-TW and zh-HK are zh-Hant, zh
+    and zh-CN zh-Hans), else its language (pt-PT is pt). */
+function catalogOf(tag: string): Language | null {
+	let locale: Intl.Locale;
+	try {
+		locale = new Intl.Locale(tag).maximize();
+	} catch {
+		return null;
+	}
+	const scripted = `${locale.language}-${locale.script}`;
+	if (isLanguage(scripted)) return scripted;
+	return isLanguage(locale.language) ? locale.language : null;
+}
 
 /** The interface language for the setting: the chosen one, or on "auto" the
     first of the browser's languages that has a catalog, else English. */
@@ -18,12 +46,10 @@ export function interfaceLanguage(
 	setting: string,
 	browser: readonly string[],
 ): Language {
-	const isLanguage = (code: string): code is Language =>
-		(LANGUAGES as readonly string[]).includes(code);
 	if (isLanguage(setting)) return setting;
 	for (const tag of browser) {
-		const code = tag.split("-")[0]?.toLowerCase() ?? "";
-		if (isLanguage(code)) return code;
+		const code = catalogOf(tag);
+		if (code) return code;
 	}
 	return "en";
 }

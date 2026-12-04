@@ -41,6 +41,11 @@ def user_id(db):
         ),
         ({"interface_language": "en"}, Language("en", "English")),
         ({"interface_language": "fr"}, Language("fr", "French")),
+        (
+            {"interface_language": "zh-Hant"},
+            Language("zh-Hant", "Traditional Chinese"),
+        ),
+        ({"automatic_language": "ar"}, Language("ar", "Arabic")),
         # A picked language wins over the interface's.
         (
             {
@@ -125,7 +130,7 @@ def test_a_stored_language_no_longer_valid_reads_as_the_interface(run, app, asgi
     assert language == Language("fr", "French")
 
 
-@pytest.mark.parametrize("value", ["auto", "de", "FR", "fr-FR", ""])
+@pytest.mark.parametrize("value", ["auto", "eo", "FR", "fr-FR", "zh-TW", "zh", ""])
 def test_automatic_language_takes_only_a_catalog_language(run, app, asgi_get, value):
     async def body(db, headers):
         return await patch(app, asgi_get, headers, {"automatic_language": value})

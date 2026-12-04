@@ -10,3 +10,9 @@
 	stroke-linecap: round;
 	stroke-linejoin: round;
 }
+
+/* An icon that points a way (back, forward, the sidebar's side) points the
+   other way in a right-to-left interface. */
+.mirrored:dir(rtl) {
+	transform: scaleX(-1);
+}
