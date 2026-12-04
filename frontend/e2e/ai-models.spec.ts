@@ -32,7 +32,13 @@ async function open(
 	{
 		failing = false,
 		serve,
-	}: { failing?: boolean; serve?: () => Promise<unknown> } = {},
+		language = false,
+	}: {
+		failing?: boolean;
+		serve?: () => Promise<unknown>;
+		/** Language and region, where the AI output language is set. */
+		language?: boolean;
+	} = {},
 ) {
 	let settings: Settings = { ...DEFAULT_SETTINGS, ...stored };
 	const changes: Partial<Settings>[] = [];
@@ -54,19 +60,23 @@ async function open(
 	});
 	// After the status routes, which would answer in their place.
 	await serve?.();
-	await page.goto("/settings#models");
+	await page.goto(language ? "/settings#appearance" : "/settings#models");
 	// In English, or French in a French browser.
 	const section = page.getByRole("region", {
-		name: /^(AI|IA)$/,
+		name: language ? /^(Language and region|Langue et région)$/ : /^(AI|IA)$/,
 	});
-	await expect(section).toContainText(/What the AI writes|Ce que l’IA écrit/);
+	await expect(section).toContainText(
+		language
+			? /AI output language|Langue de sortie de l’IA/
+			: /What the AI writes|Ce que l’IA écrit/,
+	);
 	return { changes, section };
 }
 
 test("the output language is one of 20, or any code that names a language", async ({
 	page,
 }) => {
-	const { changes, section } = await open(page);
+	const { changes, section } = await open(page, {}, { language: true });
 	const select = section.getByRole("button", { name: /AI output language/ });
 	await expect(select).toContainText("Same as interface");
 
@@ -101,10 +111,32 @@ test("the output language is one of 20, or any code that names a language", asyn
 		});
 });
 
+test("the AI section names the output language and links to its setting", async ({
+	page,
+}) => {
+	const { section } = await open(page, {
+		ai_output_language: { tag: "fr", name: "French" },
+	});
+	const writes = section.getByRole("region", { name: "What the AI writes" });
+	await expect(writes).toContainText("AI output language");
+	await expect(writes).toContainText("French");
+	await expect(
+		writes.getByRole("button", { name: /AI output language/ }),
+	).toHaveCount(0);
+	await writes.getByRole("link", { name: "Language and region" }).click();
+	await expect(page).toHaveURL("/settings#language");
+	await expect(
+		page.getByRole("button", { name: /AI output language/ }),
+	).toContainText("French");
+	// Back returns to the AI section.
+	await page.goBack();
+	await expect(page).toHaveURL("/settings#models");
+});
+
 test("Enter that confirms an input method saves no language code", async ({
 	page,
 }) => {
-	const { changes, section } = await open(page);
+	const { changes, section } = await open(page, {}, { language: true });
 	await section.getByRole("button", { name: /AI output language/ }).click();
 	await page.getByRole("option", { name: "Other language…" }).click();
 	const code = section.getByLabel("Language code");
@@ -221,9 +253,11 @@ test("Show the model is off by default and remembered on this device", async ({
 test("a stored language outside the 20 shows as Other with its code", async ({
 	page,
 }) => {
-	const { section } = await open(page, {
-		ai_output_language: { tag: "uk", name: "Ukrainian" },
-	});
+	const { section } = await open(
+		page,
+		{ ai_output_language: { tag: "uk", name: "Ukrainian" } },
+		{ language: true },
+	);
 	await expect(
 		section.getByRole("button", { name: /AI output language/ }),
 	).toContainText("Other language…");
@@ -238,7 +272,7 @@ test("a change that fails to save shows the stored language again", async ({
 	const { section } = await open(
 		page,
 		{ ai_output_language: { tag: "uk", name: "Ukrainian" } },
-		{ failing: true },
+		{ failing: true, language: true },
 	);
 	const select = section.getByRole("button", { name: /AI output language/ });
 	await select.click();
@@ -251,7 +285,11 @@ test("a change that fails to save shows the stored language again", async ({
 test("Same as interface names the interface language it follows", async ({
 	page,
 }) => {
-	const { section } = await open(page, { interface_language: "en" });
+	const { section } = await open(
+		page,
+		{ interface_language: "en" },
+		{ language: true },
+	);
 	await expect(
 		section.getByRole("button", { name: /AI output language/ }),
 	).toContainText("Same as interface (English)");
@@ -264,9 +302,11 @@ test.describe("in a French browser", () => {
 		page,
 	}) => {
 		// As on a new install: no device has saved its choice yet.
-		const { changes, section } = await open(page, {
-			automatic_language: null,
-		});
+		const { changes, section } = await open(
+			page,
+			{ automatic_language: null },
+			{ language: true },
+		);
 		await expect(
 			section.getByRole("button", { name: /Langue de sortie de l’IA/ }),
 		).toContainText("Identique à l’interface (Français)");

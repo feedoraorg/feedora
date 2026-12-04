@@ -3,6 +3,7 @@ import type { Settings } from "../../lib/apiTypes";
 import { interfaceLanguage, t } from "../../lib/i18n";
 import { formatDate } from "../../lib/time";
 import { Select } from "../../ui/Select";
+import { OutputLanguageRow } from "../ai/OutputLanguageRow";
 import { Group, Row } from "./Rows";
 import {
 	automatic,
@@ -16,7 +17,8 @@ import styles from "./Settings.module.css";
 // A number with thousands and decimals, for the preview.
 const SAMPLE_NUMBER = 1234.5;
 
-/** Language and region: the interface language, the regional and time
+/** Language and region: the interface language, the AI output language that
+    follows it by default, the regional and time
     format, each Automatic unless chosen, the app's time zone (fixed while
     the container's TZ sets it) and a preview of the result. */
 export function LanguageSection({
@@ -55,6 +57,11 @@ export function LanguageSection({
 					/>
 				)}
 			</Row>
+			<OutputLanguageRow
+				value={settings.ai_output_language}
+				interfaceSetting={settings.interface_language}
+				onChange={(ai_output_language) => onChange({ ai_output_language })}
+			/>
 			<Row
 				label={t("settings.regionalFormat")}
 				help={t("settings.regionalFormatHelp")}
