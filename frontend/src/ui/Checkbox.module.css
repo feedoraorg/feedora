@@ -42,7 +42,10 @@
 	}
 }
 
+/* Never wider than the row: a line that doesn't wrap inside it (Pick
+   articles…' meta line) ends in "…" instead of pushing the text past the edge. */
 .label {
+	min-inline-size: 0;
 	overflow-wrap: anywhere;
 }
 

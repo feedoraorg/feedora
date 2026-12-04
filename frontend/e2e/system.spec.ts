@@ -302,12 +302,26 @@ test("the System page shows jobs, problems, the version and how long it has run"
 	// The sources are listed in Settings.
 	await expect(page.getByRole("region", { name: "Sources" })).toHaveCount(0);
 
-	// As wide as a Settings section, and as close to the header.
+	// As wide as a page's column, and as close to the header as a Settings section.
 	if (page.viewportSize()?.width === 1280) {
 		const first = page.getByRole("region", { name: "Notices" });
 		const box = await first.boundingBox();
-		expect(box?.width).toBe(720);
+		expect(box?.width).toBe(960);
 		expect(box?.y).toBe(52 + 16);
+
+		// Centered beside the sidebar on a wider window, as wide.
+		await page.setViewportSize({ width: 1920, height: 800 });
+		const main = await page.getByRole("main").evaluate((element) => {
+			const { left } = element.getBoundingClientRect();
+			return { left, right: left + element.clientWidth };
+		});
+		const wide = await first.boundingBox();
+		if (!wide) throw new Error("not laid out");
+		expect(wide.width).toBe(960);
+		expect(
+			Math.abs(wide.x - main.left - (main.right - wide.x - wide.width)),
+		).toBeLessThanOrEqual(1);
+		await page.setViewportSize({ width: 1280, height: 720 });
 	}
 
 	const jobs = page.getByRole("region", { name: "Background jobs" });

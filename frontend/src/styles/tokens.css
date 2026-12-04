@@ -87,10 +87,16 @@
 	/* Layout */
 	/* Pane widths in rem follow the browser's text size; high-DPI screens are
 	   handled by the OS scale factor (4K at 150% is 2560 CSS px wide). */
-	--sidebar-width: clamp(15rem, 12.5vw, 20rem); /* 240-320 px */
+	/* 240 px up to a 1600 px window, then growing with it (288 px at 1920)
+	   to 320 px: longer names fit on a wide screen. */
+	--sidebar-width: clamp(15rem, 15vw, 20rem);
 	--list-min: 23.75rem; /* 380 px; list and reader then share the rest 1 : 2 */
 	--bar-height: 52px;
 	--hit-target: 44px;
+	/* A page's column (Settings' sections, System, Save, Pick articles…). Its
+	   descriptions keep to --measure, so a wide column still reads at about
+	   80 characters a line; the row's border ties a control to its text. */
+	--page-width: 60rem;
 
 	/* Motion */
 	--duration-fast: 120ms;

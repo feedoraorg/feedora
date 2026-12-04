@@ -166,7 +166,12 @@
 	overscroll-behavior-y: contain;
 }
 
+/* A page's content is centered in the window beside the sidebar, as the
+   reader's article and the List layout's rows; each page caps its own width
+   (--page-width for most), not counting this padding. */
 .page > :not(.header) {
+	box-sizing: content-box;
+	margin-inline: auto;
 	padding: var(--space-4) var(--space-8);
 }
 

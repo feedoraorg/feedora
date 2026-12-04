@@ -3,7 +3,7 @@
 	/* Not the widest row's: a row's meta line doesn't wrap. */
 	grid-template-columns: minmax(0, 1fr);
 	gap: var(--space-4);
-	max-inline-size: 48rem;
+	max-inline-size: var(--page-width);
 }
 
 .choices {

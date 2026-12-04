@@ -1,11 +1,20 @@
 /* The menu beside the open section; below 768 px (PHONE in SettingsPage.tsx,
-   SIDE_BY_SIDE in app/boot.ts) one of them at a time. The page scrolls as a whole. */
+   SIDE_BY_SIDE in app/boot.ts) one of them at a time. The page scrolls as a whole.
+   The menu is navigation: it stays at the page's start, as the sidebar, and
+   the section is centered in the room beside it. */
 
 .body {
 	display: grid;
-	grid-template-columns: 14rem minmax(0, 45rem);
+	/* As wide as its longest name, in any language: no name wraps. */
+	grid-template-columns: minmax(14rem, max-content) minmax(0, 1fr);
 	gap: var(--space-8);
 	align-items: start;
+}
+
+.content {
+	inline-size: 100%;
+	max-inline-size: var(--page-width);
+	margin-inline: auto;
 }
 
 .nav {
@@ -43,6 +52,13 @@
 	font-weight: var(--weight-semibold);
 	letter-spacing: 0.04em;
 	text-transform: uppercase;
+}
+
+/* At a readable length in a wide column (tokens.css, --page-width). */
+.groupHelp,
+.help,
+.content p {
+	max-inline-size: var(--measure);
 }
 
 .groupHelp {

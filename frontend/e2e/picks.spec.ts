@@ -452,8 +452,14 @@ test("Pick articles… fits a phone's width whatever a row's source is called", 
 	await page.goto("/digests/pick");
 	const tick = page.getByRole("checkbox", { name: "Article 1" });
 	await expect(tick).toBeAttached();
-	const right = await page
+	// The row, and the title and the meta line in it, which once ran past
+	// the row's edge and were cut off.
+	const rights = await page
 		.getByText("Article 1", { exact: true })
-		.evaluate((title) => title.closest("li")?.getBoundingClientRect().right);
-	expect(right).toBeLessThanOrEqual(412);
+		.evaluate((title) =>
+			[title.closest("li"), title, title.nextElementSibling].map(
+				(element) => element?.getBoundingClientRect().right,
+			),
+		);
+	for (const right of rights) expect(right).toBeLessThanOrEqual(412);
 });

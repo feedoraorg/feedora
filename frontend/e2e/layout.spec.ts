@@ -134,6 +134,26 @@ test("the sidebar shows the counts and the sources' states", async ({
 	await expect(page).toHaveTitle("(12) Stream · Feedora");
 });
 
+test("the sidebar grows with a wide window, from 240 to 320 px", async ({
+	page,
+	isMobile,
+}) => {
+	test.skip(isMobile, "a wide window");
+	const main = page.getByRole("main");
+	await open(page);
+	for (const [width, sidebarWidth] of [
+		[1280, 240],
+		[1600, 240],
+		[1920, 288],
+		[2560, 320],
+	] as const) {
+		await page.setViewportSize({ width, height: 800 });
+		await expect
+			.poll(async () => (await main.boundingBox())?.x)
+			.toBe(sidebarWidth);
+	}
+});
+
 test("the sidebar starts with the logo: the app's icon and its name", async ({
 	page,
 }) => {

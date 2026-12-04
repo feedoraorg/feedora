@@ -1,12 +1,16 @@
-/* As wide as a settings section, not counting the page's padding, and as
-   close to the header as a section's title. */
+/* As wide as a settings section, and as close to the header as a section's
+   title. */
 .body {
-	box-sizing: content-box;
-	max-inline-size: 45rem;
+	max-inline-size: var(--page-width);
 
 	& > :first-child {
 		margin-block-start: 0;
 	}
+}
+
+/* At a readable length in a wide column (tokens.css, --page-width). */
+.body p {
+	max-inline-size: var(--measure);
 }
 
 .failed {

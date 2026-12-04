@@ -122,6 +122,40 @@ test("a wide screen shows the menu beside the first section", async ({
 	await expect(page).not.toHaveURL(/\/settings/);
 });
 
+test("a wide window keeps the menu at the start and centers the section beside it", async ({
+	page,
+	isMobile,
+}) => {
+	test.skip(isMobile, "a wide window");
+	await page.setViewportSize({ width: 1920, height: 1000 });
+	await open(page, "/settings");
+	const main = await page.getByRole("main").evaluate((element) => {
+		const box = element.getBoundingClientRect();
+		return { left: box.left, right: box.left + element.clientWidth };
+	});
+	const nav = await menu(page).boundingBox();
+	const content = await section(page, "Reading").boundingBox();
+	if (!nav || !content) throw new Error("not laid out");
+	// The menu where it is on a laptop, after the page's padding.
+	expect(nav.x - main.left).toBe(32);
+	// As much room on each side of the section, no wider than on a laptop.
+	const before = content.x - (nav.x + nav.width);
+	const after = main.right - (content.x + content.width);
+	expect(Math.abs(before - after)).toBeLessThanOrEqual(1);
+	expect(before).toBeGreaterThan(200);
+	expect(content.width).toBe(960);
+	// The menu is as wide as its longest name: each one fits on one line.
+	const heights = await menu(page)
+		.getByRole("link")
+		.evaluateAll((links) => links.map((link) => link.clientHeight));
+	expect(new Set(heights).size).toBe(1);
+	// Its descriptions keep to about 80 characters a line.
+	const help = await section(page, "Reading")
+		.getByText(/How long you read/)
+		.boundingBox();
+	expect(help?.width).toBeLessThan(620);
+});
+
 test("a phone shows the menu, then the section in its place", async ({
 	page,
 }) => {
