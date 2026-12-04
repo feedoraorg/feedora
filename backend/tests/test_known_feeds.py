@@ -1,6 +1,6 @@
 import pytest
 
-from feedora.sources.known_feeds import NONE, Known, known_feeds
+from feedora.sources.known_feeds import NO_FEEDS, NONE, Known, known_feeds
 
 REPO = Known(
     (
@@ -116,7 +116,22 @@ def test_a_discourse_category_with_its_id_has_its_own_feed():
         "https://store.steampowered.com/app/dota",
         "https://example.com/app/570",
         "https://example.com/c/",
+        "https://example.com/r/python",
     ],
 )
 def test_addresses_outside_the_rules_have_no_known_feed(url):
     assert known_feeds(url) == NONE
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://www.reddit.com/r/python/",
+        "https://old.reddit.com/r/selfhosted/new/",
+        "https://reddit.com/user/spez",
+        "https://www.reddit.com/",
+    ],
+)
+def test_reddit_keeps_no_feed_to_guess(url):
+    """Its feeds ended on 13 November 2026."""
+    assert known_feeds(url) == NO_FEEDS

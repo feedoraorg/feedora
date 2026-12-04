@@ -47,6 +47,7 @@ from feedora.sources.kinds import (
     NoFeedFound,
     NotAFeed,
     Polled,
+    SourceBusy,
     SourceRefused,
     SourceUnreachable,
     UnsupportedUrl,
@@ -146,16 +147,37 @@ class Rss:
         self, fetcher: Fetcher, url: str, skip: str | None = None
     ) -> Feed | list[FeedLink] | None:
         """The feeds at the known addresses of `url`, else the first feed at its
-        guessed ones, `skip` not asked."""
+        guessed ones, `skip` not asked. A 429 ends the guessing: the site asks
+        for fewer requests, and the next guesses would be refused too."""
+        try:
+            return await self._guesses_tried(fetcher, url, skip)
+        except SourceBusy:
+            return None
+
+    async def _guesses_tried(
+        self, fetcher: Fetcher, url: str, skip: str | None
+    ) -> Feed | list[FeedLink] | None:
         known = known_feeds(url)
+        if known.none_guessed:
+            return None
+        busy = False
         if known.every:
-            found = [
-                f for u in known.urls if (f := await self._feed_or_none(fetcher, u))
-            ]
+            found = []
+            for address in known.urls:
+                try:
+                    feed = await self._feed_or_none(fetcher, address)
+                except SourceBusy:
+                    # The feeds found are kept; no guess follows.
+                    busy = True
+                    break
+                if feed:
+                    found.append(feed)
             if len(found) > 1:
                 return [FeedLink(feed.url, feed.title) for feed in found]
             if found:
                 return found[0]
+            if busy:
+                return None
         first = () if known.every else known.urls
         for guess in dict.fromkeys([*first, *_guesses(url)]):
             if guess != skip and (feed := await self._feed_or_none(fetcher, guess)):
@@ -163,8 +185,11 @@ class Rss:
         return None
 
     async def _feed_or_none(self, fetcher: Fetcher, url: str) -> Feed | None:
+        """The feed at `url`, None for anything else but a 429 (SourceBusy)."""
         try:
             return await self.feed_at(fetcher, url)
+        except SourceBusy:
+            raise
         except (SourceUnreachable, NotAFeed):
             return None
 
@@ -227,6 +252,8 @@ async def _get(fetcher: Fetcher, url: str) -> Fetched:
         raise SourceUnreachable(f"Could not fetch {mask_url(url)}: {error}") from error
     if fetched.status in REFUSED:
         raise SourceRefused(f"{mask_url(url)} doesn't allow feed readers")
+    if fetched.status == 429:
+        raise SourceBusy(f"{mask_url(url)} answered 429")
     if not 200 <= fetched.status < 300:
         raise SourceUnreachable(f"{mask_url(url)} answered {fetched.status}")
     return fetched

@@ -77,6 +77,10 @@ class SourceRefused(SourceUnreachable):
     """The site refuses feed readers: it answered 403 to every identity tried."""
 
 
+class SourceBusy(SourceUnreachable):
+    """The site answered 429: it takes no more requests from Feedora for now."""
+
+
 class SiteTurnedOff(SourceError):
     """A URL of a site this version turned off; the message names the site."""
 

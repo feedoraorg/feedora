@@ -216,6 +216,9 @@ def test_entries_without_a_usable_id_are_skipped_and_ids_kept_once():
                 "a",
                 {"id": "x" * 501},
                 {"id": "a", "context_length": True, "pricing": {"prompt": "nan"}},
+                # OpenRouter's Batch API variant answers later: never offered.
+                {"id": "a:batch"},
+                {"id": "openai/gpt-5-nano:BATCH"},
             ]
         }
     ).encode()
@@ -637,3 +640,21 @@ def test_a_model_listed_as_reasoning_is_kept_so(parameters, reasoning):
     entry = {"id": "m", "supported_parameters": parameters}
     (model,) = listing(answering(json.dumps({"data": [entry]}).encode()))
     assert model.reasoning is reasoning
+
+
+@pytest.mark.parametrize(
+    ("reasoning", "thinks"),
+    [
+        # Gemini 2.5 Flash-Lite and Claude Haiku think only when asked.
+        ({"mandatory": False, "default_enabled": False}, False),
+        ({"mandatory": False, "default_enabled": True}, True),
+        ({"mandatory": False}, True),
+        ({"mandatory": True, "default_enabled": False}, True),
+        (None, True),
+        ("off", True),
+    ],
+)
+def test_a_reasoning_model_off_by_default_is_read_as_not_thinking(reasoning, thinks):
+    entry = {"id": "m", "supported_parameters": ["reasoning"], "reasoning": reasoning}
+    (model,) = listing(answering(json.dumps({"data": [entry]}).encode()))
+    assert model.reasoning is thinks

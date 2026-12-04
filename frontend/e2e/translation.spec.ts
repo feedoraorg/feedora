@@ -294,3 +294,24 @@ test("a failed translation keeps the stored one, and Show original moves focus t
 	await expect(title).toHaveText(ITEM.title);
 	await expect(title).toBeFocused();
 });
+
+test("a translation without a Text generation model links to the settings, with no Retry", async ({
+	page,
+}) => {
+	const failed = `event: error\ndata: ${JSON.stringify({ code: "ai_not_configured", detail: "Set up Text generation in Settings first." })}\n\n`;
+	await serve(page, ITEM, failed);
+	await page.goto("/item/1");
+	const article = reader(page);
+	await menu(page, "Translate to French");
+	const alert = article.getByRole("alert");
+	await expect(alert).toContainText(
+		"Set up Text generation in Settings first.",
+	);
+	await expect(
+		alert.getByRole("link", { name: "AI providers" }),
+	).toHaveAttribute("href", "/settings#providers");
+	await expect(
+		alert.getByRole("link", { name: "AI models & usage" }),
+	).toBeVisible();
+	await expect(alert.getByRole("button", { name: "Retry" })).toHaveCount(0);
+});

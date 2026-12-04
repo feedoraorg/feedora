@@ -2,6 +2,7 @@ import { useLocale } from "react-aria-components";
 import type { ArticleTranslation, Item } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
 import { Button, PlainButton } from "../../ui/Button";
+import { SetupLinks } from "../summary/SummaryCard";
 import { languageName, sizeLabel } from "../summary/summary";
 import styles from "./Translation.module.css";
 import type { Target, useTranslate } from "./useTranslate";
@@ -64,7 +65,8 @@ export function TranslationLine({
 		return (
 			<p role="alert" className={styles.line}>
 				{run.error.message}
-				{target && (
+				<SetupLinks code={run.error.code} />
+				{target && !needsSetup(run.error.code) && (
 					<>
 						{" · "}
 						{action(t("summary.retry"), () => translate.start(target))}
@@ -106,6 +108,11 @@ export function TranslationLine({
 		);
 	}
 	return null;
+}
+
+/** A failure only a setting fixes: Retry would fail again. */
+function needsSetup(code: string): boolean {
+	return code === "ai_not_configured";
 }
 
 /** The target that translates into `tag` again, with the English name the

@@ -77,6 +77,9 @@ MAX_MODEL_ID_LENGTH = 500
 # models list tens of voices).
 MAX_OUTPUTS = 10
 MAX_VOICES = 200
+# OpenRouter's variant for its Batch API, whose answers come later: no task of
+# Feedora's can wait for them, so it isn't offered.
+BATCH_VARIANT = ":batch"
 # The parameters a model takes, read for `reasoning` (OpenRouter lists 10 to 30).
 MAX_PARAMETERS = 100
 MAX_NAME_LENGTH = 100
@@ -163,8 +166,9 @@ class ModelInfo:
     outputs: tuple[str, ...] | None = None
     # The voices of a speech model, when the provider lists them.
     voices: tuple[str, ...] = ()
-    # A reasoning model, which thinks before it answers (OpenRouter lists
-    # `reasoning` in its `supported_parameters`).
+    # A reasoning model, which thinks before it answers unless told not to
+    # (OpenRouter lists `reasoning` in its `supported_parameters`, and its
+    # `reasoning` entry doesn't say thinking is off by default).
     reasoning: bool = False
 
 
@@ -831,6 +835,8 @@ def _model(entry: Any) -> ModelInfo | None:
     model_id = model_id.strip()
     if not model_id or len(model_id) > MAX_MODEL_ID_LENGTH:
         return None
+    if model_id.lower().endswith(BATCH_VARIANT):
+        return None
     # OpenRouter's pricing holds USD per token, as strings.
     pricing = entry.get("pricing")
     pricing = pricing if isinstance(pricing, dict) else {}
@@ -847,9 +853,21 @@ def _model(entry: Any) -> ModelInfo | None:
         price_out=_price(pricing.get("completion")),
         outputs=outputs or None,
         voices=_names(entry.get("supported_voices"), MAX_VOICES),
-        reasoning="reasoning"
-        in _names(entry.get("supported_parameters"), MAX_PARAMETERS, lower=True),
+        reasoning=_thinks(entry),
     )
+
+
+def _thinks(entry: dict) -> bool:
+    """Whether the model thinks when a call doesn't say: it takes `reasoning`,
+    and OpenRouter's `reasoning` entry doesn't say it is off by default (Gemini
+    2.5 Flash-Lite, Claude Haiku), unless it can't be turned off."""
+    parameters = _names(entry.get("supported_parameters"), MAX_PARAMETERS, lower=True)
+    if "reasoning" not in parameters:
+        return False
+    listed = entry.get("reasoning")
+    if not isinstance(listed, dict) or listed.get("mandatory") is True:
+        return True
+    return listed.get("default_enabled") is not False
 
 
 def _names(value: Any, cap: int, lower: bool = False) -> tuple[str, ...]:

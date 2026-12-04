@@ -16,6 +16,13 @@ _GITHUB = ("github.com", "www.github.com")
 _ARXIV = ("arxiv.org", "www.arxiv.org", "export.arxiv.org")
 _MEDIUM = ("medium.com", "www.medium.com")
 _STEAM = ("store.steampowered.com",)
+_REDDIT = (
+    "reddit.com",
+    "www.reddit.com",
+    "old.reddit.com",
+    "new.reddit.com",
+    "np.reddit.com",
+)
 # A GitHub user, organization or repository name: ASCII letters, digits, `-`,
 # `_` and `.`.
 _NAME = r"[A-Za-z0-9_.-]{1,100}"
@@ -44,9 +51,12 @@ class Known:
     # Every one of them that parses is offered to pick from: they are
     # different feeds of one page, not one feed's possible addresses.
     every: bool = False
+    # The site keeps no feed anywhere: no path is guessed.
+    none_guessed: bool = False
 
 
 NONE = Known(())
+NO_FEEDS = Known((), none_guessed=True)
 
 
 def known_feeds(url: str) -> Known:
@@ -60,6 +70,10 @@ def known_feeds(url: str) -> Known:
     base = f"{parts.scheme}://{parts.netloc}"
     if host in _GITHUB:
         return _github(path)
+    if host in _REDDIT:
+        # Reddit's feeds ended on 13 November 2026, and it answers each
+        # guessed path with a refusal, soon a 429.
+        return NO_FEEDS
     if host in _ARXIV and (category := _ARXIV_LIST.fullmatch(path)):
         return Known((f"https://rss.arxiv.org/rss/{category[1]}",))
     if host in _MEDIUM and (tag := _MEDIUM_TAG.fullmatch(path)):

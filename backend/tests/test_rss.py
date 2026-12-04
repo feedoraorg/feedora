@@ -1135,6 +1135,52 @@ def test_a_refused_page_still_leads_to_its_known_feeds():
     assert found.url == f"{user}.atom"
 
 
+def test_a_refused_reddit_page_asks_no_guessed_feed():
+    """Reddit keeps no feeds, and answers guesses with 429s."""
+    listing = "https://www.reddit.com/r/python/top/?t=week"
+    site = Site({listing: httpx2.Response(403)})
+
+    with pytest.raises(SourceRefused):
+        discover(site, listing)
+
+    assert set(site.asked) == {listing}
+
+
+def test_a_429_ends_the_guessing():
+    """A site that asks for fewer requests would refuse the next guesses too."""
+    page_url = "https://busy.example.com/news"
+    site = Site(
+        {
+            page_url: httpx2.Response(403),
+            f"{page_url}/feed": httpx2.Response(429),
+        }
+    )
+
+    with pytest.raises(SourceRefused):
+        discover(site, page_url)
+
+    assert set(site.asked) == {page_url, f"{page_url}/feed"}
+
+
+def test_a_429_keeps_the_known_feeds_already_found():
+    repo = "https://github.com/astral-sh/uv"
+    site = Site(
+        {
+            repo: httpx2.Response(200, headers=HTML, content=page("")),
+            f"{repo}/releases.atom": httpx2.Response(
+                200, headers=ATOM, content=feed_file("atom.xml")
+            ),
+            f"{repo}/tags.atom": httpx2.Response(429),
+        }
+    )
+
+    found = discover(site, repo)
+
+    assert isinstance(found, Feed)
+    assert found.url == f"{repo}/releases.atom"
+    assert f"{repo}/commits.atom" not in site.asked
+
+
 def test_a_wrong_feed_link_falls_back_to_the_known_address():
     """arXiv's archive pages link `/rss/`, which is no feed."""
     archive = "https://arxiv.org/archive/astro-ph"
