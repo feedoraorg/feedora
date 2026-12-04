@@ -8,7 +8,7 @@ import {
 } from "react";
 import { useLocale } from "react-aria-components";
 import type { ArticleSummary, DiscussionSummary } from "../../lib/apiTypes";
-import { t } from "../../lib/i18n";
+import { sentences, t } from "../../lib/i18n";
 import { Button, PlainButton } from "../../ui/Button";
 import { IconButton } from "../../ui/IconButton";
 import {
@@ -395,10 +395,12 @@ function Progress({
 	return (
 		<>
 			<span className={styles.pulse} aria-hidden="true" />
-			{isFetching
-				? t("discussion.fetching")
-				: t(kind === "article" ? "summary.writing" : "discussion.writing")}
-			{isSlow && !hasText && ` ${t("summary.slow")}`}
+			{sentences(
+				isFetching
+					? t("discussion.fetching")
+					: t(kind === "article" ? "summary.writing" : "discussion.writing"),
+				isSlow && !hasText && t("summary.slow"),
+			)}
 		</>
 	);
 }

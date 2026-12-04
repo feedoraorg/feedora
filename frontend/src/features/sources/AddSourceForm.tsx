@@ -16,7 +16,7 @@ import type {
 	Source,
 	SourcePreview,
 } from "../../lib/apiTypes";
-import { t } from "../../lib/i18n";
+import { sentences, t } from "../../lib/i18n";
 import { Button } from "../../ui/Button";
 import { DialogActions } from "../../ui/Dialog";
 import { Link } from "../../ui/Link";
@@ -335,8 +335,7 @@ export function AddSourceForm({
 	const running = (step: Step, doing: string) =>
 		pending === step ? (
 			<p className={styles.meta}>
-				{doing}
-				{isSlow && ` ${t("addSource.slow")}`}
+				{sentences(doing, isSlow && t("addSource.slow"))}
 				{step === "previewing" && (
 					<>
 						{" "}

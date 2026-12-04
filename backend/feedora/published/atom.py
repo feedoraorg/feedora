@@ -49,8 +49,9 @@ class Entry:
 @dataclass(frozen=True)
 class Feed:
     id: int
-    # Its topic's, saved search's or source's name, or None for Starred.
-    name: str | None
+    # Its list's name: the topic's, saved search's, source's or category's, or
+    # Starred's in the feed's language.
+    name: str
     # The list's path in the app.
     path: str
     created_at: str
@@ -129,7 +130,43 @@ def _read(db: sqlite3.Connection, token: str) -> Feed | None:
         author, summary = extras.get(item.id, (None, None))
         tldr = SUMMARY.parse(summary).tldr if summary else None
         entries.append(Entry(item, author, tldr))
-    return Feed(feed_id, name, path, created_at, entries)
+    return Feed(feed_id, name or starred_name(language), path, created_at, entries)
+
+
+# Starred's name in the interface's catalogs, for its feed's title in the
+# feed's language, the AI output language.
+STARRED = {
+    "ar": "المفضلة",
+    "cs": "Oblíbené",
+    "de": "Favoriten",
+    "en": "Starred",
+    "es": "Favoritos",
+    "fr": "Favoris",
+    "hi": "पसंदीदा",
+    "id": "Favorit",
+    "it": "Preferiti",
+    "ja": "お気に入り",
+    "ko": "즐겨찾기",
+    "nl": "Favorieten",
+    "pl": "Ulubione",
+    "pt": "Favoritos",
+    "ru": "Избранное",
+    "sv": "Favoriter",
+    "tr": "Favoriler",
+    "vi": "Yêu thích",
+    "zh-Hans": "收藏",
+    "zh-Hant": "收藏",
+}
+_TRADITIONAL = {"Hant", "TW", "HK", "MO"}
+
+
+def starred_name(tag: str) -> str:
+    """Starred in the language `tag` names, by its primary language (and
+    script, for Chinese: `zh-TW` is Traditional), else in English."""
+    language, *rest = tag.split("-")
+    if language == "zh":
+        language = "zh-Hant" if _TRADITIONAL.intersection(rest) else "zh-Hans"
+    return STARRED.get(language, STARRED["en"])
 
 
 def document(feed: Feed, base: str, host: str, self_url: str) -> bytes:
@@ -140,7 +177,7 @@ def document(feed: Feed, base: str, host: str, self_url: str) -> bytes:
     # With its creation time: a feed turned off and on again may get the id
     # of another that was deleted.
     _text(root, "id", f"tag:{host},{TAG_YEAR}:feed/{feed.id}/{feed.created_at}")
-    _text(root, "title", f"{feed.name or 'Starred'} · Feedora")
+    _text(root, "title", f"{feed.name} · Feedora")
     dates = [_date(entry.row) for entry in feed.entries]
     _text(root, "updated", max(dates, default=feed.created_at))
     ET.SubElement(root, "link", rel="self", href=self_url)

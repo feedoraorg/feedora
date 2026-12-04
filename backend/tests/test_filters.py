@@ -253,7 +253,7 @@ def test_a_rule_is_added_with_its_parameters_normalized(run, app, asgi_get):
         ),
         (
             {"kind": "title_pattern", "params": {"terms": ["/^ask hn:/i"]}},
-            "invalid_pattern",
+            "pattern_flags",
             "/^ask hn:/i: write it without flags after the last /;"
             " matching already ignores case",
         ),
@@ -292,6 +292,8 @@ def test_a_rule_that_isnt_valid_is_refused(run, app, asgi_get, rule, code, detai
     assert (status, problem["code"]) == (422, code)
     if detail:
         assert problem["detail"] == detail
+    # The interface's message is general: `said` names what is wrong.
+    assert problem["said"]
     assert rules == []
 
 

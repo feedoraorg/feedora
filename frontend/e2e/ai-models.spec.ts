@@ -1039,9 +1039,12 @@ test("the usage table says when it can't load, with a retry", async ({
 	);
 	const group = section.getByRole("region", { name: "Usage" });
 	// After the query's 3 retries, about 7 seconds.
-	await expect(group).toContainText("Couldn't load the usage: Internal error", {
-		timeout: 15_000,
-	});
+	await expect(group).toContainText(
+		"Couldn't load the usage: Feedora failed to handle this. Try again.",
+		{
+			timeout: 15_000,
+		},
+	);
 	failing = false;
 	await group.getByRole("button", { name: "Try again" }).click();
 	await expect(

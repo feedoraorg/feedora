@@ -58,6 +58,9 @@ RESPONSES: dict[int | str, dict[str, Any]] = {
         "content": {MEDIA_TYPE: {"schema": ProblemDetails.model_json_schema()}},
     }
 }
+# A request the API refuses by its rules. The frontend's message for it is
+# general, so `said` gives the English detail: the fields and rules broken.
+VALIDATION = "validation_error"
 # Statuses that never carry a body.
 NO_BODY = (204, 304)
 
@@ -77,7 +80,7 @@ def _handle(exc: Exception, error_headers: Mapping[str, str]) -> Response:
     headers = said = None
     if isinstance(exc, Problem):
         status, code, detail, headers = exc.status, exc.code, exc.detail, exc.headers
-        said = exc.said
+        said = exc.said or (detail if code == VALIDATION else None)
     elif isinstance(exc, HTTPException):
         status, headers = exc.status_code, exc.headers
         if status in NO_BODY:
@@ -86,11 +89,12 @@ def _handle(exc: Exception, error_headers: Mapping[str, str]) -> Response:
         code = _title(status).lower().replace(" ", "_")
         detail = exc.detail if isinstance(exc.detail, str) else _title(status)
     elif isinstance(exc, RequestValidationError):
-        status, code = 422, "validation_error"
+        status, code = 422, VALIDATION
         detail = "; ".join(
             f"{'.'.join(map(str, error['loc']))}: {error['msg']}"
             for error in exc.errors()
         )
+        said = detail
     else:
         # Starlette still raises it after this answer, so it is logged.
         status, code, headers = 500, "internal_error", error_headers

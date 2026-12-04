@@ -10,7 +10,7 @@ import {
 import { useLocale } from "react-aria-components";
 import { api } from "../../lib/api";
 import type { Source, SourceChange, SourceStats } from "../../lib/apiTypes";
-import { t } from "../../lib/i18n";
+import { sentences, t } from "../../lib/i18n";
 import { formatDay } from "../../lib/time";
 import { Button } from "../../ui/Button";
 import { Dialog, DialogActions } from "../../ui/Dialog";
@@ -343,11 +343,13 @@ function SourceDetails({
 						</Button>
 						{rules && (
 							<span className={styles.help}>
-								{t("sourceDetails.rules", {
-									model: rules.model,
-									date: formatDay(rules.written_at, timeZone, locale),
-								})}
-								{rules.finds_fewer && ` ${t("sourceDetails.findsFewer")}`}
+								{sentences(
+									t("sourceDetails.rules", {
+										model: rules.model,
+										date: formatDay(rules.written_at, timeZone, locale),
+									}),
+									rules.finds_fewer && t("sourceDetails.findsFewer"),
+								)}
 							</span>
 						)}
 					</div>

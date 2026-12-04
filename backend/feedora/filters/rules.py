@@ -123,14 +123,20 @@ def checked(params: Params) -> Params:
                 if _FLAGGED.fullmatch(term):
                     raise Problem(
                         422,
-                        "invalid_pattern",
+                        "pattern_flags",
                         f"{term}: write it without flags after the last /;"
                         " matching already ignores case",
+                        said=term,
                     )
                 try:
                     term_pattern(term)
                 except regex.error as error:
-                    raise Problem(422, "invalid_pattern", f"{term}: {error}") from error
+                    raise Problem(
+                        422,
+                        "invalid_pattern",
+                        f"{term}: {error}",
+                        said=f"{term}: {error}",
+                    ) from error
             return TitlePattern(terms=terms)
         case Domains(domains=domains):
             return Domains(domains=_unique(map(domain_of, domains)))
@@ -146,7 +152,7 @@ def domain_of(text: str) -> str:
     except ValueError:
         host = ""
     if not _HOST.fullmatch(host):
-        raise Problem(422, "invalid_domain", f"{text}: not a domain")
+        raise Problem(422, "invalid_domain", f"{text}: not a domain", said=text)
     return host
 
 

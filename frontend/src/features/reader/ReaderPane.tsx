@@ -19,7 +19,7 @@ import { type ListRoute, routeUrl, useBackClosable } from "../../app/router";
 import { api, retryServerErrors } from "../../lib/api";
 import type { ArticleTranslation, Item } from "../../lib/apiTypes";
 import { useCjkFont } from "../../lib/cjkFonts";
-import { t } from "../../lib/i18n";
+import { listOf, t } from "../../lib/i18n";
 import { whenIdle } from "../../lib/idle";
 import { useMediaQuery } from "../../lib/media";
 import { sendReadingTime, startReadingTimer } from "../../lib/readingTimer";
@@ -430,7 +430,7 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 							{others.length > 0 && (
 								<span>
 									{t("reader.alsoOn", {
-										sources: others.map(nameOf).join(", "),
+										sources: listOf(others.map(nameOf)),
 									})}
 								</span>
 							)}

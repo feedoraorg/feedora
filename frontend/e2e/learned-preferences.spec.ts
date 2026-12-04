@@ -67,7 +67,9 @@ test("Reset learned preferences shows a failure in the dialog", async ({
 	await serveReset(page, 500);
 	const dialog = await openDialog(page);
 	await dialog.getByRole("button", { name: "Reset", exact: true }).click();
-	await expect(dialog.getByText("Internal error")).toBeVisible();
+	await expect(
+		dialog.getByText("Feedora failed to handle this. Try again."),
+	).toBeVisible();
 	await expect(page.getByText("Learned preferences reset")).toHaveCount(0);
 	await expect(
 		dialog.getByRole("button", { name: "Reset", exact: true }),

@@ -87,9 +87,10 @@ export function shortcutOf(event: KeyboardEvent): ShortcutId | null {
 	);
 }
 
-/** How a key shows in the help and tooltips: `Shift+A`, `Esc`. */
+/** How a key shows in the help and tooltips: `Shift+A`, `Esc`, `Enter`. */
 export function keyName(key: string): string {
 	if (key === "Escape") return t("keys.escape");
+	if (key === "Enter") return t("keys.enter");
 	if (/^[A-Z]$/.test(key)) return t("keys.shift", { key });
 	return key;
 }

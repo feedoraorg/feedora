@@ -7,7 +7,9 @@ import {
 	formatLocale,
 	hasMessage,
 	interfaceLanguage,
+	listOf,
 	plural,
+	sentences,
 	setCatalog,
 	t,
 } from "./i18n";
@@ -142,4 +144,31 @@ test("a catalog writes the interface in its language, with its plural rules", ()
 		setCatalog("en", {});
 	}
 	expect(plural("system.articles", 0)).toBe("0 articles");
+});
+
+test("sentences joins as the interface language does, leaving out empty ones", () => {
+	expect(sentences("Writing…", false, "It's slow.")).toBe(
+		"Writing… It's slow.",
+	);
+	expect(sentences("Alone.", null)).toBe("Alone.");
+	expect(sentences()).toBe("");
+	try {
+		setCatalog("ja", { "sentences.join": "{first}{next}" });
+		expect(sentences("書いています。", "時間がかかっています。")).toBe(
+			"書いています。時間がかかっています。",
+		);
+	} finally {
+		setCatalog("en", {});
+	}
+});
+
+test("listOf lists names as the interface language does", () => {
+	expect(listOf(["A"])).toBe("A");
+	expect(listOf(["A", "B", "C"])).toBe("A, B, and C");
+	try {
+		setCatalog("fr", fr);
+		expect(listOf(["A", "B", "C"])).toBe("A, B et C");
+	} finally {
+		setCatalog("en", {});
+	}
 });

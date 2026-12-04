@@ -1,6 +1,6 @@
 import { apiUrl, takeEarly } from "../app/boot";
 import type { paths } from "./apiTypes";
-import { hasMessage, t } from "./i18n";
+import { hasMessage, sentences, t } from "./i18n";
 
 type Method = "get" | "put" | "post" | "delete" | "patch";
 type Operation<P extends keyof paths, M> = paths[P][M & keyof paths[P]];
@@ -123,7 +123,7 @@ export function problemMessage(
 			? detail
 			: t("error.unknown");
 	return typeof said === "string" && said
-		? `${message} ${t("error.said", { said })}`
+		? sentences(message, t("error.said", { said }))
 		: message;
 }
 

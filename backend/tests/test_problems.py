@@ -108,6 +108,8 @@ def test_validation_errors_are_problems_naming_each_field(get):
         "Unprocessable Content",
     )
     assert body["detail"].startswith("query.limit: ")
+    # The interface's message is general, and quotes the detail.
+    assert body["said"] == body["detail"]
 
 
 def test_the_problem_response_documents_its_fields(app):

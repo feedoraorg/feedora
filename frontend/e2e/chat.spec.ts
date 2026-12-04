@@ -116,7 +116,7 @@ async function serve(
 				return route.fulfill({
 					status: 500,
 					contentType: "application/problem+json",
-					json: { code: "internal_error", detail: "Not cleared." },
+					json: { code: "internal_error", detail: "Internal error" },
 				});
 			}
 			return route.fulfill({ status: 204 });
@@ -585,7 +585,9 @@ test("Clear deletes the conversation once confirmed", async ({ page }) => {
 	await expect(confirm).toContainText("deleted for good");
 	await confirm.getByRole("button", { name: "Clear" }).click();
 	// A failure says so in the dialog, which stays open.
-	await expect(confirm.getByRole("alert")).toContainText("Not cleared.");
+	await expect(confirm.getByRole("alert")).toContainText(
+		"Feedora failed to handle this.",
+	);
 	await expect(drawer.getByText("Quoi de neuf ?")).toBeVisible();
 	await confirm.getByRole("button", { name: "Clear" }).click();
 	await expect(confirm).toBeHidden();

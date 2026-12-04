@@ -66,11 +66,11 @@ test("maps a known problem code to its UI string", async () => {
 });
 
 test("falls back to the detail for a code without a UI string", async () => {
-	const problem = { code: "validation_error", detail: "query.limit: too big" };
+	const problem = { code: "a_new_code", detail: "Something new failed." };
 	reply(Response.json(problem, { status: 422, headers: PROBLEM }));
 	const error = await failure(api("get", "/api/status"));
-	expect([error.status, error.code]).toEqual([422, "validation_error"]);
-	expect(error.message).toBe("query.limit: too big");
+	expect([error.status, error.code]).toEqual([422, "a_new_code"]);
+	expect(error.message).toBe("Something new failed.");
 });
 
 test("quotes another service's own words after the message", async () => {

@@ -10,6 +10,7 @@ from feedora.app import create_app
 from feedora.auth.accounts import create_account
 from feedora.core.config import load_config
 from feedora.core.db import transaction
+from feedora.published.atom import starred_name
 
 A = "{http://www.w3.org/2005/Atom}"
 
@@ -529,3 +530,37 @@ def test_without_a_public_url_addresses_are_relative(
     }
     # The id names the request's Host, as it did before: it never changes.
     assert feed_id.startswith("tag:feedora.example.com,2026:feed/")
+
+
+def test_starred_feed_is_named_in_its_language(run, asgi_get, app):
+    async def body(db, headers):
+        language = {"tag": "zh-TW", "name": "Chinese (Taiwan)"}
+        status, _ = await send(
+            app,
+            asgi_get,
+            headers,
+            "PATCH",
+            "/api/settings",
+            {"ai_output_language": language},
+        )
+        assert status == 200
+        feed = await publish(app, asgi_get, headers, view="starred")
+        root = ET.fromstring((await fetch(app, asgi_get, feed["url"])).body)
+        assert root.findtext(f"{A}title") == "收藏 · Feedora"
+
+    run(body)
+
+
+@pytest.mark.parametrize(
+    ("tag", "name"),
+    [
+        ("fr", "Favoris"),
+        ("pt-BR", "Favoritos"),
+        ("zh", "收藏"),
+        ("zh-Hant-HK", "收藏"),
+        ("ja", "お気に入り"),
+        ("eo", "Starred"),
+    ],
+)
+def test_starred_is_named_by_the_primary_language(tag, name):
+    assert starred_name(tag) == name

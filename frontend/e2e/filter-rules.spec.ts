@@ -120,6 +120,7 @@ async function serveRules(
 					json: {
 						code: "invalid_pattern",
 						detail: "/[a-/: unterminated character set at position 3",
+						said: "/[a-/: unterminated character set at position 3",
 					},
 				});
 			}
@@ -211,7 +212,9 @@ test("a refused change goes back and is reported", async ({ page }) => {
 	const days = old.getByRole("textbox", { name: "Days" });
 	await days.fill("30");
 	await days.press("Enter");
-	await expect(old.getByText("Internal error")).toBeVisible();
+	await expect(
+		old.getByText("Feedora failed to handle this. Try again."),
+	).toBeVisible();
 	await expect(days).toHaveValue("30");
 });
 

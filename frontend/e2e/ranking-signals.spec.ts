@@ -97,7 +97,9 @@ test("Erase ranking signals shows a failed erasing in the dialog", async ({
 	);
 	const dialog = await openDialog(page);
 	await dialog.getByRole("button", { name: "Erase", exact: true }).click();
-	await expect(dialog.getByText("Internal error")).toBeVisible();
+	await expect(
+		dialog.getByText("Feedora failed to handle this. Try again."),
+	).toBeVisible();
 	await expect(page.getByText("Ranking signals erased")).toHaveCount(0);
 	await expect(
 		dialog.getByRole("button", { name: "Erase", exact: true }),
@@ -111,7 +113,9 @@ test("Erase ranking signals can't erase when the counts fail", async ({
 	await serveSignals(page, {}, { get: true });
 	const dialog = await openDialog(page);
 	// The counts query retries a server error 3 times first (about 7 s).
-	await expect(dialog.getByText("Internal error")).toBeVisible({
+	await expect(
+		dialog.getByText("Feedora failed to handle this. Try again."),
+	).toBeVisible({
 		timeout: 15_000,
 	});
 	await expect(

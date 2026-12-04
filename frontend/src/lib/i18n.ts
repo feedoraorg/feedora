@@ -5,6 +5,8 @@ export type MessageKey = keyof typeof en;
 
 // The interface language's messages, English for any it lacks.
 let messages: Record<MessageKey, string> & Record<string, string> = en;
+// The interface language, which lists and plurals follow.
+let catalogLanguage = "en";
 
 /** The interface languages: one catalog each in locales/. */
 export const LANGUAGES = ["en", "fr"] as const;
@@ -30,6 +32,7 @@ export function interfaceLanguage(
     and English for any it lacks. */
 export function setCatalog(language: string, catalog: Record<string, string>) {
 	messages = { ...en, ...catalog };
+	catalogLanguage = language;
 	pluralRules = new Intl.PluralRules(language);
 }
 
@@ -49,6 +52,28 @@ export function hasMessage(key: string): key is MessageKey {
 /** The UI string for `key`, with its placeholders filled from `values`. */
 export function t(key: MessageKey, values: Values = {}): string {
 	return format(messages[key], values);
+}
+
+/** Sentences written one after the other, as the interface language joins
+    them: with a space, or none in Chinese and Japanese. Empty parts, such as
+    an optional sentence that doesn't apply, are left out. */
+export function sentences(
+	...parts: (string | false | null | undefined)[]
+): string {
+	const [first = "", ...rest] = parts.filter((part): part is string =>
+		Boolean(part),
+	);
+	return rest.reduce(
+		(joined, next) => t("sentences.join", { first: joined, next }),
+		first,
+	);
+}
+
+/** Names listed as the interface language writes them: "A, B and C". */
+export function listOf(names: readonly string[]): string {
+	return new Intl.ListFormat(catalogLanguage, { type: "conjunction" }).format(
+		names,
+	);
 }
 
 /** The keys of counted messages: each has `<key>.other`, and `<key>.one`

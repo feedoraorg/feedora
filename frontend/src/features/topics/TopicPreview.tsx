@@ -3,7 +3,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useLocale } from "react-aria-components";
 import { ApiError, api } from "../../lib/api";
 import type { Draft, PreviewRow } from "../../lib/apiTypes";
-import { plural, t } from "../../lib/i18n";
+import { plural, sentences, t } from "../../lib/i18n";
 import { articleTime, timeAgo } from "../../lib/time";
 import { PlainButton } from "../../ui/Button";
 import { CheckIcon, XIcon } from "../../ui/icons/icons";
@@ -126,10 +126,12 @@ export function TopicPreview({
 			</p>
 			{shown && shown.length > 0 && tagged !== undefined && (
 				<p className={styles.help}>
-					{plural("topic.wouldTag", tagged, {
-						count: new Intl.NumberFormat(locale).format(tagged),
-					})}
-					{hasCutoff && ` ${t("topic.cutoff")}`}
+					{sentences(
+						plural("topic.wouldTag", tagged, {
+							count: new Intl.NumberFormat(locale).format(tagged),
+						}),
+						hasCutoff && t("topic.cutoff"),
+					)}
 				</p>
 			)}
 			{shown && shown.length > 0 && (

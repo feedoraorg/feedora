@@ -774,7 +774,7 @@ test("the System page says when this month's AI usage can't load", async ({
 	await expect(
 		page.getByRole("region", { name: "AI", exact: true }),
 	).toContainText(
-		"AI usage this monthCouldn't load the usage: Internal error",
+		"AI usage this monthCouldn't load the usage: Feedora failed to handle this. Try again.",
 		// After the query's 3 retries, about 7 seconds.
 		{ timeout: 15_000 },
 	);

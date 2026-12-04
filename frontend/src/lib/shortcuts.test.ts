@@ -84,6 +84,7 @@ test("keys show as the help writes them", () => {
 	expect(keyName("A")).toBe("Shift+A");
 	expect(keyName("Escape")).toBe("Esc");
 	expect(keyName("Enter")).toBe("Enter");
+	expect(SHORTCUTS.open.keys.map(keyName)).toEqual(["o", "Enter"]);
 	expect(keyName("?")).toBe("?");
 	expect(shortcutHint("star")).toBe("s");
 	expect(shortcutHint("markAllRead")).toBe("Shift+A");

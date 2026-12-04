@@ -3,7 +3,7 @@ import { useId, useRef } from "react";
 import { type ListRoute, routeUrl } from "../../app/router";
 import { api } from "../../lib/api";
 import type { Source, StoryMember } from "../../lib/apiTypes";
-import { t } from "../../lib/i18n";
+import { listOf, t } from "../../lib/i18n";
 import { IconButton } from "../../ui/IconButton";
 import { UnlinkIcon } from "../../ui/icons/icons";
 import { Link } from "../../ui/Link";
@@ -83,7 +83,7 @@ export function StoryList({
 				{members.map((member) => {
 					const [first] = member.sources;
 					const source = sources?.find((s) => s.id === first?.id);
-					const names = member.sources.map(nameOf).join(", ");
+					const names = listOf(member.sources.map(nameOf));
 					return (
 						<li key={member.id} className={styles.storyNode}>
 							<span className={styles.storyIcon} title={names}>
