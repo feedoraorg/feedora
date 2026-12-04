@@ -10,7 +10,28 @@ let catalogLanguage = "en";
 
 /** The interface languages: one catalog each in locales/, by the AI output
     language's tags (features/ai/outputLanguage.ts). */
-export const LANGUAGES = ["ar", "en", "fr", "zh-Hans", "zh-Hant"] as const;
+export const LANGUAGES = [
+	"ar",
+	"cs",
+	"de",
+	"en",
+	"es",
+	"fr",
+	"hi",
+	"id",
+	"it",
+	"ja",
+	"ko",
+	"nl",
+	"pl",
+	"pt",
+	"ru",
+	"sv",
+	"tr",
+	"vi",
+	"zh-Hans",
+	"zh-Hant",
+] as const;
 export type Language = (typeof LANGUAGES)[number];
 
 /** The languages written right to left. */

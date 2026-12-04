@@ -50,7 +50,28 @@ Theme = Literal["system", "light", "dark"]
 ReaderSize = Literal["s", "m", "l"]
 # A language with an interface catalog: the AI output language's tags
 # (ai/language.py names them).
-CatalogLanguage = Literal["ar", "en", "fr", "zh-Hans", "zh-Hant"]
+CatalogLanguage = Literal[
+    "ar",
+    "cs",
+    "de",
+    "en",
+    "es",
+    "fr",
+    "hi",
+    "id",
+    "it",
+    "ja",
+    "ko",
+    "nl",
+    "pl",
+    "pt",
+    "ru",
+    "sv",
+    "tr",
+    "vi",
+    "zh-Hans",
+    "zh-Hant",
+]
 # An interface language, or "auto": the browser's first language that has a
 # catalog.
 InterfaceLanguage = Literal["auto"] | CatalogLanguage

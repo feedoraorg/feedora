@@ -122,11 +122,13 @@ test("interfaceLanguage takes the setting, else the browser's first with a catal
 	expect(interfaceLanguage("fr", ["en-US"])).toBe("fr");
 	expect(interfaceLanguage("en", ["fr-FR"])).toBe("en");
 	expect(interfaceLanguage("auto", ["fr-CA", "en"])).toBe("fr");
-	expect(interfaceLanguage("auto", ["de-DE", "fr"])).toBe("fr");
-	expect(interfaceLanguage("auto", ["de-DE", "es"])).toBe("en");
+	expect(interfaceLanguage("auto", ["fi-FI", "fr"])).toBe("fr");
+	expect(interfaceLanguage("auto", ["de-DE", "fr"])).toBe("de");
+	expect(interfaceLanguage("auto", ["pt-PT"])).toBe("pt");
+	expect(interfaceLanguage("auto", ["fi-FI", "eo"])).toBe("en");
 	expect(interfaceLanguage("auto", [])).toBe("en");
 	// A language this Feedora has no catalog for, stored by a newer one.
-	expect(interfaceLanguage("de", ["fr"])).toBe("fr");
+	expect(interfaceLanguage("fi", ["fr"])).toBe("fr");
 });
 
 test("a catalog writes the interface in its language, with its plural rules", () => {

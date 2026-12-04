@@ -34,6 +34,13 @@
 	}
 }
 
+/* A narrow bar (a phone's list header) leaves its title more room. */
+@container (width < 480px) {
+	.option {
+		padding-inline: calc(var(--space-1) + 2px);
+	}
+}
+
 @media (pointer: coarse) {
 	.option {
 		min-block-size: 36px;

@@ -12,8 +12,23 @@ INTERFACE_LANGUAGES = {
     language.tag: language
     for language in (
         Language("ar", "Arabic"),
+        Language("cs", "Czech"),
+        Language("de", "German"),
         ENGLISH,
+        Language("es", "Spanish"),
         Language("fr", "French"),
+        Language("hi", "Hindi"),
+        Language("id", "Indonesian"),
+        Language("it", "Italian"),
+        Language("ja", "Japanese"),
+        Language("ko", "Korean"),
+        Language("nl", "Dutch"),
+        Language("pl", "Polish"),
+        Language("pt", "Portuguese"),
+        Language("ru", "Russian"),
+        Language("sv", "Swedish"),
+        Language("tr", "Turkish"),
+        Language("vi", "Vietnamese"),
         Language("zh-Hans", "Simplified Chinese"),
         Language("zh-Hant", "Traditional Chinese"),
     )

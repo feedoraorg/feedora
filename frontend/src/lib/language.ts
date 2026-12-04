@@ -44,7 +44,22 @@ const CATALOGS: Record<
 	() => Promise<{ default: Record<string, string> }>
 > = {
 	ar: () => import("../locales/ar.json"),
+	cs: () => import("../locales/cs.json"),
+	de: () => import("../locales/de.json"),
+	es: () => import("../locales/es.json"),
 	fr: () => import("../locales/fr.json"),
+	hi: () => import("../locales/hi.json"),
+	id: () => import("../locales/id.json"),
+	it: () => import("../locales/it.json"),
+	ja: () => import("../locales/ja.json"),
+	ko: () => import("../locales/ko.json"),
+	nl: () => import("../locales/nl.json"),
+	pl: () => import("../locales/pl.json"),
+	pt: () => import("../locales/pt.json"),
+	ru: () => import("../locales/ru.json"),
+	sv: () => import("../locales/sv.json"),
+	tr: () => import("../locales/tr.json"),
+	vi: () => import("../locales/vi.json"),
 	"zh-Hans": () => import("../locales/zh-Hans.json"),
 	"zh-Hant": () => import("../locales/zh-Hant.json"),
 };

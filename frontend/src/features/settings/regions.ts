@@ -85,9 +85,14 @@ export function hourCycleOptions(
 	];
 }
 
+// Names in itself that CLDR shortens: Indonesian calls its language
+// "Indonesia", the country's name, where pickers say "Bahasa Indonesia".
+const OWN_NAMES: Record<string, string> = { id: "Bahasa Indonesia" };
+
 /** A language's name in itself, such as "Français", so that it can be found
     whatever the interface's language. */
 function ownName(code: string): string {
+	if (OWN_NAMES[code]) return OWN_NAMES[code];
 	const name =
 		new Intl.DisplayNames(code, { type: "language" }).of(code) ?? code;
 	return name.charAt(0).toLocaleUpperCase(code) + name.slice(1);

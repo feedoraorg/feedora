@@ -757,10 +757,10 @@ export type Settings = {
 	theme: "system" | "light" | "dark";
 	reader_size: "s" | "m" | "l";
 	use_reading_activity: boolean;
-	interface_language: "auto" | "ar" | "en" | "fr" | "zh-Hans" | "zh-Hant";
+	interface_language: "auto" | "ar" | "cs" | "de" | "en" | "es" | "fr" | "hi" | "id" | "it" | "ja" | "ko" | "nl" | "pl" | "pt" | "ru" | "sv" | "tr" | "vi" | "zh-Hans" | "zh-Hant";
 	region: "auto" | string;
 	hour_cycle: "auto" | "h12" | "h23";
-	automatic_language: "ar" | "en" | "fr" | "zh-Hans" | "zh-Hant" | null;
+	automatic_language: "ar" | "cs" | "de" | "en" | "es" | "fr" | "hi" | "id" | "it" | "ja" | "ko" | "nl" | "pl" | "pt" | "ru" | "sv" | "tr" | "vi" | "zh-Hans" | "zh-Hant" | null;
 	topic_suggestions_auto: boolean;
 };
 
@@ -776,10 +776,10 @@ export type SettingsChange = {
 	theme?: "system" | "light" | "dark" | null;
 	reader_size?: "s" | "m" | "l" | null;
 	use_reading_activity?: boolean | null;
-	interface_language?: "auto" | "ar" | "en" | "fr" | "zh-Hans" | "zh-Hant" | null;
+	interface_language?: "auto" | "ar" | "cs" | "de" | "en" | "es" | "fr" | "hi" | "id" | "it" | "ja" | "ko" | "nl" | "pl" | "pt" | "ru" | "sv" | "tr" | "vi" | "zh-Hans" | "zh-Hant" | null;
 	region?: "auto" | string | null;
 	hour_cycle?: "auto" | "h12" | "h23" | null;
-	automatic_language?: "ar" | "en" | "fr" | "zh-Hans" | "zh-Hant" | null;
+	automatic_language?: "ar" | "cs" | "de" | "en" | "es" | "fr" | "hi" | "id" | "it" | "ja" | "ko" | "nl" | "pl" | "pt" | "ru" | "sv" | "tr" | "vi" | "zh-Hans" | "zh-Hant" | null;
 	topic_suggestions_auto?: boolean | null;
 };
 
