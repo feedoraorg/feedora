@@ -310,8 +310,6 @@ test("a translation without a Text generation model links to the settings, with 
 	await expect(
 		alert.getByRole("link", { name: "AI providers" }),
 	).toHaveAttribute("href", "/settings#providers");
-	await expect(
-		alert.getByRole("link", { name: "AI models & usage" }),
-	).toBeVisible();
+	await expect(alert.getByRole("link", { name: "AI models" })).toBeVisible();
 	await expect(alert.getByRole("button", { name: "Retry" })).toHaveCount(0);
 });

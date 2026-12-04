@@ -153,9 +153,10 @@ test("a preset fills the name and base URL, and a Local one selects the host", a
 	await expect(card).toContainText("No key");
 	// The new provider is tested at once, so that its models can be chosen.
 	await expect(card.getByRole("status")).toContainText("12 models");
-	await expect(
-		card.getByRole("link", { name: "AI models & usage" }),
-	).toHaveAttribute("href", "/settings#models");
+	await expect(card.getByRole("link", { name: "AI models" })).toHaveAttribute(
+		"href",
+		"/settings#models",
+	);
 	expect(sent).toEqual([
 		{
 			method: "POST",
@@ -178,9 +179,7 @@ test("each provider shows its key, and Test connection the models or the error",
 	await expect(local).toContainText("Re-enter key");
 
 	await openai.getByRole("button", { name: "Test connection" }).click();
-	await expect(openai.getByRole("status")).toHaveText(
-		"12 models · AI models & usage",
-	);
+	await expect(openai.getByRole("status")).toHaveText("12 models · AI models");
 	await local.getByRole("button", { name: "Test connection" }).click();
 	await expect(local.getByRole("status")).toHaveText(
 		"Enter this provider's key again.",

@@ -12,20 +12,18 @@ import { useMediaQuery } from "../../lib/media";
 import { Button } from "../../ui/Button";
 import { IconButton } from "../../ui/IconButton";
 import {
-	AlertIcon,
 	ArrowLeftIcon,
-	BookOpenIcon,
-	GlobeIcon,
+	DatabaseIcon,
 	HeadphonesIcon,
 	PaletteIcon,
-	PlugIcon,
 	RssIcon,
 	SparklesIcon,
 	UserIcon,
 } from "../../ui/icons/icons";
 import { NavLink } from "../../ui/NavLink";
+import { OpenAnchor } from "./Rows";
 import styles from "./Settings.module.css";
-import { SECTIONS, type Section, sectionOf } from "./sections";
+import { placeOf, SECTIONS, type Section } from "./sections";
 
 // The sections' settings aren't part of the initial bundle, the menu is: the
 // menu is what a phone shows first. They load when Settings opens, or once the
@@ -54,21 +52,19 @@ export function LoadFailed() {
 export type PageHeader = (controls?: ReactNode, back?: ReactNode) => ReactNode;
 
 export type SettingsPageProps = {
-	/** The URL's hash: the open section, if it names one. */
+	/** The URL's hash: the open section, if it names one or one of its
+	    groups. */
 	section: string;
 	header: PageHeader;
 };
 
 const ICONS: Record<Section, () => ReactNode> = {
-	reading: BookOpenIcon,
 	sources: RssIcon,
-	providers: PlugIcon,
-	models: SparklesIcon,
+	ai: SparklesIcon,
 	audio: HeadphonesIcon,
 	appearance: PaletteIcon,
-	language: GlobeIcon,
 	account: UserIcon,
-	danger: AlertIcon,
+	data: DatabaseIcon,
 };
 
 // The width below which the menu and a section replace each other, as in
@@ -80,7 +76,9 @@ const SAVED_FOR = 1500;
     side by side, the first section when none is open. On a phone the menu
     comes first and a section replaces it. Every change saves at once. */
 export function SettingsPage({ section: hash, header }: SettingsPageProps) {
-	const open = sectionOf(hash);
+	const place = placeOf(hash);
+	const open = place?.section ?? null;
+	const anchor = place?.anchor ?? null;
 	const shown = open ?? SECTIONS[0];
 	// "Saved" shows for a moment after each change, cleared first so that
 	// screen readers announce it again.
@@ -107,12 +105,13 @@ export function SettingsPage({ section: hash, header }: SettingsPageProps) {
 		const left = previous.current;
 		previous.current = open;
 		if (!isPhone || left === open) return;
-		if (open) headingRef.current?.focus();
+		// A group the address names is scrolled to, not the heading.
+		if (open) headingRef.current?.focus({ preventScroll: anchor !== null });
 		else
 			navRef.current
 				?.querySelector<HTMLElement>(`[href="${sectionUrl(left ?? "")}"]`)
 				?.focus();
-	}, [open, isPhone]);
+	}, [open, anchor, isPhone]);
 
 	const saved = (
 		<span role="status" className={styles.saved}>
@@ -169,12 +168,14 @@ export function SettingsPage({ section: hash, header }: SettingsPageProps) {
 					</h2>
 					{/* Hidden behind a phone's menu, so not rendered there. */}
 					{(open || !isPhone) && (
-						<Suspense>
-							<SectionContent
-								section={shown}
-								onSaved={() => setSaves((n) => n + 1)}
-							/>
-						</Suspense>
+						<OpenAnchor value={anchor}>
+							<Suspense>
+								<SectionContent
+									section={shown}
+									onSaved={() => setSaves((n) => n + 1)}
+								/>
+							</Suspense>
+						</OpenAnchor>
 					)}
 				</section>
 			</div>

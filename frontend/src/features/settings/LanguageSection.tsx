@@ -39,7 +39,7 @@ export function LanguageSection({
 	const zone =
 		timeZone && !timeZoneFromEnv ? (settings.time_zone ?? timeZone) : timeZone;
 	return (
-		<Group>
+		<Group title={t("settings.language")} anchor="language">
 			<Row
 				label={t("settings.interfaceLanguage")}
 				help={t("settings.interfaceLanguageHelp")}

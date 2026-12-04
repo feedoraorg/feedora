@@ -108,7 +108,7 @@ test("Settings imports and exports OPML", async ({ page }) => {
 		source(1, "Le Monde"),
 	]);
 	await page.goto("/settings#sources");
-	const group = page.getByRole("region", { name: "OPML" });
+	const group = page.getByRole("region", { name: "Import and export" });
 	await expect(group).toContainText("with any password or token");
 	await expect(
 		group.getByRole("link", { name: "Export OPML" }),

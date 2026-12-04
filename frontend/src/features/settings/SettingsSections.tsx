@@ -20,7 +20,12 @@ import { useSources } from "../sources/useSources";
 import { isNetworkError, STATUS_KEY } from "../status/status";
 import { useStatus } from "../status/useStatus";
 import { AccountSection } from "./AccountSection";
-import { DangerZoneSection } from "./DangerZoneSection";
+import {
+	DeleteOutputsRow,
+	EraseSignalsRow,
+	ResetFeedoraRow,
+	ResetPreferencesRow,
+} from "./DangerZoneSection";
 import { DeviceAppearance } from "./DeviceAppearance";
 import { DeviceVoices } from "./DeviceVoices";
 import { KeepAudioRow } from "./KeepAudio";
@@ -61,50 +66,79 @@ export function SectionContent({
 		useSources().data?.filter((source) => source.kind === "web").length ?? 0;
 
 	if (section === "account") return <AccountSection onSaved={onSaved} />;
-	if (section === "danger") return <DangerZoneSection />;
-	if (section === "providers") return <ProvidersSection />;
 
 	const settings = query.data;
-	if (!settings) {
-		// Nothing shows while the settings load: they arrive at once.
+	// Nothing shows while the settings load: they arrive at once.
+	const failed = !settings && query.isError && (
+		<div className={styles.failed}>
+			<p>{query.error.message}</p>
+			<Button onPress={() => void query.refetch()}>{t("list.retry")}</Button>
+		</div>
+	);
+
+	if (section === "ai") {
+		// The order of a first setup: a provider, the models, what they write.
 		return (
-			query.isError && (
-				<div className={styles.failed}>
-					<p>{query.error.message}</p>
-					<Button onPress={() => void query.refetch()}>
-						{t("list.retry")}
-					</Button>
-				</div>
-			)
+			<>
+				<ProvidersSection />
+				{settings ? (
+					<ModelsSection
+						settings={settings}
+						onChange={onChange}
+						onSaved={onSaved}
+					/>
+				) : (
+					failed
+				)}
+			</>
 		);
 	}
 
-	if (section === "language") {
-		// The status poll, started first, brings the time zone.
-		return (
-			<LanguageSection
-				settings={settings}
-				timeZone={status?.time_zone}
-				timeZoneFromEnv={status?.time_zone_from_env ?? true}
-				onChange={onChange}
-			/>
-		);
-	}
+	if (!settings) return failed;
 
-	if (section === "models") {
+	if (section === "data") {
 		return (
-			<ModelsSection
-				settings={settings}
-				onChange={onChange}
-				onSaved={onSaved}
-			/>
+			<>
+				<Group title={t("data.recommendations")} anchor="reading">
+					<Row label={t("reading.activity")} help={t("reading.activityHelp")}>
+						{(labels) => (
+							<Switch
+								{...labels}
+								isSelected={settings.use_reading_activity}
+								onChange={(use_reading_activity) =>
+									onChange({ use_reading_activity })
+								}
+							/>
+						)}
+					</Row>
+					<ResetPreferencesRow />
+					<EraseSignalsRow />
+				</Group>
+				<Group title={t("keepText.title")}>
+					<KeepTextRow
+						value={settings.keep_text_days}
+						onChange={(keep_text_days) => onChange({ keep_text_days })}
+					/>
+					<Row label={t("account.database")} help={t("account.databaseHelp")}>
+						{() => (
+							<DownloadButton href="/api/database/download">
+								{t("account.downloadDatabase")}
+							</DownloadButton>
+						)}
+					</Row>
+				</Group>
+				<Group title={t("settings.danger")} anchor="danger">
+					<DeleteOutputsRow />
+					<ResetFeedoraRow />
+				</Group>
+			</>
 		);
 	}
 
 	if (section === "audio") {
 		return (
 			<>
-				<Group>
+				<Group title={t("keepAudio.title")}>
 					<KeepAudioRow
 						value={settings.audio_keep_days}
 						onChange={(audio_keep_days) => onChange({ audio_keep_days })}
@@ -112,24 +146,6 @@ export function SectionContent({
 				</Group>
 				<DeviceVoices settings={settings} />
 			</>
-		);
-	}
-
-	if (section === "reading") {
-		return (
-			<Group>
-				<Row label={t("reading.activity")} help={t("reading.activityHelp")}>
-					{(labels) => (
-						<Switch
-							{...labels}
-							isSelected={settings.use_reading_activity}
-							onChange={(use_reading_activity) =>
-								onChange({ use_reading_activity })
-							}
-						/>
-					)}
-				</Row>
-			</Group>
 		);
 	}
 
@@ -158,12 +174,6 @@ export function SectionContent({
 							/>
 						)}
 					</Row>
-				</Group>
-				<Group title={t("keepText.title")}>
-					<KeepTextRow
-						value={settings.keep_text_days}
-						onChange={(keep_text_days) => onChange({ keep_text_days })}
-					/>
 				</Group>
 				<Group
 					title={t("filters.title")}
@@ -195,7 +205,7 @@ export function SectionContent({
 
 	return (
 		<>
-			<Group>
+			<Group title={t("appearance.title")}>
 				<Row label={t("settings.theme")}>
 					{(labels) => (
 						<SegmentedControl
@@ -229,6 +239,13 @@ export function SectionContent({
 				</Row>
 			</Group>
 			<DeviceAppearance />
+			{/* The status poll, started first, brings the time zone. */}
+			<LanguageSection
+				settings={settings}
+				timeZone={status?.time_zone}
+				timeZoneFromEnv={status?.time_zone_from_env ?? true}
+				onChange={onChange}
+			/>
 		</>
 	);
 }

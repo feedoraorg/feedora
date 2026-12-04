@@ -20,8 +20,8 @@ import {
 import { useProviders } from "./ProvidersSection";
 import { UsageGroup } from "./UsageGroup";
 
-/** AI models & usage: the AI output language, the model settings, then the
-    usage table. */
+/** The model settings, what the AI writes with them (its language, how much
+    and when), then the usage table. */
 export function ModelsSection({
 	settings,
 	onChange,
@@ -37,7 +37,21 @@ export function ModelsSection({
 	const { locale } = useLocale();
 	return (
 		<>
-			<Group description={t("models.spending")}>
+			{stored &&
+				providers &&
+				(["text", "chat", "speech", "discovery"] as const).map((kind) => (
+					<ModelSettingGroup
+						key={kind}
+						kind={kind}
+						// The address of the models is their first group.
+						anchor={kind === "text" ? "models" : undefined}
+						setting={stored[kind]}
+						previewCharacters={stored.preview_characters}
+						providers={providers}
+						onSave={(change) => save(kind, change)}
+					/>
+				))}
+			<Group title={t("models.writing")}>
 				<OutputLanguageRow
 					value={settings.ai_output_language}
 					interfaceSetting={settings.interface_language}
@@ -120,18 +134,6 @@ export function ModelsSection({
 					)}
 				</Row>
 			</Group>
-			{stored &&
-				providers &&
-				(["text", "chat", "speech", "discovery"] as const).map((kind) => (
-					<ModelSettingGroup
-						key={kind}
-						kind={kind}
-						setting={stored[kind]}
-						previewCharacters={stored.preview_characters}
-						providers={providers}
-						onSave={(change) => save(kind, change)}
-					/>
-				))}
 			<UsageGroup />
 		</>
 	);

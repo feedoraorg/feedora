@@ -3,22 +3,38 @@ import { t } from "../../lib/i18n";
 
 /** The sections of Settings, in menu order; `/settings#<id>` opens one. */
 export const SECTIONS = [
-	"reading",
 	"sources",
-	"providers",
-	"models",
+	"ai",
 	"audio",
 	"appearance",
-	"language",
 	"account",
-	"danger",
+	"data",
 ] as const;
 
 export type Section = (typeof SECTIONS)[number];
 
-/** The section a URL's hash names, or null for none or an unknown one. */
-export function sectionOf(hash: string): Section | null {
-	return SECTIONS.find((section) => section === hash) ?? null;
+/** The groups a hash can name too, each with its section, which then opens
+    scrolled to the group (product §9). `reading` is Recommendations. */
+const ANCHORS = {
+	providers: "ai",
+	models: "ai",
+	language: "appearance",
+	reading: "data",
+	danger: "data",
+} as const satisfies Record<string, Section>;
+
+export type Anchor = keyof typeof ANCHORS;
+
+export type Place = { section: Section; anchor: Anchor | null };
+
+/** The section a URL's hash names, with the group when it names one, or null
+    for none or an unknown one. */
+export function placeOf(hash: string): Place | null {
+	const section = SECTIONS.find((id) => id === hash);
+	if (section) return { section, anchor: null };
+	if (!Object.hasOwn(ANCHORS, hash)) return null;
+	const anchor = hash as Anchor;
+	return { section: ANCHORS[anchor], anchor };
 }
 
 export type FetchInterval = Settings["fetch_interval_minutes"];

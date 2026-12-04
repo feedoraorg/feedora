@@ -1,23 +1,44 @@
-import { type ReactNode, useId } from "react";
+import {
+	createContext,
+	type ReactNode,
+	useContext,
+	useEffect,
+	useId,
+	useRef,
+} from "react";
 import styles from "./Settings.module.css";
+import type { Anchor } from "./sections";
+
+/** The group the address names, if any: it scrolls into view. */
+export const OpenAnchor = createContext<Anchor | null>(null);
 
 /** A card of settings, with an optional heading and the text under it;
     `isCards` for children that are cards of their own. Without children, only
-    the heading and text show. */
+    the heading and text show. `anchor` is the name an address has for it. */
 export function Group({
 	title,
 	description,
+	anchor,
 	isCards = false,
 	children,
 }: {
 	title?: string;
 	description?: string;
+	anchor?: Anchor;
 	isCards?: boolean;
 	children?: ReactNode;
 }) {
 	const id = useId();
+	const ref = useRef<HTMLElement>(null);
+	// When it appears, which may be after its section's data has loaded, and
+	// when the address comes to name it.
+	const isOpen = useContext(OpenAnchor) === anchor && anchor !== undefined;
+	useEffect(() => {
+		if (isOpen) ref.current?.scrollIntoView();
+	}, [isOpen]);
 	return (
 		<section
+			ref={ref}
 			className={styles.group}
 			aria-labelledby={title ? id : undefined}
 			aria-describedby={description ? `${id}-help` : undefined}

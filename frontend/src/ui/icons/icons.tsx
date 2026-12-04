@@ -251,13 +251,12 @@ export function PaletteIcon() {
 	);
 }
 
-export function PlugIcon() {
+export function DatabaseIcon() {
 	return (
 		<Svg>
-			<path d="M12 22v-5" />
-			<path d="M9 8V2" />
-			<path d="M15 8V2" />
-			<path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z" />
+			<ellipse cx="12" cy="5" rx="9" ry="3" />
+			<path d="M3 5v14a9 3 0 0 0 18 0V5" />
+			<path d="M3 12a9 3 0 0 0 18 0" />
 		</Svg>
 	);
 }
@@ -305,15 +304,6 @@ export function RssIcon() {
 			<path d="M4 11a9 9 0 0 1 9 9" />
 			<path d="M4 4a16 16 0 0 1 16 16" />
 			<circle cx="5" cy="19" r="1" />
-		</Svg>
-	);
-}
-
-export function BookOpenIcon() {
-	return (
-		<Svg>
-			<path d="M12 7v14" />
-			<path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z" />
 		</Svg>
 	);
 }

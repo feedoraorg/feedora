@@ -1127,7 +1127,7 @@ test("without a voice, the audio digest offers the setup link, not a button", as
 	const audio = page.getByRole("region", { name: "Audio digest" });
 	await expect(
 		audio.getByText("Choose a voice for Speech first.").getByRole("link"),
-	).toHaveText("AI models & usage");
+	).toHaveText("AI models");
 	await expect(audio.getByRole("button", { name: /audio/ })).toHaveCount(0);
 	expect(sent.starts).toBe(0);
 });

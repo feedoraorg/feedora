@@ -7,16 +7,31 @@ import {
 	isShorter,
 	KEEP_AUDIO_DAYS,
 	KEEP_TEXT_DAYS,
+	placeOf,
 	SECTIONS,
 	SUMMARIES_PER_DAY,
-	sectionOf,
 } from "./sections";
 
 test("finds the section a hash names", () => {
-	for (const section of SECTIONS) expect(sectionOf(section)).toBe(section);
-	expect(sectionOf("")).toBeNull();
-	expect(sectionOf("dangerzone")).toBeNull();
-	expect(sectionOf("Reading")).toBeNull();
+	for (const section of SECTIONS) {
+		expect(placeOf(section)).toEqual({ section, anchor: null });
+	}
+	expect(placeOf("")).toBeNull();
+	expect(placeOf("dangerzone")).toBeNull();
+	expect(placeOf("Data")).toBeNull();
+	// A name every object has is no group.
+	expect(placeOf("constructor")).toBeNull();
+});
+
+test("finds the group a hash names, in its section", () => {
+	expect(placeOf("providers")).toEqual({ section: "ai", anchor: "providers" });
+	expect(placeOf("models")).toEqual({ section: "ai", anchor: "models" });
+	expect(placeOf("language")).toEqual({
+		section: "appearance",
+		anchor: "language",
+	});
+	expect(placeOf("reading")).toEqual({ section: "data", anchor: "reading" });
+	expect(placeOf("danger")).toEqual({ section: "data", anchor: "danger" });
 });
 
 test("offers every fetch interval the API accepts", () => {

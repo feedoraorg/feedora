@@ -1,5 +1,4 @@
-"""Resets of the ranking signals (architecture §10.4), in Settings > Danger
-zone.
+"""Resets of the ranking signals (architecture §10.4), in Settings > Data.
 
 "Reset learned preferences" moves `implicit_since`, a per-user row of
 `settings` absent until the first reset: reading time and AI actions recorded

@@ -1,4 +1,4 @@
-"""Delete AI outputs (Settings > Danger zone): every summary and translation
+"""Delete AI outputs (Settings > Data): every summary and translation
 and the user's chats, after a confirmation that shows how many. Articles stay,
 and so does `llm_usage`, the record of what was paid (architecture §11.3)."""
 

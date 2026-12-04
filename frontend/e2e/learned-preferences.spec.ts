@@ -19,8 +19,8 @@ async function serveReset(page: Page, status = 204) {
 }
 
 async function openDialog(page: Page) {
-	await page.goto("/settings#danger");
-	const zone = page.getByRole("region", { name: "Danger zone" });
+	await page.goto("/settings#reading");
+	const zone = page.getByRole("region", { name: "Recommendations" });
 	await zone.getByRole("button", { name: "Reset learned preferences" }).click();
 	const dialog = page.getByRole("alertdialog", {
 		name: "Reset learned preferences?",

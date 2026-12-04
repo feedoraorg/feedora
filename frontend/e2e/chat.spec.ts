@@ -207,7 +207,10 @@ test("a saved conversation shows, noting a text that changed since", async ({
 	await expect(drawer).toContainText("gpt-5-mini · Change model");
 	await drawer.getByRole("link", { name: "Change model" }).click();
 	await expect(page).toHaveURL(/\/settings#models$/);
-	await expect(page.getByRole("heading", { name: "AI models" })).toBeVisible();
+	// The models are a group of the AI section.
+	await expect(
+		page.getByRole("heading", { name: "AI", exact: true, level: 2 }),
+	).toBeVisible();
 	// Back returns to the chat, open again with its conversation.
 	await page.goBack();
 	await expect(page).toHaveURL(/\/item\/1$/);

@@ -43,6 +43,9 @@
 
 .group {
 	margin-block-start: var(--space-6);
+
+	/* Under the header when an address names it (Rows.tsx). */
+	scroll-margin-block-start: calc(var(--bar-height) + var(--space-4));
 }
 
 .groupTitle {

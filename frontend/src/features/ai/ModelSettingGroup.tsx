@@ -20,6 +20,7 @@ import { showToast } from "../../ui/toasts";
 import { messageOf } from "../settings/AccountSection";
 import { Group, Row } from "../settings/Rows";
 import rows from "../settings/Settings.module.css";
+import type { Anchor } from "../settings/sections";
 import { isNetworkError } from "../status/status";
 import {
 	isOpenRouter,
@@ -115,12 +116,14 @@ export function useModelSettings(onSaved: () => void) {
     one price is per 1M characters. */
 export function ModelSettingGroup({
 	kind,
+	anchor,
 	setting,
 	previewCharacters,
 	providers,
 	onSave,
 }: {
 	kind: Kind;
+	anchor?: Anchor;
 	setting: ModelSetting;
 	previewCharacters: number;
 	providers: readonly Provider[];
@@ -154,7 +157,11 @@ export function ModelSettingGroup({
 		});
 
 	return (
-		<Group title={t(`models.${kind}`)} description={t(`models.${kind}Help`)}>
+		<Group
+			title={t(`models.${kind}`)}
+			description={t(`models.${kind}Help`)}
+			anchor={anchor}
+		>
 			<Row label={t("models.provider")}>
 				{(labels) => (
 					<Select

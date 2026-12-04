@@ -85,7 +85,12 @@ export function ProvidersSection() {
 		);
 	}
 	return (
-		<Group description={t("providers.description")} isCards>
+		<Group
+			title={t("settings.providers")}
+			description={t("providers.description")}
+			anchor="providers"
+			isCards
+		>
 			{providers.data.length === 0 ? (
 				<p className={settings.help}>{t("providers.empty")}</p>
 			) : (

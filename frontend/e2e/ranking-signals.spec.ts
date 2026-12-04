@@ -25,8 +25,8 @@ async function serveSignals(
 }
 
 async function openDialog(page: Page) {
-	await page.goto("/settings#danger");
-	const zone = page.getByRole("region", { name: "Danger zone" });
+	await page.goto("/settings#reading");
+	const zone = page.getByRole("region", { name: "Recommendations" });
 	await zone.getByRole("button", { name: "Erase ranking signals" }).click();
 	const dialog = page.getByRole("alertdialog", {
 		name: "Erase ranking signals?",

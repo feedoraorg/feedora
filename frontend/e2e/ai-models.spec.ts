@@ -57,11 +57,9 @@ async function open(
 	await page.goto("/settings#models");
 	// In English, or French in a French browser.
 	const section = page.getByRole("region", {
-		name: /^(AI models & usage|Modèles et utilisation de l’IA)$/,
+		name: /^(AI|IA)$/,
 	});
-	await expect(section).toContainText(
-		/Feedora (sets no spending limit|n’impose aucune limite)/,
-	);
+	await expect(section).toContainText(/What the AI writes|Ce que l’IA écrit/);
 	return { changes, section };
 }
 
@@ -215,7 +213,7 @@ test("Show the model is off by default and remembered on this device", async ({
 	await page.reload();
 	await expect(
 		page
-			.getByRole("region", { name: "AI models & usage" })
+			.getByRole("region", { name: "AI", exact: true })
 			.getByRole("switch", { name: "Show the model" }),
 	).toBeChecked();
 });

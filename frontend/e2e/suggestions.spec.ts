@@ -373,7 +373,7 @@ for (const [code, detail, message, links] of [
 		"ai_not_configured",
 		"No text model.",
 		"Set up Text generation in Settings first.",
-		["AI providers", "AI models & usage"],
+		["AI providers", "AI models"],
 	],
 	[
 		"ai_spending_limit",

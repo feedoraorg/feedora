@@ -667,9 +667,7 @@ test("without a model, points to the settings", async ({ page, isMobile }) => {
 	await expect(
 		dialog.getByText("To find its articles with AI, set up a model:"),
 	).toBeVisible();
-	await expect(
-		dialog.getByRole("link", { name: "AI models & usage" }),
-	).toBeVisible();
+	await expect(dialog.getByRole("link", { name: "AI models" })).toBeVisible();
 	await expect(
 		dialog.getByRole("button", { name: "Find articles with AI" }),
 	).toBeHidden();

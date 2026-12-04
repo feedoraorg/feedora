@@ -9,64 +9,79 @@ import { Dialog, DialogActions, DialogTrigger } from "../../ui/Dialog";
 import { TextField } from "../../ui/TextField";
 import { showToast } from "../../ui/toasts";
 import { CurrentPassword, FormError, messageOf } from "./AccountSection";
-import { Group, Row } from "./Rows";
+import { Row } from "./Rows";
 import styles from "./Settings.module.css";
 import { isResetConfirmed } from "./sections";
 
-/** Reset learned preferences, Erase ranking signals, Delete AI outputs and
-    Reset Feedora. */
-export function DangerZoneSection() {
+/** Reset learned preferences: the reading activity so far stops counting. */
+export function ResetPreferencesRow() {
 	return (
-		<Group>
-			<Row label={t("preferences.title")} help={t("preferences.help")}>
-				{() => (
-					<DialogTrigger>
-						<Button variant="dangerOutline" aria-label={t("preferences.title")}>
-							{t("dialog.opens", { action: t("preferences.reset") })}
-						</Button>
-						<Dialog title={t("preferences.confirmTitle")} role="alertdialog">
-							{(close) => <ResetPreferences onDone={close} />}
-						</Dialog>
-					</DialogTrigger>
-				)}
-			</Row>
-			<Row label={t("signals.title")} help={t("signals.help")}>
-				{() => (
-					<DialogTrigger>
-						<Button variant="dangerOutline" aria-label={t("signals.title")}>
-							{t("dialog.opens", { action: t("signals.erase") })}
-						</Button>
-						<Dialog title={t("signals.confirmTitle")} role="alertdialog">
-							{(close) => <EraseSignals onDone={close} />}
-						</Dialog>
-					</DialogTrigger>
-				)}
-			</Row>
-			<Row label={t("aiOutputs.title")} help={t("aiOutputs.help")}>
-				{() => (
-					<DialogTrigger>
-						<Button variant="dangerOutline" aria-label={t("aiOutputs.title")}>
-							{t("dialog.opens", { action: t("aiOutputs.delete") })}
-						</Button>
-						<Dialog title={t("aiOutputs.confirmTitle")} role="alertdialog">
-							{(close) => <DeleteOutputs onDone={close} />}
-						</Dialog>
-					</DialogTrigger>
-				)}
-			</Row>
-			<Row label={t("reset.title")} help={t("reset.help")}>
-				{() => (
-					<DialogTrigger>
-						<Button variant="dangerOutline" aria-label={t("reset.title")}>
-							{t("dialog.opens", { action: t("preferences.reset") })}
-						</Button>
-						<Dialog title={t("reset.confirmTitle")} role="alertdialog">
-							{(close) => <ResetForm onCancel={close} />}
-						</Dialog>
-					</DialogTrigger>
-				)}
-			</Row>
-		</Group>
+		<Row label={t("preferences.title")} help={t("preferences.help")}>
+			{() => (
+				<DialogTrigger>
+					<Button variant="dangerOutline" aria-label={t("preferences.title")}>
+						{t("dialog.opens", { action: t("preferences.reset") })}
+					</Button>
+					<Dialog title={t("preferences.confirmTitle")} role="alertdialog">
+						{(close) => <ResetPreferences onDone={close} />}
+					</Dialog>
+				</DialogTrigger>
+			)}
+		</Row>
+	);
+}
+
+/** Erase ranking signals: every 👍 / 👎, reading time and AI-request mark. */
+export function EraseSignalsRow() {
+	return (
+		<Row label={t("signals.title")} help={t("signals.help")}>
+			{() => (
+				<DialogTrigger>
+					<Button variant="dangerOutline" aria-label={t("signals.title")}>
+						{t("dialog.opens", { action: t("signals.erase") })}
+					</Button>
+					<Dialog title={t("signals.confirmTitle")} role="alertdialog">
+						{(close) => <EraseSignals onDone={close} />}
+					</Dialog>
+				</DialogTrigger>
+			)}
+		</Row>
+	);
+}
+
+/** Delete AI outputs: every summary, translation and chat. */
+export function DeleteOutputsRow() {
+	return (
+		<Row label={t("aiOutputs.title")} help={t("aiOutputs.help")}>
+			{() => (
+				<DialogTrigger>
+					<Button variant="dangerOutline" aria-label={t("aiOutputs.title")}>
+						{t("dialog.opens", { action: t("aiOutputs.delete") })}
+					</Button>
+					<Dialog title={t("aiOutputs.confirmTitle")} role="alertdialog">
+						{(close) => <DeleteOutputs onDone={close} />}
+					</Dialog>
+				</DialogTrigger>
+			)}
+		</Row>
+	);
+}
+
+/** Reset Feedora: everything goes, back to the first launch. */
+export function ResetFeedoraRow() {
+	return (
+		<Row label={t("reset.title")} help={t("reset.help")}>
+			{() => (
+				<DialogTrigger>
+					<Button variant="dangerOutline" aria-label={t("reset.title")}>
+						{t("dialog.opens", { action: t("preferences.reset") })}
+					</Button>
+					<Dialog title={t("reset.confirmTitle")} role="alertdialog">
+						{(close) => <ResetForm onCancel={close} />}
+					</Dialog>
+				</DialogTrigger>
+			)}
+		</Row>
 	);
 }
 

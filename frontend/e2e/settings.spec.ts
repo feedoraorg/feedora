@@ -6,11 +6,11 @@ import { DEFAULT_SETTINGS, serveStatus } from "./status";
 const DESKTOP = { width: 1280, height: 800 };
 const PHONE = { width: 412, height: 800 };
 const SECTIONS = {
-	reading: "Reading",
 	sources: "Sources & filters",
-	appearance: "Appearance",
-	language: "Language and region",
+	audio: "Audio",
+	appearance: "Appearance & language",
 	account: "Account",
+	data: "Data",
 };
 
 /** Serves the settings as a server would keep them, from `settings` over the
@@ -61,7 +61,7 @@ function menu(page: Page) {
 }
 
 function section(page: Page, name: string) {
-	return page.getByRole("region", { name });
+	return page.getByRole("region", { name, exact: true });
 }
 
 for (const [layout, size] of Object.entries({
@@ -93,26 +93,23 @@ test("a wide screen shows the menu beside the first section", async ({
 	await open(page, "/settings");
 	await expect(page).toHaveTitle("Settings · Feedora");
 	await expect(menu(page).getByRole("link")).toHaveText([
-		"Reading",
 		"Sources & filters",
-		"AI providers",
-		"AI models & usage",
+		"AI",
 		"Audio",
-		"Appearance",
-		"Language and region",
+		"Appearance & language",
 		"Account",
-		"Danger zone",
+		"Data",
 	]);
 	await expect(
-		menu(page).getByRole("link", { name: "Reading" }),
+		menu(page).getByRole("link", { name: "Sources & filters" }),
 	).toHaveAttribute("aria-current", "page");
-	await expect(section(page, "Reading")).toContainText(
-		"Use reading activity for recommendations",
+	await expect(section(page, "Sources & filters")).toContainText(
+		"Fetch interval",
 	);
 
-	await menu(page).getByRole("link", { name: "Appearance" }).click();
+	await menu(page).getByRole("link", { name: "Appearance & language" }).click();
 	await expect(page).toHaveURL("/settings#appearance");
-	await expect(section(page, "Appearance")).toBeVisible();
+	await expect(section(page, "Appearance & language")).toBeVisible();
 	await expect(page.getByRole("button", { name: "All settings" })).toBeHidden();
 
 	// Another section takes its place: Back leaves Settings.
@@ -128,13 +125,13 @@ test("a wide window keeps the menu at the start and centers the section beside i
 }) => {
 	test.skip(isMobile, "a wide window");
 	await page.setViewportSize({ width: 1920, height: 1000 });
-	await open(page, "/settings");
+	await open(page, "/settings#data");
 	const main = await page.getByRole("main").evaluate((element) => {
 		const box = element.getBoundingClientRect();
 		return { left: box.left, right: box.left + element.clientWidth };
 	});
 	const nav = await menu(page).boundingBox();
-	const content = await section(page, "Reading").boundingBox();
+	const content = await section(page, "Data").boundingBox();
 	if (!nav || !content) throw new Error("not laid out");
 	// The menu where it is on a laptop, after the page's padding.
 	expect(nav.x - main.left).toBe(32);
@@ -150,7 +147,7 @@ test("a wide window keeps the menu at the start and centers the section beside i
 		.evaluateAll((links) => links.map((link) => link.clientHeight));
 	expect(new Set(heights).size).toBe(1);
 	// Its descriptions keep to about 80 characters a line.
-	const help = await section(page, "Reading")
+	const help = await section(page, "Data")
 		.getByText(/How long you read/)
 		.boundingBox();
 	expect(help?.width).toBeLessThan(620);
@@ -162,13 +159,13 @@ test("a phone shows the menu, then the section in its place", async ({
 	await page.setViewportSize(PHONE);
 	await open(page, "/settings");
 	await expect(menu(page)).toBeVisible();
-	await expect(section(page, "Reading")).toBeHidden();
+	await expect(section(page, "Sources & filters")).toBeHidden();
 	await expect(menu(page).locator("[aria-current]")).toHaveCount(0);
 
-	await menu(page).getByRole("link", { name: "Appearance" }).click();
+	await menu(page).getByRole("link", { name: "Appearance & language" }).click();
 	await expect(menu(page)).toBeHidden();
 	await expect(
-		page.getByRole("heading", { name: "Appearance", level: 2 }),
+		page.getByRole("heading", { name: "Appearance & language", level: 2 }),
 	).toBeFocused();
 	await expect(page.getByText("Reader text size")).toBeVisible();
 	await expect(page.getByRole("button", { name: "Show sidebar" })).toBeHidden();
@@ -177,9 +174,9 @@ test("a phone shows the menu, then the section in its place", async ({
 	await expect(page).toHaveURL("/settings");
 	// Behind the menu, the first section isn't rendered: it would slow the
 	// page's load.
-	await expect(page.getByText("Use reading activity")).toHaveCount(0);
+	await expect(page.getByText("Fetch interval")).toHaveCount(0);
 	await expect(
-		menu(page).getByRole("link", { name: "Appearance" }),
+		menu(page).getByRole("link", { name: "Appearance & language" }),
 	).toBeFocused();
 	await expect(
 		page.getByRole("button", { name: "Show sidebar" }),
@@ -190,12 +187,60 @@ test("a phone shows the menu, then the section in its place", async ({
 	await expect(page).not.toHaveURL(/\/settings/);
 });
 
+for (const [layout, size] of Object.entries({
+	desktop: DESKTOP,
+	phone: PHONE,
+})) {
+	test(`a group's address opens its section, scrolled to the group, on the ${layout}`, async ({
+		page,
+	}) => {
+		await page.setViewportSize({ ...size, height: 500 });
+		await open(page, "/settings#danger");
+		await expect(
+			page.getByRole("heading", { name: "Data", level: 2 }),
+		).toBeVisible();
+		if (layout === "desktop") {
+			await expect(
+				menu(page).getByRole("link", { name: "Data" }),
+			).toHaveAttribute("aria-current", "page");
+		}
+		// Under the header, with the groups before it scrolled away.
+		const zone = section(page, "Danger zone");
+		await expect(zone).toBeInViewport({ ratio: 1 });
+		await expect(section(page, "Recommendations")).not.toBeInViewport({
+			ratio: 1,
+		});
+		await expect(zone.getByRole("button")).toHaveText(["Delete…", "Reset…"]);
+	});
+}
+
+test("the sections of before open the group that took their place", async ({
+	page,
+}) => {
+	await page.setViewportSize(DESKTOP);
+	await open(page, "/settings#reading");
+	await expect(
+		section(page, "Recommendations").getByRole("switch", {
+			name: "Use reading activity for recommendations",
+		}),
+	).toBeVisible();
+	await page.goto("/settings#language");
+	await expect(
+		section(page, "Language and region").getByRole("button", {
+			name: /Interface language/,
+		}),
+	).toBeVisible();
+	await expect(
+		menu(page).getByRole("link", { name: "Appearance & language" }),
+	).toHaveAttribute("aria-current", "page");
+});
+
 test("an unknown section shows the first one on a wide screen", async ({
 	page,
 }) => {
 	await page.setViewportSize(DESKTOP);
 	await open(page, "/settings#nothing");
-	await expect(section(page, "Reading")).toBeVisible();
+	await expect(section(page, "Sources & filters")).toBeVisible();
 });
 
 test("the theme and reader size apply at once and on the next start", async ({
@@ -244,7 +289,7 @@ test.describe("in a French browser", () => {
 		});
 		await expect(page.locator("html")).toHaveAttribute("lang", "fr");
 		await expect(
-			page.getByRole("heading", { name: "Langue et région", level: 2 }),
+			page.getByRole("heading", { name: "Langue et région", level: 3 }),
 		).toBeVisible();
 		const language = page.getByRole("button", {
 			name: /Langue de l’interface/,
@@ -254,7 +299,7 @@ test.describe("in a French browser", () => {
 		await language.click();
 		await page.getByRole("option", { name: "English", exact: true }).click();
 		await expect(
-			page.getByRole("heading", { name: "Language and region", level: 2 }),
+			page.getByRole("heading", { name: "Language and region", level: 3 }),
 		).toBeVisible();
 		await expect(page.locator("html")).toHaveAttribute("lang", "en");
 		expect(changes).toEqual([{ interface_language: "en" }]);
@@ -344,7 +389,7 @@ test.describe("in a French browser", () => {
 		await page.route("/api/settings", () => {});
 		await page.goto("/settings#language");
 		await expect(
-			page.getByRole("heading", { name: "Language and region", level: 2 }),
+			page.getByRole("heading", { name: "Language and region", level: 3 }),
 		).toBeVisible();
 		expect(
 			await page.evaluate(() => localStorage.getItem("feedora.locale")),
@@ -429,7 +474,7 @@ test("a shorter Keep article text asks first, with what goes", async ({
 	page,
 }) => {
 	await page.setViewportSize(DESKTOP);
-	const changes = await open(page, "/settings#sources", {
+	const changes = await open(page, "/settings#data", {
 		settings: { keep_text_days: 730 },
 	});
 	const asked: string[] = [];
