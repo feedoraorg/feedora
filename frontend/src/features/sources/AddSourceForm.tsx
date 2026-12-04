@@ -347,6 +347,23 @@ export function AddSourceForm({
 		<p className={styles.meta}>{t("addSource.sends", sentTo)}</p>
 	);
 	const waits = pending !== null;
+	// The one action to take next, whose button is the last of the actions,
+	// always at the same place: Preview until it found something, then what
+	// goes on from there. A step that can't go on leaves Preview, to try again.
+	const next: "preview" | "add" | "find" | "browse" | "save" =
+		found === null || pending === "previewing"
+			? "preview"
+			: found === "feed"
+				? "add"
+				: found === "noFeed" && canAnalyze && sentTo
+					? "find"
+					: found === "refused"
+						? hasBrowser && canAnalyze && sentTo
+							? "browse"
+							: "preview"
+						: canSave
+							? "save"
+							: "preview";
 
 	const previewStep = (
 		<>
@@ -387,7 +404,7 @@ export function AddSourceForm({
 
 	return (
 		<form className={styles.form} onSubmit={submit}>
-			<div className={styles.paste} ref={paste}>
+			<div ref={paste}>
 				<TextField
 					label={t("addSource.url")}
 					description={t("addSource.urlHelp")}
@@ -401,14 +418,6 @@ export function AddSourceForm({
 					isInvalid={urlError !== null}
 					errorMessage={urlError ?? undefined}
 				/>
-				<Button
-					type="submit"
-					variant={found === null && !editing ? "primary" : "secondary"}
-					isPending={pending === "previewing"}
-					isDisabled={busy || isFinding}
-				>
-					{t("addSource.preview")}
-				</Button>
 			</div>
 			{proposal ? (
 				<Suspense
@@ -484,7 +493,7 @@ export function AddSourceForm({
 									state={
 										pending === "finding"
 											? "running"
-											: found === "noFeed" && sentTo
+											: next === "find"
 												? "current"
 												: found === "refused" || found === "thread"
 													? "off"
@@ -517,20 +526,17 @@ export function AddSourceForm({
 												</>
 											))}
 									</div>
-									{found !== "refused" &&
-										found !== "thread" &&
-										canAnalyze &&
-										sentTo && (
-											<div className={styles.row}>
-												<Button
-													variant={found === "noFeed" ? "primary" : "secondary"}
-													isDisabled={waits}
-													onPress={() => void find(false)}
-												>
-													{t("discovery.find")}
-												</Button>
-											</div>
-										)}
+									{next === "add" && canAnalyze && sentTo && (
+										<div className={styles.row}>
+											<Button
+												variant="link"
+												isDisabled={waits}
+												onPress={() => void find(false)}
+											>
+												{t("discovery.find")}
+											</Button>
+										</div>
+									)}
 								</StepRow>
 								{hasBrowser && (
 									<StepRow
@@ -539,7 +545,7 @@ export function AddSourceForm({
 										state={
 											pending === "browsing"
 												? "running"
-												: found === "refused" && sentTo
+												: next === "browse"
 													? "current"
 													: found === "thread"
 														? "off"
@@ -575,16 +581,17 @@ export function AddSourceForm({
 										</div>
 										{canAnalyze && sentTo && found !== "thread" && (
 											<div className={styles.row}>
+												{next !== "browse" && (
+													<Button
+														variant="link"
+														isDisabled={waits || isSigningIn}
+														onPress={() => void find(true)}
+													>
+														{t("discovery.withBrowser")}
+													</Button>
+												)}
 												<Button
-													variant={
-														found === "refused" ? "primary" : "secondary"
-													}
-													isDisabled={waits || isSigningIn}
-													onPress={() => void find(true)}
-												>
-													{t("discovery.withBrowser")}
-												</Button>
-												<Button
+													variant="link"
 													isDisabled={waits}
 													onPress={() => {
 														// The dialog closes first: Done comes back to where it
@@ -614,21 +621,29 @@ export function AddSourceForm({
 									{t("dialog.cancel")}
 								</Button>
 							)}
-							{canSave && found !== "refused" && (
+							{canSave && found !== "refused" && next !== "save" && (
 								<Button
-									variant={found === "thread" ? "primary" : "secondary"}
 									isPending={pending === "saving"}
 									isDisabled={waits && pending !== "saving"}
 									onPress={save}
 								>
 									{t(
-										found === "noFeed" || found === "thread"
+										found === "noFeed"
 											? "addSource.savePage"
 											: "addSource.saveInstead",
 									)}
 								</Button>
 							)}
-							{(editing || found === "feed") && (
+							{next === "preview" ? (
+								<Button
+									type="submit"
+									variant="primary"
+									isPending={pending === "previewing"}
+									isDisabled={busy}
+								>
+									{t("addSource.preview")}
+								</Button>
+							) : next === "add" ? (
 								<Button
 									variant="primary"
 									isDisabled={!source || (waits && pending !== "adding")}
@@ -636,6 +651,30 @@ export function AddSourceForm({
 									onPress={add}
 								>
 									{t(editing ? "dialog.save" : "addSource.add")}
+								</Button>
+							) : next === "save" ? (
+								<Button
+									variant="primary"
+									isPending={pending === "saving"}
+									isDisabled={waits && pending !== "saving"}
+									onPress={save}
+								>
+									{t("addSource.savePage")}
+								</Button>
+							) : (
+								<Button
+									variant="primary"
+									isPending={
+										pending === (next === "find" ? "finding" : "browsing")
+									}
+									isDisabled={waits || (next === "browse" && isSigningIn)}
+									onPress={() => void find(next === "browse")}
+								>
+									{t(
+										next === "find"
+											? "discovery.find"
+											: "discovery.withBrowser",
+									)}
 								</Button>
 							)}
 						</DialogActions>

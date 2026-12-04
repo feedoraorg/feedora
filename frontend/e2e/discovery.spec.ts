@@ -297,12 +297,22 @@ test("the dialog keeps its size and place from the address to the review", async
 		expect(await dialog.boundingBox()).toEqual(box);
 		expect(await address.boundingBox()).toEqual(field);
 	};
+	// Where the one action to take next ends, whatever its name is.
+	const corner = async (name: string) => {
+		const button = await dialog
+			.getByRole("button", { name, exact: true })
+			.boundingBox();
+		return button && [button.x + button.width, button.y + button.height];
+	};
+	const next = await corner("Preview");
 
 	// The steps, with what Preview found.
 	await address.fill(PAGE_URL);
 	await dialog.getByRole("button", { name: "Preview" }).click();
 	await expect(dialog.getByText("This page has no feed.")).toBeVisible();
 	await unmoved();
+	await expect(dialog.getByRole("button", { name: "Preview" })).toHaveCount(0);
+	expect(await corner("Find articles with AI")).toEqual(next);
 
 	// The analysis, as the step it is, under the address it reads.
 	await dialog.getByRole("button", { name: "Find articles with AI" }).click();

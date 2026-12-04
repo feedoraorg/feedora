@@ -16,19 +16,6 @@
 	gap: var(--space-3);
 }
 
-/* The field, with Preview next to its box. */
-.paste {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr) auto;
-	align-items: start;
-	gap: var(--space-2);
-
-	& > button {
-		/* Level with the box, under the label. */
-		margin-block-start: calc(var(--text-sm) * var(--leading-snug) + 6px);
-	}
-}
-
 /* A live region that takes no room in the grid while it is empty. */
 .status {
 	display: contents;
@@ -129,11 +116,12 @@
 	}
 }
 
+/* A step's other choices, as links. */
 .row {
 	display: flex;
 	flex-wrap: wrap;
-	gap: var(--space-2);
-	margin-block-start: 2px;
+	gap: var(--space-1) var(--space-4);
+	font-size: var(--text-sm);
 }
 
 .feeds {

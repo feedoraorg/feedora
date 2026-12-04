@@ -157,6 +157,16 @@ export function Discovery({
 		!proposal.via_browser &&
 		proposal.status === "failed" &&
 		(error?.code === "needs_sign_in" || error?.code === "page_needs_browser");
+	const next = proposal.confirm
+		? ({ label: "discovery.find", body: { confirmed: true } } as const)
+		: withBrowser
+			? ({
+					label: "discovery.withBrowser",
+					body: { via_browser: true },
+				} as const)
+			: proposal.status === "failed"
+				? ({ label: "summary.retry", body: {} } as const)
+				: null;
 	const result = proposal.result;
 	const feeds = result?.feeds ?? [];
 	const isBusy = start.isPending || dismiss.isPending || save.isPending;
@@ -190,20 +200,11 @@ export function Discovery({
 						{result && feeds.length === 0 && t("discovery.none")}
 					</p>
 					{proposal.confirm && (
-						<div className={styles.bar}>
-							<p className={styles.failure}>
-								{t("discovery.big", {
-									size: sizeLabel(proposal.confirm, locale),
-								})}
-							</p>
-							<Button
-								variant="primary"
-								isPending={start.isPending}
-								onPress={() => start.mutate({ confirmed: true })}
-							>
-								{t("discovery.find")}
-							</Button>
-						</div>
+						<p className={styles.failure}>
+							{t("discovery.big", {
+								size: sizeLabel(proposal.confirm, locale),
+							})}
+						</p>
 					)}
 					{error && (
 						<div className={styles.bar}>
@@ -211,15 +212,7 @@ export function Discovery({
 								{error.message}
 								<SetupLinks code={error.code} />
 							</p>
-							{withBrowser && (
-								<Button
-									variant="primary"
-									isPending={start.isPending}
-									onPress={() => start.mutate({ via_browser: true })}
-								>
-									{t("discovery.withBrowser")}
-								</Button>
-							)}
+
 							{/* An address shown with its password hidden can't be opened. */}
 							{withBrowser &&
 								error.code === "needs_sign_in" &&
@@ -234,7 +227,7 @@ export function Discovery({
 										{t("discovery.signInFirst")}
 									</Button>
 								)}
-							{proposal.status === "failed" && (
+							{proposal.status === "failed" && withBrowser && (
 								<Button
 									isDisabled={start.isPending}
 									onPress={() => start.mutate({})}
@@ -308,6 +301,16 @@ export function Discovery({
 				>
 					{t(isRunning || again ? "dialog.cancel" : "discovery.another")}
 				</Button>
+				{/* The action that goes on from here, last as in the form. */}
+				{next && (
+					<Button
+						variant="primary"
+						isPending={start.isPending}
+						onPress={() => start.mutate(next.body)}
+					>
+						{t(next.label)}
+					</Button>
+				)}
 			</DialogActions>
 		</>
 	);
