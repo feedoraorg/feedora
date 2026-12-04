@@ -666,6 +666,7 @@
 	"system.noProblems": "Nenhum aviso ou erro desde que o Feedora iniciou.",
 	"system.browser": "Navegador conectado",
 	"system.browser.ready": "Pronto",
+	"system.browser.signingIn": "Entrando",
 	"system.browser.unreachable": "Inacessível",
 	"system.browserLost": "Navegador conectado inacessível",
 	"system.browserLostHelp": "O contêiner do navegador parou de responder, então as fontes lidas por ele aguardam. Verifique se ele está rodando no host (docker compose ps).",

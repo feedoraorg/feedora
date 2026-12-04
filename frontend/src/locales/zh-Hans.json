@@ -633,6 +633,7 @@
 	"system.noProblems": "Feedora 启动以来没有警告或错误。",
 	"system.browser": "登录浏览器",
 	"system.browser.ready": "就绪",
+	"system.browser.signingIn": "正在登录",
 	"system.browser.unreachable": "无法连接",
 	"system.browserLost": "无法连接登录浏览器",
 	"system.browserLostHelp": "浏览器容器停止响应，因此通过它读取的来源正在等待。请检查它是否在主机上运行（docker compose ps）。",

@@ -33,11 +33,20 @@ import { useSystem } from "./useSystem";
 
 const DATABASE_KEY = ["database"] as const;
 
+/** What the System page says of a browser that is set up (product §7). */
+const BROWSER_STATES = {
+	ready: "system.browser.ready",
+	signing_in: "system.browser.signingIn",
+	unreachable: "system.browser.unreachable",
+} as const;
+
 /** The System page: notices, the background jobs, the
     database with Compact database, the version, when the server started and
     the recent problems. */
 export function SystemPage({ header }: { header: PageHeader }) {
 	const status = useStatus().data;
+	// The browser, once one is set up.
+	const browser = status && status.browser !== "absent" ? status.browser : null;
 	const overview = useSystem();
 	const data = overview.data;
 	const timeZone = status?.time_zone;
@@ -72,21 +81,17 @@ export function SystemPage({ header }: { header: PageHeader }) {
 				{status && (
 					<VersionGroup version={status.version} startedAt={data?.started_at} />
 				)}
-				{status && status.browser !== "absent" && (
+				{browser && (
 					<Group>
 						<Row label={t("system.browser")}>
 							{() => (
 								<span>
 									<span
 										className={
-											status.browser === "unreachable"
-												? styles.bad
-												: styles.value
+											browser === "unreachable" ? styles.bad : styles.value
 										}
 									>
-										{status.browser === "ready"
-											? t("system.browser.ready")
-											: t("system.browser.unreachable")}
+										{t(BROWSER_STATES[browser])}
 									</span>
 									{" · "}
 									{/* Where its sign-ins are (product §7). */}

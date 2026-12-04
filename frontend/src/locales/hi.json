@@ -666,6 +666,7 @@
 	"system.noProblems": "Feedora शुरू होने के बाद से कोई चेतावनी या त्रुटि नहीं।",
 	"system.browser": "साइन-इन ब्राउज़र",
 	"system.browser.ready": "तैयार",
+	"system.browser.signingIn": "साइन-इन हो रहा है",
 	"system.browser.unreachable": "पहुँच से बाहर",
 	"system.browserLost": "साइन-इन ब्राउज़र पहुँच से बाहर है",
 	"system.browserLostHelp": "ब्राउज़र कंटेनर ने जवाब देना बंद कर दिया, इसलिए इसके ज़रिए पढ़े जाने वाले स्रोत इंतज़ार कर रहे हैं। जाँचें कि यह होस्ट पर चल रहा है (docker compose ps)।",

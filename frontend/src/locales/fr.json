@@ -666,6 +666,7 @@
 	"system.noProblems": "Aucun avertissement ni erreur depuis le démarrage de Feedora.",
 	"system.browser": "Navigateur connecté",
 	"system.browser.ready": "Prêt",
+	"system.browser.signingIn": "Connexion en cours",
 	"system.browser.unreachable": "Injoignable",
 	"system.browserLost": "Navigateur connecté injoignable",
 	"system.browserLostHelp": "Le conteneur du navigateur ne répond plus : les sources lues avec lui attendent. Vérifiez qu’il tourne sur l’hôte (docker compose ps).",

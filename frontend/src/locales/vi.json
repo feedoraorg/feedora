@@ -632,6 +632,7 @@
 	"system.noProblems": "Không có cảnh báo hay lỗi nào kể từ khi Feedora khởi động.",
 	"system.browser": "Trình duyệt đã đăng nhập",
 	"system.browser.ready": "Sẵn sàng",
+	"system.browser.signingIn": "Đang đăng nhập",
 	"system.browser.unreachable": "Không kết nối được",
 	"system.browserLost": "Không kết nối được trình duyệt đã đăng nhập",
 	"system.browserLostHelp": "Container của trình duyệt đã ngừng phản hồi, nên các nguồn đọc qua nó đang chờ. Kiểm tra xem nó có đang chạy trên máy chủ không (docker compose ps).",

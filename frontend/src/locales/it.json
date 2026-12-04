@@ -666,6 +666,7 @@
 	"system.noProblems": "Nessun avviso o errore dall’avvio di Feedora.",
 	"system.browser": "Browser con accesso",
 	"system.browser.ready": "Pronto",
+	"system.browser.signingIn": "Accesso in corso",
 	"system.browser.unreachable": "Non raggiungibile",
 	"system.browserLost": "Browser con accesso non raggiungibile",
 	"system.browserLostHelp": "Il container del browser ha smesso di rispondere, quindi le fonti lette tramite esso restano in attesa. Controlla che sia in esecuzione sull’host (docker compose ps).",

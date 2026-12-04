@@ -632,6 +632,7 @@
 	"system.noProblems": "Feedora の起動以降、警告やエラーはありません。",
 	"system.browser": "サインイン用ブラウザー",
 	"system.browser.ready": "準備完了",
+	"system.browser.signingIn": "サインイン中",
 	"system.browser.unreachable": "接続できません",
 	"system.browserLost": "サインイン用ブラウザーに接続できません",
 	"system.browserLostHelp": "ブラウザーのコンテナーが応答しなくなったため、それを通して読むソースは待機しています。ホストで動作しているか確認してください（docker compose ps）。",

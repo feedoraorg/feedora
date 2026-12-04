@@ -666,6 +666,7 @@
 	"system.noProblems": "Sin advertencias ni errores desde que arrancó Feedora.",
 	"system.browser": "Navegador con sesión",
 	"system.browser.ready": "Listo",
+	"system.browser.signingIn": "Iniciando sesión",
 	"system.browser.unreachable": "No accesible",
 	"system.browserLost": "Navegador con sesión no accesible",
 	"system.browserLostHelp": "El contenedor del navegador dejó de responder, así que las fuentes que se leen a través de él esperan. Comprueba que se está ejecutando en el host (docker compose ps).",

@@ -734,6 +734,7 @@
 	"system.noProblems": "Brak ostrzeżeń i błędów od uruchomienia Feedory.",
 	"system.browser": "Zalogowana przeglądarka",
 	"system.browser.ready": "Gotowa",
+	"system.browser.signingIn": "Trwa logowanie",
 	"system.browser.unreachable": "Nieosiągalna",
 	"system.browserLost": "Zalogowana przeglądarka jest nieosiągalna",
 	"system.browserLostHelp": "Kontener przeglądarki przestał odpowiadać, więc źródła czytane przez nią czekają. Sprawdź, czy działa na hoście (docker compose ps).",

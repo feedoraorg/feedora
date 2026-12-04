@@ -734,6 +734,7 @@
 	"system.noProblems": "С запуска Feedora нет предупреждений и ошибок.",
 	"system.browser": "Браузер со входом",
 	"system.browser.ready": "Готов",
+	"system.browser.signingIn": "Выполняется вход",
 	"system.browser.unreachable": "Недоступен",
 	"system.browserLost": "Браузер со входом недоступен",
 	"system.browserLostHelp": "Контейнер браузера перестал отвечать, поэтому источники, которые читаются через него, ждут. Проверьте, что он запущен на хосте (docker compose ps).",

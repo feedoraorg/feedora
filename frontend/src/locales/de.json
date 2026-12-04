@@ -666,6 +666,7 @@
 	"system.noProblems": "Keine Warnungen oder Fehler seit dem Start von Feedora.",
 	"system.browser": "Angemeldeter Browser",
 	"system.browser.ready": "Bereit",
+	"system.browser.signingIn": "Anmeldung läuft",
 	"system.browser.unreachable": "Nicht erreichbar",
 	"system.browserLost": "Angemeldeter Browser nicht erreichbar",
 	"system.browserLostHelp": "Der Browser-Container antwortet nicht mehr, daher warten die darüber gelesenen Quellen. Prüfe, ob er auf dem Host läuft (docker compose ps).",

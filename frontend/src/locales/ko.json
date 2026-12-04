@@ -632,6 +632,7 @@
 	"system.noProblems": "Feedora가 시작된 이후 경고나 오류가 없습니다.",
 	"system.browser": "로그인 브라우저",
 	"system.browser.ready": "준비됨",
+	"system.browser.signingIn": "로그인 중",
 	"system.browser.unreachable": "연결 안 됨",
 	"system.browserLost": "로그인 브라우저에 연결할 수 없음",
 	"system.browserLostHelp": "브라우저 컨테이너가 응답하지 않아 이를 통해 읽는 소스가 대기 중입니다. 호스트에서 실행 중인지 확인하세요(docker compose ps).",

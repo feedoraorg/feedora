@@ -666,6 +666,7 @@
 	"system.noProblems": "Inga varningar eller fel sedan Feedora startade.",
 	"system.browser": "Inloggad webbläsare",
 	"system.browser.ready": "Redo",
+	"system.browser.signingIn": "Loggar in",
 	"system.browser.unreachable": "Inte nåbar",
 	"system.browserLost": "Den inloggade webbläsaren är inte nåbar",
 	"system.browserLostHelp": "Webbläsarens container slutade svara, så källor som läses via den väntar. Kontrollera att den körs på värden (docker compose ps).",

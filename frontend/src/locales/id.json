@@ -632,6 +632,7 @@
 	"system.noProblems": "Tidak ada peringatan atau galat sejak Feedora dimulai.",
 	"system.browser": "Browser masuk",
 	"system.browser.ready": "Siap",
+	"system.browser.signingIn": "Sedang masuk",
 	"system.browser.unreachable": "Tidak terjangkau",
 	"system.browserLost": "Browser masuk tidak terjangkau",
 	"system.browserLostHelp": "Kontainer browser berhenti merespons, jadi sumber yang dibaca lewat browser itu menunggu. Pastikan kontainer berjalan di host (docker compose ps).",

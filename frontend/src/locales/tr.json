@@ -666,6 +666,7 @@
 	"system.noProblems": "Feedora başladığından beri uyarı veya hata yok.",
 	"system.browser": "Oturum açık tarayıcı",
 	"system.browser.ready": "Hazır",
+	"system.browser.signingIn": "Oturum açılıyor",
 	"system.browser.unreachable": "Ulaşılamıyor",
 	"system.browserLost": "Oturum açık tarayıcıya ulaşılamıyor",
 	"system.browserLostHelp": "Tarayıcı kapsayıcısı yanıt vermeyi bıraktı, bu yüzden onun üzerinden okunan kaynaklar bekliyor. Ana makinede çalıştığını kontrol edin (docker compose ps).",

@@ -700,6 +700,7 @@
 	"system.noProblems": "Od spuštění Feedory žádná varování ani chyby.",
 	"system.browser": "Přihlášený prohlížeč",
 	"system.browser.ready": "Připraven",
+	"system.browser.signingIn": "Probíhá přihlášení",
 	"system.browser.unreachable": "Nedostupný",
 	"system.browserLost": "Přihlášený prohlížeč je nedostupný",
 	"system.browserLostHelp": "Kontejner prohlížeče přestal odpovídat, takže zdroje čtené přes něj čekají. Zkontrolujte, že na hostiteli běží (docker compose ps).",

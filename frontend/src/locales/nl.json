@@ -666,6 +666,7 @@
 	"system.noProblems": "Geen waarschuwingen of fouten sinds Feedora startte.",
 	"system.browser": "Ingelogde browser",
 	"system.browser.ready": "Klaar",
+	"system.browser.signingIn": "Bezig met inloggen",
 	"system.browser.unreachable": "Niet bereikbaar",
 	"system.browserLost": "Ingelogde browser niet bereikbaar",
 	"system.browserLostHelp": "De browsercontainer antwoordt niet meer, dus bronnen die erdoor worden gelezen wachten. Controleer of hij op de host draait (docker compose ps).",

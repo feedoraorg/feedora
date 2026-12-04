@@ -666,6 +666,7 @@
 	"system.noProblems": "No warnings or errors since Feedora started.",
 	"system.browser": "Signed-in browser",
 	"system.browser.ready": "Ready",
+	"system.browser.signingIn": "Signing in",
 	"system.browser.unreachable": "Not reachable",
 	"system.browserLost": "Signed-in browser not reachable",
 	"system.browserLostHelp": "The browser container stopped answering, so sources read through it wait. Check that it runs on the host (docker compose ps).",

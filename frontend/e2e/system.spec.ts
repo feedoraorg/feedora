@@ -830,4 +830,13 @@ test("the signed-in browser shows once it answers, with a notice when it stops",
 		include: "main",
 		screenshot: "system-browser-unreachable",
 	});
+	// A sign-in holds the browser: it answers, so it is no problem.
+	await page.unrouteAll();
+	await serveSystem(page, working, "UTC", null, false, "signing_in");
+	await page.reload();
+	await expect(page.getByText("Signing in", { exact: true })).toBeVisible();
+	await expect(page.getByText("Not reachable", { exact: true })).toHaveCount(0);
+	await expect(page.getByRole("region", { name: "Notices" })).not.toContainText(
+		"Signed-in browser",
+	);
 });
