@@ -30,6 +30,10 @@ test("finds the group a hash names, in its section", () => {
 		section: "appearance",
 		anchor: "language",
 	});
+	expect(placeOf("browser")).toEqual({
+		section: "account",
+		anchor: "browser",
+	});
 	expect(placeOf("reading")).toEqual({ section: "data", anchor: "reading" });
 	expect(placeOf("danger")).toEqual({ section: "data", anchor: "danger" });
 });

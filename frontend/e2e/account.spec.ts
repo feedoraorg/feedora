@@ -42,7 +42,10 @@ async function open(page: Page) {
 	await serveStatus(page);
 	const sent = await serveAccount(page);
 	await page.goto("/settings#account");
-	const account = page.getByRole("region", { name: "Account" });
+	const account = page.getByRole("region", {
+		name: "Account & sign-ins",
+		exact: true,
+	});
 	await expect(account).toContainText("You sign in as Reader.");
 	return { sent, account };
 }

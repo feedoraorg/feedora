@@ -14,8 +14,8 @@ import settings from "../settings/Settings.module.css";
 import { useStatus } from "../status/useStatus";
 import styles from "./SignedInBrowser.module.css";
 
-/** Settings › Sources & filters › Signed-in browser, only while one answers:
-    sign in to a site, or out of every one. */
+/** Settings › Account & sign-ins › Signed-in browser (`#browser`), only while
+    one answers: sign in to a site, or out of every one. */
 export function SignedInBrowser() {
 	const browser = useStatus().data?.browser;
 	const [address, setAddress] = useState("");
@@ -29,7 +29,11 @@ export function SignedInBrowser() {
 	};
 
 	return (
-		<Group title={t("browser.title")} description={t("browser.help")}>
+		<Group
+			title={t("browser.title")}
+			description={t("browser.help")}
+			anchor="browser"
+		>
 			{isOpen ? (
 				<Row label={t("browser.open")} help={t("browser.openHelp")}>
 					{(labels) => (

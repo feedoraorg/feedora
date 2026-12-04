@@ -115,6 +115,12 @@ type Served = {
 
 /** The sign-in routes as the backend answers them, `open` the sign-in
     open before the page loads, and the view's fake screen. */
+function serveAccount(page: Page) {
+	return page.route("/api/account", (route) =>
+		route.fulfill({ json: { username: "Reader" } }),
+	);
+}
+
 async function serve(
 	page: Page,
 	{
@@ -140,6 +146,8 @@ async function serve(
 		},
 	};
 	await serveStatus(page, { browser: current ? "signing_in" : "ready" });
+	// Settings › Account & sign-ins shows the browser with the account.
+	await serveAccount(page);
 	await page.route("/api/browser/sign-in", (route) => {
 		if (route.request().method() === "GET")
 			return route.fulfill({ json: { sign_in: current } });
@@ -241,7 +249,7 @@ test("a sign-in shows the browser's window until Done", async ({
 	});
 
 	await page.getByRole("button", { name: "Done" }).click();
-	await expect(page).toHaveURL(/\/settings#sources$/);
+	await expect(page).toHaveURL(/\/settings#browser$/);
 	await expect(page.getByText("The sign-in ended.")).toBeVisible();
 	expect(served.ended).toBe(1);
 });
@@ -427,7 +435,7 @@ test("a busy browser says so", async ({ page }) => {
 		"A sign-in is open in the signed-in browser. Try again once it ends.",
 	);
 	await page.getByRole("button", { name: "Back to Settings" }).click();
-	await expect(page).toHaveURL(/\/settings#sources$/);
+	await expect(page).toHaveURL(/\/settings#browser$/);
 });
 
 test("a sign-in that ends by itself says so", async ({ page }) => {
@@ -478,8 +486,12 @@ test("Settings sign in to a site, and out of every one", async ({
 		signedOut.push(route.request().method());
 		return route.fulfill({ status: 204 });
 	});
-	await page.goto("/settings#sources");
-	const section = page.getByRole("region", { name: "Signed-in browser" });
+	await page.goto("/settings#browser");
+	// In Account & sign-ins, scrolled into view (product §9).
+	const section = page
+		.getByRole("region", { name: "Account & sign-ins", exact: true })
+		.getByRole("region", { name: "Signed-in browser" });
+	await expect(section).toBeInViewport();
 	await section
 		.getByRole("textbox", { name: "Site address" })
 		.fill("reddit.com");
@@ -505,9 +517,10 @@ test("Settings sign in to a site, and out of every one", async ({
 
 test("without the browser, Settings show nothing of it", async ({ page }) => {
 	await serveStatus(page);
-	await page.goto("/settings#sources");
+	await serveAccount(page);
+	await page.goto("/settings#account");
 	await expect(
-		page.getByRole("heading", { name: "Save to Feedora" }),
+		page.getByRole("heading", { name: "Published feeds" }),
 	).toBeVisible();
 	await expect(page.getByText("Signed-in browser")).toHaveCount(0);
 });
@@ -526,7 +539,7 @@ test("while a sign-in is open, Settings show it again", async ({ page }) => {
 			json: { status: 409, code: "browser_busy", detail: "Busy" },
 		}),
 	);
-	await page.goto("/settings#sources");
+	await page.goto("/settings#browser");
 	const section = page.getByRole("region", { name: "Signed-in browser" });
 	await expect(section.getByRole("textbox")).toHaveCount(0);
 	await section.getByRole("button", { name: "Sign out of every site" }).click();

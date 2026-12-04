@@ -319,6 +319,30 @@ test("a failed discussion summary says why, with Retry", async ({ page }) => {
 	await expect(part.getByRole("alert")).toHaveCount(0);
 });
 
+test("signed out of the discussion's site, it links to the signed-in browser", async ({
+	page,
+}) => {
+	await serve(page, ITEM, [
+		{
+			body: failed(
+				"discussion_needs_sign_in",
+				"Sign in to the discussion's site in the signed-in browser, then try again.",
+			),
+		},
+	]);
+	await page.goto("/item/1");
+	const menu = await openMenu(page);
+	await menu.getByRole("menuitem", { name: "Summarize discussion" }).click();
+	const part = discussionPart(page);
+	await expect(part.getByRole("alert")).toContainText(
+		"Sign in to the discussion's site in the signed-in browser",
+	);
+	await expect(
+		part.getByRole("link", { name: "Signed-in browser" }),
+	).toHaveAttribute("href", "/settings#browser");
+	await expect(part.getByRole("button", { name: "Retry" })).toBeVisible();
+});
+
 test("a thread removed from its site says so, without Retry", async ({
 	page,
 }) => {

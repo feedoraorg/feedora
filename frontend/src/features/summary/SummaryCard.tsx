@@ -527,17 +527,24 @@ export function SetupLinks({ code }: { code: string }) {
 						].includes(code)
 					? (["models"] as const)
 					: code === "discussion_needs_sign_in"
-						? (["sources"] as const)
+						? (["browser"] as const)
 						: [];
-	return links.map((section) => (
-		<span key={section}>
+	return links.map((anchor) => (
+		<span key={anchor}>
 			{" · "}
-			<Link href={`/settings#${section}`} className={styles.link}>
-				{t(`settings.${section}`)}
+			<Link href={`/settings#${anchor}`} className={styles.link}>
+				{t(LINK_NAMES[anchor])}
 			</Link>
 		</span>
 	));
 }
+
+/** The name of each group SetupLinks opens. */
+const LINK_NAMES = {
+	providers: "settings.providers",
+	models: "settings.models",
+	browser: "browser.title",
+} as const;
 
 /** A summary's Markdown, rendered as chat answers are: a TL;DR and its
     points, or a discussion's viewpoints and corrections. */

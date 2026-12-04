@@ -76,14 +76,25 @@ export function SystemPage({ header }: { header: PageHeader }) {
 					<Group>
 						<Row label={t("system.browser")}>
 							{() => (
-								<span
-									className={
-										status.browser === "unreachable" ? styles.bad : styles.value
-									}
-								>
-									{status.browser === "ready"
-										? t("system.browser.ready")
-										: t("system.browser.unreachable")}
+								<span>
+									<span
+										className={
+											status.browser === "unreachable"
+												? styles.bad
+												: styles.value
+										}
+									>
+										{status.browser === "ready"
+											? t("system.browser.ready")
+											: t("system.browser.unreachable")}
+									</span>
+									{" · "}
+									{/* Where its sign-ins are (product §7). */}
+									<Link
+										href={routeUrl({ view: "settings", section: "browser" })}
+									>
+										{t("view.settings")}
+									</Link>
 								</span>
 							)}
 						</Row>

@@ -30,7 +30,7 @@ type State =
 	| { kind: "ended" }
 	| { kind: "failed"; message: string };
 
-const TO_SETTINGS = { view: "settings", section: "sources" } as const;
+const TO_SETTINGS = { view: "settings", section: "browser" } as const;
 
 /** `/sign-in?url=`: the signed-in browser's window on a site, for the person
     to sign in there, until Done or its 15 minutes. Without `url`, or when a

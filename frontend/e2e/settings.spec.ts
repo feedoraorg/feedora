@@ -9,7 +9,7 @@ const SECTIONS = {
 	sources: "Sources & filters",
 	audio: "Audio",
 	appearance: "Appearance & language",
-	account: "Account",
+	account: "Account & sign-ins",
 	data: "Data",
 };
 
@@ -97,7 +97,7 @@ test("a wide screen shows the menu beside the first section", async ({
 		"AI",
 		"Audio",
 		"Appearance & language",
-		"Account",
+		"Account & sign-ins",
 		"Data",
 	]);
 	await expect(

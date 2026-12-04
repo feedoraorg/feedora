@@ -10,7 +10,6 @@ import { Switch } from "../../ui/Switch";
 import { showToast } from "../../ui/toasts";
 import { ModelsSection } from "../ai/ModelsSection";
 import { ProvidersSection } from "../ai/ProvidersSection";
-import { SignedInBrowser } from "../browser/SignedInBrowser";
 import { FilterRules } from "../filters/FilterRules";
 import { RecentlyHidden } from "../filters/RecentlyHidden";
 import { SaveToFeedora } from "../pages/Bookmarklet";
@@ -198,7 +197,6 @@ export function SectionContent({
 					</Row>
 				</Group>
 				<SaveToFeedora />
-				<SignedInBrowser />
 			</SourceList>
 		);
 	}

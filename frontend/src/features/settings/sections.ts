@@ -14,11 +14,13 @@ export const SECTIONS = [
 export type Section = (typeof SECTIONS)[number];
 
 /** The groups a hash can name too, each with its section, which then opens
-    scrolled to the group (product §9). `reading` is Recommendations. */
+    scrolled to the group (product §9). `reading` is Recommendations,
+    `browser` the Signed-in browser. */
 const ANCHORS = {
 	providers: "ai",
 	models: "ai",
 	language: "appearance",
+	browser: "account",
 	reading: "data",
 	danger: "data",
 } as const satisfies Record<string, Section>;

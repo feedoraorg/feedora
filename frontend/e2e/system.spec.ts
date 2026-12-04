@@ -811,6 +811,10 @@ test("the signed-in browser shows once it answers, with a notice when it stops",
 	await page.reload();
 	await expect(page.getByText("Signed-in browser")).toBeVisible();
 	await expect(page.getByText("Ready", { exact: true })).toBeVisible();
+	// Its sign-ins are in Settings.
+	await expect(
+		page.getByRole("main").getByRole("link", { name: "Settings", exact: true }),
+	).toHaveAttribute("href", "/settings#browser");
 	await expect(page.getByRole("region", { name: "Notices" })).not.toContainText(
 		"Signed-in browser",
 	);

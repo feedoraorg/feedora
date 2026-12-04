@@ -12,6 +12,7 @@ import { showToast } from "../../ui/toasts";
 import { PasswordRules } from "../auth/PasswordRules";
 import { brokenRules } from "../auth/passwordPolicy";
 import { formatWait } from "../auth/signIn";
+import { SignedInBrowser } from "../browser/SignedInBrowser";
 import { PublishedFeeds } from "../published/PublishedFeeds";
 import { isNetworkError } from "../status/status";
 import { Group, Row } from "./Rows";
@@ -19,7 +20,8 @@ import styles from "./Settings.module.css";
 
 const ACCOUNT_KEY = ["account"] as const;
 
-/** Username, password, Sign out everywhere and the published feeds. */
+/** Username, password, Sign out everywhere, the signed-in browser and the
+    published feeds. */
 export function AccountSection({ onSaved }: { onSaved: () => void }) {
 	const account = useQuery({
 		queryKey: ACCOUNT_KEY,
@@ -41,6 +43,7 @@ export function AccountSection({ onSaved }: { onSaved: () => void }) {
 	return (
 		<>
 			<AccountRows username={username} onSaved={onSaved} />
+			<SignedInBrowser />
 			<PublishedFeeds />
 		</>
 	);
