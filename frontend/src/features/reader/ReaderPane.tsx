@@ -580,6 +580,7 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 						isOpen
 						onOpenChange={setPickingLanguage}
 						preset={outputLang}
+						own={original.lang || null}
 						onTranslate={translate.start}
 					/>
 				</Suspense>

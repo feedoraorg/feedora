@@ -184,6 +184,66 @@ test("Translate to… translates into the language picked, remembered on the dev
 	);
 });
 
+test("Translate to… never starts on the article's own language", async ({
+	page,
+}) => {
+	const french = { ...ITEM, lang: "fr", title: "Le noyau économise" };
+	const bodies = await serve(page, french, stream());
+	await page.goto("/item/1");
+	await menu(page, "Translate to…");
+	const dialog = page.getByRole("dialog", { name: "Translate to…" });
+	const translate = dialog.getByRole("button", { name: "Translate" });
+	await expect(translate).toBeDisabled();
+	await dialog.getByRole("button", { name: /Language/ }).click();
+	await page.getByRole("option", { name: "French" }).click();
+	await expect(dialog).toContainText(
+		"The article is already in French: choose another language.",
+	);
+	await expect(translate).toBeDisabled();
+	await dialog.getByRole("button", { name: /Language/ }).click();
+	await page.getByRole("option", { name: "German" }).click();
+	await expect(translate).toBeEnabled();
+	await translate.click();
+	await expect
+		.poll(() => bodies)
+		.toEqual([{ language: { tag: "de", name: "German" } }]);
+});
+
+test("Translate to… waits on the article's own language typed as a code", async ({
+	page,
+}) => {
+	const french = { ...ITEM, lang: "fr-CA", title: "Le noyau économise" };
+	await serve(page, french);
+	await page.goto("/item/1");
+	await menu(page, "Translate to…");
+	const dialog = page.getByRole("dialog", { name: "Translate to…" });
+	await dialog.getByRole("button", { name: /Language/ }).click();
+	await page.getByRole("option", { name: "Other language…" }).click();
+	await dialog.getByRole("textbox").fill("fr");
+	await expect(dialog).toContainText(
+		"The article is already in French: choose another language.",
+	);
+	await expect(
+		dialog.getByRole("button", { name: "Translate" }),
+	).toBeDisabled();
+});
+
+test("Translate to… judges the article's own language, not the translation shown", async ({
+	page,
+}) => {
+	await serve(page, { ...ITEM, translations: [TRANSLATION] });
+	await page.goto("/item/1");
+	await expect(reader(page).getByRole("heading", { level: 2 })).toHaveText(
+		TRANSLATION.title,
+	);
+	await menu(page, "Translate to…");
+	const dialog = page.getByRole("dialog", { name: "Translate to…" });
+	await expect(dialog.getByRole("button", { name: /Language/ })).toContainText(
+		"French",
+	);
+	await expect(dialog.getByRole("button", { name: "Translate" })).toBeEnabled();
+});
+
 test("a long translation asks first, and runs when confirmed", async ({
 	page,
 }) => {

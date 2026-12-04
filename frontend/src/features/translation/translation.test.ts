@@ -1,6 +1,8 @@
 import { expect, test } from "vitest";
 import type { ArticleTranslation, Item } from "../../lib/apiTypes";
 import {
+	firstChoice,
+	isOwn,
 	offersTranslation,
 	shownTranslation,
 	writtenSoFar,
@@ -35,4 +37,21 @@ test("a translation being written shows its runs, then the batch, without its ti
 	expect(writtenSoFar(parts, "Dernier")).toBe(
 		"Premier.\n\n```\ncode\n```\n\nDernier",
 	);
+});
+
+test("Translate to… starts on the last pick, else the output language, never the article's own", () => {
+	expect(firstChoice("de", "en", "fr")).toBe("de");
+	expect(firstChoice(null, "en", "fr")).toBe("en");
+	expect(firstChoice("fr", "en", "fr-CA")).toBe("en");
+	expect(firstChoice(null, "en", "en-GB")).toBeNull();
+	expect(firstChoice("en", "en", "en")).toBeNull();
+	expect(firstChoice(null, "en", null)).toBe("en");
+	expect(firstChoice(null, null, "fr")).toBeNull();
+});
+
+test("an article's own language is its primary one", () => {
+	expect(isOwn("fr", "fr-CA")).toBe(true);
+	expect(isOwn("pt-BR", "pt")).toBe(true);
+	expect(isOwn("de", "fr")).toBe(false);
+	expect(isOwn("de", null)).toBe(false);
 });

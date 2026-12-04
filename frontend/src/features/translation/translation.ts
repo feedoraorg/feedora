@@ -15,6 +15,22 @@ export function offersTranslation(item: Item, target: string): boolean {
 	return !item.lang || primary(item.lang) !== primary(target);
 }
 
+/** Translate to…'s first choice: the language picked last on this device,
+    else `preset` (the AI output language, null until settings load), the first that isn't the
+    article's own declared language `own`; none when both are (product §6). */
+export function firstChoice(
+	picked: string | null,
+	preset: string | null,
+	own: string | null,
+): string | null {
+	return [picked, preset].find((tag) => tag && !isOwn(tag, own)) ?? null;
+}
+
+/** Whether `tag` is the article's own declared language `own`. */
+export function isOwn(tag: string, own: string | null): boolean {
+	return own !== null && primary(tag) === primary(own);
+}
+
 /** The translation shown: the one in `chosen`, else the newest; none when
     the original is chosen (`null`). */
 export function shownTranslation(

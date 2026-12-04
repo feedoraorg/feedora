@@ -153,7 +153,7 @@ async def _browsed(
     if reach.browser.availability is not Availability.READY:
         raise Problem(
             503,
-            "browser_unreachable",
+            "discussion_needs_browser",
             f"{site.name} discussions are read through the signed-in browser,"
             " which isn't reachable.",
         )

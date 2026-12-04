@@ -194,7 +194,7 @@ def test_a_reddit_thread_is_read_through_the_browser_and_summarized(app, run, as
     ("driver", "code"),
     [
         (driver_showing(BLOCKED), "discussion_needs_sign_in"),
-        (None, "browser_unreachable"),
+        (None, "discussion_needs_browser"),
         (
             driver_showing(shown({"message": "Not Found", "error": 404})),
             "discussion_removed",
@@ -500,6 +500,15 @@ def test_an_over_18_post_signed_out_says_to_sign_in(app, run, asgi_get):
         return reply.status, json.loads(reply.body)["code"], count
 
     assert run(body) == (409, "discussion_needs_sign_in", 0)
+
+
+def test_a_pasted_reddit_link_without_the_browser_says_it_needs_it(app, run, asgi_get):
+    async def body(db, headers):
+        reply = await save(app, asgi_get, headers, TEXT_THREAD)
+        [count] = db.execute("SELECT count(*) FROM items").fetchone()
+        return reply.status, json.loads(reply.body)["code"], count
+
+    assert run(body) == (503, "discussion_needs_browser", 0)
 
 
 async def call_item(app, asgi_get, headers, item_id):
