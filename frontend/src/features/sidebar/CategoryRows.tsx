@@ -2,6 +2,7 @@ import { type ReactNode, useState } from "react";
 import { type Route, routeUrl } from "../../app/router";
 import type { Category } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
+import { Fold, FoldPanel } from "../../ui/Disclosure";
 import { IconButton } from "../../ui/IconButton";
 import {
 	ChevronDownIcon,
@@ -52,31 +53,39 @@ export function CategoryRows({
 	}
 	const isOpen = isStoredOpen || isHeld;
 	return (
-		<>
-			<li className={styles.category}>
-				<NavLink
-					href={routeUrl({ view: "category", id: category.id, itemId: null })}
-					icon={<FolderIcon />}
-					count={count}
-					isCurrent={route.view === "category" && route.id === category.id}
-					onPress={onNavigate}
-					routerOptions={{ as: "view" }}
-				>
-					<span dir="auto" title={category.name}>
-						{category.name}
-					</span>
-				</NavLink>
-				<IconButton
-					label={t("sidebar.categorySources", { name: category.name })}
-					icon={isOpen ? <ChevronDownIcon /> : <ChevronRightIcon />}
-					aria-expanded={isOpen}
-					onPress={() => {
-						setHeld(false);
-						setStoredOpen(!isOpen);
-					}}
-				/>
-			</li>
-			{isOpen && children}
-		</>
+		<li>
+			<Fold
+				isOpen={isOpen}
+				onOpenChange={(open) => {
+					setHeld(false);
+					setStoredOpen(open);
+				}}
+			>
+				<div className={styles.category}>
+					<NavLink
+						href={routeUrl({ view: "category", id: category.id, itemId: null })}
+						icon={<FolderIcon />}
+						count={count}
+						isCurrent={route.view === "category" && route.id === category.id}
+						onPress={onNavigate}
+						routerOptions={{ as: "view" }}
+					>
+						<span dir="auto" title={category.name}>
+							{category.name}
+						</span>
+					</NavLink>
+					<IconButton
+						slot="trigger"
+						label={t("sidebar.categorySources", { name: category.name })}
+						icon={isOpen ? <ChevronDownIcon /> : <ChevronRightIcon />}
+					/>
+				</div>
+				<FoldPanel>
+					{isOpen && (
+						<ul className={`${styles.list} ${styles.children}`}>{children}</ul>
+					)}
+				</FoldPanel>
+			</Fold>
+		</li>
 	);
 }

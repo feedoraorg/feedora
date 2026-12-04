@@ -42,6 +42,16 @@
 	padding-block-start: var(--space-2);
 }
 
+.fold {
+	display: contents;
+}
+
+/* React Aria hides a closed panel as `until-found`, which keeps its box: an
+   empty one would still take a gap of its container. */
+.foldPanel[hidden] {
+	display: none;
+}
+
 @media (pointer: coarse) {
 	.trigger {
 		min-block-size: var(--hit-target);

@@ -99,8 +99,17 @@ test("a category is a list view, its sources under it in the sidebar", async ({
 	});
 	await expect(chevron).toHaveAttribute("aria-expanded", "false");
 	await chevron.click();
-	await expect(sidebar.getByRole("link", { name: /Le Monde/ })).toBeVisible();
-	await expect(sidebar.getByRole("link", { name: /The Verge/ })).toBeVisible();
+	// They are a group that the chevron names and controls.
+	const sources = sidebar.getByRole("group", {
+		name: "Sources of News sites",
+	});
+	await expect(sources.getByRole("link", { name: /Le Monde/ })).toBeVisible();
+	await expect(sources.getByRole("link", { name: /The Verge/ })).toBeVisible();
+	await expect(sources.getByRole("link", { name: /LWN\.net/ })).toHaveCount(0);
+	await expect(chevron).toHaveAttribute(
+		"aria-controls",
+		(await sources.getAttribute("id")) ?? "",
+	);
 	await expect(
 		sidebar.getByRole("button", { name: "Sources of News sites" }),
 	).toHaveAttribute("aria-expanded", "true");

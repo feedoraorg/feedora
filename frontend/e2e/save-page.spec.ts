@@ -223,9 +223,7 @@ test("the sidebar lists Saved pages first, only once it holds an article", async
 	if (isMobile) {
 		await page.getByRole("button", { name: "Show sidebar" }).click();
 	}
-	const list = page
-		.getByRole("heading", { name: "Sources" })
-		.locator("xpath=../following-sibling::ul[1]");
+	const list = page.getByRole("group", { name: "Sources", exact: true });
 	await expect(list.getByRole("link")).toHaveText(["A blog"]);
 
 	sources[0] = { ...sources[0], last_new_at: "2026-11-09T08:00:00Z" } as Source;

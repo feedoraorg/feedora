@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Button } from "react-aria-components";
+import { Fold, FoldPanel } from "./Disclosure";
 import { ChevronDownIcon } from "./icons/icons";
 import styles from "./NavSection.module.css";
 
@@ -26,14 +27,10 @@ export function NavSection({
 	children,
 }: NavSectionProps) {
 	return (
-		<>
+		<Fold isOpen={!isFolded} onOpenChange={(open) => onFoldedChange(!open)}>
 			<div className={styles.row}>
 				<h2 className={styles.heading}>
-					<Button
-						className={styles.trigger}
-						aria-expanded={!isFolded}
-						onPress={() => onFoldedChange(!isFolded)}
-					>
+					<Button slot="trigger" className={styles.trigger}>
 						<ChevronDownIcon />
 						{title}
 						{isFolded && count > 0 && (
@@ -43,7 +40,7 @@ export function NavSection({
 				</h2>
 				{actions}
 			</div>
-			{!isFolded && children}
-		</>
+			<FoldPanel>{!isFolded && children}</FoldPanel>
+		</Fold>
 	);
 }

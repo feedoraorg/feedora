@@ -305,11 +305,25 @@ test("a sidebar heading folds its section, remembered, with its unread total", a
 	const nav = sidebar(page);
 	const heading = nav.getByRole("button", { name: "Sources" });
 	await expect(heading).toHaveAttribute("aria-expanded", "true");
+	// Its rows are a group that the heading names and controls.
+	const rows = nav.getByRole("group", { name: "Sources", exact: true });
+	await expect(rows.getByRole("link", { name: "Le Monde" })).toBeVisible();
+	const id = (await rows.getAttribute("id")) ?? "";
+	await expect(heading).toHaveAttribute("aria-controls", id);
+	// From the keyboard too, the focus staying on the heading.
+	await heading.focus();
+	await page.keyboard.press("Enter");
+	await expect(heading).toHaveAttribute("aria-expanded", "false");
+	await page.keyboard.press("Space");
+	await expect(heading).toHaveAttribute("aria-expanded", "true");
+	await expect(heading).toBeFocused();
 	await heading.click();
 	// Folded, the heading counts what its rows did: 7 and 5 unread.
 	await expect(heading).toHaveAttribute("aria-expanded", "false");
 	await expect(heading).toHaveText("Sources12");
 	await expect(nav.getByRole("link", { name: "Le Monde" })).toHaveCount(0);
+	// The folded group takes no room among the sidebar's sections.
+	await expect(page.locator(`[id="${id}"]`)).toHaveCSS("display", "none");
 	// Its buttons stay.
 	await expect(nav.getByRole("button", { name: "Add source" })).toBeVisible();
 	await expectAccessibleInBothSchemes(page);

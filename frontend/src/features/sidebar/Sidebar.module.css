@@ -74,6 +74,11 @@
 	padding-inline-start: 28px;
 }
 
+/* A category's sources, under its row as the list's other rows are. */
+.children {
+	margin-block-start: 2px;
+}
+
 /* A category's row: its link, then the chevron that shows its sources. */
 .category {
 	display: flex;
