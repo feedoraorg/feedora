@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { useLocale } from "react-aria-components";
 import { navigate } from "../../app/router";
 import { ApiError, api, problemMessage } from "../../lib/api";
@@ -13,7 +13,7 @@ import type {
 import { plural, t } from "../../lib/i18n";
 import { timeAgo } from "../../lib/time";
 import { Button } from "../../ui/Button";
-import { DialogActions } from "../../ui/Dialog";
+import { DialogActions, DialogBody } from "../../ui/Dialog";
 import { Disclosure } from "../../ui/Disclosure";
 import { TextField } from "../../ui/TextField";
 import { formatUsd } from "../ai/usage";
@@ -33,6 +33,9 @@ import {
 
 type Props = {
 	proposal: Proposal;
+	/** Shown first, in place of the page's address, where the address shows
+	    above already. */
+	heading?: ReactNode;
 	onAdded: (source: Source) => void;
 	/** Runs once the page is saved as an article instead; without it, the
 	    page can't be saved from here. */
@@ -59,6 +62,7 @@ const RULES = [
     name, and the proposal is that page's alone. */
 export function Discovery({
 	proposal,
+	heading,
 	onAdded,
 	onSaved,
 	onClose,
@@ -165,128 +169,136 @@ export function Discovery({
 	);
 
 	return (
-		<div className={styles.discovery} ref={view} tabIndex={-1}>
-			<p className={styles.help} dir="ltr">
-				{proposal.url}
-			</p>
-			{/* Always there, so that what it says is announced. */}
-			<p role="status" className={styles.help}>
-				{isRunning &&
-					t(
-						proposal.step === "analyzing"
-							? "discovery.analyzing"
-							: proposal.step === "waiting"
-								? "discovery.waiting"
-								: "discovery.fetching",
+		<>
+			<DialogBody>
+				<div className={styles.discovery} ref={view} tabIndex={-1}>
+					{heading ?? (
+						<p className={styles.help} dir="ltr">
+							{proposal.url}
+						</p>
 					)}
-				{result && feeds.length === 0 && t("discovery.none")}
-			</p>
-			{proposal.confirm && (
-				<div className={styles.bar}>
-					<p className={styles.failure}>
-						{t("discovery.big", { size: sizeLabel(proposal.confirm, locale) })}
+					{/* Always there, so that what it says is announced. */}
+					<p role="status" className={styles.help}>
+						{isRunning &&
+							t(
+								proposal.step === "analyzing"
+									? "discovery.analyzing"
+									: proposal.step === "waiting"
+										? "discovery.waiting"
+										: "discovery.fetching",
+							)}
+						{result && feeds.length === 0 && t("discovery.none")}
 					</p>
-					<Button
-						variant="primary"
-						isPending={start.isPending}
-						onPress={() => start.mutate({ confirmed: true })}
-					>
-						{t("discovery.find")}
-					</Button>
-				</div>
-			)}
-			{error && (
-				<div className={styles.bar}>
-					<p role="alert" className={styles.failure}>
-						{error.message}
-						<SetupLinks code={error.code} />
-					</p>
-					{withBrowser && (
-						<Button
-							variant="primary"
-							isPending={start.isPending}
-							onPress={() => start.mutate({ via_browser: true })}
-						>
-							{t("discovery.withBrowser")}
-						</Button>
-					)}
-					{/* An address shown with its password hidden can't be opened. */}
-					{withBrowser &&
-						error.code === "needs_sign_in" &&
-						!proposal.url.includes(MASK) && (
+					{proposal.confirm && (
+						<div className={styles.bar}>
+							<p className={styles.failure}>
+								{t("discovery.big", {
+									size: sizeLabel(proposal.confirm, locale),
+								})}
+							</p>
 							<Button
-								onPress={() => {
-									// The dialog closes first: Done comes back to where it was.
-									onClose?.();
-									navigate({ view: "signIn", url: proposal.url });
-								}}
+								variant="primary"
+								isPending={start.isPending}
+								onPress={() => start.mutate({ confirmed: true })}
 							>
-								{t("discovery.signInFirst")}
+								{t("discovery.find")}
 							</Button>
-						)}
-					{proposal.status === "failed" && (
-						<Button
-							isDisabled={start.isPending}
-							onPress={() => start.mutate({})}
-						>
-							{t("summary.retry")}
-						</Button>
+						</div>
+					)}
+					{error && (
+						<div className={styles.bar}>
+							<p role="alert" className={styles.failure}>
+								{error.message}
+								<SetupLinks code={error.code} />
+							</p>
+							{withBrowser && (
+								<Button
+									variant="primary"
+									isPending={start.isPending}
+									onPress={() => start.mutate({ via_browser: true })}
+								>
+									{t("discovery.withBrowser")}
+								</Button>
+							)}
+							{/* An address shown with its password hidden can't be opened. */}
+							{withBrowser &&
+								error.code === "needs_sign_in" &&
+								!proposal.url.includes(MASK) && (
+									<Button
+										onPress={() => {
+											// The dialog closes first: Done comes back to where it was.
+											onClose?.();
+											navigate({ view: "signIn", url: proposal.url });
+										}}
+									>
+										{t("discovery.signInFirst")}
+									</Button>
+								)}
+							{proposal.status === "failed" && (
+								<Button
+									isDisabled={start.isPending}
+									onPress={() => start.mutate({})}
+								>
+									{t("summary.retry")}
+								</Button>
+							)}
+						</div>
+					)}
+					{feeds.length > 0 && (
+						<ul className={styles.cards}>
+							{feeds.map((feed) => (
+								<li key={feed.id}>
+									<Card
+										proposal={proposal}
+										feed={feed}
+										isDisabled={isBusy}
+										onAdded={(source) => {
+											// The proposal goes on without this list, unless it
+											// was for a source, which has its rules now.
+											if (again || feeds.length === 1) show(null);
+											else void refresh();
+											onAdded(source);
+										}}
+										onDismiss={() => dismiss.mutate(feed.id)}
+									/>
+								</li>
+							))}
+						</ul>
+					)}
+					{result && result.other.length > 0 && !again && (
+						<section aria-labelledby={others}>
+							<p id={others} className={styles.help}>
+								{t("discovery.others")}
+							</p>
+							<ul className={styles.others}>
+								{result.other.map((url) => (
+									<li key={url}>
+										<Button
+											variant="quiet"
+											isDisabled={isBusy || url.includes(MASK)}
+											onPress={() => start.mutate({ url })}
+										>
+											<span dir="ltr">{url}</span>
+										</Button>
+									</li>
+								))}
+							</ul>
+						</section>
+					)}
+					{result && result.tokens > 0 && (
+						<p className={styles.help}>
+							{result.cost === null
+								? t("suggestions.used", {
+										tokens: result.tokens.toLocaleString(locale),
+									})
+								: t("suggestions.usedCost", {
+										tokens: result.tokens.toLocaleString(locale),
+										cost: formatUsd(result.cost, locale),
+									})}
+						</p>
 					)}
 				</div>
-			)}
-			{feeds.length > 0 && (
-				<ul className={styles.cards}>
-					{feeds.map((feed) => (
-						<li key={feed.id}>
-							<Card
-								proposal={proposal}
-								feed={feed}
-								isDisabled={isBusy}
-								onAdded={(source) => {
-									// The proposal goes on without this list, unless it
-									// was for a source, which has its rules now.
-									if (again || feeds.length === 1) show(null);
-									else void refresh();
-									onAdded(source);
-								}}
-								onDismiss={() => dismiss.mutate(feed.id)}
-							/>
-						</li>
-					))}
-				</ul>
-			)}
-			{result && result.other.length > 0 && !again && (
-				<section aria-labelledby={others}>
-					<p id={others} className={styles.help}>
-						{t("discovery.others")}
-					</p>
-					<ul className={styles.others}>
-						{result.other.map((url) => (
-							<li key={url}>
-								<Button
-									variant="quiet"
-									isDisabled={isBusy || url.includes(MASK)}
-									onPress={() => start.mutate({ url })}
-								>
-									<span dir="ltr">{url}</span>
-								</Button>
-							</li>
-						))}
-					</ul>
-				</section>
-			)}
-			{result && result.tokens > 0 && (
-				<p className={styles.help}>
-					{result.cost === null
-						? t("suggestions.used", {
-								tokens: result.tokens.toLocaleString(locale),
-							})
-						: t("suggestions.usedCost", {
-								tokens: result.tokens.toLocaleString(locale),
-								cost: formatUsd(result.cost, locale),
-							})}
-				</p>
-			)}
+			</DialogBody>
 			<DialogActions>
 				{onClose && <Button onPress={onClose}>{t("dialog.close")}</Button>}
 				{!isRunning && (feeds.length === 0 || error) && saveInstead}
@@ -297,7 +309,7 @@ export function Discovery({
 					{t(isRunning || again ? "dialog.cancel" : "discovery.another")}
 				</Button>
 			</DialogActions>
-		</div>
+		</>
 	);
 }
 

@@ -18,7 +18,7 @@ import type {
 } from "../../lib/apiTypes";
 import { sentences, t } from "../../lib/i18n";
 import { Button } from "../../ui/Button";
-import { DialogActions } from "../../ui/Dialog";
+import { DialogActions, DialogBody } from "../../ui/Dialog";
 import { Link } from "../../ui/Link";
 import { RadioGroup } from "../../ui/RadioGroup";
 import { TextField } from "../../ui/TextField";
@@ -166,8 +166,17 @@ export function AddSourceForm({
 	const hasBrowser =
 		!editing && (browser === "ready" || browser === "signing_in");
 	const isSigningIn = browser === "signing_in";
+	// An analysis, once started, shows in the form's body and actions, under
+	// the address it reads: the form around it stays as it is.
+	const proposal = discovery?.proposal;
 	// Back from an analysis, the field takes the focus its view had.
+	const isFinding = !!proposal;
 	const wasFinding = useRef(false);
+	useEffect(() => {
+		if (wasFinding.current && !isFinding)
+			paste.current?.querySelector("input")?.focus();
+		wasFinding.current = isFinding;
+	}, [isFinding]);
 
 	const find = async (viaBrowser: boolean) => {
 		if (!page) return;
@@ -303,28 +312,6 @@ export function AddSourceForm({
 		clear();
 	};
 
-	if (discovery?.proposal) {
-		wasFinding.current = true;
-		return (
-			<Suspense fallback={<p>{t("savedSearch.loading")}</p>}>
-				<Discovery
-					proposal={discovery.proposal}
-					onAdded={(added) => {
-						edit("");
-						onAdded(added);
-					}}
-					onSaved={
-						onSaved &&
-						((saved) => {
-							edit("");
-							onSaved(saved);
-						})
-					}
-					onClose={onCancel}
-				/>
-			</Suspense>
-		);
-	}
 	// Where an analysis is sent: undefined until known, null without a model.
 	const sentTo = discovery?.sent_to;
 	const canSave = onSaved !== undefined && page !== null;
@@ -404,13 +391,13 @@ export function AddSourceForm({
 				<TextField
 					label={t("addSource.url")}
 					description={t("addSource.urlHelp")}
-					value={url}
+					value={proposal ? proposal.url : url}
 					onChange={edit}
 					inputMode="url"
 					autoComplete="off"
 					spellCheck="false"
-					autoFocus={autoFocus || wasFinding.current}
-					isDisabled={busy}
+					autoFocus={autoFocus}
+					isDisabled={busy || isFinding}
 					isInvalid={urlError !== null}
 					errorMessage={urlError ?? undefined}
 				/>
@@ -418,175 +405,243 @@ export function AddSourceForm({
 					type="submit"
 					variant={found === null && !editing ? "primary" : "secondary"}
 					isPending={pending === "previewing"}
-					isDisabled={busy}
+					isDisabled={busy || isFinding}
 				>
 					{t("addSource.preview")}
 				</Button>
 			</div>
-			{editing ? (
-				previewStep
-			) : (
-				<ol aria-label={t("addSource.steps")} className={styles.steps}>
-					<StepRow
-						number={1}
-						name={t("addSource.preview")}
-						state={
-							pending === "previewing"
-								? "running"
-								: found === "refused"
-									? "failed"
-									: found
-										? "done"
-										: "next"
-						}
-					>
-						{previewStep}
-					</StepRow>
-					<StepRow
-						number={2}
-						name={t("discovery.find")}
-						state={
-							pending === "finding"
-								? "running"
-								: found === "noFeed" && sentTo
-									? "current"
-									: found === "refused" || found === "thread"
-										? "off"
-										: "next"
-						}
-					>
-						<div role="status" className={styles.status}>
-							{running("finding", t("discovery.fetching")) ??
-								(found === null ? (
-									<p className={styles.meta}>{t("addSource.step.find")}</p>
-								) : found === "refused" ? (
-									<p className={styles.meta}>{t("addSource.step.cannot")}</p>
-								) : found === "thread" ? (
-									<p className={styles.meta}>{t("addSource.step.thread")}</p>
-								) : (
-									<>
-										{found === "feed" && canAnalyze && (
-											<p className={styles.meta}>
-												{t("addSource.step.findInstead")}
-											</p>
-										)}
-										{canAnalyze && (setUpModel || sends)}
-										{isFeed}
-									</>
-								))}
-						</div>
-						{found !== "refused" &&
-							found !== "thread" &&
-							canAnalyze &&
-							sentTo && (
-								<div className={styles.row}>
-									<Button
-										variant={found === "noFeed" ? "primary" : "secondary"}
-										isDisabled={waits}
-										onPress={() => void find(false)}
-									>
-										{t("discovery.find")}
-									</Button>
-								</div>
-							)}
-					</StepRow>
-					{hasBrowser && (
-						<StepRow
-							number={3}
-							name={t("discovery.withBrowser")}
-							state={
-								pending === "browsing"
-									? "running"
-									: found === "refused" && sentTo
-										? "current"
-										: found === "thread"
-											? "off"
-											: "next"
-							}
-						>
-							<div role="status" className={styles.status}>
-								{running("browsing", t("discovery.fetching")) ??
-									(found === null ? (
-										<p className={styles.meta}>{t("addSource.step.browser")}</p>
-									) : found === "thread" ? (
-										<p className={styles.meta}>{t("addSource.step.thread")}</p>
-									) : (
-										<>
-											{isFeed || (
-												<p className={styles.meta}>
-													{t("addSource.step.browserNow")}
-												</p>
-											)}
-											{canAnalyze &&
-												(setUpModel || (found === "refused" && sends))}
-											{canAnalyze && isSigningIn && (
-												<p className={styles.meta}>{t("browser.openHelp")}</p>
-											)}
-										</>
-									))}
+			{proposal ? (
+				<Suspense
+					fallback={
+						<DialogBody>
+							<p className={styles.meta}>{t("savedSearch.loading")}</p>
+						</DialogBody>
+					}
+				>
+					<Discovery
+						proposal={proposal}
+						heading={
+							<div className={styles.steps}>
+								<StepRow
+									as="div"
+									number={proposal.via_browser ? 3 : 2}
+									name={t(
+										proposal.via_browser
+											? "discovery.withBrowser"
+											: "discovery.find",
+									)}
+									state={
+										proposal.status === "running"
+											? "running"
+											: proposal.status === "failed"
+												? "failed"
+												: proposal.confirm
+													? "current"
+													: "done"
+									}
+								/>
 							</div>
-							{canAnalyze && sentTo && found !== "thread" && (
-								<div className={styles.row}>
-									<Button
-										variant={found === "refused" ? "primary" : "secondary"}
-										isDisabled={waits || isSigningIn}
-										onPress={() => void find(true)}
+						}
+						onAdded={(added) => {
+							edit("");
+							onAdded(added);
+						}}
+						onSaved={
+							onSaved &&
+							((saved) => {
+								edit("");
+								onSaved(saved);
+							})
+						}
+						onClose={onCancel}
+					/>
+				</Suspense>
+			) : (
+				<>
+					<DialogBody>
+						{editing ? (
+							previewStep
+						) : (
+							<ol aria-label={t("addSource.steps")} className={styles.steps}>
+								<StepRow
+									number={1}
+									name={t("addSource.preview")}
+									state={
+										pending === "previewing"
+											? "running"
+											: found === "refused"
+												? "failed"
+												: found
+													? "done"
+													: "next"
+									}
+								>
+									{previewStep}
+								</StepRow>
+								<StepRow
+									number={2}
+									name={t("discovery.find")}
+									state={
+										pending === "finding"
+											? "running"
+											: found === "noFeed" && sentTo
+												? "current"
+												: found === "refused" || found === "thread"
+													? "off"
+													: "next"
+									}
+								>
+									<div role="status" className={styles.status}>
+										{running("finding", t("discovery.fetching")) ??
+											(found === null ? (
+												<p className={styles.meta}>
+													{t("addSource.step.find")}
+												</p>
+											) : found === "refused" ? (
+												<p className={styles.meta}>
+													{t("addSource.step.cannot")}
+												</p>
+											) : found === "thread" ? (
+												<p className={styles.meta}>
+													{t("addSource.step.thread")}
+												</p>
+											) : (
+												<>
+													{found === "feed" && canAnalyze && (
+														<p className={styles.meta}>
+															{t("addSource.step.findInstead")}
+														</p>
+													)}
+													{canAnalyze && (setUpModel || sends)}
+													{isFeed}
+												</>
+											))}
+									</div>
+									{found !== "refused" &&
+										found !== "thread" &&
+										canAnalyze &&
+										sentTo && (
+											<div className={styles.row}>
+												<Button
+													variant={found === "noFeed" ? "primary" : "secondary"}
+													isDisabled={waits}
+													onPress={() => void find(false)}
+												>
+													{t("discovery.find")}
+												</Button>
+											</div>
+										)}
+								</StepRow>
+								{hasBrowser && (
+									<StepRow
+										number={3}
+										name={t("discovery.withBrowser")}
+										state={
+											pending === "browsing"
+												? "running"
+												: found === "refused" && sentTo
+													? "current"
+													: found === "thread"
+														? "off"
+														: "next"
+										}
 									>
-										{t("discovery.withBrowser")}
-									</Button>
-									<Button
-										isDisabled={waits}
-										onPress={() => {
-											// The dialog closes first: Done comes back to where it
-											// was.
-											onCancel?.();
-											navigate({ view: "signIn", url: page });
-										}}
-									>
-										{t("discovery.signInFirst")}
-									</Button>
-								</div>
-							)}
-						</StepRow>
-					)}
-				</ol>
-			)}
-			{error && (
-				<p role="alert" className={styles.error}>
-					{error}
-				</p>
-			)}
-			<DialogActions>
-				{onCancel && (
-					<Button onPress={onCancel} isDisabled={busy}>
-						{t("dialog.cancel")}
-					</Button>
-				)}
-				{canSave && found !== "refused" && (
-					<Button
-						variant={found === "thread" ? "primary" : "secondary"}
-						isPending={pending === "saving"}
-						isDisabled={waits && pending !== "saving"}
-						onPress={save}
-					>
-						{t(
-							found === "noFeed" || found === "thread"
-								? "addSource.savePage"
-								: "addSource.saveInstead",
+										<div role="status" className={styles.status}>
+											{running("browsing", t("discovery.fetching")) ??
+												(found === null ? (
+													<p className={styles.meta}>
+														{t("addSource.step.browser")}
+													</p>
+												) : found === "thread" ? (
+													<p className={styles.meta}>
+														{t("addSource.step.thread")}
+													</p>
+												) : (
+													<>
+														{isFeed || (
+															<p className={styles.meta}>
+																{t("addSource.step.browserNow")}
+															</p>
+														)}
+														{canAnalyze &&
+															(setUpModel || (found === "refused" && sends))}
+														{canAnalyze && isSigningIn && (
+															<p className={styles.meta}>
+																{t("browser.openHelp")}
+															</p>
+														)}
+													</>
+												))}
+										</div>
+										{canAnalyze && sentTo && found !== "thread" && (
+											<div className={styles.row}>
+												<Button
+													variant={
+														found === "refused" ? "primary" : "secondary"
+													}
+													isDisabled={waits || isSigningIn}
+													onPress={() => void find(true)}
+												>
+													{t("discovery.withBrowser")}
+												</Button>
+												<Button
+													isDisabled={waits}
+													onPress={() => {
+														// The dialog closes first: Done comes back to where it
+														// was.
+														onCancel?.();
+														navigate({ view: "signIn", url: page });
+													}}
+												>
+													{t("discovery.signInFirst")}
+												</Button>
+											</div>
+										)}
+									</StepRow>
+								)}
+							</ol>
 						)}
-					</Button>
-				)}
-				{(editing || found === "feed") && (
-					<Button
-						variant="primary"
-						isDisabled={!source || (waits && pending !== "adding")}
-						isPending={pending === "adding"}
-						onPress={add}
-					>
-						{t(editing ? "dialog.save" : "addSource.add")}
-					</Button>
-				)}
-			</DialogActions>
+					</DialogBody>
+					<div className={styles.foot}>
+						{error && (
+							<p role="alert" className={styles.error}>
+								{error}
+							</p>
+						)}
+						<DialogActions>
+							{onCancel && (
+								<Button onPress={onCancel} isDisabled={busy}>
+									{t("dialog.cancel")}
+								</Button>
+							)}
+							{canSave && found !== "refused" && (
+								<Button
+									variant={found === "thread" ? "primary" : "secondary"}
+									isPending={pending === "saving"}
+									isDisabled={waits && pending !== "saving"}
+									onPress={save}
+								>
+									{t(
+										found === "noFeed" || found === "thread"
+											? "addSource.savePage"
+											: "addSource.saveInstead",
+									)}
+								</Button>
+							)}
+							{(editing || found === "feed") && (
+								<Button
+									variant="primary"
+									isDisabled={!source || (waits && pending !== "adding")}
+									isPending={pending === "adding"}
+									onPress={add}
+								>
+									{t(editing ? "dialog.save" : "addSource.add")}
+								</Button>
+							)}
+						</DialogActions>
+					</div>
+				</>
+			)}
 		</form>
 	);
 }
@@ -596,18 +651,21 @@ type StepState = "next" | "current" | "running" | "done" | "failed" | "off";
 /** One numbered step: its number (a check once done, a spinner while it
     runs), its name, then what it found or what it is for. */
 function StepRow({
+	as: Row = "li",
 	number,
 	name,
 	state,
 	children,
 }: {
+	/** Not in a list, as the heading of the step an analysis is. */
+	as?: "li" | "div";
 	number: number;
 	name: string;
 	state: StepState;
-	children: ReactNode;
+	children?: ReactNode;
 }) {
 	return (
-		<li className={styles.step} data-state={state}>
+		<Row className={styles.step} data-state={state}>
 			<span className={styles.number} aria-hidden>
 				{state === "done" ? "✓" : state === "failed" ? "!" : number}
 			</span>
@@ -615,7 +673,7 @@ function StepRow({
 				<p className={styles.name}>{name}</p>
 				{children}
 			</div>
-		</li>
+		</Row>
 	);
 }
 

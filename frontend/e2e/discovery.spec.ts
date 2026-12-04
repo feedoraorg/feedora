@@ -7,6 +7,7 @@ import type {
 	Status,
 } from "../src/lib/apiTypes";
 import { expectAccessibleInBothSchemes } from "./axe";
+import { settled } from "./settled";
 import { serveStatus } from "./status";
 
 const PAGE_URL = "https://news.example.com/latest";
@@ -276,6 +277,55 @@ test("finds the articles of a page without a feed and adds a list", async ({
 	]);
 });
 
+test("the dialog keeps its size and place from the address to the review", async ({
+	page,
+	isMobile,
+}) => {
+	await serve(page, [proposal({}), proposal({ step: "analyzing" }), FOUND]);
+	await page.goto("/");
+	if (isMobile) {
+		await page.getByRole("button", { name: "Show sidebar" }).click();
+	}
+	await page.getByRole("button", { name: "Add source" }).click();
+	const dialog = page.getByRole("dialog", { name: "Add a source" });
+	const address = dialog.getByRole("textbox", { name: "Address" });
+	await expect(address).toBeFocused();
+	await settled(page);
+	const box = await dialog.boundingBox();
+	const field = await address.boundingBox();
+	const unmoved = async () => {
+		expect(await dialog.boundingBox()).toEqual(box);
+		expect(await address.boundingBox()).toEqual(field);
+	};
+
+	// The steps, with what Preview found.
+	await address.fill(PAGE_URL);
+	await dialog.getByRole("button", { name: "Preview" }).click();
+	await expect(dialog.getByText("This page has no feed.")).toBeVisible();
+	await unmoved();
+
+	// The analysis, as the step it is, under the address it reads.
+	await dialog.getByRole("button", { name: "Find articles with AI" }).click();
+	await expect(dialog.getByText("Looking for articles…")).toBeVisible();
+	await expect(dialog.getByText("Find articles with AI")).toBeVisible();
+	await expect(address).toHaveValue(PAGE_URL);
+	await unmoved();
+
+	// The review scrolls between the address and the actions, which stay.
+	await expect(dialog.getByRole("article")).toHaveCount(2);
+	await unmoved();
+	const close = dialog.getByRole("button", { name: "Close" });
+	const actions = await close.boundingBox();
+	await dialog
+		.getByRole("article")
+		.last()
+		.getByRole("button", { name: "Dismiss" })
+		.scrollIntoViewIfNeeded();
+	await unmoved();
+	expect(await close.boundingBox()).toEqual(actions);
+	await expect(close).toBeInViewport({ ratio: 1 });
+});
+
 test("shows a finished analysis again, and another page of the site", async ({
 	page,
 	isMobile,
@@ -288,6 +338,10 @@ test("shows a finished analysis again, and another page of the site", async ({
 
 	await page.getByRole("button", { name: "Add source" }).click();
 	await expect(dialog.getByRole("article")).toHaveCount(2);
+	// Under the address it read, which can't change meanwhile.
+	const address = dialog.getByRole("textbox", { name: "Address" });
+	await expect(address).toHaveValue(PAGE_URL);
+	await expect(address).toBeDisabled();
 	// Dismissing one list keeps the other.
 	await dialog
 		.getByRole("article")
@@ -496,7 +550,11 @@ test("says why a page can't be read, and goes back to the form", async ({
 		dialog.getByRole("button", { name: "Save as article" }),
 	).toBeVisible();
 	await dialog.getByRole("button", { name: "Another address" }).click();
-	await expect(dialog.getByRole("textbox", { name: "Address" })).toBeVisible();
+	// The field, which stayed in place, takes the focus the analysis had.
+	await expect(dialog.getByRole("textbox", { name: "Address" })).toBeFocused();
+	await expect(
+		dialog.getByRole("list", { name: "Ways to add it" }),
+	).toBeVisible();
 	expect(sent.at(-1)).toMatchObject({
 		method: "DELETE",
 		path: "/api/sources/discover/3",

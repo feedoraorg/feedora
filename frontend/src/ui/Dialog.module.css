@@ -55,3 +55,37 @@
 	gap: var(--space-2);
 	margin-block-start: var(--space-4);
 }
+
+/* One size whatever it shows: only its body scrolls. Shorter only where
+   the screen, or what a phone's keyboard leaves of it, is. */
+.steady {
+	display: grid;
+	inline-size: min(560px, 100%);
+	block-size: min(44rem, 100%);
+	overflow: hidden;
+
+	/* A phone's whole screen: its body needs the room. */
+	@media (width < 768px) {
+		block-size: 100%;
+	}
+
+	& .dialog {
+		grid-template-columns: minmax(0, 1fr);
+		grid-template-rows: auto minmax(0, 1fr);
+		min-block-size: 0;
+	}
+
+	/* To the dialog's edges, where its scrollbar goes, between two lines
+	   that show where it is cut. */
+	& .body {
+		min-block-size: 0;
+		margin-inline: calc(-1 * var(--space-6));
+		padding: var(--space-4) var(--space-6);
+		border-block: 1px solid var(--color-border);
+		overflow-y: auto;
+	}
+
+	& .actions {
+		margin-block-start: 0;
+	}
+}

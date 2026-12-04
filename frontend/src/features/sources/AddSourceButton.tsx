@@ -19,7 +19,7 @@ export function AddSourceButton({
 	return (
 		<DialogTrigger>
 			<IconButton label={t("addSource.open")} icon={<PlusIcon />} />
-			<Dialog title={t("addSource.title")}>
+			<Dialog title={t("addSource.title")} isSteady>
 				{(close) => (
 					<AddSourceForm
 						autoFocus

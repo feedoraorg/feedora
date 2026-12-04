@@ -34,6 +34,9 @@ export type DialogProps = {
 	onOpenChange?: (isOpen: boolean) => void;
 	/** Room for two columns, such as the keyboard shortcuts. */
 	isWide?: boolean;
+	/** One size whatever it shows, for a flow of several steps: its
+	    DialogBody scrolls between what stays above it and the actions. */
+	isSteady?: boolean;
 	/** The element that says what an alert dialog asks. */
 	"aria-describedby"?: string;
 };
@@ -46,6 +49,7 @@ export function Dialog({
 	children,
 	role = "dialog",
 	isWide = false,
+	isSteady = false,
 	"aria-describedby": describedBy,
 	isOpen,
 	onOpenChange,
@@ -63,7 +67,13 @@ export function Dialog({
 		>
 			<Modal
 				ref={modal}
-				className={isWide ? `${styles.modal} ${styles.wide}` : styles.modal}
+				className={[
+					styles.modal,
+					isWide && styles.wide,
+					isSteady && styles.steady,
+				]
+					.filter(Boolean)
+					.join(" ")}
 			>
 				{({ isExiting }) => (
 					<ReturnFocus overlay={modal} isExiting={isExiting}>
@@ -91,4 +101,11 @@ export function Dialog({
 /** The row of buttons at the end of a dialog, the main action last. */
 export function DialogActions({ children }: { children: ReactNode }) {
 	return <div className={styles.actions}>{children}</div>;
+}
+
+/** What a dialog shows between its head and its actions. In a steady
+    dialog it takes the room left and scrolls; anywhere else it is as tall
+    as what it holds. */
+export function DialogBody({ children }: { children: ReactNode }) {
+	return <div className={styles.body}>{children}</div>;
 }
