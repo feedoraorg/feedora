@@ -105,9 +105,15 @@ class Purpose(Enum):
     FEED = "feed"
     PAGE = "page"
     ICON = "icon"
+    PICTURE = "picture"
 
 
-BODY_CAPS = {Purpose.FEED: 10 * MB, Purpose.PAGE: 5 * MB, Purpose.ICON: 100 * 1024}
+BODY_CAPS = {
+    Purpose.FEED: 10 * MB,
+    Purpose.PAGE: 5 * MB,
+    Purpose.ICON: 100 * 1024,
+    Purpose.PICTURE: 5 * MB,
+}
 
 
 class FetchError(Exception):

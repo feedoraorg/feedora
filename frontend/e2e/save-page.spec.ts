@@ -284,6 +284,7 @@ async function serveArticles(page: Page, items: Item[]) {
 		picked: false,
 		label: null,
 		story_others: 0,
+		picture: null,
 	}));
 	await serveStatus(
 		page,

@@ -358,7 +358,12 @@ def _extract(body: bytes, url: str) -> _Read:
 def _text(page: Page) -> Text:
     if page.markdown:
         return Text(
-            "page", page.markdown, page.lang, page.canonical, blocked=page.blocked
+            "page",
+            page.markdown,
+            page.lang,
+            page.canonical,
+            blocked=page.blocked,
+            picture=page.picture,
         )
     return Text("none", lang=page.lang, canonical=page.canonical, blocked=page.blocked)
 

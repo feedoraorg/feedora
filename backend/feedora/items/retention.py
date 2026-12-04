@@ -73,7 +73,7 @@ def text_removal(db: sqlite3.Connection, now: datetime, days: int) -> TextRemova
 
 def remove_old_texts(db: sqlite3.Connection, now: datetime, days: int) -> int:
     """Remove the text older than `days`, with its search text, summaries,
-    translations, chats, vector, scores and model topic tags, in one
+    translations, chats, list picture, vector, scores and model topic tags, in one
     transaction on the writer. How many articles lost theirs."""
     if not days:
         return 0
@@ -82,6 +82,7 @@ def remove_old_texts(db: sqlite3.Connection, now: datetime, days: int) -> int:
         db.execute(f"DELETE FROM summaries WHERE item_id IN ({_REMOVABLE})", (at,))
         db.execute(f"DELETE FROM translations WHERE item_id IN ({_REMOVABLE})", (at,))
         db.execute(f"DELETE FROM chats WHERE item_id IN ({_REMOVABLE})", (at,))
+        db.execute(f"DELETE FROM item_pictures WHERE item_id IN ({_REMOVABLE})", (at,))
         db.execute(f"DELETE FROM embeddings WHERE item_id IN ({_REMOVABLE})", (at,))
         # Scored from the vector.
         db.execute(f"DELETE FROM item_scores WHERE item_id IN ({_REMOVABLE})", (at,))

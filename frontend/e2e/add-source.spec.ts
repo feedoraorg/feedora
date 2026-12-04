@@ -423,6 +423,7 @@ test("a source just added shows its first articles once fetched", async ({
 		picked: false,
 		label: null,
 		story_others: 0,
+		picture: null,
 	});
 	sources[1] = { ...(sources[1] as Source), fetched: true };
 	await expect(list.getByRole("link", { name: /Headline 1/ })).toBeVisible();

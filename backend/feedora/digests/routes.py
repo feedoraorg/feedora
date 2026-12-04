@@ -555,7 +555,7 @@ def _digest(db: sqlite3.Connection, user_id: int, digest_id: int) -> Digest:
         text=row[-1],
         items=items,
         stories=[
-            item_row(found, sources.get(found[0], []), others.get(found[0], 0))
+            item_row(found, sources.get(found[0], []), others.get(found[0], 0), None)
             for found in visible
         ],
     )

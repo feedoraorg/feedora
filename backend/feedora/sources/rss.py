@@ -37,6 +37,7 @@ from feedora.core.http import (
 from feedora.core.threads import on_parsing_thread
 from feedora.items.access import challenge_page
 from feedora.items.media import Media, duration, media
+from feedora.items.pictures import picture_address
 from feedora.items.storage import Entry, one_line, primary_subtag
 from feedora.items.urls import url_key
 from feedora.sources import google_news
@@ -387,6 +388,8 @@ def _json_entry(raw: Mapping[str, Any], base: str, lang: str | None) -> Entry | 
         content=content or None,
         lang=primary_subtag(_string(raw, "language")) or lang,
         media=file,
+        picture=picture_address(_string(raw, "image"), base)
+        or picture_address(_string(raw, "banner_image"), base),
     )
     # A JSON item names no publisher: a Google News one only loses its text.
     return (
@@ -477,6 +480,7 @@ def _entry(raw: Mapping[str, Any], lang: str | None) -> Entry | None:
         comments_url=comments if is_web(comments) else None,
         lang=lang,
         media=file,
+        picture=_picture(raw),
     )
     return (
         google_news.headline(entry, raw) if google_news.is_article_link(url) else entry
@@ -500,6 +504,31 @@ def _media(raw: Mapping[str, Any]) -> Media | None:
             None if content.get("medium") in ("audio", "video") else "none/none"
         )
         if found := media(content.get("url"), declared, seconds):
+            return found
+    return None
+
+
+def _picture(raw: Mapping[str, Any]) -> str | None:
+    """The entry's picture: its first `media:thumbnail`, else its first
+    `media:content` or enclosure that is an image."""
+    for thumbnail in raw.get("media_thumbnail") or []:
+        if isinstance(thumbnail, Mapping) and (
+            found := picture_address(thumbnail.get("url"))
+        ):
+            return found
+    for content in raw.get("media_content") or []:
+        if not isinstance(content, Mapping):
+            continue
+        image = content.get("medium") == "image" or str(
+            content.get("type") or ""
+        ).startswith("image/")
+        if image and (found := picture_address(content.get("url"))):
+            return found
+    for enclosure in raw.get("enclosures") or []:
+        if not isinstance(enclosure, Mapping):
+            continue
+        image = str(enclosure.get("type") or "").startswith("image/")
+        if image and (found := picture_address(enclosure.get("href"))):
             return found
     return None
 

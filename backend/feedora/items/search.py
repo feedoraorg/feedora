@@ -350,7 +350,9 @@ def _rows(
     sources, more = sources_of(db, ids), story_others_of(db, ids)
     return [
         SearchRow(
-            **item_row(row, sources.get(row[0], []), more.get(row[0], 0)).model_dump(),
+            **item_row(
+                row, sources.get(row[0], []), more.get(row[0], 0), None
+            ).model_dump(),
             snippet=(
                 snippet(decompress(row[9]), query if row[0] in matched else None)
                 if row[9]

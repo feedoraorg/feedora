@@ -59,7 +59,7 @@ def run_started(app, body):
     return asyncio.run(started())
 
 
-def test_an_extraction_pass_wakes_the_embed_loop(app, woken):
+def test_an_extraction_pass_wakes_the_embed_and_picture_loops(app, woken):
     async def body():
         [job] = [j for j in app.state.jobs.jobs if j.name == EXTRACT_JOB]
         woken.clear()
@@ -68,7 +68,7 @@ def test_an_extraction_pass_wakes_the_embed_loop(app, woken):
 
     done, names = run_started(app, body)
     assert done.ran
-    assert names == [EMBED_JOB]
+    assert names == [EMBED_JOB, settings.PICTURE_JOB]
 
 
 def test_scoring_wakes_the_auto_summaries_and_topic_suggestions(app, woken):

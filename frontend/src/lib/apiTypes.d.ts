@@ -331,6 +331,7 @@ export type ItemRow = {
 	picked: boolean;
 	label: "title_only" | "pdf" | null;
 	story_others: number;
+	picture: string | null;
 };
 
 export type ItemSource = {
@@ -732,6 +733,7 @@ export type SearchRow = {
 	picked: boolean;
 	label: "title_only" | "pdf" | null;
 	story_others: number;
+	picture: string | null;
 	snippet: Segment[];
 };
 
@@ -762,6 +764,7 @@ export type Settings = {
 	hour_cycle: "auto" | "h12" | "h23";
 	automatic_language: "ar" | "cs" | "de" | "en" | "es" | "fr" | "hi" | "id" | "it" | "ja" | "ko" | "nl" | "pl" | "pt" | "ru" | "sv" | "tr" | "vi" | "zh-Hans" | "zh-Hant" | null;
 	topic_suggestions_auto: boolean;
+	article_pictures: boolean;
 };
 
 export type SettingsChange = {
@@ -781,6 +784,7 @@ export type SettingsChange = {
 	hour_cycle?: "auto" | "h12" | "h23" | null;
 	automatic_language?: "ar" | "cs" | "de" | "en" | "es" | "fr" | "hi" | "id" | "it" | "ja" | "ko" | "nl" | "pl" | "pt" | "ru" | "sv" | "tr" | "vi" | "zh-Hans" | "zh-Hant" | null;
 	topic_suggestions_auto?: boolean | null;
+	article_pictures?: boolean | null;
 };
 
 export type Setup = {
@@ -1201,6 +1205,16 @@ export interface paths {
 			query: never;
 			body: never;
 			response: Item;
+		};
+	};
+	"/api/items/{item_id}/picture": {
+		get: {
+			path: {
+				item_id: number;
+			};
+			query: never;
+			body: never;
+			response: unknown;
 		};
 	};
 	"/api/items/{item_id}/state": {

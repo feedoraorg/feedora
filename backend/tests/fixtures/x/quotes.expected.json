@@ -8,6 +8,7 @@
    "guid": "https://x.com/i/status/1000000000000000002",
    "lang": "en",
    "media": null,
+   "picture": null,
    "published_at": "2026-11-26 03:43:05+00:00",
    "title": "Lorem psumd lo Sitamet onse teturad pis IngelI seddoe, smo temp rlo emipsum olo sit metc ns…",
    "url": "https://x.com/account1/status/1000000000000000002"
@@ -19,6 +20,7 @@
    "guid": "https://x.com/i/status/1000000000000000015",
    "lang": "en",
    "media": null,
+   "picture": null,
    "published_at": "2026-12-03 07:25:53+00:00",
    "title": "Loremip um olo sitametcons",
    "url": "https://x.com/account1/status/1000000000000000015"
@@ -30,6 +32,7 @@
    "guid": "https://x.com/i/status/1000000000000000014",
    "lang": "en",
    "media": null,
+   "picture": null,
    "published_at": "2026-12-03 06:57:32+00:00",
    "title": "Loremips mdolo sitame consec et Radipiscin",
    "url": "https://x.com/account1/status/1000000000000000014"
@@ -41,6 +44,7 @@
    "guid": "https://x.com/i/status/1000000000000000013",
    "lang": "en",
    "media": null,
+   "picture": null,
    "published_at": "2026-12-03 06:52:24+00:00",
    "title": "Loremipsu dolor",
    "url": "https://x.com/account1/status/1000000000000000013"
@@ -52,6 +56,7 @@
    "guid": "https://x.com/i/status/1000000000000000012",
    "lang": "en",
    "media": null,
+   "picture": null,
    "published_at": "2026-12-03 06:34:47+00:00",
    "title": "Lorem Psumdolor Itametcons ctetura ipisci geli",
    "url": "https://x.com/account1/status/1000000000000000012"

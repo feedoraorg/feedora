@@ -64,6 +64,7 @@ from feedora.filters import hidden
 from feedora.filters import routes as filters
 from feedora.items import (
     listing,
+    picture_loop,
     reader,
     retention,
     saved_searches,
@@ -177,6 +178,7 @@ def create_app(config: Config | None = None, static_dir: Path = STATIC_DIR) -> F
     signed_in.include_router(reset.router)
     signed_in.include_router(listing.router)
     signed_in.include_router(reader.router)
+    signed_in.include_router(picture_loop.router)
     signed_in.include_router(state.router)
     signed_in.include_router(stories.router)
     signed_in.include_router(text_changes.router)
@@ -295,6 +297,8 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
     async def extract_then_embed() -> Pass:
         done = await extracting.run_pass()
         app.state.jobs.wake(EMBED_JOB)
+        # New texts may name pictures.
+        app.state.jobs.wake(settings.PICTURE_JOB)
         return done
 
     app.state.jobs.add(EXTRACT_JOB, extract_then_embed)
@@ -339,6 +343,9 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
         max_retry_after_error=TOPIC_SUGGEST_MAX_RETRY,
     )
     app.state.jobs.add(settings.AUDIO_JOB, AudioLoop(app.state).run_pass)
+    app.state.jobs.add(
+        settings.PICTURE_JOB, picture_loop.PictureLoop(app.state).run_pass
+    )
     app.state.jobs.start()
     app.state.digest_jobs = DigestJobs()
     app.state.sign_ins = SignIns(

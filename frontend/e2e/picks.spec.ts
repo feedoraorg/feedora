@@ -70,6 +70,7 @@ function row({ id, title, url, read, starred, picked }: Item): ItemRow {
 		picked,
 		label: null,
 		story_others: 0,
+		picture: null,
 	};
 }
 

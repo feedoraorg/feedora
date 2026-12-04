@@ -82,6 +82,7 @@ async function serve(
 		picked: false,
 		label: null,
 		story_others: 0,
+		picture: null,
 	}));
 	await serveStatus(page, { time_zone: "Europe/Paris" }, [], {
 		items: rows,

@@ -44,6 +44,7 @@ function row(id: number, title: string): ItemRow {
 		picked: false,
 		label: null,
 		story_others: 0,
+		picture: null,
 	};
 }
 

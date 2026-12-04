@@ -28,6 +28,7 @@ from pydantic import BaseModel
 from feedora.auth.sessions import Session, require_session
 from feedora.core.db import db_time
 from feedora.core.problems import Problem
+from feedora.items.pictures import pictures_of
 from feedora.items.query import parse
 
 router = APIRouter()
@@ -165,6 +166,9 @@ class ItemRow(BaseModel):
     # Its story's other visible articles; with its own sources after the first,
     # the row's "+N more".
     story_others: int
+    # The address of the picture Feedora keeps of it (Article pictures), else
+    # null.
+    picture: str | None
 
 
 class ItemPage(BaseModel):
@@ -384,10 +388,14 @@ def _page(db: sqlite3.Connection, rows: list[tuple]) -> ItemPage:
     page = rows[:PAGE_SIZE]
     ids = [row[0] for row in page]
     sources, more = sources_of(db, ids), story_others_of(db, ids)
+    pictures = pictures_of(db, ids)
     last = page[-1] if len(rows) > PAGE_SIZE else None
     return ItemPage(
         items=[
-            item_row(row, sources.get(row[0], []), more.get(row[0], 0)) for row in page
+            item_row(
+                row, sources.get(row[0], []), more.get(row[0], 0), pictures.get(row[0])
+            )
+            for row in page
         ],
         next_cursor=encode_key(last[-1], last[0]) if last else None,
         newest=newest_marker(db),
@@ -632,7 +640,9 @@ def newest_marker(db: sqlite3.Connection) -> str | None:
     return encode_key(*row) if row else None
 
 
-def item_row(row: tuple, sources: list[RowSource], story_others: int) -> ItemRow:
+def item_row(
+    row: tuple, sources: list[RowSource], story_others: int, picture: str | None
+) -> ItemRow:
     """An article's row from its id, title, url, published_at, first_seen_at,
     content_from, read, starred and picked, in that order; later columns are
     ignored."""
@@ -650,6 +660,7 @@ def item_row(row: tuple, sources: list[RowSource], story_others: int) -> ItemRow
         picked=bool(picked),
         label=_LABELS.get(content_from),
         story_others=story_others,
+        picture=picture,
     )
 
 

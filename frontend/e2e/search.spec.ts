@@ -43,6 +43,7 @@ function row(id: number, fields: Partial<SearchRow> = {}): SearchRow {
 		picked: false,
 		label: null,
 		story_others: 0,
+		picture: null,
 		snippet: [],
 		...fields,
 	};

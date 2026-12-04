@@ -66,6 +66,7 @@ from feedora.core.threads import on_parsing_thread
 from feedora.items.access import Blocked, answer_blocked, declared_paywall
 from feedora.items.embeds import MAX_PAGE_ELEMENTS, prepare
 from feedora.items.fences import code_fences
+from feedora.items.pictures import page_picture, text_picture
 from feedora.items.query import fold
 from feedora.items.storage import compress, decompress, merge_item, primary_subtag
 from feedora.items.urls import url_key
@@ -178,6 +179,8 @@ class Page:
     blocked: Blocked | None = None
     # When the page says it was published.
     published_at: datetime | None = None
+    # The page's preview picture (`og:image`), for the list's rows.
+    picture: str | None = None
 
 
 def page_text(body: bytes, url: str) -> Page:
@@ -200,6 +203,7 @@ def tree_text(tree: HtmlElement, url: str) -> Page:
     blocked: Blocked | None = "paywall" if declared_paywall(tree) else None
     description = declared_description(tree)
     published_at = declared_date(tree)
+    picture = page_picture(tree, url)
     return Page(
         _markdown(tree, url, fragment=False),
         lang,
@@ -207,6 +211,7 @@ def tree_text(tree: HtmlElement, url: str) -> Page:
         description=description,
         blocked=blocked,
         published_at=published_at,
+        picture=picture,
     )
 
 
@@ -443,6 +448,8 @@ class Text:
     # When the page read says it was published: the date of an article that
     # came without one.
     published_at: datetime | None = None
+    # The page's preview picture, for an article that has none yet.
+    picture: str | None = None
 
 
 async def feed_text(item_id: int, url: str, feed_z: bytes | None) -> str | None:
@@ -543,6 +550,11 @@ def write_text(
     # The page's language for its text, else the feed's (`feed_lang`).
     lang = text.lang if text.content_from == "page" else None
     published_at = db_time(text.published_at) if text.published_at else None
+    # The page's preview picture, else the text's first large image, for an
+    # article whose feed named none.
+    picture = (text.picture if text.content_from == "page" else None) or (
+        text_picture(markdown)
+    )
     cursor = db.execute(
         "UPDATE items SET content_from = ?,"
         " content_len = ?, text_hash = ?, lang = coalesce(?, feed_lang),"
@@ -551,7 +563,8 @@ def write_text(
         # Not a date after the article came, a day aside for a time written
         # without its zone: a page can declare any.
         " published_at = coalesce(published_at, CASE WHEN ? <= strftime("
-        "'%Y-%m-%dT%H:%M:%SZ', first_seen_at, '+1 day') THEN ? END)"
+        "'%Y-%m-%dT%H:%M:%SZ', first_seen_at, '+1 day') THEN ? END),"
+        " picture_url = coalesce(picture_url, ?)"
         " WHERE id = ?" + (" AND content_from IS NULL" if pending_only else ""),
         (
             text.content_from,
@@ -564,6 +577,7 @@ def write_text(
             text.blocked,
             published_at,
             published_at,
+            picture,
             item_id,
         ),
     )
@@ -810,6 +824,7 @@ class ExtractLoop:
                 page.canonical,
                 blocked=page.blocked,
                 published_at=page.published_at,
+                picture=page.picture,
             )
         return Text(
             "none",

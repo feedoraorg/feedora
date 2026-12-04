@@ -69,6 +69,7 @@ function story(id: number, title: string, read = false): ItemRow {
 		picked: false,
 		label: null,
 		story_others: 0,
+		picture: null,
 	};
 }
 
@@ -83,7 +84,11 @@ const DIGEST: Digest = {
 	items: [11, 12, 13],
 	stories: [
 		story(11, "Le budget adopté", true),
-		{ ...story(12, "La COP fixe un nouvel objectif"), story_others: 2 },
+		{
+			...story(12, "La COP fixe un nouvel objectif"),
+			story_others: 2,
+			picture: null,
+		},
 		story(13, "Les marchés montent"),
 	],
 	unread: 2,

@@ -30,6 +30,8 @@ class Entry:
     lang: str | None = None
     # Its audio or video file, such as a podcast episode's.
     media: Media | None = None
+    # The address of its picture, for the list's rows (Article pictures).
+    picture: str | None = None
 
 
 def oldest_first(entries: Sequence[Entry]) -> list[Entry]:
@@ -149,8 +151,9 @@ def _store(
             [item_id] = connection.execute(
                 "INSERT INTO items (url, url_key, title, author, published_at,"
                 " first_seen_at, listed_at, lang, feed_lang,"
-                " hidden_by_rule_id, hidden_at, media_url, media_type, media_seconds)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+                " hidden_by_rule_id, hidden_at, media_url, media_type, media_seconds,"
+                " picture_url)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
                 " RETURNING id",
                 (
                     entry.url,
@@ -167,6 +170,7 @@ def _store(
                     rule_id,
                     seen_at if rule_id else None,
                     *media_row,
+                    entry.picture,
                 ),
             ).fetchone()
             connection.execute(
@@ -183,9 +187,17 @@ def _store(
         connection.execute(
             "UPDATE items SET author = coalesce(author, ?),"
             " published_at = coalesce(published_at, ?),"
-            " lang = coalesce(lang, ?), feed_lang = coalesce(feed_lang, ?)"
+            " lang = coalesce(lang, ?), feed_lang = coalesce(feed_lang, ?),"
+            " picture_url = coalesce(picture_url, ?)"
             " WHERE id = ?",
-            (entry.author, published_at, entry.lang, entry.lang, item_id),
+            (
+                entry.author,
+                published_at,
+                entry.lang,
+                entry.lang,
+                entry.picture,
+                item_id,
+            ),
         )
         if media:
             # A file once known stays: only an article without one gets it.
@@ -239,12 +251,22 @@ def merge_item(connection: sqlite3.Connection, item_id: int, into: int) -> None:
         " ai_action_at = coalesce(ai_action_at, excluded.ai_action_at)",
         (into, item_id),
     )
-    # Its media file goes over to an article without one.
+    # Its media file and picture go over to an article without one.
     connection.execute(
         "UPDATE items SET (media_url, media_type, media_seconds) ="
         " (SELECT media_url, media_type, media_seconds FROM items WHERE id = ?)"
         " WHERE id = ? AND media_url IS NULL",
         (item_id, into),
+    )
+    connection.execute(
+        "UPDATE items SET picture_url = (SELECT picture_url FROM items WHERE id = ?)"
+        " WHERE id = ? AND picture_url IS NULL",
+        (item_id, into),
+    )
+    # A picture already downloaded goes with it, unless `into` has its own.
+    connection.execute(
+        "UPDATE OR IGNORE item_pictures SET item_id = ? WHERE item_id = ?",
+        (into, item_id),
     )
     connection.execute("DELETE FROM items_fts WHERE rowid = ?", (item_id,))
     connection.execute("DELETE FROM items WHERE id = ?", (item_id,))

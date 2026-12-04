@@ -40,6 +40,7 @@ function row(id: number, fields: Partial<ItemRow> = {}): ItemRow {
 		picked: false,
 		label: null,
 		story_others: 0,
+		picture: null,
 		...fields,
 	};
 }

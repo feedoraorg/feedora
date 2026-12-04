@@ -97,6 +97,7 @@ const ROW: ItemRow = {
 	picked: false,
 	label: null,
 	story_others: 2,
+	picture: null,
 };
 
 /** Serves the story's second article; unlinking takes a member out of the

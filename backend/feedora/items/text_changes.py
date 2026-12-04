@@ -48,6 +48,7 @@ async def refetch(
             page.lang,
             blocked=page.blocked,
             published_at=page.published_at,
+            picture=page.picture,
         ),
     )
 

@@ -59,6 +59,7 @@ function row({ id, title, url }: Item): ItemRow {
 		picked: false,
 		label: null,
 		story_others: 0,
+		picture: null,
 	};
 }
 

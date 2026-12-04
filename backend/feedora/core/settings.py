@@ -141,6 +141,9 @@ TOPIC_SUGGEST_JOB = "topic-suggest"
 # The loop of the audio digests, woken when one is asked for and when Keep
 # audio files changes, which applies at once.
 AUDIO_JOB = "audio"
+# The loop of article pictures, woken when Article pictures is switched on, to
+# catch up the last 7 days.
+PICTURE_JOB = "pictures"
 
 
 class Settings(BaseModel):
@@ -178,6 +181,9 @@ class Settings(BaseModel):
     # A topic suggestions call after a fetch, at most weekly (v0.5,
     # topics/suggest_loop.py).
     topic_suggestions_auto: bool = False
+    # A picture in each Comfortable list row that has one (items/pictures.py);
+    # the server downloads them, so it is the whole instance's.
+    article_pictures: bool = False
 
 
 # Every key not listed here is per user.
@@ -191,6 +197,7 @@ INSTANCE_KEYS = frozenset(
         "automatic_summaries",
         "automatic_summaries_per_day",
         "time_zone",
+        "article_pictures",
     }
 )
 USER_KEYS = frozenset(Settings.model_fields) - INSTANCE_KEYS
@@ -217,6 +224,7 @@ class SettingsChange(BaseModel):
     hour_cycle: HourCycle | None = None
     automatic_language: CatalogLanguage | None = None
     topic_suggestions_auto: bool | None = None
+    article_pictures: bool | None = None
 
 
 def read_settings(db: sqlite3.Connection, user_id: int) -> Settings:
@@ -260,6 +268,10 @@ def automatic_summaries(db: sqlite3.Connection) -> bool:
 
 def automatic_summaries_per_day(db: sqlite3.Connection) -> AutoSummariesPerDay:
     return _instance(db, "automatic_summaries_per_day")
+
+
+def article_pictures(db: sqlite3.Connection) -> bool:
+    return _instance(db, "article_pictures")
 
 
 def store_time_zone(db: sqlite3.Connection, name: str) -> None:
@@ -362,6 +374,8 @@ async def change_settings(
         request.app.state.jobs.wake(HOUSEKEEPING_JOB)
     if body.audio_keep_days is not None:
         request.app.state.jobs.wake(AUDIO_JOB)
+    if body.article_pictures:
+        request.app.state.jobs.wake(PICTURE_JOB)
     if (
         body.automatic_summaries is not None
         or body.automatic_summaries_per_day is not None

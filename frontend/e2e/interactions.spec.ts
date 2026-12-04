@@ -142,6 +142,7 @@ function row(id: number): ItemRow {
 		picked: false,
 		label: null,
 		story_others: 0,
+		picture: null,
 	};
 }
 
