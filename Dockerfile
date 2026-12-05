@@ -8,8 +8,10 @@ WORKDIR /frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
 COPY frontend/ ./
-# The build reads the version from it (vite.config.ts).
+# The build reads the version from it (vite.config.ts), or from
+# FEEDORA_VERSION when CI passes an edge image's (X.Y.Z-edge.N).
 COPY backend/pyproject.toml /backend/
+ARG FEEDORA_VERSION=
 RUN npm run build
 
 FROM python:3.13-slim-trixie AS backend
@@ -27,6 +29,10 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 COPY backend/ ./
 # Inside the package, where the app looks for it, so the wheel carries it.
 COPY --from=frontend /frontend/dist feedora/static
+# An edge image's version, which the server reports in place of
+# pyproject.toml's (feedora/core/version.py).
+ARG FEEDORA_VERSION=
+RUN if [ -n "$FEEDORA_VERSION" ]; then printf '%s\n' "$FEEDORA_VERSION" > feedora/build-version; fi
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --no-dev --no-editable
 

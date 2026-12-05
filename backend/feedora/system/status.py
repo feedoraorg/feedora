@@ -3,7 +3,6 @@ their features."""
 
 import sqlite3
 from datetime import UTC, datetime
-from importlib.metadata import version
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -13,6 +12,7 @@ from feedora.ai.secrets import secret_changed_at
 from feedora.auth.sessions import Session, require_session
 from feedora.browser.webdriver import Availability
 from feedora.core.settings import app_time_zone
+from feedora.core.version import VERSION
 from feedora.digests.jobs import DigestJobs
 from feedora.digests.routes import DigestView, unread_digests
 from feedora.items import counts
@@ -24,7 +24,6 @@ from feedora.items.listing import (
 )
 
 router = APIRouter()
-VERSION = version("feedora")
 
 
 class JobProgress(BaseModel):

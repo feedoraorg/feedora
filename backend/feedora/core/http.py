@@ -47,7 +47,6 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
 from enum import Enum
 from http.cookiejar import CookieJar, DefaultCookiePolicy
-from importlib.metadata import version
 from pathlib import Path
 from urllib.parse import unquote, urlsplit, urlunsplit
 
@@ -56,8 +55,10 @@ import httpx2
 from httpcore2._backends.anyio import AnyIOBackend
 from httpx2._utils import get_environment_proxies
 
+from feedora.core.version import VERSION
+
 # The project URL joins the comment once Feedora has a public one.
-USER_AGENT = f"Feedora/{version('feedora')} ({platform.system()})"
+USER_AGENT = f"Feedora/{VERSION} ({platform.system()})"
 # The current stable Chrome on Windows, the most common browser: only its major
 # version changes between releases. Updated with Feedora's own releases.
 DEFAULT_FALLBACK_USER_AGENT = (

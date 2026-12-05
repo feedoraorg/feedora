@@ -2,17 +2,18 @@ import { readFileSync } from "node:fs";
 import react from "@vitejs/plugin-react";
 import type { Plugin } from "vite";
 import { defineConfig } from "vitest/config";
-import { packageVersion } from "./scripts/version";
+import { buildVersion } from "./scripts/version";
 
 // The backend's version, which the status poll reports: the app offers a
-// reload once the two differ.
+// reload once the two differ. An edge image's build passes its own
+// (FEEDORA_VERSION, the Dockerfile's build argument).
 const pyproject = readFileSync(
 	new URL("../backend/pyproject.toml", import.meta.url),
 	"utf8",
 );
 const tag = /^version = "([^"]+)"$/m.exec(pyproject)?.[1];
 if (!tag) throw new Error("backend/pyproject.toml has no version");
-const version = packageVersion(tag);
+const version = buildVersion(process.env.FEEDORA_VERSION, tag);
 
 // app/boot.ts starts the first requests while the main entry's modules load,
 // so it is an entry of its own, first in the page. Vite would merge a second

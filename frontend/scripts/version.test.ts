@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { packageVersion } from "./version";
+import { buildVersion, packageVersion } from "./version";
 
 // The server reports its version as Python's packaging normalizes it, so the
 // bundle must carry the same string or the app offers a reload for ever.
@@ -21,4 +21,19 @@ test("a version Python would write differently is refused", () => {
 	// Python drops leading zeros, so the two would differ.
 	expect(() => packageVersion("0.1.0-rc.01")).toThrow();
 	expect(() => packageVersion("01.2.3")).toThrow();
+});
+
+test("an edge build carries the version it was given, as written", () => {
+	expect(buildVersion("0.8.0-edge.612", "0.7.0")).toBe("0.8.0-edge.612");
+});
+
+test("any other build carries pyproject's version", () => {
+	expect(buildVersion(undefined, "0.7.0")).toBe("0.7.0");
+	expect(buildVersion("", "0.8.0-rc.1")).toBe("0.8.0rc1");
+});
+
+test("a given version that is no edge version is refused", () => {
+	expect(() => buildVersion("0.8.0", "0.7.0")).toThrow();
+	expect(() => buildVersion("0.8.0-edge.01", "0.7.0")).toThrow();
+	expect(() => buildVersion("edge", "0.7.0")).toThrow();
 });
