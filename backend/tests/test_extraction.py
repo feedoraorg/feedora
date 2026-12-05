@@ -619,7 +619,7 @@ def captioned(cues: str = "Hello and welcome.") -> dict:
 
 
 TRANSCRIPT = (
-    "## Transcript\n\n*French (auto-generated)*\n\n"
+    "## Transcription\n\n*French (auto-generated)*\n\n"
     f"[0:00]({VIDEO}&t=0s) Hello and welcome."
 )
 
@@ -636,10 +636,18 @@ def test_a_youtube_video_is_its_card_description_and_transcript_never_its_page(
     text = stored(world.db, item_id)
     assert text["content_from"] == "feed"
     assert text["text"] == f"{VIDEO_TEXT}\n\n{TRANSCRIPT}"
-    # The transcript's language is the article's.
-    assert text["lang"] == "fr"
+    # Three words say too little: the feed's language stays.
+    assert text["lang"] == "de"
     assert found(world.db, "welcome") == [item_id]
     assert retry(world.db, item_id) == (None, 0)
+
+
+def test_a_transcripts_language_is_the_articles_from_100_words(world):
+    item_id = add_video(world.db)
+
+    world.run(Site(captioned(" ".join(["bonjour"] * 100))))
+
+    assert stored(world.db, item_id)["lang"] == "fr"
 
 
 def test_a_youtube_video_without_a_transcript_is_its_description(world):
@@ -732,7 +740,6 @@ def test_a_transcript_not_there_yet_is_asked_half_an_hour_later(world):
         "feed",
         f"{VIDEO_TEXT}\n\n{TRANSCRIPT}",
     )
-    assert text["lang"] == "fr"
     assert retry(world.db, item_id) == (None, 0)
 
 

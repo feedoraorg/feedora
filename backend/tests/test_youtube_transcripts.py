@@ -14,6 +14,7 @@ from feedora.sources.youtube_transcripts import (
     paragraphs,
     srv3_cues,
     transcript,
+    transcript_word,
 )
 
 FIXTURES = Path(__file__).parent / "fixtures" / "youtube"
@@ -107,6 +108,65 @@ def test_a_written_track_matches_the_spoken_language_by_its_primary_subtag():
     tracks[0]["languageCode"] = "de"
 
     assert chosen(answer)[1:] == ("de-DE", "German (Germany)")
+
+
+def dubbed(answer: dict) -> dict:
+    """`answer` as for a French video YouTube dubbed in English: an automatic
+    track in each language, the dub's first, and the audio tracks saying
+    which is the original."""
+    renderer = answer["captions"]["playerCaptionsTracklistRenderer"]
+    english = renderer["captionTracks"][1]
+    french = {
+        **english,
+        "baseUrl": english["baseUrl"].replace("lang=en", "lang=fr"),
+        "languageCode": "fr",
+        "name": {"runs": [{"text": "French (auto-generated)"}]},
+    }
+    renderer["captionTracks"] = [english, french]
+    answer["streamingData"] = {
+        "adaptiveFormats": [
+            {"itag": 137, "mimeType": "video/mp4"},
+            {
+                "itag": 140,
+                "audioTrack": {
+                    "id": "en-US.10",
+                    "displayName": "English (United States)",
+                    "isAutoDubbed": True,
+                },
+            },
+            {
+                "itag": 140,
+                "audioTrack": {
+                    "id": "fr-FR.4",
+                    "displayName": "French (France) original",
+                    "audioIsDefault": True,
+                },
+            },
+        ]
+    }
+    return answer
+
+
+def test_a_dubbed_videos_automatic_track_is_the_speakers_not_the_dubs():
+    answer = dubbed(player())
+
+    assert chosen(answer)[1:] == ("fr", "French (auto-generated)")
+
+
+def test_a_dub_in_the_original_language_passes_nothing_over():
+    answer = dubbed(player())
+    audio = answer["streamingData"]["adaptiveFormats"][2]["audioTrack"]
+    audio["id"] = "en-GB.4"
+
+    assert chosen(answer)[1:] == ("en", "English (auto-generated)")
+
+
+def test_with_only_the_dubs_automatic_track_it_is_read():
+    answer = dubbed(player())
+    tracks = answer["captions"]["playerCaptionsTracklistRenderer"]["captionTracks"]
+    del tracks[1]
+
+    assert chosen(answer)[1:] == ("en", "English (auto-generated)")
 
 
 def test_without_an_automatic_track_the_one_the_player_shows_first():
@@ -233,7 +293,8 @@ def test_a_transcript_is_the_heading_the_track_and_its_paragraphs():
 
     found = read(site)
 
-    assert found.lang == "en"
+    # About 80 words: too few to tell the article's language by.
+    assert found.lang is None
     assert not found.again
     assert (found.markdown or "").startswith(
         "## Transcript\n\n*English*\n\n"
@@ -248,6 +309,56 @@ def test_a_transcript_is_the_heading_the_track_and_its_paragraphs():
             "videoId": VIDEO,
         }
     ]
+
+
+def test_a_transcript_of_100_words_or_more_gives_the_articles_language():
+    words = " ".join(["mot"] * 50)
+    captions = (
+        '<?xml version="1.0" encoding="utf-8" ?><timedtext format="3"><body>'
+        f'<p t="1000">{words}</p><p t="5000">{words}</p></body></timedtext>'
+    ).encode()
+
+    found = read(YouTube(captions=captions))
+
+    assert found.lang == "en"
+
+
+def test_a_chinese_or_japanese_character_counts_as_a_word():
+    captions = (
+        '<?xml version="1.0" encoding="utf-8" ?><timedtext format="3"><body>'
+        f'<p t="1000">{"字" * 100}</p></body></timedtext>'
+    ).encode()
+
+    assert read(YouTube(captions=captions)).lang == "en"
+
+
+@pytest.mark.parametrize(
+    ("lang", "word"),
+    [
+        ("en", "Transcript"),
+        ("fr-FR", "Transcription"),
+        ("de", "Transkript"),
+        ("ja", "文字起こし"),
+        ("zh-TW", "文字稿"),
+        ("zh-Hans", "文字稿"),
+        ("xx", "Transcript"),
+        ("", "Transcript"),
+    ],
+)
+def test_the_heading_is_in_the_transcripts_language(lang, word):
+    assert transcript_word(lang) == word
+
+
+def test_a_french_transcript_has_a_french_heading():
+    answer = player()
+    tracks = answer["captions"]["playerCaptionsTracklistRenderer"]["captionTracks"]
+    for track in tracks[:2]:
+        track["languageCode"] = "fr"
+    tracks[0]["name"] = {"runs": [{"text": "Français"}]}
+
+    found = read(YouTube(answer))
+
+    assert (found.markdown or "").startswith("## Transcription\n\n*Français*\n\n")
 
 
 def test_a_short_is_read_by_its_id_too():

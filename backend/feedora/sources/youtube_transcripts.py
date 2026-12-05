@@ -39,6 +39,35 @@ _REFUSED = "LOGIN_REQUIRED"
 # A sentence's end, Chinese and Japanese (full-width) too, before any closing
 # quote or bracket.
 _SENTENCE_END = re.compile("[.?!\u2026\u3002\uff1f\uff01][\"')\\]\u201d\u2019]*$")
+# A transcript this short says too little to tell the article's language by.
+LANG_WORDS = 100
+# "Transcript" in the interface's 20 languages, for the heading in the
+# transcript's language; English for any other.
+TRANSCRIPT = {
+    "ar": "النص",
+    "cs": "Přepis",
+    "de": "Transkript",
+    "en": "Transcript",
+    "es": "Transcripción",
+    "fr": "Transcription",
+    "hi": "ट्रांसक्रिप्ट",
+    "id": "Transkrip",
+    "it": "Trascrizione",
+    "ja": "文字起こし",
+    "ko": "스크립트",
+    "nl": "Transcript",
+    "pl": "Transkrypcja",
+    "pt": "Transcrição",
+    "ru": "Расшифровка",
+    "sv": "Transkription",
+    "tr": "Transkript",
+    "vi": "Bản ghi lời",
+    "zh-Hans": "文字稿",
+    "zh-Hant": "文字稿",
+}
+_TRADITIONAL = {"Hant", "TW", "HK", "MO"}
+# A Chinese, Japanese or Korean character counts as a word.
+_CJK = re.compile("[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af]")
 # The answers worth another try, with any server error: a refusal, a timeout,
 # a rate limit.
 _AGAIN = frozenset({403, 408, 429})
@@ -119,10 +148,22 @@ async def transcript(fetcher: Fetcher, url: str) -> Transcript:
         )
         return Transcript()
     text = paragraphs(cues, video)
-    heading = (
-        f"## Transcript\n\n*{_escaped(name)}*\n\n" if name else "## Transcript\n\n"
-    )
-    return Transcript(heading + text, primary_subtag(lang))
+    heading = f"## {transcript_word(lang)}\n\n"
+    if name:
+        heading += f"*{_escaped(name)}*\n\n"
+    said = " ".join(cue for _, cue in cues)
+    long_enough = len(said.split()) + len(_CJK.findall(said)) >= LANG_WORDS
+    return Transcript(heading + text, primary_subtag(lang) if long_enough else None)
+
+
+def transcript_word(tag: str) -> str:
+    """ "Transcript" in the language `tag` names, by its primary language (and
+    script, for Chinese: `zh-TW` is Traditional), else in English."""
+    language, *rest = tag.split("-")
+    language = language.lower()
+    if language == "zh":
+        language = "zh-Hant" if _TRADITIONAL.intersection(rest) else "zh-Hans"
+    return TRANSCRIPT.get(language, TRANSCRIPT["en"])
 
 
 def _refused(status: int, fields: dict[str, object]) -> Transcript:
@@ -136,14 +177,20 @@ def choose_track(player: Any) -> tuple[str, str, str] | None:
     """The address, language and name of the track to read: one a person
     wrote in the spoken language, which the automatic track is in, else the
     automatic one; without an automatic track, the one the player shows
-    first, else the first. Only tracks on YouTube's own site."""
+    first, else the first. Only tracks on YouTube's own site. On a video
+    YouTube dubbed, an automatic track in a dub's language is the dub's: it
+    is passed over while another is left."""
     renderer = json_at(player, "captions", "playerCaptionsTracklistRenderer")
     found = json_at(renderer, "captionTracks")
     tracks = [
         track if isinstance(track, dict) and _on_youtube(_address(track)) else None
         for track in (found if isinstance(found, list) else [])
     ]
-    automatic = next((t for t in tracks if t and t.get("kind") == "asr"), None)
+    automatics = [t for t in tracks if t and t.get("kind") == "asr"]
+    dubbed = dubbed_languages(player)
+    automatic = next(
+        (t for t in automatics if _lang(t) not in dubbed), next(iter(automatics), None)
+    )
     written = [t for t in tracks if t and t.get("kind") != "asr"]
     if automatic is not None:
         spoken = _lang(automatic)
@@ -167,6 +214,25 @@ def choose_track(player: Any) -> tuple[str, str, str] | None:
         string(chosen.get("languageCode")),
         _name(chosen.get("name")),
     )
+
+
+def dubbed_languages(player: Any) -> set[str]:
+    """The languages of the audio tracks YouTube dubbed, but not of the
+    original one: the primary subtag of a track's `id`, such as `en` in
+    `en-US.10`."""
+    formats = json_at(player, "streamingData", "adaptiveFormats")
+    dubbed, original = set(), set()
+    for found in formats if isinstance(formats, list) else []:
+        audio = json_at(found, "audioTrack")
+        lang = primary_subtag(string(json_at(audio, "id")).split(".")[0])
+        if not isinstance(audio, dict) or lang is None:
+            continue
+        name = string(audio.get("displayName")).lower()
+        if audio.get("isAutoDubbed") is True and "original" not in name:
+            dubbed.add(lang)
+        else:
+            original.add(lang)
+    return dubbed - original
 
 
 def _address(track: dict) -> str:
