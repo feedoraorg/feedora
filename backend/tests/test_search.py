@@ -272,7 +272,8 @@ def test_rows_carry_a_snippet(run, app, asgi_get):
             {"text": "kernel", "match": True},
             {"text": " was patched .", "match": False},
         ]
-        assert rows[item]["sources"] == [{"id": source, "title": "Blog"}]
+        blog = {"id": source, "title": "Blog", "sender": None}
+        assert rows[item]["sources"] == [blog]
         assert rows[title_only]["snippet"] == []
 
     run(body)

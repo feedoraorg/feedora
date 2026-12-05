@@ -66,6 +66,7 @@ function item(story: StoryMember[]): Item {
 		text_removed: false,
 		page_blocked: null,
 		has_feed_text: false,
+		own_text: false,
 		media: null,
 		lang: "fr",
 		expected_seconds: 10,

@@ -292,6 +292,7 @@ export type Item = {
 	text_removed: boolean;
 	page_blocked: "paywall" | "challenge" | "region" | null;
 	has_feed_text: boolean;
+	own_text: boolean;
 	lang: string | null;
 	media: ItemMedia | null;
 	expected_seconds: number;
@@ -339,6 +340,7 @@ export type ItemSource = {
 	title: string;
 	comments_url: string | null;
 	comments_site: string | null;
+	sender?: string | null;
 };
 
 export type ItemState = {
@@ -663,6 +665,7 @@ export type Reset = {
 export type RowSource = {
 	id: number;
 	title: string;
+	sender?: string | null;
 };
 
 export type Rule = {

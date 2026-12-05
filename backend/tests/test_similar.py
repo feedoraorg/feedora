@@ -67,7 +67,7 @@ def test_the_nearest_first_one_per_story_none_of_its_own(run, app, asgi_get):
     # The story's nearest member stands for it.
     assert titles(found) == ["Near, same story", "Middle", "Far"]
     row = found["items"][0]
-    assert row["sources"] == [{"id": 1, "title": "One"}]
+    assert row["sources"] == [{"id": 1, "title": "One", "sender": None}]
     assert row["read"] is False
     # "Near", one article of the same source, is the other article of its story.
     assert row["story_others"] == 1

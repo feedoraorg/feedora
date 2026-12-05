@@ -62,12 +62,14 @@ def test_an_article_comes_with_its_text_sources_and_state(run, app, asgi_get):
                 "title": "The blog",
                 "comments_url": "https://example.com/post#comments",
                 "comments_site": None,
+                "sender": None,
             },
             {
                 "id": 2,
                 "title": "Ask HN",
                 "comments_url": "https://news.ycombinator.com/item?id=1",
                 "comments_site": "Hacker News",
+                "sender": None,
             },
         ],
         "text": "# A post\n\nSome *words* [here](https://e.com/x).",
@@ -75,6 +77,7 @@ def test_an_article_comes_with_its_text_sources_and_state(run, app, asgi_get):
         "text_removed": False,
         "page_blocked": None,
         "has_feed_text": False,
+        "own_text": False,
         "lang": "fr",
         "media": None,
         "expected_seconds": 1,
@@ -89,6 +92,40 @@ def test_an_article_comes_with_its_text_sources_and_state(run, app, asgi_get):
         "story": [],
         "topics": [],
     }
+
+
+def test_an_email_is_its_whole_text_and_names_its_sender(run, app, asgi_get):
+    async def body(db, headers):
+        [folder] = db.execute(
+            "INSERT INTO sources (kind, url, title, created_at) VALUES"
+            " ('mail', 'imaps://me:pw@imap.example.com/News', 'News', ?)"
+            " RETURNING id",
+            (NOW,),
+        ).fetchone()
+        blog = add_source(db, title="Blog")
+        entry = Entry(
+            guid="m1", url="mid:m1@news.example.com", title="Issue 1", author="Weekly"
+        )
+        email = store_entry(db, folder, entry, NOW).item_id
+        post = add_item(db, blog, 2)
+        for item_id, came in ((email, "feed"), (post, "feed")):
+            db.execute(
+                "UPDATE items SET content_from = ? WHERE id = ?", (came, item_id)
+            )
+            set_texts(db, item_id, content_md_z=compress("Short."))
+        listed = await asgi_get(app, "/api/items?view=stream", headers)
+        rows = {row["id"]: row for row in json.loads(listed.body)["items"]}
+        shown = [await get(app, asgi_get, headers, i) for i in (email, post)]
+        return shown, rows[email]["sources"], rows[post]["sources"]
+
+    [(_, email), (_, post)], email_row, post_row = run(body)
+    assert email_row == [{"id": 1, "title": "News", "sender": "Weekly"}]
+    assert post_row == [{"id": 2, "title": "Blog", "sender": None}]
+    assert email["own_text"] is True
+    assert email["sources"][0]["sender"] == "Weekly"
+    # A feed's excerpt is no post's own words: it may be shortened.
+    assert post["own_text"] is False
+    assert post["sources"][0]["sender"] is None
 
 
 def test_an_article_not_extracted_yet_has_no_text(run, app, asgi_get):
@@ -176,6 +213,7 @@ def test_an_article_that_is_a_thread_is_its_own_discussion(run, app, asgi_get):
             "title": "r/selfhosted new",
             "comments_url": thread,
             "comments_site": "Reddit",
+            "sender": None,
         }
     ]
     assert item["has_discussion"] is True

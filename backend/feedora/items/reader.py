@@ -24,6 +24,7 @@ from feedora.items.access import Blocked
 from feedora.items.extraction import plain_text
 from feedora.items.listing import MAX_ID
 from feedora.items.storage import decompress
+from feedora.sources.registry import KINDS
 from feedora.stories.members import StoryMember, story_members
 from feedora.topics.article import ItemTopic, article_topics
 
@@ -44,6 +45,10 @@ _CJK = re.compile(
 )
 
 
+# The kinds whose entry text is the post's own words (architecture §7.4).
+_OWN_TEXT = frozenset(kind.name for kind in KINDS if kind.posts_own_text)
+
+
 class ItemSource(BaseModel):
     id: int
     title: str
@@ -52,6 +57,8 @@ class ItemSource(BaseModel):
     # The name of the discussion site it is on, such as "Hacker News"; null
     # for a comments link on no site Feedora knows.
     comments_site: str | None
+    # Who sent it, for an email of a mail folder; null for other sources.
+    sender: str | None = None
 
 
 class ItemMedia(BaseModel):
@@ -83,6 +90,9 @@ class Item(BaseModel):
     page_blocked: Blocked | None
     # Whether the feed carries a text of its own, which "Use feed text" shows.
     has_feed_text: bool
+    # The text is its source's own words read from the feed (an email, a post,
+    # a video's description): whole however short, so never "Shortened".
+    own_text: bool
     # The declared language as a primary subtag, such as "fr".
     lang: str | None
     # Its audio or video file, which the reader plays.
@@ -167,7 +177,7 @@ def find_item(
     # Once each, a feed can list one article under two entries: the first
     # entry's discussion that has one.
     sources = db.execute(
-        "SELECT s.id, coalesce(s.custom_title, s.title),"
+        "SELECT s.id, coalesce(s.custom_title, s.title), s.kind,"
         " (SELECT c.comments_url FROM item_sources c WHERE c.item_id = a.item_id"
         "  AND c.source_id = s.id AND c.comments_url IS NOT NULL"
         "  ORDER BY c.first_seen_at, c.guid LIMIT 1),"
@@ -176,10 +186,12 @@ def find_item(
         " WHERE a.item_id = ? GROUP BY s.id ORDER BY seen, s.id",
         (item_id,),
     )
-    shown = [
-        (source_id, source_title, discussion_link(comments_url, url))
-        for source_id, source_title, comments_url, _ in sources
-    ]
+    shown = []
+    kinds = []
+    for source_id, source_title, kind, comments_url, _ in sources:
+        shown.append((source_id, source_title, discussion_link(comments_url, url)))
+        kinds.append(kind)
+    sender = author if "mail" in kinds else None
     return Item(
         id=item_id,
         title=title,
@@ -193,14 +205,18 @@ def find_item(
                 title=source_title,
                 comments_url=comments_url,
                 comments_site=site_of(comments_url) if comments_url else None,
+                sender=sender if kind == "mail" else None,
             )
-            for source_id, source_title, comments_url in shown
+            for (source_id, source_title, comments_url), kind in zip(
+                shown, kinds, strict=True
+            )
         ],
         text=text,
         content_from=content_from,
         text_removed=bool(text_removed),
         page_blocked=page_blocked,
         has_feed_text=bool(has_feed_text),
+        own_text=content_from == "feed" and bool(kinds) and kinds[0] in _OWN_TEXT,
         lang=lang,
         media=ItemMedia(url=media_url, type=media_type, seconds=media_seconds)
         if media_url

@@ -35,7 +35,7 @@ import { canListen, listenTo } from "../listen/start";
 import { pausePlayer, play } from "../player/player";
 import { useSettings } from "../settings/useSettings";
 import { SourceIcon } from "../sources/SourceIcon";
-import { sourceName } from "../sources/sources";
+import { sourceName, withSender } from "../sources/sources";
 import { useSources } from "../sources/useSources";
 import { isNetworkError } from "../status/status";
 import { SummaryCard, useSummaryFolded } from "../summary/SummaryCard";
@@ -367,9 +367,13 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 	}
 	const [first, ...others] = item.sources;
 	const firstSource = sources?.find((source) => source.id === first?.id);
-	const nameOf = (source: { id: number; title: string }) => {
+	const nameOf = (source: {
+		id: number;
+		title: string;
+		sender?: string | null;
+	}) => {
 		const known = sources?.find((s) => s.id === source.id);
-		return known ? sourceName(known) : source.title;
+		return withSender(known ? sourceName(known) : source.title, source);
 	};
 	const threads = discussions(item);
 	const note = textNote(item);

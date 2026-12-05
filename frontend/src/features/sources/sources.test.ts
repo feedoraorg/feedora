@@ -113,6 +113,8 @@ test.each([
 	"no_feed_found",
 	"discussion_thread",
 	"source_unreachable",
+	"mail_login_refused",
+	"mail_no_folder",
 	"source_refused",
 	"source_exists",
 	"several_feeds",

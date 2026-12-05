@@ -85,6 +85,14 @@ class SiteTurnedOff(SourceError):
     """A URL of a site this version turned off; the message names the site."""
 
 
+class MailLoginRefused(SourceError):
+    """The mail server refused the user name or password."""
+
+
+class MailNoFolder(SourceError):
+    """The mailbox has no folder of that name."""
+
+
 class UnsupportedUrl(SourceError):
     """A URL of a known site that maps to no source; the message lists the forms
     that do."""

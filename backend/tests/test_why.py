@@ -117,7 +117,7 @@ def test_a_trained_model_gives_its_largest_contributions(run, app, asgi_get):
                 "kind": "source",
                 "raises": False,
                 "topic": None,
-                "source": {"id": one, "title": "One"},
+                "source": {"id": one, "title": "One", "sender": None},
                 "articles": [],
             },
             {

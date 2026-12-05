@@ -469,3 +469,20 @@ test("a mail folder previews as one and is added with its password", async ({
 		page.getByRole("region", { name: "Added" }).getByRole("listitem"),
 	).toHaveText(["News"]);
 });
+
+test("a refused mail password is said under the address, not as a page without a feed", async ({
+	page,
+}) => {
+	await serveSources(page, [], () => problem(422, "mail_login_refused"));
+	await page.goto("/");
+
+	await paste(page, "imaps://me%40example.com:wrong@imap.example.com/News");
+	await expect(
+		page.getByText(/refused the user name or password\. Gmail/),
+	).toBeVisible();
+	await expect(page.getByText("This page has no feed.")).toHaveCount(0);
+	await expect(
+		page.getByRole("button", { name: "Save as article" }),
+	).toHaveCount(0);
+	await expectAccessibleInBothSchemes(page);
+});

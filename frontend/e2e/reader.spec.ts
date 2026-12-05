@@ -94,6 +94,7 @@ function item(id: number, fields: Partial<Item> = {}): Item {
 		text_removed: false,
 		page_blocked: null,
 		has_feed_text: false,
+		own_text: false,
 		media: null,
 		lang: "fr",
 		expected_seconds: 100,
@@ -111,12 +112,12 @@ function item(id: number, fields: Partial<Item> = {}): Item {
 	};
 }
 
-function row({ id, title, url, read, starred }: Item): ItemRow {
+function row({ id, title, url, read, starred, sources }: Item): ItemRow {
 	return {
 		id,
 		title,
 		url,
-		sources: [{ id: 1, title: "Le Monde" }],
+		sources: [{ id: 1, title: "Le Monde", sender: sources[0]?.sender }],
 		published_at: null,
 		first_seen_at: new Date().toISOString(),
 		read,
@@ -334,6 +335,37 @@ test("the reader notes texts that aren't the full article", async ({
 			shown.getByRole("link", { name: "Open original" }),
 		).toHaveAttribute("href", `https://feedora.example.com/${id}`);
 	}
+});
+
+test("an email names its sender and is whole however short", async ({
+	page,
+}) => {
+	const sources = [
+		{
+			id: 1,
+			title: "Le Monde",
+			comments_url: null,
+			comments_site: null,
+			sender: "Weekly Bytes",
+		},
+	];
+	await serveItems(page, [
+		item(1, {
+			url: "mid:issue-1@news.example.com",
+			sources,
+			content_from: "feed",
+			own_text: true,
+			expected_seconds: 5,
+		}),
+	]);
+	await page.goto("/");
+	await expect(
+		page.getByRole("link", { name: /Le noyau Linux/ }).first(),
+	).toContainText("Le Monde · Weekly Bytes");
+
+	await page.goto("/item/1");
+	await expect(reader(page).getByText("Le Monde · Weekly Bytes")).toBeVisible();
+	await expect(reader(page).getByText("Shortened version")).toHaveCount(0);
 });
 
 test("Copy copies a code block", async ({ page, context }) => {
@@ -1026,6 +1058,7 @@ test("Use feed text shows the feed's own text", async ({ page }) => {
 				text_removed: false,
 				page_blocked: null,
 				has_feed_text: true,
+				own_text: false,
 				media: null,
 				expected_seconds: 1,
 			}),

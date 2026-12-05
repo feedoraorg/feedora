@@ -30,6 +30,7 @@ function item(id: number, media: ItemMedia | null): Item {
 		text_removed: false,
 		page_blocked: null,
 		has_feed_text: true,
+		own_text: false,
 		media,
 		lang: "en",
 		expected_seconds: 5,

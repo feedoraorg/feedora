@@ -68,7 +68,11 @@ export type Note =
 export function textNote(
 	item: Pick<
 		Item,
-		"content_from" | "expected_seconds" | "text_removed" | "page_blocked"
+		| "content_from"
+		| "expected_seconds"
+		| "text_removed"
+		| "page_blocked"
+		| "own_text"
 	>,
 ): Note | null {
 	const note = textKind(item);
@@ -81,7 +85,10 @@ export function textNote(
 }
 
 function textKind(
-	item: Pick<Item, "content_from" | "expected_seconds" | "text_removed">,
+	item: Pick<
+		Item,
+		"content_from" | "expected_seconds" | "text_removed" | "own_text"
+	>,
 ): Note | null {
 	// Keep article text removed it; Re-fetch article brings it back.
 	if (item.text_removed) return "removed";
@@ -95,7 +102,10 @@ function textKind(
 		case "fallback":
 			return "shortened";
 		default:
-			return item.expected_seconds < SHORT_SECONDS ? "shortened" : null;
+			// An email, a post or a video's description is whole however short.
+			return item.expected_seconds < SHORT_SECONDS && !item.own_text
+				? "shortened"
+				: null;
 	}
 }
 

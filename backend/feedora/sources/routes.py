@@ -34,6 +34,8 @@ from feedora.sources.kinds import (
     FeedLink,
     FetchedKind,
     IsThread,
+    MailLoginRefused,
+    MailNoFolder,
     SiteTurnedOff,
     SourceError,
     SourceKind,
@@ -488,6 +490,10 @@ async def discover(
         raise Problem(502, "source_unreachable", str(error)) from error
     except IsThread as error:
         raise Problem(422, "discussion_thread", str(error)) from error
+    except MailLoginRefused as error:
+        raise Problem(422, "mail_login_refused", str(error)) from error
+    except MailNoFolder as error:
+        raise Problem(422, "mail_no_folder", str(error)) from error
     except SourceError as error:  # NoFeedFound, NotAFeed
         raise Problem(422, "no_feed_found", str(error)) from error
     return found

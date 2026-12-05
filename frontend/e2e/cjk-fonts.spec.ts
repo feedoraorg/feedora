@@ -146,6 +146,7 @@ test("the reader takes the article's declared language", async ({ page }) => {
 		text_removed: false,
 		page_blocked: null,
 		has_feed_text: false,
+		own_text: false,
 		media: null,
 		lang: "zh-TW",
 		expected_seconds: 4,

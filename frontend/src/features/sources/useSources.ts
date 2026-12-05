@@ -3,7 +3,7 @@ import { api } from "../../lib/api";
 import { t } from "../../lib/i18n";
 import { showToast } from "../../ui/toasts";
 import { isNetworkError, STATUS_INTERVAL } from "../status/status";
-import { SOURCES_KEY, sourceName } from "./sources";
+import { SOURCES_KEY, sourceName, withSender } from "./sources";
 
 /** Every source, sorted by name. `isWatched`: fetched again with each
     status poll, while a source's state may change. */
@@ -16,15 +16,20 @@ export function useSources({ isWatched = false } = {}) {
 }
 
 /** The name to show for a source an article lists, which has no kind: Saved
-    pages in the interface language (`sourceName`). */
+    pages in the interface language (`sourceName`), an email's sender after
+    its folder (`withSender`). */
 export function useSourceName(): (source: {
 	id: number;
 	title: string;
+	sender?: string | null;
 }) => string {
 	const { data } = useSources();
 	const pages = data?.find((source) => source.kind === "pages");
 	return (source) =>
-		pages && source.id === pages.id ? sourceName(pages) : source.title;
+		withSender(
+			pages && source.id === pages.id ? sourceName(pages) : source.title,
+			source,
+		);
 }
 
 const REFRESH_KEY = ["refresh-all"];

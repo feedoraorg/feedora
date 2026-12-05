@@ -30,6 +30,15 @@ export function sourceName(
 		: source.title;
 }
 
+/** An article's source as its row and the reader name it: a mail folder
+    with the email's sender after it ("Newsletters · Weekly Bytes"). */
+export function withSender(
+	name: string,
+	source: { sender?: string | null },
+): string {
+	return source.sender ? `${name} · ${source.sender}` : name;
+}
+
 export type SourceState =
 	| "turnedOff"
 	| "failing"

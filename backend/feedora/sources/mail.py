@@ -49,9 +49,9 @@ from feedora.sources.kinds import (
     Feed,
     FeedLink,
     Kind,
-    NoFeedFound,
+    MailLoginRefused,
+    MailNoFolder,
     Polled,
-    SourceError,
     SourceUnreachable,
 )
 from feedora.sources.text import description_html
@@ -164,10 +164,63 @@ def clean_html(text: str) -> str:
             image.drop_tree()
     for element in list(tree.iter("style", "script", "head")):
         element.drop_tree()
+    # Innermost first: a table inside a cell is decided before the cell's own.
+    for table in reversed(list(tree.iter("table"))):
+        if _layout(table):
+            _unwrap(table)
     body = tree.find("body")
     root = body if body is not None else tree
     inner = "".join(lxml_html.tostring(child, encoding="unicode") for child in root)
     return (root.text or "") + inner
+
+
+# What a newsletter puts in the cells of a table that only lays it out.
+_BLOCKS = frozenset(
+    {"p", "div", "blockquote", "pre", "ul", "ol", "table", "img"}
+    | {f"h{level}" for level in range(1, 7)}
+)
+# The blocks a paragraph can't hold: a picture can be in one.
+_TEXT_BLOCKS = _BLOCKS - {"img"}
+
+
+def _own(table: lxml_html.HtmlElement, tag: str) -> list[lxml_html.HtmlElement]:
+    """The table's rows or cells, not those of a table inside it."""
+    return [
+        element
+        for element in table.iter(*tag.split())
+        if next(element.iterancestors("table"), None) is table
+    ]
+
+
+def _layout(table: lxml_html.HtmlElement) -> bool:
+    """A table that lays a newsletter out, not one of data: it says so, a
+    cell holds a block, or no row has two cells."""
+    if (table.get("role") or "").strip().lower() == "presentation":
+        return True
+    if any(_holds_blocks(cell) for cell in _own(table, "td th")):
+        return True
+    return all(len(list(row.iterchildren("td", "th"))) < 2 for row in _own(table, "tr"))
+
+
+def _holds_blocks(
+    cell: lxml_html.HtmlElement, blocks: frozenset[str] = _BLOCKS
+) -> bool:
+    return any(
+        isinstance(child.tag, str) and child.tag in blocks
+        for child in cell.iterdescendants()
+    )
+
+
+def _unwrap(table: lxml_html.HtmlElement) -> None:
+    """The table's content kept in order: a cell of blocks a `div`, one of
+    text and pictures a paragraph (extraction leaves out text loose in a
+    `div`)."""
+    for cell in _own(table, "td th"):
+        cell.tag = "div" if _holds_blocks(cell, _TEXT_BLOCKS) else "p"
+        cell.attrib.clear()
+    for element in _own(table, "tr thead tbody tfoot caption"):
+        element.drop_tag()
+    table.drop_tag()
 
 
 _DIMENSION = re.compile(r"(?:^|;)\s*(width|height)\s*:\s*([0-9.]+)\s*px", re.I)
@@ -230,11 +283,11 @@ class Mail:
                 read_folder, address, ips[0], after, FIRST, self._connect
             )
         except LoginRefused as error:
-            raise SourceError(
+            raise MailLoginRefused(
                 "The mail server refused the user name or password"
             ) from error
         except NoFolder as error:
-            raise NoFeedFound(f"No folder {address.folder} in this mailbox") from error
+            raise MailNoFolder(f"No folder {address.folder} in this mailbox") from error
         except ssl.SSLError as error:
             raise SourceUnreachable(
                 f"{address.host} gave no valid TLS certificate"

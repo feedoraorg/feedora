@@ -145,6 +145,8 @@ Label = Literal["title_only", "pdf"]
 class RowSource(BaseModel):
     id: int
     title: str
+    # Who sent it, for an email of a mail folder; null for other sources.
+    sender: str | None = None
 
 
 class ItemRow(BaseModel):
@@ -670,14 +672,18 @@ def sources_of(
     sources: dict[int, list[RowSource]] = {}
     rows = db.execute(
         # Once each: a feed can list one article under two entries.
-        "SELECT a.item_id, s.id, coalesce(s.custom_title, s.title)"
+        "SELECT a.item_id, s.id, coalesce(s.custom_title, s.title),"
+        " CASE s.kind WHEN 'mail' THEN i.author END"
         " FROM item_sources a JOIN sources s ON s.id = a.source_id"
+        " JOIN items i ON i.id = a.item_id"
         " WHERE a.item_id IN (SELECT value FROM json_each(?))"
         " GROUP BY a.item_id, s.id ORDER BY min(a.first_seen_at), s.id",
         (json.dumps(item_ids),),
     )
-    for item_id, source_id, title in rows:
-        sources.setdefault(item_id, []).append(RowSource(id=source_id, title=title))
+    for item_id, source_id, title, sender in rows:
+        sources.setdefault(item_id, []).append(
+            RowSource(id=source_id, title=title, sender=sender)
+        )
     return sources
 
 

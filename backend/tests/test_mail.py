@@ -10,10 +10,11 @@ from datetime import UTC, datetime
 import pytest
 
 from feedora.core.http import BlockedAddress
+from feedora.items.extraction import fragment_text
 from feedora.items.urls import url_key
 from feedora.sources import mail
 from feedora.sources.imap import Message
-from feedora.sources.kinds import NoFeedFound, SourceError, SourceUnreachable
+from feedora.sources.kinds import MailLoginRefused, MailNoFolder, SourceUnreachable
 from feedora.sources.mail import Mail, clean_html, message_entry
 from tests.test_fetching import INTERVAL, NOW, Site, add_source, items, source, world
 from tests.test_imap import FOLDER, HOST, URL, Server, raw
@@ -119,8 +120,8 @@ def test_a_fetch_reads_only_new_messages_and_keeps_its_place(monkeypatch):
 @pytest.mark.parametrize(
     ("server", "error", "says"),
     [
-        (Server(password="other"), SourceError, "refused the user name or password"),
-        (Server({"INBOX": (1, {})}), NoFeedFound, "No folder News/Letters"),
+        (Server(password="other"), MailLoginRefused, "refused the user name"),
+        (Server({"INBOX": (1, {})}), MailNoFolder, "No folder News/Letters"),
     ],
 )
 def test_a_refusal_is_told_without_the_password(monkeypatch, server, error, says):
@@ -234,6 +235,72 @@ def test_tracking_pixels_hidden_images_and_attachments_are_removed():
     assert "<p>Hi</p>" in cleaned
 
 
+# A newsletter laid out with tables, as most are: an outer one, centered at
+# 600 pixels, holding one with two columns of a picture and its paragraph.
+LAID_OUT = """<html><body>
+<table role="presentation" width="100%"><tr><td align="center">
+<table width="600" cellpadding="0"><tbody>
+<tr><td><img src="https://news.example.com/logo.png" alt="Weekly Bytes"
+  width="200" height="50"></td></tr>
+<tr><td><h1>Weekly Bytes #42</h1><p>Hello reader, this week: Rust.</p></td></tr>
+<tr><td><table><tr>
+  <td width="200"><img src="https://news.example.com/rust.png" alt="Rust"></td>
+  <td><h2>The big story</h2><p>Compilers got faster this week.</p></td>
+</tr></table></td></tr>
+<tr><td><img src="https://news.example.com/sign.png" alt="Signed"> Thanks
+  for reading, see you next week.</td></tr>
+</tbody></table>
+</td></tr></table>
+</body></html>"""
+
+
+def test_a_newsletters_layout_tables_are_unwrapped_and_its_text_kept():
+    cleaned = clean_html(LAID_OUT)
+    text = fragment_text(cleaned, "mid:issue-42@news.example.com")
+
+    assert "<table" not in cleaned and "<td" not in cleaned
+    assert text is not None
+    assert "|" not in text
+    assert "# Weekly Bytes #42" in text
+    assert "## The big story" in text
+    assert "![Rust](https://news.example.com/rust.png)" in text
+    assert text.index("Hello reader") < text.index("Compilers got faster")
+    assert text.index("Compilers got faster") < text.index("Thanks")
+    assert "for reading, see you next week." in text
+
+
+@pytest.mark.parametrize(
+    "table",
+    [
+        # It says so.
+        '<table role="presentation"><tr><td>One</td><td>Two</td></tr></table>',
+        # One cell a row.
+        "<table><tr><td>One</td></tr><tr><td>Two</td></tr></table>",
+        # A cell holds a block.
+        "<table><tr><td><p>One</p></td><td>Two</td></tr></table>",
+    ],
+)
+def test_a_table_that_only_lays_out_is_unwrapped(table):
+    cleaned = clean_html(f"<body>{table}</body>")
+
+    assert "<table" not in cleaned and "<tr" not in cleaned
+    assert "One" in cleaned and "Two" in cleaned
+
+
+def test_a_table_of_data_stays_a_table():
+    prices = (
+        "<table><tr><th>Plan</th><th>Price</th></tr>"
+        "<tr><td>Basic</td><td>$5</td></tr><tr><td>Pro</td><td>$12</td></tr></table>"
+    )
+
+    cleaned = clean_html(
+        f"<body><table width='600'><tr><td><p>Our prices:</p>{prices}</td></tr></table>"
+    )
+
+    assert cleaned.count("<table") == 1
+    assert "<td>Basic</td><td>$5</td>" in cleaned
+
+
 # In the fetch loop
 
 
@@ -307,6 +374,29 @@ def test_a_mail_folder_is_previewed_added_and_listed_without_its_password(
     assert again[0] == 409
     assert again[1]["code"] == "source_exists"
     assert "app-pass" not in str(listed[1])
+
+
+@pytest.mark.parametrize(
+    ("server", "code"),
+    [
+        (Server(password="other"), "mail_login_refused"),
+        (Server({"INBOX": (1, {})}), "mail_no_folder"),
+    ],
+)
+def test_a_refused_login_or_a_missing_folder_has_its_own_code(
+    monkeypatch, run, call, server, code
+):
+    public(monkeypatch)
+    monkeypatch.setattr(mail.MAIL, "_connect", server)
+
+    async def body(db, headers):
+        return await call(headers, "POST", "/api/sources/preview", {"url": URL})
+
+    status, problem = run(Web({}), body)
+
+    assert status == 422
+    assert problem["code"] == code
+    assert "app-pass" not in str(problem)
 
 
 def test_an_email_without_text_is_never_fetched_as_a_page(monkeypatch, run, call):
