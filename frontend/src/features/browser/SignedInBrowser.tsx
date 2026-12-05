@@ -14,11 +14,26 @@ import settings from "../settings/Settings.module.css";
 import { useStatus } from "../status/useStatus";
 import styles from "./SignedInBrowser.module.css";
 
-/** Settings › Account & sign-ins › Signed-in browser (`#browser`), only while
-    one answers: sign in to a site, or out of every one. */
+/** Settings › Account & sign-ins › Signed-in browser (`#browser`), when one
+    is set up: sign in to a site, or out of every one; while it doesn't
+    answer, only that it isn't reachable, where the System page's link
+    lands. */
 export function SignedInBrowser() {
 	const browser = useStatus().data?.browser;
 	const [address, setAddress] = useState("");
+	if (browser === "unreachable") {
+		return (
+			<Group
+				title={t("browser.title")}
+				description={t("browser.help")}
+				anchor="browser"
+			>
+				<Row label={t("system.browserLost")} help={t("system.browserLostHelp")}>
+					{() => null}
+				</Row>
+			</Group>
+		);
+	}
 	if (browser !== "ready" && browser !== "signing_in") return null;
 	const isOpen = browser === "signing_in";
 

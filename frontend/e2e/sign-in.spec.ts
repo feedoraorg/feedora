@@ -525,6 +525,29 @@ test("without the browser, Settings show nothing of it", async ({ page }) => {
 	await expect(page.getByText("Signed-in browser")).toHaveCount(0);
 });
 
+test("a browser that doesn't answer says so where System links to", async ({
+	page,
+	isMobile,
+}) => {
+	await serveStatus(page, { browser: "unreachable" });
+	await serveAccount(page);
+	await page.goto("/settings#browser");
+	const section = page
+		.getByRole("region", { name: "Account & sign-ins", exact: true })
+		.getByRole("region", { name: "Signed-in browser" });
+	await expect(section).toBeInViewport();
+	await expect(section).toContainText("Signed-in browser not reachable");
+	await expect(section).toContainText("docker compose ps");
+	await expect(section.getByRole("textbox")).toHaveCount(0);
+	await expect(section.getByRole("button")).toHaveCount(0);
+	await expectAccessibleInBothSchemes(page, {
+		include: "main",
+		screenshot: isMobile
+			? "settings-browser-unreachable-phone"
+			: "settings-browser-unreachable-desktop",
+	});
+});
+
 test("while a sign-in is open, Settings show it again", async ({ page }) => {
 	await serve(page, {
 		open: {
