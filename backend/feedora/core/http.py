@@ -541,15 +541,24 @@ async def check_public_url(url: str) -> str:
     raw = parts.raw_host.decode("ascii", "replace")
     if not _PLAIN_HOST.fullmatch(raw) and not _is_ip(host):
         raise BlockedAddress("Not a web address")
+    await public_addresses(host, parts.port or (443 if parts.scheme == "https" else 80))
+    return str(parts)
+
+
+async def public_addresses(host: str, port: int) -> list[str]:
+    """The SSRF guard for a host something other than the fetcher connects to,
+    such as a mail server: its addresses, resolved once, each one public.
+    Connect to one of them, not to the name, which could resolve elsewhere
+    the next time. Raises BlockedAddress, or Unreachable when it can't be
+    resolved."""
     _check_hostname(host)
-    port = parts.port or (443 if parts.scheme == "https" else 80)
     try:
         addresses = await _resolve(host, port)
     except (OSError, UnicodeError) as error:
         raise Unreachable(f"{host} couldn't be resolved") from error
     for address in addresses:
         _check_address(host, address)
-    return str(parts)
+    return addresses
 
 
 _PLAIN_HOST = re.compile(r"[a-z0-9_-]+(\.[a-z0-9_-]+)*\.?", re.I)

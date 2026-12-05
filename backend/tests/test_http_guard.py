@@ -609,3 +609,16 @@ def test_the_app_fetches_loopback_only_with_the_switch_and_says_so(
     assert asyncio.run(run()) is on
     warned = [r for r in caplog.records if "FEEDORA_TEST_LOOPBACK" in r.getMessage()]
     assert len(warned) == (1 if on else 0)
+
+
+def test_a_host_another_protocol_connects_to_gets_the_same_guard(monkeypatch):
+    async def resolve(host, port):
+        return {"mail.example.com": [PUBLIC], "lan.example.com": ["10.0.0.5"]}[host]
+
+    monkeypatch.setattr(http, "_resolve", resolve)
+
+    assert asyncio.run(http.public_addresses("mail.example.com", 993)) == [PUBLIC]
+    with pytest.raises(BlockedAddress, match="private address"):
+        asyncio.run(http.public_addresses("lan.example.com", 993))
+    with pytest.raises(BlockedAddress):
+        asyncio.run(http.public_addresses("localhost", 993))
