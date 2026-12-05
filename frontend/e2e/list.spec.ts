@@ -4,7 +4,7 @@ import type { ItemPage, ItemRow, Source } from "../src/lib/apiTypes";
 import { expectAccessibleInBothSchemes } from "./axe";
 import { listAction } from "./listActions";
 import { settled } from "./settled";
-import { isStatus, serveStatus, status } from "./status";
+import { DEFAULT_SETTINGS, isStatus, serveStatus, status } from "./status";
 
 // The app targets WCAG 2.2 AA.
 const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
@@ -175,6 +175,71 @@ test("Compact sets each row on one line, a phone leaving out the source", async 
 	else expect(width).toBeGreaterThan(40);
 
 	await expectAccessibleInBothSchemes(page);
+});
+
+test("Article pictures show at the end of comfortable rows that have one", async ({
+	page,
+}) => {
+	const picture = "/api/items/1/picture?v=20261204210000";
+	await serveList(page, () =>
+		itemPage([row(1, { picture }), row(2), row(3, { picture: null })]),
+	);
+	await page.route("/api/settings", (route) =>
+		route.fulfill({ json: { ...DEFAULT_SETTINGS, article_pictures: true } }),
+	);
+	const asked: string[] = [];
+	await page.route("/api/items/*/picture*", (route) => {
+		asked.push(new URL(route.request().url()).pathname);
+		return route.fulfill({ path: "public/icon-192.png" });
+	});
+	await page.goto("/");
+	const rows = list(page).getByRole("listitem");
+	await expect(rows).toHaveCount(3);
+	const image = rows.nth(0).locator("img");
+	await expect(image).toHaveAttribute("src", picture);
+	// Nothing to read: the title names the article.
+	await expect(image).toHaveAttribute("alt", "");
+	await expect(list(page).getByRole("link").first()).toHaveAccessibleName(
+		/^Unread Article 1 Le Monde/,
+	);
+	await expect(rows.nth(1).locator("img")).toHaveCount(0);
+	const [title, source, box] = await Promise.all([
+		rows.nth(0).getByText("Article 1").boundingBox(),
+		rows.nth(0).getByText("Le Monde").boundingBox(),
+		image.boundingBox(),
+	]);
+	// At the row's end, beside the title, in a row tall enough to hold it;
+	// the source line stays right under the title.
+	expect(box && title && box.x >= title.x + title.width).toBe(true);
+	expect(source && title && source.y - (title.y + title.height)).toBeLessThan(
+		8,
+	);
+	const heights = await rows.evaluateAll((items) =>
+		items.map((item) => item.getBoundingClientRect().height),
+	);
+	expect(heights[0]).toBeGreaterThanOrEqual(89);
+	expect(heights[1]).toBeLessThan(89);
+	await expect.poll(() => asked).toEqual(["/api/items/1/picture"]);
+	await expectAccessibleInBothSchemes(page);
+
+	// Compact rows show none, with the setting on.
+	await page.evaluate(() => localStorage.setItem("feedora.compact", "1"));
+	const settingsLoaded = page.waitForResponse("**/api/settings");
+	await page.reload();
+	await settingsLoaded;
+	await expect(rows).toHaveCount(3);
+	await expect(list(page).locator("img")).toHaveCount(0);
+});
+
+test("without Article pictures, no row shows one", async ({ page }) => {
+	await serveList(page, () =>
+		itemPage([row(1, { picture: "/api/items/1/picture?v=1" })]),
+	);
+	const settingsLoaded = page.waitForResponse("**/api/settings");
+	await page.goto("/");
+	await settingsLoaded;
+	await expect(list(page).getByRole("listitem")).toHaveCount(1);
+	await expect(list(page).locator("img")).toHaveCount(0);
 });
 
 test("opening an article marks its row as current", async ({

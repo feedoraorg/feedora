@@ -61,7 +61,8 @@
 	grid-template-columns: var(--space-4) minmax(0, 1fr);
 	row-gap: 2px;
 	position: relative;
-	padding: var(--space-3) var(--space-4) var(--space-3) var(--space-2);
+	padding-block: var(--space-3);
+	padding-inline: var(--space-2) var(--space-4);
 	background: var(--color-bg);
 	color: var(--color-text);
 	text-decoration: none;
@@ -168,6 +169,44 @@
 		inline-size: 14px;
 		block-size: 14px;
 		fill: currentColor;
+	}
+}
+
+/* Article pictures (Settings › Appearance): the article's picture at the
+   row's end, beside its title and source lines; the third row takes what the
+   picture leaves, so the lines stay together. */
+/* Off screen, a row with a picture is estimated at its least height. */
+.row:has(.withPicture) {
+	contain-intrinsic-size: auto 89px;
+
+	@media (width < 768px) {
+		contain-intrinsic-size: auto 97px;
+	}
+}
+
+.withPicture {
+	grid-template-columns: var(--space-4) minmax(0, 1fr) auto;
+	grid-template-rows: auto auto 1fr;
+	min-block-size: 88px;
+}
+
+.picture {
+	grid-row: 1 / -1;
+	grid-column: 3;
+	inline-size: 96px;
+	block-size: 64px;
+	margin-inline-start: var(--space-3);
+	border-radius: var(--radius-md);
+	background: var(--color-border);
+	object-fit: cover;
+
+	.read & {
+		opacity: 0.6;
+	}
+
+	@media (width < 768px) {
+		inline-size: 72px;
+		block-size: 72px;
 	}
 }
 

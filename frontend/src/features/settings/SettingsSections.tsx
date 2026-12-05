@@ -235,6 +235,15 @@ export function SectionContent({
 						/>
 					)}
 				</Row>
+				<Row label={t("settings.pictures")} help={t("settings.picturesHelp")}>
+					{(labels) => (
+						<Switch
+							{...labels}
+							isSelected={settings.article_pictures}
+							onChange={(article_pictures) => onChange({ article_pictures })}
+						/>
+					)}
+				</Row>
 			</Group>
 			<DeviceAppearance />
 			{/* The status poll, started first, brings the time zone. */}

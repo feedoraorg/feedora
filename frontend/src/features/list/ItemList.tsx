@@ -25,6 +25,7 @@ import { t } from "../../lib/i18n";
 import { useShortcut } from "../../lib/shortcuts";
 import { Button } from "../../ui/Button";
 import { openStep, type Step } from "../reader/step";
+import { useSettings } from "../settings/useSettings";
 import { isNetworkError, setStatusSince } from "../status/status";
 import { useStatus } from "../status/useStatus";
 import { useCompactRows } from "./density";
@@ -197,6 +198,9 @@ export function Rows({
 	const canLoadMore = hasNextPage && !query.isFetchNextPageError && !isFetching;
 	const now = useMinuteClock();
 	const [isCompact] = useCompactRows();
+	// Article pictures: in comfortable rows only.
+	const showsPictures =
+		useSettings().data?.article_pictures === true && !isCompact;
 	const onSwipe = useSwipeActions();
 	const end = useRef<HTMLDivElement>(null);
 	const rows = useRef<HTMLOListElement>(null);
@@ -245,6 +249,7 @@ export function Rows({
 						timeZone={timeZone}
 						onSwipe={onSwipe}
 						showsStar={mark !== "starred"}
+						showsPicture={showsPictures}
 					/>
 				))}
 			</ol>

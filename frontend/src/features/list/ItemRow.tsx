@@ -24,6 +24,9 @@ export type ItemRowProps = {
 	/** Whether a starred row shows its star: not in Starred, where every
 	    row is starred. */
 	showsStar?: boolean;
+	/** Whether the row shows the article's picture, when Feedora keeps one
+	    (Article pictures, comfortable rows). */
+	showsPicture?: boolean;
 };
 
 /** One article of the list. Memoized: patching an article re-renders only
@@ -36,6 +39,7 @@ export const ItemRow = memo(function ItemRow({
 	timeZone,
 	onSwipe,
 	showsStar = true,
+	showsPicture = false,
 }: ItemRowProps) {
 	const { locale } = useLocale();
 	const [source] = item.sources;
@@ -44,6 +48,7 @@ export const ItemRow = memo(function ItemRow({
 	const more = item.sources.length - 1 + item.story_others;
 	const row = useRef<HTMLLIElement>(null);
 	useSwipe(row, onSwipe && ((action) => onSwipe(item.id, action)));
+	const picture = showsPicture ? item.picture : null;
 	const cjk = useCjkFont(
 		"snippet" in item
 			? `${item.title} ${item.snippet.map((s) => s.text).join("")}`
@@ -64,7 +69,13 @@ export const ItemRow = memo(function ItemRow({
 			<Link
 				href={href}
 				isCurrent={isCurrent}
-				className={item.read ? `${styles.link} ${styles.read}` : styles.link}
+				className={[
+					styles.link,
+					item.read && styles.read,
+					picture && styles.withPicture,
+				]
+					.filter(Boolean)
+					.join(" ")}
 			>
 				{!item.read && (
 					<span
@@ -106,6 +117,18 @@ export const ItemRow = memo(function ItemRow({
 						</span>
 					)}
 				</span>
+				{picture && (
+					// The title names the article: the picture adds nothing to read.
+					<img
+						className={styles.picture}
+						src={picture}
+						alt=""
+						width={96}
+						height={64}
+						loading="lazy"
+						decoding="async"
+					/>
+				)}
 			</Link>
 		</li>
 	);

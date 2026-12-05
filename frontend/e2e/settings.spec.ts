@@ -235,6 +235,23 @@ test("the sections of before open the group that took their place", async ({
 	).toHaveAttribute("aria-current", "page");
 });
 
+test("Article pictures is one switch for the account", async ({ page }) => {
+	await page.setViewportSize(DESKTOP);
+	const changes = await open(page, "/settings#appearance");
+	const pictures = page.getByRole("switch", { name: "Article pictures" });
+	await expect(pictures).not.toBeChecked();
+	await pictures.press("Space");
+	await expect(pictures).toBeChecked();
+	await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+	await expect.poll(() => changes).toEqual([{ article_pictures: true }]);
+
+	// A stored choice shows as it is.
+	await open(page, "/settings#appearance", {
+		settings: { article_pictures: true },
+	});
+	await expect(pictures).toBeChecked();
+});
+
 test("an unknown section shows the first one on a wide screen", async ({
 	page,
 }) => {
