@@ -115,6 +115,7 @@ test("offers what a scope doesn't hold yet", () => {
 		"kind:youtube",
 		"kind:x",
 		"kind:facebook",
+		"kind:mail",
 		"kind:web",
 		"source:2",
 	]);

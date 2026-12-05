@@ -91,11 +91,11 @@ class UnsupportedUrl(SourceError):
 
 
 # The kinds a pasted URL can be, and filter rules can be limited to.
-Kind = Literal["rss", "hn", "youtube", "x", "facebook"]
+Kind = Literal["rss", "hn", "youtube", "x", "facebook", "mail"]
 # The kinds that are fetched: those, and a page read with rules (web.py).
-FetchedKind = Literal["rss", "hn", "youtube", "x", "facebook", "web"]
+FetchedKind = Literal["rss", "hn", "youtube", "x", "facebook", "mail", "web"]
 # The values of `sources.kind`: those, and the one Saved pages source (pages/).
-StoredKind = Literal["rss", "hn", "youtube", "x", "facebook", "web", "pages"]
+StoredKind = Literal["rss", "hn", "youtube", "x", "facebook", "mail", "web", "pages"]
 
 
 class SourceKind(Protocol):

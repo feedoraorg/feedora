@@ -28,6 +28,7 @@ from feedora.core.settings import app_time_zone
 from feedora.sources import categories
 from feedora.sources.categories import MAX_NAME_LENGTH
 from feedora.sources.kinds import Feed, FeedLink, SourceKind, key_of
+from feedora.sources.mail import MAIL
 from feedora.sources.registry import BY_NAME
 from feedora.sources.routes import (
     MAX_URL_LENGTH,
@@ -140,11 +141,12 @@ async def export_opml(request: Request) -> Response:
     """Every source, by name, as plain OPML 2.0 with full URLs: the sources of
     each category, by name, in a folder named after it, then the others. Saved
     pages is no feed, so it is left out, and so are the pages read with rules,
-    which another reader couldn't read."""
+    which another reader couldn't read, and the mail folders, whose addresses
+    hold a password."""
     rows = request.app.state.db.reader.execute(
         "SELECT s.kind, s.url, coalesce(s.custom_title, s.title), c.id, c.name"
         " FROM sources s LEFT JOIN categories c ON c.id = s.category_id"
-        " WHERE s.kind NOT IN ('pages', 'web')"
+        " WHERE s.kind NOT IN ('pages', 'web', 'mail')"
         " ORDER BY c.id IS NULL, c.name COLLATE NOCASE, c.id,"
         " coalesce(s.custom_title, s.title) COLLATE NOCASE, s.id"
     )
@@ -252,6 +254,9 @@ async def _discover(
 ) -> tuple[SourceKind, Feed] | list[FeedLink] | Problem:
     if len(url) > MAX_URL_LENGTH:
         return Problem(422, "unsupported_url", "This address is too long.")
+    # OPML has no mail folders: a file that names one is no reader's export.
+    if MAIL.accepts(url):
+        return Problem(422, "unsupported_url", "Add a mail folder with Add source.")
     try:
         return await discover(request, url)
     except Problem as problem:

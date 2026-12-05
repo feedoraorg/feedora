@@ -6,7 +6,7 @@ examples here, and the test of the table fails until it does."""
 import httpx2
 import pytest
 
-from feedora.sources import facebook, hn, x, youtube
+from feedora.sources import facebook, hn, imap, x, youtube
 from feedora.sources.kinds import IsThread, SourceError, UnsupportedUrl, with_scheme
 from feedora.sources.registry import KINDS, kind_for
 from tests.test_rss import Site, run
@@ -61,6 +61,17 @@ SAME_SOURCE: dict[str, list[list[str]]] = {
             "https://www.facebook.com/people/Some-Name/100044561550831",
         ],
     ],
+    "mail": [
+        [
+            "imaps://me%40example.com:app-pass@imap.example.com/News",
+            "imaps://me%40example.com:new-pass@IMAP.example.com:993/News",
+        ],
+        ["imaps://me%40example.com:app-pass@imap.example.com/Other"],
+        [
+            "imaps://me%40example.com:app-pass@imap.example.com",
+            "imaps://me%40example.com:app-pass@imap.example.com/inbox",
+        ],
+    ],
 }
 # Per kind, addresses on its site it can't read: refused at Preview with its
 # supported forms, before any fetch.
@@ -78,6 +89,10 @@ REFUSED: dict[str, list[str]] = {
         "https://www.facebook.com/NASA/posts/123",
         "https://www.facebook.com/watch",
     ],
+    "mail": [
+        "imaps://me:app-pass@imap.example.com/INBOX;UIDVALIDITY=3",
+        "imaps://me:app-pass@imap.example.com/INBOX?x=1",
+    ],
 }
 # Per kind with forms it refuses, the text that lists the forms it reads.
 SUPPORTED = {
@@ -85,6 +100,7 @@ SUPPORTED = {
     "youtube": youtube.SUPPORTED,
     "x": x.SUPPORTED,
     "facebook": facebook.SUPPORTED,
+    "mail": imap.SUPPORTED,
 }
 # The kinds whose key is the source's canonical address; the others' is not
 # an address.
@@ -186,7 +202,12 @@ class EmptyPages(Site):
         return httpx2.Response(200, headers={"Content-Type": "text/html"}, text="")
 
 
-@pytest.mark.parametrize("name", list(SAME_SOURCE))
+# The kinds that read the web; a mail folder's server is no web site
+# (tests/test_mail.py has its failures).
+ON_THE_WEB = [name for name in SAME_SOURCE if name != "mail"]
+
+
+@pytest.mark.parametrize("name", ON_THE_WEB)
 def test_an_empty_answer_is_a_source_error_not_a_crash(name):
     kind = kind_named(name)
     url = with_scheme(SAME_SOURCE[name][0][0])

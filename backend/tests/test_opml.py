@@ -454,3 +454,22 @@ def test_an_outline_of_a_site_turned_off_fails_with_its_code(run, call, monkeypa
     summary, _ = run(body)
     assert [f["code"] for f in summary["failed"]] == ["site_turned_off"]
     assert summary["added"] == []
+
+
+def test_mail_folders_are_neither_exported_nor_imported(run, call):
+    folder = "imaps://me:app-pass@imap.example.com/News"
+    opml = f'<opml><body><outline xmlUrl="{folder}"/></body></opml>'
+
+    async def body(db, headers):
+        add_source(db, "mail", folder, "News")
+        exported = await call(headers, "GET", "/api/opml")
+        db.execute("DELETE FROM sources")
+        imported = await call(headers, "POST", "/api/opml", {"opml": opml})
+        return exported, json.loads(imported.body)
+
+    (exported, summary), asked = run(body)
+    assert ET.fromstring(exported.body).findall("body/outline") == []
+    assert summary["added"] == []
+    assert [f["code"] for f in summary["failed"]] == ["unsupported_url"]
+    assert "app-pass" not in json.dumps(summary)
+    assert asked == []

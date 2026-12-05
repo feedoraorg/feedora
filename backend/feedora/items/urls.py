@@ -46,8 +46,13 @@ _UNRESERVED = frozenset(string.ascii_letters + string.digits + "-._~")
 _QUERY_SEPARATOR = re.compile(r"[&;]")
 
 
+# A mail folder's message (architecture §7.2, Mail folders), RFC 2392.
+MAIL_SCHEME = "mid:"
+
+
 def url_key(url: str) -> str:
     """The normalized form of an http(s) URL, which identifies an article.
+    A `mid:` URL, a mail folder's message, is its own key, as written.
 
     The host is lowercased and loses `www.`, http counts as https, and the
     fragment, a trailing slash, the user info and tracking parameters are dropped.
@@ -56,6 +61,10 @@ def url_key(url: str) -> str:
     requests them; escapes get one spelling. Raises ValueError for anything else
     than an absolute http(s) URL.
     """
+    if url.startswith(MAIL_SCHEME):
+        if len(url) == len(MAIL_SCHEME) or any(c.isspace() for c in url):
+            raise ValueError(f"Not a valid message address: {url!r}")
+        return url
     try:
         parsed = httpx2.URL(url.strip())
     except (httpx2.InvalidURL, TypeError) as e:

@@ -428,3 +428,44 @@ test("a source just added shows its first articles once fetched", async ({
 	sources[1] = { ...(sources[1] as Source), fetched: true };
 	await expect(list.getByRole("link", { name: /Headline 1/ })).toBeVisible();
 });
+
+test("a mail folder previews as one and is added with its password", async ({
+	page,
+}) => {
+	const folder = "imaps://me%40example.com:app-pass@imap.example.com/News";
+	const shown = "imaps://***@imap.example.com/News";
+	const mail: Preview = {
+		source: {
+			...PREVIEW,
+			kind: "mail",
+			url: folder,
+			title: "News",
+			default_icon: "mail",
+			headlines: PREVIEW.headlines.map((h, n) => ({
+				...h,
+				url: `mid:issue-${n}@news.example.com`,
+			})),
+		},
+		feeds: [],
+	};
+	const { added } = await serveSources(page, [], () => mail, {
+		kind: "mail",
+		url: shown,
+		title: "News",
+		text_choice: false,
+	});
+	await page.goto("/");
+
+	await paste(page, folder);
+	const preview = page.getByRole("region", { name: "Preview" });
+	await expect(preview).toContainText("News");
+	await expect(preview).toContainText("Mail folder");
+	await expect(preview.locator("svg").first()).toBeVisible();
+	await expectAccessibleInBothSchemes(page);
+
+	await page.getByRole("button", { name: "Add", exact: true }).click();
+	expect(added).toEqual([folder]);
+	await expect(
+		page.getByRole("region", { name: "Added" }).getByRole("listitem"),
+	).toHaveText(["News"]);
+});

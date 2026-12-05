@@ -36,7 +36,9 @@ def checked(tmp_path, answers, probes, save=None):
 def test_every_source_kind_but_the_page_lists_has_a_probe():
     from feedora.sources.registry import KINDS
 
-    assert {kind.name for kind in KINDS} <= {p.kind for p in PROBES if p.kind}
+    # A mail folder is a mailbox of the reader's own: no public one to probe.
+    probed = {kind.name for kind in KINDS} - {"mail"}
+    assert probed <= {p.kind for p in PROBES if p.kind}
 
 
 def test_a_site_whose_data_changed_says_so(tmp_path):

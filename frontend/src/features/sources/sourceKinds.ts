@@ -5,6 +5,7 @@ import {
 	FacebookIcon,
 	GlobeIcon,
 	HackerNewsIcon,
+	MailIcon,
 	RssIcon,
 	XLogoIcon,
 	YouTubeIcon,
@@ -31,6 +32,7 @@ export const SOURCE_KINDS: { [K in Kind]: KindTraits<K> } = {
 	youtube: { icon: YouTubeIcon, filters: true },
 	x: { icon: XLogoIcon, filters: true },
 	facebook: { icon: FacebookIcon, filters: true },
+	mail: { icon: MailIcon, filters: true },
 	web: { icon: GlobeIcon, filters: true },
 	pages: { icon: BookmarkIcon, filters: false },
 };

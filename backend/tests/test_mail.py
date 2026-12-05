@@ -1,0 +1,331 @@
+"""Mail folders (architecture §7.2, Mail folders): the source kind, a message
+as an article, and the folder in the fetch loop. tests/test_imap.py has the
+address and the session."""
+
+import asyncio
+import imaplib
+import ssl
+from datetime import UTC, datetime
+
+import pytest
+
+from feedora.core.http import BlockedAddress
+from feedora.items.urls import url_key
+from feedora.sources import mail
+from feedora.sources.imap import Message
+from feedora.sources.kinds import NoFeedFound, SourceError, SourceUnreachable
+from feedora.sources.mail import Mail, clean_html, message_entry
+from tests.test_fetching import INTERVAL, NOW, Site, add_source, items, source, world
+from tests.test_imap import FOLDER, HOST, URL, Server, raw
+from tests.test_sources_api import Site as Web
+from tests.test_sources_api import app, call, run
+
+__all__ = ["app", "call", "run", "world"]
+
+
+def public(monkeypatch, *ips: str):
+    async def addresses(host: str, port: int) -> list[str]:
+        return list(ips or ["203.0.113.5"])
+
+    monkeypatch.setattr(mail, "public_addresses", addresses)
+
+
+def discover(kind: Mail, url: str = URL):
+    return asyncio.run(kind.discover(None, url))  # ty: ignore[invalid-argument-type]
+
+
+def fetch(kind: Mail, etag: str | None = None, url: str = URL):
+    headers = {"If-None-Match": etag} if etag else {}
+    return asyncio.run(kind.fetch(None, url, headers))  # ty: ignore[invalid-argument-type]
+
+
+def test_a_mail_address_is_its_own_url_key():
+    assert url_key("mid:issue-1@news.example.com") == "mid:issue-1@news.example.com"
+    for bad in ("mid:", "mid:a b"):
+        with pytest.raises(ValueError):
+            url_key(bad)
+
+
+# The kind
+
+
+def test_a_preview_reads_the_newest_messages_without_changing_the_folder(monkeypatch):
+    public(monkeypatch)
+    server = Server({FOLDER: (7, {uid: raw(uid) for uid in range(1, 31)})})
+
+    feed = discover(Mail(server))
+
+    assert feed.title == "Letters"
+    assert [e.title for e in feed.entries][:2] == ["Issue 30", "Issue 29"]
+    assert len(feed.entries) == mail.FIRST
+    assert server.connected == [(HOST, "203.0.113.5", 993)]
+    assert ("EXAMINE", '"News/Letters"') in server.commands
+    assert not any(c[0] == "SELECT" or "STORE" in c for c in server.commands)
+    fetched = [c[2] for c in server.commands if c[0] == "FETCH"]
+    assert all("PEEK" in what or what == "(RFC822.SIZE)" for what in fetched)
+    assert server.logged_out == 1
+
+
+def test_a_message_the_parser_chokes_on_is_skipped_not_the_folder(monkeypatch):
+    public(monkeypatch)
+    server = Server()
+    real = mail.message_entry
+
+    def choke(message, validity, host):
+        if message.uid == 2:
+            raise ValueError("unreadable")
+        return real(message, validity, host)
+
+    monkeypatch.setattr(mail, "message_entry", choke)
+
+    polled = fetch(Mail(server))
+
+    assert polled.feed is not None
+    assert [e.title for e in polled.feed.entries] == ["Issue 3", "Issue 1"]
+    assert polled.fetched.headers["ETag"] == "imap:7:3"
+
+
+def test_the_inbox_is_named_after_its_user(monkeypatch):
+    public(monkeypatch)
+    server = Server({"INBOX": (1, {1: raw(1)})})
+
+    feed = discover(Mail(server), "imaps://reader:app-pass@imap.example.com")
+
+    assert feed.title == "reader inbox"
+
+
+def test_a_fetch_reads_only_new_messages_and_keeps_its_place(monkeypatch):
+    public(monkeypatch)
+    server = Server()
+    kind = Mail(server)
+
+    first = fetch(kind)
+    server.folders[FOLDER][1][4] = raw(4)
+    second = fetch(kind, first.fetched.headers["ETag"])
+    none_new = fetch(kind, second.fetched.headers["ETag"])
+
+    assert first.fetched.status == 200
+    assert first.fetched.headers["ETag"] == "imap:7:3"
+    assert first.feed is not None and len(first.feed.entries) == 3
+    assert second.fetched.headers["ETag"] == "imap:7:4"
+    assert second.feed is not None
+    assert [e.title for e in second.feed.entries] == ["Issue 4"]
+    # The last message matches `5:*` too, and is not read again.
+    assert none_new.fetched.status == 304
+    assert none_new.feed is None
+    assert none_new.fetched.headers["ETag"] == "imap:7:4"
+
+
+@pytest.mark.parametrize(
+    ("server", "error", "says"),
+    [
+        (Server(password="other"), SourceError, "refused the user name or password"),
+        (Server({"INBOX": (1, {})}), NoFeedFound, "No folder News/Letters"),
+    ],
+)
+def test_a_refusal_is_told_without_the_password(monkeypatch, server, error, says):
+    public(monkeypatch)
+
+    with pytest.raises(error, match=says) as refused:
+        discover(Mail(server))
+
+    assert "app-pass" not in str(refused.value)
+    assert server.logged_out == 1
+
+
+@pytest.mark.parametrize(
+    ("raised", "says"),
+    [
+        (ssl.SSLCertVerificationError("bad certificate"), "no valid TLS certificate"),
+        (ConnectionRefusedError(), "didn't answer as a mail server"),
+        (TimeoutError(), "didn't answer as a mail server"),
+        (imaplib.IMAP4.abort("socket error: EOF"), "didn't answer as a mail server"),
+    ],
+)
+def test_a_server_that_fails_is_unreachable(monkeypatch, raised, says):
+    public(monkeypatch)
+
+    def connect(host, ip, port):
+        raise raised
+
+    with pytest.raises(SourceUnreachable, match=says):
+        discover(Mail(connect))
+
+
+def test_a_private_server_is_refused_before_connecting(monkeypatch):
+    async def blocked(host, port):
+        raise BlockedAddress(f"{host} is on a private network")
+
+    monkeypatch.setattr(mail, "public_addresses", blocked)
+    server = Server()
+
+    with pytest.raises(SourceUnreachable, match="private network"):
+        discover(Mail(server))
+
+    assert server.connected == []
+
+
+# A message as an article
+
+
+def entry_of(data: bytes, uid: int = 3):
+    received = datetime(2026, 12, 3, 10, tzinfo=UTC)
+    return message_entry(Message(uid=uid, raw=data, received=received), 7, HOST)
+
+
+def test_a_message_is_an_article_with_its_subject_sender_and_date():
+    entry = entry_of(raw(1, html="<p>Hello <b>you</b></p>", Content_Language="fr"))
+
+    assert entry is not None
+    assert entry.guid == "issue-1@news.example.com"
+    assert entry.url == "mid:issue-1@news.example.com"
+    assert entry.title == "Issue 1"
+    assert entry.author == "Weekly"
+    assert entry.published_at == datetime(2026, 11, 2, 8, tzinfo=UTC)
+    assert entry.lang == "fr"
+    assert entry.content is not None and "<b>you</b>" in entry.content
+    assert url_key(entry.url) == entry.url
+
+
+def test_a_message_without_id_subject_or_date_still_is_one():
+    data = raw(1, message_id=None, subject="", sender="news@example.com", date="")
+
+    entry = entry_of(data)
+
+    assert entry is not None
+    assert entry.guid == "uid:7:3"
+    assert entry.url == f"mid:7.3@{HOST}"
+    assert entry.title == entry.author == "news@example.com"
+    assert entry.published_at == datetime(2026, 12, 3, 10, tzinfo=UTC)
+
+
+def test_an_encoded_subject_is_decoded():
+    entry = entry_of(raw(1, subject="Café — l'édition"))
+
+    assert entry is not None and entry.title == "Café — l'édition"
+
+
+def test_the_html_part_is_preferred_and_plain_text_becomes_paragraphs():
+    both = entry_of(raw(1, plain="plain one", html="<p>html one</p>"))
+    plain = entry_of(raw(2, plain="First line\n\nSee https://example.com/a <b>"))
+
+    assert both is not None and both.content is not None
+    assert "html one" in both.content and "plain one" not in both.content
+    assert plain is not None and plain.content is not None
+    assert '<a href="https://example.com/a">' in plain.content
+    assert "&lt;b&gt;" in plain.content
+
+
+def test_tracking_pixels_hidden_images_and_attachments_are_removed():
+    cleaned = clean_html(
+        "<html><head><style>p{}</style><title>x</title></head><body>"
+        '<p>Hi</p><img src="https://t.example.com/o.gif" width="1" height="1">'
+        '<img src="https://t.example.com/p.gif" style="width:0px;height:0px">'
+        '<img src="https://t.example.com/q.gif" style="display: none">'
+        '<img src="cid:logo@x">'
+        '<img src="https://news.example.com/chart.png" width="600">'
+        "<script>alert(1)</script></body></html>"
+    )
+
+    assert "t.example.com" not in cleaned
+    assert "cid:" not in cleaned
+    assert "chart.png" in cleaned
+    assert "<style" not in cleaned and "<script" not in cleaned
+    assert "<p>Hi</p>" in cleaned
+
+
+# In the fetch loop
+
+
+def test_a_mail_folder_is_fetched_by_the_loop_and_a_quiet_one_is_a_304(
+    monkeypatch, world
+):
+    public(monkeypatch)
+    server = Server()
+    monkeypatch.setattr(mail.MAIL, "_connect", server)
+    source_id = add_source(world.db, url=URL, kind="mail")
+
+    world.run(Site({}))
+    world.clock.now = NOW + INTERVAL
+    world.run(Site({}))
+
+    assert items(world.db) == [
+        "mid:issue-1@news.example.com",
+        "mid:issue-2@news.example.com",
+        "mid:issue-3@news.example.com",
+    ]
+    stored = source(world.db, source_id)
+    assert stored["etag"] == "imap:7:3"
+    assert stored["error_count"] == 0
+    assert stored["next_fetch_at"] is not None
+    assert len(server.connected) == 2
+    searches = [c for c in server.commands if c[0] == "SEARCH"]
+    assert searches[-1] == ("SEARCH", "UID", "4:*")
+    texts = world.db.execute("SELECT count(*) FROM item_texts").fetchone()[0]
+    assert texts == 3
+
+
+# Add source
+
+
+def test_a_mail_folder_is_previewed_added_and_listed_without_its_password(
+    monkeypatch, run, call
+):
+    public(monkeypatch)
+    server = Server()
+    monkeypatch.setattr(mail.MAIL, "_connect", server)
+
+    async def body(db, headers):
+        preview = await call(headers, "POST", "/api/sources/preview", {"url": URL})
+        added = await call(headers, "POST", "/api/sources", {"url": URL})
+        again = await call(
+            headers,
+            "POST",
+            "/api/sources/preview",
+            {"url": URL.replace("app-pass", "new-pass")},
+        )
+        listed = await call(headers, "GET", "/api/sources")
+        [stored] = db.execute("SELECT kind, url FROM sources").fetchall()
+        return preview, added, again, listed, stored
+
+    preview, added, again, listed, stored = run(Web({}), body)
+    status, shown = preview
+    assert status == 200, shown
+    assert shown["source"]["kind"] == "mail"
+    assert shown["source"]["title"] == "Letters"
+    assert [h["title"] for h in shown["source"]["headlines"]] == [
+        "Issue 3",
+        "Issue 2",
+        "Issue 1",
+    ]
+    status, source = added
+    assert status == 201, source
+    assert (source["kind"], source["text_choice"]) == ("mail", False)
+    assert source["url"] == "imaps://***@imap.example.com/News%2FLetters"
+    assert stored == ("mail", URL)
+    # The same folder with another password is the same source.
+    assert again[0] == 409
+    assert again[1]["code"] == "source_exists"
+    assert "app-pass" not in str(listed[1])
+
+
+def test_an_email_without_text_is_never_fetched_as_a_page(monkeypatch, run, call):
+    public(monkeypatch)
+    empty = raw(1, html=" ")
+    server = Server({FOLDER: (7, {1: empty})})
+    monkeypatch.setattr(mail.MAIL, "_connect", server)
+    web = Web({})
+
+    async def body(db, headers):
+        await call(headers, "POST", "/api/sources", {"url": URL})
+        for _ in range(50):
+            await asyncio.sleep(0.05)
+            row = db.execute("SELECT url, content_from FROM items").fetchone()
+            if row is not None and row[1] is not None:
+                return row
+        return db.execute("SELECT url, content_from FROM items").fetchone()
+
+    url, content_from = run(web, body)
+    assert content_from == "none"
+    assert url == "mid:issue-1@news.example.com"
+    assert web.asked == []

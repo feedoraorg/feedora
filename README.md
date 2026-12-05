@@ -8,7 +8,7 @@ Feedora collects RSS and Atom feeds and Hacker News, keeps the readable text of 
 
 ## What it does
 
-- **Sources defined by a URL:** paste a feed, a web page (its feed is found automatically), a YouTube channel or playlist, an X account, a Facebook Page, a Google News page or a Hacker News page, or import an OPML file.
+- **Sources defined by a URL:** paste a feed, a web page (its feed is found automatically), a YouTube channel or playlist, an X account, a Facebook Page, a Google News page, a Hacker News page or a folder of your mailbox for email newsletters, or import an OPML file.
 - **Sites without a feed:** an AI model reads a page that lists articles once and writes the rules that find them; you review what they find before adding the source, and later fetches make no AI call.
 - **Signed-in sites:** with the optional browser container, sign in to sites from Feedora and read pages that need an account or are built in the browser, such as Reddit, with their discussions; Feedora never stores your passwords or cookies.
 - **Saved pages:** save any web page as an article, from the app, from Android's share menu or with a bookmarklet.
@@ -142,6 +142,7 @@ Most sites are read through their feed. A few are read in their own way, and the
 | X | The account's public page, signed out; best effort | Its pinned post and newest posts only (5), so posts between two fetches can be missed; no reposts or replies |
 | Facebook | The Page Plugin Facebook offers to sites, signed out; best effort | A Page's 5 latest posts, so posts between two fetches can be missed; no link to a single post; images stop loading after a few days; no groups or personal profiles |
 | Reddit | The signed-in browser | Summarizing a discussion needs a Reddit sign-in there |
+| Email newsletters | A folder of your mailbox, over IMAP with TLS, read only | See below |
 | Pages without a feed | Rules an AI model writes once | They stop finding articles when the page's layout changes; Feedora then says so |
 
 A site can change what it serves at any time. When it does, the source says what failed, and a later Feedora version follows the change. A site that can no longer be read, or may no longer be, is turned off in a release: its addresses are refused, and its sources say "Turned off in this version" and keep their articles. To check these sites at once (Reddit, which needs the signed-in browser, and pages without a feed aside), from the host:
@@ -151,6 +152,19 @@ docker exec -it feedora feedora check-sites
 ```
 
 It prints one line per site, `ok` or what went wrong, and needs network access.
+
+### Email newsletters
+
+Subscribe to newsletters with a mailbox you already have, have your mail provider file them in a folder (a filter or rule there), and add that folder as a source:
+
+```
+imaps://you%40example.com:app-password@imap.example.com/Newsletters
+```
+
+- Use an **app password**, which your provider lets you create and revoke on its own (Gmail, iCloud, Fastmail, Yahoo and most others offer one), rather than your account's password. Encode `@` in the user name as `%40`, and any `/`, `:` or `%` in the password the same way. With no folder, the inbox is read.
+- Feedora only reads: it never marks, moves or deletes mail, and never sends any. The address's password is hidden everywhere Feedora shows it.
+- The first fetch takes the folder's 20 newest emails, later fetches the new ones (50 at a time). Each email is an article with its own text, so it has no Open original or Share; its tracking pixels are removed, but its other pictures load from the sender's servers when you read it. An email over 5 MB is skipped.
+- Providers that only allow their own sign-in screen (OAuth), such as Outlook.com, can't be read, nor can a mail server on your local network. OPML export leaves mail folders out.
 
 ### Image tags
 
@@ -179,7 +193,7 @@ The signed-in browser's image, `ghcr.io/feedoraorg/feedora-browser`, has the sam
 | 0.5 | Topic suggestions: topics suggested from uncovered stories, by hand or weekly |
 | 0.6 | Sites without a feed: articles found with rules an AI writes once, YouTube, podcasts and videos in the reader |
 | 0.7 | Signed-in sites: an optional browser to sign in to sites and read them, Reddit through it |
-| 0.8 | X accounts and Facebook Pages: their newest posts, read without an account |
+| 0.8 | X accounts and Facebook Pages: their newest posts, read without an account; email newsletters from a mail folder |
 | 1.0 | Public release |
 
 ## Development
