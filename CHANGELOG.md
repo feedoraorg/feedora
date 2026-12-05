@@ -4,6 +4,51 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 ## Unreleased
 
+## 0.8.0 - 2026-12-05
+
+### Added
+
+- **X accounts as sources:** paste `x.com/name` (or `twitter.com/name`) to follow an account's own posts, with their full text, photos, videos and quoted posts. X shows its pages to visitors without an account with only 5 of the account's posts (its pinned post and the newest), so a busy account can post more between two fetches than Feedora sees; reposts and replies are not shown.
+- **Facebook Pages as sources:** paste `facebook.com/name` (or `facebook.com/profile.php?id=…`) to follow a Page or a professional profile, read without a Facebook account through the Page Plugin Facebook offers to sites. Each post comes with its full text, photos, a video's picture, a shared link's title and site, and the post it shares. Facebook shows only a Page's 5 latest posts this way and gives no link to a single post, so a post opens the Page, and its images stop loading a few days after it was fetched. Groups and personal profiles can't be followed.
+- **Email newsletters as sources:** add a folder of a mailbox you already have, as `imaps://user:app-password@imap.example.com/Newsletters`, and each email filed there becomes an article with its subject, date and own text, its sender shown after the folder's name in the list and the reader ("Newsletters · Weekly Bytes"). Newsletters laid out with tables keep their headings, pictures and paragraphs; tables of data, such as a price list, stay tables. Feedora only reads the folder over IMAP with TLS: it never marks, moves or deletes mail. Use an app password: a refused password or a missing folder says so under the address. Providers that require their own sign-in screen, such as Outlook.com, and mail servers on the local network can't be read. Tracking pixels are removed, an email over 5 MB is skipped, and OPML export leaves mail folders out.
+- **YouTube transcripts:** videos show their transcript under the description when YouTube has captions for them, in paragraphs that link to their moment in the video, so summaries, digests, search and Listen cover what the video says; Listen skips the timestamps. The transcript is in the language the speaker uses, not that of YouTube's automatic dub, under a heading in that language, and one of 100 words or more gives the video its language. This is best effort, since YouTube offers no official way to read captions.
+- **Categories:** a source can have one category, chosen or typed in Source details. Categories show in the sidebar's Sources, each with its unread count and a chevron that shows its sources under it, and each opens a list of its sources' articles, with Edit category to rename or delete it. New digest and Pick articles… offer each category under From, and a category's ⋯ menu has Feed address… to publish it as a private feed. Importing an OPML file puts each new source in its folder's category, and exporting writes each category as a folder. Without a category, nothing changes.
+- **Show in Stream:** a switch in Source details. Turned off, a busy source's articles stay out of Stream and Today (their counts, Mark all as read and digests too), unless a shown source brings them as well; they stay in the source's own view and every other list. Its sidebar row shows an eye-off icon.
+- **Translate an article** from the reader's ⋯ menu, with the configured Text generation model. Translate to your AI output language, or pick another language with Translate to…, which starts on none, so an article isn't translated into the language it's already in. The translation streams in place of the article, is kept for next time (one per language), and Show original brings the article back. Listen and Copy as Markdown follow the translation. Without a Text generation model, it links to AI providers and AI models.
+- **Article pictures** (Settings › Appearance & language › Appearance, off by default): a small picture at the end of each comfortable list row whose article has one, taken from its feed, its page or its text. Feedora downloads each picture once and shows it itself, so the sites never see your lists. Compact rows, search and digests show none.
+- **The interface in 20 languages:** Arabic, Chinese (Simplified and Traditional), Czech, Dutch, German, Hindi, Indonesian, Italian, Japanese, Korean, Polish, Portuguese, Russian, Spanish, Swedish, Turkish and Vietnamese join English and French, the AI output languages. Arabic lays the app out right to left, with its arrows and chevrons mirrored. The language list names each language in itself, and Automatic picks the browser's first language that Feedora speaks.
+- Listen offers device voices for English, the interface language and the AI output language.
+- **`feedora check-sites`** checks, in one command, every site Feedora reads in its own way (X, Facebook, YouTube, Hacker News, Google News and GitHub, and Hacker News discussions) and prints whether each still gives what Feedora reads. The README lists these sites and their limits.
+- **A site turned off in a release:** when a site Feedora reads in its own way breaks, or may no longer be read, a release can turn it off. Its addresses are then refused, and its sources keep their articles and say "Turned off in this version"; a later version that turns it on again reads them at once. `feedora check-sites` lists such a site as `off`.
+
+### Changed
+
+- **Settings has six sections instead of nine:** Sources & filters, AI, Audio, Appearance & language, Account & sign-ins and Data. No setting is gone or renamed. AI holds the providers, the models, what the AI writes and the usage; Appearance & language holds the theme, the layout and the language and region, the AI output language included, right under the interface language it follows by default (the AI section names the language in use, with a link to it); Data holds what Feedora keeps or erases: the reading-activity switch with its two resets, Keep article text, Download database and the Danger zone. Every group has a title, and the addresses of the former sections still open the right place.
+- **The signed-in browser is easier to find:** it sits in Account & sign-ins, right under Feedora's own sign-in, instead of at the bottom of Sources & filters. A discussion summary that needs a sign-in, the System page's browser row and the Sign in page's Back lead straight to it; when the browser isn't reachable, it says so there. Its help no longer names X as a site that needs a sign-in: X accounts are read signed out.
+- **The signed-in browser** runs in Feedora's time zone, so sites show the same times in its window and in the pages it reads as Feedora does. Pull the new browser image.
+- **The signed-in browser's `latest`** is now its newest stable release, rebuilt with each new Chromium, and never `main`'s. A Feedora on `edge` runs the browser's `edge`, which follows `main`.
+- **`edge` images have a version** of their own, such as `0.8.0-edge.612`, published as a tag beside `edge` and shown on the System page, so two `edge` builds can be told apart.
+- Add a source keeps one size and one place through all its steps: the address stays at the top and one main button at the bottom (Preview, then Add, Find articles with AI, Analyze with the browser or Save as article, whichever comes next), with the steps, the preview and an analysis with its results between them. The other ways to go on are links in their step.
+- On a wide screen, Settings, System, Save, Pick articles…, the first launch and Sign in center their content beside the sidebar instead of leaving all the free room on the right. Settings keeps its section menu at the start and centers the open section beside it, in a wider column whose descriptions keep a readable line length.
+- The sidebar grows on wide windows (288 px at 1920 px, up to 320 px), so longer topic and source names fit.
+- A screen reader now hears which list a sidebar heading or a category's chevron shows and hides, and reads that list as a group named after it.
+- The model list leaves out OpenRouter's `:batch` models, which answer only later through its Batch API. Run Test connection again to refresh the list.
+
+### Fixed
+
+- **Signing in to X** through the signed-in browser no longer stops after the username. The browser image renames the marker chromedriver leaves in every page, which X and other sites look for.
+- **The System page** says the signed-in browser is "Signing in" while a sign-in is open, instead of "Not reachable".
+- **Summarize discussion** on a Reddit thread, and saving a Reddit link, without the signed-in browser now say that Feedora reads that site through the browser, not only that the browser isn't reachable.
+- Adding a Reddit address no longer asks Reddit for a dozen guessed feed addresses (Reddit's feeds have ended, and it answered with "too many requests"): a refused Reddit page leads to the browser at once. Any site that answers "too many requests" ends the search for its feed.
+- **Short posts and video descriptions** no longer say "Shortened version": they are the whole text.
+- **Zoomed images pan in Firefox.** Dragging a zoomed image in the image viewer moves it, as in other browsers, instead of starting to drag the picture out of the page.
+- Every error the server sends now shows in the interface language; 28 of them showed in English, such as a filter's invalid regular expression or a rate-limited sign-in.
+- The shortcuts help names the Enter key in the interface language.
+- A published Starred feed is titled in its language, the AI output language.
+- The first digest estimate of a model whose thinking is off by default (such as Gemini 2.5 Flash-Lite on OpenRouter) is no longer about 2.5 times its cost, once Test connection has run again.
+- In Pick articles… on a touch screen, a row no longer stays highlighted after a tap.
+- In Pick articles… on a phone, a title no longer runs past the screen's edge when its source has a long name.
+
 ## 0.7.0 - 2026-12-03
 
 ### Added
