@@ -111,7 +111,20 @@ function isSilent(node: TextNode): boolean {
 		SILENT.has(node.nodeName.toUpperCase()) ||
 		node.getAttribute?.("aria-hidden") === "true" ||
 		// What the app writes around a model's text, as a digest's footers.
-		node.getAttribute?.("data-unspoken") != null
+		node.getAttribute?.("data-unspoken") != null ||
+		isMoment(node)
+	);
+}
+
+/** A link whose text is only a moment, m:ss or h:mm:ss, as each paragraph
+    of a video's transcript starts with: said aloud, it would only break the
+    text. */
+const MOMENT = /^\d{1,2}(:\d{2}){1,2}$/;
+
+function isMoment(node: TextNode): boolean {
+	return (
+		node.nodeName.toUpperCase() === "A" &&
+		MOMENT.test((node.textContent ?? "").trim())
 	);
 }
 

@@ -87,6 +87,23 @@ test("skips buttons, images, what is hidden from assistive technology and what i
 	expect(read(root)).toEqual([["p", "Text."]]);
 });
 
+test("skips a link that is only a moment, as a transcript's paragraphs start with", () => {
+	const root = el("div", [
+		el("p", [el("a", ["0:42"]), " Welcome back."]),
+		el("p", [el("a", ["1:02:05"]), " Later on."]),
+		// A link that says more than a moment is read.
+		el("p", ["See ", el("a", ["0:42 in the video"]), "."]),
+		// A moment in the text is read.
+		el("p", ["At 3:15 it starts."]),
+	]);
+	expect(read(root)).toEqual([
+		["p", "Welcome back."],
+		["p", "Later on."],
+		["p", "See 0:42 in the video."],
+		["p", "At 3:15 it starts."],
+	]);
+});
+
 test("keeps a list item's own text apart from its nested list", () => {
 	const root = el("ul", [
 		el("li", ["Parent", el("ul", [el("li", ["Child"])]), "after"]),
