@@ -297,6 +297,41 @@ class Fetcher:
         self._note(host, fetched)
         return fetched
 
+    async def post_json(
+        self,
+        url: str,
+        payload: object,
+        headers: Mapping[str, str] | None = None,
+        *,
+        in_bulk: bool = False,
+    ) -> Fetched:
+        """POSTs `payload` as JSON to `url`, an API's address. Any status is
+        returned, a redirect's too, as it is not followed; the body is read
+        as a feed's (`Purpose.FEED`: any type, its cap). `in_bulk` as for
+        `fetch`, but only an error status counts: an API may refuse within a
+        success, which the caller then tells (`refused`)."""
+        host = _host_of(url)
+        if in_bulk and self._paused(host):
+            raise HostPaused(f"{host} refused several requests: left alone for now")
+        async with self._limiter.slot(host), _mapped_errors():
+            request = self._client.build_request(
+                "POST", url, headers=headers, json=payload
+            )
+            response = await self._client.send(request, stream=True)
+            try:
+                fetched = await _read(response, Purpose.FEED)
+            finally:
+                await response.aclose()
+        if in_bulk and fetched.status >= 400:
+            self._note(host, fetched)
+        return fetched
+
+    def refused(self, url: str) -> None:
+        """Counts a refusal that the answer's status doesn't tell, such as a
+        bot check served as a success, toward leaving `url`'s host alone, as
+        an in-bulk refusal is counted."""
+        self._count_refusal(_host_of(url), None)
+
     def _paused(self, host: str) -> bool:
         state = self._refusals.get(host)
         return state is not None and state.until > self._limiter.now()
@@ -307,14 +342,17 @@ class Fetcher:
         if 200 <= fetched.status < 400:
             self._refusals.pop(host, None)
             return
-        state = self._refusals.setdefault(host, _Refusals())
         if fetched.status not in REFUSALS:
-            state.count = 0
+            self._refusals.setdefault(host, _Refusals()).count = 0
             return
+        self._count_refusal(host, fetched.headers.get("Retry-After"))
+
+    def _count_refusal(self, host: str, retry_after: str | None) -> None:
+        state = self._refusals.setdefault(host, _Refusals())
         state.count += 1
         if state.count < REFUSALS_BEFORE_PAUSE:
             return
-        asked = fetched.headers.get("Retry-After", "").strip()
+        asked = (retry_after or "").strip()
         if asked.isascii() and asked.isdigit() and len(asked) <= 6:
             delay = float(asked)
         else:
@@ -362,25 +400,8 @@ class Fetcher:
     async def _fetch_once(
         self, url: str, purpose: Purpose, headers: Mapping[str, str] | None
     ) -> Fetched:
-        try:
-            parsed = httpx2.URL(url)
-        except httpx2.InvalidURL as error:
-            raise FetchError(f"Invalid URL: {error}") from error
-        # The network transport refuses other schemes too, on redirects as well.
-        if parsed.scheme not in ("http", "https"):
-            raise FetchError(f"Unsupported URL scheme: {parsed.scheme or 'none'}")
-        async with self._limiter.slot(parsed.host):
-            try:
-                async with asyncio.timeout(TOTAL_TIMEOUT):
-                    return await self._fetch(url, purpose, headers)
-            except TimeoutError as error:
-                raise Unreachable(
-                    f"No complete response in {TOTAL_TIMEOUT:g} s"
-                ) from error
-            except httpx2.TransportError as error:
-                raise Unreachable(str(error) or type(error).__name__) from error
-            except httpx2.HTTPError as error:
-                raise FetchError(str(error) or type(error).__name__) from error
+        async with self._limiter.slot(_host_of(url)), _mapped_errors():
+            return await self._fetch(url, purpose, headers)
 
     async def _fetch(
         self, url: str, purpose: Purpose, headers: Mapping[str, str] | None
@@ -416,6 +437,32 @@ class Fetcher:
             finally:
                 await response.aclose()
         raise FetchError(f"More than {MAX_REDIRECTS} redirects")
+
+
+def _host_of(url: str) -> str:
+    """The host of an http(s) `url`; FetchError for any other. The network
+    transport refuses other schemes too, on redirects as well."""
+    try:
+        parsed = httpx2.URL(url)
+    except httpx2.InvalidURL as error:
+        raise FetchError(f"Invalid URL: {error}") from error
+    if parsed.scheme not in ("http", "https"):
+        raise FetchError(f"Unsupported URL scheme: {parsed.scheme or 'none'}")
+    return parsed.host
+
+
+@asynccontextmanager
+async def _mapped_errors() -> AsyncGenerator[None]:
+    """One request, given TOTAL_TIMEOUT whole, its failures as FetchError."""
+    try:
+        async with asyncio.timeout(TOTAL_TIMEOUT):
+            yield
+    except TimeoutError as error:
+        raise Unreachable(f"No complete response in {TOTAL_TIMEOUT:g} s") from error
+    except httpx2.TransportError as error:
+        raise Unreachable(str(error) or type(error).__name__) from error
+    except httpx2.HTTPError as error:
+        raise FetchError(str(error) or type(error).__name__) from error
 
 
 async def _read(response: httpx2.Response, purpose: Purpose) -> Fetched:

@@ -16,6 +16,9 @@ text and the feed's, and is not asked again. A PDF stays
 title-only. Both modes first turn embedded videos into links and keep image
 sizes (`embeds`). A feed text of images alone, such as a comic, is kept as its
 images.
+A video of a YouTube source gets its transcript after its description
+(`sources/youtube_transcripts.py`), asked again as a page is when it may come
+later.
 A page on the site of a source read as a browser is asked as one too
 (`core/http.py`); a page elsewhere never is.
 A fetched page's canonical URL becomes the article's address and key, or merges
@@ -73,6 +76,7 @@ from feedora.items.urls import url_key
 from feedora.sources import google_news
 from feedora.sources.registry import KINDS
 from feedora.sources.web import AS_BROWSER_SQL
+from feedora.sources.youtube_transcripts import Transcript, transcript
 
 # The job's name, which the fetch loop wakes after storing new articles.
 EXTRACT_JOB = "extract"
@@ -430,6 +434,8 @@ class _Pending:
     # The tries already made for its page: one or more for an article that
     # shows its feed text, or none, while it waits for another.
     tries: int = 0
+    # A video of a YouTube source, whose transcript follows its description.
+    video: bool = False
 
 
 @dataclass(frozen=True)
@@ -450,6 +456,9 @@ class Text:
     published_at: datetime | None = None
     # The page's preview picture, for an article that has none yet.
     picture: str | None = None
+    # A text with a video's transcript: it replaces the description shown
+    # until a later try, and its language is the transcript's.
+    transcript: bool = False
 
 
 async def feed_text(item_id: int, url: str, feed_z: bytes | None) -> str | None:
@@ -547,8 +556,9 @@ def write_text(
     as after a text the reader chose."""
     markdown = without_title(text.markdown, title) if text.markdown else None
     plain = plain_text(markdown) if markdown else ""
-    # The page's language for its text, else the feed's (`feed_lang`).
-    lang = text.lang if text.content_from == "page" else None
+    # The page's or the transcript's language for its text, else the feed's
+    # (`feed_lang`).
+    lang = text.lang if text.content_from == "page" or text.transcript else None
     published_at = db_time(text.published_at) if text.published_at else None
     # The page's preview picture, else the text's first large image, for an
     # article whose feed named none.
@@ -730,7 +740,10 @@ class ExtractLoop:
             "  JOIN sources s ON s.id = a.source_id WHERE a.item_id = i.id"
             "  ORDER BY a.first_seen_at, s.id LIMIT 1),"
             " CASE WHEN i.content_from IS NULL THEN 0 ELSE i.page_tries END,"
-            " i.media_url IS NOT NULL AND i.media_url = i.url"
+            " i.media_url IS NOT NULL AND i.media_url = i.url,"
+            " (SELECT s.kind = 'youtube' FROM item_sources a"
+            "  JOIN sources s ON s.id = a.source_id WHERE a.item_id = i.id"
+            "  ORDER BY a.first_seen_at, s.id LIMIT 1)"
             " FROM items i LEFT JOIN item_texts t ON t.item_id = i.id"
             f" WHERE i.id IN ({', '.join('?' * len(ids))})",
             (*_OWN_TEXT, *ids),
@@ -750,6 +763,7 @@ class ExtractLoop:
                 as_browser=bool(browser_site) and same_site(url, browser_site),
                 via_site=via_site,
                 tries=tries,
+                video=bool(video),
             )
             for (
                 item_id,
@@ -763,6 +777,7 @@ class ExtractLoop:
                 browser_site,
                 tries,
                 is_file,
+                video,
             ) in rows
         }
         return [by_id[item_id] for item_id in ids if item_id in by_id]
@@ -787,6 +802,8 @@ class ExtractLoop:
     async def _text(self, item: _Pending) -> Text:
         if item.from_feed:
             feed = await feed_text(item.id, item.url, item.feed_z)
+            if item.video:
+                return await self._video_text(item, feed)
             return Text("feed", feed) if feed else Text("none")
         page = await fetch_page(
             self._state.fetcher,
@@ -833,6 +850,27 @@ class ExtractLoop:
             again=page.again,
             blocked=page.blocked,
         )
+
+    async def _video_text(self, item: _Pending, feed: str | None) -> Text:
+        """A video's description, then its transcript when YouTube gives one;
+        without it, the description alone, and another try when it may come."""
+        try:
+            found = await transcript(self._state.fetcher, item.url)
+        except Exception as error:
+            # A bug, or an answer no test foresaw: the description stays.
+            log.error(
+                "Transcript not read",
+                exc_info=error,
+                extra={"fields": {"item": item.id}},
+            )
+            found = Transcript()
+        if found.markdown is None:
+            again = found.again
+            return (
+                Text("feed", feed, again=again) if feed else Text("none", again=again)
+            )
+        markdown = f"{feed}\n\n{found.markdown}" if feed else found.markdown
+        return Text("feed", markdown, found.lang, transcript=True)
 
     def _retry(self, text: Text, tries: int) -> tuple[str | None, int]:
         """When the page is asked again after this try, the `tries`th, and the
@@ -891,7 +929,7 @@ class ExtractLoop:
         or the tries end. An article deleted, or given a text by the reader
         meanwhile, is left as it is; its address stays the feed's."""
         with transaction(self._db):
-            if text.content_from == "page":
+            if text.content_from == "page" or text.transcript:
                 due = self._db.execute(
                     "SELECT 1 FROM items WHERE id = ? AND page_retry_at IS NOT NULL",
                     (item.id,),

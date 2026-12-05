@@ -939,3 +939,145 @@ def test_a_download_that_trickles_is_given_up(tmp_path, monkeypatch):
 )
 def test_a_link_base_has_no_user_or_password(url, base):
     assert link_base(url) == base
+
+
+# JSON posts
+
+
+def post(handler, payload, **kw):
+    async def run():
+        fetcher = Fetcher(transport=httpx2.MockTransport(handler))
+        try:
+            return await fetcher.post_json("https://api.example.com/v1", payload, **kw)
+        finally:
+            await fetcher.aclose()
+
+    return asyncio.run(run())
+
+
+def test_a_json_post_sends_its_payload_and_headers_and_reads_any_answer():
+    seen = []
+
+    def handler(request):
+        seen.append(request)
+        return httpx2.Response(200, json={"ok": True})
+
+    fetched = post(handler, {"videoId": "a"}, headers={"Cookie": "SOCS=CAI"})
+
+    [request] = seen
+    assert request.method == "POST"
+    assert request.headers["Content-Type"] == "application/json"
+    assert request.headers["Cookie"] == "SOCS=CAI"
+    assert request.headers["User-Agent"] == http.USER_AGENT
+    assert request.content == b'{"videoId":"a"}'
+    assert (fetched.status, fetched.body) == (200, b'{"ok":true}')
+
+
+def test_a_json_post_never_follows_a_redirect():
+    asked = []
+
+    def handler(request):
+        asked.append(str(request.url))
+        return httpx2.Response(302, headers={"Location": "https://other.example.com/"})
+
+    assert post(handler, {}).status == 302
+    assert asked == ["https://api.example.com/v1"]
+
+
+def test_a_json_post_body_over_the_feed_cap_is_refused(monkeypatch):
+    monkeypatch.setitem(BODY_CAPS, Purpose.FEED, 10)
+
+    with pytest.raises(BodyTooLarge):
+        post(lambda request: httpx2.Response(200, content=b"x" * 11), {})
+
+
+def test_a_json_post_without_an_answer_is_unreachable():
+    def handler(request):
+        raise httpx2.ConnectError("refused")
+
+    with pytest.raises(http.Unreachable):
+        post(handler, {})
+
+
+def test_json_posts_in_bulk_count_refusals_and_pause_the_host(monkeypatch):
+    asked, handler = refusing(429)
+
+    async def run():
+        fetcher, _ = polite(handler, monkeypatch, interval=0)
+        outcomes = []
+        try:
+            for _ in range(4):
+                try:
+                    fetched = await fetcher.post_json(
+                        "https://news.example.com/api", {}, in_bulk=True
+                    )
+                    outcomes.append(fetched.status)
+                except http.HostPaused:
+                    outcomes.append("paused")
+            return outcomes, await bulk(fetcher, 1)
+        finally:
+            await fetcher.aclose()
+
+    assert asyncio.run(run()) == ([429, 429, 429, "paused"], ["paused"])
+    assert len(asked) == 3
+
+
+def test_a_refusal_the_status_does_not_tell_counts_too(monkeypatch):
+    async def run():
+        fetcher, clock = polite(ok, monkeypatch, interval=0)
+        try:
+            for _ in range(3):
+                fetcher.refused("https://news.example.com/api")
+            paused = await bulk(fetcher, 1)
+            clock.now += http.PAUSE + 1
+            return paused, await bulk(fetcher, 1)
+        finally:
+            await fetcher.aclose()
+
+    assert asyncio.run(run()) == (["paused"], [200])
+
+
+def test_a_json_success_does_not_end_the_count_of_refusals(monkeypatch):
+    async def run():
+        fetcher, _ = polite(ok, monkeypatch, interval=0)
+        try:
+            for _ in range(3):
+                await fetcher.post_json(
+                    "https://news.example.com/api", {}, in_bulk=True
+                )
+                fetcher.refused("https://news.example.com/api")
+            return await bulk(fetcher, 1)
+        finally:
+            await fetcher.aclose()
+
+    assert asyncio.run(run()) == ["paused"]
+
+
+def test_a_json_redirect_in_bulk_does_not_end_the_count_of_refusals(monkeypatch):
+    def moved(request):
+        return httpx2.Response(302, headers={"Location": "https://a.example.com/"})
+
+    async def run():
+        fetcher, _ = polite(moved, monkeypatch, interval=0)
+        try:
+            for _ in range(3):
+                await fetcher.post_json(
+                    "https://news.example.com/api", {}, in_bulk=True
+                )
+                fetcher.refused("https://news.example.com/api")
+            return await bulk(fetcher, 1)
+        finally:
+            await fetcher.aclose()
+
+    assert asyncio.run(run()) == ["paused"]
+
+
+def test_a_json_post_that_times_out_is_unreachable(monkeypatch):
+    monkeypatch.setattr(http, "TOTAL_TIMEOUT", 0.05)
+
+    async def slow(request):
+        await asyncio.sleep(1)
+        return httpx2.Response(200)
+
+    with pytest.raises(http.Unreachable, match="No complete response"):
+        post(slow, {})

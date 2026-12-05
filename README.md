@@ -137,7 +137,7 @@ Most sites are read through their feed. A few are read in their own way, and the
 | Site | How Feedora reads it | Limits |
 |---|---|---|
 | Hacker News | Algolia's search and items API | The newest 50 stories of a page at each fetch |
-| YouTube | The channel's or playlist's feed | The 15 newest videos; no transcripts |
+| YouTube | The channel's or playlist's feed | The 15 newest videos, with their transcripts when YouTube has captions (best effort: YouTube offers no official way) |
 | Google News, GitHub | Their own feeds, found from the page's address | Google News gives headlines, not articles |
 | X | The account's public page, signed out; best effort | Its pinned post and newest posts only (5), so posts between two fetches can be missed; no reposts or replies |
 | Facebook | The Page Plugin Facebook offers to sites, signed out; best effort | A Page's 5 latest posts, so posts between two fetches can be missed; no link to a single post; images stop loading after a few days; no groups or personal profiles |

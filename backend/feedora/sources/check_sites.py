@@ -33,6 +33,8 @@ from feedora.sources.kinds import (
     SourceUnreachable,
 )
 from feedora.sources.registry import BY_NAME, kind_for
+from feedora.sources.youtube import YOUTUBE
+from feedora.sources.youtube_transcripts import transcript
 
 REFUSED_STATUSES = frozenset({401, 403, 429})
 Outcome = Literal["ok", "changed", "refused", "unreachable", "failed", "skipped", "off"]
@@ -47,11 +49,19 @@ class Probe:
     """A public address the site always serves."""
     kind: str | None = None
     """The source kind it is read by; None for a discussion site."""
+    transcript: bool = False
+    """A YouTube video whose transcript is read, as the extract loop reads it."""
 
 
 PROBES: tuple[Probe, ...] = (
     Probe("Hacker News", "https://news.ycombinator.com/", "hn"),
     Probe("YouTube", "https://www.youtube.com/@NASA", "youtube"),
+    # YouTube's first video, with captions for years.
+    Probe(
+        "YouTube transcripts",
+        "https://www.youtube.com/watch?v=jNQXAC9IVRw",
+        transcript=True,
+    ),
     Probe("X", "https://x.com/NASA", "x"),
     Probe("Facebook", "https://www.facebook.com/NASA", "facebook"),
     Probe("Google News", "https://news.google.com/search?q=science&hl=en-US", "rss"),
@@ -106,10 +116,24 @@ class Recorder(Fetcher):
         self.answers.append(fetched)
         return fetched
 
+    async def post_json(
+        self,
+        url: str,
+        payload: object,
+        headers: Mapping[str, str] | None = None,
+        *,
+        in_bulk: bool = False,
+    ) -> Fetched:
+        fetched = await super().post_json(url, payload, headers, in_bulk=in_bulk)
+        self.answers.append(fetched)
+        return fetched
+
 
 async def check(probe: Probe, reach: Reach) -> Checked:
     """The probe's outcome; never raises for what the site answers."""
     try:
+        if probe.transcript:
+            return await _transcript(probe, reach)
         if probe.kind is not None:
             if not BY_NAME[probe.kind].enabled:
                 return Checked(probe, "off", "turned off in this version")
@@ -137,6 +161,25 @@ async def check(probe: Probe, reach: Reach) -> Checked:
     # way no test foresaw.
     except Exception as error:
         return Checked(probe, "failed", f"{type(error).__name__}: {error}")
+
+
+async def _transcript(probe: Probe, reach: Reach) -> Checked:
+    if not YOUTUBE.enabled:
+        return Checked(probe, "off", "turned off in this version")
+    fetcher = reach.fetcher
+    start = len(fetcher.answers) if isinstance(fetcher, Recorder) else 0
+    found = await transcript(fetcher, probe.address)
+    if found.markdown is not None:
+        return Checked(probe, "ok", f"{len(found.markdown.split())} words")
+    answers = fetcher.answers[start:] if isinstance(fetcher, Recorder) else []
+    status = answers[-1].status if answers else 0
+    if status in REFUSED_STATUSES or (
+        answers and b'"LOGIN_REQUIRED"' in answers[-1].body
+    ):
+        return Checked(probe, "refused", "YouTube refused the transcript")
+    if not answers or status >= 500:
+        return Checked(probe, "unreachable", f"no transcript (answered {status})")
+    return Checked(probe, "changed", "no transcript in YouTube's answers")
 
 
 async def _discussion(probe: Probe, reach: Reach) -> Checked:

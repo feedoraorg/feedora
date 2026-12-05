@@ -10,6 +10,8 @@ from feedora.core.config import load_config
 from feedora.sources import check_sites
 from feedora.sources.check_sites import FAILED, PROBES, Probe, file_name
 from feedora.sources.registry import kind_for
+from feedora.sources.youtube import YOUTUBE, linked_video
+from feedora.sources.youtube_transcripts import PLAYER
 from tests.test_rss import Site
 
 X_PAGE = "https://x.com/NASA"
@@ -95,7 +97,9 @@ def test_save_writes_each_page_received(tmp_path):
 def test_each_probe_leads_to_its_kind_or_thread_and_names_its_own_files():
     threads = set()
     for probe in PROBES:
-        if probe.kind is not None:
+        if probe.transcript:
+            assert linked_video(probe.address), probe
+        elif probe.kind is not None:
             assert kind_for(probe.address).name == probe.kind, probe
         else:
             found = thread_at(probe.address)
@@ -173,3 +177,59 @@ def test_a_site_turned_off_is_not_asked(tmp_path, monkeypatch):
 
     assert [r.outcome for r in results] == ["off", "off"]
     assert not any(r.outcome in FAILED for r in results)
+
+
+TRANSCRIPT = Probe(
+    "YouTube transcripts", "https://www.youtube.com/watch?v=abc", transcript=True
+)
+TRACK = "https://www.youtube.com/api/timedtext?v=abc&lang=en&fmt=srv3"
+
+
+def player(status="OK", tracks=True) -> httpx2.Response:
+    answer: dict = {"playabilityStatus": {"status": status}}
+    if tracks:
+        answer["captions"] = {
+            "playerCaptionsTracklistRenderer": {
+                "captionTracks": [{"baseUrl": TRACK, "languageCode": "en"}]
+            }
+        }
+    return httpx2.Response(200, json=answer)
+
+
+def test_a_transcript_is_read_as_the_extract_loop_reads_it(tmp_path):
+    captions = (
+        b'<timedtext format="3"><body><p t="0">Hello there.</p></body></timedtext>'
+    )
+    answers = {PLAYER: player(), TRACK: httpx2.Response(200, content=captions)}
+
+    [result] = checked(tmp_path, answers, (TRANSCRIPT,), save=tmp_path / "pages")
+
+    assert result.outcome == "ok"
+    assert result.detail.endswith(" words")
+    saved = sorted(p.name for p in (tmp_path / "pages").iterdir())
+    assert saved == ["youtube-transcripts-1.200.json", "youtube-transcripts-2.200.html"]
+
+
+@pytest.mark.parametrize(
+    ("answer", "outcome"),
+    [
+        (player("LOGIN_REQUIRED"), "refused"),
+        (httpx2.Response(429), "refused"),
+        (httpx2.Response(503), "unreachable"),
+        (player(tracks=False), "changed"),
+        (httpx2.Response(200, text="<html>"), "changed"),
+    ],
+)
+def test_a_transcript_that_fails_says_how(tmp_path, answer, outcome):
+    [result] = checked(tmp_path, {PLAYER: answer}, (TRANSCRIPT,))
+
+    assert result.outcome == outcome
+    assert result.outcome in FAILED
+
+
+def test_transcripts_turned_off_with_youtube_are_not_asked(tmp_path, monkeypatch):
+    monkeypatch.setattr(YOUTUBE, "enabled", False)
+
+    [result] = checked(tmp_path, {}, (TRANSCRIPT,))
+
+    assert result.outcome == "off"

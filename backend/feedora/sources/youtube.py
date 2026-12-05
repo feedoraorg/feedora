@@ -187,15 +187,19 @@ def _video(entry: Entry) -> Entry:
 
 
 def video_id(entry: Entry) -> str | None:
-    """The video's id: the feed's `yt:video:ID`, else its link's, whose path is
-    `/shorts/ID` for a Short and whose `v` is it for any other video."""
-    parts = urlsplit(entry.url)
+    """The video's id: the feed's `yt:video:ID`, else its link's."""
+    guid = entry.guid.removeprefix("yt:video:") if entry.guid.startswith("yt:") else ""
+    if re.fullmatch(_VIDEO_ID, guid):
+        return guid
+    return linked_video(entry.url)
+
+
+def linked_video(url: str) -> str | None:
+    """The id of the video at `url`, a watch address: its path is `/shorts/ID`
+    for a Short, and its `v` is the id for any other video."""
+    parts = urlsplit(url)
     shorts = re.fullmatch(r"/shorts/([^/]*)/?", parts.path)
-    for candidate in (
-        entry.guid.removeprefix("yt:video:") if entry.guid.startswith("yt:") else "",
-        shorts[1] if shorts else "",
-        _first(parse_qs(parts.query), "v"),
-    ):
+    for candidate in (shorts[1] if shorts else "", _first(parse_qs(parts.query), "v")):
         if re.fullmatch(_VIDEO_ID, candidate):
             return candidate
     return None

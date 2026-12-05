@@ -18,6 +18,7 @@ from feedora.items import extraction
 from feedora.items.extraction import ExtractLoop, plain_text, without_title
 from feedora.items.media import Media
 from feedora.items.storage import Entry, decompress, store_entry
+from feedora.sources import youtube_transcripts
 
 HTML = {"Content-Type": "text/html; charset=utf-8"}
 ARTICLE_URL = "https://blog.example.com/posts/1"
@@ -573,25 +574,166 @@ def test_a_show_hn_post_s_write_up_is_its_text_its_link_its_address(world):
     assert url == (ARTICLE_URL,)
 
 
-def test_a_youtube_video_is_its_card_and_description_never_its_page(world):
-    video = "https://www.youtube.com/watch?v=abc"
-    item_id = add_item(
-        world.db,
-        add_source(world.db, kind="youtube"),
-        url=video,
+VIDEO = "https://www.youtube.com/watch?v=abc"
+VIDEO_TEXT = f"[▶ Video · youtube.com]({VIDEO})\n\nWhat this episode covers."
+
+
+def add_video(db, kind="youtube") -> int:
+    return add_item(
+        db,
+        add_source(db, kind=kind),
+        url=VIDEO,
         content='<iframe src="https://www.youtube.com/embed/abc"></iframe>'
         "<p>What this episode covers.</p>",
+        lang="de",
     )
-    site = Site()
+
+
+def captioned(cues: str = "Hello and welcome.") -> dict:
+    """The player answer and the track of a video with one track."""
+    track = "https://www.youtube.com/api/timedtext?v=abc&lang=fr&fmt=srv3"
+    player = {
+        "playabilityStatus": {"status": "OK"},
+        "captions": {
+            "playerCaptionsTracklistRenderer": {
+                "captionTracks": [
+                    {
+                        "baseUrl": track,
+                        "languageCode": "fr-FR",
+                        "kind": "asr",
+                        "name": {"runs": [{"text": "French (auto-generated)"}]},
+                    }
+                ]
+            }
+        },
+    }
+    return {
+        youtube_transcripts.PLAYER: httpx2.Response(200, json=player),
+        track: httpx2.Response(
+            200,
+            headers={"Content-Type": "text/xml"},
+            content=f'<timedtext format="3"><body><p t="0">{cues}</p></body>'
+            "</timedtext>".encode(),
+        ),
+    }
+
+
+TRANSCRIPT = (
+    "## Transcript\n\n*French (auto-generated)*\n\n"
+    f"[0:00]({VIDEO}&t=0s) Hello and welcome."
+)
+
+
+def test_a_youtube_video_is_its_card_description_and_transcript_never_its_page(
+    world,
+):
+    item_id = add_video(world.db)
+    site = Site(captioned())
 
     world.run(site)
 
-    assert site.requests == []
+    assert site.requests == list(captioned())
     text = stored(world.db, item_id)
     assert text["content_from"] == "feed"
-    assert text["text"] == (
-        f"[▶ Video · youtube.com]({video})\n\nWhat this episode covers."
+    assert text["text"] == f"{VIDEO_TEXT}\n\n{TRANSCRIPT}"
+    # The transcript's language is the article's.
+    assert text["lang"] == "fr"
+    assert found(world.db, "welcome") == [item_id]
+    assert retry(world.db, item_id) == (None, 0)
+
+
+def test_a_youtube_video_without_a_transcript_is_its_description(world):
+    item_id = add_video(world.db)
+    site = Site({youtube_transcripts.PLAYER: httpx2.Response(404)})
+
+    world.run(site)
+
+    text = stored(world.db, item_id)
+    assert (text["text"], text["lang"]) == (VIDEO_TEXT, "de")
+    assert retry(world.db, item_id) == (None, 0)
+
+
+def test_a_bot_check_keeps_the_description_and_asks_again_later(world):
+    item_id = add_video(world.db)
+    bot_check = {"playabilityStatus": {"status": "LOGIN_REQUIRED"}}
+    site = Site({youtube_transcripts.PLAYER: httpx2.Response(200, json=bot_check)})
+    clock = Clock()
+
+    run_at(world, site, clock)
+    assert stored(world.db, item_id)["text"] == VIDEO_TEXT
+    assert retry(world.db, item_id) == (db_time(NOW + 30 * MINUTE), 1)
+
+    clock.now = NOW + 30 * MINUTE
+    run_at(world, site, clock)
+    assert retry(world.db, item_id) == (db_time(clock.now + timedelta(hours=3)), 2)
+
+    clock.now += timedelta(hours=3)
+    run_at(world, site, clock)
+    clock.now += timedelta(days=1)
+    run_at(world, site, clock)
+
+    assert len(site.requests) == 3
+    assert retry(world.db, item_id) == (None, 0)
+    assert stored(world.db, item_id)["text"] == VIDEO_TEXT
+
+
+def test_a_transcript_that_fails_unforeseen_keeps_the_description(world, monkeypatch):
+    async def broken(fetcher, url):
+        raise ValueError("unforeseen")
+
+    monkeypatch.setattr(extraction, "transcript", broken)
+    item_id = add_video(world.db)
+
+    world.run(Site())
+
+    text = stored(world.db, item_id)
+    assert (text["content_from"], text["text"]) == ("feed", VIDEO_TEXT)
+
+
+def test_a_video_from_another_kind_of_source_gets_no_transcript(world):
+    item_id = add_video(world.db, kind="rss")
+    site = Site({VIDEO: httpx2.Response(200, headers=HTML, content=ARTICLE)})
+
+    world.run(site)
+
+    assert site.requests == [VIDEO]
+    assert "Transcript" not in (stored(world.db, item_id)["text"] or "")
+
+
+def test_a_transcript_not_there_yet_is_asked_half_an_hour_later(world):
+    item_id = add_video(world.db)
+    later = captioned()
+    later_player = later[youtube_transcripts.PLAYER]
+    site = Answers(
+        {
+            youtube_transcripts.PLAYER: [
+                httpx2.Response(200, json={"playabilityStatus": {"status": "OK"}}),
+                later_player,
+            ],
+            **{
+                url: [answer]
+                for url, answer in later.items()
+                if url != youtube_transcripts.PLAYER
+            },
+        }
     )
+    clock = Clock()
+
+    run_at(world, site, clock)
+
+    assert stored(world.db, item_id)["text"] == VIDEO_TEXT
+    assert retry(world.db, item_id) == (db_time(NOW + 30 * MINUTE), 1)
+
+    clock.now = NOW + 30 * MINUTE
+    run_at(world, site, clock)
+
+    text = stored(world.db, item_id)
+    assert (text["content_from"], text["text"]) == (
+        "feed",
+        f"{VIDEO_TEXT}\n\n{TRANSCRIPT}",
+    )
+    assert text["lang"] == "fr"
+    assert retry(world.db, item_id) == (None, 0)
 
 
 def test_an_episode_whose_address_is_its_file_is_never_fetched(world):
