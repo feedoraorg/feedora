@@ -45,8 +45,6 @@
 	object-fit: contain;
 	/* Zoomed and panned by ImageViewer. */
 	transform-origin: 0 0;
-	/* A dragged image isn't a drag and drop. */
-	-webkit-user-drag: none;
 	user-select: none;
 	/* A transparent image stays readable on the dark backdrop. */
 	background: var(--color-bg);

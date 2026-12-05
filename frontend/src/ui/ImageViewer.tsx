@@ -46,6 +46,8 @@ export function ImageViewer({ image, isOpen, onOpenChange }: ImageViewerProps) {
 									src={image.src}
 									alt={image.alt}
 									decoding="async"
+									// A drag pans it (./zoomGestures), never a drag and drop.
+									draggable={false}
 									referrerPolicy="no-referrer"
 									className={styles.image}
 								/>

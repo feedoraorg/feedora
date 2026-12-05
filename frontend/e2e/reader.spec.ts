@@ -532,6 +532,9 @@ test("Ctrl + wheel zooms an open image, and a drag pans it", async ({
 	const viewer = page.getByRole("dialog", { name: "Une carte" });
 	const image = viewer.locator("img");
 	await expect(image).toBeVisible();
+	// A drag pans it, never drags the image out, in Firefox too, which
+	// ignores -webkit-user-drag.
+	await expect(image).toHaveAttribute("draggable", "false");
 	await settled(page);
 	const fitted = await measure(page);
 	const box = await image.boundingBox();
