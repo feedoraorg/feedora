@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import type { Digest, DigestRow } from "../src/lib/apiTypes";
+import type { Digest, DigestRow, Episode } from "../src/lib/apiTypes";
 import { expectAccessibleInBothSchemes } from "./axe";
 import { mediaTitle, pressMedia, recordMediaSession } from "./mediaSession";
 import { serveMp3 } from "./mp3";
@@ -250,4 +250,62 @@ test("deleting a playing digest closes the bar and forgets its position", async 
 	// A new digest may take its id: it mustn't start where this one was.
 	await expect(player).toHaveCount(0);
 	expect(await position(page)).toBe(0);
+});
+
+test("Play all plays a themed digest's made episodes in order", async ({
+	page,
+}) => {
+	await recordMediaSession(page);
+	await serve(page);
+	const made = DIGEST.episodes[0] as Episode;
+	const themed: Digest = {
+		...DIGEST,
+		themes: [
+			{ number: 1, name: "Budget", items: [] },
+			{ number: 2, name: "Climat", items: [] },
+		],
+		episodes: [
+			{ ...made, number: 1, kind: "overview" },
+			{ ...made, number: 2, kind: "theme", theme: 1 },
+			{
+				...made,
+				number: 3,
+				kind: "theme",
+				theme: 2,
+				status: null,
+				file: false,
+			},
+		],
+	};
+	await page.route("/api/digests/5", (route) =>
+		route.fulfill({ json: themed }),
+	);
+	await page.route(/\/api\/digests\/5\/episodes\/\d\/audio$/, serveMp3);
+	await page.goto("/digests/5");
+	const card = page.getByRole("region", { name: "Audio digest" });
+	await expect(card.getByRole("heading", { level: 4 })).toHaveText([
+		"Overview",
+		"Budget",
+		"Climat",
+	]);
+	await card.getByRole("button", { name: "Play all" }).click();
+	const player = page.getByRole("region", { name: "Player" });
+	const title = player.getByRole("link");
+	await expect(title).toHaveText("Le Monde · Overview");
+	expect(await mediaTitle(page)).toBe("Le Monde · Overview");
+	const previous = player.getByRole("button", { name: "Previous episode" });
+	const next = player.getByRole("button", { name: "Next episode" });
+	await expect(previous).toBeDisabled();
+
+	// The next starts when one ends; Climat isn't made, so Budget is last.
+	await pressMedia(page, "seekto", { seekTime: 39.9 });
+	await expect(title).toHaveText("Le Monde · Budget");
+	await expect(player.getByRole("button", { name: "Pause" })).toBeVisible();
+	await expect(next).toBeDisabled();
+	await previous.click();
+	await expect(title).toHaveText("Le Monde · Overview");
+	await pressMedia(page, "nexttrack");
+	await expect(title).toHaveText("Le Monde · Budget");
+	expect(await page.evaluate(() => window.mediaHandlers.nexttrack)).toBeNull();
+	await expectAccessibleInBothSchemes(page);
 });

@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
 import { useLocale } from "react-aria-components";
 import { ApiError, api, problemMessage } from "../../lib/api";
@@ -10,35 +10,183 @@ import { HeadphonesIcon } from "../../ui/icons/icons";
 import { ProgressBar } from "../../ui/ProgressBar";
 import { showToast } from "../../ui/toasts";
 import { formatUsd } from "../ai/usage";
-import { play } from "../player/player";
+import { type Episodic, play } from "../player/player";
 import { isNetworkError } from "../status/status";
 import { SetupLinks } from "../summary/SummaryCard";
 import { isWatched, minutesLabel, useAudioEstimate, watchAudio } from "./audio";
 import styles from "./Digests.module.css";
 import { digestKey, scopeLabel } from "./digests";
 
-/** A text digest's audio (product §8), its first episode's. */
+/** A text digest's audio (product §8): its one episode, or a themed
+    digest's episodes, each with its name, under Play all and Create all. */
 export function DigestAudio({ digest }: { digest: Digest }) {
-	const [first] = digest.episodes;
-	return first ? <EpisodeAudio digest={digest} audio={first} /> : null;
+	const { id, episodes } = digest;
+	const [first] = episodes;
+	if (!first) return null;
+	const several = episodes.length > 1;
+	return (
+		<section className={styles.audio} aria-labelledby={`audio-${id}`}>
+			<h3 id={`audio-${id}`} className={styles.audioTitle}>
+				<HeadphonesIcon />
+				{t("digests.audio.label")}
+			</h3>
+			{several ? (
+				<>
+					<AllEpisodes digest={digest} />
+					<ol className={styles.episodes}>
+						{episodes.map((episode) => (
+							<li key={episode.number} className={styles.episode}>
+								<h4 className={styles.episodeName}>
+									{episodeName(digest, episode)}
+								</h4>
+								<EpisodeAudio digest={digest} audio={episode} />
+							</li>
+						))}
+					</ol>
+				</>
+			) : (
+				<EpisodeAudio digest={digest} audio={first} />
+			)}
+		</section>
+	);
 }
 
-/** An audio digest episode: Create audio digest with its length and cost,
-    its progress with Cancel, then the audio and its transcript; Re-create
-    audio once Keep audio files deleted its file. */
+/** An episode's name: Overview, its theme's or Other stories. */
+export function episodeName(digest: Digest, episode: Episode): string {
+	if (episode.kind === "overview") return t("digests.audio.overview");
+	if (episode.kind === "other") return t("digests.otherStories");
+	const theme = digest.themes.find((one) => one.number === episode.theme);
+	return theme?.name ?? scopeLabel(digest);
+}
+
+/** Play all's episodes: those made whose file is kept, in order. */
+function made(digest: Digest): Episodic[] {
+	const several = digest.episodes.length > 1;
+	return digest.episodes
+		.filter((episode) => episode.status === "ready" && episode.file)
+		.map((episode) => ({
+			part: episode.number,
+			title: several
+				? t("digests.audio.episodeTitle", {
+						digest: scopeLabel(digest),
+						episode: episodeName(digest, episode),
+					})
+				: scopeLabel(digest),
+		}));
+}
+
+/** Plays episode `number` of the digest, then the others made after it. */
+function playFrom(digest: Digest, number: number) {
+	const queue = made(digest);
+	const start = queue.find((episode) => episode.part === number) ?? queue[0];
+	if (!start) return;
+	play({
+		kind: "digest",
+		id: digest.id,
+		part: start.part,
+		title: start.title,
+		queue,
+	});
+}
+
+/** Play all and Create all, with the total length and cost of the
+    episodes not made yet. */
+function AllEpisodes({ digest }: { digest: Digest }) {
+	const queryClient = useQueryClient();
+	const { locale } = useLocale();
+	const { id } = digest;
+	const estimateId = useId();
+	const queue = made(digest);
+	const offered = digest.episodes.some(
+		(episode) =>
+			episode.status === null ||
+			episode.status === "failed" ||
+			episode.status === "cancelled",
+	);
+	const estimate = useQuery({
+		queryKey: [...digestKey(id), "audio-estimate", "all"],
+		queryFn: ({ signal }) =>
+			api("get", "/api/digests/{digest_id}/audio/estimate", {
+				path: { digest_id: id },
+				signal,
+			}),
+		enabled: offered,
+		retry: false,
+	});
+	const startAll = useMutation({
+		mutationFn: () =>
+			api("post", "/api/digests/{digest_id}/audio", {
+				path: { digest_id: id },
+			}),
+		networkMode: "always",
+		onSuccess: (episodes) => {
+			queryClient.setQueryData<Digest>(
+				digestKey(id),
+				(old) => old && { ...old, episodes },
+			);
+			watchAudio(queryClient, id);
+		},
+		onError: (error) => {
+			if (isNetworkError(error)) return;
+			showToast(
+				error instanceof ApiError
+					? error.message
+					: t("digests.audio.startFailed"),
+			);
+		},
+	});
+	const found = estimate.data;
+	const label = !found
+		? null
+		: found.cost != null
+			? t("digests.audio.estimateCost", {
+					length: minutesLabel(found.seconds),
+					cost: formatUsd(found.cost, locale),
+				})
+			: t("digests.audio.estimate", { length: minutesLabel(found.seconds) });
+	if (!queue.length && !offered) return null;
+	return (
+		<div className={styles.ready}>
+			{queue.length > 0 && (
+				<Button variant="primary" onPress={() => playFrom(digest, 0)}>
+					{t("digests.audio.playAll")}
+				</Button>
+			)}
+			{offered && !estimate.isError && (
+				<>
+					<Button
+						isDisabled={!label || startAll.isPending}
+						onPress={() => startAll.mutate()}
+						aria-describedby={label ? estimateId : undefined}
+					>
+						{t("digests.audio.createAll")}
+					</Button>
+					{label && (
+						<span id={estimateId} className={styles.muted}>
+							{label}
+						</span>
+					)}
+				</>
+			)}
+		</div>
+	);
+}
+
 function EpisodeAudio({ digest, audio }: { digest: Digest; audio: Episode }) {
 	const queryClient = useQueryClient();
 	const { locale } = useLocale();
 	const { id } = digest;
 	const { number } = audio;
 	const making = audio.status === "making";
+	const queued = audio.status === "queued";
+	const several = digest.episodes.length > 1;
 	const pruned = audio.status === "ready" && !audio.file;
-	const offered = !making && (audio.status !== "ready" || pruned);
+	const offered = !making && !queued && (audio.status !== "ready" || pruned);
 	const estimate = useAudioEstimate(id, number, offered);
 
 	useEffect(() => {
-		if (making && !isWatched(id)) watchAudio(queryClient, id);
-	}, [making, queryClient, id]);
+		if ((making || queued) && !isWatched(id)) watchAudio(queryClient, id);
+	}, [making, queued, queryClient, id]);
 
 	// The pressed Create or Cancel goes away: the focus moves to the other
 	// once it shows and can be pressed.
@@ -98,7 +246,7 @@ function EpisodeAudio({ digest, audio }: { digest: Digest; audio: Episode }) {
 			// Unless it ended meanwhile: the server cancels only a job still
 			// being made.
 			update((old) =>
-				old.status === "making"
+				old.status === "making" || old.status === "queued"
 					? { ...old, status: "cancelled", progress: null }
 					: old,
 			);
@@ -125,11 +273,15 @@ function EpisodeAudio({ digest, audio }: { digest: Digest; audio: Episode }) {
 			: t("digests.audio.estimate", { length });
 
 	return (
-		<section className={styles.audio} aria-labelledby={`audio-${id}`}>
-			<h3 id={`audio-${id}`} className={styles.audioTitle}>
-				<HeadphonesIcon />
-				{t("digests.audio.label")}
-			</h3>
+		<>
+			{queued && (
+				<div className={styles.ready} ref={cancelBox}>
+					<span className={styles.muted}>{t("digests.audio.queued")}</span>
+					<Button isDisabled={cancel.isPending} onPress={() => cancel.mutate()}>
+						{t("digests.audio.cancel")}
+					</Button>
+				</div>
+			)}
 			{making && (
 				<div className={styles.making} ref={cancelBox}>
 					<ProgressBar
@@ -143,17 +295,7 @@ function EpisodeAudio({ digest, audio }: { digest: Digest; audio: Episode }) {
 			)}
 			{audio.status === "ready" && audio.file && (
 				<div className={styles.ready}>
-					<Button
-						variant="primary"
-						onPress={() =>
-							play({
-								kind: "digest",
-								id,
-								part: number,
-								title: scopeLabel(digest),
-							})
-						}
-					>
+					<Button variant="primary" onPress={() => playFrom(digest, number)}>
 						{t("digests.audio.play")}
 					</Button>
 					{audio.seconds !== null && (
@@ -195,7 +337,13 @@ function EpisodeAudio({ digest, audio }: { digest: Digest; audio: Episode }) {
 							onPress={() => start.mutate()}
 							aria-describedby={estimateLabel ? estimateId : undefined}
 						>
-							{t(again ? "digests.audio.recreate" : "digests.audio.create")}
+							{t(
+								again
+									? "digests.audio.recreate"
+									: several
+										? "digests.audio.createEpisode"
+										: "digests.audio.create",
+							)}
 						</Button>
 						{estimateLabel && (
 							<span id={estimateId} className={styles.muted}>
@@ -205,12 +353,15 @@ function EpisodeAudio({ digest, audio }: { digest: Digest; audio: Episode }) {
 					</div>
 				))}
 			{audio.script && (
-				<Disclosure title={t("digests.audio.transcript")}>
+				<Disclosure
+					title={t("digests.audio.transcript")}
+					level={several ? 5 : 4}
+				>
 					<div className={styles.transcript} lang={digest.lang}>
 						{audio.script}
 					</div>
 				</Disclosure>
 			)}
-		</section>
+		</>
 	);
 }

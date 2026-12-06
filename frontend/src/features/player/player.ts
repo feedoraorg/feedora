@@ -14,7 +14,15 @@ import {
     plays: the bar itself loads then. It owns the app's one audio element,
     so that a press of Play starts it within the press, as Safari requires. */
 export type Playing =
-	| { kind: "digest"; id: number; part: number; title: string }
+	| {
+			kind: "digest";
+			id: number;
+			part: number;
+			title: string;
+			/** Play all's episodes, in order, each with its title: the next
+			    plays when one ends, and the bar moves between them. */
+			queue?: readonly Episodic[];
+	  }
 	| {
 			kind: "episode";
 			/** The audio file, https. */
@@ -34,6 +42,9 @@ export type Playing =
 			    over. */
 			press: number;
 	  };
+
+/** An episode of Play all. */
+export type Episodic = { part: number; title: string };
 
 let playing: Playing | null = null;
 let audio: HTMLAudioElement | null = null;
@@ -58,6 +69,10 @@ export function audioElement(): HTMLAudioElement {
 		// However it starts (Play, the bar, the lock screen), a video in
 		// the reader pauses.
 		audio.addEventListener("play", pauseVideos);
+		// Play all goes on with the next episode.
+		audio.addEventListener("ended", () => {
+			if (episodeAt(1)) playEpisode(1);
+		});
 	}
 	return audio;
 }
@@ -138,6 +153,24 @@ export function play(next: FilePlaying): void {
 	element.playbackRate = element.defaultPlaybackRate;
 	element.play().catch(() => {});
 	set(next);
+}
+
+/** Play all's episode `step` away from the one playing, if any. */
+export function episodeAt(step: 1 | -1): Episodic | null {
+	if (playing?.kind !== "digest" || !playing.queue) return null;
+	const { part, queue } = playing;
+	const at = queue.findIndex((episode) => episode.part === part);
+	return at < 0 ? null : (queue[at + step] ?? null);
+}
+
+/** Plays Play all's previous or next episode, from where it was left. */
+export function playEpisode(step: 1 | -1): void {
+	const next = episodeAt(step);
+	if (playing?.kind !== "digest" || !next) return;
+	const focus = before;
+	play({ ...playing, part: next.part, title: next.title });
+	// Its own controls moved on: Close still returns to the Play pressed.
+	before = focus;
 }
 
 /** Pauses the videos playing in the reader, as the bar starts. */

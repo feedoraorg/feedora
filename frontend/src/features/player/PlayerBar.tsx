@@ -6,15 +6,17 @@ import { XIcon } from "../../ui/icons/icons";
 import { Link } from "../../ui/Link";
 import { Slider } from "../../ui/Slider";
 import { useListenControls } from "../listen/controls";
-import { PauseBarsIcon, PlayIcon } from "./icons";
+import { NextIcon, PauseBarsIcon, PlayIcon, PreviousIcon } from "./icons";
 import { useMediaSession } from "./mediaSession";
 import styles from "./PlayerBar.module.css";
 import {
 	audioElement,
 	closePlayer,
+	episodeAt,
 	type FilePlaying,
 	kept,
 	type Playing,
+	playEpisode,
 } from "./player";
 import {
 	clearPosition,
@@ -69,6 +71,8 @@ export type Controls = {
 	onToggle: () => void;
 	back: Step;
 	forward: Step;
+	/** Play all's previous and next episodes, around back and forward. */
+	episodes?: { previous: Step; next: Step };
 	/** Where it is, as a slider: the time. An unknown length disables it. */
 	position:
 		| {
@@ -100,6 +104,7 @@ export function Bar({
 	onToggle,
 	back,
 	forward,
+	episodes,
 	position,
 	problem,
 	file,
@@ -129,6 +134,7 @@ export function Bar({
 					icon={paused ? <PlayIcon /> : <PauseBarsIcon />}
 					onPress={onToggle}
 				/>
+				{episodes && <IconButton {...episodes.previous} />}
 				<IconButton {...back} />
 				{"label" in position ? (
 					<span className={styles.count}>
@@ -162,6 +168,7 @@ export function Bar({
 					</>
 				)}
 				<IconButton {...forward} />
+				{episodes && <IconButton {...episodes.next} />}
 				<Speed rate={rate} onChange={storeRate} />
 			</div>
 			<div className={styles.close}>
@@ -260,6 +267,9 @@ function useFileControls(playing: FilePlaying): Controls {
 		else audio.pause();
 	};
 
+	const previous = episodeAt(-1);
+	const next = episodeAt(1);
+	const queued = playing.kind === "digest" && (playing.queue?.length ?? 0) > 1;
 	useMediaSession(title, {
 		play: () => audio.play().catch(() => {}),
 		pause: () => audio.pause(),
@@ -268,6 +278,8 @@ function useFileControls(playing: FilePlaying): Controls {
 		seekforward: (details) =>
 			seek(audio.currentTime + (details.seekOffset ?? SKIP_SECONDS)),
 		seekto: (details) => seek(details.seekTime ?? 0),
+		...(previous && { previoustrack: () => playEpisode(-1) }),
+		...(next && { nexttrack: () => playEpisode(1) }),
 	});
 
 	const shown = Math.min(time, duration);
@@ -288,6 +300,22 @@ function useFileControls(playing: FilePlaying): Controls {
 			onPress: () => seek(audio.currentTime + SKIP_SECONDS),
 			isDisabled: duration === 0,
 		},
+		episodes: queued
+			? {
+					previous: {
+						label: t("player.previousEpisode"),
+						icon: <PreviousIcon />,
+						onPress: () => playEpisode(-1),
+						isDisabled: !previous,
+					},
+					next: {
+						label: t("player.nextEpisode"),
+						icon: <NextIcon />,
+						onPress: () => playEpisode(1),
+						isDisabled: !next,
+					},
+				}
+			: undefined,
 		position: {
 			value: shown,
 			max: duration,

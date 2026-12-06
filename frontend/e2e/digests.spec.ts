@@ -1202,3 +1202,56 @@ test("without a voice, the audio digest offers the setup link, not a button", as
 	await expect(audio.getByRole("button", { name: /audio/ })).toHaveCount(0);
 	expect(sent.starts).toBe(0);
 });
+
+test("a themed digest's episodes are created one by one or all at once", async ({
+	page,
+}) => {
+	await serve(page);
+	const themed: Digest = {
+		...DIGEST,
+		themes: [{ number: 1, name: "Budget", items: [11] }],
+		episodes: [
+			{ ...NO_AUDIO, number: 1, kind: "overview" },
+			{ ...NO_AUDIO, number: 2, kind: "theme", theme: 1 },
+			{ ...NO_AUDIO, number: 3, kind: "other" },
+		],
+	};
+	await page.route("/api/digests/5", (route) =>
+		route.fulfill({ json: themed }),
+	);
+	await page.route("/api/digests/5/audio/estimate", (route) =>
+		route.fulfill({ json: { seconds: 540, cost: 0.042 } }),
+	);
+	await page.route(
+		/\/api\/digests\/5\/episodes\/\d\/audio\/estimate$/,
+		(route) => route.fulfill({ json: { seconds: 180, cost: 0.014 } }),
+	);
+	await page.route("/api/digests/5/audio", (route) =>
+		route.fulfill({
+			status: 202,
+			json: themed.episodes.map((episode) => ({
+				...episode,
+				status: "queued",
+				progress: 0,
+			})),
+		}),
+	);
+	await page.goto("/digests/5");
+	const card = page.getByRole("region", { name: "Audio digest" });
+	await expect(card.getByText("Estimated 9 min, $0.04")).toBeVisible();
+	await expect(
+		card.getByRole("button", { name: "Create", exact: true }),
+	).toHaveCount(3);
+	await expect(card.getByText("Estimated 3 min, $0.01")).toHaveCount(3);
+	await expect(card.getByRole("heading", { level: 4 })).toHaveText([
+		"Overview",
+		"Budget",
+		"Other stories",
+	]);
+	await expectAccessibleInBothSchemes(page);
+
+	await card.getByRole("button", { name: "Create all" }).click();
+	await expect(card.getByText("Waiting to be made…")).toHaveCount(3);
+	await expect(card.getByRole("button", { name: "Create all" })).toHaveCount(0);
+	await expect(card.getByRole("button", { name: "Cancel" })).toHaveCount(3);
+});
