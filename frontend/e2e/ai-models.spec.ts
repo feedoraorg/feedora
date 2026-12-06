@@ -1089,3 +1089,43 @@ test("the usage table says when it can't load, with a retry", async ({
 		group.getByRole("table", { name: "November 2026" }),
 	).toContainText("Text generation1$0.50");
 });
+
+test("Translate on this device is off by default, remembered on this device", async ({
+	page,
+}) => {
+	await page.addInitScript(() => {
+		Object.assign(window, { Translator: {} });
+	});
+	const { changes, section } = await open(page);
+	const onDevice = section.getByRole("switch", {
+		name: "Translate on this device",
+	});
+	await expect(onDevice).not.toBeChecked();
+	await onDevice.press("Space");
+	await expect(onDevice).toBeChecked();
+	await onDevice.scrollIntoViewIfNeeded();
+	await expectAccessibleInBothSchemes(page, {
+		screenshot: "translate-on-device",
+	});
+	expect(
+		await page.evaluate(() =>
+			localStorage.getItem("feedora.translateOnDevice"),
+		),
+	).toBe("1");
+	expect(changes).toEqual([]);
+});
+
+test("Translate on this device shows only where the browser has a translator", async ({
+	page,
+}) => {
+	await page.addInitScript(() => {
+		Reflect.deleteProperty(window, "Translator");
+	});
+	const { section } = await open(page);
+	await expect(
+		section.getByRole("switch", { name: "Show the model" }),
+	).toBeVisible();
+	await expect(
+		section.getByRole("switch", { name: "Translate on this device" }),
+	).toHaveCount(0);
+});

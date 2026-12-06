@@ -52,12 +52,34 @@ export function TranslationLine({
 			</div>
 		);
 	}
+	const { device } = translate;
+	const stop = device && (
+		<>
+			{" · "}
+			{action(t("translation.stop"), translate.stopDevice)}
+		</>
+	);
+	if (device?.step === "downloading" && target) {
+		return (
+			<p role="status" className={styles.line}>
+				{t("translation.downloading", {
+					from: languageName(device.from, language),
+					to: languageName(target.tag, language),
+					percent: new Intl.NumberFormat(locale, { style: "percent" }).format(
+						device.loaded,
+					),
+				})}
+				{stop}
+			</p>
+		);
+	}
 	if (run?.status === "streaming" && target) {
 		return (
 			<p role="status" className={styles.line}>
 				{t("translation.writing", {
 					language: languageName(target.tag, language),
 				})}
+				{stop}
 			</p>
 		);
 	}

@@ -1,14 +1,21 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type {
 	ArticleTranslation,
+	DeviceTranslation,
 	Item,
 	OutputLanguage,
 } from "../../lib/apiTypes";
 import { useChatStream } from "../../lib/useChatStream";
 import { itemKey } from "../list/items";
 import type { SummarySize } from "../summary/useSummarize";
-import type { Part } from "./translation";
+import type { DeviceStep } from "./device";
+import {
+	hasDeviceTranslator,
+	type Part,
+	useDeviceTranslation,
+	withPart,
+} from "./translation";
 
 /** What is being translated: the language asked, none for the AI output
     language, and its tag as the reader shows it. */
@@ -21,56 +28,107 @@ export type Target = { language: OutputLanguage | null; tag: string };
     `asking` holds its size until `confirm` runs it or `cancel` drops it.
     A failed run hides no stored translation, and choosing one ends it.
     `chosen` is the translation shown: a tag, `null` for the original, or
-    undefined for the newest. */
-export function useTranslate(id: number) {
+    undefined for the newest.
+
+    With Translate on this device, the browser's own translator goes first
+    (`device`: its step) and the server checks and stores what it wrote;
+    the provider translates when it can't. `run` streams meanwhile, so the
+    reader shows the runs as they come. `lang` is the article's language. */
+export function useTranslate(id: number, lang: string | null) {
 	const queryClient = useQueryClient();
 	const stream = useChatStream();
 	const [parts, setParts] = useState<Part[]>([]);
 	const [target, setTarget] = useState<Target | null>(null);
 	const [asking, setAsking] = useState<SummarySize | null>(null);
 	const [chosen, setChosen] = useState<string | null | undefined>();
+	const [device, setDevice] = useState<DeviceStep | null>(null);
+	const onDevice = useRef<AbortController | null>(null);
+	const [isOnDevice] = useDeviceTranslation();
 	const { start: startStream, clear, isStreaming } = stream;
+	// Leaving the article ends a translation on the device too.
+	useEffect(() => () => onDevice.current?.abort(), []);
 
 	const run = useCallback(
 		(next: Target, confirmed: boolean) => {
-			if (isStreaming) return;
+			if (isStreaming || onDevice.current) return;
 			setTarget(next);
 			setAsking(null);
 			setParts([]);
-			startStream(`/api/items/${id}/translation`, {
-				body: {
-					...(next.language && { language: next.language }),
-					...(confirmed && { confirmed }),
-				},
-				onConfirm: (data) => setAsking(data as SummarySize),
-				onPart: (data) => setParts((shown) => [...shown, data as Part]),
-				onDone: (data) => {
-					const { translation } = data as { translation: ArticleTranslation };
-					queryClient.setQueryData<Item>(
-						itemKey(id),
-						(item) =>
-							item && {
-								...item,
-								translations: [
-									translation,
-									...item.translations.filter(
-										(each) => each.lang !== translation.lang,
-									),
-								],
-							},
-					);
-					setChosen(translation.lang);
-				},
-				onEnd: () => setParts([]),
-			});
+			const send = (made: DeviceTranslation | null) =>
+				startStream(`/api/items/${id}/translation`, {
+					body: {
+						...(next.language && { language: next.language }),
+						...(confirmed && { confirmed }),
+						...(made && { device: made }),
+					},
+					onConfirm: (data) => setAsking(data as SummarySize),
+					onPart: (data) => setParts((shown) => withPart(shown, data as Part)),
+					onDone: (data) => {
+						const { translation } = data as { translation: ArticleTranslation };
+						queryClient.setQueryData<Item>(
+							itemKey(id),
+							(item) =>
+								item && {
+									...item,
+									translations: [
+										translation,
+										...item.translations.filter(
+											(each) => each.lang !== translation.lang,
+										),
+									],
+								},
+						);
+						setChosen(translation.lang);
+					},
+					onEnd: () => setParts([]),
+				});
+			if (confirmed || !isOnDevice || !hasDeviceTranslator()) {
+				send(null);
+				return;
+			}
+			const controller = new AbortController();
+			onDevice.current = controller;
+			setDevice({ step: "translating" });
+			// Nothing of it shows once stopped, whenever the browser lets go.
+			const live =
+				<T>(then: (value: T) => void) =>
+				(value: T) => {
+					if (!controller.signal.aborted) then(value);
+				};
+			import("./device")
+				.then(({ translateOnDevice }) =>
+					translateOnDevice({
+						id,
+						lang,
+						target: next.tag,
+						signal: controller.signal,
+						onStep: live(setDevice),
+						onPart: live((part) => setParts((shown) => withPart(shown, part))),
+					}),
+				)
+				.then(
+					live((made) => {
+						onDevice.current = null;
+						setDevice(null);
+						send(made);
+					}),
+					() => {},
+				);
 		},
-		[id, queryClient, startStream, isStreaming],
+		[id, lang, queryClient, startStream, isStreaming, isOnDevice],
 	);
 	const start = useCallback((next: Target) => run(next, false), [run]);
 	const confirm = useCallback(() => {
 		if (target) run(target, true);
 	}, [run, target]);
 	const cancel = useCallback(() => setAsking(null), []);
+	// Stop, or leaving the article: what the device wrote goes away.
+	const stopDevice = useCallback(() => {
+		onDevice.current?.abort();
+		onDevice.current = null;
+		setDevice(null);
+		setParts([]);
+	}, []);
 	// Choosing what to show ends a failure's message.
 	const choose = useCallback(
 		(next: string | null | undefined) => {
@@ -81,7 +139,10 @@ export function useTranslate(id: number) {
 	);
 
 	return {
-		run: stream.run,
+		// The device's work shows as the stream's, the runs as they come.
+		run: device ? ({ status: "streaming", text: "" } as const) : stream.run,
+		device,
+		stopDevice,
 		parts,
 		target,
 		asking,

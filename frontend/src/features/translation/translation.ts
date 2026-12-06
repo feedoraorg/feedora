@@ -1,4 +1,5 @@
 import type { ArticleTranslation, Item } from "../../lib/apiTypes";
+import { useStoredChoice } from "../list/filter";
 
 /** A run of a translation as the server stored it (`part` events). */
 export type Part = { index: number; text: string; title?: string };
@@ -68,4 +69,31 @@ export function rememberLanguage(tag: string): void {
 	} catch {
 		// Not remembered, as in a private window.
 	}
+}
+
+/** `parts` with `part` in its place by index: a run written again (the
+    server's, after the device's) replaces the one shown. */
+export function withPart(parts: Part[], part: Part): Part[] {
+	return [...parts.filter((each) => each.index !== part.index), part].sort(
+		(a, b) => a.index - b.index,
+	);
+}
+
+/** Whether this browser has a built-in translator (the Translator API),
+    whatever the platform. */
+export function hasDeviceTranslator(): boolean {
+	return "Translator" in self;
+}
+
+const ON_DEVICE_KEY = "feedora.translateOnDevice";
+
+/** Translate on this device: off unless chosen, on this device. */
+export function useDeviceTranslation() {
+	return useStoredChoice(ON_DEVICE_KEY, "1", () => {
+		try {
+			return localStorage.getItem(ON_DEVICE_KEY) !== null;
+		} catch {
+			return false;
+		}
+	});
 }

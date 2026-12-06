@@ -315,3 +315,112 @@ test("a translation without a Text generation model links to the settings, with 
 	await expect(alert.getByRole("link", { name: "AI models" })).toBeVisible();
 	await expect(alert.getByRole("button", { name: "Retry" })).toHaveCount(0);
 });
+
+/** A built-in translator that writes "fr:" before each text, whose model
+    downloads until `window.finishDownload()` is called. */
+async function fakeTranslator(page: Page) {
+	await page.addInitScript(() => {
+		localStorage.setItem("feedora.translateOnDevice", "1");
+		let finish = () => {};
+		const downloaded = new Promise<void>((resolve) => {
+			finish = resolve;
+		});
+		Object.assign(window, {
+			finishDownload: () => finish(),
+			Translator: {
+				availability: async () => "downloadable",
+				create: async ({
+					monitor,
+				}: {
+					monitor: (m: {
+						addEventListener: (
+							type: string,
+							listener: (event: { loaded: number }) => void,
+						) => void;
+					}) => void;
+				}) => {
+					let progress = (_: { loaded: number }) => {};
+					monitor({
+						addEventListener: (_, listener) => {
+							progress = listener;
+						},
+					});
+					progress({ loaded: 0.42 });
+					await downloaded;
+					progress({ loaded: 1 });
+					return {
+						inputQuota: 10_000,
+						measureInputUsage: async (text: string) => text.length,
+						translate: async (text: string) => `fr:${text}`,
+						destroy: () => {},
+					};
+				},
+			},
+		});
+	});
+}
+
+test("Translate on this device downloads the pair, then the server stores what the device wrote", async ({
+	page,
+}) => {
+	await fakeTranslator(page);
+	const runs = {
+		title: ITEM.title,
+		text_hash: "abc",
+		runs: [
+			{
+				text: "Der Kernel verbraucht im Ruhezustand weniger Energie.",
+				translated: true,
+			},
+			{ text: "\n```\nsleep()\n```\n", translated: false },
+			{ text: "Ein neuer Treiber kommt hinzu.", translated: true },
+		],
+	};
+	const bodies = await serve(page, ITEM, stream());
+	await page.route(`/api/items/${ITEM.id}/translation/runs`, (route) =>
+		route.fulfill({ json: runs }),
+	);
+	await page.goto("/item/1");
+	const article = reader(page);
+	await expect(article.getByText(/weniger Energie/)).toBeVisible();
+
+	await menu(page, "Translate to French");
+	await expect(
+		article.getByText(
+			"Downloading the German to French translation model… 42%",
+		),
+	).toBeVisible();
+	await expectAccessibleInBothSchemes(page, { screenshot: "device-download" });
+	await page.evaluate(() =>
+		(window as unknown as { finishDownload: () => void }).finishDownload(),
+	);
+	const title = article.getByRole("heading", { level: 2 });
+	await expect(title).toHaveText(TRANSLATION.title);
+	expect(bodies).toEqual([
+		{
+			device: {
+				text_hash: "abc",
+				title: `fr:${ITEM.title}`,
+				runs: [
+					"fr:Der Kernel verbraucht im Ruhezustand weniger Energie.",
+					null,
+					"fr:Ein neuer Treiber kommt hinzu.",
+				],
+			},
+		},
+	]);
+});
+
+test("Stop during the download ends the translation and sends nothing", async ({
+	page,
+}) => {
+	await fakeTranslator(page);
+	const bodies = await serve(page, ITEM, stream());
+	await page.goto("/item/1");
+	const article = reader(page);
+	await menu(page, "Translate to French");
+	await article.getByRole("button", { name: "Stop" }).click();
+	await expect(article.getByText(/Downloading the/)).toHaveCount(0);
+	await expect(article.getByText(/weniger Energie/)).toBeVisible();
+	expect(bodies).toEqual([]);
+});

@@ -8,6 +8,10 @@ import { Group, Row } from "../settings/Rows";
 import { SUMMARIES_PER_DAY, type SummariesPerDay } from "../settings/sections";
 import { useModelShown } from "../summary/SummaryCard";
 import { detailLabel, SUMMARY_DETAILS } from "../summary/summary";
+import {
+	hasDeviceTranslator,
+	useDeviceTranslation,
+} from "../translation/translation";
 import { ModelSettingGroup, useModelSettings } from "./ModelSettingGroup";
 import { choiceOf } from "./OutputLanguageRow";
 import { outputLanguageOptions } from "./outputLanguage";
@@ -29,6 +33,7 @@ export function ModelsSection({
 	const { settings: stored, save } = useModelSettings(onSaved);
 	const providers = useProviders().data;
 	const [isModelShown, setModelShown] = useModelShown();
+	const [isOnDevice, setOnDevice] = useDeviceTranslation();
 	const { locale } = useLocale();
 	const output = settings.ai_output_language;
 	const writtenIn =
@@ -127,6 +132,17 @@ export function ModelsSection({
 						/>
 					)}
 				</Row>
+				{hasDeviceTranslator() && (
+					<Row label={t("models.onDevice")} help={t("models.onDeviceHelp")}>
+						{(labels) => (
+							<Switch
+								{...labels}
+								isSelected={isOnDevice}
+								onChange={setOnDevice}
+							/>
+						)}
+					</Row>
+				)}
 				<Row label={t("models.showModel")} help={t("models.showModelHelp")}>
 					{(labels) => (
 						<Switch

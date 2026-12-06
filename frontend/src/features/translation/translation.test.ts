@@ -5,6 +5,7 @@ import {
 	isOwn,
 	offersTranslation,
 	shownTranslation,
+	withPart,
 	writtenSoFar,
 } from "./translation";
 
@@ -54,4 +55,21 @@ test("an article's own language is its primary one", () => {
 	expect(isOwn("pt-BR", "pt")).toBe(true);
 	expect(isOwn("de", "fr")).toBe(false);
 	expect(isOwn("de", null)).toBe(false);
+});
+
+test("a run written again replaces the one shown, in order", () => {
+	const shown = [
+		{ index: 0, text: "a" },
+		{ index: 2, text: "c" },
+	];
+	expect(withPart(shown, { index: 1, text: "b" })).toEqual([
+		{ index: 0, text: "a" },
+		{ index: 1, text: "b" },
+		{ index: 2, text: "c" },
+	]);
+	expect(withPart(shown, { index: 0, text: "A", title: "T" })[0]).toEqual({
+		index: 0,
+		text: "A",
+		title: "T",
+	});
 });

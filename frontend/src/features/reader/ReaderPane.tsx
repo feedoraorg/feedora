@@ -280,7 +280,7 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 	const { locale } = useLocale();
 	const isPhone = useMediaQuery(PHONE);
 	const query = useItem(id, { untilExtracted: true });
-	const translate = useTranslate(id);
+	const translate = useTranslate(id, query.data?.lang ?? null);
 	const [isPickingLanguage, setPickingLanguage] = useState(false);
 	// The article as shown: its translation, or the one being written, in
 	// place of its title, text and language (product §6, Translation).
