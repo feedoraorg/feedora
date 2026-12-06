@@ -30,15 +30,20 @@ const DIGEST: Digest = {
 	stories: [],
 	audio_seconds: null,
 	unread: 0,
-	audio: {
-		status: "ready",
-		progress: null,
-		error: null,
-		script: "Bonjour.",
-		file: true,
-		seconds: 40,
-		created_at: "2026-11-20T09:00:00Z",
-	},
+	episodes: [
+		{
+			number: 1,
+			kind: "whole",
+			theme: null,
+			status: "ready",
+			progress: null,
+			error: null,
+			script: "Bonjour.",
+			file: true,
+			seconds: 40,
+			created_at: "2026-11-20T09:00:00Z",
+		},
+	],
 };
 
 async function serve(page: Page) {
@@ -46,7 +51,7 @@ async function serve(page: Page) {
 	await page.route("/api/digests/5", (route) =>
 		route.fulfill({ json: DIGEST }),
 	);
-	await page.route("/api/digests/5/audio", serveMp3);
+	await page.route("/api/digests/5/episodes/1/audio", serveMp3);
 }
 
 /** Listen's paragraph in the player bar: "Paragraph N of M". */

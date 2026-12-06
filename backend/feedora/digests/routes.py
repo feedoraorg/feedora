@@ -21,8 +21,8 @@ from feedora.ai.output_ratios import expected, learn
 from feedora.ai.price_factors import factor, learn_factor
 from feedora.ai.summaries import Confirm, ask, asks, sized
 from feedora.ai.tasks import DIGEST_SECTIONS, DIGEST_STORIES, DigestStory, Language
-from feedora.audio.job import remove_audio
-from feedora.audio.routes import AUDIO_COLUMNS, DigestAudio, digest_audio
+from feedora.audio.files import remove_audio
+from feedora.audio.routes import Episode, episodes
 from feedora.auth.sessions import Session, require_session
 from feedora.core.db import db_time, transaction
 from feedora.core.problems import Problem
@@ -122,7 +122,7 @@ class DigestRow(BaseModel):
     # Of those, the visible ones still unread, which Mark these as read marks;
     # the list shows a digest with some as unread.
     unread: int
-    # The length of its audio file; null without one.
+    # The length of its episodes' audio files; null without any.
     audio_seconds: float | None
 
 
@@ -144,7 +144,8 @@ class Digest(DigestRow):
     deep: bool
     # The visible ones as list rows, in its order: each story's footer.
     stories: list[ItemRow]
-    audio: DigestAudio
+    # Its audio digest's episodes, in order.
+    episodes: list[Episode]
 
 
 class DigestDone(BaseModel):
@@ -474,6 +475,11 @@ def _store(
         )
         if digest.grouping.deep:
             db.execute("UPDATE digests SET deep = 1 WHERE id = ?", (digest_id,))
+        db.execute(
+            "INSERT INTO digest_episodes (digest_id, number, kind)"
+            " VALUES (?, 1, 'whole')",
+            (digest_id,),
+        )
         covered = {
             item_id
             for (item_id,) in db.execute(
@@ -553,7 +559,8 @@ _COLUMNS = (
     " d.model, d.created_at,"
     " (SELECT count(*) FROM digest_items WHERE digest_id = d.id),"
     f" (SELECT count(*){_UNREAD}),"
-    " CASE WHEN d.audio_file IS NOT NULL THEN d.audio_seconds END"
+    " (SELECT sum(seconds) FROM digest_episodes"
+    " WHERE digest_id = d.id AND audio_file IS NOT NULL)"
 )
 _COLUMN_COUNT = 10
 
@@ -585,7 +592,7 @@ def _row(row: tuple) -> DigestRow:
 
 def _digest(db: sqlite3.Connection, user_id: int, digest_id: int) -> Digest:
     row = db.execute(
-        f"SELECT {_COLUMNS}, {AUDIO_COLUMNS}, d.text, d.deep FROM digests d"
+        f"SELECT {_COLUMNS}, d.text, d.deep FROM digests d"
         " WHERE d.id = ? AND d.user_id = ?",
         (digest_id, user_id),
     ).fetchone()
@@ -620,7 +627,7 @@ def _digest(db: sqlite3.Connection, user_id: int, digest_id: int) -> Digest:
     sources, others = sources_of(db, ids), story_others_of(db, ids)
     return Digest(
         **_row(row[:_COLUMN_COUNT]).model_dump(),
-        audio=digest_audio(row[_COLUMN_COUNT:-2]),
+        episodes=episodes(db, digest_id),
         text=row[-2],
         items=[item_id for item_id, _ in placed],
         themes=themes,

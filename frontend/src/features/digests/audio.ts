@@ -9,12 +9,12 @@ import { digestKey } from "./digests";
 /** How often a digest whose audio is being made is read again. */
 export const AUDIO_POLL_MS = 2000;
 
-export function useAudioEstimate(id: number, enabled: boolean) {
+export function useAudioEstimate(id: number, number: number, enabled: boolean) {
 	return useQuery({
-		queryKey: [...digestKey(id), "audio-estimate"],
+		queryKey: [...digestKey(id), "audio-estimate", number],
 		queryFn: ({ signal }) =>
-			api("get", "/api/digests/{digest_id}/audio/estimate", {
-				path: { digest_id: id },
+			api("get", "/api/digests/{digest_id}/episodes/{number}/audio/estimate", {
+				path: { digest_id: id, number },
 				signal,
 			}),
 		enabled,
@@ -32,8 +32,9 @@ export function minutesLabel(seconds: number): string {
 const watches = new Map<number, number>();
 let generation = 0;
 
-/** Reads digest `id` again until its audio is no longer being made, also
-    after its page is left, then says in a toast whether it is ready. A call
+/** Reads digest `id` again until none of its episodes is being made or
+    waits for it, also after its page is left, then says in a toast whether
+    the last one made is ready. A call
     for a digest already watched starts over, so an answer read before a new
     start can't end the new watch. */
 export function watchAudio(queryClient: QueryClient, id: number): void {
@@ -64,12 +65,16 @@ export function watchAudio(queryClient: QueryClient, id: number): void {
 		}
 		if (!isCurrent()) return;
 		queryClient.setQueryData(digestKey(id), digest);
-		const { status } = digest.audio;
-		if (status === "making") {
+		const pending = digest.episodes.some(
+			(episode) => episode.status === "making" || episode.status === "queued",
+		);
+		if (pending) {
 			setTimeout(check, AUDIO_POLL_MS);
 			return;
 		}
 		watches.delete(id);
+		const last = digest.episodes.findLast((episode) => episode.status !== null);
+		const status = last?.status;
 		if (status !== "ready" && status !== "failed") return;
 		showToast(
 			t(status === "ready" ? "digests.audio.ready" : "digests.audio.failed"),

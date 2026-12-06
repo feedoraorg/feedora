@@ -17,16 +17,17 @@ export function toSpeed(rate: number): number {
 
 const RATE_KEY = "feedora.player.rate";
 
-/** Where a position is kept: a digest's by its id, an episode's by its
-    file's address. */
+/** Where a position is kept: an audio digest's part by its id and number
+    (part 1 under the id alone, as a digest's one file was), an episode's by
+    its file's address. */
 export type Kept =
-	| { kind: "digest"; id: number }
+	| { kind: "digest"; id: number; part: number }
 	| { kind: "episode"; url: string };
 
 function positionKey(kept: Kept) {
-	return kept.kind === "digest"
-		? `feedora.player.digest.${kept.id}`
-		: `feedora.player.episode.${kept.url}`;
+	if (kept.kind === "episode") return `feedora.player.episode.${kept.url}`;
+	const part = kept.part === 1 ? "" : `.${kept.part}`;
+	return `feedora.player.digest.${kept.id}${part}`;
 }
 
 export function readPosition(kept: Kept): number {

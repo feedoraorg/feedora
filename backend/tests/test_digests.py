@@ -718,8 +718,8 @@ def test_rows_count_unread_and_the_digest_gives_its_articles_as_rows(
         set_state(db, ids["c"], read_at=NOW)
         hide(db, ids["d"])
         db.execute(
-            "UPDATE digests SET audio_file = 'x.mp3', audio_seconds = 61.5"
-            " WHERE id = ?",
+            "UPDATE digest_episodes SET audio_file = 'x.mp3', seconds = 61.5"
+            " WHERE digest_id = ?",
             (digest_id,),
         )
         listed = await get(app, asgi_get, headers, "/api/digests")
@@ -730,6 +730,8 @@ def test_rows_count_unread_and_the_digest_gives_its_articles_as_rows(
     # b unread; c read; d hidden counts no more.
     assert (listed[0]["unread"], listed[0]["audio_seconds"]) == (1, 61.5)
     assert (one["unread"], one["audio_seconds"]) == (1, 61.5)
+    # A digest without themes has one episode, the whole digest.
+    assert [(e["number"], e["kind"]) for e in one["episodes"]] == [(1, "whole")]
     # The visible ones, in its order, as list rows: their sources and story.
     assert one["items"] == [ids["c"], ids["b"], ids["d"]]
     rows = one["stories"]

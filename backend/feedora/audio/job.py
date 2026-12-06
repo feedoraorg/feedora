@@ -1,15 +1,15 @@
-"""The `audio` loop (architecture §12): makes the audio digests asked for,
-one at a time, oldest first.
+"""The `audio` loop (architecture §12): makes the audio digests' episodes
+asked for, one at a time, in their digests' and their own order.
 
-A digest asked for has `audio_status = 'making'` and a new `audio_job` token,
-which the job checks at each step. Its job writes the narration script on the
-text model and stores it at once, unless the digest has one from before, then
-speaks it segment by segment on the Speech model, saving `audio_progress` (the
-share of the calls done, the script one of them) after each call. Cancel sets
-the status to 'cancelled', which the job sees after its current call. A failed
-or cancelled job keeps no file but keeps the script, so the transcript stays
-and starting again, or Re-create audio, speaks it without a new script call;
-each call made is in the usage. The MP3 is written whole, then the digest is
+An episode asked for has `status = 'making'` and a new `job` token, which the
+job checks at each step. Its job writes the narration script on the text
+model and stores it at once, unless the episode has one from before, then
+speaks it segment by segment on the Speech model, saving `progress` (the share
+of the calls done, the script one of them) after each call. Cancel sets the
+status to 'cancelled', which the job sees after its current call. A failed or
+cancelled job keeps no file but keeps the script, so the transcript stays and
+starting again, or Re-create audio, speaks it without a new script call; each
+call made is in the usage. The MP3 is written whole, then the episode is
 marked ready with its voice and length.
 
 A speech call refused for a rate limit, or failing on the provider's side, is
@@ -26,7 +26,6 @@ import sqlite3
 import time
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from pathlib import Path
 
 from starlette.datastructures import State
 
@@ -36,9 +35,10 @@ from feedora.ai.language import output_language
 from feedora.ai.models import read_target
 from feedora.ai.output_ratios import learn
 from feedora.ai.price_factors import learn_factor
-from feedora.ai.speech import AUDIO_DIR_NAME, store_whole
+from feedora.ai.speech import store_whole
 from feedora.ai.tasks import SCRIPT_SECTIONS, Detail, Language, spoken_words
-from feedora.audio.formats import SUFFIXES, join, seconds, suffix
+from feedora.audio.files import audio_dir, audio_path
+from feedora.audio.formats import join, seconds, suffix
 from feedora.audio.lengths import learn_length
 from feedora.audio.mp3 import segments
 from feedora.audio.pace import learn_pace
@@ -64,22 +64,6 @@ _sleep = asyncio.sleep
 _now = time.monotonic
 
 
-def audio_dir(data_dir: Path) -> Path:
-    """The audio digests' folder; the Speech previews are in a folder of it."""
-    return data_dir / AUDIO_DIR_NAME
-
-
-def audio_path(data_dir: Path, digest_id: int, kind: str = ".mp3") -> Path:
-    """A digest's audio file: an MP3, or (`kind` `.wav`) a WAV."""
-    return audio_dir(data_dir) / f"{digest_id}{kind}"
-
-
-def remove_audio(data_dir: Path, digest_id: int) -> None:
-    """Deletes a digest's audio file, whichever format it is in."""
-    for kind in SUFFIXES:
-        audio_path(data_dir, digest_id, kind).unlink(missing_ok=True)
-
-
 def no_voice() -> Problem:
     return Problem(409, "speech_no_voice", "Choose a voice for Speech first.")
 
@@ -87,6 +71,7 @@ def no_voice() -> Problem:
 @dataclass(frozen=True)
 class _Asked:
     digest_id: int
+    number: int
     job: int
     user_id: int
     lang: str
@@ -116,8 +101,10 @@ class AudioLoop:
         folder = audio_dir(self._state.config.data_dir)
         remove_old_audio(db, folder, datetime.now(UTC), audio_keep_days(db))
         rows = self._db.execute(
-            "SELECT id, audio_job, user_id, lang, text, detail, script FROM digests"
-            " WHERE audio_status = 'making' ORDER BY id"
+            "SELECT e.digest_id, e.number, e.job, d.user_id, d.lang, d.text,"
+            " d.detail, e.script FROM digest_episodes e"
+            " JOIN digests d ON d.id = e.digest_id"
+            " WHERE e.status = 'making' ORDER BY e.digest_id, e.number"
         ).fetchall()
         if not rows:
             return Pass()
@@ -160,21 +147,24 @@ class AudioLoop:
             raise ProviderError(
                 "ai_bad_response", "Its segments came back in different formats."
             ) from None
-        path = audio_path(state.config.data_dir, asked.digest_id, suffix(data))
+        path = audio_path(
+            state.config.data_dir, asked.digest_id, asked.number, suffix(data)
+        )
         await asyncio.to_thread(store_whole, path, data)
         length = seconds(data)
         with transaction(db):
             stored = db.execute(
-                "UPDATE digests SET audio_status = 'ready', audio_progress = 1,"
-                " audio_error = NULL, voice = ?, audio_file = ?,"
-                " audio_seconds = ?, audio_created_at = ?"
-                " WHERE id = ? AND audio_job = ? AND audio_status = 'making'",
+                "UPDATE digest_episodes SET status = 'ready', progress = 1,"
+                " error = NULL, voice = ?, audio_file = ?, seconds = ?,"
+                " created_at = ?"
+                f" WHERE {_THIS_JOB} AND status = 'making'",
                 (
                     voice,
                     path.name,
                     length,
                     db_time(datetime.now(UTC)),
                     asked.digest_id,
+                    asked.number,
                     asked.job,
                 ),
             ).rowcount
@@ -241,9 +231,8 @@ class AudioLoop:
     def _check(self, asked: _Asked) -> None:
         """Raises `_Stopped` once it was cancelled, started again or deleted."""
         if not self._db.execute(
-            "SELECT 1 FROM digests"
-            " WHERE id = ? AND audio_job = ? AND audio_status = 'making'",
-            (asked.digest_id, asked.job),
+            f"SELECT 1 FROM digest_episodes WHERE {_THIS_JOB} AND status = 'making'",
+            (asked.digest_id, asked.number, asked.job),
         ).fetchone():
             raise _Stopped
 
@@ -254,13 +243,13 @@ class AudioLoop:
         with transaction(self._db):
             if script is not None:
                 self._db.execute(
-                    "UPDATE digests SET script = ? WHERE id = ? AND audio_job = ?",
-                    (script, asked.digest_id, asked.job),
+                    f"UPDATE digest_episodes SET script = ? WHERE {_THIS_JOB}",
+                    (script, asked.digest_id, asked.number, asked.job),
                 )
             saved = self._db.execute(
-                "UPDATE digests SET audio_progress = ?"
-                " WHERE id = ? AND audio_job = ? AND audio_status = 'making'",
-                (share, asked.digest_id, asked.job),
+                "UPDATE digest_episodes SET progress = ?"
+                f" WHERE {_THIS_JOB} AND status = 'making'",
+                (share, asked.digest_id, asked.number, asked.job),
             ).rowcount
         if not saved:
             raise _Stopped
@@ -268,11 +257,26 @@ class AudioLoop:
     def _failed(self, asked: _Asked, error: Problem) -> None:
         log.warning(
             "Audio digest failed",
-            extra={"fields": {"digest": asked.digest_id, "code": error.code}},
+            extra={
+                "fields": {
+                    "digest": asked.digest_id,
+                    "episode": asked.number,
+                    "code": error.code,
+                }
+            },
         )
         with transaction(self._db):
             self._db.execute(
-                "UPDATE digests SET audio_status = 'failed', audio_error = ?"
-                " WHERE id = ? AND audio_job = ? AND audio_status = 'making'",
-                (json.dumps(error.fields()), asked.digest_id, asked.job),
+                "UPDATE digest_episodes SET status = 'failed', error = ?"
+                f" WHERE {_THIS_JOB} AND status = 'making'",
+                (
+                    json.dumps(error.fields()),
+                    asked.digest_id,
+                    asked.number,
+                    asked.job,
+                ),
             )
+
+
+_THIS_JOB = "digest_id = ? AND number = ? AND job = ?"
+"""An episode, while its job is the one asked for."""

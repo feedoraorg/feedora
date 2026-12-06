@@ -1,9 +1,9 @@
-"""Keep audio files (architecture §12): an audio digest's file (MP3 or WAV) is
-deleted once older than the setting, its script kept as the transcript, with Re-create
-audio. The daily housekeeping applies it, and so does the audio loop when the
-setting changes, so a lower setting deletes at once. Files no digest names,
-left by a crash mid-job or a deleted digest, go too, and so do the `.part`
-files a crash left mid-write."""
+"""Keep audio files (architecture §12): an audio digest episode's file (MP3 or
+WAV) is deleted once older than the setting, its script kept as the
+transcript, with Re-create audio. The daily housekeeping applies it, and so
+does the audio loop when the setting changes, so a lower setting deletes at
+once. Files no episode names, left by a crash mid-job or a deleted digest, go
+too, and so do the `.part` files a crash left mid-write."""
 
 import sqlite3
 from datetime import UTC, datetime, timedelta
@@ -13,6 +13,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, BeforeValidator
 
+from feedora.audio.files import episode_files
 from feedora.audio.formats import SUFFIXES
 from feedora.auth.sessions import require_session
 from feedora.core.db import db_time, transaction
@@ -23,7 +24,7 @@ router = APIRouter(dependencies=[Depends(require_session)])
 # Longer than any write takes, so a file being written now stays.
 _PART_AGE = timedelta(hours=1)
 
-_OLD = "audio_file IS NOT NULL AND audio_created_at < ?"
+_OLD = "audio_file IS NOT NULL AND created_at < ?"
 
 
 class AudioRemoval(BaseModel):
@@ -40,23 +41,24 @@ def remove_old_audio(
     db: sqlite3.Connection, audio_dir: Path, now: datetime, days: int
 ) -> int:
     """Delete the audio files older than `days` (none for 0, Forever), those no
-    digest names and old `.part` files, on the writer; how many digests lost
+    episode names and old `.part` files, on the writer; how many episodes lost
     theirs."""
     removed = 0
     if days:
         with transaction(db):
             removed = db.execute(
-                f"UPDATE digests SET audio_file = NULL WHERE {_OLD}",
+                f"UPDATE digest_episodes SET audio_file = NULL WHERE {_OLD}",
                 (_cutoff(now, days),),
             ).rowcount
-    # The digests' files, and those a job is making, which it names once whole.
+    # The episodes' files, and those a job is making, which it names once
+    # whole.
     kept = set()
-    for digest_id, name, status in db.execute(
-        "SELECT id, audio_file, audio_status FROM digests"
-        " WHERE audio_file IS NOT NULL OR audio_status = 'making'"
+    for digest_id, number, name, status in db.execute(
+        "SELECT digest_id, number, audio_file, status FROM digest_episodes"
+        " WHERE audio_file IS NOT NULL OR status = 'making'"
     ):
         if status == "making":
-            kept.update(f"{digest_id}{kind}" for kind in SUFFIXES)
+            kept |= episode_files(digest_id, number)
         if name is not None:
             kept.add(name)
     if audio_dir.is_dir():
@@ -85,7 +87,7 @@ async def get_audio_removal(
     if not days:
         return AudioRemoval(files=0)
     [files] = request.app.state.db.reader.execute(
-        f"SELECT count(*) FROM digests WHERE {_OLD}",
+        f"SELECT count(*) FROM digest_episodes WHERE {_OLD}",
         (_cutoff(datetime.now(UTC), days),),
     ).fetchone()
     return AudioRemoval(files=files)

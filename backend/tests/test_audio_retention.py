@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 
 from test_audio import MP3, add_digest
 
-from feedora.audio.job import audio_dir, audio_path
+from feedora.audio.files import audio_dir, audio_path
 from feedora.audio.retention import remove_old_audio
 from feedora.core.db import db_time, transaction
 
@@ -17,16 +17,16 @@ def with_audio(db, folder, days_old, now=NOW):
     digest_id = add_digest(db)
     with transaction(db):
         db.execute(
-            "UPDATE digests SET audio_status = 'ready', script = 'Bonjour.',"
-            " audio_file = ?, audio_created_at = ? WHERE id = ?",
+            "UPDATE digest_episodes SET status = 'ready', script = 'Bonjour.',"
+            " audio_file = ?, created_at = ? WHERE digest_id = ?",
             (
-                f"{digest_id}.mp3",
+                f"{digest_id}-1.mp3",
                 db_time(now - timedelta(days=days_old)),
                 digest_id,
             ),
         )
     folder.mkdir(exist_ok=True)
-    (folder / f"{digest_id}.mp3").write_bytes(MP3)
+    (folder / f"{digest_id}-1.mp3").write_bytes(MP3)
     return digest_id
 
 
@@ -38,7 +38,8 @@ def test_old_mp3s_go_and_their_scripts_stay(run, app):
         removed = remove_old_audio(db, folder, NOW, 30)
         forever = remove_old_audio(db, folder, NOW, 0)
         rows = db.execute(
-            "SELECT id, audio_status, script, audio_file FROM digests ORDER BY id"
+            "SELECT digest_id, status, script, audio_file FROM digest_episodes"
+            " ORDER BY digest_id"
         ).fetchall()
         files = sorted(path.name for path in folder.glob("*.mp3"))
         return old, recent, removed, forever, rows, files
@@ -47,9 +48,9 @@ def test_old_mp3s_go_and_their_scripts_stay(run, app):
     assert (removed, forever) == (1, 0)
     assert rows == [
         (old, "ready", "Bonjour.", None),
-        (recent, "ready", "Bonjour.", f"{recent}.mp3"),
+        (recent, "ready", "Bonjour.", f"{recent}-1.mp3"),
     ]
-    assert files == [f"{recent}.mp3"]
+    assert files == [f"{recent}-1.mp3"]
 
 
 def test_stray_files_go_but_a_job_s_and_the_previews_stay(run, app):
@@ -59,10 +60,11 @@ def test_stray_files_go_but_a_job_s_and_the_previews_stay(run, app):
         making = add_digest(db)
         with transaction(db):
             db.execute(
-                "UPDATE digests SET audio_status = 'making' WHERE id = ?", (making,)
+                "UPDATE digest_episodes SET status = 'making' WHERE digest_id = ?",
+                (making,),
             )
         # Being written by its job, not named yet.
-        audio_path(app.state.config.data_dir, making).write_bytes(MP3)
+        audio_path(app.state.config.data_dir, making, 1).write_bytes(MP3)
         (folder / "999.mp3").write_bytes(MP3)
         (folder / "notes.mp3").write_bytes(MP3)
         previews = folder / "previews"
@@ -86,7 +88,7 @@ def test_stray_files_go_but_a_job_s_and_the_previews_stay(run, app):
         )
 
     files, preview, kept, making = run(body)
-    assert files == [*sorted([f"{kept}.mp3", f"{making}.mp3"]), "tmpnew.part"]
+    assert files == [*sorted([f"{kept}-1.mp3", f"{making}-1.mp3"]), "tmpnew.part"]
     assert preview
 
 
@@ -111,10 +113,14 @@ def test_the_count_and_a_lower_setting_delete_at_once(run, app, asgi_get):
             content=json.dumps({"audio_keep_days": 7}).encode(),
         )
         for _ in range(200):
-            if not audio_path(app.state.config.data_dir, old).exists():
+            if not audio_path(app.state.config.data_dir, old, 1).exists():
                 break
             await asyncio.sleep(0.01)
-        return counts, bad.status, audio_path(app.state.config.data_dir, old).exists()
+        return (
+            counts,
+            bad.status,
+            audio_path(app.state.config.data_dir, old, 1).exists(),
+        )
 
     counts, bad, still_there = run(body)
     # Forever, a week, a month, a year.
@@ -129,18 +135,20 @@ def test_a_wav_digest_s_file_stays_and_a_stray_wav_goes(run, app):
         kept = with_audio(db, folder, 1)
         with transaction(db):
             db.execute(
-                "UPDATE digests SET audio_file = ? WHERE id = ?", (f"{kept}.wav", kept)
+                "UPDATE digest_episodes SET audio_file = ? WHERE digest_id = ?",
+                (f"{kept}-1.wav", kept),
             )
-        (folder / f"{kept}.mp3").rename(folder / f"{kept}.wav")
+        (folder / f"{kept}-1.mp3").rename(folder / f"{kept}-1.wav")
         (folder / "999.wav").write_bytes(MP3)
         old = with_audio(db, folder, 40)
         with transaction(db):
             db.execute(
-                "UPDATE digests SET audio_file = ? WHERE id = ?", (f"{old}.wav", old)
+                "UPDATE digest_episodes SET audio_file = ? WHERE digest_id = ?",
+                (f"{old}-1.wav", old),
             )
-        (folder / f"{old}.mp3").rename(folder / f"{old}.wav")
+        (folder / f"{old}-1.mp3").rename(folder / f"{old}-1.wav")
         remove_old_audio(db, folder, NOW, 30)
         return kept, sorted(path.name for path in folder.iterdir() if path.is_file())
 
     kept, files = run(body)
-    assert files == [f"{kept}.wav"]
+    assert files == [f"{kept}-1.wav"]

@@ -798,7 +798,8 @@ function DigestView({
 			// Its audio is gone, and a new digest may take its id: its position
 			// mustn't carry over.
 			if (playing?.kind === "digest" && playing.id === id) closePlayer();
-			clearPosition({ kind: "digest", id });
+			for (const { number } of digest.data?.episodes ?? [])
+				clearPosition({ kind: "digest", id, part: number });
 			queryClient.removeQueries({ queryKey: digestKey(id) });
 			void queryClient.invalidateQueries({ queryKey: DIGESTS_KEY });
 			void queryClient.invalidateQueries({ queryKey: STATUS_KEY });

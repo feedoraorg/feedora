@@ -19,15 +19,20 @@ const DIGEST: Digest = {
 	stories: [],
 	audio_seconds: null,
 	unread: 0,
-	audio: {
-		status: "ready",
-		progress: null,
-		error: null,
-		script: "Bonjour, voici votre synthèse du jour.",
-		file: true,
-		seconds: 40,
-		created_at: "2026-11-20T09:00:00Z",
-	},
+	episodes: [
+		{
+			number: 1,
+			kind: "whole",
+			theme: null,
+			status: "ready",
+			progress: null,
+			error: null,
+			script: "Bonjour, voici votre synthèse du jour.",
+			file: true,
+			seconds: 40,
+			created_at: "2026-11-20T09:00:00Z",
+		},
+	],
 };
 
 const OTHER: Digest = {
@@ -46,7 +51,7 @@ async function serve(page: Page) {
 		await page.route(`/api/digests/${digest.id}`, (route) =>
 			route.fulfill({ json: digest }),
 		);
-		await page.route(`/api/digests/${digest.id}/audio`, serveMp3);
+		await page.route(`/api/digests/${digest.id}/episodes/1/audio`, serveMp3);
 	}
 	await page.route("/api/digests", (route) =>
 		route.fulfill({ json: [row(DIGEST), row(OTHER)] }),

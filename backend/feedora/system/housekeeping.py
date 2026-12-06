@@ -25,7 +25,7 @@ from zoneinfo import ZoneInfo
 
 from starlette.datastructures import State
 
-from feedora.audio.job import audio_dir
+from feedora.audio.files import audio_dir
 from feedora.audio.retention import remove_old_audio
 from feedora.auth.sessions import delete_expired_sessions
 from feedora.core.db import db_time

@@ -155,17 +155,7 @@ export type Digest = {
 	themes: DigestTheme[];
 	deep: boolean;
 	stories: ItemRow[];
-	audio: DigestAudio;
-};
-
-export type DigestAudio = {
-	status: "making" | "ready" | "failed" | "cancelled" | null;
-	progress: number | null;
-	error: AudioError | null;
-	script: string | null;
-	file: boolean;
-	seconds: number | null;
-	created_at: string | null;
+	episodes: Episode[];
 };
 
 export type DigestRequest = {
@@ -227,6 +217,19 @@ export type EmbeddingModel = {
 	folder: string | null;
 	license: string | null;
 	vectors: number;
+};
+
+export type Episode = {
+	number: number;
+	kind: "whole" | "overview" | "theme" | "other";
+	theme: number | null;
+	status: "queued" | "making" | "ready" | "failed" | "cancelled" | null;
+	progress: number | null;
+	error: AudioError | null;
+	script: string | null;
+	file: boolean;
+	seconds: number | null;
+	created_at: string | null;
 };
 
 export type Estimate = {
@@ -2100,20 +2103,22 @@ export interface paths {
 			response: MarkedItems;
 		};
 	};
-	"/api/digests/{digest_id}/audio/estimate": {
+	"/api/digests/{digest_id}/episodes/{number}/audio/estimate": {
 		get: {
 			path: {
 				digest_id: number;
+				number: number;
 			};
 			query: never;
 			body: never;
 			response: AudioEstimate;
 		};
 	};
-	"/api/digests/{digest_id}/audio": {
+	"/api/digests/{digest_id}/episodes/{number}/audio": {
 		get: {
 			path: {
 				digest_id: number;
+				number: number;
 			};
 			query: never;
 			body: never;
@@ -2122,16 +2127,18 @@ export interface paths {
 		post: {
 			path: {
 				digest_id: number;
+				number: number;
 			};
 			query: never;
 			body: never;
-			response: DigestAudio;
+			response: Episode;
 		};
 	};
-	"/api/digests/{digest_id}/audio/cancel": {
+	"/api/digests/{digest_id}/episodes/{number}/audio/cancel": {
 		post: {
 			path: {
 				digest_id: number;
+				number: number;
 			};
 			query: never;
 			body: never;

@@ -36,7 +36,10 @@ export type PlayerBarProps = { playing: Playing };
 export function PlayerBar({ playing }: PlayerBarProps) {
 	if (playing.kind === "listen")
 		return <ListenBar key={playing.key} playing={playing} />;
-	const key = playing.kind === "digest" ? `digest ${playing.id}` : playing.url;
+	const key =
+		playing.kind === "digest"
+			? `digest ${playing.id} ${playing.part}`
+			: playing.url;
 	return <FileBar key={key} playing={playing} />;
 }
 

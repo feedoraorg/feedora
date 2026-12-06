@@ -59,7 +59,8 @@ test("a stored speed tells whoever follows it, until it stops", () => {
 });
 
 test("a digest's and an episode's positions are kept apart, whole seconds", () => {
-	const digest = { kind: "digest", id: 7 } as const;
+	const digest = { kind: "digest", id: 7, part: 1 } as const;
+	const second = { kind: "digest", id: 7, part: 2 } as const;
 	const episode = {
 		kind: "episode",
 		url: "https://cdn.example.com/7",
@@ -72,6 +73,10 @@ test("a digest's and an episode's positions are kept apart, whole seconds", () =
 	);
 	expect(readPosition(digest)).toBe(61);
 	expect(readPosition(episode)).toBe(125);
+	// A digest's other parts each have their own.
+	storePosition(second, 30);
+	expect(stored.get("feedora.player.digest.7.2")).toBe("30");
+	expect(readPosition(digest)).toBe(61);
 
 	clearPosition(episode);
 	expect(readPosition(episode)).toBe(0);

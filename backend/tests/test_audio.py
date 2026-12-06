@@ -13,8 +13,8 @@ from feedora.ai.client import Client
 from feedora.ai.limits import ProviderLimits
 from feedora.ai.models import read_target
 from feedora.audio import job
+from feedora.audio.files import audio_path
 from feedora.audio.formats import join
-from feedora.audio.job import audio_path
 from feedora.audio.lengths import learn_length, written_share
 from feedora.audio.pace import learn_pace
 from feedora.auth.accounts import create_account
@@ -86,6 +86,11 @@ def add_digest(db, user_id=1, text=DIGEST):
             " VALUES (?, 'en', ?, 'gpt-4.1-mini', ?) RETURNING id",
             (user_id, text, db_time(datetime.now(UTC))),
         ).fetchone()
+        db.execute(
+            "INSERT INTO digest_episodes (digest_id, number, kind)"
+            " VALUES (?, 1, 'whole')",
+            (digest_id,),
+        )
     return digest_id
 
 
@@ -98,7 +103,7 @@ async def made(db, digest_id):
     """The digest's audio status once its job is done."""
     for _ in range(500):
         [status] = db.execute(
-            "SELECT audio_status FROM digests WHERE id = ?", (digest_id,)
+            "SELECT status FROM digest_episodes WHERE digest_id = ?", (digest_id,)
         ).fetchone()
         if status != "making":
             return status
@@ -117,11 +122,13 @@ def test_an_audio_digest_is_scripted_spoken_in_segments_and_served(app, run, asg
         set_up(app, provider)
         digest_id = add_digest(db)
         path = f"/api/digests/{digest_id}"
-        started = await call(app, asgi_get, headers, f"{path}/audio", "POST")
+        started = await call(app, asgi_get, headers, f"{path}/episodes/1/audio", "POST")
         status = await made(db, digest_id)
         digest = json.loads((await call(app, asgi_get, headers, path)).body)
-        whole = await call(app, asgi_get, headers, f"{path}/audio")
-        part = await call(app, asgi_get, headers, f"{path}/audio", range="bytes=0-99")
+        whole = await call(app, asgi_get, headers, f"{path}/episodes/1/audio")
+        part = await call(
+            app, asgi_get, headers, f"{path}/episodes/1/audio", range="bytes=0-99"
+        )
         return started, status, digest, whole, part, usage_rows(db)
 
     started, status, digest, whole, part, rows = run(body)
@@ -130,7 +137,7 @@ def test_an_audio_digest_is_scripted_spoken_in_segments_and_served(app, run, asg
     assert status == "ready"
     # The script in two calls, joined into one file.
     assert provider.spoken == SCRIPT.split("\n\n")
-    audio = digest["audio"]
+    audio = digest["episodes"][0]
     assert audio["script"] == SCRIPT
     assert (audio["status"], audio["file"], audio["error"]) == ("ready", True, None)
     # The fixture's 3 frames of 1,152 samples at 44.1 kHz, twice.
@@ -153,9 +160,9 @@ def test_cancel_stops_after_the_current_call_and_keeps_only_the_script(
 
     def cancelling(request):
         db = app.state.db.writer
-        progress.append(db.execute("SELECT audio_progress FROM digests").fetchone())
+        progress.append(db.execute("SELECT progress FROM digest_episodes").fetchone())
         with transaction(db):
-            db.execute("UPDATE digests SET audio_status = 'cancelled'")
+            db.execute("UPDATE digest_episodes SET status = 'cancelled'")
         return httpx2.Response(200, content=MP3, headers={"Content-Type": "audio/mpeg"})
 
     provider = Provider(speak=cancelling)
@@ -163,12 +170,15 @@ def test_cancel_stops_after_the_current_call_and_keeps_only_the_script(
     async def body(db, headers):
         set_up(app, provider)
         digest_id = add_digest(db)
-        await call(app, asgi_get, headers, f"/api/digests/{digest_id}/audio", "POST")
+        await call(
+            app, asgi_get, headers, f"/api/digests/{digest_id}/episodes/1/audio", "POST"
+        )
         status = await made(db, digest_id)
         row = db.execute(
-            "SELECT script, audio_file FROM digests WHERE id = ?", (digest_id,)
+            "SELECT script, audio_file FROM digest_episodes WHERE digest_id = ?",
+            (digest_id,),
         ).fetchone()
-        file = audio_path(app.state.config.data_dir, digest_id).exists()
+        file = audio_path(app.state.config.data_dir, digest_id, 1).exists()
         return status, row, file, usage_rows(db)
 
     status, row, file, rows = run(body)
@@ -187,12 +197,12 @@ def test_the_cancel_route_marks_a_job_being_made(app, run, asgi_get):
         set_up(app, Provider())
         digest_id = add_digest(db)
         # Not started: nothing to cancel.
-        path = f"/api/digests/{digest_id}/audio"
+        path = f"/api/digests/{digest_id}/episodes/1/audio"
         idle = await call(app, asgi_get, headers, f"{path}/cancel", "POST")
         with transaction(db):
-            db.execute("UPDATE digests SET audio_status = 'making'")
+            db.execute("UPDATE digest_episodes SET status = 'making'")
         cancelled = await call(app, asgi_get, headers, f"{path}/cancel", "POST")
-        [status] = db.execute("SELECT audio_status FROM digests").fetchone()
+        [status] = db.execute("SELECT status FROM digest_episodes").fetchone()
         return idle.status, cancelled.status, status
 
     assert run(body) == (204, 204, "cancelled")
@@ -205,11 +215,11 @@ def test_a_failed_speech_call_fails_the_job_with_its_problem(app, run, asgi_get)
         set_up(app, provider)
         digest_id = add_digest(db)
         path = f"/api/digests/{digest_id}"
-        await call(app, asgi_get, headers, f"{path}/audio", "POST")
+        await call(app, asgi_get, headers, f"{path}/episodes/1/audio", "POST")
         status = await made(db, digest_id)
         digest = json.loads((await call(app, asgi_get, headers, path)).body)
-        file = await call(app, asgi_get, headers, f"{path}/audio")
-        return status, digest["audio"], file.status
+        file = await call(app, asgi_get, headers, f"{path}/episodes/1/audio")
+        return status, digest["episodes"][0], file.status
 
     status, audio, file = run(body)
     assert status == "failed"
@@ -223,7 +233,9 @@ def test_a_section_the_model_never_says_reads_the_digest_s_text(app, run, asgi_g
     async def body(db, headers):
         set_up(app, provider)
         digest_id = add_digest(db)
-        await call(app, asgi_get, headers, f"/api/digests/{digest_id}/audio", "POST")
+        await call(
+            app, asgi_get, headers, f"/api/digests/{digest_id}/episodes/1/audio", "POST"
+        )
         status = await made(db, digest_id)
         return status, [task for task, _ in usage_rows(db)]
 
@@ -240,7 +252,9 @@ def test_a_digest_with_nothing_to_say_fails_the_job(app, run, asgi_get):
     async def body(db, headers):
         set_up(app, provider)
         digest_id = add_digest(db, text="[Le Monde](feedora:item/1)")
-        await call(app, asgi_get, headers, f"/api/digests/{digest_id}/audio", "POST")
+        await call(
+            app, asgi_get, headers, f"/api/digests/{digest_id}/episodes/1/audio", "POST"
+        )
         return await made(db, digest_id)
 
     assert run(body) == "failed"
@@ -250,11 +264,11 @@ def test_a_digest_with_nothing_to_say_fails_the_job(app, run, asgi_get):
 def test_starting_needs_both_models_and_a_voice(app, run, asgi_get):
     async def body(db, headers):
         digest_id = add_digest(db)
-        path = f"/api/digests/{digest_id}/audio"
+        path = f"/api/digests/{digest_id}/episodes/1/audio"
         unset = await call(app, asgi_get, headers, path, "POST")
         set_up(app, Provider(), voice=None)
         no_voice = await call(app, asgi_get, headers, path, "POST")
-        [status] = db.execute("SELECT audio_status FROM digests").fetchone()
+        [status] = db.execute("SELECT status FROM digest_episodes").fetchone()
         return unset, no_voice, status
 
     unset, no_voice, status = run(body)
@@ -274,7 +288,7 @@ def test_the_estimate_counts_the_top_of_the_digest_and_its_speech(app, run, asgi
         )
         big = add_digest(db, text=f"{sections}\n\n{briefs}")
         small = add_digest(db)
-        path = "/api/digests/{}/audio/estimate"
+        path = "/api/digests/{}/episodes/1/audio/estimate"
         return [
             json.loads((await call(app, asgi_get, headers, path.format(d))).body)
             for d in (big, small)
@@ -296,7 +310,7 @@ def test_the_estimate_prices_the_script_at_the_learned_factor(app, run, asgi_get
     async def body(db, headers):
         set_up(app, Provider())
         digest_id = add_digest(db)
-        path = f"/api/digests/{digest_id}/audio/estimate"
+        path = f"/api/digests/{digest_id}/episodes/1/audio/estimate"
         before = json.loads((await call(app, asgi_get, headers, path)).body)
         with transaction(db):
             db.execute(
@@ -321,7 +335,7 @@ def test_the_estimate_reads_at_the_voice_learned_pace(app, run, asgi_get):
         with transaction(db):
             learn_pace(db, target, "alloy", 1_500, 600.0)  # 150 words a minute
         digest_id = add_digest(db)
-        path = f"/api/digests/{digest_id}/audio/estimate"
+        path = f"/api/digests/{digest_id}/episodes/1/audio/estimate"
         return json.loads((await call(app, asgi_get, headers, path)).body)
 
     # One Medium section and the frame, 190 words, at 150 a minute.
@@ -333,7 +347,7 @@ def test_the_estimate_says_the_words_the_script_model_writes(app, run, asgi_get)
         set_up(app, Provider())
         _, setting = read_target(db, app.state.secrets, "text")
         digest_id = add_digest(db)
-        path = f"/api/digests/{digest_id}/audio/estimate"
+        path = f"/api/digests/{digest_id}/episodes/1/audio/estimate"
         before = json.loads((await call(app, asgi_get, headers, path)).body)
         with transaction(db):
             learn_length(db, setting, 1_000, 500)
@@ -366,7 +380,9 @@ def test_a_script_written_as_planned_teaches_its_written_share(app, run, asgi_ge
     async def body(db, headers):
         set_up(app, narrator([]))
         digest_id = add_digest(db, text=a_digest(2, 3))
-        await call(app, asgi_get, headers, f"/api/digests/{digest_id}/audio", "POST")
+        await call(
+            app, asgi_get, headers, f"/api/digests/{digest_id}/episodes/1/audio", "POST"
+        )
         await made(db, digest_id)
         return db.execute("SELECT written, planned FROM script_lengths").fetchall()
 
@@ -381,7 +397,10 @@ def test_the_estimate_without_a_voice_answers_like_starting(app, run, asgi_get):
         set_up(app, Provider(), voice=None)
         digest_id = add_digest(db)
         return await call(
-            app, asgi_get, headers, f"/api/digests/{digest_id}/audio/estimate"
+            app,
+            asgi_get,
+            headers,
+            f"/api/digests/{digest_id}/episodes/1/audio/estimate",
         )
 
     reply = run(body)
@@ -394,9 +413,9 @@ def test_deleting_a_digest_deletes_its_audio(app, run, asgi_get):
         set_up(app, Provider())
         digest_id = add_digest(db)
         path = f"/api/digests/{digest_id}"
-        await call(app, asgi_get, headers, f"{path}/audio", "POST")
+        await call(app, asgi_get, headers, f"{path}/episodes/1/audio", "POST")
         await made(db, digest_id)
-        file = audio_path(app.state.config.data_dir, digest_id)
+        file = audio_path(app.state.config.data_dir, digest_id, 1)
         kept = file.exists()
         await call(app, asgi_get, headers, path, "DELETE")
         return kept, file.exists()
@@ -409,12 +428,14 @@ def test_another_user_s_digest_has_no_audio_routes(app, run, asgi_get):
         set_up(app, Provider())
         other = create_account(db, "Other", "x", "user", datetime.now(UTC))
         digest_id = add_digest(db, user_id=other)
-        path = f"/api/digests/{digest_id}/audio"
+        path = f"/api/digests/{digest_id}/episodes/1/audio"
         replies = [
             await call(app, asgi_get, headers, f"{path}/estimate"),
             await call(app, asgi_get, headers, path, "POST"),
             await call(app, asgi_get, headers, f"{path}/cancel", "POST"),
-            await call(app, asgi_get, headers, f"/api/digests/{digest_id}/audio"),
+            await call(
+                app, asgi_get, headers, f"/api/digests/{digest_id}/episodes/1/audio"
+            ),
         ]
         return [reply.status for reply in replies]
 
@@ -430,7 +451,7 @@ def test_a_job_started_again_mid_call_gives_way_to_the_new_one(app, run, asgi_ge
             restarted.append(True)
             db = app.state.db.writer
             with transaction(db):
-                db.execute("UPDATE digests SET audio_job = audio_job + 1")
+                db.execute("UPDATE digest_episodes SET job = job + 1")
         return httpx2.Response(200, content=MP3, headers={"Content-Type": "audio/mpeg"})
 
     provider = Provider(speak=restarting)
@@ -438,9 +459,11 @@ def test_a_job_started_again_mid_call_gives_way_to_the_new_one(app, run, asgi_ge
     async def body(db, headers):
         set_up(app, provider)
         digest_id = add_digest(db)
-        await call(app, asgi_get, headers, f"/api/digests/{digest_id}/audio", "POST")
+        await call(
+            app, asgi_get, headers, f"/api/digests/{digest_id}/episodes/1/audio", "POST"
+        )
         status = await made(db, digest_id)
-        file = audio_path(app.state.config.data_dir, digest_id).read_bytes()
+        file = audio_path(app.state.config.data_dir, digest_id, 1).read_bytes()
         return status, file, usage_rows(db)
 
     status, file, rows = run(body)
@@ -461,18 +484,26 @@ def test_creating_again_keeps_the_script_and_speaks_it_without_a_new_one(
         set_up(app, provider)
         digest_id = add_digest(db)
         path = f"/api/digests/{digest_id}"
-        await call(app, asgi_get, headers, f"{path}/audio", "POST")
+        await call(app, asgi_get, headers, f"{path}/episodes/1/audio", "POST")
         first = await made(db, digest_id)
         provider.speak = lambda request: httpx2.Response(401, json={})
-        await call(app, asgi_get, headers, f"{path}/audio", "POST")
+        await call(app, asgi_get, headers, f"{path}/episodes/1/audio", "POST")
         second = await made(db, digest_id)
         failed = json.loads((await call(app, asgi_get, headers, path)).body)
-        file = audio_path(app.state.config.data_dir, digest_id).exists()
+        file = audio_path(app.state.config.data_dir, digest_id, 1).exists()
         provider.speak = None
-        estimate = await call(app, asgi_get, headers, f"{path}/audio/estimate")
-        await call(app, asgi_get, headers, f"{path}/audio", "POST")
+        estimate = await call(
+            app, asgi_get, headers, f"{path}/episodes/1/audio/estimate"
+        )
+        await call(app, asgi_get, headers, f"{path}/episodes/1/audio", "POST")
         third = await made(db, digest_id)
-        return (first, second, third), failed["audio"], file, estimate, usage_rows(db)
+        return (
+            (first, second, third),
+            failed["episodes"][0],
+            file,
+            estimate,
+            usage_rows(db),
+        )
 
     statuses, failed, file, estimate, rows = run(body)
     assert statuses == ("ready", "failed", "ready")
@@ -537,7 +568,13 @@ def test_a_rate_limit_or_server_error_is_waited_out_and_tried_again(
         set_up(app, provider)
         clock = Clock(app, monkeypatch)
         digest_id = add_digest(db)
-        await call(app, asgi_get, headers_, f"/api/digests/{digest_id}/audio", "POST")
+        await call(
+            app,
+            asgi_get,
+            headers_,
+            f"/api/digests/{digest_id}/episodes/1/audio",
+            "POST",
+        )
         return await made(db, digest_id), clock.slept
 
     status_, slept = run(body)
@@ -555,10 +592,10 @@ def test_a_fourth_refusal_fails_the_job_with_it(app, run, asgi_get, monkeypatch)
         Clock(app, monkeypatch)
         digest_id = add_digest(db)
         path = f"/api/digests/{digest_id}"
-        await call(app, asgi_get, headers, f"{path}/audio", "POST")
+        await call(app, asgi_get, headers, f"{path}/episodes/1/audio", "POST")
         status = await made(db, digest_id)
         digest = json.loads((await call(app, asgi_get, headers, path)).body)
-        return status, digest["audio"]
+        return status, digest["episodes"][0]
 
     status, audio = run(body)
     assert status == "failed"
@@ -574,13 +611,15 @@ def test_cancel_during_the_wait_stops_the_job(app, run, asgi_get, monkeypatch):
     def cancel():
         db = app.state.db.writer
         with transaction(db):
-            db.execute("UPDATE digests SET audio_status = 'cancelled'")
+            db.execute("UPDATE digest_episodes SET status = 'cancelled'")
 
     async def body(db, headers):
         set_up(app, provider)
         Clock(app, monkeypatch, on_sleep=cancel)
         digest_id = add_digest(db)
-        await call(app, asgi_get, headers, f"/api/digests/{digest_id}/audio", "POST")
+        await call(
+            app, asgi_get, headers, f"/api/digests/{digest_id}/episodes/1/audio", "POST"
+        )
         return await made(db, digest_id)
 
     assert run(body) == "cancelled"
@@ -594,7 +633,9 @@ def test_another_refusal_fails_at_once(app, run, asgi_get, monkeypatch):
         set_up(app, provider)
         clock = Clock(app, monkeypatch)
         digest_id = add_digest(db)
-        await call(app, asgi_get, headers, f"/api/digests/{digest_id}/audio", "POST")
+        await call(
+            app, asgi_get, headers, f"/api/digests/{digest_id}/episodes/1/audio", "POST"
+        )
         return await made(db, digest_id), clock.slept
 
     assert run(body) == ("failed", 0)
@@ -614,12 +655,12 @@ def test_a_pcm_only_speech_model_makes_a_wav_digest(app, run, asgi_get):
         set_up(app, Provider(speak=speak))
         digest_id = add_digest(db)
         path = f"/api/digests/{digest_id}"
-        await call(app, asgi_get, headers, f"{path}/audio", "POST")
+        await call(app, asgi_get, headers, f"{path}/episodes/1/audio", "POST")
         status = await made(db, digest_id)
         digest = json.loads((await call(app, asgi_get, headers, path)).body)
-        file = await call(app, asgi_get, headers, f"{path}/audio")
+        file = await call(app, asgi_get, headers, f"{path}/episodes/1/audio")
         [name] = db.execute(
-            "SELECT audio_file FROM digests WHERE id = ?", (digest_id,)
+            "SELECT audio_file FROM digest_episodes WHERE digest_id = ?", (digest_id,)
         ).fetchone()
         await call(app, asgi_get, headers, path, "DELETE")
         left = list(job.audio_dir(app.state.config.data_dir).glob(f"{digest_id}.*"))
@@ -627,9 +668,9 @@ def test_a_pcm_only_speech_model_makes_a_wav_digest(app, run, asgi_get):
 
     digest_id, status, digest, file, name, left = run(body)
     assert status == "ready"
-    assert name == f"{digest_id}.wav"
+    assert name == f"{digest_id}-1.wav"
     # Two segments of 0.1 s each, under one header.
-    assert digest["audio"]["seconds"] == pytest.approx(0.2)
+    assert digest["episodes"][0]["seconds"] == pytest.approx(0.2)
     assert file.status == 200
     assert file.headers["content-type"] == "audio/wav"
     assert file.body[:4] == b"RIFF"
@@ -701,9 +742,11 @@ def test_a_script_is_said_in_order_each_section_once(app, run, asgi_get):
     async def body(db, headers):
         set_up(app, narrator(seen, skip=(2,)))
         digest_id = add_digest(db, text=a_digest(2, 3))
-        await call(app, asgi_get, headers, f"/api/digests/{digest_id}/audio", "POST")
+        await call(
+            app, asgi_get, headers, f"/api/digests/{digest_id}/episodes/1/audio", "POST"
+        )
         await made(db, digest_id)
-        [script] = db.execute("SELECT script FROM digests").fetchone()
+        [script] = db.execute("SELECT script FROM digest_episodes").fetchone()
         ratios = db.execute("SELECT count(*) FROM output_ratios").fetchone()
         return script, [task for task, _ in usage_rows(db)], ratios
 
@@ -730,9 +773,11 @@ def test_a_part_far_over_its_words_reads_the_digest_s_text(app, run, asgi_get):
     async def body(db, headers):
         set_up(app, narrator(seen, pasted=(2,)))
         digest_id = add_digest(db, text=a_digest(2, 3))
-        await call(app, asgi_get, headers, f"/api/digests/{digest_id}/audio", "POST")
+        await call(
+            app, asgi_get, headers, f"/api/digests/{digest_id}/episodes/1/audio", "POST"
+        )
         await made(db, digest_id)
-        [script] = db.execute("SELECT script FROM digests").fetchone()
+        [script] = db.execute("SELECT script FROM digest_episodes").fetchone()
         lengths = db.execute("SELECT count(*) FROM script_lengths").fetchone()
         return script, [task for task, _ in usage_rows(db)], lengths
 
@@ -749,7 +794,9 @@ def test_a_script_teaches_the_estimate_its_price_factor(app, run, asgi_get):
         # Each call billed twice its tokens at the stored 0.4 and 1.6.
         set_up(app, narrator([], cost=2 * (500 * 0.4 + 400 * 1.6) / 1e6))
         digest_id = add_digest(db, text=a_digest(2, 3))
-        await call(app, asgi_get, headers, f"/api/digests/{digest_id}/audio", "POST")
+        await call(
+            app, asgi_get, headers, f"/api/digests/{digest_id}/episodes/1/audio", "POST"
+        )
         await made(db, digest_id)
         return db.execute(
             "SELECT reported_cost / listed_cost FROM price_factors"
@@ -773,9 +820,11 @@ def test_an_answer_without_its_closing_lines_is_not_learned_from(app, run, asgi_
     async def body(db, headers):
         set_up(app, provider)
         digest_id = add_digest(db, text=a_digest(2, 3))
-        await call(app, asgi_get, headers, f"/api/digests/{digest_id}/audio", "POST")
+        await call(
+            app, asgi_get, headers, f"/api/digests/{digest_id}/episodes/1/audio", "POST"
+        )
         await made(db, digest_id)
-        [script] = db.execute("SELECT script FROM digests").fetchone()
+        [script] = db.execute("SELECT script FROM digest_episodes").fetchone()
         ratios = db.execute("SELECT count(*) FROM output_ratios").fetchone()
         return script, ratios
 
@@ -796,9 +845,11 @@ def test_a_big_digest_says_its_ten_best_sections_then_a_round_up_of_the_rest(
     async def body(db, headers):
         set_up(app, narrator([]))
         digest_id = add_digest(db, text=a_digest(40, 60))
-        await call(app, asgi_get, headers, f"/api/digests/{digest_id}/audio", "POST")
+        await call(
+            app, asgi_get, headers, f"/api/digests/{digest_id}/episodes/1/audio", "POST"
+        )
         await made(db, digest_id)
-        [script] = db.execute("SELECT script FROM digests").fetchone()
+        [script] = db.execute("SELECT script FROM digest_episodes").fetchone()
         ratios = db.execute("SELECT task, tokens / words FROM output_ratios").fetchall()
         return script, [task for task, _ in usage_rows(db)], ratios
 
@@ -832,10 +883,12 @@ def test_the_script_s_sections_name_their_site_from_the_database(app, run, asgi_
         add_item(db, named, 2)
         set_up(app, provider)
         digest_id = add_digest(db, text=a_digest(2, 0))
-        await call(app, asgi_get, headers, f"/api/digests/{digest_id}/audio", "POST")
+        await call(
+            app, asgi_get, headers, f"/api/digests/{digest_id}/episodes/1/audio", "POST"
+        )
         await made(db, digest_id)
 
-        [script] = db.execute("SELECT script FROM digests").fetchone()
+        [script] = db.execute("SELECT script FROM digest_episodes").fetchone()
         return script
 
     script = run(body)
@@ -866,8 +919,54 @@ def test_a_failed_script_call_fails_the_job_and_speaks_nothing(app, run, asgi_ge
     async def body(db, headers):
         set_up(app, provider)
         digest_id = add_digest(db, text=a_digest(6, 3))
-        await call(app, asgi_get, headers, f"/api/digests/{digest_id}/audio", "POST")
+        await call(
+            app, asgi_get, headers, f"/api/digests/{digest_id}/episodes/1/audio", "POST"
+        )
         return await made(db, digest_id)
 
     assert run(body) == "failed"
     assert spoken == []
+
+
+def test_an_audio_from_before_episodes_is_episode_1_s_until_made_again(
+    app, run, asgi_get
+):
+    async def body(db, headers):
+        set_up(app, Provider())
+        digest_id = add_digest(db)
+        other = add_digest(db)
+        folder = audio_path(app.state.config.data_dir, digest_id, 1).parent
+        folder.mkdir(exist_ok=True)
+        # Named after the digest alone, as before episodes.
+        (folder / f"{digest_id}.mp3").write_bytes(MP3)
+        (folder / f"{other}-1.mp3").write_bytes(MP3)
+        with transaction(db):
+            db.execute(
+                "UPDATE digest_episodes SET status = 'ready', script = 'Bonjour.',"
+                " audio_file = ?, seconds = 1 WHERE digest_id = ?",
+                (f"{digest_id}.mp3", digest_id),
+            )
+            db.execute(
+                "UPDATE digest_episodes SET status = 'ready', audio_file = ?"
+                " WHERE digest_id = ?",
+                (f"{other}-1.mp3", other),
+            )
+        path = f"/api/digests/{digest_id}/episodes"
+        served = await call(app, asgi_get, headers, f"{path}/1/audio")
+        missing = await call(app, asgi_get, headers, f"{path}/2/audio/estimate")
+        await call(app, asgi_get, headers, f"{path}/1/audio", "POST")
+        await made(db, digest_id)
+        names = sorted(p.name for p in folder.glob("*.mp3"))
+        deleted = await call(
+            app, asgi_get, headers, f"/api/digests/{digest_id}", "DELETE"
+        )
+        left = sorted(p.name for p in folder.glob("*.mp3"))
+        return digest_id, other, served, missing, names, deleted, left
+
+    digest_id, other, served, missing, names, deleted, left = run(body)
+    assert served.status == 200 and served.body == MP3
+    assert missing.status == 404
+    # Made again under its episode's name; the old file went.
+    assert names == sorted([f"{digest_id}-1.mp3", f"{other}-1.mp3"])
+    # Deleting the digest deletes its episodes' files only.
+    assert deleted.status == 204 and left == [f"{other}-1.mp3"]

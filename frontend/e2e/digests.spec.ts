@@ -2,8 +2,8 @@ import { expect, type Page, test } from "@playwright/test";
 import type {
 	AudioEstimate,
 	Digest,
-	DigestAudio,
 	DigestRow,
+	Episode,
 	Estimate,
 	Item,
 	ItemRow,
@@ -73,6 +73,19 @@ function story(id: number, title: string, read = false): ItemRow {
 	};
 }
 
+const NO_AUDIO: Episode = {
+	number: 1,
+	kind: "whole",
+	theme: null,
+	status: null,
+	progress: null,
+	error: null,
+	script: null,
+	file: false,
+	seconds: null,
+	created_at: null,
+};
+
 const DIGEST: Digest = {
 	id: 5,
 	scope: { view: "source", id: 1, name: "Le Monde" },
@@ -95,15 +108,7 @@ const DIGEST: Digest = {
 	],
 	unread: 2,
 	audio_seconds: null,
-	audio: {
-		status: null,
-		progress: null,
-		error: null,
-		script: null,
-		file: false,
-		seconds: null,
-		created_at: null,
-	},
+	episodes: [NO_AUDIO],
 };
 
 const OLDER: DigestRow = {
@@ -169,7 +174,7 @@ async function serve(page: Page) {
 		digest = { ...digest, unread: 0 };
 		return route.fulfill({ json: { ids: [11, 12] } });
 	});
-	await page.route("/api/digests/5/audio/estimate", (route) =>
+	await page.route("/api/digests/5/episodes/1/audio/estimate", (route) =>
 		route.fulfill({ json: AUDIO_ESTIMATE }),
 	);
 	await page.route("/api/items/12", (route) =>
@@ -999,7 +1004,10 @@ const SCRIPT = `Bonjour, voici votre synthèse du jour.
 
 Le Parlement a voté le budget mardi soir.`;
 
-const MADE: DigestAudio = {
+const MADE: Episode = {
+	number: 1,
+	kind: "whole",
+	theme: null,
 	status: "ready",
 	progress: null,
 	error: null,
@@ -1013,8 +1021,8 @@ const MADE: DigestAudio = {
     next) once started; records the starts and cancels. */
 async function serveAudio(
 	page: Page,
-	first: DigestAudio,
-	states: DigestAudio[],
+	first: Episode,
+	states: Episode[],
 	start: { status: number; contentType: string; body: string } | null = null,
 ) {
 	await serveStatus(page, { time_zone: "Europe/Paris" }, [SOURCE]);
@@ -1024,26 +1032,26 @@ async function serveAudio(
 	await page.route("/api/digests/5", (route) => {
 		if (audio.status === "making" && next < states.length)
 			audio = states[next++] ?? audio;
-		return route.fulfill({ json: { ...DIGEST, audio } });
+		return route.fulfill({ json: { ...DIGEST, episodes: [audio] } });
 	});
-	await page.route("/api/digests/5/audio/estimate", (route) =>
+	await page.route("/api/digests/5/episodes/1/audio/estimate", (route) =>
 		route.fulfill({ json: AUDIO_ESTIMATE }),
 	);
-	await page.route("/api/digests/5/audio", (route) => {
+	await page.route("/api/digests/5/episodes/1/audio", (route) => {
 		// The file itself, at the same address, is not a start.
 		if (route.request().method() !== "POST") return route.fallback();
 		sent.starts += 1;
 		if (start) return route.fulfill(start);
 		// The script stays, to be spoken again.
 		audio = {
-			...DIGEST.audio,
+			...NO_AUDIO,
 			script: audio.script,
 			status: "making",
 			progress: 0,
 		};
 		return route.fulfill({ status: 202, json: audio });
 	});
-	await page.route("/api/digests/5/audio/cancel", (route) => {
+	await page.route("/api/digests/5/episodes/1/audio/cancel", (route) => {
 		sent.cancels += 1;
 		audio = { ...audio, status: "cancelled", progress: null };
 		return route.fulfill({ status: 204 });
@@ -1054,8 +1062,8 @@ async function serveAudio(
 test("an audio digest is made, with its progress, a toast and the transcript", async ({
 	page,
 }) => {
-	const making = { ...DIGEST.audio, status: "making", progress: 0.5 } as const;
-	const sent = await serveAudio(page, DIGEST.audio, [making, MADE]);
+	const making = { ...NO_AUDIO, status: "making", progress: 0.5 } as const;
+	const sent = await serveAudio(page, NO_AUDIO, [making, MADE]);
 	await page.goto("/digests/5");
 	const audio = page.getByRole("region", { name: "Audio digest" });
 	// The button says its action; the estimate is beside it.
@@ -1086,7 +1094,7 @@ test("an audio digest is made, with its progress, a toast and the transcript", a
 });
 
 test("a cancelled audio digest can be made again", async ({ page }) => {
-	const making = { ...DIGEST.audio, status: "making", progress: 0 } as const;
+	const making = { ...NO_AUDIO, status: "making", progress: 0 } as const;
 	const sent = await serveAudio(page, making, []);
 	await page.goto("/digests/5");
 	const audio = page.getByRole("region", { name: "Audio digest" });
@@ -1125,7 +1133,7 @@ test("a failed first audio keeps its transcript and offers Create again", async 
 	await serveAudio(
 		page,
 		{
-			...DIGEST.audio,
+			...NO_AUDIO,
 			status: "failed",
 			error: { code: "ai_unreachable", detail: "Down.", said: null },
 			script: SCRIPT,
@@ -1146,8 +1154,8 @@ test("a failed first audio keeps its transcript and offers Create again", async 
 test("an audio digest that can't start or failed says why, with a link", async ({
 	page,
 }) => {
-	const failed: DigestAudio = {
-		...DIGEST.audio,
+	const failed: Episode = {
+		...NO_AUDIO,
 		status: "failed",
 		error: { code: "ai_bad_key", detail: "Bad key", said: null },
 	};
@@ -1175,8 +1183,8 @@ test("an audio digest that can't start or failed says why, with a link", async (
 test("without a voice, the audio digest offers the setup link, not a button", async ({
 	page,
 }) => {
-	const sent = await serveAudio(page, DIGEST.audio, []);
-	await page.route("/api/digests/5/audio/estimate", (route) =>
+	const sent = await serveAudio(page, NO_AUDIO, []);
+	await page.route("/api/digests/5/episodes/1/audio/estimate", (route) =>
 		route.fulfill({
 			status: 409,
 			contentType: "application/problem+json",

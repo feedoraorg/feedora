@@ -1048,3 +1048,52 @@ def test_the_kinds_table_holds_every_source_kind(tmp_path, db):
     stored = {name for [name] in db.writer.execute("SELECT name FROM source_kinds")}
 
     assert stored == {*BY_NAME, PAGES_KIND}
+
+
+def test_upgrade_makes_a_digest_s_audio_its_whole_episode(tmp_path, db, migrations):
+    for path in sorted(MIGRATIONS_DIR.glob("*.sql"))[:72]:
+        add(migrations, path.name, path.read_text())
+    migrate(db.writer, tmp_path / "backups", migrations)
+    db.writer.execute(
+        "INSERT INTO users (id, username, password_hash, role, created_at)"
+        " VALUES (1, 'a', 'x', 'admin', '2026-11-01T10:00:00Z')"
+    )
+    db.writer.executemany(
+        "INSERT INTO digests (id, user_id, lang, text, model, created_at,"
+        " audio_status, script, voice, audio_file, audio_seconds,"
+        " audio_created_at, audio_job, deep)"
+        " VALUES (?, 1, 'fr', 'T', 'm', '2026-11-01T10:00:00Z', ?, ?, ?, ?, ?, ?,"
+        " ?, ?)",
+        [
+            (1, "ready", "Bonjour.", "af_heart", "1.mp3", 61.5, "2026-11-02", 7, 1),
+            (2, None, None, None, None, None, None, None, 0),
+        ],
+    )
+
+    migrate(db.writer, tmp_path / "backups")
+
+    episodes = db.writer.execute(
+        "SELECT digest_id, number, kind, status, script, voice, audio_file,"
+        " seconds, created_at, job FROM digest_episodes ORDER BY digest_id"
+    ).fetchall()
+    assert episodes == [
+        (
+            1,
+            1,
+            "whole",
+            "ready",
+            "Bonjour.",
+            "af_heart",
+            "1.mp3",
+            61.5,
+            "2026-11-02",
+            7,
+        ),
+        (2, 1, "whole", None, None, None, None, None, None, None),
+    ]
+    columns = [row[1] for row in db.writer.execute("PRAGMA table_info(digests)")]
+    assert not [name for name in columns if "audio" in name or name == "script"]
+    assert db.writer.execute("SELECT id, deep FROM digests").fetchall() == [
+        (1, 1),
+        (2, 0),
+    ]

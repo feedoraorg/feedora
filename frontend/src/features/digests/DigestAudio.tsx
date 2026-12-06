@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
 import { useLocale } from "react-aria-components";
 import { ApiError, api, problemMessage } from "../../lib/api";
-import type { Digest } from "../../lib/apiTypes";
+import type { Digest, Episode } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
 import { Button } from "../../ui/Button";
 import { Disclosure } from "../../ui/Disclosure";
@@ -17,17 +17,24 @@ import { isWatched, minutesLabel, useAudioEstimate, watchAudio } from "./audio";
 import styles from "./Digests.module.css";
 import { digestKey, scopeLabel } from "./digests";
 
-/** A text digest's audio (product §8): Create audio digest with its length
-    and cost, its progress with Cancel, then the audio and its transcript;
-    Re-create audio once Keep audio files deleted its file. */
+/** A text digest's audio (product §8), its first episode's. */
 export function DigestAudio({ digest }: { digest: Digest }) {
+	const [first] = digest.episodes;
+	return first ? <EpisodeAudio digest={digest} audio={first} /> : null;
+}
+
+/** An audio digest episode: Create audio digest with its length and cost,
+    its progress with Cancel, then the audio and its transcript; Re-create
+    audio once Keep audio files deleted its file. */
+function EpisodeAudio({ digest, audio }: { digest: Digest; audio: Episode }) {
 	const queryClient = useQueryClient();
 	const { locale } = useLocale();
-	const { id, audio } = digest;
+	const { id } = digest;
+	const { number } = audio;
 	const making = audio.status === "making";
 	const pruned = audio.status === "ready" && !audio.file;
 	const offered = !making && (audio.status !== "ready" || pruned);
-	const estimate = useAudioEstimate(id, offered);
+	const estimate = useAudioEstimate(id, number, offered);
 
 	useEffect(() => {
 		if (making && !isWatched(id)) watchAudio(queryClient, id);
@@ -50,19 +57,25 @@ export function DigestAudio({ digest }: { digest: Digest }) {
 		button.focus();
 	});
 
-	const update = (next: Digest["audio"]) =>
+	const update = (change: (old: Episode) => Episode) =>
 		queryClient.setQueryData<Digest>(
 			digestKey(id),
-			(old) => old && { ...old, audio: next },
+			(old) =>
+				old && {
+					...old,
+					episodes: old.episodes.map((episode) =>
+						episode.number === number ? change(episode) : episode,
+					),
+				},
 		);
 	const start = useMutation({
 		mutationFn: () =>
-			api("post", "/api/digests/{digest_id}/audio", {
-				path: { digest_id: id },
+			api("post", "/api/digests/{digest_id}/episodes/{number}/audio", {
+				path: { digest_id: id, number },
 			}),
 		networkMode: "always",
 		onSuccess: (next) => {
-			update(next);
+			update(() => next);
 			watchAudio(queryClient, id);
 			setRefocus("cancel");
 		},
@@ -77,19 +90,16 @@ export function DigestAudio({ digest }: { digest: Digest }) {
 	});
 	const cancel = useMutation({
 		mutationFn: () =>
-			api("post", "/api/digests/{digest_id}/audio/cancel", {
-				path: { digest_id: id },
+			api("post", "/api/digests/{digest_id}/episodes/{number}/audio/cancel", {
+				path: { digest_id: id, number },
 			}),
 		networkMode: "always",
 		onSuccess: () => {
 			// Unless it ended meanwhile: the server cancels only a job still
 			// being made.
-			queryClient.setQueryData<Digest>(digestKey(id), (old) =>
-				old?.audio.status === "making"
-					? {
-							...old,
-							audio: { ...old.audio, status: "cancelled", progress: null },
-						}
+			update((old) =>
+				old.status === "making"
+					? { ...old, status: "cancelled", progress: null }
 					: old,
 			);
 			void queryClient.invalidateQueries({ queryKey: digestKey(id) });
@@ -136,7 +146,12 @@ export function DigestAudio({ digest }: { digest: Digest }) {
 					<Button
 						variant="primary"
 						onPress={() =>
-							play({ kind: "digest", id, title: scopeLabel(digest) })
+							play({
+								kind: "digest",
+								id,
+								part: number,
+								title: scopeLabel(digest),
+							})
 						}
 					>
 						{t("digests.audio.play")}

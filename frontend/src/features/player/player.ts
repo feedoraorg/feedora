@@ -7,14 +7,14 @@ import {
 	storePosition,
 } from "./position";
 
-/** What the player bar plays (architecture §12): an audio digest, an
-    article's audio file (an episode), or a text read by Listen
+/** What the player bar plays (architecture §12): a part (an episode, from
+    1) of an audio digest, an article's audio file (an episode), or a text read by Listen
     (features/listen), whose `key` names it there.
     This module, with ./position, is all the app loads until something
     plays: the bar itself loads then. It owns the app's one audio element,
     so that a press of Play starts it within the press, as Safari requires. */
 export type Playing =
-	| { kind: "digest"; id: number; title: string }
+	| { kind: "digest"; id: number; part: number; title: string }
 	| {
 			kind: "episode";
 			/** The audio file, https. */
@@ -75,13 +75,13 @@ export type FilePlaying = Extract<Playing, { kind: "digest" | "episode" }>;
 /** Where the position of what plays from a file is kept. */
 export function kept(playing: FilePlaying): Kept {
 	return playing.kind === "digest"
-		? { kind: "digest", id: playing.id }
+		? { kind: "digest", id: playing.id, part: playing.part }
 		: { kind: "episode", url: playing.url };
 }
 
 function fileOf(playing: FilePlaying): string {
 	return playing.kind === "digest"
-		? `/api/digests/${playing.id}/audio`
+		? `/api/digests/${playing.id}/episodes/${playing.part}/audio`
 		: playing.url;
 }
 
