@@ -170,7 +170,12 @@ def test_prompt_versions_follow_each_model_s_extra_instructions(run, app, asgi_g
         {"task": "chat", "hash": prompt_hash("chat", "Be brief.")},
         *(
             {"task": task, "hash": prompt_hash(task, "Be brief.")}
-            for task in ("digest_opening", "digest_sections", "digest_briefs")
+            for task in (
+                "digest_opening",
+                "digest_sections",
+                "digest_briefs",
+                "digest_themes",
+            )
         ),
         *(
             {"task": task, "hash": prompt_hash(task, "Be brief.")}

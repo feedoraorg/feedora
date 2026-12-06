@@ -7,7 +7,7 @@ import asyncio
 import dataclasses
 import re
 import sqlite3
-from collections.abc import AsyncGenerator, Awaitable, Callable, Sequence
+from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -21,12 +21,16 @@ from feedora.ai.tasks import (
     DIGEST_BRIEFS,
     DIGEST_OPENING,
     DIGEST_SECTIONS,
+    DIGEST_THEMES,
     SECTION_WORDS,
+    THEME_NAME_WORDS,
+    THEME_TITLES,
     Detail,
     DigestStory,
     Language,
     LimitTooSmall,
     LlmTask,
+    NamedTheme,
     Numbered,
     Prompt,
     Section,
@@ -63,6 +67,8 @@ class DigestPlan:
 
     stories: tuple[DigestStory, ...]
     """Every story it holds, in its order: story N is `stories[N - 1]`."""
+    top: tuple[DigestStory, ...]
+    """The same in Top order, as the opening's headlines list them."""
     ranks: tuple[int, ...]
     """Each story's place in Top order, from 1, as `stories`."""
     themes: tuple[int | None, ...]
@@ -71,7 +77,12 @@ class DigestPlan:
     grouping: Grouping
     """Its themes, when it has at least 2; for a deep dive, its one theme."""
     opening: Prompt
+    """Its opening's, told the themes' names as they stand before the naming
+    call: the one sent is told those the call gave."""
+    naming: Prompt | None
+    """The call naming its themes not named after a topic, if any."""
     batches: tuple[Batch, ...]
+    scope: str
     name: str
     """Its scope's name as the opening gives it, which it is stored under."""
     language: Language
@@ -83,16 +94,25 @@ class DigestPlan:
     def covered(self) -> tuple[int, ...]:
         return tuple(story.item_id for story in self.stories)
 
-    @property
-    def theme_names(self) -> tuple[tuple[str, int | None], ...]:
-        """Each theme's name and topic, in order: a topic's name, else its
-        best story's title; none without themes."""
-        if not self.grouping.themed:
-            return ()
-        titles = {story.item_id: story.title for story in self.stories}
-        return tuple(
-            (theme.name or titles[theme.stories[0]], theme.topic_id)
-            for theme in self.grouping.themes
+    def theme_names(
+        self, named: Mapping[int, str] | None = None
+    ) -> tuple[tuple[str, int | None], ...]:
+        """Each theme's name and topic, in order: a topic's name, else the
+        name `named` gives its number, else its best story's title; none
+        without themes."""
+        return _theme_names(self.grouping, self.top, named or {})
+
+    def opening_prompt(self, named: Mapping[int, str]) -> Prompt:
+        """The opening's prompt, told the themes' names."""
+        names = [name for name, _ in self.theme_names(named)]
+        return _opening(
+            self.scope,
+            self.name,
+            self.top,
+            self.language,
+            self.extra_instructions,
+            self.max_input_tokens,
+            names,
         )
 
     @property
@@ -106,14 +126,17 @@ class DigestPlan:
     @property
     def tokens(self) -> int:
         """The estimated input of all its calls, retries aside."""
-        return self.opening.tokens + sum(b.prompt.tokens for b in self.batches)
+        naming = self.naming.tokens if self.naming else 0
+        return self.opening.tokens + naming + sum(b.prompt.tokens for b in self.batches)
 
     @property
     def words(self) -> int:
-        """The words planned for its answers: the opening, then each section
-        at its detail level and each brief."""
+        """The words planned for its answers: the themes' names, the
+        opening, then each section at its detail level and each brief."""
+        named = sum(1 for theme in self.grouping.themes if theme.name is None)
         return (
-            OPENING_WORDS
+            (THEME_NAME_WORDS * named if self.naming else 0)
+            + OPENING_WORDS
             + self.sections * SECTION_WORDS[self.detail]
             + self.briefs * BRIEF_WORDS
         )
@@ -138,14 +161,6 @@ def plan(
     every theme's best story with enough text a section first, and orders the
     digest by theme, then Other stories, each its sections then its briefs.
     Raises `LimitTooSmall` when not even one story fits a call."""
-    opening = DIGEST_OPENING.prompt(
-        scope=scope,
-        name=name,
-        stories=stories,
-        language=language,
-        extra_instructions=extra_instructions,
-        max_input_tokens=max_input_tokens,
-    )
     count = digest_sections(detail, len(stories))
     # A story too thin to fill a section is a brief: the next with enough
     # text takes its section. Relevance chooses; the digest then shows its
@@ -210,18 +225,76 @@ def plan(
             batches[-1] = dataclasses.replace(batches[-1], closes=True)
         batches += _batches("briefs", briefs, BRIEF_BATCH, briefs_prompt)
         start += said + told
+    titles = {story.item_id: story.title for story in stories}
+    unnamed = [
+        NamedTheme(n, [titles[i] for i in theme.stories[:THEME_TITLES]])
+        for n, theme in enumerate(grouping.themes, 1)
+        if theme.name is None
+    ]
+    naming = None
+    if grouping.themed and unnamed:
+        naming = DIGEST_THEMES.prompt(
+            themes=unnamed,
+            language=language,
+            extra_instructions=extra_instructions,
+            max_input_tokens=max_input_tokens,
+        )
+    names = [name for name, _ in _theme_names(grouping, stories, {})]
     return DigestPlan(
         stories=tuple(ordered),
+        top=tuple(stories),
         ranks=tuple(rank[story.item_id] for story in ordered),
         themes=tuple(themes),
         grouping=grouping,
-        opening=opening,
+        opening=_opening(
+            scope,
+            name,
+            stories,
+            language,
+            extra_instructions,
+            max_input_tokens,
+            names,
+        ),
+        naming=naming,
         batches=tuple(batches),
+        scope=scope,
         name=name,
         language=language,
         detail=detail,
         extra_instructions=extra_instructions,
         max_input_tokens=max_input_tokens,
+    )
+
+
+def _theme_names(
+    grouping: Grouping, stories: Sequence[DigestStory], named: Mapping[int, str]
+) -> tuple[tuple[str, int | None], ...]:
+    if not grouping.themed:
+        return ()
+    titles = {story.item_id: story.title for story in stories}
+    return tuple(
+        (theme.name or named.get(n) or titles[theme.stories[0]], theme.topic_id)
+        for n, theme in enumerate(grouping.themes, 1)
+    )
+
+
+def _opening(
+    scope: str,
+    name: str,
+    stories: Sequence[DigestStory],
+    language: Language,
+    extra_instructions: str,
+    max_input_tokens: int,
+    themes: Sequence[str],
+) -> Prompt:
+    return DIGEST_OPENING.prompt(
+        scope=scope,
+        name=name,
+        stories=stories,
+        language=language,
+        extra_instructions=extra_instructions,
+        max_input_tokens=max_input_tokens,
+        themes=themes,
     )
 
 
@@ -258,14 +331,15 @@ def write(
     db: sqlite3.Connection,
     target: Target,
     digest: DigestPlan,
-    done: Callable[[Usage, str, bool], BaseModel],
+    done: Callable[[Usage, str, bool, Mapping[int, str]], BaseModel],
 ) -> AsyncGenerator[str | Draft]:
     """The digest's events as its calls write: a `delta` for each of its
     parts once it is fixed (the next part of its answer started, or its call
     ended) and every part before it is sent, a `Draft` of the part being
     written after them, then `done` with what `done` stores from the whole
     text (and whether the model wrote it as planned: no call asked again or
-    stopped, no section left unwritten), or `error`. A fixed part stays as it
+    stopped, no section left unwritten, and the names the naming call gave the
+    themes by number), or `error`. A fixed part stays as it
     was sent, so the stored text is the one streamed. Nothing is stored when
     a call fails or the reader leaves before the end."""
     return _Writing(client, db, target, digest).events(done)
@@ -296,6 +370,8 @@ class _Writing:
         self.whole = True
         # The opening's, then each batch's, answer so far.
         self.answers = [_Answer() for _ in range(len(plan.batches) + 1)]
+        # The themes' names the naming call gave, by number.
+        self.names: dict[int, str] = {}
         self._changed = asyncio.Event()
 
     def _seen(self) -> None:
@@ -303,7 +379,7 @@ class _Writing:
         self._changed = asyncio.Event()
 
     async def events(
-        self, done: Callable[[Usage, str, bool], BaseModel]
+        self, done: Callable[[Usage, str, bool, Mapping[int, str]], BaseModel]
     ) -> AsyncGenerator[str | Draft]:
         plan = self.plan
         # Started inside their tasks, so a task cancelled first leaves none.
@@ -371,7 +447,7 @@ class _Writing:
             await _cancel(tasks)
         try:
             text = "".join(written).strip()
-            stored = done(summed(self.usages), text, self.whole)
+            stored = done(summed(self.usages), text, self.whole, self.names)
         except sqlite3.Error:
             yield event("error", {"code": "internal_error", "detail": "Not saved."})
             return
@@ -436,10 +512,23 @@ class _Writing:
             return answered.text
 
     async def _opening(self, answer: _Answer) -> str:
+        """The opening, written once the naming call, if any, has named the
+        themes it is told."""
+
         def seen(text: str) -> None:
             answer.output = text
 
-        return await self._ask(DIGEST_OPENING, self.plan.opening.text, seen)
+        prompt = self.plan.opening
+        if self.plan.naming is not None:
+            asked = [
+                n for n, t in enumerate(self.plan.grouping.themes, 1) if not t.name
+            ]
+            named = await self._ask(DIGEST_THEMES, self.plan.naming.text, _unseen)
+            self.names = DIGEST_THEMES.answers(named, asked)
+            if len(self.names) < len(asked):
+                self.whole = False
+            prompt = self.plan.opening_prompt(self.names)
+        return await self._ask(DIGEST_OPENING, prompt.text, seen)
 
     async def _batch(
         self, batch: Batch, answer: _Answer
@@ -546,6 +635,10 @@ class _Writing:
             text = markdown_text(sentence) if sentence else _title(story)
             lines.append(f"- {text} [·](feedora:item/{story.item_id})\n")
         return "".join(lines)
+
+
+def _unseen(_: str) -> None:
+    """An answer not shown as it comes."""
 
 
 async def _cancel(tasks: Sequence[asyncio.Future[object]]) -> None:

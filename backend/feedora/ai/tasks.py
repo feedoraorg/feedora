@@ -381,13 +381,19 @@ class _DigestOpening:
         language: Language,
         extra_instructions: str,
         max_input_tokens: int,
+        themes: Sequence[str] = (),
     ) -> Prompt:
-        """Every story's headline that fits the limit, best first. Raises
-        `LimitTooSmall` when not even one fits."""
+        """Every story's headline that fits the limit, best first, and the
+        digest's theme names in order, if any. Raises `LimitTooSmall` when
+        not even one fits."""
+        names = "; ".join(unlinked(_data(_one_line(theme))) for theme in themes)
         variables = {
             "language": language.described(),
             "extra_instructions": extra_instructions,
             "scope": _scope(scope, name),
+            "themes": prompts.part("digest", "themes", names=names) + "\n"
+            if themes
+            else "",
         }
         empty = prompts.render(self.template, headlines="", **variables)
         left = _room(self, max_input_tokens, empty)
@@ -568,6 +574,89 @@ class _DigestBriefs:
         """One story's part as `answers` reads it, or None without text."""
         sentence = first_sentence(" ".join(plain(part).split()))
         return unlinked(sentence) if sentence else None
+
+
+THEME_NAME_WORDS = 6
+"""The most words of a theme's name."""
+
+THEME_TITLES = 8
+"""The most titles a theme is named from, best-ranked first."""
+
+
+@dataclass(frozen=True)
+class NamedTheme:
+    number: int
+    titles: Sequence[str]
+    """Its stories' titles, best-ranked first."""
+
+
+class _DigestThemes:
+    name: str = "digest_themes"
+    template: str = "digest_themes"
+    model: ModelKind = "text"
+    # Eight short lines, with room for a reasoning model's thinking.
+    max_output_tokens: int = 2_000
+
+    def prompt(
+        self,
+        *,
+        themes: Sequence[NamedTheme],
+        language: Language,
+        extra_instructions: str,
+        max_input_tokens: int,
+    ) -> Prompt:
+        """Each theme's number and its best `THEME_TITLES` titles, as many as
+        fit, every theme's first title before any second one. Raises
+        `LimitTooSmall` when not even one title each fits."""
+        variables = {
+            "language": language.described(),
+            "extra_instructions": extra_instructions,
+            "words": str(THEME_NAME_WORDS),
+        }
+        empty = prompts.render(self.template, themes="", **variables)
+        left = _room(self, max_input_tokens, empty)
+        heads = [
+            prompts.part("digest", "number", number=str(theme.number)) + "\n"
+            for theme in themes
+        ]
+        lines: list[list[str]] = [[] for _ in themes]
+        left -= sum(map(estimate_tokens, heads))
+        for at in range(THEME_TITLES):
+            for theme, taken in zip(themes, lines, strict=True):
+                if at >= len(theme.titles):
+                    continue
+                line = f"- {unlinked(_data(_one_line(theme.titles[at])))}\n"
+                if estimate_tokens(line) > left:
+                    break
+                taken.append(line)
+                left -= estimate_tokens(line)
+        if not all(lines):
+            raise LimitTooSmall("stories")
+        blocks = "".join(
+            f"<theme>\n{head}{''.join(taken)}</theme>\n"
+            for head, taken in zip(heads, lines, strict=True)
+        )
+        text = prompts.render(self.template, themes=blocks, **variables)
+        shortened = sum(map(len, lines)) < sum(
+            min(len(theme.titles), THEME_TITLES) for theme in themes
+        )
+        return Prompt(text, estimate_tokens(text), shortened)
+
+    def parse(self, output: str) -> str:
+        return output.strip()
+
+    def answers(self, output: str, asked: Sequence[int]) -> dict[int, str]:
+        """Each asked theme's name: the first line of its part, plain, unable
+        to give a link, without a closing stop, at most `THEME_NAME_WORDS`
+        words (a longer one cut)."""
+        found = {}
+        for number, part in numbered(output, asked).items():
+            line = next((x for x in plain(part).split("\n") if x.strip()), "")
+            words = unlinked(line).strip().strip("\"'«»“”").split()
+            name = " ".join(words[:THEME_NAME_WORDS]).rstrip(".;:,")
+            if name:
+                found[number] = name
+        return found
 
 
 _SPACE = r"[ \t\u00a0\u202f]"
@@ -1477,6 +1566,7 @@ CHAT = _Chat()
 DIGEST_OPENING = _DigestOpening()
 DIGEST_SECTIONS = _DigestSections()
 DIGEST_BRIEFS = _DigestBriefs()
+DIGEST_THEMES = _DigestThemes()
 SCRIPT_SECTIONS = _ScriptSections()
 SCRIPT_FRAME = _ScriptFrame()
 TOPIC_SUGGESTIONS = _TopicSuggestions()
@@ -1489,6 +1579,7 @@ TASKS: tuple[LlmTask, ...] = (
     DIGEST_OPENING,
     DIGEST_SECTIONS,
     DIGEST_BRIEFS,
+    DIGEST_THEMES,
     SCRIPT_SECTIONS,
     SCRIPT_FRAME,
     TOPIC_SUGGESTIONS,

@@ -4,6 +4,7 @@ import re
 from datetime import UTC, datetime, timedelta
 
 import httpx2
+import numpy as np
 import pytest
 from articles import add_item, add_source, hide, set_state, set_text
 from test_summaries import answering, chunks, events
@@ -40,6 +41,8 @@ def writer(seen=None, usage=None, sections=None, briefs=None):
             seen.append(content)
         if "<headlines>" in content:
             text = "Une journée chargée."
+        elif "You name the themes" in content:
+            text = "\n".join(f"{n}: Thème {n}" for n in numbers(content))
         elif "sections of a news digest" in content:
             answer = sections or (lambda n: f"{n}: Titre {n}\nTexte {n}.")
             text = "\n\n".join(answer(n) for n in numbers(content))
@@ -1326,3 +1329,40 @@ def test_an_untold_section_is_listed_in_its_own_theme(app, run, asgi_get):
     # Listed after its theme's sections, before the next theme's briefs.
     assert linked == [items[1], items[2], items[0], *items[3:]]
     assert f"- Titre 3 [·](feedora:item/{items[0]})" in digest["text"]
+
+
+def test_themes_of_the_rest_are_named_before_the_opening_is_told_them(
+    app, run, asgi_get
+):
+    seen = []
+
+    async def body(db, headers):
+        ids, _ = themed_news(db)
+        # The second topic's tags go; its stories make a theme by their
+        # vectors.
+        db.execute(
+            "DELETE FROM item_topics WHERE topic_id = (SELECT max(id) FROM topics)"
+        )
+        vectors = app.state.embeddings.vectors
+        for n, item in enumerate(ids):
+            vector = np.zeros(vectors.dimension, np.float32)
+            # Climat's on one axis, the former Budget's on another, the
+            # others each on their own.
+            vector[min(n // 3, 2) if n < 6 else n] = 1.0
+            vectors.add(item, vector)
+        set_up_model(app, writer(seen))
+        _, written = await post(app, asgi_get, headers)
+        rows = db.execute("SELECT task FROM llm_usage ORDER BY id").fetchall()
+        return ids, written[-1][1]["digest"], [task for (task,) in rows]
+
+    ids, digest, tasks = run(body)
+    # The former Budget's stories rank first: their theme is named by the
+    # model, Climat after its topic.
+    assert [t["name"] for t in digest["themes"]] == ["Thème 1", "Climat"]
+    assert sorted(digest["themes"][0]["items"]) == sorted(ids[3:6])
+    naming = next(content for content in seen if "You name the themes" in content)
+    opening = next(content for content in seen if "<headlines>" in content)
+    assert seen.index(naming) < seen.index(opening)
+    names = "; ".join(t["name"] for t in digest["themes"])
+    assert f"in this order: {names}." in opening
+    assert "digest_themes" in tasks

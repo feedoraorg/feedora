@@ -1183,6 +1183,7 @@
 	"usage.task.digestOpening": "Digest-Einleitungen",
 	"usage.task.digestSections": "Digest-Abschnitte",
 	"usage.task.digestBriefs": "Digest-Kurzmeldungen",
+	"usage.task.digestThemes": "Namen der Digest-Themen",
 	"usage.task.audioSections": "Audio-Digest-Abschnitte",
 	"usage.task.audioBriefs": "Audio-Digest-Kurzmeldungen",
 	"usage.task.audioThemes": "Audio-Digest-Schwerpunkte",

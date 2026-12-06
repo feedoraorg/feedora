@@ -4,7 +4,7 @@ ${scope}.
 Write two or three sentences in ${language} on what stands out in the
 headlines below, as plain text: no heading, list, bold or link. The digest's
 stories follow your opening, so don't go through them one by one.
-
+${themes}
 ${extra_instructions}
 
 The headlines follow, between <headlines> and </headlines>, the most relevant

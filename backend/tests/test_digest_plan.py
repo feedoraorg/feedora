@@ -168,14 +168,27 @@ def test_a_themed_digest_is_ordered_by_theme_each_best_story_a_section():
     assert numbers == list(range(1, 201))
     parts = [(b.kind, digest.themes[b.stories[0].number - 1]) for b in digest.batches]
     assert parts[:3] == [("sections", 1), ("briefs", 1), ("sections", 2)]
-    # A topic's theme is named after it, another after its best story.
-    assert digest.theme_names == (("Climat", 4), ("Titre 2", None))
+    # A topic's theme is named after it; the other is named by a call, after
+    # its best story until then.
+    assert digest.theme_names() == (("Climat", 4), ("Titre 2", None))
+    assert digest.theme_names({2: "Économie"}) == (("Climat", 4), ("Économie", None))
+    assert digest.naming is not None and "Number: 2\n- Titre 2\n" in digest.naming.text
+    assert "Number: 1" not in digest.naming.text
+    assert digest.tokens == digest.opening.tokens + digest.naming.tokens + sum(
+        batch.prompt.tokens for batch in digest.batches
+    )
+    assert "in this order: Climat; Titre 2." in digest.opening.text
+    assert (
+        "in this order: Climat; Économie."
+        in digest.opening_prompt({2: "Économie"}).text
+    )
 
 
 def test_a_digest_with_one_theme_is_not_ordered_by_it():
     grouping = Grouping((Theme((4, 5, 6, 7, 8, 9, 10)),), (1, 2, 3))
     digest = _plan(_stories(10, "mot " * 90), grouping=grouping)
-    assert digest.themes == (None,) * 10 and digest.theme_names == ()
+    assert digest.themes == (None,) * 10 and digest.theme_names() == ()
+    assert digest.naming is None and "theme by theme" not in digest.opening.text
     # Its sections, then story 7, without text, as a brief.
     assert digest.covered == (1, 2, 3, 4, 5, 6, 8, 9, 10, 7)
     assert grouping.deep

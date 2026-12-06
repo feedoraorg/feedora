@@ -6,6 +6,7 @@ Writing one changes no read state and records no ranking signal."""
 import json
 import re
 import sqlite3
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
@@ -226,9 +227,11 @@ async def write_digest(
         # The question gives the estimate shown beside Write digest.
         return EventStream(ask(_estimated(db, setting, digest)))
 
-    def done(usage: Usage, text: str, whole: bool) -> DigestDone:
+    def done(
+        usage: Usage, text: str, whole: bool, named: Mapping[int, str]
+    ) -> DigestDone:
         stored = _store(
-            db, session.user_id, asked, language, digest, usage, text, started
+            db, session.user_id, asked, language, digest, usage, text, started, named
         )
         if whole:
             learn(db, setting, OUTPUT_TASK, digest.words, usage)
@@ -427,11 +430,13 @@ def _store(
     usage: Usage,
     text: str,
     started: str,
+    named: Mapping[int, str],
 ) -> Digest:
     """Stored with the model that answered, set once the call ended, and the
     articles it covers that weren't deleted while it was written. A digest of
     the picked articles unpicks those it covers that were picked before it
-    `started`."""
+    `started`. Its themes take the names the naming call gave them, by
+    number."""
     assert usage.model is not None
     with transaction(db):
         [digest_id] = db.execute(
@@ -464,7 +469,7 @@ def _store(
             " SELECT ?, ?, ?, (SELECT id FROM topics WHERE id = ?)",
             (
                 (digest_id, number, name, topic_id)
-                for number, (name, topic_id) in enumerate(digest.theme_names, 1)
+                for number, (name, topic_id) in enumerate(digest.theme_names(named), 1)
             ),
         )
         if digest.grouping.deep:

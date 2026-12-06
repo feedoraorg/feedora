@@ -9,6 +9,7 @@ from feedora.ai.tasks import (
     DIGEST_BRIEFS,
     DIGEST_OPENING,
     DIGEST_SECTIONS,
+    DIGEST_THEMES,
     DISCUSSION_SUMMARY,
     FEED_DISCOVERY,
     SCRIPT_FRAME,
@@ -19,6 +20,7 @@ from feedora.ai.tasks import (
     DigestStory,
     Headline,
     Language,
+    NamedTheme,
     Numbered,
     SpokenSection,
     StoryArticle,
@@ -70,6 +72,15 @@ def _opening(stories=None, max_input_tokens=32_000, scope="stream", name=""):
         scope=scope,
         name=name,
         stories=[_story(1)] if stories is None else stories,
+        language=FRENCH,
+        extra_instructions="",
+        max_input_tokens=max_input_tokens,
+    )
+
+
+def _themes(themes=None, max_input_tokens=32_000):
+    return DIGEST_THEMES.prompt(
+        themes=themes or [NamedTheme(1, ["La loi", "Le vote"])],
         language=FRENCH,
         extra_instructions="",
         max_input_tokens=max_input_tokens,
@@ -159,6 +170,7 @@ PROMPTS = {
     "digest_opening": _opening,
     "digest_sections": _sections,
     "digest_briefs": _briefs,
+    "digest_themes": _themes,
 }
 
 
@@ -180,6 +192,7 @@ def test_every_parts_file_has_a_task_or_is_shared():
     templates = {task.template for task in tasks.TASKS}
     assert names == templates - {"audio_sections"} - {
         "audio_frame",
+        "digest_themes",
         "digest_opening",
         "digest_sections",
         "digest_briefs",
@@ -589,6 +602,7 @@ def test_each_task_names_its_model_and_built_in_settings():
         "digest_opening": "text",
         "digest_sections": "text",
         "digest_briefs": "text",
+        "digest_themes": "text",
         "audio_sections": "text",
         "audio_frame": "text",
         "topic_suggestions": "text",
@@ -868,3 +882,49 @@ def test_only_the_first_part_of_a_translation_has_the_title():
     assert "title" in _translation(first=True).text
     assert "translated already" in _translation(first=False).text
     assert "title" not in _translation(first=False).text
+
+
+def test_the_naming_prompt_gives_each_theme_its_titles_best_first():
+    themes = [NamedTheme(1, ["Le climat", "La COP"]), NamedTheme(3, ["Le budget"])]
+    text = _themes(themes).text
+    assert "<theme>\nNumber: 1\n- Le climat\n- La COP\n</theme>" in text
+    assert "<theme>\nNumber: 3\n- Le budget\n</theme>" in text
+    assert "at most 6 words" in text
+
+
+def test_a_tight_limit_names_each_theme_from_its_first_titles():
+    titles = [f"Titre {n} " + "mot " * 40 for n in range(8)]
+    themes = [NamedTheme(1, titles), NamedTheme(2, titles)]
+    room = DIGEST_THEMES.max_output_tokens + 700
+    prompt = _themes(themes, max_input_tokens=room)
+    assert prompt.shortened and prompt.tokens <= room
+    # Each theme kept its first title before any took a second.
+    assert prompt.text.count("- Titre 0 ") == 2
+    with pytest.raises(tasks.LimitTooSmall):
+        _themes(themes, max_input_tokens=DIGEST_THEMES.max_output_tokens + 100)
+
+
+def test_theme_names_are_read_by_number_short_and_plain():
+    output = (
+        "1: **Climat et énergie.**\n\n"
+        "2: « Le budget de l'État, voté au Sénat mardi soir »\n"
+        "3: Sport"
+    )
+    assert DIGEST_THEMES.answers(output, [1, 2]) == {
+        1: "Climat et énergie",
+        2: "Le budget de l'État, voté au",
+    }
+
+
+def test_the_opening_is_told_the_themes_in_order():
+    text = DIGEST_OPENING.prompt(
+        scope="stream",
+        name="",
+        stories=[_story(1)],
+        language=FRENCH,
+        extra_instructions="",
+        max_input_tokens=32_000,
+        themes=["Climat", "Budget"],
+    ).text
+    assert "theme by theme, in this order: Climat; Budget." in text
+    assert "theme by theme" not in _opening().text
