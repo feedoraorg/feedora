@@ -1238,6 +1238,8 @@
 	"reader.media.play": "Play",
 	"reader.media.audio": "Audio file",
 	"reader.media.audioFile": "Audio file · {host}",
+	"reader.media.openVideo": "Open video",
+	"reader.media.openAudio": "Open audio",
 	"view.picked": "Picked",
 	"list.noPicked": "No picked articles. Pick one with p or the reader's ⋯ menu.",
 	"list.clearPicks": "Clear picks",

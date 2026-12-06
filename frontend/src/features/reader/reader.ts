@@ -21,6 +21,8 @@ export const markdownLabels = (): Labels => ({
 	play: t("reader.media.play"),
 	playOn: (card) => t("reader.playOn", { card }),
 	openFile: t("player.openFile"),
+	openVideo: t("reader.media.openVideo"),
+	openAudio: t("reader.media.openAudio"),
 	image: t("reader.openImage"),
 });
 

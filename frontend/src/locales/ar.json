@@ -1462,6 +1462,8 @@
 	"reader.media.play": "تشغيل",
 	"reader.media.audio": "ملف صوتي",
 	"reader.media.audioFile": "ملف صوتي · {host}",
+	"reader.media.openVideo": "فتح الفيديو",
+	"reader.media.openAudio": "فتح الصوت",
 	"view.picked": "المختارة",
 	"list.noPicked": "لا مقالات مختارة. اختر مقالًا بالمفتاح p أو من القائمة ⋯ في القارئ.",
 	"list.clearPicks": "مسح الاختيارات",

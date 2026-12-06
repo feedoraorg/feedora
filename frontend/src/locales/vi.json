@@ -1182,6 +1182,8 @@
 	"reader.media.play": "Phát",
 	"reader.media.audio": "Tệp âm thanh",
 	"reader.media.audioFile": "Tệp âm thanh · {host}",
+	"reader.media.openVideo": "Mở video",
+	"reader.media.openAudio": "Mở âm thanh",
 	"view.picked": "Đã chọn",
 	"list.noPicked": "Chưa chọn bài viết nào. Chọn bằng phím p hoặc menu ⋯ của trình đọc.",
 	"list.clearPicks": "Bỏ mọi lựa chọn",

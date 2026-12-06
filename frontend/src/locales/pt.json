@@ -1238,6 +1238,8 @@
 	"reader.media.play": "Reproduzir",
 	"reader.media.audio": "Arquivo de áudio",
 	"reader.media.audioFile": "Arquivo de áudio · {host}",
+	"reader.media.openVideo": "Abrir vídeo",
+	"reader.media.openAudio": "Abrir áudio",
 	"view.picked": "Selecionados",
 	"list.noPicked": "Nenhum artigo selecionado. Selecione um com p ou pelo menu ⋯ do leitor.",
 	"list.clearPicks": "Limpar seleção",

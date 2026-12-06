@@ -1238,6 +1238,8 @@
 	"reader.media.play": "चलाएँ",
 	"reader.media.audio": "ऑडियो फ़ाइल",
 	"reader.media.audioFile": "ऑडियो फ़ाइल · {host}",
+	"reader.media.openVideo": "वीडियो खोलें",
+	"reader.media.openAudio": "ऑडियो खोलें",
 	"view.picked": "चुने गए",
 	"list.noPicked": "कोई चुना गया लेख नहीं। p से या रीडर के ⋯ मेन्यू से एक चुनें।",
 	"list.clearPicks": "चुनाव साफ़ करें",

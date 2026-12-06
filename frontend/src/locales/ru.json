@@ -1350,6 +1350,8 @@
 	"reader.media.play": "Воспроизвести",
 	"reader.media.audio": "Аудиофайл",
 	"reader.media.audioFile": "Аудиофайл · {host}",
+	"reader.media.openVideo": "Открыть видео",
+	"reader.media.openAudio": "Открыть аудио",
 	"view.picked": "Отобранные",
 	"list.noPicked": "Отобранных статей нет. Отберите статью клавишей p или через меню ⋯ при чтении.",
 	"list.clearPicks": "Сбросить отбор",

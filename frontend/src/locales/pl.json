@@ -1350,6 +1350,8 @@
 	"reader.media.play": "Odtwórz",
 	"reader.media.audio": "Plik audio",
 	"reader.media.audioFile": "Plik audio · {host}",
+	"reader.media.openVideo": "Otwórz wideo",
+	"reader.media.openAudio": "Otwórz audio",
 	"view.picked": "Wybrane",
 	"list.noPicked": "Brak wybranych artykułów. Wybierz artykuł klawiszem p lub z menu ⋯ czytnika.",
 	"list.clearPicks": "Wyczyść wybór",

@@ -767,7 +767,11 @@ const ArticleBody = memo(function ArticleBody({
 			const player = target?.closest<HTMLElement>("button[data-player]");
 			if (player?.dataset.player) {
 				const frame = platformFrame(player);
-				player.replaceWith(frame);
+				// The player opens at the top of its card, the row under it.
+				const card = player.closest("[data-media-card]");
+				if (card) card.prepend(frame);
+				else player.before(frame);
+				player.remove();
 				// The button pressed is gone: the focus goes to the player.
 				frame.focus();
 				return;

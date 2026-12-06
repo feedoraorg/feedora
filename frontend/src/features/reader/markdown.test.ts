@@ -10,11 +10,28 @@ const LABELS = {
 	play: "Play",
 	playOn: (card: string) => `Play ${card}`,
 	openFile: "Open file",
+	openVideo: "Open video",
+	openAudio: "Open audio",
 	image: "Open image",
 };
 
 function render(markdown: string): string {
 	return renderMarkdown(markdown, ARTICLE, LABELS).trim();
+}
+
+/** As the reader renders it, with the platforms' players. */
+function reader(markdown: string): string {
+	return renderMarkdown(markdown, ARTICLE, LABELS, {
+		players: "feedora.example.com",
+	}).trim();
+}
+
+/** `html` with each icon as `<svg/>`, its paths being Lucide's. */
+function icons(html: string): string {
+	return html.replace(
+		/<svg [^>]*aria-hidden="true"[^>]*>.*?<\/svg>/g,
+		"<svg/>",
+	);
 }
 
 test("renders Markdown", () => {
@@ -143,9 +160,17 @@ test("code blocks are escaped, unhighlighted, with a Copy button", () => {
 
 test("a video link is a card naming its host", () => {
 	expect(
+		icons(
+			reader("[▶ Video · peertube.example](https://peertube.example/w/abc)"),
+		),
+	).toBe(
+		'<p><a href="https://peertube.example/w/abc" target="_blank" rel="noopener noreferrer" data-media-card data-unspoken><span data-media-row><span data-media-icon><svg/></span><span data-media-label>Video · <span data-media-host>peertube.example</span></span><span data-media-open aria-hidden="true"><svg/><span>Open video</span></span></span></a></p>',
+	);
+	// Outside the reader, as in an AI answer, a plain link.
+	expect(
 		render("[▶ Video · youtube.com](https://www.youtube.com/watch?v=abc)"),
 	).toBe(
-		'<p><a href="https://www.youtube.com/watch?v=abc" target="_blank" rel="noopener noreferrer" data-video><span aria-hidden="true">▶</span> Video · youtube.com</a></p>',
+		'<p><a href="https://www.youtube.com/watch?v=abc" target="_blank" rel="noopener noreferrer">Video · youtube.com</a></p>',
 	);
 	expect(render("[▶ Video · evil](javascript:alert(1))")).toBe(
 		"<p>▶ Video · evil</p>",
@@ -218,15 +243,17 @@ test("a digest's links open only its own articles in the app", () => {
 
 test("an audio platform's card names its host and loads nothing", () => {
 	expect(
-		render("[▶ Audio · spotify.com](https://open.spotify.com/episode/abc)"),
+		icons(reader("[▶ Audio · example.com](https://podcasts.example.com/e/1)")),
 	).toBe(
-		'<p><a href="https://open.spotify.com/episode/abc" target="_blank" rel="noopener noreferrer" data-video><span aria-hidden="true">▶</span> Audio · open.spotify.com</a></p>',
+		'<p><a href="https://podcasts.example.com/e/1" target="_blank" rel="noopener noreferrer" data-media-card data-unspoken><span data-media-row><span data-media-icon><svg/></span><span data-media-label>Audio · <span data-media-host>podcasts.example.com</span></span><span data-media-open aria-hidden="true"><svg/><span>Open audio</span></span></span></a></p>',
 	);
 });
 
 test("an audio file of the text is a Play for the bar, over https", () => {
-	expect(render("[♪ Audio file](http://cdn.example.com/a%20b.mp3)")).toBe(
-		'<p><span data-audio-file><button type="button" data-play="https://cdn.example.com/a%20b.mp3" data-file="http://cdn.example.com/a%20b.mp3"><span aria-hidden="true">▶</span> Play</button> <span data-unspoken>Audio file · cdn.example.com</span> <a href="http://cdn.example.com/a%20b.mp3" target="_blank" rel="noopener noreferrer" data-unspoken>Open file</a></span></p>',
+	expect(
+		icons(render("[♪ Audio file](http://cdn.example.com/a%20b.mp3)")),
+	).toBe(
+		'<p><span data-media-card data-unspoken><span data-media-row><button type="button" data-play="https://cdn.example.com/a%20b.mp3" data-file="http://cdn.example.com/a%20b.mp3"><svg/>Play</button><span data-media-label>Audio file · <span data-media-host>cdn.example.com</span></span><a href="http://cdn.example.com/a%20b.mp3" target="_blank" rel="noopener noreferrer" data-media-open><svg/><span>Open file</span></a></span></span></p>',
 	);
 	// Relative to the article, as other links.
 	expect(render("[♪ Audio file](/e.mp3)")).toContain(
@@ -262,8 +289,8 @@ test("a video marker gives only what it may", () => {
 
 test("a media file link that isn't one stays a link or text", () => {
 	// No marker: the extraction made no such video.
-	expect(render("[▶ Video file](https://cdn.example.com/v.mp4)")).toContain(
-		"data-video",
+	expect(reader("[▶ Video file](https://cdn.example.com/v.mp4)")).toContain(
+		"data-media-card",
 	);
 	expect(render("[♪ Audio file](javascript:alert(1))")).toBe(
 		"<p>♪ Audio file</p>",
@@ -300,15 +327,15 @@ test("a poster's quotes and brackets stay inside its attribute", () => {
 	);
 });
 
-test("with the platforms' players on, a known card gets Play above it", () => {
+test("with the platforms' players on, a known card gets Play in its row", () => {
 	const html = renderMarkdown(
 		"[▶ Video · youtube.com](https://www.youtube.com/watch?v=abc)",
 		ARTICLE,
 		LABELS,
 		{ players: "feedora.example.com" },
 	).trim();
-	expect(html).toBe(
-		'<p><span data-player-card><button type="button" data-player="https://www.youtube-nocookie.com/embed/abc" data-kind="video" data-title="Video · youtube.com" aria-label="Play Video · youtube.com"><span aria-hidden="true">▶</span> Play</button><a href="https://www.youtube.com/watch?v=abc" target="_blank" rel="noopener noreferrer" data-video><span aria-hidden="true">▶</span> Video · youtube.com</a></span></p>',
+	expect(icons(html)).toBe(
+		'<p><span data-media-card data-unspoken><span data-media-row><button type="button" data-player="https://www.youtube-nocookie.com/embed/abc" data-kind="video" data-title="Video · youtube.com" aria-label="Play Video · youtube.com"><svg/>Play</button><span data-media-label>Video · <span data-media-host>youtube.com</span></span><a href="https://www.youtube.com/watch?v=abc" target="_blank" rel="noopener noreferrer" data-media-open><svg/><span>Open video</span></a></span></span></p>',
 	);
 	// Off, or a card no pattern reads: the card alone.
 	expect(
@@ -332,4 +359,16 @@ test("a card on a host named like an object's own key stays a card", () => {
 			}),
 		).not.toContain("data-player");
 	}
+});
+
+test("a card's words around its host follow the language's order", () => {
+	const html = renderMarkdown(
+		"[▶ Video · youtube.com](https://www.youtube.com/watch?v=abc)",
+		ARTICLE,
+		{ ...LABELS, video: (host: string) => `${host} <動画>` },
+		{ players: "feedora.example.com" },
+	);
+	expect(html).toContain(
+		"<span data-media-label><span data-media-host>youtube.com</span> &lt;動画&gt;</span>",
+	);
 });

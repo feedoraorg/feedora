@@ -1182,6 +1182,8 @@
 	"reader.media.play": "Putar",
 	"reader.media.audio": "File audio",
 	"reader.media.audioFile": "File audio · {host}",
+	"reader.media.openVideo": "Buka video",
+	"reader.media.openAudio": "Buka audio",
 	"view.picked": "Dipilih",
 	"list.noPicked": "Tidak ada artikel yang dipilih. Pilih dengan p atau menu ⋯ pembaca.",
 	"list.clearPicks": "Hapus pilihan",

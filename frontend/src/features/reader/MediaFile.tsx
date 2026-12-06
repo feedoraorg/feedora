@@ -1,6 +1,7 @@
 import type { ItemMedia } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
 import { Button } from "../../ui/Button";
+import { ExternalLinkIcon } from "../../ui/icons/icons";
 import { Link } from "../../ui/Link";
 import { PlayIcon } from "../player/icons";
 import { pausePlayer, play } from "../player/player";
@@ -46,13 +47,8 @@ export function MediaFile({
 }) {
 	const url = httpsUrl(media.url);
 	if (!url) return null;
-	// The link opens the file as published: an http-only host is still
+	// Open file opens the file as published: an http-only host is still
 	// reached, where the reader could play it only over https.
-	const openFile = (
-		<Link href={media.url} isExternal className={styles.link}>
-			{t("player.openFile")}
-		</Link>
-	);
 	if (media.type.startsWith("video/"))
 		return (
 			<figure className={styles.mediaVideo}>
@@ -64,7 +60,11 @@ export function MediaFile({
 					preload="none"
 					onPlay={pausePlayer}
 				/>
-				<figcaption>{openFile}</figcaption>
+				<figcaption>
+					<Link href={media.url} isExternal className={styles.link}>
+						{t("player.openFile")}
+					</Link>
+				</figcaption>
 			</figure>
 		);
 	return (
@@ -85,7 +85,10 @@ export function MediaFile({
 				{t("reader.media.play")}
 			</Button>
 			<span className={styles.mediaDetails}>{audioDetails(media, url)}</span>
-			{openFile}
+			<Link href={media.url} isExternal className={styles.mediaOpen}>
+				<ExternalLinkIcon />
+				<span>{t("player.openFile")}</span>
+			</Link>
 		</section>
 	);
 }

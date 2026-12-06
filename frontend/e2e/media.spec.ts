@@ -262,7 +262,7 @@ test("audio and video in an article's text play like its own file", async ({
 	const box = await video.boundingBox();
 	expect(box && Math.round((box.width / box.height) * 9)).toBe(16);
 	await expect(
-		article(page).getByRole("link", { name: /Audio · open\.spotify\.com/ }),
+		article(page).getByRole("link", { name: "Open audio" }),
 	).toHaveAttribute("href", "https://open.spotify.com/episode/abc");
 	await expect(
 		article(page).getByRole("link", { name: "Open file" }),
@@ -285,7 +285,7 @@ test("audio and video in an article's text play like its own file", async ({
 	).toBeVisible();
 });
 
-test("Play shows the platform's player above its card, framing nothing before", async ({
+test("Play shows the platform's player in its card, framing nothing before", async ({
 	page,
 }) => {
 	await serve(page, [
@@ -308,8 +308,19 @@ test("Play shows the platform's player above its card, framing nothing before", 
 	// Nothing is framed before the press.
 	expect(framed).toEqual([]);
 
+	// One card: Play, the kind and host, then Open.
+	const card = article(page).locator("[data-media-card]");
+	await expect(card).toHaveCount(1);
+	await expect(card).toContainText("Video · youtube.com");
+	await expect(card.getByRole("link", { name: "Open video" })).toHaveAttribute(
+		"href",
+		"https://www.youtube.com/watch?v=abc",
+	);
+	// Play has the app's button size, not the article's text size.
+	await expect(play).toHaveCSS("font-size", "13px");
+
 	await play.click();
-	const frame = article(page).locator("iframe");
+	const frame = card.locator("iframe");
 	await expect(frame).toHaveAttribute(
 		"src",
 		"https://www.youtube-nocookie.com/embed/abc",
@@ -323,9 +334,14 @@ test("Play shows the platform's player above its card, framing nothing before", 
 	// The button pressed is gone: the focus is on the player.
 	await expect(frame).toBeFocused();
 	await expect.poll(() => framed).toHaveLength(1);
-	// The card stays, the link to the platform.
-	await expect(
-		article(page).getByRole("link", { name: /Video · youtube\.com/ }),
-	).toHaveAttribute("href", "https://www.youtube.com/watch?v=abc");
+	// The player opens at the top of the card, its row under it.
+	expect(
+		await card.evaluate((element) => element.firstElementChild?.tagName),
+	).toBe("IFRAME");
+	await expect(card).toContainText("Video · youtube.com");
+	await expect(card.getByRole("link", { name: "Open video" })).toHaveAttribute(
+		"href",
+		"https://www.youtube.com/watch?v=abc",
+	);
 	await expect(play).toHaveCount(0);
 });

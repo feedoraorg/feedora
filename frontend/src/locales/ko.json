@@ -1182,6 +1182,8 @@
 	"reader.media.play": "재생",
 	"reader.media.audio": "오디오 파일",
 	"reader.media.audioFile": "오디오 파일 · {host}",
+	"reader.media.openVideo": "동영상 열기",
+	"reader.media.openAudio": "오디오 열기",
 	"view.picked": "선택됨",
 	"list.noPicked": "선택한 기사가 없습니다. p 키나 리더의 ⋯ 메뉴로 선택하세요.",
 	"list.clearPicks": "선택 모두 해제",

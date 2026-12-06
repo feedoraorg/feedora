@@ -83,6 +83,51 @@ function hostName(url: URL): string {
 	return url.hostname.replace(/^www\./, "");
 }
 
+// Lucide's play, external-link, video and audio-lines (ui/icons), written
+// here as the renderer imports no component.
+const svg = (paths: string) =>
+	`<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">${paths}</svg>`;
+const PLAY_ICON = svg(
+	'<path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/>',
+);
+const OPEN_ICON = svg(
+	'<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
+);
+const VIDEO_ICON = svg(
+	'<path d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5"/><rect x="2" y="6" width="14" height="12" rx="2"/>',
+);
+const AUDIO_ICON = svg(
+	'<path d="M2 10v3"/><path d="M6 6v11"/><path d="M10 3v18"/><path d="M14 8v7"/><path d="M18 5v13"/><path d="M22 10v3"/>',
+);
+
+/** A media card's kind and host, as `label` words it ("Video · {host}"),
+    the host set apart so that it can be muted. */
+function mediaLabel(label: (host: string) => string, host: string): string {
+	const [before = "", after = ""] = label("\u0000").split("\u0000");
+	return `<span data-media-label>${escapeHtml(before)}<span data-media-host>${escapeHtml(
+		host,
+	)}</span>${escapeHtml(after)}</span>`;
+}
+
+/** A media card's Open, its words hidden in a narrow card. */
+function openLink(href: string, label: string): string {
+	return `<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer" data-media-open>${OPEN_ICON}<span>${escapeHtml(label)}</span></a>`;
+}
+
+/** A media card (architecture §14): one row of `lead` (Play, or the kind's
+    icon), the kind and host, then `open`. Listen skips it. */
+function mediaCard(
+	lead: string,
+	label: (host: string) => string,
+	host: string,
+	open: string,
+): string {
+	return `<span data-media-card data-unspoken><span data-media-row>${lead}${mediaLabel(
+		label,
+		host,
+	)}${open}</span></span>`;
+}
+
 /** The element an `<audio>` or `<video>` element's file link becomes
     (architecture §14), or null for a link that is no such file's. Nothing
     loads before Play; the attributes are Feedora's own. */
@@ -93,15 +138,18 @@ function mediaFile(text: string, url: URL, labels: Labels): string | null {
 	file.hash = "";
 	const src = httpsUrl(file.href);
 	if (!src) return null;
-	// Listen reads neither the link nor the host beside Play.
-	const open = `<a href="${escapeHtml(file.href)}" target="_blank" rel="noopener noreferrer" data-unspoken>${escapeHtml(labels.openFile)}</a>`;
 	if (text === AUDIO_FILE)
 		// The reader's listener plays it in the player bar.
-		return `<span data-audio-file><button type="button" data-play="${escapeHtml(
-			src,
-		)}" data-file="${escapeHtml(file.href)}"><span aria-hidden="true">▶</span> ${escapeHtml(
-			labels.play,
-		)}</button> <span data-unspoken>${escapeHtml(labels.audioFile(hostName(file)))}</span> ${open}</span>`;
+		return mediaCard(
+			`<button type="button" data-play="${escapeHtml(src)}" data-file="${escapeHtml(
+				file.href,
+			)}">${PLAY_ICON}${escapeHtml(labels.play)}</button>`,
+			labels.audioFile,
+			hostName(file),
+			openLink(file.href, labels.openFile),
+		);
+	// Listen doesn't read the link under the video.
+	const open = `<a href="${escapeHtml(file.href)}" target="_blank" rel="noopener noreferrer" data-unspoken>${escapeHtml(labels.openFile)}</a>`;
 	if (!MEDIA.test(marker)) return null;
 	const params = new URLSearchParams(
 		marker.slice(1).replace(/^feedora-media&?/, ""),
@@ -132,6 +180,9 @@ export type Labels = {
 	playOn: (card: string) => string;
 	/** The link to a media file, for one the browser can't play. */
 	openFile: string;
+	/** A platform card's link to the video or audio on its site. */
+	openVideo: string;
+	openAudio: string;
 	/** The name of a button that opens an image without alt text full size. */
 	image: string;
 };
@@ -196,25 +247,36 @@ export function renderMarkdown(
 						? null
 						: mediaFile(text, url, labels);
 				if (media) return media;
-				const card = AUDIO.test(text)
-					? labels.audio(hostName(url))
-					: VIDEO.test(text)
-						? labels.video(hostName(url))
-						: null;
-				if (card !== null && url.protocol !== "mailto:") {
+				const audio = AUDIO.test(text);
+				if ((audio || VIDEO.test(text)) && url.protocol !== "mailto:") {
+					const host = hostName(url);
+					const label = audio ? labels.audio : labels.video;
+					const openLabel = audio ? labels.openAudio : labels.openVideo;
+					// Outside the reader, as in an AI answer, a plain link.
+					if (players === undefined)
+						return `<a ${attrs}>${escapeHtml(label(host))}</a>`;
+					const player = playerOf(url, players);
 					// Nothing loads from the platform until the card is clicked.
-					const link = `<a ${attrs} data-video><span aria-hidden="true">▶</span> ${escapeHtml(
-						card,
-					)}</a>`;
-					const player = players !== undefined ? playerOf(url, players) : null;
-					if (!player) return link;
-					// Play puts the player above the card (the reader's
-					// listener), which stays as the link to the platform.
-					return `<span data-player-card><button type="button" data-player="${escapeHtml(
-						player.url,
-					)}" data-kind="${player.kind}" data-title="${escapeHtml(card)}" aria-label="${escapeHtml(
-						labels.playOn(card),
-					)}"><span aria-hidden="true">▶</span> ${escapeHtml(labels.play)}</button>${link}</span>`;
+					if (!player)
+						// One link, named by its kind and host alone.
+						return `<a ${attrs} data-media-card data-unspoken><span data-media-row><span data-media-icon>${
+							audio ? AUDIO_ICON : VIDEO_ICON
+						}</span>${mediaLabel(label, host)}<span data-media-open aria-hidden="true">${OPEN_ICON}<span>${escapeHtml(
+							openLabel,
+						)}</span></span></span></a>`;
+					// Play puts the player at the top of the card (the reader's
+					// listener), its row staying under it.
+					const card = label(host);
+					return mediaCard(
+						`<button type="button" data-player="${escapeHtml(
+							player.url,
+						)}" data-kind="${player.kind}" data-title="${escapeHtml(card)}" aria-label="${escapeHtml(
+							labels.playOn(card),
+						)}">${PLAY_ICON}${escapeHtml(labels.play)}</button>`,
+						label,
+						host,
+						openLink(url.href, openLabel),
+					);
 				}
 				return `<a ${attrs}>${content}</a>`;
 			},

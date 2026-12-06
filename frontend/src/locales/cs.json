@@ -1294,6 +1294,8 @@
 	"reader.media.play": "Přehrát",
 	"reader.media.audio": "Zvukový soubor",
 	"reader.media.audioFile": "Zvukový soubor · {host}",
+	"reader.media.openVideo": "Otevřít video",
+	"reader.media.openAudio": "Otevřít zvuk",
 	"view.picked": "Vybrané",
 	"list.noPicked": "Žádné vybrané články. Vyberte článek klávesou p nebo v nabídce ⋯ čtečky.",
 	"list.clearPicks": "Vymazat výběr",

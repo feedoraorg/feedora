@@ -210,9 +210,10 @@ test("the reader shows the article", async ({ page }) => {
 	await expect(image).toHaveAttribute("width", "640");
 	await expect(image).toHaveAttribute("loading", "lazy");
 	await expect(image).toHaveAttribute("referrerpolicy", "no-referrer");
-	await expect(
-		body.getByRole("link", { name: "Video · youtube.com" }),
-	).toHaveAttribute("href", "https://www.youtube.com/watch?v=abc");
+	await expect(body.getByRole("link", { name: "Open video" })).toHaveAttribute(
+		"href",
+		"https://www.youtube.com/watch?v=abc",
+	);
 
 	await expectAccessibleInBothSchemes(page, {
 		include: '[aria-label="Article"]',

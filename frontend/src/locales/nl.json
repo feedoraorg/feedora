@@ -1238,6 +1238,8 @@
 	"reader.media.play": "Afspelen",
 	"reader.media.audio": "Audiobestand",
 	"reader.media.audioFile": "Audiobestand · {host}",
+	"reader.media.openVideo": "Video openen",
+	"reader.media.openAudio": "Audio openen",
 	"view.picked": "Gekozen",
 	"list.noPicked": "Geen gekozen artikelen. Kies er een met p of via het ⋯-menu van de lezer.",
 	"list.clearPicks": "Keuzes wissen",

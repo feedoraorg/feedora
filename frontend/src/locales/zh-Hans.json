@@ -1183,6 +1183,8 @@
 	"reader.media.play": "播放",
 	"reader.media.audio": "音频文件",
 	"reader.media.audioFile": "音频文件 · {host}",
+	"reader.media.openVideo": "打开视频",
+	"reader.media.openAudio": "打开音频",
 	"view.picked": "已选",
 	"list.noPicked": "没有已选的文章。用 p 键或阅读器的 ⋯ 菜单选取文章。",
 	"list.clearPicks": "清除已选",

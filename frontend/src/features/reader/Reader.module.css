@@ -394,46 +394,148 @@
 		box-shadow: var(--focus-ring);
 	}
 
-	& [data-video] {
-		display: flex;
-		align-items: center;
-		gap: var(--space-3);
-		padding: var(--space-3) var(--space-4);
+	/* A media card (markdown.ts, architecture §14): one row of Play (or
+	   the kind's icon), the kind and host, then Open. Its own width, not
+	   the screen's, folds Open to its icon, as in a narrow pane. */
+	& [data-media-card] {
+		display: block;
+		container-type: inline-size;
+		overflow: hidden;
 		border: 1px solid var(--color-border);
 		border-radius: var(--radius-md);
 		color: var(--color-text);
 		font-size: var(--text-sm);
+		line-height: 1.4;
 		text-decoration: none;
 	}
 
-	& [data-video]:hover {
+	& [data-media-row] {
+		display: flex;
+		align-items: center;
+		gap: var(--space-3);
+		padding: var(--space-2);
+	}
+
+	& :where([data-media-card]) svg {
+		inline-size: 18px;
+		block-size: 18px;
+		flex: none;
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 1.75;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+
+	& [data-media-icon] {
+		display: grid;
+		place-items: center;
+		inline-size: 36px;
+		block-size: 36px;
+		flex: none;
+		border-radius: var(--radius-md);
+		background: var(--color-bg-subtle);
+		color: var(--color-icon);
+	}
+
+	& [data-media-label] {
+		flex: 1;
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+	}
+
+	& [data-media-host] {
+		color: var(--color-text-muted);
+	}
+
+	/* As a quiet button: muted until hovered. */
+	& [data-media-open] {
+		display: inline-flex;
+		flex: none;
+		align-items: center;
+		justify-content: center;
+		gap: var(--space-2);
+		min-block-size: 36px;
+		min-inline-size: 36px;
+		padding: 0 var(--space-3);
+		border-radius: var(--radius-md);
+		color: var(--color-text-muted);
+		white-space: nowrap;
+		text-decoration: none;
+	}
+
+	& a[data-media-open]:hover {
 		background: var(--color-bg-hover);
 		color: var(--color-text);
 	}
 
-	/* An audio file of the text (markdown.ts): Play in the bar, its host,
-	   Open file; as the article's own audio file (.mediaAudio). */
-	& [data-audio-file] {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: var(--space-2) var(--space-3);
-		padding: var(--space-3) var(--space-4);
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius-md);
-		font-size: var(--text-sm);
+	& :is(a[data-media-open], a[data-media-card]):focus-visible {
+		outline: none;
+		box-shadow: var(--focus-ring);
 	}
 
-	/* Low specificity, as for other lists' spans and videos further down. */
-	& :where([data-audio-file] > span) {
-		flex: 1;
-		color: var(--color-text-muted);
+	/* A card that can't play is one link. */
+	& a[data-media-card]:hover {
+		background: var(--color-bg-hover);
+		color: var(--color-text);
+
+		& [data-media-open] {
+			color: var(--color-text);
+		}
 	}
 
-	/* As a primary Button (ui/Button). */
+	/* Its words stay its accessible name. */
+	@container (width < 24rem) {
+		& [data-media-open] {
+			padding: 0;
+
+			& > span {
+				position: absolute;
+				inline-size: 1px;
+				block-size: 1px;
+				overflow: hidden;
+				clip-path: inset(50%);
+				white-space: nowrap;
+			}
+		}
+	}
+
+	@media (pointer: coarse) {
+		& [data-media-open] {
+			min-block-size: var(--hit-target);
+			min-inline-size: var(--hit-target);
+		}
+
+		& [data-media-icon] {
+			inline-size: var(--hit-target);
+			block-size: var(--hit-target);
+		}
+	}
+
+	/* Play's player, at the top of its card, the row under it. */
+	& :where([data-media-card] > iframe) {
+		display: block;
+		inline-size: 100%;
+		aspect-ratio: 16 / 9;
+		border: 0;
+		background: var(--color-bg-subtle);
+	}
+
+	& :where([data-media-card] > iframe[data-kind="audio"]) {
+		aspect-ratio: auto;
+		block-size: 175px;
+	}
+
+	& [data-media-card] > iframe + [data-media-row] {
+		padding-inline-start: var(--space-4);
+	}
+
+	/* As a primary Button (ui/Button), at its size, not the text's. */
 	& [data-play],
 	& [data-player] {
 		display: inline-flex;
+		flex: none;
 		align-items: center;
 		gap: var(--space-2);
 		min-block-size: 36px;
@@ -443,8 +545,13 @@
 		background: var(--color-accent);
 		color: var(--color-accent-text);
 		font: inherit;
+		font-size: var(--text-sm);
 		font-weight: var(--weight-semibold);
 		cursor: pointer;
+
+		@media (pointer: coarse) {
+			min-block-size: var(--hit-target);
+		}
 	}
 
 	& [data-play]:hover,
@@ -476,32 +583,6 @@
 
 	& :where([data-video-file] video:not([width])) {
 		aspect-ratio: 16 / 9;
-	}
-
-	/* A platform's card with Play (platform players on): the player takes
-	   Play's place, above the card. */
-	& [data-player-card] {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-2);
-	}
-
-	& [data-player] {
-		align-self: flex-start;
-	}
-
-	& :where([data-player-card] > iframe) {
-		display: block;
-		inline-size: 100%;
-		aspect-ratio: 16 / 9;
-		border: 0;
-		border-radius: var(--radius-md);
-		background: var(--color-bg-subtle);
-	}
-
-	& :where([data-player-card] > iframe[data-kind="audio"]) {
-		aspect-ratio: auto;
-		block-size: 175px;
 	}
 
 	& [data-table] {
@@ -721,22 +802,69 @@
 	}
 }
 
-/* An article's audio file (MediaFile): Play, its details, Open file. */
+/* An article's audio file (MediaFile): a media card, as the text's
+   ([data-media-card] above): Play, its details, Open file. */
 .mediaAudio {
 	display: flex;
-	flex-wrap: wrap;
 	align-items: center;
-	gap: var(--space-2) var(--space-3);
+	gap: var(--space-3);
 	margin-block-start: var(--space-4);
-	padding: var(--space-3) var(--space-4);
+	padding: var(--space-2);
 	border: 1px solid var(--color-border);
 	border-radius: var(--radius-md);
 	font-size: var(--text-sm);
+	container-type: inline-size;
 }
 
 .mediaDetails {
 	flex: 1;
+	overflow: hidden;
 	color: var(--color-text-muted);
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.mediaOpen {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	gap: var(--space-2);
+	min-block-size: 36px;
+	min-inline-size: 36px;
+	padding: 0 var(--space-3);
+	border-radius: var(--radius-md);
+	color: var(--color-text-muted);
+	white-space: nowrap;
+	text-decoration: none;
+
+	&[data-hovered] {
+		background: var(--color-bg-hover);
+		color: var(--color-text);
+	}
+
+	&[data-focus-visible] {
+		outline: none;
+		box-shadow: var(--focus-ring);
+	}
+
+	@container (width < 24rem) {
+		padding: 0;
+
+		& > span {
+			position: absolute;
+			inline-size: 1px;
+			block-size: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+			white-space: nowrap;
+		}
+	}
+
+	@media (pointer: coarse) {
+		min-block-size: var(--hit-target);
+		min-inline-size: var(--hit-target);
+	}
 }
 
 /* An article's video file: the column's width, a 16:9 box until it loads. */

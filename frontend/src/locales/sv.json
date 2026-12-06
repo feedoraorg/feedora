@@ -1238,6 +1238,8 @@
 	"reader.media.play": "Spela",
 	"reader.media.audio": "Ljudfil",
 	"reader.media.audioFile": "Ljudfil · {host}",
+	"reader.media.openVideo": "Öppna video",
+	"reader.media.openAudio": "Öppna ljud",
 	"view.picked": "Valda",
 	"list.noPicked": "Inga valda artiklar. Välj en med p eller via läsarens ⋯-meny.",
 	"list.clearPicks": "Rensa valen",

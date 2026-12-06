@@ -1182,6 +1182,8 @@
 	"reader.media.play": "再生",
 	"reader.media.audio": "音声ファイル",
 	"reader.media.audioFile": "音声ファイル · {host}",
+	"reader.media.openVideo": "動画を開く",
+	"reader.media.openAudio": "音声を開く",
 	"view.picked": "選択済み",
 	"list.noPicked": "選択した記事はありません。p キーかリーダーの ⋯ メニューで選んでください。",
 	"list.clearPicks": "選択をすべて解除",

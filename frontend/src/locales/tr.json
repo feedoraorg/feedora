@@ -1238,6 +1238,8 @@
 	"reader.media.play": "Oynat",
 	"reader.media.audio": "Ses dosyası",
 	"reader.media.audioFile": "Ses dosyası · {host}",
+	"reader.media.openVideo": "Videoyu aç",
+	"reader.media.openAudio": "Sesi aç",
 	"view.picked": "Seçilenler",
 	"list.noPicked": "Seçilen makale yok. p ile ya da okuyucunun ⋯ menüsünden seçin.",
 	"list.clearPicks": "Seçimleri temizle",
