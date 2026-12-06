@@ -749,14 +749,15 @@ function DigestView({
 	const [isDeleting, setDeleting] = useState(false);
 	// Once the pressed Mark these as read is gone, ⋯ takes the focus.
 	const more = useRef<HTMLButtonElement>(null);
-	const marked = (ids: readonly number[], read: boolean) => {
+	const marked = (ids: readonly number[], read: boolean, isAll = read) => {
 		patchItems(queryClient, ids, { read });
 		// At once, so that the button can't be pressed again meanwhile.
-		if (read)
+		if (isAll)
 			queryClient.setQueryData<Digest>(
 				digestKey(id),
 				(old) => old && { ...old, unread: 0 },
 			);
+		else void queryClient.invalidateQueries({ queryKey: digestKey(id) });
 		void queryClient.invalidateQueries({ queryKey: STATUS_KEY });
 		void queryClient.invalidateQueries({ queryKey: DIGESTS_KEY });
 	};
@@ -771,14 +772,16 @@ function DigestView({
 		onError: failed(t("list.markAll.undoFailed")),
 	});
 	const markRead = useMutation({
-		mutationFn: () =>
+		// One theme's stories, or all.
+		mutationFn: (theme?: number) =>
 			api("post", "/api/digests/{digest_id}/mark-read", {
 				path: { digest_id: id },
+				query: { theme },
 			}),
 		networkMode: "always",
-		onSuccess: ({ ids }) => {
-			marked(ids, true);
-			more.current?.focus();
+		onSuccess: ({ ids }, theme) => {
+			marked(ids, true, theme === undefined);
+			if (theme === undefined) more.current?.focus();
 			if (ids.length === 0) return showToast(t("list.markAll.none"));
 			showToast(plural("list.markAll.done", ids.length), {
 				onUndo: () => undo.mutate(ids),
@@ -843,7 +846,7 @@ function DigestView({
 							label={markLabel}
 							icon={<CheckCheckIcon />}
 							isDisabled={markRead.isPending}
-							onPress={() => markRead.mutate()}
+							onPress={() => markRead.mutate(undefined)}
 						/>
 					</span>
 				)}
@@ -896,13 +899,20 @@ function DigestView({
 					</h2>
 					<p className={styles.meta}>{meta(data, timeZone, locale)}</p>
 					<DigestAudio digest={data} />
-					<DigestText digest={data} listen={`digest-${data.id}`} />
+					<DigestText
+						digest={data}
+						listen={`digest-${data.id}`}
+						onTheme={(theme, action) => {
+							if (action === "read") markRead.mutate(theme.number);
+							else navigate({ view: "search", q: theme.name, itemId: null });
+						}}
+					/>
 					{unread > 0 && (
 						<div className={styles.actions}>
 							<Button
 								variant="primary"
 								isDisabled={markRead.isPending}
-								onPress={() => markRead.mutate()}
+								onPress={() => markRead.mutate(undefined)}
 							>
 								{markLabel}
 							</Button>

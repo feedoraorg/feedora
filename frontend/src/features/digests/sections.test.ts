@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { cleaned, digestParts, isBrief, streamed } from "./sections";
+import {
+	cleaned,
+	type DigestPart,
+	digestParts,
+	grouped,
+	isBrief,
+	streamed,
+} from "./sections";
 
 const ARTICLES = new Set([3, 4, 7, 8]);
 
@@ -167,5 +174,50 @@ describe("isBrief", () => {
 		).toBe(true);
 		expect(isBrief("Gras [x]", "**Gras** [x]")).toBe(false);
 		expect(isBrief("", "Grève")).toBe(false);
+	});
+});
+
+describe("grouped", () => {
+	const story = (id: number): DigestPart => ({
+		kind: "story",
+		markdown: `## S${id}`,
+		id,
+	});
+	const text: DigestPart = { kind: "text", markdown: "Opening." };
+	const headline = (id: number) => ({ title: `H${id}`, id });
+
+	it("keeps everything in one group without themes", () => {
+		const { intro, groups } = grouped([text, story(1)], [headline(2)], []);
+		expect(intro).toEqual([]);
+		expect(groups).toEqual([
+			{ theme: null, parts: [text, story(1)], headlines: [headline(2)] },
+		]);
+	});
+
+	it("puts each theme's stories and headlines under it, then the rest", () => {
+		const climate = { number: 1, name: "Climat", items: [3, 4, 9] };
+		const budget = { number: 2, name: "Budget", items: [1, 2] };
+		const loose: DigestPart = { kind: "text", markdown: "Ailleurs." };
+		const { intro, groups } = grouped(
+			[text, story(3), story(4), loose, story(1), story(5)],
+			[headline(9), headline(2), headline(6)],
+			[climate, budget],
+		);
+		expect(intro).toEqual([text]);
+		expect(groups).toEqual([
+			{
+				theme: climate,
+				parts: [story(3), story(4), loose],
+				headlines: [headline(9)],
+			},
+			{ theme: budget, parts: [story(1)], headlines: [headline(2)] },
+			{ theme: null, parts: [story(5)], headlines: [headline(6)] },
+		]);
+	});
+
+	it("leaves out a theme with nothing left to show", () => {
+		const gone = { number: 1, name: "Parti", items: [7] };
+		const { groups } = grouped([story(1)], [], [gone]);
+		expect(groups).toEqual([{ theme: null, parts: [story(1)], headlines: [] }]);
 	});
 });

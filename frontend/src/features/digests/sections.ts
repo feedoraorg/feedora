@@ -1,3 +1,5 @@
+import type { DigestTheme } from "../../lib/apiTypes";
+
 /** A digest's text cut for the page (product §8): the opening, then each
     story's section with its link to its article taken out, for the app to
     write that link itself; the stories given as headlines only, listed
@@ -141,4 +143,53 @@ export function isBrief(text: string, title: string): boolean {
 	const words = (value: string) =>
 		value.replace(/[*_`]/g, "").split(/\s+/).join(" ").trim();
 	return !!text && words(text) !== words(title);
+}
+
+/** One theme's stories and headlines, or Other stories' (`theme` null). */
+export type DigestGroup = {
+	theme: DigestTheme | null;
+	parts: DigestPart[];
+	headlines: DigestHeadline[];
+};
+
+/** A digest's parts by theme (product §8, Themes): the text before its first
+    story, then each theme's stories and headlines, then Other stories, the
+    rest; without themes, one group of everything. */
+export function grouped(
+	parts: readonly DigestPart[],
+	headlines: readonly DigestHeadline[],
+	themes: readonly DigestTheme[],
+): { intro: DigestPart[]; groups: DigestGroup[] } {
+	if (themes.length === 0)
+		return {
+			intro: [],
+			groups: [{ theme: null, parts: [...parts], headlines: [...headlines] }],
+		};
+	const first = parts.findIndex((part) => part.kind === "story");
+	const intro = first === -1 ? [...parts] : parts.slice(0, first);
+	const rest = first === -1 ? [] : parts.slice(first);
+	const themeOf = new Map(
+		themes.flatMap((theme) => theme.items.map((id) => [id, theme] as const)),
+	);
+	const groups: DigestGroup[] = themes.map((theme) => ({
+		theme,
+		parts: [],
+		headlines: [],
+	}));
+	const other: DigestGroup = { theme: null, parts: [], headlines: [] };
+	const groupOf = (id: number | null) => {
+		const theme = id === null ? undefined : themeOf.get(id);
+		return theme ? (groups[themes.indexOf(theme)] ?? other) : other;
+	};
+	// A part left as written follows the story before it.
+	let last: DigestGroup = groups[0] ?? other;
+	for (const part of rest) {
+		if (part.kind === "story") last = groupOf(part.id);
+		last.parts.push(part);
+	}
+	for (const headline of headlines)
+		groupOf(headline.id).headlines.push(headline);
+	const shown = groups.filter((g) => g.parts.length || g.headlines.length);
+	if (other.parts.length || other.headlines.length) shown.push(other);
+	return { intro, groups: shown };
 }

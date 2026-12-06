@@ -835,6 +835,61 @@ test("the toolbar's Mark these as read gives the focus to ⋯", async ({
 	).toBeFocused();
 });
 
+test("a themed digest shows each theme's stories under its name, then the rest", async ({
+	page,
+}) => {
+	await serve(page);
+	const themed: Digest = {
+		...DIGEST,
+		text: `${TEXT}\n- Les taux baissent. [·](feedora:item/14)`,
+		items: [11, 12, 13, 14],
+		stories: [...DIGEST.stories, story(14, "Les taux baissent")],
+		themes: [
+			{ number: 1, name: "Budget de l'État", items: [11, 13] },
+			{ number: 2, name: "Climat", items: [12] },
+		],
+	};
+	const marked: string[] = [];
+	await page.route("/api/digests/5", (route) =>
+		route.fulfill({ json: themed }),
+	);
+	await page.route(
+		(url) => url.pathname === "/api/digests/5/mark-read",
+		(route) => {
+			marked.push(new URL(route.request().url()).search);
+			return route.fulfill({ json: { ids: [13] } });
+		},
+	);
+	await page.goto("/digests/5");
+	const budget = page.getByRole("region", { name: "Budget de l'État" });
+	await expect(budget.getByRole("article")).toHaveCount(1);
+	await expect(
+		budget.getByRole("link", { name: "Les marchés montent" }),
+	).toBeVisible();
+	await expect(
+		page.getByRole("region", { name: "Climat" }).getByRole("article"),
+	).toHaveAccessibleName("Le climat");
+	await expect(
+		page
+			.getByRole("region", { name: "Other stories" })
+			.getByRole("link", { name: "Les taux baissent" }),
+	).toBeVisible();
+	await expectAccessibleInBothSchemes(page);
+
+	await budget
+		.getByRole("button", { name: "More for Budget de l'État" })
+		.click();
+	await page.getByRole("menuitem", { name: "Mark this theme as read" }).click();
+	await expect(page.getByText("Marked 1 article as read")).toBeVisible();
+	expect(marked).toEqual(["?theme=1"]);
+
+	await budget
+		.getByRole("button", { name: "More for Budget de l'État" })
+		.click();
+	await page.getByRole("menuitem", { name: "Dig deeper" }).click();
+	await expect(page).toHaveURL(/\/search\?q=Budget\+de\+l%27%C3%89tat$/);
+});
+
 test("an open digest's bar is laid out as the reader's", async ({
 	page,
 	isMobile,

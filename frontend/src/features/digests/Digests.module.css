@@ -200,6 +200,25 @@
 	font-weight: var(--weight-medium);
 }
 
+/* A theme of a themed digest: its name and ⋯ over its stories. */
+.theme {
+	margin-block-start: var(--space-6);
+}
+
+.themeHead {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	padding-block-end: var(--space-1);
+	border-block-end: 2px solid var(--color-border);
+
+	& h2 {
+		flex: 1;
+		margin: 0;
+		font-size: var(--text-lg);
+	}
+}
+
 .headlines {
 	margin-block-start: var(--space-2);
 	padding-block-start: var(--space-2);
