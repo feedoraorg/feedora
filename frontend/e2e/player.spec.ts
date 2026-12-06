@@ -14,6 +14,8 @@ const DIGEST: Digest = {
 	articles: 2,
 	text: "Une journée dominée par la politique budgétaire.",
 	items: [],
+	themes: [],
+	deep: false,
 	stories: [],
 	audio_seconds: null,
 	unread: 0,

@@ -152,6 +152,8 @@ export type Digest = {
 	audio_seconds: number | null;
 	text: string;
 	items: number[];
+	themes: DigestTheme[];
+	deep: boolean;
 	stories: ItemRow[];
 	audio: DigestAudio;
 };
@@ -187,6 +189,12 @@ export type DigestScope = {
 	view: "stream" | "today" | "picked" | "source" | "topic" | "saved" | "category";
 	id: number | null;
 	name: string;
+};
+
+export type DigestTheme = {
+	number: number;
+	name: string;
+	items: number[];
 };
 
 export type DiscussionSummary = {
@@ -2085,7 +2093,9 @@ export interface paths {
 			path: {
 				digest_id: number;
 			};
-			query: never;
+			query: {
+				theme?: number | null;
+			};
 			body: never;
 			response: MarkedItems;
 		};

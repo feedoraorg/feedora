@@ -1231,3 +1231,98 @@ def test_a_part_sent_stays_when_its_call_is_sent_again(app, run, asgi_get):
     text = events[-1][1]["digest"]["text"]
     assert len(tries) == 2
     assert "Titre A" in text and "Titre B" not in text and "Titre 2" in text
+
+
+def themed_news(db, others=2):
+    """Two topics of 3 stories each, user-tagged, and `others` stories."""
+    source = add_source(db, "A")
+    ids = [add_item(db, source, n, seen=ago(1), title=f"Titre {n}") for n in range(6)]
+    ids += [add_item(db, source, 6 + n, seen=ago(2)) for n in range(others)]
+    topics = []
+    for name in ("Climat", "Budget"):
+        [topic] = db.execute(
+            "INSERT INTO topics (user_id, name, description, keywords, threshold)"
+            " VALUES (1, ?, '', '', 0.77) RETURNING id",
+            (name,),
+        ).fetchone()
+        topics.append(topic)
+    db.executemany(
+        "INSERT INTO item_topics (item_id, topic_id, source) VALUES (?, ?, 'user')",
+        [(item, topics[n // 3]) for n, item in enumerate(ids[:6])],
+    )
+    return ids, topics
+
+
+def test_a_digest_of_two_themes_or_more_is_stored_and_read_by_theme(app, run, asgi_get):
+    async def body(db, headers):
+        ids, topics = themed_news(db)
+        set_up_model(app, writer())
+        _, written = await post(app, asgi_get, headers)
+        digest = written[-1][1]["digest"]
+        path = f"/api/digests/{digest['id']}"
+        marked = await asgi_get(
+            app, f"{path}/mark-read?theme=2", headers, method="POST"
+        )
+        rows = db.execute(
+            "SELECT number, name, topic_id FROM digest_themes ORDER BY number"
+        ).fetchall()
+        return ids, topics, digest, json.loads(marked.body), rows
+
+    ids, topics, digest, marked, rows = run(body)
+    themes = digest["themes"]
+    # Newest first in Top order: Budget's stories rank best, so it comes first.
+    assert [(t["number"], t["name"]) for t in themes] == [(1, "Budget"), (2, "Climat")]
+    assert sorted(themes[0]["items"]) == sorted(ids[3:6])
+    assert sorted(themes[1]["items"]) == sorted(ids[:3])
+    # Each theme's stories, then Other stories.
+    assert digest["items"][:6] == themes[0]["items"] + themes[1]["items"]
+    assert sorted(digest["items"][6:]) == sorted(ids[6:])
+    assert digest["deep"] is False
+    assert rows == [(1, "Budget", topics[1]), (2, "Climat", topics[0])]
+    # Mark this theme read: only its stories.
+    assert marked == {"ids": sorted(ids[:3])}
+
+
+def test_a_themed_digest_holds_the_best_200_stories(app, run, asgi_get):
+    async def body(db, headers):
+        themed_news(db, others=199)
+        set_up_model(app, writer())
+        estimate = await get(app, asgi_get, headers, "/api/digests/estimate")
+        _, written = await post(app, asgi_get, headers, confirmed=True)
+        return estimate[1], written[-1][1]["digest"]
+
+    estimate, digest = run(body)
+    assert (estimate["stories"], estimate["left_out"]) == (205, 5)
+    assert len(digest["items"]) == 200 and len(digest["themes"]) == 2
+
+
+def test_a_digest_mostly_on_one_theme_is_a_deep_dive(app, run, asgi_get):
+    async def body(db, headers):
+        themed_news(db, others=0)
+        # The second topic's stories go to the first: one theme of 6.
+        db.execute("UPDATE item_topics SET topic_id = (SELECT min(id) FROM topics)")
+        set_up_model(app, writer())
+        _, written = await post(app, asgi_get, headers)
+        return written[-1][1]["digest"]
+
+    digest = run(body)
+    assert digest["deep"] is True and digest["themes"] == []
+
+
+def test_an_untold_section_is_listed_in_its_own_theme(app, run, asgi_get):
+    async def body(db, headers):
+        ids, _ = themed_news(db)
+        # Budget's stories, the first theme, are all sections; the first is
+        # never written.
+        for item in ids[3:6]:
+            set_text(db, item, "Le texte." + " Suite." * 180)
+        set_up_model(app, writer(sections=lambda n: "" if n == 1 else f"{n}: T\nX."))
+        _, written = await post(app, asgi_get, headers)
+        return written[-1][1]["digest"]
+
+    digest = run(body)
+    items = digest["items"]
+    linked = [int(n) for n in re.findall(r"feedora:item/(\d+)", digest["text"])]
+    # Listed after its theme's sections, before the next theme's briefs.
+    assert linked == [items[1], items[2], items[0], *items[3:]]
+    assert f"- Titre 3 [·](feedora:item/{items[0]})" in digest["text"]

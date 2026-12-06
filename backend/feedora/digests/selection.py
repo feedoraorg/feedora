@@ -16,15 +16,22 @@ class Selection:
     articles: int
     """The unread articles found, several in a story counted each."""
     stories: list[DigestStory]
-    """The best `DIGEST_STORIES` stories they make, in Top order, with their
-    texts."""
+    """The best stories they make, `DIGEST_STORIES` unless asked for more, in
+    Top order, with their texts."""
     found: int
-    """The stories they make, those past `DIGEST_STORIES` counted too."""
+    """The stories they make, those past the best counted too."""
 
 
-def select(db: sqlite3.Connection, user_id: int, view: View, scope: Scope) -> Selection:
+def select(
+    db: sqlite3.Connection,
+    user_id: int,
+    view: View,
+    scope: Scope,
+    most: int = DIGEST_STORIES,
+) -> Selection:
     """Each story is its best-ranked article found: scored before unscored,
-    then by (score, id), the unscored by (listed_at, id), as Top orders them."""
+    then by (score, id), the unscored by (listed_at, id), as Top orders them;
+    the best `most`."""
     _, _, join, where = view_sql(view, scope, unread=view is not View.PICKED)
     rows = db.execute(
         "SELECT i.id, i.title, coalesce(i.cluster_id, i.id),"
@@ -37,7 +44,7 @@ def select(db: sqlite3.Connection, user_id: int, view: View, scope: Scope) -> Se
     best: dict[int, tuple] = {}
     for row in rows:
         best.setdefault(row[2], row)
-    picked = list(best.values())[:DIGEST_STORIES]
+    picked = list(best.values())[:most]
     ids = [row[0] for row in picked]
     sources = sources_of(db, ids)
     texts = dict(

@@ -82,6 +82,8 @@ const DIGEST: Digest = {
 	articles: 2,
 	text: TEXT,
 	items: [11, 12, 13],
+	themes: [],
+	deep: false,
 	stories: [
 		story(11, "Le budget adopté", true),
 		{

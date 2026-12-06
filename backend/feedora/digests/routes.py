@@ -19,7 +19,7 @@ from feedora.ai.models import ModelSetting, read_target
 from feedora.ai.output_ratios import expected, learn
 from feedora.ai.price_factors import factor, learn_factor
 from feedora.ai.summaries import Confirm, ask, asks, sized
-from feedora.ai.tasks import DIGEST_SECTIONS, Language
+from feedora.ai.tasks import DIGEST_SECTIONS, DIGEST_STORIES, DigestStory, Language
 from feedora.audio.job import remove_audio
 from feedora.audio.routes import AUDIO_COLUMNS, DigestAudio, digest_audio
 from feedora.auth.sessions import Session, require_session
@@ -29,7 +29,14 @@ from feedora.core.settings import summary_detail
 from feedora.core.sse import EventStream
 from feedora.digests.jobs import Choice, DigestJobs
 from feedora.digests.selection import Selection, select
+from feedora.digests.themes import (
+    MOST_THEMES,
+    THEMED_STORIES,
+    Grouping,
+    story_themes,
+)
 from feedora.digests.writing import DigestPlan, plan, write
+from feedora.embeddings.state import Embeddings
 from feedora.items.listing import (
     MAX_ID,
     ItemRow,
@@ -118,10 +125,22 @@ class DigestRow(BaseModel):
     audio_seconds: float | None
 
 
+class DigestTheme(BaseModel):
+    number: int
+    name: str
+    # Its stories' articles, in the digest's order.
+    items: list[int]
+
+
 class Digest(DigestRow):
     text: str
     # The articles it covers, in its order.
     items: list[int]
+    # Its themes, in order; none without themes. Other stories are the
+    # articles in no theme.
+    themes: list[DigestTheme]
+    # One theme holding most of its stories (architecture §12, Themes).
+    deep: bool
     # The visible ones as list rows, in its order: each story's footer.
     stories: list[ItemRow]
     audio: DigestAudio
@@ -148,7 +167,9 @@ async def estimate_digest(
     db = state.db.reader
     _, setting = read_target(db, state.secrets, DIGEST_SECTIONS.model)
     language = output_language(db, session.user_id)
-    found, digest = _prepared(db, session.user_id, view, id, setting, language)
+    found, digest = _prepared(
+        db, state.embeddings, session.user_id, view, id, setting, language
+    )
     if digest is None:
         return Estimate(
             articles=0,
@@ -195,7 +216,9 @@ async def write_digest(
     language = output_language(db, session.user_id)
     # Picks made from now on stay for the next digest.
     started = db_time(datetime.now(UTC))
-    _, digest = _prepared(db, session.user_id, asked.view, asked.id, setting, language)
+    _, digest = _prepared(
+        db, state.embeddings, session.user_id, asked.view, asked.id, setting, language
+    )
     if digest is None:
         what = "picked" if asked.view == "picked" else "unread"
         raise Problem(409, "digest_empty", f"No {what} articles for this digest.")
@@ -279,12 +302,13 @@ async def mark_digest_read(
     digest_id: DigestId,
     request: Request,
     session: Annotated[Session, Depends(require_session)],
+    theme: Annotated[int | None, Query(ge=1, le=MOST_THEMES)] = None,
 ) -> MarkedItems:
-    """Mark these as read: the digest's unread, visible articles and the
-    other unread, visible articles of their stories, since a digest covers
-    one article a story and reading a row reads its story. Marked as Mark all
-    as read marks them (`bulk`), so that its Undo applies. Returns the ids it
-    marked."""
+    """Mark these as read: the digest's unread, visible articles, or those of
+    its `theme`, and the other unread, visible articles of their stories,
+    since a digest covers one article a story and reading a row reads its
+    story. Marked as Mark all as read marks them (`bulk`), so that its Undo
+    applies. Returns the ids it marked."""
     db = request.app.state.db.writer
     _digest(db, session.user_id, digest_id)
     with transaction(db):
@@ -294,10 +318,12 @@ async def mark_digest_read(
             " LEFT JOIN item_state s ON s.item_id = i.id AND s.user_id = :user"
             " WHERE i.id IN ("
             "SELECT item_id FROM digest_items WHERE digest_id = :digest"
+            " AND (:theme IS NULL OR theme = :theme)"
             " UNION SELECT m.id FROM digest_items d"
             " JOIN items c ON c.id = d.item_id"
             " JOIN items m ON m.cluster_id = c.cluster_id"
-            " WHERE d.digest_id = :digest)"
+            " WHERE d.digest_id = :digest"
+            " AND (:theme IS NULL OR d.theme = :theme))"
             " AND i.hidden_at IS NULL AND s.read_at IS NULL"
             " ON CONFLICT (user_id, item_id) DO UPDATE"
             " SET read_at = excluded.read_at, read_via = excluded.read_via"
@@ -305,6 +331,7 @@ async def mark_digest_read(
             {
                 "user": session.user_id,
                 "digest": digest_id,
+                "theme": theme,
                 "at": db_time(datetime.now(UTC)),
             },
         ).fetchall()
@@ -346,6 +373,7 @@ def _estimated(
 
 def _prepared(
     db: sqlite3.Connection,
+    embeddings: Embeddings,
     user_id: int,
     view: DigestView,
     view_id: int | None,
@@ -353,16 +381,24 @@ def _prepared(
     language: Language,
 ) -> tuple[Selection, DigestPlan | None]:
     """The selection and its calls, at the current detail level, none when it
-    found nothing. A scope that doesn't exist is a 404, an id given or missing
-    wrongly a 422; too small a limit for one story: LimitTooSmall, a 409."""
+    found nothing: the best 200 stories when they make at least 2 themes,
+    else the best 100 (architecture §12, Themes). A scope that doesn't exist
+    is a 404, an id given or missing wrongly a 422; too small a limit for one
+    story: LimitTooSmall, a 409."""
     scope = check_view(db, user_id, View(view), view_id)
     name = scope_name(db, view, view_id)
     detail = summary_detail(db)
-    found = select(db, user_id, View(view), scope)
+    found = select(db, user_id, View(view), scope, most=THEMED_STORIES)
     if not found.stories:
         return found, None
+    stories = found.stories
+    grouping = _grouping(db, embeddings, user_id, stories)
+    if not grouping.themed:
+        stories = stories[:DIGEST_STORIES]
+        grouping = _grouping(db, embeddings, user_id, stories)
     digest = plan(
-        found.stories,
+        stories,
+        grouping=grouping,
         scope=view,
         name=name,
         language=language,
@@ -371,6 +407,15 @@ def _prepared(
         max_input_tokens=setting.max_input_tokens,
     )
     return found, digest
+
+
+def _grouping(
+    db: sqlite3.Connection,
+    embeddings: Embeddings,
+    user_id: int,
+    stories: list[DigestStory],
+) -> Grouping:
+    return story_themes(db, user_id, embeddings, [s.item_id for s in stories])
 
 
 def _store(
@@ -405,15 +450,25 @@ def _store(
             ),
         ).fetchone()
         db.executemany(
-            "INSERT INTO digest_items (digest_id, item_id, position, rank)"
-            " SELECT ?, id, ?, ? FROM items WHERE id = ?",
+            "INSERT INTO digest_items (digest_id, item_id, position, rank, theme)"
+            " SELECT ?, id, ?, ?, ? FROM items WHERE id = ?",
             (
-                (digest_id, position, rank, item_id)
-                for position, (item_id, rank) in enumerate(
-                    zip(digest.covered, digest.ranks, strict=True)
+                (digest_id, position, rank, theme, item_id)
+                for position, (item_id, rank, theme) in enumerate(
+                    zip(digest.covered, digest.ranks, digest.themes, strict=True)
                 )
             ),
         )
+        db.executemany(
+            "INSERT INTO digest_themes (digest_id, number, name, topic_id)"
+            " SELECT ?, ?, ?, (SELECT id FROM topics WHERE id = ?)",
+            (
+                (digest_id, number, name, topic_id)
+                for number, (name, topic_id) in enumerate(digest.theme_names, 1)
+            ),
+        )
+        if digest.grouping.deep:
+            db.execute("UPDATE digests SET deep = 1 WHERE id = ?", (digest_id,))
         covered = {
             item_id
             for (item_id,) in db.execute(
@@ -525,16 +580,25 @@ def _row(row: tuple) -> DigestRow:
 
 def _digest(db: sqlite3.Connection, user_id: int, digest_id: int) -> Digest:
     row = db.execute(
-        f"SELECT {_COLUMNS}, {AUDIO_COLUMNS}, d.text FROM digests d"
+        f"SELECT {_COLUMNS}, {AUDIO_COLUMNS}, d.text, d.deep FROM digests d"
         " WHERE d.id = ? AND d.user_id = ?",
         (digest_id, user_id),
     ).fetchone()
     if row is None:
         raise _not_found()
-    items = [
-        item_id
-        for (item_id,) in db.execute(
-            "SELECT item_id FROM digest_items WHERE digest_id = ? ORDER BY position",
+    placed = db.execute(
+        "SELECT item_id, theme FROM digest_items WHERE digest_id = ? ORDER BY position",
+        (digest_id,),
+    ).fetchall()
+    themes = [
+        DigestTheme(
+            number=number,
+            name=name,
+            items=[item_id for item_id, theme in placed if theme == number],
+        )
+        for number, name in db.execute(
+            "SELECT number, name FROM digest_themes WHERE digest_id = ?"
+            " ORDER BY number",
             (digest_id,),
         )
     ]
@@ -551,9 +615,11 @@ def _digest(db: sqlite3.Connection, user_id: int, digest_id: int) -> Digest:
     sources, others = sources_of(db, ids), story_others_of(db, ids)
     return Digest(
         **_row(row[:_COLUMN_COUNT]).model_dump(),
-        audio=digest_audio(row[_COLUMN_COUNT:-1]),
-        text=row[-1],
-        items=items,
+        audio=digest_audio(row[_COLUMN_COUNT:-2]),
+        text=row[-2],
+        items=[item_id for item_id, _ in placed],
+        themes=themes,
+        deep=bool(row[-1]),
         stories=[
             item_row(found, sources.get(found[0], []), others.get(found[0], 0), None)
             for found in visible

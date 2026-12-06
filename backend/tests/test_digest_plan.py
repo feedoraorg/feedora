@@ -4,6 +4,7 @@ import pytest
 
 from feedora.ai import tasks
 from feedora.ai.tasks import DIGEST_BRIEFS, DigestStory, Language
+from feedora.digests.themes import NO_THEMES, Grouping, Theme
 from feedora.digests.writing import plan
 
 FRENCH = Language("fr", "French")
@@ -18,9 +19,12 @@ def _stories(count, text="mot " * 180):
     ]
 
 
-def _plan(stories, max_input_tokens=128_000, detail="medium", extra=""):
+def _plan(
+    stories, max_input_tokens=128_000, detail="medium", extra="", grouping=NO_THEMES
+):
     return plan(
         stories,
+        grouping=grouping,
         scope="stream",
         name="",
         language=FRENCH,
@@ -133,3 +137,45 @@ def test_relevance_chooses_the_sections_and_the_digest_shows_them_oldest_first()
     }
     # The opening still sees them best first.
     assert digest.opening.text.index("Titre 1") < digest.opening.text.index("Titre 3")
+
+
+def test_a_themed_digest_is_ordered_by_theme_each_best_story_a_section():
+    # Theme 1: stories 150-159, far down in rank; theme 2: the even stories
+    # up to 20; the rest are Other stories.
+    first = tuple(range(150, 160))
+    second = tuple(range(2, 21, 2))
+    grouping = Grouping(
+        (Theme(first, 4, "Climat"), Theme(second)),
+        tuple(n for n in range(1, 201) if n not in {*first, *second}),
+    )
+    digest = _plan(_stories(200, "mot " * 90), grouping=grouping)
+    covered, themes = list(digest.covered), list(digest.themes)
+    # Each theme's stories, then Other stories.
+    assert set(covered[:10]) == set(first) and themes[:10] == [1] * 10
+    assert set(covered[10:20]) == set(second) and themes[10:20] == [2] * 10
+    assert themes[20:] == [None] * 180
+    sections = [
+        entry.story.item_id
+        for batch in digest.batches
+        if batch.kind == "sections"
+        for entry in batch.stories
+    ]
+    # Theme 1's best story has a section first, the rest go by rank.
+    assert sections[0] == 150 and 151 not in sections
+    assert digest.sections == 26
+    # Each part's sections, then its briefs: the batches follow the digest.
+    numbers = [entry.number for batch in digest.batches for entry in batch.stories]
+    assert numbers == list(range(1, 201))
+    parts = [(b.kind, digest.themes[b.stories[0].number - 1]) for b in digest.batches]
+    assert parts[:3] == [("sections", 1), ("briefs", 1), ("sections", 2)]
+    # A topic's theme is named after it, another after its best story.
+    assert digest.theme_names == (("Climat", 4), ("Titre 2", None))
+
+
+def test_a_digest_with_one_theme_is_not_ordered_by_it():
+    grouping = Grouping((Theme((4, 5, 6, 7, 8, 9, 10)),), (1, 2, 3))
+    digest = _plan(_stories(10, "mot " * 90), grouping=grouping)
+    assert digest.themes == (None,) * 10 and digest.theme_names == ()
+    # Its sections, then story 7, without text, as a brief.
+    assert digest.covered == (1, 2, 3, 4, 5, 6, 8, 9, 10, 7)
+    assert grouping.deep

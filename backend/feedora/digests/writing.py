@@ -4,6 +4,7 @@ number as they come, and the Markdown the app builds from them, streamed in
 order: each part once fixed, the one being written as a draft."""
 
 import asyncio
+import dataclasses
 import re
 import sqlite3
 from collections.abc import AsyncGenerator, Awaitable, Callable, Sequence
@@ -37,6 +38,7 @@ from feedora.ai.tasks import (
 from feedora.core.problems import Problem
 from feedora.core.sse import event
 from feedora.digests.jobs import Draft
+from feedora.digests.themes import NO_THEMES, Grouping
 
 DIGEST_CALLS = 2
 """The most calls of one digest out at once."""
@@ -50,6 +52,9 @@ class Batch:
     kind: Literal["sections", "briefs"]
     stories: tuple[Numbered, ...]
     prompt: Prompt
+    closes: bool = False
+    """The last batch of a theme of sections only: its untold sections are
+    listed after it, in their theme."""
 
 
 @dataclass(frozen=True)
@@ -60,6 +65,11 @@ class DigestPlan:
     """Every story it holds, in its order: story N is `stories[N - 1]`."""
     ranks: tuple[int, ...]
     """Each story's place in Top order, from 1, as `stories`."""
+    themes: tuple[int | None, ...]
+    """Each story's theme number, from 1, as `stories`; None in Other stories
+    and in a digest without themes."""
+    grouping: Grouping
+    """Its themes, when it has at least 2; for a deep dive, its one theme."""
     opening: Prompt
     batches: tuple[Batch, ...]
     name: str
@@ -72,6 +82,18 @@ class DigestPlan:
     @property
     def covered(self) -> tuple[int, ...]:
         return tuple(story.item_id for story in self.stories)
+
+    @property
+    def theme_names(self) -> tuple[tuple[str, int | None], ...]:
+        """Each theme's name and topic, in order: a topic's name, else its
+        best story's title; none without themes."""
+        if not self.grouping.themed:
+            return ()
+        titles = {story.item_id: story.title for story in self.stories}
+        return tuple(
+            (theme.name or titles[theme.stories[0]], theme.topic_id)
+            for theme in self.grouping.themes
+        )
 
     @property
     def sections(self) -> int:
@@ -106,13 +128,16 @@ def plan(
     detail: Detail,
     extra_instructions: str,
     max_input_tokens: int,
+    grouping: Grouping = NO_THEMES,
 ) -> DigestPlan:
     """`stories` in Top order: the best `digest_sections` with at least the
     level's section words of text as sections, in batches of
     `DIGEST_SECTIONS.batch_size`; the others as briefs, in batches of
     `BRIEF_BATCH`; either fewer at once when a batch doesn't fit. Each part
-    is ordered oldest first (architecture §12). Raises `LimitTooSmall` when
-    not even one story fits a call."""
+    is ordered oldest first (architecture §12). A themed `grouping` gives
+    every theme's best story with enough text a section first, and orders the
+    digest by theme, then Other stories, each its sections then its briefs.
+    Raises `LimitTooSmall` when not even one story fits a call."""
     opening = DIGEST_OPENING.prompt(
         scope=scope,
         name=name,
@@ -126,42 +151,70 @@ def plan(
     # text takes its section. Relevance chooses; the digest then shows its
     # sections, then its briefs, oldest first, numbered in that order.
     least = SECTION_WORDS[detail]
-    chosen = [s for s in stories if spoken_words(s.text or "") >= least][:count]
-    taken = {story.item_id for story in chosen}
-    rest = [story for story in stories if story.item_id not in taken]
+    full = [s.item_id for s in stories if spoken_words(s.text or "") >= least]
+    by_id = {story.item_id: story for story in stories}
+    themed = [list(t.stories) for t in grouping.themes] if grouping.themed else []
+    in_theme = {item_id for group in themed for item_id in group}
+    groups = [*themed, [s.item_id for s in stories if s.item_id not in in_theme]]
+    # Each theme's best story with enough text first, then the best by rank.
+    enough = set(full)
+    firsts = [
+        first
+        for group in themed
+        if (first := next((i for i in group if i in enough), None)) is not None
+    ]
+    chosen = set(firsts[:count])
+    for item_id in full:
+        if len(chosen) >= count:
+            break
+        chosen.add(item_id)
     rank = {story.item_id: n for n, story in enumerate(stories, 1)}
-    ordered = sorted(chosen, key=_by_date) + sorted(rest, key=_by_date)
+    ordered: list[DigestStory] = []
+    themes: list[int | None] = []
+    parts: list[tuple[int, int]] = []
+    for number, group in enumerate(groups, 1):
+        said = sorted((by_id[i] for i in group if i in chosen), key=_by_date)
+        told = sorted((by_id[i] for i in group if i not in chosen), key=_by_date)
+        parts.append((len(said), len(told)))
+        ordered += said + told
+        themes += [None if number == len(groups) else number] * len(group)
     numbered = [
         Numbered(n, story, story.text or "") for n, story in enumerate(ordered, 1)
     ]
-    sections = numbered[: len(chosen)]
-    briefs = numbered[len(chosen) :]
-    batches = _batches(
-        "sections",
-        sections,
-        DIGEST_SECTIONS.batch_size(max_input_tokens, detail),
-        lambda chunk: DIGEST_SECTIONS.prompt(
+
+    def sections_prompt(chunk: tuple[Numbered, ...]) -> Prompt:
+        return DIGEST_SECTIONS.prompt(
             stories=chunk,
             language=language,
             detail=detail,
             extra_instructions=extra_instructions,
             max_input_tokens=max_input_tokens,
-        ),
-    )
-    batches += _batches(
-        "briefs",
-        briefs,
-        BRIEF_BATCH,
-        lambda chunk: DIGEST_BRIEFS.prompt(
+        )
+
+    def briefs_prompt(chunk: tuple[Numbered, ...]) -> Prompt:
+        return DIGEST_BRIEFS.prompt(
             stories=chunk,
             language=language,
             extra_instructions=extra_instructions,
             max_input_tokens=max_input_tokens,
-        ),
-    )
+        )
+
+    size = DIGEST_SECTIONS.batch_size(max_input_tokens, detail)
+    batches: list[Batch] = []
+    start = 0
+    for said, told in parts:
+        sections = numbered[start : start + said]
+        briefs = numbered[start + said : start + said + told]
+        batches += _batches("sections", sections, size, sections_prompt)
+        if not briefs and batches:
+            batches[-1] = dataclasses.replace(batches[-1], closes=True)
+        batches += _batches("briefs", briefs, BRIEF_BATCH, briefs_prompt)
+        start += said + told
     return DigestPlan(
         stories=tuple(ordered),
         ranks=tuple(rank[story.item_id] for story in ordered),
+        themes=tuple(themes),
+        grouping=grouping,
         opening=opening,
         batches=tuple(batches),
         name=name,
@@ -465,6 +518,9 @@ class _Writing:
                     self.whole = False
                     continue
                 blocks.append(self._section(entry.story, section))
+            if batch.closes and self.untold:
+                blocks.append(self._lines(self.untold, {}))
+                self.untold = []
             return "".join(blocks)
         numbers = [entry.number for entry in batch.stories]
         # The untold sections go with the briefs, in the digest's order.
