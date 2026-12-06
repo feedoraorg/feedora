@@ -13,6 +13,7 @@ from feedora.ai.tasks import (
     DISCUSSION_SUMMARY,
     FEED_DISCOVERY,
     SCRIPT_FRAME,
+    SCRIPT_OVERVIEW,
     SCRIPT_SECTIONS,
     SUMMARY,
     TOPIC_SUGGESTIONS,
@@ -23,6 +24,7 @@ from feedora.ai.tasks import (
     NamedTheme,
     Numbered,
     SpokenSection,
+    SpokenTheme,
     StoryArticle,
     answer_text,
 )
@@ -133,6 +135,21 @@ def _script_frame():
     )
 
 
+def _script_overview(themes=None, others=2, max_input_tokens=32_000):
+    return SCRIPT_OVERVIEW.prompt(
+        stories=9,
+        themes=themes
+        or [
+            SpokenTheme(1, "Budget", ["Le budget passe", "Les syndicats"]),
+            SpokenTheme(2, "Climat", ["La COP s'ouvre"]),
+        ],
+        others=others,
+        language=FRENCH,
+        extra_instructions="",
+        max_input_tokens=max_input_tokens,
+    )
+
+
 def _suggestions():
     return TOPIC_SUGGESTIONS.prompt(
         headlines=[Headline(1, "La loi", "Le Monde")],
@@ -163,6 +180,7 @@ PROMPTS = {
     "feed_discovery": _discovery,
     "audio_sections": _script_sections,
     "audio_frame": _script_frame,
+    "audio_overview": _script_overview,
     "topic_suggestions": _suggestions,
     "summary": _summary,
     "chat": _chat,
@@ -192,6 +210,7 @@ def test_every_parts_file_has_a_task_or_is_shared():
     templates = {task.template for task in tasks.TASKS}
     assert names == templates - {"audio_sections"} - {
         "audio_frame",
+        "audio_overview",
         "digest_themes",
         "digest_opening",
         "digest_sections",
@@ -605,6 +624,7 @@ def test_each_task_names_its_model_and_built_in_settings():
         "digest_themes": "text",
         "audio_sections": "text",
         "audio_frame": "text",
+        "audio_overview": "text",
         "topic_suggestions": "text",
         "feed_discovery": "discovery",
         "translation": "text",
@@ -928,3 +948,58 @@ def test_the_opening_is_told_the_themes_in_order():
     ).text
     assert "theme by theme, in this order: Climat; Budget." in text
     assert "theme by theme" not in _opening().text
+
+
+def test_the_overview_is_told_each_theme_and_the_other_stories():
+    text = _script_overview().text
+    assert "9 stories" in text
+    assert (
+        "<theme>\nNumber: 1\nName: Budget\n- Le budget passe\n- Les syndicats\n" in text
+    )
+    assert "Name: Climat\n- La COP s'ouvre\n</theme>" in text
+    assert "write part 3: one line saying that 2" in text
+
+
+def test_the_overview_without_other_stories_asks_no_line_on_them():
+    assert "part 3" not in _script_overview(others=0).text
+
+
+def test_the_overview_gives_every_theme_its_first_title_before_any_second():
+    themes = [
+        SpokenTheme(1, "Budget", ["Budget one " * 40, "Budget two " * 40]),
+        SpokenTheme(2, "Climat", ["Climat one " * 40, "Climat two " * 40]),
+    ]
+    empty = _script_overview(
+        themes=[SpokenTheme(n, t.name, []) for n, t in enumerate(themes, 1)]
+    )
+    text = _script_overview(
+        themes=themes, max_input_tokens=empty.tokens + 3_000 + 350
+    ).text
+    assert "Budget one" in text
+    assert "Climat one" in text
+    assert "Budget two" not in text
+
+
+def test_the_overview_too_small_for_its_names_is_refused():
+    with pytest.raises(tasks.LimitTooSmall):
+        _script_overview(max_input_tokens=100)
+
+
+def test_a_theme_episode_opens_on_its_hook_and_closes_with_its_takeaway_and_handoff():
+    text = SCRIPT_SECTIONS.prompt(
+        sections=[SpokenSection(1, "La loi", "Votée mardi.", "Le Monde")],
+        greeting=None,
+        hook="Budget",
+        sign_off=False,
+        takeaway=True,
+        next_name="Climat",
+        words=90,
+        language=FRENCH,
+        extra_instructions="",
+        max_input_tokens=32_000,
+    ).text
+    assert "why the theme “Budget” matters" in text
+    assert "[takeaway]" in text
+    assert 'on Climat, ending with "[next]"' in text
+    assert "[end]" not in text
+    assert "greeting that says" not in text

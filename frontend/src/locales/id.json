@@ -1147,6 +1147,7 @@
 	"usage.task.audioBriefs": "Berita singkat ringkasan berita audio",
 	"usage.task.audioThemes": "Tema ringkasan berita audio",
 	"usage.task.audioFrame": "Pembuka dan penutup ringkasan berita audio",
+	"usage.task.audioOverview": "Ikhtisar tema ringkasan berita audio",
 	"usage.task.topicSuggestions": "Saran topik",
 	"usage.task.feedDiscovery": "Penemuan feed",
 	"usage.task.translation": "Terjemahan",

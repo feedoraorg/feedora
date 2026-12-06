@@ -12,8 +12,10 @@ from feedora.ai.tasks import (
     spoken,
 )
 from feedora.audio.script import (
+    WHOLE,
     DigestBrief,
     DigestSection,
+    EpisodePlan,
     _joined,
     first_sentence,
     read_digest,
@@ -92,7 +94,14 @@ def _parts(sections, briefs, text="Texte."):
     )
 
 
-def _calls(parts, max_input_tokens=32_000, detail="medium", ranks=None):
+def _calls(
+    parts,
+    max_input_tokens=32_000,
+    detail="medium",
+    ranks=None,
+    themes=None,
+    episode=WHOLE,
+):
     return script_calls(
         parts,
         {n: f"Site {n}" for n in range(20)},
@@ -101,6 +110,8 @@ def _calls(parts, max_input_tokens=32_000, detail="medium", ranks=None):
         language=FRENCH,
         extra_instructions="",
         max_input_tokens=max_input_tokens,
+        themes=themes,
+        episode=episode,
     )
 
 
@@ -347,3 +358,77 @@ def test_a_script_joins_its_parts_and_drops_nothing():
     # A closing line never written is left out.
     bare = _joined(planned, None, said, {}).split("\n\n")
     assert bare[10] == "Texte." and bare[-1] == "Brève 2."
+
+
+# A themed digest: sections 0-5 and briefs 1000-1003; theme 1 holds sections
+# 0, 2, 4 and brief 1000, theme 2 sections 1 and 3, the rest no theme.
+THEMES = {0: 1, 2: 1, 4: 1, 1000: 1, 1: 2, 3: 2}
+NAMES = ("Budget", "Climat")
+
+
+def _episode(kind, theme=None, next_name=None, last=False):
+    return EpisodePlan(kind, theme, NAMES, next_name, last)
+
+
+def test_a_theme_episode_tells_its_own_stories_best_first():
+    calls = _calls(
+        _parts(6, 4),
+        ranks={0: 5, 2: 1, 4: 3, 1: 2},
+        themes=THEMES,
+        episode=_episode("theme", 1, next_name="Climat"),
+    )
+    assert [s.heading for s in calls.sections] == ["S2", "S4", "S0"]
+    # Its brief alone is rounded up.
+    assert calls.roundup == ("Brève 0.",)
+    [call] = calls.calls
+    text = call.prompt.text
+    assert "why the theme “Budget” matters" in text
+    assert "stories in all" not in text
+    assert "1 more stories" in text and "[takeaway]" in text
+    assert 'on Climat, ending with "[next]"' in text and "[end]" not in text
+    assert calls.closings == {"more", "takeaway", "next"}
+
+
+def test_the_other_stories_episode_rounds_up_the_stories_in_no_theme():
+    calls = _calls(_parts(6, 4), themes=THEMES, episode=_episode("other", last=True))
+    assert calls.sections == ()
+    assert calls.roundup == ("Texte.", "Brève 1.", "Brève 2.", "Brève 3.")
+    [call] = calls.calls
+    assert call.kind == "frame"
+    assert "4 more stories" in call.prompt.text and "[end]" in call.prompt.text
+    assert "part 0" not in call.prompt.text
+    assert calls.closings == {"more", "end"}
+
+
+def test_the_overview_is_one_call_on_the_themes():
+    calls = _calls(_parts(6, 4), themes=THEMES, episode=_episode("overview"))
+    [call] = calls.calls
+    assert call.kind == "overview" and call.numbers == (1, 2, 3)
+    text = call.prompt.text
+    assert "10 stories in all" in text
+    assert "Name: Budget\n- S0\n- S2\n- S4\n- Brève 0.\n" in text
+    assert "part 3: one line saying that 4" in text
+    assert calls.words == 25 * 4 and calls.closings == set()
+    assert calls.roundup == ()
+
+
+def test_the_overview_script_is_its_greeting_then_its_lines():
+    calls = _calls(_parts(6, 4), themes=THEMES, episode=_episode("overview"))
+    said = {2: "Puis le climat.", 1: "D'abord le budget.", 3: "Et le reste."}
+    text = _joined(calls, "Bonjour.", said, {})
+    assert text.split("\n\n") == [
+        "Bonjour.",
+        "D'abord le budget.",
+        "Puis le climat.",
+        "Et le reste.",
+    ]
+
+
+def test_a_theme_episode_closes_with_its_takeaway_then_the_handoff():
+    calls = _calls(
+        _parts(6, 4), themes=THEMES, episode=_episode("theme", 1, next_name="Climat")
+    )
+    closing = {"more": "En bref.", "takeaway": "Bref.", "next": "Au climat."}
+    parts = _joined(calls, "Pourquoi.", {}, closing).split("\n\n")
+    assert parts[0] == "Pourquoi."
+    assert parts[-4:] == ["En bref.", "Brève 0.", "Bref.", "Au climat."]

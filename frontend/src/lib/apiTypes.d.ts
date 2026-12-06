@@ -2114,6 +2114,16 @@ export interface paths {
 			response: AudioEstimate;
 		};
 	};
+	"/api/digests/{digest_id}/audio/estimate": {
+		get: {
+			path: {
+				digest_id: number;
+			};
+			query: never;
+			body: never;
+			response: AudioEstimate;
+		};
+	};
 	"/api/digests/{digest_id}/episodes/{number}/audio": {
 		get: {
 			path: {
@@ -2132,6 +2142,16 @@ export interface paths {
 			query: never;
 			body: never;
 			response: Episode;
+		};
+	};
+	"/api/digests/{digest_id}/audio": {
+		post: {
+			path: {
+				digest_id: number;
+			};
+			query: never;
+			body: never;
+			response: Episode[];
 		};
 	};
 	"/api/digests/{digest_id}/episodes/{number}/audio/cancel": {

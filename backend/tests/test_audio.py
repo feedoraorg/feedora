@@ -685,6 +685,8 @@ def narrator(seen, skip=(), cost=None, pasted=()):
 
     def closing(content):
         lines = ["En bref. [more]"] if '"[more]"' in content else []
+        lines += ["Au fond. [takeaway]"] if '"[takeaway]"' in content else []
+        lines += ["Passons. [next]"] if '"[next]"' in content else []
         return lines + (["Bonne nuit. [end]"] if '"[end]"' in content else [])
 
     def answer(content):
@@ -703,7 +705,14 @@ def narrator(seen, skip=(), cost=None, pasted=()):
             ]
             return "\n\n".join(parts + closing(content))
         if "between which the app reads" in content:
-            return "\n\n".join(["0: Bonjour, voici le journal.", *closing(content)])
+            parts = ["0: Bonjour, voici le journal."] if "part 0" in content else []
+            return "\n\n".join([*parts, *closing(content)])
+        if "opening of a news podcast" in content:
+            themes = re.findall(r"^Name: (.+)$", content, re.MULTILINE)
+            lines = [f"{n}: Puis {name}." for n, name in enumerate(themes, 1)]
+            others = re.search(r"write part (\d+): one line", content)
+            lines += [f"{others[1]}: Et le reste."] if others else []
+            return "\n\n".join(["0: Bonjour, voici le journal.", *lines])
         raise AssertionError(content)
 
     def handler(request):
@@ -970,3 +979,132 @@ def test_an_audio_from_before_episodes_is_episode_1_s_until_made_again(
     assert names == sorted([f"{digest_id}-1.mp3", f"{other}-1.mp3"])
     # Deleting the digest deletes its episodes' files only.
     assert deleted.status == 204 and left == [f"{other}-1.mp3"]
+
+
+async def all_made(db, digest_id):
+    for _ in range(1_000):
+        statuses = db.execute(
+            "SELECT number, status FROM digest_episodes WHERE digest_id = ?"
+            " ORDER BY number",
+            (digest_id,),
+        ).fetchall()
+        if all(status not in ("making", "queued") for _, status in statuses):
+            return statuses
+        await asyncio.sleep(0.01)
+    raise AssertionError("The audio jobs didn't end")
+
+
+def a_themed_digest(db):
+    """Sections 1-4 and briefs 101-103; Budget holds 1, 3 and 101, Climat 2
+    and 4, the rest no theme; four episodes."""
+    source = add_source(db, "Le Monde")
+    ids = {n: add_item(db, source, n) for n in (1, 2, 3, 4, 101, 102, 103)}
+    text = a_digest(4, 3)
+    for n, item_id in ids.items():
+        text = text.replace(f"feedora:item/{n})", f"feedora:item/{item_id} )")
+    digest_id = add_digest(db, text=text.replace(" )", ")"))
+    themes = {ids[n]: theme for n, theme in {1: 1, 3: 1, 101: 1, 2: 2, 4: 2}.items()}
+    with transaction(db):
+        db.execute("DELETE FROM digest_episodes WHERE digest_id = ?", (digest_id,))
+        db.executemany(
+            "INSERT INTO digest_items (digest_id, item_id, position, rank, theme)"
+            " VALUES (?, ?, ?, ?, ?)",
+            [
+                (digest_id, ids[n], at, at + 1, themes.get(ids[n]))
+                for at, n in enumerate((1, 3, 101, 2, 4, 102, 103))
+            ],
+        )
+        db.executemany(
+            "INSERT INTO digest_themes (digest_id, number, name) VALUES (?, ?, ?)",
+            [(digest_id, 1, "Budget"), (digest_id, 2, "Climat")],
+        )
+        db.executemany(
+            "INSERT INTO digest_episodes (digest_id, number, kind, theme)"
+            " VALUES (?, ?, ?, ?)",
+            [
+                (digest_id, 1, "overview", None),
+                (digest_id, 2, "theme", 1),
+                (digest_id, 3, "theme", 2),
+                (digest_id, 4, "other", None),
+            ],
+        )
+    return digest_id
+
+
+def test_create_all_makes_a_themed_digest_s_episodes_in_order(app, run, asgi_get):
+    async def body(db, headers):
+        set_up(app, narrator([]))
+        digest_id = a_themed_digest(db)
+        path = f"/api/digests/{digest_id}"
+        estimate = await call(app, asgi_get, headers, f"{path}/audio/estimate")
+        one = await call(app, asgi_get, headers, f"{path}/episodes/2/audio/estimate")
+        started = await call(app, asgi_get, headers, f"{path}/audio", "POST")
+        statuses = await all_made(db, digest_id)
+        scripts = [
+            script
+            for (script,) in db.execute(
+                "SELECT script FROM digest_episodes ORDER BY number"
+            )
+        ]
+        made_at = [
+            row[0]
+            for row in db.execute(
+                "SELECT created_at FROM digest_episodes ORDER BY number"
+            )
+        ]
+        return (
+            json.loads(estimate.body),
+            json.loads(one.body),
+            json.loads(started.body),
+            statuses,
+            scripts,
+            made_at,
+        )
+
+    estimate, one, started, statuses, scripts, made_at = run(body)
+    # Create all costs every episode's.
+    assert estimate["seconds"] > one["seconds"] > 0
+    assert estimate["cost"] > one["cost"] > 0
+    assert [e["status"] for e in started] == ["queued"] * 4
+    assert statuses == [(n, "ready") for n in range(1, 5)]
+    assert made_at == sorted(made_at)
+    overview, budget, climat, other = (s.split("\n\n") for s in scripts)
+    assert overview == [
+        "Bonjour, voici le journal.",
+        "Puis Budget.",
+        "Puis Climat.",
+        "Et le reste.",
+    ]
+    # A theme opens on its hook, says its sections, rounds up its brief, sums
+    # up and hands over.
+    assert budget == [
+        "Bonjour, voici le journal.",
+        "Section 1 dite.",
+        "Section 2 dite.",
+        "En bref.",
+        "Phrase 101.",
+        "Au fond.",
+        "Passons.",
+    ]
+    assert climat[-2:] == ["Au fond.", "Passons."]
+    # The other stories: their round-up, then the sign-off.
+    assert other == ["En bref.", "Phrase 102.", "Phrase 103.", "Bonne nuit."]
+
+
+def test_cancel_takes_a_queued_episode_out_of_the_queue(app, run, asgi_get):
+    async def body(db, headers):
+        set_up(app, narrator([]))
+        digest_id = a_themed_digest(db)
+        path = f"/api/digests/{digest_id}"
+        with transaction(db):
+            db.execute(
+                "UPDATE digest_episodes SET status = 'queued', job = 1"
+                " WHERE digest_id = ?",
+                (digest_id,),
+            )
+        await call(app, asgi_get, headers, f"{path}/episodes/3/audio/cancel", "POST")
+        return db.execute(
+            "SELECT number, status FROM digest_episodes ORDER BY number"
+        ).fetchall()
+
+    assert run(body) == [(1, "queued"), (2, "queued"), (3, "cancelled"), (4, "queued")]

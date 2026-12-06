@@ -179,7 +179,7 @@ def test_prompt_versions_follow_each_model_s_extra_instructions(run, app, asgi_g
         ),
         *(
             {"task": task, "hash": prompt_hash(task, "Be brief.")}
-            for task in ("audio_sections", "audio_frame")
+            for task in ("audio_sections", "audio_frame", "audio_overview")
         ),
         {
             "task": "topic_suggestions",

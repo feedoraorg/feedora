@@ -422,6 +422,20 @@ def _grouping(
     return story_themes(db, user_id, embeddings, [s.item_id for s in stories])
 
 
+def _episodes(digest: DigestPlan) -> list[tuple[str, int | None]]:
+    """A digest's audio episodes (architecture §12, Audio digest): the whole
+    digest, or for a themed one an overview, each theme, then its other
+    stories if it has any."""
+    if not digest.grouping.themed:
+        return [("whole", None)]
+    count = len(digest.grouping.themes)
+    episodes: list[tuple[str, int | None]] = [("overview", None)]
+    episodes += [("theme", number) for number in range(1, count + 1)]
+    if None in digest.themes:
+        episodes.append(("other", None))
+    return episodes
+
+
 def _store(
     db: sqlite3.Connection,
     user_id: int,
@@ -475,10 +489,13 @@ def _store(
         )
         if digest.grouping.deep:
             db.execute("UPDATE digests SET deep = 1 WHERE id = ?", (digest_id,))
-        db.execute(
-            "INSERT INTO digest_episodes (digest_id, number, kind)"
-            " VALUES (?, 1, 'whole')",
-            (digest_id,),
+        db.executemany(
+            "INSERT INTO digest_episodes (digest_id, number, kind, theme)"
+            " VALUES (?, ?, ?, ?)",
+            (
+                (digest_id, number, kind, theme)
+                for number, (kind, theme) in enumerate(_episodes(digest), 1)
+            ),
         )
         covered = {
             item_id

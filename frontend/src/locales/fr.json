@@ -1192,6 +1192,7 @@
 	"usage.task.audioBriefs": "Brèves des synthèses audio",
 	"usage.task.audioThemes": "Thèmes des synthèses audio",
 	"usage.task.audioFrame": "Début et fin des synthèses audio",
+	"usage.task.audioOverview": "Aperçu des thèmes des synthèses audio",
 	"usage.task.topicSuggestions": "Suggestions de thèmes",
 	"usage.task.feedDiscovery": "Découverte de flux",
 	"usage.task.translation": "Traductions",

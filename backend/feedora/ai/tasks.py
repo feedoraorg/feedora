@@ -860,9 +860,10 @@ class SpokenSection:
     site: str | None
 
 
-CLOSINGS = ("more", "end")
+CLOSINGS = ("more", "takeaway", "next", "end")
 """The closing lines a script call may answer after its parts, each tagged
-with its name: the round-up's lead-in, then the sign-off."""
+with its name: the round-up's lead-in, a theme's takeaway, the handoff to the
+next episode, then the sign-off."""
 
 _TAG_BODY = rf"\[\s*({'|'.join(CLOSINGS)}|\d{{1,4}}(?:\s*,\s*\d{{1,4}})*)\s*\]"
 _STOPS = r"[.!?\u2026\u3002\uff01\uff1f]"
@@ -957,26 +958,31 @@ class _ScriptSections:
         language: Language,
         extra_instructions: str,
         max_input_tokens: int,
+        hook: str | None = None,
+        takeaway: bool = False,
+        next_name: str | None = None,
     ) -> Prompt:
         """The sections to say, each about `words` words; with `greeting`, the
-        digest's count of stories, part 0 greets the listener too; `previous`
-        is the heading said just before them, which the first may follow on
-        from. After the last part, with `more`, a line leads into a round-up
-        of that many stories, and with `sign_off` a last line signs off.
-        Raises `LimitTooSmall` when they don't fit; the caller then sends
-        fewer."""
+        digest's count of stories, part 0 greets the listener too, or with
+        `hook`, a theme's name, says why it matters; `previous` is the heading
+        said just before them, which the first may follow on from. After the
+        last part, with `more`, a line leads into a round-up of that many
+        stories, with `takeaway` one sums the theme up, with `next_name` one
+        hands over to that episode, and with `sign_off` a last line signs
+        off. Raises `LimitTooSmall` when they don't fit; the caller then
+        sends fewer."""
         variables = {
             "language": language.described(),
             "extra_instructions": extra_instructions,
             "words": str(words),
-            "greeting": _greeting(greeting),
+            "greeting": _part_zero(greeting, hook),
             "previous": ""
             if previous is None
             else prompts.part(
                 "audio", "previous", heading=unlinked(_data(_one_line(previous)))
             )
             + "\n",
-            "closing": _closing(more, sign_off),
+            "closing": _closing(more, sign_off, takeaway, next_name),
         }
         empty = prompts.render(self.template, stories="", **variables)
         blocks = "".join(map(_spoken_block, sections))
@@ -1003,7 +1009,8 @@ class _ScriptSections:
 
 class _ScriptFrame:
     """An episode's first and closing lines when it has no section to say:
-    the greeting, the round-up's lead-in and the sign-off."""
+    the greeting or a theme's hook, the round-up's lead-in, the takeaway, the
+    handoff and the sign-off, as asked."""
 
     name: str = "audio_frame"
     template: str = "audio_frame"
@@ -1020,13 +1027,16 @@ class _ScriptFrame:
         language: Language,
         extra_instructions: str,
         max_input_tokens: int,
+        hook: str | None = None,
+        takeaway: bool = False,
+        next_name: str | None = None,
     ) -> Prompt:
         text = prompts.render(
             self.template,
             language=language.described(),
             extra_instructions=extra_instructions,
-            greeting=_greeting(greeting),
-            closing=_closing(more, sign_off),
+            greeting=_part_zero(greeting, hook),
+            closing=_closing(more, sign_off, takeaway, next_name),
         )
         if estimate_tokens(text) > _room(self, max_input_tokens, ""):
             raise LimitTooSmall("prompt")
@@ -1036,20 +1046,122 @@ class _ScriptFrame:
         return output.strip()
 
     def answers(self, output: str) -> dict[int, str]:
-        """Its greeting, as part 0, when it was asked."""
+        """Its greeting or hook, as part 0, when it was asked."""
         return SCRIPT_SECTIONS.answers(output, [0])
 
 
-def _greeting(stories: int | None) -> str:
+@dataclass(frozen=True)
+class SpokenTheme:
+    number: int
+    name: str
+    titles: Sequence[str]
+    """Its stories' headings and sentences, best first."""
+
+
+OVERVIEW_TITLES = 6
+"""The most of a theme's titles the overview is told."""
+
+
+class _ScriptOverview:
+    """A themed digest's first episode: the greeting, then a sentence on each
+    theme, then a line on how many other stories close it."""
+
+    name: str = "audio_overview"
+    template: str = "audio_overview"
+    model: ModelKind = "text"
+    # A dozen short lines, with room for a reasoning model's thinking.
+    max_output_tokens: int = 3_000
+
+    def prompt(
+        self,
+        *,
+        stories: int,
+        themes: Sequence[SpokenTheme],
+        others: int,
+        language: Language,
+        extra_instructions: str,
+        max_input_tokens: int,
+    ) -> Prompt:
+        """Each theme's number, name and best `OVERVIEW_TITLES` titles, as
+        many as fit, every theme's first before any second; `others` stories
+        in no theme get the part after the last theme's. Raises
+        `LimitTooSmall` when not even each name fits."""
+        variables = {
+            "language": language.described(),
+            "extra_instructions": extra_instructions,
+            "greeting": _part_zero(stories, None),
+            "others": prompts.part(
+                "audio", "others", number=str(len(themes) + 1), stories=str(others)
+            )
+            + " "
+            if others
+            else "",
+        }
+        empty = prompts.render(self.template, themes="", **variables)
+        left = _room(self, max_input_tokens, empty)
+        heads = [
+            prompts.part("digest", "number", number=str(theme.number))
+            + "\n"
+            + prompts.part(
+                "audio", "theme", name=unlinked(_data(_one_line(theme.name)))
+            )
+            + "\n"
+            for theme in themes
+        ]
+        left -= sum(map(estimate_tokens, heads))
+        if left < 0:
+            raise LimitTooSmall("themes")
+        lines: list[list[str]] = [[] for _ in themes]
+        for at in range(OVERVIEW_TITLES):
+            for theme, taken in zip(themes, lines, strict=True):
+                if at >= len(theme.titles):
+                    continue
+                line = f"- {unlinked(_data(_one_line(theme.titles[at])))}\n"
+                if estimate_tokens(line) > left:
+                    continue
+                taken.append(line)
+                left -= estimate_tokens(line)
+        blocks = "".join(
+            f"<theme>\n{head}{''.join(taken)}</theme>\n"
+            for head, taken in zip(heads, lines, strict=True)
+        )
+        text = prompts.render(self.template, themes=blocks, **variables)
+        return Prompt(text, estimate_tokens(text), shortened=False)
+
+    def parse(self, output: str) -> str:
+        return output.strip()
+
+    def answers(self, output: str, asked: Sequence[int]) -> dict[int, str]:
+        """The greeting as part 0, each theme's sentence by its number, and
+        the line on the other stories after them."""
+        return SCRIPT_SECTIONS.answers(output, asked)
+
+
+def _part_zero(stories: int | None, hook: str | None) -> str:
+    """Part 0: the greeting, told the digest's count of stories, or a theme's
+    hook, told its name; nothing for neither."""
+    if hook is not None:
+        name = unlinked(_data(_one_line(hook)))
+        return prompts.part("audio", "hook", name=name) + " "
     if stories is None:
         return ""
     return prompts.part("audio", "greeting", stories=str(stories)) + " "
 
 
-def _closing(more: int | None, sign_off: bool) -> str:
+def _closing(
+    more: int | None,
+    sign_off: bool,
+    takeaway: bool = False,
+    next_name: str | None = None,
+) -> str:
     lines = []
     if more:
         lines.append(prompts.part("audio", "more", stories=str(more)))
+    if takeaway:
+        lines.append(prompts.part("audio", "takeaway"))
+    if next_name is not None:
+        name = unlinked(_data(_one_line(next_name)))
+        lines.append(prompts.part("audio", "next", name=name))
     if sign_off:
         lines.append(prompts.part("audio", "sign_off"))
     return "".join(line + " " for line in lines)
@@ -1569,6 +1681,7 @@ DIGEST_BRIEFS = _DigestBriefs()
 DIGEST_THEMES = _DigestThemes()
 SCRIPT_SECTIONS = _ScriptSections()
 SCRIPT_FRAME = _ScriptFrame()
+SCRIPT_OVERVIEW = _ScriptOverview()
 TOPIC_SUGGESTIONS = _TopicSuggestions()
 FEED_DISCOVERY = _FeedDiscovery()
 TRANSLATION = _Translation()
@@ -1582,6 +1695,7 @@ TASKS: tuple[LlmTask, ...] = (
     DIGEST_THEMES,
     SCRIPT_SECTIONS,
     SCRIPT_FRAME,
+    SCRIPT_OVERVIEW,
     TOPIC_SUGGESTIONS,
     FEED_DISCOVERY,
     TRANSLATION,

@@ -2,7 +2,8 @@
 asked for, one at a time, in their digests' and their own order.
 
 An episode asked for has `status = 'making'` and a new `job` token, which the
-job checks at each step. Its job writes the narration script on the text
+job checks at each step; Create all queues the others (`status = 'queued'`),
+each made in turn. Its job writes the narration script on the text
 model and stores it at once, unless the episode has one from before, then
 speaks it segment by segment on the Speech model, saving `progress` (the share
 of the calls done, the script one of them) after each call. Cancel sets the
@@ -102,13 +103,23 @@ class AudioLoop:
         remove_old_audio(db, folder, datetime.now(UTC), audio_keep_days(db))
         rows = self._db.execute(
             "SELECT e.digest_id, e.number, e.job, d.user_id, d.lang, d.text,"
-            " d.detail, e.script FROM digest_episodes e"
+            " d.detail, e.script, e.status FROM digest_episodes e"
             " JOIN digests d ON d.id = e.digest_id"
-            " WHERE e.status = 'making' ORDER BY e.digest_id, e.number"
+            " WHERE e.status IN ('making', 'queued')"
+            # One cut short by a restart first, then the queue in order.
+            " ORDER BY e.status != 'making', e.digest_id, e.number"
         ).fetchall()
         if not rows:
             return Pass()
-        asked = _Asked(*rows[0])
+        *fields, status = rows[0]
+        asked = _Asked(*fields)
+        if status == "queued":
+            with transaction(db):
+                db.execute(
+                    "UPDATE digest_episodes SET status = 'making', progress = 0"
+                    f" WHERE {_THIS_JOB} AND status = 'queued'",
+                    (asked.digest_id, asked.number, asked.job),
+                )
         try:
             await self._make(asked)
         except _Stopped:
@@ -183,6 +194,7 @@ class AudioLoop:
         planned = planned_script(
             db,
             asked.digest_id,
+            asked.number,
             asked.text,
             detail=asked.detail,
             language=language,

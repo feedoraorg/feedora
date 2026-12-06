@@ -11,12 +11,13 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
+from feedora import prompts
 from feedora.ai.calls import answer
 from feedora.ai.client import Client, ProviderError, Target, Usage, summed
 from feedora.ai.models import ModelSetting
 from feedora.ai.tasks import (
-    DIGEST_STORIES,
     SCRIPT_FRAME,
+    SCRIPT_OVERVIEW,
     SCRIPT_SECTION_BATCH,
     SCRIPT_SECTIONS,
     SECTION_WORDS,
@@ -26,12 +27,14 @@ from feedora.ai.tasks import (
     LlmTask,
     Prompt,
     SpokenSection,
+    SpokenTheme,
     answer_text,
     closings,
     spoken,
     spoken_digest,
     spoken_words,
 )
+from feedora.digests.themes import THEMED_STORIES
 
 AUDIO_SECTIONS = 10
 """The sections said one by one: the digest's best."""
@@ -39,6 +42,10 @@ AUDIO_SECTIONS = 10
 FRAME_WORDS = 100
 """The script's words for its greeting, the round-up's lead-in and its
 sign-off."""
+
+OVERVIEW_WORDS = 25
+"""The words of the overview's greeting, and of its line on each theme and on
+the other stories."""
 
 LONGEST_PART = 3
 """A spoken section's most words, as a multiple of those it is asked for:
@@ -124,8 +131,28 @@ def read_digest(text: str) -> DigestParts:
 
 
 @dataclass(frozen=True)
+class EpisodePlan:
+    """Which episode of a digest's audio a script tells (architecture §12,
+    Audio digest): the whole digest, or a themed digest's overview, one of
+    its themes, or its other stories."""
+
+    kind: Literal["whole", "overview", "theme", "other"] = "whole"
+    theme: int | None = None
+    """A theme episode's theme number."""
+    themes: tuple[str, ...] = ()
+    """Every theme's name, in order."""
+    next_name: str | None = None
+    """The next episode's name, which the episode hands over to."""
+    last: bool = True
+    """The digest's last episode, which signs off."""
+
+
+WHOLE = EpisodePlan()
+
+
+@dataclass(frozen=True)
 class ScriptCall:
-    kind: Literal["sections", "frame"]
+    kind: Literal["sections", "frame", "overview"]
     numbers: tuple[int, ...]
     """The sections it says, from 1; none for the frame."""
     prompt: Prompt
@@ -142,10 +169,28 @@ class ScriptCalls:
     section_words: int
     """The words each section is given: its detail level's."""
     calls: tuple[ScriptCall, ...]
+    episode: EpisodePlan = WHOLE
+
+    @property
+    def closings(self) -> set[str]:
+        """The closing lines its calls ask for."""
+        episode = self.episode
+        if episode.kind == "overview":
+            return set()
+        asked = {"more"} if self.roundup else set()
+        if episode.kind == "theme":
+            asked.add("takeaway")
+        if episode.next_name is not None:
+            asked.add("next")
+        if episode.last:
+            asked.add("end")
+        return asked
 
     @property
     def words(self) -> int:
         """About how many words the model writes."""
+        if self.episode.kind == "overview":
+            return OVERVIEW_WORDS * (len(self.episode.themes) + 2)
         return FRAME_WORDS + len(self.sections) * self.section_words
 
     @property
@@ -168,6 +213,8 @@ def script_calls(
     language: Language,
     extra_instructions: str,
     max_input_tokens: int,
+    themes: dict[int, int] | None = None,
+    episode: EpisodePlan = WHOLE,
 ) -> ScriptCalls:
     """The calls of a digest's script: its `AUDIO_SECTIONS` best-ranked
     sections, in its own order, in batches of `SCRIPT_SECTION_BATCH`, the
@@ -175,16 +222,46 @@ def script_calls(
     the last with the round-up's lead-in and the sign-off; with no section,
     one frame call writes those lines. `sites` names the site of each article
     a section links, `ranks` its place in Top order (none in a digest from
-    before ranks: its first sections)."""
+    before ranks: its first sections). A themed digest's episode (`themes`
+    gives each article's theme) is told from its own stories: a theme's
+    sections best first, with a hook, its round-up, a takeaway and the
+    handoff; Other stories' round-up alone; the overview, one call on the
+    themes."""
     section_words = SECTION_WORDS[detail]
+    themes = themes or {}
     # Above any rank: a section whose article is gone goes last.
-    unranked = DIGEST_STORIES + 1
+    unranked = THEMED_STORIES + 1
+    stories = len(parts.sections) + len(parts.briefs)
+    if episode.kind == "overview":
+        return _overview(
+            parts,
+            themes,
+            episode,
+            section_words,
+            stories,
+            language=language,
+            extra_instructions=extra_instructions,
+            max_input_tokens=max_input_tokens,
+        )
 
     def rank(at: int) -> tuple[int, int]:
         item_id = parts.sections[at].item_id
         return ranks.get(item_id, unranked) if item_id is not None else unranked, at
 
-    top = sorted(sorted(range(len(parts.sections)), key=rank)[:AUDIO_SECTIONS])
+    def own(item_id: int | None) -> bool:
+        """In the episode: a theme's article, or one in no theme."""
+        theme = None if item_id is None else themes.get(item_id)
+        return theme == episode.theme
+
+    indexes = range(len(parts.sections))
+    if episode.kind == "whole":
+        top = sorted(sorted(indexes, key=rank)[:AUDIO_SECTIONS])
+    elif episode.kind == "theme":
+        # The theme's best story first, then the others by rank.
+        mine = (at for at in indexes if own(parts.sections[at].item_id))
+        top = sorted(mine, key=rank)[:AUDIO_SECTIONS]
+    else:
+        top = []
     sections = tuple(
         SpokenSection(
             n,
@@ -195,12 +272,26 @@ def script_calls(
         for n, section in enumerate((parts.sections[at] for at in top), 1)
     )
     chosen = set(top)
-    unsaid = (s for at, s in enumerate(parts.sections) if at not in chosen)
+    themed = episode.kind != "whole"
+    unsaid = (
+        s
+        for at, s in enumerate(parts.sections)
+        if at not in chosen and (not themed or own(s.item_id))
+    )
     roundup = tuple(
         line for s in unsaid if (line := first_sentence(s.text) or s.heading)
     )
-    roundup += tuple(brief.text for brief in parts.briefs if brief.text)
-    stories = len(parts.sections) + len(parts.briefs)
+    roundup += tuple(
+        brief.text
+        for brief in parts.briefs
+        if brief.text and (not themed or own(brief.item_id))
+    )
+    # Only a whole digest's episode greets; a theme's opens on its hook.
+    greeting = stories if episode.kind == "whole" else None
+    hook = None
+    if episode.kind == "theme" and episode.theme is not None:
+        hook = episode.themes[episode.theme - 1]
+    more = len(roundup) or None
 
     def section_prompt(chunk: Sequence[SpokenSection]) -> Prompt:
         first = chunk[0].number
@@ -208,10 +299,13 @@ def script_calls(
         return SCRIPT_SECTIONS.prompt(
             sections=chunk,
             # The greeting is told the whole digest's count, not its batch's.
-            greeting=stories if first == 1 else None,
+            greeting=greeting if first == 1 else None,
+            hook=hook if first == 1 else None,
             previous=None if first == 1 else sections[first - 2].heading,
-            more=len(roundup) if last else None,
-            sign_off=last,
+            more=more if last else None,
+            sign_off=last and episode.last,
+            takeaway=last and episode.kind == "theme",
+            next_name=episode.next_name if last else None,
             words=section_words,
             language=language,
             extra_instructions=extra_instructions,
@@ -224,15 +318,55 @@ def script_calls(
     ]
     if not calls:
         frame = SCRIPT_FRAME.prompt(
-            greeting=stories,
-            more=len(roundup),
-            sign_off=True,
+            greeting=greeting,
+            hook=hook,
+            more=more,
+            sign_off=episode.last,
+            takeaway=episode.kind == "theme",
+            next_name=episode.next_name,
             language=language,
             extra_instructions=extra_instructions,
             max_input_tokens=max_input_tokens,
         )
         calls.append(ScriptCall("frame", (), frame))
-    return ScriptCalls(parts, sections, roundup, section_words, tuple(calls))
+    return ScriptCalls(parts, sections, roundup, section_words, tuple(calls), episode)
+
+
+def _overview(
+    parts: DigestParts,
+    themes: dict[int, int],
+    episode: EpisodePlan,
+    section_words: int,
+    stories: int,
+    *,
+    language: Language,
+    extra_instructions: str,
+    max_input_tokens: int,
+) -> ScriptCalls:
+    """The overview's one call: each theme told its stories' headings, then
+    sentences, as the digest orders them."""
+    titles: dict[int | None, list[str]] = {}
+    for item_id, line in [
+        *((s.item_id, s.heading) for s in parts.sections),
+        *((b.item_id, b.text) for b in parts.briefs),
+    ]:
+        theme = None if item_id is None else themes.get(item_id)
+        titles.setdefault(theme, []).append(line)
+    spoken = [
+        SpokenTheme(n, name, titles.get(n, []))
+        for n, name in enumerate(episode.themes, 1)
+    ]
+    prompt = SCRIPT_OVERVIEW.prompt(
+        stories=stories,
+        themes=spoken,
+        others=len(titles.get(None, [])),
+        language=language,
+        extra_instructions=extra_instructions,
+        max_input_tokens=max_input_tokens,
+    )
+    count = len(spoken) + (1 if titles.get(None) else 0)
+    call = ScriptCall("overview", tuple(range(1, count + 1)), prompt)
+    return ScriptCalls(parts, (), (), section_words, (call,), episode)
 
 
 _SENTENCE = re.compile(r".+?[.!?\u2026\u3002\uff01\uff1f]+(?=\s|$)", re.DOTALL)
@@ -332,10 +466,12 @@ class _Script:
         said: dict[int, str] = {}
         for result in results:
             said.update(result)
-        # Without its own, the digest's opening greets the listener.
-        greeting = said.pop(0, None) or planned.parts.opening or None
-        expected = {"more", "end"} if planned.roundup else {"end"}
-        if not expected <= self.closings.keys():
+        # Without its own, the digest's opening greets the listener; a theme
+        # or the other stories go without.
+        greeting = said.pop(0, None)
+        if not greeting and planned.episode.kind in ("whole", "overview"):
+            greeting = planned.parts.opening or None
+        if not planned.closings <= self.closings.keys():
             # A closing line left unwritten: not as planned, not learned from.
             self.whole = False
         text = _joined(planned, greeting, said, self.closings)
@@ -362,6 +498,12 @@ class _Script:
     async def _call(self, planned: ScriptCall) -> dict[int, str]:
         """The call's answers, the sections it left out asked once more; its
         closing lines kept."""
+        if planned.kind == "overview":
+            answer = await self._ask(SCRIPT_OVERVIEW, planned.prompt.text)
+            found = SCRIPT_OVERVIEW.answers(answer, [0, *planned.numbers])
+            if any(n not in found for n in planned.numbers):
+                self.whole = False
+            return found
         if planned.kind == "frame":
             answer = await self._ask(SCRIPT_FRAME, planned.prompt.text)
             self.closings.update(closings(answer))
@@ -408,17 +550,28 @@ def _joined(
     said: dict[int, str],
     closing: dict[str, str],
 ) -> str:
-    """The script in order: greeting, sections, the round-up's lead-in and
-    its sentences, sign-off; a section never said reads the digest's own
-    text, a closing line never written is left out. Nothing is dropped,
-    however long it runs."""
+    """The script in order: greeting or hook, sections, the round-up's
+    lead-in and its sentences, the takeaway, the handoff, the sign-off; a
+    section never said reads the digest's own text, a closing line never
+    written is left out. Nothing is dropped, however long it runs. An
+    overview is its greeting, then its lines in order."""
+    if planned.episode.kind == "overview":
+        lines = [said[n] for n in sorted(said) if said[n]]
+        return "\n\n".join(p for p in [greeting, *lines] if p)
     sections = [
         said.get(s.number) or s.text
         for s in planned.sections
         if said.get(s.number) or s.text
     ]
     roundup = [closing.get("more"), *planned.roundup] if planned.roundup else []
-    paragraphs = [greeting, *sections, *roundup, closing.get("end")]
+    paragraphs = [
+        greeting,
+        *sections,
+        *roundup,
+        closing.get("takeaway"),
+        closing.get("next"),
+        closing.get("end"),
+    ]
     return "\n\n".join(p for p in paragraphs if p)
 
 
@@ -441,14 +594,16 @@ OUTPUT_TASK = "audio_script"
 def planned_script(
     db: sqlite3.Connection,
     digest_id: int,
+    number: int,
     digest: str,
     *,
     detail: Detail,
     language: Language,
     setting: ModelSetting,
 ) -> ScriptCalls:
-    """The stored digest's script calls, each section's site read from the
-    database: the first source of the article it links, as said aloud."""
+    """The script calls of the stored digest's episode `number`, each
+    section's site read from the database: the first source of the article
+    it links, as said aloud."""
     parts = read_digest(digest)
     linked = [s.item_id for s in parts.sections if s.item_id is not None]
     rows = db.execute(
@@ -464,13 +619,16 @@ def planned_script(
         name = custom.strip() if custom and custom.strip() else spoken_site(title)
         if name:
             sites.setdefault(item_id, name)
-    ranks = dict(
-        db.execute(
-            "SELECT item_id, rank FROM digest_items"
-            " WHERE digest_id = ? AND rank IS NOT NULL",
-            (digest_id,),
-        ).fetchall()
-    )
+    ranks: dict[int, int] = {}
+    themes: dict[int, int] = {}
+    for item_id, rank, theme in db.execute(
+        "SELECT item_id, rank, theme FROM digest_items WHERE digest_id = ?",
+        (digest_id,),
+    ):
+        if rank is not None:
+            ranks[item_id] = rank
+        if theme is not None:
+            themes[item_id] = theme
     return script_calls(
         parts,
         sites,
@@ -479,4 +637,39 @@ def planned_script(
         language=language,
         extra_instructions=setting.extra_instructions,
         max_input_tokens=setting.max_input_tokens,
+        themes=themes,
+        episode=episode_plan(db, digest_id, number),
+    )
+
+
+def episode_plan(db: sqlite3.Connection, digest_id: int, number: int) -> EpisodePlan:
+    """What the digest's episode `number` tells, and the one after it."""
+    names = tuple(
+        name
+        for (name,) in db.execute(
+            "SELECT name FROM digest_themes WHERE digest_id = ? ORDER BY number",
+            (digest_id,),
+        )
+    )
+    rows = db.execute(
+        "SELECT number, kind, theme FROM digest_episodes WHERE digest_id = ?"
+        " AND number >= ? ORDER BY number LIMIT 2",
+        (digest_id, number),
+    ).fetchall()
+    if not rows or rows[0][0] != number:
+        return WHOLE
+    _, kind, theme = rows[0]
+    next_name = None
+    if len(rows) > 1:
+        _, next_kind, next_theme = rows[1]
+        if next_kind == "theme" and next_theme is not None:
+            next_name = names[next_theme - 1] if next_theme <= len(names) else None
+        elif next_kind == "other":
+            next_name = prompts.part("audio", "other_stories")
+    return EpisodePlan(
+        kind=kind,
+        theme=theme,
+        themes=names,
+        next_name=next_name,
+        last=len(rows) == 1,
     )

@@ -1283,6 +1283,13 @@ def test_a_digest_of_two_themes_or_more_is_stored_and_read_by_theme(app, run, as
     assert digest["items"][:6] == themes[0]["items"] + themes[1]["items"]
     assert sorted(digest["items"][6:]) == sorted(ids[6:])
     assert digest["deep"] is False
+    # Its audio: an overview, an episode per theme, then the other stories.
+    assert [(e["number"], e["kind"], e["theme"]) for e in digest["episodes"]] == [
+        (1, "overview", None),
+        (2, "theme", 1),
+        (3, "theme", 2),
+        (4, "other", None),
+    ]
     assert rows == [(1, "Budget", topics[1]), (2, "Climat", topics[0])]
     # Mark this theme read: only its stories.
     assert marked == {"ids": sorted(ids[:3])}
