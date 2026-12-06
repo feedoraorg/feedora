@@ -281,12 +281,12 @@ def test_the_estimate_counts_the_top_of_the_digest_and_its_speech(app, run, asgi
         ]
 
     big, small = run(body)
-    # 10 sections at 90 words, the rest's themes and the frame make 1,125
-    # words, at 120 a minute.
-    assert big["seconds"] == 1_125 / 120 * 60
-    # The answer at 4 tokens a word and 1.6 a million, its speech at 6
+    # 10 sections at 90 words and the frame make 1,000 written words; the
+    # round-up the app reads adds the other 300 stories' 600, at 120 a minute.
+    assert big["seconds"] == 1_600 / 120 * 60
+    # The answer at 4 tokens a word and 1.6 a million, the whole speech at 6
     # characters a word and 15 a million, and the prompts on top.
-    least = 1_125 * 4 * 1.6 / 1e6 + 1_125 * 6 * 15 / 1e6
+    least = 1_000 * 4 * 1.6 / 1e6 + 1_600 * 6 * 15 / 1e6
     assert least < big["cost"] < least + 0.01
     # One Medium section and the frame: 190 words.
     assert small["seconds"] == 190 / 120 * 60
@@ -370,9 +370,10 @@ def test_a_script_written_as_planned_teaches_its_written_share(app, run, asgi_ge
         await made(db, digest_id)
         return db.execute("SELECT written, planned FROM script_lengths").fetchall()
 
-    # The frame, two Medium sections and the themes plan 405 words; the
-    # model's 27 count as 0.3 of them, the least one script adds.
-    assert run(body) == [(pytest.approx(0.3 * 405), 405)]
+    # The frame and two Medium sections plan 280 words; the model's few,
+    # without the round-up the app reads, count as 0.3 of them, the least one
+    # script adds.
+    assert run(body) == [(pytest.approx(0.3 * 280), 280)]
 
 
 def test_the_estimate_without_a_voice_answers_like_starting(app, run, asgi_get):
@@ -639,7 +640,11 @@ def test_a_pcm_only_speech_model_makes_a_wav_digest(app, run, asgi_get):
 def narrator(seen, skip=(), cost=None, pasted=()):
     """A model that answers each section call by its numbers, leaving out the
     numbers in `skip` the first time they are asked, and pasting a whole
-    article for those in `pasted`, and the themes call."""
+    article for those in `pasted`, and the frame call."""
+
+    def closing(content):
+        lines = ["En bref. [more]"] if '"[more]"' in content else []
+        return lines + (["Bonne nuit. [end]"] if '"[end]"' in content else [])
 
     def answer(content):
         _, tag, items = content.rpartition("<items>")
@@ -655,11 +660,9 @@ def narrator(seen, skip=(), cost=None, pasted=()):
                 f"{n}: " + ("Un mot. " * 400 if n in pasted else f"Section {n} dite.")
                 for n in fresh
             ]
-            if '"[end]"' in content:
-                parts.append("Bonne nuit. [end]")
-            return "\n\n".join(parts)
-        if "Sum up" in content:
-            return "Aussi au menu, un thème.\nUn autre thème.\nBonne soirée. [end]"
+            return "\n\n".join(parts + closing(content))
+        if "between which the app reads" in content:
+            return "\n\n".join(["0: Bonjour, voici le journal.", *closing(content)])
         raise AssertionError(content)
 
     def handler(request):
@@ -709,11 +712,15 @@ def test_a_script_is_said_in_order_each_section_once(app, run, asgi_get):
         "Bonjour, voici le journal.",
         "Section 1 dite.",
         "Section 2 dite.",
-        "Aussi au menu, un thème. Un autre thème.",
-        "Bonne soirée.",
+        "En bref.",
+        "Phrase 101.",
+        "Phrase 102.",
+        "Phrase 103.",
+        "Bonne nuit.",
     ]
     # Section 2 was asked once more; nothing learned from that.
-    assert rows.count("audio_sections") == 2 and rows.count("audio_themes") == 1
+    assert rows.count("audio_sections") == 2
+    assert "audio_frame" not in rows
     assert ratios == (0,)
 
 
@@ -751,17 +758,16 @@ def test_a_script_teaches_the_estimate_its_price_factor(app, run, asgi_get):
     assert run(body) == [(pytest.approx(2.0),)]
 
 
-def test_a_themes_answer_without_a_sign_off_is_not_learned_from(app, run, asgi_get):
+def test_an_answer_without_its_closing_lines_is_not_learned_from(app, run, asgi_get):
     def provider(request):
         if request.url.path.endswith("/chat/completions"):
-            content = json.loads(request.content)["messages"][0]["content"]
-            if "Sum up" in content:
-                usage = {"prompt_tokens": 500, "completion_tokens": 400}
-                return httpx2.Response(
-                    200,
-                    content=chunks("Aussi au menu, un thème.", usage),
-                    headers={"Content-Type": "text/event-stream"},
-                )
+            usage = {"prompt_tokens": 500, "completion_tokens": 400}
+            answer = "0: Bonjour, voici le journal.\n\n1: Section 1 dite.\n\n"
+            return httpx2.Response(
+                200,
+                content=chunks(answer + "2: Section 2 dite.", usage),
+                headers={"Content-Type": "text/event-stream"},
+            )
         return narrator([])(request)
 
     async def body(db, headers):
@@ -774,11 +780,17 @@ def test_a_themes_answer_without_a_sign_off_is_not_learned_from(app, run, asgi_g
         return script, ratios
 
     script, ratios = run(body)
-    assert script.endswith("Section 2 dite.\n\nAussi au menu, un thème.")
+    # No lead-in or sign-off came: the round-up is still read.
+    assert script.split("\n\n")[2:] == [
+        "Section 2 dite.",
+        "Phrase 101.",
+        "Phrase 102.",
+        "Phrase 103.",
+    ]
     assert ratios == (0,)
 
 
-def test_a_big_digest_says_its_ten_best_sections_then_the_rest_s_themes(
+def test_a_big_digest_says_its_ten_best_sections_then_a_round_up_of_the_rest(
     app, run, asgi_get
 ):
     async def body(db, headers):
@@ -793,13 +805,12 @@ def test_a_big_digest_says_its_ten_best_sections_then_the_rest_s_themes(
     script, rows, ratios = run(body)
     paragraphs = script.split("\n\n")
     assert paragraphs[1] == "Section 1 dite." and paragraphs[10] == "Section 10 dite."
-    assert paragraphs[11:] == [
-        "Aussi au menu, un thème. Un autre thème.",
-        "Bonne soirée.",
-    ]
-    assert [r for r in rows if r != "speech"] == ["audio_sections"] * 2 + [
-        "audio_themes"
-    ]
+    # The 30 other sections by their first sentence, then the 60 briefs.
+    assert paragraphs[11] == "En bref."
+    assert paragraphs[12:42] == [f"Texte {n}." for n in range(11, 41)]
+    assert paragraphs[42:102] == [f"Phrase {n}." for n in range(101, 161)]
+    assert paragraphs[102:] == ["Bonne nuit."]
+    assert [r for r in rows if r != "speech"] == ["audio_sections"] * 2
     # Each call answered as planned: the ratio is learned for the script.
     [(task, ratio)] = ratios
     assert task == "audio_script" and 1 <= ratio <= 10
@@ -846,7 +857,7 @@ def test_a_failed_script_call_fails_the_job_and_speaks_nothing(app, run, asgi_ge
     def provider(request):
         if request.url.path.endswith("/chat/completions"):
             content = json.loads(request.content)["messages"][0]["content"]
-            if "Sum up" in content:
+            if "just before these" in content:
                 return httpx2.Response(500, json={"error": {"message": "down"}})
         else:
             spoken.append(request)

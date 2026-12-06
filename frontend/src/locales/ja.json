@@ -1141,6 +1141,7 @@
 	"usage.task.audioSections": "音声ダイジェストのセクション",
 	"usage.task.audioBriefs": "音声ダイジェストの短信",
 	"usage.task.audioThemes": "音声ダイジェストのテーマ",
+	"usage.task.audioFrame": "音声ダイジェストの冒頭と締めくくり",
 	"usage.task.topicSuggestions": "トピックの提案",
 	"usage.task.feedDiscovery": "フィード検出",
 	"usage.task.translation": "翻訳",

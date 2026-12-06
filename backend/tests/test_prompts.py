@@ -11,8 +11,8 @@ from feedora.ai.tasks import (
     DIGEST_SECTIONS,
     DISCUSSION_SUMMARY,
     FEED_DISCOVERY,
+    SCRIPT_FRAME,
     SCRIPT_SECTIONS,
-    SCRIPT_THEMES,
     SUMMARY,
     TOPIC_SUGGESTIONS,
     TRANSLATION,
@@ -111,9 +111,11 @@ def _script_sections(greeting=3):
     )
 
 
-def _script_themes():
-    return SCRIPT_THEMES.prompt(
-        items=["Le budget est voté."],
+def _script_frame():
+    return SCRIPT_FRAME.prompt(
+        greeting=3,
+        more=3,
+        sign_off=True,
         language=FRENCH,
         extra_instructions="",
         max_input_tokens=32_000,
@@ -149,7 +151,7 @@ PROMPTS = {
     "translation": _translation,
     "feed_discovery": _discovery,
     "audio_sections": _script_sections,
-    "audio_themes": _script_themes,
+    "audio_frame": _script_frame,
     "topic_suggestions": _suggestions,
     "summary": _summary,
     "chat": _chat,
@@ -177,7 +179,7 @@ def test_every_parts_file_has_a_task_or_is_shared():
     names = {path.stem for path in (prompts.PROMPTS_DIR / "parts").glob("*.md")}
     templates = {task.template for task in tasks.TASKS}
     assert names == templates - {"audio_sections"} - {
-        "audio_themes",
+        "audio_frame",
         "digest_opening",
         "digest_sections",
         "digest_briefs",
@@ -588,7 +590,7 @@ def test_each_task_names_its_model_and_built_in_settings():
         "digest_sections": "text",
         "digest_briefs": "text",
         "audio_sections": "text",
-        "audio_themes": "text",
+        "audio_frame": "text",
         "topic_suggestions": "text",
         "feed_discovery": "discovery",
         "translation": "text",

@@ -210,7 +210,9 @@ class AudioLoop:
         )
         if script.whole:
             learn(db, setting, OUTPUT_TASK, planned.words, script.usage)
-            learn_length(db, setting, planned.words, spoken_words(script.text))
+            # The model's words only: the app reads the round-up itself.
+            written = spoken_words(script.text) - planned.read_words
+            learn_length(db, setting, planned.words, written)
         learn_factor(db, setting, script.usage)
         return script.text
 

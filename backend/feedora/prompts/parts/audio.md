@@ -1,19 +1,29 @@
 # Audio digest: the script's labels and its first and last lines
 
-`source` is a section's source line in the data of `audio_sections.md`.
-`greeting` asks its first batch for the greeting, and `sign_off_last` its
-last batch for the sign-off when no story is left for `audio_themes.md`,
-which signs off itself.
+`source` is a section's source line in the data of `audio_sections.md`, and
+`previous` the line before its stories that names the heading said just
+before them. `greeting` asks for the greeting as part 0, `more` for the line
+that leads into the round-up the app reads after the parts, and `sign_off`
+for the last line, in `audio_sections.md` and `audio_frame.md`.
 
 ## source
 
 Source: ${name}
+
+## previous
+
+The story said just before these: ${heading}
 
 ## greeting
 
 First write part 0: a short greeting that says this digest has ${stories}
 stories in all, and nothing about which ones come first.
 
-## sign_off_last
+## more
 
-After the last part, end with one short sign-off line, ending with "[end]".
+After the last part, write one short line that leads into a quick round-up
+of ${stories} more stories, one sentence each, ending with "[more]".
+
+## sign_off
+
+Last, end with one short sign-off line, ending with "[end]".

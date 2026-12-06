@@ -759,12 +759,6 @@ def spoken_words(text: str) -> int:
 SCRIPT_SECTION_BATCH = 5
 """The most sections one script call says."""
 
-THEME_SENTENCES = 5
-"""The most sentences the stories not read out are summed up in."""
-
-THEME_SENTENCE_WORDS = 25
-"""About how long one of those sentences is."""
-
 
 @dataclass(frozen=True)
 class SpokenSection:
@@ -777,7 +771,11 @@ class SpokenSection:
     site: str | None
 
 
-_TAG_BODY = r"\[\s*(end|\d{1,4}(?:\s*,\s*\d{1,4})*)\s*\]"
+CLOSINGS = ("more", "end")
+"""The closing lines a script call may answer after its parts, each tagged
+with its name: the round-up's lead-in, then the sign-off."""
+
+_TAG_BODY = rf"\[\s*({'|'.join(CLOSINGS)}|\d{{1,4}}(?:\s*,\s*\d{{1,4}})*)\s*\]"
 _STOPS = r"[.!?\u2026\u3002\uff01\uff1f]"
 _TAG = regex.compile(rf"{_TAG_BODY}\s*{_STOPS}*\s*$", regex.IGNORECASE)
 # A tag after a stop takes the stops after it; else they end the sentence.
@@ -789,12 +787,30 @@ _RUN_ON = regex.compile(rf"({_TAG_BODY}{_STOPS}*){_SPACE}+(?=\S)", regex.IGNOREC
 
 
 def _untagged(output: str) -> str:
-    """The answer without its sign-off line."""
+    """The answer without its closing lines."""
     return "\n".join(
         line
         for line in _tag_lines(output)
-        if not ((tag := _TAG.search(line)) and tag[1].lower() == "end")
+        if not ((tag := _TAG.search(line)) and tag[1].lower() in CLOSINGS)
     )
+
+
+def closings(output: str) -> dict[str, str]:
+    """The answer's closing lines by tag, the last of each kept; a tag alone
+    on its line closes the line before it."""
+    found: dict[str, str] = {}
+    before: str | None = None
+    for line in _tag_lines(output):
+        tag = _TAG.search(line)
+        text = spoken(line)
+        if tag is not None and tag[1].lower() in CLOSINGS:
+            text = text or before or ""
+            if text:
+                found[tag[1].lower()] = text
+            before = None
+        else:
+            before = text or None
+    return found
 
 
 def _tag_lines(output: str) -> list[str]:
@@ -845,6 +861,8 @@ class _ScriptSections:
         *,
         sections: Sequence[SpokenSection],
         greeting: int | None,
+        previous: str | None = None,
+        more: int | None = None,
         sign_off: bool,
         words: int,
         language: Language,
@@ -852,19 +870,24 @@ class _ScriptSections:
         max_input_tokens: int,
     ) -> Prompt:
         """The sections to say, each about `words` words; with `greeting`, the
-        digest's count of stories, part 0 greets the listener too, and with
-        `sign_off` (nothing left for the themes) a last line signs off. Raises
-        `LimitTooSmall` when they don't fit; the caller then sends fewer."""
+        digest's count of stories, part 0 greets the listener too; `previous`
+        is the heading said just before them, which the first may follow on
+        from. After the last part, with `more`, a line leads into a round-up
+        of that many stories, and with `sign_off` a last line signs off.
+        Raises `LimitTooSmall` when they don't fit; the caller then sends
+        fewer."""
         variables = {
             "language": language.described(),
             "extra_instructions": extra_instructions,
             "words": str(words),
-            "greeting": ""
-            if greeting is None
-            else prompts.part("audio", "greeting", stories=str(greeting)) + " ",
-            "sign_off": prompts.part("audio", "sign_off_last") + " "
-            if sign_off
-            else "",
+            "greeting": _greeting(greeting),
+            "previous": ""
+            if previous is None
+            else prompts.part(
+                "audio", "previous", heading=unlinked(_data(_one_line(previous)))
+            )
+            + "\n",
+            "closing": _closing(more, sign_off),
         }
         empty = prompts.render(self.template, stories="", **variables)
         blocks = "".join(map(_spoken_block, sections))
@@ -879,7 +902,7 @@ class _ScriptSections:
     def answers(self, output: str, asked: Sequence[int]) -> dict[int, str]:
         """Each asked part's spoken text (0, the greeting, when asked), without
         a leading `Source:` label copied from the data, nor a closing sentence
-        that is only that label and a site; the sign-off line isn't one."""
+        that is only that label and a site; the closing lines aren't parts."""
         found = {}
         for number, part in numbered(_untagged(output), asked).items():
             part = _SOURCE_LABEL.sub("", part.strip(), count=1)
@@ -888,74 +911,59 @@ class _ScriptSections:
                 found[number] = text
         return found
 
-    def sign_off(self, output: str) -> str | None:
-        """The answer's last line tagged `[end]`, when it was asked."""
-        found = None
-        for line in _tag_lines(output):
-            tag = _TAG.search(line)
-            if tag is not None and tag[1].lower() == "end":
-                found = spoken(line) or found
-        return found
 
+class _ScriptFrame:
+    """An episode's first and closing lines when it has no section to say:
+    the greeting, the round-up's lead-in and the sign-off."""
 
-class _ScriptThemes:
-    name: str = "audio_themes"
-    template: str = "audio_themes"
+    name: str = "audio_frame"
+    template: str = "audio_frame"
     model: ModelKind = "text"
-    # Five sentences and a sign-off, with room for a reasoning model's
-    # thinking.
+    # Three lines, with room for a reasoning model's thinking.
     max_output_tokens: int = 3_000
 
     def prompt(
         self,
         *,
-        items: Sequence[str],
+        greeting: int | None,
+        more: int | None,
+        sign_off: bool,
         language: Language,
         extra_instructions: str,
         max_input_tokens: int,
     ) -> Prompt:
-        """The lines of the stories not read out (the other sections'
-        headings, then the briefs), as many as fit, to sum up by theme."""
-        variables = {
-            "language": language.described(),
-            "extra_instructions": extra_instructions,
-            "sentences": str(THEME_SENTENCES),
-            "words": str(THEME_SENTENCE_WORDS),
-        }
-        empty = prompts.render(self.template, items="", count="", **variables)
-        left = _room(self, max_input_tokens, empty)
-        lines = []
-        for item in items:
-            line = _spoken_items([item])
-            if estimate_tokens(line) > left:
-                break
-            lines.append(line)
-            left -= estimate_tokens(line)
-        if not lines:
-            raise LimitTooSmall("stories")
         text = prompts.render(
-            self.template, items="".join(lines), count=str(len(lines)), **variables
+            self.template,
+            language=language.described(),
+            extra_instructions=extra_instructions,
+            greeting=_greeting(greeting),
+            closing=_closing(more, sign_off),
         )
-        return Prompt(text, estimate_tokens(text), len(lines) < len(items))
+        if estimate_tokens(text) > _room(self, max_input_tokens, ""):
+            raise LimitTooSmall("prompt")
+        return Prompt(text, estimate_tokens(text), shortened=False)
 
     def parse(self, output: str) -> str:
         return output.strip()
 
-    def answers(self, output: str) -> tuple[tuple[str, ...], str | None]:
-        """At most `THEME_SENTENCES` theme lines, and the sign-off line (an
-        `[end]` on its own line closes the line before it)."""
-        lines: list[str] = []
-        sign_off = None
-        for line in _tag_lines(output):
-            found = _TAG.search(line)
-            text = spoken(line)
-            if found is not None and found[1].lower() == "end":
-                if not text and lines:
-                    text = lines.pop()
-                sign_off = text or sign_off
-            elif found is None and text:
-                lines.append(text)
-        return tuple(lines[:THEME_SENTENCES]), sign_off
+    def answers(self, output: str) -> dict[int, str]:
+        """Its greeting, as part 0, when it was asked."""
+        return SCRIPT_SECTIONS.answers(output, [0])
+
+
+def _greeting(stories: int | None) -> str:
+    if stories is None:
+        return ""
+    return prompts.part("audio", "greeting", stories=str(stories)) + " "
+
+
+def _closing(more: int | None, sign_off: bool) -> str:
+    lines = []
+    if more:
+        lines.append(prompts.part("audio", "more", stories=str(more)))
+    if sign_off:
+        lines.append(prompts.part("audio", "sign_off"))
+    return "".join(line + " " for line in lines)
 
 
 def _spoken_block(section: SpokenSection) -> str:
@@ -1470,7 +1478,7 @@ DIGEST_OPENING = _DigestOpening()
 DIGEST_SECTIONS = _DigestSections()
 DIGEST_BRIEFS = _DigestBriefs()
 SCRIPT_SECTIONS = _ScriptSections()
-SCRIPT_THEMES = _ScriptThemes()
+SCRIPT_FRAME = _ScriptFrame()
 TOPIC_SUGGESTIONS = _TopicSuggestions()
 FEED_DISCOVERY = _FeedDiscovery()
 TRANSLATION = _Translation()
@@ -1482,7 +1490,7 @@ TASKS: tuple[LlmTask, ...] = (
     DIGEST_SECTIONS,
     DIGEST_BRIEFS,
     SCRIPT_SECTIONS,
-    SCRIPT_THEMES,
+    SCRIPT_FRAME,
     TOPIC_SUGGESTIONS,
     FEED_DISCOVERY,
     TRANSLATION,

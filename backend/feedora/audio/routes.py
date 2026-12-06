@@ -129,8 +129,8 @@ async def estimate_audio(
     )
     answer = expected(db, script, OUTPUT_TASK, planned.words)
     # Spoken: the words the model writes for those planned, its output
-    # tokens learned on the planned ones.
-    said = planned.words * written_share(db, script)
+    # tokens learned on the planned ones, and the round-up the app reads.
+    said = planned.words * written_share(db, script) + planned.read_words
     cost = None
     if None not in (script.price_in, answer.cost, speech_price):
         script_cost = planned.tokens * (script.price_in or 0) / 1e6

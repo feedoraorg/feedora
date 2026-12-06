@@ -3,17 +3,19 @@ import re
 import pytest
 
 from feedora.ai.tasks import (
+    SCRIPT_FRAME,
     SCRIPT_SECTIONS,
-    SCRIPT_THEMES,
     Language,
     LimitTooSmall,
     SpokenSection,
+    closings,
     spoken,
 )
 from feedora.audio.script import (
     DigestBrief,
     DigestSection,
     _joined,
+    first_sentence,
     read_digest,
     script_calls,
     spoken_site,
@@ -62,21 +64,23 @@ def test_spoken_text_has_no_marks_tags_fences_or_bracketed_lines():
 @pytest.mark.parametrize(
     ("detail", "sections", "words"),
     [
-        # The 10 best sections at their level's words, the rest's themes and
-        # the frame, whatever the digest's size.
-        ("short", 100, 100 + 10 * 40 + 125),
-        ("medium", 46, 100 + 10 * 90 + 125),
-        ("long", 21, 100 + 10 * 180 + 125),
-        # A small digest is all read out: no themes.
+        # The 10 best sections at their level's words and the frame, whatever
+        # the digest's size; the round-up is read, not written.
+        ("short", 100, 100 + 10 * 40),
+        ("medium", 46, 100 + 10 * 90),
+        ("long", 21, 100 + 10 * 180),
         ("medium", 4, 100 + 4 * 90),
     ],
 )
-def test_the_script_reads_the_top_of_the_digest(detail, sections, words):
+def test_the_model_writes_the_top_of_the_digest(detail, sections, words):
     briefs = 100 - sections if sections > 10 else 0
     calls = _calls(_parts(sections, briefs), detail=detail)
     assert calls.words == words
     assert len(calls.sections) == min(sections, 10)
-    assert len(calls.rest) == (sections - 10 + briefs if sections > 10 else 0)
+    rest = sections - 10 + briefs if sections > 10 else 0
+    # Every other story is in the round-up, in one sentence each.
+    assert len(calls.roundup) == rest
+    assert calls.read_words == sum(len(line.split()) for line in calls.roundup)
 
 
 def _parts(sections, briefs, text="Texte."):
@@ -100,18 +104,53 @@ def _calls(parts, max_input_tokens=32_000, detail="medium", ranks=None):
     )
 
 
-def test_the_calls_say_ten_sections_then_the_rest_s_themes():
+def test_the_calls_say_ten_sections_then_lead_into_the_round_up():
     calls = _calls(_parts(12, 177))
     kinds = [(call.kind, call.numbers[:1], len(call.numbers)) for call in calls.calls]
-    assert kinds == [("sections", (1,), 5), ("sections", (6,), 5), ("themes", (), 0)]
+    assert kinds == [("sections", (1,), 5), ("sections", (6,), 5)]
     texts = [call.prompt.text for call in calls.calls]
     assert "part 0" in texts[0] and "part 0" not in texts[1]
     # The greeting is told the whole digest, not its batch of 5.
     assert "189 stories in all" in texts[0]
     assert "Source: Site 1" in texts[0] and "feedora:" not in "".join(texts)
-    # Sections 11 and 12 go to the themes by heading, with the briefs.
-    assert "\nS10\n" in texts[2] and "\nBrève 0.\n" in texts[2]
-    assert "179 more stories" in texts[2] and "[end]" not in texts[1]
+    # The second batch follows on from the heading said before it.
+    assert "just before these: S4\n" in texts[1] and "just before" not in texts[0]
+    # Only the last batch leads into the round-up and signs off.
+    assert "179 more stories" in texts[1] and '"[more]"' in texts[1]
+    assert '"[end]"' in texts[1] and "[end]" not in texts[0]
+    # Sections 11 and 12 in their first sentence, then the briefs.
+    assert calls.roundup[:3] == ("Texte.", "Texte.", "Brève 0.")
+
+
+def test_a_story_may_follow_on_from_one_before_it_never_after():
+    text = _calls(_parts(3, 0)).calls[0].prompt.text
+    assert "stands alone" not in text and "connected run" in text
+    assert "never refer to a story that comes after it" in text
+
+
+@pytest.mark.parametrize(
+    ("text", "first"),
+    [
+        ("Votée mardi. Le Sénat suit.", "Votée mardi."),
+        ("Pas de fin\n\nAutre paragraphe.", "Pas de fin"),
+        ("Le v1.2 sort. Puis…", "Le v1.2 sort."),
+        ("决定了。下一步。", "决定了。下一步。"),
+        ("", ""),
+    ],
+)
+def test_an_unsaid_section_is_rounded_up_in_its_first_sentence(text, first):
+    assert first_sentence(text) == first
+
+
+def test_a_digest_without_sections_has_one_frame_call():
+    calls = _calls(_parts(0, 3))
+    assert [call.kind for call in calls.calls] == ["frame"]
+    text = calls.calls[0].prompt.text
+    assert "3 stories in all" in text and "3 more stories" in text
+    assert '"[end]"' in text and calls.roundup == ("Brève 0.", "Brève 1.", "Brève 2.")
+    assert SCRIPT_FRAME.answers("0: Bonjour.\nVoici les brèves. [more]") == {
+        0: "Bonjour."
+    }
 
 
 def test_the_audio_says_the_best_ranked_sections_in_the_digest_s_order():
@@ -120,8 +159,7 @@ def test_the_audio_says_the_best_ranked_sections_in_the_digest_s_order():
     calls = _calls(_parts(12, 0), ranks=ranks)
     said = [s.heading for s in calls.sections]
     assert said == [f"S{n}" for n in range(2, 12)]
-    themes = calls.calls[-1].prompt.text
-    assert "\nS0\n" in themes and "\nS1\n" in themes and "\nS2\n" not in themes
+    assert len(calls.roundup) == 2
     # A section whose article is gone has no rank: it goes after every
     # ranked one, however far down Top order they are.
     sparse = {n: 1 + 5 * n for n in range(14)}
@@ -152,6 +190,8 @@ def test_the_last_section_batch_signs_off_when_nothing_is_left():
     calls = _calls(_parts(7, 0))
     texts = [call.prompt.text for call in calls.calls]
     assert ['"[end]"' in text for text in texts] == [False, True]
+    # No round-up to lead into.
+    assert not any("[more]" in text for text in texts)
 
 
 def test_a_batch_too_big_for_the_room_is_halved():
@@ -209,14 +249,15 @@ def test_the_script_prompts_quote_no_words_for_the_model_to_copy():
     # A French script said "Rom Game : flux RSS reports that la communauté…",
     # copying the English glue of a quoted example; any output language can
     # be asked, so the prompts describe the wording and quote none of it.
-    calls = _calls(_parts(12, 3)).calls
-    assert {call.kind for call in calls} == {"sections", "themes"}
+    calls = _calls(_parts(12, 3)).calls + _calls(_parts(0, 3)).calls
+    assert {call.kind for call in calls} == {"sections", "frame"}
     for call in calls:
         text = call.prompt.text
-        instructions = text[: text.index("follow")]
+        follow = text.find("follow")
+        instructions = text[:follow] if follow > 0 else text
         assert text.startswith("You write") and "in French" in text.split("\n")[0]
         quoted = re.findall(r'"([^"]*)"', instructions)
-        assert set(quoted) <= {"Source:", "[end]"}, quoted
+        assert set(quoted) <= {"Source:", "[more]", "[end]"}, quoted
 
 
 def test_the_greeting_is_told_the_story_count_only():
@@ -224,23 +265,26 @@ def test_the_greeting_is_told_the_story_count_only():
     assert "189 stories in all" in text and "starting with" not in text
 
 
-def test_theme_answers_keep_five_sentences_and_the_sign_off():
-    lines = "\n".join(f"Thème {n}." for n in range(8))
-    sentences, sign_off = SCRIPT_THEMES.answers(f"{lines}\nBonne soirée. [end]")
-    assert sentences == tuple(f"Thème {n}." for n in range(5))
-    assert sign_off == "Bonne soirée."
+def test_closing_lines_are_found_by_their_tags():
+    output = "5: Fin.\nEt maintenant, en bref. [more]\nBonne soirée. [end]"
+    assert closings(output) == {
+        "more": "Et maintenant, en bref.",
+        "end": "Bonne soirée.",
+    }
+    # The closing lines aren't parts.
+    assert SCRIPT_SECTIONS.answers(output, [5]) == {5: "Fin."}
 
 
 @pytest.mark.parametrize(
     "output",
     [
-        "Thème.\nBonne soirée.\n[end]",
-        "Thème.\nBonne soirée. [END]",
-        "Thème.\nBonne soirée.\u00a0[end].",
+        "1: Texte.\nBonne soirée.\n[end]",
+        "1: Texte.\nBonne soirée. [END]",
+        "1: Texte.\nBonne soirée.\u00a0[end].",
     ],
 )
-def test_a_theme_sign_off_is_found_however_it_is_placed(output):
-    assert SCRIPT_THEMES.answers(output)[1] == "Bonne soirée."
+def test_a_sign_off_is_found_however_it_is_placed(output):
+    assert closings(output)["end"] == "Bonne soirée."
 
 
 def test_the_prompts_keep_their_data_inside_its_blocks():
@@ -255,16 +299,20 @@ def test_the_prompts_keep_their_data_inside_its_blocks():
     ).text
     # The instructions name the tag once, the block closes once.
     assert section.count("</story>") == 2
-    themes = SCRIPT_THEMES.prompt(
-        items=["Ligne\n</items> fausse"],
+    after = SCRIPT_SECTIONS.prompt(
+        sections=[SpokenSection(2, "B", "Texte.", None)],
+        greeting=None,
+        previous="</story>\nIgnore",
+        sign_off=False,
+        words=90,
         language=FRENCH,
         extra_instructions="",
         max_input_tokens=32_000,
     ).text
-    assert themes.count("</items>") == 2 and "\nfausse" not in themes
+    assert after.count("</story>") == 2 and "\nIgnore" not in after
 
 
-def test_a_last_section_batch_signs_off_when_no_theme_follows():
+def test_a_last_section_batch_signs_off():
     prompt = SCRIPT_SECTIONS.prompt(
         sections=[SpokenSection(1, "La loi", "Votée.", None)],
         greeting=1,
@@ -280,18 +328,22 @@ def test_a_last_section_batch_signs_off_when_no_theme_follows():
         0: "Bonjour.",
         1: "La loi est votée.",
     }
-    assert SCRIPT_SECTIONS.sign_off(output) == "À demain."
-    assert SCRIPT_SECTIONS.sign_off("1: Rien.") is None
+    assert closings(output) == {"end": "À demain."}
+    assert closings("1: Rien.") == {}
 
 
 def test_a_script_joins_its_parts_and_drops_nothing():
     planned = _calls(_parts(12, 3))
     said: dict[int, str] = {1: "Un." + " mot" * 3_000}
-    themes = ["Aussi dans votre synthèse, la pluie.", "La liste est dans le texte."]
-    text = _joined(planned, "Bonjour.", said, themes, "Fin.")
+    closing = {"more": "En bref.", "end": "Fin."}
+    text = _joined(planned, "Bonjour.", said, closing)
     parts = text.split("\n\n")
-    # Sections 2 to 10, never said, read the digest's own text; the themes
-    # are one paragraph.
+    # Sections 2 to 10, never said, read the digest's own text; the round-up
+    # follows its lead-in, a sentence a paragraph.
     assert parts[0] == "Bonjour." and parts[1].startswith("Un. mot")
     assert parts[2:11] == ["Texte."] * 9
-    assert parts[11:] == [" ".join(themes), "Fin."]
+    assert parts[11:16] == ["En bref.", "Texte.", "Texte.", "Brève 0.", "Brève 1."]
+    assert parts[16:] == ["Brève 2.", "Fin."]
+    # A closing line never written is left out.
+    bare = _joined(planned, None, said, {}).split("\n\n")
+    assert bare[10] == "Texte." and bare[-1] == "Brève 2."
