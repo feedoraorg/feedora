@@ -933,6 +933,7 @@
 	"error.network_error": "Nie można połączyć się z Feedorą. Sprawdź połączenie i spróbuj ponownie.",
 	"error.not_found": "To już nie istnieje.",
 	"error.no_text": "Ten artykuł nie ma tekstu do przetłumaczenia.",
+	"error.text_changed": "Tekst artykułu się zmienił. Przetłumacz go ponownie.",
 	"error.digest_writing": "Trwa pisanie przeglądu. Zatrzymaj je lub poczekaj, aż się skończy.",
 	"error.site_turned_off": "Ta wersja Feedory wyłączyła tę witrynę: jej adresów nie można dodać.",
 	"error.unsupported_url": "Ten adres nie jest obsługiwany. Wklej adres kanału lub strony internetowej (https://…), stronę news.ycombinator.com (/, /news, /newest, /show, /ask lub /best), wyszukiwanie hn.algolia.com, kanał lub playlistę YouTube (pojedynczy film nie jest źródłem), konto X (x.com/nazwa; pojedynczy post nie jest źródłem) lub stronę na Facebooku (facebook.com/nazwa; grupa ani pojedynczy post nie są źródłem). Adresy imaps://… to foldery poczty.",

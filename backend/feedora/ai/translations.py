@@ -15,7 +15,11 @@ The stream sends `delta` events (`{"text"}`) as a batch is written, then a
 run of the text as it will be stored, which replaces what its deltas showed
 (the runs are joined by line breaks);
 then `done` (tokens, cost and the stored translation) or `error`. Over
-`ASK_ABOVE_TOKENS`, the stream's only event is `confirm`, as for a summary."""
+`ASK_ABOVE_TOKENS`, the stream's only event is `confirm`, as for a summary.
+
+A translation made on the reader's device (`device`) brings its runs, as
+`GET …/translation/runs` gives them: each one that keeps its addresses is
+kept, the others go to the provider, and nothing asks first."""
 
 import logging
 import re
@@ -74,6 +78,19 @@ _LINKS = re.compile(r"!?\[[^\]]*\]\([^)]*\)|<[a-z][a-z0-9+.-]*:[^>\s]*>", re.I)
 _TITLE = re.compile(r"^# ", re.MULTILINE)
 
 
+class DeviceTranslation(BaseModel):
+    """A translation made by the browser's own translator."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    # The article's text hash the runs were given with.
+    text_hash: str | None
+    title: str
+    # One per run of `GET …/translation/runs`: the run translated, or null
+    # for a kept run or one the device didn't translate.
+    runs: list[str | None]
+
+
 class Asked(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -82,6 +99,21 @@ class Asked(BaseModel):
     language: OutputLanguage | None = None
     # The reader agreed to the size a `confirm` event gave.
     confirmed: bool = False
+    device: DeviceTranslation | None = None
+
+
+class RunOut(BaseModel):
+    text: str
+    # Translated, else kept as written.
+    translated: bool
+
+
+class TranslationRuns(BaseModel):
+    """What a device translates: the title and the translated runs."""
+
+    title: str
+    text_hash: str | None
+    runs: list[RunOut]
 
 
 class ArticleTranslation(BaseModel):
@@ -211,6 +243,42 @@ class Plan:
     language: Language
     prompt_hash: str
     text_hash: str | None
+    device: list[str | None] | None = None
+    """Each run as the device translated it, for a device translation."""
+
+
+DEVICE = "device"
+"""The model a translation made wholly on the device is stored with."""
+
+
+def _article(db: sqlite3.Connection, item_id: int) -> tuple[str, str, str | None]:
+    """The article's title, text and text hash; a problem without text."""
+    row = db.execute(
+        "SELECT i.title, t.content_md_z, i.text_hash"
+        " FROM items i LEFT JOIN item_texts t ON t.item_id = i.id WHERE i.id = ?",
+        (item_id,),
+    ).fetchone()
+    if row is None:
+        raise Problem(404, "not_found", "This article doesn't exist.")
+    title, text_z, text_hash = row
+    text = decompress(text_z) if text_z is not None else ""
+    if not text.strip():
+        raise Problem(409, "no_text", "This article has no text to translate.")
+    return " ".join(title.split()), text, text_hash
+
+
+@router.get("/items/{item_id}/translation/runs")
+async def translation_runs(
+    item_id: Annotated[int, Path(ge=1, le=MAX_ID)],
+    request: Request,
+    _: Annotated[Session, Depends(require_session)],
+) -> TranslationRuns:
+    title, text, text_hash = _article(request.app.state.db.reader, item_id)
+    return TranslationRuns(
+        title=title,
+        text_hash=text_hash,
+        runs=[RunOut(text=run.source, translated=run.translated) for run in runs(text)],
+    )
 
 
 @router.post(
@@ -226,24 +294,17 @@ async def translate(
 ) -> EventStream:
     state = request.app.state
     db = state.db.writer
-    row = db.execute(
-        "SELECT i.title, t.content_md_z, i.text_hash"
-        " FROM items i LEFT JOIN item_texts t ON t.item_id = i.id WHERE i.id = ?",
-        (item_id,),
-    ).fetchone()
-    if row is None:
-        raise Problem(404, "not_found", "This article doesn't exist.")
-    title, text_z, text_hash = row
-    text = decompress(text_z) if text_z is not None else ""
-    if not text.strip():
-        raise Problem(409, "no_text", "This article has no text to translate.")
-    target, setting = read_target(db, state.secrets, TRANSLATION.model)
+    title, text, text_hash = _article(db, item_id)
     picked = asked.language if asked else None
     language = (
         Language(picked.tag, picked.name)
         if picked
         else output_language(db, session.user_id)
     )
+    if asked and asked.device:
+        article = (title, text, text_hash)
+        return _from_device(request, session, item_id, article, language, asked.device)
+    target, setting = read_target(db, state.secrets, TRANSLATION.model)
     plan = planned(
         item_id, title, text, language, setting.extra_instructions, text_hash
     )
@@ -260,6 +321,77 @@ async def translate(
     size = sized(setting, tokens)
     if not (asked and asked.confirmed) and asks(size):
         return EventStream(ask(size))
+    if mark_ai_action(db, session.user_id, item_id):
+        state.retrain.soon(session.user_id)
+    return EventStream(stream_translation(state.ai_client, db, target, plan))
+
+
+def _from_device(
+    request: Request,
+    session: Session,
+    item_id: int,
+    article: tuple[str, str, str | None],
+    language: Language,
+    device: DeviceTranslation,
+) -> EventStream:
+    """Keeps each device run that keeps its source's addresses; the others
+    go to the provider, without the title, or stay as written when no Text
+    generation model is set up. The title is the device's, else as written."""
+    state = request.app.state
+    db = state.db.writer
+    title, text, text_hash = article
+    found = runs(text)
+    if device.text_hash != text_hash or len(device.runs) != len(found):
+        raise Problem(
+            409, "text_changed", "The article's text changed: translate it again."
+        )
+    done: list[str | None] = [
+        run.source
+        if not run.translated
+        else _indented_as(run.source, answer)
+        if answer is not None and _keeps(run.source, answer)
+        else None
+        for run, answer in zip(found, device.runs, strict=True)
+    ]
+    target, extra, limit = None, "", 0
+    if None in done:
+        try:
+            target, setting = read_target(db, state.secrets, TRANSLATION.model)
+        except Problem as error:
+            if error.code != "ai_not_configured":
+                raise
+        else:
+            extra, limit = setting.extra_instructions, setting.max_input_tokens
+    prompts_: list[str | None] = []
+    for index, run in enumerate(found):
+        if done[index] is None and target is None:
+            done[index] = run.source
+        prompts_.append(
+            None
+            if done[index] is not None
+            else TRANSLATION.prompt(
+                text=run.source,
+                first=False,
+                language=language,
+                extra_instructions=extra,
+            ).text
+        )
+    for run, prompt in zip(found, prompts_, strict=True):
+        if (
+            prompt is not None
+            and estimate_tokens(prompt) + TRANSLATION.output_room(run.source) > limit
+        ):
+            raise LimitTooSmall("text")
+    plan = Plan(
+        item_id=item_id,
+        title=" ".join(device.title.split()) or title,
+        runs=found,
+        prompts=prompts_,
+        language=language,
+        prompt_hash=prompts.prompt_hash(TRANSLATION.template, extra),
+        text_hash=text_hash,
+        device=done,
+    )
     if mark_ai_action(db, session.user_id, item_id):
         state.retrain.soon(session.user_id)
     return EventStream(stream_translation(state.ai_client, db, target, plan))
@@ -321,10 +453,23 @@ def checked(source: str, answer: str, first: bool) -> tuple[str | None, str]:
         if not (head.startswith("# ") and headings):
             return None, source
         title, answer = head[2:].strip() or None, rest.lstrip("\n")
-    if _addresses(answer) != _addresses(source) or (source and not answer):
+    if not _keeps(source, answer):
         return title, source
+    return title, _indented_as(source, answer)
+
+
+def _keeps(source: str, answer: str) -> bool:
+    """Whether `answer` keeps exactly the source's addresses, and has text
+    when the source has."""
+    return _addresses(answer) == _addresses(source) and bool(
+        answer.strip() or not source.strip()
+    )
+
+
+def _indented_as(source: str, answer: str) -> str:
+    """`answer`, starting indented as `source` starts."""
     indent = source[: len(source) - len(source.lstrip(" \t"))]
-    return title, indent + answer.lstrip(" \t")
+    return indent + answer.lstrip(" \t")
 
 
 def _addresses(text: str) -> list[str]:
@@ -332,23 +477,29 @@ def _addresses(text: str) -> list[str]:
 
 
 async def stream_translation(
-    client: Client, db: sqlite3.Connection, target: Target, plan: Plan
+    client: Client, db: sqlite3.Connection, target: Target | None, plan: Plan
 ) -> AsyncGenerator[str]:
-    """Each batch, one call after the other; stored when the last one ends."""
+    """Each batch, one call after the other; stored when the last one ends.
+    A device translation's title comes with its first run."""
     texts: list[str] = []
     title = plan.title
     tokens_in = tokens_out = 0
     cost: float | None = 0.0
     model = None
-    first = True
+    first = plan.device is None
     try:
         for index, (run, prompt) in enumerate(
             zip(plan.runs, plan.prompts, strict=True)
         ):
             if prompt is None:
-                texts.append(run.source)
-                yield event("part", {"index": index, "text": run.source})
+                text = plan.device[index] if plan.device else None
+                texts.append(run.source if text is None else text)
+                kept: dict[str, object] = {"index": index, "text": texts[-1]}
+                if plan.device is not None and index == 0:
+                    kept["title"] = title
+                yield event("part", kept)
                 continue
+            assert target is not None
             usage, pieces = Usage(), []
             messages = [{"role": "user", "content": prompt}]
             async with aclosing(
@@ -376,15 +527,15 @@ async def stream_translation(
             data: dict[str, object] = {"index": index, "text": text}
             if first:
                 title = named or plan.title
+            if first or (plan.device is not None and index == 0):
                 data["title"] = title
-                first = False
+            first = False
             if run.source:
                 texts.append(text)
             yield event("part", data)
     except Problem as error:
         yield event("error", error.fields())
         return
-    assert model is not None
     try:
         stored = store(db, plan, title, "\n".join(texts), model)
     except sqlite3.Error as error:
@@ -401,8 +552,12 @@ async def stream_translation(
 
 
 def store(
-    db: sqlite3.Connection, plan: Plan, title: str, text: str, model: str
+    db: sqlite3.Connection, plan: Plan, title: str, text: str, model: str | None
 ) -> ArticleTranslation:
+    """Stores the translation; with no `model`, no prompt was sent: it was
+    made on the device alone."""
+    prompt_hash = plan.prompt_hash if model else ""
+    model = model or DEVICE
     created_at = datetime.now(UTC).replace(microsecond=0)
     with transaction(db):
         db.execute(
@@ -415,7 +570,7 @@ def store(
                 title,
                 text,
                 model,
-                plan.prompt_hash,
+                prompt_hash,
                 plan.text_hash,
                 db_time(created_at),
             ),

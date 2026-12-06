@@ -851,6 +851,7 @@
 	"error.network_error": "Feedora’ya ulaşılamıyor. Bağlantınızı kontrol edip tekrar deneyin.",
 	"error.not_found": "Bu artık yok.",
 	"error.no_text": "Bu makalenin çevrilecek metni yok.",
+	"error.text_changed": "Makalenin metni değişti. Yeniden çevirin.",
 	"error.digest_writing": "Bir bülten yazılıyor. Onu durdurun ya da bitmesini bekleyin.",
 	"error.site_turned_off": "Feedora’nın bu sürümü bu siteyi kapattı: adresleri eklenemez.",
 	"error.unsupported_url": "Bu adres desteklenmiyor. Bir besleme veya web sayfası adresi (https://…), bir news.ycombinator.com sayfası (/, /news, /newest, /show, /ask veya /best), bir hn.algolia.com araması, bir YouTube kanalı veya oynatma listesi (tek bir video kaynak değildir), bir X hesabı (x.com/ad; tek bir gönderi kaynak değildir) ya da bir Facebook Sayfası (facebook.com/ad; grup veya tek bir gönderi kaynak değildir) yapıştırın. Bir posta klasörü imaps://… adresidir.",

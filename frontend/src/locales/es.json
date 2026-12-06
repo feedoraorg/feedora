@@ -851,6 +851,7 @@
 	"error.network_error": "No se puede conectar con Feedora. Comprueba tu conexión y vuelve a intentarlo.",
 	"error.not_found": "Esto ya no existe.",
 	"error.no_text": "Este artículo no tiene texto que traducir.",
+	"error.text_changed": "El texto del artículo cambió. Vuelve a traducirlo.",
 	"error.digest_writing": "Se está escribiendo un boletín. Detenlo o espera a que termine.",
 	"error.site_turned_off": "Esta versión de Feedora desactivó este sitio: no se pueden añadir sus direcciones.",
 	"error.unsupported_url": "Esta dirección no es compatible. Pega la dirección de un feed o de una página web (https://…), una página de news.ycombinator.com (/, /news, /newest, /show, /ask o /best), una búsqueda de hn.algolia.com, un canal o una lista de reproducción de YouTube (un solo video no es una fuente), una cuenta de X (x.com/nombre; una sola publicación no es una fuente) o una página de Facebook (facebook.com/nombre; un grupo o una sola publicación no es una fuente). Las direcciones imaps://… son carpetas de correo.",

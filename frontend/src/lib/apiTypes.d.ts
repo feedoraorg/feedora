@@ -135,6 +135,12 @@ export type DeletePreview = {
 	starred: number;
 };
 
+export type DeviceTranslation = {
+	text_hash: string | null;
+	title: string;
+	runs: (string | null)[];
+};
+
 export type Digest = {
 	id: number;
 	scope: DigestScope;
@@ -683,6 +689,11 @@ export type RuleChange = {
 	enabled?: boolean | null;
 };
 
+export type RunOut = {
+	text: string;
+	translated: boolean;
+};
+
 export type Sample = {
 	title: string;
 	url: string;
@@ -1033,6 +1044,12 @@ export type TopicSuggestionsJob = {
 	paused: AutoSummaryPause | null;
 };
 
+export type TranslationRuns = {
+	title: string;
+	text_hash: string | null;
+	runs: RunOut[];
+};
+
 export type View = "stream" | "today" | "source" | "starred" | "picked" | "saved" | "topic" | "category";
 
 export type Why = {
@@ -1052,6 +1069,7 @@ export type feedora__ai__summaries__Asked = {
 export type feedora__ai__translations__Asked = {
 	language?: OutputLanguage | null;
 	confirmed?: boolean;
+	device?: DeviceTranslation | null;
 };
 
 export type feedora__sources__analysis__Headline = {
@@ -1917,6 +1935,16 @@ export interface paths {
 			query: never;
 			body: feedora__ai__summaries__Asked | null;
 			response: unknown;
+		};
+	};
+	"/api/items/{item_id}/translation/runs": {
+		get: {
+			path: {
+				item_id: number;
+			};
+			query: never;
+			body: never;
+			response: TranslationRuns;
 		};
 	};
 	"/api/items/{item_id}/translation": {

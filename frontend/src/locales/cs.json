@@ -892,6 +892,7 @@
 	"error.network_error": "Feedora je nedostupná. Zkontrolujte připojení a zkuste to znovu.",
 	"error.not_found": "Toto už neexistuje.",
 	"error.no_text": "Tento článek nemá žádný text k přeložení.",
+	"error.text_changed": "Text článku se změnil. Přeložte ho znovu.",
 	"error.digest_writing": "Právě se píše přehled. Zastavte ho, nebo počkejte, až skončí.",
 	"error.site_turned_off": "Tato verze Feedory tento web vypnula: jeho adresy nelze přidat.",
 	"error.unsupported_url": "Tato adresa není podporována. Vložte adresu kanálu nebo webové stránky (https://…), stránku news.ycombinator.com (/, /news, /newest, /show, /ask nebo /best), hledání na hn.algolia.com, kanál nebo playlist YouTube (jedno video není zdroj), účet na X (x.com/jméno; jeden příspěvek není zdroj) nebo stránku na Facebooku (facebook.com/jméno; skupina ani jeden příspěvek nejsou zdroj). Adresy imaps://… jsou poštovní složky.",

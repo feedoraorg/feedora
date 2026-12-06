@@ -810,6 +810,7 @@
 	"error.network_error": "Không kết nối được Feedora. Kiểm tra kết nối rồi thử lại.",
 	"error.not_found": "Mục này không còn tồn tại.",
 	"error.no_text": "Bài viết này không có văn bản để dịch.",
+	"error.text_changed": "Nội dung bài viết đã thay đổi. Hãy dịch lại.",
 	"error.digest_writing": "Một bản tin đang được viết. Hãy dừng nó, hoặc chờ nó xong.",
 	"error.site_turned_off": "Phiên bản Feedora này đã tắt trang web này: không thêm được địa chỉ của nó.",
 	"error.unsupported_url": "Địa chỉ này không được hỗ trợ. Hãy dán địa chỉ một nguồn cấp hoặc trang web (https://…), một trang news.ycombinator.com (/, /news, /newest, /show, /ask hoặc /best), một tìm kiếm hn.algolia.com, một kênh hoặc danh sách phát YouTube (một video riêng lẻ không phải nguồn), một tài khoản X (x.com/tên; một bài đăng riêng lẻ không phải nguồn), hoặc một Trang Facebook (facebook.com/tên; nhóm hay một bài đăng riêng lẻ không phải nguồn). Địa chỉ imaps://… là thư mục thư.",

@@ -851,6 +851,7 @@
 	"error.network_error": "Feedora est injoignable. Vérifiez votre connexion et réessayez.",
 	"error.not_found": "Ceci n’existe plus.",
 	"error.no_text": "Cet article n’a pas de texte à traduire.",
+	"error.text_changed": "Le texte de l’article a changé. Traduisez-le à nouveau.",
 	"error.digest_writing": "Une synthèse est en cours d’écriture. Arrêtez-la ou attendez qu’elle se termine.",
 	"error.site_turned_off": "Cette version de Feedora a désactivé ce site : ses adresses ne peuvent pas être ajoutées.",
 	"error.unsupported_url": "Cette adresse n’est pas prise en charge. Collez l’adresse d’un flux ou d’une page web (https://…), une page news.ycombinator.com (/, /news, /newest, /show, /ask ou /best), une recherche hn.algolia.com, une chaîne ou playlist YouTube (une vidéo seule n’est pas une source), un compte X (x.com/nom ; une publication seule n’est pas une source), ou une page Facebook (facebook.com/nom ; un groupe ou une publication seule n’est pas une source). Les adresses imaps://… sont des dossiers de messagerie.",

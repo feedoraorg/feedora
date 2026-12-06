@@ -851,6 +851,7 @@
 	"error.network_error": "Feedora går inte att nå. Kontrollera anslutningen och försök igen.",
 	"error.not_found": "Det här finns inte längre.",
 	"error.no_text": "Artikeln har ingen text att översätta.",
+	"error.text_changed": "Artikelns text har ändrats. Översätt den igen.",
 	"error.digest_writing": "En sammanställning skrivs. Stoppa den eller vänta tills den är klar.",
 	"error.site_turned_off": "Den här versionen av Feedora har stängt av webbplatsen: dess adresser kan inte läggas till.",
 	"error.unsupported_url": "Adressen stöds inte. Klistra in adressen till ett flöde eller en webbsida (https://…), en sida på news.ycombinator.com (/, /news, /newest, /show, /ask eller /best), en sökning på hn.algolia.com, en YouTube-kanal eller spellista (en enskild video är ingen källa), ett X-konto (x.com/namn; ett enskilt inlägg är ingen källa) eller en Facebooksida (facebook.com/namn; en grupp eller ett enskilt inlägg är ingen källa). En e-postmapp är en imaps://…-adress.",

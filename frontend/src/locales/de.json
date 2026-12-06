@@ -851,6 +851,7 @@
 	"error.network_error": "Feedora ist nicht erreichbar. Prüfe deine Verbindung und versuche es erneut.",
 	"error.not_found": "Das gibt es nicht mehr.",
 	"error.no_text": "Dieser Artikel hat keinen Text zum Übersetzen.",
+	"error.text_changed": "Der Text des Artikels hat sich geändert. Übersetzen Sie ihn erneut.",
 	"error.digest_writing": "Ein Digest wird gerade geschrieben. Stoppe ihn oder warte, bis er fertig ist.",
 	"error.site_turned_off": "Diese Version von Feedora hat diese Website ausgeschaltet: Ihre Adressen können nicht hinzugefügt werden.",
 	"error.unsupported_url": "Diese Adresse wird nicht unterstützt. Füge die Adresse eines Feeds oder einer Webseite ein (https://…), eine Seite von news.ycombinator.com (/, /news, /newest, /show, /ask oder /best), eine Suche auf hn.algolia.com, einen YouTube-Kanal oder eine Playlist (ein einzelnes Video ist keine Quelle), ein X-Konto (x.com/name; ein einzelner Post ist keine Quelle) oder eine Facebook-Seite (facebook.com/name; eine Gruppe oder ein einzelner Beitrag ist keine Quelle). Ein Mailordner ist eine imaps://…-Adresse.",

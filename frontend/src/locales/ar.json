@@ -1015,6 +1015,7 @@
 	"error.network_error": "يتعذّر الوصول إلى Feedora. تحقق من اتصالك وحاول مجددًا.",
 	"error.not_found": "لم يعد هذا موجودًا.",
 	"error.no_text": "لا نص في هذا المقال لترجمته.",
+	"error.text_changed": "تغيّر نص المقالة. ترجمها مرة أخرى.",
 	"error.digest_writing": "تُكتب نشرة الآن. أوقفها، أو انتظر حتى تنتهي.",
 	"error.site_turned_off": "أوقف هذا الإصدار من Feedora هذا الموقع: لا يمكن إضافة روابطه.",
 	"error.unsupported_url": "هذا الرابط غير مدعوم. الصق رابط خلاصة أو صفحة ويب (https://…)، أو صفحة من news.ycombinator.com (/ أو /news أو /newest أو /show أو /ask أو /best)، أو بحثًا على hn.algolia.com، أو قناة YouTube أو قائمة تشغيل (الفيديو الواحد ليس مصدرًا)، أو حساب X (x.com/name؛ المنشور الواحد ليس مصدرًا)، أو صفحة Facebook (facebook.com/name؛ المجموعة أو المنشور الواحد ليس مصدرًا). عناوين imaps://… هي مجلدات بريد.",

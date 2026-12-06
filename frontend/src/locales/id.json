@@ -810,6 +810,7 @@
 	"error.network_error": "Feedora tidak bisa dijangkau. Periksa koneksi Anda dan coba lagi.",
 	"error.not_found": "Ini sudah tidak ada.",
 	"error.no_text": "Artikel ini tidak punya teks untuk diterjemahkan.",
+	"error.text_changed": "Teks artikel berubah. Terjemahkan lagi.",
 	"error.digest_writing": "Ringkasan berita sedang ditulis. Hentikan, atau tunggu sampai selesai.",
 	"error.site_turned_off": "Versi Feedora ini mematikan situs ini: alamatnya tidak bisa ditambahkan.",
 	"error.unsupported_url": "Alamat ini tidak didukung. Tempel alamat feed atau halaman web (https://…), halaman news.ycombinator.com (/, /news, /newest, /show, /ask, atau /best), pencarian hn.algolia.com, kanal atau playlist YouTube (satu video bukan sumber), akun X (x.com/nama; satu postingan bukan sumber), atau Halaman Facebook (facebook.com/nama; grup atau satu postingan bukan sumber). Alamat imaps://… adalah folder email.",

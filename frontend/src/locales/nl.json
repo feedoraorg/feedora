@@ -851,6 +851,7 @@
 	"error.network_error": "Feedora is niet bereikbaar. Controleer je verbinding en probeer het opnieuw.",
 	"error.not_found": "Dit bestaat niet meer.",
 	"error.no_text": "Dit artikel heeft geen tekst om te vertalen.",
+	"error.text_changed": "De tekst van het artikel is gewijzigd. Vertaal het opnieuw.",
 	"error.digest_writing": "Er wordt een overzicht geschreven. Stop het, of wacht tot het klaar is.",
 	"error.site_turned_off": "Deze versie van Feedora heeft deze site uitgezet: de adressen ervan kunnen niet worden toegevoegd.",
 	"error.unsupported_url": "Dit adres wordt niet ondersteund. Plak het adres van een feed of webpagina (https://…), een pagina van news.ycombinator.com (/, /news, /newest, /show, /ask of /best), een zoekopdracht op hn.algolia.com, een YouTube-kanaal of -afspeellijst (een losse video is geen bron), een X-account (x.com/naam; een los bericht is geen bron) of een Facebook-pagina (facebook.com/naam; een groep of een los bericht is geen bron). Een mailmap is een imaps://…-adres.",

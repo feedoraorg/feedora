@@ -851,6 +851,7 @@
 	"error.network_error": "Feedora can't be reached. Check your connection and try again.",
 	"error.not_found": "This no longer exists.",
 	"error.no_text": "This article has no text to translate.",
+	"error.text_changed": "The article's text changed. Translate it again.",
 	"error.digest_writing": "A digest is being written. Stop it, or wait for it to end.",
 	"error.site_turned_off": "This version of Feedora turned this site off: its addresses can't be added.",
 	"error.unsupported_url": "This address isn't supported. Paste a feed or web page address (https://…), a news.ycombinator.com page (/, /news, /newest, /show, /ask or /best), an hn.algolia.com search, a YouTube channel or playlist (a single video is no source), an X account (x.com/name; a single post is no source), or a Facebook Page (facebook.com/name; a group or a single post is no source). A mail folder is an imaps://… address.",

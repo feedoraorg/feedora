@@ -811,6 +811,7 @@
 	"error.network_error": "無法連線 Feedora。請檢查網路連線後重試。",
 	"error.not_found": "此內容已不存在。",
 	"error.no_text": "這篇文章沒有可翻譯的文字。",
+	"error.text_changed": "文章內容已變更。請重新翻譯。",
 	"error.digest_writing": "正在撰寫一份彙整。請停止它，或等待它完成。",
 	"error.site_turned_off": "此版本的 Feedora 已停用此網站：無法新增它的網址。",
 	"error.unsupported_url": "不支援此網址。請貼上訂閱源或網頁網址（https://…）、news.ycombinator.com 頁面（/、/news、/newest、/show、/ask 或 /best）、hn.algolia.com 搜尋、YouTube 頻道或播放清單（單個影片不能作為來源）、X 帳號（x.com/name；單則貼文不能作為來源）或 Facebook 粉絲專頁（facebook.com/name；群組或單則貼文不能作為來源）。郵件資料夾是 imaps://… 位址。",

@@ -851,6 +851,7 @@
 	"error.network_error": "Feedora non è raggiungibile. Controlla la connessione e riprova.",
 	"error.not_found": "Non esiste più.",
 	"error.no_text": "Questo articolo non ha testo da tradurre.",
+	"error.text_changed": "Il testo dell’articolo è cambiato. Traducilo di nuovo.",
 	"error.digest_writing": "È in corso la scrittura di una rassegna. Interrompila o attendi che finisca.",
 	"error.site_turned_off": "Questa versione di Feedora ha disattivato questo sito: i suoi indirizzi non si possono aggiungere.",
 	"error.unsupported_url": "Questo indirizzo non è supportato. Incolla l’indirizzo di un feed o di una pagina web (https://…), una pagina di news.ycombinator.com (/, /news, /newest, /show, /ask o /best), una ricerca su hn.algolia.com, un canale o una playlist YouTube (un singolo video non è una fonte), un account X (x.com/nome; un singolo post non è una fonte) o una Pagina Facebook (facebook.com/nome; un gruppo o un singolo post non è una fonte). Gli indirizzi imaps://… sono cartelle di posta.",

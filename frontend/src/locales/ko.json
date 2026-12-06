@@ -810,6 +810,7 @@
 	"error.network_error": "Feedora에 연결할 수 없습니다. 연결을 확인하고 다시 시도하세요.",
 	"error.not_found": "더 이상 존재하지 않습니다.",
 	"error.no_text": "이 기사에는 번역할 본문이 없습니다.",
+	"error.text_changed": "기사 본문이 바뀌었습니다. 다시 번역하세요.",
 	"error.digest_writing": "다이제스트를 작성하는 중입니다. 중지하거나 끝날 때까지 기다리세요.",
 	"error.site_turned_off": "이 버전의 Feedora에서 이 사이트가 꺼져 있습니다: 주소를 추가할 수 없습니다.",
 	"error.unsupported_url": "지원하지 않는 주소입니다. 피드나 웹 페이지 주소(https://…), news.ycombinator.com 페이지(/, /news, /newest, /show, /ask, /best), hn.algolia.com 검색, YouTube 채널이나 재생목록(동영상 하나는 소스가 아님), X 계정(x.com/name, 게시물 하나는 소스가 아님), Facebook 페이지(facebook.com/name, 그룹이나 게시물 하나는 소스가 아님)를 붙여 넣으세요. 메일 폴더는 imaps://… 주소입니다.",

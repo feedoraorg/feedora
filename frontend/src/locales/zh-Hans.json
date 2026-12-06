@@ -811,6 +811,7 @@
 	"error.network_error": "无法连接 Feedora。请检查网络连接后重试。",
 	"error.not_found": "此内容已不存在。",
 	"error.no_text": "这篇文章没有可翻译的文本。",
+	"error.text_changed": "文章内容已更改。请重新翻译。",
 	"error.digest_writing": "正在撰写一份简报。请停止它，或等待它完成。",
 	"error.site_turned_off": "此版本的 Feedora 已停用此网站：无法添加它的地址。",
 	"error.unsupported_url": "不支持此地址。请粘贴订阅源或网页地址（https://…）、news.ycombinator.com 页面（/、/news、/newest、/show、/ask 或 /best）、hn.algolia.com 搜索、YouTube 频道或播放列表（单个视频不能作为来源）、X 账号（x.com/name；单条帖子不能作为来源）或 Facebook 主页（facebook.com/name；群组或单条帖子不能作为来源）。邮件文件夹是 imaps://… 地址。",
