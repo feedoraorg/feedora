@@ -758,7 +758,7 @@
 	"settings.readerSize.s": "작게",
 	"settings.readerSize.m": "보통",
 	"settings.readerSize.l": "크게",
-	"settings.thisDevice": "이 기기에서",
+	"appearance.help": "기사 이미지를 제외하고 이 기기에 저장됩니다.",
 	"settings.density": "목록 행",
 	"settings.densityHelp": "간단히 보기는 기사를 한 줄에 하나씩 표시합니다.",
 	"settings.density.comfortable": "여유 있게",

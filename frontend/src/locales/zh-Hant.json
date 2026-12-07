@@ -759,7 +759,7 @@
 	"settings.readerSize.s": "小",
 	"settings.readerSize.m": "中",
 	"settings.readerSize.l": "大",
-	"settings.thisDevice": "在此裝置上",
+	"appearance.help": "除文章圖片外，皆儲存在此裝置上。",
 	"settings.density": "列表行",
 	"settings.densityHelp": "緊湊模式下每篇文章只佔一行。",
 	"settings.density.comfortable": "寬鬆",

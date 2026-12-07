@@ -4,7 +4,6 @@ import type { Settings } from "../../lib/apiTypes";
 import { plural, t } from "../../lib/i18n";
 import { applyLanguage } from "../../lib/language";
 import { Button, DownloadButton } from "../../ui/Button";
-import { SegmentedControl } from "../../ui/SegmentedControl";
 import { Select } from "../../ui/Select";
 import { Switch } from "../../ui/Switch";
 import { showToast } from "../../ui/toasts";
@@ -25,7 +24,7 @@ import {
 	ResetFeedoraRow,
 	ResetPreferencesRow,
 } from "./DangerZoneSection";
-import { DeviceAppearance } from "./DeviceAppearance";
+import { DeviceAppearanceRows } from "./DeviceAppearance";
 import { DeviceVoices } from "./DeviceVoices";
 import { KeepAudioRow } from "./KeepAudio";
 import { KeepTextRow } from "./KeepText";
@@ -203,38 +202,8 @@ export function SectionContent({
 
 	return (
 		<>
-			<Group title={t("appearance.title")}>
-				<Row label={t("settings.theme")}>
-					{(labels) => (
-						<SegmentedControl
-							{...labels}
-							options={[
-								{ id: "light", label: t("settings.theme.light") },
-								{ id: "dark", label: t("settings.theme.dark") },
-								{ id: "system", label: t("settings.theme.system") },
-							]}
-							value={settings.theme}
-							onChange={(theme) => onChange({ theme })}
-						/>
-					)}
-				</Row>
-				<Row
-					label={t("settings.readerSize")}
-					help={t("settings.readerSizeHelp")}
-				>
-					{(labels) => (
-						<SegmentedControl
-							{...labels}
-							options={[
-								{ id: "s", label: t("settings.readerSize.s") },
-								{ id: "m", label: t("settings.readerSize.m") },
-								{ id: "l", label: t("settings.readerSize.l") },
-							]}
-							value={settings.reader_size}
-							onChange={(reader_size) => onChange({ reader_size })}
-						/>
-					)}
-				</Row>
+			<Group title={t("appearance.title")} description={t("appearance.help")}>
+				<DeviceAppearanceRows />
 				<Row label={t("settings.pictures")} help={t("settings.picturesHelp")}>
 					{(labels) => (
 						<Switch
@@ -245,7 +214,6 @@ export function SectionContent({
 					)}
 				</Row>
 			</Group>
-			<DeviceAppearance />
 			{/* The status poll, started first, brings the time zone. */}
 			<LanguageSection
 				settings={settings}

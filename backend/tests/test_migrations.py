@@ -306,6 +306,25 @@ def test_upgrade_deletes_the_platform_players_setting(tmp_path, db, migrations):
     assert [key for [key] in rows] == ["summary_detail"]
 
 
+def test_upgrade_deletes_the_theme_and_reader_size(tmp_path, db, migrations):
+    for path in sorted(MIGRATIONS_DIR.glob("*.sql"))[:73]:
+        add(migrations, path.name, path.read_text())
+    migrate(db.writer, tmp_path / "backups", migrations)
+    db.writer.execute(
+        "INSERT INTO users (id, username, password_hash, role, created_at)"
+        " VALUES (1, 'admin', 'hash', 'admin', '2026-10-31T00:00:00Z')"
+    )
+    db.writer.executemany(
+        "INSERT INTO settings (user_id, key, value_json) VALUES (1, ?, ?)",
+        [("theme", '"dark"'), ("reader_size", '"l"'), ("region", '"FR"')],
+    )
+
+    migrate(db.writer, tmp_path / "backups")
+
+    rows = db.writer.execute("SELECT key FROM settings WHERE user_id = 1")
+    assert [key for [key] in rows] == ["region"]
+
+
 def test_a_new_database_has_no_filter_rule(tmp_path):
     db = start_database(tmp_path)
     try:

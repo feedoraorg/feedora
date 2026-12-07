@@ -881,7 +881,7 @@
 	"settings.readerSize.s": "Мелкий",
 	"settings.readerSize.m": "Средний",
 	"settings.readerSize.l": "Крупный",
-	"settings.thisDevice": "На этом устройстве",
+	"appearance.help": "Хранятся на этом устройстве, кроме «Картинки статей».",
 	"settings.density": "Строки списка",
 	"settings.densityHelp": "«Компактно» выводит каждую статью в одну строку.",
 	"settings.density.comfortable": "Свободно",

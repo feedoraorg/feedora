@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
-import { keepAppearance } from "../../app/boot";
+import { useAppearanceOfOtherTabs } from "../../app/appearance";
 import { api } from "../../lib/api";
 import type { Settings } from "../../lib/apiTypes";
 import { applyLanguage, automaticToSave } from "../../lib/language";
@@ -16,19 +16,16 @@ export function useSettings() {
 	});
 }
 
-/** Applies the theme, reader size, regional and time format and interface
-    language as soon as they load or change, and keeps them on this device
-    for the next start; on Automatic, saves the language it chose here. */
+/** Applies the regional and time format and interface language as soon as
+    they load or change, and keeps them on this device for the next start; on
+    Automatic, saves the language it chose here. Applies the theme and reader
+    size another tab of this device chose. */
 export function useAppearance() {
+	useAppearanceOfOtherTabs();
 	const settings = useSettings().data;
-	const theme = settings?.theme;
-	const readerSize = settings?.reader_size;
 	const region = settings?.region;
 	const hourCycle = settings?.hour_cycle;
 	const language = settings?.interface_language;
-	useEffect(() => {
-		if (theme && readerSize) keepAppearance({ theme, reader_size: readerSize });
-	}, [theme, readerSize]);
 	useEffect(() => {
 		if (region && hourCycle) setLocaleChoice({ region, hour_cycle: hourCycle });
 	}, [region, hourCycle]);

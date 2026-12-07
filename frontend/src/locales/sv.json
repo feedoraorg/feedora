@@ -799,7 +799,7 @@
 	"settings.readerSize.s": "Liten",
 	"settings.readerSize.m": "Mellan",
 	"settings.readerSize.l": "Stor",
-	"settings.thisDevice": "På den här enheten",
+	"appearance.help": "Sparas på den här enheten, utom Artikelbilder.",
 	"settings.density": "Listrader",
 	"settings.densityHelp": "Kompakt visar varje artikel på en rad.",
 	"settings.density.comfortable": "Luftig",

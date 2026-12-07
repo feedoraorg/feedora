@@ -799,7 +799,7 @@
 	"settings.readerSize.s": "Klein",
 	"settings.readerSize.m": "Mittel",
 	"settings.readerSize.l": "Groß",
-	"settings.thisDevice": "Auf diesem Gerät",
+	"appearance.help": "Auf diesem Gerät gespeichert, außer Artikelbilder.",
 	"settings.density": "Listenzeilen",
 	"settings.densityHelp": "„Kompakt“ zeigt jeden Artikel in einer Zeile.",
 	"settings.density.comfortable": "Komfortabel",

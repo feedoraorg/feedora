@@ -66,8 +66,6 @@ export const DEFAULT_SETTINGS: Settings = {
 	fetch_interval_minutes: 30,
 	keep_text_days: 0,
 	audio_keep_days: 30,
-	theme: "system",
-	reader_size: "m",
 	use_reading_activity: true,
 	interface_language: "auto",
 	region: "auto",

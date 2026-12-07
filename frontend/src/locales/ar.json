@@ -963,7 +963,7 @@
 	"settings.readerSize.s": "صغير",
 	"settings.readerSize.m": "متوسط",
 	"settings.readerSize.l": "كبير",
-	"settings.thisDevice": "على هذا الجهاز",
+	"appearance.help": "تُحفظ على هذا الجهاز، باستثناء صور المقالات.",
 	"settings.density": "صفوف القائمة",
 	"settings.densityHelp": "«مضغوط» يضع كل مقال في سطر واحد.",
 	"settings.density.comfortable": "مريح",

@@ -4,10 +4,7 @@
 // of the list and an open article with the Markdown renderer. `api()` takes
 // them over once instead of fetching again.
 // What the list requests is defined here, so the two can't differ. It also
-// applies the theme and reader size this device last saw, before the settings
-// load.
-
-import type { Settings } from "../lib/apiTypes";
+// applies this device's theme and reader size before the first paint.
 
 /** The views the list API serves. */
 export type ListView =
@@ -133,13 +130,24 @@ export function listQuery(
 	};
 }
 
-export type Appearance = Pick<Settings, "theme" | "reader_size">;
+const THEMES = ["system", "light", "dark"] as const;
+const READER_SIZES = ["s", "m", "l"] as const;
 
-/** The storage key of this device's copy of the appearance settings. */
+/** This device's theme and reader text size (architecture §6): the server
+    never reads them, so only the device keeps them. */
+export type Appearance = {
+	theme: (typeof THEMES)[number];
+	reader_size: (typeof READER_SIZES)[number];
+};
+
+/** The storage key of this device's appearance. */
 export const APPEARANCE_KEY = "feedora.appearance";
 
-const THEMES: readonly string[] = ["system", "light", "dark"];
-const READER_SIZES: readonly string[] = ["s", "m", "l"];
+/** System, and the middle size. */
+export const DEFAULT_APPEARANCE: Appearance = {
+	theme: "system",
+	reader_size: "m",
+};
 
 /** Pins the theme (tokens.css) unless it follows the system, with the
     browser's toolbar color (index.html), and sets the reader's text size. */
@@ -161,31 +169,45 @@ export function applyAppearance({ theme, reader_size }: Appearance) {
 	}
 }
 
-/** The appearance this device last saw, if it was stored and is valid. */
-export function storedAppearance(): Appearance | null {
+/** The appearance kept as `stored`: each valid value, else its default. */
+export function parseAppearance(stored: string | null): Appearance {
+	let kept: unknown;
 	try {
-		const stored: unknown = JSON.parse(
-			localStorage.getItem(APPEARANCE_KEY) ?? "null",
-		);
-		if (typeof stored !== "object" || stored === null) return null;
-		const { theme, reader_size } = stored as Record<string, unknown>;
-		if (typeof theme !== "string" || !THEMES.includes(theme)) return null;
-		if (typeof reader_size !== "string" || !READER_SIZES.includes(reader_size))
-			return null;
-		return { theme, reader_size } as Appearance;
+		kept = JSON.parse(stored ?? "null");
 	} catch {
-		// Storage can be blocked by the browser, or hold something else.
+		kept = null;
+	}
+	const { theme, reader_size } =
+		typeof kept === "object" && kept !== null
+			? (kept as Record<string, unknown>)
+			: {};
+	return {
+		theme: THEMES.find((one) => one === theme) ?? DEFAULT_APPEARANCE.theme,
+		reader_size:
+			READER_SIZES.find((one) => one === reader_size) ??
+			DEFAULT_APPEARANCE.reader_size,
+	};
+}
+
+/** The appearance kept on this device, as stored. */
+export function storedAppearanceText(): string | null {
+	try {
+		return localStorage.getItem(APPEARANCE_KEY);
+	} catch {
+		// Storage can be blocked by the browser: then it holds nothing.
 		return null;
 	}
 }
 
-/** Applies the appearance and keeps it for the next start on this device. */
-export function keepAppearance(appearance: Appearance) {
+/** Applies the appearance and keeps it on this device; false when the
+    browser blocks storage, so it lasts until a reload. */
+export function keepAppearance(appearance: Appearance): boolean {
 	applyAppearance(appearance);
 	try {
 		localStorage.setItem(APPEARANCE_KEY, JSON.stringify(appearance));
+		return true;
 	} catch {
-		// Storage can be blocked: the next start shows the defaults first.
+		return false;
 	}
 }
 
@@ -233,8 +255,7 @@ function start(url: string) {
 
 // Only in the browser: tests import the functions above.
 if (typeof location !== "undefined") {
-	const appearance = storedAppearance();
-	if (appearance) applyAppearance(appearance);
+	applyAppearance(parseAppearance(storedAppearanceText()));
 }
 
 // Sign-in and setup need no session.

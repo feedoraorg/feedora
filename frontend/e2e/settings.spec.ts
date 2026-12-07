@@ -260,16 +260,18 @@ test("an unknown section shows the first one on a wide screen", async ({
 	await expect(section(page, "Sources & filters")).toBeVisible();
 });
 
-test("the theme and reader size apply at once and on the next start", async ({
+test("the theme and reader size apply at once, in every tab and on the next start", async ({
 	page,
 }) => {
 	await page.setViewportSize(DESKTOP);
 	const changes = await open(page, "/settings#appearance");
+	const other = await page.context().newPage();
+	await serveStatus(other);
+	await other.goto("/");
 	const html = page.locator("html");
 	const theme = page.getByRole("radiogroup", { name: "Theme" });
 	await theme.getByRole("radio", { name: "Dark" }).click();
 	await expect(html).toHaveAttribute("data-theme", "dark");
-	await expect(page.getByText("Saved", { exact: true })).toBeVisible();
 	await expect(
 		page.locator('meta[name="theme-color"][data-scheme="dark"]'),
 	).toHaveAttribute("media", "all");
@@ -282,9 +284,17 @@ test("the theme and reader size apply at once and on the next start", async ({
 			getComputedStyle(root).getPropertyValue("--reader-size"),
 		),
 	).toBe("1.1875rem");
-	expect(changes).toEqual([{ theme: "dark" }, { reader_size: "l" }]);
+	// Kept on this device only: the server isn't asked.
+	expect(changes).toEqual([]);
+	expect(
+		await page.evaluate(() => localStorage.getItem("feedora.appearance")),
+	).toBe('{"theme":"dark","reader_size":"l"}');
+	// Another tab of this device follows.
+	await expect(other.locator("html")).toHaveAttribute("data-theme", "dark");
+	await expect(other.locator("html")).toHaveAttribute("data-reader-size", "l");
+	await other.close();
 
-	// The next start applies them before the settings load.
+	// The next start applies them before anything loads.
 	await page.route("/api/settings", () => {});
 	await page.goto("/");
 	await expect(html).toHaveAttribute("data-theme", "dark");
@@ -578,13 +588,12 @@ test("Keep audio files asks with the count before deleting", async ({
 test("a change the server refuses is undone and reported", async ({ page }) => {
 	await page.setViewportSize(DESKTOP);
 	await open(page, "/settings#appearance", { failing: true });
-	const size = page.getByRole("radiogroup", { name: "Reader text size" });
-	await size.getByRole("radio", { name: "Small" }).click();
+	const pictures = page.getByRole("switch", { name: "Article pictures" });
+	await pictures.press("Space");
 	await expect(page.getByRole("alertdialog")).toContainText(
 		"Couldn't save the setting.",
 	);
-	await expect(size.getByRole("radio", { name: "Medium" })).toBeChecked();
-	await expect(page.locator("html")).toHaveAttribute("data-reader-size", "m");
+	await expect(pictures).not.toBeChecked();
 });
 
 test("a refused change leaves a later one in place", async ({ page }) => {
@@ -596,8 +605,8 @@ test("a refused change leaves a later one in place", async ({ page }) => {
 		const request = route.request();
 		if (request.method() !== "PATCH") return route.fulfill({ json: settings });
 		const change = request.postDataJSON();
-		if ("theme" in change) {
-			// Refused once the size change has been shown.
+		if ("article_pictures" in change) {
+			// Refused once the time format change has been shown.
 			await new Promise<void>((resolve) => {
 				refuse = resolve;
 			});
@@ -611,27 +620,16 @@ test("a refused change leaves a later one in place", async ({ page }) => {
 		return route.fulfill({ json: settings });
 	});
 	await page.goto("/settings#appearance");
-	const html = page.locator("html");
-	await page
-		.getByRole("radiogroup", { name: "Theme" })
-		.getByRole("radio", { name: "Dark" })
-		.click();
-	await page
-		.getByRole("radiogroup", { name: "Reader text size" })
-		.getByRole("radio", { name: "Large" })
-		.click();
-	await expect(html).toHaveAttribute("data-reader-size", "l");
-	// Recorded as it happens: the size never goes back to medium.
-	await html.evaluate((root) => {
-		new MutationObserver(() => {
-			if (root.dataset.readerSize !== "l") root.dataset.wentBack = "";
-		}).observe(root, { attributes: true });
-	});
+	const pictures = page.getByRole("switch", { name: "Article pictures" });
+	await pictures.press("Space");
+	const format = page.getByRole("button", { name: /Time format/ });
+	await format.click();
+	await page.getByRole("option", { name: "24-hour", exact: true }).click();
+	await expect(format).toContainText("24-hour");
 	refuse();
 	await expect(page.getByRole("alertdialog")).toContainText(
 		"Couldn't save the setting.",
 	);
-	await expect(html).not.toHaveAttribute("data-theme");
-	await expect(html).toHaveAttribute("data-reader-size", "l");
-	await expect(html).not.toHaveAttribute("data-went-back");
+	await expect(pictures).not.toBeChecked();
+	await expect(format).toContainText("24-hour");
 });

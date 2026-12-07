@@ -799,7 +799,7 @@
 	"settings.readerSize.s": "छोटा",
 	"settings.readerSize.m": "मध्यम",
 	"settings.readerSize.l": "बड़ा",
-	"settings.thisDevice": "इस डिवाइस पर",
+	"appearance.help": "लेखों के चित्र को छोड़कर, इस डिवाइस पर रखे जाते हैं।",
 	"settings.density": "सूची की पंक्तियाँ",
 	"settings.densityHelp": "कॉम्पैक्ट हर लेख को एक लाइन में रखता है।",
 	"settings.density.comfortable": "आरामदायक",

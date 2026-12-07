@@ -781,8 +781,6 @@ export type Settings = {
 	automatic_summaries: boolean;
 	automatic_summaries_per_day: 0 | 5 | 10 | 25 | 50 | 100;
 	time_zone: string | null;
-	theme: "system" | "light" | "dark";
-	reader_size: "s" | "m" | "l";
 	use_reading_activity: boolean;
 	interface_language: "auto" | "ar" | "cs" | "de" | "en" | "es" | "fr" | "hi" | "id" | "it" | "ja" | "ko" | "nl" | "pl" | "pt" | "ru" | "sv" | "tr" | "vi" | "zh-Hans" | "zh-Hant";
 	region: "auto" | string;
@@ -801,8 +799,6 @@ export type SettingsChange = {
 	automatic_summaries?: boolean | null;
 	automatic_summaries_per_day?: 0 | 5 | 10 | 25 | 50 | 100 | null;
 	time_zone?: string | null;
-	theme?: "system" | "light" | "dark" | null;
-	reader_size?: "s" | "m" | "l" | null;
 	use_reading_activity?: boolean | null;
 	interface_language?: "auto" | "ar" | "cs" | "de" | "en" | "es" | "fr" | "hi" | "id" | "it" | "ja" | "ko" | "nl" | "pl" | "pt" | "ru" | "sv" | "tr" | "vi" | "zh-Hans" | "zh-Hant" | null;
 	region?: "auto" | string | null;

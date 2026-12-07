@@ -840,7 +840,7 @@
 	"settings.readerSize.s": "Malá",
 	"settings.readerSize.m": "Střední",
 	"settings.readerSize.l": "Velká",
-	"settings.thisDevice": "Na tomto zařízení",
+	"appearance.help": "Uloženo v tomto zařízení, kromě Obrázky článků.",
 	"settings.density": "Řádky seznamu",
 	"settings.densityHelp": "Kompaktní zobrazí každý článek na jednom řádku.",
 	"settings.density.comfortable": "Pohodlné",

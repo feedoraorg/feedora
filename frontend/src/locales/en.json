@@ -799,7 +799,7 @@
 	"settings.readerSize.s": "Small",
 	"settings.readerSize.m": "Medium",
 	"settings.readerSize.l": "Large",
-	"settings.thisDevice": "On this device",
+	"appearance.help": "Kept on this device, except Article pictures.",
 	"settings.density": "List rows",
 	"settings.densityHelp": "Compact sets each article on one line.",
 	"settings.density.comfortable": "Comfortable",

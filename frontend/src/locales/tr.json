@@ -799,7 +799,7 @@
 	"settings.readerSize.s": "Küçük",
 	"settings.readerSize.m": "Orta",
 	"settings.readerSize.l": "Büyük",
-	"settings.thisDevice": "Bu cihazda",
+	"appearance.help": "Makale görselleri dışında bu cihazda saklanır.",
 	"settings.density": "Liste satırları",
 	"settings.densityHelp": "Sıkışık, her makaleyi tek satıra yerleştirir.",
 	"settings.density.comfortable": "Rahat",

@@ -881,7 +881,7 @@
 	"settings.readerSize.s": "Mały",
 	"settings.readerSize.m": "Średni",
 	"settings.readerSize.l": "Duży",
-	"settings.thisDevice": "Na tym urządzeniu",
+	"appearance.help": "Zapisywane na tym urządzeniu, z wyjątkiem Obrazy artykułów.",
 	"settings.density": "Wiersze listy",
 	"settings.densityHelp": "Kompaktowe mieszczą każdy artykuł w jednej linii.",
 	"settings.density.comfortable": "Wygodne",

@@ -758,7 +758,7 @@
 	"settings.readerSize.s": "小",
 	"settings.readerSize.m": "中",
 	"settings.readerSize.l": "大",
-	"settings.thisDevice": "この端末",
+	"appearance.help": "記事の画像を除き、この端末に保存されます。",
 	"settings.density": "一覧の行",
 	"settings.densityHelp": "「コンパクト」では各記事を 1 行で表示します。",
 	"settings.density.comfortable": "ゆったり",

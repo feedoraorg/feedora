@@ -758,7 +758,7 @@
 	"settings.readerSize.s": "Kecil",
 	"settings.readerSize.m": "Sedang",
 	"settings.readerSize.l": "Besar",
-	"settings.thisDevice": "Di perangkat ini",
+	"appearance.help": "Disimpan di perangkat ini, kecuali Gambar artikel.",
 	"settings.density": "Baris daftar",
 	"settings.densityHelp": "Ringkas menempatkan setiap artikel dalam satu baris.",
 	"settings.density.comfortable": "Nyaman",

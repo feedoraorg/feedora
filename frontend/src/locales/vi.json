@@ -758,7 +758,7 @@
 	"settings.readerSize.s": "Nhỏ",
 	"settings.readerSize.m": "Vừa",
 	"settings.readerSize.l": "Lớn",
-	"settings.thisDevice": "Trên thiết bị này",
+	"appearance.help": "Được lưu trên thiết bị này, trừ Ảnh bài viết.",
 	"settings.density": "Dòng danh sách",
 	"settings.densityHelp": "Gọn đặt mỗi bài viết trên một dòng.",
 	"settings.density.comfortable": "Thoải mái",

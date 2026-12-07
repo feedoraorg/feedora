@@ -799,7 +799,7 @@
 	"settings.readerSize.s": "Pequeno",
 	"settings.readerSize.m": "Médio",
 	"settings.readerSize.l": "Grande",
-	"settings.thisDevice": "Neste dispositivo",
+	"appearance.help": "Guardadas neste dispositivo, exceto Imagens dos artigos.",
 	"settings.density": "Linhas da lista",
 	"settings.densityHelp": "Compacto coloca cada artigo em uma linha.",
 	"settings.density.comfortable": "Confortável",

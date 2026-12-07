@@ -1,7 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { listViewOf } from "../features/list/items";
 import {
-	APPEARANCE_KEY,
 	apiUrl,
 	filterKey,
 	itemAt,
@@ -9,8 +8,9 @@ import {
 	listViewAt,
 	opensSettingsSection,
 	orderKey,
+	parseAppearance,
 	sortKey,
-	storedAppearance,
+	storedAppearanceText,
 	storedOldest,
 	storedTop,
 	storedUnread,
@@ -155,37 +155,35 @@ test("blocked storage means Unread, newest first", () => {
 	expect(storedOldest({ view: "stream" })).toBe(false);
 });
 
-function storing(value: string | null) {
-	vi.stubGlobal("localStorage", {
-		getItem: (key: string) => (key === APPEARANCE_KEY ? value : null),
+test("reads the appearance this device keeps", () => {
+	expect(parseAppearance('{"theme":"dark","reader_size":"l"}')).toEqual({
+		theme: "dark",
+		reader_size: "l",
 	});
-}
-
-test("reads the appearance this device last saw", () => {
-	storing('{"theme":"dark","reader_size":"l"}');
-	expect(storedAppearance()).toEqual({ theme: "dark", reader_size: "l" });
 });
 
-test("ignores a missing, invalid or blocked stored appearance", () => {
-	for (const value of [
-		null,
-		"",
-		"not json",
-		"[]",
-		'"dark"',
-		'{"theme":"sepia","reader_size":"m"}',
-		'{"theme":"dark","reader_size":"xl"}',
-		'{"theme":"dark"}',
-	]) {
-		storing(value);
-		expect(storedAppearance(), String(value)).toBeNull();
+test("takes the default of each missing or invalid appearance value", () => {
+	const defaults = { theme: "system", reader_size: "m" };
+	for (const value of [null, "", "not json", "[]", '"dark"', "{}"]) {
+		expect(parseAppearance(value), String(value)).toEqual(defaults);
 	}
+	expect(parseAppearance('{"theme":"sepia","reader_size":"l"}')).toEqual({
+		theme: "system",
+		reader_size: "l",
+	});
+	expect(parseAppearance('{"theme":"dark","reader_size":"xl"}')).toEqual({
+		theme: "dark",
+		reader_size: "m",
+	});
+});
+
+test("a blocked storage keeps no appearance", () => {
 	vi.stubGlobal("localStorage", {
 		getItem: () => {
 			throw new DOMException("blocked", "SecurityError");
 		},
 	});
-	expect(storedAppearance()).toBeNull();
+	expect(storedAppearanceText()).toBeNull();
 });
 
 test("nothing was started outside the browser", () => {

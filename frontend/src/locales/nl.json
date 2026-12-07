@@ -799,7 +799,7 @@
 	"settings.readerSize.s": "Klein",
 	"settings.readerSize.m": "Middel",
 	"settings.readerSize.l": "Groot",
-	"settings.thisDevice": "Op dit apparaat",
+	"appearance.help": "Bewaard op dit apparaat, behalve Artikelafbeeldingen.",
 	"settings.density": "Lijstregels",
 	"settings.densityHelp": "Compact zet elk artikel op één regel.",
 	"settings.density.comfortable": "Ruim",

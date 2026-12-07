@@ -2,7 +2,7 @@
 `/api/settings` routes of the Settings page.
 
 A setting is instance-wide (a NULL `user_id`), such as the fetch interval, or
-the signed-in user's own, such as the theme. A key without a row has its
+the signed-in user's own, such as the interface language. A key without a row has its
 default, so only changed values are stored. Every read takes the stored value,
 so a change applies at once, without a restart.
 """
@@ -45,9 +45,6 @@ AudioKeepDays = Literal[0, 7, 30, 91, 365]
 # The most automatic summaries in any 24 hours (ai/auto_summaries.py), 0 for
 # no limit.
 AutoSummariesPerDay = Literal[0, 5, 10, 25, 50, 100]
-Theme = Literal["system", "light", "dark"]
-# The reader's three text sizes.
-ReaderSize = Literal["s", "m", "l"]
 # A language with an interface catalog: the AI output language's tags
 # (ai/language.py names them).
 CatalogLanguage = Literal[
@@ -165,9 +162,8 @@ class Settings(BaseModel):
     # The app time zone unless TZ is set (`app_time_zone`); null: UTC. Account
     # setup stores the browser's.
     time_zone: TimeZone | None = None
-    # The signed-in user's.
-    theme: Theme = "system"
-    reader_size: ReaderSize = "m"
+    # The signed-in user's. The theme and reader size are each device's own
+    # (the client's app/boot.ts).
     # Reading time and AI actions teach the ranking; off, only 👍/👎 do.
     use_reading_activity: bool = True
     # The formatting locale's parts; "auto" is resolved on each device.
@@ -216,8 +212,6 @@ class SettingsChange(BaseModel):
     automatic_summaries: bool | None = None
     automatic_summaries_per_day: AutoSummariesPerDay | None = None
     time_zone: TimeZone | None = None
-    theme: Theme | None = None
-    reader_size: ReaderSize | None = None
     use_reading_activity: bool | None = None
     interface_language: InterfaceLanguage | None = None
     region: Region | None = None
