@@ -22,8 +22,8 @@ The story said just before these: ${heading}
 
 ## greeting
 
-First write part 0: a short greeting that says this digest has ${stories}
-stories in all, and nothing about which ones come first.
+First write part 0: a short greeting that welcomes the listener and says
+this digest has ${stories} stories in all.
 
 ## more
 
@@ -36,8 +36,8 @@ Last, end with one short sign-off line, ending with "[end]".
 
 ## hook
 
-First write part 0: one sentence on why the theme “${name}” matters, as this
-part of the podcast opens on it.
+First write part 0: the opening sentence of this part of the podcast, on
+why the theme “${name}” matters.
 
 ## takeaway
 
@@ -65,10 +65,10 @@ more stories, on other subjects, close the podcast.
 ## framing
 
 First write part 0: a short opening that greets the listener and frames
-this deep dive on one subject: what it is about, the span its ${stories}
-stories cover, from ${first} to ${last}, and where it stands now, from the
-newest of them. Its stories follow in date order, oldest first: tell them as
-how the subject got where it is, and say where sources disagree.
+this deep dive on one subject: what it is about, and the span its ${stories}
+stories cover, from ${first} to ${last}. Say that its stories go from the
+oldest to the newest, as how the subject got where it stands now. Then tell
+them in that order, and say where sources disagree.
 
 ## watch
 

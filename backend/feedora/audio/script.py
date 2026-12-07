@@ -34,6 +34,7 @@ from feedora.ai.tasks import (
     spoken_digest,
     spoken_words,
 )
+from feedora.ai.tasks import first_sentence as tasks_first_sentence
 from feedora.digests.themes import THEMED_STORIES
 
 AUDIO_SECTIONS = 10
@@ -225,6 +226,7 @@ def script_calls(
     themes: dict[int, int] | None = None,
     episode: EpisodePlan = WHOLE,
     dates: dict[int, str] | None = None,
+    others: int | None = None,
 ) -> ScriptCalls:
     """The calls of a digest's script: its `AUDIO_SECTIONS` best-ranked
     sections, in its own order, in batches of `SCRIPT_SECTION_BATCH`, the
@@ -238,7 +240,8 @@ def script_calls(
     handoff; Other stories' round-up alone; the overview, one call on the
     themes. A deep dive's whole episode (`dates` gives each article's date,
     YYYY-MM-DD) is framed with its span, says its sections in date order and
-    closes on what to watch."""
+    closes on what to watch. `others` counts the digest's stories in Other
+    stories, as stored; without it, its lines in no theme."""
     section_words = SECTION_WORDS[detail]
     themes = themes or {}
     dates = dates or {}
@@ -253,6 +256,7 @@ def script_calls(
             episode,
             section_words,
             stories,
+            others,
             language=language,
             extra_instructions=extra_instructions,
             max_input_tokens=max_input_tokens,
@@ -300,7 +304,7 @@ def script_calls(
         if at not in chosen and (not themed or own(s.item_id))
     )
     roundup = tuple(
-        line for s in unsaid if (line := first_sentence(s.text) or s.heading)
+        line for s in unsaid if (line := first_sentence(s.text, s.heading) or s.heading)
     )
     roundup += tuple(
         brief.text
@@ -365,6 +369,7 @@ def _overview(
     episode: EpisodePlan,
     section_words: int,
     stories: int,
+    others: int | None,
     *,
     language: Language,
     extra_instructions: str,
@@ -386,7 +391,7 @@ def _overview(
     prompt = SCRIPT_OVERVIEW.prompt(
         stories=stories,
         themes=spoken,
-        others=len(titles.get(None, [])),
+        others=len(titles.get(None, [])) if others is None else others,
         language=language,
         extra_instructions=extra_instructions,
         max_input_tokens=max_input_tokens,
@@ -396,15 +401,23 @@ def _overview(
     return ScriptCalls(parts, (), (), section_words, (call,), episode)
 
 
-_SENTENCE = re.compile(r".+?[.!?\u2026\u3002\uff01\uff1f]+(?=\s|$)", re.DOTALL)
+_STOP = re.compile(r"[.!?\u2026\u3002\uff01\uff1f]")
+_UNSPOKEN = re.compile(r"[\W_]+")
 
 
-def first_sentence(text: str) -> str:
-    """The text's first sentence, or its first paragraph when it has no
-    sentence's end."""
-    paragraph = text.strip().split("\n\n", 1)[0].strip()
-    found = _SENTENCE.match(paragraph)
-    return (found[0] if found else paragraph).strip()
+def first_sentence(text: str, heading: str = "") -> str:
+    """An unsaid section's first sentence, read as a brief's is, from its
+    first paragraph that ends a sentence: a line that repeats its heading or
+    ends none (a heading the model wrote again) is passed. Without one, its
+    first paragraph."""
+    paragraphs = [p.strip() for p in text.strip().split("\n\n") if p.strip()]
+    same = _UNSPOKEN.sub("", heading).casefold()
+    for paragraph in paragraphs:
+        if same and _UNSPOKEN.sub("", paragraph).casefold() == same:
+            continue
+        if _STOP.search(paragraph):
+            return tasks_first_sentence(" ".join(paragraph.split()))
+    return paragraphs[0] if paragraphs else ""
 
 
 def _batches[T](
@@ -498,13 +511,31 @@ class _Script:
         greeting = said.pop(0, None)
         if not greeting and planned.episode.kind in ("whole", "overview"):
             greeting = planned.parts.opening or None
-        if not planned.closings <= self.closings.keys():
-            # A closing line left unwritten: not as planned, not learned from.
+        missing = planned.closings - self.closings.keys()
+        if missing:
+            # A closing line left unwritten: not as planned, not learned from;
+            # asked once more, then left out.
             self.whole = False
+            self.closings.update(await self._closings(missing))
         text = _joined(planned, greeting, said, self.closings)
         if not text:
             raise ProviderError("ai_bad_response", "The model wrote no script.")
         return Script(text, summed(self.usages), self.whole)
+
+    async def _closings(self, missing: set[str]) -> dict[str, str]:
+        """The closing lines `missing`, from one frame call of their own."""
+        episode, planned = self.planned.episode, self.planned
+        prompt = SCRIPT_FRAME.prompt(
+            greeting=None,
+            more=len(planned.roundup) if "more" in missing else None,
+            sign_off="end" in missing,
+            takeaway="takeaway" in missing,
+            next_name=episode.next_name if "next" in missing else None,
+            watch="watch" in missing,
+            **self.common,
+        )
+        found = closings(await self._ask(SCRIPT_FRAME, prompt.text))
+        return {tag: line for tag, line in found.items() if tag in missing}
 
     async def _ask(self, task: LlmTask, prompt: str) -> str:
         """One call's answer, stopped once it loops, sent once more after a
@@ -650,6 +681,7 @@ def planned_script(
     ranks: dict[int, int] = {}
     themes: dict[int, int] = {}
     dates: dict[int, str] = {}
+    others = 0
     for item_id, rank, theme, date in db.execute(
         # The date an article was published, else first listed.
         "SELECT d.item_id, d.rank, d.theme,"
@@ -662,6 +694,8 @@ def planned_script(
             ranks[item_id] = rank
         if theme is not None:
             themes[item_id] = theme
+        else:
+            others += 1
         if date:
             dates[item_id] = date
     [deep] = db.execute(
@@ -679,6 +713,7 @@ def planned_script(
         themes=themes,
         episode=episode,
         dates=dates,
+        others=others,
     )
 
 

@@ -781,11 +781,16 @@ _ABBREVIATIONS = frozenset(
 )
 """Words a stop doesn't end a sentence after, without their dots."""
 
+SENTENCE_WORDS = 3
+"""The fewest words a sentence ends after with `!` or `?`: one after fewer is
+part of a name ("Godspeed You! Black Emperor", "Jeopardy! champion")."""
+
 
 def first_sentence(text: str) -> str:
     """The text's first sentence: up to where a sentence ends and another
     begins with a capital, a digit or a quote, not after an abbreviation, an
-    initial or a dotted acronym ("Dr. Smith", "J. Doe", "the U.S. Senate")."""
+    initial or a dotted acronym ("Dr. Smith", "J. Doe", "the U.S. Senate"),
+    nor a `!` or `?` before `SENTENCE_WORDS` words."""
     for found in _SENTENCE.finditer(text):
         before = text[: found.start()].rstrip()
         word = before.split()[-1] if before.split() else ""
@@ -795,6 +800,8 @@ def first_sentence(text: str) -> str:
             or (len(bare) == 1 and bare.isalpha())
             or "." in bare
         ):
+            continue
+        if before.endswith(("!", "?")) and spoken_words(before) < SENTENCE_WORDS:
             continue
         return before.strip()
     return text.strip()
@@ -873,6 +880,8 @@ _ANY_TAG = regex.compile(
     rf"(?<={_STOPS}){_SPACE}*{_TAG_BODY}{_STOPS}*|{_SPACE}*{_TAG_BODY}",
     regex.IGNORECASE,
 )
+# A comma, semicolon or colon a removed tag left before a stop: "football,."
+_STRAY_MARK = regex.compile(rf"[,;:\u3001\uff0c\uff1b\uff1a]+(?={_STOPS})")
 _RUN_ON = regex.compile(rf"({_TAG_BODY}{_STOPS}*){_SPACE}+(?=\S)", regex.IGNORECASE)
 
 
@@ -914,7 +923,7 @@ def spoken(text: str) -> str:
     paragraph."""
     lines = []
     for line in plain(text).split("\n"):
-        line = _GAP.sub(" ", _ANY_TAG.sub("", line)).strip()
+        line = _GAP.sub(" ", _STRAY_MARK.sub("", _ANY_TAG.sub("", line))).strip()
         if line.startswith("```") or (line.startswith("[") and line.endswith("]")):
             continue
         if _SPOKEN_TEXT.search(line):

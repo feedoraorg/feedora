@@ -63,6 +63,13 @@ def test_spoken_text_has_no_marks_tags_fences_or_bracketed_lines():
     assert spoken(text) == "Gras et ici.\n\nFin"
 
 
+def test_a_removed_tag_leaves_no_comma_before_a_stop():
+    assert spoken("Sept autres sujets du football, [more].") == (
+        "Sept autres sujets du football."
+    )
+    assert closings("Sept autres sujets, [more].") == {"more": "Sept autres sujets."}
+
+
 @pytest.mark.parametrize(
     ("detail", "sections", "words"),
     [
@@ -102,6 +109,7 @@ def _calls(
     themes=None,
     episode=WHOLE,
     dates=None,
+    others=None,
 ):
     return script_calls(
         parts,
@@ -114,6 +122,7 @@ def _calls(
         themes=themes,
         episode=episode,
         dates=dates,
+        others=others,
     )
 
 
@@ -145,14 +154,22 @@ def test_a_story_may_follow_on_from_one_before_it_never_after():
     ("text", "first"),
     [
         ("Votée mardi. Le Sénat suit.", "Votée mardi."),
-        ("Pas de fin\n\nAutre paragraphe.", "Pas de fin"),
-        ("Le v1.2 sort. Puis…", "Le v1.2 sort."),
-        ("决定了。下一步。", "决定了。下一步。"),
+        ("Le v1.2 sort enfin. Puis…", "Le v1.2 sort enfin."),
+        (
+            "Indiana secured the No. 1 seed. Ohio fell.",
+            "Indiana secured the No. 1 seed.",
+        ),
+        ("决定了。下一步。", "决定了。"),
+        # A first paragraph that ends no sentence, or repeats the heading, is
+        # passed: a heading the model wrote again.
+        ("Pas de fin\n\nAutre paragraphe ici.", "Autre paragraphe ici."),
+        ("La loi votée.\n\nVotée mardi soir. Puis…", "Votée mardi soir."),
+        ("Pas de fin du tout", "Pas de fin du tout"),
         ("", ""),
     ],
 )
 def test_an_unsaid_section_is_rounded_up_in_its_first_sentence(text, first):
-    assert first_sentence(text) == first
+    assert first_sentence(text, "La loi votée") == first
 
 
 def test_a_digest_without_sections_has_one_frame_call():
@@ -276,6 +293,8 @@ def test_the_script_prompts_quote_no_words_for_the_model_to_copy():
 def test_the_greeting_is_told_the_story_count_only():
     text = _calls(_parts(12, 177)).calls[0].prompt.text
     assert "189 stories in all" in text and "starting with" not in text
+    # Asked what to say only: a line asked to leave something out said it.
+    assert "nothing about" not in text
 
 
 def test_closing_lines_are_found_by_their_tags():
@@ -414,6 +433,12 @@ def test_the_overview_is_one_call_on_the_themes():
     assert calls.roundup == ()
 
 
+def test_the_overview_counts_the_stories_stored_in_no_theme():
+    # The digest's own count, not its lines without a theme.
+    calls = _calls(_parts(6, 4), themes=THEMES, episode=_episode("overview"), others=3)
+    assert "part 3: one line saying that 3" in calls.calls[0].prompt.text
+
+
 def test_the_overview_script_is_its_greeting_then_its_lines():
     calls = _calls(_parts(6, 4), themes=THEMES, episode=_episode("overview"))
     said = {2: "Puis le climat.", 1: "D'abord le budget.", 3: "Et le reste."}
@@ -449,7 +474,9 @@ def test_a_deep_dive_is_framed_told_oldest_first_and_closes_on_what_to_watch():
     assert "frames this deep dive" in text
     assert "from 2026-10-02 to 2026-12-01" in text
     assert '"[watch]"' in text and '"[end]"' in text
-    assert "greeting that says" not in text
+    assert "stories in all" not in text
+    # Its order said as it is told, never newest first.
+    assert "go from the oldest to the newest" in text and "from the newest" not in text
     assert calls.closings == {"more", "watch", "end"}
     closing = {"more": "En bref.", "watch": "À suivre.", "end": "Fin."}
     parts = _joined(calls, "Le sujet.", {}, closing).split("\n\n")

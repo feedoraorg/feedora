@@ -145,9 +145,11 @@ def test_an_audio_digest_is_scripted_spoken_in_segments_and_served(app, run, asg
     assert (whole.status, whole.body) == (200, join([MP3, MP3]))
     assert whole.headers["content-type"] == "audio/mpeg"
     assert (part.status, part.body) == (206, whole.body[:100])
-    # One script call, then a speech row per segment, counting characters.
+    # One script call, its missing sign-off asked once more, then a speech
+    # row per segment, counting characters.
     assert rows == [
         ("audio_sections", rows[0][1]),
+        ("audio_frame", rows[1][1]),
         ("speech", 3_599),
         ("speech", 599),
     ]
@@ -189,7 +191,7 @@ def test_cancel_stops_after_the_current_call_and_keeps_only_the_script(
     # The script is kept for the next start; no partial file.
     assert (row, file) == ((SCRIPT, None), False)
     # What was spent is in the usage.
-    assert [task for task, _ in rows] == ["audio_sections", "speech"]
+    assert [task for task, _ in rows] == ["audio_sections", "audio_frame", "speech"]
 
 
 def test_the_cancel_route_marks_a_job_being_made(app, run, asgi_get):
@@ -847,6 +849,48 @@ def test_an_answer_without_its_closing_lines_is_not_learned_from(app, run, asgi_
         "Phrase 103.",
     ]
     assert ratios == (0,)
+
+
+def test_closing_lines_left_unwritten_are_asked_once_more(app, run, asgi_get):
+    asked = []
+
+    def provider(request):
+        if request.url.path.endswith("/chat/completions"):
+            content = json.loads(request.content)["messages"][0]["content"]
+            if "between which the app reads" in content:
+                asked.append(content)
+                return narrator([])(request)
+            usage = {"prompt_tokens": 500, "completion_tokens": 400}
+            answer = "0: Bonjour, voici le journal.\n\n1: Section 1 dite."
+            return httpx2.Response(
+                200,
+                content=chunks(answer, usage),
+                headers={"Content-Type": "text/event-stream"},
+            )
+        return narrator([])(request)
+
+    async def body(db, headers):
+        set_up(app, provider)
+        digest_id = add_digest(db, text=a_digest(1, 2))
+        await call(
+            app, asgi_get, headers, f"/api/digests/{digest_id}/episodes/1/audio", "POST"
+        )
+        await made(db, digest_id)
+        [script] = db.execute("SELECT script FROM digest_episodes").fetchone()
+        return script
+
+    script = run(body)
+    # One frame call asks for the lead-in and the sign-off, not a greeting.
+    [frame] = asked
+    assert '"[more]"' in frame and '"[end]"' in frame and "part 0" not in frame
+    assert script.split("\n\n") == [
+        "Bonjour, voici le journal.",
+        "Section 1 dite.",
+        "En bref.",
+        "Phrase 101.",
+        "Phrase 102.",
+        "Bonne nuit.",
+    ]
 
 
 def test_a_big_digest_says_its_ten_best_sections_then_a_round_up_of_the_rest(

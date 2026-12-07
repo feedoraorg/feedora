@@ -97,6 +97,16 @@ def test_plain_text_keeps_no_markdown():
         ),
         ("Apple Inc. Reported a loss.", "Apple Inc. Reported a loss."),
         ("No stop at all", "No stop at all"),
+        # A ! or ? after fewer than 3 words is part of a name.
+        (
+            "Godspeed You! Black Emperor headline a festival. Tickets sold out.",
+            "Godspeed You! Black Emperor headline a festival.",
+        ),
+        (
+            "Indiana secured the No. 1 seed. Ohio fell.",
+            "Indiana secured the No. 1 seed.",
+        ),
+        ("Quoi? Le texte passe au Sénat. Puis…", "Quoi? Le texte passe au Sénat."),
     ],
 )
 def test_a_first_sentence_ends_where_another_begins(text, first):
