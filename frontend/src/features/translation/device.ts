@@ -48,6 +48,23 @@ type Browser = {
 /** The least confidence a detected language is taken with. */
 const SURE = 0.5;
 
+/** How long the browser is given to answer a question about its models:
+    a browser can expose the API and never answer (a headless Chromium). A
+    download has no limit: its progress shows, and Stop ends it. */
+export const DEVICE_ANSWER_MS = 5000;
+
+/** `promise`'s answer, rejected when it takes over `DEVICE_ANSWER_MS`. */
+function answered<T>(promise: Promise<T>): Promise<T> {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const late = new Promise<never>((_, reject) => {
+		timer = setTimeout(
+			() => reject(new Error("The browser didn't answer.")),
+			DEVICE_ANSWER_MS,
+		);
+	});
+	return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+}
+
 /** What the device is doing: downloading a language pair's model (`loaded`
     from 0 to 1), then translating. */
 export type DeviceStep =
@@ -157,18 +174,28 @@ async function created(
 		targetLanguage: translatorTag(target),
 	};
 	if (pair.sourceLanguage === pair.targetLanguage) return undefined;
-	const availability = await translators.availability(pair);
+	const availability = await answered(translators.availability(pair));
 	if (availability === "unavailable") return undefined;
-	if (availability !== "available") {
+	const downloads = availability !== "available";
+	if (downloads) {
 		onStep({ step: "downloading", from: source, loaded: 0 });
 	}
-	return translators.create({
+	const made = translators.create({
 		...pair,
 		signal,
 		monitor: (monitor) =>
 			monitor.addEventListener("downloadprogress", ({ loaded }) =>
 				onStep({ step: "downloading", from: source, loaded }),
 			),
+	});
+	if (downloads) return made;
+	return answered(made).catch((error: unknown) => {
+		// One that comes after all is let go.
+		made.then(
+			(late) => late.destroy(),
+			() => {},
+		);
+		throw error;
 	});
 }
 
@@ -178,12 +205,15 @@ async function detected(
 	text: string,
 ): Promise<string | null> {
 	const detectors = browser.LanguageDetector;
-	if (!detectors || (await detectors.availability({})) === "unavailable") {
+	if (
+		!detectors ||
+		(await answered(detectors.availability({}))) === "unavailable"
+	) {
 		return null;
 	}
-	const detector = await detectors.create({});
+	const detector = await answered(detectors.create({}));
 	try {
-		const [best] = await detector.detect(text);
+		const [best] = await answered(detector.detect(text));
 		return best && best.confidence >= SURE && best.detectedLanguage !== "und"
 			? translatorTag(best.detectedLanguage)
 			: null;

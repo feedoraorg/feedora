@@ -1,5 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 import {
+	DEVICE_ANSWER_MS,
 	type DeviceStep,
 	pieces,
 	translateOnDevice,
@@ -199,4 +200,27 @@ test("Stop rejects", async () => {
 	await expect(
 		translating(browser(), "de", stop.signal).made,
 	).rejects.toThrow();
+});
+
+test("a browser that never answers leaves the article to the provider", async () => {
+	vi.useFakeTimers();
+	try {
+		const fetch = serve();
+		const silent = browser();
+		silent.Translator.availability = () => new Promise(() => {});
+		const known = translating(silent).made;
+		await vi.advanceTimersByTimeAsync(DEVICE_ANSWER_MS);
+		expect(await known).toBeNull();
+		expect(fetch).not.toHaveBeenCalled();
+		// Nor its language detector, for an article without a language.
+		serve();
+		const deaf = browser();
+		deaf.LanguageDetector.availability = () => new Promise(() => {});
+		const detecting = translating(deaf, null).made;
+		await vi.advanceTimersByTimeAsync(DEVICE_ANSWER_MS);
+		expect(await detecting).toBeNull();
+		expect(deaf.asked).toEqual([]);
+	} finally {
+		vi.useRealTimers();
+	}
 });
