@@ -13,6 +13,7 @@ import re
 import sqlite3
 import unicodedata
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from enum import StrEnum
 from functools import cache
 from typing import Annotated
@@ -22,8 +23,9 @@ from fastapi import APIRouter, Depends, Query, Request
 from pydantic import AwareDatetime, BaseModel
 
 from feedora.auth.sessions import Session, require_session
-from feedora.core.db import ReadThreads, db_time
+from feedora.core.db import ReadThreads, db_time, transaction
 from feedora.core.problems import Problem
+from feedora.digests.themes import THEMED_STORIES
 from feedora.embeddings.vectors import Vectors
 from feedora.items import semantic
 from feedora.items.extraction import plain_text
@@ -41,6 +43,7 @@ from feedora.items.listing import (
     story_others_of,
 )
 from feedora.items.query import Parsed, Term, fold, parse
+from feedora.items.state import MarkedItems
 from feedora.items.storage import decompress
 
 router = APIRouter()
@@ -148,6 +151,56 @@ async def search(
     return await request.app.state.db.reads.run(
         find_page, session.user_id, query, order, filters, after
     )
+
+
+@router.post("/items/pick-search")
+async def pick_search(
+    request: Request,
+    session: Annotated[Session, Depends(require_session)],
+    q: Annotated[str, Query(max_length=500)],
+    source: Annotated[int | None, Query(ge=1, le=MAX_ID)] = None,
+    topic: Annotated[int | None, Query(ge=1, le=MAX_ID)] = None,
+    starred: bool = False,
+    since: AwareDatetime | None = None,
+    until: AwareDatetime | None = None,
+) -> MarkedItems:
+    """Pick these N: picks the search's results as it shows them, most
+    relevant first, at most `THEMED_STORIES`; one picked before keeps its
+    pick time. Returns the ids it picked, which were not picked before; its
+    Undo is `PUT /api/picks` with Picked as it was."""
+    ids: list[int] = []
+    cursor = None
+    while len(ids) < THEMED_STORIES:
+        page = await search(
+            request,
+            session,
+            q,
+            Order.RELEVANCE,
+            source,
+            topic,
+            starred,
+            since,
+            until,
+            cursor,
+        )
+        ids += [row.id for row in page.items]
+        cursor = page.next_cursor
+        if cursor is None:
+            break
+    at = db_time(datetime.now(UTC))
+    db = request.app.state.db.writer
+    with transaction(db):
+        picked = db.execute(
+            "INSERT INTO item_state (user_id, item_id, picked_at)"
+            # An article deleted meanwhile is left out.
+            " SELECT ?, id, ? FROM items"
+            " WHERE id IN (SELECT value FROM json_each(?))"
+            " ON CONFLICT (user_id, item_id) DO UPDATE"
+            " SET picked_at = excluded.picked_at WHERE picked_at IS NULL"
+            " RETURNING item_id",
+            (session.user_id, at, json.dumps(ids[:THEMED_STORIES])),
+        ).fetchall()
+    return MarkedItems(ids=sorted(item_id for (item_id,) in picked))
 
 
 @dataclass(frozen=True)

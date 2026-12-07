@@ -8,7 +8,7 @@ import json
 import re
 import sqlite3
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal
 
 from feedora import prompts
@@ -145,6 +145,9 @@ class EpisodePlan:
     """The next episode's name, which the episode hands over to."""
     last: bool = True
     """The digest's last episode, which signs off."""
+    deep: bool = False
+    """A deep dive's whole episode: framed, its sections in date order, and
+    closing on what to watch."""
 
 
 WHOLE = EpisodePlan()
@@ -180,11 +183,17 @@ class ScriptCalls:
         asked = {"more"} if self.roundup else set()
         if episode.kind == "theme":
             asked.add("takeaway")
+        if self.deep:
+            asked.add("watch")
         if episode.next_name is not None:
             asked.add("next")
         if episode.last:
             asked.add("end")
         return asked
+
+    @property
+    def deep(self) -> bool:
+        return self.episode.deep and self.episode.kind == "whole"
 
     @property
     def words(self) -> int:
@@ -215,6 +224,7 @@ def script_calls(
     max_input_tokens: int,
     themes: dict[int, int] | None = None,
     episode: EpisodePlan = WHOLE,
+    dates: dict[int, str] | None = None,
 ) -> ScriptCalls:
     """The calls of a digest's script: its `AUDIO_SECTIONS` best-ranked
     sections, in its own order, in batches of `SCRIPT_SECTION_BATCH`, the
@@ -226,9 +236,13 @@ def script_calls(
     gives each article's theme) is told from its own stories: a theme's
     sections best first, with a hook, its round-up, a takeaway and the
     handoff; Other stories' round-up alone; the overview, one call on the
-    themes."""
+    themes. A deep dive's whole episode (`dates` gives each article's date,
+    YYYY-MM-DD) is framed with its span, says its sections in date order and
+    closes on what to watch."""
     section_words = SECTION_WORDS[detail]
     themes = themes or {}
+    dates = dates or {}
+    deep = episode.deep and episode.kind == "whole"
     # Above any rank: a section whose article is gone goes last.
     unranked = THEMED_STORIES + 1
     stories = len(parts.sections) + len(parts.briefs)
@@ -254,7 +268,14 @@ def script_calls(
         return theme == episode.theme
 
     indexes = range(len(parts.sections))
-    if episode.kind == "whole":
+    if deep:
+        # Oldest first: how the subject got where it stands.
+        def dated(at: int) -> tuple[str, int]:
+            item_id = parts.sections[at].item_id
+            return (dates.get(item_id, "~") if item_id is not None else "~"), at
+
+        top = sorted(sorted(indexes, key=rank)[:AUDIO_SECTIONS], key=dated)
+    elif episode.kind == "whole":
         top = sorted(sorted(indexes, key=rank)[:AUDIO_SECTIONS])
     elif episode.kind == "theme":
         # The theme's best story first, then the others by rank.
@@ -292,6 +313,8 @@ def script_calls(
     if episode.kind == "theme" and episode.theme is not None:
         hook = episode.themes[episode.theme - 1]
     more = len(roundup) or None
+    known = sorted(dates.values())
+    span = (known[0], known[-1]) if deep and known else None
 
     def section_prompt(chunk: Sequence[SpokenSection]) -> Prompt:
         first = chunk[0].number
@@ -306,6 +329,8 @@ def script_calls(
             sign_off=last and episode.last,
             takeaway=last and episode.kind == "theme",
             next_name=episode.next_name if last else None,
+            span=span if first == 1 else None,
+            watch=last and deep,
             words=section_words,
             language=language,
             extra_instructions=extra_instructions,
@@ -324,6 +349,8 @@ def script_calls(
             sign_off=episode.last,
             takeaway=episode.kind == "theme",
             next_name=episode.next_name,
+            span=span,
+            watch=deep,
             language=language,
             extra_instructions=extra_instructions,
             max_input_tokens=max_input_tokens,
@@ -569,6 +596,7 @@ def _joined(
         *sections,
         *roundup,
         closing.get("takeaway"),
+        closing.get("watch"),
         closing.get("next"),
         closing.get("end"),
     ]
@@ -621,14 +649,25 @@ def planned_script(
             sites.setdefault(item_id, name)
     ranks: dict[int, int] = {}
     themes: dict[int, int] = {}
-    for item_id, rank, theme in db.execute(
-        "SELECT item_id, rank, theme FROM digest_items WHERE digest_id = ?",
+    dates: dict[int, str] = {}
+    for item_id, rank, theme, date in db.execute(
+        # The date an article was published, else first listed.
+        "SELECT d.item_id, d.rank, d.theme,"
+        " substr(coalesce(i.published_at, i.listed_at), 1, 10)"
+        " FROM digest_items d JOIN items i ON i.id = d.item_id"
+        " WHERE d.digest_id = ?",
         (digest_id,),
     ):
         if rank is not None:
             ranks[item_id] = rank
         if theme is not None:
             themes[item_id] = theme
+        if date:
+            dates[item_id] = date
+    [deep] = db.execute(
+        "SELECT deep FROM digests WHERE id = ?", (digest_id,)
+    ).fetchone() or (0,)
+    episode = replace(episode_plan(db, digest_id, number), deep=bool(deep))
     return script_calls(
         parts,
         sites,
@@ -638,7 +677,8 @@ def planned_script(
         extra_instructions=setting.extra_instructions,
         max_input_tokens=setting.max_input_tokens,
         themes=themes,
-        episode=episode_plan(db, digest_id, number),
+        episode=episode,
+        dates=dates,
     )
 
 

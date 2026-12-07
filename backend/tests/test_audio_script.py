@@ -101,6 +101,7 @@ def _calls(
     ranks=None,
     themes=None,
     episode=WHOLE,
+    dates=None,
 ):
     return script_calls(
         parts,
@@ -112,6 +113,7 @@ def _calls(
         max_input_tokens=max_input_tokens,
         themes=themes,
         episode=episode,
+        dates=dates,
     )
 
 
@@ -432,3 +434,29 @@ def test_a_theme_episode_closes_with_its_takeaway_then_the_handoff():
     parts = _joined(calls, "Pourquoi.", {}, closing).split("\n\n")
     assert parts[0] == "Pourquoi."
     assert parts[-4:] == ["En bref.", "Brève 0.", "Bref.", "Au climat."]
+
+
+def test_a_deep_dive_is_framed_told_oldest_first_and_closes_on_what_to_watch():
+    dates = {0: "2026-11-20", 1: "2026-10-02", 2: "2026-11-30", 1000: "2026-12-01"}
+    calls = _calls(
+        _parts(3, 1),
+        episode=EpisodePlan(deep=True),
+        dates=dates,
+    )
+    assert [s.heading for s in calls.sections] == ["S1", "S0", "S2"]
+    [call] = calls.calls
+    text = call.prompt.text
+    assert "frames this deep dive" in text
+    assert "from 2026-10-02 to 2026-12-01" in text
+    assert '"[watch]"' in text and '"[end]"' in text
+    assert "greeting that says" not in text
+    assert calls.closings == {"more", "watch", "end"}
+    closing = {"more": "En bref.", "watch": "À suivre.", "end": "Fin."}
+    parts = _joined(calls, "Le sujet.", {}, closing).split("\n\n")
+    assert parts[-3:] == ["Brève 0.", "À suivre.", "Fin."]
+
+
+def test_a_digest_that_is_not_a_deep_dive_keeps_its_order_and_greeting():
+    calls = _calls(_parts(3, 0), dates={0: "2026-11-20", 1: "2026-10-02"})
+    assert [s.heading for s in calls.sections] == ["S0", "S1", "S2"]
+    assert "[watch]" not in calls.calls[0].prompt.text

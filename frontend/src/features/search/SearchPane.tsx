@@ -137,6 +137,14 @@ export function SearchPane({
 					<SearchActions
 						q={q}
 						source={sources?.find((s) => s.id === filters.source) ?? null}
+						query={searchQuery(q, filters, started.at)}
+						found={
+							results.data?.pages.reduce(
+								(n, page) => n + page.items.length,
+								0,
+							) ?? 0
+						}
+						more={results.hasNextPage}
 					/>
 				</>,
 			)}

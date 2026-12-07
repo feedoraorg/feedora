@@ -686,6 +686,7 @@ def narrator(seen, skip=(), cost=None, pasted=()):
     def closing(content):
         lines = ["En bref. [more]"] if '"[more]"' in content else []
         lines += ["Au fond. [takeaway]"] if '"[takeaway]"' in content else []
+        lines += ["À suivre. [watch]"] if '"[watch]"' in content else []
         lines += ["Passons. [next]"] if '"[next]"' in content else []
         return lines + (["Bonne nuit. [end]"] if '"[end]"' in content else [])
 
@@ -1108,3 +1109,52 @@ def test_cancel_takes_a_queued_episode_out_of_the_queue(app, run, asgi_get):
         ).fetchall()
 
     assert run(body) == [(1, "queued"), (2, "queued"), (3, "cancelled"), (4, "queued")]
+
+
+def test_a_deep_dive_is_told_oldest_first_and_closes_on_what_to_watch(
+    app, run, asgi_get
+):
+    sent = []
+
+    def provider(request):
+        if request.url.path.endswith("/chat/completions"):
+            sent.append(json.loads(request.content)["messages"][0]["content"])
+        return narrator([])(request)
+
+    async def body(db, headers):
+        source = add_source(db, "Le Monde")
+        published = ["2026-11-20T08:00:00+00:00", "2026-10-02T08:00:00+00:00"]
+        ids = [
+            add_item(db, source, n, published=datetime.fromisoformat(at))
+            for n, at in enumerate(published, 1)
+        ]
+        text = a_digest(2, 0)
+        for n, item_id in enumerate(ids, 1):
+            text = text.replace(f"feedora:item/{n})", f"feedora:item/{item_id} )")
+        set_up(app, provider)
+        digest_id = add_digest(db, text=text.replace(" )", ")"))
+        with transaction(db):
+            db.execute("UPDATE digests SET deep = 1 WHERE id = ?", (digest_id,))
+            db.executemany(
+                "INSERT INTO digest_items (digest_id, item_id, position, rank)"
+                " VALUES (?, ?, ?, ?)",
+                [(digest_id, item_id, at, at + 1) for at, item_id in enumerate(ids)],
+            )
+        await call(
+            app, asgi_get, headers, f"/api/digests/{digest_id}/episodes/1/audio", "POST"
+        )
+        await made(db, digest_id)
+        [script] = db.execute("SELECT script FROM digest_episodes").fetchone()
+        return script
+
+    script = run(body)
+    assert "from 2026-10-02 to 2026-11-20" in sent[0]
+    # Titre 2 is the older story: it comes first.
+    assert sent[0].index("Titre 2") < sent[0].index("Titre 1")
+    assert script.split("\n\n") == [
+        "Bonjour, voici le journal.",
+        "Section 1 dite.",
+        "Section 2 dite.",
+        "À suivre.",
+        "Bonne nuit.",
+    ]

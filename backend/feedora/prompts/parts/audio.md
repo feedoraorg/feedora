@@ -4,7 +4,8 @@
 `previous` the line before its stories that names the heading said just
 before them. `greeting` asks for the greeting as part 0, or `hook` for a
 theme's opening sentence, `more` for the line that leads into the round-up
-the app reads after the parts, `takeaway` for a theme's last word, `next` for
+the app reads after the parts, `takeaway` for a theme's last word, `framing` for a deep dive's part 0
+and `watch` for its line on what to watch, `next` for
 the handoff to the next episode and `sign_off` for the last line, in
 `audio_sections.md` and `audio_frame.md`; `greeting` also in
 `audio_overview.md`, with `theme`, a theme's name line in its data, and
@@ -60,3 +61,16 @@ Name: ${name}
 
 After the last theme's line, write part ${number}: one line saying that ${stories}
 more stories, on other subjects, close the podcast.
+
+## framing
+
+First write part 0: a short opening that greets the listener and frames
+this deep dive on one subject: what it is about, the span its ${stories}
+stories cover, from ${first} to ${last}, and where it stands now, from the
+newest of them. Its stories follow in date order, oldest first: tell them as
+how the subject got where it is, and say where sources disagree.
+
+## watch
+
+Then write one sentence on what the stories say to watch next, ending with
+"[watch]".

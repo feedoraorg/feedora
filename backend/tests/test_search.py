@@ -335,3 +335,35 @@ def test_accents_written_as_separate_marks_still_match():
     assert [s.text for s in snippet("Mon résumé est prêt.", parsed) if s.match] == [
         "prêt"
     ]
+
+
+def test_pick_these_n_picks_the_best_200_results_and_keeps_earlier_picks(
+    run, app, asgi_get
+):
+    async def body(db, headers):
+        source = add_source(db)
+        items = [add_item(db, source, n, title=f"Kernel {n}") for n in range(1, 211)]
+        other = add_item(db, source, 300, title="Gardening")
+        hidden = add_item(db, source, 301, title="Kernel hidden")
+        hide(db, hidden)
+        db.execute(
+            "INSERT INTO item_state (user_id, item_id, picked_at)"
+            " VALUES (1, ?, '2026-01-01 00:00:00')",
+            (items[0],),
+        )
+        reply = await asgi_get(
+            app, "/api/items/pick-search?q=kernel", headers, method="POST"
+        )
+        picks = db.execute(
+            "SELECT item_id, picked_at FROM item_state WHERE picked_at IS NOT NULL"
+        ).fetchall()
+        found = await all_in_one(db, "relevance")
+        best = [item for item in found if item != hidden][:200]
+        return json.loads(reply.body), dict(picks), best, other, items
+
+    picked, picks, best, other, items = run(body)
+    assert picks.keys() == {*best, items[0]}
+    assert other not in picks
+    # One picked before keeps its time and isn't counted as picked now.
+    assert picks[items[0]] == "2026-01-01 00:00:00"
+    assert picked["ids"] == sorted(set(best) - {items[0]})

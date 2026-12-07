@@ -860,10 +860,10 @@ class SpokenSection:
     site: str | None
 
 
-CLOSINGS = ("more", "takeaway", "next", "end")
+CLOSINGS = ("more", "takeaway", "watch", "next", "end")
 """The closing lines a script call may answer after its parts, each tagged
-with its name: the round-up's lead-in, a theme's takeaway, the handoff to the
-next episode, then the sign-off."""
+with its name: the round-up's lead-in, a theme's takeaway, a deep dive's
+line on what to watch, the handoff to the next episode, then the sign-off."""
 
 _TAG_BODY = rf"\[\s*({'|'.join(CLOSINGS)}|\d{{1,4}}(?:\s*,\s*\d{{1,4}})*)\s*\]"
 _STOPS = r"[.!?\u2026\u3002\uff01\uff1f]"
@@ -961,6 +961,8 @@ class _ScriptSections:
         hook: str | None = None,
         takeaway: bool = False,
         next_name: str | None = None,
+        span: tuple[str, str] | None = None,
+        watch: bool = False,
     ) -> Prompt:
         """The sections to say, each about `words` words; with `greeting`, the
         digest's count of stories, part 0 greets the listener too, or with
@@ -975,14 +977,14 @@ class _ScriptSections:
             "language": language.described(),
             "extra_instructions": extra_instructions,
             "words": str(words),
-            "greeting": _part_zero(greeting, hook),
+            "greeting": _part_zero(greeting, hook, span),
             "previous": ""
             if previous is None
             else prompts.part(
                 "audio", "previous", heading=unlinked(_data(_one_line(previous)))
             )
             + "\n",
-            "closing": _closing(more, sign_off, takeaway, next_name),
+            "closing": _closing(more, sign_off, takeaway, next_name, watch),
         }
         empty = prompts.render(self.template, stories="", **variables)
         blocks = "".join(map(_spoken_block, sections))
@@ -1030,13 +1032,15 @@ class _ScriptFrame:
         hook: str | None = None,
         takeaway: bool = False,
         next_name: str | None = None,
+        span: tuple[str, str] | None = None,
+        watch: bool = False,
     ) -> Prompt:
         text = prompts.render(
             self.template,
             language=language.described(),
             extra_instructions=extra_instructions,
-            greeting=_part_zero(greeting, hook),
-            closing=_closing(more, sign_off, takeaway, next_name),
+            greeting=_part_zero(greeting, hook, span),
+            closing=_closing(more, sign_off, takeaway, next_name, watch),
         )
         if estimate_tokens(text) > _room(self, max_input_tokens, ""):
             raise LimitTooSmall("prompt")
@@ -1137,9 +1141,20 @@ class _ScriptOverview:
         return SCRIPT_SECTIONS.answers(output, asked)
 
 
-def _part_zero(stories: int | None, hook: str | None) -> str:
-    """Part 0: the greeting, told the digest's count of stories, or a theme's
-    hook, told its name; nothing for neither."""
+def _part_zero(
+    stories: int | None, hook: str | None, span: tuple[str, str] | None = None
+) -> str:
+    """Part 0: the greeting, told the digest's count of stories, a deep
+    dive's framing, told also the span of its stories' dates, or a theme's
+    hook, told its name; nothing for none."""
+    if span is not None and stories is not None:
+        first, last = span
+        return (
+            prompts.part(
+                "audio", "framing", stories=str(stories), first=first, last=last
+            )
+            + " "
+        )
     if hook is not None:
         name = unlinked(_data(_one_line(hook)))
         return prompts.part("audio", "hook", name=name) + " "
@@ -1153,12 +1168,15 @@ def _closing(
     sign_off: bool,
     takeaway: bool = False,
     next_name: str | None = None,
+    watch: bool = False,
 ) -> str:
     lines = []
     if more:
         lines.append(prompts.part("audio", "more", stories=str(more)))
     if takeaway:
         lines.append(prompts.part("audio", "takeaway"))
+    if watch:
+        lines.append(prompts.part("audio", "watch"))
     if next_name is not None:
         name = unlinked(_data(_one_line(next_name)))
         lines.append(prompts.part("audio", "next", name=name))

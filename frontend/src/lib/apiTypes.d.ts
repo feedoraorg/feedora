@@ -1382,6 +1382,21 @@ export interface paths {
 			response: SearchPage;
 		};
 	};
+	"/api/items/pick-search": {
+		post: {
+			path: never;
+			query: {
+				q: string;
+				source?: number | null;
+				topic?: number | null;
+				starred?: boolean;
+				since?: string | null;
+				until?: string | null;
+			};
+			body: never;
+			response: MarkedItems;
+		};
+	};
 	"/api/saved-searches": {
 		get: {
 			path: never;
