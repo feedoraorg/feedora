@@ -84,3 +84,15 @@ def test_without_vectors_or_topics_nothing_is_grouped():
     found = group([1, 2, 3], {}, {}, CENTER)
     assert found.themes == () and found.other == (1, 2, 3)
     assert not found.themed and not found.deep
+
+
+def test_neighbouring_subjects_at_a_cosine_under_0_4_stay_apart():
+    # Two subjects sharing a part (football: the NFL, college football),
+    # their stories' cosines across them 0.36: two themes, not one.
+    shared = 0.6
+    vectors = {
+        n: np.sqrt(1 - shared**2) * axis(0 if n < 4 else 1) + shared * axis(2)
+        for n in range(1, 7)
+    }
+    found = group(list(range(1, 7)), {}, vectors, CENTER)
+    assert [theme.stories for theme in found.themes] == [(1, 2, 3), (4, 5, 6)]

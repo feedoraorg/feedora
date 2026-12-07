@@ -417,6 +417,7 @@
 	"digests.picked": "Đã chọn ({count})",
 	"digests.articles.other": "{count} bài viết chưa đọc",
 	"digests.covers.other": "Bao gồm {count} tin ({articles})",
+	"digests.themeCount.other": "{count} tin",
 	"digests.coversOf": "Bao gồm {count} trên {total} tin ({articles})",
 	"digests.covered": "{covers}: {split}",
 	"digests.split": "{sections} có mục riêng, {briefs} dạng tin vắn",

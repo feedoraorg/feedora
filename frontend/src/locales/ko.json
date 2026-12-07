@@ -417,6 +417,7 @@
 	"digests.picked": "선택됨({count})",
 	"digests.articles.other": "읽지 않은 기사 {count}개",
 	"digests.covers.other": "소식 {count}개를 다룹니다({articles})",
+	"digests.themeCount.other": "소식 {count}개",
 	"digests.coversOf": "소식 {total}개 중 {count}개를 다룹니다({articles})",
 	"digests.covered": "{covers}: {split}",
 	"digests.split": "{sections}는 섹션으로, {briefs}는 간추린 소식으로",

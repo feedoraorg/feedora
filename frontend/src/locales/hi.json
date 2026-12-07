@@ -438,6 +438,8 @@
 	"digests.articles.other": "{count} अपठित लेख",
 	"digests.covers.one": "{count} ख़बर कवर करता है ({articles})",
 	"digests.covers.other": "{count} ख़बरें कवर करता है ({articles})",
+	"digests.themeCount.one": "{count} ख़बर",
+	"digests.themeCount.other": "{count} ख़बरें",
 	"digests.coversOf": "{total} में से {count} ख़बरें कवर करता है ({articles})",
 	"digests.covered": "{covers}: {split}",
 	"digests.split": "{sections} अलग खंड में, {briefs} संक्षेप में",

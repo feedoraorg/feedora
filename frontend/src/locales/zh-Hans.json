@@ -417,6 +417,7 @@
 	"digests.picked": "已选（{count}）",
 	"digests.articles.other": "{count} 篇未读文章",
 	"digests.covers.other": "涵盖 {count} 则报道（{articles}）",
+	"digests.themeCount.other": "{count} 则报道",
 	"digests.coversOf": "涵盖 {total} 则报道中的 {count} 则（{articles}）",
 	"digests.covered": "{covers}：{split}",
 	"digests.split": "{sections} 则单独成节，{briefs} 则为简讯",

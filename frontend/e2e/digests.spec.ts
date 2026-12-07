@@ -868,6 +868,14 @@ test("a themed digest shows each theme's stories under its name, then the rest",
 	await page.goto("/digests/5");
 	const budget = page.getByRole("region", { name: "Budget de l'État" });
 	await expect(budget.getByRole("article")).toHaveCount(1);
+	// Each theme's count of stories beside its name, Other stories' too.
+	await expect(budget.getByText("2 stories", { exact: true })).toBeVisible();
+	await expect(
+		page.getByRole("region", { name: "Climat" }).getByText("1 story"),
+	).toBeVisible();
+	await expect(
+		page.getByRole("region", { name: "Other stories" }).getByText("1 story"),
+	).toBeVisible();
 	await expect(
 		budget.getByRole("link", { name: "Les marchés montent" }),
 	).toBeVisible();

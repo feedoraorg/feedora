@@ -417,6 +417,7 @@
 	"digests.picked": "Dipilih ({count})",
 	"digests.articles.other": "{count} artikel belum dibaca",
 	"digests.covers.other": "Mencakup {count} berita ({articles})",
+	"digests.themeCount.other": "{count} berita",
 	"digests.coversOf": "Mencakup {count} dari {total} berita ({articles})",
 	"digests.covered": "{covers}: {split}",
 	"digests.split": "{sections} dengan bagian sendiri, {briefs} secara singkat",

@@ -438,6 +438,8 @@
 	"digests.articles.other": "{count} artículos sin leer",
 	"digests.covers.one": "Cubre {count} noticia ({articles})",
 	"digests.covers.other": "Cubre {count} noticias ({articles})",
+	"digests.themeCount.one": "{count} noticia",
+	"digests.themeCount.other": "{count} noticias",
 	"digests.coversOf": "Cubre {count} de {total} noticias ({articles})",
 	"digests.covered": "{covers}: {split}",
 	"digests.split": "{sections} con sección propia, {briefs} en breve",

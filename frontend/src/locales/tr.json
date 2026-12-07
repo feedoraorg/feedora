@@ -438,6 +438,8 @@
 	"digests.articles.other": "{count} okunmamış makale",
 	"digests.covers.one": "{count} haberi kapsar ({articles})",
 	"digests.covers.other": "{count} haberi kapsar ({articles})",
+	"digests.themeCount.one": "{count} haber",
+	"digests.themeCount.other": "{count} haber",
 	"digests.coversOf": "{total} haberden {count} tanesini kapsar ({articles})",
 	"digests.covered": "{covers}: {split}",
 	"digests.split": "{sections} kendi bölümüyle, {briefs} kısa kısa",

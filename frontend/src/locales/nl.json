@@ -438,6 +438,8 @@
 	"digests.articles.other": "{count} ongelezen artikelen",
 	"digests.covers.one": "Behandelt {count} verhaal ({articles})",
 	"digests.covers.other": "Behandelt {count} verhalen ({articles})",
+	"digests.themeCount.one": "{count} verhaal",
+	"digests.themeCount.other": "{count} verhalen",
 	"digests.coversOf": "Behandelt {count} van {total} verhalen ({articles})",
 	"digests.covered": "{covers}: {split}",
 	"digests.split": "{sections} met een eigen sectie, {briefs} in het kort",

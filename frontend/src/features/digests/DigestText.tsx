@@ -84,6 +84,7 @@ export function DigestText({
 					<ThemeSection
 						key={group.theme?.number ?? "other"}
 						theme={group.theme}
+						count={group.parts.length + group.headlines.length}
 						onTheme={onTheme}
 					>
 						<Stories
@@ -102,13 +103,16 @@ export function DigestText({
 type Rows = ReadonlyMap<number, ItemRow>;
 type Markdown = (text: string) => React.ReactNode;
 
-/** A theme's name over its stories, with its ⋯; Other stories' without. */
+/** A theme's name and count over its stories, with its ⋯; Other stories'
+    without. */
 function ThemeSection({
 	theme,
+	count,
 	onTheme,
 	children,
 }: {
 	theme: DigestTheme | null;
+	count: number;
 	onTheme?: (theme: DigestTheme, action: ThemeAction) => void;
 	children: React.ReactNode;
 }) {
@@ -120,6 +124,9 @@ function ThemeSection({
 				<h2 id={title} dir="auto">
 					{name}
 				</h2>
+				<span className={styles.themeCount}>
+					{plural("digests.themeCount", count)}
+				</span>
 				{theme && onTheme && (
 					<MenuTrigger>
 						<IconButton

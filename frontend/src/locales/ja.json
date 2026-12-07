@@ -417,6 +417,7 @@
 	"digests.picked": "選択済み（{count}）",
 	"digests.articles.other": "未読記事 {count} 件",
 	"digests.covers.other": "{count} 件の話題を扱います（{articles}）",
+	"digests.themeCount.other": "{count} 件",
 	"digests.coversOf": "{total} 件中 {count} 件の話題を扱います（{articles}）",
 	"digests.covered": "{covers}：{split}",
 	"digests.split": "{sections} は個別のセクション、{briefs} は短信",

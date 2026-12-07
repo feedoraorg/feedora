@@ -438,6 +438,8 @@
 	"digests.articles.other": "{count} unread articles",
 	"digests.covers.one": "Covers {count} story ({articles})",
 	"digests.covers.other": "Covers {count} stories ({articles})",
+	"digests.themeCount.one": "{count} story",
+	"digests.themeCount.other": "{count} stories",
 	"digests.coversOf": "Covers {count} of {total} stories ({articles})",
 	"digests.covered": "{covers}: {split}",
 	"digests.split": "{sections} with a section, {briefs} in brief",

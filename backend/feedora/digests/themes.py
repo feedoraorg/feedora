@@ -17,9 +17,10 @@ THEME_STORIES = 3
 """The fewest stories a theme holds: fewer join another theme or Other
 stories."""
 
-THEME_COSINE = 0.35
+THEME_COSINE = 0.40
 """The average centered cosine two groups need to merge, and a story to join
-a theme."""
+a theme: on 200 real stories, 0.35 merged neighbouring subjects (the NFL and
+college football) and 0.45 split one."""
 
 MOST_THEMES = 8
 """The most themes a digest has, those whose best story ranks best."""
