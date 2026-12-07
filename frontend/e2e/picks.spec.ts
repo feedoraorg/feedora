@@ -353,6 +353,52 @@ test("Pick articles… in From ticks articles, x and j included, and Done return
 	await expect(form).toBeVisible();
 });
 
+test("Pick articles…' search box shows what search finds, ticked as any row", async ({
+	page,
+}) => {
+	const items = await serve(page);
+	const searched: string[] = [];
+	await page.route(
+		(url) => url.pathname === "/api/search",
+		(route) => {
+			const q = new URL(route.request().url()).searchParams.get("q") ?? "";
+			searched.push(q);
+			const found = items.filter((i) => i.title.endsWith(q));
+			return route.fulfill({
+				json: {
+					items: found.map((i) => ({ ...row(i), snippet: [] })),
+					next_cursor: null,
+				},
+			});
+		},
+	);
+	await page.goto("/digests/pick");
+	// The sidebar's box searches the search view; this one, the picking.
+	const box = page
+		.getByRole("main")
+		.getByRole("searchbox", { name: "Search articles" });
+	await expect(page.getByRole("checkbox")).toHaveCount(2);
+	await box.fill("2");
+	// Search's results take the list's place, and its choices step aside.
+	await expect(page.getByRole("checkbox")).toHaveCount(1);
+	await expect(page.getByRole("button", { name: /From/ })).toHaveCount(0);
+	expect(searched).toEqual(["2"]);
+	await page.getByText("Article 2", { exact: true }).click();
+	await expect(page.getByRole("checkbox", { name: "Article 2" })).toBeChecked();
+	await expect.poll(() => items[1].picked).toBe(true);
+	await expectAccessibleInBothSchemes(page, { screenshot: "picking-search" });
+	await box.fill("9");
+	await expect(page.getByText("No articles match.")).toBeVisible();
+	// Cleared, the list is back, the tick kept.
+	await page.getByRole("button", { name: "Clear search" }).click();
+	await expect(page.getByRole("checkbox")).toHaveCount(2);
+	await expect(page.getByRole("button", { name: /From/ })).toBeVisible();
+	await expect(page.getByRole("checkbox", { name: "Article 2" })).toBeChecked();
+	await expect(
+		page.getByRole("button", { name: "Done · 1 picked" }),
+	).toBeVisible();
+});
+
 test("Cancel, Back and Escape in Pick articles… put the picks back as they were", async ({
 	page,
 	isMobile,

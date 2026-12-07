@@ -1,7 +1,5 @@
-import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { ListRoute } from "../../app/router";
-import { api } from "../../lib/api";
 import { t } from "../../lib/i18n";
 import { IconButton } from "../../ui/IconButton";
 import { NewestFirstIcon, TrendingUpIcon } from "../../ui/icons/icons";
@@ -20,9 +18,8 @@ import {
 	isSearchable,
 	NO_FILTERS,
 	type SearchFilters,
-	searchKey,
-	searchQuery,
 } from "./search";
+import { useSearchResults } from "./useSearchResults";
 
 // Built on use, not at load: the interface language's catalog loads after
 // this module (lib/language.ts).
@@ -76,28 +73,7 @@ export function SearchPane({
 			? chosen
 			: { ...chosen, source: null };
 	const canSearch = isSearchable(q);
-	const key = JSON.stringify(searchKey(q, filters));
-	// The date range ends when the search started, so that its pages agree.
-	const [started, setStarted] = useState(() => ({ key, at: Date.now() }));
-	if (started.key !== key) setStarted({ key, at: Date.now() });
-	const results = useInfiniteQuery({
-		queryKey: searchKey(q, filters),
-		queryFn: ({ pageParam, signal }) =>
-			api("get", "/api/search", {
-				signal,
-				query: { ...searchQuery(q, filters, started.at), cursor: pageParam },
-			}),
-		initialPageParam: null as string | null,
-		getNextPageParam: (page) => page.next_cursor,
-		enabled: canSearch,
-		// While typing, the results of the words so far stay until the next.
-		placeholderData: keepPreviousData,
-		// As the lists: rows never move under the user.
-		staleTime: Infinity,
-		gcTime: 0,
-		refetchOnWindowFocus: false,
-		refetchOnReconnect: false,
-	});
+	const { results, key } = useSearchResults(q, filters);
 
 	// Other results start at the top.
 	const shownKey = useRef(key);

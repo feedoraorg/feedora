@@ -15,6 +15,7 @@ import { useShortcut } from "../../lib/shortcuts";
 import { articleTime, timeAgo } from "../../lib/time";
 import { Button } from "../../ui/Button";
 import { Checkbox } from "../../ui/Checkbox";
+import { SearchField } from "../../ui/SearchField";
 import { type OptionGroup, Select } from "../../ui/Select";
 import { showToast } from "../../ui/toasts";
 import { useListChoice } from "../list/filter";
@@ -22,6 +23,8 @@ import { useItems } from "../list/ItemList";
 import { patchItems } from "../list/items";
 import { ListChoices } from "../list/ListPane";
 import { useChangeState } from "../list/state";
+import { isSearchable, MAX_QUERY, NO_FILTERS } from "../search/search";
+import { useSearchResults } from "../search/useSearchResults";
 import { useSourceName, useSources } from "../sources/useSources";
 import { isNetworkError, STATUS_KEY } from "../status/status";
 import { useStatus } from "../status/useStatus";
@@ -37,8 +40,9 @@ export type PickingViewProps = {
 	onCancel: () => void;
 };
 
-/** Pick articles… (product §8): any list, a checkbox on each row; a tick
-    picks the article at once, so ticks stay while the list changes. Cancel,
+/** Pick articles… (product §8): any list, or what a search finds, a checkbox
+    on each row; a tick picks the article at once, so ticks stay while the
+    list changes. Cancel,
     Esc and Back put the picks back as they were when it opened. */
 export function PickingView({
 	header,
@@ -49,7 +53,12 @@ export function PickingView({
 	const [key, setKey] = useState("stream");
 	const view = viewOf(key);
 	const choice = useListChoice(view);
-	const query = useItems(view, choice);
+	const listed = useItems(view, choice);
+	// Words in the box show what search finds instead, most relevant first.
+	const [q, setQ] = useState("");
+	const isSearching = isSearchable(q);
+	const { results } = useSearchResults(q, NO_FILTERS);
+	const query = isSearching ? results : listed;
 	const { data, hasNextPage, isFetching, fetchNextPage } = query;
 	const status = useStatus().data;
 	const picks = status?.picked ?? 0;
@@ -186,37 +195,53 @@ export function PickingView({
 				</>,
 			)}
 			<div ref={pane} className={styles.picking}>
-				<div className={styles.choices}>
-					<Select
-						label={t("digests.from")}
-						groups={[
-							{
-								id: "first",
-								label: "",
-								options: [
-									{ id: "stream", label: streamChoiceLabel(sources.data) },
-									{ id: "today", label: t("view.today") },
-									{ id: "starred", label: t("view.starred") },
-									{ id: "picked", label: t("view.picked") },
-								],
-							},
-							...groups.filter((g) => g.options.length > 0),
-						]}
-						value={key}
-						onChange={(next) => {
-							toTop();
-							setKey(next);
-						}}
-					/>
-					{/* Starred and Picked have no choices, as their lists. */}
-					{!isMarkView(view) && (
-						<div className={styles.listChoices}>
-							<ListChoices view={view} onChange={toTop} />
-						</div>
-					)}
-				</div>
+				<SearchField
+					label={t("search.label")}
+					placeholder={t("search.placeholder")}
+					value={q}
+					maxLength={MAX_QUERY}
+					onChange={(next) => {
+						toTop();
+						setQ(next);
+					}}
+				/>
+				{/* A search looks through every article: the list's choices
+				    wait until the box is cleared. */}
+				{!isSearching && (
+					<div className={styles.choices}>
+						<Select
+							label={t("digests.from")}
+							groups={[
+								{
+									id: "first",
+									label: "",
+									options: [
+										{ id: "stream", label: streamChoiceLabel(sources.data) },
+										{ id: "today", label: t("view.today") },
+										{ id: "starred", label: t("view.starred") },
+										{ id: "picked", label: t("view.picked") },
+									],
+								},
+								...groups.filter((g) => g.options.length > 0),
+							]}
+							value={key}
+							onChange={(next) => {
+								toTop();
+								setKey(next);
+							}}
+						/>
+						{/* Starred and Picked have no choices, as their lists. */}
+						{!isMarkView(view) && (
+							<div className={styles.listChoices}>
+								<ListChoices view={view} onChange={toTop} />
+							</div>
+						)}
+					</div>
+				)}
 				{data && items.length === 0 && !hasNextPage ? (
-					<p className={styles.empty}>{t("list.noArticles")}</p>
+					<p className={styles.empty}>
+						{t(isSearching ? "search.none" : "list.noArticles")}
+					</p>
 				) : (
 					<ol ref={list} className={styles.rows}>
 						{items.map((item) => (
