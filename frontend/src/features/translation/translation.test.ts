@@ -6,6 +6,7 @@ import {
 	offersTranslation,
 	shownTranslation,
 	withPart,
+	writingDirection,
 	writtenSoFar,
 } from "./translation";
 
@@ -72,4 +73,12 @@ test("a run written again replaces the one shown, in order", () => {
 		text: "A",
 		title: "T",
 	});
+});
+
+test("a translation is written in its language's direction", () => {
+	expect(writingDirection("ar")).toBe("rtl");
+	expect(writingDirection("fa-IR")).toBe("rtl");
+	expect(writingDirection("he")).toBe("rtl");
+	expect(writingDirection("fr")).toBe("ltr");
+	expect(writingDirection("zh-Hant")).toBe("ltr");
 });

@@ -46,6 +46,7 @@ import { TranslationLine } from "../translation/TranslationLine";
 import {
 	offersTranslation,
 	shownTranslation,
+	writingDirection,
 	writtenSoFar,
 } from "../translation/translation";
 import { useTranslate } from "../translation/useTranslate";
@@ -379,6 +380,12 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 	const note = textNote(item);
 	const lang = item.lang ?? undefined;
 	const original = query.data ?? item;
+	// A translation, shown or being written, has its language's direction;
+	// the original's is found in its text.
+	const dir =
+		item.lang && item.lang !== original.lang
+			? writingDirection(item.lang)
+			: "auto";
 	const shown =
 		translate.run?.status === "streaming"
 			? null
@@ -446,7 +453,7 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 						tabIndex={-1}
 						className={styles.title}
 						lang={lang}
-						dir="auto"
+						dir={dir}
 					>
 						{item.title}
 					</h2>
@@ -548,6 +555,7 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 						title={item.title}
 						players={location.hostname}
 						lang={lang}
+						dir={dir}
 						listen={listen?.key}
 						listenTitle={listen ? `${listen.key}-title` : undefined}
 					/>
@@ -685,6 +693,7 @@ type ArticleBodyProps = {
 	/** The app's host name, which some platforms' players need. */
 	players: string;
 	lang?: string;
+	dir: "rtl" | "ltr" | "auto";
 	/** Names the text for Listen (features/listen). */
 	listen?: string;
 	/** The id of the title Listen reads first. */
@@ -702,6 +711,7 @@ const ArticleBody = memo(function ArticleBody({
 	title,
 	players,
 	lang,
+	dir,
 	listen,
 	listenTitle,
 }: ArticleBodyProps) {
@@ -854,7 +864,7 @@ const ArticleBody = memo(function ArticleBody({
 				data-listen={html === null ? undefined : listen}
 				data-listen-title={listenTitle}
 				lang={lang}
-				dir="auto"
+				dir={dir}
 				// The renderer escapes raw HTML and keeps only safe link and image
 				// targets (markdown.ts).
 				// biome-ignore lint/security/noDangerouslySetInnerHtml: see above

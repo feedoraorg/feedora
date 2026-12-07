@@ -42,6 +42,9 @@ export function useTranslate(id: number, lang: string | null) {
 	const [asking, setAsking] = useState<SummarySize | null>(null);
 	const [chosen, setChosen] = useState<string | null | undefined>();
 	const [device, setDevice] = useState<DeviceStep | null>(null);
+	// The server is checking what the device wrote, and has the provider
+	// write the runs it couldn't, in place.
+	const [isChecking, setChecking] = useState(false);
 	const onDevice = useRef<AbortController | null>(null);
 	const [isOnDevice] = useDeviceTranslation();
 	const { start: startStream, clear, isStreaming } = stream;
@@ -54,7 +57,8 @@ export function useTranslate(id: number, lang: string | null) {
 			setTarget(next);
 			setAsking(null);
 			setParts([]);
-			const send = (made: DeviceTranslation | null) =>
+			const send = (made: DeviceTranslation | null) => {
+				setChecking(made !== null);
 				startStream(`/api/items/${id}/translation`, {
 					body: {
 						...(next.language && { language: next.language }),
@@ -80,8 +84,12 @@ export function useTranslate(id: number, lang: string | null) {
 						);
 						setChosen(translation.lang);
 					},
-					onEnd: () => setParts([]),
+					onEnd: () => {
+						setParts([]);
+						setChecking(false);
+					},
 				});
+			};
 			if (confirmed || !isOnDevice || !hasDeviceTranslator()) {
 				send(null);
 				return;
@@ -110,6 +118,8 @@ export function useTranslate(id: number, lang: string | null) {
 					live((made) => {
 						onDevice.current = null;
 						setDevice(null);
+						// The provider translates it all: what the device wrote goes.
+						if (!made) setParts([]);
 						send(made);
 					}),
 					() => {},
@@ -139,8 +149,13 @@ export function useTranslate(id: number, lang: string | null) {
 	);
 
 	return {
-		// The device's work shows as the stream's, the runs as they come.
-		run: device ? ({ status: "streaming", text: "" } as const) : stream.run,
+		// The device's work shows as the stream's, the runs as they come;
+		// what the provider writes after it shows once its run is done, in
+		// place of the run as written.
+		run:
+			device || (isChecking && stream.run?.status === "streaming")
+				? ({ status: "streaming", text: "" } as const)
+				: stream.run,
 		device,
 		stopDevice,
 		parts,

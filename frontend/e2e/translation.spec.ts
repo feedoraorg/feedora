@@ -186,6 +186,37 @@ test("Translate to… translates into the language picked, remembered on the dev
 	);
 });
 
+test("a translation into Arabic reads right to left as soon as it shows", async ({
+	page,
+}) => {
+	const arabic = {
+		...TRANSLATION,
+		lang: "ar",
+		title: "Mistral",
+		text: "Mistral يوفر الطاقة.\n\n```\nsleep()\n```\n\nبرنامج تشغيل جديد.",
+	};
+	await serve(page, ITEM, stream(arabic));
+	await page.goto("/item/1");
+	const article = reader(page);
+	const title = article.getByRole("heading", { level: 2 });
+	// The original finds its direction in its text.
+	await expect(title).toHaveAttribute("dir", "auto");
+	await menu(page, "Translate to…");
+	const dialog = page.getByRole("dialog", { name: "Translate to…" });
+	await dialog.getByRole("button", { name: /Language/ }).click();
+	await page.getByRole("option", { name: "Arabic" }).click();
+	await dialog.getByRole("button", { name: "Translate" }).click();
+	// Its title starts with a Latin name: the language sets the direction.
+	await expect(title).toHaveText("Mistral");
+	await expect(title).toHaveAttribute("dir", "rtl");
+	await expect(title).toHaveCSS("direction", "rtl");
+	const body = article.locator("[lang=ar]").last();
+	await expect(body).toContainText("برنامج تشغيل جديد.");
+	await expect(body).toHaveCSS("direction", "rtl");
+	await article.getByRole("button", { name: "Show original" }).click();
+	await expect(title).toHaveAttribute("dir", "auto");
+});
+
 test("Translate to… never starts on the article's own language", async ({
 	page,
 }) => {
@@ -396,6 +427,7 @@ test("Translate on this device downloads the pair, then the server stores what t
 	);
 	const title = article.getByRole("heading", { level: 2 });
 	await expect(title).toHaveText(TRANSLATION.title);
+	await expect(article.getByText(/Translating to/)).toHaveCount(0);
 	expect(bodies).toEqual([
 		{
 			device: {

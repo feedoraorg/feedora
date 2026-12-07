@@ -2,7 +2,8 @@ import { afterEach, expect, test, vi } from "vitest";
 import {
 	DEVICE_ANSWER_MS,
 	type DeviceStep,
-	pieces,
+	LINE_ANSWER_MS,
+	linked,
 	translateOnDevice,
 	translatorTag,
 } from "./device";
@@ -114,17 +115,7 @@ test("the translator takes primary tags, and Traditional Chinese", () => {
 	expect(translatorTag("zh-TW")).toBe("zh-Hant");
 });
 
-test("a run's blocks and blank lines join back into it", () => {
-	const run = "One.\n\n  Two.\n \n\nThree.";
-	expect(pieces(run).join("")).toBe(run);
-	expect(pieces(run).filter((piece) => piece.trim())).toEqual([
-		"One.",
-		"  Two.",
-		"Three.",
-	]);
-});
-
-test("each translated run is translated block by block, kept runs not", async () => {
+test("each translated run is translated line by line, kept runs not", async () => {
 	const fetch = serve();
 	const fake = browser();
 	const { made, steps, parts } = translating(fake);
@@ -223,4 +214,153 @@ test("a browser that never answers leaves the article to the provider", async ()
 	} finally {
 		vi.useRealTimers();
 	}
+});
+
+test("each line is translated alone, its list, quote, heading and table marks kept", async () => {
+	serve({
+		title: "Der Titel",
+		text_hash: "abc",
+		runs: [
+			{
+				text: "## Kopf\n\n- eins\n  - zwei\n1. drei\n\n> Zitat\n> weiter\n\n| A | B |\n|---|---|\n| x | y |",
+				translated: true,
+			},
+		],
+	});
+	const fake = browser();
+	const translate = vi.fn(async (input: string) => `fr:${input}`);
+	const create = fake.Translator.create;
+	fake.Translator.create = async (options) => ({
+		...(await create(options)),
+		translate,
+	});
+	const { made } = translating(fake);
+	expect((await made)?.runs).toEqual([
+		"## fr:Kopf\n\n- fr:eins\n  - fr:zwei\n1. fr:drei\n\n> fr:Zitat\n> fr:weiter\n\n| fr:A | fr:B |\n|---|---|\n| fr:x | fr:y |",
+	]);
+	// No input holds a line break, which the browser's translator drops.
+	for (const [input] of translate.mock.calls) expect(input).not.toMatch(/\n/);
+});
+
+test("a line break in an answer joins its line", async () => {
+	serve({
+		title: "T",
+		text_hash: "abc",
+		runs: [{ text: "- eins\n- zwei", translated: true }],
+	});
+	const fake = browser();
+	const create = fake.Translator.create;
+	fake.Translator.create = async (options) => ({
+		...(await create(options)),
+		translate: async (input: string) => `fr:\n${input}\n`,
+	});
+	expect((await translating(fake).made)?.runs).toEqual([
+		"- fr: eins\n- fr: zwei",
+	]);
+});
+
+test("a run the translator fails on goes to the provider, the others stay", async () => {
+	serve();
+	const fake = browser();
+	const create = fake.Translator.create;
+	fake.Translator.create = async (options) => ({
+		...(await create(options)),
+		translate: async (input: string) => {
+			if (input === "Zweiter Absatz." || input === "Der Titel")
+				throw new DOMException("Other generic failures", "UnknownError");
+			return `fr:${input}`;
+		},
+	});
+	const { made, parts } = translating(fake);
+	expect(await made).toEqual({
+		text_hash: "abc",
+		title: "",
+		runs: [null, null, "fr:Ende."],
+	});
+	// Shown as written until the provider's comes, with the original title.
+	expect(parts[0]).toEqual({
+		index: 0,
+		text: "Erster Absatz.\n\nZweiter Absatz.",
+	});
+});
+
+test("a translator that stops answering leaves the rest to the provider", async () => {
+	vi.useFakeTimers();
+	try {
+		serve();
+		const fake = browser();
+		const create = fake.Translator.create;
+		fake.Translator.create = async (options) => ({
+			...(await create(options)),
+			translate: (input: string) => {
+				return input === "Ende."
+					? new Promise<string>(() => {})
+					: Promise.resolve(`fr:${input}`);
+			},
+		});
+		const { made } = translating(fake);
+		await vi.advanceTimersByTimeAsync(LINE_ANSWER_MS);
+		expect(await made).toEqual({
+			text_hash: "abc",
+			title: "fr:Der Titel",
+			runs: ["fr:Erster Absatz.\n\nfr:Zweiter Absatz.", null, null],
+		});
+	} finally {
+		vi.useRealTimers();
+	}
+});
+
+/** Translates as the browser's translator was seen to (Chrome, French into
+    Arabic): it adds a space before a link's address, and rewrites any
+    address's words. */
+function chromeLike(sent: string[]) {
+	return async (text: string) => {
+		sent.push(text);
+		return `ar:${text}`
+			.replaceAll("](", "] (")
+			.replace(/https?:\/\/\S+/g, (url) => url.replace("economie", "economy"));
+	};
+}
+
+test("a link's address goes as a number and comes back as written", async () => {
+	const sent: string[] = [];
+	const text =
+		"Comme [l’indique](https://lemonde.fr/economie/a_1.html?utm=x&y=1) Le Monde, un [amendement](https://an.fr/a(1)) passe.";
+	expect(await linked(text, chromeLike(sent))).toBe(
+		"ar:Comme [l’indique](https://lemonde.fr/economie/a_1.html?utm=x&y=1) Le Monde, un [amendement](https://an.fr/a(1)) passe.",
+	);
+	expect(sent).toEqual([
+		"Comme [l’indique](1) Le Monde, un [amendement](2) passe.",
+	]);
+});
+
+test("images, autolinks, bare addresses and code are never sent", async () => {
+	const sent: string[] = [];
+	const text =
+		"Voir ![schéma](https://x.fr/economie.png) et <https://x.fr/economie> ou https://x.fr/economie/a, puis [[PDF](https://x.fr/economie.pdf)] avec `economie()` ici.";
+	expect(await linked(text, chromeLike(sent))).toBe(
+		"ar:Voir ![schéma](https://x.fr/economie.png) ar:et <https://x.fr/economie> ar:ou https://x.fr/economie/a, ar:puis [[PDF](https://x.fr/economie.pdf)] avec `economie()` ar:ici.",
+	);
+	for (const each of sent) expect(each).not.toMatch(/economie/);
+});
+
+test("a link the translator loses is translated part by part, in place", async () => {
+	const sent: string[] = [];
+	const text =
+		"Comme nous [l’expliquions](https://next.ink/1/), le texte passe.";
+	const answer = await linked(text, async (part) => {
+		sent.push(part);
+		// The link's brackets dropped, as seen.
+		return part.includes("](")
+			? "ar:Comme nous l’expliquions (1), le texte passe."
+			: `ar:${part}`;
+	});
+	expect(answer).toBe(
+		"ar:Comme nous [ar:l’expliquions](https://next.ink/1/)ar:, le texte passe.",
+	);
+	expect(sent.slice(1)).toEqual([
+		"Comme nous",
+		"l’expliquions",
+		", le texte passe.",
+	]);
 });

@@ -10,6 +10,16 @@ export function primary(tag: string): string {
 	return tag.split("-")[0]?.toLowerCase() ?? "";
 }
 
+/** The languages written right to left, by their primary tag. */
+const RIGHT_TO_LEFT = new Set(["ar", "fa", "he", "ps", "sd", "ug", "ur", "yi"]);
+
+/** The direction a translation into `tag` is written in. Set on the text as
+    it shows, not left to `dir="auto"`: a browser may not look again when
+    the text in place changes to another script (product §6). */
+export function writingDirection(tag: string): "rtl" | "ltr" {
+	return RIGHT_TO_LEFT.has(primary(tag)) ? "rtl" : "ltr";
+}
+
 /** Whether Translate to the AI output language `target` is offered: the
     article is in another language, or says none (product §6). */
 export function offersTranslation(item: Item, target: string): boolean {

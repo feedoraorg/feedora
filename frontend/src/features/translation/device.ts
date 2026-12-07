@@ -53,13 +53,20 @@ const SURE = 0.5;
     download has no limit: its progress shows, and Stop ends it. */
 export const DEVICE_ANSWER_MS = 5000;
 
-/** `promise`'s answer, rejected when it takes over `DEVICE_ANSWER_MS`. */
-function answered<T>(promise: Promise<T>): Promise<T> {
+/** How long the translator is given for a line: one that never answers
+    would leave the article "Translating…" with its end missing. */
+export const LINE_ANSWER_MS = 20_000;
+
+/** The translator stopped answering: the rest goes to the provider. */
+class Silent extends Error {}
+
+/** `promise`'s answer, rejected when it takes over `ms`. */
+function answered<T>(promise: Promise<T>, ms = DEVICE_ANSWER_MS): Promise<T> {
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	const late = new Promise<never>((_, reject) => {
 		timer = setTimeout(
-			() => reject(new Error("The browser didn't answer.")),
-			DEVICE_ANSWER_MS,
+			() => reject(new Silent("The browser didn't answer.")),
+			ms,
 		);
 	});
 	return Promise.race([promise, late]).finally(() => clearTimeout(timer));
@@ -79,12 +86,6 @@ export function translatorTag(tag: string): string {
 	if (lower === "zh-tw" || lower === "zh-hk" || lower === "zh-mo")
 		return "zh-Hant";
 	return lower.split("-")[0] ?? lower;
-}
-
-/** A run's blocks and the blank lines between them, in order: joined, they
-    are the run again. */
-export function pieces(run: string): string[] {
-	return run.split(/(\n[ \t]*\n+)/);
 }
 
 /** Translates the article `id` into `target` with the browser's own
@@ -138,19 +139,38 @@ export async function translateOnDevice({
 		}
 		if (!translator) return null;
 		onStep({ step: "translating" });
-		const title = await translator.translate(given.title, { signal });
+		const device = translator;
+		// A failure leaves its part to the provider, an abort ends it all; a
+		// translator that stopped answering is asked nothing more.
+		let isSilent = false;
+		const tried = async <T>(work: () => Promise<T>): Promise<T | null> => {
+			if (isSilent) return null;
+			try {
+				return await work();
+			} catch (error) {
+				if (signal.aborted) throw error;
+				isSilent = error instanceof Silent;
+				return null;
+			}
+		};
+		const title =
+			(await tried(() =>
+				answered(device.translate(given.title, { signal }), LINE_ANSWER_MS),
+			)) ?? "";
 		const runs: (string | null)[] = [];
 		for (const [index, run] of given.runs.entries()) {
 			const text = run.translated
-				? await translatedRun(translator, run.text, signal)
+				? await tried(() => translatedRun(device, run.text, signal))
 				: null;
 			runs.push(text);
 			onPart({
 				index,
 				text: text ?? run.text,
-				...(index === 0 && { title }),
+				...(index === 0 && title ? { title } : {}),
 			});
 		}
+		// Nothing done on the device: the provider translates it all.
+		if (!runs.some((text) => text !== null)) return null;
 		return { text_hash: given.text_hash, title, runs };
 	} catch (error) {
 		if (signal.aborted) throw error;
@@ -222,23 +242,145 @@ async function detected(
 	}
 }
 
-/** A run translated a block at a time; null when a block is too big for
-    the translator, so the provider translates the run. */
+/** A line's Markdown marks (indent, quote, list item, heading), the text
+    after them, and its end; a table row's cells are lines of their own. */
+const LINE =
+	/^([ \t]*(?:(?:>[ \t]?)|(?:[-*+]|\d{1,9}[.)])[ \t]+|#{1,6}[ \t]+)*)(.*?)([ \t]*)$/;
+const CELL = /(\|)/;
+/** A link reference definition, kept as written. */
+const DEFINITION = /^ {0,3}\[[^\]]+\]:/;
+/** A link: its text, and its address with an optional title. */
+const LINK =
+	/\[([^[\]]*)\]\(([^()\s]*(?:\([^()\s]*\)[^()\s]*)*(?:\s+"[^"]*")?)\)/g;
+/** A link, else what is never sent: an image, an autolink or a bare
+    address, which the translator rewrites (it translates an address's
+    words), or inline code. */
+const ADDRESSED = new RegExp(
+	`(${LINK.source})|!\\[[^\\]]*\\]\\([^)]*\\)|<[a-z][a-z0-9+.-]*:[^>\\s]*>|(?:(?:https?|ftp|mailto|tel):|www\\.)[^\\s<>()[\\]]+|\`[^\`]+\``,
+	"gi",
+);
+/** A link as the translator gives back `[text](n)`: it may add spaces. */
+const NUMBERED = /\[([^[\]]*)\]\s*\(\s*(\d+)\s*\)/g;
+
+/** A run translated a line at a time (the translator drops line breaks,
+    which hold Markdown's lists, quotes and tables together), its marks and
+    addresses kept as written; null when a line is too big for the
+    translator, or the translator gives nothing for one, so the provider
+    translates the run. */
 async function translatedRun(
 	translator: Translator,
 	run: string,
 	signal: AbortSignal,
 ): Promise<string | null> {
-	const done: string[] = [];
-	for (const piece of pieces(run)) {
-		if (!piece.trim()) {
-			done.push(piece);
-			continue;
-		}
-		if ((await translator.measureInputUsage(piece)) > translator.inputQuota) {
+	const plain = async (text: string): Promise<string | null> => {
+		if (!/\p{L}/u.test(text)) return text;
+		if ((await translator.measureInputUsage(text)) > translator.inputQuota) {
 			return null;
 		}
-		done.push(await translator.translate(piece, { signal }));
+		const answer = (
+			await answered(translator.translate(text, { signal }), LINE_ANSWER_MS)
+		)
+			.replace(/\s*\n\s*/g, " ")
+			.trim();
+		return answer || null;
+	};
+	const lines: string[] = [];
+	for (const line of run.split("\n")) {
+		if (DEFINITION.test(line)) {
+			lines.push(line);
+			continue;
+		}
+		const [, marks = "", text = "", end = ""] = LINE.exec(line) ?? [];
+		const cells = text.startsWith("|") ? text.split(CELL) : [text];
+		const done: string[] = [];
+		for (const cell of cells) {
+			const answer = await spaced(cell, (inner) => linked(inner, plain));
+			if (answer === null) return null;
+			done.push(answer);
+		}
+		lines.push(marks + done.join("") + end);
 	}
+	return lines.join("\n");
+}
+
+/** `text` translated with `translate`, its addresses never sent: images,
+    autolinks and bare addresses split it, and a link's address goes as a
+    number, `[text](1)`, put back after. When the translator loses or
+    mangles a link, each part between links and each link's text are
+    translated alone, in place. */
+export async function linked(
+	text: string,
+	translate: (text: string) => Promise<string | null>,
+): Promise<string | null> {
+	const done: string[] = [];
+	let at = 0;
+	const prose = async (end: number) => {
+		const answer = await spaced(text.slice(at, end), (inner) =>
+			withLinks(inner, translate),
+		);
+		done.push(answer ?? "");
+		return answer !== null;
+	};
+	for (const match of text.matchAll(ADDRESSED)) {
+		// A link stays in its sentence.
+		if (match[1]) continue;
+		if (!(await prose(match.index))) return null;
+		done.push(match[0]);
+		at = match.index + match[0].length;
+	}
+	return (await prose(text.length)) ? done.join("") : null;
+}
+
+/** `text`'s links put back by number, else its parts one by one. */
+async function withLinks(
+	text: string,
+	translate: (text: string) => Promise<string | null>,
+): Promise<string | null> {
+	const addresses: string[] = [];
+	const numbered = text.replace(LINK, (_, words: string, address: string) => {
+		addresses.push(address);
+		return `[${words}](${addresses.length})`;
+	});
+	if (addresses.length === 0) return translate(text);
+	const answer = await translate(numbered);
+	if (answer === null) return null;
+	const found: number[] = [];
+	const back = answer.replace(NUMBERED, (_, words: string, n: string) => {
+		// A link left without its text counts as lost.
+		found.push(words.trim() ? Number(n) : 0);
+		return `[${words.trim()}](${addresses[Number(n) - 1]})`;
+	});
+	const same = found.toSorted((a, b) => a - b);
+	if (same.length === addresses.length && same.every((n, i) => n === i + 1)) {
+		return back;
+	}
+	// Lost or mangled: the parts between links, and each link's text.
+	const done: string[] = [];
+	let at = 0;
+	for (const match of text.matchAll(LINK)) {
+		const before = await spaced(text.slice(at, match.index), translate);
+		const words = await spaced(match[1] ?? "", translate);
+		if (before === null || words === null) return null;
+		done.push(before, `[${words}](${match[2]})`);
+		at = match.index + match[0].length;
+	}
+	const after = await spaced(text.slice(at), translate);
+	if (after === null) return null;
+	done.push(after);
 	return done.join("");
+}
+
+/** `text` translated with its spaces around it kept; spaces alone, as
+    they are. */
+async function spaced(
+	text: string,
+	translate: (text: string) => Promise<string | null>,
+): Promise<string | null> {
+	const inner = text.trim();
+	if (!inner) return text;
+	const answer = await translate(inner);
+	if (answer === null) return null;
+	const lead = text.slice(0, text.length - text.trimStart().length);
+	const trail = text.slice(text.trimEnd().length);
+	return lead + answer + trail;
 }
