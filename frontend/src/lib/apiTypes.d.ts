@@ -788,6 +788,7 @@ export type Settings = {
 	automatic_language: "ar" | "cs" | "de" | "en" | "es" | "fr" | "hi" | "id" | "it" | "ja" | "ko" | "nl" | "pl" | "pt" | "ru" | "sv" | "tr" | "vi" | "zh-Hans" | "zh-Hant" | null;
 	topic_suggestions_auto: boolean;
 	article_pictures: boolean;
+	devices_reset_at: string | null;
 };
 
 export type SettingsChange = {
@@ -1809,6 +1810,14 @@ export interface paths {
 			path: never;
 			query: never;
 			body: SettingsChange;
+			response: Settings;
+		};
+	};
+	"/api/settings/reset": {
+		post: {
+			path: never;
+			query: never;
+			body: never;
 			response: Settings;
 		};
 	};

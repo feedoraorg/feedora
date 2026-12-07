@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { useAppearanceOfOtherTabs } from "../../app/appearance";
+import { followSettingsReset, reloadPage } from "../../app/deviceReset";
 import { api } from "../../lib/api";
 import type { Settings } from "../../lib/apiTypes";
 import { applyLanguage, automaticToSave } from "../../lib/language";
@@ -19,10 +20,15 @@ export function useSettings() {
 /** Applies the regional and time format and interface language as soon as
     they load or change, and keeps them on this device for the next start; on
     Automatic, saves the language it chose here. Applies the theme and reader
-    size another tab of this device chose. */
+    size another tab of this device chose, and follows Reset all settings,
+    made here or on another device. */
 export function useAppearance() {
 	useAppearanceOfOtherTabs();
 	const settings = useSettings().data;
+	const resetAt = settings?.devices_reset_at;
+	useEffect(() => {
+		if (resetAt !== undefined && followSettingsReset(resetAt)) reloadPage();
+	}, [resetAt]);
 	const region = settings?.region;
 	const hourCycle = settings?.hour_cycle;
 	const language = settings?.interface_language;

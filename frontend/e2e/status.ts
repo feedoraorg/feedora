@@ -79,6 +79,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	time_zone: null,
 	// The language Automatic chooses in the tests' en-US browser.
 	automatic_language: "en",
+	devices_reset_at: null,
 };
 
 /** The rule a new database starts with. */

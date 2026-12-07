@@ -31,6 +31,7 @@ import { KeepTextRow } from "./KeepText";
 import { LanguageSection } from "./LanguageSection";
 import { Group, Row } from "./Rows";
 import styles from "./Settings.module.css";
+import { ResetDeviceRow, ResetSettingsRow } from "./SettingsResets";
 import {
 	FETCH_INTERVALS,
 	type FetchInterval,
@@ -124,6 +125,10 @@ export function SectionContent({
 							</DownloadButton>
 						)}
 					</Row>
+				</Group>
+				<Group title={t("data.settings")}>
+					<ResetDeviceRow />
+					<ResetSettingsRow />
 				</Group>
 				<Group title={t("settings.danger")} anchor="danger">
 					<DeleteOutputsRow />

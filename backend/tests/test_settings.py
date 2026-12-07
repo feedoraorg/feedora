@@ -31,6 +31,7 @@ DEFAULTS = {
     "article_pictures": False,
     "time_zone": None,
     "automatic_language": None,
+    "devices_reset_at": None,
 }
 
 
@@ -153,6 +154,8 @@ def test_user_settings_are_each_users_and_instance_settings_shared(run, app, asg
         {"time_zone": "../../etc/passwd"},
         {"time_zone": ""},
         {"unread_window": 7},
+        # Only Reset all settings sets it.
+        {"devices_reset_at": "2026-12-07T12:00:00Z"},
         [],
     ],
 )
@@ -294,3 +297,114 @@ def test_use_reading_activity_round_trips(run, app, asgi_get):
 
     off, read = run(body)
     assert off == read == (200, {**DEFAULTS, "use_reading_activity": False})
+
+
+async def reset(app, asgi_get, headers):
+    reply = await asgi_get(
+        app,
+        "/api/settings/reset",
+        {**headers, "content-type": "application/json"},
+        method="POST",
+    )
+    return reply.status, json.loads(reply.body)
+
+
+def test_reset_all_settings_keeps_the_time_zone_retention_and_internal_keys(
+    run, app, asgi_get
+):
+    async def body(db, headers):
+        other_id, other = second_user(db)
+        changed = {
+            "fetch_interval_minutes": 120,
+            "keep_text_days": 365,
+            "audio_keep_days": 0,
+            "time_zone": "Europe/Paris",
+            "summary_detail": "long",
+            "automatic_summaries": True,
+            "article_pictures": True,
+            "interface_language": "fr",
+            "region": "FR",
+            "hour_cycle": "h23",
+            "automatic_language": "fr",
+            "topic_suggestions_auto": True,
+            "ai_output_language": {"tag": "de", "name": "German"},
+        }
+        await send(app, asgi_get, headers, "PATCH", changed)
+        await send(app, asgi_get, other, "PATCH", {"region": "DE"})
+        with transaction(db):
+            db.execute(
+                "INSERT INTO settings (user_id, key, value_json)"
+                " VALUES (1, 'implicit_since', '\"2026-12-01T00:00:00Z\"')"
+            )
+        woken = []
+        app.state.jobs.wake = woken.append
+        answer = await reset(app, asgi_get, headers)
+        return (
+            answer,
+            await send(app, asgi_get, headers, "GET"),
+            await send(app, asgi_get, other, "GET"),
+            stored(db),
+            woken,
+            other_id,
+        )
+
+    (status, answer), read, other, rows, woken, other_id = run(body)
+    assert status == 200
+    reset_at = answer["devices_reset_at"]
+    assert datetime.fromisoformat(reset_at) > datetime.now(UTC) - timedelta(minutes=1)
+    expected = {
+        **DEFAULTS,
+        "keep_text_days": 365,
+        "audio_keep_days": 0,
+        "time_zone": "Europe/Paris",
+        "devices_reset_at": reset_at,
+    }
+    assert answer == expected
+    assert read == (200, expected)
+    # Another user's own settings are theirs.
+    assert other[1]["region"] == "DE"
+    assert rows == [
+        (None, "audio_keep_days", "0"),
+        (1, "devices_reset_at", json.dumps(reset_at)),
+        (1, "implicit_since", '"2026-12-01T00:00:00Z"'),
+        (None, "keep_text_days", "365"),
+        (other_id, "region", '"DE"'),
+        (None, "time_zone", '"Europe/Paris"'),
+    ]
+    assert sorted(woken) == ["auto-summary", "fetch"]
+
+
+def test_reset_all_settings_turns_reading_activity_back_on_from_now(run, app, asgi_get):
+    async def body(db, headers):
+        await send(app, asgi_get, headers, "PATCH", {"use_reading_activity": False})
+        due = app.state.retrain
+        due.times.clear()
+        (_, answer) = await reset(app, asgi_get, headers)
+        since = db.execute(
+            "SELECT value_json FROM settings WHERE key = 'implicit_since'"
+        ).fetchone()
+        return answer, since, dict(due.times)
+
+    answer, since, retrain = run(body)
+    assert answer["use_reading_activity"] is True
+    # What was recorded while it was off doesn't count.
+    assert json.loads(since[0]) == answer["devices_reset_at"]
+    assert 1 in retrain
+
+
+def test_a_second_reset_moves_the_reset_time_and_needs_a_session(run, app, asgi_get):
+    async def body(db, headers):
+        first = await reset(app, asgi_get, headers)
+        with transaction(db):
+            db.execute(
+                "UPDATE settings SET value_json = '\"2026-01-01T00:00:00Z\"'"
+                " WHERE key = 'devices_reset_at'"
+            )
+        second = await reset(app, asgi_get, headers)
+        signed_out = await asgi_get(app, "/api/settings/reset", {}, method="POST")
+        return first, second, signed_out.status
+
+    (_, first), (_, second), signed_out = run(body)
+    assert first["devices_reset_at"] is not None
+    assert second["devices_reset_at"] > "2026-01-01T00:00:00Z"
+    assert signed_out in (401, 403)

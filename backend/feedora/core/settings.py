@@ -28,7 +28,7 @@ from pydantic import (
 from feedora.ai.tasks import Detail
 from feedora.auth.sessions import Session, require_session
 from feedora.core.config import Config
-from feedora.core.db import transaction
+from feedora.core.db import db_time, transaction
 from feedora.ranking.resets import set_implicit_since
 
 router = APIRouter()
@@ -180,6 +180,10 @@ class Settings(BaseModel):
     # A picture in each Comfortable list row that has one (items/pictures.py);
     # the server downloads them, so it is the whole instance's.
     article_pictures: bool = False
+    # When Reset all settings last ran: a device that kept another time
+    # forgets its own choices (the client's app/deviceReset.ts). Only the
+    # reset sets it.
+    devices_reset_at: str | None = None
 
 
 # Every key not listed here is per user.
@@ -197,6 +201,9 @@ INSTANCE_KEYS = frozenset(
     }
 )
 USER_KEYS = frozenset(Settings.model_fields) - INSTANCE_KEYS
+# What Reset all settings leaves as it is: the defaults would move schedules
+# to UTC, or delete article text or audio at the next housekeeping.
+KEPT_BY_RESET = frozenset({"time_zone", "keep_text_days", "audio_keep_days"})
 
 
 class SettingsChange(BaseModel):
@@ -383,3 +390,39 @@ async def change_settings(
         # The labels from reading time and AI actions come or go.
         request.app.state.retrain.now(session.user_id)
     return read_settings(db, session.user_id)
+
+
+@router.post("/settings/reset")
+async def reset_settings(
+    request: Request, session: Annotated[Session, Depends(require_session)]
+) -> Settings:
+    """Every setting back to its default but those in KEPT_BY_RESET, and every
+    device's own choices at its next start. Returns every setting after it."""
+    state = request.app.state
+    db = state.db.writer
+    before = read_settings(db, session.user_id)
+    interval = fetch_interval(db)
+    keys = sorted(frozenset(Settings.model_fields) - KEPT_BY_RESET)
+    now = datetime.now(UTC)
+    with transaction(db):
+        db.execute(
+            "DELETE FROM settings WHERE (user_id IS NULL OR user_id = ?)"
+            f" AND key IN ({', '.join('?' * len(keys))})",
+            (session.user_id, *keys),
+        )
+        db.execute(
+            "INSERT INTO settings (user_id, key, value_json) VALUES (?, ?, ?)",
+            (session.user_id, "devices_reset_at", json.dumps(db_time(now))),
+        )
+        if not before.use_reading_activity:
+            # Back on: what was recorded while off doesn't count.
+            set_implicit_since(db, session.user_id, now)
+    after = read_settings(db, session.user_id)
+    if fetch_interval(db) != interval:
+        state.jobs.wake(FETCH_JOB)
+    # Automatic summaries are off; the output language may have changed.
+    state.jobs.wake(AUTO_SUMMARY_JOB)
+    if after.use_reading_activity != before.use_reading_activity:
+        state.retrain.now(session.user_id)
+    log.info("Settings reset to their defaults")
+    return after
