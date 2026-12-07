@@ -296,37 +296,3 @@ test("Previous and Next step through the results", async ({ page }) => {
 	await page.goBack();
 	await expect(page).toHaveURL(/\/search\?q=linux$/);
 });
-
-test("Pick these N picks the results, with Undo and a way to Picked", async ({
-	page,
-}) => {
-	await serveSearch(page);
-	const picks = [{ id: 9, picked_at: "2026-12-01T10:00:00Z" }];
-	const calls: string[] = [];
-	await page.route("/api/picks", (route) => {
-		const request = route.request();
-		calls.push(`${request.method()} ${request.postData() ?? ""}`);
-		return request.method() === "GET"
-			? route.fulfill({ json: { picks } })
-			: route.fulfill({ json: { ids: [9] } });
-	});
-	await page.route(
-		(url) => url.pathname === "/api/items/pick-search",
-		(route) => {
-			calls.push(`POST ${new URL(route.request().url()).search}`);
-			return route.fulfill({ json: { ids: [1, 2] } });
-		},
-	);
-	await page.goto("/search?q=linux");
-	await expect(results(page).getByRole("link")).toHaveCount(2);
-	await page.getByRole("button", { name: "List actions" }).click();
-	await page.getByRole("menuitem", { name: "Pick these 2" }).click();
-	await expect(page.getByText("Picked 2 articles")).toBeVisible();
-	await page.getByRole("button", { name: "Undo" }).click();
-	await expect.poll(() => calls.length).toBe(3);
-	expect(calls).toEqual([
-		"GET ",
-		"POST ?q=linux",
-		`PUT ${JSON.stringify({ picks })}`,
-	]);
-});

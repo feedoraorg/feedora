@@ -16,6 +16,7 @@ from feedora.ai.calls import answer
 from feedora.ai.client import Client, ProviderError, Target, Usage, summed
 from feedora.ai.models import ModelSetting
 from feedora.ai.tasks import (
+    DIGEST_STORIES,
     SCRIPT_FRAME,
     SCRIPT_OVERVIEW,
     SCRIPT_SECTION_BATCH,
@@ -35,7 +36,6 @@ from feedora.ai.tasks import (
     spoken_words,
 )
 from feedora.ai.tasks import first_sentence as tasks_first_sentence
-from feedora.digests.themes import THEMED_STORIES
 
 AUDIO_SECTIONS = 10
 """The sections said one by one: the digest's best."""
@@ -247,7 +247,7 @@ def script_calls(
     dates = dates or {}
     deep = episode.deep and episode.kind == "whole"
     # Above any rank: a section whose article is gone goes last.
-    unranked = THEMED_STORIES + 1
+    unranked = DIGEST_STORIES + 1
     stories = len(parts.sections) + len(parts.briefs)
     if episode.kind == "overview":
         return _overview(

@@ -10,9 +10,6 @@ import numpy as np
 
 from feedora.embeddings.state import Embeddings
 
-THEMED_STORIES = 200
-"""The most stories a themed digest holds: its themes keep each one short."""
-
 THEME_STORIES = 3
 """The fewest stories a theme holds: fewer join another theme or Other
 stories."""

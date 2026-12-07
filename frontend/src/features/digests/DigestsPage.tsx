@@ -903,10 +903,7 @@ function DigestView({
 					<DigestText
 						digest={data}
 						listen={`digest-${data.id}`}
-						onTheme={(theme, action) => {
-							if (action === "read") markRead.mutate(theme.number);
-							else navigate({ view: "search", q: theme.name, itemId: null });
-						}}
+						onMarkTheme={(theme) => markRead.mutate(theme.number)}
 					/>
 					{unread > 0 && (
 						<div className={styles.actions}>

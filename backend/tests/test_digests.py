@@ -1295,8 +1295,9 @@ def test_a_digest_of_two_themes_or_more_is_stored_and_read_by_theme(app, run, as
     assert marked == {"ids": sorted(ids[:3])}
 
 
-def test_a_themed_digest_holds_the_best_200_stories(app, run, asgi_get):
+def test_a_themed_digest_holds_the_best_100_stories_too(app, run, asgi_get):
     async def body(db, headers):
+        # Its themes' stories rank best (newest), so they are in the 100.
         themed_news(db, others=199)
         set_up_model(app, writer())
         estimate = await get(app, asgi_get, headers, "/api/digests/estimate")
@@ -1304,8 +1305,8 @@ def test_a_themed_digest_holds_the_best_200_stories(app, run, asgi_get):
         return estimate[1], written[-1][1]["digest"]
 
     estimate, digest = run(body)
-    assert (estimate["stories"], estimate["left_out"]) == (205, 5)
-    assert len(digest["items"]) == 200 and len(digest["themes"]) == 2
+    assert (estimate["stories"], estimate["left_out"]) == (205, 105)
+    assert len(digest["items"]) == 100 and len(digest["themes"]) == 2
 
 
 def test_a_digest_mostly_on_one_theme_is_a_deep_dive(app, run, asgi_get):

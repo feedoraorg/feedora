@@ -895,12 +895,6 @@ test("a themed digest shows each theme's stories under its name, then the rest",
 	await page.getByRole("menuitem", { name: "Mark this theme as read" }).click();
 	await expect(page.getByText("Marked 1 article as read")).toBeVisible();
 	expect(marked).toEqual(["?theme=1"]);
-
-	await budget
-		.getByRole("button", { name: "More for Budget de l'État" })
-		.click();
-	await page.getByRole("menuitem", { name: "Dig deeper" }).click();
-	await expect(page).toHaveURL(/\/search\?q=Budget\+de\+l%27%C3%89tat$/);
 });
 
 test("an open digest's bar is laid out as the reader's", async ({

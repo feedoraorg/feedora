@@ -20,7 +20,7 @@ from feedora.ai.models import ModelSetting, read_target
 from feedora.ai.output_ratios import expected, learn
 from feedora.ai.price_factors import factor, learn_factor
 from feedora.ai.summaries import Confirm, ask, asks, sized
-from feedora.ai.tasks import DIGEST_SECTIONS, DIGEST_STORIES, DigestStory, Language
+from feedora.ai.tasks import DIGEST_SECTIONS, DigestStory, Language
 from feedora.audio.files import remove_audio
 from feedora.audio.routes import Episode, episodes
 from feedora.auth.sessions import Session, require_session
@@ -32,7 +32,6 @@ from feedora.digests.jobs import Choice, DigestJobs
 from feedora.digests.selection import Selection, select
 from feedora.digests.themes import (
     MOST_THEMES,
-    THEMED_STORIES,
     Grouping,
     story_themes,
 )
@@ -385,21 +384,18 @@ def _prepared(
     language: Language,
 ) -> tuple[Selection, DigestPlan | None]:
     """The selection and its calls, at the current detail level, none when it
-    found nothing: the best 200 stories when they make at least 2 themes,
-    else the best 100 (architecture §12, Themes). A scope that doesn't exist
+    found nothing: the best 100 stories, grouped into themes when they make
+    at least 2 (architecture §12, Themes). A scope that doesn't exist
     is a 404, an id given or missing wrongly a 422; too small a limit for one
     story: LimitTooSmall, a 409."""
     scope = check_view(db, user_id, View(view), view_id)
     name = scope_name(db, view, view_id)
     detail = summary_detail(db)
-    found = select(db, user_id, View(view), scope, most=THEMED_STORIES)
+    found = select(db, user_id, View(view), scope)
     if not found.stories:
         return found, None
     stories = found.stories
     grouping = _grouping(db, embeddings, user_id, stories)
-    if not grouping.themed:
-        stories = stories[:DIGEST_STORIES]
-        grouping = _grouping(db, embeddings, user_id, stories)
     digest = plan(
         stories,
         grouping=grouping,

@@ -22,21 +22,19 @@ import {
 	isBrief,
 } from "./sections";
 
-export type ThemeAction = "read" | "deeper";
-
 /** A digest's text (product §8): its opening, then each story as a row
     whose footer the app writes, its source and time and a link to read the
     article, then the headlines only; in a themed digest, each theme's under
-    its name and ⋯ (`onTheme`), then Other stories. `listen` names the text
-    for Listen. */
+    its name and ⋯ (Mark this theme read: `onMarkTheme`), then Other stories.
+    `listen` names the text for Listen. */
 export function DigestText({
 	digest,
 	listen,
-	onTheme,
+	onMarkTheme,
 }: {
 	digest: Digest;
 	listen: string;
-	onTheme?: (theme: DigestTheme, action: ThemeAction) => void;
+	onMarkTheme?: (theme: DigestTheme) => void;
 }) {
 	const rows = useMemo(
 		() => new Map(digest.stories.map((row) => [row.id, row])),
@@ -85,7 +83,7 @@ export function DigestText({
 						key={group.theme?.number ?? "other"}
 						theme={group.theme}
 						count={group.parts.length + group.headlines.length}
-						onTheme={onTheme}
+						onMarkTheme={onMarkTheme}
 					>
 						<Stories
 							parts={group.parts}
@@ -108,12 +106,12 @@ type Markdown = (text: string) => React.ReactNode;
 function ThemeSection({
 	theme,
 	count,
-	onTheme,
+	onMarkTheme,
 	children,
 }: {
 	theme: DigestTheme | null;
 	count: number;
-	onTheme?: (theme: DigestTheme, action: ThemeAction) => void;
+	onMarkTheme?: (theme: DigestTheme) => void;
 	children: React.ReactNode;
 }) {
 	const title = useId();
@@ -127,15 +125,14 @@ function ThemeSection({
 				<span className={styles.themeCount}>
 					{plural("digests.themeCount", count)}
 				</span>
-				{theme && onTheme && (
+				{theme && onMarkTheme && (
 					<MenuTrigger>
 						<IconButton
 							label={t("digests.themeMore", { name })}
 							icon={<EllipsisIcon />}
 						/>
-						<Menu onAction={(key) => onTheme(theme, key as ThemeAction)}>
+						<Menu onAction={() => onMarkTheme(theme)}>
 							<MenuItem id="read">{t("digests.markThemeRead")}</MenuItem>
-							<MenuItem id="deeper">{t("digests.digDeeper")}</MenuItem>
 						</Menu>
 					</MenuTrigger>
 				)}
