@@ -325,6 +325,39 @@ def test_upgrade_deletes_the_theme_and_reader_size(tmp_path, db, migrations):
     assert [key for [key] in rows] == ["region"]
 
 
+def test_upgrade_searches_platform_sources_icons_again(tmp_path, db, migrations):
+    for path in sorted(MIGRATIONS_DIR.glob("*.sql"))[:74]:
+        add(migrations, path.name, path.read_text())
+    migrate(db.writer, tmp_path / "backups", migrations)
+    db.writer.executemany(
+        "INSERT INTO sources (id, kind, url, title, status, created_at, icon,"
+        " icon_type, icon_fetched_at) VALUES (?, ?, ?, 'S', 'active',"
+        " '2026-12-01T00:00:00Z', x'00', 'image/png', '2026-12-01T00:00:00Z')",
+        [
+            (1, "x", "https://x.com/i/user/1"),
+            (2, "facebook", "https://www.facebook.com/1"),
+            (3, "web", "https://www.reddit.com/r/python/"),
+            (4, "rss", "https://blog.example.com/feed"),
+            # A site whose address only holds Reddit's name keeps its icon.
+            (5, "web", "https://example.com/www.reddit.com/"),
+        ],
+    )
+
+    migrate(db.writer, tmp_path / "backups")
+
+    rows = db.writer.execute(
+        "SELECT id, icon IS NULL, icon_type, icon_fetched_at FROM sources ORDER BY id"
+    ).fetchall()
+    kept = (0, "image/png", "2026-12-01T00:00:00Z")
+    assert rows == [
+        (1, 1, None, None),
+        (2, 1, None, None),
+        (3, 1, None, None),
+        (4, *kept),
+        (5, *kept),
+    ]
+
+
 def test_a_new_database_has_no_filter_rule(tmp_path):
     db = start_database(tmp_path)
     try:

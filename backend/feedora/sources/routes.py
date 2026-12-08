@@ -28,6 +28,7 @@ from feedora.pages.saving import KIND as PAGES
 from feedora.sources import categories, web
 from feedora.sources.categories import CategoryName
 from feedora.sources.fetching import same_source, schedule_now
+from feedora.sources.icons import preview_icon
 from feedora.sources.kinds import (
     SOURCE_ORDER,
     Feed,
@@ -207,7 +208,7 @@ async def preview(
             kind=kind.name,
             url=feed.url,
             title=feed.title,
-            icon_url=feed.icon_url,
+            icon_url=preview_icon(kind, feed.url) or feed.icon_url,
             default_icon=kind.default_icon,
             headlines=[_headline(e) for e in _newest(feed.entries)],
         ),

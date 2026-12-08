@@ -62,7 +62,7 @@
    "url": "https://x.com/account1/status/1000000000000000000"
   }
  ],
- "icon_url": "https://pbs.twimg.com/fixture/1.jpeg",
+ "icon_url": null,
  "site_url": "https://x.com/account1",
  "title": "Lorem Psumdolo (@account1)",
  "url": "https://x.com/i/user/10000"

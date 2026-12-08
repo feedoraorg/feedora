@@ -208,7 +208,7 @@ test("the sidebar shows each site's icon, or its kind's", async ({ page }) => {
 			icon("Le Monde").evaluate((img: HTMLImageElement) => img.naturalWidth),
 		)
 		.toBe(1);
-	// The kind's icon: no site icon, one that failed to load, and HN's.
+	// The kind's icon: no site icon yet (HN's too), or one that failed to load.
 	for (const name of ["Old blog", "Security", "Hacker News: Best"]) {
 		await expect(icon(name)).toHaveJSProperty("tagName", "svg");
 	}

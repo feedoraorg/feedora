@@ -256,6 +256,7 @@ class Mail:
     name: Kind = "mail"
     default_icon = "mail"
     site_icons = False
+    home: str | None = None
     # An email's text is its own: no page is fetched for it.
     posts_own_text = True
     text_choice = False

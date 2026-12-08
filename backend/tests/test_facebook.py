@@ -195,7 +195,7 @@ def test_the_plugin_asks_for_the_timeline():
 # Discovery
 
 
-def test_a_page_is_stored_by_its_id_with_its_name_and_picture():
+def test_a_page_is_stored_by_its_id_with_its_name_not_its_picture():
     site = Site({plugin_url("https://www.facebook.com/NASA"): page(plugin(a_post()))})
 
     feed = discover(site, "https://m.facebook.com/NASA/posts")
@@ -203,7 +203,8 @@ def test_a_page_is_stored_by_its_id_with_its_name_and_picture():
     assert site.asked == [plugin_url("https://www.facebook.com/NASA")]
     assert feed.url == STORED
     assert feed.title == "NASA - National Aeronautics and Space Administration"
-    assert feed.icon_url == PICTURE
+    # Its icon is Facebook's own (§7.4).
+    assert feed.icon_url is None
     assert feed.site_url == "https://www.facebook.com/NASA"
 
 

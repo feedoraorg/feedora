@@ -62,8 +62,8 @@ _NAMED = re.compile(r"/(@[^/]+|c/[^/]+|user/[^/]+)(/[^/]*)?/?")
 class YouTube:
     name: Kind = "youtube"
     default_icon = "youtube"
-    # youtube.com's icon is the logo, and the feed holds no channel image.
-    site_icons = False
+    site_icons = True
+    home: str | None = "https://www.youtube.com/"
     # A video's text is its description: its page is built in the browser.
     posts_own_text = True
     # A video's page holds no text to read.

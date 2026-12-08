@@ -323,13 +323,91 @@ def test_an_icon_is_searched_again_after_30_days_only(world):
     assert world.icon(source_id)[:2] == (ICO, "image/x-icon")
 
 
-def test_hacker_news_and_gone_sources_are_not_searched(world):
-    world.add(url="https://news.ycombinator.com/", kind="hn")
+def test_gone_and_mail_sources_are_not_searched(world):
+    world.add(url="imaps://imap.example.com/News", kind="mail")
     world.add(status="gone")
 
     done = world.run(Site({}))
 
     assert done == Pass(next_check=None)
+
+
+# Platforms
+
+
+X_HOME = "https://x.com/"
+X_ICON = "https://abs.twimg.com/favicons/twitter.3.ico"
+
+
+def test_a_platform_source_shows_the_platforms_icon_not_its_picture(world):
+    source_id = world.add(url="https://x.com/i/user/1", kind="x")
+    site = Site(
+        {
+            X_HOME: ok(page(f'<link rel="icon" href="{X_ICON}">'), HTML),
+            X_ICON: ok(ICO),
+        }
+    )
+
+    world.run(site)
+
+    assert world.icon(source_id)[:2] == (ICO, "image/x-icon")
+    # The account's page, which names its picture, is not asked.
+    assert site.asked == [X_HOME, X_ICON]
+
+
+@pytest.mark.parametrize(
+    ("kind", "url", "home"),
+    [
+        ("hn", "https://news.ycombinator.com/", "https://news.ycombinator.com/"),
+        (
+            "youtube",
+            "https://www.youtube.com/feeds/videos.xml?channel_id=UC1",
+            "https://www.youtube.com/",
+        ),
+        ("facebook", "https://www.facebook.com/1", "https://www.facebook.com/"),
+        ("web", "https://old.reddit.com/r/python/", "https://www.reddit.com/"),
+        ("rss", "https://www.reddit.com/r/python/.rss", "https://www.reddit.com/"),
+    ],
+)
+def test_each_platform_has_its_home(world, kind, url, home):
+    source_id = world.add(url=url, kind=kind)
+    site = Site({home + "favicon.ico": ok(ICO)})
+
+    world.run(site)
+
+    assert world.icon(source_id)[:2] == (ICO, "image/x-icon")
+    assert site.asked == [home, home + "favicon.ico"]
+
+
+def test_a_home_answered_from_another_host_gives_only_the_favicon(world):
+    source_id = world.add(
+        url="https://www.youtube.com/feeds/videos.xml", kind="youtube"
+    )
+    consent = "https://consent.youtube.com/m?continue=x"
+    site = Site(
+        {
+            "https://www.youtube.com/": httpx2.Response(
+                302, headers={"Location": consent}
+            ),
+            consent: ok(page('<link rel="icon" href="/g.png" sizes="64x64">'), HTML),
+            "https://www.youtube.com/favicon.ico": ok(ICO),
+        }
+    )
+
+    world.run(site)
+
+    assert world.icon(source_id)[:2] == (ICO, "image/x-icon")
+    assert "https://consent.youtube.com/g.png" not in site.asked
+
+
+def test_a_platform_is_searched_once_for_all_its_sources(world):
+    ids = [world.add(url=f"https://x.com/i/user/{n}", kind="x") for n in range(3)]
+    site = Site({X_HOME + "favicon.ico": ok(ICO)})
+
+    world.run(site)
+
+    assert [world.icon(i)[0] for i in ids] == [ICO, ICO, ICO]
+    assert site.asked == [X_HOME, X_HOME + "favicon.ico"]
 
 
 def test_sources_of_a_site_turned_off_are_not_searched(world, monkeypatch):

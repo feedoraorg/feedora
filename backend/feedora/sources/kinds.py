@@ -116,6 +116,9 @@ class SourceKind(Protocol):
     """The frontend icon shown for a source of this kind that has none."""
     site_icons: bool
     """Whether its sources show their site's icon, else always the default one."""
+    home: str | None
+    """The home page of the one platform all its sources are on, whose own
+    icon they all show (§7.4); None when each source has a site of its own."""
     posts_own_text: bool
     """Whether an entry's text is its post's own words, such as a Show HN
     write-up, which is the article's text, rather than an excerpt of the page

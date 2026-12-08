@@ -94,8 +94,9 @@ _NO_LANGUAGE = re.compile(r"q[a-t][a-z]|und|zxx")
 class X:
     name: Kind = "x"
     default_icon = "x"
-    # The account's picture, which the page names.
+    # X's own icon, not the account's picture.
     site_icons = True
+    home: str | None = "https://x.com/"
     # A post's text is its own: its page is built in the browser.
     posts_own_text = True
     # A post's page is built in the browser: no text to read.
@@ -207,7 +208,6 @@ def read_page(page: str) -> Feed | str:
     if not isinstance(instructions, list):
         return "X changed its page: no posts found in it"
     name = json_at(user, "core", "name") or handle
-    avatar = json_at(user, "avatar", "image_url")
     entries = tuple(
         entry for post in _posts(instructions) if (entry := _entry(post)) is not None
     )
@@ -215,9 +215,6 @@ def read_page(page: str) -> Feed | str:
         url=f"{SITE}/i/user/{user_id}",
         title=f"{name} (@{handle})"[:MAX_TITLE],
         entries=entries,
-        icon_url=avatar.replace("_normal.", "_400x400.")
-        if isinstance(avatar, str) and avatar.startswith("https://")
-        else None,
         site_url=f"{SITE}/{handle}",
     )
 

@@ -127,8 +127,9 @@ _LEGACY_URL = re.compile(r"https://www\.facebook\.com/([0-9]{1,20})(?:[?/]|$)")
 class Facebook:
     name: Kind = "facebook"
     default_icon = "facebook"
-    # The Page's picture, which the plugin names.
+    # Facebook's own icon, not the Page's picture.
     site_icons = True
+    home: str | None = "https://www.facebook.com/"
     # A post's text is its own: its link opens the Page.
     posts_own_text = True
     # A post's link opens the Page: no text to read.
@@ -262,7 +263,6 @@ def read_plugin(page: str) -> Feed | str:
     own = _OWN_LINK.search(page)
     # A Page without a name links its `profile.php?id=…`: its id address is it.
     site = own[1] if own and not own[1].endswith(".php") else url
-    icon = string(props.get("profilePicURL"))
     entries = tuple(
         entry
         for post in posts
@@ -273,7 +273,6 @@ def read_plugin(page: str) -> Feed | str:
         url=url,
         title=name[:MAX_TITLE],
         entries=entries,
-        icon_url=icon if icon.startswith("https://") else None,
         site_url=site,
     )
 

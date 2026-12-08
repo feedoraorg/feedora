@@ -4,9 +4,12 @@ A source's icon is looked for in order: the icon or image its feed declares,
 then the icon links of its site's page (largest first, none declared under
 32 px), then the site's `/favicon.ico`. The first answer that is an image of at
 most 100 KB is stored in the source, as given. The search is repeated every 30
-days, and a search that finds nothing keeps the icon already stored. A kind
-whose sources have no site of their own, such as Hacker News, always shows its
-default icon.
+days, and a search that finds nothing keeps the icon already stored.
+
+A source on a platform, such as an X account or a subreddit, shows the
+platform's own icon, which its home page gives: never the feed's image, such as
+an account's picture. A kind whose sources have no site, such as a mail folder,
+always shows its default icon.
 
 Fetches run on the event loop, the page's parsing on the parsing thread.
 """
@@ -24,6 +27,7 @@ from urllib.parse import urljoin, urlsplit
 
 from starlette.datastructures import State
 
+from feedora.ai.reddit import HOSTS as REDDIT_HOSTS
 from feedora.core.db import db_time
 from feedora.core.http import Fetched, Fetcher, FetchError, Purpose, same_site
 from feedora.core.jobs import Pass
@@ -46,6 +50,10 @@ PAGE_ICONS = 2
 TOUCH_ICON_SIZE = 180
 # A vector icon (`sizes="any"`, or SVG) counts as larger than any other.
 ANY_SIZE = 1_000_000
+
+# The platforms of the kinds that read any site: a source whose URL is on one of
+# their hosts shows the platform's icon. Reddit's are pages read with rules.
+_PLATFORMS = {host: "https://www.reddit.com/" for host in REDDIT_HOSTS}
 
 log = logging.getLogger(__name__)
 
@@ -142,24 +150,57 @@ def _size(sizes: str) -> int | None:
     return largest
 
 
+def platform(kind: SourceKind, url: str) -> str | None:
+    """The home page of the platform the source at `url` is on, whose icon it
+    shows, else None."""
+    if kind.home is not None:
+        return kind.home
+    try:
+        host = (urlsplit(url).hostname or "").lower()
+    except ValueError:
+        return None
+    return _PLATFORMS.get(host)
+
+
+def preview_icon(kind: SourceKind, url: str) -> str | None:
+    """The address of the icon Preview shows for the source at `url`, when it
+    is on a platform: the feed's own image is not its icon."""
+    home = platform(kind, url)
+    return home and home + "favicon.ico"
+
+
+class _Tries:
+    """The icons tried in one search, each once; one on the source's site is
+    asked as a browser for a source read as one."""
+
+    def __init__(self, fetcher: Fetcher, url: str, as_browser: bool) -> None:
+        self._fetcher = fetcher
+        self._url = url
+        self._as_browser = as_browser
+        self._tried: set[str] = set()
+
+    def browser(self, other: str) -> bool:
+        return self._as_browser and same_site(other, self._url)
+
+    def new(self, urls: list[str]) -> list[str]:
+        return [url for url in urls if url not in self._tried]
+
+    async def first_of(self, urls: list[str]) -> Icon | None:
+        for icon_url in self.new(urls):
+            self._tried.add(icon_url)
+            if icon := await _icon_at(self._fetcher, icon_url, self.browser(icon_url)):
+                return icon
+        return None
+
+
 async def find_icon(
     fetcher: Fetcher, kind: SourceKind, url: str, as_browser: bool = False
 ) -> Icon | None:
     """The icon of the source at `url`, or None when none of its candidates gave
     one. For a source read `as_browser`, what is on its site is asked as one."""
-    tried: set[str] = set()
-
-    def browser(other: str) -> bool:
-        return as_browser and same_site(other, url)
-
-    async def first_of(urls: list[str]) -> Icon | None:
-        for icon_url in urls:
-            if icon_url not in tried:
-                tried.add(icon_url)
-                if icon := await _icon_at(fetcher, icon_url, browser(icon_url)):
-                    return icon
-        return None
-
+    if (home := platform(kind, url)) is not None:
+        return await home_icon(fetcher, home, as_browser)
+    tries = _Tries(fetcher, url, as_browser)
     site_url = None
     try:
         polled = await kind.fetch(fetcher, url, None, as_browser)
@@ -167,17 +208,36 @@ async def find_icon(
         polled = None
     if polled and polled.feed:
         site_url = polled.feed.site_url
-        if polled.feed.icon_url and (icon := await first_of([polled.feed.icon_url])):
+        if polled.feed.icon_url and (
+            icon := await tries.first_of([polled.feed.icon_url])
+        ):
             return icon
     # The feed's own host when it names no site.
     page_url = site_url or _root(url)
-    page = await _page(fetcher, page_url, browser(page_url))
+    page = await _page(fetcher, page_url, tries.browser(page_url))
     if page is not None:
         links = await on_parsing_thread(page_icons, page)
-        if icon := await first_of([u for u in links if u not in tried][:PAGE_ICONS]):
+        if icon := await tries.first_of(tries.new(links)[:PAGE_ICONS]):
             return icon
         page_url = page.url
-    return await first_of([_root(page_url) + "favicon.ico"])
+    return await tries.first_of([_root(page_url) + "favicon.ico"])
+
+
+async def home_icon(fetcher: Fetcher, home: str, as_browser: bool) -> Icon | None:
+    """A platform's own icon: the icon links of its home page, when the page
+    came from the platform's host (a consent or sign-in page elsewhere names
+    another icon), then the home's `/favicon.ico`."""
+    tries = _Tries(fetcher, home, as_browser)
+    page = await _page(fetcher, home, tries.browser(home))
+    if page is not None and _host(page.url) == _host(home):
+        links = await on_parsing_thread(page_icons, page)
+        if icon := await tries.first_of(links[:PAGE_ICONS]):
+            return icon
+    return await tries.first_of([home + "favicon.ico"])
+
+
+def _host(url: str) -> str:
+    return (urlsplit(url).hostname or "").lower()
 
 
 def _root(url: str) -> str:
@@ -203,6 +263,10 @@ async def _icon_at(fetcher: Fetcher, url: str, as_browser: bool) -> Icon | None:
         return None
     media_type = image_type(fetched.body)
     return Icon(fetched.body, media_type) if media_type else None
+
+
+# A pass's searches of platform homes, by home and whether asked as a browser.
+_Homes = dict[tuple[str, bool], "asyncio.Future[Icon | None]"]
 
 
 @dataclass(frozen=True)
@@ -250,9 +314,10 @@ class IconLoop:
             (*_WITH_ICONS, _off(), stale, PER_PASS + 1),
         ).fetchall()
         due = [_Due(*row) for row in rows]
+        homes: _Homes = {}
         async with asyncio.TaskGroup() as group:
             for source in due[:PER_PASS]:
-                group.create_task(self._refresh(source))
+                group.create_task(self._refresh(source, homes))
         if len(due) > PER_PASS:
             [backlog] = self._db.execute(
                 f"SELECT count(*) FROM sources WHERE {_SEARCHED}"
@@ -275,16 +340,23 @@ class IconLoop:
         wait = datetime.fromisoformat(row[0]) + REFRESH - self._now()
         return max(wait.total_seconds(), 0.0)
 
-    async def _refresh(self, source: _Due) -> None:
+    async def _refresh(self, source: _Due, homes: _Homes) -> None:
         """One source's search, whose failure is its own: a bug keeps the icon
-        it has until the next search, rather than ending the pass."""
+        it has until the next search, rather than ending the pass. A platform's
+        home is searched once in a pass, for all its sources."""
+        fetcher = self._state.fetcher
+        kind = BY_NAME[source.kind]
+        as_browser = bool(source.as_browser)
         try:
-            icon = await find_icon(
-                self._state.fetcher,
-                BY_NAME[source.kind],
-                source.url,
-                bool(source.as_browser),
-            )
+            if (home := platform(kind, source.url)) is not None:
+                key = (home, as_browser)
+                if key not in homes:
+                    homes[key] = asyncio.ensure_future(
+                        home_icon(fetcher, home, as_browser)
+                    )
+                icon = await asyncio.shield(homes[key])
+            else:
+                icon = await find_icon(fetcher, kind, source.url, as_browser)
         except Exception as error:
             log.error(
                 "Source icon search failed",

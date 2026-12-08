@@ -66,6 +66,7 @@ class Web:
     name = NAME
     default_icon = "globe"
     site_icons = True
+    home: str | None = None
     posts_own_text = False
     # Its articles' text comes as its rules and page give it (§11.9).
     text_choice = False

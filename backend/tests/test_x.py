@@ -171,7 +171,7 @@ def test_a_post_or_another_page_is_refused_with_the_supported_forms(url):
 # Discovery
 
 
-def test_an_account_is_stored_by_its_id_with_its_name_and_picture():
+def test_an_account_is_stored_by_its_id_with_its_name_not_its_picture():
     site = Site({"https://x.com/NASA": page(profile(a_post()))})
 
     feed = discover(site, "https://twitter.com/@NASA/media")
@@ -179,7 +179,8 @@ def test_an_account_is_stored_by_its_id_with_its_name_and_picture():
     assert site.asked == ["https://x.com/NASA"]
     assert feed.url == STORED
     assert feed.title == "NASA (@NASA)"
-    assert feed.icon_url == "https://pbs.twimg.com/profile_images/1/a_400x400.jpg"
+    # Its icon is X's own (§7.4).
+    assert feed.icon_url is None
     assert feed.site_url == "https://x.com/NASA"
 
 

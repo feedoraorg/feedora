@@ -161,8 +161,9 @@ def _second(value: str) -> int | None:
 class HackerNews:
     name: Kind = "hn"
     default_icon = "hn"
-    # The stories come from every site; the source's icon is the kind's own.
-    site_icons = False
+    # The stories come from every site; the source's icon is Hacker News's.
+    site_icons = True
+    home: str | None = f"https://{SITE}/"
     # A story's text is its author's write-up (Show HN), not the linked page's.
     posts_own_text = True
     # A story links to its article's page.

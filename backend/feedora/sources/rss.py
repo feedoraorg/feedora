@@ -97,6 +97,7 @@ class Rss:
     name: Kind = "rss"
     default_icon = "rss"
     site_icons = True
+    home: str | None = None
     # An entry's text is an excerpt of its page, or the whole of it.
     posts_own_text = False
     # An entry links to its article's page.

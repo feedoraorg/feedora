@@ -273,6 +273,8 @@ def test_preview_shows_a_hacker_news_source(run, call):
     )
     assert source["url"] == "https://news.ycombinator.com/"
     assert 0 < len(source["headlines"]) <= 5
+    # Its icon is Hacker News's own favicon (§7.4).
+    assert source["icon_url"] == "https://news.ycombinator.com/favicon.ico"
 
 
 def test_hacker_news_own_feed_is_read_as_rss(run, call):
