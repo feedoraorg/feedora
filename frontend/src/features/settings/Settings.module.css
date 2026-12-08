@@ -31,7 +31,7 @@
 }
 
 .title {
-	font-size: var(--text-xl);
+	font-size: var(--text-2xl);
 	font-weight: var(--weight-semibold);
 	line-height: var(--leading-tight);
 
@@ -41,20 +41,27 @@
 	}
 }
 
+/* Three steps of size and weight tell a section, its groups and their rows
+   apart: the section's name, each group's name above its card, and the row
+   labels inside the card. Space above a group, more than inside its card,
+   tells where the next one starts. */
 .group {
-	margin-block-start: var(--space-6);
+	margin-block-start: var(--space-10);
 
 	/* Under the header when an address names it (Rows.tsx). */
 	scroll-margin-block-start: calc(var(--bar-height) + var(--space-4));
 }
 
 .groupTitle {
-	margin: 0 0 var(--space-2);
-	color: var(--color-text-muted);
-	font-size: var(--text-xs);
+	margin: 0 0 var(--space-3);
+	font-size: var(--text-lg);
 	font-weight: var(--weight-semibold);
-	letter-spacing: 0.04em;
-	text-transform: uppercase;
+	line-height: var(--leading-tight);
+
+	/* Under it, its text comes closer than its card. */
+	&:has(+ .groupHelp) {
+		margin-block-end: var(--space-1);
+	}
 }
 
 /* At a readable length in a wide column (tokens.css, --page-width). */
@@ -65,16 +72,30 @@
 }
 
 .groupHelp {
-	margin: 0 0 var(--space-2);
+	margin: 0 0 var(--space-3);
 	color: var(--color-text-muted);
 	font-size: var(--text-sm);
 	line-height: var(--leading-snug);
 }
 
+/* A group's settings on a surface of their own: the tint sets them off from
+   the page and from the group's name and text. */
 .card {
 	border: 1px solid var(--color-border);
 	border-radius: var(--radius-lg);
+	background: var(--color-bg-subtle);
 	container-type: inline-size;
+}
+
+/* Deletes and resets that can't be undone (Data > Danger zone). */
+.danger {
+	& .groupTitle {
+		color: var(--color-danger);
+	}
+
+	& .card {
+		border-color: var(--color-danger);
+	}
 }
 
 /* Cards of their own, such as the filter rules. */

@@ -13,19 +13,22 @@ import type { Anchor } from "./sections";
 export const OpenAnchor = createContext<Anchor | null>(null);
 
 /** A card of settings, with an optional heading and the text under it;
-    `isCards` for children that are cards of their own. Without children, only
+    `isCards` for children that are cards of their own, `isDanger` for
+    actions that can't be undone. Without children, only
     the heading and text show. `anchor` is the name an address has for it. */
 export function Group({
 	title,
 	description,
 	anchor,
 	isCards = false,
+	isDanger = false,
 	children,
 }: {
 	title?: string;
 	description?: string;
 	anchor?: Anchor;
 	isCards?: boolean;
+	isDanger?: boolean;
 	children?: ReactNode;
 }) {
 	const id = useId();
@@ -39,7 +42,7 @@ export function Group({
 	return (
 		<section
 			ref={ref}
-			className={styles.group}
+			className={isDanger ? `${styles.group} ${styles.danger}` : styles.group}
 			aria-labelledby={title ? id : undefined}
 			aria-describedby={description ? `${id}-help` : undefined}
 		>

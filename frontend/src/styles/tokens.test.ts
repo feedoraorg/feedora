@@ -47,6 +47,10 @@ const textPairs = [
 	["color-text-read", "color-bg-selected"],
 	["color-accent", "color-bg"],
 	["color-accent-hover", "color-bg"],
+	// Links and outlined buttons on a settings card.
+	["color-accent", "color-bg-subtle"],
+	["color-accent-hover", "color-bg-subtle"],
+	["color-danger", "color-bg-subtle"],
 	["color-accent-text", "color-accent"],
 	["color-accent-text", "color-accent-hover"],
 	["color-danger", "color-bg"],
@@ -61,7 +65,8 @@ const textPairs = [
 ] as const;
 
 // Icons, pressed and active icons, the focus ring, the star, the unread dot on
-// a selected row, and the off switch track and radio ring.
+// a selected row, the off switch track and radio ring, and the danger zone's
+// card edge.
 const nonTextPairs = [
 	["color-icon", "color-bg"],
 	["color-icon", "color-bg-subtle"],
@@ -73,6 +78,8 @@ const nonTextPairs = [
 	["color-accent", "color-bg-selected"],
 	["color-text-read", "color-bg"],
 	["color-text-read", "color-bg-subtle"],
+	// The danger zone's card edge.
+	["color-danger", "color-bg"],
 ] as const;
 
 describe.each(["light", "dark"] as const)("%s theme", (theme) => {

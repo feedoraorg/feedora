@@ -235,6 +235,57 @@ test("the sections of before open the group that took their place", async ({
 	).toHaveAttribute("aria-current", "page");
 });
 
+test("a section's name, its groups' names and their rows read in three steps", async ({
+	page,
+}) => {
+	await page.setViewportSize(DESKTOP);
+	await open(page, "/settings#data");
+	const style = (locator: ReturnType<Page["locator"]>) =>
+		locator.evaluate((element) => {
+			const { fontSize, fontWeight, color, textTransform } =
+				getComputedStyle(element);
+			return {
+				size: Number.parseFloat(fontSize),
+				weight: Number(fontWeight),
+				color,
+				textTransform,
+			};
+		});
+	const sectionName = await style(
+		page.getByRole("heading", { name: "Data", level: 2 }),
+	);
+	const storage = section(page, "Storage");
+	const groupName = await style(
+		storage.getByRole("heading", { name: "Storage" }),
+	);
+	const rowLabel = await style(storage.getByText("Keep article text").first());
+	expect(sectionName.size).toBeGreaterThan(groupName.size);
+	expect(groupName.size).toBeGreaterThan(rowLabel.size);
+	expect(groupName.weight).toBeGreaterThan(rowLabel.weight);
+	// In the text color, as the rows, not a grey uppercase label.
+	expect(groupName.color).toBe(rowLabel.color);
+	expect(groupName.textTransform).toBe("none");
+
+	// The card has a surface of its own, unlike the page.
+	const card = storage.locator(":scope > div");
+	const pageBackground = await page
+		.locator("body")
+		.evaluate((body) => getComputedStyle(body).backgroundColor);
+	await expect(card).not.toHaveCSS("background-color", pageBackground);
+
+	// The Danger zone's name and card edge are red, as its buttons' text.
+	const zone = section(page, "Danger zone");
+	const red = await zone
+		.getByRole("button", { name: "Reset Feedora" })
+		.evaluate((button) => getComputedStyle(button).color);
+	await expect(zone.getByRole("heading", { name: "Danger zone" })).toHaveCSS(
+		"color",
+		red,
+	);
+	await expect(zone.locator(":scope > div")).toHaveCSS("border-top-color", red);
+	await expect(card).not.toHaveCSS("border-top-color", red);
+});
+
 test("Article pictures is one switch for the account", async ({ page }) => {
 	await page.setViewportSize(DESKTOP);
 	const changes = await open(page, "/settings#appearance");

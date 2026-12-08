@@ -130,7 +130,7 @@ export function SectionContent({
 					<ResetDeviceRow />
 					<ResetSettingsRow />
 				</Group>
-				<Group title={t("settings.danger")} anchor="danger">
+				<Group title={t("settings.danger")} anchor="danger" isDanger>
 					<DeleteOutputsRow />
 					<ResetFeedoraRow />
 				</Group>
