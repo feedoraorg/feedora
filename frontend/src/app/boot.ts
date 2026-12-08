@@ -105,10 +105,11 @@ export function storedUnread(view: ListView): boolean {
 	return !isMarkView(view) && stored(filterKey(view)) !== "all";
 }
 
-/** Whether the view lists by Top: the default, unless Latest was chosen on
-    this device. Starred, by star time, has no choice. */
+/** Whether the view lists by Top (Most relevant): only once chosen on this
+    device, Newest being the default ("latest", kept by older versions, is
+    Newest too). Starred, by star time, has no choice. */
 export function storedTop(view: ListView): boolean {
-	return !isMarkView(view) && stored(sortKey(view)) !== "latest";
+	return !isMarkView(view) && stored(sortKey(view)) === "top";
 }
 
 /** Whether Latest lists the oldest first: only once chosen on this device.

@@ -59,15 +59,10 @@ export function useUnreadOnly(
 	return [!all, useCallback((unread) => setAll(!unread), [setAll])];
 }
 
-/** The view's Top | Latest choice (true for Top) and its setter. Starred
-    has no choice. */
+/** The view's Top | Latest choice (true for Top) and its setter; Latest by
+    default. Starred has no choice. */
 export function useTop(view: ListView): [boolean, (top: boolean) => void] {
-	const [latest, setLatest] = useStoredChoice(
-		sortKey(view),
-		"latest",
-		() => !storedTop(view),
-	);
-	return [!latest, useCallback((top) => setLatest(!top), [setLatest])];
+	return useStoredChoice(sortKey(view), "top", () => storedTop(view));
 }
 
 /** The view's Newest first | Oldest first choice and its setter, for

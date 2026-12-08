@@ -2090,7 +2090,7 @@ test("Previous and Next work on an article opened by its URL", async ({
 	await expect(heading).toHaveText("Third");
 	await expect(page).toHaveURL(/\/source\/1\/item\/3$/);
 	// The view of the URL, with its choices.
-	expect(asked[0]).toMatch(/view=source&id=1&unread=true&order=top$/);
+	expect(asked[0]).toMatch(/view=source&id=1&unread=true$/);
 	if (isMobile) return;
 	// k goes where Previous goes.
 	await page.goto("/source/1/item/2");

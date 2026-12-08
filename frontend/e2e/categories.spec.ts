@@ -83,9 +83,7 @@ test("a category is a list view, its sources under it in the sidebar", async ({
 		page.getByRole("heading", { name: "News sites", level: 1 }),
 	).toBeVisible();
 	await expect(page).toHaveTitle("(5) News sites · Feedora");
-	await expect
-		.poll(() => lists)
-		.toContain("?view=category&id=4&unread=true&order=top");
+	await expect.poll(() => lists).toContain("?view=category&id=4&unread=true");
 
 	const sidebar = await showSidebar(page, isMobile);
 	const link = sidebar.getByRole("link", { name: /News sites/ });

@@ -111,11 +111,17 @@ test("the first list page asks for unread articles and oldest first only when ch
 	).toBe("/api/items?view=stream&order=top");
 });
 
-test("Top is the default, Latest is remembered per view", () => {
-	const stored = new Map([["feedora.sort.source.12", "latest"]]);
+test("Latest is the default, Top is remembered per view", () => {
+	const stored = new Map([
+		["feedora.sort.source.12", "top"],
+		// Kept by versions where Top was the default.
+		["feedora.sort.source.13", "latest"],
+		["feedora.sort.starred", "top"],
+	]);
 	vi.stubGlobal("localStorage", { getItem: (key: string) => stored.get(key) });
-	expect(storedTop({ view: "stream" })).toBe(true);
-	expect(storedTop({ view: "source", id: 12 })).toBe(false);
+	expect(storedTop({ view: "stream" })).toBe(false);
+	expect(storedTop({ view: "source", id: 12 })).toBe(true);
+	expect(storedTop({ view: "source", id: 13 })).toBe(false);
 	// Starred is by star time.
 	expect(storedTop({ view: "starred" })).toBe(false);
 	expect(sortKey({ view: "topic", id: 3 })).toBe("feedora.sort.topic.3");
@@ -152,6 +158,7 @@ test("blocked storage means Unread, newest first", () => {
 		},
 	});
 	expect(storedUnread({ view: "stream" })).toBe(true);
+	expect(storedTop({ view: "stream" })).toBe(false);
 	expect(storedOldest({ view: "stream" })).toBe(false);
 });
 
