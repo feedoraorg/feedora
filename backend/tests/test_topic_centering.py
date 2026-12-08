@@ -93,7 +93,7 @@ def test_cold_start_scores_follow_the_centered_topic(writer):
     on, off = archive(writer, vectors)
     add_topic(writer)
 
-    asyncio.run(rescore_in_steps(writer, Embeddings(vectors), 1, NOW))
+    asyncio.run(rescore_in_steps(writer, Embeddings(vectors), 1))
 
     scores = dict(writer.execute("SELECT item_id, score FROM item_scores"))
     assert min(scores[i] for i in on) > max(scores[i] for i in off)

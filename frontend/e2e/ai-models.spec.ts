@@ -150,31 +150,36 @@ test("Enter that confirms an input method saves no language code", async ({
 	});
 });
 
-test("Automatic summaries are off by default, and a daily number turns them on", async ({
+test("Automatic summaries a day is 50 by default, and points to the sources", async ({
 	page,
 }) => {
 	const { changes, section } = await open(page);
-	const auto = section.getByRole("button", { name: /Automatic summaries/ });
-	await expect(auto).toContainText("Off");
+	const perDay = section.getByRole("button", {
+		name: /Automatic summaries a day/,
+	});
+	await expect(perDay).toContainText("50 a day");
 	await expect(section).toContainText(
-		"one per story, up to the number a day you choose.",
+		"Turn them on for a source in its details:",
 	);
-	await auto.click();
-	await page.getByRole("option", { name: "50 a day", exact: true }).click();
-	await expect(auto).toContainText("50 a day");
+	await expect(
+		section.getByRole("link", { name: "Sources & filters" }),
+	).toHaveAttribute("href", "/settings#sources");
+	await perDay.click();
+	// Turned on per source: no Off here.
+	await expect(page.getByRole("option")).toHaveText([
+		"5 a day",
+		"10 a day",
+		"25 a day",
+		"50 a day",
+		"100 a day",
+		"No daily limit",
+	]);
+	await page.getByRole("option", { name: "10 a day", exact: true }).click();
+	await expect(perDay).toContainText("10 a day");
 	await expect
 		.poll(() => changes)
-		.toEqual([{ automatic_summaries: true, automatic_summaries_per_day: 50 }]);
+		.toEqual([{ automatic_summaries_per_day: 10 }]);
 	await expectAccessibleInBothSchemes(page, { screenshot: "auto-summaries" });
-	await auto.click();
-	await page.getByRole("option", { name: "Off", exact: true }).click();
-	await expect(auto).toContainText("Off");
-	await expect
-		.poll(() => changes)
-		.toEqual([
-			{ automatic_summaries: true, automatic_summaries_per_day: 50 },
-			{ automatic_summaries: false },
-		]);
 });
 
 test("Summary detail is Medium by default, and Short or Long can be picked", async ({
@@ -213,22 +218,12 @@ test("Suggest new topics automatically is off by default, and a switch turns it 
 	await expectAccessibleInBothSchemes(page, { screenshot: "auto-topics" });
 });
 
-test("Automatic summaries show their stored daily number when on", async ({
-	page,
-}) => {
-	const { section } = await open(page, {
-		automatic_summaries: true,
-		automatic_summaries_per_day: 10,
-	});
-	const auto = section.getByRole("button", { name: /Automatic summaries/ });
-	await expect(auto).toContainText("10 a day");
-	await auto.click();
-	await page
-		.getByRole("option", { name: "No daily limit", exact: true })
-		.click();
-	await expect(auto).toContainText("No daily limit");
+test("Automatic summaries a day shows its stored number", async ({ page }) => {
+	const { section } = await open(page, { automatic_summaries_per_day: 0 });
+	await expect(
+		section.getByRole("button", { name: /Automatic summaries a day/ }),
+	).toContainText("No daily limit");
 });
-
 test("Show the model is off by default and remembered on this device", async ({
 	page,
 }) => {

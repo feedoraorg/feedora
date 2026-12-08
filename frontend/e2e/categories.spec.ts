@@ -23,6 +23,7 @@ function source(id: number, title: string, category_id: number | null): Source {
 		rules: null,
 		category_id,
 		in_stream: true,
+		auto_summaries: false,
 		text_choice: true,
 		turned_off: false,
 	};

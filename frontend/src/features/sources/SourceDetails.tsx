@@ -48,9 +48,9 @@ const CategoryField = lazy(() =>
 );
 
 // With React Aria's Switch, in the same chunk as the ComboBox.
-const StreamSwitch = lazy(() =>
+const SourceSwitch = lazy(() =>
 	import("../categories/CategoryField").then((module) => ({
-		default: module.StreamSwitch,
+		default: module.SourceSwitch,
 	})),
 );
 
@@ -171,6 +171,7 @@ function SourceDetails({
 	const pausing = useChangeSource(source.id);
 	const categorizing = useChangeSource(source.id);
 	const showing = useChangeSource(source.id);
+	const summarizing = useChangeSource(source.id);
 	const queryClient = useQueryClient();
 	const onError = { onError: failed(t("sourceDetails.saveFailed")) };
 	const [name, setName] = useState(source.custom_title ?? "");
@@ -241,6 +242,9 @@ function SourceDetails({
 	const isInStream =
 		(showing.isPending ? showing.variables.in_stream : null) ??
 		source.in_stream;
+	const isSummarized =
+		(summarizing.isPending ? summarizing.variables.auto_summaries : null) ??
+		source.auto_summaries;
 
 	// Saved pages is never fetched: it has no address, text choice or pause.
 	const isFeed = source.kind !== "pages";
@@ -320,10 +324,21 @@ function SourceDetails({
 							)
 						}
 					/>
-					<StreamSwitch
-						sourceId={source.id}
+					<SourceSwitch
+						id={`in-stream-${source.id}`}
+						label={t("sourceDetails.inStream")}
+						help={t("sourceDetails.inStreamHelp")}
 						isSelected={isInStream}
 						onChange={(on) => showing.mutate({ in_stream: on }, onError)}
+					/>
+					<SourceSwitch
+						id={`auto-summaries-${source.id}`}
+						label={t("sourceDetails.autoSummaries")}
+						help={t("sourceDetails.autoSummariesHelp")}
+						isSelected={isSummarized}
+						onChange={(on) =>
+							summarizing.mutate({ auto_summaries: on }, onError)
+						}
 					/>
 				</Suspense>
 			)}

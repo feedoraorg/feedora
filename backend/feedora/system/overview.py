@@ -10,6 +10,7 @@ from pydantic import BaseModel
 from feedora.ai.usage import PromptVersion, prompt_versions
 from feedora.core.jobs import Job
 from feedora.core.logging import recent_problems
+from feedora.core.settings import AUTO_SUMMARY_JOB
 from feedora.embeddings.download import license_notice
 from feedora.embeddings.state import model_spec
 from feedora.sources.kinds import SOURCE_ORDER
@@ -71,7 +72,7 @@ class EmbeddingModel(BaseModel):
 
 class AutoSummaryPause(BaseModel):
     # The provider's error that paused them, until the text model or its
-    # provider changes.
+    # provider changes, or Resume (automatic summaries only).
     code: str
     detail: str
 
@@ -80,8 +81,10 @@ class AutoSummaries(BaseModel):
     paused: AutoSummaryPause | None
     # When the daily limit lets the next call go, while it holds them.
     limited_until: datetime | None
-    # The articles of the last 7 days the last pass left out, per rule: read,
-    # failed (an answer cut short or empty), below_floor, summarized,
+    # The sources with Summarize new articles automatically on: none, off.
+    sources: int
+    # The articles of the last 7 days of those sources the last pass left out,
+    # per rule: read, failed (an answer cut short or empty), summarized,
     # same_story, too_short.
     skipped: dict[str, int]
 
@@ -166,13 +169,25 @@ def _embedding_model(request: Request) -> EmbeddingModel:
 def _auto_summaries(request: Request) -> AutoSummaries:
     loop = request.app.state.auto_summaries
     paused = loop.paused
+    [sources] = request.app.state.db.reader.execute(
+        "SELECT count(*) FROM sources WHERE auto_summaries"
+    ).fetchone()
     return AutoSummaries(
         paused=None
         if paused is None
         else AutoSummaryPause(code=paused.code, detail=paused.detail),
         limited_until=loop.limited_until,
+        sources=sources,
         skipped=loop.skipped,
     )
+
+
+@router.post("/system/auto-summaries/resume", status_code=204)
+async def resume_auto_summaries(request: Request) -> None:
+    """Resume on the System page: a pause of automatic summaries ends, as
+    after a topped-up credit, and the articles left out are tried again."""
+    request.app.state.auto_summaries.resume()
+    request.app.state.jobs.wake(AUTO_SUMMARY_JOB)
 
 
 def _topic_suggestions(request: Request) -> TopicSuggestionsJob:

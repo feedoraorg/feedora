@@ -2,7 +2,7 @@
 
 import asyncio
 import math
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 import numpy as np
 import pytest
@@ -18,7 +18,6 @@ from feedora.ranking.retrain import Due, RetrainLoop
 from feedora.ranking.scores import (
     BONUS,
     PENALTY,
-    relevance_floor,
     rescore_in_steps,
     score_items,
     story_score,
@@ -106,12 +105,12 @@ def scores(db, user_id=1) -> dict[int, tuple[float, float, int]]:
     }
 
 
-def rescore(db, vectors, user_id=1, now=NOW) -> None:
-    asyncio.run(rescore_in_steps(db, Embeddings(vectors), user_id, now))
+def rescore(db, vectors, user_id=1) -> None:
+    asyncio.run(rescore_in_steps(db, Embeddings(vectors), user_id))
 
 
-def rescored(db, vectors, now=NOW) -> dict[int, tuple[float, float, int]]:
-    rescore(db, vectors, now=now)
+def rescored(db, vectors) -> dict[int, tuple[float, float, int]]:
+    rescore(db, vectors)
     return scores(db)
 
 
@@ -158,7 +157,6 @@ def test_without_topics_or_feedback_nothing_is_scored(writer, vectors, embedded)
     add_topic(writer, None)
 
     assert rescored(writer, vectors) == {}
-    assert relevance_floor(writer, 1) is None
 
 
 def test_scores_go_when_the_last_topic_and_feedback_do(writer, vectors, embedded):
@@ -213,7 +211,6 @@ def test_a_rescore_leaves_other_users_alone(writer, vectors, embedded):
     rescored(writer, vectors)
 
     assert scores(writer, 2) == {article: (0.6, 0.6, 0)}
-    assert relevance_floor(writer, 2) == pytest.approx(0.6)
 
 
 def test_large_archives_score_in_chunks(writer, vectors, embedded, monkeypatch):
@@ -239,20 +236,6 @@ def test_a_vector_that_isnt_finite_scores_0(writer, vectors, embedded):
         score_items(writer, vectors, [broken])
 
     assert scores(writer) == {broken: (0.0, 0.0, 0)}
-
-
-def test_the_floor_is_the_75th_percentile_of_the_last_30_days(
-    writer, vectors, embedded
-):
-    add_topic(writer, X)
-    for cosine in (0.1, 0.2, 0.3, 0.4, 0.5):
-        embedded(at_cosine(cosine))
-    # Older than 30 days: left out of the floor.
-    embedded(X, seen=NOW - timedelta(days=31))
-
-    rescored(writer, vectors, now=NOW + timedelta(hours=1))
-
-    assert relevance_floor(writer, 1) == pytest.approx(0.4)
 
 
 def test_a_story_scores_as_its_best_visible_member(writer, vectors, embedded):
@@ -294,7 +277,6 @@ def test_a_new_prototype_rescores_the_archive_through_the_retrain_loop(
     state.embeddings = Embeddings(vectors)
     state.embeddings.embedder = Stub()
     state.retrain = Due(clock=lambda: 0.0)
-    # The loop's floor covers the last 30 days from now.
     article = embedded(at_cosine(0.8), seen=datetime.now(UTC))
     add_topic(writer, None)
 
@@ -307,7 +289,6 @@ def test_a_new_prototype_rescores_the_archive_through_the_retrain_loop(
     retrain._started = True
     asyncio.run(retrain.run_pass())
     assert scores(writer) == {article: (0.8, 0.8, 0)}
-    assert relevance_floor(writer, 1) == pytest.approx(0.8)
 
 
 def test_a_rescore_writes_in_steps_letting_other_work_run(
@@ -329,7 +310,7 @@ def test_a_rescore_writes_in_steps_letting_other_work_run(
                 writer.execute("DELETE FROM items WHERE id = ?", (articles[4],))
 
         other = asyncio.create_task(meanwhile())
-        await rescore_in_steps(writer, Embeddings(vectors), 1, NOW)
+        await rescore_in_steps(writer, Embeddings(vectors), 1)
         await other
 
     asyncio.run(body())
@@ -356,13 +337,12 @@ def test_a_rescore_stops_once_the_model_changes(writer, vectors, embedded, monke
                 )
 
         other = asyncio.create_task(meanwhile())
-        await rescore_in_steps(writer, Embeddings(vectors), 1, NOW)
+        await rescore_in_steps(writer, Embeddings(vectors), 1)
         await other
 
     asyncio.run(body())
 
     assert sorted(scores(writer)) == articles[:2]
-    assert relevance_floor(writer, 1) is None
 
 
 @pytest.mark.parametrize("change", ["text removed", "embedded again"])

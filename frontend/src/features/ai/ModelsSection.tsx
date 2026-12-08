@@ -82,41 +82,32 @@ export function ModelsSection({
 					)}
 				</Row>
 				<Row
-					label={t("models.autoSummaries")}
-					help={t("models.autoSummariesHelp")}
+					label={t("models.autoSummariesPerDay")}
+					help={
+						<>
+							{t("models.autoSummariesHelp")}{" "}
+							<Link href="/settings#sources">{t("settings.sources")}</Link>
+						</>
+					}
 				>
 					{(labels) => (
 						<Select
 							{...labels}
-							options={[
-								{ id: "off", label: t("models.autoOff") },
-								...SUMMARIES_PER_DAY.map((count) => ({
-									id: String(count),
-									label:
-										count === 0
-											? t("models.noLimit")
-											: t("models.perDay", {
-													count: count.toLocaleString(locale),
-												}),
-								})),
-							]}
-							value={
-								settings.automatic_summaries
-									? String(settings.automatic_summaries_per_day)
-									: "off"
-							}
+							options={SUMMARIES_PER_DAY.map((count) => ({
+								id: String(count),
+								label:
+									count === 0
+										? t("models.noLimit")
+										: t("models.perDay", {
+												count: count.toLocaleString(locale),
+											}),
+							}))}
+							value={String(settings.automatic_summaries_per_day)}
 							onChange={(id) =>
-								onChange(
-									id === "off"
-										? { automatic_summaries: false }
-										: {
-												automatic_summaries: true,
-												// Ids come from SUMMARIES_PER_DAY.
-												automatic_summaries_per_day: Number(
-													id,
-												) as SummariesPerDay,
-											},
-								)
+								onChange({
+									// Ids come from SUMMARIES_PER_DAY.
+									automatic_summaries_per_day: Number(id) as SummariesPerDay,
+								})
 							}
 						/>
 					)}

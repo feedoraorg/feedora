@@ -1149,3 +1149,54 @@ def test_upgrade_makes_a_digest_s_audio_its_whole_episode(tmp_path, db, migratio
         (1, 1),
         (2, 0),
     ]
+
+
+@pytest.mark.parametrize(
+    ("stored", "on", "limit"),
+    [
+        # On with the old default: every source on, the limit kept at 25.
+        ({"automatic_summaries": "true"}, 1, "25"),
+        # On with a chosen limit: that limit.
+        (
+            {"automatic_summaries": "true", "automatic_summaries_per_day": "10"},
+            1,
+            "10",
+        ),
+        # Off: no source on, the new default.
+        ({"automatic_summaries": "false"}, 0, None),
+        ({}, 0, None),
+    ],
+)
+def test_upgrade_turns_automatic_summaries_on_per_source(
+    tmp_path, db, migrations, stored, on, limit
+):
+    for path in sorted(MIGRATIONS_DIR.glob("*.sql"))[:75]:
+        add(migrations, path.name, path.read_text())
+    migrate(db.writer, tmp_path / "backups", migrations)
+    db.writer.execute(
+        "INSERT INTO users (id, username, password_hash, role, created_at)"
+        " VALUES (1, 'a', 'x', 'admin', '2026-11-01T10:00:00Z')"
+    )
+    db.writer.executemany(
+        "INSERT INTO sources (id, kind, url, title, created_at)"
+        " VALUES (?, ?, ?, 'S', '2026-11-01T10:00:00Z')",
+        [(1, "rss", "https://e.com/feed"), (2, "pages", "")],
+    )
+    db.writer.executemany(
+        "INSERT INTO settings (user_id, key, value_json) VALUES (NULL, ?, ?)",
+        stored.items(),
+    )
+    db.writer.execute(
+        "INSERT INTO settings (user_id, key, value_json)"
+        " VALUES (1, 'relevance_floor', '0.5')"
+    )
+
+    migrate(db.writer, tmp_path / "backups")
+
+    # Saved pages has no switch.
+    assert db.writer.execute(
+        "SELECT id, auto_summaries FROM sources ORDER BY id"
+    ).fetchall() == [(1, on), (2, 0)]
+    assert db.writer.execute("SELECT key, value_json FROM settings").fetchall() == (
+        [("automatic_summaries_per_day", limit)] if limit else []
+    )

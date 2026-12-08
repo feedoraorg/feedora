@@ -70,7 +70,8 @@ export function Row({
 	children,
 }: {
 	label: string;
-	help?: string;
+	/** Text, perhaps with a link. */
+	help?: ReactNode;
 	children: (labels: Labels) => ReactNode;
 }) {
 	const id = useId();

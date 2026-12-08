@@ -38,6 +38,7 @@ const WEB: Source = {
 	text_choice: false,
 	category_id: null,
 	in_stream: true,
+	auto_summaries: false,
 	turned_off: false,
 };
 
@@ -142,6 +143,7 @@ async function serve(
 			text_choice: true,
 			category_id: null,
 			in_stream: true,
+			auto_summaries: false,
 			turned_off: false,
 		},
 	],

@@ -308,7 +308,17 @@ function AiGroup({
 	const { locale } = useLocale();
 	const usage = useUsage();
 	const settings = useSettings().data;
-	const on = settings?.automatic_summaries;
+	const queryClient = useQueryClient();
+	const resume = useMutation({
+		mutationFn: () => api("post", "/api/system/auto-summaries/resume"),
+		networkMode: "always",
+		onSuccess: () => queryClient.invalidateQueries({ queryKey: ["system"] }),
+		onError: (error) => {
+			// The connection banner tells of a lost connection.
+			if (!isNetworkError(error)) showToast(t("system.resumeFailed"));
+		},
+	});
+	const on = auto.sources > 0;
 	const month = usage.data?.months[0];
 	const total = month && monthTotal(month);
 	return (
@@ -332,33 +342,36 @@ function AiGroup({
 					)
 				}
 			</Row>
-			{/* Settings load with the app: missing, the shell already says why. */}
-			{on !== undefined && (
-				<Row
-					label={t("models.autoSummaries")}
-					help={autoHelp(
-						on,
-						auto,
-						settings?.automatic_summaries_per_day ?? 0,
-						timeZone,
-						locale,
-					)}
-				>
-					{() => (
-						<span className={on && auto.paused ? styles.bad : styles.value}>
-							{t(
-								!on
-									? "system.autoOff"
-									: auto.paused
-										? "system.autoPaused"
-										: auto.limited_until
-											? "system.autoLimited"
-											: "system.autoOn",
-							)}
+			<Row
+				label={t("models.autoSummaries")}
+				help={autoHelp(
+					auto,
+					settings?.automatic_summaries_per_day ?? 0,
+					timeZone,
+					locale,
+				)}
+			>
+				{() =>
+					on && auto.paused ? (
+						<Button
+							isPending={resume.isPending}
+							onPress={() => resume.mutate()}
+						>
+							{t("system.resume")}
+						</Button>
+					) : (
+						<span className={styles.value}>
+							{!on
+								? t("system.autoOff")
+								: auto.limited_until
+									? t("system.autoLimited")
+									: plural("system.autoOnSources", auto.sources, {
+											count: auto.sources.toLocaleString(locale),
+										})}
 						</span>
-					)}
-				</Row>
-			)}
+					)
+				}
+			</Row>
 			{settings && (
 				<Row
 					label={t("models.autoTopics")}
@@ -408,16 +421,15 @@ function AiGroup({
 	);
 }
 
-/** Why automatic summaries are paused or held by their daily limit, else
-    what their last pass left out. */
+/** How to turn automatic summaries on, why they are paused or held by
+    their daily limit, else what their last pass left out. */
 function autoHelp(
-	on: boolean,
-	{ paused, limited_until, skipped }: AutoSummaries,
+	{ sources, paused, limited_until, skipped }: AutoSummaries,
 	perDay: number,
 	timeZone: string,
 	locale: string,
 ): string | undefined {
-	if (!on) return undefined;
+	if (sources === 0) return t("system.autoOffHelp");
 	if (paused) {
 		return t("system.autoPausedHelp", {
 			error: problemMessage(paused.code, paused.detail, null),
@@ -448,7 +460,6 @@ function autoHelp(
 const SKIP_RULES = [
 	"read",
 	"failed",
-	"below_floor",
 	"summarized",
 	"same_story",
 	"too_short",

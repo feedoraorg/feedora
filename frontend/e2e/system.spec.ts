@@ -36,6 +36,7 @@ function source(id: number, title: string, fields: Partial<Source> = {}) {
 		text_choice: true,
 		category_id: null,
 		in_stream: true,
+		auto_summaries: false,
 		turned_off: false,
 		...fields,
 	} satisfies Source;
@@ -141,10 +142,10 @@ const OVERVIEW: SystemOverview = {
 	auto_summaries: {
 		paused: null,
 		limited_until: null,
+		sources: 0,
 		skipped: {
 			read: 0,
 			failed: 0,
-			below_floor: 0,
 			summarized: 0,
 			same_story: 0,
 			too_short: 0,
@@ -609,7 +610,7 @@ test("the System page shows this month's AI usage and the prompt versions", asyn
 	await expectAccessibleInBothSchemes(page, { screenshot: "system-ai" });
 });
 
-test("the System page shows why automatic summaries are paused, else what they left out", async ({
+test("the System page shows why automatic summaries are paused, with Resume, else what they left out", async ({
 	page,
 }) => {
 	await serveSystem(page, {
@@ -617,29 +618,29 @@ test("the System page shows why automatic summaries are paused, else what they l
 		auto_summaries: {
 			paused: { code: "ai_spending_limit", detail: "Spending limit." },
 			limited_until: null,
+			sources: 2,
 			skipped: OVERVIEW.auto_summaries.skipped,
 		},
 	});
-	// After serveStatus, which serves the default settings.
-	const turnedOn = () =>
-		page.route("/api/settings", (route) =>
-			route.fulfill({
-				json: { ...DEFAULT_SETTINGS, automatic_summaries: true },
-			}),
-		);
-	await turnedOn();
+	let resumed = 0;
+	await page.route("/api/system/auto-summaries/resume", (route) => {
+		resumed++;
+		return route.fulfill({ status: 204 });
+	});
 	await page.goto("/system");
 	const ai = page.getByRole("region", { name: "AI", exact: true });
 	await expect(ai).toContainText(
 		"Automatic summaries" +
 			"Your AI provider refused: spending limit or credit reached." +
 			" They resume once Text generation or its provider changes," +
-			" or once you switch them off and on.Paused",
+			" or with Resume.Resume",
 	);
 	await settled(page);
 	await expectAccessibleInBothSchemes(page, {
 		screenshot: "system-auto-paused",
 	});
+	await ai.getByRole("button", { name: "Resume" }).click();
+	await expect.poll(() => resumed).toBe(1);
 
 	await serveSystem(page, {
 		...OVERVIEW,
@@ -656,21 +657,20 @@ test("the System page shows why automatic summaries are paused, else what they l
 		auto_summaries: {
 			paused: null,
 			limited_until: null,
+			sources: 3,
 			skipped: {
 				read: 12,
 				failed: 3,
-				below_floor: 30,
 				summarized: 0,
 				same_story: 1,
 				too_short: 2,
 			},
 		},
 	});
-	await turnedOn();
 	await page.reload();
 	await expect(ai).toContainText(
-		"Left out in the last check: 12 read · 3 failed · 30 below the top 25% ·" +
-			" 1 more from the same story · 2 too short.On",
+		"Left out in the last check: 12 read · 3 failed ·" +
+			" 1 more from the same story · 2 too short.On for 3 sources",
 	);
 	await expect(
 		page.getByRole("region", { name: "Background jobs" }),
@@ -684,16 +684,13 @@ test("the System page shows why automatic summaries are paused, else what they l
 		...OVERVIEW,
 		auto_summaries: {
 			...OVERVIEW.auto_summaries,
+			sources: 1,
 			limited_until: "2026-11-06T09:30:00Z",
 		},
 	});
 	await page.route("/api/settings", (route) =>
 		route.fulfill({
-			json: {
-				...DEFAULT_SETTINGS,
-				automatic_summaries: true,
-				automatic_summaries_per_day: 10,
-			},
+			json: { ...DEFAULT_SETTINGS, automatic_summaries_per_day: 10 },
 		}),
 	);
 	await page.reload();
@@ -709,26 +706,26 @@ test("the System page shows why automatic summaries are paused, else what they l
 	});
 });
 
-test("the System page says only Off when automatic summaries are off", async ({
+test("the System page says how to turn automatic summaries on when no source has them", async ({
 	page,
 }) => {
-	// Still paused from before they were turned off.
+	// Still paused from before the last source was turned off.
 	await serveSystem(page, {
 		...OVERVIEW,
 		auto_summaries: {
 			paused: { code: "ai_spending_limit", detail: "Spending limit." },
 			limited_until: null,
+			sources: 0,
 			skipped: { ...OVERVIEW.auto_summaries.skipped, read: 3 },
 		},
 	});
 	await page.goto("/system");
 	const ai = page.getByRole("region", { name: "AI", exact: true });
 	await expect(ai).toContainText(
-		"Automatic summariesOffSuggest new topics automaticallyOffPrompt versions",
+		"Automatic summariesOff for every source. Turn them on for a source in" +
+			" its details.OffSuggest new topics automaticallyOffPrompt versions",
 	);
-	await expect(ai.getByText("Off", { exact: true }).first()).not.toHaveClass(
-		/bad/,
-	);
+	await expect(ai.getByRole("button", { name: "Resume" })).toHaveCount(0);
 });
 
 test("the System page shows why automatic topic suggestions are paused", async ({

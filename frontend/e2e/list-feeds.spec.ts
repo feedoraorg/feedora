@@ -44,6 +44,7 @@ const WEB: Source = {
 	text_choice: false,
 	category_id: null,
 	in_stream: true,
+	auto_summaries: false,
 	turned_off: false,
 };
 
@@ -160,6 +161,7 @@ test("a source read from a page is published; one with a feed is not", async ({
 		text_choice: true,
 		category_id: null,
 		in_stream: true,
+		auto_summaries: false,
 		turned_off: false,
 	};
 	await page.route("/api/sources", (route) =>

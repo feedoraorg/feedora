@@ -22,6 +22,7 @@ function source(id: number, title: string, in_stream: boolean): Source {
 		rules: null,
 		category_id: null,
 		in_stream,
+		auto_summaries: false,
 		text_choice: true,
 		turned_off: false,
 	};
@@ -55,11 +56,14 @@ test("a source left out of Stream says so in the sidebar", async ({
 });
 
 test("Show in Stream in Source details saves at once", async ({ page }) => {
-	await serveStatus(page, {}, SOURCES);
+	// Served as saved, so the list fetched again after the change has it.
+	const sources = [...SOURCES];
+	await serveStatus(page, {}, sources);
 	const sent: unknown[] = [];
 	await page.route("/api/sources/1", (route) => {
 		sent.push(route.request().postDataJSON());
-		return route.fulfill({ json: { ...SOURCES[0], in_stream: false } });
+		sources[0] = source(1, "Le Monde", false);
+		return route.fulfill({ json: sources[0] });
 	});
 	await page.goto("/source/1");
 	await listAction(page, "Source details");

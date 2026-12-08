@@ -23,6 +23,7 @@ const SOURCES: Source[] = [
 		text_choice: true,
 		category_id: null,
 		in_stream: true,
+		auto_summaries: false,
 		turned_off: false,
 	},
 ];

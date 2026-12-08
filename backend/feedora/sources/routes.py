@@ -21,6 +21,7 @@ from feedora.auth.sessions import Session, require_session
 from feedora.core.db import db_time, snapshot, transaction
 from feedora.core.http import MASK, mask_url
 from feedora.core.problems import Problem
+from feedora.core.settings import AUTO_SUMMARY_JOB
 from feedora.filters.rules import Scope
 from feedora.items.listing import MAX_ID
 from feedora.items.storage import Entry
@@ -160,6 +161,9 @@ class Source(BaseModel):
     category_id: int | None
     # Whether its articles are in Stream and Today (Show in Stream).
     in_stream: bool
+    # Whether its articles are summarized in the background (Summarize new
+    # articles automatically, ai/auto_summaries.py).
+    auto_summaries: bool
     # Whether this version turned its site off: it keeps its articles but is
     # never fetched (architecture §7.7).
     turned_off: bool
@@ -180,6 +184,7 @@ class SourceChange(BaseModel):
     # none.
     category: CategoryName | None = None
     in_stream: bool | None = None
+    auto_summaries: bool | None = None
 
 
 class DeletePreview(BaseModel):
@@ -279,7 +284,8 @@ async def change(
         body.paused,
         body.category,
         body.in_stream,
-    ) != (None,) * 5
+        body.auto_summaries,
+    ) != (None,) * 6
     if fixed and _is_saved_pages(db, source_id):
         raise Problem(409, "saved_pages", "Saved pages can only be renamed or deleted.")
     if body.url is not None and _kind_of(db, source_id) == web.NAME:
@@ -350,6 +356,11 @@ async def change(
                 "UPDATE sources SET in_stream = ? WHERE id = ?",
                 (body.in_stream, source_id),
             )
+        if body.auto_summaries is not None:
+            db.execute(
+                "UPDATE sources SET auto_summaries = ? WHERE id = ?",
+                (body.auto_summaries, source_id),
+            )
         if body.text_from is not None:
             db.execute(
                 "UPDATE sources SET text_from = ? WHERE id = ?",
@@ -370,6 +381,8 @@ async def change(
     request.app.state.fetch_job.wake()
     if found is not None:
         request.app.state.icon_job.wake()
+    if body.auto_summaries:
+        request.app.state.jobs.wake(AUTO_SUMMARY_JOB)
     [source] = load_sources(db, session.user_id, source_id)
     return source
 
@@ -619,7 +632,7 @@ def load_sources(
         " s.last_fetch_at IS NOT NULL,"
         " CASE WHEN s.icon IS NOT NULL THEN s.icon_fetched_at END,"
         " r.model, r.created_at, r.broken_since, r.low_fetches, r.via_browser,"
-        " r.signed_out_since, s.category_id, s.in_stream"
+        " r.signed_out_since, s.category_id, s.in_stream, s.auto_summaries"
         " FROM sources s LEFT JOIN source_rules r ON r.source_id = s.id"
         " WHERE :id IS NULL OR s.id = :id"
         f" ORDER BY {SOURCE_ORDER}",
@@ -654,6 +667,7 @@ def load_sources(
             text_choice=kind in BY_NAME and BY_NAME[kind].text_choice,
             category_id=category_id,
             in_stream=bool(in_stream),
+            auto_summaries=bool(auto_summaries),
             turned_off=kind in BY_NAME and not BY_NAME[kind].enabled,
         )
         for (
@@ -679,6 +693,7 @@ def load_sources(
             signed_out_since,
             category_id,
             in_stream,
+            auto_summaries,
         ) in rows
     ]
 

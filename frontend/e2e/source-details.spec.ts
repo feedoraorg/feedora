@@ -31,6 +31,7 @@ function source(fields: Partial<Source> = {}): Source {
 		text_choice: true,
 		category_id: null,
 		in_stream: true,
+		auto_summaries: false,
 		turned_off: false,
 		...fields,
 	};
@@ -114,6 +115,7 @@ async function serveSource(page: Page, initial: Source) {
 					rules: null,
 					category_id: null,
 					in_stream: true,
+					auto_summaries: false,
 					default_icon: "rss",
 					headlines: [],
 				},

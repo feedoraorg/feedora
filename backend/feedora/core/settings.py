@@ -156,9 +156,9 @@ class Settings(BaseModel):
     ai_output_language: AiOutputLanguage = "interface"
     # How much summaries, discussion summaries and digests keep.
     summary_detail: Detail = "medium"
-    # Top articles summarized in the background (ai/auto_summaries.py).
-    automatic_summaries: bool = False
-    automatic_summaries_per_day: AutoSummariesPerDay = 25
+    # The most automatic summaries in any 24 hours, across the sources that
+    # have them on (ai/auto_summaries.py).
+    automatic_summaries_per_day: AutoSummariesPerDay = 50
     # The app time zone unless TZ is set (`app_time_zone`); null: UTC. Account
     # setup stores the browser's.
     time_zone: TimeZone | None = None
@@ -194,7 +194,6 @@ INSTANCE_KEYS = frozenset(
         "audio_keep_days",
         "ai_output_language",
         "summary_detail",
-        "automatic_summaries",
         "automatic_summaries_per_day",
         "time_zone",
         "article_pictures",
@@ -216,7 +215,6 @@ class SettingsChange(BaseModel):
     audio_keep_days: AudioKeepDays | None = None
     ai_output_language: AiOutputLanguage | None = None
     summary_detail: Detail | None = None
-    automatic_summaries: bool | None = None
     automatic_summaries_per_day: AutoSummariesPerDay | None = None
     time_zone: TimeZone | None = None
     use_reading_activity: bool | None = None
@@ -261,10 +259,6 @@ def audio_keep_days(db: sqlite3.Connection) -> AudioKeepDays:
 
 def summary_detail(db: sqlite3.Connection) -> Detail:
     return _instance(db, "summary_detail")
-
-
-def automatic_summaries(db: sqlite3.Connection) -> bool:
-    return _instance(db, "automatic_summaries")
 
 
 def automatic_summaries_per_day(db: sqlite3.Connection) -> AutoSummariesPerDay:
@@ -360,12 +354,8 @@ async def change_settings(
     """Change some settings. Returns every setting after the change."""
     db = request.app.state.db.writer
     before = fetch_interval(db)
-    was_on = automatic_summaries(db)
     suggested = read_settings(db, session.user_id).topic_suggestions_auto
     save_settings(db, session.user_id, body)
-    if not was_on and automatic_summaries(db):
-        # Switched off and on: a pause ends, as after a topped-up credit.
-        request.app.state.auto_summaries.resume()
     if not suggested and read_settings(db, session.user_id).topic_suggestions_auto:
         request.app.state.topic_suggest.resume()
         request.app.state.jobs.wake(TOPIC_SUGGEST_JOB)
@@ -378,13 +368,12 @@ async def change_settings(
     if body.article_pictures:
         request.app.state.jobs.wake(PICTURE_JOB)
     if (
-        body.automatic_summaries is not None
-        or body.automatic_summaries_per_day is not None
+        body.automatic_summaries_per_day is not None
         or body.ai_output_language is not None
         or body.interface_language is not None
         or body.automatic_language is not None
     ):
-        # Turned on, a new daily limit, or the output language may have changed.
+        # A new daily limit, or the output language may have changed.
         request.app.state.jobs.wake(AUTO_SUMMARY_JOB)
     if body.use_reading_activity is not None:
         # The labels from reading time and AI actions come or go.
@@ -420,7 +409,7 @@ async def reset_settings(
     after = read_settings(db, session.user_id)
     if fetch_interval(db) != interval:
         state.jobs.wake(FETCH_JOB)
-    # Automatic summaries are off; the output language may have changed.
+    # The daily limit and the output language may have changed.
     state.jobs.wake(AUTO_SUMMARY_JOB)
     if after.use_reading_activity != before.use_reading_activity:
         state.retrain.now(session.user_id)

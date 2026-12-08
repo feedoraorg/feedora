@@ -29,6 +29,7 @@ const SAVED_PAGES: Source = {
 	text_choice: false,
 	category_id: null,
 	in_stream: true,
+	auto_summaries: false,
 	turned_off: false,
 };
 

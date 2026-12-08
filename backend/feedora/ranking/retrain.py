@@ -150,7 +150,7 @@ class RetrainLoop:
                 store_model(
                     self._db, user_id, training, weights, datetime.now(UTC), mean
                 )
-        await rescore_in_steps(self._db, self._embeddings, user_id, datetime.now(UTC))
+        await rescore_in_steps(self._db, self._embeddings, user_id)
         if _prototypes(self._db, user_id) != topics:
             # A topic changed during the retrain: its features are stale.
             self._due.now(user_id)

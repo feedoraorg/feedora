@@ -1,5 +1,5 @@
 """Article scores (architecture §10.4), per user, for every article with a
-vector, and the relevance floor computed from them.
+vector.
 
 Until a model is trained, an article's cold-start score is its best cosine to
 the user's topic prototypes, plus BONUS times its cosine to the nearest 👍 article,
@@ -17,14 +17,12 @@ embedding thread and written STEP articles at a time, so the event loop is never
 held for long). `first_score` is written once; a rescore changes only `score`.
 """
 
-import json
 import sqlite3
 from dataclasses import dataclass
-from datetime import datetime, timedelta
 
 import numpy as np
 
-from feedora.core.db import db_time, transaction
+from feedora.core.db import transaction
 from feedora.core.threads import on_embedding_thread
 from feedora.embeddings.state import Embeddings
 from feedora.embeddings.vectors import Vectors, centered_cosines
@@ -35,10 +33,6 @@ BONUS = 0.1
 PENALTY = 0.1
 # The `model_version` of cold-start scores.
 COLD_START = 0
-# The relevance floor's percentile, over the articles of the last 30 days.
-FLOOR_PERCENTILE = 75
-FLOOR_DAYS = 30
-FLOOR_KEY = "relevance_floor"
 # Articles scored per matrix product, to bound memory with many 👍/👎.
 _CHUNK = 4096
 
@@ -160,11 +154,11 @@ def score_items(db: sqlite3.Connection, vectors: Vectors, item_ids: list[int]) -
 
 
 async def rescore_in_steps(
-    db: sqlite3.Connection, embeddings: Embeddings, user_id: int, now: datetime
+    db: sqlite3.Connection, embeddings: Embeddings, user_id: int
 ) -> None:
     """Scores every article with a vector for the user, with their model or
-    in cold start, then recomputes the relevance floor; in cold start without
-    topics or 👍/👎 the user's scores go. The event loop is held only
+    in cold start; in cold start without topics or 👍/👎 the user's scores
+    go. The event loop is held only
     briefly: STEP articles at a time, their scores computed on the embedding
     thread, then written in a transaction of their own. Meanwhile Top mixes
     old and new scores. It stops when vector features pause, the user goes or
@@ -176,7 +170,6 @@ async def rescore_in_steps(
     if model is None and cold is None:
         with transaction(db):
             db.execute("DELETE FROM item_scores WHERE user_id = ?", (user_id,))
-            store_floor(db, user_id, now)
         return
     version = COLD_START if model is None else model.version
     center = vectors.center
@@ -217,8 +210,6 @@ async def rescore_in_steps(
                     )
                 ),
             )
-    with transaction(db):
-        store_floor(db, user_id, now)
 
 
 def _unchanged(vectors: Vectors, ids: np.ndarray, matrix: np.ndarray) -> np.ndarray:
@@ -293,41 +284,6 @@ def _store(
             for item_id, score in zip(ids, scores, strict=True)
         ),
     )
-
-
-def store_floor(db: sqlite3.Connection, user_id: int, now: datetime) -> None:
-    """Stores the user's relevance floor, the FLOOR_PERCENTILE of the scores of
-    the articles first seen in the last FLOOR_DAYS, in the caller's
-    transaction; none without such scores."""
-    scores = [
-        score
-        for [score] in db.execute(
-            "SELECT s.score FROM item_scores s JOIN items i ON i.id = s.item_id"
-            " WHERE s.user_id = ? AND i.first_seen_at >= ?",
-            (user_id, db_time(now - timedelta(days=FLOOR_DAYS))),
-        )
-    ]
-    if not scores:
-        db.execute(
-            "DELETE FROM settings WHERE user_id = ? AND key = ?", (user_id, FLOOR_KEY)
-        )
-        return
-    floor = float(np.percentile(scores, FLOOR_PERCENTILE))
-    db.execute(
-        "INSERT INTO settings (user_id, key, value_json) VALUES (?, ?, ?)"
-        " ON CONFLICT (ifnull(user_id, 0), key)"
-        " DO UPDATE SET value_json = excluded.value_json",
-        (user_id, FLOOR_KEY, json.dumps(floor)),
-    )
-
-
-def relevance_floor(db: sqlite3.Connection, user_id: int) -> float | None:
-    """The user's relevance floor, None without scores."""
-    row = db.execute(
-        "SELECT value_json FROM settings WHERE user_id = ? AND key = ?",
-        (user_id, FLOOR_KEY),
-    ).fetchone()
-    return json.loads(row[0]) if row else None
 
 
 def story_score(db: sqlite3.Connection, user_id: int, item_id: int) -> float | None:

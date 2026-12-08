@@ -4,7 +4,7 @@ import { ComboBox } from "../../ui/ComboBox";
 import { useCategories } from "./categories";
 
 // Loaded with the field, as both are in Source details: one chunk.
-export { StreamSwitch } from "../sources/StreamSwitch";
+export { SourceSwitch } from "../sources/SourceSwitch";
 
 /** A source's Category in Source details: pick one, type a new name or clear
     it (product §2). `onSave` gets the name, empty for none, once it changed,

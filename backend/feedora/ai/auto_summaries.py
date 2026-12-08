@@ -1,20 +1,21 @@
-"""The auto-summary loop (architecture §11.6): a summary for each top article,
-written in the background on the text model, best score first.
+"""The auto-summary loop (architecture §11.6): a summary for each article of
+the sources with Summarize new articles automatically on, written in the
+background on the text model, best score first.
 
-It runs once a scored fetch cycle ends (the embed loop wakes it), when it is
-turned on and when the text model or its provider changes. An article is
-eligible when it is unread, first seen in the last 7 days, not hidden, its
-story is above the user's relevance floor and has no summary in the output
-language yet; one per story, the member with the most text, if that is at least
-MIN_CHARS long. One summary per pass.
+It runs once a scored fetch cycle ends (the embed loop wakes it), when a
+source's switch is turned on and when the text model or its provider changes.
+An article is eligible when one of its sources has the switch on, it is unread,
+listed in the last 7 days, not hidden, and its story has no summary in the
+output language yet; one per story, the member with the most text, if that is
+at least MIN_CHARS long. One summary per pass.
 
-At most the daily limit's calls go in any 24 hours. A permanent provider error (a
-bad key, a spending limit, an unknown model, a refused or too long request)
-pauses the loop until the text model or its provider changes, or the setting is
-switched off and on. A rate limit waits for the provider; another failure is the
-pass's error, tried again later, except an answer cut short or unreadable,
-which leaves that article out until Feedora restarts, the text model or its
-provider changes or the setting is switched on again; three in a row pause
+At most the daily limit's calls go in any 24 hours, across all sources. A
+permanent provider error (a bad key, a spending limit, an unknown model, a
+refused or too long request) pauses the loop until the text model or its
+provider changes, or until Resume on the System page. A rate limit waits for
+the provider; another failure is the pass's error, tried again later, except an
+answer cut short or unreadable, which leaves that article out until Feedora
+restarts, the text model or its provider changes or Resume; three in a row pause
 the loop like a permanent error, since the setting is then the likely cause. A
 rate limit without Retry-After waits a minute, and the client's own backoff
 holds background calls meanwhile. The calls go behind the reader's own and are
@@ -44,14 +45,10 @@ from feedora.ai.tasks import SUMMARY, answer_text
 from feedora.core.db import db_time
 from feedora.core.jobs import Pass
 from feedora.core.problems import Problem
-from feedora.core.settings import (
-    automatic_summaries,
-    automatic_summaries_per_day,
-    summary_detail,
-)
+from feedora.core.settings import automatic_summaries_per_day, summary_detail
 from feedora.items.extraction import plain_text
 from feedora.items.storage import decompress
-from feedora.ranking.scores import STORY_SCORE, relevance_floor
+from feedora.ranking.scores import STORY_SCORE
 
 log = logging.getLogger(__name__)
 
@@ -86,7 +83,7 @@ MAX_RETRY_AFTER_ERROR = 3600.0
 # burst of paid calls.
 LIMIT_PERIOD = timedelta(hours=24)
 # The rules, in the order an article is checked, as the skip counts name them.
-RULES = ("read", "failed", "below_floor", "summarized", "same_story", "too_short")
+RULES = ("read", "failed", "summarized", "same_story", "too_short")
 
 
 @dataclass(frozen=True)
@@ -124,8 +121,6 @@ class AutoSummaryLoop:
         db = self._db
         # Set again below, once the loop would call.
         self.limited_until = None
-        if not automatic_summaries(db):
-            return Pass()
         setting = text_setting(db)
         if setting is None:
             # No text model: woken once it is set up.
@@ -159,9 +154,9 @@ class AutoSummaryLoop:
         return Pass(backlog=len(found) - 1, next_check=0)
 
     def resume(self) -> None:
-        """Switched off and on: a pause ends and the articles left out are
-        tried again, as the user may have fixed the cause, such as topping up
-        their credit."""
+        """Resume on the System page: a pause ends and the articles left out
+        are tried again, as the user may have fixed the cause, such as topping
+        up their credit."""
         self.paused = None
         self._failed.clear()
         self._unusable = 0
@@ -271,12 +266,12 @@ class AutoSummaryLoop:
         of the articles left out by each rule."""
         db = self._db
         skipped: Counter[str] = Counter()
-        found: list[tuple[float, str, int, int]] = []  # score, seen, item, user
+        # Score (-1 without one: after those with one), seen, item, user.
+        found: list[tuple[float, str, int, int]] = []
         failed: set[int] = set()
         counted: dict[tuple[int, str | None], int] = {}
         since = db_time(datetime.now(UTC) - timedelta(days=RECENT_DAYS))
         for [user_id] in db.execute("SELECT id FROM users ORDER BY id").fetchall():
-            floor = relevance_floor(db, user_id)
             lang = output_language(db, user_id).tag
             rows = db.execute(
                 "SELECT i.id, coalesce(i.cluster_id, i.id), i.first_seen_at,"
@@ -290,7 +285,10 @@ class AutoSummaryLoop:
                 "  WHERE o.cluster_id = i.cluster_id)"
                 " FROM items i LEFT JOIN item_state s"
                 " ON s.item_id = i.id AND s.user_id = :user"
-                " WHERE i.hidden_at IS NULL AND i.listed_at >= :since",
+                " WHERE i.hidden_at IS NULL AND i.listed_at >= :since"
+                " AND EXISTS (SELECT 1 FROM item_sources a"
+                "  JOIN sources so ON so.id = a.source_id"
+                "  WHERE a.item_id = i.id AND so.auto_summaries)",
                 {"user": user_id, "lang": lang, "since": since},
             ).fetchall()
             # Each story's member with the most text, among those left.
@@ -303,8 +301,6 @@ class AutoSummaryLoop:
                     if item_id not in failed:
                         failed.add(item_id)
                         skipped["failed"] += 1
-                elif floor is None or score is None or score <= floor:
-                    skipped["below_floor"] += 1
                 elif summarized:
                     skipped["summarized"] += 1
                 else:
@@ -315,7 +311,12 @@ class AutoSummaryLoop:
                         # Equal ones: the first article.
                         if (other[1], -other[0]) >= (chars, -item_id):
                             continue
-                    best[story] = (item_id, chars, seen, score)
+                    best[story] = (
+                        item_id,
+                        chars,
+                        seen,
+                        -1.0 if score is None else score,
+                    )
             for item_id, chars, seen, score in best.values():
                 if chars < MIN_CHARS:
                     skipped["too_short"] += 1

@@ -587,6 +587,7 @@ def test_add_stores_the_source_for_the_fetch_loop(run, call):
         "text_choice": True,
         "category_id": None,
         "in_stream": True,
+        "auto_summaries": False,
         "turned_off": False,
     }
     [(kind, url, title, next_fetch_at)] = stored

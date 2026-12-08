@@ -62,6 +62,7 @@ export type AudioRemoval = {
 export type AutoSummaries = {
 	paused: AutoSummaryPause | null;
 	limited_until: string | null;
+	sources: number;
 	skipped: { [key: string]: number };
 };
 
@@ -778,7 +779,6 @@ export type Settings = {
 	audio_keep_days: 0 | 7 | 30 | 91 | 365;
 	ai_output_language: "interface" | OutputLanguage;
 	summary_detail: "short" | "medium" | "long";
-	automatic_summaries: boolean;
 	automatic_summaries_per_day: 0 | 5 | 10 | 25 | 50 | 100;
 	time_zone: string | null;
 	use_reading_activity: boolean;
@@ -797,7 +797,6 @@ export type SettingsChange = {
 	audio_keep_days?: 0 | 7 | 30 | 91 | 365 | null;
 	ai_output_language?: "interface" | OutputLanguage | null;
 	summary_detail?: "short" | "medium" | "long" | null;
-	automatic_summaries?: boolean | null;
 	automatic_summaries_per_day?: 0 | 5 | 10 | 25 | 50 | 100 | null;
 	time_zone?: string | null;
 	use_reading_activity?: boolean | null;
@@ -844,6 +843,7 @@ export type Source = {
 	text_choice: boolean;
 	category_id: number | null;
 	in_stream: boolean;
+	auto_summaries: boolean;
 	turned_off: boolean;
 };
 
@@ -854,6 +854,7 @@ export type SourceChange = {
 	url?: string | null;
 	category?: string | null;
 	in_stream?: boolean | null;
+	auto_summaries?: boolean | null;
 };
 
 export type SourceCount = {
@@ -1187,6 +1188,14 @@ export interface paths {
 			query: never;
 			body: never;
 			response: SystemOverview;
+		};
+	};
+	"/api/system/auto-summaries/resume": {
+		post: {
+			path: never;
+			query: never;
+			body: never;
+			response: null;
 		};
 	};
 	"/api/reset": {

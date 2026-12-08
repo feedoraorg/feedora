@@ -5,9 +5,10 @@ import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import articles
 import httpx2
 import pytest
-from articles import add_item, add_source, hide, set_state, set_text
+from articles import add_item, hide, set_state, set_text
 
 from feedora.ai.auto_summaries import MIN_CHARS, AutoSummaryLoop
 from feedora.ai.client import Client, ProviderError
@@ -39,9 +40,8 @@ def answering(requests=None, status=200, body=None, headers=None):
     return handler
 
 
-def set_up(app, db, handler, *, on=True):
-    """A provider and a text model on it, automatic summaries `on`, and a
-    relevance floor of 0.5."""
+def set_up(app, db, handler):
+    """A provider and a text model on it."""
     app.state.ai_client = Client(transport=httpx2.MockTransport(handler))
     with transaction(db):
         [provider_id] = db.execute(
@@ -53,12 +53,14 @@ def set_up(app, db, handler, *, on=True):
             " VALUES ('text', ?, 'gpt-4.1-mini')",
             (provider_id,),
         )
-        db.execute(
-            "INSERT INTO settings (user_id, key, value_json)"
-            " VALUES (NULL, 'automatic_summaries', ?), (1, 'relevance_floor', '0.5')",
-            (json.dumps(on),),
-        )
     return AutoSummaryLoop(app.state)
+
+
+def add_source(db, on=True):
+    """A source with Summarize new articles automatically `on`."""
+    source_id = articles.add_source(db)
+    db.execute("UPDATE sources SET auto_summaries = ? WHERE id = ?", (on, source_id))
+    return source_id
 
 
 def article(db, source, n, score=0.9, text=LONG, days=0, published=None):
@@ -116,8 +118,9 @@ def test_the_eligible_articles_best_first_one_per_story(run, app):
         )
         read = article(db, source, 6, 0.95)
         set_state(db, read, read_at=datetime.now(UTC))
-        article(db, source, 7, 0.4)
-        article(db, source, 8, None)
+        # No top-25% floor: a low score and none go last.
+        low = article(db, source, 7, 0.4)
+        unscored = article(db, source, 8, None)
         article(db, source, 9, 0.9, text=SHORT)
         english = article(db, source, 10, 0.9)
         db.execute(
@@ -132,21 +135,31 @@ def test_the_eligible_articles_best_first_one_per_story(run, app):
         # Arrived now, but published 8 days ago: a new feed's back catalog.
         article(db, source, 13, 0.99, published=datetime.now(UTC) - timedelta(days=8))
         hide(db, article(db, source, 12, 0.99))
+        # A source with the switch off: left out, unless a source with it on
+        # brought the article too.
+        off = add_source(db, on=False)
+        article(db, off, 14, 0.99)
+        both = article(db, off, 15, 0.7)
+        db.execute(
+            "INSERT INTO item_sources (item_id, source_id, guid, first_seen_at)"
+            " SELECT ?, ?, 'both', first_seen_at FROM items WHERE id = ?",
+            (both, source, both),
+        )
         first = await loop.run_pass()
         skipped = loop.skipped
         await until_idle(loop)
         actions = db.execute(
             "SELECT count(*) FROM item_state WHERE ai_action_at IS NOT NULL"
         ).fetchone()
-        return (best, longer, good, french), first, skipped, summarized(db), actions
+        expected = (best, longer, good, both, french, low, unscored)
+        return expected, first, skipped, summarized(db), actions
 
     expected, first, skipped, done, [actions] = run(body)
     assert done == list(expected)
-    assert first.backlog == 3
+    assert first.backlog == 6
     assert skipped == {
         "failed": 0,
         "read": 1,
-        "below_floor": 2,
         "summarized": 1,
         "same_story": 1,
         "too_short": 1,
@@ -181,10 +194,10 @@ def test_the_summaries_are_stored_in_the_output_language(run, app):
 def test_nothing_runs_off_or_without_a_text_model(run, app, state):
     async def body(db, headers):
         requests = []
-        loop = set_up(app, db, answering(requests), on=state != "off")
+        loop = set_up(app, db, answering(requests))
         if state == "no model":
             db.execute("DELETE FROM ai_models")
-        article(db, add_source(db), 1)
+        article(db, add_source(db, on=state != "off"), 1)
         done = await loop.run_pass()
         return requests, done
 
@@ -276,7 +289,6 @@ def test_a_server_error_fails_the_pass(run, app):
 @pytest.mark.parametrize(
     "change",
     [
-        {"automatic_summaries": True},
         {"automatic_summaries_per_day": 50},
         {"ai_output_language": "interface"},
     ],
@@ -301,7 +313,6 @@ def test_the_rules_hold_at_their_edges(run, app):
     async def body(db, headers):
         loop = set_up(app, db, answering())
         source = add_source(db)
-        at_floor = article(db, source, 1, 0.5)
         just_long = article(db, source, 2, 0.9, text="x" * MIN_CHARS)
         article(db, source, 3, 0.9, text="x" * (MIN_CHARS - 1))
         # A story another member of which has its summary.
@@ -317,15 +328,13 @@ def test_the_rules_hold_at_their_edges(run, app):
             (done,),
         )
         found = loop._eligible()
-        return at_floor, just_long, found, loop.skipped
+        return just_long, found, loop.skipped
 
-    at_floor, just_long, found, skipped = run(body)
+    just_long, found, skipped = run(body)
     assert found == [(1, just_long)]
-    assert at_floor not in [item for _, item in found]
     assert skipped == {
         "failed": 0,
         "read": 0,
-        "below_floor": 1,
         "summarized": 2,
         "same_story": 0,
         "too_short": 1,
@@ -445,7 +454,7 @@ def test_a_setting_change_tries_the_failed_articles_again(run, app):
 
 # The daily limit
 
-DAILY_LIMIT = 25  # The default.
+DAILY_LIMIT = 50  # The default.
 
 
 def used(db, ago, automatic=True):
@@ -532,48 +541,44 @@ def test_the_daily_limit_shows_only_while_the_loop_would_call(run, app):
     assert run(body) == (True, None)
 
 
-def test_switching_off_and_on_resumes_a_pause(run, app, asgi_get):
+def test_resume_ends_a_pause(run, app, asgi_get):
     async def body(db, headers):
         loop = set_up(app, db, answering(status=402, body=b"{}"))
         app.state.auto_summaries = loop
-        app.state.jobs.wake = lambda job: None
-        source = add_source(db)
-        article(db, source, 1)
-        await loop.run_pass()
-        paused = loop.paused is not None
-        # Credit topped up, then the setting switched off and on.
-        app.state.ai_client = Client(transport=httpx2.MockTransport(answering()))
-        for on in (False, True):
-            await asgi_get(
-                app,
-                "/api/settings",
-                {**headers, "content-type": "application/json"},
-                method="PATCH",
-                content=json.dumps({"automatic_summaries": on}).encode(),
-            )
-        await until_idle(loop)
-        return paused, loop.paused, len(summarized(db))
-
-    assert run(body) == (True, None, 1)
-
-
-def test_saving_the_setting_on_again_keeps_a_pause(run, app, asgi_get):
-    async def body(db, headers):
-        loop = set_up(app, db, answering(status=402, body=b"{}"))
-        app.state.auto_summaries = loop
-        app.state.jobs.wake = lambda job: None
+        woken = []
+        app.state.jobs.wake = woken.append
         article(db, add_source(db), 1)
         await loop.run_pass()
-        await asgi_get(
+        paused = loop.paused is not None
+        # Credit topped up, then Resume on the System page.
+        app.state.ai_client = Client(transport=httpx2.MockTransport(answering()))
+        reply = await asgi_get(
+            app, "/api/system/auto-summaries/resume", headers, method="POST"
+        )
+        await until_idle(loop)
+        return paused, reply.status, woken, loop.paused, len(summarized(db))
+
+    assert run(body) == (True, 204, ["auto-summary"], None, 1)
+
+
+@pytest.mark.parametrize(("on", "woken"), [(True, ["auto-summary"]), (False, [])])
+def test_turning_a_source_on_wakes_the_loop(run, app, asgi_get, on, woken):
+    async def body(db, headers):
+        app.state.jobs.wake = (calls := []).append
+        source = add_source(db, on=not on)
+        reply = await asgi_get(
             app,
-            "/api/settings",
+            f"/api/sources/{source}",
             {**headers, "content-type": "application/json"},
             method="PATCH",
-            content=json.dumps({"automatic_summaries": True}).encode(),
+            content=json.dumps({"auto_summaries": on}).encode(),
         )
-        return loop.paused is not None
+        stored = db.execute(
+            "SELECT auto_summaries FROM sources WHERE id = ?", (source,)
+        ).fetchone()
+        return reply.status, json.loads(reply.body)["auto_summaries"], stored, calls
 
-    assert run(body) is True
+    assert run(body) == (200, on, (int(on),), woken)
 
 
 def test_the_daily_limit_is_the_setting(run, app):
