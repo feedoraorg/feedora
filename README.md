@@ -218,3 +218,5 @@ npx playwright test   # end-to-end tests: builds the app and starts the backend 
 ## License
 
 Feedora is free software under the [GNU Affero General Public License v3.0](LICENSE).
+
+Feedora is free, and stays free. If it is useful to you, you can [support its development](https://github.com/sponsors/feedoraorg).

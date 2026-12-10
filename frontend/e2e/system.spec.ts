@@ -346,6 +346,23 @@ test("the System page shows jobs, problems, the version and how long it has run"
 	await expect(page.getByText(VERSION, { exact: true })).toBeVisible();
 	await expect(page.getByText("Running for")).toBeVisible();
 	await expect(page.getByText("3 hours", { exact: true })).toBeVisible();
+	// About: the license, and two plain links that leave Feedora.
+	const about = page.getByRole("region", { name: "About" });
+	await expect(about).toContainText(
+		"Feedora is free. If it is useful to you, you can support its development.",
+	);
+	await expect(about).toContainText("AGPL-3.0");
+	const code = about.getByRole("link", {
+		name: "github.com/feedoraorg/feedora",
+	});
+	await expect(code).toHaveAttribute(
+		"href",
+		"https://github.com/feedoraorg/feedora",
+	);
+	await expect(code).toHaveAttribute("target", "_blank");
+	await expect(
+		about.getByRole("link", { name: "GitHub Sponsors" }),
+	).toHaveAttribute("href", "https://github.com/sponsors/feedoraorg");
 	// The notices name what fails, the reason for the dot: the job, and the
 	// sources that can't be fetched. None for the time zone, the device's.
 	const notices = page.getByRole("region", { name: "Notices" });

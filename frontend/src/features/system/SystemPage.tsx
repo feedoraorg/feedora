@@ -26,6 +26,7 @@ import { isUnfetched, sourceName, sourceState } from "../sources/sources";
 import { useSources } from "../sources/useSources";
 import { isNetworkError } from "../status/status";
 import { useStatus } from "../status/useStatus";
+import { LICENSE, SOURCE_URL, SUPPORT_URL } from "./about";
 import { deviceTimeZone, timeZoneDiffers } from "./notices";
 import styles from "./System.module.css";
 import { formatSize } from "./size";
@@ -78,9 +79,6 @@ export function SystemPage({ header }: { header: PageHeader }) {
 					</>
 				)}
 				<DatabaseGroup />
-				{status && (
-					<VersionGroup version={status.version} startedAt={data?.started_at} />
-				)}
 				{browser && (
 					<Group>
 						<Row label={t("system.browser")}>
@@ -108,12 +106,16 @@ export function SystemPage({ header }: { header: PageHeader }) {
 				{data && timeZone && (
 					<ProblemsGroup problems={data.problems} timeZone={timeZone} />
 				)}
+				{status && (
+					<VersionGroup version={status.version} startedAt={data?.started_at} />
+				)}
 			</div>
 		</>
 	);
 }
 
-/** The version and how long the server has run, once the overview is in. */
+/** About: the version, how long the server has run (once the overview is
+    in), the license, and the links to the code and to the donations. */
 function VersionGroup({
 	version,
 	startedAt,
@@ -123,7 +125,7 @@ function VersionGroup({
 }) {
 	const { locale } = useLocale();
 	return (
-		<Group>
+		<Group title={t("system.about")} description={t("system.supportHelp")}>
 			<Row label={t("system.version")}>
 				{() => <span className={styles.value}>{version}</span>}
 			</Row>
@@ -136,6 +138,23 @@ function VersionGroup({
 					)}
 				</Row>
 			)}
+			<Row label={t("system.license")}>
+				{() => <span className={styles.value}>{LICENSE}</span>}
+			</Row>
+			<Row label={t("system.sourceCode")}>
+				{() => (
+					<Link href={SOURCE_URL} isExternal>
+						github.com/feedoraorg/feedora
+					</Link>
+				)}
+			</Row>
+			<Row label={t("system.support")}>
+				{() => (
+					<Link href={SUPPORT_URL} isExternal>
+						GitHub Sponsors
+					</Link>
+				)}
+			</Row>
 		</Group>
 	);
 }
