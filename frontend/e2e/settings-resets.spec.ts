@@ -38,7 +38,10 @@ function kept(page: Page) {
 
 async function openData(page: Page) {
 	await page.goto("/settings#data");
-	const group = page.getByRole("region", { name: "Settings", exact: true });
+	const group = page.getByRole("region", {
+		name: "Reset settings",
+		exact: true,
+	});
 	await expect(group).toBeVisible();
 	return group;
 }
@@ -103,8 +106,14 @@ test("Reset all settings resets the account's, then this device's choices", asyn
 	const group = await openData(page);
 	await group.getByRole("button", { name: "Reset all settings" }).click();
 	const dialog = page.getByRole("alertdialog", { name: "Reset all settings?" });
+	// A privacy choice isn't turned back on behind your back.
 	await expect(dialog).toContainText(
-		"These stay: the time zone, Keep article text and Keep audio files",
+		"These stay: the time zone, Keep article text and Keep audio files," +
+			" Use reading activity for recommendations,",
+	);
+	await expect(group).toContainText(
+		"The time zone, Keep article text, Keep audio files and Use reading" +
+			" activity stay.",
 	);
 	await dialog.getByRole("button", { name: "Reset", exact: true }).click();
 	await expect(page.locator("html")).not.toHaveAttribute("data-theme");

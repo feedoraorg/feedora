@@ -63,6 +63,7 @@ export type AutoSummaries = {
 	paused: AutoSummaryPause | null;
 	limited_until: string | null;
 	sources: number;
+	written: number;
 	skipped: { [key: string]: number };
 };
 

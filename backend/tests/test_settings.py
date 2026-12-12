@@ -373,7 +373,8 @@ def test_reset_all_settings_keeps_the_time_zone_retention_and_internal_keys(
     assert sorted(woken) == ["auto-summary", "fetch"]
 
 
-def test_reset_all_settings_turns_reading_activity_back_on_from_now(run, app, asgi_get):
+def test_reset_all_settings_keeps_reading_activity_off(run, app, asgi_get):
+    # A privacy choice: its default would turn reading activity back on.
     async def body(db, headers):
         await send(app, asgi_get, headers, "PATCH", {"use_reading_activity": False})
         due = app.state.retrain
@@ -385,10 +386,10 @@ def test_reset_all_settings_turns_reading_activity_back_on_from_now(run, app, as
         return answer, since, dict(due.times)
 
     answer, since, retrain = run(body)
-    assert answer["use_reading_activity"] is True
-    # What was recorded while it was off doesn't count.
-    assert json.loads(since[0]) == answer["devices_reset_at"]
-    assert 1 in retrain
+    assert answer["use_reading_activity"] is False
+    # Nothing to learn again from.
+    assert since is None
+    assert retrain == {}
 
 
 def test_a_second_reset_moves_the_reset_time_and_needs_a_session(run, app, asgi_get):

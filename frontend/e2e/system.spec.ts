@@ -143,6 +143,7 @@ const OVERVIEW: SystemOverview = {
 		paused: null,
 		limited_until: null,
 		sources: 0,
+		written: 0,
 		skipped: {
 			read: 0,
 			failed: 0,
@@ -636,6 +637,7 @@ test("the System page shows why automatic summaries are paused, with Resume, els
 			paused: { code: "ai_spending_limit", detail: "Spending limit." },
 			limited_until: null,
 			sources: 2,
+			written: 0,
 			skipped: OVERVIEW.auto_summaries.skipped,
 		},
 	});
@@ -675,6 +677,7 @@ test("the System page shows why automatic summaries are paused, with Resume, els
 			paused: null,
 			limited_until: null,
 			sources: 3,
+			written: 7,
 			skipped: {
 				read: 12,
 				failed: 3,
@@ -686,8 +689,8 @@ test("the System page shows why automatic summaries are paused, with Resume, els
 	});
 	await page.reload();
 	await expect(ai).toContainText(
-		"Left out in the last check: 12 read · 3 failed ·" +
-			" 1 more from the same story · 2 too short.On for 3 sources",
+		"Written in the last 24 hours: 7. Left out in the last check: 12 read ·" +
+			" 3 failed · 1 more from the same story · 2 too short.On for 3 sources",
 	);
 	await expect(
 		page.getByRole("region", { name: "Background jobs" }),
@@ -733,14 +736,15 @@ test("the System page says how to turn automatic summaries on when no source has
 			paused: { code: "ai_spending_limit", detail: "Spending limit." },
 			limited_until: null,
 			sources: 0,
+			written: 0,
 			skipped: { ...OVERVIEW.auto_summaries.skipped, read: 3 },
 		},
 	});
 	await page.goto("/system");
 	const ai = page.getByRole("region", { name: "AI", exact: true });
 	await expect(ai).toContainText(
-		"Automatic summariesOff for every source. Turn them on for a source in" +
-			" its details.OffSuggest new topics automaticallyOffPrompt versions",
+		"Automatic summariesTurn them on for a source in its details." +
+			"OffSuggest new topics automaticallyOffPrompt versions",
 	);
 	await expect(ai.getByRole("button", { name: "Resume" })).toHaveCount(0);
 });

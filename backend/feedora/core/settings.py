@@ -201,8 +201,11 @@ INSTANCE_KEYS = frozenset(
 )
 USER_KEYS = frozenset(Settings.model_fields) - INSTANCE_KEYS
 # What Reset all settings leaves as it is: the defaults would move schedules
-# to UTC, or delete article text or audio at the next housekeeping.
-KEPT_BY_RESET = frozenset({"time_zone", "keep_text_days", "audio_keep_days"})
+# to UTC, delete article text or audio at the next housekeeping, or turn
+# reading activity back on, a privacy choice.
+KEPT_BY_RESET = frozenset(
+    {"time_zone", "keep_text_days", "audio_keep_days", "use_reading_activity"}
+)
 
 
 class SettingsChange(BaseModel):
@@ -389,7 +392,6 @@ async def reset_settings(
     device's own choices at its next start. Returns every setting after it."""
     state = request.app.state
     db = state.db.writer
-    before = read_settings(db, session.user_id)
     interval = fetch_interval(db)
     keys = sorted(frozenset(Settings.model_fields) - KEPT_BY_RESET)
     now = datetime.now(UTC)
@@ -403,15 +405,10 @@ async def reset_settings(
             "INSERT INTO settings (user_id, key, value_json) VALUES (?, ?, ?)",
             (session.user_id, "devices_reset_at", json.dumps(db_time(now))),
         )
-        if not before.use_reading_activity:
-            # Back on: what was recorded while off doesn't count.
-            set_implicit_since(db, session.user_id, now)
     after = read_settings(db, session.user_id)
     if fetch_interval(db) != interval:
         state.jobs.wake(FETCH_JOB)
     # The daily limit and the output language may have changed.
     state.jobs.wake(AUTO_SUMMARY_JOB)
-    if after.use_reading_activity != before.use_reading_activity:
-        state.retrain.now(session.user_id)
     log.info("Settings reset to their defaults")
     return after

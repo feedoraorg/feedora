@@ -2,12 +2,15 @@
 version and the notices, which come from `/api/database` and `/api/status`."""
 
 import sqlite3
-from datetime import datetime
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Request
 from pydantic import BaseModel
 
+from feedora.ai.auto_summaries import LIMIT_PERIOD
+from feedora.ai.tasks import SUMMARY
 from feedora.ai.usage import PromptVersion, prompt_versions
+from feedora.core.db import db_time
 from feedora.core.jobs import Job
 from feedora.core.logging import recent_problems
 from feedora.core.settings import AUTO_SUMMARY_JOB
@@ -83,6 +86,8 @@ class AutoSummaries(BaseModel):
     limited_until: datetime | None
     # The sources with Summarize new articles automatically on: none, off.
     sources: int
+    # The summaries written in the last 24 hours, which the daily limit counts.
+    written: int
     # The articles of the last 7 days of those sources the last pass left out,
     # per rule: read, failed (an answer cut short or empty), summarized,
     # same_story, too_short.
@@ -169,8 +174,14 @@ def _embedding_model(request: Request) -> EmbeddingModel:
 def _auto_summaries(request: Request) -> AutoSummaries:
     loop = request.app.state.auto_summaries
     paused = loop.paused
-    [sources] = request.app.state.db.reader.execute(
+    db = request.app.state.db.reader
+    [sources] = db.execute(
         "SELECT count(*) FROM sources WHERE auto_summaries"
+    ).fetchone()
+    [written] = db.execute(
+        "SELECT count(*) FROM llm_usage WHERE automatic AND task = ?"
+        " AND created_at > ?",
+        (SUMMARY.name, db_time(datetime.now(UTC) - LIMIT_PERIOD)),
     ).fetchone()
     return AutoSummaries(
         paused=None
@@ -178,6 +189,7 @@ def _auto_summaries(request: Request) -> AutoSummaries:
         else AutoSummaryPause(code=paused.code, detail=paused.detail),
         limited_until=loop.limited_until,
         sources=sources,
+        written=written,
         skipped=loop.skipped,
     )
 

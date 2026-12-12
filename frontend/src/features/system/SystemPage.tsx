@@ -441,9 +441,10 @@ function AiGroup({
 }
 
 /** How to turn automatic summaries on, why they are paused or held by
-    their daily limit, else what their last pass left out. */
+    their daily limit, else how many they wrote in the last 24 hours and
+    what their last pass left out. */
 function autoHelp(
-	{ sources, paused, limited_until, skipped }: AutoSummaries,
+	{ sources, paused, limited_until, skipped, written }: AutoSummaries,
 	perDay: number,
 	timeZone: string,
 	locale: string,
@@ -470,9 +471,15 @@ function autoHelp(
 				]
 			: [];
 	});
+	const wrote = t("system.autoWritten", {
+		count: written.toLocaleString(locale),
+	});
 	return parts.length
-		? t("system.autoSkipped", { list: parts.join(" · ") })
-		: undefined;
+		? t("system.autoWrittenSkipped", {
+				written: wrote,
+				skipped: t("system.autoSkipped", { list: parts.join(" · ") }),
+			})
+		: wrote;
 }
 
 /** The rules of automatic summaries, in the order the server checks them. */

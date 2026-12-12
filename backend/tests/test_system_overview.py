@@ -1,7 +1,7 @@
 import asyncio
 import json
 import logging
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import numpy as np
@@ -10,6 +10,7 @@ from articles import add_item, add_source, hide
 
 from feedora.app import create_app
 from feedora.core.config import load_config
+from feedora.core.db import db_time
 from feedora.core.jobs import Job, JobError, Pass
 from feedora.core.logging import RecentProblems
 from feedora.embeddings.model import DEFAULT_MODEL_TOML
@@ -223,6 +224,29 @@ def test_the_system_page_needs_a_session(run, app, asgi_get, problems):
         return await asgi_get(app, "/api/system")
 
     assert run(body).status == 401
+
+
+def test_automatic_summaries_say_how_many_were_written_in_the_last_24_hours(
+    run, app, asgi_get
+):
+    async def body(db, headers):
+        now = datetime.now(UTC)
+        rows = [
+            ("summary", 1, now - timedelta(hours=1)),
+            ("summary", 1, now - timedelta(hours=23)),
+            # Too old for the daily limit, asked for, or another task.
+            ("summary", 1, now - timedelta(hours=25)),
+            ("summary", 0, now - timedelta(hours=1)),
+            ("discussion_summary", 1, now - timedelta(hours=1)),
+        ]
+        db.executemany(
+            "INSERT INTO llm_usage (task, model, tokens_in, tokens_out,"
+            " created_at, automatic) VALUES (?, 'm', 1, 1, ?, ?)",
+            [(task, db_time(at), automatic) for task, automatic, at in rows],
+        )
+        return (await get(app, asgi_get, headers))["auto_summaries"]
+
+    assert run(body)["written"] == 2
 
 
 def test_automatic_summaries_say_until_when_the_daily_limit_holds(run, app, asgi_get):
