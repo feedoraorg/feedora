@@ -215,6 +215,30 @@ jobs:
           retention-days: 14
           overwrite: true
 
+  # A release PR's merge: once ci passes on main, tags vX.Y.Z on the commit
+  # that set backend/pyproject.toml's version, if that tag doesn't exist yet,
+  # and starts release.yml on it, which publishes the images and the GitHub
+  # release. Otherwise it does nothing, in a few seconds.
+  release-tag:
+    if: >-
+      ${{ !cancelled() && needs.ci.result == 'success'
+      && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    needs: [ci]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      actions: write
+      checks: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The tags and every commit, to find the version's commit.
+          fetch-depth: 0
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/release-tag.py
+
   # Only after ci passes. Runs on main never overlap and a newer one cancels
   # the one before it, so edge ends at the newest main that passed. The
   # repository variable IMAGE set to 0 turns it off.

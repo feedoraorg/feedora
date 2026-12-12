@@ -3,6 +3,9 @@ name: Release
 on:
   push:
     tags: ["v*"]
+  # ci.yml's release-tag job starts it on the tag it made, since a tag made with
+  # the workflow's own token starts no workflow.
+  workflow_dispatch:
   # A change to the build is checked for both platforms, without pushing.
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -33,7 +36,7 @@ jobs:
           fetch-depth: 0
       - name: Image tags
         id: tags
-        if: ${{ github.event_name == 'push' }}
+        if: ${{ github.event_name != 'pull_request' }}
         env:
           TAG: ${{ github.ref_name }}
           GH_TOKEN: ${{ github.token }}
@@ -77,7 +80,7 @@ jobs:
       # The image is started and checked before anything is pushed, since CI
       # skips this when the repository variable IMAGE is 0. The amd64 build is
       # reused below. On a PR CI's checks job builds and checks it already.
-      - if: ${{ github.event_name == 'push' || vars.IMAGE == '0' }}
+      - if: ${{ github.event_name != 'pull_request' || vars.IMAGE == '0' }}
         uses: docker/build-push-action@v7
         with:
           context: .
@@ -86,9 +89,9 @@ jobs:
           tags: ghcr.io/feedoraorg/feedora:latest
           cache-from: type=gha
       - name: The image has SQLite 3.43 or later and the tz database, and starts healthy with compose.yaml
-        if: ${{ github.event_name == 'push' || vars.IMAGE == '0' }}
+        if: ${{ github.event_name != 'pull_request' || vars.IMAGE == '0' }}
         run: .github/check-image.sh
-      - if: ${{ github.event_name == 'push' }}
+      - if: ${{ github.event_name != 'pull_request' }}
         uses: docker/login-action@v4
         with:
           registry: ghcr.io
@@ -99,7 +102,7 @@ jobs:
           context: .
           # On a PR, only what CI's checks job doesn't build.
           platforms: ${{ (github.event_name == 'pull_request' && vars.IMAGE != '0') && 'linux/arm64' || 'linux/amd64,linux/arm64' }}
-          push: ${{ github.event_name == 'push' }}
+          push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.tags.outputs.tags }}
           labels: org.opencontainers.image.revision=${{ github.sha }}
           # CI's amd64 cache from main. Nothing is written: a cache saved on a tag
@@ -110,7 +113,7 @@ jobs:
   # checks above. Its daily rebuild is in browser.yml.
   browser:
     needs: [image]
-    if: ${{ github.event_name == 'push' }}
+    if: ${{ github.event_name != 'pull_request' }}
     runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 40
     permissions:
@@ -150,3 +153,40 @@ jobs:
             dev.feedora.chromium=${{ steps.check.outputs.chromium }}
             dev.feedora.browser-files=${{ steps.check.outputs.files }}
             org.opencontainers.image.revision=${{ github.sha }}
+
+  # The GitHub release, once both images are out: its notes are the version's
+  # CHANGELOG.md section. One made already, by hand, is left as it is.
+  github-release:
+    needs: [image, browser]
+    if: ${{ github.event_name != 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The tags, to tell whether this is the newest stable release.
+          fetch-depth: 0
+      - env:
+          TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            echo "::notice::$TAG already has a GitHub release, left as it is"
+            exit 0
+          fi
+          version=${TAG#v}
+          {
+            python3 .github/changelog.py notes "$version"
+            echo
+            echo "Images: \`ghcr.io/feedoraorg/feedora:$version\` and \`ghcr.io/feedoraorg/feedora-browser:$version\`."
+          } > notes.md
+          flags=()
+          newest=$(git tag --list 'v*' --sort=-version:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1)
+          if [[ $version == *-* ]]; then
+            flags+=(--prerelease --latest=false)
+          elif [[ $newest != "$TAG" ]]; then
+            flags+=(--latest=false)
+          fi
+          gh release create "$TAG" --verify-tag --title "$TAG" --notes-file notes.md "${flags[@]}"

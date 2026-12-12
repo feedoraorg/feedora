@@ -1,6 +1,7 @@
 """The changelog notes script in .github/, which CI and release PRs run."""
 
 import importlib.util
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -175,3 +176,28 @@ def test_release_without_notes_or_unreleased_entries_refuses(tmp_path: Path) -> 
 
 def test_the_repository_notes_and_unreleased_entries_are_well_formed() -> None:
     changelog.check(SCRIPT.parent.parent)
+
+
+def test_notes_prints_a_versions_entries_without_its_heading(tmp_path: Path) -> None:
+    root = _root(tmp_path, "", {})
+    newer = "## 0.7.0 - 2026-12-03\n\n### Fixed\n\n- A fix.\n\n"
+    path = root / "CHANGELOG.md"
+    path.write_text(path.read_text().replace("## 0.6.0", newer + "## 0.6.0"))
+
+    assert changelog.notes(root, "0.7.0") == "### Fixed\n\n- A fix.\n"
+    assert changelog.notes(root, "0.6.0") == "### Added\n\n- Old feature.\n"
+
+
+@pytest.mark.parametrize("version", ["0.9.0", "0.6", "Unreleased"])
+def test_notes_refuses_a_version_that_has_no_section(
+    tmp_path: Path, version: str
+) -> None:
+    root = _root(tmp_path, "", {})
+    with pytest.raises(changelog.NoteError, match="no '## "):
+        changelog.notes(root, version)
+
+
+def test_the_projects_version_has_its_section_for_the_github_release() -> None:
+    pyproject = SCRIPT.parents[1] / "backend" / "pyproject.toml"
+    version = tomllib.loads(pyproject.read_text())["project"]["version"]
+    assert changelog.notes(SCRIPT.parents[1], version).startswith("### ")

@@ -7,9 +7,11 @@ file (changes/README.md). `check` checks every note's form, and the entries
 still under "Unreleased". `release` puts the notes, and any entries still under
 "Unreleased", under a new version heading, the highest branch number first in
 each section and the "Unreleased" entries after them, then deletes the notes.
+`notes` prints a released version's section, for its GitHub release.
 
 Usage: changelog.py check
        changelog.py release VERSION [YYYY-MM-DD]
+       changelog.py notes VERSION
 """
 
 import datetime
@@ -162,6 +164,23 @@ def release(root: Path, version: str, date: str) -> list[Path]:
     return [path for path, _ in notes]
 
 
+def notes(root: Path, version: str) -> str:
+    """The entries of version's section in CHANGELOG.md, without its heading."""
+    text = (root / "CHANGELOG.md").read_text(encoding="utf-8")
+    heading = re.search(
+        rf"^## {re.escape(version)} - [0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}\n",
+        text,
+        re.MULTILINE,
+    )
+    if not heading:
+        raise NoteError(f"CHANGELOG.md has no '## {version} - YYYY-MM-DD' section")
+    end = text.find("\n## ", heading.end() - 1)
+    body = text[heading.end() : None if end == -1 else end].strip()
+    if not body:
+        raise NoteError(f"CHANGELOG.md's {version} section has no entry")
+    return body + "\n"
+
+
 def main(args: list[str]) -> int:
     try:
         if args == ["check"]:
@@ -171,6 +190,8 @@ def main(args: list[str]) -> int:
             date = args[2] if len(args) == 3 else datetime.date.today().isoformat()
             taken = release(ROOT, args[1], date)
             print(f"CHANGELOG.md has {args[1]} - {date}, from {len(taken)} notes")
+        elif len(args) == 2 and args[0] == "notes":
+            print(notes(ROOT, args[1]), end="")
         else:
             print(__doc__.strip(), file=sys.stderr)
             return 2
