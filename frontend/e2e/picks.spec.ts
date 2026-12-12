@@ -374,10 +374,9 @@ test("Pick articles…' search box shows what search finds, ticked as any row", 
 		},
 	);
 	await page.goto("/digests/pick");
-	// The sidebar's box searches the search view; this one, the picking.
-	const box = page
-		.getByRole("main")
-		.getByRole("searchbox", { name: "Search articles" });
+	// The sidebar's box searches the search view; this one, the picking,
+	// and its name says so.
+	const box = page.getByRole("searchbox", { name: "Search articles to pick" });
 	await expect(page.getByRole("checkbox")).toHaveCount(2);
 	await box.fill("2");
 	// Search's results take the list's place, and its choices step aside.

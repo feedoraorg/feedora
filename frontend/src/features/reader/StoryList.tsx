@@ -1,9 +1,10 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useId, useRef } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { type ListRoute, routeUrl } from "../../app/router";
 import { api } from "../../lib/api";
 import type { Source, StoryMember } from "../../lib/apiTypes";
-import { listOf, t } from "../../lib/i18n";
+import { listOf, plural, t } from "../../lib/i18n";
+import { Button } from "../../ui/Button";
 import { IconButton } from "../../ui/IconButton";
 import { UnlinkIcon } from "../../ui/icons/icons";
 import { Link } from "../../ui/Link";
@@ -13,9 +14,12 @@ import { SourceIcon } from "../sources/SourceIcon";
 import { isNetworkError, STATUS_KEY } from "../status/status";
 import styles from "./Reader.module.css";
 
+/** The story articles shown before Show N more. */
+export const FIRST_MEMBERS = 5;
+
 /** The other articles of the open article's story, the most similar first,
-    each with its site's icon. Each opens in the reader and can be unlinked
-    from the story. */
+    each with its site's icon: the first 5, then Show N more for the rest.
+    Each opens in the reader and can be unlinked from the story. */
 export function StoryList({
 	itemId,
 	members,
@@ -36,6 +40,15 @@ export function StoryList({
 }) {
 	const heading = useId();
 	const headingRef = useRef<HTMLHeadingElement>(null);
+	const listRef = useRef<HTMLUListElement>(null);
+	const [isAll, setAll] = useState(false);
+	// Show N more moves the focus to the first article it shows.
+	const focusFirstNew = useRef(false);
+	useLayoutEffect(() => {
+		if (!isAll || !focusFirstNew.current) return;
+		focusFirstNew.current = false;
+		listRef.current?.children[FIRST_MEMBERS]?.querySelector("a")?.focus();
+	}, [isAll]);
 	const queryClient = useQueryClient();
 	const unlink = useMutation({
 		mutationFn: (memberId: number) =>
@@ -65,6 +78,8 @@ export function StoryList({
 		},
 	});
 	if (members.length === 0) return null;
+	const hidden = isAll ? 0 : Math.max(0, members.length - FIRST_MEMBERS);
+	const shown = hidden > 0 ? members.slice(0, FIRST_MEMBERS) : members;
 
 	return (
 		<section
@@ -79,8 +94,8 @@ export function StoryList({
 			>
 				{t("reader.story.title")}
 			</h3>
-			<ul className={styles.storyList}>
-				{members.map((member) => {
+			<ul ref={listRef} className={styles.storyList}>
+				{shown.map((member) => {
 					const [first] = member.sources;
 					const source = sources?.find((s) => s.id === first?.id);
 					const names = listOf(member.sources.map(nameOf));
@@ -115,6 +130,17 @@ export function StoryList({
 					);
 				})}
 			</ul>
+			{hidden > 0 && (
+				<Button
+					variant="link"
+					onPress={() => {
+						focusFirstNew.current = true;
+						setAll(true);
+					}}
+				>
+					{plural("reader.story.more", hidden)}
+				</Button>
+			)}
 		</section>
 	);
 }

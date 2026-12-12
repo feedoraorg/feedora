@@ -189,3 +189,31 @@ test("the reader lists the story's other articles and unlinks them", async ({
 		page.getByRole("heading", { level: 2, name: /^Le noyau Linux/ }),
 	).toBeFocused();
 });
+
+test("a long story shows its first 5 articles, then Show N more", async ({
+	page,
+}) => {
+	const many: StoryMember[] = Array.from({ length: 8 }, (_, i) => ({
+		id: 10 + i,
+		title: `Report ${i + 1}`,
+		first_seen_at: "2026-11-03T08:00:00Z",
+		read: false,
+		sources: [{ id: 2, title: "Ars Technica" }],
+	}));
+	await serveStatus(page, { time_zone: "Europe/Paris" }, [SOURCE], {
+		items: [ROW],
+		next_cursor: null,
+		newest: "newest-1",
+	});
+	await page.route(/\/api\/items\/1$/, (route) =>
+		route.fulfill({ json: item(many) }),
+	);
+	await page.goto("/item/1");
+	const story = page.getByRole("region", { name: "Also covered by" });
+	await expect(story.getByRole("listitem")).toHaveCount(5);
+	await story.getByRole("button", { name: "Show 3 more" }).click();
+	await expect(story.getByRole("listitem")).toHaveCount(8);
+	await expect(story.getByRole("button", { name: /^Show/ })).toHaveCount(0);
+	// The first article it shows takes the focus.
+	await expect(story.getByRole("link", { name: /Report 6$/ })).toBeFocused();
+});

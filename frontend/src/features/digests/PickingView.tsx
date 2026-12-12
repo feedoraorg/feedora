@@ -196,7 +196,7 @@ export function PickingView({
 			)}
 			<div ref={pane} className={styles.picking}>
 				<SearchField
-					label={t("search.label")}
+					label={t("pick.searchLabel")}
 					placeholder={t("search.placeholder")}
 					value={q}
 					maxLength={MAX_QUERY}
