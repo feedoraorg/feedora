@@ -90,6 +90,8 @@
 	"list.order.top": "Mais relevantes",
 	"list.order.newest": "Mais recentes",
 	"list.order.oldest": "Mais antigos",
+	"list.orderLine.top": "Mais relevantes primeiro",
+	"list.orderLine.oldest": "Mais antigos primeiro",
 	"list.unread": "Não lidos",
 	"list.starred": "Favoritos",
 	"list.more.one": "+{count} outro",

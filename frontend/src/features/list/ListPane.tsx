@@ -289,6 +289,13 @@ export function ListPane({
 					</Banner>
 				)}
 			</div>
+			{/* Newest is every list's default: another order says so, as the
+			    Order button's icon alone doesn't tell them apart at a glance. */}
+			{!isMarkView(view) && (shown.top || shown.oldest) && (
+				<p className={styles.orderLine}>
+					{t(shown.top ? "list.orderLine.top" : "list.orderLine.oldest")}
+				</p>
+			)}
 			<ItemList
 				// Each view and choice is its own list, starting at the top.
 				key={`${itemsKey(view, shown).join()}`}

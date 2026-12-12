@@ -367,7 +367,7 @@ test("Unread | All is remembered per view on this device", async ({ page }) => {
 	await expect(filter(page)).toHaveCount(0);
 });
 
-test("the Order menu is remembered per view, Starred has none", async ({
+test("the Order menu is remembered per view and said above the rows, Starred has none", async ({
 	page,
 }) => {
 	const requests = await serveList(page, () => itemPage(ROWS));
@@ -378,9 +378,11 @@ test("the Order menu is remembered per view, Starred has none", async ({
 		await page.getByRole("menuitemradio", { name }).click();
 	};
 	await page.goto("/");
-	// Newest by default.
+	// Newest by default, which goes without saying.
+	const line = page.getByText(/^(Most relevant|Oldest) first$/);
 	await expect(button).toHaveAccessibleName("Order: Newest");
 	expect(last()).toBe("view=stream&unread=true");
+	await expect(line).toHaveCount(0);
 	await button.click();
 	await expect(
 		page.getByRole("menuitemradio", { name: "Newest" }),
@@ -393,11 +395,13 @@ test("the Order menu is remembered per view, Starred has none", async ({
 	await page.reload();
 	await expect(button).toHaveAccessibleName("Order: Most relevant");
 	expect(last()).toBe("view=stream&unread=true&order=top");
+	await expect(line).toHaveText("Most relevant first");
 	await choose("Newest");
 	await expect.poll(last).toBe("view=stream&unread=true");
 	await choose("Oldest");
 	await expect.poll(last).toBe("view=stream&unread=true&order=oldest");
 	await expect(button).toHaveAccessibleName("Order: Oldest");
+	await expect(line).toHaveText("Oldest first");
 	// The boot script's request asks for the same order.
 	await page.reload();
 	await expect(button).toHaveAccessibleName("Order: Oldest");
@@ -410,6 +414,7 @@ test("the Order menu is remembered per view, Starred has none", async ({
 
 	await page.goto("/source/1");
 	await expect(button).toHaveAccessibleName("Order: Newest");
+	await expect(line).toHaveCount(0);
 	// The view's name stays in the header beside its controls.
 	await expect(page.getByRole("heading", { name: "Le Monde" })).toBeVisible();
 	await page.goto("/starred");

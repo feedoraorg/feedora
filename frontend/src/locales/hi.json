@@ -90,6 +90,8 @@
 	"list.order.top": "सबसे प्रासंगिक",
 	"list.order.newest": "सबसे नए",
 	"list.order.oldest": "सबसे पुराने",
+	"list.orderLine.top": "सबसे प्रासंगिक पहले",
+	"list.orderLine.oldest": "सबसे पुराने पहले",
 	"list.unread": "अपठित",
 	"list.starred": "पसंदीदा",
 	"list.more.one": "+{count} और",

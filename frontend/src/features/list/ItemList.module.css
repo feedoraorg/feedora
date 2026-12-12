@@ -282,6 +282,15 @@
 	font-weight: var(--weight-semibold);
 }
 
+/* A list in another order than Newest says which, over its first row. */
+.orderLine {
+	margin: 0;
+	/* In line with the rows' titles, past their unread dot's column. */
+	padding: var(--space-2) var(--space-4) 0 calc(var(--space-2) + var(--space-4));
+	color: var(--color-text-muted);
+	font-size: var(--text-sm);
+}
+
 /* Sticky under the header without height of its own, so the banner overlays
    the first rows. */
 .newRegion {

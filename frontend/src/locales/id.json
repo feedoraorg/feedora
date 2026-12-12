@@ -88,6 +88,8 @@
 	"list.order.top": "Paling relevan",
 	"list.order.newest": "Terbaru",
 	"list.order.oldest": "Terlama",
+	"list.orderLine.top": "Paling relevan dulu",
+	"list.orderLine.oldest": "Terlama dulu",
 	"list.unread": "Belum dibaca",
 	"list.starred": "Favorit",
 	"list.more.other": "+{count} lainnya",

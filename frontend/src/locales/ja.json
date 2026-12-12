@@ -88,6 +88,8 @@
 	"list.order.top": "関連度順",
 	"list.order.newest": "新しい順",
 	"list.order.oldest": "古い順",
+	"list.orderLine.top": "関連度の高い順",
+	"list.orderLine.oldest": "古い順",
 	"list.unread": "未読",
 	"list.starred": "お気に入り",
 	"list.more.other": "ほか {count} 件",

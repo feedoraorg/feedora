@@ -88,6 +88,8 @@
 	"list.order.top": "관련성순",
 	"list.order.newest": "최신순",
 	"list.order.oldest": "오래된순",
+	"list.orderLine.top": "관련성 높은 순",
+	"list.orderLine.oldest": "오래된 순",
 	"list.unread": "읽지 않음",
 	"list.starred": "즐겨찾기",
 	"list.more.other": "+{count}개 더",

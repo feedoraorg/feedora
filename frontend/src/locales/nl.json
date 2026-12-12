@@ -90,6 +90,8 @@
 	"list.order.top": "Meest relevant",
 	"list.order.newest": "Nieuwste",
 	"list.order.oldest": "Oudste",
+	"list.orderLine.top": "Meest relevant eerst",
+	"list.orderLine.oldest": "Oudste eerst",
 	"list.unread": "Ongelezen",
 	"list.starred": "Favorieten",
 	"list.more.one": "+{count} meer",

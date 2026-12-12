@@ -90,6 +90,8 @@
 	"list.order.top": "En alakalı",
 	"list.order.newest": "En yeni",
 	"list.order.oldest": "En eski",
+	"list.orderLine.top": "Önce en alakalı",
+	"list.orderLine.oldest": "Önce en eski",
 	"list.unread": "Okunmamış",
 	"list.starred": "Favoriler",
 	"list.more.one": "+{count} tane daha",

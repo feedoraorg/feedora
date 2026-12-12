@@ -90,6 +90,8 @@
 	"list.order.top": "Mest relevanta",
 	"list.order.newest": "Nyaste",
 	"list.order.oldest": "Äldsta",
+	"list.orderLine.top": "Mest relevanta först",
+	"list.orderLine.oldest": "Äldsta först",
 	"list.unread": "Olästa",
 	"list.starred": "Favoriter",
 	"list.more.one": "+{count} till",

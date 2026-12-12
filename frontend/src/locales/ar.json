@@ -98,6 +98,8 @@
 	"list.order.top": "الأكثر صلة",
 	"list.order.newest": "الأحدث",
 	"list.order.oldest": "الأقدم",
+	"list.orderLine.top": "الأكثر صلة أولًا",
+	"list.orderLine.oldest": "الأقدم أولًا",
 	"list.unread": "غير مقروء",
 	"list.starred": "في المفضلة",
 	"list.more.one": "+ مقال آخر",

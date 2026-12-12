@@ -88,6 +88,8 @@
 	"list.order.top": "Liên quan nhất",
 	"list.order.newest": "Mới nhất",
 	"list.order.oldest": "Cũ nhất",
+	"list.orderLine.top": "Liên quan nhất trước",
+	"list.orderLine.oldest": "Cũ nhất trước",
 	"list.unread": "Chưa đọc",
 	"list.starred": "Yêu thích",
 	"list.more.other": "+{count} bài nữa",

@@ -94,6 +94,8 @@
 	"list.order.top": "Самые релевантные",
 	"list.order.newest": "Новые",
 	"list.order.oldest": "Старые",
+	"list.orderLine.top": "Сначала самые релевантные",
+	"list.orderLine.oldest": "Сначала старые",
 	"list.unread": "Непрочитанные",
 	"list.starred": "Избранное",
 	"list.more.one": "Ещё {count}",

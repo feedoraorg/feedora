@@ -94,6 +94,8 @@
 	"list.order.top": "Najtrafniejsze",
 	"list.order.newest": "Najnowsze",
 	"list.order.oldest": "Najstarsze",
+	"list.orderLine.top": "Najpierw najtrafniejsze",
+	"list.orderLine.oldest": "Najpierw najstarsze",
 	"list.unread": "Nieprzeczytane",
 	"list.starred": "Ulubione",
 	"list.more.one": "+{count} więcej",

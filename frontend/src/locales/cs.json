@@ -92,6 +92,8 @@
 	"list.order.top": "Nejrelevantnější",
 	"list.order.newest": "Nejnovější",
 	"list.order.oldest": "Nejstarší",
+	"list.orderLine.top": "Nejrelevantnější první",
+	"list.orderLine.oldest": "Nejstarší první",
 	"list.unread": "Nepřečtené",
 	"list.starred": "Oblíbené",
 	"list.more.one": "+{count} další",

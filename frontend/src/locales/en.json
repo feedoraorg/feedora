@@ -90,6 +90,8 @@
 	"list.order.top": "Most relevant",
 	"list.order.newest": "Newest",
 	"list.order.oldest": "Oldest",
+	"list.orderLine.top": "Most relevant first",
+	"list.orderLine.oldest": "Oldest first",
 	"list.unread": "Unread",
 	"list.starred": "Starred",
 	"list.more.one": "+{count} more",

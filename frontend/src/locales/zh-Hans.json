@@ -88,6 +88,8 @@
 	"list.order.top": "最相关",
 	"list.order.newest": "最新",
 	"list.order.oldest": "最早",
+	"list.orderLine.top": "最相关的在前",
+	"list.orderLine.oldest": "最早的在前",
 	"list.unread": "未读",
 	"list.starred": "已收藏",
 	"list.more.other": "还有 {count} 篇",
