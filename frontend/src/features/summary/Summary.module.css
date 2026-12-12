@@ -75,9 +75,9 @@
 	margin: var(--space-4) 0 0;
 }
 
-/* The height of a full summary, 3 sentences and 5 points, kept from the
-   click on: the summary streaming into it moves nothing below, and nor
-   does a shorter one ending. */
+/* The height of a full summary, 3 sentences and 5 points, kept while it
+   streams: the summary streaming into it moves nothing below. A shorter one
+   gives the room back as it ends, once, rather than leave a blank card. */
 .content[data-reserved] {
 	min-block-size: 12lh;
 }

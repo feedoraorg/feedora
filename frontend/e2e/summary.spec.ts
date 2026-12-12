@@ -167,7 +167,8 @@ test("Summarize streams the summary into a card above the text", async ({
 	const article = reader(page);
 	await expect(article.getByText(/consomme moins d'énergie/)).toBeVisible();
 	await expect(article.getByRole("region", { name: "Summary" })).toHaveCount(0);
-	// Layout shifts after the click: the card keeps the room it takes.
+	// Layout shifts after the click: the card keeps a full summary's room
+	// while it streams.
 	await page.evaluate(() => {
 		const shifts: number[] = [];
 		(window as unknown as { shifts: number[] }).shifts = shifts;
@@ -189,11 +190,13 @@ test("Summarize streams the summary into a card above the text", async ({
 	await expect(card.getByRole("listitem")).toHaveText(LONG.points);
 	await expect(card.locator('[lang="fr"]')).toContainText(LONG.tldr);
 	await expect(card.locator('[aria-busy="true"]')).toHaveCount(0);
-	expect(
-		await page.evaluate(
-			() => (window as unknown as { shifts: number[] }).shifts,
-		),
-	).toEqual([]);
+	// None while it streams; one as it ends, the card giving back the room
+	// a full summary would take beyond this one's (0.013 on a phone).
+	const shifts = await page.evaluate(
+		() => (window as unknown as { shifts: number[] }).shifts,
+	);
+	expect(shifts.length).toBeLessThanOrEqual(1);
+	expect(shifts.every((shift) => shift < 0.05)).toBe(true);
 	await expectAccessibleInBothSchemes(page, { screenshot: "summary" });
 
 	// Folded, Summarize opens it again to show what it writes.
@@ -206,6 +209,31 @@ test("Summarize streams the summary into a card above the text", async ({
 	await expect(toggle).toHaveAttribute("aria-expanded", "true");
 	await expect(card.getByRole("listitem")).toHaveText(LONG.points);
 	expect(asked()).toBe(2);
+});
+
+test("a short summary gives back the room the card kept while it streamed", async ({
+	page,
+}) => {
+	await serve(page, ITEM, [{ body: stream(SUMMARY), delay: 600 }]);
+	await page.goto("/item/1");
+	const article = reader(page);
+	await summarize(page).click();
+	const card = article.getByRole("region", { name: "Summary" });
+	const content = card.locator("[data-reserved]");
+	// Held at a full summary's height while it streams…
+	await expect(content).toHaveCount(1);
+	await expect(card.getByRole("listitem")).toHaveText(SUMMARY.points);
+	// …and no taller than the summary once it ends.
+	await expect(content).toHaveCount(0);
+	const written = card.locator('[lang="fr"]');
+	const [cardBox, textBox] = await Promise.all([
+		card.boundingBox(),
+		written.boundingBox(),
+	]);
+	if (!cardBox || !textBox) throw new Error("No card");
+	expect(
+		cardBox.y + cardBox.height - (textBox.y + textBox.height),
+	).toBeLessThan(60);
 });
 
 test("a stored summary shows with Regenerate, and its shortened label", async ({

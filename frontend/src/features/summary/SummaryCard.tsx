@@ -303,9 +303,10 @@ function Part({
 			)}
 			<div
 				className={styles.content}
-				// A question takes only its own room.
+				// The room a full summary takes, while it streams in: a question
+				// takes only its own, and a short summary, once written, too.
 				data-reserved={
-					(part.isReserved && !isFolded && !(asking && !run)) || undefined
+					(part.isReserved && !isFolded && isStreaming) || undefined
 				}
 			>
 				{failure && (
