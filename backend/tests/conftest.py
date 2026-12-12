@@ -30,6 +30,15 @@ PASSWORD = "Feedora1"
 
 
 @pytest.fixture(autouse=True)
+def no_frontend_build(tmp_path_factory, monkeypatch):
+    """A local Playwright run leaves its build in feedora/static, which the app
+    would serve: every test's app serves none unless it passes its own."""
+    monkeypatch.setattr(
+        app_module, "STATIC_DIR", tmp_path_factory.getbasetemp() / "no-frontend-build"
+    )
+
+
+@pytest.fixture(autouse=True)
 def restore_logging():
     """setup_logging replaces the root logger's handlers: undo it after each test."""
     root = logging.getLogger()

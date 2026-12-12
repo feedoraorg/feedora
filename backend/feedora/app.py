@@ -139,7 +139,7 @@ SERVER_TARGET_SECONDS = 0.1
 SERVER_TARGETS = frozenset({listing.list_items, reader.get_item, status.status})
 
 
-def create_app(config: Config | None = None, static_dir: Path = STATIC_DIR) -> FastAPI:
+def create_app(config: Config | None = None, static_dir: Path | None = None) -> FastAPI:
     # `feedora dev`'s reloaded worker passes no config: it comes from the environment.
     if config is None:
         config = load_config(os.environ)
@@ -219,6 +219,9 @@ def create_app(config: Config | None = None, static_dir: Path = STATIC_DIR) -> F
     # The one WebSocket: it checks the session and the Origin itself.
     app.include_router(browser_view.router)
     # Last, since its fallback answers every path the routes above don't.
+    # STATIC_DIR is read here, so tests can point it away from a local build.
+    if static_dir is None:
+        static_dir = STATIC_DIR
     if static_dir.is_dir():
         _serve_frontend(app, static_dir)
     else:

@@ -1,10 +1,12 @@
 import asyncio
 import gzip
+from pathlib import Path
 
 import pytest
 from fastapi.responses import StreamingResponse
 from fastapi.routing import APIRoute
 
+from feedora import app as app_module
 from feedora.app import create_app
 from feedora.core.config import load_config
 
@@ -174,3 +176,25 @@ def test_event_streams_are_not_gzipped(app, get):
     reply = get("/api/events", {"Accept-Encoding": "gzip"})
     assert reply.status == 200
     assert "content-encoding" not in reply.headers
+
+
+def test_an_app_made_without_a_folder_serves_the_build_where_static_dir_points(
+    tmp_path, build, monkeypatch, asgi_get
+):
+    monkeypatch.setattr(app_module, "STATIC_DIR", build)
+    env = {"FEEDORA_PUBLIC_URL": "https://feedora.example.com"}
+    app = create_app(load_config({**env, "FEEDORA_DATA_DIR": str(tmp_path)}))
+
+    async def run():
+        async with app.router.lifespan_context(app):
+            return await asgi_get(app, "/")
+
+    assert asyncio.run(run()).body == INDEX
+
+
+def test_tests_never_serve_a_build_left_in_the_package():
+    # A local Playwright run copies its build there; the backend tests would
+    # then answer through the app's fallback (conftest's no_frontend_build).
+    package_build = Path(app_module.__file__).parent / "static"
+    assert package_build != app_module.STATIC_DIR
+    assert not app_module.STATIC_DIR.exists()
