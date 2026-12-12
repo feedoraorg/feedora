@@ -71,15 +71,26 @@ async def ids(app, asgi_get, headers, query):
     return [row["id"] for row in page["items"]]
 
 
+# Texts long enough to be semantic matches (`semantic.SHORT_TEXT`).
+KERNEL_TEXT = (
+    "Some words about the kernel, its scheduler and the drivers that changed"
+    " in this release."
+)
+NEAR_TEXT = (
+    "Laptops idle longer: the new release lets the processor sleep deeper"
+    " between interrupts."
+)
+
+
 def articles(app, db):
     """`kernel` in the title of `title`, in the text of `text`; `near` has no
     such word but is nearest the query, `text` next, then `far` and `title`."""
     source = add_source(db)
     title = add_item(db, source, 1, title="Kernel news")
     text = add_item(db, source, 2, title="Weekly notes")
-    set_text(db, text, "Some words about the kernel.")
+    set_text(db, text, KERNEL_TEXT)
     near = add_item(db, source, 3, title="Linux power use")
-    set_text(db, near, "Laptops idle longer.")
+    set_text(db, near, NEAR_TEXT)
     far = add_item(db, source, 4, title="Gardening")
     for item_id, cosine in ((title, 0.36), (text, 0.8), (near, 0.9), (far, 0.5)):
         embed(app, db, item_id, cosine)
@@ -104,7 +115,7 @@ def test_matches_and_nearest_are_merged_by_reciprocal_rank(run, app, asgi_get):
     rows = {row["id"]: row for row in page["items"]}
     assert any(segment["match"] for segment in rows[text]["snippet"])
     # A semantic match without the words: its text's beginning, as is.
-    assert rows[near]["snippet"] == [{"text": "Laptops idle longer.", "match": False}]
+    assert rows[near]["snippet"] == [{"text": NEAR_TEXT, "match": False}]
     # Latest stays full-text only.
     assert latest == [text, title]
 
@@ -343,3 +354,28 @@ def test_an_article_deleted_or_hidden_between_the_reads_is_left_out(
 
     expected, found = run(body)
     assert found == expected
+
+
+def test_a_short_text_is_no_semantic_match(run, app, asgi_get):
+    async def body(db, headers):
+        ready(app)
+        source = add_source(db)
+        short = add_item(db, source, 1, title="Friday")
+        set_text(db, short, "Happy Friday, everyone!")
+        long = add_item(db, source, 2, title="Weekly notes")
+        set_text(db, long, "Notes " * (semantic.SHORT_TEXT // 6 + 1))
+        bare = add_item(db, source, 3, title="Linux 6.18 is out")
+        for item_id in (short, long, bare):
+            embed(app, db, item_id, 0.9)
+        return (short, long, bare), [
+            await ids(app, asgi_get, headers, "q=xyzzy"),
+            await ids(app, asgi_get, headers, f"q=xyzzy&source={source}"),
+            await ids(app, asgi_get, headers, "q=friday"),
+        ]
+
+    (short, long, bare), found = run(body)
+    # Near any query, but too short to mean anything; a title alone stays.
+    assert found[0] == [long, bare]
+    assert found[1] == [long, bare]
+    # Its words still find it.
+    assert short in found[2]

@@ -262,13 +262,19 @@ def _candidates(
     # The nearest are counted among the articles a semantic match may be:
     # hidden ones and filters would leave few of the overall nearest. Without
     # filters, the hidden ones are fewer to list.
+    # A short text is no semantic match either.
     if filters == NO_FILTERS and not query.excluded:
-        hidden = _ids(db, "SELECT id FROM items WHERE hidden_at IS NOT NULL", {})
-        return matched, None, hidden
+        left_out = _ids(
+            db,
+            "SELECT id FROM items WHERE hidden_at IS NOT NULL OR content_len < :short",
+            {"short": semantic.SHORT_TEXT},
+        )
+        return matched, None, left_out
     allowed = _ids(
         db,
-        f"SELECT i.id FROM items i{joined}{excluded}",
-        {**bound, "excluded": query.excluded},
+        f"SELECT i.id FROM items i{joined}{excluded}"
+        " AND (i.content_len IS NULL OR i.content_len >= :short)",
+        {**bound, "excluded": query.excluded, "short": semantic.SHORT_TEXT},
     )
     return matched, allowed, None
 

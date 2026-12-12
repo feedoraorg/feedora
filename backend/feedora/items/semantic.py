@@ -29,6 +29,11 @@ SEMANTIC = 100
 # nearest articles of a query about nothing in the archive are unrelated
 # (architecture §9).
 MINIMUM = 0.35
+# The characters of text an article needs to be a semantic match: a shorter
+# one ("Happy Friday!") has a vector of little meaning, near any query about
+# nothing (architecture §9). Full text still finds it; a title-only article,
+# without text, stays one.
+SHORT_TEXT = 80
 # Reciprocal rank fusion's constant: a hit at rank r (from 1) of either list
 # adds 1 / (RRF_K + r).
 RRF_K = 60
