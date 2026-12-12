@@ -8,19 +8,24 @@ import {
 import styles from "./Disclosure.module.css";
 import { ChevronDownIcon } from "./icons/icons";
 
-/** Content folded away under a button that names it, closed at first; its
-    heading at `level`, 4 unless under a level-4 heading itself. */
+/** Content folded away under a button that names it, closed at first unless
+    its caller holds `isOpen`; its heading at `level`, 4 unless under a
+    heading of that level itself. */
 export function Disclosure({
 	title,
 	children,
 	level = 4,
+	isOpen,
+	onOpenChange,
 }: {
 	title: string;
 	children: ReactNode;
-	level?: 4 | 5;
+	level?: 4 | 5 | 6;
+	isOpen?: boolean;
+	onOpenChange?: (isOpen: boolean) => void;
 }) {
 	return (
-		<AriaDisclosure>
+		<AriaDisclosure isExpanded={isOpen} onExpandedChange={onOpenChange}>
 			<Heading level={level} className={styles.heading}>
 				<Button slot="trigger" className={styles.trigger}>
 					<ChevronDownIcon />

@@ -10,6 +10,11 @@
 	margin-block: var(--space-3);
 }
 
+/* What a digest covers, then what it leaves out, each on its own line. */
+.line {
+	display: block;
+}
+
 .actions {
 	display: flex;
 	flex-wrap: wrap;

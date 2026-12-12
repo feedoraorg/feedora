@@ -477,6 +477,7 @@
 	"digests.audio.episodeTitle": "{digest} · {episode}",
 	"digests.audio.playAll": "Putar semua",
 	"digests.audio.createAll": "Buat semua",
+	"digests.audio.episodes": "Episode ({count})",
 	"digests.audio.queued": "Menunggu…",
 	"digests.audio.createEpisode": "Buat",
 	"player.label": "Pemutar",

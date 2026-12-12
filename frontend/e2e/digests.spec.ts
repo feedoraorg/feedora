@@ -231,9 +231,12 @@ test("the dialog says how many stories it covers, how, and what to do with the r
 	await page.goto("/digests");
 	await page.getByRole("button", { name: "New digest" }).click();
 	const form = page.getByRole("dialog", { name: "New digest" });
-	await expect(form.getByRole("status")).toHaveText(
-		"Covers 200 of 300 stories (4 unread articles): 26 with a section, 174 in brief. 100 left out: mark this digest as read, then write another.",
-	);
+	// What is left out, on a line of its own: "174 in brief" and "100 not
+	// covered" don't read as one count.
+	await expect(form.getByRole("status").locator("span")).toHaveText([
+		"Covers 200 of 300 stories (4 unread articles): 26 with a section, 174 in brief.",
+		"Not covered: 100 stories. Mark this digest as read, then write another.",
+	]);
 });
 
 test("a source's digest is written from Digests, read, marked read and deleted", async ({
@@ -1206,7 +1209,7 @@ test("without a voice, the audio digest offers the setup link, not a button", as
 	expect(sent.starts).toBe(0);
 });
 
-test("a themed digest's episodes are created one by one or all at once", async ({
+test("a themed digest's episodes are folded, created one by one or all at once", async ({
 	page,
 }) => {
 	await serve(page);
@@ -1242,18 +1245,28 @@ test("a themed digest's episodes are created one by one or all at once", async (
 	await page.goto("/digests/5");
 	const card = page.getByRole("region", { name: "Audio digest" });
 	await expect(card.getByText("Estimated 9 min, $0.04")).toBeVisible();
+	// Folded, so that the digest's text starts on the first screen.
+	const episodes = card.getByRole("button", { name: "Episodes (3)" });
+	await expect(episodes).toHaveAttribute("aria-expanded", "false");
+	await expect(
+		card.getByRole("button", { name: "Create", exact: true }),
+	).toHaveCount(0);
+	await episodes.click();
 	await expect(
 		card.getByRole("button", { name: "Create", exact: true }),
 	).toHaveCount(3);
 	await expect(card.getByText("Estimated 3 min, $0.01")).toHaveCount(3);
-	await expect(card.getByRole("heading", { level: 4 })).toHaveText([
+	await expect(card.getByRole("heading", { level: 5 })).toHaveText([
 		"Overview",
 		"Budget",
 		"Other stories",
 	]);
 	await expectAccessibleInBothSchemes(page);
 
+	// Closed again, Create all opens them to show their progress.
+	await episodes.click();
 	await card.getByRole("button", { name: "Create all" }).click();
+	await expect(episodes).toHaveAttribute("aria-expanded", "true");
 	await expect(card.getByText("Waiting to be made…")).toHaveCount(3);
 	await expect(card.getByRole("button", { name: "Create all" })).toHaveCount(0);
 	await expect(card.getByRole("button", { name: "Cancel" })).toHaveCount(3);

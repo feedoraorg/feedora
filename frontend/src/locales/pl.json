@@ -558,6 +558,7 @@
 	"digests.audio.episodeTitle": "{digest} · {episode}",
 	"digests.audio.playAll": "Odtwórz wszystko",
 	"digests.audio.createAll": "Utwórz wszystko",
+	"digests.audio.episodes": "Odcinki ({count})",
 	"digests.audio.queued": "Czeka…",
 	"digests.audio.createEpisode": "Utwórz",
 	"player.label": "Odtwarzacz",

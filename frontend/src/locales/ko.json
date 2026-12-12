@@ -477,6 +477,7 @@
 	"digests.audio.episodeTitle": "{digest} · {episode}",
 	"digests.audio.playAll": "모두 재생",
 	"digests.audio.createAll": "모두 만들기",
+	"digests.audio.episodes": "에피소드 ({count})",
 	"digests.audio.queued": "대기 중…",
 	"digests.audio.createEpisode": "만들기",
 	"player.label": "플레이어",

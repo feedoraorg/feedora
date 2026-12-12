@@ -612,6 +612,7 @@
 	"digests.audio.episodeTitle": "{digest} · {episode}",
 	"digests.audio.playAll": "تشغيل الكل",
 	"digests.audio.createAll": "إنشاء الكل",
+	"digests.audio.episodes": "الحلقات ({count})",
 	"digests.audio.queued": "في الانتظار…",
 	"digests.audio.createEpisode": "إنشاء",
 	"player.label": "المشغّل",

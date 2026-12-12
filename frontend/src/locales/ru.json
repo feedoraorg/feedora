@@ -558,6 +558,7 @@
 	"digests.audio.episodeTitle": "{digest} · {episode}",
 	"digests.audio.playAll": "Слушать всё",
 	"digests.audio.createAll": "Создать всё",
+	"digests.audio.episodes": "Выпуски ({count})",
 	"digests.audio.queued": "Ожидает…",
 	"digests.audio.createEpisode": "Создать",
 	"player.label": "Плеер",

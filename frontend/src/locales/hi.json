@@ -504,6 +504,7 @@
 	"digests.audio.episodeTitle": "{digest} · {episode}",
 	"digests.audio.playAll": "सभी चलाएँ",
 	"digests.audio.createAll": "सभी बनाएँ",
+	"digests.audio.episodes": "एपिसोड ({count})",
 	"digests.audio.queued": "प्रतीक्षा में…",
 	"digests.audio.createEpisode": "बनाएँ",
 	"player.label": "प्लेयर",

@@ -3,13 +3,14 @@ import { plural, t } from "../../lib/i18n";
 
 /** What the New digest dialog says a digest would cover, the count it takes
     first: "Covers 100 of 2,830 stories (2,855 unread articles): 46 with a
-    section, 54 in brief. 2,730 left out: mark this digest as read, then
-    write another." (product §8). */
+    section, 54 in brief.", then, on a line of its own, what it leaves out:
+    "Not covered: 2,730 stories. Mark this digest as read, then write
+    another." (product §8). */
 export function coverage(
 	found: Estimate,
 	picked: boolean,
 	locale: string,
-): string {
+): string[] {
 	const number = new Intl.NumberFormat(locale);
 	const covered = found.stories - found.left_out;
 	const sections = covered - found.headlines;
@@ -50,5 +51,5 @@ export function coverage(
 			},
 		);
 	// Sentences end with a full stop in every interface language.
-	return leftOut ? `${first}. ${leftOut}.` : `${first}.`;
+	return leftOut ? [`${first}.`, `${leftOut}.`] : [`${first}.`];
 }

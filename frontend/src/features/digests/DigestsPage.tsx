@@ -667,7 +667,11 @@ function DigestForm({
 				) : found?.stories === 0 ? (
 					t("digests.none")
 				) : found ? (
-					coverage(found, choice.view === "picked", locale)
+					coverage(found, choice.view === "picked", locale).map((line) => (
+						<span key={line} className={styles.line}>
+							{line}
+						</span>
+					))
 				) : null}
 			</p>
 			{asking ? (

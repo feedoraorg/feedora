@@ -17,11 +17,20 @@ import { isWatched, minutesLabel, useAudioEstimate, watchAudio } from "./audio";
 import styles from "./Digests.module.css";
 import { digestKey, scopeLabel } from "./digests";
 
-/** A text digest's audio (product §8): its one episode, or a themed
-    digest's episodes, each with its name, under Play all and Create all. */
+/** A text digest's audio (product §8): its one episode, or Play all and
+    Create all over a themed digest's episodes, each with its name, folded
+    under Episodes (N) so that the digest's text starts on the first screen.
+    They unfold while one is made or waits its turn, to show its progress. */
 export function DigestAudio({ digest }: { digest: Digest }) {
 	const { id, episodes } = digest;
 	const [first] = episodes;
+	const busy = episodes.some(
+		(episode) => episode.status === "making" || episode.status === "queued",
+	);
+	const [isOpen, setOpen] = useState(busy);
+	useEffect(() => {
+		if (busy) setOpen(true);
+	}, [busy]);
 	if (!first) return null;
 	const several = episodes.length > 1;
 	return (
@@ -33,16 +42,22 @@ export function DigestAudio({ digest }: { digest: Digest }) {
 			{several ? (
 				<>
 					<AllEpisodes digest={digest} />
-					<ol className={styles.episodes}>
-						{episodes.map((episode) => (
-							<li key={episode.number} className={styles.episode}>
-								<h4 className={styles.episodeName}>
-									{episodeName(digest, episode)}
-								</h4>
-								<EpisodeAudio digest={digest} audio={episode} />
-							</li>
-						))}
-					</ol>
+					<Disclosure
+						title={t("digests.audio.episodes", { count: episodes.length })}
+						isOpen={isOpen}
+						onOpenChange={setOpen}
+					>
+						<ol className={styles.episodes}>
+							{episodes.map((episode) => (
+								<li key={episode.number} className={styles.episode}>
+									<h5 className={styles.episodeName}>
+										{episodeName(digest, episode)}
+									</h5>
+									<EpisodeAudio digest={digest} audio={episode} />
+								</li>
+							))}
+						</ol>
+					</Disclosure>
 				</>
 			) : (
 				<EpisodeAudio digest={digest} audio={first} />
@@ -355,7 +370,7 @@ function EpisodeAudio({ digest, audio }: { digest: Digest; audio: Episode }) {
 			{audio.script && (
 				<Disclosure
 					title={t("digests.audio.transcript")}
-					level={several ? 5 : 4}
+					level={several ? 6 : 4}
 				>
 					<div className={styles.transcript} lang={digest.lang}>
 						{audio.script}

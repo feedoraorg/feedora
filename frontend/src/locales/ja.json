@@ -477,6 +477,7 @@
 	"digests.audio.episodeTitle": "{digest} · {episode}",
 	"digests.audio.playAll": "すべて再生",
 	"digests.audio.createAll": "すべて作成",
+	"digests.audio.episodes": "エピソード（{count}）",
 	"digests.audio.queued": "待機中…",
 	"digests.audio.createEpisode": "作成",
 	"player.label": "プレーヤー",

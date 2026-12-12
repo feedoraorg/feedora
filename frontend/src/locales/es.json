@@ -504,6 +504,7 @@
 	"digests.audio.episodeTitle": "{digest} · {episode}",
 	"digests.audio.playAll": "Reproducir todo",
 	"digests.audio.createAll": "Crear todo",
+	"digests.audio.episodes": "Episodios ({count})",
 	"digests.audio.queued": "En espera…",
 	"digests.audio.createEpisode": "Crear",
 	"player.label": "Reproductor",
