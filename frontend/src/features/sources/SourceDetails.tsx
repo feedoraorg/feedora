@@ -25,6 +25,7 @@ import { isNetworkError, STATUS_KEY } from "../status/status";
 import { useStatus } from "../status/useStatus";
 import { AddSourceForm } from "./AddSourceForm";
 import styles from "./SourceDetails.module.css";
+import { SourceIcon } from "./SourceIcon";
 import {
 	arrivedLabel,
 	durationLabel,
@@ -283,9 +284,12 @@ function SourceDetails({
 
 	return (
 		<>
-			<p className={styles.meta}>
-				{t(`kind.${source.kind}`)} ·{" "}
-				{lastNewLabel(source.last_new_at, Date.now())}
+			<p className={`${styles.meta} ${styles.kind}`}>
+				<SourceIcon kind={source.kind} src={source.icon_url} />
+				<span>
+					{t(`kind.${source.kind}`)} ·{" "}
+					{lastNewLabel(source.last_new_at, Date.now())}
+				</span>
 			</p>
 			<SourceFigures source={source} isFeed={isFeed} />
 			<form className={styles.name} onSubmit={rename}>

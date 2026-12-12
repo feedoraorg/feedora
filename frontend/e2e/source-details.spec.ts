@@ -152,6 +152,21 @@ test("source details have no accessibility violations", async ({ page }) => {
 	await expectAccessibleInBothSchemes(page);
 });
 
+test("source details keep Done in view while the rest scrolls", async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 1440, height: 600 });
+	await serveSource(page, source());
+	const dialog = await openDetails(page);
+	await expect(dialog).toContainText("Last new article: 3 days ago");
+	await expect(dialog.getByRole("button", { name: "Done" })).toBeInViewport({
+		ratio: 1,
+	});
+	await expect(
+		dialog.getByRole("button", { name: "Delete", exact: true }),
+	).not.toBeInViewport();
+});
+
 test("source details rename, choose the article text and pause", async ({
 	page,
 }) => {

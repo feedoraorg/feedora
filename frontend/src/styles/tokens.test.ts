@@ -104,7 +104,7 @@ test("contrast matches the WCAG reference values", () => {
 
 test("every color token is a light-dark() pair", () => {
 	const declared = [...tokens.matchAll(/--(color-[\w-]+):/g)].map((m) => m[1]);
-	const rgbPairs = ["color-scrim", "color-backdrop"];
+	const rgbPairs = ["color-scrim", "color-backdrop", "color-icon-plate"];
 	const missing = declared.filter(
 		(name) => name && !colors.has(name) && !rgbPairs.includes(name),
 	);

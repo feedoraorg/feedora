@@ -22,6 +22,7 @@ export function Group({
 	anchor,
 	isCards = false,
 	isDanger = false,
+	level = 3,
 	children,
 }: {
 	title?: string;
@@ -29,9 +30,12 @@ export function Group({
 	anchor?: Anchor;
 	isCards?: boolean;
 	isDanger?: boolean;
+	/** 2 on a page without sections, such as System: under its title. */
+	level?: 2 | 3;
 	children?: ReactNode;
 }) {
 	const id = useId();
+	const Heading = level === 2 ? "h2" : "h3";
 	const ref = useRef<HTMLElement>(null);
 	// When it appears, which may be after its section's data has loaded, and
 	// when the address comes to name it.
@@ -47,9 +51,9 @@ export function Group({
 			aria-describedby={description ? `${id}-help` : undefined}
 		>
 			{title && (
-				<h3 id={id} className={styles.groupTitle}>
+				<Heading id={id} className={styles.groupTitle}>
 					{title}
-				</h3>
+				</Heading>
 			)}
 			{description && (
 				<p id={`${id}-help`} className={styles.groupHelp}>

@@ -347,6 +347,11 @@ test("the System page shows jobs, problems, the version and how long it has run"
 	await expect(page.getByText(VERSION, { exact: true })).toBeVisible();
 	await expect(page.getByText("Running for")).toBeVisible();
 	await expect(page.getByText("3 hours", { exact: true })).toBeVisible();
+	// Its groups sit right under the page's title in the outline.
+	await expect(
+		page.getByRole("heading", { name: "About", level: 2 }),
+	).toBeVisible();
+	await expect(page.getByRole("heading", { level: 3 })).toHaveCount(0);
 	// About: the license, and two plain links that leave Feedora.
 	const about = page.getByRole("region", { name: "About" });
 	await expect(about).toContainText(

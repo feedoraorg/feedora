@@ -334,7 +334,7 @@ test("the theme and reader size apply at once, in every tab and on the next star
 		await html.evaluate((root) =>
 			getComputedStyle(root).getPropertyValue("--reader-size"),
 		),
-	).toBe("1.1875rem");
+	).toBe("1.25rem");
 	// Kept on this device only: the server isn't asked.
 	expect(changes).toEqual([]);
 	expect(

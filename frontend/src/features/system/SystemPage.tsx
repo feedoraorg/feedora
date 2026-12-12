@@ -125,7 +125,11 @@ function VersionGroup({
 }) {
 	const { locale } = useLocale();
 	return (
-		<Group title={t("system.about")} description={t("system.supportHelp")}>
+		<Group
+			level={2}
+			title={t("system.about")}
+			description={t("system.supportHelp")}
+		>
 			<Row label={t("system.version")}>
 				{() => <span className={styles.value}>{version}</span>}
 			</Row>
@@ -190,7 +194,7 @@ function Notices({ status, loops }: { status: Status; loops?: Loop[] }) {
 	)
 		return null;
 	return (
-		<Group title={t("system.notices")}>
+		<Group level={2} title={t("system.notices")}>
 			{failing.map(({ name }) => {
 				const error = loops?.find((loop) => loop.name === name)?.last_error;
 				return (
@@ -277,7 +281,7 @@ function LocalAiGroup({
 }) {
 	const { locale } = useLocale();
 	return (
-		<Group title={t("system.localAi")}>
+		<Group level={2} title={t("system.localAi")}>
 			<Row
 				label={t("system.model")}
 				help={
@@ -341,7 +345,7 @@ function AiGroup({
 	const month = usage.data?.months[0];
 	const total = month && monthTotal(month);
 	return (
-		<Group title={t("system.ai")}>
+		<Group level={2} title={t("system.ai")}>
 			<Row
 				label={t("system.aiUsage")}
 				help={
@@ -495,7 +499,7 @@ function LoopsGroup({ loops, timeZone }: { loops: Loop[]; timeZone: string }) {
 	const { locale } = useLocale();
 	const date = (iso: string) => formatDate(iso, timeZone, locale);
 	return (
-		<Group title={t("system.loops")}>
+		<Group level={2} title={t("system.loops")}>
 			<ul className={styles.list}>
 				{loops.map((loop) => {
 					return (
@@ -539,7 +543,11 @@ function ProblemsGroup({
 	const { locale } = useLocale();
 	const { shown, more, listRef } = useShownRows();
 	return (
-		<Group title={t("system.problems")} description={t("system.problemsHelp")}>
+		<Group
+			level={2}
+			title={t("system.problems")}
+			description={t("system.problemsHelp")}
+		>
 			{problems.length === 0 ? (
 				<p className={styles.item}>{t("system.noProblems")}</p>
 			) : (
@@ -609,7 +617,7 @@ function DatabaseGroup() {
 	});
 	const size = database.data;
 	return (
-		<Group title={t("system.database")}>
+		<Group level={2} title={t("system.database")}>
 			<Row
 				label={t("system.size")}
 				help={

@@ -10,6 +10,11 @@
 		opacity: 0.5;
 		cursor: default;
 	}
+
+	/* A finger's reach: the whole row is the target. */
+	@media (pointer: coarse) {
+		min-block-size: var(--hit-target);
+	}
 }
 
 /* The track stays at 3:1 against the page when off. */

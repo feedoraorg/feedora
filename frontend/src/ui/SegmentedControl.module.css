@@ -41,9 +41,11 @@
 	}
 }
 
+/* A finger's reach, with the group's 2 px around each option. */
 @media (pointer: coarse) {
 	.option {
-		min-block-size: 36px;
+		min-inline-size: calc(var(--hit-target) - 4px);
+		min-block-size: calc(var(--hit-target) - 4px);
 	}
 }
 

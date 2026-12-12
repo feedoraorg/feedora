@@ -4,4 +4,9 @@
 	inline-size: 18px;
 	block-size: 18px;
 	object-fit: contain;
+	/* A light plate in the dark theme, so that a dark icon still shows. */
+	box-sizing: border-box;
+	padding: 1px;
+	border-radius: 3px;
+	background: var(--color-icon-plate);
 }

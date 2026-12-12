@@ -61,9 +61,10 @@
 	--text-xl: 1.25rem; /* 20px: pane titles */
 	--text-2xl: 1.625rem; /* 26px: reader title */
 
-	--reader-size-s: 1rem;
+	/* 15, 17 and 20 px: steps far enough apart to tell. */
+	--reader-size-s: 0.9375rem;
 	--reader-size-m: 1.0625rem;
-	--reader-size-l: 1.1875rem;
+	--reader-size-l: 1.25rem;
 	--reader-size: var(--reader-size-m); /* the chosen size (data-reader-size) */
 	--reader-size-growth: 0.4375rem; /* reader text grows with a wide pane by up to this */
 
@@ -115,6 +116,8 @@
 	--color-text-muted: light-dark(#5c5c5c, #a3a3a3);
 	--color-text-read: light-dark(#6b6b6b, #8f8f8f);
 	--color-icon: light-dark(#525252, #b5b5b5);
+	/* Behind a site's icon: most are drawn for a light page. */
+	--color-icon-plate: light-dark(rgb(0 0 0 / 0), rgb(232 232 232));
 
 	--color-accent: light-dark(#b3540f, #ee802f);
 	--color-accent-hover: light-dark(#96450b, #f39550);
