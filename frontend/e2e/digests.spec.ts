@@ -214,6 +214,7 @@ function article(id: number): Item {
 		translations: [],
 		story: [],
 		topics: [],
+		highlights: [],
 	};
 }
 

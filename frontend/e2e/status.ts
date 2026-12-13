@@ -35,6 +35,7 @@ export function status(fields: Partial<Status> = {}): Status {
 		},
 		starred: 0,
 		picked: 0,
+		highlights: 0,
 		unread_digests: 0,
 		newest: null,
 		new: null,

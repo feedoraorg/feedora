@@ -42,6 +42,7 @@ const ITEM: Item = {
 	translations: [],
 	story: [],
 	topics: [],
+	highlights: [],
 };
 
 const SUMMARY: ArticleSummary = {

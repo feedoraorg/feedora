@@ -62,6 +62,7 @@ function item(id: number): Item {
 		translations: [],
 		story: [],
 		topics: [],
+		highlights: [],
 	};
 }
 

@@ -57,6 +57,7 @@ const ARTICLE: Item = {
 	translations: [],
 	story: [],
 	topics: [],
+	highlights: [],
 };
 
 /** Serves the topics and a saved search, Kernel and Rust each counted 3

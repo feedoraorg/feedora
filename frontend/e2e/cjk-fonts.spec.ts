@@ -161,6 +161,7 @@ test("the reader takes the article's declared language", async ({ page }) => {
 		translations: [],
 		story: [],
 		topics: [],
+		highlights: [],
 	};
 	await page.route("/api/items/1", (route) => route.fulfill({ json: article }));
 	await page.goto("/item/1");

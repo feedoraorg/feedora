@@ -15,6 +15,7 @@ from feedora.core.settings import app_time_zone
 from feedora.core.version import VERSION
 from feedora.digests.jobs import DigestJobs
 from feedora.digests.routes import DigestView, unread_digests
+from feedora.highlights.routes import highlight_count
 from feedora.items import counts
 from feedora.items.listing import (
     decode_key,
@@ -53,6 +54,8 @@ class Status(BaseModel):
     starred: int
     # Every picked article, read or not, as the Picked view lists them.
     picked: int
+    # The user's highlights, as the Highlights view lists them.
+    highlights: int
     # The digests with a visible article still unread, as their rows show.
     unread_digests: int
     # Marks the newest article, null before the first one; the list pages carry
@@ -87,7 +90,9 @@ async def status(
     after = decode_key(since, "since") if since else None
     # The counts grow with the archive: on a read thread.
     read = await request.app.state.db.reads.run(_read, session.user_id, after)
-    unread, starred, picked, digests, newest, new, changed, suggestions = read
+    unread, starred, picked, highlights, digests, newest, new, changed, suggestions = (
+        read
+    )
     return Status(
         version=VERSION,
         time_zone=app_time_zone(
@@ -97,6 +102,7 @@ async def status(
         unread=unread,
         starred=starred,
         picked=picked,
+        highlights=highlights,
         unread_digests=digests,
         newest=newest,
         new=new,
@@ -129,6 +135,7 @@ def _read(db: sqlite3.Connection, user_id: int, after: tuple[str, int] | None):
         counts.unread_counts(db, user_id, today),
         counts.starred_count(db, user_id),
         counts.picked_count(db, user_id),
+        highlight_count(db, user_id),
         unread_digests(db, user_id),
         newest_marker(db),
         counts.new_counts(db, user_id, after, today) if after else None,

@@ -268,6 +268,7 @@ function article(id: number, sources: Source[]): Item {
 		translations: [],
 		story: [],
 		topics: [],
+		highlights: [],
 	};
 }
 

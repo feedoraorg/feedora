@@ -430,6 +430,7 @@ const ITEM: Item = {
 	translations: [],
 	story: [],
 	topics: [],
+	highlights: [],
 };
 
 async function serveArticle(page: Page, item: Item = ITEM) {

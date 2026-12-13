@@ -78,6 +78,7 @@ def test_status_returns_the_version_the_time_zone_and_empty_counts(run, app, asg
         },
         "starred": 0,
         "picked": 0,
+        "highlights": 0,
         "unread_digests": 0,
         "newest": None,
         "new": None,

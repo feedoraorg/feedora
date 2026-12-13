@@ -222,7 +222,8 @@ def merge_item(connection: sqlite3.Connection, item_id: int, into: int) -> None:
     then deletes it, in the caller's transaction.
 
     The state merges field by field: read, starred, picked, feedback and AI use that
-    either item has stay, `into`'s own first; reading times add up.
+    either item has stay, `into`'s own first; reading times add up. Highlights
+    move over as they are.
     """
     connection.execute(
         "UPDATE item_sources SET item_id = ? WHERE item_id = ?", (into, item_id)
@@ -250,6 +251,9 @@ def merge_item(connection: sqlite3.Connection, item_id: int, into: int) -> None:
         "  read_seconds_at, excluded.read_seconds_at),"
         " ai_action_at = coalesce(ai_action_at, excluded.ai_action_at)",
         (into, item_id),
+    )
+    connection.execute(
+        "UPDATE highlights SET item_id = ? WHERE item_id = ?", (into, item_id)
     )
     # Its media file and picture go over to an article without one.
     connection.execute(

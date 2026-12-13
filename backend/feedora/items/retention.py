@@ -2,12 +2,12 @@
 everything made from it, after the period the setting gives.
 
 An article is removed once first seen before the period, read by every user,
-starred by none, out of Saved pages and not hidden (the hidden purge deletes
-those). Its text, feed copy, search text, summaries, translations, chats,
-vector, model tags and scores go; the row stays, with its title, link,
-appearances and state, so that a feed still listing it finds it known rather
-than new, and title search still finds it. `content_from` stays, so the
-extract loop never picks it up again. Re-fetch article brings the text back
+starred, picked or highlighted by none, out of Saved pages and not hidden (the
+hidden purge deletes those). Its text, feed copy, search text, summaries,
+translations, chats, vector, model tags and scores go; the row stays, with its
+title, link, appearances and state, so that a feed still listing it finds it
+known rather than new, and title search still finds it. `content_from` stays,
+so the extract loop never picks it up again. Re-fetch article brings the text back
 (items/extraction.py `write_text` clears `text_removed_at`).
 """
 
@@ -34,6 +34,8 @@ _REMOVABLE = (
     "  LEFT JOIN item_state s ON s.user_id = u.id AND s.item_id = i.id"
     "  WHERE s.read_at IS NULL OR s.starred_at IS NOT NULL"
     "  OR s.picked_at IS NOT NULL)"
+    # Highlighted by any user: kept, as starred.
+    " AND NOT EXISTS (SELECT 1 FROM highlights h WHERE h.item_id = i.id)"
     " AND NOT EXISTS (SELECT 1 FROM item_sources a"
     "  JOIN sources src ON src.id = a.source_id"
     "  WHERE a.item_id = i.id AND src.kind = 'pages')"

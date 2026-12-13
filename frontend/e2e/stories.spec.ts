@@ -81,6 +81,7 @@ function item(story: StoryMember[]): Item {
 		translations: [],
 		story,
 		topics: [],
+		highlights: [],
 	};
 }
 

@@ -62,6 +62,7 @@ from feedora.embeddings.loop import (
 from feedora.embeddings.state import start_embeddings
 from feedora.filters import hidden
 from feedora.filters import routes as filters
+from feedora.highlights import routes as highlights
 from feedora.items import (
     listing,
     picture_loop,
@@ -180,6 +181,7 @@ def create_app(config: Config | None = None, static_dir: Path | None = None) -> 
     signed_in.include_router(reader.router)
     signed_in.include_router(picture_loop.router)
     signed_in.include_router(state.router)
+    signed_in.include_router(highlights.router)
     signed_in.include_router(stories.router)
     signed_in.include_router(text_changes.router)
     signed_in.include_router(retention.router)

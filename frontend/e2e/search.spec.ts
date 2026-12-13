@@ -120,6 +120,7 @@ async function serveArticles(page: Page, rows: SearchRow[]) {
 			translations: [],
 			story: [],
 			topics: [],
+			highlights: [],
 		};
 		return item
 			? route.fulfill({ json: item })

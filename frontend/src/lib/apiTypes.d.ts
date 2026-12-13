@@ -286,6 +286,35 @@ export type HiddenPage = {
 	total: number;
 };
 
+export type Highlight = {
+	id: number;
+	item_id: number;
+	quote: string;
+	prefix: string;
+	suffix: string;
+	start: number;
+	note: string | null;
+	created_at: string;
+};
+
+export type HighlightPage = {
+	highlights: HighlightRow[];
+	next_cursor: string | null;
+};
+
+export type HighlightRow = {
+	id: number;
+	item_id: number;
+	quote: string;
+	prefix: string;
+	suffix: string;
+	start: number;
+	note: string | null;
+	created_at: string;
+	title: string;
+	source: string | null;
+};
+
 export type ImportFailure = {
 	url: string;
 	code: string;
@@ -325,6 +354,7 @@ export type Item = {
 	translations: ArticleTranslation[];
 	story: StoryMember[];
 	topics: ItemTopic[];
+	highlights: Highlight[];
 };
 
 export type ItemMedia = {
@@ -519,6 +549,15 @@ export type Neighbors = {
 	next: Neighbor | null;
 };
 
+export type NewHighlight = {
+	quote: string;
+	prefix?: string;
+	suffix?: string;
+	start: number;
+	note?: string | null;
+	merges?: number[];
+};
+
 export type NewProvider = {
 	name: string;
 	base_url: string;
@@ -544,6 +583,10 @@ export type NewTopic = {
 	keywords?: string;
 	examples?: Example[];
 	suggestion_id?: number | null;
+};
+
+export type NoteChange = {
+	note: string | null;
 };
 
 export type OpenSignIn = {
@@ -905,6 +948,7 @@ export type Status = {
 	unread: Counts;
 	starred: number;
 	picked: number;
+	highlights: number;
 	unread_digests: number;
 	newest: string | null;
 	new: Counts | null;
@@ -1320,6 +1364,45 @@ export interface paths {
 			query: never;
 			body: ReadingTime;
 			response: null;
+		};
+	};
+	"/api/items/{item_id}/highlights": {
+		post: {
+			path: {
+				item_id: number;
+			};
+			query: never;
+			body: NewHighlight;
+			response: Highlight;
+		};
+	};
+	"/api/highlights/{highlight_id}": {
+		delete: {
+			path: {
+				highlight_id: number;
+			};
+			query: never;
+			body: never;
+			response: null;
+		};
+		patch: {
+			path: {
+				highlight_id: number;
+			};
+			query: never;
+			body: NoteChange;
+			response: Highlight;
+		};
+	};
+	"/api/highlights": {
+		get: {
+			path: never;
+			query: {
+				q?: string;
+				cursor?: string | null;
+			};
+			body: never;
+			response: HighlightPage;
 		};
 	};
 	"/api/items/{item_id}/story": {

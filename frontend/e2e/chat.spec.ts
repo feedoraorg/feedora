@@ -32,6 +32,7 @@ const ITEM: Item = {
 	translations: [],
 	story: [],
 	topics: [],
+	highlights: [],
 };
 
 function message(role: ChatMessage["role"], content: string): ChatMessage {

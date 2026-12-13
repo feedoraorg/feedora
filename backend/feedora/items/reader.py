@@ -20,6 +20,7 @@ from feedora.auth.sessions import Session, require_session
 from feedora.core.problems import Problem
 from feedora.core.settings import summary_detail
 from feedora.embeddings.vectors import Vectors
+from feedora.highlights.routes import Highlight, article_highlights
 from feedora.items.access import Blocked
 from feedora.items.extraction import plain_text
 from feedora.items.listing import MAX_ID
@@ -115,6 +116,8 @@ class Item(BaseModel):
     story: list[StoryMember]
     # The user's topics it has, by name.
     topics: list[ItemTopic]
+    # The user's highlights of its text, in reading order as made.
+    highlights: list[Highlight]
 
 
 @router.get("/items/{item_id}")
@@ -232,6 +235,7 @@ def find_item(
         translations=article_translations(db, item_id, text_hash),
         story=story_members(db, user_id, item_id, vectors),
         topics=article_topics(db, user_id, item_id),
+        highlights=article_highlights(db, user_id, item_id),
     )
 
 

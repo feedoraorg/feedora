@@ -110,6 +110,7 @@ function item(id: number, fields: Partial<Item> = {}): Item {
 		translations: [],
 		story: [],
 		topics: [],
+		highlights: [],
 		...fields,
 	};
 }

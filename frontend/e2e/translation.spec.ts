@@ -30,6 +30,7 @@ const ITEM: Item = {
 	translations: [],
 	story: [],
 	topics: [],
+	highlights: [],
 };
 
 const TRANSLATION: ArticleTranslation = {

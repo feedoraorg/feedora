@@ -44,6 +44,7 @@ function item(id: number, media: ItemMedia | null): Item {
 		translations: [],
 		story: [],
 		topics: [],
+		highlights: [],
 	};
 }
 

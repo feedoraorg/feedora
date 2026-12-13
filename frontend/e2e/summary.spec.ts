@@ -36,6 +36,7 @@ const ITEM: Item = {
 	translations: [],
 	story: [],
 	topics: [],
+	highlights: [],
 };
 
 // As long as a real one: 3 sentences, then 5 points.
