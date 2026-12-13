@@ -408,6 +408,11 @@ test("the ⋯ menu lists the highlights, goes to one and removes a lost one", as
 	await page.getByRole("menuitem", { name: "Highlights (3)" }).click();
 	const dialog = page.getByRole("dialog", { name: "Highlights" });
 	await expect(dialog.getByText("Not in the current text")).toBeVisible();
+	await expect(
+		dialog.getByRole("row", {
+			name: "words now gone. Not in the current text",
+		}),
+	).toBeVisible();
 	if (!isMobile) await expectAccessibleInBothSchemes(page);
 	await dialog.getByRole("button", { name: "Remove" }).click();
 	await expect(dialog.getByText("words now gone")).toHaveCount(0);
@@ -415,7 +420,7 @@ test("the ⋯ menu lists the highlights, goes to one and removes a lost one", as
 	expect(requests[0]?.url).toMatch(/\/api\/highlights\/9$/);
 
 	await expect(dialog.getByText("Read this first")).toBeVisible();
-	await dialog.getByRole("button", { name: /the very end/ }).click();
+	await dialog.getByRole("row", { name: /the very end/ }).click();
 	await expect(dialog).toHaveCount(0);
 	await expect(
 		reader(page).getByText(/Something at the very end/),

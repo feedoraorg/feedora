@@ -50,6 +50,8 @@ type Placed = {
 // selection is saved first, so the note waits for its id.
 type Noting = {
 	quote: string;
+	/** Where it shows, for the popover; none on a touch screen. */
+	anchor: DOMRect | null;
 	note: string | null;
 	highlight: Stored | Promise<Stored | null>;
 };
@@ -300,12 +302,15 @@ export function HighlightLayer({
 					.map((each) => each.note);
 				setNoting({
 					quote: anchor.quote,
+					anchor: isTouch
+						? null
+						: rangeOf(text, start, end).getBoundingClientRect(),
 					note: notes.join("\n") || null,
 					highlight: made,
 				});
 			}
 		},
-		[bar, anchored, item.id, item.highlights, queryClient, announce],
+		[bar, anchored, item.id, item.highlights, queryClient, announce, isTouch],
 	);
 	const canMake =
 		bar?.kind === "selection" &&
@@ -318,7 +323,7 @@ export function HighlightLayer({
 		<NoteDialog
 			quote={noting.quote}
 			note={noting.note}
-			isOpen
+			anchor={noting.anchor}
 			onOpenChange={(isOpen) => {
 				if (isOpen) return;
 				setNoting(null);
@@ -395,6 +400,11 @@ export function HighlightLayer({
 				setBar(null);
 				setNoting({
 					quote: shownHighlight.quote,
+					anchor: isTouch
+						? null
+						: (placed.current
+								.get(shownHighlight.id)
+								?.range.getBoundingClientRect() ?? null),
 					note: shownHighlight.note,
 					highlight: shownHighlight,
 				});

@@ -50,22 +50,6 @@
 	line-clamp: 3;
 }
 
-/* ⋯ › Highlights: one row each, the whole row pressable. */
-.list {
-	display: grid;
-	gap: var(--space-1);
-	margin: 0;
-	padding: 0;
-	list-style: none;
-
-	& button {
-		inline-size: 100%;
-		padding-block: var(--space-2);
-		white-space: normal;
-		text-align: start;
-	}
-}
-
 .row {
 	display: grid;
 	gap: var(--space-1);
@@ -92,13 +76,6 @@
 	display: grid;
 	justify-items: start;
 	gap: var(--space-1);
-	padding: var(--space-2);
-	/* As the pressable rows, which are buttons. */
-	font-size: var(--text-sm);
-
-	& button {
-		inline-size: auto;
-	}
 }
 
 /* The Highlights view. */
@@ -155,4 +132,16 @@
 	flex-basis: 100%;
 	color: var(--color-text);
 	font-weight: var(--weight-medium);
+}
+
+/* The place of the highlight a note's popover points at. */
+.anchor {
+	position: fixed;
+	pointer-events: none;
+}
+
+.noteActions {
+	display: flex;
+	justify-content: flex-end;
+	gap: var(--space-2);
 }

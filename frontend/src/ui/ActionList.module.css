@@ -1,0 +1,25 @@
+.list {
+	display: grid;
+	gap: var(--space-1);
+}
+
+.row {
+	padding: var(--space-2);
+	border-radius: var(--radius-sm);
+	cursor: pointer;
+	outline: none;
+
+	&[data-hovered],
+	&[data-pressed] {
+		background: var(--color-bg-hover);
+	}
+
+	&[data-focus-visible] {
+		box-shadow: inset var(--focus-ring);
+	}
+
+	&[data-inert] {
+		cursor: default;
+		background: none;
+	}
+}
