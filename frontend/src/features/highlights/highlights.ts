@@ -1,0 +1,142 @@
+// Making and removing highlights: the server's answer patches the open
+// article in the cache, after an optimistic change that a failure rolls
+// back (architecture §14, Data).
+
+import type { QueryClient } from "@tanstack/react-query";
+import { ApiError, api } from "../../lib/api";
+import type { Highlight, Item } from "../../lib/apiTypes";
+import { t } from "../../lib/i18n";
+import { showToast } from "../../ui/toasts";
+import { itemKey } from "../list/items";
+import { isNetworkError, STATUS_KEY } from "../status/status";
+import type { Anchor } from "./anchor";
+import { sending } from "./pending";
+
+// A highlight shown before the server has given it an id.
+let nextDraft = -1;
+
+function patch(
+	queryClient: QueryClient,
+	itemId: number,
+	change: (highlights: Highlight[]) => Highlight[],
+): void {
+	queryClient.setQueryData<Item>(itemKey(itemId), (item) =>
+		item ? { ...item, highlights: change(item.highlights) } : item,
+	);
+}
+
+const inReadingOrder = (highlights: Highlight[]) =>
+	[...highlights].sort((a, b) => a.start - b.start || a.id - b.id);
+
+/** Highlights `anchor` in the article, in place of the highlights `merges`
+    names, with `note`. Resolves to the stored highlight, or null after a
+    failure, which is rolled back and said. */
+export async function makeHighlight(
+	queryClient: QueryClient,
+	itemId: number,
+	anchor: Anchor,
+	{
+		merges = [],
+		note = null,
+	}: { merges?: number[]; note?: string | null } = {},
+): Promise<Highlight | null> {
+	// An answer on its way may predate the change and undo it.
+	void queryClient.cancelQueries({ queryKey: itemKey(itemId) });
+	const before = queryClient.getQueryData<Item>(itemKey(itemId))?.highlights;
+	const merged = before?.filter((highlight) => merges.includes(highlight.id));
+	const draft: Highlight = {
+		...anchor,
+		id: nextDraft--,
+		item_id: itemId,
+		note:
+			[...(merged ?? []).map((highlight) => highlight.note), note]
+				.filter((text): text is string => Boolean(text?.trim()))
+				.join("\n") || null,
+		created_at: new Date().toISOString(),
+	};
+	patch(queryClient, itemId, (highlights) =>
+		inReadingOrder([
+			...highlights.filter((highlight) => !merges.includes(highlight.id)),
+			draft,
+		]),
+	);
+	try {
+		const stored = await sending(itemId, () =>
+			api("post", "/api/items/{item_id}/highlights", {
+				path: { item_id: itemId },
+				body: { ...anchor, note, merges: merges.filter((id) => id > 0) },
+			}),
+		);
+		patch(queryClient, itemId, (highlights) =>
+			inReadingOrder([
+				...highlights.filter(
+					(highlight) =>
+						highlight.id !== draft.id && highlight.id !== stored.id,
+				),
+				stored,
+			]),
+		);
+		void queryClient.invalidateQueries({ queryKey: STATUS_KEY });
+		return stored;
+	} catch (error) {
+		patch(queryClient, itemId, (highlights) =>
+			inReadingOrder([
+				...highlights.filter((highlight) => highlight.id !== draft.id),
+				...(merged ?? []).filter(
+					(highlight) => !highlights.some((shown) => shown.id === highlight.id),
+				),
+			]),
+		);
+		if (!isNetworkError(error)) showToast(t("highlights.failed"));
+		return null;
+	}
+}
+
+/** Removes the highlight, with a toast whose Undo makes it again. */
+export async function removeHighlight(
+	queryClient: QueryClient,
+	highlight: Highlight,
+): Promise<void> {
+	const { id, item_id: itemId } = highlight;
+	void queryClient.cancelQueries({ queryKey: itemKey(itemId) });
+	patch(queryClient, itemId, (highlights) =>
+		highlights.filter((shown) => shown.id !== id),
+	);
+	const undo = () => {
+		const { quote, prefix, suffix, start, note } = highlight;
+		// Back already, after the removal failed.
+		const shown = queryClient.getQueryData<Item>(itemKey(itemId))?.highlights;
+		if (
+			shown?.some(
+				(other) =>
+					other.id === id || (other.start === start && other.quote === quote),
+			)
+		)
+			return;
+		void makeHighlight(
+			queryClient,
+			itemId,
+			{ quote, prefix, suffix, start },
+			{ note },
+		);
+	};
+	showToast(t("highlights.removed"), { onUndo: undo });
+	if (id < 0) return;
+	try {
+		await sending(itemId, () =>
+			api("delete", "/api/highlights/{highlight_id}", {
+				path: { highlight_id: id },
+			}),
+		);
+		void queryClient.invalidateQueries({ queryKey: STATUS_KEY });
+	} catch (error) {
+		// Removed already, on another device.
+		if (error instanceof ApiError && error.code === "not_found") return;
+		patch(queryClient, itemId, (highlights) =>
+			highlights.some((shown) => shown.id === id)
+				? highlights
+				: inReadingOrder([...highlights, highlight]),
+		);
+		if (!isNetworkError(error)) showToast(t("highlights.removeFailed"));
+	}
+}

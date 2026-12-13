@@ -1307,5 +1307,16 @@
 	"pick.cancel": "Annuleren",
 	"pick.done.one": "Klaar · {count} gekozen",
 	"pick.done.other": "Klaar · {count} gekozen",
-	"shortcuts.tick": "Het gemarkeerde artikel aanvinken (Artikelen kiezen)"
+	"shortcuts.tick": "Het gemarkeerde artikel aanvinken (Artikelen kiezen)",
+	"highlights.highlight": "Markeren",
+	"highlights.remove": "Verwijderen",
+	"highlights.done": "Gemarkeerd",
+	"highlights.removed": "Markering verwijderd",
+	"highlights.failed": "De markering kon niet worden opgeslagen.",
+	"highlights.removeFailed": "De markering kon niet worden verwijderd.",
+	"highlights.selectionBar": "Geselecteerde tekst",
+	"highlights.highlightBar": "Markering",
+	"shortcuts.highlight": "Geselecteerde tekst markeren",
+	"highlights.onOriginal.one": "{count} markering in het origineel",
+	"highlights.onOriginal.other": "{count} markeringen in het origineel"
 }

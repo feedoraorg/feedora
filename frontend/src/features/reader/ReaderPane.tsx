@@ -29,6 +29,7 @@ import { BackToTop } from "../../ui/BackToTop";
 import { Bar } from "../../ui/Bar";
 import { ImageViewer } from "../../ui/ImageViewer";
 import { Link } from "../../ui/Link";
+import { isChangingHighlights } from "../highlights/pending";
 import { itemKey, patchItems } from "../list/items";
 import { isChangingState, useChangeState } from "../list/state";
 import { canListen, listenTo } from "../listen/start";
@@ -80,6 +81,13 @@ const ChatDrawer = lazy(() =>
 	loadChat().then((module) => ({ default: module.ChatDrawer })),
 );
 
+// Its own chunk, loaded with the first article's text and before that once
+// the browser is idle: the initial bundle has no room for it.
+const loadHighlights = () => import("../highlights/HighlightLayer");
+const HighlightLayer = lazy(() =>
+	loadHighlights().then((module) => ({ default: module.HighlightLayer })),
+);
+
 // Its own chunk, loaded when Translate to… is first chosen: its select is
 // in no other chunk the reader loads.
 const TranslateDialog = lazy(() =>
@@ -123,6 +131,7 @@ export function ReaderPane({
 			whenIdle(() => {
 				void loadMarkdown().catch(() => {});
 				void loadChat().catch(() => {});
+				void loadHighlights().catch(() => {});
 			}),
 		[],
 	);
@@ -198,7 +207,11 @@ export function useItem(
 			// While a change of its state is on its way, the copy shown stays:
 			// an answer loaded now may predate the change and undo it.
 			const shown = queryClient.getQueryData<Item>(itemKey(id));
-			if (shown && isChangingState(queryClient, id)) return shown;
+			if (
+				shown &&
+				(isChangingState(queryClient, id) || isChangingHighlights(id))
+			)
+				return shown;
 			return api("get", "/api/items/{item_id}", {
 				signal,
 				path: { item_id: id },
@@ -351,6 +364,14 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 		item?.lang,
 	);
 	const sources = useSources().data;
+	// The body as last rendered, which highlights are found in again.
+	const [rendered, setRendered] = useState<{ element: HTMLElement } | null>(
+		null,
+	);
+	const onRender = useCallback(
+		(element: HTMLElement) => setRendered({ element }),
+		[],
+	);
 	const [isAskingWhy, setAskingWhy] = useState(false);
 	const onWhy = () => setAskingWhy(true);
 	useShortcut("why", item && !isAskingWhy ? onWhy : null);
@@ -427,6 +448,7 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 						item={original}
 						translate={translate}
 						shown={shown}
+						highlights={original.highlights.length}
 						onAction={() => title.current?.focus()}
 					/>
 					{first && (
@@ -558,9 +580,22 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 						dir={dir}
 						listen={listen?.key}
 						listenTitle={listen ? `${listen.key}-title` : undefined}
+						onRender={onRender}
 					/>
 				)}
 			</article>
+			{original.text && (
+				<Suspense>
+					<HighlightLayer
+						item={original}
+						rendered={rendered}
+						isTranslated={item !== original}
+						pane={pane}
+						announce={announce}
+						onShowOriginal={shown ? () => translate.choose(null) : undefined}
+					/>
+				</Suspense>
+			)}
 			{isPhone && (
 				<PhoneBottomBar
 					item={item}
@@ -698,6 +733,8 @@ type ArticleBodyProps = {
 	listen?: string;
 	/** The id of the title Listen reads first. */
 	listenTitle?: string;
+	/** Told each time the text is rendered (features/highlights). */
+	onRender?: (element: HTMLElement) => void;
 };
 
 /** The article's text, rendered once: the HTML string is inserted as is, not
@@ -714,6 +751,7 @@ const ArticleBody = memo(function ArticleBody({
 	dir,
 	listen,
 	listenTitle,
+	onRender,
 }: ArticleBodyProps) {
 	const [module, setModule] = useState(markdownModule);
 	const [failed, setFailed] = useState(false);
@@ -741,6 +779,10 @@ const ArticleBody = memo(function ArticleBody({
 			null,
 		[module, markdown, url, players],
 	);
+
+	useLayoutEffect(() => {
+		if (html !== null && body.current) onRender?.(body.current);
+	}, [html, onRender]);
 
 	// Before the browser runs anything else, so that no image fails unseen.
 	useLayoutEffect(() => {
@@ -819,7 +861,12 @@ const ArticleBody = memo(function ArticleBody({
 			// An image without alt text that is a link's only content stays,
 			// so that the link keeps something to click.
 			if (!img.alt.trim() && img.closest("a")) return;
-			(img.closest("button[data-image]") ?? img).replaceWith(img.alt);
+			// Its alt text is no part of the article's text, which highlights
+			// are anchored to.
+			const alt = document.createElement("span");
+			alt.dataset.alt = "";
+			alt.textContent = img.alt;
+			(img.closest("button[data-image]") ?? img).replaceWith(alt);
 		};
 		element.addEventListener("pointerdown", onPointerDown);
 		addEventListener("touchstart", onTouchStart, {

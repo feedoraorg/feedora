@@ -1,6 +1,6 @@
 import { useLocale } from "react-aria-components";
 import type { ArticleTranslation, Item } from "../../lib/apiTypes";
-import { t } from "../../lib/i18n";
+import { plural, t } from "../../lib/i18n";
 import { Button, PlainButton } from "../../ui/Button";
 import { SetupLinks } from "../summary/SummaryCard";
 import { languageName, sizeLabel } from "../summary/summary";
@@ -16,11 +16,14 @@ export function TranslationLine({
 	item,
 	translate,
 	shown,
+	highlights = 0,
 	onAction,
 }: {
 	item: Item;
 	translate: Translate;
 	shown: ArticleTranslation | null;
+	/** The original's highlights, which a translation doesn't show. */
+	highlights?: number;
 	onAction: () => void;
 }) {
 	const { locale } = useLocale();
@@ -109,6 +112,12 @@ export function TranslationLine({
 						})}
 				{" · "}
 				{action(t("reader.showOriginal"), () => translate.choose(null))}
+				{highlights > 0 && (
+					<>
+						{" · "}
+						{plural("highlights.onOriginal", highlights)}
+					</>
+				)}
 				{shown.text_changed && (
 					<>
 						{" · "}

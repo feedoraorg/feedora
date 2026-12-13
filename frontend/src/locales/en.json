@@ -1307,5 +1307,16 @@
 	"pick.cancel": "Cancel",
 	"pick.done.one": "Done · {count} picked",
 	"pick.done.other": "Done · {count} picked",
-	"shortcuts.tick": "Tick the highlighted article (Pick articles)"
+	"shortcuts.tick": "Tick the highlighted article (Pick articles)",
+	"highlights.highlight": "Highlight",
+	"highlights.remove": "Remove",
+	"highlights.done": "Highlighted",
+	"highlights.removed": "Highlight removed",
+	"highlights.failed": "Couldn't save the highlight.",
+	"highlights.removeFailed": "Couldn't remove the highlight.",
+	"highlights.selectionBar": "Selected text",
+	"highlights.highlightBar": "Highlight",
+	"shortcuts.highlight": "Highlight the selected text",
+	"highlights.onOriginal.one": "{count} highlight on the original",
+	"highlights.onOriginal.other": "{count} highlights on the original"
 }

@@ -1307,5 +1307,16 @@
 	"pick.cancel": "Avbryt",
 	"pick.done.one": "Klar · {count} vald",
 	"pick.done.other": "Klar · {count} valda",
-	"shortcuts.tick": "Bocka för den markerade artikeln (Välj artiklar)"
+	"shortcuts.tick": "Bocka för den markerade artikeln (Välj artiklar)",
+	"highlights.highlight": "Markera",
+	"highlights.remove": "Ta bort",
+	"highlights.done": "Markerat",
+	"highlights.removed": "Markeringen togs bort",
+	"highlights.failed": "Det gick inte att spara markeringen.",
+	"highlights.removeFailed": "Det gick inte att ta bort markeringen.",
+	"highlights.selectionBar": "Markerad text",
+	"highlights.highlightBar": "Markering",
+	"shortcuts.highlight": "Markera den valda texten",
+	"highlights.onOriginal.one": "{count} markering i originalet",
+	"highlights.onOriginal.other": "{count} markeringar i originalet"
 }

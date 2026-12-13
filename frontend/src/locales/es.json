@@ -1307,5 +1307,17 @@
 	"pick.cancel": "Cancelar",
 	"pick.done.one": "Listo · {count} seleccionado",
 	"pick.done.other": "Listo · {count} seleccionados",
-	"shortcuts.tick": "Marcar el artículo resaltado (Seleccionar artículos)"
+	"shortcuts.tick": "Marcar el artículo resaltado (Seleccionar artículos)",
+	"highlights.highlight": "Resaltar",
+	"highlights.remove": "Quitar",
+	"highlights.done": "Resaltado",
+	"highlights.removed": "Resaltado quitado",
+	"highlights.failed": "No se pudo guardar el resaltado.",
+	"highlights.removeFailed": "No se pudo quitar el resaltado.",
+	"highlights.selectionBar": "Texto seleccionado",
+	"highlights.highlightBar": "Resaltado",
+	"shortcuts.highlight": "Resaltar el texto seleccionado",
+	"highlights.onOriginal.one": "{count} resaltado en el original",
+	"highlights.onOriginal.many": "{count} de resaltados en el original",
+	"highlights.onOriginal.other": "{count} resaltados en el original"
 }

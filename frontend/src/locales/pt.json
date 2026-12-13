@@ -1307,5 +1307,17 @@
 	"pick.cancel": "Cancelar",
 	"pick.done.one": "Concluído · {count} selecionado",
 	"pick.done.other": "Concluído · {count} selecionados",
-	"shortcuts.tick": "Marcar o artigo destacado (Selecionar artigos)"
+	"shortcuts.tick": "Marcar o artigo destacado (Selecionar artigos)",
+	"highlights.highlight": "Destacar",
+	"highlights.remove": "Remover",
+	"highlights.done": "Destacado",
+	"highlights.removed": "Destaque removido",
+	"highlights.failed": "Não foi possível salvar o destaque.",
+	"highlights.removeFailed": "Não foi possível remover o destaque.",
+	"highlights.selectionBar": "Texto selecionado",
+	"highlights.highlightBar": "Destaque",
+	"shortcuts.highlight": "Destacar o texto selecionado",
+	"highlights.onOriginal.one": "{count} destaque no original",
+	"highlights.onOriginal.many": "{count} de destaques no original",
+	"highlights.onOriginal.other": "{count} destaques no original"
 }

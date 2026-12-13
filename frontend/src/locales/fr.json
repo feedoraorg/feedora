@@ -1307,5 +1307,17 @@
 	"pick.cancel": "Annuler",
 	"pick.done.one": "Terminé · {count} choisi",
 	"pick.done.other": "Terminé · {count} choisis",
-	"shortcuts.tick": "Cocher l’article en surbrillance (Choisir des articles)"
+	"shortcuts.tick": "Cocher l’article en surbrillance (Choisir des articles)",
+	"highlights.highlight": "Surligner",
+	"highlights.remove": "Retirer",
+	"highlights.done": "Surligné",
+	"highlights.removed": "Surlignage retiré",
+	"highlights.failed": "Impossible d’enregistrer le surlignage.",
+	"highlights.removeFailed": "Impossible de retirer le surlignage.",
+	"highlights.selectionBar": "Texte sélectionné",
+	"highlights.highlightBar": "Surlignage",
+	"shortcuts.highlight": "Surligner le texte sélectionné",
+	"highlights.onOriginal.one": "{count} surlignage sur l’original",
+	"highlights.onOriginal.many": "{count} de surlignages sur l’original",
+	"highlights.onOriginal.other": "{count} surlignages sur l’original"
 }

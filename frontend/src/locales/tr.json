@@ -1307,5 +1307,16 @@
 	"pick.cancel": "İptal",
 	"pick.done.one": "Bitti · {count} seçildi",
 	"pick.done.other": "Bitti · {count} seçildi",
-	"shortcuts.tick": "Vurgulanan makaleyi işaretle (Makale seç)"
+	"shortcuts.tick": "Vurgulanan makaleyi işaretle (Makale seç)",
+	"highlights.highlight": "Vurgula",
+	"highlights.remove": "Kaldır",
+	"highlights.done": "Vurgulandı",
+	"highlights.removed": "Vurgu kaldırıldı",
+	"highlights.failed": "Vurgu kaydedilemedi.",
+	"highlights.removeFailed": "Vurgu kaldırılamadı.",
+	"highlights.selectionBar": "Seçili metin",
+	"highlights.highlightBar": "Vurgu",
+	"shortcuts.highlight": "Seçili metni vurgula",
+	"highlights.onOriginal.one": "Orijinalde {count} vurgu",
+	"highlights.onOriginal.other": "Orijinalde {count} vurgu"
 }

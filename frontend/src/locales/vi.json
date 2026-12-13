@@ -1247,5 +1247,15 @@
 	"digests.basket": "Bài viết đã chọn",
 	"pick.cancel": "Hủy",
 	"pick.done.other": "Xong · đã chọn {count}",
-	"shortcuts.tick": "Đánh dấu bài viết đang được tô sáng (Chọn bài viết)"
+	"shortcuts.tick": "Đánh dấu bài viết đang được tô sáng (Chọn bài viết)",
+	"highlights.highlight": "Đánh dấu",
+	"highlights.remove": "Xóa",
+	"highlights.done": "Đã đánh dấu",
+	"highlights.removed": "Đã xóa đánh dấu",
+	"highlights.failed": "Không lưu được đánh dấu.",
+	"highlights.removeFailed": "Không xóa được đánh dấu.",
+	"highlights.selectionBar": "Văn bản đã chọn",
+	"highlights.highlightBar": "Đánh dấu",
+	"shortcuts.highlight": "Đánh dấu văn bản đã chọn",
+	"highlights.onOriginal.other": "{count} đánh dấu trong bản gốc"
 }

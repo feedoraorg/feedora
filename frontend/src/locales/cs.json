@@ -1368,5 +1368,18 @@
 	"pick.done.one": "Hotovo · vybráno {count}",
 	"pick.done.other": "Hotovo · vybráno {count}",
 	"pick.done.few": "Hotovo · vybrány {count}",
-	"shortcuts.tick": "Označit zvýrazněný článek (Vybrat články)"
+	"shortcuts.tick": "Označit zvýrazněný článek (Vybrat články)",
+	"highlights.highlight": "Zvýraznit",
+	"highlights.remove": "Odebrat",
+	"highlights.done": "Zvýrazněno",
+	"highlights.removed": "Zvýraznění odebráno",
+	"highlights.failed": "Zvýraznění se nepodařilo uložit.",
+	"highlights.removeFailed": "Zvýraznění se nepodařilo odebrat.",
+	"highlights.selectionBar": "Vybraný text",
+	"highlights.highlightBar": "Zvýraznění",
+	"shortcuts.highlight": "Zvýraznit vybraný text",
+	"highlights.onOriginal.one": "{count} zvýraznění v originále",
+	"highlights.onOriginal.few": "{count} zvýraznění v originále",
+	"highlights.onOriginal.many": "{count} zvýraznění v originále",
+	"highlights.onOriginal.other": "{count} zvýraznění v originále"
 }

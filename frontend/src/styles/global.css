@@ -62,3 +62,15 @@ pre {
 	box-shadow: 0 0 0 4px var(--color-accent-subtle);
 	border-radius: 2px;
 }
+
+/* Highlights, painted over the article's text (features/highlights). */
+::highlight(feedora-highlight) {
+	background-color: var(--color-highlight);
+}
+
+@media (forced-colors: active) {
+	::highlight(feedora-highlight) {
+		background-color: Mark;
+		color: MarkText;
+	}
+}

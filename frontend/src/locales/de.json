@@ -1307,5 +1307,16 @@
 	"pick.cancel": "Abbrechen",
 	"pick.done.one": "Fertig · {count} ausgewählt",
 	"pick.done.other": "Fertig · {count} ausgewählt",
-	"shortcuts.tick": "Den markierten Artikel abhaken (Artikel auswählen)"
+	"shortcuts.tick": "Den markierten Artikel abhaken (Artikel auswählen)",
+	"highlights.highlight": "Markieren",
+	"highlights.remove": "Entfernen",
+	"highlights.done": "Markiert",
+	"highlights.removed": "Markierung entfernt",
+	"highlights.failed": "Die Markierung konnte nicht gespeichert werden.",
+	"highlights.removeFailed": "Die Markierung konnte nicht entfernt werden.",
+	"highlights.selectionBar": "Ausgewählter Text",
+	"highlights.highlightBar": "Markierung",
+	"shortcuts.highlight": "Ausgewählten Text markieren",
+	"highlights.onOriginal.one": "{count} Markierung im Original",
+	"highlights.onOriginal.other": "{count} Markierungen im Original"
 }

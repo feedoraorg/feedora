@@ -1247,5 +1247,15 @@
 	"digests.basket": "Artikel yang dipilih",
 	"pick.cancel": "Batal",
 	"pick.done.other": "Selesai · {count} dipilih",
-	"shortcuts.tick": "Centang artikel yang disorot (Pilih artikel)"
+	"shortcuts.tick": "Centang artikel yang disorot (Pilih artikel)",
+	"highlights.highlight": "Sorot",
+	"highlights.remove": "Hapus",
+	"highlights.done": "Disorot",
+	"highlights.removed": "Sorotan dihapus",
+	"highlights.failed": "Sorotan tidak dapat disimpan.",
+	"highlights.removeFailed": "Sorotan tidak dapat dihapus.",
+	"highlights.selectionBar": "Teks terpilih",
+	"highlights.highlightBar": "Sorotan",
+	"shortcuts.highlight": "Sorot teks yang dipilih",
+	"highlights.onOriginal.other": "{count} sorotan di versi asli"
 }

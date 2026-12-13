@@ -1427,5 +1427,18 @@
 	"pick.done.other": "Готово · отобрано {count}",
 	"pick.done.few": "Готово · отобраны {count}",
 	"pick.done.many": "Готово · отобрано {count}",
-	"shortcuts.tick": "Отметить выделенную статью (Отбор статей)"
+	"shortcuts.tick": "Отметить выделенную статью (Отбор статей)",
+	"highlights.highlight": "Выделить",
+	"highlights.remove": "Удалить",
+	"highlights.done": "Выделено",
+	"highlights.removed": "Выделение удалено",
+	"highlights.failed": "Не удалось сохранить выделение.",
+	"highlights.removeFailed": "Не удалось удалить выделение.",
+	"highlights.selectionBar": "Выбранный текст",
+	"highlights.highlightBar": "Выделение",
+	"shortcuts.highlight": "Выделить выбранный текст",
+	"highlights.onOriginal.one": "{count} выделение в оригинале",
+	"highlights.onOriginal.few": "{count} выделения в оригинале",
+	"highlights.onOriginal.many": "{count} выделений в оригинале",
+	"highlights.onOriginal.other": "{count} выделения в оригинале"
 }

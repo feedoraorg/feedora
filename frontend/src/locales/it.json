@@ -1307,5 +1307,17 @@
 	"pick.cancel": "Annulla",
 	"pick.done.one": "Fine · {count} selezionato",
 	"pick.done.other": "Fine · {count} selezionati",
-	"shortcuts.tick": "Spunta l’articolo evidenziato (Seleziona articoli)"
+	"shortcuts.tick": "Spunta l’articolo evidenziato (Seleziona articoli)",
+	"highlights.highlight": "Evidenzia",
+	"highlights.remove": "Rimuovi",
+	"highlights.done": "Evidenziato",
+	"highlights.removed": "Evidenziazione rimossa",
+	"highlights.failed": "Impossibile salvare l’evidenziazione.",
+	"highlights.removeFailed": "Impossibile rimuovere l’evidenziazione.",
+	"highlights.selectionBar": "Testo selezionato",
+	"highlights.highlightBar": "Evidenziazione",
+	"shortcuts.highlight": "Evidenzia il testo selezionato",
+	"highlights.onOriginal.one": "{count} evidenziazione nell’originale",
+	"highlights.onOriginal.many": "{count} di evidenziazioni nell’originale",
+	"highlights.onOriginal.other": "{count} evidenziazioni nell’originale"
 }

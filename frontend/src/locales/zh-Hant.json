@@ -1248,5 +1248,15 @@
 	"digests.basket": "已選的文章",
 	"pick.cancel": "取消",
 	"pick.done.other": "完成 · 已選 {count} 篇",
-	"shortcuts.tick": "勾選高亮的文章（選取文章）"
+	"shortcuts.tick": "勾選高亮的文章（選取文章）",
+	"highlights.highlight": "標註",
+	"highlights.remove": "刪除",
+	"highlights.done": "已標註",
+	"highlights.removed": "已刪除標註",
+	"highlights.failed": "無法儲存標註。",
+	"highlights.removeFailed": "無法刪除標註。",
+	"highlights.selectionBar": "所選文字",
+	"highlights.highlightBar": "標註",
+	"shortcuts.highlight": "標註所選文字",
+	"highlights.onOriginal.other": "原文中有 {count} 處標註"
 }

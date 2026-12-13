@@ -1427,5 +1427,18 @@
 	"pick.done.other": "Gotowe · wybrano {count}",
 	"pick.done.few": "Gotowe · wybrano {count}",
 	"pick.done.many": "Gotowe · wybrano {count}",
-	"shortcuts.tick": "Zaznacz podświetlony artykuł (Wybierz artykuły)"
+	"shortcuts.tick": "Zaznacz podświetlony artykuł (Wybierz artykuły)",
+	"highlights.highlight": "Zaznacz",
+	"highlights.remove": "Usuń",
+	"highlights.done": "Zaznaczono",
+	"highlights.removed": "Usunięto zaznaczenie",
+	"highlights.failed": "Nie udało się zapisać zaznaczenia.",
+	"highlights.removeFailed": "Nie udało się usunąć zaznaczenia.",
+	"highlights.selectionBar": "Wybrany tekst",
+	"highlights.highlightBar": "Zaznaczenie",
+	"shortcuts.highlight": "Zaznacz wybrany tekst",
+	"highlights.onOriginal.one": "{count} zaznaczenie w oryginale",
+	"highlights.onOriginal.few": "{count} zaznaczenia w oryginale",
+	"highlights.onOriginal.many": "{count} zaznaczeń w oryginale",
+	"highlights.onOriginal.other": "{count} zaznaczenia w oryginale"
 }

@@ -1547,5 +1547,20 @@
 	"pick.done.two": "تم · اختير مقالان",
 	"pick.done.few": "تم · اختيرت {count}",
 	"pick.done.many": "تم · اختير {count}",
-	"shortcuts.tick": "تحديد المقال المميّز (اختيار مقالات)"
+	"shortcuts.tick": "تحديد المقال المميّز (اختيار مقالات)",
+	"highlights.highlight": "تمييز",
+	"highlights.remove": "إزالة",
+	"highlights.done": "تم التمييز",
+	"highlights.removed": "أُزيل التمييز",
+	"highlights.failed": "تعذّر حفظ التمييز.",
+	"highlights.removeFailed": "تعذّرت إزالة التمييز.",
+	"highlights.selectionBar": "النص المحدد",
+	"highlights.highlightBar": "تمييز",
+	"shortcuts.highlight": "تمييز النص المحدد",
+	"highlights.onOriginal.zero": "لا تمييزات في الأصل",
+	"highlights.onOriginal.one": "تمييز واحد في الأصل",
+	"highlights.onOriginal.two": "تمييزان في الأصل",
+	"highlights.onOriginal.few": "{count} تمييزات في الأصل",
+	"highlights.onOriginal.many": "{count} تمييزًا في الأصل",
+	"highlights.onOriginal.other": "{count} تمييز في الأصل"
 }

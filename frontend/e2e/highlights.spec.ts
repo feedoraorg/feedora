@@ -1,0 +1,319 @@
+import { expect, type Page, test } from "@playwright/test";
+import type {
+	ArticleTranslation,
+	Highlight,
+	Item,
+	ItemRow,
+} from "../src/lib/apiTypes";
+import { expectAccessibleInBothSchemes } from "./axe";
+import { settled } from "./settled";
+import { serveStatus } from "./status";
+
+const TEXT =
+	"The kernel saves energy when idle. A new driver arrives in this release.\n\nThe kernel saves energy again, in a second paragraph.";
+
+const ITEM: Item = {
+	id: 1,
+	title: "The kernel saves energy",
+	url: "https://feedora.example.com/1",
+	author: null,
+	published_at: "2026-11-03T09:30:00Z",
+	first_seen_at: "2026-11-03T09:45:00Z",
+	sources: [{ id: 1, title: "LWN", comments_url: null, comments_site: null }],
+	text: TEXT,
+	content_from: "page",
+	text_removed: false,
+	page_blocked: null,
+	has_feed_text: false,
+	own_text: false,
+	media: null,
+	lang: "en",
+	expected_seconds: 60,
+	read: true,
+	starred: false,
+	picked: false,
+	feedback: null,
+	summary: null,
+	has_discussion: false,
+	discussion_summary: null,
+	translations: [],
+	story: [],
+	topics: [],
+	highlights: [],
+};
+
+// The second "saves energy", told apart by its context.
+const SECOND: Highlight = {
+	id: 7,
+	item_id: 1,
+	quote: "saves energy",
+	prefix: "this release. The kernel ",
+	suffix: " again, in a second paragraph.",
+	start: 0,
+	note: null,
+	created_at: "2026-12-12T10:00:00Z",
+};
+
+type Request = { method: string; url: string; body: unknown };
+
+async function serve(page: Page, item: Item): Promise<Request[]> {
+	const row: ItemRow = {
+		id: item.id,
+		title: item.title,
+		url: item.url,
+		sources: [{ id: 1, title: "LWN" }],
+		published_at: null,
+		first_seen_at: new Date().toISOString(),
+		read: true,
+		starred: false,
+		picked: false,
+		label: null,
+		story_others: 0,
+		picture: null,
+	};
+	await serveStatus(page, {}, [], {
+		items: [row],
+		next_cursor: null,
+		newest: "newest-1",
+	});
+	await page.route(`/api/items/${item.id}`, (route) =>
+		route.fulfill({ json: item }),
+	);
+	const requests: Request[] = [];
+	let id = 100;
+	await page.route(/\/api\/(items\/\d+\/)?highlights(\/\d+)?$/, (route) => {
+		const request = route.request();
+		const body = request.postDataJSON();
+		requests.push({ method: request.method(), url: request.url(), body });
+		if (request.method() === "DELETE") return route.fulfill({ status: 204 });
+		const { merges: _, ...anchor } = body;
+		return route.fulfill({
+			status: 201,
+			json: {
+				id: id++,
+				item_id: item.id,
+				note: null,
+				created_at: "2026-12-13T10:00:00Z",
+				...anchor,
+			},
+		});
+	});
+	return requests;
+}
+
+function reader(page: Page) {
+	return page.getByRole("region", { name: "Article", exact: true });
+}
+
+/** The painted highlights' texts, in reading order. */
+function painted(page: Page): Promise<string[]> {
+	return page.evaluate(() => {
+		const registered = CSS.highlights.get("feedora-highlight");
+		return registered
+			? [...(registered as Set<AbstractRange>)]
+					.map((range) => {
+						const live = document.createRange();
+						live.setStart(range.startContainer, range.startOffset);
+						live.setEnd(range.endContainer, range.endOffset);
+						return live;
+					})
+					.sort((a, b) => a.compareBoundaryPoints(Range.START_TO_START, b))
+					.map((range) => range.toString())
+			: [];
+	});
+}
+
+/** Selects `text`, the `nth` time it occurs in the article's body. */
+async function select(page: Page, text: string, nth = 0) {
+	await page.evaluate(
+		([wanted, n]) => {
+			const body = document.querySelector("[data-listen]");
+			if (!body) throw new Error("no body");
+			const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+			let seen = 0;
+			for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+				const data = (node as Text).data;
+				let at = data.indexOf(wanted as string);
+				while (at !== -1) {
+					if (seen++ === n) {
+						const range = document.createRange();
+						range.setStart(node, at);
+						range.setEnd(node, at + (wanted as string).length);
+						getSelection()?.removeAllRanges();
+						getSelection()?.addRange(range);
+						return;
+					}
+					at = data.indexOf(wanted as string, at + 1);
+				}
+			}
+			throw new Error(`not found: ${wanted}`);
+		},
+		[text, nth] as const,
+	);
+}
+
+/** Clicks the middle of `text`, the `nth` time it occurs. */
+async function clickOn(page: Page, text: string, nth = 0) {
+	const box = await page.evaluate(
+		([wanted, n]) => {
+			const body = document.querySelector("[data-listen]");
+			const walker = document.createTreeWalker(
+				body as Node,
+				NodeFilter.SHOW_TEXT,
+			);
+			let seen = 0;
+			for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+				const data = (node as Text).data;
+				let at = data.indexOf(wanted as string);
+				while (at !== -1) {
+					if (seen++ === n) {
+						const range = document.createRange();
+						range.setStart(node, at);
+						range.setEnd(node, at + (wanted as string).length);
+						const rect = range.getBoundingClientRect();
+						return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+					}
+					at = data.indexOf(wanted as string, at + 1);
+				}
+			}
+			throw new Error(`not found: ${wanted}`);
+		},
+		[text, nth] as const,
+	);
+	await page.mouse.click(box.x, box.y);
+}
+
+test("selected text is highlighted from its bar, merged with what it touches", async ({
+	page,
+	isMobile,
+}) => {
+	const requests = await serve(page, ITEM);
+	await page.goto("/item/1");
+	await expect(reader(page).getByText(/A new driver/)).toBeVisible();
+	expect(await painted(page)).toEqual([]);
+
+	await select(page, "new driver");
+	const bar = page.getByRole("toolbar", { name: "Selected text" });
+	await expect(bar).toBeVisible();
+	// Copy is the system's own on a touch screen.
+	await expect(bar.getByRole("button", { name: "Copy" })).toHaveCount(
+		isMobile ? 0 : 1,
+	);
+	await bar.getByRole("button", { name: "Highlight" }).click();
+	await expect(bar).toHaveCount(0);
+	await expect.poll(() => painted(page)).toEqual(["new driver"]);
+	expect(requests[0]).toMatchObject({
+		method: "POST",
+		body: {
+			quote: "new driver",
+			prefix: "ernel saves energy when idle. A ",
+			suffix: " arrives in this release. The ke",
+			start: TEXT.indexOf("new driver"),
+			note: null,
+			merges: [],
+		},
+	});
+	await expect(reader(page).getByRole("status").first()).toHaveText(
+		"Highlighted",
+	);
+
+	// A selection that touches it grows it into one.
+	await select(page, "driver arrives");
+	await page.getByRole("button", { name: "Highlight", exact: true }).click();
+	await expect.poll(() => painted(page)).toEqual(["new driver arrives"]);
+	expect(requests[1]).toMatchObject({
+		method: "POST",
+		body: { quote: "new driver arrives", merges: [100] },
+	});
+});
+
+test("h highlights the selection, and a highlight is found by its context", async ({
+	page,
+	isMobile,
+}) => {
+	test.skip(isMobile, "keyboard");
+	const requests = await serve(page, { ...ITEM, highlights: [SECOND] });
+	await page.goto("/item/1");
+	await expect.poll(() => painted(page)).toEqual(["saves energy"]);
+	// The second paragraph's, not the first one's at offset 0.
+	const second = await page.evaluate(() => {
+		const range = [
+			...(CSS.highlights.get("feedora-highlight") as Set<AbstractRange>),
+		][0];
+		return range?.startContainer.parentElement?.textContent;
+	});
+	expect(second).toMatch(/^The kernel saves energy again/);
+
+	await select(page, "idle");
+	await expect(
+		page.getByRole("toolbar", { name: "Selected text" }),
+	).toBeVisible();
+	await page.keyboard.press("h");
+	await expect.poll(() => painted(page)).toEqual(["idle", "saves energy"]);
+	expect(requests).toHaveLength(1);
+});
+
+test("a highlight's bar copies or removes it, and Undo brings it back", async ({
+	page,
+	isMobile,
+}) => {
+	const requests = await serve(page, { ...ITEM, highlights: [SECOND] });
+	await page.goto("/item/1");
+	await expect.poll(() => painted(page)).toEqual(["saves energy"]);
+
+	await clickOn(page, "saves energy", 1);
+	const bar = page.getByRole("toolbar", { name: "Highlight" });
+	await expect(bar).toBeVisible();
+	await expect(bar.getByRole("button", { name: "Copy" })).toBeVisible();
+	if (!isMobile) await expectAccessibleInBothSchemes(page);
+	await bar.getByRole("button", { name: "Remove" }).click();
+	await expect.poll(() => painted(page)).toEqual([]);
+	expect(requests[0]).toMatchObject({ method: "DELETE" });
+	expect(requests[0]?.url).toMatch(/\/api\/highlights\/7$/);
+
+	await page.getByRole("button", { name: "Undo" }).click();
+	await expect.poll(() => painted(page)).toEqual(["saves energy"]);
+	expect(requests[1]).toMatchObject({
+		method: "POST",
+		body: {
+			quote: SECOND.quote,
+			prefix: SECOND.prefix,
+			suffix: SECOND.suffix,
+		},
+	});
+
+	// A click elsewhere in the text opens nothing.
+	await clickOn(page, "idle");
+	await settled(page);
+	await expect(page.getByRole("toolbar", { name: "Highlight" })).toHaveCount(0);
+});
+
+test("a translation shows no highlights and counts the original's", async ({
+	page,
+}) => {
+	const translation: ArticleTranslation = {
+		lang: "fr",
+		title: "Le noyau économise l’énergie",
+		text: "Le noyau économise l’énergie au repos.",
+		model: "m",
+		created_at: "2026-12-12T10:00:00Z",
+		text_changed: false,
+	};
+	await serve(page, {
+		...ITEM,
+		highlights: [SECOND],
+		translations: [translation],
+	});
+	await page.goto("/item/1");
+	const article = reader(page);
+	await expect(article.getByText(/au repos/)).toBeVisible();
+	await expect(article.getByText(/1 highlight on the original/)).toBeVisible();
+	expect(await painted(page)).toEqual([]);
+
+	await select(page, "repos");
+	const bar = page.getByRole("toolbar", { name: "Selected text" });
+	await expect(bar.getByRole("button", { name: "Highlight" })).toHaveCount(0);
+	await bar.getByRole("button", { name: "Show original" }).click();
+	await expect(article.getByText(/A new driver/)).toBeVisible();
+	await expect.poll(() => painted(page)).toEqual(["saves energy"]);
+});

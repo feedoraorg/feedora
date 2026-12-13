@@ -1247,5 +1247,15 @@
 	"digests.basket": "선택한 기사",
 	"pick.cancel": "취소",
 	"pick.done.other": "완료 · {count}개 선택",
-	"shortcuts.tick": "강조된 기사 체크(기사 선택)"
+	"shortcuts.tick": "강조된 기사 체크(기사 선택)",
+	"highlights.highlight": "하이라이트",
+	"highlights.remove": "삭제",
+	"highlights.done": "하이라이트함",
+	"highlights.removed": "하이라이트를 삭제함",
+	"highlights.failed": "하이라이트를 저장하지 못했습니다.",
+	"highlights.removeFailed": "하이라이트를 삭제하지 못했습니다.",
+	"highlights.selectionBar": "선택한 텍스트",
+	"highlights.highlightBar": "하이라이트",
+	"shortcuts.highlight": "선택한 텍스트 하이라이트",
+	"highlights.onOriginal.other": "원문에 하이라이트 {count}개"
 }

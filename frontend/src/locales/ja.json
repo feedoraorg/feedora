@@ -1247,5 +1247,15 @@
 	"digests.basket": "選択した記事",
 	"pick.cancel": "キャンセル",
 	"pick.done.other": "完了 · {count} 件選択",
-	"shortcuts.tick": "ハイライトした記事にチェック（記事を選択）"
+	"shortcuts.tick": "ハイライトした記事にチェック（記事を選択）",
+	"highlights.highlight": "ハイライト",
+	"highlights.remove": "削除",
+	"highlights.done": "ハイライトしました",
+	"highlights.removed": "ハイライトを削除しました",
+	"highlights.failed": "ハイライトを保存できませんでした。",
+	"highlights.removeFailed": "ハイライトを削除できませんでした。",
+	"highlights.selectionBar": "選択したテキスト",
+	"highlights.highlightBar": "ハイライト",
+	"shortcuts.highlight": "選択したテキストをハイライト",
+	"highlights.onOriginal.other": "原文に {count} 件のハイライト"
 }
