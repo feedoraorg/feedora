@@ -1323,5 +1323,9 @@
 	"highlights.noteFailed": "Not kaydedilemedi.",
 	"highlights.title": "Vurgular",
 	"highlights.inMenu": "Vurgular ({count})",
-	"highlights.notFound": "Geçerli metinde yok"
+	"highlights.notFound": "Geçerli metinde yok",
+	"view.highlights": "Vurgular",
+	"highlights.search": "Vurgularda ara",
+	"highlights.none": "Henüz vurgu yok. Bir makalede metin seçip Vurgula’ya basın.",
+	"highlights.noMatch": "Bu kelimelerin hepsini içeren vurgu yok."
 }

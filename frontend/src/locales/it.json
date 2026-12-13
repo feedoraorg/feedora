@@ -1324,5 +1324,9 @@
 	"highlights.noteFailed": "Impossibile salvare la nota.",
 	"highlights.title": "Evidenziazioni",
 	"highlights.inMenu": "Evidenziazioni ({count})",
-	"highlights.notFound": "Non nel testo attuale"
+	"highlights.notFound": "Non nel testo attuale",
+	"view.highlights": "Evidenziazioni",
+	"highlights.search": "Cerca nelle evidenziazioni",
+	"highlights.none": "Ancora nessuna evidenziazione. Seleziona del testo in un articolo e premi Evidenzia.",
+	"highlights.noMatch": "Nessuna evidenziazione contiene tutte queste parole."
 }

@@ -1567,5 +1567,9 @@
 	"highlights.noteFailed": "تعذّر حفظ الملاحظة.",
 	"highlights.title": "التمييزات",
 	"highlights.inMenu": "التمييزات ({count})",
-	"highlights.notFound": "غير موجود في النص الحالي"
+	"highlights.notFound": "غير موجود في النص الحالي",
+	"view.highlights": "التمييزات",
+	"highlights.search": "البحث في التمييزات",
+	"highlights.none": "لا توجد تمييزات بعد. حدّد نصًا في مقالة واضغط تمييز.",
+	"highlights.noMatch": "لا يوجد تمييز يحتوي على كل هذه الكلمات."
 }

@@ -43,6 +43,7 @@ import { PlainButton } from "../ui/Button";
 import { Drawer } from "../ui/Drawer";
 import { IconButton } from "../ui/IconButton";
 import { PanelLeftIcon } from "../ui/icons/icons";
+import { SearchField } from "../ui/SearchField";
 import { SkipLink } from "../ui/SkipLink";
 import { filterKey } from "./boot";
 import { useFocusMode } from "./focusMode";
@@ -131,6 +132,14 @@ const PlayerBar = lazy<ComponentType<PlayerBarProps>>(() =>
 const SearchPane = lazy(() =>
 	import("../features/search/SearchPane").then(
 		(module) => ({ default: module.SearchPane }),
+		() => ({ default: PaneLoadFailed }),
+	),
+);
+
+// As search, the Highlights view loads when it opens.
+const HighlightsPane = lazy(() =>
+	import("../features/highlights/HighlightsPane").then(
+		(module) => ({ default: module.HighlightsPane }),
 		() => ({ default: PaneLoadFailed }),
 	),
 );
@@ -333,7 +342,9 @@ function Panes({ route }: { route: Route }) {
 						header={header}
 						className={styles.list}
 					/>
-				) : paneRoute.view === "search" || paneRoute.view === "similar" ? (
+				) : paneRoute.view === "search" ||
+					paneRoute.view === "similar" ||
+					paneRoute.view === "highlights" ? (
 					<Suspense
 						fallback={
 							<section className={styles.list} aria-label={t("pane.list")}>
@@ -346,6 +357,14 @@ function Panes({ route }: { route: Route }) {
 								route={paneRoute}
 								header={header}
 								backToTop={<BackToTop />}
+								className={styles.list}
+							/>
+						) : paneRoute.view === "highlights" ? (
+							<HighlightsPane
+								route={paneRoute}
+								header={header}
+								backToTop={<BackToTop />}
+								searchField={(props) => <SearchField {...props} />}
 								className={styles.list}
 							/>
 						) : (

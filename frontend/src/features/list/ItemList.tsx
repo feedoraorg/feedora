@@ -204,7 +204,11 @@ export function Rows({
 	const onSwipe = useSwipeActions();
 	const end = useRef<HTMLDivElement>(null);
 	const rows = useRef<HTMLOListElement>(null);
-	useListShortcuts(route, pages, rows);
+	const ids = useMemo(
+		() => pages?.flatMap((page) => page.items.map((item) => item.id)) ?? [],
+		[pages],
+	);
+	useListShortcuts(route, ids, rows);
 	useShowList(pages, canLoadMore ? fetchNextPage : null);
 
 	useEffect(() => {
@@ -286,15 +290,11 @@ function useShowList(
 
 /** `j` and `k` open the next and previous article, `o` the focused one,
     and `o` or Enter the first when none is open. */
-function useListShortcuts(
+export function useListShortcuts(
 	route: ListRoute,
-	pages: readonly RowPage[] | undefined,
+	ids: readonly number[],
 	rows: RefObject<HTMLOListElement | null>,
 ) {
-	const ids = useMemo(
-		() => pages?.flatMap((page) => page.items.map((item) => item.id)) ?? [],
-		[pages],
-	);
 	const open = (id: number | null, step?: Step) => {
 		if (id === null) return;
 		// With an article open, the next takes its place: Back still closes it.

@@ -21,6 +21,8 @@ export type ListRoute = { itemId: number | null } & (
 	/** The articles picked for the next digest. */
 	| { view: "picked" }
 	| { view: "search"; q: string }
+	/** Every highlight, newest first; `q`: the words searched for. */
+	| { view: "highlights"; q: string }
 	/** More like this: the articles nearest article `id`. */
 	| { view: "similar"; id: number }
 );
@@ -65,7 +67,7 @@ export function parseRoute(url: string): Route {
 	if (id) return { view: "notFound" };
 	if (view === "today" || view === "starred" || view === "picked")
 		return { view, itemId };
-	if (view === "search")
+	if (view === "search" || view === "highlights")
 		return { view, q: searchParams.get("q") ?? "", itemId };
 	// Settings sections are fixed slugs, so the hash needs no decoding.
 	if (view === "settings" && !item) return { view, section: hash.slice(1) };
@@ -112,6 +114,8 @@ export function routeUrl(route: Route): string {
 				: `/${route.view}`;
 	const item = route.itemId === null ? "" : `/item/${route.itemId}`;
 	const path = `${base}${item}` || "/";
+	if (route.view === "highlights")
+		return route.q ? `${path}?${new URLSearchParams({ q: route.q })}` : path;
 	return route.view === "search"
 		? `${path}?${new URLSearchParams({ q: route.q })}`
 		: path;

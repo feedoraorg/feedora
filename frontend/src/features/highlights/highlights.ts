@@ -2,15 +2,18 @@
 // article in the cache, after an optimistic change that a failure rolls
 // back (architecture §14, Data).
 
-import type { QueryClient } from "@tanstack/react-query";
+import type { InfiniteData, QueryClient } from "@tanstack/react-query";
 import { ApiError, api } from "../../lib/api";
-import type { Highlight, Item } from "../../lib/apiTypes";
+import type { Highlight, HighlightPage, Item } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
 import { showToast } from "../../ui/toasts";
 import { itemKey } from "../list/items";
 import { isNetworkError, STATUS_KEY } from "../status/status";
 import type { Anchor } from "./anchor";
 import { sending } from "./pending";
+
+/** The Highlights view's pages, by search (HighlightsPane). */
+export const HIGHLIGHTS_KEY = ["highlights"] as const;
 
 // A highlight shown before the server has given it an id.
 let nextDraft = -1;
@@ -77,6 +80,7 @@ export async function makeHighlight(
 			]),
 		);
 		void queryClient.invalidateQueries({ queryKey: STATUS_KEY });
+		void queryClient.invalidateQueries({ queryKey: HIGHLIGHTS_KEY });
 		return stored;
 	} catch (error) {
 		patch(queryClient, itemId, (highlights) =>
@@ -101,6 +105,18 @@ export async function removeHighlight(
 	void queryClient.cancelQueries({ queryKey: itemKey(itemId) });
 	patch(queryClient, itemId, (highlights) =>
 		highlights.filter((shown) => shown.id !== id),
+	);
+	// It leaves the Highlights view at once.
+	queryClient.setQueriesData<InfiniteData<HighlightPage>>(
+		{ queryKey: HIGHLIGHTS_KEY },
+		(data) =>
+			data && {
+				...data,
+				pages: data.pages.map((page) => ({
+					...page,
+					highlights: page.highlights.filter((row) => row.id !== id),
+				})),
+			},
 	);
 	const undo = () => {
 		const { quote, prefix, suffix, start, note } = highlight;
@@ -130,6 +146,7 @@ export async function removeHighlight(
 		);
 		void queryClient.invalidateQueries({ queryKey: STATUS_KEY });
 	} catch (error) {
+		void queryClient.invalidateQueries({ queryKey: HIGHLIGHTS_KEY });
 		// Removed already, on another device.
 		if (error instanceof ApiError && error.code === "not_found") return;
 		patch(queryClient, itemId, (highlights) =>
@@ -167,6 +184,7 @@ export async function changeNote(
 			}),
 		);
 		set(stored.note);
+		void queryClient.invalidateQueries({ queryKey: HIGHLIGHTS_KEY });
 	} catch (error) {
 		// Removed meanwhile, on another device.
 		if (error instanceof ApiError && error.code === "not_found") {

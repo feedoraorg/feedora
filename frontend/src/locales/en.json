@@ -1323,5 +1323,9 @@
 	"highlights.noteFailed": "Couldn't save the note.",
 	"highlights.title": "Highlights",
 	"highlights.inMenu": "Highlights ({count})",
-	"highlights.notFound": "Not in the current text"
+	"highlights.notFound": "Not in the current text",
+	"view.highlights": "Highlights",
+	"highlights.search": "Search highlights",
+	"highlights.none": "No highlights yet. Select text in an article and press Highlight.",
+	"highlights.noMatch": "No highlights have all these words."
 }

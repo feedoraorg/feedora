@@ -1324,5 +1324,9 @@
 	"highlights.noteFailed": "Não foi possível salvar a nota.",
 	"highlights.title": "Destaques",
 	"highlights.inMenu": "Destaques ({count})",
-	"highlights.notFound": "Não está no texto atual"
+	"highlights.notFound": "Não está no texto atual",
+	"view.highlights": "Destaques",
+	"highlights.search": "Pesquisar destaques",
+	"highlights.none": "Ainda não há destaques. Selecione texto num artigo e toque em Destacar.",
+	"highlights.noMatch": "Nenhum destaque tem todas estas palavras."
 }

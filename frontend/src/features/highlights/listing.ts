@@ -26,3 +26,29 @@ export function onHighlightList(
 	asked = null;
 	return () => listeners.delete(listener);
 }
+
+const goers = new Set<(itemId: number, id: number) => void>();
+// Asked for before the article's layer was there: kept for it.
+let goingTo: { itemId: number; id: number } | null = null;
+
+/** Scrolls the article to highlight `id`, once it shows (Highlights view). */
+export function goToHighlight(itemId: number, id: number): void {
+	goingTo = { itemId, id };
+	for (const goer of goers) goer(itemId, id);
+}
+
+/** Calls `goer` for each highlight to scroll to, at once for one asked for
+    just before; it returns whether it took it. One asked for before is
+    dropped when another article's layer comes instead. */
+export function onGoToHighlight(
+	goer: (itemId: number, id: number) => boolean,
+): () => void {
+	const take = (itemId: number, id: number) => {
+		if (goer(itemId, id)) goingTo = null;
+	};
+	goers.add(take);
+	const pending = goingTo;
+	goingTo = null;
+	if (pending) goer(pending.itemId, pending.id);
+	return () => goers.delete(take);
+}

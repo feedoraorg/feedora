@@ -1263,5 +1263,9 @@
 	"highlights.noteFailed": "無法儲存筆記。",
 	"highlights.title": "標註",
 	"highlights.inMenu": "標註（{count}）",
-	"highlights.notFound": "不在目前文字中"
+	"highlights.notFound": "不在目前文字中",
+	"view.highlights": "標註",
+	"highlights.search": "搜尋標註",
+	"highlights.none": "還沒有標註。在文章中選取文字，然後按「標註」。",
+	"highlights.noMatch": "沒有標註包含所有這些詞。"
 }

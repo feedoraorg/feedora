@@ -15,6 +15,7 @@ import {
 	BanIcon,
 	BasketIcon,
 	EyeOffIcon,
+	HighlighterIcon,
 	InboxIcon,
 	KeyboardIcon,
 	NewspaperIcon,
@@ -312,6 +313,14 @@ export function Sidebar({
 						<span>{t("view.starred")}</span>,
 						status?.starred,
 					)}
+					{/* Once one exists, or while open (product §5, Highlights). */}
+					{(!!status?.highlights || route.view === "highlights") &&
+						link(
+							{ view: "highlights", q: "", itemId: null },
+							<HighlighterIcon />,
+							<span>{t("view.highlights")}</span>,
+							status?.highlights,
+						)}
 					{link(
 						{ view: "digests", id: null },
 						<NewspaperIcon />,

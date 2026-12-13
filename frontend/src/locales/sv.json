@@ -1323,5 +1323,9 @@
 	"highlights.noteFailed": "Det gick inte att spara anteckningen.",
 	"highlights.title": "Markeringar",
 	"highlights.inMenu": "Markeringar ({count})",
-	"highlights.notFound": "Inte i den aktuella texten"
+	"highlights.notFound": "Inte i den aktuella texten",
+	"view.highlights": "Markeringar",
+	"highlights.search": "Sök i markeringar",
+	"highlights.none": "Inga markeringar än. Markera text i en artikel och tryck på Markera.",
+	"highlights.noMatch": "Ingen markering innehåller alla dessa ord."
 }

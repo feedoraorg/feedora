@@ -2,7 +2,12 @@ import { QueryClient } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Highlight, Item } from "../../lib/apiTypes";
 import { itemKey } from "../list/items";
-import { changeNote, makeHighlight, removeHighlight } from "./highlights";
+import {
+	changeNote,
+	HIGHLIGHTS_KEY,
+	makeHighlight,
+	removeHighlight,
+} from "./highlights";
 import { isChangingHighlights } from "./pending";
 
 const api = vi.hoisted(() => vi.fn());
@@ -139,6 +144,25 @@ describe("removeHighlight", () => {
 				body: expect.objectContaining({ start: 10, note: "note" }),
 			}),
 		);
+	});
+
+	it("takes it out of the Highlights view at once", async () => {
+		const { queryClient } = setup([stored(1, 10), stored(2, 30)]);
+		const key = [...HIGHLIGHTS_KEY, ""];
+		queryClient.setQueryData(key, {
+			pages: [
+				{ highlights: [stored(2, 30), stored(1, 10)], next_cursor: null },
+			],
+			pageParams: [null],
+		});
+		api.mockReturnValue(new Promise(() => {}));
+
+		void removeHighlight(queryClient, stored(1, 10));
+		expect(
+			queryClient
+				.getQueryData<{ pages: { highlights: Highlight[] }[] }>(key)
+				?.pages[0]?.highlights.map((h) => h.id),
+		).toEqual([2]);
 	});
 
 	it("ignores a highlight removed already elsewhere", async () => {

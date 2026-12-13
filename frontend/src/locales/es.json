@@ -1324,5 +1324,9 @@
 	"highlights.noteFailed": "No se pudo guardar la nota.",
 	"highlights.title": "Resaltados",
 	"highlights.inMenu": "Resaltados ({count})",
-	"highlights.notFound": "No está en el texto actual"
+	"highlights.notFound": "No está en el texto actual",
+	"view.highlights": "Resaltados",
+	"highlights.search": "Buscar en los resaltados",
+	"highlights.none": "Aún no hay resaltados. Selecciona texto en un artículo y pulsa Resaltar.",
+	"highlights.noMatch": "Ningún resaltado tiene todas estas palabras."
 }

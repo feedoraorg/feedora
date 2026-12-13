@@ -1445,5 +1445,9 @@
 	"highlights.noteFailed": "Не удалось сохранить заметку.",
 	"highlights.title": "Выделения",
 	"highlights.inMenu": "Выделения ({count})",
-	"highlights.notFound": "Нет в текущем тексте"
+	"highlights.notFound": "Нет в текущем тексте",
+	"view.highlights": "Выделения",
+	"highlights.search": "Поиск по выделениям",
+	"highlights.none": "Выделений пока нет. Выберите текст в статье и нажмите «Выделить».",
+	"highlights.noMatch": "Ни одно выделение не содержит все эти слова."
 }

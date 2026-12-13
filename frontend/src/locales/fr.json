@@ -1324,5 +1324,9 @@
 	"highlights.noteFailed": "Impossible d’enregistrer la note.",
 	"highlights.title": "Surlignages",
 	"highlights.inMenu": "Surlignages ({count})",
-	"highlights.notFound": "Absent du texte actuel"
+	"highlights.notFound": "Absent du texte actuel",
+	"view.highlights": "Surlignages",
+	"highlights.search": "Rechercher dans les surlignages",
+	"highlights.none": "Aucun surlignage pour l’instant. Sélectionnez du texte dans un article et appuyez sur Surligner.",
+	"highlights.noMatch": "Aucun surlignage ne contient tous ces mots."
 }

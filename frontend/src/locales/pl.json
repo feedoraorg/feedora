@@ -1445,5 +1445,9 @@
 	"highlights.noteFailed": "Nie udało się zapisać notatki.",
 	"highlights.title": "Zaznaczenia",
 	"highlights.inMenu": "Zaznaczenia ({count})",
-	"highlights.notFound": "Nie ma w obecnym tekście"
+	"highlights.notFound": "Nie ma w obecnym tekście",
+	"view.highlights": "Zaznaczenia",
+	"highlights.search": "Szukaj w zaznaczeniach",
+	"highlights.none": "Brak zaznaczeń. Wybierz tekst w artykule i naciśnij Zaznacz.",
+	"highlights.noMatch": "Żadne zaznaczenie nie zawiera wszystkich tych słów."
 }

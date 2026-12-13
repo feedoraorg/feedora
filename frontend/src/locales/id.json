@@ -1262,5 +1262,9 @@
 	"highlights.noteFailed": "Catatan tidak dapat disimpan.",
 	"highlights.title": "Sorotan",
 	"highlights.inMenu": "Sorotan ({count})",
-	"highlights.notFound": "Tidak ada di teks saat ini"
+	"highlights.notFound": "Tidak ada di teks saat ini",
+	"view.highlights": "Sorotan",
+	"highlights.search": "Cari sorotan",
+	"highlights.none": "Belum ada sorotan. Pilih teks di artikel lalu tekan Sorot.",
+	"highlights.noMatch": "Tidak ada sorotan yang memuat semua kata ini."
 }

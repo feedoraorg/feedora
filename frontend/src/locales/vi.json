@@ -1262,5 +1262,9 @@
 	"highlights.noteFailed": "Không lưu được ghi chú.",
 	"highlights.title": "Đánh dấu",
 	"highlights.inMenu": "Đánh dấu ({count})",
-	"highlights.notFound": "Không có trong văn bản hiện tại"
+	"highlights.notFound": "Không có trong văn bản hiện tại",
+	"view.highlights": "Đánh dấu",
+	"highlights.search": "Tìm trong đánh dấu",
+	"highlights.none": "Chưa có đánh dấu. Chọn văn bản trong một bài viết và nhấn Đánh dấu.",
+	"highlights.noMatch": "Không có đánh dấu nào chứa tất cả các từ này."
 }

@@ -1323,5 +1323,9 @@
 	"highlights.noteFailed": "De notitie kon niet worden opgeslagen.",
 	"highlights.title": "Markeringen",
 	"highlights.inMenu": "Markeringen ({count})",
-	"highlights.notFound": "Niet in de huidige tekst"
+	"highlights.notFound": "Niet in de huidige tekst",
+	"view.highlights": "Markeringen",
+	"highlights.search": "Markeringen doorzoeken",
+	"highlights.none": "Nog geen markeringen. Selecteer tekst in een artikel en tik op Markeren.",
+	"highlights.noMatch": "Geen markering bevat al deze woorden."
 }

@@ -1323,5 +1323,9 @@
 	"highlights.noteFailed": "नोट सहेजा नहीं जा सका।",
 	"highlights.title": "हाइलाइट",
 	"highlights.inMenu": "हाइलाइट ({count})",
-	"highlights.notFound": "मौजूदा टेक्स्ट में नहीं"
+	"highlights.notFound": "मौजूदा टेक्स्ट में नहीं",
+	"view.highlights": "हाइलाइट",
+	"highlights.search": "हाइलाइट खोजें",
+	"highlights.none": "अभी कोई हाइलाइट नहीं। किसी लेख में टेक्स्ट चुनें और हाइलाइट करें दबाएँ।",
+	"highlights.noMatch": "किसी हाइलाइट में ये सभी शब्द नहीं हैं।"
 }

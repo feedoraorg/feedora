@@ -1323,5 +1323,9 @@
 	"highlights.noteFailed": "Die Notiz konnte nicht gespeichert werden.",
 	"highlights.title": "Markierungen",
 	"highlights.inMenu": "Markierungen ({count})",
-	"highlights.notFound": "Nicht im aktuellen Text"
+	"highlights.notFound": "Nicht im aktuellen Text",
+	"view.highlights": "Markierungen",
+	"highlights.search": "Markierungen durchsuchen",
+	"highlights.none": "Noch keine Markierungen. Wählen Sie in einem Artikel Text aus und tippen Sie auf Markieren.",
+	"highlights.noMatch": "Keine Markierung enthält alle diese Wörter."
 }

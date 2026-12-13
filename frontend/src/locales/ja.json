@@ -1262,5 +1262,9 @@
 	"highlights.noteFailed": "メモを保存できませんでした。",
 	"highlights.title": "ハイライト",
 	"highlights.inMenu": "ハイライト ({count})",
-	"highlights.notFound": "現在のテキストにありません"
+	"highlights.notFound": "現在のテキストにありません",
+	"view.highlights": "ハイライト",
+	"highlights.search": "ハイライトを検索",
+	"highlights.none": "ハイライトはまだありません。記事のテキストを選択して「ハイライト」を押してください。",
+	"highlights.noMatch": "これらの語をすべて含むハイライトはありません。"
 }

@@ -1263,5 +1263,9 @@
 	"highlights.noteFailed": "无法保存笔记。",
 	"highlights.title": "标注",
 	"highlights.inMenu": "标注（{count}）",
-	"highlights.notFound": "不在当前文本中"
+	"highlights.notFound": "不在当前文本中",
+	"view.highlights": "标注",
+	"highlights.search": "搜索标注",
+	"highlights.none": "还没有标注。在文章中选择文字，然后按“标注”。",
+	"highlights.noMatch": "没有标注包含所有这些词。"
 }

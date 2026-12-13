@@ -29,7 +29,7 @@ import {
 import { HighlightList } from "./HighlightList";
 import styles from "./Highlights.module.css";
 import { changeNote, makeHighlight, removeHighlight } from "./highlights";
-import { canHighlight, onHighlightList } from "./listing";
+import { canHighlight, onGoToHighlight, onHighlightList } from "./listing";
 import { NoteDialog } from "./NoteDialog";
 
 // The names `::highlight()` styles (Highlights.module.css is global for them).
@@ -100,6 +100,18 @@ export function HighlightLayer({
 				// Its Escape is the list's now.
 				setBar(null);
 				setListing(true);
+			}),
+		[item.id],
+	);
+	// A row of the Highlights view: its highlight, now or once anchored.
+	useEffect(
+		() =>
+			onGoToHighlight((itemId, id) => {
+				if (itemId !== item.id) return false;
+				const found = placed.current.get(id);
+				if (found) scrollTo(found.range);
+				else goingTo.current = id;
+				return true;
 			}),
 		[item.id],
 	);

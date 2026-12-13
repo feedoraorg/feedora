@@ -1262,5 +1262,9 @@
 	"highlights.noteFailed": "메모를 저장하지 못했습니다.",
 	"highlights.title": "하이라이트",
 	"highlights.inMenu": "하이라이트 ({count})",
-	"highlights.notFound": "현재 텍스트에 없음"
+	"highlights.notFound": "현재 텍스트에 없음",
+	"view.highlights": "하이라이트",
+	"highlights.search": "하이라이트 검색",
+	"highlights.none": "아직 하이라이트가 없습니다. 기사에서 텍스트를 선택하고 하이라이트를 누르세요.",
+	"highlights.noMatch": "이 단어를 모두 포함한 하이라이트가 없습니다."
 }

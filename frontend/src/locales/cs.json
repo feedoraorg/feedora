@@ -1386,5 +1386,9 @@
 	"highlights.noteFailed": "Poznámku se nepodařilo uložit.",
 	"highlights.title": "Zvýraznění",
 	"highlights.inMenu": "Zvýraznění ({count})",
-	"highlights.notFound": "Není v aktuálním textu"
+	"highlights.notFound": "Není v aktuálním textu",
+	"view.highlights": "Zvýraznění",
+	"highlights.search": "Hledat ve zvýrazněních",
+	"highlights.none": "Zatím žádná zvýraznění. Vyberte v článku text a stiskněte Zvýraznit.",
+	"highlights.noMatch": "Žádné zvýraznění neobsahuje všechna tato slova."
 }
