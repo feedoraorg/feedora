@@ -1319,5 +1319,10 @@
 	"shortcuts.highlight": "Surligner le texte sélectionné",
 	"highlights.onOriginal.one": "{count} surlignage sur l’original",
 	"highlights.onOriginal.many": "{count} de surlignages sur l’original",
-	"highlights.onOriginal.other": "{count} surlignages sur l’original"
+	"highlights.onOriginal.other": "{count} surlignages sur l’original",
+	"highlights.note": "Note",
+	"highlights.noteFailed": "Impossible d’enregistrer la note.",
+	"highlights.title": "Surlignages",
+	"highlights.inMenu": "Surlignages ({count})",
+	"highlights.notFound": "Absent du texte actuel"
 }

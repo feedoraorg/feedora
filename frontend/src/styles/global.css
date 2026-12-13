@@ -68,6 +68,13 @@ pre {
 	background-color: var(--color-highlight);
 }
 
+/* A highlight with a note is also underlined with dots. */
+::highlight(feedora-noted) {
+	text-decoration: underline dotted;
+	text-decoration-thickness: 2px;
+	text-underline-offset: 0.2em;
+}
+
 @media (forced-colors: active) {
 	::highlight(feedora-highlight) {
 		background-color: Mark;

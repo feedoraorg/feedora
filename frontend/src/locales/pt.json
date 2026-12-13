@@ -1319,5 +1319,10 @@
 	"shortcuts.highlight": "Destacar o texto selecionado",
 	"highlights.onOriginal.one": "{count} destaque no original",
 	"highlights.onOriginal.many": "{count} de destaques no original",
-	"highlights.onOriginal.other": "{count} destaques no original"
+	"highlights.onOriginal.other": "{count} destaques no original",
+	"highlights.note": "Nota",
+	"highlights.noteFailed": "Não foi possível salvar a nota.",
+	"highlights.title": "Destaques",
+	"highlights.inMenu": "Destaques ({count})",
+	"highlights.notFound": "Não está no texto atual"
 }

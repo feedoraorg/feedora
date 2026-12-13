@@ -15,6 +15,7 @@ import { useShortcut } from "../../lib/shortcuts";
 import { Bar as AppBar } from "../../ui/Bar";
 import { Button } from "../../ui/Button";
 import { Toolbar } from "../../ui/Toolbar";
+import { follow } from "../listen/follow";
 import { copyText } from "../reader/clipboard";
 import { DOUBLE_TAP_GAP } from "../reader/step";
 import { anchorOf, findAnchor } from "./anchor";
@@ -25,25 +26,32 @@ import {
 	readBody,
 	selectedOffsets,
 } from "./dom";
+import { HighlightList } from "./HighlightList";
 import styles from "./Highlights.module.css";
-import { makeHighlight, removeHighlight } from "./highlights";
+import { changeNote, makeHighlight, removeHighlight } from "./highlights";
+import { canHighlight, onHighlightList } from "./listing";
+import { NoteDialog } from "./NoteDialog";
 
 // The names `::highlight()` styles (Highlights.module.css is global for them).
 const PAINTED = "feedora-highlight";
+const NOTED = "feedora-noted";
 // A touch screen's bar takes the bottom bar's place (product §5, Highlights).
 const TOUCH = "(pointer: coarse)";
 const GAP = 8;
-
-/** Whether the browser can paint highlights (the CSS Custom Highlight API). */
-export function canHighlight(): boolean {
-	return typeof CSS !== "undefined" && "highlights" in CSS;
-}
 
 type Placed = {
 	highlight: Stored;
 	range: Range;
 	start: number;
 	end: number;
+};
+
+// The highlight whose note is being written: one just made from the
+// selection is saved first, so the note waits for its id.
+type Noting = {
+	quote: string;
+	note: string | null;
+	highlight: Stored | Promise<Stored | null>;
 };
 
 type Bar =
@@ -78,6 +86,23 @@ export function HighlightLayer({
 	const body = useRef<BodyText | null>(null);
 	const placed = useRef(new Map<number, Placed>());
 	const [bar, setBar] = useState<Bar | null>(null);
+	const [noting, setNoting] = useState<Noting | null>(null);
+	const [isListing, setListing] = useState(false);
+	// The highlights found in the original text, as last anchored; none
+	// known while only a translation has shown.
+	const [found, setFound] = useState<ReadonlySet<number> | null>(null);
+	// The highlight to scroll to once the original shows again.
+	const goingTo = useRef<number | null>(null);
+	useEffect(
+		() =>
+			onHighlightList((itemId) => {
+				if (itemId !== item.id) return;
+				// Its Escape is the list's now.
+				setBar(null);
+				setListing(true);
+			}),
+		[item.id],
+	);
 	// While a finger presses the bar: its tap may clear the selection before
 	// the press ends, which must not take the bar away under it.
 	const pressing = useRef(false);
@@ -104,10 +129,25 @@ export function HighlightLayer({
 				end,
 			});
 		}
-		const ranges = [...placed.current.values()].map((each) => each.range);
-		CSS.highlights.set(PAINTED, new Highlight(...ranges));
+		const all = [...placed.current.values()];
+		CSS.highlights.set(
+			PAINTED,
+			new Highlight(...all.map((each) => each.range)),
+		);
+		CSS.highlights.set(
+			NOTED,
+			new Highlight(
+				...all.filter((each) => each.highlight.note).map((each) => each.range),
+			),
+		);
+		setFound(new Set(placed.current.keys()));
+		const target = goingTo.current;
+		goingTo.current = null;
+		const found = target === null ? undefined : placed.current.get(target);
+		if (found) scrollTo(found.range);
 		return () => {
 			CSS.highlights.delete(PAINTED);
+			CSS.highlights.delete(NOTED);
 		};
 	}, [anchoredRender, item.highlights]);
 
@@ -217,38 +257,98 @@ export function HighlightLayer({
 		};
 	}, [bar, element]);
 
-	const highlight = useCallback(() => {
-		if (bar?.kind !== "selection" || !anchored) return false;
-		// Read again: the text may have changed since it was rendered.
-		const text = readBody(anchored);
-		const live = selectedOffsets(anchored, text);
-		if (!live && text.index.text !== body.current?.index.text) return false;
-		let [start, end] = live ?? [bar.start, bar.end];
-		// The highlights it touches become one with it; one still on its way
-		// to the server is left as it is.
-		const merges: number[] = [];
-		for (const each of placed.current.values()) {
-			if (each.highlight.id < 0) continue;
-			if (each.end < start || each.start > end) continue;
-			merges.push(each.highlight.id);
-			start = Math.min(start, each.start);
-			end = Math.max(end, each.end);
-		}
-		const anchor = anchorOf(text.index, start, end);
-		if (!anchor) return false;
-		getSelection()?.removeAllRanges();
-		setBar(null);
-		announce(t("highlights.done"));
-		void makeHighlight(queryClient, item.id, anchor, { merges });
-	}, [bar, anchored, item.id, queryClient, announce]);
+	// Highlights the selection; with `withNote`, then opens its note.
+	const highlight = useCallback(
+		(withNote = false) => {
+			if (bar?.kind !== "selection" || !anchored) return false;
+			// Read again: the text may have changed since it was rendered.
+			const text = readBody(anchored);
+			const live = selectedOffsets(anchored, text);
+			if (!live && text.index.text !== body.current?.index.text) return false;
+			let [start, end] = live ?? [bar.start, bar.end];
+			// The highlights it touches become one with it; one still on its way
+			// to the server is left as it is.
+			const merges: number[] = [];
+			for (const each of placed.current.values()) {
+				if (each.highlight.id < 0) continue;
+				if (each.end < start || each.start > end) continue;
+				merges.push(each.highlight.id);
+				start = Math.min(start, each.start);
+				end = Math.max(end, each.end);
+			}
+			const anchor = anchorOf(text.index, start, end);
+			if (!anchor) return false;
+			getSelection()?.removeAllRanges();
+			setBar(null);
+			announce(t("highlights.done"));
+			const made = makeHighlight(queryClient, item.id, anchor, { merges });
+			if (withNote) {
+				const notes = item.highlights
+					.filter((each) => merges.includes(each.id) && each.note)
+					.map((each) => each.note);
+				setNoting({
+					quote: anchor.quote,
+					note: notes.join("\n") || null,
+					highlight: made,
+				});
+			}
+		},
+		[bar, anchored, item.id, item.highlights, queryClient, announce],
+	);
 	const canMake =
 		bar?.kind === "selection" &&
 		!isTranslated &&
 		body.current !== null &&
 		anchorOf(body.current.index, bar.start, bar.end) !== null;
-	useShortcut("highlight", canMake ? highlight : null);
+	useShortcut("highlight", canMake ? () => highlight() : null);
 
-	if (!bar || !element) return null;
+	const note = noting && (
+		<NoteDialog
+			quote={noting.quote}
+			note={noting.note}
+			isOpen
+			onOpenChange={(isOpen) => {
+				if (isOpen) return;
+				setNoting(null);
+				// Its bar, which opened it, is gone: the focus goes to the title.
+				requestAnimationFrame(() => {
+					if (document.activeElement !== document.body) return;
+					pane.current
+						?.querySelector<HTMLElement>("h2[tabindex='-1']")
+						?.focus({ preventScroll: true });
+				});
+			}}
+			onSave={(text) => {
+				const { highlight: target } = noting;
+				if (text === (noting.note ?? "")) return;
+				void Promise.resolve(target).then(
+					(stored) => stored && changeNote(queryClient, stored, text),
+				);
+			}}
+		/>
+	);
+	const list = isListing && (
+		<HighlightList
+			highlights={item.highlights.filter((each) => each.id > 0)}
+			isFound={(each) => found?.has(each.id) ?? true}
+			onOpenChange={setListing}
+			onGoTo={(each) => {
+				const found = placed.current.get(each.id);
+				if (found) return scrollTo(found.range);
+				if (!onShowOriginal) return;
+				goingTo.current = each.id;
+				onShowOriginal();
+			}}
+			onRemove={(each) => void removeHighlight(queryClient, each)}
+		/>
+	);
+	const dialogs = (
+		<>
+			{note}
+			{list}
+		</>
+	);
+	if (!bar || !element) return dialogs;
 	const copy = (text: string) => {
 		void copyText(text, t("reader.copied"));
 		setBar(null);
@@ -267,7 +367,11 @@ export function HighlightLayer({
 					onShowOriginal();
 				}),
 			);
-		if (canMake) actions.push(button(t("highlights.highlight"), highlight));
+		if (canMake)
+			actions.push(
+				button(t("highlights.highlight"), () => highlight()),
+				button(t("highlights.note"), () => highlight(true)),
+			);
 		// A touch screen's own selection menu copies.
 		if (!isTouch)
 			actions.push(
@@ -275,6 +379,14 @@ export function HighlightLayer({
 			);
 	} else if (shownHighlight) {
 		actions.push(
+			button(t("highlights.note"), () => {
+				setBar(null);
+				setNoting({
+					quote: shownHighlight.quote,
+					note: shownHighlight.note,
+					highlight: shownHighlight,
+				});
+			}),
 			button(t("reader.copy"), () => copy(shownHighlight.quote)),
 			button(t("highlights.remove"), () => {
 				setBar(null);
@@ -282,29 +394,42 @@ export function HighlightLayer({
 			}),
 		);
 	}
-	if (actions.length === 0) return null;
+	if (actions.length === 0) return dialogs;
 	return (
-		<FloatingBar
-			box={box}
-			isTouch={isTouch}
-			pressing={pressing}
-			pane={pane}
-			rangeOf={() =>
-				bar.kind === "selection"
-					? getSelection()?.rangeCount
-						? getSelection()?.getRangeAt(0)
-						: null
-					: (placed.current.get(bar.id)?.range ?? null)
-			}
-			label={
-				bar.kind === "selection"
-					? t("highlights.selectionBar")
-					: t("highlights.highlightBar")
-			}
-		>
-			{actions}
-		</FloatingBar>
+		<>
+			{dialogs}
+			<FloatingBar
+				box={box}
+				isTouch={isTouch}
+				pressing={pressing}
+				pane={pane}
+				rangeOf={() =>
+					bar.kind === "selection"
+						? getSelection()?.rangeCount
+							? getSelection()?.getRangeAt(0)
+							: null
+						: (placed.current.get(bar.id)?.range ?? null)
+				}
+				label={
+					bar.kind === "selection"
+						? t("highlights.selectionBar")
+						: t("highlights.highlightBar")
+				}
+			>
+				{actions}
+			</FloatingBar>
+		</>
 	);
+}
+
+/** Scrolls the highlight's paragraph under the top bar, unless it shows. */
+function scrollTo(range: Range) {
+	const node = range.startContainer;
+	const parent = node instanceof Element ? node : node.parentElement;
+	const block =
+		parent?.closest("p, li, blockquote, pre, figcaption, td, h2, h3, h4") ??
+		parent;
+	if (block) follow(block);
 }
 
 function offsetsOf([start, end]: [number, number]) {

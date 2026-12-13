@@ -1318,5 +1318,10 @@
 	"highlights.highlightBar": "Vurgu",
 	"shortcuts.highlight": "Seçili metni vurgula",
 	"highlights.onOriginal.one": "Orijinalde {count} vurgu",
-	"highlights.onOriginal.other": "Orijinalde {count} vurgu"
+	"highlights.onOriginal.other": "Orijinalde {count} vurgu",
+	"highlights.note": "Not",
+	"highlights.noteFailed": "Not kaydedilemedi.",
+	"highlights.title": "Vurgular",
+	"highlights.inMenu": "Vurgular ({count})",
+	"highlights.notFound": "Geçerli metinde yok"
 }

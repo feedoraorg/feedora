@@ -31,3 +31,72 @@
 	align-items: center;
 	gap: var(--space-1);
 }
+
+.noteForm {
+	display: grid;
+	gap: var(--space-3);
+}
+
+/* The highlighted text the note goes with, up to three lines. */
+.quote {
+	display: -webkit-box;
+	margin: 0;
+	padding-inline-start: var(--space-3);
+	border-inline-start: 3px solid var(--color-highlight);
+	color: var(--color-text-muted);
+	overflow: hidden;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 3;
+	line-clamp: 3;
+}
+
+/* ⋯ › Highlights: one row each, the whole row pressable. */
+.list {
+	display: grid;
+	gap: var(--space-1);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+
+	& button {
+		inline-size: 100%;
+		padding-block: var(--space-2);
+		white-space: normal;
+		text-align: start;
+	}
+}
+
+.row {
+	display: grid;
+	gap: var(--space-1);
+}
+
+.rowQuote {
+	display: -webkit-box;
+	border-inline-start: 3px solid var(--color-highlight);
+	padding-inline-start: var(--space-2);
+	overflow: hidden;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 3;
+	line-clamp: 3;
+}
+
+.rowNote {
+	color: var(--color-text-muted);
+	font-size: var(--text-sm);
+	white-space: pre-line;
+}
+
+/* One whose words are no longer in the text: not pressable, Remove. */
+.lost {
+	display: grid;
+	justify-items: start;
+	gap: var(--space-1);
+	padding: var(--space-2);
+	/* As the pressable rows, which are buttons. */
+	font-size: var(--text-sm);
+
+	& button {
+		inline-size: auto;
+	}
+}

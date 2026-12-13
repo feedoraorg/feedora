@@ -1318,5 +1318,10 @@
 	"highlights.highlightBar": "Highlight",
 	"shortcuts.highlight": "Highlight the selected text",
 	"highlights.onOriginal.one": "{count} highlight on the original",
-	"highlights.onOriginal.other": "{count} highlights on the original"
+	"highlights.onOriginal.other": "{count} highlights on the original",
+	"highlights.note": "Note",
+	"highlights.noteFailed": "Couldn't save the note.",
+	"highlights.title": "Highlights",
+	"highlights.inMenu": "Highlights ({count})",
+	"highlights.notFound": "Not in the current text"
 }

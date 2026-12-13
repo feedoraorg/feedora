@@ -1381,5 +1381,10 @@
 	"highlights.onOriginal.one": "{count} zvýraznění v originále",
 	"highlights.onOriginal.few": "{count} zvýraznění v originále",
 	"highlights.onOriginal.many": "{count} zvýraznění v originále",
-	"highlights.onOriginal.other": "{count} zvýraznění v originále"
+	"highlights.onOriginal.other": "{count} zvýraznění v originále",
+	"highlights.note": "Poznámka",
+	"highlights.noteFailed": "Poznámku se nepodařilo uložit.",
+	"highlights.title": "Zvýraznění",
+	"highlights.inMenu": "Zvýraznění ({count})",
+	"highlights.notFound": "Není v aktuálním textu"
 }

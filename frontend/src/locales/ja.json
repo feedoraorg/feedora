@@ -1257,5 +1257,10 @@
 	"highlights.selectionBar": "選択したテキスト",
 	"highlights.highlightBar": "ハイライト",
 	"shortcuts.highlight": "選択したテキストをハイライト",
-	"highlights.onOriginal.other": "原文に {count} 件のハイライト"
+	"highlights.onOriginal.other": "原文に {count} 件のハイライト",
+	"highlights.note": "メモ",
+	"highlights.noteFailed": "メモを保存できませんでした。",
+	"highlights.title": "ハイライト",
+	"highlights.inMenu": "ハイライト ({count})",
+	"highlights.notFound": "現在のテキストにありません"
 }

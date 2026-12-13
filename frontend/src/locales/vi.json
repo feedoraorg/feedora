@@ -1257,5 +1257,10 @@
 	"highlights.selectionBar": "Văn bản đã chọn",
 	"highlights.highlightBar": "Đánh dấu",
 	"shortcuts.highlight": "Đánh dấu văn bản đã chọn",
-	"highlights.onOriginal.other": "{count} đánh dấu trong bản gốc"
+	"highlights.onOriginal.other": "{count} đánh dấu trong bản gốc",
+	"highlights.note": "Ghi chú",
+	"highlights.noteFailed": "Không lưu được ghi chú.",
+	"highlights.title": "Đánh dấu",
+	"highlights.inMenu": "Đánh dấu ({count})",
+	"highlights.notFound": "Không có trong văn bản hiện tại"
 }

@@ -1318,5 +1318,10 @@
 	"highlights.highlightBar": "Markering",
 	"shortcuts.highlight": "Markera den valda texten",
 	"highlights.onOriginal.one": "{count} markering i originalet",
-	"highlights.onOriginal.other": "{count} markeringar i originalet"
+	"highlights.onOriginal.other": "{count} markeringar i originalet",
+	"highlights.note": "Anteckning",
+	"highlights.noteFailed": "Det gick inte att spara anteckningen.",
+	"highlights.title": "Markeringar",
+	"highlights.inMenu": "Markeringar ({count})",
+	"highlights.notFound": "Inte i den aktuella texten"
 }

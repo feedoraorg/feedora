@@ -1318,5 +1318,10 @@
 	"highlights.highlightBar": "Markering",
 	"shortcuts.highlight": "Geselecteerde tekst markeren",
 	"highlights.onOriginal.one": "{count} markering in het origineel",
-	"highlights.onOriginal.other": "{count} markeringen in het origineel"
+	"highlights.onOriginal.other": "{count} markeringen in het origineel",
+	"highlights.note": "Notitie",
+	"highlights.noteFailed": "De notitie kon niet worden opgeslagen.",
+	"highlights.title": "Markeringen",
+	"highlights.inMenu": "Markeringen ({count})",
+	"highlights.notFound": "Niet in de huidige tekst"
 }

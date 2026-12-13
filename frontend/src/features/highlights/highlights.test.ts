@@ -2,7 +2,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Highlight, Item } from "../../lib/apiTypes";
 import { itemKey } from "../list/items";
-import { makeHighlight, removeHighlight } from "./highlights";
+import { changeNote, makeHighlight, removeHighlight } from "./highlights";
 import { isChangingHighlights } from "./pending";
 
 const api = vi.hoisted(() => vi.fn());
@@ -162,5 +162,60 @@ describe("removeHighlight", () => {
 		showToast.mock.calls[0]?.[1].onUndo();
 		expect(api).not.toHaveBeenCalled();
 		expect(shown().map((h) => h.id)).toEqual([1, 2]);
+	});
+});
+
+describe("changeNote", () => {
+	it("shows the note at once and keeps the server's", async () => {
+		const { queryClient, shown } = setup([stored(1, 10)]);
+		api.mockResolvedValue(stored(1, 10, "Saved"));
+
+		const saving = changeNote(queryClient, stored(1, 10), "Saved ");
+		expect(shown()[0]?.note).toBe("Saved ");
+		await saving;
+		expect(api).toHaveBeenCalledWith(
+			"patch",
+			"/api/highlights/{highlight_id}",
+			{
+				path: { highlight_id: 1 },
+				body: { note: "Saved " },
+			},
+		);
+		expect(shown()[0]?.note).toBe("Saved");
+	});
+
+	it("removes a note saved empty, and sends nothing when unchanged", async () => {
+		const { queryClient, shown } = setup([stored(1, 10, "old")]);
+		api.mockResolvedValue(stored(1, 10));
+
+		await changeNote(queryClient, stored(1, 10, "old"), "  ");
+		expect(api).toHaveBeenCalledWith(
+			"patch",
+			"/api/highlights/{highlight_id}",
+			expect.objectContaining({ body: { note: null } }),
+		);
+		expect(shown()[0]?.note).toBeNull();
+
+		api.mockClear();
+		await changeNote(queryClient, stored(1, 10), "");
+		expect(api).not.toHaveBeenCalled();
+	});
+
+	it("rolls back with a toast after a failure", async () => {
+		const { queryClient, shown } = setup([stored(1, 10, "old")]);
+		api.mockRejectedValue(new ApiError(500, "server_error", "oops"));
+
+		await changeNote(queryClient, stored(1, 10, "old"), "new");
+		expect(shown()[0]?.note).toBe("old");
+		expect(showToast).toHaveBeenCalledOnce();
+	});
+
+	it("drops a highlight removed meanwhile elsewhere", async () => {
+		const { queryClient, shown } = setup([stored(1, 10)]);
+		api.mockRejectedValue(new ApiError(404, "not_found", "gone"));
+
+		await changeNote(queryClient, stored(1, 10), "new");
+		expect(shown()).toEqual([]);
+		expect(showToast).not.toHaveBeenCalled();
 	});
 });

@@ -157,3 +157,45 @@ test("a summary is copied as the Markdown the card renders", () => {
 			"- **Faster**\n- Nested:\n  - one\n\n",
 	);
 });
+
+test("highlights come last, in reading order, each a quote with its note", () => {
+	const markdown = articleMarkdown(
+		{
+			...ARTICLE,
+			text: "Intro.",
+			highlights: [
+				{ quote: "second\nline", note: null, start: 40 },
+				{ quote: "first", note: "Worth a look.", start: 3 },
+			],
+		},
+		"UTC",
+	);
+	expect(markdown).toMatch(
+		/Intro\.\n\n## Highlights\n\n> first\n\nWorth a look\.\n\n> second line\n$/,
+	);
+});
+
+test("an article without highlights has no Highlights heading", () => {
+	expect(articleMarkdown({ ...ARTICLE, highlights: [] }, "UTC")).not.toContain(
+		"## Highlights",
+	);
+});
+
+test("a note keeps its lines and is never read as Markdown", () => {
+	const markdown = articleMarkdown(
+		{
+			...ARTICLE,
+			highlights: [
+				{
+					quote: "q",
+					note: "> not a quote\n# nor a heading\n1. nor a list",
+					start: 0,
+				},
+			],
+		},
+		"UTC",
+	);
+	expect(markdown).toContain(
+		"> q\n\n\\> not a quote  \n\\# nor a heading  \n1\\. nor a list\n",
+	);
+});

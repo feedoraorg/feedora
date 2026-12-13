@@ -1257,5 +1257,10 @@
 	"highlights.selectionBar": "선택한 텍스트",
 	"highlights.highlightBar": "하이라이트",
 	"shortcuts.highlight": "선택한 텍스트 하이라이트",
-	"highlights.onOriginal.other": "원문에 하이라이트 {count}개"
+	"highlights.onOriginal.other": "원문에 하이라이트 {count}개",
+	"highlights.note": "메모",
+	"highlights.noteFailed": "메모를 저장하지 못했습니다.",
+	"highlights.title": "하이라이트",
+	"highlights.inMenu": "하이라이트 ({count})",
+	"highlights.notFound": "현재 텍스트에 없음"
 }

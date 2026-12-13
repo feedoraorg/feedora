@@ -1562,5 +1562,10 @@
 	"highlights.onOriginal.two": "تمييزان في الأصل",
 	"highlights.onOriginal.few": "{count} تمييزات في الأصل",
 	"highlights.onOriginal.many": "{count} تمييزًا في الأصل",
-	"highlights.onOriginal.other": "{count} تمييز في الأصل"
+	"highlights.onOriginal.other": "{count} تمييز في الأصل",
+	"highlights.note": "ملاحظة",
+	"highlights.noteFailed": "تعذّر حفظ الملاحظة.",
+	"highlights.title": "التمييزات",
+	"highlights.inMenu": "التمييزات ({count})",
+	"highlights.notFound": "غير موجود في النص الحالي"
 }

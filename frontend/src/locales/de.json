@@ -1318,5 +1318,10 @@
 	"highlights.highlightBar": "Markierung",
 	"shortcuts.highlight": "Ausgewählten Text markieren",
 	"highlights.onOriginal.one": "{count} Markierung im Original",
-	"highlights.onOriginal.other": "{count} Markierungen im Original"
+	"highlights.onOriginal.other": "{count} Markierungen im Original",
+	"highlights.note": "Notiz",
+	"highlights.noteFailed": "Die Notiz konnte nicht gespeichert werden.",
+	"highlights.title": "Markierungen",
+	"highlights.inMenu": "Markierungen ({count})",
+	"highlights.notFound": "Nicht im aktuellen Text"
 }

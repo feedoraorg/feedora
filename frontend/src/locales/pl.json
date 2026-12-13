@@ -1440,5 +1440,10 @@
 	"highlights.onOriginal.one": "{count} zaznaczenie w oryginale",
 	"highlights.onOriginal.few": "{count} zaznaczenia w oryginale",
 	"highlights.onOriginal.many": "{count} zaznaczeń w oryginale",
-	"highlights.onOriginal.other": "{count} zaznaczenia w oryginale"
+	"highlights.onOriginal.other": "{count} zaznaczenia w oryginale",
+	"highlights.note": "Notatka",
+	"highlights.noteFailed": "Nie udało się zapisać notatki.",
+	"highlights.title": "Zaznaczenia",
+	"highlights.inMenu": "Zaznaczenia ({count})",
+	"highlights.notFound": "Nie ma w obecnym tekście"
 }

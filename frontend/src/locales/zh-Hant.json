@@ -1258,5 +1258,10 @@
 	"highlights.selectionBar": "所選文字",
 	"highlights.highlightBar": "標註",
 	"shortcuts.highlight": "標註所選文字",
-	"highlights.onOriginal.other": "原文中有 {count} 處標註"
+	"highlights.onOriginal.other": "原文中有 {count} 處標註",
+	"highlights.note": "筆記",
+	"highlights.noteFailed": "無法儲存筆記。",
+	"highlights.title": "標註",
+	"highlights.inMenu": "標註（{count}）",
+	"highlights.notFound": "不在目前文字中"
 }

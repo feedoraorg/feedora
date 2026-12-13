@@ -317,3 +317,132 @@ test("a translation shows no highlights and counts the original's", async ({
 	await expect(article.getByText(/A new driver/)).toBeVisible();
 	await expect.poll(() => painted(page)).toEqual(["saves energy"]);
 });
+
+/** The texts underlined as having a note, in reading order. */
+function noted(page: Page): Promise<string[]> {
+	return page.evaluate(() => {
+		const registered = CSS.highlights.get("feedora-noted");
+		return registered
+			? [...(registered as Set<AbstractRange>)].map((range) => {
+					const live = document.createRange();
+					live.setStart(range.startContainer, range.startOffset);
+					live.setEnd(range.endContainer, range.endOffset);
+					return live.toString();
+				})
+			: [];
+	});
+}
+
+test("Note highlights the selection and keeps a note, which can be cleared", async ({
+	page,
+	isMobile,
+}) => {
+	const requests = await serve(page, ITEM);
+	await page.goto("/item/1");
+	await expect(reader(page).getByText(/A new driver/)).toBeVisible();
+
+	await select(page, "new driver");
+	await page
+		.getByRole("toolbar", { name: "Selected text" })
+		.getByRole("button", { name: "Note" })
+		.click();
+	const dialog = page.getByRole("dialog", { name: "Note" });
+	await expect(dialog.getByText("new driver")).toBeVisible();
+	await expect.poll(() => painted(page)).toEqual(["new driver"]);
+	if (!isMobile) await expectAccessibleInBothSchemes(page);
+	await dialog.getByRole("textbox", { name: "Note" }).fill("Check the driver");
+	await dialog.getByRole("button", { name: "Save" }).click();
+	await expect(dialog).toHaveCount(0);
+	await expect.poll(() => noted(page)).toEqual(["new driver"]);
+	expect(requests.map((request) => request.method)).toEqual(["POST", "PATCH"]);
+	expect(requests[1]?.body).toEqual({ note: "Check the driver" });
+
+	await clickOn(page, "driver");
+	await page
+		.getByRole("toolbar", { name: "Highlight" })
+		.getByRole("button", { name: "Note" })
+		.click();
+	const box = dialog.getByRole("textbox", { name: "Note" });
+	await expect(box).toHaveValue("Check the driver");
+	await box.fill("");
+	await dialog.getByRole("button", { name: "Save" }).click();
+	await expect.poll(() => noted(page)).toEqual([]);
+	expect(requests[2]).toMatchObject({ method: "PATCH", body: { note: null } });
+	expect(await painted(page)).toEqual(["new driver"]);
+});
+
+test("the ⋯ menu lists the highlights, goes to one and removes a lost one", async ({
+	page,
+	isMobile,
+}) => {
+	const filler = Array.from(
+		{ length: 40 },
+		(_, n) => `Paragraph ${n + 1} says little about the kernel.`,
+	).join("\n\n");
+	const last: Highlight = {
+		...SECOND,
+		id: 8,
+		quote: "the very end",
+		prefix: "",
+		suffix: "",
+		start: 0,
+		note: "Read this first",
+	};
+	const lost: Highlight = {
+		...SECOND,
+		id: 9,
+		quote: "words now gone",
+		start: 5,
+	};
+	const requests = await serve(page, {
+		...ITEM,
+		text: `${TEXT}\n\n${filler}\n\nSomething at the very end.`,
+		highlights: [SECOND, last, lost],
+	});
+	await page.goto("/item/1");
+	await expect
+		.poll(() => painted(page))
+		.toEqual(["saves energy", "the very end"]);
+
+	await page.getByRole("button", { name: "More actions" }).click();
+	await page.getByRole("menuitem", { name: "Highlights (3)" }).click();
+	const dialog = page.getByRole("dialog", { name: "Highlights" });
+	await expect(dialog.getByText("Not in the current text")).toBeVisible();
+	if (!isMobile) await expectAccessibleInBothSchemes(page);
+	await dialog.getByRole("button", { name: "Remove" }).click();
+	await expect(dialog.getByText("words now gone")).toHaveCount(0);
+	expect(requests[0]).toMatchObject({ method: "DELETE" });
+	expect(requests[0]?.url).toMatch(/\/api\/highlights\/9$/);
+
+	await expect(dialog.getByText("Read this first")).toBeVisible();
+	await dialog.getByRole("button", { name: /the very end/ }).click();
+	await expect(dialog).toHaveCount(0);
+	await expect(
+		reader(page).getByText(/Something at the very end/),
+	).toBeInViewport();
+
+	// With text selected, one Escape closes the list.
+	await select(page, "very end");
+	await page.getByRole("button", { name: "More actions" }).click();
+	await page.getByRole("menuitem", { name: "Highlights (2)" }).click();
+	await expect(dialog).toBeVisible();
+	await page.keyboard.press("Escape");
+	await expect(dialog).toHaveCount(0);
+});
+
+test("Copy as Markdown adds the highlights", async ({
+	page,
+	context,
+	isMobile,
+}) => {
+	test.skip(isMobile, "the clipboard is the same on a phone");
+	await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+	await serve(page, { ...ITEM, highlights: [{ ...SECOND, note: "Twice?" }] });
+	await page.goto("/item/1");
+	await expect.poll(() => painted(page)).toEqual(["saves energy"]);
+	await page.getByRole("button", { name: "More actions" }).click();
+	await page.getByRole("menuitem", { name: "Copy as Markdown" }).click();
+	await expect
+		.poll(() => page.evaluate(() => navigator.clipboard.readText()))
+		.toMatch(/## Highlights\n\n> saves energy\n\nTwice\?\n$/);
+});

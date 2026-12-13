@@ -32,6 +32,7 @@ import {
 } from "../../ui/icons/icons";
 import { Menu, MenuItem, MenuSeparator, MenuTrigger } from "../../ui/Menu";
 import { useCategories } from "../categories/categories";
+import { canHighlight, showHighlightList } from "../highlights/listing";
 import { usePick } from "../list/picks";
 import { useShownList } from "../list/shownList";
 import { type KnownState, knownState, useChangeState } from "../list/state";
@@ -574,12 +575,15 @@ function EndButtons({
 		item,
 		isWebUrl(item.url) && item.media?.url !== item.url,
 	);
+	// Those saved: one on its way to the server isn't listed yet.
+	const highlights = item.highlights.filter((each) => each.id > 0).length;
 	const onAction = (key: Key) => {
 		if (key === "read") changeState(item.id, { read: !item.read });
 		if (key === "pick") pick(item.id, !item.picked);
 		if (key === "deletePage") setDeleting(true);
 		if (key === "share") void share(item);
 		if (key === "copyMarkdown") void copyMarkdown(item, timeZone);
+		if (key === "highlights") showHighlightList(item.id);
 		if (key === "summarizeDiscussion") onSummarizeDiscussion?.();
 		if (key === "translate") translation?.onToggle?.();
 		if (key === "translateTo") translation?.onPick();
@@ -640,6 +644,11 @@ function EndButtons({
 						<MenuItem id="share">{t("reader.share")}</MenuItem>
 					)}
 					<MenuItem id="copyMarkdown">{t("reader.copyMarkdown")}</MenuItem>
+					{highlights > 0 && canHighlight() && (
+						<MenuItem id="highlights">
+							{t("highlights.inMenu", { count: highlights })}
+						</MenuItem>
+					)}
 					{/* What Feedora knows about it, then what changes its text. */}
 					<MenuSeparator />
 					<MenuItem id="similar">{t("reader.similar")}</MenuItem>

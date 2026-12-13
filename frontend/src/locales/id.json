@@ -1257,5 +1257,10 @@
 	"highlights.selectionBar": "Teks terpilih",
 	"highlights.highlightBar": "Sorotan",
 	"shortcuts.highlight": "Sorot teks yang dipilih",
-	"highlights.onOriginal.other": "{count} sorotan di versi asli"
+	"highlights.onOriginal.other": "{count} sorotan di versi asli",
+	"highlights.note": "Catatan",
+	"highlights.noteFailed": "Catatan tidak dapat disimpan.",
+	"highlights.title": "Sorotan",
+	"highlights.inMenu": "Sorotan ({count})",
+	"highlights.notFound": "Tidak ada di teks saat ini"
 }

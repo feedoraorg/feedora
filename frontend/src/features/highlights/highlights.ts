@@ -140,3 +140,42 @@ export async function removeHighlight(
 		if (!isNetworkError(error)) showToast(t("highlights.removeFailed"));
 	}
 }
+
+/** Gives the highlight `note`; an empty one removes it. Shown at once, and
+    rolled back with a toast after a failure. */
+export async function changeNote(
+	queryClient: QueryClient,
+	highlight: Highlight,
+	note: string,
+): Promise<void> {
+	const { id, item_id: itemId } = highlight;
+	const kept = note.trim() ? note : null;
+	if (kept === highlight.note) return;
+	void queryClient.cancelQueries({ queryKey: itemKey(itemId) });
+	const set = (value: string | null) =>
+		patch(queryClient, itemId, (highlights) =>
+			highlights.map((shown) =>
+				shown.id === id ? { ...shown, note: value } : shown,
+			),
+		);
+	set(kept);
+	try {
+		const stored = await sending(itemId, () =>
+			api("patch", "/api/highlights/{highlight_id}", {
+				path: { highlight_id: id },
+				body: { note: kept },
+			}),
+		);
+		set(stored.note);
+	} catch (error) {
+		// Removed meanwhile, on another device.
+		if (error instanceof ApiError && error.code === "not_found") {
+			patch(queryClient, itemId, (highlights) =>
+				highlights.filter((shown) => shown.id !== id),
+			);
+			return;
+		}
+		set(highlight.note);
+		if (!isNetworkError(error)) showToast(t("highlights.noteFailed"));
+	}
+}
