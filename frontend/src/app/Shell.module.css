@@ -144,24 +144,25 @@
 }
 
 /* Side by side, from 768 px: with nothing open, the list takes the whole
-   area, its rows capped as in Single pane, and there is no reader pane.
-   Opening an item narrows the list to its column as the reader grows beside
-   it: the same tracks either way, so that the change slides (at once with
-   reduced motion, where the duration is 0). */
+   area, its rows capped at the start as in Single pane, and there is no
+   reader pane. Opening an item narrows the list to its column as the reader
+   grows beside it: the same tracks either way, so that the change slides (at
+   once with reduced motion, where the duration is 0) and the rows' start
+   stays put; only their end moves. */
 @media (width >= 768px) {
 	.panes {
 		transition: grid-template-columns var(--duration-slide) ease-out;
 	}
 
 	.panes > .list {
-		transition: padding-inline var(--duration-slide) ease-out;
+		transition: padding-inline-end var(--duration-slide) ease-out;
 	}
 
 	.panes[data-reader="closed"] {
 		grid-template-columns: minmax(var(--list-min), 1fr) minmax(0, 0fr);
 
 		& > .list {
-			padding-inline: max(0px, (100% - 64rem) / 2);
+			padding-inline-end: max(0px, 100% - 64rem);
 			border-inline-end: none;
 		}
 
@@ -183,7 +184,8 @@
 }
 
 /* Single pane (listLayout.ts): the list or the open article, one at a time,
-   from 768 px; the rows are capped at a readable width. With an article
+   from 768 px; the rows are capped at a readable width, at the start as in
+   Side by side, so that both layouts show a list alike. With an article
    open, the list stays laid out at its width, out of sight and reach, so
    that Back finds it scrolled where it was. */
 .panes[data-layout="list"] {
@@ -191,7 +193,7 @@
 	grid-template-columns: minmax(0, 1fr);
 
 	& > .list {
-		padding-inline: max(0px, (100% - 64rem) / 2);
+		padding-inline-end: max(0px, 100% - 64rem);
 		border-inline-end: none;
 	}
 }
@@ -213,8 +215,8 @@
 }
 
 /* A page's content is centered in the window beside the sidebar, as the
-   reader's article and the List layout's rows; each page caps its own width
-   (--page-width for most), not counting this padding. */
+   reader's article (a list's rows start at the start); each page caps its
+   own width (--page-width for most), not counting this padding. */
 .page > :not(.header) {
 	box-sizing: content-box;
 	margin-inline: auto;

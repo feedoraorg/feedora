@@ -2011,9 +2011,10 @@ test("List layout shows the list or the article, and Back returns where it was",
 	const nav = page.getByRole("navigation", { name: "Sources and views" });
 	await expect(list.getByRole("link")).toHaveCount(40);
 	await expect(reader(page)).toBeHidden();
-	// The rows are capped at a readable width, 64rem.
-	const rowWidth = (await list.getByRole("link").first().boundingBox())?.width;
-	expect(rowWidth).toBe(1024);
+	// The rows are capped at a readable width, 64rem, at the list's start.
+	const rowBox = await list.getByRole("link").first().boundingBox();
+	expect(rowBox?.width).toBe(1024);
+	expect(rowBox?.x).toBe((await list.boundingBox())?.x);
 
 	await list.evaluate((pane) => {
 		pane.scrollTop = 600;
@@ -2115,10 +2116,13 @@ test("Side by side shows the list alone until an article opens beside it", async
 	await expect.poll(width).toBeGreaterThan(990);
 
 	const row = list.getByRole("link", { name: /Article 30 / });
+	const start = (await row.boundingBox())?.x;
 	await row.click();
 	await expect(page).toHaveURL("/item/30");
 	await expect(reader(page)).toBeVisible();
 	await expect.poll(width).toBeLessThan(500);
+	// Only the rows' end moves as the list narrows.
+	expect((await row.boundingBox())?.x).toBe(start);
 	// The row opened stays in view as the list narrows.
 	await expect(row).toBeInViewport();
 
