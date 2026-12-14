@@ -651,6 +651,7 @@
 	"system.loop.auto-summary": "Viết tóm tắt tự động",
 	"system.loop.audio": "Tạo bản tin âm thanh",
 	"system.loop.topic-suggest": "Gợi ý chủ đề mới",
+	"system.loop.trends": "Tìm xu hướng",
 	"system.loop.pictures": "Tải ảnh bài viết",
 	"system.lastRun": "Chạy lần cuối {time}",
 	"system.neverRun": "Chưa chạy",

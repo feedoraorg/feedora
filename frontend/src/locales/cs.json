@@ -723,6 +723,7 @@
 	"system.loop.auto-summary": "Psaní automatických shrnutí",
 	"system.loop.audio": "Vytváření zvukových přehledů",
 	"system.loop.topic-suggest": "Navrhování nových témat",
+	"system.loop.trends": "Hledání trendů",
 	"system.loop.pictures": "Stahování obrázků článků",
 	"system.lastRun": "Naposledy {time}",
 	"system.neverRun": "Zatím nespuštěno",

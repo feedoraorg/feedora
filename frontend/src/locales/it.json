@@ -687,6 +687,7 @@
 	"system.loop.auto-summary": "Scrivi i riassunti automatici",
 	"system.loop.audio": "Crea le rassegne audio",
 	"system.loop.topic-suggest": "Suggerisci nuovi argomenti",
+	"system.loop.trends": "Rilevare le tendenze",
 	"system.loop.pictures": "Scarica le immagini degli articoli",
 	"system.lastRun": "Ultima esecuzione {time}",
 	"system.neverRun": "Non ancora eseguita",

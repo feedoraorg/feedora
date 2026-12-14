@@ -687,6 +687,7 @@
 	"system.loop.auto-summary": "Automatische samenvattingen schrijven",
 	"system.loop.audio": "Audio-overzichten maken",
 	"system.loop.topic-suggest": "Nieuwe onderwerpen voorstellen",
+	"system.loop.trends": "Trends vinden",
 	"system.loop.pictures": "Artikelafbeeldingen downloaden",
 	"system.lastRun": "Laatst uitgevoerd {time}",
 	"system.neverRun": "Nog niet uitgevoerd",

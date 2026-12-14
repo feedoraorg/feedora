@@ -687,6 +687,7 @@
 	"system.loop.auto-summary": "Skriv automatiska sammanfattningar",
 	"system.loop.audio": "Skapa ljudsammanställningar",
 	"system.loop.topic-suggest": "Föreslå nya ämnen",
+	"system.loop.trends": "Hitta trender",
 	"system.loop.pictures": "Ladda ner artikelbilder",
 	"system.lastRun": "Senast körd {time}",
 	"system.neverRun": "Inte körd än",

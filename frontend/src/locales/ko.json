@@ -651,6 +651,7 @@
 	"system.loop.auto-summary": "자동 요약 작성",
 	"system.loop.audio": "오디오 다이제스트 만들기",
 	"system.loop.topic-suggest": "새 주제 제안",
+	"system.loop.trends": "트렌드 찾기",
 	"system.loop.pictures": "기사 이미지 내려받기",
 	"system.lastRun": "마지막 실행 {time}",
 	"system.neverRun": "아직 실행 안 됨",

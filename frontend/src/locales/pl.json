@@ -759,6 +759,7 @@
 	"system.loop.auto-summary": "Pisanie automatycznych podsumowań",
 	"system.loop.audio": "Tworzenie przeglądów audio",
 	"system.loop.topic-suggest": "Proponowanie nowych tematów",
+	"system.loop.trends": "Wykrywanie trendów",
 	"system.loop.pictures": "Pobieranie obrazów artykułów",
 	"system.lastRun": "Ostatnio: {time}",
 	"system.neverRun": "Jeszcze nie uruchomiono",

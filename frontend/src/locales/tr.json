@@ -687,6 +687,7 @@
 	"system.loop.auto-summary": "Otomatik özetleri yaz",
 	"system.loop.audio": "Sesli bültenleri oluştur",
 	"system.loop.topic-suggest": "Yeni konular öner",
+	"system.loop.trends": "Trendleri bul",
 	"system.loop.pictures": "Makale görsellerini indir",
 	"system.lastRun": "Son çalışma {time}",
 	"system.neverRun": "Henüz çalışmadı",

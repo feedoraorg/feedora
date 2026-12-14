@@ -12,6 +12,7 @@ from feedora.core.jobs import Pass, Runner
 from feedora.embeddings.loop import EMBED_JOB
 from feedora.items.extraction import EXTRACT_JOB
 from feedora.topics.loop import RETAG_JOB
+from feedora.trends.loop import TRENDS_JOB
 
 
 class _Recorded:
@@ -71,7 +72,7 @@ def test_an_extraction_pass_wakes_the_embed_and_picture_loops(app, woken):
     assert names == [EMBED_JOB, settings.PICTURE_JOB]
 
 
-def test_scoring_wakes_the_auto_summaries_and_topic_suggestions(app, woken):
+def test_scoring_wakes_the_auto_summaries_topic_suggestions_and_trends(app, woken):
     async def body():
         woken.clear()
         _Recorded.callbacks["on_scored"]()
@@ -80,6 +81,7 @@ def test_scoring_wakes_the_auto_summaries_and_topic_suggestions(app, woken):
     assert run_started(app, body) == [
         settings.AUTO_SUMMARY_JOB,
         settings.TOPIC_SUGGEST_JOB,
+        TRENDS_JOB,
     ]
 
 

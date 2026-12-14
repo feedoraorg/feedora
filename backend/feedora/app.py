@@ -93,6 +93,7 @@ from feedora.topics.loop import RETAG_JOB, RetagLoop
 from feedora.topics.suggest_loop import MAX_RETRY_AFTER_ERROR as TOPIC_SUGGEST_MAX_RETRY
 from feedora.topics.suggest_loop import RETRY_AFTER_ERROR as TOPIC_SUGGEST_RETRY
 from feedora.topics.suggest_loop import TopicSuggestLoop
+from feedora.trends.loop import TRENDS_JOB, TrendsLoop
 
 log = logging.getLogger(__name__)
 
@@ -317,6 +318,7 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
     def wake_after_scoring() -> None:
         app.state.jobs.wake(settings.AUTO_SUMMARY_JOB)
         app.state.jobs.wake(settings.TOPIC_SUGGEST_JOB)
+        app.state.jobs.wake(TRENDS_JOB)
 
     app.state.jobs.add(
         EMBED_JOB,
@@ -347,6 +349,7 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
         retry_after_error=TOPIC_SUGGEST_RETRY,
         max_retry_after_error=TOPIC_SUGGEST_MAX_RETRY,
     )
+    app.state.jobs.add(TRENDS_JOB, TrendsLoop(app.state).run_pass)
     app.state.jobs.add(settings.AUDIO_JOB, AudioLoop(app.state).run_pass)
     app.state.jobs.add(
         settings.PICTURE_JOB, picture_loop.PictureLoop(app.state).run_pass

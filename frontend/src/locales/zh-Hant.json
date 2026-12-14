@@ -652,6 +652,7 @@
 	"system.loop.auto-summary": "撰寫自動摘要",
 	"system.loop.audio": "製作音訊彙整",
 	"system.loop.topic-suggest": "建議新主題",
+	"system.loop.trends": "發現趨勢",
 	"system.loop.pictures": "下載文章圖片",
 	"system.lastRun": "上次執行：{time}",
 	"system.neverRun": "尚未執行",

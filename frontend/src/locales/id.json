@@ -651,6 +651,7 @@
 	"system.loop.auto-summary": "Tulis ringkasan otomatis",
 	"system.loop.audio": "Buat ringkasan berita audio",
 	"system.loop.topic-suggest": "Sarankan topik baru",
+	"system.loop.trends": "Temukan tren",
 	"system.loop.pictures": "Unduh gambar artikel",
 	"system.lastRun": "Terakhir berjalan {time}",
 	"system.neverRun": "Belum berjalan",

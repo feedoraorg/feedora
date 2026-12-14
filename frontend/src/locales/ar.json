@@ -831,6 +831,7 @@
 	"system.loop.auto-summary": "كتابة الملخصات التلقائية",
 	"system.loop.audio": "إعداد النشرات الصوتية",
 	"system.loop.topic-suggest": "اقتراح مواضيع جديدة",
+	"system.loop.trends": "رصد الاتجاهات",
 	"system.loop.pictures": "تنزيل صور المقالات",
 	"system.lastRun": "آخر تشغيل {time}",
 	"system.neverRun": "لم يُشغَّل بعد",

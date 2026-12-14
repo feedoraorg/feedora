@@ -687,6 +687,7 @@
 	"system.loop.auto-summary": "Écrire les résumés automatiques",
 	"system.loop.audio": "Créer les synthèses audio",
 	"system.loop.topic-suggest": "Suggérer de nouveaux thèmes",
+	"system.loop.trends": "Repérer les tendances",
 	"system.loop.pictures": "Télécharger les images des articles",
 	"system.lastRun": "Dernière exécution {time}",
 	"system.neverRun": "Pas encore exécutée",

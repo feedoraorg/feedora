@@ -759,6 +759,7 @@
 	"system.loop.auto-summary": "Автоматические сводки",
 	"system.loop.audio": "Создание аудиодайджестов",
 	"system.loop.topic-suggest": "Предложение новых тем",
+	"system.loop.trends": "Поиск трендов",
 	"system.loop.pictures": "Загрузка картинок статей",
 	"system.lastRun": "Последний запуск {time}",
 	"system.neverRun": "Ещё не запускалась",

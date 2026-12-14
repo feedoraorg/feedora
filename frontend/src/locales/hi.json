@@ -687,6 +687,7 @@
 	"system.loop.auto-summary": "स्वचालित सारांश लिखना",
 	"system.loop.audio": "ऑडियो डाइजेस्ट बनाना",
 	"system.loop.topic-suggest": "नए विषय सुझाना",
+	"system.loop.trends": "ट्रेंड खोजना",
 	"system.loop.pictures": "लेखों के चित्र डाउनलोड करना",
 	"system.lastRun": "पिछली बार {time}",
 	"system.neverRun": "अभी तक नहीं चला",
