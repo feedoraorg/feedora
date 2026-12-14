@@ -8,16 +8,16 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from feedora.embeddings.grouping import SUBJECT_COSINE, average_linkage, centered
 from feedora.embeddings.state import Embeddings
 
 THEME_STORIES = 3
 """The fewest stories a theme holds: fewer join another theme or Other
 stories."""
 
-THEME_COSINE = 0.40
+THEME_COSINE = SUBJECT_COSINE
 """The average centered cosine two groups need to merge, and a story to join
-a theme: on 200 real stories, 0.35 merged neighbouring subjects (the NFL and
-college football) and 0.45 split one."""
+a theme."""
 
 MOST_THEMES = 8
 """The most themes a digest has, those whose best story ranks best."""
@@ -117,7 +117,7 @@ def group(
     ]
     taken = {item_id for members, _, _ in groups for item_id in members}
     rest = [item_id for item_id in stories if item_id not in taken]
-    unit = _centered(vectors, center)
+    unit = centered(vectors, center)
     clustered = _clusters([i for i in rest if i in unit], unit)
     groups += [(c, None, None) for c in clustered if len(c) >= THEME_STORIES]
     taken |= {item_id for members, _, _ in groups for item_id in members}
@@ -133,44 +133,13 @@ def group(
     return Grouping(themes, tuple(sorted(other, key=rank.__getitem__)))
 
 
-def _centered(
-    vectors: Mapping[int, np.ndarray], center: np.ndarray
-) -> dict[int, np.ndarray]:
-    """Each vector taken from `center`, at length 1; one that is the center
-    has no direction and is left out."""
-    unit = {}
-    for item_id, vector in vectors.items():
-        shifted = vector.astype(np.float64) - center
-        length = np.linalg.norm(shifted)
-        if length > 1e-9:
-            unit[item_id] = shifted / length
-    return unit
-
-
 def _clusters(ids: Sequence[int], unit: Mapping[int, np.ndarray]) -> list[list[int]]:
-    """Average-linkage clusters: the two groups of the highest average cosine
-    merge while it is at least `THEME_COSINE`."""
+    """Average-linkage clusters of the stories, while two groups average
+    `THEME_COSINE`."""
     if not ids:
         return []
-    matrix = np.stack([unit[i] for i in ids])
-    similar = matrix @ matrix.T
-    np.fill_diagonal(similar, -np.inf)
-    sizes = np.ones(len(ids))
-    members = [[i] for i in ids]
-    while True:
-        flat = int(np.argmax(similar))
-        a, b = divmod(flat, len(ids))
-        if similar[a, b] < THEME_COSINE:
-            break
-        # A merged group's average cosine to each other group, by size.
-        merged = (sizes[a] * similar[a] + sizes[b] * similar[b]) / (sizes[a] + sizes[b])
-        similar[a], similar[:, a] = merged, merged
-        similar[b], similar[:, b] = -np.inf, -np.inf
-        similar[a, a] = -np.inf
-        sizes[a] += sizes[b]
-        members[a] += members[b]
-        members[b] = []
-    return [found for found in members if found]
+    rows = average_linkage(np.stack([unit[i] for i in ids]), THEME_COSINE)
+    return [[ids[n] for n in found] for found in rows]
 
 
 def _join(
