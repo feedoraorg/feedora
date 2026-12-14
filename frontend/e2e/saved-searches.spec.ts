@@ -51,6 +51,7 @@ async function serveSaved(page: Page, saved: SavedSearch[]) {
 				saved: saved.slice(0, 1).map(({ id }) => ({ id, count: 3 })),
 				topics: [],
 				categories: [],
+				trends: [],
 			},
 		},
 		SOURCES,

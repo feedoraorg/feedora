@@ -163,6 +163,7 @@ async function serveLongList(page: Page) {
 				saved: [],
 				topics: [],
 				categories: [],
+				trends: [],
 			},
 		},
 		SOURCES,

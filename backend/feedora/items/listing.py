@@ -75,14 +75,15 @@ class View(StrEnum):
     SAVED = "saved"  # the articles matching a saved search, given by `id`
     TOPIC = "topic"  # the articles tagged with a topic, given by `id`
     CATEGORY = "category"  # the articles of a category's sources, given by `id`
+    TREND = "trend"  # the articles of a trend, given by `id`
 
 
 # The views of the user's own marks, ordered by when each was made: the
 # item_state column of each.
 _BY_STATE = {View.STARRED: "starred_at", View.PICKED: "picked_at"}
 
-# The views of one source, saved search, topic or category, named by `id`.
-_WITH_ID = (View.SOURCE, View.SAVED, View.TOPIC, View.CATEGORY)
+# The views of one source, saved search, topic, category or trend, named by `id`.
+_WITH_ID = (View.SOURCE, View.SAVED, View.TOPIC, View.CATEGORY, View.TREND)
 
 # Article {i} comes from a source shown in Stream.
 IN_STREAM = (
@@ -109,6 +110,7 @@ class Scope:
     match: str | None = None
     topic: int | None = None
     category: int | None = None
+    trend: int | None = None
     since: str | None = None
     shown: bool = False
 
@@ -119,6 +121,7 @@ class Scope:
             "match": self.match,
             "topic": self.topic,
             "category": self.category,
+            "trend": self.trend,
             "since": self.since,
         }
 
@@ -364,7 +367,7 @@ def _small_scope(db: sqlite3.Connection, scope: Scope) -> bool:
     """Whether the scope holds under a tenth of the articles, which a page of
     Top finds faster from the scope. A search's matches and a day's articles
     (Today) always count as few."""
-    if scope.match is not None or scope.since is not None:
+    if scope.match is not None or scope.since is not None or scope.trend is not None:
         return True
     if scope.source is not None:
         count = (
@@ -597,6 +600,15 @@ def view_sql(
     elif scope.category is not None:
         # As for a source, EXISTS lets the scan follow the sort order.
         where.append(IN_CATEGORY.format(i=i))
+    if scope.trend is not None and from_scope:
+        where.append(
+            f"{i}.id IN (SELECT item_id FROM trend_items WHERE trend_id = :trend)"
+        )
+    elif scope.trend is not None:
+        where.append(
+            "EXISTS (SELECT 1 FROM trend_items x"
+            f" WHERE x.item_id = {i}.id AND x.trend_id = :trend)"
+        )
     if scope.shown:
         where.append(IN_STREAM.format(i=i))
     if scope.since is not None:
@@ -714,7 +726,8 @@ def check_view(
         raise Problem(
             422,
             "validation_error",
-            "id: given with view=source, saved, topic or category, and only then",
+            "id: given with view=source, saved, topic, category or trend,"
+            " and only then",
         )
     if view is View.SOURCE:
         row = db.execute("SELECT 1 FROM sources WHERE id = ?", (view_id,))
@@ -741,6 +754,11 @@ def check_view(
         if row.fetchone() is None:
             raise Problem(404, "not_found", "This category doesn't exist.")
         return Scope(category=view_id)
+    if view is View.TREND:
+        row = db.execute("SELECT 1 FROM trends WHERE id = ?", (view_id,))
+        if row.fetchone() is None:
+            raise Problem(404, "not_found", "This trend doesn't exist.")
+        return Scope(trend=view_id)
     if view is View.TODAY:
         return stream_scope(db, today_scope(datetime.now(UTC)))
     if view is View.STREAM:

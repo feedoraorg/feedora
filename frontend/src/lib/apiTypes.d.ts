@@ -125,6 +125,7 @@ export type Counts = {
 	saved: SourceCount[];
 	topics: SourceCount[];
 	categories: SourceCount[];
+	trends: SourceCount[];
 };
 
 export type DatabaseSize = {
@@ -950,6 +951,7 @@ export type Status = {
 	picked: number;
 	highlights: number;
 	unread_digests: number;
+	trending: number;
 	newest: string | null;
 	new: Counts | null;
 	jobs: JobProgress[];
@@ -1104,7 +1106,28 @@ export type TranslationRuns = {
 	runs: RunOut[];
 };
 
-export type View = "stream" | "today" | "source" | "starred" | "picked" | "saved" | "topic" | "category";
+export type Trend = {
+	id: number;
+	name: string;
+	ended: boolean;
+};
+
+export type TrendRow = {
+	id: number;
+	name: string;
+	articles: number;
+	sources: number;
+	first_listed_at: string | null;
+	new: boolean;
+	unread: boolean;
+};
+
+export type Trends = {
+	ready: boolean;
+	trends: TrendRow[];
+};
+
+export type View = "stream" | "today" | "source" | "starred" | "picked" | "saved" | "topic" | "category" | "trend";
 
 export type Why = {
 	trained: boolean;
@@ -1692,6 +1715,24 @@ export interface paths {
 			query: never;
 			body: TopicChange;
 			response: SavedTopic;
+		};
+	};
+	"/api/trends": {
+		get: {
+			path: never;
+			query: never;
+			body: never;
+			response: Trends;
+		};
+	};
+	"/api/trends/{trend_id}": {
+		get: {
+			path: {
+				trend_id: number;
+			};
+			query: never;
+			body: never;
+			response: Trend;
 		};
 	};
 	"/api/sources/stats": {

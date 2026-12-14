@@ -23,6 +23,7 @@ from feedora.items.listing import (
     stream_scope,
     today_scope,
 )
+from feedora.trends.routes import unread_trends
 
 router = APIRouter()
 
@@ -58,6 +59,9 @@ class Status(BaseModel):
     highlights: int
     # The digests with a visible article still unread, as their rows show.
     unread_digests: int
+    # The current trends with a visible article still unread, for the
+    # sidebar's Trending row.
+    trending: int
     # Marks the newest article, null before the first one; the list pages carry
     # it too. A list passes back the one it was loaded with as `since`.
     newest: str | None
@@ -90,9 +94,18 @@ async def status(
     after = decode_key(since, "since") if since else None
     # The counts grow with the archive: on a read thread.
     read = await request.app.state.db.reads.run(_read, session.user_id, after)
-    unread, starred, picked, highlights, digests, newest, new, changed, suggestions = (
-        read
-    )
+    (
+        unread,
+        starred,
+        picked,
+        highlights,
+        digests,
+        trending,
+        newest,
+        new,
+        changed,
+        suggestions,
+    ) = read
     return Status(
         version=VERSION,
         time_zone=app_time_zone(
@@ -104,6 +117,7 @@ async def status(
         picked=picked,
         highlights=highlights,
         unread_digests=digests,
+        trending=trending,
         newest=newest,
         new=new,
         jobs=[
@@ -137,6 +151,7 @@ def _read(db: sqlite3.Connection, user_id: int, after: tuple[str, int] | None):
         counts.picked_count(db, user_id),
         highlight_count(db, user_id),
         unread_digests(db, user_id),
+        unread_trends(db, user_id),
         newest_marker(db),
         counts.new_counts(db, user_id, after, today) if after else None,
         secret_changed_at(db),

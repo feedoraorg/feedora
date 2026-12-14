@@ -1133,6 +1133,7 @@ test("beside Previous and Next, the unread articles left in the view", async ({
 					saved: [],
 					topics: [],
 					categories: [],
+					trends: [],
 				},
 			}),
 		});
@@ -1463,6 +1464,7 @@ test.describe("on the phone", () => {
 						saved: [],
 						topics: [],
 						categories: [],
+						trends: [],
 					},
 				}),
 			}),

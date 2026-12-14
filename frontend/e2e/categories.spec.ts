@@ -53,6 +53,7 @@ async function serveCategories(page: Page, categories: Category[] = [NEWS]) {
 				saved: [],
 				topics: [],
 				categories: categories.map(({ id }) => ({ id, count: 5 })),
+				trends: [],
 			},
 		},
 		SOURCES,

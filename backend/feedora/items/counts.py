@@ -1,7 +1,7 @@
 """The counts in the status poll: unread stories per view (Stream, Today,
-sources, saved searches, topics and categories), starred articles, and the rows that
-arrived after the newest article a list was loaded with. A story counts once,
-as the lists show it."""
+sources, saved searches, topics, categories and trends), starred articles,
+and the rows that arrived after the newest article a list was loaded with. A
+story counts once, as the lists show it."""
 
 import sqlite3
 
@@ -36,6 +36,8 @@ class Counts(BaseModel):
     topics: list[SourceCount]
     # Only the categories with a count above zero.
     categories: list[SourceCount]
+    # Only the trends, current or ended, with a count above zero.
+    trends: list[SourceCount]
 
 
 def starred_count(db: sqlite3.Connection, user_id: int) -> int:
@@ -91,6 +93,7 @@ def unread_counts(db: sqlite3.Connection, user_id: int, today: Scope) -> Counts:
         saved=_by_id(saved_searches.unread_counts(db, user_id)),
         topics=_by_id(topic_counts.unread_counts(db, user_id)),
         categories=_by_id(categories.unread_counts(db, user_id)),
+        trends=_trend_counts(db, user_id, unread=True),
     )
 
 
@@ -128,7 +131,25 @@ def new_counts(
         saved=_by_id(saved_searches.new_counts(db, user_id, after)),
         topics=_by_id(topic_counts.new_counts(db, user_id, after)),
         categories=_by_id(categories.new_counts(db, user_id, after)),
+        trends=_trend_counts(db, user_id, unread=False, after=after),
     )
+
+
+def _trend_counts(
+    db: sqlite3.Connection,
+    user_id: int,
+    unread: bool,
+    after: tuple[str, int] | None = None,
+) -> list[SourceCount]:
+    """Each trend's rows, as its list shows them: at most 8 current trends and
+    those ended in the last 7 days, each a few dozen articles."""
+    counts = []
+    for [trend_id] in db.execute("SELECT id FROM trends ORDER BY id").fetchall():
+        scope = Scope(trend=trend_id)
+        count = _count(db, user_id, View.TREND, scope, unread=unread, after=after)
+        if count:
+            counts.append(SourceCount(id=trend_id, count=count))
+    return counts
 
 
 def _count(

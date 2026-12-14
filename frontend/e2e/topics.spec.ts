@@ -70,6 +70,7 @@ async function serveTopics(page: Page, topics: Topic[]) {
 		saved: [{ id: SAVED.id, count }],
 		topics: topics.length ? [{ id: KERNEL.id, count }] : [],
 		categories: [],
+		trends: [],
 	});
 	await serveStatus(page, {}, [], {
 		items: [

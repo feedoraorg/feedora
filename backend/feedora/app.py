@@ -93,6 +93,7 @@ from feedora.topics.loop import RETAG_JOB, RetagLoop
 from feedora.topics.suggest_loop import MAX_RETRY_AFTER_ERROR as TOPIC_SUGGEST_MAX_RETRY
 from feedora.topics.suggest_loop import RETRY_AFTER_ERROR as TOPIC_SUGGEST_RETRY
 from feedora.topics.suggest_loop import TopicSuggestLoop
+from feedora.trends import routes as trend_routes
 from feedora.trends.loop import TRENDS_JOB, TrendsLoop
 
 log = logging.getLogger(__name__)
@@ -195,6 +196,7 @@ def create_app(config: Config | None = None, static_dir: Path | None = None) -> 
     signed_in.include_router(discovery_routes.router)
     signed_in.include_router(browser_routes.router)
     signed_in.include_router(topics.router)
+    signed_in.include_router(trend_routes.router)
     signed_in.include_router(source_stats.router)
     signed_in.include_router(sources.router)
     signed_in.include_router(categories.router)

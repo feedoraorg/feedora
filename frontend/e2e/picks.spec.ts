@@ -93,6 +93,7 @@ async function serve(page: Page) {
 					saved: [],
 					topics: [],
 					categories: [],
+					trends: [],
 				},
 				picked: picks().length,
 			}),

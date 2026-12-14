@@ -96,6 +96,7 @@ async function serveItems(page: Page) {
 				saved: [],
 				topics: [],
 				categories: [],
+				trends: [],
 			},
 		},
 		SOURCES,
