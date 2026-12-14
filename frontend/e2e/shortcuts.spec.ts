@@ -160,10 +160,19 @@ test("j and k open the next and previous article, o and Enter the first", async 
 	await expectOpen(page, 3);
 	await page.keyboard.press("k");
 	await expectOpen(page, 2);
-	// Each article took the place of the one before: Back closes the reader.
+	// Each article took the place of the one before: Back closes the reader,
+	// and the focus is on the row just read, which Enter opens again.
 	await page.goBack();
 	await expect(page).toHaveURL(/\/$/);
+	await expect(
+		list(page).getByRole("link", { name: /Article 2/ }),
+	).toBeFocused();
+	await page.keyboard.press("Enter");
+	await expectOpen(page, 2);
 
+	// With no row focused, Enter opens the first.
+	await page.goto("/");
+	await expect(list(page).getByRole("link")).toHaveCount(3);
 	await page.keyboard.press("Enter");
 	await expectOpen(page, 1);
 });

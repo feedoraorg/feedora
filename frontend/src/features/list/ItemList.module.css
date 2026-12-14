@@ -90,6 +90,11 @@
 	}
 }
 
+/* The article just closed (ItemRow's isLast): marked as the open one was. */
+.row[data-last] > .link {
+	background: var(--color-bg-selected);
+}
+
 .dot {
 	grid-column: 1;
 	align-self: start;

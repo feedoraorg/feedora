@@ -865,7 +865,7 @@
 	"shortcuts.focus": "Focus on the article",
 	"shortcuts.search": "Search",
 	"shortcuts.refreshAll": "Refresh all",
-	"shortcuts.close": "Close drawer or dialog",
+	"shortcuts.close": "Close article, drawer or dialog",
 	"shortcuts.toggleRead": "Toggle read",
 	"shortcuts.star": "Star",
 	"shortcuts.like": "Like",

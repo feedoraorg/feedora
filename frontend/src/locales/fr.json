@@ -865,7 +865,7 @@
 	"shortcuts.focus": "Lire l’article seul",
 	"shortcuts.search": "Rechercher",
 	"shortcuts.refreshAll": "Tout actualiser",
-	"shortcuts.close": "Fermer le tiroir ou la boîte de dialogue",
+	"shortcuts.close": "Fermer l’article, le tiroir ou la boîte de dialogue",
 	"shortcuts.toggleRead": "Basculer lu / non lu",
 	"shortcuts.star": "Favori",
 	"shortcuts.like": "J’aime",

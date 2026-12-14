@@ -107,11 +107,11 @@ export function ArticleToolbar({
 	const bar = useRef<HTMLElement>(null);
 	const isNarrow = useNarrow(bar);
 	const actions = { onSummarize, onChat, onListen };
-	// List layout: the article took the list's place, as on a phone. Escape
-	// leaves Focus first.
+	// List layout: the article took the list's place, as on a phone.
 	const isListLayout = useListLayout();
 	const back = useCallback(() => goBack({ ...route, itemId: null }), [route]);
-	useEscape(isListLayout && !focus?.isFocused ? back : null);
+	// Esc closes the reader at every width, after Focus (product §5, Layout).
+	useEscape(focus?.isFocused ? null : back);
 	return (
 		<Bar ref={bar} label={t("reader.toolbar")} className={styles.paneToolbar}>
 			{isListLayout && (
@@ -208,17 +208,20 @@ export function PhoneTopBar({
 		route: ListRoute;
 		pane: RefObject<HTMLElement | null>;
 	}) {
+	const back = useCallback(() => goBack({ ...route, itemId: null }), [route]);
+	// A narrow window with a keyboard: Esc closes the reader here too.
+	useEscape(back);
 	return (
 		<Bar label={t("reader.topBar")}>
 			<IconButton
 				label={t("reader.back")}
 				icon={<ArrowLeftIcon />}
-				onPress={() => goBack({ ...route, itemId: null })}
+				onPress={back}
 			/>
 			<ArticleBarMiddle item={item} route={route} pane={pane} />
 			<EndButtons
 				item={item}
-				close={() => goBack({ ...route, itemId: null })}
+				close={back}
 				onWhy={onWhy}
 				onSummarizeDiscussion={onSummarizeDiscussion}
 				translation={translation}

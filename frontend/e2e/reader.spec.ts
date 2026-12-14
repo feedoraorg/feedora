@@ -2036,6 +2036,7 @@ test("List layout shows the list or the article, and Back returns where it was",
 	await expect(reader(page)).toBeHidden();
 	await expect(list).toBeVisible();
 	expect(await list.evaluate((pane) => pane.scrollTop)).toBe(600);
+	await expect(list.getByRole("link", { name: /Article 21 / })).toBeFocused();
 
 	// Escape leaves Focus first; Back returns too.
 	await list.getByRole("link", { name: /Article 20 / }).click();
@@ -2050,6 +2051,43 @@ test("List layout shows the list or the article, and Back returns where it was",
 	await back.click();
 	await expect(page).toHaveURL("/");
 	await expect(list).toBeVisible();
+});
+
+test("Back to the list puts the focus on the row just read, which stays marked", async ({
+	page,
+	isMobile,
+}) => {
+	const items = Array.from({ length: 40 }, (_, i) =>
+		item(i + 1, { title: `Article ${i + 1}` }),
+	);
+	await serveItems(page, items);
+	await page.goto("/");
+	const list = page.getByRole("region", { name: "Articles" });
+	await expect(list.getByRole("link")).toHaveCount(40);
+	await list.evaluate((pane) => {
+		pane.scrollTop = 600;
+	});
+	const row = list.getByRole("link", { name: /Article 20 / });
+	await row.click();
+	await expect(page).toHaveURL("/item/20");
+	// Beside the reader, the row clicked may have scrolled into view.
+	const scrolled = isMobile
+		? 600
+		: await list.evaluate((pane) => pane.scrollTop);
+	// On the reader's Back button (the phone), or Escape beside the list.
+	if (isMobile) {
+		await page.getByRole("button", { name: "Back to the list" }).click();
+	} else {
+		await reader(page).getByRole("heading", { level: 2 }).click();
+		await page.keyboard.press("Escape");
+	}
+	await expect(page).toHaveURL("/");
+	await expect(row).toBeFocused();
+	await expect(row.locator("xpath=..")).toHaveAttribute("data-last", "true");
+	expect(await list.evaluate((pane) => pane.scrollTop)).toBe(scrolled);
+	// Enter opens it again from there.
+	await page.keyboard.press("Enter");
+	await expect(page).toHaveURL("/item/20");
 });
 
 test("Previous and Next work on an article opened by its URL", async ({

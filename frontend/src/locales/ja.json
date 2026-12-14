@@ -821,7 +821,7 @@
 	"shortcuts.focus": "記事に集中",
 	"shortcuts.search": "検索",
 	"shortcuts.refreshAll": "すべて更新",
-	"shortcuts.close": "ドロワーまたはダイアログを閉じる",
+	"shortcuts.close": "記事、ドロワー、ダイアログを閉じる",
 	"shortcuts.toggleRead": "既読・未読の切り替え",
 	"shortcuts.star": "お気に入りに追加",
 	"shortcuts.like": "いいね",

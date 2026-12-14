@@ -209,6 +209,7 @@ export function Rows({
 		[pages],
 	);
 	useListShortcuts(route, ids, rows);
+	const last = useBackToRow(route.itemId, rows);
 	useShowList(pages, canLoadMore ? fetchNextPage : null);
 
 	useEffect(() => {
@@ -249,6 +250,7 @@ export function Rows({
 						item={item}
 						href={routeUrl({ ...route, itemId: item.id })}
 						isCurrent={item.id === route.itemId}
+						isLast={item.id === last}
 						now={now}
 						timeZone={timeZone}
 						onSwipe={onSwipe}
@@ -266,6 +268,37 @@ export function Rows({
 			</div>
 		</>
 	);
+}
+
+/** Back to the list (product §5): once the open article closes, the focus
+    goes to the link of its row, without scrolling, unless it was moved
+    somewhere still in sight meanwhile (a dialog, the sidebar). The reader
+    and, on a phone or in Single pane, the list hid it, so it fell to the
+    page. Returns the article just closed, whose row keeps the selected look
+    until another opens. */
+function useBackToRow(
+	open: number | null,
+	rows: RefObject<HTMLOListElement | null>,
+): number | null {
+	const [last, setLast] = useState(open);
+	if (open !== null && open !== last) setLast(open);
+	const closing = useRef(open);
+	useEffect(() => {
+		const closed = closing.current;
+		closing.current = open;
+		if (open !== null || closed === null) return;
+		const active = document.activeElement;
+		const isLost =
+			!active ||
+			active === document.body ||
+			!active.checkVisibility() ||
+			active.closest("[data-pane=reader]") !== null;
+		if (!isLost) return;
+		rows.current
+			?.querySelector<HTMLElement>(`li[data-id="${closed}"] a`)
+			?.focus({ preventScroll: true });
+	}, [open, rows]);
+	return open === null ? last : null;
 }
 
 /** Shows the rows to the reader, for its Previous and Next. */

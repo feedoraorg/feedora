@@ -16,6 +16,9 @@ export type ItemRowProps = {
 	item: Row | SearchRow;
 	href: string;
 	isCurrent: boolean;
+	/** The article just closed (product §5, Back to the list): its row keeps
+	    the selected background, so the eye finds it again. */
+	isLast?: boolean;
 	/** The time the relative times count from, and the app's time zone. */
 	now: number;
 	timeZone: string;
@@ -35,6 +38,7 @@ export const ItemRow = memo(function ItemRow({
 	item,
 	href,
 	isCurrent,
+	isLast = false,
 	now,
 	timeZone,
 	onSwipe,
@@ -55,7 +59,13 @@ export const ItemRow = memo(function ItemRow({
 			: item.title,
 	);
 	return (
-		<li ref={row} className={styles.row} data-id={item.id} data-cjk={cjk}>
+		<li
+			ref={row}
+			className={styles.row}
+			data-id={item.id}
+			data-cjk={cjk}
+			data-last={isLast || undefined}
+		>
 			{/* Under the row, shown as a swipe moves it aside. Assistive tech
 			    has the reader's buttons and the shortcuts instead. */}
 			<span className={styles.reveal} aria-hidden="true">
