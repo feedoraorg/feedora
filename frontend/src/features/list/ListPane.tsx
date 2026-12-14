@@ -38,6 +38,7 @@ import { useSources } from "../sources/useSources";
 import { useStatus } from "../status/useStatus";
 import { EditTopicDialog } from "../topics/TopicButtons";
 import { useTopics } from "../topics/topics";
+import { useTrend } from "../trends/trends";
 import { useListChoice, useOldestFirst, useTop, useUnreadOnly } from "./filter";
 import { ItemList } from "./ItemList";
 import styles from "./ItemList.module.css";
@@ -119,6 +120,10 @@ export function ListPane({
 	const topics = useTopics().data;
 	const savedSearches = useSavedSearches().data;
 	const categories = useCategories().data;
+	// Its list stays 7 days once it left Trending (product §5).
+	const isEnded = useTrend(view.view === "trend" ? view.id : 0, {
+		enabled: view.view === "trend",
+	}).data?.ended;
 	// Feed address…, for the lists that can be published (product §13).
 	const [isFeedOpen, setFeedOpen] = useState(false);
 	const feedList =
@@ -277,6 +282,7 @@ export function ListPane({
 		<section ref={pane} className={className} aria-label={t("pane.list")}>
 			{header(controls)}
 			{source && <SourceNotice source={source} onOpen={setDetails} />}
+			{isEnded && <p className={styles.orderLine}>{t("trending.ended")}</p>}
 			{/* Over the rows, so that it never moves what the user is reading. */}
 			<div
 				role="status"

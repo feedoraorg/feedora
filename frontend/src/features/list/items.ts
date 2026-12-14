@@ -119,6 +119,7 @@ export function listViewOf(route: ListRoute): ListView | null {
 		case "saved":
 		case "topic":
 		case "category":
+		case "trend":
 			return { view: route.view, id: route.id };
 		default:
 			return null;
@@ -145,7 +146,9 @@ function viewCount(view: ListView, counts: Counts): number {
 				? counts.saved
 				: view.view === "topic"
 					? counts.topics
-					: counts.categories;
+					: view.view === "trend"
+						? counts.trends
+						: counts.categories;
 	return views.find((s) => s.id === view.id)?.count ?? 0;
 }
 

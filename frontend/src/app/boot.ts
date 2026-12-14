@@ -15,6 +15,8 @@ export type ListView =
 	| { view: "saved"; id: number }
 	| { view: "topic"; id: number }
 	| { view: "category"; id: number }
+	/** A trend's articles, at `/trending/:id`. */
+	| { view: "trend"; id: number }
 	| { view: "starred" }
 	| { view: "picked" };
 
@@ -41,7 +43,7 @@ export function apiUrl(route: string, query: object = {}): string {
 /** The list view of an app path, with or without an open article. */
 export function listViewAt(pathname: string): ListView | null {
 	const match =
-		/^(?:\/(source|saved|topic|category)\/(\d+)|\/(today|starred|picked))?(?:\/item\/(\d+))?\/?$/.exec(
+		/^(?:\/(source|saved|topic|category|trending)\/(\d+)|\/(today|starred|picked))?(?:\/item\/(\d+))?\/?$/.exec(
 			pathname,
 		);
 	if (!match) return null;
@@ -56,6 +58,7 @@ export function listViewAt(pathname: string): ListView | null {
 		kind === "category"
 	)
 		return { view: kind, id: Number(id) };
+	if (kind === "trending") return { view: "trend", id: Number(id) };
 	return mark === "today" || mark === "starred" || mark === "picked"
 		? { view: mark }
 		: { view: "stream" };

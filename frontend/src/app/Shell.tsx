@@ -33,6 +33,7 @@ import { useRefreshAll, useSources } from "../features/sources/useSources";
 import { StatusBanners } from "../features/status/StatusBanners";
 import { useStatus } from "../features/status/useStatus";
 import { useTopics } from "../features/topics/topics";
+import { useTrend } from "../features/trends/trends";
 import { t } from "../lib/i18n";
 import { whenIdle } from "../lib/idle";
 import { scrollToTop } from "../lib/scroll";
@@ -136,6 +137,21 @@ const SearchPane = lazy(() =>
 	),
 );
 
+// As System, Trending loads when it opens.
+const TrendingPage = lazy(() =>
+	import("../features/trends/TrendingPage").then(
+		(module) => ({ default: module.TrendingPage }),
+		() => ({
+			default: ({ header }: { header: PageHeader }) => (
+				<>
+					{header()}
+					<LoadFailed />
+				</>
+			),
+		}),
+	),
+);
+
 // As search, the Highlights view loads when it opens.
 const HighlightsPane = lazy(() =>
 	import("../features/highlights/HighlightsPane").then(
@@ -210,6 +226,10 @@ function Panes({ route }: { route: Route }) {
 		enabled: isSimilar,
 		staleTime: Infinity,
 	}).data?.title;
+	const isTrend = paneRoute.view === "trend";
+	const trendName = useTrend(isTrend ? paneRoute.id : 0, {
+		enabled: isTrend,
+	}).data?.name;
 	// The first launch, decided once the sources first load: with none, the
 	// stream is "Add your first sources" until the user starts reading or
 	// opens another view once there is a source.
@@ -233,6 +253,7 @@ function Panes({ route }: { route: Route }) {
 				topics,
 				similarTo,
 				categories,
+				trendName,
 			);
 	useDocumentTitle(documentTitle(name, unreadCount(paneRoute, status)));
 	const sidebar = useSidebar(routeUrl(route));
@@ -438,6 +459,14 @@ function Panes({ route }: { route: Route }) {
 				<Suspense fallback={header()}>
 					{/* Another address is another sign-in. */}
 					<SignInPage key={route.url} url={route.url} header={header} />
+				</Suspense>
+			</main>
+		);
+	} else if (route.view === "trending") {
+		content = (
+			<main className={styles.page}>
+				<Suspense fallback={header()}>
+					<TrendingPage header={header} />
 				</Suspense>
 			</main>
 		);

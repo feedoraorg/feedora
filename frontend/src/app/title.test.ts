@@ -36,7 +36,7 @@ const status: Status = {
 		saved: [{ id: 2, count: 7 }],
 		topics: [{ id: 2, count: 9 }],
 		categories: [],
-		trends: [],
+		trends: [{ id: 3, count: 6 }],
 	},
 	starred: 3,
 	picked: 0,
@@ -77,6 +77,17 @@ test("a source, saved search or topic view is named once they load", () => {
 	);
 	expect(viewName({ view: "topic", id: 4, itemId: null })).toBeNull();
 	expect(viewName({ view: "settings", section: "" })).toBe("Settings");
+});
+
+test("a trend's list is named once its name loads, and counts its unread", () => {
+	const route = { view: "trend", id: 3, itemId: null } as const;
+	expect(viewName(route)).toBeNull();
+	expect(
+		viewName(route, [], [], [], undefined, [], "Cloudflare leaves Belgium"),
+	).toBe("Cloudflare leaves Belgium");
+	expect(viewName({ view: "trending" })).toBe("Trending");
+	expect(unreadCount(route, status)).toBe(6);
+	expect(unreadCount({ ...route, id: 4 }, status)).toBe(0);
 });
 
 test("More like this is named after its article once it loads", () => {

@@ -1,0 +1,15 @@
+/* As wide as a settings section, and as close to the header. */
+.body {
+	max-inline-size: var(--page-width);
+}
+
+/* In its first 24 hours, as System's badges. */
+.new {
+	flex: none;
+	padding: 0 6px;
+	border-radius: var(--radius-sm);
+	background: var(--color-bg-hover);
+	color: var(--color-text-muted);
+	font-size: var(--text-xs);
+	font-weight: var(--weight-semibold);
+}

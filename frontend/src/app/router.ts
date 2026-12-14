@@ -25,6 +25,8 @@ export type ListRoute = { itemId: number | null } & (
 	| { view: "highlights"; q: string }
 	/** More like this: the articles nearest article `id`. */
 	| { view: "similar"; id: number }
+	/** A trend's articles, at `/trending/:id`. */
+	| { view: "trend"; id: number }
 );
 
 export type Route =
@@ -41,6 +43,8 @@ export type Route =
 	| { view: "digests"; id: number | null }
 	/** Picking articles for the next digest. */
 	| { view: "pick" }
+	/** The current trends. */
+	| { view: "trending" }
 	| { view: "system" | "setup" | "notFound" };
 
 const pages = ["system", "setup"] as const;
@@ -64,6 +68,9 @@ export function parseRoute(url: string): Route {
 	)
 		return { view, id: Number(id), itemId };
 	if (view === "digests" && !item) return { view, id: id ? Number(id) : null };
+	if (view === "trending" && id)
+		return { view: "trend", id: Number(id), itemId };
+	if (view === "trending" && !item) return { view };
 	if (id) return { view: "notFound" };
 	if (view === "today" || view === "starred" || view === "picked")
 		return { view, itemId };
@@ -109,9 +116,11 @@ export function routeUrl(route: Route): string {
 	const base =
 		route.view === "stream"
 			? ""
-			: "id" in route
-				? `/${route.view}/${route.id}`
-				: `/${route.view}`;
+			: route.view === "trend"
+				? `/trending/${route.id}`
+				: "id" in route
+					? `/${route.view}/${route.id}`
+					: `/${route.view}`;
 	const item = route.itemId === null ? "" : `/item/${route.itemId}`;
 	const path = `${base}${item}` || "/";
 	if (route.view === "highlights")

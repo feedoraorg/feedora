@@ -110,6 +110,7 @@ test("the sidebar shows the counts and the sources' states", async ({
 	await expect(links).toHaveText([
 		"Stream12",
 		"Today4",
+		"Trending",
 		"Starred3",
 		"Digests2",
 		"Hacker News: Best7",

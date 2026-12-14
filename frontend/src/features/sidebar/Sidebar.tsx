@@ -15,6 +15,7 @@ import {
 	BanIcon,
 	BasketIcon,
 	EyeOffIcon,
+	FlameIcon,
 	HighlighterIcon,
 	InboxIcon,
 	KeyboardIcon,
@@ -166,7 +167,11 @@ export function Sidebar({
 				href={routeUrl(to)}
 				icon={icon}
 				count={count}
-				isCurrent={route.view === to.view}
+				// A trend's list is Trending's.
+				isCurrent={
+					route.view === to.view ||
+					(to.view === "trending" && route.view === "trend")
+				}
 				onPress={onNavigate}
 				routerOptions={AS_VIEW}
 			>
@@ -306,6 +311,12 @@ export function Sidebar({
 						<SunIcon />,
 						<span>{t("view.today")}</span>,
 						status?.unread.today,
+					)}
+					{link(
+						{ view: "trending" },
+						<FlameIcon />,
+						<span>{t("view.trending")}</span>,
+						status?.trending,
 					)}
 					{link(
 						{ view: "starred", itemId: null },
