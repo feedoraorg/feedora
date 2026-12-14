@@ -445,6 +445,9 @@ function Panes({ route }: { route: Route }) {
 			<main
 				className={route.view === "pick" ? styles.page : styles.panes}
 				data-reader={id === null && !isWriting ? "closed" : "open"}
+				data-layout={
+					isListLayout && route.view === "digests" ? "list" : undefined
+				}
 				data-focus={isFocused || undefined}
 			>
 				<Suspense

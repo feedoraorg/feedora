@@ -1,6 +1,7 @@
-/* Pane layout: three panes from 1200 px, list and reader from 768 px (the
-   sidebar becomes a drawer), one pane at a time below. The breakpoint of
-   1200 px is also in useSidebar.ts. */
+/* Pane layout (product §5): the sidebar from 1200 px (a drawer below), then
+   the content area: the list, and the reader beside it (Side by side) or in
+   its place (Single pane, and a phone, below 768 px) once something is open.
+   The breakpoint of 1200 px is also in useSidebar.ts. */
 
 /* The page draws behind a phone's status and navigation bars (index.html):
    the panes end clear of them, and the padding shows the page's background. */
@@ -142,6 +143,34 @@
 	overscroll-behavior-y: contain;
 }
 
+/* Side by side, from 768 px: with nothing open, the list takes the whole
+   area, its rows capped as in Single pane, and there is no reader pane.
+   Opening an item narrows the list to its column as the reader grows beside
+   it: the same tracks either way, so that the change slides (at once with
+   reduced motion, where the duration is 0). */
+@media (width >= 768px) {
+	.panes {
+		transition: grid-template-columns var(--duration-slide) ease-out;
+	}
+
+	.panes > .list {
+		transition: padding-inline var(--duration-slide) ease-out;
+	}
+
+	.panes[data-reader="closed"] {
+		grid-template-columns: minmax(var(--list-min), 1fr) minmax(0, 0fr);
+
+		& > .list {
+			padding-inline: max(0px, (100% - 64rem) / 2);
+			border-inline-end: none;
+		}
+
+		& > .reader {
+			visibility: hidden;
+		}
+	}
+}
+
 /* Focus (focusMode.ts): the reader alone. The list stays laid out, out of
    sight and reach, so that it keeps its scroll position. */
 .panes[data-focus] {
@@ -153,7 +182,7 @@
 	border-inline-end: none;
 }
 
-/* List layout (listLayout.ts): the list or the open article, one at a time,
+/* Single pane (listLayout.ts): the list or the open article, one at a time,
    from 768 px; the rows are capped at a readable width. With an article
    open, the list stays laid out at its width, out of sight and reach, so
    that Back finds it scrolled where it was. */

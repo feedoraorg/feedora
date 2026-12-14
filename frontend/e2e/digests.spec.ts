@@ -400,11 +400,11 @@ test("the digests are listed as rows, read ones grey, with their audio", async (
 	await expect(rows.first().getByRole("img", { name: "Unread" })).toBeVisible();
 	await expect(rows.first()).toContainText("7 min");
 	await expect(rows.last().getByRole("img", { name: "Unread" })).toHaveCount(0);
-	// Beside the list; a phone shows the list alone.
-	if (project.name === "desktop")
-		await expect(
-			page.getByText("Select a digest to read it here."),
-		).toBeVisible();
+	// No empty reader pane beside the list, nor on a phone.
+	await expect(
+		page.getByRole("region", { name: "Digest", exact: true }),
+	).toBeHidden();
+	await expect(page.getByText(/Select a digest/)).toHaveCount(0);
 	await expectAccessibleInBothSchemes(page, { screenshot: "digests" });
 
 	await rows.first().click();
@@ -620,10 +620,7 @@ test("Write closes the dialog; the text streams into the reader pane", async ({
 	await expect(page.getByText("Writing…")).toHaveCount(0);
 });
 
-test("Stop ends the writing, which leaves nothing behind", async ({
-	page,
-	isMobile,
-}) => {
+test("Stop ends the writing, which leaves nothing behind", async ({ page }) => {
 	await serve(page);
 	await holdWrite(page);
 	// The server writes it: Stop asks it to stop.
@@ -649,8 +646,7 @@ test("Stop ends the writing, which leaves nothing behind", async ({
 	await expect(
 		digests.getByRole("link").filter({ hasNotText: "Picked articles" }).first(),
 	).toBeFocused();
-	if (!isMobile)
-		await expect(pane).toContainText("Select a digest to read it here.");
+	await expect(pane).toBeHidden();
 	await expect(
 		page.getByText("Digest stopped. Nothing was saved."),
 	).toBeVisible();
@@ -972,7 +968,7 @@ test("Focus shows an open digest alone", async ({ page, isMobile }) => {
 	await pane.getByRole("button", { name: "Focus" }).click();
 	await expect(list).toBeHidden();
 	await expect(nav).toBeHidden();
-	expect((await pane.boundingBox())?.width).toBe(1280);
+	await expect.poll(async () => (await pane.boundingBox())?.width).toBe(1280);
 	await page.keyboard.press("Escape");
 	await expect(list).toBeVisible();
 	await expect(pane.getByRole("button", { name: "Focus" })).toBeFocused();
@@ -981,6 +977,49 @@ test("Focus shows an open digest alone", async ({ page, isMobile }) => {
 	await expect(list).toBeHidden();
 	await page.goto("/digests");
 	await expect(list).toBeVisible();
+});
+
+test("Digests follow the layout: Back, Esc and the row just read", async ({
+	page,
+	isMobile,
+}) => {
+	test.skip(isMobile, "the phone shows one pane at a time");
+	await page.setViewportSize({ width: 1280, height: 800 });
+	await serve(page);
+	await page.route("/api/digests", (route) =>
+		route.fulfill({ json: [DIGEST] }),
+	);
+	await page.goto("/digests");
+	const list = page.getByRole("region", { name: "Digests" });
+	const pane = page.getByRole("region", { name: "Digest", exact: true });
+	const row = list.getByRole("link", { name: /Le Monde/ });
+	// Side by side: the digest opens beside the list, Esc closes it.
+	await row.click();
+	await expect(pane).toBeVisible();
+	await expect(list).toBeVisible();
+	await expect(pane.getByRole("button", { name: "All digests" })).toHaveCount(
+		0,
+	);
+	// The focus in the reader, as after reading.
+	await pane
+		.getByRole("article", { name: "Le Monde" })
+		.click({ position: { x: 4, y: 4 } });
+	await page.keyboard.press("Escape");
+	await expect(page).toHaveURL("/digests");
+	await expect(pane).toBeHidden();
+	await expect(row).toBeFocused();
+
+	// Single pane: the digest takes the list's place, with Back.
+	await page.evaluate(() => localStorage.setItem("feedora.listLayout", "1"));
+	await page.reload();
+	await row.click();
+	await expect(pane).toBeVisible();
+	await expect(list).toBeHidden();
+	await pane.getByRole("button", { name: "All digests" }).click();
+	await expect(page).toHaveURL("/digests");
+	await expect(list).toBeVisible();
+	await expect(pane).toBeHidden();
+	await expect(row).toBeFocused();
 });
 
 test("a remembered source that no longer exists falls back to the Stream", async ({

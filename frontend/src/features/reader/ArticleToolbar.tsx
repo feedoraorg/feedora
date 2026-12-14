@@ -83,8 +83,9 @@ export type TranslationMenu = {
 
 /** The open article's actions on a wide screen: one bar at the top, laid
     out as the list's header: Focus first where the sidebar button is (Back
-    before it in List layout), the title area, then the actions and ⋯ last. On a narrow pane, Summarize,
-    Chat, Listen and Open original move into ⋯ rather than shrink. */
+    before it in Single pane), the title area, then the actions and ⋯ last.
+    On a narrow pane, Summarize, Chat, Listen and Open original move into ⋯
+    rather than shrink. */
 export function ArticleToolbar({
 	item,
 	route,
@@ -107,7 +108,7 @@ export function ArticleToolbar({
 	const bar = useRef<HTMLElement>(null);
 	const isNarrow = useNarrow(bar);
 	const actions = { onSummarize, onChat, onListen };
-	// List layout: the article took the list's place, as on a phone.
+	// Single pane: the article took the list's place, as on a phone.
 	const isListLayout = useListLayout();
 	const back = useCallback(() => goBack({ ...route, itemId: null }), [route]);
 	// Esc closes the reader at every width, after Focus (product §5, Layout).

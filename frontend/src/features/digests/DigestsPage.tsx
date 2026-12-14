@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
 	type ReactNode,
 	type RefObject,
+	useCallback,
 	useEffect,
 	useId,
 	useLayoutEffect,
@@ -11,6 +12,7 @@ import {
 import { useLocale } from "react-aria-components";
 import { flushSync } from "react-dom";
 import type { FocusMode } from "../../app/focusMode";
+import { useEscape, useListLayout } from "../../app/listLayout";
 import { goBack, keepScroll, keptScroll, navigate } from "../../app/router";
 import { ApiError, api } from "../../lib/api";
 import type { Digest, DigestRow } from "../../lib/apiTypes";
@@ -93,6 +95,31 @@ export { PlayerBar } from "../player/PlayerBar";
 export { joinWriting } from "./writing";
 
 const HOME = { view: "digests", id: null } as const;
+const backToDigests = () => goBack(HOME);
+
+/** Back to the digests puts the focus on the digest just read, unless it
+    went somewhere on purpose, as `ItemList` does for an article. */
+function useBackToDigest(
+	open: number | null,
+	pane: RefObject<HTMLElement | null>,
+) {
+	const closing = useRef(open);
+	useEffect(() => {
+		const closed = closing.current;
+		closing.current = open;
+		if (open !== null || closed === null) return;
+		const active = document.activeElement;
+		const isLost =
+			!active ||
+			active === document.body ||
+			!active.checkVisibility() ||
+			active.closest("[data-pane=reader]") !== null;
+		if (!isLost) return;
+		pane.current
+			?.querySelector<HTMLElement>(`a[href="/digests/${closed}"]`)
+			?.focus({ preventScroll: true });
+	}, [open, pane]);
+}
 const REPLACE = { replace: true };
 
 /** Digests (product §8), laid out as the Stream: the list of digests and
@@ -196,6 +223,7 @@ export function DigestsPage({
 	// Writing… row shows it again, and so does the next digest written.
 	// Each piece of text makes a new run, so only a start counts.
 	const [isWritingHidden, setWritingHidden] = useState(false);
+	const hideWriting = useCallback(() => setWritingHidden(true), []);
 	const isRunning = run !== null;
 	useEffect(() => {
 		if (isRunning) setWritingHidden(false);
@@ -218,6 +246,8 @@ export function DigestsPage({
 			?.querySelector<HTMLElement>(`.${list.link}:not(.${styles.basket})`)
 			?.focus();
 	};
+
+	useBackToDigest(id, listPane);
 
 	// As a list header's controls: an icon button (product §5).
 	const controls = (
@@ -271,15 +301,10 @@ export function DigestsPage({
 						run={run}
 						pane={readerPane}
 						focus={focus}
-						onBack={() => setWritingHidden(true)}
+						onBack={hideWriting}
 						onStop={stop}
 					/>
-				) : (
-					// As the article reader's, with no bar.
-					<p className={`${reader.content} ${reader.empty}`}>
-						{t("digests.select")}
-					</p>
-				)}
+				) : null}
 			</section>
 			<Dialog title={t("digests.new")} isOpen={isNew} onOpenChange={setNew}>
 				{(close) => (
@@ -391,13 +416,16 @@ function WritingView({
 }) {
 	const scope = useScope(choice);
 	const isPhone = useMediaQuery("(width < 768px)");
+	// Single pane: the digest took the list's place, as on a phone.
+	const isListLayout = useListLayout();
+	useEscape(focus?.isFocused ? null : onBack);
 	return (
 		<>
 			<Bar
 				label={t("reader.toolbar")}
 				className={isPhone ? undefined : reader.paneToolbar}
 			>
-				{isPhone && (
+				{(isPhone || isListLayout) && (
 					<IconButton
 						label={t("digests.all")}
 						icon={<ArrowLeftIcon />}
@@ -750,6 +778,9 @@ function DigestView({
 	const digest = useDigest(id);
 	const playing = usePlaying();
 	const isPhone = useMediaQuery("(width < 768px)");
+	const isListLayout = useListLayout();
+	// Esc closes the digest at every width, after Focus (product §5, Layout).
+	useEscape(focus?.isFocused ? null : backToDigests);
 	const [isDeleting, setDeleting] = useState(false);
 	// Once the pressed Mark these as read is gone, ⋯ takes the focus.
 	const more = useRef<HTMLButtonElement>(null);
@@ -832,11 +863,11 @@ function DigestView({
 				label={t("reader.toolbar")}
 				className={isPhone ? undefined : reader.paneToolbar}
 			>
-				{isPhone && (
+				{(isPhone || isListLayout) && (
 					<IconButton
 						label={t("digests.all")}
 						icon={<ArrowLeftIcon />}
-						onPress={() => goBack(HOME)}
+						onPress={backToDigests}
 					/>
 				)}
 				{focus && <FocusButton focus={focus} />}

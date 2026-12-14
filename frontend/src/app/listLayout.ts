@@ -3,7 +3,7 @@ import { useStoredChoice } from "../features/list/filter";
 import { isShortcutPress } from "../lib/keys";
 import { useMediaQuery } from "../lib/media";
 
-/** Split needs the list and reader side by side; a phone shows one pane. */
+/** Side by side needs the room for both; a phone shows one pane. */
 const SIDE_BY_SIDE = "(width >= 768px)";
 const KEY = "feedora.listLayout";
 
@@ -15,13 +15,14 @@ function stored(): boolean {
 	}
 }
 
-/** The layout chosen on this device (product §5): List (true) or Split. */
+/** The layout chosen on this device (product §5): Single pane (true) or
+    Side by side. */
 export function useListLayoutChoice(): [boolean, (list: boolean) => void] {
 	return useStoredChoice(KEY, "1", stored);
 }
 
-/** Whether List layout applies: chosen, on a screen wide enough for Split.
-    A phone shows one pane at a time either way. */
+/** Whether Single pane applies: chosen, on a screen wide enough for Side by
+    side. A phone shows one pane at a time either way. */
 export function useListLayout(): boolean {
 	const [isChosen] = useListLayoutChoice();
 	return useMediaQuery(SIDE_BY_SIDE) && isChosen;

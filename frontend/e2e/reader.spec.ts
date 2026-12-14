@@ -1965,7 +1965,9 @@ test("Focus hides the sidebar and the list, and stays on", async ({
 	await expect(nav).toBeHidden();
 	const leave = toolbar(page).getByRole("button", { name: "Leave focus" });
 	await expect(leave).toBeFocused();
-	expect((await reader(page).boundingBox())?.width).toBe(1280);
+	await expect
+		.poll(async () => (await reader(page).boundingBox())?.width)
+		.toBe(1280);
 	expect(narrow).toBeLessThan(1280 * 0.7);
 
 	// Previous/Next keep working, and it stays on after a reload.
@@ -2084,10 +2086,47 @@ test("Back to the list puts the focus on the row just read, which stays marked",
 	await expect(page).toHaveURL("/");
 	await expect(row).toBeFocused();
 	await expect(row.locator("xpath=..")).toHaveAttribute("data-last", "true");
-	expect(await list.evaluate((pane) => pane.scrollTop)).toBe(scrolled);
+	// Within a pixel: beside the reader, the list widens again as it closes.
+	expect(
+		Math.abs((await list.evaluate((pane) => pane.scrollTop)) - scrolled),
+	).toBeLessThanOrEqual(1);
 	// Enter opens it again from there.
 	await page.keyboard.press("Enter");
 	await expect(page).toHaveURL("/item/20");
+});
+
+test("Side by side shows the list alone until an article opens beside it", async ({
+	page,
+	isMobile,
+}) => {
+	test.skip(isMobile, "the phone shows one pane at a time");
+	await page.setViewportSize({ width: 1000, height: 800 });
+	const items = Array.from({ length: 40 }, (_, i) =>
+		item(i + 1, { title: `Article ${i + 1}` }),
+	);
+	await serveItems(page, items);
+	await page.goto("/");
+	const list = page.getByRole("region", { name: "Articles" });
+	const width = async () => (await list.boundingBox())?.width ?? 0;
+	await expect(list.getByRole("link")).toHaveCount(40);
+	// No empty reader pane while nothing is open: the list takes the width.
+	await expect(reader(page)).toBeHidden();
+	await expect(page.getByText(/Select an article/)).toHaveCount(0);
+	await expect.poll(width).toBeGreaterThan(990);
+
+	const row = list.getByRole("link", { name: /Article 30 / });
+	await row.click();
+	await expect(page).toHaveURL("/item/30");
+	await expect(reader(page)).toBeVisible();
+	await expect.poll(width).toBeLessThan(500);
+	// The row opened stays in view as the list narrows.
+	await expect(row).toBeInViewport();
+
+	await reader(page).getByRole("heading", { level: 2 }).click();
+	await page.keyboard.press("Escape");
+	await expect(reader(page)).toBeHidden();
+	await expect.poll(width).toBeGreaterThan(990);
+	await expect(row).toBeFocused();
 });
 
 test("Previous and Next work on an article opened by its URL", async ({

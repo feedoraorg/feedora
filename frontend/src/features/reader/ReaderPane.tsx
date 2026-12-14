@@ -151,11 +151,8 @@ export function ReaderPane({
 		>
 			<p ref={status} role="status" className={styles.announce} />
 			<Fragment key={shownId ?? "none"}>
-				{shownId === null ? (
-					<p className={`${styles.content} ${styles.empty}`}>
-						{t("reader.empty")}
-					</p>
-				) : (
+				{/* With nothing open, the pane doesn't show (Shell.module.css). */}
+				{shownId === null ? null : (
 					<Article
 						route={{ ...route, itemId: shownId }}
 						id={shownId}

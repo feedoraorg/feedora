@@ -210,6 +210,7 @@ export function Rows({
 	);
 	useListShortcuts(route, ids, rows);
 	const last = useBackToRow(route.itemId, rows);
+	useOpenedInView(route.itemId, rows);
 	useShowList(pages, canLoadMore ? fetchNextPage : null);
 
 	useEffect(() => {
@@ -299,6 +300,39 @@ function useBackToRow(
 			?.focus({ preventScroll: true });
 	}, [open, rows]);
 	return open === null ? last : null;
+}
+
+/** Side by side: an article opened from the whole-width list narrows it to
+    its column, which rewraps the rows; the opened row is kept in view once
+    the columns have changed. Not where the list is hidden (Single pane, a
+    phone), whose place Back returns to. */
+function useOpenedInView(
+	open: number | null,
+	rows: RefObject<HTMLOListElement | null>,
+) {
+	const opening = useRef(open);
+	useEffect(() => {
+		const before = opening.current;
+		opening.current = open;
+		if (open === null || before !== null) return;
+		const row = rows.current?.querySelector(`li[data-id="${open}"]`);
+		const panes = row?.closest("main");
+		if (!row || !panes) return;
+		const keep = () => {
+			if (row.checkVisibility({ visibilityProperty: true }))
+				row.scrollIntoView({ block: "nearest" });
+		};
+		const onEnd = (event: TransitionEvent) => {
+			if (event.target === panes) keep();
+		};
+		panes.addEventListener("transitionend", onEnd);
+		// Without a transition (reduced motion), or one that never ends.
+		const timer = setTimeout(keep, 400);
+		return () => {
+			clearTimeout(timer);
+			panes.removeEventListener("transitionend", onEnd);
+		};
+	}, [open, rows]);
 }
 
 /** Shows the rows to the reader, for its Previous and Next. */
