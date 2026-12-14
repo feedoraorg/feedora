@@ -364,6 +364,30 @@ test("a sidebar link opens its view without reloading", async ({ page }) => {
 	expect(loads).toBe(0);
 });
 
+test("a view far down Back's way opens, past the entries the browser dropped", async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: WIDTHS.desktop, height: 800 });
+	await open(page);
+	await sidebar(page).getByRole("link", { name: "Starred" }).click();
+	await expect(page).toHaveTitle("Starred · Feedora");
+	// 60 pages opened from Starred by links, each an entry over it (as
+	// navigate() pushes them). Browsers keep 50 entries, dropping the oldest:
+	// going back to Stream's would never land, and every later link did
+	// nothing.
+	await page.evaluate(() => {
+		for (let i = 0; i < 60; i++)
+			history.pushState({ ...history.state, n: history.state.n + 1 }, "");
+	});
+	await sidebar(page).getByRole("link", { name: "Stream" }).click();
+	await expect(page).toHaveURL("/");
+	await sidebar(page).getByRole("link", { name: "Le Monde" }).click();
+	await expect(page).toHaveURL("/source/2");
+	// Back retraces what the browser kept.
+	await page.goBack();
+	await expect(page).toHaveURL("/");
+});
+
 test("the search box opens the search view", async ({ page }) => {
 	await page.setViewportSize({ width: WIDTHS.desktop, height: 800 });
 	await open(page);

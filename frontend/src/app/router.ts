@@ -191,6 +191,16 @@ export function placeOf(state: unknown, key: string): Place {
 	return { n: 0, views: [{ url: key, n: 0 }] };
 }
 
+/** `place` with only the views whose entries the browser still has, `reach`
+    entries back at most: browsers keep 50 entries and drop the oldest, and
+    going back to a dropped one would never land. */
+export function kept(place: Place, reach: number): Place {
+	return {
+		n: place.n,
+		views: place.views.filter((view) => place.n - view.n <= reach),
+	};
+}
+
 /** How openView() opens view `key` from `place`: the entries to go back
     over, the views to open again from there (`again`), then the view pushed
     over them ("push"), in place of the view shown ("replace"), or nothing
@@ -232,7 +242,8 @@ let waiting: (() => void)[] = [];
     With `settle`, `then` waits for the overlays gone over to finish closing
     (whenClosed). */
 function goBackBy(count: number, then: () => void, { settle = false } = {}) {
-	if (count <= 0) return then();
+	// Never further than the browser can go: no popstate would come.
+	if (count <= 0 || count > entriesBehind()) return then();
 	isMoving = true;
 	const land = () => {
 		isMoving = false;
@@ -245,6 +256,15 @@ function goBackBy(count: number, then: () => void, { settle = false } = {}) {
 		once: true,
 	});
 	history.go(-count);
+}
+
+/** How many entries the browser keeps behind the current one; without the
+    Navigation API, the app's page is taken to be the newest entry, as it is
+    unless Back was pressed. */
+function entriesBehind(): number {
+	const index =
+		typeof navigation === "undefined" ? null : navigation.currentEntry?.index;
+	return index ?? history.length - 1;
 }
 
 // Long enough for the drawer's 180 ms exit, short enough for an overlay
@@ -334,11 +354,15 @@ export function openView(
 	if (pastOverlays(() => openView(route, options), { settle: true })) return;
 	const url = routeUrl(route);
 	const key = viewKey(url);
-	const { back, again, open } = viewMove(here(), key, options);
+	const { back, again, open } = viewMove(
+		kept(here(), entriesBehind()),
+		key,
+		options,
+	);
 	goBackBy(
 		back,
 		() => {
-			let place = here();
+			let place = kept(here(), entriesBehind());
 			const push = (mark: ViewMark, to: string) => {
 				const n = place.n + 1;
 				const views = [...place.views, { ...mark, n }];

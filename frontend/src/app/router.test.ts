@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import {
+	kept,
 	parseRoute,
 	placeOf,
 	type Route,
@@ -226,6 +227,21 @@ describe("placeOf", () => {
 	});
 });
 
+describe("kept", () => {
+	test("keeps the views whose entries the browser still has", () => {
+		const views = [
+			{ url: "/", n: 0 },
+			{ url: "/source/1", n: 10 },
+			{ url: "/starred", n: 55 },
+		];
+		expect(kept({ n: 60, views }, 49)).toEqual({
+			n: 60,
+			views: views.slice(2),
+		});
+		expect(kept({ n: 60, views }, 60)).toEqual({ n: 60, views });
+	});
+});
+
 describe("viewMove", () => {
 	const place = (n: number, ...urls: string[]) => ({
 		n,
@@ -273,6 +289,30 @@ describe("viewMove", () => {
 		// The view shown, with an article open: back to its list.
 		expect(viewMove(place(2, "/", "/source/1"), "/source/1")).toEqual({
 			back: 1,
+			...stay,
+			open: null,
+		});
+	});
+
+	test("a view the browser no longer keeps is pushed as a new one", () => {
+		// Browsers keep 50 entries, dropping the oldest: going back to one of
+		// those would never land.
+		const deep = {
+			n: 60,
+			views: [
+				{ url: "/", n: 0 },
+				{ url: "/starred", n: 1 },
+			],
+		};
+		expect(viewMove(kept(deep, 49), "/")).toEqual({
+			back: 0,
+			...stay,
+			open: "push",
+		});
+		// The view under /source/1 is gone: /source/1 is now the first view.
+		const shown = place(3, "/", "/source/1", "/topic/7", "/starred");
+		expect(viewMove(kept(shown, 2), "/source/1")).toEqual({
+			back: 2,
 			...stay,
 			open: null,
 		});
