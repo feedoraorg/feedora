@@ -80,6 +80,23 @@
 	cursor: pointer;
 }
 
+/* A trend's name under "Trending", the list it goes back to. */
+.titleStack {
+	display: flex;
+	flex-direction: column;
+	min-inline-size: 0;
+
+	& > .title {
+		font-size: var(--text-lg);
+	}
+}
+
+.parentName {
+	color: var(--color-text-muted);
+	font-size: var(--text-xs);
+	line-height: var(--leading-tight);
+}
+
 .controls {
 	display: flex;
 	align-items: center;

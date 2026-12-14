@@ -1,8 +1,3 @@
-/* As wide as a settings section, and as close to the header. */
-.body {
-	max-inline-size: var(--page-width);
-}
-
 /* In its first 24 hours, as System's badges. */
 .new {
 	flex: none;

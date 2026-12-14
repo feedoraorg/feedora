@@ -43,7 +43,7 @@ import { Bar } from "../ui/Bar";
 import { PlainButton } from "../ui/Button";
 import { Drawer } from "../ui/Drawer";
 import { IconButton } from "../ui/IconButton";
-import { PanelLeftIcon } from "../ui/icons/icons";
+import { ArrowLeftIcon, PanelLeftIcon } from "../ui/icons/icons";
 import { SearchField } from "../ui/SearchField";
 import { SkipLink } from "../ui/SkipLink";
 import { filterKey } from "./boot";
@@ -51,6 +51,7 @@ import { useFocusMode } from "./focusMode";
 import { useListLayout } from "./listLayout";
 import {
 	type ListRoute,
+	openView,
 	type Route,
 	routeUrl,
 	useBackWhileOpen,
@@ -141,14 +142,7 @@ const SearchPane = lazy(() =>
 const TrendingPage = lazy(() =>
 	import("../features/trends/TrendingPage").then(
 		(module) => ({ default: module.TrendingPage }),
-		() => ({
-			default: ({ header }: { header: PageHeader }) => (
-				<>
-					{header()}
-					<LoadFailed />
-				</>
-			),
-		}),
+		() => ({ default: PaneLoadFailed }),
 	),
 );
 
@@ -296,13 +290,43 @@ function Panes({ route }: { route: Route }) {
 
 	// A list's title scrolls it back to the top (product §5).
 	const isList =
-		!welcome && ("itemId" in paneRoute || paneRoute.view === "digests");
-	// `back`, on a phone, replaces the sidebar button.
+		!welcome &&
+		("itemId" in paneRoute ||
+			paneRoute.view === "digests" ||
+			paneRoute.view === "trending");
+	const title = (text: string) => (
+		<h1 className={styles.title} dir="auto" tabIndex={-1}>
+			{isList ? (
+				// As the reader's bar title, for a pointer: Home does it from the keys.
+				<PlainButton
+					className={styles.titleButton}
+					excludeFromTabOrder
+					onPress={(event) =>
+						scrollToTop(event.target.closest(`.${styles.list}`))
+					}
+				>
+					{text}
+				</PlainButton>
+			) : (
+				text
+			)}
+		</h1>
+	);
+	// A trend's list goes back to Trending, at every width (product §5).
+	const parent = paneRoute.view === "trend" && (
+		<IconButton
+			label={t("trending.back")}
+			icon={<ArrowLeftIcon />}
+			onPress={() => openView({ view: "trending" })}
+		/>
+	);
+	// `back`, on a phone, replaces the sidebar button; so does `parent`,
+	// which comes after it on a wider screen.
 	const header = (controls?: ReactNode, back?: ReactNode) => (
 		<Bar
 			ref={sidebar.headerRef}
 			className={styles.header}
-			data-back={back ? "" : undefined}
+			data-back={back || parent ? "" : undefined}
 		>
 			{back && <span className={styles.back}>{back}</span>}
 			<span className={styles.sidebarButton}>
@@ -313,25 +337,15 @@ function Panes({ route }: { route: Route }) {
 					onPress={sidebar.toggle}
 				/>
 			</span>
+			{parent}
 			{/* A source's name is known once the sources load. */}
-			{name && (
-				<h1 className={styles.title} dir="auto" tabIndex={-1}>
-					{isList ? (
-						// As the reader's bar title, for a pointer: Home does it from the keys.
-						<PlainButton
-							className={styles.titleButton}
-							excludeFromTabOrder
-							onPress={(event) =>
-								scrollToTop(event.target.closest(`.${styles.list}`))
-							}
-						>
-							{name}
-						</PlainButton>
-					) : (
-						name
-					)}
-				</h1>
+			{parent && name && (
+				<span className={styles.titleStack}>
+					<span className={styles.parentName}>{t("view.trending")}</span>
+					{title(name)}
+				</span>
 			)}
+			{!parent && name && title(name)}
 			{controls && <div className={styles.controls}>{controls}</div>}
 		</Bar>
 	);
@@ -463,10 +477,22 @@ function Panes({ route }: { route: Route }) {
 			</main>
 		);
 	} else if (route.view === "trending") {
+		// A list like the others (product §5, Layout), with no reader: its
+		// trends open their own lists.
 		content = (
-			<main className={styles.page}>
-				<Suspense fallback={header()}>
-					<TrendingPage header={header} />
+			<main className={styles.panes} data-reader="closed" data-layout="list">
+				<Suspense
+					fallback={
+						<section className={styles.list} aria-label={t("view.trending")}>
+							{header()}
+						</section>
+					}
+				>
+					<TrendingPage
+						header={header}
+						backToTop={<BackToTop />}
+						className={styles.list}
+					/>
 				</Suspense>
 			</main>
 		);

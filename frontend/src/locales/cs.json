@@ -450,6 +450,7 @@
 	"view.starred": "Oblíbené",
 	"view.today": "Dnes",
 	"view.trending": "Trendy",
+	"trending.back": "Zpět na Trendy",
 	"trending.empty": "Ve vašich zdrojích teď nic netrenduje.",
 	"trending.notReady": "Trendy potřebují místní model AI (stránka Systém).",
 	"trending.new": "Nové",

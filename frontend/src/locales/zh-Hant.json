@@ -410,6 +410,7 @@
 	"view.starred": "收藏",
 	"view.today": "今天",
 	"view.trending": "熱門",
+	"trending.back": "返回熱門",
 	"trending.empty": "你的來源中目前沒有熱門話題。",
 	"trending.notReady": "熱門需要本機 AI 模型（系統頁面）。",
 	"trending.new": "新",

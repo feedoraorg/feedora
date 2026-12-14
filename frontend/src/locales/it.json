@@ -430,6 +430,7 @@
 	"view.starred": "Preferiti",
 	"view.today": "Oggi",
 	"view.trending": "Tendenze",
+	"trending.back": "Torna a Tendenze",
 	"trending.empty": "Al momento nelle tue fonti non c’è nessuna tendenza.",
 	"trending.notReady": "Le tendenze richiedono il modello di IA locale (pagina Sistema).",
 	"trending.new": "Nuovo",

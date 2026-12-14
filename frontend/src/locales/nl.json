@@ -430,6 +430,7 @@
 	"view.starred": "Favorieten",
 	"view.today": "Vandaag",
 	"view.trending": "Trends",
+	"trending.back": "Terug naar Trends",
 	"trending.empty": "Er is nu niets trending in je bronnen.",
 	"trending.notReady": "Trends hebben het lokale AI-model nodig (pagina Systeem).",
 	"trending.new": "Nieuw",

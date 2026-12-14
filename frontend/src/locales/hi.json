@@ -430,6 +430,7 @@
 	"view.starred": "पसंदीदा",
 	"view.today": "आज",
 	"view.trending": "ट्रेंडिंग",
+	"trending.back": "ट्रेंडिंग पर वापस जाएँ",
 	"trending.empty": "अभी आपके स्रोतों में कुछ भी ट्रेंड नहीं कर रहा।",
 	"trending.notReady": "ट्रेंडिंग के लिए लोकल AI मॉडल चाहिए (सिस्टम पेज)।",
 	"trending.new": "नया",

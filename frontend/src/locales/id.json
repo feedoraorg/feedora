@@ -410,6 +410,7 @@
 	"view.starred": "Favorit",
 	"view.today": "Hari ini",
 	"view.trending": "Trending",
+	"trending.back": "Kembali ke Trending",
 	"trending.empty": "Saat ini tidak ada yang sedang tren di sumber Anda.",
 	"trending.notReady": "Trending memerlukan model AI lokal (halaman Sistem).",
 	"trending.new": "Baru",

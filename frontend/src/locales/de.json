@@ -430,6 +430,7 @@
 	"view.starred": "Favoriten",
 	"view.today": "Heute",
 	"view.trending": "Trends",
+	"trending.back": "Zurück zu Trends",
 	"trending.empty": "Gerade ist in Ihren Quellen nichts im Trend.",
 	"trending.notReady": "Trends brauchen das lokale KI-Modell (Seite System).",
 	"trending.new": "Neu",

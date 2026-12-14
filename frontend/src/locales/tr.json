@@ -430,6 +430,7 @@
 	"view.starred": "Favoriler",
 	"view.today": "Bugün",
 	"view.trending": "Gündem",
+	"trending.back": "Gündem’e dön",
 	"trending.empty": "Kaynaklarınızda şu anda gündemde olan bir şey yok.",
 	"trending.notReady": "Gündem için yerel yapay zekâ modeli gerekir (Sistem sayfası).",
 	"trending.new": "Yeni",

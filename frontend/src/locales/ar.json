@@ -510,6 +510,7 @@
 	"view.starred": "المفضلة",
 	"view.today": "اليوم",
 	"view.trending": "الرائج",
+	"trending.back": "العودة إلى الرائج",
 	"trending.empty": "لا شيء رائج في مصادرك الآن.",
 	"trending.notReady": "يحتاج الرائج إلى نموذج الذكاء الاصطناعي المحلي (صفحة النظام).",
 	"trending.new": "جديد",

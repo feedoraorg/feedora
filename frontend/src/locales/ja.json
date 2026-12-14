@@ -410,6 +410,7 @@
 	"view.starred": "お気に入り",
 	"view.today": "今日",
 	"view.trending": "トレンド",
+	"trending.back": "トレンドに戻る",
 	"trending.empty": "いまソースでトレンドになっている話題はありません。",
 	"trending.notReady": "トレンドにはローカル AI モデルが必要です（システム ページ）。",
 	"trending.new": "新着",

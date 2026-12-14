@@ -125,9 +125,47 @@ test("Trending lists the trends, each opening its articles", async ({
 	await expect(page.getByRole("radio", { name: "Unread" })).toBeChecked();
 	await expect(page.getByText("This trend has ended.")).toHaveCount(0);
 	await expectAccessibleInBothSchemes(page, { screenshot: "trend" });
-	// Back returns to Trending.
+	// Back returns to Trending, the browser's or the header's, which is the
+	// first button on a phone, in place of the sidebar's.
 	await page.goBack();
 	await expect(page).toHaveURL(/\/trending$/);
+	await rows.first().getByRole("link").click();
+	await expect(page).toHaveURL(/\/trending\/4$/);
+	const header = page.locator("main header");
+	const back = page.getByRole("button", { name: "Back to Trending" });
+	if (isMobile) {
+		await expect(
+			page.getByRole("button", { name: "Show sidebar" }),
+		).toBeHidden();
+	}
+	await expect(header.getByText("Trending", { exact: true })).toBeVisible();
+	await back.click();
+	await expect(page).toHaveURL(/\/trending$/);
+	// Not a step to go back over: Back leaves Trending.
+	await page.goBack();
+	await expect(page).toHaveURL("/");
+});
+
+test("Trending is a list: its rows as wide as a list's, and j, k and o", async ({
+	page,
+	isMobile,
+}) => {
+	test.skip(isMobile, "keys and widths on a wide screen");
+	await page.setViewportSize({ width: 1600, height: 800 });
+	await serve(page, TRENDS);
+	await page.goto("/trending");
+	const rows = page.getByRole("region", { name: "Trending" }).getByRole("link");
+	await expect(rows).toHaveCount(2);
+	// Capped at 64rem, as a list with nothing open.
+	expect((await rows.first().boundingBox())?.width).toBe(1024);
+	await page.keyboard.press("j");
+	await expect(rows.first()).toBeFocused();
+	await page.keyboard.press("j");
+	await expect(rows.nth(1)).toBeFocused();
+	await page.keyboard.press("k");
+	await expect(rows.first()).toBeFocused();
+	await page.keyboard.press("o");
+	await expect(page).toHaveURL(/\/trending\/4$/);
 });
 
 test("an ended trend's list says so", async ({ page }) => {

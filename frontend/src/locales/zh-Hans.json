@@ -410,6 +410,7 @@
 	"view.starred": "收藏",
 	"view.today": "今天",
 	"view.trending": "热门",
+	"trending.back": "返回热门",
 	"trending.empty": "你的来源中目前没有热门话题。",
 	"trending.notReady": "热门需要本地 AI 模型（系统页面）。",
 	"trending.new": "新",

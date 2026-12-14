@@ -430,6 +430,7 @@
 	"view.starred": "Favoris",
 	"view.today": "Aujourd’hui",
 	"view.trending": "Tendances",
+	"trending.back": "Retour aux Tendances",
 	"trending.empty": "Rien ne fait tendance dans vos sources en ce moment.",
 	"trending.notReady": "Les tendances ont besoin du modèle d’IA local (page Système).",
 	"trending.new": "Nouveau",

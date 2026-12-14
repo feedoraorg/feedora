@@ -430,6 +430,7 @@
 	"view.starred": "Favoriter",
 	"view.today": "Idag",
 	"view.trending": "Trender",
+	"trending.back": "Tillbaka till Trender",
 	"trending.empty": "Inget trendar i dina källor just nu.",
 	"trending.notReady": "Trender behöver den lokala AI-modellen (sidan System).",
 	"trending.new": "Ny",

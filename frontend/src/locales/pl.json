@@ -470,6 +470,7 @@
 	"view.starred": "Ulubione",
 	"view.today": "Dzisiaj",
 	"view.trending": "Na czasie",
+	"trending.back": "Wróć do sekcji Na czasie",
 	"trending.empty": "W Twoich źródłach nic teraz nie jest na czasie.",
 	"trending.notReady": "Na czasie wymaga lokalnego modelu AI (strona System).",
 	"trending.new": "Nowe",

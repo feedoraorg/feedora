@@ -430,6 +430,7 @@
 	"view.starred": "Starred",
 	"view.today": "Today",
 	"view.trending": "Trending",
+	"trending.back": "Back to Trending",
 	"trending.empty": "Nothing is trending across your sources right now.",
 	"trending.notReady": "Trending needs the local AI model (System page).",
 	"trending.new": "New",
