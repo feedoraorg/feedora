@@ -613,3 +613,35 @@ def test_the_summary_shows_what_its_own_call_used(app, run, asgi_get):
 
     # The latest call, which wrote the stored summary, not the first.
     assert run(body) == 520
+
+
+def test_the_size_is_what_summarize_would_send_without_a_call(app, run, asgi_get):
+    sent = []
+
+    async def body(db, headers):
+        item = set_up(app, answering(seen=sent), price_in=0.5, max_tokens=200_000)
+        set_text(db, item, "Mot " * 20_000)
+        size = await asgi_get(app, f"/api/items/{item}/summary/size", headers)
+        set_text(db, item, "Mot " * 50_000)
+        asked = await summarize(app, headers, item)
+        return json.loads(size.body), asked
+
+    size, asked = run(body)
+    # The prompt alone, at the input price, as the confirmation counts it.
+    assert 20_000 < size["tokens"] < 30_000
+    assert size["cost"] == size["tokens"] * 0.5 / 1e6
+    [(event, bigger)] = asked[1]
+    assert event == "confirm" and bigger["tokens"] > size["tokens"]
+    assert sent == []
+
+
+def test_the_size_says_what_summarize_would_lack(app, run, asgi_get):
+    async def body(db, headers):
+        item = add_item(db, add_source(db), 1)
+        none = await asgi_get(app, f"/api/items/{item}/summary/size", headers)
+        missing = await asgi_get(app, "/api/items/999/summary/size", headers)
+        return none, missing
+
+    none, missing = run(body)
+    assert (none.status, json.loads(none.body)["code"]) == (409, "ai_not_configured")
+    assert (missing.status, json.loads(missing.body)["code"]) == (404, "not_found")

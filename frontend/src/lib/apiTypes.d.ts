@@ -2087,6 +2087,16 @@ export interface paths {
 			response: unknown;
 		};
 	};
+	"/api/items/{item_id}/summary/size": {
+		get: {
+			path: {
+				item_id: number;
+			};
+			query: never;
+			body: never;
+			response: Confirm;
+		};
+	};
 	"/api/items/{item_id}/translation/runs": {
 		get: {
 			path: {

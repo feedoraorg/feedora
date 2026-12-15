@@ -29,6 +29,7 @@ from feedora.ai.calls import call, mark_ai_action
 from feedora.ai.client import Client, ProviderError, Target, Usage
 from feedora.ai.language import output_language
 from feedora.ai.models import ModelSetting, read_target
+from feedora.ai.secrets import Secrets
 from feedora.ai.tasks import (
     DISCUSSION_SUMMARY,
     SUMMARY,
@@ -135,6 +136,51 @@ async def summarize(
 ) -> EventStream:
     state = request.app.state
     db = state.db.writer
+    p = _prompt(db, state.secrets, session, item_id)
+    size = sized(p.setting, p.prompt.tokens)
+    if not (asked and asked.confirmed) and asks(size):
+        return EventStream(ask(size))
+    if mark_ai_action(db, session.user_id, item_id):
+        request.app.state.retrain.soon(session.user_id)
+    written = Written(
+        kind="article",
+        task=SUMMARY,
+        item_id=item_id,
+        language=p.language,
+        detail=p.detail,
+        prompt=p.prompt,
+        prompt_hash=prompts.prompt_hash(SUMMARY.template, p.setting.extra_instructions),
+        text_hash=p.text_hash,
+    )
+    return EventStream(stream_summary(state.ai_client, db, p.target, written))
+
+
+@router.get("/items/{item_id}/summary/size")
+async def summary_size(
+    item_id: Annotated[int, Path(ge=1, le=MAX_ID)],
+    request: Request,
+    session: Annotated[Session, Depends(require_session)],
+) -> Confirm:
+    """What Summarize would send now, shown before it: no model is called."""
+    state = request.app.state
+    p = _prompt(state.db.reader, state.secrets, session, item_id)
+    return sized(p.setting, p.prompt.tokens)
+
+
+@dataclass(frozen=True)
+class _ArticlePrompt:
+    target: Target
+    setting: ModelSetting
+    language: Language
+    detail: Detail
+    prompt: Prompt
+    text_hash: str | None
+
+
+def _prompt(
+    db: sqlite3.Connection, secrets: Secrets, session: Session, item_id: int
+) -> _ArticlePrompt:
+    """The summary prompt of article `item_id`, as it would be sent now."""
     row = db.execute(
         "SELECT i.title, t.content_md_z, i.text_hash"
         " FROM items i LEFT JOIN item_texts t ON t.item_id = i.id WHERE i.id = ?",
@@ -143,7 +189,7 @@ async def summarize(
     if row is None:
         raise Problem(404, "not_found", "This article doesn't exist.")
     title, text_z, text_hash = row
-    target, setting = read_target(db, state.secrets, SUMMARY.model)
+    target, setting = read_target(db, secrets, SUMMARY.model)
     language = output_language(db, session.user_id)
     detail = summary_detail(db)
     # Too long for the limit: LimitTooSmall, a 409.
@@ -155,22 +201,7 @@ async def summarize(
         extra_instructions=setting.extra_instructions,
         max_input_tokens=setting.max_input_tokens,
     )
-    size = sized(setting, prompt.tokens)
-    if not (asked and asked.confirmed) and asks(size):
-        return EventStream(ask(size))
-    if mark_ai_action(db, session.user_id, item_id):
-        request.app.state.retrain.soon(session.user_id)
-    written = Written(
-        kind="article",
-        task=SUMMARY,
-        item_id=item_id,
-        language=language,
-        detail=detail,
-        prompt=prompt,
-        prompt_hash=prompts.prompt_hash(SUMMARY.template, setting.extra_instructions),
-        text_hash=text_hash,
-    )
-    return EventStream(stream_summary(state.ai_client, db, target, written))
+    return _ArticlePrompt(target, setting, language, detail, prompt, text_hash)
 
 
 def sized(setting: ModelSetting, tokens_in: int) -> Confirm:
