@@ -545,14 +545,18 @@ test("below 1200 px the sidebar is a drawer that closes on navigation", async ({
 	await expect(drawer).toBeHidden();
 });
 
-test("list and reader share the width from 768 px, one shows at a time below", async ({
+test("list and reader share the width with room for both, one shows at a time below", async ({
 	page,
 }) => {
 	const list = page.getByRole("region", { name: "Articles" });
 	const reader = page.getByRole("region", { name: "Article", exact: true });
-	await page.setViewportSize({ width: WIDTHS.tablet, height: 800 });
+	await page.setViewportSize({ width: WIDTHS.desktop, height: 800 });
 	await open(page, "/item/5");
 	await expect(list).toBeVisible();
+	await expect(reader).toBeVisible();
+
+	await page.setViewportSize({ width: WIDTHS.tablet, height: 800 });
+	await expect(list).toBeHidden();
 	await expect(reader).toBeVisible();
 
 	await page.setViewportSize({ width: WIDTHS.phone, height: 800 });

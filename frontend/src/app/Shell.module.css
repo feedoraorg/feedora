@@ -1,7 +1,7 @@
 /* Pane layout (product §5): the sidebar from 1200 px (a drawer below), then
-   the content area: the list, and the reader beside it (Side by side) or in
-   its place (Single pane, and a phone, below 768 px) once something is open.
-   The breakpoint of 1200 px is also in useSidebar.ts. */
+   the content area: the list, and the reader beside it where the area has
+   the room, or in its place, once something is open. The breakpoint of
+   1200 px is also in useSidebar.ts. */
 
 /* The page draws behind a phone's status and navigation bars (index.html):
    the panes end clear of them, and the padding shows the page's background. */
@@ -126,98 +126,143 @@
 	display: contents;
 }
 
-.panes {
+/* The content area of the list views (`.panes` inside) is the container
+   whose width decides the layout, so that hiding the sidebar can make room
+   for the reader beside the list. Pick articles… is a page instead, its
+   panes element `.contents`, so that its content lays out as a page's. */
+.area {
 	display: grid;
-	grid-template-columns: minmax(var(--list-min), 1fr) minmax(0, 2fr);
+	grid-template-rows: minmax(0, 1fr);
 	min-block-size: 0;
+	container: panes / inline-size;
 }
 
-.list {
-	border-inline-end: 1px solid var(--color-border);
+.contents {
+	display: contents;
 }
 
+/* One pane, below the room for both (and on a phone): the list or the open
+   item, one at a time; the rows capped at a readable width from the start,
+   as beside a reader. With an item open, the list stays laid out at its
+   width, out of sight and reach, so that Back finds it scrolled where it
+   was. While the reader closes there is nothing to slide: it goes at once. */
 .reader {
-	/* The article's text grows with the pane (Reader.module.css). */
-	container-type: inline-size;
 	/* Pulling past its top changes article (pull.ts), never reloads. */
 	overscroll-behavior-y: contain;
 }
 
-/* Side by side, from 768 px: with nothing open, the list takes the whole
-   area, its rows capped at the start as in Single pane, and there is no
-   reader pane. Opening an item narrows the list to its column as the reader
-   grows beside it: the same tracks either way, so that the change slides (at
-   once with reduced motion, where the duration is 0) and the rows' start
-   stays put; only their end moves. */
-@media (width >= 768px) {
+.panes {
+	position: relative;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	min-block-size: 0;
+}
+
+.panes > .list {
+	padding-inline-end: max(0px, 100% - 64rem);
+}
+
+.panes:is([data-reader="closed"], [data-reader="closing"]) > .reader {
+	display: none;
+}
+
+.panes:is([data-reader="open"], [data-reader="opening"]) > .list {
+	position: absolute;
+	inset: 0;
+	visibility: hidden;
+}
+
+/* What the reader shows (ReaderPane, an open digest) is in a frame, the size
+   container its text grows with (Reader.module.css). */
+.frame {
+	container-type: inline-size;
+}
+
+/* Side by side, from the list's 380 px and a 40rem reader (63.75rem, as
+   --list-min + 40rem: a container query can't read a property). With
+   nothing open, the list takes the whole area and there is no reader pane.
+   Opening an item narrows the list to its column as the reader grows
+   beside it, and closing reverses it, the closed item kept in the reader
+   until the end (readerPhase.ts): the same tracks either way, so that the
+   change slides (at once with reduced motion, where the duration is 0) and
+   the rows' start stays put. While it slides, the frame keeps the width it
+   has open and the pane clips it, so that the text never re-wraps. */
+@container panes (width >= 63.75rem) {
 	.panes {
+		grid-template-columns: minmax(var(--list-min), 1fr) minmax(0, 2fr);
 		transition: grid-template-columns var(--duration-slide) ease-out;
 	}
 
 	.panes > .list {
+		padding-inline-end: 0;
+		border-inline-end: 1px solid var(--color-border);
 		transition: padding-inline-end var(--duration-slide) ease-out;
 	}
 
-	.panes[data-reader="closed"] {
+	.panes:is([data-reader="open"], [data-reader="opening"]) > .list {
+		position: static;
+		visibility: visible;
+	}
+
+	.panes:is([data-reader="opening"], [data-reader="closing"]) > .reader {
+		/* Still scrolls, as an article opened at a highlight does. */
+		overflow-x: hidden;
+		box-shadow: -8px 0 16px -12px rgb(0 0 0 / 0.25);
+
+		/* The width it has open: its column, less the pane's scrollbar where
+		   the system draws one (--scrollbar, readerPhase.ts). */
+		& > .frame {
+			inline-size: calc(
+				min(100cqi * 2 / 3, 100cqi - var(--list-min)) -
+				var(--scrollbar, 0px)
+			);
+		}
+	}
+
+	.panes[data-reader="closing"] > .reader {
+		display: block;
+	}
+
+	.panes:is([data-reader="closed"], [data-reader="closing"]) {
 		grid-template-columns: minmax(var(--list-min), 1fr) minmax(0, 0fr);
 
 		& > .list {
 			padding-inline-end: max(0px, 100% - 64rem);
 			border-inline-end: none;
 		}
+	}
 
-		& > .reader {
+	.panes[data-reader="closed"] > .reader {
+		visibility: hidden;
+	}
+
+	/* Focus (focusMode.ts): the reader alone. The list stays laid out, out
+	   of sight and reach, so that it keeps its scroll position. */
+	.panes[data-focus] {
+		grid-template-columns: 0 minmax(0, 1fr);
+
+		& > .list {
 			visibility: hidden;
+			border-inline-end: none;
+		}
+
+		& > .reader > .frame {
+			inline-size: auto;
 		}
 	}
 }
 
-/* Focus (focusMode.ts): the reader alone. The list stays laid out, out of
-   sight and reach, so that it keeps its scroll position. */
-.panes[data-focus] {
-	grid-template-columns: 0 minmax(0, 1fr);
-}
-
-.panes[data-focus] > .list {
-	visibility: hidden;
-	border-inline-end: none;
-}
-
-/* Single pane (listLayout.ts): the list or the open article, one at a time,
-   from 768 px; the rows are capped at a readable width, at the start as in
-   Side by side, so that both layouts show a list alike. With an article
-   open, the list stays laid out at its width, out of sight and reach, so
-   that Back finds it scrolled where it was. */
-.panes[data-layout="list"] {
-	position: relative;
-	grid-template-columns: minmax(0, 1fr);
-
-	& > .list {
-		padding-inline-end: max(0px, 100% - 64rem);
-		border-inline-end: none;
-	}
-}
-
-.panes[data-layout="list"][data-reader="closed"] > .reader {
-	display: none;
-}
-
-.panes[data-layout="list"][data-reader="open"] > .list {
-	position: absolute;
-	inset: 0;
-	visibility: hidden;
-}
-
 /* On a phone the open reader fills the screen, so Chrome scrolls it as the
    page itself and reads overscroll-behavior from the document. */
-:root:has(.panes[data-reader="open"]) {
+:root:has(.panes:is([data-reader="open"], [data-reader="opening"])) {
 	overscroll-behavior-y: contain;
 }
 
 /* A page's content is centered in the window beside the sidebar, as the
    reader's article (a list's rows start at the start); each page caps its
    own width (--page-width for most), not counting this padding. */
-.page > :not(.header) {
+.page > :not(.header, .contents),
+.page > .contents > :not(.header) {
 	box-sizing: content-box;
 	margin-inline: auto;
 	padding: var(--space-4) var(--space-8);
@@ -230,15 +275,8 @@
 }
 
 @media (width < 768px) {
-	.panes {
-		grid-template-columns: minmax(0, 1fr);
-	}
-
-	.list {
-		border-inline-end: none;
-	}
-
-	.page > :not(.header) {
+	.page > :not(.header, .contents),
+	.page > .contents > :not(.header) {
 		padding: var(--space-4);
 	}
 
@@ -250,8 +288,8 @@
 		display: none;
 	}
 
-	.panes[data-reader="open"] .list,
-	.panes[data-reader="closed"] .reader {
+	.panes:is([data-reader="open"], [data-reader="opening"]) .list,
+	.panes:is([data-reader="closed"], [data-reader="closing"]) .reader {
 		display: none;
 	}
 }

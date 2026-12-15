@@ -15,6 +15,7 @@ import {
 } from "react";
 import { useLocale } from "react-aria-components";
 import type { FocusMode } from "../../app/focusMode";
+import { type ReaderPhase, useKept } from "../../app/readerPhase";
 import { type ListRoute, routeUrl, useBackClosable } from "../../app/router";
 import { api, retryServerErrors } from "../../lib/api";
 import type { ArticleTranslation, Item } from "../../lib/apiTypes";
@@ -23,7 +24,7 @@ import { listOf, t } from "../../lib/i18n";
 import { whenIdle } from "../../lib/idle";
 import { useMediaQuery } from "../../lib/media";
 import { sendReadingTime, startReadingTimer } from "../../lib/readingTimer";
-import { useShortcut } from "../../lib/shortcuts";
+import { ShortcutsOff, useShortcut } from "../../lib/shortcuts";
 import { articleTime, formatDate, readingMinutes } from "../../lib/time";
 import { BackToTop } from "../../ui/BackToTop";
 import { Bar } from "../../ui/Bar";
@@ -110,7 +111,11 @@ export type ReaderPaneProps = {
 	timeZone: string;
 	/** Focus, where it applies: the toolbar's button toggles it. */
 	focus: FocusMode | null;
+	/** Closing, it keeps showing the article it had, out of reach. */
+	phase: ReaderPhase;
 	className?: string;
+	/** The frame around what it shows (Shell.module.css). */
+	frameClassName?: string;
 };
 
 /** The reader pane: the open article, or a hint to pick one. */
@@ -118,9 +123,13 @@ export function ReaderPane({
 	route,
 	timeZone,
 	focus,
+	phase,
 	className,
+	frameClassName,
 }: ReaderPaneProps) {
-	const { itemId } = route;
+	const shown = useKept(route.itemId === null ? null : route, phase, routeUrl);
+	const itemId = shown?.itemId ?? null;
+	const isClosing = phase === "closing";
 	// The list's selection paints first; the article renders after it, as a
 	// transition, so that a long article doesn't delay the click's feedback.
 	const shownId = useDeferredValue(itemId);
@@ -150,19 +159,23 @@ export function ReaderPane({
 			data-pane="reader"
 		>
 			<p ref={status} role="status" className={styles.announce} />
-			<Fragment key={shownId ?? "none"}>
-				{/* With nothing open, the pane doesn't show (Shell.module.css). */}
-				{shownId === null ? null : (
-					<Article
-						route={{ ...route, itemId: shownId }}
-						id={shownId}
-						timeZone={timeZone}
-						pane={pane}
-						announce={announce}
-						focus={focus}
-					/>
-				)}
-			</Fragment>
+			<ShortcutsOff value={isClosing}>
+				<div className={frameClassName} inert={isClosing}>
+					<Fragment key={shownId ?? "none"}>
+						{/* With nothing open, the pane doesn't show (Shell.module.css). */}
+						{shownId === null ? null : (
+							<Article
+								route={{ ...(shown ?? route), itemId: shownId }}
+								id={shownId}
+								timeZone={timeZone}
+								pane={pane}
+								announce={announce}
+								focus={focus}
+							/>
+						)}
+					</Fragment>
+				</div>
+			</ShortcutsOff>
 			<BackToTop />
 		</section>
 	);

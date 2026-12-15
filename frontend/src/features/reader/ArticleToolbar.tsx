@@ -9,12 +9,11 @@ import {
 } from "react";
 import type { Key } from "react-aria-components";
 import type { FocusMode } from "../../app/focusMode";
-import { useEscape, useListLayout } from "../../app/listLayout";
 import { goBack, type ListRoute, navigate } from "../../app/router";
 import { viewName } from "../../app/title";
 import type { Item, StateChange } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
-import { useShortcut } from "../../lib/shortcuts";
+import { useEscape, useShortcut } from "../../lib/shortcuts";
 import { Bar } from "../../ui/Bar";
 import { IconButton, IconLink, IconToggle } from "../../ui/IconButton";
 import {
@@ -44,6 +43,7 @@ import { useSources } from "../sources/useSources";
 import { useStatus } from "../status/useStatus";
 import { useTopics } from "../topics/topics";
 import { BarMiddle, FocusButton, UnreadLeft } from "./BarMiddle";
+import { CloseButton } from "./CloseButton";
 import { copyText } from "./clipboard";
 import { copyMarkdown } from "./copyMarkdown";
 import type { PullTarget } from "./pull";
@@ -82,8 +82,9 @@ export type TranslationMenu = {
 };
 
 /** The open article's actions on a wide screen: one bar at the top, laid
-    out as the list's header: Focus first where the sidebar button is (Back
-    before it in Single pane), the title area, then the actions and ⋯ last.
+    out as the list's header: Close (or Back where the reader shows alone)
+    where the sidebar button is, Focus, the title area, then the actions and
+    ⋯ last.
     On a narrow pane, Summarize, Chat, Listen and Open original move into ⋯
     rather than shrink. */
 export function ArticleToolbar({
@@ -108,20 +109,12 @@ export function ArticleToolbar({
 	const bar = useRef<HTMLElement>(null);
 	const isNarrow = useNarrow(bar);
 	const actions = { onSummarize, onChat, onListen };
-	// Single pane: the article took the list's place, as on a phone.
-	const isListLayout = useListLayout();
 	const back = useCallback(() => goBack({ ...route, itemId: null }), [route]);
 	// Esc closes the reader at every width, after Focus (product §5, Layout).
 	useEscape(focus?.isFocused ? null : back);
 	return (
 		<Bar ref={bar} label={t("reader.toolbar")} className={styles.paneToolbar}>
-			{isListLayout && (
-				<IconButton
-					label={t("reader.back")}
-					icon={<ArrowLeftIcon />}
-					onPress={back}
-				/>
-			)}
+			<CloseButton onClose={back} />
 			{focus && <FocusButton focus={focus} />}
 			<StepButton step="previous" steps={steps} />
 			<StepButton step="next" steps={steps} />

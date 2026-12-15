@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { createContext, useContext, useEffect, useRef } from "react";
 import { type MessageKey, t } from "./i18n";
 import { isShortcutPress } from "./keys";
 
@@ -115,6 +115,10 @@ export function shortcutGroups(): [ShortcutGroup, ShortcutId[]][] {
 	return [...groups];
 }
 
+/** True around what still shows but no longer answers keys, such as the
+    article in a reader sliding shut (app/readerPhase.ts). */
+export const ShortcutsOff = createContext(false);
+
 /** Runs `run` on the shortcut's keys while it is not null. A `run` that
     returns false leaves the key press to others. */
 export function useShortcut(id: ShortcutId, run: (() => unknown) | null) {
@@ -122,7 +126,8 @@ export function useShortcut(id: ShortcutId, run: (() => unknown) | null) {
 	useEffect(() => {
 		latest.current = run;
 	});
-	const isOn = run !== null;
+	const isOff = useContext(ShortcutsOff);
+	const isOn = run !== null && !isOff;
 	useEffect(() => {
 		if (!isOn) return;
 		const onKeyDown = (event: KeyboardEvent) => {
@@ -132,4 +137,19 @@ export function useShortcut(id: ShortcutId, run: (() => unknown) | null) {
 		document.addEventListener("keydown", onKeyDown);
 		return () => document.removeEventListener("keydown", onKeyDown);
 	}, [id, isOn]);
+}
+
+/** Escape runs `close`, unless a dialog, menu or field takes it first. */
+export function useEscape(close: (() => void) | null) {
+	const isOff = useContext(ShortcutsOff);
+	useEffect(() => {
+		if (!close || isOff) return;
+		const onKeyDown = (event: KeyboardEvent) => {
+			if (event.key !== "Escape" || !isShortcutPress(event)) return;
+			event.preventDefault();
+			close();
+		};
+		document.addEventListener("keydown", onKeyDown);
+		return () => document.removeEventListener("keydown", onKeyDown);
+	}, [close, isOff]);
 }

@@ -8,8 +8,16 @@ import { useShortcut } from "../lib/shortcuts";
 const SIDE_BY_SIDE = "(width >= 768px)";
 const KEY = "feedora.focus";
 
+// The former Single pane layout's choice (product §5, Layout): a device
+// that made it reads with Focus on instead.
+const SINGLE_PANE_KEY = "feedora.listLayout";
+
 function stored(): boolean {
 	try {
+		if (localStorage.getItem(SINGLE_PANE_KEY) !== null) {
+			localStorage.removeItem(SINGLE_PANE_KEY);
+			localStorage.setItem(KEY, "1");
+		}
 		return localStorage.getItem(KEY) !== null;
 	} catch {
 		return false;

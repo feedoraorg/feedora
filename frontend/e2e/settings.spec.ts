@@ -495,14 +495,8 @@ test("List rows and Layout are kept on this device, not in the account", async (
 		await page.evaluate(() => localStorage.getItem("feedora.compact")),
 	).toBeNull();
 
-	const layout = page.getByRole("radiogroup", { name: "Layout" });
-	await expect(
-		layout.getByRole("radio", { name: "Side by side" }),
-	).toBeChecked();
-	await layout.getByRole("radio", { name: "Single pane" }).click();
-	expect(
-		await page.evaluate(() => localStorage.getItem("feedora.listLayout")),
-	).toBe("1");
+	// The layout follows the room it has: there is nothing to choose.
+	await expect(page.getByRole("radiogroup", { name: "Layout" })).toHaveCount(0);
 	expect(changes).toEqual([]);
 });
 

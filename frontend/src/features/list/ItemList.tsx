@@ -274,7 +274,7 @@ export function Rows({
 /** Back to the list (product §5): once the open article closes, the focus
     goes to the link of its row, without scrolling, unless it was moved
     somewhere still in sight meanwhile (a dialog, the sidebar). The reader
-    and, on a phone or in Single pane, the list hid it, so it fell to the
+    and, on a phone or where the reader shows alone, the list hid it, so it fell to the
     page. Returns the article just closed, whose row keeps the selected look
     until another opens. */
 function useBackToRow(
@@ -304,8 +304,8 @@ function useBackToRow(
 
 /** Side by side: an article opened from the whole-width list narrows it to
     its column, which rewraps the rows; the opened row is kept in view once
-    the columns have changed. Not where the list is hidden (Single pane, a
-    phone), whose place Back returns to. */
+    the columns have changed. Not where the list is hidden (the reader
+    alone, a phone), whose place Back returns to. */
 function useOpenedInView(
 	open: number | null,
 	rows: RefObject<HTMLOListElement | null>,
@@ -316,7 +316,7 @@ function useOpenedInView(
 		opening.current = open;
 		if (open === null || before !== null) return;
 		const row = rows.current?.querySelector(`li[data-id="${open}"]`);
-		const panes = row?.closest("main");
+		const panes = row?.closest<HTMLElement>("[data-reader]");
 		if (!row || !panes) return;
 		const keep = () => {
 			if (row.checkVisibility({ visibilityProperty: true }))

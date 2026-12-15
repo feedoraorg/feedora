@@ -2,9 +2,11 @@ import {
 	type ComponentType,
 	lazy,
 	type ReactNode,
+	type RefObject,
 	Suspense,
 	useDeferredValue,
 	useEffect,
+	useRef,
 	useState,
 } from "react";
 import { LoginPage } from "../features/auth/LoginPage";
@@ -48,7 +50,7 @@ import { SearchField } from "../ui/SearchField";
 import { SkipLink } from "../ui/SkipLink";
 import { filterKey } from "./boot";
 import { useFocusMode } from "./focusMode";
-import { useListLayout } from "./listLayout";
+import { type ReaderPhase, useReaderPhase } from "./readerPhase";
 import {
 	type ListRoute,
 	openView,
@@ -254,12 +256,14 @@ function Panes({ route }: { route: Route }) {
 	// Back closes the drawer, as phone apps do (product.md, Back).
 	useBackWhileOpen(sidebar.isDrawerOpen, () => sidebar.setDrawerOpen(false));
 	// An open article, or an open digest or one being written (product §5).
-	const focus = useFocusMode(
+	const isReaderOpen =
 		("itemId" in paneRoute && paneRoute.itemId !== null) ||
-			(route.view === "digests" && (route.id !== null || isWriting)),
-	);
+		(route.view === "digests" && (route.id !== null || isWriting));
+	const focus = useFocusMode(isReaderOpen);
 	const isFocused = focus?.isFocused ?? false;
-	const isListLayout = useListLayout();
+	// The grid whose columns slide as the reader opens and closes.
+	const panes = useRef<HTMLDivElement>(null);
+	const phase = useReaderPhase(isReaderOpen, panes);
 	const [isHelpOpen, setHelpOpen] = useState(false);
 	const playing = usePlaying();
 	useShortcut("help", () => setHelpOpen(true));
@@ -360,13 +364,9 @@ function Panes({ route }: { route: Route }) {
 		);
 	} else if ("itemId" in paneRoute) {
 		const view = listViewOf(paneRoute);
-		content = (
-			<main
-				className={styles.panes}
-				data-reader={paneRoute.itemId === null ? "closed" : "open"}
-				data-focus={isFocused || undefined}
-				data-layout={isListLayout ? "list" : undefined}
-			>
+		content = paneArea(
+			{ panes, phase, isFocused },
+			<>
 				{view ? (
 					<ListPane
 						// Another view starts at the top of a new pane.
@@ -420,9 +420,11 @@ function Panes({ route }: { route: Route }) {
 					route={paneRoute}
 					timeZone={status?.time_zone ?? "UTC"}
 					focus={focus}
+					phase={phase}
 					className={styles.reader}
+					frameClassName={styles.frame}
 				/>
-			</main>
+			</>,
 		);
 	} else if (route.view === "settings") {
 		content = (
@@ -441,15 +443,9 @@ function Panes({ route }: { route: Route }) {
 		// As the Stream: the digests, and the open one beside them; Pick
 		// articles… as a page, the same element keeping New digest's state.
 		const id = route.view === "digests" ? route.id : null;
-		content = (
-			<main
-				className={route.view === "pick" ? styles.page : styles.panes}
-				data-reader={id === null && !isWriting ? "closed" : "open"}
-				data-layout={
-					isListLayout && route.view === "digests" ? "list" : undefined
-				}
-				data-focus={isFocused || undefined}
-			>
+		content = paneArea(
+			{ panes, phase, isFocused, isPage: route.view === "pick" },
+			<>
 				<Suspense
 					fallback={
 						<section className={styles.list} aria-label={t("view.digests")}>
@@ -464,11 +460,13 @@ function Panes({ route }: { route: Route }) {
 						backToTop={<BackToTop />}
 						listClassName={styles.list}
 						readerClassName={styles.reader}
+						frameClassName={styles.frame}
+						phase={phase}
 						onWriting={setWriting}
 						focus={focus}
 					/>
 				</Suspense>
-			</main>
+			</>,
 		);
 	} else if (route.view === "signIn") {
 		content = (
@@ -482,8 +480,9 @@ function Panes({ route }: { route: Route }) {
 	} else if (route.view === "trending") {
 		// A list like the others (product §5, Layout), with no reader: its
 		// trends open their own lists.
-		content = (
-			<main className={styles.panes} data-reader="closed" data-layout="list">
+		content = paneArea(
+			{ phase: "closed" },
+			<>
 				<Suspense
 					fallback={
 						<section className={styles.list} aria-label={t("view.trending")}>
@@ -497,7 +496,7 @@ function Panes({ route }: { route: Route }) {
 						className={styles.list}
 					/>
 				</Suspense>
-			</main>
+			</>,
 		);
 	} else if (route.view === "system") {
 		content = (
@@ -556,6 +555,40 @@ function Panes({ route }: { route: Route }) {
 			)}
 			<StatusBanners />
 		</div>
+	);
+}
+
+/** The content area of the panes (Shell.module.css): the container whose
+    width decides whether the list and the reader show side by side, and the
+    grid of the two. `isPage`: a page instead (Pick articles…), in the same
+    elements, so that what it holds keeps its state. A plain function, not a
+    component, so that its `main` is the one a page has in its place and
+    stays the same element from view to view. */
+function paneArea(
+	{
+		panes,
+		phase,
+		isFocused = false,
+		isPage = false,
+	}: {
+		panes?: RefObject<HTMLDivElement | null>;
+		phase: ReaderPhase;
+		isFocused?: boolean;
+		isPage?: boolean;
+	},
+	children: ReactNode,
+) {
+	return (
+		<main className={isPage ? styles.page : styles.area}>
+			<div
+				ref={panes}
+				className={isPage ? styles.contents : styles.panes}
+				data-reader={phase}
+				data-focus={isFocused || undefined}
+			>
+				{children}
+			</div>
+		</main>
 	);
 }
 

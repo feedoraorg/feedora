@@ -1163,9 +1163,9 @@ test("beside Previous and Next, the unread articles left in the view", async ({
 	).toHaveProperty("violations", []);
 });
 
-// An iPad in portrait: the list takes its 380 px and the reader the rest,
-// less than the toolbar's buttons at their full size on a touch screen.
-test("beside the list on a narrow tablet, the toolbar fits the reader", async ({
+// An iPad in portrait: no room for the list beside a 40rem reader, so the
+// reader shows alone, and its toolbar fits it.
+test("on a narrow tablet, the reader shows alone and its toolbar fits", async ({
 	page,
 }) => {
 	await page.setViewportSize({ width: 768, height: 800 });
@@ -1175,7 +1175,12 @@ test("beside the list on a narrow tablet, the toolbar fits the reader", async ({
 		name: "Article actions",
 	});
 	await expect(toolbar.getByRole("button", { name: "Focus" })).toBeVisible();
-	for (const control of await toolbar.locator("a, button").all()) {
+	await expect(
+		toolbar.getByRole("button", { name: "Back to the list" }),
+	).toBeVisible();
+	for (const control of await toolbar
+		.locator("a:visible, button:visible")
+		.all()) {
 		await expect(control).toBeInViewport({ ratio: 1 });
 	}
 	// Nothing to scroll sideways.
@@ -1259,8 +1264,8 @@ test("every bar keeps its buttons 8 px from its edges", async ({
 		},
 		{
 			bar: toolbar(page),
-			// Focus where the list's sidebar button is, ⋯ last.
-			first: toolbar(page).getByRole("button", { name: "Focus" }),
+			// Close where the list's sidebar button is, ⋯ last.
+			first: toolbar(page).getByRole("button", { name: "Close the article" }),
 			last: toolbar(page).getByRole("button", { name: "More actions" }),
 		},
 	];
@@ -1363,8 +1368,11 @@ test("a narrow reader pane moves Summarize, Chat, Listen and Open original into 
 	await expect(bar.getByRole("button", { name: "Summarize" })).toBeVisible();
 	await expect(bar.getByRole("link", { name: "Open original" })).toBeVisible();
 
-	// Beside the list at 900 px the reader pane is about 520 px wide.
-	await page.setViewportSize({ width: 900, height: 800 });
+	// The layout keeps a reader at 40rem or more; a large text size or a
+	// zoomed page can still leave it narrower, as a 520 px pane here.
+	await reader(page).evaluate((pane) => {
+		pane.style.inlineSize = "520px";
+	});
 	await expect(bar.getByRole("button", { name: "Summarize" })).toHaveCount(0);
 	await expect(bar.getByRole("button", { name: "Chat" })).toHaveCount(0);
 	await expect(bar.getByRole("link", { name: "Open original" })).toHaveCount(0);
@@ -1393,7 +1401,9 @@ test("a narrow reader pane moves Summarize, Chat, Listen and Open original into 
 	await page.keyboard.press("Escape");
 
 	// Wide again, the buttons come back and ⋯ holds only its own items.
-	await page.setViewportSize({ width: 1280, height: 800 });
+	await reader(page).evaluate((pane) => {
+		pane.style.inlineSize = "";
+	});
 	await expect(bar.getByRole("button", { name: "Summarize" })).toBeVisible();
 	await bar.getByRole("button", { name: "More actions" }).click();
 	await expect(
@@ -1993,28 +2003,107 @@ test("Focus hides the sidebar and the list, and stays on", async ({
 	await expect(list).toBeVisible();
 });
 
-test("List layout shows the list or the article, and Back returns where it was", async ({
+test("Close comes first beside the list, and the article slides out before it goes", async ({
 	page,
 	isMobile,
 }) => {
 	test.skip(isMobile, "the phone shows one pane at a time");
 	await page.setViewportSize({ width: 1600, height: 800 });
-	await page.addInitScript(() =>
-		localStorage.setItem("feedora.listLayout", "1"),
+	const items = Array.from({ length: 5 }, (_, i) =>
+		item(i + 1, { title: `Article ${i + 1}` }),
 	);
+	await serveItems(page, items);
+	await page.goto("/");
+	const list = page.getByRole("region", { name: "Articles" });
+	await list.getByRole("link", { name: /Article 2 / }).click();
+	await expect(page).toHaveURL("/item/2");
+	const close = toolbar(page).getByRole("button", {
+		name: "Close the article",
+	});
+	await expect(toolbar(page).getByRole("button").first()).toHaveAccessibleName(
+		"Close the article",
+	);
+	await expect(
+		toolbar(page).getByRole("button", { name: "Back to the list" }),
+	).toHaveCount(0);
+	await expect(list).toBeVisible();
+	await expectAccessibleInBothSchemes(page);
+
+	// While the columns slide back, the reader keeps the article, out of
+	// reach, at the width it had open.
+	const closing = await close.evaluate(async (button: HTMLElement) => {
+		const pane = button.closest("[data-pane=reader]") as HTMLElement;
+		const frame = pane.children[1] as HTMLElement;
+		const panes = pane.parentElement as HTMLElement;
+		const width = frame.clientWidth;
+		// Read as the phase changes, however slow the machine: the slide is
+		// short.
+		return new Promise((done) => {
+			const observer = new MutationObserver(() => {
+				observer.disconnect();
+				done({
+					phase: panes.getAttribute("data-reader"),
+					title: !!frame.querySelector("h2"),
+					inert: frame.inert,
+					keepsWidth: Math.abs(frame.clientWidth - width) <= 16,
+				});
+			});
+			observer.observe(panes, { attributeFilter: ["data-reader"] });
+			button.click();
+		});
+	});
+	expect(closing).toEqual({
+		phase: "closing",
+		title: true,
+		inert: true,
+		keepsWidth: true,
+	});
+	await expect(page).toHaveURL("/");
+	await expect(reader(page)).toBeHidden();
+	await expect(page.locator("[data-reader]")).toHaveAttribute(
+		"data-reader",
+		"closed",
+	);
+	await expect(list.getByRole("link", { name: /Article 2 / })).toBeFocused();
+
+	// Another article in an open reader changes nothing in the layout;
+	// Escape closes as Close does.
+	await list.getByRole("link", { name: /Article 3 / }).click();
+	await expect(page.locator("[data-reader]")).toHaveAttribute(
+		"data-reader",
+		"open",
+	);
+	await expect(reader(page).getByRole("heading", { level: 2 })).toHaveText(
+		"Article 3",
+	);
+	await toolbar(page).getByRole("button", { name: "Next article" }).click();
+	await expect(page).toHaveURL("/item/4");
+	await expect(page.locator("[data-reader]")).toHaveAttribute(
+		"data-reader",
+		"open",
+	);
+	await reader(page).getByRole("heading", { level: 2 }).click();
+	await page.keyboard.press("Escape");
+	await expect(page).toHaveURL("/");
+	await expect(list.getByRole("link", { name: /Article 4 / })).toBeFocused();
+});
+
+test("without room for both, the article takes the list's place, with Back", async ({
+	page,
+	isMobile,
+}) => {
+	test.skip(isMobile, "the phone shows one pane at a time");
+	// Under 1200 px the sidebar is a drawer: 1,000 px can't hold the list's
+	// 380 px and a 40rem reader.
+	await page.setViewportSize({ width: 1000, height: 800 });
 	const items = Array.from({ length: 40 }, (_, i) =>
 		item(i + 1, { title: `Article ${i + 1}` }),
 	);
 	await serveItems(page, items);
 	await page.goto("/");
 	const list = page.getByRole("region", { name: "Articles" });
-	const nav = page.getByRole("navigation", { name: "Sources and views" });
 	await expect(list.getByRole("link")).toHaveCount(40);
 	await expect(reader(page)).toBeHidden();
-	// The rows are capped at a readable width, 64rem, at the list's start.
-	const rowBox = await list.getByRole("link").first().boundingBox();
-	expect(rowBox?.width).toBe(1024);
-	expect(rowBox?.x).toBe((await list.boundingBox())?.x);
 
 	await list.evaluate((pane) => {
 		pane.scrollTop = 600;
@@ -2022,18 +2111,19 @@ test("List layout shows the list or the article, and Back returns where it was",
 	await list.getByRole("link", { name: /Article 20 / }).click();
 	await expect(page).toHaveURL("/item/20");
 	await expect(list).toBeHidden();
-	await expect(nav).toBeVisible();
 	const back = toolbar(page).getByRole("button", { name: "Back to the list" });
-	await expect(back).toBeVisible();
 	await expect(toolbar(page).getByRole("button").first()).toHaveAccessibleName(
 		"Back to the list",
 	);
+	await expect(
+		toolbar(page).getByRole("button", { name: "Close the article" }),
+	).toHaveCount(0);
 	await expectAccessibleInBothSchemes(page);
 
 	// Next replaces the article; Escape returns to the list where it was.
 	await toolbar(page).getByRole("button", { name: "Next article" }).click();
 	await expect(page).toHaveURL("/item/21");
-	await reader(page).click({ position: { x: 600, y: 400 } });
+	await reader(page).getByRole("heading", { level: 2 }).click();
 	await page.keyboard.press("Escape");
 	await expect(page).toHaveURL("/");
 	await expect(reader(page)).toBeHidden();
@@ -2041,19 +2131,60 @@ test("List layout shows the list or the article, and Back returns where it was",
 	expect(await list.evaluate((pane) => pane.scrollTop)).toBe(600);
 	await expect(list.getByRole("link", { name: /Article 21 / })).toBeFocused();
 
-	// Escape leaves Focus first; Back returns too.
 	await list.getByRole("link", { name: /Article 20 / }).click();
-	await page.keyboard.press("f");
-	await expect(nav).toBeHidden();
-	// From the article: on the Leave focus button, which focus may have moved
-	// to, the first Escape closes its tooltip.
-	await reader(page).click({ position: { x: 600, y: 400 } });
-	await page.keyboard.press("Escape");
-	await expect(nav).toBeVisible();
-	await expect(page).toHaveURL("/item/20");
 	await back.click();
 	await expect(page).toHaveURL("/");
 	await expect(list).toBeVisible();
+});
+
+test("hiding the sidebar can make room for the list and the reader side by side", async ({
+	page,
+	isMobile,
+}) => {
+	test.skip(isMobile, "the phone shows one pane at a time");
+	// 1,250 px less the 240 px sidebar leaves 1,010 px, short of 1,020.
+	await page.setViewportSize({ width: 1250, height: 800 });
+	await serveItems(page, [item(1, { title: "Article 1" })]);
+	await page.goto("/item/1");
+	const list = page.getByRole("region", { name: "Articles" });
+	await expect(reader(page)).toBeVisible();
+	await expect(list).toBeHidden();
+	await page.keyboard.press("b");
+	await expect(list).toBeVisible();
+	await expect(
+		toolbar(page).getByRole("button", { name: "Close the article" }),
+	).toBeVisible();
+	await page.keyboard.press("b");
+	await expect(list).toBeHidden();
+	await expect(
+		toolbar(page).getByRole("button", { name: "Back to the list" }),
+	).toBeVisible();
+});
+
+test("a device that chose Single pane reads with Focus instead", async ({
+	page,
+	isMobile,
+}) => {
+	test.skip(isMobile, "Focus is for a wide screen");
+	await page.setViewportSize({ width: 1600, height: 800 });
+	await page.addInitScript(() => {
+		if (!sessionStorage.getItem("seeded")) {
+			sessionStorage.setItem("seeded", "1");
+			localStorage.setItem("feedora.listLayout", "1");
+		}
+	});
+	await serveItems(page, [item(1, { title: "Article 1" })]);
+	await page.goto("/item/1");
+	await expect(page.getByRole("region", { name: "Articles" })).toBeHidden();
+	await expect(
+		page.getByRole("navigation", { name: "Sources and views" }),
+	).toBeHidden();
+	expect(
+		await page.evaluate(() => [
+			localStorage.getItem("feedora.listLayout"),
+			localStorage.getItem("feedora.focus"),
+		]),
+	).toEqual([null, "1"]);
 });
 
 test("Back to the list puts the focus on the row just read, which stays marked", async ({
@@ -2101,7 +2232,7 @@ test("Side by side shows the list alone until an article opens beside it", async
 	isMobile,
 }) => {
 	test.skip(isMobile, "the phone shows one pane at a time");
-	await page.setViewportSize({ width: 1000, height: 800 });
+	await page.setViewportSize({ width: 1600, height: 800 });
 	const items = Array.from({ length: 40 }, (_, i) =>
 		item(i + 1, { title: `Article ${i + 1}` }),
 	);
@@ -2113,7 +2244,7 @@ test("Side by side shows the list alone until an article opens beside it", async
 	// No empty reader pane while nothing is open: the list takes the width.
 	await expect(reader(page)).toBeHidden();
 	await expect(page.getByText(/Select an article/)).toHaveCount(0);
-	await expect.poll(width).toBeGreaterThan(990);
+	await expect.poll(width).toBeGreaterThan(1300);
 
 	const row = list.getByRole("link", { name: /Article 30 / });
 	const start = (await row.boundingBox())?.x;
@@ -2129,7 +2260,7 @@ test("Side by side shows the list alone until an article opens beside it", async
 	await reader(page).getByRole("heading", { level: 2 }).click();
 	await page.keyboard.press("Escape");
 	await expect(reader(page)).toBeHidden();
-	await expect.poll(width).toBeGreaterThan(990);
+	await expect.poll(width).toBeGreaterThan(1300);
 	await expect(row).toBeFocused();
 });
 

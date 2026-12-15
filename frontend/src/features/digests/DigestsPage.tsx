@@ -12,12 +12,13 @@ import {
 import { useLocale } from "react-aria-components";
 import { flushSync } from "react-dom";
 import type { FocusMode } from "../../app/focusMode";
-import { useEscape, useListLayout } from "../../app/listLayout";
+import { type ReaderPhase, useKept } from "../../app/readerPhase";
 import { goBack, keepScroll, keptScroll, navigate } from "../../app/router";
 import { ApiError, api } from "../../lib/api";
 import type { Digest, DigestRow } from "../../lib/apiTypes";
 import { plural, t } from "../../lib/i18n";
 import { useMediaQuery } from "../../lib/media";
+import { ShortcutsOff, useEscape } from "../../lib/shortcuts";
 import { formatDate } from "../../lib/time";
 import type { StreamRun } from "../../lib/useChatStream";
 import { Bar } from "../../ui/Bar";
@@ -25,7 +26,6 @@ import { Button } from "../../ui/Button";
 import { Dialog, DialogActions } from "../../ui/Dialog";
 import { IconButton } from "../../ui/IconButton";
 import {
-	ArrowLeftIcon,
 	BasketIcon,
 	CheckCheckIcon,
 	EllipsisIcon,
@@ -44,6 +44,7 @@ import { canListen, listenTo } from "../listen/start";
 import { closePlayer, usePlaying } from "../player/player";
 import { clearPosition } from "../player/position";
 import { BarMiddle, FocusButton, UnreadLeft } from "../reader/BarMiddle";
+import { CloseButton } from "../reader/CloseButton";
 import reader from "../reader/Reader.module.css";
 import { RenderedMarkdown } from "../reader/RenderedMarkdown";
 import { useSavedSearches } from "../search/savedSearches";
@@ -135,6 +136,10 @@ export type DigestsPageProps = {
 	backToTop: ReactNode;
 	listClassName?: string;
 	readerClassName?: string;
+	/** The frame around the open digest (Shell.module.css). */
+	frameClassName?: string;
+	/** Closing, the reader keeps the digest it had, out of reach. */
+	phase?: ReaderPhase;
 	/** Whether a digest is being written into the reader pane, which a phone
 	    then shows. */
 	onWriting?: (isWriting: boolean) => void;
@@ -149,9 +154,12 @@ export function DigestsPage({
 	backToTop,
 	listClassName,
 	readerClassName,
+	frameClassName,
+	phase = "closed",
 	onWriting,
 	focus = null,
 }: DigestsPageProps) {
+	const shownId = useKept(id, phase);
 	// Write digest in Picked's header opens it at once.
 	const [isNew, setNew] = useState(newDigestAsked);
 	useEffect(answerNewDigest, []);
@@ -287,24 +295,29 @@ export function DigestsPage({
 				aria-label={t("digests.pane")}
 				data-pane="reader"
 			>
-				{id !== null ? (
-					<DigestView
-						key={id}
-						id={id}
-						pane={readerPane}
-						focus={focus}
-						backToTop={backToTop}
-					/>
-				) : writing && run ? (
-					<WritingView
-						choice={writing}
-						run={run}
-						pane={readerPane}
-						focus={focus}
-						onBack={hideWriting}
-						onStop={stop}
-					/>
-				) : null}
+				<ShortcutsOff value={phase === "closing"}>
+					<div className={frameClassName} inert={phase === "closing"}>
+						{shownId !== null ? (
+							<DigestView
+								key={shownId}
+								id={shownId}
+								pane={readerPane}
+								focus={focus}
+							/>
+						) : writing && run ? (
+							<WritingView
+								choice={writing}
+								run={run}
+								pane={readerPane}
+								focus={focus}
+								onBack={hideWriting}
+								onStop={stop}
+							/>
+						) : null}
+					</div>
+				</ShortcutsOff>
+				{/* The pane's, which it scrolls, out of the frame. */}
+				{shownId !== null && backToTop}
 			</section>
 			<Dialog title={t("digests.new")} isOpen={isNew} onOpenChange={setNew}>
 				{(close) => (
@@ -416,8 +429,6 @@ function WritingView({
 }) {
 	const scope = useScope(choice);
 	const isPhone = useMediaQuery("(width < 768px)");
-	// Single pane: the digest took the list's place, as on a phone.
-	const isListLayout = useListLayout();
 	useEscape(focus?.isFocused ? null : onBack);
 	return (
 		<>
@@ -425,13 +436,11 @@ function WritingView({
 				label={t("reader.toolbar")}
 				className={isPhone ? undefined : reader.paneToolbar}
 			>
-				{(isPhone || isListLayout) && (
-					<IconButton
-						label={t("digests.all")}
-						icon={<ArrowLeftIcon />}
-						onPress={onBack}
-					/>
-				)}
+				<CloseButton
+					backLabel={t("digests.all")}
+					closeLabel={t("digests.close")}
+					onClose={onBack}
+				/>
 				{focus && <FocusButton focus={focus} />}
 				<BarMiddle left={null} title={scopeLabel(scope)} pane={pane} />
 				{run.status === "streaming" && (
@@ -759,18 +768,16 @@ function meta(digest: DigestRow, timeZone: string, locale: string): string {
 }
 
 /** An open digest, its bar laid out as the article reader's (product §5,
-    Bars): Back on a phone or Focus, the title area ("12 left", then the
+    Bars): Close or Back, Focus, the title area ("12 left", then the
     digest's title), Mark these N as read, Listen and ⋯. */
 function DigestView({
 	id,
 	pane,
 	focus,
-	backToTop,
 }: {
 	id: number;
 	pane: RefObject<HTMLElement | null>;
 	focus: FocusMode | null;
-	backToTop: ReactNode;
 }) {
 	const queryClient = useQueryClient();
 	const { locale } = useLocale();
@@ -778,7 +785,6 @@ function DigestView({
 	const digest = useDigest(id);
 	const playing = usePlaying();
 	const isPhone = useMediaQuery("(width < 768px)");
-	const isListLayout = useListLayout();
 	// Esc closes the digest at every width, after Focus (product §5, Layout).
 	useEscape(focus?.isFocused ? null : backToDigests);
 	const [isDeleting, setDeleting] = useState(false);
@@ -848,11 +854,14 @@ function DigestView({
 	// Coming back from an article opened from the digest returns to the place
 	// it was scrolled to (product §8), kept when a link in it is followed.
 	// The reader pane, which holds the article, scrolls it.
+	// Found from the article: the pane's ref is set after this effect runs.
 	const article = useRef<HTMLElement>(null);
 	const hasText = !!data;
 	useLayoutEffect(() => {
 		if (hasText)
-			article.current?.parentElement?.scrollTo({ top: keptScroll() });
+			article.current
+				?.closest("[data-pane=reader]")
+				?.scrollTo({ top: keptScroll() });
 	}, [hasText]);
 	const unread = data?.unread ?? 0;
 	const markLabel = plural("digests.markRead", unread);
@@ -863,13 +872,11 @@ function DigestView({
 				label={t("reader.toolbar")}
 				className={isPhone ? undefined : reader.paneToolbar}
 			>
-				{(isPhone || isListLayout) && (
-					<IconButton
-						label={t("digests.all")}
-						icon={<ArrowLeftIcon />}
-						onPress={backToDigests}
-					/>
-				)}
+				<CloseButton
+					backLabel={t("digests.all")}
+					closeLabel={t("digests.close")}
+					onClose={backToDigests}
+				/>
 				{focus && <FocusButton focus={focus} />}
 				<BarMiddle
 					left={data && <UnreadLeft left={unread} view={title} />}
@@ -927,7 +934,7 @@ function DigestView({
 					aria-label={scopeLabel(data)}
 					onClickCapture={(event) => {
 						if (event.target instanceof Element && event.target.closest("a"))
-							keepScroll(event.currentTarget.parentElement?.scrollTop ?? 0);
+							keepScroll(pane.current?.scrollTop ?? 0);
 					}}
 				>
 					<h2 className={styles.title} tabIndex={-1}>
@@ -953,7 +960,6 @@ function DigestView({
 					)}
 				</article>
 			)}
-			{backToTop}
 			<Dialog
 				title={t("digests.deleteTitle")}
 				role="alertdialog"
