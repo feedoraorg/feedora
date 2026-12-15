@@ -361,7 +361,9 @@ test("a summary names its model once Show the model is chosen", async ({
 	await serve(page, { ...ITEM, summary: SUMMARY }, [{ body: stream() }]);
 	await page.goto("/item/1");
 	const card = reader(page).getByRole("region", { name: "Summary" });
-	await expect(card).toContainText("gpt-5-mini · Change model");
+	// Named once, in the header: the note under the summary only links.
+	await expect(card.getByText("gpt-5-mini", { exact: true })).toHaveCount(1);
+	await expect(card.getByRole("heading")).toHaveText("AI summary");
 	await expect(
 		card.getByRole("link", { name: "Change model" }),
 	).toHaveAttribute("href", "/settings#models");

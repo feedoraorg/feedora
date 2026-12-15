@@ -49,7 +49,6 @@ export function SummaryPanel({
 	url,
 	part,
 	site,
-	onSummarizeDiscussion,
 	listen,
 	lang,
 	timeZone,
@@ -65,8 +64,6 @@ export function SummaryPanel({
 	part: SummaryPart<ArticleSummary> | SummaryPart<DiscussionSummary>;
 	/** The name of the discussion's site, such as Hacker News, if known. */
 	site?: string;
-	/** Until the discussion is summarized, its panel offers it. */
-	onSummarizeDiscussion?: () => void;
 	/** The article's, whose summaries Listen reads, each on its own; null
 	    where the browser can't read aloud. */
 	listen: ListenTarget | null;
@@ -80,7 +77,7 @@ export function SummaryPanel({
 }) {
 	const heading = useId();
 	const { locale } = useLocale();
-	const { summary, run, asking } = part;
+	const { summary, run } = part;
 	const content = (
 		<Part
 			kind={kind}
@@ -117,13 +114,6 @@ export function SummaryPanel({
 				)}
 			</div>
 			{content}
-			{!summary && !run && !asking && onSummarizeDiscussion && (
-				<p className={styles.more}>
-					<Button onPress={onSummarizeDiscussion}>
-						{t("reader.summarizeDiscussion")}
-					</Button>
-				</p>
-			)}
 		</section>
 	);
 }
@@ -401,18 +391,24 @@ function Notes({
 					)}
 				</p>
 			)}
-			{summary.tokens != null && (
+			{/* The header names the model: here only what it cost and the way
+			    to another one. */}
+			{(summary.tokens != null || isModelShown) && (
 				<p className={styles.note}>
-					{t("summary.used", {
-						size: sizeLabel(
-							{ tokens: summary.tokens, cost: summary.cost ?? null },
-							locale,
-						),
-					})}
+					{summary.tokens != null &&
+						t("summary.used", {
+							size: sizeLabel(
+								{ tokens: summary.tokens, cost: summary.cost ?? null },
+								locale,
+							),
+						})}
+					{summary.tokens != null && isModelShown && " · "}
+					{isModelShown && (
+						<Link href="/settings#models" className={styles.link}>
+							{t("summary.changeModel")}
+						</Link>
+					)}
 				</p>
-			)}
-			{isModelShown && summary.model && (
-				<ModelNote model={summary.model} className={styles.note} />
 			)}
 		</>
 	);

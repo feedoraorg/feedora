@@ -8,29 +8,34 @@
 	border-radius: var(--radius-sm);
 	background: var(--color-bg-subtle);
 	font-size: var(--text-md);
-	line-height: var(--leading-snug);
+	line-height: var(--leading-body);
 	/* Summarize scrolls it under the reader's toolbar. */
 	scroll-margin-block-start: calc(var(--bar-height) + var(--space-4));
 }
 
+/* The panel's name and its actions on one line, the model and the day
+   under the name: on a phone the line has no room for all three. */
 .header {
-	display: flex;
-	flex-wrap: wrap;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	grid-template-areas:
+		"heading actions"
+		"byline actions";
 	align-items: center;
 	column-gap: var(--space-2);
-	min-block-size: 36px;
+	line-height: var(--leading-snug);
 }
 
 .heading {
+	grid-area: heading;
 	margin: 0;
 	font-size: var(--text-sm);
 	font-weight: var(--weight-semibold);
 }
 
-/* The model and the day it wrote, muted, then the panel's actions at the
-   end of the line. */
+/* The model and the day it wrote, muted. */
 .byline {
-	flex: 1;
+	grid-area: byline;
 	min-inline-size: 0;
 	color: var(--color-text-muted);
 	font-size: var(--text-sm);
@@ -38,11 +43,7 @@
 }
 
 .content {
-	margin-block-start: var(--space-2);
-}
-
-.more {
-	margin: var(--space-4) 0 0;
+	margin-block-start: var(--space-3);
 }
 
 /* The height of a full summary, 3 sentences and 5 points, kept while it
@@ -78,18 +79,16 @@
 		padding-inline-start: 1.25em;
 	}
 
-	& > * + * {
-		margin-block-start: var(--space-2);
-	}
-
-	& > * + p {
+	/* The TL;DR, a viewpoint or the corrections' line stands apart from
+	   the list next to it. */
+	& > * + :is(p, ul, ol) {
 		margin-block-start: var(--space-3);
 	}
 
 	& li + li,
 	& li > ul,
 	& li > ol {
-		margin-block-start: var(--space-1);
+		margin-block-start: var(--space-2);
 	}
 
 	& a {
@@ -205,6 +204,7 @@
 
 /* Listen and Regenerate, at the end of a header. */
 .actions {
+	grid-area: actions;
 	display: flex;
 	gap: var(--space-1);
 }

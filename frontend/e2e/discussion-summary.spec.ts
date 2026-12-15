@@ -213,14 +213,13 @@ test("Summarize discussion streams into its panel, beside the article's", async 
 	await page.goto("/item/1");
 	const card = summaryCard(page);
 	await expect(card.getByText(SUMMARY.tldr)).toBeVisible();
-	// Its chip opens its panel in place of the article's, which offers it
-	// as the ⋯ menu does.
+	// Not summarized yet, its chip summarizes it, as the ⋯ menu does, in
+	// its panel in place of the article's.
 	const chip = discussionChip(page);
 	await chip.click();
 	await expect(chip).toHaveAttribute("aria-checked", "true");
 	await expect(card).toHaveCount(0);
 	const part = discussionPart(page);
-	await part.getByRole("button", { name: "Summarize discussion" }).click();
 	await expect(part.getByRole("listitem")).toHaveText([
 		"La plupart saluent le gain d'autonomie",
 		"Certains doutent des chiffres annoncés",

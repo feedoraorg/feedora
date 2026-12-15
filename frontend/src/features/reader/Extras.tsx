@@ -95,6 +95,13 @@ export function Extras({
 			?.focus();
 	const hasSummary = !!(item.summary || summarize.run || summarize.asking);
 	const hasDiscussion = !!(item.has_discussion || item.discussion_summary);
+	// A discussion not summarized yet has nothing to open: its chip starts
+	// the summary, as Summarize does.
+	const hasDiscussionSummary = !!(
+		item.discussion_summary ||
+		discussionSummary.run ||
+		discussionSummary.asking
+	);
 	const chips: Chip<Extra>[] = [];
 	if (hasSummary || onSummarize) {
 		chips.push({
@@ -119,7 +126,7 @@ export function Extras({
 	// An extra opens only once it has something to show.
 	const shown =
 		(open === "summary" && hasSummary) ||
-		(open === "discussion" && hasDiscussion) ||
+		(open === "discussion" && hasDiscussionSummary) ||
 		(open === "media" && media) ||
 		(open === "story" && story)
 			? open
@@ -132,7 +139,11 @@ export function Extras({
 					chips={chips}
 					selected={shown}
 					onChange={(extra) =>
-						extra === "summary" && !hasSummary ? onSummarize?.() : onOpen(extra)
+						extra === "summary" && !hasSummary
+							? onSummarize?.()
+							: extra === "discussion" && !hasDiscussionSummary
+								? onSummarizeDiscussion?.()
+								: onOpen(extra)
 					}
 				/>
 			</div>
@@ -162,7 +173,7 @@ export function Extras({
 					focusChips={focusChips}
 				/>
 			)}
-			{hasDiscussion && (
+			{hasDiscussionSummary && (
 				<SummaryPanel
 					ref={shown === "discussion" ? panel : undefined}
 					kind="discussion"
@@ -177,7 +188,6 @@ export function Extras({
 						onCancel: discussionSummary.cancel,
 					}}
 					site={site}
-					onSummarizeDiscussion={onSummarizeDiscussion}
 					listen={listen}
 					lang={lang}
 					timeZone={timeZone}
