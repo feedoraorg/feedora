@@ -40,6 +40,24 @@ export function PlainButton({
 	return <AriaButton {...props} className={className} />;
 }
 
+/** A link that looks like a button and opens another page of the app,
+    through its router. */
+export function LinkButton({
+	href,
+	variant = "secondary",
+	children,
+}: {
+	href: string;
+	variant?: Variant;
+	children: ReactNode;
+}) {
+	return (
+		<AriaLink href={href} className={`${styles.button} ${styles[variant]}`}>
+			{children}
+		</AriaLink>
+	);
+}
+
 /** A link that looks like a button and downloads its target, which the
     browser saves as it arrives, outside the app's router. */
 export function DownloadButton({

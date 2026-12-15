@@ -249,8 +249,8 @@ function Notices({ status, loops }: { status: Status; loops?: Loop[] }) {
 							{new Intl.ListFormat(locale).format(unfetched.map(sourceName))}
 						</span>
 						{" · "}
-						<Link href={routeUrl({ view: "settings", section: "sources" })}>
-							{t("settings.sources")}
+						<Link href={routeUrl({ view: "sources", id: null })}>
+							{t("view.sources")}
 						</Link>
 					</p>
 				</div>

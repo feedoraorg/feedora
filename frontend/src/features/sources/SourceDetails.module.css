@@ -100,3 +100,27 @@
 	white-space: nowrap;
 	text-overflow: ellipsis;
 }
+
+/* Reading and AI, each over its fields (product §2). */
+.group {
+	margin: var(--space-4) 0 0;
+	padding-block-start: var(--space-3);
+	border-block-start: 1px solid var(--color-border);
+	font-size: var(--text-md);
+	font-weight: var(--weight-semibold);
+}
+
+.link {
+	color: var(--color-accent);
+	text-underline-offset: 2px;
+
+	&[data-hovered] {
+		color: var(--color-accent-hover);
+	}
+
+	&[data-focus-visible] {
+		border-radius: var(--radius-sm);
+		box-shadow: var(--focus-ring);
+		outline: none;
+	}
+}

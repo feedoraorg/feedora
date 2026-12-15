@@ -212,93 +212,6 @@ async function serveSystem(
 	);
 }
 
-test("Settings lists the sources with their fetches; a name opens its details", async ({
-	page,
-}) => {
-	await serveSystem(page, OVERVIEW);
-	await page.goto("/settings#sources");
-	const sources = page.getByRole("region", { name: "Sources", exact: true });
-	await expect(sources.getByRole("listitem").first()).toContainText(
-		"Le MondeLast fetch Nov 6, 2026, 8:00 AM · 1,250 articles",
-	);
-	await expect(sources.getByRole("listitem").first()).toContainText(
-		"84 new · 28% opened · 1 h 40 min read in 30 days",
-	);
-	const failing = sources.getByRole("listitem").nth(1);
-	await expect(failing).toContainText("Nothing new in 30 days");
-	await expect(failing).toContainText("Can't be fetched");
-	await expect(failing).toContainText("1 article");
-	// Only the source whose site refuses feed readers says so.
-	await expect(failing).toContainText("Read as a browser");
-	await expect(page.getByText("Read as a browser")).toHaveCount(1);
-	await expect(failing).toContainText("The feed answered 503");
-	await expectAccessibleInBothSchemes(page);
-
-	await failing.getByRole("button", { name: "Old blog" }).click();
-	// On the Sources page.
-	const details = page.getByRole("region", { name: "Source details" });
-	await expect(details.getByLabel("Name")).toBeVisible();
-	await details
-		.getByRole("button", { name: /^(Close the source details|All sources)$/ })
-		.locator("visible=true")
-		.click();
-	await expect(page).toHaveURL("/sources");
-});
-
-test("a long source list shows 10, then 50 more with each Show more", async ({
-	page,
-}) => {
-	await serveSystem(page, OVERVIEW);
-	const many = Array.from({ length: 63 }, (_, n) =>
-		source(n + 1, `Source ${n + 1}`),
-	);
-	await page.route("/api/sources", (route) => route.fulfill({ json: many }));
-	await page.goto("/settings#sources");
-	const sources = page.getByRole("region", { name: "Sources", exact: true });
-	await expect(sources.getByRole("listitem")).toHaveCount(10);
-	const more = sources.getByRole("button", { name: "Show more" });
-	await expect(more).toHaveAccessibleDescription("10 of 63");
-	await more.click();
-	await expect(sources.getByRole("listitem")).toHaveCount(60);
-	await expect(more).toHaveAccessibleDescription("60 of 63");
-	await more.click();
-	await expect(sources.getByRole("listitem")).toHaveCount(63);
-	await expect(more).toHaveCount(0);
-});
-
-test("the source list keeps its height while its lines load", async ({
-	page,
-}) => {
-	await serveSystem(page, OVERVIEW);
-	let answer = () => {};
-	const held = new Promise<void>((resolve) => {
-		answer = resolve;
-	});
-	for (const [path, json] of [
-		["/api/system", OVERVIEW],
-		["/api/sources/stats", STATS],
-	] as const) {
-		await page.route(path, async (route) => {
-			await held;
-			await route.fulfill({ json });
-		});
-	}
-	await page.goto("/settings#sources");
-	const sources = page.getByRole("region", { name: "Sources", exact: true });
-	const first = sources.getByRole("listitem").first();
-	await expect(sources.getByRole("listitem")).toHaveCount(SOURCES.length);
-	// The rest of the section is there too.
-	await expect(page.getByRole("region", { name: "Fetching" })).toBeVisible();
-	// Nothing is said of a source before its fetches are known.
-	await expect(sources).not.toContainText("Never fetched");
-	const before = await first.boundingBox();
-
-	answer();
-	await expect(first).toContainText("1,250 articles");
-	await expect(first).toContainText("read in 30 days");
-	expect((await first.boundingBox())?.height).toBe(before?.height);
-});
-
 test("the System page shows jobs, problems, the version and how long it has run", async ({
 	page,
 }, testInfo) => {
@@ -380,9 +293,10 @@ test("the System page shows jobs, problems, the version and how long it has run"
 	);
 	await expect(notices).toContainText("1 source can't be fetched");
 	await expect(notices).toContainText("Old blog");
-	await expect(
-		notices.getByRole("link", { name: "Sources & filters" }),
-	).toHaveAttribute("href", "/settings#sources");
+	await expect(notices.getByRole("link", { name: "Sources" })).toHaveAttribute(
+		"href",
+		"/sources",
+	);
 	await expect(notices).not.toContainText("Time zone");
 
 	// The phone shows the sidebar in its drawer.

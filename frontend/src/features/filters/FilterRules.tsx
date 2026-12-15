@@ -40,7 +40,7 @@ type Save = (
 	change: RuleChange | ((rule: Rule) => RuleChange),
 ) => Promise<unknown>;
 
-/** Settings › Sources & filters › Filter rules: each rule with its switch,
+/** Settings › Fetching & filters › Filter rules: each rule with its switch,
     parameters, scope and recent count, in the order they are tried, then Add
     rule. `onSaved` runs as each change is saved. */
 export function FilterRules({ onSaved }: { onSaved: () => void }) {

@@ -3,7 +3,7 @@ import { api } from "../../lib/api";
 import type { Settings } from "../../lib/apiTypes";
 import { plural, t } from "../../lib/i18n";
 import { applyLanguage } from "../../lib/language";
-import { Button, DownloadButton } from "../../ui/Button";
+import { Button, DownloadButton, LinkButton } from "../../ui/Button";
 import { Select } from "../../ui/Select";
 import { Switch } from "../../ui/Switch";
 import { showToast } from "../../ui/toasts";
@@ -13,7 +13,6 @@ import { FilterRules } from "../filters/FilterRules";
 import { RecentlyHidden } from "../filters/RecentlyHidden";
 import { SaveToFeedora } from "../pages/Bookmarklet";
 import { ImportOpmlButton } from "../sources/OpmlImport";
-import { SourceList } from "../sources/SourceList";
 import { useSources } from "../sources/useSources";
 import { isNetworkError, STATUS_KEY } from "../status/status";
 import { useStatus } from "../status/useStatus";
@@ -154,7 +153,14 @@ export function SectionContent({
 
 	if (section === "sources") {
 		return (
-			<SourceList>
+			<>
+				<Group title={t("system.sources")}>
+					<Row label={t("sources.manage")} help={t("sources.manageHelp")}>
+						{() => (
+							<LinkButton href="/sources">{t("sources.manage")}</LinkButton>
+						)}
+					</Row>
+				</Group>
 				<Group title={t("settings.fetching")}>
 					<Row
 						label={t("settings.fetchInterval")}
@@ -201,7 +207,7 @@ export function SectionContent({
 					</Row>
 				</Group>
 				<SaveToFeedora />
-			</SourceList>
+			</>
 		);
 	}
 

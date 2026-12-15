@@ -11,7 +11,7 @@ import styles from "./Filters.module.css";
 import { hiddenBy } from "./filters";
 import { useHidden, useRestore, useRules } from "./useFilters";
 
-/** Settings › Sources & filters › Recently hidden: the articles the rules hid
+/** Settings › Fetching & filters › Recently hidden: the articles the rules hid
     in the last 30 days, each with its rule and Restore; the first 10, then
     Show more, which loads the next page when the loaded rows run out. */
 export function RecentlyHidden() {

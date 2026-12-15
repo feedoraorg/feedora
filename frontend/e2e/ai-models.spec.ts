@@ -161,9 +161,10 @@ test("Automatic summaries a day is 50 by default, and points to the sources", as
 	await expect(section).toContainText(
 		"Turn them on for a source in its details:",
 	);
-	await expect(
-		section.getByRole("link", { name: "Sources & filters" }),
-	).toHaveAttribute("href", "/settings#sources");
+	await expect(section.getByRole("link", { name: "Sources" })).toHaveAttribute(
+		"href",
+		"/sources",
+	);
 	await perDay.click();
 	// Turned on per source: no Off here.
 	await expect(page.getByRole("option")).toHaveText([

@@ -86,7 +86,7 @@ export function ModelsSection({
 					help={
 						<>
 							{t("models.autoSummariesHelp")}{" "}
-							<Link href="/settings#sources">{t("settings.sources")}</Link>
+							<Link href="/sources">{t("view.sources")}</Link>
 						</>
 					}
 				>

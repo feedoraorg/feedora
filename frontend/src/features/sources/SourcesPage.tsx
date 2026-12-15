@@ -228,6 +228,8 @@ function SourceRow({
 		tags.push({ label: t(`source.${state}`), isBad: isUnfetched(state) });
 	if (!source.in_stream) tags.push({ label: t("source.notInStream") });
 	if (source.auto_summaries) tags.push({ label: t("source.autoSummary") });
+	// The rare site that refuses feed readers.
+	if (fetch?.as_browser) tags.push({ label: t("sources.asBrowser") });
 	// Saved pages is never fetched.
 	const fetched =
 		source.kind !== "pages" && fetch?.last_fetch_at
@@ -238,7 +240,7 @@ function SourceRow({
 			<Link
 				href={routeUrl({ view: "sources", id: source.id })}
 				className={list.link}
-				aria-current={isOpen || undefined}
+				isCurrent={isOpen}
 			>
 				<span className={list.title}>
 					<SourceIcon kind={source.kind} src={source.icon_url} />{" "}

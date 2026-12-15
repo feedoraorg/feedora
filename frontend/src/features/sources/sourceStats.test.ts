@@ -6,7 +6,6 @@ import {
 	feedbackLabel,
 	openedLabel,
 	openedPercent,
-	statsLine,
 } from "./sourceStats";
 
 const stats = (figures: Partial<SourceStats>): SourceStats => ({
@@ -67,29 +66,6 @@ describe("durationLabel", () => {
 		[2 * 3600 - 20, "2 h"],
 	])("%i seconds read as %s", (seconds, label) => {
 		expect(durationLabel(seconds)).toBe(label);
-	});
-});
-
-describe("statsLine", () => {
-	it("sums up the figures for the System page", () => {
-		const figures = stats({
-			arrived: 84,
-			opened: 23,
-			read_seconds: 6000,
-		});
-		expect(statsLine(figures, "en")).toBe(
-			"84 new · 27% opened · 1 h 40 min read in 30 days",
-		);
-	});
-
-	it("says when nothing arrived", () => {
-		expect(statsLine(stats({}), "en")).toBe("Nothing new in 30 days");
-	});
-
-	it("gives no opened share when filters hid every article", () => {
-		expect(statsLine(stats({ arrived: 10, hidden: 10 }), "en")).toBe(
-			"10 new, all hidden by filters, in 30 days",
-		);
 	});
 });
 

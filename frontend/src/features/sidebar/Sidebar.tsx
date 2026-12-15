@@ -24,6 +24,7 @@ import {
 	RefreshIcon,
 	SearchIcon,
 	SettingsIcon,
+	SlidersIcon,
 	StarIcon,
 	SunIcon,
 	TagIcon,
@@ -397,6 +398,14 @@ export function Sidebar({
 								icon={<RefreshIcon />}
 								shortcut="refreshAll"
 								onPress={refreshAll}
+							/>
+							<IconButton
+								label={t("sources.manage")}
+								icon={<SlidersIcon />}
+								onPress={() => {
+									openView({ view: "sources", id: null });
+									onNavigate?.();
+								}}
 							/>
 						</>
 					}

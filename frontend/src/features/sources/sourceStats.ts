@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../lib/api";
 import type { SourceStats } from "../../lib/apiTypes";
-import { plural, t } from "../../lib/i18n";
+import { t } from "../../lib/i18n";
 
 export const SOURCE_STATS_KEY = ["source-stats"] as const;
 
@@ -60,22 +60,6 @@ export function durationLabel(seconds: number): string {
 	if (hours === 0) return t("sourceStats.minutes", { count: rest });
 	if (rest === 0) return t("sourceStats.hours", { count: hours });
 	return t("sourceStats.hoursMinutes", { hours, minutes: rest });
-}
-
-/** The System page's line: "84 new · 27% opened · 1 h 40 min read in 30
-    days". */
-export function statsLine(stats: SourceStats, locale: string): string {
-	if (stats.arrived === 0) return t("sourceStats.line.none");
-	if (shown(stats) === 0) {
-		return plural("sourceStats.allHidden", stats.arrived, {
-			count: stats.arrived.toLocaleString(locale),
-		});
-	}
-	return plural("sourceStats.line", stats.arrived, {
-		count: stats.arrived.toLocaleString(locale),
-		opened: openedPercent(stats),
-		time: durationLabel(stats.read_seconds),
-	});
 }
 
 /** "12 / 3". */

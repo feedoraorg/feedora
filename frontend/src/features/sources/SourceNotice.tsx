@@ -10,15 +10,17 @@ import { AlertIcon, BanIcon } from "../../ui/icons/icons";
 import { showToast } from "../../ui/toasts";
 import { isNetworkError } from "../status/status";
 import { useStatus } from "../status/useStatus";
-import type { DetailsMode } from "./SourceDetails";
+import type { DetailsMode } from "./openDetails";
 import styles from "./SourceNotice.module.css";
 import { failingDays, signInUrl, sourceState } from "./sources";
 import { useSources } from "./useSources";
 
 export type SourceNoticeProps = {
 	source: Source;
-	/** Opens the source details on the address form or the confirmation. */
-	onOpen: (mode: DetailsMode) => void;
+	/** Opens the source details on the address form or the confirmation.
+	    None in the details themselves: their own buttons do it, and the
+	    notice only says what is wrong. */
+	onOpen?: (mode: DetailsMode) => void;
 };
 
 /** Above a failing source's articles, its last error and Retry now; above
@@ -57,9 +59,11 @@ export function SourceNotice({ source, onOpen }: SourceNoticeProps) {
 						</p>
 					)}
 				</div>
-				<Button onPress={() => retry.mutate()} isPending={retry.isPending}>
-					{t("sourceNotice.retry")}
-				</Button>
+				{onOpen && (
+					<Button onPress={() => retry.mutate()} isPending={retry.isPending}>
+						{t("sourceNotice.retry")}
+					</Button>
+				)}
 			</section>
 		);
 	}
@@ -96,14 +100,16 @@ export function SourceNotice({ source, onOpen }: SourceNoticeProps) {
 						})}
 					</p>
 				</div>
-				<div className={styles.buttons}>
-					<Button onPress={() => onOpen("analyze")}>
-						{t("sourceDetails.analyze")}
-					</Button>
-					<Button onPress={() => onOpen("editUrl")}>
-						{t("sourceDetails.editUrl")}
-					</Button>
-				</div>
+				{onOpen && (
+					<div className={styles.buttons}>
+						<Button onPress={() => onOpen("analyze")}>
+							{t("sourceDetails.analyze")}
+						</Button>
+						<Button onPress={() => onOpen("editUrl")}>
+							{t("sourceDetails.editUrl")}
+						</Button>
+					</div>
+				)}
 			</section>
 		);
 	}
@@ -124,14 +130,16 @@ export function SourceNotice({ source, onOpen }: SourceNoticeProps) {
 				<div className={styles.text}>
 					<p className={styles.title}>{t("sourceNotice.gone")}</p>
 				</div>
-				<div className={styles.buttons}>
-					<Button onPress={() => onOpen("editUrl")}>
-						{t("sourceDetails.editUrl")}
-					</Button>
-					<Button variant="dangerOutline" onPress={() => onOpen("delete")}>
-						{t("sourceDetails.delete")}
-					</Button>
-				</div>
+				{onOpen && (
+					<div className={styles.buttons}>
+						<Button onPress={() => onOpen("editUrl")}>
+							{t("sourceDetails.editUrl")}
+						</Button>
+						<Button variant="dangerOutline" onPress={() => onOpen("delete")}>
+							{t("sourceDetails.delete")}
+						</Button>
+					</div>
+				)}
 			</section>
 		);
 	}

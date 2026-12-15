@@ -68,7 +68,8 @@ async function serve(page: Page) {
 					id,
 					last_fetch_at: fetched,
 					articles: 10,
-					as_browser: false,
+					// The site that refuses feed readers.
+					as_browser: id === 2,
 				})),
 			} as Partial<SystemOverview>,
 		}),
@@ -95,9 +96,10 @@ test("the Sources page groups the sources by category, with what needs a look", 
 	const ars = sources.getByRole("link", { name: /Ars Technica/ });
 	await expect(ars).toContainText("Fetched 8 min ago · 16 new");
 	await expect(ars).toHaveAttribute("href", "/sources/1");
-	await expect(sources.getByRole("link", { name: /Go Blog/ })).toContainText(
-		"Can't be fetched",
-	);
+	const go = sources.getByRole("link", { name: /Go Blog/ });
+	await expect(go).toContainText("Can't be fetched");
+	await expect(go).toContainText("Read as a browser");
+	await expect(sources.getByText("Read as a browser")).toHaveCount(1);
 	await expect(
 		sources.getByRole("link", { name: /Daring Fireball/ }),
 	).toContainText("Paused");
@@ -150,4 +152,24 @@ test("a source on the Sources page opens its details, at its own address", async
 	await page.keyboard.press("Escape");
 	await expect(page).toHaveURL("/sources");
 	await expect(details.getByLabel("Name")).toHaveCount(0);
+});
+
+test("Settings and the sidebar lead to the Sources page", async ({
+	page,
+	isMobile,
+}) => {
+	await serve(page);
+	await page.goto("/settings#sources");
+	const section = page.getByRole("region", { name: "Fetching & filters" });
+	await section.getByRole("link", { name: "Manage sources" }).click();
+	await expect(page).toHaveURL("/sources");
+	await expect(list(page).getByRole("listitem")).toHaveCount(5);
+
+	await page.goto("/");
+	await expect(page.getByRole("heading", { name: "Stream" })).toBeVisible();
+	if (isMobile) {
+		await page.getByRole("button", { name: "Show sidebar" }).click();
+	}
+	await page.getByRole("button", { name: "Manage sources" }).click();
+	await expect(page).toHaveURL("/sources");
 });

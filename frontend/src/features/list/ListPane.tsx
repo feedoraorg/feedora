@@ -29,7 +29,7 @@ import { askNewDigest } from "../digests/digests";
 import { FeedAddressDialog } from "../published/FeedAddressDialog";
 import { SavedSearchDialog } from "../search/SavedSearchButton";
 import { useSavedSearches } from "../search/savedSearches";
-import { openSourceDetails } from "../sources/SourceDetails";
+import { openSourceDetails } from "../sources/openDetails";
 import { SourceNotice } from "../sources/SourceNotice";
 import { useSources } from "../sources/useSources";
 import { useStatus } from "../status/useStatus";

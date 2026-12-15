@@ -307,7 +307,7 @@ test("a sidebar heading folds its section, remembered, with its unread total", a
 	await page.setViewportSize({ width: WIDTHS.desktop, height: 800 });
 	await open(page);
 	const nav = sidebar(page);
-	const heading = nav.getByRole("button", { name: "Sources" });
+	const heading = nav.getByRole("button", { name: /^Sources/ });
 	await expect(heading).toHaveAttribute("aria-expanded", "true");
 	// Its rows are a group that the heading names and controls.
 	const rows = nav.getByRole("group", { name: "Sources", exact: true });

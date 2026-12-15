@@ -6,7 +6,7 @@ import { DEFAULT_SETTINGS, serveStatus } from "./status";
 const DESKTOP = { width: 1280, height: 800 };
 const PHONE = { width: 412, height: 800 };
 const SECTIONS = {
-	sources: "Sources & filters",
+	sources: "Fetching & filters",
 	audio: "Audio",
 	appearance: "Appearance & language",
 	account: "Account & sign-ins",
@@ -93,7 +93,7 @@ test("a wide screen shows the menu beside the first section", async ({
 	await open(page, "/settings");
 	await expect(page).toHaveTitle("Settings · Feedora");
 	await expect(menu(page).getByRole("link")).toHaveText([
-		"Sources & filters",
+		"Fetching & filters",
 		"AI",
 		"Audio",
 		"Appearance & language",
@@ -101,9 +101,9 @@ test("a wide screen shows the menu beside the first section", async ({
 		"Data",
 	]);
 	await expect(
-		menu(page).getByRole("link", { name: "Sources & filters" }),
+		menu(page).getByRole("link", { name: "Fetching & filters" }),
 	).toHaveAttribute("aria-current", "page");
-	await expect(section(page, "Sources & filters")).toContainText(
+	await expect(section(page, "Fetching & filters")).toContainText(
 		"Fetch interval",
 	);
 
@@ -159,7 +159,7 @@ test("a phone shows the menu, then the section in its place", async ({
 	await page.setViewportSize(PHONE);
 	await open(page, "/settings");
 	await expect(menu(page)).toBeVisible();
-	await expect(section(page, "Sources & filters")).toBeHidden();
+	await expect(section(page, "Fetching & filters")).toBeHidden();
 	await expect(menu(page).locator("[aria-current]")).toHaveCount(0);
 
 	await menu(page).getByRole("link", { name: "Appearance & language" }).click();
@@ -308,7 +308,7 @@ test("an unknown section shows the first one on a wide screen", async ({
 }) => {
 	await page.setViewportSize(DESKTOP);
 	await open(page, "/settings#nothing");
-	await expect(section(page, "Sources & filters")).toBeVisible();
+	await expect(section(page, "Fetching & filters")).toBeVisible();
 });
 
 test("the theme and reader size apply at once, in every tab and on the next start", async ({

@@ -8,28 +8,32 @@ import {
 	useState,
 } from "react";
 import { useLocale } from "react-aria-components";
-import { openView } from "../../app/router";
+import { routeUrl } from "../../app/router";
 import { api } from "../../lib/api";
 import type { Source, SourceChange, SourceStats } from "../../lib/apiTypes";
 import { sentences, t } from "../../lib/i18n";
 import { useEscape } from "../../lib/shortcuts";
 import { formatDay } from "../../lib/time";
 import { Bar } from "../../ui/Bar";
-import { Button } from "../../ui/Button";
+import { Button, LinkButton } from "../../ui/Button";
 import { Dialog, DialogActions } from "../../ui/Dialog";
+import { Link } from "../../ui/Link";
 import { SegmentedControl } from "../../ui/SegmentedControl";
 import { TextField } from "../../ui/TextField";
 import { showToast } from "../../ui/toasts";
 import { CATEGORIES_KEY } from "../categories/categories";
 import { useDiscovery } from "../discovery/discovery";
+import { useRules } from "../filters/useFilters";
 import { ITEMS_KEY } from "../list/items";
 import { CloseButton } from "../reader/CloseButton";
 import { SAVED_SEARCHES_KEY } from "../search/savedSearches";
 import { isNetworkError, STATUS_KEY } from "../status/status";
 import { useStatus } from "../status/useStatus";
 import { AddSourceForm } from "./AddSourceForm";
+import { clearMode, type DetailsMode, modeOf } from "./openDetails";
 import styles from "./SourceDetails.module.css";
 import { SourceIcon } from "./SourceIcon";
+import { SourceNotice } from "./SourceNotice";
 import {
 	arrivedLabel,
 	durationLabel,
@@ -79,26 +83,6 @@ const failed = (message: string) => (error: unknown) => {
 	if (!isNetworkError(error)) showToast(message);
 };
 
-/** What the details open on: the details, the address form, a new analysis
-    of the page (a source read with rules), or the delete confirmation over
-    the details. */
-export type DetailsMode = "details" | "editUrl" | "analyze" | "delete";
-
-// The mode the next details open on, from a source's notice.
-let pendingMode: { id: number; mode: DetailsMode } | null = null;
-
-/** Opens source `id`'s details on the Sources page (product §2), on `mode`:
-    a list's ⋯ › Source details, or its notice's Edit URL, Analyze again or
-    Delete. */
-export function openSourceDetails(id: number, mode: DetailsMode = "details") {
-	pendingMode = { id, mode };
-	openView({ view: "sources", id });
-}
-
-function modeOf(id: number): DetailsMode {
-	return pendingMode?.id === id ? pendingMode.mode : "details";
-}
-
 /** A source's details, in the Sources page's pane beside its list, or in
     its place where there is no room: Close or Back, then the details. */
 export function SourceDetailsPane({
@@ -112,7 +96,7 @@ export function SourceDetailsPane({
 	const [initial] = useState(() => modeOf(id));
 	// Taken once shown: a render that waited for code may have read it.
 	useEffect(() => {
-		pendingMode = null;
+		clearMode();
 	}, []);
 	useEscape(onClose);
 	return (
@@ -191,7 +175,6 @@ function SourceDetails({
 	const categorizing = useChangeSource(source.id);
 	const showing = useChangeSource(source.id);
 	const summarizing = useChangeSource(source.id);
-	const queryClient = useQueryClient();
 	const onError = { onError: failed(t("sourceDetails.saveFailed")) };
 	const [name, setName] = useState(source.custom_title ?? "");
 	const [isDeleting, setDeleting] = useState(initial === "delete");
@@ -302,6 +285,8 @@ function SourceDetails({
 
 	return (
 		<>
+			{/* What needs a look first, with its way out (product §2). */}
+			<SourceNotice source={source} />
 			<p className={`${styles.meta} ${styles.kind}`}>
 				<SourceIcon kind={source.kind} src={source.icon_url} />
 				<span>
@@ -309,116 +294,16 @@ function SourceDetails({
 					{lastNewLabel(source.last_new_at, Date.now())}
 				</span>
 			</p>
-			<SourceFigures source={source} isFeed={isFeed} />
-			<form className={styles.name} onSubmit={rename}>
-				<TextField
-					label={t("sourceDetails.name")}
-					description={t(
-						rules
-							? "sourceDetails.nameHelpWeb"
-							: isFeed
-								? "sourceDetails.nameHelp"
-								: "sourceDetails.nameHelpPages",
-						{
-							title: source.feed_title,
-						},
-					)}
-					placeholder={source.feed_title}
-					value={name}
-					onChange={setName}
-					onBlur={() => rename()}
-					autoComplete="off"
-				/>
-			</form>
-			{isFeed && (
-				<Suspense fallback={null}>
-					<CategoryField
-						categoryId={source.category_id}
-						onSave={(category, onFailed) =>
-							categorizing.mutate(
-								{ category },
-								{
-									onError: (error) => {
-										onFailed();
-										onError.onError(error);
-									},
-								},
-							)
-						}
-					/>
-					<SourceSwitch
-						id={`in-stream-${source.id}`}
-						label={t("sourceDetails.inStream")}
-						help={t("sourceDetails.inStreamHelp")}
-						isSelected={isInStream}
-						onChange={(on) => showing.mutate({ in_stream: on }, onError)}
-					/>
-					<SourceSwitch
-						id={`auto-summaries-${source.id}`}
-						label={t("sourceDetails.autoSummaries")}
-						help={t("sourceDetails.autoSummariesHelp")}
-						isSelected={isSummarized}
-						onChange={(on) =>
-							summarizing.mutate({ auto_summaries: on }, onError)
-						}
-					/>
-				</Suspense>
-			)}
-			{isFeed && (
-				<>
-					<div className={styles.field}>
-						<span className={styles.label}>{t("sourceDetails.address")}</span>
-						<span className={styles.url} dir="ltr">
-							{source.url}
-						</span>
-						<Button
-							variant="quiet"
-							autoFocus={wasEditingUrl}
-							onPress={() => setEditingUrl(true)}
-						>
-							{t("sourceDetails.editUrl")}
-						</Button>
-						{rules && (
-							<span className={styles.help}>
-								{sentences(
-									t("sourceDetails.rules", {
-										model: rules.model,
-										date: formatDay(rules.written_at, timeZone, locale),
-									}),
-									rules.finds_fewer && t("sourceDetails.findsFewer"),
-								)}
-							</span>
-						)}
-					</div>
-					{/* Only where an entry links to a page to read: never a
-					    video or a post, whose page holds no text (its kind's
-					    `text_choice`). */}
-					{source.text_choice && (
-						<div className={styles.field}>
-							<span id={`text-from-${source.id}`} className={styles.label}>
-								{t("sourceDetails.textFrom")}
-							</span>
-							<SegmentedControl
-								aria-labelledby={`text-from-${source.id}`}
-								aria-describedby={`text-from-help-${source.id}`}
-								options={textFromOptions()}
-								value={textFrom}
-								onChange={(value) =>
-									choosing.mutate({ text_from: value }, onError)
-								}
-							/>
-							<span id={`text-from-help-${source.id}`} className={styles.help}>
-								{t("sourceDetails.textFromHelp")}
-							</span>
-						</div>
-					)}
-				</>
-			)}
 			{isPaused && <p className={styles.meta}>{t("sourceDetails.paused")}</p>}
 			{source.turned_off && (
 				<p className={styles.meta}>{t("source.turnedOff")}</p>
 			)}
 			<div className={styles.buttons}>
+				<LinkButton
+					href={routeUrl({ view: "source", id: source.id, itemId: null })}
+				>
+					{t("sourceDetails.openList")}
+				</LinkButton>
 				{isFeed && (
 					<Button
 						onPress={() => fetchNow.mutate()}
@@ -443,6 +328,114 @@ function SourceDetails({
 						{t(isPaused ? "sourceDetails.resume" : "sourceDetails.pause")}
 					</Button>
 				)}
+				{isFeed && (
+					<Button autoFocus={wasEditingUrl} onPress={() => setEditingUrl(true)}>
+						{t("sourceDetails.editUrl")}
+					</Button>
+				)}
+			</div>
+			<h3 className={styles.group}>{t("sourceDetails.reading")}</h3>
+			<form className={styles.name} onSubmit={rename}>
+				<TextField
+					label={t("sourceDetails.name")}
+					description={t(
+						rules
+							? "sourceDetails.nameHelpWeb"
+							: isFeed
+								? "sourceDetails.nameHelp"
+								: "sourceDetails.nameHelpPages",
+						{
+							title: source.feed_title,
+						},
+					)}
+					placeholder={source.feed_title}
+					value={name}
+					onChange={setName}
+					onBlur={() => rename()}
+					autoComplete="off"
+				/>
+			</form>
+			{isFeed && (
+				<>
+					<div className={styles.field}>
+						<span className={styles.label}>{t("sourceDetails.address")}</span>
+						<span className={styles.url} dir="ltr">
+							{source.url}
+						</span>
+						{rules && (
+							<span className={styles.help}>
+								{sentences(
+									t("sourceDetails.rules", {
+										model: rules.model,
+										date: formatDay(rules.written_at, timeZone, locale),
+									}),
+									rules.finds_fewer && t("sourceDetails.findsFewer"),
+								)}
+							</span>
+						)}
+					</div>
+					<Suspense fallback={null}>
+						<CategoryField
+							categoryId={source.category_id}
+							onSave={(category, onFailed) =>
+								categorizing.mutate(
+									{ category },
+									{
+										onError: (error) => {
+											onFailed();
+											onError.onError(error);
+										},
+									},
+								)
+							}
+						/>
+						<SourceSwitch
+							id={`in-stream-${source.id}`}
+							label={t("sourceDetails.inStream")}
+							help={t("sourceDetails.inStreamHelp")}
+							isSelected={isInStream}
+							onChange={(on) => showing.mutate({ in_stream: on }, onError)}
+						/>
+					</Suspense>
+					{/* Only where an entry links to a page to read: never a
+					    video or a post, whose page holds no text (its kind's
+					    `text_choice`). */}
+					{source.text_choice && (
+						<div className={styles.field}>
+							<span id={`text-from-${source.id}`} className={styles.label}>
+								{t("sourceDetails.textFrom")}
+							</span>
+							<SegmentedControl
+								aria-labelledby={`text-from-${source.id}`}
+								aria-describedby={`text-from-help-${source.id}`}
+								options={textFromOptions()}
+								value={textFrom}
+								onChange={(value) =>
+									choosing.mutate({ text_from: value }, onError)
+								}
+							/>
+							<span id={`text-from-help-${source.id}`} className={styles.help}>
+								{t("sourceDetails.textFromHelp")}
+							</span>
+						</div>
+					)}
+					<h3 className={styles.group}>{t("sourceDetails.ai")}</h3>
+					<Suspense fallback={null}>
+						<SourceSwitch
+							id={`auto-summaries-${source.id}`}
+							label={t("sourceDetails.autoSummaries")}
+							help={t("sourceDetails.autoSummariesHelp")}
+							isSelected={isSummarized}
+							onChange={(on) =>
+								summarizing.mutate({ auto_summaries: on }, onError)
+							}
+						/>
+					</Suspense>
+					<OwnRules id={source.id} />
+				</>
+			)}
+			<SourceFigures source={source} isFeed={isFeed} />
+			<div className={styles.buttons}>
 				<Button variant="dangerOutline" onPress={() => setDeleting(true)}>
 					{t("sourceDetails.delete")}
 				</Button>
@@ -456,6 +449,24 @@ function SourceDetails({
 				/>
 			)}
 		</>
+	);
+}
+
+/** The filter rules limited to this source alone, which go with it, and
+    the way to all of them. */
+function OwnRules({ id }: { id: number }) {
+	const rules = useRules().data;
+	const own =
+		rules?.filter(
+			({ scope }) => scope.sources.length === 1 && scope.sources[0] === id,
+		).length ?? 0;
+	return (
+		<p className={styles.help}>
+			{own > 0 && `${t("sourceDetails.ownRules", { count: own })} · `}
+			<Link href="/settings#sources" className={styles.link}>
+				{t("filters.title")}
+			</Link>
+		</p>
 	);
 }
 
