@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
 import { useLocale } from "react-aria-components";
 import type { Source, SourceFetches, SourceStats } from "../../lib/apiTypes";
 import { plural, t } from "../../lib/i18n";
@@ -9,7 +9,7 @@ import { Group } from "../settings/Rows";
 import { useStatus } from "../status/useStatus";
 import card from "../system/System.module.css";
 import { useSystem } from "../system/useSystem";
-import { SourceDetailsDialog } from "./SourceDetails";
+import { openSourceDetails } from "./SourceDetails";
 import { SourceIcon } from "./SourceIcon";
 import styles from "./SourceList.module.css";
 import { statsLine, useSourceStats } from "./sourceStats";
@@ -27,7 +27,6 @@ export function SourceList({ children }: { children: ReactNode }) {
 	const stats = useSourceStats();
 	const system = useSystem();
 	const timeZone = useStatus().data?.time_zone ?? "UTC";
-	const [open, setOpen] = useState<number | null>(null);
 	const { shown, more, listRef } = useShownRows();
 	if (sources.isPending) return null;
 	if (!sources.data) return children;
@@ -52,7 +51,7 @@ export function SourceList({ children }: { children: ReactNode }) {
 								isLoadingStats={stats.isPending}
 								timeZone={timeZone}
 								locale={locale}
-								onOpen={() => setOpen(source.id)}
+								onOpen={() => openSourceDetails(source.id)}
 							/>
 						))}
 					</ul>
@@ -62,13 +61,6 @@ export function SourceList({ children }: { children: ReactNode }) {
 						shown={shown}
 						total={sources.data.length}
 						onPress={() => more(shown)}
-					/>
-				)}
-				{open !== null && (
-					<SourceDetailsDialog
-						id={open}
-						mode="details"
-						onModeChange={(mode) => mode ?? setOpen(null)}
 					/>
 				)}
 			</Group>

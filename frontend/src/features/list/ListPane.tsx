@@ -29,10 +29,7 @@ import { askNewDigest } from "../digests/digests";
 import { FeedAddressDialog } from "../published/FeedAddressDialog";
 import { SavedSearchDialog } from "../search/SavedSearchButton";
 import { useSavedSearches } from "../search/savedSearches";
-import {
-	type DetailsMode,
-	SourceDetailsDialog,
-} from "../sources/SourceDetails";
+import { openSourceDetails } from "../sources/SourceDetails";
 import { SourceNotice } from "../sources/SourceNotice";
 import { useSources } from "../sources/useSources";
 import { useStatus } from "../status/useStatus";
@@ -101,7 +98,6 @@ export function ListPane({
 	const isEmpty =
 		shownPages?.every((page) => page.items.length === 0) === true &&
 		!shownPages.at(-1)?.next_cursor;
-	const [details, setDetails] = useState<DetailsMode | null>(null);
 	const source = useSources().data?.find(
 		(source) => view.view === "source" && source.id === view.id,
 	);
@@ -142,7 +138,7 @@ export function ListPane({
 			? {
 					label: t("sourceDetails.open"),
 					found: !!source,
-					open: () => setDetails("details"),
+					open: () => openSourceDetails(view.id),
 				}
 			: view.view === "saved"
 				? {
@@ -245,15 +241,6 @@ export function ListPane({
 			{moreMenu}
 			{markAll.dialog}
 			{feedDialog}
-			{view.view === "source" && (
-				<SourceDetailsDialog
-					id={view.id}
-					mode={details}
-					onModeChange={setDetails}
-					// Its view has nothing left to show.
-					onDeleted={() => openView({ view: "stream", itemId: null })}
-				/>
-			)}
 			{view.view === "saved" && (
 				<SavedSearchDialog
 					id={view.id}
@@ -281,7 +268,12 @@ export function ListPane({
 	return (
 		<section ref={pane} className={className} aria-label={t("pane.list")}>
 			{header(controls)}
-			{source && <SourceNotice source={source} onOpen={setDetails} />}
+			{source && (
+				<SourceNotice
+					source={source}
+					onOpen={(mode) => openSourceDetails(source.id, mode)}
+				/>
+			)}
 			{isEnded && <p className={styles.orderLine}>{t("trending.ended")}</p>}
 			{/* Over the rows, so that it never moves what the user is reading. */}
 			<div

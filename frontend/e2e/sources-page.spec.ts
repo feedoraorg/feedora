@@ -142,9 +142,12 @@ test("a source on the Sources page opens its details, at its own address", async
 		.getByRole("link", { name: /Ars Technica/ })
 		.click();
 	await expect(page).toHaveURL("/sources/1");
-	const details = page.getByRole("dialog");
-	await expect(details).toBeVisible();
+	const details = page.getByRole("region", { name: "Source details" });
+	await expect(details.getByRole("heading", { level: 2 })).toHaveText(
+		"Ars Technica",
+	);
+	await expect(details.getByLabel("Name")).toBeVisible();
 	await page.keyboard.press("Escape");
 	await expect(page).toHaveURL("/sources");
-	await expect(details).toHaveCount(0);
+	await expect(details.getByLabel("Name")).toHaveCount(0);
 });

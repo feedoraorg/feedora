@@ -8,10 +8,13 @@ import {
 	useState,
 } from "react";
 import { useLocale } from "react-aria-components";
+import { openView } from "../../app/router";
 import { api } from "../../lib/api";
 import type { Source, SourceChange, SourceStats } from "../../lib/apiTypes";
 import { sentences, t } from "../../lib/i18n";
+import { useEscape } from "../../lib/shortcuts";
 import { formatDay } from "../../lib/time";
+import { Bar } from "../../ui/Bar";
 import { Button } from "../../ui/Button";
 import { Dialog, DialogActions } from "../../ui/Dialog";
 import { SegmentedControl } from "../../ui/SegmentedControl";
@@ -20,6 +23,7 @@ import { showToast } from "../../ui/toasts";
 import { CATEGORIES_KEY } from "../categories/categories";
 import { useDiscovery } from "../discovery/discovery";
 import { ITEMS_KEY } from "../list/items";
+import { CloseButton } from "../reader/CloseButton";
 import { SAVED_SEARCHES_KEY } from "../search/savedSearches";
 import { isNetworkError, STATUS_KEY } from "../status/status";
 import { useStatus } from "../status/useStatus";
@@ -75,47 +79,63 @@ const failed = (message: string) => (error: unknown) => {
 	if (!isNetworkError(error)) showToast(message);
 };
 
-/** What the dialog opens on: the details, the address form, a new analysis
+/** What the details open on: the details, the address form, a new analysis
     of the page (a source read with rules), or the delete confirmation over
     the details. */
 export type DetailsMode = "details" | "editUrl" | "analyze" | "delete";
 
-export type SourceDetailsProps = {
-	id: number;
-	/** Open while set; the source's notice opens it too. */
-	mode: DetailsMode | null;
-	onModeChange: (mode: DetailsMode | null) => void;
-	/** Runs once the source is deleted, as its view has nothing left to
-	    show. */
-	onDeleted?: () => void;
-};
+// The mode the next details open on, from a source's notice.
+let pendingMode: { id: number; mode: DetailsMode } | null = null;
 
-/** The source view's "Source details" dialog, opened from its header or
-    its notice. */
-export function SourceDetailsDialog({
+/** Opens source `id`'s details on the Sources page (product §2), on `mode`:
+    a list's ⋯ › Source details, or its notice's Edit URL, Analyze again or
+    Delete. */
+export function openSourceDetails(id: number, mode: DetailsMode = "details") {
+	pendingMode = { id, mode };
+	openView({ view: "sources", id });
+}
+
+function modeOf(id: number): DetailsMode {
+	return pendingMode?.id === id ? pendingMode.mode : "details";
+}
+
+/** A source's details, in the Sources page's pane beside its list, or in
+    its place where there is no room: Close or Back, then the details. */
+export function SourceDetailsPane({
 	id,
-	mode,
-	onModeChange,
-	onDeleted,
-}: SourceDetailsProps) {
+	onClose,
+}: {
+	id: number;
+	onClose: () => void;
+}) {
 	const source = useSources().data?.find((source) => source.id === id);
+	const [initial] = useState(() => modeOf(id));
+	// Taken once shown: a render that waited for code may have read it.
+	useEffect(() => {
+		pendingMode = null;
+	}, []);
+	useEscape(onClose);
 	return (
 		<>
+			<Bar>
+				<CloseButton
+					backLabel={t("sourceDetails.back")}
+					closeLabel={t("sourceDetails.close")}
+					onClose={onClose}
+				/>
+				<h2 className={styles.title} dir="auto">
+					{source ? sourceName(source) : t("sourceDetails.title")}
+				</h2>
+			</Bar>
 			{source && (
-				<Dialog
-					title={t("sourceDetails.title")}
-					isOpen={mode !== null}
-					onOpenChange={(isOpen) => isOpen || onModeChange(null)}
-				>
-					{(close) => (
-						<SourceDetails
-							source={source}
-							initial={mode ?? "details"}
-							onClose={close}
-							onDeleted={onDeleted}
-						/>
-					)}
-				</Dialog>
+				<div className={styles.pane}>
+					<SourceDetails
+						key={source.id}
+						source={source}
+						initial={initial}
+						onDeleted={onClose}
+					/>
+				</div>
 			)}
 		</>
 	);
@@ -158,13 +178,11 @@ export function useChangeSource(id: number) {
 function SourceDetails({
 	source,
 	initial,
-	onClose,
 	onDeleted,
 }: {
 	source: Source;
 	initial: DetailsMode;
-	onClose: () => void;
-	onDeleted?: () => void;
+	onDeleted: () => void;
 }) {
 	// One per field, so that each shows the value it is saving.
 	const renaming = useChangeSource(source.id);
@@ -227,7 +245,7 @@ function SourceDetails({
 			},
 		);
 	};
-	// Closing the dialog while typing keeps the name too: the field may get
+	// Closing the details while typing keeps the name too: the field may get
 	// no blur as it goes.
 	const renameOnClose = useRef(rename);
 	renameOnClose.current = rename;
@@ -429,11 +447,6 @@ function SourceDetails({
 					{t("sourceDetails.delete")}
 				</Button>
 			</div>
-			<DialogActions>
-				<Button variant="primary" onPress={onClose}>
-					{t("sourceDetails.done")}
-				</Button>
-			</DialogActions>
 			{/* Mounted while open only, so that it counts again each time. */}
 			{isDeleting && (
 				<DeleteSource

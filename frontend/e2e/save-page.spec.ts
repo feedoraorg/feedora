@@ -192,15 +192,15 @@ test("a new address for a source offers no save", async ({ page }) => {
 	await serve(page, [feed], () => null);
 	await page.goto("/source/1");
 	await listAction(page, "Source details");
-	const dialog = page.getByRole("dialog", { name: "Source details" });
-	await dialog.getByRole("button", { name: "Edit URL" }).click();
-	await dialog.getByRole("textbox", { name: "Address" }).fill(PAGE_URL);
-	await dialog.getByRole("button", { name: "Preview" }).click();
+	const details = page.getByRole("region", { name: "Source details" });
+	await details.getByRole("button", { name: "Edit URL" }).click();
+	await details.getByRole("textbox", { name: "Address" }).fill(PAGE_URL);
+	await details.getByRole("button", { name: "Preview" }).click();
 	await expect(
-		dialog.getByText("No feed found at this address."),
+		details.getByText("No feed found at this address."),
 	).toBeVisible();
 	await expect(
-		dialog.getByRole("button", { name: /Save as article|Save this page/ }),
+		details.getByRole("button", { name: /Save as article|Save this page/ }),
 	).toHaveCount(0);
 });
 

@@ -172,12 +172,15 @@ test("a new category typed is kept when Source details closes", async ({
 	});
 	await page.goto("/source/2");
 	await listAction(page, "Source details");
-	const dialog = page.getByRole("dialog");
+	const dialog = page.getByRole("region", { name: "Source details" });
 	await page.getByRole("combobox", { name: "Category" }).fill("Tech");
-	// The first closes the suggestions, the next the dialog.
+	// Escape closes the suggestions, then Close the details.
 	await page.keyboard.press("Escape");
-	await page.keyboard.press("Escape");
-	await expect(dialog).toHaveCount(0);
+	await dialog
+		.getByRole("button", { name: /^(Close the source details|All sources)$/ })
+		.locator("visible=true")
+		.click();
+	await expect(page).toHaveURL("/sources");
 	await expect.poll(() => sent).toEqual([{ category: "Tech" }]);
 });
 

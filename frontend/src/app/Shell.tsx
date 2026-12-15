@@ -264,7 +264,8 @@ function Panes({ route }: { route: Route }) {
 	// An open article, or an open digest or one being written (product §5).
 	const isReaderOpen =
 		("itemId" in paneRoute && paneRoute.itemId !== null) ||
-		(route.view === "digests" && (route.id !== null || isWriting));
+		(route.view === "digests" && (route.id !== null || isWriting)) ||
+		(route.view === "sources" && route.id !== null);
 	const focus = useFocusMode(isReaderOpen);
 	const isFocused = focus?.isFocused ?? false;
 	// The grid whose columns slide as the reader opens and closes.
@@ -484,9 +485,10 @@ function Panes({ route }: { route: Route }) {
 			</main>
 		);
 	} else if (route.view === "sources") {
-		// A list like the others (product §2, Sources page).
+		// A list like the others, its details as its reader (product §2,
+		// Sources page).
 		content = paneArea(
-			{ phase: "closed" },
+			{ panes, phase, isFocused },
 			<>
 				<Suspense
 					fallback={
@@ -500,6 +502,9 @@ function Panes({ route }: { route: Route }) {
 						backToTop={<BackToTop />}
 						className={styles.list}
 						openId={route.id}
+						paneClassName={styles.reader}
+						frameClassName={styles.frame}
+						phase={phase}
 					/>
 				</Suspense>
 			</>,

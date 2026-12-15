@@ -79,3 +79,24 @@
 		font-variant-numeric: tabular-nums;
 	}
 }
+
+/* The details in the Sources page's pane, as a page's column. */
+.pane {
+	display: grid;
+	gap: var(--space-2);
+	max-inline-size: 40rem;
+	margin-inline: auto;
+	padding: var(--space-4) var(--space-4) var(--space-8);
+}
+
+/* The source's name in the pane's bar. */
+.title {
+	flex: 1;
+	min-inline-size: 0;
+	margin: 0;
+	overflow: hidden;
+	font-size: var(--text-md);
+	font-weight: var(--weight-semibold);
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}

@@ -786,7 +786,7 @@ test("a page that changed is analyzed again for new rules", async ({
 	await expectAccessibleInBothSchemes(page, { screenshot: "page-changed" });
 
 	await notice.getByRole("button", { name: "Analyze again" }).click();
-	const dialog = page.getByRole("dialog", { name: "Source details" });
+	const dialog = page.getByRole("region", { name: "Source details" });
 	await expect(
 		dialog.getByText("sends this page's outline and headlines to OpenRouter"),
 	).toBeVisible();
@@ -810,12 +810,12 @@ test("a page that changed is analyzed again for new rules", async ({
 		dialog.getByRole("button", { name: "https://news.example.com/blog" }),
 	).toHaveCount(0);
 	await expectAccessibleInBothSchemes(page, {
-		include: '[role="dialog"]',
+		include: '[data-pane="reader"]',
 		screenshot: "analyze-again",
 	});
 	await card.getByRole("button", { name: "Use these rules" }).click();
 	await expect(page.getByText("New rules saved.")).toBeVisible();
-	await expect(dialog.getByRole("button", { name: "Done" })).toBeVisible();
+	await expect(dialog.getByRole("button", { name: "Fetch now" })).toBeVisible();
 
 	// A new address goes through an analysis too.
 	await dialog.getByRole("button", { name: "Edit URL" }).click();

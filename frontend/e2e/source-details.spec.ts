@@ -129,7 +129,8 @@ async function serveSource(page: Page, initial: Source) {
 async function openDetails(page: Page) {
 	await page.goto("/source/2");
 	await listAction(page, "Source details");
-	return page.getByRole("dialog", { name: "Source details" });
+	await expect(page).toHaveURL("/sources/2");
+	return page.getByRole("region", { name: "Source details" });
 }
 
 test("a source's ⋯ holds Mark all as read and Source details, no digest", async ({
@@ -152,16 +153,18 @@ test("source details have no accessibility violations", async ({ page }) => {
 	await expectAccessibleInBothSchemes(page);
 });
 
-test("source details keep Done in view while the rest scrolls", async ({
+test("source details keep their bar in view while the rest scrolls", async ({
 	page,
 }) => {
 	await page.setViewportSize({ width: 1440, height: 600 });
 	await serveSource(page, source());
 	const dialog = await openDetails(page);
 	await expect(dialog).toContainText("Last new article: 3 days ago");
-	await expect(dialog.getByRole("button", { name: "Done" })).toBeInViewport({
-		ratio: 1,
-	});
+	await expect(
+		dialog
+			.getByRole("button", { name: /^(Close the source details|All sources)$/ })
+			.locator("visible=true"),
+	).toBeInViewport({ ratio: 1 });
 	await expect(
 		dialog.getByRole("button", { name: "Delete", exact: true }),
 	).not.toBeInViewport();
@@ -182,7 +185,7 @@ test("source details rename, choose the article text and pause", async ({
 	await name.press("Enter");
 	// Leaving the field at once, before the answer, saves nothing more.
 	await name.blur();
-	await expect(page.getByRole("heading", { level: 1 })).toHaveText("Monde");
+	await expect(dialog.getByRole("heading", { level: 2 })).toHaveText("Monde");
 
 	await dialog.getByRole("radio", { name: "Feed" }).click();
 	await expect(dialog.getByRole("radio", { name: "Feed" })).toBeChecked();
@@ -198,7 +201,7 @@ test("source details rename, choose the article text and pause", async ({
 	// Clearing the name returns to the feed's.
 	await name.fill("");
 	await name.blur();
-	await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+	await expect(dialog.getByRole("heading", { level: 2 })).toHaveText(
 		"Le Monde - Actualités",
 	);
 	expect(changes).toEqual([
@@ -208,8 +211,11 @@ test("source details rename, choose the article text and pause", async ({
 		{ paused: false },
 		{ custom_title: "" },
 	]);
-	await dialog.getByRole("button", { name: "Done" }).click();
-	await expect(dialog).toBeHidden();
+	await dialog
+		.getByRole("button", { name: /^(Close the source details|All sources)$/ })
+		.locator("visible=true")
+		.click();
+	await expect(page).toHaveURL("/sources");
 });
 
 test("source details show the last 30 days", async ({ page }) => {
@@ -235,14 +241,16 @@ test("Saved pages counts pages saved, never hidden", async ({ page }) => {
 	await expect(figures).not.toContainText("Hidden by filters");
 });
 
-test("a name typed when the dialog closes is saved", async ({ page }) => {
+test("a name typed when the details close is saved", async ({ page }) => {
 	const { changes } = await serveSource(page, source());
 	const dialog = await openDetails(page);
 	await dialog.getByRole("textbox", { name: "Name" }).fill("Monde");
-	await page.keyboard.press("Escape");
-	await expect(dialog).toBeHidden();
-	await expect(page.getByRole("heading", { level: 1 })).toHaveText("Monde");
-	expect(changes).toEqual([{ custom_title: "Monde" }]);
+	await dialog
+		.getByRole("button", { name: /^(Close the source details|All sources)$/ })
+		.locator("visible=true")
+		.click();
+	await expect(page).toHaveURL("/sources");
+	await expect.poll(() => changes).toEqual([{ custom_title: "Monde" }]);
 });
 
 test("Fetch now asks for the source and says so", async ({ page }) => {
@@ -264,7 +272,7 @@ test("a gone source can't be paused or fetched", async ({ page }) => {
 	await expect(dialog.getByRole("button", { name: "Pause" })).toHaveCount(0);
 });
 
-test("Delete says what goes, then opens the stream", async ({ page }) => {
+test("Delete says what goes, then closes the details", async ({ page }) => {
 	const { requests } = await serveSource(page, source());
 	const dialog = await openDetails(page);
 	await dialog.getByRole("button", { name: "Delete" }).click();
@@ -277,7 +285,7 @@ test("Delete says what goes, then opens the stream", async ({ page }) => {
 
 	await dialog.getByRole("button", { name: "Delete" }).click();
 	await confirm.getByRole("button", { name: "Delete" }).click();
-	await expect(page).toHaveURL("/");
+	await expect(page).toHaveURL("/sources");
 	await expect(page.getByText("Deleted Le Monde.")).toBeVisible();
 	expect(requests).toEqual(["DELETE"]);
 });
@@ -384,7 +392,7 @@ test("a gone source offers a new address, checked by a preview", async ({
 	const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
 	expect(results.violations).toEqual([]);
 	await notice.getByRole("button", { name: "Edit URL" }).click();
-	const dialog = page.getByRole("dialog", { name: "Source details" });
+	const dialog = page.getByRole("region", { name: "Source details" });
 	const address = dialog.getByRole("textbox", { name: "Address" });
 	// The shown URL hides credentials, so it must be typed again.
 	await expect(address).toHaveValue("");

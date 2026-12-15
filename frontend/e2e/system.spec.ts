@@ -235,11 +235,14 @@ test("Settings lists the sources with their fetches; a name opens its details", 
 	await expectAccessibleInBothSchemes(page);
 
 	await failing.getByRole("button", { name: "Old blog" }).click();
-	const details = page.getByRole("dialog", { name: "Source details" });
+	// On the Sources page.
+	const details = page.getByRole("region", { name: "Source details" });
 	await expect(details.getByLabel("Name")).toBeVisible();
-	await details.getByRole("button", { name: "Done" }).click();
-	await expect(details).toBeHidden();
-	await expect(page).toHaveURL("/settings#sources");
+	await details
+		.getByRole("button", { name: /^(Close the source details|All sources)$/ })
+		.locator("visible=true")
+		.click();
+	await expect(page).toHaveURL("/sources");
 });
 
 test("a long source list shows 10, then 50 more with each Show more", async ({

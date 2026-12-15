@@ -1,8 +1,10 @@
 import { type ReactNode, useState } from "react";
 import { useLocale } from "react-aria-components";
+import { type ReaderPhase, useKept } from "../../app/readerPhase";
 import { openView, routeUrl } from "../../app/router";
 import type { Category, Source, SourceFetches } from "../../lib/apiTypes";
 import { plural, t } from "../../lib/i18n";
+import { ShortcutsOff } from "../../lib/shortcuts";
 import { timeAgo } from "../../lib/time";
 import { DownloadButton } from "../../ui/Button";
 import { Link } from "../../ui/Link";
@@ -15,7 +17,7 @@ import { useStatus } from "../status/useStatus";
 import { useSystem } from "../system/useSystem";
 import { AddSourceButton } from "./AddSourceButton";
 import { ImportOpmlButton } from "./OpmlImport";
-import { SourceDetailsDialog } from "./SourceDetails";
+import { SourceDetailsPane } from "./SourceDetails";
 import { SourceIcon } from "./SourceIcon";
 import styles from "./SourcesPage.module.css";
 import {
@@ -35,18 +37,60 @@ export type SourcesPageProps = {
 	className?: string;
 	/** The source whose details are open, at `/sources/12`. */
 	openId: number | null;
+	/** The details pane's look, and its content's, as the reader's. */
+	paneClassName?: string;
+	frameClassName?: string;
+	phase: ReaderPhase;
 };
 
 /** The Sources page (product §2): every source, grouped by category, with
     its last fetch, its new articles and what needs a look, to filter by
     name or address and by All | Problems | Paused. A source opens its
-    details. */
+    details in the pane beside the list, as an article opens. */
 export function SourcesPage({
 	header,
 	backToTop,
 	className,
 	openId,
+	paneClassName,
+	frameClassName,
+	phase,
 }: SourcesPageProps) {
+	// While the pane slides out, it keeps the details it showed.
+	const shownId = useKept(openId, phase);
+	const isClosing = phase === "closing";
+	const close = () => openView({ view: "sources", id: null });
+	return (
+		<>
+			<SourceList
+				header={header}
+				backToTop={backToTop}
+				className={className}
+				openId={openId}
+			/>
+			<section
+				className={paneClassName}
+				aria-label={t("sourceDetails.title")}
+				data-pane="reader"
+			>
+				<ShortcutsOff value={isClosing}>
+					<div className={frameClassName} inert={isClosing}>
+						{shownId !== null && (
+							<SourceDetailsPane key={shownId} id={shownId} onClose={close} />
+						)}
+					</div>
+				</ShortcutsOff>
+			</section>
+		</>
+	);
+}
+
+function SourceList({
+	header,
+	backToTop,
+	className,
+	openId,
+}: Pick<SourcesPageProps, "header" | "backToTop" | "className" | "openId">) {
 	const sources = useSources().data;
 	const categories = useCategories().data;
 	const fetches = useSystem().data?.sources;
@@ -128,15 +172,6 @@ export function SourcesPage({
 					<ImportOpmlButton />
 					<DownloadButton href="/api/opml">{t("opml.export")}</DownloadButton>
 				</div>
-			)}
-			{openId !== null && (
-				<SourceDetailsDialog
-					id={openId}
-					mode="details"
-					onModeChange={(mode) =>
-						mode ?? openView({ view: "sources", id: null })
-					}
-				/>
 			)}
 			{backToTop}
 		</section>
