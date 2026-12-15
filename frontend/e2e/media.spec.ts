@@ -100,6 +100,8 @@ test("an episode's audio plays in the bar, from where it was left", async ({
 		item(1, { url: AUDIO, type: "audio/mpeg", seconds: 3492 }),
 	]);
 	await page.goto("/item/1");
+	// Behind its chip in the extras row, which gives its length.
+	await article(page).getByRole("radio", { name: "Audio · 58:12" }).click();
 	const card = article(page).getByRole("region", { name: "Audio file" });
 	await expect(card).toContainText("58:12 · MP3 · cdn.example.com");
 	await expect(card.getByRole("link", { name: "Open file" })).toHaveAttribute(
@@ -138,6 +140,7 @@ test("an episode that can't be had offers its file", async ({ page }) => {
 		item(1, { url: missing, type: "audio/mpeg", seconds: null }),
 	]);
 	await page.goto("/item/1");
+	await article(page).getByRole("radio", { name: "Audio" }).click();
 	const card = article(page).getByRole("region", { name: "Audio file" });
 	await expect(card).toContainText("MP3 · cdn.example.com");
 	await card.getByRole("button", { name: "Play" }).click();
@@ -161,6 +164,7 @@ test("an article's video plays in place, loading nothing before Play", async ({
 		}),
 	]);
 	await page.goto("/item/1");
+	await article(page).getByRole("radio", { name: "Video" }).click();
 	const video = article(page).locator("video");
 	// Over https, as images are.
 	await expect(video).toHaveAttribute("src", VIDEO);
@@ -195,6 +199,8 @@ test("a video and the bar pause each other, however either starts", async ({
 	const pauses = () =>
 		page.evaluate(() => (window as { videoPauses?: number }).videoPauses);
 	await page.goto("/item/1");
+	// The open chip stays open from article to article.
+	await article(page).getByRole("radio", { name: "Audio" }).click();
 	await article(page).getByRole("button", { name: "Play" }).click();
 	const player = page.getByRole("region", { name: "Player" });
 	await expect(player.getByRole("button", { name: "Pause" })).toBeVisible();

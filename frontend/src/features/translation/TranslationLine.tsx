@@ -1,6 +1,7 @@
 import { useLocale } from "react-aria-components";
 import type { ArticleTranslation, Item } from "../../lib/apiTypes";
 import { plural, t } from "../../lib/i18n";
+import { formatDay } from "../../lib/time";
 import { Button, PlainButton } from "../../ui/Button";
 import { SetupLinks } from "../summary/SummaryCard";
 import { languageName, sizeLabel } from "../summary/summary";
@@ -11,12 +12,15 @@ type Translate = ReturnType<typeof useTranslate>;
 
 /** Above the title: what is translated, and the way back to the original
     (product §6, Translation); a long translation's question; a failure.
-    Each press replaces the line's buttons, so `onAction` moves focus on. */
+    What a model wrote or writes takes the AI panel's look, with the model
+    and the day once written. Each press replaces the line's buttons, so
+    `onAction` moves focus on. */
 export function TranslationLine({
 	item,
 	translate,
 	shown,
 	highlights = 0,
+	timeZone,
 	onAction,
 }: {
 	item: Item;
@@ -24,6 +28,7 @@ export function TranslationLine({
 	shown: ArticleTranslation | null;
 	/** The original's highlights, which a translation doesn't show. */
 	highlights?: number;
+	timeZone: string;
 	onAction: () => void;
 }) {
 	const { locale } = useLocale();
@@ -78,7 +83,7 @@ export function TranslationLine({
 	}
 	if (run?.status === "streaming" && target) {
 		return (
-			<p role="status" className={styles.line}>
+			<p role="status" className={`${styles.line} ${styles.ai}`}>
 				{t("translation.writing", {
 					language: languageName(target.tag, language),
 				})}
@@ -88,7 +93,7 @@ export function TranslationLine({
 	}
 	if (run?.status === "failed") {
 		return (
-			<p role="alert" className={styles.line}>
+			<p role="alert" className={`${styles.line} ${styles.ai}`}>
 				{run.error.message}
 				<SetupLinks code={run.error.code} />
 				{target && !needsSetup(run.error.code) && (
@@ -102,14 +107,19 @@ export function TranslationLine({
 	}
 	if (shown) {
 		return (
-			<p className={styles.line}>
-				{item.lang
-					? t("translation.from", {
-							language: languageName(item.lang, language),
-						})
-					: t("translation.to", {
-							language: languageName(shown.lang, language),
-						})}
+			<p className={`${styles.line} ${styles.ai}`}>
+				<strong className={styles.heading}>
+					{item.lang
+						? t("translation.from", {
+								language: languageName(item.lang, language),
+							})
+						: t("translation.to", {
+								language: languageName(shown.lang, language),
+							})}
+				</strong>{" "}
+				<span dir="auto">{shown.model}</span>
+				{" · "}
+				{formatDay(shown.created_at, timeZone, locale)}
 				{" · "}
 				{action(t("reader.showOriginal"), () => translate.choose(null))}
 				{highlights > 0 && (

@@ -1,11 +1,4 @@
-import {
-	type ReactNode,
-	type Ref,
-	useEffect,
-	useId,
-	useRef,
-	useState,
-} from "react";
+import { type ReactNode, type Ref, useEffect, useId, useState } from "react";
 import { useLocale } from "react-aria-components";
 import type { ArticleSummary, DiscussionSummary } from "../../lib/apiTypes";
 import { sentences, t } from "../../lib/i18n";

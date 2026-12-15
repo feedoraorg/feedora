@@ -137,6 +137,7 @@ test("the reader lists the story's other articles and unlinks them", async ({
 }) => {
 	const split = await serveStory(page);
 	await page.goto("/item/1");
+	await page.getByRole("radio", { name: /^Also covered by · \d+$/ }).click();
 	const story = page.getByRole("region", { name: "Also covered by" });
 	await expect(story).toBeVisible();
 	// The article's own other feeds stay on its source line.
@@ -210,6 +211,7 @@ test("a long story shows its first 5 articles, then Show N more", async ({
 		route.fulfill({ json: item(many) }),
 	);
 	await page.goto("/item/1");
+	await page.getByRole("radio", { name: /^Also covered by · \d+$/ }).click();
 	const story = page.getByRole("region", { name: "Also covered by" });
 	await expect(story.getByRole("listitem")).toHaveCount(5);
 	await story.getByRole("button", { name: "Show 3 more" }).click();

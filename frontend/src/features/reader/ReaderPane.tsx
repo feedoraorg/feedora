@@ -60,7 +60,7 @@ import {
 } from "./ArticleToolbar";
 import { copyText } from "./clipboard";
 import { Extras, useOpenExtra } from "./Extras";
-import { MediaFile } from "./MediaFile";
+import { MediaFile, mediaLabel } from "./MediaFile";
 import styles from "./Reader.module.css";
 import {
 	discussions,
@@ -459,6 +459,7 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 						translate={translate}
 						shown={shown}
 						highlights={original.highlights.length}
+						timeZone={timeZone}
 						onAction={() => title.current?.focus()}
 					/>
 					{first && (
@@ -512,14 +513,6 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 						))}
 					</p>
 					<ArticleTopics item={item} />
-					<StoryList
-						itemId={item.id}
-						members={item.story}
-						route={route}
-						sources={sources}
-						nameOf={nameOf}
-						onAlone={() => title.current?.focus()}
-					/>
 				</header>
 				<Extras
 					item={item}
@@ -533,10 +526,38 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 					listen={listen}
 					lang={outputLang}
 					timeZone={timeZone}
+					media={
+						item.media
+							? {
+									label: mediaLabel(item.media),
+									panel: (
+										<MediaFile
+											media={item.media}
+											title={item.title}
+											itemId={item.id}
+										/>
+									),
+								}
+							: undefined
+					}
+					story={
+						item.story.length > 0
+							? {
+									label: `${t("reader.story.title")} · ${item.story.length}`,
+									panel: (
+										<StoryList
+											itemId={item.id}
+											members={item.story}
+											route={route}
+											sources={sources}
+											nameOf={nameOf}
+											onAlone={() => title.current?.focus()}
+										/>
+									),
+								}
+							: undefined
+					}
 				/>
-				{item.media && (
-					<MediaFile media={item.media} title={item.title} itemId={item.id} />
-				)}
 				{note && (
 					<p className={styles.note}>
 						{t(`reader.note.${note}`)}

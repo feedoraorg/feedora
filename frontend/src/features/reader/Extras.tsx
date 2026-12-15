@@ -1,4 +1,4 @@
-import { type Ref, useRef } from "react";
+import { type ReactNode, type Ref, useRef } from "react";
 import type { Item } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
 import { PlainButton } from "../../ui/Button";
@@ -10,7 +10,13 @@ import { SummaryPanel } from "../summary/SummaryCard";
 import type { useSummarize } from "../summary/useSummarize";
 import styles from "./Reader.module.css";
 
-type Extra = "summary" | "discussion";
+type Extra = "summary" | "discussion" | "media" | "story";
+
+const EXTRAS: readonly string[] = ["summary", "discussion", "media", "story"];
+
+/** An extra shown as it is, without the AI panel's look: the article's
+    media file, or the other articles of its story. */
+type PlainExtra = { label: string; panel: ReactNode };
 
 const EXTRAS_KEY = "feedora.extras";
 // The summary card's fold, before the extras row: folded, nothing is open.
@@ -32,7 +38,8 @@ function storedExtra(): string {
     first, as the summary card was open. */
 export function useOpenExtra(): [Extra | null, (extra: Extra | null) => void] {
 	const [stored, set] = useStoredValue(EXTRAS_KEY, storedExtra);
-	const open = stored === "summary" || stored === "discussion" ? stored : null;
+	const open =
+		stored !== null && EXTRAS.includes(stored) ? (stored as Extra) : null;
 	return [
 		open,
 		(extra) => {
@@ -48,7 +55,8 @@ type Summarize = ReturnType<typeof useSummarize>;
 
 /** The extras row under the article's header (product §5): a chip for each
     extra the article has or can have made, the TL;DR's start while the
-    Summary is closed, and the open extra's panel. */
+    Summary is closed, and the open extra's panel. AI-made extras carry a
+    sparkle. */
 export function Extras({
 	item,
 	summarize,
@@ -61,6 +69,8 @@ export function Extras({
 	listen,
 	lang,
 	timeZone,
+	media,
+	story,
 }: {
 	item: Item;
 	summarize: Summarize;
@@ -75,6 +85,8 @@ export function Extras({
 	listen: ListenTarget | null;
 	lang: string | undefined;
 	timeZone: string;
+	media?: PlainExtra;
+	story?: PlainExtra;
 }) {
 	const row = useRef<HTMLDivElement>(null);
 	const focusChips = () =>
@@ -101,11 +113,15 @@ export function Extras({
 			icon: <SparklesIcon />,
 		});
 	}
+	if (media) chips.push({ id: "media", label: media.label });
+	if (story) chips.push({ id: "story", label: story.label });
 	if (chips.length === 0) return null;
 	// An extra opens only once it has something to show.
 	const shown =
 		(open === "summary" && hasSummary) ||
-		(open === "discussion" && hasDiscussion)
+		(open === "discussion" && hasDiscussion) ||
+		(open === "media" && media) ||
+		(open === "story" && story)
 			? open
 			: null;
 	return (
@@ -169,6 +185,8 @@ export function Extras({
 					focusChips={focusChips}
 				/>
 			)}
+			{shown === "media" && media?.panel}
+			{shown === "story" && story?.panel}
 		</div>
 	);
 }
