@@ -45,6 +45,8 @@ export type Route =
 	| { view: "pick" }
 	/** The current trends. */
 	| { view: "trending" }
+	/** The Sources page, with source `id`'s details open. */
+	| { view: "sources"; id: number | null }
 	| { view: "system" | "setup" | "notFound" };
 
 const pages = ["system", "setup"] as const;
@@ -67,7 +69,8 @@ export function parseRoute(url: string): Route {
 		id
 	)
 		return { view, id: Number(id), itemId };
-	if (view === "digests" && !item) return { view, id: id ? Number(id) : null };
+	if ((view === "digests" || view === "sources") && !item)
+		return { view, id: id ? Number(id) : null };
 	if (view === "trending" && id)
 		return { view: "trend", id: Number(id), itemId };
 	if (view === "trending" && !item) return { view };
@@ -108,8 +111,8 @@ export function routeUrl(route: Route): string {
 			? "/sign-in"
 			: `/sign-in?${new URLSearchParams({ url: route.url })}`;
 	if (route.view === "pick") return "/digests/pick";
-	if (route.view === "digests") {
-		return route.id === null ? "/digests" : `/digests/${route.id}`;
+	if (route.view === "digests" || route.view === "sources") {
+		return route.id === null ? `/${route.view}` : `/${route.view}/${route.id}`;
 	}
 	if (!("itemId" in route))
 		return route.view === "notFound" ? "/" : `/${route.view}`;

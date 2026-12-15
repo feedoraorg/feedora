@@ -38,6 +38,8 @@ const routes: [string, Route][] = [
 	["/digests", { view: "digests", id: null }],
 	["/digests/4", { view: "digests", id: 4 }],
 	["/digests/pick", { view: "pick" }],
+	["/sources", { view: "sources", id: null }],
+	["/sources/12", { view: "sources", id: 12 }],
 	["/settings", { view: "settings", section: "" }],
 	["/settings#providers", { view: "settings", section: "providers" }],
 	["/system", { view: "system" }],

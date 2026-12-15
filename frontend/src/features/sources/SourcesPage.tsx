@@ -1,0 +1,228 @@
+import { type ReactNode, useState } from "react";
+import { useLocale } from "react-aria-components";
+import { openView, routeUrl } from "../../app/router";
+import type { Category, Source, SourceFetches } from "../../lib/apiTypes";
+import { plural, t } from "../../lib/i18n";
+import { timeAgo } from "../../lib/time";
+import { DownloadButton } from "../../ui/Button";
+import { Link } from "../../ui/Link";
+import { SearchField } from "../../ui/SearchField";
+import { SegmentedControl } from "../../ui/SegmentedControl";
+import { useCategories } from "../categories/categories";
+import list from "../list/ItemList.module.css";
+import type { PageHeader } from "../settings/SettingsPage";
+import { useStatus } from "../status/useStatus";
+import { useSystem } from "../system/useSystem";
+import { AddSourceButton } from "./AddSourceButton";
+import { ImportOpmlButton } from "./OpmlImport";
+import { SourceDetailsDialog } from "./SourceDetails";
+import { SourceIcon } from "./SourceIcon";
+import styles from "./SourcesPage.module.css";
+import {
+	isUnfetched,
+	type SourceState,
+	sourceName,
+	sourceState,
+} from "./sources";
+import { useSources } from "./useSources";
+
+type Show = "all" | "problems" | "paused";
+
+export type SourcesPageProps = {
+	header: PageHeader;
+	backToTop: ReactNode;
+	/** The list pane's look, as every list's (product §5, Layout). */
+	className?: string;
+	/** The source whose details are open, at `/sources/12`. */
+	openId: number | null;
+};
+
+/** The Sources page (product §2): every source, grouped by category, with
+    its last fetch, its new articles and what needs a look, to filter by
+    name or address and by All | Problems | Paused. A source opens its
+    details. */
+export function SourcesPage({
+	header,
+	backToTop,
+	className,
+	openId,
+}: SourcesPageProps) {
+	const sources = useSources().data;
+	const categories = useCategories().data;
+	const fetches = useSystem().data?.sources;
+	const timeZone = useStatus().data?.time_zone ?? "UTC";
+	const { locale } = useLocale();
+	const [query, setQuery] = useState("");
+	const [show, setShow] = useState<Show>("all");
+	const now = Date.now();
+	const states = new Map(
+		sources?.map((source) => [source.id, sourceState(source, now)]),
+	);
+	const isShown = (source: Source, kind: Show) =>
+		kind === "all" ||
+		(kind === "problems"
+			? isUnfetched(states.get(source.id) ?? null)
+			: source.status === "paused");
+	const count = (kind: Show) =>
+		sources?.filter((source) => isShown(source, kind)).length ?? 0;
+	const words = query.trim().toLocaleLowerCase(locale);
+	const matching =
+		sources?.filter(
+			(source) =>
+				isShown(source, show) &&
+				(sourceName(source).toLocaleLowerCase(locale).includes(words) ||
+					source.url.toLocaleLowerCase(locale).includes(words)),
+		) ?? [];
+	const byId = new Map(fetches?.map((fetch) => [fetch.id, fetch]));
+	const tab = (kind: Show, label: string) => ({
+		id: kind,
+		label: `${label} ${count(kind)}`,
+	});
+	return (
+		<section className={className} aria-label={t("view.sources")}>
+			{header(
+				<AddSourceButton
+					onAdded={(source) => openView({ view: "sources", id: source.id })}
+				/>,
+			)}
+			<div className={styles.tools}>
+				<SearchField
+					label={t("sources.filter")}
+					placeholder={t("sources.filter")}
+					value={query}
+					onChange={setQuery}
+				/>
+				<SegmentedControl
+					label={t("sources.show")}
+					options={[
+						tab("all", t("list.filter.all")),
+						tab("problems", t("sources.problems")),
+						tab("paused", t("source.paused")),
+					]}
+					value={show}
+					onChange={setShow}
+				/>
+			</div>
+			{sources && matching.length === 0 && (
+				<p className={list.empty}>{t("sources.none")}</p>
+			)}
+			{groups(matching, categories).map(([name, members]) => (
+				<section key={name} className={styles.group} aria-label={name}>
+					<h3 className={styles.heading}>{name}</h3>
+					<ul className={list.items}>
+						{members.map((source) => (
+							<SourceRow
+								key={source.id}
+								source={source}
+								state={states.get(source.id) ?? null}
+								fetch={byId.get(source.id)}
+								isOpen={source.id === openId}
+								when={(iso) => timeAgo(iso, now, timeZone, locale)}
+							/>
+						))}
+					</ul>
+				</section>
+			))}
+			{sources && (
+				<div className={styles.opml}>
+					<ImportOpmlButton />
+					<DownloadButton href="/api/opml">{t("opml.export")}</DownloadButton>
+				</div>
+			)}
+			{openId !== null && (
+				<SourceDetailsDialog
+					id={openId}
+					mode="details"
+					onModeChange={(mode) =>
+						mode ?? openView({ view: "sources", id: null })
+					}
+				/>
+			)}
+			{backToTop}
+		</section>
+	);
+}
+
+/** The sources by category, A-Z, then those without one, then Saved
+    pages. */
+function groups(
+	sources: Source[],
+	categories: Category[] | undefined,
+): [string, Source[]][] {
+	const named = [...(categories ?? [])].sort((a, b) =>
+		a.name.localeCompare(b.name),
+	);
+	const result: [string, Source[]][] = named.map((category) => [
+		category.name,
+		sources.filter(
+			(source) => source.category_id === category.id && source.kind !== "pages",
+		),
+	]);
+	const known = new Set(named.map((category) => category.id));
+	result.push([
+		t("sources.noCategory"),
+		sources.filter(
+			(source) =>
+				source.kind !== "pages" &&
+				(source.category_id === null || !known.has(source.category_id)),
+		),
+	]);
+	result.push([
+		t("kind.pages"),
+		sources.filter((source) => source.kind === "pages"),
+	]);
+	return result.filter(([, members]) => members.length > 0);
+}
+
+function SourceRow({
+	source,
+	state,
+	fetch,
+	isOpen,
+	when,
+}: {
+	source: Source;
+	state: SourceState | null;
+	fetch: SourceFetches | undefined;
+	isOpen: boolean;
+	when: (iso: string) => string;
+}) {
+	// What needs a look stands out.
+	const tags: { label: string; isBad?: boolean }[] = [];
+	if (state)
+		tags.push({ label: t(`source.${state}`), isBad: isUnfetched(state) });
+	if (!source.in_stream) tags.push({ label: t("source.notInStream") });
+	if (source.auto_summaries) tags.push({ label: t("source.autoSummary") });
+	// Saved pages is never fetched.
+	const fetched =
+		source.kind !== "pages" && fetch?.last_fetch_at
+			? t("sources.fetched", { time: when(fetch.last_fetch_at) })
+			: null;
+	return (
+		<li className={list.row}>
+			<Link
+				href={routeUrl({ view: "sources", id: source.id })}
+				className={list.link}
+				aria-current={isOpen || undefined}
+			>
+				<span className={list.title}>
+					<SourceIcon kind={source.kind} src={source.icon_url} />{" "}
+					<span dir="auto">{sourceName(source)}</span>
+				</span>
+				<span className={list.meta}>
+					{[fetched, source.unread > 0 && plural("list.new", source.unread)]
+						.filter(Boolean)
+						.join(" · ")}
+					{tags.map((tag) => (
+						<span
+							key={tag.label}
+							className={tag.isBad ? styles.bad : styles.tag}
+						>
+							{tag.label}
+						</span>
+					))}
+				</span>
+			</Link>
+		</li>
+	);
+}

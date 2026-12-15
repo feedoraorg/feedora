@@ -141,6 +141,12 @@ const SearchPane = lazy(() =>
 );
 
 // As System, Trending loads when it opens.
+const SourcesPage = lazy(() =>
+	import("../features/sources/SourcesPage").then(
+		(module) => ({ default: module.SourcesPage }),
+		() => ({ default: PaneLoadFailed }),
+	),
+);
 const TrendingPage = lazy(() =>
 	import("../features/trends/TrendingPage").then(
 		(module) => ({ default: module.TrendingPage }),
@@ -476,6 +482,27 @@ function Panes({ route }: { route: Route }) {
 					<SignInPage key={route.url} url={route.url} header={header} />
 				</Suspense>
 			</main>
+		);
+	} else if (route.view === "sources") {
+		// A list like the others (product §2, Sources page).
+		content = paneArea(
+			{ phase: "closed" },
+			<>
+				<Suspense
+					fallback={
+						<section className={styles.list} aria-label={t("view.sources")}>
+							{header()}
+						</section>
+					}
+				>
+					<SourcesPage
+						header={header}
+						backToTop={<BackToTop />}
+						className={styles.list}
+						openId={route.id}
+					/>
+				</Suspense>
+			</>,
 		);
 	} else if (route.view === "trending") {
 		// A list like the others (product §5, Layout), with no reader: its
