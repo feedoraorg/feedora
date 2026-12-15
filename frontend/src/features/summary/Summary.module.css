@@ -1,9 +1,11 @@
-/* Between the article's header and its text (product §5). */
-.card {
-	margin-block-start: var(--space-6);
-	padding: var(--space-3) var(--space-4) var(--space-4);
-	border: 1px solid var(--color-border);
-	border-radius: var(--radius-lg);
+/* What a model wrote (product §5, AI panel): a subtle surface with an
+   accent rule on its leading edge, its text a size smaller than the
+   article's. The article's own content never takes this look. */
+.panel {
+	margin-block-start: var(--space-3);
+	padding: var(--space-2) var(--space-4) var(--space-4);
+	border-inline-start: 3px solid var(--color-accent);
+	border-radius: var(--radius-sm);
 	background: var(--color-bg-subtle);
 	font-size: var(--text-md);
 	line-height: var(--leading-snug);
@@ -13,9 +15,10 @@
 
 .header {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
-	justify-content: space-between;
-	gap: var(--space-2);
+	column-gap: var(--space-2);
+	min-block-size: 36px;
 }
 
 .heading {
@@ -24,51 +27,18 @@
 	font-weight: var(--weight-semibold);
 }
 
-.toggle {
-	display: inline-flex;
-	align-items: center;
-	gap: var(--space-1);
-	min-block-size: 36px;
-	padding: 0;
-	border: 0;
-	background: none;
-	color: var(--color-text);
-	font: inherit;
-	cursor: pointer;
-
-	& svg {
-		color: var(--color-icon);
-		transition: transform var(--duration-fast);
-	}
-
-	&[aria-expanded="false"] svg {
-		transform: rotate(-90deg);
-	}
-
-	&[aria-expanded="false"]:dir(rtl) svg {
-		transform: rotate(90deg);
-	}
-
-	&[data-focus-visible] {
-		border-radius: var(--radius-sm);
-		box-shadow: var(--focus-ring);
-	}
+/* The model and the day it wrote, muted, then the panel's actions at the
+   end of the line. */
+.byline {
+	flex: 1;
+	min-inline-size: 0;
+	color: var(--color-text-muted);
+	font-size: var(--text-sm);
+	overflow-wrap: anywhere;
 }
 
 .content {
 	margin-block-start: var(--space-2);
-}
-
-/* The discussion's summary, apart from the article's. */
-.part + .part {
-	margin-block-start: var(--space-4);
-}
-
-.partHeading {
-	margin: 0;
-	color: var(--color-text-muted);
-	font-size: var(--text-sm);
-	font-weight: var(--weight-semibold);
 }
 
 .more {

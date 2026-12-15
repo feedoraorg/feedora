@@ -281,6 +281,40 @@
 	}
 }
 
+/* The extras row and the open extra's panel (Extras.tsx). */
+.extras {
+	margin-block-start: var(--space-4);
+}
+
+/* The start of the TL;DR while the Summary is closed: one muted line. */
+.tldr {
+	display: block;
+	max-inline-size: 100%;
+	margin-block-start: var(--space-2);
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--color-text-muted);
+	font: inherit;
+	font-size: var(--text-sm);
+	line-height: var(--leading-snug);
+	text-align: start;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	cursor: pointer;
+
+	&[data-hovered] {
+		color: var(--color-text);
+	}
+
+	&[data-focus-visible] {
+		border-radius: var(--radius-sm);
+		box-shadow: var(--focus-ring);
+		outline: 2px solid transparent;
+	}
+}
+
 .note {
 	margin-block-start: var(--space-4);
 	padding: var(--space-2) var(--space-3);

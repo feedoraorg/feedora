@@ -9,13 +9,10 @@ import {
 import { useLocale } from "react-aria-components";
 import type { ArticleSummary, DiscussionSummary } from "../../lib/apiTypes";
 import { sentences, t } from "../../lib/i18n";
+import { formatDay } from "../../lib/time";
 import { Button, PlainButton } from "../../ui/Button";
 import { IconButton } from "../../ui/IconButton";
-import {
-	ChevronDownIcon,
-	HeadphonesIcon,
-	RefreshIcon,
-} from "../../ui/icons/icons";
+import { HeadphonesIcon, RefreshIcon } from "../../ui/icons/icons";
 import { Link } from "../../ui/Link";
 import { useStoredChoice } from "../list/filter";
 import { type ListenTarget, listenTo } from "../listen/start";
@@ -33,20 +30,7 @@ import {
 } from "./summary";
 import type { SummaryKind, SummaryRun, SummarySize } from "./useSummarize";
 
-const FOLDED_KEY = "feedora.summary.collapsed";
-
-/** Whether summary cards are folded, remembered on this device. */
-export function useSummaryFolded() {
-	return useStoredChoice(FOLDED_KEY, "1", () => {
-		try {
-			return localStorage.getItem(FOLDED_KEY) !== null;
-		} catch {
-			return false;
-		}
-	});
-}
-
-/** One summary of the card: stored, being written, or neither. */
+/** One summary: stored, being written, or neither. */
 export type SummaryPart<S> = {
 	summary: S | null;
 	run: SummaryRun | null;
@@ -60,98 +44,87 @@ export type SummaryPart<S> = {
 	onCancel?: () => void;
 };
 
-/** The article's summaries between its header and its text, foldable as
-    one: the article's TL;DR and key points, then, on an article with a
-    discussion, the discussion's viewpoints and corrections, or Summarize
-    discussion until they exist (product §5). Each keeps the room a summary
-    takes once pressed, so the text below doesn't move as it streams in. */
-export function SummaryCard({
+/** What a model wrote about the article, in the AI panel's look (product
+    §5): the article's TL;DR and key points, or the discussion's viewpoints
+    and corrections, or Summarize discussion until they exist. Closed, only
+    what is under way shows: its progress, its question or its failure, so
+    nothing is silent. Open, it keeps the room a summary takes once pressed,
+    so the text below doesn't move as it streams in. */
+export function SummaryPanel({
 	ref,
+	kind,
 	url,
-	article,
-	discussion,
+	part,
 	site,
 	onSummarizeDiscussion,
 	listen,
 	lang,
-	isFolded,
-	onFold,
+	timeZone,
+	isOpen,
+	focusChips,
 }: {
-	/** The card's section, to scroll to it. */
+	/** The panel's section, to scroll to it. */
 	ref?: Ref<HTMLElement>;
+	kind: SummaryKind;
 	/** The article's address, which a summary's relative links resolve
 	    against. */
 	url: string;
-	article: SummaryPart<ArticleSummary>;
-	/** Null without a discussion thread or a stored discussion summary. */
-	discussion: SummaryPart<DiscussionSummary> | null;
+	part: SummaryPart<ArticleSummary> | SummaryPart<DiscussionSummary>;
 	/** The name of the discussion's site, such as Hacker News, if known. */
 	site?: string;
-	onSummarizeDiscussion: (() => void) | undefined;
+	/** Until the discussion is summarized, its panel offers it. */
+	onSummarizeDiscussion?: () => void;
 	/** The article's, whose summaries Listen reads, each on its own; null
 	    where the browser can't read aloud. */
 	listen: ListenTarget | null;
 	/** The output language a new summary is written in. */
 	lang: string | undefined;
-	isFolded: boolean;
-	onFold: (isFolded: boolean) => void;
+	timeZone: string;
+	isOpen: boolean;
+	/** Retry and the notes' Regenerate go away as the summary is written
+	    again: the chips keep the focus. */
+	focusChips: () => void;
 }) {
 	const heading = useId();
-	const toggle = useRef<HTMLButtonElement>(null);
-	// Retry and the notes' Regenerate go away as the summary is written
-	// again: the header keeps the focus.
-	const focusHeader = () => toggle.current?.focus();
-	const hasDiscussion =
-		discussion !== null &&
-		(discussion.summary || discussion.run || discussion.asking) != null;
+	const { locale } = useLocale();
+	const { summary, run, asking } = part;
+	const content = (
+		<Part
+			kind={kind}
+			url={url}
+			part={part}
+			listen={listen}
+			site={site}
+			lang={lang}
+			isFolded={!isOpen}
+			focusHeader={focusChips}
+		/>
+	);
+	if (!isOpen) return content;
 	return (
-		<section ref={ref} className={styles.card} aria-labelledby={heading}>
+		<section ref={ref} className={styles.panel} aria-labelledby={heading}>
 			<div className={styles.header}>
 				<h3 id={heading} className={styles.heading}>
-					<PlainButton
-						ref={toggle}
-						className={styles.toggle}
-						aria-expanded={!isFolded}
-						onPress={() => onFold(!isFolded)}
-					>
-						<ChevronDownIcon />
-						{t("summary.title")}
-					</PlainButton>
+					{t(kind === "article" ? "summary.article" : "summary.discussion")}
 				</h3>
-				{!discussion && article.summary && (
+				{summary && (
+					<span className={styles.byline}>
+						<span dir="auto">{summary.model}</span>
+						{" · "}
+						{formatDay(summary.created_at, timeZone, locale)}
+					</span>
+				)}
+				{summary && (
 					<Actions
-						kind="article"
-						// Its text shows only unfolded.
-						listen={isFolded ? null : listen}
-						isWriting={article.run?.status === "streaming"}
-						onRegenerate={article.onRegenerate}
+						kind={kind}
+						listen={listen}
+						isWriting={run?.status === "streaming"}
+						onRegenerate={part.onRegenerate}
 					/>
 				)}
 			</div>
-			<Part
-				kind="article"
-				url={url}
-				part={article}
-				listen={listen}
-				hasHeading={discussion !== null}
-				lang={lang}
-				isFolded={isFolded}
-				focusHeader={focusHeader}
-			/>
-			{discussion && hasDiscussion && (
-				<Part
-					kind="discussion"
-					url={url}
-					part={discussion}
-					listen={listen}
-					site={site}
-					hasHeading
-					lang={lang}
-					isFolded={isFolded}
-					focusHeader={focusHeader}
-				/>
-			)}
-			{!isFolded && !hasDiscussion && onSummarizeDiscussion && (
+			{content}
+			{!summary && !run && !asking && onSummarizeDiscussion && (
 				<p className={styles.more}>
 					<Button onPress={onSummarizeDiscussion}>
 						{t("reader.summarizeDiscussion")}
@@ -222,15 +195,14 @@ function failureMessage(
 	return failure.message;
 }
 
-/** One summary in the card, under its own heading when the card holds the
-    discussion's too. A failure shows even folded: it is never silent. */
+/** One summary's text, or what is under way. A failure shows even
+    closed: it is never silent. */
 function Part({
 	kind,
 	url,
 	part,
 	listen,
 	site,
-	hasHeading,
 	lang,
 	isFolded,
 	focusHeader,
@@ -240,12 +212,10 @@ function Part({
 	part: SummaryPart<ArticleSummary> | SummaryPart<DiscussionSummary>;
 	listen: ListenTarget | null;
 	site?: string;
-	hasHeading: boolean;
 	lang: string | undefined;
 	isFolded: boolean;
 	focusHeader: () => void;
 }) {
-	const heading = useId();
 	const { summary, run, asking } = part;
 	const { locale } = useLocale();
 	const isStreaming = run?.status === "streaming";
@@ -282,88 +252,66 @@ function Part({
 		);
 	}
 	return (
-		<section
-			className={styles.part}
-			aria-labelledby={hasHeading && !isFolded ? heading : undefined}
+		<div
+			className={styles.content}
+			// The room a full summary takes, while it streams in: a question
+			// takes only its own, and a short summary, once written, too.
+			data-reserved={(part.isReserved && !isFolded && isStreaming) || undefined}
 		>
-			{hasHeading && !isFolded && (
-				<div className={styles.header}>
-					<h4 id={heading} className={styles.partHeading}>
-						{t(kind === "article" ? "summary.article" : "summary.discussion")}
-					</h4>
-					{summary && (
-						<Actions
-							kind={kind}
-							listen={listen}
-							isWriting={isStreaming}
-							onRegenerate={part.onRegenerate}
-						/>
+			{failure && (
+				<div className={styles.failure}>
+					<p role="alert" className={styles.error}>
+						{failureMessage(kind, failure, site)}
+						<SetupLinks code={failure.code} />
+					</p>
+					{failure.code !== "discussion_removed" && (
+						<Button onPress={regenerateHere}>{t("summary.retry")}</Button>
 					)}
 				</div>
 			)}
-			<div
-				className={styles.content}
-				// The room a full summary takes, while it streams in: a question
-				// takes only its own, and a short summary, once written, too.
-				data-reserved={
-					(part.isReserved && !isFolded && isStreaming) || undefined
-				}
-			>
-				{failure && (
-					<div className={styles.failure}>
-						<p role="alert" className={styles.error}>
-							{failureMessage(kind, failure, site)}
-							<SetupLinks code={failure.code} />
-						</p>
-						{failure.code !== "discussion_removed" && (
-							<Button onPress={regenerateHere}>{t("summary.retry")}</Button>
-						)}
+			{asking && !run && (
+				<div className={styles.asking}>
+					<p className={styles.error}>
+						{t(kind === "article" ? "summary.big" : "discussion.big", {
+							size: sizeLabel(asking, locale),
+						})}
+					</p>
+					<div className={styles.choices}>
+						<Button variant="primary" onPress={part.onConfirm}>
+							{t(
+								kind === "article"
+									? "reader.summarize"
+									: "reader.summarizeDiscussion",
+							)}
+						</Button>
+						<Button onPress={part.onCancel}>{t("summary.notNow")}</Button>
 					</div>
+				</div>
+			)}
+			{/* Always there, so that what it says is announced. */}
+			<p role="status" className={styles.progress}>
+				{isStreaming && (isFolded || run.text.trim() === "") && (
+					<Progress
+						kind={kind}
+						hasText={run.text.trim() !== ""}
+						step={run.step}
+					/>
 				)}
-				{asking && !run && (
-					<div className={styles.asking}>
-						<p className={styles.error}>
-							{t(kind === "article" ? "summary.big" : "discussion.big", {
-								size: sizeLabel(asking, locale),
-							})}
-						</p>
-						<div className={styles.choices}>
-							<Button variant="primary" onPress={part.onConfirm}>
-								{t(
-									kind === "article"
-										? "reader.summarize"
-										: "reader.summarizeDiscussion",
-								)}
-							</Button>
-							<Button onPress={part.onCancel}>{t("summary.notNow")}</Button>
-						</div>
-					</div>
-				)}
-				{/* Always there, so that what it says is announced. */}
-				<p role="status" className={styles.progress}>
-					{isStreaming && (isFolded || run.text.trim() === "") && (
-						<Progress
+			</p>
+			{!isFolded && written && (
+				<>
+					<div aria-busy={isStreaming || undefined}>{written}</div>
+					{!run && summary && (
+						<Notes
 							kind={kind}
-							hasText={run.text.trim() !== ""}
-							step={run.step}
+							summary={summary}
+							lang={lang}
+							onRegenerate={regenerateHere}
 						/>
 					)}
-				</p>
-				{!isFolded && written && (
-					<>
-						<div aria-busy={isStreaming || undefined}>{written}</div>
-						{!run && summary && (
-							<Notes
-								kind={kind}
-								summary={summary}
-								lang={lang}
-								onRegenerate={regenerateHere}
-							/>
-						)}
-					</>
-				)}
-			</div>
-		</section>
+				</>
+			)}
+		</div>
 	);
 }
 

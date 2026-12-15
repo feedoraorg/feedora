@@ -574,7 +574,7 @@ test("a summary written again stops its Listen, which waits for it in place", as
 	await expect(listen).toBeEnabled();
 });
 
-test("a folded summary card has no Listen: its text isn't shown", async ({
+test("a closed summary has no Listen: its text isn't shown", async ({
 	page,
 }) => {
 	await stubSpeech(page);
@@ -582,7 +582,7 @@ test("a folded summary card has no Listen: its text isn't shown", async ({
 	const card = page.getByRole("region", { name: "Summary" });
 	const listen = card.getByRole("button", { name: "Listen to the summary" });
 	await expect(listen).toBeVisible();
-	await card.getByRole("button", { name: "Summary", exact: true }).click();
+	await page.getByRole("radio", { name: "Summary" }).click();
 	await expect(listen).toHaveCount(0);
 });
 

@@ -12,7 +12,7 @@ import {
 
 const listeners = new Set<() => void>();
 // The choices made while the browser blocks storage, until a reload.
-const unstored = new Map<string, boolean>();
+const unstored = new Map<string, string | null>();
 
 // Also when another tab changes a choice.
 function subscribe(listener: () => void) {
@@ -24,6 +24,29 @@ function subscribe(listener: () => void) {
 	};
 }
 
+/** A value remembered on this device under `key`, as `read` tells it, or
+    null once removed. */
+export function useStoredValue(
+	key: string,
+	read: () => string | null,
+): [string | null, (next: string | null) => void] {
+	const stored = useSyncExternalStore(subscribe, read);
+	const set = useCallback(
+		(next: string | null) => {
+			try {
+				if (next === null) localStorage.removeItem(key);
+				else localStorage.setItem(key, next);
+			} catch {
+				unstored.set(key, next);
+			}
+			for (const listener of listeners) listener();
+		},
+		[key],
+	);
+	const kept = unstored.get(key);
+	return [kept === undefined ? stored : kept, set];
+}
+
 /** A choice remembered on this device under `key`: on while `value` is
     stored, which `read` tells. */
 export function useStoredChoice(
@@ -31,20 +54,11 @@ export function useStoredChoice(
 	value: string,
 	read: () => boolean,
 ): [boolean, (on: boolean) => void] {
-	const on = useSyncExternalStore(subscribe, read);
-	const setOn = useCallback(
-		(next: boolean) => {
-			try {
-				if (next) localStorage.setItem(key, value);
-				else localStorage.removeItem(key);
-			} catch {
-				unstored.set(key, next);
-			}
-			for (const listener of listeners) listener();
-		},
-		[key, value],
-	);
-	return [unstored.get(key) ?? on, setOn];
+	const [stored, set] = useStoredValue(key, () => (read() ? value : null));
+	return [
+		stored === value,
+		useCallback((on: boolean) => set(on ? value : null), [set, value]),
+	];
 }
 
 /** The view's Unread | All choice and its setter. Starred has no choice. */

@@ -169,11 +169,19 @@ function reader(page: Page) {
 }
 
 function summaryCard(page: Page) {
-	return reader(page).getByRole("region", { name: "Summary", exact: true });
+	return reader(page).getByRole("region", { name: "AI summary", exact: true });
 }
 
 function discussionPart(page: Page) {
-	return summaryCard(page).getByRole("region", { name: "Discussion" });
+	return reader(page).getByRole("region", {
+		name: "Discussion summary",
+		exact: true,
+	});
+}
+
+/** The extras row's chip for the discussion, named after its site. */
+function discussionChip(page: Page) {
+	return reader(page).getByRole("radio", { name: "Hacker News" });
 }
 
 async function openMenu(page: Page) {
@@ -196,19 +204,23 @@ test("Summarize discussion is in the ⋯ menu only for an article with an HN thr
 	).toHaveCount(0);
 });
 
-test("Summarize discussion streams into the summary card, after the article's", async ({
+test("Summarize discussion streams into its panel, beside the article's", async ({
 	page,
 }) => {
 	const { asked } = await serve(page, { ...ITEM, summary: SUMMARY }, [
 		{ body: stream(), delay: 300 },
 	]);
 	await page.goto("/item/1");
-	const article = reader(page);
 	const card = summaryCard(page);
 	await expect(card.getByText(SUMMARY.tldr)).toBeVisible();
-	// The card offers it as the ⋯ menu does.
-	await card.getByRole("button", { name: "Summarize discussion" }).click();
+	// Its chip opens its panel in place of the article's, which offers it
+	// as the ⋯ menu does.
+	const chip = discussionChip(page);
+	await chip.click();
+	await expect(chip).toHaveAttribute("aria-checked", "true");
+	await expect(card).toHaveCount(0);
 	const part = discussionPart(page);
+	await part.getByRole("button", { name: "Summarize discussion" }).click();
 	await expect(part.getByRole("listitem")).toHaveText([
 		"La plupart saluent le gain d'autonomie",
 		"Certains doutent des chiffres annoncés",
@@ -216,26 +228,24 @@ test("Summarize discussion streams into the summary card, after the article's", 
 	]);
 	await expect(part.getByText("Corrections et contexte :")).toBeVisible();
 	await expect(part.locator('[lang="fr"]')).toContainText("autonomie");
-	await expect(card.locator('[aria-busy="true"]')).toHaveCount(0);
+	await expect(part.locator('[aria-busy="true"]')).toHaveCount(0);
 	await expect(
-		card.getByRole("heading", { level: 4, name: "Article" }),
-	).toBeVisible();
-	await expect(
-		card.getByRole("button", { name: "Summarize discussion" }),
+		part.getByRole("button", { name: "Summarize discussion" }),
 	).toHaveCount(0);
 	expect(asked()).toBe(1);
 	await expectAccessibleInBothSchemes(page, {
 		screenshot: "discussion-summary",
 	});
 
-	// One fold for both.
-	const toggle = card.getByRole("button", { name: "Summary", exact: true });
-	await toggle.click();
-	await expect(toggle).toHaveAttribute("aria-expanded", "false");
-	await expect(card.getByRole("listitem")).toHaveCount(0);
-	await toggle.click();
-	await expect(article.getByText(SUMMARY.tldr)).toBeVisible();
+	// One panel at a time.
+	await reader(page).getByRole("radio", { name: "Summary" }).click();
+	await expect(part).toHaveCount(0);
+	await expect(card.getByText(SUMMARY.tldr)).toBeVisible();
+	await chip.click();
 	await expect(part.getByRole("listitem")).toHaveCount(3);
+	await chip.click();
+	await expect(part).toHaveCount(0);
+	await expect(card).toHaveCount(0);
 });
 
 test("a discussion summary's Markdown is rendered", async ({ page }) => {
@@ -264,17 +274,13 @@ test("a discussion summary's Markdown is rendered", async ({ page }) => {
 	});
 });
 
-test("the ⋯ menu's Summarize discussion opens the card for it alone", async ({
-	page,
-}) => {
+test("the ⋯ menu's Summarize discussion opens its panel", async ({ page }) => {
 	await serve(page, ITEM, [{ body: stream() }]);
 	await page.goto("/item/1");
 	const menu = await openMenu(page);
 	await menu.getByRole("menuitem", { name: "Summarize discussion" }).click();
 	await expect(discussionPart(page).getByRole("listitem")).toHaveCount(3);
-	await expect(
-		summaryCard(page).getByRole("heading", { level: 4, name: "Article" }),
-	).toHaveCount(0);
+	await expect(discussionChip(page)).toHaveAttribute("aria-checked", "true");
 });
 
 test("a stored discussion summary shows with Regenerate, and its shortened label", async ({
@@ -286,6 +292,7 @@ test("a stored discussion summary shows with Regenerate, and its shortened label
 		[{ body: stream({ ...DISCUSSION, text: "- Un autre avis" }) }],
 	);
 	await page.goto("/item/1");
+	await discussionChip(page).click();
 	const part = discussionPart(page);
 	await expect(part.getByRole("listitem")).toHaveCount(3);
 	await expect(part.getByText("Not every comment fit the model")).toBeVisible();

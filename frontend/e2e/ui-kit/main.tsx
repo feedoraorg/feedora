@@ -8,6 +8,7 @@ import "../../src/styles/global.css";
 import { Banner } from "../../src/ui/Banner";
 import { Button } from "../../src/ui/Button";
 import { Checkbox } from "../../src/ui/Checkbox";
+import { ChipBar } from "../../src/ui/ChipBar";
 import { Dialog, DialogActions, DialogTrigger } from "../../src/ui/Dialog";
 import { Drawer } from "../../src/ui/Drawer";
 import { IconButton, IconLink, IconToggle } from "../../src/ui/IconButton";
@@ -65,6 +66,7 @@ function UiKit() {
 	const [filter, setFilter] =
 		useState<(typeof filters)[number]["id"]>("unread");
 	const [isDrawerOpen, setDrawerOpen] = useState(false);
+	const [extra, setExtra] = useState<"summary" | "audio" | null>("summary");
 	const navigation = (
 		<nav aria-label="Views" className={styles.nav}>
 			<SearchField label="Search articles" placeholder="Search" />
@@ -203,6 +205,15 @@ function UiKit() {
 					options={filters}
 					value={filter}
 					onChange={setFilter}
+				/>
+				<ChipBar
+					label="Extras"
+					chips={[
+						{ id: "summary", label: "Summary" },
+						{ id: "audio", label: "Audio · 12 min" },
+					]}
+					selected={extra}
+					onChange={setExtra}
 				/>
 				<Switch defaultSelected>Hide articles older than 14 days</Switch>
 				<Switch>Show unread counts</Switch>

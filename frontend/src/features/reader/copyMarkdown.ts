@@ -47,7 +47,7 @@ export function articleMarkdown(item: Article, timeZone: string): string {
 	}
 	if (item.discussion_summary) {
 		blocks.push(
-			`## ${t("summary.discussion")}`,
+			`## ${t("extras.discussion")}`,
 			separatedBlocks(item.discussion_summary.text).trim(),
 		);
 	}

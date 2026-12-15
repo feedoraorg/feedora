@@ -40,7 +40,6 @@ import { SourceIcon } from "../sources/SourceIcon";
 import { sourceName, withSender } from "../sources/sources";
 import { useSources } from "../sources/useSources";
 import { isNetworkError } from "../status/status";
-import { SummaryCard, useSummaryFolded } from "../summary/SummaryCard";
 import { languageName, outputTag } from "../summary/summary";
 import { useSummarize } from "../summary/useSummarize";
 import { ArticleTopics } from "../topics/ArticleTopics";
@@ -60,6 +59,7 @@ import {
 	useArticleShortcuts,
 } from "./ArticleToolbar";
 import { copyText } from "./clipboard";
+import { Extras, useOpenExtra } from "./Extras";
 import { MediaFile } from "./MediaFile";
 import styles from "./Reader.module.css";
 import {
@@ -314,7 +314,7 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 	useArticleShortcuts(item);
 	useAnnounceStep(id, item, query.isError, announce);
 	const summarize = useSummarize(id);
-	const [isFolded, setFolded] = useSummaryFolded();
+	const [openExtra, setOpenExtra] = useOpenExtra();
 	const discussionSummary = useSummarize(id, "discussion");
 	const reveal = useRevealCard(pane);
 	// Focused when the story section goes away under the focus.
@@ -323,16 +323,16 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 	// the menu. Without text there is nothing to summarize.
 	const onSummarize = item?.text
 		? () => {
-				setFolded(false);
+				setOpenExtra("summary");
 				summarize.start();
 				reveal.request();
 			}
 		: undefined;
 	useShortcut("summarize", onSummarize ?? null);
-	// The card's own button is in view already.
+	// The panel's own button is in view already.
 	const summarizeDiscussion = item?.has_discussion
 		? () => {
-				setFolded(false);
+				setOpenExtra("discussion");
 				discussionSummary.start();
 			}
 		: undefined;
@@ -521,50 +521,21 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 						onAlone={() => title.current?.focus()}
 					/>
 				</header>
+				<Extras
+					item={item}
+					summarize={summarize}
+					discussionSummary={discussionSummary}
+					open={openExtra}
+					onOpen={setOpenExtra}
+					onSummarize={onSummarize}
+					onSummarizeDiscussion={summarizeDiscussion}
+					panel={reveal.card}
+					listen={listen}
+					lang={outputLang}
+					timeZone={timeZone}
+				/>
 				{item.media && (
 					<MediaFile media={item.media} title={item.title} itemId={item.id} />
-				)}
-				{(item.summary ||
-					summarize.run ||
-					summarize.asking ||
-					item.discussion_summary ||
-					discussionSummary.run ||
-					discussionSummary.asking) && (
-					<SummaryCard
-						ref={reveal.card}
-						url={item.url}
-						article={{
-							summary: item.summary,
-							run: summarize.run,
-							isReserved: summarize.hasStarted,
-							onRegenerate: summarize.start,
-							asking: summarize.asking,
-							onConfirm: summarize.confirm,
-							onCancel: summarize.cancel,
-						}}
-						discussion={
-							item.has_discussion || item.discussion_summary
-								? {
-										summary: item.discussion_summary,
-										run: discussionSummary.run,
-										isReserved: discussionSummary.hasStarted,
-										onRegenerate: discussionSummary.start,
-										asking: discussionSummary.asking,
-										onConfirm: discussionSummary.confirm,
-										onCancel: discussionSummary.cancel,
-									}
-								: null
-						}
-						site={
-							item.sources.find((source) => source.comments_site)
-								?.comments_site ?? undefined
-						}
-						onSummarizeDiscussion={summarizeDiscussion}
-						listen={listen}
-						lang={outputLang}
-						isFolded={isFolded}
-						onFold={setFolded}
-					/>
 				)}
 				{note && (
 					<p className={styles.note}>
