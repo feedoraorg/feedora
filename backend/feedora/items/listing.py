@@ -81,6 +81,9 @@ class View(StrEnum):
 # The views of the user's own marks, ordered by when each was made: the
 # item_state column of each.
 _BY_STATE = {View.STARRED: "starred_at", View.PICKED: "picked_at"}
+# The views that list every article rather than one row per story: Starred and
+# Picked, the user's own choices, and a trend, whose row names its articles.
+_EVERY_ARTICLE = (View.STARRED, View.PICKED, View.TREND)
 
 # The views of one source, saved search, topic, category or trend, named by `id`.
 _WITH_ID = (View.SOURCE, View.SAVED, View.TOPIC, View.CATEGORY, View.TREND)
@@ -277,7 +280,7 @@ def find_page(
             "limit": PAGE_SIZE + 1,
         },
     ).fetchall()
-    return _page(db, rows)
+    return _page(db, rows, stories=view is not View.TREND)
 
 
 _COLUMNS = (
@@ -312,7 +315,7 @@ def _top_page(
             tail_after,
             PAGE_SIZE + 1 - len(rows),
         )
-    return _page(db, rows)
+    return _page(db, rows, stories=view is not View.TREND)
 
 
 def _top_rows(
@@ -388,11 +391,14 @@ def _small_scope(db: sqlite3.Connection, scope: Scope) -> bool:
     return size * 10 < articles
 
 
-def _page(db: sqlite3.Connection, rows: list[tuple]) -> ItemPage:
-    """The page of up to PAGE_SIZE + 1 rows of `_COLUMNS` and the sort key."""
+def _page(db: sqlite3.Connection, rows: list[tuple], stories: bool) -> ItemPage:
+    """The page of up to PAGE_SIZE + 1 rows of `_COLUMNS` and the sort key.
+    Without `stories`, as in a trend whose list holds its stories' other
+    articles, a row's "+N more" counts only its own other sources."""
     page = rows[:PAGE_SIZE]
     ids = [row[0] for row in page]
-    sources, more = sources_of(db, ids), story_others_of(db, ids)
+    sources = sources_of(db, ids)
+    more = story_others_of(db, ids) if stories else {}
     pictures = pictures_of(db, ids)
     last = page[-1] if len(rows) > PAGE_SIZE else None
     return ItemPage(
@@ -625,9 +631,9 @@ def story_rows(view: View, scope: Scope, unread: bool, top: bool = False) -> lis
     """The condition that keeps one row per story in a view of `view_sql`: the
     story's first member (its cluster id's article), or when the view doesn't
     list it, the view's earliest member; in Top (`top`, with `score_join`'s
-    `sc`), its best-ranked member. Starred and Picked keep every article in
-    them, since a star or a pick is the user's own choice."""
-    if view in _BY_STATE:
+    `sc`), its best-ranked member. The views of `_EVERY_ARTICLE` keep every
+    article in them."""
+    if view in _EVERY_ARTICLE:
         return []
     _, _, join, where = view_sql(view, scope, unread, i="m", s="ms")
     if top:

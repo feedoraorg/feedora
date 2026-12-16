@@ -63,7 +63,7 @@ async def get(app, asgi_get, headers, path):
     return reply.status, json.loads(reply.body)
 
 
-def test_a_trend_lists_its_stories(run, app, asgi_get):
+def test_a_trend_lists_every_article_of_its_stories(run, app, asgi_get):
     async def body(db, headers):
         _, (first, second, third, single, waiting) = a_story(db)
         hidden = add_item(db, add_source(db), 9, seen=hours(5))
@@ -71,15 +71,37 @@ def test_a_trend_lists_its_stories(run, app, asgi_get):
         trend = add_trend(db, [second, third, single, waiting, hidden])
         add_trend(db, [first])
         listed = await rows(app, asgi_get, headers, f"view=trend&id={trend}")
+        top = await rows(app, asgi_get, headers, f"view=trend&id={trend}&order=top")
         set_state(db, waiting, read_at=NOW)
         unread = await rows(
             app, asgi_get, headers, f"view=trend&id={trend}&unread=true"
         )
-        return (second, single, waiting), listed, unread
+        return (second, third, single, waiting), listed, top, unread
 
-    (second, single, waiting), listed, unread = run(body)
-    assert [row_id for row_id, _ in listed] == [waiting, single, second]
-    assert [row_id for row_id, _ in unread] == [single, second]
+    (second, third, single, waiting), listed, top, unread = run(body)
+    # Each its own row, "+N more" left to its own other sources.
+    assert listed == [(waiting, 0), (single, 0), (third, 0), (second, 0)]
+    assert sorted(top) == sorted(listed)
+    assert [row_id for row_id, _ in unread] == [single, third, second]
+
+
+def test_a_trends_counts_and_neighbors_take_every_article(run, app, asgi_get):
+    async def body(db, headers):
+        _, (first, second, third, _, _) = a_story(db)
+        trend = add_trend(db, [first, second, third])
+        _, neighbors = await get(
+            app,
+            asgi_get,
+            headers,
+            f"/api/items/{second}/neighbors?view=trend&id={trend}",
+        )
+        _, status = await get(app, asgi_get, headers, "/api/status")
+        return (first, third), trend, neighbors, status["unread"]["trends"]
+
+    (first, third), trend, neighbors, unread = run(body)
+    assert neighbors["previous"]["id"] == third
+    assert neighbors["next"]["id"] == first
+    assert unread == [{"id": trend, "count": 3}]
 
 
 @pytest.mark.parametrize(
