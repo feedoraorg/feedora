@@ -2,12 +2,12 @@
 
 X serves an account's page to any visitor with its data inline: each result
 of the queries its app runs is a JavaScript string literal holding a JSON
-document, `kind:"Result.Ok",value:"…"`. Read with `json.loads` twice, it gives
-the account and its timeline of original posts, which X cuts to 5 for a
-visitor: the pinned post, then the newest, never reposts or replies. Nothing
-of the page runs, no browser and no X account is involved. It is X's own,
-undocumented data, so a page whose data can't be read fails the fetch instead
-of giving an empty source.
+document, `kind:0,value:"…"` (`kind:"Result.Ok"` until December 2026). Read
+with `json.loads` twice, it gives the account and its timeline of original
+posts, which X cuts to 5 for a visitor: the pinned post, then the newest,
+never reposts or replies. Nothing of the page runs, no browser and no X
+account is involved. It is X's own, undocumented data, so a page whose data
+can't be read fails the fetch instead of giving an empty source.
 """
 
 import html
@@ -80,8 +80,9 @@ _RESERVED = frozenset(
 )
 _HANDLE = re.compile(r"@?([A-Za-z0-9_]{1,15})")
 _USER_ID = re.compile(r"/i/user/([0-9]{1,20})/?")
-# A query's result in the page, as a JavaScript string literal.
-_RESULT = re.compile(r'kind:"Result\.Ok",value:("(?:[^"\\]|\\.)*")')
+# A query's result in the page, as a JavaScript string literal: X names a
+# result that holds data `Result.Ok`, or 0 since December 2026.
+_RESULT = re.compile(r'kind:(?:"Result\.Ok"|0),value:("(?:[^"\\]|\\.)*")')
 # A JavaScript escape that JSON lacks, `\xHH`, as the page writes `<`: an
 # escaped backslash is matched first, so `\\x3C` stays as it is.
 _JS_ESCAPE = re.compile(r"(\\\\)|\\x([0-9A-Fa-f]{2})")
@@ -208,8 +209,13 @@ def read_page(page: str) -> Feed | str:
     if not isinstance(instructions, list):
         return "X changed its page: no posts found in it"
     name = json_at(user, "core", "name") or handle
+    items = list(_items(instructions))
+    if items and not any(isinstance(i, dict) for i in items):
+        return "X changed its page: no posts found in it"
     entries = tuple(
-        entry for post in _posts(instructions) if (entry := _entry(post)) is not None
+        entry
+        for item in items
+        if (post := _post(item)) is not None and (entry := _entry(post)) is not None
     )
     return Feed(
         url=f"{SITE}/i/user/{user_id}",
@@ -243,8 +249,10 @@ def _merge(into: dict[str, Any], other: Mapping[str, Any]) -> None:
             into.setdefault(key, value)
 
 
-def _posts(instructions: list[Any]) -> Iterator[dict[str, Any]]:
-    """The timeline's posts in its order: the pinned one first."""
+def _items(instructions: list[Any]) -> Iterator[Any]:
+    """The result of each of the timeline's entries in its order, the pinned
+    one first: None for an entry whose post is not where X puts it, under
+    `itemContent` or, until December 2026, `content`."""
     for instruction in instructions:
         kind = json_at(instruction, "__typename")
         if kind == "TimelinePinEntry":
@@ -254,9 +262,11 @@ def _posts(instructions: list[Any]) -> Iterator[dict[str, Any]]:
         else:
             continue
         for entry in entries:
-            result = json_at(entry, "content", "content", "tweet_results", "result")
-            if (post := _post(result)) is not None:
-                yield post
+            content = json_at(entry, "content")
+            if json_at(content, "__typename") == "TimelineTimelineCursor":
+                continue
+            item = json_at(content, "itemContent") or json_at(content, "content")
+            yield json_at(item, "tweet_results", "result")
 
 
 def _post(result: Any) -> dict[str, Any] | None:

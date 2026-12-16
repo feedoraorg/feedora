@@ -43,12 +43,14 @@ def a_post(
     return post
 
 
-def entry(post: dict[str, Any]) -> dict[str, Any]:
+def entry(post: dict[str, Any], item: str = "itemContent") -> dict[str, Any]:
+    """A timeline entry holding `post` under `item`: `content` until December
+    2026."""
     return {
         "entry_id": f"tweet-{post.get('rest_id')}",
         "content": {
             "__typename": "TimelineTimelineItem",
-            "content": {
+            item: {
                 "__typename": "TimelineTweet",
                 "tweet_results": {"rest_id": post.get("rest_id"), "result": post},
             },
@@ -56,12 +58,13 @@ def entry(post: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def results(*documents: Any) -> str:
+def results(*documents: Any, ok: str = "0") -> str:
     """A page holding each document as X writes a query's result: a JavaScript
-    string literal of its JSON, among the scripts of the page."""
+    string literal of its JSON, among the scripts of the page. X marks it
+    `kind:0`, `kind:"Result.Ok"` until December 2026."""
     scripts = "".join(
         f'<script nonce="n">($R=>$R[{n}].next($R[{n + 1}]={{kind:1,requestId:{n},'
-        f'key:"k",result:$R[{n + 2}]={{kind:"Result.Ok",value:'
+        f'key:"k",result:$R[{n + 2}]={{kind:{ok},value:'
         f'{json.dumps(json.dumps(document))}}}}}))($R["tsr"])</script>'
         for n, document in enumerate(documents)
     )
@@ -69,15 +72,24 @@ def results(*documents: Any) -> str:
 
 
 def profile(
-    *posts: dict[str, Any], pinned: dict[str, Any] | None = None, **user: Any
+    *posts: dict[str, Any],
+    pinned: dict[str, Any] | None = None,
+    item: str = "itemContent",
+    ok: str = "0",
+    **user: Any,
 ) -> str:
     """NASA's page: its account in two results, as X sends it, then its
     timeline."""
     instructions: list[Any] = [{"__typename": "TimelineClearCache"}]
     if pinned is not None:
-        instructions.append({"__typename": "TimelinePinEntry", "entry": entry(pinned)})
+        instructions.append(
+            {"__typename": "TimelinePinEntry", "entry": entry(pinned, item)}
+        )
     instructions.append(
-        {"__typename": "TimelineAddEntries", "entries": [entry(p) for p in posts]}
+        {
+            "__typename": "TimelineAddEntries",
+            "entries": [entry(p, item) for p in posts],
+        }
     )
     small = {"rest_id": "11348282", "core": {"screen_name": "NASA"}}
     full = {
@@ -96,7 +108,8 @@ def profile(
         *(
             {"data": {"user_result_by_screen_name": {"result": u}}}
             for u in (small, full, timeline)
-        )
+        ),
+        ok=ok,
     )
 
 
@@ -241,6 +254,50 @@ def test_a_page_whose_data_changed_says_so(body):
     reason = read_page(body)
 
     assert isinstance(reason, str) and reason.startswith("X changed its page")
+
+
+def test_the_page_x_served_until_december_2026_is_read():
+    page = profile(a_post("2"), pinned=a_post("1"), item="content", ok='"Result.Ok"')
+
+    assert [e.guid.rpartition("/")[2] for e in read(page).entries] == ["1", "2"]
+
+
+def test_posts_found_nowhere_x_puts_them_say_x_changed_its_page():
+    reason = read_page(profile(a_post("2"), pinned=a_post("1"), item="tweet"))
+
+    assert reason == "X changed its page: no posts found in it"
+
+
+def test_an_account_without_posts_is_an_empty_source():
+    cursor = {
+        "entry_id": "cursor-top",
+        "content": {"__typename": "TimelineTimelineCursor"},
+    }
+    page = results(
+        {
+            "data": {
+                "user_result_by_screen_name": {
+                    "result": {
+                        "__typename": "User",
+                        "rest_id": "11348282",
+                        "core": {"name": "NASA", "screen_name": "NASA"},
+                        "profile_user_originals_timeline": {
+                            "timeline": {
+                                "instructions": [
+                                    {
+                                        "__typename": "TimelineAddEntries",
+                                        "entries": [cursor],
+                                    }
+                                ]
+                            }
+                        },
+                    }
+                }
+            }
+        }
+    )
+
+    assert read(page).entries == ()
 
 
 # Fetching
