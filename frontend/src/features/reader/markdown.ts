@@ -6,7 +6,7 @@
 
 // It imports only `marked` and the media URL check, so that it can load on
 // its own.
-import { Marked, Renderer } from "marked";
+import { Marked, Renderer, type Token, type Tokens } from "marked";
 import { httpsUrl } from "./mediaUrl";
 import { playerOf } from "./platformPlayers";
 
@@ -95,6 +95,9 @@ const OPEN_ICON = svg(
 );
 const VIDEO_ICON = svg(
 	'<path d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5"/><rect x="2" y="6" width="14" height="12" rx="2"/>',
+);
+const TRANSCRIPT_ICON = svg(
+	'<path d="M15 18H3"/><path d="M17 6H3"/><path d="M21 12H3"/>',
 );
 const AUDIO_ICON = svg(
 	'<path d="M2 10v3"/><path d="M6 6v11"/><path d="M10 3v18"/><path d="M14 8v7"/><path d="M18 5v13"/><path d="M22 10v3"/>',
@@ -185,7 +188,52 @@ export type Labels = {
 	openAudio: string;
 	/** The name of a button that opens an image without alt text full size. */
 	image: string;
+	/** The button that shows a transcript's other paragraphs. */
+	showMore: string;
 };
+
+// A YouTube transcript's paragraph starts with a link to its moment
+// (architecture §7.2): "[1:05](https://www.youtube.com/watch?v=ID&t=65s)".
+const TIME_LINK = /^https:\/\/www\.youtube\.com\/watch\?v=[\w-]+&t=\d+s$/;
+const TIME_TEXT = /^\d+(?::\d{2}){1,2}$/;
+
+// The paragraphs a transcript shows before Show more.
+export const TRANSCRIPT_FIRST = 3;
+
+function isTimed(token: Token): token is Tokens.Paragraph {
+	if (token.type !== "paragraph") return false;
+	const [first] = (token as Tokens.Paragraph).tokens;
+	return (
+		first?.type === "link" &&
+		TIME_LINK.test((first as Tokens.Link).href) &&
+		TIME_TEXT.test((first as Tokens.Link).text)
+	);
+}
+
+/** Where a video's transcript starts among the text's blocks, if it has one:
+    a heading followed, but for an italic line (the track's name), by timed
+    paragraphs to the text's end. Found by its shape, so texts stored before
+    need nothing (architecture §7.2). */
+export function transcriptStart(tokens: Token[]): number | null {
+	const blocks = tokens
+		.map((token, index) => ({ token, index }))
+		.filter(({ token }) => token.type !== "space");
+	for (let at = blocks.length - 1; at >= 0; at--) {
+		const block = blocks[at];
+		if (block?.token.type !== "heading") continue;
+		let rest = blocks.slice(at + 1).map(({ token }) => token);
+		const [name] = rest;
+		if (name?.type === "paragraph" && isItalic(name as Tokens.Paragraph)) {
+			rest = rest.slice(1);
+		}
+		return rest.length > 0 && rest.every(isTimed) ? block.index : null;
+	}
+	return null;
+}
+
+function isItalic(paragraph: Tokens.Paragraph): boolean {
+	return paragraph.tokens.length === 1 && paragraph.tokens[0]?.type === "em";
+}
 
 /** Renders the Markdown of the article at `articleUrl`, which relative link
     and image targets are resolved against. Without `hasImages`, as for AI
@@ -323,5 +371,39 @@ export function renderMarkdown(
 			},
 		},
 	});
-	return marked.parse(markdown) as string;
+	const tokens = marked.lexer(markdown);
+	const start = players === undefined ? null : transcriptStart(tokens);
+	if (start === null) return marked.parser(tokens);
+	return (
+		marked.parser(tokens.slice(0, start)) +
+		transcript(tokens.slice(start), (blocks) => marked.parser(blocks), labels)
+	);
+}
+
+/** A video's transcript as a card (product §5, App cards): its heading and
+    the track's name, then its first paragraphs and the others behind Show
+    more, which the browser's find in page also opens. Its text is the
+    text's own, so highlights and Listen find it as before. */
+function transcript(
+	tokens: Token[],
+	render: (blocks: Token[]) => string,
+	labels: Labels,
+): string {
+	const [heading, ...after] = tokens.filter((token) => token.type !== "space");
+	let paragraphs = after;
+	let name = "";
+	const [first] = after;
+	if (first && !isTimed(first)) {
+		name = render([first]).replace(/^<p>|<\/p>\s*$/g, "");
+		paragraphs = after.slice(1);
+	}
+	const shown = render(paragraphs.slice(0, TRANSCRIPT_FIRST));
+	const rest = paragraphs.slice(TRANSCRIPT_FIRST);
+	return `<section data-transcript><div data-transcript-head>${TRANSCRIPT_ICON}${render(
+		heading ? [heading] : [],
+	)}${name ? `<span data-transcript-name>${name}</span>` : ""}</div><div data-transcript-text>${shown}${
+		rest.length > 0
+			? `<div data-transcript-rest hidden="until-found">${render(rest)}</div><button type="button" data-transcript-more>${escapeHtml(labels.showMore)}</button>`
+			: ""
+	}</div></section>\n`;
 }

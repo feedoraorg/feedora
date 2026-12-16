@@ -70,7 +70,6 @@ export function MediaFile({
 	return (
 		<section className={styles.mediaAudio} aria-label={t("reader.media.audio")}>
 			<Button
-				variant="primary"
 				onPress={() =>
 					play({
 						kind: "episode",

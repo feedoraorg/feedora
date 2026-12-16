@@ -836,6 +836,23 @@ const ArticleBody = memo(function ArticleBody({
 				});
 				return;
 			}
+			// A transcript's Show more: its other paragraphs, the focus on the
+			// first of them, as the button goes.
+			const more = target?.closest("button[data-transcript-more]");
+			if (more) {
+				const rest = more.previousElementSibling;
+				if (rest instanceof HTMLElement) {
+					rest.hidden = false;
+					const link = rest.querySelector("a");
+					if (link) link.focus();
+					else {
+						rest.tabIndex = -1;
+						rest.focus();
+					}
+				}
+				more.remove();
+				return;
+			}
 			const button = target?.closest("button[data-copy]");
 			const code = button?.parentElement?.querySelector("code");
 			if (!button || !code) return;

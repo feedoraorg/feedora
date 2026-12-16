@@ -24,6 +24,7 @@ export const markdownLabels = (): Labels => ({
 	openVideo: t("reader.media.openVideo"),
 	openAudio: t("reader.media.openAudio"),
 	image: t("reader.openImage"),
+	showMore: t("showMore.label"),
 });
 
 let loaded: Markdown | undefined;

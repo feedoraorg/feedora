@@ -347,3 +347,36 @@ test("Play shows the platform's player in its card, framing nothing before", asy
 	);
 	await expect(play).toHaveCount(0);
 });
+
+test("a video's transcript is a card that shows its first paragraphs, then the rest", async ({
+	page,
+}) => {
+	const timed = (at: string, seconds: number, text: string) =>
+		`[${at}](https://www.youtube.com/watch?v=demo&t=${seconds}s) ${text}`;
+	await serve(page, [
+		{
+			...item(1, null),
+			text: [
+				"What this episode covers.",
+				"## Transcript",
+				"*English (auto-generated)*",
+				timed("0:00", 0, "First."),
+				timed("0:32", 32, "Second."),
+				timed("1:05", 65, "Third."),
+				timed("1:48", 108, "Fourth."),
+			].join("\n\n"),
+		},
+	]);
+	await page.goto("/item/1");
+	const body = article(page);
+	await expect(body.getByRole("heading", { name: "Transcript" })).toBeVisible();
+	await expect(body.getByText("English (auto-generated)")).toBeVisible();
+	await expect(body.getByText("Third.")).toBeVisible();
+	await expect(body.getByText("Fourth.")).toBeHidden();
+	await expectAccessibleInBothSchemes(page);
+
+	await body.getByRole("button", { name: "Show more" }).click();
+	await expect(body.getByText("Fourth.")).toBeVisible();
+	await expect(body.getByRole("link", { name: "1:48" })).toBeFocused();
+	await expect(body.getByRole("button", { name: "Show more" })).toHaveCount(0);
+});

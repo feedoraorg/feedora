@@ -13,6 +13,7 @@ const LABELS = {
 	openVideo: "Open video",
 	openAudio: "Open audio",
 	image: "Open image",
+	showMore: "Show more",
 };
 
 function render(markdown: string): string {
@@ -371,4 +372,53 @@ test("a card's words around its host follow the language's order", () => {
 	expect(html).toContain(
 		"<span data-media-label><span data-media-host>youtube.com</span> &lt;動画&gt;</span>",
 	);
+});
+
+const timed = (at: string, seconds: number, words: string) =>
+	`[${at}](https://www.youtube.com/watch?v=abc_123&t=${seconds}s) ${words}`;
+
+const TRANSCRIPT = [
+	"The description.",
+	"## Transcript",
+	"*English (auto-generated)*",
+	timed("0:00", 0, "Hello."),
+	timed("0:32", 32, "First."),
+	timed("1:05", 65, "Second."),
+	timed("1:48", 108, "Third."),
+].join("\n\n");
+
+test("a video's transcript is a card, its paragraphs after the third behind Show more", () => {
+	const html = icons(reader(TRANSCRIPT));
+	expect(html).toContain(
+		"<p>The description.</p>\n<section data-transcript><div data-transcript-head><svg/><h4>Transcript</h4>\n<span data-transcript-name><em>English (auto-generated)</em></span></div><div data-transcript-text><p>",
+	);
+	const shown = html.slice(0, html.indexOf("data-transcript-rest"));
+	expect(shown).toContain("Second.");
+	expect(shown).not.toContain("Third.");
+	expect(html).toMatch(
+		/<div data-transcript-rest hidden="until-found"><p><a [^>]*>1:48<\/a> Third\.<\/p>\n<\/div><button type="button" data-transcript-more>Show more<\/button><\/div><\/section>$/,
+	);
+});
+
+test("a short transcript has no Show more, and one without a track name no name", () => {
+	const html = reader(
+		["## Transcript", timed("0:00", 0, "Hello.")].join("\n\n"),
+	);
+	expect(html).toContain("<section data-transcript>");
+	expect(html).not.toContain("data-transcript-more");
+	expect(html).not.toContain("data-transcript-name");
+});
+
+test("a heading followed by anything else than timed paragraphs is no transcript", () => {
+	for (const markdown of [
+		["## Transcript", timed("0:00", 0, "Hello."), "A plain paragraph."],
+		["## Transcript", "[0:00](https://example.com/watch?v=a&t=0s) Hello."],
+		["## Notes", "*an aside*"],
+	]) {
+		expect(reader(markdown.join("\n\n"))).not.toContain("data-transcript");
+	}
+});
+
+test("outside the reader, as in an AI answer, a transcript stays plain text", () => {
+	expect(render(TRANSCRIPT)).not.toContain("data-transcript");
 });

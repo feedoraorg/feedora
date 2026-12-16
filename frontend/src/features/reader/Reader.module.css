@@ -233,12 +233,15 @@
 	font-variant-numeric: tabular-nums;
 }
 
+/* An app link (product §5, App cards): the text's colour, so that accent
+   links are the article's. */
 .link {
-	color: var(--color-accent);
+	color: inherit;
+	text-decoration-color: var(--color-border-strong);
 	text-underline-offset: 2px;
 
 	&[data-hovered] {
-		color: var(--color-accent-hover);
+		text-decoration-color: currentColor;
 	}
 
 	&[data-focus-visible] {
@@ -278,15 +281,6 @@
 	padding: var(--space-2) var(--space-1) var(--space-2) var(--space-3);
 	color: var(--color-text-muted);
 	font-size: var(--text-sm);
-}
-
-.note {
-	padding: var(--space-2) var(--space-3);
-	border-radius: var(--radius-md);
-	background: var(--color-bg-subtle);
-	color: var(--color-text-muted);
-	font-size: var(--text-sm);
-	line-height: var(--leading-snug);
 }
 
 /* The rendered Markdown: plain elements, set by markdown.ts. */
@@ -430,7 +424,8 @@
 		container-type: inline-size;
 		overflow: hidden;
 		border: 1px solid var(--color-border);
-		border-radius: var(--radius-md);
+		border-radius: var(--radius-lg);
+		background: var(--color-bg-subtle);
 		color: var(--color-text);
 		font-size: var(--text-sm);
 		line-height: 1.4;
@@ -441,7 +436,7 @@
 		display: flex;
 		align-items: center;
 		gap: var(--space-3);
-		padding: var(--space-2);
+		padding: var(--space-1);
 	}
 
 	& :where([data-media-card]) svg {
@@ -462,7 +457,6 @@
 		block-size: 36px;
 		flex: none;
 		border-radius: var(--radius-md);
-		background: var(--color-bg-subtle);
 		color: var(--color-icon);
 	}
 
@@ -559,7 +553,8 @@
 		padding-inline-start: var(--space-4);
 	}
 
-	/* As a primary Button (ui/Button), at its size, not the text's. */
+	/* As a secondary Button (ui/Button) with the accent's icon, at its size,
+	   not the text's (product §5, App cards). */
 	& [data-play],
 	& [data-player] {
 		display: inline-flex;
@@ -568,14 +563,18 @@
 		gap: var(--space-2);
 		min-block-size: 36px;
 		padding: 0 var(--space-4);
-		border: 1px solid var(--color-accent);
+		border: 1px solid var(--color-border-strong);
 		border-radius: var(--radius-md);
-		background: var(--color-accent);
-		color: var(--color-accent-text);
+		background: var(--color-bg);
+		color: var(--color-text);
 		font: inherit;
 		font-size: var(--text-sm);
 		font-weight: var(--weight-semibold);
 		cursor: pointer;
+
+		& svg {
+			color: var(--color-accent);
+		}
 
 		@media (pointer: coarse) {
 			min-block-size: var(--hit-target);
@@ -584,13 +583,119 @@
 
 	& [data-play]:hover,
 	& [data-player]:hover {
-		border-color: var(--color-accent-hover);
-		background: var(--color-accent-hover);
+		background: var(--color-bg-hover);
 	}
 
 	& [data-play]:focus-visible,
 	& [data-player]:focus-visible {
 		box-shadow: var(--focus-ring);
+	}
+
+	/* A video's transcript (markdown.ts), a card at the text's end: its
+	   heading and track's name in the header row, its paragraphs a size
+	   under the article's, each time in a muted column at its start. */
+	& [data-transcript] {
+		margin-block: var(--space-8) 0;
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-lg);
+		background: var(--color-bg-subtle);
+		font-size: var(--text-md);
+		line-height: var(--leading-body);
+	}
+
+	& [data-transcript-head] {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		min-block-size: 40px;
+		padding-inline: var(--space-3);
+		border-block-end: 1px solid var(--color-border);
+		font-size: var(--text-sm);
+		line-height: var(--leading-snug);
+
+		& > svg {
+			inline-size: 16px;
+			block-size: 16px;
+			flex: none;
+			fill: none;
+			stroke: var(--color-icon);
+			stroke-width: 1.75;
+			stroke-linecap: round;
+		}
+
+		& > :is(h3, h4, h5, h6) {
+			margin: 0;
+			font-size: inherit;
+			white-space: nowrap;
+		}
+	}
+
+	& [data-transcript-name] {
+		min-inline-size: 0;
+		overflow: hidden;
+		color: var(--color-text-muted);
+		white-space: nowrap;
+		text-overflow: ellipsis;
+
+		& em {
+			font-style: normal;
+		}
+	}
+
+	& [data-transcript-text] {
+		padding: var(--space-3) var(--space-4);
+
+		& p {
+			display: grid;
+			grid-template-columns: 3.5em minmax(0, 1fr);
+			column-gap: var(--space-2);
+			margin-block: 0 var(--space-2);
+		}
+
+		& p > a:first-child {
+			padding-block-start: 0.15em;
+			color: var(--color-text-muted);
+			font-size: var(--text-sm);
+			font-variant-numeric: tabular-nums;
+			text-decoration: none;
+		}
+
+		& p > a:first-child:hover {
+			color: var(--color-text);
+			text-decoration: underline;
+		}
+	}
+
+	& [data-transcript-more] {
+		display: block;
+		min-block-size: 36px;
+		margin: var(--space-2) auto 0;
+		padding: 0 var(--space-4);
+		border: 1px solid var(--color-border-strong);
+		border-radius: var(--radius-md);
+		background: var(--color-bg);
+		color: var(--color-text);
+		font: inherit;
+		font-size: var(--text-sm);
+		font-weight: var(--weight-semibold);
+		cursor: pointer;
+
+		&:hover {
+			background: var(--color-bg-hover);
+		}
+
+		&:focus-visible {
+			box-shadow: var(--focus-ring);
+		}
+
+		@media (pointer: coarse) {
+			min-block-size: var(--hit-target);
+		}
+	}
+
+	/* Opened by the browser's find in page, Show more has nothing left. */
+	& [data-transcript-rest]:not([hidden]) + [data-transcript-more] {
+		display: none;
 	}
 
 	/* A video file of the text: the column's width, its declared shape, else
@@ -732,14 +837,9 @@
 	white-space: nowrap;
 }
 
-/* The story, in a card like the notes': its other articles, one line each. */
-.story {
-	padding-block-end: var(--space-1);
-}
-
+/* Also covered by, a card (StoryList.tsx): its name in its header row. */
 .storyHeading {
-	margin: 0 0 var(--space-1);
-	color: var(--color-text-muted);
+	margin: 0;
 	font-size: inherit;
 	font-weight: var(--weight-semibold);
 
@@ -755,12 +855,18 @@
 	list-style: none;
 }
 
+/* One row of the card each, under a hairline. */
+.storyList > li {
+	padding-inline: var(--space-3) var(--space-1);
+	border-block-start: 1px solid var(--color-border);
+}
+
 /* One line: the source's icon, the title on up to two lines, the unlink
    button. Rows are shorter than the button, which keeps its full size and
    hangs over the row's edges: buttons on adjacent rows stay at least 24px
    apart, center to center, as WCAG 2.5.8 asks. */
 .storyNode {
-	--row: 28px;
+	--row: 36px;
 	--button: 34px;
 
 	display: flex;
@@ -769,7 +875,7 @@
 	min-block-size: var(--row);
 
 	@media (pointer: coarse) {
-		--row: 36px;
+		--row: 40px;
 		--button: var(--hit-target);
 	}
 
@@ -797,7 +903,8 @@
 	flex: 1;
 	min-inline-size: 0;
 	padding-block: calc((var(--row) - 1lh) / 2);
-	color: var(--color-accent);
+	color: var(--color-text);
+	text-decoration-color: var(--color-border-strong);
 	text-underline-offset: 2px;
 
 	/* Cut on the span, which takes the title's own direction: a right-to-left
@@ -811,7 +918,7 @@
 	}
 
 	&[data-hovered] {
-		color: var(--color-accent-hover);
+		text-decoration-color: currentColor;
 	}
 
 	&[data-focus-visible] {
@@ -836,11 +943,16 @@
 	display: flex;
 	align-items: center;
 	gap: var(--space-3);
-	padding: var(--space-2);
+	padding: var(--space-1);
 	border: 1px solid var(--color-border);
-	border-radius: var(--radius-md);
+	border-radius: var(--radius-lg);
+	background: var(--color-bg-subtle);
 	font-size: var(--text-sm);
 	container-type: inline-size;
+
+	& > button svg {
+		color: var(--color-accent);
+	}
 }
 
 .mediaDetails {

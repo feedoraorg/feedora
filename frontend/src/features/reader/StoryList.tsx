@@ -5,8 +5,9 @@ import { api } from "../../lib/api";
 import type { Source, StoryMember } from "../../lib/apiTypes";
 import { listOf, plural, t } from "../../lib/i18n";
 import { Button } from "../../ui/Button";
+import { Card, CardHeader, CardRow } from "../../ui/Card";
 import { IconButton } from "../../ui/IconButton";
-import { UnlinkIcon } from "../../ui/icons/icons";
+import { LayersIcon, UnlinkIcon } from "../../ui/icons/icons";
 import { Link } from "../../ui/Link";
 import { showToast } from "../../ui/toasts";
 import { itemKey, patchItem } from "../list/items";
@@ -17,8 +18,9 @@ import styles from "./Reader.module.css";
 /** The story articles shown before Show N more. */
 export const FIRST_MEMBERS = 5;
 
-/** The other articles of the open article's story, the most similar first,
-    each with its site's icon: the first 5, then Show N more for the rest.
+/** Also covered by, a card (product §5, App cards): the other articles of
+    the open article's story, the most similar first, one row each with its
+    site's icon: the first 5, then Show N more for the rest.
     Each opens in the reader and can be unlinked from the story. */
 export function StoryList({
 	itemId,
@@ -82,18 +84,20 @@ export function StoryList({
 	const shown = hidden > 0 ? members.slice(0, FIRST_MEMBERS) : members;
 
 	return (
-		<section
-			aria-labelledby={heading}
-			className={`${styles.note} ${styles.story}`}
-		>
-			<h3
-				id={heading}
-				ref={headingRef}
-				tabIndex={-1}
-				className={styles.storyHeading}
-			>
-				{t("reader.story.title")}
-			</h3>
+		<Card as="section" aria-labelledby={heading}>
+			<CardHeader
+				icon={<LayersIcon />}
+				title={
+					<h3
+						id={heading}
+						ref={headingRef}
+						tabIndex={-1}
+						className={styles.storyHeading}
+					>
+						{t("reader.story.title")}
+					</h3>
+				}
+			/>
 			<ul ref={listRef} className={styles.storyList}>
 				{shown.map((member) => {
 					const [first] = member.sources;
@@ -131,16 +135,18 @@ export function StoryList({
 				})}
 			</ul>
 			{hidden > 0 && (
-				<Button
-					variant="link"
-					onPress={() => {
-						focusFirstNew.current = true;
-						setAll(true);
-					}}
-				>
-					{plural("reader.story.more", hidden)}
-				</Button>
+				<CardRow>
+					<Button
+						variant="link"
+						onPress={() => {
+							focusFirstNew.current = true;
+							setAll(true);
+						}}
+					>
+						{plural("reader.story.more", hidden)}
+					</Button>
+				</CardRow>
 			)}
-		</section>
+		</Card>
 	);
 }
