@@ -1264,8 +1264,8 @@ test("every bar keeps its buttons 8 px from its edges", async ({
 		},
 		{
 			bar: toolbar(page),
-			// Close where the list's sidebar button is, ⋯ last.
-			first: toolbar(page).getByRole("button", { name: "Close the article" }),
+			// Back where the list's sidebar button is, ⋯ last.
+			first: toolbar(page).getByRole("button", { name: "Back to the list" }),
 			last: toolbar(page).getByRole("button", { name: "More actions" }),
 		},
 	];
@@ -2003,7 +2003,7 @@ test("Focus hides the sidebar and the list, and stays on", async ({
 	await expect(list).toBeVisible();
 });
 
-test("Close comes first beside the list, and the article slides out before it goes", async ({
+test("Back comes first beside the list too, and the article slides out before it goes", async ({
 	page,
 	isMobile,
 }) => {
@@ -2017,14 +2017,15 @@ test("Close comes first beside the list, and the article slides out before it go
 	const list = page.getByRole("region", { name: "Articles" });
 	await list.getByRole("link", { name: /Article 2 / }).click();
 	await expect(page).toHaveURL("/item/2");
+	// One way out at every width: Back, as the browser's.
 	const close = toolbar(page).getByRole("button", {
-		name: "Close the article",
+		name: "Back to the list",
 	});
 	await expect(toolbar(page).getByRole("button").first()).toHaveAccessibleName(
-		"Close the article",
+		"Back to the list",
 	);
 	await expect(
-		toolbar(page).getByRole("button", { name: "Back to the list" }),
+		toolbar(page).getByRole("button", { name: /^Close/ }),
 	).toHaveCount(0);
 	await expect(list).toBeVisible();
 	await expectAccessibleInBothSchemes(page);
@@ -2067,7 +2068,7 @@ test("Close comes first beside the list, and the article slides out before it go
 	await expect(list.getByRole("link", { name: /Article 2 / })).toBeFocused();
 
 	// Another article in an open reader changes nothing in the layout;
-	// Escape closes as Close does.
+	// Escape closes as Back does.
 	await list.getByRole("link", { name: /Article 3 / }).click();
 	await expect(page.locator("[data-reader]")).toHaveAttribute(
 		"data-reader",
@@ -2115,9 +2116,6 @@ test("without room for both, the article takes the list's place, with Back", asy
 	await expect(toolbar(page).getByRole("button").first()).toHaveAccessibleName(
 		"Back to the list",
 	);
-	await expect(
-		toolbar(page).getByRole("button", { name: "Close the article" }),
-	).toHaveCount(0);
 	await expectAccessibleInBothSchemes(page);
 
 	// Next replaces the article; Escape returns to the list where it was.
@@ -2149,16 +2147,16 @@ test("hiding the sidebar can make room for the list and the reader side by side"
 	const list = page.getByRole("region", { name: "Articles" });
 	await expect(reader(page)).toBeVisible();
 	await expect(list).toBeHidden();
+	const back = toolbar(page).getByRole("button", { name: "Back to the list" });
+	await expect(back).toBeVisible();
 	await page.keyboard.press("b");
 	await expect(list).toBeVisible();
-	await expect(
-		toolbar(page).getByRole("button", { name: "Close the article" }),
-	).toBeVisible();
+	await expect(back).toBeVisible();
 	await page.keyboard.press("b");
 	await expect(list).toBeHidden();
-	await expect(
-		toolbar(page).getByRole("button", { name: "Back to the list" }),
-	).toBeVisible();
+	await back.click();
+	await expect(page).toHaveURL("/");
+	await expect(list).toBeVisible();
 });
 
 test("a device that chose Single pane reads with Focus instead", async ({

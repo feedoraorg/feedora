@@ -17,7 +17,6 @@ import { useEscape, useShortcut } from "../../lib/shortcuts";
 import { Bar } from "../../ui/Bar";
 import { IconButton, IconLink, IconToggle } from "../../ui/IconButton";
 import {
-	ArrowLeftIcon,
 	ChevronDownIcon,
 	ChevronUpIcon,
 	EllipsisIcon,
@@ -42,8 +41,8 @@ import { useSavedSearches } from "../search/savedSearches";
 import { useSources } from "../sources/useSources";
 import { useStatus } from "../status/useStatus";
 import { useTopics } from "../topics/topics";
+import { BackButton } from "./BackButton";
 import { BarMiddle, FocusButton, UnreadLeft } from "./BarMiddle";
-import { CloseButton } from "./CloseButton";
 import { copyText } from "./clipboard";
 import { copyMarkdown } from "./copyMarkdown";
 import type { PullTarget } from "./pull";
@@ -80,9 +79,8 @@ export type TranslationMenu = {
 };
 
 /** The open article's actions on a wide screen: one bar at the top, laid
-    out as the list's header: Close (or Back where the reader shows alone)
-    where the sidebar button is, Focus, the title area, then the actions and
-    ⋯ last.
+    out as the list's header: Back where the sidebar button is, Focus, the
+    title area, then the actions and ⋯ last.
     On a narrow pane, Summarize, Chat, Listen and Open original move into ⋯
     rather than shrink. */
 export function ArticleToolbar({
@@ -111,7 +109,7 @@ export function ArticleToolbar({
 	useEscape(focus?.isFocused ? null : back);
 	return (
 		<Bar ref={bar} label={t("reader.toolbar")} className={styles.paneToolbar}>
-			<CloseButton onClose={back} />
+			<BackButton onBack={back} />
 			{focus && <FocusButton focus={focus} />}
 			<StepButton step="previous" steps={steps} />
 			<StepButton step="next" steps={steps} />
@@ -202,11 +200,7 @@ export function PhoneTopBar({
 	useEscape(back);
 	return (
 		<Bar label={t("reader.topBar")}>
-			<IconButton
-				label={t("reader.back")}
-				icon={<ArrowLeftIcon />}
-				onPress={back}
-			/>
+			<BackButton onBack={back} />
 			<ArticleBarMiddle item={item} route={route} pane={pane} />
 			<EndButtons
 				item={item}

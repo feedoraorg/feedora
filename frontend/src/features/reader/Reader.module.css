@@ -1,36 +1,6 @@
 /* The reader's text grows with a wide pane, at about 80 characters a line.
    The pane's frame (Shell.module.css) is the size container. */
 
-/* The bar's first control (CloseButton.tsx): Close where the panes hold
-   the list and the reader side by side (Shell.module.css), Back where the
-   reader shows alone. */
-.closeBeside {
-	display: none;
-}
-
-.closeAlone {
-	display: contents;
-}
-
-/* In Focus too, at any width (Shell.module.css). */
-@container panes (width >= 63.75rem) {
-	.closeBeside {
-		display: contents;
-	}
-
-	.closeAlone {
-		display: none;
-	}
-}
-
-[data-focus] .closeBeside {
-	display: contents;
-}
-
-[data-focus] .closeAlone {
-	display: none;
-}
-
 /* The reader's top bar shows the article's title once its own one has
    scrolled under the bar, in place of "12 left". A scroll-driven animation
    follows the title's way out, so the swap tracks the finger with no

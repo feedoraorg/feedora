@@ -901,19 +901,14 @@ test("a themed digest shows each theme's stories under its name, then the rest",
 	expect(marked).toEqual(["?theme=1"]);
 });
 
-test("an open digest's bar is laid out as the reader's", async ({
-	page,
-	isMobile,
-}) => {
+test("an open digest's bar is laid out as the reader's", async ({ page }) => {
 	await serve(page);
 	await page.goto("/digests/5");
 	const pane = page.getByRole("region", { name: "Digest", exact: true });
 	const bar = pane.getByRole("toolbar", { name: "Article actions" });
-	// Back on a phone, Close beside the list, where the reader has them; ⋯
-	// last, both 8 px from the bar's edges.
-	const first = bar.getByRole("button", {
-		name: isMobile ? "All digests" : "Close the digest",
-	});
+	// Back first, where the reader has it, at every width; ⋯ last, both
+	// 8 px from the bar's edges.
+	const first = bar.getByRole("button", { name: "All digests" });
 	const last = bar.getByRole("button", { name: "More actions" });
 	await expect(first).toBeVisible();
 	const [b, f, l] = await Promise.all(
@@ -1000,12 +995,9 @@ test("Digests follow the layout: Back, Esc and the row just read", async ({
 	await row.click();
 	await expect(pane).toBeVisible();
 	await expect(list).toBeVisible();
-	await expect(pane.getByRole("button", { name: "All digests" })).toHaveCount(
-		0,
-	);
 	await expect(
 		pane.getByRole("toolbar").getByRole("button").first(),
-	).toHaveAccessibleName("Close the digest");
+	).toHaveAccessibleName("All digests");
 	// The focus in the reader, as after reading.
 	await pane
 		.getByRole("article", { name: "Le Monde" })

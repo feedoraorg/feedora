@@ -161,9 +161,7 @@ test("source details keep their bar in view while the rest scrolls", async ({
 	const dialog = await openDetails(page);
 	await expect(dialog).toContainText("Last new article: 3 days ago");
 	await expect(
-		dialog
-			.getByRole("button", { name: /^(Close the source details|All sources)$/ })
-			.locator("visible=true"),
+		dialog.getByRole("button", { name: "All sources" }).locator("visible=true"),
 	).toBeInViewport({ ratio: 1 });
 	await expect(
 		dialog.getByRole("button", { name: "Delete", exact: true }),
@@ -212,7 +210,7 @@ test("source details rename, choose the article text and pause", async ({
 		{ custom_title: "" },
 	]);
 	await dialog
-		.getByRole("button", { name: /^(Close the source details|All sources)$/ })
+		.getByRole("button", { name: "All sources" })
 		.locator("visible=true")
 		.click();
 	await expect(page).toHaveURL("/sources");
@@ -246,7 +244,7 @@ test("a name typed when the details close is saved", async ({ page }) => {
 	const dialog = await openDetails(page);
 	await dialog.getByRole("textbox", { name: "Name" }).fill("Monde");
 	await dialog
-		.getByRole("button", { name: /^(Close the source details|All sources)$/ })
+		.getByRole("button", { name: "All sources" })
 		.locator("visible=true")
 		.click();
 	await expect(page).toHaveURL("/sources");

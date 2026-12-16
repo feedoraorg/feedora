@@ -25,7 +25,7 @@ import { CATEGORIES_KEY } from "../categories/categories";
 import { useDiscovery } from "../discovery/discovery";
 import { useRules } from "../filters/useFilters";
 import { ITEMS_KEY } from "../list/items";
-import { CloseButton } from "../reader/CloseButton";
+import { BackButton } from "../reader/BackButton";
 import { SAVED_SEARCHES_KEY } from "../search/savedSearches";
 import { isNetworkError, STATUS_KEY } from "../status/status";
 import { useStatus } from "../status/useStatus";
@@ -84,7 +84,7 @@ const failed = (message: string) => (error: unknown) => {
 };
 
 /** A source's details, in the Sources page's pane beside its list, or in
-    its place where there is no room: Close or Back, then the details. */
+    its place where there is no room: Back, then the details. */
 export function SourceDetailsPane({
 	id,
 	onClose,
@@ -102,11 +102,7 @@ export function SourceDetailsPane({
 	return (
 		<>
 			<Bar>
-				<CloseButton
-					backLabel={t("sourceDetails.back")}
-					closeLabel={t("sourceDetails.close")}
-					onClose={onClose}
-				/>
+				<BackButton label={t("sourceDetails.back")} onBack={onClose} />
 				<h2 className={styles.title} dir="auto">
 					{source ? sourceName(source) : t("sourceDetails.title")}
 				</h2>

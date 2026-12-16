@@ -43,8 +43,8 @@ import { patchItems } from "../list/items";
 import { canListen, listenTo } from "../listen/start";
 import { closePlayer, usePlaying } from "../player/player";
 import { clearPosition } from "../player/position";
+import { BackButton } from "../reader/BackButton";
 import { BarMiddle, FocusButton, UnreadLeft } from "../reader/BarMiddle";
-import { CloseButton } from "../reader/CloseButton";
 import reader from "../reader/Reader.module.css";
 import { RenderedMarkdown } from "../reader/RenderedMarkdown";
 import { useSavedSearches } from "../search/savedSearches";
@@ -436,11 +436,7 @@ function WritingView({
 				label={t("reader.toolbar")}
 				className={isPhone ? undefined : reader.paneToolbar}
 			>
-				<CloseButton
-					backLabel={t("digests.all")}
-					closeLabel={t("digests.close")}
-					onClose={onBack}
-				/>
+				<BackButton label={t("digests.all")} onBack={onBack} />
 				{focus && <FocusButton focus={focus} />}
 				<BarMiddle left={null} title={scopeLabel(scope)} pane={pane} />
 				{run.status === "streaming" && (
@@ -768,8 +764,8 @@ function meta(digest: DigestRow, timeZone: string, locale: string): string {
 }
 
 /** An open digest, its bar laid out as the article reader's (product §5,
-    Bars): Close or Back, Focus, the title area ("12 left", then the
-    digest's title), Mark these N as read, Listen and ⋯. */
+    Bars): Back, Focus, the title area ("12 left", then the digest's
+    title), Mark these N as read, Listen and ⋯. */
 function DigestView({
 	id,
 	pane,
@@ -872,11 +868,7 @@ function DigestView({
 				label={t("reader.toolbar")}
 				className={isPhone ? undefined : reader.paneToolbar}
 			>
-				<CloseButton
-					backLabel={t("digests.all")}
-					closeLabel={t("digests.close")}
-					onClose={backToDigests}
-				/>
+				<BackButton label={t("digests.all")} onBack={backToDigests} />
 				{focus && <FocusButton focus={focus} />}
 				<BarMiddle
 					left={data && <UnreadLeft left={unread} view={title} />}

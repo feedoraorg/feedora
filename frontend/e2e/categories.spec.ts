@@ -177,7 +177,7 @@ test("a new category typed is kept when Source details closes", async ({
 	// Escape closes the suggestions, then Close the details.
 	await page.keyboard.press("Escape");
 	await dialog
-		.getByRole("button", { name: /^(Close the source details|All sources)$/ })
+		.getByRole("button", { name: "All sources" })
 		.locator("visible=true")
 		.click();
 	await expect(page).toHaveURL("/sources");
