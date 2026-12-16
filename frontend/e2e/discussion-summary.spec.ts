@@ -138,6 +138,9 @@ async function serve(page: Page, item: Item, answers: Answer[] = []) {
 	await page.route(`/api/items/${item.id}`, (route) =>
 		route.fulfill({ json: item }),
 	);
+	await page.route(`/api/items/${item.id}/summary/size`, (route) =>
+		route.fulfill({ json: { tokens: 1200, cost: 0.02 } }),
+	);
 	let asked = 0;
 	const bodies: unknown[] = [];
 	await page.route(
@@ -179,9 +182,8 @@ function discussionPart(page: Page) {
 	});
 }
 
-/** The extras row's chip for the discussion, named after its site. */
-function discussionChip(page: Page) {
-	return reader(page).getByRole("radio", { name: "Hacker News" });
+function discussionTab(page: Page) {
+	return reader(page).getByRole("tab", { name: "Discussion" });
 }
 
 async function openMenu(page: Page) {
@@ -189,12 +191,31 @@ async function openMenu(page: Page) {
 	return page.getByRole("menu");
 }
 
-test("Summarize discussion is in the ⋯ menu only for an article with an HN thread", async ({
+/** Its tab, then the tab's Summarize discussion. */
+async function summarizeDiscussion(page: Page) {
+	await discussionTab(page).click();
+	await reader(page)
+		.getByRole("tabpanel")
+		.getByRole("button", { name: "Summarize discussion" })
+		.click();
+}
+
+test("the Discussion tab shows only for an article with a discussion", async ({
 	page,
 }) => {
 	await serve(page, { ...ITEM, has_discussion: false });
 	await page.goto("/item/1");
 	await expect(reader(page).getByText(/consomme moins/)).toBeVisible();
+	await expect(
+		reader(page).getByRole("tab", { name: "Summary" }),
+	).toBeVisible();
+	await expect(discussionTab(page)).toHaveCount(0);
+});
+
+test("the ⋯ menu no longer summarizes the discussion", async ({ page }) => {
+	await serve(page, ITEM);
+	await page.goto("/item/1");
+	await expect(discussionTab(page)).toBeVisible();
 	const menu = await openMenu(page);
 	await expect(
 		menu.getByRole("menuitem", { name: "Copy as Markdown" }),
@@ -213,12 +234,20 @@ test("Summarize discussion streams into its panel, beside the article's", async 
 	await page.goto("/item/1");
 	const card = summaryCard(page);
 	await expect(card.getByText(SUMMARY.tldr)).toBeVisible();
-	// Not summarized yet, its chip summarizes it, as the ⋯ menu does, in
-	// its panel in place of the article's.
-	const chip = discussionChip(page);
-	await chip.click();
-	await expect(chip).toHaveAttribute("aria-checked", "true");
+	// Not summarized yet, its tab says so without calling a model, and its
+	// Summarize discussion writes it in place of the article's.
+	const tab = discussionTab(page);
+	await tab.click();
+	await expect(tab).toHaveAttribute("aria-selected", "true");
 	await expect(card).toHaveCount(0);
+	await expect(
+		reader(page).getByText("The comments aren't summarized yet."),
+	).toBeVisible();
+	expect(asked()).toBe(0);
+	await reader(page)
+		.getByRole("tabpanel")
+		.getByRole("button", { name: "Summarize discussion" })
+		.click();
 	const part = discussionPart(page);
 	await expect(part.getByRole("listitem")).toHaveText([
 		"La plupart saluent le gain d'autonomie",
@@ -236,15 +265,64 @@ test("Summarize discussion streams into its panel, beside the article's", async 
 		screenshot: "discussion-summary",
 	});
 
-	// One panel at a time.
-	await reader(page).getByRole("radio", { name: "Summary" }).click();
+	// One panel at a time; switching calls nothing.
+	await reader(page).getByRole("tab", { name: "Summary" }).click();
 	await expect(part).toHaveCount(0);
 	await expect(card.getByText(SUMMARY.tldr)).toBeVisible();
-	await chip.click();
+	await tab.click();
 	await expect(part.getByRole("listitem")).toHaveCount(3);
-	await chip.click();
-	await expect(part).toHaveCount(0);
-	await expect(card).toHaveCount(0);
+	expect(asked()).toBe(1);
+});
+
+test("the tab chosen last opens next, unless only the other has a summary", async ({
+	page,
+}) => {
+	await serve(page, {
+		...ITEM,
+		summary: SUMMARY,
+		discussion_summary: DISCUSSION,
+	});
+	await page.goto("/item/1");
+	await expect(summaryCard(page).getByText(SUMMARY.tldr)).toBeVisible();
+	await discussionTab(page).click();
+	await page.reload();
+	await expect(discussionTab(page)).toHaveAttribute("aria-selected", "true");
+	await expect(discussionPart(page).getByRole("listitem")).toHaveCount(3);
+
+	// Discussion chosen last, but only the article is summarized here.
+	await page.unrouteAll({ behavior: "ignoreErrors" });
+	await serve(page, { ...ITEM, summary: SUMMARY });
+	await page.reload();
+	await expect(
+		reader(page).getByRole("tab", { name: "Summary" }),
+	).toHaveAttribute("aria-selected", "true");
+	await expect(summaryCard(page).getByText(SUMMARY.tldr)).toBeVisible();
+});
+
+test("Summarize selects the Summary tab and writes the article's", async ({
+	page,
+}) => {
+	await serve(page, { ...ITEM, discussion_summary: DISCUSSION });
+	await page.route("/api/items/1/summary", (route) =>
+		route.fulfill({
+			contentType: "text/event-stream",
+			body: events(
+				["delta", { text: `${SUMMARY.tldr}\n- Un point` }],
+				["done", { tokens_in: 1, tokens_out: 1, cost: null, summary: SUMMARY }],
+			),
+		}),
+	);
+	await page.goto("/item/1");
+	// Only the discussion is summarized: its tab opens.
+	await expect(discussionTab(page)).toHaveAttribute("aria-selected", "true");
+	await page
+		.getByRole("toolbar", { name: "Article actions" })
+		.getByRole("button", { name: "Summarize" })
+		.click();
+	await expect(
+		reader(page).getByRole("tab", { name: "Summary" }),
+	).toHaveAttribute("aria-selected", "true");
+	await expect(summaryCard(page).getByText(SUMMARY.tldr)).toBeVisible();
 });
 
 test("a discussion summary's Markdown is rendered", async ({ page }) => {
@@ -253,8 +331,7 @@ test("a discussion summary's Markdown is rendered", async ({ page }) => {
 		"**Corrections et contexte :**\n- The driver existed";
 	await serve(page, ITEM, [{ body: stream({ ...DISCUSSION, text }) }]);
 	await page.goto("/item/1");
-	const menu = await openMenu(page);
-	await menu.getByRole("menuitem", { name: "Summarize discussion" }).click();
+	await summarizeDiscussion(page);
 	const part = discussionPart(page);
 	await expect(part.locator("li strong")).toHaveText("praise");
 	await expect(part.locator("em")).toHaveText("battery");
@@ -273,15 +350,6 @@ test("a discussion summary's Markdown is rendered", async ({ page }) => {
 	});
 });
 
-test("the ⋯ menu's Summarize discussion opens its panel", async ({ page }) => {
-	await serve(page, ITEM, [{ body: stream() }]);
-	await page.goto("/item/1");
-	const menu = await openMenu(page);
-	await menu.getByRole("menuitem", { name: "Summarize discussion" }).click();
-	await expect(discussionPart(page).getByRole("listitem")).toHaveCount(3);
-	await expect(discussionChip(page)).toHaveAttribute("aria-checked", "true");
-});
-
 test("a stored discussion summary shows with Regenerate, and its shortened label", async ({
 	page,
 }) => {
@@ -291,7 +359,7 @@ test("a stored discussion summary shows with Regenerate, and its shortened label
 		[{ body: stream({ ...DISCUSSION, text: "- Un autre avis" }) }],
 	);
 	await page.goto("/item/1");
-	await discussionChip(page).click();
+	await discussionTab(page).click();
 	const part = discussionPart(page);
 	await expect(part.getByRole("listitem")).toHaveCount(3);
 	await expect(part.getByText("Not every comment fit the model")).toBeVisible();
@@ -314,8 +382,7 @@ test("a failed discussion summary says why, with Retry", async ({ page }) => {
 		{ body: stream() },
 	]);
 	await page.goto("/item/1");
-	const menu = await openMenu(page);
-	await menu.getByRole("menuitem", { name: "Summarize discussion" }).click();
+	await summarizeDiscussion(page);
 	const part = discussionPart(page);
 	await expect(part.getByRole("alert")).toHaveText(
 		"Hacker News didn't answer. Try again.",
@@ -340,8 +407,7 @@ test("signed out of the discussion's site, it links to the signed-in browser", a
 		},
 	]);
 	await page.goto("/item/1");
-	const menu = await openMenu(page);
-	await menu.getByRole("menuitem", { name: "Summarize discussion" }).click();
+	await summarizeDiscussion(page);
 	const part = discussionPart(page);
 	await expect(part.getByRole("alert")).toContainText(
 		"Sign in to the discussion's site in the signed-in browser",
@@ -364,8 +430,7 @@ test("a thread removed from its site says so, without Retry", async ({
 		},
 	]);
 	await page.goto("/item/1");
-	const menu = await openMenu(page);
-	await menu.getByRole("menuitem", { name: "Summarize discussion" }).click();
+	await summarizeDiscussion(page);
 	const part = discussionPart(page);
 	await expect(part.getByRole("alert")).toHaveText(
 		"This discussion was removed from Hacker News.",
@@ -387,8 +452,7 @@ test("a big discussion asks first, with its size, then runs or is left", async (
 		{ body: confirm },
 	]);
 	await page.goto("/item/1");
-	const menu = await openMenu(page);
-	await menu.getByRole("menuitem", { name: "Summarize discussion" }).click();
+	await summarizeDiscussion(page);
 	const part = discussionPart(page);
 	await expect(
 		part.getByText(

@@ -1,4 +1,4 @@
-import { type ReactNode, type Ref, useEffect, useId, useState } from "react";
+import { type ReactNode, useEffect, useId, useState } from "react";
 import { useLocale } from "react-aria-components";
 import type { ArticleSummary, DiscussionSummary } from "../../lib/apiTypes";
 import { sentences, t } from "../../lib/i18n";
@@ -39,12 +39,10 @@ export type SummaryPart<S> = {
 
 /** What a model wrote about the article, in the AI panel's look (product
     §5): the article's TL;DR and key points, or the discussion's viewpoints
-    and corrections, or Summarize discussion until they exist. Closed, only
-    what is under way shows: its progress, its question or its failure, so
-    nothing is silent. Open, it keeps the room a summary takes once pressed,
-    so the text below doesn't move as it streams in. */
+    and corrections, whole, in its tab. Once Summarize is pressed it keeps
+    the room a summary takes, so the text below doesn't move as it streams
+    in. */
 export function SummaryPanel({
-	ref,
 	kind,
 	url,
 	part,
@@ -52,11 +50,8 @@ export function SummaryPanel({
 	listen,
 	lang,
 	timeZone,
-	isOpen,
-	focusChips,
+	focusTabs,
 }: {
-	/** The panel's section, to scroll to it. */
-	ref?: Ref<HTMLElement>;
 	kind: SummaryKind;
 	/** The article's address, which a summary's relative links resolve
 	    against. */
@@ -70,29 +65,15 @@ export function SummaryPanel({
 	/** The output language a new summary is written in. */
 	lang: string | undefined;
 	timeZone: string;
-	isOpen: boolean;
 	/** Retry and the notes' Regenerate go away as the summary is written
-	    again: the chips keep the focus. */
-	focusChips: () => void;
+	    again: the tabs keep the focus. */
+	focusTabs: () => void;
 }) {
 	const heading = useId();
 	const { locale } = useLocale();
 	const { summary, run } = part;
-	const content = (
-		<Part
-			kind={kind}
-			url={url}
-			part={part}
-			listen={listen}
-			site={site}
-			lang={lang}
-			isFolded={!isOpen}
-			focusHeader={focusChips}
-		/>
-	);
-	if (!isOpen) return content;
 	return (
-		<section ref={ref} className={styles.panel} aria-labelledby={heading}>
+		<section className={styles.panel} aria-labelledby={heading}>
 			<div className={styles.header}>
 				<h3 id={heading} className={styles.heading}>
 					{t(kind === "article" ? "summary.article" : "summary.discussion")}
@@ -113,7 +94,15 @@ export function SummaryPanel({
 					/>
 				)}
 			</div>
-			{content}
+			<Part
+				kind={kind}
+				url={url}
+				part={part}
+				listen={listen}
+				site={site}
+				lang={lang}
+				focusHeader={focusTabs}
+			/>
 		</section>
 	);
 }
@@ -187,7 +176,6 @@ function Part({
 	listen,
 	site,
 	lang,
-	isFolded,
 	focusHeader,
 }: {
 	kind: SummaryKind;
@@ -196,7 +184,6 @@ function Part({
 	listen: ListenTarget | null;
 	site?: string;
 	lang: string | undefined;
-	isFolded: boolean;
 	focusHeader: () => void;
 }) {
 	const { summary, run, asking } = part;
@@ -239,7 +226,7 @@ function Part({
 			className={styles.content}
 			// The room a full summary takes, while it streams in: a question
 			// takes only its own, and a short summary, once written, too.
-			data-reserved={(part.isReserved && !isFolded && isStreaming) || undefined}
+			data-reserved={(part.isReserved && isStreaming) || undefined}
 		>
 			{failure && (
 				<div className={styles.failure}>
@@ -273,7 +260,7 @@ function Part({
 			)}
 			{/* Always there, so that what it says is announced. */}
 			<p role="status" className={styles.progress}>
-				{isStreaming && (isFolded || run.text.trim() === "") && (
+				{isStreaming && run.text.trim() === "" && (
 					<Progress
 						kind={kind}
 						hasText={run.text.trim() !== ""}
@@ -281,7 +268,7 @@ function Part({
 					/>
 				)}
 			</p>
-			{!isFolded && written && (
+			{written && (
 				<>
 					<div aria-busy={isStreaming || undefined}>{written}</div>
 					{!run && summary && (
@@ -304,8 +291,8 @@ const SLOW_MS = 20_000;
 /** While a summary is written and none of it shows yet: a line that says so,
     from the press on, with a pulse, and that the model is slow when no text
     came after a while. A discussion's says first that its comments are
-    being fetched. Shown folded too, as a failure is. Unfolded, the text
-    takes its place in the room kept for the summary, so nothing moves. */
+    being fetched. The text takes its place in the room kept for the
+    summary, so nothing moves. */
 function Progress({
 	kind,
 	hasText,

@@ -33,14 +33,6 @@ export function audioDetails(media: ItemMedia, url: string): string {
 		.join(" · ");
 }
 
-/** The extras row's chip for the file: Audio or Video, with its length. */
-export function mediaLabel(media: ItemMedia): string {
-	const kind = t(
-		media.type.startsWith("video/") ? "extras.video" : "extras.audio",
-	);
-	return media.seconds ? `${kind} · ${timeLabel(media.seconds)}` : kind;
-}
-
 /** An article's audio or video file (architecture §14), above its text:
     audio as a card whose Play plays it in the player bar, video in place
     with the browser's own controls. Nothing loads before Play. */

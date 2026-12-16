@@ -1,0 +1,70 @@
+/* One line under a rule, the selected tab underlined in the accent. */
+.list {
+	display: flex;
+	gap: var(--space-4);
+	border-block-end: 1px solid var(--color-border);
+	/* One line that scrolls sideways where the tabs don't fit. */
+	overflow-x: auto;
+	scrollbar-width: none;
+}
+
+.tab {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	gap: var(--space-1);
+	min-block-size: 36px;
+	/* The underline sits on the list's rule. */
+	margin-block-end: -1px;
+	border-block-end: 2px solid transparent;
+	color: var(--color-text-muted);
+	font-size: var(--text-sm);
+	font-weight: var(--weight-medium);
+	white-space: nowrap;
+	cursor: pointer;
+	outline: none;
+
+	& svg {
+		color: var(--color-icon);
+	}
+
+	&[data-hovered] {
+		color: var(--color-text);
+	}
+
+	&[data-selected] {
+		border-block-end-color: var(--color-accent);
+		color: var(--color-text);
+
+		& svg {
+			color: var(--color-accent);
+		}
+	}
+
+	&[data-focus-visible] {
+		border-radius: var(--radius-sm);
+		box-shadow: var(--focus-ring);
+	}
+}
+
+.panel {
+	outline: none;
+
+	&[data-focus-visible] {
+		border-radius: var(--radius-sm);
+		box-shadow: var(--focus-ring);
+	}
+}
+
+/* A finger's reach. */
+@media (pointer: coarse) {
+	.tab {
+		min-block-size: var(--hit-target);
+	}
+}
+
+@media (forced-colors: active) {
+	.tab[data-selected] {
+		border-block-end-color: Highlight;
+	}
+}

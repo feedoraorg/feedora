@@ -124,6 +124,11 @@ async function serve(page: Page, item: Item, answers: Answer[]) {
 	await page.route(`/api/items/${item.id}`, (route) =>
 		route.fulfill({ json: item }),
 	);
+	let sized = 0;
+	await page.route(`/api/items/${item.id}/summary/size`, (route) => {
+		sized += 1;
+		return route.fulfill({ json: { tokens: 1200, cost: 0.02 } });
+	});
 	let asked = 0;
 	const bodies: unknown[] = [];
 	await page.route(`/api/items/${item.id}/summary`, async (route) => {
@@ -145,7 +150,7 @@ async function serve(page: Page, item: Item, answers: Answer[]) {
 			body: answer.body,
 		});
 	});
-	return { asked: () => asked, bodies };
+	return { asked: () => asked, sized: () => sized, bodies };
 }
 
 function reader(page: Page) {
@@ -168,6 +173,14 @@ test("Summarize streams the summary into a card above the text", async ({
 	const article = reader(page);
 	await expect(article.getByText(/consomme moins d'énergie/)).toBeVisible();
 	await expect(article.getByRole("region", { name: "Summary" })).toHaveCount(0);
+	// The Summary tab, empty, says what it would cost.
+	await expect(article.getByRole("tab", { name: "Summary" })).toHaveAttribute(
+		"aria-selected",
+		"true",
+	);
+	await expect(
+		article.getByText("Not summarized yet: about 1,200 tokens, $0.02."),
+	).toBeVisible();
 	// Layout shifts after the click: the card keeps a full summary's room
 	// while it streams.
 	await page.evaluate(() => {
@@ -199,19 +212,31 @@ test("Summarize streams the summary into a card above the text", async ({
 	expect(shifts.length).toBeLessThanOrEqual(1);
 	expect(shifts.every((shift) => shift < 0.05)).toBe(true);
 	await expectAccessibleInBothSchemes(page, { screenshot: "summary" });
+	// Shown whole, above the article's text.
+	const [cardBox, textBox] = await Promise.all([
+		card.boundingBox(),
+		article.getByText(/consomme moins d'énergie/).boundingBox(),
+	]);
+	expect((cardBox?.y ?? 0) + (cardBox?.height ?? 0)).toBeLessThanOrEqual(
+		textBox?.y ?? 0,
+	);
+	expect(asked()).toBe(1);
+});
 
-	// Closed, its chip shows the TL;DR's start, and Summarize opens it again
-	// to show what it writes.
-	const chip = article.getByRole("radio", { name: "Summary" });
-	await expect(chip).toHaveAttribute("aria-checked", "true");
-	await chip.click();
-	await expect(chip).toHaveAttribute("aria-checked", "false");
-	await expect(card).toHaveCount(0);
-	await expect(article.getByRole("button", { name: LONG.tldr })).toBeVisible();
-	await summarize(page).click();
-	await expect(chip).toHaveAttribute("aria-checked", "true");
-	await expect(card.getByRole("listitem")).toHaveText(LONG.points);
-	expect(asked()).toBe(2);
+test("the empty Summary tab's Summarize writes the summary", async ({
+	page,
+}) => {
+	const { asked } = await serve(page, ITEM, [{ body: stream() }]);
+	await page.goto("/item/1");
+	const article = reader(page);
+	await article
+		.getByRole("tabpanel")
+		.getByRole("button", { name: "Summarize" })
+		.click();
+	await expect(
+		article.getByRole("region", { name: "Summary" }).getByText(SUMMARY.tldr),
+	).toBeVisible();
+	expect(asked()).toBe(1);
 });
 
 test("a short summary gives back the room the card kept while it streamed", async ({
@@ -251,14 +276,6 @@ test("a stored summary shows with Regenerate, and its shortened label", async ({
 	const card = reader(page).getByRole("region", { name: "Summary" });
 	await expect(card.getByText(SUMMARY.tldr)).toBeVisible();
 	await expect(card.getByText("Article shortened for AI")).toBeVisible();
-	// Closed, it stays so on this device, and its TL;DR's start opens it.
-	const chip = reader(page).getByRole("radio", { name: "Summary" });
-	await chip.click();
-	await page.reload();
-	await expect(chip).toHaveAttribute("aria-checked", "false");
-	await expect(card).toHaveCount(0);
-	await reader(page).getByRole("button", { name: SUMMARY.tldr }).click();
-	await expect(chip).toHaveAttribute("aria-checked", "true");
 	await card.getByRole("button", { name: "Regenerate summary" }).click();
 	await expect(card.getByText("Un autre résumé.")).toBeVisible();
 	await expect(card.getByText("Article shortened for AI")).toHaveCount(0);
@@ -331,10 +348,10 @@ test("a failed summary says why, with Retry", async ({ page }) => {
 		/Your AI provider refused: spending limit or credit reached/,
 	);
 	await card.getByRole("button", { name: "Retry" }).click();
-	// Retry goes away as the summary is written again: its chip keeps the
+	// Retry goes away as the summary is written again: its tab keeps the
 	// focus.
 	await expect(
-		reader(page).getByRole("radio", { name: "Summary" }),
+		reader(page).getByRole("tab", { name: "Summary" }),
 	).toBeFocused();
 	await expect(card.getByRole("alert")).toContainText(
 		"Summaries need an AI provider and a Text generation model.",
@@ -395,10 +412,10 @@ test("a summary in another language or of an older text offers Regenerate", asyn
 	await expect(card.getByRole("link", { name: "Change model" })).toHaveCount(0);
 	await expectAccessibleInBothSchemes(page, { screenshot: "summary-flags" });
 	await card.getByRole("button", { name: "Regenerate in French" }).click();
-	// The button goes as the summary is written again: its chip keeps the
+	// The button goes as the summary is written again: its tab keeps the
 	// focus.
 	await expect(
-		reader(page).getByRole("radio", { name: "Summary" }),
+		reader(page).getByRole("tab", { name: "Summary" }),
 	).toBeFocused();
 	await expect(card.locator('[lang="fr"]')).toContainText(SUMMARY.tldr);
 	await expect(card).not.toContainText("Text changed since this summary");

@@ -574,18 +574,6 @@ test("a summary written again stops its Listen, which waits for it in place", as
 	await expect(listen).toBeEnabled();
 });
 
-test("a closed summary has no Listen: its text isn't shown", async ({
-	page,
-}) => {
-	await stubSpeech(page);
-	await serveArticle(page);
-	const card = page.getByRole("region", { name: "Summary" });
-	const listen = card.getByRole("button", { name: "Listen to the summary" });
-	await expect(listen).toBeVisible();
-	await page.getByRole("radio", { name: "Summary" }).click();
-	await expect(listen).toHaveCount(0);
-});
-
 test("the phone's bottom bar fits a 360px screen with Listen", async ({
 	page,
 	isMobile,

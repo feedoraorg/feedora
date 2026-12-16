@@ -63,11 +63,9 @@ type SummarizeProps = {
 	onChat: (() => void) | undefined;
 	onListen: (() => void) | undefined;
 };
-/** The ⋯ menu's Why this article? and Summarize discussion, on an article
-    with an HN thread. */
-type DiscussionProps = {
+/** The ⋯ menu's Why this article? and translation items. */
+type MenuProps = {
 	onWhy: () => void;
-	onSummarizeDiscussion: (() => void) | undefined;
 	/** Translate, Show original or Show translation, and Translate to…;
 	    none for an article without text. */
 	translation?: TranslationMenu;
@@ -95,12 +93,11 @@ export function ArticleToolbar({
 	onChat,
 	onListen,
 	onWhy,
-	onSummarizeDiscussion,
 	translation,
 	focus,
 }: ToolbarProps &
 	SummarizeProps &
-	DiscussionProps & {
+	MenuProps & {
 		route: ListRoute;
 		pane: RefObject<HTMLElement | null>;
 		focus: FocusMode | null;
@@ -124,7 +121,6 @@ export function ArticleToolbar({
 				item={item}
 				close={() => navigate({ ...route, itemId: null }, { replace: true })}
 				onWhy={onWhy}
-				onSummarizeDiscussion={onSummarizeDiscussion}
 				translation={translation}
 				folded={isNarrow ? actions : null}
 			/>
@@ -195,10 +191,9 @@ export function PhoneTopBar({
 	route,
 	pane,
 	onWhy,
-	onSummarizeDiscussion,
 	translation,
 }: ToolbarProps &
-	DiscussionProps & {
+	MenuProps & {
 		route: ListRoute;
 		pane: RefObject<HTMLElement | null>;
 	}) {
@@ -217,7 +212,6 @@ export function PhoneTopBar({
 				item={item}
 				close={back}
 				onWhy={onWhy}
-				onSummarizeDiscussion={onSummarizeDiscussion}
 				translation={translation}
 			/>
 		</Bar>
@@ -556,11 +550,10 @@ function EndButtons({
 	item,
 	close,
 	onWhy,
-	onSummarizeDiscussion,
 	translation,
 	folded = null,
 }: ToolbarProps &
-	DiscussionProps & { close: () => void; folded?: SummarizeProps | null }) {
+	MenuProps & { close: () => void; folded?: SummarizeProps | null }) {
 	const changeState = useChangeState();
 	const pick = usePick();
 	const changeText = useTextChange();
@@ -581,7 +574,6 @@ function EndButtons({
 		if (key === "share") void share(item);
 		if (key === "copyMarkdown") void copyMarkdown(item, timeZone);
 		if (key === "highlights") showHighlightList(item.id);
-		if (key === "summarizeDiscussion") onSummarizeDiscussion?.();
 		if (key === "translate") translation?.onToggle?.();
 		if (key === "translateTo") translation?.onPick();
 		if (key === "similar")
@@ -650,11 +642,6 @@ function EndButtons({
 					<MenuSeparator />
 					<MenuItem id="similar">{t("reader.similar")}</MenuItem>
 					<MenuItem id="why">{t("reader.why")}</MenuItem>
-					{onSummarizeDiscussion && (
-						<MenuItem id="summarizeDiscussion">
-							{t("reader.summarizeDiscussion")}
-						</MenuItem>
-					)}
 					{translation?.onToggle && (
 						<MenuItem id="translate">{translation.label}</MenuItem>
 					)}

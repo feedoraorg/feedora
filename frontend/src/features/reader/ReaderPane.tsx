@@ -59,8 +59,7 @@ import {
 	useArticleShortcuts,
 } from "./ArticleToolbar";
 import { copyText } from "./clipboard";
-import { Extras, useOpenExtra } from "./Extras";
-import { MediaFile, mediaLabel } from "./MediaFile";
+import { MediaFile } from "./MediaFile";
 import styles from "./Reader.module.css";
 import {
 	discussions,
@@ -72,6 +71,7 @@ import {
 } from "./reader";
 import { useRevealCard } from "./revealCard";
 import { StoryList } from "./StoryList";
+import { SummaryTabs, useSummaryTab } from "./SummaryTabs";
 import { DOUBLE_TAP_GAP, forgetStep, stepOf } from "./step";
 import { WhyDialog } from "./WhyDialog";
 
@@ -314,32 +314,32 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 	useArticleShortcuts(item);
 	useAnnounceStep(id, item, query.isError, announce);
 	const summarize = useSummarize(id);
-	const [openExtra, setOpenExtra] = useOpenExtra();
+	const tab = useSummaryTab();
 	const discussionSummary = useSummarize(id, "discussion");
 	const reveal = useRevealCard(pane);
 	// Focused when the story section goes away under the focus.
 	const title = useRef<HTMLHeadingElement>(null);
-	// Opened, to show what it writes, and scrolled to from the toolbar and
-	// the menu. Without text there is nothing to summarize.
+	// Its tab selected, to show what it writes, and scrolled to from the
+	// toolbar. Without text there is nothing to summarize.
 	const onSummarize = item?.text
 		? () => {
-				setOpenExtra("summary");
+				tab.pick("summary");
 				summarize.start();
 				reveal.request();
 			}
 		: undefined;
 	useShortcut("summarize", onSummarize ?? null);
-	// The panel's own button is in view already.
-	const summarizeDiscussion = item?.has_discussion
+	// Pressed in its tab, which is in view already.
+	const summarizeArticle = item?.text
 		? () => {
-				setOpenExtra("discussion");
-				discussionSummary.start();
+				tab.pick("summary");
+				summarize.start();
 			}
 		: undefined;
-	const onSummarizeDiscussion = summarizeDiscussion
+	const summarizeDiscussion = item?.has_discussion
 		? () => {
-				summarizeDiscussion();
-				reveal.request();
+				tab.pick("discussion");
+				discussionSummary.start();
 			}
 		: undefined;
 	// Coming back from a link in the chat, as Change model, reopens it.
@@ -435,7 +435,6 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 					route={route}
 					pane={pane}
 					onWhy={onWhy}
-					onSummarizeDiscussion={onSummarizeDiscussion}
 					translation={translation}
 				/>
 			) : (
@@ -444,7 +443,6 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 					route={route}
 					onSummarize={onSummarize}
 					onWhy={onWhy}
-					onSummarizeDiscussion={onSummarizeDiscussion}
 					translation={translation}
 					onChat={onChat}
 					onListen={onListen}
@@ -513,51 +511,30 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 						))}
 					</p>
 					<ArticleTopics item={item} />
+					<StoryList
+						itemId={item.id}
+						members={item.story}
+						route={route}
+						sources={sources}
+						nameOf={nameOf}
+						onAlone={() => title.current?.focus()}
+					/>
 				</header>
-				<Extras
+				<SummaryTabs
 					item={item}
 					summarize={summarize}
 					discussionSummary={discussionSummary}
-					open={openExtra}
-					onOpen={setOpenExtra}
-					onSummarize={onSummarize}
+					tab={tab}
+					onSummarize={summarizeArticle}
 					onSummarizeDiscussion={summarizeDiscussion}
-					panel={reveal.card}
+					section={reveal.card}
 					listen={listen}
 					lang={outputLang}
 					timeZone={timeZone}
-					media={
-						item.media
-							? {
-									label: mediaLabel(item.media),
-									panel: (
-										<MediaFile
-											media={item.media}
-											title={item.title}
-											itemId={item.id}
-										/>
-									),
-								}
-							: undefined
-					}
-					story={
-						item.story.length > 0
-							? {
-									label: `${t("reader.story.title")} · ${item.story.length}`,
-									panel: (
-										<StoryList
-											itemId={item.id}
-											members={item.story}
-											route={route}
-											sources={sources}
-											nameOf={nameOf}
-											onAlone={() => title.current?.focus()}
-										/>
-									),
-								}
-							: undefined
-					}
 				/>
+				{item.media && (
+					<MediaFile media={item.media} title={item.title} itemId={item.id} />
+				)}
 				{note && (
 					<p className={styles.note}>
 						{t(`reader.note.${note}`)}

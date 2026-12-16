@@ -8,7 +8,6 @@ import "../../src/styles/global.css";
 import { Banner } from "../../src/ui/Banner";
 import { Button } from "../../src/ui/Button";
 import { Checkbox } from "../../src/ui/Checkbox";
-import { ChipBar } from "../../src/ui/ChipBar";
 import { Dialog, DialogActions, DialogTrigger } from "../../src/ui/Dialog";
 import { Drawer } from "../../src/ui/Drawer";
 import { IconButton, IconLink, IconToggle } from "../../src/ui/IconButton";
@@ -32,6 +31,7 @@ import { SearchField } from "../../src/ui/SearchField";
 import { SegmentedControl } from "../../src/ui/SegmentedControl";
 import { Select } from "../../src/ui/Select";
 import { Switch } from "../../src/ui/Switch";
+import { Tabs } from "../../src/ui/Tabs";
 import { TextField } from "../../src/ui/TextField";
 import { Toasts } from "../../src/ui/Toast";
 import { Toolbar } from "../../src/ui/Toolbar";
@@ -66,7 +66,7 @@ function UiKit() {
 	const [filter, setFilter] =
 		useState<(typeof filters)[number]["id"]>("unread");
 	const [isDrawerOpen, setDrawerOpen] = useState(false);
-	const [extra, setExtra] = useState<"summary" | "audio" | null>("summary");
+	const [tab, setTab] = useState<"summary" | "discussion">("summary");
 	const navigation = (
 		<nav aria-label="Views" className={styles.nav}>
 			<SearchField label="Search articles" placeholder="Search" />
@@ -206,15 +206,21 @@ function UiKit() {
 					value={filter}
 					onChange={setFilter}
 				/>
-				<ChipBar
-					label="Extras"
-					chips={[
+				<Tabs
+					label="Summaries"
+					tabs={[
 						{ id: "summary", label: "Summary" },
-						{ id: "audio", label: "Audio · 12 min" },
+						{ id: "discussion", label: "Discussion" },
 					]}
-					selected={extra}
-					onChange={setExtra}
-				/>
+					selected={tab}
+					onChange={setTab}
+				>
+					<p>
+						{tab === "summary"
+							? "The article in short."
+							: "What commenters say."}
+					</p>
+				</Tabs>
 				<Switch defaultSelected>Hide articles older than 14 days</Switch>
 				<Switch>Show unread counts</Switch>
 				<Checkbox defaultSelected>Apple unveils its new chip</Checkbox>
