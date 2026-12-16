@@ -55,10 +55,10 @@ export function useSummaryTab() {
 
 type Summarize = ReturnType<typeof useSummarize>;
 
-/** The article's summaries as tabs above its text (product §5): Summary,
-    and Discussion for every site's comments. A written summary shows
-    whole; a tab with nothing yet offers Summarize, with the article's
-    estimate. Selecting a tab never calls a model. */
+/** The article's summaries as tabs above its text (product §5): Article
+    summary, and Discussion summary for every site's comments. A written
+    summary shows whole; a tab with nothing yet offers Summarize, with the
+    article's estimate. Selecting a tab never calls a model. */
 export function SummaryTabs({
 	item,
 	summarize,
@@ -101,14 +101,14 @@ export function SummaryTabs({
 	if (has.summary || onSummarize) {
 		tabs.push({
 			id: "summary",
-			label: t("summary.title"),
+			label: t("summary.article"),
 			icon: <SparklesIcon />,
 		});
 	}
 	if (item.has_discussion || has.discussion) {
 		tabs.push({
 			id: "discussion",
-			label: t("summary.discussionTab"),
+			label: t("summary.discussion"),
 			icon: <SparklesIcon />,
 		});
 	}
@@ -182,7 +182,7 @@ export function SummaryTabs({
 						<p className={styles.unwritten}>
 							<span>{t("summary.discussionNone")}</span>
 							<Button onPress={onSummarizeDiscussion}>
-								{t("reader.summarizeDiscussion")}
+								{t("reader.summarize")}
 							</Button>
 						</p>
 					)}

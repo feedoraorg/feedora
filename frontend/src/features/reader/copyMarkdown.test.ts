@@ -95,7 +95,7 @@ test("a title or source can't break the heading or the link", () => {
 	expect(markdown).toContain("[Blog \\[beta\\]](https://e.com/a%20%28b%29)");
 });
 
-test("a stored summary comes first, under Summary", () => {
+test("a stored summary comes first, under Article summary", () => {
 	const markdown = articleMarkdown(
 		{
 			...ARTICLE,
@@ -106,7 +106,7 @@ test("a stored summary comes first, under Summary", () => {
 	expect(markdown).toBe(
 		"# A new release\n\n" +
 			"[Example blog](https://blog.example.com/release) · 2026-11-08 · Ada\n\n" +
-			"## Summary\n\nShort.\nStill short.\n\n- One\n- Two\n\n" +
+			"## Article summary\n\nShort.\nStill short.\n\n- One\n- Two\n\n" +
 			"Intro.\n\n![Chart](https://cdn.example.com/c.png)\n\nEnd.\n",
 	);
 	expect(
@@ -114,10 +114,10 @@ test("a stored summary comes first, under Summary", () => {
 			{ ...ARTICLE, summary: { tldr: "Only this.", points: [] } },
 			"UTC",
 		),
-	).toContain("## Summary\n\nOnly this.\n\nIntro.");
+	).toContain("## Article summary\n\nOnly this.\n\nIntro.");
 });
 
-test("a stored discussion summary follows the summary, under Discussion", () => {
+test("a stored discussion summary follows the summary, under Discussion summary", () => {
 	const markdown = articleMarkdown(
 		{
 			...ARTICLE,
@@ -129,7 +129,7 @@ test("a stored discussion summary follows the summary, under Discussion", () => 
 		"UTC",
 	);
 	expect(markdown).toContain(
-		"## Summary\n\nShort.\n\n## Discussion\n\n" +
+		"## Article summary\n\nShort.\n\n## Discussion summary\n\n" +
 			"- Most agree.\n- Some don't.\n\n**Corrections and context:**\n- A fix.\n\n" +
 			"Intro.",
 	);
@@ -138,7 +138,7 @@ test("a stored discussion summary follows the summary, under Discussion", () => 
 			{ ...ARTICLE, discussion_summary: { text: "- Alone." } },
 			"UTC",
 		),
-	).toContain("· Ada\n\n## Discussion\n\n- Alone.\n\nIntro.");
+	).toContain("· Ada\n\n## Discussion summary\n\n- Alone.\n\nIntro.");
 });
 
 test("a summary is copied as the Markdown the card renders", () => {
@@ -153,7 +153,7 @@ test("a summary is copied as the Markdown the card renders", () => {
 		"UTC",
 	);
 	expect(markdown).toContain(
-		"## Summary\n\nThe *new* driver [ships](https://e.example/a).\n\n" +
+		"## Article summary\n\nThe *new* driver [ships](https://e.example/a).\n\n" +
 			"- **Faster**\n- Nested:\n  - one\n\n",
 	);
 });

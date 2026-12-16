@@ -172,18 +172,21 @@ function reader(page: Page) {
 }
 
 function summaryCard(page: Page) {
-	return reader(page).getByRole("region", { name: "AI summary", exact: true });
+	return reader(page).getByRole("tabpanel", {
+		name: "Article summary",
+		exact: true,
+	});
 }
 
 function discussionPart(page: Page) {
-	return reader(page).getByRole("region", {
+	return reader(page).getByRole("tabpanel", {
 		name: "Discussion summary",
 		exact: true,
 	});
 }
 
 function discussionTab(page: Page) {
-	return reader(page).getByRole("tab", { name: "Discussion" });
+	return reader(page).getByRole("tab", { name: "Discussion summary" });
 }
 
 async function openMenu(page: Page) {
@@ -191,12 +194,12 @@ async function openMenu(page: Page) {
 	return page.getByRole("menu");
 }
 
-/** Its tab, then the tab's Summarize discussion. */
+/** Its tab, then the tab's Summarize. */
 async function summarizeDiscussion(page: Page) {
 	await discussionTab(page).click();
 	await reader(page)
 		.getByRole("tabpanel")
-		.getByRole("button", { name: "Summarize discussion" })
+		.getByRole("button", { name: "Summarize" })
 		.click();
 }
 
@@ -207,7 +210,7 @@ test("the Discussion tab shows only for an article with a discussion", async ({
 	await page.goto("/item/1");
 	await expect(reader(page).getByText(/consomme moins/)).toBeVisible();
 	await expect(
-		reader(page).getByRole("tab", { name: "Summary" }),
+		reader(page).getByRole("tab", { name: "Article summary" }),
 	).toBeVisible();
 	await expect(discussionTab(page)).toHaveCount(0);
 });
@@ -246,7 +249,7 @@ test("Summarize discussion streams into its panel, beside the article's", async 
 	expect(asked()).toBe(0);
 	await reader(page)
 		.getByRole("tabpanel")
-		.getByRole("button", { name: "Summarize discussion" })
+		.getByRole("button", { name: "Summarize" })
 		.click();
 	const part = discussionPart(page);
 	await expect(part.getByRole("listitem")).toHaveText([
@@ -257,16 +260,14 @@ test("Summarize discussion streams into its panel, beside the article's", async 
 	await expect(part.getByText("Corrections et contexte :")).toBeVisible();
 	await expect(part.locator('[lang="fr"]')).toContainText("autonomie");
 	await expect(part.locator('[aria-busy="true"]')).toHaveCount(0);
-	await expect(
-		part.getByRole("button", { name: "Summarize discussion" }),
-	).toHaveCount(0);
+	await expect(part.getByRole("button", { name: "Summarize" })).toHaveCount(0);
 	expect(asked()).toBe(1);
 	await expectAccessibleInBothSchemes(page, {
 		screenshot: "discussion-summary",
 	});
 
 	// One panel at a time; switching calls nothing.
-	await reader(page).getByRole("tab", { name: "Summary" }).click();
+	await reader(page).getByRole("tab", { name: "Article summary" }).click();
 	await expect(part).toHaveCount(0);
 	await expect(card.getByText(SUMMARY.tldr)).toBeVisible();
 	await tab.click();
@@ -294,7 +295,7 @@ test("the tab chosen last opens next, unless only the other has a summary", asyn
 	await serve(page, { ...ITEM, summary: SUMMARY });
 	await page.reload();
 	await expect(
-		reader(page).getByRole("tab", { name: "Summary" }),
+		reader(page).getByRole("tab", { name: "Article summary" }),
 	).toHaveAttribute("aria-selected", "true");
 	await expect(summaryCard(page).getByText(SUMMARY.tldr)).toBeVisible();
 });
@@ -320,7 +321,7 @@ test("Summarize selects the Summary tab and writes the article's", async ({
 		.getByRole("button", { name: "Summarize" })
 		.click();
 	await expect(
-		reader(page).getByRole("tab", { name: "Summary" }),
+		reader(page).getByRole("tab", { name: "Article summary" }),
 	).toHaveAttribute("aria-selected", "true");
 	await expect(summaryCard(page).getByText(SUMMARY.tldr)).toBeVisible();
 });
@@ -462,7 +463,7 @@ test("a big discussion asks first, with its size, then runs or is left", async (
 	await expectAccessibleInBothSchemes(page, {
 		screenshot: "discussion-summary-asks",
 	});
-	await part.getByRole("button", { name: "Summarize discussion" }).click();
+	await part.getByRole("button", { name: "Summarize" }).click();
 	await expect(part.getByRole("listitem")).toHaveCount(3);
 	await expect(part.getByText("Used 970,838 tokens, $0.49")).toBeVisible();
 	expect(bodies).toEqual([null, { confirmed: true }]);

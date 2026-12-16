@@ -41,13 +41,13 @@ export function articleMarkdown(item: Article, timeZone: string): string {
 	// The summaries as the card renders them: Markdown, as the model wrote it.
 	if (item.summary) {
 		blocks.push(
-			`## ${t("summary.title")}`,
+			`## ${t("summary.article")}`,
 			separatedBlocks(summaryMarkdown(item.summary)).trim(),
 		);
 	}
 	if (item.discussion_summary) {
 		blocks.push(
-			`## ${t("summary.discussionTab")}`,
+			`## ${t("summary.discussion")}`,
 			separatedBlocks(item.discussion_summary.text).trim(),
 		);
 	}

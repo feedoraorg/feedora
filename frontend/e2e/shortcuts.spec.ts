@@ -302,7 +302,7 @@ test("/ puts the focus in the search box, also from the drawer", async ({
 	await expect(search).toBeFocused();
 	// The slash is a shortcut, not typed.
 	await expect(search).toHaveValue("");
-	// Below 1200 px the drawer opens first.
+	// Below 1024 px the drawer opens first.
 	await search.blur();
 	await page.setViewportSize({ width: 900, height: 800 });
 	await page.keyboard.press("/");

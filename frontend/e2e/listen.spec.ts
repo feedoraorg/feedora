@@ -529,7 +529,7 @@ test("the reader's Listen follows a table in the article's pane", async ({
 test("the summary card's Listen reads only the summary", async ({ page }) => {
 	await stubSpeech(page);
 	await serveArticle(page);
-	const card = page.getByRole("region", { name: "Summary" });
+	const card = page.getByRole("tabpanel", { name: "Article summary" });
 	await card.getByRole("button", { name: "Listen to the summary" }).click();
 	const player = page.getByRole("region", { name: "Player" });
 	await expect(paragraph(player)).toHaveText("Paragraph 1 of 3");
@@ -561,7 +561,7 @@ test("a summary written again stops its Listen, which waits for it in place", as
 			body: `event: done\ndata: ${JSON.stringify(done)}\n\n`,
 		});
 	});
-	const card = page.getByRole("region", { name: "Summary" });
+	const card = page.getByRole("tabpanel", { name: "Article summary" });
 	const listen = card.getByRole("button", { name: "Listen to the summary" });
 	await listen.click();
 	const player = page.getByRole("region", { name: "Player" });

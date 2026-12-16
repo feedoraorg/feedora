@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useId, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { useLocale } from "react-aria-components";
 import type { ArticleSummary, DiscussionSummary } from "../../lib/apiTypes";
 import { sentences, t } from "../../lib/i18n";
@@ -69,31 +69,24 @@ export function SummaryPanel({
 	    again: the tabs keep the focus. */
 	focusTabs: () => void;
 }) {
-	const heading = useId();
 	const { locale } = useLocale();
 	const { summary, run } = part;
+	// Its tab names it: the header is the day it was written, and its actions.
 	return (
-		<section className={styles.panel} aria-labelledby={heading}>
-			<div className={styles.header}>
-				<h3 id={heading} className={styles.heading}>
-					{t(kind === "article" ? "summary.article" : "summary.discussion")}
-				</h3>
-				{summary && (
+		<div className={styles.panel}>
+			{summary && (
+				<div className={styles.header}>
 					<span className={styles.byline}>
-						<span dir="auto">{summary.model}</span>
-						{" · "}
 						{formatDay(summary.created_at, timeZone, locale)}
 					</span>
-				)}
-				{summary && (
 					<Actions
 						kind={kind}
 						listen={listen}
 						isWriting={run?.status === "streaming"}
 						onRegenerate={part.onRegenerate}
 					/>
-				)}
-			</div>
+				</div>
+			)}
 			<Part
 				kind={kind}
 				url={url}
@@ -103,7 +96,7 @@ export function SummaryPanel({
 				lang={lang}
 				focusHeader={focusTabs}
 			/>
-		</section>
+		</div>
 	);
 }
 
@@ -248,11 +241,7 @@ function Part({
 					</p>
 					<div className={styles.choices}>
 						<Button variant="primary" onPress={part.onConfirm}>
-							{t(
-								kind === "article"
-									? "reader.summarize"
-									: "reader.summarizeDiscussion",
-							)}
+							{t("reader.summarize")}
 						</Button>
 						<Button onPress={part.onCancel}>{t("summary.notNow")}</Button>
 					</div>
@@ -378,8 +367,7 @@ function Notes({
 					)}
 				</p>
 			)}
-			{/* The header names the model: here only what it cost and the way
-			    to another one. */}
+			{/* What it cost, then the model beside the way to another one. */}
 			{(summary.tokens != null || isModelShown) && (
 				<p className={styles.note}>
 					{summary.tokens != null &&
@@ -391,9 +379,13 @@ function Notes({
 						})}
 					{summary.tokens != null && isModelShown && " · "}
 					{isModelShown && (
-						<Link href="/settings#models" className={styles.link}>
-							{t("summary.changeModel")}
-						</Link>
+						<>
+							<span dir="auto">{summary.model}</span>
+							{" · "}
+							<Link href="/settings#models" className={styles.link}>
+								{t("summary.changeModel")}
+							</Link>
+						</>
 					)}
 				</p>
 			)}

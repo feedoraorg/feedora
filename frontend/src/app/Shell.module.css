@@ -1,7 +1,8 @@
-/* Pane layout (product §5): the sidebar from 1200 px (a drawer below), then
+/* Pane layout (product §5): the sidebar from 1024 px (a drawer below), then
    the content area: the list, and the reader beside it where the area has
-   the room, or in its place, once something is open. The breakpoint of
-   1200 px is also in useSidebar.ts. */
+   the room, or in its place, once something is open. 1024 px is the
+   sidebar's 240 px and the 768 px a content area needs beside it; the
+   breakpoint is also in useSidebar.ts. */
 
 /* The page draws behind a phone's status and navigation bars (index.html):
    the panes end clear of them, and the padding shows the page's background. */
@@ -268,7 +269,7 @@
 	padding: var(--space-4) var(--space-8);
 }
 
-@media (width < 1200px) {
+@media (width < 1024px) {
 	.shell {
 		grid-template-columns: minmax(0, 1fr);
 	}

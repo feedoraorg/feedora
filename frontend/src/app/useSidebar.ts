@@ -5,7 +5,7 @@ import { useShortcut } from "../lib/shortcuts";
 
 /** The width from which the sidebar is a pane rather than a drawer; the same
     breakpoint as Shell.module.css. */
-const WIDE = "(width >= 1200px)";
+const WIDE = "(width >= 1024px)";
 const KEY = "feedora.sidebar";
 
 function stored(): boolean {
@@ -16,7 +16,7 @@ function stored(): boolean {
 	}
 }
 
-/** The sidebar's state: from 1200 px a pane that `b` and the header's button
+/** The sidebar's state: from 1024 px a pane that `b` and the header's button
     collapse, remembered on the device, below a drawer that they open. The drawer closes when `url`
     changes, Back and Forward included. */
 export function useSidebar(url: string) {

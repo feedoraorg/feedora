@@ -13,27 +13,18 @@
 	scroll-margin-block-start: calc(var(--bar-height) + var(--space-4));
 }
 
-/* The panel's name and its actions on one line, the model and the day
-   under the name: on a phone the line has no room for all three. */
+/* The day it was written and its actions on one line: the tab names the
+   panel, and the model is on its last note. */
 .header {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr) auto;
-	grid-template-areas:
-		"heading actions"
-		"byline actions";
+	grid-template-areas: "byline actions";
 	align-items: center;
 	column-gap: var(--space-2);
 	line-height: var(--leading-snug);
 }
 
-.heading {
-	grid-area: heading;
-	margin: 0;
-	font-size: var(--text-sm);
-	font-weight: var(--weight-semibold);
-}
-
-/* The model and the day it wrote, muted. */
+/* The day it was written, muted. */
 .byline {
 	grid-area: byline;
 	min-inline-size: 0;

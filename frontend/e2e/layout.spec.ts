@@ -240,7 +240,7 @@ test("a long source name ends in an ellipsis, its full name on hover", async ({
 	for (const width of [WIDTHS.desktop, WIDTHS.phone]) {
 		await page.setViewportSize({ width, height: 800 });
 		await page.goto("/");
-		if (width < 1200) {
+		if (width < 1024) {
 			await page.getByRole("button", { name: "Show sidebar" }).click();
 			await settled(page);
 		}
@@ -548,7 +548,7 @@ test("a view picked in the drawer opens once the drawer is gone", async ({
 	).toEqual([false, false]);
 });
 
-test("below 1200 px the sidebar is a drawer that closes on navigation", async ({
+test("below 1024 px the sidebar is a drawer that closes on navigation", async ({
 	page,
 }) => {
 	await page.setViewportSize({ width: WIDTHS.tablet, height: 800 });
@@ -581,6 +581,23 @@ test("below 1200 px the sidebar is a drawer that closes on navigation", async ({
 	await page.goBack();
 	await expect(page).toHaveURL("/");
 	await expect(drawer).toBeHidden();
+});
+
+test("the sidebar is a pane from 1024 px, the room it and a tablet's content take", async ({
+	page,
+	isMobile,
+}) => {
+	test.skip(isMobile, "a wide window");
+	await page.setViewportSize({ width: 1024, height: 800 });
+	await open(page);
+	await expect(sidebar(page)).toBeVisible();
+	const main = page.getByRole("main");
+	await expect.poll(async () => (await main.boundingBox())?.x).toBe(240);
+	await page.setViewportSize({ width: 1023, height: 800 });
+	await expect(sidebar(page)).toBeHidden();
+	await expect(
+		page.getByRole("button", { name: "Show sidebar" }),
+	).toBeVisible();
 });
 
 test("list and reader share the width with room for both, one shows at a time below", async ({
