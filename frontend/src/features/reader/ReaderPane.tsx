@@ -3,6 +3,7 @@ import {
 	Fragment,
 	lazy,
 	memo,
+	type ReactNode,
 	type RefObject,
 	Suspense,
 	useCallback,
@@ -28,7 +29,16 @@ import { ShortcutsOff, useShortcut } from "../../lib/shortcuts";
 import { articleTime, formatDate, readingMinutes } from "../../lib/time";
 import { BackToTop } from "../../ui/BackToTop";
 import { Bar } from "../../ui/Bar";
+import { LinkButton } from "../../ui/Button";
+import { Notice } from "../../ui/Card";
 import { ImageViewer } from "../../ui/ImageViewer";
+import {
+	AlertIcon,
+	ClockIcon,
+	FileTextIcon,
+	GlobeIcon,
+	LockIcon,
+} from "../../ui/icons/icons";
 import { Link } from "../../ui/Link";
 import { isChangingHighlights } from "../highlights/pending";
 import { itemKey, patchItems } from "../list/items";
@@ -67,6 +77,7 @@ import {
 	loadMarkdown,
 	markdownLabels,
 	markdownModule,
+	type Note,
 	textNote,
 } from "./reader";
 import { useRevealCard } from "./revealCard";
@@ -389,9 +400,11 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 	if (!item) {
 		// A lost connection shows its banner and loads the article once back.
 		return query.isError && !isNetworkError(query.error) ? (
-			<p role="alert" className={`${styles.content} ${styles.empty}`}>
-				{query.error.message}
-			</p>
+			<div className={styles.content}>
+				<Notice role="alert" icon={<AlertIcon />}>
+					{query.error.message}
+				</Notice>
+			</div>
 		) : (
 			// The toolbar's place, so that nothing moves once the article loads.
 			<Bar />
@@ -452,14 +465,6 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 			)}
 			<article className={styles.article} data-cjk={cjk}>
 				<header>
-					<TranslationLine
-						item={original}
-						translate={translate}
-						shown={shown}
-						highlights={original.highlights.length}
-						timeZone={timeZone}
-						onAction={() => title.current?.focus()}
-					/>
 					{first && (
 						<p className={styles.sources}>
 							{firstSource && (
@@ -511,6 +516,47 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 						))}
 					</p>
 					<ArticleTopics item={item} />
+				</header>
+				{/* What the app adds, as cards in one order (product §5, App
+				    cards): notices, summaries, the article's media, its story. */}
+				<div className={styles.extras}>
+					<TranslationLine
+						item={original}
+						translate={translate}
+						shown={shown}
+						highlights={original.highlights.length}
+						timeZone={timeZone}
+						onAction={() => title.current?.focus()}
+					/>
+					{note && (
+						<Notice
+							icon={noteIcon(note)}
+							action={
+								isWebUrl(item.url) && (
+									<LinkButton href={item.url} isExternal>
+										{t("reader.openOriginal")}
+									</LinkButton>
+								)
+							}
+						>
+							{t(`reader.note.${note}`)}
+						</Notice>
+					)}
+					<SummaryTabs
+						item={item}
+						summarize={summarize}
+						discussionSummary={discussionSummary}
+						tab={tab}
+						onSummarize={summarizeArticle}
+						onSummarizeDiscussion={summarizeDiscussion}
+						section={reveal.card}
+						listen={listen}
+						lang={outputLang}
+						timeZone={timeZone}
+					/>
+					{item.media && (
+						<MediaFile media={item.media} title={item.title} itemId={item.id} />
+					)}
 					<StoryList
 						itemId={item.id}
 						members={item.story}
@@ -519,35 +565,7 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 						nameOf={nameOf}
 						onAlone={() => title.current?.focus()}
 					/>
-				</header>
-				<SummaryTabs
-					item={item}
-					summarize={summarize}
-					discussionSummary={discussionSummary}
-					tab={tab}
-					onSummarize={summarizeArticle}
-					onSummarizeDiscussion={summarizeDiscussion}
-					section={reveal.card}
-					listen={listen}
-					lang={outputLang}
-					timeZone={timeZone}
-				/>
-				{item.media && (
-					<MediaFile media={item.media} title={item.title} itemId={item.id} />
-				)}
-				{note && (
-					<p className={styles.note}>
-						{t(`reader.note.${note}`)}
-						{isWebUrl(item.url) && (
-							<>
-								{" · "}
-								<Link href={item.url} isExternal className={styles.link}>
-									{t("reader.openOriginal")}
-								</Link>
-							</>
-						)}
-					</p>
-				)}
+				</div>
 				{item.text && (
 					<ArticleBody
 						markdown={item.text}
@@ -868,17 +886,21 @@ const ArticleBody = memo(function ArticleBody({
 
 	if (failed) {
 		return (
-			<p role="alert" className={styles.note}>
-				{t("reader.textFailed")}
-				{isWebUrl(url) && (
-					<>
-						{" · "}
-						<Link href={url} isExternal className={styles.link}>
-							{t("reader.openOriginal")}
-						</Link>
-					</>
-				)}
-			</p>
+			<div className={styles.body}>
+				<Notice
+					role="alert"
+					icon={<AlertIcon />}
+					action={
+						isWebUrl(url) && (
+							<LinkButton href={url} isExternal>
+								{t("reader.openOriginal")}
+							</LinkButton>
+						)
+					}
+				>
+					{t("reader.textFailed")}
+				</Notice>
+			</div>
 		);
 	}
 	return (
@@ -904,3 +926,19 @@ const ArticleBody = memo(function ArticleBody({
 		</>
 	);
 });
+
+/** The icon of a text note's notice. */
+function noteIcon(note: Note): ReactNode {
+	switch (note) {
+		case "pending":
+			return <ClockIcon />;
+		case "paywall":
+			return <LockIcon />;
+		case "challenge":
+			return <AlertIcon />;
+		case "region":
+			return <GlobeIcon />;
+		default:
+			return <FileTextIcon />;
+	}
+}

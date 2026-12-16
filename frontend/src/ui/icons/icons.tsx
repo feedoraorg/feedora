@@ -569,3 +569,46 @@ export function ChevronRightIcon() {
 		</Svg>
 	);
 }
+
+export function LanguagesIcon() {
+	return (
+		<Svg>
+			<path d="m5 8 6 6" />
+			<path d="m4 14 6-6 2-3" />
+			<path d="M2 5h12" />
+			<path d="M7 2h1" />
+			<path d="m22 22-5-10-5 10" />
+			<path d="M14 18h6" />
+		</Svg>
+	);
+}
+
+export function LockIcon() {
+	return (
+		<Svg>
+			<rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+			<path d="M7 11V7a5 5 0 0 1 10 0v4" />
+		</Svg>
+	);
+}
+
+export function FileTextIcon() {
+	return (
+		<Svg>
+			<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" />
+			<path d="M14 2v4a2 2 0 0 0 2 2h4" />
+			<path d="M10 9H8" />
+			<path d="M16 13H8" />
+			<path d="M16 17H8" />
+		</Svg>
+	);
+}
+
+export function ClockIcon() {
+	return (
+		<Svg>
+			<circle cx="12" cy="12" r="10" />
+			<path d="M12 6v6l4 2" />
+		</Svg>
+	);
+}

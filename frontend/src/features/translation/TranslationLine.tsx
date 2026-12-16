@@ -3,6 +3,8 @@ import type { ArticleTranslation, Item } from "../../lib/apiTypes";
 import { plural, t } from "../../lib/i18n";
 import { formatDay } from "../../lib/time";
 import { Button, PlainButton } from "../../ui/Button";
+import { Notice } from "../../ui/Card";
+import { LanguagesIcon } from "../../ui/icons/icons";
 import { SetupLinks } from "../summary/SummaryCard";
 import { languageName, sizeLabel } from "../summary/summary";
 import styles from "./Translation.module.css";
@@ -10,11 +12,11 @@ import type { Target, useTranslate } from "./useTranslate";
 
 type Translate = ReturnType<typeof useTranslate>;
 
-/** Above the title: what is translated, and the way back to the original
-    (product §6, Translation); a long translation's question; a failure.
-    What a model wrote or writes takes the AI panel's look, with the model
-    and the day once written. Each press replaces the line's buttons, so
-    `onAction` moves focus on. */
+/** The translation's notice (product §6, Translation; §5, App cards): what
+    is translated, and the way back to the original; a long translation's
+    question; a failure. What a model wrote or writes is an AI notice, with
+    the model and the day once written. Each press replaces the notice's
+    buttons, so `onAction` moves focus on. */
 export function TranslationLine({
 	item,
 	translate,
@@ -38,38 +40,30 @@ export function TranslationLine({
 		onPress();
 		onAction();
 	};
-	const action = (label: string, onPress: () => void) => (
-		<PlainButton className={styles.action} onPress={then(onPress)}>
-			{label}
-		</PlainButton>
+	const button = (label: string, onPress: () => void) => (
+		<Button onPress={then(onPress)}>{label}</Button>
 	);
+	const icon = <LanguagesIcon />;
 	if (asking && !run) {
 		return (
-			<div className={styles.asking}>
-				<p className={styles.line}>
-					{t("translation.big", { size: sizeLabel(asking, locale) })}
-				</p>
-				<div className={styles.choices}>
-					<Button variant="primary" onPress={then(translate.confirm)}>
-						{t("translation.translate")}
-					</Button>
-					<Button onPress={then(translate.cancel)}>
-						{t("summary.notNow")}
-					</Button>
-				</div>
-			</div>
+			<Notice
+				icon={icon}
+				action={
+					<>
+						{button(t("translation.translate"), translate.confirm)}
+						{button(t("summary.notNow"), translate.cancel)}
+					</>
+				}
+			>
+				{t("translation.big", { size: sizeLabel(asking, locale) })}
+			</Notice>
 		);
 	}
 	const { device } = translate;
-	const stop = device && (
-		<>
-			{" · "}
-			{action(t("translation.stop"), translate.stopDevice)}
-		</>
-	);
+	const stop = device && button(t("translation.stop"), translate.stopDevice);
 	if (device?.step === "downloading" && target) {
 		return (
-			<p role="status" className={styles.line}>
+			<Notice role="status" icon={icon} action={stop}>
 				{t("translation.downloading", {
 					from: languageName(device.from, language),
 					to: languageName(target.tag, language),
@@ -77,37 +71,50 @@ export function TranslationLine({
 						device.loaded,
 					),
 				})}
-				{stop}
-			</p>
+			</Notice>
 		);
 	}
 	if (run?.status === "streaming" && target) {
 		return (
-			<p role="status" className={`${styles.line} ${styles.ai}`}>
+			<Notice ai role="status" icon={icon} action={stop}>
 				{t("translation.writing", {
 					language: languageName(target.tag, language),
 				})}
-				{stop}
-			</p>
+			</Notice>
 		);
 	}
 	if (run?.status === "failed") {
 		return (
-			<p role="alert" className={`${styles.line} ${styles.ai}`}>
+			<Notice
+				ai
+				role="alert"
+				icon={icon}
+				action={
+					target &&
+					!needsSetup(run.error.code) &&
+					button(t("summary.retry"), () => translate.start(target))
+				}
+			>
 				{run.error.message}
 				<SetupLinks code={run.error.code} />
-				{target && !needsSetup(run.error.code) && (
-					<>
-						{" · "}
-						{action(t("summary.retry"), () => translate.start(target))}
-					</>
-				)}
-			</p>
+			</Notice>
 		);
 	}
 	if (shown) {
 		return (
-			<p className={`${styles.line} ${styles.ai}`}>
+			<Notice
+				ai
+				icon={icon}
+				action={
+					<>
+						{shown.text_changed &&
+							button(t("translation.again"), () =>
+								translate.start(targetOf(shown.lang)),
+							)}
+						{button(t("reader.showOriginal"), () => translate.choose(null))}
+					</>
+				}
+			>
 				<strong className={styles.heading}>
 					{item.lang
 						? t("translation.from", {
@@ -117,35 +124,36 @@ export function TranslationLine({
 								language: languageName(shown.lang, language),
 							})}
 				</strong>{" "}
-				<span dir="auto">{shown.model}</span>
-				{" · "}
-				{formatDay(shown.created_at, timeZone, locale)}
-				{" · "}
-				{action(t("reader.showOriginal"), () => translate.choose(null))}
-				{highlights > 0 && (
-					<>
-						{" · "}
-						{plural("highlights.onOriginal", highlights)}
-					</>
-				)}
-				{shown.text_changed && (
-					<>
-						{" · "}
-						{t("translation.changed")}
-						{" · "}
-						{action(t("translation.again"), () =>
-							translate.start(targetOf(shown.lang)),
-						)}
-					</>
-				)}
-			</p>
+				<span className={styles.muted}>
+					<span dir="auto">{shown.model}</span>
+					{" · "}
+					{formatDay(shown.created_at, timeZone, locale)}
+					{highlights > 0 && (
+						<>
+							{" · "}
+							{plural("highlights.onOriginal", highlights)}
+						</>
+					)}
+					{shown.text_changed && (
+						<>
+							{" · "}
+							{t("translation.changed")}
+						</>
+					)}
+				</span>
+			</Notice>
 		);
 	}
 	if (item.translations.length > 0) {
 		return (
-			<p className={styles.line}>
-				{action(t("reader.showTranslation"), () => translate.choose(undefined))}
-			</p>
+			<Notice icon={icon}>
+				<PlainButton
+					className={styles.action}
+					onPress={then(() => translate.choose(undefined))}
+				>
+					{t("reader.showTranslation")}
+				</PlainButton>
+			</Notice>
 		);
 	}
 	return null;

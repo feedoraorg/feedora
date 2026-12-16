@@ -41,18 +41,26 @@ export function PlainButton({
 }
 
 /** A link that looks like a button and opens another page of the app,
-    through its router. */
+    through its router, or with `isExternal` a page outside Feedora, in a
+    new tab without referrer. */
 export function LinkButton({
 	href,
 	variant = "secondary",
+	isExternal,
 	children,
 }: {
 	href: string;
 	variant?: Variant;
+	isExternal?: boolean;
 	children: ReactNode;
 }) {
 	return (
-		<AriaLink href={href} className={`${styles.button} ${styles[variant]}`}>
+		<AriaLink
+			href={href}
+			className={`${styles.button} ${styles[variant]}`}
+			target={isExternal ? "_blank" : undefined}
+			rel={isExternal ? "noopener noreferrer" : undefined}
+		>
 			{children}
 		</AriaLink>
 	);

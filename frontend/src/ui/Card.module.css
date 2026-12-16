@@ -1,0 +1,95 @@
+/* The cards of product §5 (App cards) and of Settings: one surface, one
+   header row, rows under hairlines. */
+.card {
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius-lg);
+	background: var(--color-bg-subtle);
+	color: var(--color-text);
+	font-size: var(--text-sm);
+	line-height: var(--leading-snug);
+}
+
+/* What a model wrote: the rule marks AI, its absence everything else. */
+.ai {
+	border-inline-start: 3px solid var(--color-accent);
+}
+
+.header,
+.notice {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	min-block-size: 40px;
+	padding-inline: var(--space-3) var(--space-1);
+}
+
+/* Its buttons go under its text where they don't fit beside it. */
+.notice {
+	flex-wrap: wrap;
+	padding-block: var(--space-1);
+}
+
+.icon {
+	display: flex;
+	flex: none;
+	color: var(--color-icon);
+
+	& > svg {
+		inline-size: 16px;
+		block-size: 16px;
+	}
+
+	.ai & {
+		color: var(--color-accent);
+	}
+}
+
+.title {
+	margin: 0;
+	font-size: inherit;
+	font-weight: var(--weight-semibold);
+	line-height: inherit;
+	white-space: nowrap;
+}
+
+.details {
+	min-inline-size: 0;
+	overflow: hidden;
+	color: var(--color-text-muted);
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.noticeText {
+	flex: 1 1 12rem;
+	min-inline-size: 0;
+	margin: 0;
+	padding-block: var(--space-1);
+	overflow-wrap: anywhere;
+}
+
+.actions {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 2px;
+	margin-inline-start: auto;
+}
+
+.row {
+	padding: var(--space-2) var(--space-3);
+	border-block-start: 1px solid var(--color-border);
+}
+
+@media (pointer: coarse) {
+	.header,
+	.notice {
+		min-block-size: var(--hit-target);
+	}
+}
+
+@media (forced-colors: active) {
+	.ai {
+		border-inline-start-color: Highlight;
+	}
+}

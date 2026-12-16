@@ -6,6 +6,7 @@ import {
 	useId,
 	useRef,
 } from "react";
+import { Card } from "../../ui/Card";
 import styles from "./Settings.module.css";
 import type { Anchor } from "./sections";
 
@@ -60,9 +61,12 @@ export function Group({
 					{description}
 				</p>
 			)}
-			{children && (
-				<div className={isCards ? styles.cards : styles.card}>{children}</div>
-			)}
+			{children &&
+				(isCards ? (
+					<div className={styles.cards}>{children}</div>
+				) : (
+					<Card className={styles.card}>{children}</Card>
+				))}
 		</section>
 	);
 }

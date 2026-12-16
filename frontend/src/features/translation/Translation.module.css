@@ -1,22 +1,10 @@
-/* The line above an article's title that says it is translated. */
-.line {
-	margin: 0 0 var(--space-2);
-	color: var(--color-text-muted);
-	font-size: var(--text-sm);
-}
-
-/* What a model wrote or writes: the AI panel's look (Summary.module.css). */
-.ai {
-	margin-block-end: var(--space-3);
-	padding: var(--space-2) var(--space-3);
-	border-inline-start: 3px solid var(--color-accent);
-	border-radius: var(--radius-sm);
-	background: var(--color-bg-subtle);
-}
-
 .heading {
 	color: var(--color-text);
 	font-weight: var(--weight-semibold);
+}
+
+.muted {
+	color: var(--color-text-muted);
 }
 
 /* A button that reads as a link, inside the line. */
@@ -26,31 +14,21 @@
 	padding: 0;
 	border: 0;
 	background: none;
-	color: var(--color-accent);
+	color: var(--color-text);
 	font: inherit;
 	text-decoration: underline;
+	text-decoration-color: var(--color-border-strong);
 	text-underline-offset: 2px;
 	cursor: pointer;
 
 	&[data-hovered] {
-		color: var(--color-accent-hover);
+		text-decoration-color: currentColor;
 	}
 
 	&[data-focus-visible] {
 		border-radius: var(--radius-sm);
 		box-shadow: var(--focus-ring);
 	}
-}
-
-.asking {
-	margin: 0 0 var(--space-4);
-}
-
-.choices {
-	display: flex;
-	flex-wrap: wrap;
-	gap: var(--space-2);
-	margin-block-start: var(--space-2);
 }
 
 .form {

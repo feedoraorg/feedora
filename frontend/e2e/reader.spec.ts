@@ -324,19 +324,20 @@ test("the reader notes texts that aren't the full article", async ({
 		item(7, { content_from: "fallback", page_blocked: "region" }),
 	]);
 	for (const [id, note] of [
-		[1, "Shortened version · Open original"],
-		[2, "PDF · Open original"],
-		[3, "Title only · Open original"],
-		[4, "Text removed after its retention period · Open original"],
-		[5, "Subscriber article: the site gives only part of it · Open original"],
-		[6, "The site asked for a bot check · Open original"],
-		[7, "Not available in this region · Open original"],
+		[1, "Shortened version"],
+		[2, "PDF"],
+		[3, "Title only"],
+		[4, "Text removed after its retention period"],
+		[5, "Subscriber article: the site gives only part of it"],
+		[6, "The site asked for a bot check"],
+		[7, "Not available in this region"],
 	] as const) {
 		await page.goto(`/item/${id}`);
-		const shown = reader(page).getByText(note);
+		// A notice: its text, then Open original as a button.
+		const shown = reader(page).getByText(note, { exact: true });
 		await expect(shown).toBeVisible();
 		await expect(
-			shown.getByRole("link", { name: "Open original" }),
+			shown.locator("xpath=..").getByRole("link", { name: "Open original" }),
 		).toHaveAttribute("href", `https://feedora.example.com/${id}`);
 	}
 });

@@ -78,12 +78,12 @@
 	line-height: var(--leading-snug);
 }
 
-/* A group's settings on a surface of their own: the tint sets them off from
-   the page and from the group's name and text. */
+/* A group's settings on a card (ui/Card): the tint sets them off from the
+   page and from the group's name and text. Its rows keep the page's text
+   size, which their labels and controls are set at. */
 .card {
-	border: 1px solid var(--color-border);
-	border-radius: var(--radius-lg);
-	background: var(--color-bg-subtle);
+	font-size: var(--text-md);
+	line-height: var(--leading-snug);
 	container-type: inline-size;
 }
 
