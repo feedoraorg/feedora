@@ -673,7 +673,10 @@ test("a digest goes on writing while another view is open", async ({
 	// Back to the Stream: Back on a phone, the sidebar beside the panes.
 	if (isMobile) await page.goBack();
 	else await nav.getByRole("link", { name: /^Stream/ }).click();
-	await expect(page.getByRole("heading", { name: "Stream" })).toBeVisible();
+	// Exactly: the digest's "Stream (all sources)" heading is no sign of it.
+	await expect(
+		page.getByRole("heading", { name: "Stream", exact: true }),
+	).toBeVisible();
 
 	await page.evaluate(() =>
 		(window as unknown as { finishDigest: () => void }).finishDigest(),

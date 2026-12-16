@@ -237,8 +237,11 @@ function here(): Place {
 }
 
 // While the app goes back over entries (goBackBy), what would read or change
-// the history waits for it to land.
+// the history waits for it to land, and the page shown stays `shownUrl`: the
+// entries gone over, and the one landed on before a view is pushed over it,
+// never show.
 let isMoving = false;
+let shownUrl: string | null = null;
 let waiting: (() => void)[] = [];
 
 /** Goes back `count` entries, then runs `then`; with none, runs it now.
@@ -248,9 +251,16 @@ function goBackBy(count: number, then: () => void, { settle = false } = {}) {
 	// Never further than the browser can go: no popstate would come.
 	if (count <= 0 || count > entriesBehind()) return then();
 	isMoving = true;
+	shownUrl ??= location.href;
 	const land = () => {
 		isMoving = false;
 		then();
+		// The page `then` opened shows now, or the one landed on; unless `then`
+		// goes back further, still from the page shown.
+		if (!isMoving) {
+			shownUrl = null;
+			notify();
+		}
 		const queued = waiting;
 		waiting = [];
 		for (const run of queued) run();
@@ -429,9 +439,15 @@ export function openUrl(href: string, options?: LinkOptions) {
 	else navigate(parseRoute(href), { replace: options?.replace === true });
 }
 
+/** The URL the page shows: the current one, except while the app goes back
+    over entries on its way to another page. */
+function shownHref(): string {
+	return shownUrl ?? location.href;
+}
+
 /** The current route; re-renders on navigate() and on Back and Forward. */
 export function useRoute(): Route {
-	const url = useSyncExternalStore(subscribe, () => location.href);
+	const url = useSyncExternalStore(subscribe, shownHref);
 	return useMemo(() => parseRoute(url), [url]);
 }
 

@@ -388,6 +388,44 @@ test("a view far down Back's way opens, past the entries the browser dropped", a
 	await expect(page).toHaveURL("/");
 });
 
+test("a view opened again from further back shows no view on the way", async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: WIDTHS.desktop, height: 800 });
+	await open(page);
+	for (const [name, title] of [
+		["Today", "(4) Today · Feedora"],
+		["Starred", "Starred · Feedora"],
+		["Le Monde", "(5) Le Monde · Feedora"],
+	] as const) {
+		await sidebar(page).getByRole("link", { name }).click();
+		await expect(page).toHaveTitle(title);
+	}
+	// Starred moves to the top of Back's way: the app goes back to Today's
+	// entry, under it, and pushes from there. Today must not show meanwhile.
+	await page.evaluate(() => {
+		const seen: string[] = [];
+		Object.assign(window, { titlesSeen: seen });
+		new MutationObserver(() => seen.push(document.title)).observe(
+			document.head,
+			{ subtree: true, childList: true, characterData: true },
+		);
+	});
+	await sidebar(page).getByRole("link", { name: "Starred" }).click();
+	await expect(page).toHaveTitle("Starred · Feedora");
+	await expect(page).toHaveURL("/starred");
+	expect(
+		await page.evaluate(
+			() => (window as unknown as { titlesSeen: string[] }).titlesSeen,
+		),
+	).toEqual(["Starred · Feedora"]);
+	// Back still retraces the views opened, each once.
+	await page.goBack();
+	await expect(page).toHaveURL("/source/2");
+	await page.goBack();
+	await expect(page).toHaveURL("/today");
+});
+
 test("the search box opens the search view", async ({ page }) => {
 	await page.setViewportSize({ width: WIDTHS.desktop, height: 800 });
 	await open(page);
