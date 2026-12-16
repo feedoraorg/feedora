@@ -282,10 +282,32 @@ test("a stored summary shows with Regenerate, and its shortened label", async ({
 	const card = reader(page).getByRole("tabpanel", { name: "Article summary" });
 	await expect(card.getByText(SUMMARY.tldr)).toBeVisible();
 	await expect(card.getByText("Article shortened for AI")).toBeVisible();
-	await card.getByRole("button", { name: "Regenerate summary" }).click();
+	await reader(page)
+		.getByRole("region", { name: "Summaries" })
+		.getByRole("button", { name: "Regenerate summary" })
+		.click();
 	await expect(card.getByText("Un autre résumé.")).toBeVisible();
 	await expect(card.getByText("Article shortened for AI")).toHaveCount(0);
 	expect(asked()).toBe(1);
+});
+
+test("both summary tabs and their buttons fit a phone's width", async ({
+	page,
+}) => {
+	await serve(page, { ...ITEM, summary: SUMMARY, has_discussion: true }, []);
+	await page.goto("/item/1");
+	const summaries = reader(page).getByRole("region", { name: "Summaries" });
+	await expect(
+		summaries.getByRole("tab", { name: "Discussion summary" }),
+	).toBeVisible();
+	// The tabs scroll sideways where they don't fit, never the card.
+	await expect(
+		summaries.getByRole("button", { name: "Regenerate summary" }),
+	).toBeInViewport({ ratio: 1 });
+	const card = await summaries.boundingBox();
+	expect((card?.x ?? 0) + (card?.width ?? 0)).toBeLessThanOrEqual(
+		page.viewportSize()?.width ?? 0,
+	);
 });
 
 test("Shift+S summarizes the open article", async ({ page, isMobile }) => {
@@ -389,7 +411,7 @@ test("a summary names its model once Show the model is chosen", async ({
 	await expect(card.getByText("gpt-5-mini", { exact: true })).toHaveCount(1);
 	await expect(card.getByRole("heading")).toHaveCount(0);
 	await expect(card.locator("p").last()).toHaveText(
-		"gpt-5-mini · Change model",
+		/ · gpt-5-mini · Change model$/,
 	);
 	await expect(
 		card.getByRole("link", { name: "Change model" }),
@@ -522,7 +544,10 @@ test("a big article asks first, with its size, then runs or is left", async ({
 	await expect(card.getByText("Used 120,000 tokens, $0.12")).toBeVisible();
 	expect(bodies).toEqual([null, { confirmed: true }]);
 	// Asked again, Not now leaves the stored summary as it was.
-	await card.getByRole("button", { name: "Regenerate summary" }).click();
+	await reader(page)
+		.getByRole("region", { name: "Summaries" })
+		.getByRole("button", { name: "Regenerate summary" })
+		.click();
 	await card.getByRole("button", { name: "Not now" }).click();
 	await expect(card.getByText(/This article is long/)).toHaveCount(0);
 	await expect(card.getByRole("listitem")).toHaveText(SUMMARY.points);

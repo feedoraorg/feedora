@@ -37,11 +37,11 @@ export type SummaryPart<S> = {
 	onCancel?: () => void;
 };
 
-/** What a model wrote about the article, in the AI panel's look (product
-    §5): the article's TL;DR and key points, or the discussion's viewpoints
-    and corrections, whole, in its tab. Once Summarize is pressed it keeps
-    the room a summary takes, so the text below doesn't move as it streams
-    in. */
+/** What a model wrote about the article, in its tab of the Summary card
+    (product §5, App cards): the article's TL;DR and key points, or the
+    discussion's viewpoints and corrections, whole, then its notes, the last
+    with the day it was written. Once Summarize is pressed it keeps the room
+    a summary takes, so the text below doesn't move as it streams in. */
 export function SummaryPanel({
 	kind,
 	url,
@@ -69,24 +69,8 @@ export function SummaryPanel({
 	    again: the tabs keep the focus. */
 	focusTabs: () => void;
 }) {
-	const { locale } = useLocale();
-	const { summary, run } = part;
-	// Its tab names it: the header is the day it was written, and its actions.
 	return (
 		<div className={styles.panel}>
-			{summary && (
-				<div className={styles.header}>
-					<span className={styles.byline}>
-						{formatDay(summary.created_at, timeZone, locale)}
-					</span>
-					<Actions
-						kind={kind}
-						listen={listen}
-						isWriting={run?.status === "streaming"}
-						onRegenerate={part.onRegenerate}
-					/>
-				</div>
-			)}
 			<Part
 				kind={kind}
 				url={url}
@@ -94,16 +78,17 @@ export function SummaryPanel({
 				listen={listen}
 				site={site}
 				lang={lang}
+				timeZone={timeZone}
 				focusHeader={focusTabs}
 			/>
 		</div>
 	);
 }
 
-/** A stored summary's Listen and Regenerate. While the summary is written
-    again, Listen stays in place, disabled, so that Regenerate doesn't move
-    when it ends. */
-function Actions({
+/** A stored summary's Listen and Regenerate, at the end of the tabs' row.
+    While the summary is written again, Listen stays in place, disabled, so
+    that Regenerate doesn't move when it ends. */
+export function SummaryActions({
 	kind,
 	listen,
 	isWriting,
@@ -116,7 +101,7 @@ function Actions({
 }) {
 	const article = kind === "article";
 	return (
-		<span className={styles.actions}>
+		<>
 			{listen && (
 				<IconButton
 					label={t(article ? "summary.listen" : "discussion.listen")}
@@ -130,7 +115,7 @@ function Actions({
 				icon={<RefreshIcon />}
 				onPress={onRegenerate}
 			/>
-		</span>
+		</>
 	);
 }
 
@@ -169,6 +154,7 @@ function Part({
 	listen,
 	site,
 	lang,
+	timeZone,
 	focusHeader,
 }: {
 	kind: SummaryKind;
@@ -177,6 +163,7 @@ function Part({
 	listen: ListenTarget | null;
 	site?: string;
 	lang: string | undefined;
+	timeZone: string;
 	focusHeader: () => void;
 }) {
 	const { summary, run, asking } = part;
@@ -240,9 +227,7 @@ function Part({
 						})}
 					</p>
 					<div className={styles.choices}>
-						<Button variant="primary" onPress={part.onConfirm}>
-							{t("reader.summarize")}
-						</Button>
+						<Button onPress={part.onConfirm}>{t("reader.summarize")}</Button>
 						<Button onPress={part.onCancel}>{t("summary.notNow")}</Button>
 					</div>
 				</div>
@@ -265,6 +250,7 @@ function Part({
 							kind={kind}
 							summary={summary}
 							lang={lang}
+							timeZone={timeZone}
 							onRegenerate={regenerateHere}
 						/>
 					)}
@@ -321,11 +307,13 @@ function Notes({
 	kind,
 	summary,
 	lang,
+	timeZone,
 	onRegenerate,
 }: {
 	kind: SummaryKind;
 	summary: ArticleSummary | DiscussionSummary;
 	lang: string | undefined;
+	timeZone: string;
 	onRegenerate: () => void;
 }) {
 	const [isModelShown] = useModelShown();
@@ -367,28 +355,29 @@ function Notes({
 					)}
 				</p>
 			)}
-			{/* What it cost, then the model beside the way to another one. */}
-			{(summary.tokens != null || isModelShown) && (
-				<p className={styles.note}>
-					{summary.tokens != null &&
-						t("summary.used", {
-							size: sizeLabel(
-								{ tokens: summary.tokens, cost: summary.cost ?? null },
-								locale,
-							),
-						})}
-					{summary.tokens != null && isModelShown && " · "}
-					{isModelShown && (
-						<>
-							<span dir="auto">{summary.model}</span>
-							{" · "}
-							<Link href="/settings#models" className={styles.link}>
-								{t("summary.changeModel")}
-							</Link>
-						</>
-					)}
-				</p>
-			)}
+			{/* The day it was written, what it cost, then the model beside the
+			    way to another one. */}
+			<p className={styles.note}>
+				{formatDay(summary.created_at, timeZone, locale)}
+				{summary.tokens != null && " · "}
+				{summary.tokens != null &&
+					t("summary.used", {
+						size: sizeLabel(
+							{ tokens: summary.tokens, cost: summary.cost ?? null },
+							locale,
+						),
+					})}
+				{isModelShown && (
+					<>
+						{" · "}
+						<span dir="auto">{summary.model}</span>
+						{" · "}
+						<Link href="/settings#models" className={styles.link}>
+							{t("summary.changeModel")}
+						</Link>
+					</>
+				)}
+			</p>
 		</>
 	);
 }

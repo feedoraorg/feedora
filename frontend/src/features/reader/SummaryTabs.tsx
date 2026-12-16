@@ -5,11 +5,16 @@ import { ApiError, api } from "../../lib/api";
 import type { Item } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
 import { Button } from "../../ui/Button";
+import { Card } from "../../ui/Card";
 import { SparklesIcon } from "../../ui/icons/icons";
 import { type TabItem, Tabs } from "../../ui/Tabs";
 import { useStoredValue } from "../list/filter";
 import type { ListenTarget } from "../listen/start";
-import { SetupLinks, SummaryPanel } from "../summary/SummaryCard";
+import {
+	SetupLinks,
+	SummaryActions,
+	SummaryPanel,
+} from "../summary/SummaryCard";
 import { sizeLabel } from "../summary/summary";
 import type { useSummarize } from "../summary/useSummarize";
 import styles from "./Reader.module.css";
@@ -55,10 +60,12 @@ export function useSummaryTab() {
 
 type Summarize = ReturnType<typeof useSummarize>;
 
-/** The article's summaries as tabs above its text (product §5): Article
-    summary, and Discussion summary for every site's comments. A written
-    summary shows whole; a tab with nothing yet offers Summarize, with the
-    article's estimate. Selecting a tab never calls a model. */
+/** The article's summaries as tabs above its text (product §5), the
+    Summary card's header row (App cards): Article summary, and Discussion
+    summary for every site's comments. A written summary shows whole, with
+    its Listen and Regenerate at the row's end; a tab with nothing yet
+    offers Summarize, with the article's estimate. Selecting a tab never
+    calls a model. */
 export function SummaryTabs({
 	item,
 	summarize,
@@ -124,70 +131,85 @@ export function SummaryTabs({
 	const site =
 		item.sources.find((source) => source.comments_site)?.comments_site ??
 		undefined;
+	const shown = selected === "summary" ? summarize : discussionSummary;
+	const stored =
+		selected === "summary" ? item.summary : item.discussion_summary;
 	return (
 		<section
 			ref={section}
 			aria-label={t("summary.tabs")}
 			className={styles.summaries}
 		>
-			<div ref={row}>
-				<Tabs
-					label={t("summary.tabs")}
-					tabs={tabs}
-					selected={selected}
-					onChange={tab.pick}
-				>
-					{selected === "summary" ? (
-						has.summary ? (
+			<Card ai={has[selected]}>
+				<div ref={row}>
+					<Tabs
+						label={t("summary.tabs")}
+						tabs={tabs}
+						selected={selected}
+						onChange={tab.pick}
+						actions={
+							stored && (
+								<SummaryActions
+									kind={selected === "summary" ? "article" : "discussion"}
+									listen={listen}
+									isWriting={shown.run?.status === "streaming"}
+									onRegenerate={shown.start}
+								/>
+							)
+						}
+					>
+						{selected === "summary" ? (
+							has.summary ? (
+								<SummaryPanel
+									kind="article"
+									url={item.url}
+									part={{
+										summary: item.summary,
+										run: summarize.run,
+										isReserved: summarize.hasStarted,
+										onRegenerate: summarize.start,
+										asking: summarize.asking,
+										onConfirm: summarize.confirm,
+										onCancel: summarize.cancel,
+									}}
+									listen={listen}
+									lang={lang}
+									timeZone={timeZone}
+									focusTabs={focusTabs}
+								/>
+							) : (
+								<ArticleLine itemId={item.id} onSummarize={onSummarize} />
+							)
+						) : has.discussion ? (
 							<SummaryPanel
-								kind="article"
+								kind="discussion"
 								url={item.url}
 								part={{
-									summary: item.summary,
-									run: summarize.run,
-									isReserved: summarize.hasStarted,
-									onRegenerate: summarize.start,
-									asking: summarize.asking,
-									onConfirm: summarize.confirm,
-									onCancel: summarize.cancel,
+									summary: item.discussion_summary,
+									run: discussionSummary.run,
+									isReserved: discussionSummary.hasStarted,
+									onRegenerate: discussionSummary.start,
+									asking: discussionSummary.asking,
+									onConfirm: discussionSummary.confirm,
+									onCancel: discussionSummary.cancel,
 								}}
+								site={site}
 								listen={listen}
 								lang={lang}
 								timeZone={timeZone}
 								focusTabs={focusTabs}
 							/>
 						) : (
-							<ArticleLine itemId={item.id} onSummarize={onSummarize} />
-						)
-					) : has.discussion ? (
-						<SummaryPanel
-							kind="discussion"
-							url={item.url}
-							part={{
-								summary: item.discussion_summary,
-								run: discussionSummary.run,
-								isReserved: discussionSummary.hasStarted,
-								onRegenerate: discussionSummary.start,
-								asking: discussionSummary.asking,
-								onConfirm: discussionSummary.confirm,
-								onCancel: discussionSummary.cancel,
-							}}
-							site={site}
-							listen={listen}
-							lang={lang}
-							timeZone={timeZone}
-							focusTabs={focusTabs}
-						/>
-					) : (
-						<p className={styles.unwritten}>
-							<span>{t("summary.discussionNone")}</span>
-							<Button onPress={onSummarizeDiscussion}>
-								{t("reader.summarize")}
-							</Button>
-						</p>
-					)}
-				</Tabs>
-			</div>
+							<p className={styles.unwritten}>
+								<span>{t("summary.discussionNone")}</span>
+								<Button onPress={onSummarizeDiscussion}>
+									{t("reader.summarize")}
+								</Button>
+							</p>
+						)}
+					</Tabs>
+				</div>
+			</Card>
 		</section>
 	);
 }

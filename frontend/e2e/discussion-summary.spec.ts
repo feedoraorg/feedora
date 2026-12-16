@@ -364,7 +364,8 @@ test("a stored discussion summary shows with Regenerate, and its shortened label
 	const part = discussionPart(page);
 	await expect(part.getByRole("listitem")).toHaveCount(3);
 	await expect(part.getByText("Not every comment fit the model")).toBeVisible();
-	await part
+	await reader(page)
+		.getByRole("region", { name: "Summaries" })
 		.getByRole("button", { name: "Regenerate discussion summary" })
 		.click();
 	await expect(part.getByRole("listitem")).toHaveText(["Un autre avis"]);
@@ -468,7 +469,8 @@ test("a big discussion asks first, with its size, then runs or is left", async (
 	await expect(part.getByText("Used 970,838 tokens, $0.49")).toBeVisible();
 	expect(bodies).toEqual([null, { confirmed: true }]);
 	// Asked again, Not now leaves the stored summary as it was.
-	await part
+	await reader(page)
+		.getByRole("region", { name: "Summaries" })
 		.getByRole("button", { name: "Regenerate discussion summary" })
 		.click();
 	await part.getByRole("button", { name: "Not now" }).click();

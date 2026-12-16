@@ -339,6 +339,10 @@ test("the reader notes texts that aren't the full article", async ({
 		await expect(
 			shown.locator("xpath=..").getByRole("link", { name: "Open original" }),
 		).toHaveAttribute("href", `https://feedora.example.com/${id}`);
+		// However narrow the screen, the notice fits it, its button too.
+		await expect(
+			shown.locator("xpath=..").getByRole("link", { name: "Open original" }),
+		).toBeInViewport({ ratio: 1 });
 	}
 });
 

@@ -1,40 +1,13 @@
-/* What a model wrote (product §5, AI panel): a subtle surface with an
-   accent rule on its leading edge, its text a size smaller than the
-   article's. The article's own content never takes this look. */
+/* What a model wrote, in its tab of the Summary card (product §5, App
+   cards): its text a size smaller than the article's. */
 .panel {
-	margin-block-start: var(--space-3);
-	padding: var(--space-2) var(--space-4) var(--space-4);
-	border-inline-start: 3px solid var(--color-accent);
-	border-radius: var(--radius-sm);
-	background: var(--color-bg-subtle);
+	padding: var(--space-3) var(--space-4);
 	font-size: var(--text-md);
 	line-height: var(--leading-body);
-	/* Summarize scrolls it under the reader's toolbar. */
-	scroll-margin-block-start: calc(var(--bar-height) + var(--space-4));
-}
-
-/* The day it was written and its actions on one line: the tab names the
-   panel, and the model is on its last note. */
-.header {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr) auto;
-	grid-template-areas: "byline actions";
-	align-items: center;
-	column-gap: var(--space-2);
-	line-height: var(--leading-snug);
-}
-
-/* The day it was written, muted. */
-.byline {
-	grid-area: byline;
-	min-inline-size: 0;
-	color: var(--color-text-muted);
-	font-size: var(--text-sm);
-	overflow-wrap: anywhere;
 }
 
 .content {
-	margin-block-start: var(--space-3);
+	min-inline-size: 0;
 }
 
 /* The height of a full summary, 3 sentences and 5 points, kept while it
@@ -101,14 +74,15 @@
 	padding: 0;
 	border: 0;
 	background: none;
-	color: var(--color-accent);
+	color: inherit;
 	font: inherit;
 	text-decoration: underline;
+	text-decoration-color: var(--color-border-strong);
 	text-underline-offset: 2px;
 	cursor: pointer;
 
 	&[data-hovered] {
-		color: var(--color-accent-hover);
+		text-decoration-color: currentColor;
 	}
 
 	&[data-focus-visible] {
@@ -121,23 +95,19 @@
 	margin: 0 0 var(--space-3);
 }
 
+/* An app link (product §5, App cards): the text's colour. */
 .link {
-	color: var(--color-accent);
+	color: inherit;
+	text-decoration-color: var(--color-border-strong);
 	text-underline-offset: 2px;
 
 	&[data-hovered] {
-		color: var(--color-accent-hover);
+		text-decoration-color: currentColor;
 	}
 
 	&[data-focus-visible] {
 		border-radius: var(--radius-sm);
 		box-shadow: var(--focus-ring);
-	}
-}
-
-@media (pointer: coarse) {
-	.toggle {
-		min-block-size: var(--hit-target);
 	}
 }
 
@@ -172,10 +142,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.toggle svg {
-		transition: none;
-	}
-
 	.pulse {
 		animation: none;
 	}
@@ -191,11 +157,4 @@
 	display: flex;
 	flex-wrap: wrap;
 	gap: var(--space-2);
-}
-
-/* Listen and Regenerate, at the end of a header. */
-.actions {
-	grid-area: actions;
-	display: flex;
-	gap: var(--space-1);
 }

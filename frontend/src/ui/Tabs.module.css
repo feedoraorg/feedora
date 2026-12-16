@@ -1,10 +1,26 @@
-/* One line under a rule, the selected tab underlined in the accent. */
+/* One line under a rule, the selected tab underlined in the accent, its
+   actions at the end. */
+.head {
+	display: flex;
+	align-items: center;
+	border-block-end: 1px solid var(--color-border);
+}
+
 .list {
 	display: flex;
-	border-block-end: 1px solid var(--color-border);
+	flex: 1;
+	align-self: stretch;
+	min-inline-size: 0;
 	/* One line that scrolls sideways where the tabs don't fit. */
 	overflow-x: auto;
 	scrollbar-width: none;
+}
+
+.actions {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 2px;
 }
 
 .tab {
@@ -12,11 +28,10 @@
 	flex: none;
 	align-items: center;
 	gap: var(--space-1);
-	min-block-size: 36px;
+	min-block-size: 40px;
 	/* Room around the label, which the underline spans. */
 	padding-inline: var(--space-3);
-	/* The underline sits on the list's rule. */
-	margin-block-end: -1px;
+	/* The underline sits just over the row's rule. */
 	border-block-end: 2px solid transparent;
 	color: var(--color-text-muted);
 	font-size: var(--text-sm);
