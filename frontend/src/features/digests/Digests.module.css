@@ -92,60 +92,90 @@
 	margin-block-start: 0;
 }
 
-/* One card for everything about the audio, as the summary card. */
-/* An open digest's header and its audio card take the AI panel's look
-   (Summary.module.css): an accent rule on a subtle surface. */
-.byline {
-	margin: var(--space-3) 0 0;
-	padding: var(--space-2) var(--space-3);
-	border-inline-start: 3px solid var(--color-accent);
-	border-radius: var(--radius-sm);
-	background: var(--color-bg-subtle);
-	color: var(--color-text-muted);
-	font-size: var(--text-sm);
+/* An open digest (product §8): its AI card, then a card per theme, 8 px
+   apart. */
+.digest {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--space-2);
+	margin-block-start: var(--space-4);
+	overflow-wrap: break-word;
+}
 
-	& strong {
-		color: var(--color-text);
-		font-weight: var(--weight-semibold);
+/* The model's opening, in the article's line height a size under it. */
+.opening {
+	padding: var(--space-1) var(--space-4) var(--space-3);
+	border-block-start: 1px solid var(--color-border);
+	font-size: var(--text-md);
+	line-height: var(--leading-body);
+
+	& h2 {
+		margin-block: var(--space-4) var(--space-2);
+		font-size: var(--text-md);
+	}
+
+	& h2 + p {
+		margin-block-start: 0;
+	}
+
+	& p {
+		margin-block: var(--space-2) 0;
 	}
 }
 
+/* Its audio, a row of the card: the heading and its first buttons on one
+   line, then the rest under it. */
 .audio {
-	display: flex;
-	flex-direction: column;
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+	align-items: center;
 	gap: var(--space-2);
-	margin-block-start: var(--space-4);
-	padding: var(--space-3) var(--space-4);
-	border-inline-start: 3px solid var(--color-accent);
-	border-radius: var(--radius-sm);
-	background: var(--color-bg-subtle);
-	font-size: var(--text-md);
+	padding: var(--space-1) var(--space-1) var(--space-2) var(--space-3);
+	border-block-start: 1px solid var(--color-border);
+
+	& > * {
+		grid-column: 1 / -1;
+	}
+
+	& > .audioTitle {
+		grid-area: 1 / 1;
+	}
+
+	& > .audioTitle + .ready {
+		grid-area: 1 / 2;
+		flex-direction: row-reverse;
+	}
+
+	& > .failed {
+		margin: 0;
+	}
+
+	& .ready button svg {
+		color: var(--color-accent);
+	}
 }
 
 .audioTitle {
 	display: flex;
 	align-items: center;
 	gap: var(--space-2);
+	min-block-size: 36px;
 	margin: 0;
-	color: var(--color-text-muted);
 	font-size: var(--text-sm);
 	font-weight: var(--weight-semibold);
 
 	& svg {
 		inline-size: 16px;
 		block-size: 16px;
+		color: var(--color-icon);
 	}
-}
-
-.audio > .failed {
-	margin: 0;
 }
 
 .ready {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	gap: var(--space-3);
+	gap: var(--space-2) var(--space-3);
 }
 
 .making {
@@ -153,6 +183,7 @@
 	flex-wrap: wrap;
 	align-items: end;
 	gap: var(--space-3);
+	padding-inline-end: var(--space-2);
 
 	& > :first-child {
 		flex: 1 1 12rem;
@@ -179,24 +210,40 @@
 
 .episodeName {
 	margin: 0;
-	font-size: var(--text-md);
+	font-size: var(--text-sm);
 	font-weight: var(--weight-semibold);
 }
 
-/* The script's paragraphs, set apart from the digest's own text. */
+/* The script's paragraphs, muted under its fold. */
 .transcript {
-	margin-block-start: var(--space-2);
-	padding-inline-start: var(--space-3);
-	border-inline-start: 2px solid var(--color-border);
+	padding-inline: var(--space-6) var(--space-2);
 	color: var(--color-text-muted);
 	line-height: var(--leading-body);
 	white-space: pre-line;
-	overflow-wrap: break-word;
 }
 
-/* Each story a row, as the Stream's, with the footer the app writes. */
+/* A theme's card, or the one card of a digest without themes: its stories
+   as rows on the page's background, under hairlines. */
+.rows {
+	padding-inline: var(--space-4);
+	border-end-start-radius: calc(var(--radius-lg) - 1px);
+	border-end-end-radius: calc(var(--radius-lg) - 1px);
+	background: var(--color-bg);
+	font-size: var(--text-md);
+	line-height: var(--leading-body);
+
+	* + & {
+		border-block-start: 1px solid var(--color-border);
+	}
+
+	&:first-child {
+		border-start-start-radius: calc(var(--radius-lg) - 1px);
+		border-start-end-radius: calc(var(--radius-lg) - 1px);
+	}
+}
+
 .story {
-	padding-block: var(--space-2) var(--space-4);
+	padding-block: var(--space-2) var(--space-3);
 
 	& + & {
 		border-block-start: 1px solid var(--color-border);
@@ -210,6 +257,10 @@
 
 	& :is(h2, h3, h4) + p {
 		margin-block-start: 0;
+	}
+
+	& p {
+		margin-block-end: 0;
 	}
 }
 
@@ -241,40 +292,25 @@
 	}
 }
 
+/* An app link: the text's colour, a grey underline. */
 .readArticle {
 	margin-inline-start: auto;
+	color: var(--color-text);
 	font-weight: var(--weight-medium);
-}
+	text-decoration-color: var(--color-border-strong);
+	text-underline-offset: 2px;
 
-/* A theme of a themed digest: its name and ⋯ over its stories. */
-.theme {
-	margin-block-start: var(--space-6);
-}
-
-.themeHead {
-	display: flex;
-	align-items: center;
-	gap: var(--space-2);
-	padding-block-end: var(--space-1);
-	border-block-end: 2px solid var(--color-border);
-
-	& h2 {
-		flex: 1;
-		margin: 0;
-		font-size: var(--text-lg);
+	&[data-hovered] {
+		text-decoration-color: currentColor;
 	}
 }
 
-.themeCount {
-	color: var(--color-text-muted);
-	font-size: var(--text-sm);
-	white-space: nowrap;
-}
-
 .headlines {
-	margin-block-start: var(--space-2);
-	padding-block-start: var(--space-2);
-	border-block-start: 1px solid var(--color-border);
+	padding-block: var(--space-2) var(--space-3);
+
+	* + & {
+		border-block-start: 1px solid var(--color-border);
+	}
 
 	& h3 {
 		margin-block: var(--space-2) var(--space-3);

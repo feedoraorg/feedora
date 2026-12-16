@@ -154,20 +154,23 @@ export type DigestGroup = {
 
 /** A digest's parts by theme (product §8, Themes): the text before its first
     story, then each theme's stories and headlines, then Other stories, the
-    rest; without themes, one group of everything. */
+    rest; without themes, one group of the stories and headlines. */
 export function grouped(
 	parts: readonly DigestPart[],
 	headlines: readonly DigestHeadline[],
 	themes: readonly DigestTheme[],
 ): { intro: DigestPart[]; groups: DigestGroup[] } {
-	if (themes.length === 0)
-		return {
-			intro: [],
-			groups: [{ theme: null, parts: [...parts], headlines: [...headlines] }],
-		};
 	const first = parts.findIndex((part) => part.kind === "story");
 	const intro = first === -1 ? [...parts] : parts.slice(0, first);
 	const rest = first === -1 ? [] : parts.slice(first);
+	if (themes.length === 0)
+		return {
+			intro,
+			groups:
+				rest.length || headlines.length
+					? [{ theme: null, parts: rest, headlines: [...headlines] }]
+					: [],
+		};
 	const themeOf = new Map(
 		themes.flatMap((theme) => theme.items.map((id) => [id, theme] as const)),
 	);

@@ -3,8 +3,9 @@ import { useLocale } from "react-aria-components";
 import type { Digest, DigestTheme, ItemRow } from "../../lib/apiTypes";
 import { plural, t } from "../../lib/i18n";
 import { articleTime, timeAgo } from "../../lib/time";
+import { Card, CardHeader, CardTitle } from "../../ui/Card";
 import { IconButton } from "../../ui/IconButton";
-import { EllipsisIcon } from "../../ui/icons/icons";
+import { EllipsisIcon, SparklesIcon, TagIcon } from "../../ui/icons/icons";
 import { Link } from "../../ui/Link";
 import { Menu, MenuItem, MenuTrigger } from "../../ui/Menu";
 import list from "../list/ItemList.module.css";
@@ -22,20 +23,26 @@ import {
 	isBrief,
 } from "./sections";
 
-/** A digest's text (product §8): its opening, then each story as a row
-    whose footer the app writes, its source and time and a link to read the
-    article, then the headlines only; in a themed digest, each theme's under
-    its name and ⋯ (Mark this theme read: `onMarkTheme`), then Other stories.
-    `listen` names the text for Listen. */
+/** A digest's text (product §8): one AI card, its header (AI digest and
+    `details`), its opening and its `audio`; then each theme's card, its name
+    and ⋯ (Mark this theme read: `onMarkTheme`), then Other stories', or one
+    card of stories without themes. Each story is a row whose footer the app
+    writes, its source and time and a link to read the article; the
+    headlines only follow. `listen` names the text for Listen. */
 export function DigestText({
 	digest,
 	listen,
+	details,
+	audio,
 	onMarkTheme,
 }: {
 	digest: Digest;
 	listen: string;
+	details: string;
+	audio?: React.ReactNode;
 	onMarkTheme?: (theme: DigestTheme) => void;
 }) {
+	const head = useId();
 	const rows = useMemo(
 		() => new Map(digest.stories.map((row) => [row.id, row])),
 		[digest.stories],
@@ -64,20 +71,41 @@ export function DigestText({
 	);
 	return (
 		<div
-			className={styles.text}
+			className={styles.digest}
 			data-listen={isRendered ? listen : undefined}
 			lang={digest.lang}
 		>
-			<Parts parts={intro} rows={rows} markdown={markdown} />
+			{/* The whole digest is a model's: its card has the accent rule. */}
+			<Card ai as="section" aria-labelledby={head}>
+				<div data-unspoken="">
+					<CardHeader
+						icon={<SparklesIcon />}
+						title={
+							<CardTitle as="h3" id={head}>
+								{t("digests.ai")}
+							</CardTitle>
+						}
+						details={<span dir="auto">{details}</span>}
+					/>
+				</div>
+				{intro.length > 0 && (
+					<div className={styles.opening}>
+						<Parts parts={intro} rows={rows} markdown={markdown} />
+					</div>
+				)}
+				{/* Written by the app: never read aloud. */}
+				<div data-unspoken="">{audio}</div>
+			</Card>
 			{groups.map((group) =>
 				group.theme === null && digest.themes.length === 0 ? (
-					<Stories
-						key="all"
-						parts={group.parts}
-						headlines={group.headlines}
-						rows={rows}
-						markdown={markdown}
-					/>
+					<Card key="all" className={styles.stories}>
+						<Stories
+							parts={group.parts}
+							headlines={group.headlines}
+							rows={rows}
+							markdown={markdown}
+						/>
+					</Card>
 				) : (
 					<ThemeSection
 						key={group.theme?.number ?? "other"}
@@ -101,8 +129,8 @@ export function DigestText({
 type Rows = ReadonlyMap<number, ItemRow>;
 type Markdown = (text: string) => React.ReactNode;
 
-/** A theme's name and count over its stories, with its ⋯; Other stories'
-    without. */
+/** A theme's card: its name and count over its stories, with its ⋯;
+    Other stories' without. */
 function ThemeSection({
 	theme,
 	count,
@@ -117,32 +145,38 @@ function ThemeSection({
 	const title = useId();
 	const name = theme?.name ?? t("digests.otherStories");
 	return (
-		<section aria-labelledby={title} className={styles.theme}>
-			<div className={styles.themeHead}>
-				<h2 id={title} dir="auto">
-					{name}
-				</h2>
-				<span className={styles.themeCount}>
-					{plural("digests.themeCount", count)}
-				</span>
-				{theme && onMarkTheme && (
-					<MenuTrigger>
-						<IconButton
-							label={t("digests.themeMore", { name })}
-							icon={<EllipsisIcon />}
-						/>
-						<Menu onAction={() => onMarkTheme(theme)}>
-							<MenuItem id="read">{t("digests.markThemeRead")}</MenuItem>
-						</Menu>
-					</MenuTrigger>
-				)}
-			</div>
+		<Card as="section" aria-labelledby={title} className={styles.stories}>
+			<CardHeader
+				icon={<TagIcon />}
+				title={
+					<CardTitle as="h2" id={title}>
+						<span dir="auto">{name}</span>
+					</CardTitle>
+				}
+				details={
+					<span data-unspoken="">{plural("digests.themeCount", count)}</span>
+				}
+				actions={
+					theme &&
+					onMarkTheme && (
+						<MenuTrigger>
+							<IconButton
+								label={t("digests.themeMore", { name })}
+								icon={<EllipsisIcon />}
+							/>
+							<Menu onAction={() => onMarkTheme(theme)}>
+								<MenuItem id="read">{t("digests.markThemeRead")}</MenuItem>
+							</Menu>
+						</MenuTrigger>
+					)
+				}
+			/>
 			{children}
-		</section>
+		</Card>
 	);
 }
 
-/** Stories as rows, then their headlines. */
+/** Stories as rows on the page's background, then their headlines. */
 function Stories({
 	parts,
 	headlines,
@@ -156,7 +190,7 @@ function Stories({
 }) {
 	const headlinesTitle = useId();
 	return (
-		<>
+		<div className={styles.rows}>
 			<Parts parts={parts} rows={rows} markdown={markdown} />
 			{headlines.length > 0 && (
 				<section aria-labelledby={headlinesTitle} className={styles.headlines}>
@@ -193,7 +227,7 @@ function Stories({
 					</ul>
 				</section>
 			)}
-		</>
+		</div>
 	);
 }
 

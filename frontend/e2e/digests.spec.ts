@@ -870,6 +870,14 @@ test("a themed digest shows each theme's stories under its name, then the rest",
 		},
 	);
 	await page.goto("/digests/5");
+	// One AI card holds the model, the opening and the audio; the themes'
+	// cards follow it.
+	const ai = page.getByRole("region", { name: "AI digest" });
+	await expect(ai).toContainText("gpt-5-mini · ");
+	await expect(ai).toContainText(
+		"Une journée dominée par la politique budgétaire.",
+	);
+	await expect(ai.getByRole("article")).toHaveCount(0);
 	const budget = page.getByRole("region", { name: "Budget de l'État" });
 	await expect(budget.getByRole("article")).toHaveCount(1);
 	// Each theme's count of stories beside its name, Other stories' too.

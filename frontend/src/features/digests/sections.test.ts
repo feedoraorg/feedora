@@ -186,12 +186,14 @@ describe("grouped", () => {
 	const text: DigestPart = { kind: "text", markdown: "Opening." };
 	const headline = (id: number) => ({ title: `H${id}`, id });
 
-	it("keeps everything in one group without themes", () => {
+	it("without themes, keeps the opening apart and the rest in one group", () => {
 		const { intro, groups } = grouped([text, story(1)], [headline(2)], []);
-		expect(intro).toEqual([]);
+		expect(intro).toEqual([text]);
 		expect(groups).toEqual([
-			{ theme: null, parts: [text, story(1)], headlines: [headline(2)] },
+			{ theme: null, parts: [story(1)], headlines: [headline(2)] },
 		]);
+		// A digest of text alone has no group.
+		expect(grouped([text], [], [])).toEqual({ intro: [text], groups: [] });
 	});
 
 	it("puts each theme's stories and headlines under it, then the rest", () => {

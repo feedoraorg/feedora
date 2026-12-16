@@ -932,18 +932,11 @@ function DigestView({
 					<h2 className={styles.title} tabIndex={-1}>
 						{scopeLabel(data)}
 					</h2>
-					{/* The whole digest is a model's: its header in the AI panel's
-					    look (product §8). */}
-					<p className={styles.byline}>
-						<strong>{t("digests.ai")}</strong>{" "}
-						<span dir="auto">{data.model}</span>
-						{" · "}
-						{meta(data, timeZone, locale)}
-					</p>
-					<DigestAudio digest={data} />
 					<DigestText
 						digest={data}
 						listen={`digest-${data.id}`}
+						details={`${data.model} · ${meta(data, timeZone, locale)}`}
+						audio={<DigestAudio digest={data} />}
 						onMarkTheme={(theme) => markRead.mutate(theme.number)}
 					/>
 					{unread > 0 && (

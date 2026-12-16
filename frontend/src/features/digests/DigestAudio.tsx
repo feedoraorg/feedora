@@ -10,6 +10,7 @@ import { HeadphonesIcon } from "../../ui/icons/icons";
 import { ProgressBar } from "../../ui/ProgressBar";
 import { showToast } from "../../ui/toasts";
 import { formatUsd } from "../ai/usage";
+import { PlayIcon } from "../player/icons";
 import { type Episodic, play } from "../player/player";
 import { isNetworkError } from "../status/status";
 import { SetupLinks } from "../summary/SummaryCard";
@@ -17,9 +18,10 @@ import { isWatched, minutesLabel, useAudioEstimate, watchAudio } from "./audio";
 import styles from "./Digests.module.css";
 import { digestKey, scopeLabel } from "./digests";
 
-/** A text digest's audio (product §8): its one episode, or Play all and
-    Create all over a themed digest's episodes, each with its name, folded
-    under Episodes (N) so that the digest's text starts on the first screen.
+/** A text digest's audio (product §8), a row of its AI card: its one
+    episode, or Play all and Create all over a themed digest's episodes,
+    each with its name, folded under Episodes (N) so that the digest's text
+    starts on the first screen. Its first buttons share the row's heading.
     They unfold while one is made or waits its turn, to show its progress. */
 export function DigestAudio({ digest }: { digest: Digest }) {
 	const { id, episodes } = digest;
@@ -163,7 +165,8 @@ function AllEpisodes({ digest }: { digest: Digest }) {
 	return (
 		<div className={styles.ready}>
 			{queue.length > 0 && (
-				<Button variant="primary" onPress={() => playFrom(digest, 0)}>
+				<Button onPress={() => playFrom(digest, 0)}>
+					<PlayIcon />
 					{t("digests.audio.playAll")}
 				</Button>
 			)}
@@ -310,7 +313,8 @@ function EpisodeAudio({ digest, audio }: { digest: Digest; audio: Episode }) {
 			)}
 			{audio.status === "ready" && audio.file && (
 				<div className={styles.ready}>
-					<Button variant="primary" onPress={() => playFrom(digest, number)}>
+					<Button onPress={() => playFrom(digest, number)}>
+						<PlayIcon />
 						{t("digests.audio.play")}
 					</Button>
 					{audio.seconds !== null && (
