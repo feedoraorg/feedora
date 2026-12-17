@@ -153,7 +153,7 @@ async function select(page: Page, text: string, nth = 0) {
 }
 
 /** Clicks the middle of `text`, the `nth` time it occurs. */
-async function clickOn(page: Page, text: string, nth = 0) {
+async function clickOn(page: Page, text: string, nth = 0, by = "mouse") {
 	const box = await page.evaluate(
 		([wanted, n]) => {
 			const body = document.querySelector("[data-listen]");
@@ -180,7 +180,8 @@ async function clickOn(page: Page, text: string, nth = 0) {
 		},
 		[text, nth] as const,
 	);
-	await page.mouse.click(box.x, box.y);
+	if (by === "touch") await page.touchscreen.tap(box.x, box.y);
+	else await page.mouse.click(box.x, box.y);
 }
 
 test("selected text is highlighted from its bar, merged with what it touches", async ({
@@ -369,6 +370,23 @@ test("Note highlights the selection and keeps a note, which can be cleared", asy
 	await expect.poll(() => noted(page)).toEqual([]);
 	expect(requests[2]).toMatchObject({ method: "PATCH", body: { note: null } });
 	expect(await painted(page)).toEqual(["new driver"]);
+});
+
+test("a tap on a highlight opens its bar at once", async ({
+	page,
+	isMobile,
+}) => {
+	test.skip(!isMobile, "touch");
+	await serve(page, { ...ITEM, highlights: [SECOND] });
+	// Time is paused once the text shows: a bar that waited for a second tap
+	// would never open.
+	await page.clock.install();
+	await page.goto("/item/1");
+	await expect.poll(() => painted(page)).toEqual(["saves energy"]);
+	await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+	await clickOn(page, "saves energy", 1, "touch");
+	await page.clock.runFor(100);
+	await expect(page.getByRole("toolbar", { name: "Highlight" })).toBeVisible();
 });
 
 test("the ⋯ menu lists the highlights, goes to one and removes a lost one", async ({

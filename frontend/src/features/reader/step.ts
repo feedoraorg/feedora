@@ -3,11 +3,6 @@ import { type ListRoute, navigate } from "../../app/router";
 /** Previous or Next. */
 export type Step = "previous" | "next";
 
-/** The longest a double-tap's second tap may follow its first, in ms, from
-    the first finger lifting to the second going down (doubleTap.ts). A tap
-    on an article's image waits this long before opening it (ReaderPane). */
-export const DOUBLE_TAP_GAP = 300;
-
 // The article Previous or Next opened last, until it has loaded.
 let pending: { id: number; step: Step; focus: boolean } | null = null;
 

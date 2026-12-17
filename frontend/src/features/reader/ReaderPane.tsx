@@ -83,7 +83,7 @@ import {
 import { useRevealCard } from "./revealCard";
 import { StoryList } from "./StoryList";
 import { SummaryTabs, useSummaryTab } from "./SummaryTabs";
-import { DOUBLE_TAP_GAP, forgetStep, stepOf } from "./step";
+import { forgetStep, stepOf } from "./step";
 import { WhyDialog } from "./WhyDialog";
 
 // Its own chunk, loaded when the chat first opens, and before that once the
@@ -737,8 +737,8 @@ type ArticleBodyProps = {
 
 /** The article's text, rendered once: the HTML string is inserted as is, not
     turned into React elements. Its Copy buttons and images share one
-    listener; an image opens full size (after a finger's tap, once no second
-    tap has come), and one that fails to load leaves its alt text. */
+    listener; an image opens full size, and one that fails to load leaves its
+    alt text. */
 const ArticleBody = memo(function ArticleBody({
 	markdown,
 	url,
@@ -786,32 +786,16 @@ const ArticleBody = memo(function ArticleBody({
 	useLayoutEffect(() => {
 		const element = body.current;
 		if (!element) return;
-		// Whether the last press was a finger's, and the image a tap opens
-		// once no second tap has come: a double-tap changes article.
-		let touched = false;
-		let opening: ReturnType<typeof setTimeout> | undefined;
-		const onPointerDown = (event: PointerEvent) => {
-			touched = event.pointerType === "touch";
-		};
-		// Any touch, as a double-tap's second may land beside the text.
-		const onTouchStart = () => clearTimeout(opening);
 		const onClick = (event: MouseEvent) => {
 			const target = event.target instanceof Element ? event.target : null;
 			const opener = target?.closest<HTMLElement>("button[data-image]");
 			const img = opener?.querySelector("img");
 			if (opener && img) {
-				const open = () => {
-					// Safari and Firefox don't focus a clicked button, and the
-					// viewer returns focus to the image when it closes.
-					opener.focus({ preventScroll: true });
-					setImage({ src: img.currentSrc || img.src, alt: img.alt });
-					setImageOpen(true);
-				};
-				// A key's click has no detail, and opens at once.
-				if (touched && event.detail > 0) {
-					clearTimeout(opening);
-					opening = setTimeout(open, DOUBLE_TAP_GAP);
-				} else open();
+				// Safari and Firefox don't focus a clicked button, and the
+				// viewer returns focus to the image when it closes.
+				opener.focus({ preventScroll: true });
+				setImage({ src: img.currentSrc || img.src, alt: img.alt });
+				setImageOpen(true);
 				return;
 			}
 			const player = target?.closest<HTMLElement>("button[data-player]");
@@ -883,19 +867,11 @@ const ArticleBody = memo(function ArticleBody({
 			alt.textContent = img.alt;
 			(img.closest("button[data-image]") ?? img).replaceWith(alt);
 		};
-		element.addEventListener("pointerdown", onPointerDown);
-		addEventListener("touchstart", onTouchStart, {
-			capture: true,
-			passive: true,
-		});
 		element.addEventListener("click", onClick);
 		element.addEventListener("error", onError, true);
 		// A video of the text starting pauses the bar; play doesn't bubble.
 		element.addEventListener("play", pausePlayer, true);
 		return () => {
-			clearTimeout(opening);
-			element.removeEventListener("pointerdown", onPointerDown);
-			removeEventListener("touchstart", onTouchStart, { capture: true });
 			element.removeEventListener("click", onClick);
 			element.removeEventListener("error", onError, true);
 			element.removeEventListener("play", pausePlayer, true);

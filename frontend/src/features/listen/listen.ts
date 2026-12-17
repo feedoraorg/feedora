@@ -2,7 +2,6 @@ import { useSyncExternalStore } from "react";
 import { t } from "../../lib/i18n";
 import { onListenStop, pauseVideos } from "../player/player";
 import { onRate, readRate } from "../player/position";
-import { DOUBLE_TAP_GAP } from "../reader/step";
 import { follow, onScreen } from "./follow";
 import { type Paragraph, paragraphs } from "./paragraphs";
 import { voiceFor } from "./voices";
@@ -202,9 +201,10 @@ function paragraphOf(node: Element): number {
 }
 
 // A click or tap on a paragraph of the text reads from it, playing if
-// paused; after the double-tap gap, so that the reader's double-tap and a
-// double-click, whose second press cancels it, don't jump. A press while
-// text is selected only clears the selection: by the click, it's gone.
+// paused; after DOUBLE_CLICK_GAP, so that a double-click, whose second press
+// cancels it, doesn't jump. A press while text is selected only clears the
+// selection: by the click, it's gone.
+const DOUBLE_CLICK_GAP = 300;
 let selected = false;
 document.addEventListener("pointerdown", () => {
 	clearTimeout(tapped);
@@ -218,7 +218,7 @@ document.addEventListener("click", (event) => {
 	const index = paragraphOf(target);
 	if (index < 0) return;
 	clearTimeout(tapped);
-	tapped = setTimeout(() => speak(index, 0, "always"), DOUBLE_TAP_GAP);
+	tapped = setTimeout(() => speak(index, 0, "always"), DOUBLE_CLICK_GAP);
 });
 
 // A new rate, from the bar, reads the current part again at it, unless

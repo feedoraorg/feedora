@@ -17,7 +17,6 @@ import { Button } from "../../ui/Button";
 import { Toolbar } from "../../ui/Toolbar";
 import { follow } from "../listen/follow";
 import { copyText } from "../reader/clipboard";
-import { DOUBLE_TAP_GAP } from "../reader/step";
 import { anchorOf, findAnchor } from "./anchor";
 import {
 	type BodyText,
@@ -31,6 +30,10 @@ import styles from "./Highlights.module.css";
 import { changeNote, makeHighlight, removeHighlight } from "./highlights";
 import { canHighlight, onGoToHighlight, onHighlightList } from "./listing";
 import { NoteDialog } from "./NoteDialog";
+
+// How long the selection bar stays after a press on it ends: the selection
+// that the press clears may change a moment after the finger or button lifts.
+const PRESS_GRACE = 300;
 
 // The names `::highlight()` styles (Highlights.module.css is global for them).
 const PAINTED = "feedora-highlight";
@@ -194,43 +197,24 @@ export function HighlightLayer({
 		};
 	}, [element, isTranslated]);
 
-	// A tap or click on a highlight opens its bar; on a touch screen once no
-	// second tap has come, as a double-tap changes article.
+	// A tap or click on a highlight opens its bar.
 	useEffect(() => {
 		if (!anchored) return;
-		let touched = false;
-		let opening: ReturnType<typeof setTimeout> | undefined;
-		const onPointerDown = (event: PointerEvent) => {
-			touched = event.pointerType === "touch";
-		};
-		const onTouchStart = () => clearTimeout(opening);
 		const onClick = (event: MouseEvent) => {
 			const target = event.target instanceof Element ? event.target : null;
 			if (target?.closest("a, button, video, audio, iframe")) return;
 			if (!getSelection()?.isCollapsed) return;
 			const hit = highlightAt(placed.current, event.clientX, event.clientY);
-			clearTimeout(opening);
 			if (!hit) {
 				setBar((shown) => (shown?.kind === "highlight" ? null : shown));
 				return;
 			}
 			// Its bar, not Listen's jump to the paragraph (features/listen).
 			event.stopPropagation();
-			const open = () => setBar({ kind: "highlight", id: hit.highlight.id });
-			if (touched && event.detail > 0)
-				opening = setTimeout(open, DOUBLE_TAP_GAP);
-			else open();
+			setBar({ kind: "highlight", id: hit.highlight.id });
 		};
-		anchored.addEventListener("pointerdown", onPointerDown);
-		addEventListener("touchstart", onTouchStart, {
-			capture: true,
-			passive: true,
-		});
 		anchored.addEventListener("click", onClick);
 		return () => {
-			clearTimeout(opening);
-			anchored.removeEventListener("pointerdown", onPointerDown);
-			removeEventListener("touchstart", onTouchStart, { capture: true });
 			anchored.removeEventListener("click", onClick);
 		};
 	}, [anchored]);
@@ -549,7 +533,7 @@ function FloatingBar({
 			done.abort();
 			setTimeout(() => {
 				pressing.current = false;
-			}, DOUBLE_TAP_GAP);
+			}, PRESS_GRACE);
 		};
 		addEventListener("pointerup", release, { signal: done.signal });
 		addEventListener("pointercancel", release, { signal: done.signal });

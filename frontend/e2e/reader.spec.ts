@@ -1627,10 +1627,8 @@ test.describe("on the phone", () => {
 			title: string,
 			open?: () => Promise<void>,
 		) {
-			const pullLoaded = Promise.all(
-				[/\/pull-[^/]*\.js$/, /\/doubleTap-[^/]*\.js$/].map((chunk) =>
-					page.waitForResponse((response) => chunk.test(response.url())),
-				),
+			const pullLoaded = page.waitForResponse((response) =>
+				/\/pull-[^/]*\.js$/.test(response.url()),
 			);
 			await page.goto(url);
 			await open?.();
@@ -1778,123 +1776,42 @@ test.describe("on the phone", () => {
 			await expect(page).toHaveURL(/\/item\/1$/);
 		});
 
-		// A plain paragraph of the article, the 8th copy of the text's first,
-		// well down a long article.
-		const paragraph = (page: Page, nth = 7) =>
-			reader(page).getByText("Le noyau consomme moins").nth(nth);
-
-		async function toParagraph(page: Page, nth = 7) {
-			await paragraph(page, nth).evaluate((p) =>
-				p.scrollIntoView({ block: "center" }),
-			);
-			await pause(page);
-		}
-
-		test("a double-tap on the right half opens the next article, on the left the previous", async ({
-			page,
-		}) => {
+		test("a tap on an image opens it at once", async ({ page }) => {
+			// Time is paused once the article shows: a viewer that waited for a
+			// second tap would never open.
+			await page.clock.install();
 			const heading = await openSecond(page);
-			await toParagraph(page);
-			await doubleTap(page, paragraph(page), { x: 0.75, y: 0.5 });
-			await expect(heading).toHaveText("Third");
-			await expect(page).toHaveURL(/\/item\/3$/);
-			await expect(reader(page).getByRole("status")).toHaveText("Third");
-			await toParagraph(page);
-			await doubleTap(page, paragraph(page), { x: 0.25, y: 0.5 });
-			await expect(heading).toHaveText("Second");
-			// Back still closes the reader: the gesture replaced the entry.
-			await page.goBack();
-			await expect(page).toHaveURL(/\/$/);
-		});
-
-		test("a double-tap on an image changes article, a tap opens the image", async ({
-			page,
-		}) => {
-			const heading = await openSecond(page);
-			const image = () =>
-				reader(page).getByRole("button", { name: "Un graphique" }).nth(3);
-			const viewer = page.getByRole("dialog", { name: "Un graphique" });
-			await image().evaluate((button) =>
-				button.scrollIntoView({ block: "center" }),
-			);
-			await pause(page);
-			await doubleTap(page, image(), { x: 0.75, y: 0.5 });
-			await expect(heading).toHaveText("Third");
-			await page.waitForTimeout(400);
-			await expect(viewer).toBeHidden();
-
-			await image().evaluate((button) =>
-				button.scrollIntoView({ block: "center" }),
-			);
-			await pause(page);
-			await image().tap();
-			await expect(viewer).toBeVisible();
-			await expect(heading).toHaveText("Third");
-		});
-
-		test("a double-tap on an image toward no article doesn't open it", async ({
-			page,
-		}) => {
-			await serveItems(page, [item(1, { title: "Only", ...LONG })]);
-			await openArticle(page, "/item/1", "Only");
 			const image = reader(page)
 				.getByRole("button", { name: "Un graphique" })
-				.first();
+				.nth(3);
 			await image.evaluate((button) =>
 				button.scrollIntoView({ block: "center" }),
 			);
-			await pause(page);
-			await doubleTap(page, image, { x: 0.75, y: 0.5 });
-			await expect(page.getByText("No next article")).toBeVisible();
-			await page.waitForTimeout(400);
+			await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+			await image.tap();
+			await page.clock.runFor(100);
 			await expect(
 				page.getByRole("dialog", { name: "Un graphique" }),
-			).toBeHidden();
+			).toBeVisible();
+			await expect(heading).toHaveText("Second");
 		});
 
-		test("a double-tap on code or a link, a slow one or one that stops a scroll doesn't", async ({
+		test("a double-tap on the text changes nothing, and the browser may zoom", async ({
 			page,
 		}) => {
 			const heading = await openSecond(page);
-			const code = reader(page).locator("pre").nth(3);
-			await code.evaluate((pre) => pre.scrollIntoView({ block: "center" }));
-			await pause(page);
-			await doubleTap(page, code, { x: 0.75, y: 0.5 });
-			// A link opens at the first tap, as always; the second one is a tap.
-			const link = reader(page)
-				.getByRole("link", { name: "La note de version" })
-				.nth(3);
-			await link.evaluate((a) => a.scrollIntoView({ block: "center" }));
-			await pause(page);
-			const opened = page.waitForEvent("popup");
-			await doubleTap(page, link);
-			await (await opened).close();
-			await doubleTap(page, paragraph(page, 4), { x: 0.75, y: 0.5 }, 500);
-			// Right after scrolling, as a tap that stops a fling.
-			await reader(page).evaluate((pane) => pane.scrollBy(0, 300));
-			await doubleTap(page, paragraph(page, 5), { x: 0.75, y: 0.5 });
-			await page.waitForTimeout(300);
+			const paragraph = reader(page)
+				.getByText("Le noyau consomme moins")
+				.nth(7);
+			await paragraph.evaluate((p) => p.scrollIntoView({ block: "center" }));
+			await doubleTap(page, paragraph, { x: 0.75, y: 0.5 });
+			await page.waitForTimeout(400);
 			await expect(heading).toHaveText("Second");
-			// The browser doesn't zoom on a double-tap, so it can change article.
 			expect(
 				await reader(page)
 					.locator("article")
 					.evaluate((article) => getComputedStyle(article).touchAction),
-			).toBe("manipulation");
-		});
-
-		test("a double-tap toward no article says so", async ({ page }) => {
-			await serveItems(page, [item(1, { title: "Only", ...LONG })]);
-			const heading = await openArticle(page, "/item/1", "Only");
-			await pause(page);
-			await doubleTap(page, paragraph(page, 0), { x: 0.25, y: 0.5 });
-			await expect(page.getByText("No previous article")).toBeVisible();
-			// The second tap selects no word.
-			expect(
-				await page.evaluate(() => document.getSelection()?.isCollapsed ?? true),
-			).toBe(true);
-			await expect(page.getByText("No previous article")).toBeHidden();
-			await expect(heading).toHaveText("Only");
+			).toBe("auto");
 		});
 	});
 
