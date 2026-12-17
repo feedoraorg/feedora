@@ -61,14 +61,17 @@ export function CardHeader({
 export function CardTitle({
 	as: Tag = "span",
 	id,
+	tabIndex,
 	children,
 }: {
 	as?: "span" | "h2" | "h3";
 	id?: string;
+	/** -1 for a title the focus is moved to, when the control it had goes. */
+	tabIndex?: -1;
 	children: ReactNode;
 }) {
 	return (
-		<Tag id={id} className={styles.title}>
+		<Tag id={id} tabIndex={tabIndex} className={styles.title}>
 			{children}
 		</Tag>
 	);

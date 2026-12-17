@@ -1,13 +1,19 @@
-import { useEffect, useId, useMemo, useState } from "react";
+import {
+	useEffect,
+	useId,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { useLocale } from "react-aria-components";
 import type { Digest, DigestTheme, ItemRow } from "../../lib/apiTypes";
 import { plural, t } from "../../lib/i18n";
 import { articleTime, timeAgo } from "../../lib/time";
 import { Card, CardHeader, CardTitle } from "../../ui/Card";
 import { IconButton } from "../../ui/IconButton";
-import { EllipsisIcon, SparklesIcon, TagIcon } from "../../ui/icons/icons";
+import { CheckCheckIcon, SparklesIcon, TagIcon } from "../../ui/icons/icons";
 import { Link } from "../../ui/Link";
-import { Menu, MenuItem, MenuTrigger } from "../../ui/Menu";
 import list from "../list/ItemList.module.css";
 import { RenderedMarkdown } from "../reader/RenderedMarkdown";
 import { loadMarkdown, markdownModule } from "../reader/reader";
@@ -25,8 +31,8 @@ import {
 
 /** A digest's text (product §8): one AI card, its header (AI digest), its
     opening with the app's `note` under it (the date, the count, the model)
-    and its `audio`; then each theme's card, its name and ⋯ (Mark this
-    theme read: `onMarkTheme`), then Other stories', or one
+    and its `audio`; then each theme's card, its name and, while one of its
+    stories is unread, Mark as read (`onMarkTheme`), then Other stories', or one
     card of stories without themes. Each story is a row whose footer the app
     writes, its source and time and a link to read the article; the
     headlines only follow. `listen` names the text for Listen. */
@@ -115,6 +121,10 @@ export function DigestText({
 						key={group.theme?.number ?? "other"}
 						theme={group.theme}
 						count={group.parts.length + group.headlines.length}
+						isUnread={
+							group.theme?.items.some((id) => rows.get(id)?.read === false) ??
+							false
+						}
 						onMarkTheme={onMarkTheme}
 					>
 						<Stories
@@ -133,27 +143,36 @@ export function DigestText({
 type Rows = ReadonlyMap<number, ItemRow>;
 type Markdown = (text: string) => React.ReactNode;
 
-/** A theme's card: its name and count over its stories, with its ⋯;
-    Other stories' without. */
+/** A theme's card: its name and count over its stories, with Mark as read
+    while one of them is unread; Other stories' without. Once the button
+    pressed goes, the focus goes to the theme's name. */
 function ThemeSection({
 	theme,
 	count,
+	isUnread,
 	onMarkTheme,
 	children,
 }: {
 	theme: DigestTheme | null;
 	count: number;
+	isUnread: boolean;
 	onMarkTheme?: (theme: DigestTheme) => void;
 	children: React.ReactNode;
 }) {
 	const title = useId();
 	const name = theme?.name ?? t("digests.otherStories");
+	const pressed = useRef(false);
+	useLayoutEffect(() => {
+		if (isUnread || !pressed.current) return;
+		pressed.current = false;
+		document.getElementById(title)?.focus();
+	}, [isUnread, title]);
 	return (
 		<Card as="section" aria-labelledby={title} className={styles.stories}>
 			<CardHeader
 				icon={<TagIcon />}
 				title={
-					<CardTitle as="h2" id={title}>
+					<CardTitle as="h2" id={title} tabIndex={-1}>
 						<span dir="auto">{name}</span>
 					</CardTitle>
 				}
@@ -162,16 +181,17 @@ function ThemeSection({
 				}
 				actions={
 					theme &&
-					onMarkTheme && (
-						<MenuTrigger>
-							<IconButton
-								label={t("digests.themeMore", { name })}
-								icon={<EllipsisIcon />}
-							/>
-							<Menu onAction={() => onMarkTheme(theme)}>
-								<MenuItem id="read">{t("digests.markThemeRead")}</MenuItem>
-							</Menu>
-						</MenuTrigger>
+					onMarkTheme &&
+					isUnread && (
+						<IconButton
+							label={t("digests.markThemeRead", { name })}
+							tooltip={t("reader.markRead")}
+							icon={<CheckCheckIcon />}
+							onPress={() => {
+								pressed.current = true;
+								onMarkTheme(theme);
+							}}
+						/>
 					)
 				}
 			/>

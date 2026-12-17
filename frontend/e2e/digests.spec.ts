@@ -866,6 +866,9 @@ test("a themed digest shows each theme's stories under its name, then the rest",
 		(url) => url.pathname === "/api/digests/5/mark-read",
 		(route) => {
 			marked.push(new URL(route.request().url()).search);
+			themed.stories = themed.stories.map((row) =>
+				row.id === 13 ? { ...row, read: true } : row,
+			);
 			return route.fulfill({ json: { ids: [13] } });
 		},
 	);
@@ -905,12 +908,26 @@ test("a themed digest shows each theme's stories under its name, then the rest",
 	).toBeVisible();
 	await expectAccessibleInBothSchemes(page);
 
+	// One button marks a theme read, and goes with its unread stories; the
+	// focus goes to the theme's name. Other stories has none.
+	await expect(
+		page.getByRole("region", { name: "Other stories" }).getByRole("button"),
+	).toHaveCount(0);
+	await expect(budget.getByRole("button", { name: /^More/ })).toHaveCount(0);
 	await budget
-		.getByRole("button", { name: "More for Budget de l'État" })
+		.getByRole("button", { name: "Mark Budget de l'État as read" })
 		.click();
-	await page.getByRole("menuitem", { name: "Mark this theme as read" }).click();
 	await expect(page.getByText("Marked 1 article as read")).toBeVisible();
 	expect(marked).toEqual(["?theme=1"]);
+	await expect(budget.getByRole("button", { name: /as read$/ })).toHaveCount(0);
+	await expect(
+		budget.getByRole("heading", { name: "Budget de l'État" }),
+	).toBeFocused();
+	await expect(
+		page
+			.getByRole("region", { name: "Climat" })
+			.getByRole("button", { name: "Mark Climat as read" }),
+	).toBeVisible();
 });
 
 test("an open digest's bar is laid out as the reader's", async ({ page }) => {

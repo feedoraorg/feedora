@@ -789,13 +789,20 @@ function DigestView({
 	const more = useRef<HTMLButtonElement>(null);
 	const marked = (ids: readonly number[], read: boolean, isAll = read) => {
 		patchItems(queryClient, ids, { read });
-		// At once, so that the button can't be pressed again meanwhile.
-		if (isAll)
-			queryClient.setQueryData<Digest>(
-				digestKey(id),
-				(old) => old && { ...old, unread: 0 },
-			);
-		else void queryClient.invalidateQueries({ queryKey: digestKey(id) });
+		// At once, so that the buttons can't be pressed again meanwhile.
+		const changed = new Set(ids);
+		queryClient.setQueryData<Digest>(
+			digestKey(id),
+			(old) =>
+				old && {
+					...old,
+					stories: old.stories.map((row) =>
+						changed.has(row.id) ? { ...row, read } : row,
+					),
+					...(isAll && { unread: 0 }),
+				},
+		);
+		if (!isAll) void queryClient.invalidateQueries({ queryKey: digestKey(id) });
 		void queryClient.invalidateQueries({ queryKey: STATUS_KEY });
 		void queryClient.invalidateQueries({ queryKey: DIGESTS_KEY });
 	};
