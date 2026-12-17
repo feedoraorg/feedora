@@ -192,6 +192,36 @@ export function ReaderPane({
 	);
 }
 
+/** Announces a translation's start and, once written and shown, its end,
+    as its notice says them: once each, as the notice changes too often to
+    be a live region. A failure's notice is an alert of its own. `lang` is
+    the original's. */
+function useAnnounceTranslation(
+	translate: ReturnType<typeof useTranslate>,
+	lang: string | null,
+	announce: (text: string) => void,
+) {
+	const { target, chosen } = translate;
+	const isWriting = translate.run?.status === "streaming";
+	const wasWriting = useRef(false);
+	useEffect(() => {
+		const was = wasWriting.current;
+		wasWriting.current = isWriting;
+		if (!target || was === isWriting) return;
+		const named = (tag: string) =>
+			languageName(tag, document.documentElement.lang);
+		if (isWriting) {
+			announce(t("translation.writing", { language: named(target.tag) }));
+		} else if (chosen === target.tag) {
+			announce(
+				lang
+					? t("translation.from", { language: named(lang) })
+					: t("translation.to", { language: named(target.tag) }),
+			);
+		}
+	}, [isWriting, target, chosen, lang, announce]);
+}
+
 /** Announces the title of an article opened by Previous or Next, once it
     has loaded. */
 function useAnnounceStep(
@@ -324,6 +354,7 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 	useReadingTime(item);
 	useArticleShortcuts(item);
 	useAnnounceStep(id, item, query.isError, announce);
+	useAnnounceTranslation(translate, query.data?.lang ?? null, announce);
 	const summarize = useSummarize(id);
 	const tab = useSummaryTab();
 	const discussionSummary = useSummarize(id, "discussion");
@@ -567,19 +598,31 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 						timeZone={timeZone}
 					/>
 				</div>
-				{item.text && (
-					<ArticleBody
-						markdown={item.text}
-						url={item.url}
-						itemId={item.id}
-						title={item.title}
+				{translate.run?.status === "streaming" &&
+				translate.target &&
+				translate.sources ? (
+					<TranslatingText
+						translate={translate}
+						sources={translate.sources}
+						tag={translate.target.tag}
+						original={original}
 						players={location.hostname}
-						lang={lang}
-						dir={dir}
-						listen={listen?.key}
-						listenTitle={listen ? `${listen.key}-title` : undefined}
-						onRender={onRender}
 					/>
+				) : (
+					item.text && (
+						<ArticleBody
+							markdown={item.text}
+							url={item.url}
+							itemId={item.id}
+							title={item.title}
+							players={location.hostname}
+							lang={lang}
+							dir={dir}
+							listen={listen?.key}
+							listenTitle={listen ? `${listen.key}-title` : undefined}
+							onRender={onRender}
+						/>
+					)
 				)}
 			</article>
 			{original.text && (
@@ -666,6 +709,65 @@ function useShownItem(
 	}, [item, run, writing, parts, target, chosen]);
 }
 
+/** The article while its translation is written, in place (product §6,
+    Translation): the runs written so far, each fading in as it comes, the
+    one being written, then the original's rest, muted, in its language. A
+    run keeps its element from its first words to its stored text, so it
+    fades in once. */
+function TranslatingText({
+	translate,
+	sources,
+	tag,
+	original,
+	players,
+}: {
+	translate: ReturnType<typeof useTranslate>;
+	sources: string[];
+	tag: string;
+	original: Item;
+	players: string;
+}) {
+	const { parts, run } = translate;
+	const writing = run?.status === "streaming" ? run.text : "";
+	// The first run's deltas start with the title, which shows above.
+	const current =
+		parts.length > 0 ? writing : writing.replace(/^# [^\n]*\n?/, "");
+	const runs = [
+		...parts.map((part) => part.text),
+		...(current.trim() ? [current] : []),
+	];
+	const rest = sources.slice(runs.length).join("\n");
+	const body = (markdown: string, lang: string | undefined, dir: Dir) => (
+		<ArticleBody
+			markdown={markdown}
+			url={original.url}
+			itemId={original.id}
+			title={original.title}
+			players={players}
+			lang={lang}
+			dir={dir}
+		/>
+	);
+	const dir = writingDirection(tag);
+	return (
+		<div className={styles.translating}>
+			{runs.map((text, index) => (
+				// biome-ignore lint/suspicious/noArrayIndexKey: a run's place is its identity.
+				<div key={index} className={styles.arriving}>
+					{body(text, tag, dir)}
+				</div>
+			))}
+			{rest && (
+				<div className={styles.pending}>
+					{body(rest, original.lang ?? undefined, "auto")}
+				</div>
+			)}
+		</div>
+	);
+}
+
+type Dir = "rtl" | "ltr" | "auto";
+
 /** The ⋯ menu's first translation item: Show original while a translation
     shows, Show translation when one is hidden, else Translate to the AI
     output language when the article is in another. */
@@ -726,7 +828,7 @@ type ArticleBodyProps = {
 	/** The app's host name, which some platforms' players need. */
 	players: string;
 	lang?: string;
-	dir: "rtl" | "ltr" | "auto";
+	dir: Dir;
 	/** Names the text for Listen (features/listen). */
 	listen?: string;
 	/** The id of the title Listen reads first. */

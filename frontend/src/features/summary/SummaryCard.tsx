@@ -7,6 +7,7 @@ import { Button, PlainButton } from "../../ui/Button";
 import { IconButton } from "../../ui/IconButton";
 import { HeadphonesIcon, RefreshIcon } from "../../ui/icons/icons";
 import { Link } from "../../ui/Link";
+import { Pulse } from "../../ui/Pulse";
 import { useStoredChoice } from "../list/filter";
 import { type ListenTarget, listenTo } from "../listen/start";
 import { closePlayer, usePlaying } from "../player/player";
@@ -260,8 +261,9 @@ function Part({
 	);
 }
 
-// How long a model may take to start writing before the card says it's slow.
-const SLOW_MS = 20_000;
+// How long a model may take to start writing before the card says it's slow,
+// and a translation's line.
+export const SLOW_MS = 20_000;
 
 /** While a summary is written and none of it shows yet: a line that says so,
     from the press on, with a pulse, and that the model is slow when no text
@@ -288,7 +290,7 @@ function Progress({
 	}, [hasText, isFetching]);
 	return (
 		<>
-			<span className={styles.pulse} aria-hidden="true" />
+			<Pulse />
 			{sentences(
 				isFetching
 					? t("discussion.fetching")

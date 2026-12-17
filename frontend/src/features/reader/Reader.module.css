@@ -1020,3 +1020,33 @@
 		margin-block-start: var(--space-1);
 	}
 }
+
+/* A translation being written (product §6, Translation): each run fades in
+   as it comes, and the original's rest waits, muted. */
+.translating {
+	margin-block-start: var(--space-6);
+
+	& .body {
+		margin-block-start: 0;
+	}
+}
+
+.arriving {
+	animation: arrive var(--duration-fast) var(--ease-out);
+}
+
+@keyframes arrive {
+	from {
+		opacity: 0.4;
+	}
+}
+
+.pending {
+	color: var(--color-text-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.arriving {
+		animation: none;
+	}
+}

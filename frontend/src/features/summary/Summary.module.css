@@ -125,28 +125,6 @@
 	}
 }
 
-.pulse {
-	flex: none;
-	inline-size: 8px;
-	block-size: 8px;
-	border-radius: 50%;
-	background: var(--color-accent);
-	animation: pulse 1.2s ease-in-out infinite;
-}
-
-@keyframes pulse {
-	50% {
-		opacity: 0.3;
-		scale: 0.7;
-	}
-}
-
-@media (prefers-reduced-motion: reduce) {
-	.pulse {
-		animation: none;
-	}
-}
-
 /* A big discussion's question, and its two answers, above any earlier
    summary. */
 .asking {

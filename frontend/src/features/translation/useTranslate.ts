@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { api } from "../../lib/api";
 import type {
 	ArticleTranslation,
 	DeviceTranslation,
@@ -33,7 +34,9 @@ export type Target = { language: OutputLanguage | null; tag: string };
     With Translate on this device, the browser's own translator goes first
     (`device`: its step) and the server checks and stores what it wrote;
     the provider translates when it can't. `run` streams meanwhile, so the
-    reader shows the runs as they come. `lang` is the article's language. */
+    reader shows the runs as they come, and `sources` holds each run of the
+    original, once asked, so that the ones not written yet still show.
+    `lang` is the article's language. */
 export function useTranslate(id: number, lang: string | null) {
 	const queryClient = useQueryClient();
 	const stream = useChatStream();
@@ -42,6 +45,7 @@ export function useTranslate(id: number, lang: string | null) {
 	const [asking, setAsking] = useState<SummarySize | null>(null);
 	const [chosen, setChosen] = useState<string | null | undefined>();
 	const [device, setDevice] = useState<DeviceStep | null>(null);
+	const [sources, setSources] = useState<string[] | null>(null);
 	// The server is checking what the device wrote, and has the provider
 	// write the runs it couldn't, in place.
 	const [isChecking, setChecking] = useState(false);
@@ -57,6 +61,15 @@ export function useTranslate(id: number, lang: string | null) {
 			setTarget(next);
 			setAsking(null);
 			setParts([]);
+			setSources(null);
+			const runs = api("get", "/api/items/{item_id}/translation/runs", {
+				path: { item_id: id },
+			});
+			// Without them the reader shows what is written so far, as before.
+			runs.then(
+				(given) => setSources(given.runs.map((each) => each.text)),
+				() => {},
+			);
 			const send = (made: DeviceTranslation | null) => {
 				setChecking(made !== null);
 				startStream(`/api/items/${id}/translation`, {
@@ -86,6 +99,7 @@ export function useTranslate(id: number, lang: string | null) {
 					},
 					onEnd: () => {
 						setParts([]);
+						setSources(null);
 						setChecking(false);
 					},
 				});
@@ -112,6 +126,7 @@ export function useTranslate(id: number, lang: string | null) {
 						signal: controller.signal,
 						onStep: live(setDevice),
 						onPart: live((part) => setParts((shown) => withPart(shown, part))),
+						asked: runs,
 					}),
 				)
 				.then(
@@ -138,6 +153,7 @@ export function useTranslate(id: number, lang: string | null) {
 		onDevice.current = null;
 		setDevice(null);
 		setParts([]);
+		setSources(null);
 	}, []);
 	// Choosing what to show ends a failure's message.
 	const choose = useCallback(
@@ -159,6 +175,7 @@ export function useTranslate(id: number, lang: string | null) {
 		device,
 		stopDevice,
 		parts,
+		sources,
 		target,
 		asking,
 		chosen,

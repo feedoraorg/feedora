@@ -136,6 +136,26 @@ test("each translated run is translated line by line, kept runs not", async () =
 	expect(fake.destroyed).toHaveBeenCalled();
 });
 
+test("the runs already asked are used, not asked again", async () => {
+	const fetch = serve();
+	const made = translateOnDevice({
+		id: 7,
+		lang: "de",
+		target: "fr",
+		signal: new AbortController().signal,
+		onStep: () => {},
+		onPart: () => {},
+		browser: browser() as never,
+		asked: Promise.resolve(RUNS),
+	});
+	expect((await made)?.runs).toEqual([
+		"fr:Erster Absatz.\n\nfr:Zweiter Absatz.",
+		null,
+		"fr:Ende.",
+	]);
+	expect(fetch).not.toHaveBeenCalled();
+});
+
 test("a pair not downloaded yet shows its download's progress", async () => {
 	serve();
 	const { made, steps } = translating(

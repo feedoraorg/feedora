@@ -1,5 +1,5 @@
 import { api } from "../../lib/api";
-import type { DeviceTranslation } from "../../lib/apiTypes";
+import type { DeviceTranslation, TranslationRuns } from "../../lib/apiTypes";
 import type { Part } from "./translation";
 
 /** The browser's built-in translator and language detector (the Translator
@@ -93,8 +93,9 @@ export function translatorTag(tag: string): string {
     takes as `device`; null when the browser can't (no translator, an
     unknown language, a pair or device it doesn't support, any failure), so
     the provider translates instead. Must start within a press: a model the
-    browser hasn't downloaded yet downloads only then (`onStep`). An abort
-    through `signal` rejects. */
+    browser hasn't downloaded yet downloads only then (`onStep`). `asked`, when
+    given, is the article's runs already asked for. An abort through `signal`
+    rejects. */
 export async function translateOnDevice({
 	id,
 	lang,
@@ -102,6 +103,7 @@ export async function translateOnDevice({
 	signal,
 	onStep,
 	onPart,
+	asked,
 	browser = self as unknown as Browser,
 }: {
 	id: number;
@@ -110,6 +112,7 @@ export async function translateOnDevice({
 	signal: AbortSignal;
 	onStep: (step: DeviceStep) => void;
 	onPart: (part: Part) => void;
+	asked?: Promise<TranslationRuns>;
 	browser?: Browser;
 }): Promise<DeviceTranslation | null> {
 	const translators = browser.Translator;
@@ -123,10 +126,11 @@ export async function translateOnDevice({
 			? await created(translators, known, target, signal, onStep)
 			: undefined;
 		if (known && !translator) return null;
-		const given = await api("get", "/api/items/{item_id}/translation/runs", {
-			path: { item_id: id },
-			signal,
-		});
+		const given = await (asked ??
+			api("get", "/api/items/{item_id}/translation/runs", {
+				path: { item_id: id },
+				signal,
+			}));
 		if (!known) {
 			const text = given.runs
 				.filter((run) => run.translated)

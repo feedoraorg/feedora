@@ -107,6 +107,11 @@ async function serve(page: Page, item: Item, ...answers: string[]) {
 	return bodies;
 }
 
+/** The reader's status line, which screen readers announce. */
+function status(page: Page) {
+	return page.locator('[data-pane="reader"] > [role="status"]');
+}
+
 function reader(page: Page) {
 	return page.getByRole("region", { name: "Article", exact: true });
 }
@@ -131,7 +136,9 @@ test("Translate replaces the article with its translation, and Show original bri
 	await expect(article.getByText("Un nouveau pilote arrive.")).toBeVisible();
 	await expect(article.getByText("sleep()")).toBeVisible();
 	await expect(article.getByText(/weniger Energie/)).toHaveCount(0);
-	await expect(article.getByText(/Translated from German/)).toBeVisible();
+	await expect(
+		article.getByRole("article").getByText(/Translated from German/),
+	).toBeVisible();
 	// The AI output language: the server takes it when none is named.
 	expect(bodies).toEqual([{}]);
 	await expectAccessibleInBothSchemes(page, { screenshot: "translated" });
@@ -348,17 +355,43 @@ test("a translation without a Text generation model links to the settings, with 
 	await expect(alert.getByRole("button", { name: "Retry" })).toHaveCount(0);
 });
 
+/** The original's runs, as the server splits the text. */
+const RUNS = {
+	title: ITEM.title,
+	text_hash: "abc",
+	runs: [
+		{
+			text: "Der Kernel verbraucht im Ruhezustand weniger Energie.",
+			translated: true,
+		},
+		{ text: "\n```\nsleep()\n```\n", translated: false },
+		{ text: "Ein neuer Treiber kommt hinzu.", translated: true },
+	],
+};
+
+async function serveRuns(page: Page) {
+	await page.route(`/api/items/${ITEM.id}/translation/runs`, (route) =>
+		route.fulfill({ json: RUNS }),
+	);
+}
+
 /** A built-in translator that writes "fr:" before each text, whose model
-    downloads until `window.finishDownload()` is called. */
-async function fakeTranslator(page: Page) {
-	await page.addInitScript(() => {
+    downloads until `window.finishDownload()` is called; a text with `held`
+    in it waits for `window.release()`. */
+async function fakeTranslator(page: Page, held?: string) {
+	await page.addInitScript((held) => {
 		localStorage.setItem("feedora.translateOnDevice", "1");
 		let finish = () => {};
 		const downloaded = new Promise<void>((resolve) => {
 			finish = resolve;
 		});
+		let release = () => {};
+		const released = new Promise<void>((resolve) => {
+			release = resolve;
+		});
 		Object.assign(window, {
 			finishDownload: () => finish(),
+			release: () => release(),
 			Translator: {
 				availability: async () => "downloadable",
 				create: async ({
@@ -383,35 +416,24 @@ async function fakeTranslator(page: Page) {
 					return {
 						inputQuota: 10_000,
 						measureInputUsage: async (text: string) => text.length,
-						translate: async (text: string) => `fr:${text}`,
+						translate: async (text: string) => {
+							if (held && text.includes(held)) await released;
+							return `fr:${text}`;
+						},
 						destroy: () => {},
 					};
 				},
 			},
 		});
-	});
+	}, held);
 }
 
 test("Translate on this device downloads the pair, then the server stores what the device wrote", async ({
 	page,
 }) => {
 	await fakeTranslator(page);
-	const runs = {
-		title: ITEM.title,
-		text_hash: "abc",
-		runs: [
-			{
-				text: "Der Kernel verbraucht im Ruhezustand weniger Energie.",
-				translated: true,
-			},
-			{ text: "\n```\nsleep()\n```\n", translated: false },
-			{ text: "Ein neuer Treiber kommt hinzu.", translated: true },
-		],
-	};
 	const bodies = await serve(page, ITEM, stream());
-	await page.route(`/api/items/${ITEM.id}/translation/runs`, (route) =>
-		route.fulfill({ json: runs }),
-	);
+	await serveRuns(page);
 	await page.goto("/item/1");
 	const article = reader(page);
 	await expect(article.getByText(/weniger Energie/)).toBeVisible();
@@ -428,7 +450,9 @@ test("Translate on this device downloads the pair, then the server stores what t
 	);
 	const title = article.getByRole("heading", { level: 2 });
 	await expect(title).toHaveText(TRANSLATION.title);
-	await expect(article.getByText(/Translating to/)).toHaveCount(0);
+	await expect(
+		article.getByRole("article").getByText(/Translating to/),
+	).toHaveCount(0);
 	expect(bodies).toEqual([
 		{
 			device: {
@@ -456,4 +480,93 @@ test("Stop during the download ends the translation and sends nothing", async ({
 	await expect(article.getByText(/Downloading the/)).toHaveCount(0);
 	await expect(article.getByText(/weniger Energie/)).toBeVisible();
 	expect(bodies).toEqual([]);
+});
+
+test("while the device translates, each run takes its place and the rest waits, muted, in its language", async ({
+	page,
+}) => {
+	await page.emulateMedia({ reducedMotion: "no-preference" });
+	await fakeTranslator(page, "Treiber");
+	await serve(page, ITEM, stream());
+	await serveRuns(page);
+	await page.goto("/item/1");
+	const article = reader(page);
+	await expect(article.getByText(/weniger Energie/)).toBeVisible();
+
+	await menu(page, "Translate to French");
+	await page.evaluate(() =>
+		(window as unknown as { finishDownload: () => void }).finishDownload(),
+	);
+	const written = article.locator('[lang="fr"]', {
+		hasText: "fr:Der Kernel verbraucht im Ruhezustand weniger Energie.",
+	});
+	await expect(written).toBeVisible();
+	const rest = article.locator('[lang="de"]', {
+		hasText: "Ein neuer Treiber kommt hinzu.",
+	});
+	await expect(rest).toBeVisible();
+	const color = (locator: typeof rest) =>
+		locator.evaluate((element) => getComputedStyle(element).color);
+	expect(await color(rest)).not.toBe(await color(written));
+	// The run written fades in, unless motion is reduced.
+	const fade = () =>
+		written.evaluate(
+			(element) =>
+				getComputedStyle(element.parentElement as Element).animationName,
+		);
+	expect(await fade()).not.toBe("none");
+	await page.emulateMedia({ reducedMotion: "reduce" });
+	expect(await fade()).toBe("none");
+	await expect(
+		article.getByRole("article").getByText(/Translating to French/),
+	).toBeVisible();
+	await expect(status(page)).toHaveText("Translating to French…");
+	await expectAccessibleInBothSchemes(page, { screenshot: "translating" });
+
+	await page.evaluate(() =>
+		(window as unknown as { release: () => void }).release(),
+	);
+	await expect(
+		article.getByRole("article").getByText(/Translated from German/),
+	).toBeVisible();
+	await expect(status(page)).toHaveText("Translated from German");
+	await expect(article.getByText(/Ein neuer Treiber/)).toHaveCount(0);
+});
+
+test("while the model translates, a pulse shows, and a line says when it is slow", async ({
+	page,
+}) => {
+	await page.clock.install();
+	let answer = () => {};
+	const after = new Promise<void>((resolve) => {
+		answer = resolve;
+	});
+	await serve(page, ITEM);
+	await page.route(`/api/items/${ITEM.id}/translation`, async (route) => {
+		await after;
+		await route.fulfill({ contentType: "text/event-stream", body: stream() });
+	});
+	await serveRuns(page);
+	await page.goto("/item/1");
+	const article = reader(page);
+	await expect(article.getByText(/weniger Energie/)).toBeVisible();
+
+	await menu(page, "Translate to French");
+	const notice = article
+		.getByRole("article")
+		.getByText(/Translating to French/);
+	await expect(notice).toHaveText("Translating to French…");
+	await expect(article.locator("[data-pulse]")).toBeVisible();
+	await expect(status(page)).toHaveText("Translating to French…");
+	// Nothing written yet: the original stays, muted.
+	await expect(article.getByText(/weniger Energie/)).toBeVisible();
+	await page.clock.fastForward(21_000);
+	await expect(notice).toHaveText(
+		"Translating to French… The model is taking a while to answer.",
+	);
+	answer();
+	await expect(
+		article.getByRole("article").getByText(/Translated from German/),
+	).toBeVisible();
+	await expect(article.locator("[data-pulse]")).toHaveCount(0);
 });
