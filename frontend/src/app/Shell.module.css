@@ -143,10 +143,11 @@
 }
 
 /* One pane, below the room for both (and on a phone): the list or the open
-   item, one at a time; the rows capped at a readable width from the start,
-   as beside a reader. With an item open, the list stays laid out at its
-   width, out of sight and reach, so that Back finds it scrolled where it
-   was. While the reader closes there is nothing to slide: it goes at once. */
+   item, one at a time. With nothing open the list fills the area, its bar
+   and rows edge to edge, as a page's bar; each list keeps the text that
+   runs on for lines in its rows to --measure. With an item open, the list
+   stays laid out at its width, out of sight and reach, so that Back finds
+   it scrolled where it was. While the reader closes there is nothing to slide: it goes at once. */
 .reader {
 	/* Pulling past its top changes article (pull.ts), never reloads. */
 	overscroll-behavior-y: contain;
@@ -157,10 +158,6 @@
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
 	min-block-size: 0;
-}
-
-.panes > .list {
-	padding-inline-end: max(0px, 100% - 64rem);
 }
 
 .panes:is([data-reader="closed"], [data-reader="closing"]) > .reader {
@@ -195,9 +192,7 @@
 	}
 
 	.panes > .list {
-		padding-inline-end: 0;
 		border-inline-end: 1px solid var(--color-border);
-		transition: padding-inline-end var(--duration-slide) ease-out;
 	}
 
 	.panes:is([data-reader="open"], [data-reader="opening"]) > .list {
@@ -228,7 +223,6 @@
 		grid-template-columns: minmax(var(--list-min), 1fr) minmax(0, 0fr);
 
 		& > .list {
-			padding-inline-end: max(0px, 100% - 64rem);
 			border-inline-end: none;
 		}
 	}

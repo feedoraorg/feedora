@@ -156,8 +156,9 @@ test("Trending is a list: its rows as wide as a list's, and j, k and o", async (
 	await page.goto("/trending");
 	const rows = page.getByRole("region", { name: "Trending" }).getByRole("link");
 	await expect(rows).toHaveCount(2);
-	// Capped at 64rem, as a list with nothing open.
-	expect((await rows.first().boundingBox())?.width).toBe(1024);
+	// The whole content area beside the 240 px sidebar, as a list with
+	// nothing open.
+	expect((await rows.first().boundingBox())?.width).toBe(1360);
 	await page.keyboard.press("j");
 	await expect(rows.first()).toBeFocused();
 	await page.keyboard.press("j");

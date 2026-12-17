@@ -55,6 +55,13 @@
 	gap: var(--space-1);
 }
 
+/* A list fills its area: what runs on for lines keeps to a readable length. */
+.rowQuote,
+.rowNote,
+.rowTitle {
+	max-inline-size: var(--measure);
+}
+
 .rowQuote {
 	display: -webkit-box;
 	border-inline-start: 3px solid var(--color-highlight);
@@ -81,6 +88,11 @@
 /* The Highlights view. */
 .search {
 	padding: var(--space-3) var(--space-4) var(--space-2);
+
+	/* As wide as a search box needs; a list fills its area. */
+	& > * {
+		max-inline-size: 32rem;
+	}
 }
 
 .empty {
