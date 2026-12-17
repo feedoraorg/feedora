@@ -327,7 +327,7 @@ test("Listen and an audio digest replace each other", async ({ page }) => {
 	const player = page.getByRole("region", { name: "Player" });
 	await page
 		.getByRole("region", { name: "Audio digest" })
-		.getByRole("button", { name: "Play", exact: true })
+		.getByRole("button", { name: /^Play / })
 		.click();
 	await expect(player.getByRole("slider", { name: "Position" })).toBeVisible();
 
@@ -337,7 +337,7 @@ test("Listen and an audio digest replace each other", async ({ page }) => {
 
 	await page
 		.getByRole("region", { name: "Audio digest" })
-		.getByRole("button", { name: "Play", exact: true })
+		.getByRole("button", { name: /^Play / })
 		.click();
 	await expect(player.getByRole("slider", { name: "Position" })).toBeVisible();
 	expect(await page.evaluate(() => window.speaking)).toBe(false);

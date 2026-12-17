@@ -5,8 +5,13 @@ import { ApiError, api, problemMessage } from "../../lib/api";
 import type { Digest, Episode } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
 import { Button } from "../../ui/Button";
-import { Disclosure } from "../../ui/Disclosure";
-import { HeadphonesIcon } from "../../ui/icons/icons";
+import { Fold, FoldPanel } from "../../ui/Disclosure";
+import { IconButton } from "../../ui/IconButton";
+import {
+	ChevronDownIcon,
+	ChevronUpIcon,
+	HeadphonesIcon,
+} from "../../ui/icons/icons";
 import { ProgressBar } from "../../ui/ProgressBar";
 import { showToast } from "../../ui/toasts";
 import { formatUsd } from "../ai/usage";
@@ -18,52 +23,34 @@ import { isWatched, minutesLabel, useAudioEstimate, watchAudio } from "./audio";
 import styles from "./Digests.module.css";
 import { digestKey, scopeLabel } from "./digests";
 
-/** A text digest's audio (product §8), a row of its AI card: its one
-    episode, or Play all and Create all over a themed digest's episodes,
-    each with its name, folded under Episodes (N) so that the digest's text
-    starts on the first screen. Its first buttons share the row's heading.
-    They unfold while one is made or waits its turn, to show its progress. */
+/** A text digest's audio (product §8), a row of its AI card: its heading
+    with Play all (several episodes), then one row per episode, then Create
+    all while one isn't made. */
 export function DigestAudio({ digest }: { digest: Digest }) {
 	const { id, episodes } = digest;
-	const [first] = episodes;
-	const busy = episodes.some(
-		(episode) => episode.status === "making" || episode.status === "queued",
-	);
-	const [isOpen, setOpen] = useState(busy);
-	useEffect(() => {
-		if (busy) setOpen(true);
-	}, [busy]);
-	if (!first) return null;
+	if (!episodes.length) return null;
 	const several = episodes.length > 1;
+	const queue = made(digest);
 	return (
 		<section className={styles.audio} aria-labelledby={`audio-${id}`}>
-			<h3 id={`audio-${id}`} className={styles.audioTitle}>
-				<HeadphonesIcon />
-				{t("digests.audio.label")}
-			</h3>
-			{several ? (
-				<>
-					<AllEpisodes digest={digest} />
-					<Disclosure
-						title={t("digests.audio.episodes", { count: episodes.length })}
-						isOpen={isOpen}
-						onOpenChange={setOpen}
-					>
-						<ol className={styles.episodes}>
-							{episodes.map((episode) => (
-								<li key={episode.number} className={styles.episode}>
-									<h5 className={styles.episodeName}>
-										{episodeName(digest, episode)}
-									</h5>
-									<EpisodeAudio digest={digest} audio={episode} />
-								</li>
-							))}
-						</ol>
-					</Disclosure>
-				</>
-			) : (
-				<EpisodeAudio digest={digest} audio={first} />
-			)}
+			<div className={styles.audioHead}>
+				<h3 id={`audio-${id}`} className={styles.audioTitle}>
+					<HeadphonesIcon />
+					{t("digests.audio.label")}
+				</h3>
+				{several && queue.length > 0 && (
+					<Button onPress={() => playFrom(digest, 0)}>
+						<PlayIcon />
+						{t("digests.audio.playAll")}
+					</Button>
+				)}
+			</div>
+			<ol className={styles.episodes}>
+				{episodes.map((episode) => (
+					<EpisodeRow key={episode.number} digest={digest} audio={episode} />
+				))}
+				{several && <CreateAll digest={digest} />}
+			</ol>
 		</section>
 	);
 }
@@ -106,14 +93,13 @@ function playFrom(digest: Digest, number: number) {
 	});
 }
 
-/** Play all and Create all, with the total length and cost of the
-    episodes not made yet. */
-function AllEpisodes({ digest }: { digest: Digest }) {
+/** Create all, the last row while an episode isn't made, with their total
+    length and cost. */
+function CreateAll({ digest }: { digest: Digest }) {
 	const queryClient = useQueryClient();
 	const { locale } = useLocale();
 	const { id } = digest;
 	const estimateId = useId();
-	const queue = made(digest);
 	const offered = digest.episodes.some(
 		(episode) =>
 			episode.status === null ||
@@ -161,43 +147,40 @@ function AllEpisodes({ digest }: { digest: Digest }) {
 					cost: formatUsd(found.cost, locale),
 				})
 			: t("digests.audio.estimate", { length: minutesLabel(found.seconds) });
-	if (!queue.length && !offered) return null;
+	if (!offered || estimate.isError) return null;
 	return (
-		<div className={styles.ready}>
-			{queue.length > 0 && (
-				<Button onPress={() => playFrom(digest, 0)}>
-					<PlayIcon />
-					{t("digests.audio.playAll")}
-				</Button>
-			)}
-			{offered && !estimate.isError && (
-				<>
-					<Button
-						isDisabled={!label || startAll.isPending}
-						onPress={() => startAll.mutate()}
-						aria-describedby={label ? estimateId : undefined}
-					>
-						{t("digests.audio.createAll")}
-					</Button>
+		<li className={styles.episode}>
+			<div className={styles.episodeRow}>
+				<span className={styles.lead} />
+				<span className={styles.episodeText}>
 					{label && (
-						<span id={estimateId} className={styles.muted}>
+						<span id={estimateId} className={styles.episodeMeta}>
 							{label}
 						</span>
 					)}
-				</>
-			)}
-		</div>
+				</span>
+				<Button
+					isDisabled={!label || startAll.isPending}
+					onPress={() => startAll.mutate()}
+					aria-describedby={label ? estimateId : undefined}
+				>
+					{t("digests.audio.createAll")}
+				</Button>
+			</div>
+		</li>
 	);
 }
 
-function EpisodeAudio({ digest, audio }: { digest: Digest; audio: Episode }) {
+/** One episode's row: Play, its name and length, and its transcript's
+    chevron; or its estimate, progress or problem under its name, with
+    Create or Cancel at the row's end. The transcript unfolds under it. */
+function EpisodeRow({ digest, audio }: { digest: Digest; audio: Episode }) {
 	const queryClient = useQueryClient();
 	const { locale } = useLocale();
 	const { id } = digest;
 	const { number } = audio;
 	const making = audio.status === "making";
 	const queued = audio.status === "queued";
-	const several = digest.episodes.length > 1;
 	const pruned = audio.status === "ready" && !audio.file;
 	const offered = !making && !queued && (audio.status !== "ready" || pruned);
 	const estimate = useAudioEstimate(id, number, offered);
@@ -208,8 +191,8 @@ function EpisodeAudio({ digest, audio }: { digest: Digest; audio: Episode }) {
 
 	// The pressed Create or Cancel goes away: the focus moves to the other
 	// once it shows and can be pressed.
-	const cancelBox = useRef<HTMLDivElement>(null);
-	const createBox = useRef<HTMLDivElement>(null);
+	const cancelBox = useRef<HTMLSpanElement>(null);
+	const createBox = useRef<HTMLSpanElement>(null);
 	const estimateId = useId();
 	const [refocus, setRefocus] = useState<"cancel" | "create" | null>(null);
 	useEffect(() => {
@@ -290,97 +273,116 @@ function EpisodeAudio({ digest, audio }: { digest: Digest; audio: Episode }) {
 				})
 			: t("digests.audio.estimate", { length });
 
-	return (
-		<>
-			{queued && (
-				<div className={styles.ready} ref={cancelBox}>
-					<span className={styles.muted}>{t("digests.audio.queued")}</span>
-					<Button isDisabled={cancel.isPending} onPress={() => cancel.mutate()}>
-						{t("digests.audio.cancel")}
-					</Button>
-				</div>
-			)}
-			{making && (
-				<div className={styles.making} ref={cancelBox}>
-					<ProgressBar
-						label={t("digests.audio.making")}
-						value={audio.progress ?? 0}
-					/>
-					<Button isDisabled={cancel.isPending} onPress={() => cancel.mutate()}>
-						{t("digests.audio.cancel")}
-					</Button>
-				</div>
-			)}
-			{audio.status === "ready" && audio.file && (
-				<div className={styles.ready}>
-					<Button onPress={() => playFrom(digest, number)}>
-						<PlayIcon />
-						{t("digests.audio.play")}
-					</Button>
-					{audio.seconds !== null && (
-						<span className={styles.muted}>{minutesLabel(audio.seconds)}</span>
-					)}
-				</div>
-			)}
-			{pruned && <p className={styles.muted}>{t("digests.audio.pruned")}</p>}
-			{audio.status === "cancelled" && (
-				<p className={styles.muted} role="status">
-					{t("digests.audio.cancelled")}
-				</p>
-			)}
-			{audio.error && (
-				<p className={styles.failed}>
-					{problemMessage(
-						audio.error.code,
-						audio.error.detail,
-						audio.error.said,
-					)}
-					<SetupLinks code={audio.error.code} />
-				</p>
-			)}
-			{offered &&
-				(estimate.isError ? (
-					// The same setup problem as the failure above says nothing new.
-					!sameProblem && (
-						<p className={styles.failed}>
-							{estimate.error.message}
-							{estimate.error instanceof ApiError && (
-								<SetupLinks code={estimate.error.code} />
-							)}
-						</p>
-					)
-				) : (
-					<div className={styles.ready} ref={createBox}>
-						<Button
-							isDisabled={!estimateLabel || start.isPending}
-							onPress={() => start.mutate()}
-							aria-describedby={estimateLabel ? estimateId : undefined}
-						>
-							{t(
-								again
-									? "digests.audio.recreate"
-									: several
-										? "digests.audio.createEpisode"
-										: "digests.audio.create",
-							)}
-						</Button>
-						{estimateLabel && (
-							<span id={estimateId} className={styles.muted}>
-								{estimateLabel}
-							</span>
+	const name = episodeName(digest, audio);
+	const [isOpen, setOpen] = useState(false);
+	const playable = audio.status === "ready" && !!audio.file;
+	// Under the name: what it costs, how far it is, or what went wrong.
+	const below = making ? (
+		<ProgressBar
+			label={t("digests.audio.making")}
+			value={audio.progress ?? 0}
+		/>
+	) : queued ? (
+		<span className={styles.episodeMeta}>{t("digests.audio.queued")}</span>
+	) : audio.error ? (
+		<span className={styles.failed}>
+			{problemMessage(audio.error.code, audio.error.detail, audio.error.said)}
+			<SetupLinks code={audio.error.code} />
+		</span>
+	) : pruned ? (
+		<span className={styles.episodeMeta}>{t("digests.audio.pruned")}</span>
+	) : audio.status === "cancelled" ? (
+		<span className={styles.episodeMeta} role="status">
+			{t("digests.audio.cancelled")}
+		</span>
+	) : null;
+	const estimateLine =
+		offered &&
+		(estimate.isError
+			? // The same setup problem as the failure above says nothing new.
+				!sameProblem && (
+					<span className={styles.failed}>
+						{estimate.error.message}
+						{estimate.error instanceof ApiError && (
+							<SetupLinks code={estimate.error.code} />
 						)}
-					</div>
-				))}
-			{audio.script && (
-				<Disclosure
-					title={t("digests.audio.transcript")}
-					level={several ? 6 : 4}
-				>
-					<div className={styles.transcript} lang={digest.lang}>
-						{audio.script}
-					</div>
-				</Disclosure>
-			)}
-		</>
+					</span>
+				)
+			: estimateLabel && (
+					<span id={estimateId} className={styles.episodeMeta}>
+						{estimateLabel}
+					</span>
+				));
+	return (
+		<li className={styles.episode}>
+			<Fold isOpen={isOpen} onOpenChange={setOpen}>
+				<div className={styles.episodeRow}>
+					<span className={styles.lead}>
+						{playable && (
+							<IconButton
+								label={t("digests.audio.playEpisode", { episode: name })}
+								tooltip={t("digests.audio.play")}
+								icon={<PlayIcon />}
+								onPress={() => playFrom(digest, number)}
+							/>
+						)}
+					</span>
+					<span className={styles.episodeText}>
+						<span dir="auto" className={styles.episodeName}>
+							{name}
+						</span>
+						{below}
+						{estimateLine}
+					</span>
+					{playable && audio.seconds !== null && (
+						<span className={styles.episodeMeta}>
+							{minutesLabel(audio.seconds)}
+						</span>
+					)}
+					{(making || queued) && (
+						<span ref={cancelBox} className={styles.episodeAction}>
+							<Button
+								isDisabled={cancel.isPending}
+								onPress={() => cancel.mutate()}
+							>
+								{t("digests.audio.cancel")}
+							</Button>
+						</span>
+					)}
+					{offered && !estimate.isError && (
+						<span ref={createBox} className={styles.episodeAction}>
+							<Button
+								isDisabled={!estimateLabel || start.isPending}
+								onPress={() => start.mutate()}
+								aria-describedby={estimateLabel ? estimateId : undefined}
+							>
+								{t(
+									again
+										? "digests.audio.recreate"
+										: "digests.audio.createEpisode",
+								)}
+							</Button>
+						</span>
+					)}
+					{audio.script && (
+						<IconButton
+							slot="trigger"
+							label={t("digests.audio.transcriptOf", { episode: name })}
+							tooltip={t("digests.audio.transcript")}
+							icon={isOpen ? <ChevronUpIcon /> : <ChevronDownIcon />}
+						/>
+					)}
+				</div>
+				{audio.script && (
+					<FoldPanel>
+						{isOpen && (
+							<div className={styles.transcript} lang={digest.lang}>
+								{audio.script}
+							</div>
+						)}
+					</FoldPanel>
+				)}
+			</Fold>
+		</li>
 	);
 }

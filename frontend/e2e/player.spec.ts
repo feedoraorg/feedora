@@ -283,12 +283,10 @@ test("Play all plays a themed digest's made episodes in order", async ({
 	await page.route(/\/api\/digests\/5\/episodes\/\d\/audio$/, serveMp3);
 	await page.goto("/digests/5");
 	const card = page.getByRole("region", { name: "Audio digest" });
-	await card.getByRole("button", { name: "Episodes (3)" }).click();
-	await expect(card.getByRole("heading", { level: 5 })).toHaveText([
-		"Overview",
-		"Budget",
-		"Climat",
-	]);
+	// One row each, Play on the made ones.
+	await expect(
+		card.getByRole("button", { name: /^Play (Overview|Budget|Climat)$/ }),
+	).toHaveCount(2);
 	await card.getByRole("button", { name: "Play all" }).click();
 	const player = page.getByRole("region", { name: "Player" });
 	const title = player.getByRole("link");

@@ -870,10 +870,14 @@ test("a themed digest shows each theme's stories under its name, then the rest",
 		},
 	);
 	await page.goto("/digests/5");
-	// One AI card holds the model, the opening and the audio; the themes'
-	// cards follow it.
+	// One AI card holds the opening, the app's line under it and the audio;
+	// the themes' cards follow it. The model shows only with Show the model.
 	const ai = page.getByRole("region", { name: "AI digest" });
-	await expect(ai).toContainText("gpt-5-mini · ");
+	await expect(ai).toContainText(/\d+ articles?/);
+	await expect(ai).not.toContainText("gpt-5-mini");
+	await page.evaluate(() => localStorage.setItem("feedora.model.shown", "1"));
+	await page.reload();
+	await expect(ai).toContainText("gpt-5-mini · Change model");
 	await expect(ai).toContainText(
 		"Une journée dominée par la politique budgétaire.",
 	);
@@ -1006,10 +1010,10 @@ test("Digests follow the layout: Back, Esc and the row just read", async ({
 	await expect(
 		pane.getByRole("toolbar").getByRole("button").first(),
 	).toHaveAccessibleName("All digests");
-	// The focus in the reader, as after reading.
-	await pane
-		.getByRole("article", { name: "Le Monde" })
-		.click({ position: { x: 4, y: 4 } });
+	// The focus in the reader, as after reading: on the digest's title,
+	// which a click on the article's top would hit under the bar once the
+	// digest is taller than the pane.
+	await pane.getByRole("heading", { name: "Le Monde", level: 2 }).click();
 	await page.keyboard.press("Escape");
 	await expect(page).toHaveURL("/digests");
 	await expect(pane).toBeHidden();
@@ -1117,8 +1121,8 @@ test("an audio digest is made, with its progress, a toast and the transcript", a
 	const sent = await serveAudio(page, NO_AUDIO, [making, MADE]);
 	await page.goto("/digests/5");
 	const audio = page.getByRole("region", { name: "Audio digest" });
-	// The button says its action; the estimate is beside it.
-	const create = audio.getByRole("button", { name: "Create audio digest" });
+	// One row: the digest's name, its estimate under it and Create.
+	const create = audio.getByRole("button", { name: "Create", exact: true });
 	await expect(create).toHaveAccessibleDescription("Estimated 12 min, $0.03");
 	await expectAccessibleInBothSchemes(page, {
 		screenshot: "digest-audio-offer",
@@ -1139,7 +1143,7 @@ test("an audio digest is made, with its progress, a toast and the transcript", a
 	await expect(progress).toHaveCount(0);
 	await expect(audio.getByText("12 min", { exact: true })).toBeVisible();
 	await expect(audio.getByRole("button", { name: /Create/ })).toHaveCount(0);
-	await audio.getByRole("button", { name: "Transcript" }).click();
+	await audio.getByRole("button", { name: /^Transcript of / }).click();
 	await expect(audio.getByText("Le Parlement a voté")).toBeVisible();
 	expect(sent.starts).toBe(1);
 });
@@ -1152,7 +1156,7 @@ test("a cancelled audio digest can be made again", async ({ page }) => {
 	await audio.getByRole("button", { name: "Cancel" }).click();
 	await expect(audio.getByText("Audio digest cancelled.")).toBeVisible();
 	await expect(
-		audio.getByRole("button", { name: /Create audio digest/ }),
+		audio.getByRole("button", { name: "Create", exact: true }),
 	).toBeFocused();
 	expect(sent.cancels).toBe(1);
 });
@@ -1167,7 +1171,7 @@ test("a pruned audio digest keeps its transcript, with Re-create audio", async (
 	await expect(
 		audio.getByRole("button", { name: "Re-create audio" }),
 	).toBeVisible();
-	await audio.getByRole("button", { name: "Transcript" }).click();
+	await audio.getByRole("button", { name: /^Transcript of / }).click();
 	await expect(audio.getByText("Le Parlement a voté")).toBeVisible();
 	await expectAccessibleInBothSchemes(page, { screenshot: "digest-pruned" });
 	// Made again, it keeps showing the transcript it speaks.
@@ -1194,11 +1198,9 @@ test("a failed first audio keeps its transcript and offers Create again", async 
 	await page.goto("/digests/5");
 	const audio = page.getByRole("region", { name: "Audio digest" });
 	await expect(
-		audio.getByRole("button", {
-			name: "Create audio digest",
-		}),
+		audio.getByRole("button", { name: "Create", exact: true }),
 	).toBeVisible();
-	await audio.getByRole("button", { name: "Transcript" }).click();
+	await audio.getByRole("button", { name: /^Transcript of / }).click();
 	await expect(audio.getByText("Le Parlement a voté")).toBeVisible();
 });
 
@@ -1223,7 +1225,7 @@ test("an audio digest that can't start or failed says why, with a link", async (
 	await expect(
 		audio.getByText(/refused the API key/).getByRole("link"),
 	).toHaveText("AI providers");
-	await audio.getByRole("button", { name: /Create audio digest/ }).click();
+	await audio.getByRole("button", { name: "Create", exact: true }).click();
 	await expect(
 		page.getByRole("alertdialog").filter({
 			hasText: "Choose a voice for Speech first.",
@@ -1250,11 +1252,11 @@ test("without a voice, the audio digest offers the setup link, not a button", as
 	await expect(
 		audio.getByText("Choose a voice for Speech first.").getByRole("link"),
 	).toHaveText("AI models");
-	await expect(audio.getByRole("button", { name: /audio/ })).toHaveCount(0);
+	await expect(audio.getByRole("button", { name: /Create/ })).toHaveCount(0);
 	expect(sent.starts).toBe(0);
 });
 
-test("a themed digest's episodes are folded, created one by one or all at once", async ({
+test("a themed digest's episodes are one row each, created one by one or all at once", async ({
 	page,
 }) => {
 	await serve(page);
@@ -1289,29 +1291,20 @@ test("a themed digest's episodes are folded, created one by one or all at once",
 	);
 	await page.goto("/digests/5");
 	const card = page.getByRole("region", { name: "Audio digest" });
-	await expect(card.getByText("Estimated 9 min, $0.04")).toBeVisible();
-	// Folded, so that the digest's text starts on the first screen.
-	const episodes = card.getByRole("button", { name: "Episodes (3)" });
-	await expect(episodes).toHaveAttribute("aria-expanded", "false");
-	await expect(
-		card.getByRole("button", { name: "Create", exact: true }),
-	).toHaveCount(0);
-	await episodes.click();
+	// One row per episode, its estimate under its name, Create at its end;
+	// then Create all with the total.
+	await expect(card.getByRole("listitem")).toHaveCount(4);
 	await expect(
 		card.getByRole("button", { name: "Create", exact: true }),
 	).toHaveCount(3);
 	await expect(card.getByText("Estimated 3 min, $0.01")).toHaveCount(3);
-	await expect(card.getByRole("heading", { level: 5 })).toHaveText([
-		"Overview",
-		"Budget",
-		"Other stories",
-	]);
+	await expect(card.getByText("Estimated 9 min, $0.04")).toBeVisible();
+	for (const name of ["Overview", "Budget", "Other stories"]) {
+		await expect(card.getByText(name, { exact: true })).toBeVisible();
+	}
 	await expectAccessibleInBothSchemes(page);
 
-	// Closed again, Create all opens them to show their progress.
-	await episodes.click();
 	await card.getByRole("button", { name: "Create all" }).click();
-	await expect(episodes).toHaveAttribute("aria-expanded", "true");
 	await expect(card.getByText("Waiting to be made…")).toHaveCount(3);
 	await expect(card.getByRole("button", { name: "Create all" })).toHaveCount(0);
 	await expect(card.getByRole("button", { name: "Cancel" })).toHaveCount(3);

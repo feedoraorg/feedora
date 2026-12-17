@@ -53,7 +53,7 @@ import { sourceName } from "../sources/sources";
 import { useSources } from "../sources/useSources";
 import { isNetworkError, STATUS_KEY } from "../status/status";
 import { useStatus } from "../status/useStatus";
-import { SetupLinks } from "../summary/SummaryCard";
+import { SetupLinks, useModelShown } from "../summary/SummaryCard";
 import { sizeLabel } from "../summary/summary";
 import type { SummarySize } from "../summary/useSummarize";
 import { useTopics } from "../topics/topics";
@@ -781,6 +781,7 @@ function DigestView({
 	const digest = useDigest(id);
 	const playing = usePlaying();
 	const isPhone = useMediaQuery("(width < 768px)");
+	const [isModelShown] = useModelShown();
 	// Esc closes the digest at every width, after Focus (product §5, Layout).
 	useEscape(focus?.isFocused ? null : backToDigests);
 	const [isDeleting, setDeleting] = useState(false);
@@ -935,7 +936,21 @@ function DigestView({
 					<DigestText
 						digest={data}
 						listen={`digest-${data.id}`}
-						details={`${data.model} · ${meta(data, timeZone, locale)}`}
+						note={
+							<>
+								{meta(data, timeZone, locale)}
+								{isModelShown && (
+									<>
+										{" · "}
+										<span dir="auto">{data.model}</span>
+										{" · "}
+										<Link href="/settings#models" className={styles.noteLink}>
+											{t("summary.changeModel")}
+										</Link>
+									</>
+								)}
+							</>
+						}
 						audio={<DigestAudio digest={data} />}
 						onMarkTheme={(theme) => markRead.mutate(theme.number)}
 					/>

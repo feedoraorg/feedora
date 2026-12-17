@@ -123,43 +123,56 @@
 	}
 }
 
-/* Its audio, a row of the card: the heading and its first buttons on one
-   line, then the rest under it. */
+/* The app's line under the opening: the date, the count and the model,
+   wrapped rather than cut. */
+.note {
+	margin: var(--space-2) 0 0;
+	color: var(--color-text-muted);
+	font-size: var(--text-sm);
+	line-height: var(--leading-snug);
+}
+
+/* An app link (product §5, App cards): the text's colour. */
+.noteLink {
+	color: inherit;
+	text-decoration-color: var(--color-border-strong);
+	text-underline-offset: 2px;
+
+	&[data-hovered] {
+		text-decoration-color: currentColor;
+	}
+
+	&[data-focus-visible] {
+		border-radius: var(--radius-sm);
+		box-shadow: var(--focus-ring);
+	}
+}
+
+/* Its audio, a row of the card: the heading with Play all, then a row per
+   episode under hairlines. */
 .audio {
-	display: grid;
-	grid-template-columns: auto minmax(0, 1fr);
-	align-items: center;
-	gap: var(--space-2);
-	padding: var(--space-1) var(--space-1) var(--space-2) var(--space-3);
+	padding-inline: var(--space-1);
 	border-block-start: 1px solid var(--color-border);
 
-	& > * {
-		grid-column: 1 / -1;
-	}
-
-	& > .audioTitle {
-		grid-area: 1 / 1;
-	}
-
-	& > .audioTitle + .ready {
-		grid-area: 1 / 2;
-		flex-direction: row-reverse;
-	}
-
-	& > .failed {
-		margin: 0;
-	}
-
-	& .ready button svg {
+	& button svg {
 		color: var(--color-accent);
 	}
+}
+
+.audioHead {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-2);
+	min-block-size: 40px;
+	padding-block: var(--space-1);
+	padding-inline-start: var(--space-2);
 }
 
 .audioTitle {
 	display: flex;
 	align-items: center;
 	gap: var(--space-2);
-	min-block-size: 36px;
 	margin: 0;
 	font-size: var(--text-sm);
 	font-weight: var(--weight-semibold);
@@ -171,55 +184,89 @@
 	}
 }
 
-.ready {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: var(--space-2) var(--space-3);
-}
-
-.making {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: end;
-	gap: var(--space-3);
-	padding-inline-end: var(--space-2);
-
-	& > :first-child {
-		flex: 1 1 12rem;
-	}
-}
-
-/* A themed digest's episodes, each named, one under the other. */
 .episodes {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-3);
 	margin: 0;
 	padding: 0;
 	list-style: none;
 }
 
 .episode {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-2);
-	padding-block-start: var(--space-3);
 	border-block-start: 1px solid var(--color-border);
 }
 
-.episodeName {
-	margin: 0;
-	font-size: var(--text-sm);
-	font-weight: var(--weight-semibold);
+/* Play, the name (and under it what it costs, how far it is or what went
+   wrong), the length, then Create or Cancel and the transcript's chevron. */
+.episodeRow {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	min-block-size: 40px;
+	padding-block: var(--space-1);
+
+	& [aria-expanded] svg {
+		color: var(--color-icon);
+	}
 }
 
-/* The script's paragraphs, muted under its fold. */
-.transcript {
-	padding-inline: var(--space-6) var(--space-2);
+/* Play's place, kept empty so that every name starts at the same edge. */
+.lead {
+	display: flex;
+	flex: none;
+	justify-content: center;
+	min-inline-size: 36px;
+}
+
+.episodeText {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: 2px;
+	min-inline-size: 0;
+	font-size: var(--text-sm);
+}
+
+.episodeName {
+	font-weight: var(--weight-medium);
+	overflow-wrap: anywhere;
+}
+
+.episodeMeta {
+	flex: none;
 	color: var(--color-text-muted);
+	font-size: var(--text-sm);
+}
+
+.episodeText .episodeMeta {
+	flex: initial;
+}
+
+.episodeAction {
+	display: flex;
+	flex: none;
+}
+
+/* The script's paragraphs, muted under the row. */
+.transcript {
+	padding: 0 var(--space-2) var(--space-3) calc(36px + var(--space-2));
+	color: var(--color-text-muted);
+	font-size: var(--text-sm);
 	line-height: var(--leading-body);
 	white-space: pre-line;
+}
+
+@media (pointer: coarse) {
+	.audioHead,
+	.episodeRow {
+		min-block-size: var(--hit-target);
+	}
+
+	.lead {
+		min-inline-size: var(--hit-target);
+	}
+
+	.transcript {
+		padding-inline-start: calc(var(--hit-target) + var(--space-2));
+	}
 }
 
 /* A theme's card, or the one card of a digest without themes: its stories

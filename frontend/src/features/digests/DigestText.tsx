@@ -23,22 +23,23 @@ import {
 	isBrief,
 } from "./sections";
 
-/** A digest's text (product §8): one AI card, its header (AI digest and
-    `details`), its opening and its `audio`; then each theme's card, its name
-    and ⋯ (Mark this theme read: `onMarkTheme`), then Other stories', or one
+/** A digest's text (product §8): one AI card, its header (AI digest), its
+    opening with the app's `note` under it (the date, the count, the model)
+    and its `audio`; then each theme's card, its name and ⋯ (Mark this
+    theme read: `onMarkTheme`), then Other stories', or one
     card of stories without themes. Each story is a row whose footer the app
     writes, its source and time and a link to read the article; the
     headlines only follow. `listen` names the text for Listen. */
 export function DigestText({
 	digest,
 	listen,
-	details,
+	note,
 	audio,
 	onMarkTheme,
 }: {
 	digest: Digest;
 	listen: string;
-	details: string;
+	note: React.ReactNode;
 	audio?: React.ReactNode;
 	onMarkTheme?: (theme: DigestTheme) => void;
 }) {
@@ -85,14 +86,17 @@ export function DigestText({
 								{t("digests.ai")}
 							</CardTitle>
 						}
-						details={<span dir="auto">{details}</span>}
 					/>
 				</div>
-				{intro.length > 0 && (
-					<div className={styles.opening}>
+				<div className={styles.opening}>
+					{intro.length > 0 && (
 						<Parts parts={intro} rows={rows} markdown={markdown} />
-					</div>
-				)}
+					)}
+					{/* Written by the app, which wraps rather than cut it. */}
+					<p className={styles.note} data-unspoken="">
+						{note}
+					</p>
+				</div>
 				{/* Written by the app: never read aloud. */}
 				<div data-unspoken="">{audio}</div>
 			</Card>
