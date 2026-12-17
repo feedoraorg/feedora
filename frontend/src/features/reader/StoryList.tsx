@@ -16,11 +16,11 @@ import { isNetworkError, STATUS_KEY } from "../status/status";
 import styles from "./Reader.module.css";
 
 /** The story articles shown before Show N more. */
-export const FIRST_MEMBERS = 5;
+export const FIRST_MEMBERS = 3;
 
 /** Also covered by, a card (product §5, App cards): the other articles of
     the open article's story, the most similar first, one row each with its
-    site's icon: the first 5, then Show N more for the rest.
+    site's icon: the first 3, then Show N more for the rest.
     Each opens in the reader and can be unlinked from the story. */
 export function StoryList({
 	itemId,

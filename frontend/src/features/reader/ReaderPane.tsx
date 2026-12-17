@@ -518,7 +518,8 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 					<ArticleTopics item={item} />
 				</header>
 				{/* What the app adds, as cards in one order (product §5, App
-				    cards): notices, summaries, the article's media, its story. */}
+				    cards): notices, its story, the article's media, then the
+				    summaries, last before the text. */}
 				<div className={styles.extras}>
 					<TranslationLine
 						item={original}
@@ -542,6 +543,17 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 							{t(`reader.note.${note}`)}
 						</Notice>
 					)}
+					<StoryList
+						itemId={item.id}
+						members={item.story}
+						route={route}
+						sources={sources}
+						nameOf={nameOf}
+						onAlone={() => title.current?.focus()}
+					/>
+					{item.media && (
+						<MediaFile media={item.media} title={item.title} itemId={item.id} />
+					)}
 					<SummaryTabs
 						item={item}
 						summarize={summarize}
@@ -553,17 +565,6 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 						listen={listen}
 						lang={outputLang}
 						timeZone={timeZone}
-					/>
-					{item.media && (
-						<MediaFile media={item.media} title={item.title} itemId={item.id} />
-					)}
-					<StoryList
-						itemId={item.id}
-						members={item.story}
-						route={route}
-						sources={sources}
-						nameOf={nameOf}
-						onAlone={() => title.current?.focus()}
 					/>
 				</div>
 				{item.text && (

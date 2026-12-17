@@ -191,7 +191,21 @@ test("the reader lists the story's other articles and unlinks them", async ({
 	).toBeFocused();
 });
 
-test("a long story shows its first 5 articles, then Show N more", async ({
+test("the story comes before the summaries, which come last before the text", async ({
+	page,
+}) => {
+	await serveStory(page);
+	await page.goto("/item/1");
+	const story = page.getByRole("region", { name: "Also covered by" });
+	const summaries = page.getByRole("tablist", { name: "Summaries" });
+	await expect(story).toBeVisible();
+	await expect(summaries).toBeVisible();
+	const storyBox = await story.boundingBox();
+	const tabsBox = await summaries.boundingBox();
+	expect(storyBox && tabsBox && storyBox.y < tabsBox.y).toBe(true);
+});
+
+test("a long story shows its first 3 articles, then Show N more", async ({
 	page,
 }) => {
 	const many: StoryMember[] = Array.from({ length: 8 }, (_, i) => ({
@@ -211,10 +225,10 @@ test("a long story shows its first 5 articles, then Show N more", async ({
 	);
 	await page.goto("/item/1");
 	const story = page.getByRole("region", { name: "Also covered by" });
-	await expect(story.getByRole("listitem")).toHaveCount(5);
-	await story.getByRole("button", { name: "Show 3 more" }).click();
+	await expect(story.getByRole("listitem")).toHaveCount(3);
+	await story.getByRole("button", { name: "Show 5 more" }).click();
 	await expect(story.getByRole("listitem")).toHaveCount(8);
 	await expect(story.getByRole("button", { name: /^Show/ })).toHaveCount(0);
 	// The first article it shows takes the focus.
-	await expect(story.getByRole("link", { name: /Report 6$/ })).toBeFocused();
+	await expect(story.getByRole("link", { name: /Report 4$/ })).toBeFocused();
 });
