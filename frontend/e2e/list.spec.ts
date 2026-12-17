@@ -232,13 +232,13 @@ test("Article pictures show at the end of comfortable rows that have one", async
 	await expect(list(page).locator("img")).toHaveCount(0);
 });
 
-test("with nothing open, the list fills the content area, its titles at a readable length", async ({
+test("with nothing open, the list fills the content area, a long title running to the row's end", async ({
 	page,
 	isMobile,
 }) => {
 	test.skip(isMobile, "a wide window");
 	await page.setViewportSize({ width: 1920, height: 1080 });
-	const long = "A title long enough to wrap ".repeat(8).trim();
+	const long = "A title long enough to wrap ".repeat(14).trim();
 	await serveList(page, () => itemPage([row(1, { title: long }), ...ROWS]));
 	await page.goto("/");
 	const main = await page.getByRole("main").boundingBox();
@@ -248,11 +248,10 @@ test("with nothing open, the list fills the content area, its titles at a readab
 	// The bar and the rows reach the window's edge, as a page's bar does.
 	expect(header.x + header.width).toBe(main.x + main.width);
 	expect(first.x + first.width).toBe(main.x + main.width);
-	// A title that wraps keeps to about 80 characters a line.
+	// A title that wraps does so at the row's end, not at a reading length.
 	const title = await list(page).getByText(long).boundingBox();
 	if (!title) throw new Error("not laid out");
-	expect(title.height).toBeGreaterThan(30);
-	expect(title.width).toBeLessThan(first.width / 2);
+	expect(title.width).toBeGreaterThan(first.width * 0.8);
 });
 
 test("without Article pictures, no row shows one", async ({ page }) => {

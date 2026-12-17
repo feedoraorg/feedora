@@ -109,8 +109,6 @@
 
 .title {
 	grid-column: 2;
-	/* A list fills its area: a title that wraps keeps to a readable length. */
-	max-inline-size: var(--measure);
 	font-weight: var(--weight-semibold);
 	overflow-wrap: anywhere;
 }
@@ -123,7 +121,6 @@
 /* A search result's text around its matches, with the matches marked. */
 .snippet {
 	grid-column: 2;
-	max-inline-size: var(--measure);
 	display: -webkit-box;
 	-webkit-box-orient: vertical;
 	-webkit-line-clamp: 3;
@@ -239,9 +236,7 @@
 		margin-block-start: 0;
 	}
 
-	/* One line, cut short only where the row ends. */
 	& .title {
-		max-inline-size: none;
 		overflow: hidden;
 		overflow-wrap: normal;
 		text-overflow: ellipsis;
