@@ -5,8 +5,7 @@ const ARTICLE = {
 	title: "A new release",
 	url: "https://blog.example.com/release",
 	author: "Ada",
-	published_at: "2026-11-08T23:30:00Z",
-	first_seen_at: "2026-11-09T08:00:00Z",
+	listed_at: "2026-11-08T23:30:00Z",
 	sources: [
 		{ id: 1, title: "Example blog", comments_url: null, comments_site: null },
 	],
@@ -21,16 +20,8 @@ test("the title, a line with source, date and author, then the text", () => {
 	);
 });
 
-test("the date is the publisher's, in the app's time zone", () => {
+test("the date is the article's, in the app's time zone", () => {
 	expect(articleMarkdown(ARTICLE, "Asia/Tokyo")).toContain(" · 2026-11-09 · ");
-});
-
-test("without a publisher's date, the date Feedora first saw it", () => {
-	const markdown = articleMarkdown(
-		{ ...ARTICLE, published_at: null, first_seen_at: "2026-10-01T10:00:00Z" },
-		"UTC",
-	);
-	expect(markdown).toContain(" · 2026-10-01 · ");
 });
 
 test("missing parts are left out", () => {

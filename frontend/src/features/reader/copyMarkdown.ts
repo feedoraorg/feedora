@@ -5,13 +5,13 @@ import type {
 	Item,
 } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
-import { articleTime, isoDate } from "../../lib/time";
+import { isoDate } from "../../lib/time";
 import { separatedBlocks, summaryMarkdown } from "../summary/summary";
 import { copyText } from "./clipboard";
 
 type Article = Pick<
 	Item,
-	"title" | "url" | "author" | "published_at" | "first_seen_at" | "sources"
+	"title" | "url" | "author" | "listed_at" | "sources"
 > & {
 	text: string | null;
 	summary?: Pick<ArticleSummary, "tldr" | "points"> | null;
@@ -34,7 +34,7 @@ export function articleMarkdown(item: Article, timeZone: string): string {
 	const source = item.sources[0]?.title.trim() || hostOf(item.url);
 	const line = [
 		source ? `[${escapeLinkText(source)}](${linkTarget(item.url)})` : null,
-		isoDate(articleTime(item), timeZone),
+		isoDate(item.listed_at, timeZone),
 		item.author?.trim() || null,
 	].filter((part) => part !== null);
 	const blocks = [`# ${oneLine(item.title)}`, line.join(" · ")];

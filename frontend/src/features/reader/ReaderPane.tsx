@@ -26,7 +26,7 @@ import { whenIdle } from "../../lib/idle";
 import { useMediaQuery } from "../../lib/media";
 import { sendReadingTime, startReadingTimer } from "../../lib/readingTimer";
 import { ShortcutsOff, useShortcut } from "../../lib/shortcuts";
-import { articleTime, formatDate, readingMinutes } from "../../lib/time";
+import { formatDate, readingMinutes } from "../../lib/time";
 import { BackToTop } from "../../ui/BackToTop";
 import { Bar } from "../../ui/Bar";
 import { LinkButton } from "../../ui/Button";
@@ -525,8 +525,8 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 						{item.title}
 					</h2>
 					<p className={styles.meta}>
-						<time dateTime={articleTime(item)}>
-							{formatDate(articleTime(item), timeZone, locale)}
+						<time dateTime={item.listed_at}>
+							{formatDate(item.listed_at, timeZone, locale)}
 						</time>
 						{item.expected_seconds > 0 && (
 							<span>

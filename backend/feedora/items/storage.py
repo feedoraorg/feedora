@@ -62,6 +62,19 @@ class Stored:
 Hide = Callable[[str, Entry, datetime], int | None]
 
 
+# A publisher's date filled in after the article was stored, bound twice as
+# `?`: older than its listed_at, it lowers it (architecture §6), except in
+# Saved pages, which keep their save time. A SET clause of an UPDATE of items,
+# before published_at changes.
+LOWER_LISTED = (
+    "listed_at = CASE WHEN published_at IS NULL AND ? < listed_at"
+    " AND NOT EXISTS (SELECT 1 FROM item_sources a"
+    " JOIN sources s ON s.id = a.source_id"
+    " WHERE a.item_id = items.id AND s.kind = 'pages')"
+    " THEN ? ELSE listed_at END"
+)
+
+
 def store_entry(
     connection: sqlite3.Connection,
     source_id: int,
@@ -185,13 +198,15 @@ def _store(
         )
     if outcome is not Outcome.NEW:
         connection.execute(
-            "UPDATE items SET author = coalesce(author, ?),"
+            f"UPDATE items SET author = coalesce(author, ?), {LOWER_LISTED},"
             " published_at = coalesce(published_at, ?),"
             " lang = coalesce(lang, ?), feed_lang = coalesce(feed_lang, ?),"
             " picture_url = coalesce(picture_url, ?)"
             " WHERE id = ?",
             (
                 entry.author,
+                published_at,
+                published_at,
                 published_at,
                 entry.lang,
                 entry.lang,

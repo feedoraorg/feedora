@@ -683,9 +683,9 @@ def planned_script(
     dates: dict[int, str] = {}
     others = 0
     for item_id, rank, theme, date in db.execute(
-        # The date an article was published, else first listed.
+        # The article's date, as its row shows it.
         "SELECT d.item_id, d.rank, d.theme,"
-        " substr(coalesce(i.published_at, i.listed_at), 1, 10)"
+        " substr(i.listed_at, 1, 10)"
         " FROM digest_items d JOIN items i ON i.id = d.item_id"
         " WHERE d.digest_id = ?",
         (digest_id,),

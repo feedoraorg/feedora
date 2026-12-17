@@ -16,6 +16,7 @@ function article(id: number, title: string, end: string): Item {
 		author: null,
 		published_at: "2026-11-03T09:30:00Z",
 		first_seen_at: "2026-11-03T09:45:00Z",
+		listed_at: "2026-11-03T09:30:00Z",
 		sources: [{ id: 1, title: "LWN", comments_url: null, comments_site: null }],
 		text: `${title}.\n\n${FILLER}\n\n${end}`,
 		content_from: "page",

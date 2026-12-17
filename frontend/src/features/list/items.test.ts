@@ -62,6 +62,7 @@ function row(id: number): ItemRow {
 		sources: [],
 		published_at: null,
 		first_seen_at: "2026-11-03T10:00:00Z",
+		listed_at: "2026-11-03T10:00:00Z",
 		read: false,
 		starred: false,
 		picked: false,

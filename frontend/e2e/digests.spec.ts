@@ -65,6 +65,7 @@ function story(id: number, title: string, read = false): ItemRow {
 		sources: [{ id: 1, title: "Le Monde" }],
 		published_at: "2026-11-20T07:00:00Z",
 		first_seen_at: "2026-11-20T07:10:00Z",
+		listed_at: "2026-11-20T07:00:00Z",
 		read,
 		starred: false,
 		picked: false,
@@ -192,6 +193,7 @@ function article(id: number): Item {
 		author: null,
 		published_at: "2026-11-20T07:00:00Z",
 		first_seen_at: "2026-11-20T07:10:00Z",
+		listed_at: "2026-11-20T07:00:00Z",
 		sources: [
 			{ id: 1, title: "Le Monde", comments_url: null, comments_site: null },
 		],

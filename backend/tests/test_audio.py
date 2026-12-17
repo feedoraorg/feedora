@@ -1169,7 +1169,14 @@ def test_a_deep_dive_is_told_oldest_first_and_closes_on_what_to_watch(
         source = add_source(db, "Le Monde")
         published = ["2026-11-20T08:00:00+00:00", "2026-10-02T08:00:00+00:00"]
         ids = [
-            add_item(db, source, n, published=datetime.fromisoformat(at))
+            add_item(
+                db,
+                source,
+                n,
+                # Seen after both dates, which are then the articles' own.
+                seen=datetime.fromisoformat("2026-11-21T08:00:00+00:00"),
+                published=datetime.fromisoformat(at),
+            )
             for n, at in enumerate(published, 1)
         ]
         text = a_digest(2, 0)

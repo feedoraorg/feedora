@@ -259,11 +259,19 @@ def dates(db, item_id):
 
 def test_an_article_without_a_date_takes_its_page_s(world):
     item_id = add_item(world.db, add_source(world.db))
+
+    world.run(Site({ARTICLE_URL: httpx2.Response(200, headers=HTML, content=DATED)}))
+
+    # The older date is the one its row shows, and where Newest puts it.
+    assert dates(world.db, item_id) == ("2026-10-30T08:00:00Z",) * 2
+
+
+def test_a_saved_page_keeps_its_save_time_when_its_page_gives_a_date(world):
+    item_id = add_item(world.db, add_source(world.db, kind="pages"))
     [_, listed_at] = dates(world.db, item_id)
 
     world.run(Site({ARTICLE_URL: httpx2.Response(200, headers=HTML, content=DATED)}))
 
-    # Where it shows in the lists stays: it was listed when first seen.
     assert dates(world.db, item_id) == ("2026-10-30T08:00:00Z", listed_at)
 
 
@@ -308,9 +316,12 @@ def test_a_time_without_a_zone_may_run_a_day_ahead(world):
         head=f"<meta property='article:published_time' content='{ahead}'>",
     )
 
+    [_, listed_at] = dates(world.db, item_id)
+
     world.run(Site({ARTICLE_URL: httpx2.Response(200, headers=HTML, content=body)}))
 
-    assert dates(world.db, item_id)[0] == ahead + "Z"
+    # Later than its arrival, it doesn't move it.
+    assert dates(world.db, item_id) == (ahead + "Z", listed_at)
 
 
 def test_a_source_set_to_feed_text_gives_no_date(world):

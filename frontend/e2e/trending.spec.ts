@@ -38,6 +38,7 @@ const ROWS: ItemPage = {
 			sources: [{ id: 1, title: "Le Soir" }],
 			published_at: null,
 			first_seen_at: "2026-12-14T06:00:00Z",
+			listed_at: "2026-12-14T06:00:00Z",
 			read: false,
 			starred: false,
 			picked: false,

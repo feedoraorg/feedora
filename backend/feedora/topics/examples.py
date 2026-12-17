@@ -77,10 +77,11 @@ class Draft(BaseModel):
 class PreviewRow(BaseModel):
     id: int
     title: str
-    # The publisher's date, null when the feed gives none: the row shows it,
-    # else the first-seen time.
+    # The publisher's date, null when the feed gives none.
     published_at: str | None
     first_seen_at: str
+    # The date the row shows (ItemRow).
+    listed_at: str
     sources: list[StorySource]
     # Whether the draft would tag it.
     tagged: bool
@@ -206,7 +207,7 @@ async def preview(
     for item_id, cosine in listed:
         row = db.execute(
             # Visible only: an included example may be hidden since.
-            "SELECT title, published_at, first_seen_at FROM items"
+            "SELECT title, published_at, first_seen_at, listed_at FROM items"
             " WHERE id = ? AND hidden_at IS NULL",
             (item_id,),
         ).fetchone()
@@ -217,6 +218,7 @@ async def preview(
                     title=row[0],
                     published_at=row[1],
                     first_seen_at=row[2],
+                    listed_at=row[3],
                     sources=sources(db, item_id),
                     tagged=item_id not in removed and reaches(cosine, threshold),
                 )

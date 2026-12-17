@@ -9,7 +9,7 @@ import {
 import { useLocale } from "react-aria-components";
 import type { Digest, DigestTheme, ItemRow } from "../../lib/apiTypes";
 import { plural, t } from "../../lib/i18n";
-import { articleTime, timeAgo } from "../../lib/time";
+import { timeAgo } from "../../lib/time";
 import { Card, CardHeader, CardTitle } from "../../ui/Card";
 import { IconButton } from "../../ui/IconButton";
 import { CheckCheckIcon, SparklesIcon, TagIcon } from "../../ui/icons/icons";
@@ -302,8 +302,8 @@ function StoryFooter({ row }: { row: ItemRow }) {
 	return (
 		<p className={styles.footer} data-unspoken="">
 			<Source row={row} />
-			<time dateTime={articleTime(row)}>
-				{timeAgo(articleTime(row), Date.now(), timeZone, locale)}
+			<time dateTime={row.listed_at}>
+				{timeAgo(row.listed_at, Date.now(), timeZone, locale)}
 			</time>
 			{more > 0 && <span>{plural("list.more", more)}</span>}
 			<Link href={`/item/${row.id}`} className={styles.readArticle}>

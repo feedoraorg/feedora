@@ -629,7 +629,7 @@ def _digest(db: sqlite3.Connection, user_id: int, digest_id: int) -> Digest:
     ]
     visible = db.execute(
         "SELECT i.id, i.title, i.url, i.published_at, i.first_seen_at,"
-        " i.content_from, s.read_at IS NOT NULL, s.starred_at IS NOT NULL,"
+        " i.listed_at, i.content_from, s.read_at IS NOT NULL, s.starred_at IS NOT NULL,"
         " s.picked_at IS NOT NULL"
         " FROM digest_items d JOIN items i ON i.id = d.item_id"
         " LEFT JOIN item_state s ON s.item_id = i.id AND s.user_id = ?"

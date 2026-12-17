@@ -335,6 +335,7 @@ export type Item = {
 	author: string | null;
 	published_at: string | null;
 	first_seen_at: string;
+	listed_at: string;
 	sources: ItemSource[];
 	text: string | null;
 	content_from: "page" | "feed" | "fallback" | "none" | "pdf" | null;
@@ -377,6 +378,7 @@ export type ItemRow = {
 	sources: RowSource[];
 	published_at: string | null;
 	first_seen_at: string;
+	listed_at: string;
 	read: boolean;
 	starred: boolean;
 	picked: boolean;
@@ -642,6 +644,7 @@ export type PreviewRow = {
 	title: string;
 	published_at: string | null;
 	first_seen_at: string;
+	listed_at: string;
 	sources: StorySource[];
 	tagged: boolean;
 };
@@ -799,6 +802,7 @@ export type SearchRow = {
 	sources: RowSource[];
 	published_at: string | null;
 	first_seen_at: string;
+	listed_at: string;
 	read: boolean;
 	starred: boolean;
 	picked: boolean;

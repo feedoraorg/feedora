@@ -110,15 +110,6 @@ export function readingMinutes(seconds: number): number {
 	return Math.max(1, Math.ceil(seconds / 60));
 }
 
-/** The time an article shows: its publisher's date, or when Feedora first
-    saw it if the feed gives none. */
-export function articleTime(item: {
-	published_at: string | null;
-	first_seen_at: string;
-}): string {
-	return item.published_at ?? item.first_seen_at;
-}
-
 /** The calendar date of `iso` in `timeZone` as YYYY-MM-DD, which reads the
     same in any language. */
 export function isoDate(iso: string, timeZone: string): string {

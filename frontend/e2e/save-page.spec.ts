@@ -243,6 +243,7 @@ function article(id: number, sources: Source[]): Item {
 		author: null,
 		published_at: null,
 		first_seen_at: "2026-11-09T08:00:00Z",
+		listed_at: "2026-11-09T08:00:00Z",
 		sources: sources.map(({ id, title }) => ({
 			id,
 			title,
@@ -282,6 +283,7 @@ async function serveArticles(page: Page, items: Item[]) {
 		sources: [{ id: 9, title: "Saved pages" }],
 		published_at: null,
 		first_seen_at: "2026-11-09T08:00:00Z",
+		listed_at: "2026-11-09T08:00:00Z",
 		read,
 		starred,
 		picked: false,

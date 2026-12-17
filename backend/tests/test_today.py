@@ -12,7 +12,6 @@ from test_digests import post, set_up_model, writer
 
 from feedora.app import create_app
 from feedora.core.config import load_config
-from feedora.core.db import db_time
 from feedora.items.listing import encode_key, today_scope
 
 
@@ -55,11 +54,15 @@ def day(db):
         "also": add_item(db, other, 6, now, published=start + timedelta(hours=2)),
         "filled": add_item(db, source, 7, now),
     }
-    # Stored without a date, then dated three days back (another feed, or
-    # its page): its row shows that date.
-    db.execute(
-        "UPDATE items SET published_at = ? WHERE id = ?",
-        (db_time(now - timedelta(days=3)), ids["filled"]),
+    # Stored without a date, then dated three days back by another feed: its
+    # row shows that date, and it leaves Today.
+    add_item(
+        db,
+        other,
+        8,
+        now,
+        url="https://example.com/7",
+        published=now - timedelta(days=3),
     )
     db.execute(
         "UPDATE items SET cluster_id = ? WHERE id IN (?, ?)",

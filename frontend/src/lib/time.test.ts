@@ -1,6 +1,5 @@
 import { expect, test } from "vitest";
 import {
-	articleTime,
 	elapsedUnit,
 	formatDate,
 	isoDate,
@@ -60,16 +59,6 @@ test("reading time rounds up to the minute, at least one", () => {
 	expect(readingMinutes(61)).toBe(2);
 	expect(readingMinutes(150)).toBe(3);
 	expect(readingMinutes(600)).toBe(10);
-});
-
-test("an article's time is its publisher's date, else when it was first seen", () => {
-	const first_seen_at = "2026-11-03T11:00:00Z";
-	expect(
-		articleTime({ published_at: "2026-11-02T08:00:00Z", first_seen_at }),
-	).toBe("2026-11-02T08:00:00Z");
-	expect(articleTime({ published_at: null, first_seen_at })).toBe(
-		first_seen_at,
-	);
 });
 
 test("the ISO date is the calendar day in the app's time zone", () => {

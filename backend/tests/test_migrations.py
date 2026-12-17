@@ -1200,3 +1200,41 @@ def test_upgrade_turns_automatic_summaries_on_per_source(
     assert db.writer.execute("SELECT key, value_json FROM settings").fetchall() == (
         [("automatic_summaries_per_day", limit)] if limit else []
     )
+
+
+def test_upgrade_moves_articles_dated_after_they_were_stored(tmp_path, db, migrations):
+    for path in sorted(MIGRATIONS_DIR.glob("*.sql"))[:78]:
+        add(migrations, path.name, path.read_text())
+    migrate(db.writer, tmp_path / "backups", migrations)
+    db.writer.executemany(
+        "INSERT INTO sources (id, kind, url, title, created_at)"
+        " VALUES (?, ?, ?, 'S', '2026-11-01T10:00:00Z')",
+        [(1, "rss", "https://e.com/feed"), (2, PAGES_KIND, "")],
+    )
+    seen = "2026-11-01T10:00:00Z"
+    db.writer.executemany(
+        "INSERT INTO items (id, url, url_key, title, published_at, first_seen_at,"
+        " listed_at) VALUES (?, ?, ?, 'T', ?, ?, ?)",
+        [
+            (1, "https://e.com/1", "e.com/1", "2026-10-30T08:00:00Z", seen, seen),
+            (2, "https://e.com/2", "e.com/2", None, seen, seen),
+            (3, "https://e.com/3", "e.com/3", "2026-12-01T00:00:00Z", seen, seen),
+            (4, "https://e.com/4", "e.com/4", "2026-10-30T08:00:00Z", seen, seen),
+        ],
+    )
+    db.writer.executemany(
+        "INSERT INTO item_sources (item_id, source_id, guid, first_seen_at)"
+        " VALUES (?, ?, ?, ?)",
+        [
+            (1, 1, "g1", seen),
+            (2, 1, "g2", seen),
+            (3, 1, "g3", seen),
+            (4, 2, "g4", seen),
+        ],
+    )
+
+    migrate(db.writer, tmp_path / "backups")
+
+    # The older date lowers it; none, a later one and a saved page don't.
+    rows = db.writer.execute("SELECT listed_at FROM items ORDER BY id").fetchall()
+    assert rows == [("2026-10-30T08:00:00Z",), (seen,), (seen,), (seen,)]

@@ -254,6 +254,40 @@ def test_an_item_listed_now_lists_by_its_arrival_not_its_date(db):
     assert published_at.startswith("2018-")
 
 
+def listed(db, item_id):
+    return db.reader.execute(
+        "SELECT published_at, listed_at FROM items WHERE id = ?", (item_id,)
+    ).fetchone()
+
+
+def test_an_older_date_from_another_feed_moves_an_undated_article(db):
+    first, second = add_source(db), add_source(db, url="https://example.org/feed")
+    item_id = store_entry(db.writer, first, Entry("g1", ENTRY.url, "A"), NOW).item_id
+    dated = Entry("g2", ENTRY.url, "A", published_at=NOW - timedelta(days=2))
+
+    store_entry(db.writer, second, dated, LATER)
+
+    assert listed(db, item_id) == ("2026-10-30T10:00:00Z",) * 2
+
+
+def test_a_later_date_or_a_saved_page_keeps_the_article_s_place(db):
+    feed = add_source(db)
+    pages = add_source(db, kind="pages", url="feedora:pages")
+    later = store_entry(db.writer, feed, Entry("g1", ENTRY.url, "A"), NOW).item_id
+    store_entry(db.writer, feed, Entry("g1", ENTRY.url, "A", published_at=LATER), LATER)
+    page = Entry("p1", "https://example.com/saved", "B")
+    saved = store_entry(db.writer, pages, page, NOW, listed_now=True).item_id
+    store_entry(
+        db.writer,
+        feed,
+        Entry("g3", page.url, "B", published_at=NOW - timedelta(days=2)),
+        LATER,
+    )
+
+    assert listed(db, later) == ("2026-11-01T10:30:00Z", "2026-11-01T10:00:00Z")
+    assert listed(db, saved)[1] == "2026-11-01T10:00:00Z"
+
+
 def test_the_entries_of_one_fetch_are_stored_in_one_transaction(db):
     source_id = add_source(db)
     statements = []

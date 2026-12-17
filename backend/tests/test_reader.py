@@ -56,6 +56,7 @@ def test_an_article_comes_with_its_text_sources_and_state(run, app, asgi_get):
         "author": "Ada",
         "published_at": "2026-11-01T10:00:00Z",
         "first_seen_at": "2026-11-01T10:00:00Z",
+        "listed_at": "2026-11-01T10:00:00Z",
         "sources": [
             {
                 "id": 1,

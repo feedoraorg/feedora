@@ -3,7 +3,7 @@ import { useLocale } from "react-aria-components";
 import type { ItemRow as Row, SearchRow } from "../../lib/apiTypes";
 import { useCjkFont } from "../../lib/cjkFonts";
 import { plural, t } from "../../lib/i18n";
-import { articleTime, timeAgo } from "../../lib/time";
+import { timeAgo } from "../../lib/time";
 import { CheckIcon, StarIcon } from "../../ui/icons/icons";
 import { Link } from "../../ui/Link";
 import { snippetNodes } from "../search/snippet";
@@ -109,8 +109,8 @@ export const ItemRow = memo(function ItemRow({
 						</span>
 					)}
 					{more > 0 && <span>{plural("list.more", more)}</span>}
-					<time dateTime={articleTime(item)}>
-						{timeAgo(articleTime(item), now, timeZone, locale)}
+					<time dateTime={item.listed_at}>
+						{timeAgo(item.listed_at, now, timeZone, locale)}
 					</time>
 					{item.label && (
 						<span className={styles.label}>

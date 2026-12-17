@@ -419,6 +419,7 @@ test("a source just added shows its first articles once fetched", async ({
 		sources: [{ id: 2, title: "Le Monde" }],
 		published_at: null,
 		first_seen_at: new Date().toISOString(),
+		listed_at: new Date().toISOString(),
 		read: false,
 		starred: false,
 		picked: false,

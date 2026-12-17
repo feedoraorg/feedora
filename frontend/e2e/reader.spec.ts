@@ -82,6 +82,7 @@ function item(id: number, fields: Partial<Item> = {}): Item {
 		author: null,
 		published_at: "2026-11-03T09:30:00Z",
 		first_seen_at: "2026-11-03T09:45:00Z",
+		listed_at: "2026-11-03T09:30:00Z",
 		sources: [
 			{ id: 1, title: "Le Monde", comments_url: null, comments_site: null },
 			{
@@ -123,6 +124,7 @@ function row({ id, title, url, read, starred, sources }: Item): ItemRow {
 		sources: [{ id: 1, title: "Le Monde", sender: sources[0]?.sender }],
 		published_at: null,
 		first_seen_at: new Date().toISOString(),
+		listed_at: new Date().toISOString(),
 		read,
 		starred,
 		picked: false,

@@ -115,7 +115,8 @@ def _rows(db: sqlite3.Connection, user_id: int, ids: list[int]) -> list[ItemRow]
         row[0]: row
         for row in db.execute(
             "SELECT i.id, i.title, i.url, i.published_at, i.first_seen_at,"
-            " i.content_from, s.read_at IS NOT NULL, s.starred_at IS NOT NULL,"
+            " i.listed_at, i.content_from, s.read_at IS NOT NULL,"
+            " s.starred_at IS NOT NULL,"
             " s.picked_at IS NOT NULL"
             " FROM items i LEFT JOIN item_state s"
             " ON s.item_id = i.id AND s.user_id = ?"

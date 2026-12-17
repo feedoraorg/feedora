@@ -15,6 +15,7 @@ const ITEM: Item = {
 	author: null,
 	published_at: "2026-11-03T09:30:00Z",
 	first_seen_at: "2026-11-03T09:45:00Z",
+	listed_at: "2026-11-03T09:30:00Z",
 	sources: [
 		{
 			id: 1,
@@ -115,6 +116,7 @@ async function serve(page: Page, item: Item, answers: Answer[] = []) {
 		sources: [{ id: 1, title: "Hacker News" }],
 		published_at: null,
 		first_seen_at: new Date().toISOString(),
+		listed_at: new Date().toISOString(),
 		read: item.read,
 		starred: item.starred,
 		picked: false,

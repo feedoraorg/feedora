@@ -80,6 +80,8 @@ class Item(BaseModel):
     # As the source dates it, when it does.
     published_at: str | None
     first_seen_at: str
+    # The article's date, which the reader shows (as rows do, ItemRow).
+    listed_at: str
     # Every appearance, in the order the sources brought it.
     sources: list[ItemSource]
     # The readable text as Markdown; null until extracted, or with no text.
@@ -141,7 +143,8 @@ def find_item(
 ) -> Item:
     row = db.execute(
         "SELECT i.title, i.url, i.author, i.published_at, i.first_seen_at,"
-        " t.content_md_z, i.content_from, t.feed_content_z IS NOT NULL, i.lang,"
+        " i.listed_at, t.content_md_z, i.content_from,"
+        " t.feed_content_z IS NOT NULL, i.lang,"
         " i.text_hash, i.text_removed_at IS NOT NULL, s.read_at IS NOT NULL,"
         " s.starred_at IS NOT NULL, s.feedback, i.page_blocked,"
         " s.picked_at IS NOT NULL,"
@@ -159,6 +162,7 @@ def find_item(
         author,
         published_at,
         first_seen_at,
+        listed_at,
         text_z,
         content_from,
         has_feed_text,
@@ -202,6 +206,7 @@ def find_item(
         author=author,
         published_at=published_at,
         first_seen_at=first_seen_at,
+        listed_at=listed_at,
         sources=[
             ItemSource(
                 id=source_id,

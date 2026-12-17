@@ -11,7 +11,7 @@ import { api } from "../../lib/api";
 import type { Picks } from "../../lib/apiTypes";
 import { plural, t } from "../../lib/i18n";
 import { useEscape, useShortcut } from "../../lib/shortcuts";
-import { articleTime, timeAgo } from "../../lib/time";
+import { timeAgo } from "../../lib/time";
 import { Button } from "../../ui/Button";
 import { Checkbox } from "../../ui/Checkbox";
 import { SearchField } from "../../ui/SearchField";
@@ -263,8 +263,8 @@ export function PickingView({
 										{item.sources[0] && (
 											<span dir="auto">{nameOf(item.sources[0])}</span>
 										)}
-										<time dateTime={articleTime(item)}>
-											{timeAgo(articleTime(item), now, timeZone, locale)}
+										<time dateTime={item.listed_at}>
+											{timeAgo(item.listed_at, now, timeZone, locale)}
 										</time>
 									</span>
 								</Checkbox>

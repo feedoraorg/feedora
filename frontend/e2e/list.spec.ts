@@ -44,6 +44,7 @@ function row(id: number, fields: Partial<ItemRow> = {}): ItemRow {
 		sources: [{ id: 1, title: "Le Monde" }],
 		published_at: null,
 		first_seen_at: new Date(Date.now() - id * 7 * MINUTE).toISOString(),
+		listed_at: new Date(Date.now() - id * 7 * MINUTE).toISOString(),
 		read: false,
 		starred: false,
 		picked: false,
@@ -69,8 +70,10 @@ const ROWS = [
 	row(2, {
 		title: "A formal model of HTTP caching semantics",
 		label: "pdf",
-		// The publisher's date shows, not when Feedora first saw it.
+		// The date the list is sorted by shows: the publisher's, earlier than
+		// when Feedora first saw it.
 		published_at: new Date(Date.now() - 3 * 60 * MINUTE).toISOString(),
+		listed_at: new Date(Date.now() - 3 * 60 * MINUTE).toISOString(),
 	}),
 	row(3, { title: "What is your backup strategy?", read: true, starred: true }),
 	row(4, { title: "Show HN: a tiny Markdown renderer", label: "title_only" }),
@@ -130,6 +133,23 @@ test("the list shows each article's state", async ({ page }) => {
 	expect(heights.filter((height) => !Number.isInteger(height))).toEqual([]);
 
 	await expectAccessibleInBothSchemes(page);
+});
+
+test("a row shows the date the list is sorted by, not a later publisher's date", async ({
+	page,
+}) => {
+	const arrived = new Date(Date.now() - 3 * 60 * MINUTE).toISOString();
+	await serveList(page, () =>
+		itemPage([
+			row(1, {
+				published_at: new Date(Date.now() + 24 * 60 * MINUTE).toISOString(),
+				first_seen_at: arrived,
+				listed_at: arrived,
+			}),
+		]),
+	);
+	await page.goto("/");
+	await expect(list(page).getByRole("link")).toHaveAccessibleName(/ 3 hr$/);
 });
 
 test("Compact sets each row on one line, a phone leaving out the source", async ({

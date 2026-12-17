@@ -307,8 +307,9 @@ def _ids(db: sqlite3.Connection, sql: str, bound: dict[str, object]) -> np.ndarr
 
 # The columns of a result's row, then its compressed text.
 _COLUMNS = (
-    "i.id, i.title, i.url, i.published_at, i.first_seen_at, i.content_from,"
-    " s.read_at IS NOT NULL, s.starred_at IS NOT NULL, s.picked_at IS NOT NULL,"
+    "i.id, i.title, i.url, i.published_at, i.first_seen_at, i.listed_at,"
+    " i.content_from, s.read_at IS NOT NULL, s.starred_at IS NOT NULL,"
+    " s.picked_at IS NOT NULL,"
     " (SELECT content_md_z FROM item_texts WHERE item_id = i.id)"
 )
 
@@ -360,8 +361,8 @@ def _rows(
                 row, sources.get(row[0], []), more.get(row[0], 0), None
             ).model_dump(),
             snippet=(
-                snippet(decompress(row[9]), query if row[0] in matched else None)
-                if row[9]
+                snippet(decompress(row[10]), query if row[0] in matched else None)
+                if row[10]
                 else []
             ),
         )

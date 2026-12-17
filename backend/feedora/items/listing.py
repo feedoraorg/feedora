@@ -161,10 +161,13 @@ class ItemRow(BaseModel):
     url: str
     # The sources carrying the article, in the order they brought it.
     sources: list[RowSource]
-    # The publisher's date, when the feed gives one; the row shows it, else
-    # first_seen_at.
+    # The publisher's date, when the feed or the page gives one.
     published_at: str | None
     first_seen_at: str
+    # The article's date, which the row shows and Newest sorts by: the
+    # publisher's, never later than the arrival, else the arrival; a saved
+    # page's save time.
+    listed_at: str
     read: bool
     starred: bool
     # Picked for the next digest.
@@ -284,8 +287,9 @@ def find_page(
 
 
 _COLUMNS = (
-    "i.id, i.title, i.url, i.published_at, i.first_seen_at, i.content_from,"
-    " s.read_at IS NOT NULL, s.starred_at IS NOT NULL, s.picked_at IS NOT NULL"
+    "i.id, i.title, i.url, i.published_at, i.first_seen_at, i.listed_at,"
+    " i.content_from, s.read_at IS NOT NULL, s.starred_at IS NOT NULL,"
+    " s.picked_at IS NOT NULL"
 )
 
 
@@ -618,10 +622,7 @@ def view_sql(
     if scope.shown:
         where.append(IN_STREAM.format(i=i))
     if scope.since is not None:
-        # listed_at bounds the scan; a publisher's date filled in later, which
-        # the row shows, may be older.
         where.append(f"{i}.listed_at >= :since")
-        where.append(f"coalesce({i}.published_at, {i}.listed_at) >= :since")
     if unread:
         where.append(f"{s}.read_at IS NULL")
     return key, item, join, where
@@ -664,10 +665,10 @@ def item_row(
     row: tuple, sources: list[RowSource], story_others: int, picture: str | None
 ) -> ItemRow:
     """An article's row from its id, title, url, published_at, first_seen_at,
-    content_from, read, starred and picked, in that order; later columns are
-    ignored."""
-    (item_id, title, url, published_at, first_seen_at, content_from) = row[:6]
-    read, starred, picked = row[6:9]
+    listed_at, content_from, read, starred and picked, in that order; later
+    columns are ignored."""
+    (item_id, title, url, published_at, first_seen_at, listed_at) = row[:6]
+    content_from, read, starred, picked = row[6:10]
     return ItemRow(
         id=item_id,
         title=title,
@@ -675,6 +676,7 @@ def item_row(
         sources=sources,
         published_at=published_at,
         first_seen_at=first_seen_at,
+        listed_at=listed_at,
         read=bool(read),
         starred=bool(starred),
         picked=bool(picked),

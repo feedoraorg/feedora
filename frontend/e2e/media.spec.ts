@@ -17,6 +17,7 @@ function item(id: number, media: ItemMedia | null): Item {
 		author: null,
 		published_at: "2026-11-24T06:00:00Z",
 		first_seen_at: "2026-11-24T06:10:00Z",
+		listed_at: "2026-11-24T06:00:00Z",
 		sources: [
 			{
 				id: 1,
@@ -56,6 +57,7 @@ function row({ id, title, url }: Item): ItemRow {
 		sources: [{ id: 1, title: "The Kernel Hour" }],
 		published_at: null,
 		first_seen_at: new Date().toISOString(),
+		listed_at: new Date().toISOString(),
 		read: false,
 		starred: false,
 		picked: false,

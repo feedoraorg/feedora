@@ -71,7 +71,13 @@ from feedora.items.embeds import MAX_PAGE_ELEMENTS, prepare
 from feedora.items.fences import code_fences
 from feedora.items.pictures import page_picture, text_picture
 from feedora.items.query import fold
-from feedora.items.storage import compress, decompress, merge_item, primary_subtag
+from feedora.items.storage import (
+    LOWER_LISTED,
+    compress,
+    decompress,
+    merge_item,
+    primary_subtag,
+)
 from feedora.items.urls import url_key
 from feedora.sources import google_news
 from feedora.sources.registry import KINDS
@@ -570,6 +576,7 @@ def write_text(
         " content_len = ?, text_hash = ?, lang = coalesce(?, feed_lang),"
         " text_removed_at = NULL, page_retry_at = ?, page_tries = ?,"
         " page_blocked = CASE WHEN ? THEN ? ELSE page_blocked END,"
+        f" {LOWER_LISTED},"
         # Not a date after the article came, a day aside for a time written
         # without its zone: a page can declare any.
         " published_at = coalesce(published_at, CASE WHEN ? <= strftime("
@@ -585,6 +592,8 @@ def write_text(
             tries,
             text.content_from != "feed",
             text.blocked,
+            published_at,
+            published_at,
             published_at,
             published_at,
             picture,

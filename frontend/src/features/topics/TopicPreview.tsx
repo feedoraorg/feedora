@@ -4,7 +4,7 @@ import { useLocale } from "react-aria-components";
 import { ApiError, api } from "../../lib/api";
 import type { Draft, PreviewRow } from "../../lib/apiTypes";
 import { plural, sentences, t } from "../../lib/i18n";
-import { articleTime, timeAgo } from "../../lib/time";
+import { timeAgo } from "../../lib/time";
 import { PlainButton } from "../../ui/Button";
 import { CheckIcon, XIcon } from "../../ui/icons/icons";
 import { useStatus } from "../status/useStatus";
@@ -188,8 +188,8 @@ function Row({
 				</span>
 				<span className={styles.meta}>
 					{source && <span dir="auto">{source}</span>}
-					<time dateTime={articleTime(row)}>
-						{timeAgo(articleTime(row), Date.now(), timeZone, locale)}
+					<time dateTime={row.listed_at}>
+						{timeAgo(row.listed_at, Date.now(), timeZone, locale)}
 					</time>
 				</span>
 			</PlainButton>

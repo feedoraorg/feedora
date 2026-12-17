@@ -33,8 +33,7 @@ def select(
     the best `DIGEST_STORIES`."""
     _, _, join, where = view_sql(view, scope, unread=view is not View.PICKED)
     rows = db.execute(
-        "SELECT i.id, i.title, coalesce(i.cluster_id, i.id),"
-        " coalesce(i.published_at, i.first_seen_at), i.listed_at"
+        "SELECT i.id, i.title, coalesce(i.cluster_id, i.id), i.listed_at"
         f" FROM items i {join}{score_join()} WHERE {' AND '.join(where)}"
         " ORDER BY sc.score IS NULL, sc.score DESC,"
         " CASE WHEN sc.score IS NULL THEN i.listed_at END DESC, i.id DESC",
@@ -59,10 +58,10 @@ def select(
             item_id=item_id,
             title=title,
             sources=[source.title for source in sources.get(item_id, [])],
-            date=date[:10],
+            date=listed_at[:10],
             text=decompress(texts[item_id]) if item_id in texts else None,
             listed_at=listed_at,
         )
-        for item_id, title, _, date, listed_at in picked
+        for item_id, title, _, listed_at in picked
     ]
     return Selection(len(rows), stories, len(best))
