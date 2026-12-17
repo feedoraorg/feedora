@@ -172,19 +172,28 @@ test("Summarize streams the summary into a card above the text", async ({
 	await page.goto("/item/1");
 	const article = reader(page);
 	await expect(article.getByText(/consomme moins d'énergie/)).toBeVisible();
-	// The Article summary tab, empty, holds no summary yet.
+	// The Article tab, empty, holds no summary yet.
 	await expect(
-		article
-			.getByRole("tabpanel", { name: "Article summary" })
-			.getByRole("listitem"),
+		article.getByRole("tabpanel", { name: "Article" }).getByRole("listitem"),
 	).toHaveCount(0);
 	// It is selected, and says what it would cost.
-	await expect(
-		article.getByRole("tab", { name: "Article summary" }),
-	).toHaveAttribute("aria-selected", "true");
-	await expect(
-		article.getByText("Not summarized yet: about 1,200 tokens, $0.02."),
-	).toBeVisible();
+	await expect(article.getByRole("tab", { name: "Article" })).toHaveAttribute(
+		"aria-selected",
+		"true",
+	);
+	const line = article.getByText(
+		"Not summarized yet: about 1,200 tokens, $0.02.",
+	);
+	await expect(line).toBeVisible();
+	// Summarize has its own row under the line, at every width.
+	const lineBox = await line.boundingBox();
+	const buttonBox = await article
+		.getByRole("tabpanel", { name: "Article" })
+		.getByRole("button", { name: "Summarize" })
+		.boundingBox();
+	expect(buttonBox?.y).toBeGreaterThanOrEqual(
+		(lineBox?.y ?? 0) + (lineBox?.height ?? 0),
+	);
 	// Layout shifts after the click: the card keeps a full summary's room
 	// while it streams.
 	await page.evaluate(() => {
@@ -202,7 +211,7 @@ test("Summarize streams the summary into a card above the text", async ({
 	});
 
 	await summarize(page).click();
-	const card = article.getByRole("tabpanel", { name: "Article summary" });
+	const card = article.getByRole("tabpanel", { name: "Article" });
 	await expect(card).toBeVisible();
 	await expect(card.getByText(LONG.tldr)).toBeVisible();
 	await expect(card.getByRole("listitem")).toHaveText(LONG.points);
@@ -238,9 +247,7 @@ test("the empty Summary tab's Summarize writes the summary", async ({
 		.getByRole("button", { name: "Summarize" })
 		.click();
 	await expect(
-		article
-			.getByRole("tabpanel", { name: "Article summary" })
-			.getByText(SUMMARY.tldr),
+		article.getByRole("tabpanel", { name: "Article" }).getByText(SUMMARY.tldr),
 	).toBeVisible();
 	expect(asked()).toBe(1);
 });
@@ -252,7 +259,7 @@ test("a short summary gives back the room the card kept while it streamed", asyn
 	await page.goto("/item/1");
 	const article = reader(page);
 	await summarize(page).click();
-	const card = article.getByRole("tabpanel", { name: "Article summary" });
+	const card = article.getByRole("tabpanel", { name: "Article" });
 	const content = card.locator("[data-reserved]");
 	// Held at a full summary's height while it streams…
 	await expect(content).toHaveCount(1);
@@ -279,7 +286,7 @@ test("a stored summary shows with Regenerate, and its shortened label", async ({
 		[{ body: stream({ ...SUMMARY, tldr: "Un autre résumé." }) }],
 	);
 	await page.goto("/item/1");
-	const card = reader(page).getByRole("tabpanel", { name: "Article summary" });
+	const card = reader(page).getByRole("tabpanel", { name: "Article" });
 	await expect(card.getByText(SUMMARY.tldr)).toBeVisible();
 	await expect(card.getByText("Article shortened for AI")).toBeVisible();
 	await reader(page)
@@ -298,7 +305,7 @@ test("both summary tabs and their buttons fit a phone's width", async ({
 	await page.goto("/item/1");
 	const summaries = reader(page).getByRole("region", { name: "Summaries" });
 	await expect(
-		summaries.getByRole("tab", { name: "Discussion summary" }),
+		summaries.getByRole("tab", { name: "Discussion" }),
 	).toBeVisible();
 	// The tabs scroll sideways where they don't fit, never the card.
 	await expect(
@@ -318,7 +325,7 @@ test("Shift+S summarizes the open article", async ({ page, isMobile }) => {
 	await page.keyboard.press("Shift+S");
 	await expect(
 		reader(page)
-			.getByRole("tabpanel", { name: "Article summary" })
+			.getByRole("tabpanel", { name: "Article" })
 			.getByText(SUMMARY.tldr),
 	).toBeVisible();
 });
@@ -337,7 +344,7 @@ test("Summarize scrolls to the card when its top is out of view", async ({
 
 	// In view already: nothing moves.
 	await button.click();
-	const card = pane.getByRole("tabpanel", { name: "Article summary" });
+	const card = pane.getByRole("tabpanel", { name: "Article" });
 	await expect(card.getByText(SUMMARY.tldr)).toBeVisible();
 	expect(await pane.evaluate((p) => p.scrollTop)).toBe(0);
 
@@ -371,7 +378,7 @@ test("a failed summary says why, with Retry", async ({ page }) => {
 	]);
 	await page.goto("/item/1");
 	await summarize(page).click();
-	const card = reader(page).getByRole("tabpanel", { name: "Article summary" });
+	const card = reader(page).getByRole("tabpanel", { name: "Article" });
 	await expect(card.getByRole("alert")).toHaveText(
 		/Your AI provider refused: spending limit or credit reached/,
 	);
@@ -379,7 +386,7 @@ test("a failed summary says why, with Retry", async ({ page }) => {
 	// Retry goes away as the summary is written again: its tab keeps the
 	// focus.
 	await expect(
-		reader(page).getByRole("tab", { name: "Article summary" }),
+		reader(page).getByRole("tab", { name: "Article" }),
 	).toBeFocused();
 	await expect(card.getByRole("alert")).toContainText(
 		"Summaries need an AI provider and a Text generation model.",
@@ -405,7 +412,7 @@ test("a summary names its model once Show the model is chosen", async ({
 	);
 	await serve(page, { ...ITEM, summary: SUMMARY }, [{ body: stream() }]);
 	await page.goto("/item/1");
-	const card = reader(page).getByRole("tabpanel", { name: "Article summary" });
+	const card = reader(page).getByRole("tabpanel", { name: "Article" });
 	// Named once, beside Change model on the note under the summary; its
 	// tab names the panel, so it has no heading of its own.
 	await expect(card.getByText("gpt-5-mini", { exact: true })).toHaveCount(1);
@@ -435,7 +442,7 @@ test("a summary in another language or of an older text offers Regenerate", asyn
 		[{ body: stream() }],
 	);
 	await page.goto("/item/1");
-	const card = reader(page).getByRole("tabpanel", { name: "Article summary" });
+	const card = reader(page).getByRole("tabpanel", { name: "Article" });
 	await expect(card.locator('[lang="en"]')).toContainText(SUMMARY.tldr);
 	await expect(card).toContainText("Text changed since this summary");
 	// The model and Change model show only once Show the model is chosen
@@ -447,7 +454,7 @@ test("a summary in another language or of an older text offers Regenerate", asyn
 	// The button goes as the summary is written again: its tab keeps the
 	// focus.
 	await expect(
-		reader(page).getByRole("tab", { name: "Article summary" }),
+		reader(page).getByRole("tab", { name: "Article" }),
 	).toBeFocused();
 	await expect(card.locator('[lang="fr"]')).toContainText(SUMMARY.tldr);
 	await expect(card).not.toContainText("Text changed since this summary");
@@ -469,7 +476,7 @@ test("a summary at another detail level offers Regenerate at the current one", a
 		[{ body: stream() }],
 	);
 	await page.goto("/item/1");
-	const card = reader(page).getByRole("tabpanel", { name: "Article summary" });
+	const card = reader(page).getByRole("tabpanel", { name: "Article" });
 	const regenerate = card.getByRole("button", { name: "Regenerate as Medium" });
 	await expect(regenerate).toBeVisible();
 	await expectAccessibleInBothSchemes(page, { screenshot: "summary-detail" });
@@ -508,7 +515,7 @@ test("a summary being written says so, and says when the model is slow", async (
 	await page.goto("/item/1");
 	await expect(reader(page).getByText(/consomme moins/)).toBeVisible();
 	await summarize(page).click();
-	const card = reader(page).getByRole("tabpanel", { name: "Article summary" });
+	const card = reader(page).getByRole("tabpanel", { name: "Article" });
 	const progress = card.getByRole("status");
 	await expect(progress).toHaveText("Writing the summary…");
 	await page.clock.fastForward(21_000);
@@ -532,7 +539,7 @@ test("a big article asks first, with its size, then runs or is left", async ({
 	]);
 	await page.goto("/item/1");
 	await summarize(page).click();
-	const card = reader(page).getByRole("tabpanel", { name: "Article summary" });
+	const card = reader(page).getByRole("tabpanel", { name: "Article" });
 	await expect(
 		card.getByText(
 			"This article makes a long prompt: an estimated 120,000 tokens, $0.12. Summarize it?",

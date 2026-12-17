@@ -1066,6 +1066,8 @@
 	"summary.discussionNone": "Los comentarios aún no están resumidos.",
 	"summary.article": "Resumen del artículo",
 	"summary.discussion": "Resumen del debate",
+	"summary.tab.article": "Artículo",
+	"summary.tab.discussion": "Debate",
 	"summary.tabs": "Resúmenes",
 	"discussion.regenerate": "Regenerar el resumen del debate",
 	"discussion.listen": "Escuchar el resumen del debate",

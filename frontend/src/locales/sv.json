@@ -1066,6 +1066,8 @@
 	"summary.discussionNone": "Kommentarerna är inte sammanfattade än.",
 	"summary.article": "Sammanfattning av artikeln",
 	"summary.discussion": "Sammanfattning av diskussionen",
+	"summary.tab.article": "Artikel",
+	"summary.tab.discussion": "Diskussion",
 	"summary.tabs": "Sammanfattningar",
 	"discussion.regenerate": "Skapa diskussionens sammanfattning på nytt",
 	"discussion.listen": "Lyssna på diskussionens sammanfattning",

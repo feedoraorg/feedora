@@ -1066,6 +1066,8 @@
 	"summary.discussionNone": "The comments aren't summarized yet.",
 	"summary.article": "Article summary",
 	"summary.discussion": "Discussion summary",
+	"summary.tab.article": "Article",
+	"summary.tab.discussion": "Discussion",
 	"summary.tabs": "Summaries",
 	"discussion.regenerate": "Regenerate discussion summary",
 	"discussion.listen": "Listen to the discussion summary",

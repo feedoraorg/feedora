@@ -1238,6 +1238,8 @@
 	"summary.discussionNone": "لم تُلخَّص التعليقات بعد.",
 	"summary.article": "ملخص المقال",
 	"summary.discussion": "ملخص النقاش",
+	"summary.tab.article": "المقال",
+	"summary.tab.discussion": "النقاش",
 	"summary.tabs": "الملخصات",
 	"discussion.regenerate": "إعادة توليد ملخص النقاش",
 	"discussion.listen": "الاستماع إلى ملخص النقاش",

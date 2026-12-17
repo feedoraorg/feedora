@@ -1152,6 +1152,8 @@
 	"summary.discussionNone": "Komentarze nie są jeszcze streszczone.",
 	"summary.article": "Podsumowanie artykułu",
 	"summary.discussion": "Podsumowanie dyskusji",
+	"summary.tab.article": "Artykuł",
+	"summary.tab.discussion": "Dyskusja",
 	"summary.tabs": "Podsumowania",
 	"discussion.regenerate": "Wygeneruj podsumowanie dyskusji ponownie",
 	"discussion.listen": "Odsłuchaj podsumowanie dyskusji",

@@ -1023,6 +1023,8 @@
 	"summary.discussionNone": "댓글은 아직 요약하지 않았습니다.",
 	"summary.article": "기사 요약",
 	"summary.discussion": "토론 요약",
+	"summary.tab.article": "기사",
+	"summary.tab.discussion": "토론",
 	"summary.tabs": "요약",
 	"discussion.regenerate": "토론 요약 다시 생성",
 	"discussion.listen": "토론 요약 듣기",

@@ -1066,6 +1066,8 @@
 	"summary.discussionNone": "Yorumlar henüz özetlenmedi.",
 	"summary.article": "Makale özeti",
 	"summary.discussion": "Tartışma özeti",
+	"summary.tab.article": "Makale",
+	"summary.tab.discussion": "Tartışma",
 	"summary.tabs": "Özetler",
 	"discussion.regenerate": "Tartışma özetini yeniden oluştur",
 	"discussion.listen": "Tartışma özetini dinle",

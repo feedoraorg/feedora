@@ -1023,6 +1023,8 @@
 	"summary.discussionNone": "Komentar belum diringkas.",
 	"summary.article": "Ringkasan artikel",
 	"summary.discussion": "Ringkasan diskusi",
+	"summary.tab.article": "Artikel",
+	"summary.tab.discussion": "Diskusi",
 	"summary.tabs": "Ringkasan",
 	"discussion.regenerate": "Buat ulang ringkasan diskusi",
 	"discussion.listen": "Dengarkan ringkasan diskusi",

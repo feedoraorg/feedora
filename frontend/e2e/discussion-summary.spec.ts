@@ -173,20 +173,20 @@ function reader(page: Page) {
 
 function summaryCard(page: Page) {
 	return reader(page).getByRole("tabpanel", {
-		name: "Article summary",
+		name: "Article",
 		exact: true,
 	});
 }
 
 function discussionPart(page: Page) {
 	return reader(page).getByRole("tabpanel", {
-		name: "Discussion summary",
+		name: "Discussion",
 		exact: true,
 	});
 }
 
 function discussionTab(page: Page) {
-	return reader(page).getByRole("tab", { name: "Discussion summary" });
+	return reader(page).getByRole("tab", { name: "Discussion" });
 }
 
 async function openMenu(page: Page) {
@@ -210,7 +210,7 @@ test("the Discussion tab shows only for an article with a discussion", async ({
 	await page.goto("/item/1");
 	await expect(reader(page).getByText(/consomme moins/)).toBeVisible();
 	await expect(
-		reader(page).getByRole("tab", { name: "Article summary" }),
+		reader(page).getByRole("tab", { name: "Article" }),
 	).toBeVisible();
 	await expect(discussionTab(page)).toHaveCount(0);
 });
@@ -267,7 +267,7 @@ test("Summarize discussion streams into its panel, beside the article's", async 
 	});
 
 	// One panel at a time; switching calls nothing.
-	await reader(page).getByRole("tab", { name: "Article summary" }).click();
+	await reader(page).getByRole("tab", { name: "Article" }).click();
 	await expect(part).toHaveCount(0);
 	await expect(card.getByText(SUMMARY.tldr)).toBeVisible();
 	await tab.click();
@@ -295,7 +295,7 @@ test("the tab chosen last opens next, unless only the other has a summary", asyn
 	await serve(page, { ...ITEM, summary: SUMMARY });
 	await page.reload();
 	await expect(
-		reader(page).getByRole("tab", { name: "Article summary" }),
+		reader(page).getByRole("tab", { name: "Article" }),
 	).toHaveAttribute("aria-selected", "true");
 	await expect(summaryCard(page).getByText(SUMMARY.tldr)).toBeVisible();
 });
@@ -321,7 +321,7 @@ test("Summarize selects the Summary tab and writes the article's", async ({
 		.getByRole("button", { name: "Summarize" })
 		.click();
 	await expect(
-		reader(page).getByRole("tab", { name: "Article summary" }),
+		reader(page).getByRole("tab", { name: "Article" }),
 	).toHaveAttribute("aria-selected", "true");
 	await expect(summaryCard(page).getByText(SUMMARY.tldr)).toBeVisible();
 });

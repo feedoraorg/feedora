@@ -92,3 +92,20 @@ for (const [language, catalog] of Object.entries(CATALOGS)) {
 			expect(message, key).not.toContain("'");
 	});
 }
+
+// The summary tabs and the selected one's Listen and Regenerate share one
+// line on a 360 px phone (product §5): 234 px for both labels, which the
+// widest catalogs fill with 11 characters each.
+test("the summary tabs' labels are short in every language", () => {
+	for (const [language, catalog] of Object.entries({
+		en: english,
+		...CATALOGS,
+	})) {
+		for (const key of ["summary.tab.article", "summary.tab.discussion"]) {
+			expect(
+				[...(catalog[key] ?? "")].length,
+				`${language} ${key}`,
+			).toBeLessThanOrEqual(12);
+		}
+	}
+});

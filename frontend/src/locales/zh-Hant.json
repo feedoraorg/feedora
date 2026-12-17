@@ -1024,6 +1024,8 @@
 	"summary.discussionNone": "留言尚未摘要。",
 	"summary.article": "文章摘要",
 	"summary.discussion": "討論摘要",
+	"summary.tab.article": "文章",
+	"summary.tab.discussion": "討論",
 	"summary.tabs": "摘要",
 	"discussion.regenerate": "重新產生討論摘要",
 	"discussion.listen": "朗讀討論摘要",

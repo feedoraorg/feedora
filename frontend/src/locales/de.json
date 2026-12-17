@@ -1066,6 +1066,8 @@
 	"summary.discussionNone": "Die Kommentare sind noch nicht zusammengefasst.",
 	"summary.article": "Zusammenfassung des Artikels",
 	"summary.discussion": "Zusammenfassung der Diskussion",
+	"summary.tab.article": "Artikel",
+	"summary.tab.discussion": "Diskussion",
 	"summary.tabs": "Zusammenfassungen",
 	"discussion.regenerate": "Zusammenfassung der Diskussion neu erzeugen",
 	"discussion.listen": "Zusammenfassung der Diskussion vorlesen",

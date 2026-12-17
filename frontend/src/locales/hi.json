@@ -1066,6 +1066,8 @@
 	"summary.discussionNone": "टिप्पणियों का सारांश अभी नहीं बना।",
 	"summary.article": "लेख का सारांश",
 	"summary.discussion": "चर्चा का सारांश",
+	"summary.tab.article": "लेख",
+	"summary.tab.discussion": "चर्चा",
 	"summary.tabs": "सारांश",
 	"discussion.regenerate": "चर्चा का सारांश फिर से बनाएँ",
 	"discussion.listen": "चर्चा का सारांश सुनें",

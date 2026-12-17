@@ -1066,6 +1066,8 @@
 	"summary.discussionNone": "I commenti non sono ancora riassunti.",
 	"summary.article": "Riassunto dell’articolo",
 	"summary.discussion": "Riassunto della discussione",
+	"summary.tab.article": "Articolo",
+	"summary.tab.discussion": "Discussione",
 	"summary.tabs": "Riassunti",
 	"discussion.regenerate": "Rigenera il riassunto della discussione",
 	"discussion.listen": "Ascolta il riassunto della discussione",

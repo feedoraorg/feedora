@@ -1111,6 +1111,8 @@
 	"summary.discussionNone": "Komentáře zatím nejsou shrnuté.",
 	"summary.article": "Shrnutí článku",
 	"summary.discussion": "Shrnutí diskuse",
+	"summary.tab.article": "Článek",
+	"summary.tab.discussion": "Diskuse",
 	"summary.tabs": "Shrnutí",
 	"discussion.regenerate": "Vygenerovat shrnutí diskuse znovu",
 	"discussion.listen": "Poslechnout shrnutí diskuse",

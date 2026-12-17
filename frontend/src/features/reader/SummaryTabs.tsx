@@ -61,11 +61,12 @@ export function useSummaryTab() {
 type Summarize = ReturnType<typeof useSummarize>;
 
 /** The article's summaries as tabs above its text (product §5), the
-    Summary card's header row (App cards): Article summary, and Discussion
-    summary for every site's comments. A written summary shows whole, with
+    Summary card's header row (App cards): Article, and Discussion for
+    every site's comments, one short word each so that both and the
+    actions fit one line on a phone. A written summary shows whole, with
     its Listen and Regenerate at the row's end; a tab with nothing yet
-    offers Summarize, with the article's estimate. Selecting a tab never
-    calls a model. */
+    offers Summarize on its own row, under the article's estimate.
+    Selecting a tab never calls a model. */
 export function SummaryTabs({
 	item,
 	summarize,
@@ -108,14 +109,14 @@ export function SummaryTabs({
 	if (has.summary || onSummarize) {
 		tabs.push({
 			id: "summary",
-			label: t("summary.article"),
+			label: t("summary.tab.article"),
 			icon: <SparklesIcon />,
 		});
 	}
 	if (item.has_discussion || has.discussion) {
 		tabs.push({
 			id: "discussion",
-			label: t("summary.discussion"),
+			label: t("summary.tab.discussion"),
 			icon: <SparklesIcon />,
 		});
 	}

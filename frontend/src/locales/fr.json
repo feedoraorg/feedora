@@ -1066,6 +1066,8 @@
 	"summary.discussionNone": "Les commentaires ne sont pas encore résumés.",
 	"summary.article": "Résumé de l’article",
 	"summary.discussion": "Résumé des commentaires",
+	"summary.tab.article": "Article",
+	"summary.tab.discussion": "Commentaires",
 	"summary.tabs": "Résumés",
 	"discussion.regenerate": "Régénérer le résumé des commentaires",
 	"discussion.listen": "Lire le résumé des commentaires à voix haute",

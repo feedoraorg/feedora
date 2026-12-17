@@ -1152,6 +1152,8 @@
 	"summary.discussionNone": "Комментарии ещё не пересказаны.",
 	"summary.article": "Сводка статьи",
 	"summary.discussion": "Сводка обсуждения",
+	"summary.tab.article": "Статья",
+	"summary.tab.discussion": "Обсуждение",
 	"summary.tabs": "Сводки",
 	"discussion.regenerate": "Сгенерировать сводку обсуждения заново",
 	"discussion.listen": "Прослушать сводку обсуждения",

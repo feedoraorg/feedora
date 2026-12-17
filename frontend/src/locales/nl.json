@@ -1066,6 +1066,8 @@
 	"summary.discussionNone": "De reacties zijn nog niet samengevat.",
 	"summary.article": "Samenvatting van het artikel",
 	"summary.discussion": "Samenvatting van de discussie",
+	"summary.tab.article": "Artikel",
+	"summary.tab.discussion": "Discussie",
 	"summary.tabs": "Samenvattingen",
 	"discussion.regenerate": "Samenvatting van de discussie opnieuw maken",
 	"discussion.listen": "Naar de samenvatting van de discussie luisteren",
