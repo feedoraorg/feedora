@@ -77,7 +77,7 @@
 	--weight-semibold: 600;
 	--weight-bold: 700;
 
-	--measure: 72ch; /* about 80 characters of Noto Sans text per line */
+	--measure: 90ch; /* about 100 characters of Noto Sans text per line */
 
 	/* Radii: small, flat surfaces */
 	--radius-sm: 4px;
@@ -96,7 +96,7 @@
 	--hit-target: 44px;
 	/* A page's column (Settings' sections, System, Save, Pick articles…). Its
 	   descriptions keep to --measure, so a wide column still reads at about
-	   80 characters a line; the row's border ties a control to its text. */
+	   100 characters a line; the row's border ties a control to its text. */
 	--page-width: 60rem;
 
 	/* Motion */

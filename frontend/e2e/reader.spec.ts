@@ -223,6 +223,29 @@ test("the reader shows the article", async ({ page }) => {
 	});
 });
 
+test("on a wide window the article's lines stay at about 100 characters", async ({
+	page,
+	isMobile,
+}) => {
+	test.skip(isMobile, "a wide window");
+	await page.setViewportSize({ width: 2560, height: 1200 });
+	await serveItems(page, [item(1)]);
+	await page.goto("/item/1");
+	const paragraph = reader(page).locator("[lang=fr][dir=auto] p").first();
+	await expect(paragraph).toBeVisible();
+	// The paragraph runs to the article's width, which is 90ch of its own
+	// font (the reading width, tokens.css --measure).
+	const [width, ninety] = await paragraph.evaluate((element) => {
+		const probe = document.createElement("span");
+		probe.style.cssText = "display:block;inline-size:90ch";
+		element.append(probe);
+		const reference = probe.getBoundingClientRect().width;
+		probe.remove();
+		return [element.getBoundingClientRect().width, reference];
+	});
+	expect(width).toBeCloseTo(ninety, 0);
+});
+
 test.describe("in a French browser", () => {
 	test.use({ locale: "fr-FR" });
 

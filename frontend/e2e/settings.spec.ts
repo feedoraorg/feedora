@@ -146,11 +146,12 @@ test("a wide window keeps the menu at the start and centers the section beside i
 		.getByRole("link")
 		.evaluateAll((links) => links.map((link) => link.clientHeight));
 	expect(new Set(heights).size).toBe(1);
-	// Its descriptions keep to about 80 characters a line.
+	// Its descriptions keep to about 100 characters a line (90ch), not the
+	// whole 960 px column.
 	const help = await section(page, "Data")
 		.getByText(/How long you read/)
 		.boundingBox();
-	expect(help?.width).toBeLessThan(620);
+	expect(help?.width).toBeLessThan(780);
 });
 
 test("a phone shows the menu, then the section in its place", async ({

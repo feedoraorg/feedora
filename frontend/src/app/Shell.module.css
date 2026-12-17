@@ -144,10 +144,9 @@
 
 /* One pane, below the room for both (and on a phone): the list or the open
    item, one at a time. With nothing open the list fills the area, its bar
-   and rows edge to edge, as a page's bar; each list keeps the text that
-   runs on for lines in its rows to --measure. With an item open, the list
-   stays laid out at its width, out of sight and reach, so that Back finds
-   it scrolled where it was. While the reader closes there is nothing to slide: it goes at once. */
+   and rows edge to edge, as a page's bar, their text running to the row's
+   end. With an item open, the list stays laid out at its width, out of
+   sight and reach, so that Back finds it scrolled where it was. While the reader closes there is nothing to slide: it goes at once. */
 .reader {
 	/* Pulling past its top changes article (pull.ts), never reloads. */
 	overscroll-behavior-y: contain;
