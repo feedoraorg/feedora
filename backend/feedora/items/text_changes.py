@@ -32,7 +32,7 @@ async def refetch(
     """Fetches the article's page again and keeps its text, whatever its
     length. A page that fails, is a PDF or gives no text changes nothing."""
     state = request.app.state
-    url, title, _ = _article(state.db.writer, item_id)
+    url, key, title, _ = _article(state.db.writer, item_id)
     as_browser = page_as_browser(state.db.writer, item_id, url)
     page = await fetch_page(state.fetcher, item_id, url, as_browser)
     if page is None or not page.markdown:
@@ -41,6 +41,7 @@ async def refetch(
         request,
         session,
         item_id,
+        key,
         title,
         Text(
             "page",
@@ -60,16 +61,19 @@ async def use_feed_text(
     session: Annotated[Session, Depends(require_session)],
 ) -> Item:
     """Shows the text the feed carries instead of the page's."""
-    url, title, feed_z = _article(request.app.state.db.writer, item_id)
+    url, key, title, feed_z = _article(request.app.state.db.writer, item_id)
     markdown = await feed_text(item_id, url, feed_z)
     if not markdown:
         raise Problem(422, "no_feed_text", "The feed carries no text for it.")
-    return _write(request, session, item_id, title, Text("feed", markdown))
+    return _write(request, session, item_id, key, title, Text("feed", markdown))
 
 
-def _article(db: sqlite3.Connection, item_id: int) -> tuple[str, str, bytes | None]:
+def _article(
+    db: sqlite3.Connection, item_id: int
+) -> tuple[str, str, str, bytes | None]:
+    """The article's address, URL key, title and feed text."""
     row = db.execute(
-        "SELECT i.url, i.title, t.feed_content_z"
+        "SELECT i.url, i.url_key, i.title, t.feed_content_z"
         " FROM items i LEFT JOIN item_texts t ON t.item_id = i.id WHERE i.id = ?",
         (item_id,),
     ).fetchone()
@@ -79,12 +83,13 @@ def _article(db: sqlite3.Connection, item_id: int) -> tuple[str, str, bytes | No
 
 
 def _write(
-    request: Request, session: Session, item_id: int, title: str, text: Text
+    request: Request, session: Session, item_id: int, key: str, title: str, text: Text
 ) -> Item:
     db = request.app.state.db.writer
     with transaction(db):
-        if not write_text(db, item_id, title, text, pending_only=False):
-            # Deleted with its source while the page was fetched.
+        if not write_text(db, item_id, title, text, pending_only=False, key=key):
+            # Deleted with its source while the page was fetched, its id
+            # perhaps another article's since.
             raise Problem(404, "not_found", "This article doesn't exist.")
         item = find_item(
             db, request.app.state.embeddings.vectors, session.user_id, item_id

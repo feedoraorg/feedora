@@ -554,12 +554,15 @@ def write_text(
     pending_only: bool,
     retry_at: str | None = None,
     tries: int = 0,
+    key: str | None = None,
 ) -> bool:
     """Writes the article's text with its search row, length and hash, and
     deletes its vector, in the caller's transaction; False when the article is
-    gone, or already has a text with `pending_only`. `retry_at` is when its
-    page is asked again, after `tries` tries; without it no other try is due,
-    as after a text the reader chose."""
+    gone, no longer has the URL key `key` when one is given, or already has a
+    text with `pending_only`. `retry_at` is when its page is asked again, after
+    `tries` tries; without it no other try is due, as after a text the reader
+    chose. A text fetched over a wait needs `key`: a deleted article's id may
+    be another one's by then, as SQLite gives a freed highest id again."""
     markdown = without_title(text.markdown, title) if text.markdown else None
     plain = plain_text(markdown) if markdown else ""
     # The page's or the transcript's language for its text, else the feed's
@@ -582,7 +585,9 @@ def write_text(
         " published_at = coalesce(published_at, CASE WHEN ? <= strftime("
         "'%Y-%m-%dT%H:%M:%SZ', first_seen_at, '+1 day') THEN ? END),"
         " picture_url = coalesce(picture_url, ?)"
-        " WHERE id = ?" + (" AND content_from IS NULL" if pending_only else ""),
+        " WHERE id = ?"
+        + (" AND content_from IS NULL" if pending_only else "")
+        + (" AND url_key = ?" if key is not None else ""),
         (
             text.content_from,
             len(plain) if markdown else None,
@@ -598,6 +603,7 @@ def write_text(
             published_at,
             picture,
             item_id,
+            *((key,) if key is not None else ()),
         ),
     )
     if cursor.rowcount and markdown:
@@ -890,7 +896,8 @@ class ExtractLoop:
 
     def _store(self, item: _Pending, text: Text) -> None:
         """Writes the text, its search row, length and hash. An article deleted
-        or given a text meanwhile is left as it is.
+        or given a text meanwhile is left as it is, and so is another article
+        given its id since (its key differs).
 
         A canonical URL that another visible article already has merges this
         one into it, which keeps its own text. Else it becomes this article's
@@ -899,11 +906,14 @@ class ExtractLoop:
         the user's state would go with it at the purge."""
         with transaction(self._db):
             pending = self._db.execute(
-                "SELECT 1 FROM items WHERE id = ? AND content_from IS NULL",
-                (item.id,),
+                "SELECT 1 FROM items"
+                " WHERE id = ? AND url_key = ? AND content_from IS NULL",
+                (item.id, item.key),
             ).fetchone()
+            if not pending:
+                return
             key = url_key(text.canonical) if text.canonical else item.key
-            if pending and key != item.key:
+            if key != item.key:
                 row = self._db.execute(
                     "SELECT id, hidden_at IS NULL FROM items WHERE url_key = ?",
                     (key,),
@@ -936,12 +946,14 @@ class ExtractLoop:
         """After another try of a page: its text replaces the feed text shown
         meanwhile. Without one, the text shown stays, and the next try is set
         or the tries end. An article deleted, or given a text by the reader
-        meanwhile, is left as it is; its address stays the feed's."""
+        meanwhile, is left as it is, and so is another article given its id
+        since; its address stays the feed's."""
         with transaction(self._db):
             if text.content_from == "page" or text.transcript:
                 due = self._db.execute(
-                    "SELECT 1 FROM items WHERE id = ? AND page_retry_at IS NOT NULL",
-                    (item.id,),
+                    "SELECT 1 FROM items"
+                    " WHERE id = ? AND url_key = ? AND page_retry_at IS NOT NULL",
+                    (item.id, item.key),
                 ).fetchone()
                 if due:
                     write_text(self._db, item.id, item.title, text, pending_only=False)
@@ -953,8 +965,8 @@ class ExtractLoop:
             retry_at, tries = self._retry(text, item.tries + 1)
             self._db.execute(
                 "UPDATE items SET page_retry_at = ?, page_tries = ?, page_blocked = ?"
-                " WHERE id = ? AND page_retry_at IS NOT NULL",
-                (retry_at, tries, text.blocked, item.id),
+                " WHERE id = ? AND url_key = ? AND page_retry_at IS NOT NULL",
+                (retry_at, tries, text.blocked, item.id, item.key),
             )
 
 

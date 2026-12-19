@@ -238,6 +238,33 @@ def test_an_article_deleted_while_its_page_is_fetched_is_not_found(app, sign_in,
     assert problem["code"] == "not_found"
 
 
+def test_a_late_text_leaves_a_new_article_with_the_same_id_alone(app, sign_in, post):
+    async def body():
+        async with app.router.lifespan_context(app):
+            db = app.state.db.writer
+
+            def answer(request):
+                db.execute("DELETE FROM items_fts WHERE rowid = 1")
+                db.execute("DELETE FROM items WHERE id = 1")
+                [source_id] = db.execute("SELECT id FROM sources").fetchone()
+                entry = Entry(guid="g2", url=f"{URL}/other", title="Other")
+                assert store_entry(db, source_id, entry, NOW).item_id == 1
+                return httpx2.Response(200, headers=HTML, content=PAGE)
+
+            await app.state.fetcher.aclose()
+            app.state.fetcher = Fetcher(transport=httpx2.MockTransport(answer))
+            headers = sign_in(app)
+            add_article(db)
+            reply = await post(headers, "/api/items/1/refetch")
+            return reply, db.execute("SELECT content_from FROM items").fetchone()
+
+    (status, problem), row = asyncio.run(body())
+
+    assert status == 404
+    assert problem["code"] == "not_found"
+    assert row[0] is None
+
+
 def test_feed_text_after_the_page_takes_the_feed_language_back(run, post):
     async def body(db, headers):
         item_id = add_article(db)

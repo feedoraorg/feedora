@@ -983,6 +983,33 @@ def test_an_article_deleted_while_its_page_is_fetched_is_left_out(world):
     assert world.db.execute("SELECT count(*) FROM items_fts").fetchone() == (0,)
 
 
+OTHER_URL = "https://blog.example.com/posts/2"
+
+
+def replace_with_another(world, item_id, source_id):
+    """Deletes the article, then stores another one, which SQLite gives the
+    freed id."""
+    world.db.execute("DELETE FROM items_fts WHERE rowid = ?", (item_id,))
+    world.db.execute("DELETE FROM items WHERE id = ?", (item_id,))
+    other = add_item(world.db, source_id, url=OTHER_URL, guid="g9", title="Other")
+    assert other == item_id
+
+
+def test_a_late_text_leaves_a_new_article_with_the_same_id_alone(world):
+    source = add_source(world.db)
+    item_id = add_item(world.db, source)
+    site = Site(
+        {ARTICLE_URL: httpx2.Response(200, headers=HTML, content=ARTICLE)},
+        on_request=lambda: replace_with_another(world, item_id, source),
+    )
+
+    world.run(site)
+
+    assert key_of(world.db, item_id)[0] == OTHER_URL
+    assert stored(world.db, item_id)["content_from"] is None
+    assert found(world.db, "headings") == []
+
+
 def test_plain_text_leaves_out_link_and_image_targets():
     markdown = "# Title\n\n![A chart](https://e.com/c.png) and [a link](/x)."
 
@@ -1271,6 +1298,29 @@ def test_an_article_deleted_while_its_page_is_fetched_merges_nothing(world):
     assert world.db.execute("SELECT item_id, guid FROM item_sources").fetchall() == [
         (known, "g1")
     ]
+
+
+def test_a_late_canonical_url_merges_no_new_article_with_the_same_id(
+    world,
+):
+    source = add_source(world.db)
+    known = add_item(world.db, source, url=CANONICAL_URL)
+    item_id = add_item(world.db, source, guid="g2")
+    site = Site(
+        {
+            ARTICLE_URL: httpx2.Response(
+                200, headers=HTML, content=with_canonical(CANONICAL_URL)
+            )
+        },
+        on_request=lambda: replace_with_another(world, item_id, source),
+    )
+
+    world.run(site)
+
+    assert world.db.execute(
+        "SELECT item_id, guid FROM item_sources ORDER BY item_id"
+    ).fetchall() == [(known, "g1"), (item_id, "g9")]
+    assert key_of(world.db, item_id)[0] == OTHER_URL
 
 
 def test_a_hidden_article_with_the_canonical_url_takes_nothing(world):
@@ -2037,3 +2087,26 @@ def test_a_page_read_at_another_try_clears_the_bot_check(world):
 
     assert stored(world.db, item_id)["content_from"] == "page"
     assert blocked(world.db, item_id) is None
+
+
+def test_a_late_try_leaves_a_new_article_with_the_same_id_alone(world):
+    source = add_source(world.db)
+    item_id = add_item(world.db, source, content="<p>The feed text</p>")
+    clock = Clock()
+    run_at(world, Answers({ARTICLE_URL: [httpx2.Response(503)]}), clock)
+    assert retry(world.db, item_id) == (db_time(NOW + 30 * MINUTE), 1)
+
+    def replace():
+        replace_with_another(world, item_id, source)
+        # The new article waits for another try of its own page.
+        world.db.execute(
+            "UPDATE items SET content_from = 'fallback', page_retry_at = ?,"
+            " page_tries = 1 WHERE id = ?",
+            (db_time(NOW + 90 * MINUTE), item_id),
+        )
+
+    clock.now = NOW + 30 * MINUTE
+    run_at(world, Site({ARTICLE_URL: OK}, on_request=replace), clock)
+
+    assert stored(world.db, item_id)["text"] is None
+    assert retry(world.db, item_id) == (db_time(NOW + 90 * MINUTE), 1)
