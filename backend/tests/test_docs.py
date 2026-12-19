@@ -1,0 +1,49 @@
+"""The user documentation in docs/, which the website builds into its pages."""
+
+import re
+from pathlib import Path
+
+import pytest
+
+DOCS = Path(__file__).resolve().parents[2] / "docs"
+PAGES = sorted(DOCS.glob("*.md"))
+FRONT_MATTER = re.compile(r"\A---\n(.*?)\n---\n\n# ([^\n]+)\n", re.DOTALL)
+LINK = re.compile(r"\]\(([^)\s]+)\)")
+
+
+def _front_matter(page: Path) -> tuple[dict[str, str], str]:
+    match = FRONT_MATTER.match(page.read_text())
+    assert match, f"{page.name} starts with front matter, then its # title"
+    fields = dict(line.split(": ", 1) for line in match[1].splitlines())
+    return fields, match[2]
+
+
+def test_the_overview_and_pages_exist():
+    assert DOCS / "README.md" in PAGES
+    assert len(PAGES) > 1
+
+
+@pytest.mark.parametrize("page", PAGES, ids=lambda p: p.name)
+def test_a_page_has_a_title_matching_its_heading_and_a_place(page: Path):
+    fields, heading = _front_matter(page)
+    if page.name == "README.md":
+        assert fields["title"] == "Documentation"
+    else:
+        assert fields["title"] == heading
+        assert fields["weight"].isdigit()
+
+
+def test_page_places_are_unique():
+    weights = [_front_matter(p)[0].get("weight") for p in PAGES]
+    weights = [w for w in weights if w]
+    assert len(weights) == len(set(weights))
+
+
+@pytest.mark.parametrize("page", PAGES, ids=lambda p: p.name)
+def test_links_to_other_pages_are_relative_and_exist(page: Path):
+    for target in LINK.findall(page.read_text()):
+        if target.startswith(("https://", "#")):
+            continue
+        name = target.split("#")[0]
+        assert re.fullmatch(r"[\w-]+\.md", name), f"{page.name} links to {target}"
+        assert (DOCS / name).exists(), f"{page.name} links to a missing {name}"
