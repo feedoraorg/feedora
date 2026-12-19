@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any, Protocol, Self
 
 import numpy as np
-from tokenizers import Tokenizer
+from tokenizers import CompiledTokenizer, Tokenizer
 
 from feedora.embeddings.model import MODEL_FILE, TOKENIZER_FILE, ModelError, ModelSpec
 
@@ -48,11 +48,11 @@ class Session(Protocol):
 class Embedder:
     def __init__(self, spec: ModelSpec, tokenizer: Tokenizer, session: Session) -> None:
         self.spec = spec
-        self.tokenizer = tokenizer
         # The whole text is tokenized: it is cut here, by chunks.
-        tokenizer.no_truncation()
-        tokenizer.no_padding()
-        self.head, self.tail = _special_tokens(tokenizer)
+        tokenizer.truncation = None
+        tokenizer.padding = None
+        self.tokenizer = tokenizer.compile()
+        self.head, self.tail = _special_tokens(self.tokenizer)
         if spec.pooling == "cls" and not self.head:
             raise ModelError("cls pooling needs a tokenizer that puts a token first")
         self.body_tokens = spec.chunk_tokens - len(self.head) - len(self.tail)
@@ -144,7 +144,7 @@ class Embedder:
         return _normalized(vector) if self.spec.normalize else vector
 
 
-def _special_tokens(tokenizer: Tokenizer) -> tuple[list[int], list[int]]:
+def _special_tokens(tokenizer: CompiledTokenizer) -> tuple[list[int], list[int]]:
     """The special tokens the tokenizer puts before and after a text."""
     plain = tokenizer.encode("a", add_special_tokens=False).ids
     full = tokenizer.encode("a", add_special_tokens=True).ids

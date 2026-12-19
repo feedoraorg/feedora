@@ -5,7 +5,14 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
-from tokenizers import Tokenizer, models, pre_tokenizers, processors
+from tokenizers import (
+    Padding,
+    Tokenizer,
+    Truncation,
+    models,
+    pre_tokenizers,
+    processors,
+)
 
 from feedora.core.config import ConfigError, load_config
 from feedora.embeddings import embedder as embedder_module
@@ -38,7 +45,7 @@ def tiny_tokenizer() -> Tokenizer:
     tokenizer = Tokenizer(models.WordLevel(VOCAB, unk_token="[UNK]"))
     tokenizer.pre_tokenizer = pre_tokenizers.Whitespace()
     tokenizer.post_processor = processors.TemplateProcessing(
-        single="[CLS] $A [SEP]", special_tokens=[("[CLS]", 1), ("[SEP]", 2)]
+        single=[{"ids": [1]}, {"seq": "A"}, {"ids": [2]}]
     )
     return tokenizer
 
@@ -83,9 +90,9 @@ class StubSession:
         return [feed["input_ids"][0].tolist() for feed in self.feeds]
 
 
-def make(spec=SPEC, session=None):
+def make(spec=SPEC, session=None, tokenizer=None):
     session = session or StubSession()
-    return Embedder(spec, tiny_tokenizer(), session), session
+    return Embedder(spec, tokenizer or tiny_tokenizer(), session), session
 
 
 def ids(*words: str) -> list[int]:
@@ -110,6 +117,14 @@ def test_long_texts_are_cut_at_max_tokens_and_run_in_chunks():
     assert feed["input_ids"].dtype == np.int64
     assert feed["attention_mask"].tolist() == [[1] * 8]
     assert feed["token_type_ids"].tolist() == [[0] * 8]
+
+
+def test_a_tokenizer_file_that_truncates_or_pads_still_gives_every_token():
+    tokenizer = tiny_tokenizer()
+    tokenizer.truncation = Truncation(max_length=4)
+    tokenizer.padding = Padding(length=40)
+    embedder, _ = make(tokenizer=tokenizer)
+    assert embedder.tokens("w0 w1", "w2 w3 w4 w5 w6") == ids(*WORDS[:7])
 
 
 def test_the_last_chunk_holds_what_is_left():
@@ -232,7 +247,7 @@ def test_a_declared_output_size_is_checked_at_load():
 def test_cls_pooling_needs_a_first_special_token():
     tokenizer = tiny_tokenizer()
     tokenizer.post_processor = processors.TemplateProcessing(
-        single="$A [SEP]", special_tokens=[("[SEP]", 2)]
+        single=[{"seq": "A"}, {"ids": [2]}]
     )
     with pytest.raises(ModelError, match="cls pooling"):
         Embedder(SPEC, tokenizer, StubSession())
