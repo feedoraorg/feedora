@@ -1,7 +1,9 @@
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import type { Plugin } from "vite";
 import { defineConfig } from "vitest/config";
+import { entryModules } from "./scripts/chunks";
 import { buildVersion } from "./scripts/version";
 
 // The backend's version, which the status poll reports: the app offers a
@@ -66,6 +68,9 @@ function novncWithoutTopLevelAwait(): Plugin {
 	};
 }
 
+const BOOT = fileURLToPath(new URL("src/app/boot.ts", import.meta.url));
+const MAIN = fileURLToPath(new URL("src/main.tsx", import.meta.url));
+
 export default defineConfig({
 	plugins: [react(), bootEntry(), novncWithoutTopLevelAwait()],
 	define: { "import.meta.env.FEEDORA_VERSION": JSON.stringify(version) },
@@ -83,19 +88,24 @@ export default defineConfig({
 		rolldownOptions: {
 			input: { index: "index.html", boot: "src/app/boot.ts" },
 			output: {
-				// Libraries change less often than the app, so they get their own
-				// long-cached chunks. A library that only on-demand code uses gets a
-				// chunk of its own, which loads with that code. Library modules are
-				// split by the code that uses them (entriesAware): in one chunk, the
-				// React Aria parts only Settings uses (Select) added 6 kB gzipped
-				// to the initial JavaScript.
+				// The main entry's code that loads at once goes in one chunk with the
+				// library parts it uses. Left to rolldown (1.5), it was spread over
+				// about 70 small chunks shared with on-demand code, adding 34 kB
+				// gzipped to the initial JavaScript. The boot entry keeps its own
+				// small chunk, which starts the first requests early. Libraries
+				// that only on-demand code uses get chunks of their own, which
+				// load with that code, split by the code that uses them
+				// (entriesAware): in one chunk, the React Aria parts only Settings
+				// uses (Select) added 6 kB gzipped to the initial JavaScript.
 				codeSplitting: {
 					groups: [
+						{ name: "boot", test: (id) => id === BOOT, priority: 2 },
 						{
 							name: "marked",
 							test: /[\\/]node_modules[\\/]marked[\\/]/,
 							priority: 1,
 						},
+						{ name: entryModules(MAIN, BOOT) },
 						{
 							name: "vendor",
 							test: /[\\/]node_modules[\\/]/,
