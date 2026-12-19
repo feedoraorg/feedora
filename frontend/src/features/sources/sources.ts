@@ -40,12 +40,7 @@ export function withSender(
 }
 
 export type SourceState =
-	| "turnedOff"
-	| "failing"
-	| "signedOut"
-	| "changed"
-	| "paused"
-	| "gone";
+	"turnedOff" | "failing" | "signedOut" | "changed" | "paused" | "gone";
 
 /** The state a source shows next to its name, if any, at time `now`.
     `changed`: its page answers, but the rules find no article on it any

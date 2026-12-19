@@ -7,12 +7,7 @@ import {
 import styles from "./Button.module.css";
 
 type Variant =
-	| "primary"
-	| "secondary"
-	| "danger"
-	| "dangerOutline"
-	| "quiet"
-	| "link";
+	"primary" | "secondary" | "danger" | "dangerOutline" | "quiet" | "link";
 
 export type ButtonProps = Omit<AriaButtonProps, "className" | "style"> & {
 	/** Primary for the main action of a view or dialog, danger for the button

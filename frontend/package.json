@@ -19,7 +19,7 @@
 	},
 	"devDependencies": {
 		"@axe-core/playwright": "4.14.1",
-		"@biomejs/biome": "2.6.10",
+		"@biomejs/biome": "2.6.11",
 		"@fontsource-variable/noto-sans": "5.3.1",
 		"@fontsource-variable/noto-sans-arabic": "5.3.1",
 		"@fontsource-variable/noto-sans-armenian": "5.3.1",

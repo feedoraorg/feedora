@@ -11,10 +11,7 @@ type Monitor = {
 	) => void;
 };
 type Availability =
-	| "unavailable"
-	| "downloadable"
-	| "downloading"
-	| "available";
+	"unavailable" | "downloadable" | "downloading" | "available";
 type Pair = { sourceLanguage: string; targetLanguage: string };
 type Translator = {
 	inputQuota: number;

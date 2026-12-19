@@ -13,13 +13,7 @@ const FORM_KEY = "feedora.digest.form";
 
 /** The list views a digest can be of (product §8). */
 export type DigestView =
-	| "stream"
-	| "today"
-	| "picked"
-	| "source"
-	| "topic"
-	| "saved"
-	| "category";
+	"stream" | "today" | "picked" | "source" | "topic" | "saved" | "category";
 const VIEWS: readonly DigestView[] = ["source", "topic", "saved", "category"];
 
 /** The form's last From, remembered on this device: a view and its id
