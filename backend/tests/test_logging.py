@@ -1,8 +1,10 @@
+import asyncio
 import logging
 import re
 import sys
 from datetime import UTC, datetime
 
+import httpx2
 import pytest
 
 from feedora.core.logging import (
@@ -169,4 +171,23 @@ def test_feed_tokens_stay_out_of_the_access_log(capsys):
     assert [line.split('"')[1] for line in out.splitlines()] == [
         "GET /feeds/••• HTTP/1.1",
         "HEAD /feeds/••• HTTP/1.1",
+    ]
+
+
+def test_feed_credentials_stay_out_of_httpx_request_lines(capsys):
+    setup_logging(logging.INFO)
+
+    async def fetch(url):
+        transport = httpx2.MockTransport(lambda request: httpx2.Response(200))
+        async with httpx2.AsyncClient(transport=transport) as client:
+            await client.get(url)
+
+    asyncio.run(fetch("https://feed.example.com/rss?token=s3cret&page=2"))
+    asyncio.run(fetch("https://user:pa55@feed.example.com/rss"))
+    out = capsys.readouterr().out
+    assert "s3cret" not in out and "pa55" not in out
+    assert [line.split(" ", 3)[3] for line in out.splitlines()] == [
+        "HTTP Request: GET https://feed.example.com/rss?token=***&page=2"
+        ' "HTTP/1.1 200 OK"',
+        'HTTP Request: GET https://***@feed.example.com/rss "HTTP/1.1 200 OK"',
     ]

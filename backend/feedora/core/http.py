@@ -835,11 +835,19 @@ def mask_url(url: str) -> str:
     query parameters hidden. The rest of the URL is kept as written."""
     scheme, sep, after = url.partition("//")
     if sep:
-        # The authority runs to the first "/": a "#" or "?" in a password stays in.
+        # The authority runs to the first "/": a "#" or "?" in a password stays
+        # in. The host, after the last "@", ends at a "?" or "#" too, as in a
+        # query with no path.
         authority, slash, after = after.partition("/")
-        if "@" in authority:
-            authority = f"{MASK}@{authority.rpartition('@')[2]}"
+        _, at, host = authority.rpartition("@")
+        if end := re.search(r"[?#]", host):
+            after = f"{host[end.start() :]}{slash}{after}"
+            host, slash = host[: end.start()], ""
+        authority = f"{MASK}@{host}" if at else host
         scheme = f"{scheme}{sep}{authority}{slash}"
+    else:
+        # No authority, as in a URL written without its scheme.
+        scheme, after = "", scheme
     rest, hash_, fragment = after.partition("#")
     path, question, query = rest.partition("?")
     if query:

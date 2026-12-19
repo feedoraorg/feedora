@@ -423,6 +423,16 @@ def test_hosts_not_proxied_get_the_full_guard(proxy_env):
             "https://f.example.com/?author=jane&keyword=ai&monkey=1&design=x",
             "https://f.example.com/?author=jane&keyword=ai&monkey=1&design=x",
         ),
+        # A query with no path.
+        ("https://f.example.com?token=abc", "https://f.example.com?token=***"),
+        ("https://u:p@f.example.com?key=a", "https://***@f.example.com?key=***"),
+        (
+            "https://f.example.com?token=abc&next=/feed",
+            "https://f.example.com?token=***&next=/feed",
+        ),
+        ("https://f.example.com#key=2", "https://f.example.com#key=2"),
+        ("f.example.com/rss?token=abc", "f.example.com/rss?token=***"),
+        ("https://u:p#s?s@f.example.com?key=a", "https://***@f.example.com?key=***"),
     ],
 )
 def test_mask_url(url, masked):

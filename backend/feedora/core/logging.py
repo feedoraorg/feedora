@@ -12,6 +12,10 @@ from collections import deque
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
+import httpx2
+
+from feedora.core.http import mask_url
+
 _BARE_VALUE = re.compile(r'[^\s"=\\]+')
 
 
@@ -63,6 +67,22 @@ class _AccessLog(logging.Filter):
 
 
 _access_log = _AccessLog()
+
+
+class _RequestLog(logging.Filter):
+    """Masks the URL httpx logs each request with at INFO: a private feed's
+    token or password is in it (architecture §7.3)."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.args, tuple):
+            record.args = tuple(
+                mask_url(str(arg)) if isinstance(arg, httpx2.URL) else arg
+                for arg in record.args
+            )
+        return True
+
+
+_request_log = _RequestLog()
 
 RECENT_PROBLEMS = 500
 # The libraries that read article pages, whose warnings and errors are about a
@@ -128,6 +148,7 @@ def setup_logging(level: int) -> None:
     """Send every logger, uvicorn's included, to stdout in the line format, and
     keep the recent problems even when stdout shows only errors."""
     logging.getLogger("uvicorn.access").addFilter(_access_log)
+    logging.getLogger("httpx2").addFilter(_request_log)
     handler = logging.StreamHandler(sys.stdout)
     handler.setFormatter(LineFormatter())
     handler.setLevel(level)
