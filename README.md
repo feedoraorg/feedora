@@ -15,7 +15,7 @@ Feedora collects RSS and Atom feeds and Hacker News, keeps the readable text of 
 - **A full-text archive:** the readable text of every article is kept and searchable, and searches can be saved as views.
 - **Filters that hide, never delete:** age, title keywords and blocked domains, with a view to restore anything hidden.
 - **Fast on phone and desktop:** an installable web app with keyboard shortcuts, light and dark themes, an interface in 20 languages, and categories to group your sources.
-- **AI on demand:** summaries, translations and a chat about any article, through any OpenAI-compatible provider, cloud or local, within a monthly budget.
+- **AI on demand:** summaries, translations and a chat about any article, through any OpenAI-compatible provider, cloud or local. Feedora shows the usage and estimated cost of each month; set a spending limit or prepaid credit at a paid provider, as Feedora does not cap spending.
 - **Local intelligence:** duplicate stories merged, your own topics, and a personal ranking learned from your 👍 and 👎, all computed on your server.
 - **Topic suggestions:** the AI reads the headlines no topic covers yet and suggests topics for them, which you add, review or dismiss; weekly if you like.
 - **Digests and listening:** AI digests of any list's unread articles or of the ones you pick, as text or audio, and Listen, which reads articles, summaries and digests aloud with your device's own voice, for free.
