@@ -24,7 +24,7 @@ DEFAULTS = {
     "region": "auto",
     "hour_cycle": "auto",
     "ai_output_language": "interface",
-    "summary_detail": "medium",
+    "summary_detail": "short",
     "automatic_summaries_per_day": 50,
     "topic_suggestions_auto": False,
     "article_pictures": False,

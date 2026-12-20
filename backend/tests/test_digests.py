@@ -78,6 +78,14 @@ def set_up_model(app, handler, *, price_in=None, price_out=None, max_tokens=None
         )
 
 
+def medium_detail(db):
+    """Summary detail at Medium: 255 planned words for `news`' digest."""
+    db.execute(
+        "INSERT INTO settings (user_id, key, value_json)"
+        " VALUES (NULL, 'summary_detail', '\"medium\"')"
+    )
+
+
 def news(db):
     """Two sources: in A, a story of two (b scored above a), one read, one
     hidden, one unscored without text; in B, one unscored."""
@@ -218,9 +226,10 @@ def test_the_estimate_counts_the_prompt_and_answer_and_asks_on_the_prompt(
     assert (estimate["articles"], estimate["stories"]) == (4, 3)
     # The unscored story has no text: a brief.
     assert (estimate["headlines"], estimate["left_out"]) == (1, 0)
-    # The answer: 60 words of opening, two Medium sections of 90 and a brief
-    # of 15, at 4 tokens a word until a digest has been written.
-    answer = (60 + 2 * 90 + 15) * 4
+    # The answer: 60 words of opening, two Short sections of 40 (the default
+    # detail) and a brief of 15, at 4 tokens a word until a digest has been
+    # written.
+    answer = (60 + 2 * 40 + 15) * 4
     prompt = estimate["tokens"] - answer
     assert 1_000 < prompt < 2_500 and estimate["asks"] is False
     assert estimate["cost"] == pytest.approx(prompt * 2.0 / 1e6 + answer * 8.0 / 1e6)
@@ -231,6 +240,7 @@ def test_the_estimate_counts_the_prompt_and_answer_and_asks_on_the_prompt(
 def test_a_written_digest_teaches_the_estimate_its_answer_s_size(app, run, asgi_get):
     async def body(db, headers):
         news(db)
+        medium_detail(db)
         # Each of the three calls answers 170 tokens: 510 for 255 planned words.
         usage = {"prompt_tokens": 800, "completion_tokens": 170}
         set_up_model(app, writer(usage=usage), price_out=8.0)
@@ -251,6 +261,7 @@ def test_a_written_digest_teaches_the_estimate_its_answer_s_size(app, run, asgi_
 def test_a_reasoning_model_s_first_estimate_counts_its_thinking(app, run, asgi_get):
     async def body(db, headers):
         news(db)
+        medium_detail(db)
         set_up_model(app, writer(), price_out=8.0)
         path = "/api/digests/estimate"
         before = await get(app, asgi_get, headers, path)
@@ -379,7 +390,7 @@ def test_a_digest_streams_and_is_stored_with_its_own_links(app, run, asgi_get):
     assert (digest["model"], digest["articles"]) == ("gpt-4.1-mini", 3)
     assert one == (200, digest)
     assert listed == (200, [{k: v for k, v in digest.items() if k in listed[1][0]}])
-    assert detail == ("medium",)
+    assert detail == ("short",)
     # The opening sees the stories best first, the calls by number; no call
     # names an article's id.
     opening, *calls = sent

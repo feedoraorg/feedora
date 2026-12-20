@@ -473,13 +473,13 @@ test("a summary at another detail level offers Regenerate at the current one", a
 		page,
 		{
 			...ITEM,
-			summary: { ...SUMMARY, detail: "short", other_detail: true },
+			summary: { ...SUMMARY, detail: "medium", other_detail: true },
 		},
 		[{ body: stream() }],
 	);
 	await page.goto("/item/1");
 	const card = reader(page).getByRole("tabpanel", { name: "Article" });
-	const regenerate = card.getByRole("button", { name: "Regenerate as Medium" });
+	const regenerate = card.getByRole("button", { name: "Regenerate as Short" });
 	await expect(regenerate).toBeVisible();
 	await expectAccessibleInBothSchemes(page, { screenshot: "summary-detail" });
 	await regenerate.click();

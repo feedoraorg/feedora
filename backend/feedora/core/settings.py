@@ -155,7 +155,7 @@ class Settings(BaseModel):
     audio_keep_days: AudioKeepDays = 30
     ai_output_language: AiOutputLanguage = "interface"
     # How much summaries, discussion summaries and digests keep.
-    summary_detail: Detail = "medium"
+    summary_detail: Detail = "short"
     # The most automatic summaries in any 24 hours, across the sources that
     # have them on (ai/auto_summaries.py).
     automatic_summaries_per_day: AutoSummariesPerDay = 50

@@ -183,12 +183,12 @@ test("Automatic summaries a day is 50 by default, and points to the sources", as
 	await expectAccessibleInBothSchemes(page, { screenshot: "auto-summaries" });
 });
 
-test("Summary detail is Medium by default, and Short or Long can be picked", async ({
+test("Summary detail is Short by default, and Medium or Long can be picked", async ({
 	page,
 }) => {
 	const { changes, section } = await open(page);
 	const detail = section.getByRole("button", { name: /Summary detail/ });
-	await expect(detail).toContainText("Medium");
+	await expect(detail).toContainText("Short");
 	await expect(section).toContainText("existing summaries stay as they are.");
 	await detail.click();
 	await expect(page.getByRole("option")).toHaveText([

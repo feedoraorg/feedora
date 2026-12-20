@@ -170,7 +170,7 @@ def test_a_summary_streams_and_is_stored(app, run, asgi_get):
         "lang": "en",
         "model": "gpt-4.1-mini",
         "other_language": False,
-        "detail": "medium",
+        "detail": "short",
         "other_detail": False,
         "text_changed": False,
         "shortened": False,
@@ -447,10 +447,10 @@ def test_the_detail_level_sets_the_length_asked_and_flags_older_summaries(
         return before["summary"], regenerated, after["summary"]
 
     before, (status, answer), after = run(body)
-    assert (before["detail"], before["other_detail"]) == ("medium", True)
+    assert (before["detail"], before["other_detail"]) == ("short", True)
     assert len(seen) == 2
-    medium, long = (sent["messages"][0]["content"] for sent in seen)
-    assert "3 to 5 key points" in medium and "5 to 8 key points" not in medium
+    short, long = (sent["messages"][0]["content"] for sent in seen)
+    assert "TL;DR of one sentence" in short and "5 to 8 key points" not in short
     assert "5 to 8 key points" in long
     assert status == 200
     assert answer[-1][1]["summary"]["detail"] == "long"
