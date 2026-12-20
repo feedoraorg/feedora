@@ -1,14 +1,15 @@
 // The demo build's first module (demo/main.tsx): from here on, the page's
 // `/api` requests are answered from the recorded answers (answers.ts), and
 // nothing reaches a server.
-import { type Answers, answer, problem } from "./answers";
+import { problem } from "./answers";
+import { type DemoData, DemoServer } from "./server";
 
 const realFetch = window.fetch.bind(window);
 
-const loaded: Promise<Answers> = realFetch("/demo/answers.json").then(
-	(response) => {
+const server: Promise<DemoServer> = realFetch("/demo/answers.json").then(
+	async (response) => {
 		if (!response.ok) throw new Error(`answers: HTTP ${response.status}`);
-		return response.json() as Promise<Answers>;
+		return new DemoServer((await response.json()) as DemoData);
 	},
 );
 
@@ -23,12 +24,15 @@ window.fetch = async (input, init) => {
 	const signal = init?.signal ?? request?.signal ?? undefined;
 	signal?.throwIfAborted();
 	const method = init?.method ?? request?.method ?? "GET";
+	const text = typeof init?.body === "string" ? init.body : null;
+	let demo: DemoServer;
 	try {
-		return answer(await loaded, method, url, signal);
+		demo = await server;
 	} catch {
 		// The answers didn't load: as when a server can't be reached.
 		return problem(503, "network_error");
 	}
+	return demo.handle(method, url, text ? JSON.parse(text) : undefined, signal);
 };
 
 // Reading time (lib/readingTimer.ts) has nowhere to go.

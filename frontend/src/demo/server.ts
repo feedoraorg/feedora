@@ -1,0 +1,160 @@
+// The demo's server, in the page (architecture §4, Demo): recorded answers
+// (answers.ts), with the lists, search and status computed from the recorded
+// articles (lists.ts) and the visitor's marks laid over them (marks.ts).
+import type {
+	Highlight,
+	HighlightPage,
+	Item,
+	MarkRead,
+	MarkUnread,
+	NewHighlight,
+	NoteChange,
+	StateChange,
+	Status,
+	View,
+} from "../lib/apiTypes";
+import { type Answers, answer, answerKey, problem } from "./answers";
+import {
+	itemPage,
+	type Lists,
+	listedUpTo,
+	neighbors,
+	search,
+	status,
+} from "./lists";
+import { Marks } from "./marks";
+
+export type DemoData = Answers & Partial<Lists>;
+
+function json(value: unknown, status = 200): Response {
+	return new Response(JSON.stringify(value), {
+		status,
+		headers: { "Content-Type": "application/json" },
+	});
+}
+
+export class DemoServer {
+	readonly marks = new Marks();
+	private lists: Lists;
+
+	constructor(private data: DemoData) {
+		this.lists = { rows: data.rows ?? {}, lists: data.lists ?? {} };
+	}
+
+	private recorded<T>(path: string): T | undefined {
+		const found = this.data.answers[`GET ${path}`];
+		return found && "json" in found && found.status === 200
+			? (found.json as T)
+			: undefined;
+	}
+
+	private item(id: number): Item | undefined {
+		return this.recorded<Item>(`/api/items/${id}`);
+	}
+
+	private highlight(id: number): Highlight | undefined {
+		const added = this.marks.addedHighlight(id);
+		if (added) return added;
+		if (this.marks.isRemoved(id)) return undefined;
+		for (const row of this.recorded<HighlightPage>("/api/highlights")
+			?.highlights ?? []) {
+			if (row.id === id)
+				return this.item(row.item_id)?.highlights.find((h) => h.id === id);
+		}
+		return undefined;
+	}
+
+	handle(
+		method: string,
+		url: URL,
+		body: unknown,
+		signal?: AbortSignal,
+	): Response {
+		const verb = method.toUpperCase();
+		const path = url.pathname;
+		const query = url.searchParams;
+		const itemPath = /^\/api\/items\/(\d+)(\/state|\/highlights)?$/.exec(path);
+		const itemId = itemPath ? Number(itemPath[1]) : null;
+		if (verb === "GET") {
+			if (path === "/api/items") {
+				const page = itemPage(this.lists, this.marks, query);
+				if (page) return json(page);
+			} else if (/^\/api\/items\/\d+\/neighbors$/.test(path)) {
+				const id = Number(path.split("/")[3]);
+				const found = neighbors(this.lists, this.marks, id, query);
+				if (found) return json(found);
+			} else if (path === "/api/search") {
+				return json(
+					search(
+						this.lists,
+						this.marks,
+						query,
+						(id) => this.item(id)?.text ?? "",
+					),
+				);
+			} else if (path === "/api/status") {
+				// The poll asks what is new since its last answer: nothing is.
+				const recorded = this.recorded<Status>("/api/status");
+				if (recorded) return json(status(this.lists, this.marks, recorded));
+			} else if (itemId !== null && !itemPath?.[2]) {
+				const item = this.item(itemId);
+				if (item) return json(this.marks.item(item));
+			} else if (path === "/api/highlights" && !query.has("q")) {
+				const page = this.recorded<HighlightPage>(
+					answerKey("GET", url).slice(4),
+				);
+				if (page) {
+					const highlights = page.highlights
+						.filter(({ id }) => !this.marks.isRemoved(id))
+						.map((row) => ({
+							...row,
+							note: this.highlight(row.id)?.note ?? row.note,
+						}));
+					return json({ ...page, highlights });
+				}
+			}
+			return answer(this.data, verb, url, signal);
+		}
+		if (verb === "PUT" && itemId !== null && itemPath?.[2] === "/state") {
+			const row = this.item(itemId) ?? this.lists.rows[itemId];
+			if (row) return json(this.marks.change(row, body as StateChange));
+		}
+		if (verb === "POST" && itemId !== null && itemPath?.[2] === "/highlights") {
+			return json(this.marks.highlight(itemId, body as NewHighlight));
+		}
+		const highlightPath = /^\/api\/highlights\/(\d+)$/.exec(path);
+		const highlight = highlightPath
+			? this.highlight(Number(highlightPath[1]))
+			: undefined;
+		if (highlight && verb === "PATCH") {
+			return json(this.marks.note(highlight, (body as NoteChange).note));
+		}
+		if (highlight && verb === "DELETE") {
+			this.marks.removeHighlight(highlight.id);
+			return new Response(null, { status: 204 });
+		}
+		if (verb === "POST" && path === "/api/items/mark-read") {
+			const { view, id, up_to } = body as MarkRead;
+			const ids = listedUpTo(
+				this.lists,
+				view as View,
+				id ?? null,
+				up_to,
+			).filter((itemId) => {
+				const row = this.lists.rows[itemId];
+				return row !== undefined && !this.marks.apply(row).read;
+			});
+			this.marks.setRead(ids, true);
+			return json({ ids });
+		}
+		if (verb === "POST" && path === "/api/items/mark-unread") {
+			const { ids } = body as MarkUnread;
+			this.marks.setRead(ids, false);
+			return json({ ids });
+		}
+		if (this.data.answers[answerKey(verb, url)]) {
+			return answer(this.data, verb, url, signal);
+		}
+		return problem(403, "demo_read_only");
+	}
+}
