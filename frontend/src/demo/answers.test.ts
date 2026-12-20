@@ -22,6 +22,10 @@ const ANSWERS: Answers = {
 			],
 		},
 		"DELETE /api/items/1/chat": { status: 204, json: null },
+		"GET /api/items/1/summary/size": {
+			status: 400,
+			json: { code: "ai_not_configured", detail: "No model." },
+		},
 	},
 };
 
@@ -104,4 +108,11 @@ test("a stream stops when its request is aborted", async () => {
 	} finally {
 		vi.useRealTimers();
 	}
+});
+
+test("a recorded refusal is given back as the problem it was", async () => {
+	const refused = await failure(
+		answer(ANSWERS, "GET", URL_OF("/api/items/1/summary/size")),
+	);
+	expect([refused.status, refused.code]).toEqual([400, "ai_not_configured"]);
 });

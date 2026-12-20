@@ -73,7 +73,11 @@ export function respond(recorded: Recorded, signal?: AbortSignal): Response {
 			? new Response(null, { status })
 			: new Response(JSON.stringify(recorded.json), {
 					status,
-					headers: { "Content-Type": "application/json" },
+					// A refusal, such as a model not set up, is a problem.
+					headers: {
+						"Content-Type":
+							status >= 400 ? "application/problem+json" : "application/json",
+					},
 				});
 	}
 	const chunks = playback(recorded.events);
@@ -117,5 +121,9 @@ export function answer(
 ): Response {
 	const recorded = answers.answers[answerKey(method, url)];
 	if (recorded) return respond(recorded, signal);
+	// The recorder's check reads this (scripts/demo-record.ts).
+	if (method.toUpperCase() === "GET") {
+		console.warn(`demo: not recorded: ${answerKey(method, url)}`);
+	}
 	return problem(method.toUpperCase() === "GET" ? 404 : 403, "demo_read_only");
 }
