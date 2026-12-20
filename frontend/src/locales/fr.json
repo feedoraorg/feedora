@@ -894,6 +894,7 @@
 	"opml.skipped": "Déjà des sources",
 	"opml.failed": "Impossibles à ajouter",
 	"opml.unreadable": "Impossible de lire ce fichier.",
+	"error.demo_read_only": "Non disponible dans la démo.",
 	"error.network_error": "Feedora est injoignable. Vérifiez votre connexion et réessayez.",
 	"error.not_found": "Ceci n’existe plus.",
 	"error.no_text": "Cet article n’a pas de texte à traduire.",
@@ -1344,5 +1345,7 @@
 	"view.highlights": "Surlignages",
 	"highlights.search": "Rechercher dans les surlignages",
 	"highlights.none": "Aucun surlignage pour l’instant. Sélectionnez du texte dans un article et appuyez sur Surligner.",
-	"highlights.noMatch": "Aucun surlignage ne contient tous ces mots."
+	"highlights.noMatch": "Aucun surlignage ne contient tous ces mots.",
+	"demo.banner": "Démo au contenu inventé : toutes les sources, personnes et lieux sont fictifs.",
+	"demo.install": "Installer Feedora"
 }

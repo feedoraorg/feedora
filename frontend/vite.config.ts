@@ -68,11 +68,36 @@ function novncWithoutTopLevelAwait(): Plugin {
 	};
 }
 
+// `npm run build:demo` (vite build --mode demo): the demo variant, whose
+// entry answers every request from recordings (demo/main.tsx, architecture
+// §4). The production build never includes it.
+function demoEntry(): Plugin {
+	let demo = false;
+	return {
+		name: "feedora-demo-entry",
+		configResolved(config) {
+			demo = config.mode === "demo";
+		},
+		transformIndexHtml: {
+			order: "pre",
+			handler(html) {
+				if (!demo) return;
+				const main = '<script type="module" src="/src/main.tsx"></script>';
+				if (!html.includes(main)) throw new Error("index.html: no main entry");
+				return html.replace(
+					main,
+					'<script type="module" src="/src/demo/main.tsx"></script>',
+				);
+			},
+		},
+	};
+}
+
 const BOOT = fileURLToPath(new URL("src/app/boot.ts", import.meta.url));
 const MAIN = fileURLToPath(new URL("src/main.tsx", import.meta.url));
 
 export default defineConfig({
-	plugins: [react(), bootEntry(), novncWithoutTopLevelAwait()],
+	plugins: [react(), bootEntry(), demoEntry(), novncWithoutTopLevelAwait()],
 	define: { "import.meta.env.FEEDORA_VERSION": JSON.stringify(version) },
 	server: {
 		// The backend's default listen port (FEEDORA_PORT).

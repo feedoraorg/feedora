@@ -939,6 +939,7 @@
 	"opml.skipped": "Už jsou zdroji",
 	"opml.failed": "Nepodařilo se přidat",
 	"opml.unreadable": "Tento soubor se nepodařilo přečíst.",
+	"error.demo_read_only": "V ukázce není k dispozici.",
 	"error.network_error": "Feedora je nedostupná. Zkontrolujte připojení a zkuste to znovu.",
 	"error.not_found": "Toto už neexistuje.",
 	"error.no_text": "Tento článek nemá žádný text k přeložení.",
@@ -1408,5 +1409,7 @@
 	"view.highlights": "Zvýraznění",
 	"highlights.search": "Hledat ve zvýrazněních",
 	"highlights.none": "Zatím žádná zvýraznění. Vyberte v článku text a stiskněte Zvýraznit.",
-	"highlights.noMatch": "Žádné zvýraznění neobsahuje všechna tato slova."
+	"highlights.noMatch": "Žádné zvýraznění neobsahuje všechna tato slova.",
+	"demo.banner": "Ukázka s vymyšleným obsahem: všechny zdroje, osoby a místa jsou smyšlené.",
+	"demo.install": "Nainstalovat Feedora"
 }

@@ -894,6 +894,7 @@
 	"opml.skipped": "Ya eran fuentes",
 	"opml.failed": "No se pudieron añadir",
 	"opml.unreadable": "No se pudo leer este archivo.",
+	"error.demo_read_only": "No disponible en la demo.",
 	"error.network_error": "No se puede conectar con Feedora. Comprueba tu conexión y vuelve a intentarlo.",
 	"error.not_found": "Esto ya no existe.",
 	"error.no_text": "Este artículo no tiene texto que traducir.",
@@ -1344,5 +1345,7 @@
 	"view.highlights": "Resaltados",
 	"highlights.search": "Buscar en los resaltados",
 	"highlights.none": "Aún no hay resaltados. Selecciona texto en un artículo y pulsa Resaltar.",
-	"highlights.noMatch": "Ningún resaltado tiene todas estas palabras."
+	"highlights.noMatch": "Ningún resaltado tiene todas estas palabras.",
+	"demo.banner": "Demo con contenido inventado: todas las fuentes, personas y lugares son ficticios.",
+	"demo.install": "Instalar Feedora"
 }

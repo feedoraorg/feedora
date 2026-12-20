@@ -894,6 +894,7 @@
 	"opml.skipped": "Già fonti",
 	"opml.failed": "Non aggiunti",
 	"opml.unreadable": "Impossibile leggere questo file.",
+	"error.demo_read_only": "Non disponibile nella demo.",
 	"error.network_error": "Feedora non è raggiungibile. Controlla la connessione e riprova.",
 	"error.not_found": "Non esiste più.",
 	"error.no_text": "Questo articolo non ha testo da tradurre.",
@@ -1344,5 +1345,7 @@
 	"view.highlights": "Evidenziazioni",
 	"highlights.search": "Cerca nelle evidenziazioni",
 	"highlights.none": "Ancora nessuna evidenziazione. Seleziona del testo in un articolo e premi Evidenzia.",
-	"highlights.noMatch": "Nessuna evidenziazione contiene tutte queste parole."
+	"highlights.noMatch": "Nessuna evidenziazione contiene tutte queste parole.",
+	"demo.banner": "Demo con contenuti inventati: tutte le fonti, le persone e i luoghi sono immaginari.",
+	"demo.install": "Installa Feedora"
 }

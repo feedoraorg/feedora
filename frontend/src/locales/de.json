@@ -894,6 +894,7 @@
 	"opml.skipped": "Bereits Quellen",
 	"opml.failed": "Nicht hinzufügbar",
 	"opml.unreadable": "Diese Datei konnte nicht gelesen werden.",
+	"error.demo_read_only": "In der Demo nicht verfügbar.",
 	"error.network_error": "Feedora ist nicht erreichbar. Prüfe deine Verbindung und versuche es erneut.",
 	"error.not_found": "Das gibt es nicht mehr.",
 	"error.no_text": "Dieser Artikel hat keinen Text zum Übersetzen.",
@@ -1343,5 +1344,7 @@
 	"view.highlights": "Markierungen",
 	"highlights.search": "Markierungen durchsuchen",
 	"highlights.none": "Noch keine Markierungen. Wählen Sie in einem Artikel Text aus und tippen Sie auf Markieren.",
-	"highlights.noMatch": "Keine Markierung enthält alle diese Wörter."
+	"highlights.noMatch": "Keine Markierung enthält alle diese Wörter.",
+	"demo.banner": "Demo mit erfundenen Inhalten: Alle Quellen, Personen und Orte darin sind fiktiv.",
+	"demo.install": "Feedora installieren"
 }

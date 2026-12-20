@@ -851,6 +851,7 @@
 	"opml.skipped": "すでにソース",
 	"opml.failed": "追加できませんでした",
 	"opml.unreadable": "このファイルを読み取れませんでした。",
+	"error.demo_read_only": "デモでは利用できません。",
 	"error.network_error": "Feedora に接続できません。接続を確認してもう一度お試しください。",
 	"error.not_found": "これはもう存在しません。",
 	"error.no_text": "この記事には翻訳する本文がありません。",
@@ -1282,5 +1283,7 @@
 	"view.highlights": "ハイライト",
 	"highlights.search": "ハイライトを検索",
 	"highlights.none": "ハイライトはまだありません。記事のテキストを選択して「ハイライト」を押してください。",
-	"highlights.noMatch": "これらの語をすべて含むハイライトはありません。"
+	"highlights.noMatch": "これらの語をすべて含むハイライトはありません。",
+	"demo.banner": "架空の内容のデモです。登場する情報源、人物、場所はすべて架空のものです。",
+	"demo.install": "Feedora をインストール"
 }

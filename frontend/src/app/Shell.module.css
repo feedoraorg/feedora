@@ -10,7 +10,8 @@
 	display: grid;
 	grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
 	grid-template-rows: minmax(0, 1fr);
-	block-size: 100dvh;
+	/* The demo build's banner takes a row above (demo/banner.module.css). */
+	block-size: var(--app-height, 100dvh);
 	padding-block: env(safe-area-inset-top) env(safe-area-inset-bottom);
 }
 

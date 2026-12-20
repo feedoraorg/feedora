@@ -851,6 +851,7 @@
 	"opml.skipped": "이미 소스임",
 	"opml.failed": "추가하지 못함",
 	"opml.unreadable": "이 파일을 읽지 못했습니다.",
+	"error.demo_read_only": "데모에서는 사용할 수 없습니다.",
 	"error.network_error": "Feedora에 연결할 수 없습니다. 연결을 확인하고 다시 시도하세요.",
 	"error.not_found": "더 이상 존재하지 않습니다.",
 	"error.no_text": "이 기사에는 번역할 본문이 없습니다.",
@@ -1282,5 +1283,7 @@
 	"view.highlights": "하이라이트",
 	"highlights.search": "하이라이트 검색",
 	"highlights.none": "아직 하이라이트가 없습니다. 기사에서 텍스트를 선택하고 하이라이트를 누르세요.",
-	"highlights.noMatch": "이 단어를 모두 포함한 하이라이트가 없습니다."
+	"highlights.noMatch": "이 단어를 모두 포함한 하이라이트가 없습니다.",
+	"demo.banner": "가상의 콘텐츠로 만든 데모입니다. 모든 출처, 인물, 장소는 허구입니다.",
+	"demo.install": "Feedora 설치"
 }

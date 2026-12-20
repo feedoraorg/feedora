@@ -5,6 +5,7 @@
 	"scripts": {
 		"dev": "vite",
 		"build": "vite build",
+		"build:demo": "vite build --mode demo --outDir dist-demo",
 		"budgets": "node scripts/budgets.ts",
 		"preview": "vite preview",
 		"api-types": "uv run --locked --project ../backend python -m feedora.core.api_types src/lib/apiTypes.d.ts"

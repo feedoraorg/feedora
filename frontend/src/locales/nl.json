@@ -894,6 +894,7 @@
 	"opml.skipped": "Al bronnen",
 	"opml.failed": "Konden niet worden toegevoegd",
 	"opml.unreadable": "Dit bestand kon niet worden gelezen.",
+	"error.demo_read_only": "Niet beschikbaar in de demo.",
 	"error.network_error": "Feedora is niet bereikbaar. Controleer je verbinding en probeer het opnieuw.",
 	"error.not_found": "Dit bestaat niet meer.",
 	"error.no_text": "Dit artikel heeft geen tekst om te vertalen.",
@@ -1343,5 +1344,7 @@
 	"view.highlights": "Markeringen",
 	"highlights.search": "Markeringen doorzoeken",
 	"highlights.none": "Nog geen markeringen. Selecteer tekst in een artikel en tik op Markeren.",
-	"highlights.noMatch": "Geen markering bevat al deze woorden."
+	"highlights.noMatch": "Geen markering bevat al deze woorden.",
+	"demo.banner": "Demo met verzonnen inhoud: alle bronnen, personen en plaatsen zijn fictief.",
+	"demo.install": "Feedora installeren"
 }

@@ -894,6 +894,7 @@
 	"opml.skipped": "Redan källor",
 	"opml.failed": "Kunde inte läggas till",
 	"opml.unreadable": "Det gick inte att läsa filen.",
+	"error.demo_read_only": "Inte tillgängligt i demon.",
 	"error.network_error": "Feedora går inte att nå. Kontrollera anslutningen och försök igen.",
 	"error.not_found": "Det här finns inte längre.",
 	"error.no_text": "Artikeln har ingen text att översätta.",
@@ -1343,5 +1344,7 @@
 	"view.highlights": "Markeringar",
 	"highlights.search": "Sök i markeringar",
 	"highlights.none": "Inga markeringar än. Markera text i en artikel och tryck på Markera.",
-	"highlights.noMatch": "Ingen markering innehåller alla dessa ord."
+	"highlights.noMatch": "Ingen markering innehåller alla dessa ord.",
+	"demo.banner": "Demo med påhittat innehåll: alla källor, personer och platser är fiktiva.",
+	"demo.install": "Installera Feedora"
 }

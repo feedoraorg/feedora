@@ -262,8 +262,10 @@ if (typeof location !== "undefined") {
 	applyAppearance(parseAppearance(storedAppearanceText()));
 }
 
-// Sign-in and setup need no session.
+// Sign-in and setup need no session. The demo build answers every request
+// from its recordings, which load after this script (demo/install.ts).
 if (
+	import.meta.env.MODE !== "demo" &&
 	typeof location !== "undefined" &&
 	!/^\/(login|setup)\/?$/.test(location.pathname)
 ) {

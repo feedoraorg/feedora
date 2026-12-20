@@ -980,6 +980,7 @@
 	"opml.skipped": "Już są źródłami",
 	"opml.failed": "Nie udało się dodać",
 	"opml.unreadable": "Nie udało się odczytać tego pliku.",
+	"error.demo_read_only": "Niedostępne w wersji demonstracyjnej.",
 	"error.network_error": "Nie można połączyć się z Feedorą. Sprawdź połączenie i spróbuj ponownie.",
 	"error.not_found": "To już nie istnieje.",
 	"error.no_text": "Ten artykuł nie ma tekstu do przetłumaczenia.",
@@ -1465,5 +1466,7 @@
 	"view.highlights": "Zaznaczenia",
 	"highlights.search": "Szukaj w zaznaczeniach",
 	"highlights.none": "Brak zaznaczeń. Wybierz tekst w artykule i naciśnij Zaznacz.",
-	"highlights.noMatch": "Żadne zaznaczenie nie zawiera wszystkich tych słów."
+	"highlights.noMatch": "Żadne zaznaczenie nie zawiera wszystkich tych słów.",
+	"demo.banner": "Wersja demonstracyjna ze zmyśloną treścią: wszystkie źródła, osoby i miejsca są fikcyjne.",
+	"demo.install": "Zainstaluj Feedora"
 }

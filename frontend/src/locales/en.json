@@ -894,6 +894,7 @@
 	"opml.skipped": "Already sources",
 	"opml.failed": "Couldn't be added",
 	"opml.unreadable": "Couldn't read this file.",
+	"error.demo_read_only": "Not available in the demo.",
 	"error.network_error": "Feedora can't be reached. Check your connection and try again.",
 	"error.not_found": "This no longer exists.",
 	"error.no_text": "This article has no text to translate.",
@@ -1343,5 +1344,7 @@
 	"view.highlights": "Highlights",
 	"highlights.search": "Search highlights",
 	"highlights.none": "No highlights yet. Select text in an article and press Highlight.",
-	"highlights.noMatch": "No highlights have all these words."
+	"highlights.noMatch": "No highlights have all these words.",
+	"demo.banner": "Demo with invented content: every source, person and place in it is fictional.",
+	"demo.install": "Install Feedora"
 }

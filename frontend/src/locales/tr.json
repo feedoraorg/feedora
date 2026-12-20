@@ -894,6 +894,7 @@
 	"opml.skipped": "Zaten kaynak olanlar",
 	"opml.failed": "Eklenemeyenler",
 	"opml.unreadable": "Bu dosya okunamadı.",
+	"error.demo_read_only": "Demoda kullanılamaz.",
 	"error.network_error": "Feedora’ya ulaşılamıyor. Bağlantınızı kontrol edip tekrar deneyin.",
 	"error.not_found": "Bu artık yok.",
 	"error.no_text": "Bu makalenin çevrilecek metni yok.",
@@ -1343,5 +1344,7 @@
 	"view.highlights": "Vurgular",
 	"highlights.search": "Vurgularda ara",
 	"highlights.none": "Henüz vurgu yok. Bir makalede metin seçip Vurgula’ya basın.",
-	"highlights.noMatch": "Bu kelimelerin hepsini içeren vurgu yok."
+	"highlights.noMatch": "Bu kelimelerin hepsini içeren vurgu yok.",
+	"demo.banner": "Uydurma içerikli demo: içindeki tüm kaynaklar, kişiler ve yerler kurgudur.",
+	"demo.install": "Feedora’yı kur"
 }

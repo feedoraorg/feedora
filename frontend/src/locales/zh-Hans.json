@@ -852,6 +852,7 @@
 	"opml.skipped": "已经是来源",
 	"opml.failed": "无法添加",
 	"opml.unreadable": "无法读取此文件。",
+	"error.demo_read_only": "演示版中不可用。",
 	"error.network_error": "无法连接 Feedora。请检查网络连接后重试。",
 	"error.not_found": "此内容已不存在。",
 	"error.no_text": "这篇文章没有可翻译的文本。",
@@ -1283,5 +1284,7 @@
 	"view.highlights": "标注",
 	"highlights.search": "搜索标注",
 	"highlights.none": "还没有标注。在文章中选择文字，然后按“标注”。",
-	"highlights.noMatch": "没有标注包含所有这些词。"
+	"highlights.noMatch": "没有标注包含所有这些词。",
+	"demo.banner": "演示内容均为虚构：其中的所有来源、人物和地点都是虚构的。",
+	"demo.install": "安装 Feedora"
 }

@@ -851,6 +851,7 @@
 	"opml.skipped": "Sudah menjadi sumber",
 	"opml.failed": "Tidak bisa ditambahkan",
 	"opml.unreadable": "Tidak bisa membaca file ini.",
+	"error.demo_read_only": "Tidak tersedia di demo.",
 	"error.network_error": "Feedora tidak bisa dijangkau. Periksa koneksi Anda dan coba lagi.",
 	"error.not_found": "Ini sudah tidak ada.",
 	"error.no_text": "Artikel ini tidak punya teks untuk diterjemahkan.",
@@ -1282,5 +1283,7 @@
 	"view.highlights": "Sorotan",
 	"highlights.search": "Cari sorotan",
 	"highlights.none": "Belum ada sorotan. Pilih teks di artikel lalu tekan Sorot.",
-	"highlights.noMatch": "Tidak ada sorotan yang memuat semua kata ini."
+	"highlights.noMatch": "Tidak ada sorotan yang memuat semua kata ini.",
+	"demo.banner": "Demo dengan konten rekaan: semua sumber, orang, dan tempat di dalamnya fiktif.",
+	"demo.install": "Pasang Feedora"
 }
