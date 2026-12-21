@@ -41,6 +41,14 @@ export class ApiError extends Error {
 	}
 }
 
+/** The toast for a change that failed: the demo's "Not available in the
+    demo" when the demo refused it, else `fallback`. */
+export function failedChange(error: unknown, fallback: string): string {
+	return error instanceof ApiError && error.code === "demo_read_only"
+		? error.message
+		: fallback;
+}
+
 const GATEWAY_ERRORS = new Set([502, 503, 504]);
 
 export async function api<

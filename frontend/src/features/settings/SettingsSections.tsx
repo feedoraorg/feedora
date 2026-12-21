@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { api } from "../../lib/api";
+import { api, failedChange } from "../../lib/api";
 import type { Settings } from "../../lib/apiTypes";
 import { plural, t } from "../../lib/i18n";
 import { applyLanguage } from "../../lib/language";
@@ -267,7 +267,8 @@ function useSaveSettings(onSaved: () => void) {
 				return restored;
 			});
 			// The connection banner reports a server that can't be reached.
-			if (!isNetworkError(error)) showToast(t("settings.saveFailed"));
+			if (!isNetworkError(error))
+				showToast(failedChange(error, t("settings.saveFailed")));
 		},
 		onSuccess: (_, change) => {
 			onSaved();

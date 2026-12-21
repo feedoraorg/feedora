@@ -16,7 +16,11 @@ export function StatusBanners() {
 	let banner = null;
 	if (isUnreachable) {
 		banner = <Banner>{t("banner.unreachable")}</Banner>;
-	} else if (isNewVersion(data?.version, import.meta.env.FEEDORA_VERSION)) {
+	} else if (
+		// The demo's recorded status names the version it was recorded from.
+		import.meta.env.MODE !== "demo" &&
+		isNewVersion(data?.version, import.meta.env.FEEDORA_VERSION)
+	) {
 		// Never reloads by itself: the user may be reading or typing.
 		banner = (
 			<Banner

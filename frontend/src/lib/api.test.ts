@@ -1,5 +1,5 @@
 import { afterEach, expect, expectTypeOf, test, vi } from "vitest";
-import { ApiError, api } from "./api";
+import { ApiError, api, failedChange } from "./api";
 import type { ItemState, Status } from "./apiTypes";
 
 const PROBLEM = { "Content-Type": "application/problem+json" };
@@ -188,4 +188,21 @@ test("a missing path parameter is an error, not a request", async () => {
 		"/api/items/{item_id}: no item_id",
 	);
 	expect(fetch).not.toHaveBeenCalled();
+});
+
+test("a change the demo refused says so, any other failure keeps its message", () => {
+	const refused = new ApiError(
+		403,
+		"demo_read_only",
+		"Not available in the demo.",
+	);
+	expect(failedChange(refused, "Couldn't save the setting.")).toBe(
+		"Not available in the demo.",
+	);
+	expect(
+		failedChange(
+			new ApiError(500, "unknown", "x"),
+			"Couldn't save the setting.",
+		),
+	).toBe("Couldn't save the setting.");
 });
