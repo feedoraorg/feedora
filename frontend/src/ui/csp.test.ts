@@ -56,3 +56,19 @@ test("the CSP allows exactly the style blocks React Aria injects", () => {
 	expect(styles.length).toBeGreaterThan(0);
 	expect(allowed.sort()).toEqual(hashes.sort());
 });
+
+// The demo's policy is the server's, written out in the file Pages reads.
+test("the demo's headers carry the server's policy", () => {
+	const app = readFileSync(appPy, "utf8");
+	const headers = readFileSync(
+		join(frontend, "demo-static", "_headers"),
+		"utf8",
+	);
+	const listed = [
+		...app.matchAll(/'(sha256-[\w+/=]+)'|"(https:\/\/[^"]+)",/g),
+	].map(([, hash, host]) => hash ?? host);
+	expect(listed.length).toBeGreaterThan(2);
+	for (const item of listed) expect(headers).toContain(item);
+	expect(headers).toContain("Strict-Transport-Security");
+	expect(headers).toContain("Referrer-Policy: no-referrer");
+});
