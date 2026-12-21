@@ -5,12 +5,21 @@
 // checks the demo build against them.
 //
 //   npm run build:demo
-//   node scripts/demo-record.ts <server URL> <dist-demo>
+//   node scripts/demo-record.ts <server URL> <dist-demo> [sites]
+//
+// [sites]: a folder with one folder per invented site, named after its host
+// (the demo-sites asset), served in their place.
 //
 // FEEDORA_DEMO_USER and FEEDORA_DEMO_PASSWORD sign in. It writes
 // <dist-demo>/demo/answers.json and the files beside it, and fails when a
 // screen of the demo asks for an answer it couldn't record.
-import { mkdirSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	readFileSync,
+	statSync,
+	writeFileSync,
+} from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import { createServer } from "node:http";
 import { dirname, extname, join, normalize } from "node:path";
@@ -47,9 +56,40 @@ export function parseEvents(text: string): { event: string; data: unknown }[] {
 		});
 }
 
-/** Where a file the pages load from another site is kept in the demo. */
+/** Stands for the demo's own address in the answers, which the demo puts
+    back as it loads them (src/demo/answers.ts `HOST`): a path alone would be
+    read against the article's address, as the reader reads its links. */
+export const HOST = "https://feedora-demo.invalid";
+
+/** Where a file from another site is kept in the demo. */
 export function localPath(url: URL): string {
 	return `/demo/files/${url.hostname}${url.pathname}`;
+}
+
+const EXTENSIONS: Record<string, string> = {
+	"image/jpeg": ".jpg",
+	"image/png": ".png",
+	"image/webp": ".webp",
+	"image/gif": ".gif",
+	"image/svg+xml": ".svg",
+	"image/x-icon": ".ico",
+	"image/vnd.microsoft.icon": ".ico",
+};
+
+/** Where a picture Feedora serves, such as an article's, is kept: with an
+    extension, so that a static host gives its type. */
+export function picturePath(url: URL, type: string): string {
+	const extension = EXTENSIONS[type.split(";")[0]?.trim() ?? ""] ?? "";
+	return `/demo/files${url.pathname}${extension}`;
+}
+
+/** The addresses of media files on other sites that `text` names: pictures,
+    audio and video, which a screen may never load (a video waits for Play). */
+export function mediaAddresses(text: string, own: string): string[] {
+	const found = text.match(
+		/https?:\/\/[^\s"'()<>\\]+?\.(?:jpe?g|png|webp|gif|svg|avif|mp3|m4a|ogg|opus|wav|mp4|webm|mov)(?:\?[^\s"'()<>\\]*)?(?=[\s"'()<>\\]|$)/gi,
+	);
+	return [...new Set(found ?? [])].filter((url) => new URL(url).origin !== own);
 }
 
 /** `answers` with every address in `moved` replaced by its local path. */
@@ -87,19 +127,52 @@ const PAGES = [
 ];
 
 type Row = { id: number };
+type Digest = {
+	id?: number;
+	episodes?: { number: number; file: boolean }[];
+};
 
 async function settle(page: Page, path: string) {
 	await page.goto(path);
 	await page.waitForLoadState("networkidle");
 }
 
-async function record(server: string, out: string) {
+async function record(server: string, out: string, sites?: string) {
 	const browser = await chromium.launch();
 	const context = await browser.newContext({
 		ignoreHTTPSErrors: true,
 		baseURL: server,
 	});
 	const page = await context.newPage();
+	// The invented sites, from their folder when one is given (the
+	// demo-sites asset): a runner can't reach them by name.
+	const siteFile = (url: URL) => {
+		if (!sites || !existsSync(join(sites, url.hostname))) return null;
+		const file = join(
+			sites,
+			url.hostname,
+			normalize(decodeURIComponent(url.pathname)),
+		);
+		return existsSync(file) && statSync(file).isDirectory()
+			? join(file, "index.html")
+			: file;
+	};
+	await context.route(
+		(url) => url.origin !== new URL(server).origin,
+		(route) => {
+			const file = siteFile(new URL(route.request().url()));
+			if (!file) return route.continue();
+			return existsSync(file)
+				? route.fulfill({ path: file })
+				: route.fulfill({ status: 404 });
+		},
+	);
+	const fetchFile = async (url: URL): Promise<Buffer | null> => {
+		const file = siteFile(url);
+		if (file) return existsSync(file) ? readFileSync(file) : null;
+		const response = await page.request.get(url.href);
+		return response.ok() ? await response.body() : null;
+	};
 	const answers: Record<string, Recorded> = {};
 	const moved = new Map<string, string>();
 	const save = (path: string, body: Buffer) => {
@@ -138,13 +211,17 @@ async function record(server: string, out: string) {
 					answers[key] = { status, json: await response.json() };
 				else if (type.startsWith("text/event-stream"))
 					answers[key] = { status, events: parseEvents(await response.text()) };
-				else if (response.ok()) save(url.pathname, await response.body());
+				else if (response.ok() && type.startsWith("image/")) {
+					const path = picturePath(url, type);
+					moved.set(url.pathname + url.search, HOST + path);
+					save(path, await response.body());
+				} else if (response.ok()) save(url.pathname, await response.body());
 			} else if (
 				url.origin !== new URL(server).origin &&
 				(kind === "image" || kind === "media") &&
 				response.ok()
 			) {
-				moved.set(url.href, localPath(url));
+				moved.set(url.href, HOST + localPath(url));
 				save(localPath(url), await response.body());
 			}
 		} catch {
@@ -224,19 +301,25 @@ async function record(server: string, out: string) {
 	for (const id of Object.keys(rows)) screens.push(`/item/${id}`);
 
 	for (const path of screens) await settle(path);
-	// Media the articles link to, such as podcast episodes.
-	for (const [key, answer] of Object.entries(answers)) {
-		const media =
-			/^GET \/api\/items\/\d+$/.test(key) && "json" in answer
-				? (answer.json as { media?: { url: string } | null }).media
-				: null;
-		if (!media) continue;
-		const url = new URL(media.url);
-		const response = await page.request.get(url.href);
-		if (response.ok()) {
-			moved.set(url.href, localPath(url));
-			save(localPath(url), await response.body());
+	// The digests' audio, which the player asks for by its address.
+	for (const answer of Object.values(answers)) {
+		const digest = "json" in answer ? (answer.json as Digest | null) : null;
+		for (const episode of digest?.episodes ?? []) {
+			if (!episode.file) continue;
+			const path = `/api/digests/${digest?.id}/episodes/${episode.number}/audio`;
+			const response = await page.request.get(path);
+			if (response.ok()) save(path, await response.body());
 		}
+	}
+	// Media the answers name that no screen loaded, such as podcast episodes.
+	const own = new URL(server).origin;
+	for (const address of mediaAddresses(JSON.stringify(answers), own)) {
+		if (moved.has(address)) continue;
+		const url = new URL(address);
+		const body = await fetchFile(url);
+		if (!body) continue;
+		moved.set(address, HOST + localPath(url));
+		save(localPath(url), body);
 	}
 	await browser.close();
 	const text = rewrite(JSON.stringify({ answers, rows, lists }), moved);
@@ -296,14 +379,14 @@ async function check(out: string, screens: string[]): Promise<string[]> {
 	return [...missing].sort();
 }
 
-const [server, out] = process.argv.slice(2);
+const [server, out, sites] = process.argv.slice(2);
 // Run, not imported by its test.
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
 	if (!server || !out)
 		throw new Error(
-			"usage: node scripts/demo-record.ts <server URL> <dist-demo>",
+			"usage: node scripts/demo-record.ts <server URL> <dist-demo> [sites]",
 		);
-	const screens = await record(server, out);
+	const screens = await record(server, out, sites);
 	const missing = await check(out, screens);
 	if (missing.length) {
 		console.error(`Not recorded:\n${missing.join("\n")}`);

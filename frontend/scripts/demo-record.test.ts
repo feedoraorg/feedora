@@ -1,6 +1,14 @@
 import { expect, test } from "vitest";
-import { answerKey as demoKey } from "../src/demo/answers";
-import { answerKey, localPath, parseEvents, rewrite } from "./demo-record";
+import { HOST as DEMO_HOST, answerKey as demoKey } from "../src/demo/answers";
+import {
+	answerKey,
+	HOST,
+	localPath,
+	mediaAddresses,
+	parseEvents,
+	picturePath,
+	rewrite,
+} from "./demo-record";
 
 test("the recorder keys answers as the demo finds them", () => {
 	for (const path of [
@@ -41,4 +49,38 @@ test("files from other sites move to the demo, in every answer that names them",
 		media: { url: "/demo/files/velo.example/ep1.mp3" },
 		link: "https://velo.example/ep1",
 	});
+});
+
+test("files are named by the demo's own address, which the demo puts back", () => {
+	expect(HOST).toBe(DEMO_HOST);
+});
+
+test("a picture Feedora serves keeps an extension for its type", () => {
+	const url = new URL(
+		"https://feedora.example.com/api/items/77/picture?v=20261220",
+	);
+	expect(picturePath(url, "image/jpeg")).toBe(
+		"/demo/files/api/items/77/picture.jpg",
+	);
+	expect(picturePath(url, "image/webp; q=1")).toBe(
+		"/demo/files/api/items/77/picture.webp",
+	);
+	expect(picturePath(url, "application/octet-stream")).toBe(
+		"/demo/files/api/items/77/picture",
+	);
+});
+
+test("media named in the answers are found, not pages or Feedora's own files", () => {
+	const text = JSON.stringify({
+		text: "![Fab](https://northwind.example/photos/fab.jpg?w=800) and [the page](https://northwind.example/fab)",
+		media: { url: "https://velo.example/audio/ep1.mp3", type: "audio/mpeg" },
+		video:
+			'<video src="https://gazette.example/media/festival.mp4" preload="none">',
+		own: "https://feedora.example.com/api/items/1/picture.png",
+	});
+	expect(mediaAddresses(text, "https://feedora.example.com")).toEqual([
+		"https://northwind.example/photos/fab.jpg?w=800",
+		"https://velo.example/audio/ep1.mp3",
+		"https://gazette.example/media/festival.mp4",
+	]);
 });

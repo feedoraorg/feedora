@@ -9,6 +9,10 @@ export type Recorded =
 	| { status: number; json: unknown }
 	| { status: number; events: { event: string; data: unknown }[] };
 
+/** Stands for the demo's own address in the answers' files (pictures,
+    audio), which the recorder can't know: put back as they load. */
+export const HOST = "https://feedora-demo.invalid";
+
 /** The answers file, `/demo/answers.json`, by `answerKey`. */
 export type Answers = { answers: Record<string, Recorded> };
 

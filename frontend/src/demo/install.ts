@@ -1,7 +1,7 @@
 // The demo build's first module (demo/main.tsx): from here on, the page's
 // `/api` requests are answered from the recorded answers (answers.ts), and
 // nothing reaches a server.
-import { problem } from "./answers";
+import { HOST, problem } from "./answers";
 import { type DemoData, DemoServer } from "./server";
 
 const realFetch = window.fetch.bind(window);
@@ -9,7 +9,8 @@ const realFetch = window.fetch.bind(window);
 const server: Promise<DemoServer> = realFetch("/demo/answers.json").then(
 	async (response) => {
 		if (!response.ok) throw new Error(`answers: HTTP ${response.status}`);
-		return new DemoServer((await response.json()) as DemoData);
+		const text = (await response.text()).replaceAll(HOST, location.origin);
+		return new DemoServer(JSON.parse(text) as DemoData);
 	},
 );
 
