@@ -191,89 +191,16 @@ jobs:
           fi
           gh release create "$TAG" --verify-tag --title "$TAG" --notes-file notes.md "${flags[@]}"
 
-  # The demo of this release (architecture §4, Demo), once its image is out:
-  # the frozen demo database, its dates moved to today, served by the new
-  # image, recorded screen by screen into the demo build, with the invented
-  # sites served from their folder (a runner can't reach them by name). It fails when a
-  # screen asks for an answer it couldn't record. Skipped until the
-  # repository has the DEMO_DATA_TOKEN secret, which reads feedora-website's
-  # releases, where the database is kept.
+  # The demo of this release (architecture §4, Demo), once its image is out.
+  # It is its own workflow (demo.yml) so that it can also be run by hand for a
+  # release that already exists.
   demo:
     needs: [image]
     if: ${{ github.event_name != 'pull_request' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
     permissions:
       contents: read
       packages: read
-    env:
-      DEMO_DATA_TOKEN: ${{ secrets.DEMO_DATA_TOKEN }}
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-    steps:
-      - if: ${{ env.DEMO_DATA_TOKEN == '' }}
-        run: echo "::notice::No DEMO_DATA_TOKEN secret, so no demo for this release"
-      - if: ${{ env.DEMO_DATA_TOKEN != '' }}
-        uses: actions/checkout@v7
-      - if: ${{ env.DEMO_DATA_TOKEN != '' }}
-        uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-      - name: The demo database, its dates moved to today, and the invented sites
-        if: ${{ env.DEMO_DATA_TOKEN != '' }}
-        env:
-          GH_TOKEN: ${{ secrets.DEMO_DATA_TOKEN }}
-        run: |
-          gh release download --repo feedoraorg/feedora-website --pattern 'demo-*.tar.gz' --dir "$RUNNER_TEMP"
-          tar -xzf "$RUNNER_TEMP/demo-data.tar.gz" -C "$RUNNER_TEMP"
-          tar -xzf "$RUNNER_TEMP/demo-sites.tar.gz" -C "$RUNNER_TEMP"
-          node frontend/scripts/demo-dates.ts "$RUNNER_TEMP/data/feedora.db"
-      - if: ${{ env.DEMO_DATA_TOKEN != '' }}
-        uses: docker/login-action@v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - name: The release's image, on the demo database
-        if: ${{ env.DEMO_DATA_TOKEN != '' }}
-        env:
-          TAG: ${{ github.ref_name }}
-        run: |
-          sudo chown -R 1000:1000 "$RUNNER_TEMP/data"
-          docker run -d --name feedora -p 127.0.0.1:8080:8080 -v "$RUNNER_TEMP/data:/data" \
-            -e FEEDORA_PUBLIC_URL=http://127.0.0.1:8080 "ghcr.io/feedoraorg/feedora:${TAG#v}"
-          for _ in $(seq 60); do
-            curl -fsS -o /dev/null http://127.0.0.1:8080/ && exit 0
-            sleep 2
-          done
-          docker logs feedora
-          exit 1
-      - name: Record the demo
-        if: ${{ env.DEMO_DATA_TOKEN != '' }}
-        working-directory: frontend
-        env:
-          FEEDORA_DEMO_USER: reader
-          # The demo database's own account, which only it has.
-          FEEDORA_DEMO_PASSWORD: Demo-reader-2026
-        run: |
-          npm ci
-          npx playwright install --with-deps chromium
-          npm run build:demo
-          node scripts/demo-record.ts http://127.0.0.1:8080 dist-demo "$RUNNER_TEMP/sites"
-      - if: ${{ env.DEMO_DATA_TOKEN != '' }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: demo
-          path: frontend/dist-demo/
-          retention-days: 30
-      # Pages serves it over HTTPS, which the reader needs: it asks for every
-      # media address over https.
-      - name: Publish the demo
-        if: ${{ env.DEMO_DATA_TOKEN != '' && env.CLOUDFLARE_API_TOKEN != '' }}
-        uses: cloudflare/wrangler-action@v4.1.3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          wranglerVersion: "4"
-          command: pages deploy frontend/dist-demo --project-name=feedora-demo --branch=main --commit-dirty=true
+    uses: ./.github/workflows/demo.yml
+    with:
+      tag: ${{ github.ref_name }}
+    secrets: inherit
