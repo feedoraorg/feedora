@@ -29,7 +29,7 @@ permissions:
 
 jobs:
   demo:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 30
     permissions:
       contents: read
@@ -37,6 +37,7 @@ jobs:
     env:
       DEMO_DATA_TOKEN: ${{ secrets.DEMO_DATA_TOKEN }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CONTAINER: feedora-demo-${{ github.run_id }}
     steps:
       - if: ${{ env.DEMO_DATA_TOKEN == '' }}
         run: echo "::notice::No DEMO_DATA_TOKEN secret, so no demo for this release"
@@ -68,14 +69,16 @@ jobs:
         env:
           TAG: ${{ inputs.tag }}
         run: |
-          sudo chown -R 1000:1000 "$RUNNER_TEMP/data"
-          docker run -d --name feedora -p 127.0.0.1:8080:8080 -v "$RUNNER_TEMP/data:/data" \
-            -e FEEDORA_PUBLIC_URL=http://127.0.0.1:8080 "ghcr.io/feedoraorg/feedora:${TAG#v}"
+          # The app runs as user 1000, which a runner's user may not be: a
+          # container changes the data's owner, with no sudo needed.
+          docker run --rm -v "$RUNNER_TEMP/data:/data" alpine chown -R 1000:1000 /data
+          docker run -d --name "$CONTAINER" -p 127.0.0.1:18080:8080 -v "$RUNNER_TEMP/data:/data" \
+            -e FEEDORA_PUBLIC_URL=http://127.0.0.1:18080 "ghcr.io/feedoraorg/feedora:${TAG#v}"
           for _ in $(seq 60); do
-            curl -fsS -o /dev/null http://127.0.0.1:8080/ && exit 0
+            curl -fsS -o /dev/null http://127.0.0.1:18080/ && exit 0
             sleep 2
           done
-          docker logs feedora
+          docker logs "$CONTAINER"
           exit 1
       - name: Record the demo
         if: ${{ env.DEMO_DATA_TOKEN != '' }}
@@ -88,7 +91,7 @@ jobs:
           npm ci
           npx playwright install --with-deps chromium
           npm run build:demo
-          node scripts/demo-record.ts http://127.0.0.1:8080 dist-demo "$RUNNER_TEMP/sites"
+          node scripts/demo-record.ts http://127.0.0.1:18080 dist-demo "$RUNNER_TEMP/sites"
       - if: ${{ env.DEMO_DATA_TOKEN != '' }}
         uses: actions/upload-artifact@v7
         with:
@@ -105,3 +108,10 @@ jobs:
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           wranglerVersion: "4"
           command: pages deploy frontend/dist-demo --project-name=feedora-demo --branch=main --commit-dirty=true
+      # The runner keeps what a job leaves, unlike a GitHub machine: remove the
+      # container and the data (owned by user 1000, so through a container).
+      - name: Clean up
+        if: ${{ always() }}
+        run: |
+          docker rm -f "$CONTAINER" || true
+          docker run --rm -v "$RUNNER_TEMP:/t" alpine rm -rf /t/data /t/sites /t/demo-data.tar.gz /t/demo-sites.tar.gz || true
