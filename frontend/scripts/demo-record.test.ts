@@ -84,3 +84,20 @@ test("media named in the answers are found, not pages or Feedora's own files", (
 		"https://gazette.example/media/festival.mp4",
 	]);
 });
+
+test("a video link keeps its size and poster, and its poster is moved too", () => {
+	const poster = "https://gazette.example/media/festival.jpg";
+	const link = `https://gazette.example/media/festival.mp4#feedora-media&width=640&height=360&poster=${encodeURIComponent(poster)}`;
+	const text = JSON.stringify({ text: `[▶ Video file](${link})` });
+	expect(mediaAddresses(text, "https://feedora.example.com")).toEqual([
+		"https://gazette.example/media/festival.mp4",
+		poster,
+	]);
+	const moved = new Map([
+		["https://gazette.example/media/festival.mp4", "/demo/files/v.mp4"],
+		[poster, "/demo/files/p.jpg"],
+	]);
+	expect(JSON.parse(rewrite(text, moved)).text).toBe(
+		`[▶ Video file](/demo/files/v.mp4#feedora-media&width=640&height=360&poster=${encodeURIComponent("/demo/files/p.jpg")})`,
+	);
+});

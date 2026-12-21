@@ -84,20 +84,32 @@ export function picturePath(url: URL, type: string): string {
 }
 
 /** The addresses of media files on other sites that `text` names: pictures,
-    audio and video, which a screen may never load (a video waits for Play). */
+    audio and video, which a screen may never load (a video waits for Play).
+    A video link's `#feedora-media&…` stays out of its address, and the poster
+    it names is one more address. */
 export function mediaAddresses(text: string, own: string): string[] {
-	const found = text.match(
-		/https?:\/\/[^\s"'()<>\\]+?\.(?:jpe?g|png|webp|gif|svg|avif|mp3|m4a|ogg|opus|wav|mp4|webm|mov)(?:\?[^\s"'()<>\\]*)?(?=[\s"'()<>\\]|$)/gi,
-	);
-	return [...new Set(found ?? [])].filter((url) => new URL(url).origin !== own);
+	const found: string[] = [];
+	for (const [, address, fragment] of text.matchAll(
+		/(https?:\/\/[^\s"'()<>\\#]+?\.(?:jpe?g|png|webp|gif|svg|avif|mp3|m4a|ogg|opus|wav|mp4|webm|mov)(?:\?[^\s"'()<>\\#]*)?)(#[^\s"'()<>\\]*)?(?=[\s"'()<>\\]|$)/gi,
+	)) {
+		if (address) found.push(address);
+		const poster = fragment?.startsWith("#feedora-media")
+			? new URLSearchParams(fragment.slice(1)).get("poster")
+			: null;
+		if (poster && /^https?:\/\//.test(poster)) found.push(poster);
+	}
+	return [...new Set(found)].filter((url) => new URL(url).origin !== own);
 }
 
-/** `answers` with every address in `moved` replaced by its local path. */
+/** `answers` with every address in `moved` replaced by its local path, also
+    where a video link's fragment names it encoded, as its poster. */
 export function rewrite(answers: string, moved: Map<string, string>): string {
 	let text = answers;
 	// The longest first, so that no address is cut inside a longer one.
 	for (const url of [...moved.keys()].sort((a, b) => b.length - a.length)) {
-		text = text.split(JSON.stringify(url).slice(1, -1)).join(moved.get(url));
+		const local = moved.get(url) ?? url;
+		text = text.split(JSON.stringify(url).slice(1, -1)).join(local);
+		text = text.split(encodeURIComponent(url)).join(encodeURIComponent(local));
 	}
 	return text;
 }
