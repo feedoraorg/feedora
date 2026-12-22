@@ -2,6 +2,7 @@ import { useLocale } from "react-aria-components";
 import type { Settings } from "../../lib/apiTypes";
 import { interfaceLanguage, t } from "../../lib/i18n";
 import { formatDate } from "../../lib/time";
+import { WorksInDemo } from "../../ui/InDemo";
 import { Select } from "../../ui/Select";
 import { OutputLanguageRow } from "../ai/OutputLanguageRow";
 import { Group, Row } from "./Rows";
@@ -42,49 +43,55 @@ export function LanguageSection({
 		timeZone && !timeZoneFromEnv ? (settings.time_zone ?? timeZone) : timeZone;
 	return (
 		<Group title={t("settings.language")} anchor="language">
-			<Row
-				label={t("settings.interfaceLanguage")}
-				help={t("settings.interfaceLanguageHelp")}
-			>
-				{(labels) => (
-					<Select
-						{...labels}
-						options={languageOptions(
-							interfaceLanguage("auto", navigator.languages),
-						)}
-						value={settings.interface_language}
-						onChange={(interface_language) => onChange({ interface_language })}
-					/>
-				)}
-			</Row>
+			<WorksInDemo>
+				<Row
+					label={t("settings.interfaceLanguage")}
+					help={t("settings.interfaceLanguageHelp")}
+				>
+					{(labels) => (
+						<Select
+							{...labels}
+							options={languageOptions(
+								interfaceLanguage("auto", navigator.languages),
+							)}
+							value={settings.interface_language}
+							onChange={(interface_language) =>
+								onChange({ interface_language })
+							}
+						/>
+					)}
+				</Row>
+			</WorksInDemo>
 			<OutputLanguageRow
 				value={settings.ai_output_language}
 				interfaceSetting={settings.interface_language}
 				onChange={(ai_output_language) => onChange({ ai_output_language })}
 			/>
-			<Row
-				label={t("settings.regionalFormat")}
-				help={t("settings.regionalFormatHelp")}
-			>
-				{(labels) => (
-					<Select
-						{...labels}
-						options={regionOptions(language, auto.region, settings.region)}
-						value={settings.region}
-						onChange={(region) => onChange({ region })}
-					/>
-				)}
-			</Row>
-			<Row label={t("settings.timeFormat")}>
-				{(labels) => (
-					<Select
-						{...labels}
-						options={hourCycleOptions(auto.hourCycle)}
-						value={settings.hour_cycle}
-						onChange={(hour_cycle) => onChange({ hour_cycle })}
-					/>
-				)}
-			</Row>
+			<WorksInDemo>
+				<Row
+					label={t("settings.regionalFormat")}
+					help={t("settings.regionalFormatHelp")}
+				>
+					{(labels) => (
+						<Select
+							{...labels}
+							options={regionOptions(language, auto.region, settings.region)}
+							value={settings.region}
+							onChange={(region) => onChange({ region })}
+						/>
+					)}
+				</Row>
+				<Row label={t("settings.timeFormat")}>
+					{(labels) => (
+						<Select
+							{...labels}
+							options={hourCycleOptions(auto.hourCycle)}
+							value={settings.hour_cycle}
+							onChange={(hour_cycle) => onChange({ hour_cycle })}
+						/>
+					)}
+				</Row>
+			</WorksInDemo>
 			{zone && (
 				<>
 					<Row
@@ -100,7 +107,8 @@ export function LanguageSection({
 								{...labels}
 								options={timeZoneOptions(zone)}
 								value={zone}
-								isDisabled={timeZoneFromEnv}
+								// Not false, which would undo the demo's (InDemo.tsx).
+								isDisabled={timeZoneFromEnv || undefined}
 								onChange={(time_zone) => onChange({ time_zone })}
 							/>
 						)}

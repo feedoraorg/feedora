@@ -37,7 +37,7 @@ const ROWS = Array.from({ length: 60 }, (_, i) =>
 	row(60 - i, (60 - i) % 2 === 1, i < 3),
 );
 
-function server(): DemoServer {
+function server(store?: Pick<Storage, "getItem" | "setItem">): DemoServer {
 	const data: DemoData = {
 		answers: {
 			"GET /api/status": {
@@ -57,6 +57,10 @@ function server(): DemoServer {
 					new: null,
 				},
 			},
+			"GET /api/settings": {
+				status: 200,
+				json: { interface_language: "auto", summary_detail: "short" },
+			},
 			"GET /api/items/7": { status: 200, json: item(7) },
 			"GET /api/items/8": { status: 200, json: item(8) },
 		},
@@ -70,7 +74,7 @@ function server(): DemoServer {
 			},
 		},
 	};
-	return new DemoServer(data);
+	return new DemoServer(data, store);
 }
 
 const URL_OF = (path: string) => new URL(path, "https://demo.example.com");
@@ -185,6 +189,24 @@ test("search finds every word, whatever its accents and case", async () => {
 	});
 	expect((await call(demo, "GET", "/api/search?q=train")).json.items).toEqual(
 		[],
+	);
+});
+
+test("a setting that only changes the page is kept", async () => {
+	const stored = new Map<string, string>();
+	const store = {
+		getItem: (key: string) => stored.get(key) ?? null,
+		setItem: (key: string, value: string) => void stored.set(key, value),
+	};
+	const demo = server(store);
+	const kept = { interface_language: "ja", summary_detail: "short" };
+	const change = { interface_language: "ja" };
+	expect((await call(demo, "PATCH", "/api/settings", change)).json).toEqual(
+		kept,
+	);
+	// Also once the page has loaded again, as after a new language.
+	expect((await call(server(store), "GET", "/api/settings")).json).toEqual(
+		kept,
 	);
 });
 

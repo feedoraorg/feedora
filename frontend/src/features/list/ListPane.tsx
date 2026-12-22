@@ -3,12 +3,14 @@ import { type ReactNode, useDeferredValue, useRef, useState } from "react";
 import { isMarkView, type ListView } from "../../app/boot";
 import { type ListRoute, navigate, openView } from "../../app/router";
 import type { ItemPage } from "../../lib/apiTypes";
+import { IS_DEMO } from "../../lib/demo";
 import { plural, t } from "../../lib/i18n";
 import { useMediaQuery } from "../../lib/media";
 import { BackToTop } from "../../ui/BackToTop";
 import { Banner } from "../../ui/Banner";
 import { Button } from "../../ui/Button";
 import { IconButton } from "../../ui/IconButton";
+import { DisabledInDemo } from "../../ui/InDemo";
 import {
 	EllipsisIcon,
 	NewestFirstIcon,
@@ -66,6 +68,9 @@ export type ListPaneProps = {
 	header: (controls: ReactNode) => ReactNode;
 	className?: string;
 };
+
+// The ⋯ menu's items the demo can't do: a source's details still open.
+const IN_DEMO = ["own", "feed", "pickArticles", "clearPicks"];
 
 /** The list pane: header with Unread | All, the Order menu (Most relevant,
     Newest, Oldest) and the ⋯ menu, the same at every width (Starred has only
@@ -180,7 +185,13 @@ export function ListPane({
 		<MenuTrigger>
 			<IconButton ref={more} label={t("list.more")} icon={<EllipsisIcon />} />
 			<Menu
-				disabledKeys={own?.found === false ? ["own"] : []}
+				disabledKeys={
+					IS_DEMO
+						? IN_DEMO.filter((key) => key !== "own" || view.view !== "source")
+						: own?.found === false
+							? ["own"]
+							: []
+				}
 				onAction={(key) =>
 					afterFocusOn(more.current, () =>
 						key === "own"
@@ -224,6 +235,7 @@ export function ListPane({
 			{view.view === "picked" && !!status?.picked && (
 				<Button
 					variant="primary"
+					isDisabled={IS_DEMO}
 					onPress={() => {
 						askNewDigest();
 						navigate({ view: "digests", id: null });
@@ -269,10 +281,12 @@ export function ListPane({
 		<section ref={pane} className={className} aria-label={t("pane.list")}>
 			{header(controls)}
 			{source && (
-				<SourceNotice
-					source={source}
-					onOpen={(mode) => openSourceDetails(source.id, mode)}
-				/>
+				<DisabledInDemo>
+					<SourceNotice
+						source={source}
+						onOpen={(mode) => openSourceDetails(source.id, mode)}
+					/>
+				</DisabledInDemo>
 			)}
 			{isEnded && <p className={styles.orderLine}>{t("trending.ended")}</p>}
 			{/* Over the rows, so that it never moves what the user is reading. */}

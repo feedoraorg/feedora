@@ -36,6 +36,7 @@ import { StatusBanners } from "../features/status/StatusBanners";
 import { useStatus } from "../features/status/useStatus";
 import { useTopics } from "../features/topics/topics";
 import { useTrend } from "../features/trends/trends";
+import { IS_DEMO } from "../lib/demo";
 import { t } from "../lib/i18n";
 import { whenIdle } from "../lib/idle";
 import { scrollToTop } from "../lib/scroll";
@@ -274,7 +275,8 @@ function Panes({ route }: { route: Route }) {
 	const [isHelpOpen, setHelpOpen] = useState(false);
 	const playing = usePlaying();
 	useShortcut("help", () => setHelpOpen(true));
-	useShortcut("refreshAll", useRefreshAll());
+	const refreshAll = useRefreshAll();
+	useShortcut("refreshAll", IS_DEMO ? null : refreshAll);
 	useAppearance();
 	useEffect(() => whenIdle(() => void loadSections().catch(() => {})), []);
 	// Write digest in Picked is answered once another view shows instead of

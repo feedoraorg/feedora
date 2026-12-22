@@ -4,6 +4,15 @@
 import { HOST, problem } from "./answers";
 import { type DemoData, DemoServer } from "./server";
 
+/** This tab's storage, unless the browser blocks it. */
+function tabStorage(): Storage | undefined {
+	try {
+		return sessionStorage;
+	} catch {
+		return undefined;
+	}
+}
+
 const realFetch = window.fetch.bind(window);
 
 /** The recorded answers, or null until the visitor has signed in: the demo's
@@ -13,7 +22,7 @@ async function load(): Promise<DemoServer | null> {
 	if (response.status === 401) return null;
 	if (!response.ok) throw new Error(`answers: HTTP ${response.status}`);
 	const text = (await response.text()).replaceAll(HOST, location.origin);
-	return new DemoServer(JSON.parse(text) as DemoData);
+	return new DemoServer(JSON.parse(text) as DemoData, tabStorage());
 }
 
 let server = load();

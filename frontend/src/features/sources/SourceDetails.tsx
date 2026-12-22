@@ -11,12 +11,14 @@ import { useLocale } from "react-aria-components";
 import { routeUrl } from "../../app/router";
 import { api } from "../../lib/api";
 import type { Source, SourceChange, SourceStats } from "../../lib/apiTypes";
+import { IS_DEMO } from "../../lib/demo";
 import { sentences, t } from "../../lib/i18n";
 import { useEscape } from "../../lib/shortcuts";
 import { formatDay } from "../../lib/time";
 import { Bar } from "../../ui/Bar";
 import { Button, LinkButton } from "../../ui/Button";
 import { Dialog, DialogActions } from "../../ui/Dialog";
+import { DisabledInDemo } from "../../ui/InDemo";
 import { Link } from "../../ui/Link";
 import { SegmentedControl } from "../../ui/SegmentedControl";
 import { TextField } from "../../ui/TextField";
@@ -109,12 +111,14 @@ export function SourceDetailsPane({
 			</Bar>
 			{source && (
 				<div className={styles.pane}>
-					<SourceDetails
-						key={source.id}
-						source={source}
-						initial={initial}
-						onDeleted={onClose}
-					/>
+					<DisabledInDemo note={t("demo.settings")}>
+						<SourceDetails
+							key={source.id}
+							source={source}
+							initial={initial}
+							onDeleted={onClose}
+						/>
+					</DisabledInDemo>
 				</div>
 			)}
 		</>
@@ -305,7 +309,10 @@ function SourceDetails({
 						onPress={() => fetchNow.mutate()}
 						isPending={fetchNow.isPending}
 						isDisabled={
-							source.status !== "active" || isPaused || source.turned_off
+							IS_DEMO ||
+							source.status !== "active" ||
+							isPaused ||
+							source.turned_off
 						}
 					>
 						{t("sourceDetails.fetchNow")}

@@ -24,6 +24,11 @@
 	background: none;
 	color: var(--color-icon);
 	cursor: pointer;
+
+	&[data-disabled] {
+		opacity: 0.5;
+		cursor: default;
+	}
 }
 
 /* Clear, before the list's button. */

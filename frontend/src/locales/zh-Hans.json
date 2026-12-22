@@ -1286,5 +1286,6 @@
 	"highlights.none": "还没有标注。在文章中选择文字，然后按“标注”。",
 	"highlights.noMatch": "没有标注包含所有这些词。",
 	"demo.banner": "演示内容均为虚构：其中的所有来源、人物和地点都是虚构的。",
-	"demo.install": "安装 Feedora"
+	"demo.install": "安装 Feedora",
+	"demo.settings": "灰显的设置在演示版中无法更改。"
 }

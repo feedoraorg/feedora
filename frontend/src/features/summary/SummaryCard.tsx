@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useState } from "react";
 import { useLocale } from "react-aria-components";
 import type { ArticleSummary, DiscussionSummary } from "../../lib/apiTypes";
+import { IS_DEMO } from "../../lib/demo";
 import { sentences, t } from "../../lib/i18n";
 import { formatDay } from "../../lib/time";
 import { Button, PlainButton } from "../../ui/Button";
@@ -114,6 +115,7 @@ export function SummaryActions({
 			<IconButton
 				label={t(article ? "summary.regenerate" : "discussion.regenerate")}
 				icon={<RefreshIcon />}
+				isDisabled={IS_DEMO}
 				onPress={onRegenerate}
 			/>
 		</>
@@ -323,7 +325,11 @@ function Notes({
 	const detail = useSettings().data?.summary_detail;
 	const { locale } = useLocale();
 	const regenerate = (label: string) => (
-		<PlainButton className={styles.action} onPress={onRegenerate}>
+		<PlainButton
+			className={styles.action}
+			isDisabled={IS_DEMO}
+			onPress={onRegenerate}
+		>
 			{label}
 		</PlainButton>
 	);

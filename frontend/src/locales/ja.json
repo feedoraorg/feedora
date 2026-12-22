@@ -1285,5 +1285,6 @@
 	"highlights.none": "ハイライトはまだありません。記事のテキストを選択して「ハイライト」を押してください。",
 	"highlights.noMatch": "これらの語をすべて含むハイライトはありません。",
 	"demo.banner": "架空の内容のデモです。登場する情報源、人物、場所はすべて架空のものです。",
-	"demo.install": "Feedora をインストール"
+	"demo.install": "Feedora をインストール",
+	"demo.settings": "グレー表示の設定は、デモでは変更できません。"
 }

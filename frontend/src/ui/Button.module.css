@@ -33,6 +33,11 @@
 	}
 }
 
+.plain[data-disabled] {
+	opacity: 0.5;
+	cursor: default;
+}
+
 .secondary {
 	/* The base style above. */
 }

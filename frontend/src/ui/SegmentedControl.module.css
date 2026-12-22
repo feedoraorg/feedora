@@ -32,6 +32,11 @@
 		box-shadow: var(--focus-ring);
 		outline: 2px solid transparent;
 	}
+
+	&[data-disabled] {
+		cursor: default;
+		opacity: 0.5;
+	}
 }
 
 /* A narrow bar (a phone's list header) leaves its title more room. */

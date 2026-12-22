@@ -1411,5 +1411,6 @@
 	"highlights.none": "Zatím žádná zvýraznění. Vyberte v článku text a stiskněte Zvýraznit.",
 	"highlights.noMatch": "Žádné zvýraznění neobsahuje všechna tato slova.",
 	"demo.banner": "Ukázka s vymyšleným obsahem: všechny zdroje, osoby a místa jsou smyšlené.",
-	"demo.install": "Nainstalovat Feedora"
+	"demo.install": "Nainstalovat Feedora",
+	"demo.settings": "Zašedlá nastavení nelze v ukázce změnit."
 }

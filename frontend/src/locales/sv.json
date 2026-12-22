@@ -1346,5 +1346,6 @@
 	"highlights.none": "Inga markeringar än. Markera text i en artikel och tryck på Markera.",
 	"highlights.noMatch": "Ingen markering innehåller alla dessa ord.",
 	"demo.banner": "Demo med påhittat innehåll: alla källor, personer och platser är fiktiva.",
-	"demo.install": "Installera Feedora"
+	"demo.install": "Installera Feedora",
+	"demo.settings": "Nedtonade inställningar kan inte ändras i demon."
 }

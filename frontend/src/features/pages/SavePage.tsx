@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { goBack } from "../../app/router";
 import { ApiError } from "../../lib/api";
+import { IS_DEMO } from "../../lib/demo";
 import { t } from "../../lib/i18n";
 import { Button } from "../../ui/Button";
 import { showToast } from "../../ui/toasts";
@@ -61,7 +62,12 @@ export function SavePage({ url }: { url: string | null }) {
 				<Button onPress={cancel} isDisabled={isSaving}>
 					{t("dialog.cancel")}
 				</Button>
-				<Button variant="primary" isPending={isSaving} onPress={save}>
+				<Button
+					variant="primary"
+					isDisabled={IS_DEMO}
+					isPending={isSaving}
+					onPress={save}
+				>
 					{t("savePage.save")}
 				</Button>
 			</div>

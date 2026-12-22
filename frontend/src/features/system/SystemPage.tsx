@@ -12,6 +12,7 @@ import type {
 	Status,
 	TopicSuggestionsJob,
 } from "../../lib/apiTypes";
+import { IS_DEMO } from "../../lib/demo";
 import { hasMessage, plural, t } from "../../lib/i18n";
 import { elapsedUnit, formatDate } from "../../lib/time";
 import { Button } from "../../ui/Button";
@@ -377,6 +378,7 @@ function AiGroup({
 				{() =>
 					on && auto.paused ? (
 						<Button
+							isDisabled={IS_DEMO}
 							isPending={resume.isPending}
 							onPress={() => resume.mutate()}
 						>
@@ -630,7 +632,7 @@ function DatabaseGroup() {
 			>
 				{() => (
 					<Button
-						isDisabled={!size}
+						isDisabled={IS_DEMO || !size}
 						isPending={compact.isPending}
 						onPress={() => compact.mutate()}
 					>

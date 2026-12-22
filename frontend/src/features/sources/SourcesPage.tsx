@@ -7,6 +7,7 @@ import { plural, t } from "../../lib/i18n";
 import { ShortcutsOff } from "../../lib/shortcuts";
 import { timeAgo } from "../../lib/time";
 import { DownloadButton } from "../../ui/Button";
+import { DisabledInDemo } from "../../ui/InDemo";
 import { Link } from "../../ui/Link";
 import { SearchField } from "../../ui/SearchField";
 import { SegmentedControl } from "../../ui/SegmentedControl";
@@ -169,8 +170,10 @@ function SourceList({
 			))}
 			{sources && (
 				<div className={styles.opml}>
-					<ImportOpmlButton />
-					<DownloadButton href="/api/opml">{t("opml.export")}</DownloadButton>
+					<DisabledInDemo>
+						<ImportOpmlButton />
+						<DownloadButton href="/api/opml">{t("opml.export")}</DownloadButton>
+					</DisabledInDemo>
 				</div>
 			)}
 			{backToTop}

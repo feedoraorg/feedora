@@ -16,6 +16,7 @@ import { type ReaderPhase, useKept } from "../../app/readerPhase";
 import { goBack, keepScroll, keptScroll, navigate } from "../../app/router";
 import { ApiError, api } from "../../lib/api";
 import type { Digest, DigestRow } from "../../lib/apiTypes";
+import { IS_DEMO } from "../../lib/demo";
 import { plural, t } from "../../lib/i18n";
 import { useMediaQuery } from "../../lib/media";
 import { ShortcutsOff, useEscape } from "../../lib/shortcuts";
@@ -262,6 +263,7 @@ export function DigestsPage({
 		<IconButton
 			label={t("digests.new")}
 			icon={<PlusIcon />}
+			isDisabled={IS_DEMO}
 			onPress={() => setNew(true)}
 		/>
 	);
@@ -888,7 +890,7 @@ function DigestView({
 						<IconButton
 							label={markLabel}
 							icon={<CheckCheckIcon />}
-							isDisabled={markRead.isPending}
+							isDisabled={IS_DEMO || markRead.isPending}
 							onPress={() => markRead.mutate(undefined)}
 						/>
 					</span>
@@ -917,7 +919,9 @@ function DigestView({
 							isDisabled={!data}
 						/>
 						<Menu onAction={() => setDeleting(true)}>
-							<MenuItem id="delete">{t("digests.delete")}</MenuItem>
+							<MenuItem id="delete" isDisabled={IS_DEMO}>
+								{t("digests.delete")}
+							</MenuItem>
 						</Menu>
 					</MenuTrigger>
 				</span>
@@ -965,7 +969,7 @@ function DigestView({
 						<div className={styles.actions}>
 							<Button
 								variant="primary"
-								isDisabled={markRead.isPending}
+								isDisabled={IS_DEMO || markRead.isPending}
 								onPress={() => markRead.mutate(undefined)}
 							>
 								{markLabel}

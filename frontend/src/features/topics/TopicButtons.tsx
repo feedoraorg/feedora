@@ -1,5 +1,6 @@
 import { lazy, Suspense, useState } from "react";
 import type { Topic, TopicSuggestion } from "../../lib/apiTypes";
+import { IS_DEMO } from "../../lib/demo";
 import { t } from "../../lib/i18n";
 import { Dialog, DialogTrigger } from "../../ui/Dialog";
 import { IconButton } from "../../ui/IconButton";
@@ -43,7 +44,11 @@ function Editor({
 export function NewTopicButton() {
 	return (
 		<DialogTrigger>
-			<IconButton label={t("topic.new")} icon={<PlusIcon />} />
+			<IconButton
+				label={t("topic.new")}
+				icon={<PlusIcon />}
+				isDisabled={IS_DEMO}
+			/>
 			<Dialog title={t("topic.new")} isWide>
 				{(close) => <Editor close={close} />}
 			</Dialog>
@@ -109,6 +114,7 @@ export function SuggestTopicsButton({ count }: { count: number }) {
 				label={t("suggestions.title")}
 				icon={<SparklesIcon />}
 				count={count}
+				isDisabled={IS_DEMO}
 			/>
 			<Dialog title={t("suggestions.title")} isWide>
 				{(close) => (

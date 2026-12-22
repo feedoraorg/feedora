@@ -3,6 +3,7 @@ import { type FormEvent, useRef, useState } from "react";
 import { openView } from "../../app/router";
 import { api } from "../../lib/api";
 import type { Source } from "../../lib/apiTypes";
+import { IS_DEMO } from "../../lib/demo";
 import { t } from "../../lib/i18n";
 import { Button } from "../../ui/Button";
 import { Dialog, DialogActions } from "../../ui/Dialog";
@@ -33,7 +34,7 @@ export function SearchActions({ q, source }: SearchActionsProps) {
 			<MenuTrigger>
 				<IconButton ref={more} label={t("list.more")} icon={<EllipsisIcon />} />
 				<Menu
-					disabledKeys={isSearchable(q) ? [] : ["save"]}
+					disabledKeys={isSearchable(q) && !IS_DEMO ? [] : ["save"]}
 					onAction={() => afterFocusOn(more.current, () => setSaving(true))}
 				>
 					<MenuItem id="save">{t("saveSearch.open")}</MenuItem>

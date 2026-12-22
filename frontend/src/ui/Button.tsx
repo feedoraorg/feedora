@@ -1,4 +1,11 @@
-import { type ReactNode, type Ref, useEffect, useRef } from "react";
+import {
+	createContext,
+	type ReactNode,
+	type Ref,
+	useContext,
+	useEffect,
+	useRef,
+} from "react";
 import {
 	Button as AriaButton,
 	type ButtonProps as AriaButtonProps,
@@ -32,7 +39,9 @@ export function PlainButton({
 	className?: string;
 	ref?: Ref<HTMLButtonElement>;
 }) {
-	return <AriaButton {...props} className={className} />;
+	return (
+		<AriaButton {...props} className={`${styles.plain} ${className ?? ""}`} />
+	);
 }
 
 /** A link that looks like a button and opens another page of the app,
@@ -61,6 +70,9 @@ export function LinkButton({
 	);
 }
 
+/** Whether downloads are greyed out (ControlsDisabled.tsx). */
+export const DownloadsDisabled = createContext(false);
+
 /** A link that looks like a button and downloads its target, which the
     browser saves as it arrives, outside the app's router. */
 export function DownloadButton({
@@ -76,6 +88,7 @@ export function DownloadButton({
 		<AriaLink
 			href={href}
 			download
+			isDisabled={useContext(DownloadsDisabled)}
 			className={`${styles.button} ${styles[variant]}`}
 		>
 			{children}

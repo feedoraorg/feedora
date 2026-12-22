@@ -1347,5 +1347,6 @@
 	"highlights.none": "Aún no hay resaltados. Selecciona texto en un artículo y pulsa Resaltar.",
 	"highlights.noMatch": "Ningún resaltado tiene todas estas palabras.",
 	"demo.banner": "Demo con contenido inventado: todas las fuentes, personas y lugares son ficticios.",
-	"demo.install": "Instalar Feedora"
+	"demo.install": "Instalar Feedora",
+	"demo.settings": "Los ajustes atenuados no se pueden cambiar en la demo."
 }

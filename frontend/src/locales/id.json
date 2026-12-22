@@ -1285,5 +1285,6 @@
 	"highlights.none": "Belum ada sorotan. Pilih teks di artikel lalu tekan Sorot.",
 	"highlights.noMatch": "Tidak ada sorotan yang memuat semua kata ini.",
 	"demo.banner": "Demo dengan konten rekaan: semua sumber, orang, dan tempat di dalamnya fiktif.",
-	"demo.install": "Pasang Feedora"
+	"demo.install": "Pasang Feedora",
+	"demo.settings": "Setelan yang berwarna abu-abu tidak dapat diubah di demo."
 }

@@ -3,6 +3,7 @@ import { useId, useLayoutEffect, useRef, useState } from "react";
 import { type ListRoute, routeUrl } from "../../app/router";
 import { api } from "../../lib/api";
 import type { Source, StoryMember } from "../../lib/apiTypes";
+import { IS_DEMO } from "../../lib/demo";
 import { listOf, plural, t } from "../../lib/i18n";
 import { Button } from "../../ui/Button";
 import { Card, CardHeader, CardRow } from "../../ui/Card";
@@ -127,7 +128,7 @@ export function StoryList({
 								label={t("reader.story.unlinkLabel", { title: member.title })}
 								tooltip={t("reader.story.unlink")}
 								icon={<UnlinkIcon />}
-								isDisabled={unlink.isPending}
+								isDisabled={IS_DEMO || unlink.isPending}
 								onPress={() => unlink.mutate(member.id)}
 							/>
 						</li>

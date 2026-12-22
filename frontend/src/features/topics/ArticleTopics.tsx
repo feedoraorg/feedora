@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef } from "react";
 import { api } from "../../lib/api";
 import type { Item, ItemTopic } from "../../lib/apiTypes";
+import { IS_DEMO } from "../../lib/demo";
 import { t } from "../../lib/i18n";
 import { PlainButton } from "../../ui/Button";
 import { PlusIcon, XIcon } from "../../ui/icons/icons";
@@ -31,6 +32,7 @@ export function ArticleTopics({ item }: { item: Item }) {
 						</span>
 						<PlainButton
 							className={styles.remove}
+							isDisabled={IS_DEMO}
 							aria-label={t("reader.removeTopic", { name: topic.name })}
 							onPress={() => {
 								// Before the chip goes away with the focus.
@@ -48,6 +50,7 @@ export function ArticleTopics({ item }: { item: Item }) {
 					<PlainButton
 						ref={add}
 						className={styles.add}
+						isDisabled={IS_DEMO}
 						aria-label={t("reader.addTopicLabel")}
 					>
 						<PlusIcon />

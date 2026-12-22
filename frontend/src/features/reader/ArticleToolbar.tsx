@@ -12,6 +12,7 @@ import type { FocusMode } from "../../app/focusMode";
 import { goBack, type ListRoute, navigate } from "../../app/router";
 import { viewName } from "../../app/title";
 import type { Item, StateChange } from "../../lib/apiTypes";
+import { IS_DEMO } from "../../lib/demo";
 import { t } from "../../lib/i18n";
 import { useEscape, useShortcut } from "../../lib/shortcuts";
 import { Bar } from "../../ui/Bar";
@@ -74,6 +75,7 @@ type MenuProps = {
     `onToggle`, left out without it. */
 export type TranslationMenu = {
 	label: string;
+	isDisabled?: boolean;
 	onToggle: (() => void) | undefined;
 	onPick: () => void;
 };
@@ -609,19 +611,25 @@ function EndButtons({
 					<MenuItem id="similar">{t("reader.similar")}</MenuItem>
 					<MenuItem id="why">{t("reader.why")}</MenuItem>
 					{translation?.onToggle && (
-						<MenuItem id="translate">{translation.label}</MenuItem>
+						<MenuItem id="translate" isDisabled={translation.isDisabled}>
+							{translation.label}
+						</MenuItem>
 					)}
 					{translation && (
-						<MenuItem id="translateTo">{t("reader.translateTo")}</MenuItem>
+						<MenuItem id="translateTo" isDisabled={IS_DEMO}>
+							{t("reader.translateTo")}
+						</MenuItem>
 					)}
 					{(changes.length > 0 || savedPage) && <MenuSeparator />}
 					{changes.map((change) => (
-						<MenuItem key={change} id={change}>
+						<MenuItem key={change} id={change} isDisabled={IS_DEMO}>
 							{t(`reader.${change}`)}
 						</MenuItem>
 					))}
 					{savedPage && (
-						<MenuItem id="deletePage">{t("pages.delete")}</MenuItem>
+						<MenuItem id="deletePage" isDisabled={IS_DEMO}>
+							{t("pages.delete")}
+						</MenuItem>
 					)}
 				</Menu>
 			</MenuTrigger>

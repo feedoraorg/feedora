@@ -1468,5 +1468,6 @@
 	"highlights.none": "Brak zaznaczeń. Wybierz tekst w artykule i naciśnij Zaznacz.",
 	"highlights.noMatch": "Żadne zaznaczenie nie zawiera wszystkich tych słów.",
 	"demo.banner": "Wersja demonstracyjna ze zmyśloną treścią: wszystkie źródła, osoby i miejsca są fikcyjne.",
-	"demo.install": "Zainstaluj Feedora"
+	"demo.install": "Zainstaluj Feedora",
+	"demo.settings": "W wersji demonstracyjnej nie można zmieniać wyszarzonych ustawień."
 }

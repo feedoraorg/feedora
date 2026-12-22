@@ -8,6 +8,7 @@ import {
 } from "react";
 import { useLocale } from "react-aria-components";
 import type { Digest, DigestTheme, ItemRow } from "../../lib/apiTypes";
+import { IS_DEMO } from "../../lib/demo";
 import { plural, t } from "../../lib/i18n";
 import { timeAgo } from "../../lib/time";
 import { Card, CardHeader, CardTitle } from "../../ui/Card";
@@ -187,6 +188,7 @@ function ThemeSection({
 							label={t("digests.markThemeRead", { name })}
 							tooltip={t("reader.markRead")}
 							icon={<CheckCheckIcon />}
+							isDisabled={IS_DEMO}
 							onPress={() => {
 								pressed.current = true;
 								onMarkTheme(theme);

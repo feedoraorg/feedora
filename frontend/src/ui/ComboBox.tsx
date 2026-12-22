@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import {
 	ComboBox as AriaComboBox,
 	Button,
+	ComboBoxContext,
 	FieldError,
 	Input,
 	Label,
@@ -10,6 +11,7 @@ import {
 	ListLayout,
 	Popover,
 	Text,
+	useSlottedContext,
 	Virtualizer,
 } from "react-aria-components";
 import { isComposingPress } from "../lib/keys";
@@ -56,7 +58,9 @@ export function ComboBox({
 }: ComboBoxProps) {
 	const input = useRef<HTMLInputElement>(null);
 	const [picked, setPicked] = useState<string | null>(null);
-	const canClear = clearLabel !== undefined && value !== "";
+	// Disabled by a part around it (ControlsDisabled.tsx).
+	const isDisabled = !!useSlottedContext(ComboBoxContext)?.isDisabled;
+	const canClear = clearLabel !== undefined && value !== "" && !isDisabled;
 	return (
 		<AriaComboBox
 			// Opens and closes as a transition (./openState).

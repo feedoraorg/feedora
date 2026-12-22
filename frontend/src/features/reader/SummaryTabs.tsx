@@ -3,6 +3,7 @@ import { type Ref, useRef, useState } from "react";
 import { useLocale } from "react-aria-components";
 import { ApiError, api } from "../../lib/api";
 import type { Item } from "../../lib/apiTypes";
+import { IS_DEMO } from "../../lib/demo";
 import { t } from "../../lib/i18n";
 import { Button } from "../../ui/Button";
 import { Card } from "../../ui/Card";
@@ -203,7 +204,7 @@ export function SummaryTabs({
 						) : (
 							<p className={styles.unwritten}>
 								<span>{t("summary.discussionNone")}</span>
-								<Button onPress={onSummarizeDiscussion}>
+								<Button isDisabled={IS_DEMO} onPress={onSummarizeDiscussion}>
 									{t("reader.summarize")}
 								</Button>
 							</p>
@@ -252,7 +253,9 @@ function ArticleLine({
 					? t("summary.none", { size: sizeLabel(size.data, locale) })
 					: t("summary.noneYet")}
 			</span>
-			<Button onPress={onSummarize}>{t("reader.summarize")}</Button>
+			<Button isDisabled={IS_DEMO} onPress={onSummarize}>
+				{t("reader.summarize")}
+			</Button>
 		</p>
 	);
 }

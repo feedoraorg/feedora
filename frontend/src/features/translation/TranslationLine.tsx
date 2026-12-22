@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useLocale } from "react-aria-components";
 import type { ArticleTranslation, Item } from "../../lib/apiTypes";
+import { IS_DEMO } from "../../lib/demo";
 import { plural, sentences, t } from "../../lib/i18n";
 import { formatDay } from "../../lib/time";
 import { Button, PlainButton } from "../../ui/Button";
@@ -49,8 +50,10 @@ export function TranslationLine({
 		onPress();
 		onAction();
 	};
-	const button = (label: string, onPress: () => void) => (
-		<Button onPress={then(onPress)}>{label}</Button>
+	const button = (label: string, onPress: () => void, isDisabled = false) => (
+		<Button isDisabled={isDisabled} onPress={then(onPress)}>
+			{label}
+		</Button>
 	);
 	const icon = <LanguagesIcon />;
 	if (asking && !run) {
@@ -121,8 +124,10 @@ export function TranslationLine({
 				action={
 					<>
 						{shown.text_changed &&
-							button(t("translation.again"), () =>
-								translate.start(targetOf(shown.lang)),
+							button(
+								t("translation.again"),
+								() => translate.start(targetOf(shown.lang)),
+								IS_DEMO,
 							)}
 						{button(t("reader.showOriginal"), () => translate.choose(null))}
 					</>

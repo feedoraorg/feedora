@@ -1346,5 +1346,6 @@
 	"highlights.none": "Noch keine Markierungen. Wählen Sie in einem Artikel Text aus und tippen Sie auf Markieren.",
 	"highlights.noMatch": "Keine Markierung enthält alle diese Wörter.",
 	"demo.banner": "Demo mit erfundenen Inhalten: Alle Quellen, Personen und Orte darin sind fiktiv.",
-	"demo.install": "Feedora installieren"
+	"demo.install": "Feedora installieren",
+	"demo.settings": "Ausgegraute Einstellungen lassen sich in der Demo nicht ändern."
 }

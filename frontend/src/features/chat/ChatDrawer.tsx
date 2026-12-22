@@ -3,6 +3,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { KeyboardEvent as TextKeyboardEvent } from "react-aria-components";
 import { api } from "../../lib/api";
 import type { Chat, ChatMessage, Item } from "../../lib/apiTypes";
+import { IS_DEMO } from "../../lib/demo";
 import { t } from "../../lib/i18n";
 import { isComposingPress } from "../../lib/keys";
 import { useChatStream } from "../../lib/useChatStream";
@@ -259,7 +260,11 @@ function Conversation({
 				<div className={styles.tools}>
 					{messages.length > 0 && !stream.isStreaming && !isEditing && (
 						<DialogTrigger onOpenChange={() => clear.reset()}>
-							<IconButton label={t("chat.clear")} icon={<TrashIcon />} />
+							<IconButton
+								label={t("chat.clear")}
+								icon={<TrashIcon />}
+								isDisabled={IS_DEMO}
+							/>
 							<Dialog
 								title={t("chat.clearTitle")}
 								role="alertdialog"
@@ -347,6 +352,7 @@ function Conversation({
 									<IconButton
 										label={t("chat.edit")}
 										icon={<PencilIcon />}
+										isDisabled={IS_DEMO}
 										onPress={edit}
 									/>
 								)}
@@ -354,6 +360,7 @@ function Conversation({
 									<IconButton
 										label={t("chat.regenerate")}
 										icon={<RefreshIcon />}
+										isDisabled={IS_DEMO}
 										onPress={() =>
 											run(
 												{ action: "regenerate" },
@@ -407,6 +414,7 @@ function Conversation({
 						boxRef={box}
 						label={t("chat.question")}
 						isMultiline
+						isDisabled={IS_DEMO}
 						value={question}
 						onChange={setQuestion}
 						autoFocus
@@ -415,7 +423,7 @@ function Conversation({
 				{stream.isStreaming ? (
 					<Button onPress={stream.stop}>{t("chat.stop")}</Button>
 				) : (
-					<Button variant="primary" onPress={send}>
+					<Button variant="primary" isDisabled={IS_DEMO} onPress={send}>
 						{t("chat.send")}
 					</Button>
 				)}

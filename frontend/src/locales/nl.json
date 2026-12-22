@@ -1346,5 +1346,6 @@
 	"highlights.none": "Nog geen markeringen. Selecteer tekst in een artikel en tik op Markeren.",
 	"highlights.noMatch": "Geen markering bevat al deze woorden.",
 	"demo.banner": "Demo met verzonnen inhoud: alle bronnen, personen en plaatsen zijn fictief.",
-	"demo.install": "Feedora installeren"
+	"demo.install": "Feedora installeren",
+	"demo.settings": "Grijze instellingen kun je in de demo niet wijzigen."
 }

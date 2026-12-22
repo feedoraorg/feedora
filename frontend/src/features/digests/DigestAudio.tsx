@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useLocale } from "react-aria-components";
 import { ApiError, api, problemMessage } from "../../lib/api";
 import type { Digest, Episode } from "../../lib/apiTypes";
+import { IS_DEMO } from "../../lib/demo";
 import { t } from "../../lib/i18n";
 import { Button } from "../../ui/Button";
 import { Fold, FoldPanel } from "../../ui/Disclosure";
@@ -160,7 +161,7 @@ function CreateAll({ digest }: { digest: Digest }) {
 					)}
 				</span>
 				<Button
-					isDisabled={!label || startAll.isPending}
+					isDisabled={IS_DEMO || !label || startAll.isPending}
 					onPress={() => startAll.mutate()}
 					aria-describedby={label ? estimateId : undefined}
 				>
@@ -342,7 +343,7 @@ function EpisodeRow({ digest, audio }: { digest: Digest; audio: Episode }) {
 					{(making || queued) && (
 						<span ref={cancelBox} className={styles.episodeAction}>
 							<Button
-								isDisabled={cancel.isPending}
+								isDisabled={IS_DEMO || cancel.isPending}
 								onPress={() => cancel.mutate()}
 							>
 								{t("digests.audio.cancel")}
@@ -352,7 +353,7 @@ function EpisodeRow({ digest, audio }: { digest: Digest; audio: Episode }) {
 					{offered && !estimate.isError && (
 						<span ref={createBox} className={styles.episodeAction}>
 							<Button
-								isDisabled={!estimateLabel || start.isPending}
+								isDisabled={IS_DEMO || !estimateLabel || start.isPending}
 								onPress={() => start.mutate()}
 								aria-describedby={estimateLabel ? estimateId : undefined}
 							>

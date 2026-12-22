@@ -21,6 +21,7 @@ import { type ListRoute, routeUrl, useBackClosable } from "../../app/router";
 import { api, retryServerErrors } from "../../lib/api";
 import type { ArticleTranslation, Item } from "../../lib/apiTypes";
 import { useCjkFont } from "../../lib/cjkFonts";
+import { IS_DEMO } from "../../lib/demo";
 import { listOf, t } from "../../lib/i18n";
 import { whenIdle } from "../../lib/idle";
 import { useMediaQuery } from "../../lib/media";
@@ -362,11 +363,13 @@ function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 	// Focused when the story section goes away under the focus.
 	const title = useRef<HTMLHeadingElement>(null);
 	// Its tab selected, to show what it writes, and scrolled to from the
-	// toolbar. Without text there is nothing to summarize.
-	const onSummarize = item?.text
+	// toolbar. Without text there is nothing to summarize. The demo only shows
+	// the summary it has.
+	const canSummarize = IS_DEMO ? item?.summary : item?.text;
+	const onSummarize = canSummarize
 		? () => {
 				tab.pick("summary");
-				summarize.start();
+				if (!IS_DEMO) summarize.start();
 				reveal.request();
 			}
 		: undefined;
@@ -796,6 +799,7 @@ function translationToggle(
 		label: t("reader.translateInto", {
 			language: languageName(outputLang, document.documentElement.lang),
 		}),
+		isDisabled: IS_DEMO,
 		onToggle: () => translate.start({ language: null, tag: outputLang }),
 	};
 }

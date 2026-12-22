@@ -9,6 +9,7 @@ import type {
 	MarkUnread,
 	NewHighlight,
 	NoteChange,
+	Settings,
 	StateChange,
 	Status,
 	View,
@@ -24,6 +25,17 @@ import {
 } from "./lists";
 import { Marks } from "./marks";
 
+/** The settings that show in the page alone, so that the demo can change them;
+    the others are greyed out (features/settings/InDemo.tsx). */
+const KEPT = new Set([
+	"interface_language",
+	"region",
+	"hour_cycle",
+	"article_pictures",
+]);
+
+const SETTINGS_KEY = "demo.settings";
+
 export type DemoData = Answers & Partial<Lists>;
 
 function json(value: unknown, status = 200): Response {
@@ -36,8 +48,16 @@ function json(value: unknown, status = 200): Response {
 export class DemoServer {
 	readonly marks = new Marks();
 	private lists: Lists;
+	/** The settings changed here, of those in KEPT. */
+	private settings: Partial<Settings>;
 
-	constructor(private data: DemoData) {
+	/** `store` keeps the settings changed here when the page reloads, as a new
+	    interface language makes it do. */
+	constructor(
+		private data: DemoData,
+		private store?: Pick<Storage, "getItem" | "setItem">,
+	) {
+		this.settings = JSON.parse(store?.getItem(SETTINGS_KEY) ?? "{}");
 		this.lists = { rows: data.rows ?? {}, lists: data.lists ?? {} };
 	}
 
@@ -73,6 +93,15 @@ export class DemoServer {
 		const verb = method.toUpperCase();
 		const path = url.pathname;
 		const query = url.searchParams;
+		if (path === "/api/settings") {
+			const recorded = this.recorded<Settings>(path);
+			const change = verb === "PATCH" ? (body as Partial<Settings>) : {};
+			if (recorded && Object.keys(change).every((key) => KEPT.has(key))) {
+				this.settings = { ...this.settings, ...change };
+				this.store?.setItem(SETTINGS_KEY, JSON.stringify(this.settings));
+				return json({ ...recorded, ...this.settings });
+			}
+		}
 		const itemPath = /^\/api\/items\/(\d+)(\/state|\/highlights)?$/.exec(path);
 		const itemId = itemPath ? Number(itemPath[1]) : null;
 		if (verb === "GET") {

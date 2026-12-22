@@ -7,6 +7,7 @@ import type { Account } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
 import { Button } from "../../ui/Button";
 import { Dialog, DialogActions, DialogTrigger } from "../../ui/Dialog";
+import { WorksInDemo } from "../../ui/InDemo";
 import { TextField } from "../../ui/TextField";
 import { showToast } from "../../ui/toasts";
 import { PasswordRules } from "../auth/PasswordRules";
@@ -99,21 +100,23 @@ function AccountRows({
 					</DialogTrigger>
 				)}
 			</Row>
-			<Row label={t("account.devices")}>
-				{() => (
-					<DialogTrigger>
-						<Button variant="dangerOutline">
-							{t("account.signOutEverywhere")}
-						</Button>
-						<Dialog
-							title={t("account.signOutEverywhereTitle")}
-							role="alertdialog"
-						>
-							{(close) => <SignOutEverywhere onCancel={close} />}
-						</Dialog>
-					</DialogTrigger>
-				)}
-			</Row>
+			<WorksInDemo>
+				<Row label={t("account.devices")}>
+					{() => (
+						<DialogTrigger>
+							<Button variant="dangerOutline">
+								{t("account.signOutEverywhere")}
+							</Button>
+							<Dialog
+								title={t("account.signOutEverywhereTitle")}
+								role="alertdialog"
+							>
+								{(close) => <SignOutEverywhere onCancel={close} />}
+							</Dialog>
+						</DialogTrigger>
+					)}
+				</Row>
+			</WorksInDemo>
 		</Group>
 	);
 }

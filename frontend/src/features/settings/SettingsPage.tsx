@@ -11,6 +11,7 @@ import { t } from "../../lib/i18n";
 import { useMediaQuery } from "../../lib/media";
 import { Button } from "../../ui/Button";
 import { IconButton } from "../../ui/IconButton";
+import { DisabledInDemo } from "../../ui/InDemo";
 import {
 	ArrowLeftIcon,
 	DatabaseIcon,
@@ -170,10 +171,12 @@ export function SettingsPage({ section: hash, header }: SettingsPageProps) {
 					{(open || !isPhone) && (
 						<OpenAnchor value={anchor}>
 							<Suspense>
-								<SectionContent
-									section={shown}
-									onSaved={() => setSaves((n) => n + 1)}
-								/>
+								<DisabledInDemo note={t("demo.settings")}>
+									<SectionContent
+										section={shown}
+										onSaved={() => setSaves((n) => n + 1)}
+									/>
+								</DisabledInDemo>
 							</Suspense>
 						</OpenAnchor>
 					)}

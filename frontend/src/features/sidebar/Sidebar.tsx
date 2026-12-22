@@ -7,6 +7,7 @@ import {
 	useRoute,
 } from "../../app/router";
 import type { Source, SourceCount } from "../../lib/apiTypes";
+import { IS_DEMO } from "../../lib/demo";
 import { t } from "../../lib/i18n";
 import { IconButton } from "../../ui/IconButton";
 import {
@@ -397,6 +398,7 @@ export function Sidebar({
 								label={t("sources.refreshAll")}
 								icon={<RefreshIcon />}
 								shortcut="refreshAll"
+								isDisabled={IS_DEMO}
 								onPress={refreshAll}
 							/>
 							<IconButton

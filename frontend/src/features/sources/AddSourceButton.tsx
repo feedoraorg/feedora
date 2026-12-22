@@ -1,4 +1,5 @@
 import type { Source } from "../../lib/apiTypes";
+import { IS_DEMO } from "../../lib/demo";
 import { t } from "../../lib/i18n";
 import { Dialog, DialogTrigger } from "../../ui/Dialog";
 import { IconButton } from "../../ui/IconButton";
@@ -18,7 +19,11 @@ export function AddSourceButton({
 }) {
 	return (
 		<DialogTrigger>
-			<IconButton label={t("addSource.open")} icon={<PlusIcon />} />
+			<IconButton
+				label={t("addSource.open")}
+				icon={<PlusIcon />}
+				isDisabled={IS_DEMO}
+			/>
 			<Dialog title={t("addSource.title")} isSteady>
 				{(close) => (
 					<AddSourceForm

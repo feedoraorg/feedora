@@ -4,6 +4,7 @@ import type { Settings } from "../../lib/apiTypes";
 import { plural, t } from "../../lib/i18n";
 import { applyLanguage } from "../../lib/language";
 import { Button, DownloadButton, LinkButton } from "../../ui/Button";
+import { WorksInDemo } from "../../ui/InDemo";
 import { Select } from "../../ui/Select";
 import { Switch } from "../../ui/Switch";
 import { showToast } from "../../ui/toasts";
@@ -126,7 +127,9 @@ export function SectionContent({
 					</Row>
 				</Group>
 				<Group title={t("data.settings")}>
-					<ResetDeviceRow />
+					<WorksInDemo>
+						<ResetDeviceRow />
+					</WorksInDemo>
 					<ResetSettingsRow />
 				</Group>
 				<Group title={t("settings.danger")} anchor="danger" isDanger>
@@ -146,7 +149,9 @@ export function SectionContent({
 						onChange={(audio_keep_days) => onChange({ audio_keep_days })}
 					/>
 				</Group>
-				<DeviceVoices settings={settings} />
+				<WorksInDemo>
+					<DeviceVoices settings={settings} />
+				</WorksInDemo>
 			</>
 		);
 	}
@@ -213,18 +218,20 @@ export function SectionContent({
 
 	return (
 		<>
-			<Group title={t("appearance.title")} description={t("appearance.help")}>
-				<DeviceAppearanceRows />
-				<Row label={t("settings.pictures")} help={t("settings.picturesHelp")}>
-					{(labels) => (
-						<Switch
-							{...labels}
-							isSelected={settings.article_pictures}
-							onChange={(article_pictures) => onChange({ article_pictures })}
-						/>
-					)}
-				</Row>
-			</Group>
+			<WorksInDemo>
+				<Group title={t("appearance.title")} description={t("appearance.help")}>
+					<DeviceAppearanceRows />
+					<Row label={t("settings.pictures")} help={t("settings.picturesHelp")}>
+						{(labels) => (
+							<Switch
+								{...labels}
+								isSelected={settings.article_pictures}
+								onChange={(article_pictures) => onChange({ article_pictures })}
+							/>
+						)}
+					</Row>
+				</Group>
+			</WorksInDemo>
 			{/* The status poll, started first, brings the time zone. */}
 			<LanguageSection
 				settings={settings}
