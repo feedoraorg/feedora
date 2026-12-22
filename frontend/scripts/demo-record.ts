@@ -124,7 +124,8 @@ const LISTS = [
 	["category", "/api/categories", "/category"],
 	["trend", "/api/trends", "/trending"],
 ] as const;
-const PAGES = [
+/** The screens that aren't a list, an article, a digest or a source. */
+export const PAGES = [
 	"/",
 	"/today",
 	"/starred",
@@ -135,7 +136,14 @@ const PAGES = [
 	"/highlights",
 	"/sources",
 	"/system",
-	"/settings",
+	// Each section of Settings (features/settings/sections.ts), which asks for
+	// its answers once it opens.
+	"/settings#sources",
+	"/settings#ai",
+	"/settings#audio",
+	"/settings#appearance",
+	"/settings#account",
+	"/settings#data",
 ];
 
 type Row = { id: number };
@@ -144,7 +152,11 @@ type Digest = {
 	episodes?: { number: number; file: boolean }[];
 };
 
+/** Opens a screen and waits for what it loads. From a blank page: another
+    hash of the open page's address loads nothing, and the wait would end
+    before the section asked for its answers. */
 async function settle(page: Page, path: string) {
+	if (path.includes("#")) await page.goto("about:blank");
 	await page.goto(path);
 	await page.waitForLoadState("networkidle");
 }
@@ -247,13 +259,12 @@ async function record(server: string, out: string, sites?: string) {
 		reading.add(read);
 		void read.finally(() => reading.delete(read));
 	});
-	const settle = async (path: string) => {
-		await page.goto(path);
-		await page.waitForLoadState("networkidle");
+	const open = async (path: string) => {
+		await settle(page, path);
 		await Promise.all(reading);
 	};
 
-	await settle("/login");
+	await open("/login");
 	await page.getByLabel("Username").fill(process.env.FEEDORA_DEMO_USER ?? "");
 	await page
 		.getByLabel("Password", { exact: true })
@@ -312,7 +323,7 @@ async function record(server: string, out: string, sites?: string) {
 	}
 	for (const id of Object.keys(rows)) screens.push(`/item/${id}`);
 
-	for (const path of screens) await settle(path);
+	for (const path of screens) await open(path);
 	// The digests' audio, which the player asks for by its address.
 	for (const answer of Object.values(answers)) {
 		const digest = "json" in answer ? (answer.json as Digest | null) : null;

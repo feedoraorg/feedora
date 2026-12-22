@@ -1,10 +1,12 @@
 import { expect, test } from "vitest";
 import { HOST as DEMO_HOST, answerKey as demoKey } from "../src/demo/answers";
+import { SECTIONS } from "../src/features/settings/sections";
 import {
 	answerKey,
 	HOST,
 	localPath,
 	mediaAddresses,
+	PAGES,
 	parseEvents,
 	picturePath,
 	rewrite,
@@ -19,6 +21,12 @@ test("the recorder keys answers as the demo finds them", () => {
 		const url = new URL(path, "https://feedora.example.com");
 		expect(answerKey("get", url)).toBe(demoKey("GET", url));
 	}
+});
+
+test("every section of Settings is recorded", () => {
+	expect(PAGES.filter((path) => path.startsWith("/settings"))).toEqual(
+		SECTIONS.map((section) => `/settings#${section}`),
+	);
 });
 
 test("a stream's events are kept as the demo replays them", () => {
