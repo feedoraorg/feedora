@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import type { Source, SystemOverview } from "../src/lib/apiTypes";
-import { expectAccessibleInBothSchemes } from "./axe";
+import { expectAccessibleInBothSchemes, expectHeadingsInOrder } from "./axe";
 import { serveStatus } from "./status";
 
 const NOW = Date.now();
@@ -87,7 +87,7 @@ test("the Sources page groups the sources by category, with what needs a look", 
 	await page.goto("/sources");
 	const sources = list(page);
 	// The categories A-Z, then those without one, then Saved pages.
-	await expect(sources.getByRole("heading", { level: 3 })).toHaveText([
+	await expect(sources.getByRole("heading", { level: 2 })).toHaveText([
 		"News",
 		"Tech",
 		"No category",
@@ -111,6 +111,7 @@ test("the Sources page groups the sources by category, with what needs a look", 
 		sources.getByRole("link", { name: /Saved pages/ }),
 	).not.toContainText("Fetched");
 	await expectAccessibleInBothSchemes(page, { screenshot: "sources-page" });
+	await expectHeadingsInOrder(page);
 });
 
 test("the Sources page filters by name or address, and by problem or pause", async ({

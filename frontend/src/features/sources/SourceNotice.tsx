@@ -31,6 +31,8 @@ export function SourceNotice({ source, onOpen }: SourceNoticeProps) {
 	const { locale } = useLocale();
 	const timeZone = useStatus().data?.time_zone ?? "UTC";
 	const state = sourceState(source, Date.now());
+	// The details have their own margins.
+	const look = onOpen ? `${styles.notice} ${styles.inList}` : styles.notice;
 	// A retry, or the next fetch, may fix it.
 	useSources({ isWatched: state !== null });
 	const retry = useMutation({
@@ -49,7 +51,7 @@ export function SourceNotice({ source, onOpen }: SourceNoticeProps) {
 	if (state === "failing") {
 		const days = failingDays(source, Date.now());
 		return (
-			<section aria-label={t("sourceNotice.label")} className={styles.notice}>
+			<section aria-label={t("sourceNotice.label")} className={look}>
 				<AlertIcon />
 				<div className={styles.text}>
 					<p className={styles.title}>{plural("sourceNotice.failing", days)}</p>
@@ -69,7 +71,7 @@ export function SourceNotice({ source, onOpen }: SourceNoticeProps) {
 	}
 	if (state === "signedOut" && source.rules?.signed_out_since) {
 		return (
-			<section aria-label={t("sourceNotice.label")} className={styles.notice}>
+			<section aria-label={t("sourceNotice.label")} className={look}>
 				<AlertIcon />
 				<div className={styles.text}>
 					<p className={styles.title}>
@@ -91,7 +93,7 @@ export function SourceNotice({ source, onOpen }: SourceNoticeProps) {
 	}
 	if (state === "changed" && source.rules?.changed_since) {
 		return (
-			<section aria-label={t("sourceNotice.label")} className={styles.notice}>
+			<section aria-label={t("sourceNotice.label")} className={look}>
 				<AlertIcon />
 				<div className={styles.text}>
 					<p className={styles.title}>
@@ -115,7 +117,7 @@ export function SourceNotice({ source, onOpen }: SourceNoticeProps) {
 	}
 	if (state === "turnedOff") {
 		return (
-			<section aria-label={t("sourceNotice.label")} className={styles.notice}>
+			<section aria-label={t("sourceNotice.label")} className={look}>
 				<BanIcon />
 				<div className={styles.text}>
 					<p className={styles.title}>{t("sourceNotice.turnedOff")}</p>
@@ -125,7 +127,7 @@ export function SourceNotice({ source, onOpen }: SourceNoticeProps) {
 	}
 	if (state === "gone") {
 		return (
-			<section aria-label={t("sourceNotice.label")} className={styles.notice}>
+			<section aria-label={t("sourceNotice.label")} className={look}>
 				<BanIcon />
 				<div className={styles.text}>
 					<p className={styles.title}>{t("sourceNotice.gone")}</p>

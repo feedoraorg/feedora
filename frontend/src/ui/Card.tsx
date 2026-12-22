@@ -38,17 +38,22 @@ export function CardHeader({
 	icon,
 	title,
 	details,
+	isDetailsWhole = false,
 	actions,
 	className,
 }: {
 	icon?: ReactNode;
 	title: ReactNode;
 	details?: ReactNode;
+	/** The details are never cut, such as a count: the name wraps instead. */
+	isDetailsWhole?: boolean;
 	actions?: ReactNode;
 	className?: string;
 }) {
 	return (
-		<div className={`${styles.header} ${className ?? ""}`}>
+		<div
+			className={`${styles.header} ${isDetailsWhole ? styles.whole : ""} ${className ?? ""}`}
+		>
 			{icon && <span className={styles.icon}>{icon}</span>}
 			{title}
 			{details && <span className={styles.details}>{details}</span>}

@@ -173,10 +173,11 @@ function ThemeSection({
 			<CardHeader
 				icon={<TagIcon />}
 				title={
-					<CardTitle as="h2" id={title} tabIndex={-1}>
+					<CardTitle as="h3" id={title} tabIndex={-1}>
 						<span dir="auto">{name}</span>
 					</CardTitle>
 				}
+				isDetailsWhole
 				details={
 					<span data-unspoken="">{plural("digests.themeCount", count)}</span>
 				}
@@ -220,7 +221,7 @@ function Stories({
 			<Parts parts={parts} rows={rows} markdown={markdown} />
 			{headlines.length > 0 && (
 				<section aria-labelledby={headlinesTitle} className={styles.headlines}>
-					<h3 id={headlinesTitle}>{t("digests.headlinesTitle")}</h3>
+					<h4 id={headlinesTitle}>{t("digests.headlinesTitle")}</h4>
 					<ul>
 						{headlines.map(({ title, id }) => {
 							const row = rows.get(id);

@@ -153,7 +153,7 @@ function SourceList({
 			)}
 			{groups(matching, categories).map(([name, members]) => (
 				<section key={name} className={styles.group} aria-label={name}>
-					<h3 className={styles.heading}>{name}</h3>
+					<h2 className={styles.heading}>{name}</h2>
 					<ul className={list.items}>
 						{members.map((source) => (
 							<SourceRow

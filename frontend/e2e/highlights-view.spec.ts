@@ -134,6 +134,24 @@ test("the sidebar's Highlights lists every highlight, and searches them", async 
 	).toBeVisible();
 });
 
+test("a long web address in a note wraps within its row", async ({ page }) => {
+	await serve(page);
+	const note = `https://feedora.example.com/${"path".repeat(60)}`;
+	await page.route(
+		(url) => url.pathname === "/api/highlights",
+		(route) =>
+			route.fulfill({
+				json: { highlights: [{ ...ROWS[0], note }], next_cursor: null },
+			}),
+	);
+	await page.goto("/highlights");
+	await expect(page.getByText(note)).toBeVisible();
+	const list = page.getByRole("region", { name: "Articles" });
+	expect(
+		await list.evaluate((pane) => pane.scrollWidth - pane.clientWidth),
+	).toBe(0);
+});
+
 test("a row opens its article at the highlight, and Next follows the rows", async ({
 	page,
 }) => {

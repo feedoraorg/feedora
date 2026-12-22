@@ -1,7 +1,8 @@
+import { readdirSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
 import type { ItemPage, Trend, Trends } from "../src/lib/apiTypes";
 import { expectAccessibleInBothSchemes } from "./axe";
-import { serveStatus } from "./status";
+import { DEFAULT_SETTINGS, serveStatus } from "./status";
 
 const NOW = new Date("2026-12-14T09:00:00Z");
 
@@ -192,4 +193,38 @@ test("Trending says when nothing trends, or why it can't", async ({ page }) => {
 	await expect(
 		page.getByText("Trending needs the local AI model (System page)."),
 	).toBeVisible();
+});
+
+test("a trend's header fits a 360 px phone in every language", async ({
+	page,
+	isMobile,
+}) => {
+	test.skip(!isMobile, "a phone's header");
+	test.setTimeout(60_000);
+	await page.setViewportSize({ width: 360, height: 740 });
+	await serve(page, TRENDS);
+	let language = "en";
+	await page.route("/api/settings", (route) =>
+		route.fulfill({
+			json: { ...DEFAULT_SETTINGS, interface_language: language },
+		}),
+	);
+	const catalogs = readdirSync("src/locales").filter((file) =>
+		file.endsWith(".json"),
+	);
+	expect(catalogs.length).toBeGreaterThan(1);
+	for (const file of catalogs) {
+		language = file.replace(".json", "");
+		await page.goto("/trending/4");
+		await expect(page.locator("html")).toHaveAttribute("lang", language);
+		await expect(page.locator("main h1")).toBeVisible();
+		// ⋯, the last button, ends 8 px from the edge (product §5, Bars).
+		const more = await page.locator("main header button").last().boundingBox();
+		const left = more?.x ?? 0;
+		const isRightToLeft = language === "ar";
+		expect(
+			isRightToLeft ? left : 360 - left - (more?.width ?? 0),
+			language,
+		).toBeCloseTo(8, 0);
+	}
 });

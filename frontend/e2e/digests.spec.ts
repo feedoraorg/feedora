@@ -9,7 +9,7 @@ import type {
 	ItemRow,
 	Source,
 } from "../src/lib/apiTypes";
-import { expectAccessibleInBothSchemes } from "./axe";
+import { expectAccessibleInBothSchemes, expectHeadingsInOrder } from "./axe";
 import { isStatus, serveStatus, status } from "./status";
 
 const SOURCE: Source = {
@@ -930,6 +930,29 @@ test("a themed digest shows each theme's stories under its name, then the rest",
 			.getByRole("region", { name: "Climat" })
 			.getByRole("button", { name: "Mark Climat as read" }),
 	).toBeVisible();
+});
+
+test("a theme's long name wraps beside its whole count", async ({ page }) => {
+	await page.setViewportSize({ width: 360, height: 740 });
+	await serve(page);
+	const name = "Budget de l'État et politique budgétaire européenne";
+	await page.route("/api/digests/5", (route) =>
+		route.fulfill({
+			json: { ...DIGEST, themes: [{ number: 1, name, items: [11, 13] }] },
+		}),
+	);
+	await page.goto("/digests/5");
+	const theme = page.getByRole("region", { name });
+	const count = theme.getByText("2 stories", { exact: true });
+	await expect(count).toBeVisible();
+	for (const text of [
+		count.locator(".."),
+		theme.getByRole("heading", { name }),
+	])
+		expect(
+			await text.evaluate((box) => box.scrollWidth - box.clientWidth),
+		).toBeLessThanOrEqual(0);
+	await expectHeadingsInOrder(page);
 });
 
 test("an open digest's bar is laid out as the reader's", async ({ page }) => {

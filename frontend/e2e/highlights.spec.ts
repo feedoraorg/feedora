@@ -399,6 +399,7 @@ test("the ⋯ menu lists the highlights, goes to one and removes a lost one", as
 		{ length: 40 },
 		(_, n) => `Paragraph ${n + 1} says little about the kernel.`,
 	).join("\n\n");
+	const address = `https://feedora.example.com/${"path".repeat(60)}`;
 	const last: Highlight = {
 		...SECOND,
 		id: 8,
@@ -406,7 +407,7 @@ test("the ⋯ menu lists the highlights, goes to one and removes a lost one", as
 		prefix: "",
 		suffix: "",
 		start: 0,
-		note: "Read this first",
+		note: `Read this first ${address}`,
 	};
 	const lost: Highlight = {
 		...SECOND,
@@ -439,7 +440,14 @@ test("the ⋯ menu lists the highlights, goes to one and removes a lost one", as
 	expect(requests[0]).toMatchObject({ method: "DELETE" });
 	expect(requests[0]?.url).toMatch(/\/api\/highlights\/9$/);
 
-	await expect(dialog.getByText("Read this first")).toBeVisible();
+	// A long web address in a note wraps within its row.
+	const note = dialog.getByText("Read this first");
+	await expect(note).toBeVisible();
+	const edge = (box: { x: number; width: number } | null) =>
+		box ? box.x + box.width : Number.NaN;
+	expect(edge(await note.boundingBox())).toBeLessThan(
+		edge(await dialog.boundingBox()),
+	);
 	await dialog.getByRole("row", { name: /the very end/ }).click();
 	await expect(dialog).toHaveCount(0);
 	await expect(

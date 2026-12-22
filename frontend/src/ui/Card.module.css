@@ -60,6 +60,19 @@
 	text-overflow: ellipsis;
 }
 
+.whole {
+	& > .title {
+		min-inline-size: 0;
+		padding-block: var(--space-1);
+		overflow-wrap: anywhere;
+		white-space: normal;
+	}
+
+	& > .details {
+		flex: none;
+	}
+}
+
 .noticeText {
 	flex: 1 1 12rem;
 	min-inline-size: 0;

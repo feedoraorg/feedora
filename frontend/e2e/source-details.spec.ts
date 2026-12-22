@@ -360,6 +360,13 @@ test("a source failing for 3 days says why, with Retry now", async ({
 			last_error: "Connection refused",
 		}),
 	);
+	// In the details, in line with the rest.
+	const details = await openDetails(page);
+	const inDetails = details.getByRole("region", { name: "Source problem" });
+	await expect(inDetails).toBeVisible();
+	expect((await inDetails.boundingBox())?.x).toBe(
+		(await details.getByText(/^RSS/).locator("..").boundingBox())?.x,
+	);
 	await page.goto("/source/2");
 	const notice = page.getByRole("region", { name: "Source problem" });
 	await expect(notice).toContainText("Can't be fetched for 4 days.");

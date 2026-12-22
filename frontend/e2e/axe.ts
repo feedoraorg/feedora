@@ -5,6 +5,14 @@ import { settled } from "./settled";
 // The app targets WCAG 2.2 AA.
 const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
+/** Checks that no heading skips a level, which axe has outside WCAG. */
+export async function expectHeadingsInOrder(page: Page): Promise<void> {
+	const { violations } = await new AxeBuilder({ page })
+		.withRules(["heading-order"])
+		.analyze();
+	expect(violations).toEqual([]);
+}
+
 /** Checks the page with axe in the light, then the dark colour scheme, so a
  * flow runs once and its screens are checked in both. The page is left dark.
  *
