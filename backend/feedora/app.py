@@ -81,6 +81,7 @@ from feedora.ranking.retrain import RETRAIN_JOB, Due, RetrainLoop
 from feedora.sources import categories, discovery_routes, opml
 from feedora.sources import routes as sources
 from feedora.sources import stats as source_stats
+from feedora.sources import supported as supported_sites
 from feedora.sources.fetching import BROWSER_FETCH_JOB, FetchLoop, fill_source_keys
 from feedora.sources.icons import ICON_JOB, IconLoop
 from feedora.stories import routes as stories
@@ -198,6 +199,7 @@ def create_app(config: Config | None = None, static_dir: Path | None = None) -> 
     signed_in.include_router(topics.router)
     signed_in.include_router(trend_routes.router)
     signed_in.include_router(source_stats.router)
+    signed_in.include_router(supported_sites.router)
     signed_in.include_router(sources.router)
     signed_in.include_router(categories.router)
     signed_in.include_router(opml.router)

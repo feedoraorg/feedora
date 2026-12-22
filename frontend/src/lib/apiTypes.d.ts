@@ -995,6 +995,16 @@ export type SuggestionExample = {
 	belongs: boolean;
 };
 
+export type SupportedSiteRow = {
+	id: "feeds" | "web" | "youtube" | "hn" | "google_news" | "github" | "known_feeds" | "x" | "facebook" | "reddit" | "signed_in" | "mail";
+	name: string;
+	group: "any" | "direct" | "best_effort" | "browser" | "mailbox";
+	kind: "rss" | "hn" | "youtube" | "x" | "facebook" | "mail" | "web";
+	example: string;
+	docs: string;
+	turned_off: boolean;
+};
+
 export type SystemOverview = {
 	sources: SourceFetches[];
 	loops: Loop[];
@@ -1745,6 +1755,14 @@ export interface paths {
 			query: never;
 			body: never;
 			response: SourceStats[];
+		};
+	};
+	"/api/sources/supported": {
+		get: {
+			path: never;
+			query: never;
+			body: never;
+			response: SupportedSiteRow[];
 		};
 	};
 	"/api/sources/preview": {

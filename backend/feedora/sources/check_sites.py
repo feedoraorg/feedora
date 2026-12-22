@@ -33,6 +33,7 @@ from feedora.sources.kinds import (
     SourceUnreachable,
 )
 from feedora.sources.registry import BY_NAME, kind_for
+from feedora.sources.supported import SITES
 from feedora.sources.youtube import YOUTUBE
 from feedora.sources.youtube_transcripts import transcript
 
@@ -54,18 +55,17 @@ class Probe:
 
 
 PROBES: tuple[Probe, ...] = (
-    Probe("Hacker News", "https://news.ycombinator.com/", "hn"),
-    Probe("YouTube", "https://www.youtube.com/@NASA", "youtube"),
+    *(
+        Probe(site.name, site.probe, site.kind)
+        for site in SITES
+        if site.probe is not None
+    ),
     # YouTube's first video, with captions for years.
     Probe(
         "YouTube transcripts",
         "https://www.youtube.com/watch?v=jNQXAC9IVRw",
         transcript=True,
     ),
-    Probe("X", "https://x.com/NASA", "x"),
-    Probe("Facebook", "https://www.facebook.com/NASA", "facebook"),
-    Probe("Google News", "https://news.google.com/search?q=science&hl=en-US", "rss"),
-    Probe("GitHub (known feeds)", "https://github.com/python/cpython", "rss"),
     # HN's first story: its thread is there for good.
     Probe("Hacker News discussions", "https://news.ycombinator.com/item?id=1"),
     Probe("Reddit discussions", "https://www.reddit.com/comments/1"),

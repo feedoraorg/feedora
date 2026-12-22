@@ -18,7 +18,9 @@ class Problem(Exception):
     """Raised by a route to answer with a problem, e.g.
     `Problem(409, "source_exists", "This feed is already a source.")`.
     `said` is another service's own words about it, such as an AI provider's
-    reason for a refusal, which the frontend quotes untranslated."""
+    reason for a refusal, which the frontend quotes untranslated. `site` is the
+    id of the supported site a refused address is on (sources/supported.py),
+    whose own forms the frontend then says."""
 
     def __init__(
         self,
@@ -27,6 +29,7 @@ class Problem(Exception):
         detail: str,
         headers: Mapping[str, str] | None = None,
         said: str | None = None,
+        site: str | None = None,
     ) -> None:
         super().__init__(detail)
         self.status = status
@@ -34,6 +37,7 @@ class Problem(Exception):
         self.detail = detail
         self.headers = headers
         self.said = said
+        self.site = site
 
     def fields(self) -> dict[str, str]:
         """The problem's code, detail and `said`, if any, as a stream's
@@ -48,6 +52,7 @@ class ProblemDetails(BaseModel):
     code: str
     detail: str
     said: str | None = None
+    site: str | None = None
 
 
 # Declared for every route. Inline: a `model` would also list it under
@@ -77,10 +82,11 @@ def install(app: FastAPI, error_headers: Mapping[str, str]) -> None:
 
 
 def _handle(exc: Exception, error_headers: Mapping[str, str]) -> Response:
-    headers = said = None
+    headers = said = site = None
     if isinstance(exc, Problem):
         status, code, detail, headers = exc.status, exc.code, exc.detail, exc.headers
         said = exc.said or (detail if code == VALIDATION else None)
+        site = exc.site
     elif isinstance(exc, HTTPException):
         status, headers = exc.status_code, exc.headers
         if status in NO_BODY:
@@ -100,7 +106,12 @@ def _handle(exc: Exception, error_headers: Mapping[str, str]) -> Response:
         status, code, headers = 500, "internal_error", error_headers
         detail = "The server failed to handle this request."
     body = ProblemDetails(
-        title=_title(status), status=status, code=code, detail=detail, said=said
+        title=_title(status),
+        status=status,
+        code=code,
+        detail=detail,
+        said=said,
+        site=site,
     )
     return JSONResponse(
         body.model_dump(exclude_none=True),

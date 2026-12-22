@@ -15,11 +15,7 @@ from feedora.sources.youtube import YOUTUBE
 KINDS: tuple[SourceKind, ...] = (HN, YOUTUBE, X_KIND, FACEBOOK, MAIL, RSS)
 # By `sources.kind`: those, and the kind no pasted URL gives.
 BY_NAME: dict[str, SourceKind] = {kind.name: kind for kind in (*KINDS, WEB)}
-SUPPORTED = (
-    "Paste the address of an RSS or Atom feed, a web page that links to one, or "
-    "a Hacker News page, a YouTube channel, an X account, a Facebook Page or a"
-    " mail folder (imaps://user:password@imap.example.com/Folder)."
-)
+SUPPORTED = "Paste the address of a feed, a website or an account."
 
 
 def kind_for(url: str) -> SourceKind:

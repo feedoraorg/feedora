@@ -345,15 +345,16 @@ def test_a_source_of_a_site_turned_off_keeps_its_row_and_says_so(
 
 
 @pytest.mark.parametrize(
-    "url",
+    ("url", "on"),
     [
-        "ftp://example.com/feed",
-        "not a url",
-        "",
-        "https://hn.algolia.com/?type=comment",
+        ("ftp://example.com/feed", None),
+        ("not a url", None),
+        ("", None),
+        ("https://hn.algolia.com/?type=comment", "hn"),
+        ("https://x.com/NASA/status/1", "x"),
     ],
 )
-def test_an_unsupported_url_is_refused_without_fetching(run, call, url):
+def test_an_unsupported_url_is_refused_without_fetching(run, call, url, on):
     site = Site({})
 
     async def body(db, headers):
@@ -361,6 +362,8 @@ def test_an_unsupported_url_is_refused_without_fetching(run, call, url):
 
     status, problem = run(site, body)
     assert (status, problem["code"]) == (422, "unsupported_url")
+    # The site whose own forms the message then says.
+    assert problem.get("site") == on
     assert site.asked == []
 
 

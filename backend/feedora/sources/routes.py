@@ -49,6 +49,7 @@ from feedora.sources.kinds import (
     with_scheme,
 )
 from feedora.sources.registry import BY_NAME, kind_for, turned_off
+from feedora.sources.supported import site_of_kind
 
 router = APIRouter(prefix="/sources")
 SourceId = Annotated[int, Path(ge=1, le=MAX_ID)]
@@ -484,6 +485,7 @@ async def discover(
     may already read it."""
     db = request.app.state.db.reader
     url = with_scheme(url)
+    kind = None
     try:
         kind = kind_for(url)
         # Before fetching: a source already added needs no fetch to be refused.
@@ -493,7 +495,8 @@ async def discover(
             _refuse_existing(db, kind, found.url, source_id)
             return kind, found
     except UnsupportedUrl as error:
-        raise Problem(422, "unsupported_url", str(error)) from error
+        site = site_of_kind(kind.name) if kind else None
+        raise Problem(422, "unsupported_url", str(error), site=site) from error
     except SiteTurnedOff as error:
         raise Problem(422, "site_turned_off", str(error)) from error
     except NoPost as error:
