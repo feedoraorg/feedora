@@ -11,6 +11,7 @@ import {
 } from "react";
 import { useLocale } from "react-aria-components";
 import { flushSync } from "react-dom";
+import { useBackFocus } from "../../app/backFocus";
 import type { FocusMode } from "../../app/focusMode";
 import { type ReaderPhase, useKept } from "../../app/readerPhase";
 import { goBack, keepScroll, keptScroll, navigate } from "../../app/router";
@@ -99,29 +100,6 @@ export { joinWriting } from "./writing";
 const HOME = { view: "digests", id: null } as const;
 const backToDigests = () => goBack(HOME);
 
-/** Back to the digests puts the focus on the digest just read, unless it
-    went somewhere on purpose, as `ItemList` does for an article. */
-function useBackToDigest(
-	open: number | null,
-	pane: RefObject<HTMLElement | null>,
-) {
-	const closing = useRef(open);
-	useEffect(() => {
-		const closed = closing.current;
-		closing.current = open;
-		if (open !== null || closed === null) return;
-		const active = document.activeElement;
-		const isLost =
-			!active ||
-			active === document.body ||
-			!active.checkVisibility() ||
-			active.closest("[data-pane=reader]") !== null;
-		if (!isLost) return;
-		pane.current
-			?.querySelector<HTMLElement>(`a[href="/digests/${closed}"]`)
-			?.focus({ preventScroll: true });
-	}, [open, pane]);
-}
 const REPLACE = { replace: true };
 
 /** Digests (product §8), laid out as the Stream: the list of digests and
@@ -256,7 +234,7 @@ export function DigestsPage({
 			?.focus();
 	};
 
-	useBackToDigest(id, listPane);
+	useBackFocus(id, listPane, (closed) => `a[href="/digests/${closed}"]`);
 
 	// As a list header's controls: an icon button (product §5).
 	const controls = (

@@ -91,7 +91,12 @@ export async function makeHighlight(
 				),
 			]),
 		);
-		if (!isNetworkError(error)) showToast(t("highlights.failed"));
+		if (!isNetworkError(error))
+			showToast(
+				error instanceof ApiError && error.code === "notes_too_long"
+					? error.message
+					: t("highlights.failed"),
+			);
 		return null;
 	}
 }

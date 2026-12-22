@@ -1351,3 +1351,45 @@ test("a themed digest's episodes are one row each, created one by one or all at 
 	await expect(card.getByRole("button", { name: "Create all" })).toHaveCount(0);
 	await expect(card.getByRole("button", { name: "Cancel" })).toHaveCount(3);
 });
+
+test("Create all's total follows the episodes left to make", async ({
+	page,
+}) => {
+	await serve(page);
+	const themed: Digest = {
+		...DIGEST,
+		episodes: [
+			{ ...NO_AUDIO, number: 1, kind: "overview" },
+			{ ...NO_AUDIO, number: 2, kind: "other" },
+		],
+	};
+	const [first] = themed.episodes;
+	if (!first) throw new Error("no episode");
+	await page.route("/api/digests/5", (route) => {
+		if (first.status === "making") Object.assign(first, MADE, { number: 1 });
+		return route.fulfill({ json: themed });
+	});
+	await page.route("/api/digests/5/audio/estimate", (route) =>
+		route.fulfill({
+			json: { seconds: first.status === null ? 780 : 540, cost: null },
+		}),
+	);
+	await page.route(
+		/\/api\/digests\/5\/episodes\/\d\/audio\/estimate$/,
+		(route) => route.fulfill({ json: { seconds: 180, cost: null } }),
+	);
+	await page.route("/api/digests/5/episodes/1/audio", (route) => {
+		Object.assign(first, { status: "making", progress: 0 });
+		return route.fulfill({ status: 202, json: first });
+	});
+	await page.goto("/digests/5");
+	const card = page.getByRole("region", { name: "Audio digest" });
+	const all = card.getByRole("button", { name: "Create all" });
+	await expect(all).toHaveAccessibleDescription("Estimated 13 min");
+	await card
+		.getByRole("button", { name: "Create", exact: true })
+		.first()
+		.click();
+	await expect(card.getByRole("button", { name: "Play all" })).toBeVisible();
+	await expect(all).toHaveAccessibleDescription("Estimated 9 min");
+});

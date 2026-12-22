@@ -311,7 +311,7 @@ def test_a_merge_whose_notes_are_too_long_together_changes_nothing(run, app, asg
         )
 
     old, status, problem, shown = run(body)
-    assert (status, problem["code"]) == (422, "validation_error")
+    assert (status, problem["code"]) == (422, "notes_too_long")
     assert shown == [old]
 
 

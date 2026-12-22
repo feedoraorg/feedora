@@ -1,4 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+	keepPreviousData,
+	useMutation,
+	useQuery,
+	useQueryClient,
+} from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
 import { useLocale } from "react-aria-components";
 import { ApiError, api, problemMessage } from "../../lib/api";
@@ -50,7 +55,7 @@ export function DigestAudio({ digest }: { digest: Digest }) {
 				{episodes.map((episode) => (
 					<EpisodeRow key={episode.number} digest={digest} audio={episode} />
 				))}
-				{several && <CreateAll digest={digest} />}
+				{several && <CreateAll key={`all-${id}`} digest={digest} />}
 			</ol>
 		</section>
 	);
@@ -101,14 +106,18 @@ function CreateAll({ digest }: { digest: Digest }) {
 	const { locale } = useLocale();
 	const { id } = digest;
 	const estimateId = useId();
-	const offered = digest.episodes.some(
-		(episode) =>
-			episode.status === null ||
-			episode.status === "failed" ||
-			episode.status === "cancelled",
-	);
+	const left = digest.episodes
+		.filter(
+			(episode) =>
+				episode.status === null ||
+				episode.status === "failed" ||
+				episode.status === "cancelled",
+		)
+		.map((episode) => episode.number);
+	const offered = left.length > 0;
 	const estimate = useQuery({
-		queryKey: [...digestKey(id), "audio-estimate", "all"],
+		// Asked again as an episode is made: the total is of those left.
+		queryKey: [...digestKey(id), "audio-estimate", "all", ...left],
 		queryFn: ({ signal }) =>
 			api("get", "/api/digests/{digest_id}/audio/estimate", {
 				path: { digest_id: id },
@@ -116,6 +125,7 @@ function CreateAll({ digest }: { digest: Digest }) {
 			}),
 		enabled: offered,
 		retry: false,
+		placeholderData: keepPreviousData,
 	});
 	const startAll = useMutation({
 		mutationFn: () =>

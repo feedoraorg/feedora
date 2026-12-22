@@ -1,5 +1,6 @@
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { useLocale } from "react-aria-components";
+import { useBackFocus } from "../../app/backFocus";
 import { type ReaderPhase, useKept } from "../../app/readerPhase";
 import { openView, routeUrl } from "../../app/router";
 import type { Category, Source, SourceFetches } from "../../lib/apiTypes";
@@ -100,6 +101,8 @@ function SourceList({
 	const [query, setQuery] = useState("");
 	const [show, setShow] = useState<Show>("all");
 	const now = Date.now();
+	const pane = useRef<HTMLElement>(null);
+	useBackFocus(openId, pane, (id) => `a[href="/sources/${id}"]`);
 	const states = new Map(
 		sources?.map((source) => [source.id, sourceState(source, now)]),
 	);
@@ -124,7 +127,7 @@ function SourceList({
 		label: `${label} ${count(kind)}`,
 	});
 	return (
-		<section className={className} aria-label={t("view.sources")}>
+		<section ref={pane} className={className} aria-label={t("view.sources")}>
 			{header(
 				<AddSourceButton
 					onAdded={(source) => openView({ view: "sources", id: source.id })}

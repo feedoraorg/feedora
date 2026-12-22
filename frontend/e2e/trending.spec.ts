@@ -180,6 +180,31 @@ test("an ended trend's list says so", async ({ page }) => {
 	await expect(page.getByText("This trend has ended.")).toBeVisible();
 });
 
+test("the address of a trend that no longer exists says so at once", async ({
+	page,
+}) => {
+	await serve(page, TRENDS);
+	const asked: string[] = [];
+	await page.route(
+		(url) => /^\/api\/(items|trends\/99)$/.test(url.pathname),
+		(route) => {
+			asked.push(new URL(route.request().url()).pathname);
+			return route.fulfill({
+				status: 404,
+				contentType: "application/problem+json",
+				json: { code: "not_found", detail: "This trend doesn't exist." },
+			});
+		},
+	);
+	await page.goto("/trending/99");
+	await expect(page.getByText("This no longer exists.")).toBeVisible();
+	await expect(
+		page.getByRole("button", { name: "Back to Trending" }),
+	).toBeVisible();
+	// Asking again wouldn't make it exist.
+	expect(asked.sort()).toEqual(["/api/items", "/api/trends/99"]);
+});
+
 test("Trending says when nothing trends, or why it can't", async ({ page }) => {
 	await serve(page, { ready: true, trends: [] });
 	await page.goto("/trending");

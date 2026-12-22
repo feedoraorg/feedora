@@ -153,6 +153,10 @@ test("a source on the Sources page opens its details, at its own address", async
 	await page.keyboard.press("Escape");
 	await expect(page).toHaveURL("/sources");
 	await expect(details.getByLabel("Name")).toHaveCount(0);
+	// The focus is on its row, on a phone too, where the details hid it.
+	await expect(
+		list(page).getByRole("link", { name: /Ars Technica/ }),
+	).toBeFocused();
 });
 
 test("Settings and the sidebar lead to the Sources page", async ({

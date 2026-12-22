@@ -2,6 +2,7 @@ import { MutationCache, QueryCache, QueryClient } from "@tanstack/react-query";
 import { isSignedOut, toSignIn } from "../features/auth/signIn";
 import { isLoadedList } from "../features/list/items";
 import { isNetworkError, STATUS_KEY } from "../features/status/status";
+import { ApiError } from "../lib/api";
 
 // A request that can't reach Feedora polls the status at once, which shows the
 // connection banner and retries with backoff (features/status), unless it is
@@ -23,15 +24,22 @@ export function onRequestError(error: unknown) {
 		);
 }
 
+const isMissing = (error: Error) =>
+	error instanceof ApiError && error.status === 404;
+
 export const queryClient = new QueryClient({
 	queryCache: new QueryCache({ onError: onRequestError }),
 	mutationCache: new MutationCache({ onError: onRequestError }),
 	defaultOptions: {
 		queries: {
 			// The status poll retries for them: a query fails at once when
-			// Feedora can't be reached, and other failures retry as usual.
+			// Feedora can't be reached. What doesn't exist, such as a list whose
+			// trend is gone, is said at once too; other failures retry as usual.
 			retry: (failures, error) =>
-				!isNetworkError(error) && !isSignedOut(error) && failures < 3,
+				!isNetworkError(error) &&
+				!isSignedOut(error) &&
+				!isMissing(error) &&
+				failures < 3,
 		},
 	},
 });

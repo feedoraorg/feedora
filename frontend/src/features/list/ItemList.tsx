@@ -12,6 +12,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { useBackFocus } from "../../app/backFocus";
 import {
 	isMarkView,
 	type ListChoice,
@@ -283,22 +284,7 @@ function useBackToRow(
 ): number | null {
 	const [last, setLast] = useState(open);
 	if (open !== null && open !== last) setLast(open);
-	const closing = useRef(open);
-	useEffect(() => {
-		const closed = closing.current;
-		closing.current = open;
-		if (open !== null || closed === null) return;
-		const active = document.activeElement;
-		const isLost =
-			!active ||
-			active === document.body ||
-			!active.checkVisibility() ||
-			active.closest("[data-pane=reader]") !== null;
-		if (!isLost) return;
-		rows.current
-			?.querySelector<HTMLElement>(`li[data-id="${closed}"] a`)
-			?.focus({ preventScroll: true });
-	}, [open, rows]);
+	useBackFocus(open, rows, (id) => `li[data-id="${id}"] a`);
 	return open === null ? last : null;
 }
 

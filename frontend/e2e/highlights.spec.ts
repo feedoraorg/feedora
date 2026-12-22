@@ -230,6 +230,50 @@ test("selected text is highlighted from its bar, merged with what it touches", a
 	});
 });
 
+test("a selection too long to highlight says so", async ({
+	page,
+	isMobile,
+}) => {
+	const long = "word ".repeat(1_001).trim();
+	await serve(page, { ...ITEM, text: `Short.\n\n${long}` });
+	await page.goto("/item/1");
+	await expect(reader(page).getByText(/^word word/)).toBeVisible();
+	await select(page, long);
+	const bar = page.getByRole("toolbar", { name: "Selected text" });
+	await expect(bar).toContainText(
+		"Too long to highlight (5,000 characters at most)",
+	);
+	await expect(bar.getByRole("button", { name: "Highlight" })).toHaveCount(0);
+	if (!isMobile) await expectAccessibleInBothSchemes(page);
+	await select(page, "Short");
+	await expect(bar.getByRole("button", { name: "Highlight" })).toBeVisible();
+	await expect(bar).not.toContainText("Too long");
+});
+
+test("notes too long to join say why the highlight isn't made", async ({
+	page,
+}) => {
+	await serve(page, { ...ITEM, highlights: [SECOND] });
+	await page.route("/api/items/1/highlights", (route) =>
+		route.fulfill({
+			status: 422,
+			contentType: "application/problem+json",
+			json: { code: "notes_too_long", detail: "Too long." },
+		}),
+	);
+	await page.goto("/item/1");
+	await expect.poll(() => painted(page)).toEqual(["saves energy"]);
+	await select(page, "energy again");
+	await page.getByRole("button", { name: "Highlight", exact: true }).click();
+	await expect(
+		page.getByText(
+			"These highlights' notes are too long to join. Shorten one first.",
+		),
+	).toBeVisible();
+	// As it was.
+	await expect.poll(() => painted(page)).toEqual(["saves energy"]);
+});
+
 test("h highlights the selection, and a highlight is found by its context", async ({
 	page,
 	isMobile,

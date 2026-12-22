@@ -192,8 +192,8 @@ def add_highlight(
             # Cutting would lose what was just written, the merged rows gone.
             raise Problem(
                 422,
-                "validation_error",
-                f"note: the joined notes are over {MAX_NOTE} characters",
+                "notes_too_long",
+                f"The joined notes are over {MAX_NOTE} characters.",
             )
         row = db.execute(
             "INSERT INTO highlights (user_id, item_id, quote, prefix, suffix, start,"

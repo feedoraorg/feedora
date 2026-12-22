@@ -8,6 +8,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { useLocale } from "react-aria-components";
 import type { Item, Highlight as Stored } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
 import { useMediaQuery } from "../../lib/media";
@@ -17,7 +18,7 @@ import { Button } from "../../ui/Button";
 import { Toolbar } from "../../ui/Toolbar";
 import { follow } from "../listen/follow";
 import { copyText } from "../reader/clipboard";
-import { anchorOf, findAnchor } from "./anchor";
+import { anchorOf, findAnchor, MAX_QUOTE } from "./anchor";
 import {
 	type BodyText,
 	pointAt,
@@ -88,6 +89,7 @@ export function HighlightLayer({
 }: HighlightLayerProps) {
 	const queryClient = useQueryClient();
 	const isTouch = useMediaQuery(TOUCH);
+	const { locale } = useLocale();
 	const body = useRef<BodyText | null>(null);
 	const placed = useRef(new Map<number, Placed>());
 	const [bar, setBar] = useState<Bar | null>(null);
@@ -301,6 +303,11 @@ export function HighlightLayer({
 		!isTranslated &&
 		body.current !== null &&
 		anchorOf(body.current.index, bar.start, bar.end) !== null;
+	const isTooLong =
+		bar?.kind === "selection" &&
+		!isTranslated &&
+		!canMake &&
+		bar.end - bar.start > MAX_QUOTE;
 	useShortcut("highlight", canMake ? () => highlight() : null);
 
 	const note = noting && (
@@ -372,6 +379,14 @@ export function HighlightLayer({
 			actions.push(
 				button(t("highlights.highlight"), () => highlight()),
 				button(t("highlights.note"), () => highlight(true)),
+			);
+		if (isTooLong)
+			actions.push(
+				<p key="tooLong" className={styles.tooLong}>
+					{t("highlights.tooLong", {
+						max: new Intl.NumberFormat(locale).format(MAX_QUOTE),
+					})}
+				</p>,
 			);
 		// A touch screen's own selection menu copies.
 		if (!isTouch)
