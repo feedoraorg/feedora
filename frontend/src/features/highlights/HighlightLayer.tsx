@@ -28,7 +28,7 @@ import {
 } from "./dom";
 import { HighlightList } from "./HighlightList";
 import styles from "./Highlights.module.css";
-import { changeNote, makeHighlight, removeHighlight } from "./highlights";
+import { makeHighlight, noteSaver, removeHighlight } from "./highlights";
 import { canHighlight, onGoToHighlight, onHighlightList } from "./listing";
 import { NoteDialog } from "./NoteDialog";
 
@@ -57,7 +57,7 @@ type Noting = {
 	/** Where it shows, for the popover; none on a touch screen. */
 	anchor: DOMRect | null;
 	note: string | null;
-	highlight: Stored | Promise<Stored | null>;
+	save: (note: string) => Promise<string | null>;
 };
 
 type Bar =
@@ -292,7 +292,7 @@ export function HighlightLayer({
 						? null
 						: rangeOf(text, start, end).getBoundingClientRect(),
 					note: notes.join("\n") || null,
-					highlight: made,
+					save: noteSaver(queryClient, item.id, anchor, made, merges),
 				});
 			}
 		},
@@ -326,13 +326,7 @@ export function HighlightLayer({
 						?.focus({ preventScroll: true });
 				});
 			}}
-			onSave={(text) => {
-				const { highlight: target } = noting;
-				if (text === (noting.note ?? "")) return;
-				void Promise.resolve(target).then(
-					(stored) => stored && changeNote(queryClient, stored, text),
-				);
-			}}
+			onSave={noting.save}
 		/>
 	);
 	const list = isListing && (
@@ -405,7 +399,7 @@ export function HighlightLayer({
 								.get(shownHighlight.id)
 								?.range.getBoundingClientRect() ?? null),
 					note: shownHighlight.note,
-					highlight: shownHighlight,
+					save: noteSaver(queryClient, item.id, shownHighlight, shownHighlight),
 				});
 			}),
 			button(t("reader.copy"), () => copy(shownHighlight.quote)),

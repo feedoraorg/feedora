@@ -1340,6 +1340,8 @@
 	"highlights.onOriginal.other": "{count} highlights on the original",
 	"highlights.note": "Note",
 	"highlights.noteFailed": "Couldn't save the note.",
+	"highlights.noteTooLong": "Too long: {count} of {max} characters",
+	"highlights.noteGone": "This highlight was removed. Save again to put it back with this note.",
 	"highlights.title": "Highlights",
 	"highlights.inMenu": "Highlights ({count})",
 	"highlights.notFound": "Not in the current text",

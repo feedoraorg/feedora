@@ -6,6 +6,7 @@ import {
 	changeNote,
 	HIGHLIGHTS_KEY,
 	makeHighlight,
+	noteSaver,
 	removeHighlight,
 } from "./highlights";
 import { isChangingHighlights } from "./pending";
@@ -17,6 +18,8 @@ vi.mock("../../lib/api", async (actual) => ({
 	api,
 }));
 vi.mock("../../ui/toasts", () => ({ showToast }));
+const onRequestError = vi.hoisted(() => vi.fn());
+vi.mock("../../app/queryClient", () => ({ onRequestError }));
 
 const { ApiError } = await import("../../lib/api");
 
@@ -53,6 +56,7 @@ const anchor = (start: number) => ({
 beforeEach(() => {
 	api.mockReset();
 	showToast.mockReset();
+	onRequestError.mockReset();
 });
 
 describe("makeHighlight", () => {
@@ -225,21 +229,87 @@ describe("changeNote", () => {
 		expect(api).not.toHaveBeenCalled();
 	});
 
-	it("rolls back with a toast after a failure", async () => {
+	it("rolls back and throws after a failure", async () => {
 		const { queryClient, shown } = setup([stored(1, 10, "old")]);
-		api.mockRejectedValue(new ApiError(500, "server_error", "oops"));
+		const error = new ApiError(500, "server_error", "oops");
+		api.mockRejectedValue(error);
 
-		await changeNote(queryClient, stored(1, 10, "old"), "new");
+		await expect(
+			changeNote(queryClient, stored(1, 10, "old"), "new"),
+		).rejects.toBe(error);
 		expect(shown()[0]?.note).toBe("old");
-		expect(showToast).toHaveBeenCalledOnce();
+		expect(onRequestError).toHaveBeenCalledWith(error);
 	});
 
 	it("drops a highlight removed meanwhile elsewhere", async () => {
 		const { queryClient, shown } = setup([stored(1, 10)]);
-		api.mockRejectedValue(new ApiError(404, "not_found", "gone"));
+		const error = new ApiError(404, "not_found", "gone");
+		api.mockRejectedValue(error);
 
-		await changeNote(queryClient, stored(1, 10), "new");
+		await expect(changeNote(queryClient, stored(1, 10), "new")).rejects.toBe(
+			error,
+		);
 		expect(shown()).toEqual([]);
+	});
+});
+
+describe("noteSaver", () => {
+	const offline = new ApiError(0, "network_error", "offline");
+	const gone = new ApiError(404, "not_found", "gone");
+
+	it("says why a note isn't saved, and saves it on the next try", async () => {
+		const { queryClient, shown } = setup([stored(1, 10)]);
+		const save = noteSaver(queryClient, ITEM, anchor(10), stored(1, 10));
+
+		api.mockRejectedValueOnce(offline);
+		expect(await save("new")).toBe("offline");
+		expect(onRequestError).toHaveBeenCalledWith(offline);
+		expect(shown()[0]?.note).toBeNull();
+
+		api.mockResolvedValueOnce(stored(1, 10, "new"));
+		expect(await save("new")).toBeNull();
+		expect(shown()[0]?.note).toBe("new");
 		expect(showToast).not.toHaveBeenCalled();
+	});
+
+	it("makes a highlight removed elsewhere again, with the note", async () => {
+		const { queryClient, shown } = setup([stored(1, 10)]);
+		const save = noteSaver(queryClient, ITEM, stored(1, 10), stored(1, 10));
+
+		api.mockRejectedValueOnce(gone);
+		expect(await save("new")).toMatch(/was removed/);
+		expect(shown()).toEqual([]);
+
+		api
+			.mockResolvedValueOnce(stored(2, 10))
+			.mockResolvedValueOnce(stored(2, 10, "new"));
+		expect(await save("new")).toBeNull();
+		// Only what makes a highlight is sent, not the removed one's id.
+		expect(api.mock.calls[1]?.[2].body).toEqual({
+			...anchor(10),
+			note: null,
+			merges: [],
+		});
+		expect(shown()).toEqual([stored(2, 10, "new")]);
+	});
+
+	it("has nothing to say when an emptied note's highlight is gone", async () => {
+		const { queryClient } = setup([stored(1, 10, "old")]);
+		const save = noteSaver(queryClient, ITEM, anchor(10), stored(1, 10, "old"));
+		api.mockRejectedValueOnce(gone);
+		expect(await save("")).toBeNull();
+	});
+
+	it("makes a highlight that couldn't be made, in place of those it touched", async () => {
+		const { queryClient, shown } = setup([stored(1, 10)]);
+		const failed = Promise.resolve(null);
+		const save = noteSaver(queryClient, ITEM, anchor(10), failed, [1]);
+		api
+			.mockResolvedValueOnce(stored(2, 10))
+			.mockResolvedValueOnce(stored(2, 10, "new"));
+
+		expect(await save("new")).toBeNull();
+		expect(api.mock.calls[0]?.[2].body.merges).toEqual([1]);
+		expect(shown()).toEqual([stored(2, 10, "new")]);
 	});
 });

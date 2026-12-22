@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
+import { onRequestError } from "../../app/queryClient";
 import { api } from "../../lib/api";
 import { t } from "../../lib/i18n";
 import { showToast } from "../../ui/toasts";
@@ -28,6 +29,7 @@ export function useClearPicks() {
 	const queryClient = useQueryClient();
 	return useCallback(async () => {
 		const failed = (error: unknown) => {
+			onRequestError(error);
 			if (!isNetworkError(error)) showToast(t("item.changeFailed"));
 		};
 		try {

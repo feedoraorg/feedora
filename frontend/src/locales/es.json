@@ -1341,6 +1341,8 @@
 	"highlights.onOriginal.other": "{count} resaltados en el original",
 	"highlights.note": "Nota",
 	"highlights.noteFailed": "No se pudo guardar la nota.",
+	"highlights.noteTooLong": "Demasiado larga: {count} de {max} caracteres",
+	"highlights.noteGone": "Este resaltado se quitó. Guarda de nuevo para restaurarlo con esta nota.",
 	"highlights.title": "Resaltados",
 	"highlights.inMenu": "Resaltados ({count})",
 	"highlights.notFound": "No está en el texto actual",

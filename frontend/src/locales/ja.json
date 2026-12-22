@@ -1279,6 +1279,8 @@
 	"highlights.onOriginal.other": "原文に {count} 件のハイライト",
 	"highlights.note": "メモ",
 	"highlights.noteFailed": "メモを保存できませんでした。",
+	"highlights.noteTooLong": "長すぎます：{count} / {max} 文字",
+	"highlights.noteGone": "このハイライトは削除されました。もう一度保存すると、このメモと一緒に元に戻ります。",
 	"highlights.title": "ハイライト",
 	"highlights.inMenu": "ハイライト ({count})",
 	"highlights.notFound": "現在のテキストにありません",

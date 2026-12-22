@@ -375,3 +375,20 @@ def test_a_search_reads_on_past_a_page_of_other_highlights(run, app, asgi_get):
     wanted, pages = run(body)
     assert [len(page) for page in pages] == [50, 10]
     assert [id_ for page in pages for id_ in page] == list(reversed(wanted))
+
+
+def test_a_removed_highlight_s_id_never_reaches_a_newer_one(run, app, asgi_get):
+    async def body(db, headers):
+        item_id = add_item(db, add_source(db), 1)
+        old = (await make(app, asgi_get, headers, item_id, new("old")))["id"]
+        path = f"/api/highlights/{old}"
+        await send(app, asgi_get, headers, "DELETE", path)
+        await make(app, asgi_get, headers, item_id, new("newer", 50, note="Keep"))
+        # What a page that still shows the removed one may send.
+        patched = await send(app, asgi_get, headers, "PATCH", path, {"note": "Stale"})
+        deleted = await send(app, asgi_get, headers, "DELETE", path)
+        await make(app, asgi_get, headers, item_id, new("third", 90, merges=[old]))
+        kept = await reader_highlights(app, asgi_get, headers, item_id)
+        return patched[0], deleted[0], [(h["quote"], h["note"]) for h in kept]
+
+    assert run(body) == (404, 404, [("newer", "Keep"), ("third", None)])

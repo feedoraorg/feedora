@@ -1340,6 +1340,8 @@
 	"highlights.onOriginal.other": "मूल में {count} हाइलाइट",
 	"highlights.note": "नोट",
 	"highlights.noteFailed": "नोट सहेजा नहीं जा सका।",
+	"highlights.noteTooLong": "बहुत लंबा: {max} में से {count} वर्ण",
+	"highlights.noteGone": "यह हाइलाइट हटा दिया गया था। इसे इस नोट के साथ वापस लाने के लिए फिर से सहेजें।",
 	"highlights.title": "हाइलाइट",
 	"highlights.inMenu": "हाइलाइट ({count})",
 	"highlights.notFound": "मौजूदा टेक्स्ट में नहीं",

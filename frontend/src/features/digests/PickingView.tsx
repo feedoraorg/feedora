@@ -7,6 +7,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useLocale } from "react-aria-components";
 import type { ListView } from "../../app/boot";
 import { isMarkView } from "../../app/boot";
+import { onRequestError } from "../../app/queryClient";
 import { api } from "../../lib/api";
 import type { Picks } from "../../lib/apiTypes";
 import { plural, t } from "../../lib/i18n";
@@ -113,6 +114,7 @@ export function PickingView({
 			onCancel();
 		} catch (error) {
 			setCancelling(false);
+			onRequestError(error);
 			if (!isNetworkError(error)) showToast(t("item.changeFailed"));
 		}
 	};
@@ -125,6 +127,7 @@ export function PickingView({
 	leaving.current = () => {
 		if (isLeft.current || !found || ticked.current.size === 0) return;
 		putBack(found).catch((error) => {
+			onRequestError(error);
 			if (!isNetworkError(error)) showToast(t("item.changeFailed"));
 		});
 	};

@@ -1341,6 +1341,8 @@
 	"highlights.onOriginal.other": "{count} evidenziazioni nell’originale",
 	"highlights.note": "Nota",
 	"highlights.noteFailed": "Impossibile salvare la nota.",
+	"highlights.noteTooLong": "Troppo lunga: {count} caratteri su {max}",
+	"highlights.noteGone": "Questa evidenziazione è stata rimossa. Salva di nuovo per ripristinarla con questa nota.",
 	"highlights.title": "Evidenziazioni",
 	"highlights.inMenu": "Evidenziazioni ({count})",
 	"highlights.notFound": "Non nel testo attuale",

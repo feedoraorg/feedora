@@ -1280,6 +1280,8 @@
 	"highlights.onOriginal.other": "原文中有 {count} 处标注",
 	"highlights.note": "笔记",
 	"highlights.noteFailed": "无法保存笔记。",
+	"highlights.noteTooLong": "过长：{count} / {max} 个字符",
+	"highlights.noteGone": "此标注已被删除。再次保存即可连同此笔记一起恢复。",
 	"highlights.title": "标注",
 	"highlights.inMenu": "标注（{count}）",
 	"highlights.notFound": "不在当前文本中",

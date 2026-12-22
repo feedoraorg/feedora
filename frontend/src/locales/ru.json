@@ -1462,6 +1462,8 @@
 	"highlights.onOriginal.other": "{count} выделения в оригинале",
 	"highlights.note": "Заметка",
 	"highlights.noteFailed": "Не удалось сохранить заметку.",
+	"highlights.noteTooLong": "Слишком длинно: {count} из {max} символов",
+	"highlights.noteGone": "Это выделение удалено. Сохраните ещё раз, чтобы вернуть его с этой заметкой.",
 	"highlights.title": "Выделения",
 	"highlights.inMenu": "Выделения ({count})",
 	"highlights.notFound": "Нет в текущем тексте",

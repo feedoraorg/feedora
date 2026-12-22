@@ -1340,6 +1340,8 @@
 	"highlights.onOriginal.other": "Orijinalde {count} vurgu",
 	"highlights.note": "Not",
 	"highlights.noteFailed": "Not kaydedilemedi.",
+	"highlights.noteTooLong": "Çok uzun: {count} / {max} karakter",
+	"highlights.noteGone": "Bu vurgu kaldırıldı. Bu notla geri getirmek için yeniden kaydedin.",
 	"highlights.title": "Vurgular",
 	"highlights.inMenu": "Vurgular ({count})",
 	"highlights.notFound": "Geçerli metinde yok",

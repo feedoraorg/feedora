@@ -1238,3 +1238,37 @@ def test_upgrade_moves_articles_dated_after_they_were_stored(tmp_path, db, migra
     # The older date lowers it; none, a later one and a saved page don't.
     rows = db.writer.execute("SELECT listed_at FROM items ORDER BY id").fetchall()
     assert rows == [("2026-10-30T08:00:00Z",), (seen,), (seen,), (seen,)]
+
+
+def test_upgrade_keeps_highlights_and_never_gives_an_id_again(tmp_path, db, migrations):
+    upgraded_to(tmp_path, db, migrations, "0079_listed_at_lowered.sql")
+    db.writer.execute(
+        "INSERT INTO users (id, username, password_hash, role, created_at)"
+        " VALUES (1, 'a', 'x', 'user', '2026-11-01T10:00:00Z')"
+    )
+    db.writer.execute(
+        "INSERT INTO items (id, url, url_key, title, first_seen_at, listed_at)"
+        " VALUES (7, 'https://e.com/7', 'e.com/7', 'T',"
+        " '2026-11-01T10:00:00Z', '2026-11-01T10:00:00Z')"
+    )
+    add = (
+        "INSERT INTO highlights (user_id, item_id, quote, prefix, suffix, start, note,"
+        " created_at, updated_at) VALUES (1, 7, 'q', 'p', 's', 3, 'n',"
+        " '2026-12-13T10:00:00Z', '2026-12-14T10:00:00Z') RETURNING *"
+    )
+    before = [db.writer.execute(add).fetchone() for _ in range(2)]
+
+    migrate(db.writer, tmp_path / "backups")
+
+    assert db.writer.execute("SELECT * FROM highlights ORDER BY id").fetchall() == (
+        before
+    )
+    db.writer.execute("DELETE FROM highlights WHERE id = 2")
+    assert db.writer.execute(add).fetchone()[0] == 3
+    assert {
+        name
+        for [name] in db.writer.execute(
+            "SELECT name FROM sqlite_master"
+            " WHERE type = 'index' AND tbl_name = 'highlights'"
+        )
+    } == {"highlights_item", "highlights_user"}

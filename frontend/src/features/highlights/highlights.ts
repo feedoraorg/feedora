@@ -3,6 +3,7 @@
 // back (architecture §14, Data).
 
 import type { InfiniteData, QueryClient } from "@tanstack/react-query";
+import { onRequestError } from "../../app/queryClient";
 import { ApiError, api } from "../../lib/api";
 import type { Highlight, HighlightPage, Item } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
@@ -31,6 +32,8 @@ function patch(
 const inReadingOrder = (highlights: Highlight[]) =>
 	[...highlights].sort((a, b) => a.start - b.start || a.id - b.id);
 
+type Making = { merges?: number[]; note?: string | null };
+
 /** Highlights `anchor` in the article, in place of the highlights `merges`
     names, with `note`. Resolves to the stored highlight, or null after a
     failure, which is rolled back and said. */
@@ -38,11 +41,28 @@ export async function makeHighlight(
 	queryClient: QueryClient,
 	itemId: number,
 	anchor: Anchor,
-	{
-		merges = [],
-		note = null,
-	}: { merges?: number[]; note?: string | null } = {},
+	making: Making = {},
 ): Promise<Highlight | null> {
+	try {
+		return await storeHighlight(queryClient, itemId, anchor, making);
+	} catch (error) {
+		if (!isNetworkError(error))
+			showToast(
+				error instanceof ApiError && error.code === "notes_too_long"
+					? error.message
+					: t("highlights.failed"),
+			);
+		return null;
+	}
+}
+
+/** As makeHighlight, but a failure, once rolled back, is thrown. */
+async function storeHighlight(
+	queryClient: QueryClient,
+	itemId: number,
+	anchor: Anchor,
+	{ merges = [], note = null }: Making,
+): Promise<Highlight> {
 	// An answer on its way may predate the change and undo it.
 	void queryClient.cancelQueries({ queryKey: itemKey(itemId) });
 	const before = queryClient.getQueryData<Item>(itemKey(itemId))?.highlights;
@@ -91,13 +111,8 @@ export async function makeHighlight(
 				),
 			]),
 		);
-		if (!isNetworkError(error))
-			showToast(
-				error instanceof ApiError && error.code === "notes_too_long"
-					? error.message
-					: t("highlights.failed"),
-			);
-		return null;
+		onRequestError(error);
+		throw error;
 	}
 }
 
@@ -151,6 +166,7 @@ export async function removeHighlight(
 		);
 		void queryClient.invalidateQueries({ queryKey: STATUS_KEY });
 	} catch (error) {
+		onRequestError(error);
 		void queryClient.invalidateQueries({ queryKey: HIGHLIGHTS_KEY });
 		// Removed already, on another device.
 		if (error instanceof ApiError && error.code === "not_found") return;
@@ -163,8 +179,8 @@ export async function removeHighlight(
 	}
 }
 
-/** Gives the highlight `note`; an empty one removes it. Shown at once, and
-    rolled back with a toast after a failure. */
+/** Gives the highlight `note`; an empty one removes it. Shown at once; a
+    failure is rolled back and thrown. */
 export async function changeNote(
 	queryClient: QueryClient,
 	highlight: Highlight,
@@ -191,14 +207,50 @@ export async function changeNote(
 		set(stored.note);
 		void queryClient.invalidateQueries({ queryKey: HIGHLIGHTS_KEY });
 	} catch (error) {
-		// Removed meanwhile, on another device.
-		if (error instanceof ApiError && error.code === "not_found") {
+		// Removed meanwhile, on another device or in another tab.
+		if (isGone(error)) {
 			patch(queryClient, itemId, (highlights) =>
 				highlights.filter((shown) => shown.id !== id),
 			);
-			return;
-		}
-		set(highlight.note);
-		if (!isNetworkError(error)) showToast(t("highlights.noteFailed"));
+			void queryClient.invalidateQueries({ queryKey: STATUS_KEY });
+			void queryClient.invalidateQueries({ queryKey: HIGHLIGHTS_KEY });
+		} else set(highlight.note);
+		onRequestError(error);
+		throw error;
 	}
+}
+
+const isGone = (error: unknown) =>
+	error instanceof ApiError && error.code === "not_found";
+
+/** What saves a note's text, as often as it takes: resolves to null once
+    saved, else to why it wasn't. A highlight that could not be made, or was
+    removed meanwhile, is made again first. */
+export function noteSaver(
+	queryClient: QueryClient,
+	itemId: number,
+	{ quote, prefix, suffix, start }: Anchor,
+	highlight: Highlight | Promise<Highlight | null>,
+	merges: number[] = [],
+): (note: string) => Promise<string | null> {
+	const anchor = { quote, prefix, suffix, start };
+	let target: Highlight | null | Promise<Highlight | null> = highlight;
+	return async (note) => {
+		try {
+			target = await target;
+			target ??= await storeHighlight(queryClient, itemId, anchor, { merges });
+			await changeNote(queryClient, target, note);
+			return null;
+		} catch (error) {
+			if (target && isGone(error)) {
+				target = null;
+				// It had only its note to lose, already wanted gone.
+				if (!note.trim()) return null;
+				return t("highlights.noteGone");
+			}
+			return error instanceof ApiError && isNetworkError(error)
+				? error.message
+				: t("highlights.noteFailed");
+		}
+	};
 }

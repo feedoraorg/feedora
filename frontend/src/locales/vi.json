@@ -1279,6 +1279,8 @@
 	"highlights.onOriginal.other": "{count} đánh dấu trong bản gốc",
 	"highlights.note": "Ghi chú",
 	"highlights.noteFailed": "Không lưu được ghi chú.",
+	"highlights.noteTooLong": "Quá dài: {count} trên {max} ký tự",
+	"highlights.noteGone": "Đánh dấu này đã bị xóa. Lưu lại lần nữa để khôi phục cùng ghi chú này.",
 	"highlights.title": "Đánh dấu",
 	"highlights.inMenu": "Đánh dấu ({count})",
 	"highlights.notFound": "Không có trong văn bản hiện tại",

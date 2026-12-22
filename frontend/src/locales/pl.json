@@ -1462,6 +1462,8 @@
 	"highlights.onOriginal.other": "{count} zaznaczenia w oryginale",
 	"highlights.note": "Notatka",
 	"highlights.noteFailed": "Nie udało się zapisać notatki.",
+	"highlights.noteTooLong": "Za długie: {count} z {max} znaków",
+	"highlights.noteGone": "To zaznaczenie zostało usunięte. Zapisz ponownie, aby przywrócić je z tą notatką.",
 	"highlights.title": "Zaznaczenia",
 	"highlights.inMenu": "Zaznaczenia ({count})",
 	"highlights.notFound": "Nie ma w obecnym tekście",

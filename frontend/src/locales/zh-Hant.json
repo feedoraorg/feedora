@@ -1280,6 +1280,8 @@
 	"highlights.onOriginal.other": "原文中有 {count} 處標註",
 	"highlights.note": "筆記",
 	"highlights.noteFailed": "無法儲存筆記。",
+	"highlights.noteTooLong": "過長：{count} / {max} 個字元",
+	"highlights.noteGone": "此標註已被刪除。再次儲存即可連同此筆記一起還原。",
 	"highlights.title": "標註",
 	"highlights.inMenu": "標註（{count}）",
 	"highlights.notFound": "不在目前文字中",

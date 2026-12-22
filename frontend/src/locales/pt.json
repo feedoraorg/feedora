@@ -1341,6 +1341,8 @@
 	"highlights.onOriginal.other": "{count} destaques no original",
 	"highlights.note": "Nota",
 	"highlights.noteFailed": "Não foi possível salvar a nota.",
+	"highlights.noteTooLong": "Longa demais: {count} de {max} caracteres",
+	"highlights.noteGone": "Este destaque foi removido. Salve de novo para restaurá-lo com esta nota.",
 	"highlights.title": "Destaques",
 	"highlights.inMenu": "Destaques ({count})",
 	"highlights.notFound": "Não está no texto atual",

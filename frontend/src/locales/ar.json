@@ -1584,6 +1584,8 @@
 	"highlights.onOriginal.other": "{count} تمييز في الأصل",
 	"highlights.note": "ملاحظة",
 	"highlights.noteFailed": "تعذّر حفظ الملاحظة.",
+	"highlights.noteTooLong": "طويلة جدًا: {count} من {max} حرف",
+	"highlights.noteGone": "أُزيل هذا التمييز. احفظ مرة أخرى لإعادته مع هذه الملاحظة.",
 	"highlights.title": "التمييزات",
 	"highlights.inMenu": "التمييزات ({count})",
 	"highlights.notFound": "غير موجود في النص الحالي",

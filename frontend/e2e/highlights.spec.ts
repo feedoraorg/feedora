@@ -523,3 +523,78 @@ test("Copy as Markdown adds the highlights", async ({
 		.poll(() => page.evaluate(() => navigator.clipboard.readText()))
 		.toMatch(/## Highlights\n\n> saves energy\n\nTwice\?\n$/);
 });
+
+test("a note that can't be saved stays in its box, which says why", async ({
+	page,
+	isMobile,
+}) => {
+	const highlight = {
+		id: 5,
+		item_id: 1,
+		quote: "new driver",
+		prefix: "",
+		suffix: "",
+		start: 2,
+		note: null,
+		created_at: "2026-12-13T10:00:00Z",
+	};
+	const requests = await serve(page, { ...ITEM, highlights: [highlight] });
+	let answer: "offline" | "gone" | "saved" = "offline";
+	// The article may load again meanwhile: without a highlight that is gone.
+	await page.route("/api/items/1", (route) =>
+		route.fulfill({
+			json: { ...ITEM, highlights: answer === "gone" ? [] : [highlight] },
+		}),
+	);
+	await page.route("/api/highlights/*", (route) => {
+		if (answer === "offline") return route.abort();
+		if (answer === "gone")
+			return route.fulfill({
+				status: 404,
+				contentType: "application/problem+json",
+				json: { code: "not_found", detail: "Gone." },
+			});
+		return route.fulfill({
+			json: { ...highlight, id: 100, ...route.request().postDataJSON() },
+		});
+	});
+	await page.goto("/item/1");
+	await expect.poll(() => painted(page)).toEqual(["new driver"]);
+	await clickOn(page, "driver", 0, isMobile ? "touch" : "mouse");
+	await page
+		.getByRole("toolbar", { name: "Highlight" })
+		.getByRole("button", { name: "Note" })
+		.click();
+	const dialog = page.getByRole("dialog", { name: "Note" });
+	const box = dialog.getByRole("textbox", { name: "Note" });
+	const save = dialog.getByRole("button", { name: "Save" });
+
+	// Emoji count once each, as on the server; what is over is kept.
+	await box.fill(`${"📚".repeat(1_999)}abc`);
+	await expect(dialog).toContainText("Too long: 2,002 of 2,000 characters");
+	await save.click();
+	await expect(dialog).toBeVisible();
+	const note = `${"📚".repeat(1_999)}a`;
+	await box.fill(note);
+	await expect(dialog).not.toContainText("Too long");
+
+	// Feedora can't be reached: said in the box and by the banner, at once.
+	await page.route("/api/status*", (route) => route.abort());
+	await save.click();
+	await expect(dialog.getByRole("alert")).toContainText("can't be reached");
+	await expect(page.getByText("Can't reach Feedora")).toBeVisible();
+	await expect(box).toHaveValue(note);
+	if (!isMobile) await expectAccessibleInBothSchemes(page);
+
+	// Removed on another device: Save again makes it again.
+	answer = "gone";
+	await save.click();
+	await expect(dialog.getByRole("alert")).toContainText("was removed");
+	await expect.poll(() => painted(page)).toEqual([]);
+	await expect(box).toHaveValue(note);
+	answer = "saved";
+	await save.click();
+	await expect(dialog).toHaveCount(0);
+	await expect.poll(() => noted(page)).toEqual(["new driver"]);
+	expect(requests.map((request) => request.method)).toEqual(["POST"]);
+});

@@ -1279,6 +1279,8 @@
 	"highlights.onOriginal.other": "원문에 하이라이트 {count}개",
 	"highlights.note": "메모",
 	"highlights.noteFailed": "메모를 저장하지 못했습니다.",
+	"highlights.noteTooLong": "너무 깁니다: {count}/{max}자",
+	"highlights.noteGone": "이 하이라이트는 삭제되었습니다. 다시 저장하면 이 메모와 함께 복원됩니다.",
 	"highlights.title": "하이라이트",
 	"highlights.inMenu": "하이라이트 ({count})",
 	"highlights.notFound": "현재 텍스트에 없음",

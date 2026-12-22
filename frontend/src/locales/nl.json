@@ -1340,6 +1340,8 @@
 	"highlights.onOriginal.other": "{count} markeringen in het origineel",
 	"highlights.note": "Notitie",
 	"highlights.noteFailed": "De notitie kon niet worden opgeslagen.",
+	"highlights.noteTooLong": "Te lang: {count} van {max} tekens",
+	"highlights.noteGone": "Deze markering is verwijderd. Sla opnieuw op om haar met deze notitie terug te zetten.",
 	"highlights.title": "Markeringen",
 	"highlights.inMenu": "Markeringen ({count})",
 	"highlights.notFound": "Niet in de huidige tekst",

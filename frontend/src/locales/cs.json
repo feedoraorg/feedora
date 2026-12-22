@@ -1405,6 +1405,8 @@
 	"highlights.onOriginal.other": "{count} zvýraznění v originále",
 	"highlights.note": "Poznámka",
 	"highlights.noteFailed": "Poznámku se nepodařilo uložit.",
+	"highlights.noteTooLong": "Příliš dlouhé: {count} z {max} znaků",
+	"highlights.noteGone": "Toto zvýraznění bylo odebráno. Uložte znovu a vrátí se i s touto poznámkou.",
 	"highlights.title": "Zvýraznění",
 	"highlights.inMenu": "Zvýraznění ({count})",
 	"highlights.notFound": "Není v aktuálním textu",

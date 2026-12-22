@@ -1340,6 +1340,8 @@
 	"highlights.onOriginal.other": "{count} Markierungen im Original",
 	"highlights.note": "Notiz",
 	"highlights.noteFailed": "Die Notiz konnte nicht gespeichert werden.",
+	"highlights.noteTooLong": "Zu lang: {count} von {max} Zeichen",
+	"highlights.noteGone": "Diese Markierung wurde entfernt. Speichere erneut, um sie mit dieser Notiz wiederherzustellen.",
 	"highlights.title": "Markierungen",
 	"highlights.inMenu": "Markierungen ({count})",
 	"highlights.notFound": "Nicht im aktuellen Text",

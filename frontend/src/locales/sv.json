@@ -1340,6 +1340,8 @@
 	"highlights.onOriginal.other": "{count} markeringar i originalet",
 	"highlights.note": "Anteckning",
 	"highlights.noteFailed": "Det gick inte att spara anteckningen.",
+	"highlights.noteTooLong": "För lång: {count} av {max} tecken",
+	"highlights.noteGone": "Markeringen har tagits bort. Spara igen för att lägga tillbaka den med den här anteckningen.",
 	"highlights.title": "Markeringar",
 	"highlights.inMenu": "Markeringar ({count})",
 	"highlights.notFound": "Inte i den aktuella texten",
