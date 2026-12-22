@@ -71,6 +71,10 @@ test("the demo's headers carry the server's policy", () => {
 	for (const item of listed) expect(headers).toContain(item);
 	expect(headers).toContain("Strict-Transport-Security");
 	expect(headers).toContain("Referrer-Policy: no-referrer");
+	expect(headers).toContain("X-Robots-Tag: noindex");
+	expect(
+		readFileSync(join(frontend, "demo-static", "robots.txt"), "utf8"),
+	).toContain("Disallow: /");
 	// The demo serves every picture and file itself.
 	expect(headers).not.toMatch(/(img|media)-src[^;]* https:/);
 });
