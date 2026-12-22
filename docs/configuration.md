@@ -16,7 +16,7 @@ These optional environment variables configure the deployment; add the ones you 
 | `FEEDORA_FALLBACK_USER_AGENT` | a current Chrome on Windows | The browser User-Agent used for the sites that refuse feed readers; `off` to never use one |
 | `FEEDORA_EMBEDDING_MODEL` | unset: the built-in model | A folder holding another embedding model: `model.onnx`, `tokenizer.json` and a `feedora-model.toml` with the keys of the built-in one's |
 | `FEEDORA_BROWSER_URL` | `http://browser:4444` | The WebDriver address of the signed-in browser ([Signed-in browser](signed-in-browser.md)) |
-| `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY` | unset | An outbound proxy for all of Feedora's requests |
+| `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY` | unset | An outbound proxy for all of Feedora's requests, an `http://` or `https://` address. SOCKS proxies aren't supported |
 
 Feedora asks every site as itself, `Feedora/<version>`. Some sites answer 403 to any client that is no browser, feed readers included. When a feed does, Feedora asks it once more with a browser's User-Agent and, if that works, keeps reading that source this way: its feed, and its articles on the same site, never another site. The System page says which sources are read as a browser. `FEEDORA_FALLBACK_USER_AGENT` sets another browser's User-Agent, and `off` makes Feedora ask as itself only; those sites then can't be added.
 

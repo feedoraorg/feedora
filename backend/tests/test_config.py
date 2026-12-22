@@ -146,3 +146,28 @@ def test_the_loopback_switch_is_off_unless_set_to_1(value, on):
 def test_an_unclear_loopback_switch_stops_startup(value):
     with pytest.raises(ConfigError, match="FEEDORA_TEST_LOOPBACK"):
         load_config({**PUBLIC_URL, "FEEDORA_TEST_LOOPBACK": value})
+
+
+@pytest.mark.parametrize("name", ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"])
+@pytest.mark.parametrize("scheme", ["socks5", "socks5h", "SOCKS4"])
+def test_a_proxy_of_another_kind_is_named_without_its_address(name, scheme):
+    for variable in (name, name.lower()):
+        with pytest.raises(ConfigError, match=name) as refused:
+            load_config({**PUBLIC_URL, variable: f"{scheme}://user:pw@127.0.0.1:9"})
+        assert "pw" not in str(refused.value)
+
+
+@pytest.mark.parametrize(
+    "env",
+    [
+        {"HTTPS_PROXY": "http://proxy.example.com:3128"},
+        {"ALL_PROXY": "HTTPS://proxy.example.com"},
+        {"HTTP_PROXY": "proxy.example.com:3128"},
+        {"HTTPS_PROXY": ""},
+        # The lowercase form wins, and NO_PROXY=* turns every proxy off.
+        {"https_proxy": "http://proxy.example.com", "HTTPS_PROXY": "socks5://a"},
+        {"ALL_PROXY": "socks5://127.0.0.1:9", "NO_PROXY": "*"},
+    ],
+)
+def test_a_usable_proxy_starts(env):
+    load_config({**PUBLIC_URL, **env})

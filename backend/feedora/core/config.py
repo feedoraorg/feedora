@@ -52,6 +52,7 @@ class Config:
 
 
 def load_config(env: Mapping[str, str]) -> Config:
+    _check_proxies(env)
     return Config(
         public_url=_public_url(env.get("FEEDORA_PUBLIC_URL", "").strip()),
         data_dir=Path(env.get("FEEDORA_DATA_DIR") or "/data"),
@@ -69,6 +70,26 @@ def load_config(env: Mapping[str, str]) -> Config:
         browser_url=_browser_url(env.get("FEEDORA_BROWSER_URL", "").strip()),
         test_loopback=_test_loopback(env.get("FEEDORA_TEST_LOOPBACK", "").strip()),
     )
+
+
+def _check_proxies(env: Mapping[str, str]) -> None:
+    """The outbound proxy is read by the HTTP client itself (core/http.py), which
+    would fail on another kind's missing dependency. The address is left out of
+    the message: it can hold a password."""
+
+    def value(name: str) -> str:
+        # The lowercase form wins when both are set.
+        return env.get(name.lower(), env.get(name, "")).strip()
+
+    if "*" in (host.strip() for host in value("NO_PROXY").split(",")):
+        return
+    for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"):
+        scheme, separator, _ = value(name).partition("://")
+        if separator and scheme.lower() not in DEFAULT_PORTS:
+            raise ConfigError(
+                f"{name} must be an http:// or https:// address:"
+                f" Feedora can't use a {scheme} proxy"
+            )
 
 
 def _test_loopback(value: str) -> bool:
