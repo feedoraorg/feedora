@@ -10,12 +10,15 @@ import { AuthPage, FormError } from "./AuthPage";
 import styles from "./AuthPage.module.css";
 import { formatWait, signedIn } from "./signIn";
 
+// The demo's sign-in is public (demo-functions/gate.ts): it comes filled in.
+const FILLED_IN = import.meta.env.MODE === "demo" ? "demo" : "";
+
 /** Username and password; once signed in, `next` opens. */
 export function LoginPage({ next }: { next: string }) {
 	const queryClient = useQueryClient();
 	const { locale } = useLocale();
-	const [username, setUsername] = useState("");
-	const [password, setPassword] = useState("");
+	const [username, setUsername] = useState(FILLED_IN);
+	const [password, setPassword] = useState(FILLED_IN);
 	const [pending, setPending] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	// While the server makes attempts wait, Sign in waits too.

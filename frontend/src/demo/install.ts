@@ -1,18 +1,27 @@
 // The demo build's first module (demo/main.tsx): from here on, the page's
 // `/api` requests are answered from the recorded answers (answers.ts), and
-// nothing reaches a server.
+// nothing but signing in and out reaches a server.
 import { HOST, problem } from "./answers";
 import { type DemoData, DemoServer } from "./server";
 
 const realFetch = window.fetch.bind(window);
 
-const server: Promise<DemoServer> = realFetch("/demo/answers.json").then(
-	async (response) => {
-		if (!response.ok) throw new Error(`answers: HTTP ${response.status}`);
-		const text = (await response.text()).replaceAll(HOST, location.origin);
-		return new DemoServer(JSON.parse(text) as DemoData);
-	},
-);
+/** The recorded answers, or null until the visitor has signed in: the demo's
+    host keeps them behind its sign-in (demo-functions/gate.ts). */
+async function load(): Promise<DemoServer | null> {
+	const response = await realFetch("/demo/answers.json");
+	if (response.status === 401) return null;
+	if (!response.ok) throw new Error(`answers: HTTP ${response.status}`);
+	const text = (await response.text()).replaceAll(HOST, location.origin);
+	return new DemoServer(JSON.parse(text) as DemoData);
+}
+
+let server = load();
+// Handled when a request needs it.
+server.catch(() => {});
+
+// Signing in and out are the host's to answer.
+const SESSION = new Set(["/api/auth/login", "/api/auth/logout-all"]);
 
 function isApi(url: URL): boolean {
 	return url.origin === location.origin && url.pathname.startsWith("/api/");
@@ -25,14 +34,23 @@ window.fetch = async (input, init) => {
 	const signal = init?.signal ?? request?.signal ?? undefined;
 	signal?.throwIfAborted();
 	const method = init?.method ?? request?.method ?? "GET";
+	if (method.toUpperCase() === "POST" && SESSION.has(url.pathname)) {
+		const response = await realFetch(input, init);
+		if (response.ok) {
+			server = load();
+			server.catch(() => {});
+		}
+		return response;
+	}
 	const text = typeof init?.body === "string" ? init.body : null;
-	let demo: DemoServer;
+	let demo: DemoServer | null;
 	try {
 		demo = await server;
 	} catch {
 		// The answers didn't load: as when a server can't be reached.
 		return problem(503, "network_error");
 	}
+	if (!demo) return problem(401, "not_signed_in");
 	return demo.handle(method, url, text ? JSON.parse(text) : undefined, signal);
 };
 
