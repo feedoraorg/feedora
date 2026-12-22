@@ -6,7 +6,7 @@ import type {
 	Scope,
 	Source,
 } from "../../lib/apiTypes";
-import { plural, t } from "../../lib/i18n";
+import { hasMessage, plural, t } from "../../lib/i18n";
 import type { Option } from "../../ui/Option";
 import { FILTER_KINDS, type FilterKind } from "../sources/sourceKinds";
 
@@ -85,6 +85,15 @@ export function daysOf(typed: string): number | null {
 /** A scope entry as a chip id: `kind:hn` or `source:3`. */
 export type ScopeId = `kind:${FilterKind}` | `source:${number}`;
 
+/** "Every X source", or a kind that is no brand's in its own words, such as
+    "Every web page". */
+function kindLabel(kind: FilterKind): string {
+	const key = `filters.scope.${kind}`;
+	return hasMessage(key)
+		? t(key)
+		: t("filters.scope.site", { name: t(`kind.${kind}`) });
+}
+
 /** A scope's chips: its kinds, then its sources by name. A source deleted
     meanwhile still shows, as its id still limits the rule. */
 export function scopeChips(
@@ -95,7 +104,7 @@ export function scopeChips(
 	return [
 		...scope.kinds.map((kind) => ({
 			id: `kind:${kind}` as const,
-			label: t(`filters.scope.${kind}`),
+			label: kindLabel(kind),
 		})),
 		...scope.sources.map((id) => ({
 			id: `source:${id}` as const,
@@ -114,7 +123,7 @@ export function scopeChoices(
 		...FILTER_KINDS.filter((kind) => !scope.kinds.includes(kind)).map(
 			(kind) => ({
 				id: `kind:${kind}` as const,
-				label: t(`filters.scope.${kind}`),
+				label: kindLabel(kind),
 			}),
 		),
 		...sources

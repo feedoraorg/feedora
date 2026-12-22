@@ -105,6 +105,11 @@ test("shows a scope's kinds, then its sources, a deleted one named so", () => {
 		{ id: "source:9", label: "A deleted source" },
 	]);
 	expect(scopeChips({ kinds: [], sources: [] }, SOURCES)).toEqual([]);
+	// A kind that is no brand's has words of its own.
+	expect(scopeChips({ kinds: ["x", "web"], sources: [] }, [])).toEqual([
+		{ id: "kind:x", label: "Every X source" },
+		{ id: "kind:web", label: "Every web page" },
+	]);
 });
 
 test("offers what a scope doesn't hold yet", () => {

@@ -1,8 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { ApiError, api } from "../../lib/api";
-import type { ImportFailure, ImportSummary } from "../../lib/apiTypes";
-import { hasMessage, t } from "../../lib/i18n";
+import { ApiError, api, problemMessage } from "../../lib/api";
+import type { ImportSummary } from "../../lib/apiTypes";
+import { t } from "../../lib/i18n";
 import { Button } from "../../ui/Button";
 import { Dialog, DialogActions } from "../../ui/Dialog";
 import { FileButton } from "../../ui/FileButton";
@@ -85,7 +85,14 @@ export function ImportOpmlButton({
 										// biome-ignore lint/suspicious/noArrayIndexKey: the list never changes
 										<li key={index}>
 											<span className={styles.url}>{failure.url}</span>
-											<span>{failureMessage(failure)}</span>
+											<span>
+												{problemMessage(
+													failure.code,
+													failure.detail,
+													null,
+													failure.site,
+												)}
+											</span>
 										</li>
 									))}
 								</ul>
@@ -101,9 +108,4 @@ export function ImportOpmlButton({
 			</Dialog>
 		</>
 	);
-}
-
-function failureMessage({ code, detail }: ImportFailure): string {
-	const key = `error.${code}`;
-	return hasMessage(key) ? t(key) : detail;
 }

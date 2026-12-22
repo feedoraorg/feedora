@@ -12,6 +12,7 @@ import { isNetworkError } from "../status/status";
 import { useStatus } from "../status/useStatus";
 import type { DetailsMode } from "./openDetails";
 import styles from "./SourceNotice.module.css";
+import { SupportedSitesButton } from "./SupportedSitesButton";
 import { failingDays, signInUrl, sourceState } from "./sources";
 import { useSources } from "./useSources";
 
@@ -26,7 +27,8 @@ export type SourceNoticeProps = {
 /** Above a failing source's articles, its last error and Retry now; above
     a signed-out one's, Sign in on its page; above
     those of a page that changed, Analyze again and Edit URL; above a gone
-    one's, Edit URL and Delete. Nothing for the others. */
+    one's, Edit URL and Delete. A failing source and one of a site turned off
+    link to the supported sites and their limits. Nothing for the others. */
 export function SourceNotice({ source, onOpen }: SourceNoticeProps) {
 	const { locale } = useLocale();
 	const timeZone = useStatus().data?.time_zone ?? "UTC";
@@ -60,6 +62,7 @@ export function SourceNotice({ source, onOpen }: SourceNoticeProps) {
 							{source.last_error}
 						</p>
 					)}
+					<SupportedSitesButton />
 				</div>
 				{onOpen && (
 					<Button onPress={() => retry.mutate()} isPending={retry.isPending}>
@@ -121,6 +124,7 @@ export function SourceNotice({ source, onOpen }: SourceNoticeProps) {
 				<BanIcon />
 				<div className={styles.text}>
 					<p className={styles.title}>{t("sourceNotice.turnedOff")}</p>
+					<SupportedSitesButton />
 				</div>
 			</section>
 		);

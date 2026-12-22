@@ -5,7 +5,7 @@ weight: 8
 
 # Supported sites and their limits
 
-A source is an address you paste in Add source. Most sites are read through their feed. A few are read in their own way, and these depend on the site keeping what Feedora reads.
+A source is an address you paste in Add source. Most sites are read through their feed. A few are read in their own way, and these depend on the site keeping what Feedora reads. **Supported sites**, under the address in Add source, lists them all.
 
 ## Any site
 

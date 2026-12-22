@@ -324,6 +324,10 @@ async function record(server: string, out: string, sites?: string) {
 	for (const id of Object.keys(rows)) screens.push(`/item/${id}`);
 
 	for (const path of screens) await open(path);
+	// Asked by a dialog no screen opens: Supported sites.
+	await page.evaluate(() => fetch("/api/sources/supported"));
+	await page.waitForLoadState("networkidle");
+	await Promise.all(reading);
 	// The digests' audio, which the player asks for by its address.
 	for (const answer of Object.values(answers)) {
 		const digest = "json" in answer ? (answer.json as Digest | null) : null;

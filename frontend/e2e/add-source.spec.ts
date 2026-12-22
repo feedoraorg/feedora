@@ -54,11 +54,17 @@ function source(id: number, title: string, url = FEED): Source {
 	};
 }
 
-function problem(status: number, code: string) {
+function problem(status: number, code: string, site?: string) {
 	return {
 		status,
 		contentType: "application/problem+json",
-		body: JSON.stringify({ status, code, title: "", detail: "English detail" }),
+		body: JSON.stringify({
+			status,
+			code,
+			title: "",
+			detail: "English detail",
+			site,
+		}),
 	};
 }
 
@@ -175,16 +181,20 @@ test("a page with several feeds offers them to pick from", async ({ page }) => {
 
 test("a refused address shows why, in the app's words", async ({ page }) => {
 	await serveSources(page, [], (url) =>
-		url.includes("ycombinator")
-			? problem(422, "unsupported_url")
+		url.includes("x.com")
+			? problem(422, "unsupported_url", "x")
 			: problem(409, "source_exists"),
 	);
 	await page.goto("/");
 	const field = page.getByRole("textbox", { name: "Address" });
 
-	await paste(page, "https://news.ycombinator.com/item?id=1");
+	await paste(page, "https://x.com/name/status/1");
 	await expect(field).toHaveAttribute("aria-invalid", "true");
-	await expect(page.getByText("This address isn't supported.")).toBeVisible();
+	await expect(
+		page.getByText(
+			"This address isn't supported. Add an account, not a single post.",
+		),
+	).toBeVisible();
 	await expect(page.getByText("English detail")).toBeHidden();
 
 	await paste(page, FEED);

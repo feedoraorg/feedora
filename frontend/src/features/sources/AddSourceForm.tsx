@@ -29,6 +29,7 @@ import { STATUS_KEY } from "../status/status";
 import { useStatusData } from "../status/useStatus";
 import styles from "./AddSourceForm.module.css";
 import { SourceIcon } from "./SourceIcon";
+import { SupportedSitesButton } from "./SupportedSitesButton";
 import { MASK, SOURCES_KEY } from "./sources";
 
 // Loaded when a page is analyzed: most sources have a feed.
@@ -407,7 +408,11 @@ export function AddSourceForm({
 			<div ref={paste}>
 				<TextField
 					label={t("addSource.url")}
-					description={t("addSource.urlHelp")}
+					description={
+						<>
+							{t("addSource.urlHelp")} <SupportedSitesButton />
+						</>
+					}
 					value={proposal ? proposal.url : url}
 					onChange={edit}
 					inputMode="url"

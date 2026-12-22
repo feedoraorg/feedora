@@ -1,0 +1,74 @@
+/* The search field and Close stay; the groups between them scroll. */
+.sites {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	grid-template-rows: auto minmax(0, 1fr) auto;
+	gap: var(--space-4);
+	min-block-size: 0;
+}
+
+.status {
+	margin: 0;
+	color: var(--color-text-muted);
+	font-size: var(--text-sm);
+}
+
+.group:not(:last-child) {
+	margin-block-end: var(--space-6);
+}
+
+.heading {
+	margin: 0 0 var(--space-3);
+	color: var(--color-text-muted);
+	font-size: var(--text-sm);
+	font-weight: var(--weight-semibold);
+}
+
+.list {
+	display: grid;
+	gap: var(--space-4);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.site {
+	display: grid;
+	grid-template-columns: 18px minmax(0, 1fr);
+	column-gap: var(--space-3);
+}
+
+.icon {
+	padding-block-start: 2px;
+	color: var(--color-icon);
+}
+
+.text {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	justify-items: start;
+	gap: var(--space-1);
+	font-size: var(--text-sm);
+
+	& > p {
+		margin: 0;
+	}
+}
+
+.name {
+	font-size: var(--text-md);
+	font-weight: var(--weight-semibold);
+}
+
+.off {
+	color: var(--color-danger);
+}
+
+.example {
+	max-inline-size: 100%;
+	overflow-wrap: anywhere;
+}
+
+.limit {
+	color: var(--color-text-muted);
+}

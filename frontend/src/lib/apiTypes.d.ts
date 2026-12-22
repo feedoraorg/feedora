@@ -320,6 +320,7 @@ export type ImportFailure = {
 	url: string;
 	code: string;
 	detail: string;
+	site: string | null;
 };
 
 export type ImportSummary = {

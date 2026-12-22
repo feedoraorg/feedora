@@ -18,14 +18,13 @@ export type FilterKind = Scope["kinds"][number];
 type KindTraits<K extends Kind> = {
 	/** The icon of a source of the kind without a site icon of its own. */
 	icon: () => ReactNode;
-	/** Whether a filter can be limited to it, as `filters.scope.<kind>`: true
-	    exactly for the kinds the API's filter scope takes. */
+	/** Whether a filter can be limited to it: true exactly for the kinds the
+	    API's filter scope takes. */
 	filters: K extends FilterKind ? true : false;
 };
 
 /** Every source kind, in the order filters offer them (architecture §7.7): a
-    new kind is one row here, and its `kind.<name>` and `filters.scope.<name>`
-    strings. */
+    new kind is one row here, and its `kind.<name>` string. */
 export const SOURCE_KINDS: { [K in Kind]: KindTraits<K> } = {
 	rss: { icon: RssIcon, filters: true },
 	hn: { icon: HackerNewsIcon, filters: true },

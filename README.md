@@ -8,7 +8,7 @@ Feedora collects RSS and Atom feeds and Hacker News, keeps the readable text of 
 
 ## What it does
 
-- **Sources defined by a URL:** paste a feed, a web page (its feed is found automatically), a YouTube channel or playlist, an X account, a Facebook Page, a Google News page, a Hacker News page or a folder of your mailbox for email newsletters, or import an OPML file.
+- **Sources defined by a URL:** paste the address of a feed, a website, or an account or page on a site such as YouTube, X or Hacker News, or import an OPML file. See [all supported sites](docs/supported-sites.md).
 - **Sites without a feed:** an AI model reads a page that lists articles once and writes the rules that find them; you review what they find before adding the source, and later fetches make no AI call.
 - **Signed-in sites:** with the optional browser container, sign in to sites from Feedora and read pages that need an account or are built in the browser, such as Reddit, with their discussions; Feedora never stores your passwords or cookies.
 - **Saved pages:** save any web page as an article, from the app, from Android's share menu or with a bookmarklet.

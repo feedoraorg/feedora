@@ -1,4 +1,4 @@
-import type { Ref } from "react";
+import type { ReactNode, Ref } from "react";
 import {
 	TextField as AriaTextField,
 	type TextFieldProps as AriaTextFieldProps,
@@ -16,7 +16,8 @@ export type TextFieldProps = Omit<
 	"className" | "style" | "children"
 > & {
 	label: string;
-	description?: string;
+	/** Text, which can hold a link. */
+	description?: ReactNode;
 	/** Read out by screen readers as it changes, such as a name found for
 	    what is typed. */
 	isDescriptionLive?: boolean;

@@ -110,7 +110,7 @@ export async function failure(response: Response): Promise<ApiError> {
 	return new ApiError(
 		response.status,
 		code,
-		problemMessage(code, problem.detail, problem.said),
+		problemMessage(code, problem.detail, problem.said, problem.site),
 		retryAfter,
 		typeof problem.said === "string" && problem.said ? problem.said : null,
 	);
@@ -118,11 +118,13 @@ export async function failure(response: Response): Promise<ApiError> {
 
 /** The UI string for a problem's `code`, else its English `detail`, followed
     by `said`, another service's own words, such as an AI provider's reason
-    for a refusal, quoted as they are (architecture §16). */
+    for a refusal, quoted as they are (architecture §16), or by what can be
+    added from `site`, the supported site whose address was refused. */
 export function problemMessage(
 	code: string,
 	detail: unknown,
 	said: unknown,
+	site?: unknown,
 ): string {
 	const key = `error.${code}`;
 	const message = hasMessage(key)
@@ -130,6 +132,8 @@ export function problemMessage(
 		: typeof detail === "string"
 			? detail
 			: t("error.unknown");
+	const add = `site.${site}.add`;
+	if (hasMessage(add)) return sentences(message, t(add));
 	return typeof said === "string" && said
 		? sentences(message, t("error.said", { said }))
 		: message;

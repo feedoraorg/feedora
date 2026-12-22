@@ -7,6 +7,7 @@ import { Button } from "../../ui/Button";
 import { DialogActions } from "../../ui/Dialog";
 import { Link } from "../../ui/Link";
 import { TextField } from "../../ui/TextField";
+import { SupportedSitesButton } from "../sources/SupportedSitesButton";
 import { MASK, SOURCES_KEY } from "../sources/sources";
 import { Discovery } from "./Discovery";
 import styles from "./Discovery.module.css";
@@ -77,7 +78,11 @@ export function AnalyzeAgain({ source, withAddress, onDone, onCancel }: Props) {
 			{withAddress && (
 				<TextField
 					label={t("sourceDetails.address")}
-					description={t("discovery.newAddress")}
+					description={
+						<>
+							{t("discovery.newAddress")} <SupportedSitesButton />
+						</>
+					}
 					type="url"
 					inputMode="url"
 					autoComplete="off"

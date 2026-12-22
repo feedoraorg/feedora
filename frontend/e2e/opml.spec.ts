@@ -41,6 +41,7 @@ const SUMMARY: ImportSummary = {
 			url: "https://gone.example.com/feed?token=••••",
 			code: "source_unreachable",
 			detail: "English detail",
+			site: null,
 		},
 	],
 };

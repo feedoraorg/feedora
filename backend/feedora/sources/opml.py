@@ -62,6 +62,8 @@ class ImportFailure(BaseModel):
     # `source_refused`.
     code: str
     detail: str
+    # The supported site a refused address is on, as in problems.
+    site: str | None
 
 
 class ImportSummary(BaseModel):
@@ -114,7 +116,10 @@ async def import_opml(
                 else:
                     failed.append(
                         ImportFailure(
-                            url=mask_url(url), code=problem.code, detail=problem.detail
+                            url=mask_url(url),
+                            code=problem.code,
+                            detail=problem.detail,
+                            site=problem.site,
                         )
                     )
     if added:

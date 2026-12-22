@@ -187,6 +187,7 @@ def test_import_adds_each_feed_as_if_pasted(run, call):
             "url": "https://gone.example.com/feed",
             "code": "source_unreachable",
             "detail": summary["failed"][0]["detail"],
+            "site": None,
         }
     ]
     # A source already added needs no fetch.
@@ -454,6 +455,20 @@ def test_an_outline_of_a_site_turned_off_fails_with_its_code(run, call, monkeypa
     summary, _ = run(body)
     assert [f["code"] for f in summary["failed"]] == ["site_turned_off"]
     assert summary["added"] == []
+
+
+def test_an_outline_refused_on_a_known_site_names_it(run, call):
+    opml = '<opml><body><outline xmlUrl="https://x.com/NASA/status/1"/></body></opml>'
+
+    async def body(db, headers):
+        reply = await call(headers, "POST", "/api/opml", {"opml": opml})
+        return json.loads(reply.body)
+
+    summary, asked = run(body)
+    assert [(f["code"], f["site"]) for f in summary["failed"]] == [
+        ("unsupported_url", "x")
+    ]
+    assert asked == []
 
 
 def test_mail_folders_are_neither_exported_nor_imported(run, call):

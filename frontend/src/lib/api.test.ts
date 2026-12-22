@@ -57,6 +57,23 @@ test("a success that is not JSON is an unknown error", async () => {
 	expect([error.status, error.code]).toEqual([200, "unknown"]);
 });
 
+test("says what can be added from the site whose address was refused", async () => {
+	const problem = { code: "unsupported_url", detail: "No.", site: "x" };
+	reply(Response.json(problem, { status: 422, headers: PROBLEM }));
+	await expect(api("get", "/api/settings")).rejects.toThrow(
+		"This address isn't supported. Add an account, not a single post.",
+	);
+	reply(
+		Response.json(
+			{ ...problem, site: "a_new_site" },
+			{ status: 422, headers: PROBLEM },
+		),
+	);
+	await expect(api("get", "/api/settings")).rejects.toThrow(
+		/^This address isn't supported\.$/,
+	);
+});
+
 test("maps a known problem code to its UI string", async () => {
 	const problem = { code: "not_found", detail: "Not Found" };
 	reply(Response.json(problem, { status: 404, headers: PROBLEM }));
