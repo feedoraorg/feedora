@@ -3,6 +3,7 @@ of an address's host, the one fetch of a site's page with its errors said
 the same way, and the reading of untrusted JSON a page holds."""
 
 from collections.abc import Collection, Mapping
+from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -20,6 +21,10 @@ from feedora.sources.kinds import (
     SourceUnreachable,
     is_web,
 )
+
+# 2004, when the oldest of these sites opened, and 2100.
+_FIRST_POST = 1_072_915_200
+_LAST_POST = 4_102_444_800
 
 
 def on_hosts(url: str, hosts: Collection[str]) -> bool:
@@ -63,6 +68,23 @@ def json_at(value: Any, *keys: str) -> Any:
             return None
         value = value.get(key)
     return value
+
+
+def has_at(value: Any, *keys: str) -> bool:
+    """Whether nested JSON objects hold `keys`, whatever the value, null too."""
+    parent = json_at(value, *keys[:-1])
+    return isinstance(parent, dict) and keys[-1] in parent
+
+
+def time_at(value: Any, *keys: str, per_second: int = 1) -> datetime | None:
+    """The time at `keys`, in seconds since 1970 or a part of them; None for
+    a number no post's time could be, such as a count."""
+    number = json_at(value, *keys)
+    if not isinstance(number, int) or isinstance(number, bool):
+        return None
+    if not _FIRST_POST <= number // per_second < _LAST_POST:
+        return None
+    return datetime.fromtimestamp(number / per_second, UTC)
 
 
 def string(value: Any) -> str:

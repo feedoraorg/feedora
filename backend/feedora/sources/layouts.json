@@ -1,0 +1,69 @@
+{
+  "format": 1,
+  "sites": {
+    "x": [
+      {
+        "data": "kind:0,value:",
+        "account": ["data", "user_result_by_screen_name", "result"],
+        "id": ["rest_id"],
+        "handle": ["core", "screen_name"],
+        "name": ["core", "name"],
+        "protected": ["privacy", "protected"],
+        "timeline": ["profile_user_originals_timeline", "timeline", "instructions"],
+        "post": ["content", "itemContent", "tweet_results", "result"],
+        "post_id": ["rest_id"],
+        "author": ["core", "user_results", "result"],
+        "created": ["details", "created_at_ms"],
+        "text": ["details", "full_text"],
+        "shown_text": ["details", "display_text_range"],
+        "links": ["url_entities"],
+        "long_text": ["note_tweet", "note_tweet_results", "result", "text"],
+        "long_text_links": ["note_tweet", "note_tweet_results", "result", "entity_set", "urls"],
+        "language": ["legacy", "lang"],
+        "media": ["media_entities2"],
+        "quoted": ["quoted_tweet_results", "result"]
+      },
+      {
+        "data": "kind:\"Result.Ok\",value:",
+        "account": ["data", "user_result_by_screen_name", "result"],
+        "id": ["rest_id"],
+        "handle": ["core", "screen_name"],
+        "name": ["core", "name"],
+        "protected": ["privacy", "protected"],
+        "timeline": ["profile_user_originals_timeline", "timeline", "instructions"],
+        "post": ["content", "content", "tweet_results", "result"],
+        "post_id": ["rest_id"],
+        "author": ["core", "user_results", "result"],
+        "created": ["details", "created_at_ms"],
+        "text": ["details", "full_text"],
+        "shown_text": ["details", "display_text_range"],
+        "links": ["url_entities"],
+        "long_text": ["note_tweet", "note_tweet_results", "result", "text"],
+        "long_text_links": ["note_tweet", "note_tweet_results", "result", "entity_set", "urls"],
+        "language": ["legacy", "lang"],
+        "media": ["media_entities2"],
+        "quoted": ["quoted_tweet_results", "result"]
+      }
+    ],
+    "facebook": [
+      {
+        "data": "s.handle(",
+        "component": "PagePluginV2.react",
+        "id": ["pageID"],
+        "name": ["pageName"],
+        "address": ["pageURL"],
+        "posts": ["timelinePosts"],
+        "created": ["createdTime"],
+        "text": ["message"],
+        "shared": ["attachedStory"],
+        "attachment": ["attachmentType"],
+        "photo": ["photoURL"],
+        "album": ["albumPhotoURLs"],
+        "album_count": ["albumPhotoCount"],
+        "video_duration": ["videoDurationMs"],
+        "link_title": ["linkTitle"],
+        "link_domain": ["linkDomain"]
+      }
+    ]
+  }
+}

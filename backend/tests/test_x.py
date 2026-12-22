@@ -9,9 +9,11 @@ from feedora.sources.kinds import (
     Feed,
     NoFeedFound,
     NotAFeed,
+    PageChanged,
     SourceRefused,
     UnsupportedUrl,
 )
+from feedora.sources.layouts import SHIPPED
 from feedora.sources.registry import kind_for
 from feedora.sources.x import X_KIND, post_text, profile_page, read_page
 from tests.test_rss import BrowsersOnly, Site, run
@@ -251,9 +253,8 @@ def test_a_suspended_account_is_no_source():
     ],
 )
 def test_a_page_whose_data_changed_says_so(body):
-    reason = read_page(body)
-
-    assert isinstance(reason, str) and reason.startswith("X changed its page")
+    with pytest.raises(PageChanged, match="X changed its page"):
+        read_page(body)
 
 
 def test_the_page_x_served_until_december_2026_is_read():
@@ -263,9 +264,44 @@ def test_the_page_x_served_until_december_2026_is_read():
 
 
 def test_posts_found_nowhere_x_puts_them_say_x_changed_its_page():
-    reason = read_page(profile(a_post("2"), pinned=a_post("1"), item="tweet"))
+    with pytest.raises(PageChanged, match="X changed its page: no posts found in it"):
+        read_page(profile(a_post("2"), pinned=a_post("1"), item="tweet"))
 
-    assert reason == "X changed its page: no posts found in it"
+
+def test_posts_without_their_data_say_x_changed_its_page():
+    post = a_post("1")
+    del post["details"]
+
+    with pytest.raises(PageChanged, match="its posts can't be read"):
+        read_page(profile(post))
+    # One that is read is enough: X withholds some.
+    assert len(read(profile(post, a_post("2"))).entries) == 1
+
+
+def test_posts_without_a_text_or_an_id_of_their_own_say_x_changed_its_page():
+    post = a_post("1")
+    del post["details"]["full_text"]
+    with pytest.raises(PageChanged, match="its posts have no text"):
+        read_page(profile(post))
+
+    later = a_post("1")
+    later["details"]["created_at_ms"] += 1
+    with pytest.raises(PageChanged, match="no id of their own"):
+        read_page(profile(a_post("1"), later))
+    # The pinned post may come again among the others.
+    assert read(profile(a_post("1"), pinned=a_post("1"))).entries
+
+
+@pytest.mark.parametrize("handle", ["NASA/status/2?", "NASA#", "", 5])
+def test_a_handle_of_another_form_is_none(handle):
+    account = {"rest_id": "1", "core": {"screen_name": handle}}
+
+    with pytest.raises(PageChanged, match="no handle or id"):
+        read_page(
+            results({"data": {"user_result_by_screen_name": {"result": account}}})
+        )
+    with pytest.raises(PageChanged, match="its posts can't be read"):
+        read_page(profile(a_post("1", handle=handle)))
 
 
 def test_an_account_without_posts_is_an_empty_source():
@@ -366,7 +402,7 @@ def test_links_are_expanded_and_other_tco_links_dropped():
         url_entities=[{"url": "https://t.co/aaa", "expanded_url": "https://e.com/a"}],
     )
 
-    assert post_text(post) == "Look 🚀 https://e.com/a\nmore"
+    assert post_text(SHIPPED.x[0], post) == "Look 🚀 https://e.com/a\nmore"
 
 
 def test_javascript_escapes_in_the_page_are_read():
@@ -397,7 +433,7 @@ def test_a_long_post_is_read_whole():
         }
     )
 
-    assert post_text(post) == "The whole text https://e.com/n"
+    assert post_text(SHIPPED.x[0], post) == "The whole text https://e.com/n"
 
 
 def test_a_post_without_text_is_named_after_its_author():

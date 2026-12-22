@@ -2,12 +2,12 @@
 
 X serves an account's page to any visitor with its data inline: each result
 of the queries its app runs is a JavaScript string literal holding a JSON
-document, `kind:0,value:"…"` (`kind:"Result.Ok"` until December 2026). Read
-with `json.loads` twice, it gives the account and its timeline of original
-posts, which X cuts to 5 for a visitor: the pinned post, then the newest,
-never reposts or replies. Nothing of the page runs, no browser and no X
-account is involved. It is X's own, undocumented data, so a page whose data
-can't be read fails the fetch instead of giving an empty source.
+document. Read with `json.loads` twice, it gives the account and its timeline
+of original posts, which X cuts to 5 for a visitor: the pinned post, then the
+newest, never reposts or replies. Nothing of the page runs, no browser and no
+X account is involved. It is X's own, undocumented data: `layouts.json` says
+where its values are, one layout per shape X serves, and a page none of them
+reads fails the fetch instead of giving an empty source.
 """
 
 import html
@@ -15,7 +15,7 @@ import json
 import re
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime
+from itertools import islice
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -35,11 +35,13 @@ from feedora.sources.kinds import (
     Kind,
     NoFeedFound,
     NotAFeed,
+    PageChanged,
     Polled,
     UnsupportedUrl,
 )
+from feedora.sources.layouts import MAX_FOUND, SHIPPED, XLayout, first_that_reads
 from feedora.sources.rss import MAX_TITLE, decode, untitled
-from feedora.sources.sites import fetch_page, json_at, on_hosts
+from feedora.sources.sites import fetch_page, json_at, on_hosts, string, time_at
 from feedora.sources.text import description_html
 
 HOSTS = (
@@ -79,10 +81,10 @@ _RESERVED = frozenset(
     )
 )
 _HANDLE = re.compile(r"@?([A-Za-z0-9_]{1,15})")
+_ID = re.compile(r"[0-9]{1,20}")
 _USER_ID = re.compile(r"/i/user/([0-9]{1,20})/?")
-# A query's result in the page, as a JavaScript string literal: X names a
-# result that holds data `Result.Ok`, or 0 since December 2026.
-_RESULT = re.compile(r'kind:(?:"Result\.Ok"|0),value:("(?:[^"\\]|\\.)*")')
+# A JavaScript string literal, which holds a query's result.
+_STRING = r'("(?:[^"\\]|\\.)*")'
 # A JavaScript escape that JSON lacks, `\xHH`, as the page writes `<`: an
 # escaped backslash is matched first, so `\\x3C` stays as it is.
 _JS_ESCAPE = re.compile(r"(\\\\)|\\x([0-9A-Fa-f]{2})")
@@ -181,42 +183,51 @@ def _read(fetched: Fetched) -> Feed | str:
 
 
 def read_page(page: str) -> Feed | str:
-    """The account and posts of a profile page, or why it gives none."""
+    """The account and posts of a profile page, or why it gives none. Raises
+    PageChanged when no layout reads it."""
+    return first_that_reads(SHIPPED.x, lambda layout: _read_with(layout, page))
+
+
+def _read_with(layout: XLayout, page: str) -> Feed | str:
     users = [
         result
-        for document in _results(page)
-        if isinstance(
-            result := json_at(document, "data", "user_result_by_screen_name", "result"),
-            dict,
-        )
+        for document in _results(layout, page)
+        if isinstance(result := json_at(document, *layout.account), dict)
     ]
     if not users:
-        return "X changed its page: no account found in it"
+        raise PageChanged("X changed its page: no account found in it")
     if any(user.get("__typename") == "UserUnavailable" for user in users):
         return "This X account is suspended or unavailable"
     user: dict[str, Any] = {}
     for result in users:
         _merge(user, result)
-    handle = json_at(user, "core", "screen_name")
-    user_id = user.get("rest_id")
-    if not isinstance(handle, str) or not isinstance(user_id, str):
-        return "X changed its page: the account has no handle or id"
-    if json_at(user, "privacy", "protected"):
+    handle = _named(user, layout.handle, _HANDLE)
+    user_id = _named(user, layout.id, _ID)
+    if handle is None or user_id is None:
+        raise PageChanged("X changed its page: the account has no handle or id")
+    if json_at(user, *layout.protected):
         return f"@{handle}'s posts are protected"
-    instructions = json_at(
-        user, "profile_user_originals_timeline", "timeline", "instructions"
-    )
+    instructions = json_at(user, *layout.timeline)
     if not isinstance(instructions, list):
-        return "X changed its page: no posts found in it"
-    name = json_at(user, "core", "name") or handle
-    items = list(_items(instructions))
+        raise PageChanged("X changed its page: no posts found in it")
+    name = string(json_at(user, *layout.name)) or handle
+    items = list(_items(layout, instructions))
     if items and not any(isinstance(i, dict) for i in items):
-        return "X changed its page: no posts found in it"
-    entries = tuple(
-        entry
-        for item in items
-        if (post := _post(item)) is not None and (entry := _entry(post)) is not None
-    )
+        raise PageChanged("X changed its page: no posts found in it")
+    posts = [post for item in items if (post := _post(layout, item)) is not None]
+    # A withheld or deleted post has no data; a post whose data isn't where
+    # the layout says is a change.
+    if not posts and any(map(_is_post, items)):
+        raise PageChanged("X changed its page: its posts can't be read")
+    if posts and not any(_has_text(layout, post) for post in posts):
+        raise PageChanged("X changed its page: its posts have no text")
+    # The pinned post may be there twice; two posts never share an id.
+    times: dict[str, Any] = {}
+    for post in posts:
+        time = json_at(post, *layout.created)
+        if times.setdefault(json_at(post, *layout.post_id), time) != time:
+            raise PageChanged("X changed its page: its posts have no id of their own")
+    entries = tuple(_entry(layout, post) for post in posts)
     return Feed(
         url=f"{SITE}/i/user/{user_id}",
         title=f"{name} (@{handle})"[:MAX_TITLE],
@@ -225,9 +236,10 @@ def read_page(page: str) -> Feed | str:
     )
 
 
-def _results(page: str) -> Iterator[Any]:
+def _results(layout: XLayout, page: str) -> Iterator[Any]:
     """Every query result the page holds, as parsed JSON."""
-    for match in _RESULT.finditer(page):
+    found = re.finditer(re.escape(layout.data) + _STRING, page)
+    for match in islice(found, MAX_FOUND):
         try:
             literal = _JS_ESCAPE.sub(_json_escape, match[1])
             yield json.loads(json.loads(literal))
@@ -249,10 +261,9 @@ def _merge(into: dict[str, Any], other: Mapping[str, Any]) -> None:
             into.setdefault(key, value)
 
 
-def _items(instructions: list[Any]) -> Iterator[Any]:
+def _items(layout: XLayout, instructions: list[Any]) -> Iterator[Any]:
     """The result of each of the timeline's entries in its order, the pinned
-    one first: None for an entry whose post is not where X puts it, under
-    `itemContent` or, until December 2026, `content`."""
+    one first: None for an entry whose post is not where the layout says."""
     for instruction in instructions:
         kind = json_at(instruction, "__typename")
         if kind == "TimelinePinEntry":
@@ -262,26 +273,39 @@ def _items(instructions: list[Any]) -> Iterator[Any]:
         else:
             continue
         for entry in entries:
-            content = json_at(entry, "content")
-            if json_at(content, "__typename") == "TimelineTimelineCursor":
+            if json_at(entry, "content", "__typename") == "TimelineTimelineCursor":
                 continue
-            item = json_at(content, "itemContent") or json_at(content, "content")
-            yield json_at(item, "tweet_results", "result")
+            yield json_at(entry, *layout.post)
 
 
-def _post(result: Any) -> dict[str, Any] | None:
+def _named(value: Any, keys: tuple[str, ...], form: re.Pattern[str]) -> str | None:
+    """The handle or id at `keys`: anything else there is none, since the
+    addresses and the identity of a source and its posts are made of them."""
+    found = json_at(value, *keys)
+    return found if isinstance(found, str) and form.fullmatch(found) else None
+
+
+def _has_text(layout: XLayout, post: dict[str, Any]) -> bool:
+    return any(
+        isinstance(json_at(post, *keys), str)
+        for keys in (layout.text, layout.long_text)
+    )
+
+
+def _is_post(result: Any) -> bool:
+    return json_at(result, "__typename") in ("Tweet", "TweetWithVisibilityResults")
+
+
+def _post(layout: XLayout, result: Any) -> dict[str, Any] | None:
     """A post, out of its wrapper; None for one withheld, deleted, or named
     by its id alone."""
     if json_at(result, "__typename") == "TweetWithVisibilityResults":
         result = json_at(result, "tweet")
     if (
         json_at(result, "__typename") != "Tweet"
-        or not isinstance(json_at(result, "rest_id"), str)
-        or not isinstance(
-            json_at(result, "core", "user_results", "result", "core", "screen_name"),
-            str,
-        )
-        or not isinstance(json_at(result, "details", "created_at_ms"), int)
+        or _named(result, layout.post_id, _ID) is None
+        or _named(result, (*layout.author, *layout.handle), _HANDLE) is None
+        or time_at(result, *layout.created, per_second=1000) is None
     ):
         return None
     return result
@@ -293,52 +317,54 @@ class _Author:
     handle: str
 
 
-def _author(post: dict[str, Any]) -> _Author:
-    core = json_at(post, "core", "user_results", "result", "core")
-    handle = core["screen_name"]
-    name = core.get("name")
+def _author(layout: XLayout, post: dict[str, Any]) -> _Author:
+    author = json_at(post, *layout.author)
+    handle = json_at(author, *layout.handle)
+    name = json_at(author, *layout.name)
     return _Author(name if isinstance(name, str) and name else handle, handle)
 
 
-def _link(post: dict[str, Any]) -> str:
-    return f"{SITE}/{_author(post).handle}/status/{post['rest_id']}"
+def _link(layout: XLayout, post: dict[str, Any]) -> str:
+    post_id = json_at(post, *layout.post_id)
+    return f"{SITE}/{_author(layout, post).handle}/status/{post_id}"
 
 
-def _entry(post: dict[str, Any]) -> Entry | None:
-    author = _author(post)
-    text = post_text(post)
-    content = _html(post, text)
-    lang = json_at(post, "legacy", "lang")
+def _entry(layout: XLayout, post: dict[str, Any]) -> Entry:
+    author = _author(layout, post)
+    text = post_text(layout, post)
+    content = _html(layout, post, text)
+    lang = json_at(post, *layout.language)
     lang = None if not isinstance(lang, str) or _NO_LANGUAGE.fullmatch(lang) else lang
     return Entry(
-        guid=f"{SITE}/i/status/{post['rest_id']}",
-        url=_link(post),
+        guid=f"{SITE}/i/status/{json_at(post, *layout.post_id)}",
+        url=_link(layout, post),
         title=untitled(html.escape(text), "") if text else f"Post by @{author.handle}",
         author=author.name,
-        published_at=datetime.fromtimestamp(
-            post["details"]["created_at_ms"] / 1000, UTC
-        ),
+        published_at=time_at(post, *layout.created, per_second=1000),
         content=content,
         lang=primary_subtag(lang),
     )
 
 
-def post_text(post: dict[str, Any]) -> str:
+def post_text(layout: XLayout, post: dict[str, Any]) -> str:
     """A post's whole text: a long post's own, else the shown part of the
     short one, its t.co links replaced by where they lead and any other t.co
     link, a photo's or a quoted post's, removed."""
-    note = json_at(post, "note_tweet", "note_tweet_results", "result")
-    if isinstance(json_at(note, "text"), str):
-        text = note["text"]
-        links = json_at(note, "entity_set", "urls")
+    text = json_at(post, *layout.long_text)
+    if isinstance(text, str):
+        links = json_at(post, *layout.long_text_links)
     else:
-        text = json_at(post, "details", "full_text")
+        text = json_at(post, *layout.text)
         if not isinstance(text, str):
             return ""
-        shown = json_at(post, "details", "display_text_range")
-        if isinstance(shown, list) and len(shown) == 2:
+        shown = json_at(post, *layout.shown_text)
+        if (
+            isinstance(shown, list)
+            and len(shown) == 2
+            and all(isinstance(end, int) for end in shown)
+        ):
             text = text[shown[0] : shown[1]]
-        links = post.get("url_entities")
+        links = json_at(post, *layout.links)
     for link in links if isinstance(links, list) else []:
         short, target = json_at(link, "url"), json_at(link, "expanded_url")
         if isinstance(short, str) and isinstance(target, str):
@@ -347,41 +373,44 @@ def post_text(post: dict[str, Any]) -> str:
     return re.sub(r"[ \t]+\n", "\n", text).strip()
 
 
-def _html(post: dict[str, Any], text: str, quoted: bool = False) -> str:
+def _html(
+    layout: XLayout, post: dict[str, Any], text: str, quoted: bool = False
+) -> str:
     """A post's text as paragraphs with links, its photos and videos, then the
     post it quotes; in a quoted post, what that one quotes is only a link."""
-    parts = [description_html(text), *_media(post)]
-    inner = json_at(post, "quoted_tweet_results", "result")
-    if not quoted and (quote := _post(inner)) is not None:
-        author = _author(quote)
-        link = html.escape(_link(quote))
+    parts = [description_html(text), *_media(layout, post)]
+    inner = json_at(post, *layout.quoted)
+    if not quoted and (quote := _post(layout, inner)) is not None:
+        author = _author(layout, quote)
+        link = html.escape(_link(layout, quote))
         byline = html.escape(f"{author.name} (@{author.handle})")
         parts.append(
             f'<blockquote><p><a href="{link}">{byline}</a></p>'
-            f"{_html(quote, post_text(quote), quoted=True)}</blockquote>"
+            f"{_html(layout, quote, post_text(layout, quote), quoted=True)}"
+            "</blockquote>"
         )
-    elif link := html.escape(_quoted_link(post, inner)):
+    elif link := html.escape(_quoted_link(layout, post, inner)):
         parts.append(f'<p><a href="{link}">{link}</a></p>')
     return "".join(parts)
 
 
-def _quoted_link(post: dict[str, Any], inner: Any) -> str:
+def _quoted_link(layout: XLayout, post: dict[str, Any], inner: Any) -> str:
     """The address of the post `post` quotes when the page holds it in part or
     not at all: a quote's own quote is there only as its id, its whole post
     beside it."""
-    nested = _post(json_at(post, "nested_quoted_tweet_results", "result"))
+    nested = _post(layout, json_at(post, "nested_quoted_tweet_results", "result"))
     if nested is not None:
-        return _link(nested)
-    if isinstance(post_id := json_at(inner, "rest_id"), str) and post_id.isdigit():
+        return _link(layout, nested)
+    if post_id := _named(inner, layout.post_id, _ID):
         return f"{SITE}/i/status/{post_id}"
     link = json_at(post, "legacy", "quoted_status_permalink", "expanded")
     return link if isinstance(link, str) and link.startswith("https://") else ""
 
 
-def _media(post: dict[str, Any]) -> Iterator[str]:
+def _media(layout: XLayout, post: dict[str, Any]) -> Iterator[str]:
     """Each photo as an image at its full size, each video or GIF as a video
     of its best MP4, its picture as poster."""
-    media = post.get("media_entities2")
+    media = json_at(post, *layout.media)
     for item in media if isinstance(media, list) else []:
         picture = json_at(item, "media_url_https")
         if not isinstance(picture, str) or not picture.startswith("https://"):

@@ -69,6 +69,10 @@ class NotAFeed(SourceError):
     """A source's URL answered with something that isn't its feed."""
 
 
+class PageChanged(NotAFeed):
+    """A site changed its page: no layout finds the page's data (§7.7)."""
+
+
 class SourceUnreachable(SourceError):
     """The URL could not be fetched, or answered with an error status."""
 

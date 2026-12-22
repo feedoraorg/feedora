@@ -15,6 +15,7 @@ from feedora.sources.kinds import (
     Feed,
     NoFeedFound,
     NotAFeed,
+    PageChanged,
     SourceRefused,
     UnsupportedUrl,
 )
@@ -223,6 +224,20 @@ def test_a_page_that_refuses_feedora_is_read_as_a_browser():
     assert (feed.url, feed.as_browser) == (STORED, True)
 
 
+@pytest.mark.parametrize("time", [False, True, 1700, 10**17, 10**400, "1796246589"])
+def test_a_post_without_a_plausible_time_is_not_read(time):
+    with pytest.raises(PageChanged, match="its posts can't be read"):
+        read_plugin(plugin(a_post(createdTime=time)))
+
+
+def test_posts_without_the_place_of_their_text_say_facebook_changed_its_page():
+    post = a_post()
+    del post["message"]
+
+    with pytest.raises(PageChanged, match="its posts have no text"):
+        read_plugin(plugin(post))
+
+
 def test_a_refusal_says_so():
     site = Site({plugin_url("https://www.facebook.com/NASA"): page("", 403)})
 
@@ -257,9 +272,8 @@ def test_a_profile_without_a_timeline_is_no_source():
     ],
 )
 def test_a_plugin_whose_data_changed_says_so(body):
-    reason = read_plugin(body)
-
-    assert isinstance(reason, str) and reason.startswith("Facebook changed its page")
+    with pytest.raises(PageChanged, match="Facebook changed its page"):
+        read_plugin(body)
 
 
 def test_a_changed_plugin_at_preview_is_no_feed():
