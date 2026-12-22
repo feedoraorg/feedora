@@ -28,6 +28,7 @@ DEFAULTS = {
     "automatic_summaries_per_day": 50,
     "topic_suggestions_auto": False,
     "article_pictures": False,
+    "site_fixes": True,
     "time_zone": None,
     "automatic_language": None,
     "devices_reset_at": None,
@@ -321,6 +322,7 @@ def test_reset_all_settings_keeps_the_time_zone_retention_and_internal_keys(
             "summary_detail": "long",
             "automatic_summaries_per_day": 10,
             "article_pictures": True,
+            "site_fixes": False,
             "interface_language": "fr",
             "region": "FR",
             "hour_cycle": "h23",
@@ -356,6 +358,7 @@ def test_reset_all_settings_keeps_the_time_zone_retention_and_internal_keys(
         "keep_text_days": 365,
         "audio_keep_days": 0,
         "time_zone": "Europe/Paris",
+        "site_fixes": False,
         "devices_reset_at": reset_at,
     }
     assert answer == expected
@@ -368,6 +371,7 @@ def test_reset_all_settings_keeps_the_time_zone_retention_and_internal_keys(
         (1, "implicit_since", '"2026-12-01T00:00:00Z"'),
         (None, "keep_text_days", "365"),
         (other_id, "region", '"DE"'),
+        (None, "site_fixes", "false"),
         (None, "time_zone", '"Europe/Paris"'),
     ]
     assert sorted(woken) == ["auto-summary", "fetch"]

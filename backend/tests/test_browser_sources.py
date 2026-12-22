@@ -19,6 +19,7 @@ from feedora.core.db import db_time, start_database, transaction
 from feedora.core.http import BlockedAddress, Unreachable
 from feedora.sources import web
 from feedora.sources.fetching import FetchLoop, schedule_now
+from feedora.sources.site_fixes import SiteFixes
 
 LATER = db_time(NOW + timedelta(days=365))
 OTHER_URL = "https://news.example.com/world"
@@ -58,6 +59,7 @@ def world(tmp_path, monkeypatch):
     db = start_database(tmp_path)
     state = State()
     state.db = db
+    state.site_fixes = SiteFixes(state)
     state.driver = FakeDriver()
     clock, jitter = Clock(), Jitter()
     loop = FetchLoop(state, lambda: INTERVAL, now=clock, rng=jitter, check=no_check)

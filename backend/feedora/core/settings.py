@@ -180,6 +180,9 @@ class Settings(BaseModel):
     # A picture in each Comfortable list row that has one (items/pictures.py);
     # the server downloads them, so it is the whole instance's.
     article_pictures: bool = False
+    # When X or Facebook changes its page, its new layout is downloaded from
+    # feedora.org (sources/site_fixes.py).
+    site_fixes: bool = True
     # When Reset all settings last ran: a device that kept another time
     # forgets its own choices (the client's app/deviceReset.ts). Only the
     # reset sets it.
@@ -197,14 +200,21 @@ INSTANCE_KEYS = frozenset(
         "automatic_summaries_per_day",
         "time_zone",
         "article_pictures",
+        "site_fixes",
     }
 )
 USER_KEYS = frozenset(Settings.model_fields) - INSTANCE_KEYS
 # What Reset all settings leaves as it is: the defaults would move schedules
 # to UTC, delete article text or audio at the next housekeeping, or turn
-# reading activity back on, a privacy choice.
+# reading activity or site fixes back on, both privacy choices.
 KEPT_BY_RESET = frozenset(
-    {"time_zone", "keep_text_days", "audio_keep_days", "use_reading_activity"}
+    {
+        "time_zone",
+        "keep_text_days",
+        "audio_keep_days",
+        "use_reading_activity",
+        "site_fixes",
+    }
 )
 
 
@@ -227,6 +237,7 @@ class SettingsChange(BaseModel):
     automatic_language: CatalogLanguage | None = None
     topic_suggestions_auto: bool | None = None
     article_pictures: bool | None = None
+    site_fixes: bool | None = None
 
 
 def read_settings(db: sqlite3.Connection, user_id: int) -> Settings:
@@ -270,6 +281,10 @@ def automatic_summaries_per_day(db: sqlite3.Connection) -> AutoSummariesPerDay:
 
 def article_pictures(db: sqlite3.Connection) -> bool:
     return _instance(db, "article_pictures")
+
+
+def site_fixes(db: sqlite3.Connection) -> bool:
+    return _instance(db, "site_fixes")
 
 
 def store_time_zone(db: sqlite3.Connection, name: str) -> None:

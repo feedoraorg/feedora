@@ -304,6 +304,19 @@ test("Article pictures is one switch for the account", async ({ page }) => {
 	await expect(pictures).toBeChecked();
 });
 
+test("Fix sites automatically is on until it is switched off", async ({
+	page,
+}) => {
+	await page.setViewportSize(DESKTOP);
+	const changes = await open(page, "/settings#sources");
+	const fixes = page.getByRole("switch", { name: "Fix sites automatically" });
+	await expect(fixes).toBeChecked();
+	await expect(page.getByText("never your sources")).toBeVisible();
+	await fixes.press("Space");
+	await expect(fixes).not.toBeChecked();
+	await expect.poll(() => changes).toEqual([{ site_fixes: false }]);
+});
+
 test("an unknown section shows the first one on a wide screen", async ({
 	page,
 }) => {

@@ -78,6 +78,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	automatic_summaries_per_day: 50,
 	topic_suggestions_auto: false,
 	article_pictures: false,
+	site_fixes: true,
 	time_zone: null,
 	// The language Automatic chooses in the tests' en-US browser.
 	automatic_language: "en",

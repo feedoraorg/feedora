@@ -11,6 +11,7 @@ import hashlib
 import logging
 import sqlite3
 from datetime import UTC, datetime
+from functools import partial
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Path, Request, Response
@@ -490,7 +491,9 @@ async def discover(
         kind = kind_for(url)
         # Before fetching: a source already added needs no fetch to be refused.
         _refuse_existing(db, kind, url, source_id)
-        found = await kind.discover(request.app.state.fetcher, url)
+        found = await request.app.state.site_fixes.read(
+            partial(kind.discover, request.app.state.fetcher, url)
+        )
         if isinstance(found, Feed):
             _refuse_existing(db, kind, found.url, source_id)
             return kind, found

@@ -91,6 +91,10 @@ Newsletters filed in a folder of a mailbox you already have: see [Email newslett
 
 A site can change what it serves at any time. When it does, the source says what failed, and a later Feedora version follows the change.
 
+For X and Facebook, a new version is often not needed. When Feedora can't read their page any more, it downloads one small file, `https://feedora.org/layouts/1.json`, that says where the posts are in the page now, and reads the page again. It asks at most every 6 hours, and only while a source of X or Facebook can't be read. The file holds no code and no address. A change too big for it waits for a new version.
+
+The request tells feedora.org your server's IP address and Feedora's version, and never a source. To do without it, switch off **Fix sites automatically** in Settings › Fetching & filters: nothing is downloaded, and what was downloaded before isn't used.
+
 A site that can no longer be read, or may no longer be, is turned off in a release: its addresses are refused, and its sources say "Turned off in this version" and keep their articles.
 
 To check at once the sites Feedora reads in their own way, from the host:

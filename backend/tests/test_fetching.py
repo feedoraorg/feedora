@@ -17,6 +17,7 @@ from feedora.core.jobs import Pass
 from feedora.core.settings import SettingsChange, fetch_interval, save_settings
 from feedora.sources import fetching, rss
 from feedora.sources.fetching import FetchLoop, schedule_now
+from feedora.sources.site_fixes import SiteFixes
 
 FIXTURES = Path(__file__).parent / "fixtures"
 HN_SEARCH = (FIXTURES / "hn" / "search.json").read_bytes()
@@ -108,6 +109,7 @@ def world(tmp_path):
     db = start_database(tmp_path)
     state = State()
     state.db = db
+    state.site_fixes = SiteFixes(state)
     clock, jitter = Clock(), Jitter()
     loop = FetchLoop(state, lambda: INTERVAL, now=clock, rng=jitter)
     yield World(db.writer, state, clock, jitter, loop)

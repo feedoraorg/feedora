@@ -39,7 +39,7 @@ from feedora.sources.kinds import (
     Polled,
     UnsupportedUrl,
 )
-from feedora.sources.layouts import MAX_FOUND, SHIPPED, XLayout, first_that_reads
+from feedora.sources.layouts import MAX_FOUND, XLayout, first_that_reads, x_layouts
 from feedora.sources.rss import MAX_TITLE, decode, untitled
 from feedora.sources.sites import fetch_page, json_at, on_hosts, string, time_at
 from feedora.sources.text import description_html
@@ -185,7 +185,7 @@ def _read(fetched: Fetched) -> Feed | str:
 def read_page(page: str) -> Feed | str:
     """The account and posts of a profile page, or why it gives none. Raises
     PageChanged when no layout reads it."""
-    return first_that_reads(SHIPPED.x, lambda layout: _read_with(layout, page))
+    return first_that_reads(x_layouts(), lambda layout: _read_with(layout, page))
 
 
 def _read_with(layout: XLayout, page: str) -> Feed | str:

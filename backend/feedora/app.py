@@ -84,6 +84,7 @@ from feedora.sources import stats as source_stats
 from feedora.sources import supported as supported_sites
 from feedora.sources.fetching import BROWSER_FETCH_JOB, FetchLoop, fill_source_keys
 from feedora.sources.icons import ICON_JOB, IconLoop
+from feedora.sources.site_fixes import SiteFixes
 from feedora.stories import routes as stories
 from feedora.system import database, health, overview, reset, status
 from feedora.system.housekeeping import RETRY_AFTER_ERROR_SECONDS, HousekeepingLoop
@@ -279,6 +280,10 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
     app.state.fetcher = Fetcher(
         fallback_user_agent=app.state.config.fallback_user_agent,
         allow_loopback=app.state.config.test_loopback,
+    )
+    # The layouts downloaded when X or Facebook changes its page.
+    app.state.site_fixes = SiteFixes(
+        app.state, on_due=lambda: app.state.jobs.wake(settings.FETCH_JOB)
     )
     # The signed-in browser, checked in the background: nothing waits on it.
     # Chromium runs in Feedora's time zone.

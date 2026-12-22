@@ -23,16 +23,23 @@ from feedora.ai.thread_sites import thread_at
 from feedora.ai.threads import Reach
 from feedora.browser.webdriver import Browser
 from feedora.core.config import Config
-from feedora.core.http import Fetched, Fetcher, Purpose
+from feedora.core.http import Fetched, Fetcher, FetchError, Purpose
 from feedora.core.problems import Problem
+from feedora.sources import layouts
 from feedora.sources.kinds import (
+    Feed,
+    FeedLink,
     NoFeedFound,
     NotAFeed,
+    PageChanged,
     SourceError,
+    SourceKind,
     SourceRefused,
     SourceUnreachable,
 )
+from feedora.sources.layouts import parse_layouts
 from feedora.sources.registry import BY_NAME, kind_for
+from feedora.sources.site_fixes import download
 from feedora.sources.supported import SITES
 from feedora.sources.youtube import YOUTUBE
 from feedora.sources.youtube_transcripts import transcript
@@ -140,12 +147,12 @@ async def check(probe: Probe, reach: Reach) -> Checked:
             kind = kind_for(probe.address)
             if kind.name != probe.kind:
                 return Checked(probe, "failed", f"read as {kind.name} now")
-            found = await kind.discover(reach.fetcher, probe.address)
+            found, fix = await _discover(kind, reach.fetcher, probe.address)
             if isinstance(found, list):
                 return Checked(probe, "ok", f"{len(found)} feeds to pick from")
             if not found.entries:
                 return Checked(probe, "changed", "a feed with no entries")
-            return Checked(probe, "ok", f"{len(found.entries)} entries")
+            return Checked(probe, "ok", f"{len(found.entries)} entries{fix}")
         return await _discussion(probe, reach)
     # The probe's address always gives a source: one it no longer finds there
     # is the site's change too.
@@ -161,6 +168,27 @@ async def check(probe: Probe, reach: Reach) -> Checked:
     # way no test foresaw.
     except Exception as error:
         return Checked(probe, "failed", f"{type(error).__name__}: {error}")
+
+
+async def _discover(
+    kind: SourceKind, fetcher: Fetcher, address: str
+) -> tuple[Feed | list[FeedLink], str]:
+    """The kind's Preview, once more with the layouts feedora.org has when
+    the shipped ones don't read the page, and a word for the report then."""
+    try:
+        return await kind.discover(fetcher, address), ""
+    except PageChanged:
+        try:
+            layouts.use_downloaded(parse_layouts(await download(fetcher)))
+        except (FetchError, ValueError):
+            pass
+        else:
+            try:
+                return await kind.discover(fetcher, address), ", with a site fix"
+            finally:
+                # The next site is read by what this version has first.
+                layouts.use_downloaded(None)
+        raise
 
 
 async def _transcript(probe: Probe, reach: Reach) -> Checked:

@@ -8,15 +8,16 @@ the page is used. A layout holds no address, pattern, HTML or code: what is
 requested, how a value becomes an article and its escaping stay in the parser.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from feedora.core.http import BODY_CAPS, Purpose
 from feedora.sources.kinds import PageChanged
 
-MAX_BYTES = 64_000
+MAX_BYTES = BODY_CAPS[Purpose.LAYOUTS]
 
 # How many times a layout's `data` is looked for in a page: many times what a
 # page holds, few enough that a text found everywhere costs nothing.
@@ -115,7 +116,29 @@ def parse_layouts(content: bytes) -> Sites:
 SHIPPED = parse_layouts(Path(__file__).with_name("layouts.json").read_bytes())
 
 
-def first_that_reads[L, T](layouts: tuple[L, ...], read: Callable[[L], T]) -> T:
+# The layouts downloaded since this version (site_fixes.py), while in use.
+_downloaded: Sites | None = None
+
+
+def use_downloaded(sites: Sites | None) -> None:
+    global _downloaded
+    _downloaded = sites
+
+
+def x_layouts() -> tuple[XLayout, ...]:
+    """The shipped layouts, then the downloaded ones this version lacks: what
+    is downloaded never changes how a page they read is read."""
+    more = _downloaded.x if _downloaded else ()
+    return tuple(dict.fromkeys((*SHIPPED.x, *more)))
+
+
+def facebook_layouts() -> tuple[FacebookLayout, ...]:
+    """As `x_layouts`."""
+    more = _downloaded.facebook if _downloaded else ()
+    return tuple(dict.fromkeys((*SHIPPED.facebook, *more)))
+
+
+def first_that_reads[L, T](layouts: Iterable[L], read: Callable[[L], T]) -> T:
     """What `read` gives with the first layout that fits the page. Raises
     PageChanged when none does, as the first said it."""
     changed: PageChanged | None = None

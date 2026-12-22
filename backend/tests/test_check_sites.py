@@ -7,12 +7,13 @@ import pytest
 from feedora.ai.thread_sites import SITES, thread_at
 from feedora.core import http
 from feedora.core.config import load_config
-from feedora.sources import check_sites
+from feedora.sources import check_sites, layouts, site_fixes
 from feedora.sources.check_sites import FAILED, PROBES, Probe, file_name
 from feedora.sources.registry import kind_for
 from feedora.sources.youtube import YOUTUBE, linked_video
 from feedora.sources.youtube_transcripts import PLAYER
 from tests.test_rss import Site
+from tests.test_site_fixes import moved
 
 X_PAGE = "https://x.com/NASA"
 HN_ITEM = "https://hn.algolia.com/api/v1/items/1"
@@ -233,3 +234,24 @@ def test_transcripts_turned_off_with_youtube_are_not_asked(tmp_path, monkeypatch
     [result] = checked(tmp_path, {}, (TRANSCRIPT,))
 
     assert result.outcome == "off"
+
+
+def test_a_changed_page_is_read_with_the_site_fix(tmp_path):
+    page, file = moved()
+    changed = httpx2.Response(200, text=page, headers={"Content-Type": "text/html"})
+    other = "https://x.com/other"
+    answers = {
+        X_PAGE: changed,
+        other: changed,
+        site_fixes.URL: httpx2.Response(200, content=file),
+    }
+
+    results = checked(
+        tmp_path, answers, (Probe("X", X_PAGE, "x"), Probe("Other", other, "x"))
+    )
+
+    # The second is read by the shipped layouts first too, and says so.
+    assert [(r.outcome, r.detail) for r in results] == [
+        ("ok", "1 entries, with a site fix")
+    ] * 2
+    assert layouts.x_layouts() == layouts.SHIPPED.x

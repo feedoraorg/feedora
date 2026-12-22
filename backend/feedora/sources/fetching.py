@@ -284,7 +284,9 @@ class FetchLoop:
         fetcher, as_browser = self._state.fetcher, bool(source.as_browser)
         if source.kind != web.NAME:
             kind = BY_NAME[source.kind]
-            return await kind.fetch(fetcher, source.url, headers, as_browser)
+            return await self._state.site_fixes.read(
+                lambda: kind.fetch(fetcher, source.url, headers, as_browser)
+            )
         if source.via_browser:
             browser = self._state.browser
             if browser.availability is not Availability.READY:

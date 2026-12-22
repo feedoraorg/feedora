@@ -42,7 +42,12 @@ from feedora.sources.kinds import (
     Polled,
     UnsupportedUrl,
 )
-from feedora.sources.layouts import MAX_FOUND, SHIPPED, FacebookLayout, first_that_reads
+from feedora.sources.layouts import (
+    MAX_FOUND,
+    FacebookLayout,
+    facebook_layouts,
+    first_that_reads,
+)
 from feedora.sources.rss import MAX_TITLE, decode, untitled
 from feedora.sources.sites import (
     fetch_page,
@@ -253,7 +258,7 @@ def _read(fetched: Fetched) -> Feed | str:
 def read_plugin(page: str) -> Feed | str:
     """The Page and posts of a Page Plugin, or why it gives none. Raises
     PageChanged when no layout reads it."""
-    return first_that_reads(SHIPPED.facebook, lambda layout: _read_with(layout, page))
+    return first_that_reads(facebook_layouts(), lambda layout: _read_with(layout, page))
 
 
 def _read_with(layout: FacebookLayout, page: str) -> Feed | str:
