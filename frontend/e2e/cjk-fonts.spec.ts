@@ -70,14 +70,17 @@ async function serveList(page: Page, rows: ItemRow[]) {
 	return fetched;
 }
 
-/** The font families with a loaded face, once the page's fonts are in. */
+/** The web font families with a loaded face, once the page's fonts are in.
+    The fallback faces (styles/fonts.css) are the machine's own fonts, loaded
+    only where it has them: they are left out. */
 async function loadedFamilies(page: Page): Promise<string[]> {
 	await page.waitForLoadState("networkidle");
 	return page.evaluate(async () => {
 		await document.fonts.ready;
 		const families = [...document.fonts]
 			.filter((face) => face.status === "loaded")
-			.map((face) => face.family.replaceAll('"', ""));
+			.map((face) => face.family.replaceAll('"', ""))
+			.filter((family) => !family.startsWith("Noto Sans Fallback "));
 		return [...new Set(families)].sort();
 	});
 }

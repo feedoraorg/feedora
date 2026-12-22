@@ -13,11 +13,18 @@ from test_story_lists import a_story, hours, rows
 from feedora.app import create_app
 from feedora.core.config import load_config
 from feedora.core.db import db_time
+from feedora.core.jobs import Pass
 from feedora.items.listing import encode_key
+from feedora.trends.loop import TrendsLoop
 
 
 @pytest.fixture
-def app(tmp_path):
+def app(tmp_path, monkeypatch):
+    # Idle, or it ends the trends a test adds: no vector supports them.
+    async def idle(self) -> Pass:
+        return Pass(ran=False)
+
+    monkeypatch.setattr(TrendsLoop, "run_pass", idle)
     env = {
         "FEEDORA_PUBLIC_URL": "https://feedora.example.com",
         "FEEDORA_DATA_DIR": str(tmp_path),
