@@ -216,8 +216,10 @@ test("Trending says when nothing trends, or why it can't", async ({ page }) => {
 	);
 	await page.reload();
 	await expect(
-		page.getByText("Trending needs the local AI model (System page)."),
+		page.getByText("Trending needs the local AI model."),
 	).toBeVisible();
+	await page.getByRole("link", { name: "System page" }).click();
+	await expect(page).toHaveURL("/system");
 });
 
 test("a trend's header fits a 360 px phone in every language", async ({

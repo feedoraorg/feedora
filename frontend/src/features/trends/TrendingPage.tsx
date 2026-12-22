@@ -5,6 +5,7 @@ import type { TrendRow } from "../../lib/apiTypes";
 import { plural, t } from "../../lib/i18n";
 import { useShortcut } from "../../lib/shortcuts";
 import { timeAgo } from "../../lib/time";
+import { LinkButton } from "../../ui/Button";
 import { Link } from "../../ui/Link";
 import list from "../list/ItemList.module.css";
 import type { PageHeader } from "../settings/SettingsPage";
@@ -33,9 +34,10 @@ export function TrendingPage({
 	const timeZone = useStatus().data?.time_zone ?? "UTC";
 	const { locale } = useLocale();
 	const now = Date.now();
+	const isNotReady = !trends.isError && trends.data?.ready === false;
 	const empty = trends.isError
 		? trends.error.message
-		: trends.data && !trends.data.ready
+		: isNotReady
 			? t("trending.notReady")
 			: trends.data?.trends.length === 0
 				? t("trending.empty")
@@ -55,7 +57,16 @@ export function TrendingPage({
 						))}
 					</ul>
 				)}
-				{empty && <p className={list.empty}>{empty}</p>}
+				{empty && (
+					<div className={list.empty}>
+						<p>{empty}</p>
+						{isNotReady && (
+							<LinkButton href={routeUrl({ view: "system" })}>
+								{t("trending.systemPage")}
+							</LinkButton>
+						)}
+					</div>
+				)}
 			</div>
 			{backToTop}
 		</section>
