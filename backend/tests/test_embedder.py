@@ -1,6 +1,7 @@
 """The embedder on a stub ONNX session and a tiny tokenizer: no model in CI."""
 
 import dataclasses
+import sys
 from types import SimpleNamespace
 
 import numpy as np
@@ -275,6 +276,25 @@ def test_load_runs_two_threads_without_the_memory_arena(tmp_path, monkeypatch):
     assert providers == ["CPUExecutionProvider"]
     assert trims == [0]
     assert embedder.tokens("w1", None) == ids("w1")
+
+
+def test_load_turns_off_onnxruntime_telemetry_before_its_import(tmp_path, monkeypatch):
+    # The library reads the variable as it starts, so a stand-in records it then.
+    (tmp_path / "onnxruntime.py").write_text(
+        "import os\n"
+        "telemetry_disabled = os.environ.get('ORT_DISABLE_TELEMETRY')\n"
+        "class SessionOptions: pass\n"
+        "def InferenceSession(*args, **kwargs): pass\n"
+    )
+    tiny_tokenizer().save(str(tmp_path / "tokenizer.json"))
+    monkeypatch.setenv("ORT_DISABLE_TELEMETRY", "0")
+    # setitem, then delitem: the real module is back after the test.
+    monkeypatch.setitem(sys.modules, "onnxruntime", None)
+    monkeypatch.delitem(sys.modules, "onnxruntime")
+    monkeypatch.syspath_prepend(tmp_path)
+    monkeypatch.setattr(Embedder, "__init__", lambda self, *args: None)
+    Embedder.load(tmp_path, SPEC)
+    assert sys.modules["onnxruntime"].telemetry_disabled == "1"
 
 
 def test_chunks_need_room_beside_the_special_tokens():

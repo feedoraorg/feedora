@@ -8,6 +8,7 @@ vectors. It runs on the embedding thread (`core/threads.py`).
 
 import ctypes
 import logging
+import os
 import platform
 from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
@@ -79,6 +80,9 @@ class Embedder:
 
     @classmethod
     def load(cls, folder: Path, spec: ModelSpec) -> Self:
+        # Its official builds send usage events to Microsoft unless this is set
+        # before the library starts.
+        os.environ["ORT_DISABLE_TELEMETRY"] = "1"
         import onnxruntime as ort
 
         options = ort.SessionOptions()
