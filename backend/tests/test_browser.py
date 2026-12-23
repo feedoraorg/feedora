@@ -346,7 +346,7 @@ def test_an_answer_that_is_not_webdriver_raises():
 
 
 def test_browser_url_defaults_to_the_compose_service():
-    assert load_config(PUBLIC_URL).browser_url == "http://browser:4444"
+    assert load_config(PUBLIC_URL).browser_url == "http://feedora-browser:4444"
 
 
 def test_browser_url_can_be_changed():

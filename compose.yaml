@@ -11,7 +11,7 @@ services:
   # The signed-in browser, for sites that show their pages only to signed-in
   # readers (such as Reddit or X). Uncomment this service and the
   # `browser-data` volume below, then sign in from Settings > Signed-in browser.
-  # browser:
+  # feedora-browser:
   #   image: ghcr.io/feedoraorg/feedora-browser:latest
   #   container_name: feedora-browser
   #   restart: unless-stopped

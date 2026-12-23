@@ -33,7 +33,7 @@ webdriver() {
 	local method=$1 path=$2 body=${3:-} answer
 	if ! answer=$(docker run --rm --network "$network" "$curl_image" --fail-with-body --silent --show-error \
 		--max-time 60 --request "$method" --header 'Content-Type: application/json' \
-		${body:+--data "$body"} "http://browser:4444$path"); then
+		${body:+--data "$body"} "http://feedora-browser:4444$path"); then
 		echo "$method $path answered: $answer" >&2
 		if [[ $path != /status ]]; then
 			docker logs browser >&2
@@ -56,7 +56,7 @@ webdriver() {
 
 for mode in default seccomp; do
 	echo "== $mode seccomp profile"
-	options=(--detach --name browser --network "$network" --shm-size 2g --publish 127.0.0.1::5900)
+	options=(--detach --name browser --network "$network" --network-alias feedora-browser --shm-size 2g --publish 127.0.0.1::5900)
 	if [[ $mode == seccomp ]]; then
 		options+=(--security-opt seccomp=chromium.json)
 	fi
@@ -182,10 +182,17 @@ for mode in default seccomp; do
 		exit 1
 	fi
 
+	# The service's name until 0.8: chromedriver refuses a name it isn't given.
+	if ! docker run --rm --network "$network" "$curl_image" --fail --silent --max-time 10 \
+		http://browser:4444/status >/dev/null; then
+		echo "chromedriver refused the service's former name" >&2
+		exit 1
+	fi
+
 	# A page in Chromium sends its own Origin: chromedriver must refuse it, so
 	# no page can drive the browser from inside the container.
 	if docker run --rm --network "$network" "$curl_image" --fail --silent --max-time 10 \
-		--header 'Origin: https://example.com' http://browser:4444/status >/dev/null; then
+		--header 'Origin: https://example.com' http://feedora-browser:4444/status >/dev/null; then
 		echo "chromedriver answered a request with a page's Origin" >&2
 		exit 1
 	fi

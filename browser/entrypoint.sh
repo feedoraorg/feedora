@@ -41,9 +41,10 @@ x11vnc=$!
 
 # Answers only on the compose network (compose.yaml publishes no port), and
 # only to requests without a page's Origin or with the service's own: a page
-# Chromium opens can't drive chromedriver from inside the container.
+# Chromium opens can't drive chromedriver from inside the container. The name
+# asked for must be one of these too: `browser` was the service's until 0.8.
 chromedriver --port=4444 --allowed-ips= \
-	--allowed-origins="${FEEDORA_BROWSER_ORIGINS:-http://browser:4444}" &
+	--allowed-origins="${FEEDORA_BROWSER_ORIGINS:-http://feedora-browser:4444,http://browser:4444}" &
 chromedriver=$!
 
 trap 'kill "$xvfb" "$x11vnc" "$chromedriver" 2>/dev/null; exit 0' TERM INT

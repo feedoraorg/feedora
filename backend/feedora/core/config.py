@@ -20,7 +20,7 @@ NO_FALLBACK = "off"
 # The shortest FEEDORA_SECRET_KEY, or content of /data/secret.key.
 SECRET_MIN_LENGTH = 32
 # The signed-in browser's WebDriver address, as compose.yaml names its service.
-DEFAULT_BROWSER_URL = "http://browser:4444"
+DEFAULT_BROWSER_URL = "http://feedora-browser:4444"
 
 
 class ConfigError(Exception):
