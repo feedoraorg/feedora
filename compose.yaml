@@ -9,8 +9,8 @@ services:
       - data:/data
 
   # The signed-in browser, for sites that show their pages only to signed-in
-  # readers (such as Reddit or X). Uncomment this service and the `browser`
-  # volume below, then sign in from Settings > Signed-in browser.
+  # readers (such as Reddit or X). Uncomment this service and the
+  # `browser-data` volume below, then sign in from Settings > Signed-in browser.
   # browser:
   #   image: ghcr.io/feedoraorg/feedora-browser:latest
   #   container_name: feedora-browser
@@ -18,11 +18,11 @@ services:
   #   shm_size: 2g   # shared memory for Chromium
   #   mem_limit: 3g  # maximum memory
   #   volumes:
-  #     - browser:/profile
+  #     - browser-data:/profile
   #   # Keeps Chromium's sandbox; needs chromium.json beside this file.
   #   # security_opt:
   #   #   - seccomp=./chromium.json
 
 volumes:
   data:
-  # browser:
+  # browser-data:
