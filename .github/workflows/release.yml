@@ -1,34 +1,32 @@
 name: Release
 
+# Checks a version's tag, publishes both images with it, then the GitHub release
+# and the demo. The images are built by image.yml and browser.yml.
 on:
   push:
     tags: ["v*"]
   # ci.yml's release-tag job starts it on the tag it made, since a tag made with
   # the workflow's own token starts no workflow.
   workflow_dispatch:
-  # A change to the build is checked for both platforms, without pushing.
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
-    paths: [Dockerfile, .dockerignore, compose.yaml, .github/workflows/release.yml, .github/check-image.sh]
 
 concurrency:
   group: release-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
 
 jobs:
-  image:
-    if: ${{ !github.event.pull_request.draft }}
+  # The tag is a version on main that passed ci. Its image tags: 0.9.0, 0.9 and
+  # latest, or fewer.
+  tag:
     runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
-    timeout-minutes: 30
+    timeout-minutes: 5
     outputs:
       tags: ${{ steps.tags.outputs.tags }}
     permissions:
       contents: read
       checks: read
-      packages: write
     steps:
       - uses: actions/checkout@v7
         with:
@@ -36,11 +34,9 @@ jobs:
           fetch-depth: 0
       - name: Image tags
         id: tags
-        if: ${{ github.event_name != 'pull_request' }}
         env:
           TAG: ${{ github.ref_name }}
           GH_TOKEN: ${{ github.token }}
-          IMAGE: ghcr.io/feedoraorg/feedora
         run: |
           if [[ ! $TAG =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(alpha|beta|rc)\.(0|[1-9][0-9]*))?$ ]]; then
             echo "::error::$TAG is not a vX.Y.Z or vX.Y.Z-alpha.N, -beta.N or -rc.N tag"
@@ -64,101 +60,41 @@ jobs:
             echo "::error::backend/pyproject.toml has version $project, not $version"
             exit 1
           fi
-          tags=$IMAGE:$version
+          tags=$version
           # A pre-release such as v0.1.0-rc.1 gets only its own tag.
           if [[ -z $prerelease ]]; then
-            tags+=,$IMAGE:$minor
+            tags+=,$minor
             newest=$(git tag --list 'v*' --sort=-version:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1)
             if [[ $newest == "$TAG" ]]; then
-              tags+=,$IMAGE:latest
+              tags+=,latest
             fi
           fi
           echo "Tags: $tags"
           echo "tags=$tags" >> "$GITHUB_OUTPUT"
-      - uses: docker/setup-qemu-action@v4
-      - uses: docker/setup-buildx-action@v4
-      # The image is started and checked before anything is pushed, since CI
-      # skips this when the repository variable IMAGE is 0. The amd64 build is
-      # reused below. On a PR CI's checks job builds and checks it already.
-      - if: ${{ github.event_name != 'pull_request' || vars.IMAGE == '0' }}
-        uses: docker/build-push-action@v7
-        with:
-          context: .
-          load: true
-          # The name compose.yaml runs; never pushed from here.
-          tags: ghcr.io/feedoraorg/feedora:latest
-          cache-from: type=gha
-      - name: The image has SQLite 3.43 or later and the tz database, and starts healthy with compose.yaml
-        if: ${{ github.event_name != 'pull_request' || vars.IMAGE == '0' }}
-        run: .github/check-image.sh
-      - if: ${{ github.event_name != 'pull_request' }}
-        uses: docker/login-action@v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/build-push-action@v7
-        with:
-          context: .
-          # On a PR, only what CI's checks job doesn't build.
-          platforms: ${{ (github.event_name == 'pull_request' && vars.IMAGE != '0') && 'linux/arm64' || 'linux/amd64,linux/arm64' }}
-          push: ${{ github.event_name != 'pull_request' }}
-          tags: ${{ steps.tags.outputs.tags }}
-          labels: org.opencontainers.image.revision=${{ github.sha }}
-          # CI's amd64 cache from main. Nothing is written: a cache saved on a tag
-          # can't be read by the next one.
-          cache-from: type=gha
 
-  # The signed-in browser's image, with the same tags, once the tag passed the
-  # checks above. Its daily rebuild is in browser.yml.
-  browser:
-    needs: [image]
-    if: ${{ github.event_name != 'pull_request' }}
-    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
-    timeout-minutes: 40
+  image:
+    needs: [tag]
     permissions:
       contents: read
       packages: write
-    steps:
-      - uses: actions/checkout@v7
-      - uses: docker/setup-qemu-action@v4
-      - uses: docker/setup-buildx-action@v4
-      - uses: docker/build-push-action@v7
-        with:
-          context: browser
-          load: true
-          tags: ghcr.io/feedoraorg/feedora-browser:check
-      - name: A WebDriver session reads a page, with and without the sandbox
-        id: check
-        shell: bash
-        env:
-          TAGS: ${{ needs.image.outputs.tags }}
-        run: |
-          .github/check-browser.sh ghcr.io/feedoraorg/feedora-browser:check
-          echo "chromium=$(docker run --rm --entrypoint cat ghcr.io/feedoraorg/feedora-browser:check /etc/chromium-version)" >> "$GITHUB_OUTPUT"
-          echo "files=$(git rev-parse HEAD:browser)" >> "$GITHUB_OUTPUT"
-          echo "tags=${TAGS//ghcr.io\/feedoraorg\/feedora:/ghcr.io\/feedoraorg\/feedora-browser:}" >> "$GITHUB_OUTPUT"
-      - uses: docker/login-action@v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/build-push-action@v7
-        with:
-          context: browser
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ steps.check.outputs.tags }}
-          labels: |
-            dev.feedora.chromium=${{ steps.check.outputs.chromium }}
-            dev.feedora.browser-files=${{ steps.check.outputs.files }}
-            org.opencontainers.image.revision=${{ github.sha }}
+    uses: ./.github/workflows/image.yml
+    with:
+      tags: ${{ needs.tag.outputs.tags }}
+
+  # The signed-in browser's image, with the same tags.
+  browser:
+    needs: [tag, image]
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/browser.yml
+    with:
+      tags: ${{ needs.tag.outputs.tags }}
 
   # The GitHub release, once both images are out: its notes are the version's
   # CHANGELOG.md section. One made already, by hand, is left as it is.
   github-release:
     needs: [image, browser]
-    if: ${{ github.event_name != 'pull_request' }}
     runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions:
@@ -196,7 +132,6 @@ jobs:
   # release that already exists.
   demo:
     needs: [image]
-    if: ${{ github.event_name != 'pull_request' }}
     permissions:
       contents: read
       packages: read

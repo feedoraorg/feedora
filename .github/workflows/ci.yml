@@ -1,5 +1,7 @@
 name: CI
 
+# The tests, and nothing else but a release's tag. The images are built in
+# image.yml, which publishes edge once a run here passed on main, and browser.yml.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -56,10 +58,8 @@ jobs:
             echo "passed=true" >> "$GITHUB_OUTPUT"
           fi
 
-  # Backend and frontend checks in one job, then the timing checks and the
-  # Docker image: a job is billed by the started minute, and this one would
-  # otherwise end minutes before e2e. The fast checks come first. The time
-  # limits are about twice the slowest run.
+  # Backend and frontend checks in one job, then the timing checks. The fast
+  # checks come first. The time limits are about twice the slowest run.
   checks:
     needs: [tested]
     if: ${{ !cancelled() && !github.event.pull_request.draft && needs.tested.outputs.passed != 'true' }}
@@ -108,9 +108,9 @@ jobs:
         working-directory: backend
       - run: uv run pytest -m timing
         working-directory: backend
-      # The checks that time the app (playwright.config.ts), one at a time and
-      # before the Docker build, so that nothing competes for the CPU. They
-      # build the frontend and start the backend serving it.
+      # The checks that time the app (playwright.config.ts), one at a time,
+      # so that nothing competes for the CPU. They build the frontend and start
+      # the backend serving it.
       - run: npx playwright install --with-deps chromium
         working-directory: frontend
       - run: >-
@@ -126,24 +126,6 @@ jobs:
           name: timing-test-results
           path: frontend/test-results/
           retention-days: 7
-      # The image, unless the repository variable IMAGE is 0. amd64 only, the
-      # runner's platform; release images are built for arm64 too.
-      - if: ${{ vars.IMAGE != '0' }}
-        uses: docker/setup-buildx-action@v4
-      - if: ${{ vars.IMAGE != '0' }}
-        uses: docker/build-push-action@v7
-        with:
-          context: .
-          load: true
-          # The name compose.yaml runs.
-          tags: ghcr.io/feedoraorg/feedora:latest
-          cache-from: type=gha
-          # An outage of GitHub's cache service fails only the cache upload,
-          # not the build it would have sped up.
-          cache-to: type=gha,mode=max,ignore-error=true
-      - name: The image has SQLite 3.43 or later and the tz database, and starts healthy with compose.yaml
-        if: ${{ vars.IMAGE != '0' }}
-        run: .github/check-image.sh
 
   # One job per device, side by side: each is about half of the tests.
   e2e:
@@ -171,9 +153,6 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: uv sync --locked
-        working-directory: backend
-      - name: Changelog notes are well formed (changes/README.md)
-        run: uv run python ../.github/changelog.py check
         working-directory: backend
       - run: npm ci
       - run: npx playwright install --with-deps chromium
@@ -239,46 +218,3 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: python3 .github/release-tag.py
-
-  # Only after ci passes. Runs on main never overlap and a newer one cancels
-  # the one before it, so edge ends at the newest main that passed. The
-  # repository variable IMAGE set to 0 turns it off.
-  edge:
-    # needs.ci.result, since a skipped job further up would otherwise skip this one.
-    if: >-
-      ${{ !cancelled() && needs.ci.result == 'success' && vars.IMAGE != '0'
-      && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-    needs: [ci]
-    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
-    timeout-minutes: 15
-    permissions:
-      contents: read
-      packages: write
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          # The tags and every commit, for the version.
-          fetch-depth: 0
-      - name: Edge version
-        id: version
-        run: |
-          version=$(.github/edge-version.sh)
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-      - uses: docker/setup-buildx-action@v4
-      - uses: docker/login-action@v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      # The checks job's build plus the version, so its cache leaves only the
-      # frontend build and the app's install to run again. When the checks job
-      # didn't run, this build keeps main's cache current.
-      - uses: docker/build-push-action@v7
-        with:
-          context: .
-          push: true
-          build-args: FEEDORA_VERSION=${{ steps.version.outputs.version }}
-          tags: ghcr.io/feedoraorg/feedora:edge,ghcr.io/feedoraorg/feedora:${{ steps.version.outputs.version }}
-          labels: org.opencontainers.image.revision=${{ github.sha }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max,ignore-error=true

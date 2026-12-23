@@ -5,8 +5,8 @@ name: Browser image
 # changes it, two channels are rebuilt and published when Debian ships a newer
 # Chromium or their browser/ differs from their published image's: stable (the
 # newest release tag's browser/, as latest, X.Y, X.Y.Z and X.Y.Z-YYYYMMDD) and
-# edge (main's, as edge and X.Y.Z-edge.N). Release tags publish it from
-# release.yml, after their checks.
+# edge (main's, as edge and X.Y.Z-edge.N). A release, for which release.yml
+# calls it with the release's tags, is always built and published.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -17,6 +17,12 @@ on:
   schedule:
     - cron: "17 5 * * *"
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      tags:
+        description: "The release's image tags, comma-separated, such as 0.9.0,0.9,latest"
+        type: string
+        required: true
 
 concurrency:
   group: browser-${{ github.ref }}
@@ -56,9 +62,9 @@ jobs:
           platforms: linux/amd64,linux/arm64
 
   # Publishes a channel when Debian's Chromium or its browser/ folder differs
-  # from its published image's. latest is never built from main.
+  # from its published image's, or a release. latest is never built from main.
   publish:
-    if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+    if: ${{ inputs.tags || (github.event_name != 'pull_request' && github.ref == 'refs/heads/main') }}
     runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 40
     permissions:
@@ -68,7 +74,7 @@ jobs:
       # One channel's failure doesn't hold back the other's Chromium.
       fail-fast: false
       matrix:
-        channel: [stable, edge]
+        channel: ${{ fromJSON(inputs.tags && '["release"]' || '["stable", "edge"]') }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -84,8 +90,11 @@ jobs:
         id: channel
         env:
           CHANNEL: ${{ matrix.channel }}
+          TAGS: ${{ inputs.tags }}
         run: |
-          if [[ $CHANNEL == stable ]]; then
+          if [[ $CHANNEL == release ]]; then
+            echo "tags=$IMAGE:${TAGS//,/,$IMAGE:}" >> "$GITHUB_OUTPUT"
+          elif [[ $CHANNEL == stable ]]; then
             # The newest release whose Feedora image was published: a tag
             # that release.yml refused, or hasn't finished, is no release.
             release=
@@ -128,7 +137,9 @@ jobs:
             echo "::error::No Chromium version found in Debian"
             exit 1
           fi
-          if ! inspected=$(docker buildx imagetools inspect "$PUBLISHED" --format '{{ json .Image }}' 2>&1); then
+          # A release has no published image yet: it is always built.
+          inspected=null
+          if [[ -n $PUBLISHED ]] && ! inspected=$(docker buildx imagetools inspect "$PUBLISHED" --format '{{ json .Image }}' 2>&1); then
             if ! grep --quiet --ignore-case 'not found' <<<"$inspected"; then
               echo "::error::Couldn't read the published image: $inspected"
               exit 1

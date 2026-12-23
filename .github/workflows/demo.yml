@@ -35,22 +35,15 @@ jobs:
       contents: read
       packages: read
     env:
-      DEMO_DATA_TOKEN: ${{ secrets.DEMO_DATA_TOKEN }}
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CONTAINER: feedora-demo-${{ github.run_id }}
     steps:
-      - if: ${{ env.DEMO_DATA_TOKEN == '' }}
-        run: echo "::notice::No DEMO_DATA_TOKEN secret, so no demo for this release"
-      - if: ${{ env.DEMO_DATA_TOKEN != '' }}
-        uses: actions/checkout@v7
-      - if: ${{ env.DEMO_DATA_TOKEN != '' }}
-        uses: actions/setup-node@v7
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - name: The demo database, its dates moved to today, and the invented sites
-        if: ${{ env.DEMO_DATA_TOKEN != '' }}
         env:
           GH_TOKEN: ${{ secrets.DEMO_DATA_TOKEN }}
         run: |
@@ -58,14 +51,12 @@ jobs:
           tar -xzf "$RUNNER_TEMP/demo-data.tar.gz" -C "$RUNNER_TEMP"
           tar -xzf "$RUNNER_TEMP/demo-sites.tar.gz" -C "$RUNNER_TEMP"
           node frontend/scripts/demo-dates.ts "$RUNNER_TEMP/data/feedora.db"
-      - if: ${{ env.DEMO_DATA_TOKEN != '' }}
-        uses: docker/login-action@v4
+      - uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: The release's image, on the demo database
-        if: ${{ env.DEMO_DATA_TOKEN != '' }}
         env:
           TAG: ${{ inputs.tag }}
         run: |
@@ -81,7 +72,6 @@ jobs:
           docker logs "$CONTAINER"
           exit 1
       - name: Record the demo
-        if: ${{ env.DEMO_DATA_TOKEN != '' }}
         working-directory: frontend
         env:
           FEEDORA_DEMO_USER: reader
@@ -94,8 +84,7 @@ jobs:
           node scripts/demo-record.ts http://127.0.0.1:18080 dist-demo "$RUNNER_TEMP/sites"
           # The headers and security.txt Pages serves with it.
           cp -r demo-static/. dist-demo/
-      - if: ${{ env.DEMO_DATA_TOKEN != '' }}
-        uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@v7
         with:
           name: demo
           path: frontend/dist-demo/
@@ -103,7 +92,6 @@ jobs:
       # Pages serves it over HTTPS, which the reader needs: it asks for every
       # media address over https.
       - name: Publish the demo
-        if: ${{ env.DEMO_DATA_TOKEN != '' && env.CLOUDFLARE_API_TOKEN != '' }}
         uses: cloudflare/wrangler-action@v4.1.3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
