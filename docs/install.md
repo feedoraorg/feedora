@@ -5,7 +5,7 @@ weight: 1
 
 # Install
 
-Feedora runs as one Docker container with Docker Compose, on Docker Engine 25 or later. Save this as `compose.yaml` (it is also in the repository):
+Feedora runs as one Docker container with Docker Compose, on Docker Engine 20.10.10 or later. Save this as `compose.yaml` (it is also in the repository):
 
 ```yaml
 services:
