@@ -14,7 +14,7 @@ These optional environment variables configure the deployment; add the ones you 
 | `TZ` | unset: the Time zone setting | The IANA time zone for schedules and dates, such as `Europe/Paris`. Optional: Feedora takes your browser's when you create the account, and Settings > Appearance & language changes it; `TZ` overrides that setting. The signed-in browser runs in the same zone |
 | `FEEDORA_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR` or `CRITICAL` |
 | `FEEDORA_FALLBACK_USER_AGENT` | a current Chrome on Windows | The browser User-Agent used for the sites that refuse feed readers; `none` to never use one |
-| `FEEDORA_EMBEDDING_MODEL` | unset: the built-in model | A folder holding another embedding model: `model.onnx`, `tokenizer.json` and a `feedora-model.toml` with the keys of the built-in one's |
+| `FEEDORA_EMBEDDING_MODEL` | unset: the built-in model | A folder holding another embedding model: `model.onnx`, `tokenizer.json` and a `feedora-model.toml` ([Use another model](embedding-model.md#use-another-model)) |
 | `FEEDORA_BROWSER_URL` | `http://feedora-browser:4444` | The WebDriver address of the signed-in browser ([Signed-in browser](signed-in-browser.md)) |
 | `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY` | unset | An outbound proxy for all of Feedora's requests, an `http://` or `https://` address. SOCKS proxies aren't supported |
 

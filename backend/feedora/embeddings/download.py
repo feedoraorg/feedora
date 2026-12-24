@@ -68,6 +68,10 @@ def license_notice() -> str:
     return files(__package__).joinpath("default-model-notice.txt").read_text()
 
 
+def built_in_folder(config: Config) -> Path:
+    return config.data_dir / "models" / FOLDER
+
+
 async def model_folder(config: Config, fetcher: Fetcher) -> Path:
     """The folder of the model to load: FEEDORA_EMBEDDING_MODEL's, or the
     built-in one's, downloaded first if it isn't whole yet. The built-in folder
@@ -75,7 +79,7 @@ async def model_folder(config: Config, fetcher: Fetcher) -> Path:
     FetchError, or OSError for the disk, when a download fails."""
     if config.embedding_model is not None:
         return config.embedding_model
-    folder = config.data_dir / "models" / FOLDER
+    folder = built_in_folder(config)
     for file in FILES:
         path = folder / file.name
         # A file of another size is not the pinned one (a disk that failed).

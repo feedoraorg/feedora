@@ -89,7 +89,7 @@ def current_fingerprint(config: Config) -> str | None:
     if config.embedding_model is not None:
         files = _folder_files(config.embedding_model)
         return fingerprint(_hashes(files), model_spec(config))
-    folder = config.data_dir / "models" / download.FOLDER
+    folder = download.built_in_folder(config)
     files = {file.name: folder / file.name for file in download.FILES}
     if not all(path.is_file() for path in files.values()):
         return None

@@ -6,7 +6,7 @@ instead: `model.onnx`, `tokenizer.json` and a `feedora-model.toml` with the same
 """
 
 import tomllib
-from dataclasses import dataclass, fields
+from dataclasses import asdict, dataclass, fields
 from functools import cache
 from pathlib import Path
 from typing import Literal, get_args
@@ -55,7 +55,9 @@ class ModelSpec:
     thresholds: Thresholds
 
 
-def read_spec(path: Path) -> ModelSpec:
+def read_spec(path: Path, *, measured: bool = True) -> ModelSpec:
+    """The parameters in the file; not `measured`, its thresholds may be missing
+    and aren't read: the built-in model's stand in."""
     try:
         with path.open("rb") as f:
             values = tomllib.load(f)
@@ -63,6 +65,8 @@ def read_spec(path: Path) -> ModelSpec:
         raise ModelError(f"{path}: can't be read: {e.strerror}") from e
     except tomllib.TOMLDecodeError as e:
         raise ModelError(f"{path}: not valid TOML: {e}") from e
+    if not measured:
+        values["thresholds"] = asdict(default_spec().thresholds)
     return parse_spec(values, path.name)
 
 
@@ -118,11 +122,12 @@ def default_spec() -> ModelSpec:
     return read_spec(DEFAULT_MODEL_TOML)
 
 
-def check_folder(folder: Path) -> ModelSpec:
-    """The parameters of the model in `folder`, once its files are all there."""
+def check_folder(folder: Path, *, measured: bool = True) -> ModelSpec:
+    """The parameters of the model in `folder` (`read_spec`), once its files are
+    all there."""
     if not folder.is_dir():
         raise ModelError(f"{folder} is not a folder")
     for name in (MODEL_FILE, TOKENIZER_FILE):
         if not (folder / name).is_file():
             raise ModelError(f"{folder} has no {name}")
-    return read_spec(folder / MODEL_TOML)
+    return read_spec(folder / MODEL_TOML, measured=measured)

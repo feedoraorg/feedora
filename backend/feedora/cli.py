@@ -15,6 +15,7 @@ from feedora.auth.password_reset import reset_password
 from feedora.core.config import Config, ConfigError, load_config
 from feedora.core.logging import setup_logging
 from feedora.embeddings.state import reset_embeddings
+from feedora.embeddings.thresholds import print_model_thresholds
 from feedora.ranking.quality import print_ranking_quality
 from feedora.sources import check_sites
 
@@ -42,6 +43,14 @@ def main(argv: list[str] | None = None) -> int:
         "reset-embeddings",
         help="delete every article vector, to embed them again with the current"
         " model after a restart",
+    )
+    thresholds = commands.add_parser(
+        "model-thresholds",
+        help="print the similarity thresholds for another embedding model, from"
+        " how the current one compares the stored articles",
+    )
+    thresholds.add_argument(
+        "folder", type=Path, metavar="FOLDER", help="the other model's folder"
     )
     commands.add_parser(
         "ranking-quality",
@@ -81,6 +90,8 @@ def main(argv: list[str] | None = None) -> int:
         return reset_password(config)
     if args.command == "reset-embeddings":
         return reset_embeddings(config)
+    if args.command == "model-thresholds":
+        return print_model_thresholds(config, args.folder)
     if args.command == "ranking-quality":
         return print_ranking_quality(config, datetime.now(UTC))
     setup_logging(config.log_level)

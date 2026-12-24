@@ -1,14 +1,19 @@
 """The user documentation in docs/, which the website builds into its pages."""
 
 import re
+import tomllib
 from pathlib import Path
 
 import pytest
+
+from feedora.embeddings.model import parse_spec
 
 DOCS = Path(__file__).resolve().parents[2] / "docs"
 PAGES = sorted(DOCS.glob("*.md"))
 FRONT_MATTER = re.compile(r"\A---\n(.*?)\n---\n\n# ([^\n]+)\n", re.DOTALL)
 LINK = re.compile(r"\]\(([^)\s]+)\)")
+
+TOML = re.compile(r"^```toml\n(.*?)^```", re.DOTALL | re.MULTILINE)
 
 
 def _front_matter(page: Path) -> tuple[dict[str, str], str]:
@@ -47,3 +52,9 @@ def test_links_to_other_pages_are_relative_and_exist(page: Path):
         name = target.split("#")[0]
         assert re.fullmatch(r"[\w-]+\.md", name), f"{page.name} links to {target}"
         assert (DOCS / name).exists(), f"{page.name} links to a missing {name}"
+
+
+def test_the_settings_of_other_embedding_models_are_whole():
+    files = TOML.findall((DOCS / "embedding-model.md").read_text())
+    names = [parse_spec(tomllib.loads(file), "docs").name for file in files]
+    assert names == ["EmbeddingGemma 300M (int8)", "Qwen3 Embedding 0.6B (int8)"]
