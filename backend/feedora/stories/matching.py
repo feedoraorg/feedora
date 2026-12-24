@@ -21,15 +21,6 @@ import numpy as np
 from feedora.core.db import db_time
 from feedora.embeddings.vectors import Vectors
 
-# Set from the maintainer's own stories, where articles about different things
-# of one niche reach 0.88 to 0.91, and from a general-news test, where
-# different stories often reach 0.92. Real duplicates mostly score 0.93 and
-# more.
-STORY_THRESHOLD = 0.93
-# What the article must reach against every member of the story it joins. At
-# 0.91 a general-news test's largest story fell from 26 articles to 9, and 254
-# of its 262 grouped articles stayed grouped.
-STORY_FLOOR = 0.91
 WINDOW = timedelta(days=3)
 # The earliest date a window can start from: some feeds date an article 0001-01-01.
 _EARLIEST = datetime.min.replace(tzinfo=UTC) + WINDOW
@@ -78,7 +69,7 @@ def join_story(db: sqlite3.Connection, vectors: Vectors, item_id: int) -> None:
             cosines = vectors.matrix[rows] @ vector
             tried = set()
             for n in np.argsort(-cosines):
-                if not cosines[n] >= STORY_THRESHOLD:
+                if not cosines[n] >= vectors.thresholds.same_story:
                     break
                 story = clusters[int(ids[rows[n]])]
                 if story not in tried:
@@ -92,7 +83,7 @@ def join_story(db: sqlite3.Connection, vectors: Vectors, item_id: int) -> None:
 def _close_to_every_member(
     db: sqlite3.Connection, vectors: Vectors, vector: np.ndarray, story: int
 ) -> bool:
-    """Whether the vector reaches STORY_FLOOR against every visible member
+    """Whether the vector reaches the story floor against every visible member
     of the story with a finite vector."""
     members = np.array(
         [
@@ -106,7 +97,8 @@ def _close_to_every_member(
     )
     _, matrix = vectors.rows(members)
     cosines = matrix @ vector
-    return bool((cosines[np.isfinite(cosines)] >= STORY_FLOOR).all())
+    floor = vectors.thresholds.story_floor
+    return bool((cosines[np.isfinite(cosines)] >= floor).all())
 
 
 def leave_story(db: sqlite3.Connection, item_id: int) -> None:

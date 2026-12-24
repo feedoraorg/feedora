@@ -55,14 +55,17 @@ class TrendsLoop:
             ids = detect.baseline_ids(db, now)
         center = vectors.center.astype(np.float64)
         window, rows = _representatives(window, vectors)
-        found = await on_embedding_thread(detect.candidates, window, rows, center)
+        cosine = vectors.thresholds.theme
+        found = await on_embedding_thread(
+            detect.candidates, window, rows, center, cosine
+        )
         centroids = np.array([c.centroid for c in found] or np.zeros((0, len(center))))
         counts = np.zeros(len(found), dtype=np.int64)
         baseline = np.array(ids if found else [], dtype=np.int64)
         for start in range(0, len(baseline), detect.CHUNK):
             _, chunk = vectors.rows(baseline[start : start + detect.CHUNK])
             counts += await on_embedding_thread(
-                detect.baseline_counts, chunk, centroids, center
+                detect.baseline_counts, chunk, centroids, center, cosine
             )
         trends = detect.keep(window, found, counts.tolist())
         with transaction(db):

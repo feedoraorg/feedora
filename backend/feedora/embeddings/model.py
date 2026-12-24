@@ -1,12 +1,13 @@
 """Which embedding model runs, and its parameters.
 
-The built-in model's parameters are in `default-model.toml`. FEEDORA_EMBEDDING_MODEL
-can point to a folder of another model instead: `model.onnx`, `tokenizer.json` and
-a `feedora-model.toml` with the same keys.
+Everything specific to a model is in its parameters file: `default-model.toml` for
+the built-in one. FEEDORA_EMBEDDING_MODEL can point to a folder of another model
+instead: `model.onnx`, `tokenizer.json` and a `feedora-model.toml` with the same keys.
 """
 
 import tomllib
 from dataclasses import dataclass, fields
+from functools import cache
 from pathlib import Path
 from typing import Literal, get_args
 
@@ -15,7 +16,7 @@ MODEL_FILE = "model.onnx"
 TOKENIZER_FILE = "tokenizer.json"
 MODEL_TOML = "feedora-model.toml"
 
-type Pooling = Literal["cls", "mean"]
+type Pooling = Literal["cls", "last", "mean", "none"]
 
 
 class ModelError(Exception):
@@ -23,14 +24,33 @@ class ModelError(Exception):
 
 
 @dataclass(frozen=True)
+class Thresholds:
+    """The cosine each feature compares with, on the model's own scale
+    (`default-model.toml` says what each is for)."""
+
+    # Plain cosines.
+    same_story: float
+    story_floor: float
+    similar: float
+    # Cosines of vectors taken from the archive's center.
+    topic: float
+    close_topic: float
+    search: float
+    theme: float
+
+
+@dataclass(frozen=True)
 class ModelSpec:
     name: str
     dimension: int
+    output: str
     pooling: Pooling
     normalize: bool
     max_tokens: int
     chunk_tokens: int
-    prefix: str
+    article_prefix: str
+    search_prefix: str
+    thresholds: Thresholds
 
 
 def read_spec(path: Path) -> ModelSpec:
@@ -45,12 +65,8 @@ def read_spec(path: Path) -> ModelSpec:
 
 
 def parse_spec(values: dict[str, object], source: str) -> ModelSpec:
-    keys = {f.name for f in fields(ModelSpec)}
-    if missing := keys - values.keys():
-        raise ModelError(f"{source}: missing {', '.join(sorted(missing))}")
-    if unknown := values.keys() - keys:
-        raise ModelError(f"{source}: unknown {', '.join(sorted(unknown))}")
-    for key in ("name", "prefix"):
+    _check_keys(values, ModelSpec, source)
+    for key in ("name", "output", "article_prefix", "search_prefix"):
         if not isinstance(values[key], str):
             raise ModelError(f"{source}: {key} must be a string")
     if not isinstance(values["normalize"], bool):
@@ -63,12 +79,39 @@ def parse_spec(values: dict[str, object], source: str) -> ModelSpec:
     poolings = get_args(Pooling.__value__)
     if values["pooling"] not in poolings:
         raise ModelError(f"{source}: pooling must be one of {', '.join(poolings)}")
-    spec = ModelSpec(**values)  # ty: ignore[invalid-argument-type]
+    thresholds = _thresholds(values["thresholds"], f"{source} [thresholds]")
+    spec = ModelSpec(**(values | {"thresholds": thresholds}))  # ty: ignore[invalid-argument-type]
     if spec.max_tokens % spec.chunk_tokens:
         raise ModelError(f"{source}: max_tokens must be a multiple of chunk_tokens")
     return spec
 
 
+def _check_keys(
+    values: dict[str, object], of: type[ModelSpec | Thresholds], source: str
+) -> None:
+    keys = {f.name for f in fields(of)}
+    if missing := keys - values.keys():
+        raise ModelError(f"{source}: missing {', '.join(sorted(missing))}")
+    if unknown := values.keys() - keys:
+        raise ModelError(f"{source}: unknown {', '.join(sorted(unknown))}")
+
+
+def _thresholds(values: object, source: str) -> Thresholds:
+    if not isinstance(values, dict):
+        raise ModelError(f"{source}: must be a table")
+    _check_keys(values, Thresholds, source)
+    for key, value in values.items():
+        # A whole 0 or 1 is a number too, a boolean isn't; NaN fails the range.
+        if (
+            not isinstance(value, int | float)
+            or isinstance(value, bool)
+            or not -1 <= value <= 1
+        ):
+            raise ModelError(f"{source}: {key} must be a number from -1 to 1")
+    return Thresholds(**{key: float(value) for key, value in values.items()})
+
+
+@cache
 def default_spec() -> ModelSpec:
     return read_spec(DEFAULT_MODEL_TOML)
 

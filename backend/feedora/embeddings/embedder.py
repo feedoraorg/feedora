@@ -1,5 +1,8 @@
 """One generic ONNX embedder: an article's title and text to one vector.
 
+Everything specific to a model comes from its parameters (`model.py`) and from
+what its file declares.
+
 The text is cut at the model's max tokens and run through the model in chunks of
 its chunk tokens, one at a time: attention memory and time grow with the square
 of an input's length. The article's vector is the normalized mean of the chunk
@@ -23,23 +26,42 @@ log = logging.getLogger(__name__)
 
 # Two of the reference hardware's four cores, leaving two for everything else.
 INTRA_OP_THREADS = 2
-OUTPUT = "last_hidden_state"
+# The input types a model may declare, as ONNX Runtime names them.
+TYPES: dict[str, type[np.generic]] = {
+    "tensor(int64)": np.int64,
+    "tensor(int32)": np.int32,
+    "tensor(float)": np.float32,
+    "tensor(float16)": np.float16,
+}
+# The cache of a model made to write text, empty here: each chunk is whole.
+CACHE = "past_key_values."
+# The inputs a chunk's token ids give.
+FEEDS: dict[str, Callable[[np.ndarray], np.ndarray]] = {
+    "input_ids": lambda ids: ids,
+    "attention_mask": np.ones_like,
+    "token_type_ids": np.zeros_like,
+    "position_ids": lambda ids: np.arange(ids.shape[1])[None, :],
+}
 # Text past this many characters a token can't reach max tokens: no tokenizer
 # averages that many, so longer pages aren't tokenized only to be cut.
 MAX_CHARS_PER_TOKEN = 16
 
 
-class _Named(Protocol):
+class _Declared(Protocol):
     @property
     def name(self) -> str: ...
+    @property
+    def type(self) -> str: ...
+    @property
+    def shape(self) -> Sequence[int | str | None]: ...
 
 
 class Session(Protocol):
     """What the embedder uses of an `onnxruntime.InferenceSession`."""
 
-    def get_inputs(self) -> Sequence[_Named]: ...
+    def get_inputs(self) -> Sequence[_Declared]: ...
 
-    def get_outputs(self) -> Sequence[_Named]: ...
+    def get_outputs(self) -> Sequence[_Declared]: ...
 
     def run(
         self, output_names: list[str], input_feed: dict[str, np.ndarray]
@@ -63,20 +85,61 @@ class Embedder:
                 f"{len(self.head) + len(self.tail)} special tokens"
             )
         self.session = session
-        self.inputs = [i.name for i in session.get_inputs()]
-        if unknown := set(self.inputs) - {
-            "input_ids",
-            "attention_mask",
-            "token_type_ids",
-        }:
-            raise ModelError(f"unsupported model inputs: {', '.join(sorted(unknown))}")
-        output = next((o for o in session.get_outputs() if o.name == OUTPUT), None)
+        # The inputs each chunk fills, with their type, and those always empty.
+        self.inputs: dict[str, type[np.generic]] = {}
+        self.empty: dict[str, np.ndarray] = {}
+        self._read_inputs()
+        self._check_output()
+
+    def _read_inputs(self) -> None:
+        unsupported = []
+        for declared in self.session.get_inputs():
+            kind = TYPES.get(declared.type)
+            if kind is not None and declared.name in FEEDS:
+                self.inputs[declared.name] = kind
+            elif kind is not None and declared.name.startswith(CACHE):
+                # One text, no token before it: what isn't a fixed size is 0.
+                sizes = [d if isinstance(d, int) else 0 for d in declared.shape[1:]]
+                self.empty[declared.name] = np.zeros([1, *sizes], kind)
+            else:
+                unsupported.append(declared.name)
+        if unsupported:
+            raise ModelError(
+                f"unsupported model inputs: {', '.join(sorted(unsupported))}"
+            )
+
+    def _check_output(self) -> None:
+        outputs = {o.name: o for o in self.session.get_outputs()}
+        output = outputs.get(self.spec.output)
         if output is None:
-            raise ModelError(f"the model has no {OUTPUT} output")
-        # Checked here when the model declares its size, else at the first chunk.
-        size = getattr(output, "shape", [None])[-1]
-        if isinstance(size, int) and size != spec.dimension:
-            raise _wrong_size(size, spec.dimension)
+            # A text-writing model also returns its cache, one output a layer.
+            names = [name for name in outputs if not name.startswith("present")]
+            raise ModelError(
+                f"the model has no {self.spec.output} output, only {', '.join(names)}"
+            )
+        # Checked here when the model declares them, else at the first chunk.
+        if output.shape:
+            self._check_axes(len(output.shape))
+            size = output.shape[-1]
+            if isinstance(size, int):
+                self._check_size(size)
+
+    def _check_axes(self, axes: int) -> None:
+        if axes != (2 if self.spec.pooling == "none" else 3):
+            gives = {2: "one vector per text", 3: "one vector per token"}.get(
+                axes, f"{axes} axes"
+            )
+            raise ModelError(
+                f"the {self.spec.output} output gives {gives}, which doesn't fit"
+                f' pooling "{self.spec.pooling}"'
+            )
+
+    def _check_size(self, size: int) -> None:
+        if size != self.spec.dimension:
+            raise ModelError(
+                f"the model gives {size} dimensions, its parameters say"
+                f" {self.spec.dimension}"
+            )
 
     @classmethod
     def load(cls, folder: Path, spec: ModelSpec) -> Self:
@@ -112,8 +175,19 @@ class Embedder:
         )
 
     def embed(self, title: str, text: str | None) -> np.ndarray:
-        """The L2-normalized float32 vector of one article."""
-        ids = self.tokens(title, text)
+        """The L2-normalized float32 vector of one article, or of a topic's
+        definition, which is averaged with article vectors."""
+        content = f"{title}\n\n{text}" if text else title
+        return self._vector(self.spec.article_prefix, content)
+
+    def embed_query(self, text: str) -> np.ndarray:
+        """The L2-normalized float32 vector of a search query."""
+        vector = self._vector(self.spec.search_prefix, text)
+        release_memory()
+        return vector
+
+    def _vector(self, prefix: str, content: str) -> np.ndarray:
+        ids = self.tokens(prefix, content)
         chunks = [
             self._chunk_vector(ids[start : start + self.body_tokens])
             # An empty input is one chunk of special tokens.
@@ -121,30 +195,29 @@ class Embedder:
         ]
         return _normalized(np.mean(chunks, axis=0)).astype(np.float32)
 
-    def tokens(self, title: str, text: str | None) -> list[int]:
+    def tokens(self, prefix: str, content: str) -> list[int]:
         """The input's tokens that count, without special tokens."""
-        content = f"{title}\n\n{text}" if text else title
         content = content[: self.spec.max_tokens * MAX_CHARS_PER_TOKEN]
-        ids = self.tokenizer.encode(
-            self.spec.prefix + content, add_special_tokens=False
-        ).ids
+        ids = self.tokenizer.encode(prefix + content, add_special_tokens=False).ids
         chunks = self.spec.max_tokens // self.spec.chunk_tokens
         return ids[: chunks * self.body_tokens]
 
     def _chunk_vector(self, body: list[int]) -> np.ndarray:
         ids = np.array([[*self.head, *body, *self.tail]], dtype=np.int64)
-        given = {
-            "input_ids": ids,
-            "attention_mask": np.ones_like(ids),
-            "token_type_ids": np.zeros_like(ids),
-        }
-        (hidden,) = self.session.run(
-            [OUTPUT], {name: given[name] for name in self.inputs}
-        )
-        tokens = hidden[0]
-        vector = tokens[0] if self.spec.pooling == "cls" else tokens.mean(axis=0)
-        if vector.shape != (self.spec.dimension,):
-            raise _wrong_size(vector.shape[0], self.spec.dimension)
+        given = {name: FEEDS[name](ids).astype(t) for name, t in self.inputs.items()}
+        (output,) = self.session.run([self.spec.output], given | self.empty)
+        self._check_axes(output.ndim)
+        self._check_size(output.shape[-1])
+        rows = output[0].astype(np.float32, copy=False)
+        match self.spec.pooling:
+            case "none":
+                vector = rows
+            case "cls":
+                vector = rows[0]
+            case "last":
+                vector = rows[-1]
+            case "mean":
+                vector = rows.mean(axis=0)
         return _normalized(vector) if self.spec.normalize else vector
 
 
@@ -156,12 +229,6 @@ def _special_tokens(tokenizer: CompiledTokenizer) -> tuple[list[int], list[int]]
         if full[start : start + len(plain)] == plain:
             return full[:start], full[start + len(plain) :]
     raise ModelError("the tokenizer's special tokens change the text's own tokens")
-
-
-def _wrong_size(size: int, dimension: int) -> ModelError:
-    return ModelError(
-        f"the model gives {size} dimensions, its parameters say {dimension}"
-    )
 
 
 def _normalized(vector: np.ndarray) -> np.ndarray:

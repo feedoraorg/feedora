@@ -9,17 +9,19 @@ from articles import NOW, add_item, add_source
 
 from feedora.auth.accounts import create_account
 from feedora.core.db import start_database, transaction
+from feedora.embeddings.model import default_spec
 from feedora.embeddings.state import Embeddings
 from feedora.embeddings.vectors import Vectors, centered_cosines, store, to_blob
 from feedora.ranking.model import Columns, design
 from feedora.ranking.scores import rescore_in_steps
 from feedora.topics.tagging import (
-    DEFAULT_THRESHOLD,
     learned_threshold,
     retag_topic,
     set_example,
     tag_item,
 )
+
+THRESHOLDS = default_spec().thresholds
 
 
 def unit(*values: float) -> np.ndarray:
@@ -61,7 +63,7 @@ def add_topic(writer) -> int:
         [topic] = writer.execute(
             "INSERT INTO topics (user_id, name, description, keywords, threshold,"
             " prototype) VALUES (1, 'T', '', '', ?, ?) RETURNING id",
-            (DEFAULT_THRESHOLD, to_blob(TOPIC)),
+            (THRESHOLDS.topic, to_blob(TOPIC)),
         ).fetchone()
     return topic
 
@@ -78,7 +80,7 @@ def test_the_shared_direction_matches_no_topic(writer):
     topic = add_topic(writer)
 
     with transaction(writer):
-        retag_topic(writer, vectors, topic, TOPIC, DEFAULT_THRESHOLD)
+        retag_topic(writer, vectors, topic, TOPIC, THRESHOLDS.topic)
     assert tagged(writer) == set(on)
 
     with transaction(writer):
@@ -97,7 +99,7 @@ def test_cold_start_scores_follow_the_centered_topic(writer):
 
     scores = dict(writer.execute("SELECT item_id, score FROM item_scores"))
     assert min(scores[i] for i in on) > max(scores[i] for i in off)
-    assert max(scores[i] for i in off) < DEFAULT_THRESHOLD
+    assert max(scores[i] for i in off) < THRESHOLDS.topic
 
 
 def test_a_vector_that_isnt_finite_matches_no_topic_even_below_zero(writer):

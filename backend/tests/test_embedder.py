@@ -1,6 +1,7 @@
 """The embedder on a stub ONNX session and a tiny tokenizer: no model in CI."""
 
 import dataclasses
+import math
 import sys
 from types import SimpleNamespace
 
@@ -21,6 +22,7 @@ from feedora.embeddings.embedder import Embedder
 from feedora.embeddings.model import (
     ModelError,
     ModelSpec,
+    Thresholds,
     check_folder,
     default_spec,
     parse_spec,
@@ -34,11 +36,14 @@ VOCAB = {"[UNK]": 0, "[CLS]": 1, "[SEP]": 2} | {w: n + 3 for n, w in enumerate(W
 SPEC = ModelSpec(
     name="Stub",
     dimension=DIM,
+    output="last_hidden_state",
     pooling="cls",
     normalize=True,
     max_tokens=24,
     chunk_tokens=8,
-    prefix="",
+    article_prefix="",
+    search_prefix="",
+    thresholds=Thresholds(0.9, 0.8, 0.7, 0.3, 0.6, 0.4, 0.5),
 )
 
 
@@ -55,8 +60,13 @@ def token_vector(token: int) -> np.ndarray:
     return np.array([1.0, token, token % 3, -token / 7], dtype=np.float32)
 
 
+def declared(name, kind="tensor(int64)", shape=("batch", "n")):
+    return SimpleNamespace(name=name, type=kind, shape=list(shape))
+
+
 class StubSession:
-    """One row per token; the first row, [CLS]'s, sums the chunk's tokens."""
+    """One row per token; the first row, [CLS]'s, sums the chunk's tokens. The
+    "sentence" output is that row alone."""
 
     def __init__(
         self,
@@ -71,20 +81,22 @@ class StubSession:
         self.feeds: list[dict[str, np.ndarray]] = []
 
     def get_inputs(self):
-        return [SimpleNamespace(name=name) for name in self.inputs]
+        return [i if hasattr(i, "name") else declared(i) for i in self.inputs]
 
     def get_outputs(self):
         return [
-            SimpleNamespace(name="last_hidden_state", shape=[1, "n", self.declared])
+            declared("last_hidden_state", "tensor(float)", (1, "n", self.declared)),
+            declared("sentence", "tensor(float)", (1, self.declared)),
+            declared("present.0.key", "tensor(float)", (1, 2, "n", 3)),
         ]
 
     def run(self, output_names, input_feed):
-        assert output_names == ["last_hidden_state"]
         self.feeds.append(input_feed)
         ids = input_feed["input_ids"][0]
         rows = np.stack([token_vector(int(t))[: self.dim] for t in ids])
         rows[0] = rows.sum(axis=0)
-        return [rows[None, :, :]]
+        [output] = output_names
+        return [rows[None, :, :] if output == "last_hidden_state" else rows[:1]]
 
     @property
     def chunks(self) -> list[list[int]]:
@@ -125,7 +137,7 @@ def test_a_tokenizer_file_that_truncates_or_pads_still_gives_every_token():
     tokenizer.truncation = Truncation(max_length=4)
     tokenizer.padding = Padding(length=40)
     embedder, _ = make(tokenizer=tokenizer)
-    assert embedder.tokens("w0 w1", "w2 w3 w4 w5 w6") == ids(*WORDS[:7])
+    assert embedder.tokens("", "w0 w1 w2 w3 w4 w5 w6") == ids(*WORDS[:7])
 
 
 def test_the_last_chunk_holds_what_is_left():
@@ -151,7 +163,7 @@ def test_very_long_pages_are_cut_before_tokenizing(monkeypatch):
         "tokenizer",
         SimpleNamespace(encode=lambda t, **k: seen.append(t) or encode(t, **k)),
     )
-    embedder.tokens("w0", "w1 " * 10_000)
+    embedder.tokens("", "w1 " * 10_000)
     assert len(seen[0]) == SPEC.max_tokens * embedder_module.MAX_CHARS_PER_TOKEN
 
 
@@ -198,9 +210,53 @@ def test_a_title_only_item_embeds_its_title(text):
     assert session.chunks == [[1, *ids("w3", "w4"), 2]]
 
 
-def test_the_title_comes_before_the_text_and_the_prefix_before_both():
-    embedder, _ = make(dataclasses.replace(SPEC, prefix="w9 "))
-    assert embedder.tokens("w1", "w2") == ids("w9", "w1", "w2")
+def test_articles_and_searches_each_come_after_their_prefix():
+    spec = dataclasses.replace(SPEC, article_prefix="w9 ", search_prefix="w8 ")
+    embedder, session = make(spec)
+    embedder.embed("w1", "w2")
+    vector = embedder.embed_query("w1 w2")
+    assert session.chunks == [
+        [1, *ids("w9", "w1", "w2"), 2],
+        [1, *ids("w8", "w1", "w2"), 2],
+    ]
+    expected = normalized(summed(session.chunks[1]))
+    np.testing.assert_allclose(vector, expected, rtol=1e-6)
+
+
+def test_last_pooling_takes_the_last_token_row():
+    embedder, _ = make(dataclasses.replace(SPEC, pooling="last"))
+    np.testing.assert_allclose(
+        embedder.embed("w0 w1", None), normalized(token_vector(2)), rtol=1e-6
+    )
+
+
+def test_without_pooling_the_output_is_the_vector():
+    spec = dataclasses.replace(SPEC, pooling="none", output="sentence")
+    embedder, session = make(spec)
+    vector = embedder.embed("w0 w1", None)
+    np.testing.assert_allclose(vector, normalized(summed(session.chunks[0])), rtol=1e-6)
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        (
+            {"output": "embedding"},
+            "no embedding output, only last_hidden_state, sentence$",
+        ),
+        (
+            {"output": "sentence"},
+            'per text, which doesn\'t fit pooling "cls"',
+        ),
+        (
+            {"pooling": "none"},
+            'per token, which doesn\'t fit pooling "none"',
+        ),
+    ],
+)
+def test_an_output_that_does_not_fit_is_refused(change, message):
+    with pytest.raises(ModelError, match=message):
+        make(dataclasses.replace(SPEC, **change))
 
 
 def test_an_empty_input_is_one_chunk_of_special_tokens():
@@ -228,9 +284,30 @@ def test_only_the_inputs_the_model_has_are_fed():
     assert set(session.feeds[0]) == {"input_ids", "attention_mask"}
 
 
-def test_unsupported_model_inputs_are_refused():
-    with pytest.raises(ModelError, match="unsupported model inputs: position_ids"):
-        make(session=StubSession(inputs=("input_ids", "position_ids")))
+def test_positions_and_an_empty_cache_are_filled_as_declared():
+    session = StubSession(
+        inputs=(
+            declared("input_ids", "tensor(int32)"),
+            "position_ids",
+            declared("past_key_values.0.key", "tensor(float16)", ("b", 2, "past", 3)),
+        )
+    )
+    embedder, _ = make(session=session)
+    embedder.embed("w0", None)
+    [feed] = session.feeds
+    assert feed["input_ids"].dtype == np.int32
+    assert feed["position_ids"].tolist() == [[0, 1, 2]]
+    cache = feed["past_key_values.0.key"]
+    assert (cache.shape, cache.dtype) == ((1, 2, 0, 3), np.float16)
+
+
+@pytest.mark.parametrize(
+    "odd", ["task_id", declared("attention_mask", "tensor(string)")]
+)
+def test_unsupported_model_inputs_are_refused(odd):
+    name = getattr(odd, "name", odd)
+    with pytest.raises(ModelError, match=f"unsupported model inputs: {name}"):
+        make(session=StubSession(inputs=("input_ids", odd)))
 
 
 def test_a_model_of_another_size_is_refused():
@@ -275,7 +352,7 @@ def test_load_runs_two_threads_without_the_memory_arena(tmp_path, monkeypatch):
     assert options.enable_cpu_mem_arena is False
     assert providers == ["CPUExecutionProvider"]
     assert trims == [0]
-    assert embedder.tokens("w1", None) == ids("w1")
+    assert embedder.tokens("", "w1") == ids("w1")
 
 
 def test_load_turns_off_onnxruntime_telemetry_before_its_import(tmp_path, monkeypatch):
@@ -329,11 +406,22 @@ def test_the_default_model_parameters():
     assert default_spec() == ModelSpec(
         name="Granite Embedding 97M Multilingual R2 (int8)",
         dimension=384,
+        output="last_hidden_state",
         pooling="cls",
         normalize=True,
         max_tokens=2048,
         chunk_tokens=512,
-        prefix="",
+        article_prefix="",
+        search_prefix="",
+        thresholds=Thresholds(
+            same_story=0.93,
+            story_floor=0.91,
+            similar=0.80,
+            topic=0.25,
+            close_topic=0.5,
+            search=0.35,
+            theme=0.40,
+        ),
     )
 
 
@@ -343,18 +431,28 @@ def test_the_default_model_parameters():
         ({"dimension": None}, "missing dimension"),
         ({"dim": 384}, "unknown dim"),
         ({"name": 3}, "name must be a string"),
-        ({"prefix": False}, "prefix must be a string"),
+        ({"search_prefix": False}, "search_prefix must be a string"),
         ({"normalize": "yes"}, "normalize must be true or false"),
         ({"dimension": 0}, "dimension must be a positive whole number"),
         ({"max_tokens": 2048.0}, "max_tokens must be a positive whole number"),
         ({"chunk_tokens": True}, "chunk_tokens must be a positive whole number"),
-        ({"pooling": "last"}, "pooling must be one of cls, mean"),
+        ({"pooling": "max"}, "pooling must be one of cls, last, mean, none"),
+        ({"thresholds": 0.9}, r"\[thresholds\]: must be a table"),
+        ({"thresholds": {}}, r"\[thresholds\]: missing close_topic, same_story"),
+        (
+            {"thresholds": VALID["thresholds"] | {"topic": True}},
+            r"\[thresholds\]: topic must be a number from -1 to 1",
+        ),
+        (
+            {"thresholds": VALID["thresholds"] | {"theme": math.nan}},
+            r"\[thresholds\]: theme must be a number from -1 to 1",
+        ),
         ({"max_tokens": 2000}, "max_tokens must be a multiple of chunk_tokens"),
     ],
 )
 def test_wrong_model_parameters_are_refused(change, message):
     values = {k: v for k, v in (VALID | change).items() if v is not None}
-    with pytest.raises(ModelError, match=f"^feedora-model.toml: {message}"):
+    with pytest.raises(ModelError, match=f"^feedora-model.toml:? {message}"):
         parse_spec(values, "feedora-model.toml")
 
 
@@ -367,7 +465,12 @@ def test_a_file_that_is_not_toml_is_refused(tmp_path):
 def model_folder(tmp_path, toml=None):
     (tmp_path / "model.onnx").write_bytes(b"onnx")
     (tmp_path / "tokenizer.json").write_text("{}")
-    lines = [f"{k} = {v!r}".replace("True", "true") for k, v in VALID.items()]
+    lines = [
+        f"{k} = {v!r}".replace("True", "true")
+        for k, v in VALID.items()
+        if k != "thresholds"
+    ]
+    lines += ["[thresholds]", *(f"{k} = {v}" for k, v in VALID["thresholds"].items())]
     (tmp_path / "feedora-model.toml").write_text(toml or "\n".join(lines))
     return tmp_path
 
@@ -397,7 +500,8 @@ def test_another_model_folder_is_checked_at_startup(tmp_path):
     assert load_config(env).embedding_model == tmp_path
     (tmp_path / "feedora-model.toml").write_text('name = "Stub"')
     with pytest.raises(
-        ConfigError, match=r"FEEDORA_EMBEDDING_MODEL.*missing chunk_tokens"
+        ConfigError,
+        match=r"FEEDORA_EMBEDDING_MODEL.*missing article_prefix, chunk_tokens",
     ):
         load_config(env)
     with pytest.raises(ConfigError, match="is not a folder"):

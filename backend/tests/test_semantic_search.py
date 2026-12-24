@@ -14,9 +14,12 @@ from articles import add_item, add_source, hide, set_text
 
 from feedora.core.db import transaction
 from feedora.core.threads import on_embedding_thread
+from feedora.embeddings.model import default_spec
 from feedora.embeddings.vectors import Vectors, store
 from feedora.items import search as search_module
 from feedora.items import semantic
+
+THRESHOLDS = default_spec().thresholds
 
 DIM = 4
 # Cosines on a few hand-placed vectors: plain ones.
@@ -38,14 +41,14 @@ class Stub:
         self.delay = delay
         self.texts: list[str] = []
 
-    def embed_batch(self, articles):
+    def embed_query(self, text):
         time.sleep(self.delay)
-        self.texts.extend(title for title, _ in articles)
-        return np.array([QUERY for _ in articles], np.float32)
+        self.texts.append(text)
+        return QUERY
 
 
 class Failing:
-    def embed_batch(self, articles):
+    def embed_query(self, text):
         raise RuntimeError("no model")
 
 
@@ -173,7 +176,7 @@ def test_an_article_far_from_the_query_is_no_semantic_match(run, app, asgi_get):
         source = add_source(db)
         found = []
         for n, cosine in enumerate(
-            (semantic.MINIMUM + 0.01, semantic.MINIMUM - 0.01, -0.5), start=1
+            (THRESHOLDS.search + 0.01, THRESHOLDS.search - 0.01, -0.5), start=1
         ):
             item_id = add_item(db, source, n, title=f"Unrelated {n}")
             embed(app, db, item_id, cosine)

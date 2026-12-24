@@ -1,8 +1,9 @@
 """The vectors in memory and the model fingerprint, checked at startup.
 
-`embedding_fingerprint` is the SHA-256 of `model.onnx` followed by the model's
-parameters file (`feedora-model.toml`, or `default-model.toml` for the built-in
-model). It is stored on first use. Vectors made by one model mean nothing to
+`embedding_fingerprint` is the SHA-256 of what makes an article's vector: the
+model's files, weights in separate files included, and the parameters that change
+a vector. The others, such as the thresholds, can change with a restart. It is
+stored on first use. Vectors made by one model mean nothing to
 another, so when the fingerprint differs from the stored one while vectors
 exist, vector features pause: a WARNING is logged, the System page shows a
 notice, and `feedora reset-embeddings` starts the vectors over.
@@ -23,8 +24,6 @@ from feedora.core.config import Config
 from feedora.core.db import DatabaseError, open_existing, transaction
 from feedora.embeddings import download
 from feedora.embeddings.model import (
-    DEFAULT_MODEL_TOML,
-    MODEL_FILE,
     MODEL_TOML,
     ModelSpec,
     default_spec,
@@ -35,7 +34,18 @@ from feedora.embeddings.vectors import Vectors
 log = logging.getLogger(__name__)
 
 FINGERPRINT_KEY = "embedding_fingerprint"
-READ_SIZE = 1024 * 1024
+# The topic threshold the topics were tagged with.
+TOPIC_THRESHOLD_KEY = "topic_threshold"
+# The parameters that change an article's vector.
+VECTOR_PARAMETERS = (
+    "dimension",
+    "output",
+    "pooling",
+    "normalize",
+    "max_tokens",
+    "chunk_tokens",
+    "article_prefix",
+)
 
 
 def model_spec(config: Config) -> ModelSpec:
@@ -44,38 +54,76 @@ def model_spec(config: Config) -> ModelSpec:
     return read_spec(config.embedding_model / MODEL_TOML)
 
 
-def fingerprint(model: Path, parameters: Path) -> str:
-    digest = hashlib.sha256()
-    for path in (model, parameters):
+def fingerprint(hashes: dict[str, str], spec: ModelSpec) -> str:
+    """Of the SHA-256 of each of the model's files, by name, and of its
+    parameters."""
+    parameters = {key: getattr(spec, key) for key in VECTOR_PARAMETERS}
+    made_of = json.dumps([sorted(hashes.items()), parameters])
+    return hashlib.sha256(made_of.encode()).hexdigest()
+
+
+def _hashes(files: dict[str, Path]) -> dict[str, str]:
+    found = {}
+    for name, path in files.items():
         with path.open("rb") as f:
-            while chunk := f.read(READ_SIZE):
-                digest.update(chunk)
-    return digest.hexdigest()
+            found[name] = hashlib.file_digest(f, "sha256").hexdigest()
+    return found
+
+
+def _folder_files(folder: Path) -> dict[str, Path]:
+    """The files of a model set in FEEDORA_EMBEDDING_MODEL: all but its
+    parameters and hidden ones, since the model's file names those that hold
+    its weights."""
+    found = {}
+    for path in folder.rglob("*"):
+        name = path.relative_to(folder)
+        hidden = any(part.startswith(".") for part in name.parts)
+        if path.is_file() and not hidden and name != Path(MODEL_TOML):
+            found[name.as_posix()] = path
+    return found
 
 
 def current_fingerprint(config: Config) -> str | None:
     """The fingerprint of the model in use, None while the built-in one isn't
     downloaded."""
     if config.embedding_model is not None:
-        folder = config.embedding_model
-        return fingerprint(folder / MODEL_FILE, folder / MODEL_TOML)
-    model = config.data_dir / "models" / download.FOLDER / MODEL_FILE
-    if not model.is_file():
+        files = _folder_files(config.embedding_model)
+        return fingerprint(_hashes(files), model_spec(config))
+    folder = config.data_dir / "models" / download.FOLDER
+    files = {file.name: folder / file.name for file in download.FILES}
+    if not all(path.is_file() for path in files.values()):
         return None
-    return fingerprint(model, DEFAULT_MODEL_TOML)
+    return fingerprint(_hashes(files), model_spec(config))
 
 
-def stored_fingerprint(db: sqlite3.Connection) -> str | None:
+def _stored(db: sqlite3.Connection, key: str) -> tuple[object] | None:
+    """The instance's value under `key`, None for one that isn't JSON; no tuple
+    without a row."""
     row = db.execute(
-        "SELECT value_json FROM settings WHERE user_id IS NULL AND key = ?",
-        (FINGERPRINT_KEY,),
+        "SELECT value_json FROM settings WHERE user_id IS NULL AND key = ?", (key,)
     ).fetchone()
     if row is None:
         return None
     try:
-        value = json.loads(row[0])
+        return (json.loads(row[0]),)
     except ValueError:
-        value = None
+        return (None,)
+
+
+def _store(db: sqlite3.Connection, key: str, value: object) -> None:
+    db.execute(
+        "INSERT INTO settings (user_id, key, value_json) VALUES (NULL, ?, ?)"
+        " ON CONFLICT (ifnull(user_id, 0), key)"
+        " DO UPDATE SET value_json = excluded.value_json",
+        (key, json.dumps(value)),
+    )
+
+
+def stored_fingerprint(db: sqlite3.Connection) -> str | None:
+    row = _stored(db, FINGERPRINT_KEY)
+    if row is None:
+        return None
+    [value] = row
     # Not a string, which only a hand edit can store: a fingerprint of no model.
     return value if isinstance(value, str) else ""
 
@@ -89,18 +137,16 @@ def store_fingerprint(db: sqlite3.Connection, value: str | None) -> None:
             (FINGERPRINT_KEY,),
         )
         return
-    db.execute(
-        "INSERT INTO settings (user_id, key, value_json) VALUES (NULL, ?, ?)"
-        " ON CONFLICT (ifnull(user_id, 0), key)"
-        " DO UPDATE SET value_json = excluded.value_json",
-        (FINGERPRINT_KEY, json.dumps(value)),
-    )
+    _store(db, FINGERPRINT_KEY, value)
 
 
 class TextEmbedder(Protocol):
-    """What the app uses of the embedder: (title, text) pairs to vectors."""
+    """What the app uses of the embedder: (title, text) pairs to vectors, and
+    a search query to its own."""
 
     def embed_batch(self, articles: list[tuple[str, str | None]]) -> np.ndarray: ...
+
+    def embed_query(self, text: str) -> np.ndarray: ...
 
 
 class Embeddings:
@@ -126,6 +172,7 @@ class Embeddings:
         stored = stored_fingerprint(db)
         if stored == current:
             self.paused = False
+            self._check_topic_threshold(db)
             return
         has_vectors = db.execute("SELECT 1 FROM embeddings LIMIT 1").fetchone()
         if stored is not None and has_vectors:
@@ -139,6 +186,19 @@ class Embeddings:
         with transaction(db):
             store_fingerprint(db, current)
         self.paused = False
+        self._check_topic_threshold(db)
+
+    def _check_topic_threshold(self, db: sqlite3.Connection) -> None:
+        """When the parameters' topic threshold changed, every topic waits for
+        the retag loop, which starts it from the new one."""
+        threshold = self.vectors.thresholds.topic
+        stored = _stored(db, TOPIC_THRESHOLD_KEY)
+        if stored == (threshold,):
+            return
+        with transaction(db):
+            if stored is not None:
+                db.execute("UPDATE topics SET prototype = NULL")
+            _store(db, TOPIC_THRESHOLD_KEY, threshold)
 
     def forget(self) -> None:
         """After Reset Feedora: no vector is left, and the next check stores
@@ -152,7 +212,8 @@ def start_embeddings(db: sqlite3.Connection, config: Config) -> Embeddings:
     model is there. The built-in model's is checked once it is downloaded."""
     # Before loading: what is deleted from here on is logged for the matrix.
     db.execute("DELETE FROM dropped_vectors")
-    embeddings = Embeddings(Vectors.load(db, model_spec(config).dimension))
+    spec = model_spec(config)
+    embeddings = Embeddings(Vectors.load(db, spec.dimension, spec.thresholds))
     try:
         current = current_fingerprint(config)
     except OSError as e:

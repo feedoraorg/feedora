@@ -1,4 +1,5 @@
 import asyncio
+import json
 import shutil
 import sqlite3
 from pathlib import Path
@@ -1272,3 +1273,48 @@ def test_upgrade_keeps_highlights_and_never_gives_an_id_again(tmp_path, db, migr
             " WHERE type = 'index' AND tbl_name = 'highlights'"
         )
     } == {"highlights_item", "highlights_user"}
+
+
+BUILT_IN = "edf4f9d4bf79ee3fdfb146f4793e87e9c65f4856ef607af1df9764aba593aeee"
+
+
+@pytest.mark.parametrize(("stored", "kept"), [(BUILT_IN, False), ("another", True)])
+def test_upgrade_replaces_the_built_in_models_fingerprint_only(
+    tmp_path, db, migrations, stored, kept
+):
+    upgraded_to(tmp_path, db, migrations, "0080_highlight_ids.sql")
+    db.writer.execute(
+        "INSERT INTO settings (user_id, key, value_json)"
+        " VALUES (NULL, 'embedding_fingerprint', ?)",
+        (json.dumps(stored),),
+    )
+
+    migrate(db.writer, tmp_path / "backups")
+
+    [[value]] = db.writer.execute(
+        "SELECT value_json FROM settings WHERE key = 'embedding_fingerprint'"
+    )
+    assert (json.loads(value) == stored) is kept
+
+
+@pytest.mark.parametrize("topics", [0, 1])
+def test_upgrade_records_the_threshold_topics_started_from(
+    tmp_path, db, migrations, topics
+):
+    upgraded_to(tmp_path, db, migrations, "0080_highlight_ids.sql")
+    db.writer.execute(
+        "INSERT INTO users (id, username, password_hash, role, created_at)"
+        " VALUES (1, 'a', 'x', 'user', '2026-11-01T10:00:00Z')"
+    )
+    for _ in range(topics):
+        db.writer.execute(
+            "INSERT INTO topics (user_id, name, description, keywords, threshold)"
+            " VALUES (1, 'T', '', '', 0.25)"
+        )
+
+    migrate(db.writer, tmp_path / "backups")
+
+    rows = db.writer.execute(
+        "SELECT value_json FROM settings WHERE key = 'topic_threshold'"
+    ).fetchall()
+    assert rows == [("0.25",)] * topics

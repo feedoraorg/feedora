@@ -9,7 +9,7 @@ start, the reasons are the terms of the score: the best of the article's
 topics, the nearest 👍 and the nearest 👎 article.
 
 Only true reasons are named: a topic the article isn't tagged with never, a
-labeled article only as close as a topic match (NEAR).
+labeled article only when it is close enough (the model's `similar`).
 """
 
 import json
@@ -35,10 +35,6 @@ router = APIRouter()
 REASONS = 3
 # The labeled articles that explain the content.
 EXAMPLES = 3
-# The plain cosine a named article reaches: just above the 0.77 where topics
-# tagged before their cosines were centered. The nearest of unrelated articles
-# is still unrelated.
-NEAR = 0.80
 
 Kind = Literal["topic", "source", "title_only", "content", "liked", "disliked"]
 
@@ -228,14 +224,15 @@ def _nearest(
     count: int,
 ) -> list[Neighbor]:
     """The `count` articles of `ids` with a finite vector nearest `vector`,
-    at a cosine of at least NEAR."""
+    at a cosine of at least the model's `similar`: the nearest of unrelated
+    articles is still unrelated."""
     found = []
     for other in ids:
         their = vectors.get(other)
         if their is None:
             continue
         cosine = float(vector @ their)
-        if np.isfinite(cosine) and cosine >= NEAR - ROUNDING:
+        if np.isfinite(cosine) and cosine >= vectors.thresholds.similar - ROUNDING:
             found.append((cosine, other))
     found.sort(key=lambda pair: (-pair[0], pair[1]))
     chosen = [other for _, other in found[:count]]

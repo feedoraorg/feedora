@@ -49,7 +49,6 @@ from feedora.topics.suggestions import (
     uncovered,
 )
 from feedora.topics.tagging import (
-    DEFAULT_THRESHOLD,
     MIN_EXAMPLES,
     ROUNDING,
     best_threshold,
@@ -411,9 +410,10 @@ def _tagged(
                 for c in centered_cosines(np.array(examples), vectors.center, proto)
             ],
             [],
+            vectors.thresholds.topic,
         )
         if len(examples) >= MIN_EXAMPLES
-        else DEFAULT_THRESHOLD
+        else vectors.thresholds.topic
     )
     cosines = centered_cosines(vectors.matrix, vectors.center, proto)
     tags = (cosines >= threshold - ROUNDING) | np.isin(vectors.ids, list(positives))

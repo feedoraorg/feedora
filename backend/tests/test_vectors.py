@@ -1,7 +1,6 @@
 """Stored vectors, the matrix in memory and the model fingerprint, on small fake
 vectors: no model in CI."""
 
-import hashlib
 import json
 import logging
 
@@ -11,10 +10,10 @@ from articles import NOW, add_item, add_source
 
 from feedora import cli
 from feedora.auth.accounts import create_account
-from feedora.core.config import load_config
-from feedora.core.db import start_database, transaction
+from feedora.core.config import Config, load_config
+from feedora.core.db import MIGRATIONS_DIR, start_database, transaction
 from feedora.embeddings import download, state
-from feedora.embeddings.model import DEFAULT_MODEL_TOML
+from feedora.embeddings.model import DEFAULT_MODEL_TOML, default_spec
 from feedora.embeddings.state import (
     FINGERPRINT_KEY,
     current_fingerprint,
@@ -209,13 +208,88 @@ def test_startup_empties_the_log_before_loading(db, config):
     assert db.execute("SELECT count(*) FROM dropped_vectors").fetchone() == (0,)
 
 
-def test_the_fingerprint_hashes_the_model_then_its_parameters(tmp_path):
-    (tmp_path / "m").write_bytes(b"model")
-    (tmp_path / "p").write_bytes(b"params")
+def test_the_built_in_models_fingerprint_changes_only_with_a_migration():
+    # Another value means that every installation is asked to reset, unless a
+    # migration replaces the stored one, as 0081 does.
+    value = fingerprint({f.name: f.sha256 for f in download.FILES}, default_spec())
+    migration = (MIGRATIONS_DIR / "0081_embedding_fingerprint.sql").read_text()
+    assert f"SET value_json = '\"{value}\"'" in migration
 
-    assert fingerprint(tmp_path / "m", tmp_path / "p") == (
-        hashlib.sha256(b"modelparams").hexdigest()
+
+def custom_model(tmp_path, *changes) -> Config:
+    """A model folder with its weights in a file of their own."""
+    custom = tmp_path / "custom"
+    custom.mkdir(exist_ok=True)
+    (custom / "model.onnx").write_bytes(b"graph")
+    (custom / "model.onnx_data").write_bytes(b"weights")
+    (custom / "tokenizer.json").write_bytes(b"{}")
+    (custom / ".cache").write_bytes(b"")
+    toml = DEFAULT_MODEL_TOML.read_text()
+    for old, new in changes:
+        assert old in toml
+        toml = toml.replace(old, new)
+    (custom / "feedora-model.toml").write_text(toml)
+    return load_config(
+        {
+            "FEEDORA_PUBLIC_URL": "https://feedora.example.com",
+            "FEEDORA_DATA_DIR": str(tmp_path / "data"),
+            "FEEDORA_EMBEDDING_MODEL": str(custom),
+        }
     )
+
+
+@pytest.mark.parametrize("name", ["model.onnx", "model.onnx_data", "tokenizer.json"])
+def test_every_file_of_a_model_counts_in_its_fingerprint(tmp_path, name):
+    config = custom_model(tmp_path)
+    before = current_fingerprint(config)
+    (tmp_path / "custom" / name).write_bytes(b"other")
+    assert current_fingerprint(config) != before
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "same"),
+    [
+        ('article_prefix = ""', 'article_prefix = "passage: "', False),
+        ('pooling = "cls"', 'pooling = "mean"', False),
+        ("chunk_tokens = 512", "chunk_tokens = 1024", False),
+        ('search_prefix = ""', 'search_prefix = "query: "', True),
+        ("same_story = 0.93", "same_story = 0.72", True),
+        ("topic = 0.25", "topic = 0.3", True),
+    ],
+)
+def test_only_what_changes_a_vector_changes_the_fingerprint(tmp_path, old, new, same):
+    before = current_fingerprint(custom_model(tmp_path))
+    after = current_fingerprint(custom_model(tmp_path, (old, new)))
+    assert (after == before) is same
+
+
+def test_a_hidden_file_does_not_change_the_fingerprint(tmp_path):
+    config = custom_model(tmp_path)
+    before = current_fingerprint(config)
+    (tmp_path / "custom" / ".cache").write_bytes(b"other")
+    assert current_fingerprint(config) == before
+
+
+def test_a_new_topic_threshold_starts_every_topic_again(db, tmp_path):
+    def prototypes():
+        return db.execute("SELECT prototype FROM topics").fetchall()
+
+    start_embeddings(db, custom_model(tmp_path))
+    with transaction(db):
+        create_account(db, "Reader", "hash", "admin", NOW)
+        db.execute(
+            "INSERT INTO topics (user_id, name, description, keywords, threshold,"
+            " prototype) VALUES (1, 'T', '', '', 0.25, x'00')"
+        )
+    start_embeddings(db, custom_model(tmp_path))
+    assert prototypes() == [(b"\0",)]
+
+    changed = custom_model(tmp_path, ("topic = 0.25", "topic = 0.3"))
+    embeddings = start_embeddings(db, changed)
+
+    assert not embeddings.paused
+    assert embeddings.vectors.thresholds.topic == 0.3
+    assert prototypes() == [(None,)]
 
 
 def test_the_first_use_stores_the_fingerprint(db, config):
@@ -225,10 +299,7 @@ def test_the_first_use_stores_the_fingerprint(db, config):
 
     model(config)
     current = current_fingerprint(config)
-    assert current == fingerprint(
-        config.data_dir / "models" / download.FOLDER / "model.onnx",
-        DEFAULT_MODEL_TOML,
-    )
+    assert current is not None
     embeddings.check(db, current)
 
     assert stored_fingerprint(db) == current
@@ -402,9 +473,7 @@ def test_a_model_of_another_dimension_skips_the_vectors_and_pauses(
     assert embeddings.vectors.dimension == 768
     assert len(embeddings.vectors) == 0
     assert embeddings.paused
-    assert current_fingerprint(other) == fingerprint(
-        custom / "model.onnx", custom / "feedora-model.toml"
-    )
+    assert current_fingerprint(other) != stored_fingerprint(db)
 
 
 def test_an_unreadable_model_is_checked_later(db, config, monkeypatch, caplog):

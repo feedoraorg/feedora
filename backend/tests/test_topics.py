@@ -10,12 +10,12 @@ from starlette.datastructures import State
 
 from feedora.auth.accounts import create_account
 from feedora.core.db import start_database, transaction
+from feedora.embeddings.model import default_spec
 from feedora.embeddings.state import Embeddings, store_fingerprint
 from feedora.embeddings.vectors import Vectors, store, to_blob
 from feedora.topics import loop as loop_module
 from feedora.topics.loop import RetagLoop
 from feedora.topics.tagging import (
-    DEFAULT_THRESHOLD,
     best_threshold,
     definition,
     prototype,
@@ -23,6 +23,8 @@ from feedora.topics.tagging import (
     set_example,
     tag_item,
 )
+
+THRESHOLDS = default_spec().thresholds
 
 DIM = 4
 
@@ -52,7 +54,7 @@ def writer(db):
     return db.writer
 
 
-def add_topic(db, name="Security", proto=None, threshold=DEFAULT_THRESHOLD) -> int:
+def add_topic(db, name="Security", proto=None, threshold=THRESHOLDS.topic) -> int:
     with transaction(db):
         [topic_id] = db.execute(
             "INSERT INTO topics (user_id, name, description, keywords, threshold,"
@@ -126,9 +128,9 @@ def test_the_prototype_is_the_normalized_mean_of_definition_and_examples():
 @pytest.mark.parametrize(
     ("cosine", "tagged"),
     [
-        (DEFAULT_THRESHOLD + 0.001, True),
-        (DEFAULT_THRESHOLD, True),
-        (DEFAULT_THRESHOLD - 0.001, False),
+        (THRESHOLDS.topic + 0.001, True),
+        (THRESHOLDS.topic, True),
+        (THRESHOLDS.topic - 0.001, False),
         # A loose match, such as a broad topic's neighbouring subject.
         (0.2, False),
     ],
@@ -138,7 +140,7 @@ def test_the_topic_threshold(writer, cosine, tagged):
     topic = add_topic(writer)
     item = embedded(writer, vectors, 1, at_cosine(cosine))
     with transaction(writer):
-        retag_topic(writer, vectors, topic, AXIS, DEFAULT_THRESHOLD)
+        retag_topic(writer, vectors, topic, AXIS, THRESHOLDS.topic)
     assert (item in tags(writer)) is tagged
 
     other = embedded(writer, vectors, 2, at_cosine(cosine))
@@ -177,7 +179,7 @@ def test_user_tags_and_removals_are_never_overwritten(writer):
     with transaction(writer):
         tag_item(writer, vectors, added)
         tag_item(writer, vectors, removed)
-        retag_topic(writer, vectors, topic, AXIS, DEFAULT_THRESHOLD)
+        retag_topic(writer, vectors, topic, AXIS, THRESHOLDS.topic)
 
     assert tags(writer) == {added: "user"}
 
@@ -371,17 +373,17 @@ def test_another_model_stored_meanwhile_pauses_the_retag(state, writer):
     # Cosines 0.52 below the 0.77 these were written for: the same gaps.
     [
         # Separable: the starting threshold, when it separates them.
-        ([0.38, 0.33, 0.28], [0.08, -0.02], DEFAULT_THRESHOLD),
-        ([0.47, 0.46, 0.45, 0.44], [-0.32], DEFAULT_THRESHOLD),
+        ([0.38, 0.33, 0.28], [0.08, -0.02], THRESHOLDS.topic),
+        ([0.47, 0.46, 0.45, 0.44], [-0.32], THRESHOLDS.topic),
         # Else as close to it as separates them.
         ([0.47, 0.43, 0.38], [0.33, -0.02], 0.34),
         ([0.23, 0.18, 0.16], [0.08, -0.02], 0.16),
         # Confirmations alone lower it only as far as one needs.
         ([0.38, 0.33, 0.28, 0.27, 0.08], [], 0.08),
-        ([0.38, 0.33, 0.28, 0.27, 0.26], [], DEFAULT_THRESHOLD),
+        ([0.38, 0.33, 0.28, 0.27, 0.26], [], THRESHOLDS.topic),
         # Removals alone raise it only just past one.
         ([], [-0.02, 0.08, 0.18, 0.23, 0.28], 0.29),
-        ([], [-0.02, 0.08, 0.18, 0.23, 0.24], DEFAULT_THRESHOLD),
+        ([], [-0.02, 0.08, 0.18, 0.23, 0.24], THRESHOLDS.topic),
         # Overlapping: the widest of the gaps with the fewest errors.
         ([0.38, 0.33, 0.18], [0.28, 0.08, -0.02], 0.18),
     ],
@@ -389,7 +391,9 @@ def test_another_model_stored_meanwhile_pauses_the_retag(state, writer):
 def test_the_threshold_that_best_separates_the_examples(
     positives, negatives, threshold
 ):
-    assert best_threshold(positives, negatives) == pytest.approx(threshold)
+    assert best_threshold(positives, negatives, THRESHOLDS.topic) == pytest.approx(
+        threshold
+    )
 
 
 def examples_at(writer, vectors, topic, cosines, first=100) -> list[int]:
@@ -411,7 +415,7 @@ def test_the_threshold_is_learned_from_5_examples(state, writer):
     examples_at(writer, vectors, topic, [0.99, 0.98, 0.97, -0.9])
     retag(state)
     [[threshold]] = writer.execute("SELECT threshold FROM topics")
-    assert threshold == DEFAULT_THRESHOLD
+    assert threshold == THRESHOLDS.topic
 
     between = embedded(writer, vectors, 1, at_cosine(0.85))
     examples_at(writer, vectors, topic, [-0.88], first=200)
@@ -455,7 +459,7 @@ def test_fewer_than_5_examples_go_back_to_the_starting_threshold(state, writer):
     items = examples_at(writer, vectors, topic, [0.99, 0.98, 0.97, -0.9, -0.88])
     retag(state)
     assert writer.execute("SELECT threshold FROM topics").fetchone() != (
-        DEFAULT_THRESHOLD,
+        THRESHOLDS.topic,
     )
 
     # A purged article takes its example with it.
@@ -465,5 +469,5 @@ def test_fewer_than_5_examples_go_back_to_the_starting_threshold(state, writer):
     retag(state)
 
     assert writer.execute("SELECT threshold FROM topics").fetchone() == (
-        DEFAULT_THRESHOLD,
+        THRESHOLDS.topic,
     )

@@ -16,10 +16,6 @@ import numpy as np
 
 from feedora.embeddings.vectors import DTYPE, Vectors, centered_cosines, to_blob
 
-# Below it a broad topic's matches are mostly its neighbours' subject, and a
-# feed no topic covers gets loose tags (decision log 2026-11-27).
-DEFAULT_THRESHOLD = 0.25
-
 # Examples it takes before the threshold is learned from them.
 MIN_EXAMPLES = 5
 
@@ -79,19 +75,22 @@ def learned_threshold(
     )
     examples = [(float(c), p) for c, (_, p) in zip(cosines, kept, strict=True)]
     if len(examples) < MIN_EXAMPLES:
-        return DEFAULT_THRESHOLD
+        return vectors.thresholds.topic
     return best_threshold(
         [c for c, positive in examples if positive],
         [c for c, positive in examples if not positive],
+        vectors.thresholds.topic,
     )
 
 
-def best_threshold(positives: list[float], negatives: list[float]) -> float:
+def best_threshold(
+    positives: list[float], negatives: list[float], start: float
+) -> float:
     """The threshold with the fewest positives below it and negatives at or
     above it. Every threshold in a gap between two neighbouring example
     cosines, (a, b], tags the same examples: the gap with the fewest errors
     wins, the widest among equals, and the threshold in it is the one closest
-    to DEFAULT_THRESHOLD. So confirmations alone lower it only as far as a
+    to `start`. So confirmations alone lower it only as far as a
     positive needs, and removals alone raise it only just past a negative."""
     cosines = sorted(set(positives + negatives))
     gaps = [(-math.inf, cosines[0])]
@@ -106,7 +105,7 @@ def best_threshold(positives: list[float], negatives: list[float]) -> float:
     low, high = min(gaps, key=lambda gap: (errors(gap), -(gap[1] - gap[0])))
     # Above `low`, by a little, and at most `high`.
     above_low = low + min(0.01, (high - low) / 2)
-    return min(max(DEFAULT_THRESHOLD, above_low), high, 1.0)
+    return min(max(start, above_low), high, 1.0)
 
 
 def set_example(

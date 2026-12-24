@@ -9,9 +9,12 @@ import pytest
 from articles import NOW, add_item, add_source, hide
 
 from feedora.core.db import db_time, start_database, transaction
+from feedora.embeddings.model import default_spec
 from feedora.embeddings.vectors import Vectors
-from feedora.stories.matching import STORY_THRESHOLD, WINDOW, join_story
+from feedora.stories.matching import WINDOW, join_story
 from feedora.stories.members import story_members
+
+THRESHOLDS = default_spec().thresholds
 
 DIM = 4
 
@@ -81,7 +84,7 @@ def test_an_article_far_from_one_member_doesnt_join_the_story(db):
     # 0.95 to the live blog, about 0.81 to the first article.
     other = new_item(db, sources[2], 3)
     assert match(db, vectors, other, at_cosine(0.81)) == other
-    assert cosine(at_cosine(0.81), at_cosine(0.95)) > STORY_THRESHOLD
+    assert cosine(at_cosine(0.81), at_cosine(0.95)) > THRESHOLDS.same_story
 
 
 def test_the_next_story_close_to_all_its_members_is_taken(db):
@@ -140,7 +143,7 @@ def test_an_article_in_two_sources_matches_neither(db):
 
 @pytest.mark.parametrize(
     ("cosine", "joins"),
-    [(STORY_THRESHOLD + 0.001, True), (STORY_THRESHOLD - 0.001, False)],
+    [(THRESHOLDS.same_story + 0.001, True), (THRESHOLDS.same_story - 0.001, False)],
 )
 def test_the_story_threshold(db, cosine, joins):
     vectors = Vectors(DIM)

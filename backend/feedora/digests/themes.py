@@ -8,16 +8,12 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from feedora.embeddings.grouping import SUBJECT_COSINE, average_linkage, centered
+from feedora.embeddings.grouping import average_linkage, centered
 from feedora.embeddings.state import Embeddings
 
 THEME_STORIES = 3
 """The fewest stories a theme holds: fewer join another theme or Other
 stories."""
-
-THEME_COSINE = SUBJECT_COSINE
-"""The average centered cosine two groups need to merge, and a story to join
-a theme."""
 
 MOST_THEMES = 8
 """The most themes a digest has, those whose best story ranks best."""
@@ -85,7 +81,8 @@ def story_themes(
         center = found.center
     else:
         center = np.zeros(0, dtype=np.float32)
-    return group(stories, tags, vectors, center)
+    cosine = embeddings.vectors.thresholds.theme
+    return group(stories, tags, vectors, center, cosine)
 
 
 def group(
@@ -93,16 +90,18 @@ def group(
     tags: Mapping[int, tuple[int, str]],
     vectors: Mapping[int, np.ndarray],
     center: np.ndarray,
+    cosine: float,
 ) -> Grouping:
-    """The stories (item ids in Top order) grouped:
+    """The stories (item ids in Top order) grouped, `cosine` being the model's
+    `theme` threshold:
 
     1. by their topic tag: a topic with `THEME_STORIES` or more is a theme
        under its name, the others' stories go back to the rest;
     2. the rest with a vector, by average linkage on their centered cosines
-       while two groups average `THEME_COSINE`: a group of `THEME_STORIES` or
+       while two groups average `cosine`: a group of `THEME_STORIES` or
        more is a theme;
     3. each story left joins the theme whose centered centroid is nearest,
-       at `THEME_COSINE` or more, else Other stories;
+       at `cosine` or more, else Other stories;
     4. the `MOST_THEMES` themes whose best story ranks best are kept, in that
        order; the others' stories go to Other stories."""
     rank = {item_id: n for n, item_id in enumerate(stories)}
@@ -118,11 +117,11 @@ def group(
     taken = {item_id for members, _, _ in groups for item_id in members}
     rest = [item_id for item_id in stories if item_id not in taken]
     unit = centered(vectors, center)
-    clustered = _clusters([i for i in rest if i in unit], unit)
+    clustered = _clusters([i for i in rest if i in unit], unit, cosine)
     groups += [(c, None, None) for c in clustered if len(c) >= THEME_STORIES]
     taken |= {item_id for members, _, _ in groups for item_id in members}
     left = [item_id for item_id in rest if item_id not in taken]
-    other = _join(left, groups, unit)
+    other = _join(left, groups, unit, cosine)
     groups.sort(key=lambda found: min(rank[i] for i in found[0]))
     for members, _, _ in groups[MOST_THEMES:]:
         other += members
@@ -133,12 +132,14 @@ def group(
     return Grouping(themes, tuple(sorted(other, key=rank.__getitem__)))
 
 
-def _clusters(ids: Sequence[int], unit: Mapping[int, np.ndarray]) -> list[list[int]]:
+def _clusters(
+    ids: Sequence[int], unit: Mapping[int, np.ndarray], cosine: float
+) -> list[list[int]]:
     """Average-linkage clusters of the stories, while two groups average
-    `THEME_COSINE`."""
+    `cosine`."""
     if not ids:
         return []
-    rows = average_linkage(np.stack([unit[i] for i in ids]), THEME_COSINE)
+    rows = average_linkage(np.stack([unit[i] for i in ids]), cosine)
     return [[ids[n] for n in found] for found in rows]
 
 
@@ -146,9 +147,10 @@ def _join(
     left: Sequence[int],
     groups: list[tuple[list[int], int | None, str | None]],
     unit: Mapping[int, np.ndarray],
+    cosine: float,
 ) -> list[int]:
     """Puts each story left in the group whose centroid is nearest, at
-    `THEME_COSINE` or more; returns the others."""
+    `cosine` or more; returns the others."""
     centroids = []
     for members, _, _ in groups:
         found = [unit[i] for i in members if i in unit]
@@ -158,7 +160,7 @@ def _join(
     joining: list[tuple[int, int]] = []
     other = []
     for item_id in left:
-        best, nearest = THEME_COSINE, None
+        best, nearest = cosine, None
         if item_id in unit:
             for at, centroid in enumerate(centroids):
                 if (

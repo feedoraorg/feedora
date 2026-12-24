@@ -12,6 +12,8 @@ import sqlite3
 
 import numpy as np
 
+from feedora.embeddings.model import Thresholds, default_spec
+
 log = logging.getLogger(__name__)
 
 # Little-endian float32, whatever the machine.
@@ -67,10 +69,13 @@ def centered_cosines(
 
 class Vectors:
     """The vectors in memory: `matrix` holds one row per id of `ids`, in the
-    same order. `center` is the mean of the finite ones, kept as they change."""
+    same order. `center` is the mean of the finite ones, kept as they change.
+    `thresholds` are those of the model that made them, the built-in one's unless
+    given."""
 
-    def __init__(self, dimension: int) -> None:
+    def __init__(self, dimension: int, thresholds: Thresholds | None = None) -> None:
         self.dimension = dimension
+        self.thresholds = thresholds or default_spec().thresholds
         self._rows = np.zeros((0, dimension), dtype=np.float32)
         self._ids = np.zeros(0, dtype=np.int64)
         self._row_of: dict[int, int] = {}
@@ -79,11 +84,16 @@ class Vectors:
         self._finite = 0
 
     @classmethod
-    def load(cls, db: sqlite3.Connection, dimension: int) -> "Vectors":
+    def load(
+        cls,
+        db: sqlite3.Connection,
+        dimension: int,
+        thresholds: Thresholds | None = None,
+    ) -> "Vectors":
         """Every stored vector. A BLOB of another size than 4 bytes per
         dimension, from another model or a damaged row, is skipped: one
         WARNING counts them."""
-        vectors = cls(dimension)
+        vectors = cls(dimension, thresholds)
         size = dimension * DTYPE.itemsize
         [[total, good, first_skipped]] = db.execute(
             "SELECT count(*), count(*) FILTER (WHERE length(vec) = :size),"

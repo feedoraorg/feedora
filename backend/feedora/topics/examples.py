@@ -30,7 +30,6 @@ from feedora.topics.article import ItemTopic, article_topics
 from feedora.topics.loop import RETAG_JOB
 from feedora.topics.routes import Description, Keywords, Name
 from feedora.topics.tagging import (
-    DEFAULT_THRESHOLD,
     ROUNDING,
     definition,
     learned_threshold,
@@ -172,7 +171,7 @@ async def preview(
     # An edited topic tags as it would once saved: its confirmed articles join
     # the definition, its examples set the threshold, its removed articles
     # are never tagged.
-    proto, threshold, removed = vector, DEFAULT_THRESHOLD, set()
+    proto, threshold, removed = vector, vectors.thresholds.topic, set()
     if body.topic_id is not None:
         proto = prototype(vector, positive_vectors(db, vectors, body.topic_id))
         threshold = learned_threshold(db, vectors, body.topic_id, proto)

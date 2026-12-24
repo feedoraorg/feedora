@@ -14,10 +14,12 @@ from feedora.auth.accounts import create_account
 from feedora.core.config import load_config
 from feedora.core.db import transaction
 from feedora.core.jobs import Pass
+from feedora.embeddings.model import default_spec
 from feedora.embeddings.vectors import store, to_blob
 from feedora.topics import routes
-from feedora.topics.routes import NEAR_DUPLICATE, name_key
-from feedora.topics.tagging import DEFAULT_THRESHOLD
+from feedora.topics.routes import name_key
+
+THRESHOLDS = default_spec().thresholds
 
 DIM = 384
 
@@ -132,7 +134,7 @@ def test_create_list_change_and_delete(run, send):
             "similar_to": None,
         }
         assert db.execute("SELECT threshold FROM topics").fetchone() == (
-            DEFAULT_THRESHOLD,
+            THRESHOLDS.topic,
         )
         await send(headers, "POST", "/api/topics", {"name": "alpha"})
         status, listed = await send(headers, "GET", "/api/topics")
@@ -243,8 +245,8 @@ def test_a_near_duplicate_is_saved_with_a_warning(app, run, send):
     stub = Stub(
         {
             "Security": unit(1, 0),
-            "Infosec": at_cosine(NEAR_DUPLICATE + 0.001),
-            "Cooking": at_cosine(NEAR_DUPLICATE - 0.001),
+            "Infosec": at_cosine(THRESHOLDS.close_topic + 0.001),
+            "Cooking": at_cosine(THRESHOLDS.close_topic - 0.001),
         }
     )
 
@@ -642,7 +644,7 @@ def test_the_preview_counts_what_the_topic_would_tag(app, run, send):
             headers, "POST", "/api/topics/preview", {"name": "Security"}
         )
         assert status == 200, answer
-        assert (answer["tagged"], answer["threshold"]) == (3, DEFAULT_THRESHOLD)
+        assert (answer["tagged"], answer["threshold"]) == (3, THRESHOLDS.topic)
         assert [row["tagged"] for row in answer["rows"]] == [True] * 3 + [False]
 
         # Editing a topic: the threshold its examples set, not the stored one,
@@ -663,7 +665,7 @@ def test_the_preview_counts_what_the_topic_would_tag(app, run, send):
             "/api/topics/preview",
             {"name": "Security", "topic_id": topic},
         )
-        assert (answer["tagged"], answer["threshold"]) == (2, DEFAULT_THRESHOLD)
+        assert (answer["tagged"], answer["threshold"]) == (2, THRESHOLDS.topic)
         assert [row["tagged"] for row in answer["rows"]] == [False, True, True, False]
         # Not another user's, or a topic gone.
         status, problem = await send(

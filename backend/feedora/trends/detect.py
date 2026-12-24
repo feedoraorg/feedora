@@ -17,7 +17,7 @@ from datetime import datetime, timedelta
 import numpy as np
 
 from feedora.core.db import db_time
-from feedora.embeddings.grouping import SUBJECT_COSINE, average_linkage
+from feedora.embeddings.grouping import average_linkage
 
 WINDOW = timedelta(hours=48)
 BASELINE = timedelta(days=28)
@@ -120,15 +120,16 @@ def read_window(db: sqlite3.Connection, now: datetime) -> Window:
 
 
 def candidates(
-    window: Window, representatives: np.ndarray, center: np.ndarray
+    window: Window, representatives: np.ndarray, center: np.ndarray, cosine: float
 ) -> list[Candidate]:
     """The window's stories grouped by subject, those with enough sources and
-    articles and no source above `MAX_SHARE`. `representatives` holds one
+    articles and no source above `MAX_SHARE`. `cosine` is the model's `theme`
+    threshold. `representatives` holds one
     vector per story of the window, in its order. Runs on the embedding
     thread."""
     unit = _centered(representatives, center)
     found = []
-    for rows in average_linkage(unit, SUBJECT_COSINE):
+    for rows in average_linkage(unit, cosine):
         stories = tuple(window.stories[n] for n in rows)
         articles = [m for s in stories for m in s.members]
         per_source = Counter(s for m in articles for s in window.sources[m])
@@ -160,13 +161,13 @@ def baseline_ids(db: sqlite3.Connection, now: datetime) -> list[int]:
 
 
 def baseline_counts(
-    rows: np.ndarray, centroids: np.ndarray, center: np.ndarray
+    rows: np.ndarray, centroids: np.ndarray, center: np.ndarray, cosine: float
 ) -> np.ndarray:
-    """How many of `rows` reach `SUBJECT_COSINE` to each centroid. Runs on the
+    """How many of `rows` reach `cosine` to each centroid. Runs on the
     embedding thread, a chunk at a time."""
     if not len(rows) or not len(centroids):
         return np.zeros(len(centroids), dtype=np.int64)
-    return (_centered(rows, center) @ centroids.T >= SUBJECT_COSINE).sum(axis=0)
+    return (_centered(rows, center) @ centroids.T >= cosine).sum(axis=0)
 
 
 def keep(

@@ -5,12 +5,6 @@ from collections.abc import Mapping
 
 import numpy as np
 
-SUBJECT_COSINE = 0.40
-"""The average centered cosine two groups need to merge: on 200 real stories,
-0.35 merged neighbouring subjects (the NFL and college football) and 0.45
-split one; a replay of the maintainer's feeds grouped English and French
-articles on one event at it."""
-
 
 def centered(
     vectors: Mapping[int, np.ndarray], center: np.ndarray
@@ -26,9 +20,7 @@ def centered(
     return unit
 
 
-def average_linkage(
-    matrix: np.ndarray, cosine: float = SUBJECT_COSINE
-) -> list[list[int]]:
+def average_linkage(matrix: np.ndarray, cosine: float) -> list[list[int]]:
     """Average-linkage clusters of the rows of `matrix` (unit vectors), as
     lists of row numbers: the two groups of the highest average cosine merge
     while it is at least `cosine`."""

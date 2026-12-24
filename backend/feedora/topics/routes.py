@@ -35,7 +35,6 @@ from feedora.items.listing import MAX_ID
 from feedora.items.state import check_item
 from feedora.topics.loop import RETAG_JOB
 from feedora.topics.tagging import (
-    DEFAULT_THRESHOLD,
     definition,
     from_blob,
     prototype,
@@ -46,10 +45,6 @@ log = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/topics")
 TopicId = Annotated[int, Path(ge=1, le=MAX_ID)]
-
-# A prototype this close to another topic's, centered as tagging compares
-# them, shows a warning. Plain cosines put any two prototypes close together.
-NEAR_DUPLICATE = 0.5
 
 Name = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)
@@ -175,7 +170,7 @@ async def create(
                 body.name,
                 body.description,
                 body.keywords,
-                DEFAULT_THRESHOLD,
+                request.app.state.embeddings.vectors.thresholds.topic,
             ),
         ).fetchone()
         _save_examples(db, topic_id, body.examples)
@@ -298,7 +293,7 @@ async def _similar(
     examples: list[Example],
 ) -> TopicRef | None:
     """The other topic whose prototype is closest to this one's, if it reaches
-    NEAR_DUPLICATE. None while the model isn't loaded or is paused."""
+    the model's `close_topic`. None while the model isn't loaded or is paused."""
     embeddings: Embeddings = request.app.state.embeddings
     embedder = embeddings.embedder
     if embedder is None or embeddings.paused:
@@ -333,7 +328,8 @@ def closest_topic(
 ) -> TopicRef | None:
     """The user's other topic whose prototype is closest to the one made from
     the definition's `vector` and the `positives`, if it reaches
-    NEAR_DUPLICATE."""
+    the model's `close_topic`, centered as tagging compares them: plain
+    cosines put any two prototypes close together."""
     found = (embeddings.vectors.get(item_id) for item_id in sorted(positives))
     proto = prototype(vector, [v for v in found if v is not None])
     vectors = embeddings.vectors
@@ -348,7 +344,9 @@ def closest_topic(
         if other is None:
             continue
         cosine = float(centered_cosines(other[None, :], vectors.center, proto)[0])
-        if cosine >= NEAR_DUPLICATE and (best is None or cosine > best[0]):
+        if cosine >= vectors.thresholds.close_topic and (
+            best is None or cosine > best[0]
+        ):
             best = (cosine, TopicRef(id=other_id, name=name))
     return None if best is None else best[1]
 

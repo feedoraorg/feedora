@@ -49,6 +49,9 @@ class Stub:
             [[n, 0, 0, 0] for n in range(start, len(self.inputs))], dtype=np.float32
         ).reshape(-1, DIM)
 
+    def embed_query(self, text):
+        raise AssertionError("no search here")
+
 
 @pytest.fixture(autouse=True)
 def on_the_loop(monkeypatch):
@@ -358,11 +361,7 @@ def test_the_first_pass_stores_the_model_fingerprint(state, model):
 
     assert loaded == [model]
 
-    expected = hashlib.sha256(
-        (model / "model.onnx").read_bytes()
-        + (model / "feedora-model.toml").read_bytes()
-    ).hexdigest()
-    assert stored_fingerprint(db) == expected
+    assert stored_fingerprint(db) == current_fingerprint(state.config)
 
 
 def test_the_app_runs_the_loop_with_a_backoff(tmp_path):

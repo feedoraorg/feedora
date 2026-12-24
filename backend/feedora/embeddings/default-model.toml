@@ -3,7 +3,10 @@
 name = "Granite Embedding 97M Multilingual R2 (int8)"
 # The vector's size: the model's own output size.
 dimension = 384
-# One vector from the token vectors: "cls" (the first token's) or "mean".
+# The model output to read.
+output = "last_hidden_state"
+# One vector from that output's token vectors: "cls" (the first token's), "last"
+# (the last token's) or "mean"; "none" when it is already one vector per text.
 pooling = "cls"
 # L2-normalize each chunk's vector before their mean.
 normalize = true
@@ -11,5 +14,35 @@ normalize = true
 max_tokens = 2048
 # The tokens run through the model at once, special tokens included.
 chunk_tokens = 512
-# Text put before every input, for models that expect one.
-prefix = ""
+# Text put before an article's text and a topic's definition, for models that
+# expect one.
+article_prefix = ""
+# Text put before a search query.
+search_prefix = ""
+
+# The cosine each feature compares with, on this model's own scale. Those of the
+# second group compare vectors taken from the archive's center.
+[thresholds]
+# The best match of a story's articles, for an article to join the story. Articles
+# about different things of one niche reach 0.88 to 0.91 and different stories of
+# general news often 0.92; real duplicates mostly score 0.93 and more.
+same_story = 0.93
+# Every article of the story it joins. At 0.91 a general-news test's largest story
+# fell from 26 articles to 9, and 254 of its 262 grouped articles stayed grouped.
+story_floor = 0.91
+# The articles named in "Why this article?": just above the 0.77 that unrelated
+# articles can reach.
+similar = 0.80
+
+# An article gets a topic, until the topic's examples set its own. Below it a broad
+# topic's matches are mostly its neighbours' subject.
+topic = 0.25
+# Two topics are very close: their editor warns.
+close_topic = 0.5
+# A search by meaning finds an article: below it, the nearest articles of a query
+# about nothing in the archive are unrelated.
+search = 0.35
+# Two groups of articles are one subject, for digest themes and Trending. On 200 real
+# stories 0.35 merged neighbouring subjects (the NFL and college football) and 0.45
+# split one.
+theme = 0.40
