@@ -122,13 +122,22 @@ def test_the_fallback_user_agent_can_be_changed_or_turned_off():
         return load_config(env).fallback_user_agent
 
     assert agent(" Mozilla/5.0 Firefox/140.0 ") == "Mozilla/5.0 Firefox/140.0"
-    assert agent("off") is None
-    assert agent("OFF") is None
+    assert agent("none") is None
+    assert agent("None") is None
 
 
-@pytest.mark.parametrize("value", ["Mozilla\nX-Injected: 1", "Navigateur é", "x" * 501])
+@pytest.mark.parametrize(
+    "value",
+    [
+        "Mozilla/5.0\nX-Injected: 1",
+        "Navigateur/5.0 é",
+        "Mozilla/" + "x" * 500,
+        # The value that turned it off until 0.8, never sent as a User-Agent.
+        "off",
+    ],
+)
 def test_invalid_fallback_user_agent(value):
-    with pytest.raises(ConfigError, match="FEEDORA_FALLBACK_USER_AGENT"):
+    with pytest.raises(ConfigError, match=r"FEEDORA_FALLBACK_USER_AGENT .*'none'"):
         load_config({**PUBLIC_URL, "FEEDORA_FALLBACK_USER_AGENT": value})
 
 

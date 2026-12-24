@@ -16,7 +16,7 @@ from feedora.embeddings.model import ModelError, check_folder
 DEFAULT_PORTS = {"http": 80, "https": 443}
 LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")
 # The value of FEEDORA_FALLBACK_USER_AGENT that turns the browser identity off.
-NO_FALLBACK = "off"
+NO_FALLBACK = "none"
 # The shortest FEEDORA_SECRET_KEY, or content of /data/secret.key.
 SECRET_MIN_LENGTH = 32
 # The signed-in browser's WebDriver address, as compose.yaml names its service.
@@ -189,8 +189,10 @@ def _fallback_user_agent(value: str) -> str | None:
         return DEFAULT_FALLBACK_USER_AGENT
     if value.lower() == NO_FALLBACK:
         return None
-    # What an HTTP header can carry.
-    if not (value.isascii() and value.isprintable()) or len(value) > 500:
+    # What an HTTP header can carry. Every browser's has a "/", which a word such
+    # as "off" lacks: it would otherwise be sent to sites.
+    sendable = value.isascii() and value.isprintable() and len(value) <= 500
+    if not sendable or "/" not in value:
         raise ConfigError(
             "FEEDORA_FALLBACK_USER_AGENT must be a browser's User-Agent, in at most "
             f"500 printable ASCII characters, or {NO_FALLBACK!r} to never use one"
