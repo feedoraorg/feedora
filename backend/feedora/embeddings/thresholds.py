@@ -43,14 +43,18 @@ FEWEST_ARTICLES = 100
 FEWEST_PAIRS = 5
 PROGRESS_SECONDS = 30
 
-# Visible articles with a vector and their text. Those of a story with several
-# come first, by newest story: few other pairs reach the stories' thresholds.
+# Visible articles with a vector and their text, which a PDF link lacks. Those of
+# a story with several come first, by newest story: few other pairs reach the
+# stories' thresholds.
 _ARTICLES = """
 WITH candidates AS (
     SELECT i.id, i.title, i.first_seen_at, coalesce(i.cluster_id, i.id) AS story
     FROM items i JOIN embeddings e ON e.item_id = i.id
     WHERE i.hidden_at IS NULL AND length(e.vec) = :size
-        AND EXISTS (SELECT 1 FROM item_texts t WHERE t.item_id = i.id)
+        AND EXISTS (
+            SELECT 1 FROM item_texts t
+            WHERE t.item_id = i.id AND t.content_md_z IS NOT NULL
+        )
 ), stories AS (
     SELECT story FROM candidates GROUP BY story HAVING count(*) > 1
 )

@@ -20,6 +20,7 @@ from feedora.embeddings.thresholds import (
 )
 from feedora.embeddings.vectors import to_blob
 from feedora.items.extraction import Text, write_text
+from feedora.items.storage import compress
 
 DIM = 16
 SUBJECTS = 24
@@ -183,6 +184,25 @@ def test_too_few_articles(db, config, tmp_path, capsys):
     printed = capsys.readouterr()
     assert printed.out == ""
     assert "Only 99 articles have a vector and their text: 100 are" in printed.err
+
+
+def test_an_article_without_a_text_is_left_out(db, config, tmp_path, capsys):
+    ids = store(db, FEWEST_ARTICLES + 1)
+    with transaction(db):
+        # Its feed's own content keeps the row of a PDF link's missing text.
+        db.execute(
+            "UPDATE item_texts SET feed_content_z = ? WHERE item_id = ?",
+            (compress("Read the PDF"), ids[-1]),
+        )
+        write_text(db, ids[-1], "A PDF", Text("pdf"), False)
+        db.execute(
+            "INSERT OR REPLACE INTO embeddings (item_id, vec) VALUES (?, ?)",
+            (ids[-1], to_blob(Model().embed_batch([("S1 pdf", None)])[0])),
+        )
+
+    assert compare(config, folder(tmp_path / "new"), Model()) == 0
+
+    assert f"Comparing {FEWEST_ARTICLES} articles." in capsys.readouterr().err
 
 
 def test_vectors_of_another_model(db, config, tmp_path, capsys):

@@ -80,8 +80,8 @@ article_prefix = "title: none | text: "
 search_prefix = "task: search result | query: "
 
 [thresholds]
-same_story = 0.84
-story_floor = 0.76
+same_story = 0.83
+story_floor = 0.79
 similar = 0.40
 topic = 0.23
 close_topic = 0.57
