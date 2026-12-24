@@ -462,6 +462,7 @@ export type Loop = {
 export type LoopError = {
 	at: string;
 	error: string;
+	detail: string | null;
 };
 
 export type MarkRead = {

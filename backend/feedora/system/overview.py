@@ -40,6 +40,9 @@ class LoopError(BaseModel):
     at: datetime
     # The exception's type, e.g. `OperationalError`; its message is on stdout.
     error: str
+    # What went wrong, in English, when Feedora can tell: why the embedding model
+    # can't be used.
+    detail: str | None
 
 
 class Loop(BaseModel):
@@ -216,7 +219,9 @@ def _loop(job: Job) -> Loop:
     return Loop(
         name=job.name,
         last_run=job.last_run,
-        last_error=LoopError(at=error.at, error=error.error) if error else None,
+        last_error=LoopError(at=error.at, error=error.error, detail=error.detail)
+        if error
+        else None,
         failing=job.failing,
         backlog=job.backlog,
     )

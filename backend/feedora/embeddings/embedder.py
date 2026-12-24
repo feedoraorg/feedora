@@ -13,7 +13,8 @@ import ctypes
 import logging
 import os
 import platform
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Generator, Iterable, Sequence
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Protocol, Self
 
@@ -143,6 +144,7 @@ class Embedder:
 
     @classmethod
     def load(cls, folder: Path, spec: ModelSpec) -> Self:
+        """Raises ModelError, saying why, for a model that can't be used."""
         # Its official builds send usage events to Microsoft unless this is set
         # before the library starts.
         os.environ["ORT_DISABLE_TELEMETRY"] = "1"
@@ -153,13 +155,16 @@ class Embedder:
         # Without the arena, each chunk's memory goes back once it is done, at no
         # speed cost.
         options.enable_cpu_mem_arena = False
-        embedder = cls(
-            spec,
-            Tokenizer.from_file(str(folder / TOKENIZER_FILE)),
-            ort.InferenceSession(
+        with _explained(f"{TOKENIZER_FILE} can't be read"):
+            tokenizer = Tokenizer.from_file(str(folder / TOKENIZER_FILE))
+        with _explained(f"{MODEL_FILE} can't be loaded"):
+            session = ort.InferenceSession(
                 str(folder / MODEL_FILE), options, providers=["CPUExecutionProvider"]
-            ),
-        )
+            )
+        embedder = cls(spec, tokenizer, session)
+        # What only a run shows fails here, before any article.
+        with _explained("the model can't embed a word"):
+            embedder.embed("a", None)
         # The tokenizer's JSON parsing leaves about 150 MB to give back.
         release_memory()
         return embedder
@@ -219,6 +224,17 @@ class Embedder:
             case "mean":
                 vector = rows.mean(axis=0)
         return _normalized(vector) if self.spec.normalize else vector
+
+
+@contextmanager
+def _explained(problem: str) -> Generator[None]:
+    """A library's error as a ModelError."""
+    try:
+        yield
+    except ModelError:
+        raise
+    except Exception as e:
+        raise ModelError(f"{problem}: {e}") from e
 
 
 def _special_tokens(tokenizer: CompiledTokenizer) -> tuple[list[int], list[int]]:

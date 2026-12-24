@@ -208,7 +208,7 @@ function Notices({ status, loops }: { status: Status; loops?: Loop[] }) {
 							<p className={styles.error}>
 								{t("system.lastError", {
 									time: formatDate(error.at, status.time_zone, locale),
-									error: error.error,
+									error: error.detail ?? error.error,
 								})}
 							</p>
 						)}
@@ -523,7 +523,7 @@ function LoopsGroup({ loops, timeZone }: { loops: Loop[]; timeZone: string }) {
 								<p className={loop.failing ? styles.error : styles.detail}>
 									{t("system.lastError", {
 										time: date(loop.last_error.at),
-										error: loop.last_error.error,
+										error: loop.last_error.detail ?? loop.last_error.error,
 									})}
 								</p>
 							)}

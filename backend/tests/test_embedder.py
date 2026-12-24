@@ -73,7 +73,9 @@ class StubSession:
         inputs=("input_ids", "attention_mask", "token_type_ids"),
         dim=DIM,
         declared="d",
+        fails=False,
     ):
+        self.fails = fails
         self.inputs = inputs
         self.dim = dim
         # The output size the model declares; exports often leave it symbolic.
@@ -91,6 +93,8 @@ class StubSession:
         ]
 
     def run(self, output_names, input_feed):
+        if self.fails:
+            raise RuntimeError("no such op")
         self.feeds.append(input_feed)
         ids = input_feed["input_ids"][0]
         rows = np.stack([token_vector(int(t))[: self.dim] for t in ids])
@@ -370,8 +374,37 @@ def test_load_turns_off_onnxruntime_telemetry_before_its_import(tmp_path, monkey
     monkeypatch.delitem(sys.modules, "onnxruntime")
     monkeypatch.syspath_prepend(tmp_path)
     monkeypatch.setattr(Embedder, "__init__", lambda self, *args: None)
+    monkeypatch.setattr(Embedder, "embed", lambda self, *args: None)
     Embedder.load(tmp_path, SPEC)
     assert sys.modules["onnxruntime"].telemetry_disabled == "1"
+
+
+def test_load_says_which_file_is_unusable(tmp_path):
+    (tmp_path / "tokenizer.json").write_text("{}")
+    with pytest.raises(ModelError, match=r"^tokenizer\.json can't be read: "):
+        Embedder.load(tmp_path, SPEC)
+    tiny_tokenizer().save(str(tmp_path / "tokenizer.json"))
+    (tmp_path / "model.onnx").write_bytes(b"not a model")
+    with pytest.raises(ModelError, match=r"^model\.onnx can't be loaded: "):
+        Embedder.load(tmp_path, SPEC)
+
+
+@pytest.mark.parametrize(
+    ("session", "message"),
+    [
+        (StubSession(dim=3), "^the model gives 3 dimensions, its parameters say 4$"),
+        (StubSession(fails=True), "^the model can't embed a word: no such op$"),
+    ],
+)
+def test_what_only_a_run_shows_is_found_at_load(
+    tmp_path, monkeypatch, session, message
+):
+    import onnxruntime
+
+    tiny_tokenizer().save(str(tmp_path / "tokenizer.json"))
+    monkeypatch.setattr(onnxruntime, "InferenceSession", lambda *a, **k: session)
+    with pytest.raises(ModelError, match=message):
+        Embedder.load(tmp_path, SPEC)
 
 
 def test_chunks_need_room_beside_the_special_tokens():

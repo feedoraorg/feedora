@@ -7,7 +7,7 @@ import pytest
 from feedora.app import create_app
 from feedora.core import db as db_module
 from feedora.core.config import load_config
-from feedora.core.jobs import Pass, Runner
+from feedora.core.jobs import ExplainedError, Pass, Runner
 from feedora.core.threads import on_embedding_thread, on_parsing_thread
 
 
@@ -171,6 +171,7 @@ def test_a_failed_pass_is_logged_and_recorded_and_the_loop_goes_on(caplog):
         assert job.last_error is not None
         # Only the type: the message may hold an unmasked URL.
         assert job.last_error.error == "ValueError"
+        assert job.last_error.detail is None
         # Only the last pass counts.
         assert not job.failing
         # A later success keeps the error, with its time, and updates the rest.
@@ -184,6 +185,20 @@ def test_a_failed_pass_is_logged_and_recorded_and_the_loop_goes_on(caplog):
     assert record.getMessage() == "Job pass failed"
     assert record.fields == {"job": "fake"}
     assert record.exc_info is not None
+
+
+def test_an_error_explained_by_feedora_keeps_its_message():
+    async def test(runner):
+        fake = FakePass(ExplainedError("the model has no such output"), Pass())
+        job = runner.add("fake", fake, retry_after_error=60)
+        runner.start()
+        await fake.next_call()
+        await settle()
+        assert job.last_error is not None
+        assert job.last_error.error == "ExplainedError"
+        assert job.last_error.detail == "the model has no such output"
+
+    run(test)
 
 
 def test_a_failed_pass_waits_before_retrying_unless_woken():

@@ -138,7 +138,11 @@ def test_loops_show_their_last_run_error_and_backlog(run, app, asgi_get, problem
     assert loops[-1] == {
         "name": "later",
         "last_run": "2026-11-06T08:00:00Z",
-        "last_error": {"at": "2026-11-06T09:00:00Z", "error": "OperationalError"},
+        "last_error": {
+            "at": "2026-11-06T09:00:00Z",
+            "error": "OperationalError",
+            "detail": None,
+        },
         "failing": True,
         "backlog": 4,
     }

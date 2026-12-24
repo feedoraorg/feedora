@@ -40,12 +40,19 @@ class Pass:
     ran: bool = True
 
 
+class ExplainedError(Exception):
+    """A failure whose message is Feedora's own, with nothing private in it: the
+    System page shows it."""
+
+
 @dataclass(frozen=True)
 class JobError:
     at: datetime
     # The exception's type, e.g. `OperationalError`. Its message may hold
     # anything, such as an unmasked URL, so only stdout has it.
     error: str
+    # The message of an `ExplainedError`.
+    detail: str | None = None
 
 
 class Job:
@@ -111,7 +118,11 @@ class Job:
 
     def _failed(self, e: BaseException) -> float:
         # The error stays shown after later successful passes, with its time.
-        self.last_error = JobError(datetime.now(UTC), type(e).__qualname__)
+        self.last_error = JobError(
+            datetime.now(UTC),
+            type(e).__qualname__,
+            str(e) if isinstance(e, ExplainedError) else None,
+        )
         self.failing = True
         log.error("Job pass failed", exc_info=e, extra={"fields": {"job": self.name}})
         self._failures += 1

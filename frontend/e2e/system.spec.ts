@@ -108,7 +108,11 @@ const OVERVIEW: SystemOverview = {
 		{
 			name: "extract",
 			last_run: "2026-11-06T07:00:00Z",
-			last_error: { at: "2026-11-06T08:00:00Z", error: "OperationalError" },
+			last_error: {
+				at: "2026-11-06T08:00:00Z",
+				error: "OperationalError",
+				detail: null,
+			},
 			failing: true,
 			backlog: 12,
 		},
@@ -458,6 +462,31 @@ test("another embedding model shows its folder and no license", async ({
 	);
 	await expect(local).toContainText("1 article");
 	await expect(local.locator("[lang=en]")).toHaveCount(0);
+});
+
+test("an embedding model that can't be used says why", async ({ page }) => {
+	const detail =
+		'the token_embeddings output gives one vector per token, which doesn\'t fit pooling "none"';
+	await serveSystem(page, {
+		...OVERVIEW,
+		loops: [
+			{
+				name: "embed",
+				last_run: null,
+				last_error: { at: "2026-11-06T08:00:00Z", error: "ModelError", detail },
+				failing: true,
+				backlog: 12,
+			},
+		],
+	});
+	await page.goto("/system");
+	// In the notices and in the background jobs.
+	await expect(page.getByText(`8:00 AM: ${detail}`)).toHaveCount(2);
+	await expect(page.getByText("ModelError")).toHaveCount(0);
+	await expectAccessibleInBothSchemes(page, {
+		include: "main",
+		screenshot: "system-model-error",
+	});
 });
 
 test("a changed embedding model asks for reset-embeddings", async ({

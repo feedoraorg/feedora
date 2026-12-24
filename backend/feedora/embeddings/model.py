@@ -11,6 +11,8 @@ from functools import cache
 from pathlib import Path
 from typing import Literal, get_args
 
+from feedora.core.jobs import ExplainedError
+
 DEFAULT_MODEL_TOML = Path(__file__).parent / "default-model.toml"
 MODEL_FILE = "model.onnx"
 TOKENIZER_FILE = "tokenizer.json"
@@ -19,7 +21,7 @@ MODEL_TOML = "feedora-model.toml"
 type Pooling = Literal["cls", "last", "mean", "none"]
 
 
-class ModelError(Exception):
+class ModelError(ExplainedError):
     """A model folder or its parameters can't be used."""
 
 
