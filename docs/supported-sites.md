@@ -11,13 +11,13 @@ A source is an address you paste in Add source. Most sites are read through thei
 
 ### Feeds and podcasts
 
-Any RSS, Atom or JSON feed, or a page that links to one: Feedora finds the feed by itself, and asks which one when there are several. A podcast's episodes play in the reader.
+Any RSS, Atom or JSON feed, or a page that links to one. Paste the address of a site and Feedora finds its feed, and asks which one when there are several. A podcast's episodes play in the reader.
 
 A feed on your local network can't be added.
 
 ### Pages without a feed
 
-A page that lists articles, read with rules an AI model writes once and you approve. It needs an AI provider, set up in Settings › AI.
+A page that lists articles. An AI model writes the reading rules once and you check them. Later visits use no AI. It needs an AI provider, set up in Settings › AI.
 
 The rules stop finding articles when the page's layout changes. Feedora then says so, and Analyze again writes new ones.
 
@@ -27,7 +27,7 @@ The rules stop finding articles when the page's layout changes. Feedora then say
 
 A channel (`youtube.com/@name`, `/channel/…`) or a playlist, through its own feed: the 15 newest videos. A single video is no source, but can be saved as an article.
 
-Videos come with their transcript when YouTube has captions. This is best effort: YouTube offers no official way to read them.
+Videos come with their transcript when YouTube has captions. YouTube offers no official way to read them, so this can stop working.
 
 ### Hacker News
 
@@ -89,11 +89,11 @@ Newsletters filed in a folder of a mailbox you already have: see [Email newslett
 
 ## When a site stops working
 
-A site can change what it serves at any time. When it does, the source says what failed, and a later Feedora version follows the change.
+A site can change its pages at any time. When it does, the source says what failed, and a later Feedora version follows the change.
 
 For X and Facebook, a new version is often not needed. When Feedora can't read their page any more, it downloads one small file, `https://feedora.org/layouts/1.json`, that says where the posts are in the page now, and reads the page again. It asks at most every 6 hours, and only while a source of X or Facebook can't be read. The file holds no code and no address. A change too big for it waits for a new version.
 
-The request tells feedora.org your server's IP address and Feedora's version, and never a source. To do without it, switch off **Fix sites automatically** in Settings › Fetching & filters: nothing is downloaded, and what was downloaded before isn't used.
+The request tells feedora.org your server's IP address and Feedora's version, and never a source. You can turn this off with **Fix sites automatically** in Settings › Fetching & filters. Nothing is then downloaded, and what was downloaded before isn't used.
 
 A site that can no longer be read, or may no longer be, is turned off in a release: its addresses are refused, and its sources say "Turned off in this version" and keep their articles.
 

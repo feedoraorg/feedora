@@ -1,8 +1,8 @@
 # Feedora
 
-A self-hosted, AI-powered news reader for one person.
+A personal, self-hosted news reader.
 
-Feedora collects RSS and Atom feeds and Hacker News, keeps the readable text of every article, and uses AI to rank, summarize, discuss and read aloud what it collects, so you stay informed without reading everything. It runs as a single Docker container on your own server, and your data stays there.
+Feedora collects your feeds, sites, newsletters and podcasts, keeps the full text of every article, and uses AI to sort, summarize, translate and read them aloud. It runs as a single Docker container on your own server, and your data stays there.
 
 > **Status:** 0.8, which adds X accounts, Facebook Pages, email newsletters, YouTube transcripts, categories, article translation and the interface in 20 languages, is released. The public 1.0 comes next (see the roadmap below).
 
@@ -34,7 +34,7 @@ services:
     container_name: feedora
     restart: unless-stopped
     ports:
-      - "8080:8080"
+      - "8080:8080"  # change the first 8080 to use another port
     volumes:
       - data:/data
 

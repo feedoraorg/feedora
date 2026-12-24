@@ -5,4 +5,13 @@ weight: 3
 
 # Reverse proxy
 
-Put Feedora behind your reverse proxy, which terminates TLS and forwards to port 8080. Until the 1.0 security review, keep it on a private network, for example behind a VPN. Docker publishes port 8080 on every interface of the host, past its firewall: if the proxy runs on the same host, outside Docker, change the port line to `"127.0.0.1:8080:8080"`.
+To open Feedora over HTTPS, put it behind your reverse proxy. The proxy handles HTTPS and forwards to port 8080.
+
+Docker publishes port 8080 on every interface of the host, past its firewall. If the proxy runs on the same host, outside Docker, change the port line so that only the host can reach it:
+
+```yaml
+    ports:
+      - "127.0.0.1:8080:8080"
+```
+
+The proxy should pass on the `Host` header. If it can't, set [`FEEDORA_PUBLIC_URL`](configuration.md).

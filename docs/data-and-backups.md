@@ -5,8 +5,41 @@ weight: 4
 
 # Data and backups
 
-Everything Feedora keeps is in `/data`, the `data` volume in `compose.yaml` (Docker names it `feedora_data` when the folder is `feedora`): the database `feedora.db`, the secret key `secret.key` unless `FEEDORA_SECRET_KEY` is set, the embedding model in `models/`, and, later, audio. Keep the secret key with the database: without it the AI provider keys in a restored copy can't be read. To back it up, stop the container and copy the volume, or take a snapshot of the filesystem it lives on, then start the container again. To restore, stop the container, put the database back at `/data/feedora.db` and start it. An older copy is upgraded when Feedora starts; a copy made by a newer Feedora is refused.
+Everything Feedora keeps is in one folder, `/data`. It is the `data` volume in `compose.yaml`, which Docker names `feedora_data` when the folder of your file is `feedora`.
 
-Before it upgrades an existing database, Feedora copies it to `/data/backups/pre-<version>.db`, named after the schema version it upgrades to, and keeps only that latest copy once the upgrade succeeds. If an upgrade fails, Feedora stops without changing the data that step touched, logs why, and keeps the copy: to go back to the previous Feedora version, stop the container, put the copy at `/data/feedora.db` and start the previous version.
+| In `/data` | What it is |
+|---|---|
+| `feedora.db` | The database: articles, settings and history |
+| `secret.key` | The key that encrypts your AI provider keys, unless you set `FEEDORA_SECRET_KEY` |
+| `models/` | The [embedding model](embedding-model.md), downloaded again if it is missing |
+| `audio/` | The audio files of your digests |
+| `backups/` | The copy made before an upgrade |
 
-To keep `/data` in a folder of your own instead of a volume, replace `data:/data` with `./data:/data` in `compose.yaml` and give the folder to the user the container runs as: `mkdir data && sudo chown 1000:1000 data`.
+## Back up
+
+Stop the container, copy the volume or take a snapshot of its filesystem, then start the container again. Keep the secret key with the database: without it, the AI provider keys in the copy can't be read.
+
+You can also download the database at any time, in Settings › Data. It is a compressed copy (`.gz`), without the secret key and the audio files. It contains everything else, so keep it private.
+
+## Restore
+
+Stop the container, put the database back at `/data/feedora.db`, and start the container. Decompress a downloaded copy first, with `gunzip`. Feedora upgrades an older copy when it starts. It refuses a copy made by a newer version.
+
+## Upgrades
+
+Before it upgrades the database, Feedora copies it to `/data/backups/pre-<version>.db`, named after the schema version it upgrades to. It keeps only the latest copy.
+
+If an upgrade fails, Feedora stops, logs why, and leaves the data of the failed step unchanged. To go back to the previous version, stop the container, put the copy at `/data/feedora.db`, and start the previous version.
+
+## Use a folder instead of a volume
+
+Replace `data:/data` with `./data:/data` in `compose.yaml`, and give the folder to the user the container runs as:
+
+```sh
+mkdir data && sudo chown 1000:1000 data
+```
+
+## Take your data elsewhere
+
+- **Your sources:** export them as an OPML file, in Settings › Fetching & filters. Pages read with rules are not in the file, since no other reader could read them, and neither are mail folders.
+- **Your lists:** follow Starred, a category, a topic or a saved search in another feed reader. Choose **Feed address…** in the list's ⋯ menu. Anyone with that address can read the list.

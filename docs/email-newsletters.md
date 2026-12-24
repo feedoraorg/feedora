@@ -5,13 +5,32 @@ weight: 9
 
 # Email newsletters
 
-Subscribe to newsletters with a mailbox you already have, have your mail provider file them in a folder (a filter or rule there), and add that folder as a source:
+Feedora reads newsletters from a folder of a mailbox you already have. They arrive in the same lists as everything else, and you give out no new address.
 
-```
-imaps://you%40example.com:app-password@imap.example.com/Newsletters
-```
+## Add a mail folder
 
-- Use an **app password**, which your provider lets you create and revoke on its own (Gmail, iCloud, Fastmail, Yahoo and most others offer one), rather than your account's password. Encode `@` in the user name as `%40`, and any `/`, `:` or `%` in the password the same way. With no folder, the inbox is read.
-- Feedora only reads: it never marks, moves or deletes mail, and never sends any. The address's password is hidden everywhere Feedora shows it.
-- The first fetch takes the folder's 20 newest emails, later fetches the new ones (50 at a time). Each email is an article with its own text, so it has no Open original or Share; its tracking pixels are removed, but its other pictures load from the sender's servers when you read it. An email over 5 MB is skipped.
-- Providers that only allow their own sign-in screen (OAuth), such as Outlook.com, can't be read, nor can a mail server on your local network. OPML export leaves mail folders out.
+1. Subscribe to the newsletters with your usual address.
+2. At your mail provider, make a filter or a rule that files them in a folder.
+3. Create an **app password** there. Most providers offer one, such as Gmail, iCloud, Fastmail and Yahoo. You can revoke it on its own, so don't use your account's password.
+4. In Feedora, add the folder as a source:
+
+   ```
+   imaps://you%40example.com:app-password@imap.example.com/Newsletters
+   ```
+
+Write `@` in the user name as `%40`, and any `/`, `:` or `%` in the password the same way. Without a folder, Feedora reads the inbox.
+
+## What Feedora does with your mail
+
+- It only reads. It never marks, moves, deletes or sends mail.
+- It hides the password of the address everywhere it shows it.
+- It takes the folder's 20 newest emails first, then the new ones, 50 at a time.
+- It removes the tracking pixels. The other pictures load from the sender's servers when you read the email.
+
+## Limits
+
+- An email over 5 MB is skipped.
+- An email has no Open original or Share, since it has no page on the web.
+- Providers that allow only their own sign-in screen (OAuth), such as Outlook.com, can't be read.
+- A mail server on your local network can't be read.
+- The OPML export leaves mail folders out.

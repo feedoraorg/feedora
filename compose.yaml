@@ -4,7 +4,7 @@ services:
     container_name: feedora
     restart: unless-stopped
     ports:
-      - "8080:8080"
+      - "8080:8080"  # change the first 8080 to use another port
     volumes:
       - data:/data
 

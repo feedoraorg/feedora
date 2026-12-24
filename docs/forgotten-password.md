@@ -11,4 +11,10 @@ Set a new password from the host, while Feedora runs:
 docker exec -it feedora feedora reset-password
 ```
 
-It shows the username, asks for the new password twice without showing it, and signs out every device. If too many failed sign-ins made Feedora wait, the wait still applies; it lasts at most 5 minutes, and a restart ends it.
+The command shows your username and asks for the new password twice. What you type stays hidden. Every device is then signed out.
+
+After several wrong passwords, Feedora makes you wait up to 5 minutes before you can try again. A new password doesn't end this wait, but restarting Feedora does:
+
+```sh
+docker restart feedora
+```

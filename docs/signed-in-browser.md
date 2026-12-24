@@ -5,7 +5,16 @@ weight: 7
 
 # Signed-in browser
 
-Some sites refuse feed readers or build their pages in the browser (Reddit), and some show their pages only to signed-in readers (X's home page). An optional second container, a Chromium that Feedora drives, reads them. To add it, uncomment the `feedora-browser` service and the `browser-data` volume in the repository's `compose.yaml`, or add them to yours:
+Some sites refuse feed readers, such as Reddit, or show their pages only when you are signed in, such as your X home page. A second container, a Chromium that Feedora controls, reads them. It is optional: everything else works without it.
+
+## What it needs
+
+- **Disk:** about 1 GB more, for its image.
+- **Memory:** about 180 MB at rest, and up to about 1 GB while it reads a page. Plan for 4 GB of RAM in total.
+
+## Add it
+
+Uncomment the `feedora-browser` service and the `browser-data` volume in the repository's `compose.yaml`, or add them to yours:
 
 ```yaml
 services:
@@ -22,10 +31,32 @@ volumes:
   browser-data:
 ```
 
-Then run `docker compose up -d` again. Nothing else needs to be set: Feedora finds it at `http://feedora-browser:4444` on the compose network, and neither of its ports is published. `FEEDORA_BROWSER_URL` points Feedora at another address.
+Then run `docker compose up -d` again. Nothing else needs to be set: Feedora finds it at `http://feedora-browser:4444` on the Compose network. Neither of its ports is published. To use another address, set [`FEEDORA_BROWSER_URL`](configuration.md).
 
-Once it answers, Settings > Account & sign-ins > Signed-in browser opens a site in the browser's window, inside Feedora, to sign in there as on any site; press Done when signed in. A sign-in is needed only for what an account alone sees, such as Reddit's or X's home page; a public subreddit or an X account is read without one. Summarizing a Reddit discussion does need a Reddit sign-in there: signed out, Reddit shows only a thread's first comments. Saving a Reddit post's link doesn't, unless the post is marked over 18. The browser keeps the sign-ins in its `browser-data` volume; Feedora never sees or stores a password or a cookie. Add source then offers **Analyze with the browser** for a page that refuses feed readers, builds its list by script or asks to sign in, and such a source is read through the browser at most once an hour. When a site signs you out, its sources say "Signed out: sign in again".
+## Sign in to a site
 
-- **Chromium's sandbox:** the block runs Chromium without its own sandbox, inside the container. To keep the sandbox, uncomment `security_opt` too, and save [`chromium.json`](https://github.com/feedoraorg/feedora/blob/main/chromium.json) from this repository beside `compose.yaml`.
-- **What it costs:** about 180 MB of memory at rest and up to about 1 GB while it reads a page such as Reddit's, on an Intel N150; about 1 GB of disk for its image. The block caps it at 3 GB.
-- **Site rules:** a site's terms may forbid reading it with a program, even signed in; that is your choice for your own account. Facebook, Instagram and LinkedIn quickly block such browsers.
+Open Settings › Account & sign-ins › Signed-in browser and enter the site's address. The site opens in the browser's window, inside Feedora. Sign in as usual, then press **Done**.
+
+| What you read | Sign-in |
+|---|---|
+| A public subreddit, or an X account | Not needed |
+| A Reddit post you save | Only if it is marked over 18 |
+| The summary of a Reddit discussion | Needed: signed out, Reddit shows only the first comments |
+| Your Reddit or X home page | Needed |
+
+Your sign-ins stay in the browser's own volume, `browser-data`. Feedora never sees or stores a password or a cookie. When a site signs you out, its sources say "Signed out: sign in again".
+
+## Add a page
+
+Add source offers **Analyze with the browser** for a page that refuses feed readers, builds its list by script, or asks to sign in. Feedora reads such a source through the browser at most once an hour.
+
+A site's terms may forbid reading it with a program, even signed in. That is your choice for your own account. Facebook, Instagram and LinkedIn quickly block such browsers.
+
+## Keep Chromium's sandbox
+
+By default, Chromium runs without its own sandbox, inside the container. To keep the sandbox, save [`chromium.json`](https://github.com/feedoraorg/feedora/blob/main/chromium.json) beside `compose.yaml`, and add this to the service:
+
+```yaml
+    security_opt:
+      - seccomp=./chromium.json
+```
