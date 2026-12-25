@@ -38,6 +38,7 @@ from feedora.digests.themes import (
 from feedora.digests.writing import DigestPlan, plan, write
 from feedora.embeddings.state import Embeddings
 from feedora.items.listing import (
+    ROW_COLUMNS,
     ItemRow,
     View,
     check_view,
@@ -599,9 +600,7 @@ def _digest(db: sqlite3.Connection, user_id: int, digest_id: int) -> Digest:
         )
     ]
     visible = db.execute(
-        "SELECT i.id, i.title, i.url, i.published_at, i.first_seen_at,"
-        " i.listed_at, i.content_from, s.read_at IS NOT NULL, s.starred_at IS NOT NULL,"
-        " s.picked_at IS NOT NULL"
+        f"SELECT {ROW_COLUMNS}"
         " FROM digest_items d JOIN items i ON i.id = d.item_id"
         " LEFT JOIN item_state s ON s.item_id = i.id AND s.user_id = ?"
         " WHERE d.digest_id = ? AND i.hidden_at IS NULL ORDER BY d.position",

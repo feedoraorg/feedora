@@ -17,7 +17,13 @@ from feedora.core.db import snapshot
 from feedora.core.ids import RowId
 from feedora.core.problems import Problem
 from feedora.embeddings.vectors import Vectors
-from feedora.items.listing import ItemRow, item_row, sources_of, story_others_of
+from feedora.items.listing import (
+    ROW_COLUMNS,
+    ItemRow,
+    item_row,
+    sources_of,
+    story_others_of,
+)
 from feedora.items.pictures import pictures_of
 
 router = APIRouter()
@@ -114,10 +120,7 @@ def _rows(db: sqlite3.Connection, user_id: int, ids: list[int]) -> list[ItemRow]
     rows = {
         row[0]: row
         for row in db.execute(
-            "SELECT i.id, i.title, i.url, i.published_at, i.first_seen_at,"
-            " i.listed_at, i.content_from, s.read_at IS NOT NULL,"
-            " s.starred_at IS NOT NULL,"
-            " s.picked_at IS NOT NULL"
+            f"SELECT {ROW_COLUMNS}"
             " FROM items i LEFT JOIN item_state s"
             " ON s.item_id = i.id AND s.user_id = ?"
             " WHERE i.id IN (SELECT value FROM json_each(?))",

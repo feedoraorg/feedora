@@ -32,13 +32,13 @@ from feedora.items.storage import check_item
 router = APIRouter()
 # A longer stay sends several beacons: the timer pauses after 60 s without input.
 MAX_READING_SECONDS = 24 * 60 * 60
-# Marking an article read again keeps the first time but takes the stronger
-# `read_via`: an opened article is a ranking signal, and an article marked read by
-# hand stays read when Mark all as read is undone.
 # Undo of Clear picks: no pick is older than the app, and one request stays
 # short for the writer.
 EARLIEST_PICK = datetime(2020, 1, 1, tzinfo=UTC)
 MAX_PICKS = 10_000
+# Marking an article read again keeps the first time but takes the stronger
+# `read_via`: an opened article is a ranking signal, and an article marked read by
+# hand stays read when Mark all as read is undone.
 _READ_VIA_STRENGTH = {"bulk": 0, "cluster": 0, "manual": 1, "open": 2}
 
 
@@ -382,7 +382,6 @@ async def set_picks(
     """Cancel in Pick articles…: Picked holds these articles again, each at
     its own time (a time ahead of now is now), and no others. Returns the
     ids picked."""
-    now = datetime.now(UTC)
     db = request.app.state.db.writer
     with transaction(db):
         db.execute(
@@ -390,19 +389,7 @@ async def set_picks(
             " WHERE user_id = ? AND picked_at IS NOT NULL",
             (session.user_id,),
         )
-        picked = [
-            row[0]
-            for pick in body.picks
-            for row in db.execute(
-                "INSERT INTO item_state (user_id, item_id, picked_at)"
-                " SELECT ?, id, ? FROM items WHERE id = ?"
-                " ON CONFLICT (user_id, item_id) DO UPDATE"
-                " SET picked_at = excluded.picked_at"
-                " RETURNING item_id",
-                (session.user_id, db_time(min(pick.picked_at, now)), pick.id),
-            ).fetchall()
-        ]
-    return MarkedItems(ids=sorted(picked))
+        return _pick_again(db, session.user_id, body.picks)
 
 
 @router.post("/items/restore-picks")
@@ -414,22 +401,27 @@ async def restore_picks(
     """Undo of Clear picks: each article is picked again at its own time, so
     Picked keeps its order, unless it was picked again meanwhile; a time
     ahead of now is now. Returns the ids picked again."""
-    now = datetime.now(UTC)
     db = request.app.state.db.writer
     with transaction(db):
-        restored = [
-            row[0]
-            for pick in body.picks
-            for row in db.execute(
-                "INSERT INTO item_state (user_id, item_id, picked_at)"
-                " SELECT ?, id, ? FROM items WHERE id = ?"
-                " ON CONFLICT (user_id, item_id) DO UPDATE"
-                " SET picked_at = excluded.picked_at WHERE picked_at IS NULL"
-                " RETURNING item_id",
-                (session.user_id, db_time(min(pick.picked_at, now)), pick.id),
-            ).fetchall()
-        ]
-    return MarkedItems(ids=sorted(restored))
+        return _pick_again(db, session.user_id, body.picks)
+
+
+def _pick_again(db: sqlite3.Connection, user_id: int, picks: list[Pick]) -> MarkedItems:
+    """Picks the articles that aren't picked, each at its own time."""
+    now = datetime.now(UTC)
+    picked = [
+        row[0]
+        for pick in picks
+        for row in db.execute(
+            "INSERT INTO item_state (user_id, item_id, picked_at)"
+            " SELECT ?, id, ? FROM items WHERE id = ?"
+            " ON CONFLICT (user_id, item_id) DO UPDATE"
+            " SET picked_at = excluded.picked_at WHERE picked_at IS NULL"
+            " RETURNING item_id",
+            (user_id, db_time(min(pick.picked_at, now)), pick.id),
+        ).fetchall()
+    ]
+    return MarkedItems(ids=sorted(picked))
 
 
 @router.post("/items/{item_id}/reading-time", status_code=204)

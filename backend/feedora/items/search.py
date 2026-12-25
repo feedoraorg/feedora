@@ -30,6 +30,7 @@ from feedora.items import semantic
 from feedora.items.listing import (
     FUSED,
     PAGE_SIZE,
+    ROW_COLUMNS,
     ItemRow,
     decode_fused,
     decode_key,
@@ -165,7 +166,7 @@ NO_FILTERS = Filters(None, None, False, None, None)
 def find_page(
     db: sqlite3.Connection,
     user_id: int,
-    query: "Parsed",
+    query: Parsed,
     order: Order,
     filters: Filters,
     after: tuple[str | float, int] | None,
@@ -206,7 +207,7 @@ async def fused_page(
     vectors: Vectors,
     vector: np.ndarray,
     user_id: int,
-    query: "Parsed",
+    query: Parsed,
     filters: Filters,
     after: tuple[float, int] | None,
 ) -> SearchPage:
@@ -237,7 +238,7 @@ async def fused_page(
 
 
 def _candidates(
-    db: sqlite3.Connection, user_id: int, query: "Parsed", filters: Filters
+    db: sqlite3.Connection, user_id: int, query: Parsed, filters: Filters
 ) -> tuple[list[int], np.ndarray | None, np.ndarray | None]:
     """The full-text matches by rank, and the articles a semantic match may
     be: those `among` the result, or all but those `without` it."""
@@ -282,7 +283,7 @@ def _candidates(
 def _fused_rows(
     db: sqlite3.Connection,
     user_id: int,
-    query: "Parsed",
+    query: Parsed,
     ids: list[int],
     matched: set[int],
 ) -> list[SearchRow]:
@@ -306,12 +307,7 @@ def _ids(db: sqlite3.Connection, sql: str, bound: dict[str, object]) -> np.ndarr
 
 
 # The columns of a result's row, then its compressed text.
-_COLUMNS = (
-    "i.id, i.title, i.url, i.published_at, i.first_seen_at, i.listed_at,"
-    " i.content_from, s.read_at IS NOT NULL, s.starred_at IS NOT NULL,"
-    " s.picked_at IS NOT NULL,"
-    " (SELECT content_md_z FROM item_texts WHERE item_id = i.id)"
-)
+_COLUMNS = f"{ROW_COLUMNS}, (SELECT content_md_z FROM item_texts WHERE item_id = i.id)"
 
 
 def _filtered(filters: Filters) -> list[str]:
@@ -337,7 +333,7 @@ def _filtered(filters: Filters) -> list[str]:
     return where
 
 
-def _bound(user_id: int, query: "Parsed", filters: Filters) -> dict[str, object]:
+def _bound(user_id: int, query: Parsed, filters: Filters) -> dict[str, object]:
     return {
         "match": query.match,
         "user": user_id,
@@ -349,7 +345,7 @@ def _bound(user_id: int, query: "Parsed", filters: Filters) -> dict[str, object]
 
 
 def _rows(
-    db: sqlite3.Connection, rows: list, query: "Parsed", *, matched: set[int]
+    db: sqlite3.Connection, rows: list, query: Parsed, *, matched: set[int]
 ) -> list[SearchRow]:
     """The results of `_COLUMNS` rows. A semantic match without the query's
     words has its text's beginning as snippet, with nothing highlighted."""

@@ -18,6 +18,7 @@ from feedora.ai.tasks.articles import SUMMARY
 from feedora.core.problems import Problem
 from feedora.items.listing import (
     ItemRow,
+    Listing,
     ListOrder,
     View,
     check_view,
@@ -114,7 +115,7 @@ def _read(db: sqlite3.Connection, token: str) -> Feed | None:
     else:
         view, list_id, path = View.STARRED, None, "/starred"
     scope = check_view(db, user_id, view, list_id)
-    page = find_page(db, user_id, view, scope, False, ListOrder.NEWEST, None)
+    page = find_page(db, Listing(user_id, view, scope), ListOrder.NEWEST, None)
     language = output_language(db, user_id).tag
     extras = {
         item_id: (author, text if lang == language else None)

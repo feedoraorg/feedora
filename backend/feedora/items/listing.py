@@ -19,8 +19,8 @@ import math
 import sqlite3
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
-from enum import StrEnum
-from typing import Annotated, Literal
+from enum import Enum, StrEnum, auto
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Query, Request
 from pydantic import BaseModel
@@ -85,8 +85,13 @@ _BY_STATE = {View.STARRED: "starred_at", View.PICKED: "picked_at"}
 # Picked, the user's own choices, and a trend, whose row names its articles.
 _EVERY_ARTICLE = (View.STARRED, View.PICKED, View.TREND)
 
-# The views of one source, saved search, topic, category or trend, named by `id`.
-_WITH_ID = (View.SOURCE, View.SAVED, View.TOPIC, View.CATEGORY, View.TREND)
+# The views named by `id`, besides a saved search's: the table of each.
+_TABLES = {
+    View.SOURCE: "sources",
+    View.TOPIC: "topics",
+    View.CATEGORY: "categories",
+    View.TREND: "trends",
+}
 
 # Article {i} comes from a source shown in Stream.
 IN_STREAM = (
@@ -127,6 +132,17 @@ class Scope:
             "trend": self.trend,
             "since": self.since,
         }
+
+
+@dataclass(frozen=True)
+class Listing:
+    """The articles of a view as one user lists them."""
+
+    user_id: int
+    view: View
+    scope: Scope
+    # Only the unread ones.
+    unread: bool = False
 
 
 # How far back Today reaches.
@@ -250,118 +266,87 @@ def _view_page(
 ) -> ItemPage:
     """`list_items`' reads, on a read thread."""
     scope = check_view(db, user_id, view, view_id)
-    return find_page(db, user_id, view, scope, unread, order, after)
+    return find_page(db, Listing(user_id, view, scope, unread), order, after)
 
 
 def find_page(
     db: sqlite3.Connection,
-    user_id: int,
-    view: View,
-    scope: Scope,
-    unread: bool,
+    listing: Listing,
     order: ListOrder,
     after: tuple[str | float, int] | None,
 ) -> ItemPage:
-    if order is ListOrder.TOP:
-        return _top_page(db, user_id, view, scope, unread, after)
-    # Only fixed fragments are joined into the SQL; values are bound.
-    key, item, join, where = view_sql(view, scope, unread)
-    where.extend(story_rows(view, scope, unread))
-    direction, beyond = ("ASC", ">") if order is ListOrder.OLDEST else ("DESC", "<")
-    if after:
-        where.append(f"({key}, {item}) {beyond} (:key, :id)")
-    rows = db.execute(
-        f"SELECT {_COLUMNS}, {key} FROM items i {join}"
-        f" {'WHERE ' + ' AND '.join(where) if where else ''}"
-        f" ORDER BY {key} {direction}, {item} {direction} LIMIT :limit",
-        {
-            "user": user_id,
-            **scope.bound(),
-            "key": after[0] if after else None,
-            "id": after[1] if after else None,
-            # One more row than a page tells whether another page follows.
-            "limit": PAGE_SIZE + 1,
-        },
-    ).fetchall()
-    return _page(db, rows, stories=view is not View.TREND)
+    # One more row than a page tells whether another page follows.
+    limit = PAGE_SIZE + 1
+    if order is not ListOrder.TOP:
+        forward = order is ListOrder.NEWEST
+        rows = _rows(db, listing, Rank.LATEST, after, limit, forward=forward)
+    elif after is None or isinstance(after[0], float):
+        # The scored rows after the cursor, then, once they run out, the others.
+        rows = _rows(db, listing, Rank.SCORED, after, limit)
+        if len(rows) < limit:
+            rows += _rows(db, listing, Rank.UNSCORED, None, limit - len(rows))
+    else:
+        rows = _rows(db, listing, Rank.UNSCORED, after, limit)
+    return _page(db, rows, stories=listing.view is not View.TREND)
 
 
-_COLUMNS = (
+class Rank(Enum):
+    """The rows a page is read from, and their order."""
+
+    LATEST = auto()  # every article, by the view's date
+    SCORED = auto()  # Top's scored articles, by score
+    UNSCORED = auto()  # Top's others, by date
+
+
+# What `item_row` reads.
+ROW_COLUMNS = (
     "i.id, i.title, i.url, i.published_at, i.first_seen_at, i.listed_at,"
     " i.content_from, s.read_at IS NOT NULL, s.starred_at IS NOT NULL,"
     " s.picked_at IS NOT NULL"
 )
 
 
-def _top_page(
+def _rows(
     db: sqlite3.Connection,
-    user_id: int,
-    view: View,
-    scope: Scope,
-    unread: bool,
-    after: tuple[str | float, int] | None,
-) -> ItemPage:
-    """A page of Top: the scored rows after the cursor, then, once they run
-    out, the unscored ones."""
-    rows = []
-    scored = after is None or isinstance(after[0], float)
-    if scored:
-        rows = _top_rows(db, user_id, view, scope, unread, True, after, PAGE_SIZE + 1)
-    if len(rows) <= PAGE_SIZE:
-        tail_after = None if scored else after
-        rows += _top_rows(
-            db,
-            user_id,
-            view,
-            scope,
-            unread,
-            False,
-            tail_after,
-            PAGE_SIZE + 1 - len(rows),
-        )
-    return _page(db, rows, stories=view is not View.TREND)
-
-
-def _top_rows(
-    db: sqlite3.Connection,
-    user_id: int,
-    view: View,
-    scope: Scope,
-    unread: bool,
-    scored: bool,
+    listing: Listing,
+    rank: Rank,
     after: tuple[str | float, int] | None,
     limit: int,
-    columns: str = _COLUMNS,
+    columns: str = ROW_COLUMNS,
+    *,
     forward: bool = True,
 ) -> list[tuple]:
-    """Top's rows after `after`: the scored ones by (score, id), or the
-    unscored ones by (listed_at, id), best or newest first, or the reverse when
-    not `forward`. The last column is the row's sort key."""
-    small = _small_scope(db, scope)
+    """The listing's rows after the sort key `after`, best or newest first, or
+    the reverse when not `forward`. The last column is the row's sort key."""
+    view, scope, unread = listing.view, listing.scope, listing.unread
+    top = rank is not Rank.LATEST
+    small = top and _small_scope(db, scope)
+    # Only fixed fragments are joined into the SQL; values are bound.
     key, item, join, where = view_sql(view, scope, unread, from_scope=small)
-    where.extend(story_rows(view, scope, unread, top=True))
-    sort = "sc.score" if scored else key
-    if scored and (small or unread):
-        # Few articles: found first, from the scope or as the unread ones,
-        # then sorted by score. Following the scores would walk past all the
-        # others.
-        join += score_join(kind="CROSS JOIN")
-    elif scored:
-        # From the user's scores, best first (index item_scores_rank),
-        # stopping after a page.
-        join = score_join(kind="JOIN") + " " + join
-        item = "sc.item_id"
-    else:
+    where.extend(story_rows(view, scope, unread, top=top))
+    if rank is Rank.SCORED:
+        key = "sc.score"
+        if small or unread:
+            # Few articles: found first, from the scope or as the unread ones,
+            # then sorted by score. Following the scores would walk past all the
+            # others.
+            join += score_join(kind="CROSS JOIN")
+        else:
+            # From the user's scores, best first (index item_scores_rank),
+            # stopping after a page.
+            join = score_join(kind="JOIN") + " " + join
+            item = "sc.item_id"
+    elif rank is Rank.UNSCORED:
         join += score_join()
         where.append("sc.score IS NULL")
     beyond, direction = ("<", "DESC") if forward else (">", "ASC")
     if after:
-        where.append(f"({sort}, {item}) {beyond} (:key, :id)")
+        where.append(f"({key}, {item}) {beyond} (:key, :id)")
     return db.execute(
-        f"SELECT {columns}, {sort} FROM items i {join} WHERE {' AND '.join(where)}"
-        f" ORDER BY {sort} {direction}, {item} {direction} LIMIT :limit",
+        f"SELECT {columns}, {key} FROM items i {join} WHERE {' AND '.join(where)}"
+        f" ORDER BY {key} {direction}, {item} {direction} LIMIT :limit",
         {
-            "user": user_id,
+            "user": listing.user_id,
             **scope.bound(),
             "key": after[0] if after else None,
             "id": after[1] if after else None,
@@ -396,7 +381,7 @@ def _small_scope(db: sqlite3.Connection, scope: Scope) -> bool:
 
 
 def _page(db: sqlite3.Connection, rows: list[tuple], stories: bool) -> ItemPage:
-    """The page of up to PAGE_SIZE + 1 rows of `_COLUMNS` and the sort key.
+    """The page of up to PAGE_SIZE + 1 rows of `ROW_COLUMNS` and the sort key.
     Without `stories`, as in a trend whose list holds its stories' other
     articles, a row's "+N more" counts only its own other sources."""
     page = rows[:PAGE_SIZE]
@@ -453,8 +438,31 @@ def _neighbors(
     """`item_neighbors`' reads, on a read thread."""
     scope = check_view(db, user_id, view, view_id)
     check_item(db, item_id)
+    listing = Listing(user_id, view, scope, unread)
+
+    def beside(rank: Rank, after: tuple | None, forward: bool) -> Neighbor | None:
+        found = _rows(db, listing, rank, after, 1, "i.id, i.title", forward=forward)
+        return Neighbor(id=found[0][0], title=found[0][1]) if found else None
+
     if order is ListOrder.TOP:
-        return _top_neighbors(db, user_id, view, scope, unread, item_id)
+        # Its place is its score, or its listed_at among the unscored. Past the
+        # last scored row comes the first unscored one, and the reverse.
+        [score, listed_at] = db.execute(
+            f"SELECT sc.score, i.listed_at FROM items i{score_join()} WHERE i.id = :id",
+            {"user": user_id, "id": item_id},
+        ).fetchone()
+        if score is not None:
+            at = (score, item_id)
+            return Neighbors(
+                previous=beside(Rank.SCORED, at, False),
+                next=beside(Rank.SCORED, at, True) or beside(Rank.UNSCORED, None, True),
+            )
+        at = (listed_at, item_id)
+        return Neighbors(
+            previous=beside(Rank.UNSCORED, at, False)
+            or beside(Rank.SCORED, None, False),
+            next=beside(Rank.UNSCORED, at, True),
+        )
     if view in _BY_STATE:
         column = _BY_STATE[view]
         row = db.execute(
@@ -462,18 +470,18 @@ def _neighbors(
             f" WHERE user_id = ? AND item_id = ? AND {column} IS NOT NULL",
             (user_id, item_id),
         ).fetchone()
+        if row is None:
+            return Neighbors(previous=None, next=None)
     else:
         row = db.execute(
             "SELECT listed_at FROM items WHERE id = ?", (item_id,)
         ).fetchone()
-    if row is None:
-        return Neighbors(previous=None, next=None)
     at = (row[0], item_id)
-    newer = _beside(db, user_id, view, scope, unread, at, newer=True)
-    older = _beside(db, user_id, view, scope, unread, at, newer=False)
-    if order is ListOrder.OLDEST:
-        return Neighbors(previous=older, next=newer)
-    return Neighbors(previous=newer, next=older)
+    newest_first = order is ListOrder.NEWEST
+    return Neighbors(
+        previous=beside(Rank.LATEST, at, not newest_first),
+        next=beside(Rank.LATEST, at, newest_first),
+    )
 
 
 def _order(view: View, order: ListOrder) -> ListOrder:
@@ -481,67 +489,32 @@ def _order(view: View, order: ListOrder) -> ListOrder:
     return ListOrder.NEWEST if view in _BY_STATE and order is ListOrder.TOP else order
 
 
-def _top_neighbors(
-    db: sqlite3.Connection,
-    user_id: int,
-    view: View,
-    scope: Scope,
-    unread: bool,
-    item_id: int,
-) -> Neighbors:
-    """Previous and Next around an article's place in Top: its score, or its
-    listed_at among the unscored. Past the last scored row comes the first
-    unscored one, and the reverse."""
-    row = db.execute(
-        "SELECT sc.score, i.listed_at FROM items i"
-        + score_join()
-        + " WHERE i.id = :id",
-        {"user": user_id, "id": item_id},
-    ).fetchone()
-    score, listed_at = row
-    at = (score if score is not None else listed_at, item_id)
-
-    def beside(scored: bool, after: tuple | None, forward: bool) -> Neighbor | None:
-        found = _top_rows(
-            db, user_id, view, scope, unread, scored, after, 1, "i.id, i.title", forward
-        )
-        return Neighbor(id=found[0][0], title=found[0][1]) if found else None
-
-    if score is not None:
-        following = beside(True, at, True) or beside(False, None, True)
-        preceding = beside(True, at, False)
-    else:
-        following = beside(False, at, True)
-        preceding = beside(False, at, False) or beside(True, None, False)
-    return Neighbors(previous=preceding, next=following)
-
-
-def _beside(
-    db: sqlite3.Connection,
-    user_id: int,
-    view: View,
-    scope: Scope,
-    unread: bool,
-    at: tuple[str, int],
-    *,
-    newer: bool,
-) -> Neighbor | None:
-    """The view's article right after sort key `at`, on its newer or older side."""
-    key, item, join, where = view_sql(view, scope, unread)
-    where.extend(story_rows(view, scope, unread))
-    beyond, direction = (">", "ASC") if newer else ("<", "DESC")
-    where.append(f"({key}, {item}) {beyond} (:key, :id)")
-    row = db.execute(
-        f"SELECT i.id, i.title FROM items i {join} WHERE {' AND '.join(where)}"
-        f" ORDER BY {key} {direction}, {item} {direction} LIMIT 1",
-        {
-            "user": user_id,
-            **scope.bound(),
-            "key": at[0],
-            "id": at[1],
-        },
-    ).fetchone()
-    return Neighbor(id=row[0], title=row[1]) if row else None
+# What keeps a scope's source, topic, category or trend: its articles found
+# first, or each article checked. EXISTS lets the scan follow the sort order and
+# stop after a page, however many articles it has.
+_KEEPS = {
+    "source": (
+        "{i}.id IN (SELECT item_id FROM item_sources WHERE source_id = :source)",
+        "EXISTS (SELECT 1 FROM item_sources a"
+        " WHERE a.item_id = {i}.id AND a.source_id = :source)",
+    ),
+    # Its tags, model's and user's alike.
+    "topic": (
+        "{i}.id IN (SELECT item_id FROM item_topics WHERE topic_id = :topic)",
+        "EXISTS (SELECT 1 FROM item_topics t"
+        " WHERE t.item_id = {i}.id AND t.topic_id = :topic)",
+    ),
+    "category": (
+        "{i}.id IN (SELECT a.item_id FROM item_sources a"
+        " JOIN sources so ON so.id = a.source_id WHERE so.category_id = :category)",
+        IN_CATEGORY,
+    ),
+    "trend": (
+        "{i}.id IN (SELECT item_id FROM trend_items WHERE trend_id = :trend)",
+        "EXISTS (SELECT 1 FROM trend_items x"
+        " WHERE x.item_id = {i}.id AND x.trend_id = :trend)",
+    ),
+}
 
 
 def view_sql(
@@ -579,45 +552,9 @@ def view_sql(
             f"{plus}{i}.id IN"
             " (SELECT rowid FROM items_fts WHERE items_fts MATCH :match)"
         )
-    if scope.source is not None and from_scope:
-        where.append(
-            f"{i}.id IN (SELECT item_id FROM item_sources WHERE source_id = :source)"
-        )
-    elif scope.source is not None:
-        where.append(
-            # EXISTS lets the scan follow the sort order and stop after a page,
-            # however many articles the source has.
-            "EXISTS (SELECT 1 FROM item_sources a"
-            f" WHERE a.item_id = {i}.id AND a.source_id = :source)"
-        )
-    if scope.topic is not None and from_scope:
-        where.append(
-            f"{i}.id IN (SELECT item_id FROM item_topics WHERE topic_id = :topic)"
-        )
-    elif scope.topic is not None:
-        # Its tags, model's and user's alike: as for a source, EXISTS lets
-        # the scan follow the sort order and stop after a page.
-        where.append(
-            "EXISTS (SELECT 1 FROM item_topics t"
-            f" WHERE t.item_id = {i}.id AND t.topic_id = :topic)"
-        )
-    if scope.category is not None and from_scope:
-        where.append(
-            f"{i}.id IN (SELECT a.item_id FROM item_sources a"
-            " JOIN sources so ON so.id = a.source_id WHERE so.category_id = :category)"
-        )
-    elif scope.category is not None:
-        # As for a source, EXISTS lets the scan follow the sort order.
-        where.append(IN_CATEGORY.format(i=i))
-    if scope.trend is not None and from_scope:
-        where.append(
-            f"{i}.id IN (SELECT item_id FROM trend_items WHERE trend_id = :trend)"
-        )
-    elif scope.trend is not None:
-        where.append(
-            "EXISTS (SELECT 1 FROM trend_items x"
-            f" WHERE x.item_id = {i}.id AND x.trend_id = :trend)"
-        )
+    for name, (found, checked) in _KEEPS.items():
+        if getattr(scope, name) is not None:
+            where.append((found if from_scope else checked).format(i=i))
     if scope.shown:
         where.append(IN_STREAM.format(i=i))
     if scope.since is not None:
@@ -729,18 +666,13 @@ def check_view(
     Refuses an id without the source, saved, topic or category view or the
     reverse, and a source, category or the user's saved search or topic that
     doesn't exist."""
-    if (view in _WITH_ID) != (view_id is not None):
+    if (view in _TABLES or view is View.SAVED) != (view_id is not None):
         raise Problem(
             422,
             "validation_error",
             "id: given with view=source, saved, topic, category or trend,"
             " and only then",
         )
-    if view is View.SOURCE:
-        row = db.execute("SELECT 1 FROM sources WHERE id = ?", (view_id,))
-        if row.fetchone() is None:
-            raise Problem(404, "not_found", "This source doesn't exist.")
-        return Scope(source=view_id)
     if view is View.SAVED:
         row = db.execute(
             "SELECT query, source_id FROM saved_searches WHERE id = ? AND user_id = ?",
@@ -749,23 +681,16 @@ def check_view(
         if row is None:
             raise Problem(404, "not_found", "This saved search doesn't exist.")
         return saved_scope(*row)
-    if view is View.TOPIC:
+    if view in _TABLES:
+        user = " AND user_id = :user" if view is View.TOPIC else ""
         row = db.execute(
-            "SELECT 1 FROM topics WHERE id = ? AND user_id = ?", (view_id, user_id)
+            f"SELECT 1 FROM {_TABLES[view]} WHERE id = :id{user}",
+            {"id": view_id, "user": user_id},
         ).fetchone()
         if row is None:
-            raise Problem(404, "not_found", "This topic doesn't exist.")
-        return Scope(topic=view_id)
-    if view is View.CATEGORY:
-        row = db.execute("SELECT 1 FROM categories WHERE id = ?", (view_id,))
-        if row.fetchone() is None:
-            raise Problem(404, "not_found", "This category doesn't exist.")
-        return Scope(category=view_id)
-    if view is View.TREND:
-        row = db.execute("SELECT 1 FROM trends WHERE id = ?", (view_id,))
-        if row.fetchone() is None:
-            raise Problem(404, "not_found", "This trend doesn't exist.")
-        return Scope(trend=view_id)
+            raise Problem(404, "not_found", f"This {view} doesn't exist.")
+        named: dict[str, Any] = {view.value: view_id}
+        return Scope(**named)
     if view is View.TODAY:
         return stream_scope(db, today_scope(datetime.now(UTC)))
     if view is View.STREAM:
