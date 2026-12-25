@@ -9,6 +9,9 @@ export function digestKey(id: number) {
 	return ["digests", id] as const;
 }
 
+/** The Digests page, no digest open. */
+export const HOME = { view: "digests", id: null } as const;
+
 const FORM_KEY = "feedora.digest.form";
 
 /** The list views a digest can be of (product §8). */

@@ -1,5 +1,6 @@
-import type { Estimate } from "../../lib/apiTypes";
+import type { DigestRow, Estimate } from "../../lib/apiTypes";
 import { plural, t } from "../../lib/i18n";
+import { formatDate } from "../../lib/time";
 
 /** What the New digest dialog says a digest would cover, the count it takes
     first: "Covers 100 of 2,830 stories (2,855 unread articles): 46 with a
@@ -52,4 +53,16 @@ export function coverage(
 		);
 	// Sentences end with a full stop in every interface language.
 	return leftOut ? [`${first}.`, `${leftOut}.`] : [`${first}.`];
+}
+
+/** When a digest was written and how many articles it covers. */
+export function digestMeta(
+	digest: DigestRow,
+	timeZone: string,
+	locale: string,
+): string {
+	return `${formatDate(digest.created_at, timeZone, locale)} · ${plural(
+		"digests.articles.covered",
+		digest.articles,
+	)}`;
 }
