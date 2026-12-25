@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../lib/api";
 
-export const TRENDS_KEY = ["trends"] as const;
+const TRENDS_KEY = ["trends"] as const;
 
 // Trends are worked out again at most every 30 minutes (product §5).
 const EVERY = 5 * 60_000;

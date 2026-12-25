@@ -2,7 +2,7 @@ import type { Step } from "./step";
 
 /** How far a finger pulls past the article's edge before letting go opens
     the previous or next article, near Android's pull-to-refresh. */
-export const PULL = 100;
+const PULL = 100;
 
 /** How long the article must have been still at its edge as the touch
     began, in ms: a swipe that follows the one that reached the end, or that

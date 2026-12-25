@@ -8,7 +8,7 @@ import {
 } from "./i18n";
 
 /** The storage key of this device's copy of the interface language setting. */
-export const LANGUAGE_KEY = "feedora.language";
+const LANGUAGE_KEY = "feedora.language";
 
 /** The interface language setting this device last saw ("auto" or a code). */
 export function storedLanguage(): string | null {

@@ -7,7 +7,7 @@ import { showToast } from "../../ui/toasts";
 import { digestKey } from "./digests";
 
 /** How often a digest whose audio is being made is read again. */
-export const AUDIO_POLL_MS = 2000;
+const AUDIO_POLL_MS = 2000;
 
 export function useAudioEstimate(id: number, number: number, enabled: boolean) {
 	return useQuery({

@@ -8,8 +8,8 @@ import { STATUS_INTERVAL } from "../status/status";
 
 /** How often the sources are fetched again while a view waits, and for how
     long before the status poll's pace takes over. */
-export const FIRST_FETCH_POLL = 2000;
-export const FIRST_FETCH_WATCH = 120_000;
+const FIRST_FETCH_POLL = 2000;
+const FIRST_FETCH_WATCH = 120_000;
 
 /** Whether the view waits for a source's first fetch, which brings its first
     articles: Add stores none (architecture §7). A source view waits for its

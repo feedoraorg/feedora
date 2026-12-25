@@ -1,11 +1,12 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useId, useState } from "react";
+import { type FormEvent, useState } from "react";
 import { openView } from "../../app/router";
 import { ApiError, api } from "../../lib/api";
 import type { Category } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
 import { Button } from "../../ui/Button";
-import { Dialog, DialogActions } from "../../ui/Dialog";
+import { DeleteDialog } from "../../ui/DeleteDialog";
+import { DialogActions } from "../../ui/Dialog";
 import { TextField } from "../../ui/TextField";
 import { showToast } from "../../ui/toasts";
 import { SOURCES_KEY } from "../sources/sources";
@@ -107,7 +108,6 @@ function DeleteCategory({
 	onClose: () => void;
 }) {
 	const queryClient = useQueryClient();
-	const id = useId();
 	const remove = useMutation({
 		mutationFn: () =>
 			api("delete", "/api/categories/{category_id}", {
@@ -128,30 +128,13 @@ function DeleteCategory({
 		onError: (error) => toastFailure(error, t("category.deleteFailed")),
 	});
 	return (
-		<Dialog
+		<DeleteDialog
 			title={t("category.deleteTitle", { name: category.name })}
-			role="alertdialog"
-			aria-describedby={id}
-			isOpen
-			onOpenChange={(isOpen) => isOpen || onClose()}
-		>
-			{(close) => (
-				<>
-					<p id={id}>{t("category.deleteHelp")}</p>
-					<DialogActions>
-						<Button onPress={close} isDisabled={remove.isPending}>
-							{t("dialog.cancel")}
-						</Button>
-						<Button
-							variant="danger"
-							onPress={() => remove.mutate()}
-							isPending={remove.isPending}
-						>
-							{t("category.deleteConfirm")}
-						</Button>
-					</DialogActions>
-				</>
-			)}
-		</Dialog>
+			help={t("category.deleteHelp")}
+			action={t("category.deleteConfirm")}
+			isPending={remove.isPending}
+			onDelete={() => remove.mutate()}
+			onClose={onClose}
+		/>
 	);
 }

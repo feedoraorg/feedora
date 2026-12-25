@@ -148,7 +148,7 @@ export type Appearance = {
 export const APPEARANCE_KEY = "feedora.appearance";
 
 /** System, and the middle size. */
-export const DEFAULT_APPEARANCE: Appearance = {
+const DEFAULT_APPEARANCE: Appearance = {
 	theme: "system",
 	reader_size: "m",
 };

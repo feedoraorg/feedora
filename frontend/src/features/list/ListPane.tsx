@@ -5,7 +5,7 @@ import { type ListRoute, navigate } from "../../app/router";
 import type { ItemPage } from "../../lib/apiTypes";
 import { IS_DEMO } from "../../lib/demo";
 import { plural, t } from "../../lib/i18n";
-import { useMediaQuery } from "../../lib/media";
+import { PHONE, useMediaQuery } from "../../lib/media";
 import { BackToTop } from "../../ui/BackToTop";
 import { Banner } from "../../ui/Banner";
 import { Button } from "../../ui/Button";
@@ -107,7 +107,7 @@ export function ListPane({
 		(source) => view.view === "source" && source.id === view.id,
 	);
 	// On a phone the reader takes the list's place (Shell.module.css).
-	const isHidden = useMediaQuery("(width < 768px)") && route.itemId !== null;
+	const isHidden = useMediaQuery(PHONE) && route.itemId !== null;
 	const markAll = useMarkAllRead({
 		view,
 		choice,

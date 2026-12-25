@@ -19,7 +19,7 @@ import { ApiError, api } from "../../lib/api";
 import type { Digest, DigestRow } from "../../lib/apiTypes";
 import { IS_DEMO } from "../../lib/demo";
 import { plural, t } from "../../lib/i18n";
-import { useMediaQuery } from "../../lib/media";
+import { PHONE, useMediaQuery } from "../../lib/media";
 import { ShortcutsOff, useEscape } from "../../lib/shortcuts";
 import { formatDate } from "../../lib/time";
 import type { StreamRun } from "../../lib/useChatStream";
@@ -409,7 +409,7 @@ function WritingView({
 	onStop: () => void;
 }) {
 	const scope = useScope(choice);
-	const isPhone = useMediaQuery("(width < 768px)");
+	const isPhone = useMediaQuery(PHONE);
 	useEscape(focus?.isFocused ? null : onBack);
 	return (
 		<>
@@ -761,7 +761,7 @@ function DigestView({
 	const timeZone = useStatus().data?.time_zone ?? "UTC";
 	const digest = useDigest(id);
 	const playing = usePlaying();
-	const isPhone = useMediaQuery("(width < 768px)");
+	const isPhone = useMediaQuery(PHONE);
 	const [isModelShown] = useModelShown();
 	// Esc closes the digest at every width, after Focus (product §5, Layout).
 	useEscape(focus?.isFocused ? null : backToDigests);

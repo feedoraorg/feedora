@@ -200,6 +200,6 @@ function needsSetup(code: string): boolean {
 
 /** The target that translates into `tag` again, with the English name the
     server's prompt takes. */
-export function targetOf(tag: string): Target {
+function targetOf(tag: string): Target {
 	return { language: { tag, name: languageName(tag, "en") }, tag };
 }

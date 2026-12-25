@@ -3,7 +3,7 @@ import { type RefObject, useEffect, useRef, useState } from "react";
 /** Scrolls `pane` so that the top of `element` sits its scroll margin below
     the pane's top (under the sticky toolbar), unless that top is in view
     already. Smoothly, or at once with reduced motion. */
-export function revealTop(pane: HTMLElement, element: HTMLElement) {
+function revealTop(pane: HTMLElement, element: HTMLElement) {
 	const margin = Number.parseFloat(
 		getComputedStyle(element).scrollMarginBlockStart,
 	);

@@ -56,7 +56,7 @@ export function pieces(text: string): string[] {
 
 /** The server-sent events a recorded stream plays back: each `delta`'s text
     in pieces, the other events as they were. */
-export function playback(events: { event: string; data: unknown }[]): string[] {
+function playback(events: { event: string; data: unknown }[]): string[] {
 	return events.flatMap(({ event, data }) => {
 		const text = (data as { text?: unknown } | null)?.text;
 		const parts =

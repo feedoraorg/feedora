@@ -1,11 +1,12 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useEffect, useId, useRef, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { openView } from "../../app/router";
 import { ApiError, api } from "../../lib/api";
 import type { SavedTopic, Topic, TopicSuggestion } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
 import { Button } from "../../ui/Button";
-import { Dialog, DialogActions } from "../../ui/Dialog";
+import { DeleteDialog } from "../../ui/DeleteDialog";
+import { DialogActions } from "../../ui/Dialog";
 import { TextField } from "../../ui/TextField";
 import { showToast } from "../../ui/toasts";
 import { ITEM_KEY, ITEMS_KEY } from "../list/items";
@@ -257,7 +258,6 @@ function DeleteTopic({
 	onClose: () => void;
 }) {
 	const queryClient = useQueryClient();
-	const id = useId();
 	const remove = useMutation({
 		mutationFn: () =>
 			api("delete", "/api/topics/{topic_id}", {
@@ -277,30 +277,13 @@ function DeleteTopic({
 		onError: (error) => toastFailure(error, t("topic.deleteFailed")),
 	});
 	return (
-		<Dialog
+		<DeleteDialog
 			title={t("topic.deleteTitle", { name: topic.name })}
-			role="alertdialog"
-			aria-describedby={id}
-			isOpen
-			onOpenChange={(isOpen) => isOpen || onClose()}
-		>
-			{(close) => (
-				<>
-					<p id={id}>{t("topic.deleteHelp")}</p>
-					<DialogActions>
-						<Button onPress={close} isDisabled={remove.isPending}>
-							{t("dialog.cancel")}
-						</Button>
-						<Button
-							variant="danger"
-							onPress={() => remove.mutate()}
-							isPending={remove.isPending}
-						>
-							{t("topic.deleteConfirm")}
-						</Button>
-					</DialogActions>
-				</>
-			)}
-		</Dialog>
+			help={t("topic.deleteHelp")}
+			action={t("topic.deleteConfirm")}
+			isPending={remove.isPending}
+			onDelete={() => remove.mutate()}
+			onClose={onClose}
+		/>
 	);
 }

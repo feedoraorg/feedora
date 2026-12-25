@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api";
 import type { FeedList, ListFeed } from "../../lib/apiTypes";
 
-export const LIST_FEEDS_KEY = ["list-feeds"] as const;
+const LIST_FEEDS_KEY = ["list-feeds"] as const;
 
 /** The published feeds of lists: Starred's first, then by name. */
 export function useListFeeds() {

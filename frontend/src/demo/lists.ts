@@ -22,7 +22,7 @@ export type Lists = {
 // As the server's (items/listing.py).
 const PAGE_SIZE = 50;
 
-export function listKey(
+function listKey(
 	view: string,
 	id: string | number | null,
 	order: string,

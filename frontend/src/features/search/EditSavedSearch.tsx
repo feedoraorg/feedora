@@ -1,11 +1,12 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useId, useState } from "react";
+import { type FormEvent, useState } from "react";
 import { openView } from "../../app/router";
 import { ApiError, api } from "../../lib/api";
 import type { SavedSearch } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
 import { Button } from "../../ui/Button";
-import { Dialog, DialogActions } from "../../ui/Dialog";
+import { DeleteDialog } from "../../ui/DeleteDialog";
+import { DialogActions } from "../../ui/Dialog";
 import { Select } from "../../ui/Select";
 import { TextField } from "../../ui/TextField";
 import { showToast } from "../../ui/toasts";
@@ -149,7 +150,6 @@ function DeleteSavedSearch({
 	onClose: () => void;
 }) {
 	const queryClient = useQueryClient();
-	const id = useId();
 	const remove = useMutation({
 		mutationFn: () =>
 			api("delete", "/api/saved-searches/{saved_search_id}", {
@@ -167,30 +167,13 @@ function DeleteSavedSearch({
 		onError: (error) => toastFailure(error, t("savedSearch.deleteFailed")),
 	});
 	return (
-		<Dialog
+		<DeleteDialog
 			title={t("savedSearch.deleteTitle", { name: saved.name })}
-			role="alertdialog"
-			aria-describedby={id}
-			isOpen
-			onOpenChange={(isOpen) => isOpen || onClose()}
-		>
-			{(close) => (
-				<>
-					<p id={id}>{t("savedSearch.deleteHelp")}</p>
-					<DialogActions>
-						<Button onPress={close} isDisabled={remove.isPending}>
-							{t("dialog.cancel")}
-						</Button>
-						<Button
-							variant="danger"
-							onPress={() => remove.mutate()}
-							isPending={remove.isPending}
-						>
-							{t("savedSearch.deleteConfirm")}
-						</Button>
-					</DialogActions>
-				</>
-			)}
-		</Dialog>
+			help={t("savedSearch.deleteHelp")}
+			action={t("savedSearch.deleteConfirm")}
+			isPending={remove.isPending}
+			onDelete={() => remove.mutate()}
+			onClose={onClose}
+		/>
 	);
 }

@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { type RefObject, useCallback, useEffect, useRef } from "react";
 import { t } from "../../lib/i18n";
+import { PHONE } from "../../lib/media";
 import { showToast } from "../../ui/toasts";
 import { knownState, useChangeState } from "./state";
 
@@ -15,9 +16,6 @@ export const SLOP = 10;
     clicks a link itself 80 ms after a touch ends without one, for long
     presses; the next touch may have started by then. */
 const CLICK_AFTER = 500;
-
-/** Swipes are for the phone layout, where a row spans the screen. */
-const PHONE = "(width < 768px)";
 
 /** Whether a touch that moved by `dx`, `dy` is a sideways swipe ("x"), a
     scroll ("y"), or not yet either (null). */
@@ -76,6 +74,7 @@ export function useSwipe(
 		};
 		const onDown = (event: PointerEvent) => {
 			if (event.pointerType !== "touch" || !event.isPrimary) return;
+			// Swipes are for the phone layout, where a row spans the screen.
 			if (!matchMedia(PHONE).matches) return;
 			const { clientX: x, clientY: y, pointerId: id } = event;
 			start = { id, x, y, width: element.offsetWidth };

@@ -13,7 +13,7 @@ const SPEECH_RESERVED = ["model", "input", "voice", "response_format"];
 
 // The voices known for a speech model (architecture §11.1): OpenAI's, and
 // ElevenLabs' premade ones as OpenRouter names them.
-export const OPENAI_VOICES = [
+const OPENAI_VOICES = [
 	"alloy",
 	"ash",
 	"ballad",
@@ -26,7 +26,7 @@ export const OPENAI_VOICES = [
 	"shimmer",
 	"verse",
 ];
-export const ELEVENLABS_VOICES = [
+const ELEVENLABS_VOICES = [
 	"adam",
 	"alice",
 	"bella",

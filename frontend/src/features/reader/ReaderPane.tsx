@@ -24,7 +24,7 @@ import { useCjkFont } from "../../lib/cjkFonts";
 import { IS_DEMO } from "../../lib/demo";
 import { listOf, t } from "../../lib/i18n";
 import { whenIdle } from "../../lib/idle";
-import { useMediaQuery } from "../../lib/media";
+import { PHONE, useMediaQuery } from "../../lib/media";
 import { sendReadingTime, startReadingTimer } from "../../lib/readingTimer";
 import { ShortcutsOff, useShortcut } from "../../lib/shortcuts";
 import { formatDate, readingMinutes } from "../../lib/time";
@@ -112,8 +112,6 @@ const TranslateDialog = lazy(() =>
 // Built on use, not at load: the interface language's catalog loads after
 // this module (lib/language.ts).
 const COPIED_FOR = 2000;
-// One pane at a time, as in Shell.module.css: the toolbar is split in two.
-const PHONE = "(width < 768px)";
 // The pending reset of each Copy button that shows "Copied".
 const timers = new WeakMap<Element, ReturnType<typeof setTimeout>>();
 
@@ -344,6 +342,7 @@ type ArticleProps = {
 
 function Article({ route, id, timeZone, pane, announce, focus }: ArticleProps) {
 	const { locale } = useLocale();
+	// The toolbar is split in two.
 	const isPhone = useMediaQuery(PHONE);
 	const query = useItem(id, { untilExtracted: true });
 	const translate = useTranslate(id, query.data?.lang ?? null);

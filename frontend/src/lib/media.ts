@@ -1,5 +1,8 @@
 import { useSyncExternalStore } from "react";
 
+/** The phone layout, as in Shell.module.css: one pane at a time. */
+export const PHONE = "(width < 768px)";
+
 /** Whether the media query matches, updated as it changes. */
 export function useMediaQuery(query: string): boolean {
 	return useSyncExternalStore(

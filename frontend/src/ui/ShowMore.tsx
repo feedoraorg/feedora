@@ -12,7 +12,7 @@ import { Button } from "./Button";
 import styles from "./ShowMore.module.css";
 
 /** The rows a long list shows first. */
-export const FIRST_ROWS = 10;
+const FIRST_ROWS = 10;
 /** The rows each Show more adds. */
 export const MORE_ROWS = 50;
 

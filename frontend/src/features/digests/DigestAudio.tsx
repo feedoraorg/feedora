@@ -62,7 +62,7 @@ export function DigestAudio({ digest }: { digest: Digest }) {
 }
 
 /** An episode's name: Overview, its theme's or Other stories. */
-export function episodeName(digest: Digest, episode: Episode): string {
+function episodeName(digest: Digest, episode: Episode): string {
 	if (episode.kind === "overview") return t("digests.audio.overview");
 	if (episode.kind === "other") return t("digests.otherStories");
 	const theme = digest.themes.find((one) => one.number === episode.theme);

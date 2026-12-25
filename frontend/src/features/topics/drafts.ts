@@ -22,9 +22,8 @@ const drafts = new Map<
 	{ base: TopicDraft; draft: TopicDraft }
 >();
 
-export const isSuggestion = (
-	subject: DraftSubject,
-): subject is TopicSuggestion => subject !== undefined && "examples" in subject;
+const isSuggestion = (subject: DraftSubject): subject is TopicSuggestion =>
+	subject !== undefined && "examples" in subject;
 
 const keyOf = (subject: DraftSubject) =>
 	isSuggestion(subject) ? `suggestion:${subject.id}` : (subject?.id ?? "new");

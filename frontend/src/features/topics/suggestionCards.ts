@@ -1,7 +1,7 @@
 import type { SuggestionExample, TopicSuggestion } from "../../lib/apiTypes";
 
 /** The most headlines a call reads (architecture §11.8). */
-export const MAX_HEADLINES = 300;
+const MAX_HEADLINES = 300;
 
 /** The headlines a call over `uncovered` stories reads: one per story. */
 export function headlinesRead(uncovered: number): number {

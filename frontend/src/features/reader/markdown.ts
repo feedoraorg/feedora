@@ -198,7 +198,7 @@ const TIME_LINK = /^https:\/\/www\.youtube\.com\/watch\?v=[\w-]+&t=\d+s$/;
 const TIME_TEXT = /^\d+(?::\d{2}){1,2}$/;
 
 // The paragraphs a transcript shows before Show more.
-export const TRANSCRIPT_FIRST = 3;
+const TRANSCRIPT_FIRST = 3;
 
 function isTimed(token: Token): token is Tokens.Paragraph {
 	if (token.type !== "paragraph") return false;
@@ -214,7 +214,7 @@ function isTimed(token: Token): token is Tokens.Paragraph {
     a heading followed, but for an italic line (the track's name), by timed
     paragraphs to the text's end. Found by its shape, so texts stored before
     need nothing (architecture §7.2). */
-export function transcriptStart(tokens: Token[]): number | null {
+function transcriptStart(tokens: Token[]): number | null {
 	const blocks = tokens
 		.map((token, index) => ({ token, index }))
 		.filter(({ token }) => token.type !== "space");

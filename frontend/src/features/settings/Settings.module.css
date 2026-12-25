@@ -1,4 +1,4 @@
-/* The menu beside the open section; below 768 px (PHONE in SettingsPage.tsx,
+/* The menu beside the open section; below 768 px (PHONE in lib/media.ts,
    SIDE_BY_SIDE in app/boot.ts) one of them at a time. The page scrolls as a whole.
    The menu is navigation: it stays at the page's start, as the sidebar, and
    the section is centered in the room beside it. */

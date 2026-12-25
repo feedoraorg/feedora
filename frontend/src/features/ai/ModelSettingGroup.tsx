@@ -37,7 +37,7 @@ import {
 import styles from "./Providers.module.css";
 import { formatUsd } from "./usage";
 
-export const MODELS_KEY = ["ai-models"] as const;
+const MODELS_KEY = ["ai-models"] as const;
 type Kind = Exclude<keyof ModelSettings, "preview_characters">;
 const ROUTINGS = ["balanced", "nitro", "floor"] as const;
 // The select's choice for no provider: not set up, or for Chat and Feed

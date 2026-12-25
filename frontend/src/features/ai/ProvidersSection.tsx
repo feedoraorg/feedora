@@ -27,7 +27,7 @@ import {
 	urlProblem,
 } from "./providers";
 
-export const PROVIDERS_KEY = ["providers"] as const;
+const PROVIDERS_KEY = ["providers"] as const;
 
 /** Every provider, by name. */
 export function useProviders() {

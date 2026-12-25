@@ -9,7 +9,7 @@ import styles from "./PlayerBar.module.css";
 import { MAX_SPEED, MIN_SPEED, SPEED_STEP, toSpeed } from "./position";
 
 /** "1.5×", in the interface's locale. */
-export function speedLabel(locale: string) {
+function speedLabel(locale: string) {
 	const format = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
 	return (value: number) => `${format.format(value)}×`;
 }

@@ -122,7 +122,7 @@ export function SourceDetailsPane({
 }
 
 /** Saves a change to the source; the list shows it once saved. */
-export function useChangeSource(id: number) {
+function useChangeSource(id: number) {
 	const queryClient = useQueryClient();
 	return useMutation({
 		mutationFn: (change: SourceChange) =>

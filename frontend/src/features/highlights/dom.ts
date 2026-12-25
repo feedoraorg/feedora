@@ -52,11 +52,7 @@ export function rangeOf(body: BodyText, start: number, end: number): Range {
 
 /** The offset in the text of a point of the page: the first character at or
     after it. */
-export function offsetOf(
-	body: BodyText,
-	container: Node,
-	offset: number,
-): number {
+function offsetOf(body: BodyText, container: Node, offset: number): number {
 	const place = body.places.get(container);
 	if (place !== undefined) return positionOf(body.index, place, offset);
 	// A point between elements or in skipped text: the first node after it.

@@ -8,7 +8,7 @@ import {
 } from "react";
 import { goBack, routeUrl } from "../../app/router";
 import { t } from "../../lib/i18n";
-import { useMediaQuery } from "../../lib/media";
+import { PHONE, useMediaQuery } from "../../lib/media";
 import { Button } from "../../ui/Button";
 import { IconButton } from "../../ui/IconButton";
 import { DisabledInDemo } from "../../ui/InDemo";
@@ -68,9 +68,6 @@ const ICONS: Record<Section, () => ReactNode> = {
 	data: DatabaseIcon,
 };
 
-// The width below which the menu and a section replace each other, as in
-// Settings.module.css.
-const PHONE = "(width < 768px)";
 const SAVED_FOR = 1500;
 
 /** Settings: a menu of sections and the open one, which a wide screen shows
@@ -98,6 +95,7 @@ export function SettingsPage({ section: hash, header }: SettingsPageProps) {
 
 	// On a phone the menu and the section replace each other, which drops the
 	// focus: it goes to the section's heading, and back to the section's link.
+	// The menu and a section replace each other, as in Settings.module.css.
 	const isPhone = useMediaQuery(PHONE);
 	const headingRef = useRef<HTMLHeadingElement>(null);
 	const navRef = useRef<HTMLElement>(null);

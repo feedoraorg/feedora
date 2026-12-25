@@ -3,7 +3,7 @@ import { api } from "../../lib/api";
 import type { ModelUsage, MonthUsage } from "../../lib/apiTypes";
 import { plural, t } from "../../lib/i18n";
 
-export const USAGE_KEY = ["ai", "usage"] as const;
+const USAGE_KEY = ["ai", "usage"] as const;
 
 /** The AI calls per model setting and month, newest month first. */
 export function useUsage() {

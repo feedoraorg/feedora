@@ -18,7 +18,7 @@ import { toastFailure } from "../status/toastFailure";
 import styles from "./Reader.module.css";
 
 /** The story articles shown before Show N more. */
-export const FIRST_MEMBERS = 3;
+const FIRST_MEMBERS = 3;
 
 /** Also covered by, a card (product §5, App cards): the other articles of
     the open article's story, the most similar first, one row each with its

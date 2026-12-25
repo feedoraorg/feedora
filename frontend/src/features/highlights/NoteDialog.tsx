@@ -11,7 +11,7 @@ import styles from "./Highlights.module.css";
 
 // As the server keeps it (highlights/routes.py), in Unicode code points: an
 // emoji counts once, where the browser's maxlength counts it twice or more.
-export const MAX_NOTE = 2000;
+const MAX_NOTE = 2000;
 
 export type NoteDialogProps = {
 	/** The highlighted text, shown above the note. */
