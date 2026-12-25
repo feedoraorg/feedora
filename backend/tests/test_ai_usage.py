@@ -9,7 +9,7 @@ from articles import add_item, add_source
 
 from feedora.ai.calls import call
 from feedora.ai.client import Client, ProviderError, Target, Usage
-from feedora.ai.tasks import SUMMARY
+from feedora.ai.tasks.articles import SUMMARY
 from feedora.core.db import transaction
 
 FIXTURES = Path(__file__).parent / "fixtures" / "ai"

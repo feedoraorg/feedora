@@ -19,7 +19,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 from feedora import prompts
 from feedora.ai.client import Target
 from feedora.ai.secrets import Secrets
-from feedora.ai.tasks import Language, ModelKind, PromptOptions
+from feedora.ai.tasks.base import Language, ModelKind, PromptOptions
 from feedora.core.db import transaction
 from feedora.core.ids import MAX_ID
 from feedora.core.problems import Problem

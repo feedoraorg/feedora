@@ -38,7 +38,8 @@ from feedora.ai.client import ProviderError, Usage
 from feedora.ai.language import output_language
 from feedora.ai.limits import Priority
 from feedora.ai.summaries import article_prompt, store_summary
-from feedora.ai.tasks import SUMMARY, answer_text
+from feedora.ai.tasks.answers import answer_text
+from feedora.ai.tasks.articles import SUMMARY
 from feedora.core.db import db_time
 from feedora.core.jobs import Pass
 from feedora.core.problems import Problem

@@ -3,31 +3,43 @@ from string import Template
 import pytest
 
 from feedora import prompts
-from feedora.ai import tasks
-from feedora.ai.tasks import (
+from feedora.ai.tasks import TASKS
+from feedora.ai.tasks.answers import answer_text
+from feedora.ai.tasks.articles import (
     CHAT,
+    CHAT_ARTICLE_SHARE,
+    DISCUSSION_SUMMARY,
+    NO_SUMMARY,
+    STORY_ARTICLE_TOKENS,
+    SUMMARY,
+    TRANSLATION,
+    StoryArticle,
+    Summary,
+)
+from feedora.ai.tasks.base import OMITTED, Language, LimitTooSmall, estimate_tokens
+from feedora.ai.tasks.digests import (
     DIGEST_BRIEFS,
     DIGEST_OPENING,
     DIGEST_SECTIONS,
     DIGEST_THEMES,
-    DISCUSSION_SUMMARY,
-    FEED_DISCOVERY,
+    SECTION_BATCH,
+    SECTION_WORDS,
+    DigestStory,
+    NamedTheme,
+    Numbered,
+    Section,
+    digest_sections,
+)
+from feedora.ai.tasks.discovery import FEED_DISCOVERY
+from feedora.ai.tasks.scripts import (
     SCRIPT_FRAME,
     SCRIPT_OVERVIEW,
     SCRIPT_SECTIONS,
-    SUMMARY,
-    TOPIC_SUGGESTIONS,
-    TRANSLATION,
-    DigestStory,
-    Headline,
-    Language,
-    NamedTheme,
-    Numbered,
     SpokenSection,
     SpokenTheme,
-    StoryArticle,
-    answer_text,
 )
+from feedora.ai.tasks.spoken import spoken_digest
+from feedora.ai.tasks.topics import TOPIC_SUGGESTIONS, Headline
 
 FRENCH = Language("fr", "French")
 
@@ -192,7 +204,7 @@ PROMPTS = {
 }
 
 
-@pytest.mark.parametrize("task", tasks.TASKS, ids=lambda task: task.name)
+@pytest.mark.parametrize("task", TASKS, ids=lambda task: task.name)
 def test_every_template_uses_exactly_the_variables_its_task_passes(task):
     # render() refuses a missing or an unused variable.
     text = PROMPTS[task.name]().text
@@ -202,12 +214,12 @@ def test_every_template_uses_exactly_the_variables_its_task_passes(task):
 
 def test_every_template_file_has_a_task():
     names = {path.stem for path in prompts.PROMPTS_DIR.glob("*.md")}
-    assert names == {task.name for task in tasks.TASKS}
+    assert names == {task.name for task in TASKS}
 
 
 def test_every_parts_file_has_a_task_or_is_shared():
     names = {path.stem for path in (prompts.PROMPTS_DIR / "parts").glob("*.md")}
-    templates = {task.name for task in tasks.TASKS}
+    templates = {task.name for task in TASKS}
     assert names == templates - {"audio_sections"} - {
         "audio_frame",
         "audio_overview",
@@ -371,7 +383,7 @@ def test_chat_leaves_room_for_the_conversation():
     prompt = _chat(article="word " * 50_000, max_input_tokens=10_000)
     assert prompt.shortened
     room = 10_000 - CHAT.max_output_tokens
-    assert prompt.tokens <= room * tasks.CHAT_ARTICLE_SHARE + 400
+    assert prompt.tokens <= room * CHAT_ARTICLE_SHARE + 400
 
 
 def test_chat_gets_the_article_then_its_summary():
@@ -396,7 +408,7 @@ def test_chat_without_a_summary_says_there_is_none():
         extra_instructions="",
         max_input_tokens=32_000,
     )
-    assert f"<summary>\n{tasks.NO_SUMMARY}\n</summary>" in prompt.text
+    assert f"<summary>\n{NO_SUMMARY}\n</summary>" in prompt.text
 
 
 def test_chat_gets_the_storys_other_articles_after_the_summary():
@@ -448,15 +460,15 @@ def test_story_articles_share_the_room_the_article_leaves():
 
     prompt = _chat(article="Short", max_input_tokens=limit, story=story)
     empty = _chat(article="", max_input_tokens=limit)
-    room = (limit - CHAT.max_output_tokens - empty.tokens) * tasks.CHAT_ARTICLE_SHARE
+    room = (limit - CHAT.max_output_tokens - empty.tokens) * CHAT_ARTICLE_SHARE
     assert prompt.tokens - empty.tokens <= room
     near, far = prompt.text.split("<story>\n")[1:]
     assert near.startswith("# Near\n")
-    assert tasks.OMITTED in near
-    assert tasks.estimate_tokens(near) <= tasks.STORY_ARTICLE_TOKENS + 10
+    assert OMITTED in near
+    assert estimate_tokens(near) <= STORY_ARTICLE_TOKENS + 10
     # The next one takes the rest; the third finds less than the least.
     assert far.startswith("# Far\n")
-    assert tasks.OMITTED in far
+    assert OMITTED in far
     assert "# Last" not in prompt.text
     # The article itself wasn't shortened.
     assert not prompt.shortened
@@ -470,7 +482,7 @@ def test_a_short_story_article_leaves_room_for_the_next():
     text = _chat(article="Short", max_input_tokens=10_000, story=story).text
     assert "Short near" in text
     assert text.count("<story>\n") == 2
-    assert tasks.OMITTED in text.split("# Far")[1]
+    assert OMITTED in text.split("# Far")[1]
 
 
 def test_story_titles_and_sources_stay_on_their_lines():
@@ -513,9 +525,9 @@ def test_the_prompt_hash_changes_with_the_extra_instructions():
 
 def test_tokens_are_estimated_conservatively_for_every_script():
     # Real tokenizers give about 4 characters of English and 1 of Chinese a token.
-    assert tasks.estimate_tokens("a" * 300) == 100
-    assert tasks.estimate_tokens("文" * 100) == 100
-    assert tasks.estimate_tokens("") == 0
+    assert estimate_tokens("a" * 300) == 100
+    assert estimate_tokens("文" * 100) == 100
+    assert estimate_tokens("") == 0
 
 
 def test_a_short_article_is_sent_whole():
@@ -546,15 +558,15 @@ def test_a_long_article_keeps_both_ends_and_stays_under_the_limit(word):
     assert "START" in prompt.text
     assert "END" in prompt.text
     assert f"{word}10000 " not in prompt.text
-    assert tasks.OMITTED in prompt.text
-    assert prompt.tokens == tasks.estimate_tokens(prompt.text)
+    assert OMITTED in prompt.text
+    assert prompt.tokens == estimate_tokens(prompt.text)
     assert prompt.tokens + SUMMARY.max_output_tokens <= 4_000
 
 
 def test_shortening_text_without_spaces_keeps_both_halves():
     article = "第一行\n" + "文" * 20_000 + "\n末"
     prompt = _summary(article=article, max_input_tokens=4_000)
-    head, tail = prompt.text.split("<article>\n# T\n\n", 1)[1].split(tasks.OMITTED)
+    head, tail = prompt.text.split("<article>\n# T\n\n", 1)[1].split(OMITTED)
     assert head.startswith("第一行\n文")
     assert "末\n</article>" in tail
     assert len(head.encode()) > 3_000
@@ -571,13 +583,13 @@ def test_shortening_cuts_between_words():
         extra_instructions="",
         max_input_tokens=3_000,
     )
-    head, tail = prompt.text.split("<article>\n", 1)[1].split(tasks.OMITTED)
+    head, tail = prompt.text.split("<article>\n", 1)[1].split(OMITTED)
     assert head.rstrip().endswith("alpha")
     assert tail.lstrip().startswith("alpha")
 
 
 def test_a_limit_with_no_room_for_the_article_is_refused():
-    with pytest.raises(tasks.LimitTooSmall):
+    with pytest.raises(LimitTooSmall):
         SUMMARY.prompt(
             title="T",
             article="Body " * 1_000,
@@ -598,12 +610,12 @@ def test_a_summary_splits_at_the_first_bullet():
 
 
 def test_a_summary_with_another_shape_is_all_tldr():
-    assert SUMMARY.parse("Only prose.\n\nMore prose.") == tasks.Summary(
+    assert SUMMARY.parse("Only prose.\n\nMore prose.") == Summary(
         "Only prose.\n\nMore prose.", ()
     )
-    assert SUMMARY.parse("- A\n- B\n") == tasks.Summary("- A\n- B", ())
+    assert SUMMARY.parse("- A\n- B\n") == Summary("- A\n- B", ())
     odd = "Prose.\n\n- A\n- B\n\nA closing remark."
-    assert SUMMARY.parse(odd) == tasks.Summary(odd, ())
+    assert SUMMARY.parse(odd) == Summary(odd, ())
 
 
 def test_chat_and_discussion_answers_are_kept_as_written():
@@ -614,7 +626,7 @@ def test_chat_and_discussion_answers_are_kept_as_written():
 
 
 def test_each_task_names_its_model_and_built_in_settings():
-    assert {task.name: task.model for task in tasks.TASKS} == {
+    assert {task.name: task.model for task in TASKS} == {
         "summary": "text",
         "discussion_summary": "text",
         "chat": "chat",
@@ -629,7 +641,7 @@ def test_each_task_names_its_model_and_built_in_settings():
         "feed_discovery": "discovery",
         "translation": "text",
     }
-    for task in tasks.TASKS:
+    for task in TASKS:
         assert task.max_output_tokens > 0
 
 
@@ -659,7 +671,7 @@ def test_a_leading_reasoning_block_is_left_out_of_an_answer(output, kept):
     ],
 )
 def test_the_story_count_sizes_the_sections(detail, stories, sections):
-    assert tasks.digest_sections(detail, stories) == sections
+    assert digest_sections(detail, stories) == sections
 
 
 def test_an_opening_holds_every_headline_that_fits():
@@ -673,7 +685,7 @@ def test_an_opening_holds_every_headline_that_fits():
 
 
 def test_an_opening_refuses_a_limit_without_room_for_one_headline():
-    with pytest.raises(tasks.LimitTooSmall) as refused:
+    with pytest.raises(LimitTooSmall) as refused:
         _opening(max_input_tokens=DIGEST_OPENING.max_output_tokens + 100)
     assert refused.value.detail.endswith("no room for the stories.")
 
@@ -709,12 +721,12 @@ def test_section_texts_share_the_room_evenly_and_are_shortened():
     prompt = _sections(stories, max_input_tokens=16_000)
     sizes = [block.count("mot") for block in prompt.text.split("\n<story>\n")[1:]]
     assert min(sizes) > 1_000 and max(sizes) - min(sizes) < 30
-    assert prompt.shortened and tasks.OMITTED in prompt.text
+    assert prompt.shortened and OMITTED in prompt.text
     assert prompt.tokens <= 16_000 - DIGEST_SECTIONS.max_output_tokens
     # A short text passes its share on.
     short = _sections([(1, _story(1, "Court.")), (2, _story(2, text))], 12_000)
     assert short.text.count("mot") > 2_000
-    with pytest.raises(tasks.LimitTooSmall):
+    with pytest.raises(LimitTooSmall):
         _sections(stories, max_input_tokens=DIGEST_SECTIONS.max_output_tokens + 900)
 
 
@@ -722,7 +734,7 @@ def test_a_long_section_leaves_twice_the_room_for_its_answer():
     assert DIGEST_SECTIONS.output_room("long") == 2 * DIGEST_SECTIONS.output_room(
         "short"
     )
-    assert DIGEST_SECTIONS.batch_size(200_000, "medium") == tasks.SECTION_BATCH
+    assert DIGEST_SECTIONS.batch_size(200_000, "medium") == SECTION_BATCH
     assert DIGEST_SECTIONS.batch_size(8_000, "medium") == 2
     assert DIGEST_SECTIONS.batch_size(6_500, "long") == 1
 
@@ -734,11 +746,11 @@ def test_briefs_hold_each_story_s_opening():
     blocks = prompt.text.split("\n<story>\n")[1:]
     assert len(blocks) == 60 and blocks[0].startswith("Number: 1\n# Titre 1\n")
     assert "\n\nLe début. mot" in blocks[-1] and blocks[-1].count("mot") < 300
-    assert tasks.OMITTED not in prompt.text and "…" in blocks[-1]
+    assert OMITTED not in prompt.text and "…" in blocks[-1]
     # Too little room for openings: headlines only; none at all: refused.
     tight = _briefs(stories, max_input_tokens=DIGEST_BRIEFS.max_output_tokens + 2_500)
     assert "Le début" not in tight.text and "Titre 60" in tight.text
-    with pytest.raises(tasks.LimitTooSmall):
+    with pytest.raises(LimitTooSmall):
         _briefs(stories, max_input_tokens=DIGEST_BRIEFS.max_output_tokens + 500)
 
 
@@ -769,16 +781,12 @@ def test_a_section_answer_gives_a_heading_and_plain_paragraphs():
         "3:\nSans titre."
     )
     found = DIGEST_SECTIONS.answers(output, [1, 2, 3])
-    assert found[1] == tasks.Section(
-        "La loi passe", "Votée mardi.\n\nun point\n\nSuite."
-    )
+    assert found[1] == Section("La loi passe", "Votée mardi.\n\nun point\n\nSuite.")
     # A heading line too long to be one is the text, under the article's title.
     assert found[2].heading == "" and found[2].text.startswith("its source mot")
-    assert found[3] == tasks.Section("", "Sans titre.")
+    assert found[3] == Section("", "Sans titre.")
     # One line alone is the text; nothing at all is no answer.
-    assert DIGEST_SECTIONS.answers("1: Un texte.", [1]) == {
-        1: tasks.Section("", "Un texte.")
-    }
+    assert DIGEST_SECTIONS.answers("1: Un texte.", [1]) == {1: Section("", "Un texte.")}
     assert DIGEST_SECTIONS.answers("1:\n\n2: B\nC", [1, 2]).keys() == {2}
     # Nor can a reference, an autolink or a bare address give a link.
     found = DIGEST_SECTIONS.answers(
@@ -823,7 +831,7 @@ def test_an_audio_script_reads_no_source_line_or_address():
         " et www.example.com/b.\n\n[Le Monde](feedora:item/3)\n\n"
         "## Titres\n\n- La loi passe [Libération](feedora:item/4)\n"
     )
-    spoken = tasks.spoken_digest(digest)
+    spoken = spoken_digest(digest)
     assert spoken == (
         "Ce qui ressort.\n\n## Le budget\n\nVoté hier, voir le texte ou et."
         "\n\n## Titres\n\n- La loi passe\n"
@@ -849,7 +857,7 @@ def test_an_audio_script_reads_no_source_line_or_address():
     ],
 )
 def test_an_audio_script_keeps_only_what_is_said(line, spoken):
-    assert tasks.spoken_digest(f"Avant.\n\n{line}\n\nAprès.") == (
+    assert spoken_digest(f"Avant.\n\n{line}\n\nAprès.") == (
         f"Avant.\n\n{spoken}\n\nAprès." if spoken else "Avant.\n\nAprès."
     )
 
@@ -867,7 +875,7 @@ def test_each_detail_level_asks_for_its_length_in_the_same_shape(detail):
     assert "TL;DR" in summary
     words = " ".join(sections.split())
     assert "a line holding only its number, a colon and a short heading" in words
-    assert f"in about {tasks.SECTION_WORDS[detail]} words" in words
+    assert f"in about {SECTION_WORDS[detail]} words" in words
 
 
 def test_the_medium_level_keeps_the_wording_from_before_the_setting():
@@ -920,7 +928,7 @@ def test_a_tight_limit_names_each_theme_from_its_first_titles():
     assert prompt.shortened and prompt.tokens <= room
     # Each theme kept its first title before any took a second.
     assert prompt.text.count("- Titre 0 ") == 2
-    with pytest.raises(tasks.LimitTooSmall):
+    with pytest.raises(LimitTooSmall):
         _themes(themes, max_input_tokens=DIGEST_THEMES.max_output_tokens + 100)
 
 
@@ -981,7 +989,7 @@ def test_the_overview_gives_every_theme_its_first_title_before_any_second():
 
 
 def test_the_overview_too_small_for_its_names_is_refused():
-    with pytest.raises(tasks.LimitTooSmall):
+    with pytest.raises(LimitTooSmall):
         _script_overview(max_input_tokens=100)
 
 

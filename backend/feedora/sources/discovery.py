@@ -12,7 +12,7 @@ from dataclasses import dataclass
 
 from lxml.html import HtmlElement
 
-from feedora.ai.tasks import Discovery
+from feedora.ai.tasks.discovery import Discovery
 from feedora.core.http import same_site
 from feedora.items.urls import url_key
 from feedora.sources import rules

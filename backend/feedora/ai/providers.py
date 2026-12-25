@@ -26,7 +26,7 @@ from pydantic import (
 from feedora.ai.client import Client
 from feedora.ai.model_list import ModelInfo
 from feedora.ai.secrets import Secrets, clear_secret_change
-from feedora.ai.tasks import ModelKind
+from feedora.ai.tasks.base import ModelKind
 from feedora.core.db import db_time, transaction
 from feedora.core.ids import RowId
 from feedora.core.problems import Problem

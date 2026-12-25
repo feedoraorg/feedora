@@ -2,7 +2,7 @@
 
 import sqlite3
 
-from feedora.ai.tasks import Language
+from feedora.ai.tasks.base import Language
 from feedora.core.settings import read_settings
 
 ENGLISH = Language("en", "English")

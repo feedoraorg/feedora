@@ -14,7 +14,7 @@ from urllib.parse import urlsplit
 from fastapi import APIRouter, Header, Request, Response
 
 from feedora.ai.language import output_language
-from feedora.ai.tasks import SUMMARY
+from feedora.ai.tasks.articles import SUMMARY
 from feedora.core.problems import Problem
 from feedora.items.listing import (
     ItemRow,

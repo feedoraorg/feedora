@@ -14,7 +14,8 @@ from pydantic import BaseModel
 from feedora import prompts
 from feedora.ai.calls import SPEECH_TASK
 from feedora.ai.models import read_model
-from feedora.ai.tasks import TASKS, ModelKind
+from feedora.ai.tasks import TASKS
+from feedora.ai.tasks.base import ModelKind
 from feedora.core.db import db_time
 from feedora.core.settings import app_time_zone
 

@@ -15,7 +15,16 @@ from pydantic import BaseModel
 
 from feedora.ai.calls import answer as answer_call
 from feedora.ai.client import Client, ProviderError, Target, Usage, summed
-from feedora.ai.tasks import (
+from feedora.ai.tasks.answers import numbered
+from feedora.ai.tasks.base import (
+    Detail,
+    LlmTask,
+    Prompt,
+    PromptOptions,
+    in_batches,
+    unlinked,
+)
+from feedora.ai.tasks.digests import (
     BRIEF_BATCH,
     BRIEF_WORDS,
     DIGEST_BRIEFS,
@@ -25,20 +34,13 @@ from feedora.ai.tasks import (
     SECTION_WORDS,
     THEME_NAME_WORDS,
     THEME_TITLES,
-    Detail,
     DigestStory,
-    LlmTask,
     NamedTheme,
     Numbered,
-    Prompt,
-    PromptOptions,
     Section,
     digest_sections,
-    in_batches,
-    numbered,
-    spoken_words,
-    unlinked,
 )
+from feedora.ai.tasks.text import spoken_words
 from feedora.core.problems import Problem
 from feedora.core.sse import NOT_SAVED, event
 from feedora.digests.jobs import Draft

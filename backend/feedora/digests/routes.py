@@ -19,7 +19,8 @@ from feedora.ai.models import ModelSetting, read_target
 from feedora.ai.output_ratios import expected, learn
 from feedora.ai.price_factors import factor, learn_factor
 from feedora.ai.summaries import Confirm, ask, asks, sized
-from feedora.ai.tasks import DIGEST_SECTIONS, Language
+from feedora.ai.tasks.base import Language
+from feedora.ai.tasks.digests import DIGEST_SECTIONS
 from feedora.audio.files import remove_audio
 from feedora.audio.routes import Episode, episodes
 from feedora.auth.sessions import SignedIn

@@ -17,7 +17,8 @@ from starlette.datastructures import State
 
 from feedora.ai.client import Client, ProviderError, Target, Usage, paused_for
 from feedora.ai.limits import Priority
-from feedora.ai.tasks import LlmTask, looping
+from feedora.ai.tasks.answers import looping
+from feedora.ai.tasks.base import LlmTask
 from feedora.core.db import db_time, transaction
 from feedora.core.settings import read_settings
 

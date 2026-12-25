@@ -39,7 +39,8 @@ from feedora.ai.client import Client, ProviderError, Target, Usage
 from feedora.ai.language import output_language
 from feedora.ai.models import read_target
 from feedora.ai.summaries import ask, asks, sized
-from feedora.ai.tasks import TRANSLATION, Language, LimitTooSmall, estimate_tokens
+from feedora.ai.tasks.articles import TRANSLATION
+from feedora.ai.tasks.base import Language, LimitTooSmall, estimate_tokens
 from feedora.auth.sessions import Session, SignedIn
 from feedora.core.db import db_time, transaction
 from feedora.core.ids import RowId

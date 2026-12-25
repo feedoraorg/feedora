@@ -8,7 +8,7 @@ from fastapi import APIRouter, Request
 from pydantic import BaseModel
 
 from feedora.ai.auto_summaries import LIMIT_PERIOD
-from feedora.ai.tasks import SUMMARY
+from feedora.ai.tasks.articles import SUMMARY
 from feedora.ai.usage import PromptVersion, prompt_versions
 from feedora.core.db import db_time
 from feedora.core.jobs import Job

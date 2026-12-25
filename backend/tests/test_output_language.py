@@ -3,7 +3,7 @@ import json
 import pytest
 
 from feedora.ai.language import output_language
-from feedora.ai.tasks import Language
+from feedora.ai.tasks.base import Language
 from feedora.core.db import transaction
 
 

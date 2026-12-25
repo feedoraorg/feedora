@@ -4,16 +4,14 @@ from datetime import timedelta
 import pytest
 from articles import NOW, add_item, add_source, hide
 
-from feedora.ai.tasks import (
+from feedora.ai.tasks.base import Language, LimitTooSmall, estimate_tokens
+from feedora.ai.tasks.topics import (
     SUGGESTION_HEADLINES,
     TOPIC_SUGGESTIONS,
     Headline,
-    Language,
-    LimitTooSmall,
     SuggestedTopic,
     TopicText,
     Unusable,
-    estimate_tokens,
 )
 from feedora.core.db import db_time
 from feedora.topics.suggestions import (

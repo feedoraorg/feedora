@@ -23,7 +23,7 @@ from starlette.datastructures import State
 
 from feedora.ai.auto_summaries import PERMANENT, Paused, text_setting
 from feedora.ai.limits import Priority
-from feedora.ai.tasks import TOPIC_SUGGESTIONS
+from feedora.ai.tasks.topics import TOPIC_SUGGESTIONS
 from feedora.core.jobs import Pass
 from feedora.core.problems import Problem
 from feedora.core.settings import read_settings

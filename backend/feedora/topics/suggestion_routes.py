@@ -28,7 +28,7 @@ from feedora.ai.client import Usage
 from feedora.ai.language import output_language
 from feedora.ai.limits import Priority
 from feedora.ai.models import read_target
-from feedora.ai.tasks import TOPIC_SUGGESTIONS, Headline, TopicText
+from feedora.ai.tasks.topics import TOPIC_SUGGESTIONS, Headline, TopicText
 from feedora.auth.sessions import SignedIn
 from feedora.core.db import db_time, transaction
 from feedora.core.ids import RowId

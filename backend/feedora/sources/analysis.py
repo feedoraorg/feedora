@@ -27,7 +27,7 @@ from feedora.ai.calls import whole_answer
 from feedora.ai.client import Target, Usage
 from feedora.ai.models import ModelSetting, read_target
 from feedora.ai.summaries import Confirm, asks, sized
-from feedora.ai.tasks import FEED_DISCOVERY
+from feedora.ai.tasks.discovery import FEED_DISCOVERY
 from feedora.browser.pages import read_page
 from feedora.browser.sign_in import LIMIT as SIGN_IN_LIMIT
 from feedora.browser.webdriver import Availability, BrowserError

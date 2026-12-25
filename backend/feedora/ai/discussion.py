@@ -35,9 +35,9 @@ from feedora.ai.summaries import (
     sized,
     stream_summary,
 )
-from feedora.ai.tasks import (
+from feedora.ai.tasks.articles import DISCUSSION_SUMMARY
+from feedora.ai.tasks.base import (
     BYTES_PER_TOKEN,
-    DISCUSSION_SUMMARY,
     Detail,
     Language,
     LimitTooSmall,

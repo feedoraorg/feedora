@@ -6,13 +6,12 @@ import pytest
 from trafilatura.utils import load_html
 
 from feedora import prompts
-from feedora.ai.tasks import (
+from feedora.ai.tasks.base import LimitTooSmall, estimate_tokens
+from feedora.ai.tasks.discovery import (
     FEED_DISCOVERY,
     DiscoveredFeed,
     Discovery,
     DiscoveryUnusable,
-    LimitTooSmall,
-    estimate_tokens,
 )
 from feedora.sources import discovery
 from feedora.sources.discovery import checked

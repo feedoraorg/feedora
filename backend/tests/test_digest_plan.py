@@ -2,8 +2,15 @@
 
 import pytest
 
-from feedora.ai import tasks
-from feedora.ai.tasks import DIGEST_BRIEFS, DigestStory, Language
+from feedora.ai.tasks.base import Language, LimitTooSmall
+from feedora.ai.tasks.digests import (
+    BRIEF_BATCH,
+    DIGEST_BRIEFS,
+    SECTION_BATCH,
+    SECTION_WORDS,
+    DigestStory,
+    digest_sections,
+)
 from feedora.digests.themes import NO_THEMES, Grouping, Theme
 from feedora.digests.writing import plan
 
@@ -40,7 +47,7 @@ def test_sections_and_briefs_are_batched_in_order_by_number():
     sections = [b for b in digest.batches if b.kind == "sections"]
     briefs = [b for b in digest.batches if b.kind == "briefs"]
     assert kinds == ["sections"] * len(sections) + ["briefs"] * len(briefs)
-    assert all(len(batch.stories) <= tasks.SECTION_BATCH for batch in sections)
+    assert all(len(batch.stories) <= SECTION_BATCH for batch in sections)
     # The best with a text are sections (story 7 has none: a brief, and the
     # next with a text takes its section), numbered first.
     written = [entry.story.item_id for batch in sections for entry in batch.stories]
@@ -68,12 +75,12 @@ def test_a_small_model_gets_smaller_batches():
     # Too little room for 60 headlines: fewer briefs a call, every one kept.
     tight = _plan(_stories(200), max_input_tokens=DIGEST_BRIEFS.max_output_tokens + 900)
     briefs = [b for b in tight.batches if b.kind == "briefs"]
-    assert max(len(b.stories) for b in briefs) < tasks.BRIEF_BATCH
+    assert max(len(b.stories) for b in briefs) < BRIEF_BATCH
     assert sum(len(b.stories) for b in briefs) == tight.briefs
 
 
 def test_a_limit_without_room_for_one_story_is_refused():
-    with pytest.raises(tasks.LimitTooSmall):
+    with pytest.raises(LimitTooSmall):
         _plan(_stories(3), max_input_tokens=DIGEST_BRIEFS.max_output_tokens + 100)
 
 
@@ -86,14 +93,14 @@ def test_a_section_batch_too_big_for_the_extra_instructions_is_split():
 
 @pytest.mark.parametrize("detail", ["short", "medium", "long"])
 def test_a_story_too_thin_for_a_section_is_a_brief_and_passes_it_on(detail):
-    words = tasks.SECTION_WORDS[detail]
+    words = SECTION_WORDS[detail]
     stories = _stories(200, "mot " * words)
     # One word too few: a brief, and the first story past the count gets its
     # section. A Chinese character counts as one word.
     thin = "mot " * (words - 1)
     stories[0] = DigestStory(1, "Titre 1", ["Le Monde"], "2026-11-20", thin)
     stories[1] = DigestStory(2, "标题", ["人民日报"], "2026-11-20", "字" * words)
-    count = tasks.digest_sections(detail, 200)
+    count = digest_sections(detail, 200)
     digest = _plan(stories, detail=detail)
     written = [
         entry.story.item_id

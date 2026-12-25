@@ -2,15 +2,9 @@ import re
 
 import pytest
 
-from feedora.ai.tasks import (
-    SCRIPT_FRAME,
-    SCRIPT_SECTIONS,
-    Language,
-    LimitTooSmall,
-    SpokenSection,
-    closings,
-    spoken,
-)
+from feedora.ai.tasks.base import Language, LimitTooSmall
+from feedora.ai.tasks.scripts import SCRIPT_FRAME, SCRIPT_SECTIONS, SpokenSection
+from feedora.ai.tasks.spoken import closings, spoken
 from feedora.audio.script import (
     WHOLE,
     DigestBrief,

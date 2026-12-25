@@ -14,7 +14,7 @@ from datetime import datetime, timedelta
 
 import regex
 
-from feedora.ai.tasks import SUGGESTED_TOPICS, Headline, SuggestedTopic, Unusable
+from feedora.ai.tasks.topics import SUGGESTED_TOPICS, Headline, SuggestedTopic, Unusable
 from feedora.core.db import db_time
 from feedora.items.listing import sources_of
 from feedora.topics.routes import name_key

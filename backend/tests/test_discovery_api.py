@@ -13,7 +13,7 @@ from test_discovery import GOOD, PAGE, card
 from test_summaries import chunks
 from trafilatura.utils import load_html
 
-from feedora.ai.tasks import FEED_DISCOVERY
+from feedora.ai.tasks.discovery import FEED_DISCOVERY
 from feedora.core.db import transaction
 from feedora.core.http import Fetcher
 from feedora.sources import discovery_routes

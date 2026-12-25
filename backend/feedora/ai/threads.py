@@ -9,7 +9,7 @@ from dataclasses import dataclass
 
 from starlette.datastructures import State
 
-from feedora.ai.tasks import neutralized
+from feedora.ai.tasks.base import neutralized
 from feedora.browser.webdriver import Browser
 from feedora.core.http import Fetcher
 from feedora.core.problems import Problem

@@ -28,14 +28,9 @@ from feedora.ai.client import Client, ProviderError, Target, Usage
 from feedora.ai.language import output_language
 from feedora.ai.models import read_target
 from feedora.ai.summaries import summary_text
-from feedora.ai.tasks import (
-    CHAT,
-    STORY_ARTICLES,
-    LimitTooSmall,
-    StoryArticle,
-    answer_text,
-    estimate_tokens,
-)
+from feedora.ai.tasks.answers import answer_text
+from feedora.ai.tasks.articles import CHAT, STORY_ARTICLES, StoryArticle
+from feedora.ai.tasks.base import LimitTooSmall, estimate_tokens
 from feedora.auth.sessions import SignedIn
 from feedora.core.db import db_time, transaction
 from feedora.core.ids import RowId

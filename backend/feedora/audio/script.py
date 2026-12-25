@@ -15,28 +15,27 @@ from feedora import prompts
 from feedora.ai.calls import answer
 from feedora.ai.client import Client, ProviderError, Target, Usage, summed
 from feedora.ai.models import ModelSetting
-from feedora.ai.tasks import (
-    DIGEST_STORIES,
-    SCRIPT_FRAME,
-    SCRIPT_OVERVIEW,
-    SCRIPT_SECTION_BATCH,
-    SCRIPT_SECTIONS,
-    SECTION_WORDS,
+from feedora.ai.tasks.answers import answer_text
+from feedora.ai.tasks.base import (
     Detail,
     Language,
     LlmTask,
     Prompt,
     PromptOptions,
+    in_batches,
+)
+from feedora.ai.tasks.digests import DIGEST_STORIES, SECTION_WORDS
+from feedora.ai.tasks.scripts import (
+    SCRIPT_FRAME,
+    SCRIPT_OVERVIEW,
+    SCRIPT_SECTION_BATCH,
+    SCRIPT_SECTIONS,
     SpokenSection,
     SpokenTheme,
-    answer_text,
-    closings,
-    in_batches,
-    spoken,
-    spoken_digest,
-    spoken_words,
 )
-from feedora.ai.tasks import first_sentence as tasks_first_sentence
+from feedora.ai.tasks.spoken import closings, spoken, spoken_digest
+from feedora.ai.tasks.text import first_sentence as tasks_first_sentence
+from feedora.ai.tasks.text import spoken_words
 
 AUDIO_SECTIONS = 10
 """The sections said one by one: the digest's best."""

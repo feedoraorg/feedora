@@ -15,7 +15,9 @@ from feedora.ai.language import output_language
 from feedora.ai.models import ModelSetting, read_target, read_voice
 from feedora.ai.output_ratios import expected
 from feedora.ai.price_factors import factor
-from feedora.ai.tasks import SCRIPT_SECTIONS, Language, spoken_words
+from feedora.ai.tasks.base import Language
+from feedora.ai.tasks.scripts import SCRIPT_SECTIONS
+from feedora.ai.tasks.text import spoken_words
 from feedora.audio.files import audio_dir, remove_audio
 from feedora.audio.formats import MEDIA_TYPES
 from feedora.audio.lengths import written_share

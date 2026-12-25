@@ -25,7 +25,7 @@ from pydantic import (
     ValidationError,
 )
 
-from feedora.ai.tasks import Detail
+from feedora.ai.tasks.base import Detail
 from feedora.auth.sessions import SignedIn
 from feedora.core.config import Config
 from feedora.core.db import db_time, transaction

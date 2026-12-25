@@ -22,7 +22,7 @@ from starlette.datastructures import State
 from feedora.ai.models import read_target
 from feedora.ai.secrets import Secrets
 from feedora.ai.summaries import Confirm
-from feedora.ai.tasks import FEED_DISCOVERY
+from feedora.ai.tasks.discovery import FEED_DISCOVERY
 from feedora.auth.sessions import SignedIn
 from feedora.browser.webdriver import Availability
 from feedora.core.db import db_time, transaction

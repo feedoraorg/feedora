@@ -37,7 +37,9 @@ from feedora.ai.models import read_target, read_voice
 from feedora.ai.output_ratios import learn
 from feedora.ai.price_factors import learn_factor
 from feedora.ai.speech import store_whole
-from feedora.ai.tasks import SCRIPT_SECTIONS, Detail, Language, spoken_words
+from feedora.ai.tasks.base import Detail, Language
+from feedora.ai.tasks.scripts import SCRIPT_SECTIONS
+from feedora.ai.tasks.text import spoken_words
 from feedora.audio.files import audio_dir, audio_path
 from feedora.audio.formats import join, seconds, suffix
 from feedora.audio.lengths import learn_length

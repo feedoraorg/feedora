@@ -3,7 +3,8 @@ and narration calls give back, whatever the model's habits."""
 
 import pytest
 
-from feedora.ai import tasks
+from feedora.ai.tasks.answers import looping, numbered
+from feedora.ai.tasks.text import first_sentence, plain
 
 
 @pytest.mark.parametrize(
@@ -43,7 +44,7 @@ from feedora.ai import tasks
     ],
 )
 def test_an_answer_is_read_by_its_numbers(output, found):
-    assert tasks.numbered(output, [1, 2, 3]) == found
+    assert numbered(output, [1, 2, 3]) == found
 
 
 def test_a_number_not_asked_ends_the_part_before_it():
@@ -52,12 +53,12 @@ def test_a_number_not_asked_ends_the_part_before_it():
         "4: La loi passe.\n5: Le budget est voté.\nLe Sénat suit.\n"
         "6: L'UE taxe le plastique.\nUn texte inventé.\n**7:** La Fed agit."
     )
-    assert tasks.numbered(output, [4, 5]) == {
+    assert numbered(output, [4, 5]) == {
         4: "La loi passe.",
         5: "Le budget est voté.\nLe Sénat suit.",
     }
     # An asked number after an unasked one starts its part again.
-    assert tasks.numbered("1: A\n3: Non.\n2: B", [1, 2]) == {1: "A", 2: "B"}
+    assert numbered("1: A\n3: Non.\n2: B", [1, 2]) == {1: "A", 2: "B"}
 
 
 @pytest.mark.parametrize(
@@ -66,7 +67,7 @@ def test_a_number_not_asked_ends_the_part_before_it():
 )
 def test_a_number_that_doesnt_count_on_stays_in_its_part(line):
     output = f"1: The rover lands.\n{line}\nIt goes on.\n2: B"
-    assert tasks.numbered(output, [1, 2]) == {
+    assert numbered(output, [1, 2]) == {
         1: f"The rover lands.\n{line}\nIt goes on.",
         2: "B",
     }
@@ -76,9 +77,9 @@ def test_plain_text_keeps_no_markdown():
     text = (
         "## **La loi** passe\n- un *point*\n---\n> [Le Monde](https://x.example) `dit`"
     )
-    assert tasks.plain(text) == "La loi passe\nun point\nLe Monde dit"
-    assert tasks.plain("2 * 3 = 6, a_b") == "2 * 3 = 6, a_b"
-    assert tasks.plain("2**10, my__var__x") == "2**10, my__var__x"
+    assert plain(text) == "La loi passe\nun point\nLe Monde dit"
+    assert plain("2 * 3 = 6, a_b") == "2 * 3 = 6, a_b"
+    assert plain("2**10, my__var__x") == "2**10, my__var__x"
 
 
 @pytest.mark.parametrize(
@@ -110,14 +111,14 @@ def test_plain_text_keeps_no_markdown():
     ],
 )
 def test_a_first_sentence_ends_where_another_begins(text, first):
-    assert tasks.first_sentence(text) == first
+    assert first_sentence(text) == first
 
 
 def test_a_looping_answer_is_seen_on_its_third_repeat():
     line = "- Best deals [·](feedora:item/769)\n"
-    assert not tasks.looping("1: a\n" + line * 2)
-    assert tasks.looping("1: a\n" + line * 3)
+    assert not looping("1: a\n" + line * 2)
+    assert looping("1: a\n" + line * 3)
     # The line being written doesn't count yet.
-    assert not tasks.looping(line * 2 + line.strip())
+    assert not looping(line * 2 + line.strip())
     # Separators and short labels may repeat.
-    assert not tasks.looping("---\na\n---\nb\n---\n**\n**\n**\nSources:\n" * 3)
+    assert not looping("---\na\n---\nb\n---\n**\n**\n**\nSources:\n" * 3)

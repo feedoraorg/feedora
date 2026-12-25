@@ -6,7 +6,7 @@ picked ones, read or not; one per story, in Top order, the best
 import sqlite3
 from dataclasses import dataclass
 
-from feedora.ai.tasks import DIGEST_STORIES, DigestStory
+from feedora.ai.tasks.digests import DIGEST_STORIES, DigestStory
 from feedora.items.listing import Scope, View, score_join, sources_of, view_sql
 from feedora.items.storage import decompress
 
