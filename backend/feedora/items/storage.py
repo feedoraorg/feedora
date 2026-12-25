@@ -63,6 +63,12 @@ class Stored:
 Hide = Callable[[str, Entry, datetime], int | None]
 
 
+# The source that brought the article `i` first, by its id.
+FIRST_SOURCE_SQL = (
+    "(SELECT a.source_id FROM item_sources a WHERE a.item_id = i.id"
+    " ORDER BY a.first_seen_at, a.source_id LIMIT 1)"
+)
+
 # A publisher's date filled in after the article was stored, bound twice as
 # `?`: older than its listed_at, it lowers it (architecture §6), except in
 # Saved pages, which keep their save time. A SET clause of an UPDATE of items,

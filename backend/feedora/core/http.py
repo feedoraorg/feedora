@@ -42,6 +42,7 @@ import re
 import socket
 import ssl
 import time
+from collections import Counter
 from collections.abc import AsyncGenerator, Awaitable, Callable, Iterable, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
@@ -163,6 +164,10 @@ class Fetched:
     (302, 303, 307) ends the part that counts."""
     as_browser: bool = False
     """Whether the answer was given to the browser identity."""
+
+    @property
+    def ok(self) -> bool:
+        return 200 <= self.status < 300
 
 
 class Fetcher:
@@ -386,7 +391,7 @@ class Fetcher:
             again = await self._fetch_once(url, purpose, browser)
         except FetchError:
             return fetched
-        if 200 <= again.status < 300 or again.status == 304:
+        if again.ok or again.status == 304:
             return replace(again, as_browser=True)
         return fetched
 
@@ -881,6 +886,20 @@ class _Refusals:
     count: int = 0
     pauses: int = 0
     until: float = 0.0
+
+
+def spread[T](waiting: list[tuple[T, str]], limit: int) -> list[tuple[T, str]]:
+    """At most `limit` of the waiting things to fetch, each with its URL, in
+    their order, with no more of one host than are asked at once: the others of
+    that host would only wait behind them, and hold the pass with them."""
+    taken: Counter[str] = Counter()
+    chosen = []
+    for thing, url in waiting:
+        host = (urlsplit(url).hostname or "").lower()
+        if taken[host] < MAX_PER_HOST:
+            taken[host] += 1
+            chosen.append((thing, url))
+    return chosen[:limit]
 
 
 class _Limiter:

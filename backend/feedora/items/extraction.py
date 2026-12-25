@@ -55,7 +55,6 @@ from trafilatura.utils import load_html
 
 from feedora.core.db import db_time, transaction
 from feedora.core.http import (
-    MAX_PER_HOST,
     Fetcher,
     FetchError,
     HostPaused,
@@ -63,8 +62,9 @@ from feedora.core.http import (
     Unreachable,
     mask_url,
     same_site,
+    spread,
 )
-from feedora.core.jobs import Pass
+from feedora.core.jobs import Pass, seconds_until
 from feedora.core.threads import on_parsing_thread
 from feedora.items.access import Blocked, answer_blocked, declared_paywall
 from feedora.items.embeds import MAX_PAGE_ELEMENTS, prepare
@@ -72,6 +72,7 @@ from feedora.items.fences import code_fences
 from feedora.items.pictures import page_picture, text_picture
 from feedora.items.query import fold
 from feedora.items.storage import (
+    FIRST_SOURCE_SQL,
     LOWER_LISTED,
     compress,
     decompress,
@@ -81,7 +82,7 @@ from feedora.items.storage import (
 from feedora.items.urls import url_key
 from feedora.sources import google_news
 from feedora.sources.registry import KINDS
-from feedora.sources.web import AS_BROWSER_SQL
+from feedora.sources.web import AS_BROWSER_SQL, VIA_BROWSER_SQL
 from feedora.sources.youtube_transcripts import Transcript, transcript
 
 # The job's name, which the fetch loop wakes after storing new articles.
@@ -129,7 +130,6 @@ FRAGMENT_WRAPPER = "<html><body><article><p>{}</article></body></html>"
 
 # The kinds whose entry text is its post's own words (a Show HN write-up).
 _OWN_TEXT = tuple(kind.name for kind in KINDS if kind.posts_own_text)
-_VIA_BROWSER_SQL = "s.id IN (SELECT source_id FROM source_rules WHERE via_browser)"
 
 ContentFrom = Literal["page", "feed", "fallback", "none", "pdf"]
 
@@ -517,7 +517,7 @@ async def fetch_page(
     if fetched.pdf:
         return None
     blocked = answer_blocked(fetched.status, fetched.headers)
-    if blocked == "challenge" or not 200 <= fetched.status < 300:
+    if blocked == "challenge" or not fetched.ok:
         log.info(
             "Page not fetched",
             extra={"fields": {**fields, "status": fetched.status, "blocked": blocked}},
@@ -538,9 +538,8 @@ def page_as_browser(db: sqlite3.Connection, item_id: int, url: str) -> bool:
     brought it is read as one, or through the signed-in browser, and the page
     is on that source's site."""
     row = db.execute(
-        f"SELECT s.url, {AS_BROWSER_SQL} FROM item_sources a"
-        " JOIN sources s ON s.id = a.source_id WHERE a.item_id = ?"
-        " ORDER BY a.first_seen_at, s.id LIMIT 1",
+        f"SELECT s.url, {AS_BROWSER_SQL} FROM items i"
+        f" JOIN sources s ON s.id = {FIRST_SOURCE_SQL} WHERE i.id = ?",
         (item_id,),
     ).fetchone()
     return bool(row and row[1]) and same_site(url, row[0])
@@ -606,13 +605,20 @@ def write_text(
             *((key,) if key is not None else ()),
         ),
     )
-    if cursor.rowcount and markdown:
+    if not cursor.rowcount:
+        return False
+    if markdown:
         db.execute(
             "INSERT INTO item_texts (item_id, content_md_z) VALUES (?, ?)"
             " ON CONFLICT (item_id) DO UPDATE SET content_md_z = excluded.content_md_z",
             (item_id, compress(markdown)),
         )
-    elif cursor.rowcount:
+        # A contentless-delete table updates all its columns at once.
+        db.execute(
+            "UPDATE items_fts SET title = ?, content = ? WHERE rowid = ?",
+            (title, plain, item_id),
+        )
+    else:
         # No row is kept without a text.
         db.execute(
             "UPDATE item_texts SET content_md_z = NULL WHERE item_id = ?", (item_id,)
@@ -621,16 +627,9 @@ def write_text(
             "DELETE FROM item_texts WHERE item_id = ? AND feed_content_z IS NULL",
             (item_id,),
         )
-    if cursor.rowcount and markdown:
-        # A contentless-delete table updates all its columns at once.
-        db.execute(
-            "UPDATE items_fts SET title = ?, content = ? WHERE rowid = ?",
-            (title, plain, item_id),
-        )
-    if cursor.rowcount:
-        # The embed loop embeds the new text.
-        db.execute("DELETE FROM embeddings WHERE item_id = ?", (item_id,))
-    return bool(cursor.rowcount)
+    # The embed loop embeds the new text.
+    db.execute("DELETE FROM embeddings WHERE item_id = ?", (item_id,))
+    return True
 
 
 def _links_back(key: str, comments_urls: list[str]) -> bool:
@@ -698,8 +697,8 @@ class ExtractLoop:
         waiting = self._waiting(self._UNEXTRACTED, now, WINDOW + 1)
         if len(waiting) <= WINDOW:
             waiting += self._waiting(self._RETRY, now, WINDOW + 1 - len(waiting))
-        chosen = _spread(waiting[:WINDOW])
-        pending = self._load(chosen)
+        chosen = spread(waiting[:WINDOW], PER_PASS)
+        pending = self._load([item_id for item_id, _ in chosen])
         async with asyncio.TaskGroup() as group:
             for item in pending:
                 group.create_task(self._extract(item))
@@ -726,8 +725,7 @@ class ExtractLoop:
         ).fetchone()
         if next_at is None:
             return None
-        wait = datetime.fromisoformat(next_at) - self._now()
-        return max(wait.total_seconds(), 0.0)
+        return seconds_until(datetime.fromisoformat(next_at), self._now())
 
     def _load(self, ids: list[int]) -> list[_Pending]:
         """The chosen articles, in their order. Text comes from the feed when
@@ -737,64 +735,52 @@ class ExtractLoop:
         or is of a kind whose entry text is the post's own and the article has
         some, or when an appearance's discussion is the article itself, or
         when the article's address is its media file."""
-        own = ", ".join("?" * len(_OWN_TEXT))
         rows = self._db.execute(
             "SELECT i.id, i.url, i.url_key, i.title, t.feed_content_z,"
-            f" (SELECT (s.text_from = 'feed' AND NOT {_VIA_BROWSER_SQL})"
-            "  OR (s.kind IN ("
-            + own
-            + ") AND t.feed_content_z IS NOT NULL) FROM item_sources a"
-            "  JOIN sources s ON s.id = a.source_id WHERE a.item_id = i.id"
-            "  ORDER BY a.first_seen_at, s.id LIMIT 1),"
-            f" (SELECT CASE WHEN {_VIA_BROWSER_SQL} THEN s.url END"
-            "  FROM item_sources a JOIN sources s ON s.id = a.source_id"
-            "  WHERE a.item_id = i.id ORDER BY a.first_seen_at, s.id LIMIT 1),"
-            " (SELECT json_group_array(a.comments_url) FROM item_sources a"
-            "  WHERE a.item_id = i.id AND a.comments_url IS NOT NULL),"
-            f" (SELECT CASE WHEN {AS_BROWSER_SQL} THEN s.url END FROM item_sources a"
-            "  JOIN sources s ON s.id = a.source_id WHERE a.item_id = i.id"
-            "  ORDER BY a.first_seen_at, s.id LIMIT 1),"
             " CASE WHEN i.content_from IS NULL THEN 0 ELSE i.page_tries END,"
             " i.media_url IS NOT NULL AND i.media_url = i.url,"
-            " (SELECT s.kind = 'youtube' FROM item_sources a"
-            "  JOIN sources s ON s.id = a.source_id WHERE a.item_id = i.id"
-            "  ORDER BY a.first_seen_at, s.id LIMIT 1)"
+            " (SELECT json_group_array(a.comments_url) FROM item_sources a"
+            "  WHERE a.item_id = i.id AND a.comments_url IS NOT NULL),"
+            f" s.url, s.kind, s.text_from, {VIA_BROWSER_SQL}, {AS_BROWSER_SQL}"
             " FROM items i LEFT JOIN item_texts t ON t.item_id = i.id"
+            f" LEFT JOIN sources s ON s.id = {FIRST_SOURCE_SQL}"
             f" WHERE i.id IN ({', '.join('?' * len(ids))})",
-            (*_OWN_TEXT, *ids),
+            ids,
         ).fetchall()
-        by_id = {
-            item_id: _Pending(
+        by_id = {}
+        for (
+            item_id,
+            url,
+            key,
+            title,
+            feed_z,
+            tries,
+            is_file,
+            comments,
+            source_url,
+            kind,
+            text_from,
+            via_browser,
+            as_browser,
+        ) in rows:
+            via_site = source_url if via_browser else None
+            by_id[item_id] = _Pending(
                 id=item_id,
                 url=url,
                 key=key,
                 title=title,
                 feed_z=feed_z,
-                # An entry whose address is its media file has no page.
-                from_feed=bool(feed_source)
+                from_feed=(text_from == "feed" and not via_browser)
+                or (kind in _OWN_TEXT and feed_z is not None)
                 or (via_site is not None and same_site(url, via_site))
+                # An entry whose address is its media file has no page.
                 or bool(is_file)
                 or _links_back(key, json.loads(comments)),
-                as_browser=bool(browser_site) and same_site(url, browser_site),
+                as_browser=bool(as_browser) and same_site(url, source_url),
                 via_site=via_site,
                 tries=tries,
-                video=bool(video),
+                video=kind == "youtube",
             )
-            for (
-                item_id,
-                url,
-                key,
-                title,
-                feed_z,
-                feed_source,
-                via_site,
-                comments,
-                browser_site,
-                tries,
-                is_file,
-                video,
-            ) in rows
-        }
         return [by_id[item_id] for item_id in ids if item_id in by_id]
 
     async def _extract(self, item: _Pending) -> None:
@@ -968,20 +954,3 @@ class ExtractLoop:
                 " WHERE id = ? AND url_key = ? AND page_retry_at IS NOT NULL",
                 (retry_at, tries, text.blocked, item.id, item.key),
             )
-
-
-def _spread(waiting: list[tuple[int, str]]) -> list[int]:
-    """The ids of at most PER_PASS waiting articles, in their order, with no
-    more of one host than the fetcher asks at once: the others of that host
-    would only wait behind them, and hold the pass with them."""
-    taken: dict[str, int] = {}
-    chosen = []
-    for item_id, url in waiting:
-        host = (urlsplit(url).hostname or "").lower()
-        if taken.get(host, 0) >= MAX_PER_HOST:
-            continue
-        taken[host] = taken.get(host, 0) + 1
-        chosen.append(item_id)
-        if len(chosen) == PER_PASS:
-            break
-    return chosen

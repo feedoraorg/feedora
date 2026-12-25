@@ -147,7 +147,7 @@ class X:
         fetched = await fetcher.fetch(
             url, Purpose.PAGE, headers, as_browser=as_browser, or_browser=REFUSED
         )
-        if not 200 <= fetched.status < 300:
+        if not fetched.ok:
             return Polled(fetched, None)
         account = await on_parsing_thread(_read, fetched, url)
         if isinstance(account, str):

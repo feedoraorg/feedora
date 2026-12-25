@@ -181,7 +181,7 @@ class Facebook:
             as_browser=as_browser,
             or_browser=REFUSED,
         )
-        if not 200 <= fetched.status < 300:
+        if not fetched.ok:
             return Polled(fetched, None)
         page = await on_parsing_thread(_read, fetched)
         if isinstance(page, str):

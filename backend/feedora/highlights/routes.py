@@ -19,7 +19,7 @@ from feedora.core.db import db_time, transaction
 from feedora.core.ids import RowId
 from feedora.core.problems import Problem
 from feedora.items.listing import decode_key, encode_key
-from feedora.items.storage import check_item
+from feedora.items.storage import FIRST_SOURCE_SQL, check_item
 
 router = APIRouter()
 
@@ -293,11 +293,9 @@ def _newest(
     """The user's highlights after the cursor, newest first. A search reads on
     until a page matches: a person's highlights are thousands, not millions."""
     rows = db.execute(
-        f"SELECT {_COLUMNS}, i.title,"
-        " (SELECT coalesce(s.custom_title, s.title) FROM item_sources a"
-        "  JOIN sources s ON s.id = a.source_id WHERE a.item_id = i.id"
-        "  ORDER BY a.first_seen_at, s.id LIMIT 1)"
+        f"SELECT {_COLUMNS}, i.title, coalesce(s.custom_title, s.title)"
         " FROM highlights h JOIN items i ON i.id = h.item_id"
+        f" LEFT JOIN sources s ON s.id = {FIRST_SOURCE_SQL}"
         " WHERE h.user_id = ?"
         + (" AND (h.created_at, h.id) < (?, ?)" if after else "")
         + " ORDER BY h.created_at DESC, h.id DESC",

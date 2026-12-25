@@ -264,7 +264,7 @@ async def _page(fetcher: Fetcher, url: str) -> Fetched:
         # A bot wall (DataDome) answers 401 too, without asking how to sign
         # in, as HTTP has a 401 do.
         raise _refused()
-    if not 200 <= fetched.status < 300:
+    if not fetched.ok:
         raise _unreachable(f"The page answered with HTTP {fetched.status}.")
     if fetched.pdf:
         raise _not_a_page()

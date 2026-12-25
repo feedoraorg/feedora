@@ -77,7 +77,7 @@ async def _item(reach: Reach, site: Site, story: str) -> dict[str, Any] | None:
         raise unreachable(site) from error
     if fetched.status == 404:
         return None
-    if not 200 <= fetched.status < 300:
+    if not fetched.ok:
         raise unreachable(site)
     try:
         answer = await on_parsing_thread(json.loads, fetched.body)

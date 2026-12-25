@@ -213,7 +213,7 @@ class Rss:
             url, Purpose.FEED, headers, as_browser=as_browser, or_browser=REFUSED
         )
         feed = None
-        if 200 <= fetched.status < 300:
+        if fetched.ok:
             feed = await on_parsing_thread(_parse_or_raise, fetched, url)
         return Polled(fetched, feed, moved_to=fetched.moved_to)
 
@@ -256,7 +256,7 @@ async def _get(fetcher: Fetcher, url: str) -> Fetched:
         raise SourceRefused(f"{mask_url(url)} doesn't allow feed readers")
     if fetched.status == 429:
         raise SourceBusy(f"{mask_url(url)} answered 429")
-    if not 200 <= fetched.status < 300:
+    if not fetched.ok:
         raise SourceUnreachable(f"{mask_url(url)} answered {fetched.status}")
     return fetched
 

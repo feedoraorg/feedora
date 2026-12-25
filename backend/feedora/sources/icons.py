@@ -15,7 +15,6 @@ Fetches run on the event loop, the page's parsing on the parsing thread.
 """
 
 import asyncio
-import json
 import logging
 import re
 import sqlite3
@@ -30,7 +29,7 @@ from starlette.datastructures import State
 from feedora.ai.reddit import HOSTS as REDDIT_HOSTS
 from feedora.core.db import db_time
 from feedora.core.http import Fetched, Fetcher, FetchError, Purpose, same_site
-from feedora.core.jobs import Pass
+from feedora.core.jobs import Pass, seconds_until
 from feedora.core.threads import on_parsing_thread
 from feedora.sources.kinds import FetchedKind, SourceError, SourceKind, is_web
 from feedora.sources.registry import BY_NAME, turned_off_kinds
@@ -251,7 +250,7 @@ async def _page(fetcher: Fetcher, url: str, as_browser: bool) -> Fetched | None:
     except FetchError:
         return None
     # A PDF's body is not downloaded.
-    return page if 200 <= page.status < 300 and not page.pdf else None
+    return page if page.ok and not page.pdf else None
 
 
 async def _icon_at(fetcher: Fetcher, url: str, as_browser: bool) -> Icon | None:
@@ -259,7 +258,7 @@ async def _icon_at(fetcher: Fetcher, url: str, as_browser: bool) -> Icon | None:
         fetched = await fetcher.fetch(url, Purpose.ICON, as_browser=as_browser)
     except FetchError:  # including a body over 100 KB
         return None
-    if not 200 <= fetched.status < 300:
+    if not fetched.ok:
         return None
     media_type = image_type(fetched.body)
     return Icon(fetched.body, media_type) if media_type else None
@@ -287,10 +286,6 @@ _SEARCHED = (
 )
 
 
-def _off() -> str:
-    return json.dumps(turned_off_kinds())
-
-
 class IconLoop:
     """The pass of the `icons` job, on the app's writer connection and shared
     fetcher; `now` is the clock."""
@@ -311,7 +306,7 @@ class IconLoop:
             f"SELECT id, kind, url, {AS_BROWSER_SQL} FROM sources s WHERE {_SEARCHED}"
             " AND (icon_fetched_at IS NULL OR icon_fetched_at <= ?)"
             " ORDER BY icon_fetched_at IS NOT NULL, icon_fetched_at, id LIMIT ?",
-            (*_WITH_ICONS, _off(), stale, PER_PASS + 1),
+            (*_WITH_ICONS, turned_off_kinds(), stale, PER_PASS + 1),
         ).fetchall()
         due = [_Due(*row) for row in rows]
         homes: _Homes = {}
@@ -322,7 +317,7 @@ class IconLoop:
             [backlog] = self._db.execute(
                 f"SELECT count(*) FROM sources WHERE {_SEARCHED}"
                 " AND (icon_fetched_at IS NULL OR icon_fetched_at <= ?)",
-                (*_WITH_ICONS, _off(), stale),
+                (*_WITH_ICONS, turned_off_kinds(), stale),
             ).fetchone()
             return Pass(backlog=backlog, next_check=0)
         return Pass(next_check=self._until_next())
@@ -331,14 +326,13 @@ class IconLoop:
         row = self._db.execute(
             f"SELECT icon_fetched_at FROM sources WHERE {_SEARCHED}"
             " ORDER BY icon_fetched_at IS NOT NULL, icon_fetched_at LIMIT 1",
-            (*_WITH_ICONS, _off()),
+            (*_WITH_ICONS, turned_off_kinds()),
         ).fetchone()
         if row is None:
             return None
         if row[0] is None:
             return 0
-        wait = datetime.fromisoformat(row[0]) + REFRESH - self._now()
-        return max(wait.total_seconds(), 0.0)
+        return seconds_until(datetime.fromisoformat(row[0]) + REFRESH, self._now())
 
     async def _refresh(self, source: _Due, homes: _Homes) -> None:
         """One source's search, whose failure is its own: a bug keeps the icon

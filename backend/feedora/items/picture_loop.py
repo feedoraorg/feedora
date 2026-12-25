@@ -11,14 +11,13 @@ import logging
 import sqlite3
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
-from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Request
 from fastapi.responses import Response
 from starlette.datastructures import State
 
 from feedora.core.db import db_time, transaction
-from feedora.core.http import MAX_PER_HOST, FetchError, HostPaused, Purpose
+from feedora.core.http import FetchError, HostPaused, Purpose, spread
 from feedora.core.ids import RowId
 from feedora.core.jobs import Pass
 from feedora.core.problems import Problem
@@ -71,7 +70,7 @@ class PictureLoop:
             " ORDER BY first_seen_at DESC, id DESC LIMIT :limit",
             {"since": since, "limit": WINDOW + 1},
         ).fetchall()
-        chosen = _spread(waiting[:WINDOW])
+        chosen = spread(waiting[:WINDOW], PER_PASS)
         async with asyncio.TaskGroup() as group:
             tasks = [group.create_task(self._get(i, url)) for i, url in chosen]
         done = sum(task.result() for task in tasks)
@@ -91,8 +90,9 @@ class PictureLoop:
             fetched = await self._state.fetcher.fetch(
                 url, Purpose.PICTURE, in_bulk=True
             )
-            ok = 200 <= fetched.status < 300
-            picture = await on_parsing_thread(shrink, fetched.body) if ok else None
+            picture = (
+                await on_parsing_thread(shrink, fetched.body) if fetched.ok else None
+            )
         except HostPaused:
             return False
         except FetchError:
@@ -114,22 +114,6 @@ class PictureLoop:
                 (picture, db_time(self._now()), item_id),
             )
         return True
-
-
-def _spread(waiting: list[tuple[int, str]]) -> list[tuple[int, str]]:
-    """At most PER_PASS of the waiting pictures, in their order, with no more
-    of one host than the fetcher asks at once."""
-    taken: dict[str, int] = {}
-    chosen = []
-    for item_id, url in waiting:
-        host = (urlsplit(url).hostname or "").lower()
-        if taken.get(host, 0) >= MAX_PER_HOST:
-            continue
-        taken[host] = taken.get(host, 0) + 1
-        chosen.append((item_id, url))
-        if len(chosen) == PER_PASS:
-            break
-    return chosen
 
 
 @router.get(

@@ -56,7 +56,7 @@ async def fetch_page(
         raise SourceRefused(f"{shown} doesn't allow feed readers")
     if fetched.status == 404 and missing is not None:
         raise NoFeedFound(missing)
-    if not 200 <= fetched.status < 300:
+    if not fetched.ok:
         raise SourceUnreachable(f"{shown} answered {fetched.status}")
     return fetched
 

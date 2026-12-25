@@ -319,7 +319,7 @@ async def _read(fetched: Fetched) -> _Read:
         # A bot check is no page to save, whatever its status, and usually
         # answers 403: it is named before the status is.
         raise Unreachable("The site asked for a bot check.")
-    if not 200 <= fetched.status < 300:
+    if not fetched.ok:
         raise Unreachable(f"The page answered with HTTP {fetched.status}.")
     if fetched.pdf:
         return _Read(fetched.url, _file_name(fetched.url), None, Text("pdf"))

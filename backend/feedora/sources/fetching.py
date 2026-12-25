@@ -26,7 +26,6 @@ sources are spread over the first 5 minutes rather than all fetched together.
 """
 
 import asyncio
-import json
 import logging
 import random
 import re
@@ -43,7 +42,7 @@ from feedora.browser.pages import Check, shown_page
 from feedora.browser.webdriver import Availability, BrowserError
 from feedora.core.db import db_time, transaction
 from feedora.core.http import FetchError, check_public_url, mask_url
-from feedora.core.jobs import Pass
+from feedora.core.jobs import Pass, seconds_until
 from feedora.filters.rules import source_filters
 from feedora.items.storage import oldest_first, store_entries
 from feedora.sources import web
@@ -82,10 +81,12 @@ _VIA_BROWSER = "(s.needs_browser OR coalesce(r.via_browser, 0))"
 # The sources of a site this version turned off are never due (§7.7): they
 # keep their time, so a version that turns it on again reads them at once.
 _TURNED_ON = " AND kind NOT IN (SELECT value FROM json_each(?))"
-
-
-def _off() -> str:
-    return json.dumps(turned_off_kinds())
+# The active sources of one of the two loops, bound with whether it is the
+# browser's and `turned_off_kinds()`.
+_OF_LOOP = (
+    " FROM sources s LEFT JOIN source_rules r ON r.source_id = s.id"
+    f" WHERE status = 'active' AND {_VIA_BROWSER} = ?{_TURNED_ON}"
+)
 
 
 @dataclass(frozen=True)
@@ -140,7 +141,7 @@ class FetchLoop:
             overdue = self._db.execute(
                 "SELECT id FROM sources WHERE status = 'active' AND next_fetch_at <= ?"
                 + _TURNED_ON,
-                (db_time(now), _off()),
+                (db_time(now), turned_off_kinds()),
             ).fetchall()
             for [source_id] in overdue:
                 at = now + self._rng.random() * STARTUP_SPREAD
@@ -184,23 +185,16 @@ class FetchLoop:
     def _due(self, via_browser: bool, limit: int) -> list[_Due]:
         rows = self._db.execute(
             "SELECT id, kind, url, etag, last_modified, error_count, as_browser,"
-            f" {_VIA_BROWSER} FROM sources s"
-            " LEFT JOIN source_rules r ON r.source_id = s.id"
-            " WHERE status = 'active' AND next_fetch_at <= ?"
-            f" AND {_VIA_BROWSER} = ?"
-            + _TURNED_ON
-            + " ORDER BY next_fetch_at, id LIMIT ?",
-            (db_time(self._now()), via_browser, _off(), limit),
+            f" {_VIA_BROWSER}{_OF_LOOP}"
+            " AND next_fetch_at <= ? ORDER BY next_fetch_at, id LIMIT ?",
+            (via_browser, turned_off_kinds(), db_time(self._now()), limit),
         ).fetchall()
         return [_Due(*row) for row in rows]
 
     def _backlog(self, via_browser: bool) -> int:
         [backlog] = self._db.execute(
-            "SELECT count(*) FROM sources s"
-            " LEFT JOIN source_rules r ON r.source_id = s.id"
-            " WHERE status = 'active' AND next_fetch_at <= ?"
-            f" AND {_VIA_BROWSER} = ?" + _TURNED_ON,
-            (db_time(self._now()), via_browser, _off()),
+            f"SELECT count(*){_OF_LOOP} AND next_fetch_at <= ?",
+            (via_browser, turned_off_kinds(), db_time(self._now())),
         ).fetchone()
         return backlog
 
@@ -243,15 +237,11 @@ class FetchLoop:
 
     def _until_next(self, via_browser: bool) -> float | None:
         [next_at] = self._db.execute(
-            "SELECT min(next_fetch_at) FROM sources s"
-            " LEFT JOIN source_rules r ON r.source_id = s.id"
-            f" WHERE status = 'active' AND {_VIA_BROWSER} = ?" + _TURNED_ON,
-            (via_browser, _off()),
+            f"SELECT min(next_fetch_at){_OF_LOOP}", (via_browser, turned_off_kinds())
         ).fetchone()
         if next_at is None:
             return None
-        wait = datetime.fromisoformat(next_at) - self._now()
-        return max(wait.total_seconds(), 0.0)
+        return seconds_until(datetime.fromisoformat(next_at), self._now())
 
     async def _fetch(self, source: _Due) -> None:
         """One source's fetch, whose failure is the source's own: it is recorded
@@ -266,27 +256,29 @@ class FetchLoop:
             polled = await self._poll(source, headers)
             if self._unchanged(source, rules):
                 self._answered(source, polled)
-        except NeedsBrowser as error:
-            if self._unchanged(source, rules):
-                self._needs_browser(source, str(error))
-        except web.SignedOut:
-            if self._unchanged(source, rules):
-                self._signed_out(source)
-        except web.BotCheck as error:
-            if self._unchanged(source, rules):
-                self._bot_check(source, str(error))
-        except (FetchError, SourceError) as error:
-            if self._unchanged(source, rules):
-                self._failed(source, None, _masked(str(error)))
         except Exception as error:
-            # A bug, such as a parser crash on one feed: the other sources go on.
-            # Its message may hold anything, so only the log has it.
-            log.error(
-                "Source fetch failed",
-                exc_info=error,
-                extra={"fields": {"source": source.id}},
-            )
+            if not isinstance(error, (FetchError, SourceError)):
+                # A bug, such as a parser crash on one feed: the other sources
+                # go on. Its message may hold anything, so only the log has it.
+                log.error(
+                    "Source fetch failed",
+                    exc_info=error,
+                    extra={"fields": {"source": source.id}},
+                )
             if self._unchanged(source, rules):
+                self._not_read(source, error)
+
+    def _not_read(self, source: _Due, error: Exception) -> None:
+        match error:
+            case NeedsBrowser():
+                self._needs_browser(source, str(error))
+            case web.SignedOut():
+                self._signed_out(source)
+            case web.BotCheck():
+                self._bot_check(source, str(error))
+            case FetchError() | SourceError():
+                self._failed(source, None, _masked(str(error)))
+            case _:
                 self._failed(source, None, "Unexpected error while reading the feed")
 
     async def _poll(self, source: _Due, headers: dict[str, str]) -> Polled:
@@ -379,7 +371,7 @@ class FetchLoop:
     def _answered(self, source: _Due, polled: Polled) -> None:
         fetched = polled.fetched
         status = fetched.status
-        answered = 200 <= status < 300 or status == 304
+        answered = fetched.ok or status == 304
         # Only once the new URL answers: a move to an error page is a mistake
         # that the publisher may undo.
         if polled.moved_to and answered:
@@ -445,9 +437,6 @@ class FetchLoop:
         if status != 304:
             etag = _validator(headers.get("ETag"))
             last_modified = _validator(headers.get("Last-Modified"))
-        delay = max(self._jittered(self._interval()), _server_delay(polled, now))
-        if source.via_browser:
-            delay = max(delay, self._browser_floor())
         self._db.execute(
             "UPDATE sources SET etag = ?, last_modified = ?, last_fetch_at = ?,"
             " next_fetch_at = ?, error_count = 0, error_since = NULL,"
@@ -456,7 +445,7 @@ class FetchLoop:
                 etag,
                 last_modified,
                 db_time(now),
-                db_time(now + min(delay, MAX_DELAY)),
+                self._next_fetch(source, self._interval(), polled, now),
                 polled.needs_browser,
                 source.id,
             ),
@@ -474,9 +463,6 @@ class FetchLoop:
         if source.via_browser:
             interval = max(interval, BROWSER_FLOOR)
         backoff = interval * 2 ** min(errors - 1, 16)
-        delay = max(self._jittered(backoff), _server_delay(polled, now))
-        if source.via_browser:
-            delay = max(delay, self._browser_floor())
         gone = polled is not None and polled.fetched.status == 410
         self._db.execute(
             "UPDATE sources SET status = CASE WHEN ? THEN 'gone' ELSE status END,"
@@ -487,7 +473,7 @@ class FetchLoop:
                 gone,
                 db_time(now),
                 gone,
-                db_time(now + min(delay, MAX_DELAY)),
+                self._next_fetch(source, backoff, polled, now),
                 errors,
                 db_time(now),
                 error,
@@ -506,7 +492,6 @@ class FetchLoop:
         shows. It is fetched again at its usual interval, and at once after a
         sign-in to its site (browser/sign_in.py)."""
         now = self._now()
-        delay = max(self._jittered(self._interval()), self._browser_floor())
         with transaction(self._db):
             self._db.execute(
                 "UPDATE source_rules SET signed_out_since ="
@@ -517,7 +502,11 @@ class FetchLoop:
                 "UPDATE sources SET last_fetch_at = ?, next_fetch_at = ?,"
                 " error_count = 0, error_since = NULL, last_error = NULL"
                 " WHERE id = ?",
-                (db_time(now), db_time(now + min(delay, MAX_DELAY)), source.id),
+                (
+                    db_time(now),
+                    self._next_fetch(source, self._interval(), None, now),
+                    source.id,
+                ),
             )
         log.info("Source signed out", extra={"fields": {"source": source.id}})
 
@@ -552,6 +541,16 @@ class FetchLoop:
             "Site paused after a bot check",
             extra={"fields": {"source": source.id, "until": until}},
         )
+
+    def _next_fetch(
+        self, source: _Due, delay: timedelta, polled: Polled | None, now: datetime
+    ) -> str:
+        """When a source fetched `now` is next: after `delay`, with some chance,
+        or the longer time its server or the browser's floor asks."""
+        delay = max(self._jittered(delay), _server_delay(polled, now))
+        if source.via_browser:
+            delay = max(delay, self._browser_floor())
+        return db_time(now + min(delay, MAX_DELAY))
 
     def _browser_floor(self) -> timedelta:
         return BROWSER_FLOOR + BROWSER_JITTER * self._rng.random()

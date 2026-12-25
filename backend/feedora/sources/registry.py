@@ -1,5 +1,7 @@
 """The source kinds, and which one a pasted URL is for."""
 
+import json
+
 from feedora.ai.thread_sites import thread_at
 from feedora.sources.facebook import FACEBOOK
 from feedora.sources.hn import HN
@@ -46,7 +48,7 @@ def turned_off(kind: SourceKind) -> str:
     )
 
 
-def turned_off_kinds() -> list[str]:
+def turned_off_kinds() -> str:
     """The `sources.kind` of the sites this version turned off, whose sources
-    are never due."""
-    return [name for name, kind in BY_NAME.items() if not kind.enabled]
+    are never due, as the JSON list a query reads with `json_each(?)`."""
+    return json.dumps([name for name, kind in BY_NAME.items() if not kind.enabled])

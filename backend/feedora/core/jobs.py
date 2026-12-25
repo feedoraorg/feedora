@@ -40,6 +40,11 @@ class Pass:
     ran: bool = True
 
 
+def seconds_until(at: datetime, now: datetime) -> float:
+    """A pass's `next_check` for something due at `at`, 0 once it is."""
+    return max((at - now).total_seconds(), 0.0)
+
+
 class ExplainedError(Exception):
     """A failure whose message is Feedora's own, with nothing private in it: the
     System page shows it."""

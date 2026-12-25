@@ -188,7 +188,7 @@ class HackerNews:
             fetched = await fetcher.fetch(search.url(time.time()), Purpose.FEED)
         except FetchError as error:
             raise SourceUnreachable(f"Could not reach Hacker News: {error}") from error
-        if not 200 <= fetched.status < 300:
+        if not fetched.ok:
             raise SourceUnreachable(f"Hacker News search answered {fetched.status}")
         return await on_parsing_thread(parse, fetched, url, search.title)
 
@@ -202,7 +202,7 @@ class HackerNews:
         # The search API serves every client: it is never read as a browser.
         search = query(url)
         fetched = await fetcher.fetch(search.url(time.time()), Purpose.FEED, headers)
-        if not 200 <= fetched.status < 300:
+        if not fetched.ok:
             return Polled(fetched, None)
         return Polled(
             fetched, await on_parsing_thread(parse, fetched, url, search.title)

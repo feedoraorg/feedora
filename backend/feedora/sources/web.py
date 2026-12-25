@@ -107,13 +107,13 @@ class Web:
 
 WEB = Web()
 
+# Whether the source `s` is read through the signed-in browser.
+VIA_BROWSER_SQL = "s.id IN (SELECT source_id FROM source_rules WHERE via_browser)"
 # Whether the source `s` has its site asked as a browser when Feedora fetches
 # from it itself (an icon, Re-fetch article): one that refuses feed readers,
 # or one read through the signed-in browser, whose site never sees Feedora's
 # own identity (architecture §7.6).
-AS_BROWSER_SQL = (
-    "(s.as_browser OR s.id IN (SELECT source_id FROM source_rules WHERE via_browser))"
-)
+AS_BROWSER_SQL = f"(s.as_browser OR {VIA_BROWSER_SQL})"
 
 
 @dataclass(frozen=True)
@@ -140,7 +140,7 @@ async def poll(
     fetched = await _get(fetcher, url, headers, as_browser)
     # A source keeps its address, wherever the page moved: the rules were
     # written for it, and a move may lead to a page without any article.
-    if not 200 <= fetched.status < 300:
+    if not fetched.ok:
         return Polled(fetched, None)
     listing = await _listing(fetched, found, url)
     entries = {entry.guid: entry for entry in listing.entries}
@@ -158,7 +158,7 @@ async def poll(
         try:
             page = await _get(fetcher, _signed(more, url), None, fetched.as_browser)
             # A redirect off the site ends the list as a link off it does.
-            if not 200 <= page.status < 300 or not same_site(page.url, fetched.url):
+            if not page.ok or not same_site(page.url, fetched.url):
                 break
             listing = await _listing(page, found, more)
         except (FetchError, NotAFeed):

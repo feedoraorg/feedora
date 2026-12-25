@@ -99,7 +99,7 @@ async def transcript(fetcher: Fetcher, url: str) -> Transcript:
             HEADERS,
             in_bulk=True,
         )
-        if not 200 <= answer.status < 300:
+        if not answer.ok:
             return _refused(answer.status, fields)
         player = _json(answer.body)
         status = string(json_at(player, "playabilityStatus", "status"))
@@ -131,7 +131,7 @@ async def transcript(fetcher: Fetcher, url: str) -> Transcript:
     except FetchError as error:
         log.info("Transcript not fetched", extra={"fields": {**fields, "error": error}})
         return Transcript()
-    if not 200 <= captions.status < 300:
+    if not captions.ok:
         return _refused(captions.status, fields)
     try:
         cues = await on_parsing_thread(srv3_cues, captions.body)
