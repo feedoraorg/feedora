@@ -1,7 +1,7 @@
 import { type InfiniteData, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useDeferredValue, useRef, useState } from "react";
 import { isMarkView, type ListView } from "../../app/boot";
-import { type ListRoute, navigate, openView } from "../../app/router";
+import { type ListRoute, navigate } from "../../app/router";
 import type { ItemPage } from "../../lib/apiTypes";
 import { IS_DEMO } from "../../lib/demo";
 import { plural, t } from "../../lib/i18n";

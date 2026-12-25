@@ -65,52 +65,38 @@ import { ShortcutsDialog } from "./ShortcutsDialog";
 import { documentTitle, unreadCount, viewName } from "./title";
 import { useSidebar } from "./useSidebar";
 
-// Opened now and then: loaded when it opens.
-const SystemPage = lazy(() =>
-	import("../features/system/SystemPage").then(
-		(module) => ({ default: module.SystemPage }),
-		() => ({
-			default: ({ header }: { header: PageHeader }) => (
-				<>
-					{header()}
-					<LoadFailed />
-				</>
-			),
-		}),
-	),
-);
+/** A page or pane loaded when it opens, as it isn't on the first screen;
+    `Failed` stands in for it when its module can't load. */
+function whenOpened<Props>(
+	load: () => Promise<ComponentType<Props>>,
+	Failed: ComponentType<Props>,
+) {
+	return lazy(() =>
+		load().then(
+			(Page) => ({ default: Page }),
+			() => ({ default: Failed }),
+		),
+	);
+}
 
-// With noVNC's client: loaded only to sign in to a site.
-const SignInPage = lazy(() =>
-	import("../features/browser/SignInPage").then(
-		(module) => ({ default: module.SignInPage }),
-		() => ({
-			default: ({ header }: { header: PageHeader }) => (
-				<>
-					{header()}
-					<LoadFailed />
-				</>
-			),
-		}),
-	),
-);
+function PageLoadFailed({ header }: { header: PageHeader }) {
+	return (
+		<>
+			{header()}
+			<LoadFailed />
+		</>
+	);
+}
 
-// As System, the digests load when they open.
-const DigestsPage = lazy(() =>
-	import("../features/digests/DigestsPage").then(
-		(module) => ({ default: module.DigestsPage }),
-		() => ({
-			default: ({ header, listClassName }: DigestsPageProps) => (
-				<section className={listClassName} aria-label={t("view.digests")}>
-					{header()}
-					<LoadFailed />
-				</section>
-			),
-		}),
-	),
-);
+function DigestsLoadFailed({ header, listClassName }: DigestsPageProps) {
+	return (
+		<section className={listClassName} aria-label={t("view.digests")}>
+			{header()}
+			<LoadFailed />
+		</section>
+	);
+}
 
-/** A list pane's stand-in when its module fails to load. */
 function PaneLoadFailed({
 	header,
 	className,
@@ -123,52 +109,48 @@ function PaneLoadFailed({
 	);
 }
 
+const SystemPage = whenOpened(
+	() => import("../features/system/SystemPage").then((m) => m.SystemPage),
+	PageLoadFailed,
+);
+// With noVNC's client.
+const SignInPage = whenOpened(
+	() => import("../features/browser/SignInPage").then((m) => m.SignInPage),
+	PageLoadFailed,
+);
+const DigestsPage = whenOpened(
+	() => import("../features/digests/DigestsPage").then((m) => m.DigestsPage),
+	DigestsLoadFailed,
+);
 // Loaded once something plays (architecture §12), with the digests: only
 // they play for now, and a chunk of its own changed how the build splits the
 // initial code, adding 5 kB to it.
-const PlayerBar = lazy<ComponentType<PlayerBarProps>>(() =>
-	import("../features/digests/DigestsPage").then(
-		(module) => ({ default: module.PlayerBar }),
-		() => ({ default: () => null }),
-	),
+const PlayerBar = whenOpened<PlayerBarProps>(
+	() => import("../features/digests/DigestsPage").then((m) => m.PlayerBar),
+	() => null,
 );
-
-// The search view loads when it opens: it isn't a first screen.
-const SearchPane = lazy(() =>
-	import("../features/search/SearchPane").then(
-		(module) => ({ default: module.SearchPane }),
-		() => ({ default: PaneLoadFailed }),
-	),
+const SearchPane = whenOpened(
+	() => import("../features/search/SearchPane").then((m) => m.SearchPane),
+	PaneLoadFailed,
 );
-
-// As System, Trending loads when it opens.
-const SourcesPage = lazy(() =>
-	import("../features/sources/SourcesPage").then(
-		(module) => ({ default: module.SourcesPage }),
-		() => ({ default: PaneLoadFailed }),
-	),
+const SourcesPage = whenOpened(
+	() => import("../features/sources/SourcesPage").then((m) => m.SourcesPage),
+	PaneLoadFailed,
 );
-const TrendingPage = lazy(() =>
-	import("../features/trends/TrendingPage").then(
-		(module) => ({ default: module.TrendingPage }),
-		() => ({ default: PaneLoadFailed }),
-	),
+const TrendingPage = whenOpened(
+	() => import("../features/trends/TrendingPage").then((m) => m.TrendingPage),
+	PaneLoadFailed,
 );
-
-// As search, the Highlights view loads when it opens.
-const HighlightsPane = lazy(() =>
-	import("../features/highlights/HighlightsPane").then(
-		(module) => ({ default: module.HighlightsPane }),
-		() => ({ default: PaneLoadFailed }),
-	),
+const HighlightsPane = whenOpened(
+	() =>
+		import("../features/highlights/HighlightsPane").then(
+			(m) => m.HighlightsPane,
+		),
+	PaneLoadFailed,
 );
-
-// As search, More like this loads when it opens.
-const SimilarPane = lazy(() =>
-	import("../features/similar/SimilarPane").then(
-		(module) => ({ default: module.SimilarPane }),
-		() => ({ default: PaneLoadFailed }),
-	),
+const SimilarPane = whenOpened(
+	() => import("../features/similar/SimilarPane").then((m) => m.SimilarPane),
+	PaneLoadFailed,
 );
 
 export function Shell() {
@@ -363,6 +345,13 @@ function Panes({ route }: { route: Route }) {
 		</Bar>
 	);
 
+	// The list pane before its content.
+	const emptyList = (label: string) => (
+		<section className={styles.list} aria-label={label}>
+			{header()}
+		</section>
+	);
+
 	let content: ReactNode;
 	if (welcome) {
 		content = (
@@ -389,13 +378,7 @@ function Panes({ route }: { route: Route }) {
 				) : paneRoute.view === "search" ||
 					paneRoute.view === "similar" ||
 					paneRoute.view === "highlights" ? (
-					<Suspense
-						fallback={
-							<section className={styles.list} aria-label={t("pane.list")}>
-								{header()}
-							</section>
-						}
-					>
+					<Suspense fallback={emptyList(t("pane.list"))}>
 						{paneRoute.view === "search" ? (
 							<SearchPane
 								route={paneRoute}
@@ -421,9 +404,7 @@ function Panes({ route }: { route: Route }) {
 						)}
 					</Suspense>
 				) : (
-					<section className={styles.list} aria-label={t("pane.list")}>
-						{header()}
-					</section>
+					emptyList(t("pane.list"))
 				)}
 				<ReaderPane
 					route={paneRoute}
@@ -454,28 +435,20 @@ function Panes({ route }: { route: Route }) {
 		const id = route.view === "digests" ? route.id : null;
 		content = paneArea(
 			{ panes, phase, isFocused, isPage: route.view === "pick" },
-			<>
-				<Suspense
-					fallback={
-						<section className={styles.list} aria-label={t("view.digests")}>
-							{header()}
-						</section>
-					}
-				>
-					<DigestsPage
-						id={id}
-						isPicking={route.view === "pick"}
-						header={header}
-						backToTop={<BackToTop />}
-						listClassName={styles.list}
-						readerClassName={styles.reader}
-						frameClassName={styles.frame}
-						phase={phase}
-						onWriting={setWriting}
-						focus={focus}
-					/>
-				</Suspense>
-			</>,
+			<Suspense fallback={emptyList(t("view.digests"))}>
+				<DigestsPage
+					id={id}
+					isPicking={route.view === "pick"}
+					header={header}
+					backToTop={<BackToTop />}
+					listClassName={styles.list}
+					readerClassName={styles.reader}
+					frameClassName={styles.frame}
+					phase={phase}
+					onWriting={setWriting}
+					focus={focus}
+				/>
+			</Suspense>,
 		);
 	} else if (route.view === "signIn") {
 		content = (
@@ -491,46 +464,30 @@ function Panes({ route }: { route: Route }) {
 		// Sources page).
 		content = paneArea(
 			{ panes, phase, isFocused },
-			<>
-				<Suspense
-					fallback={
-						<section className={styles.list} aria-label={t("view.sources")}>
-							{header()}
-						</section>
-					}
-				>
-					<SourcesPage
-						header={header}
-						backToTop={<BackToTop />}
-						className={styles.list}
-						openId={route.id}
-						paneClassName={styles.reader}
-						frameClassName={styles.frame}
-						phase={phase}
-					/>
-				</Suspense>
-			</>,
+			<Suspense fallback={emptyList(t("view.sources"))}>
+				<SourcesPage
+					header={header}
+					backToTop={<BackToTop />}
+					className={styles.list}
+					openId={route.id}
+					paneClassName={styles.reader}
+					frameClassName={styles.frame}
+					phase={phase}
+				/>
+			</Suspense>,
 		);
 	} else if (route.view === "trending") {
 		// A list like the others (product §5, Layout), with no reader: its
 		// trends open their own lists.
 		content = paneArea(
 			{ phase: "closed" },
-			<>
-				<Suspense
-					fallback={
-						<section className={styles.list} aria-label={t("view.trending")}>
-							{header()}
-						</section>
-					}
-				>
-					<TrendingPage
-						header={header}
-						backToTop={<BackToTop />}
-						className={styles.list}
-					/>
-				</Suspense>
-			</>,
+			<Suspense fallback={emptyList(t("view.trending"))}>
+				<TrendingPage
+					header={header}
+					backToTop={<BackToTop />}
+					className={styles.list}
+				/>
+			</Suspense>,
 		);
 	} else if (route.view === "system") {
 		content = (

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { GridList, GridListItem, type Key, Text } from "react-aria-components";
+import { GridList, GridListItem, type Key } from "react-aria-components";
 import styles from "./ActionList.module.css";
 
 export type ActionListProps<T extends { id: Key }> = {
