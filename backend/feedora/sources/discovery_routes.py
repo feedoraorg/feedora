@@ -231,16 +231,8 @@ async def add(
     ends. The rules are checked again as they are read."""
     state = request.app.state
     db = state.db.writer
-    row = db.execute(
-        "SELECT result_json, source_id FROM feed_proposals"
-        " WHERE id = ? AND user_id = ? AND status = 'ready'",
-        (proposal_id, session.user_id),
-    ).fetchone()
     name = one_line(body.name)
-    if row is None:
-        raise _gone()
-    found = Found(**json.loads(row[0]))
-    source_id = row[1]
+    found, source_id = _ready(db, session.user_id, proposal_id)
     index = _feed_index(found, body.feed)
     if not name and source_id is None:
         raise Problem(422, "invalid_name", "Give the source a name.")
@@ -288,14 +280,7 @@ async def dismiss(
     user_id = session.user_id
     db = request.app.state.db.writer
     if feed is not None:
-        row = db.execute(
-            "SELECT result_json FROM feed_proposals"
-            " WHERE id = ? AND user_id = ? AND status = 'ready'",
-            (proposal_id, user_id),
-        ).fetchone()
-        if row is None:
-            raise _gone()
-        found = Found(**json.loads(row[0]))
+        found, _ = _ready(db, user_id, proposal_id)
         index = _feed_index(found, feed)
         with transaction(db):
             _take_off(db, proposal_id, found, index)
@@ -309,6 +294,20 @@ async def dismiss(
         del _running[user_id]
         if run.task is not None:
             run.task.cancel()
+
+
+def _ready(
+    db: sqlite3.Connection, user_id: int, proposal_id: int
+) -> tuple[Found, int | None]:
+    """What a ready proposal found, and the source it analyzed again, if any."""
+    row = db.execute(
+        "SELECT result_json, source_id FROM feed_proposals"
+        " WHERE id = ? AND user_id = ? AND status = 'ready'",
+        (proposal_id, user_id),
+    ).fetchone()
+    if row is None:
+        raise _gone()
+    return Found(**json.loads(row[0])), row[1]
 
 
 def _take_off(

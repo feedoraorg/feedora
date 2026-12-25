@@ -12,7 +12,7 @@ import logging
 import sqlite3
 from datetime import UTC, datetime
 from functools import partial
-from typing import Literal
+from typing import Any, Literal, LiteralString, NamedTuple
 
 from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
@@ -200,6 +200,16 @@ class DeletePreview(BaseModel):
     starred: int
 
 
+class _Stored(NamedTuple):
+    """What the checks before a change read of a source."""
+
+    kind: str
+    url: str
+    status: SourceStatus
+    # Its rules read the page through the signed-in browser.
+    via_browser: bool
+
+
 @router.post("/preview")
 async def preview(
     body: ToPreview,
@@ -234,12 +244,7 @@ async def add(
     session: SignedIn,
 ) -> Source:
     """Add the URL as a source, checked again by the same fetch as preview."""
-    found = await discover(request, body.url.strip())
-    if isinstance(found, list):
-        raise Problem(
-            422, "several_feeds", "This page links to several feeds: pick one."
-        )
-    kind, feed = found
+    kind, feed = _one_feed(await discover(request, body.url.strip()))
     db = request.app.state.db.writer
     # No await since `discover` checked the feed is no source yet, so no other
     # request can add it in between.
@@ -263,10 +268,8 @@ async def fetch_now(source_id: RowId, request: Request) -> None:
     """Fetch now: the source is fetched at once, unless it is paused or gone, or
     was fetched in the last 2 minutes."""
     db = request.app.state.db.writer
-    row = db.execute("SELECT kind FROM sources WHERE id = ?", (source_id,)).fetchone()
-    if row is None:
-        raise Problem(404, "not_found", "This source doesn't exist.")
-    if (kind := BY_NAME.get(row[0])) is not None and not kind.enabled:
+    kind = BY_NAME.get(_stored(db, source_id).kind)
+    if kind is not None and not kind.enabled:
         raise Problem(409, "site_turned_off", turned_off(kind))
     schedule_now(db, datetime.now(UTC), source_id)
     request.app.state.fetch_job.wake()
@@ -283,95 +286,38 @@ async def change(
     new URL. A new URL makes the source active again if it was gone, and due at
     once."""
     db = request.app.state.db.writer
-    is_gone = _status_of(db, source_id) == "gone"
-    fixed = (
-        body.url,
-        body.text_from,
-        body.paused,
-        body.category,
-        body.in_stream,
-        body.auto_summaries,
-    ) != (None,) * 6
-    if fixed and _is_saved_pages(db, source_id):
+    source = _stored(db, source_id)
+    renames_only = not body.model_dump(exclude={"custom_title"}, exclude_none=True)
+    if source.kind == PAGES and not renames_only:
         raise Problem(409, "saved_pages", "Saved pages can only be renamed or deleted.")
-    if body.url is not None and _kind_of(db, source_id) == web.NAME:
+    if body.url is not None and source.kind == web.NAME:
         # Its rules were written for this page alone.
         raise Problem(409, "web_source", "A page read with rules keeps its address.")
-    if body.text_from not in (None, "feed") and _via_browser(db, source_id):
+    if body.text_from not in (None, "feed") and source.via_browser:
         # Its articles' own pages would answer a feed reader with a sign-in
         # or a bot check: their text is what the list shows (§7.6).
         raise Problem(
             409, "browser_source", "A page read through the browser keeps Feed."
         )
-    found = None
-    url = body.url.strip() if body.url is not None else None
-    # The URL as shown, sent back unchanged: the stored one stays. Without
-    # credentials, saving a gone source's own URL checks it again, as when its
-    # site is back.
-    unchanged = url is not None and url == _masked_url(db, source_id)
-    if unchanged and (MASK in url or not is_gone):
-        url = None
-    if url is not None:
-        if MASK in url:
-            # Saving it would lose the credentials it hides.
-            raise Problem(
-                422, "masked_url", "Type the full URL again, with its credentials."
-            )
-        found = await discover(request, url, source_id)
-        if isinstance(found, list):
-            raise Problem(
-                422, "several_feeds", "This page links to several feeds: pick one."
-            )
+    moved = None
+    if body.url is not None:
+        moved = await _new_address(request, source_id, source, body.url.strip())
     # No await from here: `discover` checked the feed is no other source.
     with transaction(db):
-        status = _status_of(db, source_id)
-        if found is not None:
-            kind, feed = found
+        status = _stored(db, source_id).status
+        if moved is not None:
             status = "active" if status == "gone" else status
-            # The old feed's validators, errors and icon don't apply to the new one.
-            db.execute(
-                "UPDATE sources SET kind = ?, url = ?, source_key = ?,"
-                " status = ?, etag = NULL,"
-                " last_modified = NULL, next_fetch_at = ?, error_count = 0,"
-                " error_since = NULL, last_error = NULL, icon = NULL,"
-                " icon_type = NULL, icon_fetched_at = NULL, as_browser = ?"
-                " WHERE id = ?",
-                (
-                    kind.name,
-                    feed.url,
-                    key_of(kind, feed.url),
-                    status,
-                    db_time(datetime.now(UTC)),
-                    feed.as_browser,
-                    source_id,
-                ),
-            )
-            log.info(
-                "Source URL changed",
-                extra={"fields": {"source": source_id, "url": mask_url(feed.url)}},
-            )
+            _move(db, source_id, *moved, status)
         if body.custom_title is not None:
-            db.execute(
-                "UPDATE sources SET custom_title = ? WHERE id = ?",
-                (body.custom_title.strip() or None, source_id),
-            )
+            _set(db, source_id, "custom_title", body.custom_title.strip() or None)
         if body.category is not None:
             categories.assign(db, source_id, body.category)
         if body.in_stream is not None:
-            db.execute(
-                "UPDATE sources SET in_stream = ? WHERE id = ?",
-                (body.in_stream, source_id),
-            )
+            _set(db, source_id, "in_stream", body.in_stream)
         if body.auto_summaries is not None:
-            db.execute(
-                "UPDATE sources SET auto_summaries = ? WHERE id = ?",
-                (body.auto_summaries, source_id),
-            )
+            _set(db, source_id, "auto_summaries", body.auto_summaries)
         if body.text_from is not None:
-            db.execute(
-                "UPDATE sources SET text_from = ? WHERE id = ?",
-                (body.text_from, source_id),
-            )
+            _set(db, source_id, "text_from", body.text_from)
         if body.paused is not None:
             if status == "gone":
                 raise Problem(
@@ -379,18 +325,75 @@ async def change(
                     "source_gone",
                     "This feed is gone: give the source a new URL or delete it.",
                 )
-            db.execute(
-                "UPDATE sources SET status = ? WHERE id = ?",
-                ("paused" if body.paused else "active", source_id),
-            )
+            _set(db, source_id, "status", "paused" if body.paused else "active")
     # A resumed source is due if its time passed while it was paused.
     request.app.state.fetch_job.wake()
-    if found is not None:
+    if moved is not None:
         request.app.state.icon_job.wake()
     if body.auto_summaries:
         request.app.state.jobs.wake(AUTO_SUMMARY_JOB)
-    [source] = load_sources(db, session.user_id, source_id)
-    return source
+    [changed] = load_sources(db, session.user_id, source_id)
+    return changed
+
+
+async def _new_address(
+    request: Request, source_id: int, source: _Stored, url: str
+) -> tuple[SourceKind, Feed] | None:
+    """The feed at the URL typed for a source; None when the source keeps its
+    own."""
+    # The URL as shown, sent back unchanged: the stored one stays. Without
+    # credentials, saving a gone source's own URL checks it again, as when its
+    # site is back.
+    masked = MASK in url
+    if url == mask_url(source.url) and (masked or source.status != "gone"):
+        return None
+    if masked:
+        # Saving it would lose the credentials it hides.
+        raise Problem(
+            422, "masked_url", "Type the full URL again, with its credentials."
+        )
+    return _one_feed(await discover(request, url, source_id))
+
+
+def _move(
+    db: sqlite3.Connection,
+    source_id: int,
+    kind: SourceKind,
+    feed: Feed,
+    status: SourceStatus,
+) -> None:
+    """Gives the source another feed: the old one's validators, errors and icon
+    don't apply to it."""
+    db.execute(
+        "UPDATE sources SET kind = ?, url = ?, source_key = ?,"
+        " status = ?, etag = NULL,"
+        " last_modified = NULL, next_fetch_at = ?, error_count = 0,"
+        " error_since = NULL, last_error = NULL, icon = NULL,"
+        " icon_type = NULL, icon_fetched_at = NULL, as_browser = ?"
+        " WHERE id = ?",
+        (
+            kind.name,
+            feed.url,
+            key_of(kind, feed.url),
+            status,
+            db_time(datetime.now(UTC)),
+            feed.as_browser,
+            source_id,
+        ),
+    )
+    log.info(
+        "Source URL changed",
+        extra={"fields": {"source": source_id, "url": mask_url(feed.url)}},
+    )
+
+
+def _set(
+    db: sqlite3.Connection,
+    source_id: int,
+    column: LiteralString,
+    value: str | bool | None,
+) -> None:
+    db.execute(f"UPDATE sources SET {column} = ? WHERE id = ?", (value, source_id))
 
 
 @router.get("/{source_id}/delete-preview")
@@ -402,7 +405,7 @@ async def delete_preview(
     """What deleting the source deletes, for the confirmation."""
     db = request.app.state.db.reader
     with snapshot(db):
-        _status_of(db, source_id)
+        _stored(db, source_id)
         [articles, starred] = db.execute(
             "SELECT count(*), count(st.starred_at) FROM items i"
             " LEFT JOIN item_state st ON st.item_id = i.id AND st.user_id = ?"
@@ -419,7 +422,7 @@ async def delete(source_id: RowId, request: Request) -> None:
     appearance."""
     db = request.app.state.db.writer
     with transaction(db):
-        _status_of(db, source_id)
+        _stored(db, source_id)
         only_here = (source_id, source_id)
         # No foreign key reaches the search index.
         db.execute(f"DELETE FROM items_fts WHERE rowid IN ({_ONLY_HERE})", only_here)
@@ -480,6 +483,20 @@ async def list_sources(request: Request, session: SignedIn) -> list[Source]:
     return await request.app.state.db.reads.run(load_sources, session.user_id)
 
 
+# How a URL that gives no source is answered: by the first class its error is of.
+_REFUSALS: list[tuple[type[SourceError], int, str]] = [
+    (UnsupportedUrl, 422, "unsupported_url"),
+    (SiteTurnedOff, 422, "site_turned_off"),
+    (SourceRefused, 502, "source_refused"),
+    (SourceUnreachable, 502, "source_unreachable"),
+    (IsThread, 422, "discussion_thread"),
+    (MailLoginRefused, 422, "mail_login_refused"),
+    (MailNoFolder, 422, "mail_no_folder"),
+    # NoFeedFound, NotAFeed.
+    (SourceError, 422, "no_feed_found"),
+]
+
+
 async def discover(
     request: Request, url: str, source_id: int | None = None
 ) -> tuple[SourceKind, Feed] | list[FeedLink]:
@@ -502,26 +519,20 @@ async def discover(
         if isinstance(found, Feed):
             _refuse_existing(db, kind, found.url, source_id)
             return kind, found
-    except UnsupportedUrl as error:
-        site = site_of_kind(kind.name) if kind else None
-        raise Problem(422, "unsupported_url", str(error), site=site) from error
-    except SiteTurnedOff as error:
-        raise Problem(422, "site_turned_off", str(error)) from error
     except NoPost as error:
         raise Problem(422, "no_post", str(error)) from error
-    except SourceRefused as error:
-        raise Problem(502, "source_refused", str(error)) from error
-    except SourceUnreachable as error:
-        raise Problem(502, "source_unreachable", str(error)) from error
-    except IsThread as error:
-        raise Problem(422, "discussion_thread", str(error)) from error
-    except MailLoginRefused as error:
-        raise Problem(422, "mail_login_refused", str(error)) from error
-    except MailNoFolder as error:
-        raise Problem(422, "mail_no_folder", str(error)) from error
-    except SourceError as error:  # NoFeedFound, NotAFeed
-        raise Problem(422, "no_feed_found", str(error)) from error
+    except SourceError as error:
+        raise _refusal(error, kind) from error
     return found
+
+
+def _refusal(error: SourceError, kind: SourceKind | None) -> Problem:
+    status, code = next(
+        (status, code) for of, status, code in _REFUSALS if isinstance(error, of)
+    )
+    # Its site's own forms of address are then said.
+    site = site_of_kind(kind.name) if kind and code == "unsupported_url" else None
+    return Problem(status, code, str(error), site=site)
 
 
 async def _browsed(state: State, needed: NeedsBrowser) -> Feed:
@@ -577,34 +588,25 @@ _ONLY_HERE = (
 )
 
 
-def _status_of(db: sqlite3.Connection, source_id: int) -> SourceStatus:
-    row = db.execute("SELECT status FROM sources WHERE id = ?", (source_id,))
-    match row.fetchone():
-        case [status]:
-            return status
-    raise Problem(404, "not_found", "This source doesn't exist.")
-
-
-def _kind_of(db: sqlite3.Connection, source_id: int) -> str | None:
-    row = db.execute("SELECT kind FROM sources WHERE id = ?", (source_id,)).fetchone()
-    return row and row[0]
-
-
-def _via_browser(db: sqlite3.Connection, source_id: int) -> bool:
+def _stored(db: sqlite3.Connection, source_id: int) -> _Stored:
     row = db.execute(
-        "SELECT via_browser FROM source_rules WHERE source_id = ?", (source_id,)
+        "SELECT s.kind, s.url, s.status, coalesce(r.via_browser, 0) FROM sources s"
+        " LEFT JOIN source_rules r ON r.source_id = s.id WHERE s.id = ?",
+        (source_id,),
     ).fetchone()
-    return bool(row and row[0])
+    if row is None:
+        raise Problem(404, "not_found", "This source doesn't exist.")
+    return _Stored(*row)
 
 
-def _is_saved_pages(db: sqlite3.Connection, source_id: int) -> bool:
-    """Whether the source is Saved pages, which is never fetched."""
-    return _kind_of(db, source_id) == PAGES
-
-
-def _masked_url(db: sqlite3.Connection, source_id: int) -> str:
-    [url] = db.execute("SELECT url FROM sources WHERE id = ?", (source_id,)).fetchone()
-    return mask_url(url)
+def _one_feed(
+    found: tuple[SourceKind, Feed] | list[FeedLink],
+) -> tuple[SourceKind, Feed]:
+    if isinstance(found, list):
+        raise Problem(
+            422, "several_feeds", "This page links to several feeds: pick one."
+        )
+    return found
 
 
 def _remove_from_scopes(db: sqlite3.Connection, source_id: int) -> None:
@@ -649,82 +651,42 @@ def _headline(entry: Entry) -> Headline:
 def load_sources(
     db: sqlite3.Connection, user_id: int, source_id: int | None = None
 ) -> list[Source]:
-    rows = db.execute(
-        "SELECT s.id, s.kind, s.url, coalesce(s.custom_title, s.title), s.title,"
-        " s.custom_title, s.text_from, s.status,"
+    # Its columns are named as the fields of Source and PageRules they fill.
+    found = db.execute(
+        "SELECT s.id, s.kind, s.url, coalesce(s.custom_title, s.title) AS title,"
+        " s.title AS feed_title, s.custom_title, s.text_from, s.status,"
         " (SELECT count(DISTINCT a.item_id) FROM item_sources a"
         "  LEFT JOIN item_state st ON st.item_id = a.item_id AND st.user_id = :user"
         "  WHERE a.source_id = s.id AND st.read_at IS NULL"
-        "  AND a.item_id NOT IN (SELECT id FROM items WHERE hidden_at IS NOT NULL)),"
-        " s.error_since, s.last_error,"
-        " (SELECT max(a.first_seen_at) FROM item_sources a WHERE a.source_id = s.id),"
-        " s.last_fetch_at IS NOT NULL,"
-        " CASE WHEN s.icon IS NOT NULL THEN s.icon_fetched_at END,"
-        " r.model, r.created_at, r.broken_since, r.low_fetches, r.via_browser,"
-        " r.signed_out_since, s.category_id, s.in_stream, s.auto_summaries"
+        "  AND a.item_id NOT IN (SELECT id FROM items WHERE hidden_at IS NOT NULL))"
+        " AS unread, s.error_since, s.last_error,"
+        " (SELECT max(a.first_seen_at) FROM item_sources a WHERE a.source_id = s.id)"
+        " AS last_new_at, s.last_fetch_at IS NOT NULL AS fetched,"
+        " CASE WHEN s.icon IS NOT NULL THEN s.icon_fetched_at END AS icon_fetched_at,"
+        " s.category_id, s.in_stream, s.auto_summaries,"
+        " r.model, r.created_at AS written_at, r.broken_since AS changed_since,"
+        " r.low_fetches >= :broken AS finds_fewer, r.via_browser, r.signed_out_since"
         " FROM sources s LEFT JOIN source_rules r ON r.source_id = s.id"
         " WHERE :id IS NULL OR s.id = :id"
         f" ORDER BY {SOURCE_ORDER}",
-        {"user": user_id, "id": source_id},
+        {"user": user_id, "id": source_id, "broken": web.BROKEN_FETCHES},
     )
-    return [
-        Source(
-            id=id,
-            kind=kind,
-            url=mask_url(url),
-            title=title,
-            feed_title=feed_title,
-            custom_title=custom_title,
-            text_from=text_from,
-            status=status,
-            unread=unread,
-            error_since=error_since,
-            last_error=last_error,
-            last_new_at=last_new_at,
-            fetched=bool(fetched),
-            icon_url=_icon_url(id, icon_fetched_at),
-            rules=PageRules(
-                model=model,
-                written_at=written_at,
-                changed_since=changed_since,
-                finds_fewer=low_fetches >= web.BROKEN_FETCHES,
-                via_browser=bool(via_browser),
-                signed_out_since=signed_out_since,
-            )
-            if model is not None
-            else None,
-            text_choice=kind in BY_NAME and BY_NAME[kind].text_choice,
-            category_id=category_id,
-            in_stream=bool(in_stream),
-            auto_summaries=bool(auto_summaries),
-            turned_off=kind in BY_NAME and not BY_NAME[kind].enabled,
-        )
-        for (
-            id,
-            kind,
-            url,
-            title,
-            feed_title,
-            custom_title,
-            text_from,
-            status,
-            unread,
-            error_since,
-            last_error,
-            last_new_at,
-            fetched,
-            icon_fetched_at,
-            model,
-            written_at,
-            changed_since,
-            low_fetches,
-            via_browser,
-            signed_out_since,
-            category_id,
-            in_stream,
-            auto_summaries,
-        ) in rows
-    ]
+    names = [column[0] for column in found.description]
+    return [_source(dict(zip(names, row, strict=True))) for row in found]
+
+
+def _source(row: dict[str, Any]) -> Source:
+    kind = BY_NAME.get(row["kind"])
+    return Source.model_validate(
+        row
+        | {
+            "url": mask_url(row["url"]),
+            "icon_url": _icon_url(row["id"], row["icon_fetched_at"]),
+            "rules": row if row["model"] is not None else None,
+            "text_choice": kind is not None and kind.text_choice,
+            "turned_off": kind is not None and not kind.enabled,
+        }
+    )
 
 
 def _icon_url(source_id: int, fetched_at: str | None) -> str | None:
