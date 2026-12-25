@@ -7,6 +7,7 @@ import sys
 import urllib.request
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 import uvicorn
 
@@ -96,28 +97,23 @@ def main(argv: list[str] | None = None) -> int:
         return print_ranking_quality(config, datetime.now(UTC))
     setup_logging(config.log_level)
 
+    options: dict[str, Any] = {
+        "host": config.host,
+        "port": config.port,
+        "log_config": None,
+        "ws": "wsproto",
+        # VNC frames are encoded already: compressing them again costs CPU.
+        "ws_per_message_deflate": False,
+    }
     if args.command == "serve":
-        uvicorn.run(
-            create_app(config),
-            host=config.host,
-            port=config.port,
-            log_config=None,
-            ws="wsproto",
-            # VNC frames are encoded already: compressing them again costs CPU.
-            ws_per_message_deflate=False,
-        )
+        uvicorn.run(create_app(config), **options)
     else:
         uvicorn.run(
             "feedora.app:create_app",
             factory=True,
             reload=True,
             reload_dirs=[str(Path(__file__).parent)],
-            host=config.host,
-            port=config.port,
-            log_config=None,
-            ws="wsproto",
-            # VNC frames are encoded already: compressing them again costs CPU.
-            ws_per_message_deflate=False,
+            **options,
         )
     return 0
 

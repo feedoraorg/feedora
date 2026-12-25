@@ -70,9 +70,9 @@ from feedora.items import (
     retention,
     saved_searches,
     search,
-    state,
     text_changes,
 )
+from feedora.items import state as item_state
 from feedora.items.extraction import EXTRACT_JOB, ExtractLoop
 from feedora.pages import routes as pages
 from feedora.published import addresses, atom
@@ -143,6 +143,58 @@ GZIP_MINIMUM_BYTES = 1024
 SERVER_TARGET_SECONDS = 0.1
 SERVER_TARGETS = frozenset({listing.list_items, reader.get_item, status.status})
 
+# The API behind a session, in the order the paths are matched.
+SIGNED_IN_ROUTERS = (
+    login.signed_in_router,
+    account.router,
+    status.router,
+    database.router,
+    overview.router,
+    reset.router,
+    listing.router,
+    reader.router,
+    picture_loop.router,
+    item_state.router,
+    highlights.router,
+    stories.router,
+    text_changes.router,
+    retention.router,
+    search.router,
+    saved_searches.router,
+    addresses.router,
+    topic_examples.router,
+    # Before topics, so /suggestions is never read as a topic id.
+    topic_suggestions.router,
+    discovery_routes.router,
+    browser_routes.router,
+    topics.router,
+    trend_routes.router,
+    source_stats.router,
+    supported_sites.router,
+    sources.router,
+    categories.router,
+    opml.router,
+    pages.router,
+    hidden.router,
+    filters.router,
+    settings.router,
+    resets.router,
+    why.router,
+    similar.router,
+    providers.router,
+    models.router,
+    summaries.router,
+    translations.router,
+    discussion.router,
+    chats.router,
+    usage.router,
+    speech.router,
+    outputs.router,
+    digests.router,
+    audio.router,
+    audio_retention.router,
+)
+
 
 def create_app(config: Config | None = None, static_dir: Path | None = None) -> FastAPI:
     # `feedora dev`'s reloaded worker passes no config: it comes from the environment.
@@ -175,54 +227,8 @@ def create_app(config: Config | None = None, static_dir: Path | None = None) -> 
         prefix="/api",
         dependencies=[Depends(require_session), Depends(reset.count_request)],
     )
-    signed_in.include_router(login.signed_in_router)
-    signed_in.include_router(account.router)
-    signed_in.include_router(status.router)
-    signed_in.include_router(database.router)
-    signed_in.include_router(overview.router)
-    signed_in.include_router(reset.router)
-    signed_in.include_router(listing.router)
-    signed_in.include_router(reader.router)
-    signed_in.include_router(picture_loop.router)
-    signed_in.include_router(state.router)
-    signed_in.include_router(highlights.router)
-    signed_in.include_router(stories.router)
-    signed_in.include_router(text_changes.router)
-    signed_in.include_router(retention.router)
-    signed_in.include_router(search.router)
-    signed_in.include_router(saved_searches.router)
-    signed_in.include_router(addresses.router)
-    signed_in.include_router(topic_examples.router)
-    # Before topics, so /suggestions is never read as a topic id.
-    signed_in.include_router(topic_suggestions.router)
-    signed_in.include_router(discovery_routes.router)
-    signed_in.include_router(browser_routes.router)
-    signed_in.include_router(topics.router)
-    signed_in.include_router(trend_routes.router)
-    signed_in.include_router(source_stats.router)
-    signed_in.include_router(supported_sites.router)
-    signed_in.include_router(sources.router)
-    signed_in.include_router(categories.router)
-    signed_in.include_router(opml.router)
-    signed_in.include_router(pages.router)
-    signed_in.include_router(hidden.router)
-    signed_in.include_router(filters.router)
-    signed_in.include_router(settings.router)
-    signed_in.include_router(resets.router)
-    signed_in.include_router(why.router)
-    signed_in.include_router(similar.router)
-    signed_in.include_router(providers.router)
-    signed_in.include_router(models.router)
-    signed_in.include_router(summaries.router)
-    signed_in.include_router(translations.router)
-    signed_in.include_router(discussion.router)
-    signed_in.include_router(chats.router)
-    signed_in.include_router(usage.router)
-    signed_in.include_router(speech.router)
-    signed_in.include_router(outputs.router)
-    signed_in.include_router(digests.router)
-    signed_in.include_router(audio.router)
-    signed_in.include_router(audio_retention.router)
+    for router in SIGNED_IN_ROUTERS:
+        signed_in.include_router(router)
     app.include_router(signed_in)
     # The one WebSocket: it checks the session and the Origin itself.
     app.include_router(browser_view.router)
@@ -242,150 +248,147 @@ def create_app(config: Config | None = None, static_dir: Path | None = None) -> 
 
 @asynccontextmanager
 async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
+    state, config = app.state, app.state.config
     # The System page's "Running since".
-    app.state.started_at = datetime.now(UTC)
+    state.started_at = datetime.now(UTC)
     try:
-        app.state.db = start_database(app.state.config.data_dir)
+        state.db = start_database(config.data_dir)
     except DatabaseError as e:
         log.critical(
             "Database not usable, Feedora stops", extra={"fields": {"error": e}}
         )
         raise
-    fill_source_keys(app.state.db.writer)
+    fill_source_keys(state.db.writer)
     try:
-        app.state.secrets = start_secrets(app.state.db.writer, app.state.config)
+        state.secrets = start_secrets(state.db.writer, config)
     except SecretError as e:
         log.critical(
             "Secret key not usable, Feedora stops", extra={"fields": {"error": e}}
         )
-        app.state.db.close()
+        state.db.close()
         raise
     prompts.load()
-    discovery_routes.interrupt(app.state.db.writer)
-    app.state.embeddings = start_embeddings(app.state.db.writer, app.state.config)
-    app.state.database_lock = database.start(app.state.config.data_dir)
-    app.state.login_limiter = LoginLimiter()
-    app.state.requests = reset.Requests()
+    discovery_routes.interrupt(state.db.writer)
+    state.embeddings = start_embeddings(state.db.writer, config)
+    state.database_lock = database.start(config.data_dir)
+    state.login_limiter = LoginLimiter()
+    state.requests = reset.Requests()
     await login.prepare()
-    app.state.setup_code = setup.issue_setup_code(
-        app.state.db, app.state.config.public_url
-    )
+    state.setup_code = setup.issue_setup_code(state.db, config.public_url)
     # Feeds, pages and icons, for requests and loops alike.
-    if app.state.config.test_loopback:
+    if config.test_loopback:
         log.warning(
             "FEEDORA_TEST_LOOPBACK is on: feeds and pages on this machine, Feedora's"
             " own port included, can be fetched. It is for the end-to-end tests"
             " only: never set it on a deployment"
         )
-    app.state.fetcher = Fetcher(
-        fallback_user_agent=app.state.config.fallback_user_agent,
-        allow_loopback=app.state.config.test_loopback,
+    state.fetcher = Fetcher(
+        fallback_user_agent=config.fallback_user_agent,
+        allow_loopback=config.test_loopback,
     )
     # The layouts downloaded when X or Facebook changes its page.
-    app.state.site_fixes = SiteFixes(
-        app.state, on_due=lambda: app.state.jobs.wake(settings.FETCH_JOB)
+    state.site_fixes = SiteFixes(
+        state, on_due=lambda: state.jobs.wake(settings.FETCH_JOB)
     )
     # The signed-in browser, checked in the background: nothing waits on it.
     # Chromium runs in Feedora's time zone.
-    app.state.browser = Browser(
-        app.state.config.browser_url,
-        time_zone=lambda db: settings.app_time_zone(db, app.state.config).key,
+    state.browser = Browser(
+        config.browser_url,
+        time_zone=lambda db: settings.app_time_zone(db, config).key,
     )
     # AI providers, which may be on the home network.
-    app.state.ai_client = AiClient()
+    state.ai_client = AiClient()
     # Discussion threads awaiting the reader's go-ahead for a big call.
-    app.state.discussions = discussion.Fetched()
-    app.state.jobs = Runner()
+    state.discussions = discussion.Fetched()
+    state.jobs = Runner()
     # Each user's retrain, due after their label changes.
-    app.state.retrain = Due(wake=lambda: app.state.jobs.wake(RETRAIN_JOB))
+    state.retrain = Due(wake=lambda: state.jobs.wake(RETRAIN_JOB))
     fetching = FetchLoop(
-        app.state,
-        interval=lambda: settings.fetch_interval(app.state.db.writer),
-        on_new=lambda: app.state.jobs.wake(EXTRACT_JOB),
-        wake_browser=lambda: app.state.jobs.wake(BROWSER_FETCH_JOB),
+        state,
+        interval=lambda: settings.fetch_interval(state.db.writer),
+        on_new=lambda: state.jobs.wake(EXTRACT_JOB),
+        wake_browser=lambda: state.jobs.wake(BROWSER_FETCH_JOB),
     )
     fetching.spread_overdue()
-    app.state.fetch_job = app.state.jobs.add(settings.FETCH_JOB, fetching.run_pass)
-    app.state.jobs.add(BROWSER_FETCH_JOB, fetching.run_browser_pass)
-    extracting = ExtractLoop(app.state)
+    state.fetch_job = state.jobs.add(settings.FETCH_JOB, fetching.run_pass)
+    state.jobs.add(BROWSER_FETCH_JOB, fetching.run_browser_pass)
+    extracting = ExtractLoop(state)
 
     async def extract_then_embed() -> Pass:
         done = await extracting.run_pass()
-        app.state.jobs.wake(EMBED_JOB)
+        state.jobs.wake(EMBED_JOB)
         # New texts may name pictures.
-        app.state.jobs.wake(settings.PICTURE_JOB)
+        state.jobs.wake(settings.PICTURE_JOB)
         return done
 
-    app.state.jobs.add(EXTRACT_JOB, extract_then_embed)
-    app.state.icon_job = app.state.jobs.add(ICON_JOB, IconLoop(app.state).run_pass)
-    app.state.jobs.add(
+    state.jobs.add(EXTRACT_JOB, extract_then_embed)
+    state.icon_job = state.jobs.add(ICON_JOB, IconLoop(state).run_pass)
+    state.jobs.add(
         settings.HOUSEKEEPING_JOB,
-        HousekeepingLoop(app.state).run_pass,
+        HousekeepingLoop(state).run_pass,
         retry_after_error=RETRY_AFTER_ERROR_SECONDS,
     )
 
     def wake_after_scoring() -> None:
-        app.state.jobs.wake(settings.AUTO_SUMMARY_JOB)
-        app.state.jobs.wake(settings.TOPIC_SUGGEST_JOB)
-        app.state.jobs.wake(TRENDS_JOB)
+        state.jobs.wake(settings.AUTO_SUMMARY_JOB)
+        state.jobs.wake(settings.TOPIC_SUGGEST_JOB)
+        state.jobs.wake(TRENDS_JOB)
 
-    app.state.jobs.add(
+    state.jobs.add(
         EMBED_JOB,
         EmbedLoop(
-            app.state,
-            on_topics_changed=lambda: app.state.jobs.wake(RETAG_JOB),
+            state,
+            on_topics_changed=lambda: state.jobs.wake(RETAG_JOB),
             on_scored=wake_after_scoring,
-            on_labels_embedded=app.state.retrain.now,
+            on_labels_embedded=state.retrain.now,
         ).run_pass,
         retry_after_error=RETRY_AFTER_ERROR,
         max_retry_after_error=MAX_RETRY_AFTER_ERROR,
     )
-    app.state.jobs.add(
+    state.jobs.add(
         RETAG_JOB,
-        RetagLoop(app.state, on_new_prototype=app.state.retrain.now).run_pass,
+        RetagLoop(state, on_new_prototype=state.retrain.now).run_pass,
     )
-    app.state.jobs.add(RETRAIN_JOB, RetrainLoop(app.state).run_pass)
-    app.state.auto_summaries = AutoSummaryLoop(app.state)
-    app.state.jobs.add(
+    state.jobs.add(RETRAIN_JOB, RetrainLoop(state).run_pass)
+    state.auto_summaries = AutoSummaryLoop(state)
+    state.jobs.add(
         settings.AUTO_SUMMARY_JOB,
-        app.state.auto_summaries.run_pass,
+        state.auto_summaries.run_pass,
         max_retry_after_error=AUTO_SUMMARY_MAX_RETRY,
     )
-    app.state.topic_suggest = TopicSuggestLoop(app.state)
-    app.state.jobs.add(
+    state.topic_suggest = TopicSuggestLoop(state)
+    state.jobs.add(
         settings.TOPIC_SUGGEST_JOB,
-        app.state.topic_suggest.run_pass,
+        state.topic_suggest.run_pass,
         retry_after_error=TOPIC_SUGGEST_RETRY,
         max_retry_after_error=TOPIC_SUGGEST_MAX_RETRY,
     )
-    app.state.jobs.add(TRENDS_JOB, TrendsLoop(app.state).run_pass)
-    app.state.jobs.add(settings.AUDIO_JOB, AudioLoop(app.state).run_pass)
-    app.state.jobs.add(
-        settings.PICTURE_JOB, picture_loop.PictureLoop(app.state).run_pass
+    state.jobs.add(TRENDS_JOB, TrendsLoop(state).run_pass)
+    state.jobs.add(settings.AUDIO_JOB, AudioLoop(state).run_pass)
+    state.jobs.add(settings.PICTURE_JOB, picture_loop.PictureLoop(state).run_pass)
+    state.jobs.start()
+    state.digest_jobs = DigestJobs()
+    state.sign_ins = SignIns(
+        state.browser,
+        state.db.writer,
+        on_end=lambda: state.jobs.wake(BROWSER_FETCH_JOB),
     )
-    app.state.jobs.start()
-    app.state.digest_jobs = DigestJobs()
-    app.state.sign_ins = SignIns(
-        app.state.browser,
-        app.state.db.writer,
-        on_end=lambda: app.state.jobs.wake(BROWSER_FETCH_JOB),
-    )
-    browser_watch = asyncio.create_task(app.state.browser.watch(app.state.db.writer))
+    browser_watch = asyncio.create_task(state.browser.watch(state.db.writer))
     try:
         yield
     finally:
         # Before the WAL checkpoint, so no loop writes to a closing database.
-        await app.state.jobs.stop()
-        await app.state.digest_jobs.close()
-        await app.state.sign_ins.close()
+        await state.jobs.stop()
+        await state.digest_jobs.close()
+        await state.sign_ins.close()
         browser_watch.cancel()
         # It logs its own errors; none stops the shutdown.
         with contextlib.suppress(asyncio.CancelledError, Exception):
             await browser_watch
-        await app.state.browser.aclose()
-        await app.state.fetcher.aclose()
-        await app.state.ai_client.aclose()
-        app.state.db.close()
+        await state.browser.aclose()
+        await state.fetcher.aclose()
+        await state.ai_client.aclose()
+        state.db.close()
 
 
 class _ResponseHeaders:
