@@ -12,13 +12,12 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from feedora.ai.language import output_language
-from feedora.ai.models import ModelSetting, read_target
+from feedora.ai.models import ModelSetting, read_target, read_voice
 from feedora.ai.output_ratios import expected
 from feedora.ai.price_factors import factor
 from feedora.ai.tasks import SCRIPT_SECTIONS, Language, spoken_words
 from feedora.audio.files import audio_dir, remove_audio
 from feedora.audio.formats import MEDIA_TYPES
-from feedora.audio.job import no_voice
 from feedora.audio.lengths import written_share
 from feedora.audio.pace import pace
 from feedora.audio.script import OUTPUT_TASK, planned_script
@@ -79,6 +78,11 @@ class Episode(BaseModel):
 _COLUMNS = (
     "number, kind, theme, status, progress, error, script,"
     " audio_file IS NOT NULL, seconds, created_at"
+)
+# An episode asked for: its script stays.
+_NEW_JOB = (
+    "progress = 0, error = NULL, job = abs(random()), voice = NULL,"
+    " audio_file = NULL, seconds = NULL, created_at = NULL"
 )
 
 
@@ -157,11 +161,9 @@ def _estimate(
     state = request.app.state
     db = state.db.reader
     _, script = read_target(db, state.secrets, SCRIPT_SECTIONS.model)
-    voice_target, speech = read_target(db, state.secrets, "speech")
-    # As starting would: the page then shows the setup link, not a button.
-    if speech.voice is None:
-        raise no_voice()
-    words_a_minute = pace(db, voice_target, speech.voice)
+    # Refused as starting would: the page then shows the setup link, not a button.
+    voice_target, speech, voice = read_voice(db, state.secrets)
+    words_a_minute = pace(db, voice_target, voice)
     speech_price = speech.price_in
     language = output_language(db, session.user_id)
     words = 0.0
@@ -231,14 +233,10 @@ async def start_audio(
     db = state.db.writer
     _text(db, session.user_id, digest_id, number)
     read_target(db, state.secrets, SCRIPT_SECTIONS.model)
-    _, speech = read_target(db, state.secrets, "speech")
-    if speech.voice is None:
-        raise no_voice()
+    read_voice(db, state.secrets)
     with transaction(db):
         started = db.execute(
-            "UPDATE digest_episodes SET status = 'making', progress = 0,"
-            " error = NULL, job = abs(random()), voice = NULL,"
-            " audio_file = NULL, seconds = NULL, created_at = NULL"
+            f"UPDATE digest_episodes SET status = 'making', {_NEW_JOB}"
             " WHERE digest_id = ? AND number = ? AND status IS NOT 'making'",
             (digest_id, number),
         ).rowcount
@@ -261,14 +259,10 @@ async def start_all_audio(
     db = state.db.writer
     _text(db, session.user_id, digest_id, 1)
     read_target(db, state.secrets, SCRIPT_SECTIONS.model)
-    _, speech = read_target(db, state.secrets, "speech")
-    if speech.voice is None:
-        raise no_voice()
+    read_voice(db, state.secrets)
     with transaction(db):
         queued = db.execute(
-            "UPDATE digest_episodes SET status = 'queued', progress = 0,"
-            " error = NULL, job = abs(random()), voice = NULL,"
-            " audio_file = NULL, seconds = NULL, created_at = NULL"
+            f"UPDATE digest_episodes SET status = 'queued', {_NEW_JOB}"
             " WHERE digest_id = ?"
             " AND (status IS NULL OR status IN ('failed', 'cancelled'))",
             (digest_id,),

@@ -165,9 +165,7 @@ async def post_chat(
         title=article.title,
         article=article.text,
         summary=summary_text(db, item_id),
-        language=output_language(db, session.user_id),
-        extra_instructions=setting.extra_instructions,
-        max_input_tokens=setting.max_input_tokens,
+        **setting.prompt_options(output_language(db, session.user_id)),
         story=_story(db, session.user_id, item_id, state.embeddings.vectors),
     )
     asked = ChatMessage(role="user", content=question, status="done", created_at=_now())

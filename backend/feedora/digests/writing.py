@@ -9,7 +9,7 @@ import re
 import sqlite3
 from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Literal
+from typing import Literal, Unpack
 
 from pydantic import BaseModel
 
@@ -27,14 +27,14 @@ from feedora.ai.tasks import (
     THEME_TITLES,
     Detail,
     DigestStory,
-    Language,
-    LimitTooSmall,
     LlmTask,
     NamedTheme,
     Numbered,
     Prompt,
+    PromptOptions,
     Section,
     digest_sections,
+    in_batches,
     numbered,
     spoken_words,
     unlinked,
@@ -51,9 +51,12 @@ OPENING_WORDS = 60
 """About how long the opening is: two or three sentences."""
 
 
+BatchKind = Literal["sections", "briefs"]
+
+
 @dataclass(frozen=True)
 class Batch:
-    kind: Literal["sections", "briefs"]
+    kind: BatchKind
     stories: tuple[Numbered, ...]
     prompt: Prompt
     closes: bool = False
@@ -85,10 +88,8 @@ class DigestPlan:
     scope: str
     name: str
     """Its scope's name as the opening gives it, which it is stored under."""
-    language: Language
     detail: Detail
-    extra_instructions: str
-    max_input_tokens: int
+    options: PromptOptions
 
     @property
     def covered(self) -> tuple[int, ...]:
@@ -105,14 +106,12 @@ class DigestPlan:
     def opening_prompt(self, named: Mapping[int, str]) -> Prompt:
         """The opening's prompt, told the themes' names."""
         names = [name for name, _ in self.theme_names(named)]
-        return _opening(
-            self.scope,
-            self.name,
-            self.top,
-            self.language,
-            self.extra_instructions,
-            self.max_input_tokens,
-            names,
+        return DIGEST_OPENING.prompt(
+            scope=self.scope,
+            name=self.name,
+            stories=self.top,
+            themes=names,
+            **self.options,
         )
 
     @property
@@ -147,11 +146,9 @@ def plan(
     *,
     scope: str,
     name: str,
-    language: Language,
     detail: Detail,
-    extra_instructions: str,
-    max_input_tokens: int,
     grouping: Grouping = NO_THEMES,
+    **options: Unpack[PromptOptions],
 ) -> DigestPlan:
     """`stories` in Top order: the best `digest_sections` with at least the
     level's section words of text as sections, in batches of
@@ -197,33 +194,24 @@ def plan(
         Numbered(n, story, story.text or "") for n, story in enumerate(ordered, 1)
     ]
 
-    def sections_prompt(chunk: tuple[Numbered, ...]) -> Prompt:
-        return DIGEST_SECTIONS.prompt(
-            stories=chunk,
-            language=language,
-            detail=detail,
-            extra_instructions=extra_instructions,
-            max_input_tokens=max_input_tokens,
-        )
-
-    def briefs_prompt(chunk: tuple[Numbered, ...]) -> Prompt:
-        return DIGEST_BRIEFS.prompt(
-            stories=chunk,
-            language=language,
-            extra_instructions=extra_instructions,
-            max_input_tokens=max_input_tokens,
-        )
-
-    size = DIGEST_SECTIONS.batch_size(max_input_tokens, detail)
+    size = DIGEST_SECTIONS.batch_size(options["max_input_tokens"], detail)
     batches: list[Batch] = []
+
+    def add(kind: BatchKind, stories: Sequence[Numbered], size: int) -> None:
+        def prompt(chunk: Sequence[Numbered]) -> Prompt:
+            return _prompt(kind, chunk, detail, options)
+
+        for chunk, built in in_batches(stories, size, prompt):
+            batches.append(Batch(kind, chunk, built))
+
     start = 0
     for said, told in parts:
         sections = numbered[start : start + said]
         briefs = numbered[start + said : start + said + told]
-        batches += _batches("sections", sections, size, sections_prompt)
+        add("sections", sections, size)
         if not briefs and batches:
             batches[-1] = dataclasses.replace(batches[-1], closes=True)
-        batches += _batches("briefs", briefs, BRIEF_BATCH, briefs_prompt)
+        add("briefs", briefs, BRIEF_BATCH)
         start += said + told
     titles = {story.item_id: story.title for story in stories}
     unnamed = [
@@ -233,12 +221,7 @@ def plan(
     ]
     naming = None
     if grouping.themed and unnamed:
-        naming = DIGEST_THEMES.prompt(
-            themes=unnamed,
-            language=language,
-            extra_instructions=extra_instructions,
-            max_input_tokens=max_input_tokens,
-        )
+        naming = DIGEST_THEMES.prompt(themes=unnamed, **options)
     names = [name for name, _ in _theme_names(grouping, stories, {})]
     return DigestPlan(
         stories=tuple(ordered),
@@ -246,23 +229,15 @@ def plan(
         ranks=tuple(rank[story.item_id] for story in ordered),
         themes=tuple(themes),
         grouping=grouping,
-        opening=_opening(
-            scope,
-            name,
-            stories,
-            language,
-            extra_instructions,
-            max_input_tokens,
-            names,
+        opening=DIGEST_OPENING.prompt(
+            scope=scope, name=name, stories=stories, themes=names, **options
         ),
         naming=naming,
         batches=tuple(batches),
         scope=scope,
         name=name,
-        language=language,
         detail=detail,
-        extra_instructions=extra_instructions,
-        max_input_tokens=max_input_tokens,
+        options=options,
     )
 
 
@@ -278,52 +253,19 @@ def _theme_names(
     )
 
 
-def _opening(
-    scope: str,
-    name: str,
-    stories: Sequence[DigestStory],
-    language: Language,
-    extra_instructions: str,
-    max_input_tokens: int,
-    themes: Sequence[str],
-) -> Prompt:
-    return DIGEST_OPENING.prompt(
-        scope=scope,
-        name=name,
-        stories=stories,
-        language=language,
-        extra_instructions=extra_instructions,
-        max_input_tokens=max_input_tokens,
-        themes=themes,
-    )
-
-
 def _by_date(story: DigestStory) -> tuple[str, int]:
     return story.listed_at, story.item_id
 
 
-def _batches(
-    kind: Literal["sections", "briefs"],
+def _prompt(
+    kind: BatchKind,
     stories: Sequence[Numbered],
-    size: int,
-    prompt: Callable[[tuple[Numbered, ...]], Prompt],
-) -> list[Batch]:
-    """The stories in batches of `size`, or fewer when a batch doesn't fit
-    the model's room (its extra instructions, long titles): halved down to
-    one story, then `LimitTooSmall`."""
-    batches, start = [], 0
-    while start < len(stories):
-        chunk = tuple(stories[start : start + size])
-        try:
-            built = prompt(chunk)
-        except LimitTooSmall:
-            if size == 1:
-                raise
-            size = max(1, size // 2)
-            continue
-        batches.append(Batch(kind, chunk, built))
-        start += len(chunk)
-    return batches
+    detail: Detail,
+    options: PromptOptions,
+) -> Prompt:
+    if kind == "sections":
+        return DIGEST_SECTIONS.prompt(stories=stories, detail=detail, **options)
+    return DIGEST_BRIEFS.prompt(stories=stories, **options)
 
 
 def write(
@@ -556,7 +498,7 @@ class _Writing:
         missing = [e for e in batch.stories if e.number not in answer.found]
         if missing:
             self.whole = False
-            retry = self._prompt(batch.kind, missing)
+            retry = _prompt(batch.kind, missing, self.plan.detail, self.plan.options)
             ended(missing, await self._ask(_task(batch), retry.text, asking(missing)))
         return answer.found
 
@@ -584,18 +526,6 @@ class _Writing:
             return self._section(story, Section(heading, ""))
         section = DIGEST_SECTIONS.section(part)
         return self._section(story, section) if section else ""
-
-    def _prompt(self, kind: str, stories: Sequence[Numbered]) -> Prompt:
-        plan = self.plan
-        common = {
-            "stories": stories,
-            "language": plan.language,
-            "extra_instructions": plan.extra_instructions,
-            "max_input_tokens": plan.max_input_tokens,
-        }
-        if kind == "sections":
-            return DIGEST_SECTIONS.prompt(detail=plan.detail, **common)
-        return DIGEST_BRIEFS.prompt(**common)
 
     def _part(self, batch: Batch, found: dict) -> str:
         if batch.kind == "sections":

@@ -5,9 +5,9 @@ output is read. Long articles are shortened here to fit the model's limit."""
 import json
 import math
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Literal, Protocol
+from typing import Literal, Protocol, TypedDict
 
 import regex
 
@@ -136,6 +136,27 @@ class LimitTooSmall(Problem):
         )
 
 
+def in_batches[T](
+    entries: Sequence[T], size: int, prompt: Callable[[Sequence[T]], "Prompt"]
+) -> list[tuple[tuple[T, ...], "Prompt"]]:
+    """The entries in batches of `size`, each with its prompt; a batch too big
+    for the model's room (its extra instructions, long titles) is halved until
+    it fits, down to one entry, then `LimitTooSmall`."""
+    batches, start = [], 0
+    while start < len(entries):
+        chunk = tuple(entries[start : start + size])
+        try:
+            built = prompt(chunk)
+        except LimitTooSmall:
+            if size == 1:
+                raise
+            size = max(1, size // 2)
+            continue
+        batches.append((chunk, built))
+        start += len(chunk)
+    return batches
+
+
 @dataclass(frozen=True)
 class Language:
     """The AI output language: a BCP 47 tag and its English name."""
@@ -146,6 +167,14 @@ class Language:
     def described(self) -> str:
         """As the prompts name it, "French (fr)"."""
         return f"{self.name} ({self.tag})"
+
+
+class PromptOptions(TypedDict):
+    """What the prompts of one run share, whatever the task."""
+
+    language: Language
+    extra_instructions: str
+    max_input_tokens: int
 
 
 @dataclass(frozen=True)

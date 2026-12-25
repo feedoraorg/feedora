@@ -15,9 +15,8 @@ from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse
 
 from feedora.ai.calls import speak
-from feedora.ai.models import PREVIEW_SENTENCE, read_target
+from feedora.ai.models import PREVIEW_SENTENCE, read_voice
 from feedora.audio.formats import MEDIA_TYPES, SUFFIXES, suffix
-from feedora.core.problems import Problem
 
 router = APIRouter(prefix="/ai/speech-preview")
 
@@ -37,9 +36,7 @@ async def speech_preview(
     spoken first if there is none."""
     state = request.app.state
     db = state.db.writer
-    target, setting = read_target(db, state.secrets, "speech")
-    if setting.voice is None:
-        raise Problem(409, "speech_no_voice", "Choose a voice for Speech first.")
+    target, _, voice = read_voice(db, state.secrets)
     found = [
         path
         for kept in SUFFIXES
@@ -48,7 +45,7 @@ async def speech_preview(
                 state.config.data_dir,
                 target.base_url,
                 target.model,
-                setting.voice,
+                voice,
                 kept,
             )
         ).is_file()
@@ -56,14 +53,12 @@ async def speech_preview(
     if found:
         path = found[0]
     else:
-        audio = await speak(
-            state.ai_client, db, target, PREVIEW_SENTENCE, setting.voice
-        )
+        audio = await speak(state.ai_client, db, target, PREVIEW_SENTENCE, voice)
         path = preview_path(
             state.config.data_dir,
             target.base_url,
             target.model,
-            setting.voice,
+            voice,
             suffix(audio),
         )
         await asyncio.to_thread(store_whole, path, audio)

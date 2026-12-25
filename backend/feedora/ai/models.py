@@ -19,7 +19,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 from feedora import prompts
 from feedora.ai.client import Target
 from feedora.ai.secrets import Secrets
-from feedora.ai.tasks import ModelKind
+from feedora.ai.tasks import Language, ModelKind, PromptOptions
 from feedora.core.db import transaction
 from feedora.core.ids import MAX_ID
 from feedora.core.problems import Problem
@@ -88,6 +88,13 @@ class ModelSetting(BaseModel):
     voice: str | None
     # OpenRouter only, not for speech.
     routing: Routing
+
+    def prompt_options(self, language: Language) -> PromptOptions:
+        return {
+            "language": language,
+            "extra_instructions": self.extra_instructions,
+            "max_input_tokens": self.max_input_tokens,
+        }
 
 
 class ModelSettings(BaseModel):
@@ -212,6 +219,16 @@ def read_model(db: sqlite3.Connection, kind: ModelKind) -> ModelSetting:
     if kind in ("chat", "discovery") and setting.provider_id is None:
         return _read(db, "text")
     return setting
+
+
+def read_voice(
+    db: sqlite3.Connection, secrets: Secrets
+) -> tuple[Target, ModelSetting, str]:
+    """The Speech model and its voice, refused until both are chosen."""
+    target, setting = read_target(db, secrets, "speech")
+    if setting.voice is None:
+        raise Problem(409, "speech_no_voice", "Choose a voice for Speech first.")
+    return target, setting, setting.voice
 
 
 def read_target(

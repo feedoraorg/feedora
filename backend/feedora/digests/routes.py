@@ -19,7 +19,7 @@ from feedora.ai.models import ModelSetting, read_target
 from feedora.ai.output_ratios import expected, learn
 from feedora.ai.price_factors import factor, learn_factor
 from feedora.ai.summaries import Confirm, ask, asks, sized
-from feedora.ai.tasks import DIGEST_SECTIONS, DigestStory, Language
+from feedora.ai.tasks import DIGEST_SECTIONS, Language
 from feedora.audio.files import remove_audio
 from feedora.audio.routes import Episode, episodes
 from feedora.auth.sessions import SignedIn
@@ -32,7 +32,6 @@ from feedora.digests.jobs import Choice, DigestJobs
 from feedora.digests.selection import Selection, select
 from feedora.digests.themes import (
     MOST_THEMES,
-    Grouping,
     story_themes,
 )
 from feedora.digests.writing import DigestPlan, plan, write
@@ -377,28 +376,16 @@ def _prepared(
     found = select(db, user_id, View(view), scope)
     if not found.stories:
         return found, None
-    stories = found.stories
-    grouping = _grouping(db, embeddings, user_id, stories)
+    grouping = story_themes(db, user_id, embeddings, [s.item_id for s in found.stories])
     digest = plan(
-        stories,
+        found.stories,
         grouping=grouping,
         scope=view,
         name=name,
-        language=language,
         detail=detail,
-        extra_instructions=setting.extra_instructions,
-        max_input_tokens=setting.max_input_tokens,
+        **setting.prompt_options(language),
     )
     return found, digest
-
-
-def _grouping(
-    db: sqlite3.Connection,
-    embeddings: Embeddings,
-    user_id: int,
-    stories: list[DigestStory],
-) -> Grouping:
-    return story_themes(db, user_id, embeddings, [s.item_id for s in stories])
 
 
 def _episodes(digest: DigestPlan) -> list[tuple[str, int | None]]:

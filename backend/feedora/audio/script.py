@@ -9,7 +9,7 @@ import re
 import sqlite3
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
-from typing import Literal
+from typing import Literal, Unpack
 
 from feedora import prompts
 from feedora.ai.calls import answer
@@ -24,13 +24,14 @@ from feedora.ai.tasks import (
     SECTION_WORDS,
     Detail,
     Language,
-    LimitTooSmall,
     LlmTask,
     Prompt,
+    PromptOptions,
     SpokenSection,
     SpokenTheme,
     answer_text,
     closings,
+    in_batches,
     spoken,
     spoken_digest,
     spoken_words,
@@ -220,13 +221,11 @@ def script_calls(
     ranks: dict[int, int],
     *,
     detail: Detail,
-    language: Language,
-    extra_instructions: str,
-    max_input_tokens: int,
     themes: dict[int, int] | None = None,
     episode: EpisodePlan = WHOLE,
     dates: dict[int, str] | None = None,
     others: int | None = None,
+    **options: Unpack[PromptOptions],
 ) -> ScriptCalls:
     """The calls of a digest's script: its `AUDIO_SECTIONS` best-ranked
     sections, in its own order, in batches of `SCRIPT_SECTION_BATCH`, the
@@ -257,9 +256,7 @@ def script_calls(
             section_words,
             stories,
             others,
-            language=language,
-            extra_instructions=extra_instructions,
-            max_input_tokens=max_input_tokens,
+            options,
         )
 
     def rank(at: int) -> tuple[int, int]:
@@ -336,14 +333,12 @@ def script_calls(
             span=span if first == 1 else None,
             watch=last and deep,
             words=section_words,
-            language=language,
-            extra_instructions=extra_instructions,
-            max_input_tokens=max_input_tokens,
+            **options,
         )
 
     calls = [
         ScriptCall("sections", tuple(s.number for s in chunk), built)
-        for chunk, built in _batches(sections, SCRIPT_SECTION_BATCH, section_prompt)
+        for chunk, built in in_batches(sections, SCRIPT_SECTION_BATCH, section_prompt)
     ]
     if not calls:
         frame = SCRIPT_FRAME.prompt(
@@ -355,9 +350,7 @@ def script_calls(
             next_name=episode.next_name,
             span=span,
             watch=deep,
-            language=language,
-            extra_instructions=extra_instructions,
-            max_input_tokens=max_input_tokens,
+            **options,
         )
         calls.append(ScriptCall("frame", (), frame))
     return ScriptCalls(parts, sections, roundup, section_words, tuple(calls), episode)
@@ -370,10 +363,7 @@ def _overview(
     section_words: int,
     stories: int,
     others: int | None,
-    *,
-    language: Language,
-    extra_instructions: str,
-    max_input_tokens: int,
+    options: PromptOptions,
 ) -> ScriptCalls:
     """The overview's one call: each theme told its stories' headings, then
     sentences, as the digest orders them."""
@@ -392,9 +382,7 @@ def _overview(
         stories=stories,
         themes=spoken,
         others=len(titles.get(None, [])) if others is None else others,
-        language=language,
-        extra_instructions=extra_instructions,
-        max_input_tokens=max_input_tokens,
+        **options,
     )
     count = len(spoken) + (1 if titles.get(None) else 0)
     call = ScriptCall("overview", tuple(range(1, count + 1)), prompt)
@@ -420,27 +408,6 @@ def first_sentence(text: str, heading: str = "") -> str:
     return paragraphs[0] if paragraphs else ""
 
 
-def _batches[T](
-    entries: Sequence[T], size: int, prompt: Callable[[Sequence[T]], Prompt]
-) -> list[tuple[tuple[T, ...], Prompt]]:
-    """The entries in batches of `size`, each with its prompt; a batch too big
-    for the model's room is halved until it fits, down to one entry, then
-    `LimitTooSmall`."""
-    batches, start = [], 0
-    while start < len(entries):
-        chunk = tuple(entries[start : start + size])
-        try:
-            built = prompt(chunk)
-        except LimitTooSmall:
-            if size == 1:
-                raise
-            size = max(1, size // 2)
-            continue
-        batches.append((chunk, built))
-        start += len(chunk)
-    return batches
-
-
 SCRIPT_CALLS = 2
 """The most calls of one script out at once."""
 
@@ -459,21 +426,13 @@ async def write_script(
     target: Target,
     planned: ScriptCalls,
     *,
-    language: Language,
-    extra_instructions: str,
-    max_input_tokens: int,
     check: Callable[[], None],
+    **options: Unpack[PromptOptions],
 ) -> Script:
     """The script, its calls at most `SCRIPT_CALLS` at once and `check`ed
     before each: every section said once, the missing ones asked once more,
     then read from the digest's own text; joined in order."""
-    writer = _Script(client, db, target, planned, check)
-    writer.common = {
-        "language": language,
-        "extra_instructions": extra_instructions,
-        "max_input_tokens": max_input_tokens,
-    }
-    return await writer.run()
+    return await _Script(client, db, target, planned, check, options).run()
 
 
 class _Script:
@@ -484,15 +443,15 @@ class _Script:
         target: Target,
         planned: ScriptCalls,
         check: Callable[[], None],
+        options: PromptOptions,
     ) -> None:
         self.client, self.db, self.target = client, db, target
-        self.planned, self.check = planned, check
+        self.planned, self.check, self.options = planned, check, options
         self.gate = asyncio.Semaphore(SCRIPT_CALLS)
         self.usages: list[Usage] = []
         self.whole = True
         # The closing lines, from the last call that answers them.
         self.closings: dict[str, str] = {}
-        self.common: dict = {}
 
     async def run(self) -> Script:
         planned = self.planned
@@ -532,7 +491,7 @@ class _Script:
             takeaway="takeaway" in missing,
             next_name=episode.next_name if "next" in missing else None,
             watch="watch" in missing,
-            **self.common,
+            **self.options,
         )
         found = closings(await self._ask(SCRIPT_FRAME, prompt.text))
         return {tag: line for tag, line in found.items() if tag in missing}
@@ -582,7 +541,7 @@ class _Script:
                 greeting=None,
                 sign_off=False,
                 words=self.planned.section_words,
-                **self.common,
+                **self.options,
             )
             again = SCRIPT_SECTIONS.answers(
                 await self._ask(SCRIPT_SECTIONS, retry.text), missing
@@ -707,9 +666,7 @@ def planned_script(
         sites,
         ranks,
         detail=detail,
-        language=language,
-        extra_instructions=setting.extra_instructions,
-        max_input_tokens=setting.max_input_tokens,
+        **setting.prompt_options(language),
         themes=themes,
         episode=episode,
         dates=dates,

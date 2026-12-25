@@ -33,7 +33,7 @@ from starlette.datastructures import State
 from feedora.ai.calls import speak
 from feedora.ai.client import ProviderError, Target, paused_for
 from feedora.ai.language import output_language
-from feedora.ai.models import read_target
+from feedora.ai.models import read_target, read_voice
 from feedora.ai.output_ratios import learn
 from feedora.ai.price_factors import learn_factor
 from feedora.ai.speech import store_whole
@@ -65,10 +65,6 @@ _sleep = asyncio.sleep
 _now = time.monotonic
 
 
-def no_voice() -> Problem:
-    return Problem(409, "speech_no_voice", "Choose a voice for Speech first.")
-
-
 @dataclass(frozen=True)
 class _Asked:
     digest_id: int
@@ -80,6 +76,11 @@ class _Asked:
     detail: Detail
     # Written before: spoken again, with no script call.
     script: str | None
+
+    @property
+    def key(self) -> tuple[int, int, int]:
+        """The values of `_THIS_JOB`."""
+        return self.digest_id, self.number, self.job
 
 
 class _Stopped(Exception):
@@ -118,7 +119,7 @@ class AudioLoop:
                 db.execute(
                     "UPDATE digest_episodes SET status = 'making', progress = 0"
                     f" WHERE {_THIS_JOB} AND status = 'queued'",
-                    (asked.digest_id, asked.number, asked.job),
+                    asked.key,
                 )
         try:
             await self._make(asked)
@@ -133,10 +134,7 @@ class AudioLoop:
 
     async def _make(self, asked: _Asked) -> None:
         db, state = self._db, self._state
-        target, setting = read_target(db, state.secrets, "speech")
-        voice = setting.voice
-        if voice is None:
-            raise no_voice()
+        target, _, voice = read_voice(db, state.secrets)
         script = asked.script
         written = 0
         if script is None:
@@ -169,15 +167,7 @@ class AudioLoop:
                 " error = NULL, voice = ?, audio_file = ?, seconds = ?,"
                 " created_at = ?"
                 f" WHERE {_THIS_JOB} AND status = 'making'",
-                (
-                    voice,
-                    path.name,
-                    length,
-                    db_time(datetime.now(UTC)),
-                    asked.digest_id,
-                    asked.number,
-                    asked.job,
-                ),
+                (voice, path.name, length, db_time(datetime.now(UTC)), *asked.key),
             ).rowcount
             if stored:
                 learn_pace(db, target, voice, spoken_words(script), length)
@@ -205,10 +195,8 @@ class AudioLoop:
             db,
             target,
             planned,
-            language=language,
-            extra_instructions=setting.extra_instructions,
-            max_input_tokens=setting.max_input_tokens,
             check=lambda: self._check(asked),
+            **setting.prompt_options(language),
         )
         if script.whole:
             learn(db, setting, OUTPUT_TASK, planned.words, script.usage)
@@ -244,7 +232,7 @@ class AudioLoop:
         """Raises `_Stopped` once it was cancelled, started again or deleted."""
         if not self._db.execute(
             f"SELECT 1 FROM digest_episodes WHERE {_THIS_JOB} AND status = 'making'",
-            (asked.digest_id, asked.number, asked.job),
+            asked.key,
         ).fetchone():
             raise _Stopped
 
@@ -256,12 +244,12 @@ class AudioLoop:
             if script is not None:
                 self._db.execute(
                     f"UPDATE digest_episodes SET script = ? WHERE {_THIS_JOB}",
-                    (script, asked.digest_id, asked.number, asked.job),
+                    (script, *asked.key),
                 )
             saved = self._db.execute(
                 "UPDATE digest_episodes SET progress = ?"
                 f" WHERE {_THIS_JOB} AND status = 'making'",
-                (share, asked.digest_id, asked.number, asked.job),
+                (share, *asked.key),
             ).rowcount
         if not saved:
             raise _Stopped
@@ -281,12 +269,7 @@ class AudioLoop:
             self._db.execute(
                 "UPDATE digest_episodes SET status = 'failed', error = ?"
                 f" WHERE {_THIS_JOB} AND status = 'making'",
-                (
-                    json.dumps(error.fields()),
-                    asked.digest_id,
-                    asked.number,
-                    asked.job,
-                ),
+                (json.dumps(error.fields()), *asked.key),
             )
 
 

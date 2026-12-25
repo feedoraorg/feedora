@@ -278,9 +278,7 @@ async def _suggest(
         headlines=found,
         topics=_topics(db, user_id),
         taken=taken,
-        language=output_language(db, user_id),
-        extra_instructions=setting.extra_instructions,
-        max_input_tokens=setting.max_input_tokens,
+        **setting.prompt_options(output_language(db, user_id)),
     )
     output = await _answer(
         state.ai_client, db, target, prompt.text, automatic, priority
