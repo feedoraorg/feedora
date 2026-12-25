@@ -169,7 +169,7 @@ async def _summary_events(
         detail=asked.detail,
         prompt=Prompt(prompt.text, prompt.tokens, shortened),
         prompt_hash=prompts.prompt_hash(
-            DISCUSSION_SUMMARY.template, setting.extra_instructions
+            DISCUSSION_SUMMARY.name, setting.extra_instructions
         ),
         text_hash=None,
     )

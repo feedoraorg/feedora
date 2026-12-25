@@ -7,7 +7,7 @@ import math
 import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Literal, Protocol, TypedDict
+from typing import Literal, TypedDict
 
 import regex
 
@@ -186,6 +186,10 @@ class Prompt:
     """The article's middle was left out to fit the limit."""
 
 
+def _whole(text: str) -> Prompt:
+    return Prompt(text, estimate_tokens(text), shortened=False)
+
+
 @dataclass(frozen=True)
 class Summary:
     tldr: str
@@ -217,19 +221,25 @@ class DigestStory:
     """The date its row shows, which the digest orders its stories by."""
 
 
-class LlmTask(Protocol):
+class LlmTask:
     name: str
-    """The usage rows' task."""
-    template: str
-    """Its prompt template, in `feedora/prompts/`."""
-    model: ModelKind
+    """The usage rows' task, and its prompt template in `feedora/prompts/`."""
+    model: ModelKind = "text"
     """The model setting it runs on (chat with no provider runs on text)."""
     max_output_tokens: int
     """Room left for the answer within the model's limit; never sent."""
 
     def parse(self, output: str) -> object:
         """What the task keeps of the model's output."""
-        ...
+        return output.strip()
+
+
+class _Detailed(LlmTask):
+    """A task written at a detail level."""
+
+    def output_room(self, detail: Detail) -> int:
+        """The answer's room: twice as much at the long level."""
+        return self.max_output_tokens * (2 if detail == "long" else 1)
 
 
 def estimate_tokens(text: str) -> int:
@@ -237,15 +247,9 @@ def estimate_tokens(text: str) -> int:
     return math.ceil(len(text.encode()) / BYTES_PER_TOKEN)
 
 
-class _Summary:
-    name: str = "summary"
-    template: str = "summary"
-    model: ModelKind = "text"
-    max_output_tokens: int = 1_000
-
-    def output_room(self, detail: Detail) -> int:
-        """The answer's room: twice as much at the long level."""
-        return self.max_output_tokens * (2 if detail == "long" else 1)
+class _Summary(_Detailed):
+    name = "summary"
+    max_output_tokens = 1_000
 
     def prompt(
         self,
@@ -263,7 +267,7 @@ class _Summary:
             article,
             output=self.output_room(detail),
             language=language.described(),
-            detail=prompts.part(self.template, detail),
+            detail=prompts.part(self.name, detail),
             extra_instructions=extra_instructions,
             title=_data(title),
         )
@@ -282,15 +286,9 @@ class _Summary:
         return Summary(tldr, tuple(line[2:].strip() for line in rest))
 
 
-class _DiscussionSummary:
-    name: str = "discussion_summary"
-    template: str = "discussion_summary"
-    model: ModelKind = "text"
-    max_output_tokens: int = 1_500
-
-    def output_room(self, detail: Detail) -> int:
-        """The answer's room: twice as much at the long level."""
-        return self.max_output_tokens * (2 if detail == "long" else 1)
+class _DiscussionSummary(_Detailed):
+    name = "discussion_summary"
+    max_output_tokens = 1_500
 
     def prompt(
         self,
@@ -303,24 +301,20 @@ class _DiscussionSummary:
     ) -> Prompt:
         """The comments are trimmed by their caller, which keeps the earliest."""
         text = prompts.render(
-            self.template,
+            self.name,
             language=language.described(),
-            detail=prompts.part(self.template, detail),
+            detail=prompts.part(self.name, detail),
             extra_instructions=extra_instructions,
             title=_data(title),
             discussion=_data(discussion),
         )
-        return Prompt(text, estimate_tokens(text), shortened=False)
-
-    def parse(self, output: str) -> str:
-        return output.strip()
+        return _whole(text)
 
 
-class _Chat:
-    name: str = "chat"
-    template: str = "chat"
-    model: ModelKind = "chat"
-    max_output_tokens: int = 2_000
+class _Chat(LlmTask):
+    name = "chat"
+    model = "chat"
+    max_output_tokens = 2_000
 
     def prompt(
         self,
@@ -343,7 +337,7 @@ class _Chat:
             "title": _data(title),
             "summary": _data(summary) if summary else NO_SUMMARY,
         }
-        empty = prompts.render(self.template, article="", story="", **variables)
+        empty = prompts.render(self.name, article="", story="", **variables)
         room = math.floor(_room(self, max_input_tokens, empty) * CHAT_ARTICLE_SHARE)
         article, shortened = _fit(_data(article), room)
         left = room - estimate_tokens(article)
@@ -358,12 +352,9 @@ class _Chat:
             blocks.append(block)
             left -= estimate_tokens(block)
         text = prompts.render(
-            self.template, article=article, story="".join(blocks), **variables
+            self.name, article=article, story="".join(blocks), **variables
         )
         return Prompt(text, estimate_tokens(text), shortened)
-
-    def parse(self, output: str) -> str:
-        return output.strip()
 
 
 SECTION_BATCH = 5
@@ -394,12 +385,10 @@ class Section:
     text: str
 
 
-class _DigestOpening:
-    name: str = "digest_opening"
-    template: str = "digest_opening"
-    model: ModelKind = "text"
+class _DigestOpening(LlmTask):
+    name = "digest_opening"
     # A few sentences, with room for a reasoning model's thinking.
-    max_output_tokens: int = 2_000
+    max_output_tokens = 2_000
 
     def prompt(
         self,
@@ -415,7 +404,7 @@ class _DigestOpening:
         """Every story's headline that fits the limit, best first, and the
         digest's theme names in order, if any. Raises `LimitTooSmall` when
         not even one fits."""
-        names = "; ".join(unlinked(_data(_one_line(theme))) for theme in themes)
+        names = "; ".join(_line(theme) for theme in themes)
         variables = {
             "language": language.described(),
             "extra_instructions": extra_instructions,
@@ -424,7 +413,7 @@ class _DigestOpening:
             if themes
             else "",
         }
-        empty = prompts.render(self.template, headlines="", **variables)
+        empty = prompts.render(self.name, headlines="", **variables)
         left = _room(self, max_input_tokens, empty)
         lines = []
         for story in stories:
@@ -435,7 +424,7 @@ class _DigestOpening:
             left -= estimate_tokens(line)
         if not lines:
             raise LimitTooSmall("stories")
-        text = prompts.render(self.template, headlines="".join(lines), **variables)
+        text = prompts.render(self.name, headlines="".join(lines), **variables)
         return Prompt(text, estimate_tokens(text), len(lines) < len(stories))
 
     def parse(self, output: str) -> str:
@@ -443,16 +432,11 @@ class _DigestOpening:
         return "\n\n".join(plain(answer_text(output)).split("\n"))
 
 
-class _DigestSections:
-    name: str = "digest_sections"
-    template: str = "digest_sections"
-    model: ModelKind = "text"
+class _DigestSections(_Detailed):
+    name = "digest_sections"
     # Five sections, twice as long at the long level, with room for a
     # reasoning model's thinking.
-    max_output_tokens: int = 6_000
-
-    def output_room(self, detail: Detail) -> int:
-        return self.max_output_tokens * (2 if detail == "long" else 1)
+    max_output_tokens = 6_000
 
     def batch_size(self, max_input_tokens: int, detail: Detail) -> int:
         """How many sections one call writes within the model's limit."""
@@ -479,7 +463,7 @@ class _DigestSections:
             "detail": prompts.part("digest", detail),
             "words": str(SECTION_WORDS[detail]),
         }
-        empty = prompts.render(self.template, stories="", **variables)
+        empty = prompts.render(self.name, stories="", **variables)
         left = _room(self, max_input_tokens, empty, self.output_room(detail))
         heads = [_numbered_block(entry, "") for entry in stories]
         left -= sum(estimate_tokens(head) for head in heads)
@@ -493,11 +477,8 @@ class _DigestSections:
             block = _numbered_block(entry, text)
             left -= estimate_tokens(block) - estimate_tokens(heads[done])
             blocks.append(block)
-        text = prompts.render(self.template, stories="".join(blocks), **variables)
+        text = prompts.render(self.name, stories="".join(blocks), **variables)
         return Prompt(text, estimate_tokens(text), shortened)
-
-    def parse(self, output: str) -> str:
-        return output.strip()
 
     def answers(self, output: str, asked: Sequence[int]) -> dict[int, Section]:
         """Each asked story's heading (its part's first line) and paragraphs.
@@ -547,12 +528,10 @@ def _heading_fits(line: str) -> bool:
     return words / HEADING_WORDS + characters / HEADING_CJK_CHARACTERS <= 1
 
 
-class _DigestBriefs:
-    name: str = "digest_briefs"
-    template: str = "digest_briefs"
-    model: ModelKind = "text"
+class _DigestBriefs(LlmTask):
+    name = "digest_briefs"
     # Sixty short lines, with room for a reasoning model's thinking.
-    max_output_tokens: int = 6_000
+    max_output_tokens = 6_000
 
     def prompt(
         self,
@@ -570,7 +549,7 @@ class _DigestBriefs:
             "language": language.described(),
             "extra_instructions": extra_instructions,
         }
-        empty = prompts.render(self.template, stories="", **variables)
+        empty = prompts.render(self.name, stories="", **variables)
         heads = [_numbered_block(entry, "") for entry in stories]
         left = _room(self, max_input_tokens, empty) - sum(map(estimate_tokens, heads))
         if left < 0:
@@ -584,11 +563,8 @@ class _DigestBriefs:
                 continue
             opening = _opening(unlinked(_data(entry.text)), share)
             blocks.append(_numbered_block(entry, opening))
-        text = prompts.render(self.template, stories="".join(blocks), **variables)
-        return Prompt(text, estimate_tokens(text), shortened=False)
-
-    def parse(self, output: str) -> str:
-        return output.strip()
+        text = prompts.render(self.name, stories="".join(blocks), **variables)
+        return _whole(text)
 
     def answers(self, output: str, asked: Sequence[int]) -> dict[int, str]:
         """Each asked story's sentence: the first of its part, plain, unable to
@@ -619,12 +595,10 @@ class NamedTheme:
     """Its stories' titles, best-ranked first."""
 
 
-class _DigestThemes:
-    name: str = "digest_themes"
-    template: str = "digest_themes"
-    model: ModelKind = "text"
+class _DigestThemes(LlmTask):
+    name = "digest_themes"
     # Eight short lines, with room for a reasoning model's thinking.
-    max_output_tokens: int = 2_000
+    max_output_tokens = 2_000
 
     def prompt(
         self,
@@ -642,7 +616,7 @@ class _DigestThemes:
             "extra_instructions": extra_instructions,
             "words": str(THEME_NAME_WORDS),
         }
-        empty = prompts.render(self.template, themes="", **variables)
+        empty = prompts.render(self.name, themes="", **variables)
         left = _room(self, max_input_tokens, empty)
         heads = [
             prompts.part("digest", "number", number=str(theme.number)) + "\n"
@@ -654,7 +628,7 @@ class _DigestThemes:
             for theme, taken in zip(themes, lines, strict=True):
                 if at >= len(theme.titles):
                     continue
-                line = f"- {unlinked(_data(_one_line(theme.titles[at])))}\n"
+                line = f"- {_line(theme.titles[at])}\n"
                 if estimate_tokens(line) > left:
                     break
                 taken.append(line)
@@ -665,14 +639,11 @@ class _DigestThemes:
             f"<theme>\n{head}{''.join(taken)}</theme>\n"
             for head, taken in zip(heads, lines, strict=True)
         )
-        text = prompts.render(self.template, themes=blocks, **variables)
+        text = prompts.render(self.name, themes=blocks, **variables)
         shortened = sum(map(len, lines)) < sum(
             min(len(theme.titles), THEME_TITLES) for theme in themes
         )
         return Prompt(text, estimate_tokens(text), shortened)
-
-    def parse(self, output: str) -> str:
-        return output.strip()
 
     def answers(self, output: str, asked: Sequence[int]) -> dict[int, str]:
         """Each asked theme's name: the first line of its part, plain, unable
@@ -866,7 +837,7 @@ def _scope(scope: str, name: str) -> str:
     named."""
     if scope in ("stream", "today", "picked"):
         return prompts.part("digest", scope)
-    return prompts.part("digest", scope, name=unlinked(_data(_one_line(name))))
+    return prompts.part("digest", scope, name=_line(name))
 
 
 _CJK_LETTERS = r"\p{Han}\p{Hiragana}\p{Katakana}"
@@ -960,10 +931,6 @@ def spoken(text: str) -> str:
     return "\n\n".join(lines)
 
 
-def _spoken_items(lines: Sequence[str]) -> str:
-    return "".join(f"{unlinked(_data(_one_line(line)))}\n" for line in lines)
-
-
 _SOURCE_LABEL = regex.compile(rf"^\s*sources?{_SPACE}*:{_SPACE}*", regex.IGNORECASE)
 """The source line's label, which a spoken section may copy from its data
 (`Source: espn.com. The Lakers…`)."""
@@ -977,12 +944,10 @@ _SOURCE_LINE_END = regex.compile(
 (`… Source: Space.com.`)."""
 
 
-class _ScriptSections:
-    name: str = "audio_sections"
-    template: str = "audio_sections"
-    model: ModelKind = "text"
+class _ScriptSections(LlmTask):
+    name = "audio_sections"
     # Five parts and the greeting, with room for a reasoning model's thinking.
-    max_output_tokens: int = 6_000
+    max_output_tokens = 6_000
 
     def prompt(
         self,
@@ -1018,21 +983,15 @@ class _ScriptSections:
             "greeting": _part_zero(greeting, hook, span),
             "previous": ""
             if previous is None
-            else prompts.part(
-                "audio", "previous", heading=unlinked(_data(_one_line(previous)))
-            )
-            + "\n",
+            else prompts.part("audio", "previous", heading=_line(previous)) + "\n",
             "closing": _closing(more, sign_off, takeaway, next_name, watch),
         }
-        empty = prompts.render(self.template, stories="", **variables)
+        empty = prompts.render(self.name, stories="", **variables)
         blocks = "".join(map(_spoken_block, sections))
         if estimate_tokens(blocks) > _room(self, max_input_tokens, empty):
             raise LimitTooSmall("stories")
-        text = prompts.render(self.template, stories=blocks, **variables)
-        return Prompt(text, estimate_tokens(text), shortened=False)
-
-    def parse(self, output: str) -> str:
-        return output.strip()
+        text = prompts.render(self.name, stories=blocks, **variables)
+        return _whole(text)
 
     def answers(self, output: str, asked: Sequence[int]) -> dict[int, str]:
         """Each asked part's spoken text (0, the greeting, when asked), without
@@ -1047,16 +1006,14 @@ class _ScriptSections:
         return found
 
 
-class _ScriptFrame:
+class _ScriptFrame(LlmTask):
     """An episode's first and closing lines when it has no section to say:
     the greeting or a theme's hook, the round-up's lead-in, the takeaway, the
     handoff and the sign-off, as asked."""
 
-    name: str = "audio_frame"
-    template: str = "audio_frame"
-    model: ModelKind = "text"
+    name = "audio_frame"
     # Three lines, with room for a reasoning model's thinking.
-    max_output_tokens: int = 3_000
+    max_output_tokens = 3_000
 
     def prompt(
         self,
@@ -1074,7 +1031,7 @@ class _ScriptFrame:
         watch: bool = False,
     ) -> Prompt:
         text = prompts.render(
-            self.template,
+            self.name,
             language=language.described(),
             extra_instructions=extra_instructions,
             greeting=_part_zero(greeting, hook, span),
@@ -1082,10 +1039,7 @@ class _ScriptFrame:
         )
         if estimate_tokens(text) > _room(self, max_input_tokens, ""):
             raise LimitTooSmall("prompt")
-        return Prompt(text, estimate_tokens(text), shortened=False)
-
-    def parse(self, output: str) -> str:
-        return output.strip()
+        return _whole(text)
 
     def answers(self, output: str) -> dict[int, str]:
         """Its greeting or hook, as part 0, when it was asked."""
@@ -1104,15 +1058,13 @@ OVERVIEW_TITLES = 6
 """The most of a theme's titles the overview is told."""
 
 
-class _ScriptOverview:
+class _ScriptOverview(LlmTask):
     """A themed digest's first episode: the greeting, then a sentence on each
     theme, then a line on how many other stories close it."""
 
-    name: str = "audio_overview"
-    template: str = "audio_overview"
-    model: ModelKind = "text"
+    name = "audio_overview"
     # A dozen short lines, with room for a reasoning model's thinking.
-    max_output_tokens: int = 3_000
+    max_output_tokens = 3_000
 
     def prompt(
         self,
@@ -1139,14 +1091,12 @@ class _ScriptOverview:
             if others
             else "",
         }
-        empty = prompts.render(self.template, themes="", **variables)
+        empty = prompts.render(self.name, themes="", **variables)
         left = _room(self, max_input_tokens, empty)
         heads = [
             prompts.part("digest", "number", number=str(theme.number))
             + "\n"
-            + prompts.part(
-                "audio", "theme", name=unlinked(_data(_one_line(theme.name)))
-            )
+            + prompts.part("audio", "theme", name=_line(theme.name))
             + "\n"
             for theme in themes
         ]
@@ -1158,7 +1108,7 @@ class _ScriptOverview:
             for theme, taken in zip(themes, lines, strict=True):
                 if at >= len(theme.titles):
                     continue
-                line = f"- {unlinked(_data(_one_line(theme.titles[at])))}\n"
+                line = f"- {_line(theme.titles[at])}\n"
                 if estimate_tokens(line) > left:
                     continue
                 taken.append(line)
@@ -1167,11 +1117,8 @@ class _ScriptOverview:
             f"<theme>\n{head}{''.join(taken)}</theme>\n"
             for head, taken in zip(heads, lines, strict=True)
         )
-        text = prompts.render(self.template, themes=blocks, **variables)
-        return Prompt(text, estimate_tokens(text), shortened=False)
-
-    def parse(self, output: str) -> str:
-        return output.strip()
+        text = prompts.render(self.name, themes=blocks, **variables)
+        return _whole(text)
 
     def answers(self, output: str, asked: Sequence[int]) -> dict[int, str]:
         """The greeting as part 0, each theme's sentence by its number, and
@@ -1194,7 +1141,7 @@ def _part_zero(
             + " "
         )
     if hook is not None:
-        name = unlinked(_data(_one_line(hook)))
+        name = _line(hook)
         return prompts.part("audio", "hook", name=name) + " "
     if stories is None:
         return ""
@@ -1216,7 +1163,7 @@ def _closing(
     if watch:
         lines.append(prompts.part("audio", "watch"))
     if next_name is not None:
-        name = unlinked(_data(_one_line(next_name)))
+        name = _line(next_name)
         lines.append(prompts.part("audio", "next", name=name))
     if sign_off:
         lines.append(prompts.part("audio", "sign_off"))
@@ -1344,13 +1291,11 @@ class Unusable(Problem):
 _FENCE = re.compile(r"\A```[\w-]*[ \t]*\n?(.*?)\n?```\Z", re.DOTALL)
 
 
-class _TopicSuggestions:
-    name: str = "topic_suggestions"
-    template: str = "topic_suggestions"
-    model: ModelKind = "text"
+class _TopicSuggestions(LlmTask):
+    name = "topic_suggestions"
     # Eight entries take about 1,500 tokens; the rest is room for a reasoning
     # model's thinking.
-    max_output_tokens: int = 3_000
+    max_output_tokens = 3_000
 
     def prompt(
         self,
@@ -1376,7 +1321,7 @@ class _TopicSuggestions:
 
         def render(kept: Sequence[Headline]) -> str:
             return prompts.render(
-                self.template,
+                self.name,
                 headlines=_headlines_block(kept),
                 **variables,
             )
@@ -1597,13 +1542,12 @@ class DiscoveryUnusable(Problem):
         )
 
 
-class _FeedDiscovery:
-    name: str = "feed_discovery"
-    template: str = "feed_discovery"
-    model: ModelKind = "discovery"
+class _FeedDiscovery(LlmTask):
+    name = "feed_discovery"
+    model = "discovery"
     # Five lists take about 1,000 tokens; the rest is room for a reasoning
     # model's thinking.
-    max_output_tokens: int = 4_000
+    max_output_tokens = 4_000
 
     def room(
         self, *, address: str, extra_instructions: str, max_input_tokens: int
@@ -1629,7 +1573,7 @@ class _FeedDiscovery:
 
     def _render(self, address: str, outline: str, extra_instructions: str) -> str:
         return prompts.render(
-            self.template,
+            self.name,
             address=_data(_one_line(address)),
             outline=_data(outline),
             extra_instructions=extra_instructions,
@@ -1642,9 +1586,7 @@ class _FeedDiscovery:
         and what failed for each list, numbered as answered: sent only when
         no list was kept, so `problems` has one line for each."""
         failures = " ".join(
-            prompts.part(
-                self.template, "failure", number=str(n), problem=_data(problem)
-            )
+            prompts.part(self.name, "failure", number=str(n), problem=_data(problem))
             for n, problem in enumerate(problems, 1)
         )
         return [
@@ -1655,7 +1597,7 @@ class _FeedDiscovery:
             },
             {
                 "role": "user",
-                "content": prompts.part(self.template, "repair", failures=failures),
+                "content": prompts.part(self.name, "repair", failures=failures),
             },
         ]
 
@@ -1699,13 +1641,11 @@ def _shown(text: str, length: int) -> str:
     return shown[: cut if cut > 0 else length - 1].rstrip(" ,;:") + "…"
 
 
-class _Translation:
+class _Translation(LlmTask):
     """One batch of an article's text, translated (ai/translations.py)."""
 
-    name: str = "translation"
-    template: str = "translation"
-    model: ModelKind = "text"
-    max_output_tokens: int = 1_000
+    name = "translation"
+    max_output_tokens = 1_000
     """The least room left for a batch's answer: it is about as long as the
     batch, so each batch leaves twice its own size."""
 
@@ -1716,13 +1656,13 @@ class _Translation:
         self, *, text: str, first: bool, language: Language, extra_instructions: str
     ) -> Prompt:
         filled = prompts.render(
-            self.template,
+            self.name,
             language=language.described(),
-            start=prompts.part(self.template, "first" if first else "rest"),
+            start=prompts.part(self.name, "first" if first else "rest"),
             extra_instructions=extra_instructions,
             text=_data(text),
         )
-        return Prompt(filled, estimate_tokens(filled), shortened=False)
+        return _whole(filled)
 
     def parse(self, output: str) -> str:
         return answer_text(output)
@@ -1779,10 +1719,10 @@ def _fitted(
     leaves room for the task's output (`output` tokens, else the task's):
     models prefill it with their context length, which holds both. Over it,
     the beginning and end are kept."""
-    empty = prompts.render(task.template, article="", **variables)
+    empty = prompts.render(task.name, article="", **variables)
     room = _room(task, max_input_tokens, empty, output)
     article, shortened = _fit(_data(article), room)
-    text = prompts.render(task.template, article=article, **variables)
+    text = prompts.render(task.name, article=article, **variables)
     return Prompt(text, estimate_tokens(text), shortened)
 
 
@@ -1817,9 +1757,9 @@ def _story_block(other: StoryArticle, text: str) -> str:
 
 def _story_line(story: DigestStory) -> str:
     """The story's title, its sources and date on one line, as data."""
-    about = [unlinked(_data(_one_line(source))) for source in story.sources]
+    about = [_line(source) for source in story.sources]
     about.append(story.date)
-    return " · ".join([unlinked(_data(_one_line(story.title))), *about])
+    return " · ".join([_line(story.title), *about])
 
 
 def _numbered_block(entry: Numbered, text: str) -> str:
@@ -1855,6 +1795,11 @@ def unlinked(text: str) -> str:
 
 def _one_line(text: str) -> str:
     return " ".join(text.split())
+
+
+def _line(text: str) -> str:
+    """Untrusted text as one line of a prompt's data."""
+    return unlinked(_data(_one_line(text)))
 
 
 _WORD = 40

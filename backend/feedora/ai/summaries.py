@@ -194,7 +194,7 @@ def article_prompt(
         language=language,
         detail=detail,
         prompt=prompt,
-        prompt_hash=prompts.prompt_hash(SUMMARY.template, setting.extra_instructions),
+        prompt_hash=prompts.prompt_hash(SUMMARY.name, setting.extra_instructions),
         text_hash=article.text_hash,
     )
     return target, setting, written

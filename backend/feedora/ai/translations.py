@@ -375,7 +375,7 @@ def _from_device(
         runs=found,
         prompts=prompts_,
         language=language,
-        prompt_hash=prompts.prompt_hash(TRANSLATION.template, extra),
+        prompt_hash=prompts.prompt_hash(TRANSLATION.name, extra),
         text_hash=text_hash,
         device=done,
     )
@@ -421,7 +421,7 @@ def planned(
         runs=found,
         prompts=prompts_,
         language=language,
-        prompt_hash=prompts.prompt_hash(TRANSLATION.template, extra_instructions),
+        prompt_hash=prompts.prompt_hash(TRANSLATION.name, extra_instructions),
         text_hash=text_hash,
     )
 

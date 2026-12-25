@@ -197,17 +197,17 @@ def test_every_template_uses_exactly_the_variables_its_task_passes(task):
     # render() refuses a missing or an unused variable.
     text = PROMPTS[task.name]().text
     assert "$" not in text
-    assert Template(prompts.template(task.template)).get_identifiers()
+    assert Template(prompts.template(task.name)).get_identifiers()
 
 
 def test_every_template_file_has_a_task():
     names = {path.stem for path in prompts.PROMPTS_DIR.glob("*.md")}
-    assert names == {task.template for task in tasks.TASKS}
+    assert names == {task.name for task in tasks.TASKS}
 
 
 def test_every_parts_file_has_a_task_or_is_shared():
     names = {path.stem for path in (prompts.PROMPTS_DIR / "parts").glob("*.md")}
-    templates = {task.template for task in tasks.TASKS}
+    templates = {task.name for task in tasks.TASKS}
     assert names == templates - {"audio_sections"} - {
         "audio_frame",
         "audio_overview",

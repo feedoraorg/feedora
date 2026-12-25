@@ -119,7 +119,7 @@ def prompt_versions(db: sqlite3.Connection) -> list[PromptVersion]:
         PromptVersion(
             task=task.name,
             hash=prompts.prompt_hash(
-                task.template, read_model(db, task.model).extra_instructions
+                task.name, read_model(db, task.model).extra_instructions
             ),
         )
         for task in TASKS

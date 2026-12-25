@@ -206,7 +206,7 @@ async def analyze(
         tokens=sum(usage.tokens_in + usage.tokens_out for usage in used),
         cost=None if None in costs else sum(c for c in costs if c is not None),
         model=_model(used, setting),
-        prompt_hash=prompts.prompt_hash(FEED_DISCOVERY.template, extra),
+        prompt_hash=prompts.prompt_hash(FEED_DISCOVERY.name, extra),
     )
 
 
