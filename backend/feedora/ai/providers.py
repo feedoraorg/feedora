@@ -23,7 +23,8 @@ from pydantic import (
     model_validator,
 )
 
-from feedora.ai.client import Client, ModelInfo
+from feedora.ai.client import Client
+from feedora.ai.model_list import ModelInfo
 from feedora.ai.secrets import Secrets, clear_secret_change
 from feedora.ai.tasks import ModelKind
 from feedora.core.db import db_time, transaction

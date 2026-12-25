@@ -37,6 +37,12 @@ from urllib.parse import urlencode
 import httpx2
 
 from feedora.ai.limits import Priority, ProviderLimits
+from feedora.ai.model_list import (
+    MAX_MODEL_ID_LENGTH,
+    PER_MILLION,
+    ModelInfo,
+    listed_model,
+)
 from feedora.audio.formats import PCM_RATE, from_pcm
 from feedora.core.http import USER_AGENT, tls_context
 from feedora.core.problems import Problem
@@ -72,17 +78,6 @@ PCM_TYPES = frozenset({"audio/pcm", "audio/l16"})
 AUDIO_FILES = frozenset(
     {"audio/mpeg", "audio/mp3", "audio/wav", "audio/x-wav", "audio/wave"}
 )
-MAX_MODEL_ID_LENGTH = 500
-# A model's output kinds and listed voices, as kept (OpenRouter's speech
-# models list tens of voices).
-MAX_OUTPUTS = 10
-MAX_VOICES = 200
-# OpenRouter's variant for its Batch API, whose answers come later: no task of
-# Feedora's can wait for them, so it isn't offered.
-BATCH_VARIANT = ":batch"
-# The parameters a model takes, read for `reasoning` (OpenRouter lists 10 to 30).
-MAX_PARAMETERS = 100
-MAX_NAME_LENGTH = 100
 # From the request to the first text, then between two chunks (§11.1). There
 # is no overall cap.
 FIRST_TOKEN_TIMEOUT = 120.0
@@ -125,16 +120,11 @@ MAX_RETRY_SECONDS = 24 * 3600
 # as English or French run; the long-input limit's safe 3 would overstate the
 # cost by a third.
 USAGE_BYTES_PER_TOKEN = 4
-# Each per-token price per 1M tokens, as the model settings hold them.
-PER_MILLION = 1_000_000
 # One speech segment, from the request to the last byte of its MP3 (§11.1): a
 # slow voice such as Kokoro takes 1 to 2 minutes for one.
 SPEECH_TIMEOUT = 300.0
 # A segment is under 4,000 characters, about 5 min: some 5 MB at 128 kbit/s.
 MAX_SPEECH_BYTES = 32 * 1024 * 1024
-# Where providers report a model's context length: OpenRouter `context_length`,
-# Groq `context_window`, Anthropic `max_input_tokens`.
-CONTEXT_FIELDS = ("context_length", "context_window", "max_input_tokens")
 
 
 class ProviderError(Problem):
@@ -151,25 +141,6 @@ class ProviderError(Problem):
         headers = {"Retry-After": str(retry_after)} if retry_after else None
         super().__init__(502, code, detail, headers, said)
         self.retry_after = retry_after
-
-
-@dataclass(frozen=True)
-class ModelInfo:
-    id: str
-    # Tokens, when the provider reports it.
-    context_length: int | None = None
-    # USD per 1M input and output tokens, when the provider reports them.
-    price_in: float | None = None
-    price_out: float | None = None
-    # What it answers with ("text", "speech", ...), when the provider says;
-    # unknown, it may be used for anything.
-    outputs: tuple[str, ...] | None = None
-    # The voices of a speech model, when the provider lists them.
-    voices: tuple[str, ...] = ()
-    # A reasoning model, which thinks before it answers unless told not to
-    # (OpenRouter lists `reasoning` in its `supported_parameters`, and its
-    # `reasoning` entry doesn't say thinking is off by default).
-    reasoning: bool = False
 
 
 @dataclass(frozen=True)
@@ -262,7 +233,8 @@ class Client:
             if not isinstance(entries, list):
                 raise _bad_response("Its answer has no model list.")
             for entry in entries:
-                if len(models) < MAX_MODELS and (model := _model(entry)) is not None:
+                model = listed_model(entry)
+                if model is not None and len(models) < MAX_MODELS:
                     models.setdefault(model.id, model)
             if not isinstance(listed, dict) or listed.get("has_more") is not True:
                 break
@@ -823,89 +795,6 @@ def retry_after(headers: Mapping[str, str], now: datetime | None = None) -> int 
             at = at.replace(tzinfo=UTC)
         seconds = math.ceil((at - (now or datetime.now(UTC))).total_seconds())
     return min(seconds, MAX_RETRY_SECONDS) if seconds > 0 else None
-
-
-def _model(entry: Any) -> ModelInfo | None:
-    if not isinstance(entry, dict):
-        return None
-    model_id = entry.get("id")
-    if not isinstance(model_id, str):
-        return None
-    model_id = model_id.strip()
-    if not model_id or len(model_id) > MAX_MODEL_ID_LENGTH:
-        return None
-    if model_id.lower().endswith(BATCH_VARIANT):
-        return None
-    # OpenRouter's pricing holds USD per token, as strings.
-    pricing = entry.get("pricing")
-    pricing = pricing if isinstance(pricing, dict) else {}
-    architecture = entry.get("architecture")
-    outputs = (
-        _names(architecture.get("output_modalities"), MAX_OUTPUTS, lower=True)
-        if isinstance(architecture, dict)
-        else ()
-    )
-    return ModelInfo(
-        id=model_id,
-        context_length=_context_length(entry),
-        price_in=_price(pricing.get("prompt")),
-        price_out=_price(pricing.get("completion")),
-        outputs=outputs or None,
-        voices=_names(entry.get("supported_voices"), MAX_VOICES),
-        reasoning=_thinks(entry),
-    )
-
-
-def _thinks(entry: dict) -> bool:
-    """Whether the model thinks when a call doesn't say: it takes `reasoning`,
-    and OpenRouter's `reasoning` entry doesn't say it is off by default (Gemini
-    2.5 Flash-Lite, Claude Haiku), unless it can't be turned off."""
-    parameters = _names(entry.get("supported_parameters"), MAX_PARAMETERS, lower=True)
-    if "reasoning" not in parameters:
-        return False
-    listed = entry.get("reasoning")
-    if not isinstance(listed, dict) or listed.get("mandatory") is True:
-        return True
-    return listed.get("default_enabled") is not False
-
-
-def _names(value: Any, cap: int, lower: bool = False) -> tuple[str, ...]:
-    """The distinct non-empty strings of a list, in order, up to `cap`."""
-    if not isinstance(value, list):
-        return ()
-    names = dict.fromkeys(
-        name.strip().lower() if lower else name.strip()
-        for name in value
-        if isinstance(name, str) and 0 < len(name.strip()) <= MAX_NAME_LENGTH
-    )
-    return tuple(names)[:cap]
-
-
-def _context_length(entry: dict) -> int | None:
-    top = entry.get("top_provider")
-    candidates = [entry.get(field) for field in CONTEXT_FIELDS]
-    if isinstance(top, dict):
-        candidates.append(top.get("context_length"))
-    for value in candidates:
-        # bool is an int, and never a length.
-        if isinstance(value, int) and not isinstance(value, bool) and value > 0:
-            return value
-    return None
-
-
-def _price(value: Any) -> float | None:
-    """Per 1M tokens, from a price per token. A negative price (OpenRouter's -1
-    for a variable one) is unknown."""
-    if isinstance(value, bool) or not isinstance(value, (str, int, float)):
-        return None
-    try:
-        per_token = float(value)
-    except ValueError:
-        return None
-    if not math.isfinite(per_token) or per_token < 0:
-        return None
-    # Rounded, so that 0.000003 reads as 3.0 rather than 2.9999999999999996.
-    return round(per_token * PER_MILLION, 6)
 
 
 def _spending_limit(said: str | None = None) -> ProviderError:
