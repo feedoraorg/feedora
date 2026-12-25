@@ -40,7 +40,7 @@ from feedora.ai.tasks import (
     unlinked,
 )
 from feedora.core.problems import Problem
-from feedora.core.sse import event
+from feedora.core.sse import NOT_SAVED, event
 from feedora.digests.jobs import Draft
 from feedora.digests.themes import NO_THEMES, Grouping
 
@@ -449,7 +449,7 @@ class _Writing:
             text = "".join(written).strip()
             stored = done(summed(self.usages), text, self.whole, self.names)
         except sqlite3.Error:
-            yield event("error", {"code": "internal_error", "detail": "Not saved."})
+            yield NOT_SAVED
             return
         yield event("done", stored.model_dump(mode="json"))
 

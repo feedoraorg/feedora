@@ -31,7 +31,6 @@ from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Body, Request
-from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict
 
 from feedora import prompts
@@ -46,8 +45,8 @@ from feedora.core.db import db_time, transaction
 from feedora.core.ids import RowId
 from feedora.core.problems import Problem
 from feedora.core.settings import OutputLanguage
-from feedora.core.sse import EventStream, event
-from feedora.items.storage import decompress
+from feedora.core.sse import NOT_SAVED, EventStream, event, event_route
+from feedora.items.storage import item_text
 
 log = logging.getLogger(__name__)
 
@@ -253,18 +252,11 @@ DEVICE = "device"
 
 def _article(db: sqlite3.Connection, item_id: int) -> tuple[str, str, str | None]:
     """The article's title, text and text hash; a problem without text."""
-    row = db.execute(
-        "SELECT i.title, t.content_md_z, i.text_hash"
-        " FROM items i LEFT JOIN item_texts t ON t.item_id = i.id WHERE i.id = ?",
-        (item_id,),
-    ).fetchone()
-    if row is None:
-        raise Problem(404, "not_found", "This article doesn't exist.")
-    title, text_z, text_hash = row
-    text = decompress(text_z) if text_z is not None else ""
+    article = item_text(db, item_id)
+    text = article.text
     if not text.strip():
         raise Problem(409, "no_text", "This article has no text to translate.")
-    return " ".join(title.split()), text, text_hash
+    return " ".join(article.title.split()), text, article.text_hash
 
 
 @router.get("/items/{item_id}/translation/runs")
@@ -281,11 +273,7 @@ async def translation_runs(
     )
 
 
-@router.post(
-    "/items/{item_id}/translation",
-    response_class=StreamingResponse,
-    responses={200: {"content": {"text/event-stream": {}}}},
-)
+@event_route(router.post, "/items/{item_id}/translation")
 async def translate(
     item_id: RowId,
     request: Request,
@@ -321,8 +309,7 @@ async def translate(
     size = sized(setting, tokens)
     if not (asked and asked.confirmed) and asks(size):
         return EventStream(ask(size))
-    if mark_ai_action(db, session.user_id, item_id):
-        state.retrain.soon(session.user_id)
+    mark_ai_action(state, session.user_id, item_id)
     return EventStream(stream_translation(state.ai_client, db, target, plan))
 
 
@@ -392,8 +379,7 @@ def _from_device(
         text_hash=text_hash,
         device=done,
     )
-    if mark_ai_action(db, session.user_id, item_id):
-        state.retrain.soon(session.user_id)
+    mark_ai_action(state, session.user_id, item_id)
     return EventStream(stream_translation(state.ai_client, db, target, plan))
 
 
@@ -543,7 +529,7 @@ async def stream_translation(
             "Translation not stored",
             extra={"fields": {"item_id": plan.item_id, "error": error}},
         )
-        yield event("error", {"code": "internal_error", "detail": "Not saved."})
+        yield NOT_SAVED
         return
     done = TranslationDone(
         tokens_in=tokens_in, tokens_out=tokens_out, cost=cost, translation=stored

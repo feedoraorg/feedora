@@ -13,6 +13,8 @@ from contextlib import aclosing
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
+from starlette.datastructures import State
+
 from feedora.ai.client import Client, ProviderError, Target, Usage, paused_for
 from feedora.ai.limits import Priority
 from feedora.ai.tasks import LlmTask, looping
@@ -168,10 +170,11 @@ async def speak(
                 )
 
 
-def mark_ai_action(db: sqlite3.Connection, user_id: int, item_id: int) -> bool:
+def mark_ai_action(state: State, user_id: int, item_id: int) -> None:
     """A ranking signal (`item_state.ai_action_at`), set by each user-initiated
-    AI action on an article once its call goes out, whatever its outcome.
-    Whether it teaches the ranking: only with reading activity on."""
+    AI action on an article once its call goes out, whatever its outcome. It
+    teaches the ranking only with reading activity on."""
+    db = state.db.writer
     with transaction(db):
         db.execute(
             "INSERT INTO item_state (user_id, item_id, ai_action_at) VALUES (?, ?, ?)"
@@ -179,7 +182,9 @@ def mark_ai_action(db: sqlite3.Connection, user_id: int, item_id: int) -> bool:
             " SET ai_action_at = excluded.ai_action_at",
             (user_id, item_id, db_time(datetime.now(UTC))),
         )
-        return read_settings(db, user_id).use_reading_activity
+        teaches = read_settings(db, user_id).use_reading_activity
+    if teaches:
+        state.retrain.soon(user_id)
 
 
 def _record(

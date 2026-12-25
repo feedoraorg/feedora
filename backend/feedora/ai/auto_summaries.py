@@ -34,18 +34,16 @@ from datetime import UTC, datetime, timedelta
 
 from starlette.datastructures import State
 
-from feedora import prompts
 from feedora.ai.calls import call
 from feedora.ai.client import ProviderError, Usage
 from feedora.ai.language import output_language
 from feedora.ai.limits import Priority
-from feedora.ai.models import read_target
-from feedora.ai.summaries import Written, store_summary
+from feedora.ai.summaries import article_prompt, store_summary
 from feedora.ai.tasks import SUMMARY, answer_text
 from feedora.core.db import db_time
 from feedora.core.jobs import Pass
 from feedora.core.problems import Problem
-from feedora.core.settings import automatic_summaries_per_day, summary_detail
+from feedora.core.settings import automatic_summaries_per_day
 from feedora.items.extraction import plain_text
 from feedora.items.storage import decompress
 from feedora.ranking.scores import STORY_SCORE
@@ -211,35 +209,7 @@ class AutoSummaryLoop:
 
     async def _summarize(self, user_id: int, item_id: int) -> None:
         db, state = self._db, self._state
-        title, text_z, text_hash = db.execute(
-            "SELECT i.title, t.content_md_z, i.text_hash"
-            " FROM items i LEFT JOIN item_texts t ON t.item_id = i.id"
-            " WHERE i.id = ?",
-            (item_id,),
-        ).fetchone()
-        target, setting = read_target(db, state.secrets, SUMMARY.model)
-        language = output_language(db, user_id)
-        detail = summary_detail(db)
-        prompt = SUMMARY.prompt(
-            title=title,
-            article=decompress(text_z),
-            language=language,
-            detail=detail,
-            extra_instructions=setting.extra_instructions,
-            max_input_tokens=setting.max_input_tokens,
-        )
-        written = Written(
-            kind="article",
-            task=SUMMARY,
-            item_id=item_id,
-            language=language,
-            detail=detail,
-            prompt=prompt,
-            prompt_hash=prompts.prompt_hash(
-                SUMMARY.template, setting.extra_instructions
-            ),
-            text_hash=text_hash,
-        )
+        target, _, written = article_prompt(db, state.secrets, user_id, item_id)
         usage, parts = Usage(), []
         async with aclosing(
             call(
@@ -247,7 +217,7 @@ class AutoSummaryLoop:
                 db,
                 SUMMARY,
                 target,
-                [{"role": "user", "content": prompt.text}],
+                [{"role": "user", "content": written.prompt.text}],
                 usage=usage,
                 item_id=item_id,
                 priority=Priority.BACKGROUND,

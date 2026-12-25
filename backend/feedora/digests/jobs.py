@@ -10,7 +10,7 @@ from contextlib import suppress
 from dataclasses import dataclass, field
 
 from feedora.core.problems import Problem
-from feedora.core.sse import event
+from feedora.core.sse import NOT_SAVED, event
 
 log = logging.getLogger(__name__)
 
@@ -101,9 +101,7 @@ class DigestJob:
                     self._add(item)
         except Exception:
             log.exception("Writing a digest failed")
-            self._add(
-                event("error", {"code": "internal_error", "detail": "Not saved."})
-            )
+            self._add(NOT_SAVED)
 
     def _finished(self, task: asyncio.Task[None]) -> None:
         """Ends the job as its task ends, also when it was cancelled before

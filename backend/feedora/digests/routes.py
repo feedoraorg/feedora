@@ -11,7 +11,6 @@ from datetime import UTC, datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Query, Request, Response
-from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict
 
 from feedora.ai.client import Usage
@@ -28,7 +27,7 @@ from feedora.core.db import db_time, transaction
 from feedora.core.ids import RowId
 from feedora.core.problems import Problem
 from feedora.core.settings import summary_detail
-from feedora.core.sse import EventStream
+from feedora.core.sse import EventStream, event_route
 from feedora.digests.jobs import Choice, DigestJobs
 from feedora.digests.selection import Selection, select
 from feedora.digests.themes import (
@@ -192,12 +191,7 @@ async def estimate_digest(
     )
 
 
-@router.post(
-    "",
-    # Its base class: FastAPI reads the documented status from the signature.
-    response_class=StreamingResponse,
-    responses={200: {"content": {"text/event-stream": {}}}},
-)
+@event_route(router.post, "")
 async def write_digest(
     asked: DigestRequest,
     request: Request,
@@ -250,11 +244,7 @@ async def write_digest(
     return EventStream(job.follow())
 
 
-@router.get(
-    "/writing",
-    response_class=StreamingResponse,
-    responses={200: {"content": {"text/event-stream": {}}}},
-)
+@event_route(router.get, "/writing")
 async def follow_writing(request: Request, session: SignedIn) -> EventStream:
     """The user's last digest job's events from its first, then each as it
     comes: a page joins one being written, or learns how one ended."""

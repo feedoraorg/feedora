@@ -4,6 +4,7 @@ import asyncio
 import json
 from collections.abc import AsyncGenerator, Callable
 from contextlib import aclosing, suppress
+from typing import Any
 
 from fastapi.responses import StreamingResponse
 from starlette.types import Message, Receive, Scope, Send
@@ -104,3 +105,20 @@ class EventStream(StreamingResponse):
 def event(name: str, data: object) -> str:
     """One event; its JSON data holds no line break, so it can't end early."""
     return f"event: {name}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+
+
+# Ends an answer that came whole but couldn't be stored.
+NOT_SAVED = event("error", {"code": "internal_error", "detail": "Not saved."})
+
+
+def event_route[F: Callable[..., Any]](
+    method: Callable[..., Callable[[F], F]], path: str
+) -> Callable[[F], F]:
+    """`method(path)`, such as `router.post`, for a route that answers with an
+    `EventStream`, documented as one."""
+    return method(
+        path,
+        # Its base class: FastAPI reads the documented status from the signature.
+        response_class=StreamingResponse,
+        responses={200: {"content": {"text/event-stream": {}}}},
+    )

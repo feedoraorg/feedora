@@ -21,7 +21,6 @@ from dataclasses import dataclass
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Body, Request
-from fastapi.responses import StreamingResponse
 
 from feedora import prompts
 from feedora.ai.calls import mark_ai_action
@@ -33,7 +32,6 @@ from feedora.ai.summaries import (
     Written,
     ask,
     asks,
-    limit_too_small,
     sized,
     stream_summary,
 )
@@ -42,6 +40,7 @@ from feedora.ai.tasks import (
     DISCUSSION_SUMMARY,
     Detail,
     Language,
+    LimitTooSmall,
     Prompt,
 )
 from feedora.ai.thread_sites import threads_of
@@ -56,7 +55,8 @@ from feedora.auth.sessions import SignedIn
 from feedora.core.ids import RowId
 from feedora.core.problems import Problem
 from feedora.core.settings import summary_detail
-from feedora.core.sse import EventStream, event
+from feedora.core.sse import EventStream, event, event_route
+from feedora.items.storage import item_text
 
 router = APIRouter()
 
@@ -80,12 +80,7 @@ class Fetched:
         return threads if until > time.monotonic() else None
 
 
-@router.post(
-    "/items/{item_id}/discussion-summary",
-    # Its base class: FastAPI reads the documented status from the signature.
-    response_class=StreamingResponse,
-    responses={200: {"content": {"text/event-stream": {}}}},
-)
+@event_route(router.post, "/items/{item_id}/discussion-summary")
 async def summarize_discussion(
     item_id: RowId,
     request: Request,
@@ -95,9 +90,7 @@ async def summarize_discussion(
     state = request.app.state
     confirmed = asked is not None and asked.confirmed
     db = state.db.writer
-    row = db.execute("SELECT title FROM items WHERE id = ?", (item_id,)).fetchone()
-    if row is None:
-        raise Problem(404, "not_found", "This article doesn't exist.")
+    title = item_text(db, item_id).title
     found = threads_of(db, item_id)
     if not found:
         raise no_discussion("This article has no discussion thread.")
@@ -105,7 +98,7 @@ async def summarize_discussion(
     wanted = Wanted(
         item_id=item_id,
         user_id=session.user_id,
-        title=row[0],
+        title=title,
         threads=found,
         target=target,
         setting=setting,
@@ -156,7 +149,7 @@ async def _summary_events(
     room = setting.max_input_tokens - DISCUSSION_SUMMARY.output_room(asked.detail)
     discussion, shortened = trimmed(threads, room - empty.tokens)
     if not discussion:
-        yield _error(limit_too_small("comments"))
+        yield _error(LimitTooSmall("comments"))
         return
     prompt = DISCUSSION_SUMMARY.prompt(discussion=discussion, **variables)
     size = sized(setting, prompt.tokens)
@@ -167,8 +160,7 @@ async def _summary_events(
         return
     yield event("step", {"step": "writing"})
     # Once the reader is still there to have it written.
-    if mark_ai_action(db, asked.user_id, asked.item_id):
-        state.retrain.soon(asked.user_id)
+    mark_ai_action(state, asked.user_id, asked.item_id)
     written = Written(
         kind="discussion",
         task=DISCUSSION_SUMMARY,

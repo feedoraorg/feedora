@@ -21,7 +21,6 @@ from datetime import UTC, datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Body, Request
-from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict
 
 from feedora import prompts
@@ -39,13 +38,13 @@ from feedora.ai.tasks import (
     Prompt,
     answer_text,
 )
-from feedora.auth.sessions import Session, SignedIn
+from feedora.auth.sessions import SignedIn
 from feedora.core.db import db_time, transaction
 from feedora.core.ids import RowId
 from feedora.core.problems import Problem
 from feedora.core.settings import summary_detail
-from feedora.core.sse import EventStream, event
-from feedora.items.storage import decompress
+from feedora.core.sse import NOT_SAVED, EventStream, event, event_route
+from feedora.items.storage import item_text
 
 log = logging.getLogger(__name__)
 
@@ -122,12 +121,7 @@ class SummaryDone(BaseModel):
     summary: ArticleSummary | DiscussionSummary
 
 
-@router.post(
-    "/items/{item_id}/summary",
-    # Its base class: FastAPI reads the documented status from the signature.
-    response_class=StreamingResponse,
-    responses={200: {"content": {"text/event-stream": {}}}},
-)
+@event_route(router.post, "/items/{item_id}/summary")
 async def summarize(
     item_id: RowId,
     request: Request,
@@ -136,23 +130,14 @@ async def summarize(
 ) -> EventStream:
     state = request.app.state
     db = state.db.writer
-    p = _prompt(db, state.secrets, session, item_id)
-    size = sized(p.setting, p.prompt.tokens)
+    target, setting, written = article_prompt(
+        db, state.secrets, session.user_id, item_id
+    )
+    size = sized(setting, written.prompt.tokens)
     if not (asked and asked.confirmed) and asks(size):
         return EventStream(ask(size))
-    if mark_ai_action(db, session.user_id, item_id):
-        request.app.state.retrain.soon(session.user_id)
-    written = Written(
-        kind="article",
-        task=SUMMARY,
-        item_id=item_id,
-        language=p.language,
-        detail=p.detail,
-        prompt=p.prompt,
-        prompt_hash=prompts.prompt_hash(SUMMARY.template, p.setting.extra_instructions),
-        text_hash=p.text_hash,
-    )
-    return EventStream(stream_summary(state.ai_client, db, p.target, written))
+    mark_ai_action(state, session.user_id, item_id)
+    return EventStream(stream_summary(state.ai_client, db, target, written))
 
 
 @router.get("/items/{item_id}/summary/size")
@@ -163,68 +148,10 @@ async def summary_size(
 ) -> Confirm:
     """What Summarize would send now, shown before it: no model is called."""
     state = request.app.state
-    p = _prompt(state.db.reader, state.secrets, session, item_id)
-    return sized(p.setting, p.prompt.tokens)
-
-
-@dataclass(frozen=True)
-class _ArticlePrompt:
-    target: Target
-    setting: ModelSetting
-    language: Language
-    detail: Detail
-    prompt: Prompt
-    text_hash: str | None
-
-
-def _prompt(
-    db: sqlite3.Connection, secrets: Secrets, session: Session, item_id: int
-) -> _ArticlePrompt:
-    """The summary prompt of article `item_id`, as it would be sent now."""
-    row = db.execute(
-        "SELECT i.title, t.content_md_z, i.text_hash"
-        " FROM items i LEFT JOIN item_texts t ON t.item_id = i.id WHERE i.id = ?",
-        (item_id,),
-    ).fetchone()
-    if row is None:
-        raise Problem(404, "not_found", "This article doesn't exist.")
-    title, text_z, text_hash = row
-    target, setting = read_target(db, secrets, SUMMARY.model)
-    language = output_language(db, session.user_id)
-    detail = summary_detail(db)
-    # Too long for the limit: LimitTooSmall, a 409.
-    prompt = SUMMARY.prompt(
-        title=title,
-        article=decompress(text_z) if text_z is not None else "",
-        language=language,
-        detail=detail,
-        extra_instructions=setting.extra_instructions,
-        max_input_tokens=setting.max_input_tokens,
+    _, setting, written = article_prompt(
+        state.db.reader, state.secrets, session.user_id, item_id
     )
-    return _ArticlePrompt(target, setting, language, detail, prompt, text_hash)
-
-
-def sized(setting: ModelSetting, tokens_in: int) -> Confirm:
-    """The prompt's size: the answer's length isn't known before it's written."""
-    cost = None if setting.price_in is None else tokens_in * setting.price_in / 1e6
-    return Confirm(tokens=tokens_in, cost=cost)
-
-
-def asks(size: Confirm) -> bool:
-    return size.tokens > ASK_ABOVE_TOKENS
-
-
-async def ask(size: Confirm) -> AsyncGenerator[str]:
-    yield event("confirm", size.model_dump())
-
-
-def limit_too_small(what: str) -> Problem:
-    """`LimitTooSmall` for what isn't an article."""
-    return Problem(
-        409,
-        "ai_limit_too_small",
-        f"The model's max input tokens leave no room for the {what}.",
-    )
+    return sized(setting, written.prompt.tokens)
 
 
 @dataclass(frozen=True)
@@ -240,6 +167,51 @@ class Written:
     prompt_hash: str
     # The article text's; none for a discussion.
     text_hash: str | None
+
+
+def article_prompt(
+    db: sqlite3.Connection, secrets: Secrets, user_id: int, item_id: int
+) -> tuple[Target, ModelSetting, Written]:
+    """What article `item_id`'s summary would be made from now, and the model
+    it would go to."""
+    article = item_text(db, item_id)
+    target, setting = read_target(db, secrets, SUMMARY.model)
+    language = output_language(db, user_id)
+    detail = summary_detail(db)
+    # Too long for the limit: LimitTooSmall, a 409.
+    prompt = SUMMARY.prompt(
+        title=article.title,
+        article=article.text,
+        language=language,
+        detail=detail,
+        extra_instructions=setting.extra_instructions,
+        max_input_tokens=setting.max_input_tokens,
+    )
+    written = Written(
+        kind="article",
+        task=SUMMARY,
+        item_id=item_id,
+        language=language,
+        detail=detail,
+        prompt=prompt,
+        prompt_hash=prompts.prompt_hash(SUMMARY.template, setting.extra_instructions),
+        text_hash=article.text_hash,
+    )
+    return target, setting, written
+
+
+def sized(setting: ModelSetting, tokens_in: int) -> Confirm:
+    """The prompt's size: the answer's length isn't known before it's written."""
+    cost = None if setting.price_in is None else tokens_in * setting.price_in / 1e6
+    return Confirm(tokens=tokens_in, cost=cost)
+
+
+def asks(size: Confirm) -> bool:
+    return size.tokens > ASK_ABOVE_TOKENS
+
+
+async def ask(size: Confirm) -> AsyncGenerator[str]:
+    yield event("confirm", size.model_dump())
 
 
 async def stream_summary(
@@ -306,7 +278,7 @@ async def stream_answer(
             "Answer not stored",
             extra={"fields": {"task": task.name, "item_id": item_id, "error": error}},
         )
-        yield event("error", {"code": "internal_error", "detail": "Not saved."})
+        yield NOT_SAVED
         return
     yield event("done", stored.model_dump(mode="json"))
 

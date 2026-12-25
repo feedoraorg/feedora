@@ -322,6 +322,30 @@ def one_line(text: str) -> str:
     return " ".join(_CONTROL.sub(" ", _INVISIBLE.sub("", text)).split())
 
 
+@dataclass(frozen=True)
+class ItemText:
+    title: str
+    text_z: bytes | None
+    text_hash: str | None
+
+    @property
+    def text(self) -> str:
+        """Its Markdown, empty while it has none."""
+        return decompress(self.text_z) if self.text_z is not None else ""
+
+
+def item_text(db: sqlite3.Connection, item_id: int) -> ItemText:
+    """The article a request reads, or its refusal when it doesn't exist."""
+    row = db.execute(
+        "SELECT i.title, t.content_md_z, i.text_hash"
+        " FROM items i LEFT JOIN item_texts t ON t.item_id = i.id WHERE i.id = ?",
+        (item_id,),
+    ).fetchone()
+    if row is None:
+        raise Problem(404, "not_found", "This article doesn't exist.")
+    return ItemText(*row)
+
+
 def check_item(db: sqlite3.Connection, item_id: int) -> None:
     """Refuses a request for an article that doesn't exist."""
     if db.execute("SELECT 1 FROM items WHERE id = ?", (item_id,)).fetchone() is None:

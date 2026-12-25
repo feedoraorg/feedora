@@ -15,7 +15,6 @@ from datetime import UTC, datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Request, Response
-from fastapi.responses import StreamingResponse
 from pydantic import (
     BaseModel,
     ConfigDict,
@@ -41,9 +40,9 @@ from feedora.auth.sessions import SignedIn
 from feedora.core.db import db_time, transaction
 from feedora.core.ids import RowId
 from feedora.core.problems import Problem
-from feedora.core.sse import EventStream, event
+from feedora.core.sse import NOT_SAVED, EventStream, event, event_route
 from feedora.embeddings.vectors import Vectors
-from feedora.items.storage import decompress
+from feedora.items.storage import check_item, decompress, item_text
 from feedora.stories.members import story_members
 
 log = logging.getLogger(__name__)
@@ -115,7 +114,7 @@ async def get_chat(
     session: SignedIn,
 ) -> Chat:
     db = request.app.state.db.reader
-    text_hash = _item(db, item_id)[2]
+    text_hash = item_text(db, item_id).text_hash
     messages, started_with, _ = _conversation(db, session.user_id, item_id)
     return Chat(
         messages=messages, text_changed=bool(messages) and started_with != text_hash
@@ -129,7 +128,7 @@ async def clear_chat(
     session: SignedIn,
 ) -> Response:
     db = request.app.state.db.writer
-    _item(db, item_id)
+    check_item(db, item_id)
     with transaction(db):
         db.execute(
             "DELETE FROM chats WHERE user_id = ? AND item_id = ?",
@@ -138,12 +137,7 @@ async def clear_chat(
     return Response(status_code=204)
 
 
-@router.post(
-    "",
-    # Its base class: FastAPI reads the documented status from the signature.
-    response_class=StreamingResponse,
-    responses={200: {"content": {"text/event-stream": {}}}},
-)
+@event_route(router.post, "")
 async def post_chat(
     item_id: RowId,
     body: ChatRequest,
@@ -152,7 +146,7 @@ async def post_chat(
 ) -> EventStream:
     state = request.app.state
     db = state.db.writer
-    title, text_z, text_hash = _item(db, item_id)
+    article = item_text(db, item_id)
     key = (session.user_id, item_id)
     if key in _answering:
         raise Problem(409, "chat_busy", "A question on this article is being answered.")
@@ -168,8 +162,8 @@ async def post_chat(
     question = body.question or last_question
     target, setting = read_target(db, state.secrets, CHAT.model)
     prompt = CHAT.prompt(
-        title=title,
-        article=decompress(text_z) if text_z is not None else "",
+        title=article.title,
+        article=article.text,
         summary=summary_text(db, item_id),
         language=output_language(db, session.user_id),
         extra_instructions=setting.extra_instructions,
@@ -182,13 +176,12 @@ async def post_chat(
     if estimate_tokens(question) > room:
         raise LimitTooSmall
     turns = _fitted(kept, room)
-    if mark_ai_action(db, session.user_id, item_id):
-        request.app.state.retrain.soon(session.user_id)
+    mark_ai_action(state, session.user_id, item_id)
     conversation = _Conversation(
         user_id=session.user_id,
         item_id=item_id,
         # A conversation started again notes the text it starts from.
-        text_hash=started_with if messages else text_hash,
+        text_hash=started_with if messages else article.text_hash,
         kept=kept,
         trimmed=len(turns) < len(kept),
         stored=stored,
@@ -259,7 +252,7 @@ async def _stream(
         return
     except sqlite3.Error as error:
         log.error("Chat answer not stored", extra={"fields": {"error": error}})
-        yield event("error", {"code": "internal_error", "detail": "Not saved."})
+        yield NOT_SAVED
         return
     done = ChatDone(
         index=len(conversation.kept),
@@ -345,17 +338,6 @@ def _fitted(turns: list[ChatMessage], room: int) -> list[ChatMessage]:
     while len(turns) > 1 and sum(estimate_tokens(t.content) for t in turns) > room:
         turns = turns[2:]
     return turns
-
-
-def _item(db: sqlite3.Connection, item_id: int) -> tuple[str, bytes | None, str | None]:
-    row = db.execute(
-        "SELECT i.title, t.content_md_z, i.text_hash"
-        " FROM items i LEFT JOIN item_texts t ON t.item_id = i.id WHERE i.id = ?",
-        (item_id,),
-    ).fetchone()
-    if row is None:
-        raise Problem(404, "not_found", "This article doesn't exist.")
-    return row
 
 
 def _story(
