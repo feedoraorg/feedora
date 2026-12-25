@@ -5,7 +5,7 @@ weight: 7
 
 # Signed-in browser
 
-Some sites refuse feed readers, such as Reddit, or show their pages only when you are signed in, such as your X home page. A second container, a Chromium that Feedora controls, reads them. It is optional: everything else works without it.
+Some sites refuse feed readers, such as Reddit, build their pages with scripts, such as X, or show them only when you are signed in, such as your X home page. A second container, a Chromium that Feedora controls, reads them. It is optional: everything else works without it.
 
 ## What it needs
 

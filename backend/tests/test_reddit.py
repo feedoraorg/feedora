@@ -194,7 +194,7 @@ def test_a_reddit_thread_is_read_through_the_browser_and_summarized(app, run, as
     ("driver", "code"),
     [
         (driver_showing(BLOCKED), "discussion_needs_sign_in"),
-        (None, "discussion_needs_browser"),
+        (None, "site_needs_browser"),
         (
             driver_showing(shown({"message": "Not Found", "error": 404})),
             "discussion_removed",
@@ -508,7 +508,7 @@ def test_a_pasted_reddit_link_without_the_browser_says_it_needs_it(app, run, asg
         [count] = db.execute("SELECT count(*) FROM items").fetchone()
         return reply.status, json.loads(reply.body)["code"], count
 
-    assert run(body) == (503, "discussion_needs_browser", 0)
+    assert run(body) == (503, "site_needs_browser", 0)
 
 
 async def call_item(app, asgi_get, headers, item_id):

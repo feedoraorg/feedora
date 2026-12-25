@@ -1,11 +1,13 @@
 """The `SourceKind` protocol: what each kind of source provides."""
 
 import re
-from collections.abc import Mapping
+import sqlite3
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from typing import Literal, Protocol
 from urllib.parse import urlsplit
 
+from feedora.browser.webdriver import Browser
 from feedora.core.http import Fetched, Fetcher
 from feedora.items.storage import Entry
 
@@ -50,6 +52,8 @@ class Polled:
     signed_in: bool = False
     """Read through the signed-in browser with articles and no link to sign in
     (architecture §7.6, Signed out)."""
+    needs_browser: bool = False
+    """Read through the browser because the site's page came empty."""
 
 
 class SourceError(Exception):
@@ -71,6 +75,23 @@ class NotAFeed(SourceError):
 
 class PageChanged(NotAFeed):
     """A site changed its page: no layout finds the page's data (§7.7)."""
+
+
+# What reads a source through the browser, given the writer its session is
+# recorded on and how many seconds it may wait for the browser. Raises
+# SourceError, FetchError or BrowserError.
+Browse = Callable[[Browser, sqlite3.Connection, float | None], Awaitable[Feed]]
+
+
+class NeedsBrowser(SourceError):
+    """A site's page came empty, its scripts loading what it shows: `browse`
+    reads it through the browser (§7.2, X)."""
+
+    def __init__(self, site: str, browse: Browse) -> None:
+        super().__init__(
+            f"{site} is read through the signed-in browser, which isn't reachable"
+        )
+        self.browse = browse
 
 
 class SourceUnreachable(SourceError):

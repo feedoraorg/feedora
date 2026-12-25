@@ -15,7 +15,9 @@ asked as a browser, and so are its articles' pages on the same site.
 
 A source read through the signed-in browser (architecture §7.6) is fetched by
 its own loop, one at a time, so that it holds up no other source: at most
-hourly, and never while its site is paused after a bot check.
+hourly, and never while its site is paused after a bot check. So is one whose
+site's page comes empty (`needs_browser`, X in §7.2), which that loop asks for
+plainly first, and gives back once it holds its data again.
 
 Refresh all and Fetch now make sources due at once, except those fetched in the
 last 2 minutes; one read through the browser comes an hour after its last
@@ -37,7 +39,7 @@ from urllib.parse import urlsplit
 
 from starlette.datastructures import State
 
-from feedora.browser.pages import Check
+from feedora.browser.pages import Check, shown_page
 from feedora.browser.webdriver import Availability, BrowserError
 from feedora.core.db import db_time, transaction
 from feedora.core.http import FetchError, check_public_url, mask_url
@@ -47,6 +49,7 @@ from feedora.items.storage import oldest_first, store_entries
 from feedora.sources import web
 from feedora.sources.kinds import (
     FetchedKind,
+    NeedsBrowser,
     Polled,
     SourceError,
     SourceKind,
@@ -74,6 +77,8 @@ PER_PASS = 50
 
 log = logging.getLogger(__name__)
 
+# Whether the source `s`, with its rules `r`, is read through the browser.
+_VIA_BROWSER = "(s.needs_browser OR coalesce(r.via_browser, 0))"
 # The sources of a site this version turned off are never due (§7.7): they
 # keep their time, so a version that turns it on again reads them at once.
 _TURNED_ON = " AND kind NOT IN (SELECT value FROM json_each(?))"
@@ -152,7 +157,8 @@ class FetchLoop:
         # A wake of this job may be for a source read through the browser, and
         # a changed interval may have moved one.
         if self._db.execute(
-            "SELECT 1 FROM source_rules WHERE via_browser LIMIT 1"
+            "SELECT 1 FROM source_rules WHERE via_browser"
+            " UNION ALL SELECT 1 FROM sources WHERE needs_browser LIMIT 1"
         ).fetchone():
             self._wake_browser()
         due = self._due(via_browser=False, limit=PER_PASS + 1)
@@ -178,10 +184,10 @@ class FetchLoop:
     def _due(self, via_browser: bool, limit: int) -> list[_Due]:
         rows = self._db.execute(
             "SELECT id, kind, url, etag, last_modified, error_count, as_browser,"
-            " coalesce(r.via_browser, 0) FROM sources s"
+            f" {_VIA_BROWSER} FROM sources s"
             " LEFT JOIN source_rules r ON r.source_id = s.id"
             " WHERE status = 'active' AND next_fetch_at <= ?"
-            " AND coalesce(r.via_browser, 0) = ?"
+            f" AND {_VIA_BROWSER} = ?"
             + _TURNED_ON
             + " ORDER BY next_fetch_at, id LIMIT ?",
             (db_time(self._now()), via_browser, _off(), limit),
@@ -193,7 +199,7 @@ class FetchLoop:
             "SELECT count(*) FROM sources s"
             " LEFT JOIN source_rules r ON r.source_id = s.id"
             " WHERE status = 'active' AND next_fetch_at <= ?"
-            " AND coalesce(r.via_browser, 0) = ?" + _TURNED_ON,
+            f" AND {_VIA_BROWSER} = ?" + _TURNED_ON,
             (db_time(self._now()), via_browser, _off()),
         ).fetchone()
         return backlog
@@ -205,7 +211,7 @@ class FetchLoop:
         backoff keeps its time."""
         now = self._now()
         rows = self._db.execute(
-            "SELECT id, last_fetch_at, next_fetch_at, coalesce(r.via_browser, 0),"
+            f"SELECT id, last_fetch_at, next_fetch_at, {_VIA_BROWSER},"
             " r.paused_until"
             " FROM sources s LEFT JOIN source_rules r ON r.source_id = s.id"
             " WHERE status = 'active' AND error_count = 0"
@@ -239,7 +245,7 @@ class FetchLoop:
         [next_at] = self._db.execute(
             "SELECT min(next_fetch_at) FROM sources s"
             " LEFT JOIN source_rules r ON r.source_id = s.id"
-            " WHERE status = 'active' AND coalesce(r.via_browser, 0) = ?" + _TURNED_ON,
+            f" WHERE status = 'active' AND {_VIA_BROWSER} = ?" + _TURNED_ON,
             (via_browser, _off()),
         ).fetchone()
         if next_at is None:
@@ -260,6 +266,9 @@ class FetchLoop:
             polled = await self._poll(source, headers)
             if self._unchanged(source, rules):
                 self._answered(source, polled)
+        except NeedsBrowser as error:
+            if self._unchanged(source, rules):
+                self._needs_browser(source, str(error))
         except web.SignedOut:
             if self._unchanged(source, rules):
                 self._signed_out(source)
@@ -283,10 +292,22 @@ class FetchLoop:
     async def _poll(self, source: _Due, headers: dict[str, str]) -> Polled:
         fetcher, as_browser = self._state.fetcher, bool(source.as_browser)
         if source.kind != web.NAME:
-            kind = BY_NAME[source.kind]
-            return await self._state.site_fixes.read(
-                lambda: kind.fetch(fetcher, source.url, headers, as_browser)
-            )
+            kind, fixes = BY_NAME[source.kind], self._state.site_fixes
+            try:
+                return await fixes.read(
+                    lambda: kind.fetch(fetcher, source.url, headers, as_browser)
+                )
+            except NeedsBrowser as error:
+                browser, browse = self._state.browser, error.browse
+                if not source.via_browser or browser.availability is not (
+                    Availability.READY
+                ):
+                    raise
+            try:
+                feed = await fixes.read(lambda: browse(browser, self._db, None))
+            except BrowserError as error:
+                raise SourceUnreachable(str(error)) from error
+            return Polled(shown_page(source.url, b""), feed, needs_browser=True)
         if source.via_browser:
             browser = self._state.browser
             if browser.availability is not Availability.READY:
@@ -338,6 +359,22 @@ class FetchLoop:
                 (source.id, source.url),
             ).fetchone()
         ) and rules == self._rules(source)
+
+    def _needs_browser(self, source: _Due, error: str) -> None:
+        """The site's page came empty. With the browser ready, the source is
+        its loop's from now on, due at once, and nothing failed."""
+        ready = self._state.browser.availability is Availability.READY
+        if source.via_browser or not ready:
+            self._failed(source, None, error)
+            return
+        self._db.execute(
+            "UPDATE sources SET needs_browser = 1 WHERE id = ?", (source.id,)
+        )
+        log.info(
+            "Source read through the browser from now on",
+            extra={"fields": {"source": source.id}},
+        )
+        self._wake_browser()
 
     def _answered(self, source: _Due, polled: Polled) -> None:
         fetched = polled.fetched
@@ -414,12 +451,13 @@ class FetchLoop:
         self._db.execute(
             "UPDATE sources SET etag = ?, last_modified = ?, last_fetch_at = ?,"
             " next_fetch_at = ?, error_count = 0, error_since = NULL,"
-            " last_error = NULL WHERE id = ?",
+            " last_error = NULL, needs_browser = ? WHERE id = ?",
             (
                 etag,
                 last_modified,
                 db_time(now),
                 db_time(now + min(delay, MAX_DELAY)),
+                polled.needs_browser,
                 source.id,
             ),
         )
@@ -570,6 +608,7 @@ def schedule_now(
         " AND kind != 'pages' AND (:id IS NULL OR id = :id)"
         " AND (last_fetch_at IS NULL OR last_fetch_at <= :recent)"
         " AND (next_fetch_at IS NULL OR next_fetch_at > :now)"
+        " AND NOT needs_browser"
         " AND id NOT IN (SELECT source_id FROM source_rules WHERE via_browser)",
         {"now": db_time(now), "recent": db_time(now - RECENT), "id": source_id},
     )
@@ -582,7 +621,8 @@ def schedule_now(
     browser = db.execute(
         f"UPDATE sources SET next_fetch_at = {earliest}"
         " WHERE status = 'active' AND (:id IS NULL OR id = :id)"
-        " AND id IN (SELECT source_id FROM source_rules WHERE via_browser)"
+        " AND (needs_browser"
+        " OR id IN (SELECT source_id FROM source_rules WHERE via_browser))"
         f" AND (next_fetch_at IS NULL OR next_fetch_at > {earliest})",
         {"now": db_time(now), "id": source_id},
     )

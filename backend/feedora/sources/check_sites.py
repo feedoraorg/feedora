@@ -6,12 +6,13 @@ Preview runs on it through the real fetcher, with Feedora's identity only,
 so that a site refusing it says so, or the discussion site's fetch of a
 public thread. Its outcome says whether the site still gives what Feedora
 reads. It is for the maintainer, on demand: CI has no network. Reddit's
-threads need the signed-in browser, so its probe is always skipped.
+threads need the signed-in browser, so its probe is always skipped. A page
+that comes empty (X) is read through the browser when one answers.
 """
 
 import asyncio
 import re
-import sqlite3
+import tempfile
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -21,14 +22,16 @@ import httpx2
 
 from feedora.ai.thread_sites import thread_at
 from feedora.ai.threads import Reach
-from feedora.browser.webdriver import Browser
+from feedora.browser.webdriver import Availability, Browser, BrowserError
 from feedora.core.config import Config
+from feedora.core.db import start_database
 from feedora.core.http import Fetched, Fetcher, FetchError, Purpose
 from feedora.core.problems import Problem
 from feedora.sources import layouts
 from feedora.sources.kinds import (
     Feed,
     FeedLink,
+    NeedsBrowser,
     NoFeedFound,
     NotAFeed,
     PageChanged,
@@ -147,13 +150,15 @@ async def check(probe: Probe, reach: Reach) -> Checked:
             kind = kind_for(probe.address)
             if kind.name != probe.kind:
                 return Checked(probe, "failed", f"read as {kind.name} now")
-            found, fix = await _discover(kind, reach.fetcher, probe.address)
+            found, how = await _discover(kind, reach, probe.address)
             if isinstance(found, list):
                 return Checked(probe, "ok", f"{len(found)} feeds to pick from")
             if not found.entries:
                 return Checked(probe, "changed", "a feed with no entries")
-            return Checked(probe, "ok", f"{len(found.entries)} entries{fix}")
+            return Checked(probe, "ok", f"{len(found.entries)} entries{how}")
         return await _discussion(probe, reach)
+    except NeedsBrowser as error:
+        return Checked(probe, "skipped", str(error))
     # The probe's address always gives a source: one it no longer finds there
     # is the site's change too.
     except (NotAFeed, NoFeedFound) as error:
@@ -171,12 +176,14 @@ async def check(probe: Probe, reach: Reach) -> Checked:
 
 
 async def _discover(
-    kind: SourceKind, fetcher: Fetcher, address: str
+    kind: SourceKind, reach: Reach, address: str
 ) -> tuple[Feed | list[FeedLink], str]:
-    """The kind's Preview, once more with the layouts feedora.org has when
-    the shipped ones don't read the page, and a word for the report then."""
+    """The kind's Preview, through the browser for a page that comes empty,
+    once more with the layouts feedora.org has when the shipped ones don't
+    read the page, and a word for the report then."""
+    fetcher = reach.fetcher
     try:
-        return await kind.discover(fetcher, address), ""
+        return await _preview(kind, reach, address)
     except PageChanged:
         try:
             layouts.use_downloaded(parse_layouts(await download(fetcher)))
@@ -184,11 +191,27 @@ async def _discover(
             pass
         else:
             try:
-                return await kind.discover(fetcher, address), ", with a site fix"
+                found, how = await _preview(kind, reach, address)
+                return found, f"{how}, with a site fix"
             finally:
                 # The next site is read by what this version has first.
                 layouts.use_downloaded(None)
         raise
+
+
+async def _preview(
+    kind: SourceKind, reach: Reach, address: str
+) -> tuple[Feed | list[FeedLink], str]:
+    try:
+        return await kind.discover(reach.fetcher, address), ""
+    except NeedsBrowser as error:
+        if await reach.browser.check() is not Availability.READY:
+            raise
+        try:
+            feed = await error.browse(reach.browser, reach.writer, None)
+        except (BrowserError, FetchError) as failure:
+            raise SourceUnreachable(str(failure)) from failure
+        return feed, ", through the browser"
 
 
 async def _transcript(probe: Probe, reach: Reach) -> Checked:
@@ -261,10 +284,12 @@ async def check_sites(
     # through the browser identity the fetcher would try next.
     fetcher = Recorder(None, transport)
     try:
-        # Only HN's discussions are fetched here, with the fetcher alone: the
-        # browser and the database a site may use stay unused.
-        browser = Browser(config.browser_url)
-        reach = Reach(fetcher, browser, sqlite3.connect(":memory:"))
+        browser = Browser(config.browser_url, transport)
+        # The browser's session is recorded on a database of the command's
+        # own: Feedora's stays unused.
+        folder = tempfile.TemporaryDirectory()
+        db = start_database(Path(folder.name))
+        reach = Reach(fetcher, browser, db.writer)
         try:
             for probe in probes:
                 start = len(fetcher.answers)
@@ -275,7 +300,8 @@ async def check_sites(
                     _save(save, probe, fetcher.answers[start:])
         finally:
             await browser.aclose()
-            reach.writer.close()
+            db.close()
+            folder.cleanup()
     finally:
         await fetcher.aclose()
     return results

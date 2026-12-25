@@ -16,11 +16,13 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Path, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
+from starlette.datastructures import State
 
 from feedora.ai.thread_sites import NoPost
 from feedora.auth.sessions import Session, require_session
+from feedora.browser.webdriver import Availability, BrowserError
 from feedora.core.db import db_time, snapshot, transaction
-from feedora.core.http import MASK, mask_url
+from feedora.core.http import MASK, FetchError, mask_url
 from feedora.core.problems import Problem
 from feedora.core.settings import AUTO_SUMMARY_JOB
 from feedora.filters.rules import Scope
@@ -39,6 +41,7 @@ from feedora.sources.kinds import (
     IsThread,
     MailLoginRefused,
     MailNoFolder,
+    NeedsBrowser,
     SiteTurnedOff,
     SourceError,
     SourceKind,
@@ -55,6 +58,8 @@ from feedora.sources.supported import site_of_kind
 router = APIRouter(prefix="/sources")
 SourceId = Annotated[int, Path(ge=1, le=MAX_ID)]
 HEADLINES = 5
+# How long Preview and Add wait for the browser, held by another page.
+BROWSER_WAIT = 30.0
 # Longer than any feed address; a bound on what is read.
 MAX_URL_LENGTH = 4096
 # As feed titles are cut.
@@ -491,9 +496,12 @@ async def discover(
         kind = kind_for(url)
         # Before fetching: a source already added needs no fetch to be refused.
         _refuse_existing(db, kind, url, source_id)
-        found = await request.app.state.site_fixes.read(
-            partial(kind.discover, request.app.state.fetcher, url)
-        )
+        try:
+            found = await request.app.state.site_fixes.read(
+                partial(kind.discover, request.app.state.fetcher, url)
+            )
+        except NeedsBrowser as error:
+            found = await _browsed(request.app.state, error)
         if isinstance(found, Feed):
             _refuse_existing(db, kind, found.url, source_id)
             return kind, found
@@ -517,6 +525,24 @@ async def discover(
     except SourceError as error:  # NoFeedFound, NotAFeed
         raise Problem(422, "no_feed_found", str(error)) from error
     return found
+
+
+async def _browsed(state: State, needed: NeedsBrowser) -> Feed:
+    """The source of a page that came empty, read through the browser. Raises
+    Problem or SourceError."""
+    if state.browser.availability is not Availability.READY:
+        raise Problem(503, "site_needs_browser", str(needed)) from needed
+    browse = partial(needed.browse, state.browser, state.db.writer, BROWSER_WAIT)
+    try:
+        return await state.site_fixes.read(browse)
+    except BrowserError as error:
+        if error.code == "busy":
+            raise Problem(
+                409, "browser_busy", "The signed-in browser is busy: try again."
+            ) from error
+        raise Problem(503, "browser_unreachable", str(error)) from error
+    except FetchError as error:
+        raise SourceUnreachable(str(error)) from error
 
 
 def _refuse_existing(

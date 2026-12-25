@@ -61,6 +61,8 @@ X and Facebook offer no feed. Feedora reads what they show to visitors without a
 
 An account: `x.com/name` or `twitter.com/name`. A single post is no source.
 
+Since December 2026, X's page loads its posts with scripts, so Feedora reads it through the [signed-in browser](signed-in-browser.md), at most once an hour. No X account is needed, and a sign-in to X in that browser isn't used.
+
 X shows visitors only 5 posts, the pinned one and the newest, so posts between two fetches can be missed. Reposts and replies never show.
 
 ### Facebook
@@ -103,4 +105,4 @@ To check at once the sites Feedora reads in their own way, from the host:
 docker exec -it feedora feedora check-sites
 ```
 
-It prints one line per site, `ok` or what went wrong, and needs network access. It leaves out Reddit, which needs the signed-in browser, the sites with known feeds and mail folders.
+It prints one line per site, `ok` or what went wrong, and needs network access. X is skipped without the signed-in browser. It leaves out Reddit, which needs the signed-in browser, the sites with known feeds and mail folders.

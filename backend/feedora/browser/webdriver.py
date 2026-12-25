@@ -124,6 +124,15 @@ class Session:
             "POST", "/goog/cdp/execute", {"cmd": command, "params": params}
         )
 
+    async def network_events(self) -> list[Any]:
+        """The DevTools network events since the last call, in a visitor's
+        window (`Browser.session`)."""
+        entries = await self._command("POST", "/se/log", {"type": "performance"})
+        try:
+            return [json.loads(entry["message"])["message"] for entry in entries]
+        except (KeyError, TypeError, ValueError) as error:
+            raise BrowserError("The browser gave no network log") from error
+
     async def _command(
         self, method: str, path: str, body: dict[str, Any] | None = None
     ) -> Any:
@@ -202,6 +211,7 @@ class Browser:
         writer: sqlite3.Connection,
         *,
         images: bool = False,
+        visitor: bool = False,
         window: tuple[int, int] = SCREEN,
         page_load_timeout: float = 30.0,
         on_wait: Callable[[], None] | None = None,
@@ -210,6 +220,9 @@ class Browser:
         """Opens a session on the profile, waiting for any other one to end, and
         ends it on the way out. `on_wait` is called when it has to wait; past
         `max_wait` seconds of waiting it raises BrowserError `busy`.
+
+        `visitor` opens a private window, signed in nowhere and forgotten at
+        its end, and logs the network for `network_events`.
 
         Opening and ending run to their end even when the caller is cancelled:
         a session left open would keep the profile from every later one. Its id
@@ -224,7 +237,7 @@ class Browser:
         try:
             await self._end_left_behind(writer)
             capabilities = _capabilities(
-                images, window, page_load_timeout, self._time_zone(writer)
+                images, visitor, window, page_load_timeout, self._time_zone(writer)
             )
             opening = asyncio.ensure_future(self._open(writer, capabilities))
             try:
@@ -324,7 +337,11 @@ class Browser:
 
 
 def _capabilities(
-    images: bool, window: tuple[int, int], page_load_timeout: float, time_zone: str
+    images: bool,
+    visitor: bool,
+    window: tuple[int, int],
+    page_load_timeout: float,
+    time_zone: str,
 ) -> dict[str, Any]:
     # Never headless: sites such as Reddit answer headless Chrome with a block
     # page. Every session is a window on the image's screen.
@@ -350,16 +367,17 @@ def _capabilities(
         "excludeSwitches": ["enable-automation"],
         "prefs": {"profile.managed_default_content_settings.images": 1},
     }
-    return {
-        "capabilities": {
-            "alwaysMatch": {
-                "browserName": "chrome",
-                "pageLoadStrategy": "normal",
-                "timeouts": {"pageLoad": int(page_load_timeout * 1000)},
-                "goog:chromeOptions": options,
-            }
-        }
+    wanted: dict[str, Any] = {
+        "browserName": "chrome",
+        "pageLoadStrategy": "normal",
+        "timeouts": {"pageLoad": int(page_load_timeout * 1000)},
+        "goog:chromeOptions": options,
     }
+    if visitor:
+        args.append("--incognito")
+        options["perfLoggingPrefs"] = {"enableNetwork": True, "enablePage": False}
+        wanted["goog:loggingPrefs"] = {"performance": "ALL"}
+    return {"capabilities": {"alwaysMatch": wanted}}
 
 
 def _text(value: Any) -> str:

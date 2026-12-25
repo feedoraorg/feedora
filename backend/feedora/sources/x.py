@@ -4,21 +4,29 @@ X serves an account's page to any visitor with its data inline: each result
 of the queries its app runs is a JavaScript string literal holding a JSON
 document. Read with `json.loads` twice, it gives the account and its timeline
 of original posts, which X cuts to 5 for a visitor: the pinned post, then the
-newest, never reposts or replies. Nothing of the page runs, no browser and no
-X account is involved. It is X's own, undocumented data: `layouts.json` says
-where its values are, one layout per shape X serves, and a page none of them
-reads fails the fetch instead of giving an empty source.
+newest, never reposts or replies. Nothing of the page runs, and no X account
+is involved. It is X's own, undocumented data: `layouts.json` says where its
+values are, one layout per shape X serves, and a page none of them reads fails
+the fetch instead of giving an empty source.
+
+Since December 2026 X serves the page empty, and its scripts get the same
+documents afterwards: the browser then opens it, signed in nowhere, and the
+documents are read from the answers its scripts got (`browse`).
 """
 
 import html
 import json
 import re
-from collections.abc import Iterator, Mapping
+import sqlite3
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass, replace
+from functools import partial
 from itertools import islice
 from typing import Any
 from urllib.parse import urlsplit
 
+from feedora.browser.pages import read_answers
+from feedora.browser.webdriver import Browser
 from feedora.core.http import (
     REFUSED,
     Fetched,
@@ -33,10 +41,12 @@ from feedora.sources.kinds import (
     Feed,
     FeedLink,
     Kind,
+    NeedsBrowser,
     NoFeedFound,
     NotAFeed,
     PageChanged,
     Polled,
+    SourceUnreachable,
     UnsupportedUrl,
 )
 from feedora.sources.layouts import MAX_FOUND, XLayout, first_that_reads, x_layouts
@@ -83,6 +93,10 @@ _RESERVED = frozenset(
 _HANDLE = re.compile(r"@?([A-Za-z0-9_]{1,15})")
 _ID = re.compile(r"[0-9]{1,20}")
 _USER_ID = re.compile(r"/i/user/([0-9]{1,20})/?")
+# What X's settings, in the page, say when it holds no data.
+_EMPTY = '"isSsrDisabled":true'
+# The addresses that X's scripts ask for its data.
+_QUERY = re.compile(r"https://(?:api\.)?x\.com/(?:i/api/)?graphql/")
 # A JavaScript string literal, which holds a query's result.
 _STRING = r'("(?:[^"\\]|\\.)*")'
 # A JavaScript escape that JSON lacks, `\xHH`, as the page writes `<`: an
@@ -117,7 +131,7 @@ class X:
         fetched = await fetch_page(
             fetcher, page, retry=True, missing=f"No X account at {page}"
         )
-        account = await on_parsing_thread(_read, fetched)
+        account = await on_parsing_thread(_read, fetched, page)
         if isinstance(account, str):
             raise NoFeedFound(account)
         return replace(account, as_browser=fetched.as_browser)
@@ -135,7 +149,7 @@ class X:
         )
         if not 200 <= fetched.status < 300:
             return Polled(fetched, None)
-        account = await on_parsing_thread(_read, fetched)
+        account = await on_parsing_thread(_read, fetched, url)
         if isinstance(account, str):
             raise NotAFeed(account)
         # The page of the account's current handle, never stored: the id
@@ -177,9 +191,68 @@ def profile_page(url: str, lower: bool = False) -> str:
     return f"{SITE}/{name}"
 
 
-def _read(fetched: Fetched) -> Feed | str:
-    """The account's feed, or why the page gives none."""
-    return read_page(decode(fetched))
+def _read(fetched: Fetched, url: str) -> Feed | str:
+    """The account's feed, or why the page gives none. Raises NeedsBrowser for
+    one X served empty."""
+    page = decode(fetched)
+    try:
+        return read_page(page)
+    except PageChanged:
+        if _EMPTY not in page:
+            raise
+    raise NeedsBrowser(X_KIND.site, partial(browse, url))
+
+
+async def browse(
+    url: str, browser: Browser, writer: sqlite3.Connection, max_wait: float | None
+) -> Feed:
+    """The feed of the account whose page is at `url`, from what the page's
+    scripts are answered in the browser. Raises NoFeedFound, PageChanged,
+    SourceUnreachable, FetchError or BrowserError."""
+
+    async def enough(answers: list[str]) -> bool:
+        try:
+            await on_parsing_thread(read_answered, answers)
+        except PageChanged:
+            return False
+        return True
+
+    answers = await read_answers(
+        browser, writer, url, _QUERY, enough, max_wait=max_wait
+    )
+    if not answers:
+        raise SourceUnreachable("X didn't answer what its page asked for")
+    account = await on_parsing_thread(read_answered, answers)
+    if isinstance(account, str):
+        raise NoFeedFound(account)
+    return account
+
+
+def read_answered(answers: Iterable[str]) -> Feed | str:
+    """As `read_page`, from the answers X's scripts got: the documents the
+    page would hold."""
+    documents = []
+    for answer in answers:
+        try:
+            documents.append(json.loads(answer))
+        except ValueError:
+            continue
+    try:
+        return first_that_reads(
+            x_layouts(), lambda layout: _read_documents(layout, documents)
+        )
+    except PageChanged:
+        # X's answer for a handle or an id that no account has.
+        if documents and not any(map(_names_account, documents)):
+            return "No X account at this address"
+        raise
+
+
+def _names_account(document: Any) -> bool:
+    data = json_at(document, "data")
+    return not isinstance(data, dict) or any(
+        not isinstance(value, dict) or "result" in value for value in data.values()
+    )
 
 
 def read_page(page: str) -> Feed | str:
@@ -189,9 +262,13 @@ def read_page(page: str) -> Feed | str:
 
 
 def _read_with(layout: XLayout, page: str) -> Feed | str:
+    return _read_documents(layout, _results(layout, page))
+
+
+def _read_documents(layout: XLayout, documents: Iterable[Any]) -> Feed | str:
     users = [
         result
-        for document in _results(layout, page)
+        for document in documents
         if isinstance(result := json_at(document, *layout.account), dict)
     ]
     if not users:

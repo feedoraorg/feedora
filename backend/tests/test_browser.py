@@ -40,6 +40,10 @@ class FakeDriver:
         self.scrolled: dict[str, list[str]] = {}
         # Pages that move to another address by script after so many reads.
         self.moves: dict[str, tuple[int, str]] = {}
+        # What the network log gives at each read, as (request, address, body):
+        # an address alone when its answer hasn't come whole yet.
+        self.network: list[list[tuple[str, str, str | None]]] = []
+        self._answers: dict[str, str] = {}
         self._reads = 0
         self._next = 0
 
@@ -99,8 +103,12 @@ class FakeDriver:
             if "scrollTo" in body["script"] and self.current in self.scrolled:
                 self.pages[self.current] = self.scrolled.pop(self.current)
             return _value(None)
+        if rest == "/se/log":
+            return _value(self._log(self.network.pop(0) if self.network else []))
         if rest == "/goog/cdp/execute":
             assert body is not None
+            if body["cmd"] == "Network.getResponseBody":
+                return _value({"body": self._answers[body["params"]["requestId"]]})
             if self.window not in self.windows:
                 return httpx2.Response(
                     404, json={"value": {"error": "no such window", "message": ""}}
@@ -118,6 +126,25 @@ class FakeDriver:
         if rest == "/window/handles":
             return _value(self.windows)
         return httpx2.Response(404, json={"value": {"error": "unknown command"}})
+
+    def _log(self, answers: list[tuple[str, str, str | None]]) -> list[dict]:
+        events = []
+        for request, address, body in answers:
+            received = {
+                "requestId": request,
+                "type": "Fetch",
+                "response": {"url": address, "status": 200},
+            }
+            events.append({"method": "Network.responseReceived", "params": received})
+            if body is not None:
+                self._answers[request] = body
+                events.append(
+                    {
+                        "method": "Network.loadingFinished",
+                        "params": {"requestId": request},
+                    }
+                )
+        return [{"message": json.dumps({"message": event})} for event in events]
 
 
 def _value(value) -> httpx2.Response:
