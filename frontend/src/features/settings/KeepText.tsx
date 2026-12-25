@@ -1,18 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
 import { useLocale } from "react-aria-components";
 import { api } from "../../lib/api";
 import { type PluralKey, plural, t } from "../../lib/i18n";
-import { Button } from "../../ui/Button";
-import { Dialog, DialogActions } from "../../ui/Dialog";
-import { Select } from "../../ui/Select";
-import { FormError, messageOf } from "./AccountSection";
-import { Row } from "./Rows";
-import styles from "./Settings.module.css";
-import { isShorter, KEEP_TEXT_DAYS, type KeepTextDays } from "./sections";
+import { ConfirmForm } from "./ConfirmForm";
+import { KeepDaysRow, type ShorterPeriod } from "./KeepDaysRow";
+import { KEEP_TEXT_DAYS, type KeepTextDays } from "./sections";
 
 /** Keep article text. A shorter period removes text tonight, so it asks first
-    with what it would remove; a longer one, or Forever, saves at once. */
+    with what it would remove. */
 export function KeepTextRow({
 	value,
 	onChange,
@@ -20,76 +15,40 @@ export function KeepTextRow({
 	value: KeepTextDays;
 	onChange: (days: KeepTextDays) => void;
 }) {
-	const [asked, setAsked] = useState<KeepTextDays | null>(null);
 	return (
-		<Row label={t("keepText.label")} help={t("keepText.help")}>
-			{(labels) => (
-				<>
-					<Select
-						{...labels}
-						options={KEEP_TEXT_DAYS.map((days) => ({
-							id: String(days),
-							label: t(`keepText.${days}`),
-						}))}
-						value={String(value)}
-						onChange={(id) => {
-							// Ids come from KEEP_TEXT_DAYS.
-							const days = Number(id) as KeepTextDays;
-							if (isShorter(value, days)) setAsked(days);
-							else onChange(days);
-						}}
-					/>
-					<Dialog
-						title={t("keepText.confirmTitle")}
-						role="alertdialog"
-						isOpen={asked !== null}
-						onOpenChange={(isOpen) => !isOpen && setAsked(null)}
-					>
-						{(close) =>
-							asked !== null && (
-								<Confirm
-									days={asked}
-									onCancel={close}
-									onConfirm={() => {
-										onChange(asked);
-										close();
-									}}
-								/>
-							)
-						}
-					</Dialog>
-				</>
-			)}
-		</Row>
+		<KeepDaysRow
+			label={t("keepText.label")}
+			help={t("keepText.help")}
+			periods={KEEP_TEXT_DAYS}
+			nameOf={(days) => t(`keepText.${days}`)}
+			value={value}
+			onChange={onChange}
+			question={t("keepText.confirmTitle")}
+		>
+			{(asked) => <Confirm {...asked} />}
+		</KeepDaysRow>
 	);
 }
 
-function Confirm({
-	days,
-	onCancel,
-	onConfirm,
-}: {
-	days: KeepTextDays;
-	onCancel: () => void;
-	onConfirm: () => void;
-}) {
+function Confirm({ days, ...actions }: ShorterPeriod<KeepTextDays>) {
 	const { locale } = useLocale();
 	const removal = useQuery({
 		queryKey: ["text-removal", days],
 		queryFn: ({ signal }) =>
-			api("get", "/api/settings/text-removal", {
-				query: { days },
-				signal,
-			}),
+			api("get", "/api/settings/text-removal", { query: { days }, signal }),
 		gcTime: 0,
 	});
 	const data = removal.data;
 	const numbers = new Intl.NumberFormat(locale);
 	const counted = (key: PluralKey, count: number) =>
 		plural(key, count, { count: numbers.format(count) });
-	const error = removal.isError ? messageOf(removal.error, locale) : null;
 	return (
-		<div className={styles.form}>
+		<ConfirmForm
+			action={t("keepText.confirm", { period: t(`keepText.${days}`) })}
+			error={removal.error}
+			isDisabled={!data}
+			{...actions}
+		>
 			{data && (
 				<p>
 					{t("keepText.text", {
@@ -100,15 +59,6 @@ function Confirm({
 					})}
 				</p>
 			)}
-			{error && <FormError>{error}</FormError>}
-			<DialogActions>
-				<Button onPress={onCancel}>{t("dialog.cancel")}</Button>
-				<Button variant="danger" isDisabled={!data} onPress={onConfirm}>
-					{t("keepText.confirm", {
-						period: t(`keepText.${days}`),
-					})}
-				</Button>
-			</DialogActions>
-		</div>
+		</ConfirmForm>
 	);
 }
