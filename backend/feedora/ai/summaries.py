@@ -28,7 +28,6 @@ from feedora.ai.calls import call, mark_ai_action
 from feedora.ai.client import Client, ProviderError, Target, Usage
 from feedora.ai.language import output_language
 from feedora.ai.models import ModelSetting, read_target
-from feedora.ai.secrets import Secrets
 from feedora.ai.tasks.answers import answer_text
 from feedora.ai.tasks.articles import DISCUSSION_SUMMARY, SUMMARY
 from feedora.ai.tasks.base import Detail, Language, LlmTask, Prompt
@@ -36,6 +35,7 @@ from feedora.auth.sessions import SignedIn
 from feedora.core.db import db_time, transaction
 from feedora.core.ids import RowId
 from feedora.core.problems import Problem
+from feedora.core.secrets import Secrets
 from feedora.core.settings import summary_detail
 from feedora.core.sse import NOT_SAVED, EventStream, event, event_route
 from feedora.items.storage import item_text

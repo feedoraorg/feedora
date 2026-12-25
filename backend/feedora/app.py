@@ -33,7 +33,6 @@ from feedora.ai import (
 from feedora.ai.auto_summaries import MAX_RETRY_AFTER_ERROR as AUTO_SUMMARY_MAX_RETRY
 from feedora.ai.auto_summaries import AutoSummaryLoop
 from feedora.ai.client import Client as AiClient
-from feedora.ai.secrets import SecretError, start_secrets
 from feedora.audio import retention as audio_retention
 from feedora.audio import routes as audio
 from feedora.audio.job import AudioLoop
@@ -51,6 +50,7 @@ from feedora.core.db import DatabaseError, start_database
 from feedora.core.http import Fetcher
 from feedora.core.jobs import Pass, Runner
 from feedora.core.logging import setup_logging
+from feedora.core.secrets import SecretError, start_secrets
 from feedora.digests import routes as digests
 from feedora.digests.jobs import DigestJobs
 from feedora.embeddings.loop import (
@@ -84,6 +84,7 @@ from feedora.sources import stats as source_stats
 from feedora.sources import supported as supported_sites
 from feedora.sources.fetching import BROWSER_FETCH_JOB, FetchLoop, fill_source_keys
 from feedora.sources.icons import ICON_JOB, IconLoop
+from feedora.sources.mail import encrypt_passwords
 from feedora.sources.site_fixes import SiteFixes
 from feedora.stories import routes as stories
 from feedora.system import database, health, overview, reset, status
@@ -267,6 +268,7 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
         )
         state.db.close()
         raise
+    encrypt_passwords(state.db.writer, state.secrets)
     prompts.load()
     discovery_routes.interrupt(state.db.writer)
     state.embeddings = start_embeddings(state.db.writer, config)

@@ -53,7 +53,19 @@ class Address:
 
 
 def address_of(url: str) -> Address:
-    """The mail folder an address names. Raises UnsupportedUrl."""
+    """The mail folder an address names, with its password. Raises
+    UnsupportedUrl."""
+    address = _parsed(url)
+    if not address.password:
+        raise UnsupportedUrl(
+            "Put the mailbox's user name and app password in the address:"
+            " imaps://user:password@imap.example.com/Folder."
+        )
+    return address
+
+
+def _parsed(url: str) -> Address:
+    """The parts of an address, the password empty when it has none."""
     try:
         parts = urlsplit(url)
         port = parts.port or PORT
@@ -66,13 +78,8 @@ def address_of(url: str) -> Address:
         )
     if parts.scheme.lower() != SCHEME or not parts.hostname:
         raise UnsupportedUrl(SUPPORTED)
-    if parts.username is None or parts.password is None:
-        raise UnsupportedUrl(
-            "Put the mailbox's user name and app password in the address:"
-            " imaps://user:password@imap.example.com/Folder."
-        )
-    user, password = unquote(parts.username), unquote(parts.password)
-    if not user or not password or parts.query or parts.fragment:
+    user, password = unquote(parts.username or ""), unquote(parts.password or "")
+    if not user or parts.query or parts.fragment:
         raise UnsupportedUrl(SUPPORTED)
     # RFC 5092 allows `;UIDVALIDITY=…` and the like after the folder: a
     # folder is all Feedora reads.
@@ -91,11 +98,20 @@ def address_of(url: str) -> Address:
     )
 
 
-def folder_key(address: Address) -> str:
-    """The folder without the password: Edit URL with a new one keeps it."""
+def folder_url(url: str) -> str:
+    """The folder's address without the password, one for every way to write
+    it: what is stored, and what tells two sources apart. Raises
+    UnsupportedUrl."""
+    address = _parsed(url)
     user = quote(address.user, safe="")
+    host = f"[{address.host}]" if ":" in address.host else address.host
     folder = "INBOX" if address.folder.upper() == "INBOX" else address.folder
-    return f"{SCHEME}://{user}@{address.host}:{address.port}/{quote(folder)}"
+    return f"{SCHEME}://{user}@{host}:{address.port}/{quote(folder)}"
+
+
+def with_password(folder: str, password: str) -> str:
+    """A `folder_url` with its password back in it, to read it."""
+    return folder.replace("@", f":{quote(password, safe='')}@", 1)
 
 
 @dataclass(frozen=True)

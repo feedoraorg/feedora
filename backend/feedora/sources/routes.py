@@ -25,6 +25,7 @@ from feedora.core.db import db_time, snapshot, transaction
 from feedora.core.http import MASK, FetchError, mask_url
 from feedora.core.ids import RowId
 from feedora.core.problems import Problem
+from feedora.core.secrets import Secrets, clear_secret_change
 from feedora.core.settings import AUTO_SUMMARY_JOB
 from feedora.filters.rules import Scope
 from feedora.items.storage import Entry
@@ -52,6 +53,7 @@ from feedora.sources.kinds import (
     key_of,
     with_scheme,
 )
+from feedora.sources.mail import stored_address
 from feedora.sources.registry import BY_NAME, kind_for, turned_off
 from feedora.sources.supported import site_of_kind
 
@@ -248,7 +250,7 @@ async def add(
     db = request.app.state.db.writer
     # No await since `discover` checked the feed is no source yet, so no other
     # request can add it in between.
-    source_id = store_source(db, kind, feed)
+    source_id = store_source(db, request.app.state.secrets, kind, feed)
     request.app.state.fetch_job.wake()
     request.app.state.icon_job.wake()
     [source] = load_sources(db, session.user_id, source_id)
@@ -307,7 +309,7 @@ async def change(
         status = _stored(db, source_id).status
         if moved is not None:
             status = "active" if status == "gone" else status
-            _move(db, source_id, *moved, status)
+            _move(db, request.app.state.secrets, source_id, *moved, status)
         if body.custom_title is not None:
             _set(db, source_id, "custom_title", body.custom_title.strip() or None)
         if body.category is not None:
@@ -357,6 +359,7 @@ async def _new_address(
 
 def _move(
     db: sqlite3.Connection,
+    secrets: Secrets,
     source_id: int,
     kind: SourceKind,
     feed: Feed,
@@ -364,8 +367,9 @@ def _move(
 ) -> None:
     """Gives the source another feed: the old one's validators, errors and icon
     don't apply to it."""
+    url, password_enc = stored_address(kind, feed.url, secrets)
     db.execute(
-        "UPDATE sources SET kind = ?, url = ?, source_key = ?,"
+        "UPDATE sources SET kind = ?, url = ?, password_enc = ?, source_key = ?,"
         " status = ?, etag = NULL,"
         " last_modified = NULL, next_fetch_at = ?, error_count = 0,"
         " error_since = NULL, last_error = NULL, icon = NULL,"
@@ -373,7 +377,8 @@ def _move(
         " WHERE id = ?",
         (
             kind.name,
-            feed.url,
+            url,
+            password_enc,
             key_of(kind, feed.url),
             status,
             db_time(datetime.now(UTC)),
@@ -381,9 +386,10 @@ def _move(
             source_id,
         ),
     )
+    clear_secret_change(db, secrets)
     log.info(
         "Source URL changed",
-        extra={"fields": {"source": source_id, "url": mask_url(feed.url)}},
+        extra={"fields": {"source": source_id, "url": mask_url(url)}},
     )
 
 
@@ -434,6 +440,7 @@ async def delete(source_id: RowId, request: Request) -> None:
         db.execute("DELETE FROM sources WHERE id = ?", (source_id,))
         _remove_from_scopes(db, source_id)
         categories.drop_unused(db)
+        clear_secret_change(db, request.app.state.secrets)
     log.info(
         "Source deleted", extra={"fields": {"source": source_id, "articles": articles}}
     )
@@ -562,15 +569,20 @@ def _refuse_existing(
         raise Problem(409, "source_exists", "This is already a source.")
 
 
-def store_source(db: sqlite3.Connection, kind: SourceKind, feed: Feed) -> int:
+def store_source(
+    db: sqlite3.Connection, secrets: Secrets, kind: SourceKind, feed: Feed
+) -> int:
     """Stores a new source, due at once, and returns its id."""
+    url, password_enc = stored_address(kind, feed.url, secrets)
     now = db_time(datetime.now(UTC))
     [source_id] = db.execute(
-        "INSERT INTO sources (kind, url, source_key, title, next_fetch_at,"
-        " created_at, as_browser) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id",
+        "INSERT INTO sources (kind, url, password_enc, source_key, title,"
+        " next_fetch_at, created_at, as_browser) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+        " RETURNING id",
         (
             kind.name,
-            feed.url,
+            url,
+            password_enc,
             key_of(kind, feed.url),
             feed.title,
             now,

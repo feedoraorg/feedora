@@ -72,7 +72,7 @@ async def compact(request: Request) -> DatabaseSize:
 )
 async def download(request: Request) -> StreamingResponse:
     """A consistent copy of the whole database, gzip-compressed. Provider keys
-    stay encrypted with FEEDORA_SECRET_KEY."""
+    and mail passwords stay encrypted with FEEDORA_SECRET_KEY."""
     config = request.app.state.config
     # One copy at a time, and none during Compact database.
     async with request.app.state.database_lock:

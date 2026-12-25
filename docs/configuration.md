@@ -10,7 +10,7 @@ Nothing needs to be set. These environment variables are optional: add the ones 
 | Variable | Default | Purpose |
 |---|---|---|
 | `FEEDORA_PUBLIC_URL` | unset | The URL you open Feedora at, such as `https://feedora.example.com`. Set it if your reverse proxy doesn't pass on the `Host` header. Feedora then accepts changes only from pages at this address |
-| `FEEDORA_SECRET_KEY` | unset: Feedora generates `/data/secret.key` | Encrypts the AI provider keys stored in the database. If set, at least 32 characters, such as the output of `openssl rand -base64 32` |
+| `FEEDORA_SECRET_KEY` | unset: Feedora generates `/data/secret.key` | Encrypts the AI provider keys and mail folder passwords stored in the database. If set, at least 32 characters, such as the output of `openssl rand -base64 32` |
 | `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY` | unset | An outbound proxy for all of Feedora's requests, an `http://` or `https://` address. SOCKS proxies aren't supported |
 | `FEEDORA_FALLBACK_USER_AGENT` | a current Chrome on Windows | The browser User-Agent used for the sites that refuse feed readers; `none` to never use one |
 | `FEEDORA_BROWSER_URL` | `http://feedora-browser:4444` | The WebDriver address of the signed-in browser ([Signed-in browser](signed-in-browser.md)) |
@@ -20,11 +20,11 @@ Nothing needs to be set. These environment variables are optional: add the ones 
 
 ## The secret key
 
-The secret key encrypts your AI provider keys. On its first start, Feedora creates one and keeps it in `/data/secret.key`, readable only by its user.
+The secret key encrypts your AI provider keys and the passwords of your [mail folders](email-newsletters.md). On its first start, Feedora creates one and keeps it in `/data/secret.key`, readable only by its user.
 
 To keep it out of `/data`, copy the file's content into `FEEDORA_SECRET_KEY`. The variable wins over the file.
 
-If the key changes or is lost, Feedora can no longer read your AI provider keys. The System page says so, and you enter each one again.
+If the key changes or is lost, Feedora can no longer read what it encrypted. The System page says so, and you enter each provider's key and each mail folder's address again.
 
 ## Sites that refuse feed readers
 

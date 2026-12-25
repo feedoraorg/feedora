@@ -105,7 +105,7 @@ async def import_opml(
                     skipped += 1
                     continue
                 keys.add(key)
-                source_id = store_source(db, kind, feed)
+                source_id = store_source(db, request.app.state.secrets, kind, feed)
                 # A source already there keeps its own category.
                 if category := outlines[url]:
                     categories.assign(db, source_id, category)

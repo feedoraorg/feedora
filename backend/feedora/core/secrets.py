@@ -1,8 +1,9 @@
-"""The instance secret, which encrypts the AI provider keys stored in the database.
+"""The instance secret, which encrypts the AI provider keys and the mail folders'
+passwords stored in the database.
 
 The secret is `FEEDORA_SECRET_KEY`, or else `/data/secret.key`, generated on
 first start. HKDF-SHA256 derives a Fernet key from it. An encrypted check value
-in the settings tells at startup whether the secret changed since the keys were
+in the settings tells at startup whether the secret changed since they were
 stored: they can then no longer be read and must be entered again. Neither the
 secret nor the derived key is ever logged.
 """
@@ -31,11 +32,11 @@ SECRET_FILE_NAME = "secret.key"
 # into FEEDORA_SECRET_KEY.
 GENERATED_BYTES = 32
 # Instance settings: the encrypted check value, and when a changed secret was
-# found, which stays until the keys are entered again.
+# found, which stays until what it encrypted is entered again.
 CHECK_KEY = "secret_check"
 CHANGED_KEY = "secret_changed_at"
 CHECK_VALUE = "feedora"
-# Binds the derived key to its one use.
+# Binds the derived key to its one use, what the database keeps encrypted.
 HKDF_INFO = b"feedora api keys"
 
 
@@ -131,7 +132,10 @@ def start_secrets(
         return secrets
     with transaction(db):
         if check is not None:
-            log.warning("Secret key changed: enter each AI provider's key again")
+            log.warning(
+                "Secret key changed: enter each AI provider's key and each mail"
+                " folder's address again"
+            )
             store(db, CHANGED_KEY, db_time(now or datetime.now(UTC)))
         store(db, CHECK_KEY, secrets.encrypt(CHECK_VALUE).decode())
     return secrets
@@ -146,10 +150,13 @@ def _decrypts(secrets: Secrets, value_json: str) -> bool:
 
 
 def clear_secret_change(db: sqlite3.Connection, secrets: Secrets) -> None:
-    """Forget a changed secret once every stored provider key decrypts, in the
-    caller's transaction. Run at startup and after each key change."""
+    """Forget a changed secret once every stored provider key and mail password
+    decrypts, in the caller's transaction. Run at startup and after each change
+    of one."""
     tokens = db.execute(
         "SELECT api_key_enc FROM providers WHERE api_key_enc IS NOT NULL"
+        " UNION ALL"
+        " SELECT password_enc FROM sources WHERE password_enc IS NOT NULL"
     )
     for [token] in tokens:
         try:
@@ -160,7 +167,7 @@ def clear_secret_change(db: sqlite3.Connection, secrets: Secrets) -> None:
 
 
 def secret_changed_at(db: sqlite3.Connection) -> datetime | None:
-    """When a changed secret was found, None if the stored keys can be read."""
+    """When a changed secret was found, None if all it encrypted can be read."""
     changed = stored_json(db, CHANGED_KEY)
     if changed is None:
         return None

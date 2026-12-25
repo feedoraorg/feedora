@@ -55,6 +55,7 @@ from feedora.sources.kinds import (
     SourceUnreachable,
     key_of,
 )
+from feedora.sources.mail import full_address
 from feedora.sources.registry import BY_NAME, turned_off_kinds
 
 JITTER = 0.1
@@ -98,6 +99,7 @@ class _Due:
     last_modified: str | None
     error_count: int
     as_browser: bool
+    password_enc: bytes | None
     via_browser: bool
 
 
@@ -185,6 +187,7 @@ class FetchLoop:
     def _due(self, via_browser: bool, limit: int) -> list[_Due]:
         rows = self._db.execute(
             "SELECT id, kind, url, etag, last_modified, error_count, as_browser,"
+            " password_enc,"
             f" {_VIA_BROWSER}{_OF_LOOP}"
             " AND next_fetch_at <= ? ORDER BY next_fetch_at, id LIMIT ?",
             (via_browser, turned_off_kinds(), db_time(self._now()), limit),
@@ -285,9 +288,12 @@ class FetchLoop:
         fetcher, as_browser = self._state.fetcher, bool(source.as_browser)
         if source.kind != web.NAME:
             kind, fixes = BY_NAME[source.kind], self._state.site_fixes
+            url = source.url
+            if source.password_enc is not None:
+                url = full_address(url, source.password_enc, self._state.secrets)
             try:
                 return await fixes.read(
-                    lambda: kind.fetch(fetcher, source.url, headers, as_browser)
+                    lambda: kind.fetch(fetcher, url, headers, as_browser)
                 )
             except NeedsBrowser as error:
                 browser, browse = self._state.browser, error.browse
@@ -343,12 +349,12 @@ class FetchLoop:
     def _unchanged(self, source: _Due, rules: tuple[str, int] | None) -> bool:
         """Whether the source still reads the URL fetched, with the rules it
         had: while it was fetched, it may have been deleted, its id given to
-        a new source, its URL changed or its page analyzed again. The answer
+        a new source, its URL or password changed or its page analyzed again. The answer
         then belongs to no source."""
         return bool(
             self._db.execute(
-                "SELECT 1 FROM sources WHERE id = ? AND url = ?",
-                (source.id, source.url),
+                "SELECT 1 FROM sources WHERE id = ? AND url = ? AND password_enc IS ?",
+                (source.id, source.url, source.password_enc),
             ).fetchone()
         ) and rules == self._rules(source)
 

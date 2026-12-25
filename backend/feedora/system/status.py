@@ -8,9 +8,9 @@ from typing import Annotated
 from fastapi import APIRouter, Query, Request
 from pydantic import BaseModel
 
-from feedora.ai.secrets import secret_changed_at
 from feedora.auth.sessions import SignedIn
 from feedora.browser.webdriver import Availability
+from feedora.core.secrets import secret_changed_at
 from feedora.core.settings import app_time_zone
 from feedora.core.version import VERSION
 from feedora.digests.jobs import DigestJobs

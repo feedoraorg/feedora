@@ -10,7 +10,10 @@ from cryptography.fernet import InvalidToken
 from cryptography.hazmat.primitives.hashes import SHA256
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
-from feedora.ai.secrets import (
+from feedora.app import create_app
+from feedora.core.config import load_config
+from feedora.core.db import start_database, transaction
+from feedora.core.secrets import (
     HKDF_INFO,
     SECRET_FILE_NAME,
     SecretError,
@@ -18,9 +21,6 @@ from feedora.ai.secrets import (
     load_secret,
     start_secrets,
 )
-from feedora.app import create_app
-from feedora.core.config import load_config
-from feedora.core.db import start_database, transaction
 
 ENV_SECRET = "an environment secret of 32 chars+"
 
@@ -129,7 +129,8 @@ def test_a_changed_secret_is_detected_once(tmp_path, caplog):
     new = start(tmp_path, ENV_SECRET)
     warnings = [r for r in caplog.records if r.levelno == logging.WARNING]
     assert [r.getMessage() for r in warnings] == [
-        "Secret key changed: enter each AI provider's key again"
+        "Secret key changed: enter each AI provider's key and each mail"
+        " folder's address again"
     ]
     db = start_database(tmp_path)
     try:

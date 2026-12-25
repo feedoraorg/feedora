@@ -20,7 +20,6 @@ from pydantic import BaseModel, ConfigDict, Field
 from starlette.datastructures import State
 
 from feedora.ai.models import read_target
-from feedora.ai.secrets import Secrets
 from feedora.ai.summaries import Confirm
 from feedora.ai.tasks.discovery import FEED_DISCOVERY
 from feedora.auth.sessions import SignedIn
@@ -28,6 +27,7 @@ from feedora.browser.webdriver import Availability
 from feedora.core.db import db_time, transaction
 from feedora.core.http import MASK, mask_url
 from feedora.core.problems import CallError, Problem, internal_error
+from feedora.core.secrets import Secrets
 from feedora.items.storage import one_line
 from feedora.items.urls import url_key
 from feedora.sources.analysis import (

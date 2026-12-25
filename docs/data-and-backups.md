@@ -10,14 +10,14 @@ Everything Feedora keeps is in one folder, `/data`. It is the `data` volume in `
 | In `/data` | What it is |
 |---|---|
 | `feedora.db` | The database: articles, settings and history |
-| `secret.key` | The key that encrypts your AI provider keys, unless you set `FEEDORA_SECRET_KEY` |
+| `secret.key` | The key that encrypts your AI provider keys and mail folder passwords, unless you set `FEEDORA_SECRET_KEY` |
 | `models/` | The [embedding model](embedding-model.md), downloaded again if it is missing |
 | `audio/` | The audio files of your digests |
 | `backups/` | The copy made before an upgrade |
 
 ## Back up
 
-Stop the container, copy the volume or take a snapshot of its filesystem, then start the container again. Keep the secret key with the database: without it, the AI provider keys in the copy can't be read.
+Stop the container, copy the volume or take a snapshot of its filesystem, then start the container again. Keep the secret key with the database: without it, the AI provider keys and mail folder passwords in the copy can't be read.
 
 You can also download the database at any time, in Settings › Data. It is a compressed copy (`.gz`), without the secret key and the audio files. It contains everything else, so keep it private.
 
@@ -28,6 +28,8 @@ Stop the container, put the database back at `/data/feedora.db`, and start the c
 ## Upgrades
 
 Before it upgrades the database, Feedora copies it to `/data/backups/pre-<version>.db`, named after the schema version it upgrades to. It keeps only the latest copy.
+
+Version 0.8 stored the passwords of mail folders unencrypted. A copy it made holds them readable, and so does the one made by the upgrade from it. To make them useless, revoke the app password at your mail provider and give the folder a new one, in the source's Edit URL.
 
 If an upgrade fails, Feedora stops, logs why, and leaves the data of the failed step unchanged. To go back to the previous version, stop the container, put the copy at `/data/feedora.db`, and start the previous version.
 

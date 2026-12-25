@@ -4,10 +4,10 @@ import logging
 
 import pytest
 
-from feedora.ai.secrets import Secrets
 from feedora.app import create_app
 from feedora.core.config import load_config
 from feedora.core.db import start_database, transaction
+from feedora.core.secrets import Secrets
 
 BASE = "/api/providers"
 KEY = "sk-live-0123456789abcdef"

@@ -2,7 +2,8 @@
 (architecture §7.2, Mail folders). The folder is read by `imap`; what was read
 is the source's validator, kept in its `etag` column as
 `imap:<UIDVALIDITY>:<last UID>`, so the fetch loop treats a folder with no new
-message as a 304. The messages are parsed on the parsing thread.
+message as a 304. The messages are parsed on the parsing thread. The password
+is stored apart from the address, encrypted, and put back only for a fetch.
 """
 
 import asyncio
@@ -11,6 +12,7 @@ import email.policy
 import imaplib
 import logging
 import re
+import sqlite3
 import ssl
 from collections.abc import Mapping
 from datetime import UTC, datetime
@@ -19,8 +21,10 @@ from email.utils import parseaddr, parsedate_to_datetime
 from urllib.parse import quote
 
 import httpx2
+from cryptography.fernet import InvalidToken
 from lxml import html as lxml_html
 
+from feedora.core.db import transaction
 from feedora.core.http import (
     BlockedAddress,
     Fetched,
@@ -28,6 +32,7 @@ from feedora.core.http import (
     FetchError,
     public_addresses,
 )
+from feedora.core.secrets import Secrets
 from feedora.core.threads import on_parsing_thread
 from feedora.items.storage import Entry, primary_subtag
 from feedora.items.urls import MAIL_SCHEME
@@ -42,8 +47,9 @@ from feedora.sources.imap import (
     Pinned,
     Read,
     address_of,
-    folder_key,
+    folder_url,
     read_folder,
+    with_password,
 )
 from feedora.sources.kinds import (
     Feed,
@@ -52,7 +58,9 @@ from feedora.sources.kinds import (
     MailLoginRefused,
     MailNoFolder,
     Polled,
+    SourceKind,
     SourceUnreachable,
+    UnsupportedUrl,
 )
 from feedora.sources.text import description_html
 
@@ -321,7 +329,56 @@ class Mail:
         return Polled(fetched=fetched, feed=feed)
 
     def source_key(self, url: str) -> str:
-        return folder_key(address_of(url))
+        return folder_url(url)
 
 
 MAIL = Mail()
+
+
+def stored_address(
+    kind: SourceKind, url: str, secrets: Secrets
+) -> tuple[str, bytes | None]:
+    """What `sources.url` and `password_enc` hold for a source: a mail folder's
+    password is encrypted and out of its address, any other URL is as it is."""
+    if kind.name != MAIL.name:
+        return url, None
+    return folder_url(url), secrets.encrypt(address_of(url).password)
+
+
+def full_address(url: str, password_enc: bytes | None, secrets: Secrets) -> str:
+    """The URL to fetch for a stored source. Raises MailLoginRefused when the
+    password was encrypted with a secret since replaced."""
+    if password_enc is None:
+        return url
+    try:
+        return with_password(url, secrets.decrypt(password_enc))
+    except InvalidToken as error:
+        raise MailLoginRefused(
+            "Feedora's secret key changed: enter the folder's address again,"
+            " with its password"
+        ) from error
+
+
+def encrypt_passwords(db: sqlite3.Connection, secrets: Secrets) -> None:
+    """Startup: moves the password of each mail folder added before migration
+    0083 out of its address, leaving no trace of it in the database's file."""
+    rows = db.execute(
+        "SELECT id, url FROM sources WHERE kind = ? AND password_enc IS NULL",
+        (MAIL.name,),
+    ).fetchall()
+    if not rows:
+        return
+    # An update leaves the old row's bytes in its page unless SQLite is told to
+    # write zeros over them. This connection keeps it on until it closes.
+    db.execute("PRAGMA secure_delete = ON")
+    with transaction(db):
+        for source_id, url in rows:
+            try:
+                folder, password_enc = stored_address(MAIL, url, secrets)
+            except UnsupportedUrl:  # No password in it, which only a hand edit makes.
+                continue
+            db.execute(
+                "UPDATE sources SET url = ?, source_key = ?, password_enc = ?"
+                " WHERE id = ?",
+                (folder, folder, password_enc, source_id),
+            )

@@ -8,8 +8,8 @@ import pytest
 
 from feedora.ai.client import Client, ProviderError, retry_after
 from feedora.ai.model_list import ModelInfo
-from feedora.ai.secrets import Secrets
 from feedora.core.db import transaction
+from feedora.core.secrets import Secrets
 
 FIXTURES = Path(__file__).parent / "fixtures" / "ai" / "models"
 BASE = "/api/providers"

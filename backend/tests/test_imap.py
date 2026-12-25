@@ -17,7 +17,7 @@ from feedora.sources.imap import (
     LoginRefused,
     NoFolder,
     address_of,
-    folder_key,
+    folder_url,
     read_folder,
 )
 from feedora.sources.kinds import UnsupportedUrl
@@ -173,7 +173,7 @@ def test_an_address_the_kind_cant_read_is_refused(url, says):
 
 
 def key(url: str) -> str:
-    return folder_key(address_of(url))
+    return folder_url(url)
 
 
 def test_the_key_leaves_the_password_out_and_finds_one_folder_in_any_form():

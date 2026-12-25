@@ -5,11 +5,14 @@ import pytest
 from articles import add_source
 
 from feedora.core.db import start_database, transaction
+from feedora.core.secrets import Secrets
 from feedora.sources.fetching import fill_source_keys, same_source
 from feedora.sources.hn import HN
 from feedora.sources.kinds import Feed
 from feedora.sources.routes import store_source
 from feedora.sources.rss import RSS
+
+SECRETS = Secrets(b"a test secret of 32 characters..")
 
 
 @pytest.fixture
@@ -53,7 +56,10 @@ def test_startup_fills_the_missing_keys(db):
 def test_a_new_source_stores_its_key(db):
     with transaction(db):
         source_id = store_source(
-            db, RSS, Feed(url="https://example.com/feed", title="Blog", entries=())
+            db,
+            SECRETS,
+            RSS,
+            Feed(url="https://example.com/feed", title="Blog", entries=()),
         )
 
     assert keys(db) == [(source_id, RSS.source_key("https://example.com/feed"))]
@@ -62,7 +68,10 @@ def test_a_new_source_stores_its_key(db):
 def test_the_same_source_is_found_by_its_key_or_without_one(db):
     with transaction(db):
         stored = store_source(
-            db, RSS, Feed(url="https://example.com/feed", title="Blog", entries=())
+            db,
+            SECRETS,
+            RSS,
+            Feed(url="https://example.com/feed", title="Blog", entries=()),
         )
     old = keyless(db, "rss", "https://other.example.com/rss")
 
