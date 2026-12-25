@@ -10,7 +10,7 @@ from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Path, Query, Request, Response
+from fastapi import APIRouter, Path, Query, Request, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -23,7 +23,7 @@ from feedora.ai.summaries import Confirm, ask, asks, sized
 from feedora.ai.tasks import DIGEST_SECTIONS, DigestStory, Language
 from feedora.audio.files import remove_audio
 from feedora.audio.routes import Episode, episodes
-from feedora.auth.sessions import Session, require_session
+from feedora.auth.sessions import SignedIn
 from feedora.core.db import db_time, transaction
 from feedora.core.problems import Problem
 from feedora.core.settings import summary_detail
@@ -160,7 +160,7 @@ class DigestDone(BaseModel):
 @router.get("/estimate")
 async def estimate_digest(
     request: Request,
-    session: Annotated[Session, Depends(require_session)],
+    session: SignedIn,
     view: DigestView = "stream",
     id: ScopeId = None,
 ) -> Estimate:
@@ -202,7 +202,7 @@ async def estimate_digest(
 async def write_digest(
     asked: DigestRequest,
     request: Request,
-    session: Annotated[Session, Depends(require_session)],
+    session: SignedIn,
 ) -> EventStream:
     """Starts the digest as the user's job and streams it like a summary:
     `delta` events, then `done` with the stored digest, or `error`. The
@@ -256,9 +256,7 @@ async def write_digest(
     response_class=StreamingResponse,
     responses={200: {"content": {"text/event-stream": {}}}},
 )
-async def follow_writing(
-    request: Request, session: Annotated[Session, Depends(require_session)]
-) -> EventStream:
+async def follow_writing(request: Request, session: SignedIn) -> EventStream:
     """The user's last digest job's events from its first, then each as it
     comes: a page joins one being written, or learns how one ended."""
     job = request.app.state.digest_jobs.last(session.user_id)
@@ -268,9 +266,7 @@ async def follow_writing(
 
 
 @router.delete("/writing", status_code=204)
-async def stop_writing(
-    request: Request, session: Annotated[Session, Depends(require_session)]
-) -> Response:
+async def stop_writing(request: Request, session: SignedIn) -> Response:
     """Stops the digest being written: nothing is stored. One that ended is
     left as it ended."""
     request.app.state.digest_jobs.stop(session.user_id)
@@ -278,9 +274,7 @@ async def stop_writing(
 
 
 @router.get("")
-async def list_digests(
-    request: Request, session: Annotated[Session, Depends(require_session)]
-) -> list[DigestRow]:
+async def list_digests(request: Request, session: SignedIn) -> list[DigestRow]:
     """The user's digests, newest first."""
     db = request.app.state.db.reader
     rows = db.execute(
@@ -295,7 +289,7 @@ async def list_digests(
 async def get_digest(
     digest_id: DigestId,
     request: Request,
-    session: Annotated[Session, Depends(require_session)],
+    session: SignedIn,
 ) -> Digest:
     return _digest(request.app.state.db.reader, session.user_id, digest_id)
 
@@ -304,7 +298,7 @@ async def get_digest(
 async def mark_digest_read(
     digest_id: DigestId,
     request: Request,
-    session: Annotated[Session, Depends(require_session)],
+    session: SignedIn,
     theme: Annotated[int | None, Query(ge=1, le=MOST_THEMES)] = None,
 ) -> MarkedItems:
     """Mark these as read: the digest's unread, visible articles, or those of
@@ -345,7 +339,7 @@ async def mark_digest_read(
 async def delete_digest(
     digest_id: DigestId,
     request: Request,
-    session: Annotated[Session, Depends(require_session)],
+    session: SignedIn,
 ) -> Response:
     db = request.app.state.db.writer
     with transaction(db):

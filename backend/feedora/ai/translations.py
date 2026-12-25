@@ -30,7 +30,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Body, Depends, Path, Request
+from fastapi import APIRouter, Body, Path, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict
 
@@ -41,7 +41,7 @@ from feedora.ai.language import output_language
 from feedora.ai.models import read_target
 from feedora.ai.summaries import ask, asks, sized
 from feedora.ai.tasks import TRANSLATION, Language, LimitTooSmall, estimate_tokens
-from feedora.auth.sessions import Session, require_session
+from feedora.auth.sessions import Session, SignedIn
 from feedora.core.db import db_time, transaction
 from feedora.core.problems import Problem
 from feedora.core.settings import OutputLanguage
@@ -271,7 +271,7 @@ def _article(db: sqlite3.Connection, item_id: int) -> tuple[str, str, str | None
 async def translation_runs(
     item_id: Annotated[int, Path(ge=1, le=MAX_ID)],
     request: Request,
-    _: Annotated[Session, Depends(require_session)],
+    _: SignedIn,
 ) -> TranslationRuns:
     title, text, text_hash = _article(request.app.state.db.reader, item_id)
     return TranslationRuns(
@@ -289,7 +289,7 @@ async def translation_runs(
 async def translate(
     item_id: Annotated[int, Path(ge=1, le=MAX_ID)],
     request: Request,
-    session: Annotated[Session, Depends(require_session)],
+    session: SignedIn,
     asked: Annotated[Asked | None, Body()] = None,
 ) -> EventStream:
     state = request.app.state

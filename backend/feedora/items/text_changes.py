@@ -3,11 +3,10 @@ article's text, and only when the new one comes. The search row, length and
 hash follow in the same write; nothing AI-made is made again."""
 
 import sqlite3
-from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Request
 
-from feedora.auth.sessions import Session, require_session
+from feedora.auth.sessions import Session, SignedIn
 from feedora.core.db import transaction
 from feedora.core.problems import Problem
 from feedora.embeddings.loop import EMBED_JOB
@@ -27,7 +26,7 @@ router = APIRouter()
 async def refetch(
     item_id: ItemId,
     request: Request,
-    session: Annotated[Session, Depends(require_session)],
+    session: SignedIn,
 ) -> Item:
     """Fetches the article's page again and keeps its text, whatever its
     length. A page that fails, is a PDF or gives no text changes nothing."""
@@ -58,7 +57,7 @@ async def refetch(
 async def use_feed_text(
     item_id: ItemId,
     request: Request,
-    session: Annotated[Session, Depends(require_session)],
+    session: SignedIn,
 ) -> Item:
     """Shows the text the feed carries instead of the page's."""
     url, key, title, feed_z = _article(request.app.state.db.writer, item_id)

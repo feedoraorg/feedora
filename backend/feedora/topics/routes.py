@@ -15,7 +15,7 @@ import unicodedata
 from typing import Annotated
 
 import numpy as np
-from fastapi import APIRouter, Depends, Path, Request, Response
+from fastapi import APIRouter, Path, Request, Response
 from pydantic import (
     AfterValidator,
     BaseModel,
@@ -25,7 +25,7 @@ from pydantic import (
     model_validator,
 )
 
-from feedora.auth.sessions import Session, require_session
+from feedora.auth.sessions import SignedIn
 from feedora.core.db import transaction
 from feedora.core.problems import Problem
 from feedora.core.threads import on_embedding_thread
@@ -135,9 +135,7 @@ def name_key(name: str) -> str:
 
 
 @router.get("")
-async def list_topics(
-    request: Request, session: Annotated[Session, Depends(require_session)]
-) -> list[Topic]:
+async def list_topics(request: Request, session: SignedIn) -> list[Topic]:
     """The user's topics, by name."""
     rows = request.app.state.db.reader.execute(
         "SELECT id, name, description, keywords FROM topics WHERE user_id = ?"
@@ -151,7 +149,7 @@ async def list_topics(
 async def create(
     body: NewTopic,
     request: Request,
-    session: Annotated[Session, Depends(require_session)],
+    session: SignedIn,
 ) -> SavedTopic:
     db = request.app.state.db.writer
     fields = body.model_dump(include=set(_FIELDS))
@@ -183,7 +181,7 @@ async def change(
     topic_id: TopicId,
     body: TopicChange,
     request: Request,
-    session: Annotated[Session, Depends(require_session)],
+    session: SignedIn,
 ) -> SavedTopic:
     """Changes the name, description or keywords, or adds examples; the topic
     then retags the archive."""
@@ -215,7 +213,7 @@ async def change(
 async def delete(
     topic_id: TopicId,
     request: Request,
-    session: Annotated[Session, Depends(require_session)],
+    session: SignedIn,
 ) -> Response:
     """Deletes the topic with its tags and examples: the articles stay."""
     db = request.app.state.db.writer

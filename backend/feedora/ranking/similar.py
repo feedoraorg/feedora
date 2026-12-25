@@ -10,10 +10,10 @@ from collections.abc import Iterator
 from typing import Annotated
 
 import numpy as np
-from fastapi import APIRouter, Depends, Path, Request
+from fastapi import APIRouter, Path, Request
 from pydantic import BaseModel
 
-from feedora.auth.sessions import Session, require_session
+from feedora.auth.sessions import SignedIn
 from feedora.core.db import snapshot
 from feedora.core.problems import Problem
 from feedora.embeddings.vectors import Vectors
@@ -40,7 +40,7 @@ class Similar(BaseModel):
 @router.get("/items/{item_id}/similar")
 async def similar(
     request: Request,
-    session: Annotated[Session, Depends(require_session)],
+    session: SignedIn,
     item_id: Annotated[int, Path(ge=1, le=MAX_ID)],
 ) -> Similar:
     db = request.app.state.db.reader

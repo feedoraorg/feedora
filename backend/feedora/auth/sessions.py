@@ -12,8 +12,9 @@ import secrets
 import sqlite3
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from typing import Annotated
 
-from fastapi import Request, Response
+from fastapi import Depends, Request, Response
 from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
@@ -140,6 +141,10 @@ async def require_session(request: Request) -> Session:
     if extend_session(db.writer, session, now):
         setattr(request.state, _RENEW, token)
     return session
+
+
+# A route parameter of this type refuses a request that isn't signed in.
+SignedIn = Annotated[Session, Depends(require_session)]
 
 
 class RenewSessionCookie:

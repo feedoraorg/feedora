@@ -13,10 +13,10 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
 import numpy as np
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Request
 from pydantic import BaseModel, ConfigDict, Field
 
-from feedora.auth.sessions import Session, require_session
+from feedora.auth.sessions import SignedIn
 from feedora.core.db import db_time, transaction
 from feedora.core.problems import Problem
 from feedora.core.threads import on_embedding_thread
@@ -116,7 +116,7 @@ async def choose_topic(
     item_id: ItemId,
     body: TopicChoice,
     request: Request,
-    session: Annotated[Session, Depends(require_session)],
+    session: SignedIn,
 ) -> list[ItemTopic]:
     """Adds a topic to the article or removes it, for good: the model never
     undoes it. Returns the article's topics."""
@@ -137,7 +137,7 @@ async def choose_topic(
 async def preview(
     body: Draft,
     request: Request,
-    session: Annotated[Session, Depends(require_session)],
+    session: SignedIn,
 ) -> TopicPreview:
     """The visible articles first seen in the last 30 days that best match the
     draft's definition, best first, and how many of them it would tag: at the

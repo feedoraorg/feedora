@@ -5,10 +5,10 @@ import sqlite3
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Path, Request
+from fastapi import APIRouter, Path, Request
 from pydantic import BaseModel
 
-from feedora.auth.sessions import Session, require_session
+from feedora.auth.sessions import SignedIn
 from feedora.core.db import db_time
 from feedora.core.problems import Problem
 from feedora.items.listing import MAX_ID
@@ -65,9 +65,7 @@ class Trend(BaseModel):
 
 
 @router.get("/trends")
-async def list_trends(
-    request: Request, session: Annotated[Session, Depends(require_session)]
-) -> Trends:
+async def list_trends(request: Request, session: SignedIn) -> Trends:
     embeddings = request.app.state.embeddings
     ready = not embeddings.paused and len(embeddings.vectors) > 0
     rows = await request.app.state.db.reads.run(
@@ -105,7 +103,7 @@ def current_trends(
 async def get_trend(
     trend_id: TrendId,
     request: Request,
-    session: Annotated[Session, Depends(require_session)],
+    session: SignedIn,
 ) -> Trend:
     row = request.app.state.db.reader.execute(
         f"SELECT {_NAME}, t.ended_at IS NOT NULL FROM trends t WHERE t.id = ?",

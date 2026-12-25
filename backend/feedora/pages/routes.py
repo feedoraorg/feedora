@@ -1,13 +1,11 @@
 """`/api/pages`: save a web page as an article."""
 
-from typing import Annotated
-
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field
 
 from feedora.ai.thread_sites import NoPost
 from feedora.ai.threads import Reach
-from feedora.auth.sessions import Session, require_session
+from feedora.auth.sessions import SignedIn
 from feedora.core.problems import Problem
 from feedora.embeddings.loop import EMBED_JOB
 from feedora.items.extraction import EXTRACT_JOB
@@ -37,7 +35,7 @@ class SavedPage(BaseModel):
 async def save(
     body: ToSave,
     request: Request,
-    session: Annotated[Session, Depends(require_session)],
+    session: SignedIn,
 ) -> SavedPage:
     """Save the page at `url` in the Saved pages source, unread. Nothing is
     stored when the page can't be fetched or isn't a web page."""

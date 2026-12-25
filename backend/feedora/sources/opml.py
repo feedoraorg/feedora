@@ -14,13 +14,13 @@ import sqlite3
 import xml.etree.ElementTree as ET
 from datetime import UTC, datetime
 from email.utils import format_datetime
-from typing import Annotated, NoReturn
+from typing import NoReturn
 from xml.parsers import expat
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel, Field
 
-from feedora.auth.sessions import Session, require_session
+from feedora.auth.sessions import SignedIn
 from feedora.core.db import transaction
 from feedora.core.http import mask_url
 from feedora.core.problems import Problem
@@ -78,7 +78,7 @@ class ImportSummary(BaseModel):
 async def import_opml(
     body: OpmlFile,
     request: Request,
-    session: Annotated[Session, Depends(require_session)],
+    session: SignedIn,
 ) -> ImportSummary:
     """Add each feed of the file as if its URL were pasted. Feeds are checked
     at once, each by the same fetch as Add, and stored together at the end."""

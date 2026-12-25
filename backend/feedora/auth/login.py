@@ -5,9 +5,8 @@ import functools
 import logging
 import sqlite3
 from datetime import UTC, datetime
-from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel, Field
 
 from feedora.auth import passwords
@@ -19,12 +18,11 @@ from feedora.auth.accounts import (
     has_password_hash,
 )
 from feedora.auth.sessions import (
-    Session,
+    SignedIn,
     clear_session_cookie,
     create_session,
     delete_session,
     delete_user_sessions,
-    require_session,
     set_session_cookie,
 )
 from feedora.core.db import transaction
@@ -68,7 +66,7 @@ async def login(body: Login, request: Request, response: Response) -> None:
 
 @signed_in_router.post("/logout", status_code=204)
 async def logout(
-    session: Annotated[Session, Depends(require_session)],
+    session: SignedIn,
     request: Request,
     response: Response,
 ) -> None:
@@ -79,7 +77,7 @@ async def logout(
 
 @signed_in_router.post("/logout-all", status_code=204)
 async def logout_all(
-    session: Annotated[Session, Depends(require_session)],
+    session: SignedIn,
     request: Request,
     response: Response,
 ) -> None:

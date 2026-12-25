@@ -9,12 +9,11 @@ clears every 👍/👎, reading time and AI-action mark of the user, with no und
 import json
 import sqlite3
 from datetime import UTC, datetime
-from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Request
 from pydantic import BaseModel
 
-from feedora.auth.sessions import Session, require_session
+from feedora.auth.sessions import SignedIn
 from feedora.core.db import db_time, snapshot, transaction
 
 router = APIRouter(prefix="/settings")
@@ -43,9 +42,7 @@ def set_implicit_since(db: sqlite3.Connection, user_id: int, now: datetime) -> N
 
 
 @router.post("/reset-preferences", status_code=204)
-async def reset_preferences(
-    request: Request, session: Annotated[Session, Depends(require_session)]
-) -> None:
+async def reset_preferences(request: Request, session: SignedIn) -> None:
     """Ignore the reading time and AI actions recorded so far; 👍/👎 stay."""
     db = request.app.state.db.writer
     with transaction(db):
@@ -62,9 +59,7 @@ class RankingSignals(BaseModel):
 
 
 @router.get("/ranking-signals")
-async def count_signals(
-    request: Request, session: Annotated[Session, Depends(require_session)]
-) -> RankingSignals:
+async def count_signals(request: Request, session: SignedIn) -> RankingSignals:
     """What Erase ranking signals would clear, for its confirmation."""
     db = request.app.state.db.reader
     with snapshot(db):
@@ -77,9 +72,7 @@ async def count_signals(
 
 
 @router.delete("/ranking-signals", status_code=204)
-async def erase_signals(
-    request: Request, session: Annotated[Session, Depends(require_session)]
-) -> None:
+async def erase_signals(request: Request, session: SignedIn) -> None:
     """Clear every 👍/👎, reading time and AI-action mark of the user. Read and
     starred state stay."""
     db = request.app.state.db.writer

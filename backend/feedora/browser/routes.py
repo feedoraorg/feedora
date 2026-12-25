@@ -4,10 +4,10 @@ browser, and signing it out of every site."""
 from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Request
 from pydantic import BaseModel, ConfigDict, Field
 
-from feedora.auth.sessions import Session, require_session
+from feedora.auth.sessions import SignedIn
 from feedora.browser.sign_in import (
     MAX_KEYS,
     Busy,
@@ -63,9 +63,7 @@ class OpenSignIn(BaseModel):
 
 
 @router.get("/sign-in")
-async def open_sign_in(
-    request: Request, session: Annotated[Session, Depends(require_session)]
-) -> OpenSignIn:
+async def open_sign_in(request: Request, session: SignedIn) -> OpenSignIn:
     sign_in = request.app.state.sign_ins.open
     if sign_in is None:
         return OpenSignIn(sign_in=None)
@@ -78,7 +76,7 @@ async def open_sign_in(
 async def sign_in(
     body: ToSignIn,
     request: Request,
-    session: Annotated[Session, Depends(require_session)],
+    session: SignedIn,
 ) -> SigningIn:
     """Opens the browser's window on the site, for 15 minutes at most, once
     any fetch or analysis through it has ended."""
@@ -109,9 +107,7 @@ async def sign_in(
 
 
 @router.post("/sign-in/done", status_code=204)
-async def done(
-    request: Request, session: Annotated[Session, Depends(require_session)]
-) -> None:
+async def done(request: Request, session: SignedIn) -> None:
     """Ends the open sign-in, if any; the sources of that site that were
     signed out are fetched again at once."""
     await request.app.state.sign_ins.end()
@@ -121,7 +117,7 @@ async def done(
 async def type_text(
     body: ToType,
     request: Request,
-    session: Annotated[Session, Depends(require_session)],
+    session: SignedIn,
 ) -> None:
     """Types the text where the sign-in's newest window has its focus: a
     page's field (any character) or the address bar. A new line is Enter and
@@ -147,9 +143,7 @@ async def type_text(
 
 
 @router.get("/sign-in/copied")
-async def copied(
-    request: Request, session: Annotated[Session, Depends(require_session)]
-) -> Copied:
+async def copied(request: Request, session: SignedIn) -> Copied:
     """What the sign-in's newest window copied last, read from the
     browser's clipboard. Never logged."""
     try:
@@ -173,9 +167,7 @@ async def copied(
 
 
 @router.post("/sign-out-all", status_code=204)
-async def sign_out(
-    request: Request, session: Annotated[Session, Depends(require_session)]
-) -> None:
+async def sign_out(request: Request, session: SignedIn) -> None:
     """Clears the browser's sign-ins: every cookie, and the storage of each
     site read through it."""
     state = request.app.state

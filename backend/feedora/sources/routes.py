@@ -14,12 +14,12 @@ from datetime import UTC, datetime
 from functools import partial
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Path, Request, Response
+from fastapi import APIRouter, Path, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.datastructures import State
 
 from feedora.ai.thread_sites import NoPost
-from feedora.auth.sessions import Session, require_session
+from feedora.auth.sessions import SignedIn
 from feedora.browser.webdriver import Availability, BrowserError
 from feedora.core.db import db_time, snapshot, transaction
 from feedora.core.http import MASK, FetchError, mask_url
@@ -205,7 +205,7 @@ class DeletePreview(BaseModel):
 async def preview(
     body: ToPreview,
     request: Request,
-    _: Annotated[Session, Depends(require_session)],
+    _: SignedIn,
 ) -> Preview:
     """What adding the pasted URL, or giving it to source `source_id`, would
     give. Stores nothing."""
@@ -232,7 +232,7 @@ async def preview(
 async def add(
     body: Pasted,
     request: Request,
-    session: Annotated[Session, Depends(require_session)],
+    session: SignedIn,
 ) -> Source:
     """Add the URL as a source, checked again by the same fetch as preview."""
     found = await discover(request, body.url.strip())
@@ -278,7 +278,7 @@ async def change(
     source_id: SourceId,
     body: SourceChange,
     request: Request,
-    session: Annotated[Session, Depends(require_session)],
+    session: SignedIn,
 ) -> Source:
     """Rename, choose where article text comes from, pause or resume, or give a
     new URL. A new URL makes the source active again if it was gone, and due at
@@ -398,7 +398,7 @@ async def change(
 async def delete_preview(
     source_id: SourceId,
     request: Request,
-    session: Annotated[Session, Depends(require_session)],
+    session: SignedIn,
 ) -> DeletePreview:
     """What deleting the source deletes, for the confirmation."""
     db = request.app.state.db.reader
@@ -476,9 +476,7 @@ def _etags(header: str) -> set[str]:
 
 
 @router.get("")
-async def list_sources(
-    request: Request, session: Annotated[Session, Depends(require_session)]
-) -> list[Source]:
+async def list_sources(request: Request, session: SignedIn) -> list[Source]:
     """Every source, by name, read on a read thread."""
     return await request.app.state.db.reads.run(load_sources, session.user_id)
 

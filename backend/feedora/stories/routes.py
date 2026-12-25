@@ -1,11 +1,9 @@
 """A story's members, and "Not the same story" to split a wrong match."""
 
-from typing import Annotated
-
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Request
 from pydantic import BaseModel
 
-from feedora.auth.sessions import Session, require_session
+from feedora.auth.sessions import SignedIn
 from feedora.core.db import transaction
 from feedora.items.reader import ItemId
 from feedora.items.state import check_item
@@ -30,7 +28,7 @@ class LeftStory(BaseModel):
 async def get_story(
     item_id: ItemId,
     request: Request,
-    session: Annotated[Session, Depends(require_session)],
+    session: SignedIn,
 ) -> Story:
     """The other articles of the article's story, with their sources."""
     db = request.app.state.db.reader
@@ -43,7 +41,7 @@ async def get_story(
 async def not_same_story(
     item_id: ItemId,
     request: Request,
-    session: Annotated[Session, Depends(require_session)],
+    session: SignedIn,
 ) -> LeftStory:
     """Gives the article a story of its own. If it was read only because its
     story was opened, it becomes unread again."""

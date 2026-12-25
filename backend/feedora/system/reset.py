@@ -5,9 +5,8 @@ import logging
 import shutil
 from collections.abc import AsyncGenerator
 from pathlib import Path
-from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel, Field
 from starlette.datastructures import State
 
@@ -15,7 +14,10 @@ from feedora.ai.speech import AUDIO_DIR_NAME
 from feedora.auth import passwords
 from feedora.auth.account import check_current_password
 from feedora.auth.accounts import get_account
-from feedora.auth.sessions import Session, clear_session_cookie, require_session
+from feedora.auth.sessions import (
+    SignedIn,
+    clear_session_cookie,
+)
 from feedora.auth.setup import issue_setup_code
 from feedora.core.db import BACKUPS_DIR_NAME, empty_database
 from feedora.core.problems import Problem
@@ -70,7 +72,7 @@ class Reset(BaseModel):
 @router.post("/reset", status_code=204)
 async def reset(
     body: Reset,
-    session: Annotated[Session, Depends(require_session)],
+    session: SignedIn,
     request: Request,
     response: Response,
 ) -> None:

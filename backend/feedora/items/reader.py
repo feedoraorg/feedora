@@ -4,7 +4,7 @@ import re
 import sqlite3
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Path, Request
+from fastapi import APIRouter, Path, Request
 from pydantic import BaseModel
 
 from feedora.ai.language import output_language
@@ -16,7 +16,7 @@ from feedora.ai.summaries import (
 )
 from feedora.ai.thread_sites import discussion_link, site_of, threads_of
 from feedora.ai.translations import ArticleTranslation, article_translations
-from feedora.auth.sessions import Session, require_session
+from feedora.auth.sessions import SignedIn
 from feedora.core.problems import Problem
 from feedora.core.settings import summary_detail
 from feedora.embeddings.vectors import Vectors
@@ -126,7 +126,7 @@ class Item(BaseModel):
 async def get_item(
     item_id: ItemId,
     request: Request,
-    session: Annotated[Session, Depends(require_session)],
+    session: SignedIn,
 ) -> Item:
     """The article, its appearances and the user's state. Reading it changes
     nothing: the reader marks it read with its state action."""

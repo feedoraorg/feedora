@@ -6,7 +6,7 @@ import sqlite3
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Path, Request, Response
+from fastapi import APIRouter, Path, Request, Response
 from pydantic import (
     BaseModel,
     ConfigDict,
@@ -15,7 +15,7 @@ from pydantic import (
     model_validator,
 )
 
-from feedora.auth.sessions import Session, require_session
+from feedora.auth.sessions import SignedIn
 from feedora.core.db import db_time, transaction
 from feedora.core.problems import Problem
 from feedora.items.listing import IN_A_STORY, MAX_ID, View, saved_scope, story_rows
@@ -68,9 +68,7 @@ class SavedSearchChange(BaseModel):
 
 
 @router.get("")
-async def list_saved_searches(
-    request: Request, session: Annotated[Session, Depends(require_session)]
-) -> list[SavedSearch]:
+async def list_saved_searches(request: Request, session: SignedIn) -> list[SavedSearch]:
     """The user's saved searches, by name."""
     rows = request.app.state.db.reader.execute(
         "SELECT id, name, query, source_id FROM saved_searches WHERE user_id = ?"
@@ -84,7 +82,7 @@ async def list_saved_searches(
 async def create(
     body: NewSavedSearch,
     request: Request,
-    session: Annotated[Session, Depends(require_session)],
+    session: SignedIn,
 ) -> SavedSearch:
     db = request.app.state.db.writer
     _check_query(body.query)
@@ -109,7 +107,7 @@ async def change(
     saved_search_id: SavedSearchId,
     body: SavedSearchChange,
     request: Request,
-    session: Annotated[Session, Depends(require_session)],
+    session: SignedIn,
 ) -> SavedSearch:
     """Rename, change the query, or choose another source or every source."""
     db = request.app.state.db.writer
@@ -138,7 +136,7 @@ async def change(
 async def delete(
     saved_search_id: SavedSearchId,
     request: Request,
-    session: Annotated[Session, Depends(require_session)],
+    session: SignedIn,
 ) -> Response:
     """Deletes the saved search only: its articles and their state stay."""
     db = request.app.state.db.writer

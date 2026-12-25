@@ -21,7 +21,7 @@ from datetime import UTC, datetime
 from typing import Annotated
 
 import numpy as np
-from fastapi import APIRouter, Depends, Path, Request, Response
+from fastapi import APIRouter, Path, Request, Response
 from pydantic import BaseModel
 from starlette.datastructures import State
 
@@ -31,7 +31,7 @@ from feedora.ai.language import output_language
 from feedora.ai.limits import Priority
 from feedora.ai.models import read_target
 from feedora.ai.tasks import TOPIC_SUGGESTIONS, Headline, TopicText
-from feedora.auth.sessions import Session, require_session
+from feedora.auth.sessions import SignedIn
 from feedora.core.db import db_time, transaction
 from feedora.core.problems import Problem
 from feedora.core.threads import on_embedding_thread
@@ -141,9 +141,7 @@ class TopicSuggestions(BaseModel):
 
 
 @router.get("")
-async def list_suggestions(
-    request: Request, session: Annotated[Session, Depends(require_session)]
-) -> TopicSuggestions:
+async def list_suggestions(request: Request, session: SignedIn) -> TopicSuggestions:
     db = request.app.state.db.reader
     since = datetime.now(UTC) - RECENT
     last = db.execute(
@@ -176,9 +174,7 @@ def _call_state(user_id: int) -> SuggestCall:
 
 
 @router.post("", status_code=202)
-async def suggest_topics(
-    request: Request, session: Annotated[Session, Depends(require_session)]
-) -> SuggestCall:
+async def suggest_topics(request: Request, session: SignedIn) -> SuggestCall:
     """Starts one call for new suggestions, after the checks that need no
     call, and answers it running: `GET` then says how it goes."""
     state = request.app.state
@@ -216,7 +212,7 @@ async def _run(state: State, user_id: int, started: _Call) -> None:
 async def dismiss(
     suggestion_id: SuggestionId,
     request: Request,
-    session: Annotated[Session, Depends(require_session)],
+    session: SignedIn,
 ) -> Response:
     """Dismisses a pending suggestion: its name is kept, so it isn't
     suggested again. The dismissed are ordered by when they were dismissed

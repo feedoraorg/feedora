@@ -11,10 +11,10 @@ from collections.abc import Iterator
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Path, Query, Request, Response
+from fastapi import APIRouter, Path, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from feedora.auth.sessions import Session, require_session
+from feedora.auth.sessions import SignedIn
 from feedora.core.db import db_time, transaction
 from feedora.core.problems import Problem
 from feedora.items.listing import MAX_ID, decode_key, encode_key
@@ -150,7 +150,7 @@ async def make_highlight(
     item_id: ItemId,
     body: NewHighlight,
     request: Request,
-    session: Annotated[Session, Depends(require_session)],
+    session: SignedIn,
 ) -> Highlight:
     """Highlights a passage, merging the highlights it touches into it."""
     return add_highlight(
@@ -219,7 +219,7 @@ async def change_note(
     highlight_id: HighlightId,
     body: NoteChange,
     request: Request,
-    session: Annotated[Session, Depends(require_session)],
+    session: SignedIn,
 ) -> Highlight:
     """Sets or removes the highlight's note."""
     db = request.app.state.db.writer
@@ -244,7 +244,7 @@ async def change_note(
 async def remove_highlight(
     highlight_id: HighlightId,
     request: Request,
-    session: Annotated[Session, Depends(require_session)],
+    session: SignedIn,
 ) -> Response:
     db = request.app.state.db.writer
     with transaction(db):
@@ -260,7 +260,7 @@ async def remove_highlight(
 @router.get("/highlights")
 async def list_highlights(
     request: Request,
-    session: Annotated[Session, Depends(require_session)],
+    session: SignedIn,
     q: Annotated[str, Query(max_length=500)] = "",
     cursor: Annotated[str | None, Query(max_length=200)] = None,
 ) -> HighlightPage:

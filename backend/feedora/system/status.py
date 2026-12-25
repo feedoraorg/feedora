@@ -5,11 +5,11 @@ import sqlite3
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Query, Request
 from pydantic import BaseModel
 
 from feedora.ai.secrets import secret_changed_at
-from feedora.auth.sessions import Session, require_session
+from feedora.auth.sessions import SignedIn
 from feedora.browser.webdriver import Availability
 from feedora.core.settings import app_time_zone
 from feedora.core.version import VERSION
@@ -88,7 +88,7 @@ class Status(BaseModel):
 @router.get("/status")
 async def status(
     request: Request,
-    session: Annotated[Session, Depends(require_session)],
+    session: SignedIn,
     since: Annotated[str | None, Query(max_length=200)] = None,
 ) -> Status:
     after = decode_key(since, "since") if since else None

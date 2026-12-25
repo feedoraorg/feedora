@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Body, Depends, Path, Request
+from fastapi import APIRouter, Body, Path, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict
 
@@ -39,7 +39,7 @@ from feedora.ai.tasks import (
     Prompt,
     answer_text,
 )
-from feedora.auth.sessions import Session, require_session
+from feedora.auth.sessions import Session, SignedIn
 from feedora.core.db import db_time, transaction
 from feedora.core.problems import Problem
 from feedora.core.settings import summary_detail
@@ -131,7 +131,7 @@ class SummaryDone(BaseModel):
 async def summarize(
     item_id: Annotated[int, Path(ge=1, le=MAX_ID)],
     request: Request,
-    session: Annotated[Session, Depends(require_session)],
+    session: SignedIn,
     asked: Annotated[Asked | None, Body()] = None,
 ) -> EventStream:
     state = request.app.state
@@ -159,7 +159,7 @@ async def summarize(
 async def summary_size(
     item_id: Annotated[int, Path(ge=1, le=MAX_ID)],
     request: Request,
-    session: Annotated[Session, Depends(require_session)],
+    session: SignedIn,
 ) -> Confirm:
     """What Summarize would send now, shown before it: no model is called."""
     state = request.app.state

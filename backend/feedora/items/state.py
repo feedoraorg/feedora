@@ -10,7 +10,7 @@ import sqlite3
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Request
 from pydantic import (
     AwareDatetime,
     BaseModel,
@@ -21,7 +21,7 @@ from pydantic import (
     model_validator,
 )
 
-from feedora.auth.sessions import Session, require_session
+from feedora.auth.sessions import SignedIn
 from feedora.core.db import db_time, transaction
 from feedora.core.problems import Problem
 from feedora.core.settings import read_settings
@@ -132,7 +132,7 @@ async def change_state(
     item_id: ItemId,
     body: StateChange,
     request: Request,
-    session: Annotated[Session, Depends(require_session)],
+    session: SignedIn,
 ) -> ItemState:
     """Mark read or unread, star or unstar, pick or unpick, give or take back
     👍/👎. Returns the
@@ -278,7 +278,7 @@ def _unread_story(db: sqlite3.Connection, user_id: int, item_id: int) -> list[in
 async def mark_read(
     body: MarkRead,
     request: Request,
-    session: Annotated[Session, Depends(require_session)],
+    session: SignedIn,
 ) -> MarkedItems:
     """Mark all as read: every unread article of the view that arrived up to
     the `up_to` marker. Returns the ids it marked, for Undo."""
@@ -318,7 +318,7 @@ async def mark_read(
 async def mark_unread(
     body: MarkUnread,
     request: Request,
-    session: Annotated[Session, Depends(require_session)],
+    session: SignedIn,
 ) -> MarkedItems:
     """Undo of Mark all as read: the given articles become unread again, unless
     read since in another way, such as opened. Returns the ids it changed."""
@@ -337,7 +337,7 @@ async def mark_unread(
 @router.post("/items/clear-picks")
 async def clear_picks(
     request: Request,
-    session: Annotated[Session, Depends(require_session)],
+    session: SignedIn,
 ) -> Picks:
     """Clear picks: Picked is emptied. Returns each article it unpicked with
     its pick time, for Undo."""
@@ -360,7 +360,7 @@ async def clear_picks(
 @router.get("/picks")
 async def get_picks(
     request: Request,
-    session: Annotated[Session, Depends(require_session)],
+    session: SignedIn,
 ) -> Picks:
     """The articles picked, each with its pick time: how Pick articles…
     found them, which its Cancel puts back (set_picks)."""
@@ -376,7 +376,7 @@ async def get_picks(
 async def set_picks(
     body: Picks,
     request: Request,
-    session: Annotated[Session, Depends(require_session)],
+    session: SignedIn,
 ) -> MarkedItems:
     """Cancel in Pick articles…: Picked holds these articles again, each at
     its own time (a time ahead of now is now), and no others. Returns the
@@ -408,7 +408,7 @@ async def set_picks(
 async def restore_picks(
     body: Picks,
     request: Request,
-    session: Annotated[Session, Depends(require_session)],
+    session: SignedIn,
 ) -> MarkedItems:
     """Undo of Clear picks: each article is picked again at its own time, so
     Picked keeps its order, unless it was picked again meanwhile; a time
@@ -436,7 +436,7 @@ async def add_reading_time(
     item_id: ItemId,
     body: ReadingTime,
     request: Request,
-    session: Annotated[Session, Depends(require_session)],
+    session: SignedIn,
 ) -> None:
     """Adds active reading seconds, sent with `sendBeacon` when the user leaves
     the article. The beacon's body must be a Blob typed `application/json`: a

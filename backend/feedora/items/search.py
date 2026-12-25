@@ -18,10 +18,10 @@ from functools import cache
 from typing import Annotated
 
 import numpy as np
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Query, Request
 from pydantic import AwareDatetime, BaseModel
 
-from feedora.auth.sessions import Session, require_session
+from feedora.auth.sessions import SignedIn
 from feedora.core.db import ReadThreads, db_time
 from feedora.core.problems import Problem
 from feedora.embeddings.vectors import Vectors
@@ -80,7 +80,7 @@ class SearchPage(BaseModel):
 @router.get("/search")
 async def search(
     request: Request,
-    session: Annotated[Session, Depends(require_session)],
+    session: SignedIn,
     q: Annotated[str, Query(max_length=500)],
     order: Order = Order.RELEVANCE,
     source: Annotated[int | None, Query(ge=1, le=MAX_ID)] = None,

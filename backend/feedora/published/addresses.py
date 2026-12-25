@@ -8,10 +8,10 @@ import sqlite3
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Path, Request, Response
+from fastapi import APIRouter, Path, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
-from feedora.auth.sessions import Session, require_session
+from feedora.auth.sessions import SignedIn
 from feedora.core.db import db_time, transaction
 from feedora.core.problems import Problem
 from feedora.items.listing import MAX_ID, View, check_view
@@ -46,9 +46,7 @@ class ListFeed(BaseModel):
 
 
 @router.get("")
-async def list_feeds(
-    request: Request, session: Annotated[Session, Depends(require_session)]
-) -> list[ListFeed]:
+async def list_feeds(request: Request, session: SignedIn) -> list[ListFeed]:
     """The published feeds: Starred's first, then by name."""
     rows = request.app.state.db.reader.execute(
         f"{_SELECT} WHERE f.user_id = ?"
@@ -63,7 +61,7 @@ async def list_feeds(
 async def publish(
     body: FeedList,
     request: Request,
-    session: Annotated[Session, Depends(require_session)],
+    session: SignedIn,
 ) -> ListFeed:
     """Publishes a list as a feed, or gives its feed when it already has one."""
     db = request.app.state.db.writer
@@ -105,7 +103,7 @@ async def publish(
 async def new_address(
     list_feed_id: ListFeedId,
     request: Request,
-    session: Annotated[Session, Depends(require_session)],
+    session: SignedIn,
 ) -> ListFeed:
     """Gives the feed a new address; the old one stops at once."""
     db = request.app.state.db.writer
@@ -123,7 +121,7 @@ async def new_address(
 async def turn_off(
     list_feed_id: ListFeedId,
     request: Request,
-    session: Annotated[Session, Depends(require_session)],
+    session: SignedIn,
 ) -> Response:
     """Stops publishing the list: its address answers 404 from now on."""
     db = request.app.state.db.writer

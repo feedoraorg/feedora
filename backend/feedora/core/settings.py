@@ -16,7 +16,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Request
 from pydantic import (
     AfterValidator,
     BaseModel,
@@ -26,7 +26,7 @@ from pydantic import (
 )
 
 from feedora.ai.tasks import Detail
-from feedora.auth.sessions import Session, require_session
+from feedora.auth.sessions import SignedIn
 from feedora.core.config import Config
 from feedora.core.db import db_time, transaction
 from feedora.ranking.resets import set_implicit_since
@@ -357,9 +357,7 @@ def _valid(stored: dict[str, Any]) -> Settings:
 
 
 @router.get("/settings")
-async def get_settings(
-    request: Request, session: Annotated[Session, Depends(require_session)]
-) -> Settings:
+async def get_settings(request: Request, session: SignedIn) -> Settings:
     return read_settings(request.app.state.db.reader, session.user_id)
 
 
@@ -367,7 +365,7 @@ async def get_settings(
 async def change_settings(
     body: SettingsChange,
     request: Request,
-    session: Annotated[Session, Depends(require_session)],
+    session: SignedIn,
 ) -> Settings:
     """Change some settings. Returns every setting after the change."""
     db = request.app.state.db.writer
@@ -400,9 +398,7 @@ async def change_settings(
 
 
 @router.post("/settings/reset")
-async def reset_settings(
-    request: Request, session: Annotated[Session, Depends(require_session)]
-) -> Settings:
+async def reset_settings(request: Request, session: SignedIn) -> Settings:
     """Every setting back to its default but those in KEPT_BY_RESET, and every
     device's own choices at its next start. Returns every setting after it."""
     state = request.app.state

@@ -14,7 +14,7 @@ from contextlib import aclosing
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Path, Request, Response
+from fastapi import APIRouter, Path, Request, Response
 from fastapi.responses import StreamingResponse
 from pydantic import (
     BaseModel,
@@ -37,7 +37,7 @@ from feedora.ai.tasks import (
     answer_text,
     estimate_tokens,
 )
-from feedora.auth.sessions import Session, require_session
+from feedora.auth.sessions import SignedIn
 from feedora.core.db import db_time, transaction
 from feedora.core.problems import Problem
 from feedora.core.sse import EventStream, event
@@ -113,7 +113,7 @@ class ChatDone(BaseModel):
 async def get_chat(
     item_id: ItemId,
     request: Request,
-    session: Annotated[Session, Depends(require_session)],
+    session: SignedIn,
 ) -> Chat:
     db = request.app.state.db.reader
     text_hash = _item(db, item_id)[2]
@@ -127,7 +127,7 @@ async def get_chat(
 async def clear_chat(
     item_id: ItemId,
     request: Request,
-    session: Annotated[Session, Depends(require_session)],
+    session: SignedIn,
 ) -> Response:
     db = request.app.state.db.writer
     _item(db, item_id)
@@ -149,7 +149,7 @@ async def post_chat(
     item_id: ItemId,
     body: ChatRequest,
     request: Request,
-    session: Annotated[Session, Depends(require_session)],
+    session: SignedIn,
 ) -> EventStream:
     state = request.app.state
     db = state.db.writer

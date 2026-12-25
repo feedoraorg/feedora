@@ -10,12 +10,11 @@ a few milliseconds at this volume.
 """
 
 from datetime import UTC, datetime, timedelta
-from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Request
 from pydantic import BaseModel
 
-from feedora.auth.sessions import Session, require_session
+from feedora.auth.sessions import SignedIn
 from feedora.core.db import db_time, snapshot
 
 router = APIRouter(prefix="/sources")
@@ -54,9 +53,7 @@ def now() -> datetime:
 
 
 @router.get("/stats")
-async def source_stats(
-    request: Request, session: Annotated[Session, Depends(require_session)]
-) -> list[SourceStats]:
+async def source_stats(request: Request, session: SignedIn) -> list[SourceStats]:
     """Every source's figures for the last 30 days, by id."""
     db = request.app.state.db.reader
     with snapshot(db):

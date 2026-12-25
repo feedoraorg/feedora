@@ -2,12 +2,10 @@
 and the user's chats, after a confirmation that shows how many. Articles stay,
 and so does `llm_usage`, the record of what was paid (architecture §11.3)."""
 
-from typing import Annotated
-
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Request
 from pydantic import BaseModel
 
-from feedora.auth.sessions import Session, require_session
+from feedora.auth.sessions import SignedIn
 from feedora.core.db import snapshot, transaction
 
 router = APIRouter(prefix="/ai/outputs")
@@ -20,9 +18,7 @@ class AiOutputs(BaseModel):
 
 
 @router.get("")
-async def count_outputs(
-    request: Request, session: Annotated[Session, Depends(require_session)]
-) -> AiOutputs:
+async def count_outputs(request: Request, session: SignedIn) -> AiOutputs:
     """How many summaries, translations and chats Delete AI outputs would
     delete."""
     db = request.app.state.db.reader
@@ -36,9 +32,7 @@ async def count_outputs(
 
 
 @router.delete("", status_code=204)
-async def delete_outputs(
-    request: Request, session: Annotated[Session, Depends(require_session)]
-) -> None:
+async def delete_outputs(request: Request, session: SignedIn) -> None:
     """Delete every summary and translation and the user's chats, in one
     transaction."""
     db = request.app.state.db.writer

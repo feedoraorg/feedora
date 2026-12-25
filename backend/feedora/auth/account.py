@@ -4,9 +4,8 @@ import asyncio
 import logging
 import sqlite3
 from datetime import UTC, datetime
-from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel, Field
 from starlette.datastructures import State
 
@@ -22,11 +21,10 @@ from feedora.auth.accounts import (
 )
 from feedora.auth.login import throttled
 from feedora.auth.sessions import (
-    Session,
+    SignedIn,
     create_session,
     delete_user_sessions,
     replace_session_cookie,
-    require_session,
 )
 from feedora.core.db import transaction
 from feedora.core.problems import Problem
@@ -51,9 +49,7 @@ class PasswordChange(BaseModel):
 
 
 @router.get("")
-async def read_account(
-    session: Annotated[Session, Depends(require_session)], request: Request
-) -> Account:
+async def read_account(session: SignedIn, request: Request) -> Account:
     username, _ = get_account(request.app.state.db.reader, session.user_id)
     return Account(username=username)
 
@@ -61,7 +57,7 @@ async def read_account(
 @router.patch("")
 async def change_account(
     body: AccountChange,
-    session: Annotated[Session, Depends(require_session)],
+    session: SignedIn,
     request: Request,
 ) -> Account:
     """Change the username, which signs in from then on. Needs the current
@@ -94,7 +90,7 @@ async def change_account(
 @router.post("/password", status_code=204)
 async def change_password(
     body: PasswordChange,
-    session: Annotated[Session, Depends(require_session)],
+    session: SignedIn,
     request: Request,
     response: Response,
 ) -> None:

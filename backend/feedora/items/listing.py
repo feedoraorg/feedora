@@ -22,10 +22,10 @@ from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Path, Query, Request
+from fastapi import APIRouter, Path, Query, Request
 from pydantic import BaseModel
 
-from feedora.auth.sessions import Session, require_session
+from feedora.auth.sessions import SignedIn
 from feedora.core.db import db_time
 from feedora.core.problems import Problem
 from feedora.items.pictures import pictures_of
@@ -210,7 +210,7 @@ _LABELS: dict[str | None, Label] = {"none": "title_only", "pdf": "pdf"}
 @router.get("/items")
 async def list_items(
     request: Request,
-    session: Annotated[Session, Depends(require_session)],
+    session: SignedIn,
     view: View = View.STREAM,
     id: Annotated[int | None, Query(ge=1, le=MAX_ID)] = None,
     unread: bool = False,
@@ -420,7 +420,7 @@ def _page(db: sqlite3.Connection, rows: list[tuple], stories: bool) -> ItemPage:
 @router.get("/items/{item_id}/neighbors")
 async def item_neighbors(
     request: Request,
-    session: Annotated[Session, Depends(require_session)],
+    session: SignedIn,
     item_id: Annotated[int, Path(ge=1, le=MAX_ID)],
     view: View = View.STREAM,
     id: Annotated[int | None, Query(ge=1, le=MAX_ID)] = None,

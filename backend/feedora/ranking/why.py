@@ -18,10 +18,10 @@ from datetime import UTC, datetime
 from typing import Annotated, Literal
 
 import numpy as np
-from fastapi import APIRouter, Depends, Path, Request
+from fastapi import APIRouter, Path, Request
 from pydantic import BaseModel
 
-from feedora.auth.sessions import Session, require_session
+from feedora.auth.sessions import SignedIn
 from feedora.core.db import snapshot
 from feedora.core.problems import Problem
 from feedora.embeddings.vectors import Vectors, centered_cosines
@@ -63,7 +63,7 @@ class Why(BaseModel):
 @router.get("/items/{item_id}/why")
 async def explain(
     request: Request,
-    session: Annotated[Session, Depends(require_session)],
+    session: SignedIn,
     item_id: Annotated[int, Path(ge=1, le=MAX_ID)],
 ) -> Why:
     db = request.app.state.db.reader

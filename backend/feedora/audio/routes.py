@@ -7,7 +7,7 @@ import sqlite3
 from datetime import datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Path, Request, Response
+from fastapi import APIRouter, Path, Request, Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
@@ -22,7 +22,7 @@ from feedora.audio.job import no_voice
 from feedora.audio.lengths import written_share
 from feedora.audio.pace import pace
 from feedora.audio.script import OUTPUT_TASK, planned_script
-from feedora.auth.sessions import Session, require_session
+from feedora.auth.sessions import Session, SignedIn
 from feedora.core.db import transaction
 from feedora.core.problems import Problem
 from feedora.core.settings import AUDIO_JOB
@@ -122,7 +122,7 @@ async def estimate_audio(
     digest_id: DigestId,
     number: EpisodeNumber,
     request: Request,
-    session: Annotated[Session, Depends(require_session)],
+    session: SignedIn,
 ) -> AudioEstimate:
     db = request.app.state.db.reader
     text = _text(db, session.user_id, digest_id, number)
@@ -133,7 +133,7 @@ async def estimate_audio(
 async def estimate_all_audio(
     digest_id: DigestId,
     request: Request,
-    session: Annotated[Session, Depends(require_session)],
+    session: SignedIn,
 ) -> AudioEstimate:
     """Create all's: the sum of the episodes not made or being made."""
     db = request.app.state.db.reader
@@ -223,7 +223,7 @@ async def start_audio(
     digest_id: DigestId,
     number: EpisodeNumber,
     request: Request,
-    session: Annotated[Session, Depends(require_session)],
+    session: SignedIn,
 ) -> Episode:
     """Starts making the episode's audio; nothing new while it is being made.
     Made before (Re-create audio), its file goes first, and its script stays
@@ -253,7 +253,7 @@ async def start_audio(
 async def start_all_audio(
     digest_id: DigestId,
     request: Request,
-    session: Annotated[Session, Depends(require_session)],
+    session: SignedIn,
 ) -> list[Episode]:
     """Create all: queues every episode not made, or that failed or was
     cancelled, to be made in order, one at a time; a script kept from
@@ -284,7 +284,7 @@ async def cancel_audio(
     digest_id: DigestId,
     number: EpisodeNumber,
     request: Request,
-    session: Annotated[Session, Depends(require_session)],
+    session: SignedIn,
 ) -> Response:
     """Stops after the job's current call, or before a queued one starts;
     what was spent stays in the usage."""
@@ -309,7 +309,7 @@ async def audio_file(
     digest_id: DigestId,
     number: EpisodeNumber,
     request: Request,
-    session: Annotated[Session, Depends(require_session)],
+    session: SignedIn,
 ) -> FileResponse:
     state = request.app.state
     db = state.db.reader

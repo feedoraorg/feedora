@@ -15,7 +15,7 @@ import sqlite3
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.datastructures import State
 
@@ -23,7 +23,7 @@ from feedora.ai.models import read_target
 from feedora.ai.secrets import Secrets
 from feedora.ai.summaries import Confirm
 from feedora.ai.tasks import FEED_DISCOVERY
-from feedora.auth.sessions import Session, require_session
+from feedora.auth.sessions import SignedIn
 from feedora.browser.webdriver import Availability
 from feedora.core.db import db_time, transaction
 from feedora.core.http import MASK, mask_url
@@ -130,9 +130,7 @@ class Latest(BaseModel):
 
 
 @router.get("")
-async def latest(
-    request: Request, session: Annotated[Session, Depends(require_session)]
-) -> Latest:
+async def latest(request: Request, session: SignedIn) -> Latest:
     state = request.app.state
     db = state.db.reader
     return Latest(
@@ -155,7 +153,7 @@ def _sent_to(db: sqlite3.Connection, secrets: Secrets) -> SentTo | None:
 async def discover(
     body: ToDiscover,
     request: Request,
-    session: Annotated[Session, Depends(require_session)],
+    session: SignedIn,
 ) -> Proposal:
     """Starts the analysis of the page at `url`, after the checks that need
     no fetch, and answers it running: `GET` then says how it goes. It
@@ -226,7 +224,7 @@ async def add(
     proposal_id: int,
     body: ToAdd,
     request: Request,
-    session: Annotated[Session, Depends(require_session)],
+    session: SignedIn,
 ) -> Source:
     """Stores one feed of a ready proposal as a `web` source, due at once, and
     takes it off the proposal, which ends with its last feed. For a source
@@ -283,7 +281,7 @@ async def add(
 async def dismiss(
     proposal_id: int,
     request: Request,
-    session: Annotated[Session, Depends(require_session)],
+    session: SignedIn,
     feed: Annotated[str | None, Query(max_length=64)] = None,
 ) -> None:
     """Forgets a proposal, and stops its analysis if it is under way; with
