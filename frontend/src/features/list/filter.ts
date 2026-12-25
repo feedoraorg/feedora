@@ -47,12 +47,21 @@ export function useStoredValue(
 	return [kept === undefined ? stored : kept, set];
 }
 
-/** A choice remembered on this device under `key`: on while `value` is
-    stored, which `read` tells. */
+function isStored(key: string): boolean {
+	try {
+		return localStorage.getItem(key) !== null;
+	} catch {
+		// Storage can be blocked by the browser.
+		return false;
+	}
+}
+
+/** A choice remembered on this device under `key`: `value` is stored while it
+    is on, which `read` may tell another way. */
 export function useStoredChoice(
 	key: string,
 	value: string,
-	read: () => boolean,
+	read = () => isStored(key),
 ): [boolean, (on: boolean) => void] {
 	const [stored, set] = useStoredValue(key, () => (read() ? value : null));
 	return [

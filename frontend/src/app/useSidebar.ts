@@ -8,20 +8,12 @@ import { useShortcut } from "../lib/shortcuts";
 const WIDE = "(width >= 1024px)";
 const KEY = "feedora.sidebar";
 
-function stored(): boolean {
-	try {
-		return localStorage.getItem(KEY) !== null;
-	} catch {
-		return false;
-	}
-}
-
 /** The sidebar's state: from 1024 px a pane that `b` and the header's button
     collapse, remembered on the device, below a drawer that they open. The drawer closes when `url`
     changes, Back and Forward included. */
 export function useSidebar(url: string) {
 	const isWide = useMediaQuery(WIDE);
-	const [isCollapsed, setCollapsed] = useStoredChoice(KEY, "hidden", stored);
+	const [isCollapsed, setCollapsed] = useStoredChoice(KEY, "hidden");
 	const [isDrawerOpen, setDrawerOpen] = useState(false);
 	// Whether the drawer was opened for its search box.
 	const [isDrawerSearch, setDrawerSearch] = useState(false);

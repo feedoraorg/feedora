@@ -396,13 +396,7 @@ const MODEL_SHOWN_KEY = "feedora.model.shown";
     in Settings > AI models: off by default, as it matters mostly while
     choosing a model. */
 export function useModelShown() {
-	return useStoredChoice(MODEL_SHOWN_KEY, "1", () => {
-		try {
-			return localStorage.getItem(MODEL_SHOWN_KEY) !== null;
-		} catch {
-			return false;
-		}
-	});
+	return useStoredChoice(MODEL_SHOWN_KEY, "1");
 }
 
 /** The model that wrote a summary or an answer, and the way to another one:

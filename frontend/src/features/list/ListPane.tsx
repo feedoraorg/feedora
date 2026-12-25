@@ -17,13 +17,7 @@ import {
 	OldestFirstIcon,
 	TrendingUpIcon,
 } from "../../ui/icons/icons";
-import {
-	afterFocusOn,
-	CheckMenuItem,
-	Menu,
-	MenuItem,
-	MenuTrigger,
-} from "../../ui/Menu";
+import { afterFocusOn, Menu, MenuItem, MenuTrigger } from "../../ui/Menu";
 import { SegmentedControl } from "../../ui/SegmentedControl";
 import { CategoryDialog } from "../categories/CategoryDialog";
 import { useCategories } from "../categories/categories";
@@ -43,6 +37,7 @@ import { ItemList } from "./ItemList";
 import styles from "./ItemList.module.css";
 import { itemsKey, newCount } from "./items";
 import { useMarkAllRead } from "./MarkAllRead";
+import { OrderMenu } from "./OrderMenu";
 import { useClearPicks } from "./picks";
 
 // Built on use, not at load: the interface language's catalog loads after
@@ -335,9 +330,6 @@ export function ListChoices({
 	const [unread, setUnread] = useUnreadOnly(view);
 	const [top, setTop] = useTop(view);
 	const [oldest, setOldest] = useOldestFirst(view);
-	const order = orders().find(
-		({ id }) => id === (top ? "top" : oldest ? "oldest" : "newest"),
-	) as ReturnType<typeof orders>[number];
 	return (
 		<>
 			<SegmentedControl
@@ -349,30 +341,16 @@ export function ListChoices({
 					setUnread(value === "unread");
 				}}
 			/>
-			<MenuTrigger>
-				<IconButton
-					label={t("list.order", { order: order.label })}
-					icon={order.icon}
-				/>
-				<Menu
-					items={orders()}
-					selectionMode="single"
-					disallowEmptySelection
-					selectedKeys={[order.id]}
-					onAction={(id) => {
-						onChange();
-						setTop(id === "top");
-						// Latest keeps its direction while Top is chosen.
-						if (id !== "top") setOldest(id === "oldest");
-					}}
-				>
-					{(item) => (
-						<CheckMenuItem id={item.id} textValue={item.label}>
-							{item.label}
-						</CheckMenuItem>
-					)}
-				</Menu>
-			</MenuTrigger>
+			<OrderMenu
+				orders={orders()}
+				value={top ? "top" : oldest ? "oldest" : "newest"}
+				onChange={(id) => {
+					onChange();
+					setTop(id === "top");
+					// Latest keeps its direction while Top is chosen.
+					if (id !== "top") setOldest(id === "oldest");
+				}}
+			/>
 		</>
 	);
 }

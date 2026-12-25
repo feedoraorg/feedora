@@ -36,6 +36,7 @@ import { ItemRow } from "./ItemRow";
 import { itemsKey, markedPages, newCount, stepTo } from "./items";
 import { showList } from "./shownList";
 import { useSwipeActions } from "./swipe";
+import { useLoadAhead } from "./useLoadAhead";
 
 /** The articles of a list view in its chosen order, 50 more each time the
     end comes near. Nothing refetches by itself, so rows never move under the
@@ -214,19 +215,7 @@ export function Rows({
 	useOpenedInView(route.itemId, rows);
 	useShowList(pages, canLoadMore ? fetchNextPage : null);
 
-	useEffect(() => {
-		const target = end.current;
-		if (!target || !canLoadMore) return;
-		// About two screens ahead, so that scrolling rarely reaches the end.
-		const observer = new IntersectionObserver(
-			([entry]) => {
-				if (entry?.isIntersecting) void fetchNextPage();
-			},
-			{ root: scrollRoot.current, rootMargin: "0px 0px 200% 0px" },
-		);
-		observer.observe(target);
-		return () => observer.disconnect();
-	}, [canLoadMore, fetchNextPage, scrollRoot]);
+	useLoadAhead(end, canLoadMore, fetchNextPage, scrollRoot);
 
 	if (!pages) {
 		// A lost connection shows its banner and reloads the list once back.

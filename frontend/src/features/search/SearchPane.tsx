@@ -1,13 +1,12 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { ListRoute } from "../../app/router";
 import { t } from "../../lib/i18n";
-import { IconButton } from "../../ui/IconButton";
 import { NewestFirstIcon, TrendingUpIcon } from "../../ui/icons/icons";
-import { CheckMenuItem, Menu, MenuTrigger } from "../../ui/Menu";
 import { Select } from "../../ui/Select";
 import { Switch } from "../../ui/Switch";
 import { Rows } from "../list/ItemList";
 import listStyles from "../list/ItemList.module.css";
+import { OrderMenu } from "../list/OrderMenu";
 import { sourceName } from "../sources/sources";
 import { useSources } from "../sources/useSources";
 import { useStatus } from "../status/useStatus";
@@ -83,7 +82,6 @@ export function SearchPane({
 		pane.current?.scrollTo({ top: 0 });
 	}, [key]);
 
-	const order = orders().find(({ id }) => id === filters.order) ?? orders()[0];
 	const change = (filter: Partial<SearchFilters>) =>
 		setFilters({ ...filters, ...filter });
 
@@ -91,25 +89,11 @@ export function SearchPane({
 		<section ref={pane} className={className} aria-label={t("pane.list")}>
 			{header(
 				<>
-					<MenuTrigger>
-						<IconButton
-							label={t("list.order", { order: order.label })}
-							icon={order.icon}
-						/>
-						<Menu
-							items={orders()}
-							selectionMode="single"
-							disallowEmptySelection
-							selectedKeys={[order.id]}
-							onAction={(id) => change({ order: id as SearchFilters["order"] })}
-						>
-							{(item) => (
-								<CheckMenuItem id={item.id} textValue={item.label}>
-									{item.label}
-								</CheckMenuItem>
-							)}
-						</Menu>
-					</MenuTrigger>
+					<OrderMenu
+						orders={orders()}
+						value={filters.order}
+						onChange={(order) => change({ order })}
+					/>
 					<SearchActions
 						q={q}
 						source={sources?.find((s) => s.id === filters.source) ?? null}

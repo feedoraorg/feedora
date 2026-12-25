@@ -99,11 +99,5 @@ const ON_DEVICE_KEY = "feedora.translateOnDevice";
 
 /** Translate on this device: off unless chosen, on this device. */
 export function useDeviceTranslation() {
-	return useStoredChoice(ON_DEVICE_KEY, "1", () => {
-		try {
-			return localStorage.getItem(ON_DEVICE_KEY) !== null;
-		} catch {
-			return false;
-		}
-	});
+	return useStoredChoice(ON_DEVICE_KEY, "1");
 }

@@ -1,19 +1,16 @@
-import { useMutation } from "@tanstack/react-query";
 import { useLocale } from "react-aria-components";
 import { navigate } from "../../app/router";
-import { api } from "../../lib/api";
 import type { Source } from "../../lib/apiTypes";
 import { plural, t } from "../../lib/i18n";
 import { formatDay } from "../../lib/time";
 import { Button } from "../../ui/Button";
 import { AlertIcon, BanIcon } from "../../ui/icons/icons";
-import { showToast } from "../../ui/toasts";
-import { toastFailure } from "../status/toastFailure";
 import { useStatus } from "../status/useStatus";
 import type { DetailsMode } from "./openDetails";
 import styles from "./SourceNotice.module.css";
 import { SupportedSitesButton } from "./SupportedSitesButton";
 import { failingDays, signInUrl, sourceState } from "./sources";
+import { useFetchNow } from "./useFetchNow";
 import { useSources } from "./useSources";
 
 export type SourceNoticeProps = {
@@ -37,15 +34,7 @@ export function SourceNotice({ source, onOpen }: SourceNoticeProps) {
 	const look = onOpen ? `${styles.notice} ${styles.inList}` : styles.notice;
 	// A retry, or the next fetch, may fix it.
 	useSources({ isWatched: state !== null });
-	const retry = useMutation({
-		mutationFn: () =>
-			api("post", "/api/sources/{source_id}/fetch", {
-				path: { source_id: source.id },
-			}),
-		onSuccess: () =>
-			showToast(t("sourceDetails.fetching", { name: source.title })),
-		onError: (error) => toastFailure(error, t("sourceDetails.fetchFailed")),
-	});
+	const retry = useFetchNow(source);
 
 	if (state === "failing") {
 		const days = failingDays(source, Date.now());

@@ -139,14 +139,7 @@ function CreateAll({ digest }: { digest: Digest }) {
 			);
 			watchAudio(queryClient, id);
 		},
-		onError: (error) => {
-			if (isNetworkError(error)) return;
-			showToast(
-				error instanceof ApiError
-					? error.message
-					: t("digests.audio.startFailed"),
-			);
-		},
+		onError: startFailed,
 	});
 	const found = estimate.data;
 	const label = !found
@@ -178,6 +171,13 @@ function CreateAll({ digest }: { digest: Digest }) {
 				</Button>
 			</div>
 		</li>
+	);
+}
+
+function startFailed(error: Error) {
+	if (isNetworkError(error)) return;
+	showToast(
+		error instanceof ApiError ? error.message : t("digests.audio.startFailed"),
 	);
 }
 
@@ -237,14 +237,7 @@ function EpisodeRow({ digest, audio }: { digest: Digest; audio: Episode }) {
 			watchAudio(queryClient, id);
 			setRefocus("cancel");
 		},
-		onError: (error) => {
-			if (isNetworkError(error)) return;
-			showToast(
-				error instanceof ApiError
-					? error.message
-					: t("digests.audio.startFailed"),
-			);
-		},
+		onError: startFailed,
 	});
 	const cancel = useMutation({
 		mutationFn: () =>

@@ -77,13 +77,7 @@ export type SidebarProps = {
 /** Whether the section `name` is folded, remembered on this device. */
 function useFolded(name: string) {
 	const key = `feedora.sidebar.${name}`;
-	return useStoredChoice(key, "folded", () => {
-		try {
-			return localStorage.getItem(key) !== null;
-		} catch {
-			return false;
-		}
-	});
+	return useStoredChoice(key, "folded");
 }
 
 const total = (counts: SourceCount[] = []) =>

@@ -15,6 +15,7 @@ import { Link } from "../../ui/Link";
 import type { SearchFieldProps } from "../../ui/SearchField";
 import { useListShortcuts } from "../list/ItemList";
 import { showList } from "../list/shownList";
+import { useLoadAhead } from "../list/useLoadAhead";
 import { isNetworkError } from "../status/status";
 import { useStatus } from "../status/useStatus";
 import styles from "./Highlights.module.css";
@@ -105,18 +106,7 @@ export function HighlightsPane({
 	}, [rows, articles, canLoadMore, fetchNextPage]);
 	useEffect(() => () => showList(null), []);
 
-	useEffect(() => {
-		const target = end.current;
-		if (!target || !canLoadMore) return;
-		const observer = new IntersectionObserver(
-			([entry]) => {
-				if (entry?.isIntersecting) void fetchNextPage();
-			},
-			{ root: pane.current, rootMargin: "0px 0px 200% 0px" },
-		);
-		observer.observe(target);
-		return () => observer.disconnect();
-	}, [canLoadMore, fetchNextPage]);
+	useLoadAhead(end, canLoadMore, fetchNextPage, pane);
 
 	// The words of a search typed a moment ago, in the view as it is then:
 	// none once it was left.

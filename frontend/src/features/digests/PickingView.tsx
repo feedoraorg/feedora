@@ -22,6 +22,7 @@ import { useItems } from "../list/ItemList";
 import { patchItems } from "../list/items";
 import { ListChoices } from "../list/ListPane";
 import { useChangeState } from "../list/state";
+import { useLoadAhead } from "../list/useLoadAhead";
 import { isSearchable, MAX_QUERY, NO_FILTERS } from "../search/search";
 import { useSearchResults } from "../search/useSearchResults";
 import { useSourceName, useSources } from "../sources/useSources";
@@ -145,21 +146,7 @@ export function PickingView({
 	}, []);
 
 	const canLoadMore = hasNextPage && !query.isFetchNextPageError && !isFetching;
-	useEffect(() => {
-		const target = end.current;
-		if (!target || !canLoadMore) return;
-		const observer = new IntersectionObserver(
-			([entry]) => {
-				if (entry?.isIntersecting) void fetchNextPage();
-			},
-			{
-				root: pane.current?.closest("main"),
-				rootMargin: "0px 0px 200% 0px",
-			},
-		);
-		observer.observe(target);
-		return () => observer.disconnect();
-	}, [canLoadMore, fetchNextPage]);
+	useLoadAhead(end, canLoadMore, fetchNextPage);
 
 	// j and k move the focus from row to row, x ticks the focused one.
 	const boxes = () => [

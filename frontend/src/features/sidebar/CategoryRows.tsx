@@ -33,13 +33,7 @@ export function CategoryRows({
 	children: ReactNode;
 }) {
 	const key = `feedora.sidebar.category.${category.id}`;
-	const [isStoredOpen, setStoredOpen] = useStoredChoice(key, "open", () => {
-		try {
-			return localStorage.getItem(key) !== null;
-		} catch {
-			return false;
-		}
-	});
+	const [isStoredOpen, setStoredOpen] = useStoredChoice(key, "open");
 	const holdsCurrent = route.view === "source" && sourceIds.includes(route.id);
 	// Opened for the current view when it changes, or when the current
 	// source comes in (moved here, or the sources loaded after), until the

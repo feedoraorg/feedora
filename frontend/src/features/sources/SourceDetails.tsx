@@ -50,6 +50,7 @@ import {
 	SOURCES_KEY,
 	sourceName,
 } from "./sources";
+import { useFetchNow } from "./useFetchNow";
 import { useSources } from "./useSources";
 
 // With React Aria's ComboBox, which the initial JavaScript leaves out.
@@ -197,15 +198,7 @@ function SourceDetails({
 		setEditingUrl(false);
 		setWasEditingUrl(true);
 	};
-	const fetchNow = useMutation({
-		mutationFn: () =>
-			api("post", "/api/sources/{source_id}/fetch", {
-				path: { source_id: source.id },
-			}),
-		onSuccess: () =>
-			showToast(t("sourceDetails.fetching", { name: source.title })),
-		onError: (error) => toastFailure(error, t("sourceDetails.fetchFailed")),
-	});
+	const fetchNow = useFetchNow(source);
 
 	// The name last sent, so that Enter then leaving the field saves once.
 	const sentName = useRef(source.custom_title ?? "");
