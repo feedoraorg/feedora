@@ -1,16 +1,14 @@
 import { useMutation } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
-import { useLocale } from "react-aria-components";
 import { navigate } from "../../app/router";
 import { api } from "../../lib/api";
 import { t } from "../../lib/i18n";
 import { Button } from "../../ui/Button";
-import { Dialog, DialogActions, DialogTrigger } from "../../ui/Dialog";
+import { Dialog, DialogTrigger } from "../../ui/Dialog";
 import { TextField } from "../../ui/TextField";
 import { showToast } from "../../ui/toasts";
-import { FormError, messageOf } from "../settings/AccountSection";
+import { ConfirmForm } from "../settings/ConfirmForm";
 import { Group, Row } from "../settings/Rows";
-import settings from "../settings/Settings.module.css";
 import { useStatus } from "../status/useStatus";
 import styles from "./SignedInBrowser.module.css";
 
@@ -93,7 +91,6 @@ export function SignedInBrowser() {
 }
 
 function SignOut({ onDone }: { onDone: () => void }) {
-	const { locale } = useLocale();
 	const signOut = useMutation({
 		mutationFn: () => api("post", "/api/browser/sign-out-all"),
 		networkMode: "always",
@@ -102,21 +99,15 @@ function SignOut({ onDone }: { onDone: () => void }) {
 			showToast(t("browser.signedOut"));
 		},
 	});
-	const error = signOut.isError ? messageOf(signOut.error, locale) : null;
 	return (
-		<div className={settings.form}>
+		<ConfirmForm
+			action={t("browser.signOut")}
+			error={signOut.error}
+			isPending={signOut.isPending}
+			onCancel={onDone}
+			onConfirm={() => signOut.mutate()}
+		>
 			<p>{t("browser.signOutText")}</p>
-			{error && <FormError>{error}</FormError>}
-			<DialogActions>
-				<Button onPress={onDone}>{t("dialog.cancel")}</Button>
-				<Button
-					variant="danger"
-					isPending={signOut.isPending}
-					onPress={() => signOut.mutate()}
-				>
-					{t("browser.signOut")}
-				</Button>
-			</DialogActions>
-		</div>
+		</ConfirmForm>
 	);
 }

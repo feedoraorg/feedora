@@ -5,90 +5,73 @@ import { routeUrl } from "../../app/router";
 import { ApiError, api } from "../../lib/api";
 import { plural, t } from "../../lib/i18n";
 import { Button, DownloadButton } from "../../ui/Button";
-import { Dialog, DialogActions, DialogTrigger } from "../../ui/Dialog";
+import { DialogActions } from "../../ui/Dialog";
 import { TextField } from "../../ui/TextField";
 import { showToast } from "../../ui/toasts";
 import { CurrentPassword, FormError, messageOf } from "./AccountSection";
-import { Row } from "./Rows";
+import { ConfirmForm, DangerRow } from "./ConfirmForm";
 import styles from "./Settings.module.css";
 import { isResetConfirmed } from "./sections";
 
 /** Reset learned preferences: the reading activity so far stops counting. */
 export function ResetPreferencesRow() {
 	return (
-		<Row label={t("preferences.title")} help={t("preferences.help")}>
-			{() => (
-				<DialogTrigger>
-					<Button variant="dangerOutline" aria-label={t("preferences.title")}>
-						{t("dialog.opens", { action: t("preferences.reset") })}
-					</Button>
-					<Dialog title={t("preferences.confirmTitle")} role="alertdialog">
-						{(close) => <ResetPreferences onDone={close} />}
-					</Dialog>
-				</DialogTrigger>
-			)}
-		</Row>
+		<DangerRow
+			label={t("preferences.title")}
+			help={t("preferences.help")}
+			action={t("preferences.reset")}
+			question={t("preferences.confirmTitle")}
+		>
+			{(close) => <ResetPreferences onDone={close} />}
+		</DangerRow>
 	);
 }
 
 /** Erase ranking signals: every 👍 / 👎, reading time and AI-request mark. */
 export function EraseSignalsRow() {
 	return (
-		<Row label={t("signals.title")} help={t("signals.help")}>
-			{() => (
-				<DialogTrigger>
-					<Button variant="dangerOutline" aria-label={t("signals.title")}>
-						{t("dialog.opens", { action: t("signals.erase") })}
-					</Button>
-					<Dialog title={t("signals.confirmTitle")} role="alertdialog">
-						{(close) => <EraseSignals onDone={close} />}
-					</Dialog>
-				</DialogTrigger>
-			)}
-		</Row>
+		<DangerRow
+			label={t("signals.title")}
+			help={t("signals.help")}
+			action={t("signals.erase")}
+			question={t("signals.confirmTitle")}
+		>
+			{(close) => <EraseSignals onDone={close} />}
+		</DangerRow>
 	);
 }
 
 /** Delete AI outputs: every summary, translation and chat. */
 export function DeleteOutputsRow() {
 	return (
-		<Row label={t("aiOutputs.title")} help={t("aiOutputs.help")}>
-			{() => (
-				<DialogTrigger>
-					<Button variant="dangerOutline" aria-label={t("aiOutputs.title")}>
-						{t("dialog.opens", { action: t("aiOutputs.delete") })}
-					</Button>
-					<Dialog title={t("aiOutputs.confirmTitle")} role="alertdialog">
-						{(close) => <DeleteOutputs onDone={close} />}
-					</Dialog>
-				</DialogTrigger>
-			)}
-		</Row>
+		<DangerRow
+			label={t("aiOutputs.title")}
+			help={t("aiOutputs.help")}
+			action={t("aiOutputs.delete")}
+			question={t("aiOutputs.confirmTitle")}
+		>
+			{(close) => <DeleteOutputs onDone={close} />}
+		</DangerRow>
 	);
 }
 
 /** Reset Feedora: everything goes, back to the first launch. */
 export function ResetFeedoraRow() {
 	return (
-		<Row label={t("reset.title")} help={t("reset.help")}>
-			{() => (
-				<DialogTrigger>
-					<Button variant="dangerOutline" aria-label={t("reset.title")}>
-						{t("dialog.opens", { action: t("preferences.reset") })}
-					</Button>
-					<Dialog title={t("reset.confirmTitle")} role="alertdialog">
-						{(close) => <ResetForm onCancel={close} />}
-					</Dialog>
-				</DialogTrigger>
-			)}
-		</Row>
+		<DangerRow
+			label={t("reset.title")}
+			help={t("reset.help")}
+			action={t("preferences.reset")}
+			question={t("reset.confirmTitle")}
+		>
+			{(close) => <ResetForm onCancel={close} />}
+		</DangerRow>
 	);
 }
 
-/** What goes and what stays, then Reset. Nothing is deleted: the reading
-    activity recorded so far no longer counts. */
+/** Nothing is deleted: the reading activity recorded so far no longer
+    counts. */
 function ResetPreferences({ onDone }: { onDone: () => void }) {
-	const { locale } = useLocale();
 	const reset = useMutation({
 		mutationFn: () => api("post", "/api/settings/reset-preferences"),
 		networkMode: "always",
@@ -97,22 +80,16 @@ function ResetPreferences({ onDone }: { onDone: () => void }) {
 			showToast(t("preferences.done"));
 		},
 	});
-	const error = reset.isError ? messageOf(reset.error, locale) : null;
 	return (
-		<div className={styles.form}>
+		<ConfirmForm
+			action={t("preferences.reset")}
+			error={reset.error}
+			isPending={reset.isPending}
+			onCancel={onDone}
+			onConfirm={() => reset.mutate()}
+		>
 			<p>{t("preferences.text")}</p>
-			{error && <FormError>{error}</FormError>}
-			<DialogActions>
-				<Button onPress={onDone}>{t("dialog.cancel")}</Button>
-				<Button
-					variant="danger"
-					isPending={reset.isPending}
-					onPress={() => reset.mutate()}
-				>
-					{t("preferences.reset")}
-				</Button>
-			</DialogActions>
-		</div>
+		</ConfirmForm>
 	);
 }
 
@@ -120,7 +97,6 @@ function ResetPreferences({ onDone }: { onDone: () => void }) {
     Download database offered first, then Erase. Every query is refreshed after,
     so no article still shows its 👍/👎. */
 function EraseSignals({ onDone }: { onDone: () => void }) {
-	const { locale } = useLocale();
 	const queryClient = useQueryClient();
 	const counts = useQuery({
 		queryKey: ["ranking-signals"],
@@ -140,13 +116,15 @@ function EraseSignals({ onDone }: { onDone: () => void }) {
 	const data = counts.data;
 	const none =
 		data !== undefined && data.feedback + data.reading + data.ai_actions === 0;
-	const error = erase.isError
-		? messageOf(erase.error, locale)
-		: counts.isError
-			? messageOf(counts.error, locale)
-			: null;
 	return (
-		<div className={styles.form}>
+		<ConfirmForm
+			action={t("signals.erase")}
+			error={erase.error ?? counts.error}
+			isDisabled={data === undefined || none}
+			isPending={erase.isPending}
+			onCancel={onDone}
+			onConfirm={() => erase.mutate()}
+		>
 			{data &&
 				(none ? (
 					<p>{t("signals.none")}</p>
@@ -159,34 +137,16 @@ function EraseSignals({ onDone }: { onDone: () => void }) {
 								actions: plural("signals.actions", data.ai_actions),
 							})}
 						</p>
-						<p>{t("reset.downloadFirst")}</p>
-						<div>
-							<DownloadButton href="/api/database/download">
-								{t("account.downloadDatabase")}
-							</DownloadButton>
-						</div>
+						<DownloadFirst />
 					</>
 				))}
-			{error && <FormError>{error}</FormError>}
-			<DialogActions>
-				<Button onPress={onDone}>{t("dialog.cancel")}</Button>
-				<Button
-					variant="danger"
-					isDisabled={data === undefined || none}
-					isPending={erase.isPending}
-					onPress={() => erase.mutate()}
-				>
-					{t("signals.erase")}
-				</Button>
-			</DialogActions>
-		</div>
+		</ConfirmForm>
 	);
 }
 
 /** How many summaries, translations and chats go, then Delete. Every query is refreshed
     after, so no article shows a summary or chat that is gone. */
 function DeleteOutputs({ onDone }: { onDone: () => void }) {
-	const { locale } = useLocale();
 	const queryClient = useQueryClient();
 	const counts = useQuery({
 		queryKey: ["ai-outputs"],
@@ -205,13 +165,15 @@ function DeleteOutputs({ onDone }: { onDone: () => void }) {
 	const data = counts.data;
 	const none =
 		data !== undefined && data.summaries + data.translations + data.chats === 0;
-	const error = remove.isError
-		? messageOf(remove.error, locale)
-		: counts.isError
-			? messageOf(counts.error, locale)
-			: null;
 	return (
-		<div className={styles.form}>
+		<ConfirmForm
+			action={t("aiOutputs.delete")}
+			error={remove.error ?? counts.error}
+			isDisabled={data === undefined || none}
+			isPending={remove.isPending}
+			onCancel={onDone}
+			onConfirm={() => remove.mutate()}
+		>
 			{data && (
 				<p>
 					{none
@@ -226,19 +188,21 @@ function DeleteOutputs({ onDone }: { onDone: () => void }) {
 							})}
 				</p>
 			)}
-			{error && <FormError>{error}</FormError>}
-			<DialogActions>
-				<Button onPress={onDone}>{t("dialog.cancel")}</Button>
-				<Button
-					variant="danger"
-					isDisabled={data === undefined || none}
-					isPending={remove.isPending}
-					onPress={() => remove.mutate()}
-				>
-					{t("aiOutputs.delete")}
-				</Button>
-			</DialogActions>
-		</div>
+		</ConfirmForm>
+	);
+}
+
+/** Offers the database before what can't be undone. */
+function DownloadFirst() {
+	return (
+		<>
+			<p>{t("reset.downloadFirst")}</p>
+			<div>
+				<DownloadButton href="/api/database/download">
+					{t("account.downloadDatabase")}
+				</DownloadButton>
+			</div>
+		</>
 	);
 }
 
@@ -267,12 +231,7 @@ function ResetForm({ onCancel }: { onCancel: () => void }) {
 	return (
 		<form className={styles.form} onSubmit={submit}>
 			<p>{t("reset.text")}</p>
-			<p>{t("reset.downloadFirst")}</p>
-			<div>
-				<DownloadButton href="/api/database/download">
-					{t("account.downloadDatabase")}
-				</DownloadButton>
-			</div>
+			<DownloadFirst />
 			<CurrentPassword
 				value={password}
 				onChange={(value) => {
