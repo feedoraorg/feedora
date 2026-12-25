@@ -1,7 +1,7 @@
 import httpx2
 import pytest
 
-from feedora.items.extraction import fragment_text
+from feedora.items.markdown import fragment_text
 from feedora.items.storage import Entry
 from feedora.sources.kinds import (
     Feed,

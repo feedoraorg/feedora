@@ -19,8 +19,8 @@ from feedora.embeddings.thresholds import (
     print_model_thresholds,
 )
 from feedora.embeddings.vectors import to_blob
-from feedora.items.extraction import Text, write_text
 from feedora.items.storage import compress
+from feedora.items.texts import Text, write_text
 
 DIM = 16
 SUBJECTS = 24

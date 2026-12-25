@@ -26,7 +26,7 @@ from feedora.embeddings.state import (
     stored_fingerprint,
 )
 from feedora.embeddings.vectors import to_blob
-from feedora.items.extraction import Text, write_text
+from feedora.items.texts import Text, write_text
 from feedora.stories.matching import join_story
 
 DIM = 4

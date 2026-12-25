@@ -23,7 +23,7 @@ from feedora.core.settings import summary_detail
 from feedora.embeddings.vectors import Vectors
 from feedora.highlights.routes import Highlight, article_highlights
 from feedora.items.access import Blocked
-from feedora.items.extraction import plain_text
+from feedora.items.markdown import plain_text
 from feedora.items.storage import decompress
 from feedora.sources.registry import KINDS
 from feedora.stories.members import StoryMember, story_members

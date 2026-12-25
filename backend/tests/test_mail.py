@@ -10,7 +10,7 @@ from datetime import UTC, datetime
 import pytest
 
 from feedora.core.http import BlockedAddress
-from feedora.items.extraction import fragment_text
+from feedora.items.markdown import fragment_text
 from feedora.items.urls import url_key
 from feedora.sources import mail
 from feedora.sources.imap import Message

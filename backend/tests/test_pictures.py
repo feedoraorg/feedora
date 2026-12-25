@@ -16,7 +16,6 @@ from starlette.datastructures import State
 from feedora.core.db import db_time, start_database, transaction
 from feedora.core.http import Fetched, Fetcher, HostPaused
 from feedora.core.settings import PICTURE_JOB, SettingsChange, save_settings
-from feedora.items.extraction import Text, write_text
 from feedora.items.picture_loop import PAUSED_RECHECK, PER_PASS, PictureLoop
 from feedora.items.pictures import (
     HEIGHT,
@@ -27,6 +26,7 @@ from feedora.items.pictures import (
     text_picture,
 )
 from feedora.items.storage import Entry, merge_item, store_entry
+from feedora.items.texts import Text, write_text
 from feedora.sources.rss import parse
 
 FEED = "https://news.example.com/feed"

@@ -27,7 +27,6 @@ from feedora.core.ids import RowId
 from feedora.core.problems import Problem
 from feedora.embeddings.vectors import Vectors
 from feedora.items import semantic
-from feedora.items.extraction import plain_text
 from feedora.items.listing import (
     FUSED,
     PAGE_SIZE,
@@ -40,6 +39,7 @@ from feedora.items.listing import (
     sources_of,
     story_others_of,
 )
+from feedora.items.markdown import plain_text
 from feedora.items.query import Parsed, Term, fold, parse
 from feedora.items.storage import decompress
 

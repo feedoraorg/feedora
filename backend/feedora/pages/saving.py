@@ -37,15 +37,10 @@ from feedora.core.problems import Problem
 from feedora.core.threads import on_parsing_thread
 from feedora.filters.hidden import restore_items
 from feedora.items.access import answer_blocked
-from feedora.items.extraction import (
-    MAX_PAGE_ELEMENTS,
-    Page,
-    Text,
-    fragment_text,
-    tree_text,
-    write_text,
-)
+from feedora.items.embeds import MAX_PAGE_ELEMENTS
+from feedora.items.markdown import Page, fragment_text, tree_text
 from feedora.items.storage import Entry, Outcome, one_line, store_entry
+from feedora.items.texts import Text, write_text
 from feedora.items.urls import url_key
 
 KIND = "pages"

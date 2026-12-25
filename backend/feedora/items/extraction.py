@@ -35,23 +35,14 @@ the results are written back on the event loop.
 """
 
 import asyncio
-import hashlib
 import json
 import logging
-import re
 import sqlite3
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
-from typing import Literal
-from urllib.parse import urljoin, urlsplit
 
-import trafilatura
-from lxml.html import HtmlElement
 from starlette.datastructures import State
-from trafilatura.metadata import METANAME_DESCRIPTION
-from trafilatura.settings import use_config
-from trafilatura.utils import load_html
 
 from feedora.core.db import db_time, transaction
 from feedora.core.http import (
@@ -66,19 +57,15 @@ from feedora.core.http import (
 )
 from feedora.core.jobs import Pass, seconds_until
 from feedora.core.threads import on_parsing_thread
-from feedora.items.access import Blocked, answer_blocked, declared_paywall
-from feedora.items.embeds import MAX_PAGE_ELEMENTS, prepare
-from feedora.items.fences import code_fences
-from feedora.items.pictures import page_picture, text_picture
-from feedora.items.query import fold
+from feedora.items.access import answer_blocked
+from feedora.items.agreement import agrees, describes, feed_wins, shorter, tells
+from feedora.items.markdown import Page, fragment_text, page_text
 from feedora.items.storage import (
     FIRST_SOURCE_SQL,
-    LOWER_LISTED,
-    compress,
     decompress,
     merge_item,
-    primary_subtag,
 )
+from feedora.items.texts import Text, write_text
 from feedora.items.urls import url_key
 from feedora.sources import google_news
 from feedora.sources.registry import KINDS
@@ -97,331 +84,11 @@ RETRY_AFTER = (timedelta(minutes=30), timedelta(hours=3))
 # The answers that may not last: a refusal or rate limit, which a burst of
 # requests brings on, and a server's own trouble.
 RETRY_STATUSES = frozenset({403, 406, 408, 429, 500, 502, 503, 504})
-# A feed text at least this long, in characters of plain text, and this many
-# times as long as the page's stands in for it: the page gave only a part.
-MIN_FULLER_FEED_CHARS = 2000
-FULLER_FEED_RATIO = 2
-# Page text shorter than this, in characters of plain text, is too little when
-# the feed carries more. trafilatura's own minimum for a page's main text.
-MIN_PAGE_CHARS = 250
-# A page text shorter than this, in characters of plain text, that shares less
-# than MIN_SHARED of the feed text's words is no article: a bot check, a cookie
-# wall or an app that needs JavaScript. Real articles are longer, and a longer
-# page that differs from a feed text under MIN_ARTICLE_FEED_CHARS, such as one
-# an aggregator's feed only links to, stays.
-MAX_STUB_CHARS = 1000
-MIN_SHARED = 0.5
-# A feed text at least this long, in characters of plain text, is the article:
-# a page of any length must share MIN_SHARED of its words, or it is something
-# else, such as a block of the site's other headlines.
-MIN_ARTICLE_FEED_CHARS = 1000
-# A feed text with fewer words than this outside its links can't tell: an
-# aggregator's "Comments" link, or its "Article URL: … Points: …" lines. The
-# page's own description is compared instead, as for a photo caption's feed.
-MIN_FEED_WORDS = 4
-# The words compared: 4 letters or more, folded as search folds them.
-_WORD = re.compile(r"[^\W\d_]{4,}")
-# A Markdown link, its text included: a feed's links point to the article
-# rather than describe it. Images stay, as a comic's alt text describes it.
-_LINK = re.compile(r"(?<![!\\])\[(?:[^\]\\]|\\.)*\]\((?:<[^>]*>|[^)\s]*)\)")
-# Without <article>, trafilatura drops images in <figure> or <div> and leading
-# headings; the opening <p> keeps text that comes before the first block.
-FRAGMENT_WRAPPER = "<html><body><article><p>{}</article></body></html>"
 
 # The kinds whose entry text is its post's own words (a Show HN write-up).
 _OWN_TEXT = tuple(kind.name for kind in KINDS if kind.posts_own_text)
 
-ContentFrom = Literal["page", "feed", "fallback", "none", "pdf"]
-
 log = logging.getLogger(__name__)
-
-
-def _config(fragment: bool):
-    config = use_config()
-    # trafilatura's timeout uses signals, which work on the main thread only.
-    config.set("DEFAULT", "EXTRACTION_TIMEOUT", "0")
-    if fragment:
-        # A feed fragment is the whole text, however short.
-        for key in (
-            "MIN_EXTRACTED_SIZE",
-            "MIN_OUTPUT_SIZE",
-            "MIN_EXTRACTED_COMM_SIZE",
-            "MIN_OUTPUT_COMM_SIZE",
-        ):
-            config.set("DEFAULT", key, "1")
-    return config
-
-
-_PAGE_CONFIG = _config(fragment=False)
-_FRAGMENT_CONFIG = _config(fragment=True)
-
-
-def _markdown(tree: HtmlElement, url: str, fragment: bool) -> str | None:
-    embeds = prepare(tree, url)
-    text = trafilatura.extract(
-        tree,
-        url=url,
-        output_format="markdown",
-        include_images=True,
-        include_tables=True,
-        include_links=True,
-        include_comments=False,
-        favor_recall=fragment,
-        config=_FRAGMENT_CONFIG if fragment else _PAGE_CONFIG,
-    )
-    return embeds.restore(code_fences(text)).strip() or None if text else None
-
-
-@dataclass(frozen=True)
-class Page:
-    """What a fetched page gave."""
-
-    markdown: str | None
-    # The page's declared language, as a primary subtag.
-    lang: str | None = None
-    # The page's declared canonical URL, when it may stand for it.
-    canonical: str | None = None
-    # Whether the page could not be had for a reason that may not last.
-    again: bool = False
-    # The page's declared description, which its text should share words with.
-    description: str | None = None
-    # Why the page gave no text, or only a part.
-    blocked: Blocked | None = None
-    # When the page says it was published.
-    published_at: datetime | None = None
-    # The page's preview picture (`og:image`), for the list's rows.
-    picture: str | None = None
-
-
-def page_text(body: bytes, url: str) -> Page:
-    """The main text of an article page at `url`, after its redirects, its
-    `<html lang>` and its canonical URL."""
-    tree = load_html(body)
-    if tree is None:
-        return Page(None)
-    return tree_text(tree, url)
-
-
-def tree_text(tree: HtmlElement, url: str) -> Page:
-    """`page_text` of a page already parsed. Extraction changes the tree, so
-    nothing reads it afterwards."""
-    # Read first: extraction changes the tree.
-    lang = primary_subtag(tree.get("lang"))
-    canonical = canonical_url(tree, url)
-    if sum(1 for _ in tree.iter()) > MAX_PAGE_ELEMENTS:
-        return Page(None, lang, canonical)
-    blocked: Blocked | None = "paywall" if declared_paywall(tree) else None
-    description = declared_description(tree)
-    published_at = declared_date(tree)
-    picture = page_picture(tree, url)
-    return Page(
-        _markdown(tree, url, fragment=False),
-        lang,
-        canonical,
-        description=description,
-        blocked=blocked,
-        published_at=published_at,
-        picture=picture,
-    )
-
-
-# The <meta> names and properties that declare when an article was published,
-# lowercase. Only a declared date counts: a date guessed from the page's text,
-# such as a copyright year or another article's date, would misplace the page.
-DATE_META = frozenset(
-    {
-        "article:published_time",
-        "og:article:published_time",
-        "datepublished",
-        "date",
-        "pubdate",
-        "publish-date",
-        "dc.date",
-        "dc.date.issued",
-        "dcterms.created",
-        "dcterms.issued",
-        "parsely-pub-date",
-        "sailthru.date",
-    }
-)
-_JSON_LD_DATE = re.compile(r'"datePublished"\s*:\s*"([^"]+)"')
-
-
-def declared_date(tree: HtmlElement) -> datetime | None:
-    """The publication date the page declares: a <meta> of DATE_META, an
-    element with `itemprop="datePublished"`, or JSON-LD's `datePublished`; the
-    first that is a valid date."""
-    for value in _declared_dates(tree):
-        if moment := _date(value):
-            return moment
-    return None
-
-
-def _declared_dates(tree: HtmlElement) -> Iterator[str]:
-    for element in tree.iter("meta"):
-        name = element.get("property") or element.get("name") or ""
-        if name.strip().lower() in DATE_META:
-            yield element.get("content") or ""
-    for element in tree.xpath("//*[@itemprop='datePublished']"):
-        yield element.get("content") or element.get("datetime") or ""
-    for script in tree.iter("script"):
-        if (script.get("type") or "").strip().lower() == "application/ld+json":
-            yield from _JSON_LD_DATE.findall(script.text or "")
-
-
-def _date(value: str | None) -> datetime | None:
-    """An ISO 8601 date or time, in UTC; a day such as 2026-10-30 or a time
-    without offset as UTC. None for one that UTC can't hold, at either end of
-    the calendar."""
-    try:
-        moment = datetime.fromisoformat(value.strip()) if value else None
-        if moment and moment.tzinfo is None:
-            moment = moment.replace(tzinfo=UTC)
-        return moment.astimezone(UTC) if moment else None
-    except (ValueError, OverflowError):
-        return None
-
-
-def declared_description(tree: HtmlElement) -> str | None:
-    """The page's description: the first `<meta>` among `og:description` and
-    the names trafilatura's metadata reads it from. Read here rather than with
-    trafilatura's whole metadata, which copies the tree twice for its author
-    and date."""
-    for element in tree.iter("meta"):
-        name = (element.get("property") or element.get("name") or "").strip()
-        if name.lower() in _DESCRIPTION_META and (element.get("content") or "").strip():
-            return element.get("content").strip()
-    return None
-
-
-_DESCRIPTION_META = METANAME_DESCRIPTION | {"og:description"}
-
-
-def canonical_url(tree: HtmlElement, url: str) -> str | None:
-    """The first `<link rel="canonical">` of the page at `url`, resolved.
-
-    It counts only on the page's own host, `www.` aside, so that a page can't
-    take the place of another site's article, nor of another user's on a shared
-    host such as `user.medium.com`. It never counts when it is the site's root:
-    some sites declare their home page as the canonical URL of every post.
-    """
-    for link in tree.iter("link"):
-        if "canonical" not in (link.get("rel") or "").lower().split():
-            continue
-        canonical = urljoin(url, (link.get("href") or "").strip())
-        try:
-            parts = urlsplit(url_key(canonical))
-            page_host = urlsplit(url_key(url)).netloc
-        except ValueError:
-            return None
-        if not parts.path and not parts.query:
-            return None
-        return canonical if parts.netloc == page_host else None
-    return None
-
-
-def fragment_text(html: str, url: str) -> str | None:
-    """A feed's content as Markdown; `url` resolves its relative links."""
-    tree = load_html(FRAGMENT_WRAPPER.format(html))
-    if tree is None:
-        return None
-    return _markdown(tree, url, fragment=True) or _images(html, url)
-
-
-def _images(html: str, url: str) -> str | None:
-    """The images of a feed content that has no text, which trafilatura drops,
-    such as a comic: each as a Markdown image, its `title` (a comic's caption)
-    under it when it differs from its `alt`."""
-    tree = load_html(FRAGMENT_WRAPPER.format(html))
-    if tree is None:
-        return None
-    # Kept sizes and video links, as for any text.
-    prepare(tree, url)
-    parts = []
-    for image in tree.iter("img"):
-        src = (image.get("src") or "").strip()
-        if not src:
-            continue
-        alt = " ".join((image.get("alt") or "").split())
-        title = " ".join((image.get("title") or "").split())
-        target = urljoin(url, src)
-        if re.search(r"[\s()<>]", target):
-            target = f"<{target.replace('<', '%3C').replace('>', '%3E')}>"
-        parts.append(f"![{_escaped(alt)}]({target})")
-        if title and title != alt:
-            parts.append(_escaped(title))
-    return "\n\n".join(parts) or None
-
-
-def _escaped(text: str) -> str:
-    """Text with Markdown's marks escaped, for an image's alt or caption."""
-    return re.sub(r"([\\`*_\[\]<>#|])", r"\\\1", text)
-
-
-# The target of a Markdown link or image, which is no text of the article:
-# `](url)` or `](<url>)`, the form trafilatura writes for URLs with parentheses.
-_LINK_TARGET = re.compile(r"(?<!\\)\]\((?:<[^>]*>|[^)\s]*)\)")
-
-
-def plain_text(markdown: str) -> str:
-    """The text that search indexes: the Markdown without link and image targets.
-    The search tokenizer already ignores Markdown's marks."""
-    return _LINK_TARGET.sub("] ", markdown)
-
-
-# A Markdown heading's line, and its text.
-_HEADING = re.compile(r"#{1,6}[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*")
-
-
-def _comparable(text: str) -> str:
-    return " ".join(text.split()).casefold()
-
-
-def _words(text: str) -> set[str]:
-    """The words of a Markdown text that are compared, outside its links."""
-    return set(_WORD.findall(fold(plain_text(_LINK.sub(" ", text)))))
-
-
-def tells(text: str | None) -> bool:
-    """Whether a text has enough words to compare a page's with."""
-    return text is not None and len(_words(text)) >= MIN_FEED_WORDS
-
-
-def describes(description: str | None, title: str) -> bool:
-    """Whether a page's description is about its article, sharing a word with
-    its title, rather than a site-wide one such as "News and analysis"."""
-    return bool(description) and not _words(description or "").isdisjoint(_words(title))
-
-
-def agrees(page: str, reference: str) -> bool:
-    """Whether a page's text can be the article that its feed text, or its own
-    description, describes: long beside a reference too short to be the
-    article, or sharing most of its words. Both are Markdown."""
-    page_plain = plain_text(page)
-    if not tells(reference) or (
-        len(page_plain) >= MAX_STUB_CHARS
-        and len(plain_text(reference)) < MIN_ARTICLE_FEED_CHARS
-    ):
-        return True
-    reference_words = _words(reference)
-    shared = reference_words & set(_WORD.findall(fold(page_plain)))
-    return len(shared) >= MIN_SHARED * len(reference_words)
-
-
-def without_title(markdown: str, title: str) -> str:
-    """The text without a first line that is a heading repeating the article's
-    title, case and spacing aside: the reader shows the title already, as pages
-    do above their text."""
-    first, _, rest = markdown.lstrip("\n").partition("\n")
-    heading = _HEADING.fullmatch(first.strip())
-    if heading and _comparable(heading[1]) == _comparable(title):
-        return rest.lstrip("\n")
-    return markdown
-
-
-def text_hash(markdown: str) -> str:
-    """What summaries, chats and audio record of the text they were made from."""
-    return hashlib.sha256(markdown.encode()).hexdigest()[:12]
 
 
 @dataclass(frozen=True)
@@ -442,29 +109,6 @@ class _Pending:
     tries: int = 0
     # A video of a YouTube source, whose transcript follows its description.
     video: bool = False
-
-
-@dataclass(frozen=True)
-class Text:
-    content_from: ContentFrom
-    markdown: str | None = None
-    # Declared by the page, when one was read.
-    lang: str | None = None
-    # The page's canonical URL.
-    canonical: str | None = None
-    # Whether the page is worth another try later.
-    again: bool = False
-    # Why the page read gave no text, or only a part. A text from the feed by
-    # choice ("feed") leaves the stored reason as it is.
-    blocked: Blocked | None = None
-    # When the page read says it was published: the date of an article that
-    # came without one.
-    published_at: datetime | None = None
-    # The page's preview picture, for an article that has none yet.
-    picture: str | None = None
-    # A text with a video's transcript: it replaces the description shown
-    # until a later try, and its language is the transcript's.
-    transcript: bool = False
 
 
 async def feed_text(item_id: int, url: str, feed_z: bytes | None) -> str | None:
@@ -545,93 +189,6 @@ def page_as_browser(db: sqlite3.Connection, item_id: int, url: str) -> bool:
     return bool(row and row[1]) and same_site(url, row[0])
 
 
-def write_text(
-    db: sqlite3.Connection,
-    item_id: int,
-    title: str,
-    text: Text,
-    pending_only: bool,
-    retry_at: str | None = None,
-    tries: int = 0,
-    key: str | None = None,
-) -> bool:
-    """Writes the article's text with its search row, length and hash, and
-    deletes its vector, in the caller's transaction; False when the article is
-    gone, no longer has the URL key `key` when one is given, or already has a
-    text with `pending_only`. `retry_at` is when its page is asked again, after
-    `tries` tries; without it no other try is due, as after a text the reader
-    chose. A text fetched over a wait needs `key`: a deleted article's id may
-    be another one's by then, as SQLite gives a freed highest id again."""
-    markdown = without_title(text.markdown, title) if text.markdown else None
-    plain = plain_text(markdown) if markdown else ""
-    # The page's or the transcript's language for its text, else the feed's
-    # (`feed_lang`).
-    lang = text.lang if text.content_from == "page" or text.transcript else None
-    published_at = db_time(text.published_at) if text.published_at else None
-    # The page's preview picture, else the text's first large image, for an
-    # article whose feed named none.
-    picture = (text.picture if text.content_from == "page" else None) or (
-        text_picture(markdown)
-    )
-    cursor = db.execute(
-        "UPDATE items SET content_from = ?,"
-        " content_len = ?, text_hash = ?, lang = coalesce(?, feed_lang),"
-        " text_removed_at = NULL, page_retry_at = ?, page_tries = ?,"
-        " page_blocked = CASE WHEN ? THEN ? ELSE page_blocked END,"
-        f" {LOWER_LISTED},"
-        # Not a date after the article came, a day aside for a time written
-        # without its zone: a page can declare any.
-        " published_at = coalesce(published_at, CASE WHEN ? <= strftime("
-        "'%Y-%m-%dT%H:%M:%SZ', first_seen_at, '+1 day') THEN ? END),"
-        " picture_url = coalesce(picture_url, ?)"
-        " WHERE id = ?"
-        + (" AND content_from IS NULL" if pending_only else "")
-        + (" AND url_key = ?" if key is not None else ""),
-        (
-            text.content_from,
-            len(plain) if markdown else None,
-            text_hash(markdown) if markdown else None,
-            lang,
-            retry_at,
-            tries,
-            text.content_from != "feed",
-            text.blocked,
-            published_at,
-            published_at,
-            published_at,
-            published_at,
-            picture,
-            item_id,
-            *((key,) if key is not None else ()),
-        ),
-    )
-    if not cursor.rowcount:
-        return False
-    if markdown:
-        db.execute(
-            "INSERT INTO item_texts (item_id, content_md_z) VALUES (?, ?)"
-            " ON CONFLICT (item_id) DO UPDATE SET content_md_z = excluded.content_md_z",
-            (item_id, compress(markdown)),
-        )
-        # A contentless-delete table updates all its columns at once.
-        db.execute(
-            "UPDATE items_fts SET title = ?, content = ? WHERE rowid = ?",
-            (title, plain, item_id),
-        )
-    else:
-        # No row is kept without a text.
-        db.execute(
-            "UPDATE item_texts SET content_md_z = NULL WHERE item_id = ?", (item_id,)
-        )
-        db.execute(
-            "DELETE FROM item_texts WHERE item_id = ? AND feed_content_z IS NULL",
-            (item_id,),
-        )
-    # The embed loop embeds the new text.
-    db.execute("DELETE FROM embeddings WHERE item_id = ?", (item_id,))
-    return True
-
-
 def _links_back(key: str, comments_urls: list[str]) -> bool:
     """Whether a discussion of the article is the article itself, as for an Ask
     HN post: its page is no article to extract. A link to a part of the page,
@@ -645,29 +202,6 @@ def _links_back(key: str, comments_urls: list[str]) -> bool:
         except ValueError:
             continue
     return False
-
-
-def _feed_wins(page: str | None, feed: str) -> bool:
-    """Whether the feed text stands in for the page's: the page gave none, too
-    little when the feed carries more, a part of what a long feed text carries
-    whole, or a text that isn't the article."""
-    if page is None:
-        return True
-    page_chars, feed_chars = len(plain_text(page)), len(plain_text(feed))
-    if page_chars < MIN_PAGE_CHARS and feed_chars > page_chars:
-        return True
-    if (
-        feed_chars >= MIN_FULLER_FEED_CHARS
-        and feed_chars >= FULLER_FEED_RATIO * page_chars
-    ):
-        return True
-    return not agrees(page, feed)
-
-
-def _shorter(page: str | None, feed: str) -> bool:
-    """Whether a paywalled page's text is shorter than the feed's: both are
-    parts, and the longer one is shown."""
-    return page is None or len(plain_text(page)) < len(plain_text(feed))
 
 
 class ExtractLoop:
@@ -827,9 +361,9 @@ class ExtractLoop:
             # so the feed's stands in, however short.
             page = replace(page, markdown=None)
         if feed and (
-            _shorter(page.markdown, feed)
+            shorter(page.markdown, feed)
             if page.blocked == "paywall"
-            else _feed_wins(page.markdown, feed)
+            else feed_wins(page.markdown, feed)
         ):
             # The page's language and canonical URL stand for a page that is
             # not the article shown.

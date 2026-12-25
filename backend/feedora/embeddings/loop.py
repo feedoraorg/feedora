@@ -41,7 +41,7 @@ from feedora.embeddings.state import (
     stored_fingerprint,
 )
 from feedora.embeddings.vectors import to_blob
-from feedora.items.extraction import plain_text
+from feedora.items.markdown import plain_text
 from feedora.items.storage import decompress
 from feedora.ranking.scores import score_items
 from feedora.stories.matching import join_story

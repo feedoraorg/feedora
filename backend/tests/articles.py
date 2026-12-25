@@ -8,8 +8,9 @@ from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 
 from feedora.core.db import db_time, transaction
-from feedora.items.extraction import plain_text, text_hash
+from feedora.items.markdown import plain_text
 from feedora.items.storage import Entry, compress, store_entry
+from feedora.items.texts import text_hash
 
 NOW = datetime(2026, 11, 1, 10, 0, tzinfo=UTC)
 # The size of the database the time bounds hold on.

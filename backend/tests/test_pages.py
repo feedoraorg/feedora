@@ -8,8 +8,8 @@ from trafilatura.utils import load_html
 
 from feedora.ai import thread_sites, threads
 from feedora.core.http import Fetcher
-from feedora.items import extraction
-from feedora.items.extraction import declared_date
+from feedora.items import markdown
+from feedora.items.markdown import declared_date
 from feedora.items.storage import Entry, decompress, store_entry
 from feedora.items.urls import url_key
 from feedora.pages import saving
@@ -133,7 +133,7 @@ def test_a_saved_page_is_parsed_once(run, call, monkeypatch):
         return load_html(body)
 
     monkeypatch.setattr(saving, "load_html", counted)
-    monkeypatch.setattr(extraction, "load_html", counted)
+    monkeypatch.setattr(markdown, "load_html", counted)
     site = Site({PAGE_URL: httpx2.Response(200, headers=HTML, content=STORY)})
 
     async def body(db, headers):

@@ -10,8 +10,8 @@ from articles import add_item, add_source, set_state
 
 from feedora.auth.accounts import create_account
 from feedora.core.db import start_database, transaction
-from feedora.items.extraction import Text, write_text
 from feedora.items.retention import remove_old_texts
+from feedora.items.texts import Text, write_text
 from feedora.ranking.model import Columns, row_facts
 
 NOW = datetime(2026, 11, 25, 4, tzinfo=UTC)

@@ -33,7 +33,7 @@ from feedora.embeddings.state import (
     stored_fingerprint,
 )
 from feedora.embeddings.vectors import DTYPE
-from feedora.items.extraction import plain_text
+from feedora.items.markdown import plain_text
 from feedora.items.storage import decompress
 
 # The articles compared: 300 make 44,850 pairs.

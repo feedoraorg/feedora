@@ -43,7 +43,7 @@ from feedora.core.db import db_time
 from feedora.core.jobs import Pass
 from feedora.core.problems import Problem
 from feedora.core.settings import automatic_summaries_per_day
-from feedora.items.extraction import plain_text
+from feedora.items.markdown import plain_text
 from feedora.items.storage import decompress
 from feedora.ranking.scores import STORY_SCORE
 

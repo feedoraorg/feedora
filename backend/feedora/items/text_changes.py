@@ -11,14 +11,9 @@ from feedora.core.db import transaction
 from feedora.core.ids import RowId
 from feedora.core.problems import Problem
 from feedora.embeddings.loop import EMBED_JOB
-from feedora.items.extraction import (
-    Text,
-    feed_text,
-    fetch_page,
-    page_as_browser,
-    write_text,
-)
+from feedora.items.extraction import feed_text, fetch_page, page_as_browser
 from feedora.items.reader import Item, find_item
+from feedora.items.texts import Text, write_text
 
 router = APIRouter()
 

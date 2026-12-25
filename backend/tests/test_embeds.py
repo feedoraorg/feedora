@@ -1,6 +1,6 @@
 import pytest
 
-from feedora.items.extraction import fragment_text, page_text
+from feedora.items.markdown import fragment_text, page_text
 
 BASE = "https://blog.example.com/posts/1"
 PARAGRAPH = (

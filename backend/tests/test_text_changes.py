@@ -6,8 +6,8 @@ import pytest
 from articles import NOW, set_texts
 
 from feedora.core.http import Fetcher
-from feedora.items.extraction import text_hash
 from feedora.items.storage import Entry, compress, decompress, store_entry
+from feedora.items.texts import text_hash
 
 URL = "https://blog.example.com/posts/1"
 HTML = {"Content-Type": "text/html; charset=utf-8"}

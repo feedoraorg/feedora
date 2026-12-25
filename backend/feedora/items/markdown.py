@@ -1,0 +1,258 @@
+"""The readable text of a page or of a feed's own content, as Markdown, with what
+the page declares: its address, date and description."""
+
+import re
+from collections.abc import Iterator
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from urllib.parse import urljoin, urlsplit
+
+import trafilatura
+from lxml.html import HtmlElement
+from trafilatura.metadata import METANAME_DESCRIPTION
+from trafilatura.settings import use_config
+from trafilatura.utils import load_html
+
+from feedora.items.access import Blocked, declared_paywall
+from feedora.items.embeds import MAX_PAGE_ELEMENTS, prepare
+from feedora.items.fences import code_fences
+from feedora.items.pictures import page_picture
+from feedora.items.storage import primary_subtag
+from feedora.items.urls import url_key
+
+# Without <article>, trafilatura drops images in <figure> or <div> and leading
+# headings; the opening <p> keeps text that comes before the first block.
+FRAGMENT_WRAPPER = "<html><body><article><p>{}</article></body></html>"
+
+
+def _config(fragment: bool):
+    config = use_config()
+    # trafilatura's timeout uses signals, which work on the main thread only.
+    config.set("DEFAULT", "EXTRACTION_TIMEOUT", "0")
+    if fragment:
+        # A feed fragment is the whole text, however short.
+        for key in (
+            "MIN_EXTRACTED_SIZE",
+            "MIN_OUTPUT_SIZE",
+            "MIN_EXTRACTED_COMM_SIZE",
+            "MIN_OUTPUT_COMM_SIZE",
+        ):
+            config.set("DEFAULT", key, "1")
+    return config
+
+
+_PAGE_CONFIG = _config(fragment=False)
+_FRAGMENT_CONFIG = _config(fragment=True)
+
+
+def _markdown(tree: HtmlElement, url: str, fragment: bool) -> str | None:
+    embeds = prepare(tree, url)
+    text = trafilatura.extract(
+        tree,
+        url=url,
+        output_format="markdown",
+        include_images=True,
+        include_tables=True,
+        include_links=True,
+        include_comments=False,
+        favor_recall=fragment,
+        config=_FRAGMENT_CONFIG if fragment else _PAGE_CONFIG,
+    )
+    return embeds.restore(code_fences(text)).strip() or None if text else None
+
+
+@dataclass(frozen=True)
+class Page:
+    """What a fetched page gave."""
+
+    markdown: str | None
+    # The page's declared language, as a primary subtag.
+    lang: str | None = None
+    # The page's declared canonical URL, when it may stand for it.
+    canonical: str | None = None
+    # Whether the page could not be had for a reason that may not last.
+    again: bool = False
+    # The page's declared description, which its text should share words with.
+    description: str | None = None
+    # Why the page gave no text, or only a part.
+    blocked: Blocked | None = None
+    # When the page says it was published.
+    published_at: datetime | None = None
+    # The page's preview picture (`og:image`), for the list's rows.
+    picture: str | None = None
+
+
+def page_text(body: bytes, url: str) -> Page:
+    """The main text of an article page at `url`, after its redirects, its
+    `<html lang>` and its canonical URL."""
+    tree = load_html(body)
+    if tree is None:
+        return Page(None)
+    return tree_text(tree, url)
+
+
+def tree_text(tree: HtmlElement, url: str) -> Page:
+    """`page_text` of a page already parsed. Extraction changes the tree, so
+    nothing reads it afterwards."""
+    # Read first: extraction changes the tree.
+    lang = primary_subtag(tree.get("lang"))
+    canonical = canonical_url(tree, url)
+    if sum(1 for _ in tree.iter()) > MAX_PAGE_ELEMENTS:
+        return Page(None, lang, canonical)
+    blocked: Blocked | None = "paywall" if declared_paywall(tree) else None
+    description = declared_description(tree)
+    published_at = declared_date(tree)
+    picture = page_picture(tree, url)
+    return Page(
+        _markdown(tree, url, fragment=False),
+        lang,
+        canonical,
+        description=description,
+        blocked=blocked,
+        published_at=published_at,
+        picture=picture,
+    )
+
+
+# The <meta> names and properties that declare when an article was published,
+# lowercase. Only a declared date counts: a date guessed from the page's text,
+# such as a copyright year or another article's date, would misplace the page.
+DATE_META = frozenset(
+    {
+        "article:published_time",
+        "og:article:published_time",
+        "datepublished",
+        "date",
+        "pubdate",
+        "publish-date",
+        "dc.date",
+        "dc.date.issued",
+        "dcterms.created",
+        "dcterms.issued",
+        "parsely-pub-date",
+        "sailthru.date",
+    }
+)
+_JSON_LD_DATE = re.compile(r'"datePublished"\s*:\s*"([^"]+)"')
+
+
+def declared_date(tree: HtmlElement) -> datetime | None:
+    """The publication date the page declares: a <meta> of DATE_META, an
+    element with `itemprop="datePublished"`, or JSON-LD's `datePublished`; the
+    first that is a valid date."""
+    for value in _declared_dates(tree):
+        if moment := _date(value):
+            return moment
+    return None
+
+
+def _declared_dates(tree: HtmlElement) -> Iterator[str]:
+    for element in tree.iter("meta"):
+        name = element.get("property") or element.get("name") or ""
+        if name.strip().lower() in DATE_META:
+            yield element.get("content") or ""
+    for element in tree.xpath("//*[@itemprop='datePublished']"):
+        yield element.get("content") or element.get("datetime") or ""
+    for script in tree.iter("script"):
+        if (script.get("type") or "").strip().lower() == "application/ld+json":
+            yield from _JSON_LD_DATE.findall(script.text or "")
+
+
+def _date(value: str | None) -> datetime | None:
+    """An ISO 8601 date or time, in UTC; a day such as 2026-10-30 or a time
+    without offset as UTC. None for one that UTC can't hold, at either end of
+    the calendar."""
+    try:
+        moment = datetime.fromisoformat(value.strip()) if value else None
+        if moment and moment.tzinfo is None:
+            moment = moment.replace(tzinfo=UTC)
+        return moment.astimezone(UTC) if moment else None
+    except (ValueError, OverflowError):
+        return None
+
+
+def declared_description(tree: HtmlElement) -> str | None:
+    """The page's description: the first `<meta>` among `og:description` and
+    the names trafilatura's metadata reads it from. Read here rather than with
+    trafilatura's whole metadata, which copies the tree twice for its author
+    and date."""
+    for element in tree.iter("meta"):
+        name = (element.get("property") or element.get("name") or "").strip()
+        if name.lower() in _DESCRIPTION_META and (element.get("content") or "").strip():
+            return element.get("content").strip()
+    return None
+
+
+_DESCRIPTION_META = METANAME_DESCRIPTION | {"og:description"}
+
+
+def canonical_url(tree: HtmlElement, url: str) -> str | None:
+    """The first `<link rel="canonical">` of the page at `url`, resolved.
+
+    It counts only on the page's own host, `www.` aside, so that a page can't
+    take the place of another site's article, nor of another user's on a shared
+    host such as `user.medium.com`. It never counts when it is the site's root:
+    some sites declare their home page as the canonical URL of every post.
+    """
+    for link in tree.iter("link"):
+        if "canonical" not in (link.get("rel") or "").lower().split():
+            continue
+        canonical = urljoin(url, (link.get("href") or "").strip())
+        try:
+            parts = urlsplit(url_key(canonical))
+            page_host = urlsplit(url_key(url)).netloc
+        except ValueError:
+            return None
+        if not parts.path and not parts.query:
+            return None
+        return canonical if parts.netloc == page_host else None
+    return None
+
+
+def fragment_text(html: str, url: str) -> str | None:
+    """A feed's content as Markdown; `url` resolves its relative links."""
+    tree = load_html(FRAGMENT_WRAPPER.format(html))
+    if tree is None:
+        return None
+    return _markdown(tree, url, fragment=True) or _images(html, url)
+
+
+def _images(html: str, url: str) -> str | None:
+    """The images of a feed content that has no text, which trafilatura drops,
+    such as a comic: each as a Markdown image, its `title` (a comic's caption)
+    under it when it differs from its `alt`."""
+    tree = load_html(FRAGMENT_WRAPPER.format(html))
+    if tree is None:
+        return None
+    # Kept sizes and video links, as for any text.
+    prepare(tree, url)
+    parts = []
+    for image in tree.iter("img"):
+        src = (image.get("src") or "").strip()
+        if not src:
+            continue
+        alt = " ".join((image.get("alt") or "").split())
+        title = " ".join((image.get("title") or "").split())
+        target = urljoin(url, src)
+        if re.search(r"[\s()<>]", target):
+            target = f"<{target.replace('<', '%3C').replace('>', '%3E')}>"
+        parts.append(f"![{_escaped(alt)}]({target})")
+        if title and title != alt:
+            parts.append(_escaped(title))
+    return "\n\n".join(parts) or None
+
+
+def _escaped(text: str) -> str:
+    """Text with Markdown's marks escaped, for an image's alt or caption."""
+    return re.sub(r"([\\`*_\[\]<>#|])", r"\\\1", text)
+
+
+# The target of a Markdown link or image, which is no text of the article:
+# `](url)` or `](<url>)`, the form trafilatura writes for URLs with parentheses.
+_LINK_TARGET = re.compile(r"(?<!\\)\]\((?:<[^>]*>|[^)\s]*)\)")
+
+
+def plain_text(markdown: str) -> str:
+    """The text that search indexes: the Markdown without link and image targets.
+    The search tokenizer already ignores Markdown's marks."""
+    return _LINK_TARGET.sub("] ", markdown)

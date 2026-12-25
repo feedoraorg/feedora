@@ -1,7 +1,7 @@
 import pytest
 
-from feedora.items.extraction import fragment_text, page_text
 from feedora.items.fences import code_fences
+from feedora.items.markdown import fragment_text, page_text
 
 URL = "https://primers.example.com/agents/"
 WORDS = (

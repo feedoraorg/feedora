@@ -6,9 +6,9 @@ from articles import add_item, add_source, set_state, set_texts, texts
 
 from feedora.auth.accounts import create_account
 from feedora.core.db import start_database, transaction
-from feedora.items.extraction import Text, write_text
 from feedora.items.retention import remove_old_texts, text_removal
 from feedora.items.storage import Entry, store_entry
+from feedora.items.texts import Text, write_text
 
 NOW = datetime(2026, 11, 12, 4, tzinfo=UTC)
 OLD = NOW - timedelta(days=366)

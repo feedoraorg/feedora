@@ -18,8 +18,8 @@ from feedora.browser.webdriver import Availability, Browser, BrowserError
 from feedora.core import http
 from feedora.core.db import transaction
 from feedora.core.http import Fetcher
-from feedora.items.extraction import Text, write_text
 from feedora.items.storage import decompress
+from feedora.items.texts import Text, write_text
 
 POST_URL = "https://www.reddit.com/r/selfhosted/comments/1y0g6t5/a_faster_sqlite/"
 JSON_URL = "https://www.reddit.com/comments/1y0g6t5/.json?limit=500&raw_json=1"

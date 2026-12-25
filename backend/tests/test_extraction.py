@@ -14,10 +14,12 @@ from feedora.core.db import db_time, start_database
 from feedora.core.http import Fetcher
 from feedora.core.jobs import Pass
 from feedora.filters.hidden import restore_items
-from feedora.items import extraction
-from feedora.items.extraction import ExtractLoop, plain_text, without_title
+from feedora.items import extraction, markdown, texts
+from feedora.items.extraction import ExtractLoop
+from feedora.items.markdown import plain_text
 from feedora.items.media import Media
 from feedora.items.storage import Entry, decompress, store_entry
+from feedora.items.texts import without_title
 from feedora.sources import youtube_transcripts
 
 HTML = {"Content-Type": "text/html; charset=utf-8"}
@@ -1039,7 +1041,7 @@ def test_a_back_link_counts_whatever_its_spelling(world):
 
 
 def test_a_page_with_a_huge_tree_is_not_extracted(world, monkeypatch):
-    monkeypatch.setattr(extraction, "MAX_PAGE_ELEMENTS", 50)
+    monkeypatch.setattr(markdown, "MAX_PAGE_ELEMENTS", 50)
     item_id = add_item(
         world.db, add_source(world.db), content=f"<p>{PARAGRAPH}</p>", lang="fr"
     )
@@ -1743,8 +1745,8 @@ def test_a_text_the_reader_chose_is_not_replaced_by_another_try(world):
     run_at(world, site, clock)
 
     # As Use feed text and Re-fetch article write it.
-    chosen = extraction.Text("feed", "The reader's choice")
-    extraction.write_text(world.db, item_id, "A post", chosen, pending_only=False)
+    chosen = texts.Text("feed", "The reader's choice")
+    texts.write_text(world.db, item_id, "A post", chosen, pending_only=False)
     clock.now = NOW + timedelta(hours=1)
     run_at(world, site, clock)
 
