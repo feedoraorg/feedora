@@ -26,8 +26,8 @@ import asyncio
 import json
 import math
 import re
-from collections.abc import AsyncGenerator, Mapping, Sequence
-from contextlib import aclosing
+from collections.abc import AsyncGenerator, Generator, Mapping, Sequence
+from contextlib import aclosing, asynccontextmanager, contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
@@ -250,11 +250,9 @@ class Client:
         if (query := MODEL_QUERIES.get(host)) is not None:
             # The comma kept as is, as OpenRouter documents it.
             url = f"{url}?{urlencode(query, safe=',')}"
-        headers = {"Accept": "application/json"}
+        headers = _headers("application/json", key)
         if host == ANTHROPIC_HOST:
             headers["anthropic-version"] = ANTHROPIC_VERSION
-        if key:
-            headers["Authorization"] = f"Bearer {key}"
         if (check := KEY_CHECKS.get(host)) is not None:
             await self._get(f"{base_url}{check}", headers)
         for _ in range(MAX_MODEL_PAGES):
@@ -294,50 +292,26 @@ class Client:
         `usage` holds what was used when the generator ends, also when the
         consumer stops early (close it with `contextlib.aclosing`), which
         cancels the request."""
-        limits = self.limits
-        _check_pause(limits, target)
         body = {
-            "model": target.model,
             "messages": list(messages),
             "stream": True,
             "stream_options": {"include_usage": True},
-            **(target.extra_json or {}),
         }
-        headers = {"Accept": "text/event-stream"}
-        if target.key:
-            headers["Authorization"] = f"Bearer {target.key}"
-        request = self._client.build_request(
-            "POST",
-            f"{target.base_url}/chat/completions",
-            json=body,
-            headers=headers,
-            timeout=httpx2.Timeout(None, connect=CONNECT_TIMEOUT),
-        )
         try:
-            async with limits.slot(target.provider_id, priority):
-                # Queued calls don't go out once the provider asked for a pause.
-                _check_pause(limits, target)
-                deadline = asyncio.get_running_loop().time() + FIRST_TOKEN_TIMEOUT
-                async with asyncio.timeout_at(deadline):
-                    response = await self._client.send(request, stream=True)
-                try:
-                    async with asyncio.timeout_at(deadline):
-                        await _check_completion(response, target, limits)
-                    usage.accepted = True
-                    async with aclosing(_deltas(response, usage, deadline)) as deltas:
-                        async for delta in deltas:
-                            yield delta
-                finally:
-                    await response.aclose()
-            limits.succeeded(target.provider_id, paused_model(target))
-        except httpx2.DecodingError:
-            raise _bad_response("Its answer can't be decoded.") from None
-        except TimeoutError:
-            raise _unreachable("It didn't answer in time.") from None
-        except httpx2.HTTPError as error:
-            raise _unreachable(
-                f"It can't be reached ({type(error).__name__})."
-            ) from None
+            async with (
+                self._post(
+                    target,
+                    "/chat/completions",
+                    body,
+                    accept="text/event-stream",
+                    timeout=FIRST_TOKEN_TIMEOUT,
+                    priority=priority,
+                    usage=usage,
+                ) as (response, deadline),
+                aclosing(_deltas(response, usage, deadline)) as deltas,
+            ):
+                async for delta in deltas:
+                    yield delta
         finally:
             # Not when the stream's first chunk was an error (`_deltas`).
             if usage.accepted:
@@ -382,52 +356,65 @@ class Client:
         usage: Usage,
         priority: Priority,
     ) -> bytes:
-        limits = self.limits
-        _check_pause(limits, target)
-        body = {
-            "model": target.model,
-            "input": text,
-            "voice": voice,
-            "response_format": audio_format,
-            **(target.extra_json or {}),
-        }
-        headers = {"Accept": "audio/pcm" if audio_format == "pcm" else "audio/mpeg"}
-        if target.key:
-            headers["Authorization"] = f"Bearer {target.key}"
-        request = self._client.build_request(
-            "POST",
-            f"{target.base_url}/audio/speech",
-            json=body,
-            headers=headers,
-            timeout=httpx2.Timeout(None, connect=CONNECT_TIMEOUT),
-        )
+        body = {"input": text, "voice": voice, "response_format": audio_format}
         try:
-            async with limits.slot(target.provider_id, priority):
-                _check_pause(limits, target)
-                async with asyncio.timeout(SPEECH_TIMEOUT):
-                    response = await self._client.send(request, stream=True)
-                    try:
-                        await _check_completion(response, target, limits)
-                        usage.accepted = True
-                        audio = await _audio(response, audio_format)
-                    finally:
-                        await response.aclose()
-            limits.succeeded(target.provider_id, paused_model(target))
-            return audio
-        except httpx2.DecodingError:
-            raise _bad_response("Its answer can't be decoded.") from None
-        except TimeoutError:
-            raise _unreachable("It didn't answer in time.") from None
-        except httpx2.HTTPError as error:
-            raise _unreachable(
-                f"It can't be reached ({type(error).__name__})."
-            ) from None
+            async with self._post(
+                target,
+                "/audio/speech",
+                body,
+                accept="audio/pcm" if audio_format == "pcm" else "audio/mpeg",
+                timeout=SPEECH_TIMEOUT,
+                priority=priority,
+                usage=usage,
+            ) as (response, deadline):
+                async with asyncio.timeout_at(deadline):
+                    return await _audio(response, audio_format)
         finally:
             if usage.accepted:
                 usage.model = target.model
                 usage.tokens_in = len(text)
                 if target.price_in is not None:
                     usage.cost = len(text) * target.price_in / PER_MILLION
+
+    @asynccontextmanager
+    async def _post(
+        self,
+        target: Target,
+        path: str,
+        body: Mapping[str, Any],
+        *,
+        accept: str,
+        timeout: float,
+        priority: Priority,
+        usage: Usage,
+    ) -> AsyncGenerator[tuple[httpx2.Response, float]]:
+        """The provider's answer to a call, once it has accepted it, and the
+        loop time by which it must have come. The call waits for its turn
+        first; the setting's extra JSON goes over the task's own `body`."""
+        limits = self.limits
+        _check_pause(limits, target)
+        request = self._client.build_request(
+            "POST",
+            f"{target.base_url}{path}",
+            json={"model": target.model, **body, **(target.extra_json or {})},
+            headers=_headers(accept, target.key),
+            timeout=httpx2.Timeout(None, connect=CONNECT_TIMEOUT),
+        )
+        with _provider_errors():
+            async with limits.slot(target.provider_id, priority):
+                # Queued calls don't go out once the provider asked for a pause.
+                _check_pause(limits, target)
+                deadline = asyncio.get_running_loop().time() + timeout
+                async with asyncio.timeout_at(deadline):
+                    response = await self._client.send(request, stream=True)
+                try:
+                    async with asyncio.timeout_at(deadline):
+                        await _check_completion(response, target, limits)
+                    usage.accepted = True
+                    yield response, deadline
+                finally:
+                    await response.aclose()
+            limits.succeeded(target.provider_id, paused_model(target))
 
     async def _get_json(self, url: str, headers: Mapping[str, str]) -> Any:
         body = await self._get(url, headers)
@@ -437,25 +424,37 @@ class Client:
             raise _bad_response("Its model list isn't JSON.") from None
 
     async def _get(self, url: str, headers: Mapping[str, str]) -> bytes:
-        try:
-            async with self._client.stream("GET", url, headers=headers) as response:
-                _check_status(response)
-                chunks, size = [], 0
-                async for chunk in response.aiter_bytes():
-                    size += len(chunk)
-                    if size > MAX_MODELS_BYTES:
-                        raise _bad_response("Its answer is too large.")
-                    chunks.append(chunk)
-                return b"".join(chunks)
-        except httpx2.DecodingError:
-            raise _bad_response("Its answer can't be decoded.") from None
-        except httpx2.TimeoutException:
-            raise _unreachable("It didn't answer in time.") from None
-        except httpx2.HTTPError as error:
-            # Its type only: a message may quote the request.
-            raise _unreachable(
-                f"It can't be reached ({type(error).__name__})."
-            ) from None
+        with _provider_errors():
+            try:
+                async with self._client.stream("GET", url, headers=headers) as response:
+                    _check_status(response)
+                    return await _read_capped(
+                        response, MAX_MODELS_BYTES, "Its answer is too large."
+                    )
+            except httpx2.TimeoutException:
+                raise TimeoutError from None
+
+
+def _headers(accept: str, key: str | None) -> dict[str, str]:
+    headers = {"Accept": accept}
+    if key:
+        headers["Authorization"] = f"Bearer {key}"
+    return headers
+
+
+@contextmanager
+def _provider_errors() -> Generator[None]:
+    """Raises what goes wrong on the way to the provider and back as a
+    `ProviderError`."""
+    try:
+        yield
+    except httpx2.DecodingError:
+        raise _bad_response("Its answer can't be decoded.") from None
+    except TimeoutError:
+        raise _unreachable("It didn't answer in time.") from None
+    except httpx2.HTTPError as error:
+        # Its type only: a message may quote the request.
+        raise _unreachable(f"It can't be reached ({type(error).__name__}).") from None
 
 
 def paused_model(target: Target) -> str | None:
@@ -653,15 +652,9 @@ async def _audio(response: httpx2.Response, asked: str) -> bytes:
     media_type = media_type.strip().lower()
     if media_type == "application/json" or media_type.startswith("text/"):
         raise _bad_response("It didn't answer with audio: check the model.")
-    chunks, size = [], 0
-    async for chunk in response.aiter_bytes():
-        size += len(chunk)
-        if size > MAX_SPEECH_BYTES:
-            raise _bad_response("Its audio is too large.")
-        chunks.append(chunk)
-    if not size:
+    audio = await _read_capped(response, MAX_SPEECH_BYTES, "Its audio is too large.")
+    if not audio:
         raise _bad_response("Its audio is empty.")
-    audio = b"".join(chunks)
     if media_type in PCM_TYPES or (asked == "pcm" and media_type not in AUDIO_FILES):
         return from_pcm(audio, _rate(params))
     return audio
@@ -774,11 +767,17 @@ def _estimated(text: str) -> int:
     return math.ceil(len(text.encode()) / USAGE_BYTES_PER_TOKEN)
 
 
-async def _read_capped(response: httpx2.Response, cap: int) -> bytes:
+async def _read_capped(
+    response: httpx2.Response, cap: int, too_large: str | None = None
+) -> bytes:
+    """The body up to `cap` bytes; a longer one is cut, or an error when
+    `too_large` says how."""
     chunks, size = [], 0
     async for chunk in response.aiter_bytes():
         size += len(chunk)
         if size > cap:
+            if too_large:
+                raise _bad_response(too_large)
             break
         chunks.append(chunk)
     return b"".join(chunks)
