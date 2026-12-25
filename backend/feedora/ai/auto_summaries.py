@@ -28,13 +28,12 @@ output language: Feedora has a single user until multi-user lands.
 import logging
 import sqlite3
 from collections import Counter
-from contextlib import aclosing
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 from starlette.datastructures import State
 
-from feedora.ai.calls import call
+from feedora.ai.calls import whole_answer
 from feedora.ai.client import ProviderError, Usage
 from feedora.ai.language import output_language
 from feedora.ai.limits import Priority
@@ -210,23 +209,19 @@ class AutoSummaryLoop:
     async def _summarize(self, user_id: int, item_id: int) -> None:
         db, state = self._db, self._state
         target, _, written = article_prompt(db, state.secrets, user_id, item_id)
-        usage, parts = Usage(), []
-        async with aclosing(
-            call(
-                state.ai_client,
-                db,
-                SUMMARY,
-                target,
-                [{"role": "user", "content": written.prompt.text}],
-                usage=usage,
-                item_id=item_id,
-                priority=Priority.BACKGROUND,
-                automatic=True,
-            )
-        ) as deltas:
-            async for delta in deltas:
-                parts.append(delta)
-        text = answer_text("".join(parts))
+        usage = Usage()
+        answer = await whole_answer(
+            state.ai_client,
+            db,
+            SUMMARY,
+            target,
+            [{"role": "user", "content": written.prompt.text}],
+            usage=usage,
+            item_id=item_id,
+            priority=Priority.BACKGROUND,
+            automatic=True,
+        )
+        text = answer_text(answer)
         if not text:
             raise ProviderError("ai_bad_response", "The model wrote nothing.")
         store_summary(db, usage, written, text)

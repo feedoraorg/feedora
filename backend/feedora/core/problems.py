@@ -46,6 +46,23 @@ class Problem(Exception):
         return {"code": self.code, "detail": self.detail, **said}
 
 
+def internal_error() -> Problem:
+    """What went wrong is in the log."""
+    return Problem(500, "internal_error", "The server failed to handle this request.")
+
+
+# The problem that a call in the background ended with, as a route says it later.
+class CallError(BaseModel):
+    code: str
+    detail: str
+    # The provider's own words about it, if any.
+    said: str | None = None
+
+    @classmethod
+    def of(cls, problem: Problem) -> "CallError":
+        return cls(code=problem.code, detail=problem.detail, said=problem.said)
+
+
 class ProblemDetails(BaseModel):
     title: str
     status: int
@@ -103,8 +120,8 @@ def _handle(exc: Exception, error_headers: Mapping[str, str]) -> Response:
         said = detail
     else:
         # Starlette still raises it after this answer, so it is logged.
-        status, code, headers = 500, "internal_error", error_headers
-        detail = "The server failed to handle this request."
+        problem, headers = internal_error(), error_headers
+        status, code, detail = problem.status, problem.code, problem.detail
     body = ProblemDetails(
         title=_title(status),
         status=status,

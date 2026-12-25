@@ -27,7 +27,7 @@ from feedora.auth.sessions import SignedIn
 from feedora.browser.webdriver import Availability
 from feedora.core.db import db_time, transaction
 from feedora.core.http import MASK, mask_url
-from feedora.core.problems import Problem
+from feedora.core.problems import CallError, Problem, internal_error
 from feedora.items.storage import one_line
 from feedora.items.urls import url_key
 from feedora.sources.analysis import (
@@ -49,7 +49,6 @@ from feedora.sources.web import (
     replace_rules,
     store_web_source,
 )
-from feedora.topics.suggestion_routes import CallError
 
 log = logging.getLogger(__name__)
 
@@ -361,7 +360,6 @@ def interrupt(db: sqlite3.Connection) -> None:
     error = CallError(
         code="feed_discovery_interrupted",
         detail="The analysis was interrupted.",
-        said=None,
     )
     db.execute(
         "UPDATE feed_proposals SET status = 'failed', error_json = ?"
@@ -401,9 +399,7 @@ async def _run(
         raise
     except Exception:
         log.exception("Feed discovery failed")
-        error = Problem(
-            500, "internal_error", "The server failed to handle this request."
-        )
+        error = internal_error()
     else:
         status = "confirm" if isinstance(found, Confirm) else "ready"
         result = found.model_dump_json()
@@ -411,9 +407,6 @@ async def _run(
         # Unless dismissed, with another already under way.
         if _running.get(user_id) is run:
             del _running[user_id]
-        failed = None
-        if error is not None:
-            failed = CallError(code=error.code, detail=error.detail, said=error.said)
         # A proposal dismissed or replaced meanwhile is gone: nothing is kept.
         # At shutdown the database may be closed already.
         with contextlib.suppress(sqlite3.ProgrammingError):
@@ -423,7 +416,7 @@ async def _run(
                 (
                     status,
                     result,
-                    None if failed is None else failed.model_dump_json(),
+                    None if error is None else CallError.of(error).model_dump_json(),
                     proposal_id,
                     user_id,
                 ),

@@ -16,7 +16,6 @@ import json
 import logging
 import sqlite3
 from collections.abc import Sequence
-from contextlib import aclosing
 from datetime import UTC, datetime
 
 import numpy as np
@@ -24,8 +23,8 @@ from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel
 from starlette.datastructures import State
 
-from feedora.ai.calls import call
-from feedora.ai.client import Client, Target, Usage
+from feedora.ai.calls import whole_answer
+from feedora.ai.client import Usage
 from feedora.ai.language import output_language
 from feedora.ai.limits import Priority
 from feedora.ai.models import read_target
@@ -33,7 +32,7 @@ from feedora.ai.tasks import TOPIC_SUGGESTIONS, Headline, TopicText
 from feedora.auth.sessions import SignedIn
 from feedora.core.db import db_time, transaction
 from feedora.core.ids import RowId
-from feedora.core.problems import Problem
+from feedora.core.problems import CallError, Problem, internal_error
 from feedora.core.threads import on_embedding_thread
 from feedora.embeddings.state import Embeddings
 from feedora.embeddings.vectors import Vectors, centered_cosines
@@ -112,13 +111,6 @@ class LastCall(BaseModel):
     at: datetime
 
 
-class CallError(BaseModel):
-    code: str
-    detail: str
-    # The provider's own words about it, if any.
-    said: str | None = None
-
-
 class SuggestCall(BaseModel):
     # A call of the user's is under way, from the dialog or automatic.
     running: bool
@@ -165,9 +157,7 @@ def _call_state(user_id: int) -> SuggestCall:
     return SuggestCall(
         running=False,
         found=None if last is None else last.found,
-        error=None
-        if error is None
-        else CallError(code=error.code, detail=error.detail, said=error.said),
+        error=None if error is None else CallError.of(error),
     )
 
 
@@ -196,9 +186,7 @@ async def _run(state: State, user_id: int, started: _Call) -> None:
         started.error = problem
     except Exception:
         log.exception("Topic suggestions failed")
-        started.error = Problem(
-            500, "internal_error", "The server failed to handle this request."
-        )
+        started.error = internal_error()
     else:
         started.found = len(found)
     finally:
@@ -280,8 +268,15 @@ async def _suggest(
         taken=taken,
         **setting.prompt_options(output_language(db, user_id)),
     )
-    output = await _answer(
-        state.ai_client, db, target, prompt.text, automatic, priority
+    output = await whole_answer(
+        state.ai_client,
+        db,
+        TOPIC_SUGGESTIONS,
+        target,
+        [{"role": "user", "content": prompt.text}],
+        usage=Usage(),
+        priority=priority,
+        automatic=automatic,
     )
     entries = TOPIC_SUGGESTIONS.parse(output)
     new = kept(entries, prompt.headlines, _taken(db, user_id))
@@ -300,32 +295,6 @@ async def _suggest(
 def _taken(db: sqlite3.Connection, user_id: int) -> list[str]:
     names = [topic.name for topic in _topics(db, user_id)]
     return [*names, *suggested_names(db, user_id)]
-
-
-async def _answer(
-    client: Client,
-    db: sqlite3.Connection,
-    target: Target,
-    text: str,
-    automatic: bool,
-    priority: Priority,
-) -> str:
-    parts = []
-    async with aclosing(
-        call(
-            client,
-            db,
-            TOPIC_SUGGESTIONS,
-            target,
-            [{"role": "user", "content": text}],
-            usage=Usage(),
-            priority=priority,
-            automatic=automatic,
-        )
-    ) as deltas:
-        async for delta in deltas:
-            parts.append(delta)
-    return "".join(parts)
 
 
 def _topics(db: sqlite3.Connection, user_id: int) -> list[TopicText]:

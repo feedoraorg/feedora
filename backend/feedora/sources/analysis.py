@@ -13,7 +13,6 @@ import json
 import math
 import sqlite3
 from collections.abc import Callable, Mapping, Sequence
-from contextlib import aclosing
 from dataclasses import fields, replace
 from datetime import UTC, datetime
 from typing import Literal
@@ -24,7 +23,7 @@ from starlette.datastructures import State
 from trafilatura.utils import load_html
 
 from feedora import prompts
-from feedora.ai.calls import call
+from feedora.ai.calls import whole_answer
 from feedora.ai.client import Target, Usage
 from feedora.ai.models import ModelSetting, read_target
 from feedora.ai.summaries import Confirm, asks, sized
@@ -418,20 +417,9 @@ async def _answer(
 ) -> str:
     usage = Usage()
     used.append(usage)
-    parts = []
-    async with aclosing(
-        call(
-            state.ai_client,
-            state.db.writer,
-            FEED_DISCOVERY,
-            target,
-            messages,
-            usage=usage,
-        )
-    ) as deltas:
-        async for delta in deltas:
-            parts.append(delta)
-    return "".join(parts)
+    return await whole_answer(
+        state.ai_client, state.db.writer, FEED_DISCOVERY, target, messages, usage=usage
+    )
 
 
 async def _proposed(

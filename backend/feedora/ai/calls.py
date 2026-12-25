@@ -49,15 +49,36 @@ async def call(
             async for delta in stream:
                 yield delta
     finally:
-        if usage.accepted:
-            try:
-                _record(db, task.name, target, item_id, usage, automatic)
-            except sqlite3.Error as error:
-                # The answer was delivered, or its stop or error must go on.
-                log.error(
-                    "AI usage not recorded",
-                    extra={"fields": {"task": task.name, "error": error}},
-                )
+        _record(db, task.name, target, usage, item_id, automatic)
+
+
+async def whole_answer(
+    client: Client,
+    db: sqlite3.Connection,
+    task: LlmTask,
+    target: Target,
+    messages: Sequence[Mapping[str, str]],
+    *,
+    usage: Usage,
+    item_id: int | None = None,
+    priority: Priority = Priority.USER,
+    automatic: bool = False,
+) -> str:
+    """The answer of a `call` that no one watches being written."""
+    async with aclosing(
+        call(
+            client,
+            db,
+            task,
+            target,
+            messages,
+            usage=usage,
+            item_id=item_id,
+            priority=priority,
+            automatic=automatic,
+        )
+    ) as deltas:
+        return "".join([delta async for delta in deltas])
 
 
 SENT_AGAIN = frozenset({"ai_rate_limited", "ai_incomplete"})
@@ -160,14 +181,7 @@ async def speak(
     try:
         return await client.speech(target, text, voice, usage=usage, priority=priority)
     finally:
-        if usage.accepted:
-            try:
-                _record(db, SPEECH_TASK, target, None, usage, False)
-            except sqlite3.Error as error:
-                log.error(
-                    "AI usage not recorded",
-                    extra={"fields": {"task": SPEECH_TASK, "error": error}},
-                )
+        _record(db, SPEECH_TASK, target, usage)
 
 
 def mark_ai_action(state: State, user_id: int, item_id: int) -> None:
@@ -191,24 +205,34 @@ def _record(
     db: sqlite3.Connection,
     task: str,
     target: Target,
-    item_id: int | None,
     usage: Usage,
-    automatic: bool,
+    item_id: int | None = None,
+    automatic: bool = False,
 ) -> None:
-    with transaction(db):
-        db.execute(
-            "INSERT INTO llm_usage (task, provider_id, model, item_id, tokens_in,"
-            " tokens_out, cost, created_at, automatic)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                task,
-                target.provider_id,
-                usage.model,
-                item_id,
-                usage.tokens_in,
-                usage.tokens_out,
-                usage.cost,
-                db_time(datetime.now(UTC)),
-                automatic,
-            ),
+    """The usage row of a call the provider accepted."""
+    if not usage.accepted:
+        return
+    try:
+        with transaction(db):
+            db.execute(
+                "INSERT INTO llm_usage (task, provider_id, model, item_id, tokens_in,"
+                " tokens_out, cost, created_at, automatic)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    task,
+                    target.provider_id,
+                    usage.model,
+                    item_id,
+                    usage.tokens_in,
+                    usage.tokens_out,
+                    usage.cost,
+                    db_time(datetime.now(UTC)),
+                    automatic,
+                ),
+            )
+    except sqlite3.Error as error:
+        # The answer was delivered, or its stop or error must go on.
+        log.error(
+            "AI usage not recorded",
+            extra={"fields": {"task": task, "error": error}},
         )

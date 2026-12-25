@@ -272,40 +272,14 @@ def _read(db: sqlite3.Connection, kind: ModelKind) -> ModelSetting:
     row = db.execute(
         f"SELECT {', '.join(Columns)} FROM ai_models WHERE kind = ?", (kind,)
     ).fetchone()
-    if row is None:
-        return ModelSetting(
-            provider_id=None,
-            model=None,
-            max_input_tokens=DEFAULT_MAX_INPUT_TOKENS,
-            price_in=None,
-            price_out=None,
-            extra_instructions="",
-            extra_json=None,
-            voice=None,
-            routing="balanced",
-        )
-    (
-        provider_id,
-        model,
-        limit,
-        price_in,
-        price_out,
-        instructions,
-        extra_json,
-        voice,
-        routing,
-    ) = row
-    return ModelSetting(
-        provider_id=provider_id,
-        model=model,
-        max_input_tokens=limit or DEFAULT_MAX_INPUT_TOKENS,
-        price_in=price_in,
-        price_out=price_out,
-        extra_instructions=instructions or "",
-        extra_json=None if extra_json is None else json.loads(extra_json),
-        voice=voice,
-        routing=routing or "balanced",
-    )
+    # One never set reads as one with nothing in it.
+    values: dict[str, Any] = {}
+    values.update(zip(Columns, row or [None] * len(Columns), strict=True))
+    values["max_input_tokens"] = values["max_input_tokens"] or DEFAULT_MAX_INPUT_TOKENS
+    values["extra_instructions"] = values["extra_instructions"] or ""
+    values["extra_json"] = json.loads(values["extra_json"] or "null")
+    values["routing"] = values["routing"] or "balanced"
+    return ModelSetting(**values)
 
 
 def _routes(base_url: str) -> bool:
