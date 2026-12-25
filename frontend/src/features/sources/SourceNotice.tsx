@@ -8,7 +8,7 @@ import { formatDay } from "../../lib/time";
 import { Button } from "../../ui/Button";
 import { AlertIcon, BanIcon } from "../../ui/icons/icons";
 import { showToast } from "../../ui/toasts";
-import { isNetworkError } from "../status/status";
+import { toastFailure } from "../status/toastFailure";
 import { useStatus } from "../status/useStatus";
 import type { DetailsMode } from "./openDetails";
 import styles from "./SourceNotice.module.css";
@@ -42,12 +42,9 @@ export function SourceNotice({ source, onOpen }: SourceNoticeProps) {
 			api("post", "/api/sources/{source_id}/fetch", {
 				path: { source_id: source.id },
 			}),
-		networkMode: "always",
 		onSuccess: () =>
 			showToast(t("sourceDetails.fetching", { name: source.title })),
-		onError: (error) => {
-			if (!isNetworkError(error)) showToast(t("sourceDetails.fetchFailed"));
-		},
+		onError: (error) => toastFailure(error, t("sourceDetails.fetchFailed")),
 	});
 
 	if (state === "failing") {

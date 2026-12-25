@@ -7,9 +7,9 @@ import { t } from "../../lib/i18n";
 import { PlainButton } from "../../ui/Button";
 import { PlusIcon, XIcon } from "../../ui/icons/icons";
 import { CheckMenuItem, Menu, MenuTrigger } from "../../ui/Menu";
-import { showToast } from "../../ui/toasts";
 import { itemKey } from "../list/items";
-import { isNetworkError, STATUS_KEY } from "../status/status";
+import { STATUS_KEY } from "../status/status";
+import { toastFailure } from "../status/toastFailure";
 import styles from "./ArticleTopics.module.css";
 import { useTopics } from "./topics";
 
@@ -112,7 +112,6 @@ function useChooseTopic(id: number) {
 			}),
 		// Sent in the order chosen.
 		scope: { id: `item-topics-${id}` },
-		networkMode: "always",
 		onMutate: async ({ topic, belongs }) => {
 			// A reload already on its way would bring back the topics before.
 			await queryClient.cancelQueries({ queryKey: itemKey(id) });
@@ -125,7 +124,7 @@ function useChooseTopic(id: number) {
 		onError: (error, { topic, belongs }, context) => {
 			// Undoes only this choice: later ones are still on their way.
 			toggle(context?.had ?? topic, !belongs);
-			if (!isNetworkError(error)) showToast(t("reader.topicFailed"));
+			toastFailure(error, t("reader.topicFailed"));
 		},
 		onSuccess: (topics) => {
 			// The server's answer, once no other choice is on its way.

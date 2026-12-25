@@ -28,7 +28,6 @@ export function ImportOpmlButton({
 			});
 			return api("post", "/api/opml", { body: { opml } });
 		},
-		networkMode: "always",
 		onSuccess: (summary) => {
 			setSummary(summary);
 			onImported?.(summary);

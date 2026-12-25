@@ -16,12 +16,11 @@ import { ComboBox } from "../../ui/ComboBox";
 import { Disclosure } from "../../ui/Disclosure";
 import { Select } from "../../ui/Select";
 import { TextField } from "../../ui/TextField";
-import { showToast } from "../../ui/toasts";
 import { messageOf } from "../settings/AccountSection";
 import { Group, Row } from "../settings/Rows";
 import rows from "../settings/Settings.module.css";
 import type { Anchor } from "../settings/sections";
-import { isNetworkError } from "../status/status";
+import { toastFailure } from "../status/toastFailure";
 import {
 	isOpenRouter,
 	MIN_INPUT_TOKENS,
@@ -54,6 +53,7 @@ export function useModelSettings(onSaved: () => void) {
 		queryFn: ({ signal }) => api("get", "/api/ai/models", { signal }),
 	});
 	const save = useMutation({
+		networkMode: "online",
 		mutationKey: MODELS_KEY,
 		mutationFn: ({
 			kind,
@@ -77,8 +77,7 @@ export function useModelSettings(onSaved: () => void) {
 			if (context?.previous) {
 				queryClient.setQueryData(MODELS_KEY, context.previous);
 			}
-			if (!isNetworkError(error))
-				showToast(failedChange(error, t("settings.saveFailed")));
+			toastFailure(error, failedChange(error, t("settings.saveFailed")));
 			if (queryClient.isMutating({ mutationKey: MODELS_KEY }) === 1) {
 				return queryClient.invalidateQueries({ queryKey: MODELS_KEY });
 			}
@@ -379,7 +378,6 @@ function SpeechPreview({
 				throw new Error(t("models.previewBlocked"));
 			});
 		},
-		networkMode: "always",
 	});
 	const count = new Intl.NumberFormat(locale, {
 		numberingSystem: "latn",

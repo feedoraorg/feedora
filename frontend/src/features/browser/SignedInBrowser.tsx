@@ -93,7 +93,6 @@ export function SignedInBrowser() {
 function SignOut({ onDone }: { onDone: () => void }) {
 	const signOut = useMutation({
 		mutationFn: () => api("post", "/api/browser/sign-out-all"),
-		networkMode: "always",
 		onSuccess: () => {
 			onDone();
 			showToast(t("browser.signedOut"));

@@ -13,7 +13,8 @@ import { Link } from "../../ui/Link";
 import { showToast } from "../../ui/toasts";
 import { itemKey, patchItem } from "../list/items";
 import { SourceIcon } from "../sources/SourceIcon";
-import { isNetworkError, STATUS_KEY } from "../status/status";
+import { STATUS_KEY } from "../status/status";
+import { toastFailure } from "../status/toastFailure";
 import styles from "./Reader.module.css";
 
 /** The story articles shown before Show N more. */
@@ -54,6 +55,7 @@ export function StoryList({
 	}, [isAll]);
 	const queryClient = useQueryClient();
 	const unlink = useMutation({
+		networkMode: "online",
 		mutationFn: (memberId: number) =>
 			api("post", "/api/items/{item_id}/not-same-story", {
 				path: { item_id: memberId },
@@ -77,7 +79,7 @@ export function StoryList({
 		onError: (error) => {
 			// The pressed button was disabled meanwhile, which drops its focus.
 			headingRef.current?.focus();
-			if (!isNetworkError(error)) showToast(t("reader.story.unlinkFailed"));
+			toastFailure(error, t("reader.story.unlinkFailed"));
 		},
 	});
 	if (members.length === 0) return null;

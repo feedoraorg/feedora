@@ -7,7 +7,6 @@ import { Button, DownloadButton, LinkButton } from "../../ui/Button";
 import { WorksInDemo } from "../../ui/InDemo";
 import { Select } from "../../ui/Select";
 import { Switch } from "../../ui/Switch";
-import { showToast } from "../../ui/toasts";
 import { ModelsSection } from "../ai/ModelsSection";
 import { ProvidersSection } from "../ai/ProvidersSection";
 import { FilterRules } from "../filters/FilterRules";
@@ -15,7 +14,8 @@ import { RecentlyHidden } from "../filters/RecentlyHidden";
 import { SaveToFeedora } from "../pages/Bookmarklet";
 import { ImportOpmlButton } from "../sources/OpmlImport";
 import { useSources } from "../sources/useSources";
-import { isNetworkError, STATUS_KEY } from "../status/status";
+import { STATUS_KEY } from "../status/status";
+import { toastFailure } from "../status/toastFailure";
 import { useStatus } from "../status/useStatus";
 import { AccountSection } from "./AccountSection";
 import {
@@ -260,6 +260,7 @@ export function SectionContent({
 function useSaveSettings(onSaved: () => void) {
 	const queryClient = useQueryClient();
 	return useMutation({
+		networkMode: "online",
 		mutationKey: SETTINGS_KEY,
 		mutationFn: (change: Change) =>
 			api("patch", "/api/settings", { body: change }),
@@ -285,9 +286,7 @@ function useSaveSettings(onSaved: () => void) {
 				}
 				return restored;
 			});
-			// The connection banner reports a server that can't be reached.
-			if (!isNetworkError(error))
-				showToast(failedChange(error, t("settings.saveFailed")));
+			toastFailure(error, failedChange(error, t("settings.saveFailed")));
 		},
 		onSuccess: (_, change) => {
 			onSaved();

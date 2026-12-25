@@ -9,14 +9,10 @@ import { Dialog, DialogActions } from "../../ui/Dialog";
 import { TextField } from "../../ui/TextField";
 import { showToast } from "../../ui/toasts";
 import { SOURCES_KEY } from "../sources/sources";
-import { isNetworkError, STATUS_KEY } from "../status/status";
+import { STATUS_KEY } from "../status/status";
+import { toastFailure } from "../status/toastFailure";
 import styles from "./Categories.module.css";
 import { CATEGORIES_KEY, MAX_CATEGORY } from "./categories";
-
-/** A failure toast, unless the connection is lost: its banner shows then. */
-const failed = (message: string) => (error: unknown) => {
-	if (!isNetworkError(error)) showToast(message);
-};
 
 /** Renames a category, or deletes it (product §5, A category's view). */
 export function EditCategory({
@@ -36,7 +32,6 @@ export function EditCategory({
 				path: { category_id: category.id },
 				body: { name },
 			}),
-		networkMode: "always",
 		onSuccess: () => {
 			onClose();
 			void queryClient.invalidateQueries({ queryKey: CATEGORIES_KEY });
@@ -48,7 +43,7 @@ export function EditCategory({
 				// Deleted elsewhere, or by its last source leaving it.
 				showToast(t("category.gone"));
 				void queryClient.invalidateQueries({ queryKey: CATEGORIES_KEY });
-			} else failed(t("category.saveFailed"))(failure);
+			} else toastFailure(failure, t("category.saveFailed"));
 		},
 	});
 	const submit = (event: FormEvent) => {
@@ -122,7 +117,6 @@ function DeleteCategory({
 				if (!(error instanceof ApiError && error.code === "not_found"))
 					throw error;
 			}),
-		networkMode: "always",
 		onSuccess: () => {
 			openView({ view: "stream", itemId: null });
 			showToast(t("category.deleted", { name: category.name }));
@@ -131,7 +125,7 @@ function DeleteCategory({
 			void queryClient.invalidateQueries({ queryKey: SOURCES_KEY });
 			void queryClient.invalidateQueries({ queryKey: STATUS_KEY });
 		},
-		onError: failed(t("category.deleteFailed")),
+		onError: (error) => toastFailure(error, t("category.deleteFailed")),
 	});
 	return (
 		<Dialog

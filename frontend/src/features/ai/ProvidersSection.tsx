@@ -142,7 +142,6 @@ function ProviderCard({
 			api("delete", "/api/providers/{provider_id}", {
 				path: { provider_id: provider.id },
 			}),
-		networkMode: "always",
 		// Newly in use, or already gone: either way the list has changed.
 		onError: () => queryClient.invalidateQueries({ queryKey: PROVIDERS_KEY }),
 		onSuccess: async () => {
@@ -331,7 +330,6 @@ function ProviderForm({
 				? api("delete", "/api/providers/{provider_id}/key", { path })
 				: saved;
 		},
-		networkMode: "always",
 		onSuccess: (saved) =>
 			onDone(
 				saved,

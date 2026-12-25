@@ -4,7 +4,8 @@ import { onRequestError } from "../../app/queryClient";
 import { api } from "../../lib/api";
 import { t } from "../../lib/i18n";
 import { showToast } from "../../ui/toasts";
-import { isNetworkError, STATUS_KEY } from "../status/status";
+import { STATUS_KEY } from "../status/status";
+import { toastFailure } from "../status/toastFailure";
 import { patchItems } from "./items";
 import { useChangeState } from "./state";
 
@@ -30,7 +31,7 @@ export function useClearPicks() {
 	return useCallback(async () => {
 		const failed = (error: unknown) => {
 			onRequestError(error);
-			if (!isNetworkError(error)) showToast(t("item.changeFailed"));
+			toastFailure(error, t("item.changeFailed"));
 		};
 		try {
 			const { picks } = await api("post", "/api/items/clear-picks");

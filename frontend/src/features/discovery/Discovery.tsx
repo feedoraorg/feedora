@@ -92,7 +92,6 @@ export function Discovery({
 			api("post", "/api/sources/discover", {
 				body: body.url ? body : { ...body, proposal_id: proposal.id },
 			}),
-		networkMode: "always",
 		// Each step starts without the problem of the one before.
 		onMutate: () => {
 			dismiss.reset();
@@ -107,7 +106,6 @@ export function Discovery({
 				path: { proposal_id: proposal.id },
 				query: { feed },
 			}),
-		networkMode: "always",
 		onMutate: () => {
 			start.reset();
 			save.reset();
@@ -120,7 +118,6 @@ export function Discovery({
 	});
 	const save = useMutation({
 		mutationFn: () => savePage(queryClient, proposal.url),
-		networkMode: "always",
 		onMutate: () => {
 			start.reset();
 			dismiss.reset();
@@ -345,7 +342,6 @@ function Card({
 				// A source analyzed again keeps its name.
 				body: again ? { feed: feed.id } : { feed: feed.id, name },
 			}),
-		networkMode: "always",
 		onSuccess: (source) => {
 			void queryClient.invalidateQueries({ queryKey: SOURCES_KEY });
 			void queryClient.invalidateQueries({ queryKey: STATUS_KEY });

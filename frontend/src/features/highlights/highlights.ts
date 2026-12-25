@@ -10,6 +10,7 @@ import { t } from "../../lib/i18n";
 import { showToast } from "../../ui/toasts";
 import { itemKey } from "../list/items";
 import { isNetworkError, STATUS_KEY } from "../status/status";
+import { toastFailure } from "../status/toastFailure";
 import type { Anchor } from "./anchor";
 import { sending } from "./pending";
 
@@ -175,7 +176,7 @@ export async function removeHighlight(
 				? highlights
 				: inReadingOrder([...highlights, highlight]),
 		);
-		if (!isNetworkError(error)) showToast(t("highlights.removeFailed"));
+		toastFailure(error, t("highlights.removeFailed"));
 	}
 }
 

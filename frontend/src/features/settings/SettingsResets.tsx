@@ -53,7 +53,6 @@ function ResetSettings({ onDone }: { onDone: () => void }) {
 	const queryClient = useQueryClient();
 	const reset = useMutation({
 		mutationFn: () => api("post", "/api/settings/reset"),
-		networkMode: "always",
 		onSuccess: (settings) => {
 			onDone();
 			showToast(t("settingsReset.done"));

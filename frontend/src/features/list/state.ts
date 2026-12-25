@@ -13,8 +13,8 @@ import type {
 	StateChange,
 } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
-import { showToast } from "../../ui/toasts";
-import { isNetworkError, STATUS_KEY } from "../status/status";
+import { STATUS_KEY } from "../status/status";
+import { toastFailure } from "../status/toastFailure";
 import {
 	ITEMS_KEY,
 	type ItemPatch,
@@ -107,8 +107,6 @@ export function useChangeState() {
 				body: change,
 			}),
 		scope: { id: "item-state" },
-		// Fails at once without a connection, rather than waiting for it.
-		networkMode: "always",
 		onMutate: async ({ id, change }) => {
 			// A load of the article under way would answer with its state
 			// before the change, and undo it on arrival.
@@ -127,7 +125,7 @@ export function useChangeState() {
 					revertOf(context.patch, context.before, now),
 				);
 			}
-			if (!isNetworkError(error)) showToast(failed ?? t("item.changeFailed"));
+			toastFailure(error, failed ?? t("item.changeFailed"));
 		},
 		onSuccess: (state, { id }) => {
 			showStoryChange(queryClient, id, state);

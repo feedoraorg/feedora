@@ -54,7 +54,6 @@ export function useTextChange() {
 	const { mutate } = useMutation({
 		mutationFn: ({ id, change }: { id: number; change: TextChange }) =>
 			api("post", ROUTES[change], { path: { item_id: id } }),
-		networkMode: "always",
 		onSuccess: (changed) => {
 			queryClient.setQueryData<Item>(itemKey(changed.id), (loaded) =>
 				withNewText(loaded, changed),

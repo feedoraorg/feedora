@@ -12,7 +12,8 @@ import { useShortcut } from "../../lib/shortcuts";
 import { Button } from "../../ui/Button";
 import { Dialog, DialogActions } from "../../ui/Dialog";
 import { showToast } from "../../ui/toasts";
-import { isNetworkError, STATUS_KEY } from "../status/status";
+import { STATUS_KEY } from "../status/status";
+import { toastFailure } from "../status/toastFailure";
 import { useStatus } from "../status/useStatus";
 import { itemsKey, markAllCount, patchItems } from "./items";
 
@@ -44,16 +45,11 @@ export function useMarkAllRead({
 		patchItems(queryClient, ids, { read });
 		void queryClient.invalidateQueries({ queryKey: STATUS_KEY });
 	};
-	const failed = (message: string) => (error: unknown) => {
-		// A lost connection shows its banner instead.
-		if (!isNetworkError(error)) showToast(message);
-	};
 	const undo = useMutation({
 		mutationFn: (ids: number[]) =>
 			api("post", "/api/items/mark-unread", { body: { ids } }),
-		networkMode: "always",
 		onSuccess: ({ ids }) => done(ids, false),
-		onError: failed(t("list.markAll.undoFailed")),
+		onError: (error) => toastFailure(error, t("list.markAll.undoFailed")),
 	});
 	const markAll = useMutation({
 		mutationFn: (upTo: string) =>
@@ -64,7 +60,6 @@ export function useMarkAllRead({
 					up_to: upTo,
 				},
 			}),
-		networkMode: "always",
 		onSuccess: ({ ids }) => {
 			done(ids, true);
 			// The count was out of date: others marked them read meanwhile.
@@ -73,7 +68,7 @@ export function useMarkAllRead({
 				onUndo: () => undo.mutate(ids),
 			});
 		},
-		onError: failed(t("list.markAll.failed")),
+		onError: (error) => toastFailure(error, t("list.markAll.failed")),
 	});
 
 	const confirm = () => {

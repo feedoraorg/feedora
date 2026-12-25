@@ -2,7 +2,8 @@ import { useIsMutating, useMutation, useQuery } from "@tanstack/react-query";
 import { api } from "../../lib/api";
 import { t } from "../../lib/i18n";
 import { showToast } from "../../ui/toasts";
-import { isNetworkError, STATUS_INTERVAL } from "../status/status";
+import { STATUS_INTERVAL } from "../status/status";
+import { toastFailure } from "../status/toastFailure";
 import { SOURCES_KEY, sourceName, withSender } from "./sources";
 
 /** Every source, sorted by name. `isWatched`: fetched again with each
@@ -43,12 +44,8 @@ export function useRefreshAll(): () => void {
 	const { mutate } = useMutation({
 		mutationKey: REFRESH_KEY,
 		mutationFn: () => api("post", "/api/sources/refresh"),
-		networkMode: "always",
 		onSuccess: () => showToast(t("sources.refreshing")),
-		onError: (error) => {
-			// A lost connection shows its banner instead.
-			if (!isNetworkError(error)) showToast(t("sources.refreshFailed"));
-		},
+		onError: (error) => toastFailure(error, t("sources.refreshFailed")),
 	});
 	return () => {
 		if (!isPending) mutate();

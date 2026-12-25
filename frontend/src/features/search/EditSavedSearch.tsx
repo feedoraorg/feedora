@@ -12,17 +12,13 @@ import { showToast } from "../../ui/toasts";
 import { ITEMS_KEY } from "../list/items";
 import { SOURCES_KEY, sourceName } from "../sources/sources";
 import { useSources } from "../sources/useSources";
-import { isNetworkError, STATUS_KEY } from "../status/status";
+import { STATUS_KEY } from "../status/status";
+import { toastFailure } from "../status/toastFailure";
 import styles from "./Search.module.css";
 import { SAVED_SEARCHES_KEY } from "./savedSearches";
 import { isSearchable, MAX_NAME, MAX_QUERY } from "./search";
 
 const ALL_SOURCES = "all";
-
-/** A failure toast, unless the connection is lost: its banner shows then. */
-const failed = (message: string) => (error: unknown) => {
-	if (!isNetworkError(error)) showToast(message);
-};
 
 /** Changes a saved search's name, words or source, or deletes it. */
 export function EditSavedSearch({
@@ -57,7 +53,6 @@ export function EditSavedSearch({
 				path: { saved_search_id: saved.id },
 				body: { name, query, source_id: sourceId },
 			}),
-		networkMode: "always",
 		onSuccess: () => {
 			onClose();
 			void queryClient.invalidateQueries({ queryKey: SAVED_SEARCHES_KEY });
@@ -77,7 +72,7 @@ export function EditSavedSearch({
 				showToast(t("savedSearch.gone"));
 				void queryClient.invalidateQueries({ queryKey: SAVED_SEARCHES_KEY });
 				void queryClient.invalidateQueries({ queryKey: SOURCES_KEY });
-			} else failed(t("savedSearch.saveFailed"))(error);
+			} else toastFailure(error, t("savedSearch.saveFailed"));
 		},
 	});
 	const submit = (event: FormEvent) => {
@@ -164,13 +159,12 @@ function DeleteSavedSearch({
 				if (!(error instanceof ApiError && error.code === "not_found"))
 					throw error;
 			}),
-		networkMode: "always",
 		onSuccess: () => {
 			openView({ view: "stream", itemId: null });
 			showToast(t("savedSearch.deleted", { name: saved.name }));
 			void queryClient.invalidateQueries({ queryKey: SAVED_SEARCHES_KEY });
 		},
-		onError: failed(t("savedSearch.deleteFailed")),
+		onError: (error) => toastFailure(error, t("savedSearch.deleteFailed")),
 	});
 	return (
 		<Dialog

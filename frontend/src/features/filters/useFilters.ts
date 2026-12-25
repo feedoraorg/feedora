@@ -13,6 +13,7 @@ import { t } from "../../lib/i18n";
 import { showToast } from "../../ui/toasts";
 import { ITEMS_KEY } from "../list/items";
 import { isNetworkError, STATUS_KEY } from "../status/status";
+import { toastFailure } from "../status/toastFailure";
 import {
 	HIDDEN_KEY,
 	NEW_PARAMS,
@@ -68,6 +69,7 @@ export function useRestore(onLeave: () => void) {
 		);
 	};
 	return useMutation({
+		networkMode: "online",
 		mutationFn: (id: number) =>
 			api("post", "/api/items/{item_id}/restore", { path: { item_id: id } }),
 		onSuccess: async (_, id) => {
@@ -81,10 +83,7 @@ export function useRestore(onLeave: () => void) {
 			if (error instanceof ApiError && error.code === "not_found") {
 				await remove(id);
 				showToast(t("hidden.gone"));
-			} else if (!isNetworkError(error)) {
-				// The connection banner reports a server that can't be reached.
-				showToast(t("hidden.restoreFailed"));
-			}
+			} else toastFailure(error, t("hidden.restoreFailed"));
 		},
 	});
 }
@@ -111,6 +110,7 @@ export function useChangeRule(id: number, onSaved: () => void) {
 			rules?.map((r) => (r.id === id ? { ...r, ...fields } : r)),
 		);
 	const { mutateAsync } = useMutation({
+		networkMode: "online",
 		scope: { id: `filter-rule-${id}` },
 		mutationFn: ({ change }: { change: RuleChange; previous?: Rule }) =>
 			api("patch", "/api/filters/{rule_id}", {
@@ -159,6 +159,7 @@ export function useChangeRule(id: number, onSaved: () => void) {
 export function useAddRule(onAdded: (rule: Rule) => void) {
 	const queryClient = useQueryClient();
 	return useMutation({
+		networkMode: "online",
 		mutationFn: (kind: RuleKind) =>
 			api("post", "/api/filters", {
 				body: { kind, params: NEW_PARAMS[kind] },
@@ -169,9 +170,7 @@ export function useAddRule(onAdded: (rule: Rule) => void) {
 			);
 			onAdded(rule);
 		},
-		onError: (error) => {
-			if (!isNetworkError(error)) showToast(t("filters.addFailed"));
-		},
+		onError: (error) => toastFailure(error, t("filters.addFailed")),
 	});
 }
 
@@ -180,6 +179,7 @@ export function useAddRule(onAdded: (rule: Rule) => void) {
 export function useDeleteRule(id: number, onSaved: () => void) {
 	const queryClient = useQueryClient();
 	return useMutation({
+		networkMode: "online",
 		scope: { id: `filter-rule-${id}` },
 		mutationFn: (restore: boolean) =>
 			api("delete", "/api/filters/{rule_id}", {

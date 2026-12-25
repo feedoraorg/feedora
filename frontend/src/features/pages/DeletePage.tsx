@@ -9,7 +9,8 @@ import { ITEMS_KEY, itemKey } from "../list/items";
 import { SAVED_SEARCHES_KEY } from "../search/savedSearches";
 import { SOURCE_STATS_KEY } from "../sources/sourceStats";
 import { SOURCES_KEY } from "../sources/sources";
-import { isNetworkError, STATUS_KEY } from "../status/status";
+import { STATUS_KEY } from "../status/status";
+import { toastFailure } from "../status/toastFailure";
 
 /** The confirmation of Delete saved page, saying whether the article goes or
     stays in another source; once deleted, `onDeleted` closes the reader. */
@@ -49,13 +50,12 @@ export function DeletePage({
 	const remove = useMutation({
 		mutationFn: () =>
 			api("delete", "/api/pages/{item_id}", { path: { item_id: item.id } }),
-		networkMode: "always",
 		onSuccess: deleted,
 		onError: (error) => {
 			// Already deleted, as from another tab.
 			if (error instanceof ApiError && error.status === 404) deleted();
 			// The banner shows a lost connection.
-			else if (!isNetworkError(error)) showToast(t("pages.deleteFailed"));
+			else toastFailure(error, t("pages.deleteFailed"));
 		},
 	});
 

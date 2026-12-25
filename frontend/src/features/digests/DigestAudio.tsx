@@ -132,7 +132,6 @@ function CreateAll({ digest }: { digest: Digest }) {
 			api("post", "/api/digests/{digest_id}/audio", {
 				path: { digest_id: id },
 			}),
-		networkMode: "always",
 		onSuccess: (episodes) => {
 			queryClient.setQueryData<Digest>(
 				digestKey(id),
@@ -233,7 +232,6 @@ function EpisodeRow({ digest, audio }: { digest: Digest; audio: Episode }) {
 			api("post", "/api/digests/{digest_id}/episodes/{number}/audio", {
 				path: { digest_id: id, number },
 			}),
-		networkMode: "always",
 		onSuccess: (next) => {
 			update(() => next);
 			watchAudio(queryClient, id);
@@ -253,7 +251,6 @@ function EpisodeRow({ digest, audio }: { digest: Digest; audio: Episode }) {
 			api("post", "/api/digests/{digest_id}/episodes/{number}/audio/cancel", {
 				path: { digest_id: id, number },
 			}),
-		networkMode: "always",
 		onSuccess: () => {
 			// Unless it ended meanwhile: the server cancels only a job still
 			// being made.

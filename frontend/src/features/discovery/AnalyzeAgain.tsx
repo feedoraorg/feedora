@@ -38,7 +38,6 @@ export function AnalyzeAgain({ source, withAddress, onDone, onCancel }: Props) {
 					? { url: url.trim(), source_id: source.id }
 					: { source_id: source.id },
 			}),
-		networkMode: "always",
 		onSuccess: (proposal) =>
 			queryClient.setQueryData<Latest>(
 				DISCOVERY_KEY,

@@ -9,7 +9,8 @@ import { Dialog, DialogActions } from "../../ui/Dialog";
 import { TextField } from "../../ui/TextField";
 import { showToast } from "../../ui/toasts";
 import { ITEM_KEY, ITEMS_KEY } from "../list/items";
-import { isNetworkError, STATUS_KEY } from "../status/status";
+import { STATUS_KEY } from "../status/status";
+import { toastFailure } from "../status/toastFailure";
 import { dropDraft, keepDraft, openDraft, savedDraft } from "./drafts";
 import { fetchSuggestions, SUGGESTIONS_KEY } from "./suggestions";
 import { type Marks, PREVIEW_KEY, TopicPreview } from "./TopicPreview";
@@ -20,11 +21,6 @@ import { TOPICS_KEY } from "./topics";
 const MAX_NAME = 100;
 const MAX_DESCRIPTION = 1000;
 const MAX_KEYWORDS = 500;
-
-/** A failure toast, unless the connection is lost: its banner shows then. */
-const failed = (message: string) => (error: unknown) => {
-	if (!isNetworkError(error)) showToast(message);
-};
 
 /** Creates a topic, from scratch or from a `suggestion` to review, or with
     `topic` changes or deletes it: the name, the description and the keywords
@@ -85,7 +81,6 @@ export function TopicEditor({
 						body: suggestion ? { ...body, suggestion_id: suggestion.id } : body,
 					});
 		},
-		networkMode: "always",
 		onSuccess: ({ topic: saved, similar_to }: SavedTopic) => {
 			end();
 			onClose();
@@ -130,7 +125,7 @@ export function TopicEditor({
 					void queryClient.invalidateQueries({ queryKey: PREVIEW_KEY });
 					showToast(t("topic.articleGone"));
 				}
-			} else failed(t("topic.saveFailed"))(error);
+			} else toastFailure(error, t("topic.saveFailed"));
 		},
 	});
 	const topicGone = async (id: number) => {
@@ -272,7 +267,6 @@ function DeleteTopic({
 				if (!(error instanceof ApiError && error.code === "not_found"))
 					throw error;
 			}),
-		networkMode: "always",
 		onSuccess: () => {
 			onDeleted();
 			openView({ view: "stream", itemId: null });
@@ -280,7 +274,7 @@ function DeleteTopic({
 			void queryClient.invalidateQueries({ queryKey: TOPICS_KEY });
 			void queryClient.invalidateQueries({ queryKey: ITEM_KEY });
 		},
-		onError: failed(t("topic.deleteFailed")),
+		onError: (error) => toastFailure(error, t("topic.deleteFailed")),
 	});
 	return (
 		<Dialog

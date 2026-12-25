@@ -53,7 +53,8 @@ import { useSavedSearches } from "../search/savedSearches";
 import type { PageHeader } from "../settings/SettingsPage";
 import { sourceName } from "../sources/sources";
 import { useSources } from "../sources/useSources";
-import { isNetworkError, STATUS_KEY } from "../status/status";
+import { STATUS_KEY } from "../status/status";
+import { toastFailure } from "../status/toastFailure";
 import { useStatus } from "../status/useStatus";
 import { SetupLinks, useModelShown } from "../summary/SummaryCard";
 import { sizeLabel } from "../summary/summary";
@@ -786,15 +787,11 @@ function DigestView({
 		void queryClient.invalidateQueries({ queryKey: STATUS_KEY });
 		void queryClient.invalidateQueries({ queryKey: DIGESTS_KEY });
 	};
-	const failed = (message: string) => (error: unknown) => {
-		if (!isNetworkError(error)) showToast(message);
-	};
 	const undo = useMutation({
 		mutationFn: (ids: number[]) =>
 			api("post", "/api/items/mark-unread", { body: { ids } }),
-		networkMode: "always",
 		onSuccess: ({ ids }) => marked(ids, false),
-		onError: failed(t("list.markAll.undoFailed")),
+		onError: (error) => toastFailure(error, t("list.markAll.undoFailed")),
 	});
 	const markRead = useMutation({
 		// One theme's stories, or all.
@@ -803,7 +800,6 @@ function DigestView({
 				path: { digest_id: id },
 				query: { theme },
 			}),
-		networkMode: "always",
 		onSuccess: ({ ids }, theme) => {
 			marked(ids, true, theme === undefined);
 			if (theme === undefined) more.current?.focus();
@@ -812,12 +808,11 @@ function DigestView({
 				onUndo: () => undo.mutate(ids),
 			});
 		},
-		onError: failed(t("list.markAll.failed")),
+		onError: (error) => toastFailure(error, t("list.markAll.failed")),
 	});
 	const remove = useMutation({
 		mutationFn: () =>
 			api("delete", "/api/digests/{digest_id}", { path: { digest_id: id } }),
-		networkMode: "always",
 		onSuccess: () => {
 			stopWatching(id);
 			// Its audio is gone, and a new digest may take its id: its position
@@ -831,7 +826,7 @@ function DigestView({
 			showToast(t("digests.deleted"));
 			goBack(HOME);
 		},
-		onError: failed(t("digests.deleteFailed")),
+		onError: (error) => toastFailure(error, t("digests.deleteFailed")),
 	});
 
 	const data = digest.data;

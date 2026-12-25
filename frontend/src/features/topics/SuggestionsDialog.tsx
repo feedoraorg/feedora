@@ -14,6 +14,7 @@ import { DialogActions } from "../../ui/Dialog";
 import { showToast } from "../../ui/toasts";
 import { formatUsd } from "../ai/usage";
 import { isNetworkError, STATUS_KEY } from "../status/status";
+import { toastFailure } from "../status/toastFailure";
 import { SetupLinks } from "../summary/SummaryCard";
 import styles from "./Suggestions.module.css";
 import {
@@ -40,7 +41,6 @@ export function SuggestionsDialog({ onClose }: { onClose: () => void }) {
 		// Only starts the call, which runs on in the background: a request
 		// held open for it would be cut by proxies and sleeping phones.
 		mutationFn: () => api("post", "/api/topics/suggestions"),
-		networkMode: "always",
 		// Running until the server says otherwise, which it is asked every
 		// second meanwhile: a second press makes no second call.
 		onSuccess: (call) =>
@@ -190,7 +190,6 @@ function Card({ suggestion }: { suggestion: TopicSuggestion }) {
 	const add = useMutation({
 		mutationFn: () =>
 			api("post", "/api/topics", { body: topicFromCard(suggestion, unticked) }),
-		networkMode: "always",
 		onMutate: () => setNameTaken(false),
 		onSuccess: ({ topic, similar_to }) => {
 			refresh();
@@ -209,7 +208,7 @@ function Card({ suggestion }: { suggestion: TopicSuggestion }) {
 				// the list says which.
 				refresh();
 				showToast(t("suggestion.notAdded"));
-			} else if (!isNetworkError(error)) showToast(t("topic.saveFailed"));
+			} else toastFailure(error, t("topic.saveFailed"));
 		},
 	});
 	const dismiss = useMutation({
@@ -217,7 +216,6 @@ function Card({ suggestion }: { suggestion: TopicSuggestion }) {
 			api("delete", "/api/topics/suggestions/{suggestion_id}", {
 				path: { suggestion_id: suggestion.id },
 			}),
-		networkMode: "always",
 		// Gone already is as good.
 		onSettled: refresh,
 		onError: (error) => {

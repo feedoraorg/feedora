@@ -16,6 +16,7 @@ import { formatWait } from "../auth/signIn";
 import { SignedInBrowser } from "../browser/SignedInBrowser";
 import { PublishedFeeds } from "../published/PublishedFeeds";
 import { isNetworkError } from "../status/status";
+import { toastFailure } from "../status/toastFailure";
 import { Group, Row } from "./Rows";
 import styles from "./Settings.module.css";
 
@@ -151,7 +152,6 @@ function UsernameForm({
 			api("patch", "/api/account", {
 				body: { username: value, current_password: current },
 			}),
-		networkMode: "always",
 		onSuccess: (saved) => {
 			queryClient.setQueryData<Account>(ACCOUNT_KEY, saved);
 			onDone();
@@ -262,7 +262,6 @@ function PasswordForm({
 			api("post", "/api/account/password", {
 				body: { current_password: current, new_password: password },
 			}),
-		networkMode: "always",
 		onSuccess: onDone,
 	});
 	const error = save.isError ? messageOf(save.error, locale) : null;
@@ -310,11 +309,8 @@ function PasswordForm({
 function SignOutEverywhere({ onCancel }: { onCancel: () => void }) {
 	const signOut = useMutation({
 		mutationFn: () => api("post", "/api/auth/logout-all"),
-		networkMode: "always",
 		onSuccess: () => location.assign(routeUrl({ view: "login", next: "/" })),
-		onError: (error) => {
-			if (!isNetworkError(error)) showToast(t("account.signOutFailed"));
-		},
+		onError: (error) => toastFailure(error, t("account.signOutFailed")),
 	});
 	return (
 		<>

@@ -25,7 +25,7 @@ import type { PageHeader } from "../settings/SettingsPage";
 import { useSettings } from "../settings/useSettings";
 import { isUnfetched, sourceName, sourceState } from "../sources/sources";
 import { useSources } from "../sources/useSources";
-import { isNetworkError } from "../status/status";
+import { toastFailure } from "../status/toastFailure";
 import { useStatus } from "../status/useStatus";
 import { LICENSE, SOURCE_URL, SUPPORT_URL } from "./about";
 import { deviceTimeZone, timeZoneDiffers } from "./notices";
@@ -335,12 +335,8 @@ function AiGroup({
 	const queryClient = useQueryClient();
 	const resume = useMutation({
 		mutationFn: () => api("post", "/api/system/auto-summaries/resume"),
-		networkMode: "always",
 		onSuccess: () => queryClient.invalidateQueries({ queryKey: ["system"] }),
-		onError: (error) => {
-			// The connection banner tells of a lost connection.
-			if (!isNetworkError(error)) showToast(t("system.resumeFailed"));
-		},
+		onError: (error) => toastFailure(error, t("system.resumeFailed")),
 	});
 	const on = auto.sources > 0;
 	const month = usage.data?.months[0];
@@ -607,15 +603,11 @@ function DatabaseGroup() {
 	});
 	const compact = useMutation({
 		mutationFn: () => api("post", "/api/database/compact"),
-		networkMode: "always",
 		onSuccess: (size) => {
 			queryClient.setQueryData<DatabaseSize>(DATABASE_KEY, size);
 			showToast(t("system.compacted", { size: formatSize(size.size, locale) }));
 		},
-		onError: (error) => {
-			// The connection banner tells of a lost connection.
-			if (!isNetworkError(error)) showToast(t("system.compactFailed"));
-		},
+		onError: (error) => toastFailure(error, t("system.compactFailed")),
 	});
 	const size = database.data;
 	return (

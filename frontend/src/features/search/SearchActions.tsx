@@ -11,9 +11,9 @@ import { IconButton } from "../../ui/IconButton";
 import { EllipsisIcon } from "../../ui/icons/icons";
 import { afterFocusOn, Menu, MenuItem, MenuTrigger } from "../../ui/Menu";
 import { TextField } from "../../ui/TextField";
-import { showToast } from "../../ui/toasts";
 import { sourceName } from "../sources/sources";
-import { isNetworkError, STATUS_KEY } from "../status/status";
+import { STATUS_KEY } from "../status/status";
+import { toastFailure } from "../status/toastFailure";
 import { SAVED_SEARCHES_KEY } from "./savedSearches";
 import { isSearchable, MAX_NAME } from "./search";
 
@@ -63,7 +63,6 @@ function SaveSearchForm({
 			api("post", "/api/saved-searches", {
 				body: { name, query: q, source_id: source?.id ?? null },
 			}),
-		networkMode: "always",
 		onSuccess: (saved) => {
 			onClose();
 			void queryClient.invalidateQueries({ queryKey: SAVED_SEARCHES_KEY });
@@ -71,10 +70,7 @@ function SaveSearchForm({
 			void queryClient.invalidateQueries({ queryKey: STATUS_KEY });
 			openView({ view: "saved", id: saved.id, itemId: null });
 		},
-		onError: (error) => {
-			// A lost connection shows its banner instead.
-			if (!isNetworkError(error)) showToast(t("saveSearch.failed"));
-		},
+		onError: (error) => toastFailure(error, t("saveSearch.failed")),
 	});
 	const submit = (event: FormEvent) => {
 		event.preventDefault();

@@ -17,7 +17,6 @@ import { Button } from "../../ui/Button";
 import { Checkbox } from "../../ui/Checkbox";
 import { SearchField } from "../../ui/SearchField";
 import { type OptionGroup, Select } from "../../ui/Select";
-import { showToast } from "../../ui/toasts";
 import { useListChoice } from "../list/filter";
 import { useItems } from "../list/ItemList";
 import { patchItems } from "../list/items";
@@ -26,7 +25,8 @@ import { useChangeState } from "../list/state";
 import { isSearchable, MAX_QUERY, NO_FILTERS } from "../search/search";
 import { useSearchResults } from "../search/useSearchResults";
 import { useSourceName, useSources } from "../sources/useSources";
-import { isNetworkError, STATUS_KEY } from "../status/status";
+import { STATUS_KEY } from "../status/status";
+import { toastFailure } from "../status/toastFailure";
 import { useStatus } from "../status/useStatus";
 import { streamChoiceLabel } from "./digests";
 import styles from "./Picking.module.css";
@@ -115,7 +115,7 @@ export function PickingView({
 		} catch (error) {
 			setCancelling(false);
 			onRequestError(error);
-			if (!isNetworkError(error)) showToast(t("item.changeFailed"));
+			toastFailure(error, t("item.changeFailed"));
 		}
 	};
 	const done = () => {
@@ -128,7 +128,7 @@ export function PickingView({
 		if (isLeft.current || !found || ticked.current.size === 0) return;
 		putBack(found).catch((error) => {
 			onRequestError(error);
-			if (!isNetworkError(error)) showToast(t("item.changeFailed"));
+			toastFailure(error, t("item.changeFailed"));
 		});
 	};
 	useEffect(() => () => leaving.current(), []);

@@ -29,7 +29,8 @@ import { useRules } from "../filters/useFilters";
 import { ITEMS_KEY } from "../list/items";
 import { BackButton } from "../reader/BackButton";
 import { SAVED_SEARCHES_KEY } from "../search/savedSearches";
-import { isNetworkError, STATUS_KEY } from "../status/status";
+import { STATUS_KEY } from "../status/status";
+import { toastFailure } from "../status/toastFailure";
 import { useStatus } from "../status/useStatus";
 import { AddSourceForm } from "./AddSourceForm";
 import { clearMode, type DetailsMode, modeOf } from "./openDetails";
@@ -80,11 +81,6 @@ const textFromOptions = () =>
 		{ id: "feed", label: t("sourceDetails.textFrom.feed") },
 	] as const;
 
-/** A failure toast, unless the connection is lost: its banner shows then. */
-const failed = (message: string) => (error: unknown) => {
-	if (!isNetworkError(error)) showToast(message);
-};
-
 /** A source's details, in the Sources page's pane beside its list, or in
     its place where there is no room: Back, then the details. */
 export function SourceDetailsPane({
@@ -134,7 +130,6 @@ export function useChangeSource(id: number) {
 				path: { source_id: id },
 				body: change,
 			}),
-		networkMode: "always",
 		onSuccess: (saved, change) => {
 			queryClient.setQueryData<Source[]>(SOURCES_KEY, (sources) =>
 				sources?.map((source) => (source.id === id ? saved : source)),
@@ -175,7 +170,10 @@ function SourceDetails({
 	const categorizing = useChangeSource(source.id);
 	const showing = useChangeSource(source.id);
 	const summarizing = useChangeSource(source.id);
-	const onError = { onError: failed(t("sourceDetails.saveFailed")) };
+	const onError = {
+		onError: (error: Error) =>
+			toastFailure(error, t("sourceDetails.saveFailed")),
+	};
 	const [name, setName] = useState(source.custom_title ?? "");
 	const [isDeleting, setDeleting] = useState(initial === "delete");
 	const [isEditingUrl, setEditingUrl] = useState(initial === "editUrl");
@@ -204,10 +202,9 @@ function SourceDetails({
 			api("post", "/api/sources/{source_id}/fetch", {
 				path: { source_id: source.id },
 			}),
-		networkMode: "always",
 		onSuccess: () =>
 			showToast(t("sourceDetails.fetching", { name: source.title })),
-		onError: failed(t("sourceDetails.fetchFailed")),
+		onError: (error) => toastFailure(error, t("sourceDetails.fetchFailed")),
 	});
 
 	// The name last sent, so that Enter then leaving the field saves once.
@@ -551,7 +548,6 @@ function DeleteSource({
 			api("delete", "/api/sources/{source_id}", {
 				path: { source_id: source.id },
 			}),
-		networkMode: "always",
 		onSuccess: () => {
 			onDeleted?.();
 			showToast(t("sourceDetails.deleted", { name: sourceName(source) }));
@@ -564,7 +560,7 @@ function DeleteSource({
 			// A category it was the last of is gone.
 			void queryClient.invalidateQueries({ queryKey: CATEGORIES_KEY });
 		},
-		onError: failed(t("sourceDetails.deleteFailed")),
+		onError: (error) => toastFailure(error, t("sourceDetails.deleteFailed")),
 	});
 
 	return (

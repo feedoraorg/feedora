@@ -41,5 +41,8 @@ export const queryClient = new QueryClient({
 				!isMissing(error) &&
 				failures < 3,
 		},
+		// Offline, a change fails at once and the connection banner says why.
+		// One that waits for the network instead says `online`.
+		mutations: { networkMode: "always" },
 	},
 });

@@ -74,7 +74,6 @@ export function ResetFeedoraRow() {
 function ResetPreferences({ onDone }: { onDone: () => void }) {
 	const reset = useMutation({
 		mutationFn: () => api("post", "/api/settings/reset-preferences"),
-		networkMode: "always",
 		onSuccess: () => {
 			onDone();
 			showToast(t("preferences.done"));
@@ -106,7 +105,6 @@ function EraseSignals({ onDone }: { onDone: () => void }) {
 	});
 	const erase = useMutation({
 		mutationFn: () => api("delete", "/api/settings/ranking-signals"),
-		networkMode: "always",
 		onSuccess: () => {
 			onDone();
 			showToast(t("signals.erased"));
@@ -155,7 +153,6 @@ function DeleteOutputs({ onDone }: { onDone: () => void }) {
 	});
 	const remove = useMutation({
 		mutationFn: () => api("delete", "/api/ai/outputs"),
-		networkMode: "always",
 		onSuccess: () => {
 			onDone();
 			showToast(t("aiOutputs.deleted"));
@@ -214,7 +211,6 @@ function ResetForm({ onCancel }: { onCancel: () => void }) {
 	const [word, setWord] = useState("");
 	const reset = useMutation({
 		mutationFn: () => api("post", "/api/reset", { body: { password } }),
-		networkMode: "always",
 		onSuccess: () => {
 			forgetThisDevice();
 			location.assign(routeUrl({ view: "setup" }));
