@@ -19,7 +19,8 @@ import { ListPane } from "../features/list/ListPane";
 import { SavePage } from "../features/pages/SavePage";
 import type { PlayerBarProps } from "../features/player/PlayerBar";
 import { usePlaying } from "../features/player/player";
-import { ReaderPane, useItem } from "../features/reader/ReaderPane";
+import { ReaderPane } from "../features/reader/ReaderPane";
+import { useItem } from "../features/reader/useItem";
 import type { SearchPaneProps } from "../features/search/SearchPane";
 import { useSavedSearches } from "../features/search/savedSearches";
 import {
