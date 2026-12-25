@@ -23,13 +23,13 @@ from pydantic import AwareDatetime, BaseModel
 
 from feedora.auth.sessions import SignedIn
 from feedora.core.db import ReadThreads, db_time
+from feedora.core.ids import RowId
 from feedora.core.problems import Problem
 from feedora.embeddings.vectors import Vectors
 from feedora.items import semantic
 from feedora.items.extraction import plain_text
 from feedora.items.listing import (
     FUSED,
-    MAX_ID,
     PAGE_SIZE,
     ItemRow,
     decode_fused,
@@ -83,8 +83,8 @@ async def search(
     session: SignedIn,
     q: Annotated[str, Query(max_length=500)],
     order: Order = Order.RELEVANCE,
-    source: Annotated[int | None, Query(ge=1, le=MAX_ID)] = None,
-    topic: Annotated[int | None, Query(ge=1, le=MAX_ID)] = None,
+    source: RowId | None = None,
+    topic: RowId | None = None,
     starred: bool = False,
     since: AwareDatetime | None = None,
     until: AwareDatetime | None = None,

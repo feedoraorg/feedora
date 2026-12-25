@@ -3,22 +3,20 @@
 
 import sqlite3
 from datetime import UTC, datetime, timedelta
-from typing import Annotated
 
-from fastapi import APIRouter, Path, Request
+from fastapi import APIRouter, Request
 from pydantic import BaseModel
 
 from feedora.auth.sessions import SignedIn
 from feedora.core.db import db_time
+from feedora.core.ids import RowId
 from feedora.core.problems import Problem
-from feedora.items.listing import MAX_ID
 
 router = APIRouter()
 
 NEW = timedelta(hours=24)
 """How long a trend is labelled New after it was first found."""
 
-TrendId = Annotated[int, Path(ge=1, le=MAX_ID)]
 
 # Its lead story's title, else its earliest article's (the lead was deleted).
 _NAME = (
@@ -101,7 +99,7 @@ def current_trends(
 
 @router.get("/trends/{trend_id}")
 async def get_trend(
-    trend_id: TrendId,
+    trend_id: RowId,
     request: Request,
     session: SignedIn,
 ) -> Trend:

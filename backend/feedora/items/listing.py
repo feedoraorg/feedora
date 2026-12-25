@@ -22,19 +22,19 @@ from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Path, Query, Request
+from fastapi import APIRouter, Query, Request
 from pydantic import BaseModel
 
 from feedora.auth.sessions import SignedIn
 from feedora.core.db import db_time
+from feedora.core.ids import MAX_ID, RowId
 from feedora.core.problems import Problem
 from feedora.items.pictures import pictures_of
 from feedora.items.query import parse
+from feedora.items.storage import check_item
 
 router = APIRouter()
 PAGE_SIZE = 50
-# SQLite's largest integer; a larger one would fail in the query.
-MAX_ID = 2**63 - 1
 
 
 # The articles of a story with several members, which the counts count once:
@@ -212,7 +212,7 @@ async def list_items(
     request: Request,
     session: SignedIn,
     view: View = View.STREAM,
-    id: Annotated[int | None, Query(ge=1, le=MAX_ID)] = None,
+    id: RowId | None = None,
     unread: bool = False,
     order: ListOrder = ListOrder.NEWEST,
     cursor: Annotated[str | None, Query(max_length=200)] = None,
@@ -421,9 +421,9 @@ def _page(db: sqlite3.Connection, rows: list[tuple], stories: bool) -> ItemPage:
 async def item_neighbors(
     request: Request,
     session: SignedIn,
-    item_id: Annotated[int, Path(ge=1, le=MAX_ID)],
+    item_id: RowId,
     view: View = View.STREAM,
-    id: Annotated[int | None, Query(ge=1, le=MAX_ID)] = None,
+    id: RowId | None = None,
     unread: bool = False,
     order: ListOrder = ListOrder.NEWEST,
 ) -> Neighbors:
@@ -452,8 +452,7 @@ def _neighbors(
 ) -> Neighbors:
     """`item_neighbors`' reads, on a read thread."""
     scope = check_view(db, user_id, view, view_id)
-    if db.execute("SELECT 1 FROM items WHERE id = ?", (item_id,)).fetchone() is None:
-        raise Problem(404, "not_found", "This article doesn't exist.")
+    check_item(db, item_id)
     if order is ListOrder.TOP:
         return _top_neighbors(db, user_id, view, scope, unread, item_id)
     if view in _BY_STATE:

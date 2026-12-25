@@ -7,17 +7,17 @@ ranking signal.
 import json
 import sqlite3
 from collections.abc import Iterator
-from typing import Annotated
 
 import numpy as np
-from fastapi import APIRouter, Path, Request
+from fastapi import APIRouter, Request
 from pydantic import BaseModel
 
 from feedora.auth.sessions import SignedIn
 from feedora.core.db import snapshot
+from feedora.core.ids import RowId
 from feedora.core.problems import Problem
 from feedora.embeddings.vectors import Vectors
-from feedora.items.listing import MAX_ID, ItemRow, item_row, sources_of, story_others_of
+from feedora.items.listing import ItemRow, item_row, sources_of, story_others_of
 from feedora.items.pictures import pictures_of
 
 router = APIRouter()
@@ -41,7 +41,7 @@ class Similar(BaseModel):
 async def similar(
     request: Request,
     session: SignedIn,
-    item_id: Annotated[int, Path(ge=1, le=MAX_ID)],
+    item_id: RowId,
 ) -> Similar:
     db = request.app.state.db.reader
     embeddings = request.app.state.embeddings

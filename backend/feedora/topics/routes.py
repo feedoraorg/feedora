@@ -15,7 +15,7 @@ import unicodedata
 from typing import Annotated
 
 import numpy as np
-from fastapi import APIRouter, Path, Request, Response
+from fastapi import APIRouter, Request, Response
 from pydantic import (
     AfterValidator,
     BaseModel,
@@ -27,12 +27,12 @@ from pydantic import (
 
 from feedora.auth.sessions import SignedIn
 from feedora.core.db import transaction
+from feedora.core.ids import RowId
 from feedora.core.problems import Problem
 from feedora.core.threads import on_embedding_thread
 from feedora.embeddings.state import Embeddings
 from feedora.embeddings.vectors import centered_cosines
-from feedora.items.listing import MAX_ID
-from feedora.items.state import check_item
+from feedora.items.storage import check_item
 from feedora.topics.loop import RETAG_JOB
 from feedora.topics.tagging import (
     definition,
@@ -44,7 +44,6 @@ from feedora.topics.tagging import (
 log = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/topics")
-TopicId = Annotated[int, Path(ge=1, le=MAX_ID)]
 
 Name = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)
@@ -63,7 +62,7 @@ class Example(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    item_id: Annotated[int, Field(ge=1, le=MAX_ID)]
+    item_id: RowId
     belongs: bool
 
 
@@ -105,7 +104,7 @@ class NewTopic(BaseModel):
     keywords: Keywords = ""
     examples: Examples = []
     # The suggestion it is made from (v0.5): deleted once the topic is saved.
-    suggestion_id: int | None = Field(default=None, ge=1, le=MAX_ID)
+    suggestion_id: RowId | None = None
 
 
 class TopicChange(BaseModel):
@@ -178,7 +177,7 @@ async def create(
 
 @router.patch("/{topic_id}")
 async def change(
-    topic_id: TopicId,
+    topic_id: RowId,
     body: TopicChange,
     request: Request,
     session: SignedIn,
@@ -211,7 +210,7 @@ async def change(
 
 @router.delete("/{topic_id}", status_code=204)
 async def delete(
-    topic_id: TopicId,
+    topic_id: RowId,
     request: Request,
     session: SignedIn,
 ) -> Response:

@@ -11,13 +11,15 @@ from collections.abc import Iterator
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Path, Query, Request, Response
+from fastapi import APIRouter, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from feedora.auth.sessions import SignedIn
 from feedora.core.db import db_time, transaction
+from feedora.core.ids import RowId
 from feedora.core.problems import Problem
-from feedora.items.listing import MAX_ID, decode_key, encode_key
+from feedora.items.listing import decode_key, encode_key
+from feedora.items.storage import check_item
 
 router = APIRouter()
 
@@ -30,8 +32,6 @@ MAX_MERGED = 100
 MAX_START = 100_000_000
 PAGE_SIZE = 50
 
-HighlightId = Annotated[int, Path(ge=1, le=MAX_ID)]
-ItemId = Annotated[int, Path(ge=1, le=MAX_ID)]
 Note = Annotated[str | None, Field(max_length=MAX_NOTE)]
 
 _RETURNED = "id, item_id, quote, prefix, suffix, start, note, created_at"
@@ -73,9 +73,7 @@ class NewHighlight(BaseModel):
     note: Note = None
     # The article's highlights the selection touched: deleted, their notes
     # joined before this one's, in reading order.
-    merges: Annotated[
-        list[Annotated[int, Field(ge=1, le=MAX_ID)]], Field(max_length=MAX_MERGED)
-    ] = []
+    merges: Annotated[list[RowId], Field(max_length=MAX_MERGED)] = []
 
     _valid_text = field_validator("quote", "prefix", "suffix", "note")(_encodable)
 
@@ -147,7 +145,7 @@ def highlight_count(db: sqlite3.Connection, user_id: int) -> int:
 
 @router.post("/items/{item_id}/highlights", status_code=201)
 async def make_highlight(
-    item_id: ItemId,
+    item_id: RowId,
     body: NewHighlight,
     request: Request,
     session: SignedIn,
@@ -167,11 +165,7 @@ def add_highlight(
 ) -> Highlight:
     at = db_time(now)
     with transaction(db):
-        if (
-            db.execute("SELECT 1 FROM items WHERE id = ?", (item_id,)).fetchone()
-            is None
-        ):
-            raise Problem(404, "not_found", "This article doesn't exist.")
+        check_item(db, item_id)
         notes: list[str] = []
         if new.merges:
             marks = ", ".join("?" * len(new.merges))
@@ -216,7 +210,7 @@ def add_highlight(
 
 @router.patch("/highlights/{highlight_id}")
 async def change_note(
-    highlight_id: HighlightId,
+    highlight_id: RowId,
     body: NoteChange,
     request: Request,
     session: SignedIn,
@@ -242,7 +236,7 @@ async def change_note(
 
 @router.delete("/highlights/{highlight_id}", status_code=204)
 async def remove_highlight(
-    highlight_id: HighlightId,
+    highlight_id: RowId,
     request: Request,
     session: SignedIn,
 ) -> Response:

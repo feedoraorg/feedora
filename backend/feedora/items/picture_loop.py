@@ -11,20 +11,19 @@ import logging
 import sqlite3
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
-from typing import Annotated
 from urllib.parse import urlsplit
 
-from fastapi import APIRouter, Path, Request
+from fastapi import APIRouter, Request
 from fastapi.responses import Response
 from starlette.datastructures import State
 
 from feedora.core.db import db_time, transaction
 from feedora.core.http import MAX_PER_HOST, FetchError, HostPaused, Purpose
+from feedora.core.ids import RowId
 from feedora.core.jobs import Pass
 from feedora.core.problems import Problem
 from feedora.core.settings import article_pictures
 from feedora.core.threads import on_parsing_thread
-from feedora.items.listing import MAX_ID
 from feedora.items.pictures import shrink
 from feedora.sources.routes import ICON_POLICY
 
@@ -38,8 +37,6 @@ PER_PASS = 8
 WINDOW = 40
 # When every picture chosen waits for its host to be asked again.
 PAUSED_RECHECK = 300.0
-
-ItemId = Annotated[int, Path(ge=1, le=MAX_ID)]
 
 
 class PictureLoop:
@@ -142,7 +139,7 @@ def _spread(waiting: list[tuple[int, str]]) -> list[tuple[int, str]]:
         200: {"content": {"image/webp": {}}, "description": "The article's picture."},
     },
 )
-async def picture(item_id: ItemId, request: Request) -> Response:
+async def picture(item_id: RowId, request: Request) -> Response:
     """The article's list picture, for `<img>` only. Not found when it has
     none. A stored picture never changes, so the browser keeps it."""
     row = request.app.state.db.reader.execute(

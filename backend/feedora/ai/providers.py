@@ -12,7 +12,7 @@ from typing import Annotated
 from urllib.parse import urlsplit
 
 from cryptography.fernet import InvalidToken
-from fastapi import APIRouter, Path, Request, Response
+from fastapi import APIRouter, Request, Response
 from pydantic import (
     BaseModel,
     ConfigDict,
@@ -27,12 +27,11 @@ from feedora.ai.client import Client, ModelInfo
 from feedora.ai.secrets import Secrets, clear_secret_change
 from feedora.ai.tasks import ModelKind
 from feedora.core.db import db_time, transaction
+from feedora.core.ids import RowId
 from feedora.core.problems import Problem
 from feedora.core.settings import AUTO_SUMMARY_JOB
-from feedora.items.listing import MAX_ID
 
 router = APIRouter(prefix="/providers")
-ProviderId = Annotated[int, Path(ge=1, le=MAX_ID)]
 
 # As the dialog and the in-use error name each model setting.
 SETTING_NAMES: dict[ModelKind, str] = {
@@ -165,7 +164,7 @@ async def create(body: NewProvider, request: Request) -> Provider:
 
 @router.patch("/{provider_id}")
 async def change(
-    provider_id: ProviderId, body: ProviderChange, request: Request
+    provider_id: RowId, body: ProviderChange, request: Request
 ) -> Provider:
     """Rename, change the address, or replace the key."""
     db, secrets = request.app.state.db.writer, request.app.state.secrets
@@ -198,7 +197,7 @@ async def change(
 
 
 @router.delete("/{provider_id}/key")
-async def clear_key(provider_id: ProviderId, request: Request) -> Provider:
+async def clear_key(provider_id: RowId, request: Request) -> Provider:
     """Remove the stored key, for a server that needs none."""
     db, secrets = request.app.state.db.writer, request.app.state.secrets
     with transaction(db):
@@ -215,7 +214,7 @@ async def clear_key(provider_id: ProviderId, request: Request) -> Provider:
 
 
 @router.delete("/{provider_id}", status_code=204)
-async def delete(provider_id: ProviderId, request: Request) -> Response:
+async def delete(provider_id: RowId, request: Request) -> Response:
     """Refused while a model setting uses it, naming the setting."""
     db, secrets = request.app.state.db.writer, request.app.state.secrets
     with transaction(db):
@@ -260,7 +259,7 @@ class Models(BaseModel):
 
 
 @router.post("/{provider_id}/test")
-async def test(provider_id: ProviderId, request: Request) -> TestResult:
+async def test(provider_id: RowId, request: Request) -> TestResult:
     """Fetch the provider's model list and keep it for the model settings."""
     state = request.app.state
     row = state.db.reader.execute(
@@ -295,7 +294,7 @@ async def test(provider_id: ProviderId, request: Request) -> TestResult:
 
 
 @router.get("/{provider_id}/models")
-async def list_models(provider_id: ProviderId, request: Request) -> Models:
+async def list_models(provider_id: RowId, request: Request) -> Models:
     """The model list kept by the last test, by id."""
     row = request.app.state.db.reader.execute(
         "SELECT models_json, models_fetched_at FROM providers WHERE id = ?",

@@ -13,12 +13,11 @@ from fastapi import APIRouter, Query, Request
 from pydantic import BaseModel
 
 from feedora.core.db import db_time, snapshot, transaction
-from feedora.core.problems import Problem
+from feedora.core.ids import RowId
 from feedora.filters.rules import Filters, source_filters
 from feedora.items.extraction import EXTRACT_JOB
 from feedora.items.listing import RowSource, decode_key, encode_key, sources_of
-from feedora.items.reader import ItemId
-from feedora.items.storage import Entry
+from feedora.items.storage import Entry, check_item
 
 router = APIRouter()
 RECENT_DAYS = 30
@@ -116,19 +115,14 @@ async def list_hidden(
 
 
 @router.post("/items/{item_id}/restore", status_code=204)
-async def restore(item_id: ItemId, request: Request) -> None:
+async def restore(item_id: RowId, request: Request) -> None:
     """Show a hidden article again. The loops then process it as a new arrival;
     an article already shown stays as it is."""
     db = request.app.state.db.writer
     with transaction(db):
         restored = restore_items(db, "id = ?", (item_id,))
-        if (
-            not restored
-            and not db.execute(
-                "SELECT 1 FROM items WHERE id = ?", (item_id,)
-            ).fetchone()
-        ):
-            raise Problem(404, "not_found", "This article doesn't exist.")
+        if not restored:
+            check_item(db, item_id)
     if restored:
         request.app.state.jobs.wake(EXTRACT_JOB)
 

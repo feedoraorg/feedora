@@ -14,7 +14,7 @@ from contextlib import aclosing
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Path, Request, Response
+from fastapi import APIRouter, Request, Response
 from fastapi.responses import StreamingResponse
 from pydantic import (
     BaseModel,
@@ -39,10 +39,10 @@ from feedora.ai.tasks import (
 )
 from feedora.auth.sessions import SignedIn
 from feedora.core.db import db_time, transaction
+from feedora.core.ids import RowId
 from feedora.core.problems import Problem
 from feedora.core.sse import EventStream, event
 from feedora.embeddings.vectors import Vectors
-from feedora.items.listing import MAX_ID
 from feedora.items.storage import decompress
 from feedora.stories.members import story_members
 
@@ -50,7 +50,6 @@ log = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/items/{item_id}/chat")
 
-ItemId = Annotated[int, Path(ge=1, le=MAX_ID)]
 
 _answering: set[tuple[int, int]] = set()
 """The (user, article) conversations with a question being answered, so a
@@ -111,7 +110,7 @@ class ChatDone(BaseModel):
 
 @router.get("")
 async def get_chat(
-    item_id: ItemId,
+    item_id: RowId,
     request: Request,
     session: SignedIn,
 ) -> Chat:
@@ -125,7 +124,7 @@ async def get_chat(
 
 @router.delete("", status_code=204)
 async def clear_chat(
-    item_id: ItemId,
+    item_id: RowId,
     request: Request,
     session: SignedIn,
 ) -> Response:
@@ -146,7 +145,7 @@ async def clear_chat(
     responses={200: {"content": {"text/event-stream": {}}}},
 )
 async def post_chat(
-    item_id: ItemId,
+    item_id: RowId,
     body: ChatRequest,
     request: Request,
     session: SignedIn,

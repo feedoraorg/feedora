@@ -21,9 +21,9 @@ from feedora.ai.client import Target
 from feedora.ai.secrets import Secrets
 from feedora.ai.tasks import ModelKind
 from feedora.core.db import transaction
+from feedora.core.ids import MAX_ID
 from feedora.core.problems import Problem
 from feedora.core.settings import AUTO_SUMMARY_JOB
-from feedora.items.listing import MAX_ID
 
 router = APIRouter(prefix="/ai/models")
 

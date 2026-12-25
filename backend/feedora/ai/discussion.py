@@ -20,7 +20,7 @@ from contextlib import aclosing
 from dataclasses import dataclass
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Body, Path, Request
+from fastapi import APIRouter, Body, Request
 from fastapi.responses import StreamingResponse
 
 from feedora import prompts
@@ -53,10 +53,10 @@ from feedora.ai.threads import (
     no_discussion,
 )
 from feedora.auth.sessions import SignedIn
+from feedora.core.ids import RowId
 from feedora.core.problems import Problem
 from feedora.core.settings import summary_detail
 from feedora.core.sse import EventStream, event
-from feedora.items.listing import MAX_ID
 
 router = APIRouter()
 
@@ -87,7 +87,7 @@ class Fetched:
     responses={200: {"content": {"text/event-stream": {}}}},
 )
 async def summarize_discussion(
-    item_id: Annotated[int, Path(ge=1, le=MAX_ID)],
+    item_id: RowId,
     request: Request,
     session: SignedIn,
     asked: Annotated[Asked | None, Body()] = None,

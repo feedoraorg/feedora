@@ -8,15 +8,15 @@ import sqlite3
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Path, Request, Response
+from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel, ConfigDict, StringConstraints
 
 from feedora.core.db import db_time, transaction
+from feedora.core.ids import RowId
 from feedora.core.problems import Problem
 from feedora.items.listing import (
     IN_A_STORY,
     IN_CATEGORY,
-    MAX_ID,
     Scope,
     View,
     story_rows,
@@ -24,7 +24,6 @@ from feedora.items.listing import (
 from feedora.topics.routes import name_key
 
 router = APIRouter(prefix="/categories")
-CategoryId = Annotated[int, Path(ge=1, le=MAX_ID)]
 
 MAX_NAME_LENGTH = 100
 
@@ -53,7 +52,7 @@ async def list_categories(request: Request) -> list[Category]:
 
 @router.patch("/{category_id}")
 async def rename(
-    category_id: CategoryId, body: CategoryChange, request: Request
+    category_id: RowId, body: CategoryChange, request: Request
 ) -> Category:
     """Renames the category; another's name, ignoring case and accents, is
     refused."""
@@ -68,7 +67,7 @@ async def rename(
 
 
 @router.delete("/{category_id}", status_code=204)
-async def delete(category_id: CategoryId, request: Request) -> Response:
+async def delete(category_id: RowId, request: Request) -> Response:
     """Deletes the category: its sources are left without one, and no article
     goes."""
     db = request.app.state.db.writer

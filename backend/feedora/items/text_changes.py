@@ -8,6 +8,7 @@ from fastapi import APIRouter, Request
 
 from feedora.auth.sessions import Session, SignedIn
 from feedora.core.db import transaction
+from feedora.core.ids import RowId
 from feedora.core.problems import Problem
 from feedora.embeddings.loop import EMBED_JOB
 from feedora.items.extraction import (
@@ -17,14 +18,14 @@ from feedora.items.extraction import (
     page_as_browser,
     write_text,
 )
-from feedora.items.reader import Item, ItemId, find_item
+from feedora.items.reader import Item, find_item
 
 router = APIRouter()
 
 
 @router.post("/items/{item_id}/refetch")
 async def refetch(
-    item_id: ItemId,
+    item_id: RowId,
     request: Request,
     session: SignedIn,
 ) -> Item:
@@ -55,7 +56,7 @@ async def refetch(
 
 @router.post("/items/{item_id}/use-feed-text")
 async def use_feed_text(
-    item_id: ItemId,
+    item_id: RowId,
     request: Request,
     session: SignedIn,
 ) -> Item:

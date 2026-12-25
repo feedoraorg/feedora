@@ -18,10 +18,9 @@ import sqlite3
 from collections.abc import Sequence
 from contextlib import aclosing
 from datetime import UTC, datetime
-from typing import Annotated
 
 import numpy as np
-from fastapi import APIRouter, Path, Request, Response
+from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel
 from starlette.datastructures import State
 
@@ -33,11 +32,11 @@ from feedora.ai.models import read_target
 from feedora.ai.tasks import TOPIC_SUGGESTIONS, Headline, TopicText
 from feedora.auth.sessions import SignedIn
 from feedora.core.db import db_time, transaction
+from feedora.core.ids import RowId
 from feedora.core.problems import Problem
 from feedora.core.threads import on_embedding_thread
 from feedora.embeddings.state import Embeddings
 from feedora.embeddings.vectors import Vectors, centered_cosines
-from feedora.items.listing import MAX_ID
 from feedora.topics.examples import recent_with_vectors
 from feedora.topics.routes import TopicRef, closest_topic, name_key
 from feedora.topics.suggestions import (
@@ -59,7 +58,6 @@ from feedora.topics.tagging import (
 log = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/topics/suggestions")
-SuggestionId = Annotated[int, Path(ge=1, le=MAX_ID)]
 
 PENDING_KEPT = 20
 """The most pending suggestions a user has: a call past it dismisses the
@@ -210,7 +208,7 @@ async def _run(state: State, user_id: int, started: _Call) -> None:
 
 @router.delete("/{suggestion_id}", status_code=204)
 async def dismiss(
-    suggestion_id: SuggestionId,
+    suggestion_id: RowId,
     request: Request,
     session: SignedIn,
 ) -> Response:

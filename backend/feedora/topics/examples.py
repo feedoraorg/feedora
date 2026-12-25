@@ -18,13 +18,12 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from feedora.auth.sessions import SignedIn
 from feedora.core.db import db_time, transaction
+from feedora.core.ids import RowId
 from feedora.core.problems import Problem
 from feedora.core.threads import on_embedding_thread
 from feedora.embeddings.state import Embeddings
 from feedora.embeddings.vectors import centered_cosines
-from feedora.items.listing import MAX_ID
-from feedora.items.reader import ItemId
-from feedora.items.state import check_item
+from feedora.items.storage import check_item
 from feedora.stories.members import StorySource, sources
 from feedora.topics.article import ItemTopic, article_topics
 from feedora.topics.loop import RETAG_JOB
@@ -53,7 +52,7 @@ MAX_INCLUDED = 8
 class TopicChoice(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    topic_id: Annotated[int, Field(ge=1, le=MAX_ID)]
+    topic_id: RowId
     # True adds the topic to the article, false removes it.
     belongs: bool
 
@@ -65,12 +64,10 @@ class Draft(BaseModel):
     description: Description = ""
     keywords: Keywords = ""
     # The topic being edited, whose threshold the count uses.
-    topic_id: int | None = Field(default=None, ge=1, le=MAX_ID)
+    topic_id: RowId | None = None
     # Articles listed too, at their place, even outside the best and the 30
     # days: a suggestion's examples (v0.5).
-    include: Annotated[
-        list[Annotated[int, Field(ge=1, le=MAX_ID)]], Field(max_length=MAX_INCLUDED)
-    ] = []
+    include: Annotated[list[RowId], Field(max_length=MAX_INCLUDED)] = []
 
 
 class PreviewRow(BaseModel):
@@ -113,7 +110,7 @@ def recent_with_vectors(db: sqlite3.Connection) -> np.ndarray:
 
 @router.put("/items/{item_id}/topics")
 async def choose_topic(
-    item_id: ItemId,
+    item_id: RowId,
     body: TopicChoice,
     request: Request,
     session: SignedIn,

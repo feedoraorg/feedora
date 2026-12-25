@@ -5,8 +5,8 @@ from pydantic import BaseModel
 
 from feedora.auth.sessions import SignedIn
 from feedora.core.db import transaction
-from feedora.items.reader import ItemId
-from feedora.items.state import check_item
+from feedora.core.ids import RowId
+from feedora.items.storage import check_item
 from feedora.stories.matching import leave_story
 from feedora.stories.members import StoryMember, story_members
 
@@ -26,7 +26,7 @@ class LeftStory(BaseModel):
 
 @router.get("/items/{item_id}/story")
 async def get_story(
-    item_id: ItemId,
+    item_id: RowId,
     request: Request,
     session: SignedIn,
 ) -> Story:
@@ -39,7 +39,7 @@ async def get_story(
 
 @router.post("/items/{item_id}/not-same-story")
 async def not_same_story(
-    item_id: ItemId,
+    item_id: RowId,
     request: Request,
     session: SignedIn,
 ) -> LeftStory:

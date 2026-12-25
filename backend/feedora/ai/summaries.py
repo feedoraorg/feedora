@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Body, Path, Request
+from fastapi import APIRouter, Body, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict
 
@@ -41,10 +41,10 @@ from feedora.ai.tasks import (
 )
 from feedora.auth.sessions import Session, SignedIn
 from feedora.core.db import db_time, transaction
+from feedora.core.ids import RowId
 from feedora.core.problems import Problem
 from feedora.core.settings import summary_detail
 from feedora.core.sse import EventStream, event
-from feedora.items.listing import MAX_ID
 from feedora.items.storage import decompress
 
 log = logging.getLogger(__name__)
@@ -129,7 +129,7 @@ class SummaryDone(BaseModel):
     responses={200: {"content": {"text/event-stream": {}}}},
 )
 async def summarize(
-    item_id: Annotated[int, Path(ge=1, le=MAX_ID)],
+    item_id: RowId,
     request: Request,
     session: SignedIn,
     asked: Annotated[Asked | None, Body()] = None,
@@ -157,7 +157,7 @@ async def summarize(
 
 @router.get("/items/{item_id}/summary/size")
 async def summary_size(
-    item_id: Annotated[int, Path(ge=1, le=MAX_ID)],
+    item_id: RowId,
     request: Request,
     session: SignedIn,
 ) -> Confirm:

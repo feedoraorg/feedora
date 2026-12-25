@@ -6,7 +6,7 @@ import sqlite3
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Path, Request, Response
+from fastapi import APIRouter, Request, Response
 from pydantic import (
     BaseModel,
     ConfigDict,
@@ -17,19 +17,18 @@ from pydantic import (
 
 from feedora.auth.sessions import SignedIn
 from feedora.core.db import db_time, transaction
+from feedora.core.ids import RowId
 from feedora.core.problems import Problem
-from feedora.items.listing import IN_A_STORY, MAX_ID, View, saved_scope, story_rows
+from feedora.items.listing import IN_A_STORY, View, saved_scope, story_rows
 from feedora.items.query import parse
 
 router = APIRouter(prefix="/saved-searches")
-SavedSearchId = Annotated[int, Path(ge=1, le=MAX_ID)]
 
 Name = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)
 ]
 # As long as the search box takes.
 QueryText = Annotated[str, Field(max_length=500)]
-SourceId = Annotated[int, Field(ge=1, le=MAX_ID)]
 
 
 class SavedSearch(BaseModel):
@@ -46,7 +45,7 @@ class NewSavedSearch(BaseModel):
 
     name: Name
     query: QueryText
-    source_id: SourceId | None = None
+    source_id: RowId | None = None
 
 
 class SavedSearchChange(BaseModel):
@@ -57,7 +56,7 @@ class SavedSearchChange(BaseModel):
 
     name: Name | None = None
     query: QueryText | None = None
-    source_id: SourceId | None = None
+    source_id: RowId | None = None
 
     @model_validator(mode="after")
     def _no_null_name_or_query(self) -> "SavedSearchChange":
@@ -104,7 +103,7 @@ async def create(
 
 @router.patch("/{saved_search_id}")
 async def change(
-    saved_search_id: SavedSearchId,
+    saved_search_id: RowId,
     body: SavedSearchChange,
     request: Request,
     session: SignedIn,
@@ -134,7 +133,7 @@ async def change(
 
 @router.delete("/{saved_search_id}", status_code=204)
 async def delete(
-    saved_search_id: SavedSearchId,
+    saved_search_id: RowId,
     request: Request,
     session: SignedIn,
 ) -> Response:

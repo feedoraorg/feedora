@@ -15,17 +15,18 @@ labeled article only when it is close enough (the model's `similar`).
 import json
 import sqlite3
 from datetime import UTC, datetime
-from typing import Annotated, Literal
+from typing import Literal
 
 import numpy as np
-from fastapi import APIRouter, Path, Request
+from fastapi import APIRouter, Request
 from pydantic import BaseModel
 
 from feedora.auth.sessions import SignedIn
 from feedora.core.db import snapshot
-from feedora.core.problems import Problem
+from feedora.core.ids import RowId
 from feedora.embeddings.vectors import Vectors, centered_cosines
-from feedora.items.listing import MAX_ID, Neighbor, RowSource
+from feedora.items.listing import Neighbor, RowSource
+from feedora.items.storage import check_item
 from feedora.ranking.labels import ranking_labels
 from feedora.ranking.model import Model, baseline, design, load_model
 from feedora.topics.routes import TopicRef
@@ -64,16 +65,12 @@ class Why(BaseModel):
 async def explain(
     request: Request,
     session: SignedIn,
-    item_id: Annotated[int, Path(ge=1, le=MAX_ID)],
+    item_id: RowId,
 ) -> Why:
     db = request.app.state.db.reader
     embeddings = request.app.state.embeddings
     with snapshot(db):
-        if (
-            db.execute("SELECT 1 FROM items WHERE id = ?", (item_id,)).fetchone()
-            is None
-        ):
-            raise Problem(404, "not_found", "This article doesn't exist.")
+        check_item(db, item_id)
         vectors = embeddings.vectors
         model = load_model(db, session.user_id, vectors.dimension)
         vector = vectors.get(item_id)

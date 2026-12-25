@@ -6,10 +6,10 @@ from pydantic import BaseModel, Field
 from feedora.ai.thread_sites import NoPost
 from feedora.ai.threads import Reach
 from feedora.auth.sessions import SignedIn
+from feedora.core.ids import RowId
 from feedora.core.problems import Problem
 from feedora.embeddings.loop import EMBED_JOB
 from feedora.items.extraction import EXTRACT_JOB
-from feedora.items.reader import ItemId
 from feedora.pages.saving import NotAPage, Unreachable, delete_page, save_page
 from feedora.sources.kinds import is_web, with_scheme
 from feedora.sources.routes import Source, load_sources
@@ -64,7 +64,7 @@ async def save(
 
 
 @router.delete("/{item_id}", status_code=204)
-async def delete(item_id: ItemId, request: Request) -> None:
+async def delete(item_id: RowId, request: Request) -> None:
     """Delete the saved page: the article goes with its text and state, unless
     another source has it too, where it stays."""
     if not delete_page(request.app.state.db.writer, item_id):

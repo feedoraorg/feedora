@@ -23,10 +23,11 @@ from pydantic import (
 
 from feedora.auth.sessions import SignedIn
 from feedora.core.db import db_time, transaction
-from feedora.core.problems import Problem
+from feedora.core.ids import RowId
 from feedora.core.settings import read_settings
-from feedora.items.listing import MAX_ID, View, check_view, decode_key, view_sql
-from feedora.items.reader import Feedback, ItemId
+from feedora.items.listing import View, check_view, decode_key, view_sql
+from feedora.items.reader import Feedback
+from feedora.items.storage import check_item
 
 router = APIRouter()
 # A longer stay sends several beacons: the timer pauses after 60 s without input.
@@ -79,7 +80,7 @@ class MarkRead(BaseModel):
     view: View
     # The source of the source view, the saved search of the saved view, the
     # topic of the topic view.
-    id: Annotated[int | None, Field(ge=1, le=MAX_ID)] = None
+    id: RowId | None = None
     # The `newest` marker of the list as the user loaded it, in either
     # direction: articles that arrived since stay unread.
     up_to: Annotated[str, Field(max_length=200)]
@@ -89,7 +90,7 @@ class MarkUnread(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     # The ids Mark all as read returned.
-    ids: list[Annotated[int, Field(ge=1, le=MAX_ID)]]
+    ids: list[RowId]
 
 
 class MarkedItems(BaseModel):
@@ -100,7 +101,7 @@ class MarkedItems(BaseModel):
 class Pick(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    id: Annotated[int, Field(ge=1, le=MAX_ID)]
+    id: RowId
     # As Clear picks returned it.
     picked_at: AwareDatetime
 
@@ -129,7 +130,7 @@ class ReadingTime(BaseModel):
 
 @router.put("/items/{item_id}/state")
 async def change_state(
-    item_id: ItemId,
+    item_id: RowId,
     body: StateChange,
     request: Request,
     session: SignedIn,
@@ -433,7 +434,7 @@ async def restore_picks(
 
 @router.post("/items/{item_id}/reading-time", status_code=204)
 async def add_reading_time(
-    item_id: ItemId,
+    item_id: RowId,
     body: ReadingTime,
     request: Request,
     session: SignedIn,
@@ -455,8 +456,3 @@ async def add_reading_time(
         teaches = read_settings(db, session.user_id).use_reading_activity
     if teaches:
         request.app.state.retrain.soon(session.user_id)
-
-
-def check_item(db: sqlite3.Connection, item_id: int) -> None:
-    if db.execute("SELECT 1 FROM items WHERE id = ?", (item_id,)).fetchone() is None:
-        raise Problem(404, "not_found", "This article doesn't exist.")

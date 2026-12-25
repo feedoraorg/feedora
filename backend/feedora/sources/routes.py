@@ -12,9 +12,9 @@ import logging
 import sqlite3
 from datetime import UTC, datetime
 from functools import partial
-from typing import Annotated, Literal
+from typing import Literal
 
-from fastapi import APIRouter, Path, Request, Response
+from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.datastructures import State
 
@@ -23,10 +23,10 @@ from feedora.auth.sessions import SignedIn
 from feedora.browser.webdriver import Availability, BrowserError
 from feedora.core.db import db_time, snapshot, transaction
 from feedora.core.http import MASK, FetchError, mask_url
+from feedora.core.ids import RowId
 from feedora.core.problems import Problem
 from feedora.core.settings import AUTO_SUMMARY_JOB
 from feedora.filters.rules import Scope
-from feedora.items.listing import MAX_ID
 from feedora.items.storage import Entry
 from feedora.pages.saving import KIND as PAGES
 from feedora.sources import categories, web
@@ -56,7 +56,6 @@ from feedora.sources.registry import BY_NAME, kind_for, turned_off
 from feedora.sources.supported import site_of_kind
 
 router = APIRouter(prefix="/sources")
-SourceId = Annotated[int, Path(ge=1, le=MAX_ID)]
 HEADLINES = 5
 # How long Preview and Add wait for the browser, held by another page.
 BROWSER_WAIT = 30.0
@@ -260,7 +259,7 @@ async def refresh(request: Request) -> None:
 
 
 @router.post("/{source_id}/fetch", status_code=204)
-async def fetch_now(source_id: SourceId, request: Request) -> None:
+async def fetch_now(source_id: RowId, request: Request) -> None:
     """Fetch now: the source is fetched at once, unless it is paused or gone, or
     was fetched in the last 2 minutes."""
     db = request.app.state.db.writer
@@ -275,7 +274,7 @@ async def fetch_now(source_id: SourceId, request: Request) -> None:
 
 @router.patch("/{source_id}")
 async def change(
-    source_id: SourceId,
+    source_id: RowId,
     body: SourceChange,
     request: Request,
     session: SignedIn,
@@ -396,7 +395,7 @@ async def change(
 
 @router.get("/{source_id}/delete-preview")
 async def delete_preview(
-    source_id: SourceId,
+    source_id: RowId,
     request: Request,
     session: SignedIn,
 ) -> DeletePreview:
@@ -414,7 +413,7 @@ async def delete_preview(
 
 
 @router.delete("/{source_id}", status_code=204)
-async def delete(source_id: SourceId, request: Request) -> None:
+async def delete(source_id: RowId, request: Request) -> None:
     """Delete the source and the articles in no other source, with their state
     and search rows. An article also in another source only loses this
     appearance."""
@@ -445,7 +444,7 @@ async def delete(source_id: SourceId, request: Request) -> None:
         304: {"description": "The icon the browser has is current."},
     },
 )
-async def icon(source_id: SourceId, request: Request) -> Response:
+async def icon(source_id: RowId, request: Request) -> Response:
     """The site's icon, as stored, for `<img>` only. Not found when the source
     has none: the frontend then shows the kind's default icon."""
     row = request.app.state.db.reader.execute(

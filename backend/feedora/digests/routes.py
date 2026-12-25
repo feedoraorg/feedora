@@ -10,9 +10,9 @@ from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Path, Query, Request, Response
+from fastapi import APIRouter, Query, Request, Response
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict
 
 from feedora.ai.client import Usage
 from feedora.ai.language import output_language
@@ -25,6 +25,7 @@ from feedora.audio.files import remove_audio
 from feedora.audio.routes import Episode, episodes
 from feedora.auth.sessions import SignedIn
 from feedora.core.db import db_time, transaction
+from feedora.core.ids import RowId
 from feedora.core.problems import Problem
 from feedora.core.settings import summary_detail
 from feedora.core.sse import EventStream
@@ -38,7 +39,6 @@ from feedora.digests.themes import (
 from feedora.digests.writing import DigestPlan, plan, write
 from feedora.embeddings.state import Embeddings
 from feedora.items.listing import (
-    MAX_ID,
     ItemRow,
     View,
     check_view,
@@ -50,8 +50,7 @@ from feedora.items.state import MarkedItems
 
 router = APIRouter(prefix="/digests")
 
-DigestId = Annotated[int, Path(ge=1, le=MAX_ID)]
-ScopeId = Annotated[int | None, Query(ge=1, le=MAX_ID)]
+ScopeId = RowId | None
 
 DigestView = Literal[
     "stream", "today", "picked", "source", "topic", "saved", "category"
@@ -94,7 +93,7 @@ class DigestRequest(BaseModel):
 
     view: DigestView = "stream"
     # The source's, topic's or saved search's; none for the Stream.
-    id: int | None = Field(default=None, ge=1, le=MAX_ID)
+    id: RowId | None = None
     # The reader agreed to the size a `confirm` event gave.
     confirmed: bool = False
 
@@ -287,7 +286,7 @@ async def list_digests(request: Request, session: SignedIn) -> list[DigestRow]:
 
 @router.get("/{digest_id}")
 async def get_digest(
-    digest_id: DigestId,
+    digest_id: RowId,
     request: Request,
     session: SignedIn,
 ) -> Digest:
@@ -296,7 +295,7 @@ async def get_digest(
 
 @router.post("/{digest_id}/mark-read")
 async def mark_digest_read(
-    digest_id: DigestId,
+    digest_id: RowId,
     request: Request,
     session: SignedIn,
     theme: Annotated[int | None, Query(ge=1, le=MOST_THEMES)] = None,
@@ -337,7 +336,7 @@ async def mark_digest_read(
 
 @router.delete("/{digest_id}", status_code=204)
 async def delete_digest(
-    digest_id: DigestId,
+    digest_id: RowId,
     request: Request,
     session: SignedIn,
 ) -> Response:

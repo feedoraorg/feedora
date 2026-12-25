@@ -6,18 +6,18 @@ is stored as it is and the address can be shown again."""
 import secrets
 import sqlite3
 from datetime import UTC, datetime
-from typing import Annotated, Literal
+from typing import Literal
 
-from fastapi import APIRouter, Path, Request, Response
-from pydantic import BaseModel, ConfigDict, Field
+from fastapi import APIRouter, Request, Response
+from pydantic import BaseModel, ConfigDict
 
 from feedora.auth.sessions import SignedIn
 from feedora.core.db import db_time, transaction
+from feedora.core.ids import RowId
 from feedora.core.problems import Problem
-from feedora.items.listing import MAX_ID, View, check_view
+from feedora.items.listing import View, check_view
 
 router = APIRouter(prefix="/list-feeds")
-ListFeedId = Annotated[int, Path(ge=1, le=MAX_ID)]
 # The lists that can be published.
 ListView = Literal["starred", "topic", "saved", "source", "category"]
 
@@ -29,7 +29,7 @@ class FeedList(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     view: ListView
-    id: Annotated[int, Field(ge=1, le=MAX_ID)] | None = None
+    id: RowId | None = None
 
 
 class ListFeed(BaseModel):
@@ -101,7 +101,7 @@ async def publish(
 
 @router.post("/{list_feed_id}/address")
 async def new_address(
-    list_feed_id: ListFeedId,
+    list_feed_id: RowId,
     request: Request,
     session: SignedIn,
 ) -> ListFeed:
@@ -119,7 +119,7 @@ async def new_address(
 
 @router.delete("/{list_feed_id}", status_code=204)
 async def turn_off(
-    list_feed_id: ListFeedId,
+    list_feed_id: RowId,
     request: Request,
     session: SignedIn,
 ) -> Response:

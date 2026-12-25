@@ -24,13 +24,12 @@ from feedora.audio.pace import pace
 from feedora.audio.script import OUTPUT_TASK, planned_script
 from feedora.auth.sessions import Session, SignedIn
 from feedora.core.db import transaction
+from feedora.core.ids import RowId
 from feedora.core.problems import Problem
 from feedora.core.settings import AUDIO_JOB
-from feedora.items.listing import MAX_ID
 
 router = APIRouter(prefix="/digests")
 
-DigestId = Annotated[int, Path(ge=1, le=MAX_ID)]
 EpisodeNumber = Annotated[int, Path(ge=1, le=100)]
 
 SPOKEN_WORD_CHARACTERS = 6
@@ -119,7 +118,7 @@ def _error(stored: str | None) -> AudioError:
 
 @router.get("/{digest_id}/episodes/{number}/audio/estimate")
 async def estimate_audio(
-    digest_id: DigestId,
+    digest_id: RowId,
     number: EpisodeNumber,
     request: Request,
     session: SignedIn,
@@ -131,7 +130,7 @@ async def estimate_audio(
 
 @router.get("/{digest_id}/audio/estimate")
 async def estimate_all_audio(
-    digest_id: DigestId,
+    digest_id: RowId,
     request: Request,
     session: SignedIn,
 ) -> AudioEstimate:
@@ -220,7 +219,7 @@ def _spoken(
 
 @router.post("/{digest_id}/episodes/{number}/audio", status_code=202)
 async def start_audio(
-    digest_id: DigestId,
+    digest_id: RowId,
     number: EpisodeNumber,
     request: Request,
     session: SignedIn,
@@ -251,7 +250,7 @@ async def start_audio(
 
 @router.post("/{digest_id}/audio", status_code=202)
 async def start_all_audio(
-    digest_id: DigestId,
+    digest_id: RowId,
     request: Request,
     session: SignedIn,
 ) -> list[Episode]:
@@ -281,7 +280,7 @@ async def start_all_audio(
 
 @router.post("/{digest_id}/episodes/{number}/audio/cancel", status_code=204)
 async def cancel_audio(
-    digest_id: DigestId,
+    digest_id: RowId,
     number: EpisodeNumber,
     request: Request,
     session: SignedIn,
@@ -306,7 +305,7 @@ async def cancel_audio(
     responses={200: {"content": {"audio/mpeg": {}, "audio/wav": {}}}},
 )
 async def audio_file(
-    digest_id: DigestId,
+    digest_id: RowId,
     number: EpisodeNumber,
     request: Request,
     session: SignedIn,

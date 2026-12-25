@@ -8,20 +8,18 @@ articles again.
 
 import json
 import sqlite3
-from typing import Annotated
 
-from fastapi import APIRouter, Path, Request
+from fastapi import APIRouter, Request
 from pydantic import BaseModel, ConfigDict, model_validator
 
 from feedora.core.db import transaction
+from feedora.core.ids import RowId
 from feedora.core.problems import Problem
 from feedora.filters.hidden import hidden_counts, restore_rule_items
 from feedora.filters.rules import PARAMS, Params, RuleKind, Scope, checked, stored
 from feedora.items.extraction import EXTRACT_JOB
-from feedora.items.listing import MAX_ID
 
 router = APIRouter(prefix="/filters")
-RuleId = Annotated[int, Path(ge=1, le=MAX_ID)]
 
 
 class NewRule(BaseModel):
@@ -82,7 +80,7 @@ async def add_rule(body: NewRule, request: Request) -> Rule:
 
 
 @router.patch("/{rule_id}")
-async def change_rule(rule_id: RuleId, body: RuleChange, request: Request) -> Rule:
+async def change_rule(rule_id: RowId, body: RuleChange, request: Request) -> Rule:
     db = request.app.state.db.writer
     with transaction(db):
         rule = _rule(db, rule_id)
@@ -112,7 +110,7 @@ async def change_rule(rule_id: RuleId, body: RuleChange, request: Request) -> Ru
 
 
 @router.delete("/{rule_id}", status_code=204)
-async def delete_rule(rule_id: RuleId, restore: bool, request: Request) -> None:
+async def delete_rule(rule_id: RowId, restore: bool, request: Request) -> None:
     """Delete a rule. With `restore`, the articles it hid are shown again, as
     Restore shows one, except those another rule matches, which it then hides;
     else they stay hidden, with no rule named, until the purge. The delete

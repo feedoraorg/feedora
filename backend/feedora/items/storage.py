@@ -10,6 +10,7 @@ from datetime import datetime
 from enum import StrEnum
 
 from feedora.core.db import db_time, transaction
+from feedora.core.problems import Problem
 from feedora.items.media import Media
 from feedora.items.urls import url_key
 
@@ -319,3 +320,9 @@ def one_line(text: str) -> str:
     NUL from a pasted address, or invisible ones that hide or reverse part of
     it, and with each run of spaces as one."""
     return " ".join(_CONTROL.sub(" ", _INVISIBLE.sub("", text)).split())
+
+
+def check_item(db: sqlite3.Connection, item_id: int) -> None:
+    """Refuses a request for an article that doesn't exist."""
+    if db.execute("SELECT 1 FROM items WHERE id = ?", (item_id,)).fetchone() is None:
+        raise Problem(404, "not_found", "This article doesn't exist.")

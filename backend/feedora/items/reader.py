@@ -2,9 +2,9 @@
 
 import re
 import sqlite3
-from typing import Annotated, Literal
+from typing import Literal
 
-from fastapi import APIRouter, Path, Request
+from fastapi import APIRouter, Request
 from pydantic import BaseModel
 
 from feedora.ai.language import output_language
@@ -17,13 +17,13 @@ from feedora.ai.summaries import (
 from feedora.ai.thread_sites import discussion_link, site_of, threads_of
 from feedora.ai.translations import ArticleTranslation, article_translations
 from feedora.auth.sessions import SignedIn
+from feedora.core.ids import RowId
 from feedora.core.problems import Problem
 from feedora.core.settings import summary_detail
 from feedora.embeddings.vectors import Vectors
 from feedora.highlights.routes import Highlight, article_highlights
 from feedora.items.access import Blocked
 from feedora.items.extraction import plain_text
-from feedora.items.listing import MAX_ID
 from feedora.items.storage import decompress
 from feedora.sources.registry import KINDS
 from feedora.stories.members import StoryMember, story_members
@@ -31,7 +31,6 @@ from feedora.topics.article import ItemTopic, article_topics
 
 router = APIRouter()
 
-ItemId = Annotated[int, Path(ge=1, le=MAX_ID)]
 # NULL: not extracted yet. See the items table.
 ContentFrom = Literal["page", "feed", "fallback", "none", "pdf"]
 Feedback = Literal[-1, 1]
@@ -124,7 +123,7 @@ class Item(BaseModel):
 
 @router.get("/items/{item_id}")
 async def get_item(
-    item_id: ItemId,
+    item_id: RowId,
     request: Request,
     session: SignedIn,
 ) -> Item:
