@@ -22,6 +22,7 @@ import numpy as np
 
 from feedora.core.config import Config
 from feedora.core.db import DatabaseError, open_existing, transaction
+from feedora.core.stored import forget, store, stored_json
 from feedora.embeddings import download
 from feedora.embeddings.model import (
     MODEL_TOML,
@@ -99,24 +100,13 @@ def current_fingerprint(config: Config) -> str | None:
 def _stored(db: sqlite3.Connection, key: str) -> tuple[object] | None:
     """The instance's value under `key`, None for one that isn't JSON; no tuple
     without a row."""
-    row = db.execute(
-        "SELECT value_json FROM settings WHERE user_id IS NULL AND key = ?", (key,)
-    ).fetchone()
-    if row is None:
+    value = stored_json(db, key)
+    if value is None:
         return None
     try:
-        return (json.loads(row[0]),)
+        return (json.loads(value),)
     except ValueError:
         return (None,)
-
-
-def _store(db: sqlite3.Connection, key: str, value: object) -> None:
-    db.execute(
-        "INSERT INTO settings (user_id, key, value_json) VALUES (NULL, ?, ?)"
-        " ON CONFLICT (ifnull(user_id, 0), key)"
-        " DO UPDATE SET value_json = excluded.value_json",
-        (key, json.dumps(value)),
-    )
 
 
 def stored_fingerprint(db: sqlite3.Connection) -> str | None:
@@ -132,12 +122,9 @@ def store_fingerprint(db: sqlite3.Connection, value: str | None) -> None:
     """Stores the fingerprint, or forgets it for None, in the caller's
     transaction."""
     if value is None:
-        db.execute(
-            "DELETE FROM settings WHERE user_id IS NULL AND key = ?",
-            (FINGERPRINT_KEY,),
-        )
+        forget(db, FINGERPRINT_KEY)
         return
-    _store(db, FINGERPRINT_KEY, value)
+    store(db, FINGERPRINT_KEY, value)
 
 
 class TextEmbedder(Protocol):
@@ -198,7 +185,7 @@ class Embeddings:
         with transaction(db):
             if stored is not None:
                 db.execute("UPDATE topics SET prototype = NULL")
-            _store(db, TOPIC_THRESHOLD_KEY, threshold)
+            store(db, TOPIC_THRESHOLD_KEY, threshold)
 
     def forget(self) -> None:
         """After Reset Feedora: no vector is left, and the next check stores

@@ -15,6 +15,7 @@ from pydantic import BaseModel
 
 from feedora.auth.sessions import SignedIn
 from feedora.core.db import db_time, snapshot, transaction
+from feedora.core.stored import store, stored_json
 
 router = APIRouter(prefix="/settings")
 
@@ -23,22 +24,14 @@ IMPLICIT_KEY = "implicit_since"
 
 def implicit_since(db: sqlite3.Connection, user_id: int) -> str | None:
     """The time of the user's last reset, None before one."""
-    row = db.execute(
-        "SELECT value_json FROM settings WHERE user_id = ? AND key = ?",
-        (user_id, IMPLICIT_KEY),
-    ).fetchone()
-    return json.loads(row[0]) if row else None
+    since = stored_json(db, IMPLICIT_KEY, user_id)
+    return json.loads(since) if since else None
 
 
 def set_implicit_since(db: sqlite3.Connection, user_id: int, now: datetime) -> None:
     """Earlier reading time and AI actions no longer count, in the caller's
     transaction."""
-    db.execute(
-        "INSERT INTO settings (user_id, key, value_json) VALUES (?, ?, ?)"
-        " ON CONFLICT (ifnull(user_id, 0), key)"
-        " DO UPDATE SET value_json = excluded.value_json",
-        (user_id, IMPLICIT_KEY, json.dumps(db_time(now))),
-    )
+    store(db, IMPLICIT_KEY, db_time(now), user_id)
 
 
 @router.post("/reset-preferences", status_code=204)

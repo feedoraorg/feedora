@@ -20,6 +20,7 @@ import httpx2
 
 from feedora.core.db import transaction
 from feedora.core.http import Unreachable
+from feedora.core.stored import forget, store, stored_json
 from feedora.core.threads import on_parsing_thread
 
 log = logging.getLogger(__name__)
@@ -195,14 +196,11 @@ class Browser:
     async def _end_left_behind(self, writer: sqlite3.Connection) -> None:
         """Ends the session whose id is stored, if any; called under the lock.
         A session that is already gone counts as ended."""
-        row = writer.execute(
-            "SELECT value_json FROM settings WHERE user_id IS NULL AND key = ?",
-            (SESSION_KEY,),
-        ).fetchone()
-        if row is None:
+        left_behind = stored_json(writer, SESSION_KEY)
+        if left_behind is None:
             return
         with contextlib.suppress(SessionGone):
-            await self.call("DELETE", f"/session/{json.loads(row[0])}")
+            await self.call("DELETE", f"/session/{json.loads(left_behind)}")
         _forget_session(writer)
 
     @contextlib.asynccontextmanager
@@ -388,16 +386,9 @@ def _text(value: Any) -> str:
 
 def _remember_session(writer: sqlite3.Connection, session_id: str) -> None:
     with transaction(writer):
-        writer.execute(
-            "INSERT INTO settings (user_id, key, value_json) VALUES (NULL, ?, ?)"
-            " ON CONFLICT (ifnull(user_id, 0), key)"
-            " DO UPDATE SET value_json = excluded.value_json",
-            (SESSION_KEY, json.dumps(session_id)),
-        )
+        store(writer, SESSION_KEY, session_id)
 
 
 def _forget_session(writer: sqlite3.Connection) -> None:
     with transaction(writer):
-        writer.execute(
-            "DELETE FROM settings WHERE user_id IS NULL AND key = ?", (SESSION_KEY,)
-        )
+        forget(writer, SESSION_KEY)

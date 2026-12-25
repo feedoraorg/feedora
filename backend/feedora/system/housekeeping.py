@@ -31,6 +31,7 @@ from feedora.auth.sessions import delete_expired_sessions
 from feedora.core.db import db_time
 from feedora.core.jobs import Pass
 from feedora.core.settings import app_time_zone, audio_keep_days, keep_text_days
+from feedora.core.stored import store, stored_json
 from feedora.filters.hidden import purge_hidden
 from feedora.items.retention import remove_old_texts
 from feedora.sources.discovery_routes import purge_proposals
@@ -72,26 +73,14 @@ def next_run(after: datetime, tz: ZoneInfo, at: time = RUN_AT) -> datetime:
 def planned_run(db: sqlite3.Connection) -> datetime | None:
     """The next run as stored, None before the loop's first pass or if the stored
     value isn't a time in UTC."""
-    row = db.execute(
-        "SELECT value_json FROM settings WHERE user_id IS NULL AND key = ?",
-        (NEXT_RUN_KEY,),
-    ).fetchone()
-    if row is None:
+    planned = stored_json(db, NEXT_RUN_KEY)
+    if planned is None:
         return None
     try:
-        at = datetime.fromisoformat(json.loads(row[0]))
+        at = datetime.fromisoformat(json.loads(planned))
     except (TypeError, ValueError):
         return None
     return at if at.utcoffset() == timedelta(0) else None
-
-
-def _plan_run(db: sqlite3.Connection, at: datetime) -> None:
-    db.execute(
-        "INSERT INTO settings (user_id, key, value_json) VALUES (NULL, ?, ?)"
-        " ON CONFLICT (ifnull(user_id, 0), key)"
-        " DO UPDATE SET value_json = excluded.value_json",
-        (NEXT_RUN_KEY, json.dumps(db_time(at))),
-    )
 
 
 def housekeep(
@@ -146,7 +135,7 @@ class HousekeepingLoop:
             or (now < due and due != next_run(due - _TICK, tz))
         ):
             due = upcoming
-            _plan_run(db, due)
+            store(db, NEXT_RUN_KEY, db_time(due))
         if now < due:
             return Pass(next_check=_wait(due - now), ran=False)
         # The weekday of the run as planned, so a late run is still Sunday's.
@@ -157,7 +146,7 @@ class HousekeepingLoop:
             merge_index=due.astimezone(tz).weekday() == MERGE_INDEX_WEEKDAY,
         )
         upcoming = next_run(now, tz)
-        _plan_run(db, upcoming)
+        store(db, NEXT_RUN_KEY, db_time(upcoming))
         return Pass(next_check=_wait(upcoming - now))
 
 

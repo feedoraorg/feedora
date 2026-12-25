@@ -22,6 +22,7 @@ from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 from feedora.core.config import SECRET_MIN_LENGTH, Config
 from feedora.core.db import db_time, transaction
+from feedora.core.stored import forget, store, stored_json
 
 log = logging.getLogger(__name__)
 
@@ -122,20 +123,17 @@ def start_secrets(
     connection. A changed secret is logged once, flagged for the System page and
     the providers, and the check value rewritten with the new secret."""
     secrets = Secrets(load_secret(config))
-    row = db.execute(
-        "SELECT value_json FROM settings WHERE user_id IS NULL AND key = ?",
-        (CHECK_KEY,),
-    ).fetchone()
-    if row is not None and _decrypts(secrets, row[0]):
+    check = stored_json(db, CHECK_KEY)
+    if check is not None and _decrypts(secrets, check):
         # A change found at an earlier start, whose keys may all be readable now.
         with transaction(db):
             clear_secret_change(db, secrets)
         return secrets
     with transaction(db):
-        if row is not None:
+        if check is not None:
             log.warning("Secret key changed: enter each AI provider's key again")
-            _store(db, CHANGED_KEY, db_time(now or datetime.now(UTC)))
-        _store(db, CHECK_KEY, secrets.encrypt(CHECK_VALUE).decode())
+            store(db, CHANGED_KEY, db_time(now or datetime.now(UTC)))
+        store(db, CHECK_KEY, secrets.encrypt(CHECK_VALUE).decode())
     return secrets
 
 
@@ -158,28 +156,16 @@ def clear_secret_change(db: sqlite3.Connection, secrets: Secrets) -> None:
             secrets.decrypt(token)
         except InvalidToken:
             return
-    db.execute("DELETE FROM settings WHERE user_id IS NULL AND key = ?", (CHANGED_KEY,))
+    forget(db, CHANGED_KEY)
 
 
 def secret_changed_at(db: sqlite3.Connection) -> datetime | None:
     """When a changed secret was found, None if the stored keys can be read."""
-    row = db.execute(
-        "SELECT value_json FROM settings WHERE user_id IS NULL AND key = ?",
-        (CHANGED_KEY,),
-    ).fetchone()
-    if row is None:
+    changed = stored_json(db, CHANGED_KEY)
+    if changed is None:
         return None
     try:
-        return datetime.fromisoformat(json.loads(row[0]))
+        return datetime.fromisoformat(json.loads(changed))
     except (TypeError, ValueError):
         # Not a time, which only a hand edit can store: still changed.
         return datetime.fromtimestamp(0, UTC)
-
-
-def _store(db: sqlite3.Connection, key: str, value: str) -> None:
-    db.execute(
-        "INSERT INTO settings (user_id, key, value_json) VALUES (NULL, ?, ?)"
-        " ON CONFLICT (ifnull(user_id, 0), key)"
-        " DO UPDATE SET value_json = excluded.value_json",
-        (key, json.dumps(value)),
-    )

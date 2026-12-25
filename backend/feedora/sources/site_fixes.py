@@ -22,6 +22,7 @@ from starlette.datastructures import State
 from feedora.core import settings
 from feedora.core.db import db_time
 from feedora.core.http import Fetcher, FetchError, Purpose
+from feedora.core.stored import store, stored_json
 from feedora.core.version import VERSION
 from feedora.sources.kinds import PageChanged
 from feedora.sources.layouts import Sites, parse_layouts, use_downloaded
@@ -143,19 +144,12 @@ class SiteFixes:
             use_downloaded(None)
 
     def _stored(self) -> _Stored:
-        row = self._db.execute(
-            "SELECT value_json FROM settings WHERE user_id IS NULL AND key = ?", (KEY,)
-        ).fetchone()
+        stored = stored_json(self._db, KEY)
         try:
-            return _STORED.validate_json(row[0]) if row else _Stored()
+            return _STORED.validate_json(stored) if stored else _Stored()
         except ValueError:
             # Another version's, or damaged: the next download replaces it.
             return _Stored()
 
     def _store(self, stored: _Stored) -> None:
-        self._db.execute(
-            "INSERT INTO settings (user_id, key, value_json) VALUES (NULL, ?, ?)"
-            " ON CONFLICT (ifnull(user_id, 0), key)"
-            " DO UPDATE SET value_json = excluded.value_json",
-            (KEY, _STORED.dump_json(stored).decode()),
-        )
+        store(self._db, KEY, _STORED.dump_python(stored, mode="json"))

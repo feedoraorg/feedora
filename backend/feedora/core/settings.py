@@ -29,6 +29,7 @@ from feedora.ai.tasks import Detail
 from feedora.auth.sessions import SignedIn
 from feedora.core.config import Config
 from feedora.core.db import db_time, transaction
+from feedora.core.stored import store, stored_json
 from feedora.ranking.resets import set_implicit_since
 
 router = APIRouter()
@@ -307,10 +308,8 @@ def app_time_zone(db: sqlite3.Connection, config: Config) -> ZoneInfo:
 
 def _instance(db: sqlite3.Connection, key: str) -> Any:
     """The instance setting `key`, or its default."""
-    row = db.execute(
-        "SELECT value_json FROM settings WHERE user_id IS NULL AND key = ?", (key,)
-    ).fetchone()
-    return getattr(_valid({key: json.loads(row[0])} if row else {}), key)
+    stored = stored_json(db, key)
+    return getattr(_valid({key: json.loads(stored)} if stored else {}), key)
 
 
 def save_settings(db: sqlite3.Connection, user_id: int, change: SettingsChange) -> None:
@@ -327,16 +326,8 @@ def save_settings(db: sqlite3.Connection, user_id: int, change: SettingsChange) 
 
 def _store(db: sqlite3.Connection, user_id: int | None, change: SettingsChange) -> None:
     """Store each given setting, the instance-wide ones with a NULL user."""
-    values = change.model_dump(mode="json", exclude_none=True)
-    db.executemany(
-        "INSERT INTO settings (user_id, key, value_json) VALUES (?, ?, ?)"
-        " ON CONFLICT (ifnull(user_id, 0), key)"
-        " DO UPDATE SET value_json = excluded.value_json",
-        (
-            (None if key in INSTANCE_KEYS else user_id, key, json.dumps(value))
-            for key, value in values.items()
-        ),
-    )
+    for key, value in change.model_dump(mode="json", exclude_none=True).items():
+        store(db, key, value, None if key in INSTANCE_KEYS else user_id)
 
 
 def _valid(stored: dict[str, Any]) -> Settings:
@@ -412,10 +403,7 @@ async def reset_settings(request: Request, session: SignedIn) -> Settings:
             f" AND key IN ({', '.join('?' * len(keys))})",
             (session.user_id, *keys),
         )
-        db.execute(
-            "INSERT INTO settings (user_id, key, value_json) VALUES (?, ?, ?)",
-            (session.user_id, "devices_reset_at", json.dumps(db_time(now))),
-        )
+        store(db, "devices_reset_at", db_time(now), session.user_id)
     after = read_settings(db, session.user_id)
     if fetch_interval(db) != interval:
         state.jobs.wake(FETCH_JOB)
