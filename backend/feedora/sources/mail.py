@@ -320,9 +320,6 @@ class Mail:
         feed = await on_parsing_thread(messages_feed, url, address, read)
         return Polled(fetched=fetched, feed=feed)
 
-    def opml_url(self, url: str) -> str:
-        return url
-
     def source_key(self, url: str) -> str:
         return folder_key(address_of(url))
 

@@ -345,7 +345,3 @@ def test_a_fetch_passes_other_answers_on():
 )
 def test_one_channel_at_equivalent_addresses_is_one_source(first, second, same):
     assert (YOUTUBE.source_key(first) == YOUTUBE.source_key(second)) is same
-
-
-def test_opml_writes_the_feed_url():
-    assert YOUTUBE.opml_url(FEED) == FEED

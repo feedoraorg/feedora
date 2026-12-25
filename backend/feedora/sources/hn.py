@@ -208,10 +208,6 @@ class HackerNews:
             fetched, await on_parsing_thread(parse, fetched, url, search.title)
         )
 
-    def opml_url(self, url: str) -> str:
-        """The pasted URL: Feedora reads it back as an HN source."""
-        return url
-
     def source_key(self, url: str) -> str:
         """The Algolia search: `/` and `/news`, or a search pasted from page 2,
         are one source."""

@@ -187,11 +187,9 @@ def test_a_discussion_thread_is_no_source(url):
 
 
 @pytest.mark.parametrize("name", list(SAME_SOURCE))
-def test_a_kind_writes_an_opml_address_it_reads_again(name):
-    kind = kind_named(name)
+def test_a_kind_reads_its_exported_address_again(name):
     for group in SAME_SOURCE[name]:
-        url = with_scheme(group[0])
-        assert kind_for(kind.opml_url(url)).name == name
+        assert kind_for(with_scheme(group[0])).name == name
 
 
 class EmptyPages(Site):

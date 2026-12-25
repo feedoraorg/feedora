@@ -27,7 +27,6 @@ from feedora.core.http import (
     Fetched,
     Fetcher,
     Purpose,
-    mask_url,
 )
 from feedora.core.threads import on_parsing_thread
 from feedora.items.storage import Entry
@@ -41,6 +40,7 @@ from feedora.sources.kinds import (
     PageChanged,
     Polled,
     UnsupportedUrl,
+    web_address,
 )
 from feedora.sources.layouts import (
     MAX_FOUND,
@@ -188,17 +188,12 @@ class Facebook:
             raise NotAFeed(page)
         return Polled(fetched, page)
 
-    def opml_url(self, url: str) -> str:
-        return url
-
     def source_key(self, url: str) -> str:
         """The key of the Page's id address, for a stored or pasted one, else
         of its name in lower case: a name in any case or form is one source
         before any fetch, and the stored id after it."""
-        try:
+        with web_address(url):
             return url_key(page_address(url, lower=True))
-        except ValueError as error:
-            raise UnsupportedUrl(f"{mask_url(url)} is not a web address") from error
 
 
 FACEBOOK = Facebook()

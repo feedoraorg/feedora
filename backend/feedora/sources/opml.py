@@ -149,7 +149,7 @@ async def export_opml(request: Request) -> Response:
     which another reader couldn't read, and the mail folders, whose addresses
     hold a password."""
     rows = request.app.state.db.reader.execute(
-        "SELECT s.kind, s.url, coalesce(s.custom_title, s.title), c.id, c.name"
+        "SELECT s.url, coalesce(s.custom_title, s.title), c.id, c.name"
         " FROM sources s LEFT JOIN categories c ON c.id = s.category_id"
         " WHERE s.kind NOT IN ('pages', 'web', 'mail')"
         " ORDER BY c.id IS NULL, c.name COLLATE NOCASE, c.id,"
@@ -162,7 +162,7 @@ async def export_opml(request: Request) -> Response:
     ET.SubElement(head, "dateCreated").text = format_datetime(now, usegmt=True)
     feeds = ET.SubElement(opml, "body")
     folders: dict[int, ET.Element] = {}
-    for kind, url, title, category_id, category in rows:
+    for url, title, category_id, category in rows:
         title = NOT_XML.sub("", title)
         parent = feeds
         if category_id is not None:
@@ -178,7 +178,7 @@ async def export_opml(request: Request) -> Response:
             type="rss",
             text=title,
             title=title,
-            xmlUrl=NOT_XML.sub("", BY_NAME[kind].opml_url(url)),
+            xmlUrl=NOT_XML.sub("", url),
         )
     ET.indent(opml)
     state = request.app.state

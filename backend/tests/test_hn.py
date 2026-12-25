@@ -342,10 +342,7 @@ def test_fetch_parses_a_2xx_answer_and_returns_others_as_they_are():
     assert (limited.fetched.status, limited.feed) == (429, None)
 
 
-def test_opml_export_writes_the_pasted_url():
-    url = "https://hn.algolia.com/?query=rust&type=story"
-
-    assert HN.opml_url(url) == url
+def test_its_name_and_icon():
     assert HN.name == "hn"
     assert HN.default_icon == "hn"
 

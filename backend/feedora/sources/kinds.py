@@ -2,13 +2,14 @@
 
 import re
 import sqlite3
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Generator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Literal, Protocol
 from urllib.parse import urlsplit
 
 from feedora.browser.webdriver import Browser
-from feedora.core.http import Fetched, Fetcher
+from feedora.core.http import Fetched, Fetcher, mask_url
 from feedora.items.storage import Entry
 
 # How sources are listed, as in the sidebar: Saved pages first, then by name.
@@ -181,14 +182,20 @@ class SourceKind(Protocol):
         NotAFeed when a 2xx response can't be parsed."""
         ...
 
-    def opml_url(self, url: str) -> str:
-        """The `xmlUrl` that OPML export writes for a source's stored URL."""
-        ...
-
     def source_key(self, url: str) -> str:
         """Equal for the URLs of this kind that read the same source, so a source
         is added only once. Raises SourceError for a URL that maps to none."""
         ...
+
+
+@contextmanager
+def web_address(url: str) -> Generator[None]:
+    """Around a kind's `url_key` of the pasted `url`: one that is no web
+    address is refused as such."""
+    try:
+        yield
+    except ValueError as error:
+        raise UnsupportedUrl(f"{mask_url(url)} is not a web address") from error
 
 
 def key_of(kind: SourceKind, url: str) -> str | None:

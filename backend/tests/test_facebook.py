@@ -483,7 +483,3 @@ def test_images_that_are_not_https_are_left_out():
 )
 def test_one_page_at_equivalent_addresses_is_one_source(first, second, same):
     assert (FACEBOOK.source_key(first) == FACEBOOK.source_key(second)) is same
-
-
-def test_opml_writes_the_stored_url():
-    assert FACEBOOK.opml_url(STORED) == STORED

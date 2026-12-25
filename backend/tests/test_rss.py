@@ -602,11 +602,8 @@ def test_accepts_any_http_url(url, accepted):
     assert RSS.accepts(url) is accepted
 
 
-def test_opml_writes_the_feed_url():
+def test_its_name():
     assert RSS.name == "rss"
-    assert RSS.opml_url("https://user:pass@example.com/feed") == (
-        "https://user:pass@example.com/feed"
-    )
 
 
 def atom(head: str) -> Fetched:

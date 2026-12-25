@@ -51,8 +51,8 @@ from feedora.sources.kinds import (
     SourceBusy,
     SourceRefused,
     SourceUnreachable,
-    UnsupportedUrl,
     is_web,
+    web_address,
 )
 from feedora.sources.known_feeds import known_feeds
 
@@ -217,17 +217,12 @@ class Rss:
             feed = await on_parsing_thread(_parse_or_raise, fetched, url)
         return Polled(fetched, feed, moved_to=fetched.moved_to)
 
-    def opml_url(self, url: str) -> str:
-        return url
-
     def source_key(self, url: str) -> str:
         """The URL normalized as an article's is: the same feed over http or
         https, with or without `www.` or a trailing slash, is one source. So is
         the same feed with other credentials or tracking parameters."""
-        try:
+        with web_address(url):
             return url_key(url)
-        except ValueError as error:
-            raise UnsupportedUrl(f"{mask_url(url)} is not a web address") from error
 
 
 RSS = Rss()

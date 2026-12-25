@@ -43,6 +43,7 @@ from feedora.sources.kinds import (
     Polled,
     UnsupportedUrl,
     key_of,
+    web_address,
 )
 from feedora.sources.rss import MAX_ENTRIES
 from feedora.sources.rules import Listing, PageTooLarge, RuleError, Rules
@@ -93,16 +94,11 @@ class Web:
         fetched = await _get(fetcher, url, headers, as_browser)
         return Polled(fetched, None, moved_to=fetched.moved_to)
 
-    def opml_url(self, url: str) -> str:
-        return url
-
     def source_key(self, url: str) -> str:
         """The page, whatever its rules: two lists of one page are told
         apart by the articles they find (`page_rules`)."""
-        try:
+        with web_address(url):
             return url_key(url)
-        except ValueError as error:
-            raise UnsupportedUrl(f"{mask_url(url)} is not a web address") from error
 
 
 WEB = Web()

@@ -15,7 +15,6 @@ from urllib.parse import parse_qs, urlsplit
 
 from feedora.core.http import (
     Fetcher,
-    mask_url,
 )
 from feedora.core.threads import on_parsing_thread
 from feedora.items.storage import Entry
@@ -27,6 +26,7 @@ from feedora.sources.kinds import (
     NoFeedFound,
     Polled,
     UnsupportedUrl,
+    web_address,
 )
 from feedora.sources.rss import RSS, decode
 from feedora.sources.sites import fetch_page, on_hosts
@@ -110,17 +110,12 @@ class YouTube:
             return polled
         return replace(polled, feed=await on_parsing_thread(_videos, polled.feed))
 
-    def opml_url(self, url: str) -> str:
-        return url
-
     def source_key(self, url: str) -> str:
         """The feed URL's key, so a channel pasted as its feed or its
         `/channel/` page is one source. A handle is known only once its page
         is read: until then its key is its own address's."""
-        try:
+        with web_address(url):
             return url_key(feed_for(url) or url)
-        except ValueError as error:
-            raise UnsupportedUrl(f"{mask_url(url)} is not a web address") from error
 
 
 YOUTUBE = YouTube()

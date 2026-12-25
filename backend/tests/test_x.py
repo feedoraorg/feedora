@@ -536,7 +536,3 @@ def test_a_quoted_post_the_page_doesnt_hold_is_a_link():
 )
 def test_one_account_at_equivalent_addresses_is_one_source(first, second, same):
     assert (X_KIND.source_key(first) == X_KIND.source_key(second)) is same
-
-
-def test_opml_writes_the_stored_url():
-    assert X_KIND.opml_url(STORED) == STORED

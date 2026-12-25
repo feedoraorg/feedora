@@ -32,7 +32,6 @@ from feedora.core.http import (
     Fetched,
     Fetcher,
     Purpose,
-    mask_url,
 )
 from feedora.core.threads import on_parsing_thread
 from feedora.items.storage import Entry, primary_subtag
@@ -48,6 +47,7 @@ from feedora.sources.kinds import (
     Polled,
     SourceUnreachable,
     UnsupportedUrl,
+    web_address,
 )
 from feedora.sources.layouts import MAX_FOUND, XLayout, first_that_reads, x_layouts
 from feedora.sources.rss import MAX_TITLE, decode, untitled
@@ -156,17 +156,12 @@ class X:
         # follows a rename.
         return Polled(fetched, account)
 
-    def opml_url(self, url: str) -> str:
-        return url
-
     def source_key(self, url: str) -> str:
         """The key of the account's id address, for a stored or pasted one,
         else of its profile in lower case: a handle in any case or form is one
         source before any fetch, and the id after it."""
-        try:
+        with web_address(url):
             return url_key(profile_page(url, lower=True))
-        except ValueError as error:
-            raise UnsupportedUrl(f"{mask_url(url)} is not a web address") from error
 
 
 X_KIND = X()
