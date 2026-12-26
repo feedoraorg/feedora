@@ -174,14 +174,14 @@ export function PickingView({
 	return (
 		<>
 			{header(
-				<>
+				<div className={styles.actions}>
 					<Button isDisabled={!found || isCancelling} onPress={cancel}>
 						{t("pick.cancel")}
 					</Button>
 					<Button variant="primary" isDisabled={isCancelling} onPress={done}>
 						{plural("pick.done", picks)}
 					</Button>
-				</>,
+				</div>,
 			)}
 			<div ref={pane} className={styles.picking}>
 				<SearchField

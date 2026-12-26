@@ -1,7 +1,8 @@
+import { readdirSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
 import type { Item, ItemRow, Source } from "../src/lib/apiTypes";
 import { expectAccessibleInBothSchemes } from "./axe";
-import { isStatus, serveStatus, status } from "./status";
+import { DEFAULT_SETTINGS, isStatus, serveStatus, status } from "./status";
 
 const SOURCE: Source = {
 	id: 1,
@@ -248,10 +249,9 @@ test("Picked belongs to Digests: first in its list, under it in the sidebar, and
 	// In the sidebar, Picked comes right after Digests.
 	if (isMobile)
 		await page.getByRole("button", { name: "Show sidebar" }).click();
-	const names = await page
-		.getByRole("navigation")
-		.getByRole("link")
-		.allInnerTexts();
+	const links = page.getByRole("navigation").getByRole("link");
+	await expect(links.filter({ hasText: /^Picked/ })).toBeVisible();
+	const names = await links.allInnerTexts();
 	const digestsAt = names.findIndex((name) => name.startsWith("Digests"));
 	expect(names[digestsAt + 1]).toMatch(/^Picked\s*1$/);
 	if (isMobile) await page.keyboard.press("Escape");
@@ -514,4 +514,34 @@ test("Pick articles… fits a phone's width whatever a row's source is called", 
 			),
 		);
 	for (const right of rights) expect(right).toBeLessThanOrEqual(412);
+});
+
+test("Pick articles…' Cancel and Done fit a 320 px phone in every language", async ({
+	page,
+	isMobile,
+}) => {
+	test.skip(!isMobile, "a phone's header");
+	test.setTimeout(90_000);
+	await page.setViewportSize({ width: 320, height: 568 });
+	await serve(page);
+	let language = "en";
+	await page.route("/api/settings", (route) =>
+		route.fulfill({
+			json: { ...DEFAULT_SETTINGS, interface_language: language },
+		}),
+	);
+	for (const file of readdirSync("src/locales")) {
+		if (!file.endsWith(".json")) continue;
+		language = file.replace(".json", "");
+		await page.goto("/digests/pick");
+		await expect(page.locator("html")).toHaveAttribute("lang", language);
+		await expect(page.getByRole("checkbox").first()).toBeAttached();
+		for (const button of await page.locator("main header button").all()) {
+			const box = await button.boundingBox();
+			expect(box?.x, language).toBeGreaterThanOrEqual(0);
+			expect((box?.x ?? 0) + (box?.width ?? 0), language).toBeLessThanOrEqual(
+				320,
+			);
+		}
+	}
 });

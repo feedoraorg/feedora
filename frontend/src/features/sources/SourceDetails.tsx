@@ -84,7 +84,8 @@ export function SourceDetailsPane({
 	id: number;
 	onClose: () => void;
 }) {
-	const source = useSources().data?.find((source) => source.id === id);
+	const { data: sources } = useSources();
+	const source = sources?.find((source) => source.id === id);
 	const [initial] = useState(() => modeOf(id));
 	// Taken once shown: a render that waited for code may have read it.
 	useEffect(() => {
@@ -99,6 +100,12 @@ export function SourceDetailsPane({
 					{source ? sourceName(source) : t("sourceDetails.title")}
 				</h2>
 			</Bar>
+			{/* Such as the address of a source since deleted. */}
+			{sources && !source && (
+				<div className={styles.pane}>
+					<p>{t("error.not_found")}</p>
+				</div>
+			)}
 			{source && (
 				<div className={styles.pane}>
 					<DisabledInDemo note={t("demo.settings")}>

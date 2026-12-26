@@ -208,6 +208,11 @@
 	line-height: var(--leading-snug);
 }
 
+/* A source's name may be one long word, such as its address. */
+.sources {
+	overflow-wrap: anywhere;
+}
+
 .sources strong {
 	color: var(--color-text);
 	font-weight: var(--weight-semibold);

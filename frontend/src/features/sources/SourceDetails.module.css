@@ -89,9 +89,9 @@
 	padding: var(--space-4) var(--space-4) var(--space-8);
 }
 
-/* The source's name in the pane's bar. */
+/* The source's name in the pane's bar: only as wide as the name, so that it
+   starts beside Back whatever its direction. */
 .title {
-	flex: 1;
 	min-inline-size: 0;
 	margin: 0;
 	overflow: hidden;

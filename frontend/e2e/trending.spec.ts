@@ -222,13 +222,12 @@ test("Trending says when nothing trends, or why it can't", async ({ page }) => {
 	await expect(page).toHaveURL("/system");
 });
 
-test("a trend's header fits a 360 px phone in every language", async ({
+test("a trend's header fits a small phone in every language", async ({
 	page,
 	isMobile,
 }) => {
 	test.skip(!isMobile, "a phone's header");
-	test.setTimeout(60_000);
-	await page.setViewportSize({ width: 360, height: 740 });
+	test.setTimeout(90_000);
 	await serve(page, TRENDS);
 	let language = "en";
 	await page.route("/api/settings", (route) =>
@@ -242,16 +241,23 @@ test("a trend's header fits a 360 px phone in every language", async ({
 	expect(catalogs.length).toBeGreaterThan(1);
 	for (const file of catalogs) {
 		language = file.replace(".json", "");
+		await page.setViewportSize({ width: 360, height: 740 });
 		await page.goto("/trending/4");
 		await expect(page.locator("html")).toHaveAttribute("lang", language);
 		await expect(page.locator("main h1")).toBeVisible();
-		// ⋯, the last button, ends 8 px from the edge (product §5, Bars).
-		const more = await page.locator("main header button").last().boundingBox();
-		const left = more?.x ?? 0;
-		const isRightToLeft = language === "ar";
-		expect(
-			isRightToLeft ? left : 360 - left - (more?.width ?? 0),
-			language,
-		).toBeCloseTo(8, 0);
+		// 320 px is also a page zoomed to 400%.
+		for (const width of [360, 320]) {
+			await page.setViewportSize({ width, height: 740 });
+			const more = await page
+				.locator("main header button")
+				.last()
+				.boundingBox();
+			const left = more?.x ?? 0;
+			const isRightToLeft = language === "ar";
+			const space = isRightToLeft ? left : width - left - (more?.width ?? 0);
+			// ⋯, the last button, ends 8 px from the edge (product §5, Bars).
+			if (width === 360) expect(space, language).toBeCloseTo(8, 0);
+			else expect(space, language).toBeGreaterThanOrEqual(0);
+		}
 	}
 });

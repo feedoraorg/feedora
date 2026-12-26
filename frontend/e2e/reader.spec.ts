@@ -1246,6 +1246,23 @@ test("on a narrow tablet, the reader shows alone and its toolbar fits", async ({
 	).toBe(0);
 });
 
+test("a source named by one long word wraps in the reader", async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 412, height: 860 });
+	const title = "feedora.example.com/".repeat(12);
+	await serveItems(page, [
+		item(1, {
+			sources: [{ id: 9, title, comments_url: null, comments_site: null }],
+		}),
+	]);
+	await page.goto("/item/1");
+	await expect(reader(page).getByText(title)).toBeVisible();
+	expect(
+		await reader(page).evaluate((pane) => pane.scrollWidth - pane.clientWidth),
+	).toBe(0);
+});
+
 test("an article unstarred in the reader leaves Starred at once, beside the reader too", async ({
 	page,
 	isMobile,

@@ -125,6 +125,14 @@
 	}
 }
 
+/* A 320 px screen, which a page zoomed to 400% has too: Unread and All
+   reach the edge in Russian. */
+@container (width < 340px) {
+	.controls {
+		gap: 0;
+	}
+}
+
 /* On a phone, `back` replaces the sidebar button (Shell.tsx). */
 .back {
 	display: none;

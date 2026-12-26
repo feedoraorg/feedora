@@ -4,7 +4,7 @@ import type { Source, SourceChange } from "../src/lib/apiTypes";
 import { expectAccessibleInBothSchemes } from "./axe";
 import { listAction } from "./listActions";
 import { settled } from "./settled";
-import { serveStatus } from "./status";
+import { DEFAULT_SETTINGS, serveStatus } from "./status";
 
 // The app targets WCAG 2.2 AA.
 const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
@@ -573,4 +573,34 @@ test("a Facebook Page reads its posts' own text, with no Article text choice", a
 	for (const name of ["Edit URL", "Fetch now", "Pause", "Delete"]) {
 		await expect(dialog.getByRole("button", { name })).toBeVisible();
 	}
+});
+
+test("the address of a source that no longer exists says so", async ({
+	page,
+}) => {
+	await serveSource(page, source());
+	await page.goto("/sources/999");
+	await expect(page.getByText("This no longer exists.")).toBeVisible();
+});
+
+test("in Arabic, a source's Latin name stays beside Back", async ({ page }) => {
+	await serveSource(page, source());
+	await page.route("/api/settings", (route) =>
+		route.fulfill({
+			json: { ...DEFAULT_SETTINGS, interface_language: "ar" },
+		}),
+	);
+	await page.goto("/sources/2");
+	const title = page.getByRole("heading", { name: "Le Monde", level: 2 });
+	await expect(title).toBeVisible();
+	const back = await page
+		.getByRole("region", { name: "تفاصيل المصدر" })
+		.getByRole("button")
+		.first()
+		.boundingBox();
+	const name = await title.boundingBox();
+	const gap = (back?.x ?? 0) - ((name?.x ?? 0) + (name?.width ?? 0));
+	expect(Math.abs(gap)).toBeLessThan(24);
+	// No wider than the name, which would start at its other end.
+	expect(name?.width).toBeLessThan(120);
 });

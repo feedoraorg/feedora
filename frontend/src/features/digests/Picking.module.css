@@ -6,6 +6,27 @@
 	max-inline-size: var(--page-width);
 }
 
+/* Cancel and Done, in the view's header. */
+.actions {
+	display: flex;
+	gap: var(--space-2);
+}
+
+/* On a phone, as wide as the header leaves them beside the sidebar button:
+   Done's label wraps in the languages where it is long. */
+@container (width < 480px) {
+	.actions {
+		gap: var(--space-1);
+		max-inline-size: calc(100cqi - var(--hit-target) - var(--space-4));
+
+		& > button {
+			padding-inline: var(--space-2);
+			line-height: var(--leading-tight);
+			white-space: normal;
+		}
+	}
+}
+
 .choices {
 	display: flex;
 	flex-wrap: wrap;

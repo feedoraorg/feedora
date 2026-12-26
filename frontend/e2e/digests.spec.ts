@@ -958,6 +958,28 @@ test("a theme's long name wraps beside its whole count", async ({ page }) => {
 	await expectHeadingsInOrder(page);
 });
 
+test("a source named by one long word wraps in a digest", async ({ page }) => {
+	await page.setViewportSize({ width: 412, height: 860 });
+	await serve(page);
+	const title = "feedora.example.com/".repeat(12);
+	await page.route("/api/digests/5", (route) =>
+		route.fulfill({
+			json: {
+				...DIGEST,
+				stories: DIGEST.stories.map((item) => ({
+					...item,
+					sources: [{ id: 1, title }],
+				})),
+			},
+		}),
+	);
+	await page.goto("/digests/5");
+	const name = page.getByText(title).first();
+	await expect(name).toBeVisible();
+	const box = await name.boundingBox();
+	expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(412);
+});
+
 test("an open digest's bar is laid out as the reader's", async ({ page }) => {
 	await serve(page);
 	await page.goto("/digests/5");
