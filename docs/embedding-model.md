@@ -49,7 +49,7 @@ For each of the last 8 weeks, it prints how many stories you read among the top 
 
 ## Use another model
 
-This is not recommended for most people. The built-in model was chosen because it is light and gives good results. Larger models take more time and memory:
+This is not recommended for most people. The built-in model offers the best balance of quality, speed and memory, and the others are less tested. Larger models take more time and memory:
 
 | Model | Time per article | Memory |
 |---|---|---|
@@ -71,13 +71,17 @@ If you still want to try, most text embedding models published in the ONNX forma
    docker cp gemma feedora:/data/models/
    ```
 
-2. If you don't know the model's thresholds, let Feedora find them. Do it before you change the model:
+2. If you don't know the model's thresholds, let Feedora find them. Do it before you change the model, once `feedora-model.toml` has its other keys:
 
    ```sh
    docker exec -it feedora feedora model-thresholds /data/models/gemma
    ```
 
-   This compares up to 300 of your articles with both models, and changes nothing. You need at least 100 articles. It takes a few minutes, or more than an hour with a large model on a small server. Add the result to `feedora-model.toml`. A line marked uncertain comes from fewer than 5 pairs of articles.
+   It prints the `[thresholds]` part of `feedora-model.toml`. Paste it at the end of the file, in place of any `[thresholds]` part already there, then copy the folder again as in step 1. Leave out the lines that start with `feedora:`, which only show the progress.
+
+   The command runs both models on your server, without an AI provider, and compares how they see up to 300 of your articles. It changes nothing. You need at least 100 articles. It takes a few minutes, or more than an hour with a large model on a small server.
+
+   If a line says `uncertain`, too few of your articles were close enough to find a good value. You can use it, then [adjust it](#the-settings-file) if needed. Or keep your current model for now, and run the command again when you have more articles.
 
 3. In `compose.yaml`, add this to the `feedora` service:
 

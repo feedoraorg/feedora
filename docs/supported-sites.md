@@ -79,11 +79,11 @@ These need the optional [signed-in browser](signed-in-browser.md).
 
 A subreddit or a user's page is read without a Reddit account. Feedora reads it as a page without a feed, so it needs an AI provider too.
 
-Your home page, a private or over-18 community, and the summary of a discussion need a Reddit sign-in in that browser.
+The summary of a discussion, a private or over-18 community, and the posts of all the communities you joined (`reddit.com`) need a Reddit sign-in in that browser.
 
 ### Other sites
 
-Any page that asks to sign in, refuses feed readers or builds its list in the browser. A site's terms may forbid reading it with a program.
+Any page that asks you to sign in, refuses feed readers or loads its articles with JavaScript. Some sites forbid reading them with a program: [check the site's terms](signed-in-browser.md#terms-of-the-sites) first.
 
 ## Your mailbox
 

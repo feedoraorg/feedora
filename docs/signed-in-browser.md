@@ -5,7 +5,7 @@ weight: 7
 
 # Signed-in browser
 
-Some sites refuse feed readers, such as Reddit, build their pages with scripts, such as X, or show them only when you are signed in, such as your X home page. A second container, a Chromium that Feedora controls, reads them. It is optional: everything else works without it.
+Some sites refuse feed readers, such as Reddit, or load their posts with JavaScript, such as X. Some also need you to sign in, for example to summarize a Reddit discussion. A second container, a Chromium that Feedora controls, reads them. It is optional: everything else works without it.
 
 ## What it needs
 
@@ -40,9 +40,10 @@ Open Settings › Account & sign-ins › Signed-in browser and enter the site's 
 | What you read | Sign-in |
 |---|---|
 | A public subreddit, or an X account | Not needed |
+| A private or over-18 community | Needed |
 | A Reddit post you save | Only if it is marked over 18 |
 | The summary of a Reddit discussion | Needed: signed out, Reddit shows only the first comments |
-| Your Reddit or X home page | Needed |
+| The posts of all the communities you joined (`reddit.com`) | Needed |
 
 Your sign-ins stay in the browser's own volume, `browser-data`. Feedora never sees or stores a password or a cookie. When a site signs you out, its sources say "Signed out: sign in again".
 
@@ -50,9 +51,13 @@ Your sign-ins stay in the browser's own volume, `browser-data`. Feedora never se
 
 ## Add a page
 
-Add source offers **Analyze with the browser** for a page that refuses feed readers, builds its list by script, or asks to sign in. Feedora reads such a source through the browser at most once an hour.
+Some pages refuse feed readers, load their articles with JavaScript, or ask you to sign in. For these, use **Analyze with the browser** in Add source. Feedora reads such a source through the browser at most once an hour.
 
-A site's terms may forbid reading it with a program, even signed in. That is your choice for your own account. Facebook, Instagram and LinkedIn quickly block such browsers.
+### Terms of the sites
+
+Some sites forbid reading them with a program, even with your own account, and may limit or close the account. Facebook, Instagram and LinkedIn quickly block such browsers.
+
+Check the site's terms before you add a page. You choose what Feedora reads, and you use it at your own risk: the Feedora project is not responsible if a site blocks you or closes your account. The [license](https://github.com/feedoraorg/feedora/blob/main/LICENSE) says the same: Feedora comes without warranty or liability.
 
 ## Keep Chromium's sandbox
 
