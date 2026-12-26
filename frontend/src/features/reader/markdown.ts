@@ -273,6 +273,12 @@ export function renderMarkdown(
 				return escapeHtml(text);
 			},
 
+			// After a tag such as <kbd> or <code>, marked takes text for HTML
+			// that is escaped already, a tag it can't parse included.
+			text(token) {
+				return Renderer.prototype.text.call(this, { ...token, escaped: false });
+			},
+
 			link({ href, title, tokens }) {
 				const item = Number(href.match(APP_LINK)?.[1]);
 				if (items?.has(item)) {

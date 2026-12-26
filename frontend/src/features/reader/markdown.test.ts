@@ -53,6 +53,18 @@ test("shows raw HTML as text", () => {
 	);
 });
 
+test.each(["kbd", "code", "pre", "script"])(
+	"shows raw HTML as text after a <%s>",
+	(tag) => {
+		// Browsers read a tag whose value holds an equals sign; marked doesn't.
+		const html = render(
+			`Press <${tag}><meta http-equiv=refresh content=0;url=https://example.com/?a=1> & <form action=a=1>`,
+		);
+		expect(html).toContain("&lt;meta http-equiv=refresh");
+		expect(html).toContain("&amp; &lt;form action=a=1&gt;");
+	},
+);
+
 test("links open the http(s) or mailto target in a new tab, without referrer", () => {
 	expect(render('[Docs](https://example.com/a?b=1&c=2 "The docs")')).toBe(
 		'<p><a href="https://example.com/a?b=1&amp;c=2" title="The docs" target="_blank" rel="noopener noreferrer">Docs</a></p>',
