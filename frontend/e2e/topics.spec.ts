@@ -294,6 +294,32 @@ test("New topic saves a name, description and keywords, then opens it", async ({
 	).toBeVisible();
 });
 
+test("in a dialog taller than the screen, the focus stops above its buttons", async ({
+	page,
+	isMobile,
+}) => {
+	test.skip(isMobile, "the keyboard");
+	await page.setViewportSize({ width: 1280, height: 420 });
+	await serveTopics(page, []);
+	await page.goto("/");
+	const sidebar = await showSidebar(page, isMobile);
+	await sidebar.getByRole("button", { name: "New topic" }).click();
+	const dialog = page.getByRole("dialog", { name: "New topic" });
+	const keywords = dialog.getByRole("textbox", { name: "Keywords" });
+	for (let i = 0; i < 10; i++) {
+		if (await keywords.evaluate((box) => box === document.activeElement)) break;
+		await page.keyboard.press("Tab");
+	}
+	await expect(keywords).toBeFocused();
+	const box = await keywords.boundingBox();
+	const cancel = await dialog
+		.getByRole("button", { name: "Cancel" })
+		.boundingBox();
+	expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(
+		cancel?.y ?? 0,
+	);
+});
+
 test("New topic closed by Escape keeps its work for the next open; Cancel drops it", async ({
 	page,
 	isMobile,

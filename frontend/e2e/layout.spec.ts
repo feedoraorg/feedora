@@ -673,3 +673,39 @@ test("settled() waits for an overlay that is about to animate in", async ({
 		})),
 	).toEqual({ entering: 0, running: 0 });
 });
+
+test("the keyboard's focus stops under the top bar, never behind it", async ({
+	page,
+	isMobile,
+}) => {
+	test.skip(isMobile, "the keyboard");
+	await page.setViewportSize({ width: 1280, height: 500 });
+	await open(page, "/settings#appearance");
+	const pane = page.getByRole("main");
+	const bar = pane.getByRole("banner").or(pane.locator("header")).first();
+	const barEnd = await bar.evaluate((e) => e.getBoundingClientRect().bottom);
+	await pane.getByRole("button").last().focus();
+	const scrolled = () =>
+		bar.evaluate((element) => {
+			let pane = element.parentElement;
+			while (pane && getComputedStyle(pane).overflowY !== "auto")
+				pane = pane.parentElement;
+			return pane?.scrollTop ?? 0;
+		});
+	expect(await scrolled()).toBeGreaterThan(0);
+	// Back up, control by control, to the bar's own.
+	for (let i = 0; i < 40; i++) {
+		await page.keyboard.press("Shift+Tab");
+		const { top, isInBar } = await bar.evaluate((element) => ({
+			top: document.activeElement?.getBoundingClientRect().top,
+			isInBar: element.contains(document.activeElement),
+		}));
+		if (isInBar) break;
+		expect(top).toBeGreaterThanOrEqual(barEnd);
+	}
+	// A button of the bar, always in view, scrolls nothing.
+	await pane.getByRole("button").last().focus();
+	const before = await scrolled();
+	await bar.getByRole("button").first().focus();
+	expect(await scrolled()).toBe(before);
+});

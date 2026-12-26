@@ -48,6 +48,11 @@
 	line-height: var(--leading-tight);
 }
 
+/* What takes the keyboard's focus stops above the actions, not behind them. */
+.dialog :where(a, button, input, textarea, [tabindex]) {
+	scroll-margin-block-end: calc(var(--hit-target) + var(--space-10));
+}
+
 /* In view at the bottom of a dialog taller than the screen, such as Source
    details: it covers what scrolls under it, down to the dialog's edge. */
 .actions {
@@ -60,6 +65,11 @@
 	margin-block: var(--space-1) calc(-1 * var(--space-6));
 	padding-block: var(--space-3) var(--space-6);
 	background: var(--color-bg);
+
+	/* Always in view: a margin would scroll the dialog. */
+	& > * {
+		scroll-margin-block-end: 0;
+	}
 }
 
 /* One size whatever it shows: only its body scrolls. Shorter only where
