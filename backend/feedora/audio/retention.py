@@ -3,7 +3,9 @@ WAV) is deleted once older than the setting, its script kept as the
 transcript, with Re-create audio. The daily housekeeping applies it, and so
 does the audio loop when the setting changes, so a lower setting deletes at
 once. Files no episode names, left by a crash mid-job or a deleted digest, go
-too, and so do the `.part` files a crash left mid-write."""
+too, and so do the `.part` files a crash left mid-write. An episode whose file
+is missing, as after restoring a copy of the database, which has no audio,
+gets Re-create audio as well."""
 
 import sqlite3
 from datetime import UTC, datetime, timedelta
@@ -41,8 +43,8 @@ def remove_old_audio(
     db: sqlite3.Connection, audio_dir: Path, now: datetime, days: int
 ) -> int:
     """Delete the audio files older than `days` (none for 0, Forever), those no
-    episode names and old `.part` files, on the writer; how many episodes lost
-    theirs."""
+    episode names and old `.part` files, on the writer; how many episodes no
+    longer name one."""
     removed = 0
     if days:
         with transaction(db):
@@ -53,6 +55,7 @@ def remove_old_audio(
     # The episodes' files, and those a job is making, which it names once
     # whole.
     kept = set()
+    missing = []
     for digest_id, number, name, status in db.execute(
         "SELECT digest_id, number, audio_file, status FROM digest_episodes"
         " WHERE audio_file IS NOT NULL OR status = 'making'"
@@ -61,6 +64,15 @@ def remove_old_audio(
             kept |= episode_files(digest_id, number)
         if name is not None:
             kept.add(name)
+            if not (audio_dir / name).is_file():
+                missing.append((name,))
+    if missing:
+        with transaction(db):
+            db.executemany(
+                "UPDATE digest_episodes SET audio_file = NULL WHERE audio_file = ?",
+                missing,
+            )
+        removed += len(missing)
     if audio_dir.is_dir():
         for kind in SUFFIXES:
             for path in audio_dir.glob(f"*{kind}"):

@@ -69,6 +69,13 @@ export function audioElement(): HTMLAudioElement {
 		// However it starts (Play, the bar, the lock screen), a video in
 		// the reader pauses.
 		audio.addEventListener("play", pauseVideos);
+		audio.addEventListener("loadedmetadata", goToPosition);
+		// Such as on a lost connection. An element that failed still counts as
+		// playing.
+		audio.addEventListener("error", () => {
+			keepPosition();
+			audio?.pause();
+		});
 		// Play all goes on with the next episode.
 		audio.addEventListener("ended", () => {
 			if (episodeAt(1)) playEpisode(1);
@@ -112,6 +119,15 @@ function keepPosition() {
 		storePosition(kept(playing), audio.currentTime);
 }
 
+/** Goes to where the file playing was left on this device, unless that is its
+    very end. */
+function goToPosition() {
+	if (!audio || !playing || playing.kind === "listen") return;
+	const position = readPosition(kept(playing));
+	if (position > 0 && position < audio.duration - 1)
+		audio.currentTime = position;
+}
+
 /** Stops what plays, keeping a digest's position. */
 function stop() {
 	keepPosition();
@@ -137,22 +153,20 @@ export function play(next: FilePlaying): void {
 	) {
 		stop();
 		element.src = fileOf(next);
-		const position = readPosition(kept(next));
-		element.addEventListener(
-			"loadedmetadata",
-			() => {
-				// Unless at its very end.
-				if (position > 0 && position < element.duration - 1)
-					element.currentTime = position;
-			},
-			{ once: true },
-		);
 	}
 	remember();
 	element.defaultPlaybackRate = readRate();
 	element.playbackRate = element.defaultPlaybackRate;
-	element.play().catch(() => {});
+	resume();
 	set(next);
+}
+
+/** Goes on with the file in the audio element; one that failed is loaded
+    again. */
+export function resume(): void {
+	const element = audioElement();
+	if (element.error) element.load();
+	element.play().catch(() => {});
 }
 
 /** Play all's episode `step` away from the one playing, if any. */

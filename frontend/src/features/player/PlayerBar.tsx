@@ -17,6 +17,7 @@ import {
 	kept,
 	type Playing,
 	playEpisode,
+	resume,
 } from "./player";
 import {
 	clearPosition,
@@ -263,7 +264,7 @@ function useFileControls(playing: FilePlaying): Controls {
 		setTime(at);
 	};
 	const toggle = () => {
-		if (audio.paused) audio.play().catch(() => {});
+		if (audio.paused) resume();
 		else audio.pause();
 	};
 
@@ -271,7 +272,7 @@ function useFileControls(playing: FilePlaying): Controls {
 	const next = episodeAt(1);
 	const queued = playing.kind === "digest" && (playing.queue?.length ?? 0) > 1;
 	useMediaSession(title, {
-		play: () => audio.play().catch(() => {}),
+		play: resume,
 		pause: () => audio.pause(),
 		seekbackward: (details) =>
 			seek(audio.currentTime - (details.seekOffset ?? SKIP_SECONDS)),

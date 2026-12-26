@@ -53,6 +53,28 @@ def test_old_mp3s_go_and_their_scripts_stay(run, app):
     assert files == [f"{recent}-1.mp3"]
 
 
+def test_an_episode_whose_file_is_missing_can_be_made_again(run, app):
+    """As after restoring a downloaded copy of the database."""
+
+    async def body(db, headers):
+        folder = audio_dir(app.state.config.data_dir)
+        lost, kept = with_audio(db, folder, 1), with_audio(db, folder, 1)
+        (folder / f"{lost}-1.mp3").unlink()
+        removed = remove_old_audio(db, folder, NOW, 0)
+        rows = db.execute(
+            "SELECT digest_id, status, script, audio_file FROM digest_episodes"
+            " ORDER BY digest_id"
+        ).fetchall()
+        return lost, kept, removed, rows
+
+    lost, kept, removed, rows = run(body)
+    assert removed == 1
+    assert rows == [
+        (lost, "ready", "Bonjour.", None),
+        (kept, "ready", "Bonjour.", f"{kept}-1.mp3"),
+    ]
+
+
 def test_stray_files_go_but_a_job_s_and_the_previews_stay(run, app):
     async def body(db, headers):
         folder = audio_dir(app.state.config.data_dir)

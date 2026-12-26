@@ -308,3 +308,57 @@ test("Play all plays a themed digest's made episodes in order", async ({
 	expect(await page.evaluate(() => window.mediaHandlers.nexttrack)).toBeNull();
 	await expectAccessibleInBothSchemes(page);
 });
+
+test("a file that failed plays once pressed again", async ({ page }) => {
+	await serve(page);
+	const file = "/api/digests/5/episodes/1/audio";
+	await page.route(file, (route) => route.abort());
+	await page.goto("/digests/5");
+	await page.evaluate(() =>
+		localStorage.setItem("feedora.player.digest.5", "20"),
+	);
+	await page
+		.getByRole("region", { name: "Audio digest" })
+		.getByRole("button", { name: "Play" })
+		.click();
+	const player = page.getByRole("region", { name: "Player" });
+	await expect(player.getByText("Couldn't play it.")).toBeVisible();
+	const again = player.getByRole("button", { name: "Play", exact: true });
+	await expect(again).toBeVisible();
+
+	// The connection is back.
+	await page.route(file, serveMp3);
+	await again.click();
+	await expect(player.getByRole("button", { name: "Pause" })).toBeVisible();
+	await expect(player.getByText("Couldn't play it.")).toHaveCount(0);
+	await expect
+		.poll(async () => Number(await player.getByRole("slider").inputValue()))
+		.toBeGreaterThanOrEqual(20);
+});
+
+test("a digest doesn't start where one that failed was left", async ({
+	page,
+}) => {
+	await serve(page);
+	await page.route("/api/digests/5/episodes/1/audio", (route) => route.abort());
+	await page.goto("/digests/5");
+	await page.evaluate(() =>
+		localStorage.setItem("feedora.player.digest.5", "30"),
+	);
+	const play = page
+		.getByRole("region", { name: "Audio digest" })
+		.getByRole("button", { name: "Play" });
+	await play.click();
+	const player = page.getByRole("region", { name: "Player" });
+	await expect(player.getByText("Couldn't play it.")).toBeVisible();
+	await toDigests(page);
+	await page
+		.getByRole("link", { name: /Stream/ })
+		.last()
+		.click();
+	await expect(page).toHaveURL("/digests/6");
+	await play.click();
+	const seek = player.getByRole("slider");
+	await expect(seek).toHaveAttribute("aria-valuetext", /of 0:40$/);
+	expect(Number(await seek.inputValue())).toBeLessThan(20);
+});
