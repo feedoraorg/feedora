@@ -26,6 +26,7 @@ import styles from "./Providers.module.css";
 import {
 	hostRange,
 	inUseMessage,
+	isSameServer,
 	keyLabel,
 	PRESET_GROUPS,
 	presetOf,
@@ -285,6 +286,13 @@ function ProviderForm({
 	const [keyChange, setKeyChange] = useState<KeyChange>(
 		hasKey ? "keep" : "replace",
 	);
+	// The stored key is only for its own server: the server drops it when the
+	// address moves to another, so the new one's is asked for.
+	const asksNewKey =
+		hasKey &&
+		keyChange !== "remove" &&
+		!isSameServer(provider?.base_url ?? "", baseUrl);
+	const showsKeyField = keyChange === "replace" || asksNewKey;
 	// Field errors show once the form was sent.
 	const [sent, setSent] = useState(false);
 	// A Local preset leaves `<host>` selected in the base URL, for typing. The
@@ -320,7 +328,7 @@ function ProviderForm({
 
 	const save = useMutation({
 		mutationFn: async () => {
-			const api_key = keyChange === "replace" && key.trim() ? key : undefined;
+			const api_key = showsKeyField && key.trim() ? key : undefined;
 			if (!provider) {
 				return api("post", "/api/providers", {
 					body: { name, base_url: baseUrl, api_key },
@@ -421,17 +429,19 @@ function ProviderForm({
 				isInvalid={urlError !== null}
 				errorMessage={urlError ?? undefined}
 			/>
-			{keyChange === "replace" ? (
+			{showsKeyField ? (
 				<TextField
 					label={t("providers.apiKey")}
-					description={t("providers.apiKeyHelp")}
+					description={t(
+						asksNewKey ? "providers.newServerKey" : "providers.apiKeyHelp",
+					)}
 					type="password"
 					value={key}
 					onChange={edited(setKey)}
 					autoComplete="new-password"
 					spellCheck="false"
 					// Focused when Replace was pressed.
-					autoFocus={hasKey}
+					autoFocus={hasKey && keyChange === "replace"}
 				/>
 			) : (
 				<StoredKey

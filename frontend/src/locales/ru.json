@@ -1272,6 +1272,7 @@
 	"providers.removeKey": "Удалить",
 	"providers.keyRemoved": "Ключ будет удалён при сохранении.",
 	"providers.keepKey": "Оставить ключ",
+	"providers.newServerKey": "Это адрес другого сервера, поэтому сохранённый ключ будет удалён при сохранении. Введите ключ нового сервера, если он нужен.",
 	"providers.urlInvalid": "Проверьте базовый URL: адрес http:// или https:// с хостом, без запроса, фрагмента и пароля.",
 	"models.outputLanguage": "Язык ответов ИИ",
 	"models.outputLanguageHelp": "Всё, что пишет ИИ, будет на этом языке.",

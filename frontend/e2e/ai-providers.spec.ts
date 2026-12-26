@@ -253,6 +253,45 @@ test("Edit keeps the key, replaces it, or removes it", async ({ page }) => {
 	]);
 });
 
+test("a new server's address asks for its key", async ({ page }) => {
+	const { sent, section } = await open(page, [OPENAI]);
+	await section.getByRole("button", { name: "Edit" }).click();
+	const dialog = page.getByRole("dialog", { name: "Edit OpenAI" });
+	const url = dialog.getByLabel("Base URL");
+	// Another path of the same server keeps the key.
+	await url.fill("https://api.openai.com/v2");
+	await expect(dialog.getByRole("group", { name: "API key" })).toContainText(
+		"Key ••••abcd",
+	);
+	await url.fill("https://api.example.com/v1");
+	await expect(url).toBeFocused();
+	const asked = dialog.getByText(
+		"This address is another server's, so the stored key is removed",
+	);
+	await expect(asked).toBeVisible();
+	// Replace pressed first says it too.
+	await url.fill("https://api.openai.com/v1");
+	await dialog.getByRole("button", { name: "Replace" }).click();
+	await expect(dialog.getByLabel("API key")).toBeFocused();
+	await expect(asked).toBeHidden();
+	await url.fill("https://api.example.com/v1");
+	await expect(asked).toBeVisible();
+	await expectAccessibleInBothSchemes(page, { screenshot: "new-server" });
+	await dialog.getByLabel("API key").fill("sk-other-wxyz");
+	await dialog.getByRole("button", { name: "Save" }).click();
+	await expect(dialog).toBeHidden();
+	await expect(section.getByRole("listitem")).toContainText("Key ••••wxyz");
+	expect(sent[0]).toEqual({
+		method: "PATCH",
+		path: "/api/providers/1",
+		body: {
+			name: "OpenAI",
+			base_url: "https://api.example.com/v1",
+			api_key: "sk-other-wxyz",
+		},
+	});
+});
+
 test("Delete asks first, and names the setting that still uses it", async ({
 	page,
 }) => {

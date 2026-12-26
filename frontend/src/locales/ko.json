@@ -1134,6 +1134,7 @@
 	"providers.removeKey": "제거",
 	"providers.keyRemoved": "저장하면 키가 제거됩니다.",
 	"providers.keepKey": "키 유지",
+	"providers.newServerKey": "다른 서버의 주소이므로 저장하면 저장된 키가 제거됩니다. 필요하다면 새 서버의 키를 입력하세요.",
 	"providers.urlInvalid": "기본 URL을 확인하세요: 호스트가 있는 http:// 또는 https:// 주소이며, 쿼리, 프래그먼트, 비밀번호는 없어야 합니다.",
 	"models.outputLanguage": "AI 출력 언어",
 	"models.outputLanguageHelp": "AI가 쓰는 모든 내용이 이 언어로 작성됩니다.",

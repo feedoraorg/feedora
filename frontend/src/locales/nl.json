@@ -1180,6 +1180,7 @@
 	"providers.removeKey": "Verwijderen",
 	"providers.keyRemoved": "De sleutel wordt verwijderd als je opslaat.",
 	"providers.keepKey": "Sleutel houden",
+	"providers.newServerKey": "Dit adres is van een andere server, dus de opgeslagen sleutel wordt verwijderd als je opslaat. Voer de sleutel van de nieuwe server in, als die er een nodig heeft.",
 	"providers.urlInvalid": "Controleer de basis-URL: een http://- of https://-adres met een host, zonder query, fragment of wachtwoord.",
 	"models.outputLanguage": "Taal van AI-uitvoer",
 	"models.outputLanguageHelp": "Alles wat de AI schrijft, is in deze taal.",

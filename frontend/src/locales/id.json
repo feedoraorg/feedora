@@ -1134,6 +1134,7 @@
 	"providers.removeKey": "Hapus",
 	"providers.keyRemoved": "Kunci dihapus saat Anda menyimpan.",
 	"providers.keepKey": "Simpan kunci",
+	"providers.newServerKey": "Alamat ini milik server lain, jadi kunci yang tersimpan dihapus saat Anda menyimpan. Masukkan kunci server baru, jika diperlukan.",
 	"providers.urlInvalid": "Periksa URL dasar: alamat http:// atau https:// dengan host, tanpa query, fragmen, atau kata sandi.",
 	"models.outputLanguage": "Bahasa keluaran AI",
 	"models.outputLanguageHelp": "Semua yang ditulis AI menggunakan bahasa ini.",

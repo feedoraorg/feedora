@@ -1134,6 +1134,7 @@
 	"providers.removeKey": "Bỏ",
 	"providers.keyRemoved": "Khóa sẽ bị bỏ khi bạn lưu.",
 	"providers.keepKey": "Giữ khóa",
+	"providers.newServerKey": "Địa chỉ này thuộc một máy chủ khác, nên khóa đã lưu sẽ bị bỏ khi bạn lưu. Hãy nhập khóa của máy chủ mới, nếu cần.",
 	"providers.urlInvalid": "Kiểm tra URL gốc: một địa chỉ http:// hoặc https:// có máy chủ, không có truy vấn, phân đoạn hay mật khẩu.",
 	"models.outputLanguage": "Ngôn ngữ đầu ra của AI",
 	"models.outputLanguageHelp": "Mọi thứ AI viết đều bằng ngôn ngữ này.",

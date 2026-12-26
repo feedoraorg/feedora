@@ -1364,6 +1364,7 @@
 	"providers.removeKey": "إزالة",
 	"providers.keyRemoved": "يُزال المفتاح عند الحفظ.",
 	"providers.keepKey": "الإبقاء على المفتاح",
+	"providers.newServerKey": "هذا العنوان لخادم آخر، لذلك يُزال المفتاح المحفوظ عند الحفظ. أدخل مفتاح الخادم الجديد إن كان يحتاج إلى مفتاح.",
 	"providers.urlInvalid": "تحقق من عنوان URL الأساسي: عنوان http:// أو https:// يتضمن مضيفًا، بلا استعلام أو جزء أو كلمة مرور.",
 	"models.outputLanguage": "لغة مخرجات الذكاء الاصطناعي",
 	"models.outputLanguageHelp": "كل ما يكتبه الذكاء الاصطناعي يكون بهذه اللغة.",

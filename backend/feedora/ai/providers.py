@@ -46,6 +46,7 @@ Name = Annotated[
 ]
 MAX_URL_LENGTH = 2000
 MAX_KEY_LENGTH = 1000
+DEFAULT_PORTS = {"http": 80, "https": 443}
 SHOWN_KEY_CHARACTERS = 4
 
 
@@ -88,6 +89,12 @@ def _base_url(value: str | None) -> str | None:
     return url
 
 
+def _server(base_url: str) -> tuple[str, str | None, int | None]:
+    """The scheme, host and port of a stored address, which its key is for."""
+    parts = urlsplit(base_url)
+    return parts.scheme, parts.hostname, parts.port or DEFAULT_PORTS.get(parts.scheme)
+
+
 def _key(value: SecretStr | None) -> SecretStr | None:
     """Trimmed, None when empty. Never quoted in an error: the error is answered.
     A `ValidationError`'s own text quotes the input, so it is never logged."""
@@ -119,7 +126,8 @@ class NewProvider(BaseModel):
 
 class ProviderChange(BaseModel):
     """The fields to change; the others, left out, stay as they are. An empty or
-    missing key keeps the stored one; `DELETE .../key` removes it."""
+    missing key keeps the stored one, unless the address moves to another server;
+    `DELETE .../key` removes it."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -167,7 +175,8 @@ async def create(body: NewProvider, request: Request) -> Provider:
 async def change(
     provider_id: RowId, body: ProviderChange, request: Request
 ) -> Provider:
-    """Rename, change the address, or replace the key."""
+    """Rename, change the address, or replace the key. A key goes only to the
+    server it was entered for: an address on another one drops it."""
     db, secrets = request.app.state.db.writer, request.app.state.secrets
     values = {
         "name": body.name,
@@ -184,13 +193,18 @@ async def change(
         ]
     with transaction(db):
         row = db.execute(
-            f"UPDATE providers SET {', '.join(changes or ['id = id'])}"
-            " WHERE id = :id RETURNING id",
-            {**values, "id": provider_id},
+            "SELECT base_url FROM providers WHERE id = ?", (provider_id,)
         ).fetchone()
         if row is None:
             raise _not_found()
-        if body.api_key is not None:
+        moved = body.base_url is not None and _server(body.base_url) != _server(row[0])
+        if moved and body.api_key is None:
+            changes.append("api_key_enc = NULL")
+        db.execute(
+            f"UPDATE providers SET {', '.join(changes or ['id = id'])} WHERE id = :id",
+            {**values, "id": provider_id},
+        )
+        if moved or body.api_key is not None:
             clear_secret_change(db, secrets)
         provider = _provider(db, secrets, provider_id)
     request.app.state.jobs.wake(AUTO_SUMMARY_JOB)

@@ -1180,6 +1180,7 @@
 	"providers.removeKey": "Rimuovi",
 	"providers.keyRemoved": "La chiave viene rimossa al salvataggio.",
 	"providers.keepKey": "Mantieni la chiave",
+	"providers.newServerKey": "Questo indirizzo è di un altro server, quindi la chiave salvata viene rimossa al salvataggio. Inserisci la chiave del nuovo server, se ne richiede una.",
 	"providers.urlInvalid": "Controlla l’URL di base: un indirizzo http:// o https:// con un host, senza query, frammento o password.",
 	"models.outputLanguage": "Lingua dei risultati dell’IA",
 	"models.outputLanguageHelp": "Tutto ciò che l’IA scrive è in questa lingua.",

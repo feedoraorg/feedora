@@ -1180,6 +1180,7 @@
 	"providers.removeKey": "Retirer",
 	"providers.keyRemoved": "La clé sera retirée à l’enregistrement.",
 	"providers.keepKey": "Garder la clé",
+	"providers.newServerKey": "Cette adresse est celle d’un autre serveur : la clé enregistrée sera retirée à l’enregistrement. Saisissez la clé du nouveau serveur, s’il en faut une.",
 	"providers.urlInvalid": "Vérifiez l’URL de base : une adresse http:// ou https:// avec un hôte, sans paramètres, fragment ni mot de passe.",
 	"models.outputLanguage": "Langue de sortie de l’IA",
 	"models.outputLanguageHelp": "Tout ce que l’IA écrit est dans cette langue.",

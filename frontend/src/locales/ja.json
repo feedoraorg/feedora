@@ -1134,6 +1134,7 @@
 	"providers.removeKey": "削除",
 	"providers.keyRemoved": "保存するとキーが削除されます。",
 	"providers.keepKey": "キーを残す",
+	"providers.newServerKey": "別のサーバーのアドレスなので、保存すると保存済みのキーが削除されます。必要な場合は、新しいサーバーのキーを入力してください。",
 	"providers.urlInvalid": "ベース URL を確認してください：ホストを含む http:// または https:// のアドレスで、クエリ、フラグメント、パスワードは含めません。",
 	"models.outputLanguage": "AI の出力言語",
 	"models.outputLanguageHelp": "AI が書くものはすべてこの言語になります。",

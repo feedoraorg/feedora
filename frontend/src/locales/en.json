@@ -1180,6 +1180,7 @@
 	"providers.removeKey": "Remove",
 	"providers.keyRemoved": "The key is removed when you save.",
 	"providers.keepKey": "Keep key",
+	"providers.newServerKey": "This address is another server's, so the stored key is removed when you save. Enter the new server's key, if it needs one.",
 	"providers.urlInvalid": "Check the base URL: an http:// or https:// address with a host, without a query, a fragment or a password.",
 	"models.outputLanguage": "AI output language",
 	"models.outputLanguageHelp": "Everything the AI writes is in this language.",

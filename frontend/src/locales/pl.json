@@ -1272,6 +1272,7 @@
 	"providers.removeKey": "Usuń",
 	"providers.keyRemoved": "Klucz zostanie usunięty po zapisaniu.",
 	"providers.keepKey": "Zachowaj klucz",
+	"providers.newServerKey": "Ten adres należy do innego serwera, więc zapisany klucz zostanie usunięty po zapisaniu. Wpisz klucz nowego serwera, jeśli go wymaga.",
 	"providers.urlInvalid": "Sprawdź bazowy URL: adres http:// lub https:// z hostem, bez zapytania, fragmentu i hasła.",
 	"models.outputLanguage": "Język odpowiedzi AI",
 	"models.outputLanguageHelp": "Wszystko, co pisze AI, jest w tym języku.",

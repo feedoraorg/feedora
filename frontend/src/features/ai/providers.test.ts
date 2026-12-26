@@ -4,6 +4,7 @@ import fr from "../../locales/fr.json";
 import {
 	hostRange,
 	inUseMessage,
+	isSameServer,
 	keyLabel,
 	PRESET_GROUPS,
 	presetOf,
@@ -48,6 +49,18 @@ test("checks the base URL before it is sent", () => {
 	expect(urlProblem("http://<host>:11434/v1")).toBe("host");
 	expect(urlProblem(" HTTPS://api.openai.com/v1 ")).toBeNull();
 	expect(urlProblem("http://192.168.1.20:1234/v1")).toBeNull();
+});
+
+test("a key's server is its scheme, host and port", () => {
+	const stored = "https://api.example.com/v1";
+	expect(isSameServer(stored, "https://API.example.com:443/v2")).toBe(true);
+	expect(isSameServer(stored, " https://api.example.com/v1 ")).toBe(true);
+	expect(isSameServer(stored, "https://api.example.org/v1")).toBe(false);
+	expect(isSameServer(stored, "http://api.example.com/v1")).toBe(false);
+	expect(isSameServer(stored, "https://api.example.com:8443/v1")).toBe(false);
+	// Not an address yet, while it is typed.
+	expect(isSameServer(stored, "https://")).toBe(true);
+	expect(isSameServer("http://<host>:1234/v1", stored)).toBe(true);
 });
 
 test("shows a key by its last characters, or asks for it again", () => {

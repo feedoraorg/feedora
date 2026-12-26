@@ -67,6 +67,16 @@ export function urlProblem(url: string): "missing" | "scheme" | "host" | null {
 	return null;
 }
 
+/** Whether two base URLs are on the same server (scheme, host and port), the
+    only one the stored key is for. One still being typed counts as the same. */
+export function isSameServer(before: string, after: string): boolean {
+	try {
+		return new URL(before).origin === new URL(after.trim()).origin;
+	} catch {
+		return true;
+	}
+}
+
 /** "Key ••••abcd", "No key", or "Re-enter key" when the stored one was
     encrypted with a secret since replaced. */
 export function keyLabel({

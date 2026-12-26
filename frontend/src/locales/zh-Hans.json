@@ -1135,6 +1135,7 @@
 	"providers.removeKey": "移除",
 	"providers.keyRemoved": "保存时会移除密钥。",
 	"providers.keepKey": "保留密钥",
+	"providers.newServerKey": "此地址属于另一台服务器，因此保存时会移除已保存的密钥。如果新服务器需要密钥，请输入。",
 	"providers.urlInvalid": "请检查基础 URL：应为带主机名的 http:// 或 https:// 地址，不含查询参数、片段或密码。",
 	"models.outputLanguage": "AI 输出语言",
 	"models.outputLanguageHelp": "AI 写的所有内容都使用此语言。",

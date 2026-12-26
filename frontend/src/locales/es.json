@@ -1180,6 +1180,7 @@
 	"providers.removeKey": "Quitar",
 	"providers.keyRemoved": "La clave se quita al guardar.",
 	"providers.keepKey": "Conservar la clave",
+	"providers.newServerKey": "Esta dirección es de otro servidor, así que la clave guardada se quita al guardar. Escribe la clave del nuevo servidor, si la necesita.",
 	"providers.urlInvalid": "Revisa la URL base: una dirección http:// o https:// con host, sin consulta, fragmento ni contraseña.",
 	"models.outputLanguage": "Idioma de las respuestas de IA",
 	"models.outputLanguageHelp": "Todo lo que escribe la IA está en este idioma.",

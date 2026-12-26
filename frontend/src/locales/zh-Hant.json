@@ -1135,6 +1135,7 @@
 	"providers.removeKey": "移除",
 	"providers.keyRemoved": "儲存時會移除金鑰。",
 	"providers.keepKey": "保留金鑰",
+	"providers.newServerKey": "此網址屬於另一台伺服器，因此儲存時會移除已儲存的金鑰。如果新伺服器需要金鑰，請輸入。",
 	"providers.urlInvalid": "請檢查基礎 URL：應為帶主機名的 http:// 或 https:// 網址，不含查詢引數、片段或密碼。",
 	"models.outputLanguage": "AI 輸出語言",
 	"models.outputLanguageHelp": "AI 寫的所有內容都使用此語言。",

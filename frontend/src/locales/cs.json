@@ -1228,6 +1228,7 @@
 	"providers.removeKey": "Odebrat",
 	"providers.keyRemoved": "Klíč se odebere při uložení.",
 	"providers.keepKey": "Ponechat klíč",
+	"providers.newServerKey": "Tato adresa patří jinému serveru, proto se uložený klíč při uložení odebere. Zadejte klíč nového serveru, pokud ho potřebuje.",
 	"providers.urlInvalid": "Zkontrolujte základní URL: adresa http:// nebo https:// s hostitelem, bez dotazu, fragmentu a hesla.",
 	"models.outputLanguage": "Jazyk výstupu AI",
 	"models.outputLanguageHelp": "Vše, co AI píše, je v tomto jazyce.",

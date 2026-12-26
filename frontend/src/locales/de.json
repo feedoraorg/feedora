@@ -1180,6 +1180,7 @@
 	"providers.removeKey": "Entfernen",
 	"providers.keyRemoved": "Der Schlüssel wird beim Speichern entfernt.",
 	"providers.keepKey": "Schlüssel behalten",
+	"providers.newServerKey": "Diese Adresse gehört zu einem anderen Server, daher wird der gespeicherte Schlüssel beim Speichern entfernt. Gib den Schlüssel des neuen Servers ein, falls er einen braucht.",
 	"providers.urlInvalid": "Prüfe die Basis-URL: eine http://- oder https://-Adresse mit Host, ohne Query, Fragment oder Passwort.",
 	"models.outputLanguage": "Sprache der KI-Ausgabe",
 	"models.outputLanguageHelp": "Alles, was die KI schreibt, ist in dieser Sprache.",

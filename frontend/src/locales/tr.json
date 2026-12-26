@@ -1180,6 +1180,7 @@
 	"providers.removeKey": "Kaldır",
 	"providers.keyRemoved": "Anahtar, kaydettiğinizde kaldırılır.",
 	"providers.keepKey": "Anahtarı koru",
+	"providers.newServerKey": "Bu adres başka bir sunucuya ait, bu yüzden kayıtlı anahtar kaydettiğinizde kaldırılır. Gerekiyorsa yeni sunucunun anahtarını girin.",
 	"providers.urlInvalid": "Temel URL’yi kontrol edin: ana makine içeren, sorgu, parça veya parola içermeyen bir http:// ya da https:// adresi.",
 	"models.outputLanguage": "Yapay zekâ çıktı dili",
 	"models.outputLanguageHelp": "Yapay zekânın yazdığı her şey bu dildedir.",

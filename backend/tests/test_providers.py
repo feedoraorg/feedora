@@ -174,6 +174,72 @@ def test_an_empty_or_missing_key_on_update_keeps_the_stored_key(run, app, asgi_g
     assert stored == OTHER_KEY
 
 
+@pytest.mark.parametrize(
+    ("address", "kept"),
+    [
+        ("https://a.example/v2", True),
+        ("HTTPS://A.example:443/v1", True),
+        ("https://b.example/v1", False),
+        ("http://a.example/v1", False),
+        ("https://a.example:8443/v1", False),
+    ],
+)
+def test_the_key_stays_only_with_the_server_it_was_entered_for(
+    run, app, asgi_get, address, kept
+):
+    async def body(db, headers):
+        provider = await add(
+            app,
+            asgi_get,
+            headers,
+            name="A",
+            base_url="https://a.example/v1",
+            api_key=KEY,
+        )
+        path = f"{BASE}/{provider['id']}"
+        moved = await send(app, asgi_get, headers, "PATCH", path, {"base_url": address})
+        [stored] = db.execute("SELECT api_key_enc FROM providers").fetchone()
+        return moved, stored
+
+    (status, moved), stored = run(body)
+    assert (status, moved["base_url"]) == (200, address)
+    assert moved["key_last4"] == ("cdef" if kept else None)
+    assert (stored is not None) == kept
+
+
+def test_a_key_that_cant_be_read_goes_with_its_server_and_its_notice(
+    run, app, asgi_get
+):
+    async def body(db, headers):
+        provider = await add(
+            app, asgi_get, headers, name="A", base_url="https://a.example", api_key=KEY
+        )
+        other = Secrets(b"another secret of 32 characters.")
+        with transaction(db):
+            db.execute("UPDATE providers SET api_key_enc = ?", (other.encrypt(KEY),))
+        mark_changed(db)
+        path = f"{BASE}/{provider['id']}"
+        change = {"base_url": "https://b.example"}
+        _, moved = await send(app, asgi_get, headers, "PATCH", path, change)
+        return moved["needs_key"], changed_at(db)
+
+    assert run(body) == (False, None)
+
+
+def test_a_new_server_and_its_key_can_be_saved_together(run, app, asgi_get):
+    async def body(db, headers):
+        provider = await add(
+            app, asgi_get, headers, name="A", base_url="https://a.example", api_key=KEY
+        )
+        change = {"base_url": "https://b.example", "api_key": OTHER_KEY}
+        return await send(
+            app, asgi_get, headers, "PATCH", f"{BASE}/{provider['id']}", change
+        )
+
+    status, moved = run(body)
+    assert (status, moved["key_last4"]) == (200, "3210")
+
+
 def test_clearing_the_key_removes_it(run, app, asgi_get):
     async def body(db, headers):
         provider = await add(

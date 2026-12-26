@@ -1180,6 +1180,7 @@
 	"providers.removeKey": "Ta bort",
 	"providers.keyRemoved": "Nyckeln tas bort när du sparar.",
 	"providers.keepKey": "Behåll nyckeln",
+	"providers.newServerKey": "Adressen tillhör en annan server, så den sparade nyckeln tas bort när du sparar. Ange den nya serverns nyckel om den behöver en.",
 	"providers.urlInvalid": "Kontrollera bas-URL:en: en http://- eller https://-adress med en värd, utan fråga, fragment eller lösenord.",
 	"models.outputLanguage": "Språk för AI-resultat",
 	"models.outputLanguageHelp": "Allt som AI skriver är på det här språket.",

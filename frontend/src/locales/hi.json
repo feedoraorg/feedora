@@ -1180,6 +1180,7 @@
 	"providers.removeKey": "हटाएँ",
 	"providers.keyRemoved": "सहेजने पर कुंजी हट जाएगी।",
 	"providers.keepKey": "कुंजी रखें",
+	"providers.newServerKey": "यह पता किसी दूसरे सर्वर का है, इसलिए सहेजने पर सहेजी गई कुंजी हट जाएगी। अगर नए सर्वर को कुंजी चाहिए, तो उसे दर्ज करें।",
 	"providers.urlInvalid": "बेस URL जाँचें: होस्ट वाला http:// या https:// पता, बिना क्वेरी, फ़्रैगमेंट या पासवर्ड के।",
 	"models.outputLanguage": "AI आउटपुट की भाषा",
 	"models.outputLanguageHelp": "AI जो कुछ भी लिखता है वह इसी भाषा में होता है।",
