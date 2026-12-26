@@ -325,7 +325,10 @@ async function record(server: string, out: string, sites?: string) {
 
 	for (const path of screens) await open(path);
 	// Asked by a dialog no screen opens: Supported sites.
-	await page.evaluate(() => fetch("/api/sources/supported"));
+	// Read in full: the browser never ends an answer left unread.
+	await page.evaluate(() =>
+		fetch("/api/sources/supported").then((response) => response.text()),
+	);
 	await page.waitForLoadState("networkidle");
 	await Promise.all(reading);
 	// The digests' audio, which the player asks for by its address.
