@@ -368,9 +368,6 @@ def encrypt_passwords(db: sqlite3.Connection, secrets: Secrets) -> None:
     ).fetchall()
     if not rows:
         return
-    # An update leaves the old row's bytes in its page unless SQLite is told to
-    # write zeros over them. This connection keeps it on until it closes.
-    db.execute("PRAGMA secure_delete = ON")
     with transaction(db):
         for source_id, url in rows:
             try:
@@ -382,3 +379,14 @@ def encrypt_passwords(db: sqlite3.Connection, secrets: Secrets) -> None:
                 " WHERE id = ?",
                 (folder, folder, password_enc, source_id),
             )
+    # The old rows' bytes stay in their pages, and in those that migrations
+    # freed as they rebuilt the table. Rebuilding the file leaves them out.
+    try:
+        db.execute("VACUUM")
+        db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    except sqlite3.Error as error:  # such as a full disk
+        log.warning(
+            "The database file may still hold mail passwords:"
+            " free some space, then use Compact database on the System page",
+            extra={"fields": {"error": error}},
+        )

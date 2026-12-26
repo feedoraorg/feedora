@@ -370,6 +370,11 @@ def test_a_moved_password_leaves_no_trace_in_the_database_file(tmp_path):
     for n in range(12):
         add_source(database.writer, url=f"https://example.com/{n}", source_key=str(n))
     add_source(database.writer, url=URL, kind="mail")
+    # As a migration that rebuilds the table does: its old pages stay in the
+    # file, free, with the rows in them.
+    database.writer.executescript(
+        "CREATE TABLE old AS SELECT * FROM sources; DROP TABLE old"
+    )
     database.close()
     assert b"app-pass" in (tmp_path / "feedora.db").read_bytes()
 
