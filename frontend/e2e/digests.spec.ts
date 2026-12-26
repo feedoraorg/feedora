@@ -305,6 +305,9 @@ test("a source's digest is written from Digests, read, marked read and deleted",
 	await actions.click();
 	await page.getByRole("menuitem", { name: "Delete" }).click();
 	const dialog = page.getByRole("alertdialog", { name: "Delete this digest?" });
+	await expect(dialog).toHaveAccessibleDescription(
+		"Its text is deleted. Its articles stay as they are.",
+	);
 	await dialog.getByRole("button", { name: "Delete" }).click();
 	// Back to the digests, the source's pick spent.
 	await expect(page).toHaveURL("/digests");

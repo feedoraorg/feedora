@@ -611,7 +611,7 @@ test("Mark all as read confirms the count, and Undo restores the rows", async ({
 	await expect(unreadRows).toHaveCount(3);
 	await listAction(page, "Mark all as read");
 	const dialog = page.getByRole("alertdialog", { name: "Mark all as read?" });
-	await expect(dialog).toContainText(
+	await expect(dialog).toHaveAccessibleDescription(
 		"3 unread articles in Stream will be marked as read.",
 	);
 	await settled(page);

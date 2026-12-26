@@ -8,7 +8,12 @@ import {
 import type { Rule, RuleChange } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
 import { Button } from "../../ui/Button";
-import { Dialog, DialogActions, DialogTrigger } from "../../ui/Dialog";
+import {
+	Dialog,
+	DialogActions,
+	DialogQuestion,
+	DialogTrigger,
+} from "../../ui/Dialog";
 import { PlusIcon } from "../../ui/icons/icons";
 import { Menu, MenuItem, MenuTrigger } from "../../ui/Menu";
 import { Picker } from "../../ui/Picker";
@@ -325,7 +330,6 @@ function DeleteRule({
 	nameId: string;
 	onDeleted: () => void;
 }) {
-	const id = useId();
 	const remove = useDeleteRule(rule.id, onDeleted);
 	const hid = rule.hidden > 0;
 	return (
@@ -333,18 +337,14 @@ function DeleteRule({
 			<Button variant="quiet" aria-describedby={nameId}>
 				{t("filters.delete")}
 			</Button>
-			<Dialog
-				title={t("filters.deleteTitle")}
-				role="alertdialog"
-				aria-describedby={`${id}-question`}
-			>
+			<Dialog title={t("filters.deleteTitle")} role="alertdialog">
 				{(close) => (
 					<>
-						<p id={`${id}-question`}>
+						<DialogQuestion>
 							{hid
 								? t("filters.deleteHid", { count: rule.hidden })
 								: t("filters.deleteNothing")}
-						</p>
+						</DialogQuestion>
 						{remove.isError && (
 							<p className={settings.formError}>{remove.error.message}</p>
 						)}

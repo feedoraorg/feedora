@@ -588,8 +588,8 @@ test("a shorter Keep article text asks first, with what goes", async ({
 	const dialog = page.getByRole("alertdialog", {
 		name: "Remove old article text?",
 	});
-	await expect(dialog).toContainText(
-		"Tonight, 1,240 articles lose their text, with 35 summaries, 3 translations and 1 chat.",
+	await expect(dialog).toHaveAccessibleDescription(
+		/^Tonight, 1,240 articles lose their text, with 35 summaries, 3 translations and 1 chat\./,
 	);
 	await dialog.getByRole("button", { name: "Cancel" }).click();
 	await expect(dialog).toBeHidden();
@@ -632,7 +632,9 @@ test("Keep audio files asks with the count before deleting", async ({
 	const dialog = page.getByRole("alertdialog", {
 		name: "Delete old audio files?",
 	});
-	await expect(dialog).toContainText("No audio file is deleted now.");
+	await expect(dialog).toHaveAccessibleDescription(
+		/No audio file is deleted now\./,
+	);
 	await dialog.getByRole("button", { name: "Cancel" }).click();
 	await expect(keep).toContainText("Forever");
 

@@ -45,12 +45,9 @@ test("Erase ranking signals shows what goes, offers a download, then erases", as
 		ai_actions: 4,
 	});
 	const dialog = await openDialog(page);
-	await expect(
-		dialog.getByText(
-			"The 👍 or 👎 of 30 articles, the reading time of 1 article and the AI actions on 4 articles are erased.",
-			{ exact: false },
-		),
-	).toBeVisible();
+	await expect(dialog).toHaveAccessibleDescription(
+		/The 👍 or 👎 of 30 articles, the reading time of 1 article and the AI actions on 4 articles are erased\./,
+	);
 	await expect(
 		dialog.getByRole("link", { name: "Download database" }),
 	).toHaveAttribute("href", "/api/database/download");

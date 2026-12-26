@@ -35,8 +35,8 @@ test("Reset learned preferences says what stays, then resets", async ({
 	await serveStatus(page);
 	const resets = await serveReset(page);
 	const dialog = await openDialog(page);
-	await expect(dialog).toContainText(
-		"Your 👍 and 👎, your topics and the reading statistics of your sources stay.",
+	await expect(dialog).toHaveAccessibleDescription(
+		/Your 👍 and 👎, your topics and the reading statistics of your sources stay\./,
 	);
 	await expectAccessibleInBothSchemes(page, {
 		screenshot: "reset-preferences",

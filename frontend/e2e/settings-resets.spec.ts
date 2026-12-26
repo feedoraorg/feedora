@@ -64,7 +64,9 @@ test("Reset this device's settings forgets this browser's choices, positions kep
 	const dialog = page.getByRole("alertdialog", {
 		name: "Reset this device's settings?",
 	});
-	await expect(dialog).toContainText("Where you stopped in audio stays");
+	await expect(dialog).toHaveAccessibleDescription(
+		/Where you stopped in audio stays/,
+	);
 	await settled(page);
 	const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
 	expect(results.violations).toEqual([]);
@@ -107,10 +109,8 @@ test("Reset all settings resets the account's, then this device's choices", asyn
 	await group.getByRole("button", { name: "Reset all settings" }).click();
 	const dialog = page.getByRole("alertdialog", { name: "Reset all settings?" });
 	// A privacy choice isn't turned back on behind your back.
-	await expect(dialog).toContainText(
-		"These stay: the time zone, Fix sites automatically, Keep article text" +
-			" and Keep audio files," +
-			" Use reading activity for recommendations,",
+	await expect(dialog).toHaveAccessibleDescription(
+		/These stay: the time zone, Fix sites automatically, Keep article text and Keep audio files, Use reading activity for recommendations,/,
 	);
 	await expect(group).toContainText(
 		"The time zone, Fix sites automatically, Keep article text, Keep audio" +

@@ -325,7 +325,7 @@ test("a saved page is deleted from the reader after a confirmation", async ({
 	const dialog = page.getByRole("alertdialog", {
 		name: "Delete this saved page?",
 	});
-	await expect(dialog).toContainText(
+	await expect(dialog).toHaveAccessibleDescription(
 		"The article is deleted with its text, even when starred.",
 	);
 	await expectAccessibleInBothSchemes(page);

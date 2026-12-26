@@ -36,12 +36,9 @@ test("Delete AI outputs shows what goes, then deletes it", async ({ page }) => {
 		chats: 1,
 	});
 	const dialog = await openDialog(page);
-	await expect(
-		dialog.getByText(
-			"12 summaries, 2 translations and 1 chat are deleted. Articles and AI usage stay.",
-			{ exact: false },
-		),
-	).toBeVisible();
+	await expect(dialog).toHaveAccessibleDescription(
+		/12 summaries, 2 translations and 1 chat are deleted\. Articles and AI usage stay\./,
+	);
 	await settled(page);
 	const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
 	expect(results.violations).toEqual([]);

@@ -39,7 +39,9 @@ async function openDialog(page: Page) {
 	);
 	await opener.click();
 	const dialog = page.getByRole("alertdialog", { name: "Reset Feedora?" });
-	await expect(dialog).toBeVisible();
+	await expect(dialog).toHaveAccessibleDescription(
+		/^Every article, source and setting is deleted, with the account\./,
+	);
 	return { sent, dialog };
 }
 

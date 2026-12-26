@@ -1,7 +1,6 @@
-import { useId } from "react";
 import { t } from "../lib/i18n";
 import { Button } from "./Button";
-import { Dialog, DialogActions } from "./Dialog";
+import { Dialog, DialogActions, DialogQuestion } from "./Dialog";
 
 /** Asks before a deletion, open as long as it is rendered. Cancel waits for
     a deletion under way. */
@@ -22,18 +21,16 @@ export function DeleteDialog({
 	onDelete: () => void;
 	onClose: () => void;
 }) {
-	const id = useId();
 	return (
 		<Dialog
 			title={title}
 			role="alertdialog"
-			aria-describedby={id}
 			isOpen
 			onOpenChange={(isOpen) => isOpen || onClose()}
 		>
 			{(close) => (
 				<>
-					<p id={id}>{help}</p>
+					<DialogQuestion>{help}</DialogQuestion>
 					<DialogActions>
 						<Button onPress={close} isDisabled={isPending}>
 							{t("dialog.cancel")}

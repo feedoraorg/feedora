@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { forgetDeviceChoices, reloadPage } from "../../app/deviceReset";
 import { api } from "../../lib/api";
 import { t } from "../../lib/i18n";
+import { DialogQuestion } from "../../ui/Dialog";
 import { showToast } from "../../ui/toasts";
 import { ConfirmForm, DangerRow } from "./ConfirmForm";
 import { SETTINGS_KEY } from "./useSettings";
@@ -26,7 +27,7 @@ export function ResetDeviceRow() {
 						reloadPage();
 					}}
 				>
-					<p>{t("deviceReset.text")}</p>
+					<DialogQuestion>{t("deviceReset.text")}</DialogQuestion>
 				</ConfirmForm>
 			)}
 		</DangerRow>
@@ -67,7 +68,7 @@ function ResetSettings({ onDone }: { onDone: () => void }) {
 			onCancel={onDone}
 			onConfirm={() => reset.mutate()}
 		>
-			<p>{t("settingsReset.text")}</p>
+			<DialogQuestion>{t("settingsReset.text")}</DialogQuestion>
 		</ConfirmForm>
 	);
 }

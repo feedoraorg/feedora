@@ -3,7 +3,7 @@ import { ApiError, api } from "../../lib/api";
 import type { Item } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
 import { Button } from "../../ui/Button";
-import { Dialog, DialogActions } from "../../ui/Dialog";
+import { Dialog, DialogActions, DialogQuestion } from "../../ui/Dialog";
 import { showToast } from "../../ui/toasts";
 import { ITEMS_KEY, itemKey } from "../list/items";
 import { SAVED_SEARCHES_KEY } from "../search/savedSearches";
@@ -68,11 +68,11 @@ export function DeletePage({
 		>
 			{(close) => (
 				<>
-					<p>
+					<DialogQuestion>
 						{staysIn === null
 							? t("pages.delete.only")
 							: t("pages.delete.staysIn", { name: staysIn })}
-					</p>
+					</DialogQuestion>
 					<DialogActions>
 						<Button onPress={close} isDisabled={remove.isPending}>
 							{t("dialog.cancel")}

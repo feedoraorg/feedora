@@ -4,7 +4,7 @@ import { navigate } from "../../app/router";
 import { api } from "../../lib/api";
 import { t } from "../../lib/i18n";
 import { Button } from "../../ui/Button";
-import { Dialog, DialogTrigger } from "../../ui/Dialog";
+import { Dialog, DialogQuestion, DialogTrigger } from "../../ui/Dialog";
 import { TextField } from "../../ui/TextField";
 import { showToast } from "../../ui/toasts";
 import { ConfirmForm } from "../settings/ConfirmForm";
@@ -106,7 +106,7 @@ function SignOut({ onDone }: { onDone: () => void }) {
 			onCancel={onDone}
 			onConfirm={() => signOut.mutate()}
 		>
-			<p>{t("browser.signOutText")}</p>
+			<DialogQuestion>{t("browser.signOutText")}</DialogQuestion>
 		</ConfirmForm>
 	);
 }

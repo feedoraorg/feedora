@@ -122,6 +122,9 @@ test("Sign out everywhere asks first, then opens sign-in", async ({ page }) => {
 	const dialog = page.getByRole("alertdialog", {
 		name: "Sign out everywhere?",
 	});
+	await expect(dialog).toHaveAccessibleDescription(
+		/Every device, this one included, will need the password again/,
+	);
 	await dialog.getByRole("button", { name: "Cancel" }).click();
 	await expect(dialog).toBeHidden();
 	expect(sent).toEqual([]);

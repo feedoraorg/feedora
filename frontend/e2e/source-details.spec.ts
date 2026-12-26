@@ -275,7 +275,12 @@ test("Delete says what goes, then closes the details", async ({ page }) => {
 	const dialog = await openDetails(page);
 	await dialog.getByRole("button", { name: "Delete" }).click();
 	const confirm = page.getByRole("alertdialog", { name: "Delete Le Monde?" });
-	await expect(confirm).toContainText("312 articles, 4 starred");
+	await expect(confirm).toHaveAccessibleDescription(/312 articles, 4 starred/);
+	// The count, which arrives after the dialog opened, is read out too.
+	await expect(confirm.getByText(/312 articles/)).toHaveAttribute(
+		"aria-live",
+		"polite",
+	);
 	await confirm.getByRole("button", { name: "Cancel" }).click();
 	await expect(confirm).toBeHidden();
 	await expect(dialog).toBeVisible();

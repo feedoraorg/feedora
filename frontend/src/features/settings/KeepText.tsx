@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useLocale } from "react-aria-components";
 import { api } from "../../lib/api";
 import { type PluralKey, plural, t } from "../../lib/i18n";
+import { DialogQuestion } from "../../ui/Dialog";
 import { ConfirmForm } from "./ConfirmForm";
 import { KeepDaysRow, type ShorterPeriod } from "./KeepDaysRow";
 import { KEEP_TEXT_DAYS, type KeepTextDays } from "./sections";
@@ -49,16 +50,15 @@ function Confirm({ days, ...actions }: ShorterPeriod<KeepTextDays>) {
 			isDisabled={!data}
 			{...actions}
 		>
-			{data && (
-				<p>
-					{t("keepText.text", {
+			<DialogQuestion isLive>
+				{data &&
+					t("keepText.text", {
 						articles: counted("keepText.articles", data.articles),
 						summaries: counted("keepText.summaries", data.summaries),
 						translations: counted("keepText.translations", data.translations),
 						chats: counted("keepText.chats", data.chats),
 					})}
-				</p>
-			)}
+			</DialogQuestion>
 		</ConfirmForm>
 	);
 }

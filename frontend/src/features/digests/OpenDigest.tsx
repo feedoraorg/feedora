@@ -11,7 +11,7 @@ import { PHONE, useMediaQuery } from "../../lib/media";
 import { useEscape } from "../../lib/shortcuts";
 import { Bar } from "../../ui/Bar";
 import { Button } from "../../ui/Button";
-import { Dialog, DialogActions } from "../../ui/Dialog";
+import { Dialog, DialogActions, DialogQuestion } from "../../ui/Dialog";
 import { IconButton } from "../../ui/IconButton";
 import {
 	CheckCheckIcon,
@@ -256,7 +256,7 @@ export function OpenDigest({
 			>
 				{(close) => (
 					<>
-						<p>{t("digests.deleteText")}</p>
+						<DialogQuestion>{t("digests.deleteText")}</DialogQuestion>
 						<DialogActions>
 							<Button onPress={close}>{t("digests.cancel")}</Button>
 							<Button

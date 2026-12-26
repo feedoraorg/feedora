@@ -8,7 +8,12 @@ import "../../src/styles/global.css";
 import { Banner } from "../../src/ui/Banner";
 import { Button } from "../../src/ui/Button";
 import { Checkbox } from "../../src/ui/Checkbox";
-import { Dialog, DialogActions, DialogTrigger } from "../../src/ui/Dialog";
+import {
+	Dialog,
+	DialogActions,
+	DialogQuestion,
+	DialogTrigger,
+} from "../../src/ui/Dialog";
 import { Drawer } from "../../src/ui/Drawer";
 import { IconButton, IconLink, IconToggle } from "../../src/ui/IconButton";
 import {
@@ -112,7 +117,9 @@ function UiKit() {
 					<Dialog title="Delete this source?" role="alertdialog">
 						{(close) => (
 							<>
-								<p>Its 120 articles are deleted too, starred ones included.</p>
+								<DialogQuestion>
+									Its 120 articles are deleted too, starred ones included.
+								</DialogQuestion>
 								<DialogActions>
 									<Button onPress={close}>Cancel</Button>
 									<Button variant="danger" onPress={close}>

@@ -21,7 +21,6 @@ export function KeepDaysRow<Days extends number>({
 	value,
 	onChange,
 	question,
-	questionId,
 	children,
 }: {
 	label: string;
@@ -31,8 +30,6 @@ export function KeepDaysRow<Days extends number>({
 	value: Days;
 	onChange: (days: Days) => void;
 	question: string;
-	/** The element of `children` that describes the dialog, if any. */
-	questionId?: string;
 	children: (asked: ShorterPeriod<Days>) => ReactNode;
 }) {
 	const [asked, setAsked] = useState<Days | null>(null);
@@ -57,7 +54,6 @@ export function KeepDaysRow<Days extends number>({
 					<Dialog
 						title={question}
 						role="alertdialog"
-						aria-describedby={questionId}
 						isOpen={asked !== null}
 						onOpenChange={(isOpen) => !isOpen && setAsked(null)}
 					>

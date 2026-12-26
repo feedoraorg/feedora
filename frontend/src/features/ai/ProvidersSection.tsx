@@ -10,7 +10,12 @@ import { ApiError, api } from "../../lib/api";
 import type { Provider } from "../../lib/apiTypes";
 import { plural, t } from "../../lib/i18n";
 import { Button } from "../../ui/Button";
-import { Dialog, DialogActions, DialogTrigger } from "../../ui/Dialog";
+import {
+	Dialog,
+	DialogActions,
+	DialogQuestion,
+	DialogTrigger,
+} from "../../ui/Dialog";
 import { Link } from "../../ui/Link";
 import { Select } from "../../ui/Select";
 import { TextField } from "../../ui/TextField";
@@ -219,7 +224,7 @@ function ProviderCard({
 					>
 						{(close) => (
 							<>
-								<p>{t("providers.deleteText")}</p>
+								<DialogQuestion>{t("providers.deleteText")}</DialogQuestion>
 								{removeError && <FormError>{removeError}</FormError>}
 								<DialogActions>
 									<Button onPress={close}>{t("dialog.cancel")}</Button>

@@ -1,4 +1,11 @@
-import { type ReactNode, useDeferredValue, useRef } from "react";
+import {
+	createContext,
+	type ReactNode,
+	use,
+	useDeferredValue,
+	useId,
+	useRef,
+} from "react";
 import {
 	Dialog as AriaDialog,
 	DialogTrigger as AriaDialogTrigger,
@@ -27,7 +34,8 @@ export type DialogProps = {
 	title: string;
 	/** The content, or a function of `close` for buttons that close the dialog. */
 	children: ReactNode | ((close: () => void) => ReactNode);
-	/** `alertdialog` for confirmations, which a click outside doesn't close. */
+	/** `alertdialog` for confirmations, which a click outside doesn't close and
+	    whose question is a DialogQuestion. */
 	role?: "dialog" | "alertdialog";
 	/** Controlled state; inside a DialogTrigger these come from the trigger. */
 	isOpen?: boolean;
@@ -37,9 +45,10 @@ export type DialogProps = {
 	/** One size whatever it shows, for a flow of several steps: its
 	    DialogBody scrolls between what stays above it and the actions. */
 	isSteady?: boolean;
-	/** The element that says what an alert dialog asks. */
-	"aria-describedby"?: string;
 };
+
+// The id of the open alert dialog's question.
+const QuestionId = createContext<string | undefined>(undefined);
 
 /** A modal dialog. Escape and Back close it, and so does a click outside
     unless it is an alert dialog. Focus stays inside and returns to the
@@ -50,13 +59,14 @@ export function Dialog({
 	role = "dialog",
 	isWide = false,
 	isSteady = false,
-	"aria-describedby": describedBy,
 	isOpen,
 	onOpenChange,
 }: DialogProps) {
 	// Inside a DialogTrigger, the trigger's state has its entry.
 	useBackWhileOpen(isOpen === true, () => onOpenChange?.(false));
 	const modal = useRef<HTMLDivElement>(null);
+	const id = useId();
+	const questionId = role === "alertdialog" ? id : undefined;
 	return (
 		<ModalOverlay
 			// Opens and closes as a transition (./openState).
@@ -79,22 +89,39 @@ export function Dialog({
 					<ReturnFocus overlay={modal} isExiting={isExiting}>
 						<AriaDialog
 							role={role}
-							aria-describedby={describedBy}
+							aria-describedby={questionId}
 							className={styles.dialog}
 						>
 							{({ close }) => (
-								<>
+								<QuestionId value={questionId}>
 									<Heading slot="title" className={styles.title}>
 										{title}
 									</Heading>
 									{typeof children === "function" ? children(close) : children}
-								</>
+								</QuestionId>
 							)}
 						</AriaDialog>
 					</ReturnFocus>
 				)}
 			</Modal>
 		</ModalOverlay>
+	);
+}
+
+/** What an alert dialog asks, read out with its title as it opens. One that
+    waits for the server is rendered meanwhile, empty or saying so, and with
+    `isLive` it is read out once it arrives. */
+export function DialogQuestion({
+	isLive = false,
+	children,
+}: {
+	isLive?: boolean;
+	children: ReactNode;
+}) {
+	return (
+		<p id={use(QuestionId)} aria-live={isLive ? "polite" : undefined}>
+			{children}
+		</p>
 	);
 }
 

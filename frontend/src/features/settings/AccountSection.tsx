@@ -6,7 +6,12 @@ import { ApiError, api } from "../../lib/api";
 import type { Account } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
 import { Button } from "../../ui/Button";
-import { Dialog, DialogActions, DialogTrigger } from "../../ui/Dialog";
+import {
+	Dialog,
+	DialogActions,
+	DialogQuestion,
+	DialogTrigger,
+} from "../../ui/Dialog";
 import { WorksInDemo } from "../../ui/InDemo";
 import { TextField } from "../../ui/TextField";
 import { showToast } from "../../ui/toasts";
@@ -314,7 +319,7 @@ function SignOutEverywhere({ onCancel }: { onCancel: () => void }) {
 	});
 	return (
 		<>
-			<p>{t("account.signOutEverywhereText")}</p>
+			<DialogQuestion>{t("account.signOutEverywhereText")}</DialogQuestion>
 			<DialogActions>
 				<Button onPress={onCancel}>{t("dialog.cancel")}</Button>
 				<Button

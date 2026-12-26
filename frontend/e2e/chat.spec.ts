@@ -591,7 +591,7 @@ test("Clear deletes the conversation once confirmed", async ({ page }) => {
 	expect(clears()).toBe(0);
 
 	await clear.click();
-	await expect(confirm).toContainText("deleted for good");
+	await expect(confirm).toHaveAccessibleDescription(/deleted for good/);
 	await confirm.getByRole("button", { name: "Clear" }).click();
 	// A failure says so in the dialog, which stays open.
 	await expect(confirm.getByRole("alert")).toContainText(

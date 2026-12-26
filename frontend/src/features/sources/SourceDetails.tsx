@@ -17,7 +17,7 @@ import { useEscape } from "../../lib/shortcuts";
 import { formatDay } from "../../lib/time";
 import { Bar } from "../../ui/Bar";
 import { Button, LinkButton } from "../../ui/Button";
-import { Dialog, DialogActions } from "../../ui/Dialog";
+import { Dialog, DialogActions, DialogQuestion } from "../../ui/Dialog";
 import { DisabledInDemo } from "../../ui/InDemo";
 import { Link } from "../../ui/Link";
 import { SegmentedControl } from "../../ui/SegmentedControl";
@@ -565,13 +565,13 @@ function DeleteSource({
 		>
 			{(close) => (
 				<>
-					<p>
+					<DialogQuestion isLive>
 						{counts.data
 							? deleteSummary(counts.data)
 							: counts.isError
 								? counts.error.message
 								: t("sourceDetails.delete.loading")}
-					</p>
+					</DialogQuestion>
 					<DialogActions>
 						<Button onPress={close} isDisabled={remove.isPending}>
 							{t("dialog.cancel")}

@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
-import { useId } from "react";
 import { useLocale } from "react-aria-components";
 import { api } from "../../lib/api";
 import { plural, t } from "../../lib/i18n";
+import { DialogQuestion } from "../../ui/Dialog";
 import { ConfirmForm } from "./ConfirmForm";
 import { KeepDaysRow, type ShorterPeriod } from "./KeepDaysRow";
 import { KEEP_AUDIO_DAYS, type KeepAudioDays } from "./sections";
@@ -16,7 +16,6 @@ export function KeepAudioRow({
 	value: KeepAudioDays;
 	onChange: (days: KeepAudioDays) => void;
 }) {
-	const countId = useId();
 	return (
 		<KeepDaysRow
 			label={t("keepAudio.label")}
@@ -26,18 +25,13 @@ export function KeepAudioRow({
 			value={value}
 			onChange={onChange}
 			question={t("keepAudio.confirmTitle")}
-			questionId={countId}
 		>
-			{(asked) => <Confirm countId={countId} {...asked} />}
+			{(asked) => <Confirm {...asked} />}
 		</KeepDaysRow>
 	);
 }
 
-function Confirm({
-	countId,
-	days,
-	...actions
-}: ShorterPeriod<KeepAudioDays> & { countId: string }) {
+function Confirm({ days, ...actions }: ShorterPeriod<KeepAudioDays>) {
 	const { locale } = useLocale();
 	const removal = useQuery({
 		queryKey: ["audio-removal", days],
@@ -53,16 +47,14 @@ function Confirm({
 			isDisabled={files === undefined}
 			{...actions}
 		>
-			{/* Live, so the count is read out when it arrives after the dialog's
-			    name and its first focus. */}
-			<p id={countId} aria-live="polite">
+			<DialogQuestion isLive>
 				{files !== undefined &&
 					(files === 0
 						? t("keepAudio.none")
 						: plural("keepAudio.text", files, {
 								count: new Intl.NumberFormat(locale).format(files),
 							}))}
-			</p>
+			</DialogQuestion>
 		</ConfirmForm>
 	);
 }

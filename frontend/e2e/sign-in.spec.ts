@@ -507,6 +507,9 @@ test("Settings sign in to a site, and out of every one", async ({
 	const confirm = page.getByRole("alertdialog", {
 		name: "Sign out of every site?",
 	});
+	await expect(confirm).toHaveAccessibleDescription(
+		/^The browser forgets every site's sign-in\./,
+	);
 	await confirm.getByRole("button", { name: "Sign out of every site" }).click();
 	await expect(page.getByText("Signed out of every site.")).toBeVisible();
 	expect(signedOut).toEqual(["POST"]);

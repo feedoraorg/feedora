@@ -5,7 +5,7 @@ import { routeUrl } from "../../app/router";
 import { ApiError, api } from "../../lib/api";
 import { plural, t } from "../../lib/i18n";
 import { Button, DownloadButton } from "../../ui/Button";
-import { DialogActions } from "../../ui/Dialog";
+import { DialogActions, DialogQuestion } from "../../ui/Dialog";
 import { TextField } from "../../ui/TextField";
 import { showToast } from "../../ui/toasts";
 import { CurrentPassword, FormError, messageOf } from "./AccountSection";
@@ -87,7 +87,7 @@ function ResetPreferences({ onDone }: { onDone: () => void }) {
 			onCancel={onDone}
 			onConfirm={() => reset.mutate()}
 		>
-			<p>{t("preferences.text")}</p>
+			<DialogQuestion>{t("preferences.text")}</DialogQuestion>
 		</ConfirmForm>
 	);
 }
@@ -123,21 +123,17 @@ function EraseSignals({ onDone }: { onDone: () => void }) {
 			onCancel={onDone}
 			onConfirm={() => erase.mutate()}
 		>
-			{data &&
-				(none ? (
-					<p>{t("signals.none")}</p>
-				) : (
-					<>
-						<p>
-							{t("signals.text", {
+			<DialogQuestion isLive>
+				{data &&
+					(none
+						? t("signals.none")
+						: t("signals.text", {
 								feedback: plural("signals.feedback", data.feedback),
 								reading: plural("signals.reading", data.reading),
 								actions: plural("signals.actions", data.ai_actions),
-							})}
-						</p>
-						<DownloadFirst />
-					</>
-				))}
+							}))}
+			</DialogQuestion>
+			{data && !none && <DownloadFirst />}
 		</ConfirmForm>
 	);
 }
@@ -171,9 +167,9 @@ function DeleteOutputs({ onDone }: { onDone: () => void }) {
 			onCancel={onDone}
 			onConfirm={() => remove.mutate()}
 		>
-			{data && (
-				<p>
-					{none
+			<DialogQuestion isLive>
+				{data &&
+					(none
 						? t("aiOutputs.none")
 						: t("aiOutputs.text", {
 								summaries: plural("aiOutputs.summaries", data.summaries),
@@ -182,9 +178,8 @@ function DeleteOutputs({ onDone }: { onDone: () => void }) {
 									data.translations,
 								),
 								chats: plural("aiOutputs.chats", data.chats),
-							})}
-				</p>
-			)}
+							}))}
+			</DialogQuestion>
 		</ConfirmForm>
 	);
 }
@@ -226,7 +221,7 @@ function ResetForm({ onCancel }: { onCancel: () => void }) {
 	};
 	return (
 		<form className={styles.form} onSubmit={submit}>
-			<p>{t("reset.text")}</p>
+			<DialogQuestion>{t("reset.text")}</DialogQuestion>
 			<DownloadFirst />
 			<CurrentPassword
 				value={password}

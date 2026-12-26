@@ -263,6 +263,9 @@ test("Delete asks first, and names the setting that still uses it", async ({
 	const openai = section.getByRole("listitem").filter({ hasText: "OpenAI" });
 	await openai.getByRole("button", { name: "Delete" }).click();
 	let dialog = page.getByRole("alertdialog", { name: "Delete OpenAI?" });
+	await expect(dialog).toHaveAccessibleDescription(
+		"Feedora forgets its address and its key.",
+	);
 	await dialog.getByRole("button", { name: "Delete" }).click();
 	await expect(dialog.getByRole("alert")).toHaveText(
 		"Text generation uses this provider. Choose another provider for it first.",

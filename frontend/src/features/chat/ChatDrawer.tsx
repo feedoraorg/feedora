@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { KeyboardEvent as TextKeyboardEvent } from "react-aria-components";
 import { api } from "../../lib/api";
 import type { Chat, ChatMessage, Item } from "../../lib/apiTypes";
@@ -8,7 +8,12 @@ import { t } from "../../lib/i18n";
 import { isComposingPress } from "../../lib/keys";
 import { useChatStream } from "../../lib/useChatStream";
 import { Button } from "../../ui/Button";
-import { Dialog, DialogActions, DialogTrigger } from "../../ui/Dialog";
+import {
+	Dialog,
+	DialogActions,
+	DialogQuestion,
+	DialogTrigger,
+} from "../../ui/Dialog";
 import { Drawer } from "../../ui/Drawer";
 import { IconButton } from "../../ui/IconButton";
 import {
@@ -251,7 +256,6 @@ function Conversation({
 	const [isModelShown] = useModelShown();
 	const model =
 		isModelShown && answer?.role === "assistant" ? answer.model : null;
-	const id = useId();
 
 	return (
 		<div className={styles.panel}>
@@ -265,14 +269,10 @@ function Conversation({
 								icon={<TrashIcon />}
 								isDisabled={IS_DEMO}
 							/>
-							<Dialog
-								title={t("chat.clearTitle")}
-								role="alertdialog"
-								aria-describedby={`${id}-clear`}
-							>
+							<Dialog title={t("chat.clearTitle")} role="alertdialog">
 								{(close) => (
 									<>
-										<p id={`${id}-clear`}>{t("chat.clearText")}</p>
+										<DialogQuestion>{t("chat.clearText")}</DialogQuestion>
 										{clear.isError && (
 											<p role="alert" className={styles.error}>
 												{clear.error.message}

@@ -10,7 +10,7 @@ import type { ItemPage } from "../../lib/apiTypes";
 import { plural, t } from "../../lib/i18n";
 import { useShortcut } from "../../lib/shortcuts";
 import { Button } from "../../ui/Button";
-import { Dialog, DialogActions } from "../../ui/Dialog";
+import { Dialog, DialogActions, DialogQuestion } from "../../ui/Dialog";
 import { showToast } from "../../ui/toasts";
 import { STATUS_KEY } from "../status/status";
 import { toastFailure } from "../status/toastFailure";
@@ -100,7 +100,9 @@ export function useMarkAllRead({
 			>
 				{(close) => (
 					<>
-						<p>{plural("list.markAll", count, { view: name })}</p>
+						<DialogQuestion>
+							{plural("list.markAll", count, { view: name })}
+						</DialogQuestion>
 						<DialogActions>
 							<Button onPress={close}>{t("list.markAll.cancel")}</Button>
 							<Button variant="primary" onPress={confirm} autoFocus>
