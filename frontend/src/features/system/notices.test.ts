@@ -32,6 +32,7 @@ describe("systemNeedsAttention", () => {
 		secret_changed_at: null,
 		embedding_model_changed: false,
 		browser: "absent" as const,
+		low_disk_free: null,
 	};
 
 	it("is false while every loop works and the zones match", () => {
@@ -48,6 +49,14 @@ describe("systemNeedsAttention", () => {
 		expect(systemNeedsAttention(status, "UTC", WINTER)).toBe(true);
 	});
 
+	it("is true when the disk is nearly full, or full", () => {
+		const status = { jobs: [job], time_zone: "UTC", ...kept };
+		for (const low_disk_free of [120_000_000, 0])
+			expect(
+				systemNeedsAttention({ ...status, low_disk_free }, "UTC", WINTER),
+			).toBe(true);
+	});
+
 	it("is true when the time zones differ", () => {
 		const status = { jobs: [job], time_zone: "Asia/Tokyo", ...kept };
 		expect(systemNeedsAttention(status, "UTC", WINTER)).toBe(true);
@@ -57,9 +66,8 @@ describe("systemNeedsAttention", () => {
 		const status = {
 			jobs: [job],
 			time_zone: "UTC",
+			...kept,
 			secret_changed_at: "2026-11-10T18:00:00Z",
-			embedding_model_changed: false,
-			browser: "absent" as const,
 		};
 		expect(systemNeedsAttention(status, "UTC", WINTER)).toBe(true);
 	});
@@ -68,9 +76,8 @@ describe("systemNeedsAttention", () => {
 		const status = {
 			jobs: [job],
 			time_zone: "UTC",
-			secret_changed_at: null,
+			...kept,
 			embedding_model_changed: true,
-			browser: "absent" as const,
 		};
 		expect(systemNeedsAttention(status, "UTC", WINTER)).toBe(true);
 	});

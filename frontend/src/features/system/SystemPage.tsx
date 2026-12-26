@@ -180,6 +180,7 @@ function Notices({ status, loops }: { status: Status; loops?: Loop[] }) {
 	const zoneDiffers = timeZoneDiffers(status.time_zone, device, now);
 	const secretChanged = status.secret_changed_at;
 	const modelChanged = status.embedding_model_changed;
+	const lowDiskFree = status.low_disk_free;
 	const browserLost = status.browser === "unreachable";
 	const failing = status.jobs.filter((job) => job.failing);
 	const unfetched = (useSources().data ?? []).filter((source) =>
@@ -190,12 +191,23 @@ function Notices({ status, loops }: { status: Status; loops?: Loop[] }) {
 		!secretChanged &&
 		!modelChanged &&
 		!browserLost &&
+		lowDiskFree === null &&
 		failing.length === 0 &&
 		unfetched.length === 0
 	)
 		return null;
 	return (
 		<Group level={2} title={t("system.notices")}>
+			{lowDiskFree !== null && (
+				<div className={styles.item}>
+					<p className={styles.name}>{t("system.diskLow")}</p>
+					<p className={styles.detail}>
+						{t("system.diskLowHelp", {
+							size: formatSize(lowDiskFree, locale),
+						})}
+					</p>
+				</div>
+			)}
 			{failing.map(({ name }) => {
 				const error = loops?.find((loop) => loop.name === name)?.last_error;
 				return (
@@ -636,12 +648,15 @@ function DatabaseGroup() {
 	);
 }
 
-function sizeHelp({ size, unused }: DatabaseSize, locale: string): string {
+function sizeHelp(
+	{ size, unused, free }: DatabaseSize,
+	locale: string,
+): string {
 	const values = {
 		size: formatSize(size, locale),
 		unused: formatSize(unused, locale),
 	};
-	return unused > 0
-		? t("system.sizeUnused", values)
-		: t("system.sizeNoneUnused", values);
+	const used = unused > 0 ? "system.sizeUnused" : "system.sizeNoneUnused";
+	if (free === null) return t(used, values);
+	return `${t(used, values)} ${t("system.diskFree", { size: formatSize(free, locale) })}`;
 }

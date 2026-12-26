@@ -17,6 +17,8 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
+from feedora.core.disk import is_disk_full
+
 # Until woken, a pass that failed is retried after this many seconds.
 RETRY_AFTER_ERROR_SECONDS = 60.0
 
@@ -56,8 +58,14 @@ class JobError:
     # The exception's type, e.g. `OperationalError`. Its message may hold
     # anything, such as an unmasked URL, so only stdout has it.
     error: str
-    # The message of an `ExplainedError`.
+    # The message of an `ExplainedError`, or that the disk is full.
     detail: str | None = None
+
+
+def _explained(error: BaseException) -> str | None:
+    if isinstance(error, ExplainedError):
+        return str(error)
+    return "The disk is full." if is_disk_full(error) else None
 
 
 class Job:
@@ -126,7 +134,7 @@ class Job:
         self.last_error = JobError(
             datetime.now(UTC),
             type(e).__qualname__,
-            str(e) if isinstance(e, ExplainedError) else None,
+            _explained(e),
         )
         self.failing = True
         log.error("Job pass failed", exc_info=e, extra={"fields": {"job": self.name}})

@@ -63,6 +63,7 @@ export function systemNeedsAttention(
 		| "secret_changed_at"
 		| "embedding_model_changed"
 		| "browser"
+		| "low_disk_free"
 	>,
 	deviceZone: string,
 	now: number,
@@ -71,6 +72,7 @@ export function systemNeedsAttention(
 		status.jobs.some((job) => job.failing) ||
 		status.secret_changed_at !== null ||
 		status.embedding_model_changed ||
+		status.low_disk_free !== null ||
 		status.browser === "unreachable" ||
 		timeZoneDiffers(status.time_zone, deviceZone, now)
 	);

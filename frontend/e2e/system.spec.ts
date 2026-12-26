@@ -212,7 +212,9 @@ async function serveSystem(
 		route.fulfill({ json: STATS }),
 	);
 	await page.route("/api/database", (route) =>
-		route.fulfill({ json: { size: 102_500_000, unused: 3_200_000 } }),
+		route.fulfill({
+			json: { size: 102_500_000, unused: 3_200_000, free: 41_300_000_000 },
+		}),
 	);
 }
 
@@ -535,16 +537,19 @@ test("System shows no dot while every job works", async ({ page }) => {
 test("Compact database shows the size it leaves", async ({ page }) => {
 	await serveStatus(page);
 	await page.route("/api/database", (route) =>
-		route.fulfill({ json: { size: 102_500_000, unused: 3_200_000 } }),
+		route.fulfill({
+			json: { size: 102_500_000, unused: 3_200_000, free: 41_300_000_000 },
+		}),
 	);
 	let compacted = 0;
 	await page.route("/api/database/compact", (route) => {
 		compacted += 1;
-		return route.fulfill({ json: { size: 99_300_000, unused: 0 } });
+		return route.fulfill({ json: { size: 99_300_000, unused: 0, free: null } });
 	});
 	await page.goto("/system");
 	const database = page.getByRole("region", { name: "Database" });
 	await expect(database).toContainText("102.5 MB, 3.2 MB of it unused.");
+	await expect(database).toContainText("41.3 GB free on the disk.");
 	await settled(page);
 	const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
 	expect(results.violations).toEqual([]);
@@ -553,6 +558,30 @@ test("Compact database shows the size it leaves", async ({ page }) => {
 	await expect(page.getByText("Database compacted: 99.3 MB.")).toBeVisible();
 	await expect(database).toContainText("99.3 MB, none of it unused.");
 	expect(compacted).toBe(1);
+});
+
+test("a disk nearly full is a notice, and a full one is why a change fails", async ({
+	page,
+}) => {
+	await serveStatus(page, { low_disk_free: 120_000_000 });
+	await page.route("/api/database", (route) =>
+		route.fulfill({
+			json: { size: 102_500_000, unused: 0, free: 120_000_000 },
+		}),
+	);
+	await page.route("/api/database/compact", (route) =>
+		route.fulfill({
+			status: 507,
+			contentType: "application/problem+json",
+			json: { code: "disk_full", detail: "The disk is full." },
+		}),
+	);
+	await page.goto("/system");
+	const notices = page.getByRole("region", { name: "Notices" });
+	await expect(notices).toContainText("Disk nearly full");
+	await expect(notices).toContainText("120 MB free. Make room on the disk");
+	await page.getByRole("button", { name: "Compact database" }).click();
+	await expect(page.getByText("The disk is full.")).toBeVisible();
 });
 
 test("the System page shows this month's AI usage and the prompt versions", async ({

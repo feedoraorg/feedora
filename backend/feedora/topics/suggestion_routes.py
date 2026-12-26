@@ -184,9 +184,9 @@ async def _run(state: State, user_id: int, started: _Call) -> None:
         found = await _suggest(state, user_id, False, Priority.USER)
     except Problem as problem:
         started.error = problem
-    except Exception:
+    except Exception as error:
         log.exception("Topic suggestions failed")
-        started.error = internal_error()
+        started.error = internal_error(error)
     else:
         started.found = len(found)
     finally:

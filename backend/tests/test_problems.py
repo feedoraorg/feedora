@@ -1,5 +1,7 @@
 import asyncio
+import errno
 import json
+import sqlite3
 
 import pytest
 from fastapi import HTTPException, Query
@@ -7,6 +9,7 @@ from fastapi.routing import APIRoute
 
 from feedora.app import create_app
 from feedora.core.config import load_config
+from feedora.core.disk import is_disk_full
 from feedora.core.problems import Problem
 
 CSP_START = "default-src 'self'"
@@ -165,6 +168,55 @@ def test_an_unexpected_error_is_a_problem_with_the_security_headers(app, asgi_ge
     body = json.loads(reply.body)
     assert body["code"] == "internal_error"
     assert "boom" not in body["detail"]
+
+
+@pytest.fixture
+def full_disk(tmp_path):
+    """A write to a database that can't grow."""
+    db = sqlite3.connect(tmp_path / "full.db", autocommit=True, check_same_thread=False)
+    db.execute("CREATE TABLE padding (data BLOB)")
+    db.execute("PRAGMA max_page_count = 2")
+    yield lambda: db.execute("INSERT INTO padding VALUES (zeroblob(100000))")
+    db.close()
+
+
+def test_a_full_disk_is_named(app, asgi_get, full_disk):
+    def no_room():
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    app.router.routes[:0] = [
+        APIRoute("/api/database-full", full_disk),
+        APIRoute("/api/folder-full", no_room),
+    ]
+
+    async def server(scope, receive, send):
+        # Still raised again, so the server logs it.
+        with pytest.raises((sqlite3.OperationalError, OSError)):
+            await app(scope, receive, send)
+
+    async def run():
+        async with app.router.lifespan_context(app):
+            return [
+                await asgi_get(server, path)
+                for path in ("/api/database-full", "/api/folder-full")
+            ]
+
+    for reply in asyncio.run(run()):
+        assert reply.status == 507
+        assert json.loads(reply.body)["code"] == "disk_full"
+
+
+@pytest.mark.parametrize(
+    ("error", "full"),
+    [
+        (OSError(errno.EDQUOT, "Disk quota exceeded"), True),
+        (OSError(errno.EACCES, "Permission denied"), False),
+        (sqlite3.OperationalError("database is locked"), False),
+        (RuntimeError("database or disk is full"), False),
+    ],
+)
+def test_only_a_lack_of_room_is_a_full_disk(error, full):
+    assert is_disk_full(error) is full
 
 
 def test_every_api_route_declares_problem_responses(tmp_path):

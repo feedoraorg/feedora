@@ -10,6 +10,7 @@ from pydantic import BaseModel
 
 from feedora.auth.sessions import SignedIn
 from feedora.browser.webdriver import Availability
+from feedora.core.disk import low_free_bytes
 from feedora.core.secrets import secret_changed_at
 from feedora.core.settings import app_time_zone
 from feedora.core.version import VERSION
@@ -74,6 +75,8 @@ class Status(BaseModel):
     # Whether the embedding model differs from the one that made the stored
     # vectors: vector features wait for `feedora reset-embeddings`.
     embedding_model_changed: bool
+    # What is free on the disk of the data folder, when it is little; else null.
+    low_disk_free: int | None
     # The pending topic suggestions, for the sidebar's Suggest topics row;
     # null while no text model is set up, which hides the row.
     topic_suggestions: int | None
@@ -126,6 +129,7 @@ async def status(
         ],
         secret_changed_at=changed,
         embedding_model_changed=request.app.state.embeddings.paused,
+        low_disk_free=low_free_bytes(request.app.state.config.data_dir),
         topic_suggestions=suggestions,
         browser=Availability.SIGNING_IN
         if request.app.state.sign_ins.open is not None

@@ -131,6 +131,7 @@ export type Counts = {
 export type DatabaseSize = {
 	size: number;
 	unused: number;
+	free: number | null;
 };
 
 export type DeletePreview = {
@@ -965,6 +966,7 @@ export type Status = {
 	jobs: JobProgress[];
 	secret_changed_at: string | null;
 	embedding_model_changed: boolean;
+	low_disk_free: number | null;
 	topic_suggestions: number | null;
 	browser: Availability;
 	writing_digest: WritingDigest | null;

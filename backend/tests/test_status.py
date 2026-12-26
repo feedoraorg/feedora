@@ -2,6 +2,7 @@ import asyncio
 import json
 from datetime import UTC, datetime, timedelta
 from importlib.metadata import version
+from types import SimpleNamespace
 
 import pytest
 from articles import (
@@ -100,6 +101,7 @@ def test_status_returns_the_version_the_time_zone_and_empty_counts(run, app, asg
             {"name": "pictures", "backlog": 0, "failing": False},
         ],
         "secret_changed_at": None,
+        "low_disk_free": None,
         "embedding_model_changed": False,
         "topic_suggestions": None,
         "browser": "absent",
@@ -332,6 +334,33 @@ def test_a_wrong_marker_is_refused(run, app, asgi_get, since):
 
     status, problem = run(body)
     assert (status, problem["code"]) == (422, "validation_error")
+
+
+@pytest.mark.parametrize(
+    ("total", "free", "shown"),
+    [
+        (10**12, 500_000_000, None),
+        (10**12, 499_999_999, 499_999_999),
+        (10**12, 0, 0),
+        # A file system that doesn't say, such as some network ones.
+        (0, 0, None),
+    ],
+)
+def test_little_room_on_the_disk_is_told(
+    run, app, asgi_get, monkeypatch, tmp_path, total, free, shown
+):
+    def disk_usage(path):
+        assert path == tmp_path
+        return SimpleNamespace(total=total, used=total - free, free=free)
+
+    monkeypatch.setattr("feedora.core.disk.shutil.disk_usage", disk_usage)
+
+    async def body(db, headers):
+        status = await get(app, asgi_get, headers)
+        database = await asgi_get(app, "/api/database", headers)
+        return status["low_disk_free"], json.loads(database.body)["free"]
+
+    assert run(body) == (shown, free if total else None)
 
 
 def test_the_status_needs_a_session(run, app, asgi_get):

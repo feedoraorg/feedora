@@ -1,4 +1,5 @@
 import asyncio
+import errno
 import logging
 import threading
 
@@ -197,6 +198,19 @@ def test_an_error_explained_by_feedora_keeps_its_message():
         assert job.last_error is not None
         assert job.last_error.error == "ExplainedError"
         assert job.last_error.detail == "the model has no such output"
+
+    run(test)
+
+
+def test_a_pass_stopped_by_a_full_disk_says_so():
+    async def test(runner):
+        fake = FakePass(OSError(errno.ENOSPC, "No space left on device"), Pass())
+        job = runner.add("fake", fake, retry_after_error=60)
+        runner.start()
+        await fake.next_call()
+        await settle()
+        assert job.last_error is not None
+        assert job.last_error.detail == "The disk is full."
 
     run(test)
 

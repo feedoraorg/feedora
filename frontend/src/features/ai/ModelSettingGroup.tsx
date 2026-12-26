@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useLocale } from "react-aria-components";
 import { apiUrl } from "../../app/boot";
-import { ApiError, api, failedChange, failure } from "../../lib/api";
+import { ApiError, api, failure } from "../../lib/api";
 import type {
 	Model,
 	ModelSetting,
@@ -76,7 +76,7 @@ export function useModelSettings(onSaved: () => void) {
 			if (context?.previous) {
 				queryClient.setQueryData(MODELS_KEY, context.previous);
 			}
-			toastFailure(error, failedChange(error, t("settings.saveFailed")));
+			toastFailure(error, t("settings.saveFailed"));
 			if (queryClient.isMutating({ mutationKey: MODELS_KEY }) === 1) {
 				return queryClient.invalidateQueries({ queryKey: MODELS_KEY });
 			}

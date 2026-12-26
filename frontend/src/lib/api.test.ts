@@ -214,7 +214,7 @@ test("a missing path parameter is an error, not a request", async () => {
 	expect(fetch).not.toHaveBeenCalled();
 });
 
-test("a change the demo refused says so, any other failure keeps its message", () => {
+test("a change says when the demo refused it or the disk is full, any other failure keeps its message", () => {
 	const refused = new ApiError(
 		403,
 		"demo_read_only",
@@ -223,6 +223,9 @@ test("a change the demo refused says so, any other failure keeps its message", (
 	expect(failedChange(refused, "Couldn't save the setting.")).toBe(
 		"Not available in the demo.",
 	);
+	expect(
+		failedChange(new ApiError(507, "disk_full", "The disk is full."), "x"),
+	).toBe("The disk is full.");
 	expect(
 		failedChange(
 			new ApiError(500, "unknown", "x"),

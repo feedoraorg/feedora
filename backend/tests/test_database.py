@@ -134,6 +134,7 @@ def test_compact_gives_back_the_free_pages(run, asgi_get, app, tmp_path):
     after = json.loads(reply.body)
     assert before["unused"] > 900_000
     assert after["unused"] == 0
+    assert after["free"] > 0
     assert after["size"] < before["size"] - 900_000
     # The file itself shrank, the WAL folded in.
     assert (tmp_path / FILE_NAME).stat().st_size == after["size"]

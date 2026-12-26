@@ -41,10 +41,13 @@ export class ApiError extends Error {
 	}
 }
 
-/** The toast for a change that failed: the demo's "Not available in the
-    demo" when the demo refused it, else `fallback`. */
+// Refusals that say more than which change failed.
+const SAID = new Set(["demo_read_only", "disk_full"]);
+
+/** The toast for a change that failed: its reason when the demo refused it or
+    the disk is full, else `fallback`. */
 export function failedChange(error: unknown, fallback: string): string {
-	return error instanceof ApiError && error.code === "demo_read_only"
+	return error instanceof ApiError && SAID.has(error.code)
 		? error.message
 		: fallback;
 }

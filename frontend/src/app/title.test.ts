@@ -49,6 +49,7 @@ const status: Status = {
 	secret_changed_at: null,
 	topic_suggestions: null,
 	embedding_model_changed: false,
+	low_disk_free: null,
 	browser: "absent",
 	writing_digest: null,
 };

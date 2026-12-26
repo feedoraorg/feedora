@@ -11,6 +11,8 @@ from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
 from starlette.exceptions import HTTPException
 
+from feedora.core.disk import is_disk_full
+
 MEDIA_TYPE = "application/problem+json"
 
 
@@ -46,8 +48,11 @@ class Problem(Exception):
         return {"code": self.code, "detail": self.detail, **said}
 
 
-def internal_error() -> Problem:
-    """What went wrong is in the log."""
+def internal_error(error: BaseException) -> Problem:
+    """The answer to an unexpected error, which is in the log. Only a full disk
+    is named: the user can do something about it."""
+    if is_disk_full(error):
+        return Problem(507, "disk_full", "The disk is full.")
     return Problem(500, "internal_error", "The server failed to handle this request.")
 
 
@@ -120,7 +125,7 @@ def _handle(exc: Exception, error_headers: Mapping[str, str]) -> Response:
         said = detail
     else:
         # Starlette still raises it after this answer, so it is logged.
-        problem, headers = internal_error(), error_headers
+        problem, headers = internal_error(exc), error_headers
         status, code, detail = problem.status, problem.code, problem.detail
     body = ProblemDetails(
         title=_title(status),

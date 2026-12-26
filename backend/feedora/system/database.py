@@ -16,6 +16,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from feedora.core.db import FILE_NAME
+from feedora.core.disk import free_bytes
 from feedora.core.settings import app_time_zone
 
 log = logging.getLogger(__name__)
@@ -32,11 +33,13 @@ class DatabaseSize(BaseModel):
     size: int
     # The bytes of free pages in it, which Compact database gives back.
     unused: int
+    # What is free on its disk; null when the file system doesn't say.
+    free: int | None
 
 
 @router.get("")
 async def database_size(request: Request) -> DatabaseSize:
-    return _size(request.app.state.db.reader)
+    return _size(request.app.state.db.reader, request.app.state.config.data_dir)
 
 
 @router.post("/compact")
@@ -50,12 +53,13 @@ async def compact(request: Request) -> DatabaseSize:
     for the whole busy timeout."""
     db = request.app.state.db
     writer = db.writer
+    data_dir = request.app.state.config.data_dir
     async with request.app.state.database_lock, db.reads.paused():
-        before = _size(writer)
+        before = _size(writer, data_dir)
         writer.execute("VACUUM")
         # VACUUM writes the new database to the WAL: folding it in shrinks the file.
         [busy, _, _] = writer.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
-        after = _size(writer)
+        after = _size(writer, data_dir)
     if busy:
         log.warning("Compacted database not checkpointed: a reader is still open")
     log.info(
@@ -104,11 +108,13 @@ def _clear_tmp(data_dir: Path) -> None:
             )
 
 
-def _size(db: sqlite3.Connection) -> DatabaseSize:
+def _size(db: sqlite3.Connection, data_dir: Path) -> DatabaseSize:
     [page_size] = db.execute("PRAGMA page_size").fetchone()
     [pages] = db.execute("PRAGMA page_count").fetchone()
     [free] = db.execute("PRAGMA freelist_count").fetchone()
-    return DatabaseSize(size=pages * page_size, unused=free * page_size)
+    return DatabaseSize(
+        size=pages * page_size, unused=free * page_size, free=free_bytes(data_dir)
+    )
 
 
 def _copy(data_dir: Path) -> BinaryIO:

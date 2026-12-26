@@ -397,9 +397,9 @@ async def _run(
             503, "feed_discovery_interrupted", "The analysis was interrupted."
         )
         raise
-    except Exception:
+    except Exception as unexpected:
         log.exception("Feed discovery failed")
-        error = internal_error()
+        error = internal_error(unexpected)
     else:
         status = "confirm" if isinstance(found, Confirm) else "ready"
         result = found.model_dump_json()
