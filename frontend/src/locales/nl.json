@@ -1236,7 +1236,7 @@
 	"models.autoSummariesPerDay": "Automatische samenvattingen per dag",
 	"models.autoSummariesHelp": "Het maximale aantal artikelen dat in 24 uur op de achtergrond wordt samengevat, over alle bronnen. Een eerste ronde, of een na AI-uitvoer verwijderen, verspreidt zich over dagen. Elke samenvatting is een betaalde aanroep. Zet ze aan voor een bron in de details ervan:",
 	"models.autoTopics": "Automatisch nieuwe onderwerpen voorstellen",
-	"models.autoTopicsHelp": "Vraagt na het ophalen hooguit eens per week Tekstgeneratie om ideeën voor onderwerpen, en alleen als 30 nieuwe verhalen geen onderwerp hebben. Stuurt alleen koppen. Nieuwe suggesties verhogen alleen het getal naast Onderwerpen voorstellen. Elke suggestie is een betaalde aanroep.",
+	"models.autoTopicsHelp": "Vraagt na het ophalen hooguit eens per week Tekstgeneratie om ideeën voor onderwerpen, en alleen als 30 nieuwe verhalen geen onderwerp hebben. Stuurt alleen koppen, bronnamen, je onderwerpen en eerdere suggesties. Nieuwe suggesties verhogen alleen het getal naast Onderwerpen voorstellen. Elke suggestie is een betaalde aanroep.",
 	"models.perDay": "{count} per dag",
 	"models.noLimit": "Geen daglimiet",
 	"models.maxInputTokens": "Max. invoertokens",

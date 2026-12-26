@@ -1236,7 +1236,7 @@
 	"models.autoSummariesPerDay": "Automatiska sammanfattningar per dag",
 	"models.autoSummariesHelp": "Högst så många artiklar sammanfattas i bakgrunden under 24 timmar, för alla källor tillsammans. En första körning, eller en efter Radera AI-resultat, sprids ut över flera dagar. Var och en är ett betalt anrop. Slå på dem för en källa i dess detaljer:",
 	"models.autoTopics": "Föreslå nya ämnen automatiskt",
-	"models.autoTopicsHelp": "Efter en hämtning ber den Textgenerering om ämnesidéer högst en gång i veckan, och bara när 30 nya nyheter saknar ämne. Den skickar bara rubriker. Nya förslag höjer bara siffran bredvid Föreslå ämnen. Vart och ett är ett betalt anrop.",
+	"models.autoTopicsHelp": "Efter en hämtning ber den Textgenerering om ämnesidéer högst en gång i veckan, och bara när 30 nya nyheter saknar ämne. Den skickar bara rubriker, källnamn, dina ämnen och tidigare förslag. Nya förslag höjer bara siffran bredvid Föreslå ämnen. Vart och ett är ett betalt anrop.",
 	"models.perDay": "{count} om dagen",
 	"models.noLimit": "Ingen daglig gräns",
 	"models.maxInputTokens": "Max antal indatatoken",

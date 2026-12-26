@@ -19,6 +19,7 @@ from feedora.ai.tasks.base import (
     neutralized,
     one_line,
     room_left,
+    source_name,
     whole_prompt,
 )
 
@@ -205,7 +206,7 @@ def _story_block(other: StoryArticle, text: str) -> str:
     """The article in its block, its title and sources on a line each: a line
     break in them can't fake another heading."""
     title = neutralized(one_line(other.title))
-    sources = ", ".join(neutralized(one_line(source)) for source in other.sources)
+    sources = ", ".join(neutralized(source_name(source)) for source in other.sources)
     source_line = (
         f"{prompts.part('chat', 'from', sources=sources)}\n" if sources else ""
     )

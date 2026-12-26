@@ -20,6 +20,7 @@ from feedora.ai.tasks.base import (
     neutralized,
     one_line,
     room_left,
+    source_name,
     unlinked,
     whole_prompt,
 )
@@ -379,7 +380,11 @@ def _scope(scope: str, name: str) -> str:
     named."""
     if scope in ("stream", "today", "picked"):
         return prompts.part("digest", scope)
-    return prompts.part("digest", scope, name=data_line(name))
+    return prompts.part(
+        "digest",
+        scope,
+        name=data_line(source_name(name) if scope == "source" else name),
+    )
 
 
 DIGEST_OPENING = _DigestOpening()
@@ -390,7 +395,7 @@ DIGEST_THEMES = _DigestThemes()
 
 def _story_line(story: DigestStory) -> str:
     """The story's title, its sources and date on one line, as data."""
-    about = [data_line(source) for source in story.sources]
+    about = [data_line(source_name(source)) for source in story.sources]
     about.append(story.date)
     return " · ".join([data_line(story.title), *about])
 
@@ -400,7 +405,7 @@ def _numbered_block(entry: Numbered, text: str) -> str:
     each on a line, then its text, if any."""
     number = prompts.part("digest", "number", number=str(entry.number))
     title = one_line(entry.story.title)
-    about = " · ".join([*map(one_line, entry.story.sources), entry.story.date])
+    about = " · ".join([*map(source_name, entry.story.sources), entry.story.date])
     # As one piece of data: a tag can't start on one line and end on the next.
     head = unlinked(neutralized(f"# {title}\n{about}"))
     body = f"\n{text}\n" if text else ""

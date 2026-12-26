@@ -1236,7 +1236,7 @@
 	"models.autoSummariesPerDay": "Resumos automáticos por dia",
 	"models.autoSummariesHelp": "O máximo de artigos resumidos em segundo plano em 24 horas, somando todas as fontes. A primeira execução, ou uma depois de Excluir resultados de IA, se espalha por vários dias. Cada um é uma chamada paga. Ative-os para uma fonte nos detalhes dela:",
 	"models.autoTopics": "Sugerir novos tópicos automaticamente",
-	"models.autoTopicsHelp": "Depois de uma busca, pede ideias de tópicos à Geração de texto no máximo uma vez por semana, e só quando 30 notícias novas estiverem sem tópico. Só envia manchetes. As novas sugestões só aumentam o número ao lado de Sugerir tópicos. Cada uma é uma chamada paga.",
+	"models.autoTopicsHelp": "Depois de uma busca, pede ideias de tópicos à Geração de texto no máximo uma vez por semana, e só quando 30 notícias novas estiverem sem tópico. Só envia manchetes, nomes de fontes, seus tópicos e sugestões anteriores. As novas sugestões só aumentam o número ao lado de Sugerir tópicos. Cada uma é uma chamada paga.",
 	"models.perDay": "{count} por dia",
 	"models.noLimit": "Sem limite diário",
 	"models.maxInputTokens": "Máximo de tokens de entrada",

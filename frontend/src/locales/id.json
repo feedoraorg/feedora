@@ -1190,7 +1190,7 @@
 	"models.autoSummariesPerDay": "Ringkasan otomatis per hari",
 	"models.autoSummariesHelp": "Jumlah maksimum artikel yang diringkas di latar belakang dalam 24 jam, untuk semua sumber. Proses pertama, atau setelah Hapus hasil AI, tersebar selama beberapa hari. Masing-masing adalah panggilan berbayar. Nyalakan untuk sebuah sumber di detailnya:",
 	"models.autoTopics": "Sarankan topik baru secara otomatis",
-	"models.autoTopicsHelp": "Setelah pengambilan, meminta ide topik ke Pembuatan teks paling sering seminggu sekali, dan hanya jika 30 berita baru tidak punya topik. Hanya judul yang dikirim. Saran baru hanya menaikkan angka di samping Sarankan topik. Masing-masing adalah panggilan berbayar.",
+	"models.autoTopicsHelp": "Setelah pengambilan, meminta ide topik ke Pembuatan teks paling sering seminggu sekali, dan hanya jika 30 berita baru tidak punya topik. Hanya judul, nama sumber, topik Anda, dan saran sebelumnya yang dikirim. Saran baru hanya menaikkan angka di samping Sarankan topik. Masing-masing adalah panggilan berbayar.",
 	"models.perDay": "{count} per hari",
 	"models.noLimit": "Tanpa batas harian",
 	"models.maxInputTokens": "Token input maks.",

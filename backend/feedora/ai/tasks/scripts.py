@@ -17,6 +17,7 @@ from feedora.ai.tasks.base import (
     neutralized,
     one_line,
     room_left,
+    source_name,
     unlinked,
     whole_prompt,
 )
@@ -283,7 +284,7 @@ def _spoken_block(section: SpokenSection) -> str:
     number = prompts.part("digest", "number", number=str(section.number))
     head = f"# {one_line(section.heading)}"
     if section.site:
-        head += "\n" + prompts.part("audio", "source", name=one_line(section.site))
+        head += "\n" + prompts.part("audio", "source", name=source_name(section.site))
     head = unlinked(neutralized(head))
     text = unlinked(neutralized(section.text))
     return f"\n<story>\n{number}\n{head}\n\n{text}\n</story>\n"

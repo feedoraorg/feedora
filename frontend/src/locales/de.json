@@ -1236,7 +1236,7 @@
 	"models.autoSummariesPerDay": "Automatische Zusammenfassungen pro Tag",
 	"models.autoSummariesHelp": "Die meisten Artikel, die in 24 Stunden im Hintergrund zusammengefasst werden, über alle Quellen. Ein erster Lauf, oder einer nach „KI-Ergebnisse löschen“, verteilt sich über mehrere Tage. Jede ist ein kostenpflichtiger Aufruf. Schalte sie für eine Quelle in ihren Details ein:",
 	"models.autoTopics": "Neue Themen automatisch vorschlagen",
-	"models.autoTopicsHelp": "Fragt nach einem Abruf höchstens einmal pro Woche die Textgenerierung nach Themenideen, und nur, wenn 30 neue Meldungen kein Thema haben. Es werden nur Schlagzeilen gesendet. Neue Vorschläge erhöhen nur die Zahl neben „Themen vorschlagen“. Jeder ist ein kostenpflichtiger Aufruf.",
+	"models.autoTopicsHelp": "Fragt nach einem Abruf höchstens einmal pro Woche die Textgenerierung nach Themenideen, und nur, wenn 30 neue Meldungen kein Thema haben. Es werden nur Schlagzeilen, Quellennamen, deine Themen und frühere Vorschläge gesendet. Neue Vorschläge erhöhen nur die Zahl neben „Themen vorschlagen“. Jeder ist ein kostenpflichtiger Aufruf.",
 	"models.perDay": "{count} pro Tag",
 	"models.noLimit": "Kein Tageslimit",
 	"models.maxInputTokens": "Max. Eingabe-Tokens",

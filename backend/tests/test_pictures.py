@@ -409,6 +409,21 @@ def test_a_hidden_article_gets_no_picture(tmp_path):
     assert world.asked == [] and world.pictures() == {}
 
 
+def test_an_emails_picture_is_never_fetched_in_the_background(tmp_path):
+    world = World(tmp_path)
+    world.turn_on()
+    email = Entry("g1", "mid:1@news.example.com", "Issue 1")
+    item_id = store_entry(world.db, world.source, email, NOW).item_id
+    text = Text("feed", "![Cover](https://a.example.com/you.jpg)")
+    with transaction(world.db):
+        write_text(world.db, item_id, "Issue 1", text, pending_only=True)
+
+    done = world.run()
+
+    assert world.asked == [] and world.pictures() == {}
+    assert done.backlog == 0
+
+
 def test_the_loop_takes_the_last_7_days_newest_first_a_few_of_a_host_at_once(
     tmp_path,
 ):

@@ -1236,7 +1236,7 @@
 	"models.autoSummariesPerDay": "Günlük otomatik özet sayısı",
 	"models.autoSummariesHelp": "24 saatte arka planda özetlenen en fazla makale sayısı, tüm kaynaklar için toplam. İlk çalışma ya da Yapay zekâ çıktılarını sil’den sonraki çalışma birkaç güne yayılır. Her biri ücretli bir çağrıdır. Bir kaynak için ayrıntılarından açın:",
 	"models.autoTopics": "Yeni konuları otomatik öner",
-	"models.autoTopicsHelp": "Bir getirmeden sonra, Metin üretiminden en fazla haftada bir ve yalnızca 30 yeni haberin konusu olmadığında konu fikirleri ister. Yalnızca başlıkları gönderir. Yeni öneriler yalnızca Konu öner’in yanındaki sayıyı artırır. Her biri ücretli bir çağrıdır.",
+	"models.autoTopicsHelp": "Bir getirmeden sonra, Metin üretiminden en fazla haftada bir ve yalnızca 30 yeni haberin konusu olmadığında konu fikirleri ister. Yalnızca başlıkları, kaynak adlarını, konularınızı ve önceki önerileri gönderir. Yeni öneriler yalnızca Konu öner’in yanındaki sayıyı artırır. Her biri ücretli bir çağrıdır.",
 	"models.perDay": "Günde {count}",
 	"models.noLimit": "Günlük sınır yok",
 	"models.maxInputTokens": "En fazla girdi token’ı",

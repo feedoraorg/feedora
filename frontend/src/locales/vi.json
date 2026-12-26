@@ -1190,7 +1190,7 @@
 	"models.autoSummariesPerDay": "Số tóm tắt tự động mỗi ngày",
 	"models.autoSummariesHelp": "Số bài viết tối đa được tóm tắt ở chế độ nền trong 24 giờ, tính chung cho mọi nguồn. Lần chạy đầu, hoặc sau Xóa kết quả AI, được trải ra nhiều ngày. Mỗi bản là một lệnh gọi trả phí. Bật cho một nguồn trong phần chi tiết của nguồn đó:",
 	"models.autoTopics": "Tự động gợi ý chủ đề mới",
-	"models.autoTopicsHelp": "Sau khi lấy bài, hỏi Tạo văn bản ý tưởng chủ đề tối đa mỗi tuần một lần, và chỉ khi có 30 tin mới chưa có chủ đề. Chỉ gửi tiêu đề. Gợi ý mới chỉ làm tăng con số cạnh Gợi ý chủ đề. Mỗi lần là một lệnh gọi trả phí.",
+	"models.autoTopicsHelp": "Sau khi lấy bài, hỏi Tạo văn bản ý tưởng chủ đề tối đa mỗi tuần một lần, và chỉ khi có 30 tin mới chưa có chủ đề. Chỉ gửi tiêu đề, tên nguồn, các chủ đề của bạn và các gợi ý trước đó. Gợi ý mới chỉ làm tăng con số cạnh Gợi ý chủ đề. Mỗi lần là một lệnh gọi trả phí.",
 	"models.perDay": "{count} mỗi ngày",
 	"models.noLimit": "Không giới hạn mỗi ngày",
 	"models.maxInputTokens": "Số token đầu vào tối đa",

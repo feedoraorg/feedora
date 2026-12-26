@@ -1236,7 +1236,7 @@
 	"models.autoSummariesPerDay": "Riassunti automatici al giorno",
 	"models.autoSummariesHelp": "Il massimo di articoli riassunti in background in 24 ore, su tutte le fonti. Una prima esecuzione, o una dopo Elimina i risultati dell’IA, si distribuisce su più giorni. Ognuno è una chiamata a pagamento. Attivali per una fonte nei suoi dettagli:",
 	"models.autoTopics": "Suggerisci nuovi argomenti in automatico",
-	"models.autoTopicsHelp": "Dopo uno scaricamento, chiede idee per argomenti a Generazione di testo al massimo una volta a settimana, e solo quando 30 nuove notizie non hanno un argomento. Invia solo i titoli. I nuovi suggerimenti aumentano solo il numero accanto a Suggerisci argomenti. Ognuno è una chiamata a pagamento.",
+	"models.autoTopicsHelp": "Dopo uno scaricamento, chiede idee per argomenti a Generazione di testo al massimo una volta a settimana, e solo quando 30 nuove notizie non hanno un argomento. Invia solo i titoli, i nomi delle fonti, i tuoi argomenti e i suggerimenti precedenti. I nuovi suggerimenti aumentano solo il numero accanto a Suggerisci argomenti. Ognuno è una chiamata a pagamento.",
 	"models.perDay": "{count} al giorno",
 	"models.noLimit": "Nessun limite giornaliero",
 	"models.maxInputTokens": "Token di input massimi",

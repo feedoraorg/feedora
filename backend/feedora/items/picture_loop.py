@@ -24,6 +24,7 @@ from feedora.core.problems import Problem
 from feedora.core.settings import article_pictures
 from feedora.core.threads import on_parsing_thread
 from feedora.items.pictures import shrink
+from feedora.items.urls import MAIL_SCHEME
 from feedora.sources.routes import ICON_POLICY
 
 router = APIRouter()
@@ -53,10 +54,12 @@ class PictureLoop:
         return self._state.db.writer
 
     # Visible articles of the last RECENT that keep their text and have a
-    # picture to get, through the `first_seen_at` index.
+    # picture to get, through the `first_seen_at` index. Not an email's, often
+    # made for one recipient: its sender would learn that the email was opened.
     _WAITING = (
         "first_seen_at >= :since AND picture_url IS NOT NULL"
         " AND hidden_at IS NULL AND text_removed_at IS NULL"
+        f" AND url_key NOT GLOB '{MAIL_SCHEME}*'"
         " AND NOT EXISTS (SELECT 1 FROM item_pictures p WHERE p.item_id = items.id)"
     )
 

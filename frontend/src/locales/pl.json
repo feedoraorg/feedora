@@ -1328,7 +1328,7 @@
 	"models.autoSummariesPerDay": "Automatyczne podsumowania dziennie",
 	"models.autoSummariesHelp": "Najwięcej artykułów podsumowanych w tle w ciągu 24 godzin, łącznie ze wszystkich źródeł. Pierwsze uruchomienie lub uruchomienie po Usuń wyniki AI rozkłada się na kilka dni. Każde to płatne wywołanie. Włącz je dla źródła w jego szczegółach:",
 	"models.autoTopics": "Proponuj nowe tematy automatycznie",
-	"models.autoTopicsHelp": "Po pobraniu prosi generowanie tekstu o pomysły na tematy najwyżej raz w tygodniu i tylko wtedy, gdy 30 nowych wydarzeń nie ma tematu. Wysyła tylko nagłówki. Nowe propozycje jedynie zwiększają licznik obok Zaproponuj tematy. Każda to płatne wywołanie.",
+	"models.autoTopicsHelp": "Po pobraniu prosi generowanie tekstu o pomysły na tematy najwyżej raz w tygodniu i tylko wtedy, gdy 30 nowych wydarzeń nie ma tematu. Wysyła tylko nagłówki, nazwy źródeł, Twoje tematy i wcześniejsze propozycje. Nowe propozycje jedynie zwiększają licznik obok Zaproponuj tematy. Każda to płatne wywołanie.",
 	"models.perDay": "{count} dziennie",
 	"models.noLimit": "Bez dziennego limitu",
 	"models.maxInputTokens": "Maks. tokenów wejściowych",

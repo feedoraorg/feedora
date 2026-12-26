@@ -241,6 +241,13 @@ def test_source_names_are_cut_at_their_slogan_and_clipped():
     ]
 
 
+def test_an_inbox_goes_without_its_mailboxs_address():
+    text = prompt([Headline(1, "Issue 3", "reader@example.com inbox")]).text
+    assert "Sources: Inbox\n" in text
+    assert "1. [Inbox] Issue 3" in text
+    assert "reader@example.com" not in text
+
+
 def test_the_prompt_lists_topics_taken_names_language_and_instructions():
     topics = [
         TopicText("Climat", "Le réchauffement.", "CO2, GIEC"),

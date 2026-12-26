@@ -1191,7 +1191,7 @@
 	"models.autoSummariesPerDay": "每日自动摘要数",
 	"models.autoSummariesHelp": "24 小时内在后台生成摘要的文章数上限，所有来源合计。第一次运行或“删除 AI 输出”之后的运行会分摊到几天内。每次都是一次付费调用。在来源的详情中为其开启：",
 	"models.autoTopics": "自动建议新主题",
-	"models.autoTopicsHelp": "获取之后，最多每周向“文本生成”请求一次主题建议，并且只在有 30 则新报道没有主题时才请求。它只发送标题。新建议只会增加“建议主题”旁的数字。每次都是一次付费调用。",
+	"models.autoTopicsHelp": "获取之后，最多每周向“文本生成”请求一次主题建议，并且只在有 30 则新报道没有主题时才请求。它只发送标题、来源名称、你的主题和以前的建议。新建议只会增加“建议主题”旁的数字。每次都是一次付费调用。",
 	"models.perDay": "每天 {count} 篇",
 	"models.noLimit": "无每日上限",
 	"models.maxInputTokens": "最大输入 token 数",

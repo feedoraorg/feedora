@@ -1236,7 +1236,7 @@
 	"models.autoSummariesPerDay": "Automatic summaries a day",
 	"models.autoSummariesHelp": "The most articles summarized in the background in any 24 hours, across all sources. A first run, or one after Delete AI outputs, spreads over days. Each one is a paid call. Turn them on for a source in its details:",
 	"models.autoTopics": "Suggest new topics automatically",
-	"models.autoTopicsHelp": "After a fetch, asks Text generation for topic ideas once a week at most, and only once 30 new stories have no topic. It sends headlines only. New suggestions just raise the count beside Suggest topics. Each one is a paid call.",
+	"models.autoTopicsHelp": "After a fetch, asks Text generation for topic ideas once a week at most, and only once 30 new stories have no topic. It sends only headlines, source names, your topics and earlier suggestions. New suggestions just raise the count beside Suggest topics. Each one is a paid call.",
 	"models.perDay": "{count} a day",
 	"models.noLimit": "No daily limit",
 	"models.maxInputTokens": "Max input tokens",

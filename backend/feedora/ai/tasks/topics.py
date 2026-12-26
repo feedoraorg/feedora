@@ -15,6 +15,7 @@ from feedora.ai.tasks.base import (
     estimate_tokens,
     neutralized,
     one_line,
+    source_name,
 )
 from feedora.core.problems import Problem
 
@@ -189,7 +190,7 @@ def _source(headline: Headline) -> str | None:
     characters."""
     if headline.source is None:
         return None
-    name = one_line(headline.source)
+    name = source_name(headline.source)
     name = _SOURCE_TAIL.sub("", name) or name
     return neutralized(name[:SOURCE_LENGTH].rstrip())
 

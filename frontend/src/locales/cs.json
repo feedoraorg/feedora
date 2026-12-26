@@ -1284,7 +1284,7 @@
 	"models.autoSummariesPerDay": "Automatická shrnutí za den",
 	"models.autoSummariesHelp": "Nejvyšší počet článků shrnutých na pozadí za 24 hodin, ze všech zdrojů dohromady. První běh, nebo běh po Smazat výstupy AI, se rozloží do několika dní. Každé je placené volání. Zapněte je pro zdroj v jeho podrobnostech:",
 	"models.autoTopics": "Navrhovat nová témata automaticky",
-	"models.autoTopicsHelp": "Po načtení požádá Generování textu o nápady na témata nejvýše jednou týdně, a jen když 30 nových událostí nemá téma. Odesílá jen titulky. Nové návrhy jen zvýší počet vedle Navrhnout témata. Každý je placené volání.",
+	"models.autoTopicsHelp": "Po načtení požádá Generování textu o nápady na témata nejvýše jednou týdně, a jen když 30 nových událostí nemá téma. Odesílá jen titulky, názvy zdrojů, vaše témata a dřívější návrhy. Nové návrhy jen zvýší počet vedle Navrhnout témata. Každý je placené volání.",
 	"models.perDay": "{count} denně",
 	"models.noLimit": "Bez denního limitu",
 	"models.maxInputTokens": "Max. vstupních tokenů",

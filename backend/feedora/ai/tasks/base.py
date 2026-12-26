@@ -214,6 +214,17 @@ def one_line(text: str) -> str:
     return " ".join(text.split())
 
 
+_INBOX = re.compile(r"\S+@\S+ inbox")
+
+
+def source_name(title: str) -> str:
+    """A source's name, one line, as a prompt shows it. An inbox is named after
+    its mailbox's address until the reader renames it (sources/mail.py): the
+    provider has no use for the address."""
+    name = one_line(title)
+    return "Inbox" if _INBOX.fullmatch(name) else name
+
+
 def data_line(text: str) -> str:
     """Untrusted text as one line of a prompt's data."""
     return unlinked(neutralized(one_line(text)))
