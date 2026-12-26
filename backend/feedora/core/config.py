@@ -3,12 +3,14 @@
 Everything else is a setting stored in the database.
 """
 
+import functools
 import logging
+import zoneinfo
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlsplit
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from zoneinfo import ZoneInfo
 
 from feedora.core.http import DEFAULT_FALLBACK_USER_AGENT
 from feedora.embeddings.model import ModelError, check_folder
@@ -137,8 +139,15 @@ def _public_url(value: str) -> str | None:
             f"FEEDORA_PUBLIC_URL must be only a scheme and host, like "
             f"https://feedora.example.com, got {value!r}"
         )
-    # Normalized the way browsers send the Origin header.
-    origin = origin_of(value)
+    # Normalized the way browsers send the Origin header: a host with accents or
+    # of another script as its ASCII form, "xn--…".
+    try:
+        host = url.hostname.encode("idna").decode()
+    except UnicodeError as e:
+        raise ConfigError(
+            f"FEEDORA_PUBLIC_URL must name a valid host, got {value!r}"
+        ) from e
+    origin = origin_of(value.lower().replace(url.hostname, host, 1))
     assert origin is not None
     return origin
 
@@ -221,9 +230,15 @@ def _embedding_model(value: str) -> Path | None:
 def _tz(value: str) -> ZoneInfo | None:
     if not value:
         return None
-    try:
-        return ZoneInfo(value)
-    except (ZoneInfoNotFoundError, ValueError) as e:
+    if value not in time_zones():
         raise ConfigError(
             f"TZ must be an IANA time zone name like Europe/Paris, got {value!r}"
-        ) from e
+        )
+    return ZoneInfo(value)
+
+
+@functools.cache
+def time_zones() -> frozenset[str]:
+    """The names of the tz database. A system's files hold others too, such as
+    "localtime", which no browser knows: the pages would fail to load."""
+    return frozenset(zoneinfo.available_timezones() - {"localtime"})

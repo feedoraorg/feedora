@@ -7,11 +7,9 @@ default, so only changed values are stored. Every read takes the stored value,
 so a change applies at once, without a restart.
 """
 
-import functools
 import json
 import logging
 import sqlite3
-import zoneinfo
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal
 from zoneinfo import ZoneInfo
@@ -27,7 +25,7 @@ from pydantic import (
 
 from feedora.ai.tasks.base import Detail
 from feedora.auth.sessions import SignedIn
-from feedora.core.config import Config
+from feedora.core.config import Config, time_zones
 from feedora.core.db import db_time, transaction
 from feedora.core.stored import store, stored_json
 from feedora.ranking.resets import set_implicit_since
@@ -79,13 +77,8 @@ Region = Literal["auto"] | Annotated[str, StringConstraints(pattern=r"^[A-Z]{2}$
 HourCycle = Literal["auto", "h12", "h23"]
 
 
-@functools.cache
-def _time_zones() -> frozenset[str]:
-    return frozenset(zoneinfo.available_timezones())
-
-
 def _time_zone(value: str) -> str:
-    if value not in _time_zones():
+    if value not in time_zones():
         raise ValueError("not an IANA time zone name, such as Europe/Paris")
     return value
 

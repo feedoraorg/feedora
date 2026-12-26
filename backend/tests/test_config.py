@@ -52,6 +52,7 @@ def test_empty_values_use_defaults():
         ("http://feedora.example.com:80", "http://feedora.example.com"),
         ("https://feedora.example.com:8443", "https://feedora.example.com:8443"),
         ("http://[FD00::1]:8080", "http://[fd00::1]:8080"),
+        ("https://Actualités.example.com", "https://xn--actualits-i4a.example.com"),
     ],
 )
 def test_public_url_is_normalized_like_an_origin(url, origin):
@@ -75,6 +76,7 @@ def test_public_url_is_optional(env):
         "https://feedora.example.com/feedora",
         "https://feedora.example.com/?a=1",
         "https://user:pass@feedora.example.com",
+        "https://feedora..example.com",
     ],
 )
 def test_invalid_public_url(url):
@@ -82,7 +84,19 @@ def test_invalid_public_url(url):
         load_config({"FEEDORA_PUBLIC_URL": url})
 
 
-@pytest.mark.parametrize("tz", ["Europe", "Mars/Olympus", "/etc/localtime", "../UTC"])
+@pytest.mark.parametrize(
+    "tz",
+    [
+        "Europe",
+        "Mars/Olympus",
+        "/etc/localtime",
+        "../UTC",
+        # Files of a system's tz database that no browser knows.
+        "localtime",
+        "posixrules",
+        "right/UTC",
+    ],
+)
 def test_invalid_tz(tz):
     with pytest.raises(ConfigError, match="TZ must be an IANA time zone name"):
         load_config({**PUBLIC_URL, "TZ": tz})
