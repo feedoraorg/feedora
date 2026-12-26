@@ -674,6 +674,8 @@
 	"reset.help": "Löscht alles und beginnt neu wie beim ersten Start.",
 	"reset.confirmTitle": "Feedora zurücksetzen?",
 	"reset.text": "Alle Artikel, Quellen und Einstellungen werden gelöscht, zusammen mit dem Konto. Feedora beginnt dann neu: Erstelle das Konto erneut mit dem neuen Einrichtungscode aus dem Log des Servers. Das lässt sich nicht rückgängig machen.",
+	"reset.browser": "Der angemeldete Browser wird von allen Websites abgemeldet.",
+	"reset.browserLost": "Der angemeldete Browser ist nicht erreichbar und behält deshalb seine Anmeldungen: Starte ihn vor dem Zurücksetzen, oder lösche danach sein Volume.",
 	"reset.downloadFirst": "Um eine Kopie zu behalten, lade zuerst die Datenbank herunter.",
 	"reset.typeWord": "Gib „reset“ zur Bestätigung ein",
 	"account.usernameHelp": "Du meldest dich als {username} an.",

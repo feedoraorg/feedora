@@ -742,6 +742,8 @@
 	"reset.help": "Usuwa wszystko i zaczyna od nowa jak przy pierwszym uruchomieniu.",
 	"reset.confirmTitle": "Zresetować Feedorę?",
 	"reset.text": "Wszystkie artykuły, źródła i ustawienia zostaną usunięte razem z kontem. Potem Feedora zacznie od nowa: utwórz konto ponownie z nowym kodem konfiguracji z dziennika serwera. Tego nie można cofnąć.",
+	"reset.browser": "Zalogowana przeglądarka zostanie wylogowana ze wszystkich witryn.",
+	"reset.browserLost": "Zalogowana przeglądarka jest nieosiągalna, więc zachowa swoje logowania: uruchom ją przed resetem albo usuń potem jej wolumen.",
 	"reset.downloadFirst": "Aby zachować kopię, najpierw pobierz bazę danych.",
 	"reset.typeWord": "Wpisz „reset”, aby potwierdzić",
 	"account.usernameHelp": "Logujesz się jako {username}.",

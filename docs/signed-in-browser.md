@@ -46,6 +46,8 @@ Open Settings › Account & sign-ins › Signed-in browser and enter the site's 
 
 Your sign-ins stay in the browser's own volume, `browser-data`. Feedora never sees or stores a password or a cookie. When a site signs you out, its sources say "Signed out: sign in again".
 
+**Reset Feedora** signs the browser out of every site. If the browser isn't running then, delete its volume to remove its sign-ins.
+
 ## Add a page
 
 Add source offers **Analyze with the browser** for a page that refuses feed readers, builds its list by script, or asks to sign in. Feedora reads such a source through the browser at most once an hour.

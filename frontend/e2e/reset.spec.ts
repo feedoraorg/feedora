@@ -24,8 +24,11 @@ async function serveReset(page: Page) {
 	return sent;
 }
 
-async function openDialog(page: Page) {
-	await serveStatus(page);
+async function openDialog(
+	page: Page,
+	status: Parameters<typeof serveStatus>[1] = {},
+) {
+	await serveStatus(page, status);
 	const sent = await serveReset(page);
 	await page.goto("/settings#danger");
 	const zone = page.getByRole("region", { name: "Danger zone" });
@@ -91,6 +94,23 @@ test("Reset Feedora needs the word and the password, then opens setup", async ({
 			localStorage.getItem("elsewhere"),
 		]),
 	).toEqual([null, "kept"]);
+});
+
+test("the reset says what becomes of the browser's sign-ins", async ({
+	page,
+}) => {
+	const { dialog } = await openDialog(page, { browser: "ready" });
+	// Read out with the question.
+	await expect(dialog).toHaveAccessibleDescription(
+		/The signed-in browser is signed out of every site\.$/,
+	);
+	await settled(page);
+	await page.screenshot({ path: test.info().outputPath("ready.png") });
+
+	await openDialog(page, { browser: "unreachable" });
+	await expect(dialog).toContainText(
+		"The signed-in browser isn't reachable, so it keeps its sign-ins",
+	);
 });
 
 test("Cancel resets nothing", async ({ page }) => {

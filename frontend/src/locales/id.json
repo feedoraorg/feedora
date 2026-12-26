@@ -640,6 +640,8 @@
 	"reset.help": "Menghapus semuanya dan mulai dari awal seperti saat pertama dijalankan.",
 	"reset.confirmTitle": "Atur ulang Feedora?",
 	"reset.text": "Setiap artikel, sumber, dan pengaturan dihapus, beserta akunnya. Feedora lalu mulai dari awal: buat akun lagi dengan kode penyiapan baru di log server. Tindakan ini tidak bisa dibatalkan.",
+	"reset.browser": "Browser masuk dikeluarkan dari semua situs.",
+	"reset.browserLost": "Browser masuk tidak bisa dijangkau, jadi proses masuknya tetap tersimpan: jalankan sebelum mengatur ulang, atau hapus volumenya setelahnya.",
 	"reset.downloadFirst": "Untuk menyimpan salinan, unduh database terlebih dahulu.",
 	"reset.typeWord": "Ketik “reset” untuk mengonfirmasi",
 	"account.usernameHelp": "Anda masuk sebagai {username}.",

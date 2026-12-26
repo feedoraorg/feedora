@@ -640,6 +640,8 @@
 	"reset.help": "Xóa mọi thứ và bắt đầu lại như lần chạy đầu tiên.",
 	"reset.confirmTitle": "Đặt lại Feedora?",
 	"reset.text": "Mọi bài viết, nguồn và cài đặt đều bị xóa, cùng với tài khoản. Sau đó Feedora bắt đầu lại: tạo lại tài khoản bằng mã thiết lập mới trong nhật ký máy chủ. Không thể hoàn tác.",
+	"reset.browser": "Trình duyệt đã đăng nhập được đăng xuất khỏi mọi trang web.",
+	"reset.browserLost": "Không kết nối được với trình duyệt đã đăng nhập, nên nó vẫn giữ các lần đăng nhập: hãy khởi động nó trước khi đặt lại, hoặc xóa volume của nó sau đó.",
 	"reset.downloadFirst": "Để giữ một bản sao, hãy tải cơ sở dữ liệu xuống trước.",
 	"reset.typeWord": "Nhập “reset” để xác nhận",
 	"account.usernameHelp": "Bạn đăng nhập với tên {username}.",

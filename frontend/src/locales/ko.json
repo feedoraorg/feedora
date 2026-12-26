@@ -640,6 +640,8 @@
 	"reset.help": "모든 것을 삭제하고 처음 실행했을 때처럼 다시 시작합니다.",
 	"reset.confirmTitle": "Feedora를 초기화할까요?",
 	"reset.text": "모든 기사, 소스, 설정이 계정과 함께 삭제됩니다. 그러면 Feedora가 처음부터 시작됩니다: 서버 로그에 있는 새 설정 코드로 계정을 다시 만드세요. 이 작업은 되돌릴 수 없습니다.",
+	"reset.browser": "로그인 브라우저는 모든 사이트에서 로그아웃됩니다.",
+	"reset.browserLost": "로그인 브라우저에 연결할 수 없어 로그인이 그대로 남습니다: 초기화하기 전에 시작하거나, 나중에 해당 볼륨을 삭제하세요.",
 	"reset.downloadFirst": "사본을 남기려면 먼저 데이터베이스를 다운로드하세요.",
 	"reset.typeWord": "확인하려면 “reset”을 입력하세요",
 	"account.usernameHelp": "{username}(으)로 로그인합니다.",

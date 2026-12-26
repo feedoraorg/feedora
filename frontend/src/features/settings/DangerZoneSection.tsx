@@ -8,6 +8,7 @@ import { Button, DownloadButton } from "../../ui/Button";
 import { DialogActions, DialogQuestion } from "../../ui/Dialog";
 import { TextField } from "../../ui/TextField";
 import { showToast } from "../../ui/toasts";
+import { useStatus } from "../status/useStatus";
 import { CurrentPassword, FormError, messageOf } from "./AccountSection";
 import { ConfirmForm, DangerRow } from "./ConfirmForm";
 import styles from "./Settings.module.css";
@@ -202,6 +203,7 @@ function DownloadFirst() {
     Once reset, setup opens, reloaded so that nothing of the old data stays. */
 function ResetForm({ onCancel }: { onCancel: () => void }) {
 	const { locale } = useLocale();
+	const browser = useStatus().data?.browser ?? "absent";
 	const [password, setPassword] = useState("");
 	const [word, setWord] = useState("");
 	const reset = useMutation({
@@ -221,7 +223,11 @@ function ResetForm({ onCancel }: { onCancel: () => void }) {
 	};
 	return (
 		<form className={styles.form} onSubmit={submit}>
-			<DialogQuestion>{t("reset.text")}</DialogQuestion>
+			<DialogQuestion>
+				{t("reset.text")}
+				{browser !== "absent" &&
+					` ${t(browser === "unreachable" ? "reset.browserLost" : "reset.browser")}`}
+			</DialogQuestion>
 			<DownloadFirst />
 			<CurrentPassword
 				value={password}

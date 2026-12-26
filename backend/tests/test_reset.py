@@ -4,11 +4,16 @@ import logging
 import sqlite3
 from datetime import UTC, datetime
 
+import httpx2
 import numpy as np
 import pytest
 from articles import add_item, add_source
+from test_browser import FakeDriver
+from test_sign_in import add_browser_source, public
 
 from feedora.auth.sessions import COOKIE_NAME
+from feedora.browser.sign_in import SignIns
+from feedora.browser.webdriver import Availability, Browser
 from feedora.core.db import BACKUPS_DIR_NAME, FILE_NAME, MIGRATIONS_DIR, transaction
 from feedora.core.jobs import JobError
 from feedora.core.problems import Problem
@@ -167,6 +172,107 @@ def test_setup_works_again_after_a_reset(started, asgi_get, caplog):
         return reply.status, count(db, "users")
 
     assert started(body) == (204, 1)
+
+
+def with_browser(app, answer, body):
+    """`body` once a browser is ready, whose chromedriver is `answer`."""
+
+    async def ready(app, db, headers):
+        browser = Browser("http://browser:4444", transport=httpx2.MockTransport(answer))
+        browser.availability = Availability.READY
+        app.state.browser = browser
+        app.state.sign_ins = SignIns(browser, db, check=public)
+        try:
+            return await body(app, db, headers)
+        finally:
+            await browser.aclose()
+
+    return ready
+
+
+def test_a_reset_signs_the_browser_out_even_with_a_sign_in_open(started, asgi_get, app):
+    driver = FakeDriver()
+
+    async def body(app, db, headers):
+        add_browser_source(db, "https://www.reddit.com/r/selfhosted")
+        await app.state.sign_ins.start("https://x.com/")
+        reply = await send(app, asgi_get, headers, "/api/reset", {"password": PASSWORD})
+        return reply.status, count(db, "sources"), app.state.sign_ins.open
+
+    assert started(with_browser(app, driver.handler, body)) == (204, 0, None)
+    commands = [
+        (b["cmd"], b["params"].get("origin"))
+        for _, p, b in driver.requests
+        if p.endswith("/goog/cdp/execute") and b is not None
+    ]
+    assert ("Storage.clearCookies", None) in commands
+    assert ("Storage.clearDataForOrigin", "https://www.reddit.com") in commands
+    assert driver.sessions == set()
+
+
+@pytest.mark.parametrize("fault", ["absent", "down", "opens_slowly", "sign_in_hangs"])
+def test_a_browser_that_fails_doesnt_hold_the_reset(
+    started, asgi_get, app, monkeypatch, caplog, fault
+):
+    driver = FakeDriver()
+
+    async def answer(request):
+        if fault == "opens_slowly" and request.url.path == "/session":
+            await asyncio.Event().wait()
+        return driver.handler(request)
+
+    async def body(app, db, headers):
+        add_browser_source(db, "https://www.reddit.com/r/selfhosted")
+        if fault == "sign_in_hangs":
+            await app.state.sign_ins.start("https://x.com/")
+            monkeypatch.setattr(app.state.sign_ins, "_stop", lambda _: None)
+        if fault == "absent":
+            app.state.browser.availability = Availability.ABSENT
+        driver.down = fault in ("absent", "down")
+        monkeypatch.setattr(reset, "BROWSER_SECONDS", 0.05)
+        async with asyncio.timeout(5):
+            reply = await send(
+                app, asgi_get, headers, "/api/reset", {"password": PASSWORD}
+            )
+        return reply.status, count(db, "users")
+
+    assert started(with_browser(app, answer, body)) == (204, 0)
+    assert "its sign-ins stay until its volume is deleted" in caplog.text
+
+
+def test_without_a_browser_the_reset_says_nothing_of_it(started, asgi_get, app, caplog):
+    async def body(app, db, headers):
+        reply = await send(app, asgi_get, headers, "/api/reset", {"password": PASSWORD})
+        return reply.status
+
+    assert started(body) == 204
+    assert "browser" not in caplog.text
+
+
+def test_a_session_the_browser_didnt_end_is_ended_after_the_reset(
+    started, asgi_get, app
+):
+    driver = FakeDriver()
+
+    async def answer(request):
+        if request.method == "DELETE" and not reset_done:
+            return httpx2.Response(500, json={"value": {"error": "timeout"}})
+        return driver.handler(request)
+
+    reset_done = False
+
+    async def body(app, db, headers):
+        nonlocal reset_done
+        await send(app, asgi_get, headers, "/api/reset", {"password": PASSWORD})
+        reset_done = True
+        left = set(driver.sessions)
+        # As the first check that follows, or the next session.
+        async with app.state.browser.session(db):
+            pass
+        return left
+
+    assert len(started(with_browser(app, answer, body))) == 1
+    assert driver.sessions == set()
 
 
 def test_a_wrong_password_deletes_nothing(started, asgi_get, app):

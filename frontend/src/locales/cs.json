@@ -710,6 +710,8 @@
 	"reset.help": "Smaže vše a začne znovu jako při prvním spuštění.",
 	"reset.confirmTitle": "Obnovit Feedoru do výchozího stavu?",
 	"reset.text": "Smažou se všechny články, zdroje a nastavení i s účtem. Feedora pak začne znovu: vytvořte účet znovu s novým instalačním kódem z logu serveru. Tuto akci nelze vrátit.",
+	"reset.browser": "Přihlášený prohlížeč se odhlásí ze všech webů.",
+	"reset.browserLost": "Přihlášený prohlížeč není dostupný, takže si svá přihlášení ponechá: spusťte ho před resetováním, nebo potom smažte jeho svazek.",
 	"reset.downloadFirst": "Chcete-li si ponechat kopii, nejprve stáhněte databázi.",
 	"reset.typeWord": "Pro potvrzení napište „reset“",
 	"account.usernameHelp": "Přihlašujete se jako {username}.",

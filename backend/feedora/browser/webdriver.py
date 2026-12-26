@@ -12,7 +12,7 @@ import json
 import logging
 import re
 import sqlite3
-from collections.abc import AsyncGenerator, Callable
+from collections.abc import AsyncGenerator, Callable, Generator
 from enum import StrEnum
 from typing import Any
 
@@ -387,6 +387,18 @@ def _text(value: Any) -> str:
 def _remember_session(writer: sqlite3.Connection, session_id: str) -> None:
     with transaction(writer):
         store(writer, SESSION_KEY, session_id)
+
+
+@contextlib.contextmanager
+def keep_open_session(writer: sqlite3.Connection) -> Generator[None]:
+    """Around emptying the database: keeps the id of a session the browser
+    didn't end, which would hold the profile, so that the next check ends it."""
+    left_behind = stored_json(writer, SESSION_KEY)
+    try:
+        yield
+    finally:
+        if left_behind is not None:
+            _remember_session(writer, json.loads(left_behind))
 
 
 def _forget_session(writer: sqlite3.Connection) -> None:

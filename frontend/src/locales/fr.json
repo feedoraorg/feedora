@@ -674,6 +674,8 @@
 	"reset.help": "Supprime tout et repart comme au premier lancement.",
 	"reset.confirmTitle": "Réinitialiser Feedora ?",
 	"reset.text": "Tous les articles, sources et réglages sont supprimés, avec le compte. Feedora repart alors de zéro : recréez le compte avec le nouveau code de configuration du journal du serveur. Action irréversible.",
+	"reset.browser": "Le navigateur connecté est déconnecté de tous les sites.",
+	"reset.browserLost": "Le navigateur connecté n’est pas joignable et garde donc ses connexions : démarrez-le avant de réinitialiser, ou supprimez son volume ensuite.",
 	"reset.downloadFirst": "Pour en garder une copie, téléchargez d’abord la base de données.",
 	"reset.typeWord": "Saisissez « reset » pour confirmer",
 	"account.usernameHelp": "Vous vous connectez en tant que {username}.",

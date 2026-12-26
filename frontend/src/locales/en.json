@@ -674,6 +674,8 @@
 	"reset.help": "Deletes everything and starts over as on the first launch.",
 	"reset.confirmTitle": "Reset Feedora?",
 	"reset.text": "Every article, source and setting is deleted, with the account. Feedora then starts over: create the account again with the new setup code in the server's log. This can't be undone.",
+	"reset.browser": "The signed-in browser is signed out of every site.",
+	"reset.browserLost": "The signed-in browser isn't reachable, so it keeps its sign-ins: start it before you reset, or delete its volume afterwards.",
 	"reset.downloadFirst": "To keep a copy, download the database first.",
 	"reset.typeWord": "Type “reset” to confirm",
 	"account.usernameHelp": "You sign in as {username}.",

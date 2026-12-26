@@ -674,6 +674,8 @@
 	"reset.help": "Elimina todo y empieza de nuevo como en el primer inicio.",
 	"reset.confirmTitle": "¿Restablecer Feedora?",
 	"reset.text": "Se eliminan todos los artículos, fuentes y ajustes, junto con la cuenta. Feedora empieza de nuevo: vuelve a crear la cuenta con el nuevo código de configuración del registro del servidor. No se puede deshacer.",
+	"reset.browser": "El navegador con sesión cierra la sesión en todos los sitios.",
+	"reset.browserLost": "No se puede acceder al navegador con sesión, así que conserva sus sesiones: inícialo antes de restablecer o elimina su volumen después.",
 	"reset.downloadFirst": "Para conservar una copia, descarga antes la base de datos.",
 	"reset.typeWord": "Escribe “reset” para confirmar",
 	"account.usernameHelp": "Inicias sesión como {username}.",

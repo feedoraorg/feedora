@@ -674,6 +674,8 @@
 	"reset.help": "Raderar allt och börjar om som vid första starten.",
 	"reset.confirmTitle": "Återställa Feedora?",
 	"reset.text": "Alla artiklar, källor och inställningar raderas, tillsammans med kontot. Sedan börjar Feedora om: skapa kontot igen med den nya konfigurationskoden i serverns logg. Det går inte att ångra.",
+	"reset.browser": "Den inloggade webbläsaren loggas ut från alla webbplatser.",
+	"reset.browserLost": "Den inloggade webbläsaren går inte att nå och behåller därför sina inloggningar: starta den före återställningen eller radera dess volym efteråt.",
 	"reset.downloadFirst": "Ladda ner databasen först om du vill behålla en kopia.",
 	"reset.typeWord": "Skriv ”reset” för att bekräfta",
 	"account.usernameHelp": "Du loggar in som {username}.",

@@ -674,6 +674,8 @@
 	"reset.help": "Her şeyi siler ve ilk açılıştaki gibi baştan başlar.",
 	"reset.confirmTitle": "Feedora sıfırlansın mı?",
 	"reset.text": "Tüm makaleler, kaynaklar ve ayarlar hesapla birlikte silinir. Ardından Feedora baştan başlar: sunucu günlüğündeki yeni kurulum koduyla hesabı yeniden oluşturun. Bu geri alınamaz.",
+	"reset.browser": "Oturum açık tarayıcının tüm sitelerdeki oturumları kapatılır.",
+	"reset.browserLost": "Oturum açık tarayıcıya ulaşılamıyor, bu yüzden oturumları açık kalır: sıfırlamadan önce başlatın veya sonra birimini silin.",
 	"reset.downloadFirst": "Bir kopya saklamak için önce veritabanını indirin.",
 	"reset.typeWord": "Onaylamak için “reset” yazın",
 	"account.usernameHelp": "{username} olarak oturum açıyorsunuz.",

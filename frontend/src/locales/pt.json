@@ -674,6 +674,8 @@
 	"reset.help": "Exclui tudo e recomeça como na primeira inicialização.",
 	"reset.confirmTitle": "Redefinir o Feedora?",
 	"reset.text": "Todos os artigos, fontes e configurações são excluídos, junto com a conta. Depois o Feedora recomeça: crie a conta de novo com o novo código de configuração do log do servidor. Isso não pode ser desfeito.",
+	"reset.browser": "O navegador conectado sai de todos os sites.",
+	"reset.browserLost": "O navegador conectado não está acessível e por isso mantém os logins: inicie-o antes de redefinir ou exclua o volume dele depois.",
 	"reset.downloadFirst": "Para guardar uma cópia, baixe o banco de dados antes.",
 	"reset.typeWord": "Digite “reset” para confirmar",
 	"account.usernameHelp": "Você entra como {username}.",

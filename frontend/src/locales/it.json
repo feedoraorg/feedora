@@ -674,6 +674,8 @@
 	"reset.help": "Elimina tutto e ricomincia come al primo avvio.",
 	"reset.confirmTitle": "Reimpostare Feedora?",
 	"reset.text": "Ogni articolo, fonte e impostazione viene eliminato, insieme all’account. Poi Feedora ricomincia: crea di nuovo l’account con il nuovo codice di configurazione nel log del server. Non si può annullare.",
+	"reset.browser": "Il browser con accesso viene disconnesso da tutti i siti.",
+	"reset.browserLost": "Il browser con accesso non è raggiungibile e quindi mantiene i suoi accessi: avvialo prima di reimpostare, oppure elimina il suo volume dopo.",
 	"reset.downloadFirst": "Per conservarne una copia, scarica prima il database.",
 	"reset.typeWord": "Scrivi “reset” per confermare",
 	"account.usernameHelp": "Accedi come {username}.",

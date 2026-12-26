@@ -162,8 +162,7 @@ class SignIns:
         if sign_in is None or sign_in.task is None:
             return
         self._stop(sign_in)
-        with contextlib.suppress(Exception, asyncio.CancelledError):
-            await asyncio.shield(sign_in.task)
+        await asyncio.wait({sign_in.task})
 
     async def close(self) -> None:
         """At shutdown: the open sign-in ends."""

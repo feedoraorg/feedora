@@ -641,6 +641,8 @@
 	"reset.help": "刪除所有內容，像首次啟動時一樣重新開始。",
 	"reset.confirmTitle": "重設 Feedora？",
 	"reset.text": "所有文章、來源和設定都會被刪除，帳號也一樣。之後 Feedora 會重新開始：請使用伺服器日誌中的新設定碼重新建立帳號。此操作無法復原。",
+	"reset.browser": "登入瀏覽器會登出所有網站。",
+	"reset.browserLost": "無法連線到登入瀏覽器，因此它會保留各網站的登入狀態：請在重設前啟動它，或在重設後刪除它的磁碟區。",
 	"reset.downloadFirst": "如需保留副本，請先下載資料庫。",
 	"reset.typeWord": "輸入「reset」以確認",
 	"account.usernameHelp": "你以 {username} 的身份登入。",

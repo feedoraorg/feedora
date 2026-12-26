@@ -1,4 +1,6 @@
-"""Reset Feedora: delete every piece of data and return to first launch."""
+"""Reset Feedora: delete every piece of data and return to first launch. The
+signed-in browser, whose cookies Feedora doesn't hold, is signed out of every
+site first."""
 
 import asyncio
 import logging
@@ -19,6 +21,8 @@ from feedora.auth.sessions import (
     clear_session_cookie,
 )
 from feedora.auth.setup import issue_setup_code
+from feedora.browser.sign_in import sign_out_all
+from feedora.browser.webdriver import Availability, BrowserError, keep_open_session
 from feedora.core.db import BACKUPS_DIR_NAME, empty_database
 from feedora.core.problems import Problem
 
@@ -27,6 +31,12 @@ router = APIRouter()
 
 # How long a reset waits for the other requests to end: longer than a fetch.
 WAIT_SECONDS = 35.0
+
+# How long signing the browser out may take, so that one that hangs doesn't hold
+# the reset: longer than opening its session on a slow server.
+BROWSER_SECONDS = 30.0
+# Holds the tasks until they end, as the event loop alone doesn't.
+_signing_out: set[asyncio.Task[None]] = set()
 
 # The folders of /data deleted with the database: everything there but models/,
 # a cache of downloads, and tmp/, which holds nothing once a download ends.
@@ -77,8 +87,8 @@ async def reset(
     response: Response,
 ) -> None:
     """Delete everything: articles, sources, settings, providers and their keys,
-    the account and its sessions. Needs the password. A new setup code is logged,
-    and the app opens setup."""
+    the browser's sign-ins, the account and its sessions. Needs the password. A
+    new setup code is logged, and the app opens setup."""
     state = request.app.state
     _, password_hash = get_account(state.db.reader, session.user_id)
     await check_current_password(state, body.password, password_hash)
@@ -103,6 +113,7 @@ async def reset(
             # No pass that started before may write to the new database, and
             # no read of a request that went is still reading the old one.
             await state.jobs.pause()
+            await _sign_browser_out(state)
             async with state.db.reads.paused():
                 _empty(state)
         finally:
@@ -112,11 +123,49 @@ async def reset(
     clear_session_cookie(request, response)
 
 
+async def _sign_browser_out(state: State) -> None:
+    """Before the database is emptied: the sources say which sites' storage to
+    clear. Never raises, nor waits longer than `BROWSER_SECONDS`: a browser
+    that fails must not keep the data from being deleted."""
+    signing_out = asyncio.create_task(_sign_out(state))
+    _signing_out.add(signing_out)
+    signing_out.add_done_callback(_signing_out.discard)
+    await asyncio.wait({signing_out}, timeout=BROWSER_SECONDS)
+    if not signing_out.done():
+        # Not waited for: it still ends the session that is opening.
+        signing_out.cancel()
+        error = "TimeoutError"
+    elif failure := signing_out.exception():
+        error = type(failure).__name__
+    else:
+        return
+    log.warning(
+        "The signed-in browser wasn't signed out: its sign-ins stay until its"
+        " volume is deleted",
+        extra={"fields": {"error": error}},
+    )
+
+
+async def _sign_out(state: State) -> None:
+    db = state.db.writer
+    availability = await state.browser.check()
+    if availability is not Availability.READY:
+        [is_used] = db.execute(
+            "SELECT EXISTS (SELECT 1 FROM source_rules WHERE via_browser)"
+        ).fetchone()
+        if availability is Availability.ABSENT and not is_used:
+            return
+        raise BrowserError("The browser isn't reachable")
+    await state.sign_ins.end()
+    await sign_out_all(state.browser, db)
+
+
 def _empty(state: State) -> None:
     """With nothing else running: no await, so no request sees the database
     half replaced."""
     try:
-        empty_database(state.db)
+        with keep_open_session(state.db.writer):
+            empty_database(state.db)
         log.warning("Feedora reset: every piece of data was deleted")
         _delete_dirs(state.config.data_dir)
     finally:

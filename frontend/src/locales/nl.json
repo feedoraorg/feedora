@@ -674,6 +674,8 @@
 	"reset.help": "Verwijdert alles en begint opnieuw zoals bij de eerste start.",
 	"reset.confirmTitle": "Feedora resetten?",
 	"reset.text": "Elk artikel, elke bron en elke instelling wordt verwijderd, samen met het account. Daarna begint Feedora opnieuw: maak het account opnieuw met de nieuwe instelcode uit het logboek van de server. Dit kan niet ongedaan worden gemaakt.",
+	"reset.browser": "De ingelogde browser wordt bij alle sites uitgelogd.",
+	"reset.browserLost": "De ingelogde browser is niet bereikbaar en blijft dus ingelogd: start hem voor het resetten, of verwijder daarna zijn volume.",
 	"reset.downloadFirst": "Download eerst de database om een kopie te bewaren.",
 	"reset.typeWord": "Typ “reset” om te bevestigen",
 	"account.usernameHelp": "Je logt in als {username}.",
