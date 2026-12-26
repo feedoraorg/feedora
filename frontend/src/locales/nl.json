@@ -1052,7 +1052,7 @@
 	"signIn.unreachable": "De site kan niet worden geopend.",
 	"signIn.unreachableBecause": "De site kan niet worden geopend ({reason}).",
 	"signIn.unsupported": "Typ het adres van een site, zoals x.com of https://example.com/login.",
-	"signIn.endedByItself": "De aanmelding is beëindigd: die duurt hooguit 15 minuten. Log opnieuw in via Instellingen › Ophalen en filters.",
+	"signIn.endedByItself": "De aanmelding is beëindigd: die duurt hooguit 15 minuten. Log opnieuw in via Instellingen › Account en aanmeldingen.",
 	"signIn.back": "Terug naar Instellingen",
 	"signIn.type": "Typen of plakken",
 	"signIn.copyFromWindow": "Kopiëren uit venster",

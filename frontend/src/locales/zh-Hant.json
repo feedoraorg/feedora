@@ -1010,7 +1010,7 @@
 	"signIn.unreachable": "無法開啟該網站。",
 	"signIn.unreachableBecause": "無法開啟該網站（{reason}）。",
 	"signIn.unsupported": "請輸入網站網址，例如 x.com 或 https://example.com/login。",
-	"signIn.endedByItself": "登入已結束：每次最多持續 15 分鐘。請在「設定 › 擷取與過濾」中重新登入。",
+	"signIn.endedByItself": "登入已結束：每次最多持續 15 分鐘。請在「設定 › 帳號與登入」中重新登入。",
 	"signIn.back": "返回設定",
 	"signIn.type": "輸入或貼上",
 	"signIn.copyFromWindow": "從視窗複製",

@@ -1009,7 +1009,7 @@
 	"signIn.unreachable": "サイトを開けません。",
 	"signIn.unreachableBecause": "サイトを開けません（{reason}）。",
 	"signIn.unsupported": "サイトのアドレスを入力してください（例：x.com、https://example.com/login）。",
-	"signIn.endedByItself": "サインインが終了しました：最長 15 分です。「設定 › 取得とフィルター」から再度サインインしてください。",
+	"signIn.endedByItself": "サインインが終了しました：最長 15 分です。「設定 › アカウントとサインイン」から再度サインインしてください。",
 	"signIn.back": "設定に戻る",
 	"signIn.type": "入力または貼り付け",
 	"signIn.copyFromWindow": "ウィンドウからコピー",

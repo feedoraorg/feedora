@@ -1009,7 +1009,7 @@
 	"signIn.unreachable": "Situs tidak bisa dibuka.",
 	"signIn.unreachableBecause": "Situs tidak bisa dibuka ({reason}).",
 	"signIn.unsupported": "Ketik alamat situs, seperti x.com atau https://example.com/login.",
-	"signIn.endedByItself": "Proses masuk berakhir: paling lama 15 menit. Masuk lagi dari Pengaturan › Pengambilan & filter.",
+	"signIn.endedByItself": "Proses masuk berakhir: paling lama 15 menit. Masuk lagi dari Pengaturan › Akun & login.",
 	"signIn.back": "Kembali ke Pengaturan",
 	"signIn.type": "Ketik atau tempel",
 	"signIn.copyFromWindow": "Salin dari jendela",

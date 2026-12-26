@@ -1097,7 +1097,7 @@
 	"signIn.unreachable": "Web nelze otevřít.",
 	"signIn.unreachableBecause": "Web nelze otevřít ({reason}).",
 	"signIn.unsupported": "Zadejte adresu webu, například x.com nebo https://example.com/login.",
-	"signIn.endedByItself": "Přihlášení skončilo: trvá nejvýše 15 minut. Přihlaste se znovu v Nastavení › Načítání a filtry.",
+	"signIn.endedByItself": "Přihlášení skončilo: trvá nejvýše 15 minut. Přihlaste se znovu v Nastavení › Účet a přihlášení.",
 	"signIn.back": "Zpět do Nastavení",
 	"signIn.type": "Napsat nebo vložit",
 	"signIn.copyFromWindow": "Kopírovat z okna",

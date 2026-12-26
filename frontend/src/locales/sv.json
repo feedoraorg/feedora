@@ -1052,7 +1052,7 @@
 	"signIn.unreachable": "Webbplatsen går inte att öppna.",
 	"signIn.unreachableBecause": "Webbplatsen går inte att öppna ({reason}).",
 	"signIn.unsupported": "Skriv en webbplats adress, till exempel x.com eller https://example.com/login.",
-	"signIn.endedByItself": "Inloggningen avslutades: den varar högst 15 minuter. Logga in igen via Inställningar › Hämtning och filter.",
+	"signIn.endedByItself": "Inloggningen avslutades: den varar högst 15 minuter. Logga in igen via Inställningar › Konto och inloggningar.",
 	"signIn.back": "Tillbaka till Inställningar",
 	"signIn.type": "Skriv eller klistra in",
 	"signIn.copyFromWindow": "Kopiera från fönstret",

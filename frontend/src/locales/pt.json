@@ -1052,7 +1052,7 @@
 	"signIn.unreachable": "Não foi possível abrir o site.",
 	"signIn.unreachableBecause": "Não foi possível abrir o site ({reason}).",
 	"signIn.unsupported": "Digite o endereço de um site, como x.com ou https://example.com/login.",
-	"signIn.endedByItself": "O login terminou: ele dura no máximo 15 minutos. Entre de novo em Configurações › Obtenção e filtros.",
+	"signIn.endedByItself": "O login terminou: ele dura no máximo 15 minutos. Entre de novo em Configurações › Conta e acessos.",
 	"signIn.back": "Voltar às Configurações",
 	"signIn.type": "Digitar ou colar",
 	"signIn.copyFromWindow": "Copiar da janela",

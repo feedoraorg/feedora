@@ -226,6 +226,8 @@ def test_a_session_opens_on_the_profile_and_ends(run):
     assert "--blink-settings=imagesEnabled=false" in chrome["args"]
     assert chrome["prefs"] == {"profile.managed_default_content_settings.images": 1}
     assert options["timeouts"] == {"pageLoad": 30000}
+    # A page's `alert()` closes, where it would fail the read.
+    assert options["unhandledPromptBehavior"] == "dismiss"
 
 
 def test_a_visible_session_shows_images(run):

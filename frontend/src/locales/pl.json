@@ -1138,7 +1138,7 @@
 	"signIn.unreachable": "Nie można otworzyć witryny.",
 	"signIn.unreachableBecause": "Nie można otworzyć witryny ({reason}).",
 	"signIn.unsupported": "Wpisz adres witryny, np. x.com lub https://example.com/login.",
-	"signIn.endedByItself": "Logowanie zakończyło się: trwa najwyżej 15 minut. Zaloguj się ponownie w Ustawienia › Pobieranie i filtry.",
+	"signIn.endedByItself": "Logowanie zakończyło się: trwa najwyżej 15 minut. Zaloguj się ponownie w Ustawienia › Konto i logowania.",
 	"signIn.back": "Wróć do Ustawień",
 	"signIn.type": "Wpisz lub wklej",
 	"signIn.copyFromWindow": "Kopiuj z okna",

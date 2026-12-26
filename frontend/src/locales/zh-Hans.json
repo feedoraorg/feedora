@@ -1010,7 +1010,7 @@
 	"signIn.unreachable": "无法打开该网站。",
 	"signIn.unreachableBecause": "无法打开该网站（{reason}）。",
 	"signIn.unsupported": "请输入网站地址，例如 x.com 或 https://example.com/login。",
-	"signIn.endedByItself": "登录已结束：每次最多持续 15 分钟。请在“设置 › 获取与过滤”中重新登录。",
+	"signIn.endedByItself": "登录已结束：每次最多持续 15 分钟。请在“设置 › 账户与登录”中重新登录。",
 	"signIn.back": "返回设置",
 	"signIn.type": "输入或粘贴",
 	"signIn.copyFromWindow": "从窗口复制",

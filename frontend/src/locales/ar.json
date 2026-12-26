@@ -1224,7 +1224,7 @@
 	"signIn.unreachable": "يتعذّر فتح الموقع.",
 	"signIn.unreachableBecause": "يتعذّر فتح الموقع ({reason}).",
 	"signIn.unsupported": "اكتب رابط موقع، مثل x.com أو https://example.com/login.",
-	"signIn.endedByItself": "انتهى تسجيل الدخول: يدوم 15 دقيقة على الأكثر. سجّل الدخول مجددًا من الإعدادات › الجلب والمرشّحات.",
+	"signIn.endedByItself": "انتهى تسجيل الدخول: يدوم 15 دقيقة على الأكثر. سجّل الدخول مجددًا من الإعدادات › الحساب وتسجيلات الدخول.",
 	"signIn.back": "العودة إلى الإعدادات",
 	"signIn.type": "اكتب أو الصق",
 	"signIn.copyFromWindow": "النسخ من النافذة",

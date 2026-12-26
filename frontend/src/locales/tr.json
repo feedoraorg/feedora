@@ -1052,7 +1052,7 @@
 	"signIn.unreachable": "Site açılamıyor.",
 	"signIn.unreachableBecause": "Site açılamıyor ({reason}).",
 	"signIn.unsupported": "Bir sitenin adresini yazın, ör. x.com veya https://example.com/login.",
-	"signIn.endedByItself": "Oturum açma sona erdi: en fazla 15 dakika sürer. Ayarlar › Alma ve filtreler’den yeniden oturum açın.",
+	"signIn.endedByItself": "Oturum açma sona erdi: en fazla 15 dakika sürer. Ayarlar › Hesap ve oturumlar’dan yeniden oturum açın.",
 	"signIn.back": "Ayarlar’a dön",
 	"signIn.type": "Yaz veya yapıştır",
 	"signIn.copyFromWindow": "Pencereden kopyala",

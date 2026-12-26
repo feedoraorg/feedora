@@ -91,6 +91,12 @@ for (const [language, catalog] of Object.entries(CATALOGS)) {
 		for (const [key, message] of Object.entries(catalog))
 			expect(message, key).not.toContain("'");
 	});
+
+	test(`${language} says where Settings has the signed-in browser`, () => {
+		expect(catalog["signIn.endedByItself"]).toContain(
+			catalog["settings.account"],
+		);
+	});
 }
 
 // The summary tabs and the selected one's Listen and Regenerate share one

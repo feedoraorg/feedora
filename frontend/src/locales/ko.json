@@ -1009,7 +1009,7 @@
 	"signIn.unreachable": "사이트를 열 수 없습니다.",
 	"signIn.unreachableBecause": "사이트를 열 수 없습니다({reason}).",
 	"signIn.unsupported": "사이트 주소를 입력하세요. 예: x.com, https://example.com/login.",
-	"signIn.endedByItself": "로그인이 끝났습니다: 최대 15분까지 유지됩니다. 설정 › 가져오기 및 필터에서 다시 로그인하세요.",
+	"signIn.endedByItself": "로그인이 끝났습니다: 최대 15분까지 유지됩니다. 설정 › 계정 및 로그인에서 다시 로그인하세요.",
 	"signIn.back": "설정으로 돌아가기",
 	"signIn.type": "입력 또는 붙여넣기",
 	"signIn.copyFromWindow": "창에서 복사",

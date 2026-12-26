@@ -1138,7 +1138,7 @@
 	"signIn.unreachable": "Не удаётся открыть сайт.",
 	"signIn.unreachableBecause": "Не удаётся открыть сайт ({reason}).",
 	"signIn.unsupported": "Введите адрес сайта, например x.com или https://example.com/login.",
-	"signIn.endedByItself": "Вход завершился: он длится не больше 15 минут. Войдите снова в «Настройки › Загрузка и фильтры».",
+	"signIn.endedByItself": "Вход завершился: он длится не больше 15 минут. Войдите снова в «Настройки › Аккаунт и входы».",
 	"signIn.back": "Назад в настройки",
 	"signIn.type": "Ввести или вставить",
 	"signIn.copyFromWindow": "Копировать из окна",

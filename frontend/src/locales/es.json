@@ -1052,7 +1052,7 @@
 	"signIn.unreachable": "No se puede abrir el sitio.",
 	"signIn.unreachableBecause": "No se puede abrir el sitio ({reason}).",
 	"signIn.unsupported": "Escribe la dirección de un sitio, como x.com o https://example.com/login.",
-	"signIn.endedByItself": "El inicio de sesión terminó: dura 15 minutos como máximo. Vuelve a iniciar sesión desde Ajustes › Obtención y filtros.",
+	"signIn.endedByItself": "El inicio de sesión terminó: dura 15 minutos como máximo. Vuelve a iniciar sesión desde Ajustes › Cuenta e inicios de sesión.",
 	"signIn.back": "Volver a Ajustes",
 	"signIn.type": "Escribir o pegar",
 	"signIn.copyFromWindow": "Copiar de la ventana",

@@ -1052,7 +1052,7 @@
 	"signIn.unreachable": "Die Website lässt sich nicht öffnen.",
 	"signIn.unreachableBecause": "Die Website lässt sich nicht öffnen ({reason}).",
 	"signIn.unsupported": "Gib die Adresse einer Website ein, etwa x.com oder https://example.com/login.",
-	"signIn.endedByItself": "Die Anmeldung wurde beendet: Sie dauert höchstens 15 Minuten. Melde dich erneut an über Einstellungen › Abruf & Filter.",
+	"signIn.endedByItself": "Die Anmeldung wurde beendet: Sie dauert höchstens 15 Minuten. Melde dich erneut an über Einstellungen › Konto & Anmeldungen.",
 	"signIn.back": "Zurück zu den Einstellungen",
 	"signIn.type": "Eingeben oder einfügen",
 	"signIn.copyFromWindow": "Aus dem Fenster kopieren",

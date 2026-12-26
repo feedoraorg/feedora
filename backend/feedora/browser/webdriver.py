@@ -369,6 +369,9 @@ def _capabilities(
         "browserName": "chrome",
         "pageLoadStrategy": "normal",
         "timeouts": {"pageLoad": int(page_load_timeout * 1000)},
+        # A dialog a page opens (`alert()`) closes at the next command, which
+        # it would fail otherwise.
+        "unhandledPromptBehavior": "dismiss",
         "goog:chromeOptions": options,
     }
     if visitor:

@@ -50,8 +50,9 @@ export function SignedInBrowser() {
 			{isOpen ? (
 				<Row label={t("browser.open")} help={t("browser.openHelp")}>
 					{(labels) => (
+						// Named by its own text, which the row's label isn't.
 						<Button
-							{...labels}
+							aria-describedby={`${labels["aria-labelledby"]} ${labels["aria-describedby"]}`}
 							onPress={() => navigate({ view: "signIn", url: null })}
 						>
 							{t("browser.show")}

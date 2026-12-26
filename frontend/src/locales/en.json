@@ -1052,7 +1052,7 @@
 	"signIn.unreachable": "The site can't be opened.",
 	"signIn.unreachableBecause": "The site can't be opened ({reason}).",
 	"signIn.unsupported": "Type a site's address, such as x.com or https://example.com/login.",
-	"signIn.endedByItself": "The sign-in ended: it lasts 15 minutes at most. Sign in again from Settings › Fetching & filters.",
+	"signIn.endedByItself": "The sign-in ended: it lasts 15 minutes at most. Sign in again from Settings › Account & sign-ins.",
 	"signIn.back": "Back to Settings",
 	"signIn.type": "Type or paste",
 	"signIn.copyFromWindow": "Copy from window",

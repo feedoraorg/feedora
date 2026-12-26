@@ -577,7 +577,7 @@ test("while a sign-in is open, Settings show it again", async ({ page }) => {
 		),
 	).toBeVisible();
 	await confirm.getByRole("button", { name: "Cancel" }).click();
-	await section.getByRole("button", { name: "A sign-in is open" }).click();
+	await section.getByRole("button", { name: "Show it" }).click();
 	await expect(page).toHaveURL("/sign-in");
 	await expect(page.getByText("x.com", { exact: true })).toBeVisible();
 });

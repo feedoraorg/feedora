@@ -1052,7 +1052,7 @@
 	"signIn.unreachable": "Le site ne peut pas être ouvert.",
 	"signIn.unreachableBecause": "Le site ne peut pas être ouvert ({reason}).",
 	"signIn.unsupported": "Tapez l’adresse d’un site, comme x.com ou https://example.com/login.",
-	"signIn.endedByItself": "La connexion est terminée : elle dure 15 minutes au plus. Reconnectez-vous depuis Réglages › Récupération et filtres.",
+	"signIn.endedByItself": "La connexion est terminée : elle dure 15 minutes au plus. Reconnectez-vous depuis Réglages › Compte et connexions.",
 	"signIn.back": "Retour aux réglages",
 	"signIn.type": "Saisir ou coller",
 	"signIn.copyFromWindow": "Copier depuis la fenêtre",
