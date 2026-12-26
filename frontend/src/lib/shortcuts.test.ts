@@ -54,6 +54,31 @@ test("a capital letter is Shift and the letter, not Caps Lock", () => {
 	expect(shortcutOf(press("j", { shiftKey: true }))).toBe(null);
 });
 
+test.each([
+	["о", "KeyJ", false, "next"], // Russian
+	["О", "KeyJ", true, null],
+	["ф", "KeyA", true, "markAllRead"],
+	["Ф", "KeyA", false, null],
+	["ξ", "KeyJ", false, "next"], // Greek
+	["ت", "KeyJ", false, "next"], // Arabic
+	["لا", "KeyB", false, "sidebar"],
+	["؟", "Slash", true, "help"],
+	["ظ", "Slash", false, "search"],
+	["ि", "KeyF", false, "focus"], // Hindi, a vowel sign
+	["ㅓ", "KeyJ", false, "next"], // Korean
+	["Process", "KeyJ", false, "next"], // an input method
+	["ข", "Minus", false, "dislike"], // Thai
+	["ช", "Equal", true, "like"],
+	["х", "BracketLeft", false, null],
+	// A Latin letter or a sign is itself, wherever it is.
+	["é", "KeyJ", false, null],
+	["µ", "KeyJ", false, null],
+	["§", "Slash", true, null],
+	["Dead", "KeyJ", false, null],
+] as const)("%s typed by %s, Shift %s, runs %s", (key, code, shiftKey, id) => {
+	expect(shortcutOf(press(key, { code, shiftKey }))).toBe(id);
+});
+
 test("Escape is left to the dialogs and drawers", () => {
 	expect(shortcutOf(press("Escape"))).toBe(null);
 });

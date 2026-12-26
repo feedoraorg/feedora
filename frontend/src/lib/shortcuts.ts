@@ -69,8 +69,18 @@ export type ShortcutId = keyof typeof SHORTCUTS;
 
 const IDS = Object.keys(SHORTCUTS) as ShortcutId[];
 
-/** The key as the table spells it: a letter follows Shift, not Caps Lock. */
-function typedKey({ key, shiftKey }: KeyboardEvent): string {
+// What a keyboard of another alphabet types, such as Cyrillic or Arabic, or
+// "Process", a key an input method takes.
+const OTHER_ALPHABET =
+	/^(?![\p{sc=Latin}\p{sc=Common}])[\p{L}\p{M}]|^(؟|Process)$/u;
+
+/** The key as the table spells it: a letter follows Shift, not Caps Lock. On
+    a keyboard of another alphabet, it is the one at its place on a US one. */
+function typedKey({ key, code, shiftKey }: KeyboardEvent): string {
+	if (OTHER_ALPHABET.test(key))
+		key =
+			{ Slash: "/?", Equal: "=+", Minus: "-_" }[code]?.[+shiftKey] ??
+			code.replace("Key", "");
 	if (!/^[a-z]$/i.test(key)) return key;
 	return shiftKey ? key.toUpperCase() : key.toLowerCase();
 }
