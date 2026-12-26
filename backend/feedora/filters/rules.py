@@ -30,6 +30,7 @@ import regex
 from pydantic import BaseModel, ConfigDict, Field
 
 from feedora.core.problems import Problem
+from feedora.items.search_index import UNSPACED
 from feedora.items.storage import Entry
 from feedora.items.urls import url_key
 from feedora.sources.kinds import FetchedKind
@@ -168,9 +169,11 @@ def term_pattern(term: str) -> Pattern:
             raise regex.error(f"repeat counts multiply to more than {MAX_REPEATS}")
         return regex.compile(source, regex.IGNORECASE)
     # A keyword is a whole word: `ai` doesn't match "said". Its edges that are
-    # punctuation, as in `[hiring]`, need no word boundary.
-    start = r"(?<!\w)" if re.match(r"\w", term[0]) else ""
-    end = r"(?!\w)" if re.match(r"\w", term[-1]) else ""
+    # punctuation, as in `[hiring]`, or in a script without spaces need no word
+    # boundary.
+    letter = rf"[^\W{UNSPACED}]"
+    start = f"(?<!{letter})" if re.match(letter, term[0]) else ""
+    end = f"(?!{letter})" if re.match(letter, term[-1]) else ""
     return regex.compile(start + regex.escape(term) + end, regex.IGNORECASE)
 
 

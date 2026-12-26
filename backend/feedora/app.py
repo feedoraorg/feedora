@@ -75,6 +75,7 @@ from feedora.items import (
 )
 from feedora.items import state as item_state
 from feedora.items.extraction import EXTRACT_JOB, ExtractLoop
+from feedora.items.texts import update_search_index
 from feedora.pages import routes as pages
 from feedora.published import addresses, atom
 from feedora.ranking import resets, similar, why
@@ -274,6 +275,7 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
         state.db.close()
         raise
     encrypt_passwords(state.db.writer, state.secrets)
+    update_search_index(state.db.writer)
     prompts.load()
     discovery_routes.interrupt(state.db.writer)
     state.embeddings = start_embeddings(state.db.writer, config)

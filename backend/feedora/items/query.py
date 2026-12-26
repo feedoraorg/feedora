@@ -9,6 +9,8 @@ import unicodedata
 from dataclasses import dataclass
 from functools import cache
 
+from feedora.items.search_index import UNSPACED, UNSPACED_TEXT, index_text
+
 
 @dataclass(frozen=True)
 class Term:
@@ -33,8 +35,9 @@ class Parsed:
 # A plain word, "a phrase" (to the end when its quote isn't closed), either one
 # excluded with a leading -.
 _PART = re.compile(r'(-?)(?:"([^"]*)"?|(\S+))')
-# A character the index keeps in its words: a letter or a digit.
-_WORD = re.compile(r"[^\W_]+")
+# A word: a character of a script without spaces, as in the index, else letters
+# and digits.
+_WORD = re.compile(rf"[{UNSPACED}]|[^\W_{UNSPACED}]+")
 
 
 def parse(text: str) -> Parsed | None:
@@ -60,7 +63,8 @@ def parse(text: str) -> Parsed | None:
     for n, (minus, plain, part, words) in enumerate(parts):
         # A space after the last word ends it.
         prefix = plain and not minus and n == len(parts) - 1 and not text[-1:].isspace()
-        quoted = '"' + part.replace('"', '""') + '"' + ("*" if prefix else "")
+        written = index_text(part).replace('"', '""')
+        quoted = f'"{written}"' + ("*" if prefix else "")
         if minus:
             excluded.append(quoted)
         else:
@@ -86,6 +90,9 @@ def fold(text: str) -> str:
 
 @cache
 def _fold_char(c: str) -> str:
+    # が is another letter than か, not one with an accent.
+    if UNSPACED_TEXT.match(c):
+        return c
     base = "".join(
         d for d in unicodedata.normalize("NFKD", c) if not unicodedata.combining(d)
     ).lower()

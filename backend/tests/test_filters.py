@@ -126,6 +126,22 @@ def test_title_terms_are_whole_word_keywords_or_regexes(db, title, hides):
 
 
 @pytest.mark.parametrize(
+    ("title", "hides"),
+    [
+        ("新東京駅が開業", True),  # no spaces to bound a word
+        ("京東の新店舗", False),
+        ("AI技術の未来", True),
+        ("RAID技術の未来", False),
+    ],
+)
+def test_a_title_keyword_is_found_inside_a_sentence_without_spaces(db, title, hides):
+    source_id = add_source(db)
+    rule = add_rule(db, "title_pattern", {"terms": ["東京", "ai"]})
+
+    assert store(db, source_id, title=title) == (rule if hides else None)
+
+
+@pytest.mark.parametrize(
     ("url", "hides"),
     [
         ("https://youtube.com/watch?v=1", True),

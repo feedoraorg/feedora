@@ -7,6 +7,7 @@ from articles import add_item, add_source, set_state, set_texts, texts
 from feedora.auth.accounts import create_account
 from feedora.core.db import start_database, transaction
 from feedora.items.retention import remove_old_texts, text_removal
+from feedora.items.search_index import index_text
 from feedora.items.storage import Entry, store_entry
 from feedora.items.texts import Text, write_text
 
@@ -158,6 +159,17 @@ def test_unread_starred_picked_highlighted_and_saved_articles_keep_their_text(db
     assert not any(
         removed(db, item) for item in (unread, starred, picked, highlighted, saved)
     )
+
+
+def test_a_title_without_spaces_is_still_found_once_the_text_is_gone(db):
+    item_id = article(db, 1)
+    title = "新東京駅が開業しました"
+    with transaction(db):
+        db.execute("UPDATE items SET title = ? WHERE id = ?", (title, item_id))
+        write_text(db, item_id, title, Text("page", "本文です。"), pending_only=False)
+    assert remove_old_texts(db, NOW, 365) == 1
+    assert found(db, f'"{index_text("東京")}"') == [item_id]
+    assert found(db, f'"{index_text("本文")}"') == []
 
 
 def test_forever_removes_nothing(db):

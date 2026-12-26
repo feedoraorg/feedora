@@ -12,6 +12,7 @@ from enum import StrEnum
 from feedora.core.db import db_time, transaction
 from feedora.core.problems import Problem
 from feedora.items.media import Media
+from feedora.items.search_index import index_text
 from feedora.items.urls import url_key
 
 
@@ -203,7 +204,7 @@ def _store(
             ).fetchone()
             connection.execute(
                 "INSERT INTO items_fts (rowid, title, content) VALUES (?, ?, '')",
-                (item_id, entry.title),
+                (item_id, index_text(entry.title)),
             )
             outcome = Outcome.NEW
         connection.execute(

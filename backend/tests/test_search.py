@@ -6,7 +6,9 @@ from urllib.parse import quote
 import pytest
 from articles import NOW, add_item, add_source, hide, set_state, set_text
 
+from feedora.core.stored import stored_json
 from feedora.items.search import Term, fold, parse, readable, snippet
+from feedora.items.texts import update_search_index
 
 
 @pytest.mark.parametrize(
@@ -35,6 +37,9 @@ from feedora.items.search import Term, fold, parse, readable, snippet
         ("rust -", '"rust"*'),
         ("rust\0go", '"rust" AND "go"*'),
         ("--rust go", '("go"*) NOT ("-rust")'),
+        # A script without spaces: each character is a word.
+        ("東京", '" 東  京 "*'),
+        ("AI技術 -東", '("AI 技  術 ") NOT (" 東 ")'),
     ],
 )
 def test_typed_words_become_a_quoted_expression(typed, match):
@@ -335,3 +340,96 @@ def test_accents_written_as_separate_marks_still_match():
     assert [s.text for s in snippet("Mon résumé est prêt.", parsed) if s.match] == [
         "prêt"
     ]
+
+
+@pytest.mark.parametrize(
+    ("text", "found", "lost"),
+    [
+        (
+            "新東京駅が開業しました。",
+            ["東京", "京駅", "開業", "駅が開"],
+            ["京東", "東駅"],
+        ),
+        ("新しいiPhoneの写真", ["iphone", "写真", "iPhoneの"], ["phone", "真写"]),
+        ("カメラとガラス", ["ガラス", "メラ"], ["カラス"]),
+        ("我们在北京大学学习", ["大学", "北京大学", "学习"], ["北大"]),
+        ("ผมชอบดื่มกาแฟที่บ้าน", ["กาแฟ", "ที่", "ดื่ม"], ["ดม", "ทบ"]),
+        ("ຂ້ອຍມັກກາເຟ", ["ກາເຟ"], ["ເຟກາ"]),
+        ("ខ្ញុំចូលចិត្តកាហ្វេ", ["កាហ្វេ"], ["វេកា"]),
+        ("ကျွန်တော်ကော်ဖီကြိုက်တယ်", ["ကော်ဖီ"], ["ဖီကော်"]),
+        ("커피를 좋아해요", ["커피"], ["피를"]),
+    ],
+)
+def test_a_word_is_found_inside_a_sentence_without_spaces(
+    run, app, asgi_get, text, found, lost
+):
+    async def scenario(db, headers):
+        source_id = add_source(db)
+        title = add_item(db, source_id, "title", title=text)
+        body = add_item(db, source_id, "body", title="News")
+        set_text(db, body, f"Before. {text} After.")
+        for words in found:
+            _, page = await get(app, asgi_get, headers, f"q={quote(words)}")
+            assert {row["id"] for row in page["items"]} == {title, body}, words
+            shown = next(row for row in page["items"] if row["id"] == body)["snippet"]
+            marked = "".join(part["text"] for part in shown if part["match"])
+            assert fold(marked).startswith(fold(words)), words
+        for words in lost:
+            assert await ids(app, asgi_get, headers, f"q={quote(words)}") == [], words
+
+    run(scenario)
+
+
+def test_two_words_side_by_side_are_no_phrase():
+    query = parse('"open source"')
+    assert not any(part.match for part in snippet("opensource", query))
+    assert any(part.match for part in snippet("open-source", query))
+
+
+def test_rows_written_under_older_rules_are_indexed_again(run, app, asgi_get):
+    async def scenario(db, headers):
+        source_id = add_source(db)
+        japanese = add_item(db, source_id, "ja", title="新東京駅")
+        english = add_item(db, source_id, "en", title="Tokyo")
+        set_text(db, english, "In 新東京駅 today")
+        plain = add_item(db, source_id, "plain", title="Only English")
+        db.execute("DELETE FROM settings WHERE key = 'search_index'")
+        for item_id, title, text in (
+            (japanese, "新東京駅", ""),
+            (english, "Tokyo", "In 新東京駅 today"),
+        ):
+            db.execute(
+                "UPDATE items_fts SET title = ?, content = ? WHERE rowid = ?",
+                (title, text, item_id),
+            )
+        q = f"q={quote('東京')}"
+        assert await ids(app, asgi_get, headers, q) == []
+        update_search_index(db)
+        assert set(await ids(app, asgi_get, headers, q)) == {japanese, english}
+        assert await ids(app, asgi_get, headers, "q=english") == [plain]
+        assert await ids(app, asgi_get, headers, "q=today") == [english]
+        # Once is enough.
+        before = db.total_changes
+        update_search_index(db)
+        assert db.total_changes == before
+
+    run(scenario)
+
+
+def test_a_full_disk_puts_the_index_update_off(run, caplog):
+    async def scenario(db, headers):
+        source_id = add_source(db)
+        for n in range(20):
+            set_text(db, add_item(db, source_id, n), "新東京駅" * 500)
+        db.execute("DELETE FROM settings WHERE key = 'search_index'")
+        db.execute("VACUUM")
+        [pages] = db.execute("PRAGMA page_count").fetchone()
+        db.execute(f"PRAGMA max_page_count = {pages}")
+        update_search_index(db)
+        assert "Search index not updated" in caplog.text
+        assert stored_json(db, "search_index") is None
+        db.execute("PRAGMA max_page_count = 1000000")
+        update_search_index(db)
+        assert stored_json(db, "search_index") == "1"
+
+    run(scenario)

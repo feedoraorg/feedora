@@ -9,6 +9,7 @@ from datetime import UTC, datetime, timedelta
 
 from feedora.core.db import db_time, transaction
 from feedora.items.markdown import plain_text
+from feedora.items.search_index import index_text
 from feedora.items.storage import Entry, compress, store_entry
 from feedora.items.texts import text_hash
 
@@ -159,7 +160,7 @@ def set_text(db, item_id, markdown) -> None:
     set_texts(db, item_id, content_md_z=compress(markdown))
     db.execute(
         "UPDATE items_fts SET title = ?, content = ? WHERE rowid = ?",
-        (title, plain_text(markdown), item_id),
+        (index_text(title), index_text(plain_text(markdown)), item_id),
     )
 
 

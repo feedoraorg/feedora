@@ -21,6 +21,7 @@ from pydantic import BaseModel, BeforeValidator
 from feedora.auth.sessions import require_session
 from feedora.core.db import db_time, snapshot, transaction
 from feedora.core.settings import KeepTextDays
+from feedora.items.search_index import index_text
 
 router = APIRouter(dependencies=[Depends(require_session)])
 
@@ -95,11 +96,12 @@ def remove_old_texts(db: sqlite3.Connection, now: datetime, days: int) -> int:
             (at,),
         )
         # A contentless-delete table updates all its columns at once.
-        db.execute(
-            "UPDATE items_fts SET content = '',"
-            " title = (SELECT title FROM items WHERE id = items_fts.rowid)"
-            f" WHERE rowid IN ({_REMOVABLE})",
-            (at,),
+        titles = db.execute(
+            f"SELECT title, id FROM items WHERE id IN ({_REMOVABLE})", (at,)
+        ).fetchall()
+        db.executemany(
+            "UPDATE items_fts SET title = ?, content = '' WHERE rowid = ?",
+            ((index_text(title), item_id) for title, item_id in titles),
         )
         db.execute(f"DELETE FROM item_texts WHERE item_id IN ({_REMOVABLE})", (at,))
         return db.execute(

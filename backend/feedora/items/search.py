@@ -42,6 +42,7 @@ from feedora.items.listing import (
 )
 from feedora.items.markdown import plain_text
 from feedora.items.query import Parsed, Term, fold, parse
+from feedora.items.search_index import UNSPACED
 from feedora.items.storage import decompress
 
 router = APIRouter()
@@ -383,15 +384,24 @@ def readable(markdown: str) -> str:
     return _SPACE.sub(" ", text).strip()
 
 
+# A letter or a digit of a script with spaces between its words, and what may
+# stand between two words: something, between two such letters.
+_LETTER = rf"[^\W_{UNSPACED}]"
+_BETWEEN = rf"(?:(?<!{_LETTER})|(?!{_LETTER}))(?:[^\w{UNSPACED}]|_)*"
+
+
 @cache
 def _pattern(terms: tuple[Term, ...]) -> re.Pattern[str]:
     """One group per term, longer ones first where two begin alike. A term's
-    words are whole words, apart from a prefix, with any separators between."""
+    words are whole words, apart from a prefix, with any separators between. A
+    character of a script without spaces is a whole word wherever it is."""
     alternatives = []
     for term in terms:
-        body = r"[\W_]+".join(re.escape(word) for word in term.words)
-        end = "" if term.prefix else r"(?![^\W_])"
-        alternatives.append((len(body), rf"(?<![^\W_])({body}){end}"))
+        body = rf"{_BETWEEN}".join(re.escape(word) for word in term.words)
+        start = rf"(?<!{_LETTER})" if re.match(_LETTER, term.words[0]) else ""
+        whole = not term.prefix and re.match(_LETTER, term.words[-1])
+        end = rf"(?!{_LETTER})" if whole else ""
+        alternatives.append((len(body), f"{start}({body}){end}"))
     alternatives.sort(key=lambda alternative: -alternative[0])
     return re.compile("|".join(pattern for _, pattern in alternatives))
 
