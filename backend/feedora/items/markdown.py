@@ -2,7 +2,7 @@
 the page declares: its address, date and description."""
 
 import re
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from urllib.parse import urljoin, urlsplit
@@ -15,11 +15,12 @@ from trafilatura.utils import load_html
 
 from feedora.items.access import Blocked, declared_paywall
 from feedora.items.embeds import MAX_PAGE_ELEMENTS, prepare
+from feedora.items.feed_links import keep_links
 from feedora.items.fences import code_fences
 from feedora.items.pictures import page_picture
 from feedora.items.spaces import blank_lines, shown_spaces
 from feedora.items.storage import primary_subtag
-from feedora.items.urls import url_key
+from feedora.items.urls import MAIL_SCHEME, url_key
 
 # Without <article>, trafilatura drops images in <figure> or <div> and leading
 # headings; the opening <p> keeps text that comes before the first block.
@@ -46,9 +47,15 @@ _PAGE_CONFIG = _config(fragment=False)
 _FRAGMENT_CONFIG = _config(fragment=True)
 
 
-def _markdown(tree: HtmlElement, url: str, fragment: bool) -> str | None:
+def _markdown(
+    tree: HtmlElement, url: str, fragment: bool, discussions: Iterable[str] = ()
+) -> str | None:
     shown_spaces(tree)
     embeds = prepare(tree, url)
+    # A mail's lone links are mostly its list's: "View in browser",
+    # "Unsubscribe".
+    is_feed = fragment and not url.startswith(MAIL_SCHEME)
+    links = keep_links(tree, url, discussions) if is_feed else None
     text = trafilatura.extract(
         tree,
         url=url,
@@ -62,7 +69,8 @@ def _markdown(tree: HtmlElement, url: str, fragment: bool) -> str | None:
     )
     if not text:
         return None
-    return embeds.restore(code_fences(blank_lines(text))).strip() or None
+    text = embeds.restore(code_fences(blank_lines(text)))
+    return (links.restore(text) if links else text).strip() or None
 
 
 @dataclass(frozen=True)
@@ -217,13 +225,14 @@ def canonical_url(tree: HtmlElement, url: str) -> str | None:
     return None
 
 
-def fragment_text(html: str, url: str) -> str | None:
-    """A feed's content as Markdown; `url` resolves its relative links. None,
-    as for a page, when it has more than MAX_PAGE_ELEMENTS."""
+def fragment_text(html: str, url: str, discussions: Iterable[str] = ()) -> str | None:
+    """A feed's content as Markdown; `url`, the article's, resolves its relative
+    links, and `discussions` are its comments' addresses. None, as for a page,
+    when it has more than MAX_PAGE_ELEMENTS."""
     tree = load_html(FRAGMENT_WRAPPER.format(html))
     if tree is None or _is_huge(tree):
         return None
-    return _markdown(tree, url, fragment=True) or _images(html, url)
+    return _markdown(tree, url, True, discussions) or _images(html, url)
 
 
 def _images(html: str, url: str) -> str | None:

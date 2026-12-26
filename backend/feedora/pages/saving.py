@@ -214,7 +214,7 @@ def _save_post(db: sqlite3.Connection, post: Entry) -> Saved:
         )
         _fill_text(db, saved.item_id, post)
         return saved
-    markdown = fragment_text(post.content, post.url) if post.content else None
+    markdown = _post_text(post)
     text = Text("feed", markdown) if markdown else Text("none")
     with transaction(db):
         write_text(db, stored.item_id, entry.title, text, pending_only=False)
@@ -249,11 +249,18 @@ def delete_page(db: sqlite3.Connection, item_id: int) -> bool:
         return True
 
 
+def _post_text(post: Entry) -> str | None:
+    if not post.content:
+        return None
+    discussions = [post.comments_url] if post.comments_url else []
+    return fragment_text(post.content, post.url, discussions)
+
+
 def _fill_text(db: sqlite3.Connection, item_id: int, post: Entry) -> None:
     """Gives an article stored without text, or not yet extracted (a
     subreddit's post read from its list, title only), the text of the post
     saved as it. A text it has keeps."""
-    markdown = fragment_text(post.content, post.url) if post.content else None
+    markdown = _post_text(post)
     if not markdown:
         return
     with transaction(db):

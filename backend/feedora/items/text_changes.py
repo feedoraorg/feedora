@@ -2,6 +2,7 @@
 article's text, and only when the new one comes. The search row, length and
 hash follow in the same write; nothing AI-made is made again."""
 
+import json
 import sqlite3
 
 from fastapi import APIRouter, Request
@@ -27,7 +28,7 @@ async def refetch(
     """Fetches the article's page again and keeps its text, whatever its
     length. A page that fails, is a PDF or gives no text changes nothing."""
     state = request.app.state
-    url, key, title, _ = _article(state.db.writer, item_id)
+    url, key, title, _, _ = _article(state.db.writer, item_id)
     as_browser = page_as_browser(state.db.writer, item_id, url)
     page = await fetch_page(state.fetcher, item_id, url, as_browser)
     if page is None or not page.markdown:
@@ -56,8 +57,10 @@ async def use_feed_text(
     session: SignedIn,
 ) -> Item:
     """Shows the text the feed carries instead of the page's."""
-    url, key, title, feed_z = _article(request.app.state.db.writer, item_id)
-    markdown = await feed_text(item_id, url, feed_z)
+    url, key, title, feed_z, discussions = _article(
+        request.app.state.db.writer, item_id
+    )
+    markdown = await feed_text(item_id, url, feed_z, discussions)
     if not markdown:
         raise Problem(422, "no_feed_text", "The feed carries no text for it.")
     return _write(request, session, item_id, key, title, Text("feed", markdown))
@@ -65,16 +68,19 @@ async def use_feed_text(
 
 def _article(
     db: sqlite3.Connection, item_id: int
-) -> tuple[str, str, str, bytes | None]:
-    """The article's address, URL key, title and feed text."""
+) -> tuple[str, str, str, bytes | None, list[str]]:
+    """The article's address, URL key, title, feed text and discussions."""
     row = db.execute(
-        "SELECT i.url, i.url_key, i.title, t.feed_content_z"
+        "SELECT i.url, i.url_key, i.title, t.feed_content_z,"
+        " (SELECT json_group_array(a.comments_url) FROM item_sources a"
+        "  WHERE a.item_id = i.id AND a.comments_url IS NOT NULL)"
         " FROM items i LEFT JOIN item_texts t ON t.item_id = i.id WHERE i.id = ?",
         (item_id,),
     ).fetchone()
     if row is None:
         raise Problem(404, "not_found", "This article doesn't exist.")
-    return row
+    *article, comments = row
+    return (*article, json.loads(comments))
 
 
 def _write(

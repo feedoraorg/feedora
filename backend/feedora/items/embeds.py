@@ -243,10 +243,10 @@ def _card(page: str) -> str:
     host = _bare(urlsplit(page).hostname or "")
     shown = _SHOWN.get(host, host)
     text = (AUDIO if shown in _AUDIO_HOSTS else VIDEO).format(shown)
-    return f"[{text}]({_target(page)})"
+    return f"[{text}]({link_target(page)})"
 
 
-def _target(url: str) -> str:
+def link_target(url: str) -> str:
     """A URL as a Markdown link target, whatever characters it holds."""
     return re.sub(r"[\s()<>\\`]", lambda match: f"%{ord(match[0]):02X}", url)
 
@@ -266,7 +266,7 @@ def _link(iframe: HtmlElement, base_url: str) -> str | None:
     if page:
         return _card(page)
     text = " ".join((iframe.get("title") or "").split()) or url
-    return f"[{_text(text)}]({_target(url)})"
+    return f"[{_text(text)}]({link_target(url)})"
 
 
 @dataclass(frozen=True)
@@ -360,7 +360,7 @@ def _media_link(element: HtmlElement, base_url: str) -> str | None:
         return None
     url = urldefrag(url).url
     if element.tag == "audio":
-        return f"[{AUDIO_FILE}]({_target(url)})"
+        return f"[{AUDIO_FILE}]({link_target(url)})"
     marker: dict[str, str] = {}
     width = (element.get("width") or "").strip()
     height = (element.get("height") or "").strip()
@@ -370,7 +370,7 @@ def _media_link(element: HtmlElement, base_url: str) -> str | None:
     if poster:
         marker["poster"] = urldefrag(poster).url
     fragment = "&".join(("feedora-media", urlencode(marker))).rstrip("&")
-    return f"[{VIDEO_FILE}]({_target(f'{url}#{fragment}')})"
+    return f"[{VIDEO_FILE}]({link_target(f'{url}#{fragment}')})"
 
 
 def prepare(tree: HtmlElement, base_url: str) -> Embeds:

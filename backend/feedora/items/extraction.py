@@ -99,6 +99,8 @@ class _Pending:
     title: str
     feed_z: bytes | None
     from_feed: bool
+    # Its comments' addresses, one per appearance that has one.
+    discussions: list[str]
     # Whether its page is asked as a browser.
     as_browser: bool = False
     # The page of the source read through the signed-in browser that brought
@@ -111,13 +113,16 @@ class _Pending:
     video: bool = False
 
 
-async def feed_text(item_id: int, url: str, feed_z: bytes | None) -> str | None:
-    """The article's feed content as Markdown, if it has any."""
+async def feed_text(
+    item_id: int, url: str, feed_z: bytes | None, discussions: list[str]
+) -> str | None:
+    """The article's feed content as Markdown, if it has any; `discussions` are
+    its comments' addresses."""
     if feed_z is None:
         return None
     try:
         html = decompress(feed_z)
-        return await on_parsing_thread(fragment_text, html, url)
+        return await on_parsing_thread(fragment_text, html, url, discussions)
     except Exception as error:
         log.error(
             "Feed text not extracted",
@@ -298,6 +303,7 @@ class ExtractLoop:
             as_browser,
         ) in rows:
             via_site = source_url if via_browser else None
+            discussions = json.loads(comments)
             by_id[item_id] = _Pending(
                 id=item_id,
                 url=url,
@@ -309,7 +315,8 @@ class ExtractLoop:
                 or (via_site is not None and same_site(url, via_site))
                 # An entry whose address is its media file has no page.
                 or bool(is_file)
-                or _links_back(key, json.loads(comments)),
+                or _links_back(key, discussions),
+                discussions=discussions,
                 as_browser=bool(as_browser) and same_site(url, source_url),
                 via_site=via_site,
                 tries=tries,
@@ -336,7 +343,7 @@ class ExtractLoop:
 
     async def _text(self, item: _Pending) -> Text:
         if item.from_feed:
-            feed = await feed_text(item.id, item.url, item.feed_z)
+            feed = await feed_text(item.id, item.url, item.feed_z, item.discussions)
             if item.video:
                 return await self._video_text(item, feed)
             return Text("feed", feed) if feed else Text("none")
@@ -350,7 +357,7 @@ class ExtractLoop:
         )
         if page is None:
             return Text("pdf")
-        feed = await feed_text(item.id, item.url, item.feed_z)
+        feed = await feed_text(item.id, item.url, item.feed_z, item.discussions)
         if (
             page.markdown
             and describes(page.description, item.title)

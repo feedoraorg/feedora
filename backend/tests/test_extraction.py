@@ -1058,10 +1058,10 @@ def test_a_page_with_a_huge_tree_is_not_extracted(world, monkeypatch):
 def test_one_article_failing_leaves_the_others_extracted(world, monkeypatch):
     real = extraction.fragment_text
 
-    def fragment_text(html, url):
+    def fragment_text(html, url, discussions):
         if "broken" in html:
             raise RuntimeError("bug")
-        return real(html, url)
+        return real(html, url, discussions)
 
     monkeypatch.setattr(extraction, "fragment_text", fragment_text)
     source_id = add_source(world.db, text_from="feed")
@@ -1488,6 +1488,19 @@ def test_an_image_whose_caption_is_its_alt_shows_once(world):
     assert stored(world.db, item_id)["text"] == (
         "![Same](<https://cdn.example.com/a (1).png>)"
     )
+
+
+def test_a_line_that_is_only_the_discussions_link_is_no_text(world):
+    # The text of news.ycombinator.com/rss, when the page can't be read.
+    thread = "https://news.ycombinator.com/item?id=1"
+    feed = f"<a href='{thread}'>Comments</a>"
+    item_id = add_item(
+        world.db, add_source(world.db), content=feed, comments_url=thread
+    )
+
+    world.run(Site({ARTICLE_URL: httpx2.Response(404)}))
+
+    assert stored(world.db, item_id)["content_from"] == "none"
 
 
 def test_a_feed_text_of_links_keeps_even_a_short_page(world):
