@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import type { Settings } from "../src/lib/apiTypes";
 import { expectAccessibleInBothSchemes } from "./axe";
+import { goOffline, goOnline } from "./offline";
 import { DEFAULT_SETTINGS, serveStatus } from "./status";
 
 const DESKTOP = { width: 1280, height: 800 };
@@ -655,6 +656,23 @@ test("a change the server refuses is undone and reported", async ({ page }) => {
 		"Couldn't save the setting.",
 	);
 	await expect(pictures).not.toBeChecked();
+});
+
+test("a change made offline is undone at once, and never sent", async ({
+	page,
+}) => {
+	await page.setViewportSize(DESKTOP);
+	const changes = await open(page, "/settings#appearance");
+	const pictures = page.getByRole("switch", { name: "Article pictures" });
+	await expect(pictures).not.toBeChecked();
+	await goOffline(page);
+	await pictures.press("Space");
+	await expect(page.getByText("Can't reach Feedora")).toBeVisible();
+	await expect(pictures).not.toBeChecked();
+
+	await goOnline(page);
+	await expect(pictures).not.toBeChecked();
+	expect(changes).toEqual([]);
 });
 
 test("a refused change leaves a later one in place", async ({ page }) => {

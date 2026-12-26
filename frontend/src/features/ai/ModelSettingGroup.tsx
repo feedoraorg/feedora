@@ -53,7 +53,6 @@ export function useModelSettings(onSaved: () => void) {
 		queryFn: ({ signal }) => api("get", "/api/ai/models", { signal }),
 	});
 	const save = useMutation({
-		networkMode: "online",
 		mutationKey: MODELS_KEY,
 		mutationFn: ({
 			kind,

@@ -37,13 +37,11 @@ export function useListFeedChanges() {
 		queryClient.invalidateQueries({ queryKey: LIST_FEEDS_KEY });
 	return {
 		publish: useMutation({
-			networkMode: "online",
 			mutationFn: (list: FeedList) =>
 				api("post", "/api/list-feeds", { body: list }),
 			onSettled,
 		}),
 		newAddress: useMutation({
-			networkMode: "online",
 			mutationFn: (id: number) =>
 				api("post", "/api/list-feeds/{list_feed_id}/address", {
 					path: { list_feed_id: id },
@@ -51,7 +49,6 @@ export function useListFeedChanges() {
 			onSettled,
 		}),
 		turnOff: useMutation({
-			networkMode: "online",
 			mutationFn: (id: number) =>
 				api("delete", "/api/list-feeds/{list_feed_id}", {
 					path: { list_feed_id: id },

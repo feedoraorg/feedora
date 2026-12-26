@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import type { Chat, ChatMessage, Item, ItemRow } from "../src/lib/apiTypes";
 import { expectAccessibleInBothSchemes } from "./axe";
+import { goOffline, goOnline } from "./offline";
 import { DEFAULT_SETTINGS, serveStatus } from "./status";
 
 const ITEM: Item = {
@@ -603,4 +604,28 @@ test("Clear deletes the conversation once confirmed", async ({ page }) => {
 	await expect(clear).toHaveCount(0);
 	expect(clears()).toBe(2);
 	await expect(drawer.getByRole("textbox", { name: "Question" })).toBeFocused();
+});
+
+test("Clear says at once that Feedora can't be reached, and isn't sent later", async ({
+	page,
+}) => {
+	const { clears } = await serve(page, SAVED);
+	await page.goto("/item/1");
+	await chatButton(page).click();
+	const drawer = page.getByRole("dialog", { name: "Chat" });
+	await drawer.getByRole("button", { name: "Clear conversation" }).click();
+	const confirm = page.getByRole("alertdialog", {
+		name: "Clear this conversation?",
+	});
+	await goOffline(page);
+	await confirm.getByRole("button", { name: "Clear" }).click();
+	await expect(confirm.getByRole("alert")).toContainText(
+		"Feedora can't be reached.",
+	);
+	await confirm.getByRole("button", { name: "Cancel" }).click();
+	await expect(confirm).toBeHidden();
+
+	await goOnline(page);
+	await expect(drawer.getByText("Quoi de neuf ?")).toBeVisible();
+	expect(clears()).toBe(0);
 });

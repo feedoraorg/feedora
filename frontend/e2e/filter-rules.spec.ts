@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import type { NewRule, Rule, RuleChange, Source } from "../src/lib/apiTypes";
 import { expectAccessibleInBothSchemes } from "./axe";
+import { goOffline, goOnline } from "./offline";
 import { DEFAULT_RULE, serveStatus } from "./status";
 
 function source(id: number, title: string, kind: Source["kind"]): Source {
@@ -371,6 +372,26 @@ test("a delete waits for the rule's change on its way", async ({ page }) => {
 	expect((await changed).ok()).toBe(true);
 	expect(requests.map((r) => r.method)).toEqual(["PATCH", "DELETE"]);
 	await expect(page.getByText("Couldn't save the setting.")).toHaveCount(0);
+});
+
+test("a rule changed or deleted offline stays as it was", async ({ page }) => {
+	const requests = await serveRules(page, [DEFAULT_RULE]);
+	const old = rule(page, "Too old when first seen");
+	await expect(old.getByRole("switch")).toBeChecked();
+	await goOffline(page);
+	await old.getByRole("switch").press("Space");
+	await expect(page.getByText("Can't reach Feedora")).toBeVisible();
+	await expect(old.getByRole("switch")).toBeChecked();
+	await old.getByRole("button", { name: "Delete rule" }).click();
+	const dialog = page.getByRole("alertdialog", { name: "Delete this rule?" });
+	await dialog.getByRole("button", { name: "Delete rule" }).click();
+	await expect(dialog).toContainText("Feedora can't be reached.");
+	await dialog.getByRole("button", { name: "Cancel" }).click();
+	await expect(dialog).toBeHidden();
+
+	await goOnline(page);
+	await expect(old.getByRole("switch")).toBeChecked();
+	expect(requests).toEqual([]);
 });
 
 for (const [layout, size] of Object.entries({

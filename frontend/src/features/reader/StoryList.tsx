@@ -55,7 +55,6 @@ export function StoryList({
 	}, [isAll]);
 	const queryClient = useQueryClient();
 	const unlink = useMutation({
-		networkMode: "online",
 		mutationFn: (memberId: number) =>
 			api("post", "/api/items/{item_id}/not-same-story", {
 				path: { item_id: memberId },

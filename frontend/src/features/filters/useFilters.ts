@@ -69,7 +69,6 @@ export function useRestore(onLeave: () => void) {
 		);
 	};
 	return useMutation({
-		networkMode: "online",
 		mutationFn: (id: number) =>
 			api("post", "/api/items/{item_id}/restore", { path: { item_id: id } }),
 		onSuccess: async (_, id) => {
@@ -110,7 +109,6 @@ export function useChangeRule(id: number, onSaved: () => void) {
 			rules?.map((r) => (r.id === id ? { ...r, ...fields } : r)),
 		);
 	const { mutateAsync } = useMutation({
-		networkMode: "online",
 		scope: { id: `filter-rule-${id}` },
 		mutationFn: ({ change }: { change: RuleChange; previous?: Rule }) =>
 			api("patch", "/api/filters/{rule_id}", {
@@ -159,7 +157,6 @@ export function useChangeRule(id: number, onSaved: () => void) {
 export function useAddRule(onAdded: (rule: Rule) => void) {
 	const queryClient = useQueryClient();
 	return useMutation({
-		networkMode: "online",
 		mutationFn: (kind: RuleKind) =>
 			api("post", "/api/filters", {
 				body: { kind, params: NEW_PARAMS[kind] },
@@ -179,7 +176,6 @@ export function useAddRule(onAdded: (rule: Rule) => void) {
 export function useDeleteRule(id: number, onSaved: () => void) {
 	const queryClient = useQueryClient();
 	return useMutation({
-		networkMode: "online",
 		scope: { id: `filter-rule-${id}` },
 		mutationFn: (restore: boolean) =>
 			api("delete", "/api/filters/{rule_id}", {

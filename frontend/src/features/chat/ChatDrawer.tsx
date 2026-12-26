@@ -187,7 +187,6 @@ function Conversation({
 		box.current?.focus();
 	};
 	const clear = useMutation({
-		networkMode: "online",
 		mutationFn: () =>
 			api("delete", "/api/items/{item_id}/chat", {
 				path: { item_id: item.id },

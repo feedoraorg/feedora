@@ -260,7 +260,6 @@ export function SectionContent({
 function useSaveSettings(onSaved: () => void) {
 	const queryClient = useQueryClient();
 	return useMutation({
-		networkMode: "online",
 		mutationKey: SETTINGS_KEY,
 		mutationFn: (change: Change) =>
 			api("patch", "/api/settings", { body: change }),
