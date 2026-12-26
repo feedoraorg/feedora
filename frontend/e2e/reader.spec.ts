@@ -1684,6 +1684,16 @@ test.describe("on the phone", () => {
 			// font that loads late moves the end, and a pull counts only at it.
 			await expect(reader(page)).toContainText("Ce qui change");
 			await page.evaluate(() => document.fonts.ready);
+			// Its images too: they load lazily, and one that arrives with another
+			// shape than it declares moves the end as well.
+			await reader(page).evaluate((pane) =>
+				Promise.all(
+					[...pane.querySelectorAll("img")].map((image) => {
+						image.loading = "eager";
+						return image.decode();
+					}),
+				),
+			);
 			await pullLoaded;
 			return heading;
 		}
