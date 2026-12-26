@@ -1,6 +1,4 @@
 import {
-	type ComponentType,
-	lazy,
 	type ReactNode,
 	type RefObject,
 	Suspense,
@@ -42,6 +40,7 @@ import { t } from "../lib/i18n";
 import { whenIdle } from "../lib/idle";
 import { scrollToTop } from "../lib/scroll";
 import { useShortcut } from "../lib/shortcuts";
+import { whenOpened } from "../lib/whenOpened";
 import { BackToTop } from "../ui/BackToTop";
 import { Bar } from "../ui/Bar";
 import { PlainButton } from "../ui/Button";
@@ -65,20 +64,6 @@ import styles from "./Shell.module.css";
 import { ShortcutsDialog } from "./ShortcutsDialog";
 import { documentTitle, unreadCount, viewName } from "./title";
 import { useSidebar } from "./useSidebar";
-
-/** A page or pane loaded when it opens, as it isn't on the first screen;
-    `Failed` stands in for it when its module can't load. */
-function whenOpened<Props>(
-	load: () => Promise<ComponentType<Props>>,
-	Failed: ComponentType<Props>,
-) {
-	return lazy(() =>
-		load().then(
-			(Page) => ({ default: Page }),
-			() => ({ default: Failed }),
-		),
-	);
-}
 
 function PageLoadFailed({ header }: { header: PageHeader }) {
 	return (

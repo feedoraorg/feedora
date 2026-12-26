@@ -1,15 +1,14 @@
-import { lazy, Suspense } from "react";
+import { Suspense } from "react";
 import type { FeedList } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
+import { whenOpened } from "../../lib/whenOpened";
 import { Dialog } from "../../ui/Dialog";
 import { LoadFailed } from "../settings/SettingsPage";
 
 // Loaded when first opened: most visits only read the list.
-const FeedAddress = lazy(() =>
-	import("./FeedAddress").then(
-		(module) => ({ default: module.FeedAddress }),
-		() => ({ default: LoadFailed }),
-	),
+const FeedAddress = whenOpened(
+	() => import("./FeedAddress").then((m) => m.FeedAddress),
+	LoadFailed,
 );
 
 /** Feed address…: publishes the list as a feed for any feed reader, shows its

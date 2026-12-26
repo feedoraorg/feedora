@@ -1,7 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import {
 	type FormEvent,
-	lazy,
 	type ReactNode,
 	Suspense,
 	useEffect,
@@ -17,6 +16,7 @@ import type {
 	SourcePreview,
 } from "../../lib/apiTypes";
 import { sentences, t } from "../../lib/i18n";
+import { whenOpened } from "../../lib/whenOpened";
 import { Button } from "../../ui/Button";
 import { DialogActions, DialogBody } from "../../ui/Dialog";
 import { Link } from "../../ui/Link";
@@ -33,11 +33,9 @@ import { SupportedSitesButton } from "./SupportedSitesButton";
 import { MASK, SOURCES_KEY } from "./sources";
 
 // Loaded when a page is analyzed: most sources have a feed.
-const Discovery = lazy(() =>
-	import("../discovery/Discovery").then(
-		(module) => ({ default: module.Discovery }),
-		() => ({ default: LoadFailed }),
-	),
+const Discovery = whenOpened(
+	() => import("../discovery/Discovery").then((m) => m.Discovery),
+	LoadFailed,
 );
 
 /** After this long, a step under way says that some sites are slow. */

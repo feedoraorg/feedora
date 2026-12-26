@@ -181,6 +181,33 @@ function reader(page: Page) {
 	return page.getByRole("region", { name: "Article", exact: true });
 }
 
+// Its code can't be fetched when the connection drops, or once an update
+// replaced it on the server.
+test("the reader stays when a part of it can't load, which says so once opened", async ({
+	page,
+}) => {
+	await page.route(
+		/\/assets\/(HighlightLayer|ChatDrawer|TranslateDialog)-/,
+		(route) => route.abort(),
+	);
+	await serveItems(page, [item(1)]);
+	await page.goto("/item/1");
+	const article = reader(page);
+	await expect(article.getByText("Ce qui change")).toBeVisible();
+	const failed = "This page couldn't load.";
+	await article.getByRole("button", { name: "More actions" }).click();
+	await page.getByRole("menuitem", { name: "Translate to…" }).click();
+	const translate = page.getByRole("dialog", { name: "Translate to…" });
+	await expect(translate.getByText(failed)).toBeVisible();
+	await page.keyboard.press("Escape");
+	await expect(translate).toBeHidden();
+	await article.getByRole("button", { name: "Chat" }).click();
+	const chat = page.getByRole("dialog", { name: "Chat" });
+	await expect(chat.getByText(failed)).toBeVisible();
+	await page.keyboard.press("Escape");
+	await expect(article.getByText("Ce qui change")).toBeVisible();
+});
+
 test("the reader shows the article", async ({ page }) => {
 	await serveItems(page, [item(1)]);
 	await page.goto("/item/1");

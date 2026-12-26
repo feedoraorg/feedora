@@ -1,7 +1,8 @@
-import { lazy, Suspense, useState } from "react";
+import { Suspense, useState } from "react";
 import type { Topic, TopicSuggestion } from "../../lib/apiTypes";
 import { IS_DEMO } from "../../lib/demo";
 import { t } from "../../lib/i18n";
+import { whenOpened } from "../../lib/whenOpened";
 import { Dialog, DialogTrigger } from "../../ui/Dialog";
 import { IconButton } from "../../ui/IconButton";
 import { PlusIcon, SparklesIcon } from "../../ui/icons/icons";
@@ -9,18 +10,14 @@ import { LoadFailed } from "../settings/SettingsPage";
 import { useTopics } from "./topics";
 
 // Loaded when first opened: most visits only read the lists.
-const TopicEditor = lazy(() =>
-	import("./TopicEditor").then(
-		(module) => ({ default: module.TopicEditor }),
-		() => ({ default: LoadFailed }),
-	),
+const TopicEditor = whenOpened(
+	() => import("./TopicEditor").then((m) => m.TopicEditor),
+	LoadFailed,
 );
 
-const SuggestionsDialog = lazy(() =>
-	import("./SuggestionsDialog").then(
-		(module) => ({ default: module.SuggestionsDialog }),
-		() => ({ default: LoadFailed }),
-	),
+const SuggestionsDialog = whenOpened(
+	() => import("./SuggestionsDialog").then((m) => m.SuggestionsDialog),
+	LoadFailed,
 );
 
 function Editor({

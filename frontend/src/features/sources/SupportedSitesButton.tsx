@@ -1,15 +1,14 @@
-import { lazy, Suspense } from "react";
+import { Suspense } from "react";
 import { t } from "../../lib/i18n";
+import { whenOpened } from "../../lib/whenOpened";
 import { Button } from "../../ui/Button";
 import { Dialog, DialogTrigger } from "../../ui/Dialog";
 import { LoadFailed } from "../settings/SettingsPage";
 
 // Loaded when first opened: few visits add a source.
-const SupportedSites = lazy(() =>
-	import("./SupportedSites").then(
-		(module) => ({ default: module.SupportedSites }),
-		() => ({ default: LoadFailed }),
-	),
+const SupportedSites = whenOpened(
+	() => import("./SupportedSites").then((m) => m.SupportedSites),
+	LoadFailed,
 );
 
 /** The link that opens the list of everything a source can be (product §2,

@@ -1,16 +1,15 @@
-import { lazy, Suspense, useState } from "react";
+import { Suspense, useState } from "react";
 import type { Category } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
+import { whenOpened } from "../../lib/whenOpened";
 import { Dialog } from "../../ui/Dialog";
 import { LoadFailed } from "../settings/SettingsPage";
 import { useCategories } from "./categories";
 
 // Loaded when first opened: most visits only read the list.
-const EditCategory = lazy(() =>
-	import("./EditCategory").then(
-		(module) => ({ default: module.EditCategory }),
-		() => ({ default: LoadFailed }),
-	),
+const EditCategory = whenOpened(
+	() => import("./EditCategory").then((m) => m.EditCategory),
+	LoadFailed,
 );
 
 /** A category view's Edit dialog, opened from its header: name, delete. */

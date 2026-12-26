@@ -1,12 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-	type FormEvent,
-	lazy,
-	Suspense,
-	useEffect,
-	useRef,
-	useState,
-} from "react";
+import { type FormEvent, Suspense, useEffect, useRef, useState } from "react";
 import { useLocale } from "react-aria-components";
 import { routeUrl } from "../../app/router";
 import { api } from "../../lib/api";
@@ -15,6 +8,7 @@ import { IS_DEMO } from "../../lib/demo";
 import { sentences, t } from "../../lib/i18n";
 import { useEscape } from "../../lib/shortcuts";
 import { formatDay } from "../../lib/time";
+import { whenOpened } from "../../lib/whenOpened";
 import { Bar } from "../../ui/Bar";
 import { Button, LinkButton } from "../../ui/Button";
 import { Dialog, DialogActions, DialogQuestion } from "../../ui/Dialog";
@@ -29,6 +23,7 @@ import { useRules } from "../filters/useFilters";
 import { ITEMS_KEY } from "../list/items";
 import { BackButton } from "../reader/BackButton";
 import { SAVED_SEARCHES_KEY } from "../search/savedSearches";
+import { LoadFailed } from "../settings/SettingsPage";
 import { STATUS_KEY } from "../status/status";
 import { toastFailure } from "../status/toastFailure";
 import { useStatus } from "../status/useStatus";
@@ -54,24 +49,22 @@ import { useFetchNow } from "./useFetchNow";
 import { useSources } from "./useSources";
 
 // With React Aria's ComboBox, which the initial JavaScript leaves out.
-const CategoryField = lazy(() =>
-	import("../categories/CategoryField").then((module) => ({
-		default: module.CategoryField,
-	})),
+const CategoryField = whenOpened(
+	() => import("../categories/CategoryField").then((m) => m.CategoryField),
+	LoadFailed,
 );
 
 // With React Aria's Switch, in the same chunk as the ComboBox.
-const SourceSwitch = lazy(() =>
-	import("../categories/CategoryField").then((module) => ({
-		default: module.SourceSwitch,
-	})),
+const SourceSwitch = whenOpened(
+	() => import("../categories/CategoryField").then((m) => m.SourceSwitch),
+	// CategoryField, above it, says so.
+	() => null,
 );
 
 // With the analysis view, which few sources ever need.
-const AnalyzeAgain = lazy(() =>
-	import("../discovery/AnalyzeAgain").then((module) => ({
-		default: module.AnalyzeAgain,
-	})),
+const AnalyzeAgain = whenOpened(
+	() => import("../discovery/AnalyzeAgain").then((m) => m.AnalyzeAgain),
+	LoadFailed,
 );
 
 // Built on use, not at load: the interface language's catalog loads after

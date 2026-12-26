@@ -216,6 +216,16 @@ test("source details rename, choose the article text and pause", async ({
 	await expect(page).toHaveURL("/sources");
 });
 
+test("source details show the rest when a part's code can't load", async ({
+	page,
+}) => {
+	await page.route(/\/assets\/CategoryField-/, (route) => route.abort());
+	await serveSource(page, source());
+	const details = await openDetails(page);
+	await expect(details.getByText("This page couldn't load.")).toBeVisible();
+	await expect(details.getByRole("button", { name: "Pause" })).toBeVisible();
+});
+
 test("source details show the last 30 days", async ({ page }) => {
 	await serveSource(page, source());
 	const dialog = await openDetails(page);

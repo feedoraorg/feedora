@@ -1,14 +1,8 @@
-import {
-	lazy,
-	type ReactNode,
-	Suspense,
-	useEffect,
-	useRef,
-	useState,
-} from "react";
+import { type ReactNode, Suspense, useEffect, useRef, useState } from "react";
 import { goBack, routeUrl } from "../../app/router";
 import { t } from "../../lib/i18n";
 import { PHONE, useMediaQuery } from "../../lib/media";
+import { whenOpened } from "../../lib/whenOpened";
 import { Button } from "../../ui/Button";
 import { IconButton } from "../../ui/IconButton";
 import { DisabledInDemo } from "../../ui/InDemo";
@@ -30,11 +24,9 @@ import { placeOf, SECTIONS, type Section } from "./sections";
 // menu is what a phone shows first. They load when Settings opens, or once the
 // browser is idle.
 export const loadSections = () => import("./SettingsSections");
-const SectionContent = lazy(() =>
-	loadSections().then(
-		(module) => ({ default: module.SectionContent }),
-		() => ({ default: LoadFailed }),
-	),
+const SectionContent = whenOpened(
+	() => loadSections().then((m) => m.SectionContent),
+	LoadFailed,
 );
 
 /** A part's code couldn't load: a new version may have replaced it. */
