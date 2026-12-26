@@ -106,7 +106,7 @@ class AudioLoop:
         remove_old_audio(db, folder, datetime.now(UTC), audio_keep_days(db))
         rows = self._db.execute(
             "SELECT e.digest_id, e.number, e.job, d.user_id, d.lang, d.text,"
-            " d.detail, e.script, e.status FROM digest_episodes e"
+            " d.detail, e.script FROM digest_episodes e"
             " JOIN digests d ON d.id = e.digest_id"
             " WHERE e.status IN ('making', 'queued')"
             # One cut short by a restart first, then the queue in order.
@@ -114,15 +114,15 @@ class AudioLoop:
         ).fetchall()
         if not rows:
             return Pass()
-        *fields, status = rows[0]
-        asked = _Asked(*fields)
-        if status == "queued":
-            with transaction(db):
-                db.execute(
-                    "UPDATE digest_episodes SET status = 'making', progress = 0"
-                    f" WHERE {_THIS_JOB} AND status = 'queued'",
-                    asked.key,
-                )
+        asked = _Asked(*rows[0])
+        # Also for one already being made: on a full disk this fails before
+        # anything is paid for, at each try, rather than after it.
+        with transaction(db):
+            db.execute(
+                "UPDATE digest_episodes SET status = 'making', progress = 0"
+                f" WHERE {_THIS_JOB} AND status IN ('making', 'queued')",
+                asked.key,
+            )
         try:
             await self._make(asked)
         except _Stopped:

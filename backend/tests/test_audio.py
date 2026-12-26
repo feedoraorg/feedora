@@ -1,6 +1,7 @@
 import asyncio
 import json
 import re
+import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -227,6 +228,27 @@ def test_a_failed_speech_call_fails_the_job_with_its_problem(app, run, asgi_get)
     assert status == "failed"
     assert audio["error"]["code"] == "ai_bad_key"
     assert (audio["script"], audio["file"], file) == (SCRIPT, False, 404)
+
+
+def test_nothing_is_spoken_when_nothing_can_be_saved(app, run):
+    """Tried again each minute, the job of a full disk would pay for speech
+    that is lost each time."""
+    provider = Provider()
+
+    async def body(db, headers):
+        set_up(app, provider)
+        add_digest(db)
+        with transaction(db):
+            db.execute("UPDATE digest_episodes SET status = 'making', job = 1")
+        db.execute(
+            "CREATE TEMP TRIGGER full BEFORE UPDATE ON digest_episodes"
+            " BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END"
+        )
+        with pytest.raises(sqlite3.Error, match="full"):
+            await job.AudioLoop(app.state).run_pass()
+        return usage_rows(db)
+
+    assert run(body) == provider.spoken == []
 
 
 def test_a_section_the_model_never_says_reads_the_digest_s_text(app, run, asgi_get):
