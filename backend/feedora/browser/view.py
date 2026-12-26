@@ -18,7 +18,7 @@ from urllib.parse import urlsplit
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from feedora.auth.origin import same_origin_websocket
-from feedora.auth.sessions import COOKIE_NAME, find_session
+from feedora.auth.sessions import cookie_name, find_session
 from feedora.browser.screen import VNC_PORT
 from feedora.browser.sign_in import SignIn
 
@@ -38,7 +38,7 @@ log = logging.getLogger(__name__)
 @router.websocket("/view")
 async def view(websocket: WebSocket) -> None:
     state = websocket.app.state
-    token = websocket.cookies.get(COOKIE_NAME)
+    token = websocket.cookies.get(cookie_name(websocket.app.state.config))
     sign_in: SignIn | None = state.sign_ins.open
     if (
         token is None

@@ -31,6 +31,16 @@
 	font-size: var(--text-sm);
 }
 
+.needsHttps {
+	display: grid;
+	gap: var(--space-4);
+	overflow-wrap: anywhere;
+
+	& > p {
+		margin: 0;
+	}
+}
+
 .form {
 	display: grid;
 	gap: var(--space-4);

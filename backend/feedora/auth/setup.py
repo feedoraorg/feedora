@@ -116,7 +116,7 @@ async def setup(body: Setup, request: Request, response: Response) -> None:
             store_time_zone(db, body.time_zone)
     state.setup_code = None
     log.info("Account created")
-    set_session_cookie(response, token)
+    set_session_cookie(response, token, state.config)
 
 
 def _account_exists() -> Problem:

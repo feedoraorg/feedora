@@ -37,6 +37,24 @@ export function signedIn(queryClient: QueryClient, url: string) {
 	navigate(parseRoute(returnUrl(url)), { replace: true });
 }
 
+/** Whether the browser refuses the session cookie here. It is `Secure`, which
+    browsers keep over HTTPS only, and on localhost too; Safari refuses it
+    there, although it calls the page a secure context, so the browser is
+    tried. With FEEDORA_ALLOW_HTTP the cookie isn't `Secure`, and the server
+    says so in the page. */
+export function refusesSessionCookie(): boolean {
+	if (document.querySelector('meta[name="feedora-allow-http"]')) return false;
+	// With cookies turned off, HTTPS wouldn't help.
+	if (location.protocol === "https:" || !navigator.cookieEnabled) return false;
+	const name = "feedora_try=1";
+	// biome-ignore lint/suspicious/noDocumentCookie: the Cookie Store API is missing over plain HTTP
+	document.cookie = `${name}; Secure; SameSite=Strict`;
+	const isKept = document.cookie.includes(name);
+	// biome-ignore lint/suspicious/noDocumentCookie: as above
+	document.cookie = `${name}; Secure; SameSite=Strict; Max-Age=0`;
+	return !isKept;
+}
+
 /** A wait before the next attempt, as "5 seconds" or "3 minutes". */
 export function formatWait(seconds: number, locale: string): string {
 	const [value, unit] =

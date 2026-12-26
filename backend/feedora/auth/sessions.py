@@ -19,10 +19,15 @@ from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from feedora.auth.accounts import account_exists
+from feedora.core.config import Config
 from feedora.core.db import db_time
 from feedora.core.problems import Problem
 
 COOKIE_NAME = "feedora_session"
+# With FEEDORA_ALLOW_HTTP, a name of its own: over plain HTTP a browser refuses
+# to replace a `Secure` cookie, and once the setting is off again, a cookie that
+# crossed the network readable no longer signs in.
+HTTP_COOKIE_NAME = "feedora_http_session"
 LIFETIME = timedelta(days=30)
 EXTEND_AFTER = timedelta(hours=1)
 TOKEN_BYTES = 32
@@ -100,13 +105,17 @@ def delete_expired_sessions(db: sqlite3.Connection, now: datetime) -> int:
     ).rowcount
 
 
-def set_session_cookie(response: Response, token: str) -> None:
+def cookie_name(config: Config) -> str:
+    return HTTP_COOKIE_NAME if config.allow_http else COOKIE_NAME
+
+
+def set_session_cookie(response: Response, token: str, config: Config) -> None:
     response.set_cookie(
-        COOKIE_NAME,
+        cookie_name(config),
         token,
         max_age=int(LIFETIME.total_seconds()),
         path="/",
-        secure=True,
+        secure=not config.allow_http,
         httponly=True,
         samesite="strict",
     )
@@ -116,14 +125,19 @@ def replace_session_cookie(request: Request, response: Response, token: str) -> 
     """For a new session of a signed-in browser, instead of any renewal of the
     old session's cookie."""
     _drop_renewal(request)
-    set_session_cookie(response, token)
+    set_session_cookie(response, token, request.app.state.config)
 
 
 def clear_session_cookie(request: Request, response: Response) -> None:
     """At sign-out, instead of any renewal of the cookie."""
     _drop_renewal(request)
+    config = request.app.state.config
     response.delete_cookie(
-        COOKIE_NAME, path="/", secure=True, httponly=True, samesite="strict"
+        cookie_name(config),
+        path="/",
+        secure=not config.allow_http,
+        httponly=True,
+        samesite="strict",
     )
 
 
@@ -132,7 +146,7 @@ async def require_session(request: Request) -> Session:
     `setup_required` while no account exists, so that the app opens setup."""
     db = request.app.state.db
     now = datetime.now(UTC)
-    token = request.cookies.get(COOKIE_NAME)
+    token = request.cookies.get(cookie_name(request.app.state.config))
     session = find_session(db.reader, token, now) if token else None
     if token is None or session is None:
         if not account_exists(db.reader):
@@ -164,7 +178,7 @@ class RenewSessionCookie:
                 token = scope.get("state", {}).get(_RENEW)
                 if token:
                     cookie = Response()
-                    set_session_cookie(cookie, token)
+                    set_session_cookie(cookie, token, scope["app"].state.config)
                     headers = MutableHeaders(scope=message)
                     headers.append("set-cookie", cookie.headers["set-cookie"])
             await send(message)

@@ -61,7 +61,7 @@ async def login(body: Login, request: Request, response: Response) -> None:
             raise Problem(401, "login_failed", "The username or the password is wrong.")
         limiter.succeeded()
     log.info("Signed in")
-    set_session_cookie(response, token)
+    set_session_cookie(response, token, state.config)
 
 
 @signed_in_router.post("/logout", status_code=204)

@@ -34,7 +34,7 @@ services:
     container_name: feedora
     restart: unless-stopped
     ports:
-      - "8080:8080"  # change the first 8080 to use another port
+      - "127.0.0.1:8080:8080"  # this machine only; change the first 8080 for another port
     volumes:
       - data:/data
 
@@ -42,9 +42,14 @@ volumes:
   data:
 ```
 
-Then start it with `docker compose up -d`, and open the setup page with the one-time code from `docker logs feedora`. Nothing needs to be set: the time zone comes from your browser when you create the account.
+Start it with `docker compose up -d`, then open it:
 
-Feedora listens on port 8080. The image runs as a non-root user and holds no setuid or setgid file; Feedora writes only to `/data`. `docker build -t ghcr.io/feedoraorg/feedora:latest .` builds the image from a checkout instead.
+- **On the machine that runs it:** open `http://localhost:8080` in Chrome, Edge or Firefox (Safari needs HTTPS there too).
+- **On a server:** put it behind a [reverse proxy](docs/reverse-proxy.md) and open its HTTPS address. Browsers refuse the sign-in cookie over plain HTTP, so `http://your-server:8080` can't sign in. The guide also covers a home network [without a reverse proxy](docs/reverse-proxy.md#without-a-reverse-proxy).
+
+Enter the one-time setup code from `docker logs feedora`. Nothing needs to be set: the time zone comes from your browser when you create the account.
+
+The image runs as a non-root user and holds no setuid or setgid file; Feedora writes only to `/data`. `docker build -t ghcr.io/feedoraorg/feedora:latest .` builds the image from a checkout instead.
 
 ## Documentation
 

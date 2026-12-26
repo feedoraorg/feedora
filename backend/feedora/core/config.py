@@ -47,6 +47,8 @@ class Config:
     # The signed-in browser's WebDriver address; its block in compose.yaml
     # needs no change.
     browser_url: str = DEFAULT_BROWSER_URL
+    # Sign-in over plain HTTP: the session cookie isn't `Secure`.
+    allow_http: bool = False
     # Only the end-to-end tests' server: the fetcher may reach loopback.
     test_loopback: bool = False
 
@@ -68,7 +70,8 @@ def load_config(env: Mapping[str, str]) -> Config:
             env.get("FEEDORA_EMBEDDING_MODEL", "").strip()
         ),
         browser_url=_browser_url(env.get("FEEDORA_BROWSER_URL", "").strip()),
-        test_loopback=_test_loopback(env.get("FEEDORA_TEST_LOOPBACK", "").strip()),
+        allow_http=_switch(env, "FEEDORA_ALLOW_HTTP"),
+        test_loopback=_switch(env, "FEEDORA_TEST_LOOPBACK"),
     )
 
 
@@ -92,9 +95,10 @@ def _check_proxies(env: Mapping[str, str]) -> None:
             )
 
 
-def _test_loopback(value: str) -> bool:
+def _switch(env: Mapping[str, str], name: str) -> bool:
+    value = env.get(name, "").strip()
     if value not in ("", "0", "1"):
-        raise ConfigError(f"FEEDORA_TEST_LOOPBACK must be 1 or unset, got {value!r}")
+        raise ConfigError(f"{name} must be 1 or unset, got {value!r}")
     return value == "1"
 
 

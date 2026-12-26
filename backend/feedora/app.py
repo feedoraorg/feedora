@@ -12,7 +12,7 @@ from pathlib import Path
 from time import perf_counter
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.datastructures import MutableHeaders
 from starlette.middleware.gzip import GZipMiddleware
@@ -135,6 +135,9 @@ SECURITY_HEADERS = {
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
 }
+# With FEEDORA_ALLOW_HTTP, in the page: sign-in and setup then show their form
+# over plain HTTP too (the frontend's features/auth/signIn.ts).
+ALLOW_HTTP = '<meta name="feedora-allow-http">'
 # Vite puts a content hash in every file name under assets/.
 IMMUTABLE = "public, max-age=31536000, immutable"
 # Starlette's defaults already leave out event streams and compressed formats.
@@ -238,7 +241,7 @@ def create_app(config: Config | None = None, static_dir: Path | None = None) -> 
     if static_dir is None:
         static_dir = STATIC_DIR
     if static_dir.is_dir():
-        _serve_frontend(app, static_dir)
+        _serve_frontend(app, static_dir, allow_http=app.state.config.allow_http)
     else:
         log.info(
             "No frontend build, serving the API only",
@@ -467,7 +470,7 @@ class _HashedAssets(StaticFiles):
         return response
 
 
-def _serve_frontend(app: FastAPI, static_dir: Path) -> None:
+def _serve_frontend(app: FastAPI, static_dir: Path, *, allow_http: bool) -> None:
     """Hashed assets, the build's top-level files (index.html, the manifest,
     icons), and index.html for every other path except the API's."""
     app.mount(
@@ -477,10 +480,16 @@ def _serve_frontend(app: FastAPI, static_dir: Path) -> None:
     # Vite copies public/ to the top level; files in its subfolders are not served.
     files = {path.name: path for path in static_dir.iterdir() if path.is_file()}
     index = static_dir / "index.html"
+    page = None
+    if allow_http:
+        page = index.read_text("utf-8").replace("</head>", f"{ALLOW_HTTP}</head>", 1)
 
     @app.api_route("/{path:path}", methods=["GET", "HEAD"], include_in_schema=False)
-    async def frontend(path: str) -> FileResponse:
+    async def frontend(path: str) -> Response:
         if path == "api" or path.startswith("api/"):
             raise HTTPException(status_code=404)
+        headers = {"Cache-Control": "no-cache"}
         file = files.get(path, index)
-        return FileResponse(file, headers={"Cache-Control": "no-cache"})
+        if page is not None and file == index:
+            return HTMLResponse(page, headers=headers)
+        return FileResponse(file, headers=headers)

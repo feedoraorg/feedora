@@ -10,6 +10,7 @@ Nothing needs to be set. These environment variables are optional: add the ones 
 | Variable | Default | Purpose |
 |---|---|---|
 | `FEEDORA_PUBLIC_URL` | unset | The URL you open Feedora at, such as `https://feedora.example.com`. Set it if your reverse proxy doesn't pass on the `Host` header. Feedora then accepts changes only from pages at this address |
+| `FEEDORA_ALLOW_HTTP` | unset | `1` allows signing in over plain HTTP, on a [home network without HTTPS](reverse-proxy.md#without-https-on-your-home-network) |
 | `FEEDORA_SECRET_KEY` | unset: Feedora generates `/data/secret.key` | Encrypts the AI provider keys and mail folder passwords stored in the database. If set, at least 32 characters, such as the output of `openssl rand -base64 32` |
 | `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY` | unset | An outbound proxy for all of Feedora's requests, an `http://` or `https://` address. SOCKS proxies aren't supported |
 | `FEEDORA_FALLBACK_USER_AGENT` | a current Chrome on Windows | The browser User-Agent used for the sites that refuse feed readers; `none` to never use one |

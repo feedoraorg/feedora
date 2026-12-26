@@ -219,3 +219,56 @@ for (const path of ["/login", "/setup"]) {
 		expect(errors).toEqual([]);
 	});
 }
+
+for (const path of ["/login", "/setup"]) {
+	test(`${path} over plain HTTP says how to open Feedora instead`, async ({
+		page,
+		baseURL,
+	}) => {
+		// A server's address: the browser keeps no Secure cookie there.
+		await page.route("http://feedora.example.com:8080/**", async (route) => {
+			const { pathname } = new URL(route.request().url());
+			await route.fulfill({
+				response: await route.fetch({ url: baseURL + pathname }),
+			});
+		});
+		await page.goto(`http://feedora.example.com:8080${path}`);
+		await expect(page.getByText("Open Feedora over HTTPS")).toBeVisible();
+		await expect(page.getByText("http://localhost:8080")).toBeVisible();
+		await expect(
+			page.getByRole("link", { name: "How to set up HTTPS" }),
+		).toHaveAttribute("href", "https://feedora.org/docs/reverse-proxy/");
+		await expect(page.getByRole("textbox")).toHaveCount(0);
+		await expectAccessibleInBothSchemes(page);
+		await page.screenshot({ path: test.info().outputPath("http.png") });
+	});
+}
+
+test("where plain HTTP is allowed, sign-in shows its form", async ({
+	page,
+	baseURL,
+}) => {
+	await page.route("http://feedora.example.com:8080/**", async (route) => {
+		const { pathname } = new URL(route.request().url());
+		const response = await route.fetch({ url: baseURL + pathname });
+		if (pathname !== "/login") return route.fulfill({ response });
+		// What the server adds with FEEDORA_ALLOW_HTTP.
+		const body = (await response.text()).replace(
+			"</head>",
+			'<meta name="feedora-allow-http"></head>',
+		);
+		await route.fulfill({ response, body });
+	});
+	await page.goto("http://feedora.example.com:8080/login");
+	await expect(page.getByLabel("Username")).toBeVisible();
+	await expect(page.getByText("Open Feedora over HTTPS")).toHaveCount(0);
+});
+
+test("trying the session cookie leaves nothing behind", async ({
+	page,
+	context,
+}) => {
+	await page.goto("/login");
+	await expect(page.getByLabel("Username")).toBeVisible();
+	expect(await context.cookies()).toEqual([]);
+});

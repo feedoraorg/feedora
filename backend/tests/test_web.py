@@ -178,6 +178,24 @@ def test_event_streams_are_not_gzipped(app, get):
     assert "content-encoding" not in reply.headers
 
 
+@pytest.mark.parametrize("path", ["/", "/login", "/index.html"])
+def test_with_allow_http_the_page_says_so(tmp_path, build, asgi_get, path):
+    (build / "index.html").write_text("<html><head></head><body>é</body></html>")
+    env = {"FEEDORA_DATA_DIR": str(tmp_path), "FEEDORA_ALLOW_HTTP": "1"}
+    app = create_app(load_config(env), static_dir=build)
+
+    async def run():
+        async with app.router.lifespan_context(app):
+            return await asgi_get(app, path)
+
+    reply = asyncio.run(run())
+    assert reply.headers["cache-control"] == "no-cache"
+    # The name the frontend's signIn.ts reads.
+    assert reply.body.decode() == (
+        '<html><head><meta name="feedora-allow-http"></head><body>é</body></html>'
+    )
+
+
 def test_an_app_made_without_a_folder_serves_the_build_where_static_dir_points(
     tmp_path, build, monkeypatch, asgi_get
 ):

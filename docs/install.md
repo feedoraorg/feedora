@@ -25,7 +25,7 @@ Feedora runs as one Docker container.
        container_name: feedora
        restart: unless-stopped
        ports:
-         - "8080:8080"  # change the first 8080 to use another port
+         - "127.0.0.1:8080:8080"  # this machine only; change the first 8080 for another port
        volumes:
          - data:/data
 
@@ -39,7 +39,12 @@ Feedora runs as one Docker container.
    docker compose up -d
    ```
 
-3. Open your server's address in your browser, with port 8080 or the one you chose, such as `http://your-server:8080`. Enter the one-time setup code from the logs:
+3. Open Feedora:
+
+   - **On the machine that runs it:** open `http://localhost:8080` in Chrome, Edge or Firefox. Safari needs HTTPS there too.
+   - **On a server:** put Feedora behind a [reverse proxy](reverse-proxy.md) and open its HTTPS address. Browsers refuse the sign-in cookie over plain HTTP, so `http://your-server:8080` can't sign in. If you don't have a reverse proxy, the guide shows [what to do](reverse-proxy.md#without-a-reverse-proxy).
+
+4. Enter the one-time setup code from the logs:
 
    ```sh
    docker logs feedora

@@ -278,6 +278,43 @@ def test_logout_ends_only_this_session(env, run, post, asgi_get, sign_in):
     assert other_after.status == 200
 
 
+def test_allow_http_signs_in_with_a_cookie_that_works_over_http(
+    env, run, post, asgi_get, sign_in
+):
+    del env["FEEDORA_PUBLIC_URL"]
+    env["FEEDORA_ALLOW_HTTP"] = "1"
+    # As a browser sends over http: no Sec-Fetch-Site, the page's own origin.
+    page = {"host": "192.0.2.7:8080", "origin": "http://192.0.2.7:8080"}
+
+    async def signed_in_over_http(app):
+        secure = {"cookie": sign_in(app)["cookie"]}
+        login = await post(app, "/api/auth/login", _login(), page)
+        name_and_token = login.headers["set-cookie"].partition(";")[0]
+        cookie = {"cookie": name_and_token}
+        _age(env, 2)
+        renewed = await asgi_get(app, "/api/status", cookie)
+        refused = await asgi_get(app, "/api/status", secure)
+        logout = await post(app, "/api/auth/logout", headers=page | cookie)
+        again = await post(app, "/api/auth/login", _login(), page)
+        kept = again.headers["set-cookie"].partition(";")[0]
+        return login, renewed, logout, refused, {"cookie": kept}
+
+    login, renewed, logout, refused, kept = run(signed_in_over_http)
+    assert (login.status, renewed.status, logout.status) == (204, 200, 204)
+    for reply in (login, renewed, logout):
+        name, _, rest = reply.headers["set-cookie"].partition("=")
+        # Its own name: over http a browser won't replace a `Secure` cookie.
+        assert name == "feedora_http_session"
+        attributes = {a.lower() for a in rest.split("; ")[1:]}
+        assert "secure" not in attributes
+        assert {"httponly", "samesite=strict"} <= attributes
+    _problem(refused, 401, "not_signed_in")
+
+    # Turned off again: a cookie that crossed the network readable is refused.
+    del env["FEEDORA_ALLOW_HTTP"]
+    _problem(run(lambda app: asgi_get(app, "/api/status", kept)), 401, "not_signed_in")
+
+
 def test_logout_all_ends_every_session(env, run, post, asgi_get, sign_in):
     async def scenario(app):
         headers = sign_in(app)

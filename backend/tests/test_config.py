@@ -144,17 +144,23 @@ def test_invalid_fallback_user_agent(value):
 @pytest.mark.parametrize(
     ("value", "on"), [(None, False), ("", False), ("0", False), ("1", True)]
 )
-def test_the_loopback_switch_is_off_unless_set_to_1(value, on):
-    env = (
-        PUBLIC_URL if value is None else {**PUBLIC_URL, "FEEDORA_TEST_LOOPBACK": value}
-    )
-    assert load_config(env).test_loopback is on
+@pytest.mark.parametrize(
+    ("name", "field"),
+    [
+        ("FEEDORA_ALLOW_HTTP", "allow_http"),
+        ("FEEDORA_TEST_LOOPBACK", "test_loopback"),
+    ],
+)
+def test_a_switch_is_off_unless_set_to_1(name, field, value, on):
+    env = PUBLIC_URL if value is None else {**PUBLIC_URL, name: value}
+    assert getattr(load_config(env), field) is on
 
 
+@pytest.mark.parametrize("name", ["FEEDORA_ALLOW_HTTP", "FEEDORA_TEST_LOOPBACK"])
 @pytest.mark.parametrize("value", ["true", "yes", "2"])
-def test_an_unclear_loopback_switch_stops_startup(value):
-    with pytest.raises(ConfigError, match="FEEDORA_TEST_LOOPBACK"):
-        load_config({**PUBLIC_URL, "FEEDORA_TEST_LOOPBACK": value})
+def test_an_unclear_switch_stops_startup(name, value):
+    with pytest.raises(ConfigError, match=name):
+        load_config({**PUBLIC_URL, name: value})
 
 
 @pytest.mark.parametrize("name", ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"])
