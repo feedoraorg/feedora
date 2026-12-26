@@ -6,6 +6,7 @@ last 48 hours of `/best` moves with it. Points and comment counts are not read.
 """
 
 import json
+import re
 import time
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
@@ -155,7 +156,7 @@ def _search(params: Mapping[str, list[str]]) -> Query:
 
 def _second(value: str) -> int | None:
     """A Unix time written as plain digits."""
-    return int(value) if value.isascii() and value.isdigit() else None
+    return int(value) if re.fullmatch(r"[0-9]{1,12}", value) else None
 
 
 class HackerNews:

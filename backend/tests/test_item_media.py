@@ -150,6 +150,7 @@ def test_a_files_type_is_declared_else_its_extensions(declared, url, kind):
         ("1:75:00", None),
         ("4:65", None),
         ("0", None),
+        ("9" * 5000, None),
         ("an hour", None),
         (True, None),
         (None, None),

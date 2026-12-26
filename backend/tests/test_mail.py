@@ -203,6 +203,13 @@ def test_a_message_without_id_subject_or_date_still_is_one():
     assert entry.published_at == datetime(2026, 12, 3, 10, tzinfo=UTC)
 
 
+def test_a_date_past_the_calendars_end_is_when_the_server_got_it():
+    entry = entry_of(raw(1, date="Fri, 31 Dec 9999 23:59:59 -0500"))
+
+    assert entry is not None
+    assert entry.published_at == datetime(2026, 12, 3, 10, tzinfo=UTC)
+
+
 def test_an_encoded_subject_is_decoded():
     entry = entry_of(raw(1, subject="Café — l'édition"))
 

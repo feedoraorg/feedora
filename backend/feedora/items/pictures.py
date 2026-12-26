@@ -36,7 +36,7 @@ MIN_TEXT_WIDTH = 300
 _PAGE_META = ("og:image", "og:image:url", "og:image:secure_url", "twitter:image")
 # A Markdown image, `![alt](address)` or `![alt](<address> "title")`.
 _IMAGE = re.compile(r"!\[(?:[^\]\\]|\\.)*\]\(\s*<?([^\s)>]+)")
-_SIZE = re.compile(r"feedora-size=(\d+)x(\d+)")
+_SIZE = re.compile(r"feedora-size=(\d{1,9})x(\d{1,9})")
 _FORMATS = ("JPEG", "PNG", "WEBP", "GIF")
 
 

@@ -939,6 +939,56 @@ def test_a_json_feed_is_read_whatever_its_content_type():
     assert (feed.title, feed.entries, feed.icon_url) == ("daring.example.com", (), None)
 
 
+def test_one_bad_value_in_a_json_feed_spoils_nothing_else():
+    url = "https://json.example.com/feed.json"
+    document = {
+        "version": JSON_VERSION,
+        "title": "Half \ud83d",
+        "home_page_url": "https://[site]/",
+        "icon": "https://[cdn]/icon.png",
+        "favicon": "https://json.example.com/icon.png",
+        "items": [
+            {"id": "1", "url": "/1", "title": "Before our era", "date_published": date}
+            for date in ("0001-01-01T00:00:00+01:00", "9999-12-31T23:59:59-05:00")
+        ],
+    }
+
+    feed = parse(fetched(json.dumps(document).encode(), url, JSON), url)
+
+    assert feed is not None
+    assert feed.title == "Half \ufffd"
+    assert (feed.site_url, feed.icon_url) == (None, "https://json.example.com/icon.png")
+    assert [entry.published_at for entry in feed.entries] == [None, None]
+
+
+@pytest.mark.parametrize(
+    ("codes", "shown"),
+    [
+        # An emoji written as the two halves UTF-16 makes of it.
+        ("&#55357;&#56832;", "\U0001f600"),
+        ("&#xD83D;&#xDE00;", "\U0001f600"),
+        ("&#x1F600;&#233;", "\U0001f600é"),
+        ("&#55357;", "\ufffd"),
+        ("&#99999999999;", "\ufffd"),
+        # Python reads no number past 4,300 digits.
+        (f"&#{'9' * 5000};", "\ufffd"),
+        (f"&amp;#{'9' * 5000};", "\ufffd"),
+    ],
+)
+def test_a_character_code_feedparser_can_not_take_spoils_no_feed(codes, shown):
+    url = "https://blog.example.com/feed"
+    body = (
+        '<?xml version="1.0"?><rss version="2.0"><channel><title>Blog</title>'
+        f"<item><title>Hello {codes}</title><link>https://blog.example.com/1</link>"
+        "</item></channel></rss>"
+    )
+
+    feed = parse(fetched(body.encode(), url), url)
+
+    assert feed is not None
+    assert [entry.title for entry in feed.entries] == [f"Hello {shown}"]
+
+
 @pytest.mark.parametrize(
     "body",
     [
@@ -972,6 +1022,16 @@ def test_a_json_feed_keeps_only_its_newest_entries(monkeypatch):
 
     assert feed is not None
     assert [e.guid for e in feed.entries] == ["3", "2"]
+
+
+def test_a_page_with_an_endless_character_code_still_links_its_feed():
+    head = (
+        f'<meta name="description" content="&#{"9" * 5000};">'
+        '<link rel="alternate" type="application/rss+xml" href="/feed">'
+    )
+    links = feed_links(fetched(page(head), "https://blog.example.com/", HTML))
+
+    assert [link.url for link in links] == ["https://blog.example.com/feed"]
 
 
 def test_a_page_links_its_json_feed_but_not_other_json():

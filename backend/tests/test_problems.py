@@ -176,3 +176,18 @@ def test_every_api_route_declares_problem_responses(tmp_path):
                 "application/problem+json"
                 in operation["responses"]["default"]["content"]
             ), path
+
+
+def test_every_id_in_a_path_is_one_sqlite_can_hold(tmp_path):
+    """Past 64 bits, SQLite refuses the number and the answer was a 500."""
+    env = {"FEEDORA_PUBLIC_URL": "https://feedora.example.com"}
+    app = create_app(load_config({**env, "FEEDORA_DATA_DIR": str(tmp_path)}))
+    ids = [
+        (path, parameter["schema"])
+        for path, item in app.openapi()["paths"].items()
+        for operation in item.values()
+        for parameter in operation.get("parameters", [])
+        if parameter["in"] == "path" and parameter["schema"].get("type") == "integer"
+    ]
+    assert len(ids) > 10
+    assert [path for path, schema in ids if "maximum" not in schema] == []

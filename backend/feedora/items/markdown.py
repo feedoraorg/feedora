@@ -197,8 +197,8 @@ def canonical_url(tree: HtmlElement, url: str) -> str | None:
     for link in tree.iter("link"):
         if "canonical" not in (link.get("rel") or "").lower().split():
             continue
-        canonical = urljoin(url, (link.get("href") or "").strip())
-        try:
+        try:  # a broken IPv6 address, such as an unfilled `https://[site]/`
+            canonical = urljoin(url, (link.get("href") or "").strip())
             parts = urlsplit(url_key(canonical))
             page_host = urlsplit(url_key(url)).netloc
         except ValueError:
@@ -233,7 +233,10 @@ def _images(html: str, url: str) -> str | None:
             continue
         alt = " ".join((image.get("alt") or "").split())
         title = " ".join((image.get("title") or "").split())
-        target = urljoin(url, src)
+        try:
+            target = urljoin(url, src)
+        except ValueError:  # such as a broken IPv6 address
+            continue
         if re.search(r"[\s()<>]", target):
             target = f"<{target.replace('<', '%3C').replace('>', '%3E')}>"
         parts.append(f"![{_escaped(alt)}]({target})")

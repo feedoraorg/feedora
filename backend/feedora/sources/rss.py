@@ -286,7 +286,7 @@ def parse(fetched: Fetched, url: str) -> Feed | None:
     parsed = feedparser.parse(
         # A stream: bytes or a string would be tried as a file name, and a
         # string as a URL to fetch.
-        io.BytesIO(fetched.body),
+        io.BytesIO(_CHARACTER_CODES.sub(_character, _shortened(fetched.body))),
         response_headers={
             # The charset, and the base for relative links, which never
             # take the feed's user and password.
@@ -310,6 +310,35 @@ def parse(fetched: Fetched, url: str) -> Feed | None:
     )
 
 
+# A number that XML and Unicode can't hold, or half of an emoji written as two
+# numbers (`&#55357;&#56832;`): feedparser fails on the whole feed at the first.
+_CHARACTER_CODES = re.compile(rb"(?:&#(?:[0-9]+|[xX][0-9a-fA-F]+);)+")
+
+
+def _character(codes: re.Match[bytes]) -> bytes:
+    """A run of character codes without the ones feedparser can't take: two
+    halves of a character joined, the others replaced by U+FFFD."""
+    numbers = [
+        int(code[1:], 16) if code[:1] in b"xX" else int(code)
+        for code in codes[0][2:-1].split(b";&#")
+    ]
+    if all(n <= 0x10FFFF and not 0xD800 <= n <= 0xDFFF for n in numbers):
+        return codes[0]
+    text = "".join(chr(n) if n <= 0x10FFFF else "\ufffd" for n in numbers)
+    return "".join(f"&#{ord(c)};" for c in _whole(text)).encode()
+
+
+def _shortened(text: bytes) -> bytes:
+    """Text whose character codes, escaped ones too, are none so long that
+    Python refuses to read their number (past 4,300 digits)."""
+    return re.sub(rb"#[0-9]{4000,}", b"#65533", text)
+
+
+def _whole(text: str) -> str:
+    """Text without half characters, which neither UTF-8 nor SQLite holds."""
+    return text.encode("utf-16", "surrogatepass").decode("utf-16", "replace")
+
+
 def _newest(entries: list[Entry]) -> tuple[Entry, ...]:
     """At most MAX_ENTRIES of a feed's entries: in the feed's order when all
     are kept, else the newest, undated ones after them in the feed's order."""
@@ -325,7 +354,7 @@ def _json_feed(fetched: Fetched, url: str) -> Feed | None:
     JSON or text."""
     try:
         # JSON is UTF-8 whatever the header says; `loads` reads its BOM.
-        document = json.loads(fetched.body)
+        document = json.loads(_shortened(fetched.body))
     except (ValueError, RecursionError):
         return None
     if not isinstance(document, dict):
@@ -341,7 +370,7 @@ def _json_feed(fetched: Fetched, url: str) -> Feed | None:
         for raw in (items if isinstance(items, list) else [])
         if isinstance(raw, dict) and (e := _json_entry(raw, base, lang))
     ]
-    site = urljoin(base, _string(document, "home_page_url") or "")
+    site = _resolved(base, _string(document, "home_page_url"))
     icons = (_string(document, "icon"), _string(document, "favicon"))
     return Feed(
         url=url,
@@ -349,7 +378,7 @@ def _json_feed(fetched: Fetched, url: str) -> Feed | None:
         or urlsplit(url).hostname
         or url,
         entries=_newest(entries),
-        icon_url=next((i for i in icons if urlsplit(i).scheme == "https"), None),
+        icon_url=next((i for i in icons if _is_https(i)), None),
         site_url=site if is_web(site) else None,
     )
 
@@ -357,10 +386,7 @@ def _json_feed(fetched: Fetched, url: str) -> Feed | None:
 def _json_entry(raw: Mapping[str, Any], base: str, lang: str | None) -> Entry | None:
     link = _string(raw, "url") or _string(raw, "external_url")
     file = _json_media(raw, base)
-    try:
-        url = urljoin(base, link) if link else ""
-    except ValueError:  # such as a broken IPv6 address
-        url = ""
+    url = _resolved(base, link) if link else ""
     # An item without a web page is not an article, unless it carries a media
     # file, which is then its address.
     if not is_web(url):
@@ -393,16 +419,29 @@ def _json_entry(raw: Mapping[str, Any], base: str, lang: str | None) -> Entry | 
     )
 
 
+def _resolved(base: str, link: str) -> str:
+    """`link` resolved against the feed's address, empty when it is no URL,
+    such as a broken IPv6 address."""
+    try:
+        return urljoin(base, link)
+    except ValueError:
+        return ""
+
+
+def _is_https(url: str) -> bool:
+    return is_web(url) and url.lower().startswith("https:")
+
+
 def _string(value: Mapping[str, Any], name: str) -> str:
     """A member that is a string, else an empty one: a feed may hold anything."""
     member = value.get(name)
-    return member.strip() if isinstance(member, str) else ""
+    return _whole(member).strip() if isinstance(member, str) else ""
 
 
 def _id(value: object) -> str:
     """An item's id: a string, or a number as some feeds write it."""
     if isinstance(value, str):
-        return value.strip()
+        return _whole(value).strip()
     if isinstance(value, int) and not isinstance(value, bool):
         return str(value)
     return ""
@@ -415,14 +454,15 @@ def _paragraphs(text: str) -> str:
 
 
 def _rfc3339(value: str) -> datetime | None:
-    """A JSON Feed date; a time without a zone is UTC."""
+    """A JSON Feed date; a time without a zone is UTC. None for one that UTC
+    can't hold, at either end of the calendar."""
     try:
         moment = datetime.fromisoformat(value)
-    except ValueError:
+        if moment.tzinfo is None:
+            return moment.replace(tzinfo=UTC)
+        return moment.astimezone(UTC)
+    except (ValueError, OverflowError):
         return None
-    return (
-        moment.replace(tzinfo=UTC) if moment.tzinfo is None else moment.astimezone(UTC)
-    )
 
 
 def _icon_url(channel: Mapping[str, Any]) -> str | None:
@@ -430,7 +470,7 @@ def _icon_url(channel: Mapping[str, Any]) -> str | None:
     https ones: the page's CSP shows no other."""
     image = channel.get("image") or {}
     for value in (channel.get("icon"), channel.get("logo"), image.get("href")):
-        if isinstance(value, str) and urlsplit(value.strip()).scheme == "https":
+        if isinstance(value, str) and _is_https(value.strip()):
             return value.strip()
     return None
 
@@ -538,12 +578,8 @@ def _json_media(raw: Mapping[str, Any], base: str) -> Media | None:
             continue
         if not (link := _string(attachment, "url")):
             continue
-        try:
-            url = urljoin(base, link)
-        except ValueError:  # such as a broken IPv6 address
-            continue
         if found := media(
-            url,
+            _resolved(base, link),
             attachment.get("mime_type"),
             duration(attachment.get("duration_in_seconds")),
         ):
@@ -611,15 +647,16 @@ _BOMS = (
 
 def decode(fetched: Fetched) -> str:
     """A page's text: its byte-order mark wins, then its header's charset."""
+    body = _shortened(fetched.body)
     for bom, encoding in _BOMS:
-        if fetched.body.startswith(bom):
-            return fetched.body[len(bom) :].decode(encoding, "replace")
+        if body.startswith(bom):
+            return body[len(bom) :].decode(encoding, "replace")
     content_type = fetched.headers.get("Content-Type", "")
     charset = re.search(r"charset=[\"']?([\w.:-]+)", content_type, re.IGNORECASE)
     try:
-        return fetched.body.decode(charset[1] if charset else "utf-8", "replace")
+        return body.decode(charset[1] if charset else "utf-8", "replace")
     except LookupError:
-        return fetched.body.decode("utf-8", "replace")
+        return body.decode("utf-8", "replace")
 
 
 class _LinkFinder(HTMLParser):

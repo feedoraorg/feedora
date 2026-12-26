@@ -134,11 +134,12 @@ def _header(message: EmailMessage, name: str) -> str:
 
 
 def _date(value: str) -> datetime | None:
+    """In UTC; None for a date it can't hold, at either end of the calendar."""
     try:
         at = parsedate_to_datetime(value)
-    except (TypeError, ValueError, IndexError):
+        return at.astimezone(UTC) if at.tzinfo else at.replace(tzinfo=UTC)
+    except (TypeError, ValueError, IndexError, OverflowError):
         return None
-    return at if at.tzinfo else at.replace(tzinfo=UTC)
 
 
 def _content(message: EmailMessage) -> str | None:

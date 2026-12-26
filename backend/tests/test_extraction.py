@@ -1239,6 +1239,8 @@ def test_the_canonical_url_of_a_redirected_page_counts_on_its_host(world):
         "https://blog.example.com/",
         "/",
         "javascript:alert(1)",
+        # A template left unfilled, which reads as a broken IPv6 address.
+        "https://[domain]/2026/a-post",
         "",
     ],
 )
@@ -1465,6 +1467,16 @@ def test_a_feed_text_of_images_alone_is_kept_as_its_images(world):
         r"A caption \[with\] \*marks\*"
     )
     assert found(world.db, "caption") == [item_id]
+
+
+def test_an_image_with_a_broken_address_spoils_no_other(world):
+    images = "<img src='https://[cdn]/a.png'><img src='/b.png' alt='B'>"
+    item_id = add_item(world.db, add_source(world.db, "feed"), content=images)
+
+    world.run(Site())
+
+    text = stored(world.db, item_id)["text"]
+    assert text == "![B](https://blog.example.com/b.png)"
 
 
 def test_an_image_whose_caption_is_its_alt_shows_once(world):

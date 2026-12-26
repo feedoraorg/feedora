@@ -32,7 +32,7 @@ _TYPE = re.compile(r"(audio|video)/[a-z0-9.+-]+")
 _PLAYLIST = re.compile(r".*mpegurl")
 # Seconds may carry a fraction, which is dropped.
 _CLOCK = re.compile(r"(?:(\d{1,3}):)?(\d{1,2}):(\d{1,2})(?:\.\d+)?")
-_SECONDS = re.compile(r"\d+(?:\.\d+)?")
+_SECONDS = re.compile(r"\d{1,12}(?:\.\d+)?")
 
 
 @dataclass(frozen=True)

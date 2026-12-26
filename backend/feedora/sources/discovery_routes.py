@@ -26,6 +26,7 @@ from feedora.auth.sessions import SignedIn
 from feedora.browser.webdriver import Availability
 from feedora.core.db import db_time, transaction
 from feedora.core.http import MASK, mask_url
+from feedora.core.ids import RowId
 from feedora.core.problems import CallError, Problem, internal_error
 from feedora.core.secrets import Secrets
 from feedora.items.storage import one_line
@@ -75,10 +76,10 @@ class ToDiscover(BaseModel):
     url: Annotated[str, Field(max_length=MAX_URL)] = ""
     # In place of `url`: the address of this proposal again, to agree to its
     # size or to try again. Its address may hold a password the API hides.
-    proposal_id: int | None = None
+    proposal_id: RowId | None = None
     # Analyze again: the `web` source whose rules the analysis is to replace.
     # Its own page is analyzed, or the one at `url`, its new address.
-    source_id: int | None = None
+    source_id: RowId | None = None
     # The user agreed to the size a `confirm` proposal gave.
     confirmed: bool = False
     # Read the page through the signed-in browser (architecture §7.6). A
@@ -220,7 +221,7 @@ async def discover(
 
 @router.post("/{proposal_id}/add", status_code=201)
 async def add(
-    proposal_id: int,
+    proposal_id: RowId,
     body: ToAdd,
     request: Request,
     session: SignedIn,
@@ -270,7 +271,7 @@ async def add(
 
 @router.delete("/{proposal_id}", status_code=204)
 async def dismiss(
-    proposal_id: int,
+    proposal_id: RowId,
     request: Request,
     session: SignedIn,
     feed: Annotated[str | None, Query(max_length=64)] = None,

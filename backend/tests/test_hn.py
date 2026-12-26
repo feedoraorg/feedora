@@ -131,6 +131,7 @@ def test_maps_a_pasted_url_to_one_algolia_query(url, endpoint, params, title):
         "https://hn.algolia.com/?dateRange=custom&dateStart=abc&dateEnd=1790500000",
         "https://hn.algolia.com/?dateRange=custom&dateStart=-1&dateEnd=1790500000",
         "https://hn.algolia.com/?dateRange=custom&dateStart=1790000000",
+        f"https://hn.algolia.com/?dateRange=custom&dateStart={'9' * 5000}&dateEnd=1",
         "javascript://hn.algolia.com/?%0aalert(1)",
         "ftp://news.ycombinator.com/",
         "http://[::1/",

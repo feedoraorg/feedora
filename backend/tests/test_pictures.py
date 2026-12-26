@@ -160,6 +160,9 @@ def test_a_text_names_its_first_large_image():
     assert text_picture('![x](<https://example.com/a.jpg> "A")') == (
         "https://example.com/a.jpg"
     )
+    # A size no image has counts as none.
+    endless = f"https://example.com/a.jpg#feedora-size={'9' * 5000}x1"
+    assert text_picture(f"![x]({endless})") == "https://example.com/a.jpg"
     assert text_picture("No image, only [a link](https://example.com/)") is None
     assert text_picture(None) is None
 
