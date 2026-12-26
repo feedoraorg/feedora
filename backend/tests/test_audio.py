@@ -15,7 +15,7 @@ from feedora.ai.limits import ProviderLimits
 from feedora.ai.models import read_target
 from feedora.audio import job
 from feedora.audio.files import audio_path
-from feedora.audio.formats import join
+from feedora.audio.formats import from_pcm, join
 from feedora.audio.lengths import learn_length, written_share
 from feedora.audio.pace import learn_pace
 from feedora.auth.accounts import create_account
@@ -700,6 +700,27 @@ def test_a_pcm_only_speech_model_makes_a_wav_digest(app, run, asgi_get):
     assert file.body[:4] == b"RIFF"
     assert len(file.body) == 44 + 2 * len(pcm)
     assert left == []
+
+
+def test_audio_that_cant_be_read_fails_with_its_reason(app, run, asgi_get):
+    broken = from_pcm(bytes(100))[:20]
+
+    def speak(request):
+        return httpx2.Response(
+            200, content=broken, headers={"Content-Type": "audio/wav"}
+        )
+
+    async def body(db, headers):
+        set_up(app, Provider(speak=speak))
+        digest_id = add_digest(db)
+        path = f"/api/digests/{digest_id}"
+        await call(app, asgi_get, headers, f"{path}/episodes/1/audio", "POST")
+        status = await made(db, digest_id)
+        digest = json.loads((await call(app, asgi_get, headers, path)).body)
+        return status, digest["episodes"][0]["error"]
+
+    status, error = run(body)
+    assert (status, error["code"]) == ("failed", "ai_bad_response")
 
 
 def narrator(seen, skip=(), cost=None, pasted=()):

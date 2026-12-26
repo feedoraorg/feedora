@@ -5,7 +5,7 @@ import re
 import sqlite3
 import zlib
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from enum import StrEnum
 
@@ -141,6 +141,14 @@ def _store(
     listed_now: bool,
 ) -> Stored:
     """`store_entry`, in the caller's transaction."""
+    # A site's JSON can cut an emoji in half, which SQLite refuses.
+    entry = replace(
+        entry,
+        guid=whole_characters(entry.guid),
+        title=whole_characters(entry.title),
+        author=whole_characters(entry.author) if entry.author else entry.author,
+        content=whole_characters(entry.content) if entry.content else entry.content,
+    )
     key = url_key(entry.url)
     content = compress(entry.content) if entry.content else None
     published_at = db_time(entry.published_at) if entry.published_at else None
@@ -321,11 +329,18 @@ which emoji and some scripts need, and the direction marks, which can't
 reverse a run of text, stay."""
 
 
+def whole_characters(text: str) -> str:
+    """Text without half characters, such as half an emoji from a JSON escape,
+    which neither UTF-8 nor SQLite holds."""
+    return text.encode("utf-16", "surrogatepass").decode("utf-16", "replace")
+
+
 def one_line(text: str) -> str:
-    """A title as one line of plain text: without control characters, such as a
-    NUL from a pasted address, or invisible ones that hide or reverse part of
-    it, and with each run of spaces as one."""
-    return " ".join(_CONTROL.sub(" ", _INVISIBLE.sub("", text)).split())
+    """A title as one line of plain text: without half or control characters,
+    such as a NUL from a pasted address, or invisible ones that hide or reverse
+    part of it, and with each run of spaces as one."""
+    text = _INVISIBLE.sub("", whole_characters(text))
+    return " ".join(_CONTROL.sub(" ", text).split())
 
 
 @dataclass(frozen=True)

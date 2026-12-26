@@ -79,6 +79,23 @@ def test_a_finished_call_writes_one_row(run):
     assert len(written) == 3
 
 
+def test_a_call_counts_when_its_article_or_provider_is_deleted_meanwhile(run):
+    async def body(db, headers):
+        item = add_item(db, add_source(db), 1)
+        target = Target(provider(db), "https://ai.example/v1", None, "m")
+
+        def handler(request):
+            with transaction(db):
+                db.execute("DELETE FROM items")
+                db.execute("DELETE FROM providers")
+            return sse("openai")(request)
+
+        await run_call(db, handler, target, item_id=item)
+        return rows(db)
+
+    assert run(body) == [("summary", None, "gpt-4.1-mini", None, 812, 5, None)]
+
+
 def test_a_stopped_call_records_what_it_used(run):
     async def body(db, headers):
         target = Target(provider(db), "https://ai.example/v1", None, "m")
@@ -363,3 +380,57 @@ def test_a_402_whose_body_fails_is_still_a_spending_limit(run):
         return error.value.code, error.value.said
 
     assert run(body) == ("ai_spending_limit", None)
+
+
+def streaming(*chunks):
+    """Answers those chunks, then the end of the stream."""
+    content = b"".join(b"data: %s\n\n" % chunk for chunk in (*chunks, b"[DONE]"))
+    return lambda request: httpx2.Response(
+        200, content=content, headers={"Content-Type": "text/event-stream"}
+    )
+
+
+def test_a_character_cut_between_two_chunks_is_whole(run):
+    async def body(db, headers):
+        target = Target(provider(db), "https://ai.example/v1", None, "m")
+        deltas, usage = await run_call(
+            db,
+            streaming(
+                b'{"choices":[{"delta":{"content":"Hi \\ud83d"}}]}',
+                b'{"choices":[{"delta":{"content":"\\ude00 all \\ud83d. \\udc00"}}]}',
+                b'{"model":"m\\ud83d","choices":[{"delta":{"content":"\\ud83d"}}]}',
+            ),
+            target,
+        )
+        return deltas, usage.model, rows(db)
+
+    deltas, model, written = run(body)
+    # The half that never gets its other one is left out at the end, and shown
+    # as a character that can't be read elsewhere.
+    assert "".join(deltas) == "Hi 😀 all \ufffd. \ufffd"
+    assert model == "m\ufffd" and len(written) == 1
+
+
+@pytest.mark.parametrize(
+    "usage",
+    [
+        b'{"prompt_tokens":1' + b"0" * 30 + b',"completion_tokens":1}',
+        b'{"prompt_tokens":75,"completion_tokens":1,"cost":1e999}',
+        b'{"prompt_tokens":75,"completion_tokens":1,"cost":1' + b"0" * 400 + b"}",
+    ],
+)
+def test_a_usage_no_call_can_have_is_estimated(run, usage):
+    async def body(db, headers):
+        target = Target(provider(db), "https://ai.example/v1", None, "m")
+        await run_call(
+            db,
+            streaming(
+                b'{"choices":[{"delta":{"content":"Le"}}]}',
+                b'{"choices":[],"usage":%s}' % usage,
+            ),
+            target,
+        )
+        return rows(db)
+
+    [row] = run(body)
+    assert row[4:] == (75, 1, None)

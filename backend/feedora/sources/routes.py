@@ -83,7 +83,7 @@ class Pasted(BaseModel):
 
 class ToPreview(Pasted):
     # The source being given a new URL, which may read the same feed already.
-    source_id: int | None = None
+    source_id: RowId | None = None
 
 
 class Headline(BaseModel):

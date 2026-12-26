@@ -1,6 +1,7 @@
 """The source kinds, and which one a pasted URL is for."""
 
 import json
+from urllib.parse import urlsplit
 
 from feedora.ai.thread_sites import thread_at
 from feedora.sources.facebook import FACEBOOK
@@ -27,6 +28,10 @@ def kind_for(url: str) -> SourceKind:
     as an article instead. Raises NoPost for a thread address without one,
     which can't be saved either. Raises SiteTurnedOff for the address of a
     site this version turned off."""
+    try:
+        urlsplit(url)
+    except ValueError:  # such as a broken IPv6 address
+        raise UnsupportedUrl(SUPPORTED) from None
     # A thread is no source even on a site turned off.
     if (thread := thread_at(url, turned_off_too=True)) is not None:
         raise IsThread(

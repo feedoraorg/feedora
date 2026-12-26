@@ -397,6 +397,13 @@ def test_an_album_shows_its_first_photos_and_how_many_it_has():
     )
 
 
+def test_a_video_of_an_impossible_length_is_read():
+    [post] = read(
+        plugin(a_post(attachmentType="video", videoDurationMs=10**400))
+    ).entries
+    assert "<p>Hello</p>" in (post.content or "")
+
+
 def test_a_video_is_its_picture_and_its_length_linked_to_the_page():
     video = a_post(
         attachmentType="video",

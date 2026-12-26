@@ -120,6 +120,25 @@ def rows(db):
 # Preview
 
 
+@pytest.mark.parametrize("path", ["/api/sources/preview", "/api/sources"])
+@pytest.mark.parametrize("url", ["http://[::1", "https://[a.example/feed"])
+def test_an_address_no_url_can_have_is_refused(run, call, path, url):
+    async def body(db, headers):
+        return await call(headers, "POST", path, {"url": url})
+
+    status, problem = run(Site({}), body)
+    assert (status, problem["code"]) == (422, "unsupported_url")
+
+
+def test_a_preview_for_a_source_id_sqlite_cant_hold_is_refused(run, call):
+    async def body(db, headers):
+        given = {"url": FEED_URL, "source_id": 10**30}
+        return await call(headers, "POST", "/api/sources/preview", given)
+
+    status, _ = run(Site({}), body)
+    assert status == 422
+
+
 def test_preview_shows_a_feed_without_storing_anything(run, call):
     site = Site({FEED_URL: httpx2.Response(200, headers=XML, content=RSS_FEED)})
 

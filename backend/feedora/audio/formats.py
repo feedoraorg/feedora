@@ -35,7 +35,8 @@ def suffix(data: bytes) -> str:
 def join(parts: list[bytes]) -> bytes:
     """Segments as one file: MP3s as their audio frames under one Xing
     frame; WAVs as their samples under one header. ValueError for segments
-    of different formats or rates, or an MP3 without frames."""
+    of different formats or rates, or one that can't be read: an MP3 without
+    frames, a WAV without samples or of a kind `wave` doesn't read."""
     suffixes = {suffix(part) for part in parts}
     if len(suffixes) > 1:
         raise ValueError("segments of different formats")
@@ -43,12 +44,18 @@ def join(parts: list[bytes]) -> bytes:
         return mp3.join(parts)
     params, frames = None, []
     for part in parts:
-        with wave.open(io.BytesIO(part)) as wav:
-            found = (wav.getnchannels(), wav.getsampwidth(), wav.getframerate())
-            if params not in (None, found):
-                raise ValueError("segments of different rates")
-            params = found
-            frames.append(wav.readframes(wav.getnframes()))
+        try:
+            with wave.open(io.BytesIO(part)) as wav:
+                found = (wav.getnchannels(), wav.getsampwidth(), wav.getframerate())
+                samples = wav.readframes(wav.getnframes())
+        except (wave.Error, EOFError) as error:
+            raise ValueError("a WAV that can't be read") from error
+        if not samples:
+            raise ValueError("a WAV without samples")
+        if params not in (None, found):
+            raise ValueError("segments of different rates")
+        params = found
+        frames.append(samples)
     out = io.BytesIO()
     with wave.open(out, "wb") as wav:
         channels, width, rate = params or (1, 2, PCM_RATE)

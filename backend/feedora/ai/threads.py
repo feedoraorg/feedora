@@ -13,7 +13,7 @@ from feedora.ai.tasks.base import neutralized
 from feedora.browser.webdriver import Browser
 from feedora.core.http import Fetcher
 from feedora.core.problems import Problem
-from feedora.items.storage import Entry
+from feedora.items.storage import Entry, whole_characters
 
 POST = -1
 """The depth of a thread's post, its own text above the comments (Ask and
@@ -39,7 +39,7 @@ class Comment:
     def line(self) -> str:
         """As the prompt lists it, one per line, unable to close its block."""
         mark = "post" if self.depth == POST else self.depth
-        return neutralized(f"[{mark}] {self.author}: {self.text}")
+        return neutralized(whole_characters(f"[{mark}] {self.author}: {self.text}"))
 
 
 @dataclass(frozen=True)

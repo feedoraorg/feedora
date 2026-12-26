@@ -299,7 +299,10 @@ def _name(value: Any) -> str:
 
 
 def _on_youtube(url: str) -> bool:
-    parts = urlsplit(url)
+    try:
+        parts = urlsplit(url)
+    except ValueError:  # such as a broken IPv6 address
+        return False
     return parts.scheme == "https" and parts.hostname == "www.youtube.com"
 
 

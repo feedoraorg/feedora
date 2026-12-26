@@ -416,5 +416,5 @@ def _img(url: str) -> str:
 def _duration(milliseconds: Any) -> str:
     if not isinstance(milliseconds, int) or milliseconds <= 0:
         return "Video"
-    minutes, seconds = divmod(round(milliseconds / 1000), 60)
+    minutes, seconds = divmod((milliseconds + 500) // 1000, 60)
     return f"Video, {minutes}:{seconds:02d}"

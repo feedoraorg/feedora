@@ -319,6 +319,11 @@ def comment(author, created, text="<p>Fine.", children=()):
     return node
 
 
+def test_half_a_character_in_a_comment_reaches_no_provider():
+    [found] = flattened({"children": [comment("a", 1, "<p>Fine \ud83d")]})
+    assert found.line() == "[0] a: Fine \ufffd"
+
+
 def test_a_comment_too_long_is_skipped_with_its_answers():
     story = {
         "children": [

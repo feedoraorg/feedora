@@ -485,6 +485,32 @@ def test_photos_and_videos_follow_the_text():
     )
 
 
+def test_a_value_of_another_type_costs_no_post():
+    video = {
+        "type": "video",
+        "media_url_https": "https://pbs.twimg.com/v.jpg",
+        "video_info": {
+            "variants": [
+                {
+                    "content_type": "video/mp4",
+                    "bitrate": rate,
+                    "url": f"https://video.twimg.com/{n}.mp4",
+                }
+                for n, rate in enumerate([256000, {}, "9", None])
+            ]
+        },
+    }
+    page = profile(a_post(media_entities2=[video]))
+    broken = json.dumps(json.dumps({"__typename": "TimelineAddEntries", "entries": 1}))
+    instruction = json.dumps(json.dumps({"__typename": "TimelineClearCache"}))
+    page = page.replace(instruction[1:-1], broken[1:-1])
+    assert broken[1:-1] in page
+
+    [post] = read(page).entries
+
+    assert "https://video.twimg.com/0.mp4" in (post.content or "")
+
+
 def test_a_quoted_post_follows_and_its_own_quote_is_a_link():
     inner = a_post("7", "c", "C")
     quoted = a_post(

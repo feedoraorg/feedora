@@ -341,7 +341,8 @@ def _items(layout: XLayout, instructions: list[Any]) -> Iterator[Any]:
         if kind == "TimelinePinEntry":
             entries = [json_at(instruction, "entry")]
         elif kind == "TimelineAddEntries":
-            entries = json_at(instruction, "entries") or []
+            found = json_at(instruction, "entries")
+            entries = found if isinstance(found, list) else []
         else:
             continue
         for entry in entries:
@@ -479,6 +480,11 @@ def _quoted_link(layout: XLayout, post: dict[str, Any], inner: Any) -> str:
     return link if isinstance(link, str) and link.startswith("https://") else ""
 
 
+def _bitrate(variant: dict[str, Any]) -> int:
+    rate = variant.get("bitrate")
+    return rate if isinstance(rate, int) else 0
+
+
 def _media(layout: XLayout, post: dict[str, Any]) -> Iterator[str]:
     """Each photo as an image at its full size, each video or GIF as a video
     of its best MP4, its picture as poster."""
@@ -499,7 +505,7 @@ def _media(layout: XLayout, post: dict[str, Any]) -> Iterator[str]:
             and v["url"].startswith("https://")
         ]
         if files:
-            best = max(files, key=lambda v: json_at(v, "bitrate") or 0)
+            best = max(files, key=_bitrate)
             yield (
                 f'<video controls poster="{html.escape(picture)}"'
                 f' src="{html.escape(best["url"])}"></video>'

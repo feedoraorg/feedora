@@ -6,6 +6,8 @@ from test_audio import MP3
 
 from feedora.audio.formats import from_pcm, join, seconds, suffix
 
+WAV = from_pcm(bytes(100))
+
 
 def test_pcm_becomes_a_wav_of_its_rate():
     data = from_pcm(bytes(48_000), 24_000)
@@ -41,8 +43,13 @@ def test_wav_segments_are_joined_as_their_samples_under_one_header():
     [
         [MP3, from_pcm(bytes(10), 24_000)],
         [from_pcm(bytes(10), 24_000), from_pcm(bytes(10), 16_000)],
+        # Floating-point samples, format 3, which `wave` doesn't read.
+        [WAV[:20] + b"\x03" + WAV[21:]],
+        [WAV[:20]],
+        [from_pcm(b"")],
     ],
+    ids=["formats", "rates", "float samples", "cut in its header", "no samples"],
 )
-def test_segments_of_different_formats_or_rates_cant_be_joined(parts):
+def test_segments_that_differ_or_cant_be_read_cant_be_joined(parts):
     with pytest.raises(ValueError):
         join(parts)

@@ -210,7 +210,8 @@ def _record(
     item_id: int | None = None,
     automatic: bool = False,
 ) -> None:
-    """The usage row of a call the provider accepted."""
+    """The usage row of a call the provider accepted. A provider or an article
+    deleted during the call leaves its place empty: the money was spent."""
     if not usage.accepted:
         return
     try:
@@ -218,7 +219,8 @@ def _record(
             db.execute(
                 "INSERT INTO llm_usage (task, provider_id, model, item_id, tokens_in,"
                 " tokens_out, cost, created_at, automatic)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " VALUES (?, (SELECT id FROM providers WHERE id = ?), ?,"
+                " (SELECT id FROM items WHERE id = ?), ?, ?, ?, ?, ?)",
                 (
                     task,
                     target.provider_id,

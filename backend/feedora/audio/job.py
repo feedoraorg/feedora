@@ -153,10 +153,12 @@ class AudioLoop:
             audio.append(await self._speak(asked, target, piece, voice))
             self._progress(asked, done / steps)
         try:
-            data = join(audio)
+            # Off the event loop: an answer that is no MP3 is searched for one
+            # byte by byte.
+            data = await asyncio.to_thread(join, audio)
         except ValueError:
             raise ProviderError(
-                "ai_bad_response", "Its segments came back in different formats."
+                "ai_bad_response", "Its audio can't be read, or changes format."
             ) from None
         path = audio_path(
             state.config.data_dir, asked.digest_id, asked.number, suffix(data)

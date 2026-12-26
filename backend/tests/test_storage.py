@@ -288,6 +288,16 @@ def test_a_later_date_or_a_saved_page_keeps_the_article_s_place(db):
     assert listed(db, saved)[1] == "2026-11-01T10:00:00Z"
 
 
+def test_an_entry_with_half_an_emoji_is_stored(db):
+    half = "Hi \ud83d"
+    entry = Entry(half, "https://blog.example.com/a", half, half, content=half)
+
+    assert store_entries(db.writer, add_source(db), [entry], NOW) == 1
+
+    [_, _, title, author, _, _, content_z, _] = item(db, 1)
+    assert [title, author, decompress(content_z)] == ["Hi \ufffd"] * 3
+
+
 def test_the_entries_of_one_fetch_are_stored_in_one_transaction(db):
     source_id = add_source(db)
     statements = []

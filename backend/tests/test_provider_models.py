@@ -659,3 +659,23 @@ def test_a_reasoning_model_off_by_default_is_read_as_not_thinking(reasoning, thi
     entry = {"id": "m", "supported_parameters": ["reasoning"], "reasoning": reasoning}
     (model,) = listing(answering(json.dumps({"data": [entry]}).encode()))
     assert model.reasoning is thinks
+
+
+def test_values_no_model_has_are_unknown():
+    body = json.dumps(
+        {
+            "data": [
+                {
+                    "id": "a\ud83d",
+                    "context_length": 10**40,
+                    "pricing": {"prompt": 10**400, "completion": "1e305"},
+                    "supported_voices": ["v\ud83d"],
+                }
+            ]
+        }
+    ).encode()
+
+    [model] = listing(answering(body))
+
+    # Half a character, which no answer or database can hold, is replaced.
+    assert model == ModelInfo("a\ufffd", voices=("v\ufffd",))

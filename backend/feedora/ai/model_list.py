@@ -5,6 +5,8 @@ import math
 from dataclasses import dataclass
 from typing import Any
 
+from feedora.items.storage import whole_characters
+
 MAX_MODEL_ID_LENGTH = 500
 # A model's output kinds and listed voices, as kept (OpenRouter's speech
 # models list tens of voices).
@@ -16,6 +18,8 @@ BATCH_VARIANT = ":batch"
 # The parameters a model takes, read for `reasoning` (OpenRouter lists 10 to 30).
 MAX_PARAMETERS = 100
 MAX_NAME_LENGTH = 100
+# In tokens; the longest models take about 10 million.
+MAX_CONTEXT_LENGTH = 1_000_000_000
 # Each per-token price per 1M tokens, as the model settings hold them.
 PER_MILLION = 1_000_000
 # Where providers report a model's context length: OpenRouter `context_length`,
@@ -49,7 +53,7 @@ def listed_model(entry: Any) -> ModelInfo | None:
     model_id = entry.get("id")
     if not isinstance(model_id, str):
         return None
-    model_id = model_id.strip()
+    model_id = whole_characters(model_id.strip())
     if not model_id or len(model_id) > MAX_MODEL_ID_LENGTH:
         return None
     if model_id.lower().endswith(BATCH_VARIANT):
@@ -92,7 +96,7 @@ def _names(value: Any, cap: int, lower: bool = False) -> tuple[str, ...]:
     if not isinstance(value, list):
         return ()
     names = dict.fromkeys(
-        name.strip().lower() if lower else name.strip()
+        whole_characters(name.strip().lower() if lower else name.strip())
         for name in value
         if isinstance(name, str) and 0 < len(name.strip()) <= MAX_NAME_LENGTH
     )
@@ -106,7 +110,11 @@ def _context_length(entry: dict) -> int | None:
         candidates.append(top.get("context_length"))
     for value in candidates:
         # bool is an int, and never a length.
-        if isinstance(value, int) and not isinstance(value, bool) and value > 0:
+        if (
+            isinstance(value, int)
+            and not isinstance(value, bool)
+            and 0 < value <= MAX_CONTEXT_LENGTH
+        ):
             return value
     return None
 
@@ -117,10 +125,10 @@ def _price(value: Any) -> float | None:
     if isinstance(value, bool) or not isinstance(value, (str, int, float)):
         return None
     try:
-        per_token = float(value)
-    except ValueError:
+        price = float(value) * PER_MILLION
+    except (ValueError, OverflowError):
         return None
-    if not math.isfinite(per_token) or per_token < 0:
+    if not math.isfinite(price) or price < 0:
         return None
     # Rounded, so that 0.000003 reads as 3.0 rather than 2.9999999999999996.
-    return round(per_token * PER_MILLION, 6)
+    return round(price, 6)

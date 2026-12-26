@@ -38,7 +38,7 @@ from feedora.core.threads import on_parsing_thread
 from feedora.items.access import challenge_page
 from feedora.items.media import Media, duration, media
 from feedora.items.pictures import picture_address
-from feedora.items.storage import Entry, one_line, primary_subtag
+from feedora.items.storage import Entry, one_line, primary_subtag, whole_characters
 from feedora.items.urls import url_key
 from feedora.sources import google_news
 from feedora.sources.kinds import (
@@ -325,18 +325,13 @@ def _character(codes: re.Match[bytes]) -> bytes:
     if all(n <= 0x10FFFF and not 0xD800 <= n <= 0xDFFF for n in numbers):
         return codes[0]
     text = "".join(chr(n) if n <= 0x10FFFF else "\ufffd" for n in numbers)
-    return "".join(f"&#{ord(c)};" for c in _whole(text)).encode()
+    return "".join(f"&#{ord(c)};" for c in whole_characters(text)).encode()
 
 
 def _shortened(text: bytes) -> bytes:
     """Text whose character codes, escaped ones too, are none so long that
     Python refuses to read their number (past 4,300 digits)."""
     return re.sub(rb"#[0-9]{4000,}", b"#65533", text)
-
-
-def _whole(text: str) -> str:
-    """Text without half characters, which neither UTF-8 nor SQLite holds."""
-    return text.encode("utf-16", "surrogatepass").decode("utf-16", "replace")
 
 
 def _newest(entries: list[Entry]) -> tuple[Entry, ...]:
@@ -435,13 +430,13 @@ def _is_https(url: str) -> bool:
 def _string(value: Mapping[str, Any], name: str) -> str:
     """A member that is a string, else an empty one: a feed may hold anything."""
     member = value.get(name)
-    return _whole(member).strip() if isinstance(member, str) else ""
+    return whole_characters(member).strip() if isinstance(member, str) else ""
 
 
 def _id(value: object) -> str:
     """An item's id: a string, or a number as some feeds write it."""
     if isinstance(value, str):
-        return _whole(value).strip()
+        return whole_characters(value).strip()
     if isinstance(value, int) and not isinstance(value, bool):
         return str(value)
     return ""

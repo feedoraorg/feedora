@@ -46,7 +46,7 @@ from feedora.ai.model_list import (
 from feedora.audio.formats import PCM_RATE, from_pcm
 from feedora.core.http import USER_AGENT, tls_context
 from feedora.core.problems import Problem
-from feedora.items.storage import one_line
+from feedora.items.storage import one_line, whole_characters
 
 CONNECT_TIMEOUT = 10.0
 # Between two reads of a body: the idle limit of a stream (§11.1).
@@ -72,6 +72,9 @@ MODEL_QUERIES = {"openrouter.ai": {"output_modalities": "text,speech"}}
 # providers', so a 429 pauses only the model that got it.
 PER_MODEL_LIMITS = frozenset({"openrouter.ai"})
 MAX_MODELS = 5000
+# The most tokens, or USD, that a call's usage can report: more is a mistake,
+# and the usage is estimated.
+MAX_REPORTED = 1_000_000_000
 # Speech answers that are raw PCM (16-bit little-endian), and those that are
 # a playable file whatever was asked.
 PCM_TYPES = frozenset({"audio/pcm", "audio/l16"})
@@ -554,6 +557,7 @@ async def _deltas(
             raise _stream_error(chunk, "It answered with an error.")
         _read_model(chunk, usage)
         if (text := _text(chunk, "message")) is not None:
+            text = whole_characters(text)
             usage.text.append(text)
             yield text
         _read_usage(chunk, usage)
@@ -570,6 +574,8 @@ async def _deltas(
     finished, done = None, False
     # The characters of its text and reasoning so far.
     written = 0
+    # The first half of a character that the server cut between two chunks.
+    half = ""
     while buffer is not None:
         # Never around the yield: the consumer's own awaits aren't timed.
         async with asyncio.timeout_at(deadline):
@@ -608,8 +614,11 @@ async def _deltas(
             if written > MAX_STREAM_TEXT:
                 raise _bad_response("Its answer is too large.")
             if text := _text(chunk, "delta"):
-                usage.text.append(text)
-                yield text
+                text = half + text
+                half = text[-1] if "\ud800" <= text[-1] <= "\udbff" else ""
+                if text := whole_characters(text.removesuffix(half)):
+                    usage.text.append(text)
+                    yield text
     if finished in CUT_SHORT or (finished is None and not done):
         raise _incomplete()
 
@@ -693,7 +702,7 @@ def _finish_reason(chunk: Any) -> str | None:
 def _read_model(chunk: Any, usage: Usage) -> None:
     model = chunk.get("model") if isinstance(chunk, dict) else None
     if isinstance(model, str) and 0 < len(model.strip()) <= MAX_MODEL_ID_LENGTH:
-        usage.model = model.strip()
+        usage.model = whole_characters(model.strip())
 
 
 def _read_usage(chunk: Any, usage: Usage) -> None:
@@ -708,12 +717,20 @@ def _read_usage(chunk: Any, usage: Usage) -> None:
         return
     usage.tokens_in, usage.tokens_out, usage.reported = tokens_in, tokens_out, True
     cost = reported.get("cost")
-    if isinstance(cost, (int, float)) and not isinstance(cost, bool) and cost >= 0:
+    if (
+        isinstance(cost, (int, float))
+        and not isinstance(cost, bool)
+        and 0 <= cost <= MAX_REPORTED
+    ):
         usage.cost, usage.cost_reported = float(cost), True
 
 
 def _count(value: Any) -> bool:
-    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+    return (
+        isinstance(value, int)
+        and not isinstance(value, bool)
+        and 0 <= value <= MAX_REPORTED
+    )
 
 
 def _settle(

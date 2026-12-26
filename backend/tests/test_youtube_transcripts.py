@@ -198,12 +198,16 @@ def test_a_written_track_without_a_language_never_matches_one_without_either():
     assert chosen(answer)[2] == "English (auto-generated)"
 
 
-def test_a_track_off_youtube_is_never_chosen():
+@pytest.mark.parametrize(
+    "address",
+    ["https://youtube.com.example.com/api/timedtext?v=a", "https://[www.youtube.com"],
+)
+def test_a_track_off_youtube_is_never_chosen(address):
     answer = player()
     for track in answer["captions"]["playerCaptionsTracklistRenderer"]["captionTracks"]:
         track["baseUrl"] = track["baseUrl"].replace("https://www.", "http://www.")
     tracks = answer["captions"]["playerCaptionsTracklistRenderer"]["captionTracks"]
-    tracks[0]["baseUrl"] = "https://youtube.com.example.com/api/timedtext?v=a"
+    tracks[0]["baseUrl"] = address
 
     assert choose_track(answer) is None
 
