@@ -17,6 +17,7 @@ from feedora.items.access import Blocked, declared_paywall
 from feedora.items.embeds import MAX_PAGE_ELEMENTS, prepare
 from feedora.items.fences import code_fences
 from feedora.items.pictures import page_picture
+from feedora.items.spaces import blank_lines, shown_spaces
 from feedora.items.storage import primary_subtag
 from feedora.items.urls import url_key
 
@@ -46,6 +47,7 @@ _FRAGMENT_CONFIG = _config(fragment=True)
 
 
 def _markdown(tree: HtmlElement, url: str, fragment: bool) -> str | None:
+    shown_spaces(tree)
     embeds = prepare(tree, url)
     text = trafilatura.extract(
         tree,
@@ -58,7 +60,9 @@ def _markdown(tree: HtmlElement, url: str, fragment: bool) -> str | None:
         favor_recall=fragment,
         config=_FRAGMENT_CONFIG if fragment else _PAGE_CONFIG,
     )
-    return embeds.restore(code_fences(text)).strip() or None if text else None
+    if not text:
+        return None
+    return embeds.restore(code_fences(blank_lines(text))).strip() or None
 
 
 @dataclass(frozen=True)
