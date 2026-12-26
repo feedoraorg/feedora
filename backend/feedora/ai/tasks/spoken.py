@@ -22,7 +22,8 @@ _ANY_TAG = regex.compile(
     regex.IGNORECASE,
 )
 # A comma, semicolon or colon a removed tag left before a stop: "football,."
-_STRAY_MARK = regex.compile(rf"[,;:\u3001\uff0c\uff1b\uff1a]+(?={_STOPS})")
+_MARK = r"[,;:\u3001\uff0c\uff1b\uff1a]"
+_STRAY_MARK = regex.compile(rf"(?<!{_MARK}){_MARK}+(?={_STOPS})")
 _RUN_ON = regex.compile(rf"({_TAG_BODY}{_STOPS}*){SPACE}+(?=\S)", regex.IGNORECASE)
 
 

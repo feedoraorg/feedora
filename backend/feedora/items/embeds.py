@@ -30,9 +30,10 @@ from lxml.html import HtmlElement
 
 from feedora.items.media import media_type
 
-# Pages with more elements are neither extracted nor searched for articles:
-# trafilatura and XPath have no time limit off the main thread, and such a
-# tree can hold the parsing thread for seconds. Real pages stay far below it.
+# Pages and feed texts with more elements are neither extracted nor searched
+# for articles: trafilatura and XPath have no time limit off the main thread,
+# and such a tree can hold the parsing thread for seconds. Real pages stay far
+# below it.
 MAX_PAGE_ELEMENTS = 50_000
 
 # The texts that mark a link card; the reader names the host from the URL.

@@ -73,8 +73,10 @@ _SIGNATURES = (
     (b"\x00\x00\x01\x00", "image/x-icon"),
 )
 # An SVG document: an optional XML declaration, comments and doctype, then <svg>.
+# A comment ends at its first `-->` and nothing read is read again: a page of
+# comments and no <svg> would else be tried in every way they can be grouped.
 _SVG = re.compile(
-    rb"\s*(?:<\?xml[^>]*>\s*)?(?:<!--.*?-->\s*|<!doctype[^>]*>\s*)*<svg[\s>]",
+    rb"\s*(?:<\?xml[^>]*>\s*)?(?:(?><!--.*?-->)\s*|<!doctype[^>]*>\s*)*+<svg[\s>]",
     re.IGNORECASE | re.DOTALL,
 )
 

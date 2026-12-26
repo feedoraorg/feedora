@@ -67,14 +67,18 @@ _ITEM = re.compile(r"\s*(?:[-*+]|\d{1,9}[.)])(?:\s|$)")
 # Every address a link or an image of the text can have, as GFM renders them:
 # an inline target, a reference definition's, an autolink, a bare address
 # or email. The check compares them, so a model can't add or change one.
+# Each part starts where nothing before it could be of it, so that a text of
+# many brackets or a very long word, such as embedded data, is read once.
 _ADDRESS = re.compile(
     r"\]\(\s*<?([^)\s>]*)"
-    r"|^ {0,3}\[[^\]]+\]:[ \t]*<?([^\s>]+)"
+    r"|^ {0,3}\[[^\[\]]+\]:[ \t]*<?([^\s>]+)"
     r"|((?:(?:https?|ftp|mailto|tel|data|javascript|file):|www\.)[^\s<>()\[\]]+)"
-    r"|([\w.+-]+@[\w-]+(?:\.[\w-]+)+)",
+    r"|((?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)+)",
     re.IGNORECASE | re.MULTILINE,
 )
-_LINKS = re.compile(r"!?\[[^\]]*\]\([^)]*\)|<[a-z][a-z0-9+.-]*:[^>\s]*>", re.I)
+_LINKS = re.compile(
+    r"!?\[[^\[\]]*\]\((?:(?!\]\()[^)])*\)|<[a-z][a-z0-9+.-]*:[^<>\s]*>", re.I
+)
 # A heading line of the title's level.
 _TITLE = re.compile(r"^# ", re.MULTILINE)
 

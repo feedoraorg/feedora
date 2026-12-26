@@ -3,7 +3,7 @@ of the feed's own text, and which of the two is kept."""
 
 import re
 
-from feedora.items.markdown import plain_text
+from feedora.items.markdown import LINK_TARGET, plain_text
 from feedora.items.query import fold
 
 # A feed text at least this long, in characters of plain text, and this many
@@ -31,8 +31,9 @@ MIN_FEED_WORDS = 4
 # The words compared: 4 letters or more, folded as search folds them.
 _WORD = re.compile(r"[^\W\d_]{4,}")
 # A Markdown link, its text included: a feed's links point to the article
-# rather than describe it. Images stay, as a comic's alt text describes it.
-_LINK = re.compile(r"(?<![!\\])\[(?:[^\]\\]|\\.)*\]\((?:<[^>]*>|[^)\s]*)\)")
+# rather than describe it. Images stay, as a comic's alt text describes it,
+# but for a linked one's.
+_LINK = re.compile(rf"(?<![!\\])\[(?:!\[|[^\[\]\\]|\\.)*{LINK_TARGET}")
 
 
 def _words(text: str) -> set[str]:

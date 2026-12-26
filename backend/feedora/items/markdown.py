@@ -97,7 +97,7 @@ def tree_text(tree: HtmlElement, url: str) -> Page:
     # Read first: extraction changes the tree.
     lang = primary_subtag(tree.get("lang"))
     canonical = canonical_url(tree, url)
-    if sum(1 for _ in tree.iter()) > MAX_PAGE_ELEMENTS:
+    if _is_huge(tree):
         return Page(None, lang, canonical)
     blocked: Blocked | None = "paywall" if declared_paywall(tree) else None
     description = declared_description(tree)
@@ -112,6 +112,10 @@ def tree_text(tree: HtmlElement, url: str) -> Page:
         published_at=published_at,
         picture=picture,
     )
+
+
+def _is_huge(tree: HtmlElement) -> bool:
+    return sum(1 for _ in tree.iter()) > MAX_PAGE_ELEMENTS
 
 
 # The <meta> names and properties that declare when an article was published,
@@ -210,9 +214,10 @@ def canonical_url(tree: HtmlElement, url: str) -> str | None:
 
 
 def fragment_text(html: str, url: str) -> str | None:
-    """A feed's content as Markdown; `url` resolves its relative links."""
+    """A feed's content as Markdown; `url` resolves its relative links. None,
+    as for a page, when it has more than MAX_PAGE_ELEMENTS."""
     tree = load_html(FRAGMENT_WRAPPER.format(html))
-    if tree is None:
+    if tree is None or _is_huge(tree):
         return None
     return _markdown(tree, url, fragment=True) or _images(html, url)
 
@@ -252,7 +257,10 @@ def _escaped(text: str) -> str:
 
 # The target of a Markdown link or image, which is no text of the article:
 # `](url)` or `](<url>)`, the form trafilatura writes for URLs with parentheses.
-_LINK_TARGET = re.compile(r"(?<!\\)\]\((?:<[^>]*>|[^)\s]*)\)")
+# It holds no other `](`: a text of many, such as a code sample, is read once,
+# not once from each.
+LINK_TARGET = r"\]\((?:<(?:(?!\]\()[^>])*>|(?:(?!\]\()[^)\s])*)\)"
+_LINK_TARGET = re.compile(rf"(?<!\\){LINK_TARGET}")
 
 
 def plain_text(markdown: str) -> str:
