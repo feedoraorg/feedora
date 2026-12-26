@@ -1,31 +1,14 @@
 import { isMarkView } from "../../app/boot";
 import type { ListRoute } from "../../app/router";
 import type { Item, Status } from "../../lib/apiTypes";
-import { t } from "../../lib/i18n";
 import { SCROLL_SLOP } from "../../lib/scroll";
 import { listViewOf, markAllCount } from "../list/items";
-import type { Labels } from "./markdown";
 
-type Markdown = typeof import("./markdown");
+type Markdown = typeof import("./renderer");
 
 // A text read in less time than this, about 50 French words, is an excerpt
 // rather than the article.
 const SHORT_SECONDS = 15;
-
-/** The UI strings the renderer's HTML holds (./markdown). */
-export const markdownLabels = (): Labels => ({
-	copy: t("reader.copy"),
-	video: (host) => t("reader.video", { host }),
-	audio: (host) => t("reader.audio", { host }),
-	audioFile: (host) => t("reader.media.audioFile", { host }),
-	play: t("reader.media.play"),
-	playOn: (card) => t("reader.playOn", { card }),
-	openFile: t("player.openFile"),
-	openVideo: t("reader.media.openVideo"),
-	openAudio: t("reader.media.openAudio"),
-	image: t("reader.openImage"),
-	showMore: t("showMore.label"),
-});
 
 let loaded: Markdown | undefined;
 let loading: Promise<Markdown> | undefined;
@@ -37,7 +20,7 @@ export function markdownModule(): Markdown | undefined {
 
 /** Loads the Markdown renderer, once: it isn't part of the initial bundle. */
 export function loadMarkdown(): Promise<Markdown> {
-	loading ??= import("./markdown").then(
+	loading ??= import("./renderer").then(
 		(module) => {
 			loaded = module;
 			return module;

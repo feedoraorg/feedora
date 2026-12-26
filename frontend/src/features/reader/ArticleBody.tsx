@@ -15,12 +15,7 @@ import { AlertIcon } from "../../ui/icons/icons";
 import { pausePlayer, play } from "../player/player";
 import { copyText } from "./clipboard";
 import styles from "./Reader.module.css";
-import {
-	isWebUrl,
-	loadMarkdown,
-	markdownLabels,
-	markdownModule,
-} from "./reader";
+import { isWebUrl, loadMarkdown, markdownModule } from "./reader";
 
 // How long a Copy button shows "Copied", in milliseconds.
 const COPIED_FOR = 2000;
@@ -103,9 +98,7 @@ export const ArticleBody = memo(function ArticleBody({
 
 	// The heavy part, once per text.
 	const html = useMemo(
-		() =>
-			module?.renderMarkdown(markdown, url, markdownLabels(), { players }) ??
-			null,
+		() => module?.render(markdown, url, { players }) ?? null,
 		[module, markdown, url, players],
 	);
 
@@ -152,14 +145,16 @@ export const ArticleBody = memo(function ArticleBody({
 				});
 				return;
 			}
-			// A transcript's Show more: its other paragraphs, the focus on the
-			// first of them, as the button goes.
-			const more = target?.closest("button[data-transcript-more]");
+			// Show more of a description or a transcript: the rest, the focus on
+			// its first link when it starts with one, as the button goes.
+			const more = target?.closest("button[data-text-more]");
 			if (more) {
 				const rest = more.previousElementSibling;
 				if (rest instanceof HTMLElement) {
 					rest.hidden = false;
-					const link = rest.querySelector("a");
+					const link = rest.querySelector<HTMLElement>(
+						"p:first-child>a:first-child",
+					);
 					if (link) link.focus();
 					else {
 						rest.tabIndex = -1;

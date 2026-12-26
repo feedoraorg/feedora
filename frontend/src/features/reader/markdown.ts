@@ -99,6 +99,9 @@ const VIDEO_ICON = svg(
 const TRANSCRIPT_ICON = svg(
 	'<path d="M15 18H3"/><path d="M17 6H3"/><path d="M21 12H3"/>',
 );
+const DESCRIPTION_ICON = svg(
+	'<path d="M21 5H3"/><path d="M15 12H3"/><path d="M17 19H3"/>',
+);
 const AUDIO_ICON = svg(
 	'<path d="M2 10v3"/><path d="M6 6v11"/><path d="M10 3v18"/><path d="M14 8v7"/><path d="M18 5v13"/><path d="M22 10v3"/>',
 );
@@ -188,7 +191,9 @@ export type Labels = {
 	openAudio: string;
 	/** The name of a button that opens an image without alt text full size. */
 	image: string;
-	/** The button that shows a transcript's other paragraphs. */
+	/** The name of a video's description. */
+	description: string;
+	/** The button that shows the rest of a description or a transcript. */
 	showMore: string;
 };
 
@@ -199,6 +204,8 @@ const TIME_TEXT = /^\d+(?::\d{2}){1,2}$/;
 
 // The paragraphs a transcript shows before Show more.
 const TRANSCRIPT_FIRST = 3;
+// The lines a description shows before Show more, when a transcript follows.
+const DESCRIPTION_FIRST = 6;
 
 function isTimed(token: Token): token is Tokens.Paragraph {
 	if (token.type !== "paragraph") return false;
@@ -235,6 +242,14 @@ function isItalic(paragraph: Tokens.Paragraph): boolean {
 	return paragraph.tokens.length === 1 && paragraph.tokens[0]?.type === "em";
 }
 
+export type Options = {
+	hasImages?: boolean;
+	items?: ReadonlySet<number>;
+	/** For the platforms' players (§14), the app's host name, which some
+	    of them need; left out, as for AI answers, the cards stay links. */
+	players?: string;
+};
+
 /** Renders the Markdown of the article at `articleUrl`, which relative link
     and image targets are resolved against. Without `hasImages`, as for AI
     answers, images show as their alt text: an answer that a hostile
@@ -244,17 +259,7 @@ export function renderMarkdown(
 	markdown: string,
 	articleUrl: string,
 	labels: Labels,
-	{
-		hasImages = true,
-		items,
-		players,
-	}: {
-		hasImages?: boolean;
-		items?: ReadonlySet<number>;
-		/** For the platforms' players (§14), the app's host name, which some
-		    of them need; left out, as for AI answers, the cards stay links. */
-		players?: string;
-	} = {},
+	{ hasImages = true, items, players }: Options = {},
 ): string {
 	let base = "";
 	try {
@@ -378,18 +383,107 @@ export function renderMarkdown(
 		},
 	});
 	const tokens = marked.lexer(markdown);
-	const start = players === undefined ? null : transcriptStart(tokens);
-	if (start === null) return marked.parser(tokens);
+	const render = (blocks: Token[]) => marked.parser(blocks);
+	if (players === undefined) return render(tokens);
+	const end = transcriptStart(tokens) ?? tokens.length;
+	const start = ownVideo(tokens[0], base) ? 1 : end;
 	return (
-		marked.parser(tokens.slice(0, start)) +
-		transcript(tokens.slice(start), (blocks) => marked.parser(blocks), labels)
+		render(tokens.slice(0, start)) +
+		description(
+			tokens
+				.slice(start, end)
+				.map(({ raw }) => raw)
+				.join(""),
+			end < tokens.length,
+			(text) => marked.parser(marked.lexer(text)),
+			labels,
+		) +
+		(end < tokens.length ? transcript(tokens.slice(end), render, labels) : "")
 	);
+}
+
+/** A YouTube video's id, from any address of its page. */
+function videoId(url: URL): string | null {
+	const host = hostName(url).replace(/^m\./, "");
+	if (host !== "youtube.com" && host !== "youtu.be") return null;
+	return (
+		url.searchParams.get("v") ??
+		/^\/(?:shorts\/|live\/)?([\w-]+)$/.exec(url.pathname)?.[1] ??
+		null
+	);
+}
+
+/** Whether a text's first block is the media card of the article's own video:
+    what follows is then its description (architecture §7.2). A post that
+    only starts with a video has another address. */
+function ownVideo(block: Token | undefined, articleUrl: string): boolean {
+	if (block?.type !== "paragraph" || !articleUrl) return false;
+	const [link, ...others] = (block as Tokens.Paragraph).tokens;
+	if (link?.type !== "link" || others.length > 0) return false;
+	const { href, text } = link as Tokens.Link;
+	const url = safeUrl(href, articleUrl, IMAGE_PROTOCOLS);
+	const id = url && videoId(url);
+	return VIDEO.test(text) && !!id && id === videoId(new URL(articleUrl));
+}
+
+/** Where a description is folded: after the line that makes DESCRIPTION_FIRST
+    on the screen, or null when little would be left behind Show more. */
+function foldAt(text: string): number | null {
+	const lines = text.split("\n");
+	// A link's address, which holds no bracket (architecture §7.4), doesn't
+	// show; one that opens again ends the search, so that a line of many
+	// brackets is read once.
+	const sizes = lines.map((line) =>
+		Math.ceil(line.replace(/\]\([^()]*\)/g, "").trim().length / 80),
+	);
+	if (sizes.reduce((sum, size) => sum + size, 0) <= DESCRIPTION_FIRST + 3)
+		return null;
+	let shown = 0;
+	let count = 0;
+	while (shown < DESCRIPTION_FIRST) shown += sizes[count++] ?? 1;
+	return lines.slice(0, count).join("\n").length;
+}
+
+/** A video's description as a card (product §5, App cards), folded when the
+    transcript follows. Its name is no part of the text, so neither highlights
+    nor Listen read it. */
+function description(
+	text: string,
+	hasTranscript: boolean,
+	render: (text: string) => string,
+	labels: Labels,
+): string {
+	if (!text.trim()) return "";
+	const fold = (hasTranscript && foldAt(text)) || text.length;
+	return textCard(
+		"data-description",
+		`${DESCRIPTION_ICON}<h4 data-added data-unspoken>${escapeHtml(labels.description)}</h4>`,
+		render(text.slice(0, fold)),
+		render(text.slice(fold)),
+		labels,
+	);
+}
+
+/** A card inside the text: its header row, its first part, and the rest, if
+    any, behind Show more, which the browser's find in page also opens. */
+function textCard(
+	kind: string,
+	head: string,
+	shown: string,
+	rest: string,
+	labels: Labels,
+): string {
+	return `<section data-text-card ${kind}><div data-text-head>${head}</div><div data-text-content>${shown}${
+		rest
+			? `<div data-text-rest hidden="until-found">${rest}</div><button type="button" data-text-more>${escapeHtml(labels.showMore)}</button>`
+			: ""
+	}</div></section>\n`;
 }
 
 /** A video's transcript as a card (product §5, App cards): its heading and
     the track's name, then its first paragraphs and the others behind Show
-    more, which the browser's find in page also opens. Its text is the
-    text's own, so highlights and Listen find it as before. */
+    more. Its text is the text's own, so highlights and Listen find it as
+    before. */
 function transcript(
 	tokens: Token[],
 	render: (blocks: Token[]) => string,
@@ -403,13 +497,13 @@ function transcript(
 		name = render([first]).replace(/^<p>|<\/p>\s*$/g, "");
 		paragraphs = after.slice(1);
 	}
-	const shown = render(paragraphs.slice(0, TRANSCRIPT_FIRST));
-	const rest = paragraphs.slice(TRANSCRIPT_FIRST);
-	return `<section data-transcript><div data-transcript-head>${TRANSCRIPT_ICON}${render(
-		heading ? [heading] : [],
-	)}${name ? `<span data-transcript-name>${name}</span>` : ""}</div><div data-transcript-text>${shown}${
-		rest.length > 0
-			? `<div data-transcript-rest hidden="until-found">${render(rest)}</div><button type="button" data-transcript-more>${escapeHtml(labels.showMore)}</button>`
-			: ""
-	}</div></section>\n`;
+	return textCard(
+		"data-transcript",
+		`${TRANSCRIPT_ICON}${render(heading ? [heading] : [])}${
+			name ? `<span data-text-details>${name}</span>` : ""
+		}`,
+		render(paragraphs.slice(0, TRANSCRIPT_FIRST)),
+		render(paragraphs.slice(TRANSCRIPT_FIRST)),
+		labels,
+	);
 }

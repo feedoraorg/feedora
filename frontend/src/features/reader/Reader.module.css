@@ -593,10 +593,11 @@
 		box-shadow: var(--focus-ring);
 	}
 
-	/* A video's transcript (markdown.ts), a card at the text's end: its
-	   heading and track's name in the header row, its paragraphs a size
-	   under the article's, each time in a muted column at its start. */
-	& [data-transcript] {
+	/* A video's description and transcript (markdown.ts), cards at the text's
+	   end: the name, and the track's, in the header row, the paragraphs a size
+	   under the article's; in a transcript, each time in a muted column at
+	   its start. */
+	& [data-text-card] {
 		margin-block: var(--space-8) 0;
 		border: 1px solid var(--color-border);
 		border-radius: var(--radius-lg);
@@ -605,7 +606,7 @@
 		line-height: var(--leading-body);
 	}
 
-	& [data-transcript-head] {
+	& [data-text-head] {
 		display: flex;
 		align-items: center;
 		gap: var(--space-2);
@@ -632,7 +633,7 @@
 		}
 	}
 
-	& [data-transcript-name] {
+	& [data-text-details] {
 		min-inline-size: 0;
 		overflow: hidden;
 		color: var(--color-text-muted);
@@ -644,14 +645,20 @@
 		}
 	}
 
-	& [data-transcript-text] {
+	& [data-text-content] {
 		padding: var(--space-3) var(--space-4);
 
+		/* Each line of a description is a paragraph. */
+		& p {
+			margin-block: 0 var(--space-2);
+		}
+	}
+
+	& [data-transcript] [data-text-content] {
 		& p {
 			display: grid;
 			grid-template-columns: 3.5em minmax(0, 1fr);
 			column-gap: var(--space-2);
-			margin-block: 0 var(--space-2);
 		}
 
 		& p > a:first-child {
@@ -668,7 +675,7 @@
 		}
 	}
 
-	& [data-transcript-more] {
+	& [data-text-more] {
 		display: block;
 		min-block-size: 36px;
 		margin: var(--space-2) auto 0;
@@ -696,7 +703,7 @@
 	}
 
 	/* Opened by the browser's find in page, Show more has nothing left. */
-	& [data-transcript-rest]:not([hidden]) + [data-transcript-more] {
+	& [data-text-rest]:not([hidden]) + [data-text-more] {
 		display: none;
 	}
 

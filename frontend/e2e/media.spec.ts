@@ -382,3 +382,47 @@ test("a video's transcript is a card that shows its first paragraphs, then the r
 	await expect(body.getByRole("link", { name: "1:48" })).toBeFocused();
 	await expect(body.getByRole("button", { name: "Show more" })).toHaveCount(0);
 });
+
+test("a video's description is a card, folded over its transcript", async ({
+	page,
+}) => {
+	const url = "https://www.youtube.com/watch?v=demo";
+	await serve(page, [
+		{
+			...item(1, null),
+			url,
+			text: [
+				`[▶ Video · youtube.com](${url})`,
+				"How the first drivers written in Rust reached the kernel, and what the maintainers learned on the way.",
+				"The slides: [https://example.com/slides](https://example.com/slides)",
+				"Chapters",
+				...[
+					"Intro",
+					"The first driver",
+					"Review",
+					"What broke",
+					"Bindings",
+				].map((name, n) => `${n * 4}:00 ${name}`),
+				"Music: [https://example.com/music](https://example.com/music)",
+				"Thanks for watching.",
+				"## Transcript",
+				"*English (auto-generated)*",
+				`[0:00](${url}&t=0s) Welcome back to the show.`,
+				`[0:32](${url}&t=32s) Today we look at drivers.`,
+			].join("\n\n"),
+		},
+	]);
+	await page.goto("/item/1");
+	const body = article(page);
+	await expect(
+		body.getByRole("heading", { name: "Description" }),
+	).toBeVisible();
+	await expect(body.getByText("The slides:")).toBeVisible();
+	await expect(body.getByText("Thanks for watching.")).toBeHidden();
+	await expect(body.getByText("Welcome back to the show.")).toBeVisible();
+	await expectAccessibleInBothSchemes(page);
+
+	await body.getByRole("button", { name: "Show more" }).click();
+	await expect(body.getByText("Thanks for watching.")).toBeVisible();
+	await expect(body.getByRole("button", { name: "Show more" })).toHaveCount(0);
+});

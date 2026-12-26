@@ -12,9 +12,9 @@ export type BodyText = {
 };
 
 // The text of controls inside the body is not the article's: code blocks'
-// Copy buttons, media cards, players.
+// Copy buttons, media cards, players, a description card's name.
 const SKIPPED =
-	"button, [data-media-card], [aria-hidden='true'], iframe, [data-alt]";
+	"button, [data-media-card], [aria-hidden='true'], iframe, [data-alt], [data-added]";
 
 export function readBody(root: Element): BodyText {
 	const nodes: Text[] = [];

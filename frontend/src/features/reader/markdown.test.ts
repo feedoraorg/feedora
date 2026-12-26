@@ -13,6 +13,7 @@ const LABELS = {
 	openVideo: "Open video",
 	openAudio: "Open audio",
 	image: "Open image",
+	description: "Description",
 	showMore: "Show more",
 };
 
@@ -389,8 +390,7 @@ test("a card's words around its host follow the language's order", () => {
 const timed = (at: string, seconds: number, words: string) =>
 	`[${at}](https://www.youtube.com/watch?v=abc_123&t=${seconds}s) ${words}`;
 
-const TRANSCRIPT = [
-	"The description.",
+const TRANSCRIPT_ONLY = [
 	"## Transcript",
 	"*English (auto-generated)*",
 	timed("0:00", 0, "Hello."),
@@ -398,17 +398,18 @@ const TRANSCRIPT = [
 	timed("1:05", 65, "Second."),
 	timed("1:48", 108, "Third."),
 ].join("\n\n");
+const TRANSCRIPT = `The description.\n\n${TRANSCRIPT_ONLY}`;
 
 test("a video's transcript is a card, its paragraphs after the third behind Show more", () => {
 	const html = icons(reader(TRANSCRIPT));
 	expect(html).toContain(
-		"<p>The description.</p>\n<section data-transcript><div data-transcript-head><svg/><h4>Transcript</h4>\n<span data-transcript-name><em>English (auto-generated)</em></span></div><div data-transcript-text><p>",
+		"<p>The description.</p>\n<section data-text-card data-transcript><div data-text-head><svg/><h4>Transcript</h4>\n<span data-text-details><em>English (auto-generated)</em></span></div><div data-text-content><p>",
 	);
-	const shown = html.slice(0, html.indexOf("data-transcript-rest"));
+	const shown = html.slice(0, html.indexOf("data-text-rest"));
 	expect(shown).toContain("Second.");
 	expect(shown).not.toContain("Third.");
 	expect(html).toMatch(
-		/<div data-transcript-rest hidden="until-found"><p><a [^>]*>1:48<\/a> Third\.<\/p>\n<\/div><button type="button" data-transcript-more>Show more<\/button><\/div><\/section>$/,
+		/<div data-text-rest hidden="until-found"><p><a [^>]*>1:48<\/a> Third\.<\/p>\n<\/div><button type="button" data-text-more>Show more<\/button><\/div><\/section>$/,
 	);
 });
 
@@ -416,9 +417,9 @@ test("a short transcript has no Show more, and one without a track name no name"
 	const html = reader(
 		["## Transcript", timed("0:00", 0, "Hello.")].join("\n\n"),
 	);
-	expect(html).toContain("<section data-transcript>");
-	expect(html).not.toContain("data-transcript-more");
-	expect(html).not.toContain("data-transcript-name");
+	expect(html).toContain("data-transcript");
+	expect(html).not.toContain("data-text-more");
+	expect(html).not.toContain("data-text-details");
 });
 
 test("a heading followed by anything else than timed paragraphs is no transcript", () => {
@@ -433,4 +434,80 @@ test("a heading followed by anything else than timed paragraphs is no transcript
 
 test("outside the reader, as in an AI answer, a transcript stays plain text", () => {
 	expect(render(TRANSCRIPT)).not.toContain("data-transcript");
+});
+
+const VIDEO = "https://www.youtube.com/watch?v=abc_123";
+const CARD = `[▶ Video · youtube.com](${VIDEO})`;
+
+function video(markdown: string, url = VIDEO): string {
+	return renderMarkdown(markdown, url, LABELS, {
+		players: "feedora.example.com",
+	}).trim();
+}
+
+const lines = (count: number) =>
+	Array.from({ length: count }, (_, n) => `Line ${n + 1}.`).join("\n\n");
+
+test("a video's description is a card after its video, whole when alone", () => {
+	const html = icons(video(`${CARD}\n\n${lines(30)}`));
+	expect(html).toContain(
+		"</p>\n<section data-text-card data-description><div data-text-head><svg/><h4 data-added data-unspoken>Description</h4></div><div data-text-content><p>Line 1.</p>",
+	);
+	expect(html).toMatch(/<p>Line 30\.<\/p>\n<\/div><\/section>$/);
+	expect(html).not.toContain("data-text-more");
+});
+
+test("a long description is folded when a transcript follows", () => {
+	const html = video([CARD, lines(30), TRANSCRIPT_ONLY].join("\n\n"));
+	const [description = "", transcript] = html.split("data-transcript");
+	const [shown, rest] = description.split("data-text-rest");
+	expect(shown).toContain("Line 6.");
+	expect(shown).not.toContain("Line 7.");
+	expect(rest).toContain("Line 7.");
+	expect(rest).toContain("Line 30.");
+	expect(transcript).toContain("Hello.");
+	// Nothing worth folding.
+	expect(
+		video([CARD, lines(8), TRANSCRIPT_ONLY].join("\n\n")).split(
+			"data-transcript",
+		)[0],
+	).not.toContain("data-text-rest");
+	// A long paragraph counts for the lines it takes.
+	expect(
+		video(
+			[CARD, "word ".repeat(120), lines(5), TRANSCRIPT_ONLY].join("\n\n"),
+		).split("data-text-rest")[0],
+	).not.toContain("Line 1.");
+});
+
+test("every address of a video's page names it", () => {
+	for (const url of [
+		"https://www.youtube.com/shorts/abc_123",
+		"https://m.youtube.com/watch?v=abc_123&t=5s",
+		"https://youtu.be/abc_123",
+	]) {
+		expect(video(`${CARD}\n\nWords.`, url)).toContain("data-description");
+	}
+});
+
+test("a video without a description, or an article that starts with one, has no card", () => {
+	expect(video(CARD)).not.toContain("data-text-card");
+	expect(video([CARD, TRANSCRIPT_ONLY].join("\n\n"))).not.toContain(
+		"data-description",
+	);
+	for (const url of [
+		ARTICLE,
+		"https://www.youtube.com/watch?v=other",
+		"https://example.com/watch?v=abc_123",
+		"",
+	]) {
+		expect(video(`${CARD}\n\nWords.`, url)).not.toContain("data-description");
+	}
+	expect(video(`${CARD} and words.\n\nMore.`)).not.toContain(
+		"data-description",
+	);
+	// In an AI answer.
+	expect(renderMarkdown(`${CARD}\n\nWords.`, VIDEO, LABELS)).not.toContain(
+		"data-description",
+	);
 });
