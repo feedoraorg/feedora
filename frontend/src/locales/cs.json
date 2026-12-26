@@ -989,6 +989,7 @@
 	"error.site_turned_off": "Tato verze Feedory tento web vypnula: jeho adresy nelze přidat.",
 	"error.unsupported_url": "Tato adresa není podporována.",
 	"error.page_too_large": "Tato stránka je příliš velká na analýzu.",
+	"error.content_too_large": "Tohle je příliš velké na odeslání.",
 	"error.page_needs_browser": "Tato stránka sestavuje obsah v prohlížeči. Feedora ji přečíst nedokáže.",
 	"error.needs_sign_in": "Tato stránka vyžaduje přihlášení. Feedora čte jen veřejné stránky.",
 	"error.feed_discovery_unusable": "Odpověď modelu se nepodařilo přečíst. Zkuste to znovu, nebo pro Hledání kanálů vyberte silnější model.",

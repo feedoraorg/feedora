@@ -944,6 +944,7 @@
 	"error.site_turned_off": "Deze versie van Feedora heeft deze site uitgezet: de adressen ervan kunnen niet worden toegevoegd.",
 	"error.unsupported_url": "Dit adres wordt niet ondersteund.",
 	"error.page_too_large": "Deze pagina is te groot om te analyseren.",
+	"error.content_too_large": "Dit is te groot om te versturen.",
 	"error.page_needs_browser": "Deze pagina bouwt haar inhoud in de browser op. Feedora kan haar niet lezen.",
 	"error.needs_sign_in": "Deze pagina vraagt om in te loggen. Feedora leest alleen openbare pagina’s.",
 	"error.feed_discovery_unusable": "Het antwoord van het model kon niet worden gelezen. Probeer het opnieuw, of kies een sterker model voor Feeds zoeken.",

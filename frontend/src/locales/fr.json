@@ -944,6 +944,7 @@
 	"error.site_turned_off": "Cette version de Feedora a désactivé ce site : ses adresses ne peuvent pas être ajoutées.",
 	"error.unsupported_url": "Cette adresse n’est pas prise en charge.",
 	"error.page_too_large": "Cette page est trop grande pour être analysée.",
+	"error.content_too_large": "C’est trop volumineux pour être envoyé.",
 	"error.page_needs_browser": "Cette page construit son contenu dans le navigateur. Feedora ne peut pas la lire.",
 	"error.needs_sign_in": "Cette page demande de se connecter. Feedora ne lit que les pages publiques.",
 	"error.feed_discovery_unusable": "La réponse du modèle n’a pas pu être lue. Réessayez, ou choisissez un modèle plus puissant pour la découverte de flux.",

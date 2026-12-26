@@ -902,6 +902,7 @@
 	"error.site_turned_off": "此版本的 Feedora 已停用此网站：无法添加它的地址。",
 	"error.unsupported_url": "不支持此地址。",
 	"error.page_too_large": "此网页太大，无法分析。",
+	"error.content_too_large": "内容太大，无法发送。",
 	"error.page_needs_browser": "此网页在浏览器中生成内容。Feedora 无法读取。",
 	"error.needs_sign_in": "此网页要求登录。Feedora 只读取公开网页。",
 	"error.feed_discovery_unusable": "无法读取模型的回答。请重试，或为“订阅源发现”选择更强的模型。",

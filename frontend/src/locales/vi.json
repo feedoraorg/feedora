@@ -901,6 +901,7 @@
 	"error.site_turned_off": "Phiên bản Feedora này đã tắt trang web này: không thêm được địa chỉ của nó.",
 	"error.unsupported_url": "Địa chỉ này không được hỗ trợ.",
 	"error.page_too_large": "Trang này quá lớn để phân tích.",
+	"error.content_too_large": "Nội dung này quá lớn để gửi.",
 	"error.page_needs_browser": "Trang này dựng nội dung trong trình duyệt. Feedora không đọc được.",
 	"error.needs_sign_in": "Trang này yêu cầu đăng nhập. Feedora chỉ đọc trang công khai.",
 	"error.feed_discovery_unusable": "Không đọc được câu trả lời của mô hình. Thử lại, hoặc chọn mô hình mạnh hơn cho Khám phá nguồn cấp.",

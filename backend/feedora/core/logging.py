@@ -52,16 +52,17 @@ def _one_line(text: str) -> str:
 
 class _AccessLog(logging.Filter):
     """Keeps the container's periodic `GET /healthz` out of uvicorn's access
-    log, and the token of a feed's address (architecture §13), which is its
-    key, out of every line."""
+    log, and out of every line the query, which can hold a search or a saved
+    page's address, and the token of a feed's address (architecture §13),
+    which is its key."""
 
     def filter(self, record: logging.LogRecord) -> bool:
         # uvicorn logs (client, method, path with query, HTTP version, status).
         args = record.args
         if isinstance(args, tuple) and len(args) == 5:
             path = str(args[2]).partition("?")[0]
-            if path.startswith("/feeds/"):
-                record.args = (*args[:2], "/feeds/•••", *args[3:])
+            shown = "/feeds/•••" if path.startswith("/feeds/") else path
+            record.args = (*args[:2], shown, *args[3:])
             return path != "/healthz"
         return True
 

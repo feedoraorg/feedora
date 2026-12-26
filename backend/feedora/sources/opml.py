@@ -23,6 +23,7 @@ from pydantic import BaseModel, Field
 from feedora.auth.sessions import SignedIn
 from feedora.core.db import transaction
 from feedora.core.http import mask_url
+from feedora.core.limits import LARGE_BODY_BYTES
 from feedora.core.problems import Problem
 from feedora.core.settings import app_time_zone
 from feedora.sources import categories
@@ -74,7 +75,7 @@ class ImportSummary(BaseModel):
     failed: list[ImportFailure]
 
 
-@router.post("")
+@router.post("", max_body_size=LARGE_BODY_BYTES)
 async def import_opml(
     body: OpmlFile,
     request: Request,

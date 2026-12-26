@@ -901,6 +901,7 @@
 	"error.site_turned_off": "このバージョンの Feedora ではこのサイトは無効です：アドレスを追加できません。",
 	"error.unsupported_url": "このアドレスには対応していません。",
 	"error.page_too_large": "このページは大きすぎて分析できません。",
+	"error.content_too_large": "大きすぎて送信できません。",
 	"error.page_needs_browser": "このページはブラウザー内でコンテンツを組み立てています。Feedora では読めません。",
 	"error.needs_sign_in": "このページはサインインを求めています。Feedora は公開ページだけを読みます。",
 	"error.feed_discovery_unusable": "モデルの回答を読み取れませんでした。もう一度試すか、フィード検出により高性能なモデルを選んでください。",

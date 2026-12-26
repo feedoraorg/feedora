@@ -1030,6 +1030,7 @@
 	"error.site_turned_off": "Ta wersja Feedory wyłączyła tę witrynę: jej adresów nie można dodać.",
 	"error.unsupported_url": "Ten adres nie jest obsługiwany.",
 	"error.page_too_large": "Ta strona jest za duża do analizy.",
+	"error.content_too_large": "To jest za duże, aby je wysłać.",
 	"error.page_needs_browser": "Ta strona buduje treść w przeglądarce. Feedora nie może jej odczytać.",
 	"error.needs_sign_in": "Ta strona wymaga zalogowania. Feedora czyta tylko strony publiczne.",
 	"error.feed_discovery_unusable": "Nie udało się odczytać odpowiedzi modelu. Spróbuj ponownie lub wybierz mocniejszy model do wyszukiwania kanałów.",

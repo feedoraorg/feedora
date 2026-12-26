@@ -944,6 +944,7 @@
 	"error.site_turned_off": "Feedora’nın bu sürümü bu siteyi kapattı: adresleri eklenemez.",
 	"error.unsupported_url": "Bu adres desteklenmiyor.",
 	"error.page_too_large": "Bu sayfa analiz için çok büyük.",
+	"error.content_too_large": "Bu, göndermek için çok büyük.",
 	"error.page_needs_browser": "Bu sayfa içeriğini tarayıcıda oluşturuyor. Feedora onu okuyamaz.",
 	"error.needs_sign_in": "Bu sayfa oturum açmayı istiyor. Feedora yalnızca herkese açık sayfaları okur.",
 	"error.feed_discovery_unusable": "Modelin yanıtı okunamadı. Tekrar deneyin ya da Besleme keşfi için daha güçlü bir model seçin.",

@@ -73,6 +73,8 @@ def main(argv: list[str] | None = None) -> int:
         "healthcheck", help="exit with 0 if the running server is healthy, else 1"
     )
     args = parser.parse_args(argv)
+    # What Feedora writes, the database first, is for its own user only.
+    os.umask(0o077)
 
     if args.command == "dev":
         for name, value in DEV_DEFAULTS.items():

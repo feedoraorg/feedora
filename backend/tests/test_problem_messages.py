@@ -14,7 +14,7 @@ CODES = re.compile(
     r"""Problem\(\s*\d+\s*,\s*"(\w+)"|ProviderError\(\s*"(\w+)"|"code":\s*"([a-z_]+)"|\bcode="([a-z_]+)\""""
 )
 # HTTP errors take their status's name as the code (problems.py).
-STATUS_CODES = {"not_found", "method_not_allowed"}
+STATUS_CODES = {"not_found", "method_not_allowed", "content_too_large"}
 
 
 def _sent_codes() -> set[str]:

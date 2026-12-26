@@ -103,7 +103,10 @@ export async function failure(response: Response): Promise<ApiError> {
 	}
 	const problem =
 		(isProblem && (await response.json().catch(() => null))) || {};
-	const code = typeof problem.code === "string" ? problem.code : "unknown";
+	// A body over the limit, Feedora's or a reverse proxy's, is refused in
+	// plain text.
+	const fallback = response.status === 413 ? "content_too_large" : "unknown";
+	const code = typeof problem.code === "string" ? problem.code : fallback;
 	// Seconds only: Feedora never sends an HTTP date.
 	const wait = response.headers.get("Retry-After") ?? "";
 	const retryAfter = /^\d{1,9}$/.test(wait) ? Number(wait) : null;

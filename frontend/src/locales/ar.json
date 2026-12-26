@@ -1116,6 +1116,7 @@
 	"error.site_turned_off": "أوقف هذا الإصدار من Feedora هذا الموقع: لا يمكن إضافة روابطه.",
 	"error.unsupported_url": "هذا الرابط غير مدعوم.",
 	"error.page_too_large": "هذه الصفحة أكبر من أن تُحلَّل.",
+	"error.content_too_large": "هذا أكبر من أن يُرسَل.",
 	"error.page_needs_browser": "تبني هذه الصفحة محتواها في المتصفح. لا يستطيع Feedora قراءتها.",
 	"error.needs_sign_in": "تطلب هذه الصفحة تسجيل الدخول. يقرأ Feedora الصفحات العامة فقط.",
 	"error.feed_discovery_unusable": "تعذّرت قراءة إجابة النموذج. حاول مجددًا، أو اختر نموذجًا أقوى لاكتشاف الخلاصات.",

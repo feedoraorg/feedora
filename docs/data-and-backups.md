@@ -15,6 +15,8 @@ Everything Feedora keeps is in one folder, `/data`. It is the `data` volume in `
 | `audio/` | The audio files of your digests |
 | `backups/` | The copy made before an upgrade |
 
+New files there can be read only by the user the container runs as. Files made by Feedora 0.8 or earlier keep the permissions they had.
+
 ## Back up
 
 Stop the container, copy the volume or take a snapshot of its filesystem, then start the container again. Keep the secret key with the database: without it, the AI provider keys and mail folder passwords in the copy can't be read.
@@ -23,7 +25,7 @@ You can also download the database at any time, in Settings › Data. It is a co
 
 ## Restore
 
-Stop the container, put the database back at `/data/feedora.db`, and start the container. Decompress a downloaded copy first, with `gunzip`. Feedora upgrades an older copy when it starts. It refuses a copy made by a newer version.
+Stop the container, put the database back at `/data/feedora.db`, and start the container. Decompress a downloaded copy first, with `gunzip`. Feedora upgrades an older copy when it starts. The copy brings back its account, signed-in devices and feed addresses, so sign out other devices and change the feed addresses you had replaced since. It refuses a copy made by a newer version.
 
 ## Upgrades
 

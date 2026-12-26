@@ -944,6 +944,7 @@
 	"error.site_turned_off": "Esta versão do Feedora desativou este site: os endereços dele não podem ser adicionados.",
 	"error.unsupported_url": "Este endereço não é compatível.",
 	"error.page_too_large": "Esta página é grande demais para analisar.",
+	"error.content_too_large": "Isso é grande demais para enviar.",
 	"error.page_needs_browser": "Esta página monta o conteúdo no navegador. O Feedora não consegue lê-la.",
 	"error.needs_sign_in": "Esta página pede login. O Feedora só lê páginas públicas.",
 	"error.feed_discovery_unusable": "Não foi possível ler a resposta do modelo. Tente de novo ou escolha um modelo mais forte para Descoberta de feeds.",

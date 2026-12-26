@@ -159,6 +159,19 @@ def test_recent_problems_keep_warnings_whatever_the_log_level(level, capsys):
     assert ("Disk slow" in out) == (level == logging.INFO)
 
 
+def test_queries_stay_out_of_the_access_log(capsys):
+    setup_logging(logging.INFO)
+    logging.getLogger("uvicorn.access").info(
+        '%s - "%s %s HTTP/%s" %d',
+        "127.0.0.1:5000",
+        "GET",
+        "/api/items?view=search&q=private",
+        "1.1",
+        200,
+    )
+    assert '"GET /api/items HTTP/1.1" 200' in capsys.readouterr().out
+
+
 def test_feed_tokens_stay_out_of_the_access_log(capsys):
     setup_logging(logging.INFO)
     access = logging.getLogger("uvicorn.access")

@@ -902,6 +902,7 @@
 	"error.site_turned_off": "此版本的 Feedora 已停用此網站：無法新增它的網址。",
 	"error.unsupported_url": "不支援此網址。",
 	"error.page_too_large": "此網頁太大，無法分析。",
+	"error.content_too_large": "內容太大，無法傳送。",
 	"error.page_needs_browser": "此網頁在瀏覽器中產生內容。Feedora 無法讀取。",
 	"error.needs_sign_in": "此網頁要求登入。Feedora 只讀取公開網頁。",
 	"error.feed_discovery_unusable": "無法讀取模型的回答。請重試，或為「訂閱源發現」選擇更強的模型。",

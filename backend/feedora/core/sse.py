@@ -112,13 +112,14 @@ NOT_SAVED = event("error", {"code": "internal_error", "detail": "Not saved."})
 
 
 def event_route[F: Callable[..., Any]](
-    method: Callable[..., Callable[[F], F]], path: str
+    method: Callable[..., Callable[[F], F]], path: str, **options: Any
 ) -> Callable[[F], F]:
-    """`method(path)`, such as `router.post`, for a route that answers with an
-    `EventStream`, documented as one."""
+    """`method(path, **options)`, such as `router.post`, for a route that
+    answers with an `EventStream`, documented as one."""
     return method(
         path,
         # Its base class: FastAPI reads the documented status from the signature.
         response_class=StreamingResponse,
         responses={200: {"content": {"text/event-stream": {}}}},
+        **options,
     )

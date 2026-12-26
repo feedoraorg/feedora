@@ -944,6 +944,7 @@
 	"error.site_turned_off": "This version of Feedora turned this site off: its addresses can't be added.",
 	"error.unsupported_url": "This address isn't supported.",
 	"error.page_too_large": "This page is too large to analyze.",
+	"error.content_too_large": "This is too large to send.",
 	"error.page_needs_browser": "This page builds its content in the browser. Feedora can't read it.",
 	"error.needs_sign_in": "This page asks to sign in. Feedora reads public pages only.",
 	"error.feed_discovery_unusable": "The model's answer couldn't be read. Try again, or pick a stronger model for Feed discovery.",

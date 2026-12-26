@@ -44,6 +44,7 @@ from feedora.ai.tasks.base import Language, LimitTooSmall, estimate_tokens
 from feedora.auth.sessions import Session, SignedIn
 from feedora.core.db import db_time, transaction
 from feedora.core.ids import RowId
+from feedora.core.limits import LARGE_BODY_BYTES
 from feedora.core.problems import Problem
 from feedora.core.settings import OutputLanguage
 from feedora.core.sse import NOT_SAVED, EventStream, event, event_route
@@ -274,7 +275,9 @@ async def translation_runs(
     )
 
 
-@event_route(router.post, "/items/{item_id}/translation")
+@event_route(
+    router.post, "/items/{item_id}/translation", max_body_size=LARGE_BODY_BYTES
+)
 async def translate(
     item_id: RowId,
     request: Request,

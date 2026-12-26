@@ -49,6 +49,7 @@ from feedora.core.config import Config, load_config
 from feedora.core.db import DatabaseError, start_database
 from feedora.core.http import Fetcher
 from feedora.core.jobs import Pass, Runner
+from feedora.core.limits import MAX_BODY_BYTES
 from feedora.core.logging import setup_logging
 from feedora.core.secrets import SecretError, start_secrets
 from feedora.digests import routes as digests
@@ -213,6 +214,7 @@ def create_app(config: Config | None = None, static_dir: Path | None = None) -> 
         responses=problems.RESPONSES,
         lifespan=_lifespan,
         dependencies=[Depends(check_origin)],
+        max_body_size=MAX_BODY_BYTES,
     )
     app.state.config = config
     problems.install(app, {**SECURITY_HEADERS, "Cache-Control": "no-store"})

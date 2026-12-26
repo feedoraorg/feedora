@@ -24,6 +24,7 @@ from pydantic import (
 from feedora.auth.sessions import SignedIn
 from feedora.core.db import db_time, transaction
 from feedora.core.ids import RowId
+from feedora.core.limits import LARGE_BODY_BYTES
 from feedora.core.settings import read_settings
 from feedora.items.listing import View, check_view, decode_key, view_sql
 from feedora.items.reader import Feedback
@@ -315,7 +316,7 @@ async def mark_read(
     return MarkedItems(ids=sorted(item_id for [item_id] in rows))
 
 
-@router.post("/items/mark-unread")
+@router.post("/items/mark-unread", max_body_size=LARGE_BODY_BYTES)
 async def mark_unread(
     body: MarkUnread,
     request: Request,

@@ -155,6 +155,13 @@ test.each([502, 503, 504])(
 	},
 );
 
+test("a body refused as too large says so, whoever refused it", async () => {
+	reply(new Response("Content Too Large", { status: 413 }));
+	const error = await failure(api("get", "/api/status"));
+	expect([error.status, error.code]).toEqual([413, "content_too_large"]);
+	expect(error.message).toBe("This is too large to send.");
+});
+
 test("a gateway status from Feedora itself keeps its problem code", async () => {
 	const problem = { code: "provider_unavailable", detail: "Try later." };
 	reply(Response.json(problem, { status: 503, headers: PROBLEM }));

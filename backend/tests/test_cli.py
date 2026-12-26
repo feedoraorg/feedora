@@ -29,6 +29,24 @@ def uvicorn_run(monkeypatch):
     return calls
 
 
+@pytest.fixture(autouse=True)
+def restore_umask():
+    """Every command sets the process's."""
+    before = os.umask(0o022)
+    yield
+    os.umask(before)
+
+
+@pytest.mark.parametrize("command", ["serve", "reset-embeddings"])
+def test_what_a_command_writes_is_for_its_own_user(
+    monkeypatch, uvicorn_run, tmp_path, command
+):
+    monkeypatch.setenv("FEEDORA_DATA_DIR", str(tmp_path / "data"))
+    cli.main([command])
+    (tmp_path / "written").touch()
+    assert (tmp_path / "written").stat().st_mode & 0o777 == 0o600
+
+
 def test_serve(monkeypatch, uvicorn_run):
     monkeypatch.setenv("FEEDORA_PUBLIC_URL", "https://feedora.example.com")
     monkeypatch.setenv("FEEDORA_PORT", "9000")

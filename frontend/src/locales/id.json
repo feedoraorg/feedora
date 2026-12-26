@@ -901,6 +901,7 @@
 	"error.site_turned_off": "Versi Feedora ini mematikan situs ini: alamatnya tidak bisa ditambahkan.",
 	"error.unsupported_url": "Alamat ini tidak didukung.",
 	"error.page_too_large": "Halaman ini terlalu besar untuk dianalisis.",
+	"error.content_too_large": "Ini terlalu besar untuk dikirim.",
 	"error.page_needs_browser": "Halaman ini membangun kontennya di browser. Feedora tidak bisa membacanya.",
 	"error.needs_sign_in": "Halaman ini meminta masuk. Feedora hanya membaca halaman publik.",
 	"error.feed_discovery_unusable": "Jawaban model tidak bisa dibaca. Coba lagi, atau pilih model yang lebih kuat untuk Penemuan feed.",

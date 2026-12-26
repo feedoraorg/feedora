@@ -944,6 +944,7 @@
 	"error.site_turned_off": "Den här versionen av Feedora har stängt av webbplatsen: dess adresser kan inte läggas till.",
 	"error.unsupported_url": "Adressen stöds inte.",
 	"error.page_too_large": "Sidan är för stor för att analyseras.",
+	"error.content_too_large": "Det här är för stort för att skickas.",
 	"error.page_needs_browser": "Sidan bygger sitt innehåll i webbläsaren. Feedora kan inte läsa den.",
 	"error.needs_sign_in": "Sidan ber om inloggning. Feedora läser bara offentliga sidor.",
 	"error.feed_discovery_unusable": "Modellens svar gick inte att läsa. Försök igen eller välj en starkare modell för Flödessökning.",
