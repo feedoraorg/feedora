@@ -79,7 +79,7 @@ These need the optional [signed-in browser](signed-in-browser.md).
 
 A subreddit or a user's page is read without a Reddit account. Feedora reads it as a page without a feed, so it needs an AI provider too.
 
-The summary of a discussion, a private or over-18 community, and the posts of all the communities you joined (`reddit.com`) need a Reddit sign-in in that browser.
+The summary of a discussion, a private or over-18 subreddit, and the posts of all the subreddits you joined (`reddit.com`) need a Reddit sign-in in that browser.
 
 ### Other sites
 
@@ -98,11 +98,3 @@ For X and Facebook, a new version is often not needed. When Feedora can't read t
 The request tells feedora.org your server's IP address and Feedora's version, and never a source. You can turn this off with **Fix sites automatically** in Settings › Fetching & filters. Nothing is then downloaded, and what was downloaded before isn't used.
 
 A site that can no longer be read, or may no longer be, is turned off in a release: its addresses are refused, and its sources say "Turned off in this version" and keep their articles.
-
-To check at once the sites Feedora reads in their own way, from the host:
-
-```sh
-docker exec -it feedora feedora check-sites
-```
-
-It prints one line per site, `ok` or what went wrong, and needs network access. X is skipped without the signed-in browser. It leaves out Reddit, which needs the signed-in browser, the sites with known feeds and mail folders.

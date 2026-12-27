@@ -20,7 +20,7 @@ It learns from you. Add or remove a topic on an article, or give a thumbs up or 
 
 ## The model
 
-Feedora uses Granite Embedding 97M Multilingual R2, an open model by IBM (Apache License 2.0). It runs on the processor and needs no graphics card. On a small server with 4 cores, 100 new articles take about one minute, in the background.
+Feedora uses Granite Embedding 97M Multilingual R2, an open model by IBM (Apache License 2.0). It runs on the processor and needs no graphics card. On a small server with 4 cores, the model processes about 2 new articles per second, in the background.
 
 Feedora downloads it once, about 120 MB, from Hugging Face into `/data/models/`, when there is a first article to read. It always takes the same version, and checks the files before using them (SHA-256).
 

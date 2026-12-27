@@ -15,7 +15,7 @@ Everything Feedora keeps is in one folder, `/data`. It is the `data` volume in `
 | `audio/` | The audio files of your digests |
 | `backups/` | The copy made before an upgrade |
 
-New files there can be read only by the user the container runs as. Files made by Feedora 0.8 or earlier keep the permissions they had.
+New files there can be read only by the user the container runs as.
 
 ## Back up
 
@@ -30,8 +30,6 @@ Stop the container, put the database back at `/data/feedora.db`, and start the c
 ## Upgrades
 
 Before it upgrades the database, Feedora copies it to `/data/backups/pre-<version>.db`, named after the schema version it upgrades to. It keeps only the latest copy.
-
-Version 0.8 stored the passwords of mail folders unencrypted. A copy it made holds them readable, and so does the one made by the upgrade from it. To make them useless, revoke the app password at your mail provider and give the folder a new one, in the source's Edit URL.
 
 If an upgrade fails, Feedora stops, logs why, and leaves the data of the failed step unchanged. To go back to the previous version, stop the container, put the copy at `/data/feedora.db`, and start the previous version.
 

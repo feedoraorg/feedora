@@ -39,11 +39,13 @@ Open Settings › Account & sign-ins › Signed-in browser and enter the site's 
 
 | What you read | Sign-in |
 |---|---|
-| A public subreddit, or an X account | Not needed |
-| A private or over-18 community | Needed |
+| A public subreddit, a Reddit user's page, or an X account | Not needed |
+| A private or over-18 subreddit | Needed |
 | A Reddit post you save | Only if it is marked over 18 |
 | The summary of a Reddit discussion | Needed: signed out, Reddit shows only the first comments |
-| The posts of all the communities you joined (`reddit.com`) | Needed |
+| The posts of all the subreddits you joined (`reddit.com`) | Needed |
+
+The first time, Reddit can ask you to prove that you are human, even without a sign-in. Open `reddit.com` in the same window, answer, then press **Done**.
 
 Your sign-ins stay in the browser's own volume, `browser-data`. Feedora never sees or stores a password or a cookie. When a site signs you out, its sources say "Signed out: sign in again".
 

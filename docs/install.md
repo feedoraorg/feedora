@@ -39,10 +39,18 @@ Feedora runs as one Docker container.
    docker compose up -d
    ```
 
-3. Open Feedora:
+3. Open Feedora.
 
-   - **On the machine that runs it:** open `http://localhost:8080` in Chrome, Edge or Firefox. Safari needs HTTPS there too.
-   - **On a server:** put Feedora behind a [reverse proxy](reverse-proxy.md) and open its HTTPS address. Browsers refuse the sign-in cookie over plain HTTP, so `http://your-server:8080` can't sign in. If you don't have a reverse proxy, the guide shows [what to do](reverse-proxy.md#without-a-reverse-proxy).
+   **On the machine that runs it**, open `http://localhost:8080`. With Safari, follow the table below instead.
+
+   **From your phone or another computer**, browsers need HTTPS to sign in. Choose what fits you, and follow its steps:
+
+   | Your case | What to use |
+   |---|---|
+   | You want the easiest way, only for your own devices | [Tailscale](reverse-proxy.md#tailscale-private-without-a-domain) |
+   | You already have a reverse proxy | [Your reverse proxy](reverse-proxy.md) |
+   | You have a domain, but no reverse proxy | [Caddy](reverse-proxy.md#caddy-with-your-own-domain) |
+   | You stay on a home network you trust | [Plain HTTP](reverse-proxy.md#without-https-on-your-home-network), with one setting |
 
 4. Enter the one-time setup code from the logs:
 
