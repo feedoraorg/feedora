@@ -254,7 +254,8 @@ def merge_item(connection: sqlite3.Connection, item_id: int, into: int) -> None:
 
     The state merges field by field: read, starred, picked, feedback and AI use that
     either item has stay, `into`'s own first; reading times add up. Highlights
-    move over as they are.
+    move over as they are, and so do the topics the user chose, places in digests
+    and the chat, unless `into` has its own.
     """
     connection.execute(
         "UPDATE item_sources SET item_id = ? WHERE item_id = ?", (into, item_id)
@@ -285,6 +286,30 @@ def merge_item(connection: sqlite3.Connection, item_id: int, into: int) -> None:
     )
     connection.execute(
         "UPDATE highlights SET item_id = ? WHERE item_id = ?", (into, item_id)
+    )
+    connection.execute(
+        "UPDATE digests SET text = replace(text, ?, ?)"
+        " WHERE id IN (SELECT digest_id FROM digest_items WHERE item_id = ?)",
+        (f"(feedora:item/{item_id})", f"(feedora:item/{into})", item_id),
+    )
+    for table in ("topic_examples", "digest_items", "chats"):
+        connection.execute(
+            f"UPDATE OR IGNORE {table} SET item_id = ? WHERE item_id = ?",
+            (into, item_id),
+        )
+    # The tags of the choices moved: the model never undoes one.
+    connection.execute(
+        "INSERT INTO item_topics (item_id, topic_id, confidence, source)"
+        " SELECT item_id, topic_id, NULL, 'user' FROM topic_examples"
+        " WHERE item_id = ? AND positive = 1"
+        " ON CONFLICT (item_id, topic_id)"
+        " DO UPDATE SET confidence = NULL, source = 'user'",
+        (into,),
+    )
+    connection.execute(
+        "DELETE FROM item_topics WHERE item_id = ? AND topic_id IN"
+        " (SELECT topic_id FROM topic_examples WHERE item_id = ? AND positive = 0)",
+        (into, into),
     )
     # Its media file and picture go over to an article without one.
     connection.execute(

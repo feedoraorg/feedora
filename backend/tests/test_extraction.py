@@ -1206,6 +1206,66 @@ def test_a_merged_article_keeps_its_state_without_a_state_of_its_own(world):
     ).fetchall() == [(known, "2026-11-01T10:01:00Z", "2026-11-01T10:02:00Z")]
 
 
+def test_a_merge_keeps_topics_digests_and_the_chat_the_known_article_s_first(world):
+    db = world.db
+    add_user(db)
+    source = add_source(db)
+    known = add_item(db, source, url=CANONICAL_URL)
+    merged = add_item(db, source, guid="g2")
+    db.executemany(
+        "INSERT INTO topics (id, user_id, name, description, keywords, threshold)"
+        " VALUES (?, 1, ?, '', '', 0.7)",
+        [(1, "Added"), (2, "Refused"), (3, "Both"), (4, "By the model")],
+    )
+    db.executemany(
+        "INSERT INTO topic_examples (topic_id, item_id, positive) VALUES (?, ?, ?)",
+        [(1, merged, 1), (2, merged, 0), (3, merged, 1), (3, known, 0)],
+    )
+    db.executemany(
+        "INSERT INTO item_topics (item_id, topic_id, confidence, source)"
+        " VALUES (?, ?, ?, ?)",
+        [
+            (merged, 1, None, "user"),
+            (merged, 3, None, "user"),
+            (merged, 4, 0.8, "model"),
+            (known, 1, 0.8, "model"),
+            (known, 2, 0.8, "model"),
+        ],
+    )
+    text = f"One [·](feedora:item/{merged}), two [·](feedora:item/{merged}1)"
+    db.execute(
+        "INSERT INTO digests (id, user_id, lang, text, model, created_at)"
+        " VALUES (1, 1, 'en', ?, 'm', '2026-11-01T10:00:00Z')",
+        (text,),
+    )
+    db.execute(
+        "INSERT INTO digest_items (digest_id, item_id, position) VALUES (1, ?, 0)",
+        (merged,),
+    )
+    db.execute(
+        "INSERT INTO chats (user_id, item_id, messages_json, updated_at)"
+        " VALUES (1, ?, '[]', '2026-11-01T10:00:00Z')",
+        (merged,),
+    )
+    body = with_canonical(CANONICAL_URL)
+
+    world.run(Site({ARTICLE_URL: httpx2.Response(200, headers=HTML, content=body)}))
+
+    assert db.execute("SELECT * FROM topic_examples ORDER BY topic_id").fetchall() == [
+        (1, known, 1),
+        (2, known, 0),
+        (3, known, 0),
+    ]
+    assert db.execute(
+        "SELECT item_id, topic_id, confidence, source FROM item_topics"
+    ).fetchall() == [(known, 1, None, "user")]
+    assert db.execute("SELECT item_id FROM digest_items").fetchall() == [(known,)]
+    assert db.execute("SELECT text FROM digests").fetchone() == (
+        f"One [·](feedora:item/{known}), two [·](feedora:item/{merged}1)",
+    )
+    assert db.execute("SELECT item_id FROM chats").fetchall() == [(known,)]
+
+
 def test_the_canonical_url_of_a_redirected_page_counts_on_its_host(world):
     item_id = add_item(
         world.db, add_source(world.db), url="https://feeds.example.net/x"
