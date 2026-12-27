@@ -71,6 +71,10 @@ npx playwright install chromium   # once, the browser for the end-to-end tests
 npx playwright test   # end-to-end tests: builds the app and starts the backend serving it
 ```
 
+## Contributing
+
+Bug reports and ideas are welcome as [issues](https://github.com/feedoraorg/feedora/issues/new/choose); pull requests aren't taken. See [CONTRIBUTING.md](CONTRIBUTING.md), and [SECURITY.md](SECURITY.md) to report a vulnerability in private.
+
 ## License
 
 Feedora is free software under the [GNU Affero General Public License v3.0](LICENSE).
