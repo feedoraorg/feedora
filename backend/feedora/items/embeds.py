@@ -405,11 +405,6 @@ def prepare(tree: HtmlElement, base_url: str) -> Embeds:
         if element.getparent() is None or element.getroottree().getroot() is not tree:
             continue  # inside one already replaced
         link = _media_link(element, base_url)
-        figure = next(element.iterancestors("figure"), None)
-        if link is not None and figure is not None:
-            # trafilatura drops a figure's caption: as a paragraph, it stays.
-            for caption in figure.iter("figcaption"):
-                caption.tag = "p"
         if link is None:
             element.drop_tree()  # keeps the text that follows it
             continue

@@ -17,6 +17,7 @@ from feedora.items.access import Blocked, declared_paywall
 from feedora.items.embeds import MAX_PAGE_ELEMENTS, prepare
 from feedora.items.feed_links import keep_links
 from feedora.items.fences import code_fences
+from feedora.items.paragraphs import shown_paragraphs
 from feedora.items.pictures import page_picture
 from feedora.items.spaces import blank_lines, shown_spaces
 from feedora.items.storage import primary_subtag
@@ -24,7 +25,9 @@ from feedora.items.urls import MAIL_SCHEME, url_key
 
 # Without <article>, trafilatura drops images in <figure> or <div> and leading
 # headings; the opening <p> keeps text that comes before the first block.
-FRAGMENT_WRAPPER = "<html><body><article><p>{}</article></body></html>"
+# Its class makes trafilatura read the whole text: without one, it reads only the
+# first block that a class such as `quote__text-content` names as an article.
+FRAGMENT_WRAPPER = '<html><body><article class="post"><p>{}</article></body></html>'
 
 
 def _config(fragment: bool):
@@ -55,6 +58,7 @@ def _markdown(
     # A mail's lone links are mostly its list's: "View in browser",
     # "Unsubscribe".
     is_feed = fragment and not url.startswith(MAIL_SCHEME)
+    shown_paragraphs(tree, fragment, lone_links=is_feed)
     links = keep_links(tree, url, discussions) if is_feed else None
     text = trafilatura.extract(
         tree,
