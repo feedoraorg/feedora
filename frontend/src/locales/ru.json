@@ -1003,7 +1003,7 @@
 	"sources.problems": "Проблемы",
 	"sources.none": "Нет подходящих источников.",
 	"sources.noCategory": "Без категории",
-	"sources.fetched": "Загружен {time} назад",
+	"sources.fetched": "Загружен {time}",
 	"sources.asBrowser": "Читается как браузер",
 	"sources.manage": "Управлять источниками",
 	"sources.manageHelp": "Каждый источник с загрузками, проблемами и сведениями.",

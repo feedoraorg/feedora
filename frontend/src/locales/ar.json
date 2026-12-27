@@ -1087,7 +1087,7 @@
 	"sources.problems": "مشكلات",
 	"sources.none": "لا يطابق أي مصدر.",
 	"sources.noCategory": "بلا فئة",
-	"sources.fetched": "جُلب قبل {time}",
+	"sources.fetched": "جُلب {time}",
 	"sources.asBrowser": "يُقرأ كمتصفح",
 	"sources.manage": "إدارة المصادر",
 	"sources.manageHelp": "كل مصدر بعمليات جلبه ومشكلاته وتفاصيله.",

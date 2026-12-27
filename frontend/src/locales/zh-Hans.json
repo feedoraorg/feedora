@@ -878,7 +878,7 @@
 	"sources.problems": "问题",
 	"sources.none": "没有匹配的来源。",
 	"sources.noCategory": "无分类",
-	"sources.fetched": "{time}前获取",
+	"sources.fetched": "{time}获取",
 	"sources.asBrowser": "以浏览器身份读取",
 	"sources.manage": "管理来源",
 	"sources.manageHelp": "每个来源的获取情况、问题和详情。",

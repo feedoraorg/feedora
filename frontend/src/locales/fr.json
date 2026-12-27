@@ -919,7 +919,7 @@
 	"sources.problems": "Problèmes",
 	"sources.none": "Aucune source ne correspond.",
 	"sources.noCategory": "Sans catégorie",
-	"sources.fetched": "Récupérée il y a {time}",
+	"sources.fetched": "Récupérée {time}",
 	"sources.asBrowser": "Lue comme un navigateur",
 	"sources.manage": "Gérer les sources",
 	"sources.manageHelp": "Chaque source avec ses récupérations, ses problèmes et ses détails.",

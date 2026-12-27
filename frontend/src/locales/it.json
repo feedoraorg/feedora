@@ -919,7 +919,7 @@
 	"sources.problems": "Problemi",
 	"sources.none": "Nessuna fonte corrisponde.",
 	"sources.noCategory": "Senza categoria",
-	"sources.fetched": "Scaricata {time} fa",
+	"sources.fetched": "Scaricata {time}",
 	"sources.asBrowser": "Letta come un browser",
 	"sources.manage": "Gestisci fonti",
 	"sources.manageHelp": "Ogni fonte con i suoi download, i suoi problemi e i suoi dettagli.",

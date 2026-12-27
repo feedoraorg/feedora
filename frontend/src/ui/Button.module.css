@@ -38,6 +38,26 @@
 	cursor: default;
 }
 
+/* Work that takes more than a moment shows: a phone has no cursor. */
+.button[data-pending],
+.plain[data-pending] {
+	animation: working 1.2s ease-in-out 0.4s infinite;
+}
+
+@keyframes working {
+	50% {
+		opacity: 0.45;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.button[data-pending],
+	.plain[data-pending] {
+		opacity: 0.6;
+		animation: none;
+	}
+}
+
 .secondary {
 	/* The base style above. */
 }

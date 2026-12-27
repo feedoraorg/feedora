@@ -963,7 +963,7 @@
 	"sources.problems": "Problémy",
 	"sources.none": "Žádný zdroj neodpovídá.",
 	"sources.noCategory": "Bez kategorie",
-	"sources.fetched": "Načteno před {time}",
+	"sources.fetched": "Načteno {time}",
 	"sources.asBrowser": "Čteno jako prohlížeč",
 	"sources.manage": "Spravovat zdroje",
 	"sources.manageHelp": "Každý zdroj s načítáním, problémy a podrobnostmi.",

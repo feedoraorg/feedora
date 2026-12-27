@@ -919,7 +919,7 @@
 	"sources.problems": "Sorunlar",
 	"sources.none": "Eşleşen kaynak yok.",
 	"sources.noCategory": "Kategorisiz",
-	"sources.fetched": "{time} önce alındı",
+	"sources.fetched": "{time} alındı",
 	"sources.asBrowser": "Tarayıcı olarak okunuyor",
 	"sources.manage": "Kaynakları yönet",
 	"sources.manageHelp": "Her kaynak, alma durumu, sorunları ve ayrıntılarıyla.",

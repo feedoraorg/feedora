@@ -919,7 +919,7 @@
 	"sources.problems": "Problemen",
 	"sources.none": "Geen bron komt overeen.",
 	"sources.noCategory": "Zonder categorie",
-	"sources.fetched": "{time} geleden opgehaald",
+	"sources.fetched": "{time} opgehaald",
 	"sources.asBrowser": "Gelezen als browser",
 	"sources.manage": "Bronnen beheren",
 	"sources.manageHelp": "Elke bron met het ophalen, de problemen en de gegevens.",

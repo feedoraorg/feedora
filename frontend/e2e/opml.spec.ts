@@ -128,6 +128,27 @@ test("Settings imports and exports OPML", async ({ page }) => {
 	await expect.poll(() => categoryReads).toBeGreaterThan(0);
 });
 
+test("the button shows that an import is running", async ({ page }) => {
+	await serveImport(page, { json: SUMMARY });
+	let answer = () => {};
+	const held = new Promise<void>((resolve) => {
+		answer = resolve;
+	});
+	await page.route("/api/opml", async (route) => {
+		await held;
+		await route.fallback();
+	});
+	await page.goto("/settings#sources");
+	const button = page.getByRole("button", { name: "Import OPML" });
+	await expect(button).toHaveCSS("animation-name", "none");
+	await pickFile(page, OPML);
+	await expect(button).toHaveCSS("animation-name", /working/);
+	answer();
+	await expect(
+		page.getByRole("dialog", { name: "OPML imported" }),
+	).toBeVisible();
+});
+
 test("a file that isn't OPML is refused with a toast", async ({ page }) => {
 	await serveImport(page, {
 		status: 422,

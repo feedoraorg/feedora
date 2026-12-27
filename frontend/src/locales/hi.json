@@ -919,7 +919,7 @@
 	"sources.problems": "समस्याएँ",
 	"sources.none": "कोई स्रोत मेल नहीं खाता।",
 	"sources.noCategory": "बिना श्रेणी",
-	"sources.fetched": "{time} पहले लाया गया",
+	"sources.fetched": "{time} लाया गया",
 	"sources.asBrowser": "ब्राउज़र की तरह पढ़ा जाता है",
 	"sources.manage": "स्रोत प्रबंधित करें",
 	"sources.manageHelp": "हर स्रोत, उसकी लाने की जानकारी, समस्याएँ और विवरण।",

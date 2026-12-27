@@ -919,7 +919,7 @@
 	"sources.problems": "Probleme",
 	"sources.none": "Keine Quelle passt.",
 	"sources.noCategory": "Ohne Kategorie",
-	"sources.fetched": "Abgerufen vor {time}",
+	"sources.fetched": "Abgerufen {time}",
 	"sources.asBrowser": "Als Browser gelesen",
 	"sources.manage": "Quellen verwalten",
 	"sources.manageHelp": "Jede Quelle mit Abrufen, Problemen und Details.",

@@ -919,7 +919,7 @@
 	"sources.problems": "Problemas",
 	"sources.none": "Nenhuma fonte corresponde.",
 	"sources.noCategory": "Sem categoria",
-	"sources.fetched": "Obtida há {time}",
+	"sources.fetched": "Obtida {time}",
 	"sources.asBrowser": "Lida como navegador",
 	"sources.manage": "Gerir fontes",
 	"sources.manageHelp": "Cada fonte com as obtenções, os problemas e os detalhes.",

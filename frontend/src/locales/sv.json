@@ -919,7 +919,7 @@
 	"sources.problems": "Problem",
 	"sources.none": "Ingen källa matchar.",
 	"sources.noCategory": "Utan kategori",
-	"sources.fetched": "Hämtad för {time} sedan",
+	"sources.fetched": "Hämtad {time}",
 	"sources.asBrowser": "Läses som en webbläsare",
 	"sources.manage": "Hantera källor",
 	"sources.manageHelp": "Varje källa med hämtningar, problem och information.",

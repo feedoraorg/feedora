@@ -6,7 +6,6 @@ import { openView, routeUrl } from "../../app/router";
 import type { Category, Source, SourceFetches } from "../../lib/apiTypes";
 import { plural, t } from "../../lib/i18n";
 import { ShortcutsOff } from "../../lib/shortcuts";
-import { timeAgo } from "../../lib/time";
 import { DownloadButton } from "../../ui/Button";
 import { DisabledInDemo } from "../../ui/InDemo";
 import { Link } from "../../ui/Link";
@@ -15,7 +14,6 @@ import { SegmentedControl } from "../../ui/SegmentedControl";
 import { useCategories } from "../categories/categories";
 import list from "../list/ItemList.module.css";
 import type { PageHeader } from "../settings/SettingsPage";
-import { useStatus } from "../status/useStatus";
 import { useSystem } from "../system/useSystem";
 import { AddSourceButton } from "./AddSourceButton";
 import { ImportOpmlButton } from "./OpmlImport";
@@ -96,7 +94,6 @@ function SourceList({
 	const sources = useSources().data;
 	const categories = useCategories().data;
 	const fetches = useSystem().data?.sources;
-	const timeZone = useStatus().data?.time_zone ?? "UTC";
 	const { locale } = useLocale();
 	const [query, setQuery] = useState("");
 	const [show, setShow] = useState<Show>("all");
@@ -151,7 +148,7 @@ function SourceList({
 					onChange={setShow}
 				/>
 			</div>
-			{sources && matching.length === 0 && (
+			{sources && sources.length > 0 && matching.length === 0 && (
 				<p className={list.empty}>{t("sources.none")}</p>
 			)}
 			{groups(matching, categories).map(([name, members]) => (
@@ -165,7 +162,7 @@ function SourceList({
 								state={states.get(source.id) ?? null}
 								fetch={byId.get(source.id)}
 								isOpen={source.id === openId}
-								when={(iso) => timeAgo(iso, now, timeZone, locale)}
+								when={(iso) => ago(iso, now, locale)}
 							/>
 						))}
 					</ul>
@@ -213,6 +210,23 @@ function groups(
 		sources.filter((source) => source.kind === "pages"),
 	]);
 	return result.filter(([, members]) => members.length > 0);
+}
+
+/** How long ago `iso` was, as a sentence says it: "8 min. ago", "now". */
+function ago(iso: string, now: number, locale: string): string {
+	const minutes = Math.max(0, (now - new Date(iso).getTime()) / 60_000);
+	const [value, unit] =
+		minutes < 1
+			? ([0, "second"] as const)
+			: minutes < 60
+				? ([minutes, "minute"] as const)
+				: minutes < 24 * 60
+					? ([minutes / 60, "hour"] as const)
+					: ([minutes / (24 * 60), "day"] as const);
+	return new Intl.RelativeTimeFormat(locale, {
+		numeric: value === 0 ? "auto" : "always",
+		style: "short",
+	}).format(-Math.floor(value), unit);
 }
 
 function SourceRow({

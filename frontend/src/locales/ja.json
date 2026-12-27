@@ -877,7 +877,7 @@
 	"sources.problems": "問題",
 	"sources.none": "一致するソースはありません。",
 	"sources.noCategory": "カテゴリなし",
-	"sources.fetched": "{time}前に取得",
+	"sources.fetched": "{time}に取得",
 	"sources.asBrowser": "ブラウザーとして読み取り",
 	"sources.manage": "ソースを管理",
 	"sources.manageHelp": "各ソースの取得状況、問題、詳細。",

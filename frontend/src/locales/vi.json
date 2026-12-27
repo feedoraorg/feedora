@@ -877,7 +877,7 @@
 	"sources.problems": "Sự cố",
 	"sources.none": "Không có nguồn nào khớp.",
 	"sources.noCategory": "Không có danh mục",
-	"sources.fetched": "Đã tải {time} trước",
+	"sources.fetched": "Đã tải {time}",
 	"sources.asBrowser": "Đọc như trình duyệt",
 	"sources.manage": "Quản lý nguồn",
 	"sources.manageHelp": "Mỗi nguồn cùng lần tải, sự cố và chi tiết.",

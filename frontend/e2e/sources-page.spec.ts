@@ -60,13 +60,20 @@ async function serve(page: Page) {
 			],
 		}),
 	);
-	const fetched = new Date(NOW - 8 * 60_000).toISOString();
+	const ago = (minutes: number) =>
+		new Date(NOW - minutes * 60_000).toISOString();
+	const fetched: Record<number, string> = {
+		1: ago(8),
+		2: ago(3 * 24 * 60),
+		3: ago(40 * 24 * 60),
+		4: new Date(Date.now() + 60_000).toISOString(),
+	};
 	await page.route("/api/system", (route) =>
 		route.fulfill({
 			json: {
 				sources: SOURCES.map(({ id }) => ({
 					id,
-					last_fetch_at: fetched,
+					last_fetch_at: fetched[id] ?? null,
 					articles: 10,
 					// The site that refuses feed readers.
 					as_browser: id === 2,
@@ -79,6 +86,17 @@ async function serve(page: Page) {
 function list(page: Page) {
 	return page.getByRole("region", { name: "Sources", exact: true });
 }
+
+test("without a source, the Sources page has no search to miss", async ({
+	page,
+}) => {
+	await serveStatus(page, {}, []);
+	await page.goto("/sources");
+	await expect(
+		list(page).getByRole("button", { name: "Import OPML" }),
+	).toBeVisible();
+	await expect(list(page).getByText("No source matches.")).toBeHidden();
+});
 
 test("the Sources page groups the sources by category, with what needs a look", async ({
 	page,
@@ -94,16 +112,18 @@ test("the Sources page groups the sources by category, with what needs a look", 
 		"Saved pages",
 	]);
 	const ars = sources.getByRole("link", { name: /Ars Technica/ });
-	await expect(ars).toContainText("Fetched 8 min ago · 16 new");
+	await expect(ars).toContainText("Fetched 8 min. ago · 16 new");
 	await expect(ars).toHaveAttribute("href", "/sources/1");
 	const go = sources.getByRole("link", { name: /Go Blog/ });
+	await expect(go).toContainText("Fetched 3 days ago");
 	await expect(go).toContainText("Can't be fetched");
 	await expect(go).toContainText("Read as a browser");
 	await expect(sources.getByText("Read as a browser")).toHaveCount(1);
 	await expect(
 		sources.getByRole("link", { name: /Daring Fireball/ }),
-	).toContainText("Paused");
+	).toContainText(/Fetched 40 days ago.*Paused/);
 	const monde = sources.getByRole("link", { name: /Le Monde/ });
+	await expect(monde).toContainText("Fetched now");
 	await expect(monde).toContainText("Not in Stream");
 	await expect(monde).toContainText("Auto summary");
 	// Saved pages is never fetched.

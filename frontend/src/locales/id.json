@@ -877,7 +877,7 @@
 	"sources.problems": "Masalah",
 	"sources.none": "Tidak ada sumber yang cocok.",
 	"sources.noCategory": "Tanpa kategori",
-	"sources.fetched": "Diambil {time} lalu",
+	"sources.fetched": "Diambil {time}",
 	"sources.asBrowser": "Dibaca sebagai browser",
 	"sources.manage": "Kelola sumber",
 	"sources.manageHelp": "Setiap sumber dengan pengambilan, masalah, dan detailnya.",

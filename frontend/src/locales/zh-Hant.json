@@ -878,7 +878,7 @@
 	"sources.problems": "問題",
 	"sources.none": "沒有相符的來源。",
 	"sources.noCategory": "無分類",
-	"sources.fetched": "{time}前擷取",
+	"sources.fetched": "{time}擷取",
 	"sources.asBrowser": "以瀏覽器身份讀取",
 	"sources.manage": "管理來源",
 	"sources.manageHelp": "每個來源的擷取情況、問題與詳情。",

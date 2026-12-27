@@ -877,7 +877,7 @@
 	"sources.problems": "문제",
 	"sources.none": "일치하는 소스가 없습니다.",
 	"sources.noCategory": "카테고리 없음",
-	"sources.fetched": "{time} 전에 가져옴",
+	"sources.fetched": "{time} 가져옴",
 	"sources.asBrowser": "브라우저처럼 읽음",
 	"sources.manage": "소스 관리",
 	"sources.manageHelp": "각 소스의 가져오기, 문제, 세부 정보.",

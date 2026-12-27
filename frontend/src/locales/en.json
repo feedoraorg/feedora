@@ -919,7 +919,7 @@
 	"sources.problems": "Problems",
 	"sources.none": "No source matches.",
 	"sources.noCategory": "No category",
-	"sources.fetched": "Fetched {time} ago",
+	"sources.fetched": "Fetched {time}",
 	"sources.asBrowser": "Read as a browser",
 	"sources.manage": "Manage sources",
 	"sources.manageHelp": "Every source with its fetches, its problems and its details.",
