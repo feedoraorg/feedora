@@ -369,6 +369,19 @@ test("a feed that fails to preview can be picked again", async ({ page }) => {
 	await expect(page.getByRole("alert")).toBeHidden();
 });
 
+test("adding a source says when its code can't load", async ({ page }) => {
+	await page.route(/\/assets\/(AddSourceForm|FirstSources)-/, (route) =>
+		route.abort(),
+	);
+	await serveSources(page, [], found);
+	await page.goto("/");
+	// The first launch's page keeps its header.
+	await expect(page.getByText("This page couldn't load.")).toBeVisible();
+	await expect(
+		page.getByRole("heading", { name: "Add your first sources" }),
+	).toBeVisible();
+});
+
 test("a source added from the sidebar ends the first launch", async ({
 	page,
 	isMobile,

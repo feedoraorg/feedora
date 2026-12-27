@@ -29,7 +29,6 @@ import {
 } from "../features/settings/SettingsPage";
 import { useAppearance } from "../features/settings/useSettings";
 import { Sidebar } from "../features/sidebar/Sidebar";
-import { FirstSources } from "../features/sources/FirstSources";
 import { useRefreshAll, useSources } from "../features/sources/useSources";
 import { StatusBanners } from "../features/status/StatusBanners";
 import { useStatus } from "../features/status/useStatus";
@@ -118,6 +117,11 @@ const PlayerBar = whenOpened<PlayerBarProps>(
 const SearchPane = whenOpened(
 	() => import("../features/search/SearchPane").then((m) => m.SearchPane),
 	PaneLoadFailed,
+);
+// The first launch only.
+const FirstSources = whenOpened(
+	() => import("../features/sources/FirstSources").then((m) => m.FirstSources),
+	LoadFailed,
 );
 const SourcesPage = whenOpened(
 	() => import("../features/sources/SourcesPage").then((m) => m.SourcesPage),
@@ -343,7 +347,9 @@ function Panes({ route }: { route: Route }) {
 		content = (
 			<main className={styles.page}>
 				{header()}
-				<FirstSources onDone={() => setFirstLaunch(false)} />
+				<Suspense>
+					<FirstSources onDone={() => setFirstLaunch(false)} />
+				</Suspense>
 			</main>
 		);
 	} else if ("itemId" in paneRoute) {
